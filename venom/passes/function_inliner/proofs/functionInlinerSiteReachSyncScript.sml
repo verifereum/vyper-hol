@@ -2,14 +2,17 @@ Theory functionInlinerSiteReachSync
 Ancestors
   memLocDefs codegenRel
   simplifyCfgFramePrefixes simplifyCfgMergeSemantics
-  frameRelocationCopyTaint functionInlinerSiteStep
+  frameRelocationCopyTaint frameRelocationGuardedValues functionInlinerSiteStep
   frameRawProjection o1ContractSimplifyCfgSrcFrame simplifyCfgAvailability contextRawReachable allocaFrontierBound unitShapeDefs
   functionInlinerSiteGuard functionInlinerSiteRun functionInlinerSiteShape functionInlinerSiteRel
   functionInlinerContract o1LowerDloadOccurrence o1LowerDloadSourceEntry
-  o1LowerDloadEntryFetch o1PassContract frameJointTransition frameExecutionPrefix
-  frameOriginHistory
+  o1LowerDloadEntryFetch o1LowerDloadJointRelation o1LowerDloadJointCompare
+  o1LowerDloadRelocationKernel o1PassContract frameJointTransition frameExecutionPrefix
+  frameOriginHistory functionInlinerSiteReplayExit functionInlinerSiteFitAllocGeometry
+  instIdxIndep decodeAbortDefs venomExecProofs
   contextCodegenRel ctxLookupAgree ctxLookupAgreeHelpers unitTransformDefs
-  ptrDiscipline venomInst venomWf venomState finite_map pred_set words list arithmetic
+  ptrDiscipline venomInst venomWf venomState finite_map pred_set words list rich_list arithmetic
+Libs wordsLib
 
 Theorem inl_reach_source_shape:
   inliner_shape_ok C /\ frame_reachable vs C stk PG G tn fn i s ==>
@@ -93,6 +96,67 @@ Definition inl_reach_active_def:
   inl_reach_active c <=> active_inst c.rc_fn c.rc_inst c.rc_state
 End
 
+Triviality inl_reach_decode_not_terminator:
+  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT] ==>
+  ~is_terminator op
+Proof
+  Cases_on `op` >>
+  simp[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def]
+QED
+
+Triviality inl_reach_decode_run_index:
+  !xs s k. pure_decode_run xs (s with vs_inst_idx := k) <=> pure_decode_run xs s
+Proof
+  Induct >> simp[pure_decode_run_def, decode_fault_at_def, eval_operand_def,
+                 lookup_var_def] >>
+  rpt gen_tac >>
+  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >> simp[] >>
+  `~is_terminator h.inst_opcode` by metis_tac[inl_reach_decode_not_terminator, MEM] >>
+  drule (Q.SPEC `h` step_inst_inst_idx_indep) >>
+  disch_then (qspecl_then [`s`, `k`] SUBST1_TAC) >>
+  Cases_on `step_inst_base h s` >> simp[exec_result_map_def]
+QED
+
+(* The candidate relocation can have a different index from the window. *)
+Triviality inl_reach_decode_reloc_from_prefix:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (!reloc t.
+    (!v b sz. FLOOKUP G v = SOME (b,sz) ==>
+      (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+      (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+    (!u v b sz. FLOOKUP G u = SOME (b,sz) /\
+      FLOOKUP G v = SOME (b,sz) /\ 0 < sz ==> reloc u = reloc v) /\
+    (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+      lookup_var v t = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+    (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v t)) /\
+    t.vs_labels = s.vs_labels /\ t.vs_call_ctx = s.vs_call_ctx /\
+    t.vs_returndata = s.vs_returndata /\ t.vs_code = s.vs_code /\
+    t.vs_data_section = s.vs_data_section ==>
+    decode_abort_prefix_at bb (t with vs_inst_idx := s.vs_inst_idx)) ==>
+  decode_prefix_reloc_ok G tn fn s
+Proof
+  simp[decode_prefix_reloc_ok_def] >>
+  strip_tac >> rpt gen_tac >> disch_tac >>
+  qpat_x_assum `!reloc t. _` (qspecl_then [`reloc`, `t`] mp_tac) >>
+  asm_rewrite_tac[decode_abort_prefix_at_def, venom_state_accfupds,
+                  combinTheory.K_THM] >>
+  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (`~is_terminator (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by
+        metis_tac[inl_reach_decode_not_terminator, MEM] >>
+      `!xs out x u k. pure_decode_run xs (update_var out x (u with vs_inst_idx := k)) <=>
+                       pure_decode_run xs (update_var out x u)` by
+        (rpt gen_tac >>
+         `update_var out x (u with vs_inst_idx := k) =
+          (update_var out x u with vs_inst_idx := k)` by
+           simp[update_var_def, venom_state_fupdcanon] >>
+         simp[inl_reach_decode_run_index]) >>
+      simp[step_inst_inst_idx_indep] >>
+      Cases_on `step_inst_base (EL s.vs_inst_idx bb.bb_instructions) t` >>
+      fs[MEM, exec_result_map_def, inl_reach_decode_run_index]) >>
+  fs[MEM, inl_reach_decode_run_index]
+QED
+
 (* Occurrence-based provenance wins over the base/size lookup. Zero-sized
    non-occurrence pointers need not have an entry in the dynamic map. *)
 Definition inl_reach_prov_def:
@@ -104,6 +168,42 @@ Definition inl_reach_prov_def:
            SOME id => FLOOKUP sites id = SOME (b,c,z)
          | NONE => FLOOKUP dyn (b,z) = SOME c \/ z = 0)
 End
+
+(* Two live positive-sized ranges at the same source address cannot be
+   split between a static occurrence and the dynamic part of the heap. *)
+Theorem aligned_prov_separation[local]:
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites X) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn s t /\
+  FLOOKUP dyn (b,z) = SOME p /\ FLOOKUP sites id = SOME (b,q,z) ==> F
+Proof
+  strip_tac >>
+  `0 < z /\ dyn_floor C vs <= b /\ b + z <= w2n s.vs_fmp` by
+    (fs[inl_dynamic_geometry_def] >> metis_tac[]) >>
+  Cases_on `ctx_has_dalloca C`
+  >- (fs[ld_dyn_floor_ok_def] >>
+      qpat_assum `!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> _`
+        (qspecl_then [`id`, `b`, `q`, `z`] mp_tac) >>
+      simp[] >> decide_tac) >>
+  qspec_then `s.vs_fmp` assume_tac wordsTheory.w2n_lt >>
+  fs[dyn_floor_def] >> decide_tac
+QED
+
+Theorem aligned_prov_unique:
+  ld_joint_geometry sites (X : (num # num) |-> num # num) lo geom_owners /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites X) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn source target /\
+  inl_reach_prov sites dyn h1 (SOME (b,z)) g1 /\
+  inl_reach_prov sites dyn h2 (SOME (b,z)) g2 /\ 0 < z ==>
+  g1 = g2
+Proof
+  Cases_on `z` >> Cases_on `h1` >> Cases_on `h2` >>
+  simp[inl_reach_prov_def] >> strip_tac
+  >- gvs[]
+  >- metis_tac[aligned_prov_separation]
+  >- metis_tac[aligned_prov_separation]
+  >- (`0 < SUC n` by simp[] >>
+      metis_tac[ld_joint_geometry_positive_source_unique])
+QED
 
 Definition inl_reach_param_ghost_def:
   inl_reach_param_ghost sites dyn HP PG tPG <=>
@@ -121,6 +221,344 @@ Definition inl_reach_frame_ghost_def:
       op_taint (entry_taint with t_var := tv) (Var (f.if_var v)) SUBSET
       op_taint (entry_taint with t_var := f.if_tvar) (Var v)
 End
+
+Definition inl_reach_zero_offsets_def:
+  inl_reach_zero_offsets f tG t <=>
+    !v b0 b1 x.
+      ~retpc_var f.if_fn v /\
+      FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = SOME (b0,0) /\
+      FLOOKUP tG (f.if_var v) = SOME (b1,0) /\
+      lookup_var v f.if_state = SOME x ==>
+      ?y. lookup_var (f.if_var v) t = SOME y /\
+          x - n2w b0 = y - n2w b1
+End
+
+Definition inl_reach_zero_param_offsets_def:
+  inl_reach_zero_param_offsets HP PG tPG src dst <=>
+    !k b0 b1.
+      k < LENGTH HP /\ k < LENGTH PG /\ k < LENGTH tPG /\
+      k < LENGTH src /\ k < LENGTH dst /\
+      EL k HP = NONE /\ EL k PG = SOME (b0,0) /\ EL k tPG = SOME (b1,0) ==>
+      EL k src - (n2w b0:bytes32) = EL k dst - n2w b1
+End
+
+Triviality inl_reach_decode_reloc_pullback:
+  (!v b z. live v /\ FLOOKUP (G : string |-> num # num) v = SOME (b,z) ==>
+     (r : string -> num) (ren v) + z < 2 ** 254) /\
+  (!u v b z. live u /\ live v /\ FLOOKUP G u = SOME (b,z) /\
+    FLOOKUP G v = SOME (b,z) /\ 0 < z ==> r (ren u) = r (ren v)) ==>
+  ?src.
+    (!v b z. FLOOKUP G v = SOME (b,z) ==>
+      (src v = b \/ src v + z < dimword (:256)) /\
+      (b + z < 2 ** 254 ==> src v + z < 2 ** 254)) /\
+    (!u v b z. FLOOKUP G u = SOME (b,z) /\
+      FLOOKUP G v = SOME (b,z) /\ 0 < z ==> src u = src v) /\
+    (!v b z. live v /\ FLOOKUP G v = SOME (b,z) ==> src v = r (ren v))
+Proof
+  strip_tac >>
+  `!b z. ?c. (c = b \/ c + z < 2 ** 254) /\
+     (!v. 0 < z /\ live v /\ FLOOKUP G v = SOME (b,z) ==> c = r (ren v))` by
+    (rpt gen_tac >>
+     Cases_on `?v. 0 < z /\ live v /\ FLOOKUP G v = SOME (b,z)`
+     >- (pop_assum (qx_choose_then `u` strip_assume_tac) >>
+         qexists_tac `r (ren u)` >> metis_tac[]) >>
+     qexists_tac `b` >> metis_tac[]) >>
+  pop_assum (qx_choose_then `choose` assume_tac o CONV_RULE SKOLEM_CONV) >>
+  qexists_tac `\v. case FLOOKUP G v of
+    NONE => 0
+  | SOME (b,z) => if z = 0 then if live v then r (ren v) else b else choose b z` >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> asm_rewrite_tac[] >>
+      `2 ** 254 < dimword (:256)` by simp[dimword_def] >>
+      Cases_on `z = 0`
+      >- (asm_rewrite_tac[] >> Cases_on `live v` >> simp[] >>
+          `r (ren v) + z < 2 ** 254` by metis_tac[] >>
+          fs[dimword_def] >> decide_tac) >>
+      `choose b z = b \/ choose b z + z < 2 ** 254` by metis_tac[] >>
+      fs[dimword_def] >> decide_tac) >>
+  conj_tac
+  >- (rpt strip_tac >> fs[arithmeticTheory.NOT_ZERO_LT_ZERO]) >>
+  rpt gen_tac >> strip_tac >> Cases_on `z = 0` >> simp[] >>
+  `0 < z` by decide_tac >> metis_tac[]
+QED
+
+Triviality inl_reach_word_offset:
+  (x : bytes32) - b = y - c ==> y = x + c - b
+Proof
+  metis_tac[WORD_EQ_SUB_LADD, WORD_ADD_SUB_SYM]
+QED
+
+Triviality inl_reach_decode_paired_value:
+  inl_vars_agree sites dyn f t /\
+  inl_reach_frame_ghost sites dyn f tG tt.t_var /\
+  inl_reach_zero_offsets f tG t /\ f.if_tvar = tn.t_var /\
+  (FLOOKUP f.if_prov v = NONE ==> FLOOKUP f.if_occ v = NONE) /\
+  ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x ==>
+  ?y. lookup_var (f.if_var v) t = SOME y /\
+    op_taint tt (Var (f.if_var v)) SUBSET op_taint tn (Var v) /\
+    (FLOOKUP f.if_prov v = NONE ==> FLOOKUP tG (f.if_var v) = NONE) /\
+    (op_taint tn (Var v) = {} ==>
+       (FLOOKUP f.if_prov v = NONE ==> y = x) /\
+       (!b z c. FLOOKUP f.if_prov v = SOME (b,z) /\
+          FLOOKUP tG (f.if_var v) = SOME (c,z) ==> y = x + n2w c - n2w b))
+Proof
+  strip_tac >>
+  `v IN FDOM f.if_state.vs_vars` by fs[lookup_var_def, FLOOKUP_DEF] >>
+  `?y. lookup_var (f.if_var v) t = SOME y /\
+    inl_value_agree_bounded sites dyn (w2n t.vs_fmp)
+      (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v) (op_taint tn (Var v)) x y` by
+    (fs[inl_vars_agree_def, op_taint_def] >> metis_tac[]) >>
+  `inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
+      (FLOOKUP tG (f.if_var v)) /\
+    op_taint tt (Var (f.if_var v)) SUBSET op_taint tn (Var v)` by
+    (fs[inl_reach_frame_ghost_def, op_taint_def] >> metis_tac[]) >>
+  qexists_tac `y` >> asm_rewrite_tac[] >>
+  Cases_on `FLOOKUP f.if_prov v`
+  >- (gvs[inl_reach_prov_def] >> strip_tac >>
+      gvs[inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_empty]) >>
+  rename1 `FLOOKUP f.if_prov v = SOME span` >> PairCases_on `span` >>
+  simp[Excl "WORD_SUB_PLUS"] >> rpt strip_tac >>
+  qpat_x_assum `inl_reach_prov _ _ _ _ _` mp_tac >>
+  simp_tac (srw_ss()) [inl_reach_prov_def] >> strip_tac >>
+  Cases_on `FLOOKUP f.if_occ v`
+  >- (Cases_on `span1 = 0`
+      >- (qpat_assum `inl_reach_zero_offsets _ _ _`
+            (qspecl_then [`v`, `span0`, `c`, `x`] mp_tac o
+             REWRITE_RULE [inl_reach_zero_offsets_def]) >>
+          impl_tac >- fs[] >>
+          disch_then (qx_choose_then `w` strip_assume_tac) >>
+          `w = y` by metis_tac[optionTheory.SOME_11] >>
+          pop_assum SUBST_ALL_TAC >>
+          drule inl_reach_word_offset >> simp[]) >>
+      fs[inl_value_agree_bounded_def, inl_value_agree_def] >>
+      metis_tac[optionTheory.SOME_11]) >>
+  fs[inl_value_agree_bounded_def, inl_value_agree_def, ld_value_agree_pointer] >>
+  metis_tac[optionTheory.SOME_11]
+QED
+
+Triviality inl_reach_decode_zero_base:
+  inl_vars_agree sites dyn f t /\ inl_reach_zero_offsets f tG t /\
+  ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
+  FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = SOME (b,0) /\
+  FLOOKUP tG (f.if_var v) = SOME (c,0) /\ c < dimword (:256) ==>
+  c <= w2n t.vs_fmp
+Proof
+  strip_tac >>
+  `?y d. lookup_var (f.if_var v) t = SOME y /\
+          d <= w2n t.vs_fmp /\ y = x + n2w d - n2w b` by
+    (fs[inl_vars_agree_def, inl_value_agree_bounded_def] >>
+     metis_tac[]) >>
+  `x - n2w b = y - n2w c` by
+    (qpat_assum `inl_reach_zero_offsets _ _ _`
+       (qspecl_then [`v`, `b`, `c`, `x`] mp_tac o
+        REWRITE_RULE [inl_reach_zero_offsets_def]) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (qx_choose_then `w` strip_assume_tac) >>
+     `w = y` by metis_tac[optionTheory.SOME_11] >>
+     gvs[]) >>
+  `(n2w c : bytes32) = n2w d` by
+    (drule inl_reach_word_offset >> strip_tac >>
+     `(x : bytes32) + n2w c - n2w b = x + n2w d - n2w b` by metis_tac[] >>
+     pop_assum mp_tac >>
+     pure_rewrite_tac[WORD_ADD_SUB_SYM, WORD_EQ_ADD_LCANCEL] >>
+     disch_then ACCEPT_TAC) >>
+  `d < dimword (:256)` by
+    (qspec_then `t.vs_fmp` assume_tac w2n_lt >> decide_tac) >>
+  `c = d` by gvs[n2w_11, LESS_MOD, dimword_def] >>
+  simp[]
+QED
+
+Triviality inl_reach_decode_dalloca:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_has_dalloca C ==>
+  ctx_has_dalloca C'
+Proof
+  strip_tac >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
+  fs[ctx_has_dalloca_def, EXISTS_MEM] >>
+  rename1 `MEM fn C.ctx_functions` >>
+  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+    metis_tac[ctx_wf_lookup_function_self] >>
+  fs[inl_site_layout_def] >>
+  Cases_on `fn.fn_name = site.site_caller.fn_name`
+  >- (`fn = site.site_caller` by metis_tac[optionTheory.SOME_11] >>
+      `lookup_function fn.fn_name C'.ctx_functions = SOME site.site_target` by metis_tac[] >>
+      drule lookup_function_MEM >> strip_tac >>
+      metis_tac[inline_one_site_retains_dalloca]) >>
+  `lookup_function fn.fn_name C'.ctx_functions = SOME fn` by metis_tac[] >>
+  metis_tac[lookup_function_MEM]
+QED
+
+Triviality inl_reach_decode_mapped_site:
+  inl_reach_frame_ghost sites dyn f tG tv /\
+  inl_vars_agree sites dyn f t /\ inl_reach_zero_offsets f tG t /\
+  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
+  (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> c+z < 2 ** 254) /\
+  (ctx_has_dalloca C ==> w2n t.vs_fmp < 2 ** 254) /\
+  (!v b. FLOOKUP tG v = SOME (b,0) ==> b < dimword (:256)) /\
+  ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
+  FLOOKUP f.if_prov v = SOME (b,z) ==>
+  ?c. FLOOKUP tG (f.if_var v) = SOME (c,z) /\ c+z < 2 ** 254
+Proof
+  strip_tac >>
+  `v IN FDOM f.if_state.vs_vars` by fs[lookup_var_def, FLOOKUP_DEF] >>
+  `inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (SOME (b,z))
+      (FLOOKUP tG (f.if_var v))` by (fs[inl_reach_frame_ghost_def] >> metis_tac[]) >>
+  pop_assum (qx_choose_then `c` (MAP_EVERY assume_tac o CONJUNCTS) o
+    SIMP_RULE (srw_ss()) [inl_reach_prov_def]) >>
+  qexists_tac `c` >> simp[] >>
+  Cases_on `FLOOKUP f.if_occ v`
+  >- (`dyn_floor C vs <= b /\ b+z < dimword (:256)` by
+        (qpat_assum `occurrence_env_ok _ _ _ _ _`
+           (qspecl_then [`v`, `b`, `z`] mp_tac o CONJUNCT1 o
+            REWRITE_RULE [occurrence_env_ok_def]) >>
+         simp[]) >>
+      `ctx_has_dalloca C` by
+        (Cases_on `ctx_has_dalloca C` >> fs[dyn_floor_def] >> decide_tac) >>
+      `w2n t.vs_fmp < 2 ** 254` by simp[] >>
+      Cases_on `z = 0`
+      >- (`c <= w2n t.vs_fmp` by
+            (mp_tac inl_reach_decode_zero_base >>
+             impl_tac >- (fs[] >>
+               qpat_assum `!v b. FLOOKUP tG v = SOME (b,0) ==> _`
+                 (qspecl_then [`f.if_var v`, `c`] mp_tac) >> fs[]) >>
+             simp[]) >>
+          fs[] >> decide_tac) >>
+      `c+z <= w2n t.vs_fmp` by
+        (fs[inl_dynamic_geometry_def] >> metis_tac[]) >>
+      fs[] >> decide_tac) >>
+  fs[] >> metis_tac[]
+QED
+
+Triviality inl_reach_word_relocate:
+  (x : bytes32) + c - b + d - c = x + d - b
+Proof
+  CONV_TAC wordsLib.WORD_ARITH_CONV
+QED
+
+Triviality inl_reach_decode_reloc_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  cut_safe_decode_stop f.if_prov tn f.if_fn f.if_state /\
+  lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+  d <= a.ia_state.vs_inst_idx /\
+  (d = 0 \/ (EL (PRE d) tb.bb_instructions).inst_opcode = INVOKE) /\
+  lookup_block a.ia_state.vs_current_bb tf.fn_blocks =
+    SOME (tb with bb_instructions := DROP d tb.bb_instructions) /\
+  (!v. ~retpc_var f.if_fn v ==> ~retpc_var tf (f.if_var v)) /\
+  inl_vars_agree sites dyn f a.ia_state /\ f.if_state.vs_labels = a.ia_state.vs_labels /\
+  inl_reach_frame_ghost sites dyn f tG tt.t_var /\
+  inl_reach_zero_offsets f tG a.ia_state /\ f.if_tvar = tn.t_var /\
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\
+  (!v x b z. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
+     FLOOKUP f.if_prov v = SOME (b,z) ==>
+     ?c. FLOOKUP tG (f.if_var v) = SOME (c,z) /\ c+z < 2 ** 254) /\
+  (!u v b z. IS_SOME (lookup_var u f.if_state) /\ IS_SOME (lookup_var v f.if_state) /\
+     FLOOKUP f.if_prov u = SOME (b,z) /\ FLOOKUP f.if_prov v = SOME (b,z) /\ 0 < z ==>
+     FLOOKUP tG (f.if_var u) = FLOOKUP tG (f.if_var v)) ==>
+  decode_prefix_reloc_ok tG tt tf
+    (a.ia_state with vs_inst_idx := a.ia_state.vs_inst_idx - d)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  irule inl_reach_decode_reloc_from_prefix >>
+  qexists_tac `tb with bb_instructions := DROP d tb.bb_instructions` >>
+  simp[] >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rename1 `u.vs_labels = a.ia_state.vs_labels` >>
+  qabbrev_tac `live = \v. ~retpc_var f.if_fn v /\ IS_SOME (lookup_var v f.if_state)` >>
+  mp_tac (Q.INST [`G` |-> `f.if_prov`, `ren` |-> `f.if_var`, `r` |-> `reloc`]
+    inl_reach_decode_reloc_pullback) >>
+  impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> simp[Abbr `live`, optionTheory.IS_SOME_EXISTS] >>
+          rpt strip_tac >>
+          qpat_assum `!v x b z. ~retpc_var _ _ /\ _ ==> _`
+            (qspecl_then [`v`, `x`, `b`, `z`] mp_tac) >>
+          impl_tac >- asm_rewrite_tac[] >>
+          disch_then (qx_choose_then `c` strip_assume_tac) >>
+          qpat_assum `!v b sz. FLOOKUP tG v = SOME (b,sz) ==> _ /\ _`
+            (qspecl_then [`f.if_var v`, `c`, `z`] mp_tac) >>
+          impl_tac >- asm_rewrite_tac[] >>
+          disch_then (mp_tac o CONJUNCT2) >> fs[]) >>
+      rpt gen_tac >> simp[Abbr `live`, optionTheory.IS_SOME_EXISTS] >>
+      rpt strip_tac >>
+      rename1 `reloc (f.if_var p) = reloc (f.if_var q)` >>
+      qpat_assum `!v x b z. ~retpc_var _ _ /\ _ ==> _`
+        (drule_all_then strip_assume_tac) >>
+      qpat_assum `!u v b z. IS_SOME (lookup_var u _) /\ _ ==> _`
+        (qspecl_then [`p`, `q`, `b`, `z`] mp_tac) >>
+      impl_tac >- fs[] >> disch_tac >>
+      qpat_assum `!u v b sz. FLOOKUP tG u = SOME (b,sz) /\ _ ==> reloc u = reloc v`
+        (qspecl_then [`f.if_var p`, `f.if_var q`, `c`, `z`] mp_tac) >>
+      fs[]) >>
+  disch_then (qx_choose_then `src` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  mp_tac (Q.INST [`t` |-> `u with vs_inst_idx := a.ia_state.vs_inst_idx - d`,
+                  `reloc` |-> `src`] (SPEC_ALL inl_site_decode_stop_from_values)) >>
+  impl_tac >- (simp[] >> rpt gen_tac >> strip_tac >>
+    `?y. lookup_var (f.if_var v) a.ia_state = SOME y /\
+       op_taint tt (Var (f.if_var v)) SUBSET op_taint tn (Var v) /\
+       (FLOOKUP f.if_prov v = NONE ==> FLOOKUP tG (f.if_var v) = NONE) /\
+       (op_taint tn (Var v) = {} ==>
+         (FLOOKUP f.if_prov v = NONE ==> y = x) /\
+         (!b z c. FLOOKUP f.if_prov v = SOME (b,z) /\
+          FLOOKUP tG (f.if_var v) = SOME (c,z) ==> y = x + n2w c - n2w b))` by
+      (mp_tac (Q.INST [`t` |-> `a.ia_state`] inl_reach_decode_paired_value) >>
+       impl_tac
+       >- (asm_rewrite_tac[] >> strip_tac >>
+           Cases_on `FLOOKUP f.if_occ v` >> simp[] >>
+           qpat_assum `occurrence_env_ok _ _ _ _ _`
+             (mp_tac o CONJUNCT2 o REWRITE_RULE [occurrence_env_ok_def]) >>
+           simp[] >> metis_tac[optionTheory.NOT_SOME_NONE]) >>
+       simp[Excl "WORD_SUB_PLUS"]) >>
+    `~retpc_var tf (f.if_var v)` by metis_tac[] >>
+    conj_tac >- (fs[lookup_var_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+    strip_tac >>
+    `op_taint tt (Var (f.if_var v)) = {}` by fs[] >>
+    `lookup_var (f.if_var v) u = SOME (reloc_var_val tG reloc (f.if_var v) y)` by
+      (qpat_assum `!v. ~retpc_var tf v /\ _ ==> lookup_var _ _ = _`
+        (qspec_then `f.if_var v` mp_tac) >>
+       fs[lookup_var_def]) >>
+    qpat_x_assum `!v. ~retpc_var tf v /\ _ ==> lookup_var _ _ = _` kall_tac >>
+    simp_tac (srw_ss()) [lookup_var_def] >>
+    Cases_on `FLOOKUP f.if_prov v`
+    >- gvs[reloc_var_val_def, lookup_var_def] >>
+    rename1 `FLOOKUP f.if_prov v = SOME span` >> PairCases_on `span` >>
+    `?c. FLOOKUP tG (f.if_var v) = SOME (c,span1)` by metis_tac[] >>
+    `src v = reloc (f.if_var v)` by
+      (fs[Abbr `live`, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+    `y = x + n2w c - n2w span0` by metis_tac[] >>
+    qpat_x_assum `lookup_var (f.if_var v) u = SOME _` mp_tac >>
+    asm_simp_tac bool_ss [reloc_var_val_def, lookup_var_def, inl_reach_word_relocate,
+      optionTheory.option_case_def, pairTheory.pair_case_thm]) >>
+  simp[]
+QED
+
+Triviality inl_reach_decode_reloc_actual:
+  decode_prefix_reloc_ok G tn fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+  decode_abort_prefix_at bb s
+Proof
+  strip_tac >> irule inl_decode_reloc_apply >>
+  qexistsl_tac [`G`, `fn`, `\v. case FLOOKUP G v of NONE => 0 | SOME (b,z) => b`,
+                `s`, `tn`] >>
+  simp[] >> gen_tac >> Cases_on `FLOOKUP G v`
+  >- (Cases_on `lookup_var v s` >> simp[reloc_var_val_def]) >>
+  Cases_on `x` >> Cases_on `lookup_var v s` >>
+  asm_simp_tac bool_ss [reloc_var_val_def, WORD_ADD_SUB, optionTheory.OPTION_MAP_DEF,
+    optionTheory.option_case_def, pairTheory.pair_case_thm]
+QED
+
+Triviality inl_reach_decode_retpc_cut:
+  MEM bb fn.fn_blocks ==>
+  (retpc_var (fn with fn_blocks :=
+    (bb with bb_instructions := DROP d bb.bb_instructions)::fn.fn_blocks) v <=>
+   retpc_var fn v)
+Proof
+  strip_tac >> simp[retpc_var_def] >> eq_tac >> strip_tac >>
+  drule copy_phi_var_mono >> disch_then irule >>
+  simp[fn_insts_def, fn_insts_blocks_def, MEM_fn_insts_blocks_iff] >>
+  metis_tac[MEM_DROP_IMP]
+QED
 
 Definition inl_reach_shared_taint_def:
   inl_reach_shared_taint tn tt <=>
@@ -159,12 +597,17 @@ Definition inl_reach_saved_def:
       tf.cf_fn = a.ia_fn /\ tf.cf_inst = a.ia_inst /\ tf.cf_state = a.ia_state /\
       inl_saved_frame f cf ofr /\
       EVERY (\g. inl_reach_frame_ghost sites dyn g tf.cf_prov tf.cf_tvar) (f::fs) /\
+      EVERY (\g. inl_reach_zero_offsets g tf.cf_prov tf.cf_state) (f::fs) /\
       case fs of
         [] => inl_reach_param_ghost sites dyn ofr.of_params cf.cf_params tf.cf_params /\
+              inl_reach_zero_param_offsets ofr.of_params cf.cf_params tf.cf_params
+                cf.cf_state.vs_params tf.cf_state.vs_params /\
               inl_reach_saved sites dyn stk' U' rest tstk'
       | [g] => ?cg stk'' og U''.
           stk' = cg::stk'' /\ U' = og::U'' /\ inl_saved_frame g cg og /\
           inl_reach_param_ghost sites dyn og.of_params cg.cf_params tf.cf_params /\
+          inl_reach_zero_param_offsets og.of_params cg.cf_params tf.cf_params
+            cg.cf_state.vs_params tf.cf_state.vs_params /\
           inl_reach_saved sites dyn stk'' U'' rest tstk'
       | _ => F)
 End
@@ -184,20 +627,230 @@ Definition inl_reach_aligned_def:
     w.rw_activation.ia_state = t.rc_state /\
     EVERY (\f. inl_reach_frame_ghost w.rw_sites w.rw_dyn f
                    t.rc_prov t.rc_taint.t_var) (w.rw_frame::w.rw_coframes) /\
+    EVERY (\f. inl_reach_zero_offsets f t.rc_prov t.rc_state)
+      (w.rw_frame::w.rw_coframes) /\
     inl_reach_shared_taint s.rc_taint t.rc_taint /\
     inl_reach_mem_taint lo w.rw_sites w.rw_dyn s.rc_taint t.rc_taint /\
     case w.rw_coframes of
       [] =>
         inl_reach_param_ghost w.rw_sites w.rw_dyn w.rw_occ_params s.rc_params t.rc_params /\
+        inl_reach_zero_param_offsets w.rw_occ_params s.rc_params t.rc_params
+          s.rc_state.vs_params t.rc_state.vs_params /\
         inl_reach_saved w.rw_sites w.rw_dyn s.rc_stack w.rw_occ_stack
           w.rw_suspended t.rc_stack
     | [g] =>
         ?cf stk ofr U. s.rc_stack = cf::stk /\ w.rw_occ_stack = ofr::U /\
           inl_saved_frame g cf ofr /\
           inl_reach_param_ghost w.rw_sites w.rw_dyn ofr.of_params cf.cf_params t.rc_params /\
+          inl_reach_zero_param_offsets ofr.of_params cf.cf_params t.rc_params
+            cf.cf_state.vs_params t.rc_state.vs_params /\
           inl_reach_saved w.rw_sites w.rw_dyn stk U w.rw_suspended t.rc_stack
     | _ => F
 End
+
+Triviality inl_reach_decode_retpc_map:
+  inl_site_layout C C' id ist ist' site /\ inl_site_frame_position site f fs a /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions ==>
+  !v. ~retpc_var f.if_fn v ==> ~retpc_var a.ia_fn (f.if_var v)
+Proof
+  strip_tac >>
+  rename1 `inl_site_frame_position sd f fs a` >>
+  `(!v. retpc_var sd.site_target v <=> retpc_var sd.site_caller v) /\
+   (!v. ~retpc_var sd.site_target (STRCAT sd.site_prefix v))` by
+    (fs[inl_site_layout_def, EVERY_MEM] >>
+     mp_tac (Q.INST [`caller` |-> `sd.site_caller`,
+       `callee` |-> `sd.site_callee`, `out` |-> `sd.site_target`,
+       `site` |-> `id`] inline_one_site_retpc_origins) >>
+     simp[]) >>
+  Cases_on `fs` >> fs[inl_site_frame_position_def, combinTheory.I_THM] >>
+  BasicProvers.EVERY_CASE_TAC >> fs[combinTheory.I_THM]
+QED
+
+Theorem inl_reach_aligned_decode_cut:
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok C /\
+  inliner_site_fresh C ist /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  vs.vs_allocas = FEMPTY /\
+  inl_reach_aligned vs C C' lo D site s t w /\
+  t.rc_state.vs_alloca_next < 2 ** 254 /\
+  (ctx_has_dalloca C' ==> w2n t.rc_state.vs_fmp < 2 ** 254) /\
+  (!v b. FLOOKUP t.rc_prov v = SOME (b,0) ==> b < dimword (:256)) /\
+  cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state ==>
+  cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `wf_function s.rc_fn` by
+    (fs[inl_reach_aligned_def, inl_reach_guarded_def] >>
+     metis_tac[guarded_frame_reachable_plain, inl_reach_source_shape]) >>
+  qabbrev_tac `f = w.rw_frame` >>
+  qabbrev_tac `a = w.rw_activation` >>
+  qabbrev_tac `fs = w.rw_coframes` >>
+  qabbrev_tac `sites = w.rw_sites` >>
+  qabbrev_tac `dyn = w.rw_dyn` >>
+  qabbrev_tac `owners = w.rw_owner :: MAP (\u. u.of_owner) w.rw_occ_stack` >>
+  qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_reach_aligned_def]) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  `wf_function t.rc_fn` by suspend "target_shape" >>
+  `!v. ~retpc_var f.if_fn v ==> ~retpc_var t.rc_fn (f.if_var v)` by suspend "retpc" >>
+  `!k b c z. FLOOKUP sites k = SOME (b,c,z) ==> c+z < 2 ** 254` by suspend "fixed" >>
+  `inl_vars_agree sites dyn f t.rc_state /\ f.if_state.vs_labels = t.rc_state.vs_labels` by
+    (fs[Abbr `f`, Abbr `fs`, Abbr `sites`, Abbr `dyn`, Abbr `a`] >>
+     metis_tac[inl_R_vars_labels]) >>
+  `occurrence_env_ok (dyn_floor C vs) w.rw_births owners f.if_occ f.if_prov` by
+    fs[occurrence_annotation_ok_def, Abbr `f`, Abbr `owners`] >>
+  `inl_reach_frame_ghost sites dyn f t.rc_prov t.rc_taint.t_var /\
+    inl_reach_zero_offsets f t.rc_prov t.rc_state` by
+    fs[Abbr `f`, Abbr `sites`, Abbr `dyn`] >>
+  `!v x b z. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
+     FLOOKUP f.if_prov v = SOME (b,z) ==>
+     ?c. FLOOKUP t.rc_prov (f.if_var v) = SOME (c,z) /\ c+z < 2 ** 254` by
+     suspend "bounds" >>
+  `!u v b z. IS_SOME (lookup_var u f.if_state) /\ IS_SOME (lookup_var v f.if_state) /\
+     FLOOKUP f.if_prov u = SOME (b,z) /\ FLOOKUP f.if_prov v = SOME (b,z) /\ 0 < z ==>
+     FLOOKUP t.rc_prov (f.if_var u) = FLOOKUP t.rc_prov (f.if_var v)` by
+     suspend "aliases" >>
+  `?tb. lookup_block t.rc_state.vs_current_bb t.rc_fn.fn_blocks = SOME tb` by
+    (qpat_assum `inl_reach_active t` (qx_choose_then `bb` strip_assume_tac o
+       REWRITE_RULE [inl_reach_active_def, active_inst_def]) >>
+     qexists_tac `bb` >>
+     qpat_x_assum `bb.bb_label = t.rc_state.vs_current_bb`
+       (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     irule wf_lookup_block >> asm_rewrite_tac[]) >>
+  `!d tf. d <= t.rc_state.vs_inst_idx /\
+      (d = 0 \/ (EL (PRE d) tb.bb_instructions).inst_opcode = INVOKE) /\
+      lookup_block t.rc_state.vs_current_bb tf.fn_blocks =
+        SOME (tb with bb_instructions := DROP d tb.bb_instructions) /\
+      (!v. ~retpc_var f.if_fn v ==> ~retpc_var tf (f.if_var v)) ==>
+      decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions)
+        (t.rc_state with vs_inst_idx := t.rc_state.vs_inst_idx - d) /\
+      decode_prefix_reloc_ok t.rc_prov t.rc_taint tf
+        (t.rc_state with vs_inst_idx := t.rc_state.vs_inst_idx - d)` by
+    suspend "window" >>
+  simp[cut_safe_decode_stop_def] >>
+  conj_tac >- suspend "uncut" >>
+  suspend "cut"
+QED
+
+Resume inl_reach_aligned_decode_cut[target_shape]:
+  Cases_on `w.rw_coframes` >> fs[inl_site_frame_position_def] >>
+  BasicProvers.EVERY_CASE_TAC >> fs[inl_site_layout_def]
+QED
+
+Resume inl_reach_aligned_decode_cut[retpc]:
+  mp_tac (Q.INST [`a` |-> `w.rw_activation`, `f` |-> `w.rw_frame`,
+                  `fs` |-> `w.rw_coframes`] inl_reach_decode_retpc_map) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  fs[Abbr `a`, Abbr `f`]
+QED
+
+Resume inl_reach_aligned_decode_cut[fixed]:
+  PairCases >> rpt gen_tac >> strip_tac >>
+  `c + z <= t.rc_state.vs_alloca_next` suffices_by decide_tac >>
+  drule inl_fit_live_site_frontier >>
+  simp[Abbr `a`, Abbr `sites`] >> metis_tac[]
+QED
+
+Resume inl_reach_aligned_decode_cut[bounds]:
+  rpt gen_tac >> strip_tac >>
+  rename1 `inl_reach_aligned vs C C' lo D site s dst w` >>
+  `ctx_has_dalloca C ==> w2n dst.rc_state.vs_fmp < 2 ** 254` by
+    metis_tac[inl_reach_decode_dalloca] >>
+  qpat_assum `w.rw_activation.ia_state = dst.rc_state`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
+  mp_tac (Q.INST [`tv` |-> `dst.rc_taint.t_var`, `tG` |-> `dst.rc_prov`,
+      `t` |-> `dst.rc_state`, `B` |-> `w.rw_births`] inl_reach_decode_mapped_site) >>
+  impl_tac >- (rpt conj_tac >>
+    gvs[Abbr `f`, Abbr `a`, Abbr `sites`, Abbr `dyn`, Abbr `owners`] >>
+    first_assum ACCEPT_TAC) >>
+  simp[]
+QED
+
+Resume inl_reach_aligned_decode_cut[aliases]:
+  rpt gen_tac >> strip_tac >>
+  `!v. IS_SOME (lookup_var v f.if_state) ==> v IN FDOM f.if_state.vs_vars` by
+    simp[lookup_var_def, FLOOKUP_DEF] >>
+  `!v. v IN FDOM f.if_state.vs_vars ==>
+     inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
+       (FLOOKUP t.rc_prov (f.if_var v))` by
+    fs[inl_reach_frame_ghost_def] >>
+  `u IN FDOM f.if_state.vs_vars /\ v IN FDOM f.if_state.vs_vars` by metis_tac[] >>
+  `inl_reach_prov sites dyn (FLOOKUP f.if_occ u) (SOME (b,z))
+       (FLOOKUP t.rc_prov (f.if_var u)) /\
+   inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (SOME (b,z))
+       (FLOOKUP t.rc_prov (f.if_var v))` by
+    (conj_tac
+     >- (qpat_assum `!v. v IN FDOM f.if_state.vs_vars ==> _`
+           (qspec_then `u` mp_tac) >>
+         impl_tac >- first_assum ACCEPT_TAC >>
+         qpat_assum `FLOOKUP f.if_prov u = SOME (b,z)`
+           (fn th => disch_then (ACCEPT_TAC o REWRITE_RULE [th]))) >>
+     qpat_assum `!v. v IN FDOM f.if_state.vs_vars ==> _`
+       (qspec_then `v` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `FLOOKUP f.if_prov v = SOME (b,z)`
+       (fn th => disch_then (ACCEPT_TAC o REWRITE_RULE [th]))) >>
+  mp_tac (Q.INST [`X` |-> `FEMPTY : (num # num) |-> num # num`,
+      `geom_owners` |-> `owners`, `source` |-> `f.if_state`, `target` |-> `t.rc_state`,
+      `h1` |-> `FLOOKUP f.if_occ u`, `h2` |-> `FLOOKUP f.if_occ v`,
+      `g1` |-> `FLOOKUP t.rc_prov (f.if_var u)`,
+      `g2` |-> `FLOOKUP t.rc_prov (f.if_var v)`] aligned_prov_unique) >>
+  impl_tac
+  >- (qpat_assum `w.rw_activation.ia_state = t.rc_state`
+        (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
+      rpt conj_tac >>
+      gvs[Abbr `f`, Abbr `a`, Abbr `sites`, Abbr `dyn`, Abbr `owners`]) >>
+  simp[]
+QED
+
+Resume inl_reach_aligned_decode_cut[window]:
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `decode_prefix_reloc_ok t.rc_prov t.rc_taint tf
+        (t.rc_state with vs_inst_idx := t.rc_state.vs_inst_idx - d)` by
+    (mp_tac (Q.INST [`tG` |-> `t.rc_prov`, `tt` |-> `t.rc_taint`,
+         `tn` |-> `s.rc_taint`, `B` |-> `w.rw_births`,
+         `fl` |-> `dyn_floor C vs`] inl_reach_decode_reloc_window) >>
+     impl_tac >- (rpt conj_tac >>
+       fs[Abbr `f`, Abbr `fs`, Abbr `a`, Abbr `sites`, Abbr `dyn`]) >>
+     fs[Abbr `a`]) >>
+  conj_tac >- (irule inl_reach_decode_reloc_actual >>
+    qexistsl_tac [`t.rc_prov`, `tf`, `t.rc_taint`] >> simp[]) >>
+  simp[]
+QED
+
+Resume inl_reach_aligned_decode_cut[uncut]:
+  qpat_assum `!d tf. _` (qspecl_then [`0`, `t.rc_fn`] mp_tac) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  simp[decode_stop_def, in_decode_abort_prefix_def] >>
+  rpt strip_tac >>
+  `lookup_block t.rc_state.vs_current_bb t.rc_fn.fn_blocks = SOME bb` by
+    (qpat_assum `bb.bb_label = t.rc_state.vs_current_bb`
+       (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     irule wf_lookup_block >> asm_rewrite_tac[]) >>
+  metis_tac[optionTheory.SOME_11]
+QED
+
+Resume inl_reach_aligned_decode_cut[cut]:
+  gen_tac >> strip_tac >>
+  qabbrev_tac `cb = tb with bb_instructions := DROP (c + 1) tb.bb_instructions` >>
+  qabbrev_tac `tf = t.rc_fn with fn_blocks := cb :: t.rc_fn.fn_blocks` >>
+  `lookup_block t.rc_state.vs_current_bb tf.fn_blocks = SOME cb` by
+    (drule lookup_block_label >> simp[Abbr `tf`, Abbr `cb`, lookup_block_def, FIND_thm]) >>
+  `!v. retpc_var tf v <=> retpc_var t.rc_fn v` by
+    (gen_tac >> simp[Abbr `tf`, Abbr `cb`] >>
+     irule inl_reach_decode_retpc_cut >> metis_tac[lookup_block_MEM]) >>
+  qpat_assum `!d tf. _` (qspecl_then [`c + 1`, `tf`] mp_tac) >>
+  impl_tac
+  >- (simp[Abbr `cb`, GSYM ADD1] >> metis_tac[]) >>
+  disch_then strip_assume_tac >> gvs[Abbr `tf`, Abbr `cb`]
+QED
+Finalise inl_reach_aligned_decode_cut
 
 Theorem inl_reach_saved_caller_position:
   inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [g] /\
@@ -380,13 +1033,15 @@ Proof
        rw_occ_params := []; rw_occ := FEMPTY; rw_frame := f; rw_coframes := [];
        rw_activation := at; rw_suspended := []; rw_sites := FEMPTY; rw_dyn := FEMPTY|>`] >>
   simp[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def,
-       inl_reach_param_ghost_def, inl_reach_saved_def, Abbr`at`] >>
+       inl_reach_param_ghost_def, inl_reach_saved_def,
+       inl_reach_zero_param_offsets_def, Abbr`at`] >>
   conj_tac
   >- (simp[] >> metis_tac[guarded_frame_reachable_entry]) >>
   gvs[inl_site_boundary_def] >>
   simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def,
        occurrence_env_ok_def, occurrence_saved_ok_def, entry_taint_def,
-       inl_reach_frame_ghost_def, inl_reach_shared_taint_def, inl_reach_mem_taint_def]
+       inl_reach_frame_ghost_def, inl_reach_shared_taint_def, inl_reach_mem_taint_def,
+       inl_reach_zero_offsets_def]
 QED
 
 Theorem inl_reach_sync_entry:
