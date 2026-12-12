@@ -183,7 +183,7 @@ Proof
   qabbrev_tac `frame = <| if_fn := tfn; if_state := t; if_owner := a;
                           if_var := I; if_alloca_id := I; if_occ := H;
                           if_prov := tG; if_tvar := ttn.t_var |>` >>
-  `fmp_free_ctx C /\
+  `inliner_shape_ok C /\ fmp_free_ctx C /\
     EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
       (reachable_ctx C).ctx_functions` by fs[inliner_guarded_site_inv_def] >>
   `!v b. FLOOKUP H v = NONE /\ FLOOKUP tG v = SOME (b,0) ==> b <= w2n t.vs_fmp` by
