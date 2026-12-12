@@ -99,8 +99,13 @@ Proof
     metis_tac[ptr_discipline_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
-  `fn_ptr_ok P fn /\ taint_ok fn tn inst s /\ MEM inst (fn_insts fn)` by
-    metis_tac[EVERY_MEM, ptr_discipline_def, active_inst_mem_fn_insts] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+  `fn_ptr_ok P fn /\ MEM inst (fn_insts fn)` by
+    metis_tac[EVERY_MEM, active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >>
