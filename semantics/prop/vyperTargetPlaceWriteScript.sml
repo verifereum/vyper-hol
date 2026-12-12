@@ -3,7 +3,7 @@
 Theory vyperTargetPlaceWrite
 Ancestors
   list option pair finite_map alist vyperState vyperMisc vyperTyping
-  vyperTypeSystem vyperTypeInvariants vyperTypeExprSoundness
+  vyperTypeSystem vyperTypeInvariants vyperTypeExprSoundness vyperTypeValues
   vyperPlaceTyping vyperPlaceResultTyping vyperPlaceWriteSoundness
   vyperPlaceFrames vyperStatePreservation vyperImmutableMetadataFrame[ignore_grammar]
 
@@ -75,6 +75,10 @@ Theorem target_path_step_mutable:
 Proof
   Cases_on `ty` >> simp[target_path_step_type_def] >>
   rpt strip_tac
+  >~ [`evaluate_type _ (TupleT _) = SOME _`]
+  >- (Cases_on `sb` >> gvs[] >> Cases_on `v` >> gvs[] >>
+      drule_all_then strip_assume_tac evaluate_type_tuple_member >>
+      gvs[mutable_place_path_def])
   >- (Cases_on `sb` >> gvs[] >> Cases_on `v` >>
       gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs(), mutable_place_path_def]) >>
   Cases_on `sb` >> gvs[] >>
