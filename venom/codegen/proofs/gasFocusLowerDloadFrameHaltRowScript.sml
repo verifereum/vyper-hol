@@ -72,6 +72,7 @@ Proof
      gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   drule_all ptr_discipline_upto_at >> strip_tac >>
+  qpat_x_assum `~decode_stop G tn fn s ==> _` drule >> strip_tac >>
   `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
     (qpat_x_assum `_ \/ _` strip_assume_tac >>
      qpat_x_assum `taint_ok fn tn inst s` mp_tac >>
