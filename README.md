@@ -199,11 +199,11 @@ original checks.
 
 The `checkpoint_source_state.json` and `checkpoint_message_calls.json` smoke
 fixtures were originally captured with the external `fuzzing` producer and
-py-evm `0.12.1b1` on Prague. The former uses pinned Vyper `577d2534`; its negative
-control changes only the final expected persistent-storage value. The latter
-uses the same snapshot/export adapter for real EVM message calls. Replay treats
-calls as messages inside the fixture transaction: no sender nonce increment,
-and empty calldata still executes a raw-deployed target's fallback.
+py-evm `0.12.1b1` on Prague. The former was captured with Vyper at `577d2534`.
+Its negative control changes only the final expected persistent-storage value.
+The latter uses the same snapshot/export adapter for real EVM message calls.
+Replay treats calls as messages inside the fixture transaction: no sender
+nonce increment, and empty calldata still executes a raw-deployed target's fallback.
 
 `checkpoint_raw_init_transient.json` captures initcode TSTORE, a second
 constructor reading it through a nested call, failed-constructor rollback, and

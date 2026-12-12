@@ -22,7 +22,7 @@ needed. The native runner checks `i02`, `i03`, `i09`, `i13` and `i15` as
 expected bounded-decoder differences. These five are outside
 `bytecode/external-calls/parity-fixtures.txt`.
 
-The oracle is Vyper `0.5.0b1+commit.577d2534`, pinned by `VYPER_PIN`.
+The oracle uses Vyper at `VYPER_PIN` (v0.5.0b3).
 It was built with experimental codegen, no optimization, the Prague EVM version,
 and bytecode metadata disabled. The 29 retained JSON/bytecode fixtures in
 `bytecode/external-calls/oracle` and their dependency provenance

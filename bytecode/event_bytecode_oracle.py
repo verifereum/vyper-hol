@@ -40,6 +40,11 @@ def main():
     install_root = python.parent.parent
     env = {k: v for k, v in os.environ.items()
            if k not in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP")}
+    python_version = run([
+        str(python), "-I", "-c", "import platform; print(platform.python_version())"
+    ], env=env).stdout.strip()
+    if python_version != "3.11.11":
+        raise RuntimeError(f"stock Vyper requires Python 3.11.11, got {python_version}")
     installed = Path(run([
         str(python), "-I", "-c",
         "import vyper; from pathlib import Path; print(Path(vyper.__file__).resolve().parent)"
