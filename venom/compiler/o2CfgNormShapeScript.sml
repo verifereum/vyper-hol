@@ -1,8 +1,17 @@
 Theory o2CfgNormShape
 Ancestors
-  o2DataLayout o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
-  cfgNormSupplyProofs cfgNormSupplyScan irSupply
-  venomCompilerTypes venomCompilerWf venomInst venomWf unitShapeDefs list string
+  o2DataLayout o2DataLayoutProofs o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
+  cfgNormSupplyProofs cfgNormSupplyScan cfgNormDjump cfgTransform irSupply
+  venomCompilerTypes venomCompilerWf venomInst venomWf venomExecProofs
+  unitShapeDefs list string pred_set
+
+Overload djmp_preds[local] = ``\fn l.
+  set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l)))``
+
+Overload djmp_block[local] = ``\fn l.
+  ?bb. lookup_block l fn.fn_blocks = SOME bb /\ bb_ends_in_djmp bb``
+
+Overload djmp_targets_from[local] = ``\fn a. {l | a IN djmp_preds fn l}``
 
 Theorem insert_split_supply_label_delta[local]:
   insert_split_supply s fn pred target = (fn',s') ==>
@@ -95,6 +104,173 @@ Theorem cfg_norm_function_supply_label_bounds:
 Proof
   rw[cfg_norm_function_supply_def] >>
   drule_all cfg_norm_iter_supply_label_bounds >> simp[]
+QED
+
+Theorem djmp_pred_snapshot_choice[local]:
+  wf_function snapshot /\ FIND (\p. num_succs p > 1) (block_preds snapshot l) = SOME p /\
+  bb_ends_in_djmp p /\ ~(1 < LENGTH (FILTER bb_ends_in_djmp (block_preds snapshot l))) ==>
+  djmp_preds snapshot l = {p.bb_label}
+Proof
+  strip_tac >> imp_res_tac venomExecPropsTheory.FIND_MEM >>
+  `p.bb_label IN djmp_preds snapshot l` by
+    (simp[MEM_FILTER, MEM_MAP] >> qexists_tac `p` >> simp[]) >>
+  `CARD (djmp_preds snapshot l) <= 1` by simp[djmp_pred_labels_card] >>
+  `CARD (djmp_preds snapshot l) <> 0` by
+    metis_tac[CARD_EQ_0, FINITE_LIST_TO_SET, NOT_IN_EMPTY] >>
+  `CARD (djmp_preds snapshot l) = 1` by decide_tac >>
+  `SING (djmp_preds snapshot l)` by simp[SING_IFF_CARD1] >>
+  fs[SING_DEF] >> metis_tac[IN_SING]
+QED
+
+Theorem cfg_norm_djmp_scan_choice[local]:
+  wf_function snapshot /\ FIND (\p. num_succs p > 1) (block_preds snapshot l) = SOME p /\
+  ~(bb_ends_in_djmp p /\ 1 < LENGTH (FILTER bb_ends_in_djmp (block_preds snapshot l))) /\
+  lookup_block p.bb_label fn.fn_blocks = SOME pred /\
+  (djmp_block fn p.bb_label <=> djmp_block snapshot p.bb_label) /\
+  djmp_preds fn l = djmp_preds snapshot l ==>
+  (bb_ends_in_djmp pred <=> bb_ends_in_djmp p) /\
+  (bb_ends_in_djmp pred ==> djmp_preds fn l = {pred.bb_label})
+Proof
+  strip_tac >>
+  `MEM p snapshot.fn_blocks` by
+    (imp_res_tac venomExecPropsTheory.FIND_MEM >> fs[block_preds_def, MEM_FILTER]) >>
+  `lookup_block p.bb_label snapshot.fn_blocks = SOME p` by
+    (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+  imp_res_tac lookup_block_label >> gvs[] >>
+  Cases_on `bb_ends_in_djmp p` >> gvs[] >>
+  metis_tac[djmp_pred_snapshot_choice]
+QED
+
+Theorem cfg_norm_djmp_scan_step[local]:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  (bb_ends_in_djmp pred ==> djmp_preds fn target.bb_label = {pred.bb_label}) /\
+  insert_split_supply s fn pred target = (mid,t) ==>
+  wf_function mid /\ ir_supply_covers_fn t mid /\ ir_supply_inst_ok t /\
+  (!l. djmp_block mid l <=> djmp_block fn l) /\
+  (!l. MEM l (fn_labels fn) /\ l <> target.bb_label ==>
+    MEM l (fn_labels mid) /\ djmp_preds mid l = djmp_preds fn l) /\
+  INJ (relabel_label (if bb_ends_in_djmp pred
+                      then [(target.bb_label,(LAST mid.fn_blocks).bb_label)] else []))
+    (set (fn_labels fn)) (set (fn_labels mid)) /\
+  !a. djmp_targets_from mid a =
+      IMAGE (relabel_label (if bb_ends_in_djmp pred
+                            then [(target.bb_label,(LAST mid.fn_blocks).bb_label)] else []))
+        (djmp_targets_from fn a)
+Proof
+  strip_tac >>
+  drule insert_split_supply_labels >> strip_tac >>
+  `LAST mid.fn_blocks = split_bb` by gvs[insert_split_supply_def] >>
+  `~MEM split_bb.bb_label (fn_labels fn)` by metis_tac[supply_split_label_not_old] >>
+  drule_all insert_split_supply_wf_function >>
+  drule_all insert_split_supply_ir_covered >> simp[] >> strip_tac >> strip_tac >>
+  conj_tac >- metis_tac[insert_split_supply_djmp_lookup] >>
+  conj_tac
+  >- (rpt strip_tac >> drule_all insert_split_supply_djmp_pred_labels >>
+      disch_then (qspec_then `l` mp_tac) >> Cases_on `l = split_bb.bb_label` >> gvs[]) >>
+  conj_tac
+  >- (Cases_on `bb_ends_in_djmp pred` >> simp[INJ_DEF, relabel_label_def] >> metis_tac[]) >>
+  drule_all insert_split_supply_djmp_targets >>
+  Cases_on `bb_ends_in_djmp pred` >> simp[relabel_label_def, EXTENSION, IN_IMAGE]
+QED
+
+Theorem find_and_split_supply_djmp_trace[local]:
+  !bbs snapshot fn s out changed rels t.
+    wf_function snapshot /\ wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    ALL_DISTINCT (MAP (\bb. bb.bb_label) bbs) /\
+    (!l. djmp_block fn l <=> djmp_block snapshot l) /\
+    (!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels fn) /\
+                        djmp_preds fn bb.bb_label = djmp_preds snapshot bb.bb_label) /\
+    find_and_split_supply snapshot fn s bbs = SOME (out,changed,rels,t) ==>
+    wf_function out /\ ir_supply_covers_fn t out /\ ir_supply_inst_ok t /\
+    INJ (relabel_label rels) (set (fn_labels fn)) (set (fn_labels out)) /\
+    !a. djmp_targets_from out a = IMAGE (relabel_label rels) (djmp_targets_from fn a)
+Proof
+  Induct >- simp[find_and_split_supply_def, INJ_DEF, EXTENSION, IN_IMAGE, relabel_label_def] >>
+  rpt gen_tac >> simp[DISJ_IMP_THM, FORALL_AND_THM] >> strip_tac >>
+  qpat_x_assum `find_and_split_supply _ _ _ (_::_) = _` mp_tac >>
+  simp[Once find_and_split_supply_def, AllCaseEqs()] >>
+  strip_tac >> fs[]
+  >- (first_x_assum irule >> simp[] >> qexistsl [`changed`,`s`,`snapshot`] >> simp[])
+  >- (first_x_assum irule >> simp[] >> qexistsl [`changed`,`s`,`snapshot`] >> simp[]) >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  rename1 `FIND _ (block_preds snapshot head.bb_label) = SOME p` >>
+  rename1 `lookup_block p.bb_label fn.fn_blocks = SOME pred` >>
+  rename1 `lookup_block head.bb_label fn.fn_blocks = SOME target` >>
+  rename1 `insert_split_supply s fn pred target = (mid,u)` >>
+  rename1 `find_and_split_supply snapshot mid u bbs = SOME (out,_,later,t)` >>
+  `djmp_preds fn head.bb_label = djmp_preds snapshot head.bb_label` by simp[] >>
+  `djmp_block fn p.bb_label <=> djmp_block snapshot p.bb_label` by metis_tac[] >>
+  `~(bb_ends_in_djmp p /\ 1 < LENGTH (FILTER bb_ends_in_djmp (block_preds snapshot head.bb_label)))` by
+    simp[] >>
+  drule_all cfg_norm_djmp_scan_choice >> strip_tac >>
+  imp_res_tac lookup_block_MEM >> imp_res_tac lookup_block_label >>
+  `bb_ends_in_djmp pred ==> djmp_preds fn target.bb_label = {pred.bb_label}` by metis_tac[] >>
+  drule_all cfg_norm_djmp_scan_step >> strip_tac >>
+  `!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels mid) /\
+      djmp_preds mid bb.bb_label = djmp_preds snapshot bb.bb_label` by
+    (rpt strip_tac >>
+     `bb.bb_label <> target.bb_label` by (fs[MEM_MAP] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `!l. djmp_block mid l <=> djmp_block snapshot l` by metis_tac[] >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  `INJ (relabel_label later o relabel_label (if bb_ends_in_djmp pred
+           then [(target.bb_label,(LAST mid.fn_blocks).bb_label)] else []))
+       (set (fn_labels fn)) (set (fn_labels out))` by
+    (irule INJ_COMPOSE >> qexists_tac `set (fn_labels mid)` >> simp[]) >>
+  Cases_on `bb_ends_in_djmp pred` >>
+  fs[combinTheory.I_o_ID, GSYM IMAGE_COMPOSE] >>
+  qpat_x_assum `target.bb_label = head.bb_label` SUBST_ALL_TAC >>
+  `relabel_label ((head.bb_label,(LAST mid.fn_blocks).bb_label)::later) =
+   relabel_label later o relabel_label [(head.bb_label,(LAST mid.fn_blocks).bb_label)]` by
+    irule relabel_label_cons >>
+  simp[]
+QED
+
+Theorem cfg_norm_round_supply_djmp_trace[local]:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  cfg_norm_round_supply s fn = SOME (out,changed,rels,t) ==>
+  wf_function out /\ ir_supply_covers_fn t out /\ ir_supply_inst_ok t /\
+  INJ (relabel_label rels) (set (fn_labels fn)) (set (fn_labels out)) /\
+  !a. djmp_targets_from out a = IMAGE (relabel_label rels) (djmp_targets_from fn a)
+Proof
+  simp[cfg_norm_round_supply_def] >> strip_tac >>
+  irule find_and_split_supply_djmp_trace >> simp[] >>
+  qexistsl [`fn.fn_blocks`,`changed`,`s`,`fn`] >>
+  simp[GSYM fn_labels_def] >>
+  fs[wf_function_def, fn_labels_def, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> qexists_tac `bb` >> simp[]
+QED
+
+Theorem cfg_norm_iter_supply_djmp_trace[local]:
+  !n s fn out rels t.
+    wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    cfg_norm_iter_supply n s fn = SOME (out,rels,t) ==>
+    wf_function out /\ ir_supply_covers_fn t out /\ ir_supply_inst_ok t /\
+    INJ (relabel_label rels) (set (fn_labels fn)) (set (fn_labels out)) /\
+    !a. djmp_targets_from out a = IMAGE (relabel_label rels) (djmp_targets_from fn a)
+Proof
+  Induct >- simp[cfg_norm_iter_supply_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `cfg_norm_round_supply s fn` >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,rs,s1)` >>
+  drule_all cfg_norm_round_supply_djmp_trace >> strip_tac >>
+  reverse (Cases_on `changed`) >- gvs[cfg_norm_iter_supply_def] >>
+  gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  fs[relabel_label_append, GSYM IMAGE_COMPOSE] >>
+  irule INJ_COMPOSE >> qexists_tac `set (fn_labels mid)` >> simp[]
+QED
+
+Theorem cfg_norm_function_supply_djmp_trace:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  cfg_norm_function_supply s fn = SOME (out,rels,t) ==>
+  INJ (relabel_label rels) (set (fn_labels fn)) (set (fn_labels out)) /\
+  !a. djmp_targets_from out a = IMAGE (relabel_label rels) (djmp_targets_from fn a)
+Proof
+  simp[cfg_norm_function_supply_def] >> strip_tac >>
+  drule_all cfg_norm_iter_supply_djmp_trace >> simp[]
 QED
 
 Theorem cfg_norm_stage_step_fn_names:

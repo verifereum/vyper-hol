@@ -65,10 +65,22 @@ Proof
   simp[apply_unit_data_relabels_items, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
-Theorem relabel_label_append[local]:
-  relabel_label (xs ++ ys) l = relabel_label ys (relabel_label xs l)
+Theorem relabel_label_append:
+  relabel_label (xs ++ ys) = relabel_label ys o relabel_label xs
 Proof
-  simp[relabel_label_def, FOLDL_APPEND]
+  simp[FUN_EQ_THM, relabel_label_def, FOLDL_APPEND]
+QED
+
+Theorem relabel_label_nil[simp]:
+  relabel_label [] = I
+Proof
+  simp[FUN_EQ_THM, relabel_label_def]
+QED
+
+Theorem relabel_label_cons:
+  !p ps. relabel_label (p::ps) = relabel_label ps o relabel_label [p]
+Proof
+  simp[FUN_EQ_THM, relabel_label_def, pairTheory.FORALL_PROD]
 QED
 
 Theorem relabel_label_in_set[local]:
