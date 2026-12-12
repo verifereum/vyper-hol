@@ -33,7 +33,7 @@ Proof
   gvs[inst_wf_def]
 QED
 
-Theorem ptr_paired_history_window_step[local]:
+Theorem ptr_paired_history_window_step:
   EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
   ptr_chrono_history vs ctx h a /\ ptr_chrono_step ctx a b /\
   (in_revert_forward a.po_fn a.po_state \/
