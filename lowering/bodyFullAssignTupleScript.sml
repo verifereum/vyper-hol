@@ -9966,6 +9966,8 @@ Theorem tuple_assign_exact_store_entry_with_support[local]:
   alloca_history func v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
   s0.vs_alloca_next <= v.vs_alloca_next /\
   ptr_val_ok cx (TupleT tys) source_v op G' tn' v /\
+  (vv_location vv <> SOME LocMemory /\ EXISTS (\t. ~is_word_type t) tys ==>
+    expr_val_own cenv cx (TupleT tys) sa su (ee with gas_obs := []) source_v op v) /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' ==>
   ?tvs vs p u Gu tu.
     source_v = ArrayV (TupleV vs) /\
@@ -10937,6 +10939,8 @@ Theorem tuple_assign_exact_store_entry:
   alloca_history func v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
   s0.vs_alloca_next <= v.vs_alloca_next /\
   ptr_val_ok cx (TupleT tys) source_v op G' tn' v /\
+  (vv_location vv <> SOME LocMemory /\ EXISTS (\t. ~is_word_type t) tys ==>
+    expr_val_own cenv cx (TupleT tys) sa su (ee with gas_obs := []) source_v op v) /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' ==>
   ?tvs vs p u Gu tu.
     source_v = ArrayV (TupleV vs) /\

@@ -74,6 +74,8 @@ Theorem tuple_exact_prefix_cursor_init:
     s0.vs_alloca_next <= v.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx (ee with gas_obs := []) G' tn' v /\
     ptr_val_ok cx (post_value_type cenv e) source_v op G' tn' v /\
+    (vv_location vv <> SOME LocMemory /\ EXISTS (\t. ~is_word_type t) tys ==>
+      expr_val_own cenv cx (TupleT tys) sa su (ee with gas_obs := []) source_v op v) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') ==>
   ?tvs vs u Gu tu.
     source_v = ArrayV (TupleV vs) /\
