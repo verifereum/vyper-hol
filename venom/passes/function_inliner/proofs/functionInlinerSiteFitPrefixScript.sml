@@ -9,7 +9,8 @@ Ancestors
   jointRequestCut frameFiniteJointDecoration frameJointTrace frameJointTransition
   frameJointRevert frameRawProjection contextRawReachable memSafeRun
   venomExecProofs venomInst venomWf o1PassContract unitTransformDefs
-  functionInlinerSiteGuard functionInlinerContract finite_map list words
+  functionInlinerSiteGuard functionInlinerContract decodeAbortDefs decodeStopReach
+  o1ContractSimplifyCfgSrcFrame finite_map list words
 
 Triviality inl_fit_chain_segment:
   !es q qs qe. joint_chain C q es qs qe ==>
@@ -88,6 +89,9 @@ Theorem inl_fit_live_history_step:
   (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
   inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev q' /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\
+  ~cut_safe_decode_stop G tn fn s /\
   ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) ==>
   inl_fit_live_history vs C C' lo D site q'
 Proof
@@ -114,10 +118,84 @@ Proof
   gvs[] >> drule_all inl_fit_live_history_ret >> simp[]
 QED
 
+Triviality inl_fit_checked_initial:
+  joint_initial vs C q ==>
+  case q of JointConfig stk PG G tn fn i s oms om hs h =>
+    frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk PG G tn fn i s
+Proof
+  simp[Once joint_initial_cases] >> rpt strip_tac >> gvs[] >>
+  irule frame_reachable_while_entry >> metis_tac[]
+QED
+
+Triviality inl_fit_checked_next:
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev q' /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
+  case q' of JointConfig stk' PG' G' tn' fn' i' s' oms' om' hs' h' =>
+    frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk' PG' G' tn' fn' i' s'
+Proof
+  simp[Once joint_transition_cases] >> rpt strip_tac >> gvs[]
+  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+  >> irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+QED
+
+Triviality inl_fit_decode_tail:
+  !path q.
+    joint_segment C q path (JointConfig estk ePG eG etn ef ei es eoms eom ehs eh) /\
+    active_inst ef ei es /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+       active_inst fn i s /\
+       (cut_safe_decode_stop G tn fn s \/
+        ?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+           (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+                lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+           pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)) ==>
+    inliner_allocation_fits vs C ei es
+Proof
+  Induct
+  >- (gen_tac >> simp[joint_segment_def] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = q` (SUBST_ALL_TAC o SYM) >>
+      RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
+      mp_tac (Q.INST [`G` |-> `eG`, `tn` |-> `etn`, `fn` |-> `ef`,
+        `inst` |-> `ei`, `s` |-> `es`] decode_frame_window) >>
+      impl_tac >- metis_tac[cut_safe_decode_stop_def] >>
+      simp[pure_decode_opcode_def, operand_only_opcode_def,
+           inliner_allocation_fits_def, dalloca_no_wrap_def, MEM] >>
+      strip_tac >> gvs[]) >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  qx_gen_tac `cur` >>
+  namedCases_on `cur` ["stk PG G tn fn i s oms om hs h"] >>
+  simp[joint_segment_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`inst` |-> `i`] decode_frame_window) >>
+  impl_tac >- metis_tac[cut_safe_decode_stop_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!fuel ret post. step_inst fuel C i s <> IntRet ret post` by
+    (rpt strip_tac >> drule step_inst_intret_opcodes >>
+     fs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> strip_tac >> gvs[]) >>
+  qhdtm_x_assum `joint_transition`
+    (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
+  gvs[] >>
+  first_x_assum irule >>
+  qmatch_asmsub_abbrev_tac `joint_segment C dst path _` >>
+  qexists_tac `dst` >> simp[Abbr `dst`] >> disj2_tac >>
+  rename1 `step_inst fuel C j st = OK post` >>
+  qpat_x_assum `!ctx fuel t. step_inst fuel ctx _ _ = OK t ==> _`
+    (qspecl_then [`C`, `fuel`, `post`] mp_tac) >> simp[]
+QED
+
 (* Progress needs to preserve the live packet only until a safe cut. *)
 Triviality inl_fit_segment_pending:
   !w q. joint_segment C q w (JointConfig estk ePG eG etn ef ei es eoms eom ehs eh) /\
     inl_fit_live_history vs C C' lo D site q /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+       frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+         vs C stk PG G tn fn i s) /\
     inliner_shape_ok C /\ active_inst ef ei es ==>
   (!stk PG G tn fn i s oms om hs h.
     inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) ==>
@@ -125,6 +203,9 @@ Triviality inl_fit_segment_pending:
   (!stk PG G tn fn i s oms om hs h ev q'.
     inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
     joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev q' /\
+    frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk PG G tn fn i s /\
+    ~cut_safe_decode_stop G tn fn s /\
     ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) ==>
     inl_fit_live_history vs C C' lo D site q') ==>
   inliner_allocation_fits vs C ei es
@@ -132,8 +213,16 @@ Proof
   Induct
   >- (simp[joint_segment_def] >> metis_tac[]) >>
   qx_gen_tac `edge` >> qx_gen_tac `cur` >> Cases_on `cur` >> Cases_on `edge` >>
-  pure_rewrite_tac[joint_segment_def] >> strip_tac >> strip_tac >>
-  rename1 `joint_transition _ (JointConfig _ _ _ _ fn curi s _ _ _ _) ev dst` >>
+  rewrite_tac[joint_segment_def, joint_config_case_def] >> BETA_TAC >>
+  strip_tac >> strip_tac >>
+  rename1 `joint_transition _ (JointConfig stk PG G tn fn curi s oms om hs h) ev dst` >>
+  Cases_on `cut_safe_decode_stop G tn fn s`
+  >- (qspecl_then [`(ev,dst)::w`, `JointConfig stk PG G tn fn curi s oms om hs h`]
+        mp_tac inl_fit_decode_tail >>
+      simp[joint_segment_def] >>
+      qhdtm_x_assum `joint_transition`
+        (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
+      gvs[]) >>
   Cases_on `curi.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s`
   >- (fs[] >>
       `ALL_DISTINCT (fn_labels fn)` by metis_tac[inl_fit_live_labels] >>
@@ -146,6 +235,7 @@ Proof
   qpat_x_assum `!u. joint_segment _ u _ _ /\ _ ==> _`
     (qspec_then `dst` mp_tac) >>
   `inl_fit_live_history vs C C' lo D site dst` by metis_tac[] >>
+  drule_all inl_fit_checked_next >> strip_tac >>
   impl_tac >- simp[] >>
   disch_then irule >> conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -163,6 +253,7 @@ Proof
   strip_tac >> drule raw_reachable_joint_trace >> simp[joint_trace_def] >> strip_tac >>
   drule_all inl_fit_live_history_initial >>
   disch_then (qspec_then `D` strip_assume_tac) >> simp[] >>
+  drule_then assume_tac inl_fit_checked_initial >>
   `active_inst ef ei es` by metis_tac[raw_reachable_active] >>
   drule inliner_guarded_shape_ptr >> strip_tac >>
   `vs.vs_allocas = FEMPTY` by
