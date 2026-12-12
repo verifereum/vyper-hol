@@ -797,19 +797,21 @@ Resume dload_normal_safety_static[bytes]:
   goal_assum (drule_at (Pat `dload_prefix_match`)) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume dload_normal_safety_static[copied]:
   `n = 0` by metis_tac[dload_control_match_phase] >>
   `emitted = [i]` by
     (qpat_x_assum `lower_dload_inst_supply _ _ = _` mp_tac >>
      simp[lower_dload_inst_supply_def]) >>
   gvs[dload_prefix_zero] >>
+  `access_ok lo G f i s /\ taint_ok f tn i s` by
+    (Cases_on `pure_decode_opcode i.inst_opcode \/
+        MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`
+     >- fs[ptr_state_ok_def] >>
+     `active_inst f i s` by metis_tac[dload_control_match_boundary] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     simp[]) >>
   irule dload_normal_copied_safety >> simp[] >>
   goal_assum (drule_at (Pat `dload_boundary_core`)) >> metis_tac[]
-QED
-*)
-Resume dload_normal_safety_static[copied]:
-  cheat
 QED
 
 Resume dload_normal_safety_static[dload]:
