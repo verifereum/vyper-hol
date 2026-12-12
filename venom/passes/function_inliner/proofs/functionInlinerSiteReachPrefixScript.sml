@@ -27,6 +27,8 @@ Definition inl_reach_prefix_copies_def:
     inl_reach_frame_ghost w.rw_sites w.rw_dyn w.rw_frame t.rc_prov t.rc_taint.t_var /\
     inl_reach_frame_ghost w.rw_sites w.rw_dyn
       (inl_reach_copy_view k cf.cf_inst.inst_outputs g) t.rc_prov t.rc_taint.t_var /\
+    inl_reach_zero_offsets w.rw_frame t.rc_prov t.rc_state /\
+    inl_reach_zero_offsets (inl_reach_copy_view k cf.cf_inst.inst_outputs g) t.rc_prov t.rc_state /\
     inl_reach_shared_taint s.rc_taint t.rc_taint /\
     inl_reach_mem_taint lo w.rw_sites w.rw_dyn s.rc_taint t.rc_taint /\
     inl_reach_active t
@@ -72,12 +74,14 @@ Theorem inl_reach_prefix_call_aligned:
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   ALL_DISTINCT (fn_labels t.rc_fn) /\
   inl_reach_prefix_aligned vs C C' lo D site t /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\ inliner_headroom_at C' t.rc_state /\
   t.rc_inst.inst_opcode = INVOKE /\ decode_invoke t.rc_inst = SOME (nm,tops) /\
   lookup_function nm C'.ctx_functions = SOME tf /\ eval_operands tops t.rc_state = SOME targs /\
   setup_callee tf targs t.rc_state = SOME ct /\ enters_block tf ct ts /\ active_inst tf ti ts ==>
   inl_reach_prefix vs C C' lo D site (inl_reach_call_cursor t tops tf ti ts)
 Proof
   simp[inl_reach_prefix_aligned_def] >> strip_tac >>
+  drule_all_then assume_tac inl_reach_aligned_headroom >>
   `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
   drule_all inl_reach_retained_invoke_ledger_inputs >> strip_tac >>
   drule_all inl_reach_retained_call_select >> strip_tac >>

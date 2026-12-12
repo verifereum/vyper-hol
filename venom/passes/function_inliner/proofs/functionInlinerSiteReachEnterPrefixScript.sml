@@ -59,6 +59,7 @@ QED
 Theorem inl_reach_prefix_clone_entry:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   inl_reach_live_clone_ledger vs C C' lo D site s t w L A snap /\
   w.rw_coframes = [] /\ s.rc_fn = site.site_caller /\
   s.rc_state.vs_current_bb = site.site_block.bb_label /\ s.rc_state.vs_inst_idx = site.site_index /\
