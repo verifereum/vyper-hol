@@ -98,6 +98,7 @@ Theorem array_index_after_set_same:
 Proof
   gen_tac \\ Cases \\ simp[array_set_index_def, AllCaseEqs()]
   \\ rw[] \\ simp[array_index_def, listTheory.oEL_THM,
+                   listTheory.EL_LUPDATE,
                    listTheory.EL_APPEND_EQN, listTheory.LENGTH_TAKE_EQ,
                    ALOOKUP_insert_sarray_same, alistTheory.ALOOKUP_ADELKEY]
   \\ Cases_on `v = default_value t`
