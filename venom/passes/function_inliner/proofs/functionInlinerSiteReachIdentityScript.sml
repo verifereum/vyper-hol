@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachIdentity
 Ancestors
-  functionInlinerSiteGuard functionInlinerSiteRel o1PassContract
+  functionInlinerSiteGuard functionInlinerSiteGuardedMemory functionInlinerSiteRel o1PassContract
   o1LowerDloadOccurrence o1LowerDloadRelocationKernel o1LowerDloadShared
   unitShapeDefs unitTransformDefs ptrDiscipline venomState
   combin finite_map pred_set words list pair
@@ -33,16 +33,19 @@ Proof
 QED
 
 Theorem identity_vars_agree[local]:
-  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ f.if_var = I ==>
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ f.if_var = I /\
+  (!v b. FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = SOME (b,0) ==>
+         b <= w2n f.if_state.vs_fmp) ==>
   inl_vars_agree ((\(b,z). (b,b,z)) o_f B)
     (FUN_FMAP FST (FRANGE f.if_prov)) f f.if_state
 Proof
-  rw[inl_vars_agree_def, inl_value_agree_def] >>
+  reverse (rw[inl_vars_agree_def, inl_value_agree_bounded_def, inl_value_agree_def])
+  >- (qexists_tac `b` >> simp[WORD_ADD_SUB] >> metis_tac[]) >>
   Cases_on `FLOOKUP f.if_occ v` >> simp[ld_value_agree_def]
   >- (Cases_on `FLOOKUP f.if_prov v` >> simp[word_agree_except_def] >>
       rename1 `FLOOKUP f.if_prov v = SOME p` >> PairCases_on `p` >>
       simp[WORD_ADD_SUB, identity_dynamic_lookup, FRANGE_FLOOKUP] >>
-      metis_tac[]) >>
+      metis_tac[WORD_ADD_SUB]) >>
   fs[occurrence_env_ok_def] >>
   first_x_assum (drule_then strip_assume_tac) >>
   PairCases_on `site` >>
@@ -52,7 +55,9 @@ QED
 Theorem identity_inl_R[local]:
   occurrence_env_ok fl B owners f.if_occ f.if_prov /\
   occurrence_allocas_ok B f.if_owner f.if_state /\
-  f.if_var = I /\ f.if_alloca_id = I ==>
+  f.if_var = I /\ f.if_alloca_id = I /\
+  (!v b. FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = SOME (b,0) ==>
+         b <= w2n f.if_state.vs_fmp) ==>
   inl_R lo D tn ((\(b,z). (b,b,z)) o_f B)
     (FUN_FMAP FST (FRANGE f.if_prov)) {} [f] f.if_state
 Proof
@@ -172,6 +177,12 @@ Proof
   qabbrev_tac `frame = <| if_fn := tfn; if_state := t; if_owner := a;
                           if_var := I; if_alloca_id := I; if_occ := H;
                           if_prov := tG; if_tvar := ttn.t_var |>` >>
+  `fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
+  `!v b. FLOOKUP H v = NONE /\ FLOOKUP tG v = SOME (b,0) ==> b <= w2n t.vs_fmp` by
+    (rpt strip_tac >> Cases_on `ctx_has_dalloca C`
+     >- (drule_all guarded_memory_dynamic_prov >>
+         simp[] >> fs[inliner_guarded_site_inv_def]) >>
+     fs[occurrence_env_ok_def, dyn_floor_def] >> res_tac >> decide_tac) >>
   `inl_R lo D ttn ((\(b,z). (b,b,z)) o_f B)
      (FUN_FMAP FST (FRANGE frame.if_prov)) {} [frame] frame.if_state` by
     (irule identity_inl_R >> simp[Abbr `frame`] >> metis_tac[]) >>
