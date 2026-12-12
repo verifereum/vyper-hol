@@ -85,6 +85,7 @@ Proof
 QED
 *)
 Theorem constant_public_getter_typing_mods:
+  gb = NONE /\
   external_getter_tuple src
     (VariableDecl (Public vis) (Constant init gb) name ty slot) =
     SOME (mut,nr,args,[]:expr list,ret,fbody) /\

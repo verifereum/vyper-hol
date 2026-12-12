@@ -153,6 +153,7 @@ Proof
 QED
 *)
 Theorem variable_getter_mutability[local]:
+  (!e g. vm = Constant e (SOME g) ==> expr_mutability_ok mods View g) /\
   external_getter_tuple src (VariableDecl vis vm id typ init) =
     SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
   stmts_mutability_ok mods View body

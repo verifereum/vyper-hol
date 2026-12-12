@@ -118,6 +118,8 @@ Proof
 QED
 *)
 Theorem runtime_sym_public_getter_stmts:
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists is_self_code g) /\
   (!id e. ALOOKUP (module_consts_env tops []) id = SOME e ==>
     ~supported_expr_exists is_self_code e) /\
   public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,gbody) /\

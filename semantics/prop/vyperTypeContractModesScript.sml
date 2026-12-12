@@ -131,6 +131,9 @@ Proof
 QED
 *)
 Triviality check_toplevel_decl_runtime_artifact:
+  (!src' tops vis e gb id ty slot. MEM (src',tops) mods /\
+     MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
+     constant_expr mods e) /\
   check_toplevel_decl mods art src tl ==>
   check_toplevel_decl mods
     (art with <| cta_fn_sigs := sigs; cta_bare_global_assignable := FEMPTY |>)

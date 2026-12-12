@@ -2732,6 +2732,8 @@ Proof
 QED
 *)
 Theorem selected_public_getter_body_int_calls_empty:
+  (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     int_calls_expr g = []) /\
   is_public_getter_decl fn decl /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
   int_calls_stmts body = []
@@ -2760,6 +2762,8 @@ Proof
 QED
 *)
 Theorem selected_public_getter_body_eval_context_equiv:
+  (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     constant_expr mods g) /\
   is_public_getter_decl fn decl /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) /\
   getter_context_equiv cx1 cx2 ==>
