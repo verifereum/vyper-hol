@@ -349,20 +349,21 @@ Definition inl_reach_return_frame_def:
         if_tvar := DRESTRICT f.if_tvar keep|>
 End
 
-Triviality inl_reach_return_zero_offsets:
-  inl_reach_zero_offsets f tG t /\
+Theorem inl_reach_return_zero_offsets:
+  inl_reach_zero_offsets f tG t /\ t0.vs_vars = t.vs_vars /\
   bind_outputs outs vals (merge_callee_state f.if_state u) = SOME sp /\
-  bind_outputs touts tvals (merge_callee_state t tu) = SOME tp ==>
+  bind_outputs touts tvals t0 = SOME tp /\ post.vs_vars = tp.vs_vars /\
+  source_post.vs_vars = sp.vs_vars ==>
   inl_reach_zero_offsets
-    (inl_reach_return_frame f outs (sp with vs_inst_idx := i))
-    (DRESTRICT tG (COMPL (set touts))) (tp with vs_inst_idx := j)
+    (inl_reach_return_frame f outs source_post)
+    (DRESTRICT tG (COMPL (set touts))) post
 Proof
   simp[inl_reach_zero_offsets_def, inl_reach_return_frame_def, LET_THM,
        FLOOKUP_DRESTRICT] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   `~MEM v outs /\ ~MEM (f.if_var v) touts` by gvs[AllCaseEqs()] >>
   `lookup_var v sp = lookup_var v (merge_callee_state f.if_state u) /\
-   lookup_var (f.if_var v) tp = lookup_var (f.if_var v) (merge_callee_state t tu)` by
+   lookup_var (f.if_var v) tp = lookup_var (f.if_var v) t0` by
     metis_tac[tailMergeStepTheory.bind_outputs_lookup_outside] >>
   fs[lookup_var_def, merge_callee_state_def] >>
   metis_tac[]
@@ -1024,8 +1025,9 @@ Proof
       irule inl_reach_return_coframe_ghost >> simp[])
   >- (simp[Abbr `r`, Abbr `f'`, inl_reach_return_cursor_def, LET_THM, next_inst_def] >>
       irule inl_reach_return_zero_offsets >> conj_tac
-      >- (qexistsl_tac [`s.rc_state`, `ret.iret_values`] >> fs[inl_saved_frame_def]) >>
-      qexistsl_tac [`tf.cf_state`, `t.rc_state`, `ret.iret_values`] >> fs[EVERY_DEF])
+      >- (qexistsl_tac [`sp`,`s.rc_state`,`ret.iret_values`] >> fs[inl_saved_frame_def]) >>
+      qexistsl_tac [`tf.cf_state`,`merge_callee_state tf.cf_state t.rc_state`,`tp`,`ret.iret_values`] >>
+      fs[EVERY_DEF, merge_callee_state_def])
   >- (simp[Abbr `r`, inl_reach_return_cursor_def, LET_THM, next_inst_def] >>
       irule inl_reach_return_coframe_zero_offsets >>
       fs[EVERY_DEF] >> metis_tac[])
@@ -1058,7 +1060,8 @@ Theorem inl_reach_retained_return_exact:
     inl_reach_aligned vs C C' lo D site
       (inl_reach_return_cursor s cf stk i sp) (inl_reach_return_cursor t tf tstk ti tp)
       (inl_reach_return_witness w cf sp ti tp ofr U f fs a suspended dyn) /\
-    sp.vs_params = cf.cf_state.vs_params /\ tp.vs_params = tf.cf_state.vs_params
+    sp.vs_params = cf.cf_state.vs_params /\ tp.vs_params = tf.cf_state.vs_params /\
+    tp.vs_fmp = tf.cf_state.vs_fmp
 Proof
   strip_tac >>
   `s.rc_inst.inst_opcode = RET /\ step_inst 0 C s.rc_inst s.rc_state = IntRet ret s.rc_state /\
