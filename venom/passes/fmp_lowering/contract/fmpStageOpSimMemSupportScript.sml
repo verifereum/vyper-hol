@@ -27,13 +27,6 @@ Proof
   drule_all fmpStagePointRangesTheory.fmp_mem_operand_range_point >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  drule_all fmpStagePointRangesTheory.fmp_mem_write_operand_range_point >> simp[]
-QED
-*)
 Theorem fmp_mem_write_operand_range:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -48,7 +41,17 @@ Theorem fmp_mem_write_operand_range:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  cheat
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     Cases_on `inst.inst_opcode` >>
+     gvs[mem_write_ops_def, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  `access_ok eom G fn inst s` by metis_tac[] >>
+  drule_all fmpStagePointRangesTheory.fmp_mem_write_operand_range_point >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count
