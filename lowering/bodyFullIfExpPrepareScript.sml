@@ -724,8 +724,8 @@ Proof
   drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
   `env.type_defs = get_tenv cx` by
     metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
-  Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-  >- (pop_assum (qx_choosel_then [`ann`,`fid`,`args`,`drv`] SUBST_ALL_TAC) >>
+  Cases_on `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+  >- (pop_assum (qx_choosel_then [`ann`,`abstract`,`fid`,`args`,`drv`] SUBST_ALL_TAC) >>
       PairCases_on `fid` >>
       qpat_assum `well_typed_expr _ _` mp_tac >>
       simp[NoAsms, Once well_typed_expr_def] >> strip_tac >>
