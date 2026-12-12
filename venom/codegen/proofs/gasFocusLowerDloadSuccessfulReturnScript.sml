@@ -14,6 +14,8 @@ Libs
 val ret_point = ``\stk fn gn cs fs0 f0 A0 bb t.
   ?PG G tn inst s t0 A frames N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs0 f0 A0 A frames /\
     gn = ld_image (HD frames) /\
     ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
@@ -44,6 +46,37 @@ val ret_terminal = ``\stk fn cs fs0 f0 A0 rt u.
 
 val bounded_result = ``\z. (?v. z = OK v /\ gas_cut n vs v) \/
                             (?rt v. z = IntRet rt v /\ gas_cut n vs v)``;
+
+Triviality ld_focus_decode_abort_body:
+  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
+  ld_global lo A frames /\ ir_supply_covers_fn (HD frames).lf_supply fn /\
+  gn = ld_image (HD frames) /\
+  ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
+  ld_prefix C' gn X p h t0 t /\ lookup_block t.vs_current_bb gn.fn_blocks = SOME bb /\
+  decode_stop G tn fn s ==>
+  ?post. run_block_non_phis fuel C' bb t = Abort Revert_abort post
+Proof
+  strip_tac >>
+  Cases_on `frames` >- metis_tac[lowerDloadSafetyRelationTheory.ld_sync_active] >>
+  rename1 `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ (f::fs) _` >>
+  fs[HD] >>
+  drule_all lowerDloadCurrentSafetyTheory.ld_sync_decode_abort_prefix >> strip_tac >>
+  drule lowerDloadSafetyRelationTheory.ld_sync_source >> strip_tac >>
+  drule_all lowerDloadSafetyAmbientTheory.ld_sync_fn_shape >>
+  disch_then (strip_assume_tac o MATCH_MP lowerDloadSafetyAmbientTheory.o1_fn_shape_components) >>
+  `inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES` by
+    (drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `X = [inst]` by metis_tac[lowerDloadSafetyLocationsTheory.ld_envelope_ordinary] >>
+  `h = 0` by (drule lowerDloadSafetyKernelTheory.ld_prefix_bound >> simp[]) >>
+  `t = t0` by metis_tac[lowerDloadSafetyKernelTheory.ld_prefix_zero] >>
+  `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `t = t0` SUBST_ALL_TAC >>
+  qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
+  drule_all decodeAbortBlockTheory.decode_abort_prefix_exec_block >> simp[] >> metis_tac[]
+QED
 
 val bounded_entry = ``\gn Point q.
   !m bb sp z. lookup_block q.vs_current_bb gn.fn_blocks = SOME bb /\
@@ -139,6 +172,13 @@ Resume ld_focus_successful_run[base]:
       gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       `ir_supply_covers_fn (HD frames).lf_supply fn` by
         (drule_all ld_sync_supply_covered >> simp[]) >>
+      Cases_on `decode_stop G tn fn s`
+      >- (`mem_inv dload_headroom_ok C vs` by fs[o1_safe_upto_def] >>
+          drule_all ld_focus_decode_abort_body >>
+          disch_then (qspec_then `fuel` strip_assume_tac) >>
+          `run_block_non_phis fuel C' bb t = z'` by
+            (once_rewrite_tac[run_block_non_phis_def] >> simp[]) >>
+          fs[]) >>
       drule_all (BETA_RULE (REWRITE_RULE [LET_THM] ld_focus_noninvoke_body_next)) >>
       disch_then choose_successor) >>
   rpt gen_tac >> rpt strip_tac >>

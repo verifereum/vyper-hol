@@ -138,6 +138,8 @@ Theorem ld_focus_invoke_first_body_point:
     tp = (cp with vs_inst_idx := phi_prefix_length b.bb_instructions) /\ tp = ct /\
     ^ld_probe_guard C' m b tp /\
     ld_sync lo P C vs (saved::stk) PG1 FEMPTY tn1 callee i cs ct A (fc::f::fs) (SUC N) /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C (saved::stk) PG1 FEMPTY tn1 callee i cs /\
     ^ld_probe_stable lo P Sigma names (f::fs) fc A A (fc::f::fs) /\
     calleeT = ld_image fc /\
     ld_envelope fc.lf_supply callee cs cs.vs_inst_idx Y ct.vs_inst_idx /\
@@ -188,6 +190,10 @@ Proof
   qpat_x_assum `callee' = callee` SUBST_ALL_TAC >>
   qpat_x_assum `cs' = cs` SUBST_ALL_TAC >>
   qpat_x_assum `tp = ct` SUBST_ALL_TAC >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C (saved::stk) PG1 FEMPTY tn1 callee i cs` by
+    (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
+     metis_tac[ld_sync_source, ld_setup_active_entry]) >>
   qexistsl_tac [`callee`,`argsS`,`cs`,`saved`,`fc`,`PG1`,`tn1`,`i`,`X`,`m`,`b`,`cphi`,`ct`,`j`] >>
   BETA_TAC >> rpt conj_tac >>
   FIRST [REFL_TAC, first_assum (ACCEPT_TAC o BETA_RULE), simp[NoAsms]]
