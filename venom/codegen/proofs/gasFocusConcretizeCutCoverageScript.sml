@@ -381,7 +381,28 @@ Proof
   drule_all concretize_protected_cached_byte_no_kill_static >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_cut_owner_interval_no_kill[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
+  o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
+  EVERY all_reachable C.ctx_functions /\
+  ptr_discipline_upto lo n C vs /\ gas_cut n vs endpoint.po_state /\
+  ptr_chrono_history vs C h endpoint /\ i <= j /\ j < LENGTH h /\
+  (ptr_owner_view d (EL i h)).cf_fn = fn /\
+  o1_walk_view rpolicy 2 C' fn observed /\ b <= x /\ x < b + sz /\
+  (!k. i <= k /\ k <= j ==> d <= LENGTH (EL k h).po_stack /\
+    FLOOKUP (ptr_owner_view d (EL k h)).cf_state.vs_allocas aid = SOME (b,sz)) /\
+  (!k. i <= k /\ k < j ==> ~in_revert_forward (EL k h).po_fn (EL k h).po_state /\
+    x NOTIN range_bytes (step_writes (EL k h).po_inst (EL k h).po_state (EL (SUC k) h).po_state)) ==>
+  !k. i <= k /\ k < j ==>
+    ~ptr_ml_can_kill (Allocation aid)
+      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
+      (\p. if context_alloca_size fn (imported_mems_used observed.cu_context fn) p = 0
+            then NONE else SOME (context_alloca_size fn (imported_mems_used observed.cu_context fn) p))
+      (ptr_owner_view d (EL k h)).cf_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> gen_tac >> strip_tac >>
   `k < LENGTH h /\ SUC k < LENGTH h /\ k <= j` by decide_tac >>
@@ -408,38 +429,23 @@ Proof
   `gas_cut n vs (EL k h).po_state` by
     (`EVERY (\a. gas_cut n vs a.po_state) h` by
        (irule ptr_chrono_history_cut >> metis_tac[]) >> fs[EVERY_EL]) >>
+  Cases_on `mem_write_ops (EL k h).po_inst`
+  >- simp[ptr_owner_view_def, ptr_ml_can_kill_def, inst_write_size_def] >>
   drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
   `access_ok lo (EL k h).po_prov (EL k h).po_fn (EL k h).po_inst (EL k h).po_state` by
     (qpat_assum `ptr_observation_reachable vs C (EL k h)`
        (strip_assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
-     first_x_assum drule_all >> simp[]) >>
+     `~MEM (EL k h).po_inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~decodeAbortDefs$pure_decode_opcode (EL k h).po_inst.inst_opcode /\
+      (EL k h).po_inst.inst_opcode <> ASSERT` by
+       (qpat_assum `mem_write_ops _ = SOME _` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >>
+        Cases_on `(EL k h).po_inst.inst_opcode` >>
+        simp[memLocDefsTheory.mem_write_ops_def, MEM,
+            decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     drule_all (cj 1 o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow) >> simp[]) >>
   simp[ptr_owner_view_def] >> metis_tac[ptr_cut_active_owner_no_kill]
-QED
-*)
-Theorem ptr_cut_owner_interval_no_kill[local]:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs endpoint.po_state /\
-  ptr_chrono_history vs C h endpoint /\ i <= j /\ j < LENGTH h /\
-  (ptr_owner_view d (EL i h)).cf_fn = fn /\
-  o1_walk_view rpolicy 2 C' fn observed /\ b <= x /\ x < b + sz /\
-  (!k. i <= k /\ k <= j ==> d <= LENGTH (EL k h).po_stack /\
-    FLOOKUP (ptr_owner_view d (EL k h)).cf_state.vs_allocas aid = SOME (b,sz)) /\
-  (!k. i <= k /\ k < j ==> ~in_revert_forward (EL k h).po_fn (EL k h).po_state /\
-    x NOTIN range_bytes (step_writes (EL k h).po_inst (EL k h).po_state (EL (SUC k) h).po_state)) ==>
-  !k. i <= k /\ k < j ==>
-    ~ptr_ml_can_kill (Allocation aid)
-      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
-      (\p. if context_alloca_size fn (imported_mems_used observed.cu_context fn) p = 0
-            then NONE else SOME (context_alloca_size fn (imported_mems_used observed.cu_context fn) p))
-      (ptr_owner_view d (EL k h)).cf_inst
-Proof
-  cheat
 QED
 
 (* Read the concrete layout from the stage row of a live allocation owner.
