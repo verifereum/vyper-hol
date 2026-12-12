@@ -72,8 +72,8 @@ QED
    of its history. Pruning keeps just the functions with well-formed code. *)
 Definition inl_guarded_observe_def:
   inl_guarded_observe vs C a <=>
-    guarded_frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
-      a.po_fn a.po_inst a.po_state
+    inliner_checked_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+      a.po_fn a.po_inst a.po_state /\ inliner_headroom_at C a.po_state
 End
 
 Definition inl_guarded_chrono_def:
@@ -100,34 +100,42 @@ Proof
 QED
 
 Theorem inl_guarded_chrono[local]:
-  !vs C stk PG G tn fn inst s.
-    guarded_frame_reachable vs C stk PG G tn fn inst s ==> ctx_wf C ==>
+  !Q vs C stk PG G tn fn inst s.
+    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    Q = (\G tn fn inst s. inliner_allocation_fits vs C inst s /\
+                          inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s) /\
+    vs.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+    ctx_wf C /\ inliner_headroom_at C s ==>
     inl_guarded_chrono vs C (ptr_observe stk PG G tn fn inst s)
 Proof
-  ho_match_mp_tac guarded_frame_reachable_strongind >> rpt conj_tac
-  >- (rpt strip_tac >> simp[inl_guarded_chrono_def] >>
+  ho_match_mp_tac frame_reachable_while_strongind >> rpt conj_tac
+  >- (rpt strip_tac >> gvs[] >> simp[inl_guarded_chrono_def] >>
       qexists_tac `[ptr_observe [] [] FEMPTY entry_taint fn inst s]` >> simp[] >>
       conj_tac >- (irule ptr_chrono_history_entry >>
         `lookup_function name (reachable_ctx C).ctx_functions = SOME fn` by
           metis_tac[inl_reachable_lookup, fcg_analyze_entry_reachable] >>
         fs[reachable_ctx_def] >> metis_tac[]) >>
-      simp[inl_guarded_observe_def, ptr_observe_def] >>
-      metis_tac[guarded_frame_reachable_entry])
-  >- (rpt gen_tac >> strip_tac >> disch_tac >> res_tac >>
+      simp[inl_guarded_observe_def, ptr_observe_def, inliner_checked_reachable_def] >>
+      metis_tac[frame_reachable_while_entry])
+  >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[] >> res_tac >>
       irule inl_guarded_chrono_extend >> conj_tac
-      >- (simp[inl_guarded_observe_def, ptr_observe_def] >>
-          metis_tac[guarded_frame_reachable_next]) >>
+      >- (simp[inl_guarded_observe_def, ptr_observe_def, inliner_checked_reachable_def] >>
+          irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
       goal_assum (drule_at Any) >>
       metis_tac[ptr_chrono_step_next, step_inst_non_invoke])
-  >- (rpt gen_tac >> strip_tac >> disch_tac >> res_tac >>
+  >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[] >> res_tac >>
       irule inl_guarded_chrono_extend >> conj_tac
-      >- (simp[inl_guarded_observe_def, ptr_observe_def] >>
-          metis_tac[guarded_frame_reachable_block]) >>
+      >- (simp[inl_guarded_observe_def, ptr_observe_def, inliner_checked_reachable_def] >>
+          irule frame_reachable_while_block >> simp[] >> metis_tac[]) >>
       goal_assum (drule_at Any) >>
       `inst.inst_opcode <> INVOKE` by
         (drule_all step_inst_ok_terminator_jump >> rpt strip_tac >> gvs[]) >>
       metis_tac[ptr_chrono_step_block, step_inst_non_invoke])
-  >- (rpt gen_tac >> strip_tac >> disch_tac >> res_tac >>
+  >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[] >> res_tac >>
       drule inl_guarded_chrono_fn >> strip_tac >>
       qmatch_asmsub_rename_tac `decode_invoke calli = SOME (nm,ops)` >>
       qmatch_asmsub_rename_tac `lookup_function nm C.ctx_functions = SOME callee` >>
@@ -141,14 +149,15 @@ Proof
       `lookup_function nm (reachable_ctx C).ctx_functions = SOME callee` by
         metis_tac[inl_reachable_lookup] >>
       irule inl_guarded_chrono_extend >> conj_tac
-      >- (simp[inl_guarded_observe_def, ptr_observe_def] >>
-          metis_tac[guarded_frame_reachable_call]) >>
+      >- (simp[inl_guarded_observe_def, ptr_observe_def, inliner_checked_reachable_def] >>
+          irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
       goal_assum (drule_at Any) >>
       irule ptr_chrono_step_call >> metis_tac[]) >>
-  rpt gen_tac >> strip_tac >> disch_tac >> res_tac >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[] >> res_tac >>
   irule inl_guarded_chrono_extend >> conj_tac
-  >- (simp[inl_guarded_observe_def, ptr_observe_def] >>
-      metis_tac[guarded_frame_reachable_ret]) >>
+  >- (simp[inl_guarded_observe_def, ptr_observe_def, inliner_checked_reachable_def] >>
+      irule frame_reachable_while_ret >> simp[] >> metis_tac[]) >>
   goal_assum (drule_at Any) >>
   metis_tac[ptr_chrono_step_ret, step_inst_invoke_not_intret, step_inst_non_invoke]
 QED
@@ -172,10 +181,11 @@ Proof
 QED
 
 Theorem inl_guarded_window_taint:
-  guarded_frame_reachable vs C stk PG G tn fn inst s /\
-  inliner_shape_ok C /\ inliner_cut_safe_window fn s /\
+  inliner_checked_reachable vs C stk PG G tn fn inst s /\
+  inliner_headroom_at C s /\ inliner_shape_ok C /\ inliner_cut_safe_window fn s /\
   (!stk' PG' G' tn' fn' inst' s'.
-     guarded_frame_reachable vs C stk' PG' G' tn' fn' inst' s' /\
+     inliner_checked_reachable vs C stk' PG' G' tn' fn' inst' s' /\
+     inliner_headroom_at C s' /\
      ~inliner_cut_safe_window fn' s' /\ inst'.inst_opcode = RETURNDATACOPY ==>
      !op. MEM op inst'.inst_operands ==> op_taint tn' op = {}) ==>
   taint_ok fn tn inst s
@@ -187,7 +197,13 @@ Proof
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) (reachable_ctx C).ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_fn_insts, EVERY_MEM] >>
      metis_tac[]) >>
-  drule_all inl_guarded_chrono >> simp[inl_guarded_chrono_def] >> strip_tac >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
+  qpat_assum `inliner_checked_reachable _ _ _ _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE[inliner_checked_reachable_def]) >>
+  drule (Q.SPECL [`\G tn fn inst s. inliner_allocation_fits vs C inst s /\
+                     inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s`,
+                  `vs`, `C`] inl_guarded_chrono) >>
+  simp[inl_guarded_chrono_def] >> strip_tac >>
   drule guarded_frame_reachable_members >> strip_tac >>
   `wf_function fn` by fs[EVERY_MEM] >>
   qpat_x_assum `inliner_cut_safe_window fn s` mp_tac >>
@@ -201,6 +217,7 @@ Proof
     (rpt strip_tac >>
      `inl_guarded_observe vs C b` by fs[EVERY_MEM] >>
      fs[inl_guarded_observe_def] >>
+     drule inliner_checked_reachable_guarded >> strip_tac >>
      drule guarded_frame_reachable_members >> strip_tac >>
      `wf_function b.po_fn` by fs[EVERY_MEM] >>
      `~inliner_cut_safe_window b.po_fn b.po_state` by
