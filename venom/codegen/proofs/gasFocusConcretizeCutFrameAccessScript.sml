@@ -486,7 +486,7 @@ Theorem focus_concretize_cut_frame_access_block:
       access_ok bound G fn inst s)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all focus_concretize_cut_fields_cut_headroom >> strip_tac >>
+  drule_all focus_concretize_cut_coverage_ptr_safe >> strip_tac >>
   `EVERY wf_function C'.ctx_functions /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) C'.ctx_functions` by
     (fs[o1PassContractTheory.o1_ctx_shape_def,o1PassContractTheory.o1_fn_shape_def,
@@ -507,9 +507,15 @@ Proof
        pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
        EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `!ht at. ptr_chrono_history _ _ ht at /\ _ ==> _ <= _ /\ _`
-       (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
-     >- (`~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+     qpat_assum `!ht at. ptr_chrono_history _ _ ht at ==> gas_cut n vs at.po_state ==> _`
+       (qspecl_then [`ht`,`at`] mp_tac) >>
+     (impl_tac >- simp[]) >> (impl_tac >- simp[]) >> strip_tac
+     >- (drule_all gasFocusConcretizeEndpointCutTheory.ptr_paired_endpoint_while >>
+         strip_tac >>
+         `ptr_discipline_upto lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+         drule_all gasFocusConcretizeEndpointCutTheory.ptr_paired_endpoint_cut_safety >>
+         strip_tac >>
+         `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
            (strip_tac >>
             `fixed_region_reserved lo C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by
               fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
@@ -517,6 +523,8 @@ Proof
               asm_simp_tac bool_ss [optionTheory.SOME_11] >>
             drule_all gasFocusConcretizeDecodeCutTheory.ptr_paired_decode_stop_relocated_upto >>
             simp[]) >>
+         qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+           (drule_all_then strip_assume_tac) >>
          disj1_tac >> drule_at
            (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
            focus_concretize_paired_frame_access_ptr_safe >>
