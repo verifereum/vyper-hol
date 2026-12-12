@@ -879,7 +879,7 @@ Proof
   simp[Excl "lock_if_nr_def", Excl "unlock_if_nr_def"]
 QED
 
-Theorem intcall_args_defaults_scope_with_code_addr[local]:
+Theorem intcall_args_defaults_scope_with_code_addr:
   (!r. (!id path. r <> PlaceR (MemoryPlace id path)) ==>
     !cx s sc. conditional_result cx r (s with scopes := sc) =
       (FST (conditional_result cx r s),
