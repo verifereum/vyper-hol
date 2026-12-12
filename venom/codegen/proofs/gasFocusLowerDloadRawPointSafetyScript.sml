@@ -147,12 +147,7 @@ Proof
   `t.vs_alloca_next < dimword (:256)` by
     (simp[dimword_def] >> qpat_assum `t.vs_alloca_next < 2 ** 254` mp_tac >>
      rewrite_tac[EVAL ``2 ** 254 : num``, EVAL ``2 ** 256 : num``] >> decide_tac) >>
-  simp[raw_mem_ok_def, inst_mem_ok_in_fn_def, dalloca_no_wrap_def] >>
-  qpat_x_assum `pure_decode_opcode _ \/ _` mp_tac >>
-  Cases_on `i.inst_opcode` >>
-  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-       decodeAbortDefsTheory.operand_only_opcode_def, inst_mem_below_frontiers_def,
-       source_memory_read_ranges_def, source_memory_write_ranges_def]
+  drule ld_decode_pure_memory >> simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]
 QED
 
 Theorem ld_focus_normal_raw_rows[local]:
