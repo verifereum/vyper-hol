@@ -150,7 +150,8 @@ Triviality subscript_vtype_main:
 Proof
   Cases_on `t` >>
   simp[subscript_vtype_def, AllCaseEqs(), supported_type_namespace_def] >>
-  rw[] >> gvs[vtype_annotation_ok_def]
+  rw[] >> gvs[vtype_annotation_ok_def,
+              checkedTypeNamespaceTheory.supported_types_namespace_every, EVERY_EL]
 QED
 
 Triviality constant_type_builtin_target:
