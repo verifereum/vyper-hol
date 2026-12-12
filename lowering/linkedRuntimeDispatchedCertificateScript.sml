@@ -1187,10 +1187,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
          (args ⧺ supported_stmts_bindings T body_code ⧺
           supported_stmts_bindings F body_code) body_code)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt disch_tac >> suspend "linear_getter_properties"
-*)
-  cheat
 QED
 
 Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[local]:
@@ -2136,10 +2133,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
          (args ⧺ supported_stmts_bindings T body_code ⧺
           supported_stmts_bindings F body_code) body_code)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt disch_tac >> suspend "substituted_getter_guard"
-*)
-  cheat
 QED
 
 Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_default_lock_success_lifted[local]:
@@ -8064,7 +8058,6 @@ val linked_positional_getter_properties_finish_tac =
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     qexists_tac `after_body` >> first_assum ACCEPT_TAC];
 
-(* TEMPORARILY CHEATED with its theorem
 Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[linear_getter_properties]:
   `~supportedExprTraverse$supported_expr_exists
       (unallocated_bare_global_root registered_env entry_types) replacement` by
@@ -8096,9 +8089,8 @@ Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_subst
   linked_positional_getter_support_tac >>
   linked_positional_getter_properties_finish_tac
 QED
-*)
 
-(* Finalise linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[local] *)
+Finalise linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[local]
 
 (* TEMPORARILY CHEATED with its theorem
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_substituted_typed]:
@@ -11580,7 +11572,6 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
 QED
 *)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[substituted_getter_guard]:
   `accesses_expr replacement = []` by
     (qpat_assum `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = SOME replacement`
@@ -11612,9 +11603,8 @@ Resume linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_gett
   linked_positional_getter_support_tac >>
   linked_positional_getter_properties_finish_tac
 QED
-*)
 
-(* Finalise linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[local] *)
+Finalise linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[local]
 
 (* TEMPORARILY CHEATED with its theorem
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_substituted]:
