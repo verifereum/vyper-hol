@@ -37,7 +37,7 @@ Ancestors
   vyperTypeExprSoundness vyperPlaceFrames vyperEvalMisc vyperPureExpr
   vyperScopePreservation vyperStatePreservation vyperCreateFrame
   vyperEvalExprPreservesScopesDom
-  vyperPlaceResultTyping
+  vyperPlaceResultTyping typedMemoryCopy[qualified]
   venomState venomInst
 Libs
   pairLib
@@ -1853,7 +1853,10 @@ QED
 (* Size agreement transports along the evaluated component types. *)
 Theorem target_subscript_tuple_sizes[local]:
   !tys tvs.
-    expr_sim_inv cenv cx env es /\
+    sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+    (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+      EVERY (\(fname, fty, sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
+        sz = type_memory_size tv) fields) /\
     LIST_REL (\ty tv. evaluate_type (get_tenv cx) ty = SOME tv) tys tvs ==>
     MAP (elem_size_in_location cenv LocMemory) tys = MAP type_memory_size tvs /\
     (!tr. MAP (elem_size_in_location cenv (slot_loc tr)) tys = MAP type_slot_size tvs)
@@ -1862,13 +1865,15 @@ Proof
   first_x_assum drule_all >> strip_tac >>
   rename1 `evaluate_type _ ty = SOME tv` >>
   `type_memory_bytes cenv ty = type_memory_size tv` by
-    (irule expr_sim_inv_memory_size >> metis_tac[]) >>
+    (irule typedMemoryCopyTheory.typed_copy_memory_size >> metis_tac[]) >>
   simp[elem_size_in_location_def, is_slot_addressed_def] >>
   Cases >> simp[slot_loc_def, is_slot_addressed_def, slot_count_of_memory_size]
 QED
 
 Theorem target_subscript_tuple_memory_step[local]:
-  expr_sim_inv cenv cx env es /\ stmt_state_rel H ctx func cenv cx es t /\
+  env_consistent env cx es /\ state_well_typed es /\
+  (!name ty. FLOOKUP env.var_types name = SOME ty ==> cenv.ce_var_type name = SOME ty) /\
+  stmt_state_rel H ctx func cenv cx es t /\
   place_ptr_rel cenv cx t (PlaceR (MemoryPlace id path)) w loc (Type (TupleT tys)) /\
   lookup_scopes id es.scopes = SOME entry /\
   evaluate_subscripts entry.type entry.value path = INL v /\
@@ -1881,7 +1886,7 @@ Theorem target_subscript_tuple_memory_step[local]:
   place_ptr_rel cenv cx t (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV n)])))
     (w + n2w (SUM (TAKE (Num n) (MAP type_memory_size tvs)))) loc (Type ty)
 Proof
-  strip_tac >> drule_all place_ptr_rel_memory_current >> strip_tac >>
+  strip_tac >> drule_all place_ptr_rel_memory_current_typed >> strip_tac >>
   `?vs. v = ArrayV (TupleV vs) /\ LENGTH vs = LENGTH tvs` by
     (Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def] >>
      rename1 `ArrayV a` >> Cases_on `a` >>
@@ -1900,8 +1905,14 @@ Proof
   simp[mem_step_offset_def, valueEncodingProofsTheory.type_memory_size_list_sum, MAP_TAKE]
 QED
 
-Theorem target_subscript_tuple_place_step:
-  expr_sim_inv cenv cx env es /\ stmt_state_rel H ctx func cenv cx es t /\
+Theorem target_subscript_tuple_place_step_core[local]:
+  env_consistent env cx es /\ state_well_typed es /\
+  (!name ty. FLOOKUP env.var_types name = SOME ty ==> cenv.ce_var_type name = SOME ty) /\
+  sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+  (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+    EVERY (\(fname, fty, sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
+      sz = type_memory_size tv) fields) /\
+  stmt_state_rel H ctx func cenv cx es t /\
   place_ptr_rel cenv cx t pv w loc (Type (TupleT tys)) /\
   well_formed_vtype (get_tenv cx) (Type (TupleT tys)) /\
   (!id path. pv = PlaceR (MemoryPlace id path) ==>
@@ -1930,6 +1941,44 @@ Proof
            bind_def, lift_option_type_def, return_def, oEL_THM,
            place_readable_def, place_ptr_rel_def, tuple_prefix_slot_size_sum, MAP_TAKE]) >>
   gvs[] >> drule_all target_subscript_tuple_memory_step >> strip_tac >> simp[]
+QED
+
+Theorem target_subscript_tuple_place_step:
+  expr_sim_inv cenv cx env es /\ stmt_state_rel H ctx func cenv cx es t /\
+  place_ptr_rel cenv cx t pv w loc (Type (TupleT tys)) /\
+  well_formed_vtype (get_tenv cx) (Type (TupleT tys)) /\
+  (!id path. pv = PlaceR (MemoryPlace id path) ==>
+     ?entry v. lookup_scopes id es.scopes = SOME entry /\
+               evaluate_subscripts entry.type entry.value path = INL v) /\
+  0 <= n /\ Num n < LENGTH tys ==>
+  ?pv'. extend_place cx pv (ValueSubscript (IntV n)) es = (INL pv',es) /\
+        place_readable cx es pv' /\
+        place_ptr_rel cenv cx t pv'
+          (w + n2w (SUM (TAKE (Num n)
+            (MAP (elem_size_in_location cenv (case loc of SOME l => l | NONE => LocMemory)) tys))))
+          loc (Type (EL (Num n) tys))
+Proof
+  strip_tac >> irule target_subscript_tuple_place_step_core >>
+  fs[expr_sim_inv_def] >> metis_tac[]
+QED
+
+Theorem target_subscript_tuple_place_step_mods:
+  expr_sim_inv_mods mods cenv cx env es /\ stmt_state_rel H ctx func cenv cx es t /\
+  place_ptr_rel cenv cx t pv w loc (Type (TupleT tys)) /\
+  well_formed_vtype (get_tenv cx) (Type (TupleT tys)) /\
+  (!id path. pv = PlaceR (MemoryPlace id path) ==>
+     ?entry v. lookup_scopes id es.scopes = SOME entry /\
+               evaluate_subscripts entry.type entry.value path = INL v) /\
+  0 <= n /\ Num n < LENGTH tys ==>
+  ?pv'. extend_place cx pv (ValueSubscript (IntV n)) es = (INL pv',es) /\
+        place_readable cx es pv' /\
+        place_ptr_rel cenv cx t pv'
+          (w + n2w (SUM (TAKE (Num n)
+            (MAP (elem_size_in_location cenv (case loc of SOME l => l | NONE => LocMemory)) tys))))
+          loc (Type (EL (Num n) tys))
+Proof
+  strip_tac >> irule target_subscript_tuple_place_step_core >>
+  fs[expr_sim_inv_mods_def] >> metis_tac[]
 QED
 
 Theorem target_subscript_tuple_base_live[local]:
