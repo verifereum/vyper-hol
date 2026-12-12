@@ -25,43 +25,40 @@ Proof
   metis_tac[build_getter_arg_types_projection, pairTheory.FST]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, old proof does not unfold variable_getter
-Proof
-  Cases >> simp[public_getter_def]
-  >- (rename1 `VariableDecl vis mut id ty slot` >> Cases_on `vis` >>
-      simp[public_getter_def] >> Cases_on `ty` >>
-      simp[vyperASTTheory.is_ArrayT_def, abi_decl_signatures_def, abi_array_getter_args_def,
-           public_getter_def, vyperASTTheory.ArrayT_type_def, getter_def] >>
-      rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
-      strip_tac >> gvs[] >>
-      imp_res_tac build_getter_arg_types >> gvs[abi_getter_args_def]) >>
-  rename1 `HashMapDecl vis tr id kt vt slot` >> Cases_on `vis` >>
-  simp[public_getter_def, getter_def] >>
-  rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
-  strip_tac >> gvs[abi_decl_signatures_def] >>
-  imp_res_tac build_getter_arg_types >> gvs[]
-QED
-*)
 Theorem public_getter_signature:
   !top m nr rr name args ds ret body.
     public_getter top = SOME (m,nr,rr,name,args,ds,ret,body) ==>
     abi_decl_signatures top = [(name,MAP SND args)]
 Proof
-  cheat
+  Cases >> simp[public_getter_def]
+  >- (rename1 `VariableDecl vis mut id ty slot` >> Cases_on `vis` >>
+      simp[public_getter_def] >> Cases_on `ty` >>
+      simp[variable_getter_def, vyperASTTheory.is_ArrayT_def,
+           abi_decl_signatures_def, abi_array_getter_args_def,
+           vyperASTTheory.ArrayT_type_def, getter_def] >>
+      rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
+      strip_tac >> Cases_on `mut` >> gvs[] >>
+      rpt FULL_CASE_TAC >> gvs[] >>
+      drule build_getter_arg_types >> simp[abi_getter_args_def]) >>
+  rename1 `HashMapDecl vis tr id kt vt slot` >> Cases_on `vis` >>
+  simp[public_getter_def, getter_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
+  strip_tac >> gvs[abi_decl_signatures_def] >>
+  drule build_getter_arg_types >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the getter wrapper now leaves variable_getter opaque
-Proof
-  Cases_on `top` >> simp[public_getter_def] >> rpt gen_tac >>
-  Cases_on `v` >> simp[public_getter_def, getter_def] >>
-  rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
-  strip_tac >> gvs[]
-QED
-*)
 Theorem public_getter_defaults:
   !top mut nr rr name args dflts ret body.
     public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
     dflts = []
 Proof
-  cheat
+  Cases >> simp[public_getter_def]
+  >- (rename1 `VariableDecl vis vm id ty slot` >> Cases_on `vis` >>
+      simp[public_getter_def, variable_getter_def, getter_def] >>
+      rpt gen_tac >> Cases_on `vyperAST$is_ArrayT ty` >> gvs[] >>
+      rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+      Cases_on `vm` >> gvs[] >> rpt FULL_CASE_TAC >> gvs[]) >>
+  rename1 `HashMapDecl vis tr id kt vt slot` >> Cases_on `vis` >>
+  simp[public_getter_def, getter_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
 QED
