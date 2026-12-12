@@ -37,17 +37,6 @@ Theorem tuple_assign_exact_with_borrowed_frame_prefix:
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    (!bt. MEM (BaseTarget bt) gs /\ immutable_root cx bt /\
-          ~(?nsid. bt = TopLevelNameTarget nsid) ==>
-          !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb id path ty r obs name b cap p tvs.
-            eval_target_place cx bt (src with gas_obs := obs) =
-              (INL (ImmutablePlace NONE id path),mid) /\
-            bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid NONE id path ty r t /\
-            local_region cenv src.scopes u name b cap /\
-            b <= p /\ p + type_memory_size_list tvs <= b+cap /\
-            local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
-            mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
-              mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
     lowered_value_type cenv e = expr_type e /\
     ~(?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>

@@ -7043,16 +7043,6 @@ Theorem tuple_assign_exact_store_head_with_support:
   (!src id. target_root bt = TopLevelNameTarget (src,id) /\
            IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))) /\
-  (immutable_root cx bt /\ ~(?nsid. bt = TopLevelNameTarget nsid) ==>
-    !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb msrc id path ty r obs name b cap p tvs.
-      eval_target_place cx bt (src with gas_obs := obs) =
-        (INL (ImmutablePlace msrc id path),mid) /\
-      bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid msrc id path ty r t /\
-      local_region cenv src.scopes u name b cap /\
-      b <= p /\ p + type_memory_size_list tvs <= b+cap /\
-      local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
-      mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
-        mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
   bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
     (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
     (tys,tvs,vs) (BaseTarget bt::todo,sty::tys_tail,stv::tvs_tail,vi::vs_tail,op0::ops_tail,k,p)
@@ -9929,6 +9919,7 @@ Theorem tuple_assign_exact_store_entry_with_support[local]:
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
+  (?sc. compile_expr cenv (TupleT tys) e sa = (vv,sc)) /\
   lower_value compile_expr cenv (TupleT tys) e sa = (op,su) /\
   (if vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\
@@ -10899,6 +10890,7 @@ Theorem tuple_assign_exact_store_entry:
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
+  (?sc. compile_expr cenv (TupleT tys) e sa = (vv,sc)) /\
   lower_value compile_expr cenv (TupleT tys) e sa = (op,su) /\
   (if vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\
@@ -11630,16 +11622,6 @@ Theorem tuple_assign_exact_store_head_outcome:
   (!src id. target_root bt = TopLevelNameTarget (src,id) /\
            IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))) /\
-  (immutable_root cx bt /\ ~(?nsid. bt = TopLevelNameTarget nsid) ==>
-    !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb msrc id path ty r obs name b cap p tvs.
-      eval_target_place cx bt (src with gas_obs := obs) =
-        (INL (ImmutablePlace msrc id path),mid) /\
-      bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid msrc id path ty r t /\
-      local_region cenv src.scopes u name b cap /\
-      b <= p /\ p + type_memory_size_list tvs <= b+cap /\
-      local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
-      mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
-        mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
   bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
     (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
     (tys,tvs,vs) (BaseTarget bt::todo,sty::tys_tail,stv::tvs_tail,vi::vs_tail,op0::ops_tail,k,p)
@@ -11694,17 +11676,6 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    (!bt. MEM (BaseTarget bt) gs /\ immutable_root cx bt /\
-          ~(?nsid. bt = TopLevelNameTarget nsid) ==>
-          !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb msrc id path ty r obs name b cap p tvs.
-            eval_target_place cx bt (src with gas_obs := obs) =
-              (INL (ImmutablePlace msrc id path),mid) /\
-            bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid msrc id path ty r t /\
-            local_region cenv src.scopes u name b cap /\
-            b <= p /\ p + type_memory_size_list tvs <= b+cap /\
-            local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
-            mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
-              mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
     lowered_value_type cenv e = expr_type e /\
     ~(?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>
@@ -17601,17 +17572,6 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    (!bt. MEM (BaseTarget bt) gs /\ immutable_root cx bt /\
-          ~(?nsid. bt = TopLevelNameTarget nsid) ==>
-          !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb msrc id path ty r obs name b cap p tvs.
-            eval_target_place cx bt (src with gas_obs := obs) =
-              (INL (ImmutablePlace msrc id path),mid) /\
-            bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid msrc id path ty r t /\
-            local_region cenv src.scopes u name b cap /\
-            b <= p /\ p + type_memory_size_list tvs <= b+cap /\
-            local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
-            mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
-              mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
     EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
