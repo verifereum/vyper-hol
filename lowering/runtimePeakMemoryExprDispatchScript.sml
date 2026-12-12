@@ -232,7 +232,25 @@ Proof
   simp[supported_expr_exists_nested]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem dalloca_windows_expr_body[local]:
+  (!env ct e. (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free env) /\ compile_env_builtin_arity env /\
+              (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_expr_exists blueprint_create_root e) /\
+              ~supported_expr_exists short_builtin_args e ==>
+     preserves_dalloca_windows window (cfn env ct e)) /\
+  (!ann bi args. e = Builtin ann bi args ==>
+      preserves_dalloca_windows window (bfn cenv ann ty bi args)) /\
+  (!ann tb rt args. e = TypeBuiltin ann tb rt args ==>
+      preserves_dalloca_windows window (tfn cenv ann ty tb rt args)) /\
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free cenv) /\ compile_env_builtin_arity cenv /\
+  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_expr_exists blueprint_create_root e) /\
+  ~supported_expr_exists short_builtin_args e ==>
+  preserves_dalloca_windows window (compile_expr_body cfn bfn tfn cenv ty e)
 Proof
   strip_tac >> Cases_on `e` >>
   all_tac >~ [`compile_expr_body _ _ _ _ _ (Call ann target args d)`] >-
@@ -241,6 +259,8 @@ Proof
        simp[FUN_EQ_THM, compile_expr_body_def, expr_type_def] >>
      pop_assum SUBST1_TAC >> irule dalloca_windows_expr_call >> metis_tac[]) >>
   gvs[supported_expr_exists_def] >>
+  all_tac >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`] >-
+    (irule dalloca_windows_ifexp >> rpt conj_tac >> first_assum irule >> simp[]) >>
   simp[dalloca_windows_result_state] >>
   all_tac >~ [`compile_expr_body _ _ _ _ _ (Builtin ann bi args) _`] >-
     (Cases_on `names_builtin bi args` >-
@@ -251,10 +271,6 @@ Proof
              SIMP_RULE (srw_ss()) [dalloca_windows_result_state]
                dalloca_windows_modular_names]) >>
      simp[compile_expr_body_builtin_dispatch] >> finish_window_state []) >>
-  all_tac >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >-
-    (simp[compile_expr_body_def, expr_type_def, LET_THM, pairTheory.UNCURRY] >>
-     rpt strip_tac >> COND_CASES_TAC >> simp[] >>
-     finish_window_state [cj 3 dalloca_windows_simple_values]) >>
   all_tac >~ [`compile_expr_body _ _ _ _ _ (TopLevelName _ _) _`] >-
     (simp[compile_expr_body_def, expr_type_def, LET_THM, pairTheory.UNCURRY] >>
      rpt strip_tac >> windows_tac [] >> finish_window_state []) >>
@@ -278,29 +294,6 @@ Proof
      rpt strip_tac >> first_assum irule >> simp[] >>
      metis_tac[supported_target_contains_expr]) >>
   metis_tac[]
-QED
-*)
-Theorem dalloca_windows_expr_body[local]:
-  (!env ct e. (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        compile_env_blueprint_free env) /\ compile_env_builtin_arity env /\
-              (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        ~supported_expr_exists blueprint_create_root e) /\
-              ~supported_expr_exists short_builtin_args e ==>
-     preserves_dalloca_windows window (cfn env ct e)) /\
-  (!ann bi args. e = Builtin ann bi args ==>
-      preserves_dalloca_windows window (bfn cenv ann ty bi args)) /\
-  (!ann tb rt args. e = TypeBuiltin ann tb rt args ==>
-      preserves_dalloca_windows window (tfn cenv ann ty tb rt args)) /\
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
-  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        compile_env_blueprint_free cenv) /\ compile_env_builtin_arity cenv /\
-  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-        ~supported_expr_exists blueprint_create_root e) /\
-  ~supported_expr_exists short_builtin_args e ==>
-  preserves_dalloca_windows window (compile_expr_body cfn bfn tfn cenv ty e)
-Proof
-  cheat
 QED
 
 Theorem dalloca_windows_invalid_expr_call:
