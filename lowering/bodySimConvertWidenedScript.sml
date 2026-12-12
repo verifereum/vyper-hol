@@ -37,7 +37,8 @@ Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
   drule expr_body_pre_convert >> strip_tac >> gvs[] >>
   rename1 `Call a (IntCall fid) args drv` >>
-  `expr_sim ctx func cenv cx a (Call a (IntCall fid) args drv) st` by
+  `expr_sim ctx func cenv cx a (Call a (IntCall fid) args drv) st /\
+    expr_vv_sim ctx func cenv cx a (Call a (IntCall fid) args drv) st` by
     (gvs[Once body_expr_ok_def] >> metis_tac[]) >>
   `expr_sim ctx func cenv cx ty
      (TypeBuiltin typ Convert typ [Call a (IntCall fid) args drv]) st` by
@@ -47,8 +48,8 @@ Proof
      >- (irule intcall_convert_from_bytestring_sim >> metis_tac[]) >>
      suspend "scalar") >>
   simp[] >> Cases_on `is_bytestring_type typ`
-  >- metis_tac[exprSimConvertBytesTheory.expr_vv_sim_convert_bytestring,
-                exprSimConvertBytesTheory.valid_conversion_to_bytestring] >>
+  >- (irule exprSimConvertBytesTheory.expr_vv_sim_convert_bytestring >>
+      simp[vyperASTTheory.expr_type_def] >> qexists_tac `env` >> simp[]) >>
   irule expr_vv_sim_stack >> simp[] >> conj_tac
   >- simp[compile_convert_stack] >>
   metis_tac[eval_expr_type_builtin_value]

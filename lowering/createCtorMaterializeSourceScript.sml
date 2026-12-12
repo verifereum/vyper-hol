@@ -7,7 +7,7 @@ Ancestors
   createCtorMaterializeAllocFrame createCtorMaterializePhysical
   createCtorUnwrapIdentityArrival createCtorUnwrapRuntimeCodeArrival
   createCtorUnwrapCtorCodeArrival createCtorUnwrapSlotArrival
-  exprOperandVar exprSimProps stateRelProj exprSimSubscriptArrayFrame
+  exprOperandVar exprOperandRefs[qualified] exprSimProps stateRelProj exprSimSubscriptArrayFrame
   valueEncodingTyping valueCopyBytes venomExecProps arithmetic abiEncodeMaterialize
   compileEnv loweringPosts bodyPtrDefs vyperStorageFootprint bodyFullHashKeccakFixed
   context freshWrites
@@ -169,6 +169,9 @@ Proof
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
     (qx_choosel_then [`p`,`dw`,`a`,`Ga`,`ta`] (MAP_EVERY assume_tac o CONJUNCTS))) >>
   `val_wf rty v` by metis_tac[value_has_type_val_wf] >>
+  `!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[listTheory.EVERY_MEM]) >>
   drule_all (horizonTypeLib.at_horizon ctor_materialize_alloc_vv_frame) >> strip_tac >>
   qpat_x_assum `eval_operand (vv_operand vv) a = eval_operand (vv_operand vv) s` kall_tac >>
   suspend "after_alloc"

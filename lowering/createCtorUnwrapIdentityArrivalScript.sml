@@ -90,7 +90,8 @@ Proof
       qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
       gvs[vv_operand_def] >>
       metis_tac[expr_post_of_vv_post_stack, expr_post_of_vv_post_memory])
-  >- (irule vv_at_vars_frame >> simp[] >> metis_tac[])
+  >- (irule vv_at_vars_frame >> qexistsl [`s`, `sm`] >>
+      simp[listTheory.EVERY_MEM])
   >> qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
   gvs[vv_operand_def, vv_store_bound_def, expr_store_bound_def] >> metis_tac[]
 QED

@@ -130,7 +130,7 @@ Proof
      vv_post H ctx func cenv cx e es sa sm s0 ee raw vv q /\
      ghost_inv_at (DF H) lo d cenv cx ee HG tf q` by
     (qx_gen_tac `H` >> strip_tac >> conj_tac
-     >- (simp[] >> irule vv_post_update_var >> simp[] >>
+     >- (simp[] >> irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >>
          qexists_tac `sm` >> simp[] >> metis_tac[]) >>
      irule ghost_inv_at_exterior_frame >> simp[] >>
      qexistsl_tac [`G`, `ee`, `s`, `sa`, `tn`] >>

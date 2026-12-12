@@ -120,7 +120,7 @@ Theorem compile_expr_tuple_subscript:
       emit_op ADD [vv_operand bvv;
                    Lit (n2w (tuple_offset cenv tys (vv_loc bvv)
                                (literal_int_index idx)))] st1 = (p, st') /\
-      vv = LocatedValue ann (mk_ptr p (vv_loc bvv))
+      vv = LocatedValue ann ((mk_ptr p (vv_loc bvv)) with ptr_refs := vv_refs bvv)
 Proof
   rpt gen_tac >> strip_tac >>
   `~copies_subscript_base cenv obj idx` by
@@ -1253,7 +1253,7 @@ Proof
   qexists_tac `update_var (STRING #"%" (toString sm.cs_next_var))
                  (w + n2w off) s` >>
   simp[] >> rpt conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
+  >- (irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >>
       simp[not_fresh_at_def, ASCIInumbersTheory.toString_11])
   >- (qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
       irule exprSimVVFrameTheory.literal_operand_frame >>
@@ -1333,7 +1333,7 @@ Theorem tuple_summary_ok[local]:
          ?tv. res = INL tv /\
          vv_post H ctx func cenv cx
            (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) es sa sb s0
-           ee tv (LocatedValue (EL k tys) (mk_ptr p (vv_loc bvv))) t /\
+           ee tv (LocatedValue (EL k tys) ((mk_ptr p (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t /\
          t.vs_current_bb = sb.cs_current_bb /\
          t.vs_inst_idx = LENGTH sb.cs_current_insts) R
 Proof
@@ -1412,6 +1412,10 @@ Proof
   qpat_x_assum `Abbrev (t1 = _)`
     (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   gvs[] >>
+  irule vv_post_mk_ptr_refs >> conj_tac
+  >- (qpat_x_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ bvv t1` mp_tac >>
+      Cases_on `bvv` >>
+      simp[vv_post_def, vv_at_def, vv_loc_def, vv_location_def, vv_refs_def]) >>
   irule tuple_vv_post >> simp[] >>
   conj_tac >- metis_tac[] >>
   qexistsl_tac [`btv`, `vs`] >> simp[]

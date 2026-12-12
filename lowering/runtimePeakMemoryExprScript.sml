@@ -4,6 +4,7 @@ Ancestors
   runtimePeakMemoryCode runtimePeakMemorySourceGate runtimePeakMemoryAbi
   exprValueWrapperStateProps exprLowering exprLoweringProps supportedExprTraverse
   compileEnv context builtinSystem builtinCreate emitHelper venomInst list rich_list
+  compilerFirstEmission[qualified]
 
 fun windows_tac thms =
   rpt (FIRST [
@@ -462,6 +463,45 @@ Theorem dalloca_windows_snapshot:
 Proof
   simp[compile_snapshot_vv_def] >>
   windows_tac [dalloca_windows_materialize_vv, dalloca_windows_unwrap_value]
+QED
+
+Theorem dalloca_windows_merge_else_edge[local]:
+  !xs ys. preserves_dalloca_windows window (merge_else_edge xs ys)
+Proof
+  Induct_on `xs` >> Cases_on `ys` >> simp[merge_else_edge_def] >>
+  windows_pure_tac >> simp[]
+QED
+
+Theorem dalloca_windows_merge_then_edge[local]:
+  !slots xs. preserves_dalloca_windows window (merge_then_edge slots xs)
+Proof
+  Induct_on `slots`
+  >- (Cases >> simp[merge_then_edge_def, dalloca_windows_return]) >>
+  Cases_on `h` >> Cases >> simp[merge_then_edge_def, dalloca_windows_return] >>
+  irule dalloca_windows_ignore_bind >> simp[dalloca_windows_emit_helpers]
+QED
+
+Theorem dalloca_windows_ifexp:
+  preserves_dalloca_windows window (cfn ce (BaseT BoolT) cond) /\
+  preserves_dalloca_windows window (cfn ce ty e1) /\
+  preserves_dalloca_windows window (cfn ce ty e2) ==>
+  preserves_dalloca_windows window (compile_expr_body cfn bfn tfn ce ty (IfExp rt cond e1 e2))
+Proof
+  strip_tac >> Cases_on `is_word_type rt` >>
+  (let
+     val def = SPEC_ALL compile_expr_body_def
+     val body = CONV_RULE (LAND_CONV ETA_CONV) (ABS (rand (lhs (concl def))) def)
+   in
+     PURE_REWRITE_TAC [body, LET_THM]
+   end) >> BETA_TAC >>
+  PURE_REWRITE_TAC [TypeBase.case_def_of ``:expr``, vyperASTTheory.expr_type_def] >>
+  BETA_TAC >> asm_simp_tac bool_ss [] >>
+  CONV_TAC (RAND_CONV
+    (PURE_REWRITE_CONV [compilerFirstEmissionTheory.state_pair_let_bind] THENC
+     DEPTH_CONV ETA_CONV)) >>
+  windows_tac [dalloca_windows_lower_value, dalloca_windows_simple_values,
+               dalloca_windows_merge_else_edge, dalloca_windows_merge_then_edge] >>
+  simp[preserves_dalloca_windows_def]
 QED
 
 Theorem dalloca_windows_ext_call_args:

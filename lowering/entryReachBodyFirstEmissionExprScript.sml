@@ -91,6 +91,26 @@ Proof
   qexistsl_tac [`st2`, `b`] >> simp[]
 QED
 
+Theorem cs_appends_merge_else_edge[local]:
+  !xs ys. cs_appends (merge_else_edge xs ys)
+Proof
+  Induct >> Cases_on `ys` >> simp[merge_else_edge_def, cs_appends_return] >>
+  gen_tac >> irule cs_appends_bind >> reverse conj_tac
+  >- (IF_CASES_TAC >>
+      simp[cs_appends_return, cs_appends_bind, cs_appends_ignore_bind,
+           cs_appends_prims, cs_appends_emit_helpers]) >>
+  simp[cs_appends_bind, cs_appends_return]
+QED
+
+Theorem cs_appends_merge_then_edge[local]:
+  !vs xs. cs_appends (merge_then_edge vs xs)
+Proof
+  Induct >- simp[merge_then_edge_def, cs_appends_return] >>
+  Cases_on `h` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, cs_appends_return,
+       cs_appends_ignore_bind, cs_appends_emit_helpers]
+QED
+
 Theorem first_emission_expr_ifexp[local]:
   (!ce ty e a x b. f ce ty e a = (x,b) ==>
     cs_extends a b /\
@@ -110,7 +130,7 @@ Theorem first_emission_expr_ifexp[local]:
      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
   strip_tac >> rpt gen_tac >>
-  simp_tac (srw_ss()) [compile_expr_body_def, LET_THM] >>
+  simp_tac (srw_ss()) [compile_expr_body_def, vyperASTTheory.expr_type_def, LET_THM] >>
   map_every qid_spec_tac [`b`, `x`, `a`] >>
   ho_match_mp_tac first_emission_pair_let >>
   (conj_tac >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >> gen_tac) >>
@@ -125,11 +145,13 @@ Proof
   `!ce rt at vv. cs_appends (compile_ifexp_arm ce rt at vv)` by
     (rw[cs_appends_def] >> metis_tac[compile_ifexp_arm_labels, pairTheory.SND]) >>
   gen_tac >> BETA_TAC >> rewrite_tac[GSYM cs_appends_def] >>
-  rpt (FIRST [simp[cs_appends_emit_helpers, cs_appends_prims] >> NO_TAC,
-              irule cs_appends_bind >> conj_tac, gen_tac] >>
+  Cases_on `is_word_type t` >> simp[] >>
+  rpt (FIRST [simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return,
+                  cs_appends_merge_else_edge, cs_appends_merge_then_edge] >> NO_TAC,
+              irule cs_appends_bind >> conj_tac,
+              irule cs_appends_ignore_bind >> conj_tac, gen_tac] >>
        BETA_TAC >> CONV_TAC (DEPTH_CONV ETA_CONV)) >>
-  rw[cs_appends_def] >> Cases_on `is_word_type (expr_type (IfExp t c et ee))` >>
-  gvs[cs_extends_refl]
+  rw[cs_appends_def, cs_extends_refl]
 QED
 
 Theorem first_emission_expr_child_callback[local]:

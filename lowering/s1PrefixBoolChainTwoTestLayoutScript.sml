@@ -111,11 +111,15 @@ Theorem bool_chain_two_test_layouts:
 Proof
   disch_tac >> asm_rewrite_tac[] >> conj_tac
   >- (
-    disch_tac >> drule_then
+    disch_tac >>
+    drule_then
       (qx_choosel_then
         [`cop`,`oc`,`r`,`orv`,`tl`,`ol`,`el`,`om`,`ox`,`ojn`,`oafter`,`old1`,`ot`,
          `otv`,`ot1`,`top`,`ot2`,`ot3`,`ot4`,`old2`,`oe`,`oev`,`oe1`,`eop`,`oe2`,
-         `oe3`,`oe4`,`old3`] strip_assume_tac) compile_expr_ifexp >>
+         `oe3`,`oe4`,`old3`] strip_assume_tac)
+      (compile_expr_ifexp |> SPEC_ALL |> Q.INST [`t` |-> `BaseT BoolT`] |>
+       SIMP_RULE (srw_ss()) [is_word_type_def, ifexp_arm_refs_def,
+         pad_refs_def, merge_else_edge_def, comp_return_def]) >>
     imp_res_tac two_test_ordinary_alloc_fields >> imp_res_tac new_block_props >>
     imp_res_tac cs_extends_fresh_var >> imp_res_tac cs_extends_fresh_label >>
     imp_res_tac cs_extends_emit_inst >> imp_res_tac cs_extends_new_block >>

@@ -203,7 +203,7 @@ Proof
     (w + n2w off) s` >>
   conj_tac >- asm_rewrite_tac[] >>
   conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >> simp[] >>
+  >- (irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >> simp[] >>
       conj_tac
       >- metis_tac[CONJUNCT1 compiler_compile_var] >>
       simp[not_fresh_at_def, toString_11]) >>
@@ -1014,6 +1014,7 @@ Theorem buffer_loop_memory_vv_post:
   storage_well_formed_on cx es' (FST H) /\
   p.ptr_location = LocMemory /\
   eval_operand p.ptr_operand r = SOME (n2w b) /\
+  EVERY (\op. IS_SOME (eval_operand op r)) p.ptr_refs /\
   ci_mono sa sm /\ ci_mono sm sb /\ sa.cs_next_id < sm.cs_next_id /\
   b + sz < dimword (:256) /\
   (!name lb len. local_region ce es'.scopes r name lb len ==>

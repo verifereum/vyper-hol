@@ -221,6 +221,18 @@ Resume ctor_saved_rows_cons[copy]:
 QED
 Resume ctor_saved_rows_cons[retain_memory]:
   qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
+  `!x. MEM (Var x) p.ptr_refs ==> not_fresh_at ss x` by
+    (rpt strip_tac >> irule extcall_saved_refs_not_fresh >>
+     qpat_assum `compile_expr _ _ _ si = _` (irule_at Any) >>
+     qpat_assum `compile_snapshot_vv _ _ _ sm = _` (irule_at Any) >>
+     simp[vv_refs_def]) >>
+  `EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs` by
+    (`EVERY (\op. IS_SOME (eval_operand op t)) p.ptr_refs` by fs[vv_at_def] >>
+     fs[EVERY_MEM] >> Cases >> simp[eval_operand_def] >>
+     rpt strip_tac >> res_tac >> fs[optionTheory.IS_SOME_EXISTS, eval_operand_def] >>
+     rename1 `lookup_var rx u = _` >> rename1 `lookup_var rx t = SOME rw` >>
+     qpat_assum `!x w. not_fresh_at ss x /\ lookup_var x t = SOME w ==> _`
+       (qspecl_then [`rx`,`rw`] mp_tac) >> simp[]) >>
   simp[vv_location_def, vv_storage_live_def] >>
   irule (Q.INST [`mods` |-> `cenv.ce_modules`] extcall_request_saved_memory_endpoint) >>
   simp[] >> qexistsl_tac [`G1`,`func`,`lo`,`mid`,`ss`,`t`,`tn1`] >>

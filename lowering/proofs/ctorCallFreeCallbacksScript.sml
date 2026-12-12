@@ -4,6 +4,33 @@ Ancestors
   list pair compileEnv venomInst loweringShapeDefs emitHelper context exprLowering
   ctorCallFreeRules supportedExprTraverse ctorCallFreeValues
 
+Theorem opcode_every_merge_else_edge:
+  P ASSIGN ==>
+  !xs ys st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts (SND (merge_else_edge xs ys st)))
+Proof
+  strip_tac >> Induct >> Cases_on `ys` >>
+  simp[merge_else_edge_def, every_state_insts_return] >>
+  gen_tac >> ho_match_mp_tac every_state_insts_bind >> conj_tac
+  >- (IF_CASES_TAC >>
+      simp[every_state_insts_return, every_state_insts_bind,
+           every_state_insts_ignore_bind, every_state_insts_fresh_var,
+           opcode_every_emit_inst]) >>
+  simp[every_state_insts_bind, every_state_insts_return]
+QED
+
+Theorem opcode_every_merge_then_edge:
+  P ASSIGN ==>
+  !vs xs st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts (SND (merge_then_edge vs xs st)))
+Proof
+  strip_tac >> Induct
+  >- simp[merge_then_edge_def, every_state_insts_return] >>
+  Cases_on `h` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, every_state_insts_return,
+       every_state_insts_ignore_bind, opcode_every_emit_inst]
+QED
+
 Theorem every_state_insts_lower_value:
   (!st. EVERY P (state_insts st) ==>
     EVERY P (state_insts (SND (cfn cenv ty e st)))) /\

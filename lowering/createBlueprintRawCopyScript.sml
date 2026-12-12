@@ -8,7 +8,7 @@ Ancestors
   stateRelProj bodyMemoryDefs bodyPtrDefs freshWrites ptrDiscipline
   vyperStorageFootprint valueEncodingDefs valueCopyBytes vyperTyping
   venomState venomInst finite_map relation words
-  compileEnv exprLowering vyperState valueEncodingTyping bodyFullHashKeccakFixed
+  compileEnv exprLowering exprOperandRefs[qualified] vyperState valueEncodingTyping bodyFullHashKeccakFixed
 Libs horizonTypeLib
 
 Theorem create_blueprint_raw_copy_at_cut:
@@ -122,6 +122,9 @@ Resume create_blueprint_raw_copy_at_cut[frame_alloc]:
     (simp[is_word_type_def,is_bytestring_type_def] >>
      irule typeLayoutPropsTheory.type_memory_bytes_base_evaluated >>
      qexists_tac `get_tenv cx` >> simp[]) >>
+  `!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at cm x` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[listTheory.EVERY_MEM]) >>
   drule_all ctor_materialize_alloc_vv_frame >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   suspend "unwrap"
