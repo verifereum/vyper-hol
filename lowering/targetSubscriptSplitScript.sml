@@ -1838,7 +1838,7 @@ Proof
 QED
 
 (* Tuple indices are evaluated by the source but need no index code. *)
-Theorem target_subscript_tuple_literal[local]:
+Theorem target_subscript_tuple_literal:
   subscript_vtype (Type (TupleT tys)) e = SOME vt ==>
   ?n. 0 <= n /\ literal_int_index e = Num n /\ Num n < LENGTH tys /\
       vt = Type (EL (Num n) tys) /\
@@ -1900,7 +1900,7 @@ Proof
   simp[mem_step_offset_def, valueEncodingProofsTheory.type_memory_size_list_sum, MAP_TAKE]
 QED
 
-Theorem target_subscript_tuple_place_step[local]:
+Theorem target_subscript_tuple_place_step:
   expr_sim_inv cenv cx env es /\ stmt_state_rel H ctx func cenv cx es t /\
   place_ptr_rel cenv cx t pv w loc (Type (TupleT tys)) /\
   well_formed_vtype (get_tenv cx) (Type (TupleT tys)) /\
