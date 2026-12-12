@@ -4,6 +4,7 @@ Ancestors
   readonlyInvokeCopyFwdExecutionBuiltins contextActiveInstProps
   readonlyInvokeCopyFwdExecutionAssembly readonlyInvokeCopyFwdExecutionPointExternal
   readonlyInvokeCopyFwdExecutionPointCopy readonlyInvokeCopyFwdExecutionPointLocal
+  readonlyInvokeCopyFwdExecutionControl
   readonlyInvokeCopyFwdExecutionSteps readonlyInvokeCopyFwdExecution
   readonlyInvokeCopyFwdExecutionBoundary readonlyInvokeCopyFwdHeterogeneousLedger
   readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdHistory
@@ -86,7 +87,10 @@ Proof
       `~u.vs_halted` by metis_tac[frame_reachable_not_halted, step_inst_ok_halted] >>
       mp_tac (Q.INST [`fuel` |-> `k`, `Ct` |-> `Ct`]
         (SPEC_ALL ricf_execution_point_jump_boundary)) >>
-      (impl_tac >- simp[]) >>
+      (impl_tac >-
+        (simp[] >> rpt strip_tac >>
+         fs[ricf_execution_point_def, o1_fn_shape_def, fn_shape_ok_def] >>
+         irule ricf_execution_jnz_condition >> metis_tac[])) >>
       disch_then (qx_choose_then `v` strip_assume_tac) >>
       `ricf_zero_site_frame_ok PG G u v` by metis_tac[ricf_zero_site_frame_fields] >>
       `ricf_zero_site_boundary_ok mid_of PG (entry_prov fn u G) fn u v` by

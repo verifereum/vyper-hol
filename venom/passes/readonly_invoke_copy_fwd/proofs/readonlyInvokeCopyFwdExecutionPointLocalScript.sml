@@ -195,7 +195,9 @@ Theorem ricf_execution_point_jump_boundary:
     stk PG G tn fn inst s t /\
   o1_fn_shape C fn /\ ricf_function_edit fn (mid_of fn) /\
   (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
-  (inst.inst_opcode = JNZ ==> ptr_discipline lo C vs) /\
+  (inst.inst_opcode = JNZ ==>
+    !cond value. MEM cond inst.inst_operands /\ eval_operand cond s = SOME value ==>
+      eval_operand cond t = SOME value) /\
   active_inst fn inst s /\ step_inst fuel C inst s = OK u /\ ~u.vs_halted ==>
   ?v. step_inst fuel Ct inst t = OK v /\ ~v.vs_halted /\
     v.vs_current_bb = u.vs_current_bb /\ v.vs_prev_bb = u.vs_prev_bb /\
@@ -221,9 +223,12 @@ Proof
      Cases_on `eval_operand cond s` >- gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
      rename1 `eval_operand cond s = SOME value` >>
      `eval_operand cond t = SOME value` by
-       (irule ricf_execution_jnz_condition >> metis_tac[MEM]) >>
+       (qpat_x_assum `inst.inst_opcode = JNZ ==> _`
+          (qspecl_then [`cond`,`value`] mp_tac o UNDISCH) >> simp[MEM]) >>
      qexists_tac `if value = 0w then l2 else l1` >>
-     Cases_on `value = 0w` >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
+     Cases_on `value = 0w` >>
+     qpat_x_assum `step_inst fuel C inst s = OK u` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >> rw[]) >>
   `s.vs_halted = t.vs_halted` by
     (fs[ricf_execution_invariant_def, ricf_opaque_frame_agree_def,
         ricf_frame_agree_def] >> drule taint_agree_frame >>
@@ -260,19 +265,7 @@ Proof
         fs[ricf_analyzed_origins_def] >> metis_tac[]) >>
      `ricf_mapped_support a B E PG (entry_prov fn u G) sites` by
        metis_tac[ricf_execution_mapped_support_entry] >>
-     `?v t1. step_inst fuel Ct inst t = OK v /\ enters_block fn v t1 /\
-       ricf_execution_invariant vs C D stk PG (entry_prov fn u G)
-         (entry_taint_vars fn u tn) fn next s1 t1
-         n a U B HP (entry_prov fn u H)
-         (FILTER (\entry. SND entry <> []) certificates) E sites maps targets
-         (entry_taint_vars fn u tn)` by
-       (Cases_on `inst.inst_opcode = JMP`
-        >- (`?l. inst.inst_operands = [Label l]` by gvs[inst_wf_def] >>
-            drule_all ricf_execution_jump_block >> disch_then (qspec_then `Ct` mp_tac) >> simp[]) >>
-        `inst.inst_opcode = JNZ` by fs[] >>
-        `ptr_discipline lo C vs` by fs[] >>
-        `?cond l1 l2. inst.inst_operands = [cond;Label l1;Label l2]` by gvs[inst_wf_def] >>
-        drule_all ricf_execution_jnz_block >> disch_then (qspec_then `Ct` mp_tac) >> simp[]) >>
+     drule_all ricf_execution_jump_block_aligned >> strip_tac >>
      qexistsl_tac [`t1`,`n`,`B`,`HP`,`entry_prov fn u H`,
        `FILTER (\entry. SND entry <> []) history`,
        `FILTER (\entry. SND entry <> []) certificates`,`E`] >>
@@ -321,7 +314,10 @@ Theorem ricf_execution_point_jnz:
 Proof
   strip_tac >>
   mp_tac (SPEC_ALL ricf_execution_point_jump_boundary) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  (impl_tac >-
+    (simp[] >> rpt strip_tac >>
+     fs[ricf_execution_point_def, o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+     irule ricf_execution_jnz_condition >> metis_tac[MEM])) >> strip_tac >>
   qexists_tac `v` >> simp[block_step_rel_def] >>
   qexistsl_tac [`entry_prov fn u G`,`entry_taint_vars fn u tn`] >> simp[]
 QED
