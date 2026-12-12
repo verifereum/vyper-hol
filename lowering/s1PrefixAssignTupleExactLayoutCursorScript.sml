@@ -27,6 +27,7 @@ Theorem tuple_exact_prefix_cursor_init:
   ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
+  (?sc. compile_expr cenv (TupleT tys) e sa = (vv,sc)) /\
   lower_value compile_expr cenv (TupleT tys) e sa = (op,su) /\
   (if vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\

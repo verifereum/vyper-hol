@@ -37,17 +37,6 @@ Theorem tuple_assign_exact_residual_store_prefix:
   evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
   values_have_types tvs vs /\ val_wf (TupleTV tvs) (ArrayV (TupleV vs)) ==>
   !todo tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
-    (!bt. MEM (BaseTarget bt) todo /\ immutable_root cx bt /\
-         ~(?nsid. bt = TopLevelNameTarget nsid) ==>
-      !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb id path ty r obs name b cap p tvs.
-        eval_target_place cx bt (src with gas_obs := obs) =
-          (INL (ImmutablePlace NONE id path),mid) /\
-        imm_target_post H ctx func cenv cx src sa sb u mid NONE id path ty r t /\
-        local_region cenv src.scopes u name b cap /\
-        b <= p /\ p + type_memory_size_list tvs <= b+cap /\
-        local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
-        mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
-          mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
     tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb)
       (es,s0,G0,tn0) (tys,tvs,vs) (todo,tys1,tvs1,vs1,ops1,k,p)
