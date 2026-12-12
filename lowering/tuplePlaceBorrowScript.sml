@@ -1,6 +1,6 @@
 (* Borrowed tuple bytes: pointer evaluation is distinct from writes. *)
 Theory tuplePlaceBorrow
-Ancestors tuplePlaceBorrowMods[qualified]
+Ancestors
   supportedExprTraverse
   tuplePlaceSnapshot tuplePlaceSource supportedTargets bodySimAugPlaceScopes
   vyperPlaceFrames vyperInterpreter vyperState vyperMisc vyperValue
@@ -63,110 +63,4 @@ Theorem tuple_place_nested_borrow_layout_probe:
     0 + type_memory_size tv <= 64
 Proof
   EVAL_TAC >> simp[]
-QED
-
-(* C1.3.4.5: borrowed-store applicability audit (not an asserted theorem).
-
-   Candidate separation boundary, at the state s AFTER pointer evaluation:
-     expr_sim_inv cenv cx env ee /\ stmt_state_rel ctx func cenv cx ee s /\
-     local_region cenv ee.scopes s n b sz /\
-     local_path_at cenv cx n k (TupleTV tvs) /\
-     k + type_memory_size (TupleTV tvs) <= sz /\
-     evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-     i < LENGTH tys /\ well_typed_target env bt (EL i tys) /\
-     EVERY (supported_expr tops) (target_indices bt) /\
-     eval_base_place cx bt ee = (INL (PlaceR p),ee) /\
-     place_ptr_rel cenv cx s (PlaceR p) dw (SOME LocMemory) (Type (EL i tys))
-       ==> b+k+type_memory_size (TupleTV tvs) <= w2n dw \/
-           w2n dw+type_memory_size (EL i tvs) <= b+k.
-
-   This is a PROPOSED boundary needing proof, not something supplied by
-   place_ptr_rel. The eval_base_place equation is essential: mem_path_offset
-   itself permits tuple subscripts, while type_place_target does not. An
-   arbitrary path in place_ptr_rel can therefore point inside the borrow.
-   Actual source target reachability must be retained from target simulation.
-
-   Premise ledger:
-   - LIST_REL and the root EVERY give typed BaseTargets with supported indices.
-     EL specialization needs the equal lengths obtained from LIST_REL and
-     evaluate_type. Success decomposition supplies the actual target equation.
-   - expr_post supplies stmt_state_rel and expr_val_at at the RHS endpoint;
-     tuple_place_borrowed_tuple_path extracts the structural path in the local
-     alternative. Full TYPE extent containment is NOT mere val_footprint
-     containment: derive it from mem_path_offset_sound plus the local declared
-     type/entry alignment and local_ptrs_rel's type_memory_size <= sz.
-   - lowered_value_type differs from expr_type for tuples only at IntCall.
-     post_value_type then is lowered_value_type. If layouts differ, expr_post's
-     conditional expr_val_own supplies the OWNED alternative; do not claim
-     borrowed witnesses are impossible. If equal, borrowed reasoning uses
-     ltys=tys and consequently ltvs=tvs by evaluation uniqueness.
-   - Supported-index pointer evaluation preserves scopes and borrowed bytes by the two
-     boundaries above; target_post preserves old operands/allocations. These
-     results do not apply to the following store.
-
-   Remaining structural gap:
-   For SAME root, align the two evaluated root types, then compare borrow path
-   and actual target path. Strict target descendants cannot cross TupleT:
-   subscript_vtype (Type (TupleT ts)) idx_ty = NONE and attribute_type on
-   TupleT is NONE. A target ancestor would require the tuple to occur inside
-   its own member type; rule this out by strict structural type-value descent,
-   NOT strict byte-size descent (capacity one and zero-sized layouts exist).
-   Divergent paths need a general prefix-incomparable-path disjointness lemma.
-   exprSimProps has local mem_step_offset_apart and exported path bounds, but
-   exported dynarray_apart/dead_apart concern LENGTH WORDS only, not arbitrary
-   destination envelopes. The checked example above tests nested array layout
-   only. For DISTINCT locals local_ptrs_rel gives whole-region disjointness;
-   combine containment and no-wrap bounds. Structs require field offsets, and
-   Dynamic arrays include their 32-byte header and full capacity, not live len.
-
-   Common-endpoint store contract still needed:
-   Under the exact premises of place_store_word_run/place_store_value_run and
-   the derived separation, obtain ONE t with their gas_marked_path, ff state
-   relation, old variable/alloca frames and sb program counter, AND
-     mem_bytes_at (b+k) (type_memory_size (TupleTV tvs)) t.vs_memory =
-     mem_bytes_at (b+k) (type_memory_size (TupleTV tvs)) s.vs_memory.
-   Preserve the borrow operand and local region witness at that SAME t for
-   the next pointer evaluation; preserve fresh-allocation age/extent as well.
-   local_path_at is independent of runtime scopes and values, so its witness
-   survives writes with cenv,cx unchanged; local_region needs the source
-   write's lookup/type preservation and old pointer frame, not unchanged
-   whole entries. The generic store theorems return no snapshot-byte frame;
-   a separate existential copy-effect run cannot be joined to their endpoint.
-   Seek a strengthened task-local store boundary with a common execution.
-   Existing tuple_place_copy_snapshot consumes typed_copy_effect once this
-   common-endpoint obligation is solved. No universal separation or store
-   contract is certified by this diagnostic, and no root premise is changed.
-*)
-
-Theorem tuple_borrow_no_array_headers_frame:
-  !H ctx func cenv cx env es sa sb s0 ee pv vt r s id b sz off tvs.
-  expr_sim_inv cenv cx env es /\
-  target_post H ctx func cenv cx es sa sb s0 ee pv vt r s /\
-  local_region cenv es.scopes s0 id b sz /\
-  b <= off /\ off + type_memory_size (TupleTV tvs) <= b + sz /\
-  local_path_at cenv cx id (off-b) (TupleTV tvs) /\
-  dynarray_free (TupleTV tvs) ==>
-  mem_bytes_at off (type_memory_size (TupleTV tvs)) s.vs_memory =
-  mem_bytes_at off (type_memory_size (TupleTV tvs)) s0.vs_memory
-Proof
-  rpt gen_tac >> strip_tac >> fs[target_post_def] >>
-  qpat_x_assum `locals_kept _ _ _ _ _`
-    (mp_tac o CONJUNCT1 o REWRITE_RULE [locals_kept_def]) >>
-  disch_then irule >> qexistsl_tac [`b`,`id`,`sz`] >> simp[] >>
-  rpt strip_tac >> drule dynarray_len_untupled_imp_at >> strip_tac >>
-  drule_all local_path_at_dynarray_apart >> decide_tac
-QED
-
-Theorem tuple_borrow_locals_kept:
-  expr_sim_inv cenv cx env inv_state /\
-  locals_kept cenv es ee s0 s /\
-  local_region cenv es.scopes s0 id b sz /\
-  b <= off /\ off + type_memory_size (TupleTV tvs) <= b + sz /\
-  local_path_at cenv cx id (off - b) (TupleTV tvs) ==>
-  mem_bytes_at off (type_memory_size (TupleTV tvs)) s.vs_memory =
-  mem_bytes_at off (type_memory_size (TupleTV tvs)) s0.vs_memory
-Proof
-  strip_tac >>
-  fs[expr_sim_inv_split_def] >>
-  drule_all tuplePlaceBorrowModsTheory.tuple_borrow_locals_kept_mods >> simp[]
 QED
