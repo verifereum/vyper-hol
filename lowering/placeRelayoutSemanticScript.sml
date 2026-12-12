@@ -54,12 +54,13 @@ Proof
   drule ifexp_lowered_type_classify >>
   disch_then (qspec_then `cenv` mp_tac) >>
   (impl_tac >- metis_tac[]) >> strip_tac >> gvs[] >>
+  rename1 `expr_body_pre cenv cx env (Call ty (IntCall abstract fid) args drv) es` >>
   drule ifexp_body_pre_intcall_physical >> strip_tac >>
   strip_tac >>
-  `expr_type (Call ty (IntCall fid) args drv) = dty` by
+  `expr_type (Call ty (IntCall abstract fid) args drv) = dty` by
     metis_tac[compileEnvTheory.type_widens_to_word] >>
   `well_formed_type env.type_defs
-     (expr_type (Call ty (IntCall fid) args drv))` by
+     (expr_type (Call ty (IntCall abstract fid) args drv))` by
     metis_tac[exprSafeOperandTheory.well_typed_expr_type_well_formed] >>
   `env.type_defs = get_tenv cx` by
     (qpat_assum `expr_body_pre _ _ env _ _` (strip_assume_tac o
@@ -67,7 +68,7 @@ Proof
          env_consistent_def, env_context_consistent_def]) >>
      asm_simp_tac std_ss []) >>
   `type_widens_to (get_tenv cx)
-    (lowered_value_type cenv (Call ty (IntCall fid) args drv)) ty` by
+    (lowered_value_type cenv (Call ty (IntCall abstract fid) args drv)) ty` by
     fs[type_widens_to_def, expr_type_def] >>
   metis_tac[compileEnvTheory.type_widens_to_word, expr_type_def]
 QED
