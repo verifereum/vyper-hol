@@ -212,8 +212,101 @@ Proof
   rpt conj_tac >> metis_tac[added_labels_trans, MEM_APPEND, MEM]
 QED
 
+Theorem cut_code_merge_else[local]:
+  !xs ys a. create_cut_code exits a (SND (merge_else_edge xs ys a))
+Proof
+  Induct_on `xs` >> Cases_on `ys` >> simp[merge_else_edge_def] >>
+  rpt gen_tac >> ho_match_mp_tac create_cut_code_bind_uniform >> conj_tac
+  >- (gen_tac >> IF_CASES_TAC >> simp[] >>
+      ho_match_mp_tac create_cut_code_bind_uniform >> simp[] >> rpt gen_tac >>
+      ho_match_mp_tac create_cut_code_ignore_bind >>
+      simp[create_cut_code_emit_inst, create_cut_targets_def]) >>
+  rpt gen_tac >> ho_match_mp_tac create_cut_code_bind_uniform >> simp[]
+QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem cut_code_merge_then[local]:
+  !vs xs a. create_cut_code exits a (SND (merge_then_edge vs xs a))
+Proof
+  Induct_on `vs` >> Cases_on `xs` >> simp[merge_then_edge_def] >>
+  rpt gen_tac >> rename1 `merge_then_edge (slot::vs) (op::xs) a` >>
+  Cases_on `slot` >> simp[merge_then_edge_def] >>
+  ho_match_mp_tac create_cut_code_ignore_bind >> simp[create_cut_code_emit_inst, create_cut_targets_def]
+QED
+
+Theorem cut_code_opened_between[local]:
+  create_cut_code exits a b /\ new_block l b = (x,c) /\
+  create_cut_code exits c d ==> MEM l (added_labels a d)
+Proof
+  strip_tac >>
+  drule added_labels_new_block >> strip_tac >>
+  `cs_extends b c` by metis_tac[cs_extends_new_block] >>
+  `cs_extends a b /\ cs_extends b c /\ cs_extends c d` by fs[create_cut_code_def] >>
+  `cs_extends b d` by metis_tac[cs_extends_trans] >>
+  `added_labels a d = added_labels a b ++ added_labels b d /\
+   added_labels b d = added_labels b c ++ added_labels c d` by simp[added_labels_trans] >>
+  fs[SUBSET_DEF]
+QED
+
+Theorem cut_code_merged_diamond[local]:
+  emit_inst JNZ [cond; Label l; Label r] [] a = (u,b) /\
+  new_block l b = (ul,c) /\ create_cut_code {} c d /\
+  emit_inst JMP [Label m] [] d = (um,e) /\
+  new_block r e = (ur,f) /\ create_cut_code {} f g /\
+  emit_inst JMP [Label j] [] g = (uj,h) /\
+  new_block m h = (ue,k) /\ create_cut_code {j} k i /\
+  new_block j i = (uf,z) ==>
+  create_cut_code {} a z
+Proof
+  strip_tac >> qabbrev_tac `pending = {l;r;m;j}` >>
+  `create_cut_code pending a b /\ create_cut_code pending d e /\
+   create_cut_code pending g h` by
+    (rpt conj_tac >> cut_result_tac >> irule create_cut_code_emit_inst >>
+     rw[create_cut_targets_def, Abbr `pending`]) >>
+  `create_cut_code pending b c /\ create_cut_code pending e f /\
+   create_cut_code pending h k /\ create_cut_code pending i z` by
+    (rpt conj_tac >> cut_result_tac >> simp[]) >>
+  `create_cut_code pending c d /\ create_cut_code pending f g` by
+    simp[create_cut_code_widen_empty] >>
+  `create_cut_code pending k i` by
+    (irule create_cut_code_weaken >> qexists_tac `{j}` >> simp[Abbr `pending`]) >>
+  `create_cut_code pending b e /\ create_cut_code pending e h /\
+   create_cut_code pending h i /\ create_cut_code pending h z` by
+    metis_tac[create_cut_code_join] >>
+  `create_cut_code pending a e /\ create_cut_code pending a h /\
+   create_cut_code pending a i /\ create_cut_code pending f z /\
+   create_cut_code pending c z /\ create_cut_code pending k z /\
+   create_cut_code pending a z` by metis_tac[create_cut_code_join] >>
+  irule create_cut_code_close >> qexists_tac `pending` >>
+  simp[Abbr `pending`] >> rpt conj_tac >>
+  irule cut_code_opened_between >>
+  goal_assum (drule_at (Pat `new_block _ _ = _`)) >>
+  qexists_tac `{l;r;m;j}` >> simp[]
+QED
+
+
+Theorem create_expr_body_cut_code:
+  bound = expr_size e + cenv_defaults_size c /\
+  (!ce t child a. expr_size child + cenv_defaults_size ce < bound ==>
+    create_cut_code {} a (SND (f ce t child a))) /\
+  (!ce rt t bi args a. list_size expr_size args + cenv_defaults_size ce < bound ==>
+    create_cut_code {} a (SND (g ce rt t bi args a))) /\
+  (!ce vt t tb rt args a. list_size expr_size args + cenv_defaults_size ce < bound ==>
+    create_cut_code {} a (SND (h ce vt t tb rt args a))) /\
+  (!ce vv a. create_cut_code {} a (SND (unwrap_value ce vv a))) /\
+  (!ce src dst dty sty a.
+    create_cut_code {} a (SND (compile_store_memory ce src dst dty sty a))) /\
+  (!ce vv a. create_cut_code {} a (SND (compile_snapshot_vv ce T vv a))) /\
+  (!ann target args default a. e = Call ann target args default /\
+    (!ck hs rof ks. target <> CreateTarget ck hs rof ks) ==>
+    create_cut_code {} a
+      (SND (compile_call (expr_child_callback bound f) c (expr_type e) ty
+              target args default a))) /\
+  (!ann ck hs rof ks args default a. e = Call ann (CreateTarget ck hs rof ks) args default ==>
+    create_cut_code {} a
+      (SND (compile_create_call (expr_child_callback bound f) c ck hs rof args a))) ==>
+  create_cut_code {} a
+    (SND (compile_expr_body (expr_child_callback bound f)
+       (builtin_child_callback bound g) (type_child_callback bound h) c ty e a))
 Proof
   strip_tac >> imp_res_tac cut_code_guarded_callbacks >>
   Cases_on `e`
@@ -270,11 +363,11 @@ Resume create_expr_body_cut_code[pop]:
 QED
 
 Resume create_expr_body_cut_code[ifexp]:
-  simp_tac std_ss [compile_expr_body_def, LET_THM,
+  simp_tac std_ss [compile_expr_body_def, expr_type_def, LET_THM,
                     TypeBase.case_def_of ``:expr``] >>
-  ntac 17 (pairarg_tac >> pop_assum (fn th => pure_rewrite_tac [th] >> assume_tac th) >>
+  ntac 20 (pairarg_tac >> pop_assum (fn th => pure_rewrite_tac [th] >> assume_tac th) >>
            simp_tac std_ss [UNCURRY_DEF]) >>
-  IF_CASES_TAC >> simp_tac std_ss [SND] >>
+  simp_tac std_ss [COND_RAND, SND] >>
   `create_cut_code {} a st1` by
     (cut_result_tac >> irule cut_code_lower_value >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
   `create_cut_code {} st1 st2 /\ create_cut_code {} st2 st3 /\
@@ -289,38 +382,31 @@ Resume create_expr_body_cut_code[ifexp]:
   `create_cut_code {} st8 st9 /\ create_cut_code {} st12 st13` by
      (rpt conj_tac >> cut_result_tac >> irule create_cut_code_emit_inst >>
       simp[create_cut_targets_def]) >>
-  `create_cut_code {} st7 st9 /\ create_cut_code {} st11 st13` by
-     metis_tac[create_cut_code_join] >>
+  `create_cut_code {} st9 st9a` by
+    (cut_result_tac >> IF_CASES_TAC >> simp[create_cut_code_fresh_label]) >>
+  `create_cut_code {} st13 st13a` by (cut_result_tac >> irule cut_code_merge_else) >>
+  `create_cut_code {} st7 st9a /\ create_cut_code {} st11 st13a` by
+    metis_tac[create_cut_code_join] >>
+  rename1 `(if is_word_type rt then comp_return exit_lbl else _) st9 = _` >>
+  Cases_on `is_word_type rt` >> gvs[comp_return_def]
+  >- (`create_cut_code {} st5 st15` by
+       (drule_all cut_code_diamond >> simp_tac std_ss []) >>
+      metis_tac[create_cut_code_join]) >>
   `create_cut_code {} st5 st15` by
-     (drule_all cut_code_diamond >> simp_tac std_ss []) >>
+    (qpat_assum `comp_ignore_bind _ _ st14 = _` mp_tac >>
+     simp_tac std_ss [comp_ignore_bind_def, comp_bind_def, LET_THM] >>
+     ntac 2 (pairarg_tac >>
+       pop_assum (fn th => pure_rewrite_tac [th] >> assume_tac th) >>
+       simp_tac std_ss [UNCURRY_DEF]) >> strip_tac >>
+     rename1 `new_block then_exit st14 = (_,after_open)` >>
+     rename1 `merge_then_edge _ _ after_open = (_,after_merge)` >>
+     `create_cut_code {exit_lbl} after_open after_merge` by
+       (cut_result_tac >> irule cut_code_merge_then) >>
+     `create_cut_code {exit_lbl} after_merge st14a` by
+       (cut_result_tac >> irule create_cut_code_emit_void >> simp[create_cut_targets_def]) >>
+     `create_cut_code {exit_lbl} after_open st14a` by metis_tac[create_cut_code_join] >>
+     drule_all cut_code_merged_diamond >> simp_tac std_ss []) >>
   metis_tac[create_cut_code_join]
 QED
 
 Finalise create_expr_body_cut_code
-*)
-Theorem create_expr_body_cut_code:
-  bound = expr_size e + cenv_defaults_size c /\
-  (!ce t child a. expr_size child + cenv_defaults_size ce < bound ==>
-    create_cut_code {} a (SND (f ce t child a))) /\
-  (!ce rt t bi args a. list_size expr_size args + cenv_defaults_size ce < bound ==>
-    create_cut_code {} a (SND (g ce rt t bi args a))) /\
-  (!ce vt t tb rt args a. list_size expr_size args + cenv_defaults_size ce < bound ==>
-    create_cut_code {} a (SND (h ce vt t tb rt args a))) /\
-  (!ce vv a. create_cut_code {} a (SND (unwrap_value ce vv a))) /\
-  (!ce src dst dty sty a.
-    create_cut_code {} a (SND (compile_store_memory ce src dst dty sty a))) /\
-  (!ce vv a. create_cut_code {} a (SND (compile_snapshot_vv ce T vv a))) /\
-  (!ann target args default a. e = Call ann target args default /\
-    (!ck hs rof ks. target <> CreateTarget ck hs rof ks) ==>
-    create_cut_code {} a
-      (SND (compile_call (expr_child_callback bound f) c (expr_type e) ty
-              target args default a))) /\
-  (!ann ck hs rof ks args default a. e = Call ann (CreateTarget ck hs rof ks) args default ==>
-    create_cut_code {} a
-      (SND (compile_create_call (expr_child_callback bound f) c ck hs rof args a))) ==>
-  create_cut_code {} a
-    (SND (compile_expr_body (expr_child_callback bound f)
-       (builtin_child_callback bound g) (type_child_callback bound h) c ty e a))
-Proof
-  cheat
-QED
