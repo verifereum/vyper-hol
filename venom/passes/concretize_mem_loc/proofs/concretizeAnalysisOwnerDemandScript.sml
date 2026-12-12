@@ -18,7 +18,7 @@ Theorem concretize_untainted_owner_read_liveat_headroom_static:
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward current s /\
+  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byte NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
   b <= byte /\ byte < b + sz /\
@@ -42,6 +42,9 @@ Proof
   `ctx_has_dalloca C ==> byte < w2n vs0.vs_initial_fmp` by
     (strip_tac >> Cases_on `EL j (q0::qs)` >> gvs[] >>
      drule_all joint_config_cache_below_upto >> decide_tac) >>
+  `~in_revert_forward current s` by
+    gvs[frameRelocationBindingTheory.joint_read_exempt_def,
+        contextCodegenRelTheory.mem_check_exempt_def] >>
   drule_all joint_read_production_origin >> strip_tac
   >- suspend "local"
   >> suspend "incoming"
@@ -97,7 +100,7 @@ Theorem concretize_untainted_owner_read_liveat:
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward current s /\
+  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byte NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
   b <= byte /\ byte < b + sz /\
@@ -127,7 +130,7 @@ Theorem concretize_untainted_owner_read_liveset_headroom_static:
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward current s /\
+  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byte NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
   b <= byte /\ byte < b + sz /\
@@ -175,6 +178,9 @@ Proof
      goal_assum (drule_at (Pat `o1_walk_view _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
      qexists_tac `byte` >> simp[] >> metis_tac[]) >>
+  `joint_nonrevert (EL j (q0::qs))` by
+    gvs[joint_nonrevert_def, frameRelocationBindingTheory.joint_read_exempt_def,
+       contextCodegenRelTheory.mem_check_exempt_def] >>
   `!k stk' PG' G' tn' fn' inst' s' oms' om' hs' h'.
     k < n /\ EL k (q0::qs) = JointConfig stk' PG' G' tn' fn' inst' s' oms' om' hs' h' ==>
     ~in_revert_forward fn' s'` by
@@ -208,7 +214,7 @@ Theorem concretize_untainted_owner_read_liveset:
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward current s /\
+  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byte NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
   b <= byte /\ byte < b + sz /\

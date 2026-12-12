@@ -80,7 +80,7 @@ Theorem concretize_same_activation_write_demand_disjoint_headroom_static:
   byteB IN joint_writes (EL n (q0::qs)) (EL n es) /\ lo <= byteB /\
   EL j (q0::qs) = JointConfig stkJ PGJ GJ tnJ reader instJ sJ omsJ omJ hsJ hJ /\
   byteA IN joint_reads (EL j (q0::qs)) /\ lo <= byteA /\
-  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward reader sJ /\
+  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byteA NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) d owner aidA (bA,szA) /\
   activation_cache (EL n (q0::qs)) d owner aidB (bB,szB) /\
@@ -211,7 +211,7 @@ Theorem concretize_same_activation_write_demand_disjoint:
   byteB IN joint_writes (EL n (q0::qs)) (EL n es) /\ lo <= byteB /\
   EL j (q0::qs) = JointConfig stkJ PGJ GJ tnJ reader instJ sJ omsJ omJ hsJ hJ /\
   byteA IN joint_reads (EL j (q0::qs)) /\ lo <= byteA /\
-  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward reader sJ /\
+  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byteA NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) d owner aidA (bA,szA) /\
   activation_cache (EL n (q0::qs)) d owner aidB (bB,szB) /\

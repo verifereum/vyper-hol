@@ -115,7 +115,9 @@ Resume relocation_cached_pair_noncollision_static[distinct]:
      asm "reader" (fn th => simp[th]) >>
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ (_,sz')`)) >>
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ (_,sz)`)) >>
-     qexistsl_tac [`byte`, `a`] >> simp[] >> metis_tac[]) >> decide_tac
+     qexistsl_tac [`byte`, `a`] >>
+     simp[joint_read_exempt_def, contextCodegenRelTheory.mem_check_exempt_def] >>
+     metis_tac[]) >> decide_tac
 QED
 
 Finalise relocation_cached_pair_noncollision_static[local]

@@ -55,7 +55,7 @@ Theorem concretize_common_call_activation_disjoint_headroom_static:
   bB <= byteB /\ byteB < bB + szB /\
   EL j (q0::qs) = JointConfig stkJ PGJ GJ tnJ reader instJ sJ omsJ omJ hsJ hJ /\
   byteA IN joint_reads (EL j (q0::qs)) /\ lo <= byteA /\
-  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward reader sJ /\
+  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byteA NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) (LENGTH stk0) caller aidA (bA,szA) /\
   bA <= byteA /\ byteA < bA + szA /\
@@ -156,7 +156,7 @@ Theorem concretize_common_call_activation_disjoint:
   bB <= byteB /\ byteB < bB + szB /\
   EL j (q0::qs) = JointConfig stkJ PGJ GJ tnJ reader instJ sJ omsJ omJ hsJ hJ /\
   byteA IN joint_reads (EL j (q0::qs)) /\ lo <= byteA /\
-  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward reader sJ /\
+  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byteA NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) (LENGTH stk0) caller aidA (bA,szA) /\
   bA <= byteA /\ byteA < bA + szA /\
@@ -184,7 +184,7 @@ Theorem concretize_common_call_disjoint:
   FLOOKUP sN.vs_allocas aidB = SOME (bB,szB) /\ bB <= byteB /\ byteB < bB + szB /\
   EL j (q0::qs) = JointConfig stkJ PGJ GJ tnJ reader instJ sJ omsJ omJ hsJ hJ /\
   byteA IN joint_reads (EL j (q0::qs)) /\ lo <= byteA /\
-  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward reader sJ /\
+  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byteA NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) (LENGTH stk0) caller aidA (bA,szA) /\
   bA <= byteA /\ byteA < bA + szA /\
