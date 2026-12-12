@@ -447,7 +447,7 @@ Resume body_sim_prefix_mutual_ranked[intcall]:
        gen_tac >> disch_tac >>
        qpat_assum `!xs. ALOOKUP cx.sources _ = SOME [(NONE,xs)] ==> _`
          (drule_then strip_assume_tac) >>
-       qpat_x_assum `EVERY _ (int_calls_expr (Call _ (IntCall _) _ _))`
+       qpat_x_assum `EVERY _ (int_calls_expr (Call _ (IntCall _ _) _ _))`
          (strip_assume_tac o SIMP_RULE bool_ss [int_calls_expr_def, EVERY_DEF]) >>
        `cx_tops cx = tops` by fs[cx_tops_def, get_module_code_def, ALOOKUP_def] >>
        asm_rewrite_tac[] >> rpt conj_tac >>
