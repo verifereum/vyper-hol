@@ -53,6 +53,14 @@ class StateDriverIntegrationTests(unittest.TestCase):
     def fuzz(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(self.command + list(args), capture_output=True, text=True, timeout=300)
 
+    def test_profile_capture_requires_runner_to_write_a_profile(self) -> None:
+        result = self.fuzz("--runner", str(RUNNER), "--smoke", "--save-profiles",
+                           "--out", str(self.output))
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        case = json.loads((self.output / "state_000000/report.json").read_text())
+        self.assertEqual(case["status"], "native-error")
+        self.assertIn("mlmon.out", case["native"]["stderr"])
+
     def test_pin_patches_reference_replays_only_on_the_same_tree(self) -> None:
         # Stock Venom at the pin reads the RHS after the target's call; vyper#5282 fixes it.
         source = ROOT / "tests/fixtures/load_timing/sources/pop_refill.vy"

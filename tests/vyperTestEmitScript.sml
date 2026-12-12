@@ -6,13 +6,13 @@ Ancestors
   jsonToVyperCV vfmCompute
   cv_std[qualified] bit[qualified] arithmetic
 Libs
-  EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib
+  EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib cv_memLib
 
 fun holbuild_extra_deps (_ : string list) = ();
 val () = holbuild_extra_deps ["emit/cvRuntime.sml"];
 fun holbuild_extra_outputs (_ : string list) = ();
 val () = holbuild_extra_outputs
-  [".emit/RunTestML.sig", ".emit/RunTestML.sml",
+  [".emit/RunTestML.sig", ".emit/RunTestML.sml", ".emit/RunTestML.names.tsv",
    ".emit/JsonConstructors.sml", ".emit/json-libs.mlb",
    ".emit/json/JSON.sml", ".emit/json/JSONSource.sml",
    ".emit/json/JSONParser.sig", ".emit/json/JSONParser.sml",
@@ -165,24 +165,56 @@ val exponent_equation =
 val () = print ("Emitting run_test: " ^ Int.toString (length equations) ^
                 " CV equations\n");
 
+fun key c = let val {Thy,Name,...} = dest_thy_const c
+  in Thy ^ "." ^ Name end;
+
+fun source_pair (hol,th) = let
+  val source = fst (strip_comb hol)
+  val cv = fst (strip_comb (cv_rep_cv_tm (concl (UNDISCH_ALL th))))
+in
+  if is_const source andalso is_const cv andalso
+     #Name (dest_thy_const cv) = "cv_" ^ #Name (dest_thy_const source)
+  then SOME (key cv, key source)
+  else NONE
+end;
+fun add_source ((cv,source), names) = let
+  val name = case Redblackmap.peek (names, cv) of
+      NONE => source
+    | SOME previous => if previous = source then source else cv
+in
+  Redblackmap.insert (names, cv, name)
+end;
+val source_names = List.foldl add_source (Redblackmap.mkDict String.compare)
+  (List.mapPartial source_pair (cv_memLib.cv_rep_thms ()));
+fun source_name cv = Option.getOpt (Redblackmap.peek (source_names, cv), cv);
+
+val names_out = TextIO.openOut ".emit/RunTestML.names.tsv";
+val () = TextIO.output (names_out, "sml_symbol\tcv_constant\thol_constant\n");
+fun register c name = let
+  val cv = key c
+in
+  ConstMapML.prim_insert (c, (false, "RunTest", name, type_of c));
+  TextIO.output (names_out, "RunTestML." ^ name ^ "\t" ^ cv ^ "\t" ^
+                            source_name cv ^ "\n")
+end;
+
 (* Stable distinct SML names also avoid punctuation in record accessor names. *)
-fun register (i,th) = let
+fun register_equation (i,th) = let
   val c = head_of th
   val name = if aconv c keccak then #Name (dest_thy_const c)
              else "cvfun" ^ Int.toString i
 in
-  ConstMapML.prim_insert (c, (false, "RunTest", name, type_of c))
+  register c name
 end;
-val () = List.app register (Lib.enumerate 0 equations);
-val () = List.app register
-  (Lib.enumerate (length equations) [cv_lookup_path_eq, cv_insert_path_eq]);
 val path_replacements =
   [(cv_lookup_native_eq, cv_lookup_path_eq), (cv_insert_native_eq, cv_insert_path_eq)];
+val () = List.app register_equation
+  (Lib.enumerate 0 (equations @ List.map snd path_replacements));
+val () = register parse_initial_code "cv_parse_initial_code";
+val () = TextIO.closeOut names_out;
 val () = List.app (fn (wrapper, _) =>
   if List.exists (has_head [head_of wrapper]) equations then ()
   else raise Fail "runner no longer emits a sparse-tree operation") path_replacements;
-val () = ConstMapML.prim_insert
-  (parse_initial_code, (false,"RunTest","cv_parse_initial_code",type_of parse_initial_code));
 fun number c name =
   ConstMapML.prim_insert (c, (false, "num", name, type_of c));
 val () = List.app (fn (c,n) => number c n)
@@ -294,8 +326,6 @@ fun result_type ty =
   case total dom_rng ty of NONE => ty | SOME (_,r) => result_type r;
 fun argument_types ty =
   case total dom_rng ty of NONE => [] | SOME (a,r) => a :: argument_types r;
-fun key c = let val {Thy,Name,...} = dest_thy_const c
-  in Thy ^ "." ^ Name end;
 fun symbolic vars value = let
   val cvs = List.map (fn (i,_) => mk_var ("cvarg" ^ Int.toString i,cvSyntax.cv))
     (Lib.enumerate 0 vars)
