@@ -2266,8 +2266,7 @@ QED
 Theorem vv_post_unwrap_ref_free:
   !vv. ?clean. vv_refs clean = [] /\ vv_operand clean = vv_operand vv /\
     (!ce. unwrap_value ce clean = unwrap_value ce vv) /\
-    (!(H:(bool # bytes32 # type_value) list # num list)
-      ctx func ce cx e es origin sa s0 ee raw s.
+    (!H ctx func ce cx e es origin sa s0 ee raw s.
        vv_post H ctx func ce cx e es origin sa s0 ee raw vv s ==>
        vv_post H ctx func ce cx e es origin sa s0 ee raw clean s)
 Proof
@@ -2330,9 +2329,11 @@ Proof
      simp[fn_has_code_def, IS_PREFIX_APPEND] >> strip_tac >>
      irule lookup_block_fn_insts >> goal_assum (drule_at Any) >> simp[MEM_APPEND]) >>
   `type_memory_bytes ce t < dimword (:256)` by (fs[dimword_def] >> decide_tac) >>
-  qspec_then `vv` (qx_choose_then `clean` strip_assume_tac) vv_post_unwrap_ref_free >>
+  qspec_then `vv` (qx_choose_then `clean` strip_assume_tac)
+    (INST_TYPE [alpha |-> ``:256``] vv_post_unwrap_ref_free) >>
   `!H. valid_horizon cx st0 H tr ==>
-    vv_post H ctx func ce cx e es origin sa s0 es' raw clean s` by metis_tac[] >>
+    vv_post H ctx func ce cx e es origin sa s0 es' raw clean s` by
+    (rpt strip_tac >> first_assum irule >> first_assum irule >> simp[]) >>
   `unwrap_value ce clean sm = (src,sn)` by simp[] >>
   qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `origin`, `sa`, `sm`, `buf`,
                `type_memory_bytes ce t`, `s0`, `es'`, `raw`, `clean`, `s`, `st0`,
