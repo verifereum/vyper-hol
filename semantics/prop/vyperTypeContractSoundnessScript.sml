@@ -469,91 +469,6 @@ Proof
   metis_tac[module_immutable_constant_names_distinct]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the old proof-local existential constant witness does not bind the getter base
-Proof
-  rw[check_contract_def] >>
-  gvs[]
-  >- (rw[] >>
-      drule build_contract_type_artifact_bare_globals_sound >>
-      disch_then drule >>
-      strip_tac >>
-      gvs[]
-      >- (`IS_SOME (FLOOKUP (get_source_immutables src imms) id)` by
-            (irule initial_immutables_contains_decl >>
-             qexists `mods` >> qexists `type_env_all_modules mods` >> qexists `ts` >>
-             simp[] >>
-             conj_tac
-             >- (irule find_var_decl_by_name_NONE_Immutable >>
-                 conj_tac
-                 >- (qexists `src` >>
-                     irule contract_namespaces_ok_module_toplevel_vtype_keys >>
-                     metis_tac[alistTheory.ALOOKUP_MEM]) >>
-                 metis_tac[]) >>
-             metis_tac[is_immutable_decl_MEM]) >>
-          gvs[IS_SOME_EXISTS] >>
-          qexists `x` >>
-          irule evaluate_all_constants_preserves_bare_global_lookup_type >>
-          qexistsl [`am with immutables updated_by CONS (tx.target,imms)`,
-                   `FEMPTY |+ ((src,id),ty)`,
-                   `cx`, `mods`, `ts`, `ty`] >>
-          gvs[FLOOKUP_UPDATE, initial_target_immutables_lookup] >>
-          gvs[] >>
-          metis_tac[constants_do_not_clobber_single_immutable]) >>
-      gvs[] >>
-      drule_all evaluate_all_constants_contains_constant_type >>
-      strip_tac >> simp[IS_SOME_EXISTS]) >>
-  rw[] >>
-  `(?ts vis id_str init.
-      ALOOKUP mods src = SOME ts /\
-      MEM (VariableDecl vis Immutable id_str ty init) ts /\
-      id = id_str) \/
-   (?ts vis e id_str init.
-      ALOOKUP mods src = SOME ts /\
-      MEM (VariableDecl vis (Constant e) id_str ty init) ts /\
-      id = id_str)` by
-    metis_tac[build_contract_type_artifact_bare_globals_sound] >>
-  gvs[]
-  >- (`IS_SOME (FLOOKUP (get_source_immutables src imms) id)` by
-        (irule initial_immutables_contains_decl >>
-         qexists `mods` >> qexists `type_env_all_modules mods` >> qexists `ts` >>
-         simp[] >>
-         conj_tac
-         >- (irule find_var_decl_by_name_NONE_Immutable >>
-             conj_tac
-             >- (qexists `src` >>
-                 irule contract_namespaces_ok_module_toplevel_vtype_keys >>
-                 metis_tac[alistTheory.ALOOKUP_MEM]) >>
-             metis_tac[]) >>
-         metis_tac[is_immutable_decl_MEM]) >>
-      gvs[IS_SOME_EXISTS] >>
-      `FLOOKUP
-         (get_source_immutables src
-            (case ALOOKUP am_c.immutables tx.target of NONE => [] | SOME m => m))
-         id = SOME x` by
-        (irule evaluate_all_constants_preserves_bare_global_lookup_type >>
-         qexistsl [`am with immutables updated_by CONS (tx.target,imms)`,
-                   `FEMPTY |+ ((src,id),ty)`,
-                   `cx`, `mods`, `ts`, `ty`] >>
-         gvs[FLOOKUP_UPDATE, initial_target_immutables_lookup] >>
-         metis_tac[constants_do_not_clobber_single_immutable]) >>
-      gvs[] >>
-      `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) ts))` by
-        (irule contract_namespaces_ok_module_toplevel_vtype_keys >>
-         metis_tac[alistTheory.ALOOKUP_MEM]) >>
-      `is_immutable_decl id ts` by
-        metis_tac[is_immutable_decl_MEM] >>
-      irule initial_immutables_all_bare_global_type >>
-      qexistsl [`id`, `imms`, `mods`, `src`, `ts`, `v`] >>
-      gvs[] >>
-      metis_tac[module_immutable_name_type_unique]) >>
-  drule evaluate_all_constants_contains_constant_type >>
-  disch_then drule >>
-  disch_then drule >>
-  disch_then drule >>
-  strip_tac >>
-  gvs[]
-QED
-*)
 Theorem deploy_constants_setup_bare_globals_ready:
   check_contract F layouts target mods = SOME call_art /\
   ALOOKUP sources target = SOME mods /\
@@ -574,7 +489,37 @@ Theorem deploy_constants_setup_bare_globals_ready:
          (case ALOOKUP am_c.immutables target of SOME m => m | NONE => [])) id = SOME (tv,v) ==>
      evaluate_type (type_env_all_modules mods) ty = SOME tv)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `check_contract F layouts target mods = SOME call_art` mp_tac >>
+  simp[check_contract_def] >> strip_tac >> gvs[] >>
+  `!src id ty.
+     FLOOKUP (build_contract_type_artifact F mods).cta_bare_globals (src,id) = SOME ty ==>
+     ?tv v. FLOOKUP (get_source_immutables src
+       (case ALOOKUP am_c.immutables tx.target of SOME m => m | NONE => [])) id =
+       SOME (tv,v) /\ evaluate_type (type_env_all_modules mods) ty = SOME tv` by
+    (rpt strip_tac >>
+     drule_all build_contract_type_artifact_bare_globals_sound >>
+     strip_tac >> gvs[]
+     >- (`ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) ts))` by
+           (irule contract_namespaces_ok_module_toplevel_vtype_keys >>
+            metis_tac[alistTheory.ALOOKUP_MEM]) >>
+         `is_immutable_decl id ts` by metis_tac[is_immutable_decl_MEM] >>
+         `IS_SOME (FLOOKUP (get_source_immutables src imms) id)` by
+           (irule initial_immutables_contains_decl >>
+            qexistsl [`mods`,`type_env_all_modules mods`,`ts`] >> simp[] >>
+            metis_tac[find_var_decl_by_name_NONE_Immutable]) >>
+         gvs[IS_SOME_EXISTS] >> PairCases_on `x` >>
+         qexistsl [`x0`,`x1`] >> conj_tac
+         >- (irule evaluate_all_constants_preserves_bare_global_lookup_type >>
+             qexistsl [`am with immutables updated_by CONS (tx.target,imms)`,
+                       `FEMPTY |+ ((src,id),ty)`, `cx`, `mods`, `ts`, `ty`] >>
+             gvs[FLOOKUP_UPDATE, initial_target_immutables_lookup] >>
+             metis_tac[constants_do_not_clobber_single_immutable]) >>
+         irule initial_immutables_all_bare_global_type >>
+         qexistsl [`id`,`imms`,`mods`,`src`,`ts`,`x1`] >> simp[] >>
+         metis_tac[module_immutable_name_type_unique]) >>
+     drule_all evaluate_all_constants_contains_constant_type >> simp[]) >>
+  metis_tac[IS_SOME_EXISTS, optionTheory.SOME_11, pairTheory.PAIR_EQ]
 QED
 
 
@@ -626,12 +571,15 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - scratch break count, the proof specializes the existing tag condition with the old unary Constant
+Theorem deployment_constant_cells_typed_initial[local]:
+  machine_well_typed am /\
+  deployment_constants_input_tags_agree tenv addr mods am ==>
+  deployment_constant_cells_typed tenv addr mods am
 Proof
   rw[deployment_constant_cells_typed_def]
   >- (gvs[deployment_constants_input_tags_agree_def] >>
       qpat_x_assum `!src ts vis mut id ty init tv v. _`
-        (qspecl_then [`src`,`ts`,`vis`,`Constant e`,`id`,`ty`,`init`,`tv`,`v`]
+        (qspecl_then [`src`,`ts`,`vis`,`Constant e gb`,`id`,`ty`,`init`,`tv`,`v`]
           mp_tac) >>
       simp[]) >>
   Cases_on `ALOOKUP am.immutables addr` >>
@@ -644,14 +592,6 @@ Proof
   Cases_on `ALOOKUP x src` >> gvs[get_source_immutables_def] >>
   gvs[imms_well_typed_def] >>
   first_x_assum drule_all >> simp[]
-QED
-*)
-Theorem deployment_constant_cells_typed_initial[local]:
-  machine_well_typed am /\
-  deployment_constants_input_tags_agree tenv addr mods am ==>
-  deployment_constant_cells_typed tenv addr mods am
-Proof
-  cheat
 QED
 
 
@@ -694,7 +634,22 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - scratch break count, the checked declaration quotation uses the old Constant arity
+Theorem checked_constants_env_output_invariants[local]:
+  !work acc cenv.
+    check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
+    ALOOKUP cx.sources cx.txn.target = SOME mods /\
+    ALOOKUP mods src = SOME tls /\
+    get_tenv cx = type_env_all_modules mods /\
+    context_well_typed cx /\ machine_well_typed am /\
+    deployment_constant_cells_typed
+      (type_env_all_modules mods) cx.txn.target mods am /\
+    contract_namespaces_ok F mods /\ EVERY (λtl. MEM tl tls) work /\
+    constant_fmap_well_typed acc /\
+    constant_fmap_declared_typed (type_env_all_modules mods) tls acc /\
+    constants_env (set_current_module cx src) am cx.txn.target src
+      work acc = SOME cenv ==>
+    constant_fmap_well_typed cenv /\
+    constant_fmap_declared_typed (type_env_all_modules mods) tls cenv
 Proof
   Induct_on `work`
   >- simp[constants_env_def, constants_env_trace_def] >>
@@ -719,18 +674,18 @@ Proof
                       read_result (set_current_module cx src) result od)
           (initial_state (merge_constants cx.txn.target src acc am) [FEMPTY])` >>
          gvs[set_current_module_def]) >>
-      `machine_well_typed
-         (merge_constants cx.txn.target src acc am)` by
-        metis_tac[merge_constants_machine_well_typed] >>
       `deployment_constant_cells_typed
          (type_env_all_modules mods) cx.txn.target mods
          (merge_constants cx.txn.target src acc am)` by
         (irule merge_constants_preserves_constant_cells_typed >> simp[] >>
          metis_tac[]) >>
+      rename1 `MEM (VariableDecl vis (Constant e gb) id ty init) tls` >>
       `check_toplevel_decl mods artifact src
-         (VariableDecl v (Constant e) s t o')` by
-        metis_tac[check_contract_toplevel_decl_MEM] >>
-      gvs[check_toplevel_decl_def] >>
+         (VariableDecl vis (Constant e gb) id ty init)` by
+        (drule_all check_contract_toplevel_decl_MEM >> simp[]) >>
+      `well_typed_expr (artifact_env artifact mods src) e /\
+       expr_type e = ty /\ constant_expr mods e` by
+        (Cases_on `gb` >> fs[check_toplevel_decl_def, pairTheory.ELIM_UNCURRY]) >>
       `value_runtime_typed (artifact_env artifact mods src) (expr_type e) eval_v` by
         (irule constant_eval_expr_read_typed >> simp[] >>
          qexistsl [`merge_constants cx.txn.target src acc am`,
@@ -739,48 +694,20 @@ Proof
       `value_has_type eval_tv eval_v` by
         gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def, artifact_env_def] >>
       `well_formed_type_value eval_tv` by
-        metis_tac[vyperTypeValuesTheory.evaluate_type_well_formed_type_value] >>
+        (drule vyperTypeValuesTheory.evaluate_type_well_formed_type_value >> simp[]) >>
       first_x_assum (qspecl_then
-        [`acc |+ (s,(eval_tv,eval_v))`,`cenv`] mp_tac) >>
+        [`acc |+ (id,(eval_tv,eval_v))`,`cenv`] mp_tac) >>
       simp[] >> impl_tac
       >- (conj_tac
-          >- (rw[constant_fmap_well_typed_def, FLOOKUP_UPDATE] >>
-          Cases_on `id = s` >> gvs[] >>
-              metis_tac[constant_fmap_well_typed_def]) >>
-          rw[constant_fmap_declared_typed_def, FLOOKUP_UPDATE] >>
-          Cases_on `id = s` >> gvs[]
-          >- (qexistsl [`v`,`e`,`expr_type e`,`o'`] >> gvs[]) >>
-          metis_tac[constant_fmap_declared_typed_def]) >>
+          >- (gvs[constant_fmap_well_typed_def, FLOOKUP_UPDATE] >>
+              qx_gen_tac `key` >> rpt gen_tac >> Cases_on `id = key` >>
+              gvs[] >> strip_tac >> gvs[] >>
+              qpat_x_assum `!k tv v. FLOOKUP acc k = SOME (tv,v) ==> _`
+                (qspecl_then [`key`,`tv`,`v`] mp_tac) >> simp[]) >>
+          drule_all constant_fmap_declared_typed_update >> simp[]) >>
       simp[])
-      >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-      >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-      >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[]))
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-QED
-*)
-Theorem checked_constants_env_output_invariants[local]:
-  !work acc cenv.
-    check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
-    ALOOKUP cx.sources cx.txn.target = SOME mods /\
-    ALOOKUP mods src = SOME tls /\
-    get_tenv cx = type_env_all_modules mods /\
-    context_well_typed cx /\ machine_well_typed am /\
-    deployment_constant_cells_typed
-      (type_env_all_modules mods) cx.txn.target mods am /\
-    contract_namespaces_ok F mods /\ EVERY (λtl. MEM tl tls) work /\
-    constant_fmap_well_typed acc /\
-    constant_fmap_declared_typed (type_env_all_modules mods) tls acc /\
-    constants_env (set_current_module cx src) am cx.txn.target src
-      work acc = SOME cenv ==>
-    constant_fmap_well_typed cenv /\
-    constant_fmap_declared_typed (type_env_all_modules mods) tls cenv
-Proof
-  cheat
+      >> first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
+  >> first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[]
 QED
 
 Theorem checked_evaluate_module_constants_preserves_invariants[local]:
@@ -846,7 +773,22 @@ QED
  * checker result because functions_well_typed follows the context mode.
  * cx.layouts and cx.nonreentrant_slot connect the arbitrary evaluation context
  * to checker/layout authority used by internal-call soundness. *)
-(* TEMPORARILY CHEATED - scratch break count, the proof witness list omits the now-explicit getter base
+Theorem checked_evaluate_all_constants_output_typed:
+  check_contract F layouts target mods = SOME artifact /\
+  (cx.in_deploy ==>
+    ?deploy_art. check_contract T layouts target mods = SOME deploy_art) /\
+  cx.layouts = layouts /\
+  cx.nonreentrant_slot = lookup_nonreentrant_slot layouts target /\
+  get_tenv cx = type_env_all_modules mods /\
+  machine_well_typed am /\
+  deployment_constants_input_tags_agree
+    (type_env_all_modules mods) target mods am /\
+  context_well_typed cx /\
+  ALOOKUP cx.sources target = SOME mods /\
+  cx.txn.target = target /\
+  evaluate_all_constants cx am target mods = SOME am_c ==>
+  deployment_constants_output_typed
+    (type_env_all_modules mods) target mods am_c
 Proof
   strip_tac >>
   `contract_namespaces_ok F mods` by
@@ -874,9 +816,7 @@ Proof
           | SOME m => m | NONE => []))
        id = SOME (tv,v) /\
      evaluate_type (get_tenv cx) ty = SOME tv` by
-    (irule evaluate_all_constants_contains_constant_type >>
-     qexistsl [`am`,`e`,`init`,`mods`,`ts`,`vis`] >>
-     simp[] >> metis_tac[]) >>
+    (drule_all evaluate_all_constants_contains_constant_type >> simp[]) >>
   qexistsl [`tv`,`v`] >> simp[] >>
   Cases_on `ALOOKUP am_c.immutables cx.txn.target` >>
   gvs[get_source_immutables_def] >>
@@ -885,26 +825,6 @@ Proof
     (gvs[machine_well_typed_def, listTheory.EVERY_MEM] >>
      first_x_assum drule >> simp[]) >>
   Cases_on `ALOOKUP x src` >> gvs[imms_well_typed_def] >> metis_tac[]
-QED
-*)
-Theorem checked_evaluate_all_constants_output_typed:
-  check_contract F layouts target mods = SOME artifact /\
-  (cx.in_deploy ==>
-    ?deploy_art. check_contract T layouts target mods = SOME deploy_art) /\
-  cx.layouts = layouts /\
-  cx.nonreentrant_slot = lookup_nonreentrant_slot layouts target /\
-  get_tenv cx = type_env_all_modules mods /\
-  machine_well_typed am /\
-  deployment_constants_input_tags_agree
-    (type_env_all_modules mods) target mods am /\
-  context_well_typed cx /\
-  ALOOKUP cx.sources target = SOME mods /\
-  cx.txn.target = target /\
-  evaluate_all_constants cx am target mods = SOME am_c ==>
-  deployment_constants_output_typed
-    (type_env_all_modules mods) target mods am_c
-Proof
-  cheat
 QED
 
 (* TOP-LEVEL: Determinism of evaluate_all_constants packages one typed
