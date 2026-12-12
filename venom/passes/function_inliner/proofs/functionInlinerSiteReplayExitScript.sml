@@ -587,7 +587,7 @@ Proof
   asm_rewrite_tac[] >> metis_tac[]
 QED
 
-Triviality inl_decode_reloc_apply:
+Theorem inl_decode_reloc_apply:
   decode_prefix_reloc_ok G tn fn s /\ u.vs_inst_idx = s.vs_inst_idx /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (!v b sz. FLOOKUP G v = SOME (b, sz) ==>

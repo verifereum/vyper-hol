@@ -212,6 +212,25 @@ Proof
   Cases_on `t` >> fs[] >> metis_tac[inl_fit_suspended_cache_floor]
 QED
 
+Theorem inl_fit_live_site_frontier:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
+  vs.vs_allocas = FEMPTY /\
+  FLOOKUP sites (owner',aid) = SOME (b,c,z) ==>
+  c+z <= a.ia_state.vs_alloca_next
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_site_boundary_def, inl_at_activation_def] >>
+     drule inl_pending_context_reachable >> metis_tac[]) >>
+  drule_all inl_fit_live_site_target >> strip_tac
+  >- (`alloca_inv a.ia_state` by metis_tac[ld_raw_reachable_alloca_inv, alloca_inv_empty] >>
+      metis_tac[alloca_inv_def, alloca_next_valid_def]) >>
+  drule_all inl_fit_boundary_suspended_cache_floor >> strip_tac >>
+  decide_tac
+QED
+
 Theorem inl_fit_live_site_headroom:
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -227,13 +246,7 @@ Proof
   `a.ia_state.vs_alloca_next < 2 ** 254` by
     (fs[inliner_headroom_ok_def, mem_inv_raw_reachable, inliner_headroom_at_def] >>
      metis_tac[]) >>
-  drule_all inl_fit_live_site_target >> strip_tac
-  >- (`alloca_inv a.ia_state` by metis_tac[ld_raw_reachable_alloca_inv, alloca_inv_empty] >>
-      `c+z <= a.ia_state.vs_alloca_next` by
-        metis_tac[alloca_inv_def, alloca_next_valid_def] >>
-      decide_tac) >>
-  drule_all inl_fit_boundary_suspended_cache_floor >> strip_tac >>
-  decide_tac
+  drule_all inl_fit_live_site_frontier >> decide_tac
 QED
 
 Triviality inl_fit_target_range:
