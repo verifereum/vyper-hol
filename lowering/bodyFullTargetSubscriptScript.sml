@@ -1934,7 +1934,7 @@ Proof
   strip_tac >> drule target_subscript_compile_decompose >> simp[]
 QED
 
-Theorem immutable_tuple_target_source[local]:
+Theorem immutable_tuple_target_source:
   expr_sim_inv_mods mods cenv cx env ee /\
   FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
     | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) /\
