@@ -3955,11 +3955,55 @@ Finalise create_ctor_borrowed_head_outcome
 
 (* The suffix changes the evaluation and machine endpoints, but not the
    compiler cuts of the immediate saved row. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem create_ctor_saved_row_suffix:
+  compile_expr cenv (expr_type e) e si = (vv,sm) /\
+  compile_snapshot_vv cenv copy (ext_call_arg_value (lowered_value_type cenv e) vv) sm = (sv,ss) /\
+  local_ptrs_reserved cenv si /\ local_ptrs_reserved cenv ss /\
+  si.cs_next_id <= sm.cs_next_id /\
+  (!tag p. sv = LocatedValue tag p ==> tag = lowered_value_type cenv e /\
+                                     ~is_word_type (lowered_value_type cenv e)) /\
+  (?raw. read_result cx raw mid = (INL v,mid) /\
+    vv_holds cenv cx (lowered_value_type cenv e) raw sv mid t /\
+    vv_at cenv cx (lowered_value_type cenv e) si ss mid raw sv t /\
+    ptr_vv_ok cx (lowered_value_type cenv e) raw sv mid G1 tn1 t /\
+    vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) mid raw sv t) /\
+  vv_storage_live (H:(bool # bytes32 # type_value) list # num list) cx sv mid t /\
+  ((case sv of StackValue _ _ => ~is_word_type (lowered_value_type cenv e)
+              | LocatedValue _ p => p.ptr_location = LocMemory) ==>
+    ptr_buf_ok cenv e (vv_operand sv) G1 t) /\
+  (copy /\ ~is_word_type (lowered_value_type cenv e) ==>
+    ?x w tv. vv_location sv = SOME LocMemory /\ vv_operand sv = Var x /\
+      vv_type (ext_call_arg_value (lowered_value_type cenv e) vv) = lowered_value_type cenv e /\
+      eval_operand (vv_operand sv) t = SOME w /\
+      evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\ val_wf tv v /\
+      FLOOKUP t.vs_allocas sm.cs_next_id = SOME (w2n w,type_memory_size tv) /\
+      sm.cs_next_id < ss.cs_next_id /\
+      (!n b len. local_region cenv mid.scopes t n b len ==>
+        regions_disjoint (w2n w) (type_memory_size tv) b len)) /\
+  (~copy /\ ~is_word_type (lowered_value_type cenv e) ==>
+    ee.scopes = mid.scopes /\ ee.immutables = mid.immutables /\
+    !tr. get_storage cx ee tr = get_storage cx mid tr) /\
+  expr_sim_inv_mods mods cenv cx env mid /\
+  stmt_state_rel H ctx func cenv cx mid t /\ stmt_state_rel H ctx func cenv cx ee u /\
+  ghost_inv_at D lo d cenv cx ee G2 tn2 u /\ dead_lo_ok H D lo cenv cx /\
+  wb_frame cenv mid ee ss t u /\ ghost_kept_at lo cenv mid ss G1 tn1 t G2 tn2 /\
+  MAP FDOM ee.scopes = MAP FDOM mid.scopes /\
+  u.vs_labels = t.vs_labels /\ t.vs_alloca_next <= u.vs_alloca_next ==>
+  (?raw. read_result cx raw ee = (INL v,ee) /\
+    vv_holds cenv cx (lowered_value_type cenv e) raw sv ee u /\
+    vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv u /\
+    ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G2 tn2 u /\
+    vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv u) /\
+  vv_storage_live H cx sv ee u /\
+  ((case sv of StackValue _ _ => ~is_word_type (lowered_value_type cenv e)
+              | LocatedValue _ p => p.ptr_location = LocMemory) ==>
+    ptr_buf_ok cenv e (vv_operand sv) G2 u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!x. vv_operand sv = Var x ==> not_fresh_at ss x` by
     metis_tac[bodyFullExtCallSavedOperandTheory.extcall_saved_operand_not_fresh] >>
+  `!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at ss x` by
+    metis_tac[bodyFullExtCallSavedOperandTheory.extcall_saved_refs_not_fresh] >>
   `alloca_inv u` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
        (mp_then Any mp_tac stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >> simp[]) >>
@@ -3973,6 +4017,8 @@ Proof
   >- suspend "stack" >>
   `tag = lowered_value_type cenv e /\ ~is_word_type (lowered_value_type cenv e)` by simp[] >>
   qpat_x_assum `tag = _` SUBST_ALL_TAC >>
+  qpat_x_assum `!x. MEM (Var x) (vv_refs _) ==> _`
+    (assume_tac o SIMP_RULE (srw_ss()) [vv_refs_def]) >>
   Cases_on `p.ptr_location = LocMemory`
   >- (Cases_on `copy` >- suspend "copied" >> suspend "memory") >>
   `~copy` by (Cases_on `copy` >> fs[vv_location_def]) >>
@@ -4029,6 +4075,20 @@ Resume create_ctor_saved_row_suffix[copied_apply]:
 QED
 
 Resume create_ctor_saved_row_suffix[memory]:
+  `EVERY (\op. IS_SOME (eval_operand op t)) p.ptr_refs` by
+    (qpat_assum `?raw. read_result _ _ _ = _ /\ _`
+       (qx_choose_then `raw` strip_assume_tac) >>
+     fs[loweringPostsTheory.vv_at_def]) >>
+  `EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs` by
+    (rw[listTheory.EVERY_MEM] >>
+     Cases_on `op` >> simp[eval_operand_def] >>
+     rename1 `MEM (Var x) p.ptr_refs` >>
+     `not_fresh_at ss x` by metis_tac[] >>
+     `?w. lookup_var x t = SOME w` by
+       (qpat_assum `EVERY _ p.ptr_refs` (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+        disch_then (qspec_then `Var x` mp_tac) >>
+        simp[eval_operand_def, optionTheory.IS_SOME_EXISTS]) >>
+     metis_tac[]) >>
   rule_assum_tac (SIMP_RULE (srw_ss()) [vv_operand_def]) >>
   simp[vv_operand_def] >>
   irule bodyFullExtCallPosTransportTheory.extcall_request_saved_memory_endpoint >>
@@ -4069,53 +4129,6 @@ Resume create_ctor_saved_row_suffix[calldata]:
 QED
 
 Finalise create_ctor_saved_row_suffix
-*)
-Theorem create_ctor_saved_row_suffix:
-  compile_expr cenv (expr_type e) e si = (vv,sm) /\
-  compile_snapshot_vv cenv copy (ext_call_arg_value (lowered_value_type cenv e) vv) sm = (sv,ss) /\
-  local_ptrs_reserved cenv si /\ local_ptrs_reserved cenv ss /\
-  si.cs_next_id <= sm.cs_next_id /\
-  (!tag p. sv = LocatedValue tag p ==> tag = lowered_value_type cenv e /\
-                                     ~is_word_type (lowered_value_type cenv e)) /\
-  (?raw. read_result cx raw mid = (INL v,mid) /\
-    vv_holds cenv cx (lowered_value_type cenv e) raw sv mid t /\
-    vv_at cenv cx (lowered_value_type cenv e) si ss mid raw sv t /\
-    ptr_vv_ok cx (lowered_value_type cenv e) raw sv mid G1 tn1 t /\
-    vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) mid raw sv t) /\
-  vv_storage_live (H:(bool # bytes32 # type_value) list # num list) cx sv mid t /\
-  ((case sv of StackValue _ _ => ~is_word_type (lowered_value_type cenv e)
-              | LocatedValue _ p => p.ptr_location = LocMemory) ==>
-    ptr_buf_ok cenv e (vv_operand sv) G1 t) /\
-  (copy /\ ~is_word_type (lowered_value_type cenv e) ==>
-    ?x w tv. vv_location sv = SOME LocMemory /\ vv_operand sv = Var x /\
-      vv_type (ext_call_arg_value (lowered_value_type cenv e) vv) = lowered_value_type cenv e /\
-      eval_operand (vv_operand sv) t = SOME w /\
-      evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\ val_wf tv v /\
-      FLOOKUP t.vs_allocas sm.cs_next_id = SOME (w2n w,type_memory_size tv) /\
-      sm.cs_next_id < ss.cs_next_id /\
-      (!n b len. local_region cenv mid.scopes t n b len ==>
-        regions_disjoint (w2n w) (type_memory_size tv) b len)) /\
-  (~copy /\ ~is_word_type (lowered_value_type cenv e) ==>
-    ee.scopes = mid.scopes /\ ee.immutables = mid.immutables /\
-    !tr. get_storage cx ee tr = get_storage cx mid tr) /\
-  expr_sim_inv_mods mods cenv cx env mid /\
-  stmt_state_rel H ctx func cenv cx mid t /\ stmt_state_rel H ctx func cenv cx ee u /\
-  ghost_inv_at D lo d cenv cx ee G2 tn2 u /\ dead_lo_ok H D lo cenv cx /\
-  wb_frame cenv mid ee ss t u /\ ghost_kept_at lo cenv mid ss G1 tn1 t G2 tn2 /\
-  MAP FDOM ee.scopes = MAP FDOM mid.scopes /\
-  u.vs_labels = t.vs_labels /\ t.vs_alloca_next <= u.vs_alloca_next ==>
-  (?raw. read_result cx raw ee = (INL v,ee) /\
-    vv_holds cenv cx (lowered_value_type cenv e) raw sv ee u /\
-    vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv u /\
-    ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G2 tn2 u /\
-    vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv u) /\
-  vv_storage_live H cx sv ee u /\
-  ((case sv of StackValue _ _ => ~is_word_type (lowered_value_type cenv e)
-              | LocatedValue _ p => p.ptr_location = LocMemory) ==>
-    ptr_buf_ok cenv e (vv_operand sv) G2 u)
-Proof
-  cheat
-QED
 
 (* A copying snapshot carries its own allocation witness to the suffix. *)
 Theorem create_ctor_materialized_head_outcome:
@@ -9793,73 +9806,6 @@ QED
 
 (* The destination ALLOCA uses the returned tag. The source unwrap
    still uses the child's checked post/physical type pair. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `sm.cs_next_var <= sn.cs_next_var /\ sm.cs_next_id < sn.cs_next_id` by
-    (drule abiBuiltinAllocationTheory.abi_builtin_alloc_buffer_shape >>
-     simp[loweringShapeRulesTheory.emit_op_eq] >> strip_tac >> gvs[]) >>
-  drule_all bodyFullExtCallDefaultAllocTheory.extcall_default_alloc_cut >>
-  disch_then (qspecl_then [`explicit`,`PG`]
-    (qx_choosel_then [`q`,`dw`,`u`,`Ga`,`ta`] (map_every assume_tac o CONJUNCTS))) >>
-  `vv_post (storage_trace_horizon ee.storage_trace) ctx func ce cx e es sa sm s0 ee tv vv s` by
-    (qpat_assum `!H. _ ==> vv_post H _ _ _ _ _ _ _ _ _ _ _ _ s /\ _`
-       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
-     (impl_tac >- fs[storage_trace_domain_def]) >> simp[]) >>
-  `!i. i < s.vs_alloca_next ==> (i IN ta.t_mem <=> i IN tn.t_mem)` by
-    (rpt strip_tac >> simp[]) >>
-  `!v. read_result cx tv ee = (INL v,ee) ==> value_has_type ptv v /\ value_has_type ltv v` by simp[] >>
-  mp_tac (Q.INST [`n` |-> `type_memory_bytes ce (vv_type vv)`, `cenv` |-> `ce`]
-    bodyFullExtCallDefaultUnwrapTheory.extcall_default_unwrap_store_entry) >>
-  (impl_tac >- asm_rewrite_tac[]) >>
-  disch_then (qx_choosel_then [`v`,`z`,`Gz`,`tz`,`sw`] (map_every assume_tac o CONJUNCTS)) >>
-  `v = BytesV bs` by metis_tac[sumTheory.INL_11,pairTheory.PAIR_EQ] >>
-  `!v. not_fresh_at sm v ==> lookup_var v z = lookup_var v s /\
-       FLOOKUP Gz v = FLOOKUP G v /\ op_taint tz (Var v) = op_taint tn (Var v)` by
-    (qx_gen_tac `v'` >> strip_tac >>
-     `not_fresh_at sn v'` by metis_tac[freshWritesTheory.not_fresh_at_mono] >> simp[]) >>
-  `?x. op = Var x /\ ptr_covers Gz tz x z (type_memory_size ltv)` by fs[] >>
-  `z.vs_labels = s.vs_labels` by
-    (qpat_assum `u with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = s`
-       (SUBST1_TAC o SYM) >> simp[]) >>
-  `s.vs_alloca_next <= z.vs_alloca_next` by metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
-  `return_buf_frame d ce sc z` by suspend "retbuf" >>
-  `MEM (mk_inst sm.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes ce (vv_type vv)))] [q]) (fn_insts func)` by
-    suspend "site" >>
-  `lo <= w2n dw` by
-    (qpat_assum `allocas_from lo z` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
-     disch_then (drule_then ACCEPT_TAC)) >>
-  qexistsl [`q`,`dw`,`z`,`Gz`,`tz`,`x`,`sw`] >>
-  simp[eval_operand_def] >> rpt conj_tac
-  >- suspend "path"
-  >- suspend "old_allocas"
-  >> fs[eval_operand_def]
-QED
-
-Resume blueprint_raw_copy_store_entry[retbuf]:
-  `sn.cs_next_var <= sc.cs_next_var` by metis_tac[ci_mono_unwrap_value,ci_mono_def,pairTheory.SND] >>
-  irule bodyMemoryDefsTheory.return_buf_frame_frame >>
-  qpat_assum `return_buf_frame d ce sm s` (irule_at Any) >> simp[] >> decide_tac
-QED
-
-Resume blueprint_raw_copy_store_entry[site]:
-  `stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func ce cx ee s` by
-    fs[loweringPostsTheory.vv_post_def] >>
-  drule_all_then strip_assume_tac bodyPtrIfExpAllocCompilerTheory.compile_alloc_buffer_raw_step >>
-  gvs[]
-QED
-
-Resume blueprint_raw_copy_store_entry[path]:
-  rpt strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
-  metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]
-QED
-
-Resume blueprint_raw_copy_store_entry[old_allocas]:
-  metis_tac[cj 2 (iffLR loweringPostsTheory.wb_frame_def)]
-QED
-
-Finalise blueprint_raw_copy_store_entry[local]
-*)
 Theorem blueprint_raw_copy_store_entry[local]:
   compile_expr ce ty e sa = (vv,sm) /\
   compile_alloc_buffer (type_memory_bytes ce (vv_type vv)) sm = (buf,sn) /\
@@ -9934,8 +9880,73 @@ Theorem blueprint_raw_copy_store_entry[local]:
     (!mem. mem_agree_outside tz.t_mem z.vs_memory mem ==> val_in_memory ltv (BytesV bs) (w2n sw) mem) /\
     ptr_covers Gz tz x z (type_memory_size ltv) /\ w2n sw + type_memory_size ltv <= z.vs_alloca_next
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `sm.cs_next_var <= sn.cs_next_var /\ sm.cs_next_id < sn.cs_next_id` by
+    (drule abiBuiltinAllocationTheory.abi_builtin_alloc_buffer_shape >>
+     simp[loweringShapeRulesTheory.emit_op_eq] >> strip_tac >> gvs[]) >>
+  `!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[listTheory.EVERY_MEM]) >>
+  drule_all bodyFullExtCallDefaultAllocTheory.extcall_default_alloc_cut >>
+  disch_then (qspecl_then [`explicit`,`PG`]
+    (qx_choosel_then [`q`,`dw`,`u`,`Ga`,`ta`] (map_every assume_tac o CONJUNCTS))) >>
+  `vv_post (storage_trace_horizon ee.storage_trace) ctx func ce cx e es sa sm s0 ee tv vv s` by
+    (qpat_assum `!H. _ ==> vv_post H _ _ _ _ _ _ _ _ _ _ _ _ s /\ _`
+       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
+     (impl_tac >- fs[storage_trace_domain_def]) >> simp[]) >>
+  `!i. i < s.vs_alloca_next ==> (i IN ta.t_mem <=> i IN tn.t_mem)` by
+    (rpt strip_tac >> simp[]) >>
+  `!v. read_result cx tv ee = (INL v,ee) ==> value_has_type ptv v /\ value_has_type ltv v` by simp[] >>
+  mp_tac (Q.INST [`n` |-> `type_memory_bytes ce (vv_type vv)`, `cenv` |-> `ce`]
+    bodyFullExtCallDefaultUnwrapTheory.extcall_default_unwrap_store_entry) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choosel_then [`v`,`z`,`Gz`,`tz`,`sw`] (map_every assume_tac o CONJUNCTS)) >>
+  `v = BytesV bs` by metis_tac[sumTheory.INL_11,pairTheory.PAIR_EQ] >>
+  `!v. not_fresh_at sm v ==> lookup_var v z = lookup_var v s /\
+       FLOOKUP Gz v = FLOOKUP G v /\ op_taint tz (Var v) = op_taint tn (Var v)` by
+    (qx_gen_tac `v'` >> strip_tac >>
+     `not_fresh_at sn v'` by metis_tac[freshWritesTheory.not_fresh_at_mono] >> simp[]) >>
+  `?x. op = Var x /\ ptr_covers Gz tz x z (type_memory_size ltv)` by fs[] >>
+  `z.vs_labels = s.vs_labels` by
+    (qpat_assum `u with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = s`
+       (SUBST1_TAC o SYM) >> simp[]) >>
+  `s.vs_alloca_next <= z.vs_alloca_next` by metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+  `return_buf_frame d ce sc z` by suspend "retbuf" >>
+  `MEM (mk_inst sm.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes ce (vv_type vv)))] [q]) (fn_insts func)` by
+    suspend "site" >>
+  `lo <= w2n dw` by
+    (qpat_assum `allocas_from lo z` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
+     disch_then (drule_then ACCEPT_TAC)) >>
+  qexistsl [`q`,`dw`,`z`,`Gz`,`tz`,`x`,`sw`] >>
+  simp[eval_operand_def] >> rpt conj_tac
+  >- suspend "path"
+  >- suspend "old_allocas"
+  >> fs[eval_operand_def]
 QED
+
+Resume blueprint_raw_copy_store_entry[retbuf]:
+  `sn.cs_next_var <= sc.cs_next_var` by metis_tac[ci_mono_unwrap_value,ci_mono_def,pairTheory.SND] >>
+  irule bodyMemoryDefsTheory.return_buf_frame_frame >>
+  qpat_assum `return_buf_frame d ce sm s` (irule_at Any) >> simp[] >> decide_tac
+QED
+
+Resume blueprint_raw_copy_store_entry[site]:
+  `stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func ce cx ee s` by
+    fs[loweringPostsTheory.vv_post_def] >>
+  drule_all_then strip_assume_tac bodyPtrIfExpAllocCompilerTheory.compile_alloc_buffer_raw_step >>
+  gvs[]
+QED
+
+Resume blueprint_raw_copy_store_entry[path]:
+  rpt strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
+  metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]
+QED
+
+Resume blueprint_raw_copy_store_entry[old_allocas]:
+  metis_tac[cj 2 (iffLR loweringPostsTheory.wb_frame_def)]
+QED
+
+Finalise blueprint_raw_copy_store_entry[local]
 
 (* Store at the snapshot tag, reading from the separately sized physical
    source. The cumulative frames are based before allocation of dst. *)
