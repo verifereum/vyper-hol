@@ -49,26 +49,6 @@ Proof
   Cases_on `ops = Var v` >> Cases_on `opn = Var v` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
-     fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
-    (drule resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> irule reachable_resolved_support >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  rpt strip_tac >>
-  drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
-  disch_then irule >> simp[] >>
-  conj_tac >- metis_tac[extcodecopy_scalar_origin_free] >>
-  conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
-  qexists_tac `inst` >> simp[] >> gvs[]
-QED
-*)
 Theorem joint_extcodecopy_scalar_agreement:
   vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -85,7 +65,27 @@ Theorem joint_extcodecopy_scalar_agreement:
     (guarded_bytes (retpc_var fn) rv tn) R Obs s t ==>
   !op. MEM op [opa;ops;opn] ==> eval_operand op s = eval_operand op t
 Proof
-  cheat
+  strip_tac >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
+     fs[joint_config_reachable_def] >>
+     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
+    (drule resolved_config_current >> simp[] >> strip_tac >>
+     rpt strip_tac >> irule reachable_resolved_support >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  rpt strip_tac >>
+  drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
+  disch_then irule >> simp[] >>
+  conj_tac >- metis_tac[extcodecopy_scalar_origin_free] >>
+  conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+  qexists_tac `inst` >> simp[] >> gvs[]
 QED
 
 Theorem concretize_extcodecopy_local_complete_headroom_static:

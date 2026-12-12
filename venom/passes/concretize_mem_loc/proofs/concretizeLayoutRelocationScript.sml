@@ -11,30 +11,6 @@ Ancestors
  * explicit, and is not a premise added to either frozen stage theorem.
  * Semantic coverage of transformed writes remains a separate obligation. *)
 (* Without DALLOCA every written byte at or above lo lies in a live cache. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all joint_trace_edge_at >> strip_tac >>
-  `?stk PG G tn fn inst s oms om hs h.
-     EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h` by
-    (Cases_on `EL n (q0::qs)` >> simp[]) >>
-  gvs[joint_read_exempt_def] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (gvs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `n <= LENGTH es` by decide_tac >>
-  `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
-  `byte IN range_bytes (source_memory_write_ranges inst s)` by
-    (drule joint_writes_source_subset >> metis_tac[SUBSET_DEF]) >>
-  drule_all access_ok_write_site >> strip_tac >>
-  `ctx_has_dalloca C ==>
-     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
-  `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by simp[] >>
-  drule_all joint_provenance_activation_owner_upto >> strip_tac >>
-  metis_tac[]
-QED
-*)
 Theorem joint_write_cached[local]:
   joint_trace vs0 C q0 es qs q /\ layout_cut_safe D lo ncut vs0 C q /\
   ~ctx_has_dalloca C /\ n < LENGTH es /\
@@ -43,7 +19,30 @@ Theorem joint_write_cached[local]:
   ?d owner aid b sz. activation_cache (EL n (q0::qs)) d owner aid (b,sz) /\
     b <= byte /\ byte < b + sz
 Proof
-  cheat
+  strip_tac >> drule_all joint_trace_edge_at >> strip_tac >>
+  `?stk PG G tn fn inst s oms om hs h.
+     EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h` by
+    (Cases_on `EL n (q0::qs)` >> simp[]) >>
+  gvs[joint_read_exempt_def, contextCodegenRelTheory.mem_check_exempt_def] >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    (gvs[joint_config_reachable_def] >>
+     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `n <= LENGTH es` by decide_tac >>
+  `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
+  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `byte IN range_bytes (source_memory_write_ranges inst s)` by
+    (drule joint_writes_source_subset >> metis_tac[SUBSET_DEF]) >>
+  `source_memory_write_ranges inst s <> []` by
+    (strip_tac >> gvs[range_bytes_def]) >>
+  drule_all_then strip_assume_tac frame_reachable_write_while >>
+  `access_ok lo G fn inst s` by
+    (drule_all ptr_discipline_upto_at >> simp[]) >>
+  drule_all access_ok_write_site >> strip_tac >>
+  `ctx_has_dalloca C ==>
+     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+  `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by simp[] >>
+  drule_all joint_provenance_activation_owner_upto >> strip_tac >>
+  metis_tac[]
 QED
 
 (* A live cache at j holding a demanded byte and a live cache at n holding a
@@ -92,7 +91,6 @@ Proof
   suspend "distinct"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume relocation_cached_pair_noncollision_static[distinct]:
   qpat_assum `!k d owner aid base size. _` (qspec_then `j` mp_tac) >>
   simp[] >> disch_then drule >> strip_tac >>
@@ -101,7 +99,7 @@ Resume relocation_cached_pair_noncollision_static[distinct]:
   simp[] >> strip_tac >>
   Cases_on `EL n (q0::qs)` >> pop_assum (mk_asm "writer") >>
   Cases_on `EL j (q0::qs)` >> pop_assum (mk_asm "reader") >>
-  fs[joint_read_exempt_def, joint_observed_read_def] >>
+  fs[joint_read_exempt_def, contextCodegenRelTheory.mem_check_exempt_def, joint_observed_read_def] >>
   `positions owner' aid' + sz' <= positions owner aid \/
    positions owner aid + sz <= positions owner' aid'` by
     (irule concretize_write_demand_activation_disjoint_headroom_static >>
@@ -118,10 +116,6 @@ Resume relocation_cached_pair_noncollision_static[distinct]:
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ (_,sz')`)) >>
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ (_,sz)`)) >>
      qexistsl_tac [`byte`, `a`] >> simp[] >> metis_tac[]) >> decide_tac
-QED
-*)
-Resume relocation_cached_pair_noncollision_static[distinct]:
-  cheat
 QED
 
 Finalise relocation_cached_pair_noncollision_static[local]
