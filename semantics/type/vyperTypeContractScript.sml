@@ -231,7 +231,7 @@ Definition custom_error_resolved_def:
             case order_custom_error_args params
                    (CustomError (src,name) positional kwargs) of
             | NONE => F
-            | SOME es => MAP expr_type es = MAP SND params
+            | SOME es => arg_types_fit (MAP expr_type es) (MAP SND params)
 End
 
 Definition custom_errors_stmt_ok_def:
@@ -1232,7 +1232,8 @@ Definition check_function_body_def:
       stmts_no_control_escape body /\
       well_typed_exprs (defaults_env env) dflts /\
       EVERY (runtime_constant_expr mods) dflts /\
-      MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
+      arg_types_fit (MAP expr_type dflts)
+        (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
       (* The compiler lowers the constant-substituted body and defaults, so
          they must type too: a constant name can hide a literal that the raw
          checks above would treat more laxly. *)
