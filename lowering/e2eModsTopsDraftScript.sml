@@ -5147,7 +5147,7 @@ val linked_ctor_zero_epilogue_return_tac =
            memory_range_of_operands_def, memLocDefsTheory.mem_read_ops_def, eval_operand_def] >>
       qx_gen_tac `aop` >> Cases_on `aop = Var buf` >> simp[] >>
       Cases_on `aop = Lit (n2w rt)` >> simp[op_taint_def]) >>
-   simp[Once ptr_safe_block_def];
+   simp[Once ptr_safe_block_def, allocas_from_def];
 
 (* Return NONE adds one unmarked jump before the constructor epilogue.
    The epilogue's common halt and ghosts are supplied by the antecedent. *)
