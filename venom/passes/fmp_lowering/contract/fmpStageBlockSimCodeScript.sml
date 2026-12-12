@@ -1016,18 +1016,19 @@ Proof
   rpt strip_tac >> fs[lookup_var_def, FLOOKUP_UPDATE] >> metis_tac[]
 QED
 
-Theorem fmp_stage_decode_prefix:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+Theorem fmp_stage_decode_prefix_structural:
+  wf_function fn /\ make_ssa_input_ok fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
+  active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\ decode_stop G tn fn s ==>
   decode_abort_prefix_at bb' t /\ get_instruction bb' t.vs_inst_idx = SOME inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  drule_all fmp_stage_active_facts >> disch_then (strip_assume_tac o List.last o CONJUNCTS) >>
-  `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_def] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ inst = EL s.vs_inst_idx bb.bb_instructions` by
+    gvs[get_instruction_def, AllCaseEqs()] >>
   `bb_well_formed bb` by
     (drule venomExecProofsTheory.lookup_block_MEM >> fs[wf_function_def, EVERY_MEM]) >>
   Q.SUBGOAL_THEN `pure_decode_opcode inst.inst_opcode \/
@@ -1122,4 +1123,18 @@ Proof
     (simp[LENGTH_DROP, Abbr `target_count`, NoAsms] >> decide_tac) >>
   qpat_assum `LENGTH (DROP (pos k) bb'.bb_instructions) <= target_count` (fn th =>
     SIMP_TAC bool_ss [th, TAKE_LENGTH_TOO_LONG])
+QED
+
+Theorem fmp_stage_decode_prefix:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\ decode_stop G tn fn s ==>
+  decode_abort_prefix_at bb' t /\ get_instruction bb' t.vs_inst_idx = SOME inst
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_def] >>
+  drule_all_then ACCEPT_TAC fmp_stage_decode_prefix_structural
 QED
