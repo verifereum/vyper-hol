@@ -161,9 +161,25 @@ Proof
   rpt (IF_CASES_TAC >> gvs[]) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_mem_istore_step[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ inst.inst_opcode = ISTORE /\ step_inst k C inst s = OK s1 ==>
+  ?t1. step_inst k C' inst t = OK t1 /\
+    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+        (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory) /\
+    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1
 Proof
-  strip_tac >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   rename [`inst.inst_operands = [p;vop]`, `eval_operand p s = SOME off`,
@@ -195,22 +211,6 @@ Proof
   rpt strip_tac >> gvs[ld_shared_agree_def] >>
   Cases_on `key = w2n off` >>
   gvs[key_update_def, word_agree_except_def, FAPPLY_FUPDATE_THM]
-QED
-*)
-Theorem fmp_mem_istore_step[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ inst.inst_opcode = ISTORE /\ step_inst k C inst s = OK s1 ==>
-  ?t1. step_inst k C' inst t = OK t1 /\
-    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
-        (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory) /\
-    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1
-Proof
-  cheat
 QED
 
 Theorem fmp_mem_log_scalar[local]:
@@ -255,9 +255,24 @@ Proof
   drule_all fmp_mem_operand_clean >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_mem_log_read[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ inst.inst_opcode = LOG /\
+  inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\ LENGTH tops = w2n tc /\
+  eval_operand p s = SOME x /\ eval_operand sz s = SOME l /\
+  eval_operands tops s = SOME topics ==>
+  ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
+    eval_operands tops t = SOME topics /\
+    read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t
 Proof
   strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `!op x. MEM op (sz::tops) /\ eval_operand op s = SOME x ==> eval_operand op t = SOME x` by
     (rpt strip_tac >> irule fmp_mem_log_scalar >> metis_tac[]) >>
   `eval_operand sz t = SOME l` by metis_tac[MEM] >>
@@ -277,23 +292,22 @@ Proof
   `mem_read_ops inst = SOME <|iao_ofst := p; iao_size := SOME sz; iao_max_size := SOME sz|> /\
    (<|iao_ofst := p; iao_size := SOME sz; iao_max_size := SOME sz|> : inst_access_ops).iao_ofst = p` by
     (simp[mem_read_ops_def, REVERSE_APPEND] >> Cases_on `tops` >> simp[]) >>
-  `~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN]` by simp[] >>
-  drule_all fmp_mem_clean_read >> strip_tac >> qexists_tac `y` >> simp[]
-QED
-*)
-Theorem fmp_mem_log_read[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ inst.inst_opcode = LOG /\
-  inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\ LENGTH tops = w2n tc /\
-  eval_operand p s = SOME x /\ eval_operand sz s = SOME l /\
-  eval_operands tops s = SOME topics ==>
-  ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
-    eval_operands tops t = SOME topics /\
-    read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t
-Proof
-  cheat
+  `inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by simp[retpc_use_ok_def] >>
+  `!v. p = Var v ==> ~retpc_var fn v` by metis_tac[fmp_mem_operand_non_retpc] >>
+  `wf_function fn /\ make_ssa_input_ok fn` by
+    metis_tac[fmp_stage_frame_facts, o1_fn_shape_def] >>
+  drule_all fmp_stage_frame_point_rel >>
+  disch_then (strip_assume_tac o REWRITE_RULE [fmp_stage_point_rel_def]) >>
+  drule_all fmpStagePointRangesTheory.fmp_mem_read_operand_range_point >>
+  disch_then (qx_choose_then `y` (CONJUNCTS_THEN assume_tac)) >>
+  qexists_tac `y` >> simp[] >>
+  `MEM inst.inst_opcode [SHA3; LOG; CREATE; CREATE2]` by simp[] >>
+  `!k. k < w2n l ==> w2n x+k NOTIN tn.t_mem` by
+    metis_tac[taint_ok_observation_read] >>
+  irule o1LowerDloadJointRangeReadTheory.ld_memory_agree_clean_slice >>
+  simp[] >>
+  qexistsl_tac [`0`, `fmp_memory_ceiling eom floor`, `tn.t_mem`, `fmp_ld_sites sm`] >>
+  fs[arithmeticTheory.ADD_COMM] >> metis_tac[]
 QED
 
 Theorem fmp_mem_log_shape[local]:
