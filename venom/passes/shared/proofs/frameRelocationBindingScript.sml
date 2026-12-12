@@ -166,15 +166,109 @@ Proof
   sym_tac >> irule joint_relocation_demand_empty_entry >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality joint_decode_suffix_step:
+  joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev q' /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  (decode_abort_prefix_at bb s \/
+   ?n. pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s) ==>
+  case q' of JointConfig stk' PG' G' tn' fn' inst' s' oms' om' hs' h' =>
+    fn' = fn /\ lookup_block s'.vs_current_bb fn'.fn_blocks = SOME bb /\
+    ?n. pure_decode_run (TAKE n (DROP s'.vs_inst_idx bb.bb_instructions)) s'
 Proof
-  Cases_on `q` >> simp[joint_nonrevert_def, joint_read_exempt_def]
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  Q.SUBGOAL_THEN `(MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+       pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+      (!t. step_inst_base inst s = OK t ==>
+        ?n. pure_decode_run (TAKE n (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+            (t with vs_inst_idx := SUC s.vs_inst_idx))` assume_tac
+  >- metis_tac[decodeStopReachTheory.decode_abort_window,
+               decodeStopReachTheory.decode_pure_window] >>
+  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
+    (qpat_assum `(MEM inst.inst_opcode _ \/ _) /\ _`
+       (strip_assume_tac o CONJUNCT1) >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def,
+         venomInstTheory.is_terminator_def]) >>
+  `!fuel ret post. step_inst fuel C inst s <> IntRet ret post` by
+    (simp[venomExecSemanticsTheory.step_inst_non_invoke] >>
+     metis_tac[opcodeClassTheory.step_inst_base_no_intret]) >>
+  qpat_x_assum `decode_abort_prefix_at _ _ \/ _` (K all_tac) >>
+  qpat_x_assum `(MEM inst.inst_opcode _ \/ _) /\ _` (assume_tac o CONJUNCT2) >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp[Once joint_transition_cases] >> rpt strip_tac >> gvs[] >>
+  drule_all_then strip_assume_tac venomInstPropsTheory.step_preserves_control_flow >>
+  rename1 `step_inst fuel C inst s = OK post` >>
+  `step_inst_base inst s = OK post` by
+    (mp_tac (Q.SPECL [`fuel`, `C`, `inst`, `s`]
+       venomExecSemanticsTheory.step_inst_non_invoke) >>
+     asm_rewrite_tac[] >> disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+  qpat_x_assum `!t. step_inst_base inst s = OK t ==> _`
+    (qspec_then `post` mp_tac) >> asm_rewrite_tac[]
 QED
-*)
-Theorem joint_nonrevert_read_exempt:
-  joint_nonrevert q <=> ~joint_read_exempt q
+
+Triviality joint_trace_decode_suffix:
+  !j. joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\
+      k < j /\ j <= LENGTH es /\
+      (case EL k (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
+         decode_read_at fn inst s) ==>
+      case EL j (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
+        ?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s
 Proof
-  cheat
+  Induct >> simp[] >> rpt strip_tac >>
+  `j < LENGTH es` by decide_tac >>
+  drule_all_then strip_assume_tac joint_trace_edge_at >>
+  Cases_on `EL j (q0::qs)` >>
+  rename1 `JointConfig stk PG G tn fn inst s oms om hs h` >>
+  Q.SUBGOAL_THEN
+    `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          get_instruction bb s.vs_inst_idx = SOME inst /\
+          (decode_abort_prefix_at bb s \/
+           ?n. pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)`
+    (CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac))
+  >- (Cases_on `k = j`
+      >- gvs[decodeAbortDefsTheory.decode_read_at_def] >>
+      `k < j /\ j <= LENGTH es` by decide_tac >>
+      first_x_assum drule_all >> simp[] >> strip_tac >>
+      drule_all_then strip_assume_tac joint_reachable_forwarding_control >>
+      drule_all forwarding_active_lookup >> metis_tac[]) >>
+  drule_all joint_decode_suffix_step >>
+  Cases_on `EL j qs` >> simp[] >> metis_tac[]
+QED
+
+Triviality joint_observed_read_no_prior_decode:
+  joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ k <= j /\ j <= LENGTH es /\
+  joint_observed_read (EL j (q0::qs)) a /\
+  EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+  ~decode_read_at fn inst s
+Proof
+  strip_tac >> Cases_on `k = j`
+  >- gvs[joint_observed_read_def, joint_read_exempt_def,
+         contextCodegenRelTheory.mem_check_exempt_def] >>
+  strip_tac >>
+  `k < j` by decide_tac >>
+  Cases_on `EL j (q0::qs)` >>
+  rename1 `JointConfig stk' PG' G' tn' fn' inst' s' oms' om' hs' h'` >>
+  `?bb n. lookup_block s'.vs_current_bb fn'.fn_blocks = SOME bb /\
+         pure_decode_run (TAKE n (DROP s'.vs_inst_idx bb.bb_instructions)) s'` by
+    (mp_tac (Q.INST [`k` |-> `k`] joint_trace_decode_suffix) >>
+     disch_then (qspec_then `j` mp_tac) >> simp[]) >>
+  drule_all_then assume_tac joint_trace_reachable_at >> gvs[] >>
+  drule_all_then strip_assume_tac joint_reachable_forwarding_control >>
+  drule_all_then assume_tac forwarding_active_lookup >>
+  drule_all_then assume_tac pure_decode_run_reads_nothing >>
+  gvs[joint_observed_read_def, joint_reads_def, range_bytes_def]
+QED
+
+Theorem joint_nonrevert_read_exempt:
+  !stk PG G tn fn inst s oms om hs h.
+    joint_nonrevert (JointConfig stk PG G tn fn inst s oms om hs h) /\
+    ~decode_read_at fn inst s <=>
+    ~joint_read_exempt (JointConfig stk PG G tn fn inst s oms om hs h)
+Proof
+  simp[joint_nonrevert_def, joint_read_exempt_def,
+       contextCodegenRelTheory.mem_check_exempt_def]
 QED
 
 Theorem joint_relocation_demand_nonrevert:
@@ -182,11 +276,14 @@ Theorem joint_relocation_demand_nonrevert:
   joint_relocation_demand lo positions q0 es qs n a z ==>
   ~joint_read_exempt (EL n (q0::qs))
 Proof
-  rw[joint_relocation_demand_def, joint_observed_read_def] >>
-  rewrite_tac[GSYM joint_nonrevert_read_exempt] >>
-  irule joint_trace_nonrevert_read_at >>
-  goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
-  qexistsl_tac [`a`, `j`] >> simp[joint_nonrevert_read_exempt]
+  rw[joint_relocation_demand_def] >>
+  `a IN joint_reads (EL j (q0::qs)) /\ joint_nonrevert (EL j (q0::qs))` by
+    (Cases_on `EL j (q0::qs)` >>
+     gvs[joint_observed_read_def, GSYM joint_nonrevert_read_exempt]) >>
+  `joint_nonrevert (EL n (q0::qs))` by metis_tac[joint_trace_nonrevert_read_at] >>
+  Cases_on `EL n (q0::qs)` >>
+  simp[GSYM joint_nonrevert_read_exempt] >>
+  metis_tac[joint_observed_read_no_prior_decode]
 QED
 
 Theorem joint_relocation_demand_clean:

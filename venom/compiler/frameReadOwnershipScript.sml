@@ -26,7 +26,7 @@ Proof
   simp[contextCodegenRelTheory.active_inst_def, venomInstTheory.get_instruction_def] >> metis_tac[optionTheory.SOME_11]
 QED
 
-Triviality pure_decode_run_reads_nothing:
+Theorem pure_decode_run_reads_nothing:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
   source_memory_read_ranges inst s = []
