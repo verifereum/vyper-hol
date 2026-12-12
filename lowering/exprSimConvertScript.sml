@@ -91,6 +91,27 @@ Proof
   pairarg_tac >> simp[]
 QED
 
+Theorem compile_convert_nonbytestring_shape:
+  ~is_bytestring_type dst ==>
+  compile_expr cenv ty (TypeBuiltin ann Convert dst [e]) sa =
+    let (x,sm) = lower_value compile_expr cenv (expr_type e) e sa in
+    if is_bytestring_type (expr_type e) /\ is_word_type dst /\
+       (lowered_value_type cenv e = BaseT (BytesT (Dynamic 0)) \/
+        lowered_value_type cenv e = BaseT (StringT 0))
+    then (StackValue ann (Lit 0w),sm)
+    else as_stack_val ann (compile_type_convert x
+      (case dst of FlagT name => ConvToFlag (cenv.ce_flag_n_members (nsid_to_string name))
+       | _ => mk_convert_op (expr_type e) dst) sm)
+Proof
+  strip_tac >>
+  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
+  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
+       compile_type_builtin_dispatch_body_def] >>
+  simp[vyperASTTheory.expr_size_def, listTheory.list_size_def] >>
+  simp[lower_value_def, comp_bind_def] >> rpt (pairarg_tac >> gvs[]) >>
+  CASE_TAC >> simp[vyperASTTheory.expr_type_def]
+QED
+
 (* ===== Evaluating convert ===== *)
 
 (* The source result of convert on a value, as eval_expr gives it for
