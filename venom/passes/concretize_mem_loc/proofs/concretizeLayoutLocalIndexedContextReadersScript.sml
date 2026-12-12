@@ -155,7 +155,7 @@ Proof
   `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\
     ~decode_stop G tn fn s` by
-    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, indexed_context_read_opcode_def, decodeAbortDefsTheory.pure_decode_opcode_def,
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[listTheory.MEM, indexed_context_read_opcode_def, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      metis_tac[]) >>
   `taint_ok fn tn inst s` by

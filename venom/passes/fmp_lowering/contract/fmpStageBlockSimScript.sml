@@ -129,11 +129,7 @@ Proof
   `op_prov G sz = NONE` by
     metis_tac[concretizePtrObservationInterfaceTheory.ptr_terminal_length_prov] >>
   `op_taint tn sz = {} /\ op_taint tn off = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >>
-     strip_tac >>
-     conj_tac
-     >- (qpat_x_assum `!op. _` (qspec_then `sz` mp_tac) >> simp[]) >>
-     qpat_x_assum `!op. _` (qspec_then `off` mp_tac) >> simp[]) >>
+    (gvs[taint_ok_def] >> metis_tac[]) >>
   `inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by
     gvs[unitShapeDefsTheory.retpc_use_ok_def] >>
   `MEM sz inst.inst_operands /\ MEM off inst.inst_operands` by simp[] >>
