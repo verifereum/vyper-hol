@@ -6,6 +6,7 @@ Ancestors abiArgsLabelBoundary[qualified,ignore_grammar] calldataReconstruction[
   exprLowering context compileEnv
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  gasOriginPtrLabels[qualified,ignore_grammar]
 
 (* The preparation cut may allocate. Only an old, registered and
    local-disjoint window is protected by the preparation frames. *)
@@ -975,7 +976,74 @@ QED
 (* The write cursor moves, but the allocation-ID cutoff for saved operands
    is fixed at the tuple row.  Old resource bytes and the tuple prefix
    are protected separately. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem extcall_store_values_joint_all_dead:
+  compile_extcall_store_values ce (ZIP (svs,tys)) (Var root) off ca = ((),cb) /\
+  LENGTH svs = LENGTH tys /\ LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tys /\
+  fn_has_code ca cb fn /\ fn_inst_ids_distinct fn /\
+  storage_trace_domain cx st0 ee.storage_trace /\ (!H. dead_lo_ok H (DF H) lo ce cx) /\
+  (ce.ce_is_ctor ==> (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env entry /\
+                     ee.immutables = entry.immutables) /\
+  local_ptrs_reserved ce ca /\
+  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at ca x) /\
+  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at ca x) /\
+  (!x. lo <> 0 /\ ce.ce_imm_alloca = SOME (Var x) ==> not_fresh_at ca x) /\
+  not_fresh_at ca root /\ lookup_var root s = SOME bw /\ ptr_covers G tn root s cap /\
+  FLOOKUP s.vs_allocas aid = SOME (w2n bw,cap) /\ aid < ca.cs_next_id /\
+  MEM (mk_inst aid ALLOCA [Lit (n2w cap)] [root]) (fn_insts fn) /\
+  w2n bw + cap < dimword (:256) /\ off + SUM (MAP (type_memory_bytes ce) tys) <= cap /\
+  (!name p k. local_region ce ee.scopes s name p k ==> w2n bw+cap <= p \/ p+k <= w2n bw) /\
+  alloca_history fn s /\ ~s.vs_halted /\ s.vs_current_bb = ca.cs_current_bb /\
+  s.vs_inst_idx = LENGTH ca.cs_current_insts /\ return_buf_frame d ce ca s /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    stmt_state_rel H ctx fn ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
+    ghost_inv_at (DF H) lo d ce cx ee G tn s) /\
+  (!i. i < LENGTH tys ==>
+    evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs) /\
+    type_memory_bytes ce (EL i tys) = type_memory_size (EL i tvs) /\
+      type_memory_size (EL i tvs) < 2**64 /\ value_has_type (EL i tvs) (EL i vs) /\
+      (!l. vv_operand (EL i svs) <> Label l) /\
+      (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx (EL i svs) ee s) /\
+      ?e si vv sm ss raw copy.
+        (EL i tys) = lowered_value_type ce e /\ compile_expr ce (expr_type e) e si = (vv,sm) /\
+        compile_snapshot_vv ce copy (ext_call_arg_value (EL i tys) vv) sm = ((EL i svs),ss) /\
+        ((?tag op0. (EL i svs) = StackValue tag op0) \/
+         (?p. (EL i svs) = LocatedValue (EL i tys) p /\
+         ~is_word_type (EL i tys) /\
+         p.ptr_location = LocMemory) \/
+         (?p. (EL i svs) = LocatedValue (EL i tys) p /\
+         ~is_word_type (EL i tys) /\
+         p.ptr_location <> LocMemory /\
+              (EL i tys) = expr_type e /\ (EL i svs) = vv)) /\
+        (~is_word_type (EL i tys) ==> ~is_word_type (expr_type e)) /\
+        local_ptrs_reserved ce si /\
+        (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+        (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+        sm.cs_next_var <= ca.cs_next_var /\ sm.cs_next_id <= ca.cs_next_id /\
+        ss.cs_next_var <= ca.cs_next_var /\ ss.cs_next_id <= aid /\
+        read_result cx raw ee = (INL (EL i vs),ee) /\ vv_holds ce cx (EL i tys) raw (EL i svs) ee s /\
+        vv_at ce cx (EL i tys) si ss ee raw (EL i svs) s /\
+        ptr_vv_ok cx (EL i tys) raw (EL i svs) ee G tn s /\
+        vv_store_bound cx (EL i tys) (EL i tys) ee raw (EL i svs) s /\
+        ((case (EL i svs) of StackValue tag op0 => ~is_word_type (EL i tys)
+          | LocatedValue tag p => p.ptr_location = LocMemory) ==>
+         ptr_buf_ok ce e (vv_operand (EL i svs)) G s)) ==>
+  ?q Gq tq.
+    (!H. valid_horizon cx st0 H ee.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq) /\
+      stmt_state_rel H ctx fn ce cx ee q /\ storage_well_formed_on cx ee (FST H) /\
+      ghost_inv_at (DF H) lo d ce cx ee Gq tq q) /\
+    (!mem. mem_agree_outside tq.t_mem q.vs_memory mem ==>
+      val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) (w2n bw+off) mem) /\
+    lookup_var root q = SOME bw /\ ptr_covers Gq tq root q cap /\
+    FLOOKUP q.vs_allocas aid = SOME (w2n bw,cap) /\ s.vs_alloca_next <= q.vs_alloca_next /\
+    alloca_history fn q /\ ~q.vs_halted /\ q.vs_current_bb = cb.cs_current_bb /\
+    q.vs_inst_idx = LENGTH cb.cs_current_insts /\ return_buf_frame d ce cb q /\
+    wb_frame ce ee ee (ca with cs_next_id := aid) s q /\
+    ghost_kept_at lo ce ee (ca with cs_next_id := aid) G tn s Gq tq /\
+    mem_bytes_at (w2n bw) off q.vs_memory = mem_bytes_at (w2n bw) off s.vs_memory /\
+    (!i. w2n bw <= i /\ i < w2n bw+off /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq))
 Proof
   map_every qid_spec_tac [`cb`,`ca`,`off`,`s`,`G`,`tn`,`tys`,`tvs`,`vs`] >>
   Induct_on `svs`
@@ -1062,6 +1130,11 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
   `!x. not_fresh_at ca x ==> not_fresh_at cm x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `cw.cs_current_bb = cm.cs_current_bb` by metis_tac[] >>
+  `m.vs_labels = s.vs_labels` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK m,Gm,tm)`
+       (qspec_then `DF H0` assume_tac) >>
+     drule gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels >>
+     disch_then ACCEPT_TAC) >>
   simp[] >>
   rpt (conj_tac >- (simp[] >> rpt strip_tac >> decide_tac)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -1090,6 +1163,16 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
   `!x. vv_operand saved = Var x ==> not_fresh_at cut x` by
     (gen_tac >> disch_tac >> irule freshWritesTheory.not_fresh_at_mono >>
      qexists `ssi` >> simp[]) >>
+  `!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at ssi x` by
+    (gen_tac >> disch_tac >>
+     irule bodyFullExtCallSavedOperandTheory.extcall_saved_refs_not_fresh >>
+     goal_assum (drule_at (Pat `compile_snapshot_vv _ _ _ _ = (saved,ssi)`)) >>
+     goal_assum (drule_at (Pat `compile_expr _ _ _ sii = _`)) >> simp[]) >>
+  `!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at cut x` by
+    (gen_tac >> disch_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+     qexists `ssi` >> simp[]) >>
+  `!l. MEM (Label l) (vv_refs saved) ==>
+       FLOOKUP m.vs_labels l = FLOOKUP s.vs_labels l` by simp[] >>
   `?w. eval_operand (vv_operand saved) s = SOME w` by
     (irule target_saved_operand_exists >> goal_assum (drule_at Any)) >>
   `eval_operand (vv_operand saved) m = eval_operand (vv_operand saved) s` by
@@ -1177,78 +1260,6 @@ Resume extcall_store_values_joint_all_dead[join]:
 QED
 
 Finalise extcall_store_values_joint_all_dead
-*)
-Theorem extcall_store_values_joint_all_dead:
-  compile_extcall_store_values ce (ZIP (svs,tys)) (Var root) off ca = ((),cb) /\
-  LENGTH svs = LENGTH tys /\ LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tys /\
-  fn_has_code ca cb fn /\ fn_inst_ids_distinct fn /\
-  storage_trace_domain cx st0 ee.storage_trace /\ (!H. dead_lo_ok H (DF H) lo ce cx) /\
-  (ce.ce_is_ctor ==> (contract_inv mods exps ctx ce cx /\
-     module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env entry /\
-                     ee.immutables = entry.immutables) /\
-  local_ptrs_reserved ce ca /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at ca x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at ca x) /\
-  (!x. lo <> 0 /\ ce.ce_imm_alloca = SOME (Var x) ==> not_fresh_at ca x) /\
-  not_fresh_at ca root /\ lookup_var root s = SOME bw /\ ptr_covers G tn root s cap /\
-  FLOOKUP s.vs_allocas aid = SOME (w2n bw,cap) /\ aid < ca.cs_next_id /\
-  MEM (mk_inst aid ALLOCA [Lit (n2w cap)] [root]) (fn_insts fn) /\
-  w2n bw + cap < dimword (:256) /\ off + SUM (MAP (type_memory_bytes ce) tys) <= cap /\
-  (!name p k. local_region ce ee.scopes s name p k ==> w2n bw+cap <= p \/ p+k <= w2n bw) /\
-  alloca_history fn s /\ ~s.vs_halted /\ s.vs_current_bb = ca.cs_current_bb /\
-  s.vs_inst_idx = LENGTH ca.cs_current_insts /\ return_buf_frame d ce ca s /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx fn ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d ce cx ee G tn s) /\
-  (!i. i < LENGTH tys ==>
-    evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs) /\
-    type_memory_bytes ce (EL i tys) = type_memory_size (EL i tvs) /\
-      type_memory_size (EL i tvs) < 2**64 /\ value_has_type (EL i tvs) (EL i vs) /\
-      (!l. vv_operand (EL i svs) <> Label l) /\
-      (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx (EL i svs) ee s) /\
-      ?e si vv sm ss raw copy.
-        (EL i tys) = lowered_value_type ce e /\ compile_expr ce (expr_type e) e si = (vv,sm) /\
-        compile_snapshot_vv ce copy (ext_call_arg_value (EL i tys) vv) sm = ((EL i svs),ss) /\
-        ((?tag op0. (EL i svs) = StackValue tag op0) \/
-         (?p. (EL i svs) = LocatedValue (EL i tys) p /\
-         ~is_word_type (EL i tys) /\
-         p.ptr_location = LocMemory) \/
-         (?p. (EL i svs) = LocatedValue (EL i tys) p /\
-         ~is_word_type (EL i tys) /\
-         p.ptr_location <> LocMemory /\
-              (EL i tys) = expr_type e /\ (EL i svs) = vv)) /\
-        (~is_word_type (EL i tys) ==> ~is_word_type (expr_type e)) /\
-        local_ptrs_reserved ce si /\
-        (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-        (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-        sm.cs_next_var <= ca.cs_next_var /\ sm.cs_next_id <= ca.cs_next_id /\
-        ss.cs_next_var <= ca.cs_next_var /\ ss.cs_next_id <= aid /\
-        read_result cx raw ee = (INL (EL i vs),ee) /\ vv_holds ce cx (EL i tys) raw (EL i svs) ee s /\
-        vv_at ce cx (EL i tys) si ss ee raw (EL i svs) s /\
-        ptr_vv_ok cx (EL i tys) raw (EL i svs) ee G tn s /\
-        vv_store_bound cx (EL i tys) (EL i tys) ee raw (EL i svs) s /\
-        ((case (EL i svs) of StackValue tag op0 => ~is_word_type (EL i tys)
-          | LocatedValue tag p => p.ptr_location = LocMemory) ==>
-         ptr_buf_ok ce e (vv_operand (EL i svs)) G s)) ==>
-  ?q Gq tq.
-    (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq) /\
-      stmt_state_rel H ctx fn ce cx ee q /\ storage_well_formed_on cx ee (FST H) /\
-      ghost_inv_at (DF H) lo d ce cx ee Gq tq q) /\
-    (!mem. mem_agree_outside tq.t_mem q.vs_memory mem ==>
-      val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) (w2n bw+off) mem) /\
-    lookup_var root q = SOME bw /\ ptr_covers Gq tq root q cap /\
-    FLOOKUP q.vs_allocas aid = SOME (w2n bw,cap) /\ s.vs_alloca_next <= q.vs_alloca_next /\
-    alloca_history fn q /\ ~q.vs_halted /\ q.vs_current_bb = cb.cs_current_bb /\
-    q.vs_inst_idx = LENGTH cb.cs_current_insts /\ return_buf_frame d ce cb q /\
-    wb_frame ce ee ee (ca with cs_next_id := aid) s q /\
-    ghost_kept_at lo ce ee (ca with cs_next_id := aid) G tn s Gq tq /\
-    mem_bytes_at (w2n bw) off q.vs_memory = mem_bytes_at (w2n bw) off s.vs_memory /\
-    (!i. w2n bw <= i /\ i < w2n bw+off /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq))
-Proof
-  cheat
-QED
 
 Theorem extcall_store_values_joint:
   compile_extcall_store_values ce (ZIP (svs,tys)) (Var root) off ca = ((),cb) /\
