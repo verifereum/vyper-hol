@@ -138,9 +138,9 @@ Proof
        runtime_default_value_size]
 QED
 
-Theorem runtime_default_ifexp_arm_vars[local]:
-  compile_ifexp_arm (ce with ce_vars := vars) ty arm vv =
-  compile_ifexp_arm ce ty arm vv
+Theorem runtime_default_memory_layout_vars[local]:
+  same_memory_layout (ce with ce_vars := vars) arm ty =
+  same_memory_layout ce arm ty
 Proof
   `(!ce t u. punnable (ce with ce_vars := vars) t u = punnable ce t u) /\
     (!ce ts us. punnable_list (ce with ce_vars := vars) ts us =
@@ -148,7 +148,14 @@ Proof
     (ho_match_mp_tac punnable_ind >>
      rpt conj_tac >> rpt gen_tac >> TRY (DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
      once_rewrite_tac[punnable_def] >> fs[runtime_default_value_size]) >>
-  simp[compile_ifexp_arm_def, same_memory_layout_def,
+  simp[same_memory_layout_def, runtime_default_value_size]
+QED
+
+Theorem runtime_default_ifexp_arm_vars[local]:
+  compile_ifexp_arm (ce with ce_vars := vars) ty arm vv =
+  compile_ifexp_arm ce ty arm vv
+Proof
+  simp[compile_ifexp_arm_def, runtime_default_memory_layout_vars,
        runtime_default_value_size, runtime_default_unwrap_vars, runtime_default_store_vars]
 QED
 
@@ -233,18 +240,6 @@ Proof
   Cases_on `a` >> simp[compile_acc_def, FUN_EQ_THM, LET_THM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  ho_match_mp_tac compile_expr_raw_ind >> rpt conj_tac >>
-  rpt gen_tac >> DISCH_TAC >>
-  once_rewrite_tac[compile_expr_raw_def] >>
-  simp[runtime_default_compile_defaults_size] >>
-  rpt (disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))
-  >~ [`compile_expr_body`] >- suspend "expr"
-  >~ [`compile_builtin_dispatch_body`] >- suspend "builtin"
-  >> suspend "type_builtin"
-QED
-*)
 Theorem runtime_default_compile_vars:
   (!ce ty e st. runtime_constant_expr mods e /\
     ~supported_expr_exists ^bad_builtin_arity e ==>
@@ -263,7 +258,14 @@ Theorem runtime_default_compile_vars:
     compile_type_builtin_dispatch (ce with ce_vars := vars) vt ty tb rt args st =
       compile_type_builtin_dispatch ce vt ty tb rt args st)
 Proof
-  cheat
+  ho_match_mp_tac compile_expr_raw_ind >> rpt conj_tac >>
+  rpt gen_tac >> DISCH_TAC >>
+  once_rewrite_tac[compile_expr_raw_def] >>
+  simp[runtime_default_compile_defaults_size] >>
+  rpt (disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))
+  >~ [`compile_expr_body`] >- suspend "expr"
+  >~ [`compile_builtin_dispatch_body`] >- suspend "builtin"
+  >> suspend "type_builtin"
 QED
 
 val runtime_default_ifexp_tac =
@@ -278,7 +280,8 @@ val runtime_default_ifexp_tac =
   once_rewrite_tac[compile_expr_body_def] >>
   fs[expr_type_def, expr_size_def, runtime_default_value_size,
     runtime_default_compile_defaults_size, runtime_default_ifexp_arm_vars,
-    runtime_default_unwrap_vars, lower_value_def, comp_bind_def, LET_THM];
+    runtime_default_unwrap_vars, lower_value_def, comp_bind_def, LET_THM,
+    ifexp_arm_refs_def, runtime_default_memory_layout_vars];
 
 val runtime_default_builtin_tac =
   rename1 `compile_expr_body _ _ _ _ _ (Builtin ann bi args) _` >>
