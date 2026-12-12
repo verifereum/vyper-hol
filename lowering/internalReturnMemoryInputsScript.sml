@@ -38,7 +38,7 @@ Theorem internal_return_buffer_value_layout:
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := g) =
     (INL v,ee) /\
   (lowered_value_type cenv e = expr_type e \/
-   ?ann fid args drv. e = Call ann (IntCall fid) args drv) ==>
+   ?ann fid args drv abstract. e = Call ann (IntCall abstract fid) args drv) ==>
   ?stv ptv.
     evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
     evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv /\
@@ -60,15 +60,16 @@ Proof
   TRY (qpat_x_assum `e = Call _ _ _ _` SUBST_ALL_TAC) >>
   `expr_sim_inv cenv cx env (es with gas_obs := g)` by simp[] >>
   mp_tac (Q.INST [`es` |-> `es with gas_obs := g`, `ce` |-> `cenv`,
-    `ty` |-> `ann`, `fid` |-> `fid`, `args` |-> `args`, `drv` |-> `drv`,
+    `ty` |-> `ann`, `fid` |-> `fid`, `abstract` |-> `abstract`,
+    `args` |-> `args`, `drv` |-> `drv`,
     `env` |-> `env`, `cx` |-> `cx`, `v` |-> `v`, `es'` |-> `ee`]
     (CONV_RULE (DEPTH_CONV ETA_CONV) return_intcall_physical_typed)) >>
   simp[] >> strip_tac >>
   `type_widens_to (get_tenv cx) (lowered_value_type cenv
-     (Call ann (IntCall fid) args drv)) ann` by
+     (Call ann (IntCall abstract fid) args drv)) ann` by
     metis_tac[return_intcall_lowered_widens] >>
   `type_widens_to (get_tenv cx) (lowered_value_type cenv
-     (Call ann (IntCall fid) args drv)) ret` by
+     (Call ann (IntCall abstract fid) args drv)) ret` by
     metis_tac[typedCopyCompatibilityTheory.type_widens_to_trans,
       vyperASTTheory.expr_type_def] >>
   Cases_on `is_word_type ann`
@@ -98,7 +99,7 @@ Theorem internal_return_buffer_value_layout_typed:
 Proof
   strip_tac >>
   Cases_on `lowered_value_type cenv e = expr_type e \/
-     (?ann fid args drv. e = Call ann (IntCall fid) args drv)`
+     (?ann fid args drv abstract. e = Call ann (IntCall abstract fid) args drv)`
   >- (qpat_assum `lowered_value_type cenv e = expr_type e \/ _`
         (mp_then Any (qspecl_then [`v`,`ret`,`g`,`es`,`env`,`ee`,`cx`] mp_tac)
           internal_return_buffer_value_layout) >>

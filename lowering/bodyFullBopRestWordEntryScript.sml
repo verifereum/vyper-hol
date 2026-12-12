@@ -106,7 +106,7 @@ Proof
     (`arg_type_fits (lowered_value_type cenv e2) (expr_type e2)` by
        metis_tac[copy_lowered_fits_mods,expr_body_pre_mods_inv,
                  expr_body_pre_mods_well_typed] >>
-     Cases_on `?ty fid args drv. e2 = Call ty (IntCall fid) args drv`
+     Cases_on `?ty abstract fid args drv. e2 = Call ty (IntCall abstract fid) args drv`
      >- (gvs[vyperASTTheory.expr_type_def] >> IF_CASES_TAC >> simp[]) >>
      `post_value_type cenv e2 = expr_type e2` by metis_tac[post_value_type_not_int_call] >>
      simp[]) >>

@@ -17,7 +17,7 @@ Libs
 Theorem bytestring_read_lowered_footprint:
   !cenv e env cx es v es' tv.
     expr_body_pre cenv cx env e es /\
-    (!a f args d. e = Call a (IntCall f) args d ==>
+    (!a f args d abstract. e = Call a (IntCall abstract f) args d ==>
        lowered_value_type cenv e = expr_type e) /\
     is_bytestring_type (expr_type e) /\
     evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
@@ -1561,7 +1561,7 @@ QED
 Theorem convert_bytestring_operand_facts:
   expr_body_pre cenv cx env (TypeBuiltin t Convert t [e1]) es /\
   is_bytestring_type t /\
-  (!a f args d. e1 = Call a (IntCall f) args d ==>
+  (!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
      lowered_value_type cenv e1 = expr_type e1) /\
   (do r <- eval_expr cx e1; read_result cx r od)
     (es with gas_obs := gs) = (INL v,ee) ==>
@@ -1922,7 +1922,7 @@ Theorem compile_convert_bytestring_frag_sim:
   !ctx func cenv cx env ty t e1 es.
     expr_body_pre cenv cx env (TypeBuiltin t Convert t [e1]) es /\
     is_bytestring_type t /\
-    (!a f args d. e1 = Call a (IntCall f) args d ==>
+    (!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
        lowered_value_type cenv e1 = expr_type e1) /\
     expr_sim ctx func cenv cx (expr_type e1) e1 es ==>
     expr_sim ctx func cenv cx ty (TypeBuiltin t Convert t [e1]) es
@@ -2038,7 +2038,7 @@ Resume compile_convert_bytestring_frag_sim[normal]:
         asm_simp_tac (srw_ss()) []) >>
      qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (drule_then strip_assume_tac)) >>
-  `!a f args d. e1 = Call a (IntCall f) args d ==>
+  `!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
      lowered_value_type cenv e1 = expr_type e1` by metis_tac[] >>
   drule_all (CONV_RULE (DEPTH_CONV ETA_CONV) convert_bytestring_operand_facts) >> strip_tac >>
   `~t'.vs_halted` by
@@ -2105,7 +2105,7 @@ Theorem compile_convert_to_bytestring_case:
   !nocalls ctx func cenv cx ann t e1.
     exprs_case nocalls ctx func cenv cx [e1] /\
     is_bytestring_type t /\
-    (!a f args d. e1 = Call a (IntCall f) args d ==>
+    (!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
        lowered_value_type cenv e1 = expr_type e1) ==>
     expr_vv_case nocalls ctx func cenv cx (TypeBuiltin ann Convert t [e1])
 Proof

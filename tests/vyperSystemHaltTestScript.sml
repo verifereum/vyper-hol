@@ -132,7 +132,7 @@ Definition system_program_def:
      FunctionDecl Internal Nonpayable F F "die" [] [] NoneT
        [system_set_counter 10; Expr (system_destroy 12w); system_set_counter 99];
      FunctionDecl External Nonpayable T F "foo" [] [] (BaseT (UintT 256))
-       [Expr (Call NoneT (IntCall (NONE,"die")) [] NONE);
+       [Expr (Call NoneT (IntCall F (NONE,"die")) [] NONE);
         system_set_counter 99;
         Return (SOME (Literal (BaseT (UintT 256)) (IntL 7)))]]
 End

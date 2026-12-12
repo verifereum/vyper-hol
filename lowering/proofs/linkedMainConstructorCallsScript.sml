@@ -16,7 +16,7 @@ Triviality imported_expr_main_constructor_calls:
   (!kes. imported_field_refs_ok kes ==>
          ~MEM (NONE,"__init__") (int_calls_named_exprs kes))
 Proof
-  ho_match_mp_tac int_calls_expr_ind >>
+  ho_match_mp_tac (int_calls_expr_when_ind |> Q.SPECL [`\_ x. P0 x`, `\_ x. P1 x`, `\_ x. P2 x`, `\_ x. P3 x`, `\_ x. P4 x`] |> SIMP_RULE bool_ss [] |> GEN_ALL) >>
   simp[imported_expr_refs_ok_def, imported_call_refs_ok_def, int_calls_expr_def] >>
   rpt strip_tac >> gvs[]
 QED
@@ -25,7 +25,7 @@ Triviality imported_atarget_main_constructor_calls:
   (!t. imported_target_refs_ok t ==> ~MEM (NONE,"__init__") (int_calls_atarget t)) /\
   (!ts. imported_targets_refs_ok ts ==> ~MEM (NONE,"__init__") (int_calls_atargets ts))
 Proof
-  ho_match_mp_tac int_calls_atarget_ind >>
+  ho_match_mp_tac (int_calls_atarget_when_ind |> Q.SPECL [`\_ x. P0 x`, `\_ x. P1 x`] |> SIMP_RULE bool_ss [] |> GEN_ALL) >>
   simp[int_calls_atarget_def, imported_target_refs_ok_def,
        imported_expr_main_constructor_calls]
 QED
@@ -59,7 +59,7 @@ Proof
   `!r. imported_raise_refs_ok r ==> ~MEM (NONE,"__init__") (int_calls_raise_reason r)` by
     (Cases >> simp[imported_raise_refs_ok_def, int_calls_raise_reason_def,
                    imported_expr_main_constructor_calls, imported_custom_error_main_constructor_calls]) >>
-  ho_match_mp_tac int_calls_stmt_ind >>
+  ho_match_mp_tac (int_calls_stmt_when_ind |> Q.SPECL [`\_ x. P0 x`, `\_ x. P1 x`] |> SIMP_RULE bool_ss [] |> GEN_ALL) >>
   simp[int_calls_stmt_def, imported_stmt_refs_ok_def,
        imported_expr_main_constructor_calls, imported_atarget_main_constructor_calls]
 QED
