@@ -18,7 +18,7 @@ Proof
   >- (fs[expr_post_def, expr_type_def] >> metis_tac[]) >>
   `~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e)` by
     metis_tac[post_value_type_word, post_value_type_bytestring] >>
-  `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
+  `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv` by
     (spose_not_then assume_tac >>
      `post_value_type ce e = expr_type e` by
        (irule post_value_type_not_int_call >> metis_tac[]) >> gvs[]) >>
@@ -29,7 +29,7 @@ Proof
     type_memory_bytes ce ty = type_memory_size tv` by
     (rpt strip_tac >> irule expr_sim_inv_memory_size >>
      goal_assum (drule_at Any) >> fs[expr_body_pre_def] >> metis_tac[]) >>
-  `arg_type_fits (lowered_value_type ce (Call ann (IntCall fid) args drv)) ann` by
+  `arg_type_fits (lowered_value_type ce (Call ann (IntCall abstract fid) args drv)) ann` by
     gvs[type_widens_to_def] >>
   qpat_assum `expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE[expr_post_def]) >>
@@ -56,7 +56,7 @@ Proof
   >- (gvs[] >> drule_all expr_body_pre_copy_ok >> simp[]) >>
   `~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e)` by
     metis_tac[post_value_type_word, post_value_type_bytestring] >>
-  `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
+  `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv` by
     (spose_not_then assume_tac >>
      `post_value_type ce e = expr_type e` by
        (irule post_value_type_not_int_call >> metis_tac[]) >> gvs[]) >>
@@ -70,7 +70,7 @@ Proof
   fs[expr_type_def] >>
   `type_memory_size tvt = type_memory_size tvt'` by
     (irule evaluated_layout_size >>
-     qexistsl [`ce`, `ann`, `lowered_value_type ce (Call ann (IntCall fid) args drv)`, `get_tenv cx`] >>
+     qexistsl [`ce`, `ann`, `lowered_value_type ce (Call ann (IntCall abstract fid) args drv)`, `get_tenv cx`] >>
      fs[same_memory_layout_def]) >>
   drule expr_body_pre_copy_ok >>
   disch_then (qspec_then `tvt'` mp_tac) >> simp[expr_type_def]
