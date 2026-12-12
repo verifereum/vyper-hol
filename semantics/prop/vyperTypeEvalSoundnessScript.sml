@@ -2894,11 +2894,11 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_IntCall]:
   rpt gen_tac >> strip_tac >>
   reverse conj_tac >- (
     rpt gen_tac >> strip_tac >>
-    qpat_x_assum `type_place_expr _ (Call _ (IntCall _) _ _) = SOME _` mp_tac >>
+    qpat_x_assum `type_place_expr _ (Call _ (IntCall abstract _) _ _) = SOME _` mp_tac >>
     simp[type_place_expr_Call_IntCall_NONE]) >>
   strip_tac >>
   drule intcall_call_evaluation_safe_target_not_mem >> strip_tac >>
-  qpat_x_assum `well_typed_expr env (Call _ (IntCall _) _ _)` mp_tac >>
+  qpat_x_assum `well_typed_expr env (Call _ (IntCall abstract _) _ _)` mp_tac >>
   rewrite_tac[Once well_typed_expr_def] >> strip_tac >>
   RULE_ASSUM_TAC (SIMP_RULE (pure_ss ++ boolSimps.UNWIND_ss)
     [lock_if_nr_def, unlock_if_nr_def, is_view_mut_def]) >>
@@ -3079,7 +3079,7 @@ Resume eval_scc_type_sound_results_mutual[IntCall_semantic_tail]:
   qsuff_tac `state_well_typed st' /\ env_consistent env cx st' /\
     accounts_well_typed st'.accounts /\ no_type_error_result res /\
     (case res of INL pv => expr_result_typed env
-      (Call v16 (IntCall (src_id_opt,fn)) es v17) pv | INR _ => T)`
+      (Call v16 (IntCall v17 (src_id_opt,fn)) es v18) pv | INR _ => T)`
   >- (disch_tac >> Cases_on `res` >>
       gvs[expr_result_typed_def, expr_runtime_typed_def, value_result_typed_def,
           eval_result_typed_def]) >>

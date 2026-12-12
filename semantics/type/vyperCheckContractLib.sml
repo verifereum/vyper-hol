@@ -39,6 +39,8 @@ val checker_defs =
    constSubstTheory.fold_const_builtin_def,
    check_toplevel_decl_def,
    callee_write_ok_def,
+   immutable_place_def,
+   is_immutable_decl_def,
    callee_writes_ok_def,
    stmt_loop_calls_ok_def,
    loop_iterator_place_def,
@@ -155,16 +157,17 @@ val checker_defs =
    call_graph_cycle_def,
    call_graph_acyclic_def,
    contract_call_nodes_def,
-   contract_call_edges_def,
-   module_call_edges_def,
-   toplevel_call_edges_def,
-   function_int_calls_def,
-   int_calls_expr_def,
-   int_calls_atarget_def,
-   int_calls_iterator_def,
-   int_calls_assert_reason_def,
-   int_calls_raise_reason_def,
-   int_calls_stmt_def,
+   unchecked_int_call_def,
+   contract_call_edges_when_def,
+   module_call_edges_when_def,
+   toplevel_call_edges_when_def,
+   function_int_calls_when_def,
+   int_calls_expr_when_def,
+   int_calls_atarget_when_def,
+   int_calls_iterator_when_def,
+   int_calls_assert_reason_when_def,
+   int_calls_raise_reason_when_def,
+   int_calls_stmt_when_def,
    direct_callees_def,
    reachable_nodes_compute,
    type_env_all_modules_def,
@@ -554,8 +557,7 @@ val check_contract_compset = let
   val quantifier_body_conv = computeLib.CBV_CONV (build_checker_base ())
   val call_graph_const = prim_mk_const
     {Thy = "vyperTypeCallGraph", Name = "contract_call_graph_acyclic"}
-  val call_edges_const = prim_mk_const
-    {Thy = "vyperTypeCallGraph", Name = "contract_call_edges"}
+  val call_edges_const = ``contract_call_edges_when T``
   val rank_check_const = prim_mk_const
     {Thy = "vyperTypeCallGraph", Name = "edges_respect_rank"}
   val cycle_check_const = prim_mk_const

@@ -155,12 +155,7 @@ val excluded_test_names = [
   "test_tuple_unpack_source_frozen_before_target[other if flag else b.rows[0].pair-selected2-unselected2-True-3]",
   "test_tuple_unpack_source_frozen_before_target[other if flag else b.rows[0].pair-selected2-unselected2-False-3]",
   "test_tuple_unpack_source_survives_first_store[a]",
-  "test_tuple_unpack_source_survives_first_store[a if flag else other]",
-  (* check_contract refuses this loop (stmt_loop_calls_ok: the abstract
-     call's override writes the iterated array); the interpreter does not
-     re-read the length here, as vyper #5346's abstract case; fixed in a
-     follow-up. *)
-  "test_iterator_modified_by_abstract_override"
+  "test_tuple_unpack_source_survives_first_store[a if flag else other]"
 ]
 
 fun glob_match pat str =

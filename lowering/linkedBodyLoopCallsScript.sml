@@ -184,82 +184,86 @@ Proof
   simp[] >> drule_then ACCEPT_TAC (cj 1 constant_expr_no_internal_calls)
 QED
 
-Triviality qualified_const_subst_expr_int_calls:
-  (!key r. ALOOKUP E key = SOME r ==> int_calls_expr r = []) ==>
-  (!e. int_calls_expr (subst_consts_expr_mods E e) = int_calls_expr e) /\
-  (!t. int_calls_target (subst_consts_btarget_mods E t) = int_calls_target t) /\
-  (!es. int_calls_exprs (subst_consts_exprs_mods E es) = int_calls_exprs es) /\
-  (!opt. int_calls_opt (subst_consts_opt_mods E opt) = int_calls_opt opt) /\
-  (!fs. int_calls_named_exprs (subst_consts_fields_mods E fs) = int_calls_named_exprs fs)
+Triviality qualified_const_subst_expr_int_calls_when:
+  (!key r. ALOOKUP E key = SOME r ==> int_calls_expr_when u r = []) ==>
+  (!e. int_calls_expr_when u (subst_consts_expr_mods E e) = int_calls_expr_when u e) /\
+  (!t. int_calls_target_when u (subst_consts_btarget_mods E t) = int_calls_target_when u t) /\
+  (!es. int_calls_exprs_when u (subst_consts_exprs_mods E es) = int_calls_exprs_when u es) /\
+  (!opt. int_calls_opt_when u (subst_consts_opt_mods E opt) = int_calls_opt_when u opt) /\
+  (!fs. int_calls_named_exprs_when u (subst_consts_fields_mods E fs) = int_calls_named_exprs_when u fs)
 Proof
   strip_tac >>
   qabbrev_tac `no_calls = \(E:((num option # string) # expr) list).
-    !key r. ALOOKUP E key = SOME r ==> int_calls_expr r = []` >>
+    !key r. ALOOKUP E key = SOME r ==> int_calls_expr_when u r = []` >>
   `no_calls E` by (simp_tac bool_ss [Abbr `no_calls`] >> first_assum ACCEPT_TAC) >>
-  `(!E e. no_calls E ==> int_calls_expr (subst_consts_expr_mods E e) = int_calls_expr e) /\
-   (!E t. no_calls E ==> int_calls_target (subst_consts_btarget_mods E t) = int_calls_target t) /\
-   (!E es. no_calls E ==> int_calls_exprs (subst_consts_exprs_mods E es) = int_calls_exprs es) /\
-   (!E opt. no_calls E ==> int_calls_opt (subst_consts_opt_mods E opt) = int_calls_opt opt) /\
+  `(!E e. no_calls E ==> int_calls_expr_when u (subst_consts_expr_mods E e) = int_calls_expr_when u e) /\
+   (!E t. no_calls E ==> int_calls_target_when u (subst_consts_btarget_mods E t) = int_calls_target_when u t) /\
+   (!E es. no_calls E ==> int_calls_exprs_when u (subst_consts_exprs_mods E es) = int_calls_exprs_when u es) /\
+   (!E opt. no_calls E ==> int_calls_opt_when u (subst_consts_opt_mods E opt) = int_calls_opt_when u opt) /\
    (!E fs. no_calls E ==>
-     int_calls_named_exprs (subst_consts_fields_mods E fs) = int_calls_named_exprs fs)`
+     int_calls_named_exprs_when u (subst_consts_fields_mods E fs) = int_calls_named_exprs_when u fs)`
     suffices_by (strip_tac >> simp[]) >>
   ho_match_mp_tac subst_consts_expr_mods_ind >>
-  rpt strip_tac >> gvs[subst_consts_expr_mods_def, int_calls_expr_def]
-  >~ [`Call`] >- (Cases_on `ct` >> gvs[int_calls_expr_def]) >>
-  Cases_on `ALOOKUP E' (ns,id)` >> gvs[int_calls_expr_def, Abbr `no_calls`] >>
+  rpt strip_tac >> gvs[subst_consts_expr_mods_def, int_calls_expr_when_def]
+  >~ [`Call`] >- (Cases_on `ct` >> gvs[int_calls_expr_when_def]) >>
+  Cases_on `ALOOKUP E' (ns,id)` >> gvs[int_calls_expr_when_def, Abbr `no_calls`] >>
   first_assum (drule_then ACCEPT_TAC)
 QED
 
-Theorem qualified_const_subst_stmts_int_calls:
-  (!key r. ALOOKUP E key = SOME r ==> int_calls_expr r = []) ==>
-  int_calls_stmts (subst_consts_stmts_mods E ss) = int_calls_stmts ss
+Theorem qualified_const_subst_stmts_int_calls_when:
+  (!key r. ALOOKUP E key = SOME r ==> int_calls_expr_when u r = []) ==>
+  int_calls_stmts_when u (subst_consts_stmts_mods E ss) = int_calls_stmts_when u ss
 Proof
   strip_tac >>
   qabbrev_tac `no_calls = \(E:((num option # string) # expr) list).
-    !key r. ALOOKUP E key = SOME r ==> int_calls_expr r = []` >>
+    !key r. ALOOKUP E key = SOME r ==> int_calls_expr_when u r = []` >>
   `no_calls E` by (simp_tac bool_ss [Abbr `no_calls`] >> first_assum ACCEPT_TAC) >>
   `(!E t. no_calls E ==>
-     int_calls_atarget (subst_consts_target_mods E t) = int_calls_atarget t) /\
+     int_calls_atarget_when u (subst_consts_target_mods E t) = int_calls_atarget_when u t) /\
    (!E ts. no_calls E ==>
-     int_calls_atargets (subst_consts_targets_mods E ts) = int_calls_atargets ts)` by
+     int_calls_atargets_when u (subst_consts_targets_mods E ts) = int_calls_atargets_when u ts)` by
     (ho_match_mp_tac subst_consts_target_mods_ind >>
-     simp[subst_consts_target_mods_def, int_calls_atarget_def] >>
+     simp[subst_consts_target_mods_def, int_calls_atarget_when_def] >>
      rpt strip_tac >> gvs[Abbr `no_calls`] >>
-     drule qualified_const_subst_expr_int_calls >> simp[]) >>
+     drule qualified_const_subst_expr_int_calls_when >> simp[]) >>
   `!E es. subst_consts_exprs_mods E es = MAP (subst_consts_expr_mods E) es` by
     (gen_tac >> Induct >> simp[subst_consts_expr_mods_def]) >>
   `!E fs. MAP SND (subst_consts_fields_mods E fs) =
     MAP (subst_consts_expr_mods E) (MAP SND fs)` by
     (gen_tac >> Induct >> simp[pairTheory.FORALL_PROD, subst_consts_expr_mods_def]) >>
-  `(!E s. no_calls E ==> int_calls_stmt (subst_consts_stmt_mods E s) = int_calls_stmt s) /\
-   (!E ss. no_calls E ==> int_calls_stmts (subst_consts_stmts_mods E ss) = int_calls_stmts ss)`
+  `(!E s. no_calls E ==> int_calls_stmt_when u (subst_consts_stmt_mods E s) = int_calls_stmt_when u s) /\
+   (!E ss. no_calls E ==> int_calls_stmts_when u (subst_consts_stmts_mods E ss) = int_calls_stmts_when u ss)`
     suffices_by (strip_tac >> simp[]) >>
   ho_match_mp_tac subst_consts_stmt_mods_ind >>
-  simp[subst_consts_stmt_mods_def, int_calls_stmt_def] >>
+  simp[subst_consts_stmt_mods_def, int_calls_stmt_when_def] >>
   rpt strip_tac >> gvs[] >>
-  `!key r. ALOOKUP E' key = SOME r ==> int_calls_expr r = []` by
+  `!key r. ALOOKUP E' key = SOME r ==> int_calls_expr_when u r = []` by
     (fs[Abbr `no_calls`] >> first_assum ACCEPT_TAC) >>
-  drule qualified_const_subst_expr_int_calls >> strip_tac >> simp[]
+  drule qualified_const_subst_expr_int_calls_when >> strip_tac >> simp[]
   >~ [`subst_consts_iter_mods`]
-  >- (Cases_on `it` >> simp[subst_consts_iter_mods_def, int_calls_iterator_def])
+  >- (Cases_on `it` >> simp[subst_consts_iter_mods_def, int_calls_iterator_when_def])
   >~ [`subst_consts_areason_mods`]
   >- (Cases_on `r` >>
-      simp[subst_consts_areason_mods_def, int_calls_assert_reason_def] >>
+      simp[subst_consts_areason_mods_def, int_calls_assert_reason_when_def] >>
       Cases_on `c` >> simp[subst_consts_error_mods_def, custom_error_exprs_def] >>
       qpat_assum `!E es. subst_consts_exprs_mods E es = _` (fn mapped =>
-        qpat_assum `!es. int_calls_exprs (subst_consts_exprs_mods _ es) = _`
+        qpat_assum `!es. int_calls_exprs_when u (subst_consts_exprs_mods _ es) = _`
           (fn preserved => simp_tac (srw_ss()) [GSYM MAP_APPEND, GSYM mapped, preserved])))
   >~ [`subst_consts_rreason_mods`]
   >- (Cases_on `r` >>
-      simp[subst_consts_rreason_mods_def, int_calls_raise_reason_def] >>
+      simp[subst_consts_rreason_mods_def, int_calls_raise_reason_when_def] >>
       Cases_on `c` >> simp[subst_consts_error_mods_def, custom_error_exprs_def] >>
       qpat_assum `!E es. subst_consts_exprs_mods E es = _` (fn mapped =>
-        qpat_assum `!es. int_calls_exprs (subst_consts_exprs_mods _ es) = _`
+        qpat_assum `!es. int_calls_exprs_when u (subst_consts_exprs_mods _ es) = _`
           (fn preserved => simp_tac (srw_ss()) [GSYM MAP_APPEND, GSYM mapped, preserved]))) >>
   qpat_assum `!E es. subst_consts_exprs_mods E es = _` (fn mapped =>
-    qpat_assum `!es. int_calls_exprs (subst_consts_exprs_mods _ es) = _`
+    qpat_assum `!es. int_calls_exprs_when u (subst_consts_exprs_mods _ es) = _`
       (fn preserved => simp_tac (srw_ss()) [GSYM mapped, preserved]))
 QED
+
+
+Theorem qualified_const_subst_stmts_int_calls =
+  INST [``u:bool`` |-> ``T``] qualified_const_subst_stmts_int_calls_when
 
 Triviality subst_qualified_iterator_place_access:
   !e p.
@@ -312,14 +316,14 @@ Proof
     (Q.INST [`E` |-> `E'`] subst_qualified_iterator_place_access) >>
   impl_tac >- (simp[] >> rpt strip_tac >> first_assum (drule_then (ACCEPT_TAC o cj 1))) >>
   disch_then (qx_choose_then `p` strip_assume_tac) >> fs[] >>
-  `int_calls_stmts (subst_consts_stmts_mods E' ss') = int_calls_stmts ss'` by
-    (irule qualified_const_subst_stmts_int_calls >> rpt strip_tac >>
-     first_assum (drule_then (ACCEPT_TAC o cj 2))) >>
-  `callee_write_ok x = callee_write_ok p` by
-    simp[FUN_EQ_THM, callee_write_ok_def, place_contains_def] >>
+  `!u. int_calls_stmts_when u (subst_consts_stmts_mods E' ss') =
+       int_calls_stmts_when u ss'` by
+    (gen_tac >> irule qualified_const_subst_stmts_int_calls_when >> rpt strip_tac >>
+     irule (cj 1 int_calls_expr_when_empty) >> res_tac >> simp[]) >>
+  `immutable_place mods x = immutable_place mods p` by
+    simp[immutable_place_def] >>
   `callee_writes_ok mods x = callee_writes_ok mods p` by
-    (qpat_assum `callee_write_ok x = callee_write_ok p` (fn same =>
-       simp_tac (srw_ss()) [FUN_EQ_THM, callee_writes_ok_def, same])) >>
+    (irule callee_writes_ok_same_access >> simp[]) >>
   simp[]
 QED
 
@@ -333,6 +337,6 @@ Proof
   strip_tac >>
   `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> int_calls_expr r = []` by
     (rpt strip_tac >> drule_all checked_qualified_const_loop_replacements >> simp[]) >>
-  drule qualified_const_subst_expr_int_calls >>
+  drule (INST [``u:bool`` |-> ``T``] qualified_const_subst_expr_int_calls_when) >>
   drule qualified_const_subst_stmts_int_calls >> simp[]
 QED

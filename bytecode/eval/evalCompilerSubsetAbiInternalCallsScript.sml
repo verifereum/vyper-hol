@@ -34,7 +34,7 @@ Definition task090_internal_tuple_call_program_def:
           (Call
              (TupleT [BaseT (IntT 128); BaseT BoolT;
                       BaseT (BytesT (Fixed 4))])
-             (IntCall (NONE, "combine"))
+             (IntCall F (NONE, "combine"))
              [Name (BaseT (IntT 128)) "delta";
               Name (BaseT BoolT) "enabled";
               Name (BaseT (BytesT (Fixed 4))) "tag"] NONE))]]
@@ -60,7 +60,7 @@ Definition task090_internal_struct_call_program_def:
        ([] : expr list) (StructT (NONE, "Pair"))
        [Return (SOME
           (Call (StructT (NONE, "Pair"))
-             (IntCall (NONE, "build_pair"))
+             (IntCall F (NONE, "build_pair"))
              [Name (BaseT (UintT 256)) "left";
               Name (BaseT (BytesT (Fixed 32))) "right"] NONE))]]
 End
@@ -81,7 +81,7 @@ Definition task090_internal_bytes_call_program_def:
        ([] : expr list) (BaseT (BytesT (Dynamic 16)))
        [Return (SOME
           (Call (BaseT (BytesT (Dynamic 16)))
-             (IntCall (NONE, "choose_bytes"))
+             (IntCall F (NONE, "choose_bytes"))
              [Name (BaseT (BytesT (Dynamic 16))) "data";
               Name (BaseT BoolT) "enabled"] NONE))]]
 End
