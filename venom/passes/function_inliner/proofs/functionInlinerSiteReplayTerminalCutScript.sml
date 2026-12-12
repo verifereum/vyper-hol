@@ -404,4 +404,3 @@ Proof
   Cases_on `qc` >> qhdtm_x_assum `inl_fit_live` mp_tac >>
   simp[inl_fit_live_def] >> metis_tac[]
 QED
-
