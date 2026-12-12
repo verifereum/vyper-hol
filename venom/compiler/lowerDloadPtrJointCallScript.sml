@@ -134,18 +134,21 @@ Proof
   metis_tac[dload_terminal_mode_no_call]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume dload_joint_call_closed_static[normal]:
   drule_all dload_call_phase_zero >> strip_tac >> gnvs[dload_prefix_zero] >>
   `MEM f C.ctx_functions` by
     (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
+  `active_inst f callinst s` by metis_tac[dload_control_match_boundary] >>
   `taint_ok f tn callinst s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (`~(pure_decode_opcode callinst.inst_opcode \/
+        MEM callinst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     simp[]) >>
   `o1_fn_shape C f` by
     (qpat_x_assum `o1_ctx_shape C` mp_tac >>
      simp[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  `active_inst f callinst s` by metis_tac[dload_control_match_boundary] >>
   `MEM callinst (fn_insts f)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
      simp[dload_control_match_def, active_inst_def, fn_insts_def,
@@ -175,10 +178,6 @@ Resume dload_joint_call_closed_static[normal]:
      fs[o1_fn_shape_def, fn_shape_ok_def, wf_function_def, fn_labels_def]) >>
   `!h. MEM h C.ctx_functions ==> fn_ptr_ok P h` by metis_tac[EVERY_MEM] >>
   suspend "push"
-QED
-*)
-Resume dload_joint_call_closed_static[normal]:
-  cheat
 QED
 
 Resume dload_joint_call_closed_static[push]:

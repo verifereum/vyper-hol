@@ -8,7 +8,13 @@ Ancestors
   memLocDefs pointerConfinedDefs venomExecSemantics venomExecProps
   venomInst venomState list rich_list
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_joint_ret_front:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
+  inst.inst_operands <> [] ==>
+  !op. MEM op (FRONT inst.inst_operands) ==>
+    eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
   `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
@@ -16,7 +22,12 @@ Proof
      simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac
+    o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
   `MEM inst (fn_insts fn)` by
     (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
@@ -26,17 +37,6 @@ Proof
     metis_tac[ret_operand_untainted] >>
   irule ld_joint_operand_clean >>
   metis_tac[ld_active_operand_ir_var, ret_front_non_retpc]
-QED
-*)
-Theorem ld_joint_ret_front:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
-  inst.inst_operands <> [] ==>
-  !op. MEM op (FRONT inst.inst_operands) ==>
-    eval_operand op s = eval_operand op t
-Proof
-  cheat
 QED
 
 Theorem ld_joint_ret_step:

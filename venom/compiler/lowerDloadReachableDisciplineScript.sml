@@ -32,8 +32,18 @@ QED
 
 (* A DALLOCA output's frame site starts at the free memory pointer, which
    is at or above the dynamic floor. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_dalloca_dyn_site[local]:
+  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline lo ctx vs0 /\ active_inst fn inst s /\
+  inst.inst_opcode = DALLOCA /\ step_inst fuel ctx inst s = OK s' ==>
+  ?b z. out_prov PG G inst s' = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+        b + z < dimword (:256)
 Proof
+  strip_tac >>
+  drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  impl_tac >-
+    simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
   strip_tac >> fs[ptr_discipline_def] >>
   `EVERY (fn_ptr_ok P) ctx.ctx_functions` by fs[EVERY_MEM] >>
   drule frame_reachable_prov_support >> disch_then drule >> strip_tac >>
@@ -54,16 +64,6 @@ Proof
   qmatch_goalsub_abbrev_tac `w2n a + (w2n c - w2n a)` >>
   `w2n a < dimword (:256) /\ w2n c < dimword (:256)` by simp[w2n_lt] >>
   decide_tac
-QED
-*)
-Theorem ld_dalloca_dyn_site[local]:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline lo ctx vs0 /\ active_inst fn inst s /\
-  inst.inst_opcode = DALLOCA /\ step_inst fuel ctx inst s = OK s' ==>
-  ?b z. out_prov PG G inst s' = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
-        b + z < dimword (:256)
-Proof
-  cheat
 QED
 
 (* One annotated step against the frame step: the frame provenance keeps

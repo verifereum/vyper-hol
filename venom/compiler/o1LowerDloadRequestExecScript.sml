@@ -144,7 +144,6 @@ Resume ld_request_runner_exec_conditional[abort]:
   gvs[Abbr `RR`, ld_request_result_rel_abort]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_request_runner_exec_conditional[ret]:
   rename1 `step_inst fuel C i s = IntRet ir se` >>
   `exec_block fuel C bb s = IntRet ir se` by simp[Once exec_block_def] >>
@@ -158,10 +157,6 @@ Resume ld_request_runner_exec_conditional[ret]:
   `i.inst_opcode = RET` by (drule_all ld_fmp_free_intret_ret >> simp[]) >>
   drule_all (ld_whole ld_runner_ret_endpoint) >> strip_tac >>
   fs[Abbr `RR`] >> metis_tac[]
-QED
-*)
-Resume ld_request_runner_exec_conditional[ret]:
-  cheat
 QED
 
 Resume ld_request_runner_exec_conditional[call_ok]:
