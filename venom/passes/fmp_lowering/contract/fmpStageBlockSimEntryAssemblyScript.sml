@@ -1520,44 +1520,6 @@ Proof
   drule_all fmp_entry_jump_reinitialize_layout >> metis_tac[]
 QED
 
-(* Reclaim population fills point states for every block, but it does not
-   change the boundary map produced by the reachable-block worklist. *)
-Theorem fmp_entry_unreachable_boundary[local]:
-  fmp_reclaim_states infos fn = SOME states /\
-  ~MEM lbl (cfg_analyze fn).cfg_dfs_pre ==>
-  df_boundary NONE states lbl = NONE
-Proof
-  strip_tac >>
-  `?env. fmp_reclaim_analyze_fuel (fmp_reclaim_fuel fn) infos fn
-    (liveness_analyze fn) env = SOME states` by
-    (fs[fmpReclaimDefsTheory.fmp_reclaim_states_def, AllCaseEqs()] >> metis_tac[]) >>
-  pop_assum mp_tac >> simp[fmpReclaimDefsTheory.fmp_reclaim_analyze_fuel_def] >>
-  Cases_on `entry_block fn` >> simp[] >> disch_then (SUBST1_TAC o SYM) >>
-  simp[dfAnalyzeDefsTheory.df_boundary_def, fmp_populate_boundary] >>
-  qmatch_goalsub_abbrev_tac `wl_iterate_fuel fuel ch proc dep wl init` >>
-  qabbrev_tac `Q = \p : string list # fmp_reclaim_state option df_state.
-    EVERY (\l. MEM l (cfg_analyze fn).cfg_dfs_pre) (FST p) /\
-    df_boundary NONE (SND p) lbl = NONE` >>
-  `Q (wl_iterate_fuel fuel ch proc dep wl init)` suffices_by
-    simp[Abbr `Q`, dfAnalyzeDefsTheory.df_boundary_def] >>
-  irule livenessWorklistProofsTheory.wl_iterate_fuel_invariant >> simp[] >>
-  conj_tac
-  >- (simp[Abbr `Q`, Abbr `wl`, Abbr `init`, EVERY_MEM, dfAnalyzeDefsTheory.init_df_state_def] >>
-      Cases_on `FLOOKUP (FOLDL (\m l. m |+ (l,NONE : fmp_reclaim_state option))
-                  FEMPTY (MAP (\b. b.bb_label) fn.fn_blocks)) lbl` >>
-      fs[dfAnalyzeDefsTheory.df_boundary_def] >> metis_tac[dfAnalyzeProofsTheory.foldl_fempty_val]) >>
-  simp[Abbr `Q`, pairTheory.FORALL_PROD] >>
-  map_every qx_gen_tac [`work`, `st`] >> Cases_on `work` >> simp[] >>
-  strip_tac >>
-  `h <> lbl` by metis_tac[] >>
-  `df_boundary NONE (proc h st) lbl = NONE` by
-    (simp[Abbr `proc`, fmpReclaimDefsTheory.fmp_process_block_def, COND_RAND, COND_RATOR] >>
-     fs[dfAnalyzeDefsTheory.df_boundary_def, FLOOKUP_UPDATE]) >>
-  simp[worklistDefsTheory.wl_step_def, Abbr `dep`, Abbr `wl`, COND_RAND, COND_RATOR,
-       EVERY_APPEND] >>
-  metis_tac[cfg_dfs_pre_succs_closed]
-QED
-
 Theorem fmp_entry_source_phi_lookup[local]:
   enters_block fn (jump_to lbl sb) s /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
