@@ -47,7 +47,7 @@ Definition tuple_exact_cursor_common_def:
        (?aid b sz. FLOOKUP u.vs_allocas aid = SOME (b,sz) /\ aid < cur.cs_next_id /\
          b <= p /\ p + type_memory_size_list tvs <= b + sz /\
          (!n a len. local_region cenv src.scopes u n a len ==>
-           b + sz <= a \/ a + len <= b)) /\
+           b + sz <= a \/ a + len <= b))) /\
       (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
         val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) p mem))) /\
     (!i. i < LENGTH tys1 ==>
@@ -152,7 +152,7 @@ Theorem tuple_exact_store_cursor_iff:
        (?aid b sz. FLOOKUP u.vs_allocas aid = SOME (b,sz) /\ aid < cur.cs_next_id /\
          b <= p /\ p + type_memory_size_list tvs <= b + sz /\
          (!n a len. local_region cenv src.scopes u n a len ==>
-           b + sz <= a \/ a + len <= b)) /\
+           b + sz <= a \/ a + len <= b))) /\
       (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
         val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) p mem))) /\
     (!i. i < LENGTH tys1 ==>
