@@ -666,11 +666,20 @@ Theorem check_value_type_subscript[local]:
     subscript_vtype vt kt = SOME child ==>
     check_value_type tenv child
 Proof
-  Cases_on `vt`
-  >- (Cases_on `t` >>
+  rpt gen_tac >> Cases_on `vt`
+  >- (Cases_on `t`
+      >~ [`subscript_vtype (Type (TupleT _)) idx`]
+      >- (Cases_on `idx`
+          >~ [`subscript_vtype _ (Literal _ lit)`]
+          >- (Cases_on `lit` >>
+              simp[subscript_vtype_def, check_value_type_def,
+                   Once assignable_type_def, EVERY_EL] >>
+              rw[] >> gvs[check_value_type_def]) >>
+          simp[subscript_vtype_def]) >>
       simp[subscript_vtype_def, check_value_type_def,
-           Once assignable_type_def]) >>
-  simp[subscript_vtype_def, check_value_type_def]
+           Once assignable_type_def] >>
+      rw[] >> gvs[check_value_type_def]) >>
+  simp[subscript_vtype_def, check_value_type_def, AllCaseEqs()] >> rw[] >> gvs[]
 QED
 
 Theorem generated_subscript_type_place[local]:
@@ -718,10 +727,10 @@ Proof
      SOME (Type vt)` by
     (irule generated_subscript_type_place >> simp[]) >>
   gvs[getter_vtype_annotation_def] >>
-  `subscript_vtype (Type vt) (BaseT (UintT 256)) =
+  `subscript_vtype (Type vt) (Name (BaseT (UintT 256)) id) =
      SOME (Type (ArrayT_type vt))` by
     (Cases_on `vt` >>
-     gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def]) >>
+     gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def, expr_type_def]) >>
   `check_value_type env.type_defs (Type (ArrayT_type vt))` by
     metis_tac[check_value_type_subscript] >>
   simp[]
@@ -747,7 +756,7 @@ Proof
   `hashmap_key_type typ /\ check_value_type env.type_defs vtyp` by
     (qpat_x_assum `check_value_type _ (HashMapT _ _)` mp_tac >>
      simp[check_value_type_def]) >>
-  simp[subscript_vtype_def]
+  simp[subscript_vtype_def, expr_type_def]
 QED
 
 Theorem build_getter_result_exists[local]:
@@ -823,10 +832,13 @@ Proof
      simp[]) >>
   `type_place_expr env (Subscript vt e (Name kt (num_to_dec_string n))) =
        SOME (Type vt) /\
-   subscript_vtype (Type vt) (BaseT (UintT 256)) =
-       SOME (Type (ArrayT_type vt)) /\
    check_value_type env.type_defs (Type (ArrayT_type vt))` by
-    (irule generated_array_getter_transition >> simp[]) >>
+    (drule_all generated_array_getter_transition >> simp[]) >>
+  `subscript_vtype (Type vt)
+       (Name (BaseT (UintT 256)) (num_to_dec_string (SUC n))) =
+       SOME (Type (ArrayT_type vt))` by
+    (Cases_on `vt` >>
+     gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def, expr_type_def]) >>
   qpat_assum `!env' container_vt'. _ ==> _`
     (qspecl_then [`env`,`Type vt`] mp_tac) >>
   simp[]
@@ -876,9 +888,11 @@ Proof
   `type_place_expr env
        (Subscript (getter_vtype_annotation (HashMapT typ vtyp)) e
           (Name kt (num_to_dec_string n))) = SOME (HashMapT typ vtyp) /\
-   subscript_vtype (HashMapT typ vtyp) typ = SOME vtyp /\
+   subscript_vtype (HashMapT typ vtyp) (Name typ (num_to_dec_string (SUC n))) =
+     SOME vtyp /\
    check_value_type env.type_defs vtyp` by
-    (irule generated_hashmap_getter_transition >> simp[]) >>
+    (drule_all generated_hashmap_getter_transition >>
+     simp[subscript_vtype_def, expr_type_def]) >>
   qpat_assum `!env' container_vt'. _ ==> _`
     (qspecl_then [`env`,`HashMapT typ vtyp`] mp_tac) >>
   simp[]
@@ -1142,7 +1156,7 @@ Proof
                FOLDL_extend_local_args_static, well_typed_expr_def] >>
           Cases_on `t` >>
           gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def,
-              vtype_annotation_ok_def]) >>
+              vtype_annotation_ok_def, expr_type_def]) >>
       gvs[] >>
       `FLOOKUP art.cta_toplevel_vtypes (src,fn) =
          SOME (Type ret)` by
@@ -1177,7 +1191,7 @@ Proof
   qexistsl [`HashMapT t v0`, `TopLevelName NoneT (src,fn)`, `t`, `0`, `v0`] >>
   simp[function_entry_env_def, artifact_env_def,
        FOLDL_extend_local_args_static, well_typed_expr_def,
-       subscript_vtype_def, vtype_annotation_ok_def]
+       subscript_vtype_def, vtype_annotation_ok_def, expr_type_def]
 QED
 
 Theorem checked_public_getter_params_ok:
