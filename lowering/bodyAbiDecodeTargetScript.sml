@@ -5,7 +5,7 @@
 Theory bodyAbiDecodeTarget
 Ancestors
   supportedProgram supportedStmtTraverse supportedExprTraverse
-  vyperGetter vyperInterpreter vyperAST
+  vyperGetter vyperInterpreter vyperAST vyperTypeContract alist
 
 Theorem build_getter_abi_decode_target[local]:
   !e kt vt n args ret exp target.
@@ -45,6 +45,8 @@ QED
 Theorem lookup_function_abi_decode_target_occurs:
   !src name vis tops mut nr args dflts ret body target.
     lookup_function src name vis tops = SOME (mut,nr,args,dflts,ret,body) /\
+    check_contract mode layouts addr mods = SOME art /\
+    ALOOKUP mods src = SOME tops /\
     supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
     occurs_abi_decode_target target tops
 Proof

@@ -308,6 +308,8 @@ QED
 *)
 Theorem public_getter_body_avoids_create:
   !top mut nr rr name args dflts ret body.
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists create_or_short_builtin_root g) /\
   public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
   ~supported_stmts_expr_exists create_or_short_builtin_root body
 Proof

@@ -374,6 +374,7 @@ Proof
 QED
 *)
 Theorem subst_getter_body_without_replacement[local]:
+  (!vis e g id ty slot. decl <> VariableDecl vis (Constant e (SOME g)) id ty slot) /\
   is_public_getter_decl name decl /\
   external_getter_tuple NONE decl = SOME (mut,nr,args,dflts,ret,fbody) /\
   ALOOKUP E name = NONE ==>
@@ -557,6 +558,7 @@ Proof
 QED
 *)
 Theorem constant_public_getter_typing[local]:
+  gb = NONE /\
   external_getter_tuple NONE (VariableDecl (Public vis) (Constant init gb) name ty slot) =
     SOME (mut,nr,args,[]:expr list,ret,fbody) /\
   ALOOKUP E name = SOME r /\ expr_type r = ty /\
