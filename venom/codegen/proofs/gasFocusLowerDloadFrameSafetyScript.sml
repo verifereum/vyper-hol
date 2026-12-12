@@ -3,7 +3,7 @@ Theory gasFocusLowerDloadFrameSafety
 Ancestors lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAlloc[qualified] rich_list[qualified,ignore_grammar] pair[qualified,ignore_grammar]
   gasFocusLowerDloadActualEntry gasFocusLowerDloadActualInterior contextActiveInstProps
   gasFocusLowerDloadFrameCallEntry gasFocusLowerDloadIndexedTerminalSafety
-  frameReachableAssignAlias
+  frameReachableAssignAlias o1LowerDloadPtrDiscipline[qualified] decodeAbortDefs[qualified]
   gasFocusLowerDloadFrameRequestRow gasFocusLowerDloadFrameHaltRow
   gasFocusLowerDloadControlEntryExact gasFocusLowerDloadBranchReset
   gasFocusLowerDloadSuffixCons gasFocusLowerDloadSuffixPop
@@ -483,7 +483,7 @@ Proof
   `taint_ok fn tn inst s` by
     (qpat_assum `o1_safe_upto D lo n C vs`
        (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def,o1_ptr_safe_upto_def]) >>
-     drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
+     drule_all o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >> simp[]) >>
   `!a. MEM a C.ctx_functions ==> fn_ptr_ok P a` by
     (qhdtm_assum `ld_sync`
       (mp_tac o cj 8 o REWRITE_RULE[ld_sync_def]) >> simp[EVERY_MEM]) >>
