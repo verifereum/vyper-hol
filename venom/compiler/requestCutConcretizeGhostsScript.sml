@@ -19,7 +19,9 @@ Theorem request_cut_concretize_ghost_masks:
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom Ct = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done ==>
+  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done ==>
   at.po_taint.t_stor SUBSET a.po_taint.t_stor /\
   at.po_taint.t_trans SUBSET a.po_taint.t_trans
 Proof

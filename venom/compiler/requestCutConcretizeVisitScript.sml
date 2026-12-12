@@ -41,6 +41,11 @@ Theorem request_cut_concretize_visit:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   ptr_paired_prefix R lp positions lo clip0 C CT
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    clip0 C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C CT /\
   o1_ctx_shape C /\ o1_initial_state_ok clip0 /\ clip0.vs_fmp = clip0.vs_initial_fmp /\

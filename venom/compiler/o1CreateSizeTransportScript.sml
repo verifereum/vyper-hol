@@ -417,7 +417,7 @@ Triviality concretize_reached_create_size:
   ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rp 2) C CT /\
   o1_ctx_shape C /\ o1_ctx_shape CT /\ o1_initial_state_ok v /\
   v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
-  o1_inv D 2 C v /\ max_live_eom CT = SOME eom /\
+  o1_inv D 2 C v /\ max_live_eom CT = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n v.vs_initial_fmp) /\
   raw_reachable v CT fnT i t /\
   ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
@@ -634,6 +634,8 @@ Proof
       [`1`, `6`]) >>
   `fmp_variant_room (SOME fmp) (stage 4) clip7` by
     fs[fmp_variant_room_def, o1_fn_passes_def, Abbr `clip7`] >>
+  `eom < 2 ** 254` by
+    (fs[fmp_variant_room_def, Excl "EXP"] >> metis_tac[]) >>
   `eom <= w2n clip.vs_initial_fmp` by
     (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by

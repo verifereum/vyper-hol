@@ -134,12 +134,11 @@ Proof
   suspend "range_supply"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_paired_current_static_bound_static[range_supply]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
    access_ok lo a.po_prov a.po_fn a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   qpat_assum `ptr_discipline _ _ _` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
@@ -167,10 +166,6 @@ Resume ptr_paired_current_static_bound_static[range_supply]:
       (qx_choose_then `ranges_t` (map_every assume_tac o CONJUNCTS))))
   >- metis_tac[MEM_APPEND] >>
   suspend "range_bound"
-QED
-*)
-Resume ptr_paired_current_static_bound_static[range_supply]:
-  cheat
 QED
 
 Resume ptr_paired_current_static_bound_static[range_bound]:

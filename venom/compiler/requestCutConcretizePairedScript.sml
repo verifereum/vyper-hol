@@ -19,7 +19,7 @@ Theorem request_cut_concretize_paired:
   mem_inv raw_mem_ok C clip0 /\ fixed_region_reserved lo C /\ ptr_discipline lo C clip0 /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom CT = SOME eom /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom CT = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n clip0.vs_initial_fmp) /\
   frame_reachable v CT stkT PT gT un fnT i t /\ LENGTH t.vs_requests = k /\
   i.inst_opcode <> INVOKE /\ step_inst fuel CT i t = OK t' /\
