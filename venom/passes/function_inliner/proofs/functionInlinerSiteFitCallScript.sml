@@ -39,7 +39,7 @@ Triviality inl_fit_call_args:
     (!op. MEM op ops ==> op_taint (tn with t_var := f.if_tvar) op = {}) /\
     eval_operands ops f.if_state = SOME args ==>
     ?targs. eval_operands (MAP (inl_map_operand f.if_var) ops) t = SOME targs /\
-      inl_param_values sites dyn (MAP (op_prov f.if_occ) ops)
+      inl_param_values sites dyn (w2n t.vs_fmp) (MAP (op_prov f.if_occ) ops)
         (MAP (op_prov f.if_prov) ops) args targs
 Proof
   Induct >> simp[eval_operands_def, AllCaseEqs(), inl_param_values_def] >>
@@ -47,16 +47,15 @@ Proof
   rename1 `eval_operand op f.if_state = SOME x` >>
   rename1 `eval_operands ops f.if_state = SOME xs` >>
   `?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) {} x y` by
-    (`inl_map_operand f.if_var op = (case op of Var v => Var (f.if_var v) | _ => op)` by
-       simp[inl_map_operand_case] >>
-     simp[] >>
-     mp_tac (Q.INST [`tn` |-> `tn`] (SPEC_ALL inl_eval_operand)) >>
+       inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ op) (op_prov f.if_prov op) {} x y` by
+    (`f.if_tvar = (tn with t_var := f.if_tvar).t_var` by simp[] >>
+     mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`]
+       (SPEC_ALL inl_eval_mapped_operand_vars_bounded)) >>
      impl_tac >- metis_tac[] >> simp[]) >>
   `?ys. eval_operands (MAP (inl_map_operand f.if_var) ops) t = SOME ys /\
         LENGTH xs = LENGTH ys /\
         (!k. k < LENGTH xs ==>
-          inl_value_agree sites dyn
+          inl_value_agree_bounded sites dyn (w2n t.vs_fmp)
             (if k < LENGTH ops then op_prov f.if_occ (EL k ops) else NONE)
             (if k < LENGTH ops then op_prov f.if_prov (EL k ops) else NONE)
             {} (EL k xs) (EL k ys))` by
@@ -421,7 +420,8 @@ Resume inl_fit_call_at[splice]:
     (irule inl_fit_saved_advance >> qexistsl_tac [`a`, `dyn`, `sites`] >> gvs[]) >>
   `inl_saved_frame f cf ofr` by
     (simp[inl_saved_frame_def, Abbr`cf`, Abbr`ofr`] >> metis_tac[]) >>
-  `inl_param_values sites dyn ofr.of_params cf.cf_params f.if_state.vs_params b.ia_state.vs_params` by
+  `inl_param_values sites dyn (w2n b.ia_state.vs_fmp) ofr.of_params cf.cf_params
+      f.if_state.vs_params b.ia_state.vs_params` by
     simp[Abbr`cf`, Abbr`ofr`] >>
   PURE_REWRITE_TAC [inl_fit_at_def, inl_site_boundary_def] >>
   simp_tac (srw_ss()) [] >>
@@ -459,7 +459,7 @@ Resume inl_fit_call_at[retain]:
   `g.if_fn = callee /\ g.if_state = cs /\ g.if_owner = n /\
    g.if_occ = FEMPTY /\ g.if_prov = FEMPTY /\ g.if_tvar = FEMPTY` by simp[Abbr`g`] >>
   `inl_available g.if_var g.if_state b.ia_state` by simp[Abbr`g`] >>
-  `inl_param_values sites dyn (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+  `inl_param_values sites dyn (w2n b.ia_state.vs_fmp) (MAP (op_prov H) ops) (MAP (op_prov G) ops)
     cs.vs_params b.ia_state.vs_params` by metis_tac[] >>
   qpat_x_assum `ld_joint_geometry _ _ _ (n::MAP _ _)` (assume_tac o SIMP_RULE (srw_ss()) []) >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
