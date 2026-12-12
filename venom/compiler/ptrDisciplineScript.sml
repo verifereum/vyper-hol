@@ -185,8 +185,8 @@ End
    ternary's array references (vyperlang/vyper#5282) assigns a pointer on
    one edge and 0 on the other to a variable that only flows, through
    ASSIGN and PHI, into variables nothing reads.
-   A PHI that merges a pointer merges only pointers.  A value may derive
-   from both an ALLOCA and a PARAM or DALLOCA (an aggregate IfExp whose
+   A PHI with an observed output that merges a pointer merges only
+   pointers.  A value may derive from both an ALLOCA and a PARAM or DALLOCA (an aggregate IfExp whose
    arms are a memory-passed argument and a literal), but it is never a
    store address: the pass's points-to analysis ignores PARAM and DALLOCA,
    so a store through it would count as a must-kill of the ALLOCA. *)
