@@ -1,5 +1,6 @@
 Theory ctorDeployLoweringFrameWidthsTyped
 Ancestors
+  vyperTypeEvalProofs[qualified]
   compileEnv vyperTypeSystem vyperValue exprSafeOperand exprSimHypsDefs
   supportedExprTraverse
 
@@ -17,14 +18,7 @@ Theorem deploy_frame_subscript_vtype_well_formed:
     well_formed_vtype tenv vt /\ subscript_vtype vt ity = SOME vt' ==>
     well_formed_vtype tenv vt'
 Proof
-  rpt gen_tac >> Cases_on `vt`
-  >- (rename1 `Type ty` >> Cases_on `ty` >>
-      simp[subscript_vtype_def, well_formed_vtype_def] >>
-      simp[well_formed_type_def, evaluate_type_def, AllCaseEqs()] >>
-      rpt strip_tac >>
-      gvs[well_formed_vtype_def, well_formed_type_def] >>
-      Cases_on `evaluate_type tenv t` >> gvs[]) >>
-  simp[subscript_vtype_def, well_formed_vtype_def] >> metis_tac[]
+  metis_tac[vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt]
 QED
 
 Theorem deploy_frame_vtype_annotation_aligned:
