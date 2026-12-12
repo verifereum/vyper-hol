@@ -15,10 +15,11 @@ Libs stepInstBaseLib
 
 Triviality inl_decode_map_eval:
   s.vs_labels = t.vs_labels /\
-  (!v. lookup_var v s = lookup_var (ren v) t) ==>
-  !op. eval_operand op s = eval_operand (inl_map_operand ren op) t
+  (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) ==>
+  !op x. eval_operand op s = SOME x ==>
+         eval_operand (inl_map_operand ren op) t = SOME x
 Proof
-  strip_tac >> Cases >> simp[eval_operand_def, inl_map_operand_def]
+  strip_tac >> Cases >> simp[eval_operand_def, inl_map_operand_def] >> metis_tac[]
 QED
 
 Triviality inl_decode_renamed_step:
@@ -26,18 +27,22 @@ Triviality inl_decode_renamed_step:
   j.inst_opcode = i.inst_opcode /\
   inl_operands_mapped ren i j /\ j.inst_outputs = MAP ren i.inst_outputs /\
   INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
-  (!v. lookup_var v s = lookup_var (ren v) t) /\
+  (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) /\
   step_inst_base i s = OK s' ==>
   ?t'. step_inst_base j t = OK t' /\ s'.vs_labels = t'.vs_labels /\
-       !v. lookup_var v s' = lookup_var (ren v) t'
+       !v x. lookup_var v s' = SOME x ==> lookup_var (ren v) t' = SOME x
 Proof
-  strip_tac >>
-  drule_all inl_decode_map_eval >> strip_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`s` |-> `s`, `t` |-> `t`, `ren` |-> `ren`] inl_decode_map_eval) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >>
   Cases_on `i.inst_opcode` >>
   gvs[pure_decode_opcode_def, operand_only_opcode_def, inl_operands_mapped_def] >>
   with_opcode_clause fs >>
   gvs[exec_pure2_def, AllCaseEqs(), LET_THM] >>
   gvs[exec_pure1_def, exec_pure3_def, AllCaseEqs(), LET_THM] >>
+  qpat_x_assum `!op x. eval_operand op s = SOME x ==> _`
+    (fn th => ASSUM_LIST (MAP_EVERY assume_tac o mapfilter (MATCH_MP th))) >>
   fs[update_var_def, lookup_var_def, FLOOKUP_UPDATE, INJ_DEF] >>
   metis_tac[]
 QED
@@ -48,7 +53,7 @@ Triviality inl_decode_renamed_run:
     LIST_REL (\i j. j.inst_opcode = i.inst_opcode /\ inl_operands_mapped ren i j /\
                      j.inst_outputs = MAP ren i.inst_outputs) xs ys /\
     INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
-    (!v. lookup_var v s = lookup_var (ren v) t) ==>
+    (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) ==>
     pure_decode_run ys t
 Proof
   Induct >- simp[pure_decode_run_def] >>
@@ -59,9 +64,7 @@ Proof
   qpat_x_assum `pure_decode_run (_::_) _`
     (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
   >- (once_rewrite_tac[pure_decode_run_def] >> disj1_tac >>
-      irule read_window_paired_fault >>
-      qexistsl_tac [`i`, `s`] >> simp[inl_operands_mapped_def] >>
-      gvs[inl_operands_mapped_def, LIST_REL_EL_EQN, EL_MAP] >>
+      fs[decode_fault_at_def, inl_operands_mapped_def] >>
       metis_tac[inl_decode_map_eval]) >>
   pop_assum (fn th =>
     assume_tac (CONJUNCT1 th) >>
@@ -275,7 +278,7 @@ Triviality inl_decode_renamed_slice:
     inl_operands_mapped ren (EL i xs) (EL (off + i) ys) /\
     (EL (off + i) ys).inst_outputs = MAP ren (EL i xs).inst_outputs) /\
   INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
-  (!v. lookup_var v s = lookup_var (ren v) t) /\
+  (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) /\
   pure_decode_run (TAKE n (DROP k xs)) s ==>
   pure_decode_run (TAKE n (DROP (off + k) ys)) t
 Proof
@@ -291,6 +294,26 @@ Proof
   asm_simp_tac bool_ss [EL_TAKE, EL_DROP]
 QED
 
+Triviality inl_decode_mapped_read_step:
+  MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  j.inst_opcode = i.inst_opcode /\ j.inst_outputs = MAP ren i.inst_outputs /\
+  inl_operands_mapped ren i j /\
+  s.vs_labels = t.vs_labels /\
+  (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) /\
+  step_inst_base i s = OK s' ==>
+  ?t'. step_inst_base j t = OK t'
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`s` |-> `s`, `t` |-> `t`, `ren` |-> `ren`] inl_decode_map_eval) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs(), inl_operands_mapped_def] >>
+  qpat_x_assum `!op x. eval_operand op s = SOME x ==> _`
+    (fn th => ASSUM_LIST (MAP_EVERY assume_tac o mapfilter (MATCH_MP th))) >>
+  simp[]
+QED
+
 Theorem inl_decode_renamed_read:
   read_window_anchored bb.bb_instructions k m /\
   t.vs_inst_idx = off + k /\ off + m < LENGTH tb.bb_instructions /\
@@ -302,7 +325,7 @@ Theorem inl_decode_renamed_read:
      (EL (off + i) tb.bb_instructions).inst_opcode = (EL i bb.bb_instructions).inst_opcode /\
      inl_operands_mapped ren (EL i bb.bb_instructions) (EL (off + i) tb.bb_instructions))) /\
   INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
-  (!v. lookup_var v s = lookup_var (ren v) t) /\
+  (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) /\
   step_inst_base (EL k bb.bb_instructions) s = OK s' /\
   (EL k bb.bb_instructions).inst_outputs = [out] /\
   (!v. pure_decode_run (TAKE (m - k) (DROP (SUC k) bb.bb_instructions))
@@ -323,13 +346,10 @@ Proof
     j.inst_outputs = [ren out]` by
     (qpat_assum `!i. i <= m ==> _` (qspec_then `k` mp_tac) >>
      fs[Abbr `i`, Abbr `j`, MEM] >> metis_tac[]) >>
-  `LIST_REL (\op op'. eval_operand op s = eval_operand op' t)
-    i.inst_operands j.inst_operands` by
-    (drule_all inl_decode_map_eval >> strip_tac >>
-     fs[inl_operands_mapped_def, LIST_REL_EL_EQN, EL_MAP]) >>
+  `MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` by simp[Abbr `i`] >>
   `?t'. step_inst_base j t = OK t'` by
-    (irule read_window_paired_step_ok >> simp[] >>
-     qexistsl_tac [`i`, `s`, `s'`] >> fs[MEM, Abbr `i`, Abbr `j`]) >>
+    (irule inl_decode_mapped_read_step >> qexistsl_tac [`i`, `ren`, `s`, `s'`] >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
   `?x. s' = update_var out x s` by
     (irule decode_read_step_result >> qexists_tac `i` >> fs[Abbr `i`]) >>
   `?y. t' = update_var (ren out) y t` by
@@ -462,7 +482,7 @@ Triviality inl_decode_renamed_prefix:
   (!i. s.vs_inst_idx <= i /\ i <= m ==>
        decode_window_opcode (EL i bb.bb_instructions).inst_opcode) /\
   INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
-  (!v. lookup_var v s = lookup_var (ren v) t) /\
+  (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) /\
   (if MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
    then
       ?s' out. read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
@@ -517,7 +537,7 @@ Theorem inl_site_decode_renamed_cut:
   u.vs_inst_idx = f.if_state.vs_inst_idx - b /\
   t.vs_inst_idx = a.ia_state.vs_inst_idx - d /\ u.vs_inst_idx = t.vs_inst_idx /\
   u.vs_labels = t.vs_labels /\
-  (!v. lookup_var v u = lookup_var (f.if_var v) t) /\
+  (!v x. lookup_var v u = SOME x ==> lookup_var (f.if_var v) t = SOME x) /\
   decode_abort_prefix_at (bb with bb_instructions := DROP b bb.bb_instructions) u ==>
   ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
        decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions) t
@@ -678,7 +698,7 @@ Theorem inl_site_decode_stop_replay:
   (d = 0 \/ (EL (PRE d) tb.bb_instructions).inst_opcode = INVOKE) /\
   t.vs_inst_idx = a.ia_state.vs_inst_idx - d /\
   u.vs_labels = t.vs_labels /\
-  (!v. lookup_var v u = lookup_var (f.if_var v) t) /\
+  (!v x. lookup_var v u = SOME x ==> lookup_var (f.if_var v) t = SOME x) /\
   (!v b sz. FLOOKUP f.if_prov v = SOME (b, sz) ==>
      (reloc v = b \/ reloc v + sz < dimword (:256)) /\
      (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
@@ -707,6 +727,63 @@ Proof
     (SPEC_ALL inl_site_decode_renamed_cut)) >>
   impl_tac >- (fs[lookup_var_def] >> metis_tac[]) >>
   metis_tac[optionTheory.SOME_11]
+QED
+
+Theorem inl_site_decode_stop_from_values:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  cut_safe_decode_stop f.if_prov tn f.if_fn f.if_state /\
+  lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+  d <= a.ia_state.vs_inst_idx /\
+  (d = 0 \/ (EL (PRE d) tb.bb_instructions).inst_opcode = INVOKE) /\
+  t.vs_inst_idx = a.ia_state.vs_inst_idx - d /\
+  t.vs_labels = f.if_state.vs_labels /\
+  (!v b sz. FLOOKUP f.if_prov v = SOME (b, sz) ==>
+     (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+     (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+  (!u v b sz. FLOOKUP f.if_prov u = SOME (b, sz) /\
+              FLOOKUP f.if_prov v = SOME (b, sz) /\ 0 < sz ==> reloc u = reloc v) /\
+  (!v x. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x ==>
+     IS_SOME (lookup_var (f.if_var v) t) /\
+     (op_taint tn (Var v) = {} ==>
+      lookup_var (f.if_var v) t = SOME (reloc_var_val f.if_prov reloc v x))) ==>
+  decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions) t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `dom = {v | v IN FDOM f.if_state.vs_vars /\ ~retpc_var f.if_fn v}` >>
+  `FINITE dom` by
+    (irule SUBSET_FINITE >> qexists_tac `FDOM f.if_state.vs_vars` >>
+     simp[Abbr `dom`, SUBSET_DEF]) >>
+  qabbrev_tac `u = f.if_state with vs_vars :=
+    FUN_FMAP (\v. THE (lookup_var (f.if_var v) t)) dom` >>
+  `!v. v IN dom <=> IS_SOME (lookup_var v f.if_state) /\ ~retpc_var f.if_fn v` by
+    simp[Abbr `dom`, lookup_var_def, TO_FLOOKUP, optionTheory.IS_SOME_EQ_NOT_NONE] >>
+  `!v. lookup_var v u =
+        if v IN dom then lookup_var (f.if_var v) t else NONE` by
+    (gen_tac >> Cases_on `v IN dom` >>
+     simp[Abbr `u`, lookup_var_def, FLOOKUP_FUN_FMAP] >>
+     `IS_SOME (lookup_var (f.if_var v) t)` by
+       (qpat_assum `!v. v IN dom <=> _` (qspec_then `v` mp_tac) >>
+        pure_asm_rewrite_tac[] >> rewrite_tac[optionTheory.IS_SOME_EXISTS] >>
+        disch_then (CONJUNCTS_THEN2 (qx_choose_then `x` assume_tac) assume_tac) >>
+        qpat_assum `!v x. ~retpc_var _ v /\ _ ==> _`
+          (qspecl_then [`v`, `x`] mp_tac) >>
+        impl_tac >- asm_rewrite_tac[] >>
+        disch_then (ACCEPT_TAC o REWRITE_RULE [optionTheory.IS_SOME_EXISTS] o CONJUNCT1)) >>
+     Cases_on `lookup_var (f.if_var v) t` >> fs[lookup_var_def]) >>
+  `u.vs_labels = t.vs_labels /\ u.vs_labels = f.if_state.vs_labels /\
+   u.vs_call_ctx = f.if_state.vs_call_ctx /\
+   u.vs_returndata = f.if_state.vs_returndata /\ u.vs_code = f.if_state.vs_code /\
+   u.vs_data_section = f.if_state.vs_data_section` by simp[Abbr `u`] >>
+  mp_tac (Q.INST [`u` |-> `u`] (SPEC_ALL inl_site_decode_stop_replay)) >>
+  impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac
+    >- (rpt gen_tac >> Cases_on `v IN dom` >> simp[])
+    >- (gen_tac >> strip_tac >>
+        Cases_on `lookup_var v f.if_state` >> simp[] >> metis_tac[]) >>
+    gen_tac >> strip_tac >>
+    `v IN dom` by simp[] >>
+    Cases_on `lookup_var v f.if_state` >> fs[] >> metis_tac[]) >>
+  simp[]
 QED
 
 Triviality inl_decode_segment_result:
