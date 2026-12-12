@@ -73,6 +73,13 @@ Proof
      qpat_assum `~in_revert_forward a.po_fn a.po_state` mp_tac >>
      qpat_assum `(s with vs_outcomes := []) = a.po_state` (SUBST1_TAC o SYM) >>
      simp[active_inst_def, in_revert_forward_def, revert_forward_at_def]) >>
+  qpat_assum `frame_reachable clip0 C _ _ _ _ _ i a.po_state`
+    (mp_tac o MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO]
+      decodeStopReachTheory.frame_reachable_while_not_decode_stop)) >>
+  (impl_tac >-
+    fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
+  strip_tac >>
   mp_tac (Q.INST [`PT` |-> `PT'`] request_cut_concretize_visit) >>
   (impl_tac >- (rpt conj_tac >> metis_tac[])) >>
   disch_then (qx_choose_then `s'` strip_assume_tac) >>

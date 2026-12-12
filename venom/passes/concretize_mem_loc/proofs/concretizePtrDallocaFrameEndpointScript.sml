@@ -339,6 +339,7 @@ Resume ptr_dalloca_paired_frame_block_static[read_byte]:
       read_base+read_ix < w2n read_x+len` by decide_tac >>
      qpat_assum `!v token aid base size pos ix.
        ~in_revert_forward a.po_fn a.po_state /\
+       ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
        a.po_inst.inst_opcode <> ASSIGN /\
        MEM (Var v) a.po_inst.inst_operands /\
        (inst_read_op a.po_inst = SOME (Var v) \/

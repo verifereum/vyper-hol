@@ -162,6 +162,8 @@ Theorem ptr_paired_history_coverage_safe:
   (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
     ptr_paired_prefix R lp positions lo vs C Ct
       h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
     a.po_inst.inst_opcode <> NOP /\
     at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
     ~in_revert_forward a.po_fn a.po_state /\
@@ -298,6 +300,8 @@ Theorem ptr_paired_history_coverage:
   (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
     ptr_paired_prefix R lp positions lo vs C Ct
       h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
     a.po_inst.inst_opcode <> NOP /\
     at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
     ~in_revert_forward a.po_fn a.po_state /\

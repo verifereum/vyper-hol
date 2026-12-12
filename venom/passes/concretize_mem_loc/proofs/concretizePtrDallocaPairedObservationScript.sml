@@ -631,6 +631,7 @@ Resume ptr_dalloca_paired_observation_taint_static[return]:
        (simp[Abbr`ix`] >> decide_tac) >>
      qpat_assum `!v token aid base size pos ix.
        ~in_revert_forward a.po_fn a.po_state /\
+       ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
        a.po_inst.inst_opcode <> ASSIGN /\ MEM (Var v) a.po_inst.inst_operands /\
        (inst_read_op a.po_inst = SOME (Var v) \/ a.po_inst.inst_opcode = INVOKE) /\
        FLOOKUP TG v = SOME (token,aid) /\ FLOOKUP a.po_prov v = SOME (base,size) /\
