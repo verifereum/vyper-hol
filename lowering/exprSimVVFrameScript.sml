@@ -27,6 +27,17 @@ Proof
        storage_holds_inst_idx, immutable_holds_def]
 QED
 
+(* Only the guarded definedness check in vv_at depends on ptr_refs. *)
+Theorem vv_post_erase_refs:
+  vv_post H ctx func cenv cx e es sa sb s0 es' tv (LocatedValue ty p) s <=>
+  vv_post H ctx func cenv cx e es sa sb s0 es' tv
+    (LocatedValue ty (p with ptr_refs := [])) s /\
+  (p.ptr_location = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs)
+Proof
+  simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def, vv_place_ptr_def,
+       AC CONJ_ASSOC CONJ_COMM]
+QED
+
 Theorem vv_post_mk_ptr_refs:
   (loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op s)) refs) /\
   vv_post H ctx func cenv cx e es sa sb s0 es' tv

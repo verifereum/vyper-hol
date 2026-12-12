@@ -5,17 +5,6 @@ Ancestors
   exprOperandVar freshWrites ASCIInumbers emitHelperProps bodyPtrDefs
   exprLoweringProps exprSimAttributeProps exprLowering context compileEnv loweringStateRelDefs venomState ptrDiscipline ptrSafeRun finite_map list arithmetic
 
-(* Only the guarded definedness check in vv_at depends on ptr_refs. *)
-Theorem located_post_erase_refs[local]:
-  vv_post H ctx func cenv cx e es sa sb s0 es' tv (LocatedValue ty p) s <=>
-  vv_post H ctx func cenv cx e es sa sb s0 es' tv
-    (LocatedValue ty (p with ptr_refs := [])) s /\
-  (p.ptr_location = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs)
-Proof
-  simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def, vv_place_ptr_def,
-       AC CONJ_ASSOC CONJ_COMM]
-QED
-
 Theorem eval_operand_defined_update_var[local]:
   IS_SOME (eval_operand op s) ==>
   IS_SOME (eval_operand op (update_var x v s))
@@ -49,8 +38,8 @@ Proof
   Cases_on `vv`
   >- (irule vv_post_update_var >> simp[vv_refs_def] >> qexists_tac `sm` >> simp[]) >>
   qhdtm_x_assum `vv_post`
-    (strip_assume_tac o ONCE_REWRITE_RULE [located_post_erase_refs]) >>
-  once_rewrite_tac[located_post_erase_refs] >> reverse conj_tac
+    (strip_assume_tac o ONCE_REWRITE_RULE [vv_post_erase_refs]) >>
+  once_rewrite_tac[vv_post_erase_refs] >> reverse conj_tac
   >- (simp[EVERY_MEM] >> rpt strip_tac >> irule eval_operand_defined_update_var >>
       fs[EVERY_MEM]) >>
   irule vv_post_update_var >> simp[vv_refs_def, vv_operand_def] >>

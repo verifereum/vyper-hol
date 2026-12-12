@@ -2255,18 +2255,6 @@ Proof
   rw[]
 QED
 
-Theorem intcall_args_vv_post_erase_refs[local]:
-  vv_post H ctx func ce cx e es sa sb s0 ee tv (LocatedValue ann p) s <=>
-  vv_post H ctx func ce cx e es sa sb s0 ee tv
-    (LocatedValue ann (p with ptr_refs := [])) s /\
-  (p.ptr_location = LocMemory ==>
-   EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs)
-Proof
-  Cases_on `tv` >>
-  simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def, vv_place_ptr_def] >>
-  CONV_TAC (AC_CONV (CONJ_ASSOC, CONJ_COMM))
-QED
-
 Theorem intcall_args_vv_post_alloc_frame[local]:
   vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
   stmt_state_rel H ctx func ce cx ee u /\
@@ -2290,8 +2278,8 @@ Proof
       qexistsl_tac [`s`,`sm`] >> asm_rewrite_tac[vv_refs_def, listTheory.EVERY_DEF]) >>
   rename1 `LocatedValue ann p` >>
   qpat_x_assum `vv_post _ _ _ _ _ _ _ _ sm _ _ _ _ s`
-    (strip_assume_tac o ONCE_REWRITE_RULE [intcall_args_vv_post_erase_refs]) >>
-  once_rewrite_tac[intcall_args_vv_post_erase_refs] >>
+    (strip_assume_tac o ONCE_REWRITE_RULE [vv_post_erase_refs]) >>
+  once_rewrite_tac[vv_post_erase_refs] >>
   reverse conj_tac
   >- (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
   irule vv_post_alloc_mono_frame >> simp[] >> qexistsl_tac [`s`,`sm`] >>
