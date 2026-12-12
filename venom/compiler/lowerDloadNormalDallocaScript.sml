@@ -295,8 +295,15 @@ Proof
      rename1 `MEM a (fn_insts fn)` >>
      `MEM a (FILTER (\a. MEM v a.inst_outputs) (fn_insts fn))` by simp[MEM_FILTER] >>
      pop_assum mp_tac >> asm_rewrite_tac[] >> simp[] >> metis_tac[]) >>
-  `op_taint tn (Var v) = {}` by
-    (drule_all ld_annotated_taint_ok >> simp[taint_ok_def]) >>
+  `taint_ok fn tn i s` by
+    (drule ld_annotated_erasure >> strip_tac >>
+     `active_inst fn i s` by metis_tac[ld_annotated_active_inst] >>
+     `~(pure_decode_opcode i.inst_opcode \/
+          MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[frame_reachable_nonwindow_ptr_state_ok]) >>
+  `op_taint tn (Var v) = {}` by fs[taint_ok_def] >>
   `~retpc_var fn v` by
     (irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >> simp[]) >>
   `ld_owned_vars U E AG BH tn un s t /\ ld_shared_state tn un s t` by
