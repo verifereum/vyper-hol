@@ -180,7 +180,9 @@ Proof
      rw[] >~ [`Lit szword`] >- (Cases_on `op` >> gvs[]) >>
      gvs[entry_taint_def, step_taint_def, store_taint_def, imm_taint_def,
          adopt_reset_def, ret_taint_def, eval_operand_def]) >>
-  fs[ptr_safe_step_def, ptr_inst_ok_def] >> BasicProvers.every_case_tac >> gvs[]
+  asm_rewrite_tac[] >>
+  Cases_on `step_inst n ctx i2 t3` >> simp[] >>
+  qpat_x_assum `!u. OK v <> OK u` (qspec_then `v` mp_tac) >> simp[]
 QED
 
 Theorem deploy_no_ctor_run_ptr_safe:
