@@ -53,7 +53,7 @@ QED
 
 Theorem create_operand_fold_frame[local]:
   ALL_DISTINCT (MAP FST mods) /\ MEM (src,ts) mods /\
-  (!vis e id ty slot.
+  (!vis e gb id ty slot.
     MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
     constant_expr mods e) /\
   constants_fold_module mods ref src ts FEMPTY = SOME A /\
