@@ -619,7 +619,7 @@ End
    selfdestruct and the create builtins are rejected in pure and view
    functions by Vyper's code generator (check_is_not_constant). *)
 Definition call_target_mutability_ok_def:
-  call_target_mutability_ok mods mut (IntCall (src,fn)) =
+  call_target_mutability_ok mods mut (IntCall _ (src,fn)) =
     (case ALOOKUP mods src of
      | NONE => T
      | SOME ts =>

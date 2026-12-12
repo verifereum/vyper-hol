@@ -1601,7 +1601,7 @@ Definition src_calls_expr_def:
   src_calls_expr (Builtin _ _ es) = FLAT (src_calls_each es) ∧
   src_calls_expr (TypeBuiltin _ _ _ es) = FLAT (src_calls_each es) ∧
   src_calls_expr (Pop _ tgt) = src_calls_target tgt ∧
-  src_calls_expr (Call _ (IntCall f) es _) =
+  src_calls_expr (Call _ (IntCall _ f) es _) =
     nsid_to_string f :: FLAT (src_calls_each es) ∧
   src_calls_expr (Call _ (CreateTarget _ _ _ kws) es _) =
     FLAT (create_source_order kws (src_calls_each es)) ∧

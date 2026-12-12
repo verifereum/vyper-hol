@@ -873,7 +873,7 @@ Theorem create_arg_types_ok_compute =
    used as one is typed at its callee's exact return type, as Vyper's
    annotator types a Call under a Subscript (visit_Subscript). *)
 Definition subscript_base_type_exact_def:
-  subscript_base_type_exact env (Call ty (IntCall nsid) _ _) =
+  subscript_base_type_exact env (Call ty (IntCall _ nsid) _ _) =
     (case FLOOKUP env.fn_sigs nsid of SOME sig => sig.ret_ty = ty | NONE => F) /\
   subscript_base_type_exact env _ = T
 End
@@ -885,7 +885,7 @@ Theorem subscript_base_type_exact_transfer:
     subscript_base_type_exact env1 e ==> subscript_base_type_exact env2 e
 Proof
   rpt strip_tac >>
-  Cases_on `?ty nsid args drv. e = Call ty (IntCall nsid) args drv`
+  Cases_on `?ty abstract nsid args drv. e = Call ty (IntCall abstract nsid) args drv`
   >- (gvs[subscript_base_type_exact_def] >>
       Cases_on `FLOOKUP env1.fn_sigs nsid` >> gvs[] >>
       first_x_assum drule >> simp[]) >>
@@ -973,7 +973,7 @@ Definition well_typed_expr_def:
           | _ => T)) /\
   (* drv is always NONE; well_typed_opt stays so the definition (and its
      induction theorem) keeps well_typed_opt in the mutual recursion. *)
-  well_typed_expr env (Call ty (IntCall (src_id_opt, fn_name)) args drv) =
+  well_typed_expr env (Call ty (IntCall _ (src_id_opt, fn_name)) args drv) =
     (well_typed_exprs env args /\ drv = NONE /\ well_typed_opt env drv /\
      well_formed_type env.type_defs ty /\
      ?sig. FLOOKUP env.fn_sigs (src_id_opt, fn_name) = SOME sig /\
@@ -1303,7 +1303,7 @@ End
    and send, raw_log, raw_revert and selfdestruct are statements.  Internal
    calls count as static here only because fn_sig carries no mutability. *)
 Definition call_target_static_def:
-  call_target_static (IntCall _) = T /\
+  call_target_static (IntCall _ _) = T /\
   call_target_static (ExtCall static _ _ _) = static /\
   call_target_static (RawCallTarget flags) = flags.rcf_is_static /\
   call_target_static (RawCallCalldataTarget flags) = flags.rcf_is_static /\

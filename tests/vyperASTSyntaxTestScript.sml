@@ -176,7 +176,8 @@ val flags = vyperASTSyntax.mk_raw_call_flags
                               vyperASTSyntax.ext_call_kw_ty)
   };
 val call_target_samples =
-  [ vyperASTSyntax.mk_IntCall_tm nsid
+  [ vyperASTSyntax.mk_IntCall_tm (boolSyntax.F, nsid)
+  , vyperASTSyntax.mk_IntCall_tm (boolSyntax.T, nsid)
   , vyperASTSyntax.mk_ExtCall_tm
       (boolSyntax.T, boolSyntax.F,
        pairSyntax.mk_pair

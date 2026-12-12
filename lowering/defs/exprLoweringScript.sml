@@ -232,7 +232,7 @@ Definition lowered_value_type_def:
      BaseT (BytesT (Dynamic
        (abi_size_bound cenv.ce_struct_fields enc_ty +
         if IS_SOME method_id then 4 else 0)))) ∧
-  lowered_value_type cenv (Call _ (IntCall func_id) _ _) =
+  lowered_value_type cenv (Call _ (IntCall _ func_id) _ _) =
     cenv.ce_func_return_type (nsid_to_string func_id) ∧
   lowered_value_type cenv e = expr_type e
 Termination
@@ -2523,7 +2523,7 @@ End
 
 (* Match eval_order.py's mutation test for delayed ABI operands. *)
 Definition call_can_mutate_def:
-  call_can_mutate cenv (IntCall id) =
+  call_can_mutate cenv (IntCall _ id) =
     (cenv.ce_func_mutability (nsid_to_string id) = Nonpayable ∨
      cenv.ce_func_mutability (nsid_to_string id) = Payable) ∧
   call_can_mutate cenv (ExtCall is_static _ _ _) = ~is_static ∧
@@ -2979,7 +2979,7 @@ Definition raw_log_topic_exprs_def:
 End
 
 Definition compile_call_def:
-  compile_call cfn cenv ret_ty ty (IntCall func_id) args default_ret st =
+  compile_call cfn cenv ret_ty ty (IntCall _ func_id) args default_ret st =
     (let name = nsid_to_string func_id in
     let label = internal_fn_label (cenv.ce_func_ids name) name
                   (cenv.ce_func_param_types name) cenv.ce_is_ctor in

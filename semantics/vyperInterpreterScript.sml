@@ -261,7 +261,7 @@ Definition bound_def:
     1 + base_target_bound ts bt ∧
   expr_bound ts (TypeBuiltin _ _ _ es) =
     1 + exprs_bound ts es ∧
-  expr_bound ts (Call _ (IntCall (src_id_opt, fn)) es drv) =
+  expr_bound ts (Call _ (IntCall _ (src_id_opt, fn)) es drv) =
     1 + exprs_bound ts es
       + (case drv of NONE => 0 | SOME e => expr_bound ts e)
       + (case ALOOKUP ts (src_id_opt, fn) of
@@ -1816,7 +1816,7 @@ Definition evaluate_def:
     kwargs <- eval_exprs cx (DROP (1 + nargs) es);
     eval_ext_call cx is_static skip_check sig opts (target ++ vs ++ kwargs)
   od ∧
-  eval_expr cx (Call _ (IntCall (src_id_opt, fn)) es _) = do
+  eval_expr cx (Call _ (IntCall _ (src_id_opt, fn)) es _) = do
     type_check (¬MEM (src_id_opt, fn) cx.stk) "recursion";
     ts <- lift_option_type (get_module_code cx src_id_opt) "IntCall get_module_code";
     tup <- lift_option_type (lookup_callable_function cx.in_deploy fn ts) "IntCall lookup_function";
