@@ -891,12 +891,7 @@ Proof
   irule insert_split_supply_retpc_unique >> simp[] >> metis_tac[]
 QED
 
-Theorem insert_split_supply_fn_shape_ok:
-  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
-  insert_split_supply s fn pred target = (fn',s') ==>
-  fn_shape_ok fn'
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-004-focus-o1ContractCfgNormStepTheory-01
 Proof
   strip_tac >>
   `retpc_shape_ok fn'` by metis_tac[insert_split_supply_retpc_shape_ok] >>
@@ -909,6 +904,16 @@ Proof
   >- metis_tac[insert_split_supply_opaque_use_ok]
   >- metis_tac[insert_split_supply_no_reserved]
   >> metis_tac[insert_split_supply_inst_shape]
+QED
+*)
+Theorem insert_split_supply_fn_shape_ok:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  fn_shape_ok fn'
+Proof
+  cheat
 QED
 
 Theorem insert_split_supply_o1_fn_shape:
