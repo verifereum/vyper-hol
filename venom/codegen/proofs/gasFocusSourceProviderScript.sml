@@ -671,21 +671,6 @@ QED
 
 (* A synchronized LowerDload expansion has the same unread gas list at
    the selected COPY. Thus bounded source taint and section safety suffice. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac ld_sync_source >>
-  `gas_cut n V s` by fs[gas_cut_def] >>
-  `taint_ok fn tn si s` by
-    (qpat_x_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
-     simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
-     metis_tac[]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
-  `inst_dload_in_section si s /\ s.vs_data_section = V.vs_data_section` by
-    (drule_all ld_sync_source_mem_inv >> simp[] >> metis_tac[]) >>
-  irule focus_lower_dload_codecopy_point >> simp[] >> metis_tac[]
-QED
-*)
 Theorem focus_opt_lower_row_bound[local]:
   ld_sync lo P C V stk PG G tn fn si s t0 A (f::fs) fuel /\ o1_ctx_shape C /\
   ir_supply_covers_fn f.lf_supply fn /\ fn' = ld_image f /\
@@ -701,7 +686,19 @@ Theorem focus_opt_lower_row_bound[local]:
   FLOOKUP t.vs_labels "code_end" = SOME bword ==>
   w2n (w - bword) < dimword (:256) DIV 2
 Proof
-  cheat
+  strip_tac >>
+  drule_then strip_assume_tac ld_sync_source >>
+  `gas_cut n V s` by fs[gas_cut_def] >>
+  `(si.inst_opcode = DLOAD \/ si.inst_opcode = DLOADBYTES) ==> taint_ok fn tn si s` by
+    (strip_tac >> fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM si.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT` by
+       gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >>
+     drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
+  `MEM fn C.ctx_functions` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+  `inst_dload_in_section si s /\ s.vs_data_section = V.vs_data_section` by
+    (drule_all ld_sync_source_mem_inv >> simp[] >> metis_tac[]) >>
+  irule focus_lower_dload_codecopy_point >> simp[] >> metis_tac[]
 QED
 
 (* Shared term quotations for the bounded raw-row induction. The transition
