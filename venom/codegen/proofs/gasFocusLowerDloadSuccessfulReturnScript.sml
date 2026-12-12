@@ -61,7 +61,7 @@ Proof
   Cases_on `frames` >- metis_tac[lowerDloadSafetyRelationTheory.ld_sync_active] >>
   rename1 `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ (f::fs) _` >>
   fs[HD] >>
-  drule_all lowerDloadCurrentSafetyTheory.ld_sync_decode_abort_prefix >> strip_tac >>
+  drule_all lowerDloadReturnAlignmentTheory.ld_sync_decode_abort_prefix >> strip_tac >>
   drule lowerDloadSafetyRelationTheory.ld_sync_source >> strip_tac >>
   drule_all lowerDloadSafetyAmbientTheory.ld_sync_fn_shape >>
   disch_then (strip_assume_tac o MATCH_MP lowerDloadSafetyAmbientTheory.o1_fn_shape_components) >>
