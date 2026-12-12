@@ -413,21 +413,6 @@ Proof
   metis_tac[ptr_source_ownership_erasure_invariant]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  drule ptr_source_ownership_caches >> strip_tac >>
-  drule ptr_source_birth_caches_activations >> strip_tac >>
-  drule ptr_source_activations_sound >> strip_tac >>
-  `EVERY (ptr_observation_reachable vs C) h` by
-    metis_tac[ptr_chrono_history_reachable] >>
-  fs[ptr_discipline_def] >>
-  `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  `EVERY (\obs. ctx_has_dalloca C ==> allocas_below_fmp obs.po_state) h` by
-    (fs[EVERY_MEM, ptr_observation_reachable_def] >> metis_tac[]) >>
-  metis_tac[ptr_source_ownership_history_erases]
-QED
-*)
 Theorem ptr_source_ownership_discipline_erases[local]:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_discipline lo C vs /\ EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
@@ -435,7 +420,19 @@ Theorem ptr_source_ownership_discipline_erases[local]:
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_saved_erases (dyn_floor C vs) births saved a.po_stack
 Proof
-  cheat
+  strip_tac >>
+  drule ptr_source_ownership_caches >> strip_tac >>
+  drule ptr_source_birth_caches_activations >> strip_tac >>
+  drule ptr_source_activations_sound >> strip_tac >>
+  `EVERY (ptr_observation_reachable vs C) h` by
+    metis_tac[ptr_chrono_history_reachable] >>
+  `EVERY (\obs. ctx_has_dalloca C ==> allocas_below_fmp obs.po_state) h` by
+    (qpat_x_assum `EVERY (ptr_observation_reachable _ _) _` mp_tac >>
+     simp[EVERY_MEM, ptr_observation_reachable_def] >>
+     metis_tac[concretizeLayoutCutSafeTheory.frame_reachable_allocas]) >>
+  fs[ptr_discipline_def] >>
+  `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  metis_tac[ptr_source_ownership_history_erases]
 QED
 
 Theorem ptr_source_ownership_params_erases:
