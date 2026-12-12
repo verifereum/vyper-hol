@@ -4,13 +4,13 @@ Ancestors compileVyper asmOptimizer concretizeMemLocDefs codegenReadyCompute
 Libs memoryStoreWitnessLib evalCompilerBytecodeLib compilerParityCompsetLib wordsLib
 
 fun holbuild_extra_deps (_ : string list) = ()
-val () = holbuild_extra_deps ["../getters-constants/folding"]
+val () = holbuild_extra_deps ["../getters-constants/folding/nested_empty.json"]
 val () = compilerParityCompsetLib.prepare {byte_updates = false}
 val root = "../getters-constants/folding"
 
 val tops = memoryStoreWitnessLib.program root "nested_empty"
 val compile = ``compile_vyper asm_opt_finalizer (o1_policy all_capabilities) ^tops``
-val evaluation = EVAL compile
+val evaluation = evalCompilerBytecodeLib.weak_eval compile
 
 Theorem nested_empty_getter_lowers_with_declared_return_type:
   IS_SOME ^compile /\

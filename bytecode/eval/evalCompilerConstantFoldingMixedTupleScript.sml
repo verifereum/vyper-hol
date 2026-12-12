@@ -4,13 +4,13 @@ Ancestors compileVyper asmOptimizer concretizeMemLocDefs codegenReadyCompute
 Libs memoryStoreWitnessLib evalCompilerBytecodeLib compilerParityCompsetLib wordsLib
 
 fun holbuild_extra_deps (_ : string list) = ()
-val () = holbuild_extra_deps ["../getters-constants/folding"]
+val () = holbuild_extra_deps ["../getters-constants/folding/mixed_tuple.json", "../getters-constants/folding/mixed_tuple.hex"]
 val () = compilerParityCompsetLib.prepare {byte_updates = false}
 val root = "../getters-constants/folding"
 
 val tops = memoryStoreWitnessLib.program root "mixed_tuple"
 val compile = ``compile_vyper asm_opt_finalizer (o1_policy all_capabilities) ^tops``
-val evaluation = EVAL compile
+val evaluation = evalCompilerBytecodeLib.weak_eval compile
 
 Theorem mixed_tuple_matches_python_oracle:
   ^compile = SOME ^(evalCompilerBytecodeLib.read_hex_bytes_from
