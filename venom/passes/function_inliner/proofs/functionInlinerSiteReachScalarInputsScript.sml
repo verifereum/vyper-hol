@@ -78,12 +78,12 @@ Theorem scalar_decoder_binary[local]:
      eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z /\
      eval_operand (inl_map_operand f.if_var a) t = SOME y /\
      eval_operand (inl_map_operand f.if_var b) t = SOME q ==>
-     inl_scalar_binary_inputs sites dyn f tn i.inst_opcode a b x z y q) ==>
+     inl_scalar_binary_inputs sites dyn (w2n t.vs_fmp) f tn i.inst_opcode a b x z y q) ==>
   !a b a' b'. i.inst_operands = [a;b] /\ j.inst_operands = [a';b'] ==>
     ?x z y q. eval_operand a f.if_state = SOME x /\
       eval_operand b f.if_state = SOME z /\ eval_operand a' t = SOME y /\
       eval_operand b' t = SOME q /\
-      inl_scalar_binary_inputs sites dyn f tn i.inst_opcode a b x z y q
+      inl_scalar_binary_inputs sites dyn (w2n t.vs_fmp) f tn i.inst_opcode a b x z y q
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `EVERY (\a. IS_SOME (eval_operand a t)) j.inst_operands` by
@@ -96,8 +96,9 @@ Theorem inl_reach_aligned_scalar_decoded:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state /\
+  inliner_headroom_at C s.rc_state /\
   ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   inl_scalar_opcode s.rc_inst.inst_opcode /\ t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\
   t.rc_inst.inst_operands = MAP (inl_map_operand w.rw_frame.if_var) s.rc_inst.inst_operands /\
@@ -113,7 +114,7 @@ Theorem inl_reach_aligned_scalar_decoded:
      eval_operand b w.rw_frame.if_state = SOME z /\
      eval_operand (inl_map_operand w.rw_frame.if_var a) t.rc_state = SOME y /\
      eval_operand (inl_map_operand w.rw_frame.if_var b) t.rc_state = SOME q ==>
-     inl_scalar_binary_inputs w.rw_sites w.rw_dyn w.rw_frame s.rc_taint
+     inl_scalar_binary_inputs w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp) w.rw_frame s.rc_taint
        s.rc_inst.inst_opcode a b x z y q) ==>
   inl_scalar_decoded w.rw_sites w.rw_dyn w.rw_frame w.rw_occ_params s.rc_params
     s.rc_taint s.rc_inst t.rc_inst t.rc_state
@@ -170,7 +171,7 @@ Proof
       rpt strip_tac >> metis_tac[])
   >- (disch_tac >> simp[EVERY_MEM] >> rpt strip_tac >> metis_tac[])
   >- (disch_tac >>
-      qpat_x_assum `_ ==> !a b x z y q. _ ==> inl_scalar_binary_inputs _ _ _ _ _ _ _ _ _ _ _`
+      qpat_x_assum `_ ==> !a b x z y q. _ ==> inl_scalar_binary_inputs _ _ _ _ _ _ _ _ _ _ _ _`
         drule >> strip_tac >>
       rpt gen_tac >> strip_tac >>
       drule_all scalar_decoder_binary >> disch_then ACCEPT_TAC)
