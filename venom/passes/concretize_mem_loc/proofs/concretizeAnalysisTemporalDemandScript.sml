@@ -298,20 +298,6 @@ Proof
   gvs[Once joint_transition_cases, activation_depth_def, joint_writes_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> strip_tac >> drule kill_has_variable_write >> strip_tac >>
-  drule_all surviving_write_step >> strip_tac >>
-  fs[joint_config_reachable_def] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
-  fs[layout_cut_safe_def, ptr_discipline_upto_def] >>
-  `EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[EVERY_MEM] >> metis_tac[]) >>
-  `access_ok lo G fn inst s` by metis_tac[] >>
-  drule_all concretize_protected_cached_byte_no_kill_static >> simp[]
-QED
-*)
 Theorem concretize_joint_cached_no_kill[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -331,7 +317,23 @@ Theorem concretize_joint_cached_no_kill[local]:
   byte NOTIN joint_writes (JointConfig stk PG G tn fn inst s oms om hs h) ev ==>
   ~ptr_ml_can_kill (Allocation aid) bp sizes inst
 Proof
-  cheat
+  strip_tac >> strip_tac >> drule kill_has_variable_write >> strip_tac >>
+  drule_all surviving_write_step >> strip_tac >>
+  fs[joint_config_reachable_def] >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     Cases_on `inst.inst_opcode` >>
+     gvs[mem_write_ops_def, listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  qpat_assum `ptr_discipline_upto _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
+  `EVERY (fn_ptr_ok P) C.ctx_functions` by
+    (fs[EVERY_MEM] >> metis_tac[]) >>
+  `access_ok lo G fn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
+  drule_all concretize_protected_cached_byte_no_kill_static >> simp[]
 QED
 
 Definition activation_nonrevert_def:
