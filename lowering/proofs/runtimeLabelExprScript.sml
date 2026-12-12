@@ -32,13 +32,26 @@ Proof
   simp[rb_compile_abi_encode_values_to_buf_for, rb_abi_encode_for, EVERY_FST_ZIP]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rb_memory_refs_for[local]:
+  rb_value_ok_for source_checks vv ==>
+  EVERY (rb_operand_ok_for source_checks) (memory_refs vv)
+Proof
+  Cases_on `vv` >>
+  simp[contextTheory.memory_refs_def, contextTheory.vv_refs_def, contextTheory.vv_location_def,
+       rb_value_ok_for_def, rb_ptr_ok_for_def, COND_RAND]
+QED
+
+Theorem rb_compile_type_builtin_dispatch_body_for[local]:
+  (rb_env_ok_for source_checks) ce /\
+  (!env ty e. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn env ty e)) ==>
+  (rb_step_for source_checks) (rb_value_ok_for source_checks)
+    (compile_type_builtin_dispatch_body cfn ce vv_ty ty tb ret_ty args)
 Proof
   strip_tac >> Cases_on `tb` >>
   CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
   pure_rewrite_tac[compile_type_builtin_dispatch_body_def, LET_THM] >>
   BETA_TAC >> simp_tac (srw_ss()) []
-  >~ [`lower_value cfn ce (expr_type (HD args))`] >- suspend "convert"
+  >~ [`compile_type_convert`] >- suspend "convert"
   >~ [`compile_builtin_empty_complex`] >- suspend "empty"
   >~ [`type_bounds ret_ty`] >- suspend "bounds"
   >~ [`type_bounds ret_ty`] >- suspend "bounds2"
@@ -62,9 +75,13 @@ Resume rb_compile_type_builtin_dispatch_body_for[epsilon]:
 QED
 Resume rb_compile_type_builtin_dispatch_body_for[convert]:
   ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
+    (Q.ISPEC `(rb_value_ok_for source_checks)` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
+  conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> simp[]) >>
+  gen_tac >> strip_tac >>
+  ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
     (Q.ISPEC `(rb_operand_ok_for source_checks)` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
   conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
-    simp[rb_lower_value_for]) >> gen_tac >> strip_tac >>
+    simp[rb_unwrap_value_for]) >> gen_tac >> strip_tac >>
   qmatch_goalsub_abbrev_tac `if guard then _ else _` >>
   Cases_on `guard` >> simp[]
   >- simp[rb_step_for_def, rb_value_ok_for_def, rb_operand_ok_for_def] >>
@@ -72,8 +89,16 @@ Resume rb_compile_type_builtin_dispatch_body_for[convert]:
   Cases_on `guard2` >> simp[] >- (irule rb_as_ptr_val_for >>
     simp[rb_compile_bytestring_widen_copy_for]) >>
   qmatch_goalsub_abbrev_tac `if memory_result then _ else _` >>
-  Cases_on `memory_result` >> simp[] >- (irule rb_as_ptr_val_for >>
-    simp[rb_compile_type_convert_for]) >>
+  Cases_on `memory_result` >> simp[]
+  >- (ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
+        (Q.ISPEC `(rb_operand_ok_for source_checks)` (Q.GEN `P`
+          (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC
+            ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >>
+      BETA_TAC >>
+      conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
+        simp[rb_compile_type_convert_for]) >>
+      simp[rb_step_for_def, rb_value_ok_for_def, rb_ptr_ok_for_def, contextTheory.mk_ptr_def,
+           rb_memory_refs_for]) >>
   Cases_on `ret_ty` >> simp[] >> irule rb_as_stack_val_for >>
   simp[rb_compile_type_convert_for]
 QED
@@ -140,15 +165,6 @@ Resume rb_compile_type_builtin_dispatch_body_for[decode]:
   irule rb_as_ptr_val_for >> irule rb_lower_abi_decode_for >> simp[rb_abi_decode_for]
 QED
 Finalise rb_compile_type_builtin_dispatch_body_for[local]
-*)
-Theorem rb_compile_type_builtin_dispatch_body_for[local]:
-  (rb_env_ok_for source_checks) ce /\
-  (!env ty e. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn env ty e)) ==>
-  (rb_step_for source_checks) (rb_value_ok_for source_checks)
-    (compile_type_builtin_dispatch_body cfn ce vv_ty ty tb ret_ty args)
-Proof
-  cheat
-QED
 
 Theorem rb_compile_builtin_dispatch_body_for[local]:
   (rb_env_ok_for source_checks) ce /\
@@ -533,7 +549,73 @@ Resume rb_compile_builtin_dispatch_body_for[boolchain]:
 QED
 Finalise rb_compile_builtin_dispatch_body_for[local]
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rb_merge_else_for[local]:
+  !xs ys. EVERY (rb_operand_ok_for source_checks) ys ==>
+    rb_step_for source_checks (K T) (merge_else_edge xs ys)
+Proof
+  Induct >> Cases_on `ys` >> simp[merge_else_edge_def, rb_step_return_for] >>
+  rpt strip_tac >>
+  irule rb_step_bind_for >> qexists_tac `K T` >> conj_tac
+  >- (gen_tac >> simp[] >> irule rb_step_bind_for >> qexists_tac `K T` >>
+      simp[rb_step_return_for]) >>
+  IF_CASES_TAC >> simp[rb_step_return_for] >>
+  irule rb_bind_fresh_var_for >> gen_tac >> BETA_TAC >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+  simp[rb_emit_inst_for, rb_step_return_for]
+QED
+
+Theorem rb_merge_then_for[local]:
+  !vs xs. EVERY (rb_operand_ok_for source_checks) xs ==>
+    rb_step_for source_checks (K T) (merge_then_edge vs xs)
+Proof
+  Induct >> Cases_on `xs` >> simp[merge_then_edge_def, rb_step_return_for] >>
+  rpt strip_tac >>
+  rename1 `rb_step_for _ _ (merge_then_edge (slot::vs) (op::rest))` >>
+  Cases_on `slot` >> simp[merge_then_edge_def] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+  simp[rb_emit_inst_for]
+QED
+
+Theorem rb_merged_refs_for[local]:
+  !xs vs. EVERY (rb_operand_ok_for source_checks) xs ==>
+    EVERY (rb_operand_ok_for source_checks) (merged_refs xs vs)
+Proof
+  Induct >> namedCases_on `vs` ["", "slot rest"] >> simp[merged_refs_def] >>
+  Cases_on `slot` >> gvs[merged_refs_def]
+QED
+
+Theorem rb_ifexp_pad_refs_for[local]:
+  rb_value_ok_for source_checks vv ==>
+  EVERY (rb_operand_ok_for source_checks)
+    (pad_refs (Lit 0w) n (ifexp_arm_refs ce rty aty vv))
+Proof
+  Cases_on `is_word_type rty \/ ~same_memory_layout ce aty rty` >>
+  simp[pad_refs_def, ifexp_arm_refs_def, listTheory.EVERY_APPEND, rich_listTheory.EVERY_REPLICATE,
+       rb_memory_refs_for]
+QED
+
+fun rb_bind_pair_step pred tac =
+  ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
+    (Q.ISPEC pred (Q.GEN `P`
+      (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC
+        ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >>
+  BETA_TAC >> (conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> tac)) >>
+  gen_tac >> rpt strip_tac
+
+val rb_ifexp_emit_or_block =
+  rb_bind_pair_step `K T` (simp[rb_emit_inst_for, rb_new_block_for, rb_operand_ok_for_def])
+
+val rb_ifexp_compile_arm =
+  rb_bind_pair_step `rb_value_ok_for source_checks` (simp[]) >>
+  rb_bind_pair_step `rb_operand_ok_for source_checks` (simp[rb_compile_ifexp_arm_for]) >>
+  rb_ifexp_emit_or_block
+
+Theorem rb_compile_expr_body_for[local]:
+  (rb_env_ok_for source_checks) ce /\
+  (!env ty e. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn env ty e)) /\
+  (!env ret_ty ty bi args. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (bfn env ret_ty ty bi args)) /\
+  (!env vv_ty ty tb ret_ty args. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (tfn env vv_ty ty tb ret_ty args)) ==>
+  (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_expr_body cfn bfn tfn ce ty e)
 Proof
   strip_tac >> Cases_on `e` >>
   CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
@@ -604,50 +686,32 @@ Resume rb_compile_expr_body_for[top]:
   simp[rb_step_for_def, rb_value_ok_for_def, rb_operand_ok_for_def]
 QED
 Resume rb_compile_expr_body_for[ifexp]:
-  ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-    (Q.ISPEC `(rb_operand_ok_for source_checks)` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
-  conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> simp[rb_lower_value_for]) >>
-  gen_tac >> strip_tac >>
-  ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-    (Q.ISPEC `K T` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
-  conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> simp[rb_fresh_var_for]) >>
-  gen_tac >>
-  ntac 3 (ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-    (Q.ISPEC `(\l. (rb_operand_ok_for source_checks) (Label l))` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
-    (conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> simp[SRULE [rb_operand_ok_for_def] rb_fresh_label_for])) >>
-    gen_tac >> strip_tac) >>
-  ntac 2 (ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-    (Q.ISPEC `K T` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
-    (conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
-      simp[rb_emit_inst_for, rb_new_block_for, rb_operand_ok_for_def])) >> gen_tac) >>
-  ntac 2 (
-    ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-      (Q.ISPEC `(rb_value_ok_for source_checks)` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
-    (conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> simp[])) >>
-    gen_tac >> strip_tac >>
-    ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-      (Q.ISPEC `(rb_operand_ok_for source_checks)` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
-    (conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> simp[rb_compile_ifexp_arm_for])) >>
-    gen_tac >> strip_tac >>
-    ntac 3 (ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-      (Q.ISPEC `K T` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
-      (conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
-        simp[rb_emit_inst_for, rb_new_block_for, rb_operand_ok_for_def])) >> gen_tac)) >>
+  rb_bind_pair_step `rb_operand_ok_for source_checks` (simp[rb_lower_value_for]) >>
+  rb_bind_pair_step `K T` (simp[rb_fresh_var_for]) >>
+  ntac 3 (rb_bind_pair_step `\l. rb_operand_ok_for source_checks (Label l)`
+    (simp[SRULE [rb_operand_ok_for_def] rb_fresh_label_for])) >>
+  ntac 2 rb_ifexp_emit_or_block >>
+  rb_ifexp_compile_arm >>
+  rb_bind_pair_step `\l. rb_operand_ok_for source_checks (Label l)`
+    (IF_CASES_TAC >> simp[rb_step_return_for, rb_operand_ok_for_def,
+                         SRULE [rb_operand_ok_for_def] rb_fresh_label_for]) >>
+  ntac 2 rb_ifexp_emit_or_block >>
+  rb_ifexp_compile_arm >>
+  rb_bind_pair_step `K T` (simp[rb_merge_else_for, rb_ifexp_pad_refs_for]) >>
+  rb_ifexp_emit_or_block >>
+  rb_bind_pair_step `K T`
+    (IF_CASES_TAC >> simp[rb_step_return_for] >>
+     irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+     simp[rb_new_block_for] >>
+     irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+     simp[rb_merge_then_for, rb_ifexp_pad_refs_for, rb_emit_void_for]) >>
+  rb_ifexp_emit_or_block >>
   Cases_on `is_word_type (expr_type (IfExp t e' e0 e1))` >>
-  simp[rb_step_for_def, rb_value_ok_for_def, rb_mk_ptr_for, rb_operand_ok_for_def]
+  simp[rb_step_for_def, rb_value_ok_for_def, rb_ptr_ok_for_def, contextTheory.mk_ptr_def,
+       rb_merged_refs_for, rb_ifexp_pad_refs_for]
 QED
 
 Finalise rb_compile_expr_body_for[local]
-*)
-Theorem rb_compile_expr_body_for[local]:
-  (rb_env_ok_for source_checks) ce /\
-  (!env ty e. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn env ty e)) /\
-  (!env ret_ty ty bi args. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (bfn env ret_ty ty bi args)) /\
-  (!env vv_ty ty tb ret_ty args. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (tfn env vv_ty ty tb ret_ty args)) ==>
-  (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_expr_body cfn bfn tfn ce ty e)
-Proof
-  cheat
-QED
 
 Theorem rb_compile_expr_raw_for[local]:
   (!ce ty e st. (rb_env_ok_for source_checks) ce /\ (rb_state_ok_for source_checks) st ==>
