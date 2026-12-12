@@ -37,7 +37,16 @@ Proof
   simp[fmp_value_rel_def, ld_value_agree_scalar]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_clean_operand[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
+  MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `op_taint tn op = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
@@ -46,18 +55,6 @@ Proof
     metis_tac[MEM] >>
   drule_all fmp_scalar_operand >> strip_tac >>
   metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
-QED
-*)
-Theorem fmp_clean_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
-    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
-  MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
-Proof
-  cheat
 QED
 
 Theorem fmp_word_agree_refl[local]:
@@ -86,7 +83,16 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_mul_operands[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = MUL /\ inst.inst_operands = [p; q] /\
+  eval_operand p s = SOME x /\ eval_operand q s = SOME z ==>
+  ?y w. eval_operand p t = SOME y /\ eval_operand q t = SOME w /\
+    word_agree_except (out_taint tn inst s) (x * z) (y * w)
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
@@ -122,18 +128,6 @@ Proof
   gvs[wordsTheory.WORD_MULT_CLAUSES] >>
   metis_tac[fmp_word_agree_mono, fmp_word_agree_refl]
 QED
-*)
-Theorem fmp_mul_operands[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = MUL /\ inst.inst_operands = [p; q] /\
-  eval_operand p s = SOME x /\ eval_operand q s = SOME z ==>
-  ?y w. eval_operand p t = SOME y /\ eval_operand q t = SOME w /\
-    word_agree_except (out_taint tn inst s) (x * z) (y * w)
-Proof
-  cheat
-QED
 
 Theorem fmp_mul_update_taint[local]:
   inst.inst_opcode = MUL /\ inst.inst_operands = [p; q] /\
@@ -153,6 +147,8 @@ QED
 Theorem fmp_mul_step[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   inst.inst_opcode = MUL /\ step_inst k C inst s = OK s1 ==>
   ?out x y. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
@@ -177,6 +173,8 @@ QED
 Theorem fmp_clean_step[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
     SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
@@ -287,6 +285,8 @@ Theorem fmp_stage_sim_clean:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
     SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\

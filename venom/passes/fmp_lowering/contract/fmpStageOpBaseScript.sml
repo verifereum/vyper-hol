@@ -217,9 +217,9 @@ Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   Cases_on `op` >>
-  gvs[venomStateTheory.eval_operand_def, op_prov_def, op_taint_def,
-      fmp_value_rel_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
-      word_agree_except_def]
+  gvs[venomStateTheory.eval_operand_def, op_prov_def, op_taint_def]
+  >- simp[fmp_value_rel_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
+          word_agree_except_def]
   >- (gvs[venomStateTheory.lookup_var_def] >>
       `MEM s' (live_vars_at (liveness_analyze fn)
                  s.vs_current_bb s.vs_inst_idx)` by
@@ -227,10 +227,9 @@ Proof
       qpat_x_assum `fmp_env_rel _ _ _ _ _ _ _` mp_tac >>
       simp[fmp_env_rel_def] >>
       disch_then (qspec_then `s'` mp_tac) >> simp[op_taint_def] >>
-      strip_tac >> qexists `y` >>
-      gvs[fmp_value_rel_def,
-          o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
-          word_agree_except_def])
+      strip_tac >> qexists `y` >> simp[]) >>
+  simp[fmp_value_rel_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
+       word_agree_except_def]
 QED
 
 Theorem stage_operand_erased_live:

@@ -37,7 +37,16 @@ Proof
   simp[fmp_value_rel_def, ld_value_agree_scalar]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_shift_operands[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [SHL; SHR; SAR] /\ inst.inst_operands = [amount; data] /\
+  eval_operand amount s = SOME k /\ eval_operand data s = SOME x ==>
+  ?y. eval_operand amount t = SOME k /\ eval_operand data t = SOME y /\
+      word_agree_except (op_taint tn data) x y
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `op_taint tn amount = {}` by
@@ -47,22 +56,12 @@ Proof
   `k = k'` by metis_tac[ld_value_agree_clean, ld_value_agree_scalar] >>
   metis_tac[fmp_shift_operand, MEM]
 QED
-*)
-Theorem fmp_shift_operands[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [SHL; SHR; SAR] /\ inst.inst_operands = [amount; data] /\
-  eval_operand amount s = SOME k /\ eval_operand data s = SOME x ==>
-  ?y. eval_operand amount t = SOME k /\ eval_operand data t = SOME y /\
-      word_agree_except (op_taint tn data) x y
-Proof
-  cheat
-QED
 
 Theorem fmp_shift_step[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [SHL;SHR;SAR] /\ step_inst k C inst s = OK s1 ==>
   ?out x y p q. inst.inst_outputs = [out] /\ inst.inst_operands = [p;q] /\
@@ -193,6 +192,8 @@ Theorem fmp_stage_sim_shift:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   MEM inst.inst_opcode [SHL; SHR; SAR] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>
