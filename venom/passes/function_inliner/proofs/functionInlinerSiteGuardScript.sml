@@ -18,6 +18,19 @@ Definition inliner_allocation_fits_def:
     dalloca_no_wrap inst s
 End
 
+Theorem inliner_headroom_step:
+  inliner_headroom_at C s /\ step_inst fuel C i s = OK t /\
+  ~MEM i.inst_opcode [INVOKE; ALLOCA; DALLOCA; SETFMP; DRET] ==>
+  inliner_headroom_at C t
+Proof
+  simp[] >> strip_tac >>
+  `step_inst_base i s = OK t` by metis_tac[step_inst_non_invoke] >>
+  `t.vs_fmp = s.vs_fmp` by metis_tac[taintAgreeTheory.step_inst_base_OK_fmp_frame] >>
+  `t.vs_alloca_next = s.vs_alloca_next` by
+    metis_tac[venomMemPropsTheory.step_inst_base_preserves_alloca_next] >>
+  fs[inliner_headroom_at_def]
+QED
+
 Definition inliner_checked_reachable_def:
   inliner_checked_reachable vs C stk PG G tn fn i s <=>
     vs.vs_alloca_next < dimword (:256) /\
