@@ -35,37 +35,6 @@ Proof
   disch_then drule >> disch_then drule >> simp[check_toplevel_decl_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the proof-local member witness still uses the old Constant arity
-Proof
-  disch_then (mk_asm "step") >> Induct
-  >- (rpt gen_tac >> strip_tac >>
-      rewrite_tac[consts_env_mods_acc_def] >> first_assum ACCEPT_TAC) >>
-  Cases >> rename1 `(src,ts)::rest` >>
-  qpat_x_assum `!b l p. _` (mk_asm "ih") >>
-  map_every qx_gen_tac [`imms`,`last`,`prefix`] >> strip_tac >>
-  Cases_on `constants_fold_module mods imms src ts FEMPTY` >>
-  gvs[constants_fold_def, consts_env_mods_acc_def] >>
-  `!vis e id ty slot.
-     MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
-     constant_expr mods e` by
-    (qpat_assum `!u tops vis e id ty slot. _`
-       (qspecl_then [`src`,`ts`] mp_tac) >> simp[]) >>
-  `!u tops vis e id ty slot.
-     MEM (u,tops) rest /\ MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
-     constant_expr mods e` by
-    (map_every qx_gen_tac [`u`,`tops`] >>
-     Cases_on `MEM (u,tops) rest` >> simp[] >>
-     qpat_assum `!a b vis e id ty slot. _`
-       (qspecl_then [`u`,`tops`] mp_tac) >> simp[]) >>
-  asm "step" (drule_all_then strip_assume_tac) >>
-  rename1 `constants_fold_module mods imms src ts FEMPTY = SOME out` >>
-  asm "ih" (qspecl_then
-    [`merge_constant_imms src out imms`, `last`,
-     `module_consts_env_mods src ts prefix`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
-QED
-*)
 Theorem consts_env_mods_acc_range:
   (!base src ts out prefix.
      constants_fold_module mods base src ts FEMPTY = SOME out /\
@@ -94,12 +63,58 @@ Theorem consts_env_mods_acc_range:
     !k r. ALOOKUP (consts_env_mods_acc rest prefix) k = SOME r ==>
           constant_expr [] r
 Proof
-  cheat
+  disch_then (mk_asm "step") >> Induct
+  >- (rpt gen_tac >> strip_tac >>
+      rewrite_tac[consts_env_mods_acc_def] >> first_assum ACCEPT_TAC) >>
+  Cases >> rename1 `(src,ts)::rest` >>
+  qpat_x_assum `!b l p. _` (mk_asm "ih") >>
+  map_every qx_gen_tac [`imms`,`last`,`prefix`] >> strip_tac >>
+  Cases_on `constants_fold_module mods imms src ts FEMPTY` >>
+  gvs[constants_fold_def, consts_env_mods_acc_def] >>
+  `!vis e gb id ty slot.
+     MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
+     constant_expr mods e` by
+    (qpat_assum `!u tops vis e gb id ty slot. _`
+       (qspecl_then [`src`,`ts`] mp_tac) >> simp[]) >>
+  `!u tops vis e gb id ty slot.
+     MEM (u,tops) rest /\ MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
+     constant_expr mods e` by
+    (map_every qx_gen_tac [`u`,`tops`] >>
+     Cases_on `MEM (u,tops) rest` >> simp[] >>
+     qpat_assum `!a b vis e gb id ty slot. _`
+       (qspecl_then [`u`,`tops`] mp_tac) >> simp[]) >>
+  asm "step" (drule_all_then strip_assume_tac) >>
+  rename1 `constants_fold_module mods imms src ts FEMPTY = SOME out` >>
+  asm "ih" (qspecl_then
+    [`merge_constant_imms src out imms`, `last`,
+     `module_consts_env_mods src ts prefix`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* Track lookup coverage and the closed range through the two module folds.
    Coverage need not identify the replacement for a shadowed name. *)
-(* TEMPORARILY CHEATED - scratch break count, the old quantified hypothesis pattern omits the getter-base binder
+Theorem module_consts_env_mods_prefix:
+  !mods base src ts m.
+    (!imms prefix e.
+      (!s n. declared_constant mods s n /\
+             IS_SOME (FLOOKUP (get_source_immutables s imms) n) ==>
+             ?r. ALOOKUP prefix (s,n) = SOME r /\ constant_expr [] r) /\
+      constant_expr mods e /\ IS_SOME (constant_value mods imms e) ==>
+      constant_expr [] (fold_const_expr (subst_consts_expr_mods prefix e))) ==>
+    !out prefix.
+      constants_fold_module mods base src ts m = SOME out /\
+      (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
+         constant_expr mods e) /\
+      (!s n. declared_constant mods s n /\
+             IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src m base)) n) ==>
+             IS_SOME (ALOOKUP prefix (s,n))) /\
+      (!k r. ALOOKUP prefix k = SOME r ==> constant_expr [] r) ==>
+      (!s n. declared_constant mods s n /\
+             IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src out base)) n) ==>
+             IS_SOME (ALOOKUP (module_consts_env_mods src ts prefix) (s,n))) /\
+      (!k r. ALOOKUP (module_consts_env_mods src ts prefix) k = SOME r ==>
+             constant_expr [] r)
 Proof
   ho_match_mp_tac constants_fold_module_ind >>
   rpt conj_tac >>
@@ -107,10 +122,10 @@ Proof
   >- (simp[] >> rpt strip_tac >> first_x_assum irule >> goal_assum ACCEPT_TAC)
   >- (rpt (gen_tac ORELSE disch_tac) >>
       pop_assum strip_assume_tac >>
+      qpat_x_assum `!vis e gb id ty slot. MEM _ (_::_) ==> _`
+        (strip_assume_tac o SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM]) >>
       qpat_x_assum `(case _ of NONE => _ | SOME _ => _) = SOME _`
         (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
-      qpat_x_assum `!vis e id ty slot. MEM _ (_::_) ==> _`
-        (strip_assume_tac o SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM]) >>
       qmatch_assum_rename_tac
         `constant_value ms (merge_constant_imms sid acc ini) init = SOME value` >>
       rename1 `evaluate_type (type_env_all_modules ms) _ = SOME tv` >>
@@ -138,35 +153,10 @@ Proof
       rpt gen_tac >> Cases_on `ALOOKUP prefix k` >>
       rw[ALOOKUP_APPEND] >> gvs[] >> metis_tac[]) >>
   rpt (gen_tac ORELSE disch_tac) >> pop_assum strip_assume_tac >>
-  qpat_x_assum `!vis e id ty slot. MEM _ (_::_) ==> _`
+  qpat_x_assum `!vis e gb id ty slot. MEM _ (_::_) ==> _`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
   last_x_assum mp_tac >> (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then match_mp_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem module_consts_env_mods_prefix:
-  !mods base src ts m.
-    (!imms prefix e.
-      (!s n. declared_constant mods s n /\
-             IS_SOME (FLOOKUP (get_source_immutables s imms) n) ==>
-             ?r. ALOOKUP prefix (s,n) = SOME r /\ constant_expr [] r) /\
-      constant_expr mods e /\ IS_SOME (constant_value mods imms e) ==>
-      constant_expr [] (fold_const_expr (subst_consts_expr_mods prefix e))) ==>
-    !out prefix.
-      constants_fold_module mods base src ts m = SOME out /\
-      (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
-         constant_expr mods e) /\
-      (!s n. declared_constant mods s n /\
-             IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src m base)) n) ==>
-             IS_SOME (ALOOKUP prefix (s,n))) /\
-      (!k r. ALOOKUP prefix k = SOME r ==> constant_expr [] r) ==>
-      (!s n. declared_constant mods s n /\
-             IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src out base)) n) ==>
-             IS_SOME (ALOOKUP (module_consts_env_mods src ts prefix) (s,n))) /\
-      (!k r. ALOOKUP (module_consts_env_mods src ts prefix) k = SOME r ==>
-             constant_expr [] r)
-Proof
-  cheat
 QED
 
 Theorem successful_initializer_closed_mods:

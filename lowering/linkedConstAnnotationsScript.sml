@@ -39,41 +39,6 @@ Proof
   drule_all checked_constant_declared_type >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the proof-local declaration witness still applies Constant to one field
-Proof
-  strip_tac >> Induct >> simp[module_consts_env_mods_def] >>
-  rpt gen_tac >> strip_tac >>
-  `!tl. MEM tl decls ==> ?tops. ALOOKUP mods src = SOME tops /\ MEM tl tops` by
-    (rpt strip_tac >> first_x_assum irule >> simp[]) >>
-  `!s name r. ALOOKUP (module_consts_env_mods src decls cenv) (s,name) = SOME r ==>
-      ?tops vis init slot. ALOOKUP mods s = SOME tops /\
-        MEM (VariableDecl vis (Constant init) name (expr_type r) slot) tops` by
-    (qpat_assum `!acc. (_ /\ _) ==> _` (qspec_then `cenv` mp_tac) >> simp[]) >>
-  Cases_on `h` >> simp[module_consts_env_mods_def] >>
-  rename1 `VariableDecl vis mut id ty slot` >>
-  Cases_on `mut` >> simp[module_consts_env_mods_def] >>
-  rename1 `VariableDecl vis (Constant init) id ty slot` >>
-  `?tops. ALOOKUP mods src = SOME tops /\
-    MEM (VariableDecl vis (Constant init) id ty slot) tops` by
-    (qpat_assum `!tl. tl = _ \/ MEM tl decls ==> _` irule >> simp[]) >>
-  pop_assum strip_assume_tac >>
-  drule_all check_contract_toplevel_decl_MEM_checked >>
-  simp[check_toplevel_decl_def] >> strip_tac >>
-  `expr_type (fold_const_expr (subst_consts_expr_mods cenv init)) = ty` by
-    (qsuff_tac `expr_type (subst_consts_expr_mods cenv init) = expr_type init` >- simp[] >>
-     drule checked_const_replacement_type >> disch_then irule >>
-     simp[] >> qexists_tac `artifact_env art mods src` >> simp[artifact_env_def]) >>
-  qabbrev_tac `new = fold_const_expr (subst_consts_expr_mods cenv init)` >>
-  `!s name r. ALOOKUP (cenv ++ [((src,id),new)]) (s,name) = SOME r ==>
-      ?tops vis init slot. ALOOKUP mods s = SOME tops /\
-        MEM (VariableDecl vis (Constant init) name (expr_type r) slot) tops` by
-    (rpt gen_tac >> simp[ALOOKUP_APPEND] >>
-     Cases_on `ALOOKUP cenv (s,name)` >> simp[ALOOKUP_def] >>
-     rw[] >> metis_tac[]) >>
-  qpat_assum `!acc. (_ /\ _) ==> _`
-    (qspec_then `cenv ++ [((src,id),new)]` mp_tac) >> simp[]
-QED
-*)
 Triviality checked_module_const_replacements:
   check_contract dep layouts addr mods = SOME art ==>
   !decls cenv.
@@ -85,27 +50,39 @@ Triviality checked_module_const_replacements:
       ?tops vis init gb ty slot. ALOOKUP mods s = SOME tops /\
         MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\ expr_type r = ty
 Proof
-  cheat
+  strip_tac >> Induct >> simp[module_consts_env_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  `!tl. MEM tl decls ==> ?tops. ALOOKUP mods src = SOME tops /\ MEM tl tops` by
+    (rpt strip_tac >> first_x_assum irule >> simp[]) >>
+  `!s name r. ALOOKUP (module_consts_env_mods src decls cenv) (s,name) = SOME r ==>
+      ?tops vis init gb slot. ALOOKUP mods s = SOME tops /\
+        MEM (VariableDecl vis (Constant init gb) name (expr_type r) slot) tops` by
+    (qpat_assum `!acc. (_ /\ _) ==> _` (qspec_then `cenv` mp_tac) >> simp[]) >>
+  Cases_on `h` >> simp[module_consts_env_mods_def] >>
+  rename1 `VariableDecl vis mut id ty slot` >>
+  Cases_on `mut` >> simp[module_consts_env_mods_def] >>
+  rename1 `VariableDecl vis (Constant init gb) id ty slot` >>
+  `?tops. ALOOKUP mods src = SOME tops /\
+    MEM (VariableDecl vis (Constant init gb) id ty slot) tops` by
+    (qpat_assum `!tl. tl = _ \/ MEM tl decls ==> _` irule >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  drule_all check_contract_toplevel_decl_MEM_checked >>
+  simp[check_toplevel_decl_def] >> strip_tac >>
+  `expr_type (fold_const_expr (subst_consts_expr_mods cenv init)) = ty` by
+    (qsuff_tac `expr_type (subst_consts_expr_mods cenv init) = expr_type init` >- simp[] >>
+     drule checked_const_replacement_type >> disch_then irule >>
+     simp[] >> qexists_tac `artifact_env art mods src` >> simp[artifact_env_def]) >>
+  qabbrev_tac `new = fold_const_expr (subst_consts_expr_mods cenv init)` >>
+  `!s name r. ALOOKUP (cenv ++ [((src,id),new)]) (s,name) = SOME r ==>
+      ?tops vis init gb slot. ALOOKUP mods s = SOME tops /\
+        MEM (VariableDecl vis (Constant init gb) name (expr_type r) slot) tops` by
+    (rpt gen_tac >> simp[ALOOKUP_APPEND] >>
+     Cases_on `ALOOKUP cenv (s,name)` >> simp[ALOOKUP_def] >>
+     rw[] >> metis_tac[]) >>
+  qpat_assum `!acc. (_ /\ _) ==> _`
+    (qspec_then `cenv ++ [((src,id),new)]` mp_tac) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the linked fold proof quotation still applies Constant to one field
-Proof
-  strip_tac >> Induct >> simp[consts_env_mods_acc_def] >>
-  Cases >> simp[consts_env_mods_acc_def, FORALL_PROD] >>
-  rpt gen_tac >> strip_tac >>
-  `ALOOKUP mods q = SOME r` by
-    (qpat_assum `!src tops. _ ==> _`
-       (qspecl_then [`q`,`r`] mp_tac) >> simp[]) >>
-  `!s name v. ALOOKUP (module_consts_env_mods q r cenv) (s,name) = SOME v ==>
-      ?tops vis init slot. ALOOKUP mods s = SOME tops /\
-        MEM (VariableDecl vis (Constant init) name (expr_type v) slot) tops` by
-    (drule checked_module_const_replacements >>
-     disch_then (qspecl_then [`q`,`r`,`cenv`] mp_tac) >> simp[]) >>
-  qpat_assum `!acc. (_ /\ _) ==> _`
-    (qspec_then `module_consts_env_mods q r cenv` mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-*)
 Triviality checked_const_replacements:
   check_contract dep layouts addr mods = SOME art ==>
   !units cenv.
@@ -117,7 +94,20 @@ Triviality checked_const_replacements:
       ?tops vis init gb ty slot. ALOOKUP mods s = SOME tops /\
         MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\ expr_type r = ty
 Proof
-  cheat
+  strip_tac >> Induct >> simp[consts_env_mods_acc_def] >>
+  Cases >> simp[consts_env_mods_acc_def, FORALL_PROD] >>
+  rpt gen_tac >> strip_tac >>
+  `ALOOKUP mods q = SOME r` by
+    (qpat_assum `!src tops. _ ==> _`
+       (qspecl_then [`q`,`r`] mp_tac) >> simp[]) >>
+  `!s name v. ALOOKUP (module_consts_env_mods q r cenv) (s,name) = SOME v ==>
+      ?tops vis init gb slot. ALOOKUP mods s = SOME tops /\
+        MEM (VariableDecl vis (Constant init gb) name (expr_type v) slot) tops` by
+    (drule checked_module_const_replacements >>
+     disch_then (qspecl_then [`q`,`r`,`cenv`] mp_tac) >> simp[]) >>
+  qpat_assum `!acc. (_ /\ _) ==> _`
+    (qspec_then `module_consts_env_mods q r cenv` mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem checked_linked_const_annotation:

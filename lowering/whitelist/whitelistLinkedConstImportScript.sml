@@ -26,7 +26,12 @@ Proof
   rename1 `Literal _ lit` >> Cases_on `lit` >> gvs[imported_expr_refs_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the head declaration pattern in the proof quote still has one field
+Triviality module_consts_env_imported_acc:
+  !decls acc.
+    (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) decls ==>
+        constant_expr mods e /\ imported_expr_refs_ok e /\ P (fold_const_expr e)) /\
+    EVERY (P o SND) acc ==>
+    EVERY (P o SND) (module_consts_env decls acc)
 Proof
   Induct >> simp[module_consts_env_def] >>
   Cases_on `h` >> simp[module_consts_env_def] >>
@@ -35,30 +40,26 @@ Proof
   Cases_on `mut` >> simp[module_consts_env_def] >>
   TRY (first_assum ACCEPT_TAC) >>
   rpt strip_tac >> first_x_assum irule >> simp[EVERY_APPEND] >>
-  rename1 `VariableDecl vis (Constant e) id ty slot` >>
+  rename1 `P (fold_const_expr (subst_consts_expr acc e))` >>
   `constant_expr mods e /\ imported_expr_refs_ok e /\ P (fold_const_expr e)`
     by metis_tac[] >>
   conj_tac >- metis_tac[] >>
   `const_local_refs e = []` by metis_tac[imported_constant_syntax] >>
   `subst_consts_expr acc e = e` by metis_tac[const_closed_subst] >> simp[]
 QED
-*)
-Triviality module_consts_env_imported_acc:
-  !decls acc.
-    (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) decls ==>
-        constant_expr mods e /\ imported_expr_refs_ok e /\ P (fold_const_expr e)) /\
-    EVERY (P o SND) acc ==>
-    EVERY (P o SND) (module_consts_env decls acc)
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - scratch break count, the local member check still quotes unary Constant
+Theorem imported_const_replacement_facts:
+  check_contract F layouts addr mods = SOME art /\
+  ALOOKUP mods (SOME s) = SOME tops /\
+  MEM (id,r) (module_consts_env tops []) ==>
+  constant_expr mods r /\ const_local_refs r = [] /\
+  well_typed_expr (artifact_env art mods (SOME s)) r /\
+  imported_expr_refs_ok r
 Proof
   strip_tac >>
   `EVERY imported_toplevel_refs_ok tops`
     by metis_tac[ALOOKUP_MEM, check_contract_imported_toplevel_refs_ok] >>
-  `!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
+  `!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
      constant_expr mods e /\ imported_expr_refs_ok e /\
      constant_expr mods (fold_const_expr e) /\
      const_local_refs (fold_const_expr e) = [] /\
@@ -81,15 +82,4 @@ Proof
      qexists_tac `mods` >> simp[Abbr `env`] >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `EVERY _ (module_consts_env _ _)` mp_tac >>
   simp[EVERY_MEM] >> disch_then drule >> simp[]
-QED
-*)
-Theorem imported_const_replacement_facts:
-  check_contract F layouts addr mods = SOME art /\
-  ALOOKUP mods (SOME s) = SOME tops /\
-  MEM (id,r) (module_consts_env tops []) ==>
-  constant_expr mods r /\ const_local_refs r = [] /\
-  well_typed_expr (artifact_env art mods (SOME s)) r /\
-  imported_expr_refs_ok r
-Proof
-  cheat
 QED
