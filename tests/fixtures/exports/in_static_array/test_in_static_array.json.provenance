@@ -4,7 +4,7 @@
     "tests/fixtures/exports/in_static_array/test_in_static_array.py": "9c45365455d50dc2f7ac21e4d3981b82127ad9ca7ebfc5323a6ca423cbf22cee"
   },
   "inputs": {
-    ".github/actions/setup-vyper-test-exports/action.yml": "f62290cb29a184f164a50dd065830bb5c5583b81da8d8c2ef3d8dbeba40a07fa",
+    ".github/actions/setup-vyper-test-exports/action.yml": "81d69a04c9e68c0c1d48d65e62f87d1fccf6a6723655120e2427c277570f8cce",
     "VYPER_PIN": "09893e6b2ec8ac4a2251f50404fadd0ebc5886338d4cadfd170fe322e2c1f357",
     "tests/semantics-build-constraints.txt": "5ea17fa1520d1732c4efe2d93b0456c095cc417df4bcd7f1953cec37462a2e65",
     "tests/semantics-profile.json": "415ed1b457ba7c6823db078202dda4791ec29eb780844ebc4df060f712f40c42",

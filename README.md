@@ -277,7 +277,7 @@ HOL_ROOT="$PWD"
 VYPER_SRC=/absolute/path/to/clean/vyper
 (
   cd "$VYPER_SRC"
-  SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b1 \
+  SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b3 \
     PIP_CONSTRAINT="$HOL_ROOT/tests/semantics-test-constraints.txt $HOL_ROOT/tests/semantics-build-constraints.txt" \
     python -m pip install . --group test
 )
@@ -418,7 +418,7 @@ cd vyper-src
 git fetch --unshallow --tags
 git checkout --detach "$(tr -d '[:space:]' < ../VYPER_PIN)"
 git config core.abbrev 8
-SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b1 \
+SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b3 \
   PIP_CONSTRAINT="../tests/semantics-test-constraints.txt ../tests/semantics-build-constraints.txt" \
   pip install . --group test
 cd ..

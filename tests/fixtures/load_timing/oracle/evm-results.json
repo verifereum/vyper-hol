@@ -15,7 +15,7 @@
       "expected": 5,
       "fixture": "conditional_snapshot",
       "returned": 5,
-      "runtime_sha256": "7a2d84d7b6ed40ef2542157cf17ea295b657e227c0101e88b4fc6e985f906293",
+      "runtime_sha256": "64e1930fcbd1fc6e5d658220ebfaa1a92e378df45f58a87e98590d3f7cf480b4",
       "signature": "f(bool)"
     },
     {
@@ -25,7 +25,7 @@
       "expected": 5,
       "fixture": "conditional_snapshot",
       "returned": 5,
-      "runtime_sha256": "7a2d84d7b6ed40ef2542157cf17ea295b657e227c0101e88b4fc6e985f906293",
+      "runtime_sha256": "64e1930fcbd1fc6e5d658220ebfaa1a92e378df45f58a87e98590d3f7cf480b4",
       "signature": "f(bool)"
     },
     {
@@ -35,7 +35,7 @@
       "expected": 2,
       "fixture": "conditional_memory_view",
       "returned": 2,
-      "runtime_sha256": "83ba2a200c70f535910f35b5d41757ffede131f0883a2ede000dbb9c32c95d11",
+      "runtime_sha256": "f70f71fa4355bdd759f20df2beb9d6b869ebf19fa62716d01b5eb6e062a5a23a",
       "signature": "f(bool)"
     },
     {
@@ -45,7 +45,7 @@
       "expected": 2,
       "fixture": "conditional_memory_view",
       "returned": 2,
-      "runtime_sha256": "83ba2a200c70f535910f35b5d41757ffede131f0883a2ede000dbb9c32c95d11",
+      "runtime_sha256": "f70f71fa4355bdd759f20df2beb9d6b869ebf19fa62716d01b5eb6e062a5a23a",
       "signature": "f(bool)"
     },
     {
@@ -61,7 +61,7 @@
       "expected": 2,
       "fixture": "call_memory_pop",
       "returned": 2,
-      "runtime_sha256": "6363a1951a652b2c9fbf30be53f9ebd4d728a5bb5631858d255751a4b94cc0ab",
+      "runtime_sha256": "6704e354f93c26112fff9edf44a47668a64c085dcdf5fffd873f969888844b4d",
       "signature": "f()"
     },
     {
@@ -77,7 +77,7 @@
       "expected": 5,
       "fixture": "subscript_base_copy",
       "returned": 5,
-      "runtime_sha256": "b67f62e0e5a4218cd5337e2680250edbc267dc438af6bdb2e4663c5e42bfa38e",
+      "runtime_sha256": "903c9498ba84a7b8702f347d94da21dce9503a796cb937bb08638f057877b013",
       "signature": "f()"
     },
     {

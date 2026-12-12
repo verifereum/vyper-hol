@@ -23,9 +23,9 @@
       "source_sha256": "764a5546f63460716d163d08caa9966c6a20208e522cef09709ae3b57f4eddbf"
     },
     "assign_nested_popped_read": {
-      "deploy_sha256": "7450afd1dd56cfaed231e6f62ad7ff47ea63777ec2b64e5d385b0df1df725962",
+      "deploy_sha256": "6d528a2bad88c099e33b4e5285d2b85bf5d12de7c4e5a9f60cb89e262eac4c67",
       "frontend_sha256": "5cd87a944a0f988538e70ff38dfeb88b1d8d36d469a3cffce18991a4a58333e1",
-      "runtime_sha256": "7e7e2c154d642760f88c2b80b65492596660b56e86809e7951ce0cd1d46d25f7",
+      "runtime_sha256": "220a356ff30efdb5de1ffa1fc082984bb65c236f8a360180721daac5872a0296",
       "source": "sources/assign_nested_popped_read.vy",
       "source_sha256": "4717674c0c5295120a231faebc45ba3183a0a8ce4ff0c180b9a0e51d306935ae"
     },
@@ -58,16 +58,16 @@
       "source_sha256": "517a39ff3402a0975b414d42246014d5e85c93994d06602f2fa5fe4e6faf9877"
     },
     "s11_storage_map_assign_extcall_rhs": {
-      "deploy_sha256": "b34ef2cf97b528d6bae13e3b66b15cd17168544452357d57f29420db5573f6a4",
+      "deploy_sha256": "8fceb151a9c405e9fd03cdba134eb501ae6fd5c7ab09a401d2a18002ddc83f73",
       "frontend_sha256": "17a62fcbd7b2cfe6dfce17dad894f22416e3f0ade1c8d0094e88700e3795e30c",
-      "runtime_sha256": "10267ead5983e6de30ebf8a8df87b0407dfba2da6ee0d61219a837e752aa2042",
+      "runtime_sha256": "e53db5e0fef9472fb5d2ac1c31a497be05baf0f4e8896c79d8fc5fbe6058ad4f",
       "source": "sources/s11_storage_map_assign_extcall_rhs.vy",
       "source_sha256": "769688a25a335a48832ea29400c930a89abf99f8a5e6f084847958445994f49b"
     },
     "x03_assign_elem_from_pop": {
-      "deploy_sha256": "ede772bc017e93b504aae8dd89f5e177417941f08d943b28e9586f7b8cc672dc",
+      "deploy_sha256": "a2068c4c7ae922161c87dbc72a9ec16682fa9d9d7532ce6f00a59de6d9d32cca",
       "frontend_sha256": "95cb4ba2913fa25dc9e88dd625b8a7266eae5a181bb6616d7e7be3c3e418b30d",
-      "runtime_sha256": "25530061898b81768da899a457d637ba4fa9dff06a6d9a339a77e9151e2dbaf7",
+      "runtime_sha256": "e8a1c332a565554328ea7bcc00c186f479ee2ef46231cf56524b41e4c55567ac",
       "source": "sources/x03_assign_elem_from_pop.vy",
       "source_sha256": "6387e28110db501eb1791ce6af0e9f85622435e1cfec25c11ffe966a7c0f381d"
     },

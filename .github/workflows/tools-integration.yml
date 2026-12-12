@@ -66,7 +66,7 @@ jobs:
           # pip 25.1 has --group and still applies PIP_CONSTRAINT to build
           # dependencies.
           python -m pip install pip==25.1.1
-          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b1 \
+          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b3 \
             PIP_CONSTRAINT="$PWD/tests/semantics-test-constraints.txt $PWD/tests/semantics-build-constraints.txt" \
             python -m pip install "$RUNNER_TEMP/vyper-src" --group "$RUNNER_TEMP/vyper-src/pyproject.toml:test"
 
