@@ -737,7 +737,7 @@ val focus_opt_ld_forward = ``\(C':venom_context) gn ti t.
   ?bb i j. lookup_block t.vs_current_bb gn.fn_blocks = SOME bb /\
     revert_forward_pair bb i j /\ i <= t.vs_inst_idx /\
     t.vs_inst_idx <= j /\ get_instruction bb t.vs_inst_idx = SOME ti /\
-    t.vs_alloca_next < dimword (:256) /\
+    t.vs_alloca_next < 2 ** 254 /\
     w2n t.vs_initial_fmp <= w2n t.vs_fmp /\
     (ctx_has_dalloca C' ==> t.vs_alloca_next <= w2n t.vs_initial_fmp)``;
 

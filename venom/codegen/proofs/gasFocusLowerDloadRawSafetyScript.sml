@@ -201,7 +201,7 @@ Resume ld_focus_actual_raw_safety[next]:
   simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac) o BETA_RULE)
   >- suspend "next_point"
   >> disj2_tac >> BETA_TAC >> conj_tac
-  >- (drule_all (BETA_RULE ld_forward_next) >> simp[])
+  >- (drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] (BETA_RULE ld_forward_next)) >> simp[])
   >> first_assum ACCEPT_TAC
 QED
 
@@ -214,7 +214,7 @@ Resume ld_focus_actual_raw_safety[block]:
   qpat_x_assum `_ /\ _ /\ _ ==> _ \/ _` mp_tac >>
   simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac) o BETA_RULE)
   >- suspend "block_point"
-  >> drule_all (BETA_RULE ld_forward_no_terminator_ok) >> metis_tac[]
+  >> drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] (BETA_RULE ld_forward_no_terminator_ok)) >> metis_tac[]
 QED
 
 Resume ld_focus_actual_raw_safety[callee]:
@@ -226,7 +226,7 @@ Resume ld_focus_actual_raw_safety[callee]:
   qpat_x_assum `_ /\ _ /\ _ ==> _ \/ _` mp_tac >>
   simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac) o BETA_RULE)
   >- suspend "callee_point"
-  >> drule (BETA_RULE ld_forward_no_invoke) >> simp[]
+  >> drule (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] (BETA_RULE ld_forward_no_invoke)) >> simp[]
 QED
 
 Resume ld_focus_actual_raw_safety[block_point]:
