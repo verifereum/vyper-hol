@@ -134,6 +134,20 @@ Definition is_revert_label_def:
     | SOME bb => is_simple_revert_block bb
 End
 
+Definition rta_revert_blocks_def:
+  rta_revert_blocks fn =
+    FILTER (\bb. is_simple_revert_block bb /\
+                  lookup_block bb.bb_label fn.fn_blocks = SOME bb)
+      fn.fn_blocks
+End
+
+Definition rta_first_revert_target_def:
+  rta_first_revert_target fn if_nonzero if_zero =
+    OPTION_MAP (\bb. bb.bb_label)
+      (FIND (\bb. bb.bb_label = if_nonzero \/ bb.bb_label = if_zero)
+        (rta_revert_blocks fn))
+End
+
 (* ==========================================================================
    Pattern Transformers
    ========================================================================== *)
@@ -178,13 +192,12 @@ Definition transform_jnz_def:
     if inst.inst_opcode <> JNZ then NONE
     else case inst.inst_operands of
       [cond_op; Label if_nonzero; Label if_zero] =>
-        (* Pattern 1: revert on nonzero *)
-        if is_revert_label fn if_nonzero then
-          SOME (transform_pattern1 inst cond_op if_zero)
-        (* Pattern 2: revert on zero *)
-        else if is_revert_label fn if_zero then
-          SOME (transform_pattern2 inst cond_op if_nonzero)
-        else NONE
+        (case rta_first_revert_target fn if_nonzero if_zero of
+           NONE => NONE
+         | SOME target =>
+             SOME (if target = if_nonzero
+                   then transform_pattern1 inst cond_op if_zero
+                   else transform_pattern2 inst cond_op if_nonzero))
     | _ => NONE
 End
 
@@ -239,27 +252,29 @@ Definition rta_transform_inst_supply_def:
     if inst.inst_opcode <> JNZ then ([inst],s)
     else case inst.inst_operands of
       [cond_op; Label if_nonzero; Label if_zero] =>
-        if is_revert_label fn if_nonzero then
-          (case fresh_ir_var s of (tmp,s1) =>
-           case fresh_inst_id s1 of (iz_id,s2) =>
-           case fresh_inst_id s2 of (as_id,s3) =>
-             ([mk_iszero_inst iz_id cond_op tmp;
-               mk_assert_inst as_id (Var tmp);
-               mk_jmp_inst inst.inst_id if_zero],s3))
-        else if is_revert_label fn if_zero then
-          (case fresh_inst_id s of (as_id,s1) =>
-             ([mk_assert_inst as_id cond_op;
-               mk_jmp_inst inst.inst_id if_nonzero],s1))
-        else ([inst],s)
+        (case rta_first_revert_target fn if_nonzero if_zero of
+           NONE => ([inst],s)
+         | SOME target =>
+             if target = if_nonzero then
+               (case fresh_ir_var s of (tmp,s1) =>
+                case fresh_inst_id s1 of (iz_id,s2) =>
+                case fresh_inst_id s2 of (as_id,s3) =>
+                  ([mk_iszero_inst iz_id cond_op tmp;
+                    mk_assert_inst as_id (Var tmp);
+                    mk_jmp_inst inst.inst_id if_zero],s3))
+             else
+               (case fresh_inst_id s of (as_id,s1) =>
+                  ([mk_assert_inst as_id cond_op;
+                    mk_jmp_inst inst.inst_id if_nonzero],s1)))
     | _ => ([inst],s)
 End
 
 Definition rta_transform_insts_supply_def:
-  rta_transform_insts_supply fn s [] = ([],s) /\
-  rta_transform_insts_supply fn s (inst::insts) =
-    case rta_transform_inst_supply fn s inst of (out,s1) =>
-    case rta_transform_insts_supply fn s1 insts of (outs,s2) =>
-      (out ++ outs,s2)
+  rta_transform_insts_supply fn s insts =
+    if insts = [] then ([],s)
+    else
+      case rta_transform_inst_supply fn s (LAST insts) of (out,s1) =>
+        (FRONT insts ++ out,s1)
 End
 
 Definition rta_transform_blocks_supply_def:
@@ -272,8 +287,11 @@ End
 
 Definition rta_transform_function_supply_def:
   rta_transform_function_supply s fn =
-    case rta_transform_blocks_supply fn s fn.fn_blocks of (bbs,s1) =>
-      (fn with fn_blocks := bbs,s1)
+    let (bbs,s1) =
+      FOLDL (\(blocks,sup) revert_bb.
+        rta_transform_blocks_supply (fn with fn_blocks := [revert_bb]) sup blocks)
+        (fn.fn_blocks,s) (rta_revert_blocks fn)
+    in (fn with fn_blocks := bbs,s1)
 End
 
 (* ==========================================================================
@@ -291,7 +309,7 @@ Definition fresh_vars_in_block_def:
              transform_jnz fn inst <> NONE /\
              ?cond_op if_nonzero if_zero.
                inst.inst_operands = [cond_op; Label if_nonzero; Label if_zero] /\
-               is_revert_label fn if_nonzero }
+               rta_first_revert_target fn if_nonzero if_zero = SOME if_nonzero }
 End
 
 (*
