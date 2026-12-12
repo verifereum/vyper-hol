@@ -64,6 +64,7 @@ Proof
       Cases_on `ceiling < w2n x+len` >> gvs[op_prov_def]) >>
   `?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
      b <= w2n x /\ w2n x+len <= b+z` by metis_tac[optionTheory.NOT_SOME_NONE] >>
+  `z <> 0` by decide_tac >>
   gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer] >>
   drule_all fmp_mem_sites_bounds >> strip_tac >> gvs[] >>
   `b+z < dimword (:256) /\ c+z < dimword (:256)` by

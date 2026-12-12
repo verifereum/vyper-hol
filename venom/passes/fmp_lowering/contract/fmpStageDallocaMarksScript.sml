@@ -86,12 +86,16 @@ Proof
   `snext.vs_fmp = n2w (w2n s.vs_fmp + z)` by
     simp[Abbr `snext`, update_var_def, arithmeticTheory.ADD_COMM] >>
   `w2n s.vs_fmp + z < dimword (:256)` by simp[arithmeticTheory.ADD_COMM] >>
+  `w2n s1.vs_fmp = w2n s.vs_fmp + z` by
+    simp[update_var_def, w2n_n2w, arithmeticTheory.ADD_COMM] >>
+  `lo <= w2n s.vs_fmp` by
+    (`lo + z <= w2n s1.vs_fmp` by
+       metis_tac[fmpLowerSequenceExecTheory.fmp_frontier_rel_le] >>
+     decide_tac) >>
   `fmp_sites_ok sm1 fmp0 raw0 (lo+z) snext.vs_fmp /\
    fmp_sites_ok sm1 seed raw0 (lo+z) snext.vs_fmp` by
     (qpat_assum `snext.vs_fmp = _` SUBST1_TAC >> conj_tac >>
      irule fmp_dalloca_sites >> simp[Abbr `sm1`] >> metis_tac[]) >>
-  `w2n s1.vs_fmp = w2n s.vs_fmp + z` by
-    simp[update_var_def, w2n_n2w, arithmeticTheory.ADD_COMM] >>
   `s1.vs_memory = s.vs_memory /\ t1.vs_memory = t.vs_memory` by simp[update_var_def] >>
   `ld_memory_agree (fmp_ld_sites sm1) (fmp_memory_ceiling eom (SOME seed))
      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory` by

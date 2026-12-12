@@ -6,29 +6,6 @@ Ancestors
   venomExecSemantics venomState venomInst pointerConfinedDefs
   finite_map list pred_set words
 
-Theorem fmp_value_rel_add[local]:
-  fmp_value_rel sm h1 {} x1 y1 /\ fmp_value_rel sm h2 {} x2 y2 /\
-  (h1 = NONE \/ h2 = NONE) /\
-  h = (case h1 of NONE => h2 | SOME id => h1) ==>
-  fmp_value_rel sm h {} (x1 + x2) (y1 + y2)
-Proof
-  Cases_on `h1` >> Cases_on `h2` >>
-  simp[fmp_value_rel_def] >> rpt strip_tac >>
-  imp_res_tac ld_value_agree_clean >> gvs[] >>
-  gvs[ld_value_agree_pointer, ld_value_agree_scalar, word_agree_except_def] >>
-  qexistsl [`b`,`c`,`z`] >> simp[] >> wordsLib.WORD_DECIDE_TAC
-QED
-
-Theorem fmp_value_rel_sub[local]:
-  fmp_value_rel sm h {} x1 y1 /\ fmp_value_rel sm NONE {} x2 y2 ==>
-  fmp_value_rel sm h {} (x1 - x2) (y1 - y2)
-Proof
-  Cases_on `h` >> simp[fmp_value_rel_def] >> rpt strip_tac >>
-  imp_res_tac ld_value_agree_clean >> gvs[] >>
-  gvs[ld_value_agree_pointer, ld_value_agree_scalar, word_agree_except_def] >>
-  qexistsl [`b`,`c`,`z`] >> simp[] >> wordsLib.WORD_DECIDE_TAC
-QED
-
 Theorem fmp_affine_provenance[local]:
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [ADD; SUB] /\
@@ -108,12 +85,11 @@ Proof
    qexistsl [`value`,
      `if inst.inst_opcode = ADD then y1 + y2 else y1 - y2`] >>
    simp[out_prov_def, first_prov_def, Abbr `value`]) >>
-  (Cases_on `inst.inst_opcode = ADD`
-   >- (irule fmp_value_rel_add >>
-       qexistsl [`op_prov G op1`,`op_prov G op2`] >>
-       Cases_on `op_prov G op1` >> Cases_on `op_prov G op2` >> gvs[]) >>
-   gvs[] >> Cases_on `op_prov G op1` >> gvs[] >>
-   rewrite_tac[WORD_SUB_INTRO] >> irule fmp_value_rel_sub >> simp[])
+  gvs[] >>
+  Cases_on `op_prov G op1` >> Cases_on `op_prov G op2` >> gvs[] >>
+  FIRST [MATCH_MP_TAC fmp_value_rel_sub,
+         irule fmp_value_rel_add >>
+         qexistsl [`op_prov G op1`,`op_prov G op2`]] >> fs[]
 QED
 
 Theorem fmp_affine_terminating_result[local]:

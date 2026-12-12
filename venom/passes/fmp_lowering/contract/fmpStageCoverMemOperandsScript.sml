@@ -161,6 +161,7 @@ Proof
       `x = y` by metis_tac[o1LowerDloadRelocationKernelTheory.ld_value_agree_clean] >>
       gvs[] >> Cases_on `eom < w2n y + len` >> gvs[]) >>
   `?b z. h = SOME (b,z) /\ b <= w2n x /\ w2n x + len <= b+z` by metis_tac[] >>
+  `z <> 0` by decide_tac >>
   gvs[fmp_value_rel_def,
       o1LowerDloadRelocationKernelTheory.ld_value_agree_pointer,
       FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
