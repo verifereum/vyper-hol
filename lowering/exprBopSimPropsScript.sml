@@ -268,7 +268,7 @@ Proof
       irule mstore_mem_bytes_at_disjoint >>
       Cases_on `nm = id`
       >- (`b' = b` by gvs[local_region_def] >> gvs[] >>
-          qpat_x_assum `!k. dynarray_len_untupled _ _ k ==> _` drule >> simp[]) >>
+          qpat_x_assum `!k. dynarray_len_at _ _ k ==> _` drule >> simp[]) >>
       `regions_disjoint b sz b' sz'` by (gvs[local_ptrs_rel_def] >> metis_tac[]) >>
       gvs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac)
   >- (rw[scopes_progress_def] >> Cases_on `n = id` >> gvs[])
