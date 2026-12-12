@@ -865,17 +865,50 @@ Proof
   simp[adopt_return_fmp_def, merge_callee_state_def] >> CASE_TAC >> simp[]
 QED
 
+Triviality frame_reachable_unguarded:
+  !vs C stk PG G tn fn inst s.
+    frame_reachable_while (\G tn fn inst s. T) vs C stk PG G tn fn inst s <=>
+    frame_reachable vs C stk PG G tn fn inst s
+Proof
+  simp[EQ_IMP_THM, FORALL_AND_THM] >> conj_tac
+  >- (`!guard vs C stk PG G tn fn inst s.
+        frame_reachable_while guard vs C stk PG G tn fn inst s ==>
+        frame_reachable vs C stk PG G tn fn inst s` suffices_by metis_tac[] >>
+      ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
+      >- metis_tac[frame_reachable_entry]
+      >- metis_tac[frame_reachable_next]
+      >- metis_tac[frame_reachable_block]
+      >- metis_tac[frame_reachable_call] >>
+      metis_tac[frame_reachable_ret]) >>
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt strip_tac
+  >- (irule frame_reachable_while_entry >> metis_tac[])
+  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+QED
+
+Triviality frame_reachable_while_labels:
+  !guard vs ctx stk PG G tn fn inst s.
+    frame_reachable_while guard vs ctx stk PG G tn fn inst s ==>
+    s.vs_labels = vs.vs_labels /\
+    EVERY (\f. f.cf_state.vs_labels = vs.vs_labels) stk
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac >> rpt gen_tac >>
+  strip_tac >> imp_res_tac enters_block_labels >>
+  imp_res_tac step_inst_preserves_labels_always >>
+  imp_res_tac bind_outputs_labels >>
+  gvs[setup_callee_def, return_state_labels, AllCaseEqs()]
+QED
+
 Theorem frame_reachable_labels:
   !vs ctx stk PG G tn fn inst s.
     frame_reachable vs ctx stk PG G tn fn inst s ==>
     s.vs_labels = vs.vs_labels /\
     EVERY (\f. f.cf_state.vs_labels = vs.vs_labels) stk
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt gen_tac >>
-  strip_tac >> imp_res_tac enters_block_labels >>
-  imp_res_tac step_inst_preserves_labels_always >>
-  imp_res_tac bind_outputs_labels >>
-  gvs[setup_callee_def, return_state_labels, AllCaseEqs()]
+  simp[GSYM frame_reachable_unguarded] >> rpt strip_tac >>
+  drule frame_reachable_while_labels >> simp[]
 QED
 
 (* ===== The ghost transport ===== *)
@@ -1113,19 +1146,23 @@ Proof
   drule_all code_end_certified_resume >> simp[]
 QED
 
-Theorem code_end_frame_reachable_certified:
-  !vs C' stk' PG G' tn' fn' inst' s'.
-    frame_reachable vs C' stk' PG G' tn' fn' inst' s' ==>
-    !cert C. code_end_certified_ctx cert vs.vs_labels C C' /\
-      vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+Theorem frame_reachable_while_lockstep_certified:
+  !target_guard vs C' stk' PG G' tn' fn' inst' s'.
+    frame_reachable_while target_guard vs C' stk' PG G' tn' fn' inst' s' ==>
+    !source_guard cert C. code_end_certified_ctx cert vs.vs_labels C C' /\
+      vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+      (!f g pos R i j u t sg G1 tn1 G2 tn2.
+         cert f g pos R /\ R T (i,u) sg (j,t) /\
+         ghost_rel sg G1 tn1 G2 tn2 /\ target_guard G2 tn2 g j t ==>
+         source_guard G1 tn1 f i u) ==>
     ?stk G tn fn inst s p sg pos R.
-      frame_reachable vs C stk PG G tn fn inst s /\
+      frame_reachable_while source_guard vs C stk PG G tn fn inst s /\
       (!l k. pos l (SUC k) = SUC (pos l k)) /\
       lockstep_sim vs.vs_labels C C' fn fn' pos R /\ cert fn fn' pos R /\
       R p (inst,s) sg (inst',s') /\ ghost_rel sg G tn G' tn' /\
       LIST_REL (code_end_certified_frame cert vs.vs_labels C C') stk stk'
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
   >- suspend "entry"
   >- suspend "next"
   >- suspend "block"
@@ -1133,7 +1170,7 @@ Proof
   >> suspend "ret"
 QED
 
-Resume code_end_frame_reachable_certified[entry]:
+Resume frame_reachable_while_lockstep_certified[entry]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   drule_all code_end_certified_lookup >>
   disch_then (qx_choosel_then [`fn`,`pos`,`R`] strip_assume_tac) >>
@@ -1149,16 +1186,20 @@ Resume code_end_frame_reachable_certified[entry]:
             `pos`, `R`] >>
   simp[ghost_rel_def, vars_ghost_rel_def] >>
   reverse conj_tac >- simp[entry_taint_def, var_taint_def] >>
-  irule frame_reachable_entry >> gvs[Abbr `s0`]
+  irule frame_reachable_while_entry >> gvs[Abbr `s0`]
 QED
 
-Resume code_end_frame_reachable_certified[next]:
+Resume frame_reachable_while_lockstep_certified[next]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >>
   disch_then (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`,`p`,`sg`,`pos`,`R`] strip_assume_tac) >>
   drule_all lockstep_rel >> strip_tac >>
   Cases_on `p`
-  >- (gvs[] >>
+  >- (`source_guard G tn fn inst s` by
+    (qpat_assum `!f g pos R i j u t sg G1 tn1 G2 tn2. _ ==> source_guard _ _ _ _ _`
+       (qspecl_then [`fn`, `fn'`, `pos`, `R`, `inst`, `inst'`, `s`, `s'`,
+         `sg`, `G`, `tn`, `G'`, `tn'`] mp_tac) >> fs[]) >>
+      gvs[] >>
       drule_all lockstep_step >> disch_then (qx_choose_then `t` strip_assume_tac) >>
       `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
         fs[inst_pair_def] >>
@@ -1170,7 +1211,7 @@ Resume code_end_frame_reachable_certified[next]:
                 `fn`, `j`, `t with vs_inst_idx := SUC s.vs_inst_idx`, `p2`,
                 `sg2`, `pos`, `R`] >>
       simp[] >> conj_tac
-      >- (irule frame_reachable_next >> simp[] >> metis_tac[]) >>
+      >- (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
       irule step_ghost_pair >> gvs[state_rel_def] >> qexists `sg` >> gvs[]) >>
   fs[] >>
   drule_all lockstep_copy >> strip_tac >>
@@ -1179,7 +1220,7 @@ Resume code_end_frame_reachable_certified[next]:
   simp[] >> irule (cj 2 step_ghost_copy) >> simp[] >> metis_tac[]
 QED
 
-Resume code_end_frame_reachable_certified[block]:
+Resume frame_reachable_while_lockstep_certified[block]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >>
   disch_then (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`,`p`,`sg`,`pos`,`R`] strip_assume_tac) >>
@@ -1187,6 +1228,10 @@ Resume code_end_frame_reachable_certified[block]:
   `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP /\
    inst'.inst_opcode <> INVOKE` by (rpt strip_tac >> gvs[is_terminator_def]) >>
   `p` by (Cases_on `p` >> gvs[]) >>
+  `source_guard G tn fn inst s` by
+    (qpat_assum `!f g pos R i j u t sg G1 tn1 G2 tn2. _ ==> source_guard _ _ _ _ _`
+       (qspecl_then [`fn`, `fn'`, `pos`, `R`, `inst`, `inst'`, `s`, `s'`,
+         `sg`, `G`, `tn`, `G'`, `tn'`] mp_tac) >> fs[]) >>
   gvs[] >>
   `inst.inst_opcode = inst'.inst_opcode` by fs[inst_pair_def] >>
   drule_all lockstep_step >> disch_then (qx_choose_then `t` strip_assume_tac) >> gvs[] >>
@@ -1198,16 +1243,20 @@ Resume code_end_frame_reachable_certified[block]:
   qexistsl [`stk`, `entry_prov fn t G`, `entry_taint_vars fn t tn`, `fn`,
             `jN`, `t1N`, `pN`, `sgN`, `pos`, `R`] >>
   simp[] >> conj_tac
-  >- (irule frame_reachable_block >> simp[] >> metis_tac[]) >>
+  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[]) >>
   irule entry_ghost_rel >> simp[] >> qexists `sg` >> simp[]
 QED
 
-Resume code_end_frame_reachable_certified[call]:
+Resume frame_reachable_while_lockstep_certified[call]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >>
   disch_then (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`,`p`,`sg`,`pos`,`R`] strip_assume_tac) >>
   `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP` by simp[] >>
   drule_all lockstep_paired >> strip_tac >> fs[] >>
+  `source_guard G tn fn inst s` by
+    (qpat_assum `!f g pos R i j u t sg G1 tn1 G2 tn2. _ ==> source_guard _ _ _ _ _`
+       (qspecl_then [`fn`, `fn'`, `pos`, `R`, `inst`, `inst'`, `s`, `s'`,
+         `sg`, `G`, `tn`, `G'`, `tn'`] mp_tac) >> fs[]) >>
   `?ops0. inst.inst_operands = Label nm :: ops0 /\
           LIST_REL (op_rename sg) ops0 ops` by
     (gvs[inst_pair_def, decode_invoke_def, AllCaseEqs(), LIST_REL_CONS2,
@@ -1232,18 +1281,18 @@ Resume code_end_frame_reachable_certified[call]:
     metis_tac[setup_callee_execution_frame] >>
   `fn_entry_state calleeS cs` by metis_tac[setup_callee_fn_entry_state] >>
   `cs.vs_labels = vs.vs_labels` by
-    (imp_res_tac frame_reachable_labels >>
+    (drule frame_reachable_while_labels >> strip_tac >>
      qpat_x_assum `setup_callee calleeS _ _ = _` mp_tac >>
      rw[setup_callee_def] >> simp[]) >>
   drule_at (Pos (el 2)) lockstep_entry >> disch_then drule_all >> strip_tac >>
   rename1 `enters_block calleeS cs s1c` >>
   rename1 `callee_R pc (instc,s1c) sgc _` >>
   imp_res_tac lockstep_rel >>
-  `frame_reachable vs C
+  `frame_reachable_while source_guard vs C
      (<|cf_fn := fn; cf_inst := inst; cf_state := s; cf_params := PG;
         cf_prov := G; cf_tvar := tn.t_var|> :: stk)
      (MAP (op_prov G) ops0) FEMPTY (tn with t_var := FEMPTY) calleeS instc s1c` by
-    (irule frame_reachable_call >> simp[] >> metis_tac[]) >>
+    (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
   `code_end_certified_frame cert vs.vs_labels C C'
      <|cf_fn := fn; cf_inst := inst; cf_state := s; cf_params := PG;
        cf_prov := G; cf_tvar := tn.t_var|>
@@ -1257,7 +1306,7 @@ Resume code_end_frame_reachable_certified[call]:
   fs[ghost_rel_def, vars_ghost_rel_def, var_taint_def]
 QED
 
-Resume code_end_frame_reachable_certified[ret]:
+Resume frame_reachable_while_lockstep_certified[ret]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >>
   disch_then (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`,`p`,`sg`,`pos`,`R`] strip_assume_tac) >>
@@ -1273,14 +1322,19 @@ Resume code_end_frame_reachable_certified[ret]:
     (rpt strip_tac >>
      metis_tac[step_inst_copy_not_intret, step_inst_invoke_not_intret]) >>
   drule_all lockstep_paired >> strip_tac >> fs[] >>
+  rename1 `R T (ri,sc) sg (ri',sc')` >>
+  `source_guard G tn fn ri sc` by
+    (qpat_assum `!f g pos R i j u t sg G1 tn1 G2 tn2. _ ==> source_guard _ _ _ _ _`
+       (qspecl_then [`fn`, `fn'`, `pos`, `R`, `ri`, `ri'`, `sc`, `sc'`,
+         `sg`, `G`, `tn`, `G'`, `tn'`] mp_tac) >> fs[]) >>
   drule_all lockstep_intret >> strip_tac >>
   drule_all code_end_certified_resume >>
   disch_then (qx_choosel_then [`posF`,`RF`,`sgF`,`pF`,`jF`,`tF`,`sgF'`] strip_assume_tac) >>
-  `frame_reachable vs C stkS fr.cf_params
+  `frame_reachable_while source_guard vs C stkS fr.cf_params
      (DRESTRICT fr.cf_prov (COMPL (set fr.cf_inst.inst_outputs)))
      (tn with t_var := DRESTRICT fr.cf_tvar (COMPL (set fr.cf_inst.inst_outputs)))
      fr.cf_fn jF (tF with vs_inst_idx := SUC fr.cf_state.vs_inst_idx)` by
-    (irule frame_reachable_ret >> simp[] >> metis_tac[]) >>
+    (irule frame_reachable_while_ret >> simp[] >> metis_tac[]) >>
   qexistsl [`stkS`,
             `DRESTRICT fr.cf_prov (COMPL (set fr.cf_inst.inst_outputs))`,
             `tn with t_var :=
@@ -1291,7 +1345,28 @@ Resume code_end_frame_reachable_certified[ret]:
   fs[ghost_rel_def] >> irule ret_ghost_rel >> qexists `sgF` >> simp[]
 QED
 
-Finalise code_end_frame_reachable_certified
+Finalise frame_reachable_while_lockstep_certified
+
+
+Theorem code_end_frame_reachable_certified:
+  !vs C' stk' PG G' tn' fn' inst' s'.
+    frame_reachable vs C' stk' PG G' tn' fn' inst' s' ==>
+    !cert C. code_end_certified_ctx cert vs.vs_labels C C' /\
+      vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+    ?stk G tn fn inst s p sg pos R.
+      frame_reachable vs C stk PG G tn fn inst s /\
+      (!l k. pos l (SUC k) = SUC (pos l k)) /\
+      lockstep_sim vs.vs_labels C C' fn fn' pos R /\ cert fn fn' pos R /\
+      R p (inst,s) sg (inst',s') /\ ghost_rel sg G tn G' tn' /\
+      LIST_REL (code_end_certified_frame cert vs.vs_labels C C') stk stk'
+Proof
+  mp_tac (Q.SPEC `\G tn fn inst s. T` frame_reachable_while_lockstep_certified) >>
+  simp[frame_reachable_unguarded] >> strip_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule >>
+  disch_then (qspecl_then [`\G tn fn inst s. T`, `cert`, `C`] mp_tac) >>
+  simp[frame_reachable_unguarded]
+QED
 
 Theorem frame_reachable_lockstep:
   !vs C' stk' PG G' tn' fn' inst' s'.
