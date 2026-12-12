@@ -136,6 +136,8 @@ Theorem ld_raw_owned_elim_static:
   ^ld_owned lo P C C' vs Sigma names fn' ti t ==>
   ?stk PG G tn fn inst s t0 A f fs N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
     ^ld_covered_ambient_static lo C C' vs Sigma names fn fn' /\
     fn' = ld_image f /\

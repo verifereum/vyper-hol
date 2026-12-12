@@ -6,6 +6,8 @@ open lowerDloadSafetyRelationTheory lowerDloadSafetyAmbientTheory
 val ld_owned = ``\lo P C C' vs0 Sigma names fn' ti t.
   ?stk PG G tn fn inst s t0 A frames N X p h.
     ld_sync lo P C vs0 stk PG G tn fn inst s t0 A frames N /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\
     ld_global lo A frames /\
     EVERY (\f. f.lf_supply = Sigma f.lf_fn.fn_name) frames /\
     (!j k. j < k /\ k < LENGTH frames ==>
