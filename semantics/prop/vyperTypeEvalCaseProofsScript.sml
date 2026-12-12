@@ -128,12 +128,11 @@ Proof
   `env.type_defs = get_tenv cx` by
     gvs[env_consistent_def, env_context_consistent_def] >>
   Cases_on `ct` >>
-  gvs[subscript_type_ok_def, subscript_index_matches_def, AllCaseEqs()]
+  gvs[subscript_type_ok_def, subscript_vtype_def, subscript_index_matches_def,
+      AllCaseEqs()]
+  >~ [`eval_result_typed _ _ (Type (TupleT _))`]
   >- (gvs[eval_result_typed_def] >>
-      drule evaluate_type_TupleT_cases >> strip_tac >> gvs[] >>
-      `LENGTH tvs = LENGTH l` by metis_tac[LIST_REL_LENGTH] >>
-      `evaluate_type (get_tenv cx) (EL (Num n) l) = SOME (EL (Num n) tvs)` by
-        gvs[LIST_REL_EL_EQN] >>
+      drule_all evaluate_type_tuple_member >> strip_tac >> gvs[] >>
       `well_formed_type_value (TupleTV tvs)` by
         metis_tac[evaluate_type_well_formed_type_value] >>
       `subscript_type (TupleTV tvs) (ValueSubscript (IntV n)) = SOME (EL (Num n) tvs)` by
@@ -185,10 +184,19 @@ Theorem select_projection_subscript_sound:
 Proof
   rpt gen_tac >> strip_tac >> Cases_on `bvt`
   >- (rename1 `Type input_ty` >> Cases_on `input_ty` >>
-      gvs[subscript_vtype_def, vtype_annotation_ok_def] >>
+      gvs[vtype_annotation_ok_def]
+      >~ [`subscript_index_matches (TupleT tys) ie idx`]
+      >- (gvs[subscript_index_matches_def, subscript_vtype_def, AllCaseEqs()] >>
+          rename1 `is_int_type ity` >>
+          rename1 `select_result cx (TupleT tys) bp (ValueSubscript (IntV n)) _ = _` >>
+          `subscript_type_ok (TupleT tys) (Literal ity (IntL n)) (EL (Num n) tys) /\
+           subscript_index_matches (TupleT tys) (Literal ity (IntL n)) (IntV n)` by
+            simp[subscript_type_ok_tuple, subscript_index_matches_def] >>
+          drule_all select_ordinary_subscript_sound >> strip_tac >> gvs[]) >>
+      gvs[subscript_vtype_def] >>
       `subscript_type_ok (ArrayT t b) ie t /\
        subscript_index_matches (ArrayT t b) ie idx` by
-        simp[subscript_type_ok_def, subscript_index_matches_def] >>
+        simp[subscript_type_ok_def, subscript_vtype_def, subscript_index_matches_def] >>
       drule_all select_ordinary_subscript_sound >> strip_tac >> gvs[]) >>
   gvs[eval_result_typed_def] >>
   gvs[select_result_def, vtype_annotation_ok_def] >>
@@ -283,6 +291,18 @@ Proof
   rpt strip_tac >>
   gvs[subscript_type_ok_tuple] >>
   gvs[Once evaluate_def, evaluate_literal_def, return_def, read_result_def]
+QED
+
+Theorem eval_expr_subscript_vtype_index_matches:
+  subscript_vtype bvt ie = SOME out /\
+  eval_expr cx ie st = (INL tv,st1) /\
+  read_result cx tv st1 = (INL idx,st2) ==>
+  (case bvt of Type ct => subscript_index_matches ct ie idx | _ => T)
+Proof
+  Cases_on `bvt` >> simp[] >>
+  Cases_on `out`
+  >- metis_tac[eval_expr_subscript_index_matches_stmt, subscript_type_ok_def] >>
+  Cases_on `t` >> simp[subscript_index_matches_def, subscript_vtype_def, AllCaseEqs()]
 QED
 
 (* ===== Attribute expression helpers ===== *)
@@ -2034,7 +2054,9 @@ Theorem subscript_vtype_result_step_type:
   target_path_step_type env bvt (ValueSubscript key) out
 Proof
   strip_tac >> Cases_on `bvt` >> gvs[subscript_vtype_def]
-  >- (Cases_on `t` >> gvs[subscript_vtype_def] >>
+  >- (Cases_on `t` >>
+      gvs[subscript_vtype_def, subscript_index_matches_def,
+          target_path_step_type_def, AllCaseEqs()] >>
       Cases_on `expr_type e` >>
       gvs[is_int_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs()] >>
       Cases_on `key` >> gvs[value_has_type_def, target_path_step_type_def]) >>
