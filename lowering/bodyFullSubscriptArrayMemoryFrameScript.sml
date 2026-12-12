@@ -23,7 +23,33 @@ Proof
   `b <= i /\ i < b + sz` by decide_tac >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem captured_memory_base_transport:
+  vv_post H ctx func cenv cx obj es sa sb s0 t r
+    (LocatedValue (ArrayT et (Fixed n)) p) u /\
+  expr_post H ctx func cenv cx idx t sb sc u t' iv iop v /\
+  expr_type obj = ArrayT et (Fixed n) /\
+  post_value_type cenv obj = expr_type obj /\
+  p.ptr_location = LocMemory /\
+  evaluate_type (get_tenv cx) (ArrayT et (Fixed n)) =
+    SOME (ArrayTV etv (Fixed n)) /\ dynarray_free etv /\
+  ptr_vv_ok cx (ArrayT et (Fixed n)) r
+    (LocatedValue (ArrayT et (Fixed n)) p) t G0 tn0 u /\
+  ptr_buf_ok cenv obj p.ptr_operand G0 u /\
+  ghost_kept_at lo cenv t sb G0 tn0 u G tn /\
+  (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
+  EVERY (\op. eval_operand op v = eval_operand op u) p.ptr_refs /\
+  (!l. p.ptr_operand <> Label l) /\
+  (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
+  t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
+  expr_sim_inv_mods mods cenv cx env t /\ local_ptrs_reserved cenv sb /\
+  sb.cs_next_id <= sc.cs_next_id ==>
+  vv_holds cenv cx (ArrayT et (Fixed n)) r
+    (LocatedValue (ArrayT et (Fixed n)) p) t' v /\
+  vv_at cenv cx (ArrayT et (Fixed n)) sa sc t' r
+    (LocatedValue (ArrayT et (Fixed n)) p) v /\
+  ptr_vv_ok cx (ArrayT et (Fixed n)) r
+    (LocatedValue (ArrayT et (Fixed n)) p) t' G tn v /\
+  ptr_buf_ok cenv obj p.ptr_operand G v
 Proof
   strip_tac >>
   `wb_frame cenv t t' sb u v` by
@@ -59,8 +85,9 @@ Proof
       irule val_in_memory_footprint_agree >> simp[] >>
       qexists_tac `u.vs_memory` >> simp[]) >>
   conj_tac
-  >- (drule vv_at_located_frame >> disch_then irule >> simp[] >>
-      metis_tac[]) >>
+  >- (irule vv_at_located_frame >> simp[] >>
+      qexistsl_tac [`t'`, `t`, `func`, `u`, `sb`] >>
+      simp[listTheory.EVERY_MEM] >> rpt strip_tac >> gvs[listTheory.EVERY_MEM]) >>
   `(!x. p.ptr_operand = Var x ==> FLOOKUP G x = FLOOKUP G0 x) /\
    op_taint tn p.ptr_operand = op_taint tn0 p.ptr_operand` by
     (Cases_on `p.ptr_operand` >>
@@ -72,35 +99,4 @@ Proof
       rpt strip_tac >> drule_all captured_array_window_taint >> simp[]) >>
   qpat_x_assum `ptr_buf_ok _ _ _ G0 _` mp_tac >>
   simp[ptr_buf_ok_def] >> metis_tac[]
-QED
-*)
-Theorem captured_memory_base_transport:
-  vv_post H ctx func cenv cx obj es sa sb s0 t r
-    (LocatedValue (ArrayT et (Fixed n)) p) u /\
-  expr_post H ctx func cenv cx idx t sb sc u t' iv iop v /\
-  expr_type obj = ArrayT et (Fixed n) /\
-  post_value_type cenv obj = expr_type obj /\
-  p.ptr_location = LocMemory /\
-  evaluate_type (get_tenv cx) (ArrayT et (Fixed n)) =
-    SOME (ArrayTV etv (Fixed n)) /\ dynarray_free etv /\
-  ptr_vv_ok cx (ArrayT et (Fixed n)) r
-    (LocatedValue (ArrayT et (Fixed n)) p) t G0 tn0 u /\
-  ptr_buf_ok cenv obj p.ptr_operand G0 u /\
-  ghost_kept_at lo cenv t sb G0 tn0 u G tn /\
-  (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
-  EVERY (\op. eval_operand op v = eval_operand op u) p.ptr_refs /\
-  (!l. p.ptr_operand <> Label l) /\
-  (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
-  t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
-  expr_sim_inv_mods mods cenv cx env t /\ local_ptrs_reserved cenv sb /\
-  sb.cs_next_id <= sc.cs_next_id ==>
-  vv_holds cenv cx (ArrayT et (Fixed n)) r
-    (LocatedValue (ArrayT et (Fixed n)) p) t' v /\
-  vv_at cenv cx (ArrayT et (Fixed n)) sa sc t' r
-    (LocatedValue (ArrayT et (Fixed n)) p) v /\
-  ptr_vv_ok cx (ArrayT et (Fixed n)) r
-    (LocatedValue (ArrayT et (Fixed n)) p) t' G tn v /\
-  ptr_buf_ok cenv obj p.ptr_operand G v
-Proof
-  cheat
 QED

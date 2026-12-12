@@ -348,66 +348,6 @@ Proof
   rpt (pairarg_tac >> gvs[]) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  `!cenv cx ty sa sm es tv vv s t sn.
-    vv_at cenv cx ty sa sm es tv vv s /\
-    (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-      FLOOKUP t.vs_allocas aid = SOME entry) /\
-    eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-    (!n b sz. local_region cenv es.scopes t n b sz <=>
-              local_region cenv es.scopes s n b sz) /\
-    sm.cs_next_id <= sn.cs_next_id ==>
-    vv_at cenv cx ty sa sn es tv vv t` by
-    (POP_ASSUM_LIST (K all_tac) >> rpt gen_tac >> Cases_on `vv` >>
-     simp[vv_at_def, contextTheory.vv_operand_def, expr_val_at_def] >>
-     rpt strip_tac >> gvs[]
-     >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-           disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
-  `!cenv cx ty sa sm es tv vv s t sn.
-    vv_own cenv cx ty sa sm es tv vv s /\
-    (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-      FLOOKUP t.vs_allocas aid = SOME entry) /\
-    eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-    (!n b sz. local_region cenv es.scopes t n b sz <=>
-              local_region cenv es.scopes s n b sz) /\
-    sm.cs_next_id <= sn.cs_next_id ==>
-    vv_own cenv cx ty sa sn es tv vv t` by
-    (POP_ASSUM_LIST (K all_tac) >> rpt gen_tac >> Cases_on `vv` >>
-     simp[vv_own_def, contextTheory.vv_operand_def, expr_val_own_def] >>
-     rpt strip_tac >> gvs[]
-     >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-           disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
-  qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
-  `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
-    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[]) >>
-  `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
-    (qpat_assum `!cenv cx ty sa sm es tv vv s t sn. vv_at _ _ _ _ _ _ _ _ _ /\ _ ==> _` irule >>
-     qexistsl [`s`, `sm`] >> simp[]) >>
-  `post_value_type ce e <> expr_type e ==>
-    vv_own ce cx (post_value_type ce e) sa sn ee tv vv u` by
-    (strip_tac >>
-     qpat_assum `!cenv cx ty sa sm es tv vv s t sn. vv_own _ _ _ _ _ _ _ _ _ /\ _ ==> _` irule >>
-     qexistsl [`s`, `sm`] >> simp[]) >>
-  `locals_kept ce es ee s0 u` by
-    (irule locals_kept_mem_tail >> goal_assum (drule_at Any) >> simp[]) >>
-  `vv_storage_live H cx vv ee s ==> vv_storage_live H cx vv ee u` by
-    (Cases_on `vv` >> fs[contextTheory.vv_operand_def]) >>
-  `~expr_has_effect e ==> pure_frame ce func es sa s0 u` by
-    (strip_tac >> irule pure_frame_mem_tail >> qexists_tac `s` >> simp[]) >>
-  `vv_place_ptr ce cx ee u tv vv` by
-    (irule vv_place_ptr_region_frame >> conj_tac
-     >- (Cases_on `vv` >> fs[vv_holds_def] >>
-         BasicProvers.every_case_tac >>
-         fs[storage_holds_def, immutable_holds_def] >> metis_tac[]) >>
-     qexists_tac `s` >> simp[]) >>
-  simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
-QED
-*)
 Theorem ifexp_widen_vv_post_alloc_frame:
   compile_ifexp_arm ce dty sty vv sm = (armop,armend) /\
   vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
@@ -425,7 +365,32 @@ Theorem ifexp_widen_vv_post_alloc_frame:
   sm.cs_next_id <= sn.cs_next_id ==>
   vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+  `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
+    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[]) >>
+  `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
+    (irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
+     qexistsl [`s`, `sm`] >> simp[]) >>
+  `post_value_type ce e <> expr_type e ==>
+    vv_own ce cx (post_value_type ce e) sa sn ee tv vv u` by
+    (strip_tac >>
+     irule exprSimVVFrameTheory.vv_own_alloc_mono_frame >>
+     qexistsl [`s`, `sm`] >> simp[]) >>
+  `locals_kept ce es ee s0 u` by
+    (irule locals_kept_mem_tail >> goal_assum (drule_at Any) >> simp[]) >>
+  `vv_storage_live H cx vv ee s ==> vv_storage_live H cx vv ee u` by
+    (Cases_on `vv` >> fs[contextTheory.vv_operand_def]) >>
+  `~expr_has_effect e ==> pure_frame ce func es sa s0 u` by
+    (strip_tac >> irule pure_frame_mem_tail >> qexists_tac `s` >> simp[]) >>
+  `vv_place_ptr ce cx ee u tv vv` by
+    (irule vv_place_ptr_region_frame >> conj_tac
+     >- (Cases_on `vv` >> fs[vv_holds_def] >>
+         BasicProvers.every_case_tac >>
+         fs[storage_holds_def, immutable_holds_def] >> metis_tac[]) >>
+     qexists_tac `s` >> simp[]) >>
+  simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
 QED
 
 Theorem ifexp_widen_alloc_resources_frame:
