@@ -10,6 +10,7 @@ Ancestors
   frameDecoratedPrefix frameFinitePrefix o1SafeUpto rich_list concretizeLayoutCanonicalBaseTerminalExit
   passSharedFrame passSharedDefs concretizeLayoutCanonicalCallEntry concretizeLayoutSelectedBaseInterface concretizeLayoutCanonicalBlock
   concretizeLayoutCanonicalDeferred concretizeLayoutCanonicalRunNext
+  concretizeLayoutCanonicalBaseCorridor
 
 Theorem layout_decode_stop_same_blocks:
   g.fn_blocks = h.fn_blocks ==>
@@ -83,6 +84,7 @@ Theorem layout_stage_selected_run_fuel_headroom_static:
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -125,6 +127,7 @@ Theorem layout_stage_selected_run_fuel:
   ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
   EVERY wf_function C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -229,6 +232,7 @@ Theorem layout_stage_terminating_events:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -834,6 +838,7 @@ Theorem layout_stage_terminating_context:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
@@ -886,6 +891,7 @@ Theorem layout_stage_prefix_simulation[local]:
   C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
   lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn = SOME lbl /\
   s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -1466,6 +1472,7 @@ Theorem layout_stage_prefix_events_eventually:
   C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl /\
   s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -1509,6 +1516,7 @@ Theorem layout_stage_prefix_events:
   C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl /\
   s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -1519,7 +1527,8 @@ Theorem layout_stage_prefix_events:
     TAKE n (gas_events_blocks fuel' C' fn' s) = TAKE n (gas_events_blocks fuel C fn s)
 Proof
   simp[o1_run_state_ok_def] >> strip_tac >>
-  drule_all layout_stage_prefix_events_eventually >>
+  mp_tac layout_stage_prefix_events_eventually >>
+  impl_tac >- (simp[] >> qexists_tac `names` >> simp[]) >>
   disch_then (qx_choosel_then [`k`, `out`] strip_assume_tac) >>
   qexistsl [`k`, `out`] >>
   first_x_assum (qspec_then `k` mp_tac) >> simp[]
@@ -1564,12 +1573,6 @@ Proof
      simp[venomStateTheory.read_memory_def]) >>
   `MEM (w2n off,w2n sz) (source_memory_read_ranges i s)` by
     simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
-    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `taint_ok fn tn i s` by metis_tac[] >>
   `!k. k < w2n sz ==> w2n off + k NOTIN tn.t_mem` by
     (rpt strip_tac >> qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
      rewrite_tac[taint_ok_def] >> disch_then (mp_tac o CONJUNCT2) >>
@@ -1611,6 +1614,19 @@ QED
 (* Away from copy corridors, no earlier forward opener straddles the
    current instruction. At a copy opener the dedicated corridor lemma
    observes the final abort without recursing through the ordinary phase. *)
+Triviality layout_decode_payload:
+  layout_canonical_decode_entry q bb s bb' t /\
+  exec_block fuel C bb s = Abort Revert_abort fin /\
+  exec_block fuel C' bb' t = Abort Revert_abort tfin ==>
+  tfin.vs_returndata = fin.vs_returndata
+Proof
+  strip_tac >> fs[layout_canonical_decode_entry_def] >>
+  mp_tac layout_decode_abort_block_observations >> simp[] >>
+  mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `s` |-> `t`,
+      `C` |-> `C'`] layout_decode_abort_block_observations) >>
+  simp[] >> rpt strip_tac >> gvs[]
+QED
+
 Theorem layout_selected_payload_induction[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -1621,6 +1637,7 @@ Theorem layout_selected_payload_induction[local]:
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ taint_within D C vs0 /\
@@ -1663,6 +1680,7 @@ Proof
   strip_tac >>
   `layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend` by
     (irule layout_cut_safe_whole_run >> metis_tac[]) >>
+  drule_all layout_stage_eom_defined >> strip_tac >>
   `selected_simulation_contract_fuel C C' q0 path
     (layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend)
     (layout_canonical_EB D lo vs0 C C' q0 es qs ass qend)
@@ -1764,13 +1782,19 @@ QED
 Resume layout_selected_payload_induction[block_next]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt gen_tac >> strip_tac >> gvs[] >>
+  Cases_on `layout_decode_stop_config q`
+  >- (drule_all (SIMP_RULE std_ss [EVAL (Term `2 ** 254:num`)] layout_canonical_decode_pair) >>
+      strip_tac >>
+      metis_tac[layout_decode_payload]) >>
   `finite_step C i s (OK post)` by metis_tac[decorated_execution_erases] >>
   `step_inst fuel C i s = OK post` by
     (irule finite_block_step_fuel_inv >> simp[] >> qexists `bb` >> simp[]) >>
   `?j. layout_canonical_step_witness D lo vs0 C C' q0 (MAP FST path)
       (MAP SND path) ass qend q n i s j t (INL g) /\
       (i.inst_opcode <> NOP ==> get_instruction bb' t.vs_inst_idx = SOME j)` by
-    metis_tac[layout_canonical_block_witness_step] >>
+    (drule_all (SIMP_RULE (srw_ss()) []
+       (Q.INST [`a` |-> `INL g`] layout_canonical_block_witness_step)) >>
+     simp[]) >>
   `joint_segment C q w qe /\ joint_segment C q' w' qe'` by
     metis_tac[decorated_execution_segment] >>
   `selected_segment C q0 path n q w qe /\
@@ -1857,13 +1881,19 @@ QED
 Resume layout_selected_payload_induction[block_exit]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt gen_tac >> strip_tac >> gvs[] >>
+  Cases_on `layout_decode_stop_config q`
+  >- (drule_all (SIMP_RULE std_ss [EVAL (Term `2 ** 254:num`)] layout_canonical_decode_pair) >>
+      strip_tac >>
+      metis_tac[layout_decode_payload]) >>
   `finite_step C i s (Abort Revert_abort fin)` by metis_tac[decorated_execution_erases] >>
   `step_inst fuel C i s = Abort Revert_abort fin` by
     (irule finite_block_step_fuel_inv >> simp[] >> qexists `bb` >> simp[]) >>
   `i.inst_opcode <> NOP` by
     (strip_tac >> qpat_x_assum `decorated_step _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once decorated_step_cases, step_inst_base_def]) >>
-  drule_all layout_canonical_block_witness_step >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`a` |-> `INL g`] layout_canonical_block_witness_step)) >>
+  strip_tac >>
   `layout_base_lookahead C q0 path q n i s` by
     (irule layout_base_lookahead_exit >>
      qexistsl [`d`, `qe`, `Abort Revert_abort fin`, `w`] >> simp[]) >>
@@ -1978,6 +2008,7 @@ Theorem layout_stage_terminating_context_rel_payload[local]:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -2544,7 +2575,8 @@ Proof
   goal_assum (drule_at (Pat `layout_canonical_run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   simp[] >> map_every qexists_tac [`P`, `d`, `fuel`, `names`, `qe`, `rpolicy`, `path`] >>
   qpat_x_assum `!k. k < LENGTH path ==> resolved_annotation_edge _ _ _ _ _ _ _ _ _`
-    mp_tac >> simp[]
+    mp_tac >> simp[] >> rpt strip_tac >>
+  qpat_x_assum `!eom. max_live_eom C' = SOME eom ==> _` drule >> simp[]
 QED
 
 Theorem layout_stage_terminating_context_fuel_headroom_static:
@@ -2555,6 +2587,7 @@ Theorem layout_stage_terminating_context_fuel_headroom_static:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -2577,6 +2610,7 @@ Theorem layout_stage_context_revert_payload:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\

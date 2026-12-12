@@ -100,48 +100,6 @@ Proof
   gvs[exec_pure2_def, AllCaseEqs()] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> (
-  `scalar_binary_opcode inst.inst_opcode` by simp[scalar_binary_opcode_def] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
-     fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `taint_ok fn tn inst s` by
-    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
-    (drule resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> irule reachable_resolved_support >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  drule_all affine_update_shape >> strip_tac >>
-  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
-  drule_at (Pat `local_rel _ _ _ _ _ _ _`) affine_classified_step >>
-  disch_then (drule_at (Pat `step_inst_base _ _ = OK _`)) >>
-  simp[] >> disch_then (qspecl_then [`PG`, `P`, `C`] mp_tac) >>
-  simp[] >> strip_tac >>
-  `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
-         joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
-    (rpt strip_tac >> irule joint_relocation_demand_retained >>
-     goal_assum (drule_at Any) >>
-     simp[joint_writes_def, step_writes_def, source_memory_write_ranges_def,
-          range_bytes_def] >> metis_tac[]) >>
-  `?y. tpost = update_var v y t` by
-    (drule_at (Pat `step_inst_base _ t = OK _`) affine_update_shape >> simp[] >> metis_tac[]) >>
-  `step_taint inst s post tn = tn with t_var := tn.t_var |+ (v,{})` by
-    (gvs[] >> irule scalar_binary_taint >> simp[]) >>
-  `step_taint inst t tpost un = un with t_var := un.t_var |+ (v,{})` by
-    (gvs[] >> irule scalar_binary_taint >> simp[]) >>
-  qexists_tac `tpost` >> gvs[] >>
-  conj_tac
-  >- (fs[local_rel_def] >> irule demand_agree_restrict >> goal_assum (drule_at Any) >> simp[]) >>
-  conj_tac
-  >- (irule relocation_clean_write_taint >> goal_assum (drule_at Any) >> simp[]) >>
-  gvs[] >> conj_tac
-  >- (irule relocation_env_update_var >> simp[]) >>
-  irule relocation_reader_context_update_var >> simp[])
-QED
-*)
 Theorem concretize_affine_local_complete:
   vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -149,6 +107,8 @@ Theorem concretize_affine_local_complete:
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -181,7 +141,44 @@ Theorem concretize_affine_local_complete:
       (step_taint inst s post tn) (step_taint inst t tpost un) /\
     relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
-  cheat
+  strip_tac >> (
+  `scalar_binary_opcode inst.inst_opcode` by simp[scalar_binary_opcode_def] >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
+     fs[joint_config_reachable_def] >>
+     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `taint_ok fn tn inst s` by
+    (drule_all_then strip_assume_tac layout_cut_safe_ptr_edge >> simp[]) >>
+  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
+    (drule resolved_config_current >> simp[] >> strip_tac >>
+     rpt strip_tac >> irule reachable_resolved_support >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  drule_all affine_update_shape >> strip_tac >>
+  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
+  drule_at (Pat `local_rel _ _ _ _ _ _ _`) affine_classified_step >>
+  disch_then (drule_at (Pat `step_inst_base _ _ = OK _`)) >>
+  simp[] >> disch_then (qspecl_then [`PG`, `P`, `C`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
+         joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
+    (rpt strip_tac >> irule joint_relocation_demand_retained >>
+     goal_assum (drule_at Any) >>
+     simp[joint_writes_def, step_writes_def, source_memory_write_ranges_def,
+          range_bytes_def] >> metis_tac[]) >>
+  `?y. tpost = update_var v y t` by
+    (drule_at (Pat `step_inst_base _ t = OK _`) affine_update_shape >> simp[] >> metis_tac[]) >>
+  `step_taint inst s post tn = tn with t_var := tn.t_var |+ (v,{})` by
+    (gvs[] >> irule scalar_binary_taint >> simp[]) >>
+  `step_taint inst t tpost un = un with t_var := un.t_var |+ (v,{})` by
+    (gvs[] >> irule scalar_binary_taint >> simp[]) >>
+  qexists_tac `tpost` >> gvs[] >>
+  conj_tac
+  >- (fs[local_rel_def] >> irule demand_agree_restrict >> goal_assum (drule_at Any) >> simp[]) >>
+  conj_tac
+  >- (irule relocation_clean_write_taint >> goal_assum (drule_at Any) >> simp[]) >>
+  gvs[] >> conj_tac
+  >- (irule relocation_env_update_var >> simp[]) >>
+  irule relocation_reader_context_update_var >> simp[])
 QED
 
 val _ = export_theory();

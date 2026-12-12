@@ -48,13 +48,13 @@ Proof
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    (`~decode_read_at fn inst s` by
-       fs[joint_read_exempt_def, mem_check_exempt_def] >>
+    (`~decode_stop G tn fn s` by
+       fs[joint_read_exempt_def] >>
      `source_memory_read_ranges inst s <> []` by
        fs[MEM, source_memory_read_ranges_def, mem_read_ops_def] >>
      drule frame_reachable_access_while >> simp[] >> strip_tac >>
      metis_tac[layout_cut_safe_ptr_edge]) >>
-  `~in_revert_forward fn s` by fs[joint_read_exempt_def, mem_check_exempt_def] >>
+  `~in_revert_forward fn s` by fs[joint_read_exempt_def] >>
   `post = update_var v (mload (w2n dst) s) s` by
     (fs[MEM] >> qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
      simp[joint_transition_ordinary, step_inst_def, step_inst_base_def, exec_read1_def] >>

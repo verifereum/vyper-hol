@@ -43,8 +43,7 @@ Proof
     (strip_tac >> Cases_on `EL j (q0::qs)` >> gvs[] >>
      drule_all joint_config_cache_below_upto >> decide_tac) >>
   `~in_revert_forward current s` by
-    gvs[frameRelocationBindingTheory.joint_read_exempt_def,
-        contextCodegenRelTheory.mem_check_exempt_def] >>
+    gvs[frameRelocationBindingTheory.joint_read_exempt_def] >>
   drule_all joint_read_production_origin >> strip_tac
   >- suspend "local"
   >> suspend "incoming"
@@ -179,8 +178,7 @@ Proof
      goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
      qexists_tac `byte` >> simp[] >> metis_tac[]) >>
   `joint_nonrevert (EL j (q0::qs))` by
-    gvs[joint_nonrevert_def, frameRelocationBindingTheory.joint_read_exempt_def,
-       contextCodegenRelTheory.mem_check_exempt_def] >>
+    gvs[joint_nonrevert_def, frameRelocationBindingTheory.joint_read_exempt_def] >>
   `!k stk' PG' G' tn' fn' inst' s' oms' om' hs' h'.
     k < n /\ EL k (q0::qs) = JointConfig stk' PG' G' tn' fn' inst' s' oms' om' hs' h' ==>
     ~in_revert_forward fn' s'` by

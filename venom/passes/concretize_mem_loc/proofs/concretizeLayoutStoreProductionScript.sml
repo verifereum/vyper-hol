@@ -155,7 +155,7 @@ Proof
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
     metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `~in_revert_forward fn s` by fs[joint_read_exempt_def, contextCodegenRelTheory.mem_check_exempt_def] >>
+  `~in_revert_forward fn s` by fs[joint_read_exempt_def] >>
   `post = mstore (w2n dst) value s` by
     (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
      simp[joint_transition_ordinary, step_inst_def, step_inst_base_def, exec_write2_def] >>

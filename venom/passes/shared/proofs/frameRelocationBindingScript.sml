@@ -13,7 +13,7 @@ Ancestors
 
 Definition joint_read_exempt_def:
   joint_read_exempt (JointConfig stk PG G tn fn inst s oms om hs h) <=>
-    mem_check_exempt fn inst s
+    in_revert_forward fn s \/ decode_stop G tn fn s
 End
 
 Definition joint_observed_read_def:
@@ -211,7 +211,7 @@ Triviality joint_trace_decode_suffix:
   !j. joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\
       k < j /\ j <= LENGTH es /\
       (case EL k (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
-         decode_read_at fn inst s) ==>
+         in_decode_abort_prefix fn s) ==>
       case EL j (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
         ?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
           pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s
@@ -228,7 +228,9 @@ Proof
            ?n. pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)`
     (CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac))
   >- (Cases_on `k = j`
-      >- gvs[decodeAbortDefsTheory.decode_read_at_def] >>
+      >- (gvs[decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+          drule_all_then strip_assume_tac joint_reachable_forwarding_control >>
+          drule_all forwarding_active_lookup >> metis_tac[]) >>
       `k < j /\ j <= LENGTH es` by decide_tac >>
       first_x_assum drule_all >> simp[] >> strip_tac >>
       drule_all_then strip_assume_tac joint_reachable_forwarding_control >>
@@ -241,11 +243,10 @@ Triviality joint_observed_read_no_prior_decode:
   joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ k <= j /\ j <= LENGTH es /\
   joint_observed_read (EL j (q0::qs)) a /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  ~decode_read_at fn inst s
+  ~decode_stop G tn fn s
 Proof
   strip_tac >> Cases_on `k = j`
-  >- gvs[joint_observed_read_def, joint_read_exempt_def,
-         contextCodegenRelTheory.mem_check_exempt_def] >>
+  >- gvs[joint_observed_read_def, joint_read_exempt_def] >>
   strip_tac >>
   `k < j` by decide_tac >>
   Cases_on `EL j (q0::qs)` >>
@@ -253,7 +254,7 @@ Proof
   `?bb n. lookup_block s'.vs_current_bb fn'.fn_blocks = SOME bb /\
          pure_decode_run (TAKE n (DROP s'.vs_inst_idx bb.bb_instructions)) s'` by
     (mp_tac (Q.INST [`k` |-> `k`] joint_trace_decode_suffix) >>
-     disch_then (qspec_then `j` mp_tac) >> simp[]) >>
+     disch_then (qspec_then `j` mp_tac) >> fs[decode_stop_def]) >>
   drule_all_then assume_tac joint_trace_reachable_at >> gvs[] >>
   drule_all_then strip_assume_tac joint_reachable_forwarding_control >>
   drule_all_then assume_tac forwarding_active_lookup >>
@@ -264,11 +265,10 @@ QED
 Theorem joint_nonrevert_read_exempt:
   !stk PG G tn fn inst s oms om hs h.
     joint_nonrevert (JointConfig stk PG G tn fn inst s oms om hs h) /\
-    ~decode_read_at fn inst s <=>
+    ~decode_stop G tn fn s <=>
     ~joint_read_exempt (JointConfig stk PG G tn fn inst s oms om hs h)
 Proof
-  simp[joint_nonrevert_def, joint_read_exempt_def,
-       contextCodegenRelTheory.mem_check_exempt_def]
+  simp[joint_nonrevert_def, joint_read_exempt_def]
 QED
 
 Theorem joint_relocation_demand_nonrevert:
@@ -330,9 +330,8 @@ Proof
      EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h` by
     (Cases_on `EL j (q0::qs)` >> simp[]) >>
   `a IN joint_reads (EL j (q0::qs)) /\
-   ~in_revert_forward fn s /\ ~decode_read_at fn inst s` by
-    gvs[joint_observed_read_def, joint_read_exempt_def,
-        contextCodegenRelTheory.mem_check_exempt_def] >>
+   ~in_revert_forward fn s /\ ~decode_stop G tn fn s` by
+    gvs[joint_observed_read_def, joint_read_exempt_def] >>
   `~(decode_stop G tn fn s /\ decode_read_at fn inst s)` by simp[] >>
   drule_all joint_read_owner_birth_above_upto >> strip_tac >>
   first_x_assum (qspec_then `j` mp_tac) >> simp[] >> metis_tac[]

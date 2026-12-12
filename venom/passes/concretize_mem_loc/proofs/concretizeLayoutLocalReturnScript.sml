@@ -143,8 +143,11 @@ Theorem concretize_return_read_agreement_headroom_static:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~joint_read_exempt (EL c (q0::qs))` by
-    (simp[joint_read_exempt_def, mem_check_exempt_def,
-           decodeAbortDefsTheory.decode_read_at_def, MEM] >>
+    (`~decode_stop G tn fn s` by
+       (irule layout_active_nonwindow_not_decode_stop >> qexists_tac `inst` >>
+        gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
+     simp[joint_read_exempt_def] >>
      Cases_on `inst.inst_opcode = RETURN` >> fs[] >>
      irule active_inst_not_revert_forward >>
      conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>

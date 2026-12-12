@@ -88,9 +88,8 @@ Proof
   `byte IN range_bytes (source_memory_read_ranges inst s)` by gvs[joint_reads_def] >>
   `source_memory_read_ranges inst s <> []` by
     (strip_tac >> gvs[range_bytes_def]) >>
-  `~in_revert_forward fn s /\ ~decode_read_at fn inst s` by
-    gvs[frameRelocationBindingTheory.joint_read_exempt_def,
-       contextCodegenRelTheory.mem_check_exempt_def] >>
+  `~in_revert_forward fn s /\ ~decode_stop G tn fn s` by
+    gvs[frameRelocationBindingTheory.joint_read_exempt_def] >>
   `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_access_while >> simp[]) >>

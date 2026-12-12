@@ -203,8 +203,8 @@ Proof
     (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
      simp[joint_transition_ordinary, step_inst_def]) >>
   drule_all sha3_execution_envelope >> strip_tac >>
-  `~decode_read_at fn inst s` by
-    fs[joint_read_exempt_def, contextCodegenRelTheory.mem_check_exempt_def] >>
+  `~decode_stop G tn fn s` by
+    fs[joint_read_exempt_def] >>
   `source_memory_read_ranges inst s <> []` by
     simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
   `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)

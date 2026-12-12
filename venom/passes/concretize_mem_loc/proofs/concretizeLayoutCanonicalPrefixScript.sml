@@ -110,9 +110,19 @@ Theorem layout_canonical_prefix_end_certificate:
 Proof
   rewrite_tac[selected_prefix_end_certificate_def, layout_canonical_EB_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `?a. _` strip_assume_tac >>
+  qpat_x_assum `(?a. _) \/ layout_canonical_decode_entry _ _ _ _ _` strip_assume_tac
+  >| [
+    ALL_TAC,
+    fs[layout_canonical_decode_entry_def] >>
+    drule_all decodeStopReachTheory.decode_abort_prefix_step >> simp[]
+  ] >>
+  `~layout_decode_stop_config q` by
+    (irule layout_canonical_nonwindow_no_stop >>
+     goal_assum (drule_at Any) >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `i.inst_opcode <> NOP` by (strip_tac >> gvs[]) >>
-  drule_all layout_canonical_block_witness_step >> strip_tac >>
+  mp_tac layout_canonical_block_witness_step >> simp[] >> strip_tac >>
   `get_instruction bb' t.vs_inst_idx = SOME j` by metis_tac[] >>
   qexists `j` >> rpt conj_tac
   >- first_assum ACCEPT_TAC
@@ -128,6 +138,8 @@ Theorem layout_canonical_prefix_certificates_bounded:
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\
+  o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   EVERY wf_function C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -149,7 +161,8 @@ Theorem layout_canonical_prefix_certificates_bounded:
     (events_OS C C' (layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend))
     (events_OB C C' (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend))
 Proof
-  strip_tac >> rewrite_tac[selected_prefix_certificates_def] >>
+  strip_tac >> drule_all layout_stage_eom_defined >> strip_tac >>
+  rewrite_tac[selected_prefix_certificates_def] >>
   rpt conj_tac
   >- (irule layout_canonical_next_entry_certificate >> metis_tac[])
   >- (irule layout_canonical_run_next_entry_certificate_bounded >> metis_tac[])
@@ -163,6 +176,7 @@ Theorem layout_canonical_prefix_certificates:
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   EVERY wf_function C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -184,7 +198,8 @@ Theorem layout_canonical_prefix_certificates:
     (events_OS C C' (layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend))
     (events_OB C C' (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend))
 Proof
-  strip_tac >> irule layout_canonical_prefix_certificates_bounded >> metis_tac[]
+  fs[o1PassContractTheory.o1_run_state_ok_def] >> strip_tac >>
+  irule layout_canonical_prefix_certificates_bounded >> simp[] >> metis_tac[]
 QED
 
 val _ = export_theory();

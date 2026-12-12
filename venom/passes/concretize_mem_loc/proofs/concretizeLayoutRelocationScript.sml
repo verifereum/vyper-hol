@@ -23,7 +23,7 @@ Proof
   `?stk PG G tn fn inst s oms om hs h.
      EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h` by
     (Cases_on `EL n (q0::qs)` >> simp[]) >>
-  gvs[joint_read_exempt_def, contextCodegenRelTheory.mem_check_exempt_def] >>
+  gvs[joint_read_exempt_def] >>
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
@@ -99,7 +99,7 @@ Resume relocation_cached_pair_noncollision_static[distinct]:
   simp[] >> strip_tac >>
   Cases_on `EL n (q0::qs)` >> pop_assum (mk_asm "writer") >>
   Cases_on `EL j (q0::qs)` >> pop_assum (mk_asm "reader") >>
-  fs[joint_read_exempt_def, contextCodegenRelTheory.mem_check_exempt_def, joint_observed_read_def] >>
+  fs[joint_read_exempt_def, joint_observed_read_def] >>
   `positions owner' aid' + sz' <= positions owner aid \/
    positions owner aid + sz <= positions owner' aid'` by
     (irule concretize_write_demand_activation_disjoint_headroom_static >>
@@ -116,7 +116,7 @@ Resume relocation_cached_pair_noncollision_static[distinct]:
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ (_,sz')`)) >>
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ (_,sz)`)) >>
      qexistsl_tac [`byte`, `a`] >>
-     simp[joint_read_exempt_def, contextCodegenRelTheory.mem_check_exempt_def] >>
+     simp[joint_read_exempt_def] >>
      metis_tac[]) >> decide_tac
 QED
 

@@ -195,9 +195,9 @@ Theorem layout_canonical_ordinary_environment:
     q = JointConfig stk PG G tn fn i s oms om hs h /\
     g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
     frame_reachable vs0 C stk PG G tn fn i s /\
-    (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s ==>
-    access_ok lo G fn i s /\ taint_ok fn tn i s) /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    access_ok lo G fn i s /\ taint_ok fn tn i s /\
     decoration_entry f s q /\ layout_driver_row C' f f' positions /\
     layout_block_pair positions g.lop_origin.lbo_source g.lop_origin.lbo_target
       s.vs_inst_idx t.vs_inst_idx /\
@@ -205,13 +205,22 @@ Theorem layout_canonical_ordinary_environment:
      ((concretize_inst_with_positions positions i).inst_opcode <> NOP /\
       j = concretize_inst_with_positions positions i))
 Proof
-  strip_tac >> drule layout_canonical_ordinary_step_witness >> strip_tac >>
+  strip_tac >>
+  `(!m. m < n ==> ~layout_decode_stop_config (EL m (q0::qs))) /\
+    ~layout_decode_stop_config q` by
+    fs[layout_canonical_step_witness_def, layout_canonical_block_witness_def] >>
+  drule layout_canonical_ordinary_step_witness >> strip_tac >>
   `layout_ordinary_entry D lo vs0 C C' q0 es qs qend g s t /\
    layout_ordinary_trace vs0 C q0 es qs qend g s` by
     fs[layout_aligned_entry_def, layout_ordinary_entry_def] >>
   Cases_on `q` >> gvs[decoration_at_def] >>
+  rename1 `g.lop_config = JointConfig stk PG G tn fn i s oms om hs h` >>
   `decoration_at fn i s g.lop_config` by simp[decoration_at_def] >>
   drule_all layout_ordinary_source_facts >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
+    (fs[layout_ordinary_trace_def, layout_decode_stop_config_def] >>
+     drule_all (PURE_REWRITE_RULE [LENGTH] layout_joint_before_decode) >> gvs[]) >>
   `fn_ptr_ok P fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `?birth ids rp rv anns. g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns` by
     (qpat_x_assum `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
@@ -501,7 +510,38 @@ Proof
   Cases_on `i.inst_opcode` >> simp[PULL_EXISTS]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem layout_canonical_ordinary_nonterm_pending:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY wf_function C.ctx_functions /\
+  layout_cut_safe D lo ncut vs0 C qend /\ (ctx_has_dalloca C ==>
+     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
+  es = MAP FST path /\ qs = MAP SND path /\
+  (!k. k < LENGTH path ==>
+    resolved_annotation_edge C k (EL k (q0::MAP SND path)) (FST (EL k path))
+      (EL (SUC k) (q0::MAP SND path))
+      (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
+      (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
+  layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
+    q n i s j t (INL g) /\
+  layout_base_lookahead C q0 path q n i s /\ decoration_at fn i s q /\
+  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
+  (MEM i.inst_opcode [NOP; ALLOCA; ASSIGN; ADD; SUB; SHL; SHR; SAR; OFFSET;
+      CALLER; ADDRESS; CALLVALUE; GAS; SLOAD; TLOAD; BLOCKHASH; BLOBHASH; SSTORE; TSTORE; EQ; LT; GT; RETURNDATASIZE; ASSERT; ASSERT_UNREACHABLE; MSTORE; MSTORE8; BUMP; DALLOCA; PARAM; RETPC_PARAM; CODESIZE; DLOAD; INITIAL_FMP; BALANCE; SELFBALANCE; EXTCODESIZE; EXTCODEHASH] \/ context_read0_opcode i.inst_opcode \/
+    (clean_value_shape i /\ ~MEM i.inst_opcode [ADD; SUB; EQ; LT; GT])) /\
+  step_inst_base i s = OK post ==>
+  ?k tpost. step_inst_base j t = OK tpost /\
+    k.lop_pending /\ k.lop_cursor = SUC g.lop_cursor /\ k.lop_ids = g.lop_ids /\
+    resolved_annotation_update g.lop_config (EL g.lop_cursor es)
+      g.lop_ids g.lop_anns k.lop_anns /\
+    layout_phase_ok_abort D lo vs0 C C' q0 es qs qend
+      (INL g) (INL k) (OK post) (OK tpost)
 Proof
   strip_tac >>
   `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode` by
@@ -777,42 +817,6 @@ Proof
      simp[] >> disch_then (qspecl_then [`rv`, `rp`, `anns`, `P`] mp_tac) >>
      simp[] >> metis_tac[]) >>
   metis_tac[]
-QED
-*)
-Theorem layout_canonical_ordinary_nonterm_pending:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
-  EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\ (ctx_has_dalloca C ==>
-     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  es = MAP FST path /\ qs = MAP SND path /\
-  (!k. k < LENGTH path ==>
-    resolved_annotation_edge C k (EL k (q0::MAP SND path)) (FST (EL k path))
-      (EL (SUC k) (q0::MAP SND path))
-      (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
-      (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
-    q n i s j t (INL g) /\
-  layout_base_lookahead C q0 path q n i s /\ decoration_at fn i s q /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
-  (MEM i.inst_opcode [NOP; ALLOCA; ASSIGN; ADD; SUB; SHL; SHR; SAR; OFFSET;
-      CALLER; ADDRESS; CALLVALUE; GAS; SLOAD; TLOAD; BLOCKHASH; BLOBHASH; SSTORE; TSTORE; EQ; LT; GT; RETURNDATASIZE; ASSERT; ASSERT_UNREACHABLE; MSTORE; MSTORE8; BUMP; DALLOCA; PARAM; RETPC_PARAM; CODESIZE; DLOAD; INITIAL_FMP; BALANCE; SELFBALANCE; EXTCODESIZE; EXTCODEHASH] \/ context_read0_opcode i.inst_opcode \/
-    (clean_value_shape i /\ ~MEM i.inst_opcode [ADD; SUB; EQ; LT; GT])) /\
-  step_inst_base i s = OK post ==>
-  ?k tpost. step_inst_base j t = OK tpost /\
-    k.lop_pending /\ k.lop_cursor = SUC g.lop_cursor /\ k.lop_ids = g.lop_ids /\
-    resolved_annotation_update g.lop_config (EL g.lop_cursor es)
-      g.lop_ids g.lop_anns k.lop_anns /\
-    layout_phase_ok_abort D lo vs0 C C' q0 es qs qend
-      (INL g) (INL k) (OK post) (OK tpost)
-Proof
-  cheat
 QED
 
 Theorem layout_canonical_ordinary_nonterm_success_headroom_static:

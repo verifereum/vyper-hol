@@ -19,7 +19,9 @@ Theorem layout_canonical_invoke_witness:
     layout_aligned_entry D lo vs0 C C' q0 es qs qend a s t
 Proof
   simp[layout_canonical_ES_def, layout_canonical_step_witness_def] >>
-  strip_tac >> Cases_on `a`
+  reverse strip_tac
+  >- (drule_all decodeStopReachTheory.decode_abort_prefix_step >> simp[]) >>
+  Cases_on `a`
   >- (gvs[layout_canonical_block_witness_def, layout_paired_ordinary_def,
           concretize_positions_unchanged] >> metis_tac[]) >>
   gvs[layout_canonical_block_witness_def, layout_corridor_entry_def,

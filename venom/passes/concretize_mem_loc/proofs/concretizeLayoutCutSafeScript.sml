@@ -285,9 +285,21 @@ Proof
   simp[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]
 QED
 
+Theorem layout_active_nonwindow_not_decode_stop:
+  active_inst fn inst s /\
+  ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  ~decode_stop G tn fn s
+Proof
+  strip_tac >> strip_tac >>
+  mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+                  `inst` |-> `inst`, `s` |-> `s`] decodeStopReachTheory.decode_frame_window) >>
+  simp[]
+QED
+
 Theorem frame_reachable_access_while:
   frame_reachable vs0 C stk PG G tn fn inst s /\
-  ~decode_read_at fn inst s /\
+  ~decode_stop G tn fn s /\
   (source_memory_write_ranges inst s <> [] \/ source_memory_read_ranges inst s <> []) ==>
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s
@@ -305,20 +317,160 @@ Proof
     (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   drule decodeStopReachTheory.frame_reachable_until_decode >> strip_tac
-  >- (simp[] >> strip_tac >>
-      gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
-      `get_instruction bb s.vs_inst_idx = SOME inst` by
-        metis_tac[active_inst_selected_block] >>
-      Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
-      >- metis_tac[decodeAbortDefsTheory.decode_read_at_def] >>
-      qpat_x_assum `decode_abort_prefix_at _ _` mp_tac >>
-      gvs[get_instruction_def, decodeAbortDefsTheory.decode_abort_prefix_at_def,
-          rich_listTheory.DROP_CONS_EL] >>
-      simp[decodeAbortDefsTheory.pure_decode_run_def, decodeAbortDefsTheory.decode_fault_at_def]) >>
+  >- simp[] >>
   drule_all_then assume_tac active_inst_selected_block >>
   Cases_on `n` >>
   gvs[get_instruction_def, rich_listTheory.DROP_CONS_EL,
       decodeAbortDefsTheory.pure_decode_run_def, decodeAbortDefsTheory.decode_fault_at_def]
+QED
+
+Definition layout_decode_stop_config_def:
+  layout_decode_stop_config (JointConfig stk PG G tn fn inst s oms om hs h) <=>
+    decode_stop G tn fn s
+End
+
+Theorem layout_joint_before_decode:
+  !k. joint_trace vs0 C q0 es qs qend /\ k < LENGTH (q0::qs) /\
+      (!m. m < k ==> ~layout_decode_stop_config (EL m (q0::qs))) ==>
+      case EL k (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs0 C stk PG G tn fn inst s
+Proof
+  Induct
+  >- (simp[joint_trace_def, Once joint_initial_cases] >>
+      strip_tac >> gvs[] >> irule frame_reachable_while_entry >> metis_tac[]) >>
+  rpt strip_tac >>
+  `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
+  `k < LENGTH es` by fs[] >>
+  drule_all joint_trace_edge_at >> strip_tac >>
+  qpat_x_assum `_ ==> case _ of JointConfig _ _ _ _ _ _ _ _ _ _ _ => _` mp_tac >>
+  impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  qpat_x_assum `!m. _ ==> ~layout_decode_stop_config _` (qspec_then `k` mp_tac) >>
+  simp[] >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp[Once joint_transition_cases] >> rpt strip_tac >>
+  gvs[layout_decode_stop_config_def]
+  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+QED
+
+Triviality layout_decode_prefix_next:
+  joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev q' /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+  decode_abort_prefix_at bb s ==>
+  ?G' tn' inst' t om' h'.
+    q' = JointConfig stk PG G' tn' fn inst' t oms om' hs h' /\
+    decode_abort_prefix_at bb t /\
+    t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx
+Proof
+  simp[Once joint_transition_cases] >>
+  disch_then (CONJUNCTS_THEN2 strip_assume_tac strip_assume_tac) >> gvs[] >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    (irule active_inst_selected_block >> qexists_tac `fn` >>
+     asm_simp_tac std_ss [] >> metis_tac[]) >>
+  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
+  gvs[]
+  >~ [`F`] >- (drule venomRetPropsTheory.step_inst_IntRet_opcode >>
+      disch_then (strip_assume_tac o REWRITE_RULE [callLayoutDefsTheory.is_raw_return_opcode_def]) >>
+      gvs[is_terminator_def]) >>
+  qpat_assum `!fuel ctx t. step_inst fuel ctx inst s = OK t ==> _`
+    (qspecl_then [`fuel`, `C`, `s'`] mp_tac) >> simp[]
+QED
+
+Theorem layout_joint_after_decode:
+  !d. joint_trace vs0 C q0 es qs qend /\ m + d < LENGTH (q0::qs) /\
+    EL m (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+    decode_abort_prefix_at bb s ==>
+    ?G' tn' i' t om' h'.
+      EL (m + d) (q0::qs) = JointConfig stk PG G' tn' fn i' t oms om' hs h' /\
+      decode_abort_prefix_at bb t /\
+      t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx + d
+Proof
+  Induct >- (simp[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `m + d < LENGTH es` by
+    (fs[joint_trace_def] >> drule joint_chain_length >> simp[]) >>
+  `m + d < LENGTH (q0::qs)` by decide_tac >>
+  first_x_assum drule_all >> simp[] >> strip_tac >>
+  drule_all joint_trace_edge_at >> strip_tac >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp[arithmeticTheory.ADD_CLAUSES] >> strip_tac >>
+  `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+   (!b. MEM b fn.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
+     lookup_block t.vs_current_bb fn.fn_blocks = SOME b)` by metis_tac[] >>
+  drule_all layout_decode_prefix_next >> strip_tac >>
+  simp[arithmeticTheory.ADD_CLAUSES] >> metis_tac[]
+QED
+
+Triviality layout_decode_at_or_after_phis:
+  decode_abort_prefix_at bb s ==>
+  phi_prefix_length bb.bb_instructions <= s.vs_inst_idx
+Proof
+  strip_tac >> CCONTR_TAC >> fs[NOT_LESS_EQUAL] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (assume_tac (Q.SPEC `bb.bb_instructions` venomExecProofsTheory.phi_prefix_length_le) >>
+     decide_tac) >>
+  `get_instruction bb s.vs_inst_idx = SOME (EL s.vs_inst_idx bb.bb_instructions)` by
+    simp[get_instruction_def] >>
+  drule_all decodeStopReachTheory.decode_abort_window >>
+  simp[venomExecProofsTheory.phi_prefix_length_el_phi,
+    decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]
+QED
+
+Theorem layout_joint_decode_after_stop:
+  joint_trace vs0 C q0 es qs qend /\ n < LENGTH (q0::qs) /\
+  EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+  m < n /\ layout_decode_stop_config (EL m (q0::qs)) ==>
+  ?bb p. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+    decode_abort_prefix_at bb s /\ decode_abort_prefix_at bb p /\
+    p.vs_inst_idx < s.vs_inst_idx
+Proof
+  strip_tac >> Cases_on `EL m (q0::qs)` >>
+  fs[layout_decode_stop_config_def, decode_stop_def,
+      decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+  `m + (n - m) = n` by decide_tac >>
+  qpat_assum `m + (n - m) = n` (fn idx =>
+    drule_all (PURE_REWRITE_RULE [idx, LENGTH]
+      (Q.SPEC `n - m` layout_joint_after_decode))) >>
+  strip_tac >> gvs[] >>
+  qexists_tac `v` >> simp[] >> decide_tac
+QED
+
+Theorem layout_joint_nonwindow_history:
+  joint_trace vs0 C q0 es qs qend /\ n < LENGTH (q0::qs) /\
+  EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+  active_inst fn inst s /\ ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  !m. m < SUC n ==> ~layout_decode_stop_config (EL m (q0::qs))
+Proof
+  rpt strip_tac >>
+  `m < n \/ m = n` by decide_tac
+  >- (drule_all layout_joint_decode_after_stop >>
+      strip_tac >> drule_all active_inst_selected_block >> strip_tac >>
+      drule_all decodeStopReachTheory.decode_abort_window >> fs[]) >>
+  gvs[layout_decode_stop_config_def] >>
+  mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`] layout_active_nonwindow_not_decode_stop) >>
+  simp[]
+QED
+
+Theorem layout_joint_block_entry_before_decode:
+  joint_trace vs0 C q0 es qs qend /\ n < LENGTH (q0::qs) /\
+  EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx = phi_prefix_length bb.bb_instructions ==>
+  !m. m < n ==> ~layout_decode_stop_config (EL m (q0::qs))
+Proof
+  rpt strip_tac >> drule_all layout_joint_decode_after_stop >> strip_tac >>
+  gvs[] >> drule layout_decode_at_or_after_phis >> decide_tac
 QED
 
 Theorem layout_cut_safe_ptr_at:

@@ -139,8 +139,8 @@ Proof
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    (`~decode_read_at fn inst s` by
-       fs[joint_read_exempt_def, mem_check_exempt_def] >>
+    (`~decode_stop G tn fn s` by
+       fs[joint_read_exempt_def] >>
      `source_memory_write_ranges inst s <> [] \/ source_memory_read_ranges inst s <> []` by
        (spose_not_then assume_tac >> fs[]) >>
      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -153,7 +153,7 @@ Proof
     (drule resolved_config_current >> simp[] >> strip_tac >>
      drule resolved_frame_erasure >> strip_tac >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `~in_revert_forward fn s` by fs[joint_read_exempt_def, mem_check_exempt_def] >>
+  `~in_revert_forward fn s` by fs[joint_read_exempt_def] >>
   Q.SUBGOAL_THEN `(((w2n off+len <= lo \/ w2n s.vs_initial_fmp <= w2n off) /\
      (!u. ops.iao_ofst = Var u ==> FLOOKUP rv u = NONE)) \/
     (?u tok b sz. ops.iao_ofst = Var u /\ FLOOKUP rv u = SOME (tok,(b,sz)) /\
