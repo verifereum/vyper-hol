@@ -57,7 +57,7 @@ Proof
          `retpc_use_ok inst v` by metis_tac[opaque_use_ok_retpc_use, MEM] >>
          gvs[retpc_use_ok_def]) >>
      `MEM arg inst.inst_operands` by simp[MEM] >>
-     fs[taint_ok_def] >> metis_tac[]) >>
+     gvs[taint_ok_def] >> metis_tac[]) >>
   drule eval_operands_transport >>
   disch_then (qspecl_then [`t`, `\op x y. fmp_value_rel sm (op_prov G op) {} x y`] mp_tac) >>
   impl_tac
