@@ -4,7 +4,8 @@ Theory vyperPlaceWriteSoundness
 Ancestors
   list option pair finite_map alist vyperState vyperMisc vyperTyping
   vyperTypeInvariants vyperTypeExprSoundness vyperTypeStatePreservation vyperTypeEnv
-  vyperPlaceTyping vyperPlaceFrames vyperLookup vyperAssignPreservesType
+  vyperPlaceTyping vyperPlaceFrames vyperPlaceStatePreservation
+  vyperLookup vyperAssignPreservesType
   vyperImmutableMetadataFrame[ignore_grammar]
 
 Definition runtime_place_assignable_def:
@@ -98,7 +99,24 @@ Proof
   rpt gen_tac >> rename1 `mutable_place_path tv (sb::path)` >>
   Cases_on `sb`
   >- (rename1 `ValueSubscript key` >> Cases_on `key` >> Cases_on `tv` >>
-      simp[mutable_place_path_def] >> strip_tac >>
+      simp[mutable_place_path_def] >> strip_tac
+      >~ [`value_has_type (TupleTV tvs) a`]
+      >- (Cases_on `a` >> gvs[Once assign_subscripts_def, value_has_type_def] >>
+          rename1 `value_has_type (TupleTV tvs) (ArrayV av)` >>
+          `subscript_type (TupleTV tvs) (ValueSubscript (IntV i)) =
+             SOME (EL (Num i) tvs)` by simp[subscript_type_def] >>
+          Cases_on `array_index (TupleTV tvs) av i` >> gvs[] >>
+          rename1 `array_index (TupleTV tvs) av i = SOME child` >>
+          `value_has_type (EL (Num i) tvs) child /\
+           well_formed_type_value (EL (Num i) tvs)` by
+            metis_tac[array_index_type_metadata, subscript_type_well_formed] >>
+          qpat_x_assum `!tv a nv msg. _`
+            (qspecl_then [`EL (Num i) tvs`, `child`, `nv`, `msg`] mp_tac) >>
+          Cases_on `assign_subscripts (EL (Num i) tvs) child path (Replace nv)` >>
+          gvs[] >>
+          Cases_on `av` >>
+          gvs[value_has_type_def, vyperValueOperationTheory.array_set_index_def,
+              vyperValueOperationTheory.array_index_def, oEL_THM, AllCaseEqs()]) >>
       qmatch_goalsub_rename_tac
         `assign_subscripts (ArrayTV etv bd) a (ValueSubscript (IntV idx)::path)` >>
       `?arr. a = ArrayV arr` by (Cases_on `a` >> gvs[value_has_type_def]) >>
