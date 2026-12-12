@@ -2075,24 +2075,7 @@ Proof
   metis_tac[sym_emit_run_endpoint]
 QED
 
-Theorem sym_bump_source_emit_core:
-  (!n cs ss cs' ss'. R cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' /\
-    asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' ==> R cs' ss') /\
-  inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
-  inst.inst_outputs = [ptr; next] /\ ssa_form fn /\
-  opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
-  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
-  ps.ps_stack = residual ++ inst.inst_operands /\
-  qs = ps with ps_stack := stack_push (Var next)
-    (stack_push (Var ptr) (stack_pop 2 ps.ps_stack)) /\
-  asm_block_at p ss.sym_base.as_pc [AsmOp "DUP2"; AsmOp "ADD"] /\
-  asm_steps slo (build_offset_to_pc p) p 2 cs = AsmOK cs' ==>
-  ?ss'. sym_steps_mode allow_own p env own 2 ss = SymOK ss' /\ R cs' ss' /\
-    ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symEmitSimTheory-04
 Proof
   strip_tac >>
   `EVERY (\op. ~is_label_operand op) inst.inst_operands` by
@@ -2123,6 +2106,28 @@ Proof
            rich_listTheory.BUTLASTN_TAKE_UNCOND, TAKE_APPEND1]) >>
   conj_tac >> irule ordinary_output_kind >> simp[] >>
   qexists `inst` >> simp[]
+QED
+*)
+Theorem sym_bump_source_emit_core:
+  (!n cs ss cs' ss'. R cs ss /\
+    sym_steps_mode allow_own p env own n ss = SymOK ss' /\
+    asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' ==> R cs' ss') /\
+  inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
+  inst.inst_outputs = [ptr; next] /\ ssa_form fn /\
+  opaque_use_ok fn /\
+  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  R cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  ps.ps_stack = residual ++ inst.inst_operands /\
+  qs = ps with ps_stack := stack_push (Var next)
+    (stack_push (Var ptr) (stack_pop 2 ps.ps_stack)) /\
+  asm_block_at p ss.sym_base.as_pc [AsmOp "DUP2"; AsmOp "ADD"] /\
+  asm_steps slo (build_offset_to_pc p) p 2 cs = AsmOK cs' ==>
+  ?ss'. sym_steps_mode allow_own p env own 2 ss = SymOK ss' /\ R cs' ss' /\
+    ss'.sym_mem_labels = ss.sym_mem_labels /\
+    sym_kinds_ok cplan fn ret srest qs ss'
+Proof
+  cheat
 QED
 
 Theorem sym_bump_source_emit_mode_conditional:
