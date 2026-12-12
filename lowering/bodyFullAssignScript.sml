@@ -15382,8 +15382,8 @@ Proof
       (map_every assume_tac o CONJUNCTS)) body_assign_other_immutable_nonword_entry >>
   `~is_word_type (expr_type e)` by metis_tac[return_source_word_widens_eq] >>
   `~is_word_type (post_value_type cenv e)` by
-    (Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
-     >- (qpat_x_assum `?ty fid args drv. _` strip_assume_tac >>
+    (Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
+     >- (qpat_x_assum `?ty abstract fid args drv. _` strip_assume_tac >>
          fs[post_value_type_def, expr_type_def] >>
          metis_tac[valueCopyBytesTheory.is_bytestring_word_type]) >>
      metis_tac[post_value_type_not_int_call]) >>
