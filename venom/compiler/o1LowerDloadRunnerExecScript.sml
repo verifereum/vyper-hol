@@ -279,7 +279,6 @@ Resume ld_runner_exec_clause_events_fuel[abort]:
   simp[Once gas_events_block_def, gas_events_step_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_runner_exec_clause_events_fuel[ret]:
   rename1 `step_inst fuel C i s = IntRet ir se` >>
   `exec_block fuel C bb s = IntRet ir se` by simp[Once exec_block_def] >>
@@ -300,10 +299,6 @@ Resume ld_runner_exec_clause_events_fuel[ret]:
   `gas_events_block fuel C fn.fn_name bb s = []` by
     simp[Once gas_events_block_def, gas_events_step_def] >>
   fs[Abbr `RR`] >> metis_tac[]
-QED
-*)
-Resume ld_runner_exec_clause_events_fuel[ret]:
-  cheat
 QED
 
 Resume ld_runner_exec_clause_events_fuel[call_ok]:
