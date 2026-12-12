@@ -2,7 +2,7 @@
 Theory exprSimCapturedIndexRefs
 Ancestors
   exprSimWordArgs loweringPosts freshWrites fragGasOriginPtr gasOriginPtrLabels
-  venomState option list
+  venomState option list bodyPtrDefs exprSimMemDefs context
 
 Theorem refs_eval_operand_frame:
   (!x. MEM (Var x) refs ==> not_fresh_at sm x) /\
@@ -37,4 +37,18 @@ Proof
   irule refs_eval_operand_frame >> simp[] >> qexists_tac `sm` >>
   conj_tac >- metis_tac[wb_frame_vars] >>
   fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem subscript_select_ptr_refs:
+  (vv_store_bound cx ty lt ee raw
+     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
+   vv_store_bound cx ty lt ee raw (LocatedValue ann (mk_ptr dst loc)) s) /\
+  (ptr_vv_ok cx ty raw
+     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) ee G tn s <=>
+   ptr_vv_ok cx ty raw (LocatedValue ann (mk_ptr dst loc)) ee G tn s) /\
+  (vv_own ce cx ty sa sb ee raw
+     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
+   vv_own ce cx ty sa sb ee raw (LocatedValue ann (mk_ptr dst loc)) s)
+Proof
+  simp[vv_store_bound_def,ptr_vv_ok_def,vv_own_def,mk_ptr_def]
 QED

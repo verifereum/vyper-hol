@@ -7,7 +7,7 @@ Ancestors
   venomExecSemantics words rich_list list
   exprSimSubscriptArraySource exprSimSubscriptArraySuffix vyperArray
   overflowElimHelpers integer_word vyperState vyperValue finite_map
-  exprSimVVFrame exprSimSubscriptArrayFramed loweringPosts context
+  exprSimVVFrame exprSimCapturedIndexRefs exprSimSubscriptArrayFramed loweringPosts context
   typedCopyLayoutPtr bodyPtrDefs bodyPtrBopHashFootprint exprSimCopy
   valueEncoding vyperLookupStorage vyperAssignPreservesType vyperTyping
   valueTypingMemoryProps exprSimMemDefs exprSimProps loweringStateRelDefs
@@ -380,21 +380,6 @@ Proof
   simp[EVERY_MEM] >> metis_tac[]
 QED
 
-(* These judgments inspect the address and location, not the references. *)
-Theorem fixed_select_ptr_refs[local]:
-  (vv_store_bound cx ty lt ee raw
-     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
-   vv_store_bound cx ty lt ee raw (LocatedValue ann (mk_ptr dst loc)) s) /\
-  (ptr_vv_ok cx ty raw
-     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) ee G tn s <=>
-   ptr_vv_ok cx ty raw (LocatedValue ann (mk_ptr dst loc)) ee G tn s) /\
-  (vv_own ce cx ty sa sb ee raw
-     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
-   vv_own ce cx ty sa sb ee raw (LocatedValue ann (mk_ptr dst loc)) s)
-Proof
-  simp[vv_store_bound_def,ptr_vv_ok_def,vv_own_def,mk_ptr_def]
-QED
-
 (* Selection uses the fixed array representation at fin, after all index
    effects. The prefix facts are restricted to the same source trace. *)
 Theorem subscript_fixed_memory_select_full_refs:
@@ -583,7 +568,7 @@ Proof
       qexists `child` >>
       qpat_assum `select_result _ _ _ _ _ = (INL child,fin)` SUBST1_TAC >>
       rewrite_tac[pairTheory.FST,expr_type_def,exprLoweringTheory.lowered_value_type_def,
-                  fixed_select_ptr_refs] >>
+                  subscript_select_ptr_refs] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       simp[mk_ptr_def,vv_location_def,IgnAsm `i = _`] >>
       gen_tac >> strip_tac >>

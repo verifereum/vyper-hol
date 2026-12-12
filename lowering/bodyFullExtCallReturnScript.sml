@@ -9,6 +9,7 @@ Ancestors
   extcallReturnDefaultControlJoint extcallReturnInterface
   exprExtReturnDecodeMetadata exprExtReturnDecodeCoherence
   bodyFullAllocaFresh fragGasEmitCtrl exprSimBopRestWordIterate
+  exprSimVVFrame[qualified,ignore_grammar]
   exprSimExtCallCase exprSimWordArgs exprSafeOperand abiCallerAllocation
   abiCallerLocalScratch stateRelProj freshWrites allocaHistory fragGasOriginPtr
   abiValidAllocatedContract abiMalformedRecursiveInterface abiReturnPrefixTransport
@@ -762,7 +763,7 @@ Resume extcall_return_full[success_post]:
       qpat_x_assum `zf = z \/ _` (DISJ_CASES_THEN2 SUBST1_TAC strip_assume_tac)
       >- simp[] >>
       qpat_x_assum `zf = jump_to _ z` SUBST1_TAC >>
-      conj_tac >- simp[rest_word_vv_post_jump] >>
+      conj_tac >- simp[exprSimVVFrameTheory.rest_word_vv_post_jump] >>
       conj_tac >-
         (let val defs = [vv_store_bound_def,eval_operand_def,lookup_var_def,jump_to_def]
          in SIMP_TAC (srw_ss()) defs >>

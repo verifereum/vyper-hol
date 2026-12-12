@@ -984,7 +984,7 @@ Proof
                         else LocatedValue t (mk_ptr (Var rv) LocMemory)` >>
   `vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv bare p` by
     (simp[Abbr `p`, Abbr `bare`] >>
-     irule (SRULE [exprSimIfExpTheory.ifexp_vv_post_jump]
+     irule (SRULE [exprSimVVFrameTheory.rest_word_vv_post_jump]
        exprSimIfExpTheory.ifexp_root_finish_post) >>
      simp[] >> conj_tac >- metis_tac[] >>
      qexistsl_tac [`cop`,`e`,`es1`,`lbl`,`op`,`s1`,`sc`,`sd`,`tt`,`v1`] >>
@@ -998,9 +998,9 @@ Proof
   `vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv
      (if is_word_type t then StackValue t (Var rv)
       else LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) z` by
-    (simp[Abbr `z`, exprSimIfExpTheory.ifexp_vv_post_jump] >>
+    (simp[Abbr `z`, exprSimVVFrameTheory.rest_word_vv_post_jump] >>
      Cases_on `is_word_type t` >> Cases_on `sel` >>
-     fs[Abbr `bare`, exprSimIfExpTheory.ifexp_vv_post_jump] >>
+     fs[Abbr `bare`, exprSimVVFrameTheory.rest_word_vv_post_jump] >>
      irule exprSimVVFrameTheory.vv_post_mk_ptr_refs >> simp[]) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp z)` by
     (qpat_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ z`

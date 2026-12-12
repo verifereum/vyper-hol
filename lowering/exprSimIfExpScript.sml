@@ -23,6 +23,7 @@ Ancestors
   exprBopSimProps
   exprSimUnwrapProps exprSimMemorySource
   exprSimProps
+  abiDecoderLoopRegisters[qualified,ignore_grammar] blockPrefixEquiv[qualified,ignore_grammar]
   exprSimDefs exprSimVVFrame exprSimSource exprSimHypsDefs
   stmtSimProps gasContext gasOutcome gasSummary gasSummaryCompose gasExemptCert
   fragGasPath fragGasMode fragGasSeq vyperStatePreservation
@@ -279,24 +280,6 @@ Proof
   qexists_tac `len` >> simp[] >> decide_tac
 QED
 
-Theorem ifexp_vv_own_alloc_frame[local]:
-  vv_own cenv cx ty sa sb es raw vv s /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-               FLOOKUP q.vs_allocas aid = SOME entry) /\
-  eval_operand (vv_operand vv) q = eval_operand (vv_operand vv) s /\
-  (!n b sz. local_region cenv es.scopes q n b sz <=>
-            local_region cenv es.scopes s n b sz) /\
-  sb.cs_next_id <= sm.cs_next_id ==>
-  vv_own cenv cx ty sa sm es raw vv q
-Proof
-  Cases_on `vv` >>
-  simp[vv_own_def, vv_operand_def, expr_val_own_def] >>
-  rpt strip_tac >> gvs[]
-  >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-        disj1_tac >> qexistsl_tac [`aid`, `b`, `sz`] >> simp[] >>
-        metis_tac[])
-QED
-
 Theorem ifexp_alloc_local_regions[local]:
   !ctx func cenv cx es sa s q.
     stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv sa /\
@@ -529,7 +512,7 @@ Proof
      fs[vv_post_def] >> decide_tac) >>
   `post_value_type cenv e <> expr_type e ==>
    vv_own cenv cx (post_value_type cenv e) origin sm es' raw vv t` by
-    (strip_tac >> irule ifexp_vv_own_alloc_frame >>
+    (strip_tac >> irule vv_own_alloc_mono_frame >>
      qexistsl_tac [`s`, `sa`] >> fs[vv_post_def] >> decide_tac) >>
   `vv_place_ptr cenv cx es' t raw vv` by
     (irule vv_place_ptr_vars_frame >> qexists_tac `s` >>
@@ -1794,12 +1777,6 @@ Proof
   metis_tac[freshWritesTheory.not_fresh_at_mono]
 QED
 
-Theorem ifexp_merge_update_defined[local]:
-  IS_SOME (eval_operand op u) ==> IS_SOME (eval_operand op (update_var x w u))
-Proof
-  rw[slot_copy_operand_update]
-QED
-
 Theorem ifexp_else_emit_fields[local]:
   sm = SND (emit_op ASSIGN [b] sa) ==>
   sm.cs_current_bb = sa.cs_current_bb /\
@@ -1845,7 +1822,7 @@ Proof
   qabbrev_tac `um = update_var x w u` >>
   `EVERY (\op. IS_SOME (eval_operand op um)) ts` by
     (simp[Abbr `um`, EVERY_MEM] >> fs[EVERY_MEM] >>
-     metis_tac[ifexp_merge_update_defined]) >>
+     metis_tac[eval_operand_defined_update_var]) >>
   first_x_assum (qspecl_then [`ts`, `sm`, `vs`, `sb`, `um`] mp_tac) >>
   simp[] >> strip_tac >>
   `sm.cs_current_bb = sa.cs_current_bb /\
@@ -1885,7 +1862,7 @@ Proof
   conj_tac
   >- (rpt strip_tac >>
       qpat_assum `!p. IS_SOME (eval_operand p um) ==> _` irule >>
-      simp[Abbr `um`, ifexp_merge_update_defined]) >>
+      simp[Abbr `um`, eval_operand_defined_update_var]) >>
   `merged_refs (a::rs) (SOME x::vs) = Var x :: merged_refs rs vs` by simp[merged_refs_def] >>
   simp[] >>
   qpat_assum `!p. IS_SOME (eval_operand p um) ==> _` irule >>
@@ -1947,7 +1924,7 @@ Proof
   qabbrev_tac `um = update_var x w u` >>
   `EVERY (\op. IS_SOME (eval_operand op um)) rs` by
     (simp[Abbr `um`, EVERY_MEM] >> fs[EVERY_MEM] >>
-     metis_tac[ifexp_merge_update_defined]) >>
+     metis_tac[eval_operand_defined_update_var]) >>
   first_x_assum (qspecl_then [`rs`,`sm`,`sb`,`protect`,`um`] mp_tac) >>
   simp[] >> strip_tac >>
   drule emit_inst_extends >> strip_tac >>
@@ -1973,7 +1950,7 @@ Proof
   conj_tac
   >- (rpt strip_tac >>
       qpat_assum `!p. IS_SOME (eval_operand p um) ==> _` irule >>
-      simp[Abbr `um`, ifexp_merge_update_defined]) >>
+      simp[Abbr `um`, eval_operand_defined_update_var]) >>
   `merged_refs (a::rs) (SOME x::vs) = Var x :: merged_refs rs vs` by simp[merged_refs_def] >>
   simp[] >>
   qpat_assum `!p. IS_SOME (eval_operand p um) ==> _` irule >>
@@ -3088,18 +3065,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem ifexp_jump_operand[local,simp]:
-  eval_operand op (jump_to lbl s) = eval_operand op s
-Proof
-  Cases_on `op` >> simp[eval_operand_def, lookup_var_def, jump_to_def]
-QED
-
-Theorem ifexp_jump_after_index[local,simp]:
-  jump_to lbl (s with vs_inst_idx := k) = jump_to lbl s
-Proof
-  simp[jump_to_def]
-QED
-
 Theorem ifexp_emitted_jump_path[local]:
   emit_inst JMP [Label lbl] [] sa = ((),sb) /\ fn_has_code sa sb func /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
@@ -3138,7 +3103,7 @@ Proof
      (OK (jump_to xl (q with vs_inst_idx := LENGTH sjmp.cs_current_insts)))` by
     (irule ifexp_emitted_jump_path >> simp[] >> qexistsl_tac [`sjmp`,`sz`] >> simp[]) >>
   qexists_tac `q` >> simp[] >> irule ifexp_zero_paths_then >>
-  goal_assum (drule_at Any) >> fs[ifexp_jump_after_index]
+  goal_assum (drule_at Any) >> fs[blockPrefixEquivTheory.jump_to_set_inst_idx]
 QED
 
 Theorem ifexp_root_then_path[local]:
@@ -3163,7 +3128,7 @@ Proof
   `~(jump_to tx p).vs_halted /\ (jump_to tx p).vs_current_bb = sm.cs_current_bb /\
    (jump_to tx p).vs_inst_idx = LENGTH sm.cs_current_insts /\
    EVERY (\op. IS_SOME (eval_operand op (jump_to tx p))) rs` by
-    (simp[] >> simp[jump_to_def]) >>
+    simp[abiDecoderLoopRegistersTheory.abi_decoder_operand_jump, jump_to_def] >>
   drule_all ifexp_then_merge_run >>
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   `q.vs_current_bb = tx /\ ~q.vs_halted` by
@@ -3173,7 +3138,7 @@ Proof
   `gas_path ctx func (q with vs_inst_idx := LENGTH sm'.cs_current_insts) 0
      (OK (jump_to xl q))` by
     (`jump_to xl q = jump_to xl (q with vs_inst_idx := LENGTH sm'.cs_current_insts)`
-       by simp[] >> pop_assum SUBST1_TAC >>
+       by simp[blockPrefixEquivTheory.jump_to_set_inst_idx] >> pop_assum SUBST1_TAC >>
      irule ifexp_emitted_jump_path >> simp[] >> qexistsl_tac [`sm'`,`sm''`] >> simp[]) >>
   (* Factor out the merge's variable update without dropping the actual jump. *)
   qabbrev_tac `r = p with vs_vars := q.vs_vars` >>
@@ -3188,7 +3153,7 @@ Proof
   conj_tac
   >- (qpat_x_assum `q = jump_to tx r` kall_tac >> simp[Abbr `r`]) >>
   qpat_x_assum `q = jump_to tx r` SUBST_ALL_TAC >>
-  fs[ifexp_jump_operand, EVERY_MEM]
+  fs[abiDecoderLoopRegistersTheory.abi_decoder_operand_jump, EVERY_MEM]
 QED
 
 (* The post can be framed at q using only its variable changes. The path
@@ -3228,7 +3193,7 @@ Proof
     (simp[Abbr `p`, EVERY_MEM] >> rpt strip_tac >>
      `!r. eval_operand r (s with vs_inst_idx := k) = eval_operand r s` by
        (Cases >> simp[eval_operand_def, lookup_var_def]) >>
-     fs[EVERY_MEM] >> metis_tac[ifexp_merge_update_defined]) >>
+     fs[EVERY_MEM] >> metis_tac[eval_operand_defined_update_var]) >>
   `?r. gas_path ctx func p 0
         (OK (jump_to xl (if sel /\ ~is_word_type t then jump_to tx r else r))) /\
        (r with vs_vars := p.vs_vars) = p /\
@@ -3249,20 +3214,6 @@ Proof
   qexists_tac `r` >> reverse conj_tac
   >- fs[Abbr `p`, update_var_def, lookup_var_def] >>
   irule ifexp_zero_paths_then >> goal_assum (drule_at Any) >> simp[]
-QED
-
-Theorem ifexp_vv_post_jump:
-  vv_post H ctx func cenv cx e es sa sb s0 ee tv vv (jump_to lbl s) <=>
-  vv_post H ctx func cenv cx e es sa sb s0 ee tv vv s
-Proof
-  `!op. eval_operand op (jump_to lbl s) = eval_operand op s` by simp[ifexp_jump_operand] >>
-  Cases_on `vv` >>
-  simp[vv_post_def, stmt_state_rel_jump_to, vv_holds_def, vv_at_def, vv_own_def,
-       expr_val_rel_def, expr_val_at_def, expr_val_own_def, lookup_var_def,
-       local_region_def, storage_holds_def, immutable_holds_def,
-       contract_storage_def, contract_transient_def, locals_kept_def, popped_kept_def,
-       pure_frame_def, jump_to_def, vv_place_ptr_def] >>
-  BasicProvers.every_case_tac >> simp[lookup_var_def, ifexp_jump_operand, GSYM jump_to_def]
 QED
 
 Theorem ifexp_root_merge_post:
@@ -3354,7 +3305,7 @@ Proof
                       else LocatedValue t (mk_ptr (Var rv) LocMemory)` >>
   `vv_post H1 ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv bare p` by
     (simp[Abbr `bare`, Abbr `p`] >>
-     irule (SIMP_RULE (srw_ss()) [ifexp_vv_post_jump, ifexp_vv_post_inst_idx]
+     irule (SIMP_RULE (srw_ss()) [rest_word_vv_post_jump, ifexp_vv_post_inst_idx]
        ifexp_root_finish_post) >> simp[] >>
      qexistsl_tac [`cop`,`e`,`es1`,`lbl`,`op`,`s1`,`sc`,`sd`,`tt`,`v1`] >>
      gvs[loweringPostsTheory.expr_has_effect_thm]) >>
@@ -3364,10 +3315,10 @@ Proof
      qexistsl_tac [`p`,`rv`,`sy`] >> Cases_on `is_word_type t` >>
      fs[Abbr `p`, Abbr `bare`, vv_operand_def, mk_ptr_def, update_var_def, lookup_var_def]) >>
   `vv_post H1 ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv bare z` by
-    (Cases_on `sel /\ ~is_word_type t` >> simp[Abbr `z`, ifexp_vv_post_jump]) >>
+    (Cases_on `sel /\ ~is_word_type t` >> simp[Abbr `z`, rest_word_vv_post_jump]) >>
   Cases_on `is_word_type t` >> fs[Abbr `bare`] >>
   irule vv_post_mk_ptr_refs >> simp[] >>
-  Cases_on `sel` >> fs[Abbr `z`, ifexp_jump_operand, EVERY_MEM]
+  Cases_on `sel` >> fs[Abbr `z`, abiDecoderLoopRegistersTheory.abi_decoder_operand_jump, EVERY_MEM]
 QED
 
 Theorem ifexp_selected_pad_refs_defined:

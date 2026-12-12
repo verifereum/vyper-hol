@@ -252,7 +252,7 @@ Proof
   simp[update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
-Theorem eval_operand_defined_update_var[local]:
+Theorem eval_operand_defined_update_var:
   IS_SOME (eval_operand op s) ==>
   IS_SOME (eval_operand op (update_var x v s))
 Proof
@@ -336,4 +336,25 @@ Proof
     (irule vv_place_ptr_vars_frame >> qexists_tac `s` >> simp[] >>
      first_assum ACCEPT_TAC) >>
   simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
+QED
+
+Theorem rest_word_vv_post_jump:
+  vv_post H ctx func cenv cx e es sa sb s0 es' tv vv (jump_to lbl s) <=>
+  vv_post H ctx func cenv cx e es sa sb s0 es' tv vv s
+Proof
+  `!op. eval_operand op (jump_to lbl s) = eval_operand op s` by
+    (Cases >> simp[venomStateTheory.eval_operand_def,
+                   venomStateTheory.lookup_var_def, venomStateTheory.jump_to_def]) >>
+  Cases_on `vv` >>
+  simp[loweringPostsTheory.vv_post_def,
+       loweringPostsTheory.vv_place_ptr_def,
+       exprLoweringPropsTheory.stmt_state_rel_jump_to,
+       loweringPostsTheory.vv_holds_def, loweringPostsTheory.vv_at_def,
+       loweringPostsTheory.vv_own_def, loweringPostsTheory.expr_val_own_def,
+       loweringPostsTheory.expr_val_rel_def, loweringPostsTheory.expr_val_at_def,
+       venomStateTheory.lookup_var_def, loweringStateRelDefsTheory.local_region_def,
+       loweringPostsTheory.storage_holds_def, loweringPostsTheory.immutable_holds_def,
+       venomStateTheory.contract_storage_def, venomStateTheory.contract_transient_def,
+       venomStateTheory.jump_to_def, venomStateTheory.eval_operand_def,
+       loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def, loweringPostsTheory.pure_frame_def]
 QED

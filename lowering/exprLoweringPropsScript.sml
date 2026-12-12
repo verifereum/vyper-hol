@@ -1626,6 +1626,12 @@ Proof
   simp[ci_mono_def, cs_extends_refl]
 QED
 
+Theorem ci_mono_result_state:
+  f a = (x,b) ==> ci_mono a (SND (f a)) ==> ci_mono a b
+Proof
+  simp[]
+QED
+
 Theorem ci_mono_trans:
   ci_mono a b ∧ ci_mono b c ⇒ ci_mono a c
 Proof

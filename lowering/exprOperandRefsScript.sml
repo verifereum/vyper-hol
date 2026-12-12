@@ -21,14 +21,8 @@ Proof
   simp[ci_mono_def] >> metis_tac[compiler_refs_counter_mono]
 QED
 
-Theorem compiler_step_mono[local]:
-  m s = (a,t) ==> ci_mono s (SND (m s)) ==> ci_mono s t
-Proof
-  simp[]
-QED
-
 val pair_mono_tac = fn pat => fn rules =>
-  qpat_assum pat (mp_tac o MATCH_MP compiler_step_mono) >>
+  qpat_assum pat (mp_tac o MATCH_MP ci_mono_result_state) >>
   (impl_tac >- simp rules) >> disch_tac;
 
 Theorem compiler_plain_result_refs[local,simp]:
@@ -97,7 +91,7 @@ Proof
   simp[compile_attribute_def, LET_THM, comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[] >>
   irule compiler_refs_mono >> goal_assum (drule_at Any) >>
-  metis_tac[compiler_step_mono, ci_mono_emit_op]
+  metis_tac[ci_mono_result_state, ci_mono_emit_op]
 QED
 
 Theorem compiler_snapshot_refs[local]:
@@ -162,7 +156,7 @@ Proof
    (!x. vv_operand b = Var x ==> not_fresh_at sm x)` by
     (qpat_assum `(if _ then _ else _) s0 = _` mp_tac >>
      IF_CASES_TAC >> simp[comp_return_def] >> strip_tac >> gvs[] >>
-     metis_tac[compiler_ci_mono_reserved, compiler_step_mono,
+     metis_tac[compiler_ci_mono_reserved, ci_mono_result_state,
                compiler_snapshot_refs, compiler_snapshot_operand,
                ci_mono_compile_snapshot_vv, EVERY_DEF]) >>
   `!s op t. lower_value f ce ty idx s = (op,t) /\ local_ptrs_reserved ce s ==>
@@ -178,10 +172,10 @@ Proof
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[]
   >~ [`compile_tuple_subscript _ _ sm = _`] >-
     (irule compiler_refs_mono >> goal_assum (drule_at Any) >>
-     metis_tac[compiler_step_mono, ci_mono_emit_op, compile_tuple_subscript_def])
+     metis_tac[ci_mono_result_state, ci_mono_emit_op, compile_tuple_subscript_def])
   >~ [`compile_tuple_subscript _ _ sm = _`] >-
     (irule compiler_refs_mono >> goal_assum (drule_at Any) >>
-     metis_tac[compiler_step_mono, ci_mono_emit_op, compile_tuple_subscript_def]) >>
+     metis_tac[ci_mono_result_state, ci_mono_emit_op, compile_tuple_subscript_def]) >>
   rename1 `lower_value _ _ _ _ sm = (io,si)` >>
   pair_mono_tac `lower_value _ _ _ _ sm = _` [] >>
   `!x. io = Var x ==> not_fresh_at si x` by metis_tac[] >>

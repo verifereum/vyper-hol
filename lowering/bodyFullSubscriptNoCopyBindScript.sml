@@ -47,20 +47,6 @@ Proof
   rw[expr_post_def, expr_val_rel_def] >> simp[]
 QED
 
-(* Only vv_post needs a new proof when the pointer references change. *)
-Theorem nocopy_select_ptr_refs[local]:
-  (vv_store_bound cx ty lt ee raw
-     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
-   vv_store_bound cx ty lt ee raw (LocatedValue ann (mk_ptr dst loc)) s) /\
-  (ptr_vv_ok cx ty raw (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) ee G tn s <=>
-   ptr_vv_ok cx ty raw (LocatedValue ann (mk_ptr dst loc)) ee G tn s) /\
-  (vv_own ce cx ty sa sb ee raw
-     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
-   vv_own ce cx ty sa sb ee raw (LocatedValue ann (mk_ptr dst loc)) s)
-Proof
-  simp[vv_store_bound_def, ptr_vv_ok_def, vv_own_def, contextTheory.mk_ptr_def]
-QED
-
 Theorem subscript_nocopy_bind_full:
   !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es et bd.
     (!s raw t. eval_expr cx e1 s = (INL raw,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
@@ -468,7 +454,7 @@ Resume subscript_nocopy_bind_full[other_selection]:
     (strip_tac >> irule gas_origin_ptr_path_defined_operands >>
      qpat_assum `gas_origin_ptr_path _ (it,Gi,tni) smarks _` (irule_at Any) >> simp[]) >>
   rename1 `res = INL selected` >> qexists_tac `selected` >>
-  simp[nocopy_select_ptr_refs, contextTheory.vv_location_def, contextTheory.vv_operand_def] >>
+  simp[subscript_select_ptr_refs, contextTheory.vv_location_def, contextTheory.vv_operand_def] >>
   conj_tac >- (irule vv_post_mk_ptr_refs >> simp[]) >>
   qpat_assum `cenv.ce_is_ctor /\ vv_location (LocatedValue ann (mk_ptr dst loc)) = SOME LocCode ==> _`
     (ACCEPT_TAC o SRULE [contextTheory.vv_location_def, contextTheory.vv_operand_def])
