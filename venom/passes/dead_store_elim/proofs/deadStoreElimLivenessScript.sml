@@ -8,13 +8,14 @@ Ancestors
    a complete overwrite. Reads at the current index precede its clobber. *)
 Definition dse_suffix_dead_def:
   dse_suffix_dead cfg aliases bp loc space fn bb idx <=>
+    let dfg = dfg_build_function fn in
     (!j. idx <= j /\ j < LENGTH bb.bb_instructions /\
          (!k. idx <= k /\ k < j ==>
-              ~dse_inst_clobbers bp space loc (EL k bb.bb_instructions)) ==>
-         ~dse_inst_reads_alias aliases bp space loc
+              ~dse_inst_clobbers dfg bp space loc (EL k bb.bb_instructions)) ==>
+         ~dse_inst_reads_alias dfg aliases bp space loc
             (EL j bb.bb_instructions)) /\
     ((!k. idx <= k /\ k < LENGTH bb.bb_instructions ==>
-          ~dse_inst_clobbers bp space loc (EL k bb.bb_instructions)) ==>
+          ~dse_inst_clobbers dfg bp space loc (EL k bb.bb_instructions)) ==>
      !succ target. MEM succ (cfg_succs_of cfg bb.bb_label) /\
        RTC (\a b. MEM b (cfg_succs_of cfg a) /\
             block_no_full_clobber bp space loc fn a) succ target ==>

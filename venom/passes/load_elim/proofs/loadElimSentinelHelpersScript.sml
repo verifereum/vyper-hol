@@ -105,7 +105,8 @@ QED
 (* Finite access support, including unresolved offsets. *)
 Definition le_access_ids_def:
   le_access_ids bp fn =
-    MAP (\ops. case (bp_segment_from_ops bp ops).ml_alloca of
+    let dfg = dfg_build_function fn in
+    MAP (\ops. case (bp_segment_from_ops dfg bp ops).ml_alloca of
                  NONE => 0 | SOME (Allocation a) => a)
       (FLAT (MAP (\inst. OPTION_TO_LIST (mem_write_ops inst) ++
                          OPTION_TO_LIST (mem_read_ops inst)) (fn_insts fn)))
