@@ -2295,6 +2295,82 @@ Proof
   fs[local_ptrs_reserved_def] >> metis_tac[]
 QED
 
+Theorem ifexp_arm_unwrap_vv_at_with_refs[local]:
+  !ctx func ce cx e es sa sm sb s0 ee raw vv op v s st0 tr H0.
+  post_value_type ce e = expr_type e /\
+  unwrap_value ce vv sm = (op,sb) /\ ~is_word_type (expr_type e) /\
+  read_result cx raw ee = (INL v,ee) /\
+  (!H. valid_horizon cx st0 H tr ==>
+     vv_post H ctx func ce cx e es sa sm s0 ee raw vv s) /\
+  valid_horizon cx st0 H0 tr /\
+  local_ptrs_reserved ce sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!tvt. evaluate_type (get_tenv cx) (expr_type e) = SOME tvt /\
+      ~is_word_type (expr_type e) ==>
+      type_memory_bytes ce (expr_type e) = type_memory_size tvt /\
+      type_memory_size tvt < 2 ** 64) /\
+  ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
+  ?q. gas_path ctx func s 0 (OK q) /\
+    (!H. valid_horizon cx st0 H tr ==>
+       expr_post H ctx func ce cx e es sa sb s0 ee v op q) /\
+    q.vs_current_bb = sb.cs_current_bb /\
+    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (!tv. (tv = raw \/ tv = Value v) ==>
+      vv_at ce cx (expr_type e) sa sb ee tv
+        (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q) /\
+    (!id path. raw = PlaceR (MemoryPlace id path) ==>
+      vv_place_ptr ce cx ee q raw
+        (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+    EVERY (\r. IS_SOME (eval_operand r q)) (memory_refs vv)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `!H. valid_horizon cx st0 H tr ==>
+     vv_post H ctx func ce cx e es sa sm s0 ee (Value v) vv s` by
+    (rpt strip_tac >> HZ_TAC `H` >> drule_all vv_post_read_result >> simp[]) >>
+  Cases_on `?t p. vv = LocatedValue t p /\ p.ptr_location = LocMemory`
+  >- (gvs[] >>
+      `~is_word_type t` by
+        (HZX_TAC `H0` >> gvs[vv_post_def, vv_holds_def] >>
+         metis_tac[valueCopyBytesTheory.is_bytestring_word_type]) >>
+      gvs[unwrap_value_def, comp_return_def] >>
+      `EVERY (\r. IS_SOME (eval_operand r s)) (memory_refs (LocatedValue t p))` by
+        (HZX_TAC `H0` >>
+         gvs[vv_post_def, vv_at_def, contextTheory.memory_refs_def,
+             contextTheory.vv_location_def, contextTheory.vv_refs_def]) >>
+      qexists_tac `s` >> simp[cj 1 gas_path_rules] >>
+      conj_tac >- (rpt strip_tac >> HZ_TAC `H` >>
+                   irule expr_post_of_vv_post_memory >> simp[] >>
+                   qexists_tac `t` >> simp[]) >>
+      reverse conj_tac
+      >- (rpt strip_tac >> irule ifexp_place_ptr_mem_ptr >>
+          simp[] >> qexists_tac `t` >> HZX_TAC `H0` >> gvs[vv_post_def]) >>
+      rpt strip_tac >> irule ifexp_vv_at_conditional >>
+      qexistsl_tac [`raw`, `v`] >> simp[] >>
+      HZX_TAC `H0` >>
+      qpat_x_assum `vv_post H0 _ _ _ _ _ _ _ _ _ _ raw _ _` mp_tac >>
+      simp[vv_post_def] >> strip_tac >>
+      qpat_x_assum `vv_at _ _ _ _ _ _ raw _ _` mp_tac >>
+      gvs[vv_at_def, contextTheory.mk_ptr_def]) >>
+  `memory_refs vv = []` by
+    (Cases_on `vv` >> gvs[contextTheory.memory_refs_def,
+                         contextTheory.vv_location_def]) >>
+  `!id path. raw <> PlaceR (MemoryPlace id path)` by
+    (HZX_TAC `H0` >>
+     qpat_x_assum `vv_post H0 _ _ _ _ _ _ _ _ _ _ raw _ _` mp_tac >>
+     Cases_on `vv` >> gvs[vv_post_def, vv_at_def]) >>
+  qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`, `ee`,
+               `v`, `vv`, `op`, `s`, `st0`, `tr`, `H0`] mp_tac
+    unwrap_value_path_horizons >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[]) >> strip_tac >>
+  qexists_tac `u` >> simp[] >> rpt strip_tac >>
+  irule ifexp_vv_at_of_val_at >> HZX_TAC `H0` >>
+  gvs[read_result_def, return_def] >>
+  gvs[expr_post_def]
+QED
+
 Theorem ifexp_arm_unwrap_vv_at[local]:
   !ctx func ce cx e es sa sm sb s0 ee raw vv op v s st0 tr H0.
   post_value_type ce e = expr_type e /\
@@ -2326,41 +2402,98 @@ Theorem ifexp_arm_unwrap_vv_at[local]:
         (LocatedValue (expr_type e) (mk_ptr op LocMemory)))
 Proof
   rpt gen_tac >> strip_tac >>
-  `!H. valid_horizon cx st0 H tr ==>
-     vv_post H ctx func ce cx e es sa sm s0 ee (Value v) vv s` by
-    (rpt strip_tac >> HZ_TAC `H` >> drule_all vv_post_read_result >> simp[]) >>
-  Cases_on `?t p. vv = LocatedValue t p /\ p.ptr_location = LocMemory`
-  >- (gvs[] >>
-      `~is_word_type t` by
-        (HZX_TAC `H0` >> gvs[vv_post_def, vv_holds_def] >>
-         metis_tac[valueCopyBytesTheory.is_bytestring_word_type]) >>
-      gvs[unwrap_value_def, comp_return_def] >>
-      qexists_tac `s` >> simp[cj 1 gas_path_rules] >>
-      conj_tac >- (rpt strip_tac >> HZ_TAC `H` >>
-                   irule expr_post_of_vv_post_memory >> simp[] >>
-                   qexists_tac `t` >> simp[]) >>
-      reverse conj_tac
-      >- (rpt strip_tac >> irule ifexp_place_ptr_mem_ptr >>
-          simp[] >> qexists_tac `t` >> HZX_TAC `H0` >> gvs[vv_post_def]) >>
-      rpt strip_tac >> irule ifexp_vv_at_conditional >>
-      qexistsl_tac [`raw`, `v`] >> simp[] >>
-      HZX_TAC `H0` >>
-      qpat_x_assum `vv_post H0 _ _ _ _ _ _ _ _ _ _ raw _ _` mp_tac >>
-      simp[vv_post_def] >> strip_tac >>
-      qpat_x_assum `vv_at _ _ _ _ _ _ raw _ _` mp_tac >>
-      gvs[vv_at_def, contextTheory.mk_ptr_def]) >>
-  `!id path. raw <> PlaceR (MemoryPlace id path)` by
-    (HZX_TAC `H0` >>
-     qpat_x_assum `vv_post H0 _ _ _ _ _ _ _ _ _ _ raw _ _` mp_tac >>
-     Cases_on `vv` >> gvs[vv_post_def, vv_at_def]) >>
-  qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`, `ee`,
-               `v`, `vv`, `op`, `s`, `st0`, `tr`, `H0`] mp_tac
-    unwrap_value_path_horizons >>
-  impl_tac >- (asm_rewrite_tac[] >> simp[]) >> strip_tac >>
-  qexists_tac `u` >> simp[] >> rpt strip_tac >>
-  irule ifexp_vv_at_of_val_at >> HZX_TAC `H0` >>
-  gvs[read_result_def, return_def] >>
-  gvs[expr_post_def]
+  qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
+               `ee`, `raw`, `vv`, `op`, `v`, `s`, `st0`, `tr`, `H0`] mp_tac
+    ifexp_arm_unwrap_vv_at_with_refs >>
+  (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
+  strip_tac >> qexists_tac `q` >> simp[] >> first_assum ACCEPT_TAC
+QED
+
+Theorem ifexp_arm_suffix_path_with_refs[local]:
+  !ctx func ce cx e es sa sm sb s0 ee raw vv op v s st0 tr H0.
+  post_value_type ce e = expr_type e /\
+  compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv sm = (op,sb) /\
+  (~is_word_type (expr_type e) ==>
+    lowered_value_type ce e = expr_type e \/
+    is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e) /\
+      arg_type_fits (lowered_value_type ce e) (expr_type e) \/
+    same_memory_layout ce (lowered_value_type ce e) (expr_type e)) /\
+  (!tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
+      ~is_word_type (expr_type e) ==>
+      type_memory_bytes ce (expr_type e) = type_memory_size tv /\
+      type_memory_size tv < 2 ** 64) /\
+  (~is_word_type (expr_type e) ==>
+    ?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v) /\
+  read_result cx raw ee = (INL v,ee) /\
+  (!H. valid_horizon cx st0 H tr ==>
+     vv_post H ctx func ce cx e es sa sm s0 ee raw vv s) /\
+  (!H. valid_horizon cx st0 H tr ==> stmt_state_rel H ctx func ce cx es s0) /\
+  valid_horizon cx st0 H0 tr /\ local_ptrs_reserved ce sa /\
+  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!id path. raw = PlaceR (MemoryPlace id path) ==>
+     same_memory_layout ce (lowered_value_type ce e) (expr_type e)) /\
+  ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
+  ?q. gas_path ctx func s 0 (OK q) /\
+    (!H. valid_horizon cx st0 H tr ==>
+       expr_post H ctx func ce cx e es sa sb s0 ee v op q) /\
+    q.vs_current_bb = sb.cs_current_bb /\
+    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (~is_word_type (expr_type e) ==>
+     !tv. (tv = raw \/ tv = Value v) ==>
+       vv_at ce cx (expr_type e) sa sb ee tv
+         (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q) /\
+    (~is_word_type (expr_type e) ==>
+     !id path. raw = PlaceR (MemoryPlace id path) ==>
+       vv_place_ptr ce cx ee q raw
+         (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+    EVERY (\r. IS_SOME (eval_operand r q))
+      (ifexp_arm_refs ce (expr_type e) (lowered_value_type ce e) vv)
+Proof
+  rpt gen_tac >> strip_tac >>
+  Cases_on `is_word_type (expr_type e)`
+  >- (`compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv =
+       unwrap_value ce vv` by simp[compile_ifexp_arm_unwrap] >>
+      gvs[] >>
+      `!H. valid_horizon cx st0 H tr ==>
+         vv_post H ctx func ce cx e es sa sm s0 ee (Value v) vv s` by
+        (rpt strip_tac >> HZ_TAC `H` >> drule_all vv_post_read_result >> simp[]) >>
+      qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
+                   `ee`, `v`, `vv`, `op`, `s`, `st0`, `tr`, `H0`] mp_tac
+        unwrap_value_path_horizons >>
+      impl_tac >- (asm_rewrite_tac[] >> simp[]) >> strip_tac >>
+      qexists_tac `u` >> simp[ifexp_arm_refs_def]) >>
+  Cases_on `same_memory_layout ce (lowered_value_type ce e) (expr_type e)`
+  >- (`compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv =
+       unwrap_value ce vv` by simp[compile_ifexp_arm_unwrap] >>
+      gvs[] >>
+      qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
+                   `ee`, `raw`, `vv`, `op`, `v`, `s`, `st0`, `tr`, `H0`] mp_tac
+        ifexp_arm_unwrap_vv_at_with_refs >>
+      impl_tac >- (asm_rewrite_tac[] >> simp[] >> rpt strip_tac >> gvs[]) >>
+      strip_tac >> qexists_tac `q` >> simp[ifexp_arm_refs_def] >> metis_tac[]) >>
+  `!id path. raw <> PlaceR (MemoryPlace id path)` by metis_tac[] >>
+  `is_bytestring_type (expr_type e)` by metis_tac[ifexp_copy_types] >>
+  `?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v` by
+    metis_tac[] >>
+  `?q. gas_path ctx func s 0 (OK q) /\
+    (!H. valid_horizon cx st0 H tr ==>
+       expr_post H ctx func ce cx e es sa sb s0 ee v op q) /\
+    q.vs_current_bb = sb.cs_current_bb /\
+    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    !tv'. read_result cx tv' ee = (INL v,ee) ==>
+      vv_at ce cx (expr_type e) sa sb ee tv'
+        (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q` by
+    (qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `expr_type e`,
+                  `lowered_value_type ce e`, `es`, `sa`, `sm`, `sb`, `s0`, `ee`,
+                  `raw`, `vv`, `op`, `v`, `tv`, `s`, `st0`, `tr`, `H0`] mp_tac
+       ifexp_arm_bytestring_path >>
+     impl_tac >- (asm_rewrite_tac[] >> simp[]) >> simp[]) >>
+  qexists_tac `q` >> simp[ifexp_arm_refs_def] >> rpt strip_tac >>
+  first_x_assum irule >> gvs[read_result_def, return_def]
 QED
 
 Theorem ifexp_arm_suffix_path[local]:
@@ -2406,47 +2539,118 @@ Theorem ifexp_arm_suffix_path[local]:
          (LocatedValue (expr_type e) (mk_ptr op LocMemory)))
 Proof
   rpt gen_tac >> strip_tac >>
-  Cases_on `is_word_type (expr_type e)`
-  >- (`compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv =
-       unwrap_value ce vv` by simp[compile_ifexp_arm_unwrap] >>
-      gvs[] >>
-      `!H. valid_horizon cx st0 H tr ==>
-         vv_post H ctx func ce cx e es sa sm s0 ee (Value v) vv s` by
-        (rpt strip_tac >> HZ_TAC `H` >> drule_all vv_post_read_result >> simp[]) >>
-      qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
-                   `ee`, `v`, `vv`, `op`, `s`, `st0`, `tr`, `H0`] mp_tac
-        unwrap_value_path_horizons >>
-      impl_tac >- (asm_rewrite_tac[] >> simp[]) >> strip_tac >>
-      qexists_tac `u` >> simp[]) >>
-  Cases_on `same_memory_layout ce (lowered_value_type ce e) (expr_type e)`
-  >- (`compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv =
-       unwrap_value ce vv` by simp[compile_ifexp_arm_unwrap] >>
-      gvs[] >>
-      qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
-                   `ee`, `raw`, `vv`, `op`, `v`, `s`, `st0`, `tr`, `H0`] mp_tac
-        ifexp_arm_unwrap_vv_at >>
-      impl_tac >- (asm_rewrite_tac[] >> simp[] >> rpt strip_tac >> gvs[]) >>
-      strip_tac >> qexists_tac `q` >> simp[] >> metis_tac[]) >>
-  `!id path. raw <> PlaceR (MemoryPlace id path)` by metis_tac[] >>
-  `is_bytestring_type (expr_type e)` by metis_tac[ifexp_copy_types] >>
-  `?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v` by
-    metis_tac[] >>
-  `?q. gas_path ctx func s 0 (OK q) /\
-    (!H. valid_horizon cx st0 H tr ==>
-       expr_post H ctx func ce cx e es sa sb s0 ee v op q) /\
-    q.vs_current_bb = sb.cs_current_bb /\
-    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    !tv'. read_result cx tv' ee = (INL v,ee) ==>
-      vv_at ce cx (expr_type e) sa sb ee tv'
-        (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q` by
-    (qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `expr_type e`,
-                  `lowered_value_type ce e`, `es`, `sa`, `sm`, `sb`, `s0`, `ee`,
-                  `raw`, `vv`, `op`, `v`, `tv`, `s`, `st0`, `tr`, `H0`] mp_tac
-       ifexp_arm_bytestring_path >>
-     impl_tac >- (asm_rewrite_tac[] >> simp[]) >> simp[]) >>
-  qexists_tac `q` >> simp[] >> rpt strip_tac >>
-  first_x_assum irule >> gvs[read_result_def, return_def]
+  qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
+               `ee`, `raw`, `vv`, `op`, `v`, `s`, `st0`, `tr`, `H0`] mp_tac
+    ifexp_arm_suffix_path_with_refs >>
+  (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
+  strip_tac >> qexists_tac `q` >> simp[] >> first_assum ACCEPT_TAC
 QED
+
+Theorem ifexp_arm_marked_suffix_with_refs[local]:
+  !ctx func ce cx e es sa sm sb s0 marks raw ee vv op s st0 H0.
+  post_value_type ce e = expr_type e /\
+  gas_marked_exec F (ctx,func) (eval_expr cx e) (es,s0) marks (INL raw) ee (OK s) /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+     vv_post H ctx func ce cx e es sa sm s0 (ee with gas_obs := []) raw vv s) /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+     stmt_state_rel H ctx func ce cx es s0) /\
+  valid_horizon cx st0 H0 ee.storage_trace /\
+  compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv sm = (op,sb) /\
+  (~is_word_type (expr_type e) ==>
+    lowered_value_type ce e = expr_type e \/
+    is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e) /\
+      arg_type_fits (lowered_value_type ce e) (expr_type e) \/
+    same_memory_layout ce (lowered_value_type ce e) (expr_type e)) /\
+  (!tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
+      ~is_word_type (expr_type e) ==>
+      type_memory_bytes ce (expr_type e) = type_memory_size tv /\
+      type_memory_size tv < 2 ** 64) /\
+  (!gs v es2. ~is_word_type (expr_type e) /\
+    (do r <- eval_expr cx e; read_result cx r od) (es with gas_obs := gs) = (INL v,es2) ==>
+    ?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v) /\
+  gas_admissible (bind (eval_expr cx e) (conditional_result cx)) expr_vv_res_ok es /\
+  local_ptrs_reserved ce sa /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
+  ?tv v q. gas_marked_exec F (ctx,func) (conditional_result cx raw)
+      (ee with gas_obs := [],s) [] (INL tv) (ee with gas_obs := []) (OK q) /\
+    read_result cx tv (ee with gas_obs := []) = (INL v,ee with gas_obs := []) /\
+    (!H. valid_horizon cx st0 H ee.storage_trace ==>
+       expr_post H ctx func ce cx e es sa sb s0 (ee with gas_obs := []) v op q) /\
+    q.vs_current_bb = sb.cs_current_bb /\ q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (~is_word_type (expr_type e) ==>
+     vv_at ce cx (expr_type e) sa sb (ee with gas_obs := []) tv
+       (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q) /\
+    (~is_word_type (expr_type e) ==>
+     vv_place_ptr ce cx (ee with gas_obs := []) q tv
+       (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+    EVERY (\r. IS_SOME (eval_operand r q))
+      (ifexp_arm_refs ce (expr_type e) (lowered_value_type ce e) vv)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
+    (INL raw,ee with gas_obs := [])` by
+    (qpat_x_assum `gas_marked_exec _ _ _ _ _ _ _ _` mp_tac >>
+     simp[gas_marked_exec_def] >> strip_tac >>
+     first_x_assum (qspec_then `[]` mp_tac) >> simp[]) >>
+  `~s.vs_halted` by
+    metis_tac[gas_marked_exec_def, gas_marked_path_exec, gas_path_normal] >>
+  `MAP FDOM es.scopes = MAP FDOM (ee with gas_obs := []).scopes` by
+    (drule vyperEvalExprPreservesScopesDomTheory.eval_expr_preserves_scopes_dom >> simp[]) >>
+  Cases_on `read_result cx raw (ee with gas_obs := [])` >>
+  rename1 `_ = (rr,ss)` >>
+  `ss = ee with gas_obs := []` by metis_tac[read_result_state] >> gvs[] >>
+  reverse (Cases_on `rr`) >- (HZ_TAC `H0` >> metis_tac[vv_post_failed_read]) >>
+  rename1 `read_result cx raw _ = (INL v,_)` >>
+  suspend "package"
+QED
+Resume ifexp_arm_marked_suffix_with_refs[package]:
+  `~is_word_type (expr_type e) ==>
+    ?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v` by
+    (strip_tac >> first_x_assum irule >> simp[] >>
+     qexistsl_tac [`ee with gas_obs := []`, `gas_explicit marks s0.vs_gas_readings`] >>
+     simp[bind_def]) >>
+  `?q. gas_path ctx func s 0 (OK q) /\
+    (!H. valid_horizon cx st0 H ee.storage_trace ==>
+       expr_post H ctx func ce cx e es sa sb s0 (ee with gas_obs := []) v op q) /\
+    q.vs_current_bb = sb.cs_current_bb /\ q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (~is_word_type (expr_type e) ==>
+     !tv. (tv = raw \/ tv = Value v) ==>
+       vv_at ce cx (expr_type e) sa sb (ee with gas_obs := []) tv
+         (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q) /\
+    (~is_word_type (expr_type e) ==>
+     !id path. raw = PlaceR (MemoryPlace id path) ==>
+       vv_place_ptr ce cx (ee with gas_obs := []) q raw
+         (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+    EVERY (\r. IS_SOME (eval_operand r q))
+      (ifexp_arm_refs ce (expr_type e) (lowered_value_type ce e) vv)` by
+    (qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
+                  `ee with gas_obs := []`, `raw`, `vv`, `op`, `v`, `s`, `st0`,
+                  `ee.storage_trace`, `H0`] mp_tac ifexp_arm_suffix_path_with_refs >>
+     impl_tac >- (asm_rewrite_tac[] >> simp[] >>
+       rpt strip_tac >> gvs[] >> metis_tac[ifexp_raw_place_layout]) >> simp[]) >>
+  Cases_on `conditional_result cx raw (ee with gas_obs := [])` >>
+  rename1 `_ = (cr,cs)` >>
+  `expr_vv_res_ok cr` by
+    (qpat_x_assum `gas_admissible _ _ _` mp_tac >>
+     simp[gas_admissible_def] >>
+     disch_then (qspec_then `gas_explicit marks s0.vs_gas_readings` mp_tac) >>
+     simp[bind_def]) >>
+  drule_all ifexp_arm_conditional_read >> strip_tac >> gvs[] >>
+  `tv = raw \/ tv = Value v` by
+    (drule ifexp_conditional_result_shape >> strip_tac >>
+     gvs[read_result_def, return_def]) >>
+  `~is_word_type (expr_type e) ==>
+   vv_place_ptr ce cx ee q tv
+     (LocatedValue (expr_type e) (mk_ptr op LocMemory))` by
+    (strip_tac >> drule ifexp_conditional_result_place >> strip_tac >> gvs[]) >>
+  qexistsl_tac [`tv`, `v`, `q`] >> simp[] >>
+  simp[gas_marked_exec_def, gas_marked_path_def] >>
+  drule ifexp_arm_conditional_gas_obs >> simp[]
+QED
+Finalise ifexp_arm_marked_suffix_with_refs[local]
 
 Theorem ifexp_arm_marked_suffix[local]:
   !ctx func ce cx e es sa sm sb s0 marks raw ee vv op s st0 H0.
@@ -2490,65 +2694,12 @@ Theorem ifexp_arm_marked_suffix[local]:
        (LocatedValue (expr_type e) (mk_ptr op LocMemory)))
 Proof
   rpt gen_tac >> strip_tac >>
-  `eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
-    (INL raw,ee with gas_obs := [])` by
-    (qpat_x_assum `gas_marked_exec _ _ _ _ _ _ _ _` mp_tac >>
-     simp[gas_marked_exec_def] >> strip_tac >>
-     first_x_assum (qspec_then `[]` mp_tac) >> simp[]) >>
-  `~s.vs_halted` by
-    metis_tac[gas_marked_exec_def, gas_marked_path_exec, gas_path_normal] >>
-  `MAP FDOM es.scopes = MAP FDOM (ee with gas_obs := []).scopes` by
-    (drule vyperEvalExprPreservesScopesDomTheory.eval_expr_preserves_scopes_dom >> simp[]) >>
-  Cases_on `read_result cx raw (ee with gas_obs := [])` >>
-  rename1 `_ = (rr,ss)` >>
-  `ss = ee with gas_obs := []` by metis_tac[read_result_state] >> gvs[] >>
-  reverse (Cases_on `rr`) >- (HZ_TAC `H0` >> metis_tac[vv_post_failed_read]) >>
-  rename1 `read_result cx raw _ = (INL v,_)` >>
-  suspend "package"
+  qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
+               `marks`, `raw`, `ee`, `vv`, `op`, `s`, `st0`, `H0`] mp_tac
+    ifexp_arm_marked_suffix_with_refs >>
+  (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
+  strip_tac >> qexistsl_tac [`tv`, `v`, `q`] >> simp[]
 QED
-Resume ifexp_arm_marked_suffix[package]:
-  `~is_word_type (expr_type e) ==>
-    ?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v` by
-    (strip_tac >> first_x_assum irule >> simp[] >>
-     qexistsl_tac [`ee with gas_obs := []`, `gas_explicit marks s0.vs_gas_readings`] >>
-     simp[bind_def]) >>
-  `?q. gas_path ctx func s 0 (OK q) /\
-    (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       expr_post H ctx func ce cx e es sa sb s0 (ee with gas_obs := []) v op q) /\
-    q.vs_current_bb = sb.cs_current_bb /\ q.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    (~is_word_type (expr_type e) ==>
-     !tv. (tv = raw \/ tv = Value v) ==>
-       vv_at ce cx (expr_type e) sa sb (ee with gas_obs := []) tv
-         (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q) /\
-    (~is_word_type (expr_type e) ==>
-     !id path. raw = PlaceR (MemoryPlace id path) ==>
-       vv_place_ptr ce cx (ee with gas_obs := []) q raw
-         (LocatedValue (expr_type e) (mk_ptr op LocMemory)))` by
-    (qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `sa`, `sm`, `sb`, `s0`,
-                  `ee with gas_obs := []`, `raw`, `vv`, `op`, `v`, `s`, `st0`,
-                  `ee.storage_trace`, `H0`] mp_tac ifexp_arm_suffix_path >>
-     impl_tac >- (asm_rewrite_tac[] >> simp[] >>
-       rpt strip_tac >> gvs[] >> metis_tac[ifexp_raw_place_layout]) >> simp[]) >>
-  Cases_on `conditional_result cx raw (ee with gas_obs := [])` >>
-  rename1 `_ = (cr,cs)` >>
-  `expr_vv_res_ok cr` by
-    (qpat_x_assum `gas_admissible _ _ _` mp_tac >>
-     simp[gas_admissible_def] >>
-     disch_then (qspec_then `gas_explicit marks s0.vs_gas_readings` mp_tac) >>
-     simp[bind_def]) >>
-  drule_all ifexp_arm_conditional_read >> strip_tac >> gvs[] >>
-  `tv = raw \/ tv = Value v` by
-    (drule ifexp_conditional_result_shape >> strip_tac >>
-     gvs[read_result_def, return_def]) >>
-  `~is_word_type (expr_type e) ==>
-   vv_place_ptr ce cx ee q tv
-     (LocatedValue (expr_type e) (mk_ptr op LocMemory))` by
-    (strip_tac >> drule ifexp_conditional_result_place >> strip_tac >> gvs[]) >>
-  qexistsl_tac [`tv`, `v`, `q`] >> simp[] >>
-  simp[gas_marked_exec_def, gas_marked_path_def] >>
-  drule ifexp_arm_conditional_gas_obs >> simp[]
-QED
-Finalise ifexp_arm_marked_suffix[local]
 
 Theorem ifexp_arm_ignore_bind_action[local]:
   ignore_bind (bind a (conditional_result cx)) (return ()) =
@@ -2567,6 +2718,127 @@ Theorem ifexp_arm_exempt_transport[local]:
 Proof
   rewrite_tac[ifexp_arm_ignore_bind_action] >> strip_tac >>
   irule gas_exempt_cert_error_result >> simp[]
+QED
+
+Theorem ifexp_arm_outcome_with_refs[local]:
+  !ctx func cenv cx ty e es1 sa sm sb vv op u st0.
+    post_value_type cenv e = expr_type e /\
+    expr_vv_sim ctx func cenv cx ty e es1 /\
+    compile_expr cenv ty e sa = (vv, sm) /\
+    compile_ifexp_arm cenv (expr_type e) (lowered_value_type cenv e) vv sm =
+      (op, sb) /\
+    (~is_word_type (expr_type e) ==>
+      lowered_value_type cenv e = expr_type e \/
+      is_bytestring_type (expr_type e) /\
+      is_bytestring_type (lowered_value_type cenv e) /\
+      arg_type_fits (lowered_value_type cenv e) (expr_type e) \/
+      same_memory_layout cenv (lowered_value_type cenv e) (expr_type e)) /\
+    (!tvt. evaluate_type (get_tenv cx) (expr_type e) = SOME tvt /\
+       ~is_word_type (expr_type e) ==>
+       type_memory_bytes cenv (expr_type e) = type_memory_size tvt /\
+       type_memory_size tvt < 2 ** 64) /\
+    (!gs v es2. ~is_word_type (expr_type e) /\
+       (do r <- eval_expr cx e; read_result cx r od)
+         (es1 with gas_obs := gs) = (INL v, es2) ==>
+       ?tvt. evaluate_type (get_tenv cx) (expr_type e) = SOME tvt /\
+             value_has_type tvt v) /\
+    gas_admissible (bind (eval_expr cx e) (conditional_result cx))
+      expr_vv_res_ok es1 /\
+    fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+    local_ptrs_reserved cenv sa /\
+    (!H. valid_horizon cx st0 H es1.storage_trace ==>
+       stmt_state_rel H ctx func cenv cx es1 u /\
+       storage_well_formed_on cx es1 (FST H)) /\ ~u.vs_halted /\
+    u.vs_current_bb = sa.cs_current_bb /\
+    u.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+    gas_outcome F (cx_tops cx) (ctx, func) cx st0
+      (bind (eval_expr cx e) (conditional_result cx)) (es1, u)
+      (\H res ee t. ?tv v. res = INL tv /\ read_result cx tv ee = (INL v, ee) /\
+         expr_post H ctx func cenv cx e es1 sa sb u ee v op t /\
+         t.vs_current_bb = sb.cs_current_bb /\
+         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+         (~is_word_type (expr_type e) ==>
+          vv_at cenv cx (expr_type e) sa sb ee tv
+            (LocatedValue (expr_type e) (mk_ptr op LocMemory)) t) /\
+         (~is_word_type (expr_type e) ==>
+          vv_place_ptr cenv cx ee t tv
+            (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+         EVERY (\r. IS_SOME (eval_operand r t))
+           (ifexp_arm_refs cenv (expr_type e) (lowered_value_type cenv e) vv))
+      (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule compile_expr_extends >> strip_tac >>
+  `ci_mono sm sb` by
+    (qspecl_then [`cenv`, `expr_type e`, `lowered_value_type cenv e`, `vv`, `sm`]
+      mp_tac ci_mono_compile_ifexp_arm >> simp[]) >>
+  `fn_has_code sa sm func /\ fn_has_code sm sb func` by
+    (fs[ci_mono_def] >> metis_tac[fn_has_code_split]) >>
+  `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
+    (drule (cj 1 exprOperandVarTheory.compiler_compile_var) >> simp[]) >>
+  `gas_admissible (eval_expr cx e) expr_vv_res_ok es1` by
+    metis_tac[ifexp_arm_raw_admissible] >>
+  qpat_x_assum `expr_vv_sim _ _ _ _ _ _ _` mp_tac >>
+  simp[expr_vv_sim_def] >>
+  disch_then (qspecl_then [`st0`, `sa`, `sm`, `vv`, `u`] mp_tac) >> simp[] >>
+  rewrite_tac[gas_outcome_def] >> strip_tac >> qexists_tac `marks`
+  >- (disj1_tac >> irule gas_bad_storage_at_bind_left >>
+      simp[storage_trace_frame_conditional_result])
+  >- (qpat_x_assum `gas_summary_at _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [gas_summary_at_def]) >>
+      (reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
+       >- (disj1_tac >> irule gas_bad_storage_at_bind_left >>
+           simp[storage_trace_frame_conditional_result] >>
+           irule gas_bad_storage_at_counted_prefix >> metis_tac[])) >>
+      `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
+         es_end.storage_trace` by fs[storage_trace_domain_def]
+      >- suspend "success"
+      >> suspend "exception") >>
+  disj2_tac >> disj2_tac >> metis_tac[ifexp_arm_exempt_transport]
+QED
+Resume ifexp_arm_outcome_with_refs[success]:
+  qpat_x_assum `r = OK t` SUBST_ALL_TAC >>
+  qpat_x_assum `(\res ee t. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
+  `?tv. res = INL tv` by metis_tac[] >>
+  qpat_x_assum `res = INL tv` SUBST_ALL_TAC >>
+  qpat_x_assum `!H. valid_horizon _ _ H es_end.storage_trace ==> ?tv. _`
+    (assume_tac o SIMP_RULE (srw_ss()) []) >>
+  `!H. valid_horizon cx st0 H es_end.storage_trace ==>
+     valid_horizon cx st0 H es1.storage_trace` by
+    metis_tac[ifexp_marked_valid_prefix, cj 5 evaluate_storage_trace_frame] >>
+  `!H. valid_horizon cx st0 H es_end.storage_trace ==>
+     stmt_state_rel H ctx func cenv cx es1 u` by metis_tac[] >>
+  `t.vs_current_bb = sm.cs_current_bb /\
+   t.vs_inst_idx = LENGTH sm.cs_current_insts` by metis_tac[] >>
+  qspecl_then [`ctx`, `func`, `cenv`, `cx`, `e`, `es1`, `sa`, `sm`, `sb`, `u`,
+               `marks`, `tv`, `es_end`, `vv`, `op`, `t`, `st0`,
+               `storage_trace_horizon es_end.storage_trace`] mp_tac
+    ifexp_arm_marked_suffix_with_refs >>
+  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+  disj2_tac >> disj1_tac >> simp[gas_summary_at_def] >>
+  qexistsl_tac [`INL tv'`, `es_end with gas_obs := []`, `OK q`] >>
+  `gas_marked_exec F (ctx,func) (bind (eval_expr cx e) (conditional_result cx))
+     (es1,u) marks (INL tv') (es_end with gas_obs := []) (OK q)` by
+    (`marks = marks ++ []` by simp[] >> pop_assum SUBST1_TAC >>
+     irule gas_marked_exec_bind_normal >> goal_assum drule >> simp[]) >>
+  fs[vv_place_ptr_gas_obs] >> simp[] >> rpt strip_tac >> qexists_tac `v` >> simp[]
+QED
+Resume ifexp_arm_outcome_with_refs[exception]:
+  qpat_x_assum `(\res ee r. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
+  `expr_exit res r` by metis_tac[] >>
+  Cases_on `res` >- gvs[] >>
+  disj2_tac >> disj1_tac >> simp[gas_summary_at_def] >>
+  qexistsl_tac [`INR y`, `es_end`, `r`] >> simp[] >>
+  irule gas_marked_exec_bind_exception >> goal_assum drule
+QED
+Finalise ifexp_arm_outcome_with_refs[local]
+
+Theorem ifexp_arm_gas_outcome_post_mono[local]:
+  gas_outcome m tops (ctx,func) cx st0 src (es,s) Q R ==>
+  (!H res ee t. Q H res ee t ==> Q' H res ee t) ==>
+  gas_outcome m tops (ctx,func) cx st0 src (es,s) Q' R
+Proof
+  rw[gas_outcome_def, gas_summary_at_def] >> qexists_tac `marks` >> metis_tac[]
 QED
 
 Theorem ifexp_arm_outcome[local]:
@@ -2615,70 +2887,12 @@ Theorem ifexp_arm_outcome[local]:
       (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule compile_expr_extends >> strip_tac >>
-  `ci_mono sm sb` by
-    (qspecl_then [`cenv`, `expr_type e`, `lowered_value_type cenv e`, `vv`, `sm`]
-      mp_tac ci_mono_compile_ifexp_arm >> simp[]) >>
-  `fn_has_code sa sm func /\ fn_has_code sm sb func` by
-    (fs[ci_mono_def] >> metis_tac[fn_has_code_split]) >>
-  `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
-    (drule (cj 1 exprOperandVarTheory.compiler_compile_var) >> simp[]) >>
-  `gas_admissible (eval_expr cx e) expr_vv_res_ok es1` by
-    metis_tac[ifexp_arm_raw_admissible] >>
-  qpat_x_assum `expr_vv_sim _ _ _ _ _ _ _` mp_tac >>
-  simp[expr_vv_sim_def] >>
-  disch_then (qspecl_then [`st0`, `sa`, `sm`, `vv`, `u`] mp_tac) >> simp[] >>
-  rewrite_tac[gas_outcome_def] >> strip_tac >> qexists_tac `marks`
-  >- (disj1_tac >> irule gas_bad_storage_at_bind_left >>
-      simp[storage_trace_frame_conditional_result])
-  >- (qpat_x_assum `gas_summary_at _ _ _ _ _ _ _`
-        (strip_assume_tac o REWRITE_RULE [gas_summary_at_def]) >>
-      (reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
-       >- (disj1_tac >> irule gas_bad_storage_at_bind_left >>
-           simp[storage_trace_frame_conditional_result] >>
-           irule gas_bad_storage_at_counted_prefix >> metis_tac[])) >>
-      `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
-         es_end.storage_trace` by fs[storage_trace_domain_def]
-      >- suspend "success"
-      >> suspend "exception") >>
-  disj2_tac >> disj2_tac >> metis_tac[ifexp_arm_exempt_transport]
+  qspecl_then [`ctx`, `func`, `cenv`, `cx`, `ty`, `e`, `es1`, `sa`, `sm`, `sb`,
+               `vv`, `op`, `u`, `st0`] mp_tac ifexp_arm_outcome_with_refs >>
+  (impl_tac >- (asm_rewrite_tac[] >> simp[])) >> strip_tac >>
+  drule ifexp_arm_gas_outcome_post_mono >> disch_then irule >> BETA_TAC >>
+  rpt gen_tac >> strip_tac >> qexistsl_tac [`tv`, `v`] >> simp[]
 QED
-Resume ifexp_arm_outcome[success]:
-  qpat_x_assum `r = OK t` SUBST_ALL_TAC >>
-  qpat_x_assum `(\res ee t. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
-  `?tv. res = INL tv` by metis_tac[] >>
-  qpat_x_assum `res = INL tv` SUBST_ALL_TAC >>
-  qpat_x_assum `!H. valid_horizon _ _ H es_end.storage_trace ==> ?tv. _`
-    (assume_tac o SIMP_RULE (srw_ss()) []) >>
-  `!H. valid_horizon cx st0 H es_end.storage_trace ==>
-     valid_horizon cx st0 H es1.storage_trace` by
-    metis_tac[ifexp_marked_valid_prefix, cj 5 evaluate_storage_trace_frame] >>
-  `!H. valid_horizon cx st0 H es_end.storage_trace ==>
-     stmt_state_rel H ctx func cenv cx es1 u` by metis_tac[] >>
-  `t.vs_current_bb = sm.cs_current_bb /\
-   t.vs_inst_idx = LENGTH sm.cs_current_insts` by metis_tac[] >>
-  qspecl_then [`ctx`, `func`, `cenv`, `cx`, `e`, `es1`, `sa`, `sm`, `sb`, `u`,
-               `marks`, `tv`, `es_end`, `vv`, `op`, `t`, `st0`,
-               `storage_trace_horizon es_end.storage_trace`] mp_tac
-    ifexp_arm_marked_suffix >>
-  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  disj2_tac >> disj1_tac >> simp[gas_summary_at_def] >>
-  qexistsl_tac [`INL tv'`, `es_end with gas_obs := []`, `OK q`] >>
-  `gas_marked_exec F (ctx,func) (bind (eval_expr cx e) (conditional_result cx))
-     (es1,u) marks (INL tv') (es_end with gas_obs := []) (OK q)` by
-    (`marks = marks ++ []` by simp[] >> pop_assum SUBST1_TAC >>
-     irule gas_marked_exec_bind_normal >> goal_assum drule >> simp[]) >>
-  fs[vv_place_ptr_gas_obs] >> simp[] >> rpt strip_tac >> qexists_tac `v` >> simp[]
-QED
-Resume ifexp_arm_outcome[exception]:
-  qpat_x_assum `(\res ee r. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
-  `expr_exit res r` by metis_tac[] >>
-  Cases_on `res` >- gvs[] >>
-  disj2_tac >> disj1_tac >> simp[gas_summary_at_def] >>
-  qexistsl_tac [`INR y`, `es_end`, `r`] >> simp[] >>
-  irule gas_marked_exec_bind_exception >> goal_assum drule
-QED
-Finalise ifexp_arm_outcome[local]
 
 Theorem ifexp_root_outcome_suffix:
   gas_outcome F tops (ctx,func) cx st0 source (es,s0) Q R /\
