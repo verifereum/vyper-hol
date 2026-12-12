@@ -6,7 +6,7 @@ Ancestors
   allocaFrontierBound ctxLookupAgreeHelpers fcgCorrectnessProof fcgDefs
   allocaBudgetProps actualAllocCredit ctxLookupAgree
   frameCfgBoundary frameRawProjection functionInlinerWf
-  ptrDisciplineControl venomExecProofs venomInstProofs venomMemProps
+  ptrDisciplineControl decodeStopReach venomExecProofs venomInstProofs venomMemProps
   arithmetic finite_map relation vyperCompiler
   cfgTransform list string words
 
@@ -34,7 +34,9 @@ End
 Definition inliner_uncut_rfp_checked_def:
   inliner_uncut_rfp_checked lo C vs <=>
     !stk PG G tn fn inst s.
-      frame_reachable vs C stk PG G tn fn inst s /\ ~rfp_cut_safe_at fn s ==>
+      frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s /\
+      ~cut_safe_decode_stop G tn fn s /\ ~rfp_cut_safe_at fn s ==>
       access_ok lo G (fn with fn_blocks := []) inst s
 End
 
@@ -42,9 +44,16 @@ Definition inliner_site_inv_def:
   inliner_site_inv D C vs ist <=>
     inliner_shape_ok C /\
     reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
+    mem_inv (\ctx fn inst s.
+      inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+      cut_safe_decode_read_at fn inst s) C vs /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
     (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-          inliner_uncut_rfp_checked lo C vs) /\
+          inliner_uncut_rfp_checked lo C vs /\
+          !stk PG G tn fn inst s.
+            frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+              vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
+            ptr_state_ok lo G tn fn inst s) /\
     taint_within D C vs /\ fmp_free_ctx C /\ mem_inv dload_offset_ok C vs /\
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
@@ -103,7 +112,7 @@ Proof
 QED
 
 Theorem inliner_stage_inv_site_inv:
-  inliner_stage_inv D C vs /\ inliner_input_guard C ==>
+  inliner_stage_inv D C vs /\ inliner_input_guard C /\ inliner_input_memory_ok C vs ==>
   inliner_site_inv D C vs
     <| is_inline_count := 0; is_label_counter := 0;
        is_next_inst_id :=
@@ -117,11 +126,13 @@ Proof
      (reachable_ctx C).ctx_functions` by
     (CONV_TAC (REWR_CONV EVERY_MEM) >> rpt strip_tac >> BETA_TAC >>
      irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
-  fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def] >>
-  `inliner_uncut_rfp_checked lo C vs` by
+  fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def,
+     inliner_input_memory_ok_def] >>
+  `!lo. inliner_uncut_rfp_checked lo C vs` by
     (rw[inliner_uncut_rfp_checked_def] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
        (irule frame_reachable_inliner_ctx >>
+        drule frame_reachable_while_unrestricted >> strip_tac >>
         fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
      gvs[rfp_cut_safe_at_def] >>
      metis_tac[selected_block_mem]) >>

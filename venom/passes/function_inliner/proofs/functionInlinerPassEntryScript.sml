@@ -49,7 +49,7 @@ Proof
 QED
 
 Theorem function_inliner_ctx_loop_entry:
-  inliner_stage_inv D C vs /\ inliner_input_guard C ==>
+  inliner_stage_inv D C vs /\ inliner_input_guard C /\ inliner_input_memory_ok C vs ==>
   ?walk ist.
     function_inliner_ctx threshold C =
       function_inliner_loop (LENGTH C.ctx_functions) C walk threshold ist /\

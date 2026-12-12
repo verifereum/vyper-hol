@@ -3,6 +3,7 @@ Ancestors
   taintAgree[qualified,ignore_grammar] contextActiveInstProps
   o1PassContract venomExecProofs venomInstProofs1 allocaFrontierBound
   functionInlinerSiteInv functionInlinerContract ptrDiscipline unitTransformDefs
+  decodeStopReach
   o1LowerDloadOccurrence contextRawReachable unitMemInv
   concretizePtrCoverageStaticMemReachability
   venomExecSemantics contextCodegenRel venomInst venomState venomWf
@@ -137,9 +138,11 @@ Definition inliner_guarded_access_def:
     lo <= vs.vs_alloca_next /\
     !stk PG G tn fn inst s.
       guarded_frame_reachable vs C stk PG G tn fn inst s ==>
-      access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
       allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
-      (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) inst s)
+      (frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
+        access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+        (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) inst s))
 End
 
 Theorem inl_entry_occurrence_annotation:
@@ -150,30 +153,46 @@ Proof
        occurrence_env_ok_def, occurrence_saved_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem inliner_guarded_access_from_discipline:
+  ptr_discipline lo C vs /\
+  (!stk PG G tn fn inst s.
+     frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+       vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
+     ptr_state_ok lo G tn fn inst s) /\
+  inliner_uncut_rfp_checked lo C vs ==>
+  inliner_guarded_access lo C vs
 Proof
   strip_tac >> fs[ptr_discipline_def, inliner_uncut_rfp_checked_def] >>
   simp[inliner_guarded_access_def] >> rpt gen_tac >> strip_tac >>
-  drule_then assume_tac guarded_frame_reachable_plain >> metis_tac[]
-QED
-*)
-Theorem inliner_guarded_access_from_discipline:
-  ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs ==>
-  inliner_guarded_access lo C vs
-Proof
-  cheat
+  conj_tac
+  >- (drule_then assume_tac guarded_frame_reachable_plain >>
+      drule_then strip_assume_tac frame_reachable_decode_stop_fields
+      >- metis_tac[] >>
+      fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
+  conj_tac
+  >- (strip_tac >>
+      drule_then assume_tac guarded_frame_reachable_plain >>
+      drule_then strip_assume_tac frame_reachable_decode_stop_fields
+      >- metis_tac[] >>
+      fs[allocas_below_fmp_def] >> metis_tac[]) >>
+  fs[ptr_state_ok_def] >> metis_tac[]
 QED
 
 Theorem inliner_guarded_frame_access:
   inliner_guarded_access lo C vs /\
-  guarded_frame_reachable vs C stk PG G tn fn i s ==>
+  guarded_frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
   access_ok lo G fn i s /\ taint_ok fn tn i s
 Proof
   simp[inliner_guarded_access_def] >> metis_tac[]
 QED
 
 Theorem inl_guarded_ordinary_access:
-  inliner_guarded_access lo C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
+  inliner_guarded_access lo C vs /\
+  guarded_frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
   access_ok lo G (fn with fn_blocks := []) i s /\ taint_ok fn tn i s
 Proof
@@ -338,6 +357,8 @@ Definition inliner_guarded_site_inv_def:
     (!stk PG G tn fn inst s.
        guarded_frame_reachable vs C stk PG G tn fn inst s ==>
        s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\
+       (inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+        cut_safe_decode_read_at fn inst s) /\
        w2n s.vs_initial_fmp <= w2n s.vs_fmp /\ dload_offset_ok C fn inst s) /\
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
@@ -364,6 +385,8 @@ Proof
   `!stk PG G tn fn inst s.
      guarded_frame_reachable vs C stk PG G tn fn inst s ==>
      s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\
+     (inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+      cut_safe_decode_read_at fn inst s) /\
      w2n s.vs_initial_fmp <= w2n s.vs_fmp /\ dload_offset_ok C fn inst s` by
     (rpt gen_tac >> strip_tac >>
      drule_then assume_tac guarded_frame_reachable_plain >>
@@ -380,6 +403,22 @@ Proof
   simp[inliner_guarded_site_inv_def] >> metis_tac[]
 QED
 
+Triviality inl_reach_to_cut_safe_stop:
+  !Q vs C stk PG G tn fn inst s.
+    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    (!G tn fn inst s. Q G tn fn inst s ==> ~cut_safe_decode_stop G tn fn s) ==>
+    frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac
+  >- (irule frame_reachable_while_entry >> metis_tac[])
+  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+  >> irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+QED
+
 Theorem inliner_guarded_site_inv_full:
   !D C vs ist.
     inliner_guarded_site_inv D C vs ist /\
@@ -391,18 +430,31 @@ Proof
   `!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s ==>
      guarded_frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[frame_reachable_guarded] >>
-  `!Q vs C stk PG G tn fn inst s.
-     frame_reachable_while Q vs C stk PG G tn fn inst s ==>
-     frame_reachable vs C stk PG G tn fn inst s` by
-    (ho_match_mp_tac frame_reachable_while_ind >>
-     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
-  `ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs` by
+  `ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+     !stk PG G tn fn inst s.
+       frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+         vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
+       ptr_state_ok lo G tn fn inst s` by
     (fs[inliner_guarded_access_def] >>
-     simp[ptr_discipline_def, ptr_state_ok_def, inliner_uncut_rfp_checked_def] >> conj_tac
-     >- (qexists_tac `P` >> simp[] >> metis_tac[])
-     >> metis_tac[]) >>
+     simp[ptr_discipline_def, ptr_state_ok_def, inliner_uncut_rfp_checked_def] >>
+     rpt conj_tac
+     >- (qexists_tac `P` >> simp[] >>
+         rpt gen_tac >> strip_tac >>
+         rename1 `frame_reachable_while _ vs C stk PG G tn func inst s` >>
+         drule_then assume_tac frame_reachable_while_unrestricted >>
+         `frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+            vs C stk PG G tn func inst s` by
+           (drule inl_reach_to_cut_safe_stop >> disch_then irule >>
+            simp[cut_safe_decode_stop_def]) >>
+         Cases_on `decode_stop G tn func s` >> metis_tac[cut_safe_decode_stop_def])
+     >- (rpt gen_tac >> strip_tac >>
+         drule_then assume_tac frame_reachable_while_unrestricted >> metis_tac[]) >>
+     rpt gen_tac >> strip_tac >>
+     drule_then assume_tac frame_reachable_while_unrestricted >> metis_tac[]) >>
   `!fn inst s. raw_reachable vs C fn inst s ==>
-      raw_mem_ok C fn inst s /\ dload_offset_ok C fn inst s` by
+      raw_mem_ok C fn inst s /\ dload_offset_ok C fn inst s /\
+      (inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+       cut_safe_decode_read_at fn inst s)` by
     (rpt gen_tac >> strip_tac >> drule ptr_raw_reachable_frame >> strip_tac >>
      fs[raw_mem_ok_def, inlined_dallocas_fit_def] >> metis_tac[]) >>
   `taint_within D C vs` by
