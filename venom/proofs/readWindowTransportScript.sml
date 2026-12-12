@@ -78,7 +78,7 @@ Proof
   rpt strip_tac >> Cases_on `a < b` >> simp[MIN_DEF, MAX_DEF]
 QED
 
-Triviality read_window_kept_intervals:
+Theorem read_window_kept_intervals:
   read_window_anchored xs k m /\
   (!i. ready i <=> i < LENGTH xs /\
       (pure_decode_opcode (EL i xs).inst_opcode \/
