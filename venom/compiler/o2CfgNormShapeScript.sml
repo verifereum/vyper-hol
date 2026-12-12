@@ -2,7 +2,7 @@ Theory o2CfgNormShape
 Ancestors
   o2DataLayout o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
   cfgNormSupplyProofs cfgNormSupplyScan irSupply
-  venomCompilerTypes venomInst venomWf unitShapeDefs list string
+  venomCompilerTypes venomCompilerWf venomInst venomWf unitShapeDefs list string
 
 Theorem insert_split_supply_label_delta[local]:
   insert_split_supply s fn pred target = (fn',s') ==>
@@ -105,6 +105,56 @@ Proof
   rpt strip_tac >>
   first_x_assum (qspec_then `x` mp_tac) >> simp[] >>
   metis_tac[cfg_norm_function_supply_identity]
+QED
+
+Theorem cfg_norm_stage_step_labels:
+  cfg_norm_stage_step unit relss ctx /\ i < LENGTH ctx.ctx_functions ==>
+  (!l. MEM l (fn_labels (EL i unit.cu_context.ctx_functions)) ==>
+       MEM l (fn_labels (EL i ctx.ctx_functions))) /\
+  (!l. MEM l (fn_labels (EL i ctx.ctx_functions)) /\
+       ~MEM l (fn_labels (EL i unit.cu_context.ctx_functions)) ==>
+       (?suffix. l = STRCAT "formal_label_" suffix) /\
+       !ds. MEM ds unit.cu_data_segment ==> l <> ds.ds_label) /\
+  EVERY (\p. MEM (FST p) (fn_labels (EL i ctx.ctx_functions)) /\
+             MEM (SND p) (fn_labels (EL i ctx.ctx_functions))) (EL i relss)
+Proof
+  simp[cfg_norm_stage_step_def] >> strip_tac >>
+  first_x_assum (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
+  drule_all cfg_norm_function_supply_label_bounds >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem cfg_norm_stage_step_label_namespace:
+  cfg_norm_stage_step unit relss ctx /\ unit_data_refs_ok unit ==>
+  (!l. MEM l (unit_label_namespace unit) ==>
+       MEM l (unit_label_namespace (unit with cu_context := ctx))) /\
+  ~MEM "code_end" (unit_label_namespace (unit with cu_context := ctx)) /\
+  ~MEM "revert" (unit_label_namespace (unit with cu_context := ctx)) /\
+  !ds. MEM ds unit.cu_data_segment ==>
+       ~MEM ds.ds_label (unit_label_namespace (unit with cu_context := ctx))
+Proof
+  strip_tac >>
+  `LENGTH ctx.ctx_functions = LENGTH unit.cu_context.ctx_functions` by
+    fs[cfg_norm_stage_step_def] >>
+  `!i. i < LENGTH ctx.ctx_functions ==>
+     !l. MEM l (fn_labels (EL i unit.cu_context.ctx_functions)) ==>
+         MEM l (fn_labels (EL i ctx.ctx_functions))` by
+    (rpt gen_tac >> strip_tac >> drule_all cfg_norm_stage_step_labels >> simp[]) >>
+  `!i l. i < LENGTH ctx.ctx_functions /\
+         MEM l (fn_labels (EL i ctx.ctx_functions)) /\
+         ~MEM l (unit_label_namespace unit) ==>
+     l <> "code_end" /\ l <> "revert" /\
+     !ds. MEM ds unit.cu_data_segment ==> l <> ds.ds_label` by
+    (rpt gen_tac >> strip_tac >>
+     `~MEM l (fn_labels (EL i unit.cu_context.ctx_functions))` by
+       (fs[unit_label_namespace_def, MEM_FLAT, MEM_MAP, EXISTS_MEM] >> metis_tac[EL_MEM]) >>
+     drule_all cfg_norm_stage_step_labels >> strip_tac >>
+     qpat_x_assum `!l. MEM l _ /\ ~MEM l _ ==> _` (qspec_then `l` mp_tac) >>
+     simp[] >> strip_tac >> gvs[]) >>
+  fs[unit_data_refs_ok_def] >>
+  simp[unit_label_namespace_def, MEM_FLAT, MEM_MAP, EXISTS_MEM] >>
+  fs[unit_label_namespace_def, MEM_FLAT, MEM_MAP, EXISTS_MEM] >>
+  metis_tac[MEM_EL, EL_MEM]
 QED
 
 Theorem cfg_norm_stage_step_preserves_function_wf:
