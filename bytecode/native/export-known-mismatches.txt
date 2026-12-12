@@ -11,7 +11,6 @@
 # and/or chains of 3+ operands, external calls, logs, abi_decode) and the
 # rest by reading the bytecode diff. A contract can have causes beyond the
 # one listed: when its fix lands, the check reports what remains.
-14a0a48f6763bd15 bytes #1405  # functional/builtins/codegen/test_convert::test_convert_zero_bytes_to_bool
 0fd0d7e7f04a21a3 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_extcall_oob
 115630236db2fd66 bytes decode-guards  # functional/codegen/calling_convention/test_external_contract_calls::test_default_override2
 25c5916733d463d5 bytes decode-guards  # functional/codegen/calling_convention/test_external_contract_calls::test_default_return_value_reads_storage...
@@ -117,7 +116,6 @@ aaf730ea447a370e bytes decode-guards  # functional/builtins/codegen/test_abi_dec
 959f2033b3781249 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_extcall_zero_len_array2
 735f4c1aee65c911 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_folded_unwrap_tuple_kwarg
 98724e3a9abfd45d bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_head_pointing_outside_buffer
-c2b2792e4742b920 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_head_roundtrip
 3909e3a4222c59a3 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_invalid_toplevel_dynarray_head
 7793510eb1cc71b4 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_max_size
 e5493c06062b54f1 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_merge_head_and_length
@@ -262,3 +260,100 @@ dc549c921fe7282d bytes decode-guards  # functional/codegen/test_interfaces::test
 eacfdb37a4a9f7cd bytes decode-guards  # functional/codegen/test_interfaces::test_external_call_to_interface_kwarg[max_value(uint256)-uint256-115792089237316195423570985008687907853269984665640564039457584007913129639935]
 fa53072b3715a519 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[uint256-42]
 b0247c7981ff328d bytes decode-guards  # functional/examples/tokens/test_erc721::c
+0a62bcfcac0ef561 bytes decode-guards  # functional/builtins/codegen/test_empty::test_param_empty
+0ae43729297e9b2d bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_extcall_wrapping_head[DynArray[uint256, 3]]
+16e7e819fffc2aa0 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[C-old2-junk2-new2-expected2]
+2889302b917657be bytes decode-guards  # functional/codegen/calling_convention/test_external_contract_calls::test_subscripted_list_literal_wildcard_call_element[[staticcall Target(addr).source(), b"x"]-0-h-True]
+2f5a09035ea67e11 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_extcall_wrapping_head[String[32]]
+37dec939e3b318e3 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[A-old0-junk0-new0-expected0]
+5483f49a8ecb65db bytes decode-guards  # functional/codegen/calling_convention/test_external_contract_calls::test_subscripted_list_literal_wildcard_call_element[[b"x", staticcall Target(addr).source()]-1-h-True]
+66b2fa55232b2136 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_of_empty_bytestring_keeps_data_word[E-old0-junk0-new0-expected0]
+72ea828d1b856b08 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_of_empty_bytestring_keeps_data_word[String[32]-ab-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy--expected1]
+78669e4c5728f703 bytes decode-guards  # functional/codegen/features/test_ternary::test_ternary_as_external_call_argument[False]
+78e484014224869f bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[(Bytes[64], DynArray[uint256, 2])-old6-junk6-new6-expected6]
+8283cbbc0d956ae1 bytes decode-guards  # functional/codegen/features/test_assert::test_reason_staticcall_is_allowed
+9cbf61228160748d bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_extcall_dynarray_element_far_head
+a38a06af94880118 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[D-old3-junk3-new3-expected3]
+a69432e4e1632f82 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[B-old1-junk1-new1-expected1]
+a7d3a686b1e8bd1a bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_extcall_wrapping_head[S]
+bcc8f1d677f7fcbb bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_head_roundtrip
+ccf12cbf35eed537 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[DynArray[A, 2]-old8-junk8-new8-expected8]
+d7e4f2ca3e53e24c bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_complex_tuple_wrap
+dba1cff6be170dfc bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[DynArray[String[64], 2]-old7-junk7-new7-expected7]
+df18737837c55352 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_abi_decode_bytestring_at_end_of_buffer
+e64b671d54bfc235 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_returndata_bytestring_at_end_of_buffer
+ea9ae87e99721231 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[DynArray[DynArray[uint256, 2], 2]-old5-junk5-new5-expected5]
+f28546364e2a3f4b bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[DynArray[uint256, 2][2]-old4-junk4-new4-expected4]
+4ff7273258a5b7e2 bytes vyper-5282-ifexp-refs  # functional/codegen/features/test_assignment::test_tuple_unpack_source_frozen_before_target[other if flag else b.rows[0].pair-selected2-unselected2-False-3]
+638d46be0548a808 bytes vyper-5282-ifexp-refs  # functional/codegen/features/test_assignment::test_tuple_unpack_source_frozen_before_target[b.rows[0].pair if flag else other-selected1-unselected1-True-3]
+83c88948f910926a bytes vyper-5282-ifexp-refs  # functional/codegen/features/test_assignment::test_tuple_unpack_source_frozen_before_target[b.rows[0].pair if flag else other-selected1-unselected1-False-3]
+8eaf39fbe1f0677e bytes vyper-5282-ifexp-refs  # functional/codegen/features/test_assignment::test_tuple_unpack_source_frozen_before_target[other if flag else b.rows[0].pair-selected2-unselected2-True-3]
+c7e7e80538bfe985 bytes vyper-5327  # functional/builtins/codegen/test_empty::test_empty_dynarray_smaller_capacity
+b80faa595bb9f7b9 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append_complex
+ba8711660c718a96 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_append_one_word_element
+ccdc9fbbbd81708f none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append
+2f008b900f3b2617 bytes vyper-5346  # functional/codegen/features/iteration/test_for_in_list::test_iterator_modified_by_abstract_override
+03fda926011e4fb8 bytes vyper-5397  # functional/codegen/features/test_bytes_map_keys::test_narrow_key_into_wide_map[map_value-String-hello]
+91340d41241ce73d bytes vyper-5397  # functional/codegen/features/test_bytes_map_keys::test_narrow_key_into_wide_map[map_value-Bytes-hello]
+cf568df54cd57490 bytes vyper-5397  # functional/codegen/types/test_bytes::test_narrow_map_value_compared_to_wide_bytes
+035898f783d1e463 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[P, 2][1]-2-[[P(a=1), P(a=2)]]-value8]
+0897ff3d5d2d4ecf bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[uint256, 2][2]-2-[[[1, 2], [3, 4]]][0]-value5]
+100b02823d49ecdc bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[P, 2]-1-[P(a=1), P(a=2)]-value6]
+112306568d3f8c12 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[uint256, 2][2]-2-[[1, 2], [3, 4]]-value0]
+1248a974e9e66fac bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[DynArray[uint256, 2], 2]-2-[[1, 2], [3, 4]]-value4]
+169abc558713eae4 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_exported[lib1.__interface__]
+258975578475f6ad bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[P, 5]-1-[P(a=1), P(a=2)]-value7]
+2d28953f0c0f7a10 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[String[3], 2][1]-2-[["abc", ""]]-value3]
+2eb7097146ade00e bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[String[3], 2][1]-2-[["abc", ""]]-value3]
+2fca8969897ba1fa bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len(LIST)-2]
+2fdee78420287444 bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len([x, 5, y])-3]
+31956afb23be3cb1 bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len(Foo(xs=[x, y]).xs)-2]
+34c99bffaedcf0c3 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[DynArray[uint256, 2], 2]-2-[[1, 2], [3, 4]]-value4]
+3d10dcbce410f417 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[P, 2][1]-2-[[P(a=1), P(a=2)]]-value8]
+3f676bd67d6af980 bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len(LIST_ALIAS)-2]
+435a4db614abf0f0 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[DynArray[uint256, 2], 2]-2-[[1, 2], [3, 4]]-value4]
+481cdd1a9fd6fb83 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_exported[lib1.C]
+4b5048798b28fcb9 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[uint256, 2][2][1]-3-[[[1, 2], [3, 4]]]-value2]
+4bf1112528c2567d bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[uint256, 5][2]-2-[[1, 2], [3, 4]]-value1]
+5049a7139ad6476e bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[uint256, 5][2]-2-[[1, 2], [3, 4]]-value1]
+51edd1e2256c7168 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[uint256, 5][2]-2-[[1, 2], [3, 4]]-value1]
+54fdb836a80d7610 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[uint256, 2][2][1]-3-[[[1, 2], [3, 4]]]-value2]
+56e3eab625ec0df6 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[DynArray[uint256, 2], 2]-2-[[1, 2], [3, 4]]-value4]
+612579234084b963 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[uint256, 2][2]-2-[[1, 2], [3, 4]]-value0]
+6375c86ee97a7f39 bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len(NESTED[0]) * 10 + len(NESTED[1])-13]
+63edff7aa83296bf bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[String[3], 2][1]-2-[["abc", ""]]-value3]
+665f93217019eef3 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[uint256, 2][2][1]-3-[[[1, 2], [3, 4]]]-value2]
+68391bd82bd58e95 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[uint256, 2][2]-2-[[1, 2], [3, 4]]-value0]
+6927944aa1d74907 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[P, 2][1]-2-[[P(a=1), P(a=2)]]-value8]
+72fde338db7581ff bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len([1, 2])-2]
+73a848ffb940a347 bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len(BYTES_LIST)-3]
+83b30756e7ff2598 bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[1 if len(LIST) == 2 else 0-1]
+880ce256a962797d bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len([b"a", b"bc"])-2]
+8a1bbde6a5e8b0b0 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_in_public_constant
+8df12e95fa448e81 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[P, 2]-1-[P(a=1), P(a=2)]-value6]
+9a52b8eac1959c4d bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[DynArray[uint256, 2], 2]-2-[[1, 2], [3, 4]]-value4]
+9aa9599d9dd0ef03 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[uint256, 2][2][1]-3-[[[1, 2], [3, 4]]]-value2]
+9d410fe150789a59 bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len(PUBLIC_LIST)-2]
+9d94cffdcd537577 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[uint256, 2][2][1]-3-[[[1, 2], [3, 4]]]-value2]
+9f3fde5f4badd8ce bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[String[3], 2][1]-2-[["abc", ""]]-value3]
+a320980ebd7f7c52 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[P, 5]-1-[P(a=1), P(a=2)]-value7]
+a583289c8da713c8 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[P, 2]-1-[P(a=1), P(a=2)]-value6]
+a6591469ad2df82a bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len([x, y])-2]
+a870ad86d54f526a bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[P, 2]-1-[P(a=1), P(a=2)]-value6]
+b2a3ced1b0cb1045 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[uint256, 5][2]-2-[[1, 2], [3, 4]]-value1]
+b52a5068cfccf734 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[P, 5]-1-[P(a=1), P(a=2)]-value7]
+bfcecb5c44c56aeb bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len(LIST) + 40-42]
+c8fc6470b761cdcc bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[uint256, 2][2]-2-[[1, 2], [3, 4]]-value0]
+cf51773d2cecd23e bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[P, 2][1]-2-[[P(a=1), P(a=2)]]-value8]
+d0cb1c1b7faaac22 bytes vyper-5449-getter-layout  # functional/builtins/codegen/test_length::test_len_of_list_literal_or_constant[len(FOO.xs)-2]
+d2785e8f40c5b9b2 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[uint256, 5][2]-2-[[1, 2], [3, 4]]-value1]
+d49ddb304e948dec bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[uint256, 2][2]-2-[[[1, 2], [3, 4]]][0]-value5]
+d5ddb69ffd40ecd5 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[String[3], 2][1]-2-[["abc", ""]]-value3]
+d6e2977f82dd48fd bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[uint256, 2][2]-2-[[[1, 2], [3, 4]]][0]-value5]
+d76179fd24a95edc bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[P, 5]-1-[P(a=1), P(a=2)]-value7]
+df25c7fdda55e5a1 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[P, 5]-1-[P(a=1), P(a=2)]-value7]
+e60bed907ecc9757 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_getter[DynArray[uint256, 2][2]-2-[[[1, 2], [3, 4]]][0]-value5]
+e7503aaf81352fec bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[uint256, 2][2]-2-[[1, 2], [3, 4]]-value0]
+eb5f28b4d712f0bb bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[P, 2][1]-2-[[P(a=1), P(a=2)]]-value8]
+f04d37604558a3fb bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[uint256, 2][2]-2-[[[1, 2], [3, 4]]][0]-value5]
+f164cbea42e84daa bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_abi_encode[DynArray[P, 2]-1-[P(a=1), P(a=2)]-value6]
