@@ -9,6 +9,9 @@ Ancestors
 Theorem ptr_dalloca_demanded_reflection_memory_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  ~decode_stop endpoint.po_prov endpoint.po_taint endpoint.po_fn endpoint.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -59,6 +62,9 @@ QED
 Theorem ptr_dalloca_demanded_reflection_memory:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  ~decode_stop endpoint.po_prov endpoint.po_taint endpoint.po_fn endpoint.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
@@ -103,6 +109,9 @@ QED
 Theorem ptr_dalloca_mload_read_mask_memory_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  ~decode_stop endpoint.po_prov endpoint.po_taint endpoint.po_fn endpoint.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -139,6 +148,7 @@ Theorem ptr_dalloca_mload_read_mask_memory_static:
       mem_word_taint endpoint.po_taint.t_mem (w2n x)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all ptr_paired_memory_source_while >> strip_tac >>
   drule_all ptr_paired_mload_endpoint_inputs_memory_static >> strip_tac >>
   qexistsl [`op`,`x`,`y`] >> simp[] >>
   drule_all ptr_paired_mload_address_classification_memory_static >> strip_tac
@@ -163,6 +173,9 @@ QED
 Theorem ptr_dalloca_mload_read_mask_memory:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  ~decode_stop endpoint.po_prov endpoint.po_taint endpoint.po_fn endpoint.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\

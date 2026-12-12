@@ -11,6 +11,11 @@ Ancestors concretizePtrMloadEndpoint concretizePtrFixedReadRecovery
 Theorem ptr_paired_read_range_masked_bytes_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -71,7 +76,6 @@ Resume ptr_paired_read_range_masked_bytes_static[owned]:
   suspend "recovery"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_paired_read_range_masked_bytes_static[recovery]:
   `vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
@@ -81,11 +85,7 @@ Resume ptr_paired_read_range_masked_bytes_static[recovery]:
         fn_insts_MEM] >> metis_tac[]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
-  `!obs. MEM obs h ==> access_ok lo obs.po_prov obs.po_fn obs.po_inst obs.po_state` by
-    (drule ptr_structural_trace_source >> strip_tac >>
-     drule ptr_chrono_history_reachable >> simp[EVERY_MEM] >>
-     rpt strip_tac >> fs[ptr_observation_reachable_def, ptr_discipline_def] >>
-     metis_tac[]) >>
+  drule ptr_structural_trace_source_access_ok >> simp[] >> strip_tac >>
   `allocas_from lo (ptr_owner_view d a).cf_state` by
     (drule_all ptr_reachable_owner_allocas_from >> simp[]) >>
   `lo <= b` by (fs[allocas_from_def] >> metis_tac[]) >>
@@ -102,16 +102,17 @@ Resume ptr_paired_read_range_masked_bytes_static[recovery]:
   simp[inst_read_op_def, mem_read_ops_def, ADD_COMM] >>
   metis_tac[]
 QED
-*)
-Resume ptr_paired_read_range_masked_bytes_static[recovery]:
-  cheat
-QED
 
 Finalise ptr_paired_read_range_masked_bytes_static
 
 Theorem ptr_paired_read_range_masked_bytes:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
@@ -142,6 +143,11 @@ QED
 Theorem ptr_paired_mload_masked_bytes_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -176,6 +182,11 @@ QED
 Theorem ptr_paired_mload_masked_bytes:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\

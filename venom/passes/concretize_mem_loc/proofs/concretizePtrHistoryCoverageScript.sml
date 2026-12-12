@@ -138,14 +138,8 @@ Theorem ptr_paired_prefix_source_while:
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state
 Proof
   strip_tac >>
-  drule ptr_paired_prefix_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  drule ptr_chrono_history_end >> strip_tac >>
-  `LENGTH h - 1 < LENGTH h` by (Cases_on `h` >> fs[]) >>
-  `EL (LENGTH h - 1) h = a` by metis_tac[LAST_EL, arithmeticTheory.PRE_SUB1] >>
-  mp_tac (Q.INST [`n` |-> `LENGTH h - 1`] ptr_structural_trace_source_while) >>
-  simp[]
+  drule ptr_paired_prefix_memory >> strip_tac >>
+  drule_all ptr_paired_memory_source_while >> simp[]
 QED
 
 Theorem ptr_paired_history_coverage_safe:
