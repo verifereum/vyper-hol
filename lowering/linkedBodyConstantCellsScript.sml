@@ -7,7 +7,19 @@ Ancestors
   vyperTypeSystem vyperInterpreter vyperState vyperContext vyperSubscriptOverlap
   list alist finite_map option pair combin
 
-(* TEMPORARILY CHEATED - scratch break count, the local constant-cell witness still constructs a declaration using unary Constant
+Theorem checked_body_const_cells_agree_mods:
+  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  frame_maps env art /\ env.toplevel_vtypes = art.cta_toplevel_vtypes /\
+  env.type_defs = get_tenv cx /\ state_well_typed es /\
+  imms = (case ALOOKUP es.immutables cx.txn.target of
+            NONE => empty_immutables | SOME cells => cells) /\
+  (!src tops. MEM (src,tops) mods ==>
+    ?A. constants_fold_module mods imms src tops FEMPTY = SOME A /\
+        A SUBMAP get_source_immutables src imms) /\
+  EVERY (no_sha256_expr o SND) (consts_env_mods mods) /\
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) ==>
+  body_const_cells_agree mods cx env es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `(!e. constant_expr mods e /\ no_sha256_expr e ==>
@@ -31,9 +43,9 @@ Proof
   `get_tenv cx = type_env_all_modules mods` by
     drule_then ACCEPT_TAC get_tenv_sources >>
   `!src id r. ALOOKUP E (src,id) = SOME r ==>
-    ?ts vis init ty slot tv v.
+    ?ts vis init gb ty slot tv v.
       ALOOKUP mods src = SOME ts /\
-      MEM (VariableDecl vis (Constant init) id ty slot) ts /\
+      MEM (VariableDecl vis (Constant init gb) id ty slot) ts /\
       expr_type r = ty /\ declared_constant mods src id /\
       constant_expr mods r /\ accesses_expr r = [] /\
       evaluate_type (get_tenv cx) ty = SOME tv /\
@@ -61,12 +73,12 @@ Proof
      drule_all_then strip_assume_tac imms_well_typed_get_source_immutables >>
      `declared_constant mods src id` by
        (simp[declared_constant_def] >>
-        qexistsl_tac [`ts`,`vis`,`init`,`ty`,`slot`] >>
+        qexistsl_tac [`ts`,`vis`,`init`,`gb`,`ty`,`slot`] >>
         simp[ALOOKUP_MEM]) >>
      `MEM (src,id) (MAP FST E)` by
        (qpat_assum `ALOOKUP E (src,id) = SOME r` (assume_tac o MATCH_MP ALOOKUP_MEM) >>
         simp[MEM_MAP] >> goal_assum (drule_at Any) >> simp[]) >>
-     qexistsl_tac [`ts`,`vis`,`init`,`ty`,`slot`,`tv`,`v`] >>
+     qexistsl_tac [`ts`,`vis`,`init`,`gb`,`ty`,`slot`,`tv`,`v`] >>
      rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC,
        qpat_assum `get_tenv cx = type_env_all_modules mods`
          (fn eq => simp[NoAsms, eq] >> FIRST_ASSUM ACCEPT_TAC),
@@ -103,7 +115,7 @@ Proof
       `FLOOKUP art.cta_toplevel_vtypes (src,id) = SOME (Type ty)` by
         (qpat_assum `check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art`
            (mp_then Any mp_tac vyperTypeContractStaticMapsTheory.check_contract_bare_global_toplevel_vtype) >>
-         disch_then (qspecl_then [`vis`,`ty`,`ts`,`src`,`Constant init`,`slot`,`id`] mp_tac) >>
+         disch_then (qspecl_then [`vis`,`ty`,`ts`,`src`,`Constant init gb`,`slot`,`id`] mp_tac) >>
          simp[]) >>
       asm_rewrite_tac[] >>
       qexistsl_tac [`Value v`,`v`] >>
@@ -118,7 +130,7 @@ Proof
              >- (qexists_tac `src` >>
                  irule contract_namespaces_ok_module_toplevel_vtype_keys >>
                  metis_tac[ALOOKUP_MEM]) >>
-             qexistsl_tac [`init`,`slot`,`ty`,`vis`] >> FIRST_ASSUM ACCEPT_TAC) >>
+             qexistsl_tac [`init`,`gb`,`slot`,`ty`,`vis`] >> FIRST_ASSUM ACCEPT_TAC) >>
           qpat_assum `const_cells_agree roots st`
             (mp_tac o REWRITE_RULE [const_cells_agree_def]) >>
           disch_then (qspecl_then [`cx.txn.target`,`src`,`id`,`tv`,`v`] mp_tac) >>
@@ -141,21 +153,4 @@ Proof
   first_x_assum drule >> strip_tac >>
   qpat_x_assum `addr = cx.txn.target` SUBST_ALL_TAC >>
   qexists_tac `imms` >> conj_tac >> FIRST_ASSUM ACCEPT_TAC
-QED
-*)
-Theorem checked_body_const_cells_agree_mods:
-  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
-  ALOOKUP cx.sources cx.txn.target = SOME mods /\
-  frame_maps env art /\ env.toplevel_vtypes = art.cta_toplevel_vtypes /\
-  env.type_defs = get_tenv cx /\ state_well_typed es /\
-  imms = (case ALOOKUP es.immutables cx.txn.target of
-            NONE => empty_immutables | SOME cells => cells) /\
-  (!src tops. MEM (src,tops) mods ==>
-    ?A. constants_fold_module mods imms src tops FEMPTY = SOME A /\
-        A SUBMAP get_source_immutables src imms) /\
-  EVERY (no_sha256_expr o SND) (consts_env_mods mods) /\
-  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) ==>
-  body_const_cells_agree mods cx env es
-Proof
-  cheat
 QED
