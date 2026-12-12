@@ -6,7 +6,11 @@ Ancestors
   vyperConstantFoldReplay vyperLinkedConstantFoldTrace
   vyperTypeSystem vyperContext vyperInterpreter[qualified] vyperAST list alist finite_map pair option
 
-(* TEMPORARILY CHEATED - scratch break count, the local constant declaration membership quotation has the old constructor arity
+Theorem checked_linked_constant_replacements_typed:
+  check_contract mode layouts addr mods = SOME art /\
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
+  ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
+  !current_src. well_typed_expr (artifact_env art mods current_src) r
 Proof
   strip_tac >>
   qabbrev_tac `good = \(key,r).
@@ -152,8 +156,8 @@ Proof
      rename1 `fold_const_builtin bty bb (fold_const_exprs bes)` >>
      asm "fold_builtin" (qspecl_then [`bty`,`bb`,`fold_const_exprs bes`] strip_assume_tac) >>
      simp[]) >>
-  `!ns tops vis init name ty slot E.
-    ALOOKUP mods ns = SOME tops /\ MEM (VariableDecl vis (Constant init) name ty slot) tops /\
+  `!ns tops vis init gb name ty slot E.
+    ALOOKUP mods ns = SOME tops /\ MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\
     EVERY good E /\ no_neg_exp_expr (fold_const_expr (subst_consts_expr_mods E init)) ==>
     good ((ns,name),fold_const_expr (subst_consts_expr_mods E init))` by
     (rpt gen_tac >> strip_tac >> drule_all checked_const_decl_typed >> strip_tac >>
@@ -222,13 +226,4 @@ Proof
      simp[consts_env_mods_def, vyperInterpreterTheory.consts_env_modules_order_eq,
           Abbr `guard`]) >>
   asm "entry" drule_all >> strip_tac >> simp[]
-QED
-*)
-Theorem checked_linked_constant_replacements_typed:
-  check_contract mode layouts addr mods = SOME art /\
-  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
-  ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
-  !current_src. well_typed_expr (artifact_env art mods current_src) r
-Proof
-  cheat
 QED
