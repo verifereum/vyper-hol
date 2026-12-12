@@ -700,3 +700,116 @@ Proof
   qpat_x_assum `label_reads_ok P (EL n ctx.ctx_functions)`
     (qspecl_then [`i`,`l`] mp_tac) >> simp[]
 QED
+
+Theorem cfg_norm_stage_step_djmp_predecessors[local]:
+  cfg_norm_stage_step unit relss ctx /\ EVERY wf_function unit.cu_context.ctx_functions ==>
+  ((?fn a. MEM fn ctx.ctx_functions /\ a IN djmp_preds fn l) <=>
+   ?k fn a. MEM fn unit.cu_context.ctx_functions /\ a IN djmp_preds fn k /\
+            l = relabel_label (FLAT relss) k)
+Proof
+  strip_tac >>
+  `LENGTH ctx.ctx_functions = LENGTH unit.cu_context.ctx_functions` by fs[cfg_norm_stage_step_def] >>
+  `!i a k. i < LENGTH ctx.ctx_functions ==>
+       (a IN djmp_preds (EL i ctx.ctx_functions) k <=>
+        ?label. a IN djmp_preds (EL i unit.cu_context.ctx_functions) label /\
+                k = relabel_label (FLAT relss) label)` by
+    (rpt strip_tac >> `wf_function (EL i unit.cu_context.ctx_functions)` by fs[EVERY_EL] >>
+     drule_all cfg_norm_stage_step_function_relabel >>
+     strip_tac >> pop_assum (qspec_then `a` (mp_tac o AP_TERM ``\ss:string set. k IN ss``)) >>
+     simp[IN_IMAGE, CONJ_COMM]) >>
+  eq_tac >> strip_tac
+  >- (`?i. i < LENGTH ctx.ctx_functions /\ fn = EL i ctx.ctx_functions` by metis_tac[MEM_EL] >>
+      qpat_x_assum `!i a k. _` (qspecl_then [`i`,`a`,`l`] mp_tac) >>
+      gvs[] >> strip_tac >> qexistsl [`label`,`EL i unit.cu_context.ctx_functions`,`a`] >>
+      simp[EL_MEM]) >>
+  `?i. i < LENGTH ctx.ctx_functions /\ fn = EL i unit.cu_context.ctx_functions` by metis_tac[MEM_EL] >>
+  qexistsl [`EL i ctx.ctx_functions`,`a`] >> simp[EL_MEM] >>
+  qpat_x_assum `!i a k. _` (qspecl_then [`i`,`a`,`l`] mp_tac) >> gvs[] >> metis_tac[]
+QED
+
+Theorem cfg_norm_stage_step_djmp_listed:
+  cfg_norm_stage_step unit relss ctx /\ unit_data_refs_ok unit /\
+  EVERY wf_ssa unit.cu_context.ctx_functions /\
+  EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY first_block_no_preds unit.cu_context.ctx_functions ==>
+  (ctx_djmp_listed ctx l <=>
+   ?k. ctx_djmp_listed unit.cu_context k /\ l = relabel_label (FLAT relss) k)
+Proof
+  DISCH_THEN (fn th => assume_tac (MATCH_MP cfg_norm_stage_step_preserves_label_reads th) >>
+                       strip_assume_tac th) >>
+  drule_all cfg_norm_stage_step_preserves_function_wf >> strip_tac >>
+  drule_all cfg_norm_stage_step_label_namespace >> strip_tac >>
+  `!fn i a rest. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) /\ i.inst_opcode = DJMP ==>
+    i.inst_operands <> Label a :: rest` by
+    (rpt gen_tac >> strip_tac >> strip_tac >>
+     `wf_function fn` by fs[EVERY_MEM] >>
+     `MEM a (fn_labels fn)` by
+       (irule fn_terminator_value_labels >> simp[] >>
+        qexists_tac `i` >> simp[is_terminator_def]) >>
+     `MEM a (unit_label_namespace (unit with cu_context := ctx))` by
+       (simp[unit_label_namespace_def, MEM_MAP, MEM_FLAT] >> metis_tac[]) >>
+     `MEM (Label a) (inst_value_operands i)` by simp[inst_value_operands_def] >>
+     metis_tac[]) >>
+  `!fn i a rest. MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) /\ i.inst_opcode = DJMP ==>
+    i.inst_operands <> Label a :: rest` by metis_tac[unit_djmp_selector_nonlabel] >>
+  `!l. ctx_djmp_listed ctx l <=> ?fn a. MEM fn ctx.ctx_functions /\ a IN djmp_preds fn l` by
+    (gen_tac >> MATCH_MP_TAC ctx_djmp_listed_predecessors >> ASM_REWRITE_TAC[]) >>
+  `!l. ctx_djmp_listed unit.cu_context l <=>
+       ?fn a. MEM fn unit.cu_context.ctx_functions /\ a IN djmp_preds fn l` by
+    (gen_tac >> MATCH_MP_TAC ctx_djmp_listed_predecessors >> ASM_REWRITE_TAC[]) >>
+  drule_all cfg_norm_stage_step_djmp_predecessors >> simp[PULL_EXISTS, CONJ_ASSOC]
+QED
+
+Theorem cfg_norm_stage_step_data_refs:
+  cfg_norm_stage_step unit relss ctx /\ unit_data_refs_ok unit /\
+  EVERY wf_ssa unit.cu_context.ctx_functions /\
+  EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY first_block_no_preds unit.cu_context.ctx_functions ==>
+  unit_data_refs_ok (apply_unit_data_relabels (FLAT relss) (unit with cu_context := ctx))
+Proof
+  DISCH_THEN (fn th => assume_tac (MATCH_MP cfg_norm_stage_step_preserves_label_reads th) >>
+                       strip_assume_tac th) >>
+  `!l. ctx_djmp_listed ctx l <=>
+       ?k. ctx_djmp_listed unit.cu_context k /\ l = relabel_label (FLAT relss) k` by
+    (gen_tac >> irule cfg_norm_stage_step_djmp_listed >> simp[]) >>
+  drule_all cfg_norm_stage_step_label_namespace >> strip_tac >>
+  `unit_data_label_refs (unit with cu_context := ctx) = unit_data_label_refs unit` by
+    simp[unit_data_label_refs_def] >>
+  `unit_label_namespace (apply_unit_data_relabels (FLAT relss) (unit with cu_context := ctx)) =
+   unit_label_namespace (unit with cu_context := ctx)` by
+    simp[unit_label_namespace_def, apply_unit_data_relabels_context] >>
+  fs[unit_data_refs_ok_def, Excl "MEM_unit_data_label_refs", Excl "MEM_unit_label_namespace"] >>
+  simp[apply_unit_data_relabels_context, apply_unit_data_relabels_headers,
+       apply_unit_data_relabels_refs, Excl "MEM_unit_data_label_refs",
+       Excl "MEM_unit_label_namespace"] >>
+  conj_tac
+  >- (simp[apply_unit_data_relabels_items, MEM_MAP, PULL_EXISTS,
+           Excl "MEM_unit_label_namespace"] >> metis_tac[]) >>
+  conj_tac
+  >- (simp[MEM_MAP, PULL_EXISTS, Excl "MEM_unit_data_label_refs"] >> metis_tac[]) >>
+  simp[apply_unit_data_relabels_items, MEM_MAP, PULL_EXISTS,
+       Excl "MEM_unit_label_namespace"] >> metis_tac[]
+QED
+
+Theorem cfg_norm_stage_step_layout_pullback:
+  cfg_norm_stage_step unit relss ctx /\ unit_data_refs_ok unit /\
+  EVERY wf_ssa unit.cu_context.ctx_functions /\
+  EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY first_block_no_preds unit.cu_context.ctx_functions /\ unit_labels_wf unit /\
+  unit_data_layout (apply_unit_data_relabels (FLAT relss) (unit with cu_context := ctx)) t ==>
+  ?s. labels_relabeled unit (FLAT relss) s t /\ unit_data_layout unit s
+Proof
+  strip_tac >> irule unit_data_layout_pullback >> simp[Excl "MEM_unit_data_label_refs"] >>
+  conj_tac
+  >- (drule_all cfg_norm_stage_step_relabel_inj >> strip_tac >>
+      fs[INJ_DEF, unit_labels_wf_def, unit_data_labels_consistent_def, EVERY_MEM,
+         Excl "MEM_unit_data_label_refs", Excl "MEM_unit_label_namespace"] >>
+      metis_tac[]) >>
+  qexists_tac `ctx` >> simp[] >>
+  drule_all cfg_norm_stage_step_data_labels >> strip_tac >>
+  drule_all cfg_norm_stage_step_data_refs >> strip_tac >> ASM_REWRITE_TAC[] >>
+  rpt strip_tac >> drule_all cfg_norm_stage_step_djmp_listed >> metis_tac[]
+QED
