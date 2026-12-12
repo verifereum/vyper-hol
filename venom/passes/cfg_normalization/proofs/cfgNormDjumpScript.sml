@@ -1,6 +1,7 @@
 Theory cfgNormDjump
 Ancestors
-  venomExecSemantics venomExecProofs venomState venomInst list
+  cfgNormSupplySim cfgNormSupplyProofs cfgNormDefs cfgTransform cfgTransformProps
+  venomExecSemantics venomExecProofs venomState venomInst venomWf list pred_set
 Libs
   stepInstBaseLib
 
@@ -39,4 +40,106 @@ Proof
   first_x_assum (qspec_then `l` mp_tac) >> simp[] >>
   strip_tac >>
   metis_tac[resolve_label_addr_some_unique, optionTheory.SOME_11]
+QED
+
+Theorem supply_block_image_ends_in_djmp[local]:
+  bb_ends_in_djmp (supply_block_image pred target split repls bb) <=>
+  bb_ends_in_djmp bb
+Proof
+  simp[bb_ends_in_djmp_def] >>
+  `MAP (\i. i.inst_opcode)
+      (supply_block_image pred target split repls bb).bb_instructions =
+    MAP (\i. i.inst_opcode) bb.bb_instructions` by
+    simp[supply_block_image_opcodes] >>
+  Cases_on `bb.bb_instructions = []` >>
+  Cases_on `(supply_block_image pred target split repls bb).bb_instructions = []` >>
+  fs[] >>
+  qpat_x_assum `MAP _ _ = MAP _ _` (mp_tac o AP_TERM ``LAST : opcode list -> opcode``) >>
+  simp[LAST_MAP]
+QED
+
+Theorem build_split_block_supply_not_djmp[local]:
+  build_split_block_supply s pred target = (split,repls,t) ==>
+  ~bb_ends_in_djmp split
+Proof
+  simp[build_split_block_supply_def, bb_ends_in_djmp_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LAST_APPEND_CONS]
+QED
+
+Theorem insert_split_supply_djmp_lookup[local]:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  build_split_block_supply s pred target = (split,repls,t) /\
+  insert_split_supply s fn pred target = (out,t) ==>
+  ((?bb. lookup_block a out.fn_blocks = SOME bb /\ bb_ends_in_djmp bb) <=>
+   (?bb. lookup_block a fn.fn_blocks = SOME bb /\ bb_ends_in_djmp bb))
+Proof
+  strip_tac >> Cases_on `lookup_block a fn.fn_blocks`
+  >- (Cases_on `a = split.bb_label`
+      >- (gvs[lookup_block_NONE] >> drule_all insert_split_supply_split_lookup >>
+          drule build_split_block_supply_not_djmp >> simp[]) >>
+      `~MEM a (fn_labels out)` by
+        (drule insert_split_supply_labels >> strip_tac >>
+         `split_bb = split` by metis_tac[pairTheory.PAIR_EQ] >>
+         gvs[lookup_block_NONE, GSYM fn_labels_def]) >>
+      `lookup_block a out.fn_blocks = NONE` by simp[lookup_block_NONE, GSYM fn_labels_def] >>
+      simp[]) >>
+  rename1 `lookup_block a fn.fn_blocks = SOME bb` >>
+  imp_res_tac lookup_block_MEM >> imp_res_tac lookup_block_label >>
+  `split.bb_label <> bb.bb_label` by
+    (drule_all supply_split_label_not_old >> simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  drule_all insert_split_supply_image_lookup >>
+  simp[supply_block_image_ends_in_djmp]
+QED
+
+Theorem mem_djmp_pred_labels[local]:
+  wf_function fn ==>
+  (a IN set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l))) <=>
+   fn_cfg_edge fn a l /\
+   ?bb. lookup_block a fn.fn_blocks = SOME bb /\ bb_ends_in_djmp bb)
+Proof
+  strip_tac >> `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  simp[MEM_MAP, MEM_FILTER, block_preds_def] >> eq_tac
+  >- (strip_tac >> conj_tac >- metis_tac[fn_cfg_edge_def] >>
+      metis_tac[MEM_lookup_block, fn_labels_def]) >>
+  strip_tac >> imp_res_tac lookup_block_MEM >> imp_res_tac lookup_block_label >>
+  metis_tac[fn_cfg_edge_member_label]
+QED
+
+Theorem insert_split_supply_djmp_pred_labels:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  fn_cfg_edge fn pred.bb_label target.bb_label /\
+  build_split_block_supply s pred target = (split,repls,t) /\
+  insert_split_supply s fn pred target = (out,t) ==>
+  set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds out l))) =
+    if l = split.bb_label then
+      if bb_ends_in_djmp pred then {pred.bb_label} else {}
+    else if l = target.bb_label then
+      set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l))) DELETE pred.bb_label
+    else set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l)))
+Proof
+  strip_tac >>
+  `wf_function out` by metis_tac[insert_split_supply_wf_function] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `~MEM split.bb_label (fn_labels fn)` by metis_tac[supply_split_label_not_old] >>
+  `!a. ~fn_cfg_edge fn a split.bb_label` by
+    (fs[wf_function_def, fn_succs_closed_def, fn_cfg_edge_def] >> metis_tac[]) >>
+  `lookup_block pred.bb_label fn.fn_blocks = SOME pred` by
+    (irule MEM_lookup_block >> fs[fn_labels_def]) >>
+  `MEM target.bb_label (bb_succs pred)` by metis_tac[fn_cfg_edge_member_label] >>
+  `split.bb_label <> target.bb_label /\ split.bb_label <> pred.bb_label` by
+    (fs[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  simp[EXTENSION] >> gen_tac >> rename1 `x IN _` >>
+  `(?bb. lookup_block x out.fn_blocks = SOME bb /\ bb_ends_in_djmp bb) <=>
+   (?bb. lookup_block x fn.fn_blocks = SOME bb /\ bb_ends_in_djmp bb)` by
+    (irule insert_split_supply_djmp_lookup >> metis_tac[]) >>
+  `~(?bb. lookup_block split.bb_label fn.fn_blocks = SOME bb /\ bb_ends_in_djmp bb)` by
+    (`lookup_block split.bb_label fn.fn_blocks = NONE` by simp[lookup_block_NONE, GSYM fn_labels_def] >>
+     simp[]) >>
+  drule_all insert_split_supply_cfg_edges >>
+  disch_then (qspecl_then [`l`,`x`] assume_tac) >>
+  Cases_on `l = split.bb_label` >> Cases_on `l = target.bb_label` >>
+  Cases_on `x = split.bb_label` >> Cases_on `x = pred.bb_label` >>
+  fs[mem_djmp_pred_labels, fn_cfg_edge_member_label, COND_RAND] >> metis_tac[]
 QED
