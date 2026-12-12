@@ -2647,7 +2647,8 @@ Definition compile_subscript_def:
            let static_count = (case base_type of
                                  ArrayT _ (Fixed n) => n | _ => 0) in
            let ws = word_scale loc in
-           let elem_size = elem_size_in_location cenv loc elem_ty in
+           let elem_size = if elem_ty = NoneT then ws
+                           else elem_size_in_location cenv loc elem_ty in
            let loader = compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc in
            let is_signed_idx = is_signed_type (expr_type idx_e) in
            do idx_op <- lower_value cfn cenv ty idx_e;

@@ -63,12 +63,6 @@ Definition getter_base_type_def:
   getter_base_type _ = JT_None
 End
 
-Definition getter_base_bottom_leaf_def:
-  getter_base_bottom_leaf (JT_StaticArray ty _) = getter_base_bottom_leaf ty /\
-  getter_base_bottom_leaf (JT_DynArray ty _) = getter_base_bottom_leaf ty /\
-  getter_base_bottom_leaf ty = (ty = JT_Named NONE "Never")
-End
-
 Definition fold_constant_initializer_def:
   fold_constant_initializer ctx ty e raw fallback =
     let candidate = origin_retype ty (origin_fold_value raw) in
@@ -80,12 +74,9 @@ End
 Definition translate_getter_base_def:
   translate_getter_base ctx NONE = NONE /\
   translate_getter_base ctx (SOME gb) =
-    let exported_ty = getter_base_type gb in
-    if getter_base_bottom_leaf exported_ty then NONE
-    else
-      let base_ty = translate_type (expr_type_ctx ctx) exported_ty in
-      let raw = translate_expr_with_policy T ctx gb in
-      SOME (fold_constant_initializer ctx base_ty gb raw raw)
+    let base_ty = translate_type (expr_type_ctx ctx) (getter_base_type gb) in
+    let raw = translate_expr_with_policy T ctx gb in
+    SOME (fold_constant_initializer ctx base_ty gb raw raw)
 End
 
 Definition translate_var_mutability_def:

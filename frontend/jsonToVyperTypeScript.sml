@@ -74,7 +74,7 @@ Definition translate_type_def:
      if name = "bool" then BaseT BoolT
      else if name = "address" ∨ name = "self" then BaseT AddressT
      else if name = "decimal" then BaseT DecimalT
-     else if name = "(void)" then NoneT
+     else if name = "(void)" ∨ name = "Never" then NoneT
      else StructT
        ((case src_id_opt of
            NONE => tctx_current_nsid ctx
@@ -179,7 +179,7 @@ Definition inferred_type_consistent_def:
   (inferred_type_consistent ctx (BaseT DecimalT)
       (JT_Named _ name) = (name = "decimal")) ∧
   (inferred_type_consistent ctx NoneT
-      (JT_Named _ name) = (name = "(void)")) ∧
+      (JT_Named _ name) = (name = "(void)" ∨ name = "Never")) ∧
   (inferred_type_consistent ctx (BaseT AddressT)
       (JT_Interface _ _) = T) ∧
   (inferred_type_consistent ctx ty JT_None = T) ∧
