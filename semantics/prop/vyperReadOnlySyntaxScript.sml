@@ -177,6 +177,8 @@ Proof
 QED
 *)
 Theorem external_getter_mutability:
+  (!vis e g id ty init. decl = VariableDecl vis (Constant e (SOME g)) id ty init ==>
+     expr_mutability_ok mods View g) /\
   external_getter_tuple src decl = SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
   stmts_mutability_ok mods View body
 Proof
