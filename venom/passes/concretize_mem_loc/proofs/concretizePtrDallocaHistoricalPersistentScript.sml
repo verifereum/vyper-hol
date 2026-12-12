@@ -37,7 +37,24 @@ QED
 
 (* The recorded snapshot supplies ownership at the departure, independently
    of the final activation stack and allocation ledger. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_dalloca_historical_persistent_context:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
+  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  q < LENGTH done /\ a = EL (EL q done) h /\ t = EL q ht ==>
+  ?P bj TGj.
+    MEM a.po_fn C.ctx_functions /\
+    fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+    MEM a.po_inst (fn_insts a.po_fn) /\ inst_wf a.po_inst /\
+    taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
+    (!v tag. FLOOKUP TGj v = SOME tag ==> v IN fn_pv P a.po_fn) /\
+    ptr_mixed_vars (bj:(num # num, num # num) fmap) positions
+      (TGj:(string, num # num) fmap) a.po_taint a.po_fn t.po_fn
+      a.po_state t.po_state /\
+    ptr_history_content a.po_taint a.po_state t.po_state /\
+    a.po_state.vs_labels = t.po_state.vs_labels
 Proof
   strip_tac >> drule_all ptr_dalloca_historical_sample >> strip_tac >>
   qabbrev_tac `snapshot = EL (EL q done) H` >> PairCases_on `snapshot` >>
@@ -52,39 +69,29 @@ Proof
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_def,
         fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >> metis_tac[]) >>
   `inst_wf a.po_inst` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `EL q done < LENGTH h` by
+    (drule ptr_paired_prefix_samples >> fs[ptr_paired_samples_def, ptr_sample_list_def, EVERY_EL]) >>
+  `frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state` by
+    (drule ptr_paired_prefix_transcript >> strip_tac >>
+     drule ptr_structural_transcript_erasure >> strip_tac >>
+     drule_all ptr_structural_trace_source_while >> simp[]) >>
+  `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by fs[EVERY_EL] >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_observation_reachable_def, ptr_discipline_def] >> metis_tac[]) >>
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   `!v tag. FLOOKUP snapshot4 v = SOME tag ==> v IN fn_pv P a.po_fn` by
     (rpt strip_tac >> irule ptr_source_tagged_var_support >>
      rpt (goal_assum (drule_at Any))) >>
   qexistsl_tac [`P`,`snapshot2`,`snapshot4`] >> simp[] >>
   metis_tac[ptr_history_content_labels]
 QED
-*)
-Theorem ptr_dalloca_historical_persistent_context:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
-  q < LENGTH done /\ a = EL (EL q done) h /\ t = EL q ht ==>
-  ?P bj TGj.
-    MEM a.po_fn C.ctx_functions /\
-    fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
-    MEM a.po_inst (fn_insts a.po_fn) /\ inst_wf a.po_inst /\
-    taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
-    (!v tag. FLOOKUP TGj v = SOME tag ==> v IN fn_pv P a.po_fn) /\
-    ptr_mixed_vars (bj:(num # num, num # num) fmap) positions
-      (TGj:(string, num # num) fmap) a.po_taint a.po_fn t.po_fn
-      a.po_state t.po_state /\
-    ptr_history_content a.po_taint a.po_state t.po_state /\
-    a.po_state.vs_labels = t.po_state.vs_labels
-Proof
-  cheat
-QED
 
 Theorem ptr_dalloca_historical_persistent_next:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ a = EL (EL q done) h /\ t = EL q ht /\
   step_inst fuel C a.po_inst a.po_state = OK post /\
   step_inst fuelT C' t.po_inst t.po_state = OK postT /\
@@ -143,6 +150,8 @@ Theorem ptr_dalloca_historical_persistent_chrono:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ a = EL (EL q done) h /\ target = EL q ht /\
   ptr_chrono_step C a zs /\ ptr_chrono_step C' target zt /\
   ~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE /\
