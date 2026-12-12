@@ -14,7 +14,7 @@
  *)
 Theory fmpStageBlockSim
 Ancestors
-  decodeStopReach decodeAbortDefs
+  decodeStopReach decodeAbortDefs decodeAbortBlock
   fmpStageOpCode
   fmpStageBlockSimEntryShape fmpStageBlockSimEntryAssembly cfgHelpers fnFrameStepsPhi
   fmpStageOpSteps fmpStageFmpSteps fmpStageRetStep fmpStageBlockSimCode fmpStageControl
@@ -365,7 +365,8 @@ QED
 (* The source's next instruction after a non-terminator's OK step. *)
 Theorem source_next_active[local]:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode <> INVOKE /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\ inst.inst_opcode <> INVOKE /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   ~is_terminator inst.inst_opcode /\
@@ -373,6 +374,9 @@ Theorem source_next_active[local]:
   ?i2. active_inst fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
        frame_reachable vs C stk PG (step_prov PG G inst s1)
          (step_taint inst s s1 tn) fn i2
+         (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs C stk PG (step_prov PG G inst s1) (step_taint inst s s1 tn) fn i2
          (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
        exec_block k C bb (s1 with vs_inst_idx := SUC s.vs_inst_idx) = r /\
        s1.vs_current_bb = s.vs_current_bb /\ s1.vs_halted = s.vs_halted /\
@@ -392,7 +396,8 @@ Proof
     (irule contextCodegenRelPropsTheory.lookup_instruction_active >>
      qexists_tac `bb` >> simp[get_instruction_def]) >>
   qexists_tac `EL (SUC s.vs_inst_idx) bb.bb_instructions` >> simp[] >>
-  irule frame_reachable_next >> simp[] >> metis_tac[]
+  conj_tac >- (irule frame_reachable_next >> simp[] >> metis_tac[]) >>
+  irule frame_reachable_while_next >> simp[] >> metis_tac[]
 QED
 
 (* The induction step: the source goes on at the next index, and the
@@ -404,6 +409,8 @@ Theorem fmp_stage_block_succ[local]:
   (?i2 G2 tn2 sm2 lo2.
      frame_reachable vs C stk PG G2 tn2 fn i2
        (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG G2 tn2 fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
      active_inst fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn
        (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo2 t2 ts) /\
@@ -411,6 +418,8 @@ Theorem fmp_stage_block_succ[local]:
      LENGTH bb.bb_instructions - s2.vs_inst_idx <
        LENGTH bb.bb_instructions - s.vs_inst_idx /\
      frame_reachable vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG G2 tn2 fn i2 s2 /\
      ~s2.vs_halted /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn s2 lo2 t2 ts /\
      lookup_block s2.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -693,6 +702,8 @@ Theorem fmp_stage_block_invoke[local]:
      LENGTH bb.bb_instructions - s2.vs_inst_idx <
        LENGTH bb.bb_instructions - s.vs_inst_idx /\
      frame_reachable vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG G2 tn2 fn i2 s2 /\
      ~s2.vs_halted /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn s2 lo2 t2 ts /\
      lookup_block s2.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -783,6 +794,18 @@ Proof
      `s` |-> `t1`, `t` |-> `t3`] frame_alias_step_advance) >>
   impl_tac >- simp[] >>
   strip_tac >>
+  `?i2 G2 tn2 sm2 lo2.
+     frame_reachable vs C stk PG G2 tn2 fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+     active_inst fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+     fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn
+       (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo2
+       (t3 with vs_inst_idx := SUC t1.vs_inst_idx) ts` by metis_tac[] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C stk PG G2 tn2 fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule decodeStopReachTheory.frame_reachable_after_nonwindow_while_not_decode_stop >>
+     reverse conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+     qexists_tac `bb` >> fs[get_instruction_def, AllCaseEqs(),
+       pure_decode_opcode_def, operand_only_opcode_def]) >>
   qspecl_then [`s1`, `t3 with vs_inst_idx := SUC t1.vs_inst_idx`] mp_tac fmp_stage_block_succ >>
   impl_tac
   >- (conj_tac
@@ -794,6 +817,29 @@ Proof
       conj_tac >- metis_tac[] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[get_instruction_def]) >>
   disch_then ACCEPT_TAC
+QED
+
+Triviality fmp_decode_abort_block:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_abort_prefix_at bb s ==>
+  ?post. exec_block k C bb s = Abort Revert_abort post /\
+         post.vs_returndata = [] /\ post.vs_requests = s.vs_requests
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s`
+  >- (mp_tac (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`, `s`]
+        (Q.INST [`fuel` |-> `k`, `ctx` |-> `C`] decode_abort_suffix_exec_block)) >> simp[] >>
+      disch_then (qx_choose_then `post` strip_assume_tac) >>
+      qexists_tac `post` >>
+      qpat_assum `post = _` (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+      simp[revert_state_def, set_returndata_def]) >>
+  `decode_read_at fn (EL s.vs_inst_idx bb.bb_instructions) s` by
+    (fs[decode_abort_prefix_at_def, decode_read_at_def, get_instruction_def, AllCaseEqs()] >>
+     metis_tac[]) >>
+  drule_all decode_read_exec_block >>
+  disch_then (qspecl_then [`k`, `C`] (qx_choose_then `post` strip_assume_tac)) >>
+  qexists_tac `post` >>
+  qpat_assum `post = _` (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+  simp[revert_state_def, set_returndata_def]
 QED
 
 Theorem fmp_stage_block_sim_ind[local]:
@@ -812,6 +858,7 @@ Theorem fmp_stage_block_sim_ind[local]:
       step_inst k C' inv' t = Abort Revert_abort te ==>
       te.vs_returndata = se.vs_returndata) /\
     frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
     ~s.vs_halted /\
     fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -833,6 +880,8 @@ Proof
      LENGTH bb.bb_instructions - s2.vs_inst_idx <
        LENGTH bb.bb_instructions - s.vs_inst_idx /\
      frame_reachable vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG G2 tn2 fn i2 s2 /\
      ~s2.vs_halted /\
      fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn s2 lo2 t2 ts /\
      lookup_block s2.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -887,6 +936,22 @@ Proof
       goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
       goal_assum (drule_at (Pat `fmp_stage_ctx _ _ _ _ _ _ _ _`)) >>
       simp[] >> metis_tac[]) >>
+  Cases_on `decode_stop G tn fn s`
+  >- (drule_all fmp_stage_decode_prefix >> strip_tac >>
+      `decode_abort_prefix_at bb s` by
+        (qpat_assum `decode_stop G tn fn s` (mp_tac o REWRITE_RULE
+           [decode_stop_def, in_decode_abort_prefix_def]) >> metis_tac[optionTheory.SOME_11]) >>
+      mp_tac (Q.INST [`s` |-> `s`, `fn` |-> `fn`, `bb` |-> `bb`, `C` |-> `C`, `k` |-> `k`]
+        fmp_decode_abort_block) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qx_choose_then `se` strip_assume_tac) >>
+      mp_tac (Q.INST [`s` |-> `t`, `fn` |-> `fn'`, `bb` |-> `bb'`, `C` |-> `C'`, `k` |-> `k`]
+        fmp_decode_abort_block) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qx_choose_then `te` strip_assume_tac) >>
+      `r = Abort Revert_abort se` by metis_tac[] >>
+      simp[fmp_stage_result_def, dead_result_rel_def] >>
+      fs[fmp_stage_rel_def, ld_shared_agree_def]) >>
   Cases_on `inst.inst_opcode = PHI`
   >- gvs[venomExecProofsTheory.step_inst_phi_error, terminates_def] >>
   Cases_on `inst.inst_opcode = RETPC_PARAM`
@@ -1041,6 +1106,13 @@ Proof
      qpat_x_assum `revert_forward_pair _ _ _` mp_tac >>
      simp[contextCodegenRelTheory.revert_forward_pair_def, get_instruction_def]) >>
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` by metis_tac[] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s` by
+    (irule decodeStopReachTheory.frame_reachable_after_nonwindow_while_not_decode_stop >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `bb` >> simp[] >> rpt strip_tac >>
+     `i < phi_prefix_length bb.bb_instructions` by decide_tac >>
+     drule_then assume_tac venomExecProofsTheory.phi_prefix_length_el_phi >>
+     fs[pure_decode_opcode_def, operand_only_opcode_def]) >>
   qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`, `s`, `t`, `sm`,
                `lo`, `G`, `tn`, `inst`, `r`] mp_tac fmp_stage_block_sim_ind >>
   impl_tac >- (rpt conj_tac >- REFL_TAC >> first_assum ACCEPT_TAC) >>
