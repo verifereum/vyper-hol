@@ -46,13 +46,32 @@ Proof
   metis_tac[ricf_analyzed_translation_origin_write_exclusion]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_write_address_same:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+  EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  mem_write_ops inst = SOME ops /\ ops.iao_ofst = addr /\
+  (!name. addr = Var name ==> ~retpc_var fn name) /\
+  op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
+  MEM (w2n x,len) (source_memory_write_ranges inst s) /\ 0 < len ==>
+  eval_operand addr t = SOME x
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def] >>
+  `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
+     strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `~ricf_is_zero_prov (op_prov G addr)` by
     (strip_tac >> fs[ricf_is_zero_prov_def] >>
      `?v b. addr = Var v /\ FLOOKUP G v = SOME (b,0)` by
@@ -70,23 +89,6 @@ Proof
     (Cases_on `op_prov G addr` >>
      gvs[ricf_opaque_value_agree_def, ricf_value_agree_def, FLOOKUP_DEF]) >>
   imp_res_tac ld_value_agree_clean >> gvs[]
-QED
-*)
-Theorem ricf_execution_write_address_same:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
-  o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
-  EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  mem_write_ops inst = SOME ops /\ ops.iao_ofst = addr /\
-  (!name. addr = Var name ==> ~retpc_var fn name) /\
-  op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
-  MEM (w2n x,len) (source_memory_write_ranges inst s) /\ 0 < len ==>
-  eval_operand addr t = SOME x
-Proof
-  cheat
 QED
 
 Theorem ricf_execution_write_address:
@@ -141,28 +143,6 @@ Proof
   metis_tac[occurrence_access_write_exclusion, arithmeticTheory.ADD_COMM]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
-    fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-  `occurrence_natural_geometry lo a U B stk s /\
-   occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G /\ access_ok lo G fn inst s` by
-    (drule occ_frame_reachable_annotation_static >>
-     simp[occurrence_annotation_ok_def] >> strip_tac >>
-     metis_tac[occ_frame_reachable_geometry, ptr_discipline_def,
-       occ_frame_reachable_projection]) >>
-  `?ctxP log. ctxP.icf_rma = readonly_mem_analyze C /\
-    ricf_aligned_translation_origin vs C ctxP log stk PG G tn fn inst s U B
-      (db,sz) (db,sb,sz)` by
-    (gvs[ricf_site_triples_def, ricf_analyzed_map_origins_def,
-        ricf_analyzed_saved_map_origins_def] >>
-     res_tac >>
-     fs[ricf_aligned_translation_origin_def, ricf_aligned_origin_at_def] >>
-     metis_tac[]) >>
-  metis_tac[ricf_analyzed_translation_origin_write_ranges]
-QED
-*)
 Theorem ricf_execution_map_write_ranges:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
@@ -179,10 +159,47 @@ Theorem ricf_execution_map_write_ranges:
   ~(off <= db+k /\ db+k < off+len) /\
   ~(off <= sb+k /\ sb+k < off+len)
 Proof
-  cheat
+  strip_tac >>
+  `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
+    fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[occ_frame_reachable_projection] >>
+  `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
+     strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  `occurrence_natural_geometry lo a U B stk s /\
+   occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G /\ access_ok lo G fn inst s` by
+    (drule occ_frame_reachable_annotation_static >>
+     simp[occurrence_annotation_ok_def] >> strip_tac >>
+     metis_tac[occ_frame_reachable_geometry, ptr_discipline_def, ptr_state_ok_def,
+       occ_frame_reachable_projection]) >>
+  `?ctxP log. ctxP.icf_rma = readonly_mem_analyze C /\
+    ricf_aligned_translation_origin vs C ctxP log stk PG G tn fn inst s U B
+      (db,sz) (db,sb,sz)` by
+    (gvs[ricf_site_triples_def, ricf_analyzed_map_origins_def,
+        ricf_analyzed_saved_map_origins_def] >>
+     res_tac >>
+     fs[ricf_aligned_translation_origin_def, ricf_aligned_origin_at_def] >>
+     metis_tac[]) >>
+  metis_tac[ricf_analyzed_translation_origin_write_ranges]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_current_phase_write_ranges:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  MEM (off,len) (source_memory_write_ranges inst s) /\
+  (db,sb,sz) IN ricf_phase_ranges 0 ledger /\ k < sz ==>
+  ~(off <= db+k /\ db+k < off+len) /\
+  ~(off <= sb+k /\ sb+k < off+len)
 Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
@@ -209,13 +226,22 @@ Proof
     (fs[EVERY_MEM, wf_ssa_def, wf_function_def, fn_inst_ids_distinct_def,
        fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o,
        combinTheory.o_DEF] >> metis_tac[]) >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[occ_frame_reachable_projection] >>
+  `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
+     strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
   `occurrence_annotation_ok (dimword (:256)) n a U B HP H stk PG G s /\
    occurrence_syntax_origin fn a H /\
    occurrence_natural_geometry lo a U B stk s /\ access_ok lo G fn inst s` by
     metis_tac[occ_frame_reachable_annotation_static,
       occ_frame_reachable_origin_certificate, occurrence_origin_certificate_def,
       occ_frame_reachable_geometry, occ_frame_reachable_projection,
-      ptr_discipline_def] >>
+      ptr_discipline_def, ptr_state_ok_def] >>
   gvs[] >> `0 < p.rpe_size` by decide_tac >>
   mp_tac (Q.INST [`ctx0` |-> `ctxP`, `log` |-> `logP`, `fn` |-> `p.rpe_fn`,
     `db` |-> `p.rpe_db`, `sb` |-> `p.rpe_sb`, `z` |-> `p.rpe_size`]
@@ -223,20 +249,4 @@ Proof
   impl_tac >- simp[] >>
   disch_then (qspecl_then [`off`,`len`,`k`] mp_tac) >>
   simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
-Theorem ricf_execution_current_phase_write_ranges:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  MEM (off,len) (source_memory_write_ranges inst s) /\
-  (db,sb,sz) IN ricf_phase_ranges 0 ledger /\ k < sz ==>
-  ~(off <= db+k /\ db+k < off+len) /\
-  ~(off <= sb+k /\ sb+k < off+len)
-Proof
-  cheat
 QED
