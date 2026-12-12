@@ -327,7 +327,16 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_joint_mul_operands[local]:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = MUL /\ inst.inst_operands = [p;q] /\
+  eval_operand p s = SOME x /\ eval_operand q s = SOME z ==>
+  ?y w. eval_operand p t = SOME y /\ eval_operand q t = SOME w /\
+    word_agree_except (out_taint tn inst s) (x * z) (y * w)
 Proof
   strip_tac >>
   `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
@@ -335,7 +344,7 @@ Proof
      gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   `!op v. MEM op inst.inst_operands /\ op = Var v ==> MEM v (fn_ir_vars fn)` by
     metis_tac[ld_active_operand_ir_var] >>
   `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
@@ -372,20 +381,10 @@ Proof
      gvs[] >> strip_tac >> gvs[]) >>
   gvs[out_taint_def, word_agree_except_def, wordsTheory.WORD_MULT_CLAUSES]
 QED
-*)
-Theorem ld_joint_mul_operands[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = MUL /\ inst.inst_operands = [p;q] /\
-  eval_operand p s = SOME x /\ eval_operand q s = SOME z ==>
-  ?y w. eval_operand p t = SOME y /\ eval_operand q t = SOME w /\
-    word_agree_except (out_taint tn inst s) (x * z) (y * w)
-Proof
-  cheat
-QED
 
 Theorem ld_joint_binary_step:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
@@ -432,6 +431,8 @@ Proof
 QED
 
 Theorem ld_joint_binary_next:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
   ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
