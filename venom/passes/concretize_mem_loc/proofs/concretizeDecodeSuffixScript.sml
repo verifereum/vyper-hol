@@ -6,7 +6,7 @@ Ancestors
   venomMemProofs oracleExecProps opcodeClass codegenRel venomEffects
   finite_map pred_set list rich_list arithmetic
 
-Theorem decode_suffix_pure_head[local]:
+Theorem decode_suffix_pure_head:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
   (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
