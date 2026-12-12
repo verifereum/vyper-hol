@@ -60,6 +60,7 @@ Proof
    taint_within_upto D (SUC (LENGTH vs.vs_gas_readings)) C vs /\
    fmp_free_ctx C` by fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `ptr_discipline lo C vs` by metis_tac[ptr_discipline_upto_all] >>
+  Cases_on `decode_stop G tn fn s` >- suspend "decode_abort" >>
   Cases_on `i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s`
   >- (fs[] >>
       `exec_block fuel C bb s = exec_block fuel C bb s` by simp[] >>
@@ -72,6 +73,20 @@ Proof
   >- suspend "ret"
   >> qpat_x_assum `terminates _` mp_tac >>
   simp[Once exec_block_def, terminates_def]
+QED
+
+Resume ld_request_runner_exec_conditional[decode_abort]:
+  `mem_inv dload_headroom_ok C vs` by fs[o1_safe_upto_def] >>
+  drule_all ld_joint_decode_abort_prefix >> strip_tac >>
+  mp_tac (Q.INST [`owner` |-> `fn.fn_name`] ld_decode_abort_observations) >>
+  simp[] >> disch_then (qx_choose_then `source_post` strip_assume_tac) >>
+  mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `C` |-> `C'`,
+                  `s` |-> `t`, `owner` |-> `fn'.fn_name`]
+    ld_decode_abort_observations) >> simp[] >>
+  disch_then (qx_choose_then `target_post` strip_assume_tac) >>
+  `LIST_REL (request_agree_except D) s.vs_requests t.vs_requests` by
+    fs[ld_joint_boundary_def, o1LowerDloadSharedTheory.ld_shared_agree_def] >>
+  gvs[Abbr `RR`, ld_request_result_rel_abort]
 QED
 
 Resume ld_request_runner_exec_conditional[ok]:
