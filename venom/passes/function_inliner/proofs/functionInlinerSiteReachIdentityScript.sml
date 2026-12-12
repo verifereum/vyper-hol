@@ -93,6 +93,7 @@ Theorem inl_reach_identity:
         guarded_frame_reachable vs C stk PG G tn fn inst s /\
         inliner_checked_reachable vs C stk PG G tn fn inst s /\
         inliner_headroom_at C s /\
+        (~cut_safe_decode_stop tG ttn tfn t ==> ~cut_safe_decode_stop G tn fn s) /\
         active_inst fn inst s /\ active_inst tfn ti t /\
         frame.if_fn = fn /\ frame.if_state = s /\
         frame.if_prov = G /\
