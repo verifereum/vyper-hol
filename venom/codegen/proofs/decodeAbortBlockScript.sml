@@ -17,6 +17,46 @@ Proof
       update_var_def]
 QED
 
+Theorem pure_decode_run_exec_block:
+  !suffix st.
+    pure_decode_run suffix st /\
+    (!i. i < LENGTH suffix /\
+         (pure_decode_opcode (EL i suffix).inst_opcode \/
+          (EL i suffix).inst_opcode = ASSERT) ==>
+         get_instruction bb (st.vs_inst_idx + i) = SOME (EL i suffix)) ==>
+    ?post. exec_block fuel ctx bb st = Abort Revert_abort post /\
+           post = revert_state (set_returndata []
+             (st with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>))
+Proof
+  Induct >- simp[pure_decode_run_def] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `pure_decode_run (h::suffix) st`
+    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
+  >- (fs[decode_fault_at_def] >>
+      `get_instruction bb st.vs_inst_idx = SOME h` by
+        (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+      once_rewrite_tac[exec_block_def] >>
+      simp[step_inst_non_invoke] >> with_opcode_clause simp >>
+      simp[revert_state_def, set_returndata_def, venom_state_fupdcanon,
+           venom_state_component_equality]) >>
+  pop_assum (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  `h.inst_opcode <> INVOKE /\ ~is_terminator h.inst_opcode` by
+    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
+  `get_instruction bb st.vs_inst_idx = SOME h` by
+    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `s' = st with vs_vars := s'.vs_vars` by metis_tac[pure_decode_step_fields] >>
+  once_rewrite_tac[exec_block_def] >> simp[step_inst_non_invoke] >>
+  first_x_assum (qspec_then `s' with vs_inst_idx := SUC st.vs_inst_idx` mp_tac) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      first_x_assum (qspec_then `SUC i` mp_tac) >>
+      simp[arithmeticTheory.ADD_CLAUSES]) >>
+  disch_then (qx_choose_then `post` strip_assume_tac) >>
+  qexists_tac `post` >> simp[] >>
+  qpat_assum `post = revert_state _` mp_tac >>
+  qpat_assum `s' = _` (pure_once_rewrite_tac o single) >>
+  simp[venom_state_fupdcanon]
+QED
+
 Theorem decode_abort_suffix_exec_block:
   !suffix st.
     DROP st.vs_inst_idx bb.bb_instructions = suffix /\
@@ -25,26 +65,12 @@ Theorem decode_abort_suffix_exec_block:
            post = revert_state (set_returndata []
              (st with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>))
 Proof
-  Induct >- simp[pure_decode_run_def] >> rpt gen_tac >> strip_tac >>
-  drule get_instruction_drop >> strip_tac >>
-  fs[pure_decode_run_def] >>
-  Cases_on `decode_fault_at h st`
-  >- (fs[decode_fault_at_def] >>
-      once_rewrite_tac[exec_block_def] >>
-      simp[step_inst_non_invoke] >> with_opcode_clause simp >>
-      simp[revert_state_def, set_returndata_def, venom_state_fupdcanon,
-           venom_state_component_equality]) >>
-  gvs[] >>
-  `h.inst_opcode <> INVOKE /\ ~is_terminator h.inst_opcode` by
-    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
-  `s' = st with vs_vars := s'.vs_vars` by metis_tac[pure_decode_step_fields] >>
-  once_rewrite_tac[exec_block_def] >> simp[step_inst_non_invoke] >>
-  first_x_assum (qspec_then `s' with vs_inst_idx := SUC st.vs_inst_idx` mp_tac) >>
-  simp[] >> disch_then (qx_choose_then `post` strip_assume_tac) >>
-  qexists_tac `post` >> simp[] >>
-  qpat_assum `post = revert_state _` mp_tac >>
-  qpat_assum `s' = _` (pure_once_rewrite_tac o single) >>
-  simp[venom_state_fupdcanon]
+  rpt strip_tac >>
+  irule pure_decode_run_exec_block >>
+  qexists_tac `suffix` >> simp[] >>
+  rpt strip_tac >>
+  qpat_x_assum `DROP _ _ = suffix` (SUBST_ALL_TAC o SYM) >>
+  fs[LENGTH_DROP, EL_DROP, get_instruction_def]
 QED
 
 Theorem decode_read_step_result:
@@ -108,4 +134,31 @@ Proof
    s with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>` by
     simp[update_var_def, venom_state_component_equality] >>
   metis_tac[]
+QED
+
+Theorem decode_abort_prefix_exec_block:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_abort_prefix_at bb s ==>
+  ?post. exec_block fuel ctx bb s = Abort Revert_abort post /\
+         post.vs_returndata = []
+Proof
+  strip_tac >>
+  Cases_on `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s`
+  >- (mp_tac (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`, `s`]
+        decode_abort_suffix_exec_block) >>
+      simp[] >>
+      disch_then (qx_choose_then `post` strip_assume_tac) >>
+      qexists_tac `post` >> conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_x_assum `post = _` (once_rewrite_tac o single) >>
+      simp[revert_state_def, set_returndata_def]) >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+   MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
+    metis_tac[decode_abort_prefix_at_def] >>
+  `decode_read_at fn (EL s.vs_inst_idx bb.bb_instructions) s` by
+    (simp[decode_read_at_def, get_instruction_def] >> metis_tac[]) >>
+  drule_all decode_read_exec_block >>
+  disch_then (qspecl_then [`fuel`, `ctx`] (qx_choose_then `post` strip_assume_tac)) >>
+  qexists_tac `post` >> conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `post = _` (once_rewrite_tac o single) >>
+  simp[revert_state_def, set_returndata_def]
 QED
