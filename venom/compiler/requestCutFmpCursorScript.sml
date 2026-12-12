@@ -58,9 +58,16 @@ Proof
       qpat_x_assum `t1 = t` SUBST_ALL_TAC >>
       drule_all fmp_external_point_origin >> strip_tac >> gvs[] >>
       qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`s`,`sm`,`lo`,`ts`,`restored`] >> simp[] >>
-      fs[fmp_stage_rel_def,ld_shared_agree_def] >> metis_tac[LIST_REL_LENGTH]) >>
-  `p <= t.vs_inst_idx` by decide_tac >>
-  `bb' = bb` by fs[] >>
-  qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
-  drule_all revert_forward_pair_interval_opcode >> fs[MEM]
+      fs[fmp_stage_rel_def,ld_shared_agree_def] >> metis_tac[LIST_REL_LENGTH])
+  >- (`p <= t.vs_inst_idx` by decide_tac >>
+      `bb' = bb` by fs[] >>
+      qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
+      drule_all revert_forward_pair_interval_opcode >> fs[MEM]) >>
+  mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb.bb_instructions)`, `s` |-> `t`,
+    `bb` |-> `bb`, `inst` |-> `i`] decodeStopReachTheory.decode_pure_window) >>
+  `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
+  simp[] >> disch_then (mp_tac o CONJUNCT1) >>
+  qpat_assum `MEM i.inst_opcode _` mp_tac >>
+  Cases_on `i.inst_opcode` >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]
 QED

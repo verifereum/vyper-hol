@@ -541,18 +541,6 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Triviality fmp_decode_tidx_mono:
-  !i j. i <= j ==> fmp_stage_tidx plan root lbl xs i <= fmp_stage_tidx plan root lbl xs j
-Proof
-  gen_tac >> Induct >> simp[] >> strip_tac >>
-  `fmp_stage_tidx plan root lbl xs j <= fmp_stage_tidx plan root lbl xs (SUC j)` by
-    (Cases_on `root` >- simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>
-     rename1 `fmp_stage_tidx plan (SOME p) lbl xs j <= _` >> PairCases_on `p` >>
-     gvs[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >> rw[] >> fs[] >> decide_tac) >>
-  Cases_on `i = SUC j` >> simp[] >>
-  `i <= j` by decide_tac >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
-QED
-
 Triviality fmp_decode_prefix_erased:
   lookup_block lbl fn.fn_blocks = SOME bb /\ split_fmp_entry fn = SOME layout /\
   n = (if fn_entry_label fn = SOME lbl then
@@ -899,7 +887,7 @@ Proof
     (rpt gen_tac >> simp[Abbr `ready`, MEM] >> strip_tac >>
      mp_tac (Q.INST [`i` |-> `i`] fmp_decode_code_position) >>
      simp[MEM] >> metis_tac[]) >>
-  `!i j. i <= j ==> pos i <= pos j` by simp[fmp_decode_tidx_mono] >>
+  `!i j. i <= j ==> pos i <= pos j` by simp[restore_idle_tidx_mono] >>
   conj_tac
   >- (`!i j. ready i /\ ready j /\ i < j ==> pos i < pos j` by
         (rpt strip_tac >> `SUC i <= j` by decide_tac >>

@@ -798,11 +798,16 @@ Proof
             get_instruction bt t.vs_inst_idx = SOME ti` by
         metis_tac[active_inst_block_lookup] >>
       qpat_x_assum `!i. _ <= i /\ _ ==> _` (qspec_then `t.vs_inst_idx` mp_tac) >>
-      simp[] >> gvs[get_instruction_def, fmp_inserted_op_def]) >>
-  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-        get_instruction bt t.vs_inst_idx = SOME ti` by
-    metis_tac[active_inst_block_lookup] >>
-  gvs[] >> drule_all ld_revert_pair_suffix_opcode >> simp[]
+      simp[] >> gvs[get_instruction_def, fmp_inserted_op_def])
+  >- (`?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
+            get_instruction bt t.vs_inst_idx = SOME ti` by
+        metis_tac[active_inst_block_lookup] >>
+      gvs[] >> drule_all ld_revert_pair_suffix_opcode >> simp[]) >>
+  `get_instruction bb' t.vs_inst_idx = SOME ti` by
+    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb'.bb_instructions)`, `s` |-> `t`,
+    `bb` |-> `bb'`, `inst` |-> `ti`] decodeStopReachTheory.decode_pure_window) >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
 Theorem fmp_lowering_code_end_relocate_static:
