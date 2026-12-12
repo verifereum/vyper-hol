@@ -3,7 +3,7 @@ Ancestors
   functionInlinerSiteFitHistoryRetainedPop functionInlinerSiteFitHistoryClonePop
   functionInlinerSiteFitCloneReturnSide functionInlinerSiteFitRet
   functionInlinerSiteFitHistory functionInlinerSiteRun functionInlinerSiteGuard
-  frameJointTransition o1PassContract unitTransformDefs list
+  frameJointTransition o1ContractSimplifyCfgSrcFrame o1PassContract unitTransformDefs list
 
 Theorem inl_fit_live_history_ret:
   inl_fit_live_history vs C C' lo D site q /\
@@ -31,10 +31,14 @@ Proof
   qhdtm_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
   Cases_on `fs`
   >- (`taint_ok fn tn i s` by
-        (qhdtm_assum `inliner_guarded_access`
-           (strip_assume_tac o PURE_REWRITE_RULE [inliner_guarded_access_def]) >>
-         qhdtm_assum `guarded_frame_reachable`
-           (fn th => first_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
+        (drule_then assume_tac guarded_frame_reachable_plain >>
+         drule_then strip_assume_tac step_inst_intret_opcodes >>
+         `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+          ~decodeAbortDefs$pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
+           gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+               decodeAbortDefsTheory.operand_only_opcode_def] >>
+         drule_all inliner_nonwindow_checked_reach >> strip_tac >>
+         drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
       irule (SIMP_RULE bool_ss [LET_THM] inl_fit_history_pop_retained_at) >>
       qhdtm_assum `inl_fit_at` (irule_at Any) >>
       simp[] >> metis_tac[]) >>
