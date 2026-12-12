@@ -44,8 +44,8 @@ fun check_bool_call label func expected =
 fun internal_call nsid name =
   ``Call (BaseT BoolT) (IntCall F (^nsid, ^name)) [^call_arg] NONE``;
 val override_call_ctx =
-  ``(0, SOME 0, [], [], [], [],
-      [((SOME 0, "compute"), (NONE, "compute"))], [], [], []) :
+  ``(9, SOME 2, [], [], [], [],
+      [((SOME 2, "compute"), (NONE, "compute"))], [], [], []) :
     int # num option # (string # num) list # string list #
     (string # type) list # ((num option # string) # type) list #
     (((num option # string) # (num option # string)) list) #
