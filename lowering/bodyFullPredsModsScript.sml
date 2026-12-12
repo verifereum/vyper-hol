@@ -1,6 +1,6 @@
 (* Full-body induction predicates for a linked contract and its active module. *)
 Theory bodyFullPredsMods
-Ancestors
+Ancestors bodyPtrDefs
   bodyCallSupport bodyFullPreds bodyFullPostsMods bodyFullShadowBodyInv bodyInvSplit bodySim
   bodySingletonAllocationGuards
   exprSimHypsDefs exprSimMapDefs supportedStmts supportedProgram
@@ -82,7 +82,7 @@ Definition body_stmt_full_ok_mods_def[nocompute]:
       frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx RetQ cenv ret_ty ==>
       stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-        cx lctx RetQ cenv
+        cx lctx RetQ cenv (stmts_accesses mods [s])
         (stmt_env cenv lctx ret_ty s)
         (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt s))
         (eval_stmt cx s) es
@@ -113,7 +113,7 @@ Definition body_stmts_full_ok_mods_def[nocompute]:
       frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx RetQ cenv ret_ty ==>
       stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-        cx lctx RetQ cenv
+        cx lctx RetQ cenv (stmts_accesses mods ss)
         (stmts_env cenv lctx ret_ty ss)
         (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
         (eval_stmts cx ss) es

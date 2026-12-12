@@ -1,6 +1,7 @@
 (* The common code and frame fields of the full expression judgment. *)
 Theory exprSimFullBundleProps
 Ancestors
+  vyperSubscriptOverlap
   bodySimFull gasShadowState gasShadow gasContext gasOutcomeFull fragExec
   loweringPosts bodyPtrDefs loweringStateRelDefs allocaHistory
   exprSimDefs exprLowering compileEnv vyperInterpreter vyperState venomState
@@ -61,7 +62,9 @@ Definition expr_sim_full_post_def:
           ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
           (~is_word_type (post_value_type cenv e) ==>
            ptr_buf_ok cenv e op G t) /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+            cenv cx s0 tn0 t tn
 End
 
 Theorem expr_sim_full_code_fields:

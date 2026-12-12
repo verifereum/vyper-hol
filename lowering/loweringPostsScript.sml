@@ -536,10 +536,10 @@ End
 (* w points k bytes into the data of an immutable of the module being
    lowered, and tv is the value of type t that sits there, inside the
    immutable's value at es (sub_layout), where immutables_rel says the
-   Venom state keeps it.  It does not read s: a pop() of an immutable's
-   member, whose element would be left past the array's new length, is
-   rejected (allocLimits' target_in_immutables).  The immutable's bytes
-   end below 2 ** 256, so a load reads at off + k itself.  No invariant gives that bound yet:
+   Venom state keeps it. A constructor pop may leave the returned value
+   past the new length, so its physical constructor memory can witness it.
+   The immutable's bytes end below 2 ** 256, so a load reads at off + k itself.
+   No invariant gives that bound yet:
    immutables_rel at runtime bounds the offset only by the data section's
    length, so a producer of a code pointer needs a compile-env clause
    bounding ImmutableLoc offsets. *)
@@ -556,7 +556,13 @@ Definition immutable_holds_def:
                | SOME imms => get_source_immutables src imms)
               name = SOME (itv, iv) /\
       evaluate_type (get_tenv cx) t = SOME tvt /\
-      sub_layout itv iv k tvt v /\
+      (sub_layout itv iv k tvt v \/
+       cenv.ce_is_ctor /\ tv = Value v /\
+       k + type_memory_size tvt <= type_memory_size itv /\
+       (?base.
+          (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+            SOME base /\
+          val_in_memory tvt v (w2n (base + w)) s.vs_memory)) /\
       value_has_type tvt v /\
       read_result cx tv es = (INL v, es)
 End
