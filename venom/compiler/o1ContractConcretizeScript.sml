@@ -60,8 +60,9 @@ Proof
      fs[listTheory.EVERY_MEM] >> rpt strip_tac >>
      irule fn_ptr_ok_static >> res_tac) >>
   `!stk PG G tn fn inst s.
-     frame_reachable vs C' stk PG G tn fn inst s ==>
-     access_ok eom G fn inst s /\ taint_ok fn tn inst s` by
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C' stk PG G tn fn inst s ==>
+     ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s` by
     (mp_tac concretize_stage_frame_ptr_ok_static >>
      (impl_tac >- (simp[] >> metis_tac[])) >> simp[]) >>
   `taint_within D C' vs` by
@@ -70,11 +71,12 @@ Proof
      C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME out ==>
      (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
      (!stk PG G tn fn inst s bound.
-        frame_reachable vs C' stk PG G tn fn inst s /\
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs C' stk PG G tn fn inst s /\
         FLOOKUP out.fn_bb_eom
           (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
           SOME bound ==>
-        access_ok bound G fn inst s)` by
+        decode_stop G tn fn s \/ access_ok bound G fn inst s)` by
     (rpt strip_tac
      >- (irule concretize_stage_block_end_le_max_live >> goal_assum (drule_at Any) >>
          simp[] >> metis_tac[])
