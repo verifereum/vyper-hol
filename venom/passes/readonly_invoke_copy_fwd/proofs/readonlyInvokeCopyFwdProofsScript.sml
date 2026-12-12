@@ -662,7 +662,7 @@ Theorem ricf_witness_frontier_package[local]:
     fn_entry_inv J ricf_witness_ctx ricf_witness_main
       (init_venom_state "main") /\
     (!f inst s. J ricf_witness_ctx f inst s ==>
-       s.vs_alloca_next < dimword (:256))
+       s.vs_alloca_next <= 64)
 Proof
   `!ir st. (adopt_return_fmp ir st).vs_alloca_next = st.vs_alloca_next` by
     (rpt gen_tac >> irule adopt_return_fmp_projection >> simp[]) >>
@@ -716,8 +716,7 @@ Proof
            init_venom_state_def] >> rpt strip_tac >> gvs[])
   >- (rpt gen_tac >> strip_tac >> gvs[] >>
       `32 * MIN 2 s.vs_inst_idx <= 64` by
-        (simp[MIN_DEF] >> rw[] >> decide_tac) >>
-      `64 < dimword (:256)` by simp[dimword_def] >> decide_tac)
+        (simp[MIN_DEF] >> rw[] >> decide_tac) >> decide_tac)
 QED
 
 (* Every premise of ricf_pass_correct holds on ricf_witness_ctx, and the pass
@@ -732,6 +731,7 @@ Theorem ricf_pass_correct_nonvacuity:
     EVERY ricf_src_alloca ricf_witness_ctx.ctx_functions /\
     EVERY ricf_param_order_ok ricf_witness_ctx.ctx_functions /\
     ptr_discipline lo ricf_witness_ctx vs /\ mem_inv raw_mem_ok ricf_witness_ctx vs /\
+    mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) ricf_witness_ctx vs /\
     vs.vs_allocas = FEMPTY /\
     ~vs.vs_halted /\ ~ctx_has_dalloca ricf_witness_ctx /\
     taint_within D ricf_witness_ctx vs /\ dead_wf D /\
@@ -787,15 +787,22 @@ Proof
           (gvs[ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
         imp_res_tac EVERY_active_inst >> gvs[]) >>
      simp[dalloca_no_wrap_def, init_venom_state_def]) >>
+  qx_choose_then `J` strip_assume_tac ricf_witness_frontier_package >>
+  `mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254)
+      ricf_witness_ctx (init_venom_state "main")` by
+    (simp[mem_inv_def] >> qexists_tac `J` >>
+     simp[codegen_reachability_package_def] >>
+     `64 < 2 ** 254` by EVAL_TAC >>
+     metis_tac[LESS_EQ_LESS_TRANS]) >>
   `mem_inv raw_mem_ok ricf_witness_ctx (init_venom_state "main")` by
     (simp[raw_unit_memory_ok_mem_inv] >> conj_tac
-     >- (qx_choose_then `J` strip_assume_tac ricf_witness_frontier_package >>
-         match_mp_tac (Q.SPECL
+     >- (match_mp_tac (Q.SPECL
            [`ricf_witness_ctx`, `init_venom_state "main"`, `"main"`,
             `ricf_witness_main`, `"main"`, `J`]
            mem_safe_raw_unit_memory_ok) >>
          simp[ricf_witness_ptr_static] >>
-         conj_tac >> first_assum ACCEPT_TAC) >>
+         `64 < dimword (:256)` by simp[dimword_def] >>
+         metis_tac[LESS_EQ_LESS_TRANS]) >>
      first_assum ACCEPT_TAC) >>
   qexistsl_tac
     [`<| d_stor := K (K UNIV); d_trans := K (K UNIV);

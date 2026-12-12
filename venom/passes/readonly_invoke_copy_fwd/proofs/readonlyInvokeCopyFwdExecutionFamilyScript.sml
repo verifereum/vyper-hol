@@ -13,6 +13,7 @@ Theorem ricf_execution_family:
   EVERY ricf_src_alloca C.ctx_functions /\
   EVERY ricf_param_order_ok C.ctx_functions /\
   ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+  mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
   vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
   ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
   R = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
@@ -50,6 +51,9 @@ Proof
        >~ [`?G0 tn0. ricf_execution_boundary _ _ _ _ _ _ _ _
               _ _ _ _ _ _ _ _ G0 tn0 _ _ _`] >- metis_tac[] >>
        simp[] >> rpt gen_tac >> strip_tac
-       >- (drule_all ricf_execution_point_next >> simp[]) >>
-       drule_all ricf_execution_terminal >> simp[])) >> simp[]
+       >- (drule_all ricf_execution_point_next >> simp[])
+       >- (irule (Q.INST [`bb` |-> `bb'`, `tb` |-> `tb`]
+             ricf_execution_terminal) >> simp[] >>
+           conj_tac >- (qexists_tac `lo` >> simp[]) >>
+           qexistsl_tac [`G'`,`tn'`] >> simp[]))) >> simp[]
 QED
