@@ -2002,7 +2002,14 @@ Proof
                  ~is_word_type (expr_type e1) ==>
                 type_memory_bytes cenv (expr_type e1) = type_memory_size tvt /\
                 type_memory_size tvt < 2 ** 64` by metis_tac[expr_body_pre_copy_ok] >>
-         drule_all exprSimUnwrapTheory.expr_sim_of_vv_sim_with_refs >> simp[]) >>
+         `!s u refs. gas_marked_path F ctx func s 0 (OK u) /\
+           EVERY (\r. IS_SOME (eval_operand r s)) refs ==>
+           EVERY (\r. IS_SOME (eval_operand r u)) refs` by
+           (rpt strip_tac >> drule fragGasOriginTheory.gas_marked_path_zero_origin >>
+            metis_tac[gasOriginPtrLabelsTheory.gas_origin_path_defined_operands]) >>
+         drule_all (BETA_RULE (Q.INST
+           [`Q` |-> `\refs u. EVERY (\r. IS_SOME (eval_operand r u)) refs`]
+           exprSimUnwrapTheory.expr_sim_of_vv_sim_with_ref_post)) >> simp[]) >>
      simp[] >> qpat_assum `expr_sim _ _ _ _ _ e1 _` (mp_tac o REWRITE_RULE [expr_sim_def]) >>
      disch_then irule >> simp[]) >>
   simp[markerTheory.Abbrev_def] >>
