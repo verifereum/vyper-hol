@@ -3570,6 +3570,7 @@ Theorem focus_uniform_frontier:
     code_layout_valid vs0 /\
     unit_shape_ok out.po_unit /\
     generate_context_plan out.po_unit.cu_context = SOME cpl /\
+    context_plan_layout_wf cpl /\
     codegen_assembly rpolicy out.po_unit = SOME prog /\
     fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
     (fin = asm_opt_finalizer ==>
@@ -3594,7 +3595,7 @@ Theorem focus_uniform_frontier:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     run_call es0 = SOME (result,final) /\
@@ -3980,12 +3981,14 @@ Proof
     (qpat_assum `asm_frame_rel_tail [] prog' _ _ _ _`
        (mp_tac o CONJUNCT2 o REWRITE_RULE [asm_frame_rel_tail_def]) >>
      simp[entry_asm_state_def]) >>
+  rename1 `fmp_variant_room (SOME raw_fmp) _ _` >>
+  `w2n vs0.vs_initial_fmp <= w2n raw_fmp` by fs[fmp_variant_room_def] >>
   mp_tac (BETA_RULE (Q.INST
-    [`asm_lo` |-> `SND (compute_label_offsets prog)`,
+    [`fmp:bytes32` |-> `raw_fmp`, `asm_lo` |-> `SND (compute_label_offsets prog)`,
      `symbolic` |-> `sym_steps prog (asm_data_env prog vs0.vs_code)`,
      `frame` |-> `normal_frame_symbolic_plan
        (asm_data_env prog vs0.vs_code) rpolicy out.po_unit cpl prog vs0 es0`]
-    focus_uniform_frontier_for)) >>
+    (INST_TYPE [alpha |-> ``:256``] focus_uniform_frontier_for))) >>
   `fin = asm_opt_finalizer ==> label_flow_ok unit.cu_context /\
      (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
         ~MEM (Label "code_end") inst.inst_operands) /\

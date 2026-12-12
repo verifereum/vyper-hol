@@ -9,7 +9,7 @@
 Theory ptrOkCheck
 Ancestors
   vyperCompiler ptrDiscipline pointerConfinedDefs unitShapeDefs
-  codegenReadyCompute venomInst list pred_set While
+  codegenReadyCompute venomInst list pred_set While fmpRestoreCheck
 
 
 (* ===== The closure ===== *)
@@ -215,7 +215,8 @@ Theorem fn_ptr_ok_check_sound_aux[local]:
     set ar = alloca_roots fn /\
     fn.fn_forced_alloc_positions = FEMPTY /\
     (!inst. MEM inst (fn_insts fn) ==>
-            inst_ptr_ok_check PL pv inst /\ affine_check pv inst /\
+            (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn \/
+             inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
             phi_check pv inst /\ write_excl_check pva pvo inst /\
             pv_def_check (PL fn.fn_name) ar pv inst) ==>
     fn_ptr_ok (\nm. set (PL nm)) fn
@@ -227,7 +228,9 @@ Proof
   simp[fn_ptr_ok_def, fn_pv_def, affine_pointer_ops_def,
        phi_pv_all_var_def] >>
   rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> first_x_assum drule >>
+  >- (rpt gen_tac >> strip_tac >>
+      Cases_on `inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn` >> simp[] >>
+      first_x_assum drule >>
       simp[inst_ptr_ok_check_def] >> strip_tac >> conj_tac
       >- (rpt strip_tac >> fs[EVERY_MEM] >> res_tac >> fs[]) >>
       conj_tac

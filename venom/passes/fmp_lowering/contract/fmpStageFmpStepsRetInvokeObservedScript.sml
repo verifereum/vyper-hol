@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsRetInvokeObserved
 Ancestors
+  fmpRestoreEraseShape fmpRestoreEraseProps fmpRestoreErase
   fmpStageFmpStepsCallAbi fmpStageRel fmpStepBridge concretizeStageLookup fmpLowerProps
   fmpAnalysisProps venomPassDispatcher venomPassSchedule o1PassContract
   venomInst fmpAnalysisDefs fmpLowerDefs list
@@ -10,18 +11,21 @@ Theorem fmp_return_scan_nonpublishing:
 Proof
   Induct >> simp[fmp_scan_insts_def, fmp_info_bottom_def,
     fmp_info_join_def] >> rpt strip_tac >>
-  gvs[pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]
+  gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]
 QED
 
 Theorem fmp_return_lower_nonpublishing:
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   ?sig. fn'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
 Proof
   strip_tac >>
   `~(fmp_direct_info fn).fi_publishes_fmp` by
-    (gvs[pre_fmp_ops_def, fmp_direct_info_def] >>
-     irule fmp_return_scan_nonpublishing >> simp[]) >>
+    (drule fmp_direct_info_strip_dalloca_restores >>
+     disch_then (once_rewrite_tac o single o SYM) >>
+     simp[fmp_direct_info_def] >> irule fmp_return_scan_nonpublishing >>
+     simp[strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >>
+     rpt strip_tac >> drule_all pre_fmp_syntax_ok_opcode >> simp[]) >>
   `?infos info. analyze_fmp_context ctx = SOME infos /\
      fmp_lower_input infos ctx fn /\
      FLOOKUP infos fn.fn_name = SOME info` by
@@ -40,10 +44,13 @@ Theorem fmp_return_stage_callee_signature:
     fn'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
 Proof
   strip_tac >> drule_all ctx_pass_stage_lookup >> strip_tac >>
-  `fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn` by
+  `fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn` by
     (gvs[fmp_free_ctx_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM]) >>
   drule fmp_fn_pass_step_result >> strip_tac >>
+  `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+    simp[strip_dalloca_restores_def] >>
+  drule fmp_strip_pre_fmp_syntax >> strip_tac >>
   drule_all fmp_return_lower_nonpublishing >> metis_tac[]
 QED
 

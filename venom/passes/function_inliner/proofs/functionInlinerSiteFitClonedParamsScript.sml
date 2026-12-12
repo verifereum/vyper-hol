@@ -112,9 +112,9 @@ Proof
   `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `i.inst_opcode <> FMP_PARAM` by
-    (qpat_assum `EVERY (fn_ptr_ok _) _`
-       (qspec_then `fn` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
-     simp[fn_ptr_ok_def] >> disch_then (drule_at (Pat `MEM i _`) o CONJUNCT1 o CONJUNCT2) >> simp[]) >>
+    (strip_tac >> `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     `i.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `MEM i.inst_opcode [PARAM;RETPC_PARAM]` by fs[is_param_opcode_iff] >>
   `active_inst site.site_caller cf.cf_inst cf.cf_state /\
    cf.cf_state.vs_current_bb = site.site_block.bb_label /\

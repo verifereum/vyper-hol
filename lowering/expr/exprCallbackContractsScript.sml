@@ -137,7 +137,8 @@ Theorem compile_subscript_callback_contract:
   compile_subscript f cenv ret_ty ty base_e idx_e =
   compile_subscript g cenv ret_ty ty base_e idx_e
 Proof
-  simp[] >> strip_tac >> simp[compile_subscript_def, lower_value_def]
+  simp[] >> strip_tac >>
+  simp[compile_subscript_def, lower_mapping_key_def, lower_value_def]
 QED
 
 Theorem compile_acc_callback_contract:

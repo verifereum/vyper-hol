@@ -109,8 +109,9 @@ Proof
     simp[o1_fn_passes_def] >>
   `fmp_variant_room (SOME fmp) (stage 4) clip7` by
     (fs[fmp_variant_room_def] >> metis_tac[]) >>
+  `max_live_eom (stage 4) = SOME eom` by simp[] >>
   `eom <= w2n clip.vs_initial_fmp` by
-    (fs[fmp_variant_room_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+    (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by
     (PURE_REWRITE_TAC[fmp_stage_ctx_def, o1_pre_def] >> simp[]) >>
   `i4.inst_opcode <> INVOKE /\ LENGTH s4.vs_requests = k /\ k < LENGTH u4.vs_requests` by simp[] >>

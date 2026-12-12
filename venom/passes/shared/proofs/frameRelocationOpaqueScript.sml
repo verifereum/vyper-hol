@@ -18,7 +18,9 @@ Theorem disciplined_retpc_operand_use:
    ?front. inst.inst_operands = front ++ [Var v] /\ ~MEM (Var v) front)
 Proof
   strip_tac >> drule_all o1_retpc_operand_use >>
-  gvs[retpc_use_ok_def, fn_ptr_ok_def] >> metis_tac[]
+  simp[retpc_use_ok_def] >> strip_tac >> gvs[] >>
+  `inst.inst_opcode <> SETFMP` by fs[] >>
+  drule_all fn_ptr_ok_non_setfmp >> simp[]
 QED
 
 Theorem retpc_excluded_from_return_front:

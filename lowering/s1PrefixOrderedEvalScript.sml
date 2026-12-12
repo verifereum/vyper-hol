@@ -3,6 +3,7 @@ Theory s1PrefixOrderedEval
 Ancestors
   s1PrefixOutcomeEvents vyperState vyperInterpreter vyperCreate vyperCallOutcome
   vyperCallOutcomeFrame extCallOracle vyperStatePreservation vyperPlaceFrames
+  vyperEvalFrame
   vyperMachineFrame list pair sum option
 Libs monadsyntax s1PrefixRequestFrameLib
 
@@ -229,6 +230,49 @@ Proof
   RF.pop_place_tac (step places)
 QED
 
+Theorem ordered_recheck[local]:
+  ordered_record_frame (recheck_target_indices cx ancestors)
+Proof
+  simp[frame_def, state_rel_frame_def, recheck_target_indices_state]
+QED
+
+Theorem ordered_write_slot[local]:
+  ordered_record_frame (write_storage_slot cx tr slot tv v)
+Proof
+  simp[GSYM (CONJUNCT1 write_place_def), ordered_storage_locals]
+QED
+
+Theorem ordered_extend_storage_array[local]:
+  !slot. ordered_record_frame (extend_storage_array cx tr slot tv vs)
+Proof
+  Induct_on `vs`
+  >- simp[frame_def, state_rel_frame_def, extend_storage_array_def, return_def] >>
+  rw[frame_def, state_rel_frame_def, extend_storage_array_def] >>
+  rename1 `write_storage_slot cx tr slot tv v st` >>
+  Cases_on `write_storage_slot cx tr slot tv v st` >>
+  rename1 `write_storage_slot cx tr slot tv v st = (res,st')` >>
+  `ordered_record_frame (write_storage_slot cx tr slot tv v)`
+    by simp[ordered_write_slot] >>
+  drule_all ordered_record_frame_result >> strip_tac >>
+  Cases_on `res` >> fs[frame_def, state_rel_frame_def]
+QED
+
+Theorem ordered_extend_array_place[local]:
+  ordered_record_frame (extend_array_place cx p v)
+Proof
+  map_every qid_spec_tac [`v`, `p`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  rpt (step ([ordered_extend_storage_array, ordered_write_slot] @ places))
+QED
+
+Theorem ordered_base_place[local]:
+  ordered_record_frame (eval_base_place cx t) =
+  ordered_record_frame (eval_target_reference cx t)
+Proof
+  simp[frame_def, state_rel_frame_def, eval_base_place_reference_bridge]
+QED
+
 Theorem ordered_raw_call[local]:
   ordered_record_frame (eval_raw_call cx flags target calldata amount gas)
 Proof
@@ -275,7 +319,7 @@ QED
 val ORDERED_EVAL_CASE = RF.evaluate_case ordered_rules
   ([ordered_precompile, ordered_raw_call, ordered_ext_call, ordered_send,
     ordered_create, ordered_handle_function, ordered_append_place,
-    ordered_pop_place] @ places)
+    ordered_pop_place, ordered_recheck, ordered_extend_array_place] @ places)
 
 Theorem ordered_eval[local]:
   (!cx s. ordered_record_frame (eval_stmt cx s)) /\
@@ -289,8 +333,9 @@ Theorem ordered_eval[local]:
   (!cx t v. ordered_record_frame (assign_tuple_targets cx t v)) /\
   (!cx ts vs. ordered_record_frame (assign_tuple_target_list cx ts vs))
 Proof
+  simp_tac bool_ss [ordered_base_place] >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> ORDERED_EVAL_CASE >>
-  fs[] >> first_assum (drule_all_then ACCEPT_TAC)
+  gvs[] >> first_assum (drule_all_then ACCEPT_TAC)
 QED
 
 Theorem prefix_record_entry_frames:

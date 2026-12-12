@@ -484,10 +484,10 @@ Proof
   measureInduct_on `base_assignment_target_size t` >> Cases_on `t` >>
   rpt gen_tac
   >~ [`TopLevelNameTarget p`]
-  >- (PairCases_on `p` >> simp[target_indices_def, Once evaluate_def] >>
+  >- (PairCases_on `p` >> simp[target_indices_def, Once eval_base_place_eqs, Once evaluate_def] >>
       rpt strip_tac >> drule vyperStatePreservationTheory.lookup_global_state >>
       disch_then (fn th => once_rewrite_tac [th]) >> simp[]) >>
-  simp[target_indices_def, Once evaluate_def] >>
+  simp[target_indices_def, Once eval_base_place_eqs, Once evaluate_def] >>
   rpt strip_tac
   >- (gvs[bind_def, get_scopes_def, type_check_def, assert_def,
           ignore_bind_def, return_def, raise_def, AllCaseEqs()]) >>
@@ -623,14 +623,14 @@ Proof
     target_root t = NameTarget id)` suffices_by simp[] >>
   ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
   simp[] >> rpt conj_tac >> rpt gen_tac
-  >- simp[Once evaluate_def, bind_def, get_scopes_def, ignore_bind_def,
+  >- simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, ignore_bind_def,
           type_check_def, assert_def, return_def, raise_def, AllCaseEqs(),
           target_root_def]
   >- (PairCases_on `p` >>
-      simp[Once evaluate_def, vyperLocalAccessFrameTheory.lookup_global_not_memory]) >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, vyperLocalAccessFrameTheory.lookup_global_not_memory]) >>
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   drule aug_place_extend_memory_inversion >> strip_tac >> gvs[] >>
   simp[target_root_def] >> metis_tac[]
@@ -640,7 +640,8 @@ Theorem aug_place_target_memory_origin[local]:
   eval_target_place cx t s = (INL (MemoryPlace id path),st) ==>
   target_root t = NameTarget id
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  simp[Once eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `eval_base_place _ _ _ = (INL pv,_)` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[aug_place_base_memory_origin]
 QED
@@ -1341,7 +1342,7 @@ Resume compile_augassign_place_storage_case[base_normal]:
       (INL p, raw with gas_obs := tail)` by
     (qpat_assum `gas_marked_exec _ _ _ _ _ _ _ _` mp_tac >>
      rewrite_tac[gas_marked_exec_def] >> strip_tac >>
-     simp[Once evaluate_def, bind_def, get_place_def, return_def]) >>
+     simp[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def]) >>
   qpat_assum `!tail. eval_target_place _ _ _ = _`
     (assume_tac o SIMP_RULE std_ss [listTheory.APPEND_NIL] o Q.SPEC `[]`) >>
   `?tr slot tv. p = StoragePlace tr slot tv` by

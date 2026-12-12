@@ -63,7 +63,9 @@ Proof
       >- (`expr_body_pre_mods [(NONE,tops)] cenv cx env (Subscript v8 e1 e2) es` by
             (drule_all exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >> simp[]) >>
           rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-          drule_then assume_tac copies_subscript_base_not_array_slot_base >>
+          `ALL_DISTINCT (MAP FST cenv.ce_modules)` by
+            metis_tac[bodySimTheory.body_inv_modules_aligned] >>
+          drule_all_then assume_tac copies_subscript_base_not_array_slot_base >>
           drule_all subscript_array_copy_snapshot_caller_frame >>
           disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
             strip_assume_tac) >>

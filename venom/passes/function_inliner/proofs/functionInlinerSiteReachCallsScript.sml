@@ -460,7 +460,7 @@ Proof
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     (fs[inliner_guarded_access_def] >> metis_tac[]) >>
   conj_tac
-  >- (`~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+  >- (`~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
        ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
        (FILTER ($= op) s.rc_inst.inst_operands = [op] ==>
          !mo. mem_read_ops s.rc_inst = SOME mo \/ mem_write_ops s.rc_inst = SOME mo ==>

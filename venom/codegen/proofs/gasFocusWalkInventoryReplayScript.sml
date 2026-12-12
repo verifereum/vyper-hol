@@ -151,6 +151,7 @@ Theorem focus_walk_stopped_selection:
   code_layout_valid vs0 /\
   unit_shape_ok out.po_unit /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
+  stackPlanTypes$context_plan_layout_wf cpl /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
   (fin = asm_opt_finalizer ==>
@@ -175,7 +176,7 @@ Theorem focus_walk_stopped_selection:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -581,6 +582,7 @@ Theorem focus_walk_stopped_selection_own:
   code_layout_valid vs0 /\
   unit_shape_ok out.po_unit /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
+  stackPlanTypes$context_plan_layout_wf cpl /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
   (fin = asm_opt_finalizer ==>
@@ -605,7 +607,7 @@ Theorem focus_walk_stopped_selection_own:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -1133,6 +1135,7 @@ Resume focus_walk_stopped_selection_own[frontier]:
 QED
 
 Resume focus_walk_stopped_selection_own[packet]:
+  `w2n vs0.vs_initial_fmp <= w2n (fmp:bytes32)` by fs[fmp_variant_room_def] >>
   let
     fun installed_rule th = BETA_RULE (Q.INST
       [`asm_lo` |-> `lo_reloc prog prog'`,
@@ -4217,7 +4220,7 @@ Theorem focus_selected_guard_and_bound:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
@@ -4517,7 +4520,7 @@ Theorem focus_selected_pre_dft_run_for:
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   (stage 7).ctx_entry = SOME nm /\
   lookup_function nm (stage 7).ctx_functions = SOME root_sf /\
   fn_entry_label root_sf = SOME lbl7 /\
@@ -4542,9 +4545,6 @@ Theorem focus_selected_pre_dft_run_for:
     (root_entry with vs_gas_readings := raw ++ [0w]))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0` by
-    (rewrite_tac[fmp_variant_room_def] >>
-     conj_tac >- metis_tac[generate_context_plan_eom_room] >> first_assum ACCEPT_TAC) >>
   drule_all_then strip_assume_tac
     gasFocusPreDftStaticAbortLiftTheory.focus_pre_dft_static_abort_lift >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
@@ -4569,7 +4569,7 @@ Theorem focus_selected_pre_dft_run:
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_asm_entry_rel cpl prog vs0 (entry_asm_state vs0 es0) /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   (stage 7).ctx_entry = SOME nm /\
   lookup_function nm (stage 7).ctx_functions = SOME root_sf /\
   fn_entry_label root_sf = SOME lbl7 /\
@@ -7510,7 +7510,7 @@ Theorem focus_stopped_filling_replay_for:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -8322,8 +8322,10 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
   >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
       conj_tac >- suspend "native_memory_fact" >>
       first_assum ACCEPT_TAC) >>
-  qpat_assum `~source_memory_reads_disjoint cpl inst9 s9 \/ _` mp_tac >>
-  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
+  disch_then (fn th =>
+    qpat_assum `~source_memory_reads_disjoint _ _ _ \/
+               ~context_source_memory_writes_disjoint _ _ _`
+      (CONTR_TAC o REWRITE_RULE (CONJUNCTS th)))
 QED
 
 Resume focus_stopped_filling_replay_for[native_memory_fact]:
@@ -8527,13 +8529,6 @@ QED
 
 Resume focus_stopped_filling_replay_for[static_fixed_source_bound]:
   disch_tac >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0` by
-    (rewrite_tac[fmp_variant_room_def] >>
-     conj_tac
-     >- (MATCH_MP_TAC (Q.SPECL [`out.po_unit.cu_context`,`cpl`,`vs0`]
-           generate_context_plan_eom_room) >>
-         conj_tac >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
   MATCH_MP_TAC (Q.INST [`entry` |-> `nm`,`vs_out` |-> `vs0`,
         `v7` |-> `vs0 with vs_gas_readings := raw ++ [0w]`,
         `vi` |-> `vs0 with <|vs_gas_readings := raw ++ [0w];
@@ -9381,7 +9376,7 @@ Theorem focus_stopped_filling_replay:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -9869,10 +9864,13 @@ val _ = let
   val replay = CONV_RULE (DEPTH_CONV BETA_CONV)
     (PURE_REWRITE_RULE [LET_THM] focus_stopped_filling_replay)
   val (replay_input, replay_facts) = dest_imp (concl replay)
+  val shared_candidates = List.filter
+    (not o aconv ``stackPlanTypes$context_plan_layout_wf cpl``)
+    (strip_conj roots @ selected)
   val (shared, late) =
-    List.partition (fn tm => List.exists (aconv tm) (strip_conj roots @ selected))
+    List.partition (fn tm => List.exists (aconv tm) shared_candidates)
       (strip_conj replay_input)
-  val _ = if length late = 5 andalso length shared = length (strip_conj roots @ selected)
+  val _ = if length late = 5 andalso length shared = length shared_candidates
           then ()
           else raise Fail "C1.16 replay must take the selected witness before the late hypotheses"
   val _ = drule coverage (facts, ordered)

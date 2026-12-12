@@ -15,4 +15,4 @@ def read() -> String[8]:
 
 @external
 def run(ok: bool):
-    assert ok, Failure(concat("why: ", self.mutate()))
+    assert ok, Failure(note=concat("why: ", self.mutate()))

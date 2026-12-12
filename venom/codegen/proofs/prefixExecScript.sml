@@ -27,7 +27,7 @@ Definition stack_op_wf_def:
     (0 < k /\ k <= 16 /\ k < n, n) /\
   stack_op_wf lo (SOSpill off) n = (1 <= n, n - 1) /\
   stack_op_wf lo (SORestore off) n = (T, n + 1) /\
-  stack_op_wf lo SOInitialFmp n = (T, n + 1) /\
+  stack_op_wf lo (SOInitialFmp bound) n = (T, n + 1) /\
   stack_op_wf lo (SOEmit name) n = (F, n) /\
   stack_op_wf lo (SOLabel lbl) n = (T, n) /\
   stack_op_wf lo (SOPushLabel lbl) n =

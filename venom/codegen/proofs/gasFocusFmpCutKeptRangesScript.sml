@@ -29,7 +29,10 @@ Theorem kept_size_equal[local]:
   (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
   ops.iao_max_size = SOME szop ==> eval_operand szop s = eval_operand szop t
 Proof
-  strip_tac >> Cases_on `szop` >> simp[eval_operand_def] >>
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by
+    (spose_not_then assume_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
+  Cases_on `szop` >> simp[eval_operand_def] >>
   rename1 `ops.iao_max_size = SOME (Var v)` >>
   `MEM (Var v) inst.inst_operands` by
     (`(?w. Var v = Lit w) \/ MEM (Var v) inst.inst_operands` by

@@ -261,13 +261,13 @@ Definition frame_stack_prefix_def:
 End
 
 Theorem frame_stack_prefix_next:
-  o1_ctx_shape ctx /\ MEM fn ctx.ctx_functions /\
+  ALL_DISTINCT (fn_labels fn) /\
   frame_stack_prefix vs ctx stk fn s /\ active_inst fn inst s /\
   ~is_terminator inst.inst_opcode /\ step_inst k ctx inst s = OK t ==>
   frame_stack_prefix vs ctx stk fn (t with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   rpt strip_tac >>
-  drule_all o1_ctx_shape_active_lookup >> strip_tac >>
+  drule_all active_inst_block_lookup >> strip_tac >>
   drule_all venomInstProofsTheory.step_preserves_control_flow >> strip_tac >>
   Cases_on `stk` >> fs[frame_stack_prefix_def] >>
   irule frame_prefix_next >> simp[] >>
@@ -275,20 +275,21 @@ Proof
 QED
 
 Theorem frame_stack_prefix_block:
-  o1_ctx_shape ctx /\ MEM fn ctx.ctx_functions /\
+  ALL_DISTINCT (fn_labels fn) /\
   frame_stack_prefix vs ctx stk fn s /\ active_inst fn inst s /\
   is_terminator inst.inst_opcode /\ step_inst k ctx inst s = OK t /\
   ~t.vs_halted /\ enters_block fn t s1 ==>
   frame_stack_prefix vs ctx stk fn s1
 Proof
   rpt strip_tac >>
-  drule_all o1_ctx_shape_active_lookup >> strip_tac >>
+  drule_all active_inst_block_lookup >> strip_tac >>
   Cases_on `stk` >> fs[frame_stack_prefix_def] >>
   irule frame_prefix_block >> simp[] >> metis_tac[]
 QED
 
 Theorem frame_stack_prefix_pop:
-  o1_ctx_shape ctx /\ frame_stack_prefix vs ctx (f::stk) fn s /\
+  EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
+  frame_stack_prefix vs ctx (f::stk) fn s /\
   active_inst fn rinst s /\ step_inst k ctx rinst s = IntRet ret se /\
   bind_outputs f.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f.cf_state se)) = SOME sr /\
@@ -299,10 +300,10 @@ Theorem frame_stack_prefix_pop:
   frame_stack_prefix vs ctx stk f.cf_fn
     (sr with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
 Proof
-  strip_tac >> fs[frame_stack_prefix_def] >>
+  strip_tac >> fs[frame_stack_prefix_def, EVERY_MEM] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME rinst` by
-    (irule o1_ctx_shape_active_lookup >> metis_tac[]) >>
+    (irule active_inst_block_lookup >> metis_tac[]) >>
   `?h. run_blocks h ctx fn cs = IntRet ret se` by
     (irule frame_prefix_return >> metis_tac[]) >>
   `step_inst h ctx f.cf_inst f.cf_state = OK sr` by
@@ -310,13 +311,13 @@ Proof
   conj_tac
   >- (irule raw_reachable_completed_invoke >> metis_tac[]) >>
   irule frame_stack_prefix_next >> simp[] >>
-  qexistsl [`f.cf_inst`,`h`] >> simp[is_terminator_def]
+  qexistsl [`f.cf_inst`,`h`] >> simp[is_terminator_def] >> metis_tac[]
 QED
 
-Theorem frame_reachable_raw_certificate:
+Theorem frame_reachable_raw_certificate_labels:
   !vs ctx stk PG G tn fn inst s.
   frame_reachable vs ctx stk PG G tn fn inst s ==>
-  o1_ctx_shape ctx ==>
+  EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions ==>
   MEM fn ctx.ctx_functions /\ raw_reachable vs ctx fn inst s /\
   frame_stack_prefix vs ctx stk fn s
 Proof
@@ -327,10 +328,10 @@ Proof
       irule raw_reachable_entry >> metis_tac[])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
       conj_tac >- (irule raw_reachable_next >> metis_tac[]) >>
-      irule frame_stack_prefix_next >> metis_tac[])
+      irule frame_stack_prefix_next >> fs[EVERY_MEM] >> metis_tac[])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
       conj_tac >- (irule raw_reachable_block >> metis_tac[]) >>
-      irule frame_stack_prefix_block >> metis_tac[])
+      irule frame_stack_prefix_block >> fs[EVERY_MEM] >> metis_tac[])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
       drule lookup_function_MEM >> strip_tac >>
       simp[] >> conj_tac
@@ -339,6 +340,18 @@ Proof
       irule frame_prefix_entry >> simp[])
   >> rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
   irule frame_stack_prefix_pop >> metis_tac[]
+QED
+
+Theorem frame_reachable_raw_certificate:
+  !vs ctx stk PG G tn fn inst s.
+  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  o1_ctx_shape ctx ==>
+  MEM fn ctx.ctx_functions /\ raw_reachable vs ctx fn inst s /\
+  frame_stack_prefix vs ctx stk fn s
+Proof
+  rpt strip_tac >> drule frame_reachable_raw_certificate_labels >>
+  simp[EVERY_MEM] >>
+  metis_tac[o1_ctx_shape_function_wf, wf_function_def]
 QED
 
 Theorem frame_reachable_raw:

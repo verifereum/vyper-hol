@@ -2,7 +2,7 @@
    each function, the form the LowerDload leaves use. *)
 Theory o1LowerDloadPtrDiscipline
 Ancestors
-  o1SafeUpto ptrDiscipline list
+  o1SafeUpto ptrDiscipline fmpRestoreEraseProps list
 
 Theorem ptr_discipline_fn_ptr_ok:
   ptr_discipline lo ctx vs ==>
@@ -40,12 +40,16 @@ Theorem ptr_discipline_inst_opcode_exclusions:
   ~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM; DALLOCA]
 Proof
   strip_tac >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
-  `~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM]` by
-    (fs[EVERY_MEM] >> first_x_assum drule >>
-     simp[fn_ptr_ok_def] >> strip_tac >> first_x_assum drule >> simp[MEM]) >>
   `inst.inst_opcode <> DALLOCA` by
     (fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-  fs[MEM]
+  `?P. fn_ptr_ok P fn` by
+    metis_tac[ptr_discipline_fn_ptr_ok, EVERY_MEM] >>
+  qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
+  simp[fn_ptr_ok_def] >> strip_tac >>
+  qpat_x_assum `!i. MEM i (fn_insts fn) ==> _ \/ _`
+    (qspec_then `inst` mp_tac) >>
+  simp[MEM] >> strip_tac >> gvs[MEM] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `MEM alloc (fn_insts fn)` by metis_tac[MEM_FILTER, MEM] >>
+  fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]
 QED

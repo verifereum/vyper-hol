@@ -133,8 +133,8 @@ Proof
   drule lower_vyper_deploy_unit_entry >> strip_tac >>
   drule_all deploy_unit_o1_shape_ok >> strip_tac >>
   drule deploy_imm_alloca_budget_ok >> strip_tac >>
-  `EVERY pre_fmp_ops dunit.cu_context.ctx_functions` by
-    (rw[listTheory.EVERY_MEM] >> irule source_pre_fmp_ops >> metis_tac[]) >>
+  `EVERY pre_fmp_syntax_ok dunit.cu_context.ctx_functions` by
+    (rw[listTheory.EVERY_MEM] >> irule source_pre_fmp_syntax_ok >> metis_tac[]) >>
   `imm_len tops + unit_alloca_budget dunit.cu_context < dimword (:256)` by
     decide_tac >>
   rpt conj_tac

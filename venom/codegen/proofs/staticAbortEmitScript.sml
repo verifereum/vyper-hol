@@ -145,6 +145,7 @@ QED
 Theorem static_abort_emit_progress:
   generate_emit_ops inst topics ps = (ops,ps1) /\
   static_abort_emit_io inst a b /\ a <= LENGTH s.as_stack /\
+  (inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound]) /\
   asm_block_at prog s.as_pc (execute_plan fmp ops) /\
   static_abort_emit_labels lo o2pc prog fmp s.as_pc inst ops ==>
   (?n t. n <= LENGTH (execute_plan fmp ops) /\
@@ -163,7 +164,7 @@ Proof
       disch_then (qspecl_then [`o2pc`, `lo`] strip_assume_tac)
       >- (disj1_tac >> qexistsl [`1`, `t`] >> simp[]) >>
       disj2_tac >> qexistsl [`1`, `t`] >> simp[])
-  >- (fs[generate_emit_ops_def] >> gvs[execute_plan_def, exec_stack_op_def] >>
+  >- (gvs[generate_emit_ops_def, execute_plan_def, exec_stack_op_def] >>
       drule static_abort_emit_initial >>
       disch_then (qspecl_then [`o2pc`, `lo`] strip_assume_tac) >>
       disj1_tac >> qexistsl [`1`, `t`] >> simp[])

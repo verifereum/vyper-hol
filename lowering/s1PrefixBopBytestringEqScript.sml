@@ -27,10 +27,11 @@ Proof
       first_x_assum (qspecl_then [`m`, `cb`] mp_tac) >> simp[] >> strip_tac >>
       qpat_assum `expr_sim_prefix _ _ _ _ _ _`
         (drule_then ACCEPT_TAC o REWRITE_RULE [expr_sim_prefix_def])) >>
-  Cases_on `e` >> gvs[bytestring_literal_hash_def] >>
+  drule exprSimBopBytestringTheory.comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `v` strip_assume_tac)) >>
   irule gas_prefix_full_no_outcome >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
-       storage_trace_frame_read_result, literal_read_all_tails]
+       storage_trace_frame_read_result]
 QED
 
 Theorem bytestring_operand_storage_well_formed[local]:

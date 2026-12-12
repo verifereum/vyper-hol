@@ -42,7 +42,7 @@ Theorem immutable_toplevel_target_prefix:
 Proof
   strip_tac >> irule gas_prefix_full_no_outcome >>
   simp[evaluate_storage_trace_frame] >>
-  rewrite_tac[eval_target_place_as_bind] >> simp[Once evaluate_def] >>
+  simp[eval_target_place_eq, eval_base_place_eqs] >>
   rpt gen_tac >>
   Cases_on `lookup_global cx src id (es with gas_obs := gobs)` >>
   drule lookup_global_no_outcome >>
@@ -170,6 +170,26 @@ Resume immutable_target_place_prefix_ind[attribute]:
   first_x_assum drule_all >> simp[]
 QED
 
+Theorem subscript_target_base_code[local]:
+  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (r,sb) /\
+  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+  fn_has_code sa sb func ==>
+  fn_has_code sa sm func
+Proof
+  strip_tac >>
+  `ci_mono sa sm` by metis_tac[ci_mono_compile_get_target_ptr,SND] >>
+  qpat_assum `compile_get_target_ptr _ _ (SubscriptTarget _ _) _ = _`
+    (strip_assume_tac o MATCH_MP target_subscript_compile_decompose) >>
+  `ci_mono sm sb` by
+    (qpat_assum `compile_get_target_ptr _ _ bt sa = (rb,sm)` (fs o single) >>
+     metis_tac[ci_mono_target_subscript_suffix, ci_mono_lower_value_cfn,
+               ci_mono_compile_expr_sa, ci_mono_trans,
+               ci_mono_compile_mapping_subscript,
+               exprLoweringTheory.compile_tuple_subscript_def,
+               ci_mono_emit_op,SND]) >>
+  metis_tac[ci_mono_def,fn_has_code_split]
+QED
+
 Resume immutable_target_place_prefix_ind[subscript]:
   disch_then (mk_asm "targetIH") >> rpt gen_tac >> strip_tac >>
   rpt gen_tac >> strip_tac >>
@@ -187,40 +207,33 @@ Resume immutable_target_place_prefix_ind[subscript]:
     metis_tac[contract_inv_immutable_section_layout] >>
   `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
     simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton] >>
-  drule_all immutable_target_place_type >> strip_tac >> gvs[] >>
-  drule_then strip_assume_tac target_subscript_compile_decompose >>
+  qpat_assum `type_place_target env bt = SOME _`
+    (mp_then Any drule_all immutable_target_place_type) >> strip_tac >> gvs[] >>
+  qmatch_asmsub_rename_tac `type_place_target env bt = SOME (Type base_ty)` >>
+  `?bd. base_ty = ArrayT ty bd` by
+    (Cases_on `base_ty` >> fs[subscript_vtype_def]) >>
+  rename1 `base_ty = ArrayT ty bd` >>
+  drule_then (qx_choose_then `rb` (qx_choose_then `sm`
+    (CONJUNCTS_THEN2 assume_tac (mk_asm "realSubscript"))))
+    target_subscript_compile_decompose >>
   qpat_assum `compile_get_target_ptr _ _ (gas_shadow_target _) _ = _`
-    (strip_assume_tac o MATCH_MP target_subscript_compile_decompose o
+    (qx_choose_then `shadow_rb` (qx_choose_then `shadow_sm`
+      (CONJUNCTS_THEN2 assume_tac (mk_asm "shadowSubscript"))) o
+     MATCH_MP target_subscript_compile_decompose o
      SIMP_RULE std_ss [gas_shadow_expr_def]) >>
   `gas_shadow_compiles (compile_get_target_ptr compile_expr cenv bt)
      (compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
        (gas_shadow_target bt))` by irule gas_shadow_stmt_get_target_ptr_env >>
-  drule_all gas_shadow_step >> strip_tac >> gvs[] >>
-  qmatch_asmsub_rename_tac
-    `compile_get_target_ptr _ _ (gas_shadow_target bt) shadow_sa = (rb,shadow_sm)` >>
-  qpat_x_assum `lower_value _ _ _ (gas_shadow_expr _) shadow_sm = _`
-    (assume_tac o SIMP_RULE std_ss [gas_shadow_expr_type]) >>
-  `gas_shadow_compiles (lower_value compile_expr cenv (expr_type e) e)
-     (lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
-       (gas_shadow_expr e))` by irule gas_shadow_stmt_lower_value_env >>
-  drule_all gas_shadow_step >> strip_tac >> gvs[] >>
-  qmatch_asmsub_rename_tac
-    `lower_value _ _ _ (gas_shadow_expr e) shadow_sm = (ix,shadow_sn)` >>
-  `ci_mono sa sm /\ ci_mono sm sn /\ ci_mono sn sb` by
-    metis_tac[target_subscript_compile_intervals] >>
-  `ci_mono shadow_sa shadow_sm /\ ci_mono shadow_sm shadow_sn /\
-   ci_mono shadow_sn shadow_sb` by
-    (qpat_assum `target_subscript_suffix _ (gas_shadow_expr _) _ _ _ = _`
-       (mp_then Any (irule o SIMP_RULE std_ss [gas_shadow_expr_type])
-         target_subscript_compile_intervals) >>
-     simp[] >> qexists_tac `gas_shadow_target bt` >> simp[]) >>
-  `fn_has_code sa sm func /\ fn_has_code sm sn func /\
-   fn_has_code shadow_sa shadow_sm shadow_func /\
-   fn_has_code shadow_sm shadow_sn shadow_func` by
-    (qpat_assum `fn_has_code sa sb func`
-       (mp_then Any drule_all target_subscript_interval_code) >> strip_tac >>
-     qpat_assum `fn_has_code shadow_sa shadow_sb shadow_func`
-       (mp_then Any drule_all target_subscript_interval_code) >> simp[]) >>
+  drule_all gas_shadow_step >>
+  disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac) >>
+  `fn_has_code sa sm func` by
+    (irule subscript_target_base_code >> metis_tac[]) >>
+  `fn_has_code shadow_sa shadow_sm shadow_func` by
+    (mp_tac (Q.INST [`cenv` |-> `gas_shadow_env T cenv`,
+       `bt` |-> `gas_shadow_target bt`, `e` |-> `gas_shadow_expr e`,
+       `sa` |-> `shadow_sa`, `sb` |-> `shadow_sb`, `sm` |-> `shadow_sm`,
+       `func` |-> `shadow_func`] subscript_target_base_code) >>
+     simp[GSYM gas_shadow_expr_def]) >>
   drule immutable_target_subscript_source >>
   disch_then (qspec_then `e` (fn th =>
     RULE_ASSUM_TAC (REWRITE_RULE[th, GSYM bind_assoc]) >>
@@ -253,11 +266,56 @@ Resume immutable_target_place_prefix_ind[subscript]:
     qpat_x_assum `imm_target_place_sim_full _ _ _ _ bt _`
       (mp_tac o REWRITE_RULE [imm_target_place_sim_full_def, th,
                             GSYM gas_outcome_full_singleton_def])) >>
-  qmatch_asmsub_rename_tac `type_place_target env bt = SOME (Type base_ty)` >>
-  disch_then (qspecl_then [`st0`,`base_ty`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
+  disch_then (qspecl_then [`st0`,`ArrayT ty bd`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
     `rb`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  suspend "index_handoff"
+  (* A successful immutable base evaluation returns the typed array descriptor. *)
+  Cases_on `SND (SND rb) = SOME (ValPT (ArrayT ty bd))`
+  >- (qpat_assum `SND (SND rb) = SOME _` (fn th =>
+        asm "realSubscript" (strip_assume_tac o SIMP_RULE (srw_ss()) [th]) >>
+        asm "shadowSubscript" (strip_assume_tac o SIMP_RULE (srw_ss()) [th])) >>
+      qpat_x_assum `lower_value _ _ _ (gas_shadow_expr _) shadow_sm = _`
+        (assume_tac o SIMP_RULE std_ss [gas_shadow_expr_type]) >>
+      `gas_shadow_compiles (lower_value compile_expr cenv (expr_type e) e)
+         (lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+           (gas_shadow_expr e))` by irule gas_shadow_stmt_lower_value_env >>
+      drule_all gas_shadow_step >> strip_tac >> gvs[] >>
+      qmatch_asmsub_rename_tac
+        `lower_value _ _ _ (gas_shadow_expr e) shadow_sm = (ix,shadow_sn)` >>
+      `ci_mono sa sm /\ ci_mono sm sn /\ ci_mono sn sb` by
+        metis_tac[target_subscript_compile_intervals] >>
+      `ci_mono shadow_sa shadow_sm /\ ci_mono shadow_sm shadow_sn /\
+       ci_mono shadow_sn shadow_sb` by
+        (qpat_assum `target_subscript_suffix _ (gas_shadow_expr _) _ _ _ = _`
+           (mp_then Any (irule o SIMP_RULE std_ss [gas_shadow_expr_type])
+             target_subscript_compile_intervals) >>
+         simp[] >> qexists_tac `gas_shadow_target bt` >> simp[]) >>
+      `fn_has_code sa sm func /\ fn_has_code sm sn func /\
+       fn_has_code shadow_sa shadow_sm shadow_func /\
+       fn_has_code shadow_sm shadow_sn shadow_func` by
+        (qpat_assum `fn_has_code sa sb func`
+           (mp_then Any drule_all target_subscript_interval_code) >> strip_tac >>
+         qpat_assum `fn_has_code shadow_sa shadow_sb shadow_func`
+           (mp_then Any drule_all target_subscript_interval_code) >> simp[]) >>
+      suspend "index_handoff") >>
+  qmatch_asmsub_abbrev_tac
+    `gas_outcome_full _ _ _ _ (eval_target_place cx bt) _ baseQ baseR` >>
+  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+    (mp_then Any irule gas_prefix_full_bind) >>
+  simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
+       storage_trace_frame_bind_all, storage_trace_frame_extend_place,
+       storage_trace_frame_get_place, storage_trace_frame_read_result] >>
+  conj_tac
+  >~ [`gas_prefix_full _ _ _ _ _`]
+  >- (rpt gen_tac >> strip_tac >>
+      `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
+        mid.storage_trace` by fs[storage_trace_domain_def] >>
+      qunabbrev_tac `baseQ` >> RULE_ASSUM_TAC BETA_RULE >>
+      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
+      fs[imm_target_post_def]) >>
+  simp[Abbr `baseR`] >> rpt strip_tac >>
+  rename1 `ISR ans` >> Cases_on `ans` >> gvs[expr_exit_def]
 QED
 
 Resume immutable_target_place_prefix_ind[index_handoff]:

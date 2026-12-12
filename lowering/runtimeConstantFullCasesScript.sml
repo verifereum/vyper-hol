@@ -27,6 +27,9 @@ Proof
     (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (IfExp _ _ _ _)`] >-
     (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >> first_x_assum irule >> simp[])
+  >~ [`body_expr_full_ok_mods _ _ _ (IfExp _ _ _ _)`] >-
+    (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >>
+     first_x_assum irule >> simp[constant_expr_runtime_constant])
   >~ [`body_expr_full_ok_mods _ _ _ (Subscript _ _ _)`] >-
     (irule body_subscript_case_full >> rpt strip_tac >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (Attribute _ _ _)`] >-

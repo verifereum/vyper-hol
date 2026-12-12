@@ -59,7 +59,8 @@ Proof
        metis_tac[frame_reachable_prov_support] >>
      qexists_tac `P` >> simp[] >>
      `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-     gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `?u w. p = Var u /\ q = Var w /\ (u IN FDOM G \/ w IN FDOM G)` by
     (Cases_on `p` >> Cases_on `q` >>
      gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_ok_def,

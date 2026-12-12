@@ -3,7 +3,7 @@
  *   - H1..H4 and H6 are byte-for-byte unchanged.
  *   - H5 (lower_vyper_runtime_unit_dynamic_peak_memory_bound) drops the
  *     circular memory-erased gas_origin_path F / marks / tail premise and
- *     adds the explicit non-vacuous blueprint-free gate covering the two
+ *     uses the Extend-free and blueprint-free gates covering the two
  *     Venom-bounded DALLOCA forms (raw_call forwarding msg.data and
  *     create_copy_of).
  *)
@@ -17,6 +17,7 @@ Ancestors
   builtinSystem builtinCreate emitHelper emitHelperProps
   exprLoweringProps loweringStateRelDefs compileEnv fragExec
   loweringCallBudgetHistory loweringCallBudgetBounds
+  loweringShapeSource
   loweringRuntimeCorrect loweringMemCorrect loweringPtrCorrect
   sourceUnitExecution
   vyperLoweringCorrect compileVyper vyperCompiler e2eDefs
@@ -247,7 +248,7 @@ val create_from_blueprint_peak_memory_step_quote : term = “
  *     create_copy_of)]
  *
  * Whole-run dynamic FMP and DALLOCA no-wrap bound for runtime units without
- * CreateFromBlueprint, replacing the rejected 2026-11-17 static
+ * Extend or CreateFromBlueprint, replacing the rejected 2026-11-17 static
  * allocation-budget entry interface (ac0e363f9) without the circular
  * gas_origin_path F premise and without vacuity under today's pre-P13
  * supported_program.
@@ -256,6 +257,7 @@ val lower_vyper_runtime_unit_dynamic_peak_memory_bound_quote : term = “
   !tops rpolicy (unit:compilation_unit) (cp_fmp:num) am tx
    (fmp:bytes32) vs vs0.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+    runtime_extend_free tops /\
     source_typing_ok tops am tx /\
     source_deployment_rel tops am tx /\
     (!vis mut nr rr name args dflts ret body.

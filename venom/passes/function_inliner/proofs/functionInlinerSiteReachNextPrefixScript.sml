@@ -12,7 +12,7 @@ Theorem inl_reach_pre_fmp_nonadministrative[local]:
   pre_fmp_opcode op /\ ~MEM op [PARAM;RETPC_PARAM;RET;RETFMP] ==>
   ~is_param_opcode op /\ op <> RET /\ op <> RETFMP
 Proof
-  Cases_on `op` >> simp[MEM,is_param_opcode_def,pre_fmp_opcode_def]
+  Cases_on `op` >> simp[MEM,is_param_opcode_def,fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 (* Away from cloned parameter and return rewrites, a non-jump at the
@@ -44,7 +44,7 @@ Theorem inl_reach_next_retained_scalar_opcode[local]:
     DLOADBYTES;EXTCODECOPY;SHA3;LOG;SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE] /\
   ~MEM op [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==> inl_scalar_opcode op
 Proof
-  Cases_on `op` >> simp[pre_fmp_opcode_def,is_terminator_def,inl_scalar_opcode_def,
+  Cases_on `op` >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def,is_terminator_def,inl_scalar_opcode_def,
                         scalar_binary_opcode_def,is_read0_opcode_def]
 QED
 

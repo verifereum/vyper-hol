@@ -99,6 +99,33 @@ Theorem sym_inst_frame_sim_deep_own:
 Proof
   rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
   gen_tac >> strip_tac >>
+  (* The INITIAL_FMP push occurs in the statically well-encoded code. *)
+  `inst.inst_opcode = INITIAL_FMP ==> cplan.cp_initial_fmp < dimword (:256)` by
+    (strip_tac >>
+     `?bound x. inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [x]` by
+       (qpat_x_assum `inst_wf inst` mp_tac >>
+        simp[venomWfTheory.inst_wf_def, listTheory.LENGTH_EQ_NUM_compute] >>
+        metis_tac[]) >>
+     drule_all_then strip_assume_tac symInstPiecesFactsTheory.initial_fmp_plan_decompose >>
+     qabbrev_tac `value = venomLayout$initial_fmp_value cplan.cp_initial_fmp (w2n bound)` >>
+     `as.as_pc < LENGTH prog /\ EL as.as_pc prog = AsmPush (encode_num_bytes value)` by
+       (qpat_x_assum `asm_block_at prog as.as_pc _` mp_tac >>
+        simp[execute_plan_def, exec_stack_op_def, Abbr `value`,
+             stackOpSimTheory.asm_block_at_cons]) >>
+     `LENGTH (encode_num_bytes value) <= 32` by
+       (Cases_on `compute_label_offsets prog` >>
+        qpat_x_assum `asm_static_wf prog` mp_tac >>
+        simp[asm_static_wf_def, asmWfTheory.asm_encoding_wf_def] >>
+        strip_tac >>
+        qpat_x_assum `!i bytes. _ /\ EL i prog = AsmPush bytes ==> _`
+          (qspecl_then [`as.as_pc`, `encode_num_bytes value`] mp_tac) >> simp[]) >>
+     drule spillWordBoundsTheory.encode_num_bytes_length_bound >> strip_tac >>
+     `cplan.cp_initial_fmp <= value` by
+       (qspec_then `MAX (w2n bound) cplan.cp_initial_fmp` mp_tac (GEN_ALL venomLayoutTheory.ceil32_ge) >>
+        simp[Abbr `value`, venomLayoutTheory.initial_fmp_value_def, arithmeticTheory.MAX_LE]) >>
+     `256 ** 32 = dimword (:256)` by
+       simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+     decide_tac) >>
   drule_all_then strip_assume_tac gen_inst_frame_sim_deep_count_reloc >>
   `!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
     MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled` by

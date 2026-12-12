@@ -65,7 +65,7 @@ Proof
   simp[] >>
   `!v. MEM (Var v) [a;r;n] ==> v NOTIN fn_pv P fn` by
     (`ptr_use_ok P (fn_pv P fn) inst` by
-       (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+      (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
      qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
      simp[ptr_use_ok_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> strip_tac >>

@@ -98,22 +98,6 @@ val decode_statement_fields_reflection_tac =
                    supportedStmtTraverseTheory.supported_iterator_exists_def] >>
      metis_tac[]);
 
-val decode_statement_reflection_tac =
-  decode_assignment_reflection_tac >>
-  decode_statement_fields_reflection_tac >>
-  `(!E' s. E' = E ==>
-      supported_stmt_expr_exists p (subst_consts_stmt_mods E' s) ==>
-      supported_stmt_expr_exists p s) /\
-   (!E' ss. E' = E ==>
-      supported_stmts_expr_exists p (subst_consts_stmts_mods E' ss) ==>
-      supported_stmts_expr_exists p ss)` by
-    (ho_match_mp_tac constSubstModsTheory.subst_consts_stmt_mods_ind >>
-     simp[constSubstModsTheory.subst_consts_stmt_mods_def,
-          supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
-     metis_tac[]) >>
-  qpat_assum `!E' ss. E' = E ==> supported_stmts_expr_exists p _ ==> _`
-    (qspec_then `E` mp_tac) >> simp[];
-
 Theorem checked_linked_const_substitution_abi_decode_target:
   check_contract mode layouts addr mods = SOME art /\
   supported_stmts_expr_exists (expr_abi_decode_target_root target)
@@ -139,5 +123,25 @@ Proof
   qpat_assum `supported_stmts_expr_exists p (subst_consts_stmts_mods E ss)` mp_tac >>
   qpat_x_assum `!key replacement target. ALOOKUP _ _ = SOME _ ==> _` kall_tac >>
   qpat_x_assum `!target. (!env e. _ ==> _) /\ _` kall_tac >>
-  disch_tac >> decode_statement_reflection_tac
+  disch_tac >>
+  decode_assignment_reflection_tac >>
+  decode_statement_fields_reflection_tac >>
+  qpat_x_assum `!E' t. E' = E ==> supported_assignment_exists _ _ ==> _`
+    (assume_tac o REWRITE_RULE [] o Q.SPEC `E`) >>
+  `(!E' s. E' = E ==>
+      supported_stmt_expr_exists p (subst_consts_stmt_mods E' s) ==>
+      supported_stmt_expr_exists p s) /\
+   (!E' ss. E' = E ==>
+      supported_stmts_expr_exists p (subst_consts_stmts_mods E' ss) ==>
+      supported_stmts_expr_exists p ss)` suffices_by
+    (strip_tac >>
+     qpat_assum `!E' ss. E' = E ==> supported_stmts_expr_exists p _ ==> _`
+       (qspec_then `E` mp_tac) >> simp[]) >>
+  ho_match_mp_tac constSubstModsTheory.subst_consts_stmt_mods_ind >>
+  simp[constSubstModsTheory.subst_consts_stmt_mods_def,
+       supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
+  rpt strip_tac >>
+  TRY (qpat_x_assum `_ = E` SUBST_ALL_TAC) >>
+  first_assum (fn fact =>
+    first_assum (fn reflect => simp[MATCH_MP reflect fact] >> NO_TAC))
 QED

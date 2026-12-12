@@ -102,7 +102,7 @@ Proof
     (qpat_assum `if hs then _ else _` mp_tac >> Cases_on `hs` >> simp[] >> metis_tac[]) >>
   qabbrev_tac `koff = \ov. kfinal (avalue::(salts ++ [ov]))` >>
   `bind (bind (eval_expr cx off) (read_result cx)) koff ps = (res,out)` by
-    fs[Abbr `ksalt`, Abbr `koff`, create_copy_source_cons, cj 49 vyperInterpreterTheory.evaluate_def, bind_return] >>
+    fs[Abbr `ksalt`, Abbr `koff`, create_copy_source_cons, cj 50 vyperInterpreterTheory.evaluate_def, bind_return] >>
   `!ov. storage_trace_frame (koff ov)` by simp[Abbr `koff`] >>
   drule_all blueprint_offset_at_cut >> strip_tac >- metis_tac[] >>
   rename1 `bind (eval_expr cx off) (read_result cx) ps = (INL ov,qp)` >>

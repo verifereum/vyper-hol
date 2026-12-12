@@ -39,12 +39,13 @@ Proof
   disch_then (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `relocation_taint_le _ _ _`)) >>
   simp[] >> strip_tac >>
-  `post = update_var v s.vs_initial_fmp s /\
-   tpost = update_var v t.vs_initial_fmp t` by
+  `?value. post = update_var v value s /\ tpost = update_var v value t` by
     (map_every (fn pat => qpat_x_assum pat mp_tac)
        [`step_inst_base inst s = OK post`, `step_inst_base inst t = OK tpost`] >>
-     pure_once_rewrite_tac[step_inst_base_def] >> asm_rewrite_tac[opcode_case_def] >>
-     simp[AllCaseEqs()] >> metis_tac[]) >>
+     asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+     simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+     qexists_tac `n2w (initial_fmp_value (w2n t.vs_initial_fmp) (w2n bound))` >>
+     simp[]) >>
   `origin_out PG om inst post = NONE` by simp[origin_out_def] >>
   `step_inst fuel C inst s = OK post` by simp[step_inst_non_invoke] >>
   `?k. k.lop_pending /\ k.lop_cursor = SUC g.lop_cursor /\

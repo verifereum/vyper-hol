@@ -18,6 +18,7 @@ Ancestors
   memLocDefs pointerConfinedDefs lowerDloadSafetyHashLog lowerDloadSafetyImmutableWriteEffects
   lowerDloadSafetyTaintWidth lowerDloadSafetyDelegate lowerDloadSafetyCreate
   lowerDloadMemoryWritePointEffect lowerDloadPublicCopyPointEffect lowerDloadOrdinaryEndpoint
+  lowerDloadSafetyRestore lowerDloadSourceInterface
   gasCount venomEffects lowerDloadFrontier ctxLookupAgree lowerDloadDefs codegenRel
   fmpStageBlockSimCode contextRawReachable o1SafeUpto o1PassContract
   o1ContractLowerDload venomExecSemantics venomInst venomState finite_map list
@@ -155,7 +156,7 @@ Theorem ld_focus_actual_raw_safety:
     dload_headroom_ok C' fn inst s
 Proof
   strip_tac >> drule_all ld_focus_stage_suppliers >> strip_tac >>
-  `EVERY pre_fmp_ops C.ctx_functions` by
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
   `ctx_has_dalloca C' ==> ctx_has_dalloca C` by
     metis_tac[lower_dload_stage_no_dalloca] >>
@@ -553,7 +554,7 @@ Resume ld_focus_actual_raw_safety[singleton_residual]:
   drule ld_sync_active >> simp[HD] >> strip_tac >>
   `MEM inst (fn_insts source)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM source C.ctx_functions` by metis_tac[ld_sync_head] >>
-  `pre_fmp_ops source` by fs[EVERY_MEM] >>
+  `pre_fmp_syntax_ok source` by fs[EVERY_MEM] >>
   `ld_global lo A (f::fs)` by simp[] >>
   `s.vs_gas_readings = t.vs_gas_readings` by metis_tac[] >>
   qpat_assum `o1_ptr_safe_upto _ _ _ _ _`
@@ -587,6 +588,8 @@ Resume ld_focus_actual_raw_safety[singleton_residual]:
   >- suspend "singleton_copy" >>
   Cases_on `inst.inst_opcode = DALLOCA`
   >- suspend "singleton_dalloca" >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- suspend "singleton_restore" >>
   suspend "singleton_residual_other"
 QED
 
@@ -648,6 +651,12 @@ Resume ld_focus_actual_raw_safety[singleton_dalloca]:
      qpat_assum `ctx_has_dalloca C` mp_tac >>
      rpt strip_tac >> fs[allocas_below_fmp_def]) >>
   drule_all ld_sync_dalloca_effect_at >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] ld_focus_raw_ordinary_effect) >>
+  qpat_assum `ld_image f = FST _` (rewrite_tac o single)
+QED
+
+Resume ld_focus_actual_raw_safety[singleton_restore]:
+  drule_all ld_sync_restore_effect_at >> strip_tac >>
   drule_all (SIMP_RULE (srw_ss()) [] ld_focus_raw_ordinary_effect) >>
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
@@ -844,9 +853,19 @@ Resume ld_focus_actual_raw_safety[singleton_fresh_pack]:
 QED
 
 Resume ld_focus_actual_raw_safety[singleton_data_external]:
-  `pre_fmp_opcode inst.inst_opcode` by fs[pre_fmp_ops_def, EVERY_MEM] >>
+  `pre_fmp_opcode inst.inst_opcode` by
+    (qpat_assum `pre_fmp_syntax_ok source` mp_tac >>
+     qpat_assum `MEM inst (fn_insts source)` mp_tac >>
+     qpat_assum `inst.inst_opcode <> SETFMP` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+     rpt strip_tac >> first_x_assum (qspec_then `inst` mp_tac) >> simp[]) >>
   `fn_ptr_ok P source` by metis_tac[ld_sync_ptr_ok] >>
-  `inst.inst_opcode <> MEMTOP` by fs[fn_ptr_ok_def] >>
+  `inst.inst_opcode <> MEMTOP` by
+    (qpat_assum `fn_ptr_ok P source` mp_tac >>
+     qpat_assum `MEM inst (fn_insts source)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     drule_all ld_fn_ptr_excluded_opcodes >> simp[MEM] >> metis_tac[]) >>
   `step_inst_base inst t = OK u` by metis_tac[step_inst_non_invoke] >>
   `inst.inst_opcode <> PHI` by
     (strip_tac >> qpat_assum `step_inst_base inst t = OK u` mp_tac >>
@@ -867,7 +886,7 @@ Resume ld_focus_actual_raw_safety[singleton_data_external]:
         `~MEM inst.inst_opcode (LOG::_)`, `~MEM inst.inst_opcode (MLOAD::_)`,
         `~MEM inst.inst_opcode (MSTORE::_)`, `~MEM inst.inst_opcode (CODECOPY::_)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `inst.inst_opcode` >> simp[pre_fmp_opcode_def, is_terminator_def])
+     Cases_on `inst.inst_opcode` >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def, is_terminator_def])
   >- suspend "singleton_data"
   >- suspend "singleton_external"
   >> suspend "singleton_obs_read"

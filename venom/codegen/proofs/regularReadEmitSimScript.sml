@@ -191,7 +191,8 @@ QED
 
 Theorem read_mload_word[local]:
   memory_rel alloc vs.vs_memory am /\
-  (off + 32 <= alloc.sa_spill_base \/ alloc.sa_next_offset <= off) ==>
+  (off + 32 <= alloc.sa_spill_base \/ alloc.sa_next_offset <= off \/
+   alloc.sa_next_offset <= alloc.sa_spill_base) ==>
   mload off vs = word_of_bytes T (0w:bytes32)
     (TAKE 32 (DROP off (asm_expand_memory (off + 32) am)))
 Proof
@@ -211,7 +212,8 @@ Theorem read_mload_value_step[local]:
   venom_to_evm_name inst.inst_opcode = SOME name /\
   venom_asm_rel lo ps vs st /\
   EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    ps.ps_alloc.sa_next_offset <= off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   step_inst fuel ctx inst vs = OK vs' ==>
   ?arg value out. inst.inst_operands = [arg] /\
     eval_operand arg vs = SOME value /\ inst.inst_outputs = [out] /\
@@ -259,7 +261,8 @@ Theorem read_mload_arranged_emit_sim:
         EVERY (\out. case op of Var x => x <> out | _ => T)
               inst.inst_outputs) /\
   EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    ps.ps_alloc.sa_next_offset <= off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   step_inst fuel ctx inst vs = OK vs' ==>
   ?ab. asm_step_op o2pc name st = AsmOK ab /\
     ab.as_pc = st.as_pc + 1 /\
@@ -315,7 +318,8 @@ QED
 Theorem read_sha3_value_step[local]:
   venom_asm_rel lo ps vs st /\
   (w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n off) /\
+   ps.ps_alloc.sa_next_offset <= w2n off \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   st.as_stack = off :: sz :: rest ==>
   asm_step_op o2pc "SHA3" st = AsmOK (asm_next (st with <|
     as_stack := word_of_bytes T (0w:bytes32) (Keccak_256_w64
@@ -349,7 +353,8 @@ Theorem read_sha3_arranged_emit_sim:
         EVERY (\out. case op of Var x => x <> out | _ => T)
               inst.inst_outputs) /\
   EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    ps.ps_alloc.sa_next_offset <= off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   step_inst fuel ctx inst vs = OK vs' ==>
   ?ab. asm_step_op o2pc name st = AsmOK ab /\
     ab.as_pc = st.as_pc + 1 /\
@@ -370,7 +375,8 @@ Proof
      qexistsl_tac [`lo`, `offop`, `ps`, `residual`, `szop`, `vs`] >>
      simp[] >> metis_tac[]) >>
   `w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n off` by
+    ps.ps_alloc.sa_next_offset <= w2n off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     gvs[source_memory_read_ranges_def, memory_range_of_operands_def] >>
   mp_tac (read_sha3_value_step |> SPEC_ALL
           |> Q.INST [`rest` |-> `DROP 2 st.as_stack`]) >>
@@ -409,7 +415,8 @@ Theorem read_arranged_emit_sim:
           EVERY (\out. case op of Var x => x <> out | _ => T)
                 inst.inst_outputs) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-      ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps.ps_alloc.sa_next_offset <= off \/
+      ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     inst_memory_safe ps.ps_alloc inst vs vs' /\
     step_inst fuel ctx inst vs = OK vs' ==>
       ?ab. asm_step_op o2pc name st = AsmOK ab /\

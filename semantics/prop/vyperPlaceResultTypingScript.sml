@@ -1222,14 +1222,14 @@ Theorem eval_base_place_result_shape:
   (?tr slot kt vt. pv = HashMapRef tr slot kt vt)
 Proof
   Cases >> rpt gen_tac >>
-  simp[Once evaluate_def, bind_def, get_scopes_def, lift_option_type_def,
+  simp[Once eval_base_place_eqs, bind_def, get_scopes_def, lift_option_type_def,
        ignore_bind_def, type_check_def, assert_def, check_def,
        return_def, raise_def, vyperMiscTheory.prod_CASE_rator, AllCaseEqs()] >>
   rpt strip_tac >>
   gvs[bind_def, ignore_bind_def, type_check_def, assert_def, check_def,
       return_def, raise_def, AllCaseEqs()] >>
   all_tac >~ [`eval_base_place cx (TopLevelNameTarget pair) st = _`]
-  >- (PairCases_on `pair` >> gvs[Once evaluate_def] >>
+  >- (PairCases_on `pair` >> gvs[Once eval_base_place_eqs] >>
       metis_tac[lookup_global_result_shape]) >>
   metis_tac[extend_place_result_shape]
 QED

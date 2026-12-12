@@ -493,30 +493,277 @@ Theorem fmp_label_flow_function_track_strict[local]:
   middle_code_end_lifetime f /\ (check_plain_flow ==> label_flow_ok (C with ctx_functions := [f])) ==>
   middle_code_end_lifetime g /\ (check_plain_flow ==> label_flow_ok (C with ctx_functions := [g]))
 Proof
-  strip_tac >> gvs[fmp_lower_function_def, AllCaseEqs()] >>
+  (* Successful lowering is identity, sealing alone, or a full rewrite. *)
+  strip_tac >>
+  `canonical_param_prefix g` by metis_tac[fmpStepContractTheory.fmp_lower_function_canonical_param_prefix] >>
+  gvs[fmp_lower_function_def, AllCaseEqs()] >>
+  rename1 `analyze_fmp_context ctx = SOME infos` >>
   qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _`
-    (strip_assume_tac o SRULE [fmp_lower_function_with_info_def, AllCaseEqs()]) >>
-  gvs[]
-  >- (drule fmp_label_flow_seal >> strip_tac >>
+    (mp_tac o ONCE_REWRITE_RULE [fmp_lower_function_with_info_def]) >>
+  reverse (Cases_on `f.fn_fmp_signature`) >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  Cases_on `fmp_info_valid ctx infos /\ fmp_lower_input infos ctx f` >> simp[] >>
+  Cases_on `FLOOKUP infos f.fn_name` >> simp[] >> rename1 `FLOOKUP infos f.fn_name = SOME info` >>
+  Cases_on `analyze_fmp_reclaims infos ctx f` >> simp[] >>
+  rename1 `analyze_fmp_reclaims infos ctx f = SOME plan` >>
+  Cases_on `fmp_reclaim_input f plan` >> simp[] >>
+  reverse (Cases_on `info.fi_needs_fmp \/ info.fi_publishes_fmp`) >> simp[]
+  >- (Cases_on `fmp_checked_seal ctx f info f.fn_blocks` >> simp[] >>
+      strip_tac >> gvs[] >> drule fmp_label_flow_seal >> strip_tac >>
       `!x. code_end_var g x <=> code_end_var f x` by
         metis_tac[code_end_var_same_blocks] >>
       conj_tac >- fs[middle_code_end_lifetime_def, fn_insts_def] >>
       strip_tac >> metis_tac[label_flow_ok_same_blocks]) >>
-  Cases_on `root_layout` >> gvs[] >>
+  `~(~info.fi_needs_fmp /\ ~info.fi_publishes_fmp)` by metis_tac[] >> simp[] >>
+  qpat_x_assum `info.fi_needs_fmp \/ info.fi_publishes_fmp` kall_tac >>
+  qpat_x_assum `~(~info.fi_needs_fmp /\ ~info.fi_publishes_fmp)` kall_tac >>
+  Cases_on `fresh_ir_var s` >> simp[] >> rename1 `fresh_ir_var s = (runner,s1)` >>
+  Cases_on `fmp_make_root_layout ctx f info runner s1` >> simp[] >>
+  rename1 `fmp_make_root_layout _ _ _ _ _ = SOME layout` >>
+  Cases_on `layout` >> simp[] >>
+  rename1 `fmp_make_root_layout _ _ _ _ _ = SOME (FmpRootLayout n root pc s2)` >>
+  qabbrev_tac `alloc = if fn_is_context_entry ctx f /\ info.fi_needs_fmp then
+     case fmp_entry_root_blocks infos f of
+       NONE => NONE
+     | SOME labels => fmp_make_entry_roots (cfg_analyze f) f.fn_bb_eom runner s2 labels
+     else SOME (FEMPTY,s2)` >>
+  Cases_on `alloc` >> simp[] >>
+  rename1 `Abbrev (SOME alloc_pair = _)` >>
+  Cases_on `alloc_pair` >> simp[] >>
+  rule_assum_tac (PURE_REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  rename1 `SOME (roots,s3) = (if _ then _ else _)` >>
+  qpat_x_assum `SOME (roots,s3) = _` (mk_asm "alloc_result") >>
+  Cases_on `fmp_lower_blocks infos ctx runner s3 (fmp_plan_to_alist f plan) f.fn_blocks` >> simp[] >>
+  rename1 `fmp_lower_blocks _ _ _ _ _ _ = SOME block_res` >>
+  Cases_on `block_res` >> simp[] >>
+  rename1 `fmp_lower_blocks _ _ _ _ _ _ = SOME (FmpBlocksResult blocks leftover s4)` >>
+  Cases_on `leftover = []` >> simp[] >>
+  Cases_on `fmp_install_root ctx f (FmpRootLayout n root pc s4) blocks` >> simp[] >>
+  rename1 `fmp_install_root _ _ _ _ = SOME root_pair` >>
+  Cases_on `root_pair` >> simp[] >>
+  rename1 `fmp_install_root _ _ _ _ = SOME (out,s5)` >>
+  Cases_on `fmp_checked_seal ctx f info (fmp_install_entry_roots (THE (fn_entry_label f)) roots out)` >>
+  simp[] >> strip_tac >> gvs[] >>
   drule fmp_label_flow_seal >> strip_tac >>
-  drule fmp_make_root_layout_used_vars >> strip_tac >>
   `?users oldpc suffix. split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix)` by
-    gvs[Once fmp_make_root_layout_def, AllCaseEqs()] >>
+    (Cases_on `split_fmp_entry f` >> gvs[fmp_lower_input_def] >>
+     rename1 `split_fmp_entry f = SOME elayout` >> Cases_on `elayout` >> simp[]) >>
   `ir_supply_inst_ok s1` by metis_tac[fresh_ir_var_inst_ok] >>
-  drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
-  `!x. code_end_var f x ==> MEM x s1.irs_used_vars /\ x <> runner` by
+  `ir_supply_inst_ok s2` by metis_tac[fmp_make_root_layout_inst_ok] >>
+  `s2.irs_used_vars = s1.irs_used_vars` by metis_tac[fmp_make_root_layout_used_vars] >>
+  (* Allocating entry roots changes IDs, not variables. Every root is literal. *)
+  `!labels input result roots'.
+     ir_supply_inst_ok input /\
+     fmp_make_entry_roots (cfg_analyze f) f.fn_bb_eom runner input labels = SOME (roots',result) ==>
+     ir_supply_inst_ok result /\ result.irs_used_vars = input.irs_used_vars /\
+     (!l j. FLOOKUP roots' l = SOME j ==>
+       ?w. j.inst_opcode = INITIAL_FMP /\ j.inst_operands = [Lit w] /\ j.inst_outputs = [runner])` by
+    (Induct >> simp[fmp_make_entry_roots_def, FLOOKUP_EMPTY, AllCaseEqs()] >>
+     rpt gen_tac >> strip_tac >>
+     drule_all fresh_inst_id_contract >> strip_tac >>
+     first_x_assum drule >> simp[] >> strip_tac >>
+     rpt strip_tac >> gvs[FLOOKUP_UPDATE, AllCaseEqs(), mk_inst_def] >> metis_tac[]) >>
+  (* The ordinary layout allocates nothing in the branch that adds entry roots,
+     so it has a witness at the supply actually passed to the block rewrite. *)
+  `ir_supply_inst_ok s3 /\ s3.irs_used_vars = s2.irs_used_vars /\
+   (!l j. FLOOKUP roots l = SOME j ==>
+      ?w. j.inst_opcode = INITIAL_FMP /\ j.inst_operands = [Lit w] /\ j.inst_outputs = [runner]) /\
+   (?seed. fmp_make_root_layout ctx f info runner seed = SOME (FmpRootLayout n root pc s3))` by
+    (asm_x "alloc_result" (mp_tac o SYM) >>
+     reverse (Cases_on `fn_is_context_entry ctx f /\ info.fi_needs_fmp`) >> simp[]
+     >- (strip_tac >> gvs[FLOOKUP_EMPTY] >> metis_tac[]) >>
+     Cases_on `fmp_entry_root_blocks infos f` >> simp[] >> strip_tac >>
+     rename1 `fmp_entry_root_blocks infos f = SOME labels` >>
+     first_x_assum (qspecl_then [`labels`,`s2`,`s3`,`roots`] mp_tac) >>
+     simp[] >> strip_tac >> (conj_tac >- first_assum ACCEPT_TAC) >>
+     qexists `s3` >> gvs[fmp_make_root_layout_def]) >>
+  `!x. code_end_var f x ==> MEM x s3.irs_used_vars /\ x <> runner` by
     (drule fresh_ir_var_contract >>
      fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
      metis_tac[code_end_var_ir_var, MEM]) >>
-  drule fmp_label_flow_rewrite_track_strict >> disch_then irule >>
-  fs[] >> goal_assum $ drule_at (Pat `fmp_make_root_layout _ _ _ _ _ = _`) >>
-  goal_assum $ drule_at (Pat `fmp_lower_blocks _ _ _ _ _ _ = _`) >>
-  goal_assum $ drule_at (Pat `fmp_install_root _ _ _ _ = _`) >> simp[]
+  qabbrev_tac `mid = f with fn_blocks := out` >>
+  `middle_code_end_lifetime mid /\
+   (check_plain_flow ==> label_flow_ok (C with ctx_functions := [mid]))` by
+    (irule (SRULE [] fmp_label_flow_rewrite_track_strict) >>
+     goal_assum $ drule_at (Pat `fmp_lower_blocks _ _ _ _ _ _ = _`) >>
+     goal_assum $ drule_at (Pat `fmp_install_root _ _ _ _ = _`) >>
+     simp[Abbr `mid`] >> metis_tac[]) >>
+  `!j. MEM j (fn_insts mid) /\ j.inst_opcode = ADD /\
+       (?op. j.inst_operands = [op; Label "code_end"]) ==> MEM j (fn_insts f)` by
+    (drule_all fmp_label_flow_rewrite_blocks >> strip_tac >>
+     simp[Abbr `mid`, fn_insts_def, fn_insts_blocks_MEM] >> rpt strip_tac >>
+     drule_all LIST_REL_MEM_IMP_R >> disch_then (strip_assume_tac o BETA_RULE) >>
+     metis_tac[]) >>
+  `!x. code_end_var mid x ==> x <> runner` by
+    (gen_tac >> disch_tac >>
+     qpat_x_assum `middle_code_end_lifetime mid`
+       (qspec_then `x` mp_tac o REWRITE_RULE [middle_code_end_lifetime_def]) >>
+     simp[] >> strip_tac >>
+     `MEM d (fn_insts f)` by
+       (qpat_assum `!j. MEM j (fn_insts mid) /\ _ ==> MEM j (fn_insts f)` irule >>
+        simp[] >> metis_tac[]) >>
+     `code_end_var f x` by (irule code_end_var_seed >> metis_tac[MEM]) >>
+     res_tac >> simp[]) >>
+  (* The checked seal ensures that all parameters in the final entry block
+     form a prefix, and the other blocks have no parameters. *)
+  `!bb. MEM bb g.fn_blocks ==>
+     EVERY (\i. is_param_opcode i.inst_opcode)
+       (TAKE (LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)) bb.bb_instructions)` by
+    (`!pre idx. param_insts_from idx pre ==> EVERY (\i. is_param_opcode i.inst_opcode) pre` by
+       (Induct >> simp[callLayoutDefsTheory.param_insts_from_def, callLayoutDefsTheory.param_inst_at_def] >>
+        rpt gen_tac >> strip_tac >> first_x_assum irule >> qexists `SUC idx` >> simp[]) >>
+     `!pre post (xs : instruction list).
+        xs = pre ++ post /\ EVERY (\i. is_param_opcode i.inst_opcode) pre /\ no_param_insts post ==>
+        EVERY (\i. is_param_opcode i.inst_opcode)
+          (TAKE (LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) xs)) xs)` by
+       (rpt gen_tac >> strip_tac >>
+        `FILTER (\i. is_param_opcode i.inst_opcode) pre = pre` by simp[FILTER_EQ_ID] >>
+        `FILTER (\i. is_param_opcode i.inst_opcode) post = []` by
+          fs[FILTER_EQ_NIL, callLayoutDefsTheory.no_param_insts_def] >>
+        simp[FILTER_APPEND, TAKE_LENGTH_APPEND]) >>
+     qpat_x_assum `canonical_param_prefix g`
+       (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac) o
+        REWRITE_RULE [callLayoutDefsTheory.canonical_param_prefix_iff]) >>
+     qpat_x_assum `g.fn_blocks = fmp_install_entry_roots _ _ _` kall_tac >>
+     gen_tac >> simp[] >> strip_tac >>
+     first_x_assum irule
+     >- (rename1 `entry.bb_instructions = users' ++ fmp ++ retpc ++ body'` >>
+         qexistsl [`body'`,`users' ++ fmp ++ retpc`] >>
+         qpat_assum `param_insts_from 0 _`
+           (fn th => first_assum (assume_tac o C MATCH_MP th)) >>
+         simp[APPEND_ASSOC]) >>
+     qexistsl [`bb.bb_instructions`,`[]`] >> simp[] >>
+     qpat_assum `EVERY _ rest` (qspec_then `bb` mp_tac o SRULE [EVERY_MEM]) >> simp[]) >>
+  (* Track the same block occurrence through insertion. The entry cutoff
+     counts parameters (unchanged by adding a root); elsewhere it counts PHIs. *)
+  `LIST_REL (\bb bb'.
+     (!i. MEM i bb'.bb_instructions ==>
+       MEM i bb.bb_instructions \/
+       (?w. i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit w] /\ i.inst_outputs = [runner])) /\
+     (!i. MEM i bb.bb_instructions ==> MEM i bb'.bb_instructions) /\
+     (!a d j b. bb.bb_instructions = a ++ d::j::b /\ d.inst_opcode = ADD ==>
+       ?pre. bb'.bb_instructions = pre ++ d::j::b)) mid.fn_blocks g.fn_blocks` by
+    (qabbrev_tac `entry_label = THE (fn_entry_label f)` >>
+     simp[Abbr `mid`, fmp_install_entry_roots_def, LIST_REL_EL_EQN, EL_MAP] >>
+     qx_gen_tac `idx` >> disch_tac >>
+     `MEM (EL idx g.fn_blocks) g.fn_blocks` by simp[EL_MEM, fmp_install_entry_roots_def] >>
+     qpat_x_assum `!bb. MEM bb g.fn_blocks ==> EVERY _ _`
+       (qspec_then `EL idx g.fn_blocks` mp_tac) >>
+     simp[fmp_install_entry_roots_def, EL_MAP] >>
+     qabbrev_tac `bb = EL idx out` >>
+     Cases_on `FLOOKUP roots bb.bb_label` >> simp[] >>
+     rename1 `FLOOKUP roots bb.bb_label = SOME r` >>
+     `?w. r.inst_opcode = INITIAL_FMP /\ r.inst_operands = [Lit w] /\ r.inst_outputs = [runner]` by
+       (qpat_x_assum `!l j. FLOOKUP roots l = SOME j ==> _`
+          (qspecl_then [`bb.bb_label`,`r`] mp_tac) >> simp[]) >>
+     qabbrev_tac `xs = bb.bb_instructions` >>
+     qabbrev_tac `cut = if bb.bb_label = entry_label then
+                       LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) xs) else phi_prefix_length xs` >>
+     strip_tac >>
+     `!i. (MEM i (TAKE cut xs) \/ i = r) \/ MEM i (DROP cut xs) <=> (i = r \/ MEM i xs)` by
+       (gen_tac >> qspecl_then [`cut`,`xs`] (mp_tac o AP_TERM ``MEM (i:instruction)``) TAKE_DROP >>
+        simp[MEM_APPEND] >> metis_tac[]) >>
+     simp[] >> conj_tac >- (gen_tac >> strip_tac >> simp[] >> qexists `w` >> simp[]) >>
+     rpt gen_tac >> strip_tac >>
+     `cut <= LENGTH a` by
+       (Cases_on `bb.bb_label = entry_label`
+        >- (`cut = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) xs)` by simp[Abbr `cut`] >>
+            `cut <= LENGTH xs` by
+              (qpat_assum `cut = LENGTH _` SUBST1_TAC >> MATCH_ACCEPT_TAC LENGTH_FILTER_LEQ) >>
+            `FILTER (\i. is_param_opcode i.inst_opcode) (TAKE cut xs ++ [r] ++ DROP cut xs) =
+             FILTER (\i. is_param_opcode i.inst_opcode) xs` by
+              (qspecl_then [`cut`,`xs`]
+                 (mp_tac o AP_TERM ``FILTER (\i. is_param_opcode i.inst_opcode)``) TAKE_DROP >>
+               simp[FILTER_APPEND, is_param_opcode_def]) >>
+            `LENGTH (TAKE cut xs) = cut` by (irule LENGTH_TAKE >> first_assum ACCEPT_TAC) >>
+            `TAKE cut (TAKE cut xs ++ [r] ++ DROP cut xs) = TAKE cut xs` by
+              (`TAKE (LENGTH (TAKE cut xs)) (TAKE cut xs ++ [r] ++ DROP cut xs) = TAKE cut xs`
+                 suffices_by simp[] >>
+               pure_rewrite_tac[GSYM APPEND_ASSOC, TAKE_LENGTH_APPEND] >> REFL_TAC) >>
+            `EVERY (\i. is_param_opcode i.inst_opcode) (TAKE cut xs)` by
+              (qpat_x_assum `EVERY _ (TAKE _ _)` mp_tac >>
+               qpat_assum `FILTER _ (TAKE cut xs ++ _ ++ _) = _` (PURE_REWRITE_TAC o single) >>
+               qpat_assum `cut = LENGTH _` (PURE_REWRITE_TAC o single o GSYM) >>
+               qpat_assum `TAKE cut _ = TAKE cut xs` (PURE_REWRITE_TAC o single) >>
+               simp[]) >>
+            qpat_x_assum `cut = LENGTH _` kall_tac >>
+            CCONTR_TAC >> `LENGTH a < cut` by decide_tac >>
+            `MEM d (TAKE cut xs)` by
+              (pure_rewrite_tac[MEM_EL] >> qexists `LENGTH a` >> simp[EL_TAKE, EL_APPEND_EQN]) >>
+            qpat_x_assum `EVERY _ (TAKE cut xs)`
+              (qspec_then `d` mp_tac o SRULE [EVERY_MEM]) >> simp[is_param_opcode_def]) >>
+        `cut = phi_prefix_length xs` by simp[Abbr `cut`] >>
+        simp[] >> irule blockPrefixEquivTheory.phi_prefix_length_non_phi >>
+        simp[EL_APPEND_EQN]) >>
+     qpat_assum `xs = _` (PURE_REWRITE_TAC o single o GSYM) >>
+     qpat_assum `Abbrev (cut = _)`
+       (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qexists `TAKE cut xs ++ r::DROP cut a` >>
+     `DROP cut xs = DROP cut a ++ d::j::b` by
+       (qpat_x_assum `xs = _` (SUBST1_TAC o REWRITE_RULE [GSYM APPEND_ASSOC]) >>
+        simp[DROP_APPEND1, Excl "APPEND_ASSOC"]) >>
+     qpat_assum `DROP cut xs = _` (PURE_REWRITE_TAC o single) >>
+     simp[APPEND_ASSOC]) >>
+  (* Only the insertion relation, runner freshness, and the tracked
+     intermediate properties are needed for the final transfer. *)
+  qpat_x_assum `LIST_REL _ mid.fn_blocks g.fn_blocks` mp_tac >>
+  qpat_x_assum `!x. code_end_var mid x ==> x <> runner` mp_tac >>
+  qpat_x_assum `middle_code_end_lifetime mid` mp_tac >>
+  qpat_x_assum `check_plain_flow ==> label_flow_ok (C with ctx_functions := [mid])` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> ntac 4 disch_tac >>
+  `!i. MEM i (fn_insts mid) ==> MEM i (fn_insts g)` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >> rpt strip_tac >>
+     drule_all LIST_REL_MEM_IMP >> disch_then (strip_assume_tac o BETA_RULE) >> metis_tac[]) >>
+  `!i. MEM i (fn_insts g) ==>
+     MEM i (fn_insts mid) \/
+     (?w. i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit w] /\ i.inst_outputs = [runner])` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >> rpt strip_tac >>
+     drule_all LIST_REL_MEM_IMP_R >> disch_then (strip_assume_tac o BETA_RULE) >> metis_tac[]) >>
+  `!x. code_end_var mid x ==>
+    ?d op. MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
+      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      (!k. MEM k (fn_insts g) /\ MEM x k.inst_outputs ==> k = d) /\
+      (!bb j. MEM bb g.fn_blocks /\ MEM j bb.bb_instructions /\ MEM (Var x) j.inst_operands ==>
+        j.inst_opcode = CODECOPY /\
+        (?dst sz. j.inst_operands = [dst; Var x; sz] /\ dst <> Var x /\ sz <> Var x) /\
+        ?pre post. bb.bb_instructions = pre ++ d::j::post)` by
+    (gen_tac >> disch_tac >>
+     qpat_x_assum `middle_code_end_lifetime mid`
+       (qspec_then `x` mp_tac o REWRITE_RULE [middle_code_end_lifetime_def]) >>
+     simp[] >> strip_tac >> qexistsl [`d`,`op`] >> simp[] >> conj_tac
+     >- (rpt strip_tac >> qpat_x_assum `!i. MEM i (fn_insts g) ==> _` (qspec_then `k` mp_tac) >>
+         simp[] >> strip_tac >> gvs[]) >>
+     rpt gen_tac >> strip_tac >>
+     drule_all LIST_REL_MEM_IMP_R >> disch_then (strip_assume_tac o BETA_RULE) >>
+     rename1 `MEM source mid.fn_blocks` >>
+     `MEM j source.bb_instructions` by
+       (qpat_x_assum `!i. MEM i bb.bb_instructions ==> _` (qspec_then `j` mp_tac) >>
+        simp[] >> strip_tac >> gvs[]) >>
+     qpat_x_assum `!bb j. MEM bb mid.fn_blocks /\ _ ==> _`
+       (qspecl_then [`source`,`j`] mp_tac) >> simp[] >> strip_tac >> simp[] >>
+     qpat_x_assum `!a d j b. source.bb_instructions = _ /\ _ ==> _`
+       (qspecl_then [`pre`,`d`,`j`,`post`] mp_tac) >> simp[] >> metis_tac[]) >>
+  `!j x. MEM j (fn_insts g) /\ MEM (Var x) j.inst_operands /\ code_end_var mid x ==>
+      j.inst_opcode = CODECOPY` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `!x. code_end_var g x <=> code_end_var mid x` by
+    (gen_tac >> eq_tac >> disch_tac
+     >- (drule fmp_label_flow_reflect >> disch_then irule >> simp[] >>
+         rpt strip_tac
+         >- (qpat_assum `!j x. _ ==> j.inst_opcode = CODECOPY`
+               (qspecl_then [`j`,`y`] mp_tac) >> simp[]) >>
+         qpat_x_assum `!i. MEM i (fn_insts g) ==> _`
+           (qspec_then `j` mp_tac) >> simp[] >> strip_tac >> gvs[]) >>
+     qpat_x_assum `!v. code_end_var mid v ==> ?d op. MEM d (fn_insts g) /\ _`
+       (qspec_then `x` mp_tac) >> simp[] >> strip_tac >>
+     irule code_end_var_seed >> metis_tac[MEM]) >>
+  conj_tac >- simp[middle_code_end_lifetime_def] >>
+  disch_tac >>
+  qpat_x_assum `check_plain_flow ==> label_flow_ok _` mp_tac >> simp[] >>
+  rewrite_tac[label_flow_ok_def] >> simp[] >> strip_tac >>
+  qx_gen_tac `inst` >> disch_tac >>
+  qpat_x_assum `!i. MEM i (fn_insts g) ==> _` (qspec_then `inst` mp_tac) >>
+  simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem fmp_label_flow_function[local]:
@@ -539,6 +786,38 @@ Proof
   irule ir_supply_covers_unit_member >> fs[fn_pass_step_def] >> metis_tac[]
 QED
 
+Theorem fmp_label_flow_strip_code_end[local]:
+  code_end_var (strip_dalloca_restores f) x <=> code_end_var f x
+Proof
+  `!f x. code_end_var f x ==> code_end_var (strip_dalloca_restores f) x`
+    suffices_by
+    (strip_tac >> eq_tac
+     >- (strip_tac >> irule o1LabelFlowRetentionTheory.code_end_var_instruction_subset >>
+         qexists_tac `strip_dalloca_restores f` >>
+         simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER]) >>
+     simp[]) >>
+  ho_match_mp_tac code_end_var_ind >> rpt strip_tac >>
+  rename1 `MEM inst (fn_insts f)` >>
+  `MEM inst (fn_insts (strip_dalloca_restores f))` by
+    simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+  metis_tac[code_end_var_rules]
+QED
+
+Theorem fmp_label_flow_strip_lifetime[local]:
+  middle_code_end_lifetime f ==> middle_code_end_lifetime (strip_dalloca_restores f)
+Proof
+  simp[middle_code_end_lifetime_def, fmp_label_flow_strip_code_end] >>
+  strip_tac >> qx_gen_tac `x` >> strip_tac >> first_x_assum drule >> strip_tac >>
+  qexistsl [`d`, `op`] >>
+  simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+  simp[fmpRestoreEraseTheory.strip_dalloca_restores_def, MEM_MAP, PULL_EXISTS,
+       MEM_FILTER] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!bb j. _ ==> _` drule_all >> strip_tac >>
+  simp[FILTER_APPEND_DISTRIB] >>
+  qexistsl [`FILTER (\i. i.inst_opcode <> SETFMP) pre`,
+            `FILTER (\i. i.inst_opcode <> SETFMP) post`] >> simp[]
+QED
+
 Theorem focus_label_flow_fmp_step[local]:
   fn_pass_step rp (CFP_Simple VP_FmpLowering) observed s f out /\
   o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
@@ -548,7 +827,14 @@ Theorem focus_label_flow_fmp_step[local]:
 Proof
   strip_tac >> drule_all focus_label_flow_step_shape >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  `wf_function f` by fs[o1_fn_shape_def] >>
+  `wf_function (strip_dalloca_restores f)` by
+    metis_tac[o1_fn_shape_def, fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
+  drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
+  drule fmp_label_flow_strip_lifetime >> strip_tac >>
+  `label_flow_ok (C with ctx_functions := [strip_dalloca_restores f])` by
+    (fs[label_flow_ok_def, fmp_label_flow_strip_code_end,
+        fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+     metis_tac[]) >>
   drule_all fmp_label_flow_function >> simp[]
 QED
 
@@ -695,7 +981,10 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_all focus_label_flow_step_shape >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  `wf_function f` by fs[o1_fn_shape_def] >>
+  `wf_function (strip_dalloca_restores f)` by
+    metis_tac[o1_fn_shape_def, fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
+  drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
+  drule fmp_label_flow_strip_lifetime >> strip_tac >>
   drule_all (SIMP_RULE bool_ss []
     (Q.INST [`check_plain_flow` |-> `F`] fmp_label_flow_function_track_strict)) >>
   strip_tac >> simp[] >>

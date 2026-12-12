@@ -165,7 +165,7 @@ Resume focus_concretize_cut_taint_within[halt]:
      qpat_assum `MEM a.po_inst.inst_opcode _`
        (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[retpc_use_ok_def] >> (metis_tac[EVERY_MEM, ptr_nonopaque_operand_def, retpc_use_ok_def]))) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (drule_all (cj 9 o1ContractMakeSsaPtrOkTheory.mssa_ok_inst) >> simp[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (simp[SUBSET_DEF, venomExecProofsTheory.FDOM_FLOOKUP] >> rpt strip_tac >>
      qpat_assum `ptr_static_support P a.po_fn a.po_prov`

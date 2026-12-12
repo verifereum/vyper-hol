@@ -19,12 +19,12 @@ Theorem deploy_internal_package_shape:
         (package_internal_fn tops use_trans nkey_map is_ctor immutables_len src))
 Proof
   rpt gen_tac >> PairCases_on `src` >> strip_tac >>
-  `~supported_stmts_expr_exists expr_shape_root src7` by
+  `~supported_stmts_expr_exists expr_shape_root src7 /\ ~EXISTS stmt_has_extend src7` by
     (gs[runtime_bodies_shape_ok_def] >> metis_tac[]) >>
   imp_res_tac runtime_bodies_shape_ok_func_defaults >>
   drule_then (qspecl_then [`Internal`, `src0`, `src3`, `src4`, `src6`, `src7`, `use_trans`]
     (strip_assume_tac o SRULE [cenv_static_ok_def])) build_compile_env_static >>
-  simp[package_internal_fn_def, set_internal_package_target_def,
+  gvs[package_internal_fn_def, set_internal_package_target_def,
     update_cenv_nonreentrant_def, internal_fn_shape_ok_def, cenv_static_ok_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED

@@ -71,9 +71,8 @@ Proof
   simp[concretize_function_fuel_in_context_def] >>
   Cases_on `fn_has_static_layout fn` >> simp[] >>
   Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
-  simp[] >> strip_tac >> gvs[AllCaseEqs()]
-  >- (drule_all context_layout_local_position >> strip_tac >>
-      drule_all context_layout_local_lookup_find >> metis_tac[]) >>
-  drule_all eval_layout_local_position >> strip_tac >>
-  drule_all context_layout_local_lookup_find >> metis_tac[]
+  simp[LET_THM, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> gvs[] >>
+  FIRST [drule_all context_layout_local_position, drule_all eval_layout_local_position] >>
+  strip_tac >> drule_all context_layout_local_lookup_find >> simp[] >> metis_tac[]
 QED

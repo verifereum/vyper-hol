@@ -7,6 +7,7 @@ Ancestors
   runtimePeakMemoryCode runtimePeakMemoryAbi
   entryStatementStoreCode stmtLowering exprLowering compileEnv context
   emitHelper venomInst vyperAST list pair fragFuel
+  supportedStmtTraverse supportedExprTraverse supportedTraverseFalse
 
 (* Split sequencing, then discharge the individual compiler operations. *)
 val stmt_windows_tac =
@@ -37,13 +38,62 @@ val stmt_windows_tac =
     CHANGED_TAC (first_assum irule >> simp[]),
     COND_CASES_TAC, BasicProvers.TOP_CASE_TAC, pairarg_tac]);
 
+Theorem peak_stmt_false_roots[local]:
+  (!s. ~supported_stmt_expr_exists (\x. F) s) /\
+  (!ss. ~supported_stmts_expr_exists (\x. F) ss)
+Proof
+  `(!p t. p = (\x. F) ==> ~supported_assignment_exists p t) /\
+   (!p ts. p = (\x. F) ==> ~supported_assignments_exists p ts)` by
+    (ho_match_mp_tac supported_assignment_exists_ind >>
+     rw[supported_assignment_exists_def, supported_exists_false]) >>
+  `!opt. ~supported_opt_exists (\x. F) opt` by
+    (Cases >> simp[supported_expr_exists_def, supported_exists_false]) >>
+  `!it. ~supported_iterator_exists (\x. F) it` by
+    (Cases >> simp[supported_iterator_exists_def, supported_exists_false]) >>
+  `!r. ~supported_assert_exists (\x. F) r` by
+    (Cases >> simp[supported_assert_exists_def, supported_exists_false, EXISTS_MEM]) >>
+  `!r. ~supported_raise_exists (\x. F) r` by
+    (Cases >> simp[supported_raise_exists_def, supported_exists_false, EXISTS_MEM]) >>
+  `(!p s. p = (\x. F) ==> ~supported_stmt_expr_exists p s) /\
+   (!p ss. p = (\x. F) ==> ~supported_stmts_expr_exists p ss)` by
+    (ho_match_mp_tac supported_stmt_expr_exists_ind >>
+     rw[supported_stmt_expr_exists_def, supported_exists_false]) >>
+  simp[]
+QED
+
+Theorem dalloca_windows_compile_stmt_targets_all:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+  ((!ce lc ty s st. compile_state_ok st ==>
+     peak_target_region_step window (peak_stmt_targets ce lc) {} st
+       (SND (compile_stmt ce lc ty s st))) /\
+   (!ce lc ty ss st. compile_state_ok st ==>
+     peak_target_region_step window (peak_stmt_targets ce lc) {} st
+       (SND (compile_stmts ce lc ty ss st))))
+Proof
+  strip_tac >>
+  `!ce ty e. preserves_dalloca_windows window (compile_expr ce ty e)` by
+    (simp[dalloca_windows_result_state] >>
+     mp_tac dalloca_windows_compile_expr_all_mutual >> simp[]) >>
+  mp_tac (Q.INST [
+    `policy` |-> `\ce. T`,
+    `r1` |-> `\x. F`,
+    `r2` |-> `\x. F`] runtimePeakMemoryStmtTheory.peak_compile_stmt_policy_mutual) >>
+  simp[peak_stmt_false_roots, supported_exists_false] >>
+  disch_then irule >> rpt strip_tac >>
+  Cases_on `compile_expr ce ety e a` >> simp[] >>
+  metis_tac[peak_compile_expr_from_windows]
+QED
+
 Theorem dalloca_windows_compile_stmts_all:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-  ((!ce lc ty s. preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
-   (!ce lc ty ss. preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
+  ((!ce lc ty s. emits_dalloca_regions window ce lc (compile_stmt ce lc ty s)) /\
+   (!ce lc ty ss. emits_dalloca_regions window ce lc (compile_stmts ce lc ty ss)))
 Proof
+(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `!ce ty e. preserves_dalloca_windows window (compile_expr ce ty e)` by
     (rw[dalloca_windows_result_state] >>
@@ -66,4 +116,8 @@ Proof
   >>> SPLIT_LT 3 (ALLGOALS stmt_windows_tac, ALL_LT) >>
   (* The live state supplies the witness required by the list IHs. *)
   HINT_EXISTS_TAC >> simp[]
+*)
+  strip_tac >> drule_all dalloca_windows_compile_stmt_targets_all >> strip_tac >>
+  conj_tac >> rpt gen_tac >> irule peak_target_region_step_to_emits >>
+  rpt strip_tac >> metis_tac[pairTheory.SND]
 QED

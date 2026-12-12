@@ -1,8 +1,7 @@
 (*
  * FmpLowering's stage simulation relation, between a source state of the
- * raw context (run at fmp; it never reclaims within a frame, but a
- * caller's later DALLOCA reuses a returned callee's addresses, since the
- * caller keeps its own vs_fmp) and a target state of the
+ * raw context (run at fmp, including certified scratch restores) and a
+ * target state of the
  * lowered context (threads a runner through BUMP and INVOKE, reclaims at
  * the restores).  Definitions only: establishing and preserving the
  * relation are the later pieces' obligations.
@@ -39,11 +38,13 @@
 Theory fmpStageRel
 Ancestors
   fmpLowerSequenceExec fmpLowerReclaimPlan fmpLedgerProps fmpLowerDefs
+  fmpEntryRootPhase
   fmpReclaimDefs fmpAliasDefs fmpAnalysisDefs livenessDefs analysisSimDefs
   o1LowerDloadRelocationKernel o1LowerDloadShared ptrDiscipline
   o1PassContract venomPassSchedule venomCompilerTypes unitShapeDefs
+  venomPassDispatcher fmpRestoreErase rich_list
   passSimulationDefs contextCodegenRel venomExecSemantics venomState
-  venomInst finite_map words list
+  venomInst cfgDefs alist finite_map words list relation arithmetic
 
 (* ===== The site map ===== *)
 
@@ -150,19 +151,34 @@ End
    variable that output threads. *)
 Definition fmp_stage_lowered_def:
   fmp_stage_lowered infos ctx runner fn fn' <=>
-    analyze_fmp_context ctx = SOME infos /\
+    let erased = strip_dalloca_restores fn in
+    let erased_ctx = strip_ctx_dalloca_restores ctx in
+    lookup_function fn.fn_name ctx.ctx_functions = SOME fn /\
+    pre_fmp_syntax_ok fn /\
+    analyze_fmp_context erased_ctx = SOME infos /\
+    erase_dalloca_restores infos fn = erased /\
     ?sp sp'. ir_supply_covers_fn sp fn /\
-             fmp_lower_function_with_info infos ctx sp fn = SOME (fn',sp') /\
+             fmp_lower_function_with_info infos erased_ctx sp erased =
+               SOME (fn',sp') /\
              runner = FST (fresh_ir_var sp)
 End
 
-(* Why: the restores and the analysis states are read off the plan the
-   lowering used; a function the lowering leaves alone has none. *)
+(* The pass computes its plan on the erased function. Keep its points
+   in raw coordinates for the stage relation. *)
 Definition fmp_stage_plan_def:
   fmp_stage_plan infos ctx fn =
-    case analyze_fmp_reclaims infos ctx fn of
-      SOME plan => plan
-    | NONE => FEMPTY
+    case analyze_fmp_reclaims infos (strip_ctx_dalloca_restores ctx)
+           (strip_dalloca_restores fn) of
+      NONE => FEMPTY
+    | SOME plan =>
+        alist_to_fmap (FLAT (MAP (\bb.
+          FLAT (MAPi (\idx i.
+            if i.inst_opcode = SETFMP then [] else
+              case FLOOKUP plan
+                (bb.bb_label,fmp_erased_index bb.bb_instructions idx) of
+                NONE => []
+              | SOME mark => [((bb.bb_label,idx),mark)])
+            bb.bb_instructions)) fn.fn_blocks))
 End
 
 (* Why: a function taking the FMP gets one root instruction in its entry
@@ -189,14 +205,57 @@ Definition fmp_stage_root_def:
     else NONE
 End
 
+(* The positions count source indices up to each installed root. *)
+Definition fmp_stage_roots_def:
+  fmp_stage_roots infos ctx fn =
+    case fmp_stage_root infos ctx fn of
+      NONE => []
+    | SOME (entry,rp) =>
+        if fn_is_context_entry ctx fn then
+          MAP (\lbl. (lbl,
+            if lbl = entry then rp
+            else case lookup_block lbl fn.fn_blocks of
+                   SOME bb => phi_prefix_length bb.bb_instructions
+                 | NONE => 0))
+            (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
+               SOME labels => labels | NONE => [])
+        else [(entry,rp)]
+End
+
+Definition fmp_stage_root_at_def:
+  fmp_stage_root_at infos ctx fn lbl =
+    OPTION_MAP (\rp. (lbl,rp)) (ALOOKUP (fmp_stage_roots infos ctx fn) lbl)
+End
+
+Definition fmp_stage_entry_phase_def:
+  fmp_stage_entry_phase infos ctx fn lbl idx =
+    fmp_entry_phase infos (strip_dalloca_restores fn) lbl
+      (case fmp_stage_root_at infos ctx fn lbl of
+         SOME (rl,rp) => rp <= idx
+       | NONE => F)
+End
+
+Definition fmp_stage_before_root_def:
+  fmp_stage_before_root infos ctx fn lbl idx <=>
+    if fn_is_context_entry ctx fn then
+      fmp_stage_entry_phase infos ctx fn lbl idx = FmpBeforeUse
+    else
+      case fmp_stage_root_at infos ctx fn lbl of
+        SOME (rl,rp) => idx < rp
+      | NONE => F
+End
+
 (* Why: the control map.  Source index idx of block lbl sits at this target
    index, the start of its restores: each earlier point contributes its
    restore (one if the plan has one there) and its expansion (four for
-   DALLOCA, one otherwise), plus the root from its position on. *)
+   DALLOCA, one otherwise), plus the root from its position on. The
+   pre-FMP row permits only certified SETFMPs, which contribute zero. *)
 Definition fmp_stage_tidx_def:
   fmp_stage_tidx (plan : fmp_reclaim_plan) root lbl insts idx =
-    SUM (GENLIST (\j. (if (lbl,j) IN FDOM plan then 1 else 0) +
-                      (if (EL j insts).inst_opcode = DALLOCA then 4 else 1))
+    SUM (GENLIST (\j. let op = (EL j insts).inst_opcode in
+                      if op = SETFMP then 0
+                      else (if (lbl,j) IN FDOM plan then 1 else 0) +
+                           (if op = DALLOCA then 4 else 1))
                  idx) +
     (case root of
        SOME (rl,rp) => if lbl = rl /\ rp <= idx then 1 else 0
@@ -219,6 +278,41 @@ Definition fmp_frame_lo_def:
   fmp_frame_lo fmp0 ((t:venom_state,lo:num)::ts) = lo
 End
 
+Definition fmp_entry_floor_witness_def:
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl floor <=>
+    ?rl ri bb id bound.
+      fmp_stage_root_at infos ctx fn rl = SOME (rl,ri) /\
+      RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) rl lbl /\
+      (IS_SOME (fmp_stage_root_at infos ctx fn lbl) ==> rl = lbl) /\
+      lookup_block rl fn'.fn_blocks = SOME bb /\
+      get_instruction bb ri = SOME (mk_inst id INITIAL_FMP [Lit bound] [runner]) /\
+      floor = venomLayout$initial_fmp_value fmp0 (w2n bound) /\
+      (!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) rl l ==>
+        ?ending. FLOOKUP fn.fn_bb_eom l = SOME ending /\ ending <= floor)
+End
+
+(* A certified source restore can leave its dead region at the top
+   of the target ledger until FmpLowering's next reclaim point. *)
+Definition fmp_stage_frontier_def:
+  fmp_stage_frontier infos fn erased env live sm seed raw_base lo regions raw_fmp <=>
+    fmp_frontier_rel seed raw_base lo raw_fmp \/
+    ?r rs block idx bb restore.
+      regions = r::rs /\
+      fmp_frontier_rel seed raw_base r.fr_lo raw_fmp /\
+      oEL block fn.fn_blocks = SOME bb /\
+      get_instruction bb idx = SOME restore /\
+      MEM (block,idx) (certified_dalloca_restores infos fn) /\
+      restore.inst_operands = [Var r.fr_mark] /\
+      ~fmp_allocation_live env (fn_insts erased) live r.fr_site /\
+      (!b z. FLOOKUP sm (b,z) <> SOME (r.fr_lo,r.fr_site))
+End
+
+Definition fmp_ledger_source_marks_def:
+  fmp_ledger_source_marks seed raw_base s regions <=>
+    !r. MEM r regions ==> ?u. lookup_var r.fr_mark s = SOME u /\
+                             fmp_frontier_rel seed raw_base r.fr_lo u
+End
+
 (* Why: one frame of fn, source state s and target state t of fn', with
    entry fmp eb, entry runner elo and runner lo.  With restored = F, t is
    at the start of the source point's restores; with restored = T (an
@@ -234,40 +328,49 @@ Definition fmp_frame_rel_def:
       let idx = s.vs_inst_idx in
       let insts = (case lookup_block lbl fn.fn_blocks of
                      SOME bb => bb.bb_instructions | NONE => []) in
+      let erased = strip_dalloca_restores fn in
+      let eidx = fmp_erased_index insts idx in
+      let live = liveness_analyze erased in
       let plan = fmp_stage_plan infos ctx fn in
-      let root = fmp_stage_root infos ctx fn in
+      let roots = fmp_stage_roots infos ctx fn in
       fmp_stage_lowered infos ctx runner fn fn' /\
       lbl = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
       t.vs_inst_idx =
-        fmp_stage_tidx plan root lbl insts idx +
+        fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn lbl) lbl insts idx +
         (if restored /\ (lbl,idx) IN FDOM plan then 1 else 0) /\
-      fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) lbl idx) G tv s t /\
+      fmp_env_rel sm fn (live_vars_at live lbl eidx) G tv s t /\
       fmp_params_rel sm PG s t /\
       s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
       s.vs_block_ctx = t.vs_block_ctx /\
       s.vs_data_section = t.vs_data_section /\ s.vs_labels = t.vs_labels /\
       s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
       w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
-      fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ elo <= lo /\
+      (fn_is_context_entry ctx fn /\
+       (roots = [] \/ fmp_stage_before_root infos ctx fn lbl idx) ==>
+         fmp_frontier_rel fmp0 raw0 lo s.vs_fmp) /\
+      elo <= lo /\
       eb <= w2n s.vs_fmp /\
       (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
          (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
-      (case root of
-         NONE => lo = elo
-       | SOME (rl,rp) =>
+      (case roots of
+         [] => lo = elo
+       | _ =>
          ?env states st stack.
-           fmp_base_analyze (fn_insts fn) = SOME env /\
-           fmp_reclaim_states infos fn = SOME states /\
-           df_at NONE states lbl idx = SOME st /\
-           stack = (if restored
-                    then SND (fmp_pop_at infos fn (liveness_analyze fn) env
-                                (lbl,idx) (EL idx insts) st)
+           fmp_base_analyze (fn_insts erased) = SOME env /\
+           fmp_reclaim_states infos erased = SOME states /\
+           df_at NONE states lbl eidx = SOME st /\
+           stack = (if restored /\
+                       (EL idx insts).inst_opcode <> SETFMP
+                    then SND (fmp_pop_at infos erased live env
+                                (lbl,eidx) (EL idx insts) st)
                     else st.frs_stack) /\
-           fmp_frame_covers sm env eb lo G /\
-           (if lbl = rl /\ idx < rp then
+           fmp_frame_covers sm env eb lo
+             (DRESTRICT G (set (live_vars_at live lbl eidx))) /\
+           (if fmp_stage_before_root infos ctx fn lbl idx then
               lo = elo /\ stack = [] /\
               (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
               (~fn_is_context_entry ctx fn ==>
+                 fmp_frontier_rel elo eb lo s.vs_fmp /\
                  LENGTH s.vs_params = LENGTH (fn_user_param_insts fn) /\
                  LENGTH s.vs_params < LENGTH t.vs_params /\
                  EL (LENGTH s.vs_params) t.vs_params = n2w elo)
@@ -277,8 +380,59 @@ Definition fmp_frame_rel_def:
                 fmp_ledger_ok (fn_insts fn) env t lo regions /\
                 MAP (\r. r.fr_mark) regions = stack /\
                 EVERY (\r. elo <= r.fr_lo) regions /\
-                fmp_ledger_link sm eb lo regions))
+                fmp_ledger_link sm eb lo regions /\
+                (if fn_is_context_entry ctx fn then
+                   ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
+                          fmp_stage_frontier infos fn erased env (live_vars_at live lbl eidx)
+                            sm seed raw0 lo regions s.vs_fmp /\
+                          EVERY (\r. seed <= r.fr_lo) regions /\
+                          fmp_ledger_source_marks seed raw0 s regions
+                 else
+                   fmp_stage_frontier infos fn erased env (live_vars_at live lbl eidx)
+                     sm elo eb lo regions s.vs_fmp /\
+                   fmp_ledger_source_marks elo eb s regions)))
 End
+
+Theorem fmp_frame_frontier_le:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
+  lo <= w2n s.vs_fmp \/
+  (lo = elo /\ eb < elo) \/
+  ?infos r block idx bb restore.
+    r.fr_hi = lo /\ r.fr_lo <= w2n s.vs_fmp /\
+    oEL block fn.fn_blocks = SOME bb /\
+    get_instruction bb idx = SOME restore /\
+    MEM (block,idx) (certified_dalloca_restores infos fn) /\
+    restore.inst_operands = [Var r.fr_mark]
+Proof
+  simp[fmp_frame_rel_def] >> strip_tac >>
+  Cases_on `fn_is_context_entry ctx fn` >> gvs[] >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
+  Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
+  gvs[fmp_stage_frontier_def] >>
+  rpt (qpat_x_assum `fmp_frontier_rel _ _ _ _ \/ _` strip_assume_tac) >>
+  gvs[fmp_ledger_ok_def] >>
+  imp_res_tac fmp_frontier_rel_le >> gvs[] >>
+  `elo <= w2n s.vs_fmp \/ eb < elo` by decide_tac >> gvs[] >>
+  qpat_assum `oEL _ _.fn_blocks = SOME _` mp_tac >>
+  qpat_assum `get_instruction _ _ = SOME _` mp_tac >>
+  qpat_assum `MEM (_,_) (certified_dalloca_restores _ _)` mp_tac >>
+  qpat_assum `_.inst_operands = [Var _.fr_mark]` mp_tac >>
+  qpat_assum `fmp_frontier_rel _ _ _ _` (mp_tac o MATCH_MP fmp_frontier_rel_le) >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
+QED
+
+Triviality fmp_frame_frontier_bound:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
+  lo = elo \/ lo < dimword (:256)
+Proof
+  simp[fmp_frame_rel_def] >> strip_tac >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
+  Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
+  gvs[] >> Cases_on `fn_is_context_entry ctx fn` >> gvs[] >>
+  Cases_on `regions` >> gvs[fmp_stage_frontier_def, fmp_ledger_ok_def] >>
+  drule fmp_frontier_rel_le >> strip_tac >> disj2_tac >>
+  irule LESS_EQ_LESS_TRANS >> goal_assum (drule_at Any) >> simp[w2n_lt]
+QED
 
 (* Why: the saved caller frames, innermost first, each with its target
    state at the INVOKE and its runner there, which is its callee's entry
@@ -296,6 +450,118 @@ Definition fmp_saved_rel_def:
   (fmp_saved_rel C' sm fmp0 raw0 (_::_) [] <=> F)
 End
 
+Triviality fmp_saved_rel_frontier_bound:
+  !ts stk. fmp0 < dimword (:256) /\ fmp_saved_rel C' sm fmp0 raw0 stk ts ==>
+  fmp_frame_lo fmp0 ts < dimword (:256)
+Proof
+  Induct >> simp[fmp_frame_lo_def] >>
+  map_every qx_gen_tac [`saved`, `stk`] >>
+  Cases_on `stk` >> PairCases_on `saved` >>
+  gvs[fmp_saved_rel_def, fmp_frame_lo_def] >>
+  metis_tac[fmp_frame_frontier_bound]
+QED
+
+Definition fmp_entry_snapshot_def:
+  (fmp_entry_snapshot fn s lo [] [] = SOME (fn,s,lo)) /\
+  (fmp_entry_snapshot fn s lo (f::stk) ((t,n)::ts) =
+     fmp_entry_snapshot f.cf_fn f.cf_state n stk ts) /\
+  (fmp_entry_snapshot fn s lo [] ((t,n)::ts) = NONE) /\
+  (fmp_entry_snapshot fn s lo (f::stk) [] = NONE)
+Termination
+  WF_REL_TAC `measure (\(fn,s,lo,stk,ts). LENGTH stk)` >> simp[]
+End
+
+Definition fmp_locked_floor_def:
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor <=>
+    ?entry src elo entry' infos ctx runner.
+      fmp_entry_snapshot fn s lo stk ts = SOME (entry,src,elo) /\
+      lookup_function entry.fn_name C'.ctx_functions = SOME entry' /\
+      fmp_stage_lowered infos ctx runner entry entry' /\
+      fn_is_context_entry ctx entry /\
+      case fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx of
+        FmpBeforeUse => floor = NONE
+      | FmpPendingRoot => floor = NONE /\
+          fmp_entry_floor_witness infos ctx runner entry entry' fmp0
+            src.vs_current_bb elo /\
+          fmp_frontier_rel elo raw0 elo src.vs_fmp
+      | FmpAfterUse =>
+          ?seed. floor = SOME seed /\
+            fmp_entry_floor_witness infos ctx runner entry entry' fmp0
+              src.vs_current_bb seed /\
+            seed <= raw0 /\ seed <= elo /\ raw0 <= w2n src.vs_fmp
+End
+
+Definition fmp_memory_ceiling_def:
+  (fmp_memory_ceiling eom NONE = eom) /\
+  (fmp_memory_ceiling eom (SOME floor) = MIN eom floor)
+End
+
+Theorem fmp_entry_after_use_has_no_root:
+  fn_is_context_entry ctx fn /\
+  MEM lbl (fmp_entry_after_use infos (strip_dalloca_restores fn)) ==>
+  fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse /\
+  fmp_stage_root_at infos ctx fn lbl = NONE
+Proof
+  strip_tac >>
+  simp[fmp_stage_entry_phase_def, fmp_entry_phase_def, fmp_stage_root_at_def,
+       fmp_stage_roots_def] >>
+  Cases_on `fmp_stage_root infos ctx fn` >> simp[alistTheory.ALOOKUP_def] >>
+  rename1 `SOME p` >> PairCases_on `p` >>
+  Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >>
+  simp[alistTheory.ALOOKUP_def, alistTheory.ALOOKUP_NONE, MAP_MAP_o, combinTheory.o_DEF] >>
+  metis_tac[fmp_entry_roots_before_use]
+QED
+
+Theorem fmp_entry_lock_successor:
+  fn_is_context_entry ctx fn /\
+  fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse /\
+  MEM next (cfg_succs_of (cfg_analyze fn) lbl) ==>
+  fmp_stage_entry_phase infos ctx fn next next_idx = FmpAfterUse /\
+  fmp_stage_root_at infos ctx fn next = NONE
+Proof
+  strip_tac >>
+  drule fmp_strip_cfg_edge >> strip_tac >>
+  irule fmp_entry_after_use_has_no_root >> simp[] >>
+  fs[fmp_stage_entry_phase_def, fmp_entry_phase_def, AllCaseEqs(), EXISTS_MEM]
+  >- (irule fmp_entry_after_use_closed >> qexists_tac `lbl` >> simp[RTC_SINGLE]) >>
+  metis_tac[fmp_entry_touch_locks]
+QED
+
+Theorem fmp_entry_floor_witness_block_end:
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed ==>
+  ?ending. FLOOKUP fn.fn_bb_eom lbl = SOME ending /\ ending <= seed
+Proof
+  simp[fmp_entry_floor_witness_def] >> metis_tac[]
+QED
+
+Theorem fmp_entry_snapshot_source:
+  !stk fn s lo ts entry src elo.
+    fmp_entry_snapshot fn s lo stk ts = SOME (entry,src,elo) ==>
+    (entry,src) = if stk = [] then (fn,s)
+                  else ((LAST stk).cf_fn,(LAST stk).cf_state)
+Proof
+  Induct >> rpt gen_tac >> Cases_on `ts`
+  >- simp[fmp_entry_snapshot_def]
+  >- (rename1 `fmp_entry_snapshot _ _ _ [] (p::ps) = _ ==> _` >>
+      PairCases_on `p` >> simp[fmp_entry_snapshot_def])
+  >- simp[fmp_entry_snapshot_def] >>
+  rename1 `fmp_entry_snapshot _ _ _ (_::stk) (p::ps) = _ ==> _` >>
+  PairCases_on `p` >> simp[fmp_entry_snapshot_def] >>
+  Cases_on `stk` >> fs[LAST_DEF] >> metis_tac[]
+QED
+
+Theorem fmp_entry_floor_successor:
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
+  MEM next (cfg_succs_of (cfg_analyze fn) lbl) /\
+  fmp_stage_root_at infos ctx fn next = NONE ==>
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 next seed
+Proof
+  simp[fmp_entry_floor_witness_def] >> strip_tac >>
+  qexistsl_tac [`rl`, `ri`, `bb`, `id`, `bound`] >> simp[] >>
+  irule RTC_TRANS >> qexists_tac `lbl` >> simp[] >>
+  irule RTC_SINGLE >> simp[]
+QED
+
 (* Why: the joint relation at a source point (stk PG G tn fn s, as
    frame_reachable names them) and the target state t with saved frames
    ts: the geometry of sm, the active frame, the saved frames, and the
@@ -308,10 +574,74 @@ Definition fmp_stage_rel_def:
        fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
          (fmp_frame_lo fmp0 ts) lo restored fn fn' PG G tn.t_var s t) /\
     fmp_saved_rel C' sm fmp0 raw0 stk ts /\
-    ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
+    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+       (case floor of
+          NONE => sm = FEMPTY
+        | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+       ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+         tn.t_mem s.vs_memory t.vs_memory) /\
     ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
     s.vs_returndata = t.vs_returndata /\ s.vs_halted = t.vs_halted
 End
+
+Theorem fmp_mem_frontier_bound:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
+  lo < dimword (:256)
+Proof
+  simp[fmp_stage_rel_def] >> strip_tac >>
+  drule fmp_frame_frontier_bound >> strip_tac >> simp[] >>
+  irule fmp_saved_rel_frontier_bound >> conj_tac
+  >- (fs[fmp_frame_rel_def] >>
+      qpat_x_assum `w2n t.vs_initial_fmp = fmp0` (SUBST1_TAC o SYM) >>
+      simp[w2n_lt]) >>
+  qexistsl_tac [`C'`, `raw0`, `sm`, `stk`] >> simp[]
+QED
+
+Definition fmp_stage_point_rel_def:
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts <=>
+    fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+       (case floor of
+          NONE => sm = FEMPTY
+        | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+       access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
+       ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+         tn.t_mem s.vs_memory t.vs_memory
+End
+
+Theorem fmp_locked_floor_access:
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+  access_ok eom G fn inst s /\
+  (!entry src elo ending.
+    fmp_entry_snapshot fn s lo stk ts = SOME (entry,src,elo) /\
+    FLOOKUP entry.fn_bb_eom src.vs_current_bb = SOME ending ==>
+    ending <= eom /\ access_ok ending G fn inst s) ==>
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s
+Proof
+  strip_tac >>
+  Cases_on `floor` >- simp[fmp_memory_ceiling_def] >>
+  rename1 `fmp_locked_floor _ _ _ _ _ _ _ _ (SOME seed)` >>
+  qpat_x_assum `fmp_locked_floor _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[fmp_locked_floor_def] >> strip_tac >>
+  Cases_on `fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx` >>
+  gvs[] >>
+  drule fmp_entry_floor_witness_block_end >> strip_tac >>
+  `ending <= eom /\ access_ok ending G fn inst s` by metis_tac[] >>
+  `ending <= MIN eom seed` by simp[arithmeticTheory.MIN_DEF] >>
+  simp[fmp_memory_ceiling_def, access_ok_def] >>
+  fs[access_ok_def] >> rpt strip_tac >>
+  imp_res_tac arithmeticTheory.LESS_EQ_LESS_TRANS >> metis_tac[]
+QED
+
+Theorem fmp_stage_point_from_access:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  (!floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor ==>
+    access_ok (fmp_memory_ceiling eom floor) G fn inst s) ==>
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts
+Proof
+  simp[fmp_stage_point_rel_def] >> strip_tac >>
+  fs[fmp_stage_rel_def] >> metis_tac[]
+QED
 
 (* ===== Shapes of the step statements ===== *)
 

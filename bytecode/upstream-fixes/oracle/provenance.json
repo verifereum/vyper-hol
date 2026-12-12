@@ -1,7 +1,7 @@
 {
   "producer": "pinned Python Vyper",
-  "vyper_commit": "577d2534356903076bb79b5b15ebd4d772994693",
-  "vyper_version": "0.5.0b1+commit.577d2534",
+  "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "vyper_version": "0.5.0b3+commit.a620900c",
   "python_version": "3.11.11",
   "dependencies": {
     "cbor2": "5.9.0",
@@ -24,13 +24,13 @@
     "uf5331_ifexp_narrow_string.vy": "a2da4e279ecced745f1d1de0a17600efe51800ee161a683bae2f1c1a5eca0a4d"
   },
   "outputs": {
-    "uf5236_ifexp_nested_narrow.hex": "9ac4e5fc588940c2d8f9a115415dc192b437cb0127a0c0b093f336081f47f8d8",
+    "uf5236_ifexp_nested_narrow.hex": "a61145233177324f96d8f7b132e57c73ae5ba82feacbd4c885d1e16e81728f2c",
     "uf5236_ifexp_nested_narrow.json": "1f91c36cca861b2cda781c6a82608a4b9e8d700c1f469653db5c706daba9d509",
-    "uf5256_tuple_widen_bytes.hex": "380eab005457a0772e9c75c879a6621fb5e7cd11e917ffd94d49fb21a5abcf71",
+    "uf5256_tuple_widen_bytes.hex": "726a10eccb3d93177db9672c74a99fcf10a4f79f3abe2c2303aa9f040feee670",
     "uf5256_tuple_widen_bytes.json": "c30c245a48117dfd0ab0c57305c4b730911b7898908a052efeac2e521a763798",
     "uf5298_int_to_decimal_bound.hex": "ec1dcbfc5778a98b00599e26451537c57641769b54eb20a12e022ba16005537a",
     "uf5298_int_to_decimal_bound.json": "e643d2dbfc69e2c8d599252dcf8f92b0492570632e585e0268cd010bc9cca315",
-    "uf5331_ifexp_narrow_string.hex": "b179e725c192c94ca2764a1e3c8775bc67ab0ef4d6e83ad5222c12ca4c53fb7e",
+    "uf5331_ifexp_narrow_string.hex": "f1b5fe7c8489c54b593f55047fc88f4c86e394b1f6378120757b4308542072b9",
     "uf5331_ifexp_narrow_string.json": "75c814e5d044255fee2df12fcdb97c948197f86988375b36700feda834e3179c"
   }
 }

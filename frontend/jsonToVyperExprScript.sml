@@ -1326,12 +1326,23 @@ End
 
 Definition origin_retype_def:
   origin_retype ty (Literal _ l) = Literal ty l /\
-  origin_retype (ArrayT elem bd) (Builtin old (MakeArray (SOME _) _) es) =
-    Builtin (ArrayT elem bd) (MakeArray (SOME elem) bd)
-      (origin_retypes elem es) /\
+  origin_retype (ArrayT elem bd) (Builtin old (MakeArray (SOME old_elem) old_bd) es) =
+    (case (old_bd,bd) of
+     | (Fixed _,Dynamic _) => Builtin old (MakeArray (SOME old_elem) old_bd) es
+     | (Dynamic _,Fixed _) => Builtin old (MakeArray (SOME old_elem) old_bd) es
+     | _ => Builtin (ArrayT elem bd) (MakeArray (SOME elem) bd)
+              (origin_retypes elem es)) /\
+  origin_retype (TupleT tys) (Builtin old (MakeArray NONE (Fixed n)) es) =
+    (if LENGTH tys = LENGTH es then
+       Builtin (TupleT tys) (MakeArray NONE (Fixed n))
+         (origin_retype_tuple tys es)
+     else Builtin old (MakeArray NONE (Fixed n)) es) /\
   origin_retype ty e = e /\
   origin_retypes ty [] = [] /\
-  origin_retypes ty (e::es) = origin_retype ty e :: origin_retypes ty es
+  origin_retypes ty (e::es) = origin_retype ty e :: origin_retypes ty es /\
+  origin_retype_tuple (ty::tys) (e::es) =
+    origin_retype ty e :: origin_retype_tuple tys es /\
+  origin_retype_tuple _ es = es
 End
 
 Definition expr_origin_key_def:
@@ -1548,8 +1559,19 @@ Definition translate_expr_with_policy_def:
     let test' = translate_expr_with_policy resolve ctx test in
     let body' = translate_expr_with_policy resolve ctx body in
     let orelse' = translate_expr_with_policy resolve ctx orelse in
-    let ty = translate_type (expr_type_ctx ctx) ret_ty in
-    IfExp (case ty of FlagT _ => expr_type body' | _ => ty) test' body' orelse') /\
+    let ann_ty = translate_type (expr_type_ctx ctx) ret_ty in
+    let ty = case ann_ty of FlagT _ => expr_type body' | _ => ann_ty in
+    let original = IfExp ty test' body' orelse' in
+    case origin_fold_value (translate_expr_with_policy T ctx test) of
+    | Literal (BaseT BoolT) (BoolL b) =>
+        let x = origin_retype ty
+          (origin_fold_value (translate_expr_with_policy T ctx body)) in
+        let y = origin_retype ty
+          (origin_fold_value (translate_expr_with_policy T ctx orelse)) in
+        (case pin_fold_conditional ty (Literal (BaseT BoolT) (BoolL b)) x y of
+         | IfExp _ _ _ _ => original
+         | folded => folded)
+    | _ => original) /\
 
   (* Tuple: Vyper types a tuple literal by its context (e.g. the parameter
      it is passed to), so members may be wider than the elements. *)
@@ -1680,6 +1702,13 @@ Definition translate_expr_with_policy_def:
          | Builtin _ (MakeArray _ _) values =>
              OPTION_MAP (\origins. JE_Tuple origins jt)
                (resolved_origin_list resolve ctx es values)
+         | _ => NONE)
+    | JE_IfExp test body orelse jt =>
+        if ~pin_literal_tree value then NONE else
+        (case origin_fold_value (translate_expr_with_policy T ctx test) of
+         | Literal (BaseT BoolT) (BoolL b) =>
+             if b then resolved_origin_expr resolve ctx body value
+             else resolved_origin_expr resolve ctx orelse value
          | _ => NONE)
     | JE_Subscript arr idx jt =>
         if ~pin_literal_tree value then NONE else
@@ -1933,8 +1962,10 @@ End
 Definition declaration_type_valid_def:
   declaration_type_valid nominal_index all_import_maps ctx inferred ann =
     (annotation_resolved nominal_index all_import_maps ctx ann ∧
-     (ann = JTA_None ∨ inferred_type_consistent (expr_type_ctx ctx)
-       (elaborate_annotation nominal_index all_import_maps ctx ann) inferred))
+     (if ann = JTA_None then
+        inferred ≠ JT_StringUnbounded ∧ inferred ≠ JT_BytesUnbounded
+      else inferred_type_consistent (expr_type_ctx ctx)
+        (elaborate_annotation nominal_index all_import_maps ctx ann) inferred))
 End
 
 Definition canonical_decl_type_def:
@@ -2061,6 +2092,8 @@ Definition translate_stmt_def:
       (translate_binop op) val') /\
   (translate_stmt nominal_index all_import_maps ctx (JS_Append tgt val) =
     Append (translate_base_target ctx tgt) (translate_expr ctx val)) /\
+  (translate_stmt nominal_index all_import_maps ctx (JS_Extend tgt val) =
+    Extend (translate_base_target ctx tgt) (translate_expr ctx val)) /\
   (translate_stmts nominal_index all_import_maps ctx [] = []) /\
   (translate_stmts nominal_index all_import_maps ctx (stmt :: rest) =
     let next_ctx =

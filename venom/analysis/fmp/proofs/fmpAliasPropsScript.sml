@@ -1,6 +1,6 @@
 Theory fmpAliasProps
 Ancestors
-  fmpAliasDefs basePtrDefs arithmetic list finite_map dfHelperProofs
+  fmpAliasDefs basePtrDefs arithmetic list finite_map dfHelperProofs livenessTransferProofs pointerConfinedDefs
 
 Theorem fmp_capture_step_preserves:
   !insts vars v. MEM v vars ==> MEM v (fmp_capture_step insts vars)
@@ -127,6 +127,137 @@ Proof
   strip_tac >> drule fmp_base_analyze_closed >>
   simp[fmp_base_closed_def, EVERY_MEM] >>
   disch_then (qspec_then `inst` mp_tac) >> simp[]
+QED
+
+Theorem reclaim_operand_origin[local]:
+  MEM id (fmp_operand_bases env op) ==>
+  ?u. op = Var u /\ MEM id (fmp_bases env u)
+Proof
+  Cases_on `op` >> simp[fmp_operand_bases_def]
+QED
+
+Theorem reclaim_generated_origin:
+  ~MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] /\
+  MEM id (fmp_generated_bases env inst) ==>
+  is_pointer_preserving_op inst.inst_opcode /\
+  ?u. MEM (Var u) inst.inst_operands /\ MEM id (fmp_bases env u)
+Proof
+  strip_tac >>
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >- (gvs[fmp_generated_bases_def, is_pointer_preserving_op_def] >>
+      Cases_on `inst.inst_operands` >> gvs[] >>
+      rename1 `MEM id (case rest of [] => _ | _ => _)` >>
+      Cases_on `rest` >> gvs[] >> metis_tac[reclaim_operand_origin]) >>
+  Cases_on `inst.inst_opcode = PHI`
+  >- (gvs[fmp_generated_bases_def, is_pointer_preserving_op_def,
+          mem_foldl_list_union, MEM_MAP] >>
+      metis_tac[reclaim_operand_origin]) >>
+  Cases_on `inst.inst_opcode = ADD \/ inst.inst_opcode = SUB` >>
+  gvs[fmp_generated_bases_def] >>
+  Cases_on `inst.inst_operands` >> gvs[] >>
+  rename1 `inst.inst_operands = lhs::rest` >>
+  Cases_on `rest` >> gvs[] >>
+  rename1 `inst.inst_operands = lhs::rhs::tail` >>
+  Cases_on `tail` >> gvs[] >>
+  Cases_on `fmp_operand_bases env lhs = []` >>
+  Cases_on `fmp_operand_bases env rhs = []` >>
+  gvs[fmp_arithmetic_bases_def, is_pointer_preserving_op_def] >>
+  metis_tac[reclaim_operand_origin]
+QED
+
+Triviality fmp_generated_bases_origin:
+  MEM id (fmp_generated_bases env i) ==>
+  (MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ id = i.inst_id) \/
+  ?u. MEM (Var u) i.inst_operands /\ MEM id (fmp_bases env u)
+Proof
+  Cases_on `MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP]`
+  >- simp[fmp_generated_bases_def] >>
+  strip_tac >> drule_all reclaim_generated_origin >> simp[]
+QED
+
+Triviality fmp_base_transfer_origin:
+  (!v id. MEM id (fmp_bases env v) ==>
+     ?i. MEM i insts /\ fmp_base_output i = SOME v /\
+       ((MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ id = i.inst_id) \/
+        ?u. MEM (Var u) i.inst_operands /\ MEM id (fmp_bases env u))) /\
+  MEM inst insts /\ MEM id (fmp_bases (fmp_base_transfer inst env) v) ==>
+  ?i. MEM i insts /\ fmp_base_output i = SOME v /\
+    ((MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ id = i.inst_id) \/
+     ?u. MEM (Var u) i.inst_operands /\
+         MEM id (fmp_bases (fmp_base_transfer inst env) u))
+Proof
+  strip_tac >>
+  Cases_on `fmp_base_output inst` >> fs[fmp_base_transfer_def, fmp_bases_accumulate]
+  >- metis_tac[] >>
+  Cases_on `MEM id (fmp_bases env v)`
+  >- (qpat_assum `!v id. MEM id (fmp_bases env v) ==> _` drule >> strip_tac >>
+      qexists_tac `i` >> simp[] >> metis_tac[]) >>
+  fs[] >> qexists_tac `inst` >> simp[] >>
+  drule fmp_generated_bases_origin >> strip_tac
+  >- fs[] >>
+  disj2_tac >> qexists_tac `u` >> simp[]
+QED
+
+Triviality fmp_base_sweep_origin:
+  !scan env. EVERY (\i. MEM i insts) scan /\
+    (!v id. MEM id (fmp_bases env v) ==>
+       ?i. MEM i insts /\ fmp_base_output i = SOME v /\
+         ((MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ id = i.inst_id) \/
+          ?u. MEM (Var u) i.inst_operands /\ MEM id (fmp_bases env u))) ==>
+    !v id. MEM id (fmp_bases (fmp_base_sweep scan env) v) ==>
+       ?i. MEM i insts /\ fmp_base_output i = SOME v /\
+         ((MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ id = i.inst_id) \/
+          ?u. MEM (Var u) i.inst_operands /\
+              MEM id (fmp_bases (fmp_base_sweep scan env) u))
+Proof
+  Induct >> simp[fmp_base_sweep_def] >> rpt strip_tac >>
+  qpat_assum `!e. EVERY _ scan /\ _ ==> _`
+    (qspec_then `fmp_base_transfer h env` mp_tac) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      irule (SRULE [] fmp_base_transfer_origin) >> simp[]) >>
+  simp[]
+QED
+
+Triviality fmp_base_iter_origin:
+  !fuel env.
+    (!v id. MEM id (fmp_bases env v) ==>
+       ?i. MEM i insts /\ fmp_base_output i = SOME v /\
+         ((MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ id = i.inst_id) \/
+          ?u. MEM (Var u) i.inst_operands /\ MEM id (fmp_bases env u))) ==>
+    !v id. MEM id (fmp_bases (fmp_base_iter fuel insts env) v) ==>
+       ?i. MEM i insts /\ fmp_base_output i = SOME v /\
+         ((MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ id = i.inst_id) \/
+          ?u. MEM (Var u) i.inst_operands /\
+              MEM id (fmp_bases (fmp_base_iter fuel insts env) u))
+Proof
+  Induct >> simp[fmp_base_iter_def] >> rpt gen_tac >> strip_tac >>
+  IF_CASES_TAC >> simp[] >>
+  qpat_assum `!e. _ ==> !v id. MEM id (fmp_bases (fmp_base_iter fuel insts e) v) ==> _`
+    (qspec_then `fmp_base_sweep insts env` mp_tac) >>
+  impl_tac
+  >- (mp_tac (Q.SPECL [`insts`, `env`] fmp_base_sweep_origin) >>
+      simp[EVERY_MEM]) >>
+  simp[]
+QED
+
+Theorem fmp_base_output_member:
+  fmp_base_output j = SOME v ==> MEM v j.inst_outputs
+Proof
+  simp[fmp_base_output_def, fmp_single_output_def] >>
+  Cases_on `j.inst_opcode = BUMP` >> simp[] >>
+  Cases_on `j.inst_outputs` >> simp[] >>
+  Cases_on `t` >> simp[] >> Cases_on `t'` >> simp[]
+QED
+
+Theorem fmp_base_analyze_origin:
+  fmp_base_analyze insts = SOME env /\ MEM id (fmp_bases env v) ==>
+  ?i. MEM i insts /\ fmp_base_output i = SOME v /\
+    ((MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ id = i.inst_id) \/
+     ?u. MEM (Var u) i.inst_operands /\ MEM id (fmp_bases env u))
+Proof
+  simp[fmp_base_analyze_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  irule (SRULE [] fmp_base_iter_origin) >> simp[fmp_bases_def]
 QED
 
 Theorem fmp_dalloca_query_exact:

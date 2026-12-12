@@ -17,7 +17,7 @@ Theorem assign_tuple_targets_code_decompose:
     ?vv sc op su staged sl elems ss.
       compile_expr cenv (TupleT tys) e sa = (vv,sc) /\
       unwrap_value cenv vv sc = (op,su) /\
-      (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+      (if vv_location vv = SOME LocMemory /\
           EXISTS (\t. ~is_word_type t) tys /\
           0 < SUM (MAP (type_memory_bytes cenv) tys) then
          do buf <- compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys));
@@ -39,7 +39,7 @@ Proof
   rename1 `compile_expr _ _ _ _ = (vv,sc)` >>
   Cases_on `unwrap_value cenv vv sc` >>
   rename1 `unwrap_value _ _ _ = (op,su)` >> simp[] >>
-  `~(is_memory_view e /\ vv_location vv = SOME LocMemory /\
+  `~(vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\
       0 < SUM (MAP (type_memory_bytes cenv) tys) /\
       ~cenv.ce_target CapMcopy)` by metis_tac[] >>

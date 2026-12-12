@@ -152,7 +152,8 @@ Theorem ld_create_scalar_nonpointer:
   v NOTIN fn_pv P fn
 Proof
   strip_tac >> (
-  `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `fn_ptr_ok _ _` kall_tac >> disch_tac >>
   qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
   pure_rewrite_tac[ptr_use_ok_def] >>

@@ -889,7 +889,7 @@ Proof
         metis_tac[sortingTheory.PERM_MEM_EQ] >>
       `~supported_exprs_exists (const_subst_changes_type E) x'` by
         (fs[supported_exprs_exists_every, EXISTS_MEM] >> metis_tac[]) >>
-      fs[const_subst_preserves_arg_types]) >>
+      fs[const_subst_preserves_arg_types, subst_consts_exprs_map]) >>
   simp[subst_consts_error_exprs, GSYM subst_consts_exprs_map] >>
   metis_tac[cj 3 const_subst_supported_pure, supported_pure_exprs_every]
 QED
@@ -1005,6 +1005,18 @@ Theorem checked_const_subst_supported_stmts[local]:
     supported_stmts tops bindings ss ==>
     supported_stmts tops bindings (subst_consts_stmts E ss))
 Proof
+  `!E e. supported_nonnegative_literal e ==>
+          supported_nonnegative_literal (subst_consts_expr E e)` by
+    (rpt gen_tac >> Cases_on `e` >>
+     simp[subst_consts_expr_def, supported_nonnegative_literal_def]) >>
+  `!E t. const_subst_supported_replacements tops E /\
+         ~supported_target_exists (const_subst_changes_type E) t /\
+         supported_append_target tops t ==>
+         supported_append_target tops (subst_consts_btarget E t)` by
+    (rpt gen_tac >> Cases_on `t` >>
+     gvs[supported_append_target_def, subst_consts_expr_def, target_indices_def,
+         supported_expr_exists_def, EVERY_APPEND] >>
+     metis_tac[cj 1 const_subst_supported_pure, cj 2 const_subst_supported_pure]) >>
   ho_match_mp_tac subst_consts_stmt_ind >>
   simp[subst_consts_stmt_def, supported_stmt_def, supported_stmt_expr_exists_def,
        supported_binop_def] >>
@@ -1018,14 +1030,11 @@ Proof
       fs[supported_assignment_def, subst_consts_target_def, supported_assignment_exists_def] >>
       metis_tac[const_subst_supported_expr, const_subst_supported_target,
                 cj 2 const_subst_supported_assignment])
-  >~ [`supported_append_target`]
-  >- (Cases_on `t` >>
-      gvs[supported_append_target_def, subst_consts_expr_def, target_indices_def,
-          supported_expr_exists_def, EVERY_APPEND] >>
-      metis_tac[cj 1 const_subst_supported_pure, cj 2 const_subst_supported_pure])
   >~ [`subst_consts_opt`]
   >- (Cases_on `e` >> gvs[subst_consts_expr_def, supported_expr_exists_def, supported_stmt_def] >>
       metis_tac[const_subst_supported_expr]) >>
+  rpt strip_tac >>
+  imp_res_tac const_subst_preserves_expr_type >> gvs[] >>
   metis_tac[cj 1 const_subst_supported_pure, const_subst_supported_expr,
             const_subst_supported_target, const_subst_supported_log,
             const_subst_supported_reasons, supported_aug_target_def]

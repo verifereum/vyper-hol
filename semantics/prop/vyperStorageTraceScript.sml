@@ -650,6 +650,66 @@ Proof
   simp[storage_trace_frame_lifts, storage_trace_frame_write_place]
 QED
 
+Theorem storage_trace_frame_recheck_target_index[local]:
+  !cx pv sb. storage_trace_frame (recheck_target_index cx pv sb)
+Proof
+  recInduct recheck_target_index_ind >> rpt strip_tac >>
+  simp[recheck_target_index_def, storage_trace_frame_ignore_bind,
+       storage_trace_frame_extend_place, storage_trace_frame_return]
+QED
+
+Theorem storage_trace_frame_recheck_target_indices:
+  !cx ancestors. storage_trace_frame (recheck_target_indices cx ancestors)
+Proof
+  gen_tac >> Induct_on `ancestors`
+  >- (sg `recheck_target_indices cx [] = return ()`
+      >- simp[FUN_EQ_THM, recheck_target_indices_def] >>
+      simp[storage_trace_frame_return]) >>
+  gen_tac >> PairCases_on `h` >>
+  sg `recheck_target_indices cx ((h0,h1)::ancestors) =
+      ignore_bind (recheck_target_index cx h0 h1) (recheck_target_indices cx ancestors)`
+  >- (simp[FUN_EQ_THM, recheck_target_indices_def, ignore_bind_def, bind_def] >>
+      qx_gen_tac `st` >> Cases_on `recheck_target_index cx h0 h1 st` >>
+      rename1 `recheck_target_index cx h0 h1 st = (result,out)` >>
+      Cases_on `result` >> simp[]) >>
+  simp[storage_trace_frame_ignore_bind, storage_trace_frame_recheck_target_index]
+QED
+
+Theorem storage_trace_frame_extend_storage_array[local]:
+  !cx tr slot tv vs. storage_trace_frame (extend_storage_array cx tr slot tv vs)
+Proof
+  gen_tac >> gen_tac >> Induct_on `vs`
+  >- (rpt gen_tac >> sg `extend_storage_array cx tr slot tv [] = return ()`
+      >- simp[FUN_EQ_THM, extend_storage_array_def] >>
+      simp[storage_trace_frame_return]) >>
+  rpt gen_tac >>
+  sg `extend_storage_array cx tr slot tv (h::vs) =
+      ignore_bind (write_storage_slot cx tr slot tv h)
+        (extend_storage_array cx tr (slot + n2w (type_slot_size tv)) tv vs)`
+  >- (simp[FUN_EQ_THM, extend_storage_array_def, ignore_bind_def, bind_def] >>
+      qx_gen_tac `st` >> Cases_on `write_storage_slot cx tr slot tv h st` >>
+      rename1 `write_storage_slot cx tr slot tv h st = (result,out)` >>
+      Cases_on `result` >> simp[]) >>
+  simp[storage_trace_frame_ignore_bind, storage_trace_frame_write_storage_slot]
+QED
+
+Theorem storage_trace_frame_extend_array_place:
+  !cx p v. storage_trace_frame (extend_array_place cx p v)
+Proof
+  recInduct extend_array_place_ind >> rpt strip_tac >>
+  pure_rewrite_tac[extend_array_place_def]
+  >- (irule storage_trace_frame_bind_all >>
+      simp[storage_trace_frame_get_storage_backend] >> gen_tac >>
+      simp[storage_trace_frame_ignore_bind, storage_trace_frame_checks,
+           storage_trace_frame_extend_storage_array, storage_trace_frame_write_storage_slot]) >>
+  simp[storage_trace_frame_raise] >>
+  irule storage_trace_frame_bind_all >> simp[storage_trace_frame_place_type] >>
+  gen_tac >> irule storage_trace_frame_bind_all >> simp[storage_trace_frame_read_place] >>
+  rpt gen_tac >> rpt BasicProvers.TOP_CASE_TAC >>
+  simp[storage_trace_frame_ignore_bind, storage_trace_frame_checks,
+       storage_trace_frame_write_place, storage_trace_frame_raise]
+QED
+
 Theorem storage_trace_frame_pop_place:
   !cx place. storage_trace_frame (pop_place cx place)
 Proof
@@ -1045,7 +1105,8 @@ val trace_frame_atoms = List.concat (map (CONJUNCTS o SPEC_ALL)
    storage_trace_frame_extend_place, storage_trace_frame_select,
    storage_trace_frame_array_length, storage_trace_frame_array_iterator_results,
    storage_trace_frame_for_index_in_bounds,
-   storage_trace_frame_append_place,
+   storage_trace_frame_append_place, storage_trace_frame_extend_array_place,
+   storage_trace_frame_recheck_target_indices,
    storage_trace_frame_pop_place, storage_trace_frame_raw_call,
    storage_trace_frame_ext_call, storage_trace_frame_send,
    storage_trace_frame_create, storage_trace_frame_create_operands,
@@ -1068,11 +1129,232 @@ val TRACE_FRAME_STEP = FIRST [
   BasicProvers.TOP_CASE_TAC];
 
 val TRACE_FRAME_GUARD_TAC = first_x_assum irule >>
+  full_simp_tac bool_ss [pairTheory.FST, pairTheory.SND] >>
   rpt (first_assum (irule_at Any)) >> simp[ignore_bind_def];
 
 fun TRACE_FRAME_CONSTRUCTOR_TAC g = (rpt strip_tac >>
   pure_rewrite_tac[Once evaluate_def] >> rpt TRACE_FRAME_STEP >>
   TRACE_FRAME_GUARD_TAC) g;
+
+Theorem evaluate_storage_trace_frame_ind[local]:
+  (!cx s. storage_trace_frame (eval_stmt cx s)) /\
+  (!cx ss. storage_trace_frame (eval_stmts cx ss)) /\
+  (!cx it. storage_trace_frame (eval_iterator cx it)) /\
+  (!cx tyv nm body cur vs. storage_trace_frame (eval_for cx tyv nm body cur vs)) /\
+  (!cx e. storage_trace_frame (eval_expr cx e)) /\
+  (!cx es. storage_trace_frame (eval_exprs cx es)) /\
+  (!cx t. storage_trace_frame (eval_target_reference cx t)) /\
+  (!cx t. storage_trace_frame (eval_target_place cx t)) /\
+  (!cx t v. storage_trace_frame (assign_tuple_targets cx t v)) /\
+  (!cx ts vs. storage_trace_frame (assign_tuple_target_list cx ts vs))
+Proof
+  ho_match_mp_tac evaluate_ind >>
+  map_every (fn name => conj_tac >- suspend name)
+    (List.tabulate (16, fn n => "c" ^ Int.toString (n + 1)) @
+     ["extend"] @ List.tabulate (44, fn n => "c" ^ Int.toString (n + 17))) >>
+  suspend "c61"
+QED
+
+Resume evaluate_storage_trace_frame_ind[c24]:
+  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def, ignore_bind_def] >>
+  irule storage_trace_frame_bind >> simp[] >>
+  rpt strip_tac >> first_x_assum irule >> metis_tac[]
+QED
+
+Resume evaluate_storage_trace_frame_ind[c42]:
+  simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.FST, pairTheory.SND,
+                    pairTheory.PAIR_EQ] >>
+  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def] >>
+  rpt TRACE_FRAME_STEP >>
+  full_simp_tac bool_ss [pairTheory.FST, pairTheory.SND] >>
+  metis_tac[ignore_bind_def]
+QED
+
+Resume evaluate_storage_trace_frame_ind[c1]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c2]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c3]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c4]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c5]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c6]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c7]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c8]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c9]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c10]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c11]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c12]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c13]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c14]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c15]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c16]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[extend]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c17]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c18]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c19]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c20]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c21]:
+  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def] >>
+  rpt TRACE_FRAME_STEP >>
+  gvs[] >> first_x_assum irule >> metis_tac[]
+QED
+Resume evaluate_storage_trace_frame_ind[c22]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c23]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c25]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c26]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c27]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c28]:
+  TRACE_FRAME_CONSTRUCTOR_TAC >> fs[] >> metis_tac[]
+QED
+Resume evaluate_storage_trace_frame_ind[c29]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c30]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c31]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c32]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c33]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c34]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c35]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c36]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c37]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c38]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c39]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c40]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c41]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c43]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c44]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c45]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c46]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c47]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c48]:
+  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def] >> rpt TRACE_FRAME_STEP >>
+  gvs[] >> rpt TRACE_FRAME_STEP >> TRACE_FRAME_GUARD_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c49]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c50]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c51]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c52]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c53]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c54]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c55]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c56]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c57]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c58]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c59]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c60]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+Resume evaluate_storage_trace_frame_ind[c61]:
+  TRACE_FRAME_CONSTRUCTOR_TAC
+QED
+
+Finalise evaluate_storage_trace_frame_ind[local]
 
 Theorem evaluate_storage_trace_frame:
   (!cx s. storage_trace_frame (eval_stmt cx s)) /\
@@ -1086,208 +1368,11 @@ Theorem evaluate_storage_trace_frame:
   (!cx t v. storage_trace_frame (assign_tuple_targets cx t v)) /\
   (!cx ts vs. storage_trace_frame (assign_tuple_target_list cx ts vs))
 Proof
-  ho_match_mp_tac evaluate_ind >>
-  map_every (fn n => conj_tac >- suspend ("c" ^ Int.toString n))
-    (List.tabulate (60, fn n => n + 1)) >> suspend "c61"
+  simp[evaluate_storage_trace_frame_ind] >>
+  rpt gen_tac >> simp[eval_base_place_def] >>
+  irule storage_trace_frame_bind_all >>
+  simp[evaluate_storage_trace_frame_ind, storage_trace_frame_return]
 QED
-
-Resume evaluate_storage_trace_frame[c24]:
-  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def, ignore_bind_def] >>
-  irule storage_trace_frame_bind >> simp[] >>
-  rpt strip_tac >> first_x_assum irule >> metis_tac[]
-QED
-
-Resume evaluate_storage_trace_frame[c42]:
-  simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.FST, pairTheory.SND,
-                    pairTheory.PAIR_EQ] >>
-  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def] >>
-  rpt TRACE_FRAME_STEP >>
-  full_simp_tac bool_ss [pairTheory.FST, pairTheory.SND] >>
-  metis_tac[ignore_bind_def]
-QED
-
-Resume evaluate_storage_trace_frame[c1]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c2]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c3]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c4]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c5]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c6]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c7]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c8]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c9]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c10]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c11]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c12]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c13]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c14]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c15]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c16]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c17]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c18]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c19]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c20]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c21]:
-  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def] >>
-  rpt TRACE_FRAME_STEP >>
-  gvs[] >> first_x_assum irule >> metis_tac[]
-QED
-Resume evaluate_storage_trace_frame[c22]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c23]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c25]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c26]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c27]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c28]:
-  TRACE_FRAME_CONSTRUCTOR_TAC >> fs[] >> metis_tac[]
-QED
-Resume evaluate_storage_trace_frame[c29]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c30]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c31]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c32]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c33]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c34]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c35]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c36]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c37]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c38]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c39]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c40]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c41]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c43]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c44]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c45]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c46]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c47]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c48]:
-  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def] >> rpt TRACE_FRAME_STEP >>
-  gvs[] >> rpt TRACE_FRAME_STEP >> TRACE_FRAME_GUARD_TAC
-QED
-Resume evaluate_storage_trace_frame[c49]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c50]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c51]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c52]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c53]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c54]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c55]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c56]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c57]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c58]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c59]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c60]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-Resume evaluate_storage_trace_frame[c61]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
-QED
-
-Finalise evaluate_storage_trace_frame
 
 
 Theorem storage_trace_frame_eval_external_defaults:

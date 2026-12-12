@@ -33,7 +33,7 @@ Theorem eval_base_place_NameTarget_preserves_state:
   ∀cx n st res st'.
     eval_base_place cx (NameTarget n) st = (res, st') ==> st' = st
 Proof
-  simp[Once evaluate_def, bind_def, get_scopes_def, return_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, return_def,
        check_def, type_check_def, assert_def, ignore_bind_def] >>
   rpt strip_tac >>
   Cases_on `IS_SOME (lookup_scopes n st.scopes)` >>
@@ -45,7 +45,7 @@ Theorem eval_base_place_TopLevelNameTarget_preserves_state:
     eval_base_place cx (TopLevelNameTarget nsid) st = (res, st') ==>
     st' = st with storage_trace := st'.storage_trace
 Proof
-  Cases_on `nsid` >> simp[Once evaluate_def] >>
+  Cases_on `nsid` >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
   metis_tac[lookup_global_state]
 QED
 

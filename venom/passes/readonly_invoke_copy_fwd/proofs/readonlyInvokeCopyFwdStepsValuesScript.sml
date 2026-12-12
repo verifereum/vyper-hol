@@ -129,7 +129,9 @@ QED
 Theorem ricf_cert_local_read:
   ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ((inst.inst_opcode = GETFMP /\ inst.inst_operands = [] /\ f = (\s. s.vs_fmp)) \/
-  (inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\ f = (\s. s.vs_initial_fmp)) \/
+  (inst.inst_opcode = INITIAL_FMP /\
+   ?bound. inst.inst_operands = [Lit bound] /\
+      f = (\u. n2w (initial_fmp_value (w2n u.vs_initial_fmp) (w2n bound)))) \/
   (inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\ f = (\s.
   s.vs_return_pc_token))) /\ inst.inst_outputs = [out] /\ ricf_value_agree sites NONE {} (f s)
   (f t) ==> step_inst_base inst s = OK (update_var out (f s) s) /\ step_inst_base inst t = OK
@@ -139,9 +141,9 @@ Theorem ricf_cert_local_read:
   NONE) (tn0 with t_var := set_var_taint tn0.t_var [out] {}) cur curs (update_var out (f s) s)
   (update_var out (f t) t)
 Proof
-  strip_tac >> simp[step_inst_base_opcode_eqs] >>
-  irule ricf_cert_bind >>
-  simp[ricf_effective_prov_def, ricf_effective_taint_def] >> gvs[] >> metis_tac[]
+  rpt strip_tac >> gvs[step_inst_base_opcode_eqs] >>
+  irule ricf_cert_bind >> simp[ricf_effective_prov_def, ricf_effective_taint_def] >>
+  metis_tac[]
 QED
 
 (* BUMP is a pair of local bindings; it changes no allocation or FMP field.

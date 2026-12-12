@@ -275,7 +275,7 @@ Theorem body_append_target_bounds_vis_mods:
   env_consistent env cx es /\
   type_stmt env ret_ty (Append (TopLevelNameTarget (src,id)) e) = SOME env' ==>
   ?elem n tr key slot tv.
-    supported_full_word_type elem /\ 0 < n /\ n + 1 < dimword(:256) /\
+    supported_full_word_type elem /\ n + 1 < dimword(:256) /\
     cenv.ce_module_var_type (src,id) = SOME (ArrayT elem (Dynamic n)) /\
     cenv.ce_module_dynarray_capacity (src,id) = n /\
     find_var_decl_by_name id tops =

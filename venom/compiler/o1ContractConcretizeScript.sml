@@ -7,8 +7,8 @@ Ancestors
   o1PassContract venomPassSchedule venomCompilerTypes ptrDiscipline
   ptrStaticDiscipline concretizeStepContract concretizeStageSim
   concretizeStageStatic concretizeStageFramePtr concretizeStageTaint
-  concretizeStageShape
-  concretizeStageRequests
+  concretizeStageShape concretizeStageBlockEnd
+  concretizeStageRequests o1LowerDloadClosure
 
 Theorem o1_static_stage_concretize_mem_loc_headroom:
   !C C' vs.
@@ -30,6 +30,14 @@ Proof
   `EVERY all_reachable C.ctx_functions /\
    EVERY fn_defs_reach_uses C.ctx_functions` by
     fs[listTheory.EVERY_MEM, make_ssa_input_ok_def] >>
+  `EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)
+       (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions` by
+    (qpat_assum `ptr_discipline lo C vs`
+       (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
+     simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+     `fn_ptr_ok P fn` by fs[listTheory.EVERY_MEM] >>
+     irule affine_pointer_ops_empty_roots >>
+     qexists_tac `P` >> fs[fn_ptr_ok_def]) >>
   drule_all concretize_stage_shape >> strip_tac >>
   `EVERY ssa_form C'.ctx_functions` by
     (irule concretize_stage_ssa_form >> metis_tac[]) >>
@@ -57,5 +65,19 @@ Proof
      (impl_tac >- (simp[] >> metis_tac[])) >> simp[]) >>
   `taint_within D C' vs` by
     (irule concretize_stage_taint_within_static >> simp[] >> metis_tac[]) >>
+  `!entry out.
+     C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME out ==>
+     (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+     (!stk PG G tn fn inst s bound.
+        frame_reachable vs C' stk PG G tn fn inst s /\
+        FLOOKUP out.fn_bb_eom
+          (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+          SOME bound ==>
+        access_ok bound G fn inst s)` by
+    (rpt strip_tac
+     >- (irule concretize_stage_block_end_le_max_live >> goal_assum (drule_at Any) >>
+         simp[] >> metis_tac[])
+     >> irule concretize_stage_frame_block_access >> goal_assum (drule_at Any) >>
+     simp[] >> metis_tac[]) >>
   simp[] >> metis_tac[]
 QED

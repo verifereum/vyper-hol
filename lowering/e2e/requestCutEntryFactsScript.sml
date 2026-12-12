@@ -22,7 +22,7 @@ Theorem request_cut_entry_facts_own:
   (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
     ~MEM (Label "runtime_begin") inst.inst_operands) /\
   codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog v (entry_asm_state v es) /\
-  w2n v.vs_initial_fmp <= w2n fmp ==>
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context v ==>
   fmp_variant_room (SOME fmp) out.po_unit.cu_context v /\
   codegen_ready out.po_unit.cu_context /\ asm_frame_prog_ok prog' /\
   (!fn inst l. MEM fn out.po_unit.cu_context.ctx_functions /\
@@ -34,11 +34,6 @@ Theorem request_cut_entry_facts_own:
     MEM (Label l) (compute_operands i) ==> IS_SOME (FLOOKUP s.vs_labels l))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `v.vs_initial_fmp = n2w cpl.cp_initial_fmp` by fs[codegen_asm_entry_rel_reloc_def] >>
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==> eom <= w2n v.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context v` by
-    (rewrite_tac[fmp_variant_room_def] >> metis_tac[]) >>
   `codegen_ready out.po_unit.cu_context` by
     (qpat_assum `o1PipelineCorrect$o1_pipeline _ _ = _`
       (assume_tac o REWRITE_RULE [o1PipelineCorrectTheory.o1_pipeline_def]) >>

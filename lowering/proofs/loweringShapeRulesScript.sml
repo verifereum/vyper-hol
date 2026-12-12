@@ -463,9 +463,11 @@ Proof
 QED
 
 (* Appending one instruction to the open block. *)
-Theorem shape_base_append_inst_mode:
+Theorem shape_base_append_mode[local]:
   !internal LP st st' inst.
-    shape_base_state st /\ lowered_inst_mode_ok static internal inst /\
+    shape_base_state st /\
+    (lowered_inst_mode_ok static internal inst \/
+     ~static /\ lowered_restore_ok (fn_suffix (all_blocks st')) inst) /\
     st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
     st'.cs_current_insts = st.cs_current_insts ++ [inst] /\
     st.cs_next_var <= st'.cs_next_var /\
@@ -485,7 +487,7 @@ Theorem shape_base_append_inst_mode:
                  opaque_out RETPC_PARAM (cur_entry_insts st) x) ==>
     shape_mode_extends static internal LP st st' /\ shape_base_state st'
 Proof
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `state_insts st' = state_insts st ++ [inst]`
     by gs[state_insts_def, all_blocks_def] >>
   `added_insts st st' = [inst]`
@@ -530,6 +532,33 @@ Proof
       qpat_x_assum `MEM inst.inst_opcode [GAS; RETPC_PARAM] ==> _` mp_tac >>
       simp[])
   >> metis_tac[]
+QED
+
+Theorem shape_base_append_inst_mode:
+  !internal LP st st' inst.
+    shape_base_state st /\ lowered_inst_mode_ok static internal inst /\
+    st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
+    st'.cs_current_insts = st.cs_current_insts ++ [inst] /\
+    st.cs_next_var <= st'.cs_next_var /\
+    (!x. MEM (Var x) inst.inst_operands ==> not_fresh_at st x) /\
+    (MEM inst.inst_opcode [GAS; RETPC_PARAM] ==>
+       !x. MEM x inst.inst_outputs ==> ~not_fresh_at st x /\ not_fresh_at st' x) /\
+    (!x. MEM x inst.inst_outputs ==>
+       not_fresh_at st' x /\
+       (not_fresh_at st x ==> ~opaque_out RETPC_PARAM (state_insts st) x)) /\
+    (!x. MEM (Var x) inst.inst_operands ==>
+       (opaque_out RETPC_PARAM (state_insts st ++ [inst]) x ==>
+          inst.inst_opcode = RET /\
+          ?front. inst.inst_operands = front ++ [Var x] /\
+                  ~MEM (Var x) front)) /\
+    (inst.inst_opcode = RET ==>
+       ?front x. inst.inst_operands = front ++ [Var x] /\
+                 opaque_out RETPC_PARAM (cur_entry_insts st) x) ==>
+    shape_mode_extends static internal LP st st' /\ shape_base_state st'
+Proof
+  rpt gen_tac >> strip_tac >>
+  match_mp_tac (Q.SPECL [`internal`, `LP`, `st`, `st'`, `inst`] shape_base_append_mode) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem shape_append_inst_mode:
@@ -730,6 +759,40 @@ Theorem emit_void_eq:
                         [mk_inst st.cs_next_id opc ops []] |>)
 Proof
   simp[emit_void_def, comp_bind_def, fresh_id_def, emit_def]
+QED
+
+Theorem shape_step_emit_restore:
+  shape_mode_step F internal LP
+    (\st. plain_operand st (Var v) /\
+      ?allocation. allocation.inst_opcode = DALLOCA /\
+                   allocation.inst_outputs = [v] /\
+                   MEM allocation
+                     (FLAT (MAP (\bb. bb.bb_instructions) (fn_suffix (all_blocks st)))))
+    (emit_void SETFMP [Var v]) (\u st. T)
+Proof
+  simp[shape_mode_step_def, emit_void_eq, shape_state_def] >>
+  gen_tac >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `shape_mode_extends F _ _ st st1` >>
+  qabbrev_tac `inst = mk_inst st.cs_next_id SETFMP [Var v] []` >>
+  `inst.inst_opcode = SETFMP /\ inst.inst_operands = [Var v] /\ inst.inst_outputs = []`
+    by simp[Abbr `inst`, mk_inst_def] >>
+  qpat_x_assum `MEM allocation _`
+    (strip_assume_tac o REWRITE_RULE [Once MEM_SPLIT]) >>
+  `lowered_restore_ok (fn_suffix (all_blocks st1)) inst` by
+    (simp[lowered_restore_ok_def] >>
+     qexistsl_tac [`allocation`, `l1`, `l2`, `[]`] >>
+     qspecl_then [`REVERSE st.cs_blocks`,
+       `<|bb_label := st.cs_current_bb; bb_instructions := st.cs_current_insts|>`,
+       `[inst]`] mp_tac fn_suffix_last_append_insts >>
+     fs[Abbr `st1`, all_blocks_def, APPEND_ASSOC]) >>
+  `EVERY (label_or_plain st) inst.inst_operands /\
+    inst.inst_opcode <> GAS /\ inst.inst_opcode <> RETPC_PARAM` by
+    simp[Abbr `inst`, mk_inst_def, label_or_plain_def] >>
+  drule_all plain_append_ok >> strip_tac >>
+  match_mp_tac
+    (Q.SPECL [`internal`, `LP`, `st`, `st1`, `inst`]
+       (Q.INST [`static` |-> `F`] shape_base_append_mode)) >>
+  gs[Abbr `st1`, Abbr `inst`, mk_inst_def]
 QED
 
 (* The state after emit_op, its new instruction and its output. *)

@@ -747,9 +747,11 @@ Theorem generate_emit_ops_alloc:
     ps'.ps_alloc = ps.ps_alloc
 Proof
   rpt gen_tac >> simp[generate_emit_ops_def] >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP` >> gvs[]
+  >- (every_case_tac >> gvs[]) >>
+  Cases_on `inst.inst_opcode = BUMP` >> gvs[] >>
   Cases_on `venom_to_evm_name inst.inst_opcode` >> simp[] >>
   strip_tac >> gvs[] >>
-  (* NONE branch: nested if-then-else chain *)
   Cases_on `inst.inst_opcode = JNZ` >> gvs[]
   >- (every_case_tac >> gvs[]) >>
   Cases_on `inst.inst_opcode = JMP` >> gvs[]
@@ -764,8 +766,7 @@ Proof
   >- (pairarg_tac >> gvs[] >> drule fresh_label_spill_base >> simp[]) >>
   Cases_on `inst.inst_opcode = LOG` >> gvs[] >>
   Cases_on `inst.inst_opcode = ISTORE` >> gvs[] >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP` >> gvs[] >>
-  Cases_on `inst.inst_opcode = BUMP` >> gvs[]
+  simp[]
 QED
 
 Theorem generate_emit_ops_spill_base:

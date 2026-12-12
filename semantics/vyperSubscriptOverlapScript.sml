@@ -1,9 +1,10 @@
 (*
  * The read/write overlap check of an array subscript whose base passes
- * through a dynamic-array element.  When it holds, Vyper 0.5.0b1 copies the
+ * through a dynamic-array element.  When it holds, Vyper 0.5.0b3 copies the
  * base before evaluating the index, since the index could resize the array
  * the base was derived from: the interpreter reads the base there, and the
- * lowering copies it.
+ * lowering copies it.  A module constant in the base counts as what constant
+ * substitution puts in its place, since Vyper inlines its initializer.
  *
  * Mirrors Python: codegen_venom/expr.py _lower_array_subscript (overlap),
  * _subscript_read_write_overlap and _contains_risky_call.
@@ -17,7 +18,7 @@
 
 Theory vyperSubscriptOverlap
 Ancestors
-  list alist vyperAST vyperTypeCallGraph
+  list alist vyperAST vyperTypeCallGraph constSubstMods[qualified]
 
 Datatype:
   var_ref = LocalRef identifier | StateRef nsid
@@ -163,6 +164,7 @@ Definition accesses_stmt_def:
   accesses_stmt (Assign tgt e) = accesses_atarget tgt ++ accesses_expr e ∧
   accesses_stmt (AugAssign _ tgt _ e) = accesses_target tgt ++ accesses_expr e ∧
   accesses_stmt (Append tgt e) = accesses_target tgt ++ accesses_expr e ∧
+  accesses_stmt (Extend tgt e) = accesses_target tgt ++ accesses_expr e ∧
   accesses_stmt (AnnAssign _ _ e) = accesses_expr e ∧
 
   accesses_stmts [] = [] ∧
@@ -342,6 +344,8 @@ Definition stmt_emits_writeable_call_def:
     (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
   stmt_emits_writeable_call (Append tgt e) =
     (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
+  stmt_emits_writeable_call (Extend tgt e) =
+    (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
   stmt_emits_writeable_call (AnnAssign _ _ e) = emits_writeable_call e /\
 
   stmts_emit_writeable_call [] = F /\
@@ -451,6 +455,26 @@ Definition any_written_def:
 End
 
 
+(* View a target as a read of its base and indices. *)
+Definition target_to_expr_def:
+  target_to_expr (NameTarget id) = Name NoneT id ∧
+  target_to_expr (TopLevelNameTarget nsid) =
+    TopLevelName NoneT nsid ∧
+  target_to_expr (SubscriptTarget bt idx) =
+    Subscript NoneT (target_to_expr bt) idx ∧
+  target_to_expr (AttributeTarget bt fld) =
+    Attribute NoneT (target_to_expr bt) fld
+End
+
+(* A later argument can invalidate an already resolved target. *)
+Definition target_argument_overlap_def:
+  target_argument_overlap mods target e =
+    let reads = nonconstant_reads mods (expr_accesses mods (target_to_expr target)) in
+    let effects = expr_accesses mods e in
+    reads ≠ [] ∧ (any_written reads effects ∨ MEM RiskyAcc effects)
+End
+
+
 (* Whether array subscript base[idx] copies its base before the index, in a
    contract whose modules are mods: the base passes through a dynamic-array
    element, reads a variable other than a constant, and the index writes a
@@ -458,17 +482,25 @@ End
    Mirrors Python: expr.py _lower_array_subscript (overlap) *)
 Definition subscript_overlap_def:
   subscript_overlap mods base idx ⇔
-    is_ArrayT (expr_type base) ∧ base_through_dynarray base ∧
+    is_ArrayT (expr_type base) ∧
     let reads = nonconstant_reads mods (expr_accesses mods base) in
       reads ≠ [] ∧
       let idx_as = expr_accesses mods idx in
-        any_written reads idx_as ∨ MEM RiskyAcc idx_as
+        (any_written reads idx_as ∨ MEM RiskyAcc idx_as) ∧
+        (base_through_dynarray base ∨
+         base_through_dynarray
+           (constSubstMods$subst_consts_expr_mods
+              (constSubstMods$consts_env_mods mods) base))
 End
 
 
 Theorem subscript_overlap_through_dynarray:
   subscript_overlap mods base idx ⇒
-  is_ArrayT (expr_type base) ∧ base_through_dynarray base
+  is_ArrayT (expr_type base) ∧
+  (base_through_dynarray base ∨
+   base_through_dynarray
+     (constSubstMods$subst_consts_expr_mods
+        (constSubstMods$consts_env_mods mods) base))
 Proof
   simp[subscript_overlap_def]
 QED

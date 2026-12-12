@@ -94,5 +94,7 @@ Proof
      gvs[ptr_forced_candidate_empty]
      >- metis_tac[ptr_production_layout_zero] >>
      metis_tac[ptr_eval_layout_zero]) >>
-  metis_tac[ptr_layout_local_metadata]
+  `MEM (a,0,0) (apply_context_concretize_layout ctx layout fn).fn_mems_used` by
+    metis_tac[ptr_layout_local_metadata] >>
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> gvs[]
 QED

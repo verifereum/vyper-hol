@@ -138,7 +138,7 @@ Proof
   disch_then (qspecl_then [`DF`, `lo`, `d`, `PG`, `func`,
                            `shadow_func`] assume_tac) >>
   `eval_target_place cx bt = bind (eval_base_place cx bt) get_place` by
-    (simp[Once evaluate_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> REFL_TAC) >>
+    (simp[Once eval_target_place_eq, Once evaluate_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> REFL_TAC) >>
   qpat_x_assum `eval_target_place _ _ = _`
     (fn th => simp[target_place_sim_full_def, th]) >>
   rpt gen_tac >> strip_tac >>

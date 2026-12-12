@@ -1,5 +1,7 @@
 Theory requestCutFmpCursor
 Ancestors
+  fmpStageKeptPointOrigin
+  fmpStageBlockSimCode
   fmpStageCoverInv fmpStageCoverMem fmpStageOpSteps fmpStageOpBase
   fmpStageControl fmpCoverInvokeIndex fmpStageRel fmpReclaimDefs fmpAnalysisDefs
   lowerDloadPtrRawReachable lowerDloadPtrForward concretizeLayoutLocalReturn
@@ -13,55 +15,20 @@ Theorem fmp_external_point_origin[local]:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D CT sm (w2n vt.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\
+  inst.inst_opcode <> SETFMP /\
   lookup_function fn.fn_name CT.ctx_functions = SOME fn' /\
   active_inst fn' ti t /\ MEM ti.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
   ti = inst /\ ~in_revert_forward fn s
 Proof
   strip_tac >>
-  drule_all fmp_stage_active_facts >> strip_tac >>
+  `~fmp_inserted_op ti.inst_opcode /\ ti.inst_opcode <> INVOKE` by
+    (qpat_assum `MEM ti.inst_opcode _` mp_tac >>
+     simp[NoAsms, fmp_inserted_op_def, DISJ_IMP_THM]) >>
+  `ti = inst` by (drule_all fmp_cov_kept_point_origin >> simp[]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
-  drule_all fmp_cov_target_labels >> strip_tac >>
-  drule_all fmp_cov_frame_pos >>
-  disch_then (qx_choosel_then [`infos`,`ctx0`,`runner`] strip_assume_tac) >>
-  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-        get_instruction bt t.vs_inst_idx = SOME ti` by
-    metis_tac[active_inst_block_lookup] >>
-  qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
-  `t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx0 fn)
-    (fmp_stage_root infos ctx0 fn) s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
-    (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx0 fn)
-     then 1 else 0) /\ ~MEM inst.inst_opcode [DALLOCA;RETPC_PARAM]` by
-    (spose_not_then assume_tac >>
-     `?bt'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt' /\
-       t.vs_inst_idx < LENGTH bt'.bb_instructions /\
-       fmp_inserted_op (EL t.vs_inst_idx bt'.bb_instructions).inst_opcode` by
-       (irule fmp_stage_inserted_at >> simp[] >>
-        qexistsl_tac [`C`,`CT`,`D`,`bb`,`ctx0`,`eom`,`fmp`,`fn`,
-          `s.vs_inst_idx`,`infos`,`rp`,`runner`,`vs`,`vt`] >> simp[] >>
-        `fmp_stage_tidx (fmp_stage_plan infos ctx0 fn) (fmp_stage_root infos ctx0 fn)
-          s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
-          (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx0 fn)
-           then 1 else 0) <
-         fmp_stage_tidx (fmp_stage_plan infos ctx0 fn) (fmp_stage_root infos ctx0 fn)
-          s.vs_current_bb bb.bb_instructions (SUC s.vs_inst_idx)` by
-          metis_tac[fmp_cov_tidx_lt] >>
-        rpt conj_tac
-        >- (Cases_on `restored` >>
-            Cases_on `(s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx0 fn)` >>
-            fs[] >> decide_tac)
-        >- (Cases_on `s.vs_inst_idx = 0` >> simp[] >> decide_tac) >>
-        strip_tac >> metis_tac[MEM]) >>
-     gvs[get_instruction_def,fmp_inserted_op_def,MEM]) >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
-      drule_all fmp_stage_invoke_inst >> strip_tac >> gvs[get_instruction_def,MEM]) >>
-  `~MEM inst.inst_opcode [DALLOCA;INVOKE;RETPC_PARAM]` by fs[MEM] >>
-  drule_all fmp_stage_kept_inst >> strip_tac >>
-  `ti = inst` by gvs[get_instruction_def] >> simp[] >>
-  `~MEM inst.inst_opcode [RETURNDATACOPY; REVERT]` by
-    (qpat_x_assum `ti = inst` SUBST_ALL_TAC >> fs[MEM]) >>
-  irule active_inst_not_revert_forward >> fs[o1_fn_shape_def,wf_function_def] >>
-  qexists_tac `inst` >> simp[]
+  simp[] >> irule active_inst_not_revert_forward >>
+  conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
+  qexists_tac `inst` >> fs[]
 QED
 
 Theorem request_cut_fmp_cursor:

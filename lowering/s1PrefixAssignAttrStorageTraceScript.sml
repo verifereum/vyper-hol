@@ -44,9 +44,9 @@ Theorem storage_attr_target_trace[local]:
   ?tv. mid.storage_trace = st.storage_trace ++ [StorageRoot tr slot tv]
 Proof
   strip_tac >> qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, lift_option_type_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, lift_option_type_def,
        bind_def, return_def, ignore_bind_def, record_storage_event_def] >>
   Cases_on `evaluate_type (get_tenv cx) (StructT sid)` >>
   simp[raise_def, return_def, extend_place_def, bind_def] >>

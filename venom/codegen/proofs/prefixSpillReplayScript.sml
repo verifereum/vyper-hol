@@ -29,7 +29,7 @@ Definition spill_fresh_for_def:
   spill_fresh_for initial (SODup n) = T /\
   spill_fresh_for initial (SOPoke n x) = T /\
   spill_fresh_for initial (SOEmit n) = T /\
-  spill_fresh_for initial SOInitialFmp = T /\
+  spill_fresh_for initial (SOInitialFmp bound) = T /\
   spill_fresh_for initial (SOLabel n) = T /\
   spill_fresh_for initial (SOPushLabel n) = T /\
   spill_fresh_for initial (SOPushOfst n off) = T

@@ -56,7 +56,10 @@ Proof
   >- simp[Once compile_store_slots_def, code_trace_certified_return]
   >- (rpt gen_tac >> strip_tac >> simp[Once compile_store_slots_def] >>
       layout_sequence >> simp[store_slots_primitive_trace]) >>
-  rpt gen_tac >> strip_tac >> simp[Once compile_store_slots_def] >>
+  rpt gen_tac >> strip_tac >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >>
   rewrite_tac[GSYM code_trace_reserved_empty] >> layout_sequence >>
   simp[code_trace_reserved_new_block_ignore]
 QED

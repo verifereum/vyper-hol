@@ -17,7 +17,7 @@
  *)
 Theory ptrStaticDiscipline
 Ancestors
-  ptrDiscipline venomInst list pred_set
+  ptrDiscipline fmpRestoreCheck venomInst list pred_set
 
 (* Why: as ptr_use_ok, but an LT/GT/EQ of two variables is allowed even
    when only one of them is still a syntactic pointer; access_ok requires
@@ -48,6 +48,7 @@ End
 Definition fn_static_ptr_ok_def:
   fn_static_ptr_ok P fn <=>
     (!inst. MEM inst (fn_insts fn) ==>
+            (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
             inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
             inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
             inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\
@@ -69,5 +70,10 @@ QED
 Theorem fn_ptr_ok_static:
   fn_ptr_ok P fn ==> fn_static_ptr_ok P fn
 Proof
-  rw[fn_ptr_ok_def, fn_static_ptr_ok_def] >> metis_tac[ptr_use_ok_static]
+  rw[fn_ptr_ok_def, fn_static_ptr_ok_def] >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
+    (drule_then strip_assume_tac) >>
+  simp[] >>
+  drule_then assume_tac ptr_use_ok_static >> simp[] >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED

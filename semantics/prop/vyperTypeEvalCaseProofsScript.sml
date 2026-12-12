@@ -265,7 +265,8 @@ Theorem place_optional_read_result_live_typed:
 Proof
   Cases_on `vt` >> strip_tac
   >- (drule_all optional_read_result_live_typed >> simp[]) >>
-  drule hashmap_place_expr_no_early_read >> strip_tac >>
+  `~is_ArrayT (expr_type e)` by
+    (drule type_place_expr_annotation_ok_stmt >> simp[vtype_annotation_ok_def]) >>
   `~subscript_reads_base cx e e'` by
     metis_tac[subscript_reads_base_through_dynarray] >>
   gvs[return_def, no_type_error_result_def]

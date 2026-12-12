@@ -23,7 +23,17 @@ Ancestors
   concretizePtrValueTransport concretizePtrComparisonTransport
   unitShapeDefs venomWf list arithmetic finite_map pred_set
 
-(* Recover the writer's own snapshot, not the endpoint's tags. *)
+Theorem cut_target_allocation_free[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\ ~ctx_has_dalloca C ==>
+  EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
+    (fn_insts fn)) C'.ctx_functions
+Proof
+  strip_tac >>
+  drule concretize_stage_allocation_free_sources >> disch_then irule >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem cut_departed_writer_sample[local]:
   ptr_paired_prefix R lp positions lo vs C Ct
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -60,26 +70,6 @@ Proof
   `((EL r ht).po_inst = concretize_inst_with_positions (lp (EL w h).po_fn) (EL w h).po_inst)` by
     (irule ptr_departed_cursor_instruction >> simp[]) >>
   metis_tac[ptr_dalloca_written_instruction]
-QED
-
-Theorem cut_target_allocation_free[local]:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ ~ctx_has_dalloca C ==>
-  EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
-    (fn_insts fn)) C'.ctx_functions
-Proof
-  simp[ctx_pass_stage_def, ctx_has_dalloca_def] >> rpt strip_tac >>
-  fs[LIST_REL_EL_EQN, EVERY_EL, EXISTS_MEM] >>
-  qx_gen_tac `j` >> strip_tac >>
-  `j < LENGTH C.ctx_functions` by simp[] >>
-  qpat_x_assum `!n. _ ==> ?observed s out. _`
-    (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
-  `EVERY (\inst. allocation_free_opcode inst.inst_opcode)
-    (fn_insts out.fpo_function)` suffices_by simp[EVERY_EL] >>
-  irule concretize_fn_pass_opcode_property >> simp[allocation_free_opcode_def] >>
-  qexistsl [`EL j C.ctx_functions`, `observed`, `rpolicy`, `s`] >>
-  simp[allocation_free_opcode_def] >>
-  fs[fn_ptr_ok_def, EVERY_EL] >> metis_tac[MEM_EL]
 QED
 
 Theorem cut_live_owner[local]:
@@ -123,6 +113,7 @@ Proof
   fs[ptr_owner_view_def, Abbr `j`, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
 QED
 
+(* Recover the writer's own snapshot, not the endpoint's tags. *)
 Theorem cut_writer_point[local]:
   ptr_observation_reachable vs C a /\ o1_ctx_shape C /\
   EVERY (fn_ptr_ok P) C.ctx_functions ==>
@@ -133,8 +124,12 @@ Proof
   simp[ptr_observation_reachable_def] >> strip_tac >>
   drule ptr_frame_operand_instructions >> strip_tac >>
   drule ptr_frame_context_membership >> strip_tac >>
+  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `a.po_inst.inst_opcode <> DRET` by
+    (Cases_on `a.po_inst.inst_opcode = SETFMP` >> simp[] >>
+     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
   fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
-     inst_shape_ok_def, fn_ptr_ok_def] >> metis_tac[]
+     inst_shape_ok_def] >> metis_tac[]
 QED
 
 (* Classify the actual destination by its source range. The fixed and
@@ -353,7 +348,11 @@ Proof
                simp[memLocDefsTheory.mem_write_ops_def] >> disch_then (SUBST1_TAC o SYM) >> simp[]) >>
             `dt = xt` by metis_tac[optionTheory.SOME_11] >>
             qexists `x` >> (conj_tac >- metis_tac[]) >>
-            (conj_tac >- metis_tac[]) >> rpt strip_tac >> gvs[] >> decide_tac) >>
+            (conj_tac >- metis_tac[]) >> qx_gen_tac `offset` >> strip_tac >>
+            qpat_x_assum `pa + k = w2n dt + offset` mp_tac >>
+            qpat_x_assum `pa + k = w2n xt + off` mp_tac >>
+            qpat_x_assum `b + k = w2n x + off` mp_tac >>
+            simp[] >> decide_tac) >>
         map_every qx_gen_tac [`dst`,`src`,`len`,`dt`,`rt`,`tlen`] >> strip_tac >>
         `ops.iao_ofst = dst /\ sizeop = len` by
           (qpat_x_assum `mem_write_ops _ = SOME ops` mp_tac >>

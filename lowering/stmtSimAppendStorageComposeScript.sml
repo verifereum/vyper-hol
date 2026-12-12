@@ -30,10 +30,13 @@ Proof
   strip_tac >>
   drule_all compile_get_target_ptr_toplevel >> strip_tac >>
   qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
-  simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def, Once compile_stmt_def] >>
   Cases_on `tr` >>
-  simp[word_scale_def, elem_size_in_location_def, is_slot_addressed_def] >>
+  simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, Once compile_stmt_def,
+       compile_target_reference_def, compile_recheck_target_def, LET_THM] >>
+  Cases_on `target_argument_overlap cenv.ce_modules (TopLevelNameTarget nid) e` >>
+  simp[comp_return_def, compile_recheck_target_def, word_scale_def,
+       elem_size_in_location_def, is_slot_addressed_def] >>
   Cases_on `lower_value compile_expr cenv elem e sa` >>
   rename1 `lower_value _ _ _ _ _ = (op,sb)` >> simp[] >>
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
@@ -60,10 +63,13 @@ Proof
   strip_tac >>
   drule_all compile_get_target_ptr_toplevel >> strip_tac >>
   qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
-  simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def, Once compile_stmt_def] >>
   Cases_on `tr` >>
-  simp[word_scale_def, elem_size_in_location_def, is_slot_addressed_def] >>
+  simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, Once compile_stmt_def,
+       compile_target_reference_def, compile_recheck_target_def, LET_THM] >>
+  Cases_on `target_argument_overlap cenv.ce_modules (TopLevelNameTarget nid) e` >>
+  simp[comp_return_def, compile_recheck_target_def, word_scale_def,
+       elem_size_in_location_def, is_slot_addressed_def] >>
   Cases_on `lower_value compile_expr cenv elem e sa` >>
   rename1 `lower_value _ _ _ _ _ = (raw,sb)` >> simp[] >>
   Cases_on `compile_alloc_buffer (type_memory_bytes cenv elem) sb` >>
@@ -553,8 +559,8 @@ Proof
   PairCases_on `nid` >>
   `!st. eval_target_place cx (TopLevelNameTarget (nid0,nid1)) st =
         bind (lookup_global cx nid0 nid1) get_place st` by
-    (gen_tac >> simp[Once evaluate_def] >>
-     simp[Once evaluate_def, bind_def]) >>
+    (gen_tac >> simp[Once eval_target_place_eq, Once evaluate_def] >>
+     simp[Once eval_base_place_eqs, Once evaluate_def, bind_def]) >>
   pop_assum (fn th => rewrite_tac[th]) >>
   Cases_on `get_module_code cx nid0` >>
   simp[bind_def, ignore_bind_def, lookup_global_def, record_storage_event_def,
@@ -587,16 +593,22 @@ Theorem eval_append_storage_bind:
     ignore_bind (record_storage_event observation)
       (bind (bind (eval_expr cx e) (read_result cx)) (append_place cx p))
 Proof
-  strip_tac >> simp[FUN_EQ_THM] >> gen_tac >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, record_storage_event_def,
-       return_def] >>
-  Cases_on `eval_expr cx e
-    (x with storage_trace := x.storage_trace ++ [observation])` >>
-  rename1 `_ = (raw, st1)` >>
+  strip_tac >>
+  `recheck_target_indices cx [] = return ()` by
+    simp[FUN_EQ_THM, recheck_target_indices_def] >>
+  PairCases_on `nid` >> simp[FUN_EQ_THM] >> gen_tac >>
+  qpat_x_assum `!st. eval_target_place _ _ st = _` (qspec_then `x` mp_tac) >>
+  simp[eval_target_place_eq, eval_base_place_eqs, Once evaluate_def,
+       bind_def, ignore_bind_def, record_storage_event_def, return_def] >>
+  rename1 `lookup_global cx src id x` >>
+  Cases_on `lookup_global cx src id x` >> rename1 `_ = (raw,mid)` >>
   Cases_on `raw` >> simp[] >>
-  rename1 `read_result cx forced st1` >>
-  Cases_on `read_result cx forced st1` >> rename1 `_ = (r2, st2)` >>
-  Cases_on `r2` >> simp[]
+  rename1 `get_place v mid` >> Cases_on `v` >>
+  simp[get_place_def, return_def, raise_def, recheck_target_indices_def] >>
+  strip_tac >> gvs[] >>
+  simp[Once evaluate_def, bind_def, get_place_def, return_def,
+       recheck_target_indices_def, pairTheory.UNCURRY_VAR] >>
+  rpt CASE_TAC >> simp[bind_def, return_def, recheck_target_indices_def]
 QED
 
 Theorem append_forced_admissible:

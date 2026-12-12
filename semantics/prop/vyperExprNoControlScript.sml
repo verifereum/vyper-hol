@@ -530,7 +530,7 @@ val canonical_no_control_ind = evaluate_ind
               `\cx ty nm body cur vs. T`,
               `\cx e. !s exc st'. eval_expr cx e s = (INR exc,st') ==> no_control_exc exc`,
               `\cx es. !s exc st'. eval_exprs cx es s = (INR exc,st') ==> no_control_exc exc`,
-              `\cx t. !s exc st'. eval_base_place cx t s = (INR exc,st') ==> no_control_exc exc`,
+              `\cx t. !s exc st'. eval_target_reference cx t s = (INR exc,st') ==> no_control_exc exc`,
               `\cx t. !s exc st'. eval_target_place cx t s = (INR exc,st') ==> no_control_exc exc`,
               `\cx g v. T`, `\cx gs vs. T`]
   |> CONV_RULE (DEPTH_CONV BETA_CONV)
@@ -542,6 +542,7 @@ Theorem canonical_eval_no_control:
   (!cx t s exc st'. eval_base_place cx t s = (INR exc,st') ==> no_control_exc exc) /\
   (!cx t s exc st'. eval_target_place cx t s = (INR exc,st') ==> no_control_exc exc)
 Proof
+  pure_rewrite_tac[eval_base_place_reference_bridge] >>
   ho_match_mp_tac canonical_no_control_ind >> rpt conj_tac
   >- NC_EVAL_CASE
   >- NC_EVAL_CASE
@@ -568,7 +569,7 @@ Proof
   >- NC_EVAL_CASE
   >- NC_EVAL_CASE
   >- NC_EVAL_CASE
-  >- NC_EVAL_CASE
+  >- (NC_EVAL_CASE >> metis_tac[PAIR])
   >> NC_EVAL_CASE
 QED
 Theorem eval_expr_no_control:

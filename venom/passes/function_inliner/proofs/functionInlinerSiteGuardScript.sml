@@ -1,5 +1,6 @@
 Theory functionInlinerSiteGuard
 Ancestors
+  fmpRestoreEraseProps
   taintAgree[qualified,ignore_grammar] contextActiveInstProps
   o1PassContract venomExecProofs venomInstProofs1 allocaFrontierBound
   functionInlinerSiteInv functionInlinerContract ptrDiscipline unitTransformDefs
@@ -337,6 +338,8 @@ Definition inliner_guarded_site_inv_def:
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
              C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C)) /\
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+      (reachable_ctx C).ctx_functions /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
@@ -418,16 +421,17 @@ Proof
       gvs[dalloca_no_wrap_def] >>
       simp[update_var_def, word_add_n2w, w2n_n2w, w2n_add_2]) >>
   `t.vs_fmp = s.vs_fmp` by
-    (irule taintAgreeTheory.step_inst_base_OK_fmp_frame >> qexists_tac `i` >> fs[pre_fmp_opcode_def]) >>
+    (irule taintAgreeTheory.step_inst_base_OK_fmp_frame >> qexists_tac `i` >> fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   simp[]
 QED
 
 Theorem inl_active_pre_fmp:
   fmp_free_ctx C /\ MEM fn C.ctx_functions /\ active_inst fn i s ==>
-  pre_fmp_opcode i.inst_opcode
+  pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP
 Proof
-  simp[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
-  metis_tac[active_inst_mem_fn_insts]
+  simp[fmp_free_ctx_def, EVERY_MEM] >>
+  metis_tac[active_inst_mem_fn_insts,
+            fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode]
 QED
 
 Theorem guarded_pre_fmp_step:
@@ -440,7 +444,7 @@ QED
 
 Theorem inl_guarded_active_pre_fmp:
   guarded_frame_reachable vs C stk PG G tn fn i s /\ fmp_free_ctx C ==>
-  pre_fmp_opcode i.inst_opcode
+  pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP
 Proof
   strip_tac >> drule_then strip_assume_tac guarded_frame_reachable_members >>
   metis_tac[inl_active_pre_fmp]

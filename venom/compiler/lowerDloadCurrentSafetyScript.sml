@@ -5,7 +5,7 @@ Ancestors lowerDloadMemoryWritePointEffect[qualified] lowerDloadDescriptorObserv
   lowerDloadSafetyAssemblyPremises lowerDloadSafetyWriteAssembly
   lowerDloadSafetyValues lowerDloadOracleCallAssembly lowerDloadRangeTransport
   unitMemInv unitTransformDefs memLocDefs ptrDiscipline codegenRel contextCodegenRel
-  pointerConfinedDefs
+  pointerConfinedDefs lowerDloadSourceInterface
   venomInst venomState finite_map pred_set list words arithmetic venomWf pair
   lowerDloadPublicTrace lowerDloadSafetyLocations lowerDloadSafetyKernel
   lowerDloadExpansionExit irSupply venomExecSemantics
@@ -69,7 +69,8 @@ Proof
   `MEM inst (fn_insts fn)` by
     (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
-  `inst.inst_opcode <> DRET` by metis_tac[fn_ptr_ok_def] >>
+  `inst.inst_opcode <> DRET` by
+    (drule_all ld_fn_ptr_excluded_opcodes >> simp[MEM]) >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
     metis_tac[ld_sync_access_ok, ld_sync_taint_ok] >>

@@ -420,11 +420,21 @@ Theorem step_inst_base_operands_irrelevant_safe[local]:
     inst.inst_opcode <> LOG /\
     inst.inst_opcode <> JMP /\
     inst.inst_opcode <> JNZ /\
-    inst.inst_opcode <> DJMP ==>
+    inst.inst_opcode <> DJMP /\
+    (inst.inst_opcode = INITIAL_FMP /\ LENGTH inst.inst_outputs = 1 ==>
+      ((?bound. inst.inst_operands = [Lit bound]) <=>
+       (?bound. MAP g inst.inst_operands = [Lit bound]))) ==>
     step_inst_base (inst with inst_operands := MAP g inst.inst_operands) s =
     step_inst_base inst s
 Proof
   rpt strip_tac >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+      namedCases_on `inst.inst_operands` ["", "operand operands"] >> gvs[] >>
+      qpat_x_assum `!a. eval_operand (g a) s = eval_operand a s`
+        (qspec_then `operand` assume_tac) >>
+      Cases_on `operand` >> gvs[] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[eval_operand_def])) >>
   Cases_on `inst.inst_opcode` >> opcode_filter_tac >>
   qpat_x_assum `inst.inst_opcode = _` rewrite_step_inst_base_opcode >>
   qpat_x_assum `!op. eval_operand (g op) s = _` operand_map_finish
@@ -528,7 +538,10 @@ Theorem step_inst_base_operands_irrelevant[local]:
     inst.inst_opcode <> FMP_PARAM /\
     inst.inst_opcode <> RETPC_PARAM /\
     ~is_alloca_op inst.inst_opcode /\
-    inst.inst_opcode <> LOG ==>
+    inst.inst_opcode <> LOG /\
+    (inst.inst_opcode = INITIAL_FMP /\ LENGTH inst.inst_outputs = 1 ==>
+      ((?b. inst.inst_operands = [Lit b]) <=>
+       (?b. MAP g inst.inst_operands = [Lit b]))) ==>
     step_inst_base (inst with inst_operands := MAP g inst.inst_operands) s =
     step_inst_base inst s
 Proof
@@ -661,7 +674,9 @@ Theorem subst_operands_correct:
     ~is_alloca_op inst.inst_opcode /\
     inst.inst_opcode <> LOG /\
     (inst.inst_opcode = DRET ==> IS_SOME (parse_dret_shape inst)) /\
-    (!lbl. new_op <> Label lbl) ==>
+    (!lbl. new_op <> Label lbl) /\
+    (inst.inst_opcode = INITIAL_FMP ==>
+      (inst_wf (subst_operands old new_op inst) <=> inst_wf inst)) ==>
     step_inst fuel ctx (subst_operands old new_op inst) s =
     step_inst fuel ctx inst s
 Proof
@@ -683,7 +698,8 @@ Proof
       irule step_inst_base_dret_map >>
       simp[parse_dret_shape_subst_operand, eval_operands_map_thm]) >>
   simp[step_inst_non_invoke] >>
-  irule step_inst_base_operands_irrelevant >> simp[]
+  irule step_inst_base_operands_irrelevant >> simp[] >>
+  rw[] >> fs[inst_wf_def, subst_operands_def]
 QED
 
 Theorem subst_operands_map_correct:
@@ -698,7 +714,9 @@ Theorem subst_operands_map_correct:
     inst.inst_opcode <> RETPC_PARAM /\
     ~is_alloca_op inst.inst_opcode /\
     inst.inst_opcode <> LOG /\
-    (inst.inst_opcode = DRET ==> IS_SOME (parse_dret_shape inst)) ==>
+    (inst.inst_opcode = DRET ==> IS_SOME (parse_dret_shape inst)) /\
+    (inst.inst_opcode = INITIAL_FMP ==>
+      (inst_wf (subst_operands_map subs inst) <=> inst_wf inst)) ==>
     step_inst fuel ctx (subst_operands_map subs inst) s =
     step_inst fuel ctx inst s
 Proof
@@ -722,7 +740,8 @@ Proof
       irule step_inst_base_dret_map >>
       simp[parse_dret_shape_subst_op_map, eval_operands_map_thm]) >>
   simp[step_inst_non_invoke] >>
-  irule step_inst_base_operands_irrelevant >> simp[]
+  irule step_inst_base_operands_irrelevant >> simp[] >>
+  rw[] >> fs[inst_wf_def, subst_operands_map_def]
 QED
 
 (* Helper: subst_op_map preserves all-Label lists (from inst_wf DJMP) *)
@@ -759,61 +778,57 @@ Theorem subst_operands_map_correct_wf:
     step_inst fuel ctx inst s
 Proof
   rpt strip_tac >>
-  `!op. eval_operand (subst_op_map subs op) s =
-        eval_operand op s` by
-    (rpt strip_tac >> irule subst_op_map_eval >> metis_tac[]) >>
+  `!op. eval_operand (subst_op_map subs op) s = eval_operand op s` by
+    (gen_tac >> irule subst_op_map_eval >> first_assum ACCEPT_TAC) >>
+  `!ops. eval_operands (MAP (subst_op_map subs) ops) s = eval_operands ops s` by
+    (gen_tac >> irule subst_op_map_eval_operands >> first_assum ACCEPT_TAC) >>
   Cases_on `inst.inst_opcode = DRET`
   >- (wf_opcode_resolve_tac >>
       simp[subst_operands_map_def, step_inst_non_invoke] >>
-      irule step_inst_base_dret_map >>
-      simp[parse_dret_shape_subst_op_map, eval_operands_map_thm]) >>
-  (* Non-structural opcodes *)
+      irule step_inst_base_dret_map >> simp[parse_dret_shape_subst_op_map]) >>
   Cases_on `inst.inst_opcode <> PARAM /\
             inst.inst_opcode <> FMP_PARAM /\
             inst.inst_opcode <> RETPC_PARAM /\
             ~is_alloca_op inst.inst_opcode /\
+            inst.inst_opcode <> INITIAL_FMP /\
             inst.inst_opcode <> LOG /\
             inst.inst_opcode <> JMP /\
             inst.inst_opcode <> JNZ /\
             inst.inst_opcode <> DJMP /\
             inst.inst_opcode <> INVOKE`
   >- (simp[subst_operands_map_def, step_inst_non_invoke] >>
-      irule step_inst_base_operands_irrelevant_safe >> gvs[])
-  >>
-  (* Structural: inst_wf resolves operand shapes *)
+      irule step_inst_base_operands_irrelevant_safe >> gvs[]) >>
   gvs[is_alloca_opcode] >> wf_opcode_resolve_tac >>
-  (* Trivial: all Lit/Label operands => subst is identity *)
   TRY (`subst_operands_map subs inst = inst` by
          (irule subst_operands_map_id >> simp[subst_op_map_def]) >>
        simp[] >> NO_TAC) >>
   gvs[subst_operands_map_def, subst_op_map_def]
-  >- ((* LOG *)
-    `rest <> []` by (Cases_on `rest` >> gvs[]) >>
-    simp[step_inst_non_invoke] >>
-    qpat_x_assum `inst.inst_opcode = LOG` rewrite_step_inst_base_opcode >>
-    `eval_operands (MAP (subst_op_map subs) (DROP 2 (REVERSE rest))) s =
-     eval_operands (DROP 2 (REVERSE rest)) s` by
-      (irule eval_operands_map_thm >> metis_tac[]) >>
-    `eval_operands (Lit tc::MAP (subst_op_map subs) rest) s =
-     eval_operands (Lit tc::rest) s` by
-      (`Lit tc::MAP (subst_op_map subs) rest =
-        MAP (subst_op_map subs) (Lit tc::rest)` by simp[subst_op_map_def] >>
-       pop_assum SUBST1_TAC >>
-       irule eval_operands_map_thm >> metis_tac[]) >>
-    operand_shape_tac)
-  >- ((* JNZ *)
-    simp[step_inst_non_invoke] >>
-    qpat_x_assum `inst.inst_opcode = JNZ` rewrite_step_inst_base_opcode >>
-    operand_shape_tac)
-  >- ((* DJMP *)
-    drule_then assume_tac subst_op_map_preserves_labels >>
-    simp[step_inst_non_invoke] >>
-    qpat_x_assum `inst.inst_opcode = DJMP` rewrite_step_inst_base_opcode >>
-    operand_shape_tac)
-  >- ((* INVOKE *)
-    irule step_inst_invoke_args >>
-    simp[decode_invoke_def] >>
-    irule eval_operands_map_thm >> first_assum ACCEPT_TAC)
+  >- (simp[step_inst_non_invoke] >>
+      qpat_x_assum `inst.inst_opcode = LOG` rewrite_step_inst_base_opcode >>
+      `!i. i < LENGTH rest ==>
+        eval_operand (EL i (REVERSE (MAP (subst_op_map subs) rest))) s =
+        eval_operand (EL i (REVERSE rest)) s` by
+        simp[GSYM MAP_REVERSE, EL_MAP] >>
+      `1 < LENGTH rest` by decide_tac >>
+      `eval_operand (EL 0 (REVERSE (MAP (subst_op_map subs) rest))) s =
+       eval_operand (EL 0 (REVERSE rest)) s` by
+        (first_x_assum (qspec_then `0` mp_tac) >> simp[] >> decide_tac) >>
+      `eval_operand (EL 1 (REVERSE (MAP (subst_op_map subs) rest))) s =
+       eval_operand (EL 1 (REVERSE rest)) s` by simp[] >>
+      `eval_operands (DROP 2 (REVERSE (MAP (subst_op_map subs) rest))) s =
+       eval_operands (DROP 2 (REVERSE rest)) s` by
+        simp[GSYM MAP_REVERSE, GSYM MAP_DROP] >>
+      `eval_operands (Lit tc::MAP (subst_op_map subs) rest) s =
+       eval_operands (Lit tc::rest) s` by simp[eval_operands_def] >>
+      asm_simp_tac (operand_shape_ss ++ rewrites [EL]) [])
+  >- (simp[step_inst_non_invoke] >>
+      qpat_x_assum `inst.inst_opcode = JNZ` rewrite_step_inst_base_opcode >>
+      operand_shape_tac)
+  >- (drule_then assume_tac subst_op_map_preserves_labels >>
+      simp[step_inst_non_invoke] >>
+      qpat_x_assum `inst.inst_opcode = DJMP` rewrite_step_inst_base_opcode >>
+      operand_shape_tac) >>
+  irule step_inst_invoke_args >> simp[decode_invoke_def]
 QED
 
 (* ===================================================================== *)
@@ -997,6 +1012,7 @@ Triviality step_inst_base_pos_safe[local]:
     inst.inst_opcode <> JNZ /\
     inst.inst_opcode <> DJMP /\
     LENGTH new_ops = LENGTH inst.inst_operands /\
+    (inst.inst_opcode = INITIAL_FMP ==> new_ops = inst.inst_operands) /\
     (inst.inst_opcode = DRET ==>
       parse_dret_shape (inst with inst_operands := new_ops) =
       parse_dret_shape inst) /\
@@ -1007,103 +1023,18 @@ Triviality step_inst_base_pos_safe[local]:
     step_inst_base inst st
 Proof
   rpt strip_tac >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (`new_ops = inst.inst_operands` by simp[] >>
+      Cases_on `inst` >>
+      gvs[venomInstTheory.instruction_fn_updates,
+          venomInstTheory.instruction_accessors]) >>
   `eval_operands new_ops st = eval_operands inst.inst_operands st` by
     (irule eval_operands_positional >> simp[]) >>
-  Cases_on `6 < LENGTH inst.inst_operands` >-
-   (irule step_inst_base_pos_safe_long >> simp[]) >>
+  Cases_on `6 < LENGTH inst.inst_operands`
+  >- (irule step_inst_base_pos_safe_long >> simp[]) >>
   Cases_on `inst.inst_opcode` >>
-  wf_opcode_resolve_tac >>
-  opcode_filter_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
-  >- pos_opcode_finish_tac
+  opcode_filter_tac >> wf_opcode_resolve_tac >>
+  pos_opcode_finish_tac
 QED
 
 (*
@@ -1150,100 +1081,88 @@ Theorem step_inst_operands_equiv:
          eval_operand (EL i new_ops) st = eval_operand (EL i inst.inst_operands) st) /\
     (!i. i < LENGTH inst.inst_operands ==>
          !lbl. EL i inst.inst_operands = Label lbl ==> EL i new_ops = Label lbl) /\
-    (inst.inst_opcode = LOG ==> HD new_ops = HD inst.inst_operands) ==>
+    ((inst.inst_opcode = LOG \/ inst.inst_opcode = INITIAL_FMP) ==>
+      HD new_ops = HD inst.inst_operands) ==>
     step_inst fuel ctx (inst with inst_operands := new_ops) st =
     step_inst fuel ctx inst st
 Proof
   rpt strip_tac >>
-  (* INVOKE: decode label + eval_operands on args *)
   Cases_on `inst.inst_opcode = INVOKE`
-  >- (wf_opcode_resolve_tac >> gvs[] >>
+  >- (wf_opcode_resolve_tac >>
       Cases_on `new_ops` >> gvs[] >>
       `h = Label lbl` by
-        (qpat_x_assum `!i. i < _ ==> !lbl'. _ = Label lbl' ==> _`
+        (qpat_x_assum `!i. i < _ ==> !name. _ = Label name ==> _`
            (qspec_then `0` mp_tac) >> simp[]) >>
-      gvs[] >>
-      `eval_operands t st = eval_operands args st` by (
-        irule eval_operands_positional >> simp[] >>
-        rpt strip_tac >>
-        qpat_x_assum `!j. j < SUC _ ==> eval_operand _ _ = _`
-          (qspec_then `SUC i` mp_tac) >> simp[]) >>
+      `eval_operands t st = eval_operands args st` by
+        (irule eval_operands_positional >> simp[] >>
+         rpt strip_tac >>
+         qpat_x_assum `!j. j < SUC _ ==> eval_operand _ _ = _`
+           (qspec_then `SUC i` mp_tac) >> simp[]) >>
       irule step_inst_invoke_args >> simp[decode_invoke_def]) >>
   simp[step_inst_non_invoke] >>
-  (* Non-structural: use ML-level step_inst_base_pos_safe *)
   Cases_on `inst.inst_opcode <> LOG /\ inst.inst_opcode <> JMP /\
             inst.inst_opcode <> JNZ /\ inst.inst_opcode <> DJMP`
-  >- (irule step_inst_base_pos_safe >> simp[]) >>
-  (* Structural opcodes: LOG, JMP, JNZ, DJMP *)
+  >- (irule step_inst_base_pos_safe >> simp[] >> strip_tac >>
+      wf_opcode_resolve_tac >> gvs[LENGTH_EQ_NUM_compute]) >>
   gvs[] >> wf_opcode_resolve_tac
-  >- ( (* LOG: Lit tc :: rest *)
-      Cases_on `new_ops` >> gvs[] >>
+  >- (Cases_on `new_ops` >> gvs[] >>
       `!i. i < LENGTH t ==>
-        eval_operand (EL i t) st = eval_operand (EL i rest) st` by (
-        rpt strip_tac >>
-        qpat_x_assum `!j. _ ==> eval_operand (EL j (Lit tc::t)) st = _`
-          (qspec_then `SUC i` mp_tac) >> simp[]) >>
+        eval_operand (EL i t) st = eval_operand (EL i rest) st` by
+        (rpt strip_tac >>
+         qpat_x_assum `!j. _ ==> eval_operand (EL j (Lit tc::t)) st = _`
+           (qspec_then `SUC i` mp_tac) >> simp[]) >>
       `!i. i < LENGTH t ==>
         eval_operand (EL i (REVERSE t)) st =
         eval_operand (EL i (REVERSE rest)) st` by
         (qspecl_then [`t`, `rest`, `st`] mp_tac
            log_reverse_operand_agreement >> simp[]) >>
-      `eval_operand (HD (REVERSE t)) st =
-       eval_operand (HD (REVERSE rest)) st` by
-        (qpat_x_assum `!i. i < LENGTH t ==> _`
-          (qspec_then `0` mp_tac) >> simp[]) >>
-      `eval_operand (EL 1 (REVERSE t)) st =
+      `eval_operand (EL 0 (REVERSE t)) st =
+       eval_operand (EL 0 (REVERSE rest)) st /\
+       eval_operand (EL 1 (REVERSE t)) st =
        eval_operand (EL 1 (REVERSE rest)) st` by
-        (qpat_x_assum `!i. i < LENGTH t ==> _`
-          (qspec_then `1` mp_tac) >> simp[]) >>
+        (conj_tac >> first_x_assum irule >> decide_tac) >>
       `eval_operands (DROP 2 (REVERSE t)) st =
-       eval_operands (DROP 2 (REVERSE rest)) st` by (
-        irule eval_operands_positional >> simp[LENGTH_DROP] >>
-        rpt strip_tac >>
-        `EL i (DROP 2 (REVERSE t)) = EL (i + 2) (REVERSE t)` by
-          (irule EL_DROP >> simp[]) >>
-        `EL i (DROP 2 (REVERSE rest)) = EL (i + 2) (REVERSE rest)` by
-          (irule EL_DROP >> simp[]) >>
-        simp[] >>
-        qpat_x_assum `!j. j < LENGTH t ==> _`
-          (qspec_then `i + 2` mp_tac) >> simp[]) >>
-      `eval_operands (Lit tc::t) st = eval_operands (Lit tc::rest) st` by (
-        irule eval_operands_positional >> rw[] >>
-        qpat_x_assum `!j. _ ==> eval_operand (EL j (Lit tc::t)) st = _`
-          (qspec_then `i` mp_tac) >> simp[]) >>
+       eval_operands (DROP 2 (REVERSE rest)) st` by
+        (irule eval_operands_positional >> simp[LENGTH_DROP] >>
+         rpt strip_tac >>
+         `i + 2 < LENGTH t` by decide_tac >>
+         `i + 2 < LENGTH rest` by decide_tac >>
+         simp[listTheory.EL_DROP]) >>
+      `eval_operands (Lit tc::t) st = eval_operands (Lit tc::rest) st` by
+        (irule eval_operands_positional >> simp[]) >>
       qpat_x_assum `inst.inst_opcode = LOG` rewrite_step_inst_base_opcode >>
       operand_shape_tac)
-  >- ( (* JMP: [Label lbl] *)
-      Cases_on `new_ops` >> gvs[] >>
+  >- (`EL 0 new_ops = Label lbl` by
+        (qpat_x_assum `!i. _ ==> !name. _ = Label name ==> _`
+           (qspec_then `0` mp_tac) >> simp[]) >>
+      gvs[LENGTH_EQ_NUM_compute] >>
       qpat_x_assum `inst.inst_opcode = JMP` rewrite_step_inst_base_opcode >>
       operand_shape_tac)
-  >- ( (* JNZ: [c; Label l1; Label l2] *)
-      `EL 1 new_ops = Label l1` by (
-        qpat_x_assum `!i. _ ==> !lbl. _ ==> _`
-          (qspec_then `1` mp_tac) >> simp[]) >>
-      `EL 2 new_ops = Label l2` by (
-        qpat_x_assum `!i. _ ==> !lbl. _ ==> _`
-          (qspec_then `2` mp_tac) >> simp[]) >>
-      `eval_operand (HD new_ops) st = eval_operand c st` by (
-        qpat_x_assum `!i. _ ==> eval_operand _ _ = _`
-          (qspec_then `0` mp_tac) >> simp[]) >>
+  >- (`EL 1 new_ops = Label l1 /\ EL 2 new_ops = Label l2` by
+        (conj_tac
+         >- (qpat_x_assum `!i. _ ==> !name. _ = Label name ==> _`
+               (qspec_then `1` mp_tac) >> simp[]) >>
+         qpat_x_assum `!i. _ ==> !name. _ = Label name ==> _`
+           (qspec_then `2` mp_tac) >> simp[]) >>
+      `eval_operand (EL 0 new_ops) st = eval_operand c st` by
+        (qpat_x_assum `!i. _ ==> eval_operand _ _ = _`
+           (qspec_then `0` mp_tac) >> simp[]) >>
       gvs[LENGTH_EQ_NUM_compute] >>
       qpat_x_assum `inst.inst_opcode = JNZ` rewrite_step_inst_base_opcode >>
-      operand_shape_tac)
-  >> ( (* DJMP: sel :: label_ops, need t = label_ops *)
-      Cases_on `new_ops` >> gvs[] >>
-      `t = label_ops` by (
-        irule LIST_EQ >> simp[] >> rpt strip_tac >>
-        rename1 `x < LENGTH label_ops` >>
-        `(\op. IS_SOME (get_label op)) (EL x label_ops)` by
-          (irule (iffLR EVERY_EL) >> simp[]) >> fs[] >>
-        Cases_on `EL x label_ops` >> gvs[get_label_def] >>
-        qpat_x_assum `!i. i < _ ==> !lbl. _ = Label lbl ==> _`
-          (qspec_then `SUC x` mp_tac) >> simp[]) >>
-      `eval_operand h st = eval_operand sel st` by (
-        qpat_x_assum `!i. _ ==> eval_operand _ _ = _`
-          (qspec_then `0` mp_tac) >> simp[]) >>
-      gvs[] >>
-      qpat_x_assum `inst.inst_opcode = DJMP` rewrite_step_inst_base_opcode >>
-      operand_shape_tac)
+      operand_shape_tac) >>
+  Cases_on `new_ops` >> gvs[] >>
+  `t = label_ops` by
+    (irule LIST_EQ >> simp[] >> rpt strip_tac >>
+     rename1 `i < LENGTH label_ops` >>
+     `IS_SOME (get_label (EL i label_ops))` by
+       (qpat_x_assum `EVERY _ label_ops` mp_tac >> simp[EVERY_EL]) >>
+     Cases_on `EL i label_ops` >> gvs[get_label_def] >>
+     qpat_x_assum `!j. j < _ ==> !name. _ = Label name ==> _`
+       (qspec_then `SUC i` mp_tac) >> simp[]) >>
+  `eval_operand h st = eval_operand sel st` by
+    (qpat_x_assum `!i. _ ==> eval_operand _ _ = _`
+       (qspec_then `0` mp_tac) >> simp[]) >>
+  gvs[] >>
+  qpat_x_assum `inst.inst_opcode = DJMP` rewrite_step_inst_base_opcode >>
+  operand_shape_tac
 QED

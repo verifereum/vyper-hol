@@ -31,7 +31,8 @@ Ancestors
   frameGasEvents
   concretizeLayoutEntryFlags
   o1PassContract venomPassSchedule venomCompilerTypes fmpStageRel
-  fmpStageRunnerFacts fmpStageFmpSteps fmpStageOpSteps fmpStageBlockSim
+  fmpStageFmpStepsRetCaller
+  fmpStageRunnerFacts fmpStageRunnerJump fmpStageFmpSteps fmpStageOpSteps fmpStageBlockSim
   fmpStageBlockSimCode
   fmpStageOpBase o1LowerDloadSourceEntry o1PassLift runInstsProps
   dftGasToListReachBoundary ctxLookupAgreeHelpers ptrDiscipline
@@ -116,46 +117,6 @@ Proof
   qexists_tac `bb` >> rw[] >>
   CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [run_blocks_def])) >>
   simp[] >> CASE_TAC >> simp[]
-QED
-
-(* Why: the OK case of a block run is a jump (fmp_stage_jump_step); its
-   block entry keeps the relation (fmp_stage_block_entry), and the next
-   block run starts there, at a related point after the target's PHIs. *)
-Theorem fmp_runner_jump[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_result D C C' vs (w2n vs'.vs_initial_fmp) (w2n fmp) eom
-    stk PG fn ts (OK se) (OK te) /\
-  terminates (run_blocks k C fn se) ==>
-  ?ns1 ninst nG ntn nsm nlo nt1 nbb.
-    enters_block fn se ns1 /\ active_inst fn ninst ns1 /\
-    frame_reachable vs C stk PG nG ntn fn ninst ns1 /\
-    fmp_stage_rel D C' nsm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-      stk PG nG ntn fn ns1 nlo nt1 ts /\
-    enters_block fn' te nt1 /\
-    lookup_block te.vs_current_bb fn'.fn_blocks = SOME nbb /\
-    nt1.vs_current_bb = te.vs_current_bb
-Proof
-  simp[Once fmp_stage_result_def] >> strip_tac >> gvs[] >>
-  `~vs.vs_halted` by metis_tac[fmp_stage_ctx_live] >>
-  `~sb.vs_halted` by metis_tac[concretizeLayoutEntryFlagsTheory.layout_reachable_frame_flags] >>
-  `terminates (step_inst kb C bi sb)` by simp[terminates_def] >>
-  `MEM bi.inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
-  drule_all (unw fmp_stage_jump_step) >> strip_tac >> gvs[] >>
-  `wf_function fn /\ ALL_DISTINCT (fn_labels fn')` by
-    metis_tac[fmp_target_wf] >>
-  `inst' = bi'` by metis_tac[active_inst_unique] >> gvs[] >>
-  `is_terminator bi.inst_opcode` by simp[is_terminator_def] >>
-  `~(jump_to lbl sb).vs_halted` by simp[jump_to_def] >>
-  drule_all ld_terminating_run_entry >> strip_tac >>
-  `MEM bi.inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
-  drule_all (unw fmp_stage_block_entry) >> strip_tac >>
-  `frame_reachable vs C stk PG (entry_prov fn (jump_to lbl sb) G)
-     (entry_taint_vars fn (jump_to lbl sb) tn) fn i s1` by
-    (irule frame_reachable_block >> metis_tac[]) >>
-  qpat_assum `enters_block fn' _ _`
-    (strip_assume_tac o MATCH_MP fmp_run_blocks_entered) >>
-  metis_tac[]
 QED
 
 (* Why: the INVOKE's callee entry is related (fmp_stage_invoke_call); the
@@ -395,10 +356,12 @@ Proof
       `~se.vs_halted /\ ~te.vs_halted` by metis_tac[] >> gvs[] >>
       `terminates (run_blocks k C fn se)` by fs[terminates_def] >>
       drule_all fmp_runner_jump >> strip_tac >>
-      first_x_assum (qspecl_then [`fn`, `se`, `ns1`, `ninst`, `stk`, `PG`,
-        `nG`, `ntn`, `nsm`, `nlo`, `te`, `nt1`, `nt1`, `ts`, `fn'`, `nbb`]
-        mp_tac) >>
-      impl_tac >- fs[] >> simp[]) >>
+      qpat_assum `!fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb'.
+        _ ==> fmp_stage_result _ _ _ _ _ _ _ _ _ _ _ (run_blocks k C fn s0) _ /\ _`
+        (qspecl_then [`fn`, `se`, `ns1`, `ninst`, `stk`, `PG`,
+          `nG`, `ntn`, `nsm`, `nlo`, `te`, `tp'`, `nt1`, `ts`, `fn'`, `nbb`]
+          mp_tac) >>
+      impl_tac >- (fs[] >> metis_tac[]) >> simp[]) >>
   Cases_on `exec_block k C' bb' t1` >> gvs[]
 QED
 (* Why: the target's root is a straight-line prefix of its entry block
@@ -428,6 +391,23 @@ Proof
   `t0 with vs_inst_idx := 0 = t0` by
     simp[venom_state_component_equality] >>
   simp[EL_TAKE, LENGTH_TAKE]
+QED
+
+Theorem fmp_runner_entry_result[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  entry_fn_no_return fn /\ terminates (run_blocks fuel C fn s) /\
+  fmp_stage_result D C C' vs (w2n vs'.vs_initial_fmp) (w2n fmp) eom
+    [] [] fn [] (run_blocks fuel C fn s) r ==>
+  dead_result_rel D (run_blocks fuel C fn s) r /\
+  (!a se a' te.
+     run_blocks fuel C fn s = Abort a se /\ r = Abort a' te ==>
+     LIST_REL (request_agree_except D) se.vs_requests te.vs_requests)
+Proof
+  Cases_on `run_blocks fuel C fn s` >>
+  fs[terminates_def, run_blocks_not_OK, fmp_stage_result_def] >>
+  rpt strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  fs[entry_fn_no_return_def, EVERY_MEM] >> res_tac >> gvs[]
 QED
 
 (* Why: the context entry's first block has no PHIs, the root is skipped
@@ -473,9 +453,12 @@ Proof
     (irule ld_terminating_run_entry >> simp[] >> metis_tac[]) >>
   `s1 = vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>` by metis_tac[dload_no_phi_entry] >>
+  `enters_block fn s1 s1` by fs[] >>
   `frame_reachable vs C [] [] FEMPTY entry_taint fn i s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
-  drule_all (unw fmp_stage_entry) >> strip_tac >>
+  drule_all (unw fmp_stage_entry) >>
+  disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bb'`, `fnT`]
+    (map_every assume_tac o CONJUNCTS)) >>
   drule fmp_stage_rel_lowered >> strip_tac >>
   drule_all fmp_stage_lowered_shape >> strip_tac >>
   `C'.ctx_entry = SOME name` by gvs[fmp_stage_ctx_def, ctx_pass_stage_def] >>
@@ -494,16 +477,14 @@ Proof
     (irule fmp_root_skip >> gvs[] >> metis_tac[]) >>
   qspec_then `fuel` (mp_tac o CONJUNCT2) fmp_runner_sim >>
   disch_then (qspecl_then [`fn`, `s1`, `s1`, `i`, `[]`, `[]`, `FEMPTY`,
-    `entry_taint`, `FEMPTY`, `w2n vs'.vs_initial_fmp`, `t0`, `t0`, `t1`,
+    `entry_taint`, `FEMPTY`, `lo`, `t0`, `t0`, `t1`,
     `[]`, `fn'`, `bb`] mp_tac) >>
-  impl_tac >- (gvs[] >> gen_tac >> DISJ2_TAC >> qexists_tac `n` >> simp[]) >>
-  strip_tac >> simp[] >>
-  qpat_x_assum `fmp_stage_result _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  Cases_on `run_blocks fuel C fn s1` >>
-  gvs[terminates_def, run_blocks_not_OK, fmp_stage_result_def] >>
-  strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  gvs[entry_fn_no_return_def, EVERY_MEM] >> res_tac >> gvs[]
+  impl_tac >- (simp[] >> gen_tac >> DISJ2_TAC >> qexists_tac `n` >> simp[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `terminates (run_blocks fuel C fn s1)` by fs[] >>
+  `run_context fuel C vs = run_blocks fuel C fn s1` by fs[] >>
+  drule_all fmp_runner_entry_result >> strip_tac >>
+  qpat_x_assum `s1 = _` SUBST_ALL_TAC >> simp[]
 QED
 
 Theorem fmp_lowering_stage_sim_static:

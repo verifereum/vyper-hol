@@ -6,6 +6,7 @@ Ancestors
   gasShadowCompileLiteral gasShadowCompileHelpers gasShadowCompileExternal
   gasShadow gasShadowState stmtLowering compileEnv
   exprLowering vyperAST list
+  vyperSubscriptOverlap
 
 Theorem gas_shadow_stmt_pass:
   gas_shadow_compiles (compile_stmt cenv lctx ty Pass)
@@ -52,7 +53,9 @@ Proof
        gas_shadow_lowered_value_type, gas_shadow_expr_can_mutate] >>
   IF_CASES_TAC >> simp[]
   >- (ho_match_mp_tac gas_shadow_compiles_bind >>
-      simp[gas_shadow_stmt_get_target_ptr_env, gas_shadow_compiles_store_at_loc]) >>
+      simp[gas_shadow_stmt_get_target_ptr_env, pairTheory.FORALL_PROD] >>
+      rpt gen_tac >> IF_CASES_TAC >>
+      simp[gas_shadow_compiles_store_at_loc, cj 1 gas_shadow_compiles_store_empty_slots]) >>
   Cases_on `expr_can_mutate cenv (target_to_expr bt)` >> simp[] >>
   rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
        >- simp[gas_shadow_stmt_compile_expr_env, gas_shadow_stmt_get_target_ptr_env,
@@ -255,6 +258,13 @@ QED
 
 Finalise gas_shadow_stmt_return_some
 
+Theorem gas_shadow_target_argument_overlap:
+  target_argument_overlap mods (gas_shadow_target target) (gas_shadow_expr e) =
+    target_argument_overlap mods target e
+Proof
+  simp[target_argument_overlap_def]
+QED
+
 Theorem gas_shadow_stmt_append:
   gas_shadow_compiles (compile_stmt cenv lctx ty (Append target e))
     (compile_stmt (gas_shadow_env sd cenv) lctx ty (gas_shadow_stmt (Append target e)))
@@ -263,9 +273,14 @@ Proof
        gas_shadow_lowered_value_type,
        comp_ignore_bind_def] >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
-  >- simp[gas_shadow_stmt_get_target_ptr_env] >> gen_tac >>
+  >- simp[gas_shadow_stmt_target_reference] >>
+  qx_gen_tac `target_ref` >> PairCases_on `target_ref` >>
+  simp[comp_ignore_bind_def, gas_shadow_target_argument_overlap] >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- simp[gas_shadow_stmt_lower_value_env] >> gen_tac >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- (IF_CASES_TAC >>
+      simp[gas_shadow_compiles_recheck_target, gas_shadow_compiles_return]) >> gen_tac >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[gas_shadow_compiles_return] >>
       rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
@@ -273,6 +288,23 @@ Proof
            gen_tac) >> simp[gas_shadow_compiles_return]) >> gen_tac >>
   ho_match_mp_tac gas_shadow_compiles_bind >>
   simp[gas_shadow_compiles_return, gas_shadow_compiles_dynarray_append]
+QED
+
+Theorem gas_shadow_stmt_extend:
+  gas_shadow_compiles (compile_stmt cenv lctx ty (Extend target e))
+    (compile_stmt (gas_shadow_env sd cenv) lctx ty (gas_shadow_stmt (Extend target e)))
+Proof
+  simp[gas_shadow_stmt_def, compile_stmt_def, gas_shadow_lowered_value_type] >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- simp[gas_shadow_stmt_target_reference] >>
+  qx_gen_tac `target_ref` >> PairCases_on `target_ref` >>
+  simp[comp_ignore_bind_def, gas_shadow_target_argument_overlap] >>
+  rpt (CASE_TAC >> gvs[gas_shadow_compiles_emit_void]) >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_stmt_compile_expr_env,
+               gas_shadow_compiles_recheck_target, gas_shadow_compiles_return] >>
+       gen_tac) >>
+  simp[gas_shadow_compiles_extend_array]
 QED
 
 Theorem gas_shadow_stmts_cons:

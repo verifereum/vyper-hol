@@ -1,7 +1,7 @@
 (* Read-only evaluation without a checked global context: internal calls
    are excluded syntactically. *)
 Theory vyperReadOnlyTargetCallFree
-Ancestors
+Ancestors vyperTypeEvalStoragePreservation[qualified,ignore_grammar] vyperPureExpr[qualified,ignore_grammar] list[qualified,ignore_grammar]
   vyperReadOnlyBranches vyperReadOnlyCalls vyperReadOnlySyntax vyperReadOnlyTargets
   vyperMachineFrame vyperTypeContract vyperInterpreter vyperCallOutcomeFrame vyperState
   vyperAST sorting vyperTypeCallGraph exprOracleStorageInterfaces
@@ -38,6 +38,7 @@ Theorem target_call_free_evaluate[local]:
   (!cx gs vs. !mods. EVERY (atarget_mutability_ok mods View) gs /\ int_calls_atargets gs = [] ==>
      state_rel_frame machine_frame (assign_tuple_target_list cx gs vs))
 Proof
+  pure_rewrite_tac[state_rel_frame_eval_base_place] >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac
   >- simp[Once evaluate_def, machine_frame_primitives]
   >- simp[Once evaluate_def, machine_frame_primitives]
@@ -55,6 +56,7 @@ Proof
   >- suspend "log"
   >- suspend "annassign"
   >- suspend "append"
+  >- suspend "extend"
   >- suspend "assign"
   >- suspend "assign_tuple"
   >- suspend "augassign"
@@ -147,7 +149,13 @@ Resume target_call_free_evaluate[assign]:
 QED
 Resume target_call_free_evaluate[append]:
   strip_calls >> gvs[Once stmt_mutability_ok_def, write_mutability_ok_def, call_mutability_ok_def] >>
-  irule machine_frame_stmt_append >> metis_tac[]
+  simp[Once evaluate_def] >> match_mp_tac machine_frame_local_array_update >>
+  simp[machine_frame_append_memory_place] >> metis_tac[]
+QED
+Resume target_call_free_evaluate[extend]:
+  strip_calls >> gvs[Once stmt_mutability_ok_def, write_mutability_ok_def, call_mutability_ok_def] >>
+  simp[Once evaluate_def] >> match_mp_tac machine_frame_local_array_update >>
+  simp[machine_frame_extend_memory_place] >> metis_tac[]
 QED
 Resume target_call_free_evaluate[augassign]:
   strip_calls >> gvs[Once stmt_mutability_ok_def, write_mutability_ok_def, call_mutability_ok_def] >>
@@ -177,11 +185,14 @@ Resume target_call_free_evaluate[base_name]:
   rpt strip_tac >> irule machine_frame_sequence >> simp[machine_frame_primitives]
 QED
 Resume target_call_free_evaluate[base_toplevel]:
-  strip_calls >> simp[Once evaluate_def, machine_frame_lookup_global]
+  strip_calls >> simp[Once evaluate_def] >>
+  match_mp_tac machine_frame_bind >> simp[machine_frame_lookup_global]
 QED
 Resume target_call_free_evaluate[base_attribute]:
   strip_calls >> gvs[Once expr_mutability_ok_def] >> simp[Once evaluate_def] >>
-  match_mp_tac machine_frame_bind >> simp[machine_frame_extend_place] >> metis_tac[]
+  match_mp_tac machine_frame_bind >> conj_tac >- metis_tac[] >>
+  simp[pairTheory.FORALL_PROD] >> rpt gen_tac >>
+  match_mp_tac machine_frame_bind >> simp[machine_frame_extend_place]
 QED
 Resume target_call_free_evaluate[target_base]:
   strip_calls >> gvs[Once atarget_mutability_ok_def, write_mutability_ok_def, call_mutability_ok_def] >>
@@ -298,11 +309,13 @@ Resume target_call_free_evaluate[expr_type_builtin]:
 QED
 Resume target_call_free_evaluate[base_subscript]:
   strip_calls >> gvs[Once expr_mutability_ok_def] >> simp[Once evaluate_def] >>
-  irule state_rel_frame_bind_guarded >> simp[machine_frame_def] >> conj_tac
-  >- (rpt strip_tac >> simp[] >> irule state_rel_frame_bind_guarded >>
-      simp[machine_frame_def] >> conj_tac
-      >- (rpt strip_tac >> match_mp_tac machine_frame_bind >>
-          simp[machine_frame_read_result, machine_frame_extend_place]) >> metis_tac[]) >> metis_tac[]
+  match_mp_tac state_rel_frame_bind_guarded >>
+  simp[machine_frame_def, pairTheory.FORALL_PROD] >>
+  conj_tac >- metis_tac[] >> rpt strip_tac >>
+  match_mp_tac machine_frame_bind >> conj_tac >- metis_tac[] >>
+  gen_tac >> simp[] >> match_mp_tac machine_frame_bind >>
+  simp[machine_frame_read_result] >> gen_tac >> simp[] >>
+  match_mp_tac machine_frame_bind >> simp[machine_frame_extend_place]
 QED
 Resume target_call_free_evaluate[raise_custom]:
   strip_calls >> gvs[stmt_mutability_ok_def, raise_reason_mutability_ok_def] >>

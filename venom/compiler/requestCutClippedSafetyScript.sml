@@ -181,8 +181,10 @@ Proof
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `EVERY (\fn. fn_defs_reach_uses fn /\
     EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)) unit.cu_context.ctx_functions` by
-    (fs[o1_source_unit_ok_def, unit_defs_reach_uses_def, raw_opcode_ok_def, EVERY_MEM] >>
-     metis_tac[]) >>
+    (fs[o1_source_unit_ok_def, unit_defs_reach_uses_def, EVERY_MEM] >>
+     rpt strip_tac >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
   mp_tac (Q.INST [`C` |-> `unit.cu_context`, `lo` |-> `0`,
     `short` |-> `TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`,
     `tail` |-> `DROP (k - LENGTH vs.vs_requests) vs.vs_outcomes`]

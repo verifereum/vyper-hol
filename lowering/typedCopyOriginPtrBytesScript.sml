@@ -5,7 +5,7 @@ Ancestors
   bodyPtrDefs ptrSafeRun ptrDiscipline typedMemoryCopy
   bodyCopyMemoryBase representationCleanPtr robustCopyTransportPtr
   valueCopy venomInstProofs context emitHelper compileEnv fragExec rich_list
-  contextCodegenRel memLocDefs
+  contextCodegenRel memLocDefs logBytesCodePtr
 
 Theorem compile_store_bytestring_inst_seq_ptr:
   compile_store_bytestring (Var xs) (Var xd) sa = ((),sb) /\
@@ -291,6 +291,66 @@ QED
 
 Finalise compile_store_bytestring_inst_seq_ptr
 
+Triviality store_bytestring_mem_safe_at_prefix:
+  compile_store_bytestring src dst sa = ((),sb) /\
+  eval_operand src s = SOME sw /\ eval_operand dst s = SOME dw /\
+  (!x. src = Var x \/ dst = Var x ==> not_fresh_at sa x) /\
+  mload (w2n sw) s = n2w len /\
+  32 + 32 * word_size len < dimword (:256) /\
+  w2n sw + (32 + 32 * word_size len) <= s.vs_alloca_next /\
+  copy_range_below_frontiers ctx s (w2n dw) (32 + 32 * word_size len) ==>
+  !pre i post u. emitted_insts sa sb = pre ++ i::post /\
+    run_inst_seq pre s = OK u ==> mem_safe_step 0 ctx i u
+Proof
+  rpt strip_tac >>
+  qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
+  simp_tac bool_ss [compile_store_bytestring_def, comp_bind_def, LET_THM] >>
+  pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [] >> strip_tac >>
+  rename1 `compile_bytestring_copy_len src sa = (out,mid)` >>
+  drule_all exprSimBufferStoreTheory.buffer_copy_len_run >> strip_tac >>
+  drule exprSimBufferStoreTheory.buffer_copy_len_shape >> strip_tac >>
+  drule exprLoweringPropsTheory.emit_void_extends >> strip_tac >>
+  `emitted_insts sa sb = emitted_insts sa mid ++ emitted_insts mid sb` by
+    (irule exprLoweringPropsTheory.emitted_insts_append >> simp[]) >>
+  `run_inst_seq_mem_ok (emitted_insts sa mid) s` by
+    (irule compile_bytestring_copy_len_body_mem_ok >>
+     qexistsl_tac [`out`, `src`, `sw`] >> simp[] >> decide_tac) >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA)
+      (emitted_insts sa mid)` by
+    (drule compile_bytestring_copy_len_code >>
+     simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+     qpat_assum `!i. MEM i (emitted_insts sa mid) ==> _`
+       (drule_then strip_assume_tac) >> gvs[]) >>
+  `q.vs_alloca_next = s.vs_alloca_next /\ q.vs_fmp = s.vs_fmp /\
+   q.vs_initial_fmp = s.vs_initial_fmp` by
+    (qpat_assum `q with vs_vars := _ = s` mp_tac >>
+     simp[venomStateTheory.venom_state_component_equality]) >>
+  `eval_operand src q = SOME sw /\ eval_operand dst q = SOME dw` by
+    (conj_tac
+     >- (`eval_operand src q = eval_operand src s` by
+           (irule exprSimVVFrameTheory.literal_operand_frame >> simp[] >>
+            qexists_tac `sa` >> simp[]) >> simp[]) >>
+     `eval_operand dst q = eval_operand dst s` by
+       (irule exprSimVVFrameTheory.literal_operand_frame >> simp[] >>
+        qexists_tac `sa` >> simp[]) >> simp[]) >>
+  drule emitHelperPropsTheory.emitted_insts_emit_void >> strip_tac >>
+  `mem_safe_step 0 ctx (mk_inst mid.cs_next_id MCOPY [dst;src;out] []) q` by
+    (irule copy_range_below_frontiers_mcopy >>
+     qexistsl_tac [`dw`, `n2w (32 + 32 * word_size len)`, `sw`] >>
+     fs[copy_range_below_frontiers_def, wordsTheory.w2n_n2w]) >>
+  `!u. run_inst_seq (emitted_insts sa mid) s = OK u ==>
+       mem_safe_step 0 ctx (mk_inst mid.cs_next_id MCOPY [dst;src;out] []) u` by
+    gvs[] >>
+  mp_tac (Q.SPECL [`emitted_insts sa mid`, `s`]
+    (Q.INST [`ctx` |-> `ctx`,
+             `final_inst` |-> `mk_inst mid.cs_next_id MCOPY [dst;src;out] []`]
+      run_inst_seq_mem_safe_append_last)) >>
+  impl_tac >- gvs[] >>
+  disch_then (qspecl_then [`pre`, `i`, `post`, `u`] mp_tac) >>
+  qpat_x_assum `emitted_insts sa sb = pre ++ i::post` mp_tac >>
+  simp[]
+QED
+
 Theorem typed_copy_origin_ptr_bytestring_entry:
   !cenv tenv ctx dty sty dtv stv v.
     acyclic_struct_metadata cenv.ce_struct_fields /\
@@ -337,8 +397,11 @@ Proof
   `word_size len <= word_size cap /\ word_size len <= word_size cap'` by
     (conj_tac >> irule exprSimPropsTheory.word_size_monotone >> simp[Abbr `len`]) >>
   `32 + 32 * word_size len < dimword (:256) /\
-   w2n sw + (32 + 32 * word_size len) <= state.vs_alloca_next /\
-   w2n dw + (32 + 32 * word_size len) <= state.vs_alloca_next` by decide_tac >>
+   w2n sw + (32 + 32 * word_size len) <= state.vs_alloca_next` by decide_tac >>
+  `copy_range_below_frontiers ctx state (w2n dw) (32 + 32 * word_size len)` by
+    (qpat_assum `copy_range_below_frontiers ctx state (w2n dw) _`
+       (mp_then Any match_mp_tac copy_range_below_frontiers_subinterval) >>
+     simp[] >> decide_tac) >>
   `mem_word_at (w2n sw) state.vs_memory = n2w len` by
     (qpat_x_assum `!mem. _` (qspec_then `state.vs_memory` mp_tac) >>
      simp[bodyPtrDefsTheory.mem_agree_outside_def,
@@ -380,16 +443,15 @@ Proof
   drule store_bytestring_run_exact >>
   disch_then (qspecl_then [`state`, `sw`, `dw`, `len`] mp_tac) >>
   simp[venomStateTheory.eval_operand_def] >> strip_tac >>
-  `run_inst_seq_mem_ok (emitted_insts sa sb) state` by
-    (irule compile_store_bytestring_body_mem_ok >>
-     goal_assum (drule_at Any) >>
-     qexistsl_tac [`dw`, `Var xd`, `Var xs`] >>
-     simp[venomStateTheory.eval_operand_def] >> metis_tac[]) >>
+  `!pre i post u. emitted_insts sa sb = pre ++ i::post /\
+      run_inst_seq pre state = OK u ==> mem_safe_step 0 ctx i u` by
+    (mp_tac (Q.INST [`src` |-> `Var xs`, `dst` |-> `Var xd`, `s` |-> `state`]
+       store_bytestring_mem_safe_at_prefix) >>
+     simp[venomStateTheory.eval_operand_def, DISJ_IMP_THM, FORALL_AND_THM]) >>
   `?bb. lookup_block state.vs_current_bb func.fn_blocks = SOME bb /\
      isPREFIX (emitted_insts sa sb) (DROP state.vs_inst_idx bb.bb_instructions)` by
     (gvs[fn_has_code_def, exprLoweringPropsTheory.same_blocks_def, IS_PREFIX_APPEND] >> simp[DROP_APPEND]) >>
-  `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = [] /\
-   EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
+  `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []` by
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
@@ -397,14 +459,7 @@ Proof
           fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
      strip_tac >> gvs[exprLoweringPropsTheory.emitted_insts_def, DROP_APPEND1,
                      venomInstTheory.mk_inst_def]) >>
-  `(ctx_has_dalloca ctx ==>
-    !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre state = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >>
-     `MEM i (emitted_insts sa sb)` by simp[listTheory.MEM_APPEND] >>
-     fs[listTheory.EVERY_MEM, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path >> strip_tac >>
+  drule_all run_inst_seq_gas_origin_ptr_path_mem_safe >> strip_tac >>
   qexistsl_tac [`t with vs_inst_idx := state.vs_inst_idx + LENGTH (emitted_insts sa sb)`,
                 `Gf`, `tnf`] >>
   simp[] >>

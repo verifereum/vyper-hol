@@ -7,6 +7,7 @@ Ancestors
   functionInlinerSiteFitScalarEffects functionInlinerSiteFitMemoryWrites
   functionInlinerSiteFitObservedEffects functionInlinerSiteFitStorageEffects
   venomInstProps frameExecutionPrefix ptrDiscipline o1LowerDloadOccurrence
+  functionInlinerContract functionInlinerSiteShape
   functionInlinerSiteGuard functionInlinerSiteRun functionInlinerSiteStep
   frameJointTransition frameOriginUpdates frameExecutionHistory
   contextCodegenRel o1PassContract venomExecSemantics venomInst venomWf
@@ -238,6 +239,10 @@ Proof
      qhdtm_assum `inl_site_boundary`
        (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
      metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw]) >>
+  `i.inst_opcode <> SETFMP` by
+    (qpat_assum `inliner_guarded_site_inv _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [inliner_guarded_site_inv_def]) >>
+     metis_tac[inliner_shape_ctx_wf, raw_prefix_no_setfmp]) >>
   drule_all inl_fit_ordinary_source_syntax >> strip_tac >>
   `~MEM i.inst_opcode [INVOKE;PHI;ALLOCA;DALLOCA;MEMTOP;OFFSET]` by simp[MEM] >>
   qhdtm_assum `joint_transition` (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
@@ -251,7 +256,7 @@ Proof
    ~MEM a.ia_inst.inst_opcode [PHI;INVOKE;DALLOCA;SETFMP;DRET] /\
    ~is_terminator a.ia_inst.inst_opcode` by
     (qpat_x_assum `a.ia_inst.inst_opcode = _ \/ _` strip_assume_tac >>
-     fs[pre_fmp_opcode_def, is_terminator_def, MEM]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def, is_terminator_def, MEM]) >>
   `step_inst 0 C' a.ia_inst a.ia_state = OK tp` by fs[step_inst_non_invoke, MEM] >>
   `?na. inl_at_activation vs C' na /\
         inl_site_frame_position site (f with if_state := post with vs_inst_idx := SUC s.vs_inst_idx) fs na /\

@@ -13,7 +13,9 @@ Theorem copied_array_subscript_base_pre_mods:
 Proof
   strip_tac >>
   drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
-  drule_then assume_tac copies_subscript_base_not_array_slot_base >>
+  `ALL_DISTINCT (MAP FST ce.ce_modules)` by
+    fs[expr_body_pre_mods_def, expr_sim_inv_mods_def, bare_globals_layout_def] >>
+  drule_all_then assume_tac copies_subscript_base_not_array_slot_base >>
   gvs[expr_body_pre_mods_def, byte_widths_expr_def, alloc_limits_expr_def,
       int_calls_expr_def, expr_has_evm_run_thm, EVERY_APPEND,
       Once supported_expr_exists_def] >>

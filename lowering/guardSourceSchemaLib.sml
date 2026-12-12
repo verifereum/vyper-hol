@@ -85,6 +85,6 @@ struct
     else if List.exists (fn p => starts p name)
       ["Assign_", "TupleStore_", "TupleStores_"] orelse
       List.exists (fn n => n = name)
-        ["Append", "Expr_Pop", "AugAssign", "AnnAssign"] then "writes"
+        ["Append", "Extend", "Expr_Pop", "AugAssign", "AnnAssign"] then "writes"
     else "values"
 end

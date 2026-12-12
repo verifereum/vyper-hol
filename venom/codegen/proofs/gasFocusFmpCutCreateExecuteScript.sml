@@ -44,8 +44,8 @@ QED
 
 Theorem cut_create_read[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
-  fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
+  fmp_stage_point_rel inst D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [CREATE;CREATE2] /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
   MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
@@ -58,19 +58,19 @@ Proof
   drule_all_then assume_tac taint_ok_observation_operand >>
   `!k. k < len ==> w2n off + k NOTIN tn.t_mem` by
     (rpt gen_tac >> disch_tac >> irule taint_ok_observation_read >> metis_tac[]) >>
-  `ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory` by
-    fs[fmp_stage_rel_def] >>
+  qpat_assum `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_point_rel_def]) >>
   drule_all fmp_mem_read_operand_range_point >> strip_tac >>
   qexists_tac `y` >> simp[] >> irule ld_memory_agree_clean_slice >>
-  qexistsl_tac [`0`,`eom`,`tn.t_mem`,`fmp_ld_sites sm`] >>
+  qexistsl_tac [`0`,`fmp_memory_ceiling eom floor`,`tn.t_mem`,`fmp_ld_sites sm`] >>
   asm_rewrite_tac[] >> metis_tac[prim_recTheory.NOT_LESS_0]
 QED
 
 Theorem focus_fmp_cut_create_execute:
   wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
-  fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
+  fmp_stage_point_rel inst D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [CREATE;CREATE2] /\ step_inst_base inst s = OK s1 ==>
   ?vop offop szop value off off' sz salt out rq rq' w r rt.
     eval_operand vop s = SOME value /\ eval_operand vop t = SOME value /\
@@ -96,6 +96,9 @@ Theorem focus_fmp_cut_create_execute:
       vs_requests := record_request rq' t.vs_requests|>
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  qpat_assum `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [fmp_stage_point_rel_def]) >>
   drule_all focus_fmp_cut_create_prestate >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `!op. MEM op inst.inst_operands ==> !v. op = Var v ==> ~retpc_var fn v` by
@@ -115,7 +118,7 @@ Proof
   `?off'. eval_operand offop t = SOME off' /\
      read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t` by
     (irule cut_create_read >> conj_tac >- simp[] >>
-     goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `active_inst _ _ _`)) >>
      gvs[mem_read_ops_def, source_memory_read_ranges_def, memory_range_of_operands_def] >>
      metis_tac[]) >>

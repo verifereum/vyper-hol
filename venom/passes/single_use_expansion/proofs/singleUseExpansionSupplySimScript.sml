@@ -1140,6 +1140,7 @@ Theorem sue_step_inst_rewritten:
   inst.inst_opcode <> PARAM /\ inst.inst_opcode <> FMP_PARAM /\
   inst.inst_opcode <> RETPC_PARAM /\ inst.inst_opcode <> PHI /\
   LENGTH ops = LENGTH inst.inst_operands /\
+  (inst.inst_opcode = INITIAL_FMP ==> ops = inst.inst_operands) /\
   (inst.inst_opcode = DRET ==>
     parse_dret_shape (inst with inst_operands := ops) = parse_dret_shape inst) /\
   (!i. i < LENGTH inst.inst_operands ==>
@@ -1150,8 +1151,13 @@ Theorem sue_step_inst_rewritten:
   sue_result_rel P (step_inst fuel ctx inst s)
     (step_inst fuel ctx (inst with inst_operands := ops) t)
 Proof
-  strip_tac >> drule_all step_inst_operands_equiv >>
-  disch_then (qspecl_then [`fuel`, `ctx`] assume_tac) >>
+  strip_tac >>
+  `(inst.inst_opcode = LOG \/ inst.inst_opcode = INITIAL_FMP) ==>
+   HD ops = HD inst.inst_operands` by (strip_tac >> simp[]) >>
+  `step_inst fuel ctx (inst with inst_operands := ops) t =
+   step_inst fuel ctx inst t` by
+    (irule passSharedSubstTheory.step_inst_operands_equiv >> simp[] >>
+     first_assum ACCEPT_TAC) >>
   simp[] >> irule sue_step_inst_preserves >> simp[]
 QED
 

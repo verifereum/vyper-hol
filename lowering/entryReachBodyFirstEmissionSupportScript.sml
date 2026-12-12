@@ -253,8 +253,11 @@ Theorem first_emission_get_target_ptr:
      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
   strip_tac >> gen_tac >> gen_tac >>
+  simp[compile_get_target_ptr_def] >>
+  ho_match_mp_tac first_emission_bind >>
+  reverse conj_tac >- metis_tac[first_emission_return] >>
   measureInduct_on `base_assignment_target_size tgt` >>
-  Cases_on `tgt` >> simp_tac (srw_ss()) [compile_get_target_ptr_def]
+  Cases_on `tgt` >> simp_tac (srw_ss()) [compile_target_reference_def]
   >- (rpt CASE_TAC >> metis_tac[first_emission_return])
   >- (rpt gen_tac >> simp_tac std_ss [LET_THM] >>
       Cases_on `FLOOKUP ce.ce_module_vars p`
@@ -263,31 +266,46 @@ Proof
       simp_tac (srw_ss()) [] >> metis_tac[first_emission_return])
   >- (ho_match_mp_tac first_emission_bind >> conj_tac
       >- (first_x_assum (qspec_then `b` mp_tac) >> simp[]) >>
-      gen_tac >> rename1 `FST result` >> PairCases_on `result` >>
-      Cases_on `result2` >>
-      FIRST [rename1 `SOME desc` >> Cases_on `desc`, all_tac] >>
-      simp_tac (srw_ss()) [LET_THM] >>
-      ho_match_mp_tac first_emission_bind >>
-      (conj_tac
-       >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
-       gen_tac)
-      >~ [`compile_keccak256_key`]
+      qx_gen_tac `target_ref` >> PairCases_on `target_ref` >>
+      simp_tac bool_ss [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, LET_THM] >>
+      rename1 `option_CASE (pt : place_ty option) _ _` >>
+      Cases_on `pt` >> simp[] >>
+      TRY (rename1 `place_ty_CASE desc _ _` >> Cases_on `desc` >> simp[LET_THM])
+      >~ [`compile_mapping_subscript _ _`]
       >- (ho_match_mp_tac first_emission_bind >> conj_tac
-          >- (IF_CASES_TAC >> simp[] >> rpt strip_tac >>
-              metis_tac[first_emission_return, first_emission_keccak256_key]) >>
+          >- (simp[lower_mapping_key_def] >> IF_CASES_TAC
+              >- (Cases_on `bytestring_literal_hash e` >> simp[]
+                  >- (ho_match_mp_tac first_emission_bind >> conj_tac
+                      >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
+                      qx_gen_tac `key_op` >> ho_match_mp_tac first_emission_strong >>
+                      `compile_bytestring_hash key_op = compile_keccak256_key key_op F` by
+                        simp[compile_bytestring_hash_def, compile_keccak256_key_def] >>
+                      metis_tac[first_emission_keccak256_key]) >>
+                  metis_tac[first_emission_return]) >>
+              ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
           gen_tac >> ho_match_mp_tac first_emission_strong >>
           ho_match_mp_tac first_emission_strong_bind >> conj_tac
           >- metis_tac[first_emission_mapping_subscript] >>
           simp[comp_return_def, cs_extends_refl]) >>
-      ho_match_mp_tac first_emission_strong >>
-      ho_match_mp_tac first_emission_strong_bind >>
-      (conj_tac
+      TRY (rename1 `type_CASE ty _ _ _ _ _ _` >> Cases_on `ty` >>
+           simp[LET_THM, compile_tuple_subscript_def])
+      >~ [`emit_op ADD _`]
+      >- (ho_match_mp_tac first_emission_strong >>
+          ho_match_mp_tac first_emission_strong_bind >> conj_tac
+          >- (rpt strip_tac >> drule_at Any
+               (CONJUNCT2 (CONJUNCT2 first_emission_emit_helpers)) >> simp[]) >>
+          simp[comp_return_def, cs_extends_refl]) >>
+      (ho_match_mp_tac first_emission_bind >> conj_tac
+       >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
+       gen_tac >> ho_match_mp_tac first_emission_strong >>
+       ho_match_mp_tac first_emission_strong_bind >> conj_tac
        >- (ho_match_mp_tac first_emission_array_subscript >>
            metis_tac[first_emission_ptr_load]) >>
        simp[comp_return_def, cs_extends_refl])) >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- (first_x_assum (qspec_then `b` mp_tac) >> simp[]) >>
-  gen_tac >> simp_tac (srw_ss()) [LET_THM] >>
+  qx_gen_tac `target_ref` >> PairCases_on `target_ref` >>
+  simp_tac bool_ss [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, LET_THM] >>
   ho_match_mp_tac first_emission_strong >>
   ho_match_mp_tac first_emission_strong_bind >> conj_tac
   >- (rpt strip_tac >> drule_at Any

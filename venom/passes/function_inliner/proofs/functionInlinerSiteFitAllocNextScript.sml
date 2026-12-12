@@ -471,7 +471,15 @@ Proof
   drule_all inl_alloca_step >> simp[LET_THM] >> strip_tac >>
   drule_all inl_alloca_step_annotations >> strip_tac >>
   qexistsl_tac [`t'`,`b`,`c`,`z`] >> simp[] >>
-  metis_tac[inl_fit_alloca_result_fields,optionTheory.SOME_11,pairTheory.PAIR_EQ]
+  mp_tac (Q.INST [`i` |-> `i`, `s` |-> `f.if_state`, `sp` |-> `sp`,
+                 `sz` |-> `sz`, `v` |-> `v`] (SPEC_ALL inl_fit_alloca_result_fields)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`i` |-> `j`, `s` |-> `t`, `sp` |-> `t'`,
+                 `sz` |-> `sz`, `v` |-> `f.if_var v`] (SPEC_ALL inl_fit_alloca_result_fields)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qpat_x_assum `FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z)` mp_tac >>
+  qpat_x_assum `FLOOKUP t'.vs_allocas (f.if_alloca_id i.inst_id) = SOME (c,z)` mp_tac >>
+  asm_simp_tac bool_ss [FLOOKUP_UPDATE, optionTheory.SOME_11, pairTheory.PAIR_EQ]
 QED
 
 Triviality inl_fit_alloca_site_fresh:

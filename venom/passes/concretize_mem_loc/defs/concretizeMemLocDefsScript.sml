@@ -701,7 +701,7 @@ End
 
 (* Liveness-aware allocation loop.
    already: (alloc, liveset, position, size) — pre-allocated
-   to_alloc: (alloc, liveset, size) — sorted escaped first, then by |liveset| ascending
+   to_alloc: (alloc, liveset, size) in allocation order
    For each: reserve only intersecting, then first-fit. *)
 Definition allocate_with_livesets_def:
   allocate_with_livesets global_reserved already [] result = result /\
@@ -717,12 +717,16 @@ Definition allocate_with_livesets_def:
       rest (result |+ (alloc, pos))
 End
 
-(* Python's allocation order key (alloc not in escaped, len(liveset)):
-   escaped allocations first, as they conflict with everything after their
-   first use, then shorter livesets. *)
+Definition o1_alloc_order_key_def:
+  o1_alloc_order_key fn esc a = (MEM a esc, get_alloca_size fn a)
+End
+
 Definition alloc_liveset_item_le_def:
-  alloc_liveset_item_le esc ((a1:allocation), (l1:inst_addr list)) (a2, l2) <=>
-    if MEM a1 esc = MEM a2 esc then LENGTH l1 <= LENGTH l2 else MEM a1 esc
+  alloc_liveset_item_le (key : allocation -> bool # num)
+      ((a1:allocation), (l1:inst_addr list)) (a2, l2) <=>
+    let (esc1, size1) = key a1 in
+    let (esc2, size2) = key a2 in
+    if esc1 <> esc2 then esc1 else size1 <= size2
 End
 (* Order sidecar for memory liveness. Unlike the canonical sorted sets, these
    lists model OrderedSet insertion: union appends unseen keys; deletion keeps
@@ -845,16 +849,16 @@ End
    contract, so use a small stable insertion sort for the observable
    equal-key tie order. *)
 Definition insert_alloc_liveset_item_def:
-  insert_alloc_liveset_item esc item [] = [item] /\
-  insert_alloc_liveset_item esc item (x::xs) =
-    if alloc_liveset_item_le esc item x then item::x::xs
-    else x::insert_alloc_liveset_item esc item xs
+  insert_alloc_liveset_item key item [] = [item] /\
+  insert_alloc_liveset_item key item (x::xs) =
+    if alloc_liveset_item_le key item x then item::x::xs
+    else x::insert_alloc_liveset_item key item xs
 End
 
 Definition sort_alloc_liveset_items_def:
-  sort_alloc_liveset_items esc [] = [] /\
-  sort_alloc_liveset_items esc (x::xs) =
-    insert_alloc_liveset_item esc x (sort_alloc_liveset_items esc xs)
+  sort_alloc_liveset_items key [] = [] /\
+  sort_alloc_liveset_items key (x::xs) =
+    insert_alloc_liveset_item key x (sort_alloc_liveset_items key xs)
 End
 
 Definition compute_alloc_map_fuel_def:
@@ -871,7 +875,8 @@ Definition compute_alloc_map_fuel_def:
     let pre_allocated_dom = FDOM pre_allocated in
     let already = FILTER (\(alloc, _). alloc IN pre_allocated_dom) items in
     let to_alloc = FILTER (\(alloc, _). alloc NOTIN pre_allocated_dom) items in
-    let sorted = sort_alloc_liveset_items (ml_escaped_allocas bpr fn) to_alloc in
+    let key = o1_alloc_order_key fn (ml_escaped_allocas bpr fn) in
+    let sorted = sort_alloc_liveset_items key to_alloc in
     let already_info = MAP (\(alloc, live).
       let pos = case FLOOKUP pre_allocated alloc of
                   SOME p => p | NONE => 0 in
@@ -960,7 +965,8 @@ Definition compute_alloc_map_fuel_in_context_def:
     let pre_allocated_dom = FDOM pre_allocated in
     let already = FILTER (\(alloc, _). alloc IN pre_allocated_dom) items in
     let to_alloc = FILTER (\(alloc, _). alloc NOTIN pre_allocated_dom) items in
-    let sorted = sort_alloc_liveset_items (ml_escaped_allocas bpr fn) to_alloc in
+    let key = o1_alloc_order_key fn (ml_escaped_allocas bpr fn) in
+    let sorted = sort_alloc_liveset_items key to_alloc in
     let already_info = MAP (\(alloc, live).
       let pos = case FLOOKUP pre_allocated alloc of
                   SOME p => p | NONE => 0 in
@@ -1122,6 +1128,26 @@ Definition concretize_memloc_fuel_def:
     4 * (LENGTH (fn_insts fn) + LENGTH fn.fn_blocks + 1)
 End
 
+Definition concretize_entry_block_ends_def:
+  concretize_entry_block_ends fuel ctx reserved layout fn =
+    let cfg = cfg_analyze fn in
+    let live = context_mem_livesets fuel ctx fn
+                 (bp_analyze_fuel fuel cfg fn) cfg in
+    let imports = imported_mems_used ctx fn in
+    let global_end = THE (global_reserved_end reserved 0) in
+    let items = case static_alloca_items fn of NONE => [] | SOME xs => xs in
+    let allocs =
+      MAP (\(a,sz). (a,THE (FLOOKUP layout.cl_positions a),sz)) items ++ imports in
+    FOLDL (\m bb.
+      let end_of_block = FOLDL (\e (a,p,sz).
+        case FLOOKUP live a of
+          SOME uses =>
+            if EXISTS (\(lbl,k). lbl = bb.bb_label) uses then MAX e (p + sz)
+            else e
+        | NONE => e) global_end allocs in
+      m |+ (bb.bb_label,end_of_block)) FEMPTY fn.fn_blocks
+End
+
 Definition insts_have_multiple_allocas_def:
   insts_have_multiple_allocas ([] : instruction list) = F /\
   insts_have_multiple_allocas (inst::insts) =
@@ -1169,7 +1195,12 @@ Definition concretize_function_fuel_in_context_def:
               compute_function_layout_fuel_in_context fuel ctx reserved fn
             else compute_function_layout_eval reserved fn) of
         NONE => NONE
-      | SOME layout => SOME (apply_context_concretize_layout ctx layout fn)
+      | SOME layout =>
+          let out = apply_context_concretize_layout ctx layout fn in
+          SOME (if ctx.ctx_entry = SOME fn.fn_name then
+                  out with fn_bb_eom :=
+                    concretize_entry_block_ends fuel ctx reserved layout fn
+                else out)
 End
 
 Definition concretize_function_eval_def:

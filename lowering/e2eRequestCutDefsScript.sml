@@ -375,7 +375,8 @@ Definition call_guard_gas_link_stmt_def:
            generate_context_plan out.po_unit.cu_context = SOME cp /\
            fin rpolicy prog = SOME prog' /\
            runtime_bc = assemble prog' /\
-           w2n (opt_entry_state_own prog prog' cp es).vs_initial_fmp <= w2n fmp /\
+           fmp_variant_room (SOME fmp) out.po_unit.cu_context
+             (opt_entry_state_own prog prog' cp es) /\
            w2n fmp < 2 ** 254 /\
            unit_alloca_budget unit.cu_context +
              32 * ctx_dload_count unit.cu_context <= w2n fmp /\

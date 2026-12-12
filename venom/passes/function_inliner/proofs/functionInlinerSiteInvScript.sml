@@ -49,6 +49,8 @@ Definition inliner_site_inv_def:
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
              C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C)) /\
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+      (reachable_ctx C).ctx_functions /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
@@ -117,7 +119,7 @@ Proof
      (reachable_ctx C).ctx_functions` by
     (CONV_TAC (REWR_CONV EVERY_MEM) >> rpt strip_tac >> BETA_TAC >>
      irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
-  fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def] >>
+  fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def, EVERY_CONJ] >>
   `inliner_uncut_rfp_checked lo C vs` by
     (rw[inliner_uncut_rfp_checked_def] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
@@ -125,10 +127,8 @@ Proof
         fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
      gvs[rfp_cut_safe_at_def] >>
      metis_tac[selected_block_mem]) >>
-  `EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
-    (reachable_ctx C).ctx_functions` by fs[EVERY_MEM] >>
   simp[inliner_site_inv_def, inliner_site_fresh_def,
-       inliner_initial_id_bound] >> fs[] >> metis_tac[]
+       inliner_initial_id_bound, EVERY_CONJ] >> fs[] >> metis_tac[]
 QED
 
 Theorem inliner_site_inv_wf:

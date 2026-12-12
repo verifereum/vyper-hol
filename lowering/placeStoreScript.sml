@@ -1502,7 +1502,7 @@ Proof
   goal_assum (drule_at Any) >> simp[] >> goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem place_store_empty_encoding[local]:
+Theorem place_store_empty_encoding:
   !ty tenv tv.
     has_length_word ty /\ evaluate_type tenv ty = SOME tv ==>
     encode_value tv (default_value tv) = SOME [(0,0w)]

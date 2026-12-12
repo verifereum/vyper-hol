@@ -56,6 +56,7 @@ Ancestors
   lowerDloadDefs ptrDiscipline ptrStaticDiscipline staticLayoutDefs venomState stateEquiv
   passSimulationDefs vfmState extCallOracle finite_map cfgWf dretDesugarDefs
   fcgDefs callLayoutDefs list rich_list
+  venomLayout fmpRestoreCheck arithmetic
 
 (* ===== Equivalence up to dead bytes ===== *)
 
@@ -596,19 +597,6 @@ Proof
   Cases_on `fn_pass_tag pass` >> gvs[fn_pass_abi_effect_def]
 QED
 
-(* Before FmpLowering no instruction reads or writes the FMP state other
-   than through DALLOCA, and none is one of FmpLowering's own (INITIAL_FMP
-   reads vs_initial_fmp, which the lowering moves).  The source has none
-   of these (raw_opcode_ok) and the earlier passes add none. *)
-Definition pre_fmp_opcode_def:
-  pre_fmp_opcode op <=>
-    ~MEM op [DRET; GETFMP; SETFMP; RETFMP; INITIAL_FMP; BUMP; FMP_PARAM]
-End
-
-Definition pre_fmp_ops_def:
-  pre_fmp_ops fn <=> EVERY (\inst. pre_fmp_opcode inst.inst_opcode) (fn_insts fn)
-End
-
 (* The per-function stage rows: what a run may assume of the function it
    is given and must establish of the one it returns, where the stage
    table o1_inv below cannot reach, since the walk runs each pass on one
@@ -629,8 +617,7 @@ End
    CFGNormalization needs none of these of it.  Row 6 also has every block reachable,
    as stage row 6 does: SingleUseExpansion keeps SSA only then.  Up to
    row 4 (MakeSSA's second run) the function is a valid MakeSSA input,
-   and up to row 3 (FmpLowering) it has no FMP operation but DALLOCA and
-   no FmpLowering output opcode (pre_fmp_ops). *)
+   and up to row 3 (FmpLowering) it satisfies pre_fmp_syntax_ok. *)
 Definition o1_fn_row_def:
   o1_fn_row (k : num) fn <=>
     (3 <= k ==> EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn)) /\
@@ -640,7 +627,7 @@ Definition o1_fn_row_def:
     (5 <= k /\ k <= 7 ==> wf_ssa fn) /\
     (k = 6 ==> all_reachable fn) /\
     (k <= 4 ==> make_ssa_input_ok fn) /\
-    (k <= 3 ==> pre_fmp_ops fn)
+    (k <= 3 ==> pre_fmp_syntax_ok fn)
 End
 
 (* The step contract of the k-th walk run: the step contract, with row k
@@ -733,11 +720,39 @@ End
 
 Definition fmp_variant_room_def:
   fmp_variant_room NONE (C : venom_context) (s : venom_state) =
-    (!eom. max_live_eom C = SOME eom ==> eom <= w2n s.vs_initial_fmp) /\
+    (!eom. max_live_eom C = SOME eom ==> eom <= w2n s.vs_initial_fmp /\ eom < 2 ** 254) /\
   fmp_variant_room (SOME fmp) C s =
-    ((!eom. max_live_eom C = SOME eom ==> eom <= w2n s.vs_initial_fmp) /\
-     w2n s.vs_initial_fmp <= w2n (fmp : bytes32))
+    (w2n s.vs_initial_fmp <= w2n (fmp : bytes32) /\
+     !eom. max_live_eom C = SOME eom ==>
+       initial_fmp_value (w2n s.vs_initial_fmp) eom <= w2n fmp /\ eom < 2 ** 254)
 End
+
+Theorem fmp_variant_room_raw_eom:
+  fmp_variant_room (SOME fmp) C s /\ max_live_eom C = SOME eom ==>
+  eom <= w2n fmp
+Proof
+  simp[fmp_variant_room_def] >> strip_tac >>
+  `eom <= initial_fmp_value (w2n s.vs_initial_fmp) eom` by
+    (simp[initial_fmp_value_def] >>
+     mp_tac (Q.INST [`n` |-> `MAX eom (w2n s.vs_initial_fmp)`] ceil32_ge) >>
+     simp[MAX_DEF]) >>
+  qpat_x_assum `!n. max_live_eom C = SOME n ==> _` (drule_then assume_tac) >>
+  decide_tac
+QED
+
+Theorem fmp_variant_room_transport:
+  fmp_variant_room (SOME fmp) C target /\
+  max_live_eom C' = max_live_eom C /\
+  target'.vs_initial_fmp = target.vs_initial_fmp /\
+  raw.vs_initial_fmp = fmp ==>
+  fmp_variant_room (SOME fmp) C' target' /\ fmp_variant_room NONE C' raw
+Proof
+  strip_tac >> conj_tac
+  >- fs[fmp_variant_room_def] >>
+  simp[fmp_variant_room_def] >> rpt strip_tac
+  >- metis_tac[fmp_variant_room_raw_eom] >>
+  fs[fmp_variant_room_def]
+QED
 
 (* Choose the input oracle before testing its invariant. Reachability-based
    memory invariants can depend on GAS values. At the lowering boundary the
@@ -778,7 +793,7 @@ End
    unit_fmp_unsealed) and no earlier pass adds one. *)
 Definition fmp_free_ctx_def:
   fmp_free_ctx C <=>
-    EVERY (\fn. fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn)
+    EVERY (\fn. fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn)
       C.ctx_functions
 End
 
@@ -844,6 +859,15 @@ End
 Definition o1_static_inv_def:
   o1_static_inv D C vs <=>
     (?eom. max_live_eom C = SOME eom /\ mem_inv (static_mem_ok eom) C vs /\
+           (!entry out.
+              C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME out ==>
+              (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+              (!stk PG G tn fn inst s bound.
+                 frame_reachable vs C stk PG G tn fn inst s /\
+                 FLOOKUP out.fn_bb_eom
+                   (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+                   SOME bound ==>
+                 access_ok bound G fn inst s)) /\
            ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions /\
                !stk PG G tn fn inst s.
                  frame_reachable vs C stk PG G tn fn inst s ==>

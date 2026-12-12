@@ -83,7 +83,9 @@ Resume store_slots_code_family[dispatch]:
 QED
 
 Resume store_slots_code_family[elements]:
-  rpt gen_tac >> strip_tac >> simp[Once compile_store_slots_def] >>
+  rpt gen_tac >> strip_tac >> simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >>
   rpt (FIRST [irule code_action_bind, irule code_action_ignore_bind] >>
        simp[code_action_emit_inst, code_action_emit_op, code_action_emit_void,
             code_action_return, code_action_fresh_var, code_action_fresh_label,

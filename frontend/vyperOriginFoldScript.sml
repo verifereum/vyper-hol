@@ -43,6 +43,9 @@ Definition origin_fold_value_def[nocompute]:
     pin_fold_expr (TypeBuiltin (BaseT bt) MinValue typ []) /\
   origin_fold_value (TypeBuiltin (BaseT bt) Epsilon typ []) =
     pin_fold_expr (TypeBuiltin (BaseT bt) Epsilon typ []) /\
+  origin_fold_value (IfExp ty c x y) =
+    pin_fold_conditional ty (origin_fold_value c) (origin_fold_value x)
+      (origin_fold_value y) /\
   origin_fold_value e = e /\
   origin_fold_values [] = [] /\
   origin_fold_values (e::es) = origin_fold_value e :: origin_fold_values es

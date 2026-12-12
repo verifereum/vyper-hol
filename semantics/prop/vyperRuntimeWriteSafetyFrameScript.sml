@@ -5,7 +5,7 @@ Ancestors
   vyperInterpreter vyperTypeSystem vyperRuntimeWriteSafety
   vyperMachineFrame vyperCallOutcomeFrame vyperStatePreservation
   vyperImmutablesPreservation vyperScopePreservation vyperCreateFrame
-  vyperStoragePlaceProvenance vyperEvalFrame vyperPlaceFrames
+  vyperStoragePlaceProvenance vyperEvalFrame vyperPlaceFrames vyperSubscriptOverlap
 Libs monadsyntax evalWalkLib
 
 val () = monadsyntax.enable_monad "vyper_evaluation";
@@ -14,6 +14,15 @@ val () = monadsyntax.enable_monad "vyper_evaluation";
    evaluator theorem: mutation leaves need the safe-target induction arm. *)
 val imms_relation = ``\(s:evaluation_state) (t:evaluation_state).
   t.immutables = s.immutables``;
+
+Theorem runtime_imms_storage_backend[local]:
+  state_rel_frame machine_frame (get_storage_backend cx tr)
+Proof
+  rw[state_rel_frame_def] >>
+  Cases_on `get_storage_backend cx tr st` >>
+  drule vyperStorageBackendTheory.get_storage_backend_state >> simp[machine_frame_def]
+QED
+
 val imms_frame_net =
   let
     val rules = [state_rel_frame_bind_guarded, state_rel_frame_try,
@@ -25,7 +34,8 @@ val imms_frame_net =
       machine_frame_next_gas_reading, machine_frame_precompile_call_success,
       machine_frame_handlers, machine_frame_push_function,
       machine_frame_pop_function, machine_frame_unchanged_reads,
-      machine_frame_array_iterator_results, machine_frame_for_index_in_bounds]
+      machine_frame_array_iterator_results, machine_frame_for_index_in_bounds,
+      machine_frame_recheck_target_indices, runtime_imms_storage_backend]
     fun leaf th = (subst [``machine_frame`` |-> imms_relation] (concl th),
       irule state_rel_frame_machine >> conj_tac
       >- simp[machine_frame_def] >> MATCH_ACCEPT_TAC th)
@@ -65,20 +75,123 @@ val IMMS_FORWARD_IH_TAC = evalWalkLib.FORWARD_IH_TAC
 val IMMS_STEP = IMMS_STEP_WITH [];
 val IMMS_INT_STEP = IMMS_STEP_WITH [CHANGED_TAC (simp_tac (srw_ss()) [])];
 val IMMS_CASE = evalWalkLib.EVAL_CASE all_tac IMMS_STEP;
-val IMMS_WRITE =
-  qmatch_goalsub_rename_tac `write_place cx pl value` >>
-  `!sid id path. pl <> ImmutablePlace sid id path` by metis_tac[] >>
-  Cases_on `pl` >> fs[] >> simp[imms_frame_result] >> rpt strip_tac
-  >- metis_tac[write_storage_place_immutables] >>
-  drule write_memory_place_frame >> strip_tac >> gvs[];
+(* The evaluator recurses on references; the public theorem forgets ancestors. *)
+Theorem runtime_imms_reference_bridge[local]:
+  (!st r st'. eval_base_place cx t st = (r,st') ==>
+    st'.immutables = st.immutables /\
+    (!sid id path. r <> INL (PlaceR (ImmutablePlace sid id path)))) <=>
+  (!st r st'. eval_target_reference cx t st = (r,st') ==>
+    st'.immutables = st.immutables /\
+    (!sid id path anc. r <> INL (PlaceR (ImmutablePlace sid id path),anc)))
+Proof
+  iff_tac >> strip_tac >> rpt gen_tac >> strip_tac >> Cases_on `r`
+  >> gvs[eval_base_place_reference_bridge] >> TRY (PairCases_on `x`)
+  >> metis_tac[eval_base_place_reference_bridge, pairTheory.PAIR_EQ, sumTheory.INL_11]
+QED
 
-(* Shared place-constructor exclusion after a safe base-place result. *)
-val IMMS_EXT_PLACE_EXCLUDE =
-  rename1 `!sid id path. pl <> ImmutablePlace sid id path` >>
-  Cases_on `pl` >> fs[] >>
-  fs[extend_place_def, extend_memory_place_def, bind_def,
-     ignore_bind_def, return_def, raise_def, lift_sum_def, AllCaseEqs()] >>
-  gvs[] >> drule extend_storage_place_subregion >> strip_tac >> gvs[];
+Theorem runtime_imms_extend_reference[local]:
+  (!sid id path. pv <> PlaceR (ImmutablePlace sid id path)) /\
+  (do v <- extend_place cx pv sb; return (v,anc) od) st = (r,st') ==>
+  st'.immutables = st.immutables /\
+  (!sid id path a. r <> INL (PlaceR (ImmutablePlace sid id path),a))
+Proof
+  Cases_on `extend_place cx pv sb st` >> rename1 `extend_place cx pv sb st = (out,mid)` >>
+  Cases_on `out` >> simp[bind_def, return_def] >> strip_tac >> gvs[] >>
+  metis_tac[machine_frame_extend_place, state_rel_frame_result, machine_frame_def,
+            extend_place_immutable_root]
+QED
+
+Theorem runtime_imms_get_place[local]:
+  get_place pv st = (INL pl,st') ==> pv = PlaceR pl
+Proof
+  Cases_on `pv` >> simp[get_place_def, return_def, raise_def]
+QED
+
+Theorem runtime_imms_write_place[local]:
+  (!sid id path. p <> ImmutablePlace sid id path) ==>
+  state_rel_frame (\s t. t.immutables = s.immutables) (write_place cx p v)
+Proof
+  Cases_on `p` >> simp[imms_frame_result] >>
+  metis_tac[write_storage_place_immutables, write_memory_place_immutables]
+QED
+
+val IMMS_WRITE = irule runtime_imms_write_place >> metis_tac[];
+
+Theorem runtime_imms_append_place[local]:
+  (!sid id path. p <> ImmutablePlace sid id path) ==>
+  state_rel_frame (\s t. t.immutables = s.immutables) (append_place cx p v)
+Proof
+  Cases_on `p` >> simp[]
+  >- (simp[imms_frame_result] >> metis_tac[append_storage_place_scopes_immutables]) >>
+  simp[append_place_def] >> rpt IMMS_STEP >> irule runtime_imms_write_place >> simp[]
+QED
+
+Theorem runtime_imms_extend_storage_array[local]:
+  state_rel_frame (\s t. t.immutables = s.immutables)
+    (extend_storage_array cx tr slot tv vs)
+Proof
+  simp[imms_frame_result] >> qid_spec_tac `slot` >> Induct_on `vs`
+  >- simp[extend_storage_array_def, return_def] >>
+  rpt gen_tac >> rename1 `extend_storage_array cx tr slot tv (v::vs) st` >>
+  Cases_on `write_storage_slot cx tr slot tv v st` >>
+  rename1 `write_storage_slot cx tr slot tv v st = (answer,mid)` >>
+  `mid.immutables = st.immutables` by metis_tac[write_storage_slot_immutables] >>
+  Cases_on `answer` >> simp[extend_storage_array_def, oneTheory.one] >> metis_tac[]
+QED
+
+Theorem runtime_imms_write_storage_slot[local]:
+  state_rel_frame (\s t. t.immutables = s.immutables) (write_storage_slot cx tr slot tv v)
+Proof
+  simp[imms_frame_result] >> metis_tac[write_storage_slot_immutables]
+QED
+
+Theorem runtime_imms_extend_array_place[local]:
+  (!sid id path. p <> ImmutablePlace sid id path) ==>
+  state_rel_frame (\s t. t.immutables = s.immutables) (extend_array_place cx p v)
+Proof
+  map_every qid_spec_tac [`v`, `p`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  rpt (FIRST [IMMS_STEP, MATCH_ACCEPT_TAC runtime_imms_extend_storage_array,
+              MATCH_ACCEPT_TAC runtime_imms_write_storage_slot,
+              (irule runtime_imms_write_place >> simp[]), CASE_TAC])
+QED
+
+(* Both array mutations consume the same captured place after RHS evaluation
+   and the ancestor recheck. The guarded binds retain its provenance. *)
+Theorem runtime_imms_array_mutation[local]:
+  (!st r st'. eval_target_reference cx t st = (r,st') ==>
+    st'.immutables = st.immutables /\
+    (!sid id path anc. r <> INL (PlaceR (ImmutablePlace sid id path),anc))) /\
+  (!st pv anc st' s p s'.
+    eval_target_reference cx t st = (INL (pv,anc),st') /\ get_place pv s = (INL p,s') ==>
+    state_rel_frame (\s t. t.immutables = s.immutables) (eval_expr cx e)) /\
+  (!p v. (!sid id path. p <> ImmutablePlace sid id path) ==>
+    state_rel_frame (\s t. t.immutables = s.immutables) (mutate p v)) ==>
+  state_rel_frame (\s t. t.immutables = s.immutables) (do
+    (pv,anc) <- eval_target_reference cx t;
+    p <- get_place pv;
+    tv <- eval_expr cx e;
+    v <- read_result cx tv;
+    (if target_argument_rechecks cx t e then recheck_target_indices cx anc else return ());
+    mutate p v
+  od)
+Proof
+  strip_tac >>
+  `state_rel_frame (\s t. t.immutables = s.immutables) (eval_target_reference cx t)` by
+    (simp[imms_frame_result] >> metis_tac[]) >>
+  Cases_on `target_argument_rechecks cx t e` >> simp[] >>
+  rpt IMMS_STEP >> fs[] >>
+  drule runtime_imms_get_place >> strip_tac >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+fun IMMS_ARRAY_STMT suffix =
+  strip_tac >> simp[stmt_writes_ok_def] >> strip_tac >>
+  PURE_REWRITE_TAC[GSYM imms_frame_result] >>
+  simp_tac bool_ss [Once evaluate_def] >>
+  irule runtime_imms_array_mutation >> fs[] >>
+  rpt conj_tac >> simp[suffix] >> simp[imms_frame_result] >> metis_tac[];
 
 Theorem runtime_writes_frame_mutual:
   (!cx s. ~cx.in_deploy /\ runtime_write_roots_resolve cx R /\
@@ -127,50 +240,25 @@ Theorem runtime_writes_frame_mutual:
      EVERY (atarget_writes_ok (runtime_write_root R)) gs ==>
      !st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==> st'.immutables = st.immutables)
 Proof
+  pure_rewrite_tac[runtime_imms_reference_bridge] >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> rpt gen_tac
-  >~ [`eval_base_place cx (TopLevelNameTarget _)`]
-  >- (simp[runtime_write_root_def, expr_writes_ok_def] >>
-      rpt gen_tac >> strip_tac >> rpt gen_tac >>
-      simp[Once evaluate_def] >> strip_tac >> conj_tac
-      >- metis_tac[lookup_global_immutables] >>
-      fs[runtime_write_roots_resolve_def] >>
-      first_x_assum drule >> strip_tac >>
-      qpat_x_assum `lookup_global _ _ _ _ = _` mp_tac >>
-      simp[lookup_global_def, bind_def, lift_option_type_def, return_def,
-           raise_def] >>
-      Cases_on `decl` >> rename1 `(di,nm)` >> Cases_on `di` >>
-      simp[bind_def, ignore_bind_def, return_def, raise_def,
-           record_storage_event_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[])
-  >~ [`eval_base_place cx (NameTarget _)`]
+  >~ [`eval_target_reference cx (TopLevelNameTarget _)`]
+  >- suspend "global_reference"
+  >~ [`eval_target_reference cx (NameTarget _)`]
   >- (simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def, type_check_def,
            assert_def, check_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[])
-  >~ [`eval_base_place cx (AttributeTarget _ _)`]
-  >- (strip_tac >> simp[runtime_write_root_def, expr_writes_ok_def] >>
-      strip_tac >> fs[] >> rpt gen_tac >>
-      simp[Once evaluate_def] >>
-      Cases_on `eval_base_place cx t st` >>
-      rename1 `eval_base_place cx t st = (answer,mid)` >>
-      first_x_assum drule >> strip_tac >>
-      Cases_on `answer` >>
-      simp[bind_def, raise_def] >> strip_tac >> gvs[] >>
-      conj_tac
-      >- (fs[machine_frame_def, state_rel_frame_result] >>
-          metis_tac[machine_frame_extend_place, state_rel_frame_result,
-                    machine_frame_def]) >>
-      rename1 `eval_base_place _ _ _ = (INL operand,_)` >>
-      Cases_on `operand` >> fs[] >>
-      fs[extend_place_def, bind_def, ignore_bind_def, return_def,
-         raise_def, AllCaseEqs()] >>
-      IMMS_EXT_PLACE_EXCLUDE)
+  >~ [`eval_target_reference cx (AttributeTarget _ _)`]
+  >- suspend "attribute_reference"
   >~ [`eval_stmt cx (Return (SOME _))`]
   >- (strip_tac >> simp[stmt_writes_ok_def] >> strip_tac >>
       PURE_REWRITE_TAC[GSYM imms_frame_result] >> IMMS_CASE)
-  >~ [`eval_base_place cx (SubscriptTarget _ _)`]
+  >~ [`eval_target_reference cx (SubscriptTarget _ _)`]
   >- suspend "subscript_target"
   >~ [`eval_stmt cx (Append _ _)`]
-  >- suspend "append"
+  >- IMMS_ARRAY_STMT runtime_imms_append_place
+  >~ [`eval_stmt cx (Extend _ _)`]
+  >- IMMS_ARRAY_STMT runtime_imms_extend_array_place
   >> PURE_REWRITE_TAC[GSYM imms_frame_result,
        stmt_writes_ok_def, expr_writes_ok_def, atarget_writes_ok_def,
        runtime_write_root_def, EVERY_DEF] >>
@@ -373,63 +461,78 @@ Proof
         (fn th => POP_ASSUM_LIST (K all_tac) >> assume_tac th) >>
       rpt IMMS_INT_STEP >> simp[imms_frame_result] >>
       metis_tac[release_nonreentrant_lock_immutables])
-  >>~- ([`eval_target_place cx t st = (res,st')`],
-    fs[] >>
-    qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-    simp_tac bool_ss [Once evaluate_def] >>
-    Cases_on `eval_base_place cx t st` >>
-    rename1 `eval_base_place cx t st = (answer,mid)` >>
-    first_x_assum drule >> strip_tac >>
-    Cases_on `answer` >>
-    simp[bind_def, raise_def, get_place_def, return_def, AllCaseEqs()] >>
-    rpt strip_tac >> gvs[] >>
-    rename1 `get_place operand mid = _` >> Cases_on `operand` >>
-    gvs[get_place_def, return_def, raise_def])
+  >>~- ([`eval_target_place cx t st = (res,st')`], suspend "target_place")
   >~ [`assign_tuple_target_list cx (_::_) []`] >- IMMS_CASE
+QED
+
+Resume runtime_writes_frame_mutual[global_reference]:
+  simp[runtime_write_root_def, expr_writes_ok_def] >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  simp[Once evaluate_def] >>
+  Cases_on `lookup_global cx src id st` >>
+  rename1 `lookup_global cx src id st = (answer,mid)` >>
+  Cases_on `answer` >> simp[bind_def, return_def] >> strip_tac >> gvs[]
+  >- (conj_tac >- metis_tac[lookup_global_immutables] >>
+      fs[runtime_write_roots_resolve_def] >>
+      first_x_assum drule >> strip_tac >>
+      qpat_x_assum `lookup_global _ _ _ _ = _` mp_tac >>
+      simp[lookup_global_def, bind_def, lift_option_type_def, return_def, raise_def] >>
+      PairCases_on `decl` >> Cases_on `decl0` >>
+      simp[bind_def, ignore_bind_def, return_def, raise_def,
+           record_storage_event_def, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[]) >>
+  metis_tac[lookup_global_immutables]
+QED
+
+Resume runtime_writes_frame_mutual[attribute_reference]:
+  strip_tac >> simp[runtime_write_root_def, expr_writes_ok_def] >>
+  strip_tac >> fs[] >> rpt gen_tac >> simp[Once evaluate_def] >>
+  Cases_on `eval_target_reference cx t st` >>
+  rename1 `eval_target_reference cx t st = (answer,mid)` >>
+  first_x_assum drule >> strip_tac >>
+  Cases_on `answer` >> simp[bind_def] >> strip_tac >> gvs[] >>
+  rename1 `eval_target_reference _ _ _ = (INL ref,_)` >>
+  PairCases_on `ref` >> gvs[] >>
+  drule_at Any runtime_imms_extend_reference >> simp[]
 QED
 
 Resume runtime_writes_frame_mutual[subscript_target]:
   strip_tac >> simp[runtime_write_root_def, expr_writes_ok_def] >>
   strip_tac >> fs[] >> rpt gen_tac >> simp[Once evaluate_def] >>
-  Cases_on `eval_base_place cx t st` >>
-  rename1 `eval_base_place cx t st = (answer,mid)` >>
-  Cases_on `answer` >> simp[bind_def, raise_def] >> rpt strip_tac >> fs[] >>
-  qpat_x_assum `!st res st'. eval_base_place _ _ _ = _ ==> _` drule >>
-  strip_tac >> first_x_assum drule >> strip_tac >>
+  Cases_on `eval_target_reference cx t st` >>
+  rename1 `eval_target_reference cx t st = (answer,mid)` >>
+  `mid.immutables = st.immutables` by metis_tac[] >>
+  reverse (Cases_on `answer`) >> simp[bind_def]
+  >- (strip_tac >> gvs[]) >>
+  rename1 `eval_target_reference _ _ _ = (INL ref,_)` >>
+  PairCases_on `ref` >> gvs[] >>
+  `!sid id path. ref0 <> PlaceR (ImmutablePlace sid id path)` by metis_tac[] >>
   Cases_on `eval_expr cx e mid` >>
-  rename1 `eval_expr cx e mid = (ea,emid)` >>
-  qpat_x_assum `!st res st'. eval_expr _ _ _ = _ ==> _` drule >>
-  strip_tac >> Cases_on `ea` >> gvs[] >>
-  rename1 `eval_expr cx e mid = (INL expr_value,emid)` >>
-  Cases_on `read_result cx expr_value emid` >>
-  rename1 `read_result cx _ emid = (ra,rmid)` >>
+  rename1 `eval_expr cx e mid = (er,emid)` >>
+  `emid.immutables = mid.immutables` by metis_tac[] >>
+  reverse (Cases_on `er`) >> simp[Once bind_def]
+  >- (strip_tac >> gvs[]) >>
+  rename1 `eval_expr cx e mid = (INL operand,_)` >>
+  Cases_on `read_result cx operand emid` >>
+  rename1 `read_result cx operand emid = (rr,rmid)` >>
   `rmid.immutables = emid.immutables` by
     metis_tac[machine_frame_read_result, state_rel_frame_result, machine_frame_def] >>
-  Cases_on `ra` >> gvs[]
-  >~ [`st'.immutables = st.immutables`]
-  >- metis_tac[machine_frame_extend_place, state_rel_frame_result, machine_frame_def] >>
-  rename1 `eval_base_place _ _ _ = (INL operand,_)` >>
-  Cases_on `operand` >> fs[] >>
-  fs[extend_place_def, bind_def, ignore_bind_def, return_def,
-     raise_def, AllCaseEqs()]
-  >~ [`eval_base_place _ _ _ = (INL (HashMapRef _ _ _ value_ty),_)`]
-  >- (Cases_on `value_ty` >>
-      gvs[bind_def, ignore_bind_def, return_def, raise_def,
-          lift_option_type_def, record_storage_event_def, AllCaseEqs()]) >>
-  IMMS_EXT_PLACE_EXCLUDE
+  reverse (Cases_on `rr`) >> simp[Once bind_def, LET_THM] >> strip_tac >> gvs[] >>
+  drule_at Any runtime_imms_extend_reference >> simp[]
 QED
 
-Resume runtime_writes_frame_mutual[append]:
-  strip_tac >> simp[stmt_writes_ok_def] >> strip_tac >>
-  PURE_REWRITE_TAC[GSYM imms_frame_result] >> IMMS_CASE
-  >- (simp[imms_frame_result] >> metis_tac[]) >>
-  qmatch_goalsub_rename_tac `append_place cx pl value` >>
-  `!sid id path. pl <> ImmutablePlace sid id path` by metis_tac[] >>
-  Cases_on `pl` >> fs[]
-  >- (simp[imms_frame_result] >> metis_tac[append_storage_place_scopes_immutables]) >>
-  simp[append_place_def] >> rpt IMMS_STEP >>
-  simp[imms_frame_result] >> rpt strip_tac >>
-  drule write_memory_place_frame >> strip_tac >> gvs[]
+Resume runtime_writes_frame_mutual[target_place]:
+  markerLib.RESUME_TAC >> fs[] >>
+  qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
+  simp_tac bool_ss [Once evaluate_def] >>
+  Cases_on `eval_target_reference cx t st` >>
+  rename1 `eval_target_reference cx t st = (answer,mid)` >>
+  first_x_assum drule >> strip_tac >>
+  Cases_on `answer` >> simp[bind_def] >> strip_tac >> gvs[] >>
+  rename1 `eval_target_reference _ _ _ = (INL ref,_)` >>
+  PairCases_on `ref` >> gvs[] >>
+  metis_tac[runtime_imms_get_place, machine_frame_get_place,
+            state_rel_frame_result, machine_frame_def]
 QED
 
 Finalise runtime_writes_frame_mutual

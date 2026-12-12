@@ -2,7 +2,7 @@
 Theory runtimePeakMemoryProof
 Ancestors
   runtimeDynamicPeakMemory runtimePeakMemoryCode loweringBudgetDallocaWindows
-  loweringBudgetCreateCopy loweringBudgetAccountCodes e2eDefs
+  loweringBudgetCreateCopy loweringBudgetAccountCodes loweringRuntimeBudgetShape e2eDefs
   loweringBudgetRecorderOutcomes loweringCallBudgetHistory contextCodegenRel
   contextRawReachable vyperLoweringCorrect compileVyper vyperCompiler unitTransformDefs
   venomExecProofs o1LowerDloadRunnerBoundary
@@ -17,6 +17,8 @@ Theorem raw_dynamic_peak_memory_from_windows:
   LENGTH vs0.vs_outcomes < 2 ** 64 /\
   outcomes_accounts_typed (SOME vs0.vs_outcomes) /\
   LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> SETFMP) /\
   (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
     i.inst_opcode = DALLOCA ==>
       raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s) ==>
@@ -49,6 +51,9 @@ Proof
        imp_res_tac account_codes_enters_block >> fs[]) >>
     `entered.vs_call_ctx = vs0.vs_call_ctx` by
       (drule ld_enters_block_call_ctx >> simp[]) >>
+    `EVERY (\e. ~lower_event_sets_fmp e) h` by
+      (drule lower_budget_path_no_setfmp >> simp[] >>
+       disch_then irule >> first_assum ACCEPT_TAC) >>
     mp_tac (Q.INST [`root` |-> `<| bp_stack := []; bp_params := [];
       bp_prov := FEMPTY; bp_taint := entry_taint; bp_fn := entry;
       bp_state := entered |>`, `lo` |-> `cp_fmp`,
@@ -66,10 +71,9 @@ Theorem raw_headroom_from_dalloca_windows:
   LENGTH vi.vs_outcomes < 2 ** 64 /\
   outcomes_accounts_typed (SOME vi.vs_outcomes) /\
   LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
-    i.inst_opcode = DALLOCA ==>
-      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s) ==>
+  (!fn. MEM fn ctx.ctx_functions ==>
+    function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+      create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k) fn) ==>
   !fn i s. raw_reachable vi ctx fn i s ==> dalloca_fmp_headroom i s
 Proof
   strip_tac >>
@@ -87,6 +91,15 @@ Proof
         imp_res_tac account_codes_enters_block >> fs[]) >>
      `entered.vs_call_ctx = vi.vs_call_ctx` by
        (drule ld_enters_block_call_ctx >> simp[]) >>
+     `!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
+        i.inst_opcode = DALLOCA ==>
+        raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
+        create_blueprint_dalloca_window fn i s \/ extend_dalloca_window fn i s` by
+       metis_tac[active_inst_dalloca_regions] >>
+     `!fn bk r. MEM fn ctx.ctx_functions /\ MEM bk fn.fn_blocks /\
+        r < LENGTH bk.bb_instructions /\ (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+        ?b0 a mids. extend_restore_ok fn.fn_blocks b0 a mids bk r` by
+       fs[function_dalloca_windows_def] >>
      mp_tac (Q.INST [`root` |-> `<| bp_stack := []; bp_params := [];
        bp_prov := FEMPTY; bp_taint := entry_taint; bp_fn := entry;
        bp_state := entered |>`, `lo` |-> `w2n vi.vs_initial_fmp`,

@@ -358,6 +358,36 @@ Proof
   >> metis_tac[]
 QED
 
+Theorem context_reads_local:
+  !cp inst vs r alloc. source_memory_reads_disjoint cp inst vs /\ MEM r cp.cp_regions /\
+  r.sr_spill_base <= alloc.sa_spill_base /\
+  alloc.sa_next_offset <= r.sr_spill_end ==>
+  EVERY (\(off,len). len = 0 \/ off + len <= alloc.sa_spill_base \/
+                       alloc.sa_next_offset <= off \/
+                       alloc.sa_next_offset <= alloc.sa_spill_base)
+    (source_memory_read_ranges inst vs)
+Proof
+  rpt gen_tac >> simp[source_memory_reads_disjoint_def, listTheory.EVERY_MEM] >> rpt strip_tac >>
+  rename1 `MEM rng (source_memory_read_ranges inst vs)` >>
+  PairCases_on `rng` >> simp[] >>
+  qpat_x_assum `!e. MEM e _ ==> _` drule >> simp[] >>
+  strip_tac >> gvs[] >> first_x_assum drule >> decide_tac
+QED
+
+Theorem context_writes_local:
+  !cp inst vs r alloc. context_source_memory_writes_disjoint cp inst vs /\ MEM r cp.cp_regions /\
+  r.sr_spill_base <= alloc.sa_spill_base /\
+  alloc.sa_next_offset <= r.sr_spill_end ==>
+  source_memory_writes_disjoint alloc inst vs
+Proof
+  rpt gen_tac >> simp[context_source_memory_writes_disjoint_def,
+       source_memory_writes_disjoint_def, listTheory.EVERY_MEM] >> rpt strip_tac >>
+  rename1 `MEM rng (source_memory_write_ranges inst vs)` >>
+  PairCases_on `rng` >> simp[] >>
+  qpat_x_assum `!e. MEM e _ ==> _` drule >> simp[] >>
+  strip_tac >> gvs[] >> first_x_assum drule >> decide_tac
+QED
+
 Theorem context_source_memory_writes_disjoint_local:
   MEM r cp.cp_regions /\
   context_source_memory_writes_disjoint cp inst vs ==>

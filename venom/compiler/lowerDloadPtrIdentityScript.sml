@@ -22,7 +22,8 @@ Theorem identity_operand_clean[local]:
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   gvs[MEM, ptr_use_ok_def, is_pointer_preserving_op_def,
     mem_read_ops_def, mem_write_ops_def, taint_ok_def] >>
   Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]

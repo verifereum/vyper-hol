@@ -3,7 +3,7 @@
  * and replacement for superseded 4a5e29ca03:lowering/proofs/deployDallocaBoundScript.sml:
  *   - D1 (lower_vyper_deploy_unit_dynamic_peak_memory_bound) drops the circular
  *     memory-erased gas_origin_path F / marks / tail premise and uses the
- *     non-vacuous blueprint-free gate on Deploy/Internal declarations covering
+ *     Extend-free and blueprint-free gates on Deploy/Internal declarations covering
  *     the Venom-bounded DALLOCA forms (raw_call forwarding msg.data and
  *     create_copy_of).
  *   - D2 (lower_vyper_deploy_unit_memory_ptr_dynamic_companion) is unchanged.
@@ -13,6 +13,7 @@
 Theory deployPeakMemoryHeaders
 Ancestors
   ctorDeployDefs e2eDeployDefs immSectionDead
+  loweringShapeProps
   fmpLowerSequenceExec venomLayout
   exprSimHypsDefs compileEnv fragExec fragGasPath
   compileVyper vyperCompiler e2eDefs
@@ -32,7 +33,7 @@ val _ = Parse.hide "tops";
  *
  * Whole-run dynamic FMP and DALLOCA no-wrap bound on the deployment unit dunit
  * produced by deploy_phases / lower_vyper_deploy_unit for contracts without
- * CreateFromBlueprint in Deploy/Internal functions, without the circular
+ * Extend or CreateFromBlueprint in Deploy/Internal functions, without the circular
  * gas_origin_path F premise and without vacuity under today's pre-P13
  * supported_program / supported_program_deploy.
  *)
@@ -58,6 +59,9 @@ val lower_vyper_deploy_unit_dynamic_peak_memory_bound_quote : term = “
                   (CreateTarget (CreateFromBlueprint raw) salted rof order)
                   es d)
          d0) dflts) /\
+    (!vis mut nr rr name args dflts ret body.
+       MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
+       (vis = Deploy \/ vis = Internal) ==> ~EXISTS stmt_has_extend body) /\
     vs = deploy_entry_state prog cplan tops es /\
     vs.vs_initial_fmp = n2w cp_fmp /\
     vs.vs_fmp = n2w cp_fmp /\

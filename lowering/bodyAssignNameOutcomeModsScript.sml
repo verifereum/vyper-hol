@@ -78,9 +78,8 @@ Resume assign_local_memory_full_outcome_mods[continue]:
     metis_tac[find_containing_scope_lookup] >>
   `!tail. eval_target_place cx (NameTarget id) (mid with gas_obs := tail) =
     (INL (MemoryPlace id []),mid with gas_obs := tail)` by
-    (gen_tac >> simp[Once evaluate_def,bind_def] >>
-     simp[Once evaluate_def,bind_def,ignore_bind_def,get_scopes_def,
-       type_check_def,assert_def,return_def,get_place_def]) >>
+    (simp[eval_target_place_eq, eval_base_place_eqs, bind_def, ignore_bind_def,
+          get_scopes_def, type_check_def, assert_def, return_def, get_place_def]) >>
   qpat_x_assum `!marks v mid Gi ti u. _`
     (qspecl_then [`marks`,`v`,`mid`,`Gi`,`ti`,`u`] mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>

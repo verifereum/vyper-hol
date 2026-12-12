@@ -1,10 +1,22 @@
 Theory venomPassDispatcherProps
 Ancestors
-  venomPassDispatcher
+  venomPassDispatcher fmpRestoreErase fmpRestoreEraseProps
   makeSsaCurrentProps cfgNormSupplyProofs singleUseExpansionSupplyProofs
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
-  dretDesugarProofs dftStructural
+  dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
+
+Theorem strip_dalloca_restores_scan[local]:
+  fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
+Proof
+  simp[fcgDefsTheory.fcg_scan_function_def, strip_dalloca_restores_insts] >>
+  Q.SPEC_TAC (`fn_insts fn`, `insts`) >>
+  Induct >> simp[fcgDefsTheory.get_invoke_targets_def] >> strip_tac >>
+  Cases_on `h.inst_opcode = SETFMP` >>
+  simp[fcgDefsTheory.get_invoke_targets_def] >>
+  Cases_on `h.inst_opcode = INVOKE` >>
+  simp[CaseEq "list", CaseEq "operand"]
+QED
 
 Theorem fn_identity_metadata_eq_call_abi[local]:
   fn_identity_metadata_eq after before ==>
@@ -74,6 +86,7 @@ Proof
   imp_res_tac dft_fn_metadata >>
   imp_res_tac cfg_norm_function_supply_metadata >>
   imp_res_tac dret_desugar_function_metadata >>
+  imp_res_tac fmp_lower_function_with_restores_strip >>
   imp_res_tac fmp_lower_function_preserves_nonfmp_metadata >>
   imp_res_tac fmp_lower_function_success_has_signature >>
   imp_res_tac lower_dload_function_supply_metadata >>
@@ -81,6 +94,7 @@ Proof
   imp_res_tac simplify_cfg_fn_with_labels_metadata >>
   imp_res_tac sue_expand_function_supply_structural >>
   gvs[dft_fn_metadata, fn_identity_metadata_eq_call_abi,
+      strip_dalloca_restores_def,
       venomInstTheory.fn_identity_metadata_eq_def,
       venomInstTheory.fn_static_input_eq_def,
       venomInstTheory.fn_static_layout_eq_def,
@@ -114,12 +128,13 @@ Proof
   imp_res_tac cfg_norm_function_supply_invoke_labels_subset >>
   imp_res_tac dft_fn_invoke_subset >>
   imp_res_tac dret_desugar_function_invoke_targets >>
+  imp_res_tac fmp_lower_function_with_restores_strip >>
   imp_res_tac fmp_lower_function_invoke_targets_subset >>
   imp_res_tac lower_dload_function_supply_invoke_targets >>
   imp_res_tac make_ssa_current_fn_invoke_targets_subset >>
   imp_res_tac simplify_cfg_fn_with_labels_invoke_subset >>
   imp_res_tac sue_expand_function_supply_structural >>
-  gvs[dft_fn_invoke_subset,
+  gvs[dft_fn_invoke_subset, strip_dalloca_restores_scan,
       simplify_cfg_fn_with_labels_invoke_subset,
       simplify_cfg_invoke_subset_def,
       simplify_cfg_fn_invoke_labels_def,

@@ -19,7 +19,7 @@ Theorem focus_static_replay_exit_for:
      ~MEM (Label "runtime_begin") inst.inst_operands) /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   (fin = asm_opt_finalizer ==>
      (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                 ~MEM (Label "code_end") inst.inst_operands) /\
@@ -90,10 +90,6 @@ Proof
        PURE_REWRITE_TAC [eq] >> assume_tac th
     end))
     [`Abbrev (rds = _)`, `Abbrev (v7 = _)`, `vi = _`] >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0` by
-    (simp[fmp_variant_room_def] >>
-     qspecl_then [`out.po_unit.cu_context`, `cpl`, `vs0`] mp_tac
-       generate_context_plan_eom_room >> simp[]) >>
   `LENGTH o1_fn_passes = 9` by simp[o1_fn_passes_def] >>
   qpat_assum `!k. k <= 9 ==> _`
     (map_every assume_tac o CONJUNCTS o

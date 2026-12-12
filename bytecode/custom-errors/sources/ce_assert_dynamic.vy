@@ -4,4 +4,4 @@ error Msg:
 
 @external
 def check(x: uint256):
-    assert x != 3, Msg("bad value", x)
+    assert x != 3, Msg(text="bad value", n=x)

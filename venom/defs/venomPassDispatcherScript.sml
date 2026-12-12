@@ -11,7 +11,7 @@ Ancestors
   venomPassSchedule fcgDefs lowerDloadDefs irSupply
   makeSsaDefs singleUseExpansionDefs cfgNormDefs
   simplifyCfgDefs dftDefs dretDesugarDefs
-  concretizeMemLocDefs fmpLowerDefs
+  concretizeMemLocDefs fmpLowerDefs fmpRestoreErase
 Datatype:
   fn_pass_output = <|
     fpo_function : ir_function;
@@ -161,6 +161,30 @@ Definition introduces_no_invoke_edges_def:
       (MAP FST (fcg_scan_function after))
 End
 
+Definition fmp_lower_function_with_restores_def:
+  fmp_lower_function_with_restores ctx s fn =
+    let analysis_ctx = strip_ctx_dalloca_restores ctx in
+    case analyze_fmp_context analysis_ctx of
+      NONE => NONE
+    | SOME infos =>
+        let erased = erase_dalloca_restores infos fn in
+        if erased = strip_dalloca_restores fn
+        then fmp_lower_function_with_info infos analysis_ctx s erased
+        else NONE
+End
+
+Theorem fmp_lower_function_with_restores_strip:
+  fmp_lower_function_with_restores ctx s fn = SOME result ==>
+  fmp_lower_function (strip_ctx_dalloca_restores ctx) s
+    (strip_dalloca_restores fn) = SOME result /\
+  (!infos. analyze_fmp_context (strip_ctx_dalloca_restores ctx) = SOME infos ==>
+     erase_dalloca_restores infos fn = strip_dalloca_restores fn)
+Proof
+  simp[fmp_lower_function_with_restores_def, fmpLowerDefsTheory.fmp_lower_function_def] >>
+  Cases_on `analyze_fmp_context (strip_ctx_dalloca_restores ctx)` >> simp[] >>
+  IF_CASES_TAC >> simp[]
+QED
+
 Definition execute_configured_fn_pass_def:
   execute_configured_fn_pass rpolicy (CFP_Simple tag) unit s fn =
     case tag of
@@ -194,7 +218,7 @@ Definition execute_configured_fn_pass_def:
                                   fpo_data_relabels := [];
                                   fpo_supply := s' |>)
     | VP_FmpLowering =>
-        (case fmp_lower_function unit.cu_context s fn of
+        (case fmp_lower_function_with_restores unit.cu_context s fn of
            NONE => NONE
          | SOME (fn',s') => SOME <| fpo_function := fn';
                                   fpo_label_map := [];
@@ -284,7 +308,7 @@ QED
 Theorem execute_configured_fn_pass_fmp[simp]:
   execute_configured_fn_pass rpolicy
     (CFP_Simple VP_FmpLowering) unit s fn =
-  case fmp_lower_function unit.cu_context s fn of
+  case fmp_lower_function_with_restores unit.cu_context s fn of
     NONE => NONE
   | SOME (fn',s') => SOME <| fpo_function := fn'; fpo_label_map := [];
                              fpo_data_relabels := [];

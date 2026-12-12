@@ -3,7 +3,7 @@ Ancestors
   constSubstStmts constSubstCorrect constSubstMods constSubst vyperTypeContract
   vyperTypeSystem vyperInterpreter vyperState vyperAST vyperSubscriptOverlap
   vyperTypeCallGraph vyperTypeExprResult vyperContext vyperCreate
-  linkedReplayElements linkedReplayOverlap linkedReplaySpine linkedReplaySubscript
+  linkedReplayElements linkedReplayOverlap linkedReplaySubscript
   linkedReplayBuiltin linkedReplayCall linkedReplayWrite linkedReplayControl
   linkedReplayReason vyperTypeEvalCaseProofs vyperTypeEnvExtension
   vyperCallOutcomeFrame vyperTypeContractStaticMaps list finite_map alist pair
@@ -11,6 +11,7 @@ Ancestors
 Theorem const_subst_eval_stmts_mods:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   ALL_DISTINCT (MAP FST mods) /\ env.type_defs = get_tenv cx /\
+  (!k r. ALOOKUP E k = SOME r ==> ALOOKUP (consts_env_mods mods) k = SOME r) /\
   (!addr src id tv root. MEM (addr,src,id,tv,root) roots ==>
     checked_frame_context cx mods art src id env) /\
   (!src id r. ALOOKUP E (src,id) = SOME r ==>
@@ -46,6 +47,7 @@ Proof
   qabbrev_tac `B = \shadow t.
     IS_SOME (type_place_target shadow t) ==>
     !s. const_cells_agree roots s ==>
+      eval_target_reference cx t s = eval_target_reference cx (subst_consts_btarget_mods E t) s /\
       eval_base_place cx t s = eval_base_place cx (subst_consts_btarget_mods E t) s /\
       eval_target_place cx t s = eval_target_place cx (subst_consts_btarget_mods E t) s` >>
   `!fs. MAP FST (subst_consts_fields_mods E fs) = MAP FST fs /\
@@ -55,6 +57,10 @@ Proof
   `!src id r. ALOOKUP E (src,id) = SOME r ==>
      declared_constant mods src id /\ constant_expr mods r /\
      vyperSubscriptOverlap$accesses_expr r = []` by metis_tac[] >>
+  `!bt e. target_argument_rechecks cx (subst_consts_btarget_mods E bt) (subst_consts_expr_mods E e) =
+          target_argument_rechecks cx bt e` by
+    (rpt gen_tac >> irule linked_replay_target_argument_rechecks >>
+     qexists_tac `mods` >> simp[] >> metis_tac[]) >>
   `!shadow. ok shadow ==>
     !src id r. ALOOKUP E (src,id) = SOME r ==>
        declared_constant mods src id /\ constant_expr mods r /\
@@ -144,16 +150,13 @@ Proof
                eval_expr cx a s = (INL p,t) ==>
                (?v. p = Value v) \/ (?v. const_result_at roots cx (expr_type a) p v)` by
               (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-               `expr_type (subst_consts_expr_mods E a) = expr_type a` by
-                 (qpat_assum `!e. _ ==> expr_type _ = _` (qspec_then `a` irule) >>
-                  first_assum ACCEPT_TAC) >>
-               `base_through_dynarray a <> base_through_dynarray (subst_consts_expr_mods E a)` by
-                 (irule linked_replay_guard_spine >> reverse conj_tac >- first_assum ACCEPT_TAC >>
-                  qexistsl [`d`,`cx`,`mods`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-               irule linked_replay_changed_spine >> conj_tac
-               >- (qpat_assum `eval_expr cx a s = _` (irule_at Any) >> first_assum ACCEPT_TAC) >>
-               qexistsl [`E`,`art`,`shadow`,`mods`] >> rpt conj_tac >>
-               (first_assum ACCEPT_TAC ORELSE asm "entries" ACCEPT_TAC)) >>
+               `subscript_reads_base cx a d =
+                  subscript_reads_base cx (subst_consts_expr_mods E a)
+                    (subst_consts_expr_mods E d)` by
+                 (irule linked_replay_subscript_guard >> conj_tac
+                  >- (qexists `mods` >> asm_rewrite_tac[]) >>
+                  qexists `shadow` >> asm_rewrite_tac[]) >>
+               gvs[]) >>
             match_mp_tac linked_replay_subscript_case >>
             qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>
             rpt conj_tac >> first_assum ACCEPT_TAC)
@@ -187,29 +190,34 @@ Proof
         >~ [`x (Pop ty tgt)`]
         >- (gvs[Abbr `x`, Abbr `X`, Abbr `b`, Abbr `B`] >>
             simp[frame_place_expr_other, Once well_typed_expr_def] >> rpt strip_tac >>
-            simp_tac bool_ss [subst_consts_expr_mods_def, Ntimes evaluate_def 2, expr_type_def] >>
-            simp_tac bool_ss [Ntimes evaluate_def 3] >>
-            irule const_computations_related_prefix >> reverse conj_tac
-            >- (gvs[const_computations_related_eq] >> simp[bind_def]) >>
-            rpt strip_tac >> irule const_computations_related_refl >> simp[const_results_related_def])
+            `!bt. eval_expr cx (Pop ty bt) =
+                 bind (eval_target_place cx bt) (pop_place cx)` by
+              simp[Once evaluate_def, SF ETA_ss] >>
+            simp_tac bool_ss [subst_consts_expr_mods_def, expr_type_def] >> simp[] >>
+            irule const_computations_related_prefix >>
+            gvs[const_computations_related_eq, const_computations_related_refl,
+                const_results_related_def])
         >~ [`x (Call ty ct es d)`]
         >- (gvs[Abbr `x`, Abbr `X`] >> match_mp_tac linked_replay_call_case >>
             qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>
             rpt conj_tac >> first_assum ACCEPT_TAC)
         >~ [`b (SubscriptTarget tgt e)`]
         >- (gvs[Abbr `x`, Abbr `X`, Abbr `b`, Abbr `B`] >>
-            simp[Once well_typed_expr_def] >> disch_tac >> gen_tac >> strip_tac >>
-            `well_typed_expr shadow e /\ IS_SOME (type_place_target shadow tgt)` by
-              (Cases_on `well_typed_expr shadow e` >> Cases_on `type_place_target shadow tgt` >> gvs[]) >>
-            rename1 `const_cells_agree roots st0` >>
-            `eval_base_place cx (SubscriptTarget tgt e) st0 =
-             eval_base_place cx (subst_consts_btarget_mods E (SubscriptTarget tgt e)) st0` by
+            disch_tac >> qx_gen_tac `st0` >> disch_tac >>
+            drule type_place_target_subscript_child >> strip_tac >>
+            `eval_target_reference cx (SubscriptTarget tgt e) st0 =
+             eval_target_reference cx (subst_consts_btarget_mods E (SubscriptTarget tgt e)) st0` by
               (simp_tac bool_ss [subst_consts_expr_mods_def, Ntimes evaluate_def 2] >>
                rewrite_tac[GSYM const_computations_related_eq] >>
                irule const_computations_related_prefix >> reverse conj_tac
                >- gvs[const_computations_related_eq] >>
-               rpt strip_tac >> BETA_TAC >>
-               `const_cells_agree roots s` by metis_tac[const_subst_context_base_frame] >>
+               rpt strip_tac >> pairarg_tac >> gvs[] >>
+               rename1 `eval_target_reference cx (subst_consts_btarget_mods E tgt) st0 =
+                         (INL (pv,ancestors),mid)` >>
+               `eval_base_place cx tgt st0 = (INL pv,mid)` by
+                 (simp[cj 1 eval_base_place_reference_bridge] >>
+                  qexists `ancestors` >> metis_tac[]) >>
+               `const_cells_agree roots mid` by metis_tac[const_subst_context_base_frame] >>
                simp_tac bool_ss [GSYM vyperStateTheory.bind_assoc] >>
                irule const_computations_related_prefix >> reverse conj_tac
                >- (irule const_computations_related_bind >>
@@ -217,16 +225,17 @@ Proof
                    reverse conj_tac >- metis_tac[] >>
                    rpt strip_tac >> BETA_TAC >> irule const_computations_related_read >>
                    rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE metis_tac[const_subst_context_expr_frame])) >>
-               rpt strip_tac >> irule const_computations_related_refl >> simp[]) >>
-            simp[] >>
-            qpat_x_assum `eval_base_place cx (SubscriptTarget tgt e) st0 = _` mp_tac >>
-            simp_tac bool_ss [evaluate_def, subst_consts_expr_mods_def, bind_def] >> metis_tac[])
+               simp[const_computations_related_refl]) >>
+            simp[eval_target_place_eq, eval_base_place_def, bind_def])
         >~ [`b (AttributeTarget tgt id)`]
-        >- (gvs[Abbr `b`, Abbr `B`] >> simp[Once well_typed_expr_def, AllCaseEqs()] >>
-            rpt strip_tac >>
-            simp_tac bool_ss [subst_consts_expr_mods_def, Ntimes evaluate_def 4] >>
-            `IS_SOME (type_place_target shadow tgt)` by (Cases_on `type_place_target shadow tgt` >> gvs[]) >>
-            gvs[] >> simp[bind_def]) >>
+        >- (gvs[Abbr `b`, Abbr `B`] >> disch_tac >>
+            qx_gen_tac `st0` >> disch_tac >>
+            drule type_place_target_attribute_child >> strip_tac >>
+            `eval_target_reference cx (AttributeTarget tgt id) st0 =
+             eval_target_reference cx (subst_consts_btarget_mods E (AttributeTarget tgt id)) st0` by
+              (simp_tac bool_ss [subst_consts_expr_mods_def, Ntimes evaluate_def 2] >>
+               simp[bind_def] >> metis_tac[]) >>
+            simp[eval_target_place_eq, eval_base_place_def, bind_def]) >>
         simp[Abbr `x`, Abbr `X`, Abbr `b`, Abbr `B`, subst_consts_expr_mods_def,
              const_computations_related_refl, const_results_related_def]) >>
      gvs[] >> metis_tac[]) >>
@@ -297,17 +306,52 @@ Proof
      >- (irule (cj 1 linked_replay_write_cases) >>
          qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>
          qpat_assum `IS_SOME (type_stmt shadow ret _)` (irule_at Any) >>
-         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE first_assum (qspec_then `e` ACCEPT_TAC)))
+         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+           first_assum (qspec_then `e` ACCEPT_TAC) ORELSE
+           (rpt strip_tac >>
+            qpat_assum `!t. IS_SOME (type_place_target shadow t) ==> _`
+              (drule_then (drule_then strip_assume_tac)) >> simp[])))
      >~ [`eval_stmt _ _ _ = eval_stmt _ (AugAssign _ _ _ _) _`]
      >- (irule (cj 2 linked_replay_write_cases) >>
          qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>
          qpat_assum `IS_SOME (type_stmt shadow ret _)` (irule_at Any) >>
-         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE first_assum (qspec_then `e` ACCEPT_TAC)))
+         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+           first_assum (qspec_then `e` ACCEPT_TAC) ORELSE
+           (rpt strip_tac >>
+            qpat_assum `!t. IS_SOME (type_place_target shadow t) ==> _`
+              (drule_then (drule_then strip_assume_tac)) >> simp[])))
      >~ [`eval_stmt _ _ _ = eval_stmt _ (Append _ _) _`]
      >- (irule (cj 3 linked_replay_write_cases) >>
          qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>
          qpat_assum `IS_SOME (type_stmt shadow ret _)` (irule_at Any) >>
-         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE first_assum (qspec_then `e` ACCEPT_TAC)))
+         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+           first_assum MATCH_ACCEPT_TAC ORELSE
+           first_assum (qspec_then `e` ACCEPT_TAC) ORELSE
+           (rpt strip_tac >>
+            qpat_assum `!t. IS_SOME (type_place_target shadow t) ==> _`
+              (drule_then (drule_then strip_assume_tac)) >> simp[])))
+     >~ [`eval_stmt _ _ _ = eval_stmt _ (Extend bt e) _`]
+     >- (`well_typed_expr shadow e /\ IS_SOME (type_place_target shadow bt)` by
+           (qpat_x_assum `IS_SOME (type_stmt _ _ (Extend _ _))` mp_tac >>
+            simp[type_stmt_def, optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >>
+            rpt strip_tac >> gvs[]) >>
+         once_rewrite_tac[EQ_SYM_EQ] >>
+         rewrite_tac[GSYM const_computations_related_eq] >>
+         simp_tac bool_ss [subst_consts_stmt_mods_def, Ntimes evaluate_def 2] >>
+         irule const_computations_related_prefix >>
+         reverse conj_tac >- (simp[const_computations_related_eq] >> metis_tac[]) >>
+         rpt strip_tac >> pairarg_tac >> gvs[] >>
+         rename1 `eval_target_reference cx (subst_consts_btarget_mods E bt) s =
+                   (INL (pv,ancestors),mid)` >>
+         `eval_base_place cx bt s = (INL pv,mid)` by
+           (simp[cj 1 eval_base_place_reference_bridge] >>
+            qexists `ancestors` >> metis_tac[]) >>
+         `const_cells_agree roots mid` by metis_tac[const_subst_context_base_frame] >>
+         irule const_computations_related_prefix >> simp[const_computations_related_refl] >>
+         rpt strip_tac >> drule vyperPlaceFramesTheory.get_place_state >> strip_tac >> gvs[] >>
+         qpat_assum `!shadow exp k l s. _` ho_match_mp_tac >>
+         qexists `shadow` >> simp[] >> rpt strip_tac >>
+         simp[const_computations_related_eq] >> metis_tac[])
      >~ [`eval_stmt _ _ _ = eval_stmt _ (Raise _) _`]
      >- (irule (cj 1 linked_replay_reason_cases) >>
          qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>

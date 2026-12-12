@@ -292,9 +292,10 @@ Proof
   irule rb_step_bind_for >> qexists_tac `(rb_buffer_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_compile_alloc_buffer_for] >>
   gen_tac >> simp[rb_buffer_ok_for_def] >> strip_tac >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_void_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_compile_store_byte_chunks_for, rb_step_return_for,
-                          rb_buffer_ok_for_def]
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+  conj_tac >- simp[rb_compile_store_byte_chunks_for] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+  simp[rb_emit_void_for, rb_step_return_for, rb_buffer_ok_for_def]
 QED
 
 Theorem rb_compile_literal_vv_for:

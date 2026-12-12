@@ -83,8 +83,9 @@ QED
 
 Theorem runtime_reachable_raw_fmp_opcode[local]:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  raw_reachable vs unit.cu_context fn inst s ==>
-  (is_raw_fmp_opcode inst.inst_opcode <=> inst.inst_opcode = DALLOCA)
+  raw_reachable vs unit.cu_context fn inst s /\
+  is_raw_fmp_opcode inst.inst_opcode ==>
+  inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP
 Proof
   strip_tac >>
   drule lower_vyper_runtime_unit_fn_ptr_ok >> strip_tac >>
@@ -95,15 +96,13 @@ Proof
      asm_rewrite_tac[]) >>
   qpat_assum `fn_ptr_ok _ fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
   qpat_assum `!i. MEM i (fn_insts fn) ==> _` (drule_then strip_assume_tac) >>
-  `!opc. opc <> DRET /\ opc <> GETFMP /\ opc <> SETFMP /\ opc <> RETFMP ==>
-     (is_raw_fmp_opcode opc <=> opc = DALLOCA)` by
-    (Cases >> simp[is_raw_fmp_opcode_def]) >>
-  first_x_assum irule >> simp[]
+  Cases_on `inst.inst_opcode` >> fs[is_raw_fmp_opcode_def]
 QED
 
 Definition reject_prefix_opcode_def[local]:
   reject_prefix_opcode inst <=>
-    inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> INVOKE
+    inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> INVOKE /\
+    inst.inst_opcode <> SETFMP
 End
 
 Definition reject_prefix_step_def[local]:
@@ -322,9 +321,28 @@ QED
 Theorem every_reject_prefix_opcode[local]:
   EVERY reject_prefix_opcode insts <=>
     EVERY (\i. i.inst_opcode <> DALLOCA) insts /\
-    EVERY (\i. i.inst_opcode <> INVOKE) insts
+    EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> SETFMP) insts
 Proof
   simp[EVERY_MEM, reject_prefix_opcode_def] >> metis_tac[]
+QED
+
+fun reject_prefix_opcodes_tac ths = rpt (FIRST [
+  ho_match_mp_tac every_state_insts_bind >> conj_tac,
+  ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
+  gen_tac,
+  CHANGED_TAC (simp (ths @ [opcode_every_emit_op, opcode_every_emit_void,
+    opcode_every_emit_inst, every_state_insts_return, every_state_insts_fresh_label,
+    every_state_insts_new_block]))]);
+
+Theorem selector_checks_no_invoke_or_restore[local]:
+  !sels method_id st. EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> SETFMP)
+    (state_insts st) ==>
+  EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> SETFMP)
+    (state_insts (SND (compile_selector_checks method_id sels st)))
+Proof
+  Induct >> simp[compile_selector_checks_def, every_state_insts_return] >>
+  qx_gen_tac `sel` >> PairCases_on `sel` >>
+  simp[compile_selector_checks_def] >> reject_prefix_opcodes_tac []
 QED
 
 Theorem compiler_reject_prefix_opcodes[local]:
@@ -341,14 +359,30 @@ Proof
   simp_tac bool_ss [every_reject_prefix_opcode] >>
   rpt conj_tac >> rpt strip_tac
   >- (irule preserves_no_dalloca >> simp[dalloca_windows_dispatch])
-  >- (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_every_selector_dispatch_linear)) >>
-      asm_rewrite_tac[])
+  >- (qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` kall_tac >>
+      pop_assum mp_tac >> qid_spec_tac `st` >>
+      simp[compile_selector_dispatch_linear_def] >>
+      reject_prefix_opcodes_tac [selector_checks_no_invoke_or_restore])
   >- (irule preserves_no_dalloca >> simp[dalloca_windows_entry_checks])
-  >- (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_every_entry_checks)) >>
-      asm_rewrite_tac[])
+  >- (qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` kall_tac >>
+      pop_assum mp_tac >> Cases_on `pay` >> Cases_on `4 < mincd` >>
+      qid_spec_tac `st` >> simp[compile_entry_checks_def] >>
+      reject_prefix_opcodes_tac [])
   >- (irule preserves_no_dalloca >> simp[dalloca_windows_register_positional_args])
-  >> irule (SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_every_register_positional_args)) >>
-  asm_rewrite_tac[]
+  >> qpat_x_assum `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> SETFMP) _` mp_tac >>
+  qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` kall_tac >>
+  qid_spec_tac `st` >> qid_spec_tac `off` >> qid_spec_tac `ce` >> Induct_on `args`
+  >- simp[compile_register_positional_args_def, every_state_insts_return] >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >>
+  Cases_on `FLOOKUP ce.ce_vars arg0` >> simp[compile_register_positional_args_def] >>
+  Cases_on `var_location_memory_size x` >> simp[stmt_return_bind] >>
+  qid_spec_tac `st` >> reject_prefix_opcodes_tac
+    [SIMP_RULE (srw_ss()) []
+       (Q.INST [`P` |-> `\opc. opc <> INVOKE /\ opc <> SETFMP`]
+         ctorCallFreeValuesTheory.outcomes_free_alloc_buffer),
+     SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM]
+       (Q.INST [`P` |-> `\opc. opc <> INVOKE /\ opc <> SETFMP`]
+         loweringFunctionOpcodesTheory.outcomes_free_decode_args)]
 QED
 
 Theorem decode_certificate_prefix_opcodes[local]:
@@ -2451,8 +2485,8 @@ Proof
   drule reject_prefix_covers_reachable >>
   disch_then (qspecl_then [`"__entry"`,`entry`,`"__entry"`,`start`,`z`] mp_tac) >>
   simp[] >> strip_tac >>
-  drule_all runtime_reachable_raw_fmp_opcode >>
-  fs[reject_prefix_opcode_def]
+  fs[reject_prefix_opcode_def] >> strip_tac >>
+  drule_all runtime_reachable_raw_fmp_opcode >> simp[]
 QED
 
 Theorem runtime_legacy_fallback_excludes_fmp[local]:
@@ -3682,8 +3716,8 @@ Proof
   drule reject_prefix_invariant_reachable >>
   disch_then (qspecl_then [`"__entry"`,`entry`,`"__entry"`,`start`,`P`] mp_tac) >>
   simp[] >> impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-  strip_tac >> drule_all runtime_reachable_raw_fmp_opcode >>
-  fs[reject_prefix_opcode_def]
+  strip_tac >> fs[reject_prefix_opcode_def] >> strip_tac >>
+  drule_all runtime_reachable_raw_fmp_opcode >> simp[]
 QED
 
 Theorem grouped_runtime_reject_dispatch_inputs[local]:
@@ -3758,8 +3792,13 @@ Proof
      metis_tac[fresh_label_output_inj, EVAL ``"fallback" <> "dispatch"`` |> EQT_ELIM]) >>
   `shape_state sd` by metis_tac[checked_group_dispatch_shape] >>
   `EVERY reject_prefix_opcode (state_insts sd)` by
-    (drule_all checked_group_dispatch_safe_opcodes >>
-     simp[EVERY_MEM, reject_prefix_opcode_def] >> metis_tac[]) >>
+    (drule_all checked_group_dispatch_safe_opcodes >> strip_tac >>
+     drule_all checked_group_dispatch_shape >> strip_tac >>
+     fs[shape_extends_def] >>
+     `state_insts sd = added_insts sf sd` by
+       (qspecl_then [`sf`,`sd`] mp_tac state_insts_cs_extends >> simp[]) >>
+     fs[EVERY_MEM, reject_prefix_opcode_def, lowered_inst_ok_def, raw_opcode_ok_def] >>
+     metis_tac[]) >>
   `fresh_vars_wrt sf start /\ ~start.vs_halted /\ LENGTH start.vs_call_ctx.cc_calldata < dimword (:256)` by
     (drule_all initial_entry_dispatch_scalars >>
      disch_then (qspecl_then [`0`,`"__entry"`,`sf`] mp_tac) >> simp[Abbr `start`]) >>

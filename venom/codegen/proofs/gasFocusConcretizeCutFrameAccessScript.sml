@@ -3,6 +3,8 @@ Ancestors
   gasFocusConcretizeCutCoverage gasFocusChronologicalCut
   gasFocusConcretizeGhostCutHistory gasFocusConcretizeCutActualWrite
   gasFocusConcretizeHistoricalCut gasFocusConcretizeTaggedSupport
+  concretizeStageBlockEnd concretizePtrStageBounds
+  concretizePtrPairedEntryBlock
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
   concretizePtrDallocaDisciplineTransport concretizePtrDallocaEndpointDemands
   frameAllocationOwnership passSharedDefs concretizeStepStructure
@@ -86,6 +88,10 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state ==>
   access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
+  (!entry output bound. C'.ctx_entry = SOME entry /\
+    lookup_function entry C'.ctx_functions = SOME output /\
+    FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
+    access_ok bound at.po_prov at.po_fn at.po_inst at.po_state) /\
   taint_ok at.po_fn at.po_taint at.po_inst at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -127,8 +133,9 @@ Proof
   drule (Q.INST [`rpolicy` |-> `rpolicy`, `n` |-> `n`,
                  `eom` |-> `eom`, `names` |-> `names`] focus_cut_paired_access_ranges) >>
   simp[] >> disch_then (mk_asm "ranges") >>
-  conj_tac >- suspend "access" >>
-  suspend "taint"
+  CONV_TAC (REWR_CONV CONJ_ASSOC) >>
+  reverse conj_tac >- suspend "taint" >>
+  suspend "access"
 QED
 
 Resume focus_concretize_paired_frame_access_ptr_safe[forward]:
@@ -148,6 +155,9 @@ Resume focus_concretize_paired_frame_access_ptr_safe[forward]:
      POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >> simp[] >> metis_tac[]) >>
   `!op. MEM op a.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
     metis_tac[SUBSET_EMPTY] >>
+  conj_tac
+  >- (qpat_assum `a.po_inst.inst_opcode = RETURNDATACOPY \/ _` strip_assume_tac >>
+      simp[access_ok_def]) >>
   conj_tac
   >- (qpat_assum `a.po_inst.inst_opcode = RETURNDATACOPY \/ _` strip_assume_tac >>
       simp[access_ok_def]) >>
@@ -188,6 +198,7 @@ Resume focus_concretize_paired_frame_access_ptr_safe[forward]:
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[IN_DISJOINT]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume focus_concretize_paired_frame_access_ptr_safe[forward_target_shape]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   (* Match each target function with the corresponding pass output. *)
@@ -223,6 +234,40 @@ Resume focus_concretize_paired_frame_access_ptr_safe[forward_target_shape]:
      simp[wf_function_def, fn_labels_def, fn_has_entry_def, fn_succs_closed_def,
           fn_inst_ids_distinct_def, fn_insts_def, fn_inst_wf_def] >> metis_tac[]) >>
   simp[concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat]
+QED
+*)
+Resume focus_concretize_paired_frame_access_ptr_safe[forward_target_shape]:
+  markerLib.RESUME_TAC >> rpt disch_tac >>
+  gen_tac >> simp[MEM_EL] >> disch_then (qx_choose_then `k` strip_assume_tac) >>
+  qpat_x_assum `ctx_pass_stage _ _ _ _ _` mp_tac >>
+  simp[o1PassContractTheory.ctx_pass_stage_def, LIST_REL_EL_EQN] >> strip_tac >>
+  `k < LENGTH C.ctx_functions` by fs[] >>
+  qpat_x_assum `!n. n < _ ==> ?observed s out. _`
+    (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
+  qabbrev_tac `src = EL k C.ctx_functions` >>
+  `MEM src C.ctx_functions` by simp[Abbr `src`, EL_MEM] >>
+  `wf_function src /\ fn_inst_wf src /\ src.fn_eom = NONE` by
+    fs[o1PassContractTheory.o1_ctx_shape_def, o1PassContractTheory.o1_fn_shape_def,
+       EVERY_MEM] >>
+  gvs[o1PassContractTheory.fn_pass_step_def,
+      venomPassDispatcherTheory.execute_configured_fn_pass_concretize, AllCaseEqs()] >>
+  drule_all concretizeStageShapeTheory.concretize_function_fresh_positions >>
+  disch_then (qx_choose_then `layout` strip_assume_tac) >>
+  qabbrev_tac `f = concretize_function_with_positions layout.cl_positions src` >>
+  `(EL k C'.ctx_functions).fn_blocks = f.fn_blocks` by
+    (qpat_assum `(EL k C'.ctx_functions) = if _ then _ else _` (SUBST1_TAC) >>
+     Cases_on `observed.cu_context.ctx_entry = SOME src.fn_name` >>
+     simp[Abbr `f`, concretizeMemLocDefsTheory.apply_context_concretize_layout_def,
+          concretizeMemLocDefsTheory.apply_concretize_layout_def]) >>
+  `wf_function f /\ fn_inst_wf f` by
+    simp[Abbr `f`, concretize_positions_preserves_wf, concretize_positions_fn_inst_wf] >>
+  drule concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat >>
+  disch_then mp_tac >> qpat_x_assum `wf_function f` mp_tac >>
+  qpat_x_assum `(EL k C'.ctx_functions).fn_blocks = f.fn_blocks` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
+  pure_rewrite_tac[wf_function_def, fn_labels_def, fn_has_entry_def, fn_succs_closed_def,
+                   fn_inst_ids_distinct_def, fn_insts_def] >>
+  asm_rewrite_tac[] >> ntac 2 disch_tac >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume focus_concretize_paired_frame_access_ptr_safe[access]:
@@ -262,7 +307,6 @@ Resume focus_concretize_paired_frame_access_ptr_safe[access]:
         simp[] >> disch_then drule_all >> simp[] >> metis_tac[]) >>
      `b + sz <= dyn_floor C vs` by (drule_all ptr_cut_owner_below_floor >> simp[]) >>
      qsuff_tac `F` >- simp[] >> decide_tac) >>
-  qpat_x_assum `EL (LENGTH h - 1) h = a` kall_tac >>
   `!op. op_prov TG op = NONE ==>
      op_prov a.po_prov op = op_prov at.po_prov op` by
     (gen_tac >> Cases_on `op` >> simp[op_prov_def] >> disch_tac >>
@@ -278,38 +322,79 @@ Resume focus_concretize_paired_frame_access_ptr_safe[access]:
      rename1 `FLOOKUP TG v <> NONE` >>
      qpat_assum `!v site. FLOOKUP at.po_prov v = SOME site ==> FLOOKUP TG v = NONE`
        (mp_tac o Q.SPEC `v`) >> Cases_on `FLOOKUP at.po_prov v` >> simp[]) >>
-  `!mops rs rt off len.
-     ((mops = mem_read_ops a.po_inst /\ rs = source_memory_read_ranges a.po_inst a.po_state /\
-       rt = source_memory_read_ranges a.po_inst at.po_state) \/
-      (mops = mem_write_ops a.po_inst /\ rs = source_memory_write_ranges a.po_inst a.po_state /\
-       rt = source_memory_write_ranges a.po_inst at.po_state)) /\
-     MEM (off,len) rt /\ 0 < len ==>
-     ?off_s. MEM (off_s,len) rs /\
-       ((off = off_s /\ (!ops. mops = SOME ops ==>
-          op_prov a.po_prov ops.iao_ofst = op_prov at.po_prov ops.iao_ofst)) \/
-        (off + len <= eom /\ (!ops. mops = SOME ops ==>
-          op_prov at.po_prov ops.iao_ofst = NONE)))` by
-    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     asm "ranges" drule_all >>
-     disch_then (qx_choose_then `off_s` (CONJUNCTS_THEN2 assume_tac
-       (DISJ_CASES_THEN2 strip_assume_tac (qx_choose_then `ops`
-         (qx_choose_then `x` (qx_choose_then `y` (fn th =>
-           let val (facts,kind) = front_last (CONJUNCTS th)
-           in map_every assume_tac facts >>
-              DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS) strip_assume_tac kind
-           end))))))) >>
-     qexists `off_s` >> (conj_tac >- simp[])
-     >- (disj1_tac >> (conj_tac >- simp[]) >> rpt strip_tac >>
-         qpat_assum `!ops. mops = SOME ops ==> _ /\ _` drule >> strip_tac >>
-         qpat_assum `!op. op_prov TG op = NONE ==> _` drule >> simp[])
-     >- (disj1_tac >> simp[] >> qpat_assum `!op. op_prov TG op = NONE ==> _` drule >> simp[]) >>
-     disj2_tac >> (conj_tac >- decide_tac) >>
-     simp[] >> qpat_assum `!op. op_prov TG op <> NONE ==> _` irule >>
-     simp[op_prov_def]) >>
-  irule ptr_dalloca_access_transport_positive >>
-  qpat_assum `ptr_dalloca_ghost_vars _ _ _ _ _ _` (irule_at Any) >>
-  qexistsl [`lo`,`a.po_fn`,`dyn_floor C vs`] >>
-  asm_rewrite_tac[] >> simp[]
+  `!ceiling. lo <= ceiling /\
+      (!ops v token aid b sz pa.
+        (mem_read_ops a.po_inst = SOME ops \/ mem_write_ops a.po_inst = SOME ops) /\
+        ops.iao_ofst = Var v /\ FLOOKUP TG v = SOME (token,aid) /\
+        FLOOKUP a.po_prov v = SOME (b,sz) /\
+        FLOOKUP positions (Allocation aid) = SOME (pa,sz) ==> pa + sz <= ceiling) ==>
+      access_ok ceiling at.po_prov at.po_fn a.po_inst at.po_state` by
+    (gen_tac >> strip_tac >>
+     `!mops rs rt off len.
+       ((mops = mem_read_ops a.po_inst /\ rs = source_memory_read_ranges a.po_inst a.po_state /\
+         rt = source_memory_read_ranges a.po_inst at.po_state) \/
+        (mops = mem_write_ops a.po_inst /\ rs = source_memory_write_ranges a.po_inst a.po_state /\
+         rt = source_memory_write_ranges a.po_inst at.po_state)) /\
+       MEM (off,len) rt /\ 0 < len ==>
+       ?off_s. MEM (off_s,len) rs /\
+         ((off = off_s /\ (!ops. mops = SOME ops ==>
+            op_prov a.po_prov ops.iao_ofst = op_prov at.po_prov ops.iao_ofst)) \/
+          (off + len <= ceiling /\ (!ops. mops = SOME ops ==>
+            op_prov at.po_prov ops.iao_ofst = NONE)))` by
+      (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+       asm "ranges" drule_all >>
+       disch_then (qx_choose_then `off_s` (CONJUNCTS_THEN2 assume_tac
+         (DISJ_CASES_THEN2 strip_assume_tac (qx_choose_then `ops`
+           (qx_choose_then `x` (qx_choose_then `y` (fn th =>
+             let val (facts,kind) = front_last (CONJUNCTS th)
+             in map_every assume_tac facts >>
+                DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS) strip_assume_tac kind
+             end))))))) >>
+       qexists `off_s` >> (conj_tac >- simp[])
+       >- (disj1_tac >> (conj_tac >- simp[]) >> rpt strip_tac >>
+           qpat_assum `!ops. mops = SOME ops ==> _ /\ _` drule >> strip_tac >>
+           qpat_assum `!op. op_prov TG op = NONE ==> _` drule >> simp[])
+       >- (disj1_tac >> simp[] >> qpat_assum `!op. op_prov TG op = NONE ==> _` drule >> simp[]) >>
+       disj2_tac >>
+       (conj_tac >- (`pa + sz <= ceiling` by metis_tac[] >> decide_tac)) >>
+       simp[] >> qpat_assum `!op. op_prov TG op <> NONE ==> _` irule >>
+       simp[op_prov_def]) >>
+     irule ptr_dalloca_access_transport_positive >>
+     qpat_assum `ptr_dalloca_ghost_vars _ _ _ _ _ _` (irule_at Any) >>
+     qexistsl [`lo`,`a.po_fn`,`dyn_floor C vs`] >>
+     asm_rewrite_tac[] >> simp[]) >>
+  conj_tac
+  >- (first_x_assum irule >> simp[] >> rpt strip_tac >>
+      drule_all ptr_stage_placements_endpoint_bound >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  `C.ctx_entry = SOME entry` by fs[o1PassContractTheory.ctx_pass_stage_def] >>
+  `C.ctx_global_reserved = C'.ctx_global_reserved` by
+    fs[o1PassContractTheory.ctx_pass_stage_def] >>
+  drule_all ptr_max_live_global_bound >> strip_tac >>
+  `global_reserved_end C.ctx_global_reserved 0 = SOME global_end` by simp[] >>
+  drule ptr_paired_entry_block >> strip_tac >>
+  `FLOOKUP output.fn_bb_eom (ptr_owner_view 0 a).cf_state.vs_current_bb = SOME bound` by
+    metis_tac[] >>
+  `lo <= bound` by
+    (drule_all concretize_stage_entry_reserved_block_end >> strip_tac >> gvs[]) >>
+  first_x_assum irule >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  `?d owner. d <= LENGTH a.po_stack /\
+     EL (LENGTH a.po_stack - d) tokens = token /\
+     owner = (ptr_owner_view d a).cf_fn /\
+     FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz)` by
+    (drule_at (Pat `ptr_structural_transcript _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+        (Q.SPECL [`LENGTH (h:ptr_observation list) - 1`,
+                  `LENGTH (h:ptr_observation list) - 1`]
+           (GENL [``i:num``,``j:num``] ptr_transcript_historical_placement_upto)) >>
+     simp[] >> disch_then drule_all >> simp[] >> metis_tac[]) >>
+  drule ptr_structural_transcript_erasure >>
+  disch_then (strip_assume_tac o MATCH_MP ptr_structural_trace_ownership) >>
+  `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  mp_tac (Q.INST [`p` |-> `pa`, `tok` |-> `token`] concretize_stage_owner_block_end) >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[]) >>
+  strip_tac >> gvs[]
 QED
 
 Resume focus_concretize_paired_frame_access_ptr_safe[taint]:
@@ -370,6 +455,95 @@ QED
 
 Finalise focus_concretize_paired_frame_access_ptr_safe[local]
 
+Theorem focus_concretize_cut_frame_access_block:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  o1_ptr_safe_upto D lo n C vs /\
+  mem_inv (\ctx fn inst s. gas_cut n vs s ==> dload_headroom_ok ctx fn inst s) C vs /\
+  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
+    raw_mem_ok C fn inst s /\ dload_offset_ok C fn inst s) /\
+  alloca_frontier_upto n C vs /\
+  EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) ==>
+  !stk PG G tn fn inst s. frame_reachable vs C' stk PG G tn fn inst s /\
+    gas_cut n vs s ==>
+    access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+    (!entry output bound. C'.ctx_entry = SOME entry /\
+      lookup_function entry C'.ctx_functions = SOME output /\
+      FLOOKUP output.fn_bb_eom
+        (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
+      access_ok bound G fn inst s)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all focus_concretize_cut_fields_cut_headroom >> strip_tac >>
+  `EVERY wf_function C'.ctx_functions /\
+   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C'.ctx_functions` by
+    (fs[o1PassContractTheory.o1_ctx_shape_def,o1PassContractTheory.o1_fn_shape_def,
+        EVERY_MEM] >> metis_tac[concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat,
+                              EVERY_MEM]) >>
+  `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state ==>
+     (access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
+      taint_ok at.po_fn at.po_taint at.po_inst at.po_state /\
+      (!entry output bound. C'.ctx_entry = SOME entry /\
+      lookup_function entry C'.ctx_functions = SOME output /\
+      FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
+      access_ok bound at.po_prov at.po_fn at.po_inst at.po_state)) \/
+     ?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+       revert_forward_pair bb i j /\ i < at.po_state.vs_inst_idx /\
+       at.po_state.vs_inst_idx <= j` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!ht at. ptr_chrono_history _ _ ht at /\ _ ==> _ <= _ /\ _`
+       (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
+     >- (disj1_tac >> drule_at
+           (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+           focus_concretize_paired_frame_access_ptr_safe >>
+         metis_tac[]) >>
+     disj2_tac >> metis_tac[]) >>
+  `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state /\
+     at.po_inst.inst_opcode = RETURNDATACOPY ==>
+     !op. MEM op at.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!ht at. _ ==> (_ /\ taint_ok _ _ _ _ /\ _) \/ _`
+       (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
+     >- (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >> metis_tac[]) >>
+     drule_all focus_concretize_window_opcode >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  drule_then (qx_choose_then `ht` assume_tac) ptr_reachable_has_chrono_history >>
+  qabbrev_tac `at = ptr_observe stk PG G tn fn inst s` >>
+  `gas_cut n vs at.po_state` by simp[Abbr `at`,ptr_observe_def] >>
+  `access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
+   taint_ok at.po_fn at.po_taint at.po_inst at.po_state /\
+   (!entry output bound. C'.ctx_entry = SOME entry /\
+      lookup_function entry C'.ctx_functions = SOME output /\
+      FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
+      access_ok bound at.po_prov at.po_fn at.po_inst at.po_state)` suffices_by
+    (Cases_on `stk` >> simp[Abbr `at`,ptr_observe_def,ptr_owner_view_def,LAST_EL]) >>
+  qpat_assum `!ht at. _ ==> (_ /\ taint_ok _ _ _ _ /\ _) \/ _`
+    (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
+  >- simp[] >>
+  `!b op. MEM b ht /\ b.po_inst.inst_opcode = RETURNDATACOPY /\
+      MEM op b.po_inst.inst_operands ==> op_taint b.po_taint op = {}` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all ptr_chrono_history_cut >> simp[EVERY_MEM] >> strip_tac >>
+     qpat_x_assum `MEM b ht` (strip_assume_tac o REWRITE_RULE[MEM_EL]) >>
+     drule ptr_chrono_history_prefix >> disch_then drule >>
+     disch_then assume_tac >>
+     `MEM b ht` by metis_tac[MEM_EL] >>
+     `gas_cut n vs b.po_state` by simp[] >>
+     qpat_assum `!ht at. _ ==> !op. _`
+       (qspecl_then [`TAKE (SUC n') ht`,`b`] mp_tac) >>
+     gvs[] >> metis_tac[]) >>
+  `!ceiling. access_ok ceiling at.po_prov at.po_fn at.po_inst at.po_state /\
+    taint_ok at.po_fn at.po_taint at.po_inst at.po_state` by
+    (gen_tac >> irule focus_concretize_window_frame_access >> metis_tac[]) >>
+  simp[]
+QED
+
 Theorem focus_concretize_cut_frame_access:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
@@ -388,57 +562,5 @@ Theorem focus_concretize_cut_frame_access:
   !stk PG G tn fn inst s. frame_reachable vs C' stk PG G tn fn inst s /\
     gas_cut n vs s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all focus_concretize_cut_fields_cut_headroom >> strip_tac >>
-  `EVERY wf_function C'.ctx_functions /\
-   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C'.ctx_functions` by
-    (fs[o1PassContractTheory.o1_ctx_shape_def,o1PassContractTheory.o1_fn_shape_def,
-        EVERY_MEM] >> metis_tac[concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat,
-                              EVERY_MEM]) >>
-  `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state ==>
-     (access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
-      taint_ok at.po_fn at.po_taint at.po_inst at.po_state) \/
-     ?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
-       revert_forward_pair bb i j /\ i < at.po_state.vs_inst_idx /\
-       at.po_state.vs_inst_idx <= j` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_assum `!ht at. ptr_chrono_history _ _ ht at /\ _ ==> _ <= _ /\ _`
-       (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
-     >- (disj1_tac >> drule_at
-           (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
-           focus_concretize_paired_frame_access_ptr_safe >>
-         metis_tac[]) >>
-     disj2_tac >> metis_tac[]) >>
-  `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state /\
-     at.po_inst.inst_opcode = RETURNDATACOPY ==>
-     !op. MEM op at.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_assum `!ht at. _ ==> (_ /\ taint_ok _ _ _ _) \/ _`
-       (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
-     >- (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >> metis_tac[]) >>
-     drule_all focus_concretize_window_opcode >> simp[]) >>
-  rpt gen_tac >> strip_tac >>
-  drule_then (qx_choose_then `ht` assume_tac) ptr_reachable_has_chrono_history >>
-  qabbrev_tac `at = ptr_observe stk PG G tn fn inst s` >>
-  `gas_cut n vs at.po_state` by simp[Abbr `at`,ptr_observe_def] >>
-  `access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
-   taint_ok at.po_fn at.po_taint at.po_inst at.po_state` suffices_by
-    simp[Abbr `at`,ptr_observe_def] >>
-  qpat_assum `!ht at. _ ==> (_ /\ taint_ok _ _ _ _) \/ _`
-    (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
-  >- simp[] >>
-  `!b op. MEM b ht /\ b.po_inst.inst_opcode = RETURNDATACOPY /\
-      MEM op b.po_inst.inst_operands ==> op_taint b.po_taint op = {}` by
-    (rpt gen_tac >> strip_tac >>
-     drule_all ptr_chrono_history_cut >> simp[EVERY_MEM] >> strip_tac >>
-     qpat_x_assum `MEM b ht` (strip_assume_tac o REWRITE_RULE[MEM_EL]) >>
-     drule ptr_chrono_history_prefix >> disch_then drule >>
-     disch_then assume_tac >>
-     `MEM b ht` by metis_tac[MEM_EL] >>
-     `gas_cut n vs b.po_state` by simp[] >>
-     qpat_assum `!ht at. _ ==> !op. _`
-       (qspecl_then [`TAKE (SUC n') ht`,`b`] mp_tac) >>
-     gvs[] >> metis_tac[]) >>
-  irule focus_concretize_window_frame_access >>
-  (metis_tac[])
+  metis_tac[focus_concretize_cut_frame_access_block]
 QED

@@ -184,13 +184,16 @@ val external_point = ``
   gas_cut ncut vs s /\ taint_within_upto D ncut C vs /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
   ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  eom <= fmp0 /\ fmp0 <= raw0``;
+  taint_ok fn tn inst s /\
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts``;
 
 val ok_data = ``^output_data /\
-  ld_memory_agree (fmp_ld_sites sm) eom
-    (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+  (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk
+      (ts:(venom_state # num) list) floor /\
+    (case floor of NONE => sm = FEMPTY
+     | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+    ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
   ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
   s1.vs_returndata = t1.vs_returndata /\ ~s1.vs_halted /\ ~t1.vs_halted /\
   (^local_fields) s1 s /\ (^local_fields) t1 t``;
@@ -200,19 +203,24 @@ Theorem cut_call_ok[local]:
   step_inst_base inst s = OK s1 ==>
   ?t1. step_inst_base inst t = OK t1 /\ ^ok_data
 Proof
-  strip_tac >> drule_all focus_fmp_cut_call_execute >>
+  strip_tac >>
+  qpat_assum `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [fmp_stage_point_rel_def]) >>
+  drule_all focus_fmp_cut_call_execute >>
   disch_then (qx_choosel_then
     [`gop`,`adop`,`vop`,`offop`,`szop`,`rop`,`rsop`,`gas`,`addr`,`value`,
      `off`,`off'`,`sz`,`ro`,`ro'`,`rs`,`prefix`,`out`,`kind`,`static`,
      `rq1`,`rq2`,`w1`,`r1`,`w2`,`r2`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `?floor. fmp_locked_floor _ _ _ _ _ _ _ _ floor /\ _`
+    (qx_choose_then `floor` (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `inst.inst_opcode <> INVOKE` by fs[MEM] >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
-   ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
    ~t.vs_halted /\ s.vs_call_ctx = t.vs_call_ctx` by
     fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
   drule_all cut_call_shared >> strip_tac >>
-  drule_all cut_call_return_memory >> strip_tac >>
+  drule_all cut_call_return_memory >>
+  disch_then (qspec_then `out` assume_tac) >>
   `(MEM inst.inst_opcode [CALL;DELEGATECALL] ==>
     rq1.cr_static = s.vs_call_ctx.cc_static)` by
     fs[MEM, venom_call_request_def] >>
@@ -227,7 +235,8 @@ Proof
   conj_tac
   >- (match_mp_tac (GEN_ALL cut_external_output) >>
       simp[MEM_APPEND] >> qexistsl_tac [`w2`,`r2`,`r1`] >> simp[]) >>
-  simp[Excl "consume_call_outcome_eq"]
+  simp[Excl "consume_call_outcome_eq"] >> qexists_tac `floor` >>
+  fs[update_var_def, Excl "consume_call_outcome_eq"]
 QED
 
 val create_update = ``\s r rq. s with
@@ -277,12 +286,14 @@ Theorem cut_create_ok[local]:
   step_inst_base inst s = OK s1 ==>
   ?t1. step_inst_base inst t = OK t1 /\ ^ok_data
 Proof
-  strip_tac >> drule_all focus_fmp_cut_create_execute >>
+  strip_tac >>
+  qpat_assum `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_point_rel_def]) >>
+  drule_all focus_fmp_cut_create_execute >>
   disch_then (qx_choosel_then
     [`vop`,`offop`,`szop`,`value`,`off`,`off'`,`sz`,`salt`,`out`,`rq`,`rq'`,`w`,`r`,`rt`]
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
-   ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
    ~t.vs_halted` by fs[fmp_stage_rel_def] >>
   `request_agree_except D rq rq'` by
     (`inst.inst_opcode <> INVOKE` by fs[MEM] >>
@@ -307,7 +318,7 @@ Proof
   simp[Excl "consume_create_outcome_eq"] >>
   qpat_assum `rt = _` (fn th => once_rewrite_tac[th]) >>
   qpat_assum `r = _` (fn th => once_rewrite_tac[th]) >>
-  simp[update_var_def, Excl "consume_create_outcome_eq"]
+  simp[update_var_def, Excl "consume_create_outcome_eq"] >> qexists_tac `floor` >> simp[]
 QED
 
 (* The exceptional dispatch inspects only definedness and scalar operands. *)
@@ -320,6 +331,7 @@ Theorem cut_external_operands[local]:
       fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM_APPEND, MEM] >>
   `MEM inst (fn_insts fn) /\ inst.inst_opcode <> PHI` by
     (conj_tac >- metis_tac[active_inst_mem_fn_insts] >>
      gvs[MEM_APPEND, MEM]) >>
@@ -393,7 +405,10 @@ Theorem cut_call_abort[local]:
   r = Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
   step_inst_base inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))
 Proof
-  strip_tac >> drule_all cut_call_exception >>
+  strip_tac >>
+  qpat_assum `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [fmp_stage_point_rel_def]) >>
+  drule_all cut_call_exception >>
   disch_then (map_every assume_tac o CONJUNCTS) >> simp[] >>
   `MEM inst.inst_opcode ^external_ops` by simp[MEM_APPEND] >>
   drule_all cut_external_defined >> strip_tac >>
@@ -432,6 +447,8 @@ Theorem cut_create_static_abort[local]:
   step_inst_base inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))
 Proof
   strip_tac >>
+  qpat_assum `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [fmp_stage_point_rel_def]) >>
   `IS_SOME (eval_operands inst.inst_operands s) /\
    r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     (qpat_x_assum `step_inst_base _ _ = _` mp_tac >> fs[MEM] >>
@@ -473,7 +490,10 @@ Theorem cut_create_nonstatic_abort[local]:
   r = Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
   step_inst_base inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))
 Proof
-  strip_tac >> drule_all cut_create_nonstatic_exception >>
+  strip_tac >>
+  qpat_assum `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [fmp_stage_point_rel_def]) >>
+  drule_all cut_create_nonstatic_exception >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac
       (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS)))) >>
@@ -518,12 +538,16 @@ Proof
   pure_rewrite_tac[MEM_APPEND] >> disch_then DISJ_CASES_TAC >>
   Cases_on `?s1. r = OK s1`
   >- (qpat_x_assum `?s1. r = OK s1` (qx_choose_then `s1` SUBST_ALL_TAC) >>
-      drule_all cut_call_ok >> strip_tac >> qexists_tac `OK t1` >> gvs[])
+      drule_all cut_call_ok >>
+      disch_then (qx_choose_then `t1` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+      qexists_tac `OK t1` >> gvs[] >> qexists_tac `floor` >> simp[])
   >- (drule_all cut_call_abort >> strip_tac >>
       qexists_tac `Abort ExHalt_abort (halt_state (set_returndata [] t))` >>
       simp[dead_result_rel_def])
   >- (qpat_x_assum `?s1. r = OK s1` (qx_choose_then `s1` SUBST_ALL_TAC) >>
-      drule_all cut_create_ok >> strip_tac >> qexists_tac `OK t1` >> gvs[]) >>
+      drule_all cut_create_ok >>
+      disch_then (qx_choose_then `t1` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+      qexists_tac `OK t1` >> gvs[] >> qexists_tac `floor` >> simp[]) >>
   `r = Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
    step_inst_base inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))` by
     (Cases_on `s.vs_call_ctx.cc_static`

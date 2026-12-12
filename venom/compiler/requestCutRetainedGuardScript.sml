@@ -18,7 +18,7 @@ Theorem request_cut_retained_memory_guard:
   initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
   inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET /\ ~in_revert_forward fn9 s9 /\
   LENGTH s9.vs_requests <= k /\
-  (!r. MEM r cpl.cp_regions ==> eom <= r.sr_spill_base /\
+  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
     r.sr_spill_end <= w2n s9.vs_initial_fmp) /\
   mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
   (inv_memory_observation inst8.inst_opcode ==>
@@ -40,7 +40,7 @@ Resume request_cut_retained_memory_guard[observation]:
   `s8.vs_requests = s9.vs_requests` by
     (drule cfg_norm_joint_cursor_execution_frame >>
      disch_then (mp_tac o Q.AP_TERM `\s. s.vs_requests`) >> simp[execution_frame_def]) >>
-  `!r. MEM r cpl.cp_regions ==> eom <= r.sr_spill_base /\
+  `!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
       r.sr_spill_end <= w2n s8.vs_initial_fmp` by metis_tac[] >>
   `inv_memory_observation inst8.inst_opcode ==>
    ?fn7 u. raw_reachable v7 C7 fn7 inst8 u /\ LENGTH u.vs_requests <= k /\

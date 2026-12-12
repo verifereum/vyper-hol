@@ -221,14 +221,15 @@ Proof
                 (assume_tac o cj 3 o MATCH_MP branch))) >>
          fs[Abbr `eg`]) >>
      drule callDynamicMemoryTheory.call_state_rel_calldata_bound >> simp[]) >>
-  `cplan.cp_initial_fmp < 2 ** 254` by
-    (fs[stackPlanGenTheory.generate_context_plan_def] >>
-     drule stackPlanGenTheory.generate_context_plan_with_headroom >> simp[]) >>
-  `w2n vs.vs_initial_fmp < 2 ** 254` by
-    (fs[wordsTheory.w2n_n2w, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
-     decide_tac) >>
-  drule callDynamicMemoryTheory.call_source_raw_fmp >>
-  disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
+  mp_tac (Q.INST [`tops` |-> `tops`, `rpolicy` |-> `rpolicy`, `unit` |-> `unit`,
+                   `out` |-> `out`, `cplan` |-> `cplan`, `prog` |-> `prog`,
+                   `prog'` |-> `prog'`, `es` |-> `eg`]
+    raw_fmp_choice_own_room) >>
+  qpat_assum `Abbrev (vs = _)`
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `fmp` strip_assume_tac) >>
+  `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   `!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
       ptr_discipline 0 unit.cu_context vi /\
@@ -255,9 +256,6 @@ Proof
   `LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
     (irule data_section_length_bound >> conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
      qexists_tac `assemble prog'` >> simp[]) >>
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
   `code_end_offset_ok (raw_reachable vs) out.po_unit.cu_context` by
     (qspecl_then [`D`, `0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
        mp_tac o1_pipeline_code_end_offset_ok_static_abort >>
@@ -413,7 +411,8 @@ Proof
   qspecl_then [`policy`, `tops`, `runtime_bc`, `rpolicy`, `dunit`, `dout`,
                `prog`, `prog'`, `cplan`, `eg`] mp_tac deploy_raw_fmp_exists >>
   impl_tac >- simp[] >> disch_then (qx_choose_then `fmp` strip_assume_tac) >>
-  `w2n vs.vs_initial_fmp <= w2n fmp` by simp[Abbr `vs`] >>
+  `fmp_variant_room (SOME fmp) dout.po_unit.cu_context vs` by simp[Abbr `vs`] >>
+  `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   qabbrev_tac `Du = <| d_stor := K (K UNIV); d_trans := K (K UNIV);
                        d_imm := K UNIV; d_ret := K UNIV |>` >>
   `dead_wf Du` by simp[Abbr `Du`, dead_wf_def] >>
@@ -448,9 +447,6 @@ Proof
   `LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
     (irule data_section_length_bound >> conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
      qexists_tac `assemble prog'` >> simp[]) >>
-  `!eom. max_live_eom dout.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
   `ALOOKUP am.sources txp.target = NONE` by fs[deploy_state_rel_def] >>
   `!obs. ~deploy_source_exempt tops
      (load_contract (SOME vs.vs_outcomes) obs am txp [(NONE,tops)] [])` by

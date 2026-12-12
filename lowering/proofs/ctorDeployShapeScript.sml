@@ -14,7 +14,8 @@ Ancestors
   ctorGeneratorShape loweringShapeDefs moduleLowering compileEnv context
   whitelistCheckerDeploy
   emitHelper venomInst ptrDiscipline deployDynamicMemory
-  e2eDeployDefs vyperTypeContract constSubst supportedStmtTraverse supportedExprTraverse alist
+  e2eDeployDefs vyperTypeContract constSubst supportedStmtTraverse supportedExprTraverse
+  supportedTraverseFalse alist
 
 (* ===== The constructor's source ===== *)
 
@@ -28,7 +29,15 @@ Proof
   rpt (pairarg_tac >> gvs[])
 QED
 
-Theorem deploy_classified_body_mode[local]:
+Definition deploy_has_extend_def:
+  deploy_has_extend tops <=>
+    IS_SOME (SND (SND (SND (classify_functions tops)))) /\
+    ?vis mut nr rr name args dflts ret body.
+      MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
+      (vis = Deploy \/ vis = Internal) /\ EXISTS stmt_has_extend body
+End
+
+Theorem deploy_classified_exprs_mode[local]:
   !layouts addr tops art mut nr rr name args dflts ret body.
     check_contract T layouts addr [(NONE,tops)] = SOME art /\
     ~deploy_dalloca_form_occurs (expr_raw_shape_root_mode static) tops /\
@@ -66,6 +75,33 @@ Proof
   irule (cj 3 subst_consts_expr_shape_mode) >> simp[] >> metis_tac[]
 QED
 
+Theorem deploy_classified_body_mode[local]:
+  !layouts addr tops art mut nr rr name args dflts ret body.
+    check_contract T layouts addr [(NONE,tops)] = SOME art /\
+    ~deploy_dalloca_form_occurs (expr_raw_shape_root_mode static) tops /\
+    (static ==> ~deploy_has_extend tops) /\
+    IS_SOME (SND (SND (SND (classify_functions tops)))) /\
+    (MEM (mut,nr,rr,name,args,dflts,ret,body) (FST (SND (classify_functions tops))) \/
+     SND (SND (SND (classify_functions tops))) =
+       SOME (mut,nr,rr,name,args,dflts,ret,body)) ==>
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    ~supported_exprs_exists (expr_shape_root_mode static) dflts /\
+    (static ==> ~EXISTS stmt_has_extend body)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all deploy_classified_exprs_mode >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >>
+  (qpat_x_assum `MEM _ _ \/ _ = SOME _` strip_assume_tac THENL
+    [gvs[MEM_classify_internal, subst_consts_fn_def, deploy_has_extend_def],
+     drule classify_functions_ctor_mem >> strip_tac >>
+       gvs[subst_consts_fn_def, deploy_has_extend_def]]) >>
+  pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
+  pure_rewrite_tac[NOT_EXISTS] >>
+  metis_tac[]
+QED
+
 Theorem deploy_classified_defaults_mode[local]:
   check_contract T layouts addr [(NONE,tops)] = SOME art /\
   ~deploy_dalloca_form_occurs (expr_raw_shape_root_mode static) tops /\
@@ -75,24 +111,27 @@ Theorem deploy_classified_defaults_mode[local]:
 Proof
   rw[build_func_defaults_def, EVERY_MEM] >>
   gvs[MEM_MAP] >> PairCases_on `y` >> gvs[] >>
-  metis_tac[deploy_classified_body_mode]
+  metis_tac[deploy_classified_exprs_mode]
 QED
 
 Theorem package_constructor_shape_ok_mode[local]:
   !tops layouts addr art use_trans nkey_map target cf cenv args pay nr nkey trans body ret.
     check_contract T layouts addr [(NONE,tops)] = SOME art /\
     ~deploy_dalloca_form_occurs (expr_raw_shape_root_mode static) tops /\
+    (static ==> ~deploy_has_extend tops) /\
     SND (SND (SND (classify_functions tops))) = SOME cf /\
     set_constructor_package_target target
       (package_constructor tops use_trans nkey_map cf) =
       (cenv, args, pay, nr, nkey, trans, body, ret) ==>
     cenv_static_mode_ok static cenv /\ cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists (expr_shape_root_mode static) body
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    (static ==> ~EXISTS stmt_has_extend body)
 Proof
   rpt gen_tac >> PairCases_on `cf` >> strip_tac >>
   `IS_SOME (SND (SND (SND (classify_functions tops))))` by simp[] >>
   drule_all deploy_classified_defaults_mode >> strip_tac >>
-  `~supported_stmts_expr_exists (expr_shape_root_mode static) cf7` by
+  `~supported_stmts_expr_exists (expr_shape_root_mode static) cf7 /\
+   (static ==> ~EXISTS stmt_has_extend cf7)` by
     metis_tac[deploy_classified_body_mode] >>
   gvs[package_constructor_def, set_constructor_package_target_def,
       update_cenv_nonreentrant_def, build_compile_env_non_internal_no_return_pc] >>
@@ -104,6 +143,7 @@ Theorem package_internal_fn_ctor_shape_ok_mode[local]:
   !tops layouts addr art use_trans nkey_map imm target src.
     check_contract T layouts addr [(NONE,tops)] = SOME art /\
     ~deploy_dalloca_form_occurs (expr_raw_shape_root_mode static) tops /\
+    (static ==> ~deploy_has_extend tops) /\
     IS_SOME (SND (SND (SND (classify_functions tops)))) /\
     MEM src (FST (SND (classify_functions tops))) ==>
     internal_fn_shape_mode_ok static
@@ -112,24 +152,30 @@ Theorem package_internal_fn_ctor_shape_ok_mode[local]:
 Proof
   rpt gen_tac >> PairCases_on `src` >> strip_tac >>
   drule_all deploy_classified_defaults_mode >> strip_tac >>
-  `~supported_stmts_expr_exists (expr_shape_root_mode static) src7` by
+  `~supported_stmts_expr_exists (expr_shape_root_mode static) src7 /\
+   (static ==> ~EXISTS stmt_has_extend src7)` by
     metis_tac[deploy_classified_body_mode] >>
-  simp[package_internal_fn_def, set_internal_package_target_def,
-       update_cenv_nonreentrant_def, internal_fn_shape_mode_ok_def,
-       cenv_static_mode_ok_def] >>
-  metis_tac[build_compile_env_static_mode, cenv_static_mode_ok_def]
+  `cenv_static_mode_ok static
+     (build_compile_env tops Internal src0 (src3:string) src4 src6 src7 use_trans)`
+    by (irule build_compile_env_static_mode >> first_assum ACCEPT_TAC) >>
+  gvs[package_internal_fn_def, set_internal_package_target_def,
+      update_cenv_nonreentrant_def, internal_fn_shape_mode_ok_def,
+      cenv_static_mode_ok_def] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem package_constructor_shape_ok_static:
   !tops layouts (addr:160 word) art use_trans nkey_map target cf cenv args pay nr nkey trans body ret.
     check_contract T layouts addr [(NONE,tops)] = SOME art /\
     ~deploy_dalloca_form_occurs expr_raw_shape_root tops /\
+    ~deploy_has_extend tops /\
     SND (SND (SND (classify_functions tops))) = SOME cf /\
     set_constructor_package_target target
       (package_constructor tops use_trans nkey_map cf) =
       (cenv, args, pay, nr, nkey, trans, body, ret) ==>
     cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists expr_shape_root body
+    ~supported_stmts_expr_exists expr_shape_root body /\
+    ~EXISTS stmt_has_extend body
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all (SIMP_RULE (srw_ss())
@@ -143,6 +189,7 @@ Theorem package_internal_fn_ctor_shape_ok_static:
   !tops layouts (addr:160 word) art use_trans nkey_map imm target src.
     check_contract T layouts addr [(NONE,tops)] = SOME art /\
     ~deploy_dalloca_form_occurs expr_raw_shape_root tops /\
+    ~deploy_has_extend tops /\
     IS_SOME (SND (SND (SND (classify_functions tops)))) /\
     MEM src (FST (SND (classify_functions tops))) ==>
     internal_fn_shape_ok
@@ -180,34 +227,21 @@ Theorem run_deploy_lowering_entry_no_params[local]:
       (fn_insts (HD unit.cu_context.ctx_functions))
 Proof
   rpt gen_tac >> strip_tac >>
-  rename1 `~supported_stmts_expr_exists expr_shape_root ss` >>
-  `(if has_constructor then ctor_internal_fns else []) = ctor_internal_fns`
-    by (Cases_on `has_constructor` >> gvs[]) >>
-  Cases_on `compile_generate_deploy has_constructor (LENGTH runtime_bytecode)
-    immutables_len constructor_args data_size ctor_internal_fns cenv ss
-    is_payable is_nonreentrant nkey use_transient
-    (initial_compile_state "__deploy")` >>
-  rename1 `_ = (u, st1)` >> Cases_on `u` >>
-  drule compile_generate_deploy_shape >> simp[] >> strip_tac >>
-  drule_all shape_state_source_certificates >> strip_tac >>
-  `package_internal_blocks (internal_fn_descriptors ctor_internal_fns)
-     (entry_blocks ++ FLAT segs) =
-   SOME (entry_blocks,
-         MAP2 (\d seg. mk_internal_function (FST d) seg (FST (SND d))
-                         (SND (SND d))) (internal_fn_descriptors ctor_internal_fns)
-              segs)`
-    by (irule package_internal_blocks_segments >> asm_rewrite_tac [] >>
-        REWRITE_TAC[EVERY_MEM] >> gen_tac >> strip_tac >> BETA_TAC >>
-        irule deploy_internal_label_separate >> fs[EVERY_MEM]) >>
-  qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  qpat_x_assum `all_blocks st1 = _`
-    (assume_tac o REWRITE_RULE[all_blocks_def]) >>
-  gs[run_deploy_lowering_def, extract_context_with_internals_def] >>
-  strip_tac >> gvs[install_immutable_reservation_def, mk_venom_context_def] >>
-  simp[fn_insts_def, mk_raw_function_def, EVERY_MEM,
-       MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  rpt strip_tac >> gvs[EVERY_MEM] >> res_tac >>
-  gvs[lowered_inst_ok_def]
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  `!ce. cenv_static_ok ce ==> cenv_static_mode_ok F ce` by
+    (rpt strip_tac >>
+     gvs[cenv_static_ok_def, cenv_static_mode_ok_def, EVERY_MEM, supported_exists_false] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!ss. ~supported_stmts_expr_exists (expr_shape_root_mode F) ss` by
+    (gen_tac >> irule (cj 2 dynamic_raw_stmt_shape) >>
+     simp[FUN_EQ_THM, expr_shape_root_mode_def, expr_raw_shape_root_mode_def]) >>
+  `EVERY (internal_fn_shape_mode_ok F) ctor_internal_fns` by
+    (gvs[EVERY_MEM, pairTheory.FORALL_PROD, internal_fn_shape_ok_def,
+         internal_fn_shape_mode_ok_def] >> metis_tac[]) >>
+  drule (SIMP_RULE bool_ss [] (Q.INST [`static` |-> `F`]
+    run_deploy_lowering_source_unit_ok_mode)) >>
+  impl_tac >- metis_tac[] >>
+  simp[]
 QED
 
 Theorem checked_deploy_internal_function_names[local]:
@@ -233,13 +267,15 @@ Theorem lower_vyper_deploy_unit_run_mode[local]:
   !tops rpolicy runtime_bc unit layouts addr art.
     lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
     check_contract T layouts addr [(NONE,tops)] = SOME art /\
-    ~deploy_dalloca_form_occurs (expr_raw_shape_root_mode static) tops ==>
+    ~deploy_dalloca_form_occurs (expr_raw_shape_root_mode static) tops /\
+    (static ==> ~deploy_has_extend tops) ==>
     ?has_constructor imm args ctor_internal_fns cenv body pay nr nkey trans.
       run_deploy_lowering has_constructor rpolicy runtime_bc imm args 0
         ctor_internal_fns cenv body pay nr nkey trans "__deploy" = SOME unit /\
       (has_constructor ==>
         cenv_static_mode_ok static cenv /\ cenv.ce_return_pc = NONE /\
-        ~supported_stmts_expr_exists (expr_shape_root_mode static) body) /\
+        ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+        (static ==> ~EXISTS stmt_has_extend body)) /\
       (~has_constructor ==> ctor_internal_fns = []) /\
       EVERY (internal_fn_shape_mode_ok static) ctor_internal_fns /\
       EVERY (\d. internal_label_ok (FST d))
@@ -279,13 +315,15 @@ Theorem lower_vyper_deploy_unit_run_static[local]:
   !tops rpolicy runtime_bc unit am tx.
     lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
     deploy_source_ok tops am tx /\
-    ~deploy_dalloca_form_occurs expr_raw_shape_root tops ==>
+    ~deploy_dalloca_form_occurs expr_raw_shape_root tops /\
+    ~deploy_has_extend tops ==>
     ?has_constructor imm args ctor_internal_fns cenv body pay nr nkey trans.
       run_deploy_lowering has_constructor rpolicy runtime_bc imm args 0
         ctor_internal_fns cenv body pay nr nkey trans "__deploy" = SOME unit /\
       (has_constructor ==>
         cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
-        ~supported_stmts_expr_exists expr_shape_root body) /\
+        ~supported_stmts_expr_exists expr_shape_root body /\
+        ~EXISTS stmt_has_extend body) /\
       (~has_constructor ==> ctor_internal_fns = []) /\
       EVERY internal_fn_shape_ok ctor_internal_fns /\
       EVERY (\d. internal_label_ok (FST d))
@@ -306,19 +344,21 @@ Theorem lower_vyper_deploy_unit_no_dalloca_static:
   !tops rpolicy runtime_bc unit am tx.
     lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
     deploy_source_ok tops am tx /\
-    ~deploy_dalloca_form_occurs expr_raw_shape_root tops ==>
+    ~deploy_dalloca_form_occurs expr_raw_shape_root tops /\
+    ~deploy_has_extend tops ==>
     ~ctx_has_dalloca unit.cu_context
 Proof
   rpt gen_tac >> strip_tac >> irule every_no_dalloca >>
   drule_all lower_vyper_deploy_unit_run_static >> strip_tac >>
-  drule run_deploy_lowering_source_unit_ok >> impl_tac >- simp[] >> simp[]
+  drule run_deploy_lowering_source_unit_ok >> impl_tac >- asm_rewrite_tac[] >> simp[]
 QED
 
 Theorem deploy_unit_no_dalloca_static:
   deploy_phases policy tops (deploy_bc, runtime_bc)
     (rpolicy, dunit, dout, prog, cplan) /\
   deploy_source_ok tops am tx /\
-  ~deploy_dalloca_form_occurs expr_raw_shape_root tops ==>
+  ~deploy_dalloca_form_occurs expr_raw_shape_root tops /\
+  ~deploy_has_extend tops ==>
   ~ctx_has_dalloca dunit.cu_context
 Proof
   simp[deploy_phases_def] >> metis_tac[lower_vyper_deploy_unit_no_dalloca_static]
@@ -352,22 +392,6 @@ Proof
   drule run_deploy_lowering_raw_defaults >> simp[]
 QED
 
-Theorem lower_vyper_deploy_unit_o1_shape_extras_static[local]:
-  !tops rpolicy runtime_bc unit am tx.
-    lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
-    deploy_source_ok tops am tx /\
-    ~deploy_dalloca_form_occurs expr_raw_shape_root tops ==>
-    o1_source_unit_ok unit /\ unit_entry_no_params unit
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all lower_vyper_deploy_unit_run_static >> strip_tac >>
-  drule_all run_deploy_lowering_entry_no_params >> strip_tac >>
-  drule_all run_deploy_lowering_source_unit_ok >> strip_tac >> simp[] >>
-  irule unit_entry_no_params_from_first >> simp[] >>
-  drule lower_vyper_deploy_unit_context_ok >>
-  simp[lowering_context_ok_def, ctx_fn_names_def]
-QED
-
 Theorem lower_vyper_deploy_unit_dynamic_source_unit_shape[local]:
   !tops rpolicy runtime_bc unit layouts addr art.
     lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
@@ -378,13 +402,26 @@ Proof
   `~deploy_dalloca_form_occurs (expr_raw_shape_root_mode F) tops` by
     simp[deploy_dalloca_form_occurs_def, dynamic_raw_expr_shape,
          dynamic_raw_stmt_shape, EXISTS_MEM] >>
-  drule_all (Q.INST [`static` |-> `F`] lower_vyper_deploy_unit_run_mode) >>
+  drule_all (SIMP_RULE bool_ss []
+    (Q.INST [`static` |-> `F`] lower_vyper_deploy_unit_run_mode)) >>
   strip_tac >>
-  drule_all (Q.INST [`static` |-> `F`] run_deploy_lowering_source_unit_ok_mode) >>
+  drule_all (SIMP_RULE bool_ss []
+    (Q.INST [`static` |-> `F`] run_deploy_lowering_source_unit_ok_mode)) >>
   simp[] >> strip_tac >>
   irule unit_entry_no_params_from_first >> simp[] >>
   drule lower_vyper_deploy_unit_context_ok >>
   simp[lowering_context_ok_def, ctx_fn_names_def]
+QED
+
+Theorem lower_vyper_deploy_unit_o1_shape_extras_static[local]:
+  !tops rpolicy runtime_bc unit am tx.
+    lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
+    deploy_source_ok tops am tx /\
+    ~deploy_dalloca_form_occurs expr_raw_shape_root tops ==>
+    o1_source_unit_ok unit /\ unit_entry_no_params unit
+Proof
+  metis_tac[lower_vyper_deploy_unit_dynamic_source_unit_shape, deploy_source_ok_def,
+            deploy_typing_ok_def]
 QED
 
 Theorem lower_vyper_deploy_unit_source_shape_raw_call_calldata:
@@ -427,26 +464,8 @@ Theorem checked_lower_vyper_deploy_unit_source_shape:
     deploy_source_ok tops am tx ==>
     o1_source_unit_ok dunit /\ unit_entry_no_params dunit
 Proof
-  rpt gen_tac >> strip_tac >>
-  Cases_on `deploy_dalloca_form_occurs expr_raw_shape_root tops`
-  >- (fs[deploy_source_ok_def, deploy_typing_ok_def] >>
-      `expr_raw_shape_root =
-        (\e. (?ty f es d. e = Call ty (RawCallCalldataTarget f) es d) \/
-             ((?ty s r ks es d. e = Call ty (CreateTarget CreateCopyOf s r ks) es d) \/
-              (?ty b s r ks es d.
-                 e = Call ty (CreateTarget (CreateFromBlueprint b) s r ks) es d)))` by
-        simp[FUN_EQ_THM, expr_raw_shape_root_def, DISJ_ASSOC] >>
-      `!R S. deploy_dalloca_form_occurs (\e. R e \/ S e) tops <=>
-              deploy_dalloca_form_occurs R tops \/ deploy_dalloca_form_occurs S tops` by
-        (simp[deploy_dalloca_form_occurs_def, supported_stmt_expr_exists_disj,
-              supported_expr_exists_disj, EXISTS_MEM] >> metis_tac[]) >>
-      qpat_x_assum `deploy_dalloca_form_occurs expr_raw_shape_root _` mp_tac >>
-      qpat_assum `expr_raw_shape_root = _` (fn th => PURE_REWRITE_TAC [th]) >>
-      simp[] >> strip_tac >>
-      metis_tac[lower_vyper_deploy_unit_source_shape_raw_call_calldata,
-                lower_vyper_deploy_unit_source_shape_create_copy,
-                lower_vyper_deploy_unit_source_shape_create_blueprint]) >>
-  metis_tac[lower_vyper_deploy_unit_o1_shape_extras_static]
+  metis_tac[lower_vyper_deploy_unit_dynamic_source_unit_shape, deploy_source_ok_def,
+            deploy_typing_ok_def]
 QED
 
 (* ===== The reservation ===== *)

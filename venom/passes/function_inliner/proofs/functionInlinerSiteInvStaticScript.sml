@@ -2,23 +2,32 @@ Theory functionInlinerSiteInvStatic
 Ancestors
   functionInlinerSitePtr functionInlinerSiteShape functionInlinerWf
   functionInlinerDefs functionInlinerContract o1PassContract ptrDiscipline
-  unitShapeDefs fmpLowerProps fcgDefs venomInst venomWf list words pred_set
+  unitShapeDefs fmpLowerProps fmpRestoreEraseProps fmpRestoreCheck
+  fcgDefs venomInst venomWf list words pred_set
 
-Theorem inline_one_site_pre_fmp_ops:
+Theorem inline_one_site_pre_fmp_syntax_ok:
   inline_one_site caller callee site ist = SOME (out,ist') /\
-  pre_fmp_ops caller /\ pre_fmp_ops callee ==>
-  pre_fmp_ops out
+  pre_fmp_syntax_ok caller /\ pre_fmp_syntax_ok callee /\ fn_ptr_ok P out ==>
+  pre_fmp_syntax_ok out
 Proof
-  simp[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
-  Cases_on `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = JMP \/ inst.inst_opcode = PHI`
-  >- gvs[pre_fmp_opcode_def] >>
-  drule inline_one_site_opcode_origin >> simp[] >> metis_tac[]
+  strip_tac >>
+  Cases_on `?i. MEM i (fn_insts out) /\ i.inst_opcode = SETFMP`
+  >- (pop_assum strip_assume_tac >> fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `EVERY (\i. pre_fmp_opcode i.inst_opcode) (fn_insts out)` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     Cases_on `i.inst_opcode = ASSIGN \/ i.inst_opcode = JMP \/ i.inst_opcode = PHI`
+     >- gvs[pre_fmp_opcode_def] >>
+     fs[DE_MORGAN_THM] >>
+     drule_all inline_one_site_opcode_origin >>
+     metis_tac[pre_fmp_syntax_ok_opcode]) >>
+  fs[pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem inline_at_site_fmp_free_eom:
   inline_at_site reach callee site C.ctx_functions ist = (fns,ist') /\
   MEM callee C.ctx_functions /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fmp_free_ctx C ==>
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fmp_free_ctx C /\
+  EVERY (fn_ptr_ok P) fns ==>
   EVERY (\fn. fn.fn_eom = NONE) fns /\
   fmp_free_ctx (C with ctx_functions := fns)
 Proof
@@ -26,7 +35,8 @@ Proof
   simp[EVERY_MEM] >> strip_tac >> gen_tac >> strip_tac >>
   drule_all inline_at_site_function_origin >> strip_tac >- gvs[] >>
   drule inline_one_site_fmp_metadata >> strip_tac >>
-  drule inline_one_site_pre_fmp_ops >> gvs[]
+  `pre_fmp_syntax_ok src /\ pre_fmp_syntax_ok callee /\ fn_ptr_ok P fn` by metis_tac[] >>
+  drule_all inline_one_site_pre_fmp_syntax_ok >> gvs[]
 QED
 
 (* Reachable shape already supplies an entry, and the full context has
@@ -52,6 +62,8 @@ Theorem inline_at_site_inv_static:
   MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fmp_free_ctx C /\
@@ -59,6 +71,8 @@ Theorem inline_at_site_inv_static:
   EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
   inline_ptr_ok P W (reachable_ctx C) ==>
   inliner_shape_ok (C with ctx_functions := fns) /\ inliner_site_fresh (C with ctx_functions := fns) ist' /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
   (?name fn lbl. C.ctx_entry = SOME name /\
@@ -71,6 +85,7 @@ Proof
   rpt gen_tac >> strip_tac >> drule_all inline_at_site_ptr_ok >> strip_tac >>
   `EVERY (fn_ptr_ok P) fns` by
     (qpat_x_assum `EVERY _ fns` mp_tac >> simp[EVERY_MEM] >> metis_tac[]) >>
+  drule_all_then assume_tac inline_at_site_reachable_no_setfmp >>
   drule_all inline_at_site_shape_ok >> strip_tac >>
   qpat_assum `inliner_shape_ok (C with ctx_functions := fns)`
     (strip_assume_tac o MATCH_MP inliner_shape_entry_witness) >>

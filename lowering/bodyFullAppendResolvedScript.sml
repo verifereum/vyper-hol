@@ -80,6 +80,24 @@ Proof
   simp_tac (srw_ss()) [DECIDE ``off+32+j*32 = 32*j+(off+32)``]
 QED
 
+Theorem named_append_word_code_parts[local]:
+  stmt_env cenv lctx ty (Append (NameTarget id) e) sa = (c,sf) /\
+  compile_get_target_ptr compile_expr cenv (NameTarget id) sa =
+    ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),st) /\
+  is_word_type elem ==>
+  c = cenv /\ ?vop sm.
+    lower_value compile_expr cenv elem e st = (vop,sm) /\
+    compile_dynarray_append cenv bop vop (word_scale loc)
+      (elem_size_in_location cenv loc elem) elem (lowered_value_type cenv e)
+      cap T loc sm = ((),sf)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac append_resolved_word_code_parts >>
+  drule stmtSimAppendResolvedTheory.compile_target_reference_name_empty >>
+  simp[compile_recheck_target_def, comp_return_def] >>
+  strip_tac >> gvs[compile_recheck_target_def, comp_return_def] >>
+  metis_tac[]
+QED
+
 Theorem body_append_local_primitive_full:
   !cx id e.
     is_word_type (expr_type e) /\
@@ -108,8 +126,9 @@ Proof
     fs[expr_sim_inv_mods_def] >>
   `compile_get_target_ptr compile_expr cenv (NameTarget id) sa =
     ((Var p,SOME LocMemory,SOME (ValPT (ArrayT (expr_type e) (Dynamic cap)))) ,sa)` by
-    simp[compile_get_target_ptr_def, comp_return_def] >>
-  drule_all stmtSimAppendResolvedTheory.append_resolved_word_code_parts >> strip_tac >>
+    simp[compile_get_target_ptr_def, compile_target_reference_def,
+         comp_bind_def, comp_return_def] >>
+  drule_all named_append_word_code_parts >> strip_tac >>
   gvs[] >>
   Cases_on `lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
     (gas_shadow_expr e) shadow_sa` >>
@@ -133,7 +152,7 @@ Proof
     (simp[cs_extends_def] >> qexists_tac `[]` >>
      fs[emitHelperPropsTheory.inst_extends_def, same_blocks_def]) >>
   `fn_has_code sa sm func` by metis_tac[fragExecTheory.fn_has_code_split] >>
-  rewrite_tac[Once vyperInterpreterTheory.evaluate_def,
+  rewrite_tac[eval_append_name_no_recheck,
               vyperStateTheory.bind_assoc] >>
   irule gas_outcome_full_mods_bind_all >>
   conj_tac >- suspend "append_storage_frame" >>
@@ -189,7 +208,8 @@ Resume body_append_local_primitive_full[rhs_full]:
     (qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) shadow_sa = _` mp_tac >>
      simp[gasShadowTheory.gas_shadow_stmt_def, gasShadowTheory.gas_shadow_expr_def, stmt_env_def, stmtLoweringTheory.declare_stmt_local_def,
           comp_bind_def, comp_ignore_bind_def, comp_return_def,
-          Once stmtLoweringTheory.compile_stmt_def, compile_get_target_ptr_def] >>
+          Once stmtLoweringTheory.compile_stmt_def, compile_target_reference_def,
+          compile_recheck_target_def] >>
      pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
      rename1 `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = (u,_)` >>
      Cases_on `u` >> simp[]) >>
@@ -216,7 +236,7 @@ Resume body_append_local_primitive_full[rhs_full]:
      qpat_x_assum `gas_admissible _ _ _` mp_tac >>
      simp[gasContextTheory.gas_admissible_def] >>
      disch_then (qspec_then `gs` mp_tac) >>
-     simp[Once vyperInterpreterTheory.evaluate_def, vyperStateTheory.bind_assoc,
+     simp[eval_append_name_no_recheck, vyperStateTheory.bind_assoc,
           exprSimPopTheory.eval_target_place_name] >>
      simp[GSYM vyperStateTheory.bind_assoc, Once vyperStateTheory.bind_def] >>
      strip_tac >>

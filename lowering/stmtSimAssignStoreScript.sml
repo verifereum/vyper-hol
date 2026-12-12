@@ -39,7 +39,8 @@ Theorem compile_get_target_ptr_local:
     compile_get_target_ptr compile_expr cenv (NameTarget id) st =
       ((op, SOME LocMemory, OPTION_MAP ValPT (cenv.ce_var_type id)), st)
 Proof
-  simp[compile_get_target_ptr_def, comp_return_def]
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def]
 QED
 
 (* write_place on a local: unless it fails with a type error (not in

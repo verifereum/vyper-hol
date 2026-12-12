@@ -1,19 +1,14 @@
 Upstream PR: https://github.com/vyperlang/vyper/pull/5350
 Status: open (draft)
 
-Reject a subscript of a pop() result whose index can write a variable the
-base reads, or makes a risky call (CompilerPanic "risky overlap").
-
-Adapted to this pin: the pin already has the overlap helpers this uses
-(_subscript_read_write_overlap and the risky-call walk), so nothing else is
-needed. The check goes first in _lower_array_subscript, before the pin's
-own stale-base overlap check, as upstream places it.
+Retain the pop subscript overlap check in the tag’s array element pointer lowering.
 
 diff --git a/vyper/codegen_venom/expr.py b/vyper/codegen_venom/expr.py
+index 6627c0aa..685d025a 100644
 --- a/vyper/codegen_venom/expr.py
 +++ b/vyper/codegen_venom/expr.py
-@@ -175,6 +175,16 @@
-     return False
+@@ -195,6 +195,16 @@ def is_unbounded_struct_member(node: vy_ast.VyperNode) -> bool:
+     return is_unbounded_sequence_type(node._metadata["type"])
  
  
 +def _is_derived_from_pop(node: vy_ast.VyperNode) -> bool:
@@ -29,7 +24,7 @@ diff --git a/vyper/codegen_venom/expr.py b/vyper/codegen_venom/expr.py
  class Expr:
      """Lower Vyper expressions to Venom IR.
  
-@@ -997,6 +1007,13 @@
+@@ -1066,6 +1076,13 @@ class Expr:
          assert isinstance(node, vy_ast.Subscript)
          base_typ = node.value._metadata["type"]
  
@@ -40,6 +35,6 @@ diff --git a/vyper/codegen_venom/expr.py b/vyper/codegen_venom/expr.py
 +            # index can overwrite it before the base is read.
 +            raise CompilerPanic("risky overlap")
 +
-         # A nested dynamic-array base can be invalidated while its index is
-         # evaluated. Snapshot rvalues before that happens; assignment targets
-         # cannot be snapshotted (the write must reach the real pointer), so
+         base_vv = Expr(node.value, self.ctx, as_ptr=self.as_ptr).lower()
+         reference = base_vv.reference
+         overlap = (

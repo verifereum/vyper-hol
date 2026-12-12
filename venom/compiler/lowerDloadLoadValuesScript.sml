@@ -46,7 +46,8 @@ Proof
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[EL_MEM]) >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!v. off = Var v ==> v NOTIN fn_pv P fn` by
     metis_tac[ld_load_offset_not_pointer] >>
   `ld_op_prov AG off = NONE` by metis_tac[ld_annotated_scalar_prov] >>

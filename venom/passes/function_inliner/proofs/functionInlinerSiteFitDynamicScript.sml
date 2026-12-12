@@ -32,7 +32,7 @@ Theorem inl_fit_ordinary_scalar_operand:
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
   taint_ok fn tn i s /\ opaque_use_ok fn /\ active_inst fn i s /\
   MEM op i.inst_operands /\
-  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;ASSIGN;PHI;RET;RETFMP;DRET] /\
+  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;ASSIGN;PHI;RET;RETFMP;DRET;SETFMP] /\
   ~is_pointer_preserving_op i.inst_opcode /\
   (FILTER ($= op) i.inst_operands = [op] ==>
    !ops. mem_read_ops i = SOME ops \/ mem_write_ops i = SOME ops ==> ops.iao_ofst <> op) /\

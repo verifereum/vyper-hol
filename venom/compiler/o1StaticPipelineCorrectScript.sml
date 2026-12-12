@@ -386,9 +386,7 @@ Theorem run_venom_pipeline_fuel_static_abort:
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp ==>
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
        ptr_discipline lo unit.cu_context vs_in /\
@@ -445,9 +443,7 @@ Theorem run_venom_pipeline_correct_static_abort:
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp ==>
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
        ptr_discipline lo unit.cu_context vs_in /\
@@ -484,7 +480,7 @@ Theorem run_venom_pipeline_run_bounded_static_abort:
       EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
       fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
       vs.vs_initial_fmp = n2w cp.cp_initial_fmp /\
-      w2n vs.vs_initial_fmp <= w2n fmp /\
+      fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
       (!vs_in. raw_variant fmp vs_in vs ==>
         raw_unit_memory_ok unit.cu_context vs_in /\
         ptr_discipline lo unit.cu_context vs_in /\
@@ -498,11 +494,6 @@ Proof
   qexistsl_tac [`cfg_norm_fuel out.po_unit.cu_context fuel`,
                 `2 * dimword (:256)`] >>
   rpt gen_tac >> strip_tac >>
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs` by
-    simp[fmp_variant_room_def] >>
   RULE_ASSUM_TAC (REWRITE_RULE [o1PipelineCorrectTheory.o1_pipeline_def]) >>
   drule_all o1_pipeline_stage_facts_static_abort >> strip_tac >>
   qpat_x_assum `!fmp. ?vs_in. _`
@@ -678,9 +669,7 @@ Theorem o1_pipeline_code_end_offset_ok_static_abort:
     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                ~MEM (Label "code_end") inst.inst_operands) /\
     LENGTH vs_out.vs_data_section < dimword (:256) DIV 2 /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp ==>
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
        ptr_discipline lo unit.cu_context vs_in /\
@@ -758,8 +747,6 @@ Proof
     (simp[o1_src_inv_def] >> qexists_tac `lo` >> simp[]) >>
   `o1_pre_walk_inv D unit.cu_context vi` by
     (irule o1_source_pre_walk_inv >> simp[]) >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out` by
-    simp[fmp_variant_room_def] >>
   mp_tac (Q.INST [`D` |-> `D`, `rpolicy` |-> `rpolicy`, `unit` |-> `unit`,
     `out` |-> `out`, `vi` |-> `vi`, `v7` |-> `v7`, `pre` |-> `pre`,
     `stage` |-> `stage`, `t` |-> `t`, `entry` |-> `entry`,

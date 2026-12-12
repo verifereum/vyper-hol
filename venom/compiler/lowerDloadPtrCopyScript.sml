@@ -86,7 +86,8 @@ Theorem external_copy_scalar_clean:
   (i.inst_opcode = EXTCODECOPY ==> op_prov G addr = NONE /\ op_taint tn addr = {})
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `!v. MEM (Var v) (if i.inst_opcode = EXTCODECOPY then [addr;off;sz] else [off;sz]) ==> v NOTIN fn_pv P fn` by
     (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
          mem_write_ops_def, mem_read_ops_def] >>

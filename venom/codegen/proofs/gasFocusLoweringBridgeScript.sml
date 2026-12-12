@@ -3,6 +3,7 @@ Ancestors
   gasFocusConcretizeCutFrameAccess gasFocusConcretizeCutFrameSupport
   gasFocusConcretizeCutTaintWithin gasFocusLayoutStaticPrefixEvents
   gasFocusFmpCutFieldMemory gasFocusFmpCutFieldEvents concretizeStageShape
+  concretizeStageBlockEnd o1LowerDloadClosure ptrDiscipline pointerConfinedDefs list
   o1ComposeSupport gasFocusConcretizeCutCoverage o1PassContract o1SafeUpto
   unitTransformDefs lowerDloadDefs unitMemInv venomPassSchedule venomPassDispatcher
 
@@ -27,7 +28,7 @@ Theorem focus_lowering_cut_bridge:
   EVERY ssa_form C2.ctx_functions /\ EVERY all_reachable C2.ctx_functions /\
   EVERY fn_defs_reach_uses C2.ctx_functions /\ ctx_inst_ids_distinct C2 /\
   callee_first names C2.ctx_functions /\
-  max_live_eom C3 = SOME eom /\ eom <= w2n root4.vs_initial_fmp /\
+  max_live_eom C3 = SOME eom /\
   fmp_variant_room (SOME fmp) C4 root4 /\
   C2.ctx_entry = SOME nm /\ lookup_function nm C2.ctx_functions = SOME fn2 /\
   fn_entry_label fn2 = SOME lbl /\
@@ -53,8 +54,22 @@ Proof
   `EVERY (\fn. fn.fn_eom = NONE) C2.ctx_functions /\ fmp_free_ctx C2` by
     fs[o1_ptr_safe_upto_def] >>
   drule_all_then assume_tac concretize_stage_ssa_form >>
+  `EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)
+       (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) C2.ctx_functions` by
+    (qpat_assum `o1_ptr_safe_upto D lo n C2 root3`
+       (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_def, ptr_discipline_upto_def]) >>
+     simp[EVERY_MEM] >> rpt strip_tac >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule affine_pointer_ops_empty_roots >>
+     qexists_tac `P` >> fs[fn_ptr_ok_def]) >>
   drule_all_then assume_tac concretize_stage_fmp_free >>
   drule_all_then assume_tac concretize_stage_callee_first >>
+  `max_live_eom C4 = SOME eom` by
+    (`max_live_eom C4 = max_live_eom C3` by
+       (irule ctx_pass_stage_max_live_eom >> goal_assum (drule_at Any) >>
+        simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
+     metis_tac[]) >>
+  drule_all_then assume_tac fmp_variant_room_raw_eom >>
   `eom <= w2n root3.vs_initial_fmp` by simp[] >>
   `(ctx_has_dalloca C2 ==> eom <= w2n root3.vs_initial_fmp)` by simp[] >>
   drule_all_then (assume_tac o CONJUNCT1) focus_concretize_cut_fields_cut_headroom >>
@@ -67,12 +82,12 @@ Proof
       frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
       access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
       allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
-      (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+      (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
            FDOM G SUBSET fn_pv P fn)` by
     (rpt gen_tac >> strip_tac >>
      drule_all_then strip_assume_tac focus_concretize_cut_frame_access >>
      drule_all_then strip_assume_tac focus_concretize_cut_frame_support_ptr_safe >>
-     simp[] >> goal_assum drule >> simp[]) >>
+     simp[] >> qexists_tac `P` >> simp[] >> metis_tac[]) >>
   qabbrev_tac `s3 = root3 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
   qabbrev_tac `s4 = root4 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
   `s3 = root3 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
@@ -85,13 +100,34 @@ Proof
      TAKE n (gas_events_blocks fuel3 C3 fn3 s3) = TAKE n (gas_events_blocks fuel2 C2 fn2 s3)` by
     (irule focus_layout_stage_prefix_events_static >>
      rpt (goal_assum (drule_at Any)) >> metis_tac[]) >>
+  `!entry src. C3.ctx_entry = SOME entry /\
+       lookup_function entry C3.ctx_functions = SOME src ==>
+       !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= eom` by
+    (rpt strip_tac >> drule_all concretize_stage_block_end_le_max_live >> simp[]) >>
+  `!stk PG G tn fn inst s.
+      frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
+      !entry src bound.
+        C3.ctx_entry = SOME entry /\ lookup_function entry C3.ctx_functions = SOME src /\
+        FLOOKUP src.fn_bb_eom
+          (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
+        bound <= eom /\ access_ok bound G fn inst s` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all_then strip_assume_tac focus_concretize_cut_frame_access_block >>
+     rpt strip_tac >> metis_tac[]) >>
+  `!l ending. FLOOKUP fn3.fn_bb_eom l = SOME ending ==> ending <= eom` by
+    metis_tac[] >>
   conj_tac >- (drule_all focus_fmp_cut_target_memory_fields >> simp[]) >>
   `!stk PG G tn fn inst s.
       frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
       access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
       (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-           ptr_use_static_ok P (fn_pv P fn) inst)` by metis_tac[] >>
-  drule_all focus_fmp_cut_prefix_events_fields >>
+           (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))` by metis_tac[] >>
+  mp_tac (Q.INST [`rp` |-> `rpolicy`, `C3` |-> `C3`, `C4` |-> `C4`,
+    `v` |-> `root4`, `vs` |-> `root3`, `fmp` |-> `fmp`, `eom` |-> `eom`,
+    `D` |-> `D`, `n` |-> `n`, `names` |-> `names`, `name` |-> `nm`,
+    `fn` |-> `fn3`, `lbl` |-> `lbl`, `s3` |-> `s3`, `s4` |-> `s4`,
+    `fuel` |-> `fuel3`] focus_fmp_cut_prefix_events_fields) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `fn4` strip_assume_tac) >>
   `C4.ctx_entry = SOME nm` by
     (qpat_assum `ctx_pass_stage _ _ _ C3 C4`

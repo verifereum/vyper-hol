@@ -3,7 +3,7 @@ Ancestors
   o1ContractLowerDload o1PassContract ptrDiscipline lowerDloadDefs
   venomPassSchedule list lowerDloadPtrClosure pointerConfinedDefs pointerConfinedProps memLocDefs
   pred_set venomInst mem2varBlockSimHelpers irSupply venomFnScheduleRunner
-  venomExecSemantics venomFnScheduleRunnerProps
+  venomExecSemantics venomFnScheduleRunnerProps fmpRestoreCheck fmpRestoreEraseProps
 
 (* A stage-level lifting boundary, also retaining the source membership
    required by consumers whose property depends on the input context. *)
@@ -133,11 +133,13 @@ QED
 
 Theorem lower_dload_function_supply_pointer_edge:
   lower_dload_function_supply s f = (g,t) /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P pv i) /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P pv i) /\
   MEM j (fn_insts g) /\ is_pointer_preserving_op j.inst_opcode /\
   MEM (Var v) j.inst_operands /\ v IN pv ==> MEM j (fn_insts f)
 Proof
   strip_tac >> drule_all lower_dload_function_supply_member >> strip_tac >>
+  Cases_on `i.inst_opcode = SETFMP`
+  >- gvs[lower_dload_inst_supply_def, is_pointer_preserving_op_def] >>
   `ptr_use_ok P pv i` by metis_tac[] >>
   drule_all lower_dload_inst_supply_pointer_edge >> strip_tac >> gvs[]
 QED
@@ -179,7 +181,7 @@ QED
 Theorem lower_dload_function_supply_old_closure:
   lower_dload_function_supply s f = (g,t) /\ FINITE roots /\
   roots SUBSET ptr_roots P f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) ==>
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
   pointer_derived_vars g roots = pointer_derived_vars f roots
 Proof
   strip_tac >>
@@ -370,7 +372,7 @@ QED
 Theorem lower_dload_function_supply_scratch_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   FINITE roots /\ roots SUBSET ptr_roots P f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) ==>
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
   pointer_derived_vars g (roots UNION (alloca_roots g DIFF alloca_roots f)) =
   pointer_derived_vars f roots UNION (alloca_roots g DIFF alloca_roots f)
 Proof
@@ -401,7 +403,7 @@ QED
 
 Theorem lower_dload_function_supply_fn_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) ==>
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
   fn_pv P g = fn_pv P f UNION (alloca_roots g DIFF alloca_roots f)
 Proof
   strip_tac >>
@@ -416,7 +418,7 @@ QED
 
 Theorem lower_dload_function_supply_old_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
   MEM v (fn_ir_vars f) ==>
   (v IN fn_pv P g <=> v IN fn_pv P f)
 Proof
@@ -427,7 +429,7 @@ QED
 
 Theorem lower_dload_function_supply_nonalloca_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) ==>
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
   pointer_derived_vars g (ptr_roots P g DIFF alloca_roots g) =
   pointer_derived_vars f (ptr_roots P f DIFF alloca_roots f)
 Proof
@@ -441,7 +443,7 @@ QED
 
 Theorem lower_dload_function_supply_alloca_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) ==>
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
   pointer_derived_vars g (alloca_roots g) =
   pointer_derived_vars f (alloca_roots f) UNION (alloca_roots g DIFF alloca_roots f)
 Proof
@@ -461,7 +463,7 @@ QED
 
 Theorem lower_dload_function_supply_pointer_operand_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
   MEM i (fn_insts g) /\ is_pointer_preserving_op i.inst_opcode /\
   MEM (Var v) i.inst_operands ==>
   (v IN fn_pv P g <=> v IN fn_pv P f)
@@ -473,7 +475,7 @@ QED
 
 Theorem lower_dload_function_supply_affine:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
   affine_pointer_ops f (ptr_roots P f) ==>
   affine_pointer_ops g (ptr_roots P g)
 Proof
@@ -499,7 +501,7 @@ QED
 
 Theorem lower_dload_function_supply_phi:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
   phi_pv_all_var f (ptr_roots P f) ==>
   phi_pv_all_var g (ptr_roots P g)
 Proof
@@ -532,12 +534,13 @@ Proof
   eq_tac >> rpt strip_tac >> metis_tac[MEM]
 QED
 
-Theorem lower_dload_function_supply_old_ptr_use:
+Theorem lower_dload_function_supply_old_ptr_use[local]:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) /\
-  MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P g) i
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
+  MEM i (fn_insts f) ==> i.inst_opcode = SETFMP \/ ptr_use_ok P (fn_pv P g) i
 Proof
   strip_tac >>
+  Cases_on `i.inst_opcode = SETFMP` >> simp[] >>
   `!v. MEM (Var v) i.inst_operands ==>
        (v IN fn_pv P f <=> v IN fn_pv P g)` by
     metis_tac[lower_dload_function_supply_old_pv, fn_ir_vars_operand] >>
@@ -720,7 +723,7 @@ QED
 
 Theorem lower_dload_function_supply_fresh_nonalloca_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
   MEM j (fn_insts g) /\ j.inst_opcode <> ALLOCA /\
   MEM v j.inst_outputs /\ ~MEM v (fn_ir_vars f) ==> v NOTIN fn_pv P g
 Proof
@@ -766,16 +769,17 @@ Proof
 QED
 
 
-Theorem lower_dload_function_supply_ptr_use:
+Theorem lower_dload_function_supply_ptr_use[local]:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i) ==>
-  !j. MEM j (fn_insts g) ==> ptr_use_ok P (fn_pv P g) j
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) ==>
+  !j. MEM j (fn_insts g) ==> j.inst_opcode = SETFMP \/ ptr_use_ok P (fn_pv P g) j
 Proof
   rpt strip_tac >>
   drule_all lower_dload_function_supply_member_covered >> strip_tac >>
   Cases_on `i.inst_opcode = DLOAD \/ i.inst_opcode = DLOADBYTES`
   >- (`ptr_use_ok P (fn_pv P g) i` by
-        metis_tac[lower_dload_function_supply_old_ptr_use] >>
+        (drule_all lower_dload_function_supply_old_ptr_use >> fs[] >>
+         strip_tac >> gvs[]) >>
       `!k v. MEM k ys /\ k.inst_opcode = ADD /\ MEM v k.inst_outputs ==>
          v NOTIN fn_pv P g` by
         (rpt gen_tac >> strip_tac >>
@@ -853,8 +857,8 @@ Theorem lower_dload_function_supply_no_mixed_write:
       v IN pointer_derived_vars g (ptr_roots P g DIFF alloca_roots g))
 Proof
   rpt gen_tac >> strip_tac >>
-  `!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i` by
-    gvs[fn_ptr_ok_def] >>
+  `!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i` by
+    (rpt strip_tac >> irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   drule_all lower_dload_function_supply_alloca_closure >> strip_tac >>
   drule_all lower_dload_function_supply_nonalloca_closure >> strip_tac >>
   drule_all lower_dload_function_supply_scratch_fresh >> strip_tac >>
@@ -888,8 +892,8 @@ Theorem lower_dload_function_supply_definition_closure:
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `j.inst_opcode = ALLOCA` >- simp[] >>
-  `!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i` by
-    gvs[fn_ptr_ok_def] >>
+  `!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i` by
+    (rpt strip_tac >> irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `MEM v (fn_ir_vars f)` by
     (spose_not_then assume_tac >>
      drule_all lower_dload_function_supply_fresh_nonalloca_pv >> simp[]) >>
@@ -922,17 +926,148 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
+Theorem lower_dload_inst_supply_restore_defs[local]:
+  lower_dload_inst_supply s i = (xs,t) /\ MEM v s.irs_used_vars /\
+  (MEM v i.inst_outputs ==> i.inst_opcode = DALLOCA) ==>
+  FILTER (\j. MEM v j.inst_outputs) xs =
+  FILTER (\j. MEM v j.inst_outputs) [i]
+Proof
+  Cases_on `i.inst_opcode = DLOAD`
+  >- (simp[lower_dload_inst_supply_def, AllCaseEqs(), fresh_inst_id_def] >>
+      rpt strip_tac >> imp_res_tac fresh_ir_var_contract >> gvs[] >>
+      metis_tac[]) >>
+  Cases_on `i.inst_opcode = DLOADBYTES`
+  >- (simp[lower_dload_inst_supply_def, AllCaseEqs(), fresh_inst_id_def] >>
+      rpt strip_tac >> imp_res_tac fresh_ir_var_contract >> gvs[] >>
+      metis_tac[]) >>
+  strip_tac >> gvs[lower_dload_inst_supply_def]
+QED
+
+Theorem lower_dload_insts_supply_restore_defs[local]:
+  !ins s xs t v.
+    lower_dload_insts_supply s ins = (xs,t) /\ MEM v s.irs_used_vars /\
+    (!i. MEM i ins /\ MEM v i.inst_outputs ==> i.inst_opcode = DALLOCA) ==>
+    FILTER (\i. MEM v i.inst_outputs) xs =
+    FILTER (\i. MEM v i.inst_outputs) ins
+Proof
+  Induct >> simp[Once lower_dload_insts_supply_def, AllCaseEqs()] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `lower_dload_inst_supply s h = (head,mid)` >>
+  drule lower_dload_inst_supply_preserves_vars >> strip_tac >>
+  `MEM v mid.irs_used_vars` by metis_tac[] >>
+  `MEM v h.inst_outputs ==> h.inst_opcode = DALLOCA` by metis_tac[] >>
+  `!i. MEM i ins /\ MEM v i.inst_outputs ==> i.inst_opcode = DALLOCA`
+    by metis_tac[] >>
+  drule_all lower_dload_inst_supply_restore_defs >> strip_tac >>
+  qpat_x_assum `!s xs t v. lower_dload_insts_supply s ins = _ /\ _ ==> _`
+    (drule_all_then assume_tac) >>
+  Cases_on `MEM v h.inst_outputs` >> gvs[FILTER_APPEND_DISTRIB]
+QED
+
+Theorem lower_dload_blocks_supply_restore_defs:
+  !bbs s bs t (keep:string -> bool) v.
+    lower_dload_blocks_supply s bbs = (bs,t) /\ MEM v s.irs_used_vars /\
+    (!bb i. MEM bb bbs /\ keep bb.bb_label /\ MEM i bb.bb_instructions /\
+            MEM v i.inst_outputs ==> i.inst_opcode = DALLOCA) ==>
+    FILTER (\i. MEM v i.inst_outputs)
+      (fn_insts_blocks (FILTER (\bb. keep bb.bb_label) bs)) =
+    FILTER (\i. MEM v i.inst_outputs)
+      (fn_insts_blocks (FILTER (\bb. keep bb.bb_label) bbs))
+Proof
+  Induct >> simp[Once lower_dload_blocks_supply_def, lower_dload_block_supply_def,
+                AllCaseEqs(), fn_insts_blocks_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `lower_dload_insts_supply s h.bb_instructions = (head,mid)` >>
+  rename1 `lower_dload_blocks_supply mid bbs = (blocks,t)` >>
+  drule (cj 1 lower_dload_insts_supply_reserved_operand) >> strip_tac >>
+  `MEM v mid.irs_used_vars` by metis_tac[] >>
+  `!bb i. MEM bb bbs /\ keep bb.bb_label /\ MEM i bb.bb_instructions /\
+          MEM v i.inst_outputs ==> i.inst_opcode = DALLOCA` by metis_tac[] >>
+  qpat_x_assum `!s bs t keep v. lower_dload_blocks_supply s bbs = _ /\ _ ==> _`
+    (qspecl_then [`mid`,`blocks`,`t`,`keep`,`v`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  Cases_on `keep h.bb_label` >> gvs[] >>
+  `!i. MEM i h.bb_instructions /\ MEM v i.inst_outputs ==>
+         i.inst_opcode = DALLOCA` by metis_tac[] >>
+  drule_all lower_dload_insts_supply_restore_defs >>
+  simp[fn_insts_blocks_def, FILTER_APPEND_DISTRIB]
+QED
+
+Theorem lower_dload_inst_supply_pre_fmp_opcode:
+  lower_dload_inst_supply s i = (xs,t) /\ MEM j xs /\
+  ~pre_fmp_opcode j.inst_opcode ==> j = i
+Proof
+  Cases_on `i.inst_opcode = DLOAD`
+  >- (simp[lower_dload_inst_supply_def, AllCaseEqs(), fresh_inst_id_def] >>
+      rpt strip_tac >> gvs[pre_fmp_opcode_def]) >>
+  Cases_on `i.inst_opcode = DLOADBYTES`
+  >- (simp[lower_dload_inst_supply_def, AllCaseEqs(), fresh_inst_id_def] >>
+      rpt strip_tac >> gvs[pre_fmp_opcode_def]) >>
+  strip_tac >> gvs[lower_dload_inst_supply_def]
+QED
+
+Theorem lower_dload_pre_fmp_syntax_transfer:
+  pre_fmp_syntax_ok f /\
+  (!j. MEM j (fn_insts g) /\ ~pre_fmp_opcode j.inst_opcode ==>
+       MEM j (fn_insts f)) /\
+  (!i v alloc. MEM i (fn_insts f) /\ i.inst_operands = [Var v] /\
+       FILTER (\d. MEM v d.inst_outputs) (fn_insts f) = [alloc] /\
+       alloc.inst_opcode = DALLOCA ==>
+       FILTER (\d. MEM v d.inst_outputs) (fn_insts g) = [alloc]) ==>
+  pre_fmp_syntax_ok g
+Proof
+  strip_tac >> simp[pre_fmp_syntax_ok_def, LET_THM, EVERY_MEM] >>
+  gen_tac >> strip_tac >>
+  Cases_on `pre_fmp_opcode inst.inst_opcode` >> simp[] >>
+  `MEM inst (fn_insts f)` by metis_tac[] >>
+  `inst.inst_opcode = SETFMP` by
+    (qpat_assum `pre_fmp_syntax_ok f`
+       (mp_tac o SIMP_RULE (srw_ss()) [pre_fmp_syntax_ok_def, LET_THM, EVERY_MEM]) >>
+     disch_then (qspec_then `inst` mp_tac) >> simp[] >> metis_tac[]) >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `FILTER (\d. MEM v d.inst_outputs) (fn_insts g) = [alloc]` by
+    metis_tac[] >>
+  simp[]
+QED
+
+Theorem lower_dload_function_supply_pre_fmp_syntax_ok:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok g
+Proof
+  strip_tac >> irule lower_dload_pre_fmp_syntax_transfer >>
+  qexists_tac `f` >> simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      `MEM v (fn_ir_vars f)` by metis_tac[fn_ir_vars_operand, MEM] >>
+      `MEM v s.irs_used_vars` by fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
+      gvs[lower_dload_function_supply_def, AllCaseEqs()] >>
+      rename1 `lower_dload_blocks_supply s f.fn_blocks = (blocks,t)` >>
+      fs[fn_insts_def] >>
+      mp_tac (Q.SPECL [`f.fn_blocks`, `s`, `blocks`, `t`, `K T`, `v`]
+               lower_dload_blocks_supply_restore_defs) >> simp[] >>
+      impl_tac
+      >- (rpt strip_tac >>
+          rename1 `MEM src bb.bb_instructions` >>
+          `MEM src (fn_insts_blocks f.fn_blocks)` by metis_tac[fn_insts_blocks_MEM] >>
+          `MEM src (FILTER (\d. MEM v d.inst_outputs) (fn_insts_blocks f.fn_blocks))`
+            by simp[MEM_FILTER] >>
+          metis_tac[MEM]) >>
+      simp[]) >>
+  rpt strip_tac >>
+  drule_all lower_dload_function_supply_member_covered >> strip_tac >>
+  drule_all lower_dload_inst_supply_pre_fmp_opcode >> simp[]
+QED
+
 Theorem lower_dload_function_supply_fn_ptr_ok:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   fn_ptr_ok P f ==> fn_ptr_ok P g
 Proof
   strip_tac >>
-  `!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P f) i` by
-    gvs[fn_ptr_ok_def] >>
+  `!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i` by
+    (rpt strip_tac >> irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!i v. MEM i (fn_insts f) /\ MEM (Var v) i.inst_operands ==>
      (v IN fn_pv P g <=> v IN fn_pv P f)` by
     metis_tac[lower_dload_function_supply_old_pv, fn_ir_vars_operand] >>
-  `!i. MEM i (fn_insts f) ==> ptr_use_ok P (fn_pv P g) i` by
+  `!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P g) i` by
     metis_tac[lower_dload_function_supply_old_ptr_use] >>
   `g.fn_forced_alloc_positions = f.fn_forced_alloc_positions` by
     gvs[lower_dload_function_supply_def, AllCaseEqs()] >>
@@ -940,13 +1075,21 @@ Proof
   >- gvs[fn_ptr_ok_def]
   >- (rpt gen_tac >> strip_tac >>
       rename1 `MEM j (fn_insts g)` >>
+      drule_all lower_dload_function_supply_member_covered >> strip_tac >>
+      Cases_on `j.inst_opcode = SETFMP`
+      >- (`j = i` by
+            (irule lower_dload_inst_supply_pre_fmp_opcode >>
+             simp[pre_fmp_opcode_def] >> metis_tac[]) >>
+          gvs[] >> irule lower_dload_function_supply_pre_fmp_syntax_ok >>
+          qexistsl_tac [`f`,`s`,`t`] >> simp[] >>
+          fs[fn_ptr_ok_def] >> metis_tac[]) >>
+      `i.inst_opcode <> SETFMP` by (strip_tac >> gvs[lower_dload_inst_supply_def]) >>
       `ptr_use_ok P (fn_pv P g) j` by
         metis_tac[lower_dload_function_supply_ptr_use] >>
-      drule_all lower_dload_function_supply_member_covered >> strip_tac >>
-      simp[] >> irule lower_dload_inst_supply_static_clauses >>
-      qexists_tac `P` >>
-      qpat_assum `lower_dload_inst_supply u i = _` (irule_at Any) >>
-      gvs[fn_ptr_ok_def] >> metis_tac[])
+      drule_all fn_ptr_ok_non_setfmp >> strip_tac >>
+      mp_tac (Q.INST [`s` |-> `u`, `xs` |-> `ys`, `t` |-> `w`,
+                     `pv` |-> `fn_pv P g`] lower_dload_inst_supply_static_clauses) >>
+      impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >> asm_rewrite_tac[])
   >- (irule lower_dload_function_supply_affine >>
       qexistsl [`f`,`s`,`t`] >> gvs[fn_ptr_ok_def])
   >- (irule lower_dload_function_supply_phi >>

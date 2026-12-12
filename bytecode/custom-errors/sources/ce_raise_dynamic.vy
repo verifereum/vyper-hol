@@ -5,4 +5,4 @@ error Msg:
 
 @external
 def fail(t: String[64], d: Bytes[40]):
-    raise Msg(7, t, d)
+    raise Msg(code=7, text=t, data=d)

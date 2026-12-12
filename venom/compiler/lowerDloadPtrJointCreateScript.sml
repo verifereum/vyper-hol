@@ -130,7 +130,7 @@ Proof
            simp[get_instruction_def] >>
          drule_all revert_forward_at_opcode >> simp[]) >>
       `ptr_use_ok P (fn_pv P f) i` by
-        (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+        (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >> metis_tac[]) >>
       irule dload_boundary_core_create >> simp[] >> metis_tac[]) >>
   `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by simp[] >>
   drule_all dload_singleton_reachable_next_fields >> strip_tac >>

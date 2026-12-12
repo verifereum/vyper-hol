@@ -254,11 +254,11 @@ Proof
   rpt gen_tac
   >~ [`eval_base_place cx (TopLevelNameTarget p) st`]
   >- (PairCases_on `p` >>
-      simp[target_indices_def, Once evaluate_def, bind_def, AllCaseEqs(),
+      simp[target_indices_def, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(),
            get_scopes_def, type_check_def, assert_def, ignore_bind_def,
            return_def, raise_def] >>
       metis_tac[lookup_global_state]) >>
-  simp[target_indices_def, Once evaluate_def, bind_def, AllCaseEqs(),
+  simp[target_indices_def, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(),
        get_scopes_def, type_check_def, assert_def, ignore_bind_def,
        return_def, raise_def] >>
   rpt strip_tac >> gvs[evaluation_state_component_equality] >>
@@ -275,9 +275,9 @@ Theorem nested_pop_eval_target_pure_state:
   eval_target_place cx bt st = (res,st') ==>
   st' = st with storage_trace := st'.storage_trace
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >>
-  rpt strip_tac >> imp_res_tac nested_pop_eval_base_pure_state >> gvs[] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >>
+  rpt strip_tac >> imp_res_tac get_place_state >> gvs[] >>
+  drule_all_then ACCEPT_TAC nested_pop_eval_base_pure_state
 QED
 
 Theorem nested_pop_dead_tuple_selected:
@@ -522,12 +522,12 @@ Proof
   rpt gen_tac
   >~ [`eval_base_place cx (TopLevelNameTarget p) st`]
   >- (PairCases_on `p` >>
-      simp[target_indices_def, Once evaluate_def, bind_def, AllCaseEqs(),
+      simp[target_indices_def, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(),
            get_scopes_def, type_check_def, assert_def, ignore_bind_def,
            return_def, raise_def] >> rpt strip_tac >> gvs[] >>
       simp[nested_pop_result_live_def] >>
       metis_tac[nested_pop_lookup_global_live]) >>
-  simp[target_indices_def, Once evaluate_def, bind_def, AllCaseEqs(),
+  simp[target_indices_def, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(),
        get_scopes_def, type_check_def, assert_def, ignore_bind_def,
        return_def, raise_def] >> rpt strip_tac >> gvs[] >>
   simp[nested_pop_result_live_def] >>
@@ -558,8 +558,9 @@ Theorem nested_pop_eval_target_live:
   get_storage_backend cx tr st = (INL raw,st) ==>
   storage_read_live H tr raw slot tv
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
+  rename1 `get_place pv _ = (INL (StoragePlace _ _ _),_)` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   drule_all nested_pop_eval_base_live >> strip_tac >>
   gvs[nested_pop_result_live_def]

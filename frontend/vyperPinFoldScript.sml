@@ -98,6 +98,8 @@ Definition pin_literal_tree_def:
      IS_SOME (evaluate_type FEMPTY (ArrayT elem bd)) /\
      compatible_bound bd (LENGTH es) /\
      EVERY (\e. expr_type e = elem) es /\ pin_literal_trees es) /\
+  pin_literal_tree (Builtin ty (MakeArray NONE (Fixed n)) es) =
+    (ty = TupleT (MAP expr_type es) /\ n = LENGTH es /\ pin_literal_trees es) /\
   pin_literal_tree _ = F /\
   pin_literal_trees [] = T /\
   pin_literal_trees (e::es) =
@@ -127,6 +129,26 @@ Proof
   rw[pin_fold_subscript_pre_def, AllCaseEqs()]
 QED
 
+Definition pin_fold_conditional_def:
+  pin_fold_conditional ty c x y =
+    case c of
+      Literal (BaseT BoolT) (BoolL b) =>
+        let chosen = if b then x else y in
+        if pin_literal_tree x ∧ pin_literal_tree y ∧ expr_type chosen = ty
+        then chosen
+        else IfExp ty c x y
+    | _ => IfExp ty c x y
+End
+
+val () = cv_auto_trans pin_fold_conditional_def;
+
+Theorem pin_fold_conditional_type[simp]:
+  expr_type (pin_fold_conditional ty c x y) = ty
+Proof
+  Cases_on `c` >> simp[pin_fold_conditional_def, expr_type_def] >>
+  BasicProvers.every_case_tac >> fs[expr_type_def]
+QED
+
 Definition pin_fold_expr_def[nocompute]:
   pin_fold_expr (Builtin ty b es) =
     pin_fold_builtin ty b (pin_fold_exprs es) /\
@@ -142,6 +164,8 @@ Definition pin_fold_expr_def[nocompute]:
       (evaluate_type_builtin empty_evaluation_context Epsilon typ [] []) /\
   pin_fold_expr (Subscript ty base index) =
     pin_fold_subscript ty (pin_fold_expr base) (pin_fold_expr index) /\
+  pin_fold_expr (IfExp ty c x y) =
+    pin_fold_conditional ty (pin_fold_expr c) (pin_fold_expr x) (pin_fold_expr y) /\
   pin_fold_expr e = e /\
   pin_fold_exprs [] = [] /\
   pin_fold_exprs (e::es) = pin_fold_expr e :: pin_fold_exprs es

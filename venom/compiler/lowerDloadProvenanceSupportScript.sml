@@ -129,7 +129,7 @@ Proof
   `ld_op_prov AG (EL j args) <> NONE` by metis_tac[EL_MAP] >>
   drule_all ld_op_support >> strip_tac >>
   `ptr_use_ok P (fn_pv P fn) i` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
   simp[ptr_use_ok_def] >> strip_tac >> gvs[] >> metis_tac[]
 QED
@@ -218,6 +218,50 @@ Theorem ld_annotated_active_inst:
   active_inst fn inst s
 Proof
   ho_match_mp_tac ld_annotated_reachable_ind >> rpt strip_tac
+QED
+
+Theorem ld_set_prov_lookup_none[local]:
+  FLOOKUP AG v = NONE /\ (MEM v outs ==> p = NONE) ==>
+  FLOOKUP (ld_set_prov AG outs p) v = NONE
+Proof
+  Cases_on `outs` >> simp[ld_set_prov_def, FLOOKUP_DRESTRICT] >>
+  Cases_on `t` >> Cases_on `p` >>
+  simp[ld_set_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >> metis_tac[]
+QED
+
+Theorem ld_phis_prov_lookup_none[local]:
+  !ins. FLOOKUP AG v = NONE /\
+    (!i. MEM i ins /\ i.inst_opcode = PHI ==> ~MEM v i.inst_outputs) ==>
+  FLOOKUP (ld_phis_prov prev AG ins) v = NONE
+Proof
+  Induct >> simp[ld_phis_prov_def] >> rpt strip_tac >>
+  Cases_on `h.inst_opcode = PHI` >> simp[] >>
+  irule ld_set_prov_lookup_none >> simp[]
+QED
+
+Theorem ld_annotated_dalloca_unselected:
+  !vs0 ctx astk k L AP AG tn fn inst s.
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn inst s ==>
+  ((!i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==>
+        i.inst_opcode = DALLOCA) ==> FLOOKUP AG v = NONE) /\
+  EVERY (\f. (!i. MEM i (fn_insts f.lf_fn) /\ MEM v i.inst_outputs ==>
+                  i.inst_opcode = DALLOCA) ==> FLOOKUP f.lf_prov v = NONE) astk
+Proof
+  ho_match_mp_tac ld_annotated_reachable_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> gvs[]
+  >- (strip_tac >> simp[ld_step_prov_def] >>
+      irule ld_set_prov_lookup_none >> simp[] >>
+      strip_tac >>
+      `inst.inst_opcode = DALLOCA` by metis_tac[active_inst_mem_fn_insts] >>
+      simp[ld_out_prov_def])
+  >- (strip_tac >> simp[ld_entry_prov_def] >>
+      Cases_on `lookup_block s'.vs_current_bb fn.fn_blocks` >> simp[] >>
+      irule ld_phis_prov_lookup_none >> simp[] >>
+      drule lookup_block_MEM >> strip_tac >> rpt strip_tac >>
+      `MEM i (fn_insts fn)` by
+        (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+      `i.inst_opcode = DALLOCA` by metis_tac[] >> fs[]) >>
+  simp[FLOOKUP_DRESTRICT] >> metis_tac[]
 QED
 
 Theorem ld_fn_pv_ir_vars:

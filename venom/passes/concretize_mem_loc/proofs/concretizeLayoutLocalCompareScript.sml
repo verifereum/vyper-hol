@@ -134,7 +134,7 @@ Theorem disciplined_compare_vars[local]:
 Proof
   strip_tac >> (
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
   qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
   simp[ptr_use_ok_def] >> strip_tac >>
   first_x_assum (qspec_then `w` mp_tac) >>

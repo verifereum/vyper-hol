@@ -28,7 +28,7 @@ Theorem tuple_exact_prefix_cursor_init:
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
   lower_value compile_expr cenv (TupleT tys) e sa = (op,su) /\
-  (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+  (if vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\
       0 < SUM (MAP (type_memory_bytes cenv) tys) then
      comp_bind (compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys)))

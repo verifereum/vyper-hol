@@ -754,17 +754,19 @@ Resume ctor_store_slots_family_first_emission[elements]:
     (rw[cs_appends_def] >>
      metis_tac[cj 1 externalEntryShapeTheory.compile_store_slots_labels, pairTheory.SND]) >>
   once_rewrite_tac[compile_store_slots_def] >>
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >>
+  simp_tac bool_ss [LET_THM, contextTheory.begin_slot_loop_def,
+    contextTheory.end_slot_loop_def, comp_ignore_bind_def,
+    comp_bind_assoc, fragFuelTheory.comp_bind_return, pairTheory.FST] >> BETA_TAC >>
   ntac 3 (ho_match_mp_tac first_emission_bind >> conj_tac
        >- (rpt strip_tac >> drule (cj 1 first_emission_counters) >> metis_tac[]) >> gen_tac) >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- metis_tac[first_emission_fresh] >>
   gen_tac >> ho_match_mp_tac first_emission_strong >>
-  ho_match_mp_tac first_emission_strong_ignore_bind >> conj_tac
+  ho_match_mp_tac first_emission_strong_bind >> conj_tac
   >- (rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[]) >>
   rewrite_tac[GSYM cs_appends_def] >>
   rpt (FIRST [irule cs_appends_bind >> conj_tac,
-              irule cs_appends_ignore_bind >> conj_tac, gen_tac] >> BETA_TAC >>
+              irule cs_appends_ignore_bind >> conj_tac, gen_tac, IF_CASES_TAC] >> BETA_TAC >>
        simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return])
 QED
 

@@ -102,9 +102,12 @@ Proof
       (fn th => map_every
         (fn n => assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def]
           (Q.SPEC n th))) [`1`, `6`]) >> metis_tac[]) >>
-  `fmp_variant_room NONE (stage 3) v3 /\
-   fmp_variant_room (SOME fmp) (stage 4) v7` by
-    (fs[fmp_variant_room_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  `fmp_variant_room (SOME fmp) (stage 9) vs_out` by fs[] >>
+  `fmp_variant_room NONE (stage 3) v3` by
+    (mp_tac (Q.INST [`C` |-> `stage 9`, `C'` |-> `stage 3`,
+      `target` |-> `vs_out`, `target'` |-> `v7`, `raw` |-> `v3`,
+      `fmp` |-> `fmp`] fmp_variant_room_transport) >> simp[]) >>
+  `fmp_variant_room (SOME fmp) (stage 4) v7` by fs[fmp_variant_room_def] >>
   `ctx_sim_fuel I D (stage 0) (stage 1) v3 v3 /\
    o1_inv D 1 (stage 1) v3` by
     (mp_tac (Q.SPECL [`stage 0`, `stage 1`, `v3`] o1_static_stage_make_ssa_1) >>
@@ -130,6 +133,12 @@ Proof
   `ctx_sim_fuel I D (stage 0) (stage 3) v3 v3 /\
    ctx_abort_rq D (stage 0) (stage 3) v3 v3` by
     metis_tac[ctx_sim_abort_rq_I_trans] >>
+  `o1_static_inv D (stage 3) v3` by fs[o1_inv_def] >>
+  mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
+    `vs` |-> `v3`, `vs'` |-> `v7`, `D` |-> `D`, `fmp` |-> `fmp`,
+    `rpolicy` |-> `rpolicy`] fmpStageRootRoomTheory.fmp_stage_installed_root_room) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
   `ctx_sim_fuel I D (stage 3) (stage 4) v3 v7 /\
    ctx_abort_rq D (stage 3) (stage 4) v3 v7 /\ o1_inv D 4 (stage 4) v7` by
     (mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`, `vs'` |-> `v7`]

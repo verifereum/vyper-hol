@@ -37,6 +37,8 @@ val inline_site_reach_source_tac =
     (SPEC_ALL inline_site_reach_back))) >>
   disch_then (mp_tac o CONJUNCT1) >> disch_then drule_all >> strip_tac;
 
+val _ = temp_clear_overloads_on "tops";
+
 Theorem inline_site_checked_range_back:
   inline_at_site reach callee site_id C.ctx_functions ist = (fns, ist') /\
   MEM callee (reachable_ctx C).ctx_functions /\
@@ -155,7 +157,10 @@ Proof
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   drule_all frame_reachable_prov_support >> strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     `inst.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   conj_tac
   >- (irule ld_scalar_no_provenance >>
       qexistsl_tac [`P`, `inst`, `fn_pv P fn`] >>

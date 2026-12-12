@@ -9,10 +9,10 @@
 Theory fmpStageFmpStepsRetExec
 Ancestors
   fmpStageOpSteps fmpStageRetStep fmpStageRunnerFacts fmpStageOpBase fmpStageControl fmpStageRel ptrDiscipline
-  ptrStaticDiscipline
+  fmpStageOpCode ptrStaticDiscipline
   o1PassContract contextCodegenRel venomExecSemantics venomState venomInst
   venomExecProofs opcodeClass list fmpStepLayout fmpLowerDefs fmpLowerProps
-  venomWf
+  venomWf fmpRestoreCheck
 
 Theorem fmp_stage_ret_source:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -23,12 +23,14 @@ Theorem fmp_stage_ret_source:
          ret.iret_values = FRONT vals
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `inst.inst_opcode <> DRET /\ inst.inst_opcode <> RETFMP` by
+    (qpat_x_assum `pre_fmp_syntax_ok fn` mp_tac >>
+     simp[pre_fmp_syntax_ok_def, pre_fmp_opcode_def, EVERY_MEM] >>
+     disch_then (drule_then strip_assume_tac) >> fs[]) >>
   `step_inst_base inst s = IntRet ret s_end` by
     (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
      simp[Once step_inst_def] >> IF_CASES_TAC >> simp[AllCaseEqs()]) >>
-  drule step_inst_base_intret_opcodes >> strip_tac >>
-  `inst.inst_opcode = RET` by
-    (gvs[EVERY_MEM, fn_static_ptr_ok_def] >> metis_tac[]) >>
+  `inst.inst_opcode = RET` by metis_tac[step_inst_base_intret_opcodes] >>
   qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
   simp[step_inst_base_def] >>
   Cases_on `eval_operands inst.inst_operands s` >> simp[] >>

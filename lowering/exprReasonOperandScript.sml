@@ -198,19 +198,29 @@ Theorem reason_target_ptr_loc[local]:
                l = LocMemory \/ l = LocStorage \/ l = LocTransient \/ l = LocCode) /\
     !sa r sb. compile_get_target_ptr cfn cenv bt sa = (r,sb) ==> FST (SND r) = lo
 Proof
+  `!bt. ?lo. (!l. lo = SOME l ==>
+                  l = LocMemory \/ l = LocStorage \/ l = LocTransient \/ l = LocCode) /\
+    !sa result sb. compile_target_reference cfn cenv bt sa = (result,sb) ==>
+      FST (SND (FST result)) = lo` suffices_by
+    (strip_tac >> gen_tac >> first_x_assum (qspec_then `bt` strip_assume_tac) >>
+     qexists_tac `lo` >>
+     simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
+     rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
+     metis_tac[]) >>
   measureInduct_on `base_assignment_target_size bt` >>
-  Cases_on `bt` >> simp[compile_get_target_ptr_def]
+  Cases_on `bt` >> simp[Once compile_target_reference_def]
   >- (BasicProvers.every_case_tac >> simp[comp_return_def])
   >- (simp[LET_THM] >> BasicProvers.every_case_tac >> simp[comp_return_def]) >>
-  rename1 `compile_get_target_ptr cfn cenv b` >>
-  first_x_assum (qspec_then `b` mp_tac) >>
+  rename1 `compile_target_reference cfn cenv base_target` >>
+  first_x_assum (qspec_then `base_target` mp_tac) >>
   simp[] >> strip_tac >>
   qexists_tac `lo` >> simp[] >>
   simp[comp_bind_def, comp_return_def, LET_THM] >>
-  rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[comp_bind_def, comp_return_def]) >>
   BasicProvers.every_case_tac >>
   gvs[comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[] >> res_tac >> gvs[]
+  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[] >>
+  res_tac >> gvs[]
 QED
 
 Theorem reason_compile_pop:

@@ -19,7 +19,7 @@ Ancestors
   o1ContractSueStep o1DftStep o1ContractCfgNorm o1ContractCfgNormStep
   o1PassContract callLayoutDefs venomExecSemantics venomPassSchedule
   venomPassDispatcher venomFnScheduleRunner fcgDefs fcgBridge venomWf
-  venomInst list
+  venomInst fmpRestoreEraseShape fmpRestoreErase fmpRestoreEraseProps list
 
 Theorem make_ssa_pass_user_param_count[local]:
   fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed s fn out /\
@@ -111,18 +111,28 @@ Proof
     metis_tac[ctx_pass_stage_lookup] >>
   `?g. lookup_function nm observed.cu_context.ctx_functions = SOME g /\
        LENGTH args = LENGTH (fn_user_param_insts g)` by
-    (qpat_x_assum `fn_pass_step _ _ observed _ fn _`
+    (`MEM inst (fn_insts (strip_dalloca_restores fn))` by
+       simp[strip_dalloca_restores_insts, MEM_FILTER] >>
+     `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+       simp[strip_dalloca_restores_def] >>
+     `inst.inst_operands = Label nm::args` by gvs[decode_invoke_def, AllCaseEqs()] >>
+     qpat_assum `fn_pass_step _ _ observed _ fn _`
        (strip_assume_tac o MATCH_MP fmp_fn_pass_step_result) >>
-     gvs[fmp_lower_function_def, AllCaseEqs(), decode_invoke_def] >>
-     drule_all fmp_lower_invoke_user_arity >> metis_tac[]) >>
+     qpat_x_assum `fmp_lower_function _ _ _ = _`
+       (strip_assume_tac o SRULE [fmp_lower_function_def, AllCaseEqs()]) >>
+     drule_all fmp_lower_invoke_user_arity >>
+     simp[strip_ctx_dalloca_restores_def, lookup_function_map, fmp_strip_fn_name] >>
+     Cases_on `lookup_function nm observed.cu_context.ctx_functions` >>
+     simp[fmp_strip_user_params]) >>
   `MEM nm (fn_invoke_targets fn)` by
     (simp[fn_invoke_targets_def, fcg_scan_function_def,
           mem_get_invoke_targets] >>
      gvs[decode_invoke_def, AllCaseEqs()] >> metis_tac[]) >>
   `LENGTH (fn_user_param_insts callee') =
      LENGTH (fn_user_param_insts callee)` by
-    (drule fmp_fn_pass_step_result >> strip_tac >>
-     drule fmp_lower_function_user_param_count >> gvs[]) >>
+    (drule_at (Pat `fn_pass_step _ _ obs2 _ _`) fmp_fn_pass_step_result >>
+     strip_tac >> drule fmp_lower_function_user_param_count >>
+     simp[fmp_strip_user_params]) >>
   gvs[o1_walk_view_def, walk_view_def] >>
   first_x_assum drule_all >> strip_tac >> gvs[] >>
   drule o1_walk_suffix_user_param_count >> simp[]

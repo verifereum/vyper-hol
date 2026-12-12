@@ -45,7 +45,8 @@ QED
 
 Theorem spill_disjoint_range_not_context:
   (len = 0 \/ !r. MEM r cplan.cp_regions ==>
-      off + len <= r.sr_spill_base \/ r.sr_spill_end <= off) /\
+      off + len <= r.sr_spill_base \/ r.sr_spill_end <= off \/
+      r.sr_spill_end <= r.sr_spill_base) /\
   in_mem_range off len b ==> ~context_spill_byte cplan b
 Proof
   rw[in_mem_range_def, context_spill_byte_def] >> gvs[] >>
@@ -55,7 +56,8 @@ QED
 Theorem spill_disjoint_ranges_no_labels:
   EVERY (\(off,len). len = 0 \/
     !r. MEM r cplan.cp_regions ==>
-        off + len <= r.sr_spill_base \/ r.sr_spill_end <= off) ranges /\
+        off + len <= r.sr_spill_base \/ r.sr_spill_end <= off \/
+        r.sr_spill_end <= r.sr_spill_base) ranges /\
   (!b. b IN FDOM labs ==> context_spill_byte cplan b) /\
   MEM (off,len) ranges /\ in_mem_range off len b ==>
   b NOTIN FDOM labs

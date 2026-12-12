@@ -167,7 +167,8 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule memory_opcode_qualifiers >>
   disch_then (strip_assume_tac o REWRITE_RULE[MEM, DE_MORGAN_THM]) >>
-  `~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ]` by simp[MEM] >>
+  `~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ;SETFMP]` by
+    (Cases_on `s.rc_inst.inst_opcode = SETFMP` >> fs[MEM]) >>
   drule inliner_guarded_shape_ptr >> strip_tac >>
   qhdtm_assum `inl_reach_aligned`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_reach_active_def,

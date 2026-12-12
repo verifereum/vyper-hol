@@ -93,7 +93,8 @@ Proof
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `ld_op_prov AG value = NONE` by suspend "value_provenance" >>
   drule_all ld_annotated_access_ok >> strip_tac >>
   drule_all ld_annotated_taint_ok >> strip_tac >>

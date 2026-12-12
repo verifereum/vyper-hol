@@ -6,6 +6,7 @@ Ancestors
   vyperState vyperCreate vyperCreateFrame vyperInterpreter vyperLookup
   vyperEvalExprPreservesScopesDom vyperScopePreservation
   vyperMisc vyperImmutablesPreservation vyperStatePreservation vyperPlaceFrames
+  vyperEvalFrame vyperStorageBackend vyperAST vyperValue
 
 (* Preserve the existing statement-list free variables against crypto's body. *)
 val _ = hide "body";
@@ -168,17 +169,80 @@ Proof
   imp_res_tac push_log_scopes >> gvs[]
 QED
 
+Theorem target_reference_scopes_dom[local]:
+  eval_target_reference cx bt st = (r,st') ==>
+  MAP FDOM st.scopes = MAP FDOM st'.scopes
+Proof
+  strip_tac >>
+  `SND (eval_base_place cx bt st) = st'` by
+    metis_tac[eval_base_place_reference_bridge, SND] >>
+  Cases_on `eval_base_place cx bt st` >>
+  fs[] >> metis_tac[eval_base_place_preserves_scopes_dom]
+QED
+
+Theorem recheck_result_state[local]:
+  recheck_target_indices cx ancestors st = (r,st') ==> st' = st
+Proof
+  metis_tac[recheck_target_indices_state, SND]
+QED
+
+Theorem extend_storage_array_scopes:
+  !cx tr slot tv vs st r st'. extend_storage_array cx tr slot tv vs st = (r,st') ==>
+    st'.scopes = st.scopes
+Proof
+  Induct_on `vs` >>
+  simp[extend_storage_array_def, return_def, AllCaseEqs()] >>
+  rpt strip_tac >> imp_res_tac write_storage_slot_scopes >> gvs[] >> metis_tac[]
+QED
+
+Theorem extend_array_place_scopes_dom[local]:
+  !cx p v st r st'. extend_array_place cx p v st = (r,st') ==>
+    MAP FDOM st.scopes = MAP FDOM st'.scopes
+Proof
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >>
+  simp[Once extend_array_place_def, bind_def, ignore_bind_def, LET_THM,
+       check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+  rpt strip_tac >> imp_res_tac get_storage_backend_state >>
+  imp_res_tac write_storage_slot_scopes >> imp_res_tac extend_storage_array_scopes >>
+  imp_res_tac place_type_value_state >> imp_res_tac read_place_state >>
+  gvs[value_CASE_rator, array_value_CASE_rator, type_value_CASE_rator,
+      bound_CASE_rator, bind_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+  imp_res_tac write_place_scopes_dom >> gvs[]
+QED
+
+fun array_update_map_fdom update =
+  rpt strip_tac >> qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+  pure_once_rewrite_tac [evaluate_def] >>
+  Cases_on `target_argument_rechecks cx bt e` >>
+  simp[bind_def, ignore_bind_def, return_def, AllCaseEqs()] >> strip_tac >>
+  imp_res_tac target_reference_scopes_dom >>
+  gvs[] >>
+  qmatch_asmsub_rename_tac `eval_target_reference _ _ _ = (INL result,_)` >>
+  PairCases_on `result` >>
+  gvs[bind_def, ignore_bind_def, AllCaseEqs()] >> imp_res_tac get_place_state >>
+  imp_res_tac eval_expr_preserves_scopes_dom >> imp_res_tac read_result_state >>
+  imp_res_tac recheck_result_state >> imp_res_tac update >>
+  gvs[return_def] >> metis_tac[];
+
+Theorem case_Append_map_fdom[local]:
+  !cx bt e st res st'. eval_stmt cx (Append bt e) st = (res,st') ==>
+    MAP FDOM st.scopes = MAP FDOM st'.scopes
+Proof
+  array_update_map_fdom append_place_scopes_dom
+QED
+
+Theorem case_Extend_map_fdom[local]:
+  !cx bt e st res st'. eval_stmt cx (Extend bt e) st = (res,st') ==>
+    MAP FDOM st.scopes = MAP FDOM st'.scopes
+Proof
+  array_update_map_fdom extend_array_place_scopes_dom
+QED
+
 Theorem case_Append_dom[local]:
   ∀cx bt e st res st'.
     eval_stmt cx (Append bt e) st = (res, st') ⇒ preserves_scopes_dom st st'
 Proof
-  rpt strip_tac >> irule map_fdom_eq_preserves_dom >>
-  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac eval_target_place_preserves_scopes_dom >>
-  imp_res_tac eval_expr_preserves_scopes_dom >>
-  imp_res_tac read_result_state >> imp_res_tac append_place_scopes_dom >>
-  gvs[] >> metis_tac[]
+  metis_tac[case_Append_map_fdom, map_fdom_eq_preserves_dom]
 QED
 
 Theorem place_evaluators_scopes_dom[local]:
@@ -733,6 +797,7 @@ Proof
   (* Log *) >- (drule_all case_Log_dom >> gvs[])
   (* AnnAssign *) >- (drule case_AnnAssign_dom >> simp[])
   (* Append *) >- (drule case_Append_dom >> simp[])
+  (* Extend *) >- metis_tac[case_Extend_map_fdom, map_fdom_eq_preserves_dom]
   (* Assign base/tuple *) >- (drule case_Assign_dom >> simp[])
   >- (drule case_Assign_dom >> simp[])
   (* AugAssign *) >- (drule case_AugAssign_dom >> simp[])
@@ -979,14 +1044,10 @@ Proof
     qmatch_assum_rename_tac`MAP FDOM s1.scopes = MAP FDOM s2.scopes` >>
     Cases_on`s1.scopes` \\ Cases_on`s2.scopes` \\ gvs[])
   >> conj_tac >- ( (* Append *)
-    rpt strip_tac >>
-    `MAP FDOM st.scopes = MAP FDOM st'.scopes` by
-      (qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-       simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-       imp_res_tac eval_target_place_preserves_scopes_dom >>
-       imp_res_tac eval_expr_preserves_scopes_dom >>
-       imp_res_tac read_result_state >>
-       imp_res_tac append_place_scopes_dom >> gvs[] >> metis_tac[]) >>
+    rpt strip_tac >> imp_res_tac case_Append_map_fdom >>
+    Cases_on `st.scopes` >> Cases_on `st'.scopes` >> gvs[])
+  >> conj_tac >- ( (* Extend *)
+    rpt strip_tac >> imp_res_tac case_Extend_map_fdom >>
     Cases_on `st.scopes` >> Cases_on `st'.scopes` >> gvs[])
   >> conj_tac >- (
     rpt strip_tac >> imp_res_tac case_Assign_map_fdom >>
@@ -1507,6 +1568,141 @@ Proof
   >> irule preserves_tv_trans >> first_assum (irule_at Any) >> simp[]
 QED
 
+Theorem state_rel_frame_tv[local]:
+  state_rel_frame (preserves_tv cx) f <=>
+  !st res st'. f st = (res,st') ==> preserves_tv cx st st'
+Proof
+  simp[state_rel_frame_def] >> metis_tac[SND, PAIR]
+QED
+
+Theorem eval_target_reference_preserves_tv[local]:
+  eval_target_reference cx t st = (res,st') ==> preserves_tv cx st st'
+Proof
+  `SND (eval_target_reference cx t st) = SND (eval_base_place cx t st)` by
+    simp_tac bool_ss [CONJUNCT2 (CONJUNCT2 eval_base_place_reference_bridge)] >>
+  strip_tac >> Cases_on `eval_base_place cx t st` >>
+  drule eval_base_place_preserves_tv >> gvs[]
+QED
+
+Theorem extend_storage_array_tv_frame[local]:
+  !slot st res st'. extend_storage_array cx tr slot tv vs st = (res,st') ==>
+    st'.scopes = st.scopes /\ st'.immutables = st.immutables
+Proof
+  Induct_on `vs` >- simp[extend_storage_array_def, return_def] >>
+  simp[extend_storage_array_def, AllCaseEqs()] >>
+  metis_tac[write_storage_slot_scopes, write_storage_slot_immutables]
+QED
+
+Theorem extend_storage_array_preserves_tv[local]:
+  extend_storage_array cx tr slot tv vs st = (res,st') ==>
+  preserves_tv cx st st'
+Proof
+  metis_tac[extend_storage_array_tv_frame, preserves_tv_eq]
+QED
+
+Theorem write_storage_slot_preserves_tv[local]:
+  write_storage_slot cx tr slot tv v st = (res,st') ==>
+  preserves_tv cx st st'
+Proof
+  metis_tac[write_storage_slot_scopes, write_storage_slot_immutables,
+            preserves_tv_eq]
+QED
+
+Theorem switch_BoolV_tv_frame[local]:
+  state_rel_frame (preserves_tv cx) yes /\
+  state_rel_frame (preserves_tv cx) no ==>
+  state_rel_frame (preserves_tv cx) (switch_BoolV cx pv yes no)
+Proof
+  simp[state_rel_frame_tv] >> metis_tac[switch_BoolV_preserves_tv]
+QED
+
+val TV_BIND_TAC =
+  match_mp_tac state_rel_frame_bind_guarded >>
+  (conj_tac >- MATCH_ACCEPT_TAC preserves_tv_trans) >>
+  conj_tac >> rpt (CONV_TAC (HO_REWR_CONV FORALL_PROD) ORELSE strip_tac);
+
+val TV_STEP_TAC = FIRST
+  [CHANGED_TAC (simp_tac bool_ss [ignore_bind_def, LET_THM, UNCURRY]),
+   TV_BIND_TAC,
+   simp[state_rel_frame_def, return_def, raise_def,
+        vyperEvalFrameTheory.recheck_target_indices_state,
+        push_log_def, preserves_tv_def] >> NO_TAC,
+   simp[state_rel_frame_tv] >> rpt strip_tac >>
+     FIRST (map (fn th => drule th >> simp[] >> NO_TAC)
+       [eval_expr_preserves_tv, eval_exprs_preserves_tv,
+        eval_target_reference_preserves_tv, eval_target_place_preserves_tv,
+        cj 1 assign_targets_preserves_tv, write_place_preserves_tv,
+        new_variable_preserves_tv, append_place_preserves_tv,
+        extend_storage_array_preserves_tv, write_storage_slot_preserves_tv,
+        get_place_state, read_place_state, place_type_value_state,
+        read_result_state, vyperStorageBackendTheory.get_storage_backend_state,
+        check_state, type_check_state, lift_sum_state, lift_option_state,
+        lift_option_type_state, array_iterator_results_state,
+        handle_loop_exception_state, for_index_in_bounds_state]) >> NO_TAC];
+
+val TV_FRAME_TAC = rpt TV_STEP_TAC;
+
+Theorem extend_array_write_preserves_tv[local]:
+  state_rel_frame (preserves_tv cx)
+    (case (tv,old) of
+       (ArrayTV _ (Dynamic n), ArrayV (DynArrayV xs)) => do
+         check (LENGTH xs + LENGTH vs <= n) "extend full array";
+         write_place cx p (ArrayV (DynArrayV (xs ++ vs)))
+       od
+     | _ => raise (Error (TypeError "extend target")))
+Proof
+  rpt BasicProvers.TOP_CASE_TAC >> TV_FRAME_TAC
+QED
+
+Theorem extend_array_place_preserves_tv[local]:
+  !cx p v. state_rel_frame (preserves_tv cx) (extend_array_place cx p v)
+Proof
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  TV_FRAME_TAC >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [ignore_bind_def]
+                    extend_array_write_preserves_tv)
+QED
+
+(* Compose a push and its matching cleanup as one frame. *)
+Theorem push_finally_tv_frame[local]:
+  (!st. push st = (INL (),st with scopes updated_by CONS sc)) /\
+  state_rel_frame (preserves_tv cx) f ==>
+  state_rel_frame (preserves_tv cx) (bind push (\_. finally f pop_scope))
+Proof
+  simp[state_rel_frame_tv, bind_def] >>
+  metis_tac[finally_pop_preserves_tv]
+QED
+
+Theorem push_scope_tv_frame[local]:
+  state_rel_frame (preserves_tv cx) f ==>
+  state_rel_frame (preserves_tv cx)
+    (bind push_scope (\_. finally f pop_scope))
+Proof
+  strip_tac >> irule push_finally_tv_frame >>
+  simp[] >> qexists_tac `FEMPTY` >> simp[push_scope_def, return_def]
+QED
+
+Theorem push_var_then_tv_frame[local]:
+  state_rel_frame (preserves_tv cx) f /\
+  (!s b t. finally f pop_scope s = (INL b,t) ==>
+     state_rel_frame (preserves_tv cx) (g b)) ==>
+  state_rel_frame (preserves_tv cx)
+    (bind (push_scope_with_var nm tyv v) (\_. bind (finally f pop_scope) g))
+Proof
+  strip_tac >> CONV_TAC (RAND_CONV (HO_REWR_CONV (GSYM bind_assoc))) >>
+  TV_BIND_TAC
+  >- (irule push_finally_tv_frame >>
+      simp[push_scope_with_var_def, return_def] >> metis_tac[]) >>
+  qpat_x_assum `bind _ _ _ = _` mp_tac >>
+  simp[bind_def, push_scope_with_var_def, return_def] >>
+  strip_tac >> first_x_assum drule >> simp[]
+QED
+
+val TV_GUARDED_IH_TAC =
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [oneTheory.one, ignore_bind_def]) >>
+  first_assum (drule_all_then (fn th => simp[th] >> NO_TAC));
+
 Theorem eval_preserves_tv:
   (∀cx s st res st'. eval_stmt cx s st = (res, st') ⇒
      preserves_tv cx st st') ∧
@@ -1525,240 +1721,49 @@ Theorem eval_preserves_tv:
   (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==> preserves_tv cx st st') /\
   (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==> preserves_tv cx st st')
 Proof
-  ho_match_mp_tac evaluate_ind >>
-  conj_tac >- rw[evaluate_def, return_def] >>
-  conj_tac >- rw[evaluate_def, raise_def] >>
-  conj_tac >- rw[evaluate_def, raise_def] >>
-  conj_tac >- rw[evaluate_def, raise_def] >>
-  conj_tac >- (
-    rw[evaluate_def] >>
-    gvs[bind_apply, AllCaseEqs(), raise_def] >>
-    imp_res_tac read_result_state >> gvs[] ) >>
-  conj_tac >- (
-    rw[evaluate_def] >>
-    gvs[bind_apply, AllCaseEqs(), raise_def] >>
-    imp_res_tac lift_option_type_state >>
-    imp_res_tac read_result_state >> gvs[] ) >>
-  conj_tac >- (
-    rw[evaluate_def] >>
-    gvs[bind_apply, switch_BoolV_def, COND_RATOR, return_def,
-        raise_def, AllCaseEqs()] >>
-    imp_res_tac lift_option_type_state >>
-    imp_res_tac read_result_state >> gvs[] >>
-    first_x_assum drule_all >>
-    first_x_assum drule_all >> rw[] >>
-    metis_tac[preserves_tv_trans] ) >>
-  conj_tac >- (
-    rw[evaluate_def] >>
-    gvs[bind_apply, switch_BoolV_def, COND_RATOR, return_def,
-        raise_def, AllCaseEqs()] >>
-    imp_res_tac lift_option_type_state >>
-    imp_res_tac read_result_state >> gvs[] >>
-    first_x_assum drule_all >>
-    first_x_assum drule_all >> rw[] >>
-    metis_tac[preserves_tv_trans] ) >>
-  conj_tac >- ( (* Raise custom error *)
-    Cases_on `err` >> rpt strip_tac >>
-    qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def, raise_def, AllCaseEqs()] >>
-    rpt CASE_TAC >> rpt strip_tac >>
-    gvs[bind_def, raise_def, AllCaseEqs()] >>
-    imp_res_tac lift_option_state >>
-    imp_res_tac lift_option_type_state >> gvs[] >>
-    first_x_assum drule_all >> rw[] ) >>
-  conj_tac >- (
-    rw[evaluate_def] >>
-    gvs[bind_apply, switch_BoolV_def, COND_RATOR, return_def,
-        raise_def, AllCaseEqs()] >>
-    imp_res_tac lift_option_type_state >>
-    imp_res_tac read_result_state >> gvs[] >>
-    first_x_assum drule_all >>
-    first_x_assum drule_all >> rw[] >>
-    metis_tac[preserves_tv_trans] ) >>
-  conj_tac >- (
-    rw[evaluate_def] >>
-    gvs[bind_apply, switch_BoolV_def, COND_RATOR, return_def,
-        raise_def, AllCaseEqs()] >>
-    imp_res_tac lift_option_type_state >>
-    imp_res_tac read_result_state >> gvs[] >>
-    first_x_assum drule_all >>
-    first_x_assum drule_all >> rw[] >>
-    metis_tac[preserves_tv_trans] ) >>
-  conj_tac >- (
-    rw[evaluate_def] >>
-    gvs[bind_apply, switch_BoolV_def, COND_RATOR, return_def,
-        raise_def, AllCaseEqs()] >>
-    imp_res_tac lift_option_type_state >>
-    imp_res_tac read_result_state >> gvs[] >>
-    first_x_assum drule_all >>
-    first_x_assum drule_all >> rw[] >>
-    metis_tac[preserves_tv_trans] ) >>
-  conj_tac >- ( (* Assert custom error *)
-    Cases_on `err` >> rpt strip_tac >>
-    qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
-         return_def, raise_def, AllCaseEqs()] >>
-    rpt CASE_TAC >> rpt strip_tac >>
-    gvs[bind_def, switch_BoolV_def, COND_RATOR, return_def, raise_def,
-        AllCaseEqs()] >>
-    imp_res_tac lift_option_state >>
-    imp_res_tac lift_option_type_state >>
-    imp_res_tac read_result_state >> gvs[] >>
-    first_x_assum drule_all >>
-    first_x_assum drule_all >> rw[] >>
-    metis_tac[preserves_tv_trans] ) >>
-  conj_tac >- (
-    rw[evaluate_def, bind_apply, ignore_bind_apply, AllCaseEqs(), push_log_def,
-       return_def] >>
-    imp_res_tac check_state >>
-    imp_res_tac lift_option_state >> gvs[] >>
-    first_x_assum drule >>
-    gvs[preserves_tv_def] ) >>
-  conj_tac >- (
-    rw[evaluate_def, bind_apply, AllCaseEqs()] >>
-    imp_res_tac lift_option_type_state >>
-    imp_res_tac read_result_state >>
-    imp_res_tac new_variable_immutables >>
-    imp_res_tac new_variable_preserves_tv >>
-    gvs[] >> first_x_assum drule_all >> gvs[] >>
-    metis_tac[preserves_tv_trans] ) >>
-  conj_tac >- (
-    rpt strip_tac >>
-    qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
-    imp_res_tac read_result_state >>
-    imp_res_tac append_place_preserves_tv >> gvs[] >>
-    rpt (first_x_assum drule_all >> strip_tac >> gvs[]) >>
-    metis_tac[preserves_tv_trans]) >>
-  conj_tac >- (
-    rpt strip_tac >>
-    qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
-    rpt strip_tac >>
-    imp_res_tac read_result_state >>
-    imp_res_tac write_place_preserves_tv >> gvs[] >>
-    rpt (first_x_assum drule_all >> strip_tac >> gvs[]) >>
-    metis_tac[preserves_tv_trans]) >>
-  conj_tac >- PLACE_TV_TAC >>
-  conj_tac >- PLACE_TV_TAC >>
-  conj_tac >- (
-    rpt strip_tac >>
-    qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def, ignore_bind_def, push_scope_def,
-         return_def, AllCaseEqs()] >> rpt strip_tac >>
-    gvs[] >>
-    `push_scope s'' = (INL (),s'' with scopes updated_by CONS FEMPTY)` by
-      simp[push_scope_def, return_def] >>
-    rpt (first_x_assum drule_all >> strip_tac) >>
-    `!s r s'. switch_BoolV cx tv (eval_stmts cx ss) (eval_stmts cx ss') s = (r,s') ==>
-       preserves_tv cx s s'` by
-      (metis_tac[switch_BoolV_preserves_tv]) >>
-    drule_all finally_pop_preserves_tv >> strip_tac >>
-    metis_tac[preserves_tv_trans]) >>
-  (* For *)
-  conj_tac >- (
-    rpt strip_tac >> qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
-    rpt strip_tac >> imp_res_tac lift_option_type_state >> gvs[] >>
-    first_x_assum drule_all >> strip_tac >>
-    first_x_assum drule >> strip_tac >> gvs[] >>
-    rename1 `eval_iterator cx it mid = (INL results,st1)` >>
-    PairCases_on `results` >> gvs[bind_def, AllCaseEqs()] >>
-    imp_res_tac check_state >> gvs[] >>
-    irule preserves_tv_trans >> goal_assum drule >>
-    first_x_assum drule_all >> simp[]) >>
-  (* Expr *)
-  conj_tac >- (
-    rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    gvs[Once evaluate_def, bind_apply, ignore_bind_apply, AllCaseEqs()] >>
-    imp_res_tac type_check_state >> gvs[]) >>
-  (* eval_stmts [] *)
-  conj_tac >- rw[evaluate_def, return_def] >>
-  (* eval_stmts s::ss *)
-  conj_tac >- (
-    rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    gvs[Once evaluate_def, bind_apply, ignore_bind_apply, AllCaseEqs()] >>
-    TRY (first_x_assum drule_all >> simp[] >> NO_TAC) >>
-    rpt (first_x_assum drule_all >> strip_tac) >>
-    metis_tac[preserves_tv_trans]) >>
-  (* Array iterator *)
-  conj_tac >- (
-    rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    gvs[Once evaluate_def, bind_apply, AllCaseEqs(), return_def] >>
-    imp_res_tac array_iterator_results_state >> gvs[] >>
-    first_x_assum drule >> rw[]) >>
-  (* Range iterator *)
-  conj_tac >- (
-    rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    gvs[Once evaluate_def, bind_apply, AllCaseEqs(), return_def] >>
-    imp_res_tac read_result_state >>
-    imp_res_tac lift_sum_state >> gvs[] >>
-    TRY (first_x_assum drule >> rw[] >> NO_TAC) >>
-    first_x_assum drule_all >> strip_tac >>
-    first_x_assum drule_all >> strip_tac >>
-    irule preserves_tv_trans >> first_assum (irule_at Any) >> simp[]) >>
-  (* eval_for [] *)
-  conj_tac >- rw[evaluate_def, return_def] >>
-  (* eval_for r::vs *)
-  conj_tac >- (
-    rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    rename1 `eval_for cx tyv nm body cur (r::vs) st = _` >>
-    FOR_GUARD_CASES_TAC >- (drule_all eval_for_stop_state >> simp[]) >>
-    rpt (first_x_assum (drule_then assume_tac)) >>
-    Cases_on `read_result cx r st` >> rename1 `read_result cx r st = (rd,s_rd)` >>
-    `s_rd = st` by metis_tac[read_result_state] >> gvs[] >>
-    reverse (Cases_on `rd`)
-    >- (drule_all eval_for_cons_read_error >> strip_tac >> gvs[]) >>
-    rpt (first_x_assum (drule_then assume_tac)) >>
-    qpat_x_assum `eval_for _ _ _ _ _ _ _ = _` mp_tac >>
-    drule_all eval_for_cons_read >> disch_then (fn th => rewrite_tac[th]) >>
-    simp_tac std_ss [bind_apply, ignore_bind_apply] >>
-    (* push_scope_with_var *)
-    BasicProvers.TOP_CASE_TAC >>
-    reverse BasicProvers.TOP_CASE_TAC >- (
-      rw[] >> gvs[push_scope_with_var_def, return_def]) >>
-    rename1 `push_scope_with_var _ _ _ _ = (INL u,_)` >> Cases_on `u` >>
-    first_x_assum drule >> strip_tac >>
-    first_x_assum drule >> strip_tac >>
-    CASE_TAC >>
-    CASE_TAC >- (
-      rename1 `finally _ _ _ = (INL brk,_)` >>
-      Cases_on `brk` >> simp[return_def]
-      >~ [`eval_for _ _ _ _ _ _ _ = _ ==> _`]
-      >- (
-        first_x_assum drule >> rw[] >>
-        first_x_assum drule >>
-        gvs[finally_def, try_def, ignore_bind_apply] >>
-        gvs[AllCaseEqs(), return_def, raise_def, pop_scope_def,
-            push_scope_with_var_def] >>
-        first_x_assum drule >> rw[] >>
-        irule preserves_tv_trans >>
-        goal_assum $ drule_at Any >>
-        drule eval_stmts_scope_bracket_gen_preserves_tv >> gvs[] >>
-        imp_res_tac handle_loop_exception_state >> gvs[])
-      >- (
-        gvs[finally_def, try_def, ignore_bind_apply] >>
-        gvs[AllCaseEqs(), return_def, raise_def, pop_scope_def,
-            push_scope_with_var_def] >>
-        first_x_assum drule >> rw[] >>
-        imp_res_tac handle_loop_exception_state >> gvs[] >>
-        drule eval_stmts_scope_bracket_gen_preserves_tv >> gvs[])) >>
-    rw[] >>
-    qpat_x_assum `!s t st res st'. _ /\ eval_for _ _ _ _ _ _ _ = _ ==> _` kall_tac >>
-    gvs[finally_def, try_def, AllCaseEqs(), ignore_bind_apply,
-        return_def, pop_scope_def, raise_def] >>
-    imp_res_tac eval_stmts_preserves_scopes_len >>
-    gvs[push_scope_with_var_def, return_def] >>
-    imp_res_tac handle_loop_exception_state >> gvs[] >>
-    first_x_assum drule >> rw[] >>
-    drule eval_stmts_scope_bracket_gen_preserves_tv >>
-    rw[]) >>
-  (* Expression-level evaluators and assignment targets: corollaries above. *)
-  rpt conj_tac >> rpt strip_tac >>
-  FIRST (map (fn th => drule th >> simp[] >> NO_TAC)
-    [eval_expr_preserves_tv, eval_exprs_preserves_tv, eval_base_place_preserves_tv,
-     eval_target_place_preserves_tv,
-     cj 1 assign_targets_preserves_tv, cj 2 assign_targets_preserves_tv])
+  `(!cx s. state_rel_frame (preserves_tv cx) (eval_stmt cx s)) /\
+   (!cx ss. state_rel_frame (preserves_tv cx) (eval_stmts cx ss)) /\
+   (!cx it. state_rel_frame (preserves_tv cx) (eval_iterator cx it)) /\
+   (!cx tyv nm body cur vs.
+      state_rel_frame (preserves_tv cx) (eval_for cx tyv nm body cur vs)) /\
+   (!(cx:evaluation_context) (e:expr). T) /\
+   (!(cx:evaluation_context) (es:expr list). T) /\
+   (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
+   (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
+   (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+   (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)`
+    suffices_by
+      (simp[state_rel_frame_tv] >> strip_tac >> asm_rewrite_tac[] >>
+       rpt strip_tac >>
+       FIRST (map (fn th => drule th >> simp[] >> NO_TAC)
+         [eval_expr_preserves_tv, eval_exprs_preserves_tv,
+          eval_base_place_preserves_tv, eval_target_place_preserves_tv,
+          cj 1 assign_targets_preserves_tv, cj 2 assign_targets_preserves_tv])) >>
+  ho_match_mp_tac evaluate_ind >> simp[] >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once evaluate_def] >>
+  (* Leave push/cleanup pairs intact; the remaining binds have individual
+     frames, with continuation hypotheses guarded by the success equation. *)
+  rpt (FIRST
+    [match_mp_tac push_scope_tv_frame >>
+       `push_scope ARB = (INL (), ARB with scopes updated_by CONS FEMPTY)` by
+         simp[push_scope_def, return_def],
+     match_mp_tac push_var_then_tv_frame >> conj_tac >> rpt strip_tac,
+     match_mp_tac vyperMachineFrameTheory.state_rel_frame_try >>
+       (conj_tac >- MATCH_ACCEPT_TAC preserves_tv_trans) >>
+       conj_tac >> rpt strip_tac,
+     MATCH_ACCEPT_TAC extend_array_place_preserves_tv,
+     match_mp_tac switch_BoolV_tv_frame >> conj_tac,
+     first_assum MATCH_ACCEPT_TAC,
+     TV_STEP_TAC,
+     BasicProvers.TOP_CASE_TAC]) >>
+  TRY (TV_GUARDED_IH_TAC >> NO_TAC) >>
+  (* The loop body and recursive iteration both require the successful
+     push. At the recursive call the cleanup guard also records INL F. *)
+  gvs[] >>
+  rename1 `read_result cx r _ = (INL item,_)` >>
+  `?pushed. push_scope_with_var nm tyv item ARB = (INL (),pushed)` by
+    simp[push_scope_with_var_def, return_def] >>
+  TV_GUARDED_IH_TAC
 QED
 
 Theorem eval_stmt_preserves_tv:

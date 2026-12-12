@@ -3,7 +3,7 @@ Ancestors
   constSubstStmts constSubstCorrect constSubstMods constSubst vyperTypeContract
   vyperTypeSystem vyperInterpreter vyperState vyperAST vyperSubscriptOverlap
   vyperTypeCallGraph vyperTypeExprResult vyperPlaceResultTyping vyperContext vyperCreate
-  linkedReplayElements linkedReplayOverlap linkedReplaySpine linkedReplaySubscript
+  linkedReplayElements linkedReplayOverlap linkedReplaySubscript
   linkedReplayBuiltin linkedReplayCall linkedReplayWrite linkedReplayControl
   linkedReplayReason whitelistCheckerConsts vyperTypeEvalCaseProofs vyperTypeEnvExtension
   vyperCallOutcomeFrame vyperTypeContractStaticMaps list finite_map alist pair
@@ -11,6 +11,7 @@ Ancestors
 Theorem const_subst_runtime_default_exprs_mods:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   ALL_DISTINCT (MAP FST mods) /\ env.type_defs = get_tenv cx /\
+  (!k r. ALOOKUP E k = SOME r ==> ALOOKUP (consts_env_mods mods) k = SOME r) /\
   (!addr src id tv root. MEM (addr,src,id,tv,root) roots ==>
     checked_frame_context cx mods art src id env) /\
   (!src id r. ALOOKUP E (src,id) = SOME r ==>
@@ -152,25 +153,13 @@ Proof
         eval_expr cx a u = (INL p,v) ==>
         (?w. p = Value w) \/ (?w. const_result_at roots cx (expr_type a) p w)` by
         (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-         `expr_type (subst_consts_expr_mods E a) = expr_type a` by
-           (qpat_assum `!e. _ ==> expr_type _ = _` (qspec_then `a` irule) >>
-            first_assum ACCEPT_TAC) >>
-         `base_through_dynarray a <> base_through_dynarray (subst_consts_expr_mods E a)` by
-           (irule linked_replay_guard_spine >> reverse conj_tac >- first_assum ACCEPT_TAC >>
-            qexistsl [`b`,`cx`,`mods`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-         irule linked_replay_changed_spine >> conj_tac
-         >- (qpat_assum `eval_expr cx a u = _` (irule_at Any) >> first_assum ACCEPT_TAC) >>
-         qexistsl [`E`,`art`,`env`,`mods`] >>
-         rpt conj_tac >>
-         (first_assum ACCEPT_TAC ORELSE
-          (rpt gen_tac >> strip_tac >>
-           qpat_assum `!src id r. ALOOKUP E (src,id) = SOME r ==> declared_constant _ _ _ /\ _`
-             (drule_then strip_assume_tac) >>
-           qpat_assum `!src id r. ALOOKUP E (src,id) = SOME r ==>
-             constant_expr mods r /\ accesses_expr r = [] /\
-             FLOOKUP env.bare_globals (src,id) = SOME (expr_type r) /\ _`
-               (drule_then strip_assume_tac) >>
-           simp[] >> qexistsl_tac [`pv`,`v'`] >> simp[]))) >>
+         `subscript_reads_base cx a b =
+            subscript_reads_base cx (subst_consts_expr_mods E a)
+              (subst_consts_expr_mods E b)` by
+           (irule linked_replay_subscript_guard >> conj_tac
+            >- (qexists `mods` >> asm_rewrite_tac[]) >>
+            qexists `env` >> asm_rewrite_tac[]) >>
+         gvs[]) >>
       mp_tac (Q.INST [`a` |-> `a`,`b` |-> `b`,`ty` |-> `ty`,
         `env` |-> `env`,`E` |-> `E`,`mods` |-> `mods`,`art` |-> `art`]
         linked_replay_subscript_case) >>

@@ -54,7 +54,7 @@ QED
 
 Theorem ld_focus_raw_completed_invoke:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ EVERY pre_fmp_ops C.ctx_functions /\ o1_safe_upto D lo n C vs /\
+  code_layout_valid vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\ o1_safe_upto D lo n C vs /\
   callee_first names C.ctx_functions /\
   (!g. MEM g C.ctx_functions ==>
     lookup_function g.fn_name C'.ctx_functions =

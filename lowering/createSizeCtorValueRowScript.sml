@@ -36,9 +36,12 @@ Theorem blueprint_ctor_source_walk:
            (INL (EL (j-i) vs),E (SUC j)))
 Proof
   Induct
-  >- (rpt gen_tac >> strip_tac >> gvs[cj 49 vyperInterpreterTheory.evaluate_def, bind_return] >>
+  >- (rpt gen_tac >> strip_tac >>
+      `eval_exprs cx [] = return []` by
+        simp[FUN_EQ_THM, exprSimWordArgsTheory.eval_exprs_nil, return_def] >>
+      gvs[bind_return] >>
       disj2_tac >> qexists_tac `\j. p` >> simp[return_def] >>
-      metis_tac[LESS_EQUAL_ANTISYM]) >>
+      rpt strip_tac >> `j = LENGTH es` by decide_tac >> simp[]) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `i < LENGTH es /\ SUC i + n = LENGTH es` by decide_tac >>
   `DROP i es = EL i es :: DROP (SUC i) es` by metis_tac[DROP_CONS_EL] >>

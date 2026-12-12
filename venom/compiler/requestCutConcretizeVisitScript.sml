@@ -82,6 +82,9 @@ Proof
   `inst_wf a.po_inst` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `o1_fn_shape C a.po_fn` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  `a.po_inst.inst_opcode <> SETFMP` by
+    (qpat_assum `MEM a.po_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`
+       (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[]) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
     (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by

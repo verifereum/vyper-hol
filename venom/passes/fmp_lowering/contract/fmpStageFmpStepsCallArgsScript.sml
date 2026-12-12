@@ -52,7 +52,7 @@ Proof
   disch_then (qspecl_then [`t`, `\op x y. fmp_value_rel sm (op_prov G op) {} x y`] mp_tac) >>
   impl_tac
   >- (rpt strip_tac >>
-      `inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
+      `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
        (!v. op = Var v ==> ~retpc_var fn v) /\ op_taint tn op = {}` by
         (simp[] >> metis_tac[MEM]) >>
       drule_all fmp_stage_operand >> simp[]) >>

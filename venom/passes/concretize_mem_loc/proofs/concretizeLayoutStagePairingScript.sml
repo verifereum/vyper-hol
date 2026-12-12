@@ -17,17 +17,32 @@ Theorem layout_stage_row_produce:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   lookup_function name C.ctx_functions = SOME fn /\ fn.fn_eom = NONE ==>
-  ?out observed layout.
+  ?out observed layout laid_out.
     lookup_function name C'.ctx_functions = SOME out /\
     walk_view o1_fn_row rpolicy 3 (DROP 3 o1_fn_passes) C' fn observed /\
     layout_stage_row observed.cu_context observed.cu_context.ctx_global_reserved
-      fn out layout
+      fn laid_out layout /\
+    out =
+      (if observed.cu_context.ctx_entry = SOME fn.fn_name then
+         laid_out with fn_bb_eom :=
+           concretize_entry_block_ends (concretize_memloc_fuel fn)
+             observed.cu_context observed.cu_context.ctx_global_reserved layout fn
+       else laid_out)
 Proof
   strip_tac >> drule_all concretize_stage_lookup >> strip_tac >>
   qexistsl [`out`, `observed`] >> simp[] >>
-  gvs[concretize_function_fuel_in_context_def, fn_has_static_layout_def,
-      AllCaseEqs()] >>
-  simp[layout_stage_row_def] >> metis_tac[]
+  qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  qmatch_goalsub_abbrev_tac `option_CASE chosen NONE _` >>
+  Cases_on `chosen` >> simp[] >> strip_tac >>
+  rename1 `Abbrev (SOME layout = _)` >>
+  qexistsl [`layout`, `apply_context_concretize_layout observed.cu_context layout fn`] >>
+  simp[layout_stage_row_def] >>
+  qpat_x_assum `Abbrev _` mp_tac >>
+  simp[markerTheory.Abbrev_def, AllCaseEqs()] >>
+  strip_tac
+  >- (disj1_tac >> qexists `concretize_memloc_fuel fn` >> simp[]) >>
+  simp[]
 QED
 
 Theorem layout_stage_row_items:

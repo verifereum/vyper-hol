@@ -5,7 +5,7 @@ Ancestors
   functionInlinerSiteFitBoundary functionInlinerSiteCall functionInlinerSiteGuard
   functionInlinerSiteReplayReturnBind functionInlinerSiteReplayAdvanceCode
   allocaFrontierBound unitTransformDefs
-  o1LowerDloadShared
+  o1LowerDloadShared fmpRestoreEraseProps
   functionInlinerContract o1PassContract contextCodegenRelProps
   frameRawProjection frameJointTransition opcodeClass ptrSafeRun
   o1LowerDloadOccurrence o1LowerDloadJointPop o1LowerDloadJointRelation
@@ -30,13 +30,14 @@ Proof
   drule_all frame_reachable_prefix_stack >> strip_tac >>
   `MEM fn C.ctx_functions` by
     metis_tac[occ_frame_reachable_annotation] >>
-  `pre_fmp_opcode i.inst_opcode` by
-    (fs[fmp_free_ctx_def, EVERY_MEM, pre_fmp_ops_def] >>
-     metis_tac[active_inst_mem_fn_insts]) >>
   `i.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
   `step_inst_base i s = IntRet ret send` by fs[step_inst_non_invoke] >>
+  `pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+  `pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP` by
+    metis_tac[pre_fmp_syntax_ok_opcode, active_inst_mem_fn_insts] >>
   `i.inst_opcode = RET` by
-    (drule step_inst_base_intret_opcodes >> fs[pre_fmp_opcode_def]) >>
+    (drule step_inst_base_intret_opcodes >> strip_tac >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `i.inst_operands <> []` by (strip_tac >> fs[step_inst_base_opcode_eqs,eval_operands_def]) >>
   `?ops pc. i.inst_operands = ops ++ [pc]` by
     (qexistsl_tac [`FRONT i.inst_operands`,`LAST i.inst_operands`] >> simp[APPEND_FRONT_LAST]) >>

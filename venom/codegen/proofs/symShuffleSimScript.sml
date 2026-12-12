@@ -337,12 +337,12 @@ Proof
 QED
 
 Theorem sym_prefix_initial_fmp:
-  !cp fn ret srest ps ss initial_fmp lo p env.
+  !cp fn ret srest ps ss initial_fmp lo p env bound.
     sym_kinds_ok cp fn ret srest ps ss /\
-    asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp SOInitialFmp) ==>
+    asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SOInitialFmp bound)) ==>
     ?ss'. sym_steps p env 1 ss = SymOK ss' /\
       sym_kinds_ok cp fn ret srest
-        (apply_prefix_op initial_fmp lo SOInitialFmp ps) ss' /\
+        (apply_prefix_op initial_fmp lo (SOInitialFmp bound) ps) ss' /\
       ss'.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
       ss'.sym_mem_labels = ss.sym_mem_labels
 Proof
@@ -762,7 +762,7 @@ Proof
       (drule_all sym_prefix_spill >> simp[exec_stack_op_def] >> metis_tac[])
   >~ [`exec_stack_op initial_fmp (SORestore off)`] >-
       (drule_all sym_prefix_restore >> simp[exec_stack_op_def] >> metis_tac[])
-  >~ [`exec_stack_op initial_fmp SOInitialFmp`] >-
+  >~ [`exec_stack_op initial_fmp (SOInitialFmp bound)`] >-
       (drule_all sym_prefix_initial_fmp >> simp[exec_stack_op_def] >> metis_tac[])
   >~ [`exec_stack_op initial_fmp (SOLabel l)`] >-
       (drule_all sym_prefix_label >> simp[exec_stack_op_def] >> metis_tac[])

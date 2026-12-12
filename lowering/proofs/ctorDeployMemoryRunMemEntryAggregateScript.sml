@@ -593,6 +593,8 @@ Proof
       simp[Once vyper_to_abi_def] >> rpt strip_tac >>
       gvs[assignable_type_def, evaluate_type_def, value_has_type_def,
           val_wf_def, type_memory_size_def, AllCaseEqs()] >>
+      rename1 `LENGTH l <= n` >> Cases_on `n = 0`
+      >- gvs[vyper_to_abi_def, has_type_def] >>
       drule_all ctor_assignable_memory_lower >> strip_tac >>
       rename1 `evaluate_type env ty = SOME elem_tv` >>
       rename1 `type_slot_size (ArrayTV elem_tv (Dynamic n)) < _` >>

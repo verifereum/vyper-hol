@@ -6,7 +6,7 @@ Ancestors
   o1ContractLowerDloadSim o1ContractLowerDloadStage
   o1ComposeSupport o1PipelineCompose irSupply o1ContractSimplifyCfg
   o1DretDesugarContract unitShapeDefs o1PassContract list o1ContractMakeSsa
-  ptrDiscipline o1SafeUpto finite_map unitTransformDefs lowerDloadDefs
+  ptrDiscipline o1SafeUpto o1LowerDloadClosure finite_map unitTransformDefs lowerDloadDefs
   venomState venomPassSchedule venomWf
 
 Theorem focus_source_pre_walk_prefix[local]:
@@ -43,7 +43,9 @@ Proof
   drule_all o1_pre_walk_stage >> strip_tac >>
   `EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn))
       unit.cu_context.ctx_functions` by
-    (fs[o1_source_unit_ok_def, EVERY_MEM, raw_opcode_ok_def] >> metis_tac[]) >>
+    (gvs[o1_source_unit_ok_def, EVERY_MEM] >> rpt strip_tac >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
   `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
     (fs[EVERY_MEM, unit_defs_reach_uses_def, o1_ctx_shape_def] >>
      rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >>
@@ -72,6 +74,13 @@ Theorem focus_make_ssa_safe_upto[local]:
   o1_safe_upto D lo n C' V /\ callee_first names C'.ctx_functions
 Proof
   strip_tac >> fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+  `EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions` by
+    (qpat_assum `ptr_discipline_upto lo n C V`
+       (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
+     simp[EVERY_MEM] >> rpt strip_tac >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule affine_pointer_ops_empty_roots >>
+     qexists_tac `P` >> fs[fn_ptr_ok_def]) >>
   drule_all make_ssa_focus_static_rows >> strip_tac >>
   drule make_ssa_stage_functions >> strip_tac >>
   simp[o1_safe_upto_def, o1_ptr_safe_upto_def] >>

@@ -18,6 +18,7 @@
 Theory stmtLowering
 Ancestors
   exprLowering context compileEnv venomInst abiEncoder dretShapeDefs vyperExprEffects
+  vyperSubscriptOverlap
 Libs
   monadsyntax pairLib
 
@@ -128,17 +129,6 @@ Definition compile_log_store_data_def:
   compile_log_store_data cenv _ _ buf_op offset = emit_void INVALID []
 Termination
   WF_REL_TAC `measure (λ(cenv,ops,tys,buf,off). LENGTH ops)` >> simp[]
-End
-
-(* Convert assignment target to expression for location inference *)
-Definition target_to_expr_def:
-  target_to_expr (NameTarget id) = Name NoneT id ∧
-  target_to_expr (TopLevelNameTarget nsid) =
-    TopLevelName NoneT nsid ∧
-  target_to_expr (SubscriptTarget bt idx) =
-    Subscript NoneT (target_to_expr bt) idx ∧
-  target_to_expr (AttributeTarget bt fld) =
-    Attribute NoneT (target_to_expr bt) fld
 End
 
 (* ===== Revert with Reason ===== *)
@@ -796,6 +786,24 @@ Definition has_length_word_def:
   has_length_word ty = is_bytestring_type ty
 End
 
+Definition target_in_slot_storage_def:
+  target_in_slot_storage cenv (NameTarget _) = F ∧
+  target_in_slot_storage cenv (TopLevelNameTarget nsid) =
+    (case FLOOKUP cenv.ce_module_vars nsid of
+       SOME (StorageLoc _) => T
+     | SOME (TransientLoc _) => T
+     | _ => F) ∧
+  target_in_slot_storage cenv (SubscriptTarget bt _) = target_in_slot_storage cenv bt ∧
+  target_in_slot_storage cenv (AttributeTarget bt _) = target_in_slot_storage cenv bt
+End
+
+Definition is_slot_aggregate_def:
+  is_slot_aggregate (ArrayT _ (Fixed _)) = T ∧
+  is_slot_aggregate (TupleT _) = T ∧
+  is_slot_aggregate (StructT _) = T ∧
+  is_slot_aggregate _ = F
+End
+
 (* Reduced Name/Attribute/Subscript expressions can alias tuple targets. *)
 Definition is_memory_view_def:
   is_memory_view (Name _ _) = T ∧
@@ -803,6 +811,68 @@ Definition is_memory_view_def:
   is_memory_view (Attribute _ _ _) = T ∧
   is_memory_view (Subscript _ _ _) = T ∧
   is_memory_view _ = F
+End
+
+Definition stage_extend_source_def:
+  stage_extend_source cenv src src_ty elem_ty =
+    let elem_size = type_memory_bytes cenv elem_ty in
+    do len <- emit_op MLOAD [src];
+       size <- emit_op MUL [len; Lit (n2w elem_size)];
+       total <- emit_op ADD [Lit 32w; size];
+       scratch <- compile_alloc_dynamic total;
+       (if src_ty = elem_ty then
+          compile_copy_memory_dynamic scratch src total
+        else
+          do len' <- emit_op MLOAD [src];
+             emit_void MSTORE [scratch; len'];
+             src_data <- emit_op ADD [src; Lit 32w];
+             dst_data <- emit_op ADD [scratch; Lit 32w];
+             loop <- begin_slot_loop "typed_elem_copy" len';
+             let i = Var (FST loop) in
+             do src_off <- emit_op MUL [i; Lit (n2w (type_memory_bytes cenv src_ty))];
+                dst_off <- emit_op MUL [i; Lit (n2w elem_size)];
+                src_elem <- emit_op ADD [src_data; src_off];
+                dst_elem <- emit_op ADD [dst_data; dst_off];
+                compile_store_memory_typed cenv dst_elem elem_ty src_elem src_ty;
+                end_slot_loop loop
+             od
+          od);
+       return scratch
+    od
+End
+
+Definition compile_extend_array_def:
+  compile_extend_array cenv dst loc elem_ty cap src_ty src_vv =
+    let ctor = cenv.ce_is_ctor in
+    let imm = cenv.ce_imm_alloca in
+    let elem_size = elem_size_in_location cenv loc elem_ty in
+    do src <- unwrap_value cenv src_vv;
+       staged <- stage_extend_source cenv src src_ty elem_ty;
+       dst_len <- compile_ptr_load ctor imm loc dst;
+       src_len <- emit_op MLOAD [staged];
+       total <- emit_op ADD [dst_len; src_len];
+       fits <- emit_op LT [total; Lit (n2w (SUC cap))];
+       emit_void ASSERT [fits];
+       src_data <- emit_op ADD [staged; Lit 32w];
+       dst_data <- emit_op ADD [dst; Lit (n2w (word_scale loc))];
+       off <- emit_op MUL [dst_len; Lit (n2w elem_size)];
+       dst_start <- emit_op ADD [dst_data; off];
+       (case loc of
+          LocStorage => compile_copy_elements_to_slots cenv src_data dst_start elem_ty src_len F
+        | LocTransient => compile_copy_elements_to_slots cenv src_data dst_start elem_ty src_len T
+        | LocMemory => do bytes <- emit_op MUL [src_len; Lit (n2w elem_size)];
+                          compile_copy_memory_dynamic dst_start src_data bytes
+                       od
+        | LocCode => do
+            words <- emit_op MUL [src_len; Lit (n2w (elem_size DIV 32))];
+            compile_word_copy_loop_base src_data dst_start words
+              LocMemory LocCode ctor imm;
+            return ()
+          od
+        | LocCalldata => emit_void INVALID []);
+       compile_ptr_store ctor imm loc dst total;
+       emit_void SETFMP [staged]
+    od
 End
 
 Definition compile_stmt_def:
@@ -862,9 +932,18 @@ Definition compile_stmt_def:
      for subtype assignments (e.g., DynArray[Bytes[540]] → DynArray[Bytes[704]]).
      Mirrors Python: vyper/codegen_venom/stmt.py:lower_Assign with _assign_value *)
   compile_stmt cenv lctx ty (Assign (BaseTarget bt) e) =
-    (if has_length_word (expr_type e) ∧ is_empty_value_expr e then
+    (if is_empty_value_expr e ∧
+        (has_length_word (expr_type e) ∨
+         (is_slot_aggregate (expr_type e) ∧ target_in_slot_storage cenv bt))
+     then
        do tgt_result <- compile_get_target_ptr compile_expr cenv bt;
-          compile_store_at_loc cenv.ce_imm_alloca (FST tgt_result) (Lit 0w) (FST (SND tgt_result))
+          let (dst, loc, pt) = tgt_result in
+          let dst_ty = case pt of SOME (ValPT t) => t | _ => expr_type e in
+          if has_length_word dst_ty then
+            compile_store_at_loc cenv.ce_imm_alloca dst (Lit 0w) loc
+          else
+            compile_store_empty_slots cenv dst dst_ty
+              (if loc = SOME LocTransient then TSTORE else SSTORE)
        od
      else
      let src_ty = lowered_value_type cenv e in
@@ -1128,7 +1207,8 @@ Definition compile_stmt_def:
      Delegates to compile_dynarray_append for correct opcode dispatch.
      Mirrors Python: expr.py _lower_dynarray_append *)
   compile_stmt cenv lctx ty (Append target val_e) =
-    (do result <- compile_get_target_ptr compile_expr cenv target;
+    (do ref <- compile_target_reference compile_expr cenv target;
+     let (result, ancestors) = ref in
      let target_op = FST result in
      let loc = (case FST (SND result) of SOME l => l | NONE => LocMemory) in
      let elem_ty = (case SND (SND result) of
@@ -1139,6 +1219,8 @@ Definition compile_stmt_def:
      let ws = word_scale loc in
      let elem_size = elem_size_in_location cenv loc elem_ty in
      do val_op_raw <- lower_value compile_expr cenv elem_ty val_e;
+        (if target_argument_overlap cenv.ce_modules target val_e then
+           compile_recheck_target cenv ancestors else return ());
         (* Stage complex elements through temp buffer to guard against aliasing
            (e.g., arr.append(arr[0])). MemoryCopyElisionPass elides when safe.
            Mirrors Python: if not elem_typ._is_prim_word: stage through temp_buf *)
@@ -1158,6 +1240,19 @@ Definition compile_stmt_def:
                                      capacity is_prim loc
      od od) ∧
 
+  compile_stmt cenv lctx ty (Extend target src_e) =
+    (do ref <- compile_target_reference compile_expr cenv target;
+        let ((dst, loc, pt), ancestors) = ref in
+        case (loc, pt, lowered_value_type cenv src_e) of
+          (SOME l, SOME (ValPT (ArrayT elem_ty (Dynamic cap))), ArrayT src_ty _) =>
+            do src_vv <- compile_expr cenv (expr_type src_e) src_e;
+               (if target_argument_overlap cenv.ce_modules target src_e then
+                  compile_recheck_target cenv ancestors else return ());
+               compile_extend_array cenv dst l elem_ty cap src_ty src_vv
+            od
+        | _ => emit_void INVALID []
+     od) ∧
+
   (* Assign with TupleTarget: tuple unpacking.
      Mirrors Python: vyper/codegen_venom/stmt.py:_lower_tuple_unpack
      First evaluate RHS, then assign each element to its target. *)
@@ -1166,7 +1261,7 @@ Definition compile_stmt_def:
      do src_vv <- compile_expr cenv (expr_type e) e;
         src_op <- unwrap_value cenv src_vv;
         compile_tuple_unpack cenv src_ty
-          (is_memory_view e ∧ vv_location src_vv = SOME LocMemory) targets src_op
+          (vv_location src_vv = SOME LocMemory) targets src_op
      od) ∧
 
   (* If: multi-block control flow *)

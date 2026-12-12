@@ -2580,8 +2580,12 @@ Proof
   strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst.inst_opcode <> DRET /\ inst.inst_opcode <> RETFMP` by
-    (fs[ptr_discipline_def, EVERY_MEM] >>
-     metis_tac[fn_ptr_ok_def]) >>
+    (`?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
+       metis_tac[o1LowerDloadPtrDisciplineTheory.ptr_discipline_fn_ptr_ok] >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _ \/ _` drule >>
+     disch_then strip_assume_tac >> fs[]) >>
   `inst.inst_opcode = RET` by
     metis_tac[opcodeClassTheory.step_inst_base_intret_opcodes] >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>

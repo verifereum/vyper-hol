@@ -9,24 +9,45 @@ Ancestors
 Theorem fmp_gas_pair_fetch[local]:
   wf_function fn /\ active_inst fn inst s /\ inst.inst_opcode = GAS /\
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
-  ?bb bb'.
+  ?bb bb' q.
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
-    get_instruction bb' t.vs_inst_idx = SOME inst
+    get_instruction bb' q = SOME inst /\
+    (q = t.vs_inst_idx \/ q = SUC t.vs_inst_idx \/ SUC q = t.vs_inst_idx)
 Proof
-  strip_tac >> fs[active_inst_def] >>
-  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
-    (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
-  fs[fmp_frame_rel_def] >>
-  `~((s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn))` by
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst` by
+    (gvs[active_inst_def] >> metis_tac[wf_lookup_block]) >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
+  qpat_x_assum `s.vs_current_bb = t.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
+  qabbrev_tac `lbl = s.vs_current_bb` >> qabbrev_tac `idx = s.vs_inst_idx` >>
+  `~((lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn))` by
     (strip_tac >> drule_all fmp_stage_plan_point >>
      simp[fmp_is_reclaim_point_def, fmp_callee_info_def, fmp_invoke_target_def]) >>
-  drule fmp_stage_kept_inst >>
-  disch_then drule >> disch_then drule >>
-  simp[pre_fmp_opcode_def] >>
-  disch_then (qx_choose_then `target_bb` strip_assume_tac) >>
-  qexists `target_bb` >> gvs[get_instruction_def]
+  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\ pre_fmp_opcode inst.inst_opcode` by
+    simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+  mp_tac (Q.INST [`lbl` |-> `lbl`, `idx` |-> `idx`] fmp_stage_kept_inst) >>
+  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+  `shift = 0 \/ shift = 1` by (qpat_assum `shift = if _ then _ else _` mp_tac >> rw[]) >>
+  `t.vs_inst_idx = i \/ t.vs_inst_idx = SUC i` by
+    (qpat_assum `t.vs_inst_idx = _` mp_tac >>
+     qpat_assum `i = _` (fn th => once_rewrite_tac[th]) >>
+     simp[] >>
+     Cases_on `fn_is_context_entry ctx fn`
+     >- (Cases_on `fmp_stage_root_at infos ctx fn lbl` >> simp[fmp_stage_tidx_def] >>
+         rename1 `fmp_stage_root_at infos ctx fn lbl = SOME p` >> PairCases_on `p` >>
+         Cases_on `lbl = p0 /\ p1 <= idx` >> simp[fmp_stage_tidx_def]) >>
+     simp[fmp_stage_root_at_def, fmp_stage_roots_def] >>
+     Cases_on `fmp_stage_root infos ctx fn` >> simp[fmp_stage_tidx_def] >>
+     rename1 `fmp_stage_root infos ctx fn = SOME p` >> PairCases_on `p` >>
+     Cases_on `lbl = p0` >> simp[fmp_stage_tidx_def, alistTheory.ALOOKUP_def]) >>
+  qexistsl_tac [`bb`, `bb'`, `i + shift`] >>
+  simp[get_instruction_def] >>
+  metis_tac[arithmeticTheory.ADD_CLAUSES]
+
 QED
 
 Theorem fmp_gas_pair_step[local]:
@@ -52,11 +73,11 @@ Theorem focus_fmp_gas_pair:
   wf_function fn /\ active_inst fn inst s /\ inst.inst_opcode = GAS /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
-  ?bb bb'.
+  ?bb bb' q.
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
-    get_instruction bb' t.vs_inst_idx = SOME inst /\
+    get_instruction bb' q = SOME inst /\
     fn'.fn_name = fn.fn_name /\
     (!k. gas_events_step k C fn.fn_name inst s = [(fn.fn_name,inst.inst_id)]) /\
     (!k'. gas_events_step k' C' fn'.fn_name inst t = [(fn.fn_name,inst.inst_id)]) /\
@@ -69,10 +90,10 @@ Theorem focus_fmp_gas_pair:
         (!k'. step_inst k' C' inst t = OK t1))
 Proof
   strip_tac >> fs[fmp_stage_rel_def] >>
-  drule fmpAnalysisPropsTheory.lookup_function_name >> strip_tac >>
+  `fn'.fn_name = fn.fn_name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
   drule_all fmp_gas_pair_fetch >>
-  disch_then (qx_choose_then `bb` (qx_choose_then `bb'` strip_assume_tac)) >>
-  qexistsl [`bb`, `bb'`] >> simp[gas_events_step_def] >>
+  disch_then (qx_choose_then `bb` (qx_choose_then `bb'` (qx_choose_then `q` strip_assume_tac))) >>
+  qexistsl_tac [`bb`, `bb'`, `q`] >> simp[gas_events_step_def] >>
   rpt strip_tac >>
   `s.vs_gas_readings = t.vs_gas_readings` by metis_tac[ld_shared_gas_readings] >>
   drule_all fmp_gas_pair_step >> simp[]

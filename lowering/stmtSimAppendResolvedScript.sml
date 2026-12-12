@@ -3,28 +3,41 @@ Theory stmtSimAppendResolved
 Ancestors
   loweringPosts stmtLowering exprLowering compileEnv emitHelper emitHelperProps
   exprLoweringProps venomState venomInst venomExecSemantics
-  stateFrame stmtLoweringMono list words
+  stateFrame stmtLoweringMono vyperInterpreter vyperState finite_map list words
+  vyperSubscriptOverlap
+Libs monadsyntax
 
 Theorem append_resolved_word_code_parts:
   stmt_env cenv lctx ty (Append target e) sa = (c,sf) /\
   compile_get_target_ptr compile_expr cenv target sa =
     ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),st) /\
   is_word_type elem ==>
-  c = cenv /\ ?vop sm.
+  c = cenv /\ ?vop sm ancestors sr.
+    compile_target_reference compile_expr cenv target sa =
+      (((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),st) /\
     lower_value compile_expr cenv elem e st = (vop,sm) /\
+    (if target_argument_overlap cenv.ce_modules target e then
+       compile_recheck_target cenv ancestors else comp_return ()) sm = ((),sr) /\
     compile_dynarray_append cenv bop vop (word_scale loc)
       (elem_size_in_location cenv loc elem) elem (lowered_value_type cenv e)
-      cap T loc sm = ((),sf)
+      cap T loc sr = ((),sf)
 Proof
   strip_tac >>
+  Cases_on `compile_target_reference compile_expr cenv target sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (ref,sp)` >>
+  Cases_on `ref` >> rename1 `compile_target_reference _ _ _ _ = ((target_result,ancestors),_)` >>
+  fs[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
   qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
   simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def, Once compile_stmt_def] >>
   Cases_on `lower_value compile_expr cenv elem e st` >>
   rename1 `lower_value _ _ _ _ _ = (vop,sm)` >> simp[] >>
-  pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  rename1 `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = (u,_)` >>
-  Cases_on `u` >> simp[]
+  qabbrev_tac `recheck = if target_argument_overlap cenv.ce_modules target e then
+                           compile_recheck_target cenv ancestors else comp_return ()` >>
+  Cases_on `recheck sm` >> rename1 `recheck sm = (rechecked,sr)` >>
+  Cases_on `rechecked` >> simp[] >>
+  unabbrev_all_tac >>
+  pairarg_tac >> simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem append_memory_step_frame[local]:
@@ -337,27 +350,56 @@ Proof
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   pure_once_rewrite_tac [compile_stmt_def] >>
   qmatch_goalsub_abbrev_tac
-    `comp_bind (compile_get_target_ptr compile_expr cenv bt) rest sa` >>
+    `comp_bind (compile_target_reference compile_expr cenv bt) rest sa` >>
   `!r si. ci_mono si (SND (rest r si))` by
-    (qunabbrev_tac `rest` >> rpt gen_tac >>
-     pure_rewrite_tac [LET_THM] >> BETA_TAC >>
+    (qunabbrev_tac `rest` >> qx_gen_tac `target_ref` >>
+     Cases_on `target_ref` >> gen_tac >> simp_tac (srw_ss()) [LET_THM] >>
      rpt (FIRST [MATCH_MP_TAC ci_mono_bind,
                  MATCH_MP_TAC ci_mono_ignore_bind,
-                 MATCH_ACCEPT_TAC (cj 2 ci_mono_compile_expr_sa),
+                 MATCH_ACCEPT_TAC ci_mono_lower_value_compile_expr,
+                 MATCH_ACCEPT_TAC ci_mono_compile_recheck_target,
                  MATCH_ACCEPT_TAC ci_mono_compile_alloc_buffer,
                  MATCH_ACCEPT_TAC ci_mono_compile_store_memory,
                  MATCH_ACCEPT_TAC ci_mono_compile_dynarray_append,
                  MATCH_ACCEPT_TAC ci_mono_comp_return,
-                 IF_CASES_TAC] >>
+                 IF_CASES_TAC, BasicProvers.TOP_CASE_TAC] >>
           rpt conj_tac >> rpt gen_tac >>
-          pure_rewrite_tac [LET_THM] >> BETA_TAC)) >>
-  Cases_on `compile_get_target_ptr compile_expr cenv bt sa` >>
-  rename1 `compile_get_target_ptr _ _ _ _ = (ptr_result,sp)` >>
+          simp_tac (srw_ss()) [LET_THM])) >>
+  Cases_on `compile_target_reference compile_expr cenv bt sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (ref,sp)` >>
   simp[comp_bind_def] >> strip_tac >>
   `ci_mono sa sp` by
     (mp_tac (Q.SPECL [`bt`, `cenv`, `sa`] ci_mono_compile_get_target_ptr) >>
-     simp[]) >>
+     simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def]) >>
   `ci_mono sp sf` by metis_tac[pairTheory.SND] >>
-  simp[] >>
+  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
   fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]
+QED
+
+Theorem compile_target_reference_name_empty:
+  compile_target_reference cfn cenv (NameTarget id) sa = ((r,ancestors),sp) ==>
+  ancestors = [] /\ sp = sa
+Proof
+  simp[compile_target_reference_def, comp_return_def, AllCaseEqs()] >>
+  Cases_on `FLOOKUP cenv.ce_vars id` >> simp[comp_return_def] >>
+  rename1 `FLOOKUP _ _ = SOME v` >> Cases_on `v` >> simp[comp_return_def]
+QED
+
+val () = monadsyntax.enable_monad "vyper_evaluation";
+
+Theorem eval_append_name_no_recheck:
+  eval_stmt cx (Append (NameTarget id) e) =
+  do p <- eval_target_place cx (NameTarget id);
+     tv <- eval_expr cx e;
+     v <- read_result cx tv;
+     append_place cx p v
+  od
+Proof
+  Cases_on `target_argument_rechecks cx (NameTarget id) e` >>
+  `recheck_target_indices cx [] = return ()` by
+    simp[FUN_EQ_THM, recheck_target_indices_def] >>
+  simp[Once evaluate_def, eval_target_place_eq, eval_base_place_eqs,
+       ignore_bind_def, bind_assoc, bind_return] >>
+  simp[Once evaluate_def, ignore_bind_def, bind_assoc, bind_return,
+       recheck_target_indices_def]
 QED

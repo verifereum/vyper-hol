@@ -153,7 +153,8 @@ Proof
       first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >> gvs[] >>
       imp_res_tac venomInstTheory.lookup_function_MEM >> gvs[] >>
       `ptr_use_ok P (fn_pv P fn) inst` by
-        (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[active_inst_mem_fn_insts]) >>
+        (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+         fs[EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
       `fn'.fn_name = nm` by
         (fs[lookup_function_def] >> drule venomExecProofsTheory.FIND_P >> simp[]) >>
       drule invoke_prov_positions >> simp[] >>
@@ -178,8 +179,9 @@ Proof
   rpt strip_tac >>
   drule frame_reachable_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-  irule ret_operand_no_provenance >> simp[] >>
-  gvs[EVERY_MEM, fn_ptr_ok_def] >>
+  irule ret_operand_no_provenance >>
+  qexistsl_tac [`P`, `fn`, `inst`] >> simp[] >>
+  irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM] >>
   metis_tac[frame_reachable_active_inst, active_inst_mem_fn_insts]
 QED
 

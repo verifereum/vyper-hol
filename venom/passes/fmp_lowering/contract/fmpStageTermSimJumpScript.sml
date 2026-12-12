@@ -5,15 +5,13 @@ Ancestors
   o1LowerDloadRelocationKernel venomExecSemantics venomState venomInst
   frameRelocationGuardedValues pointerConfinedDefs memLocDefs finite_map pred_set list
 
-Theorem jump_operand_clean[local]:
+Theorem jump_operand_static_clean:
   MEM i.inst_opcode [JMP; JNZ; DJMP] /\
-  MEM i (fn_insts f) /\ fn_static_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
+  ptr_use_static_ok P (fn_pv P f) i /\ FDOM G SUBSET fn_pv P f /\
   taint_ok f tn i s /\ MEM op i.inst_operands ==>
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
-  `ptr_use_static_ok P (fn_pv P f) i` by
-    metis_tac[fn_static_ptr_ok_def] >>
   gvs[MEM, ptr_use_static_ok_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def, taint_ok_def] >>
   Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
@@ -31,20 +29,22 @@ Proof
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   drule_all fmp_stage_prov_support >> strip_tac >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    (irule fmp_static_use_retained >> fs[MEM]) >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by
-    (irule jump_operand_clean >> metis_tac[]) >>
+    (drule_all jump_operand_static_clean >> simp[]) >>
   `!v. op = Var v ==> ~retpc_var fn v` by
     (rpt gen_tac >> disch_tac >> irule ordinary_operand_not_retpc >>
      conj_tac >- gvs[o1_fn_shape_def, fn_shape_ok_def] >>
      qexists_tac `inst` >> gvs[MEM]) >>
-  `inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >>
   simp[MEM] >> strip_tac >>
   gvs[fmp_value_rel_def] >>
   metis_tac[ld_value_agree_clean]
 QED
 
-Theorem jump_success_transport[local]:
+Theorem jump_success_transport:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
   s.vs_labels = t.vs_labels /\
   ~s.vs_halted /\ ~t.vs_halted /\

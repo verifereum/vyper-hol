@@ -2,7 +2,7 @@
 Theory s1PrefixBodyMutualInduction
 Ancestors
   s1PrefixCases s1PrefixAtomicExprIntro[qualified] s1PrefixIntCallRank s1PrefixAttribute s1PrefixStructLit
-  s1PrefixBoolChainSelectedStmtCasePorts
+  s1PrefixBoolChainSelectedStmtCasePorts s1PrefixAppendSourceChildren s1PrefixExtend
   s1PrefixTypeBuiltinGuarded[qualified]
   s1PrefixSubscriptCase[qualified] s1PrefixPop[qualified,ignore_grammar]
   s1PrefixSend s1PrefixCreateHeld s1PrefixPreds bodySimFullMain bodyFullPreds
@@ -285,6 +285,9 @@ val full_child = FIRST (map irule full_children) >> from_source;
 
 val prefix_child =
   TRY (qpat_x_assum `err = CustomError _ _ _` SUBST_ALL_TAC) >>
+  FIRST [qpat_assum `eval_target_place _ _ _ = (INL _,_)`
+           (strip_assume_tac o MATCH_MP eval_target_place_success_reference),
+         ALL_TAC] >>
   first_assum (fn ih =>
     irule ih >> asm_rewrite_tac[] >> rpt conj_tac >>
     TRY (from_source >> NO_TAC) >>
@@ -336,6 +339,7 @@ Proof
       >- direct body_log_case_prefix
       >- direct body_annassign_case_prefix
       >- direct body_append_case_prefix
+      >- direct body_extend_case_prefix
       >- conditional 1
       >- conditional 2
       >- direct body_augassign_case_prefix
@@ -375,7 +379,8 @@ Proof
       >- structural (simp[body_base_target_prefix_ok_def])
       >- structural (simp[body_base_target_prefix_ok_def])
       >- structural (simp[body_base_target_prefix_ok_def, int_calls_expr_def] >> metis_tac[])
-      >- structural (simp[body_base_target_prefix_ok_def, int_calls_expr_def, EVERY_APPEND] >>
+      >- structural (simp[body_base_target_prefix_ok_def, int_calls_expr_def, EVERY_APPEND,
+                           CONJUNCT1 eval_base_place_reference_bridge] >>
                      rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[])
       >- structural (simp[body_tuple_target_prefix_ok_def, int_calls_atarget_def] >> metis_tac[])
       >- structural (simp[body_tuple_target_prefix_ok_def, int_calls_atarget_def] >> metis_tac[])

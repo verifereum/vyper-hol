@@ -73,7 +73,7 @@ Definition apply_simple_op_def:
   apply_simple_op lo (SOSpill _) ps = ps /\
   apply_simple_op lo (SORestore _) ps = ps /\
   apply_simple_op lo (SOEmit _) ps = ps /\
-  apply_simple_op lo SOInitialFmp ps = ps /\
+  apply_simple_op lo (SOInitialFmp bound) ps = ps /\
   apply_simple_op lo (SOPoke _ _) ps = ps
 End
 
@@ -95,7 +95,7 @@ Definition is_simple_stack_op_def:
   is_simple_stack_op (SOSpill _) = F /\
   is_simple_stack_op (SORestore _) = F /\
   is_simple_stack_op (SOEmit _) = F /\
-  is_simple_stack_op SOInitialFmp = F /\
+  is_simple_stack_op (SOInitialFmp bound) = F /\
   is_simple_stack_op (SOLabel _) = T /\
   is_simple_stack_op (SOPushLabel _) = T /\
   is_simple_stack_op (SOPushOfst _ _) = F

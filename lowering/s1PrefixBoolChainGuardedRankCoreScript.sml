@@ -2,6 +2,7 @@
 Theory s1PrefixBoolChainGuardedRankCore
 Ancestors
   s1PrefixPreds s1PrefixCheckedContextFull s1PrefixBoolChainHeadMakeArray
+  s1PrefixExtend[qualified]
   bodySimFullMain bodyFullPreds bodyCallLiveness vyperTypeCallGraph s1PrefixSyntaxCalls vyperInterpreter vyperState vyperContext
   vyperAST vyperTypeContract[qualified,ignore_grammar] constSubst alist list forInitialGuard
 
@@ -330,12 +331,14 @@ val syntax_calls =
 val stmt_simps = [push_function_def, return_def, evaluation_context_accfupds,
                   pairTheory.PAIR_EQ, sumTheory.INL_11, loop_calls];
 
+fun apply_stmt_rule th =
+  rpt strip_tac >> full_simp_tac bool_ss stmt_simps >>
+  irule (SIMP_RULE bool_ss stmt_simps th) >>
+  asm_rewrite_tac[] >> rpt conj_tac >> rpt strip_tac;
+
 fun apply_stmt_row port =
   asm_x "stmt_ports" (fn th =>
-    rpt strip_tac >> full_simp_tac bool_ss stmt_simps >>
-    irule (SIMP_RULE bool_ss stmt_simps
-      (first (fn t => aconv (concl t) port) (CONJUNCTS th)))) >>
-  asm_rewrite_tac[] >> rpt conj_tac >> rpt strip_tac;
+    apply_stmt_rule (first (fn t => aconv (concl t) port) (CONJUNCTS th)));
 
 val finish_stmt_row =
   TRY (first_assum ACCEPT_TAC) >>
@@ -416,6 +419,9 @@ Proof
       >- stmt_row body_log_case_prefix_port
       >- stmt_row body_annassign_case_prefix_port
       >- stmt_row body_append_case_prefix_port
+      >- (apply_stmt_rule
+            s1PrefixExtendTheory.body_extend_case_prefix >>
+          finish_stmt_row)
       >- stmt_row body_assign_case_prefix_port
       >- stmt_row body_assign_tuple_case_prefix_port
       >- stmt_row body_augassign_case_prefix_port

@@ -40,7 +40,8 @@ Proof
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `ptr_use_ok P (fn_pv P fn) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P fn` by
     (qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
      qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
@@ -291,7 +292,8 @@ Proof
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
-  `ptr_use_ok P (fn_pv P fn) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P fn` by
     (qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
      qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
@@ -817,7 +819,8 @@ Proof
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
-  `ptr_use_ok P (fn_pv P fn) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `!w. MEM (Var w) i.inst_operands ==> w NOTIN fn_pv P fn` by
     (qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
      qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>

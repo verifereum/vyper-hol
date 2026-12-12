@@ -67,6 +67,8 @@ Proof
   gvs[] >> metis_tac[inl_reach_entry_no_coframes]
 QED
 
+val _ = temp_clear_overloads_on "tops";
+
 Theorem inl_reach_prefix_call_aligned:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\

@@ -52,12 +52,12 @@ Proof
     (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      metis_tac[o1LowerDloadOpaqueTheory.ret_front_non_retpc]) >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    (gvs[EVERY_MEM, fn_static_ptr_ok_def] >> metis_tac[]) >>
+    (irule fmp_static_use_retained >> fs[EVERY_MEM, MEM]) >>
   drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >>
   simp[] >> strip_tac >>
   `op_prov G op = NONE` by metis_tac[fmp_run_ret_clean] >>
   `op_taint tn op = {}` by metis_tac[o1LowerDloadGhostTheory.ret_operand_untainted] >>
-  `inst.inst_opcode <> PHI` by simp[] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by simp[] >>
   drule_all fmp_stage_operand >> simp[] >> strip_tac >>
   gvs[fmp_value_rel_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
       word_agree_except_bits] >>
@@ -90,10 +90,9 @@ Proof
   `!op. MEM op inst.inst_operands ==> IS_SOME (eval_operand op s)` by
     (`IS_SOME (eval_operands inst.inst_operands s)` by simp[] >>
      fs[eval_operands_IS_SOME_EVERY, EVERY_MEM]) >>
-  `fmp_env_rel sm fn
-     (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
-     G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
-    (gvs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
+  `?live. fmp_env_rel sm fn live G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
+    (qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
   `!op. MEM op inst.inst_operands ==>
      (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
     metis_tac[fmp_run_operand_defined] >>

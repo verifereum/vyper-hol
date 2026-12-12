@@ -7,6 +7,7 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   o1CodeEndSsaTransport[qualified,ignore_grammar]
   o1CodeEndSueTransport[qualified,ignore_grammar]
   gasFocusSourceStages gasFocusRootCursor gasFocusCurrentCut
+  stackPlanGen[qualified] fmpAlignment
   gasFocusConcretizeCutFrameAccess gasFocusConcretizeCutTaintWithin
   gasFocusConcretizeCutFrameSupport gasFocusLayoutStaticPrefixEvents
   dftFinitePacket dftGasFromListTraceDefs
@@ -29,8 +30,9 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   simplifyCfgShapeCore simplifyCfgPhiRepair o1ContractCfgNorm simplifyCfgControl
   simplifyCfgShape simplifyCfgBypassDataflow venomWfProps
   o1CodeEndCfgRounds o1CodeEndCfgCollapse simplifyCfgProof simplifyCfgSimTools
-  gasFocusFmpCutEntryStatic gasFocusFmpStagePin o1LowerDloadSourceEntry
-  fmpStageCoverInv fmpStageCoverMem fmpStageRel fmpLowerDefs fmpStepLayout
+  gasFocusFmpCutEntryStatic gasFocusFmpStagePin o1LowerDloadSourceEntry fmpStageBlockSimCode
+  fmpStageCoverInv fmpStageCoverMem fmpStageRel
+  fmpLowerDefs fmpStepLayout fmpRestoreEraseProps o1LowerDloadClosure pointerConfinedDefs
   fmpStepStructural fmpAnalysisProps fmpStageFmpStepsEntryLayout
   ctxLookupAgreeHelpers gasFocusFmpCutResidual concretizeLayoutCutSafe
   gasFocusLowerDloadCodecopyPoint lowerDloadSafetyRelation lowerDloadSafetyAmbient o1LowerDloadPtrDiscipline lowerDloadPtrSupport
@@ -48,7 +50,7 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   lowerDloadSafetyKeyedEnvironmentReadEffects lowerDloadSafetyAccountReadEffects
   lowerDloadSafetyStorageReadEffects lowerDloadSafetyHashLog
   lowerDloadSafetyImmutableWriteEffects lowerDloadSafetyWriteAssembly
-  lowerDloadMemoryWritePointEffect
+  lowerDloadMemoryWritePointEffect lowerDloadSafetyRestore[qualified,ignore_grammar]
   lowerDloadSafetyTaintWidth lowerDloadSafetyAllocBounds
   lowerDloadFrontier lowerDloadSafetyUpdates lowerDloadSafetyValues
   o1FrameLockstep o1ContractMakeSsa o1CodeEndSsaProtectedCleanup
@@ -57,6 +59,7 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   makeSsaCurrentWfSsa makeSsaCurrentTreeTrace pair stateFrame
   pointerConfinedDefs venomEffects gasCount lowerDloadOracleCallAssembly
   fmpStepPredicateTransport fmpStepRewrite fmpStepRestrictionClosure fmpStepBridge
+  fmpEntryRootPhase[qualified,ignore_grammar]
   concretizeAllocationFree o1MakeSsaStructuralShape o1ContractMakeSsaReplay
   o1ContractSue singleUseExpansionSupplySim callLayoutDefs
   fmpStageCoverMemAssemble fmpStageOpBase fmpStepRewriteOrigin o1LabelFlowMiddle
@@ -76,6 +79,7 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   lowerDloadDescriptorObservation venomExecProofs pred_set staticLayoutDefs memLocDefs passSharedDefs concretizeStepStructure concretizePtrPairedFields unitLabelMapIdentity stepWriteFootprintBase
   concretizePtrStagePairedBridge concretizePtrImportOrigins
   concretizeStageShape venomPassDispatcher concretizePtrOpaqueRetpc
+  concretizeStageBlockEnd[qualified,ignore_grammar]
   gasFocusChronologicalCut concretizePtrContextRoot gasFocusConcretizeForwardWindow
   gasFocusConcretizeControlExtension gasFocusConcretizeTaggedSupport
   concretizePtrOwnershipErasure concretizePtrAllocationOwnership
@@ -295,7 +299,7 @@ Theorem focus_layout_cut_inputs_for:
   EVERY fn_defs_reach_uses (stage 2).ctx_functions /\ ctx_inst_ids_distinct (stage 2) /\
   callee_first (fcg_postorder (fcg_analyze pre.cu_context) nm) (stage 2).ctx_functions /\
   max_live_eom (stage 3) = SOME cpl.cp_max_static_eom /\
-  cpl.cp_max_static_eom <= w2n V.vs_initial_fmp
+  cpl.cp_peak_spill_end <= w2n V.vs_initial_fmp
 Proof
   strip_tac >>
   `o1_initial_state_ok V /\ V.vs_fmp = V.vs_initial_fmp /\ code_layout_valid V` by
@@ -332,8 +336,13 @@ Proof
   `max_live_eom out.po_unit.cu_context = SOME cpl.cp_max_static_eom` by
     metis_tac[generate_context_plan_spill_gap] >>
   `n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp` by fs[] >>
-  `cpl.cp_max_static_eom <= w2n vs0.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
+  drule_then strip_assume_tac generate_context_plan_spill_gap >>
+  drule_then assume_tac generate_context_plan_layout_wf >>
+  `cpl.cp_peak_spill_end <= w2n V.vs_initial_fmp` by
+    (`w2n vs0.vs_initial_fmp = cpl.cp_initial_fmp` by
+       (qpat_assum `n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp` (SUBST1_TAC o SYM) >>
+        simp[w2n_n2w, LESS_MOD]) >>
+     fs[stackPlanTypesTheory.context_plan_layout_wf_def]) >>
   fs[EVERY_MEM, o1_ctx_shape_def, make_ssa_input_ok_def] >> metis_tac[]
 QED
 
@@ -382,11 +391,20 @@ Theorem focus_layout_cut_inputs:
   EVERY fn_defs_reach_uses (stage 2).ctx_functions /\ ctx_inst_ids_distinct (stage 2) /\
   callee_first (fcg_postorder (fcg_analyze pre.cu_context) nm) (stage 2).ctx_functions /\
   max_live_eom (stage 3) = SOME cpl.cp_max_static_eom /\
-  cpl.cp_max_static_eom <= w2n V.vs_initial_fmp
+  venomLayout$ceil32 cpl.cp_max_static_eom < 2 ** 254
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp` by fs[codegen_asm_entry_rel_def] >>
-  drule_all_then ACCEPT_TAC focus_layout_cut_inputs_for
+  drule_all focus_layout_cut_inputs_for >> strip_tac >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  `initial_fmp_value cpl.cp_initial_fmp cpl.cp_max_static_eom < 2 ** 254` by
+    (qpat_x_assum `generate_context_plan _ = _` mp_tac >>
+     simp[stackPlanGenTheory.generate_context_plan_def, stackPlanGenTheory.generate_context_plan_with_def, AllCaseEqs()] >>
+     strip_tac >> gvs[stackPlanGenTheory.finish_context_plan_def]) >>
+  irule LESS_EQ_LESS_TRANS >>
+  qexists_tac `initial_fmp_value cpl.cp_initial_fmp cpl.cp_max_static_eom` >>
+  simp[venomLayoutTheory.initial_fmp_value_def, fmpAlignmentTheory.ceil32_div_mul] >>
+  irule DIV_LE_MONOTONE >> simp[MAX_DEF]
 QED
 
 (* Quotations for the bounded FMP frame coverage and its two cases. *)
@@ -394,6 +412,7 @@ val focus_fmp_matched = ``
   ?stk PG G tn fn inst s sm lo u ts restored bb.
     frame_reachable root3 C3 stk PG G tn fn inst s /\
     active_inst fn inst s /\ ~s.vs_halted /\ gas_cut n root3 s /\
+    inst.inst_opcode <> SETFMP /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                   is_terminator inst.inst_opcode) /\
     fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n (fmp:256 word)) eom restored
@@ -420,7 +439,7 @@ val focus_fmp_fields = ``
     frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
     access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
     allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
-    (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+    (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
          FDOM G SUBSET fn_pv P fn)``;
 
 (* The two sources of non-kept code are the root layout and the indexed
@@ -450,7 +469,8 @@ Proof
     (irule ordinary_operand_not_retpc >> conj_tac
      >- fs[o1_fn_shape_def, fn_shape_ok_def] >>
      qexists_tac `inst` >> simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
-  `wf_function fn /\ inst.inst_opcode <> PHI /\ MEM (Var x) inst.inst_operands /\
+  `wf_function fn /\ inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
+    MEM (Var x) inst.inst_operands /\
     (!v. Var x = Var v ==> ~retpc_var fn v)` by fs[o1_fn_shape_def] >>
   `?w. eval_operand (Var x) s = SOME w` by
     (Cases_on `lookup_var x s` >> gvs[eval_operand_def]) >>
@@ -460,45 +480,90 @@ Proof
 QED
 
 (* A CODECOPY is not a restore, a rewritten INVOKE, or an FMP primitive. *)
+(* The structural cover and INVOKE contracts spell out the root. Off the
+   root label, a function-wide root and NONE give the same block cursor. *)
+Theorem focus_fmp_codecopy_tidx[local]:
+  lookup_block lbl fn.fn_blocks = SOME bb ==>
+  fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+       (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
+          NONE => NONE
+        | SOME labels =>
+            if MEM lbl labels then
+              SOME (lbl, if fn_entry_label fn = SOME lbl then
+                LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode) bb.bb_instructions)
+                else phi_prefix_length bb.bb_instructions)
+            else NONE)
+     else fmp_stage_root infos ctx fn) lbl bb.bb_instructions n =
+  fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
+    lbl bb.bb_instructions n
+Proof
+  strip_tac >> Cases_on `fmp_stage_root infos ctx fn`
+  >- simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
+  rename1 `fmp_stage_root infos ctx fn = SOME root` >> Cases_on `root` >>
+  reverse (Cases_on `fn_is_context_entry ctx fn`)
+  >- (rename1 `fmp_stage_root infos ctx fn = SOME (rl,rp)` >>
+      Cases_on `lbl = rl` >>
+      simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def,
+           fmp_stage_tidx_def]) >>
+  drule_all fmp_control_source_root >> disch_then (fn th => simp[th]) >>
+  qpat_x_assum `fmp_stage_root infos ctx fn = SOME _` mp_tac >>
+  simp[fmp_stage_root_def, AllCaseEqs()] >>
+  rpt strip_tac >> Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >>
+  Cases_on `FLOOKUP infos fn.fn_name` >> gvs[]
+QED
+
+(* A CODECOPY is not a restore, a rewritten INVOKE, or an FMP primitive. *)
 Theorem focus_fmp_codecopy_inst[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
-  pre_fmp_ops fn /\ inst = EL idx bb.bb_instructions /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ bb_well_formed bb /\ idx < LENGTH bb.bb_instructions /\
+  pre_fmp_syntax_ok fn /\ inst = EL idx bb.bb_instructions /\
+  inst.inst_opcode <> SETFMP /\
   lookup_block lbl fn'.fn_blocks = SOME bt /\ get_instruction bt i = SOME ti /\
   ti.inst_opcode = CODECOPY /\
-  i = fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+  i = fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
                       lbl bb.bb_instructions idx +
       (if restored /\ (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
   ti = inst
 Proof
   strip_tac >>
-  qabbrev_tac `q = fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-                                  lbl bb.bb_instructions idx` >>
+  qabbrev_tac `q = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+                     (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions idx` >>
   qabbrev_tac `k = q + (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)` >>
-  `q <= i /\ i <= k` by (Cases_on `restored` >> gvs[Abbr `k`]) >>
-  `i < fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+  `q <= i /\ i <= k` by
+    (Cases_on `restored` >> Cases_on `(lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn)` >>
+     gvs[Abbr `k`]) >>
+  qpat_x_assum `i = q + _` kall_tac >>
+  `(EL idx bb.bb_instructions).inst_opcode <> SETFMP` by metis_tac[] >>
+  `k < fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
                       lbl bb.bb_instructions (SUC idx)` by
-    (qspecl_then [`fmp_stage_plan infos ctx fn`, `fmp_stage_root infos ctx fn`,
-       `lbl`, `bb.bb_instructions`, `idx`] mp_tac
-       (Q.GENL [`plan`, `root`, `lbl`, `insts`, `idx`] fmp_cov_tidx_lt) >>
-     strip_tac >> Cases_on `restored` >> gvs[Abbr `k`, Abbr `q`]) >>
+    simp[Abbr `k`, Abbr `q`, fmp_cov_tidx_lt] >>
+  `i < fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
+                      lbl bb.bb_instructions (SUC idx)` by decide_tac >>
   Cases_on `i <> k \/ MEM inst.inst_opcode [DALLOCA; RETPC_PARAM]`
   >- (`?bt'. lookup_block lbl fn'.fn_blocks = SOME bt' /\ i < LENGTH bt'.bb_instructions /\
               fmp_inserted_op (EL i bt'.bb_instructions).inst_opcode` by
         (irule fmp_cover_inserted_from_root_structural >>
          simp[fmp_inserted_op_def] >>
          qexistsl [`bb`, `ctx`, `fn`, `idx`, `infos`, `runner`] >>
-         Cases_on `idx = 0` >> gvs[Abbr `k`, Abbr `q`] >> metis_tac[]) >>
+         `(if idx = 0 then 0 else q) <= i` by (Cases_on `idx = 0` >> simp[]) >>
+         fs[focus_fmp_codecopy_tidx, Abbr `k`, Abbr `q`] >> metis_tac[]) >>
       gvs[get_instruction_def, fmp_inserted_op_def]) >>
-  `pre_fmp_opcode inst.inst_opcode` by
-    (fs[pre_fmp_ops_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
-     metis_tac[EL_MEM, lookup_block_member_label]) >>
   `i = k` by fs[] >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (`(EL idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
-      drule_all fmp_stage_invoke_inst >> gvs[get_instruction_def, Abbr `k`, Abbr `q`]) >>
-  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by fs[] >>
-  drule_all fmp_stage_kept_inst >> gvs[get_instruction_def, Abbr `k`, Abbr `q`]
+      drule_all fmp_stage_invoke_inst >> simp[focus_fmp_codecopy_tidx] >>
+      strip_tac >> gvs[get_instruction_def, Abbr `k`, Abbr `q`]) >>
+  `pre_fmp_opcode (EL idx bb.bb_instructions).inst_opcode` by
+    (`MEM inst (fn_insts fn)` by
+       (simp[fn_insts_def, fn_insts_blocks_MEM] >>
+        qexists `bb` >> metis_tac[EL_MEM, lookup_block_member_label]) >>
+     drule_all pre_fmp_syntax_ok_opcode >> simp[]) >>
+  `(EL idx bb.bb_instructions).inst_opcode <> DALLOCA /\
+   (EL idx bb.bb_instructions).inst_opcode <> INVOKE /\
+   (EL idx bb.bb_instructions).inst_opcode <> RETPC_PARAM` by gvs[] >>
+  drule_all fmpStageOpCodeTheory.fmp_stage_kept_inst_at >> strip_tac >>
+  gvs[get_instruction_def, Abbr `k`, Abbr `q`]
 QED
 
 Theorem focus_opt_fmp_bound_from_cover[local]:
@@ -536,7 +601,13 @@ Proof
       qpat_x_assum `u = t` SUBST_ALL_TAC >>
       `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
       drule_all gasFocusFmpCutFieldMemoryTheory.cut_source_points >> strip_tac >>
+      qpat_assum `inst.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ inst`
+        (drule_then assume_tac) >>
       drule_all gasFocusFmpCutFieldMemoryTheory.cut_aligned_layout >> strip_tac >>
+      `bb_well_formed bs` by
+        (qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bs`
+           (assume_tac o MATCH_MP venomExecProofsTheory.lookup_block_MEM) >>
+         fs[wf_function_def]) >>
       `ti = inst` by (irule focus_fmp_codecopy_inst >> metis_tac[]) >>
       `ssa_form fn` by metis_tac[EVERY_MEM, lookup_function_MEM] >>
       `code_end_var fn x` by
@@ -581,7 +652,10 @@ Proof
   `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
   `EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn))
     unit.cu_context.ctx_functions` by
-    (fs[o1_source_unit_ok_def, EVERY_MEM, raw_opcode_ok_def] >> metis_tac[]) >>
+    (fs[o1_source_unit_ok_def, EVERY_MEM, raw_opcode_ok_def] >> rpt strip_tac >>
+     qpat_assum `!fn. MEM fn unit.cu_context.ctx_functions ==>
+                  !inst. MEM inst (fn_insts fn) ==> _`
+       (drule_then (drule_then strip_assume_tac)) >> gvs[]) >>
   `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
     (fs[EVERY_MEM, unit_defs_reach_uses_def, o1_ctx_shape_def] >>
      rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >>
@@ -1260,7 +1334,7 @@ Finalise focus_opt_ld_external_effect[local]
 Theorem focus_opt_ld_data_next[local]:
   ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
     stk PG G tn fn inst s t0 A f fs N [inst] p h /\
-  o1_ctx_shape C /\ pre_fmp_ops fn /\ o1_safe_upto D lo n C vs /\
+  o1_ctx_shape C /\ pre_fmp_syntax_ok fn /\ o1_safe_upto D lo n C vs /\
   ~in_revert_forward fn s /\
   (MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
                          SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD] \/
@@ -1293,11 +1367,15 @@ Proof
   `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by metis_tac[ld_global_selected, MEM] >>
   `EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
     LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) fs` by fs[EVERY_DEF] >>
-  `pre_fmp_opcode inst.inst_opcode` by fs[pre_fmp_ops_def, EVERY_MEM] >>
+  `inst.inst_opcode <> SETFMP` by
+    (qpat_assum `MEM inst.inst_opcode (BLOCKHASH::_) \/ _` mp_tac >>
+     simp[NoAsms, MEM] >> rpt strip_tac >> gvs[]) >>
+  `pre_fmp_opcode inst.inst_opcode` by
+    (drule_all (Q.INST [`i` |-> `inst`] fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode) >> simp[]) >>
   `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;SELFBALANCE;
       EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD;NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` by
     (qpat_assum `_ \/ _` mp_tac >> qpat_assum `pre_fmp_opcode _` mp_tac >>
-     simp[NoAsms, pre_fmp_opcode_def, MEM] >> metis_tac[NoAsms]) >>
+     simp[NoAsms, fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM] >> metis_tac[NoAsms]) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (qpat_assum `MEM inst.inst_opcode (BLOCKHASH::_)` mp_tac >>
      pure_rewrite_tac[MEM] >> strip_tac >> simp[is_terminator_def]) >>
@@ -1836,7 +1914,7 @@ Theorem focus_opt_ld_cut_rows[local]:
     ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t \/ ^focus_opt_ld_W C' gn ti t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `EVERY pre_fmp_ops C.ctx_functions` by
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
   `ctx_has_dalloca C' ==> ctx_has_dalloca C` by
     metis_tac[lowerDloadPtrStaticTheory.lower_dload_stage_no_dalloca] >>
@@ -2023,7 +2101,7 @@ Resume focus_opt_ld_cut_rows[singleton]:
   >- (drule_all (BETA_RULE focus_opt_ld_simple_next) >> disch_then ACCEPT_TAC) >>
   `MEM source C.ctx_functions` by
     metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
-  `pre_fmp_ops source` by metis_tac[EVERY_MEM] >>
+  `pre_fmp_syntax_ok source` by metis_tac[EVERY_MEM] >>
   `MEM inst (fn_insts source)` by metis_tac[active_inst_mem_fn_insts] >>
   Cases_on `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
                          SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD] \/
@@ -2038,6 +2116,11 @@ Resume focus_opt_ld_cut_rows[singleton]:
   `?ss H'. ^focus_opt_ld_effect lo P C vs A f tn PG G inst s t u fuel ss H' /\
           ss.vs_prev_bb = s.vs_prev_bb /\ u.vs_prev_bb = t.vs_prev_bb` by
     (BETA_TAC >>
+     Cases_on `inst.inst_opcode = SETFMP`
+     >- (`gas_cut n vs s` by fs[gas_cut_def] >>
+         qpat_assum `o1_safe_upto D lo n C vs`
+           (strip_assume_tac o REWRITE_RULE [o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
+         drule_all lowerDloadSafetyRestoreTheory.ld_sync_restore_effect_at >> simp[CONJ_ASSOC]) >>
      Cases_on `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`
      >- (drule_all (BETA_RULE focus_opt_ld_external_effect) >>
          disch_then (qx_choosel_then [`ss`,`H'`] assume_tac) >>
@@ -2463,11 +2546,14 @@ Proof
       >- (rpt strip_tac >>
           drule_at (Pat `fmp_emit_restores _ _ _ = _`) fmpStepRewriteTheory.fmp_emit_restores_every >>
           disch_then irule >> simp[mk_inst_def]) >>
+      conj_tac
+      >- (rpt strip_tac >>
+          gvs[fmp_make_root_layout_def, AllCaseEqs(), mk_inst_def,
+              set_param_index_def, OPTION_TO_LIST_def] >>
+          drule fmpStepRestrictionClosureTheory.split_fmp_entry_retpc_restrictions >>
+          rw[EVERY_MEM] >> gvs[OPTION_TO_LIST_def]) >>
       rpt strip_tac >>
-      gvs[fmp_make_root_layout_def, AllCaseEqs(), mk_inst_def,
-          set_param_index_def, OPTION_TO_LIST_def] >>
-      drule fmpStepRestrictionClosureTheory.split_fmp_entry_retpc_restrictions >>
-      rw[EVERY_MEM] >> gvs[OPTION_TO_LIST_def]) >>
+      drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >> simp[]) >>
   simp[]
 QED
 
@@ -2486,6 +2572,9 @@ Proof
         (Q.INST [`P` |-> `\op. op <> DLOAD /\ op <> DLOADBYTES`]
           concretize_fn_pass_opcode_property) >> fs[EVERY_MEM])
   >- (drule fmp_fn_pass_step_result >> strip_tac >>
+      `EVERY (\i. i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES)
+         (fn_insts (strip_dalloca_restores f))` by
+        fs[strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >>
       drule_all focus_fmp_function_no_dload >> simp[])
   >- (drule make_ssa_pass_step_replay >> strip_tac >>
       drule_at (Pat `make_ssa_current_fn _ _ = _`)
@@ -3838,7 +3927,7 @@ Theorem focus_opt_layout_cut_bound_for[local]:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   dead_wf D /\
@@ -3865,10 +3954,14 @@ Theorem focus_opt_layout_cut_bound_for[local]:
   code_end_offset_ok (\ctx fn i s. raw_reachable V ctx fn i s /\ gas_cut n V s) (stage 3)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   drule_all focus_layout_cut_inputs_for >> strip_tac >>
   `o1_ctx_shape (stage 3)` by
     (qpat_assum `!k. k <= 9 ==> _` (qspec_then `3` mp_tac) >> simp[]) >>
-  `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by simp[] >>
+  `max_live_eom out.po_unit.cu_context = SOME cpl.cp_max_static_eom` by
+    (drule generate_context_plan_spill_gap >> simp[]) >>
+  `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by
+    (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   drule_all gasFocusConcretizeCutCoverageTheory.focus_concretize_cut_coverage_ptr_safe >> disch_tac >>
   simp[NoAsms, code_end_offset_ok_def] >> rpt gen_tac >> strip_tac >>
   drule_all focus_concretize_cut_read >> strip_tac >>
@@ -3988,15 +4081,15 @@ QED
    point, and root installation cannot split this pair. *)
 
 Theorem focus_c4_code_end_seed_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_ops f /\
+  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
   MEM j (fn_insts g) /\ j.inst_opcode = ADD /\
   j.inst_operands = [op; Label "code_end"] ==>
   MEM j (fn_insts f)
 Proof
   strip_tac >> drule_all o1CodeEndFmpTransportTheory.fmp_stage_lowered_inst_origin >>
   disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choosel_then [`sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
-       `root`, `newpc`, `s2`, `plan`, `blocks`, `s3`]
+    (qx_choosel_then [`ef`, `ec`, `sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
+       `root`, `newpc`, `s2`, `plan`, `roots`, `s3`, `blocks`, `s4`]
        (map_every assume_tac o CONJUNCTS)))
   >- simp[fn_insts_def] >>
   drule_all fmp_make_root_layout_opaque_shape >> strip_tac >>
@@ -4007,22 +4100,31 @@ Proof
                          MEM i.inst_opcode [INITIAL_FMP; FMP_PARAM]`
           (qspec_then `j` mp_tac) >>
         (gvs[listTheory.MEM])) >>
-     qpat_assum `!i. MEM i (OPTION_TO_LIST newpc) ==> i.inst_opcode = RETPC_PARAM`
-       (qspec_then `j` mp_tac) >> gvs[]) >>
+     qpat_x_assum `MEM j (OPTION_TO_LIST newpc) \/ _`
+       (DISJ_CASES_THEN assume_tac)
+     >- (qpat_assum `!i. MEM i (OPTION_TO_LIST newpc) ==> i.inst_opcode = RETPC_PARAM`
+          (qspec_then `j` mp_tac) >> gvs[]) >>
+     qpat_assum `(if _ then _ else _) = SOME (roots,s3)` mp_tac >>
+     simp[AllCaseEqs(), FLOOKUP_EMPTY] >> strip_tac >> gvs[FLOOKUP_EMPTY] >>
+     drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >> simp[]) >>
   qpat_x_assum `MEM j (fn_insts_blocks blocks)` mp_tac >>
   pure_rewrite_tac[fn_insts_blocks_MEM] >> strip_tac >>
   drule_all fmp_lower_blocks_origin >> strip_tac
   >- (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
-      `pre_fmp_opcode src_inst.inst_opcode` by
-        (fs[pre_fmp_ops_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
-         metis_tac[]) >>
-      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, pre_fmp_opcode_def] >>
-      metis_tac[fn_insts_def, fn_insts_blocks_MEM]) >>
+      `MEM src_inst (fn_insts ef)` by
+        (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+      `MEM src_inst (fn_insts f)` by
+        (qpat_assum `ef = strip_dalloca_restores f` (fn th =>
+           qpat_assum `MEM src_inst (fn_insts ef)`
+             (mp_tac o REWRITE_RULE
+               [th, fmpRestoreErasePropsTheory.strip_dalloca_restores_insts])) >>
+         simp[MEM_FILTER]) >>
+      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def]) >>
   gvs[mk_inst_def]
 QED
 
 Theorem focus_c4_protected_uses_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_ops f /\
+  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
   middle_code_end_lifetime f /\ code_end_var f x ==>
   !j. MEM j (fn_insts g) /\ (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
       MEM j (fn_insts f)
@@ -4039,7 +4141,7 @@ QED
 
 Theorem focus_c4_code_end_var_backward[local]:
   !g x. code_end_var g x ==> !infos ctx runner f.
-    fmp_stage_lowered infos ctx runner f g /\ pre_fmp_ops f /\
+    fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
     middle_code_end_lifetime f ==> code_end_var f x
 Proof
   Induct_on `code_end_var` >> rpt strip_tac
@@ -4054,7 +4156,7 @@ QED
 Theorem focus_c4_lowered_lifetime[local]:
   fmp_stage_lowered infos ctx runner f g /\
   (fn_is_context_entry ctx f ==> entry_fn_no_params f) /\
-  wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_ops f /\
+  wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_syntax_ok f /\
   middle_code_end_lifetime f ==> middle_code_end_lifetime g
 Proof
   strip_tac >> simp[middle_code_end_lifetime_def] >> gen_tac >> strip_tac >>
@@ -4071,7 +4173,7 @@ Proof
       `?i. i < LENGTH b.bb_instructions /\ d = EL i b.bb_instructions` by
         metis_tac[MEM_EL] >>
       `pre_fmp_opcode d.inst_opcode /\ ~MEM d.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-        simp[pre_fmp_opcode_def] >>
+        simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
       drule_all fmp_stage_kept_inst >> strip_tac >>
       simp[fn_insts_def, fn_insts_blocks_MEM] >>
       metis_tac[EL_MEM, lookup_block_MEM]) >>
@@ -4093,13 +4195,15 @@ Proof
 QED
 
 Theorem focus_c4_actual_lowered[local]:
-  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out ==>
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
+  pre_fmp_syntax_ok fn ==>
   ?infos runner. fmp_stage_lowered infos observed.cu_context runner fn out.fpo_function
 Proof
   strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
   `ir_supply_covers_fn sp fn` by
     (irule ir_supply_covers_unit_member >> qexists `observed` >>
      gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
+  drule fmp_fn_pass_step_lookup >> strip_tac >>
   gvs[fmp_lower_function_def, AllCaseEqs()] >>
   simp[fmp_stage_lowered_def] >> metis_tac[]
 QED
@@ -4113,7 +4217,9 @@ Proof
   simp[ctx_pass_stage_def, EVERY_MEM] >> rpt strip_tac >>
   drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
   pop_assum (strip_assume_tac o BETA_RULE) >>
-  drule focus_c4_actual_lowered >> strip_tac >>
+  rename1 `fn_pass_step _ _ observed sp src out` >>
+  `pre_fmp_syntax_ok src` by fs[EVERY_MEM, o1_fn_row_def] >>
+  drule_all focus_c4_actual_lowered >> strip_tac >>
   rename1 `fmp_stage_lowered infos observed.cu_context runner src out.fpo_function` >>
   irule focus_c4_lowered_lifetime >> conj_tac
   >- (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >> metis_tac[]) >>
@@ -4230,7 +4336,7 @@ Theorem focus_selected_c7_opt_point_for[local]:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   dead_wf D /\
@@ -4280,6 +4386,7 @@ Proof
     (irule focus_opt_c7_section_from_image >>
      goal_assum (drule_at (Pat `raw_reachable _ _ _ _ _`)) >>
      qexists `rpolicy` >> simp[] >> rpt strip_tac >> drule_all o1ContractLowerDloadStageTheory.lower_dload_stage_no_dload >> simp[]) >>
+  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   `o1_safe_upto D lo n unit.cu_context
       (vs0 with <|vs_gas_readings := L; vs_fmp := fmp; vs_initial_fmp := fmp|>)` by
     (qpat_assum `V = _` (SUBST1_TAC o SYM) >> simp[]) >>
@@ -4314,6 +4421,10 @@ Proof
      simp[NoAsms, o1_pre_def]) >>
   drule_all concretize_stage_ssa_form >> strip_tac >>
   drule_all concretize_stage_callee_first >> strip_tac >>
+  `max_live_eom out.po_unit.cu_context = SOME cpl.cp_max_static_eom` by
+    (drule generate_context_plan_spill_gap >> simp[]) >>
+  `cpl.cp_max_static_eom <= w2n fmp` by
+    (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by simp[] >>
   `!stk PG G tn fn inst s. frame_reachable V (stage 3) stk PG G tn fn inst s /\
      gas_cut n V s ==> access_ok cpl.cp_max_static_eom G fn inst s /\ taint_ok fn tn inst s` by
@@ -4329,14 +4440,6 @@ Proof
      qpat_assum `o1_ptr_safe_upto _ _ _ _ _` (irule_at Any) >>
      qpat_assum `callee_first _ (stage 2).ctx_functions` (irule_at Any) >>
      qpat_assum `max_live_eom (stage 3) = _` (irule_at Any) >> asm_rewrite_tac[]) >>
-  `max_live_eom out.po_unit.cu_context = SOME cpl.cp_max_static_eom` by
-    (drule generate_context_plan_spill_gap >> simp[]) >>
-  `cpl.cp_max_static_eom <= w2n vs0.vs_initial_fmp` by
-    (qspecl_then [`out.po_unit.cu_context`,`cpl`,`vs0`] mp_tac generate_context_plan_eom_room >>
-     impl_tac
-     >- (conj_tac >- first_assum ACCEPT_TAC >>
-         sym_tac >> first_assum ACCEPT_TAC) >>
-     disch_then (drule_then ACCEPT_TAC)) >>
   `max_live_eom (stage 4) = SOME cpl.cp_max_static_eom` by
     (`!k. k < LENGTH o1_fn_passes ==>
          ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k) (stage k) (stage (SUC k))`
@@ -4351,12 +4454,23 @@ Proof
     simp[Abbr `root4`,venom_state_component_equality] >>
   `root4.vs_fmp = root4.vs_initial_fmp  /\
    w2n root4.vs_initial_fmp <= w2n fmp  /\
-   cpl.cp_max_static_eom <= w2n root4.vs_initial_fmp  /\
    fmp_variant_room (SOME fmp) (stage 4) root4` by
-    simp[Abbr `root4`,fmp_variant_room_def] >>
+    (mp_tac (Q.INST
+       [`C` |-> `out.po_unit.cu_context`, `C'` |-> `stage 4`,
+        `target` |-> `vs0`, `target'` |-> `root4`, `raw` |-> `V`, `fmp` |-> `fmp`]
+       fmp_variant_room_transport) >>
+     simp[Abbr `root4`]) >>
   `EVERY (\fn. fn.fn_eom = NONE) (stage 2).ctx_functions /\ fmp_free_ctx (stage 2)` by
     (qpat_assum `o1_ptr_safe_upto D lo n (stage 2) V` mp_tac >>
      simp[NoAsms,o1_ptr_safe_upto_def]) >>
+  `EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)
+       (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) (stage 2).ctx_functions` by
+    (qpat_assum `o1_ptr_safe_upto D lo n (stage 2) V`
+       (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_def, ptr_discipline_upto_def]) >>
+     simp[EVERY_MEM] >> rpt strip_tac >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule affine_pointer_ops_empty_roots >>
+     qexists_tac `P` >> fs[fn_ptr_ok_def]) >>
   drule_all_then assume_tac concretize_stage_fmp_free >>
   drule_all_then (assume_tac o CONJUNCT1) focus_concretize_cut_fields_cut_headroom >>
   `!g i v. raw_reachable V (stage 3) g i v /\ gas_cut n V v ==> dalloca_no_wrap i v` by
@@ -4366,14 +4480,14 @@ Proof
     frame_reachable V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
     access_ok cpl.cp_max_static_eom G fn inst s /\ taint_ok fn tn inst s /\
     allocas_from cpl.cp_max_static_eom s /\ (ctx_has_dalloca (stage 3) ==> allocas_below_fmp s) /\
-    (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+    (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
          FDOM G SUBSET fn_pv P fn)` by
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!stk PG G tn fn inst s. frame_reachable V (stage 3) _ _ _ _ _ _ _ /\ _ ==> access_ok _ _ _ _ _ /\ _`
        (drule_all_then strip_assume_tac) >>
      drule_all_then strip_assume_tac focus_concretize_cut_frame_support_ptr_safe >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexists_tac `P` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qexists_tac `P` >> simp[] >> metis_tac[]) >>
   `(stage 3).ctx_entry = SOME nm` by
     (qpat_assum `ctx_pass_stage _ (CFP_Simple VP_ConcretizeMemLoc) _ _ _`
        (mp_tac o CONJUNCT1 o REWRITE_RULE [ctx_pass_stage_def]) >> simp[]) >>
@@ -4385,6 +4499,22 @@ Proof
        (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def, fn_has_entry_def] >>
         metis_tac[]) >>
      simp[fn_entry_label_def, entry_block_def, NULL_EQ]) >>
+  `!entry src. (stage 3).ctx_entry = SOME entry /\
+       lookup_function entry (stage 3).ctx_functions = SOME src ==>
+       !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= cpl.cp_max_static_eom` by
+    (rpt strip_tac >> drule_all concretizeStageBlockEndTheory.concretize_stage_block_end_le_max_live >> simp[]) >>
+  `!stk PG G tn fn inst s.
+      frame_reachable V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
+      !entry src bound.
+        (stage 3).ctx_entry = SOME entry /\ lookup_function entry (stage 3).ctx_functions = SOME src /\
+        FLOOKUP src.fn_bb_eom
+          (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
+        bound <= cpl.cp_max_static_eom /\ access_ok bound G fn inst s` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all_then strip_assume_tac focus_concretize_cut_frame_access_block >>
+     rpt strip_tac >> metis_tac[]) >>
+  `!l ending. FLOOKUP fn3.fn_bb_eom l = SOME ending ==> ending <= cpl.cp_max_static_eom` by
+    metis_tac[] >>
   mp_tac (Q.INST
     [`rp` |-> `rpolicy`, `C3` |-> `(stage:num -> venom_context) 3`,
      `C4` |-> `(stage:num -> venom_context) 4`,
@@ -5775,7 +5905,7 @@ Theorem focus_source_cut_provider_for:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
@@ -6255,7 +6385,7 @@ Theorem focus_source_cut_provider:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.

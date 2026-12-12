@@ -96,9 +96,9 @@ Theorem eval_target_place_attr_toplevel:
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, bind_def, lift_option_type_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, bind_def, lift_option_type_def,
        return_def, LET_THM, ignore_bind_def, record_storage_event_def] >>
   Cases_on `evaluate_type (get_tenv cx) typ` >>
   simp[raise_def, return_def, extend_place_def, bind_def] >>
@@ -180,9 +180,9 @@ Theorem eval_target_place_attr_toplevel_action[local]:
         es with storage_trace :=
           es.storage_trace ++ [StorageRoot tr slot (StructTV fs)])
 Proof
-  strip_tac >> gen_tac >> simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, lift_option_type_def,
+  strip_tac >> gen_tac >> simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, lift_option_type_def,
        bind_def, return_def, extend_place_def, extend_storage_place_def,
        get_place_def, ignore_bind_def, record_storage_event_def]
 QED
@@ -347,6 +347,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   `~has_length_word (expr_type e)` by
     metis_tac[is_word_type_no_length_word] >>
+  `~is_slot_aggregate (expr_type e)` by
+    (Cases_on `expr_type e` >> gvs[is_word_type_def, is_slot_aggregate_def]) >>
   drule_all stmtSimAssignStorageFactsTheory.compile_get_target_ptr_toplevel >> strip_tac >>
   drule stmt_env_assign >> strip_tac >> gvs[] >>
   rename1 `FLOOKUP cenv.ce_module_vars _` >>
@@ -354,13 +356,13 @@ Proof
   Cases_on `tr` >>
   asm_simp_tac (srw_ss())
     [compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, compile_assign_value_def, comp_bind_def,
+     vyperSubscriptOverlapTheory.target_to_expr_def, compile_assign_value_def, comp_bind_def,
      comp_ignore_bind_def, comp_return_def, LET_THM] >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv, sm)` >> simp[] >>
   asm_simp_tac (srw_ss())
-    [Once compile_get_target_ptr_def, comp_bind_def, comp_return_def,
-     LET_THM] >>
+    [compile_get_target_ptr_def, compile_target_reference_def,
+     comp_bind_def, comp_return_def, LET_THM] >>
   qmatch_goalsub_abbrev_tac `emit_op ADD [Lit slot; Lit (n2w off)] sm` >>
   Cases_on `emit_op ADD [Lit slot; Lit (n2w off)] sm` >>
   rename1 `emit_op _ _ _ = (dst, sn)` >> simp[] >>

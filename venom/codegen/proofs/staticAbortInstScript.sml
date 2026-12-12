@@ -103,6 +103,8 @@ Proof
      simp[execute_plan_append, asm_block_at_append]) >>
   drule_all static_abort_generated_emit_labels_reloc >>
   disch_then (qspec_then `inst` assume_tac) >>
+  `(inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound])` by
+    (strip_tac >> fs[inst_wf_def]) >>
   drule_all static_abort_chunk_progress >> simp[]
 QED
 

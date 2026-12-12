@@ -43,7 +43,8 @@ QED
 Theorem deploy_constructor_tail_shape_mode:
   !cenv body imm nr key trans vw runtime_size immutables_len.
     cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists (expr_shape_root_mode static) body ==>
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    (static ==> ~EXISTS stmt_has_extend body) ==>
     shape_mode_step static F compiler_label
       (\st. cenv_shape_mode_ok static st cenv /\ plain_operand st imm)
       (do (if nr then compile_nonreentrant_lock key trans vw else return ());
@@ -92,6 +93,7 @@ Resume deploy_constructor_tail_shape_mode[body]:
   rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
   qspecl_then [`cenv with ce_ctor_exit_label := SOME lbl`,
     `NoLoop`, `NoneT`, `ss`] mp_tac (CONJUNCT2 compile_stmt_shape_mode) >>
+  impl_tac >- asm_rewrite_tac[] >>
   simp[shape_mode_step_def, loop_ctx_shape_ok_def] >>
   rpt strip_tac >>
   `cenv_shape_mode_ok static st (cenv with ce_ctor_exit_label := SOME lbl)` by
@@ -146,7 +148,8 @@ Finalise deploy_constructor_tail_shape_mode[local]
 Theorem deploy_constructor_prefix_shape_mode:
   !cenv body pay nr key trans vw runtime_size immutables_len args data_size.
     (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists (expr_shape_root_mode static) body ==>
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    (static ==> ~EXISTS stmt_has_extend body) ==>
     shape_mode_step static F compiler_label (\st. T)
       (do (if ~pay then
              do cv <- emit_op CALLVALUE [];
@@ -183,7 +186,7 @@ Proof
   qexists_tac `\u st. T` >>
   qexists_tac `\st. cenv_shape_mode_ok static st ce /\ plain_operand st imm` >>
   qexists_tac `compiler_label` >> simp[] >>
-  strip_tac >> irule deploy_constructor_tail_shape_mode >> simp[]
+  strip_tac >> irule deploy_constructor_tail_shape_mode >> asm_rewrite_tac[]
 QED
 
 Resume deploy_constructor_prefix_shape_mode[pay]:
@@ -255,6 +258,7 @@ Theorem compile_generate_deploy_shape_mode:
     (has_constructor ==>
       (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
       ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+      (static ==> ~EXISTS stmt_has_extend body) /\
       EVERY (internal_fn_shape_mode_ok static) ctor_internal_fns /\
       EVERY (\d. internal_label_ok (FST d))
         (internal_fn_descriptors ctor_internal_fns)) ==>
@@ -263,7 +267,9 @@ Theorem compile_generate_deploy_shape_mode:
       all_blocks st1 = entry_blocks ++ FLAT segs /\
       entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__deploy" /\
       EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry_blocks)) /\
-      EVERY (\bb. EVERY (lowered_inst_mode_ok static F) bb.bb_instructions) entry_blocks /\
+      EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
+        ~static /\ lowered_restore_ok entry_blocks inst) bb.bb_instructions)
+        entry_blocks /\
       LIST_REL (internal_segment_mode_ok static)
         (internal_fn_descriptors (if has_constructor then ctor_internal_fns else []))
         segs
@@ -277,7 +283,7 @@ Resume compile_generate_deploy_shape_mode[present]:
   rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
   `?g k t vw. cenv.ce_nonreentrant = (g,k,t,vw)` by
     metis_tac[pairTheory.ABS_PAIR_THM] >>
-  drule_all deploy_constructor_prefix_shape_mode >>
+  drule_all (SRULE [] deploy_constructor_prefix_shape_mode) >>
   disch_then (qspecl_then [`is_payable`, `is_nonreentrant`, `nkey`,
     `use_transient`, `vw`, `runtime_size`, `immutables_len`,
     `constructor_args`, `data_size`] assume_tac) >>
@@ -335,6 +341,7 @@ Theorem compile_generate_deploy_shape:
     (has_constructor ==>
       cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
       ~supported_stmts_expr_exists expr_shape_root body /\
+      ~EXISTS stmt_has_extend body /\
       EVERY internal_fn_shape_ok ctor_internal_fns /\
       EVERY (\d. internal_label_ok (FST d))
         (internal_fn_descriptors ctor_internal_fns)) ==>
@@ -348,7 +355,11 @@ Theorem compile_generate_deploy_shape:
         (internal_fn_descriptors (if has_constructor then ctor_internal_fns else []))
         segs
 Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
-    [lowered_inst_mode_ok_static, expr_shape_root_mode_static, cenv_static_mode_ok_static, internal_fn_shape_mode_ok_static, internal_segment_mode_ok_static]
-    (Q.INST [`static` |-> `T`] compile_generate_deploy_shape_mode))
+  mp_tac (SIMP_RULE bool_ss
+    [lowered_inst_mode_ok_static, expr_shape_root_mode_static,
+     cenv_static_mode_ok_static, internal_fn_shape_mode_ok_static,
+     internal_segment_mode_ok_static]
+    (Q.INST [`static` |-> `T`] compile_generate_deploy_shape_mode)) >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  DISCH_THEN ACCEPT_TAC
 QED

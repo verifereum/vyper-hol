@@ -668,7 +668,8 @@ val replay_other_stop =
   suspend "endpoint_observation";
 
 val replay_endpoint_observation =
-  `!r. MEM r cpl.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= w2n s9.vs_initial_fmp` by
+  `!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= w2n s9.vs_initial_fmp` by
     (drule generate_context_plan_spill_gap >> strip_tac >>
      `s9.vs_initial_fmp = vs0.vs_initial_fmp` by
        (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
@@ -983,7 +984,8 @@ Theorem focus_finalizer_selected_request_replay_own:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
+  w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -1119,6 +1121,8 @@ Theorem focus_finalizer_selected_request_replay_own:
             ~in_static_abort_prefix fn t) out.po_unit.cu_context))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
+  drule_then assume_tac generate_context_plan_layout_wf >>
   request_cut_setup_own >>
   mp_tac focus_walk_stopped_selection_own >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>

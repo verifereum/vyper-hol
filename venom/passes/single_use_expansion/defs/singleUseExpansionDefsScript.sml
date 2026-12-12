@@ -39,7 +39,8 @@ Ancestors
 (* Python: if inst.opcode in ("assign", "offset", "phi", "param"): continue *)
 Definition sue_should_skip_def:
   sue_should_skip opc <=>
-    opc = ASSIGN \/ opc = OFFSET \/ opc = PHI \/ is_param_opcode opc
+    opc = ASSIGN \/ opc = OFFSET \/ opc = INITIAL_FMP \/ opc = PHI \/
+    is_param_opcode opc
 End
 
 (* ===== Operand Needs Expansion ===== *)

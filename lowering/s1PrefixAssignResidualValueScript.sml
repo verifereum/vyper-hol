@@ -51,7 +51,9 @@ Theorem body_assign_residual_value_from_target:
   ~(?nsid fld fty. t = AttributeTarget (TopLevelNameTarget nsid) fld /\
        supported_storage_field_write tops nsid fld /\
        type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
-  ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
+  ~(is_empty_value_expr e /\
+    (has_length_word (expr_type e) \/
+     (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t))) /\
   (~immutable_root cx t \/ (?root. t = TopLevelNameTarget root)) /\
   (!mid v st0 vt sa sb shadow_sa shadow_sb r s0 G0 tn0.
       body_base_target_full_ok cx t /\ body_base_target_prefix_ok cx t /\

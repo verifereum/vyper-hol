@@ -4,6 +4,7 @@
  *)
 Theory concretizePtrUniversalExtension
 Ancestors
+  fmpRestoreCheck
   concretizePtrAffineFamily concretizePtrComparisonFamily concretizePtrIloadFamily concretizePtrByteStoreFamily concretizePtrBufferCopyFamily concretizePtrExtcodecopyFamily concretizePtrStorageWriteFamily concretizePtrHashLogFamily concretizePtrCallFamily concretizePtrCreateFamily
   concretizePtrStorageReadProducer concretizePtrPairedJump
   concretizePtrOperationalOpcodes concretizePtrPairedPrefix
@@ -19,7 +20,7 @@ Ancestors
   concretizePtrRetpcProducer concretizePtrInitialFmpProducer concretizePtrBumpProducer
   concretizePtrEnvironmentReadProducer concretizePtrUnaryEnvironmentReadProducer
   concretizePtrAssertionProducer concretizePtrStructuralDispatch
-  concretizePtrDallocaProducer
+  concretizePtrDallocaProducer concretizePtrRestoreProducer concretizePtrRestoreOwnership
 
 Theorem ptr_paired_universal_jump_extension[local]:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -245,8 +246,10 @@ Theorem ptr_paired_universal_excluded[local]:
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt ==>
   ~MEM a.po_inst.inst_opcode
-    [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP;
-     PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID]
+    [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP;
+     PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID] /\
+  (a.po_inst.inst_opcode = SETFMP ==>
+   pre_fmp_syntax_ok a.po_fn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
@@ -257,9 +260,12 @@ Proof
   drule ptr_frame_context_membership >> strip_tac >>
   drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >>
   strip_tac >>
+  `?P. fn_ptr_ok P a.po_fn` by (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `a.po_inst.inst_opcode = SETFMP`
+  >- (simp[] >> drule_all concretize_restore_syntax >> simp[]) >>
   `~MEM a.po_inst.inst_opcode
-    [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP; NOP]` by
-    (fs[ptr_discipline_def, EVERY_MEM, fn_ptr_ok_def, MEM] >> metis_tac[]) >>
+    [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP; NOP]` by
+    (drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   simp[MEM] >> rpt strip_tac >> gvs[] >>
   `at.po_inst = a.po_inst` by simp[concretize_positions_unchanged] >>
   qpat_x_assum `at.po_inst = concretize_inst_with_positions _ _` kall_tac >>
@@ -461,7 +467,18 @@ Resume ptr_paired_universal_extension_static[remaining]:
   Cases_on `a.po_inst.inst_opcode = DALLOCA`
   >- (drule_all ptr_paired_prefix_dalloca_static >> strip_tac >>
       drule_all ptr_paired_universal_normalize_immediate >> simp[]) >>
-  Cases_on `a.po_inst.inst_opcode` >> gvs[MEM]
+  Cases_on `a.po_inst.inst_opcode = SETFMP`
+  >- (`pre_fmp_syntax_ok a.po_fn` by
+        (qpat_x_assum `a.po_inst.inst_opcode = SETFMP ==> _` mp_tac >> simp[]) >>
+      drule_all ptr_paired_prefix_restore_whole >> strip_tac >>
+      drule_all ptr_paired_universal_normalize_immediate >> simp[]) >>
+  `F` suffices_by simp[] >>
+  POP_ASSUM_LIST (fn facts =>
+    let val opcode = Parse.Term `a.po_inst.inst_opcode` in
+      map_every assume_tac
+        (filter (fn th => can (find_term (aconv opcode)) (concl th)) facts)
+    end) >>
+  Cases_on `a.po_inst.inst_opcode` >> fs[MEM]
 QED
 Finalise ptr_paired_universal_extension_static
 

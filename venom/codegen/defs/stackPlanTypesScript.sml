@@ -93,11 +93,7 @@ Definition context_plan_layout_wf_def:
       (\r. r.sr_spill_base < r.sr_spill_end ==>
            r.sr_spill_end <= cp.cp_peak_spill_end)
       cp.cp_regions /\
-    cp.cp_initial_fmp =
-      ceil32 (MAX cp.cp_max_static_eom cp.cp_peak_spill_end) /\
-    cp.cp_max_static_eom <= cp.cp_initial_fmp /\
-    cp.cp_peak_spill_end <= cp.cp_initial_fmp /\
-    cp.cp_initial_fmp MOD 32 = 0
+    cp.cp_initial_fmp = cp.cp_peak_spill_end
 End
 
 Definition region_spill_access_def:
@@ -110,7 +106,6 @@ Definition stack_op_in_spill_region_def:
     case op of
       SOSpill off => base <= off /\ off + 32 <= spill_end
     | SORestore off => base <= off /\ off + 32 <= spill_end
-    | SOInitialFmp => T
     | _ => T
 End
 

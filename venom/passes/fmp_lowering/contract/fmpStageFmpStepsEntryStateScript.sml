@@ -26,20 +26,39 @@ Proof
       fmp_frontier_rel_def, fmp_variant_room_def]
 QED
 
+Theorem fmp_target_run_initial_fmp:
+  lookup_function name C.ctx_functions = SOME fn /\
+  lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb t.vs_inst_idx = SOME (mk_inst id INITIAL_FMP [Lit bound] [runner]) ==>
+  fmp_target_run fuel C name t 1
+    ((update_var runner
+       (n2w (venomLayout$initial_fmp_value (w2n t.vs_initial_fmp) (w2n bound))) t)
+      with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  simp[get_instruction_def, AllCaseEqs()] >> strip_tac >>
+  simp[fmp_target_run_def, arithmeticTheory.ADD1,
+       fmp_root_initial_fmp_exec] >>
+  simp[GSYM arithmeticTheory.ADD1, fmp_root_initial_fmp_exec]
+QED
+
 Theorem fmp_entry_run_root:
   lookup_function name C.ctx_functions = SOME fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
-  bb.bb_instructions = mk_inst id INITIAL_FMP [] [runner]::rest ==>
+  bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner]::rest ==>
   !fuel. fmp_target_run fuel C name
     (s with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
-    1 ((update_var runner s.vs_initial_fmp s) with
-       <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1 |>)
+    1 ((update_var runner
+      (n2w (venomLayout$initial_fmp_value (w2n s.vs_initial_fmp) (w2n bound))) s)
+      with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1 |>)
 Proof
-  rw[fmp_target_run_def] >>
-  qexists_tac
-    `update_var runner s.vs_initial_fmp
-      (s with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)` >>
-  simp[fmp_root_initial_fmp_exec, update_var_def]
+  strip_tac >> gen_tac >>
+  qmatch_goalsub_abbrev_tac `fmp_target_run _ _ _ start _ _` >>
+  `get_instruction bb start.vs_inst_idx =
+      SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])` by
+    simp[get_instruction_def, Abbr `start`] >>
+  `lookup_block start.vs_current_bb fn.fn_blocks = SOME bb` by simp[Abbr `start`] >>
+  drule_all (Q.INST [`t` |-> `start`, `fuel` |-> `fuel`] fmp_target_run_initial_fmp) >>
+  simp[Abbr `start`, update_var_def, venom_state_component_equality]
 QED
 
 Theorem fmp_entry_shared_fields:

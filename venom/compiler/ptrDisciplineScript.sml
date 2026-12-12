@@ -57,6 +57,7 @@ Ancestors
   list pred_set finite_map pair words venomInst venomState
   venomExecSemantics codegenRel contextCodegenRel memLocDefs
   pointerConfinedDefs passSimulationDefs unitShapeDefs
+  fmpRestoreCheck
 
 (* ===== The syntactic part ===== *)
 
@@ -151,6 +152,7 @@ Definition fn_ptr_ok_def:
   fn_ptr_ok P fn <=>
     fn.fn_forced_alloc_positions = FEMPTY /\
     (!inst. MEM inst (fn_insts fn) ==>
+            (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
             inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
             inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
             inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\
@@ -179,6 +181,24 @@ Definition fn_ptr_ok_def:
         ?u. MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn))
 End
 
+
+Theorem fn_ptr_ok_non_setfmp:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode <> SETFMP ==>
+  inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
+  inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> RETFMP /\
+  inst.inst_opcode <> FMP_PARAM /\
+  ((inst.inst_opcode = ISTORE \/ inst.inst_opcode = ILOAD) ==>
+   !v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn) /\
+  ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
+   (?v. MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn) ==>
+   !l. ~MEM (Label l) inst.inst_operands) /\
+  ptr_use_ok P (fn_pv P fn) inst
+Proof
+  simp[fn_ptr_ok_def] >> strip_tac >>
+  qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
+    (qspec_then `inst` mp_tac) >> simp[] >> strip_tac >> asm_rewrite_tac[]
+QED
 
 (* ===== Ghost provenance ===== *)
 

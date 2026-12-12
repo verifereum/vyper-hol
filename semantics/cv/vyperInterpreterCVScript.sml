@@ -46,6 +46,8 @@ val () = handle_function_def
 
 val () = cv_auto_trans subscript_reads_base_def;
 
+val () = cv_auto_trans target_argument_rechecks_def;
+
 val () = handle_loop_exception_def
   |> SRULE [FUN_EQ_THM, COND_RATOR]
   |> cv_auto_trans;

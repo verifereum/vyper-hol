@@ -91,23 +91,25 @@ Proof
 QED
 
 Definition custom_error_program_def:
-  custom_error_program name args =
+  custom_error_program name positional kwargs =
     [(NONE,
       [ErrorDecl "Ordered" [("a",custom_error_uint); ("b",custom_error_uint)];
        FunctionDecl External Nonpayable F F "run" [] [] NoneT
-         [Raise (RaiseCustomError (CustomError (NONE,name) args []))]])]
+         [Raise (RaiseCustomError (CustomError (NONE,name) positional kwargs))]])]
 End
 
 Theorem custom_error_contract_checker:
   IS_SOME (check_contract F [] 0w
-    (custom_error_program "Ordered" [one_expr; two_expr])) /\
+    (custom_error_program "Ordered" [] [("a",one_expr); ("b",two_expr)])) /\
   check_contract F [] 0w
-    (custom_error_program "Missing" [one_expr; two_expr]) = NONE /\
+    (custom_error_program "Missing" [] [("a",one_expr); ("b",two_expr)]) = NONE /\
   check_contract F [] 0w
-    (custom_error_program "Ordered" [one_expr]) = NONE /\
+    (custom_error_program "Ordered" [] [("a",one_expr)]) = NONE /\
   check_contract F [] 0w
-    (custom_error_program "Ordered"
-      [one_expr; Literal (BaseT BoolT) (BoolL T)]) = NONE
+    (custom_error_program "Ordered" []
+      [("a",one_expr); ("b",Literal (BaseT BoolT) (BoolL T))]) = NONE /\
+  check_contract F [] 0w
+    (custom_error_program "Ordered" [one_expr; two_expr] []) = NONE
 Proof
   PURE_REWRITE_TAC [custom_error_program_def, custom_error_uint_def,
     one_expr_def, two_expr_def] >>
@@ -152,7 +154,7 @@ Definition custom_error_body_def:
   custom_error_body =
     [Raise (RaiseCustomError
       (CustomError (NONE,"Ordered")
-        [custom_error_call 9w; custom_error_call 10w] []))]
+        [] [("a",custom_error_call 9w); ("b",custom_error_call 10w)]))]
 End
 
 Definition custom_error_execution_observations_def:
@@ -196,7 +198,7 @@ End
 Definition imported_error_body_def:
   imported_error_body =
     [Raise (RaiseCustomError
-      (CustomError (SOME 1,"Ordered") [one_expr; two_expr] []))]
+      (CustomError (SOME 1,"Ordered") [] [("a",one_expr); ("b",two_expr)]))]
 End
 val () = cv_auto_trans imported_error_context_def;
 val () = cv_auto_trans imported_error_body_def;

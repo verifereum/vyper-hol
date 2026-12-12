@@ -9,7 +9,8 @@ Ancestors
 Theorem pending_static_emit_rows:
   generate_emit_ops inst topics ps = (ops,ps') ==>
   !fmp b a code. code = execute_plan fmp ops ==>
-  (static_abort_emit_io inst a b ==>
+  (static_abort_emit_io inst a b /\
+   (inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound]) ==>
     (?name. code = [AsmOp name] /\
        static_abort_straight name b /\ a = asm_op_arity name) \/
     (inst.inst_opcode = INITIAL_FMP /\ a = 0 /\ b = 1 /\
@@ -53,7 +54,7 @@ Theorem pending_static_emit_rows:
      asm_op_arity name = if inst.inst_opcode = LOG then 2 + topics else 2)
 Proof
   strip_tac >> rpt gen_tac >> disch_then SUBST1_TAC >> conj_tac
-  >- (simp[static_abort_emit_io_def] >> strip_tac
+  >- (strip_tac >> gvs[static_abort_emit_io_def]
       >- (drule generate_emit_ops_some >>
           disch_then (qspecl_then [`topics`, `ps`] assume_tac) >>
           gvs[execute_plan_def, exec_stack_op_def])

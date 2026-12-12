@@ -72,6 +72,7 @@ Definition inliner_input_guard_def:
        revert_forward_pair
          (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)) /\
     EVERY (\fn.
+      EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn) /\
       LENGTH (fn_entry_insts fn) < dimword (:256) /\
       ~isPREFIX "inl" fn.fn_name /\
       EVERY (\bb. ~isPREFIX "inl" bb.bb_label) fn.fn_blocks /\

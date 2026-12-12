@@ -1,6 +1,7 @@
 (* Zero/one-step normalization at a restore-relevant source point. *)
 Theory fmpStageCoverRestore
 Ancestors
+  fmpStageBlockSimCode
   fmpStageCoverPointBase fmpStageFmpSteps fmpStageCoverInv fmpStageRel
   venomExecSemantics venomState venomInst finite_map words list
 
@@ -35,7 +36,7 @@ Theorem fmp_cov_point_restore:
   (?sm1 lo1. fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom T stk PG G tn fn s lo1 t ts)
 Proof
-  rpt strip_tac >> (
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   drule fmp_stage_restore >> simp[] >>
   disch_then drule_all >> strip_tac >>
   Cases_on `n = 0`
@@ -50,12 +51,9 @@ Proof
     (qpat_x_assum `!k. fmp_target_run k _ _ _ _ _`
        (qspec_then `0` mp_tac) >>
      simp[fmp_target_run_def] >> strip_tac >> gvs[]) >>
-  irule fmp_cov_endpoint_next >> (
-  conj_tac >- (fs[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
-  conj_tac >- simp[] >>
-  conj_tac >- metis_tac[] >>
-  qexistsl_tac [`G`, `PG`, `bb'`, `fn`, `inst`, `lo'`, `1`, `T`, `s`,
-    `DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < lo'}`,
-    `stk`, `tn`, `ts`, `t1`] >>
-  simp[]))
+  mp_tac (Q.INST [`n` |-> `1 : num`, `u` |-> `t1`, `bb'` |-> `bb'`,
+      `restored` |-> `T`, `lo` |-> `lo'`,
+      `sm` |-> `DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < lo'}`]
+    fmp_cov_endpoint_next) >>
+  simp[] >> disch_then irule >> first_assum ACCEPT_TAC
 QED

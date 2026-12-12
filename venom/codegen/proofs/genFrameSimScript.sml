@@ -816,21 +816,6 @@ Proof
   qexists_tac `r` >> simp[] >> decide_tac
 QED
 
-Theorem context_reads_local:
-  !cp inst vs r alloc. source_memory_reads_disjoint cp inst vs /\ MEM r cp.cp_regions /\
-  r.sr_spill_base <= alloc.sa_spill_base /\
-  alloc.sa_next_offset <= r.sr_spill_end ==>
-  EVERY (\(off,len). len = 0 \/ off + len <= alloc.sa_spill_base \/
-                       alloc.sa_next_offset <= off)
-    (source_memory_read_ranges inst vs)
-Proof
-  rpt gen_tac >> simp[source_memory_reads_disjoint_def, EVERY_MEM] >> rpt strip_tac >>
-  rename1 `MEM rng (source_memory_read_ranges inst vs)` >>
-  PairCases_on `rng` >> simp[] >>
-  qpat_x_assum `!e. MEM e _ ==> _` drule >> simp[] >>
-  strip_tac >> gvs[] >> first_x_assum drule >> decide_tac
-QED
-
 Theorem context_writes_preserve_spills[local]:
   !cp inst vs m m'. context_source_memory_writes_disjoint cp inst vs /\
   (!i. EVERY (\range. ~byte_in_memory_range range i)
@@ -845,20 +830,6 @@ Proof
   PairCases_on `rng` >> gvs[byte_in_memory_range_def] >>
   qpat_x_assum `!e. MEM e _ ==> _` drule >> simp[] >>
   qexists_tac `r` >> simp[] >> decide_tac
-QED
-
-Theorem context_writes_local[local]:
-  !cp inst vs r alloc. context_source_memory_writes_disjoint cp inst vs /\ MEM r cp.cp_regions /\
-  r.sr_spill_base <= alloc.sa_spill_base /\
-  alloc.sa_next_offset <= r.sr_spill_end ==>
-  source_memory_writes_disjoint alloc inst vs
-Proof
-  rpt gen_tac >> simp[context_source_memory_writes_disjoint_def,
-       source_memory_writes_disjoint_def, EVERY_MEM] >> rpt strip_tac >>
-  rename1 `MEM rng (source_memory_write_ranges inst vs)` >>
-  PairCases_on `rng` >> simp[] >>
-  qpat_x_assum `!e. MEM e _ ==> _` drule >> simp[] >>
-  strip_tac >> gvs[] >> first_x_assum drule >> decide_tac
 QED
 
 Theorem frame_view_safe_step:
@@ -964,6 +935,9 @@ Theorem gen_inst_frame_sim:
     (* inst_wf doesn't fix the operand count of the read-only opcodes. *)
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     (* The context-level memory obligations (codegen_memory_obligations). *)
+    (!bound. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] ==>
+       (n2w (initial_fmp_value cp.cp_initial_fmp (w2n bound)) : bytes32) =
+       n2w (initial_fmp_value (w2n vs.vs_initial_fmp) (w2n bound))) /\
     source_memory_reads_disjoint cp inst vs /\
     context_source_memory_writes_disjoint cp inst vs /\
     (* Return-PC variables are only copied (unit_shape_ok's fn_shape_ok). *)
@@ -1084,23 +1058,66 @@ Proof
     (irule frame_view_safe_step >> goal_assum (drule_at Any) >>
      simp[] >> qexists_tac `r` >> simp[]) >>
   `EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs)` by
-    (irule context_reads_local >> qexistsl_tac [`cplan`, `r`] >> simp[]) >>
-  `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` by
-    (simp[] >> rpt conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
-  `EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off)
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst
         (frame_view fn ra vs with vs_memory := as.as_memory))` by
-    (simp[source_read_ranges_frame_view] >> fs[arithmeticTheory.ADD_COMM]) >>
+    (simp[source_read_ranges_frame_view] >>
+     irule (SRULE [arithmeticTheory.ADD_COMM] context_reads_local) >>
+     qexistsl_tac [`cplan`, `r`] >> simp[]) >>
+  `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` by
+    (simp[] >> rpt conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
   fs[] >>
-  drule_all
-    (SRULE [venomMemPropsTheory.eval_operand_with_memory, operand_val_memory_update,
-      frame_view_control_fields, arithmeticTheory.ADD_COMM]
-    (Q.INST [`initial_fmp` |-> `cplan.cp_initial_fmp`,
-       `vs` |-> `frame_view fn ra vs with vs_memory := as.as_memory`,
-       `as` |-> `as with as_stack := top`] (SPEC_ALL gen_inst_ok_sim))) >>
-  strip_tac >> rename1 `venom_asm_rel _ ps' _ out` >>
+  (* LOG and regular emissions accept the empty spill interval. The
+     remaining non-terminators have no source-memory reads. *)
+  `?n out. asm_steps lo o2pc prog n (as with as_stack := top) = AsmOK out /\
+     venom_asm_rel lo ps' (frame_view fn ra vs' with vs_memory := m') out /\
+     (~is_terminator inst.inst_opcode ==>
+       out.as_pc = as.as_pc + LENGTH (execute_plan cplan.cp_initial_fmp ops))` by
+    (Cases_on `inst.inst_opcode = LOG`
+     >- (drule_all
+          (SRULE [venomMemPropsTheory.eval_operand_with_memory, operand_val_memory_update,
+             frame_view_control_fields, arithmeticTheory.ADD_COMM]
+           (Q.INST [`initial_fmp` |-> `cplan.cp_initial_fmp`,
+              `vs` |-> `frame_view fn ra vs with vs_memory := as.as_memory`,
+              `as` |-> `as with as_stack := top`] (SPEC_ALL log_inst_ok_sim))) >>
+         disch_then (qspec_then `o2pc` mp_tac) >> simp[is_terminator_def]) >>
+     `!opc. ~is_terminator opc /\ opc <> LOG /\ venom_to_evm_name opc = NONE ==>
+        !i v. i.inst_opcode = opc ==> source_memory_read_ranges i v = []` by
+       (Cases >> simp[is_terminator_def, venom_to_evm_name_def,
+                      source_memory_read_ranges_def]) >>
+     Cases_on `venom_to_evm_name inst.inst_opcode`
+     >- (`source_memory_read_ranges inst
+              (frame_view fn ra vs with vs_memory := as.as_memory) = []` by
+           (first_x_assum (qspec_then `inst.inst_opcode` mp_tac) >> simp[]) >>
+         `EVERY (\(off,len). len = 0 \/ len + off <= ps'.ps_alloc.sa_spill_base \/
+             ps'.ps_alloc.sa_next_offset <= off)
+             (source_memory_read_ranges inst
+               (frame_view fn ra vs with vs_memory := as.as_memory))` by simp[] >>
+         drule_all
+           (SRULE [venomMemPropsTheory.eval_operand_with_memory, operand_val_memory_update,
+              frame_view_control_fields, arithmeticTheory.ADD_COMM]
+            (Q.INST [`initial_fmp` |-> `cplan.cp_initial_fmp`,
+               `vs` |-> `frame_view fn ra vs with vs_memory := as.as_memory`,
+               `as` |-> `as with as_stack := top`] (SPEC_ALL gen_inst_ok_sim))) >>
+         simp[]) >>
+     `!opc. IS_SOME (venom_to_evm_name opc) ==>
+             opc <> PHI /\ opc <> OFFSET /\ opc <> NOP` by
+       (Cases >> simp[venom_to_evm_name_def]) >>
+     qpat_x_assum `!opc. IS_SOME _ ==> _`
+       (qspec_then `inst.inst_opcode` mp_tac) >> simp[] >> strip_tac >>
+     `generate_regular_inst_plan liveness dfg cfg fn inst
+        next_liveness is_halting next_is_term bb_label ps = (ops,ps')` by
+       (qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+        pure_once_rewrite_tac[generate_inst_plan_def] >>
+        Cases_on `is_pre_codegen_opcode inst.inst_opcode` >> simp[]) >>
+     drule_all
+       (SRULE [venomMemPropsTheory.eval_operand_with_memory, operand_val_memory_update,
+          frame_view_control_fields, arithmeticTheory.ADD_COMM]
+        (Q.INST [`vs` |-> `frame_view fn ra vs with vs_memory := as.as_memory`,
+           `as` |-> `as with as_stack := top`,
+           `initial_fmp` |-> `cplan.cp_initial_fmp`] (SPEC_ALL regular_inst_ok_sim))) >>
+     simp[]) >>
   qpat_x_assum `lo = _` SUBST_ALL_TAC >>
   qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
   `~vs'.vs_halted` by
@@ -1119,7 +1136,5 @@ Proof
   conj_tac >- (irule frame_local_result >> simp[] >> conj_tac
                >- (qexists_tac `r` >> simp[]) >>
                qexistsl_tac [`as`, `m'`, `ps`, `vs`] >> simp[]) >>
-  qpat_x_assum `~is_terminator _ ==> _` mp_tac >>
-  (impl_tac >- simp[]) >>
-  rpt (pop_assum kall_tac) >> simp[] >> decide_tac
+  fs[]
 QED

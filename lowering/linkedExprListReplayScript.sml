@@ -90,7 +90,7 @@ Proof
       eval_stmts cx [Return (SOME e)] st` by
        (irule const_subst_eval_stmts_mods >> conj_tac >- first_assum ACCEPT_TAC >>
         qexistsl_tac [`art`,`env`,`mods`,`expr_type e`,`roots`] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+        rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
      fs[subst_consts_stmt_mods_def, subst_consts_expr_mods_def]) >>
   `const_subst_context roots cx env [] mods art` by
     (simp[const_subst_context_def, ALOOKUP_def] >> first_assum ACCEPT_TAC) >>

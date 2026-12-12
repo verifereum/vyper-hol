@@ -67,6 +67,48 @@ expected bytes to encode the current discrepancy.
 
 ## Oracle generation
 
+The four `folding/` fixtures use stock Vyper at `VYPER_PIN` (v0.5.0b3) with
+experimental codegen, Prague, O1, assembly optimization enabled, and bytecode
+metadata disabled. `evalCompilerConstantFoldingTheory` checks frontend
+acceptance on all four and exact deploy and runtime parity for
+`nested_tuple_list`, `mixed_tuple` and `regular_tuple_return`. For `nested_empty`
+it checks successful compilation and the declared `uint256` return. For that
+case the tag keeps `Never` as the zero-capacity array's element type and
+emits a different instruction sequence after the inner bounds check.
+
+To reproduce the folding hex and annotated AST, run from the repository root
+with an unpatched Vyper install and the versions in `folding/provenance.json`.
+
+```sh
+STOCK_PYTHON=/path/to/stock-vyper/bin/python
+FOLDING_OUTPUT=$(mktemp -d)
+PYTHONHASHSEED=0 "$STOCK_PYTHON" - "$FOLDING_OUTPUT" <<'PY' || exit
+import json
+import sys
+from pathlib import Path
+
+import vyper
+from vyper.compiler.settings import OptimizationLevel, Settings
+
+pin = Path("VYPER_PIN").read_text().strip()
+assert len(vyper.__commit__) >= 8 and pin.startswith(vyper.__commit__)
+output = Path(sys.argv[1])
+settings = Settings(optimize=OptimizationLevel.O1, evm_version="prague",
+                    experimental_codegen=True)
+for source in sorted(Path("bytecode/getters-constants/folding").glob("*.vy")):
+    result = vyper.compile_code(
+        source.read_text(), settings=settings, no_bytecode_metadata=True,
+        output_formats=("bytecode", "bytecode_runtime", "annotated_ast_dict"))
+    deploy = result["bytecode"].removeprefix("0x")
+    runtime = result["bytecode_runtime"].removeprefix("0x")
+    (output / f"{source.stem}.hex").write_text(f"deploy={deploy}\nruntime={runtime}\n")
+    (output / f"{source.stem}.json").write_text(json.dumps(result["annotated_ast_dict"]))
+PY
+for fixture in "$FOLDING_OUTPUT"/*; do
+  cmp "$fixture" "bytecode/getters-constants/folding/${fixture##*/}" || exit
+done
+```
+
 `all-fixtures.txt` lists every source, including the pending witness. The retained
 `oracle/` files contain annotated AST/layout, deployment/runtime hex and a SHA256
 provenance receipt generated with Vyper at `VYPER_PIN`, Python 3.11.11 and hash

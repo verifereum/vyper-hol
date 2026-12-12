@@ -180,7 +180,7 @@ Proof
   drule_all exprSimWordArgsTheory.expr_post_pure_frame >> simp[]
 QED
 
-Theorem comparison_hash_literal[local]:
+Theorem comparison_hash_literal:
   bytestring_literal_hash e = SOME h ==>
   ?v. (!es. bind (eval_expr cx e) (read_result cx) es = (INL v, es)) /\
     ((?bs. v = BytesV bs /\
@@ -189,12 +189,34 @@ Theorem comparison_hash_literal[local]:
        h = word_of_bytes T (0w:bytes32)
          (Keccak_256_w64 (MAP (n2w o ORD) str))))
 Proof
-  Cases_on `e` >> simp[bytestring_literal_hash_def] >>
-  rename1 `Literal ann lit` >> Cases_on `lit` >>
-  simp[bytestring_literal_hash_bytes, bytestring_literal_hash_string,
-       bytestring_literal_hash_def] >> strip_tac >> gvs[] >>
-  simp[Once evaluate_def, bind_def, read_result_def, return_def,
-       vyperValueOperationTheory.evaluate_literal_def]
+  qsuff_tac `!e h. bytestring_literal_hash e = SOME h ==>
+    ?v. (!es. eval_expr cx e es = (INL (Value v),es)) /\
+      ((?bs. v = BytesV bs /\
+         h = word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) \/
+       (?str. v = StringV str /\
+         h = word_of_bytes T (0w:bytes32)
+           (Keccak_256_w64 (MAP (n2w o ORD) str))))`
+  >- (strip_tac >> strip_tac >> first_x_assum drule >> strip_tac >>
+      qexists_tac `v` >> simp[bind_def, read_result_def, return_def]) >>
+  gen_tac >> completeInduct_on `expr_size e` >> rpt strip_tac >> gvs[PULL_FORALL] >>
+  Cases_on `e` >> gvs[bytestring_literal_hash_def]
+  >- (rename1 `Literal ann lit` >> Cases_on `lit` >>
+      gvs[bytestring_literal_hash_def, byteTheory.word_of_bytes_be_def] >>
+      simp[Once evaluate_def, vyperValueOperationTheory.evaluate_literal_def, return_def]) >>
+  rename1 `Builtin ann builtin args` >> Cases_on `builtin` >>
+  gvs[bytestring_literal_hash_def] >>
+  Cases_on `args` >> gvs[bytestring_literal_hash_def] >>
+  rename1 `Builtin ann NamedConst (arg::tail)` >> Cases_on `tail` >>
+  gvs[bytestring_literal_hash_def] >>
+  first_x_assum (qspecl_then [`arg`, `h`] mp_tac) >>
+  simp[expr_size_def, list_size_def] >> strip_tac >>
+  qexists_tac `v` >> simp[] >>
+  qx_gen_tac `es` >>
+  simp[Once evaluate_def, builtin_args_length_ok_def, code_slice_source_def,
+       is_self_codesize_def, type_check_def, assert_def, ignore_bind_def, return_def] >>
+  simp[Once evaluate_def, bind_def, read_result_def, return_def] >>
+  simp[Once evaluate_def, vyperContextTheory.evaluate_builtin_def, lift_sum_def,
+       get_accounts_def, precompile_call_success_def, assert_def, bind_def, ignore_bind_def, return_def]
 QED
 
 Theorem comparison_digest_counted[local]:

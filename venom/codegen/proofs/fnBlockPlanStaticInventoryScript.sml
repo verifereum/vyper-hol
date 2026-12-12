@@ -316,13 +316,20 @@ Theorem inventory_cleanup_branch:
   1 < LENGTH (cfg_succs_of cfg pred) /\
   lookup_block pred fn.fn_blocks = SOME pred_bb /\
   ~ps.ps_cleanup_promised /\
-  (!n. ~cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb n) ==>
+  (!n. ~cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb n) /\
+  inputs = input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0) /\
+  layout = live_vars_at lv pred (LENGTH pred_bb.bb_instructions) ==>
   clean_stack_plan lv cfg fn bb ps =
-  popmany_plan (MAP Var (FILTER (\v. ~MEM v
-    (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-    (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))) ps
+    popmany_plan
+      (FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack))
+        (FILTER (\op. case op of
+            Var v => ~MEM v inputs /\ ~MEM v layout
+          | _ => F) (REVERSE ps.ps_stack) ++
+         MAP Var (FILTER (\v. ~MEM v inputs) layout))) ps
 Proof
-  strip_tac >> simp[clean_stack_plan_def, LET_THM]
+  strip_tac >> simp[clean_stack_plan_def, LET_THM] >>
+  IF_CASES_TAC >- gvs[NULL_EQ, popmany_plan_def] >>
+  simp[]
 QED
 
 Theorem inventory_cleanup_mem:
@@ -338,17 +345,19 @@ Theorem inventory_cleanup_mem:
   (MEM (Var v) qs.ps_stack <=> MEM (Var v) ps.ps_stack /\
     MEM v (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
 Proof
-  strip_tac >> drule_all inventory_cleanup_branch >> strip_tac >>
-  `popmany_plan (MAP Var (FILTER (\v. ~MEM v
-    (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-    (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))) ps = (ops, qs)` by
-    metis_tac[] >>
+  strip_tac >> drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `popmany_plan items ps` >>
+  `popmany_plan items ps = (ops, qs)` by metis_tac[] >>
   drule_all inventory_popmany_mem >>
-  disch_then (qspec_then `Var v` mp_tac) >> simp[MEM_MAP, MEM_FILTER] >>
+  disch_then (qspec_then `Var v` SUBST1_TAC) >>
   Cases_on `MEM (Var v) ps.ps_stack` >> simp[] >>
-  qpat_x_assum `EVERY _ ps.ps_stack` mp_tac >>
-  simp[EVERY_MEM] >>
-  disch_then (qspec_then `Var v` mp_tac) >> simp[] >> metis_tac[]
+  `MEM v (live_vars_at lv pred (LENGTH pred_bb.bb_instructions))` by
+    (qpat_x_assum `EVERY _ ps.ps_stack` mp_tac >>
+     simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
+  simp[Abbr `items`, MEM_FILTER, MEM_MAP, optionTheory.IS_SOME_EQ_NOT_NONE,
+       inventory_depth_none]
 QED
 
 Theorem inventory_cleanup_distinct:
@@ -360,10 +369,9 @@ Theorem inventory_cleanup_distinct:
   ALL_DISTINCT ps.ps_stack /\ clean_stack_plan lv cfg fn bb ps = (ops, qs) ==>
   ALL_DISTINCT qs.ps_stack
 Proof
-  strip_tac >> drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  qpat_x_assum `clean_stack_plan _ _ _ _ _ = (ops, qs)` mp_tac >>
-  simp[] >> metis_tac[inventory_popmany_distinct]
+  strip_tac >> drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[inventory_popmany_distinct]
 QED
 
 Theorem inventory_cleanup_spilled:
@@ -375,10 +383,9 @@ Theorem inventory_cleanup_spilled:
   clean_stack_plan lv cfg fn bb ps = (ops, qs) ==>
   qs.ps_spilled = ps.ps_spilled
 Proof
-  strip_tac >> drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  qpat_x_assum `clean_stack_plan _ _ _ _ _ = (ops, qs)` mp_tac >>
-  simp[] >> metis_tac[rf_popmany_spilled, pairTheory.SND]
+  strip_tac >> drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[rf_popmany_spilled, pairTheory.SND]
 QED
 
 Theorem inventory_cleanup_promised:
@@ -390,10 +397,9 @@ Theorem inventory_cleanup_promised:
   clean_stack_plan lv cfg fn bb ps = (ops, qs) ==>
   ~qs.ps_cleanup_promised
 Proof
-  strip_tac >> drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  qpat_x_assum `clean_stack_plan _ _ _ _ _ = (ops, qs)` mp_tac >>
-  simp[] >> metis_tac[inventory_popmany_promised, pairTheory.SND]
+  strip_tac >> drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[inventory_popmany_promised, pairTheory.SND]
 QED
 
 Theorem inventory_cleanup_support:
@@ -410,16 +416,17 @@ Theorem inventory_cleanup_support:
     MEM v (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
     qs.ps_stack
 Proof
-  strip_tac >> drule_all inventory_cleanup_mem >> strip_tac >>
-  drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
+  strip_tac >>
   `!op. MEM op qs.ps_stack ==> MEM op ps.ps_stack` by
-    (drule inventory_popmany >>
-     disch_then (qspec_then `MAP Var (FILTER (\v. ~MEM v
-       (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-       (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))` mp_tac) >>
-     gvs[] >> metis_tac[]) >>
-  gvs[EVERY_MEM] >> metis_tac[]
+    (drule inventory_cleanup_branch >> simp[] >>
+     disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+     simp[] >> strip_tac >> metis_tac[inventory_popmany_mem]) >>
+  drule_all inventory_cleanup_mem >> strip_tac >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  `MEM op ps.ps_stack` by metis_tac[] >>
+  qpat_x_assum `EVERY _ ps.ps_stack` mp_tac >>
+  simp[EVERY_MEM] >> disch_then drule >> strip_tac >>
+  gvs[] >> metis_tac[]
 QED
 
 Theorem inventory_ret_cleanup_not_safe:
@@ -536,13 +543,9 @@ Theorem inventory_ret_cleanup_marker:
 Proof
   strip_tac >> drule_all inventory_ret_cleanup_not_safe >>
   disch_then (qspec_then `ps` assume_tac) >>
-  drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  drule inventory_popmany >>
-  disch_then (qspec_then `MAP Var (FILTER (\v. ~MEM v
-    (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-    (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))` mp_tac) >>
-  gvs[] >> metis_tac[]
+  drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[inventory_popmany_mem]
 QED
 
 Theorem inventory_lupdate_mem[local]:
@@ -1967,23 +1970,23 @@ QED
 Theorem inventory_emit_ops_spilled:
   (SND (generate_emit_ops inst topics ps)).ps_spilled = ps.ps_spilled
 Proof
-  Cases_on `inst.inst_opcode = INITIAL_FMP` >> gvs[generate_emit_ops_def] >>
+  simp[generate_emit_ops_def] >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
   Cases_on `inst.inst_opcode = BUMP` >> gvs[] >>
   Cases_on `venom_to_evm_name inst.inst_opcode` >> gvs[] >>
   Cases_on `inst.inst_opcode = JNZ`
-  >- (gvs[] >> BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
   Cases_on `inst.inst_opcode = JMP`
-  >- (gvs[] >> BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
   Cases_on `inst.inst_opcode = DJMP` >> gvs[] >>
   Cases_on `inst.inst_opcode = INVOKE`
-  >- (gvs[] >> Cases_on `HD inst.inst_operands` >> simp[stackPlanTypesTheory.fresh_label_def]) >>
+  >- (gvs[] >> Cases_on `HD inst.inst_operands` >>
+      simp[stackPlanTypesTheory.fresh_label_def]) >>
   Cases_on `inst.inst_opcode = RET` >> gvs[] >>
   Cases_on `inst.inst_opcode = ASSERT` >> gvs[] >>
-  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE` >> gvs[stackPlanTypesTheory.fresh_label_def] >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE` >>
+  gvs[stackPlanTypesTheory.fresh_label_def] >>
   rpt IF_CASES_TAC >> simp[]
 QED
 

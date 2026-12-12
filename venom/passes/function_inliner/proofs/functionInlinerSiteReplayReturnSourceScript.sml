@@ -6,7 +6,7 @@ Ancestors
   frameReachableAssignAlias allocaFrontierBound cfgTransform list string
   finite_map pred_set combin venomWf cfgTransformProofs functionInlinerDefs
   functionInlinerSiteReachCalls functionInlinerSiteReachSync functionInlinerSiteShape o1PassContract
-  callLayoutDefs rich_list venomExecSemantics venomState venomInst
+  functionInlinerSiteGuard callLayoutDefs rich_list venomExecSemantics venomState venomInst
 
 Theorem inl_replay_clone_output_disjoint:
   inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
@@ -45,9 +45,7 @@ Proof
     (fs[inl_site_layout_def, LET_THM] >> metis_tac[optionTheory.SOME_11]) >>
   `MEM site.site_callee C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
   `i.inst_opcode = RET` by
-    (fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
-     `pre_fmp_opcode i.inst_opcode` by metis_tac[] >>
-     fs[pre_fmp_opcode_def]) >>
+    (drule_all inl_active_pre_fmp >> gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `MEM call (fn_insts site.site_caller)` by
     metis_tac[fragFuelTheory.lookup_block_get_instruction_fn_insts] >>
   `MEM i (fn_return_insts site.site_callee)` by

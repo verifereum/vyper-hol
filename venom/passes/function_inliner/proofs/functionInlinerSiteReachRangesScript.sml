@@ -248,7 +248,9 @@ Proof
           !a. mem_read_ops i = SOME a \/ mem_write_ops i = SOME a ==> a.iao_ofst <> op) ==>
         eval_operand (inl_map_operand f.if_var op) t = eval_operand op s` by
     (rpt strip_tac >>
-     `~MEM i.inst_opcode [INVOKE;LT;GT;EQ]` by fs[] >>
+     `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP]` by
+       (qpat_assum `(if writing then mem_write_ops ti else mem_read_ops ti) = SOME tops`
+         (mp_tac o MATCH_MP inl_reach_range_family) >> simp[MEM] >> strip_tac >> simp[]) >>
      `op_prov G op = NONE /\ op_prov H op = NONE` by
        (drule_all inl_scalar_operand_provenance >> simp[]) >>
      `op_taint tn op = {}` by

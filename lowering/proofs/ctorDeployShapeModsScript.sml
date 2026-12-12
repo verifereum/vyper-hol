@@ -26,7 +26,8 @@ Proof
      strip_tac >>
      gvs[install_immutable_reservation_def] >>
      drule extract_context_internal_names >> strip_tac >> fs[]) >>
-  drule_all (Q.INST [`static` |-> `F`] run_deploy_lowering_source_unit_ok_mode) >>
+  drule_all (SIMP_RULE bool_ss []
+    (Q.INST [`static` |-> `F`] run_deploy_lowering_source_unit_ok_mode)) >>
   simp[] >> strip_tac >> irule unit_entry_no_params_from_first >> simp[]
 QED
 

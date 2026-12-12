@@ -15,6 +15,16 @@ Ancestors concretizePtrIloadFamilyExecution concretizePtrOrdinaryNext
   venomExecSemantics venomState venomInst concretizePtrValueTransport
   concretizePtrOpaqueRetpc concretizePtrComparisonTransport finite_map list arithmetic
 
+Theorem ptr_iload_control_fields[local]:
+  inst.inst_opcode = ILOAD /\ step_inst fuel C inst s = OK post ==>
+  post.vs_allocas = s.vs_allocas /\ post.vs_current_bb = s.vs_current_bb /\
+  post.vs_prev_bb = s.vs_prev_bb
+Proof
+  strip_tac >> qpat_x_assum `step_inst _ _ _ _ = OK post` mp_tac >>
+  simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
+  simp[exec_read1_def, AllCaseEqs()] >> strip_tac >> gvs[update_var_def]
+QED
+
 Theorem ptr_paired_prefix_iload_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -82,9 +92,8 @@ Resume ptr_paired_prefix_iload_static[source_cursor]:
   `EVERY bb_well_formed a.po_fn.fn_blocks` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `post.vs_current_bb = a.po_state.vs_current_bb` by
-    (qpat_x_assum `step_inst 0 C _ _ = OK post` mp_tac >>
-     simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def, AllCaseEqs()] >>
-     strip_tac >> gvs[update_var_def]) >>
+    (qpat_assum `step_inst 0 C _ _ = OK post`
+       (mp_then Any mp_tac ptr_iload_control_fields) >> simp[]) >>
   qpat_assum `active_inst a.po_fn a.po_inst a.po_state`
     (mp_then Any mp_tac ptr_ordinary_next_active) >>
   disch_then irule >> simp[is_terminator_def]
@@ -109,10 +118,11 @@ Resume ptr_paired_prefix_iload_static[assembly]:
        ptr_tagged_step_def, step_prov_def, out_prov_def,
        step_writes_def, source_memory_write_ranges_def, fixed_source_write_range_def,
        range_bytes_def] >>
-  qpat_x_assum `step_inst 0 C _ _ = OK post` mp_tac >>
-  qpat_x_assum `step_inst fuel C' _ _ = OK s'` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[update_var_def]
+  qpat_assum `step_inst 0 C _ _ = OK post`
+    (mp_then Any mp_tac ptr_iload_control_fields) >> simp[] >> strip_tac >>
+  qpat_assum `step_inst fuel C' _ _ = OK s'`
+    (mp_then Any mp_tac ptr_iload_control_fields) >> simp[] >> strip_tac >>
+  qexistsl_tac [`0`, `post`] >> simp[]
 QED
 
 Resume ptr_paired_prefix_iload_static[sample]:

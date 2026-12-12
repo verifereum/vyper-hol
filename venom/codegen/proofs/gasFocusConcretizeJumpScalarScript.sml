@@ -39,7 +39,7 @@ Proof
   Cases_on `FLOOKUP TG v` >> simp[] >>
   `v IN fn_pv P a.po_fn` by metis_tac[ptr_static_support_def] >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
   fs[MEM] >> gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
     mem_write_ops_def, mem_read_ops_def] >> metis_tac[]
 QED

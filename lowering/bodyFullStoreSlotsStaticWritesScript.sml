@@ -141,7 +141,9 @@ Resume store_slots_fresh_writes_family[dispatch]:
 QED
 
 Resume store_slots_fresh_writes_family[elements]:
-  rpt gen_tac >> strip_tac >> simp[Once compile_store_slots_def] >>
+  rpt gen_tac >> strip_tac >> simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >>
   ntac 3 SLOTS_WRITES_BIND >>
   irule slots_writes_counter >> gen_tac >>
   simp_tac pure_ss [comp_ignore_bind_def] >> BETA_TAC >>

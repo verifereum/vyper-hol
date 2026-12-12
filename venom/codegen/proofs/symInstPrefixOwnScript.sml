@@ -190,7 +190,8 @@ Theorem sym_frame_selected_prefix_paired_mode_conditional:
     step_inst fuel ctx inst (frame_view fn ra vs with vs_memory := cs.as_memory) =
       OK (frame_view fn ra vsout with vs_memory := m') /\
     EVERY (\(off,len). len = 0 \/ off + len <= final.ps_alloc.sa_spill_base \/
-      final.ps_alloc.sa_next_offset <= off)
+      final.ps_alloc.sa_next_offset <= off \/
+      final.ps_alloc.sa_next_offset <= final.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst (frame_view fn ra vs with vs_memory := cs.as_memory))
 Proof
   disch_then assume_tac >>

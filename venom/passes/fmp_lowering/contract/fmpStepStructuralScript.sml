@@ -126,14 +126,97 @@ Theorem fmp_lower_function_structure:
   wf_function fn /\ first_block_no_phi fn ==>
   EVERY bb_well_formed fn'.fn_blocks /\ first_block_no_phi fn'
 Proof
+  `!xs. list_prefix (\i. i.inst_opcode = PHI) xs ==>
+      EVERY (\i. i.inst_opcode <> PHI) (DROP (phi_prefix_length xs) xs)` by
+    (Induct >- simp[venomExecSemanticsTheory.phi_prefix_length_def] >>
+     qx_gen_tac `h` >> Cases_on `h.inst_opcode = PHI` >>
+     simp[venomExecSemanticsTheory.phi_prefix_length_def, list_prefix_def]) >>
+  `!bb (r:instruction) k. bb_well_formed bb /\ r.inst_opcode = INITIAL_FMP /\
+      k < LENGTH bb.bb_instructions /\
+      EVERY (\i. i.inst_opcode <> PHI) (DROP k bb.bb_instructions) ==>
+      bb_well_formed (bb with bb_instructions :=
+        TAKE k bb.bb_instructions ++ [r] ++ DROP k bb.bb_instructions)` by
+    (simp[bb_well_formed_list] >> rpt strip_tac
+     >- (irule list_terminal_insert >> simp[is_terminator_def]) >>
+     irule list_prefix_insert >> simp[]) >>
+  `!lbl roots bs. bs <> [] /\ lbl = (HD bs).bb_label /\
+      ALL_DISTINCT (MAP (\bb. bb.bb_label) bs) /\ EVERY bb_well_formed bs /\
+      EVERY (\i. i.inst_opcode <> PHI) (HD bs).bb_instructions /\
+      (!l r. FLOOKUP roots l = SOME r ==> r.inst_opcode = INITIAL_FMP) ==>
+      EVERY bb_well_formed (fmp_install_entry_roots lbl roots bs) /\
+      EVERY (\i. i.inst_opcode <> PHI)
+        (HD (fmp_install_entry_roots lbl roots bs)).bb_instructions` by
+    (rpt gen_tac >> strip_tac >>
+     `!bb. MEM bb bs /\ bb.bb_label = lbl ==>
+         EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
+       (Cases_on `bs` >> gvs[] >> rpt strip_tac >> gvs[] >>
+        `MEM bb.bb_label (MAP (\b. b.bb_label) t)` by (simp[MEM_MAP] >> metis_tac[]) >>
+        gvs[]) >>
+     conj_tac
+     >- (rewrite_tac[fmp_install_entry_roots_def, EVERY_MAP] >>
+         simp[EVERY_MEM] >> qx_gen_tac `bb` >> strip_tac >>
+         `bb_well_formed bb` by gvs[EVERY_MEM] >>
+         Cases_on `FLOOKUP roots bb.bb_label` >> simp[] >>
+         rename1 `FLOOKUP roots bb.bb_label = SOME r` >>
+         `r.inst_opcode = INITIAL_FMP` by metis_tac[] >>
+         qpat_assum `!bb r k. _` irule >> simp[] >>
+         Cases_on `bb.bb_label = (HD bs).bb_label` >> simp[]
+         >- (conj_tac
+             >- (irule LENGTH_FILTER_LESS >> simp[EXISTS_MEM] >>
+                 qexists `(LAST bb.bb_instructions)` >>
+                 qpat_assum `bb_well_formed bb`
+                   (strip_assume_tac o REWRITE_RULE[bb_well_formed_list, list_terminal_indexed]) >>
+                 conj_tac >- simp[MEM_LAST_NOT_NIL] >>
+                 Cases_on `(LAST bb.bb_instructions).inst_opcode` >>
+                 fs[is_terminator_def, is_param_opcode_def]) >>
+             irule EVERY_DROP >> metis_tac[]) >>
+         simp[phi_prefix_length_lt_wf] >>
+         first_x_assum irule >> gvs[bb_well_formed_list]) >>
+     Cases_on `bs` >> gvs[fmp_install_entry_roots_def] >>
+     `EVERY (\i. i.inst_opcode <> PHI) h.bb_instructions` by
+       (qpat_assum `!bb. _ ==> EVERY _ _` (qspec_then `h` mp_tac) >> simp[]) >>
+     Cases_on `FLOOKUP roots h.bb_label` >> simp[EVERY_APPEND, EVERY_TAKE, EVERY_DROP] >>
+     `x.inst_opcode = INITIAL_FMP` by metis_tac[] >> simp[]) >>
   simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
+  rpt (disch_then strip_assume_tac) >> gvs[LET_THM] >>
   imp_res_tac fmp_checked_seal_some >> gvs[fmp_seal_def] >>
   TRY (gvs[wf_function_def, first_block_no_phi_def, EVERY_MEM] >> NO_TAC) >>
-  Cases_on `root_layout` >> gvs[] >>
+  rename1 `fmp_lower_blocks _ _ _ walk_s _ _ = SOME _` >>
+  rename1 `fmp_install_root _ _ _ _ = SOME (installed,_)` >>
   `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all fmp_install_checked_root_structure >> simp[first_block_no_phi_def]
+    (Cases_on `split_fmp_entry fn` >- gvs[fmp_make_root_layout_def] >>
+     Cases_on `x` >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk_s)` by
+    (FIRST [rename1 `fmp_make_root_layout ctx fn info runner supply =
+                        SOME (FmpRootLayout n root retpc walk_s)` >>
+            qexists_tac `supply` >> first_assum ACCEPT_TAC,
+            qexists_tac `walk_s` >> gvs[fmp_make_root_layout_def]]) >>
+  pop_assum strip_assume_tac >>
+  `EVERY bb_well_formed installed /\
+   EVERY (\i. i.inst_opcode <> PHI) (HD installed).bb_instructions` by
+    (irule fmp_install_checked_root_structure >> metis_tac[]) >>
+  simp[first_block_no_phi_def] >>
+  TRY (simp[fmp_install_entry_roots_def, FLOOKUP_EMPTY] >> NO_TAC) >>
+  `MAP (\bb. bb.bb_label) installed = MAP (\bb. bb.bb_label) fn.fn_blocks` by
+    (drule fmp_install_root_preserves_labels >> drule fmp_lower_blocks_preserves_labels >> simp[]) >>
+  `installed <> [] /\ THE (fn_entry_label fn) = (HD installed).bb_label /\
+   ALL_DISTINCT (MAP (\bb. bb.bb_label) installed)` by
+    (Cases_on `fn.fn_blocks` >> Cases_on `installed` >>
+     gvs[wf_function_def, fn_has_entry_def, fn_labels_def, fn_entry_label_def, entry_block_def]) >>
+  `!ls cfg ends v t rs t' lbl r.
+      fmp_make_entry_roots cfg ends v t ls = SOME (rs,t') /\
+      FLOOKUP rs lbl = SOME r ==> r.inst_opcode = INITIAL_FMP` by
+    (Induct >- simp[fmp_make_entry_roots_def, FLOOKUP_EMPTY] >>
+     rpt gen_tac >> rename1 `fmp_make_entry_roots _ _ _ _ (head::tail) = _` >>
+     simp[fmp_make_entry_roots_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[FLOOKUP_UPDATE] >> Cases_on `head = lbl`
+     >- gvs[mk_inst_def] >>
+     gvs[] >> metis_tac[]) >>
+  `!lbl r. FLOOKUP roots lbl = SOME r ==> r.inst_opcode = INITIAL_FMP` by
+    (rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
+  qpat_assum `!roots bs. _` (qspecl_then [`roots`, `installed`] mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem fmp_lower_function_blocks_well_formed:
@@ -199,27 +282,51 @@ QED
 Theorem fmp_lower_function_inst_wf:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ fn_inst_wf fn ==> fn_inst_wf fn'
 Proof
-  simp[fn_inst_wf_fn_insts] >>
-  strip_tac >> irule fmp_lower_function_every >>
-  conj_tac >- metis_tac[fmp_emit_restores_wf] >>
-  qexistsl [`ctx`, `fn`, `s`, `s'`] >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> irule fmp_lower_inst_wf >>
-      gvs[EVERY_MEM] >> metis_tac[]) >>
-  metis_tac[fmp_make_root_layout_wf]
+  simp[fn_inst_wf_fn_insts] >> strip_tac >>
+  `!labels cfg ends runner t roots t' lbl r.
+      fmp_make_entry_roots cfg ends runner t labels = SOME (roots,t') /\
+      FLOOKUP roots lbl = SOME r ==> inst_wf r` by
+    (Induct >- simp[fmp_make_entry_roots_def, FLOOKUP_EMPTY] >>
+     rpt gen_tac >> rename1 `fmp_make_entry_roots _ _ _ _ (head::tail) = _` >>
+     simp[fmp_make_entry_roots_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[FLOOKUP_UPDATE] >> Cases_on `head = lbl`
+     >- gvs[inst_wf_def, mk_inst_def] >>
+     gvs[] >> metis_tac[]) >>
+  drule fmp_lower_function_every >>
+  disch_then (qspec_then `inst_wf` mp_tac) >>
+  (impl_tac >- (rpt conj_tac
+    >- simp[]
+    >- (rpt strip_tac >> irule fmp_lower_inst_wf >>
+        gvs[EVERY_MEM] >> metis_tac[])
+    >- metis_tac[fmp_emit_restores_wf]
+    >- metis_tac[fmp_make_root_layout_wf] >>
+    rpt strip_tac >> first_x_assum irule >> metis_tac[])) >> simp[]
 QED
 
 Theorem fmp_lower_function_inst_shape_ok:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   EVERY inst_shape_ok (fn_insts fn) ==> EVERY inst_shape_ok (fn_insts fn')
 Proof
-  strip_tac >> irule fmp_lower_function_every >>
-  conj_tac >- metis_tac[fmp_emit_restores_shape_ok] >>
-  qexistsl [`ctx`, `fn`, `s`, `s'`] >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> irule fmp_lower_inst_shape_ok >>
-      gvs[EVERY_MEM] >> metis_tac[]) >>
-  metis_tac[fmp_make_root_layout_shape_ok]
+  strip_tac >>
+  `!labels cfg ends runner t roots t' lbl r.
+      fmp_make_entry_roots cfg ends runner t labels = SOME (roots,t') /\
+      FLOOKUP roots lbl = SOME r ==> inst_shape_ok r` by
+    (Induct >- simp[fmp_make_entry_roots_def, FLOOKUP_EMPTY] >>
+     rpt gen_tac >> rename1 `fmp_make_entry_roots _ _ _ _ (head::tail) = _` >>
+     simp[fmp_make_entry_roots_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[FLOOKUP_UPDATE] >> Cases_on `head = lbl`
+     >- gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
+            stackPlanTypesTheory.is_label_operand_def, mk_inst_def] >>
+     gvs[] >> metis_tac[]) >>
+  drule fmp_lower_function_every >>
+  disch_then (qspec_then `inst_shape_ok` mp_tac) >>
+  (impl_tac >- (rpt conj_tac
+    >- simp[]
+    >- (rpt strip_tac >> irule fmp_lower_inst_shape_ok >>
+        gvs[EVERY_MEM] >> metis_tac[])
+    >- metis_tac[fmp_emit_restores_shape_ok]
+    >- metis_tac[fmp_make_root_layout_shape_ok] >>
+    rpt strip_tac >> first_x_assum irule >> metis_tac[])) >> simp[]
 QED
 
 Theorem terminal_list_successors_last:

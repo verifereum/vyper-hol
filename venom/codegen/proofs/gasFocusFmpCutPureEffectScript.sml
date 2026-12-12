@@ -130,8 +130,11 @@ val cut_data = ``
      ?y. FLOOKUP t1.vs_vars v = SOME y /\
          (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
            (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-  ld_memory_agree (fmp_ld_sites sm) eom
-    (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+  (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk (ts : (venom_state # num) list) floor /\
+    (case floor of NONE => sm = FEMPTY
+     | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+    ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
   ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1``;
 
 Theorem cut_pure_data[local]:
@@ -152,7 +155,8 @@ Proof
   gvs[update_var_def, ld_shared_agree_def, FLOOKUP_UPDATE, step_prov_def,
       set_var_taint_def, op_taint_def] >>
   Cases_on `out_prov PG G inst (s with vs_vars := s.vs_vars |+ (out,x))` >>
-  gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]
+  gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+  qexists_tac `floor` >> simp[]
 QED
 
 Theorem cut_clean_step[local]:
@@ -305,7 +309,7 @@ QED
 
 Theorem cut_cmp_value[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  FDOM G SUBSET pv /\ ptr_use_static_ok P pv inst /\ access_ok lo G fn inst s /\
+  FDOM G SUBSET pv /\ ptr_use_static_ok P pv inst /\ access_ok eom G fn inst s /\
   MEM inst.inst_opcode ^comparisons /\ inst.inst_operands = [p;q] /\
   eval_operand p s = SOME x /\ eval_operand q s = SOME y /\
   fmp_value_rel sm (op_prov G p) {} x x' /\
@@ -381,7 +385,7 @@ QED
 Theorem cut_binary_value[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
   MEM inst.inst_opcode ^binops /\ inst.inst_operands = [p;q] /\
   eval_operand p s = SOME x /\ eval_operand q s = SOME y /\
   fmp_value_rel sm (op_prov G p) (op_taint tn p) x x' /\
@@ -390,6 +394,7 @@ Theorem cut_binary_value[local]:
     ((^bin_eval) x y) ((^bin_eval) x' y')
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM, MEM_APPEND] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
   `MEM p inst.inst_operands /\ MEM q inst.inst_operands` by simp[] >>
   Cases_on `MEM inst.inst_opcode ^affine \/ MEM inst.inst_opcode ^comparisons`
@@ -434,7 +439,7 @@ QED
 Theorem cut_binary_step[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
   MEM inst.inst_opcode ^binops /\ ^operands_related /\ step_inst_base inst s = OK s1 ==>
   ?out x y. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
     step_inst_base inst t = OK (update_var out y t) /\
@@ -476,7 +481,7 @@ val assign_operands = ``!op x out. inst.inst_operands = [op] /\ inst.inst_output
 Theorem cut_pure_update[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
   MEM inst.inst_opcode (^reads ++ ^clean_scalars ++ ^dedicated) /\
   (inst.inst_opcode <> ASSIGN ==> ^operands_related) /\
   (inst.inst_opcode = ASSIGN ==> ^assign_operands) /\
@@ -495,6 +500,7 @@ Proof
   Cases_on `MEM inst.inst_opcode ^binops`
   >- (drule_all cut_binary_step >> metis_tac[]) >>
   `MEM inst.inst_opcode (^reads ++ ^clean_scalars)` by gvs[MEM] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM, MEM_APPEND] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
   `^operands_equal` by
     (`MEM inst.inst_opcode ^clean_in` by simp[MEM_APPEND] >>
@@ -514,7 +520,7 @@ QED
 Theorem focus_fmp_cut_pure_effect:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst_wf inst /\ access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+  inst_wf inst /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
   MEM inst.inst_opcode ^pure_ops /\
   (inst.inst_opcode <> ASSIGN ==> ^operands_related) /\
   (inst.inst_opcode = ASSIGN ==> ^assign_operands) /\
@@ -526,7 +532,8 @@ Theorem focus_fmp_cut_pure_effect:
     | _ => F
 Proof
   strip_tac >> Cases_on `MEM inst.inst_opcode ^idle`
-  >- (`ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
+  >- (`inst.inst_opcode <> SETFMP` by fs[MEM] >>
+      `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
       `inst.inst_opcode <> ASSIGN` by gvs[MEM] >>
       `^operands_related` by fs[] >>
       `^operands_equal` by

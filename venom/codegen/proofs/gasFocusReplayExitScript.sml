@@ -25,7 +25,7 @@ Theorem focus_v3_exit_from_replay_for:
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\ o1_run_state_ok vs0 /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
@@ -71,9 +71,6 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
    code_layout_valid vs0 /\ ~vs0.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0` by
-    (rewrite_tac[fmp_variant_room_def] >>
-     conj_tac >- metis_tac[generate_context_plan_eom_room] >> first_assum ACCEPT_TAC) >>
   `LENGTH o1_fn_passes = 9` by EVAL_TAC >>
   `!k. k <= 9 ==> o1_ctx_shape (stage k)` by metis_tac[] >>
   `!k. k <= 9 ==> EVERY (o1_fn_row k) (stage k).ctx_functions` by metis_tac[] >>
@@ -169,7 +166,7 @@ Theorem focus_v3_exit_from_replay:
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\ o1_run_state_ok vs0 /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_asm_entry_rel cpl prog vs0 (entry_asm_state vs0 es0) /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit

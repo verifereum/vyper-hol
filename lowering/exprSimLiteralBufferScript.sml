@@ -415,66 +415,30 @@ Proof
 QED
 
 Theorem literal_buffer_prefix_shape[local]:
-  !sz sa buf sm sh value.
-    compile_alloc_buffer sz sa = (buf,sm) /\
-    emit_void MSTORE [buf.buf_operand; Lit value] sm = ((),sh) ==>
+  !sz sa buf sm.
+    compile_alloc_buffer sz sa = (buf,sm) ==>
     sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
-    sh.cs_current_insts = sm.cs_current_insts ++ emitted_insts sm sh /\
-    same_blocks sa sm /\ same_blocks sm sh /\
-    sm.cs_next_var = sa.cs_next_var + 1 /\
-    sh.cs_next_var = sm.cs_next_var /\ sm.cs_next_id <= sh.cs_next_id
+    sa.cs_next_var <= sm.cs_next_var
 Proof
-  rpt strip_tac >>
-  gvs[contextTheory.compile_alloc_buffer_def, emitHelperTheory.emit_op_def,
-      emitHelperTheory.emit_void_def, comp_bind_def, comp_ignore_bind_def,
-      fresh_id_def, fresh_var_def, emit_def, comp_return_def,
-      exprLoweringPropsTheory.emitted_insts_def,
-      exprLoweringPropsTheory.same_blocks_def, rich_listTheory.DROP_APPEND1]
+  rpt gen_tac >>
+  simp_tac (bool_ss ++ pairSimps.PAIR_ss)
+    [compile_alloc_buffer_def, comp_bind_def, LET_THM] >>
+  pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [comp_return_def] >>
+  strip_tac >> drule emitHelperPropsTheory.emitted_insts_emit_op >> simp[]
 QED
 
 Theorem literal_buffer_exterior[local]:
-  !b pad v t u.
+  !b pad v u c.
     (!a len. a + len <= b + 32 \/ b + 32 + pad <= a ==>
-      mem_bytes_at a len u.vs_memory =
-      mem_bytes_at a len (mstore b v t).vs_memory) ==>
-    !a len. a + len <= b \/ b + 32 + pad <= a ==>
-      mem_bytes_at a len u.vs_memory = mem_bytes_at a len t.vs_memory
+      mem_bytes_at a len c.vs_memory = mem_bytes_at a len u.vs_memory) ==>
+    !a len. regions_disjoint a len b (32 + pad) ==>
+      mem_bytes_at a len (mstore b v c).vs_memory = mem_bytes_at a len u.vs_memory
 Proof
-  rpt gen_tac >> disch_tac >> rpt gen_tac >> disch_tac >>
-  `mem_bytes_at a len u.vs_memory =
-   mem_bytes_at a len (mstore b v t).vs_memory` by
-    (first_x_assum irule >> decide_tac) >>
-  asm_simp_tac bool_ss [] >>
-  irule valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >> decide_tac
-QED
-
-Theorem literal_buffer_header[local]:
-  !b pad v t u.
-    (!a len. a + len <= b + 32 \/ b + 32 + pad <= a ==>
-      mem_bytes_at a len u.vs_memory =
-      mem_bytes_at a len (mstore b v t).vs_memory) ==>
-    mem_word_at b u.vs_memory = v
-Proof
-  rpt gen_tac >> disch_tac >>
-  `mem_bytes_at b 32 u.vs_memory =
-   mem_bytes_at b 32 (mstore b v t).vs_memory` by
-    (first_x_assum irule >> simp[]) >>
-  `mem_word_at b u.vs_memory =
-   mem_word_at b (mstore b v t).vs_memory` by
-    gvs[valueEncodingDefsTheory.mem_word_at_def, valueEncodingDefsTheory.mem_bytes_at_def] >>
-  simp[valueEncodingPropsTheory.mstore_mem_word_at_same]
-QED
-
-Theorem literal_buffer_reset[local]:
-  !b v t u.
-    u with <|vs_vars := (mstore b v t).vs_vars;
-             vs_memory := (mstore b v t).vs_memory|> = mstore b v t ==>
-    u with <|vs_vars := t.vs_vars; vs_memory := t.vs_memory|> = t
-Proof
-  rpt gen_tac >>
-  disch_then (mp_tac o AP_TERM
-    ``\z. z with <|vs_vars := t.vs_vars; vs_memory := t.vs_memory|>``) >>
-  simp[mstore_def]
+  rpt gen_tac >> disch_tac >> rpt gen_tac >> simp[regions_disjoint_def] >>
+  disch_tac >>
+  `mem_bytes_at a len (mstore b v c).vs_memory = mem_bytes_at a len c.vs_memory` by
+    (irule mstore_mem_bytes_at_disjoint >> decide_tac) >>
+  asm_rewrite_tac[] >> first_x_assum irule >> decide_tac
 QED
 
 Theorem literal_bytelike_run:
@@ -518,173 +482,140 @@ Proof
   strip_tac >>
   gvs[] >>
   rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
-  rename1 `emit_void MSTORE [buf.buf_operand; Lit (n2w (LENGTH bs))] sm = (u,sh)` >>
-  Cases_on `u` >>
-  rename1 `compile_store_byte_chunks buf.buf_operand bs 32 sh = (v,sb)` >>
-  Cases_on `v` >>
+  rename1 `compile_store_byte_chunks buf.buf_operand bs 32 sm = ((),sh)` >>
+  rename1 `emit_void MSTORE [buf.buf_operand; Lit (n2w (LENGTH bs))] sh = ((),sb)` >>
   drule_all literal_alloc_buffer_run >> strip_tac >>
-  `run_inst_seq (emitted_insts sm sh) t =
-     OK (mstore (w2n w) (n2w (LENGTH bs)) t)` by
-    (irule literal_emit_mstore_run >> simp[eval_operand_def] >>
-     qexistsl_tac [`buf.buf_operand`, `Lit (n2w (LENGTH bs))`] >>
-     simp[eval_operand_def]) >>
-  `stmt_state_rel H ctx func cenv cx es (mstore (w2n w) (n2w (LENGTH bs)) t)` by
-    (irule literal_mstore_state_rel >> simp[] >> qexistsl_tac
-      [`w2n w`, `mk_inst sa.cs_next_id ALLOCA
-        [Lit (n2w (32 + 32 * word_size (LENGTH bs)))]
-        [STRING #"%" (toString sa.cs_next_var)]`,
-       `32 + 32 * word_size (LENGTH bs)`] >>
-     gvs[venomInstTheory.mk_inst_def] >>
-     rpt strip_tac >>
-     qpat_x_assum `!name b len. local_region _ _ _ _ _ _ ==> _` drule >>
-     simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-  suspend "chunks"
-QED
-
-Resume literal_bytelike_run[chunks]:
-  drule_all literal_buffer_prefix_shape >> strip_tac >>
-  `not_fresh_at sh p` by gvs[not_fresh_at_def] >>
-  `eval_operand buf.buf_operand (mstore (w2n w) (n2w (LENGTH bs)) t) = SOME (n2w (w2n w))` by
-    gvs[mstore_def, eval_operand_def, lookup_var_def] >>
+  rename1 `run_inst_seq (emitted_insts sa sm) s = OK u` >>
+  drule literal_buffer_prefix_shape >> strip_tac >>
+  `eval_operand buf.buf_operand u = SOME (n2w (w2n w))` by simp[] >>
   `w2n w + 32 + 32 * word_size (LENGTH bs) < dimword (:256)` by decide_tac >>
-  `(!x. buf.buf_operand = Var x ==> not_fresh_at sh x)` by simp[] >>
+  `(!x. buf.buf_operand = Var x ==> not_fresh_at sm x)` by simp[] >>
   `w2n w < dimword (:256)` by simp[] >>
   drule_all literal_chunks_run >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts sh sb) _ = OK final` >>
-  drule literal_buffer_exterior >> strip_tac >>
-  drule literal_buffer_header >> strip_tac >>
-  drule literal_buffer_reset >> strip_tac >>
-  qpat_x_assum `fn_inst_ids_distinct _` kall_tac >>
-  qpat_x_assum `compile_alloc_buffer _ _ = _` kall_tac >>
-  qpat_x_assum `emit_void _ _ _ = _` kall_tac >>
-  qpat_x_assum `compile_store_byte_chunks _ _ _ _ = _` kall_tac >>
-  qpat_x_assum `stmt_state_rel H ctx _ _ _ _ (mstore _ _ _)` kall_tac >>
-  qpat_x_assum `final with <|vs_vars := (mstore _ _ _).vs_vars; vs_memory := _|> = _` kall_tac >>
-  qpat_x_assum `!a len. _ ==> _ = mem_bytes_at _ _ (mstore _ _ _).vs_memory` kall_tac >>
-  qpat_x_assum `eval_operand _ (mstore _ _ _) = _` kall_tac >>
-  `(!x. not_fresh_at sh x ==> lookup_var x final = lookup_var x t)` by
-    (rpt strip_tac >> first_x_assum drule >> simp[mstore_def, lookup_var_def]) >>
-  qpat_x_assum `!x. _ ==> _ = lookup_var _ (mstore _ _ _)` kall_tac >>
+  rename1 `run_inst_seq (emitted_insts sm sh) u = OK c` >>
+  suspend "header"
+QED
+
+Resume literal_bytelike_run[header]:
+  `eval_operand buf.buf_operand c = SOME w` by
+    (`eval_operand buf.buf_operand c = eval_operand buf.buf_operand u` by
+       (irule literal_operand_frame >> simp[] >> qexists_tac `sm` >> simp[]) >> simp[]) >>
+  `run_inst_seq (emitted_insts sh sb) c = OK (mstore (w2n w) (n2w (LENGTH bs)) c)` by
+    (irule literal_emit_mstore_run >>
+     qexistsl_tac [`buf.buf_operand`, `Lit (n2w (LENGTH bs))`] >> simp[eval_operand_def]) >>
+  drule emit_void_extends >> strip_tac >>
+  `sa.cs_next_id < sb.cs_next_id` by
+    (drule emitHelperPropsTheory.emitted_insts_emit_void >> strip_tac >> decide_tac) >>
+  `run_inst_seq (emitted_insts sa sh) s = OK c /\
+   sh.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sh` by
+    (qspecl_then [`sa`, `sm`, `sh`, `s`, `u`] mp_tac run_inst_seq_chain >> simp[]) >>
+  `run_inst_seq (emitted_insts sa sb) s = OK (mstore (w2n w) (n2w (LENGTH bs)) c)` by
+    (qspecl_then [`sa`, `sh`, `sb`, `s`, `c`] mp_tac run_inst_seq_chain >> simp[]) >>
+  drule literal_buffer_exterior >>
+  disch_then (qspec_then `n2w (LENGTH bs)`
+    (assume_tac o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])) >>
+  qabbrev_tac `final = mstore (w2n w) (n2w (LENGTH bs)) c` >>
+  `mem_word_at (w2n w) final.vs_memory = n2w (LENGTH bs)` by
+    simp[Abbr `final`, mstore_mem_word_at_same] >>
+  `mem_bytes_at (w2n w + 32) (LENGTH bs) final.vs_memory = bs` by
+    (simp[Abbr `final`, mstore_mem_bytes_at_disjoint]) >>
+  `eval_operand buf.buf_operand final = SOME w` by
+    (qpat_x_assum `eval_operand _ c = SOME w` mp_tac >>
+     simp[Abbr `final`, eval_operand_def, lookup_var_def]) >>
+  `(final with <|vs_vars := u.vs_vars; vs_memory := u.vs_memory|>) = u` by
+    (qpat_x_assum `c with <|vs_vars := _; vs_memory := _|> = u` mp_tac >>
+     simp[Abbr `final`, mstore_def]) >>
+  `LENGTH u.vs_memory <= LENGTH final.vs_memory` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `LENGTH c.vs_memory` >>
+     simp[Abbr `final`, mstore_memory_nondecreasing]) >>
+  `!x. not_fresh_at sa x ==> lookup_var x final = lookup_var x u` by
+    (rpt strip_tac >>
+     `not_fresh_at sm x` by (irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
+     qpat_x_assum `!x. not_fresh_at sm x ==> _` drule >>
+     simp[Abbr `final`, lookup_var_def, mstore_def]) >>
   suspend "frame"
 QED
 
 Resume literal_bytelike_run[frame]:
-  `!x. not_fresh_at sa x ==> lookup_var x final = lookup_var x t` by
-    (rpt strip_tac >> first_x_assum irule >> gvs[not_fresh_at_def]) >>
+  `!name b len. local_region cenv es.scopes u name b len ==>
+     mem_bytes_at b len final.vs_memory = mem_bytes_at b len u.vs_memory` by
+    (rpt strip_tac >>
+     qpat_x_assum `!a len. _ ==> mem_bytes_at _ _ final.vs_memory = _` irule >>
+     qpat_x_assum `!name b len. local_region _ _ u _ _ _ ==> _` drule >>
+     simp[regions_disjoint_def] >> decide_tac) >>
   `stmt_state_rel H ctx func cenv cx es final` by
-    (qspecl_then [`func`, `cenv`, `cx`, `es`, `t`, `final`, `ctx`]
+    (qspecl_then [`func`, `cenv`, `cx`, `es`, `u`, `final`, `ctx`]
        mp_tac literal_state_memory_frame >>
      impl_tac >- (rpt conj_tac
        >- first_assum ACCEPT_TAC
        >- first_assum ACCEPT_TAC
        >- (rpt strip_tac >>
-           drule_all exprLoweringPropsTheory.local_ptrs_reserved_imm_base >>
-           strip_tac >>
+           drule_all local_ptrs_reserved_imm_base >> strip_tac >>
            qpat_x_assum `!x. not_fresh_at sa x ==> lookup_var x final = _` irule >>
            first_assum ACCEPT_TAC)
-       >- (map_every qx_gen_tac [`nm`, `ent`, `lp`, `lsz`] >> strip_tac >>
-           `not_fresh_at sa lp` by
-             (gvs[local_ptrs_reserved_def] >> metis_tac[]) >>
-           first_x_assum irule >> simp[])
        >- (rpt strip_tac >>
-           qpat_x_assum `!a len. _ ==> mem_bytes_at _ _ final.vs_memory = _` irule >>
-           qpat_x_assum `!name b len. local_region _ _ _ _ _ _ ==> _` drule >>
-           simp[regions_disjoint_def] >> decide_tac)
-       >- (qpat_x_assum `LENGTH (mstore _ _ _).vs_memory <= _` mp_tac >>
-           simp[immutableMemoryFrameTheory.immutable_mstore_capacity,
-                arithmeticTheory.MAX_DEF] >> IF_CASES_TAC >> decide_tac) >>
+           qpat_x_assum `!x. not_fresh_at sa x ==> lookup_var x final = _` irule >>
+           fs[local_ptrs_reserved_def] >> metis_tac[])
+       >- first_assum ACCEPT_TAC
+       >- first_assum ACCEPT_TAC >>
        disch_tac >> rpt gen_tac >>
        disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
-       `immutable_alloca_sep func (cenv with ce_module := src) cx es t` by
+       `immutable_alloca_sep func (cenv with ce_module := src) cx es u` by
          (fs[stmt_state_rel_def, optionTheory.IS_SOME_EXISTS] >>
           Cases_on `src = cenv.ce_module` >>
           gvs[compileEnvTheory.compile_env_component_equality] >>
           metis_tac[]) >>
-       `regions_disjoint off (type_memory_size tv) (w2n w)
-          (32 + 32 * word_size (LENGTH bs))` by
-         (qpat_x_assum `immutable_alloca_sep _ (_ with ce_module := _) _ _ _` mp_tac >>
-          simp[immutable_alloca_sep_def] >> strip_tac >>
-          first_x_assum drule_all >> strip_tac >>
-          qpat_x_assum `!inst b sz. MEM inst _ /\ _ ==> regions_disjoint _ _ b sz` irule >>
-          goal_assum (drule_at Any) >>
-          simp[venomInstTheory.mk_inst_def]) >>
        qpat_x_assum `!a len. _ ==> mem_bytes_at _ _ final.vs_memory = _` irule >>
-       gvs[regions_disjoint_def] >> decide_tac) >> simp[]) >>
+       qpat_x_assum `immutable_alloca_sep _ (_ with ce_module := _) _ _ _` mp_tac >>
+       simp[immutable_alloca_sep_def] >> strip_tac >>
+       first_x_assum drule_all >> strip_tac >>
+       qpat_x_assum `!inst b sz. MEM inst _ /\ _ ==> regions_disjoint _ _ b sz` irule >>
+       goal_assum (drule_at Any) >> simp[venomInstTheory.mk_inst_def]) >> simp[]) >>
   suspend "finish"
 QED
 
 Resume literal_bytelike_run[finish]:
-  `!nm lb llen. local_region cenv es.scopes t nm lb llen ==>
-     mem_bytes_at lb llen final.vs_memory = mem_bytes_at lb llen t.vs_memory` by
-    (rpt strip_tac >>
-     qpat_x_assum `!a len. _ ==> mem_bytes_at _ _ final.vs_memory = _` irule >>
-     qpat_x_assum `!name b len. local_region _ _ _ _ _ _ ==> _` drule >>
-     simp[regions_disjoint_def] >> decide_tac) >>
-  `final.vs_allocas = t.vs_allocas` by
-    (qpat_x_assum `final with <|vs_vars := _; vs_memory := _|> = t`
+  `final.vs_allocas = u.vs_allocas` by
+    (qpat_x_assum `final with <|vs_vars := _; vs_memory := _|> = u`
       (mp_tac o AP_TERM ``\z. z.vs_allocas``) >> simp[]) >>
-  `eval_operand buf.buf_operand final = SOME w` by
-    (gvs[eval_operand_def] >> metis_tac[]) >>
-  `emitted_insts sa sh = emitted_insts sa sm ++ emitted_insts sm sh` by
-    (irule exprLoweringPropsTheory.emitted_insts_append >> simp[]) >>
-  `sh.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sh` by
-    simp[APPEND_ASSOC] >>
-  `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
-    (irule exprLoweringPropsTheory.emitted_insts_append >> simp[]) >>
-  `run_inst_seq (emitted_insts sa sh) s =
-     OK (mstore (w2n w) (n2w (LENGTH bs)) t)` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa sm) s = OK t`
-       (mp_tac o MATCH_MP exprLoweringPropsTheory.run_inst_seq_append) >>
-     disch_then (qspec_then `emitted_insts sm sh` mp_tac) >> simp[]) >>
-  `run_inst_seq (emitted_insts sa sb) s = OK final` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa sh) s = _`
-       (mp_tac o MATCH_MP exprLoweringPropsTheory.run_inst_seq_append) >>
-     disch_then (qspec_then `emitted_insts sh sb` mp_tac) >> simp[]) >>
   `!name b len. local_region cenv es.scopes final name b len ==>
-     regions_disjoint (w2n w) (32 + 32 * word_size (LENGTH bs)) b len` by
+     regions_disjoint (w2n w) (32 * word_size (LENGTH bs) + 32) b len` by
     (rpt strip_tac >>
-     `local_region cenv es.scopes t name b len` by
+     `local_region cenv es.scopes u name b len` by
        (irule exprSimPropsTheory.local_region_frame >> conj_tac
         >- (qexists_tac `func` >>
-            gvs[exprLoweringPropsTheory.stmt_state_rel_def, state_rel_def]) >>
+            fs[stmt_state_rel_def, state_rel_def]) >>
         qexistsl [`sa`, `es.scopes`, `final`] >> simp[] >> metis_tac[]) >>
-     qpat_x_assum `!name b len. local_region _ _ t _ _ _ ==> regions_disjoint _ _ _ _`
-       drule >> pure_rewrite_tac[regions_disjoint_def] >> decide_tac) >>
+     qpat_x_assum `!name b len. local_region _ _ u _ _ _ ==> regions_disjoint _ _ _ _`
+       drule >> simp[]) >>
   `!nm lb llen. local_region cenv es.scopes s nm lb llen ==>
      mem_bytes_at lb llen final.vs_memory = mem_bytes_at lb llen s.vs_memory` by
     (rpt strip_tac >>
-     `local_region cenv es.scopes t nm lb llen` by
+     `local_region cenv es.scopes u nm lb llen` by
        (irule exprSimPropsTheory.local_region_frame_fwd >>
         qexistsl [`s`, `sa`, `es.scopes`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
-  `!off len. regions_disjoint off len (w2n w) (32 + 32 * word_size (LENGTH bs)) ==>
+     qpat_x_assum `!name b len. local_region _ _ u _ _ _ ==> mem_bytes_at _ _ final.vs_memory = _`
+       drule >> simp[]) >>
+  `!off len. regions_disjoint off len (w2n w) (32 * word_size (LENGTH bs) + 32) ==>
      mem_bytes_at off len final.vs_memory = mem_bytes_at off len s.vs_memory` by
     (rpt strip_tac >>
-     `mem_bytes_at off len final.vs_memory = mem_bytes_at off len t.vs_memory` by
-       (qpat_x_assum `!a len. _ ==> mem_bytes_at _ _ final.vs_memory = _` irule >>
-        gvs[regions_disjoint_def] >> decide_tac) >>
-     simp[]) >>
+     qpat_x_assum `!a len. regions_disjoint _ _ _ _ ==> mem_bytes_at _ _ final.vs_memory = _`
+       (qspecl_then [`off`, `len`] mp_tac) >> simp[]) >>
   `pure_frame cenv func es sa s final` by
     (match_mp_tac pure_frame_fresh_alloca >>
      qexistsl_tac [`sa.cs_next_id`,
-       `[Lit (n2w (32 + 32 * word_size (LENGTH bs)))]`,
+       `[Lit (n2w (32 * word_size (LENGTH bs) + 32))]`,
        `[STRING #"%" (toString sa.cs_next_var)]`,
-       `w2n w`, `32 + 32 * word_size (LENGTH bs)`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+       `w2n w`, `32 * word_size (LENGTH bs) + 32`] >>
+     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
   qexistsl_tac [`final`, `w`] >>
-  simp[] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      `mem_bytes_at b len final.vs_memory = mem_bytes_at b len t.vs_memory` by
-        (qpat_x_assum `!a len. _ ==> mem_bytes_at _ _ final.vs_memory = _` irule >>
-         qpat_x_assum `!aid b len. _ ==> regions_disjoint _ _ _ _` drule_all >>
-         simp[regions_disjoint_def] >> decide_tac) >>
-      simp[]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qpat_x_assum `!name b len. local_region _ _ final _ _ _ ==> regions_disjoint _ _ _ _`
-    mp_tac >> pure_rewrite_tac[regions_disjoint_def] >>
-  rpt strip_tac >> first_x_assum drule >> decide_tac
+  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]) >>
+  rpt strip_tac >>
+  qpat_x_assum `!a len. regions_disjoint _ _ _ _ ==>
+    mem_bytes_at _ _ final.vs_memory = mem_bytes_at _ _ s.vs_memory` irule >>
+  qpat_x_assum `!aid b len. _ ==> regions_disjoint _ _ _ _` drule_all >>
+  simp[regions_disjoint_def] >> decide_tac
 QED
-
 Finalise literal_bytelike_run
 
 Theorem literal_chunks_shape[local]:
@@ -782,26 +713,33 @@ Proof
   pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [comp_return_def] >>
   strip_tac >> gvs[] >>
   rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
-  rename1 `emit_void MSTORE _ sm = (u,sh)` >> Cases_on `u` >>
-  rename1 `compile_store_byte_chunks _ _ _ sh = (v,sb)` >> Cases_on `v` >>
+  rename1 `compile_store_byte_chunks _ _ _ sm = ((),sh)` >>
+  rename1 `emit_void MSTORE _ sh = ((),sb)` >>
   drule literal_chunks_shape >> strip_tac >>
   drule literal_chunks_no_gas >> strip_tac >>
-  `sh.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sh /\
-   same_blocks sa sh /\
+  drule emitted_insts_emit_void >> strip_tac >>
+  drule emit_void_same_blocks >> strip_tac >>
+  `sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
+   same_blocks sa sm /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-     (emitted_insts sa sh) /\
-   FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sh) = []` by
-    (qpat_x_assum `compile_store_byte_chunks _ _ _ _ = _` kall_tac >>
-     gvs[contextTheory.compile_alloc_buffer_def, emitHelperTheory.emit_op_def,
-         emitHelperTheory.emit_void_def, comp_bind_def, comp_ignore_bind_def,
-         comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
+     (emitted_insts sa sm) /\
+   FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sm) = []` by
+    (qpat_x_assum `compile_alloc_buffer _ _ = _` mp_tac >>
+     simp[contextTheory.compile_alloc_buffer_def, emitHelperTheory.emit_op_def,
+          comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_id_def,
+          fresh_var_def, emit_def] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
      simp[exprLoweringPropsTheory.emitted_insts_def, rich_listTheory.DROP_APPEND1,
           exprLoweringPropsTheory.same_blocks_def, venomInstTheory.mk_inst_def,
           venomInstTheory.is_terminator_def]) >>
+  `emitted_insts sa sh = emitted_insts sa sm ++ emitted_insts sm sh` by
+    (irule exprLoweringPropsTheory.emitted_insts_append >> simp[]) >>
+  `sh.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sh` by
+    simp[APPEND_ASSOC] >>
   `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
     (irule exprLoweringPropsTheory.emitted_insts_append >> simp[]) >>
-  simp[listTheory.FILTER_APPEND_DISTRIB] >>
-  metis_tac[exprLoweringPropsTheory.same_blocks_trans, APPEND_ASSOC]
+  simp[APPEND_ASSOC, listTheory.FILTER_APPEND_DISTRIB, venomInstTheory.mk_inst_def,
+       venomInstTheory.is_terminator_def] >>
+  metis_tac[exprLoweringPropsTheory.same_blocks_trans]
 QED
 
 Theorem literal_bytelike_gas_path:

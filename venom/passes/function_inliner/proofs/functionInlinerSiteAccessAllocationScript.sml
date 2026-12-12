@@ -1,7 +1,7 @@
 Theory functionInlinerSiteAccessAllocation
 Ancestors
-  functionInlinerSiteGuard functionInlinerSiteAccessShape o1PassContract
-  frameActivationSeparation frameAllocationEffects rawReachableFmp fmpStageReclaimSound
+  functionInlinerSiteGuard o1PassContract
+  frameActivationSeparation frameAllocationEffects functionInlinerSiteReachFrameFmp
   ptrDisciplineEmptyTaint runtimeProvenanceSources ctxLookupAgreeHelpers
   venomExecSemantics venomExecProofs venomMemProps venomInstProofs1
   unitTransformDefs allocaCacheProps vyperCompiler finite_map list words arithmetic
@@ -83,34 +83,6 @@ Proof
       metis_tac[inl_guarded_cache_enter]) >>
   drule return_bind_allocation_frame >> fs[] >>
   metis_tac[inl_guarded_cache_fields]
-QED
-
-Theorem inl_guarded_prefix_fmp[local]:
-  !vs C stk PG G tn fn i s.
-    guarded_frame_reachable vs C stk PG G tn fn i s ==>
-    fmp_free_ctx C /\ vs.vs_fmp = vs.vs_initial_fmp ==>
-    s.vs_initial_fmp = vs.vs_initial_fmp /\ w2n vs.vs_initial_fmp <= w2n s.vs_fmp /\
-    EVERY (\f. f.cf_state.vs_initial_fmp = vs.vs_initial_fmp /\
-                w2n vs.vs_initial_fmp <= w2n f.cf_state.vs_fmp) stk
-Proof
-  ho_match_mp_tac guarded_frame_reachable_strongind >> rpt conj_tac >>
-  rpt gen_tac >> strip_tac >> strip_tac >> res_tac >> simp[]
-  >- (drule fmp_enters_block_frontier >> drule enters_block_initial_fmp >> simp[])
-  >- (drule_all inl_guarded_active_pre_fmp >> strip_tac >>
-      drule_all guarded_pre_fmp_step >> strip_tac >>
-      drule step_inst_initial_fmp >> simp[] >> decide_tac)
-  >- (`i.inst_opcode <> INVOKE` by metis_tac[is_terminator_not_invoke] >>
-      drule_all inl_guarded_active_pre_fmp >> strip_tac >>
-      drule_all guarded_pre_fmp_step >> strip_tac >>
-      drule step_inst_initial_fmp >> strip_tac >>
-      drule fmp_enters_block_frontier >> drule enters_block_initial_fmp >> simp[] >> decide_tac)
-  >- (drule fmp_enters_block_frontier >> drule enters_block_initial_fmp >>
-      drule setup_callee_frame >> drule setup_callee_initial_fmp >> simp[]) >>
-  drule_all inl_guarded_active_pre_fmp >> strip_tac >>
-  `ret.iret_adopt_fmp = NONE` by
-    (fs[pre_fmp_opcode_def] >> metis_tac[CONJUNCT1 run_defs_no_adopt_fmp]) >>
-  fs[adopt_return_fmp_def] >>
-  drule bind_outputs_initial_fmp >> drule bind_outputs_allocation_frame >> simp[]
 QED
 
 Theorem inl_guarded_prefix_allocas:

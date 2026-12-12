@@ -115,7 +115,7 @@ Proof
   >- (strip_tac >> rpt gen_tac >> strip_tac >>
       imp_res_tac (cj 2 target_pre_sub) >>
       qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
       Cases_on `eval_base_place cx bt es` >> rename1 `(r1, es1)` >>
       `expr_sim_inv cenv cx env es1` by metis_tac[] >>
       reverse (Cases_on `r1`) >> simp[] >- (strip_tac >> gvs[]) >>
@@ -134,7 +134,7 @@ Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   imp_res_tac (cj 1 target_pre_sub) >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx bt es` >> rename1 `(r1, es1)` >>
   Cases_on `r1` >> simp[] >> strip_tac >> gvs[] >>
   imp_res_tac extend_place_state >> gvs[] >>
@@ -176,10 +176,10 @@ Theorem compile_get_target_ptr_attr:
       r = (dst, FST (SND rb), target_field_type cenv (SND (SND rb)) fld)
 Proof
   rpt gen_tac >>
-  simp[Once compile_get_target_ptr_def, comp_bind_def, comp_return_def,
-       LET_THM] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  gvs[comp_return_def, target_field_offset_def, target_field_type_def]
+  simp[compile_get_target_ptr_def, Once compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM] >>
+  rpt (pairarg_tac >> gvs[comp_bind_def, comp_return_def, LET_THM]) >>
+  strip_tac >> gvs[target_field_offset_def, target_field_type_def]
 QED
 
 (* A field of a local's place that reads: unless the extension raises a
@@ -490,7 +490,7 @@ Proof
     metis_tac[fn_has_code_split] >>
   `eval_base_place cx (AttributeTarget bt fld) =
      bind (eval_base_place cx bt) (\pv. extend_place cx pv (AttrSubscript fld))`
-    by simp[FUN_EQ_THM, Once evaluate_def] >>
+    by simp[FUN_EQ_THM, Once eval_base_place_eqs, Once evaluate_def] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >>
                       REWRITE_TAC [th]) >>
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by

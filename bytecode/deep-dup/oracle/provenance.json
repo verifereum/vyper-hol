@@ -1,7 +1,7 @@
 {
   "producer": "pinned Python Vyper",
-  "vyper_commit": "577d2534356903076bb79b5b15ebd4d772994693",
-  "vyper_version": "0.5.0b1+commit.577d2534",
+  "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "vyper_version": "0.5.0b3+commit.a620900c",
   "python_version": "3.11.11",
   "dependencies": {
     "cbor2": "5.9.0",
@@ -22,9 +22,9 @@
     "arr_fixed_of_dyn.vy": "30ff3b14c97f78f333ac3b4021c38aca329e30d0107b5873641e530c89f0462c"
   },
   "outputs": {
-    "arr_dyn_of_dyn.hex": "b09648d46454d428affc6437273590873a2541a7396abd3e9c38d80a6fc66186",
+    "arr_dyn_of_dyn.hex": "6516b1cb94f29263163bf325d9c9694d090d1ab27dcd739c78b6f8d9ad8278f0",
     "arr_dyn_of_dyn.json": "9fd42ba3801d248dd7c27ec3a2c148e9ab24a7c860a2d4c013fd7579857a1daf",
-    "arr_fixed_of_dyn.hex": "0495a3cb4371be10c5b20a532d0cb92a2832bf4f2d4a17fba53325dc02a4f52a",
+    "arr_fixed_of_dyn.hex": "51cf01d40a0aa0a742aba01586d67f7335f87132029c12ccad3858b3058df65a",
     "arr_fixed_of_dyn.json": "025e899c14e7d921caabb3d68f0eff5b07a72212c676d8d0de1e8eca4ec37757"
   }
 }

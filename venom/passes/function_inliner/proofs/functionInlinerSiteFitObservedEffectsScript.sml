@@ -121,7 +121,7 @@ Theorem inl_fit_observed_request_effect:
 Proof
   strip_tac >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
-   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
+   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
    ~MEM i.inst_opcode [MLOAD;ILOAD;MCOPY;RETURN] /\
    ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] /\
    i.inst_opcode <> ASSIGN /\ i.inst_opcode <> INVOKE /\

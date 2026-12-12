@@ -24,6 +24,9 @@ Theorem assign_place_relayout_code_parts:
         (type_memory_bytes cenv dty) st = ((),sf))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `~is_empty_value_expr e` by
+    (Cases_on `e` >> fs[loweringPostsTheory.post_value_type_def, is_empty_value_expr_def] >>
+     rename1 `Call _ tgt _ _` >> Cases_on `tgt` >> simp[is_empty_value_expr_def]) >>
   drule stmt_env_assign >> strip_tac >>
   qpat_x_assum `c = cenv` SUBST_ALL_TAC >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>

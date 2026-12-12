@@ -16,7 +16,9 @@ Theorem ld_istore_operand_unselected:
 Proof
   strip_tac >> Cases_on `op` >> simp[op_prov_def] >>
   irule lowerDloadMemoryWritePointEffectTheory.ld_vars_unselected >> simp[] >>
-  fs[fn_ptr_ok_def] >> metis_tac[]
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fn_ptr_ok_non_setfmp >> simp[] >>
+  strip_tac >> metis_tac[]
 QED
 
 Theorem ld_sync_istore_effect:

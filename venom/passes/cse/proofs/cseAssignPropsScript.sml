@@ -22,12 +22,19 @@ Proof
      availExprDefsTheory.avail_nonidempotent_def,
      venomEffectsTheory.is_nonidempotent_def, venomInstTheory.is_alloca_op_def] >>
  cseReplayLib.selected_base_tac >>
- qpat_x_assum `inst_wf inst` mp_tac >>
- pure_rewrite_tac[venomWfTheory.inst_wf_def] >> simp[] >> rpt strip_tac >>
  FIRST [irule exec_pure1_singleton_shape, irule exec_pure2_singleton_shape,
         irule exec_pure3_singleton_shape, irule exec_read0_singleton_shape,
-        irule exec_read1_singleton_shape,
-        (rpt (CASE_TAC >> gvs[]) >> metis_tac[])] >> simp[]
+        irule exec_read1_singleton_shape, all_tac] >> simp[] >>
+ gvs[venomWfTheory.inst_wf_def]
+ >- (qexists `s.vs_fmp` >> simp[])
+ >- metis_tac[] >>
+ `?off sz. inst.inst_operands = [off; sz]` by
+   (qpat_x_assum `LENGTH inst.inst_operands = 2` mp_tac >>
+    simp[listTheory.LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
+ rename1 `inst.inst_operands = [off; sz]` >>
+ Cases_on `eval_operand off s`
+ >- simp[] >>
+ Cases_on `eval_operand sz s` >> simp[] >> metis_tac[]
 QED
 
 Theorem cse_available_assign_replacement:

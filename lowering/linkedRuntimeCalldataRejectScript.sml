@@ -37,6 +37,37 @@ val row22_kw_alloc = groupedRejectSlotsLib.row22_kw_alloc;
 val row22_kw_initialized = groupedRejectSlotsLib.row22_kw_initialized;
 val checked_default_expr = runtimeDefaultRejectSyntaxLib.checked_default_expr;
 val row22_cut_facts = groupedRejectCutLib.row22_cut_facts;
+val row22_stopped = groupedRejectCutLib.row22_stopped;
+
+Triviality initializer_prefix_fmp:
+  ^row22_cut_facts ctx fn cut a entry /\
+  ^row22_stopped ctx fn cut a w ==>
+  w.vs_fmp = a.vs_fmp
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qabbrev_tac `R = \u v. ~at_point cut u /\ ?n. gas_path_edge ctx fn u n (OK v)` >>
+  `!u v. (RTC R a u /\ u.vs_fmp = a.vs_fmp) /\ R u v ==>
+         RTC R a v /\ v.vs_fmp = a.vs_fmp` by
+    (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> conj_tac
+     >- metis_tac[cj 2 relationTheory.RTC_RULES_RIGHT1] >>
+     FULL_SIMP_TAC bool_ss [Abbr `R`] >>
+     qpat_x_assum `gas_path_edge _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [gas_path_edge_def]) >>
+     `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> DRET /\
+      inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> SETFMP` by
+       (qpat_assum `!u bb i. _ ==> ~MEM _ _` (qspecl_then [`u`,`bb`,`inst`] mp_tac) >>
+        simp[]) >>
+     gvs[exit_result_def, step_inst_non_invoke, jump_to_def]
+     >- metis_tac[step_inst_base_OK_fmp_frame]
+     >- (drule_then SUBST1_TAC eval_phis_only_updates_vs_vars >> simp[] >>
+         drule_all step_inst_base_OK_fmp_frame >> simp[]) >>
+     qpat_x_assum `exit_result _` mp_tac >>
+     qpat_assum `OK v = _` (SUBST1_TAC o SYM) >> simp[exit_result_def]) >>
+  qabbrev_tac `P = \u. RTC R a u /\ u.vs_fmp = a.vs_fmp` >>
+  `P w` suffices_by simp[Abbr `P`] >>
+  irule relationTheory.RTC_lifts_invariants >> qexistsl_tac [`R`, `a`] >>
+  fs[Abbr `P`, relationTheory.RTC_REFL] >> first_assum ACCEPT_TAC
+QED
 
 Theorem lower_vyper_runtime_unit_reverts_mods:
   !mods exps rpolicy unit am tx vs.
@@ -2529,19 +2560,21 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
           `(?z J tj tags. z.vs_returndata = [] /\
               !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) tags
                      (Abort Revert_abort z,J,tj)) \/
-           (?w J tj tags. at_point cut w /\ fresh_vars_wrt entry w /\
+           (?w J tj tags. ^row22_stopped unit.cu_context fn cut a w /\
+              at_point cut w /\ fresh_vars_wrt entry w /\
               w.vs_call_ctx = a.vs_call_ctx /\
               (!id e. FLOOKUP w.vs_allocas id = SOME e ==> id < entry.cs_next_id) /\
               !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) tags (OK w,J,tj))`
           (DISJ_CASES_THEN (qx_choosel_then [`w`,`J`,`tj`,`tags`]
                              (map_every assume_tac o CONJUNCTS)))
-        >- (`!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) [] (OK u,Gu,tu)` by
+        >- (BETA_TAC >>
+            `!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) [] (OK u,Gu,tu)` by
               (qx_gen_tac `D` >> qpat_assum `!D exp. gas_origin_ptr_path _ (a,Ga,ta) [] (OK u,Gu,tu)`
                 (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)) >>
-            qpat_x_assum `^row22_cut_facts unit.cu_context fn cut a entry`
+            qpat_assum `^row22_cut_facts unit.cu_context fn cut a entry`
               (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
             qpat_assum `!D. gas_origin_ptr_path _ (a,Ga,ta) [] (OK u,Gu,tu)`
-              (mp_then Any irule (BETA_RULE row22_replay_initializer)) >>
+              (mp_then Any irule (BETA_RULE row22_replay_initializer_stopped)) >>
             conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
             map_every qexists_tac [`seed_D`,`seed_sites`,`seed_marks`,`seed_res`,`seed_G`,`seed_tn`] >>
             qpat_assum `Abbrev (seed = _)` (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
@@ -2575,83 +2608,21 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
         `alloca_frontier_inv unit.cu_context fn ARB w` by
           (irule alloca_frontier_charge_frame >> qexists_tac `start` >>
            rpt conj_tac >> first_assum ACCEPT_TAC) >>
-        (* Obtain headroom on the real path from its checked edges, not from
-           reachability in the cleared-outcome model. *)
-        `o1_source_unit_ok unit` by
-          (drule_all_then (ACCEPT_TAC o CONJUNCT1) lower_vyper_runtime_unit_source_unit_ok_mods) >>
-        `!f. MEM f unit.cu_context.ctx_functions ==> pre_fmp_ops f` by
-          (rpt strip_tac >> drule_all_then ACCEPT_TAC source_pre_fmp_ops) >>
-        `pre_fmp_ops fn` by
-          (qpat_assum `lookup_function "__entry" _ = SOME fn`
-             (mp_then Any assume_tac lookup_function_MEM) >>
-           qpat_assum `!f. MEM f _ ==> pre_fmp_ops f` irule >> first_assum ACCEPT_TAC) >>
-        `!C f. ( !g. MEM g C.ctx_functions ==> pre_fmp_ops g) /\ pre_fmp_ops f /\
-            ctx_has_dalloca C ==>
-            !D lo xp PG x X tx0 ms y Y ty0.
-              gas_origin_ptr_edge (D,lo,xp,C,f,PG) (x,X,tx0) ms (OK y,Y,ty0) ==>
-              w2n x.vs_fmp <= w2n y.vs_fmp` by
-          (rpt (pop_assum kall_tac) >> rpt gen_tac >> strip_tac >>
-           `!fuel i x y. pre_fmp_opcode i.inst_opcode /\ dalloca_no_wrap i x /\
-               step_inst fuel C i x = OK y ==> w2n x.vs_fmp <= w2n y.vs_fmp` by
-             (rpt gen_tac >> strip_tac >> Cases_on `i.inst_opcode = DALLOCA`
-              >- (gvs[dalloca_step_success, unitTransformDefsTheory.dalloca_no_wrap_def,
-                       update_var_def] >>
-                  `w2n x.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256)` by
-                    (once_rewrite_tac[ADD_COMM] >> first_assum ACCEPT_TAC) >>
-                  simp[abiDecodeStaticPropsTheory.w2n_add_n2w_lt]) >>
-              Cases_on `i.inst_opcode = INVOKE`
-              >- (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-                  once_rewrite_tac[step_inst_def] >> simp[AllCaseEqs()] >> strip_tac >>
-                  `pre_fmp_ops callee_fn` by metis_tac[lookup_function_MEM] >>
-                  `ret.iret_adopt_fmp = NONE` by
-                    (qpat_assum `run_blocks _ _ _ _ = IntRet _ _`
-                       (mp_then Any irule (List.last (CONJUNCTS run_defs_adopt_fmp_none))) >>
-                     first_assum ACCEPT_TAC) >>
-                  drule (SIMP_RULE (srw_ss()) [update_var_def]
-                    (Q.ISPEC `\s:venom_state. s.vs_fmp` bind_outputs_preserves)) >>
-                  simp[adopt_return_fmp_def]) >>
-              gvs[step_inst_non_invoke, pre_fmp_opcode_def] >>
-              drule_all step_inst_base_OK_fmp_frame >> simp[]) >>
-           rpt gen_tac >> disch_then (mp_then Any
-             (CONJUNCTS_THEN2 assume_tac
-               (qx_choosel_then [`fuel`,`bb`,`inst`,`middle`] (map_every assume_tac o CONJUNCTS)))
-             gas_origin_ptr_edge_common_fuel) >>
-           `MEM inst (fn_insts f)` by drule_all_then ACCEPT_TAC lookup_block_get_instruction_fn_insts >>
-           `pre_fmp_opcode inst.inst_opcode` by
-             (qpat_assum `pre_fmp_ops f` (mp_tac o REWRITE_RULE [pre_fmp_ops_def,EVERY_MEM]) >>
-              disch_then drule >> simp[]) >>
-           `dalloca_no_wrap inst x` by
-             (Cases_on `inst.inst_opcode = DALLOCA`
-              >- (qpat_assum `revert_forward_at _ _ \/ mem_safe_step _ _ _ _` strip_assume_tac
-                  >- (drule_all revert_forward_at_opcode >> simp[]) >>
-                  qpat_assum `mem_safe_step _ _ _ _`
-                    (mp_tac o ONCE_REWRITE_RULE [mem_safe_step_def]) >> simp[]) >>
-              simp[unitTransformDefsTheory.dalloca_no_wrap_def]) >>
-           qpat_x_assum `(?_. middle = OK _ /\ _) \/ _` strip_assume_tac >>
-           gvs[exit_result_def, jump_to_def] >>
-           TRY (qpat_assum `eval_phis _ _ = OK _`
-                  (mp_then Any SUBST1_TAC eval_phis_only_updates_vs_vars) >> simp[]) >>
-           qpat_assum `!fuel i x y. _ ==> w2n x.vs_fmp <= w2n y.vs_fmp` irule >>
-           map_every qexists_tac [`fuel`,`inst`] >> rpt conj_tac >>
-           (first_assum ACCEPT_TAC ORELSE first_assum (ACCEPT_TAC o SYM))) >>
-        `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
-          case (cx,st,out) of ((D,lo,xp,C,f,PG),(x,X,tx0),(r,Y,ty0)) =>
-            !y. r = OK y /\ (!g. MEM g C.ctx_functions ==> pre_fmp_ops g) /\
-                pre_fmp_ops f /\ ctx_has_dalloca C ==> w2n x.vs_fmp <= w2n y.vs_fmp` by
-          (qpat_x_assum `!C f. _ ==> !D lo xp PG x X tx0 ms y Y ty0. _`
-             (fn th => rpt (pop_assum kall_tac) >> assume_tac th) >>
-           ho_match_mp_tac gas_origin_ptr_path_ind >> simp[exit_result_def] >>
-           rpt strip_tac >> gvs[exit_result_def] >>
-           qpat_assum `!C f. _ ==> _` (qspecl_then [`ctx`,`func`] mp_tac) >>
-           simp[] >> metis_tac[LESS_EQ_TRANS]) >>
+        (* The grouped initializer reaches the registration cut before
+           executing any free-memory-pointer operation. *)
+        `w.vs_fmp = a.vs_fmp` by
+          (qpat_assum `^row22_cut_facts unit.cu_context fn cut a entry` (fn facts =>
+           qpat_assum `^row22_stopped unit.cu_context fn cut a w` (fn stopped =>
+             ACCEPT_TAC (MATCH_MP (BETA_RULE initializer_prefix_fmp)
+               (CONJ (BETA_RULE facts) (BETA_RULE stopped)))))) >>
+        `a.vs_fmp = start.vs_fmp` by
+          (qpat_assum `selected_registration_frame start entry_taint a ta` mp_tac >>
+           simp[NoAsms, selected_registration_frame_def]) >>
         `ctx_has_dalloca unit.cu_context ==>
           allocas_below_fmp w /\ w.vs_alloca_next + pending_alloca_size fn w <= w2n w.vs_initial_fmp` by
           (strip_tac >>
            `w2n start.vs_fmp <= w2n w.vs_fmp` by
-             (qpat_assum `!cx st ms out. gas_origin_ptr_path cx st ms out ==> _` (fn lift =>
-                qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) tags (OK w,J,tj)`
-                  (qspec_then `ARB` (mp_then Any mp_tac lift))) >>
-              simp[NoAsms] >> disch_then irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+             asm_simp_tac bool_ss [arithmeticTheory.LE_REFL] >>
            `start.vs_initial_fmp = start.vs_fmp` by
              (qpat_assum `initial_venom_state_rel_mods mods am tx vs` mp_tac >>
               simp[NoAsms, Abbr `start`, initial_venom_state_rel_mods_def]) >>

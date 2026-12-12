@@ -81,7 +81,7 @@ End
 Theorem eval_target_place_bind[local]:
   eval_target_place cx bt = bind (eval_base_place cx bt) get_place
 Proof
-  simp[Once evaluate_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> REFL_TAC
+  simp[eval_target_place_eq]
 QED
 
 (* The judgment for eval_target_place: a target typed by a value type

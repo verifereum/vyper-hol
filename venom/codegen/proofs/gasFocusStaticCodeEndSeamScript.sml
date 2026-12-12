@@ -25,7 +25,7 @@ Theorem focus_static_selected_code_end_exit_for:
   o1_pre_walk_inv D unit.cu_context vi /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   (!fuel. gas_res_rel (run_context fuel (stage 7) v7)
     (ev_context orc fuel (stage 7) vs0)) /\
   (!fuel. gas_res_rel (run_context fuel (stage 8) vs0)
@@ -67,10 +67,6 @@ Proof
   MATCH_MP_TAC (Q.INST [`opt` |-> `fin = asm_opt_finalizer`] focus_static_code_end_exit) >>
   (reverse conj_tac >- first_assum ACCEPT_TAC) >>
   disch_tac >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0` by
-    (simp[fmp_variant_room_def] >>
-     qspecl_then [`out.po_unit.cu_context`, `cpl`, `vs0`] mp_tac
-       generate_context_plan_eom_room >> simp[]) >>
   qpat_assum `fin = asm_opt_finalizer ==> _` (fn th => drule th >> strip_tac) >>
   `mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
       s.vs_code = vi.vs_code /\ s.vs_data_section = vi.vs_data_section)
@@ -107,7 +103,7 @@ Theorem focus_static_selected_code_end_exit:
   o1_pre_walk_inv D unit.cu_context vi /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_asm_entry_rel cpl prog vs0 (entry_asm_state vs0 es0) /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   (!fuel. gas_res_rel (run_context fuel (stage 7) v7)
     (ev_context orc fuel (stage 7) vs0)) /\
   (!fuel. gas_res_rel (run_context fuel (stage 8) vs0)

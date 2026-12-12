@@ -2,7 +2,7 @@ Theory gasShadowUnitGuards
 Ancestors
   gasShadowUnitObservations gasShadowUnit gasShadowState vyperCompiler venomInst
   venomWf venomExecSemantics cfgDefs memLocDefs pointerConfinedDefs fcgDefs
-  defsReachCheck list
+  defsReachCheck fmpRestoreCheck list
 
 Theorem gas_shadow_lookup_function:
   !fs gs name. LIST_REL gas_shadow_function fs gs ==>
@@ -321,6 +321,44 @@ Proof
   simp[gas_shadow_function_insts] >> gas_shadow_inst_tac []
 QED
 
+Theorem gas_shadow_single_dalloca[local]:
+  LIST_REL gas_shadow_inst ds es ==>
+  ((case ds of [d] => d.inst_opcode = DALLOCA /\ d.inst_outputs = [v] | _ => F) <=>
+   (case es of [e] => e.inst_opcode = DALLOCA /\ e.inst_outputs = [v] | _ => F))
+Proof
+  Cases_on `ds` >> Cases_on `es` >> simp[] >> strip_tac >>
+  rename1 `LIST_REL gas_shadow_inst ds es` >>
+  Cases_on `ds` >> Cases_on `es` >> gvs[] >>
+  gas_shadow_inst_tac []
+QED
+
+Theorem gas_shadow_pre_fmp_syntax_ok[local]:
+  gas_shadow_function f g ==> (pre_fmp_syntax_ok f <=> pre_fmp_syntax_ok g)
+Proof
+  strip_tac >>
+  `!v. LIST_REL gas_shadow_inst
+        (FILTER (\d. MEM v d.inst_outputs) (fn_insts f))
+        (FILTER (\d. MEM v d.inst_outputs) (fn_insts g))`
+    by (gen_tac >> irule gas_shadow_list_filter_rel >>
+        simp[gas_shadow_function_insts] >> gas_shadow_inst_tac []) >>
+  simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
+  irule gas_shadow_list_every >>
+  qexists_tac `gas_shadow_inst` >> simp[gas_shadow_function_insts] >>
+  rpt strip_tac >>
+  `pre_fmp_opcode x.inst_opcode <=> pre_fmp_opcode y.inst_opcode`
+    by gas_shadow_inst_tac [fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+  `(x.inst_opcode = SETFMP <=> y.inst_opcode = SETFMP) /\
+   (x.inst_opcode = SETFMP ==> x = y)`
+    by gas_shadow_inst_tac [] >>
+  Cases_on `x.inst_opcode = SETFMP` >> gvs[] >>
+  Cases_on `x.inst_outputs` >>
+  simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+  Cases_on `x.inst_operands` >> simp[] >>
+  rename1 `x.inst_operands = arg :: args` >>
+  Cases_on `args` >> Cases_on `arg` >> simp[] >>
+  irule gas_shadow_single_dalloca >> simp[]
+QED
+
 Theorem gas_shadow_fn_ptr_ok_check:
   gas_shadow_function f g ==> (fn_ptr_ok_check PL f <=> fn_ptr_ok_check PL g)
 Proof
@@ -334,17 +372,24 @@ Proof
   `f.fn_name = g.fn_name /\
    f.fn_forced_alloc_positions = g.fn_forced_alloc_positions`
     by metis_tac[gas_shadow_function_fields] >>
+  `pre_fmp_syntax_ok f <=> pre_fmp_syntax_ok g`
+    by metis_tac[gas_shadow_pre_fmp_syntax_ok] >>
   `!pv pva pvo pl ar.
-     EVERY (\inst. inst_ptr_ok_check PL pv inst /\ affine_check pv inst /\
+     EVERY (\inst. ((inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok g) \/
+                     inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
                    phi_check pv inst /\ write_excl_check pva pvo inst /\
                    pv_def_check pl ar pv inst)
        (fn_insts f) <=>
-     EVERY (\inst. inst_ptr_ok_check PL pv inst /\ affine_check pv inst /\
+     EVERY (\inst. ((inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok g) \/
+                     inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
                    phi_check pv inst /\ write_excl_check pva pvo inst /\
                    pv_def_check pl ar pv inst)
        (fn_insts g)`
     by (rpt gen_tac >> irule gas_shadow_list_every >>
         qexists_tac `gas_shadow_inst` >> simp[gas_shadow_function_insts] >>
+        rpt strip_tac >>
+        `(x.inst_opcode = SETFMP <=> y.inst_opcode = SETFMP)`
+          by gas_shadow_inst_tac [] >>
         metis_tac[gas_shadow_inst_ptr_checks]) >>
   simp[fn_ptr_ok_check_def]
 QED

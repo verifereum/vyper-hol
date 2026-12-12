@@ -36,7 +36,7 @@ Proof
   windows_tac [dalloca_windows_word_copy, compile_memory_to_storage_def,
        compile_memory_to_transient_def, compile_word_copy_loop_def,
        compile_word_copy_loop_op_def] >> gvs[] >>
-  metis_tac[]
+  windows_tac [begin_slot_loop_def, end_slot_loop_def]
 QED
 
 Theorem dalloca_windows_imm_store_words[local]:

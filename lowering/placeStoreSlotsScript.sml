@@ -293,6 +293,7 @@ Proof
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   suspend "compose"
 QED
+
 Resume store_slots_bytes_entry[compose]:
   markerLib.RESUME_TAC >> (
   qexistsl_tac [`t`, `COUNT_LIST (1 + word_size L)`] >>
@@ -361,8 +362,10 @@ Theorem store_slots_elements_layout:
     emit_inst JMP [Label hdr] [] tail2 = ((),tail3) /\
     new_block exit tail3 = (tail3.cs_current_bb,sb)
 Proof
-  simp[Once compile_store_slots_def, LET_THM,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+    LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+    fragFuelTheory.comp_bind_return, pairTheory.UNCURRY, end_slot_loop_def] >>
+  simp[comp_bind_def, comp_return_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   rename1 `compile_store_slots cenv sp dp elem tr sc = ((),sd)` >>
   `ci_mono sc sd` by
@@ -1411,12 +1414,11 @@ Resume store_slots_dynarray_entry[elements]:
      qpat_x_assum `w2n dw + type_slot_size _ <= _` mp_tac >>
      pure_rewrite_tac[type_memory_size_slots, type_slot_size_def, LEFT_ADD_DISTRIB, MULT_ASSOC] >>
      rpt strip_tac >> decide_tac) >>
-  `0 < n * type_slot_size etv` by simp[] >>
-  `w2n dw + 1 < dimword (:256)` by
-    (qpat_x_assum `w2n dw + type_slot_size _ <= _` mp_tac >>
-     pure_rewrite_tac[type_slot_size_def] >> decide_tac) >>
-  `w2n (sw + 32w) = w2n sw + 32 /\ w2n (dw + 1w) = w2n dw + 1` by
-    (gvs[wordsTheory.word_add_def, wordsTheory.dimword_def]) >>
+  `w2n (sw + 32w) = w2n sw + 32` by
+    gvs[wordsTheory.word_add_def, wordsTheory.dimword_def] >>
+  `w2n (dw + 1w) + LENGTH l * type_slot_size etv <= dimword (:256)` by
+    (`w2n (dw + 1w) <= w2n dw + 1` by
+       simp[wordsTheory.word_add_def, MOD_LESS_EQ] >> decide_tac) >>
   `!x. data = Var x \/ dst = Var x \/ cnt = Var x \/ slot = Var x ==>
        not_fresh_at sc x` by
     metis_tac[store_slots_dyn_prefix_fresh] >>
@@ -3960,12 +3962,11 @@ Resume store_slots_dynarray_static_outcome[elements]:
      qpat_x_assum `w2n dw + type_slot_size _ <= _` mp_tac >>
      pure_rewrite_tac[type_memory_size_slots, type_slot_size_def,
                       LEFT_ADD_DISTRIB, MULT_ASSOC] >> rpt strip_tac >> decide_tac) >>
-  `0 < n * type_slot_size etv` by simp[] >>
-  `w2n dw + 1 < dimword (:256)` by
-    (qpat_x_assum `w2n dw + type_slot_size _ <= _` mp_tac >>
-     pure_rewrite_tac[type_slot_size_def] >> decide_tac) >>
-  `w2n (sw + 32w) = w2n sw + 32 /\ w2n (dw + 1w) = w2n dw + 1` by
+  `w2n (sw + 32w) = w2n sw + 32` by
     gvs[wordsTheory.word_add_def, wordsTheory.dimword_def] >>
+  `w2n (dw + 1w) + LENGTH l * type_slot_size etv <= dimword (:256)` by
+    (`w2n (dw + 1w) <= w2n dw + 1` by
+       simp[wordsTheory.word_add_def, MOD_LESS_EQ] >> decide_tac) >>
   `!x. data = Var x \/ dst = Var x \/ cnt = Var x \/ slot = Var x ==>
        not_fresh_at sc x` by metis_tac[store_slots_dyn_prefix_fresh] >>
   suspend "suffix"
@@ -5123,12 +5124,11 @@ Resume store_slots_rank_static_outcome_mem_local[dynelements]:
      pure_rewrite_tac[type_memory_size_slots, type_slot_size_def,
                        LEFT_ADD_DISTRIB, MULT_ASSOC] >>
      rpt strip_tac >> simp[] >> decide_tac) >>
-  `0 < n * type_slot_size etv` by simp[] >>
-  `w2n dw + 1 < dimword (:256)` by
-    (qpat_x_assum `type_slot_size _ + w2n dw <= _` mp_tac >>
-     pure_rewrite_tac[type_slot_size_def] >> decide_tac) >>
-  `w2n (sw + 32w) = w2n sw + 32 /\ w2n (dw + 1w) = w2n dw + 1` by
+  `w2n (sw + 32w) = w2n sw + 32` by
     gvs[wordsTheory.word_add_def, wordsTheory.dimword_def] >>
+  `w2n (dw + 1w) + LENGTH l * type_slot_size etv <= dimword (:256)` by
+    (`w2n (dw + 1w) <= w2n dw + 1` by
+       simp[wordsTheory.word_add_def, MOD_LESS_EQ] >> decide_tac) >>
   `!x. data = Var x \/ dst = Var x \/ cnt = Var x \/ slot = Var x ==>
        not_fresh_at sc x` by
     (mp_tac (Q.INST

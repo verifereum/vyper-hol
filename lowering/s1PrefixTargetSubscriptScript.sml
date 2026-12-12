@@ -9,6 +9,32 @@ Ancestors
   targetPlaceSim targetPlaceSimDefs targetPlaceSimCasesBase exprSimSource bodyFullPreds bodySimFull
   freshWrites vyperStorageFootprint exprSimDefs bodyFullHashKeccakFixed list
   bodyInvCodeProps bodySim gasOutcomeFull bodyFullSimProjection
+  exprSimBopBytestring vyperPlaceFrames s1PrefixFrame gasShadowCompilePure
+
+Theorem extend_subscript_no_outcome[local]:
+  !cx pv sub st res ee. extend_place cx pv sub st = (res,ee) ==>
+    EVERY (\ob. !rq oc. ob = StorageOutcome rq oc ==> computed_precompile rq)
+      (DROP (LENGTH st.storage_trace) ee.storage_trace)
+Proof
+  rpt gen_tac >> Cases_on `pv`
+  >- simp[extend_place_def,raise_def]
+  >- (strip_tac >> drule_then SUBST_ALL_TAC extend_place_PlaceR_state >> simp[]) >>
+  rename1 `HashMapRef _ _ _ vt` >> Cases_on `sub` >> Cases_on `vt` >>
+  simp[extend_place_nested_mapping,extend_place_def,lift_option_type_def,
+       bind_def,ignore_bind_def,raise_def,record_storage_event_def,return_def] >>
+  rename1 `evaluate_type (get_tenv cx) typ` >>
+  Cases_on `evaluate_type (get_tenv cx) typ` >>
+  simp[return_def,raise_def] >> rw[] >> simp[DROP_APPEND1]
+QED
+
+Theorem subscript_typed_not_tuple[local]:
+  SND (SND rb) = SOME (value_type_place bvt) /\
+  subscript_vtype bvt idx = SOME vt ==>
+  !tys. SND (SND rb) <> SOME (ValPT (TupleT tys))
+Proof
+  Cases_on `bvt` >> simp[exprLoweringTheory.value_type_place_def] >>
+  rpt strip_tac >> gvs[vyperTypeSystemTheory.subscript_vtype_def]
+QED
 
 Theorem target_subscript_sim_prefix:
   body_inv tops ctx cenv cx /\
@@ -138,6 +164,7 @@ Theorem target_subscript_sim_prefix:
         cx st0 (eval_base_place cx (SubscriptTarget bt e)) (es, s0, G0, tn0)
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qhdtm_x_assum `subscript_tail_full` kall_tac >>
   `cenv.ce_modules = [(NONE,cx_tops cx)]` by
     (drule_then assume_tac body_inv_contract >>
      drule_then strip_assume_tac body_inv_main_code >>
@@ -168,15 +195,16 @@ Proof
     ((mp_then (Pos last) mp_tac target_subscript_compile_cut) o
      SIMP_RULE std_ss [gas_shadow_expr_def]) >>
   simp[compile_expr_ci_mono, gas_shadow_expr_type] >> strip_tac >>
-  `cs_extends sa sm /\ cs_extends sm sn /\ cs_extends sn sb /\
-   sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_var <= sn.cs_next_var /\
-   cs_extends shadow_sa shadow_sm /\ cs_extends shadow_sm shadow_sn /\
-   cs_extends shadow_sn shadow_sb` by fs[ci_mono_def] >>
-  `fn_has_code sa sm func /\ fn_has_code sm sn func /\ fn_has_code sn sb func` by
-    metis_tac[fn_has_code_split, cs_extends_trans] >>
+  (* Only the base boundary is unconditional in both compilations. *)
+  `cs_extends sa sm /\ cs_extends sm sb /\
+   sa.cs_next_var <= sm.cs_next_var /\
+   cs_extends shadow_sa shadow_sm /\ cs_extends shadow_sm shadow_sb` by
+    fs[ci_mono_def] >>
+  `fn_has_code sa sm func /\ fn_has_code sm sb func` by
+    metis_tac[fn_has_code_split] >>
   `fn_has_code shadow_sa shadow_sm shadow_func /\
-   fn_has_code shadow_sm shadow_sn shadow_func` by
-    metis_tac[fn_has_code_split, cs_extends_trans] >>
+   fn_has_code shadow_sm shadow_sb shadow_func` by
+    metis_tac[fn_has_code_split] >>
   suspend "base"
 QED
 
@@ -185,7 +213,7 @@ Resume target_subscript_sim_prefix[base]:
      bind (eval_base_place cx bt)
        (\pv. bind (bind (eval_expr cx e) (read_result cx))
                   (\v. extend_place cx pv (ValueSubscript v)))` by
-    simp[FUN_EQ_THM, Once evaluate_def, bind_assoc] >>
+    simp[FUN_EQ_THM, Once eval_base_place_eqs, Once evaluate_def, bind_assoc] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> REWRITE_TAC [th]) >>
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     (qpat_assum `gas_admissible (bind _ _) _ _`
@@ -239,6 +267,40 @@ Resume target_subscript_sim_prefix[index]:
     (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  Cases_on `bytestring_literal_hash e`
+  >- suspend "index_code"
+  >> suspend "literal"
+QED
+
+Resume target_subscript_sim_prefix[literal]:
+  (* A prehashed literal may have no index code; its source evaluation is pure. *)
+  drule comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `v` (assume_tac o CONJUNCT1))) >>
+  `bind (bind (eval_expr cx e) (read_result cx))
+        (\v. extend_place cx pv (ValueSubscript v)) =
+   extend_place cx pv (ValueSubscript v)` by simp[FUN_EQ_THM, bind_def] >>
+  simp[] >> irule gas_prefix_full_no_outcome >>
+  simp[storage_trace_frame_extend_place] >>
+  rpt gen_tac >> strip_tac >> drule extend_subscript_no_outcome >> simp[]
+QED
+
+Resume target_subscript_sim_prefix[index_code]:
+  `SND (SND rb) = SOME (value_type_place bvt)` by fs[target_post_def] >>
+  `!tys. SND (SND rb) <> SOME (ValPT (TupleT tys))` by
+    metis_tac[subscript_typed_not_tuple] >>
+  `ci_mono sn sb /\ ci_mono shadow_sn shadow_sb` by
+    (qpat_assum `_ ==> ci_mono sn sb` mp_tac >>
+     qpat_assum `_ ==> ci_mono shadow_sn shadow_sb` mp_tac >>
+     Cases_on `SND (SND rb)` >> simp[] >>
+     rename1 `SND (SND rb) = SOME desc` >> Cases_on `desc` >> simp[] >>
+     rename1 `SND (SND rb) = SOME (ValPT ty)` >>
+     Cases_on `ty` >> fs[]) >>
+  `fn_has_code sm sn func /\ fn_has_code shadow_sm shadow_sn shadow_func` by
+    metis_tac[fn_has_code_split, ci_mono_def] >>
+  suspend "index_pre"
+QED
+
+Resume target_subscript_sim_prefix[index_pre]:
   `mid1 with gas_obs := [] = mid1` by simp[evaluation_state_component_equality] >>
   `eval_base_place cx bt (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
      (INL pv,mid1)` by
@@ -311,78 +373,13 @@ Resume target_subscript_sim_prefix[index_run]:
   `!H res ee gt q. idxR H res ee gt q ==> ISR res` by
     (simp[Abbr `idxR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. idxQ H res ee G tn t /\ _) _`
-    (mp_then Any irule gas_prefix_full_bind) >>
+    (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[evaluate_requests_outcomes_frame, evaluate_storage_trace_frame,
        storage_trace_frame_extend_place, storage_trace_frame_bind_all,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
        requests_outcomes_frame_read_result] >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >> suspend "tail"
-QED
-
-Resume target_subscript_sim_prefix[tail]:
-  qx_genl_tac [`marks2`,`v`,`mid2`,`G2`,`tn2`,`t2`] >>
-  BETA_TAC >> strip_tac >>
-  qunabbrev_tac `idxQ` >> RULE_ASSUM_TAC BETA_RULE >>
-  `valid_horizon cx st0 (storage_trace_horizon mid2.storage_trace) mid2.storage_trace` by
-    fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon mid2.storage_trace` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-  `mid2 with gas_obs := [] = mid2` by simp[evaluation_state_component_equality] >>
-  `bind (eval_expr cx e) (read_result cx)
-     (mid1 with gas_obs := gas_explicit marks2 t1.vs_gas_readings) =
-     (INL v,mid2)` by
-    (qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
-     REWRITE_TAC[APPEND_NIL] >>
-     qpat_assum `mid2 with gas_obs := [] = mid2` (fn th => REWRITE_TAC[th])) >>
-  `!H. valid_horizon cx st0 H mid2.storage_trace ==>
-       valid_horizon cx st0 H mid1.storage_trace` by
-    (gen_tac >> disch_tac >>
-     qspecl_then [`bind (eval_expr cx e) (read_result cx)`,
-                  `mid1 with gas_obs := gas_explicit marks2 t1.vs_gas_readings`,
-                  `INL v`, `mid2`]
-       mp_tac (Q.GENL [`f`, `st`, `res`, `st'`] vyperStorageFootprintTheory.valid_horizon_frame) >>
-     simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
-          storage_trace_frame_read_result]) >>
-  suspend "extend"
-QED
-
-Resume target_subscript_sim_prefix[extend]:
-  `post_value_type cenv e = expr_type e` by
-    (irule target_subscript_index_post_type >> metis_tac[]) >>
-  `gas_admissible
-     (bind (bind (eval_expr cx e) (read_result cx))
-           (\v. extend_place cx pv (ValueSubscript v))) target_res_ok mid1` by
-    (qpat_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
-       (fn th => drule_all (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_admissible_bind_tail) th)) >>
-     simp[]) >>
-  `gas_admissible (extend_place cx pv (ValueSubscript v)) target_res_ok mid2` by
-    (qpat_assum `gas_admissible (bind (bind (eval_expr _ _) _) _) _ _`
-       (fn th => drule_all (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_admissible_bind_tail) th)) >>
-     simp[]) >>
-  qpat_assum `!_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _. _ ==>
-      gas_prefix_full _ _ _ (extend_place _ _ _) _`
-    (qspecl_then [`st0`,`vt`,`bvt`,`sa`,`sm`,`sn`,`sb`,`rb`,`iop`,`r`,
-                   `s0`,`G0`,`tn0`,`pv`,`v`,`gas_explicit marks s0.vs_gas_readings`,
-                   `gas_explicit marks2 t1.vs_gas_readings`,
-                   `mid1`,`t1`,`G1`,`tn1`,`mid2`,`t2`,`G2`,`tn2`] mp_tac) >>
-  (impl_tac >- (asm_rewrite_tac[] >> suspend "extend_pre")) >> simp[]
-QED
-
-Resume target_subscript_sim_prefix[extend_pre]:
-  gen_tac >> disch_tac >>
-  `valid_horizon cx st0 H mid1.storage_trace` by
-    (qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> valid_horizon _ _ H mid1.storage_trace`
-       irule >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-     ((?pv'. INL pv = INL pv' /\ _) /\ _) /\ _`
-    (qspec_then `H` (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) []))) >>
-  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> (_ /\ _)`
-    (qspec_then `H` (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) []))) >>
-  qpat_assum `post_value_type cenv e = expr_type e`
-    (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
-  asm_rewrite_tac[]
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> strip_tac >> drule extend_subscript_no_outcome >> simp[]
 QED
 
 Finalise target_subscript_sim_prefix

@@ -477,7 +477,7 @@ Theorem inl_reach_source_clean_operand:
   active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
   ~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] /\
   (!v. ~retpc_use_ok i v) /\ ~is_pointer_preserving_op i.inst_opcode /\
-  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] ==>
+  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] ==>
   !op. MEM op i.inst_operands ==>
     op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var fn v) /\
     ((FILTER ($= op) i.inst_operands = [op] ==>
@@ -512,7 +512,7 @@ Proof
   `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
     fs[occurrence_annotation_ok_def] >>
   `(!v. ~retpc_use_ok i v) /\ ~is_pointer_preserving_op i.inst_opcode /\
-   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
+   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
    ~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
   drule inl_reach_source_clean_operand >> simp[] >> metis_tac[]

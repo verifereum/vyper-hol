@@ -15,7 +15,8 @@ Proof
   simp[Once step_inst_non_invoke, SimpLHS] >>
   asm_rewrite_tac[step_inst_base_def, opcode_case_def] >>
   simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
-  qexists_tac `t.vs_initial_fmp` >>
+  rename1 `i.inst_operands = [Lit bound]` >>
+  qexists_tac `n2w (initial_fmp_value (w2n t.vs_initial_fmp) (w2n bound))` >>
   simp[Once step_inst_non_invoke] >>
   asm_rewrite_tac[step_inst_base_def, opcode_case_def] >> simp[]
 QED

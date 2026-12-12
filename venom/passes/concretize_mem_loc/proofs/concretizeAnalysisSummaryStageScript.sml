@@ -13,12 +13,14 @@ Theorem concretize_stage_own_key_coverage:
   static_alloca_items fn = SOME items /\ MEM (a,sz) items ==>
   ?p sz'. MEM (a,p,sz') out.fn_mems_used
 Proof
-  strip_tac >> drule_all concretize_stage_lookup >> strip_tac >> gvs[] >>
+  strip_tac >>
   `fn.fn_eom = NONE` by
-    (qpat_x_assum `lookup_function name C.ctx_functions = SOME fn`
+    (qpat_assum `lookup_function name C.ctx_functions = SOME fn`
        (mp_tac o MATCH_MP venomInstTheory.lookup_function_MEM) >>
      gvs[EVERY_MEM]) >>
-  drule_all concretize_context_rebuilds_metadata >> strip_tac >> gvs[] >>
+  drule_all concretize_stage_lookup >> strip_tac >> gvs[] >>
+  drule_all concretize_context_rebuilds_metadata >> strip_tac >>
+  Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >> gvs[] >>
   metis_tac[context_layout_own_key_coverage]
 QED
 
@@ -53,16 +55,16 @@ Proof
      gvs[source_call_def, o1_ctx_shape_def, ctx_wf_def,
          ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   drule_all concretize_stage_lookup >> strip_tac >> gvs[] >>
-  `caller.fn_eom = NONE` by gvs[source_call_def, EVERY_MEM] >>
-  drule_all concretize_context_rebuilds_metadata >> strip_tac >> gvs[] >>
   `MEM callee.fn_name (fn_invoke_targets caller)` by gvs[source_call_def] >>
   drule_all concretize_walk_view_mems_used >> strip_tac >>
-  `?inst args. MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
-    inst.inst_operands = Label callee.fn_name :: args` by
-      metis_tac[invoke_target_instruction] >>
   `MEM (a,p,sz) (callee_mems_used observed.cu_context callee.fn_name)` by
     simp[callee_mems_used_def] >>
+  qpat_assum `MEM _ (fn_invoke_targets caller)`
+    (strip_assume_tac o REWRITE_RULE[invoke_target_instruction]) >>
   drule_all invoke_import_key_coverage >> strip_tac >>
+  `caller.fn_eom = NONE` by gvs[source_call_def, EVERY_MEM] >>
+  drule_all concretize_context_rebuilds_metadata >> strip_tac >>
+  Cases_on `observed.cu_context.ctx_entry = SOME caller.fn_name` >> gvs[] >>
   metis_tac[context_layout_import_key_coverage]
 QED
 

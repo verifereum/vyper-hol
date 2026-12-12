@@ -61,19 +61,49 @@ End
 
 Theorem target_subscript_compile_decompose:
   compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (op,sb) ==>
-  ?rb sm ix sn.
+  ?rb sm.
     compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
-    lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
-    target_subscript_suffix cenv e rb ix sn = (op,sb)
+    ((?ix sn.
+       (case SND (SND rb) of
+          SOME (MapPT kt vt) =>
+            ~is_bytestring_type kt \/ bytestring_literal_hash e = NONE
+        | SOME (ValPT (TupleT tys)) => F
+        | _ => T) /\
+       lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
+       target_subscript_suffix cenv e rb ix sn = (op,sb)) \/
+     (?kt vt h slot.
+       SND (SND rb) = SOME (MapPT kt vt) /\ is_bytestring_type kt /\
+       bytestring_literal_hash e = SOME h /\
+       compile_mapping_subscript (FST rb) (Lit h) sm = (slot,sb) /\
+       op = (slot,FST (SND rb),SOME (value_type_place vt))) \/
+     (?tys ptr.
+       SND (SND rb) = SOME (ValPT (TupleT tys)) /\
+       compile_tuple_subscript (FST rb)
+         (SUM (TAKE (literal_int_index e)
+           (MAP (elem_size_in_location cenv
+             (case FST (SND rb) of SOME l => l | NONE => LocMemory)) tys))) sm =
+         (ptr,sb) /\
+       op = (ptr,FST (SND rb),OPTION_MAP ValPT (oEL (literal_int_index e) tys))))
 Proof
-  Cases_on `compile_get_target_ptr compile_expr cenv bt sa` >>
-  Cases_on `lower_value compile_expr cenv (expr_type e) e r` >>
-  Cases_on `SND (SND q)`
-  >- simp[Once compile_get_target_ptr_def, target_subscript_suffix_def,
-          comp_bind_def, comp_return_def] >>
-  rename1 `SND (SND q) = SOME pt` >> Cases_on `pt` >>
-  simp[Once compile_get_target_ptr_def, target_subscript_suffix_def,
-       comp_bind_def, comp_return_def]
+  Cases_on `compile_target_reference compile_expr cenv bt sa` >>
+  rename1 `compile_target_reference compile_expr cenv bt sa = (base_pair,sm)` >>
+  PairCases_on `base_pair` >>
+  rename1 `compile_target_reference compile_expr cenv bt sa = ((rb,src_ancs),sm)` >>
+  simp[compile_get_target_ptr_def, Once compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM] >>
+  Cases_on `SND (SND rb)` >-
+    (simp[target_subscript_suffix_def, comp_bind_def, comp_return_def, LET_THM] >>
+     rpt (pairarg_tac >> gvs[]) >> metis_tac[]) >>
+  rename1 `SND (SND rb) = SOME pt` >> Cases_on `pt`
+  >- (rename1 `MapPT kt vt` >>
+      Cases_on `is_bytestring_type kt` >> Cases_on `bytestring_literal_hash e` >>
+      simp[lower_mapping_key_def, target_subscript_suffix_def,
+           compile_bytestring_hash_def, compile_keccak256_key_def,
+           comp_bind_def, comp_return_def, LET_THM] >>
+      rpt (pairarg_tac >> gvs[]) >> metis_tac[]) >>
+  rename1 `ValPT ty` >> Cases_on `ty` >>
+  simp[target_subscript_suffix_def, comp_bind_def, comp_return_def, LET_THM] >>
+  rpt (pairarg_tac >> gvs[]) >> metis_tac[]
 QED
 
 Theorem target_subscript_suffix_array:

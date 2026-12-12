@@ -133,7 +133,7 @@ Theorem body_eval_target_place_storage:
 Proof
   strip_tac >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   imp_res_tac get_place_state >> gvs[] >> metis_tac[]
 QED
 

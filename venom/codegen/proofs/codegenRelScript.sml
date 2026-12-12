@@ -247,13 +247,13 @@ Proof
   Cases_on `os7` >> gvs[listTheory.LENGTH_EQ_NUM_compute, mem_write_ops_def]
 QED
 
-(* Every nonempty source-write interval is disjoint from the compiler-owned
-   half-open spill interval [sa_spill_base,sa_next_offset). *)
+(* An empty interval holds no byte, and an occupied slot needs 32 bytes inside it. *)
 Definition source_memory_writes_disjoint_def:
   source_memory_writes_disjoint (alloc:spill_alloc) inst s <=>
     EVERY (\(off,len).
       len = 0 \/ off + len <= alloc.sa_spill_base \/
-      alloc.sa_next_offset <= off)
+      alloc.sa_next_offset <= off \/
+      alloc.sa_next_offset <= alloc.sa_spill_base)
       (source_memory_write_ranges inst s)
 End
 

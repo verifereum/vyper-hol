@@ -81,8 +81,8 @@ Proof
   Cases_on `FLOOKUP (get_source_immutables NONE x) id` >>
   gvs[get_source_immutables_def] >>
   rename1 `_ = SOME entry` >> PairCases_on `entry` >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, get_immutables_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, get_immutables_def,
        get_address_immutables_def, get_place_def, bind_def, return_def,
        lift_option_type_def, lift_sum_def, get_source_immutables_def]
 QED

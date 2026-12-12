@@ -126,6 +126,7 @@ Definition int_calls_stmt_def:
   int_calls_stmt (AugAssign _ tgt _ e) =
     int_calls_target tgt ++ int_calls_expr e /\
   int_calls_stmt (Append tgt e) = int_calls_target tgt ++ int_calls_expr e /\
+  int_calls_stmt (Extend tgt e) = int_calls_target tgt ++ int_calls_expr e /\
   int_calls_stmt (AnnAssign _ _ e) = int_calls_expr e /\
 
   int_calls_stmts [] = [] /\

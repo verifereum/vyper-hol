@@ -4,6 +4,7 @@ Ancestors lowerDloadMemoryWritePointEffect[qualified] lowerDloadDescriptorObserv
   lowerDloadSafetyAmbient lowerDloadSafetyRelation lowerDloadSafetyValues contextActiveInstProps
   lowerDloadSafetyWriteAssembly lowerDloadRangeTransport
   lowerDloadSafetyKernel lowerDloadSafetyAllocBounds lowerDloadOracleCallAssembly
+  lowerDloadSourceInterface
   memLocDefs pointerConfinedDefs
   unitMemInv unitTransformDefs ptrDiscipline contextCodegenRel
   venomInst venomState finite_map pred_set list words arithmetic venomWf pair
@@ -51,7 +52,8 @@ Proof
   `MEM inst (fn_insts fn)` by
     (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
-  `inst.inst_opcode <> DRET` by metis_tac[fn_ptr_ok_def] >>
+  `inst.inst_opcode <> DRET` by
+    (drule_all ld_fn_ptr_excluded_opcodes >> simp[MEM]) >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_ambient_headroom] >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by

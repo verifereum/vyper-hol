@@ -19,9 +19,12 @@ Proof
     >- gvs[evaluate_subscripts_def] >>
     Cases_on `h` >> gvs[Once evaluate_subscripts_def] >>
     Cases_on `v` >> Cases_on `old` >> gvs[evaluate_subscripts_def]) >>
-  rpt gen_tac >> Cases_on `cap_root` >> Cases_on `old` >>
-  simp[] >>
-  ntac 4 (simp[Once evaluate_subscripts_def, AllCaseEqs()]) >>
+  rpt gen_tac >> Cases_on `cap_root` >>
+  simp[Once evaluate_subscripts_def, AllCaseEqs()] >>
+  Cases_on `old` >>
+  simp[Once evaluate_subscripts_def, AllCaseEqs()] >>
+  simp[Once evaluate_subscripts_def, AllCaseEqs()] >>
+  simp[Once evaluate_subscripts_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 

@@ -8,33 +8,16 @@ Ancestors concretizeLayoutLocalContextReaders concretizeLayoutReaderContext
 Theorem initial_fmp_execution[local]:
   inst.inst_opcode = INITIAL_FMP /\ inst.inst_outputs = [v] /\
   s.vs_initial_fmp = t.vs_initial_fmp /\ step_inst_base inst s = OK post ==>
-  inst.inst_operands = [] /\ post = update_var v s.vs_initial_fmp s /\
-  step_inst_base inst t = OK (update_var v s.vs_initial_fmp t)
+  ?bound value.
+    inst.inst_operands = [Lit bound] /\
+    value = n2w (initial_fmp_value (w2n s.vs_initial_fmp) (w2n bound)) /\
+    post = update_var v value s /\
+    step_inst_base inst t = OK (update_var v value t)
 Proof
-  strip_tac >> qpat_x_assum `step_inst_base inst s = OK post` mp_tac >>
-  pure_once_rewrite_tac[step_inst_base_def] >>
-  asm_rewrite_tac[venomInstTheory.opcode_case_def] >>
-  Cases_on `inst.inst_operands` >> simp[] >> strip_tac >>
-  pure_once_rewrite_tac[step_inst_base_def] >>
-  asm_rewrite_tac[venomInstTheory.opcode_case_def] >> simp[]
-QED
-
-Theorem initial_fmp_ghosts[local]:
-  inst.inst_opcode = INITIAL_FMP /\ inst.inst_outputs = [v] /\
-  inst.inst_operands = [] ==>
-  step_prov PG (SND o_f rv) inst post = SND o_f (origin_set rv [v] NONE) /\
-  step_taint inst s (update_var v z s) tn = tn with t_var := tn.t_var |+ (v,{})
-Proof
-  strip_tac >> (conj_tac
-  >- (simp[step_prov_def, out_prov_def, set_prov_def,
-           origin_set_def, fmap_eq_flookup, FLOOKUP_o_f, FLOOKUP_DRESTRICT] >>
-      gen_tac >> IF_CASES_TAC >> simp[])) >>
-  `new_site_bytes s (update_var v z s) = {}` by
-    (irule new_site_bytes_unchanged >> simp[update_var_def]) >>
-  simp[step_taint_def, mem_taint_def, step_writes_def,
-       source_memory_write_ranges_def, written_taint_def,
-       range_bytes_def, store_taint_def, adopt_reset_def, imm_taint_def,
-       out_taint_def, set_var_taint_def, taint_component_equality]
+  strip_tac >>
+  qpat_x_assum `step_inst_base inst s = OK post` mp_tac >>
+  asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+  strip_tac >> gvs[AllCaseEqs(), step_inst_base_opcode_eqs]
 QED
 
 Theorem initial_fmp_no_writes[local]:
@@ -84,12 +67,21 @@ Proof
      goal_assum (drule_at Any) >>
      simp[joint_writes_def, initial_fmp_no_writes, range_bytes_def] >> metis_tac[]) >>
   drule_all initial_fmp_execution >> strip_tac >>
-  qexists_tac `update_var v s.vs_initial_fmp t` >> simp[] >>
-  `step_taint inst s post tn = tn with t_var := tn.t_var |+ (v,{})` by
-    (gvs[] >> metis_tac[initial_fmp_ghosts]) >>
-  `step_taint inst t (update_var v s.vs_initial_fmp t) un = un with t_var := un.t_var |+ (v,{})` by
-    metis_tac[initial_fmp_ghosts] >>
-  simp[initial_fmp_ghosts] >> conj_tac
+  rename1 `post = update_var v value s` >>
+  `!state x z. step_taint inst state (update_var v z state) x =
+      x with t_var := x.t_var |+ (v,{})` by
+    (rpt gen_tac >>
+     `new_site_bytes state (update_var v z state) = {}` by
+       (irule new_site_bytes_unchanged >> simp[update_var_def]) >>
+     asm_simp_tac (srw_ss()) [step_taint_def, mem_taint_def, step_writes_def,
+       source_memory_write_ranges_def, written_taint_def, range_bytes_def,
+       store_taint_def, adopt_reset_def, imm_taint_def, out_taint_def,
+       eval_operand_def, LET_THM, set_var_taint_def, taint_component_equality]) >>
+  `step_prov PG (SND o_f rv) inst post = SND o_f (origin_set rv [v] NONE)` by
+    (simp[step_prov_def, out_prov_def, set_prov_def,
+          origin_set_def, fmap_eq_flookup, FLOOKUP_o_f, FLOOKUP_DRESTRICT] >>
+     gen_tac >> IF_CASES_TAC >> simp[]) >>
+  qexists_tac `update_var v value t` >> simp[] >> conj_tac
   >- (gvs[] >> irule guarded_clean_write_restrict >> goal_assum (drule_at Any) >> simp[]) >>
   conj_tac
   >- (irule relocation_clean_write_taint >> goal_assum (drule_at Any) >> simp[]) >>

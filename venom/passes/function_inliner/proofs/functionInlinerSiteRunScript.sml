@@ -1097,7 +1097,7 @@ Theorem inl_scalar_operand_provenance:
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
   active_inst fn inst s /\ MEM op inst.inst_operands /\
-  ~MEM inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+  ~MEM inst.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
   ~is_pointer_preserving_op inst.inst_opcode /\
   (FILTER ($= op) inst.inst_operands = [op] ==>
     !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
@@ -1109,8 +1109,10 @@ Proof
   drule frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >>
-     metis_tac[active_inst_mem_fn_insts]) >>
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+     `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v` >>
      Cases_on `FLOOKUP G v` >> simp[] >>
@@ -1125,7 +1127,7 @@ Theorem inl_annotated_scalar_operand_provenance:
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s /\
   active_inst fn inst s /\ MEM op inst.inst_operands /\
-  ~MEM inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+  ~MEM inst.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
   ~is_pointer_preserving_op inst.inst_opcode /\
   (FILTER ($= op) inst.inst_operands = [op] ==>
     !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
@@ -1149,9 +1151,8 @@ Proof
   `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v = NONE` >>
   `v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` (mp_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
-     strip_tac >> qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
-     fs[MEM] >> metis_tac[]) >>
+    (`i.inst_opcode <> SETFMP` by fs[MEM] >>
+     drule_all fn_ptr_ok_non_setfmp >> fs[MEM] >> metis_tac[]) >>
   fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
 QED
 

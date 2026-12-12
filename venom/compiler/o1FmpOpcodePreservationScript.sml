@@ -19,6 +19,17 @@ Theorem fmp_lower_function_opcode_absence:
   EVERY (\j. j.inst_opcode <> op) (fn_insts fn) ==>
   EVERY (\j. j.inst_opcode <> op) (fn_insts fn')
 Proof
+  `!labels cfg ends runner t roots t' lbl r.
+     fmp_make_entry_roots cfg ends runner t labels = SOME (roots,t') /\
+     FLOOKUP roots lbl = SOME r ==> r.inst_opcode = INITIAL_FMP` by
+    (Induct >- simp[fmp_make_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+     rpt gen_tac >>
+     rename1 `fmp_make_entry_roots _ _ _ _ (head::tail) = _` >>
+     simp[fmp_make_entry_roots_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[finite_mapTheory.FLOOKUP_UPDATE] >>
+     Cases_on `head = lbl`
+     >- gvs[mk_inst_def] >>
+     gvs[] >> metis_tac[]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   drule fmp_lower_function_every >>
   disch_then (qspec_then `\j. j.inst_opcode <> op` mp_tac) >>
@@ -28,10 +39,14 @@ Proof
         gvs[EVERY_MEM] >> metis_tac[])
     >- (rpt strip_tac >>
         drule_at (Pat `fmp_emit_restores _ _ _ = _`) fmp_emit_restores_every >>
-        disch_then irule >> gvs[mk_inst_def]) >>
+        disch_then irule >> gvs[mk_inst_def])
+    >- (rpt strip_tac >>
+        gvs[fmp_make_root_layout_def, AllCaseEqs(), mk_inst_def,
+            set_param_index_def, OPTION_TO_LIST_def] >>
+        drule split_fmp_entry_retpc_restrictions >>
+        rw[EVERY_MEM] >> gvs[OPTION_TO_LIST_def]) >>
     rpt strip_tac >>
-    gvs[fmp_make_root_layout_def, AllCaseEqs(), mk_inst_def,
-        set_param_index_def, OPTION_TO_LIST_def] >>
-    drule split_fmp_entry_retpc_restrictions >>
-    rw[EVERY_MEM] >> gvs[OPTION_TO_LIST_def]))) >> simp[]
+    `j.inst_opcode = INITIAL_FMP` by
+      (first_x_assum irule >> metis_tac[]) >>
+    simp[]))) >> simp[]
 QED

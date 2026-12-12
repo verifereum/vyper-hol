@@ -28,7 +28,7 @@ Proof
      qpat_x_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `cond` mp_tac) >>
      gvs[MEM]) >>
   `~is_pointer_preserving_op inst.inst_opcode /\
-   ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET] /\
+   ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET;SETFMP] /\
    mem_read_ops inst = NONE /\ mem_write_ops inst = NONE` by
     fs[MEM, is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
   drule ricf_execution_nonaddress_operand >> disch_then irule >> simp[] >>

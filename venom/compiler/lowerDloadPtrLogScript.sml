@@ -81,7 +81,8 @@ Theorem dload_log_scalar_clean:
 Proof
   strip_tac >> conj_tac
   >- (gvs[taint_ok_def] >> metis_tac[]) >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >> metis_tac[]) >>
   drule_all log_read_ops >> strip_tac >>
   `!v. MEM (Var v) (sz::ops) ==> v NOTIN fn_pv P f` by
     (rpt strip_tac >>

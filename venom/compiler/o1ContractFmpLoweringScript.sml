@@ -12,7 +12,7 @@ Ancestors
   fmpStageRunner fmpStageCoverage list
   o1RequestContract fcgDefs ctxLookupAgreeHelpers fmpAnalysisProps
   fmpStageFmpStepsCallAbi ctxSealAgree
-  fmpStageRel ptrDiscipline passSimulationDefs
+  fmpStageRel ptrDiscipline passSimulationDefs fmpRestoreEraseProps
 
 (* The analysis gives an FMP-free function with sealed F/F callees no
    need and no publication. *)
@@ -119,13 +119,16 @@ Proof
   first_x_assum drule >> strip_tac >>
   gvs[fn_pass_step_def, AllCaseEqs(), EVERY_MEM] >>
   `fn.fn_fmp_signature = NONE /\ no_raw_fmp_ops fn` by metis_tac[] >>
+  drule fmp_lower_function_with_restores_strip >>
+  simp[strip_dalloca_restores_no_raw] >> strip_tac >>
   drule fmp_lower_function_seal_only >> simp[] >> impl_tac
   >- (rpt strip_tac >>
       `?g'. lookup_function name C'.ctx_functions = SOME g'` by metis_tac[] >>
-      fs[o1_walk_view_def, walk_view_def] >>
-      first_x_assum drule_all >> strip_tac >> gvs[] >>
-      drule fn_steps_from_fn_steps >> strip_tac >>
-      drule fmp_call_later_signature >> metis_tac[]) >>
+      drule_all fmp_call_walk_signature >> strip_tac >>
+      `!g. (strip_dalloca_restores g).fn_name = g.fn_name` by
+        simp[fmpRestoreEraseTheory.strip_dalloca_restores_def] >>
+      gvs[fmpRestoreEraseTheory.strip_ctx_dalloca_restores_def, lookup_function_map,
+          fmpRestoreEraseTheory.strip_dalloca_restores_def] >> metis_tac[]) >>
   simp[]
 QED
 
@@ -186,6 +189,10 @@ Theorem o1_static_stage_fmp_lowering_fixed:
     (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
     (o1_inv D 3 C
        (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
+     (!g i bound.
+        MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
+        i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+        initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound) <= w2n fmp) /\
      fmp_variant_room (SOME fmp) C' vs' ==>
      ctx_sim_fuel I D C C'
        (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\

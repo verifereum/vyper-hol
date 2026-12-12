@@ -86,7 +86,8 @@ Theorem evaluate_read_only_calls:
      EVERY (atarget_mutability_ok mods View) gs /\ EVERY admissible (int_calls_atargets gs) ==>
      state_rel_frame machine_frame (assign_tuple_target_list cx gs vs))
 Proof
-  rpt gen_tac >> strip_tac >> ho_match_mp_tac evaluate_ind >> rpt conj_tac
+  rpt gen_tac >> strip_tac >> pure_rewrite_tac[state_rel_frame_eval_base_place] >>
+  ho_match_mp_tac evaluate_ind >> rpt conj_tac
   >- simp[Once evaluate_def, machine_frame_primitives]
   >- simp[Once evaluate_def, machine_frame_primitives]
   >- simp[Once evaluate_def, machine_frame_primitives]
@@ -103,6 +104,7 @@ Proof
   >- suspend "log"
   >- suspend "annassign"
   >- suspend "append"
+  >- suspend "extend"
   >- suspend "assign"
   >- suspend "assign_tuple"
   >- suspend "augassign"
@@ -204,7 +206,14 @@ QED
 
 Resume evaluate_read_only_calls[append]:
   strip_calls >> gvs[Once stmt_mutability_ok_def, write_mutability_ok_def, call_mutability_ok_def] >>
-  irule machine_frame_stmt_append >> metis_tac[]
+  simp[Once evaluate_def] >> irule machine_frame_local_array_update >>
+  simp[machine_frame_append_memory_place] >> metis_tac[]
+QED
+
+Resume evaluate_read_only_calls[extend]:
+  strip_calls >> gvs[Once stmt_mutability_ok_def, write_mutability_ok_def, call_mutability_ok_def] >>
+  simp[Once evaluate_def] >> irule machine_frame_local_array_update >>
+  simp[machine_frame_extend_memory_place] >> metis_tac[]
 QED
 
 Resume evaluate_read_only_calls[augassign]:
@@ -240,12 +249,15 @@ Resume evaluate_read_only_calls[base_name]:
 QED
 
 Resume evaluate_read_only_calls[base_toplevel]:
-  strip_calls >> simp[Once evaluate_def, machine_frame_lookup_global]
+  strip_calls >> simp[Once evaluate_def] >> irule machine_frame_bind >>
+  simp[machine_frame_lookup_global, machine_frame_primitives]
 QED
 
 Resume evaluate_read_only_calls[base_attribute]:
   strip_calls >> gvs[Once expr_mutability_ok_def] >> simp[Once evaluate_def] >>
-  match_mp_tac machine_frame_bind >> simp[machine_frame_extend_place] >> metis_tac[]
+  irule machine_frame_bind >> simp[pairTheory.FORALL_PROD] >>
+  rpt gen_tac >> irule machine_frame_bind >>
+  simp[machine_frame_extend_place, machine_frame_primitives]
 QED
 
 Resume evaluate_read_only_calls[target_base]:
@@ -394,14 +406,10 @@ QED
 
 Resume evaluate_read_only_calls[base_subscript]:
   strip_calls >> gvs[Once expr_mutability_ok_def] >> simp[Once evaluate_def] >>
-  read_only_bind >> suspend "base_subscript_expr"
-QED
-
-Resume evaluate_read_only_calls[base_subscript_expr]:
-  rpt strip_tac >> simp[] >> irule state_rel_frame_bind_guarded >>
-  simp[machine_frame_def] >> conj_tac
-  >- (rpt strip_tac >> match_mp_tac machine_frame_bind >>
-      simp[machine_frame_read_result, machine_frame_extend_place]) >> metis_tac[]
+  read_only_bind >> Cases_on `v` >> simp[] >>
+  read_only_bind >> irule machine_frame_bind >>
+  simp[machine_frame_read_result] >> gen_tac >> irule machine_frame_bind >>
+  simp[machine_frame_extend_place, machine_frame_primitives]
 QED
 
 Resume evaluate_read_only_calls[raise_custom]:
@@ -670,7 +678,7 @@ QED
 
 Resume evaluate_read_only_calls[target_place]:
   strip_calls >> simp[Once evaluate_def] >>
-  match_mp_tac machine_frame_bind >> simp[machine_frame_get_place] >> metis_tac[]
+  irule machine_frame_bind >> simp[machine_frame_get_place] >> metis_tac[]
 QED
 
 Finalise evaluate_read_only_calls

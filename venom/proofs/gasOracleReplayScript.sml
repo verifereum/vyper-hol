@@ -834,8 +834,11 @@ Resume gas_base_control_dispatch[dalloca]:
   Cases_on `eval_operand a s` >> simp[lift_result_def]
 QED
 Resume gas_base_control_dispatch[initial_fmp]:
-  Cases_on `inst.inst_operands` >> simp[lift_result_def] >>
-  namedCases_on `inst.inst_outputs` ["", "out outs"] >> simp[lift_result_def] >>
+  namedCases_on `inst.inst_operands` ["", "operand operands"] >>
+  simp[lift_result_def] >>
+  Cases_on `operand` >> Cases_on `operands` >> simp[lift_result_def] >>
+  namedCases_on `inst.inst_outputs` ["", "out outs"] >>
+  simp[lift_result_def] >>
   Cases_on `outs` >> simp[lift_result_def]
 QED
 Resume gas_base_control_dispatch[bump]:

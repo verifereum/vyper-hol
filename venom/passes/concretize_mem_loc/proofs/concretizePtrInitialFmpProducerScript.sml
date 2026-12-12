@@ -17,31 +17,18 @@ Ancestors concretizePtrRequestHistory concretizePtrReturnTransport
 Theorem ptr_initial_fmp_execution[local]:
   s.vs_initial_fmp = t.vs_initial_fmp /\ inst.inst_opcode = INITIAL_FMP /\
   step_inst fuel Ct inst t = OK t' ==>
-  ?out. inst.inst_operands = [] /\ inst.inst_outputs = [out] /\
-    step_inst 0 C inst s = OK (update_var out s.vs_initial_fmp s) /\
-    t' = update_var out s.vs_initial_fmp t
+  ?out bound w.
+    inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [out] /\
+    w = n2w (venomLayout$initial_fmp_value
+               (w2n s.vs_initial_fmp) (w2n bound)) /\
+    step_inst 0 C inst s = OK (update_var out w s) /\
+    t' = update_var out w t
 Proof
   strip_tac >> qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
   simp[step_inst_non_invoke] >> PURE_REWRITE_TAC[step_inst_base_def] >>
   ASM_REWRITE_TAC[] >> simp[Once opcode_case_def] >>
   simp[AllCaseEqs()] >> strip_tac >>
   gvs[] >> metis_tac[]
-QED
-
-Theorem ptr_mixed_initial_fmp_update[local]:
-  ptr_mixed_vars births positions TG tn f g s t /\
-  inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\
-  inst.inst_outputs = [out] /\ ~retpc_var f out ==>
-  ptr_mixed_vars births positions
-    (step_prov PT TG inst (update_var out s.vs_initial_fmp s))
-    (step_taint inst s (update_var out s.vs_initial_fmp s) tn)
-    f g (update_var out s.vs_initial_fmp s) (update_var out s.vs_initial_fmp t)
-Proof
-  strip_tac >> drule ptr_mixed_vars_update >> disch_then irule >> simp[] >>
-  simp[step_prov_def, out_prov_def, set_prov_def,
-       step_taint_def, out_taint_def, set_var_taint_def, op_taint_def,
-       FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, ptr_value_transport_refl] >>
-  rpt strip_tac >> fs[ptr_mixed_vars_def, op_taint_def]
 QED
 
 Theorem ptr_paired_prefix_initial_fmp_static:
@@ -104,32 +91,39 @@ Proof
     (qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
      simp[step_inst_non_invoke] >> strip_tac >>
      drule step_inst_base_intret_opcodes >> fs[MEM]) >>
-  `?out. a.po_inst.inst_operands = [] /\ a.po_inst.inst_outputs = [out] /\
-    step_inst 0 C a.po_inst a.po_state = OK (update_var out a.po_state.vs_initial_fmp a.po_state) /\
-    s' = update_var out a.po_state.vs_initial_fmp at.po_state` by
+  `?out bound w. a.po_inst.inst_operands = [Lit bound] /\
+    a.po_inst.inst_outputs = [out] /\
+    step_inst 0 C a.po_inst a.po_state = OK (update_var out w a.po_state) /\
+    s' = update_var out w at.po_state` by
     (`a.po_state.vs_initial_fmp = at.po_state.vs_initial_fmp` by
        (fs[ptr_paired_sample_def] >> drule ptr_history_content_control >>
         simp[concretizePtrTaintContentTheory.ptr_taint_control_def,
              ptr_core_shared_def, ptr_shared_fields_def]) >>
-     drule_all ptr_initial_fmp_execution >> disch_then (qspec_then `C` mp_tac) >> simp[]) >>
+     drule_all ptr_initial_fmp_execution >> disch_then (qspec_then `C` mp_tac) >>
+     metis_tac[]) >>
   `~retpc_var a.po_fn out` by
     (irule noncopy_output_not_retpc >>
      conj_tac >- fs[EVERY_MEM] >> qexists_tac `a.po_inst` >> simp[]) >>
   `ptr_mixed_vars births positions
-    (step_prov PT TG a.po_inst (update_var out a.po_state.vs_initial_fmp a.po_state))
-    (step_taint a.po_inst a.po_state
-      (update_var out a.po_state.vs_initial_fmp a.po_state) a.po_taint)
-    a.po_fn at.po_fn (update_var out a.po_state.vs_initial_fmp a.po_state) s'` by
-    (fs[ptr_paired_sample_def] >> irule ptr_mixed_initial_fmp_update >> simp[]) >>
+    (step_prov PT TG a.po_inst (update_var out w a.po_state))
+    (step_taint a.po_inst a.po_state (update_var out w a.po_state) a.po_taint)
+    a.po_fn at.po_fn (update_var out w a.po_state) s'` by
+    (qpat_x_assum `s' = update_var _ _ _` SUBST1_TAC >>
+     fs[ptr_paired_sample_def] >>
+     drule ptr_mixed_vars_update >> disch_then irule >>
+     simp[step_prov_def, out_prov_def, set_prov_def,
+          step_taint_def, out_taint_def, set_var_taint_def, op_taint_def,
+          eval_operand_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT,
+          ptr_value_transport_scalar_empty] >>
+     rpt strip_tac >> fs[ptr_mixed_vars_def, op_taint_def]) >>
   `?i. active_inst a.po_fn i
-    ((update_var out a.po_state.vs_initial_fmp a.po_state)
-      with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by
+    ((update_var out w a.po_state) with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by
     (`EVERY bb_well_formed a.po_fn.fn_blocks` by
        (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
      qpat_assum `active_inst a.po_fn a.po_inst a.po_state`
        (mp_then Any mp_tac ptr_ordinary_next_active) >>
      disch_then irule >> simp[update_var_def]) >>
-  qabbrev_tac `z = ptr_ledger_next a i (update_var out a.po_state.vs_initial_fmp a.po_state)` >>
+  qabbrev_tac `z = ptr_ledger_next a i (update_var out w a.po_state)` >>
   qexists_tac `z` >>
   `ALL_DISTINCT (fn_labels a.po_fn)` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
@@ -157,7 +151,7 @@ Proof
        ptr_tagged_step_def, step_prov_def, out_prov_def, step_writes_def,
        source_memory_write_ranges_def, fixed_source_write_range_def, range_bytes_def] >>
   (reverse conj_tac >- fs[update_var_def] >>
-   qexistsl_tac [`0`, `update_var out a.po_state.vs_initial_fmp a.po_state`] >> fs[update_var_def])
+   qexistsl_tac [`0`, `update_var out w a.po_state`] >> fs[update_var_def])
 QED
 
 Theorem ptr_paired_prefix_initial_fmp:

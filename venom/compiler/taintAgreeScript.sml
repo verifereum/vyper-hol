@@ -3122,9 +3122,8 @@ Proof
   `inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
    inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
    inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM` by
-    (drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_fn_ptr_ok >>
-     strip_tac >> fs[EVERY_MEM] >>
-     `fn_ptr_ok P fn` by metis_tac[] >> fs[fn_ptr_ok_def]) >>
+    (drule_all o1LowerDloadPtrDisciplineTheory.ptr_discipline_inst_opcode_exclusions >>
+     simp[MEM]) >>
   Cases_on `MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
   >- (irule taint_agree_external_step >> metis_tac[]) >>
   qpat_x_assum `step_inst_base inst s = r` (SUBST_ALL_TAC o SYM) >>

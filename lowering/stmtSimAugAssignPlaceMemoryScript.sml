@@ -250,7 +250,7 @@ Theorem aug_place_target_bind_base:
   bind (eval_target_place cx bt) k =
   bind (eval_base_place cx bt) (\pv. bind (get_place pv) k)
 Proof
-  simp[Once evaluate_def, bind_assoc]
+  simp[Once eval_target_place_eq, bind_assoc]
 QED
 
 Theorem aug_place_base_error_no_control:
@@ -1397,7 +1397,7 @@ Resume compile_augassign_place_memory_case[base_normal]:
       (INL (MemoryPlace id path), raw with gas_obs := tail)` by
     (qpat_assum `gas_marked_exec _ _ _ _ _ _ _ _` mp_tac >>
      rewrite_tac[gas_marked_exec_def] >> strip_tac >>
-     simp[Once evaluate_def, bind_def, get_place_def, return_def]) >>
+     simp[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def]) >>
   qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[target_post_def, place_readable_def] >> strip_tac >>
   `loc = LocMemory` by (fs[place_ptr_rel_def] >> metis_tac[optionTheory.SOME_11]) >> gvs[] >>

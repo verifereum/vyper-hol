@@ -76,6 +76,21 @@ Proof
   metis_tac[local_ptrs_reserved_def]
 QED
 
+Theorem run_inst_seq_allocas_from[local]:
+  !code s t.
+    EVERY (\i. i.inst_opcode <> INVOKE) code /\
+    allocas_from lo s /\ lo <= s.vs_alloca_next /\
+    run_inst_seq code s = OK t ==>
+    allocas_from lo t /\ lo <= t.vs_alloca_next
+Proof
+  Induct >> simp[run_inst_seq_def] >> rpt gen_tac >> strip_tac >>
+  Cases_on `step_inst_base h s` >> gvs[] >>
+  rename1 `step_inst_base h s = OK u` >>
+  `allocas_from lo u /\ lo <= u.vs_alloca_next` by
+    metis_tac[step_inst_allocas_from, step_inst_non_invoke] >>
+  first_x_assum drule_all >> simp[]
+QED
+
 Theorem literal_bytelike_full_run_allocas_from:
   compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
@@ -86,31 +101,8 @@ Theorem literal_bytelike_full_run_allocas_from:
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   allocas_from lo t /\ lo <= t.vs_alloca_next
 Proof
-  strip_tac >> drule literal_ptr_bytelike_shape >> strip_tac >>
-  drule_all literal_ptr_bytelike_alloca_mem >> strip_tac >>
-  drule_all alloc_buffer_frame_run >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts sa sm) s = OK u` >>
-  `step_inst_base (mk_inst sa.cs_next_id ALLOCA
-    [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]) s = OK u` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa sm) s = _` mp_tac >>
-     simp[run_inst_seq_def, mk_inst_def, is_terminator_def, AllCaseEqs()]) >>
-  `allocas_from lo u /\ lo <= u.vs_alloca_next` by
-    (irule step_inst_allocas_from >>
-     qexistsl_tac [`ctx`, `0`, `mk_inst sa.cs_next_id ALLOCA
-       [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]`, `s`] >>
-     simp[step_inst_non_invoke, mk_inst_def]) >>
-  `run_inst_seq (mk_inst sm.cs_next_id MSTORE
-      [Var p; Lit (n2w (LENGTH bs))] [] :: emitted_insts sh sb) u = OK t` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = _` mp_tac >>
-     pure_asm_rewrite_tac [APPEND] >>
-     once_rewrite_tac [run_inst_seq_def] >>
-     gvs[mk_inst_def, is_terminator_def] >>
-     simp[run_inst_seq_def, is_terminator_def]) >>
-  `lookup_var p u = SOME (n2w (w2n w))` by
-    gvs[eval_operand_def, wordsTheory.n2w_w2n] >>
-  `w2n w+32+32*word_size (LENGTH bs) < dimword (:256)` by decide_tac >>
-  drule_all literal_header_chunks_functional >> strip_tac >>
-  qpat_x_assum `(t with <|vs_vars := _; vs_memory := _|>) = u` mp_tac >>
-  simp[Once venom_state_component_equality] >> strip_tac >>
-  gvs[allocas_from_def] >> metis_tac[]
+  strip_tac >> drule literal_bytelike_counted_shape >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> INVOKE) (emitted_insts sa sb)` by
+    fs[EVERY_MEM] >>
+  drule_all run_inst_seq_allocas_from >> simp[]
 QED

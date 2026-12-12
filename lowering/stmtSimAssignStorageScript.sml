@@ -191,6 +191,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   `~has_length_word (expr_type e)` by
     metis_tac[is_word_type_no_length_word] >>
+  `~is_slot_aggregate (expr_type e)` by
+    (Cases_on `expr_type e` >> gvs[is_word_type_def, is_slot_aggregate_def]) >>
   drule_all compile_get_target_ptr_toplevel >> strip_tac >>
   `?st2 src_vv sb op.
      compile_expr cenv (expr_type e) e sa = (src_vv, st2) /\
@@ -202,7 +204,7 @@ Proof
      qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
      asm_simp_tac (srw_ss())
        [compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, compile_assign_value_def, comp_bind_def,
+     vyperSubscriptOverlapTheory.target_to_expr_def, compile_assign_value_def, comp_bind_def,
         comp_ignore_bind_def, comp_return_def, LET_THM] >>
      Cases_on `compile_expr cenv (expr_type e) e sa` >>
      rename1 `compile_expr _ _ _ _ = (src_vv, st2)` >>

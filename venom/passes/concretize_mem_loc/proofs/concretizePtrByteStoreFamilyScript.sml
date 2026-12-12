@@ -47,7 +47,8 @@ Theorem ptr_byte_store_istore_operands_no_provenance:
 Proof
   strip_tac >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (`inst.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   Cases_on `op` >> gvs[op_prov_def] >> metis_tac[flookup_thm]
 QED
 
@@ -86,7 +87,7 @@ Theorem ptr_byte_store_mstore8_value_no_provenance:
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!x. v = Var x ==> x NOTIN fn_pv P fn` by
     (rpt strip_tac >>
      gvs[ptr_use_ok_def, is_pointer_preserving_op_def,

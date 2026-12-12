@@ -35,6 +35,14 @@ Proof
   simp[cj 1 gas_shadow_compile_expr_env]
 QED
 
+Theorem gas_shadow_stmt_target_reference:
+  gas_shadow_compiles (compile_target_reference compile_expr cenv target)
+    (compile_target_reference compile_expr (gas_shadow_env sd cenv) (gas_shadow_target target))
+Proof
+  mp_tac (MATCH_MP gas_shadow_compiles_target_reference (cj 1 gas_shadow_compile_expr_env)) >>
+  disch_then (qspecl_then [`target`, `cenv`, `T`] mp_tac) >> simp[]
+QED
+
 Theorem gas_shadow_compile_log_save_arg:
   gas_shadow_compiles (compile_log_save_arg cenv src_ty op es)
     (compile_log_save_arg cenv src_ty op (MAP gas_shadow_expr es))

@@ -2,8 +2,9 @@ Theory fmpStageFmpStepsCallAssemble
 Ancestors
   fmpStageRunnerFacts fmpStageFmpStepsCallArgs fmpStageFmpStepsCallEntry fmpStageFmpStepsCallPush
   fmpStageCallArity fmpStageOpBase fmpAnalysisProps
+  fmpStageFmpStepsCallMatch[qualified] fmpStageFmpStepsCallAbi[qualified]
   fmpStageRel o1PassContract venomExecSemantics venomInst venomState list finite_map
-  venomOperandProps arithmetic
+  venomOperandProps venomWf arithmetic
 
 Theorem fmp_call_setup_push[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
@@ -87,6 +88,24 @@ Proof
      LENGTH args < LENGTH (ys ++ zs) /\ EL (LENGTH args) (ys ++ zs) = n2w lo` by
     (rpt strip_tac >> `zs = [n2w lo]` by metis_tac[] >>
      simp[EL_APPEND_EQN]) >>
+  `!rl rp. fmp_stage_root infos_c ctx_c callee = SOME (rl,rp) ==>
+      lo <= w2n s.vs_fmp` by
+    (rpt strip_tac >>
+     fs[] >>
+     `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+       (irule venomInstPropsTheory.lookup_function_self >>
+        gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
+            ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     drule_all fmpStageFmpStepsCallAbiTheory.fmp_call_target_wf >> strip_tac >>
+     `wf_function fn /\ fn_inst_wf fn /\ all_reachable fn` by
+       fs[o1_fn_shape_def, make_ssa_input_ok_def] >>
+     `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
+         (fmp_frame_lo fmp0 ts) lo T fn fn' PG G tn.t_var s t` by
+       fs[fmp_stage_rel_def] >>
+     `extra <> []` by
+       (Cases_on `extra` >> fs[eval_operands_def]) >>
+     irule fmpStageFmpStepsCallMatchTheory.fmp_invoke_frontier_le >>
+     simp[] >> metis_tac[]) >>
   `fmp_frame_rel sm fmp0 raw0 (w2n s.vs_fmp) lo lo F
     callee callee' (MAP (op_prov G) ops) FEMPTY FEMPTY s1 ct` by
     (irule fmp_call_frame_entry >>

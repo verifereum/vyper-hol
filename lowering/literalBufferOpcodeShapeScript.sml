@@ -42,9 +42,9 @@ Proof
   pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [comp_return_def] >>
   strip_tac >> gvs[] >>
   rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
-  rename1 `emit_void MSTORE [buf.buf_operand; Lit (n2w (LENGTH bs))] sm = (u,sh)` >>
+  rename1 `compile_store_byte_chunks buf.buf_operand bs 32 sm = (u,sh)` >>
   Cases_on `u` >>
-  rename1 `compile_store_byte_chunks buf.buf_operand bs 32 sh = (v,sb)` >>
+  rename1 `emit_void MSTORE [buf.buf_operand; Lit (n2w (LENGTH bs))] sh = (v,sb)` >>
   Cases_on `v` >>
   drule literal_chunks_non_dalloca >> strip_tac >>
   drule emitted_insts_emit_void >> strip_tac >>

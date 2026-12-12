@@ -8,7 +8,9 @@ Ancestors
   vyperTypeCallGraph vyperTypeCallStackSoundness
   vyperBareGlobalName vyperStoragePlaceProvenance vyperCallFrame vyperCreateFrame
   integer option pair list rich_list finite_map exprSimAttributeFields
-  exprSimTopLevelProps
+  exprSimTopLevelProps exprLowering[qualified] vyperSubscriptOverlap[qualified]
+  constSubstMods createSizeBlueprintOffsetElabMods createSizeBlueprintOffsetKeyMods
+  alist[qualified]
 
 Theorem read_result_nonstorage_frame:
   (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
@@ -526,12 +528,66 @@ Proof
   >~ [`Error err`] >- (Cases_on `err` >> gvs[])
 QED
 
-Theorem copies_subscript_base_not_array_slot_base:
-  copies_subscript_base cenv e idx ==> ~array_slot_base cenv e
+Theorem subscript_overlap_constant_free_base_through_dynarray:
+  ALL_DISTINCT (MAP FST mods) /\
+  ~supported_expr_exists (const_name_root_mods mods) obj /\
+  subscript_overlap mods obj idx ==>
+  base_through_dynarray obj
 Proof
-  Cases_on `e` >>
-  simp[array_slot_base_def, exprLoweringTheory.copies_subscript_base_def,
-       vyperSubscriptOverlapTheory.subscript_overlap_def, base_through_dynarray_def]
+  strip_tac >> drule_all_then assume_tac blueprint_offset_subst_unchanged_mods >>
+  drule vyperSubscriptOverlapTheory.subscript_overlap_through_dynarray >> simp[]
+QED
+
+Theorem subscript_reads_base_substituted_base_through_dynarray:
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\ ALL_DISTINCT (MAP FST mods) /\
+  ~supported_expr_exists (const_name_root_mods mods) (subst_consts_expr_mods E obj) /\
+  subscript_reads_base cx (subst_consts_expr_mods E obj) idx ==>
+  base_through_dynarray (subst_consts_expr_mods E obj)
+Proof
+  strip_tac >>
+  drule_all_then assume_tac blueprint_offset_subst_unchanged_mods >>
+  drule subscript_reads_base_through_dynarray >> simp[]
+QED
+
+Theorem constant_decl_from_member[local]:
+  !ts name v e ty slot.
+    MEM (VariableDecl v (Constant e) name ty slot) ts ==> constant_decl name ts
+Proof
+  Induct >> simp[vyperSubscriptOverlapTheory.constant_decl_def] >>
+  Cases_on `h` >> simp[vyperSubscriptOverlapTheory.constant_decl_def] >>
+  TRY (first_assum ACCEPT_TAC) >>
+  rename1 `VariableDecl vis mut nm decl_ty init` >> Cases_on `mut` >>
+  simp[vyperSubscriptOverlapTheory.constant_decl_def] >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem substituted_constant_read[local]:
+  ALL_DISTINCT (MAP FST mods) /\
+  ALOOKUP (consts_env_mods mods) (src,name) = SOME rhs ==>
+  nonconstant_reads mods [ReadAcc (StateRef (src,name))] = []
+Proof
+  strip_tac >> drule_then strip_assume_tac consts_env_mods_key >>
+  `ALOOKUP mods src = SOME tops` by metis_tac[alistTheory.ALOOKUP_ALL_DISTINCT_MEM] >>
+  `constant_decl name tops` by metis_tac[constant_decl_from_member] >>
+  simp[vyperSubscriptOverlapTheory.nonconstant_reads_def]
+QED
+
+Theorem copies_subscript_base_not_array_slot_base:
+  copies_subscript_base cenv e idx /\ ALL_DISTINCT (MAP FST cenv.ce_modules) ==>
+  ~array_slot_base cenv e
+Proof
+  Cases_on `e` >> simp[array_slot_base_def] >>
+  rename1 `copies_subscript_base cenv (TopLevelName ty nsid) idx` >>
+  PairCases_on `nsid` >> strip_tac >>
+  qpat_x_assum `copies_subscript_base _ _ _` mp_tac >>
+  simp[exprLoweringTheory.copies_subscript_base_def,
+       vyperSubscriptOverlapTheory.subscript_overlap_def, base_through_dynarray_def,
+       vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def, int_calls_expr_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def, subst_consts_expr_mods_def] >>
+  Cases_on `ALOOKUP (consts_env_mods cenv.ce_modules) (nsid0,nsid1)` >>
+  simp[base_through_dynarray_def] >>
+  drule_all_then assume_tac substituted_constant_read >> simp[]
 QED
 
 Theorem base_from_pop_not_array_slot_base:

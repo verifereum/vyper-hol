@@ -323,7 +323,7 @@ Proof
 QED
 
 Theorem no_ctor_concretize_zero:
-  concretizeMemLocDefs$concretize_function_fuel_in_context fuel ctx []
+  ?ends. concretizeMemLocDefs$concretize_function_fuel_in_context fuel ctx []
     (mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 0 ALLOCA [Lit n] ["%0"];
@@ -334,14 +334,16 @@ Theorem no_ctor_concretize_zero:
         [mk_inst 0 ASSIGN [Lit 0w] ["%0"];
          mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
-    <| fn_eom := SOME (w2n n); fn_mems_used := [(Allocation 0,0,w2n n)] |>)
+    <| fn_eom := SOME (w2n n); fn_bb_eom := ends;
+       fn_mems_used := [(Allocation 0,0,w2n n)] |>)
 Proof
-  EVAL_TAC >> simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_UPDATE]
+  Cases_on `ctx.ctx_entry = SOME "__deploy"` >> EVAL_TAC >>
+  simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
 Theorem no_ctor_concretize_reserved:
   0 < m /\ 0 < w2n n /\ m + w2n n < dimword(:256) ==>
-  concretizeMemLocDefs$concretize_function_fuel_in_context fuel ctx [(0,m)]
+  ?ends. concretizeMemLocDefs$concretize_function_fuel_in_context fuel ctx [(0,m)]
     (mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 0 ALLOCA [Lit n] ["%0"];
@@ -352,9 +354,11 @@ Theorem no_ctor_concretize_reserved:
         [mk_inst 0 ASSIGN [Lit (n2w m)] ["%0"];
          mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
-    <| fn_eom := SOME (m + w2n n); fn_mems_used := [(Allocation 0,m,w2n n)] |>)
+    <| fn_eom := SOME (m + w2n n); fn_bb_eom := ends;
+       fn_mems_used := [(Allocation 0,m,w2n n)] |>)
 Proof
-  strip_tac >> `n <> 0w` by (strip_tac >> gvs[]) >> EVAL_TAC >>
+  strip_tac >> `n <> 0w` by (strip_tac >> gvs[]) >>
+  Cases_on `ctx.ctx_entry = SOME "__deploy"` >> EVAL_TAC >>
   simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_UPDATE,
        concretizeMemLocDefsTheory.sort_reserved_by_pos_def,
        concretizeMemLocDefsTheory.insert_reserved_by_pos_def,
@@ -569,7 +573,9 @@ Theorem no_ctor_early_fold:
         [mk_inst 0 ASSIGN [Lit (n2w m)] ["%0"];
          mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
-    <| fn_eom := SOME (m + w2n n); fn_mems_used := [(Allocation 0,m,w2n n)] |> /\
+    <| fn_eom := SOME (m + w2n n);
+       fn_bb_eom := FEMPTY |+ ("__deploy",m + w2n n);
+       fn_mems_used := [(Allocation 0,m,w2n n)] |> /\
   unit.cu_context = (mk_venom_context [raw] (SOME "__deploy")) with
     ctx_global_reserved := (if m = 0 then [] else [(0,m)]) /\
   (m = 0 \/ 0 < w2n n) /\ m + w2n n < dimword(:256) /\
@@ -608,9 +614,17 @@ Proof
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_ConcretizeMemLoc) unit s1 raw =
     SOME <| fpo_function := fixed; fpo_label_map := [];
             fpo_data_relabels := []; fpo_supply := s1 |>` by
-    (Cases_on `m = 0` >- simp[no_ctor_concretize_zero] >>
+    (Cases_on `m = 0`
+     >- (Cases_on `n = 0w` >> simp[] >> EVAL_TAC >>
+         simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_UPDATE] >> EVAL_TAC) >>
      `0 < m /\ 0 < w2n n /\ m + w2n n < dimword(:256)` by decide_tac >>
-     simp[no_ctor_concretize_reserved]) >>
+     `n <> 0w` by (strip_tac >> gvs[]) >>
+     simp[] >> EVAL_TAC >>
+     simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_UPDATE,
+          concretizeMemLocDefsTheory.sort_reserved_by_pos_def,
+          concretizeMemLocDefsTheory.insert_reserved_by_pos_def,
+          concretizeMemLocDefsTheory.checked_first_fit_scan_def,
+          arithmeticTheory.MAX_DEF] >> EVAL_TAC) >>
   drule_all no_ctor_fold_step >>
   simp[NoAsms, resolve_label_map_def, resolve_label_entries_def] >> disch_tac >>
   qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_ConcretizeMemLoc::_) _ _ _ _ _ = _` kall_tac >>
@@ -626,8 +640,7 @@ Proof
     SOME <| fpo_function := fixed with fn_fmp_signature := SOME
       <| fms_has_fmp_param := F; fms_publishes := F |>;
       fpo_label_map := []; fpo_data_relabels := []; fpo_supply := s1 |>` by
-    (drule no_ctor_fmp_lower >>
-     disch_then (qspecl_then [`s1`, `if m = 0 then [] else [(0,m)]`] mp_tac) >> simp[]) >>
+    (simp[] >> EVAL_TAC >> simp[wordsTheory.dimword_def]) >>
   drule_all no_ctor_fold_step >>
   simp[NoAsms, resolve_label_map_def, resolve_label_entries_def,
        run_configured_fn_pass_fold_def, Abbr `s1`]
@@ -640,6 +653,7 @@ Theorem no_ctor_late_make_ssa:
          mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   makeSsaDefs$make_ssa_current_fn s fn = (fn,s)
@@ -654,6 +668,7 @@ Theorem no_ctor_late_simplify_cfg:
          mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   simplifyCfgDefs$simplify_cfg_fn_with_labels fn = (fn,[])
@@ -668,6 +683,7 @@ Theorem no_ctor_late_sue:
          mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> /\
   singleUseExpansionDefs$sue_alloc_assign_supply s (Lit n) = (a1,v1,s1) /\
@@ -725,6 +741,7 @@ Theorem no_ctor_late_dft:
          mk_inst 5 ASSIGN [Lit n] ["formal_var_2"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   dftDefs$dft_fn fn = fn with fn_blocks :=
@@ -753,6 +770,7 @@ Theorem no_ctor_late_cfg_norm:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   cfgNormDefs$cfg_norm_function_supply s fn = SOME (fn,[],s)
@@ -816,6 +834,7 @@ Theorem no_ctor_first_assign_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_inst_plan (livenessDefs$liveness_analyze fn)
@@ -857,6 +876,7 @@ Theorem no_ctor_second_assign_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_inst_plan (livenessDefs$liveness_analyze fn)
@@ -905,6 +925,7 @@ Theorem no_ctor_third_assign_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_inst_plan (livenessDefs$liveness_analyze fn)
@@ -1052,6 +1073,7 @@ Theorem no_ctor_codecopy_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_inst_plan (livenessDefs$liveness_analyze fn)
@@ -1087,6 +1109,7 @@ Theorem no_ctor_fourth_assign_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_inst_plan (livenessDefs$liveness_analyze fn)
@@ -1138,6 +1161,7 @@ Theorem no_ctor_fifth_assign_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_inst_plan (livenessDefs$liveness_analyze fn)
@@ -1183,6 +1207,7 @@ Theorem no_ctor_return_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_inst_plan (livenessDefs$liveness_analyze fn)
@@ -1211,6 +1236,7 @@ Theorem no_ctor_insts_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_block_insts_plan (livenessDefs$liveness_analyze fn)
@@ -1259,6 +1285,7 @@ Theorem no_ctor_block_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_block_plan (livenessDefs$liveness_analyze fn)
@@ -1296,6 +1323,7 @@ Theorem no_ctor_function_plan:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
   stackPlanGen$generate_fn_plan_with_cleanup ch growth fn spill 0 =
@@ -1348,6 +1376,7 @@ Theorem no_ctor_context_plan_ops:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> /\
   ctx.ctx_functions = [fn] /\
@@ -1628,6 +1657,7 @@ Theorem no_ctor_late_sue_concrete:
          mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> /\
   s.irs_next_inst = 3 /\ s.irs_next_var = 0 /\
@@ -1720,6 +1750,7 @@ Theorem no_ctor_fixed_late_result_with_relabels[local]:
          mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> /\
   ordered = (mk_raw_function "__deploy"
@@ -1733,6 +1764,7 @@ Theorem no_ctor_fixed_late_result_with_relabels[local]:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> /\
   s.irs_next_inst = 3 /\ s.irs_next_var = 0 /\
@@ -1774,6 +1806,7 @@ Theorem no_ctor_optimized_context_shape:
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME e; fn_mems_used := mems;
+       fn_bb_eom := FEMPTY |+ ("__deploy",e);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |>
 Proof
@@ -1806,7 +1839,8 @@ Proof
       [mk_inst 0 ASSIGN [Lit (n2w m)] ["%0"];
        mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit n] [];
        mk_inst 2 RETURN [Var "%0"; Lit n] []] |>]) with
-    <| fn_eom := SOME (m + w2n n); fn_mems_used := [(Allocation 0,m,w2n n)] |>` >>
+    <| fn_eom := SOME (m + w2n n); fn_mems_used := [(Allocation 0,m,w2n n)];
+       fn_bb_eom := FEMPTY |+ ("__deploy",m + w2n n) |>` >>
   `m + w2n n < dimword(:256)` by
     (drule_all no_ctor_actual_alloca_bound >> simp[Abbr `m`, Abbr `n`]) >>
   `LENGTH runtime_bc + imm_len tops < dimword(:256)` by
@@ -1832,7 +1866,10 @@ Proof
      goal_assum (drule_at Any) >>
      simp[IgnAsm `raw = _`, IgnAsm `fixed = _`,
           IgnAsm `Abbrev (raw = _)`, IgnAsm `Abbrev (fixed = _)`] >>
-     metis_tac[]) >>
+     qexistsl_tac [`rpolicy`, `dunit`] >>
+     conj_tac
+     >- (simp[NoAsms, Abbr `fixed`, Once venomInstTheory.ir_function_component_equality]) >>
+     asm_rewrite_tac[]) >>
   `(init_ir_supply dunit).irs_next_inst = 3 /\
    (init_ir_supply dunit).irs_next_var = 0 /\
    (init_ir_supply dunit).irs_used_vars = ["%0"; "%0"; "%0"]` by
@@ -1854,6 +1891,7 @@ Proof
          mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
     <| fn_eom := SOME (m + w2n n); fn_mems_used := [(Allocation 0,m,w2n n)];
+       fn_bb_eom := FEMPTY |+ ("__deploy",m + w2n n);
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |>` >>
   `last = ordered /\ labels = [] /\ rels = []` by

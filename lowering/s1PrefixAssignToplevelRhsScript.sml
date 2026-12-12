@@ -26,8 +26,8 @@ Proof
      pure_once_rewrite_tac[Once evaluate_def] >>
      pure_rewrite_tac[GSYM bind_assoc] >>
      Cases_on `rhs` >> simp[Once bind_def]
-     >- (PairCases_on `nsid` >> simp[Once evaluate_def] >>
-         simp[Once evaluate_def, GSYM bind_assoc] >>
+     >- (PairCases_on `nsid` >>
+         simp[Once eval_target_place_eq, eval_base_place_eqs, GSYM bind_assoc] >>
          Cases_on `lookup_global cx nsid0 nsid1 mid` >>
          rename1 `lookup_global cx _ _ mid = (target,at_target)` >>
          disch_tac >>

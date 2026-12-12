@@ -217,7 +217,7 @@ Theorem eval_base_place_region:
 Proof
   measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >>
   rpt gen_tac >> TRY (PairCases_on `p`) >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs(), get_scopes_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), get_scopes_def,
        type_check_def, assert_def, ignore_bind_def, return_def, raise_def] >>
   rpt strip_tac >> gvs[] >>
   FIRST [simp[storage_result_region_def, storage_place_region_def] >> NO_TAC,
@@ -232,7 +232,8 @@ Theorem eval_target_place_region:
   eval_target_place cx bt st = (INL p,st') ==>
   storage_place_region cx p
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `get_place pv mid = (INL p,st')` >>
   drule eval_base_place_region >> strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def,
                        storage_result_region_def]

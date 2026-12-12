@@ -29,7 +29,8 @@ Theorem fmp_stage_call_push:
     PGc FEMPTY (tn with t_var := FEMPTY) callee s1 lo t1 ((t,lo)::ts)
 Proof
   simp[fmp_stage_rel_def, fmp_saved_rel_def,
-       fmp_frame_base_def, fmp_frame_lo_def] >>
+       fmp_frame_base_def, fmp_frame_lo_def, fmp_locked_floor_def,
+       fmp_entry_snapshot_def] >>
   rpt strip_tac >>
   gvs[ld_shared_agree_def] >>
   metis_tac[]

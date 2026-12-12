@@ -385,18 +385,22 @@ QED
 
 
 Theorem regional_ready_use_compute:
-  codegen_ready_inst inst /\ MEM v (inst_uses inst) ==>
+  codegen_ready_inst inst /\
+  (inst.inst_opcode = INITIAL_FMP ==> !w. ~MEM (Var w) inst.inst_operands) /\
+  MEM v (inst_uses inst) ==>
   MEM (Var v) (compute_operands inst)
 Proof
   strip_tac >>
   `MEM (Var v) inst.inst_operands` by
-    gvs[inst_uses_def, passSharedDefsTheory.MEM_operand_vars_eq_Var] >>
-  simp[compute_operands_def, LET_THM] >> rpt IF_CASES_TAC >>
-  gvs[get_non_label_operands_def, MEM_FILTER] >>
-  gvs[codegen_ready_inst_def] >>
-  Cases_on `inst.inst_operands` >> gvs[] >>
-  rename1 `case head of Lit _ => _ | _ => _` >>
-  Cases_on `head` >> gvs[]
+    gvs[inst_uses_def, venomInstTheory.MEM_operand_vars_eq_Var] >>
+  simp[compute_operands_def, LET_THM] >>
+  IF_CASES_TAC >- simp[get_non_label_operands_def, MEM_FILTER] >>
+  IF_CASES_TAC
+  >- (qpat_x_assum `codegen_ready_inst inst` mp_tac >>
+      simp[codegen_ready_inst_def] >>
+      Cases_on `inst.inst_operands` >> gvs[] >>
+      rename1 `MEM (Var v) (head::_)` >> Cases_on `head` >> gvs[]) >>
+  IF_CASES_TAC >> gvs[MEM_python_stack_operands]
 QED
 
 Theorem regional_body_upper_input_support:
@@ -411,10 +415,14 @@ Theorem regional_body_upper_input_support:
      MEM op (compute_operands inst))) ps.ps_stack
 Proof
   strip_tac >>
-  `wf_function fn /\ codegen_ready_inst inst` by
-    (gvs[codegen_ready_fn_def, EVERY_MEM] >> metis_tac[EL_MEM, lookup_block_mem]) >>
-  gvs[EVERY_MEM] >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >> gvs[] >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_mem] >>
+  `MEM inst bb.bb_instructions` by metis_tac[EL_MEM] >>
+  `wf_function fn /\ inst_wf inst /\ codegen_ready_inst inst` by
+    (fs[codegen_ready_fn_def, fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+  `inst.inst_opcode = INITIAL_FMP ==> !w. ~MEM (Var w) inst.inst_operands` by
+    (strip_tac >> fs[inst_wf_def] >> simp[]) >>
+  fs[EVERY_MEM] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!op. MEM op _ ==> ?v. _` drule >> strip_tac >> gvs[] >>
   rename1 `MEM (Var v) ps.ps_stack` >>
   `~MEM v (EL i bb.bb_instructions).inst_outputs` by
     metis_tac[regional_body_lower_inv_output_roots] >>
@@ -423,8 +431,12 @@ Proof
     (drule live_vars_at_forward_or_used >> simp[LET_THM] >>
      disch_then (qspecl_then [`bb.bb_label`, `bb`, `i`, `SUC i`, `v`] mp_tac) >>
      `!k. i <= k /\ k < SUC i <=> k = i` by decide_tac >>
-     simp[inst_defs_def] >> metis_tac[]) >>
-  metis_tac[regional_ready_use_compute]
+     `SUC i <= LENGTH bb.bb_instructions` by decide_tac >>
+     simp[inst_defs_def] >> strip_tac >- simp[] >>
+     rename1 `MEM v (inst_uses (EL k bb.bb_instructions))` >>
+     `k = i` by decide_tac >> gvs[])
+  >- simp[] >>
+  disj2_tac >> irule regional_ready_use_compute >> simp[]
 QED
 
 Theorem regional_body_upper_resources:

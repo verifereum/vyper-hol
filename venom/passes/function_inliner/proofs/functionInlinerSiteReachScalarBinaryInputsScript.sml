@@ -122,7 +122,7 @@ QED
 
 Resume inl_reach_aligned_scalar_binary_inputs[masked]:
   strip_tac >>
-  `~MEM s.rc_inst.inst_opcode [INVOKE; LT; GT; EQ] /\
+  `~MEM s.rc_inst.inst_opcode [INVOKE; LT; GT; EQ; SETFMP] /\
    ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
    mem_read_ops s.rc_inst = NONE /\ mem_write_ops s.rc_inst = NONE` by
     (gvs[inl_scalar_masked_def] >>

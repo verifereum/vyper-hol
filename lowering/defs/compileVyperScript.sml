@@ -1133,6 +1133,7 @@ Definition stmt_valued_return_def:
   stmt_valued_return (Assign _ _) = F ∧
   stmt_valued_return (AugAssign _ _ _ _) = F ∧
   stmt_valued_return (Append _ _) = F ∧
+  stmt_valued_return (Extend _ _) = F ∧
   stmt_valued_return (AnnAssign _ _ _) = F ∧
   stmts_valued_return [] = F ∧
   stmts_valued_return (st::sts) =
@@ -1671,6 +1672,7 @@ Definition src_calls_stmt_def:
   src_calls_stmt (AugAssign _ tgt _ e) =
     src_calls_target tgt ++ src_calls_expr e ∧
   src_calls_stmt (Append tgt e) = src_calls_target tgt ++ src_calls_expr e ∧
+  src_calls_stmt (Extend tgt e) = src_calls_target tgt ++ src_calls_expr e ∧
   src_calls_stmt (AnnAssign _ _ e) = src_calls_expr e ∧
   src_calls_stmt _ = [] ∧
 

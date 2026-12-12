@@ -59,7 +59,8 @@ Proof
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `!op. MEM op inst.inst_operands ==> op_prov G op = NONE` by
     (rpt strip_tac >> irule ld_scalar_no_provenance >>
      qexistsl_tac [`P`,`inst`,`fn_pv P fn`] >>

@@ -61,7 +61,9 @@ Resume ptr_focus_paired_static_fields[dalloca]:
   drule ptr_structural_trace_ownership >> strip_tac >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`a.po_inst.inst_opcode <> SETFMP` by (CCONTR_TAC >> fs[MEM]) >>
+     irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
      metis_tac[]) >>

@@ -12,6 +12,7 @@ Ancestors
   lowerDloadSafetyRelation lowerDloadSafetyScalarEffects
   lowerDloadOracleCallAssembly o1PassContract venomInst
   venomExecSemantics ptrDiscipline lowerDloadSafetyValues lowerDloadSafetyUpdates
+  lowerDloadSafetyRestore lowerDloadSourceInterface o1SafeUpto
   venomState memLocDefs pointerConfinedDefs finite_map list words venomLayout
 Overload ceil32[local] = “venomLayout$ceil32”
 
@@ -274,10 +275,12 @@ Proof
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `MEM inst (fn_insts fn)` by
     (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
-  `inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
-   inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
-   inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  (Cases_on `inst.inst_opcode = SETFMP`
+   >- (`ptr_discipline_upto lo (SUC (LENGTH vs0.vs_gas_readings)) C vs0` by
+         metis_tac[ptr_discipline_upto_whole] >>
+       mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
+         ld_sync_restore_effect_at) >> ld_effect_tac)) >>
+  drule_all ld_fn_ptr_excluded_opcodes >> simp[MEM] >> strip_tac >>
   (Cases_on `inst.inst_opcode = DALLOCA`
    >- (mp_tac ld_sync_dalloca_effect >> ld_effect_tac)) >>
   (Cases_on `MEM inst.inst_opcode

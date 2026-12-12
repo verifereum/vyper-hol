@@ -4,7 +4,7 @@ Ancestors
   runtimeLabelPrimitives runtimeLabelInvariant context compileEnv emitHelper
   loweringShapeDefs venomInst list finite_map stmtLowering
 
-Theorem rb_compile_word_copy_loop_base_for[local]:
+Theorem rb_compile_word_copy_loop_base_for:
   (rb_operand_ok_for source_checks) src /\ (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) count_op /\
   (case imm of NONE => T | SOME region => (rb_operand_ok_for source_checks) region) ==>
   (rb_step_for source_checks) (K T)
@@ -427,7 +427,10 @@ QED
 
 Resume rb_slots_for[elements]:
   rpt gen_tac >> strip_tac >> strip_tac >>
-  rewrite_tac[Once compile_store_slots_def] >> simp[LET_THM] >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY, pairTheory.FST] >>
+  rewrite_tac[GSYM comp_ignore_bind_def] >>
   ntac 3 (irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> disch_tac) >>
   irule rb_bind_fresh_var_for >> BETA_TAC >> gen_tac >>
   ntac 2 (irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> (conj_tac >- simp[rb_emit_inst_for])) >>
@@ -443,7 +446,8 @@ Resume rb_slots_for[elements]:
   irule rb_bind_emit_op_for >> BETA_TAC >>
   (reverse conj_tac >- simp[]) >> gen_tac >> disch_tac >>
   ntac 2 (irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> (conj_tac >- simp[rb_emit_inst_for])) >>
-  irule rb_bind_new_block_for >> BETA_TAC >> simp[rb_step_return_for]
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+  simp[rb_new_block_for, rb_step_return_for]
 QED
 
 Resume rb_slots_for[dispatch]:

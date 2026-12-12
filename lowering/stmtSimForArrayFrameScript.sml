@@ -6,7 +6,7 @@ Ancestors
   supportedStmts vyperPlaceFrames supportedExprs vyperInterpreter vyperCallOutcomeFrame
   vyperStatePreservation supportedExprForms supportedExprTraverse
   vyperEvalExprPreservesScopesDom vyperPlaceResultTyping vyperTypeSystem vyperTypeEnvExtension vyperTypeArgFits vyperCreate vyperCreateFrame
-  vyperLocalAccessFrame supportedTraverseFalse
+  vyperLocalAccessFrame supportedTraverseFalse vyperSubscriptOverlap
 
 (* select_result, extend_place and lookup_global record a storage
    observation, so their end state is the start state with a longer
@@ -250,14 +250,14 @@ Proof
   measureInduct_on `base_assignment_target_size target` >>
   Cases_on `target` >> rpt strip_tac
   >~ [`eval_base_place _ (NameTarget _) _ = _`]
-  >- gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
          type_check_def, assert_def, return_def, raise_def, AllCaseEqs(),
          place_access_def]
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget nsid) es = _` >>
-      PairCases_on `nsid` >> gvs[Once evaluate_def] >>
+      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
       metis_tac[lookup_global_not_memory]) >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
   drule extend_place_memory_origin >> strip_tac >> gvs[] >>
   rename1 `eval_base_place cx inner _ = _` >>
   first_x_assum (qspec_then `inner` mp_tac) >> simp[] >>
@@ -270,9 +270,10 @@ Theorem eval_target_place_memory_root:
     FST (place_access target []) = NameTarget root
 Proof
   rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, get_place_def, return_def,
+  gvs[Once eval_target_place_eq, bind_def, get_place_def, return_def,
       raise_def, AllCaseEqs()] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  rename1 `get_place pv _ = _` >> Cases_on `pv` >>
+  gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_memory_root]
 QED
 
@@ -379,7 +380,22 @@ Proof
   imp_res_tac acquire_nonreentrant_lock_scopes >> gvs[]
 QED
 
-Theorem eval_observation_frame_pred[local]:
+Theorem eval_target_reference_frame_iff[local]:
+  (!s r t. eval_base_place cx bt s = (r,t) ==> P s t) <=>
+  (!s r t. eval_target_reference cx bt s = (r,t) ==> P s t)
+Proof
+  eq_tac >> rpt strip_tac
+  >- (first_x_assum
+        (qspecl_then [`s`, `FST (eval_base_place cx bt s)`,
+                       `SND (eval_base_place cx bt s)`] mp_tac) >>
+      simp[] >> metis_tac[cj 3 eval_base_place_reference_bridge, pairTheory.SND]) >>
+  first_x_assum
+    (qspecl_then [`s`, `FST (eval_target_reference cx bt s)`,
+                   `SND (eval_target_reference cx bt s)`] mp_tac) >>
+  simp[] >> metis_tac[cj 3 eval_base_place_reference_bridge, pairTheory.SND]
+QED
+
+Theorem eval_observation_frame_reference_pred[local]:
   !(obs:evaluation_context -> evaluation_state -> 'a) ok P.
   (!c s t. s.scopes = t.scopes /\ s.immutables = t.immutables ==>
      obs c s = obs c t) /\
@@ -397,7 +413,7 @@ Theorem eval_observation_frame_pred[local]:
   (!cx es. EVERY (expr_writes_ok ok) es /\ ~supported_exprs_exists P es ==>
     !st res st'. eval_exprs cx es st = (res,st') ==> obs cx st' = obs cx st) /\
   (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
-    !st res st'. eval_base_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
+    !st res st'. eval_target_reference cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
   (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
     !st res st'. eval_target_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
   (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
@@ -422,7 +438,6 @@ Proof
   >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`] >- suspend "IfExp"
   >~ [`eval_expr _ (TopLevelName _ _) _ = _`] >- suspend "TopLevelName"
   >~ [`eval_expr _ (StructLit _ _ _) _ = _`] >- suspend "StructLit"
-  >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`] >- suspend "TopLevelNameTarget"
   >>
   (qpat_x_assum `_ \/ !e. _` kall_tac >>
    qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
@@ -433,6 +448,8 @@ Proof
    rpt strip_tac >>
    gvs[expr_writes_ok_def, supported_expr_exists_def, SF ETA_ss,
        type_check_def, assert_def, return_def, raise_def] >>
+   TRY (rename1 `eval_target_reference cx bt st = (INL pair,mid)` >>
+        PairCases_on `pair` >> gvs[bind_def, return_def, AllCaseEqs()]) >>
    imp_res_tac read_result_state >> imp_res_tac select_result_state >>
    imp_res_tac lookup_flag_mem_state >> imp_res_tac lift_option_type_state >>
    imp_res_tac lift_sum_state >> imp_res_tac lift_option_state >>
@@ -444,25 +461,22 @@ Proof
    gvs[get_accounts_def, COND_RATOR, update_accounts_def,
        update_pending_deletions_def, bind_def, ignore_bind_def,
        return_def, AllCaseEqs()] >>
-   imp_res_tac read_result_state >> trace_scopes_tac >>
-   res_tac >> gvs[] >> metis_tac[])
+   imp_res_tac read_result_state >> imp_res_tac lookup_global_state >> trace_scopes_tac >>
+   res_tac >> gvs[] >>
+   rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` imp_res_tac) >>
+   rpt (qpat_x_assum `!s r t. eval_target_reference _ _ _ = _ ==> _` imp_res_tac) >>
+   gvs[] >> metis_tac[])
 QED
 
-Resume eval_observation_frame_pred[TopLevelName]:
+Resume eval_observation_frame_reference_pred[TopLevelName]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `TopLevelName _ nsid` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def] >> imp_res_tac lookup_global_state >> trace_scopes_tac
+  gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
+  imp_res_tac lookup_global_state >> trace_scopes_tac
 QED
 
-Resume eval_observation_frame_pred[TopLevelNameTarget]:
-  qpat_x_assum `_ \/ !e. _` kall_tac >>
-  qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
-  rename1 `TopLevelNameTarget nsid` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def] >> imp_res_tac lookup_global_state >> trace_scopes_tac
-QED
-
-Resume eval_observation_frame_pred[StructLit]:
+Resume eval_observation_frame_reference_pred[StructLit]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   gvs[expr_writes_ok_def, supported_expr_exists_def, SF ETA_ss,
@@ -472,7 +486,7 @@ Resume eval_observation_frame_pred[StructLit]:
   res_tac >> gvs[]
 QED
 
-Resume eval_observation_frame_pred[IfExp]:
+Resume eval_observation_frame_reference_pred[IfExp]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
@@ -482,14 +496,14 @@ Resume eval_observation_frame_pred[IfExp]:
   gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
 QED
 
-Resume eval_observation_frame_pred[Pop]:
+Resume eval_observation_frame_reference_pred[Pop]:
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   gvs[expr_writes_ok_def, supported_expr_exists_def] >>
   res_tac >> metis_tac[]
 QED
 
-Resume eval_observation_frame_pred[IntCall]:
+Resume eval_observation_frame_reference_pred[IntCall]:
   qpat_x_assum `(!c s t. _) \/ _` strip_assume_tac
   >- (drule intcall_scopes_after_args >> strip_tac >>
       gvs[expr_writes_ok_def, supported_expr_exists_def, SF ETA_ss,
@@ -499,7 +513,7 @@ Resume eval_observation_frame_pred[IntCall]:
   metis_tac[expr_internal_call_root_def]
 QED
 
-Resume eval_observation_frame_pred[ExtCall]:
+Resume eval_observation_frame_reference_pred[ExtCall]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
@@ -525,7 +539,7 @@ Resume eval_observation_frame_pred[ExtCall]:
   gvs[] >> res_tac >> gvs[]
 QED
 
-Resume eval_observation_frame_pred[Create]:
+Resume eval_observation_frame_reference_pred[Create]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `CreateTarget kind has_salt rof _` >>
@@ -548,7 +562,7 @@ Resume eval_observation_frame_pred[Create]:
   gvs[] >> res_tac >> gvs[]
 QED
 
-Resume eval_observation_frame_pred[Builtin]:
+Resume eval_observation_frame_reference_pred[Builtin]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `Builtin _ bt es` >>
@@ -575,7 +589,37 @@ Resume eval_observation_frame_pred[Builtin]:
   imp_res_tac lift_sum_state >> gvs[] >> res_tac >> gvs[] >> metis_tac[]
 QED
 
-Finalise eval_observation_frame_pred[local]
+Finalise eval_observation_frame_reference_pred[local]
+
+Theorem eval_observation_frame_pred[local]:
+  !(obs:evaluation_context -> evaluation_state -> 'a) ok P.
+  (!c s t. s.scopes = t.scopes /\ s.immutables = t.immutables ==>
+     obs c s = obs c t) /\
+  ((!c s t. s.scopes = t.scopes ==> obs c s = obs c t) \/
+   (!e. expr_internal_call_root e ==> P e)) /\
+  (!c tgt s p s' res t. ok tgt /\ eval_target_place c tgt s = (INL p,s') /\
+     pop_place c p s' = (res,t) ==> obs c t = obs c s') ==>
+  (!(cx:evaluation_context) (s:stmt). T) /\
+  (!(cx:evaluation_context) (ss:stmt list). T) /\
+  (!(cx:evaluation_context) (it:iterator). T) /\
+  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
+  (!cx e. expr_writes_ok ok e /\ ~supported_expr_exists P e ==>
+    !st res st'. eval_expr cx e st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx es. EVERY (expr_writes_ok ok) es /\ ~supported_exprs_exists P es ==>
+    !st res st'. eval_exprs cx es st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
+    !st res st'. eval_base_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
+    !st res st'. eval_target_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+Proof
+  rpt gen_tac >>
+  disch_then (mp_tac o MATCH_MP
+    (Q.SPECL [`obs`, `ok`, `P`] eval_observation_frame_reference_pred)) >>
+  simp[GSYM eval_target_reference_frame_iff]
+QED
 
 (* An observation of the state that reads only the scopes and the immutables
    is kept by evaluating an expression or a target whose pops go only
@@ -618,7 +662,7 @@ Proof
   strip_tac >> rpt conj_tac >> rpt strip_tac >> metis_tac[]
 QED
 
-Theorem eval_name_projection_mutual:
+Theorem eval_name_projection_reference_mutual[local]:
   !name.
   (!(cx:evaluation_context) (s:stmt). T) /\
   (!(cx:evaluation_context) (ss:stmt list). T) /\
@@ -632,7 +676,7 @@ Theorem eval_name_projection_mutual:
     !st res st'. eval_exprs cx es st = (res,st') ==>
       MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
   (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
-    !st res st'. eval_base_place cx bt st = (res,st') ==>
+    !st res st'. eval_target_reference cx bt st = (res,st') ==>
       MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
   (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
     !st res st'. eval_target_place cx bt st = (res,st') ==>
@@ -650,7 +694,6 @@ Proof
   >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`] >- suspend "IfExp"
   >~ [`eval_expr _ (TopLevelName _ _) _ = _`] >- suspend "TopLevelName"
   >~ [`eval_expr _ (StructLit _ _ _) _ = _`] >- suspend "StructLit"
-  >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`] >- suspend "TopLevelNameTarget"
   >>
   (qpat_x_assum `_ _ _ st = (res,st')` mp_tac >>
    simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
@@ -658,6 +701,8 @@ Proof
         check_def] >>
    rpt strip_tac >>
    gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def, return_def, raise_def] >>
+   TRY (rename1 `eval_target_reference cx bt st = (INL pair,mid)` >>
+        PairCases_on `pair` >> gvs[bind_def, return_def, AllCaseEqs()]) >>
    imp_res_tac read_result_state >> imp_res_tac select_result_state >>
    imp_res_tac lookup_flag_mem_scopes >> imp_res_tac lift_option_type_state >>
    imp_res_tac lift_sum_state >> imp_res_tac lift_option_state >>
@@ -668,34 +713,33 @@ Proof
    imp_res_tac get_accounts_scopes >>
    gvs[COND_RATOR, update_accounts_def, update_pending_deletions_def,
        bind_def, ignore_bind_def, return_def, AllCaseEqs()] >>
-   imp_res_tac read_result_state >> trace_scopes_tac >>
-   res_tac >> gvs[] >> metis_tac[])
+   imp_res_tac read_result_state >> imp_res_tac lookup_global_state >> trace_scopes_tac >>
+   res_tac >> gvs[] >>
+   rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` imp_res_tac) >>
+   rpt (qpat_x_assum `!s r t. eval_target_reference _ _ _ = _ ==> _` imp_res_tac) >>
+   gvs[] >> metis_tac[])
 QED
 
-Resume eval_name_projection_mutual[TopLevelName]:
+Resume eval_name_projection_reference_mutual[TopLevelName]:
   rename1 `TopLevelName _ nsid` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def] >> imp_res_tac lookup_global_scopes >> simp[]
+  gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
+  imp_res_tac lookup_global_scopes >> simp[]
 QED
 
-Resume eval_name_projection_mutual[TopLevelNameTarget]:
-  rename1 `TopLevelNameTarget nsid` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def] >> imp_res_tac lookup_global_scopes >> simp[]
-QED
-
-Resume eval_name_projection_mutual[StructLit]:
+Resume eval_name_projection_reference_mutual[StructLit]:
   rename1 `StructLit _ nsid _` >> PairCases_on `nsid` >>
   gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def,
       expr_writes_ok_def, SF ETA_ss] >> res_tac >> gvs[]
 QED
 
-Resume eval_name_projection_mutual[IfExp]:
+Resume eval_name_projection_reference_mutual[IfExp]:
   gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
       return_def, raise_def, expr_writes_ok_def, SF ETA_ss] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
   gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
 QED
 
-Resume eval_name_projection_mutual[Pop]:
+Resume eval_name_projection_reference_mutual[Pop]:
   rename1 `Pop _ tgt` >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
@@ -708,7 +752,7 @@ Resume eval_name_projection_mutual[Pop]:
   drule_all pop_place_name_projection >> simp[]
 QED
 
-Resume eval_name_projection_mutual[IntCall]:
+Resume eval_name_projection_reference_mutual[IntCall]:
   drule intcall_scopes_after_args >> strip_tac >> gvs[] >>
   gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def,
       lift_option_type_def, return_def, raise_def,
@@ -716,7 +760,7 @@ Resume eval_name_projection_mutual[IntCall]:
   res_tac >> gvs[]
 QED
 
-Resume eval_name_projection_mutual[ExtCall]:
+Resume eval_name_projection_reference_mutual[ExtCall]:
   rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
   `!n m. EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (TAKE n es) /\
          EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (DROP n es) /\
@@ -731,7 +775,7 @@ Resume eval_name_projection_mutual[ExtCall]:
   gvs[] >> res_tac >> gvs[]
 QED
 
-Resume eval_name_projection_mutual[Create]:
+Resume eval_name_projection_reference_mutual[Create]:
   rename1 `CreateTarget kind has_salt rof _` >>
   `EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name))
      (create_operand_order kind has_salt es)` by
@@ -751,7 +795,7 @@ Resume eval_name_projection_mutual[Create]:
   gvs[] >> res_tac >> gvs[]
 QED
 
-Resume eval_name_projection_mutual[Builtin]:
+Resume eval_name_projection_reference_mutual[Builtin]:
   rename1 `Builtin _ bt es` >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   Cases_on `bt = Len` >>
@@ -775,7 +819,33 @@ Resume eval_name_projection_mutual[Builtin]:
   imp_res_tac lift_sum_state >> gvs[] >> res_tac >> gvs[] >> metis_tac[]
 QED
 
-Finalise eval_name_projection_mutual
+Finalise eval_name_projection_reference_mutual[local]
+
+Theorem eval_name_projection_mutual:
+  !name.
+  (!(cx:evaluation_context) (s:stmt). T) /\
+  (!(cx:evaluation_context) (ss:stmt list). T) /\
+  (!(cx:evaluation_context) (it:iterator). T) /\
+  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
+  (!cx e. expr_writes_ok (\w. FST (place_access w []) <> NameTarget name) e ==>
+    !st res st'. eval_expr cx e st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx es. EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) es ==>
+    !st res st'. eval_exprs cx es st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
+    !st res st'. eval_base_place cx bt st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
+    !st res st'. eval_target_place cx bt st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+Proof
+  rpt gen_tac >> qspecl_then [`name`] mp_tac eval_name_projection_reference_mutual >>
+  simp[GSYM eval_target_reference_frame_iff]
+QED
 
 Theorem supported_target_eval_scopes:
   !target tops bindings pt cx es res es'.
@@ -786,16 +856,16 @@ Proof
   measureInduct_on `base_assignment_target_size target` >>
   Cases_on `target` >> rpt strip_tac
   >~ [`eval_base_place _ (NameTarget _) _ = _`]
-  >- gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- gvs[Once eval_base_place_eqs, bind_def, ignore_bind_def, get_scopes_def,
          type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget nsid) es = _` >>
-      PairCases_on `nsid` >> gvs[Once evaluate_def] >>
+      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs] >>
       metis_tac[lookup_global_scopes]) >>
   gvs[supportedTargetsTheory.supported_target_info_def,
       supported_expr_exists_def,
       AllCaseEqs()] >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, bind_def, AllCaseEqs(), raise_def] >>
   imp_res_tac extend_place_state >> imp_res_tac read_result_state >> gvs[] >>
   trace_scopes_tac >>
   rename1 `supported_target_info tops bindings inner = SOME inner_pt` >>
@@ -813,9 +883,9 @@ Theorem supported_target_place_scopes:
     eval_target_place cx target es = (res,es') ==> es'.scopes = es.scopes
 Proof
   rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_target_place_eq, bind_def, AllCaseEqs(), raise_def] >>
   imp_res_tac supported_target_eval_scopes >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
+  imp_res_tac get_place_state >> gvs[]
 QED
 
 Theorem write_guarded_place_projection:
@@ -1308,6 +1378,66 @@ Proof
   metis_tac[projection_length]
 QED
 
+Theorem extend_storage_array_scopes[local]:
+  !vs slot s r t. extend_storage_array cx tr slot tv vs s = (r,t) ==>
+    t.scopes = s.scopes
+Proof
+  Induct >> simp[extend_storage_array_def, return_def] >>
+  rw[extend_storage_array_def, AllCaseEqs()] >>
+  imp_res_tac write_storage_slot_scopes >> gvs[] >> metis_tac[]
+QED
+
+Theorem extend_array_place_name_projection[local]:
+  (!root path. p = MemoryPlace root path ==> root <> name) /\
+  extend_array_place cx p v es = (res,es') ==>
+  MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes
+Proof
+  Cases_on `v` >> simp[extend_array_place_def, raise_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >> simp[extend_array_place_def, raise_def] >>
+  Cases_on `p` >>
+  TRY (rename1 `StoragePlace tr slot tv` >> Cases_on `tv` >>
+       TRY (rename1 `ArrayTV elem bound` >> Cases_on `bound`)) >>
+  rw[extend_array_place_def, ignore_bind_def, bind_def, check_def, assert_def,
+     return_def, raise_def, COND_RATOR, vyperValueTheory.type_value_CASE_rator, vyperValueTheory.value_CASE_rator,
+     vyperValueTheory.array_value_CASE_rator, vyperASTTheory.bound_CASE_rator, AllCaseEqs()] >>
+  map_every imp_res_tac
+    [vyperStorageBackendTheory.get_storage_backend_scopes, extend_storage_array_scopes,
+     write_storage_slot_scopes, read_place_state, place_type_value_state] >>
+  trace_scopes_tac >> gvs[] >>
+  drule_at (Pat `write_place _ _ _ _ = _`) write_guarded_place_projection >> simp[]
+QED
+
+Theorem array_update_projection_frame[local]:
+  !is_extend cx bt rhs name es res es'.
+    FST (place_access bt []) <> NameTarget name /\
+    target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt /\
+    (!s r t. eval_expr cx rhs s = (r,t) ==>
+      MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes) /\
+    eval_stmt cx (if is_extend then Extend bt rhs else Append bt rhs) es = (res,es') ==>
+    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes
+Proof
+  Cases >> rpt gen_tac >> strip_tac >>
+  Cases_on `target_argument_rechecks cx bt rhs` >>
+  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+  simp[Once evaluate_def, bind_def, ignore_bind_def, return_def,
+       AllCaseEqs(), pairTheory.EXISTS_PROD] >> strip_tac >>
+  imp_res_tac (cj 7 eval_name_projection_reference_mutual) >>
+  imp_res_tac get_place_state >> imp_res_tac read_result_state >>
+  TRY (qpat_assum `recheck_target_indices _ _ _ = _`
+     (assume_tac o AP_TERM ``\p:(unit + vyperState$exception) # evaluation_state. SND p``) >> fs[vyperEvalFrameTheory.recheck_target_indices_state]) >>
+  rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` imp_res_tac) >>
+  gvs[] >>
+  rename1 `get_place pv mid = (INL dest,mid)` >>
+  `eval_target_place cx bt es = (INL dest,mid)` by
+    (simp[Once eval_target_place_eq, bind_def] >>
+     `eval_base_place cx bt es = (INL pv,mid)` by
+       metis_tac[cj 1 eval_base_place_reference_bridge] >> simp[]) >>
+  `!root path. dest = MemoryPlace root path ==> root <> name` by
+    (rpt strip_tac >> gvs[] >> metis_tac[eval_target_place_memory_root]) >>
+  imp_res_tac append_place_name_projection >>
+  imp_res_tac extend_array_place_name_projection >> gvs[]
+QED
+
 Theorem append_projection_frame:
   !cx bt rhs name es res es'.
     FST (place_access bt []) <> NameTarget name /\
@@ -1319,17 +1449,7 @@ Theorem append_projection_frame:
     LENGTH es'.scopes = LENGTH es.scopes
 Proof
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac read_result_state >>
-  imp_res_tac (cj 8 eval_name_projection_mutual) >>
-  gvs[IgnAsm `!s r t. _`] >> res_tac
-  >~ [`append_place _ _ _ _ = _`]
-  >- (rename1 `append_place cx dest value mid = (res,es')` >>
-      `!root path. dest = MemoryPlace root path ==> root <> name` by
-        (rpt strip_tac >> gvs[] >> metis_tac[eval_target_place_memory_root]) >>
-      drule_all append_place_name_projection >> strip_tac >>
-      metis_tac[projection_length]) >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` array_update_projection_frame)) >>
   metis_tac[projection_length]
 QED
 
@@ -1353,6 +1473,17 @@ Proof
   gvs[return_def] >>
   imp_res_tac typed_expr_name_projection >> gvs[]
 QED
+
+fun typed_array_update_projection stmt =
+  rename1 stmt >>
+  gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
+  `FST (place_access bt []) <> NameTarget name` by
+    (drule_all typed_guarded_array_target_root >> simp[]) >>
+  `target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt` by
+    (drule writes_ok_typed_root >> strip_tac >> first_x_assum irule >> simp[]) >>
+  `!s r t. eval_expr cx rhs s = (r,t) ==>
+     MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes` by
+    (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]);
 
 Theorem typed_projection_frames_mutual:
   (!env ret_ty stmt env' name elem bound cx es res es'.
@@ -1393,6 +1524,7 @@ Proof
   >~ [`eval_stmt _ (Log _ _) _ = _`] >- suspend "log"
   >~ [`eval_stmt _ (AnnAssign _ _ _) _ = _`] >- suspend "annassign"
   >~ [`eval_stmt _ (Append _ _) _ = _`] >- suspend "append"
+  >~ [`eval_stmt _ (Extend _ _) _ = _`] >- suspend "extend"
   >~ [`eval_stmt _ (Assign _ _) _ = _`] >- suspend "assign"
   >~ [`eval_stmt _ (AugAssign _ _ _ _) _ = _`] >- suspend "augassign"
   >~ [`eval_stmt _ (If _ _ _) _ = _`] >- suspend "if"
@@ -1518,16 +1650,14 @@ Resume typed_projection_frames_mutual[annassign]:
 QED
 
 Resume typed_projection_frames_mutual[append]:
-  rename1 `eval_stmt cx (Append bt rhs) es = (res,es')` >>
-  gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
-  `FST (place_access bt []) <> NameTarget name` by
-    (drule_all typed_guarded_array_target_root >> simp[]) >>
-  `target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt` by
-    (drule writes_ok_typed_root >> strip_tac >> first_x_assum irule >> simp[]) >>
-  `!s r t. eval_expr cx rhs s = (r,t) ==>
-     MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes` by
-    (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
+  typed_array_update_projection `eval_stmt cx (Append bt rhs) es = (res,es')` >>
   drule_all append_projection_frame >> simp[]
+QED
+
+Resume typed_projection_frames_mutual[extend]:
+  typed_array_update_projection `eval_stmt cx (Extend bt rhs) es = (res,es')` >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` array_update_projection_frame)) >>
+  metis_tac[projection_length]
 QED
 
 Resume typed_projection_frames_mutual[assign]:

@@ -100,3 +100,35 @@ Proof
   mp_tac (SRULE [state_rel_frame_result] append_place_trace) >>
   disch_then drule >> simp[]
 QED
+
+Theorem extend_storage_array_trace[local]:
+  !cx tr slot tv vs. state_rel_frame (\s t. t.storage_trace = s.storage_trace)
+    (extend_storage_array cx tr slot tv vs)
+Proof
+  Induct_on `vs` >>
+  simp[state_rel_frame_result, extend_storage_array_def, return_def, AllCaseEqs()] >>
+  rpt strip_tac >>
+  imp_res_tac (REWRITE_RULE [state_rel_frame_result] write_storage_trace) >>
+  gvs[] >>
+  qpat_x_assum `!cx tr slot tv. state_rel_frame _ _`
+    (mp_tac o REWRITE_RULE [state_rel_frame_result]) >>
+  disch_then (drule_then assume_tac) >> fs[]
+QED
+
+Theorem extend_array_place_trace[local]:
+  state_rel_frame (\s t. t.storage_trace = s.storage_trace) (extend_array_place cx p v)
+Proof
+  map_every qid_spec_tac [`v`, `p`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  rpt (FIRST [MATCH_ACCEPT_TAC extend_storage_array_trace,
+              MATCH_ACCEPT_TAC write_storage_trace,
+              MATCH_ACCEPT_TAC write_place_trace,
+              TRACE_STEP, BasicProvers.TOP_CASE_TAC])
+QED
+
+Theorem extend_array_place_trace_unchanged:
+  extend_array_place cx p v st = (res,st') ==> st'.storage_trace = st.storage_trace
+Proof
+  metis_tac[REWRITE_RULE [state_rel_frame_result] extend_array_place_trace]
+QED

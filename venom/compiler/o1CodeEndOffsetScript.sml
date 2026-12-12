@@ -19,9 +19,7 @@ Theorem o1_pipeline_code_end_offset_ok:
     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                ~MEM (Label "code_end") inst.inst_operands) /\
     LENGTH vs_out.vs_data_section < dimword (:256) DIV 2 /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -39,7 +37,7 @@ Theorem o1_pipeline_code_end_offset_ok:
 Proof
   rpt strip_tac >>
   `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> fs[]) >>
-  `EVERY pre_fmp_ops unit.cu_context.ctx_functions` by
+  `EVERY pre_fmp_syntax_ok unit.cu_context.ctx_functions` by
     (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY no_raw_fmp_ops unit.cu_context.ctx_functions /\
    ~ctx_has_dalloca unit.cu_context` by
@@ -76,8 +74,6 @@ Proof
   disch_then (qspec_then `fmp` (qx_choose_then `vi` strip_assume_tac)) >>
   qexists_tac `vi` >> simp[] >> strip_tac >>
   `o1_run_state_ok vi` by metis_tac[raw_variant_run_state_ok] >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out` by
-    simp[fmp_variant_room_def] >>
   `o1_pre_walk_inv D unit.cu_context vi` by metis_tac[] >>
   `ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
      unit.cu_context out.po_unit.cu_context vi vs_out /\

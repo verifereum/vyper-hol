@@ -40,7 +40,11 @@ Proof
      irule simplify_cfg_fn_no_reserved_operand >>
      simp[reserved_label_def] >> qexistsl [`unit.cu_context`, `src`] >>
      gvs[o1_ctx_shape_def, o1_source_unit_ok_def, unit_defs_reach_uses_def,
-         EVERY_MEM, raw_opcode_ok_def, reserved_label_def] >> metis_tac[]) >>
+         EVERY_MEM, reserved_label_def] >>
+     conj_tac >- metis_tac[] >>
+     rpt strip_tac >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
   reverse conj_tac >- metis_tac[] >>
   irule label_flow_own_ok_from_code_end_use >> conj_tac
   >- metis_tac[code_end_var_absent] >>

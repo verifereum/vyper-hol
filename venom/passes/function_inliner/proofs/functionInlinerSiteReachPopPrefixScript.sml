@@ -25,7 +25,7 @@ Proof
   drule step_inst_intret_opcodes >> strip_tac >>
   `s.rc_inst.inst_opcode = t.rc_inst.inst_opcode` by
     (drule_all inl_reach_aligned_operands >> simp[LET_THM] >> strip_tac >> fs[MEM]) >>
-  `t.rc_inst.inst_opcode = RET` by (fs[pre_fmp_opcode_def] >> (metisTools.METIS_TAC [])) >>
+  `t.rc_inst.inst_opcode = RET` by (fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> (metisTools.METIS_TAC [])) >>
   `w.rw_coframes = []` by
     (CCONTR_TAC >>
      `MEM s.rc_inst.inst_opcode [RET;RETFMP]` by simp[] >>

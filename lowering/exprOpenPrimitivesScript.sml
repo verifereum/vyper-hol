@@ -213,7 +213,6 @@ Proof
   simp[compile_bytelike_literal_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
-  irule compile_store_byte_chunks_open >> goal_assum (drule_at Any) >>
   drule emit_void_terminated >> simp[is_terminator_def]
 QED
 

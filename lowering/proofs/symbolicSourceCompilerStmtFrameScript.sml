@@ -2,7 +2,8 @@ Theory symbolicSourceCompilerStmtFrame
 Ancestors
   moduleLowering
   symbolicSourceCompilerFrame symbolicSourceCompilerExprFrame
-  symbolicSourceCompilerCallFrame stmtLowering compileEnv context
+  symbolicSourceCompilerCallFrame symbolicSourceCompilerAddressFrame
+  symbolicSourceCompilerCopyFrame stmtLowering compileEnv context
 Libs symbolicSourceCompilerFrameLib
 
 open symbolicSourceCompilerFrameLib
@@ -98,6 +99,104 @@ Proof
   rename1 `SOME binding` >> Cases_on `binding` >> simp[]
 QED
 
+Theorem symbolic_frame_slot_loops[local]:
+  (!op args. symbolic_frame R (emit_op op args)) /\
+  (!op args outs. symbolic_frame R (emit_inst op args outs)) /\
+  (!name. symbolic_frame R (fresh_label name)) /\
+  symbolic_frame R fresh_var /\
+  (!name. symbolic_frame R (new_block name)) ==>
+  (!name count. symbolic_frame R (begin_slot_loop name count)) /\
+  (!loop. symbolic_frame R (end_slot_loop loop))
+Proof
+  strip_tac >> conj_tac
+  >- (rpt gen_tac >> simp[begin_slot_loop_def] >> frame_tac) >>
+  gen_tac >> rename1 `end_slot_loop slot_loop` >> PairCases_on `slot_loop` >>
+  simp[end_slot_loop_def] >> frame_tac
+QED
+
+Theorem symbolic_frame_empty_slots[local]:
+  (!op args. symbolic_frame R (emit_op op args)) /\
+  (!op args. symbolic_frame R (emit_void op args)) /\
+  (!name count. symbolic_frame R (begin_slot_loop name count)) /\
+  (!loop. symbolic_frame R (end_slot_loop loop)) ==>
+  (!c dst ty op. symbolic_frame R (compile_store_empty_slots c dst ty op)) /\
+  (!c dst tys off op. symbolic_frame R (compile_clear_slot_members c dst tys off op))
+Proof
+  strip_tac >>
+  `!n op slot off. symbolic_frame R (clear_slot_words op slot off n)` by
+    (Induct >> simp[clear_slot_words_def, comp_ignore_bind_def]) >>
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >> rpt gen_tac >>
+  rpt strip_tac >> simp[Once compile_store_empty_slots_def, LET_THM] >>
+  rpt (CASE_TAC >> gvs[]) >> frame_tac >>
+  spose_not_then (strip_assume_tac o SIMP_RULE (srw_ss()) [DE_MORGAN_THM]) >>
+  gvs[] >> qpat_x_assum `~symbolic_frame _ _` mp_tac >> simp[] >> frame_tac
+QED
+
+Theorem symbolic_frame_recheck_target[local]:
+  (!op args. symbolic_frame R (emit_op op args)) /\
+  (!op args. symbolic_frame R (emit_void op args)) /\
+  (!ctor imm loc v. symbolic_frame R (compile_ptr_load ctor imm loc v)) ==>
+  !ancestors. symbolic_frame R (compile_recheck_target cenv ancestors)
+Proof
+  strip_tac >> Induct >> simp[exprLoweringTheory.compile_recheck_target_def] >>
+  gen_tac >> PairCases_on `h` >>
+  simp[exprLoweringTheory.compile_recheck_target_def] >> frame_tac
+QED
+
+Theorem symbolic_frame_stage_extend_source[local]:
+  (!op args. symbolic_frame R (emit_op op args)) /\
+  (!op args. symbolic_frame R (emit_void op args)) /\
+  (!name count. symbolic_frame R (begin_slot_loop name count)) /\
+  (!loop. symbolic_frame R (end_slot_loop loop)) /\
+  (!c b t v s. symbolic_frame R (compile_store_memory_typed c b t v s)) ==>
+  symbolic_frame R (stage_extend_source cenv src src_ty elem_ty)
+Proof
+  strip_tac >>
+  Cases_on `src_ty = elem_ty` >>
+  simp[stage_extend_source_def, comp_ignore_bind_def] >>
+  rpt (match_mp_tac symbolic_frame_bind >> conj_tac
+       >- (simp[symbolic_frame_alloc_dynamic, symbolic_frame_copy_dynamic] >> frame_tac) >>
+       gen_tac >> BETA_TAC) >> simp[]
+QED
+
+Theorem symbolic_frame_extend_array[local]:
+  (!op args. symbolic_frame R (emit_op op args)) /\
+  (!op args. symbolic_frame R (emit_void op args)) /\
+  (!c v. symbolic_frame R (unwrap_value c v)) /\
+  (!c src st dt. symbolic_frame R (stage_extend_source c src st dt)) /\
+  (!src dst n sl dl ctor imm.
+    symbolic_frame R (compile_word_copy_loop_base src dst n sl dl ctor imm)) /\
+  (!c src dst ty count trans.
+    symbolic_frame R (compile_copy_elements_to_slots c src dst ty count trans)) ==>
+  symbolic_frame R (compile_extend_array cenv dst loc elem cap src_ty vv)
+Proof
+  strip_tac >> Cases_on `loc` >>
+  simp[compile_extend_array_def, comp_ignore_bind_def, symbolic_frame_ptr_store] >>
+  rpt (match_mp_tac symbolic_frame_bind >> conj_tac
+       >- (simp[symbolic_frame_copy_dynamic] >> frame_tac) >>
+       gen_tac >> BETA_TAC) >>
+  simp[symbolic_frame_ptr_store]
+QED
+
+Theorem symbolic_frame_extend_slot_copy[local]:
+  (!op args. symbolic_frame R (emit_op op args)) /\
+  (!op args. symbolic_frame R (emit_void op args)) /\
+  (!op args outs. symbolic_frame R (emit_inst op args outs)) /\
+  symbolic_frame R fresh_var /\
+  (!name. symbolic_frame R (fresh_label name)) /\
+  (!name. symbolic_frame R (new_block name)) ==>
+  symbolic_frame R (compile_copy_elements_to_slots cenv src dst ty elem_count trans)
+Proof
+  strip_tac >>
+  `!src dst n sl dl ctor imm.
+    symbolic_frame R (compile_word_copy_loop_base src dst n sl dl ctor imm)` by
+    (rpt gen_tac >> irule symbolic_frame_word_copy_base >>
+     simp[symbolic_frame_ptr_store]) >>
+  irule (cj 3 symbolic_frame_store_slots) >>
+  simp[symbolic_frame_storage_copy, symbolic_frame_word_copy] >>
+  simp[compile_bytestring_word_count_def] >> frame_tac
+QED
+
 Theorem symbolic_frame_stmt_cond:
   (!g s t. R g s t ==> block_is_terminated s = block_is_terminated t) /\
   (!op args. symbolic_frame R (emit_op op args)) /\
@@ -145,6 +244,8 @@ Proof
   simp[symbolic_frame_annassign]
   >~ [`compile_stmt _ _ _ (Assign (BaseTarget _) _)`] >- suspend "assign"
   >~ [`compile_stmt _ _ _ (AugAssign _ _ _ _)`] >- suspend "augassign"
+  >~ [`compile_stmt _ _ _ (Append _ _)`] >- suspend "append"
+  >~ [`compile_stmt _ _ _ (Extend _ _)`] >- suspend "extend"
   >~ [`compile_stmt _ _ _ (Log _ _)`] >- suspend "log"
   >~ [`compile_stmt _ _ _ (Return NONE)`] >- suspend "return_none"
   >~ [`compile_stmt _ _ _ (Return (SOME _))`] >- suspend "return_some"
@@ -157,9 +258,52 @@ Proof
 QED
 
 Resume symbolic_frame_stmt_cond[assign]:
-  simp[Once compile_stmt_def, comp_ignore_bind_def] >> disj2_tac >>
-  rpt (BETA_TAC >> match_mp_tac symbolic_frame_bind >> conj_tac >- simp[] >> gen_tac) >> simp[] >>
-  BasicProvers.TOP_CASE_TAC >> simp[]
+  simp[Once compile_stmt_def, comp_ignore_bind_def] >> IF_CASES_TAC >> simp[]
+  >- (`!c dst t op. symbolic_frame R (compile_store_empty_slots c dst t op)` by
+        (rpt gen_tac >> irule (cj 1 symbolic_frame_empty_slots) >>
+         simp[symbolic_frame_slot_loops]) >>
+      match_mp_tac symbolic_frame_bind >> simp[] >>
+      gen_tac >> PairCases_on `x` >> simp[]) >>
+  rpt (BETA_TAC >> match_mp_tac symbolic_frame_bind >> conj_tac >- simp[] >> gen_tac) >>
+  simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Resume symbolic_frame_stmt_cond[append]:
+  simp[Once compile_stmt_def, comp_ignore_bind_def] >>
+  match_mp_tac symbolic_frame_bind >> conj_tac
+  >- (irule symbolic_frame_target_reference >>
+      simp[symbolic_frame_mapping_subscript, symbolic_frame_array_subscript]) >>
+  gen_tac >> PairCases_on `x` >> simp[] >>
+  `!xs. symbolic_frame R (compile_recheck_target cenv xs)` by
+    (irule symbolic_frame_recheck_target >> simp[]) >>
+  frame_tac
+QED
+
+Resume symbolic_frame_stmt_cond[extend]:
+  rename1 `compile_stmt cenv _ _ (Extend target source)` >>
+  simp[Once compile_stmt_def, comp_ignore_bind_def] >>
+  match_mp_tac symbolic_frame_bind >> conj_tac
+  >- (irule symbolic_frame_target_reference >>
+      simp[symbolic_frame_mapping_subscript, symbolic_frame_array_subscript]) >>
+  gen_tac >> PairCases_on `x` >> simp[] >>
+  Cases_on `lowered_value_type cenv source` >> simp[] >>
+  rpt (CASE_TAC >> simp[]) >>
+  `!xs. symbolic_frame R (compile_recheck_target cenv xs)` by
+    (irule symbolic_frame_recheck_target >> simp[]) >>
+  `!c src ty dt. symbolic_frame R (stage_extend_source c src ty dt)` by
+    (rpt gen_tac >> irule symbolic_frame_stage_extend_source >>
+     simp[symbolic_frame_slot_loops]) >>
+  `!c src dst ty count trans.
+    symbolic_frame R (compile_copy_elements_to_slots c src dst ty count trans)` by
+    (rpt gen_tac >> irule symbolic_frame_extend_slot_copy >> simp[]) >>
+  `!src dst n sl dl ctor imm.
+    symbolic_frame R (compile_word_copy_loop_base src dst n sl dl ctor imm)` by
+    (rpt gen_tac >> irule symbolic_frame_word_copy_base >>
+     simp[symbolic_frame_ptr_store]) >>
+  `!dst loc elem cap ty vv.
+    symbolic_frame R (compile_extend_array cenv dst loc elem cap ty vv)` by
+    (rpt gen_tac >> irule symbolic_frame_extend_array >> simp[]) >>
+  frame_tac
 QED
 
 Resume symbolic_frame_stmt_cond[augassign]:

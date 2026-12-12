@@ -5,7 +5,9 @@ Ancestors
 Theorem assign_place_pure_code_parts:
   stmt_env ce lctx ty (Assign (BaseTarget bt) e) sa = (ce',sf) /\
   ~expr_can_mutate ce (target_to_expr bt) /\
-  ~(has_length_word (expr_type e) /\ is_empty_value_expr e) ==>
+  ~(is_empty_value_expr e /\
+    (has_length_word (expr_type e) \/
+     (is_slot_aggregate (expr_type e) /\ target_in_slot_storage ce bt))) ==>
   ce' = ce /\
   ?vv sm tr st op su.
     compile_expr ce (expr_type e) e sa = (vv,sm) /\
@@ -33,13 +35,23 @@ QED
 
 Theorem assign_place_pure_empty_code:
   stmt_env ce lctx ty (Assign (BaseTarget bt) e) sa = (ce',sf) /\
-  has_length_word (expr_type e) /\ is_empty_value_expr e ==>
+  is_empty_value_expr e /\
+  (has_length_word (expr_type e) \/
+   (is_slot_aggregate (expr_type e) /\ target_in_slot_storage ce bt)) ==>
   ce' = ce /\
-  ?tr st. compile_get_target_ptr compile_expr ce bt sa = (tr,st) /\
-    compile_store_at_loc ce.ce_imm_alloca (FST tr) (Lit 0w) (FST (SND tr)) st = ((),sf)
+  ?tr st dty. compile_get_target_ptr compile_expr ce bt sa = (tr,st) /\
+    dty = (case SND (SND tr) of SOME (ValPT t) => t | _ => expr_type e) /\
+    (if has_length_word dty then
+       compile_store_at_loc ce.ce_imm_alloca (FST tr) (Lit 0w) (FST (SND tr)) st
+     else
+       compile_store_empty_slots ce (FST tr) dty
+         (if FST (SND tr) = SOME LocTransient then TSTORE else SSTORE) st) =
+      ((),sf)
 Proof
   strip_tac >> drule stmt_env_assign >> strip_tac >> gvs[] >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_stmt_def, comp_bind_def, comp_return_def] >>
-  Cases_on `compile_get_target_ptr compile_expr ce bt sa` >> simp[]
+  Cases_on `compile_get_target_ptr compile_expr ce bt sa` >>
+  rename1 `compile_get_target_ptr _ _ _ _ = (tr,st)` >>
+  PairCases_on `tr` >> simp[COND_RATOR]
 QED

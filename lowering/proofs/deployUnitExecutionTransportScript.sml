@@ -146,8 +146,12 @@ Proof
   strip_tac >>
   `EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) unit.cu_context.ctx_functions` by
-    (gvs[o1_source_unit_ok_def, ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >>
-     metis_tac[]) >>
+    (rw[EVERY_MEM] >>
+     rename1 `MEM func unit.cu_context.ctx_functions` >>
+     `no_raw_fmp_ops func` by
+       metis_tac[o1PipelineComposeTheory.source_no_raw_fmp_ops] >>
+     fs[no_raw_fmp_ops_def, EVERY_MEM, o1_source_unit_ok_def] >>
+     metis_tac[cj 1 is_raw_fmp_opcode_def, cj 4 is_raw_fmp_opcode_def]) >>
   gvs[deploy_unit_execution_correct_with_def] >>
   qexists_tac `shadow_func` >> simp[]
   >- (disj1_tac >> qexistsl_tac [`H`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`] >>

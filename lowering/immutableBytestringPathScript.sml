@@ -333,6 +333,8 @@ Theorem body_assign_immutable_bytes_loop_header_actual[local]:
     (!k. k < 32*j ==> (w2n b+k IN tn.t_mem <=> w2n a+k IN tn0.t_mem)) /\
     (!i. ~(w2n b <= i /\ i < w2n b+32*j) ==> (i IN tn.t_mem <=> i IN tn0.t_mem)) /\
     tn.t_stor = tn0.t_stor /\ tn.t_trans = tn0.t_trans /\
+    (!k. ~(w2n b <= k /\ k < w2n b+32*j) ==>
+      key_taint tn.t_imm k = key_taint tn0.t_imm k) /\
     ~q.vs_halted /\ q.vs_current_bb = hdr /\ q.vs_inst_idx = 0 ==>
   ?r G1 tn1.
     gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK r,G1,tn1) /\
@@ -359,6 +361,8 @@ Theorem body_assign_immutable_bytes_loop_header_actual[local]:
     (!k. k < 32*j ==> (w2n b+k IN tn1.t_mem <=> w2n a+k IN tn0.t_mem)) /\
     (!i. ~(w2n b <= i /\ i < w2n b+32*j) ==> (i IN tn1.t_mem <=> i IN tn0.t_mem)) /\
     tn1.t_stor = tn0.t_stor /\ tn1.t_trans = tn0.t_trans /\
+    (!k. ~(w2n b <= k /\ k < w2n b+32*j) ==>
+      key_taint tn1.t_imm k = key_taint tn0.t_imm k) /\
     ~r.vs_halted /\ r.vs_inst_idx = 0 /\
     r.vs_current_bb = (if j=n then exit else loop_body)
 Proof
@@ -642,6 +646,7 @@ Theorem body_assign_immutable_bytes_loop_init_actual[local]:
     (!k. k < 32*0 ==> (w2n b+k IN tn1.t_mem <=> w2n a+k IN tn0.t_mem)) /\
     (!i. ~(w2n b <= i /\ i < w2n b+32*0) ==> (i IN tn1.t_mem <=> i IN tn0.t_mem)) /\
     tn1.t_stor = tn0.t_stor /\ tn1.t_trans = tn0.t_trans /\
+    tn1.t_imm = tn0.t_imm /\
     ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0
 Proof
   rpt gen_tac >> strip_tac >>
@@ -879,6 +884,7 @@ Theorem body_assign_immutable_loop_store_segment[local]:
       (case imm of NONE => s | SOME region => update_var tmp a s) /\
     tnf.t_mem = (tn.t_mem DIFF {i | w2n a <= i /\ i < w2n a+32}) UNION
       {w2n a+k | k IN op_taint tn (Var v)} /\
+    tnf.t_imm = key_update tn.t_imm (w2n a) (op_taint tn (Var v)) /\
     tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\
     (!p. (imm = NONE \/ p <> tmp) ==> FLOOKUP Gf p = FLOOKUP G p /\
       op_taint tnf (Var p) = op_taint tn (Var p)) /\
@@ -894,6 +900,57 @@ Proof
   drule_all (BETA_RULE (Q.INST [`P` |-> `\p:string. p <> tmp`] ctor_word_store_seq)) >>
   disch_then (qspecl_then [`id`, `fn`, `PG`, `D`] strip_assume_tac) >>
   qexistsl [`Gf`, `tnf`] >> gvs[ADD_COMM]
+QED
+
+Theorem run_inst_seq_mem_safe_append[local]:
+  (!pre i post u. xs = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+    mem_safe_step 0 ctx i u) /\
+  run_inst_seq xs s = OK t /\
+  (!pre i post u. ys = pre ++ i::post /\ run_inst_seq pre t = OK u ==>
+    mem_safe_step 0 ctx i u) ==>
+  !pre i post u. xs ++ ys = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+    mem_safe_step 0 ctx i u
+Proof
+  rpt strip_tac >>
+  `(?l. xs = pre ++ [i] ++ l /\ post = l ++ ys) \/
+   (?l. pre = xs ++ l /\ ys = l ++ [i] ++ post)` by
+    metis_tac[APPEND_EQ_APPEND_MID, APPEND, APPEND_ASSOC] >>
+  gvs[] >>
+  metis_tac[run_inst_seq_append, APPEND, APPEND_ASSOC]
+QED
+
+Theorem run_inst_seq_mem_ok_mem_safe[local]:
+  EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) code /\
+  run_inst_seq_mem_ok code s ==>
+  !pre i post u. code = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+    mem_safe_step 0 ctx i u
+Proof
+  rpt strip_tac >>
+  qspecl_then [`code`, `s`] mp_tac
+    (Q.INST [`final_inst` |-> `mk_inst 0 ASSIGN [Lit 0w] []`]
+       run_inst_seq_mem_safe_append_last) >>
+  impl_tac
+  >- simp[mem_safe_step_non_invoke, below_frontier_no_ranges,
+          inst_dload_in_section_def, mk_inst_def] >>
+  disch_then (qspecl_then [`pre`, `i`, `post ++ [mk_inst 0 ASSIGN [Lit 0w] []]`,
+                          `u`] mp_tac) >>
+  qpat_assum `code = pre ++ i::post` SUBST1_TAC >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]
+QED
+
+Theorem immutable_copy_mload_mem_safe[local]:
+  lookup_var x s = SOME p /\
+  (w2n p + 32 <= s.vs_alloca_next \/
+   (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= w2n p /\
+    w2n p + 32 <= w2n s.vs_fmp)) ==>
+  mem_safe_step 0 ctx (mk_inst id MLOAD [Var x] [value]) s
+Proof
+  strip_tac >>
+  simp[mem_safe_step_non_invoke, below_frontier_MLOAD,
+       unitTransformDefsTheory.inst_mem_below_frontiers_def,
+       contextCodegenRelTheory.source_memory_read_ranges_def,
+       codegenRelTheory.source_memory_write_ranges_def,
+       inst_dload_in_section_def, mk_inst_def, eval_operand_def]
 QED
 
 Theorem body_assign_immutable_bytes_loop_step_actual[local]:
@@ -914,7 +971,10 @@ Theorem body_assign_immutable_bytes_loop_step_actual[local]:
   n < dimword(:256) /\ lo <= w2n a /\
   w2n a + 32*n < dimword(:256) /\ w2n b + 32*n <= lo /\
   allocas_from lo s0 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
-  (0 < n ==> w2n a + 32*n <= s0.vs_alloca_next) /\
+  (0 < n ==> w2n a + 32*n <= s0.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s0.vs_initial_fmp <= w2n a /\
+     w2n a + 32*n <= w2n s0.vs_fmp)) /\
+  (0 < n ==> lo <= s0.vs_alloca_next) /\
   ALL_DISTINCT [hdr;loop_body;exit] /\
   ALL_DISTINCT ([cv;test;sx;sp;value;dx;dp;nc] ++
     (case imm of NONE => [] | SOME region => [ip])) /\
@@ -976,7 +1036,9 @@ Theorem body_assign_immutable_bytes_loop_step_actual[local]:
        (w2n b + k IN tn.t_mem <=> w2n a + k IN tn0.t_mem)) /\
      (!i. ~(w2n b <= i /\ i < w2n b + 32*j) ==>
        (i IN tn.t_mem <=> i IN tn0.t_mem)) /\
-     tn.t_stor = tn0.t_stor /\ tn.t_trans = tn0.t_trans) /\
+     tn.t_stor = tn0.t_stor /\ tn.t_trans = tn0.t_trans /\
+     (!k. ~(w2n b <= k /\ k < w2n b+32*j) ==>
+       key_taint tn.t_imm k = key_taint tn0.t_imm k)) /\
     ~q.vs_halted /\ q.vs_current_bb=loop_body /\ q.vs_inst_idx=0 ==>
     ?r G1 tn1.
       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK r,G1,tn1) /\
@@ -1007,7 +1069,9 @@ Theorem body_assign_immutable_bytes_loop_step_actual[local]:
          (w2n b + k IN tn1.t_mem <=> w2n a + k IN tn0.t_mem)) /\
        (!i. ~(w2n b <= i /\ i < w2n b + 32*(j+1)) ==>
          (i IN tn1.t_mem <=> i IN tn0.t_mem)) /\
-       tn1.t_stor = tn0.t_stor /\ tn1.t_trans = tn0.t_trans) /\
+       tn1.t_stor = tn0.t_stor /\ tn1.t_trans = tn0.t_trans /\
+       (!k. ~(w2n b <= k /\ k < w2n b+32*(j+1)) ==>
+         key_taint tn1.t_imm k = key_taint tn0.t_imm k)) /\
       ~r.vs_halted /\ r.vs_current_bb=hdr /\ r.vs_inst_idx=0
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
@@ -1221,30 +1285,41 @@ Proof
   `w2n (a+n2w (32*j):bytes32) = w2n a + 32*j` by
     (`32*j < dimword(:256) /\ w2n a + 32*j < dimword(:256)` by decide_tac >>
      simp[w2n_add_2]) >>
-  `w2n a + 32*n <= q.vs_alloca_next` by simp[] >>
-  `w2n a + 32*j + 32 <= q.vs_alloca_next /\ lo <= q.vs_alloca_next` by decide_tac >>
-  `qa1.vs_alloca_next = q.vs_alloca_next /\ qd.vs_alloca_next = q.vs_alloca_next` by
+  Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
+    `w2n a + 32*j + 32 <= q.vs_alloca_next \/
+     (ctx_has_dalloca ctx /\ w2n q.vs_initial_fmp <= w2n a + 32*j /\
+      w2n a + 32*j + 32 <= w2n q.vs_fmp)`
+  >- (asm_rewrite_tac[] >>
+     qpat_assum `0 < n ==> w2n a + 32*n <= _ \/ _`
+       (strip_assume_tac o UNDISCH)
+     >- (disj1_tac >> decide_tac) >>
+     disj2_tac >> asm_rewrite_tac[] >> decide_tac) >>
+  `lo <= q.vs_alloca_next` by simp[] >>
+  `qa1.vs_alloca_next = q.vs_alloca_next /\ qd.vs_alloca_next = q.vs_alloca_next /\
+   qa1.vs_initial_fmp = q.vs_initial_fmp /\ qa1.vs_fmp = q.vs_fmp` by
     simp[Abbr `qa1`, Abbr `qd`, update_var_def] >>
-  `eval_operand (Var root) qa1 = SOME a /\
-   eval_operand (Var sx) qa1 = SOME (n2w (32*j))` by
-    (qunabbrev_tac `qa1` >> pure_rewrite_tac [eval_op_inst_idx] >>
-     conj_tac >- (pure_rewrite_tac [eval_operand_def] >> first_assum ACCEPT_TAC) >>
+  `eval_operand (Var root) qa = SOME a /\
+   eval_operand (Var sx) qa = SOME (n2w (32*j))` by
+    (conj_tac >- (pure_rewrite_tac [eval_operand_def] >> first_assum ACCEPT_TAC) >>
      first_assum ACCEPT_TAC) >>
-  `step_inst_base (mk_inst (ib+1) ADD [Var root;Var sx] [sp]) qa1 =
-   OK (update_var sp (a+n2w (32*j)) qa1)` by
+  `step_inst_base (mk_inst (ib+1) ADD [Var root;Var sx] [sp]) qa =
+   OK (update_var sp (a+n2w (32*j)) qa)` by
     (qpat_x_assum `qa = update_var _ _ _` kall_tac >>
-     qpat_assum `eval_operand (Var root) qa1 = SOME a`
+     qpat_assum `eval_operand (Var root) qa = SOME a`
        (assume_tac o REWRITE_RULE [eval_operand_def, lookup_var_def]) >>
-     qpat_assum `eval_operand (Var sx) qa1 = SOME (n2w (32*j))`
+     qpat_assum `eval_operand (Var sx) qa = SOME (n2w (32*j))`
        (assume_tac o REWRITE_RULE [eval_operand_def, lookup_var_def]) >>
      simp[step_inst_base_opcode_eqs, exec_pure2_def, mk_inst_def,
           eval_operand_def, lookup_var_def]) >>
-  `run_inst_seq_mem_ok [mk_inst (ib+1) ADD [Var root;Var sx] [sp];
-      mk_inst ((ib+1)+1) MLOAD [Var sp] [value]] qa1` by
-    (simp[fragExecMemTheory.run_inst_seq_mem_ok_cons, fragExecMemTheory.run_inst_seq_mem_ok_last,
-          instMemFrontierTheory.below_frontier_MLOAD, instMemFrontierTheory.below_frontier_no_ranges,
-          memSafeRunTheory.inst_dload_in_section_def, mk_inst_def] >>
-     simp[eval_operand_def, lookup_var_update_var, update_var_def]) >>
+  `!u. u.vs_alloca_next = q.vs_alloca_next /\
+      u.vs_initial_fmp = q.vs_initial_fmp /\ u.vs_fmp = q.vs_fmp /\
+      lookup_var sp u = SOME (a+n2w (32*j)) ==>
+    mem_safe_step 0 ctx (mk_inst (ib+2) MLOAD [Var sp] [value]) u` by
+    (gen_tac >> strip_tac >>
+     irule immutable_copy_mload_mem_safe >>
+     qexists_tac `a+n2w (32*j)` >>
+     qpat_x_assum `w2n a + 32*j + 32 <= q.vs_alloca_next \/ _` mp_tac >>
+     asm_rewrite_tac[]) >>
   `w2n (b+n2w (32*j):bytes32) + 32 <= qd.vs_alloca_next` by decide_tac >>
   qabbrev_tac `stores = case imm of
        NONE => [mk_inst (ib+5) ISTORE [Var dp;Var value] []]
@@ -1423,42 +1498,56 @@ Proof
   `EVERY (\i. ~is_terminator i.inst_opcode) ld /\
    EVERY (\i. ~is_terminator i.inst_opcode) stores` by
     (Cases_on `imm` >> simp[Abbr `ld`, Abbr `stores`, mk_inst_def, is_terminator_def]) >>
-  `run_inst_seq_mem_ok p3 q` by
-    ((simp[Abbr `p3`] >> MATCH_MP_TAC fragExecMemTheory.run_inst_seq_mem_ok_append >>
-     conj_tac
-     >- simp[Abbr `m1`, fragExecMemTheory.run_inst_seq_mem_ok_last,
-            instMemFrontierTheory.below_frontier_no_ranges,
-            memSafeRunTheory.inst_dload_in_section_def, mk_inst_def] >>
-     qpat_assum `run_inst_seq_mem_ok ld qa1` mp_tac >>
-     simp[Abbr `qa1`, fragExecMemTheory.run_inst_seq_mem_ok_inst_idx] >> (metis_tac[Abbr `p3`, Abbr `m1`, fragExecMemTheory.run_inst_seq_mem_ok_last, instMemFrontierTheory.below_frontier_no_ranges, memSafeRunTheory.inst_dload_in_section_def, mk_inst_def, Abbr `qa1`, fragExecMemTheory.run_inst_seq_mem_ok_inst_idx, fragExecMemTheory.run_inst_seq_mem_ok_append]))) >>
+  `!pre i post u. ld = pre ++ i::post /\ run_inst_seq pre qa = OK u ==>
+       mem_safe_step 0 ctx i u` by
+    (qspecl_then [`[mk_inst (ib+1) ADD [Var root;Var sx] [sp]]`, `qa`] mp_tac
+       (Q.INST [`final_inst` |-> `mk_inst (ib+2) MLOAD [Var sp] [value]`]
+          run_inst_seq_mem_safe_append_last) >>
+     impl_tac
+     >- (conj_tac
+         >- simp[run_inst_seq_mem_ok_last, below_frontier_no_ranges,
+                 inst_dload_in_section_def, mk_inst_def] >>
+         conj_tac >- simp[mk_inst_def] >>
+         simp[run_inst_seq_def] >>
+         qpat_assum `!u. _ ==> mem_safe_step 0 ctx (mk_inst _ MLOAD _ _) u`
+           match_mp_tac >>
+         simp[update_var_def, lookup_var_def, FLOOKUP_UPDATE]) >>
+     simp[Abbr `ld`]) >>
+  `!pre i post u. p3 = pre ++ i::post /\ run_inst_seq pre q = OK u ==>
+       mem_safe_step 0 ctx i u` by
+    (mp_tac (Q.INST [`xs` |-> `m1`, `ys` |-> `ld`, `s` |-> `q`,
+                    `t` |-> `qa`] run_inst_seq_mem_safe_append) >>
+     impl_tac
+     >- (asm_rewrite_tac[] >>
+         mp_tac (Q.INST [`code` |-> `m1`, `s` |-> `q`]
+           run_inst_seq_mem_ok_mem_safe) >>
+         simp[Abbr `m1`, run_inst_seq_mem_ok_last, below_frontier_no_ranges,
+              inst_dload_in_section_def, mk_inst_def]) >>
+     simp[Abbr `p3`]) >>
   `!s. run_inst_seq_mem_ok m2 s /\ run_inst_seq_mem_ok ad s /\
         run_inst_seq_mem_ok inc s /\ run_inst_seq_mem_ok setc s` by
     simp[Abbr `m2`, Abbr `ad`, Abbr `inc`, Abbr `setc`,
-         fragExecMemTheory.run_inst_seq_mem_ok_last,
-         instMemFrontierTheory.below_frontier_no_ranges,
-         memSafeRunTheory.inst_dload_in_section_def, mk_inst_def] >>
-  `!xs ys. run_inst_seq_mem_ok xs q /\ (!s. run_inst_seq_mem_ok ys s) ==>
-           run_inst_seq_mem_ok (xs ++ ys) q` by
-    (rpt strip_tac >> MATCH_MP_TAC fragExecMemTheory.run_inst_seq_mem_ok_append >>
-     simp[]) >>
-  `run_inst_seq_mem_ok p4 q` by
-    (simp[Abbr `p4`] >> first_assum match_mp_tac >> simp[]) >>
-  `run_inst_seq_mem_ok p5 q` by
-    (simp[Abbr `p5`] >> first_assum match_mp_tac >> simp[]) >>
-  `run_inst_seq_mem_ok pS q` by
-    (simp[Abbr `pS`] >> MATCH_MP_TAC fragExecMemTheory.run_inst_seq_mem_ok_append >>
-     simp[fragExecMemTheory.run_inst_seq_mem_ok_inst_idx]) >>
-  `run_inst_seq_mem_ok pI q` by
-    (simp[Abbr `pI`] >> first_assum match_mp_tac >> simp[]) >>
-  `run_inst_seq_mem_ok (pI ++ setc) q` by
-    (first_assum match_mp_tac >> simp[]) >>
+         run_inst_seq_mem_ok_last, below_frontier_no_ranges,
+         inst_dload_in_section_def, mk_inst_def] >>
+  qabbrev_tac `tail = m2 ++ (ad ++ (stores ++ (inc ++ setc)))` >>
+  `run_inst_seq_mem_ok tail qb` by
+    (qpat_x_assum `qb = update_var _ _ _` kall_tac >>
+     qpat_x_assum `qc = update_var _ _ _` kall_tac >>
+     qunabbrev_tac `tail` >>
+     MATCH_MP_TAC run_inst_seq_mem_ok_append >> conj_tac >- simp[] >>
+     simp[Abbr `m2`] >> pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+     MATCH_MP_TAC run_inst_seq_mem_ok_append >> conj_tac >- simp[] >>
+     simp[Abbr `ad`] >> pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+     MATCH_MP_TAC run_inst_seq_mem_ok_append >> conj_tac >- simp[] >>
+     rpt strip_tac >>
+     MATCH_MP_TAC run_inst_seq_mem_ok_append >> simp[]) >>
   qabbrev_tac `code = pI ++ setc` >>
   `isPREFIX (code ++ [mk_inst (ci+2) JMP [Label hdr] []]) bbB.bb_instructions` by
-    (qpat_assum `isPREFIX (_ ++ (case imm of NONE => _ | SOME _ => _)) _` mp_tac >>
+    (qpat_x_assum `isPREFIX (_ ++ (case imm of NONE => _ | SOME _ => _)) _` mp_tac >>
      Cases_on `imm` >>
      simp[Abbr `code`, Abbr `pI`, Abbr `pS`, Abbr `p5`, Abbr `p4`, Abbr `p3`,
           Abbr `m1`, Abbr `ld`, Abbr `m2`, Abbr `ad`, Abbr `stores`, Abbr `inc`,
-          Abbr `setc`, Abbr `ci`, GSYM ADD_ASSOC] >> gvs[]) >>
+          Abbr `setc`, Abbr `ci`, GSYM ADD_ASSOC]) >>
   `isPREFIX code bbB.bb_instructions /\
    get_instruction bbB (LENGTH code) = SOME (mk_inst (ci+2) JMP [Label hdr] [])` by
     (qpat_assum `isPREFIX (code ++ _) _`
@@ -1471,19 +1560,40 @@ Proof
      simp[Abbr `code`, Abbr `pI`, Abbr `pS`, Abbr `p5`, Abbr `p4`, Abbr `p3`,
           Abbr `m1`, Abbr `ld`, Abbr `m2`, Abbr `ad`, Abbr `stores`, Abbr `inc`,
           Abbr `setc`, mk_inst_def, is_terminator_def]) >>
+  `code = p3 ++ tail` by
+    simp[Abbr `code`, Abbr `pI`, Abbr `pS`, Abbr `p5`, Abbr `p4`,
+         Abbr `tail`, APPEND_ASSOC] >>
+  `run_inst_seq_mem_ok tail (qb with vs_inst_idx := 0)` by
+    (qpat_assum `code = p3 ++ tail` (fn eq =>
+       qpat_assum `EVERY (\i. i.inst_opcode <> INVOKE /\ _) code`
+         (mp_tac o REWRITE_RULE [eq, EVERY_APPEND])) >>
+     simp[EVERY_MEM]) >>
+  `!pre i post u. code = pre ++ i::post /\ run_inst_seq pre q = OK u ==>
+       mem_safe_step 0 ctx i u` by
+    (mp_tac (Q.INST [`xs` |-> `p3`, `ys` |-> `tail`, `s` |-> `q`,
+                    `t` |-> `qb with vs_inst_idx := 0`]
+       run_inst_seq_mem_safe_append) >>
+     impl_tac
+     >- (asm_rewrite_tac[] >>
+         mp_tac (Q.INST [`code` |-> `tail`, `s` |-> `qb with vs_inst_idx := 0`]
+           run_inst_seq_mem_ok_mem_safe) >>
+         qpat_assum `code = p3 ++ tail` (fn eq =>
+           qpat_assum `EVERY (\i. i.inst_opcode <> INVOKE /\ _) code`
+             (mp_tac o REWRITE_RULE [eq, EVERY_APPEND])) >>
+         qpat_assum `code = p3 ++ tail` (fn eq =>
+           qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) code`
+             (mp_tac o REWRITE_RULE [eq, EVERY_APPEND])) >>
+         simp[EVERY_MEM] >> metis_tac[]) >>
+     simp[]) >>
+  qpat_x_assum `code = p3 ++ tail` kall_tac >>
   qabbrev_tac `endp = qg with vs_inst_idx := LENGTH code` >>
   `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK endp,Gg,tg)` by
     (qpat_assum `run_inst_seq code q = _`
-       (mp_then (Pat `run_inst_seq _ _ = _`) mp_tac fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path) >>
+       (mp_then (Pat `run_inst_seq _ _ = _`) mp_tac fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path_mem_safe) >>
      disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ G tn code q _ _`) o SPEC_ALL) >>
      disch_then (qspecl_then [`explicit`,`bbB`] mp_tac) >>
-     simp[Abbr `endp`] >>
-     (impl_tac >-
-       (strip_tac >> rpt gen_tac >> strip_tac >>
-        irule dalloca_no_wrap_non_dalloca >>
-        qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) code` mp_tac >>
-        simp[EVERY_MEM])) >>
-     simp[]) >>
+     simp[Abbr `endp`] >> disch_then match_mp_tac >>
+     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> first_assum ACCEPT_TAC) >>
   `qe.vs_current_bb = loop_body /\ ~qe.vs_halted /\
    qe.vs_allocas = q.vs_allocas /\ qe.vs_alloca_next = q.vs_alloca_next /\
    qe.vs_fmp = q.vs_fmp /\ qe.vs_initial_fmp = q.vs_initial_fmp /\
@@ -1643,6 +1753,21 @@ Proof
      decide_tac) >>
   qabbrev_tac `start = w2n b + 32*j` >>
   qabbrev_tac `src_at = w2n a + 32*j` >>
+  `!k. ~(w2n b <= k /\ k < w2n b+32*(j+1)) ==>
+      key_taint tg.t_imm k = key_taint tn0.t_imm k` by
+    (rpt strip_tac >>
+     `k <> start /\ ~(w2n b <= k /\ k < start)` by
+       (simp[Abbr `start`] >> decide_tac) >>
+     `tg.t_imm = key_update tn.t_imm start (op_taint td (Var value))` by
+       simp[Abbr `start`] >>
+     qpat_assum `tg.t_imm = key_update tn.t_imm start _` SUBST1_TAC >>
+     qpat_assum `k <> start` (fn neq =>
+       Q.SUBGOAL_THEN `key_taint (key_update tn.t_imm start (op_taint td (Var value))) k =
+                        key_taint tn.t_imm k` SUBST1_TAC
+       >- simp[NoAsms, key_taint_def, key_update_def, neq]) >>
+     qpat_assum `!k. ~(w2n b <= k /\ k < start) ==> key_taint tn.t_imm k = _`
+       match_mp_tac >>
+     first_assum ACCEPT_TAC) >>
   `tg.t_mem = (tn.t_mem DIFF {i | start <= i /\ i < start+32}) UNION
                {start+k | k IN mem_word_taint tn0.t_mem src_at}` by
     simp[Abbr `start`, Abbr `src_at`] >>
@@ -1703,6 +1828,114 @@ fun immutable_bytes_loop_transition th =
     `bbE`,`bbH`,`bbB`] mp_tac th >>
   (impl_tac >- asm_rewrite_tac[]);
 
+Theorem immutable_word_copy_loop_bounded:
+  !sm src dst cnt imm a b n lo ctx s0 G0 tn0 D explicit func PG u sb.
+  compile_word_copy_loop_base src dst cnt LocMemory LocCode T imm sm = (u,sb) /\
+  fn_has_code sm sb func /\
+  copy_old_operand sm src /\ copy_old_operand sm dst /\
+  copy_old_operand sm cnt /\
+  (case imm of NONE => T | SOME region => copy_old_operand sm region) /\
+  eval_operand src s0 = SOME a /\ op_taint tn0 src = {} /\
+  (0 < n ==> ?p. src = Var p /\ ptr_covers G0 tn0 p s0 (32*n)) /\
+  eval_operand dst s0 = SOME b /\ op_taint tn0 dst = {} /\ op_prov G0 dst = NONE /\
+  eval_operand cnt s0 = SOME (n2w n) /\
+  op_taint tn0 cnt = {} /\ op_prov G0 cnt = NONE /\
+  (case imm of NONE => T | SOME region =>
+    eval_operand region s0 = SOME (0w:bytes32) /\
+    op_taint tn0 region = {} /\ op_prov G0 region = NONE) /\
+  n < dimword(:256) /\ lo <= w2n a /\
+  w2n a + 32*n < dimword(:256) /\ w2n b + 32*n <= lo /\
+  allocas_from lo s0 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+  (0 < n ==> w2n a + 32*n <= s0.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s0.vs_initial_fmp <= w2n a /\
+     w2n a + 32*n <= w2n s0.vs_fmp)) /\
+  (0 < n ==> lo <= s0.vs_alloca_next) /\
+  ~s0.vs_halted /\ s0.vs_current_bb = sm.cs_current_bb /\
+  s0.vs_inst_idx = LENGTH sm.cs_current_insts ==>
+  ?t Gf tnf.
+    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK t,Gf,tnf) /\
+    ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
+    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (t with <|vs_vars := s0.vs_vars; vs_current_bb := s0.vs_current_bb;
+       vs_prev_bb := s0.vs_prev_bb; vs_inst_idx := s0.vs_inst_idx|>) =
+      immutable_transfers T T a b n 0 s0 /\
+    (!x. not_fresh_at sm x ==>
+      lookup_var x t = lookup_var x s0 /\ FLOOKUP Gf x = FLOOKUP G0 x /\
+      op_taint tnf (Var x) = op_taint tn0 (Var x)) /\
+    eval_operand src t = SOME a /\ op_taint tnf src = {} /\
+    (0 < n ==> ?p. src = Var p /\ ptr_covers Gf tnf p t (32*n)) /\
+    eval_operand dst t = SOME b /\ op_taint tnf dst = {} /\ op_prov Gf dst = NONE /\
+    eval_operand cnt t = SOME (n2w n) /\
+    op_taint tnf cnt = {} /\ op_prov Gf cnt = NONE /\
+    (case imm of NONE => T | SOME region =>
+      eval_operand region t = SOME (0w:bytes32) /\
+      op_taint tnf region = {} /\ op_prov Gf region = NONE) /\
+    t.vs_allocas = s0.vs_allocas /\ t.vs_alloca_next = s0.vs_alloca_next /\
+    t.vs_fmp = s0.vs_fmp /\ t.vs_initial_fmp = s0.vs_initial_fmp /\
+    allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    (!k. k < 32*n ==> (w2n b + k IN tnf.t_mem <=> w2n a + k IN tn0.t_mem)) /\
+    (!i. ~(w2n b <= i /\ i < w2n b + 32*n) ==> (i IN tnf.t_mem <=> i IN tn0.t_mem)) /\
+    tnf.t_stor = tn0.t_stor /\ tnf.t_trans = tn0.t_trans /\
+    (!k. ~(w2n b <= k /\ k < w2n b+32*n) ==>
+      key_taint tnf.t_imm k = key_taint tn0.t_imm k)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all body_assign_immutable_bytes_loop_shape >>
+  disch_then (qx_choosel_then
+    [`hdr`,`loop_body`,`exit`,`ie`,`ih`,`ib`,`cv`,`test`,`sx`,`sp`,`value`,
+     `dx`,`dp`,`ip`,`nc`,`bbE`,`bbH`,`bbB`] strip_assume_tac) >>
+  qabbrev_tac `Inv = \(j:num) (G:(string,num # num) fmap) (tn:taint) (q:venom_state).
+    j <= n /\
+    (q with <|vs_vars := s0.vs_vars; vs_current_bb := s0.vs_current_bb;
+       vs_prev_bb := s0.vs_prev_bb; vs_inst_idx := s0.vs_inst_idx|>) =
+      immutable_transfers T T a b j 0 s0 /\
+    lookup_var cv q = SOME (n2w j) /\
+    FLOOKUP G cv = NONE /\ op_taint tn (Var cv) = {} /\
+    (!x. not_fresh_at sm x ==>
+      lookup_var x q = lookup_var x s0 /\ FLOOKUP G x = FLOOKUP G0 x /\
+      op_taint tn (Var x) = op_taint tn0 (Var x)) /\
+    eval_operand src q = SOME a /\ op_taint tn src = {} /\
+    (0 < n ==> ?p. src = Var p /\ ptr_covers G tn p q (32*n)) /\
+    eval_operand dst q = SOME b /\ op_taint tn dst = {} /\ op_prov G dst = NONE /\
+    eval_operand cnt q = SOME (n2w n) /\
+    op_taint tn cnt = {} /\ op_prov G cnt = NONE /\
+    (case imm of NONE => T | SOME region =>
+      eval_operand region q = SOME (0w:bytes32) /\
+      op_taint tn region = {} /\ op_prov G region = NONE) /\
+    q.vs_allocas = s0.vs_allocas /\ q.vs_alloca_next = s0.vs_alloca_next /\
+    q.vs_fmp = s0.vs_fmp /\ q.vs_initial_fmp = s0.vs_initial_fmp /\
+    allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+    (!k. k < 32*j ==> (w2n b + k IN tn.t_mem <=> w2n a + k IN tn0.t_mem)) /\
+    (!i. ~(w2n b <= i /\ i < w2n b + 32*j) ==> (i IN tn.t_mem <=> i IN tn0.t_mem)) /\
+    tn.t_stor = tn0.t_stor /\ tn.t_trans = tn0.t_trans /\
+    (!k. ~(w2n b <= k /\ k < w2n b+32*j) ==>
+      key_taint tn.t_imm k = key_taint tn0.t_imm k)` >>
+  `?r G1 tn1.
+    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK r,G1,tn1) /\
+    Inv 0 G1 tn1 r /\ ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0` by
+    (immutable_bytes_loop_transition body_assign_immutable_bytes_loop_init_actual >>
+     disch_then (qx_choosel_then [`r`, `G1`, `tn1`] strip_assume_tac) >>
+     qexistsl_tac [`r`, `G1`, `tn1`] >> gvs[Abbr `Inv`]) >>
+  qspecl_then [`Inv`,`(D,lo,explicit,ctx,func,PG)`,`n`,`hdr`,`loop_body`,`exit`,
+    `n`,`0`,`G1`,`tn1`,`r`] mp_tac fragGasCopyLoopTheory.copy_loop_iterate_origin_ptr >>
+  (impl_tac >-
+    (conj_tac >-
+       (immutable_bytes_loop_transition body_assign_immutable_bytes_loop_header_actual >>
+        simp[Abbr `Inv`, GSYM CONJ_ASSOC, SF CONJ_ss]) >>
+     conj_tac >-
+       (immutable_bytes_loop_transition body_assign_immutable_bytes_loop_step_actual >>
+        simp[Abbr `Inv`]) >>
+     simp[])) >>
+  disch_then (qx_choosel_then [`t`,`Gf`,`tnf`] strip_assume_tac) >>
+  qpat_x_assum `Inv n Gf tnf t` mp_tac >>
+  simp[Abbr `Inv`] >> strip_tac >>
+  qexistsl_tac [`t`,`Gf`,`tnf`] >> simp[] >>
+  conj_tac >-
+    (irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+     goal_assum (drule_at Any) >> simp[]) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Theorem body_assign_immutable_bytes_loop_actual:
   !sm src dst cnt imm a b n lo ctx s0 G0 tn0 D explicit func PG u sb.
   compile_word_copy_loop_base src dst cnt LocMemory LocCode T imm sm = (u,sb) /\
@@ -1749,58 +1982,19 @@ Theorem body_assign_immutable_bytes_loop_actual:
     (!i. ~(w2n b <= i /\ i < w2n b + 32*n) ==> (i IN tnf.t_mem <=> i IN tn0.t_mem)) /\
     tnf.t_stor = tn0.t_stor /\ tnf.t_trans = tn0.t_trans
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all body_assign_immutable_bytes_loop_shape >>
-  disch_then (qx_choosel_then
-    [`hdr`,`loop_body`,`exit`,`ie`,`ih`,`ib`,`cv`,`test`,`sx`,`sp`,`value`,
-     `dx`,`dp`,`ip`,`nc`,`bbE`,`bbH`,`bbB`] strip_assume_tac) >>
-  qabbrev_tac `Inv = \(j:num) (G:(string,num # num) fmap) (tn:taint) (q:venom_state).
-    j <= n /\
-    (q with <|vs_vars := s0.vs_vars; vs_current_bb := s0.vs_current_bb;
-       vs_prev_bb := s0.vs_prev_bb; vs_inst_idx := s0.vs_inst_idx|>) =
-      immutable_transfers T T a b j 0 s0 /\
-    lookup_var cv q = SOME (n2w j) /\
-    FLOOKUP G cv = NONE /\ op_taint tn (Var cv) = {} /\
-    (!x. not_fresh_at sm x ==>
-      lookup_var x q = lookup_var x s0 /\ FLOOKUP G x = FLOOKUP G0 x /\
-      op_taint tn (Var x) = op_taint tn0 (Var x)) /\
-    eval_operand src q = SOME a /\ op_taint tn src = {} /\
-    (0 < n ==> ?p. src = Var p /\ ptr_covers G tn p q (32*n)) /\
-    eval_operand dst q = SOME b /\ op_taint tn dst = {} /\ op_prov G dst = NONE /\
-    eval_operand cnt q = SOME (n2w n) /\
-    op_taint tn cnt = {} /\ op_prov G cnt = NONE /\
-    (case imm of NONE => T | SOME region =>
-      eval_operand region q = SOME (0w:bytes32) /\
-      op_taint tn region = {} /\ op_prov G region = NONE) /\
-    q.vs_allocas = s0.vs_allocas /\ q.vs_alloca_next = s0.vs_alloca_next /\
-    q.vs_fmp = s0.vs_fmp /\ q.vs_initial_fmp = s0.vs_initial_fmp /\
-    allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
-    (!k. k < 32*j ==> (w2n b + k IN tn.t_mem <=> w2n a + k IN tn0.t_mem)) /\
-    (!i. ~(w2n b <= i /\ i < w2n b + 32*j) ==> (i IN tn.t_mem <=> i IN tn0.t_mem)) /\
-    tn.t_stor = tn0.t_stor /\ tn.t_trans = tn0.t_trans` >>
-  `?r G1 tn1.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK r,G1,tn1) /\
-    Inv 0 G1 tn1 r /\ ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0` by
-    (immutable_bytes_loop_transition body_assign_immutable_bytes_loop_init_actual >>
-     simp[Abbr `Inv`, GSYM CONJ_ASSOC]) >>
-  qspecl_then [`Inv`,`(D,lo,explicit,ctx,func,PG)`,`n`,`hdr`,`loop_body`,`exit`,
-    `n`,`0`,`G1`,`tn1`,`r`] mp_tac fragGasCopyLoopTheory.copy_loop_iterate_origin_ptr >>
-  (impl_tac >-
-    (conj_tac >-
-       (immutable_bytes_loop_transition body_assign_immutable_bytes_loop_header_actual >>
-        simp[Abbr `Inv`, GSYM CONJ_ASSOC, SF CONJ_ss]) >>
-     conj_tac >-
-       (immutable_bytes_loop_transition body_assign_immutable_bytes_loop_step_actual >>
-        simp[Abbr `Inv`]) >>
-     simp[])) >>
-  disch_then (qx_choosel_then [`t`,`Gf`,`tnf`] strip_assume_tac) >>
-  qpat_x_assum `Inv n Gf tnf t` mp_tac >>
-  simp[Abbr `Inv`] >> strip_tac >>
-  qexistsl_tac [`t`,`Gf`,`tnf`] >> simp[] >>
-  conj_tac >-
-    (irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-     goal_assum (drule_at Any) >> simp[]) >>
-  first_assum ACCEPT_TAC
+  rpt strip_tac >>
+  qspecl_then [`sm`, `src`, `dst`, `cnt`, `imm`, `a`, `b`, `n`, `lo`, `ctx`,
+    `s0`, `G0`, `tn0`, `D`, `explicit`, `func`, `PG`, `u`, `sb`] mp_tac
+    immutable_word_copy_loop_bounded >>
+  asm_rewrite_tac[] >> impl_tac
+  >- (conj_tac
+      >- (disch_tac >> disj1_tac >> simp[]) >>
+      disch_tac >>
+      qpat_assum `0 < n ==> w2n a + 32*n <= s0.vs_alloca_next`
+        (assume_tac o UNDISCH) >>
+      decide_tac) >>
+  disch_then (qx_choosel_then [`t`, `Gf`, `tnf`] strip_assume_tac) >>
+  qexistsl_tac [`t`, `Gf`, `tnf`] >> asm_rewrite_tac[]
 QED
 
 (* Copy the live bytestring prefix, rounded to whole words. *)

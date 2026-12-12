@@ -41,7 +41,8 @@ Proof
       simp[step_inst_non_invoke] >>
       asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
       simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
-      qexistsl_tac [`out`,`s.vs_initial_fmp`] >> simp[] >>
+      rename1 `inst.inst_operands = [Lit bound]` >>
+      qexistsl_tac [`out`, `n2w (initial_fmp_value (w2n s.vs_initial_fmp) (w2n bound))`] >> simp[] >>
       irule ld_env_clean_update >> simp[] >>
       simp[occurrence_out_def, out_prov_def] >>
       irule ld_out_taint_default >> simp[]) >>

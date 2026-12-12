@@ -166,8 +166,9 @@ Proof
   qpat_assum `expr_sim_inv_mods mods cenv cx env mid2`
     (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
   drule_all place_ptr_rel_memory_current_typed >> strip_tac >>
-  Cases_on `live` >> gvs[value_has_type_def] >>
-  rename1 `value_has_type (ArrayTV etv bd) (ArrayV av)` >>
+  Q.SUBGOAL_THEN `?av. live = ArrayV av` (qx_choose_then `av` SUBST_ALL_TAC)
+  >- (qpat_assum `value_has_type (ArrayTV etv bd) live` mp_tac >>
+      Cases_on `live` >> simp[NoAsms, Once value_has_type_def]) >>
   drule_all target_memory_array_length_bound >> simp[wordsTheory.dimword_def]
 QED
 
@@ -632,7 +633,8 @@ Proof
     fs[target_post_def, value_type_place_def] >>
   `target_subscript_suffix cenv e rb iop sn = (r,sb)` by
     (fs[array_tail_packet_def] >>
-     drule target_subscript_compile_decompose >> strip_tac >> gvs[]) >>
+     drule target_subscript_compile_decompose >>
+     disch_then (qx_choosel_then [`rb0`, `sm0`] strip_assume_tac) >> gvs[]) >>
   qpat_x_assum `target_subscript_suffix _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss()) [target_subscript_suffix_def] >> strip_tac >>
   Cases_on `(if (case bd of Dynamic _ => T | _ => F)
@@ -1210,7 +1212,7 @@ Proof
   IF_CASES_TAC >> gvs[]
 QED
 
-Theorem array_tail_packet_endpoint_frame[local]:
+Theorem array_tail_packet_endpoint_frame:
   array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
@@ -1288,7 +1290,7 @@ Proof
   metis_tac[place_ptr_rel_memory_step]
 QED
 
-Theorem array_tail_packet_child_post[local]:
+Theorem array_tail_packet_child_post:
   array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
@@ -1371,7 +1373,7 @@ Proof
   gvs[place_ptr_rel_def]
 QED
 
-Theorem array_tail_packet_child_ptr_ok[local]:
+Theorem array_tail_packet_child_ptr_ok:
   array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\

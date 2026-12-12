@@ -164,7 +164,10 @@ Proof
   `fn_ptr_ok P aa.po_fn /\ opaque_use_ok aa.po_fn /\ label_positions_ok aa.po_inst` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
         inst_shape_ok_def] >> metis_tac[]) >>
-  `aa.po_inst.inst_opcode <> DRET` by (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `aa.po_inst.inst_opcode <> DRET` by
+    (Cases_on `aa.po_inst.inst_opcode = SETFMP` >> simp[] >>
+     irule (cj 2 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >>
+     goal_assum (drule_at Any) >> simp[]) >>
   `aa.po_state.vs_labels = (EL q ht).po_state.vs_labels` by
     (drule ptr_history_content_labels >> simp[]) >>
   `!u. u IN FDOM TGj ==> u IN fn_pv P aa.po_fn` by

@@ -132,7 +132,7 @@ Theorem inl_fit_memory_write_effect:
 Proof
   strip_tac >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
-   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
+   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
    ~is_pointer_preserving_op i.inst_opcode` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
      pure_rewrite_tac[MEM] >> strip_tac >> simp[is_pointer_preserving_op_def]) >>

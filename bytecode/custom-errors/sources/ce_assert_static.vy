@@ -4,4 +4,4 @@ error Bad:
 
 @external
 def check(x: uint256):
-    assert x < 10, Bad(x, msg.sender)
+    assert x < 10, Bad(code=x, who=msg.sender)

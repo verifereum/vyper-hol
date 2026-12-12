@@ -3,7 +3,7 @@ Ancestors
   lowerDloadPtrStatic o1ContractLowerDload unitShapeDefs lowerDloadDefs
   irSupply list venomFnScheduleRunner venomFnScheduleRunnerProps
   ptrDiscipline pointerConfinedDefs pointerConfinedProps pred_set venomInst passSharedDefs
-  lowerDloadPtrClosure mem2varBlockSimHelpers o1PassContract
+  lowerDloadPtrClosure mem2varBlockSimHelpers o1PassContract fmpRestoreCheck
 
 Theorem lower_dload_blocks_supply_location_covered:
   !s bs t. lower_dload_blocks_supply s bbs = (bs,t) /\
@@ -246,7 +246,7 @@ QED
 
 Theorem lower_dload_reachable_pointer_edge:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
   MEM j (fn_insts (reachable_fn g)) /\
   is_pointer_preserving_op j.inst_opcode /\ MEM (Var v) j.inst_operands /\
@@ -256,15 +256,18 @@ Proof
   strip_tac >> drule_all lower_dload_function_supply_reachable_covered >> strip_tac >>
   drule lower_dload_inst_supply_reachable_inst >>
   disch_then (qspecl_then [`lbl`,`f`] assume_tac) >>
+  Cases_on `i.inst_opcode = SETFMP`
+  >- gvs[lower_dload_inst_supply_def, reachable_inst_fields,
+          is_pointer_preserving_op_def] >>
   `ptr_use_ok P (fn_pv P (reachable_fn f)) (reachable_inst f lbl i)` by
-    metis_tac[] >>
+    metis_tac[reachable_inst_fields] >>
   `j = reachable_inst f lbl i` by metis_tac[lower_dload_inst_supply_pointer_edge] >>
   gvs[]
 QED
 
 Theorem lower_dload_reachable_roots_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
   FINITE roots /\ roots SUBSET ptr_roots P (reachable_fn f) /\
   extra SUBSET (alloca_roots (reachable_fn g) DIFF alloca_roots (reachable_fn f)) ==>
@@ -308,7 +311,7 @@ QED
 
 Theorem lower_dload_reachable_fn_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) ==>
   fn_pv P (reachable_fn g) = fn_pv P (reachable_fn f) UNION
     (alloca_roots (reachable_fn g) DIFF alloca_roots (reachable_fn f))
@@ -322,7 +325,7 @@ QED
 
 Theorem lower_dload_reachable_alloca_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) ==>
   pointer_derived_vars (reachable_fn g) (alloca_roots (reachable_fn g)) =
   pointer_derived_vars (reachable_fn f) (alloca_roots (reachable_fn f)) UNION
@@ -343,7 +346,7 @@ QED
 
 Theorem lower_dload_reachable_nonalloca_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) ==>
   pointer_derived_vars (reachable_fn g)
     (ptr_roots P (reachable_fn g) DIFF alloca_roots (reachable_fn g)) =
@@ -364,7 +367,7 @@ QED
 
 Theorem lower_dload_reachable_old_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\ MEM v (fn_ir_vars f) ==>
   (v IN fn_pv P (reachable_fn g) <=> v IN fn_pv P (reachable_fn f))
 Proof
@@ -373,14 +376,15 @@ Proof
   gvs[DISJOINT_DEF, EXTENSION] >> metis_tac[]
 QED
 
-Theorem lower_dload_reachable_old_ptr_use:
+Theorem lower_dload_reachable_old_ptr_use[local]:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
   MEM i (fn_insts (reachable_fn f)) ==>
-  ptr_use_ok P (fn_pv P (reachable_fn g)) i
+  i.inst_opcode = SETFMP \/ ptr_use_ok P (fn_pv P (reachable_fn g)) i
 Proof
   strip_tac >>
+  Cases_on `i.inst_opcode = SETFMP` >> simp[] >>
   `!v. MEM (Var v) i.inst_operands ==>
        (v IN fn_pv P (reachable_fn f) <=> v IN fn_pv P (reachable_fn g))` by
     metis_tac[lower_dload_reachable_old_pv, fn_ir_vars_operand,
@@ -390,7 +394,7 @@ QED
 
 Theorem lower_dload_reachable_fresh_nonalloca_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
   MEM j (fn_insts (reachable_fn g)) /\ j.inst_opcode <> ALLOCA /\
   MEM v j.inst_outputs /\ ~MEM v (fn_ir_vars f) ==>
@@ -414,20 +418,21 @@ Proof
   gvs[] >> metis_tac[reachable_fn_pv_ir_vars, SUBSET_DEF]
 QED
 
-Theorem lower_dload_reachable_ptr_use:
+Theorem lower_dload_reachable_ptr_use[local]:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
   MEM j (fn_insts (reachable_fn g)) ==>
-  ptr_use_ok P (fn_pv P (reachable_fn g)) j
+  j.inst_opcode = SETFMP \/ ptr_use_ok P (fn_pv P (reachable_fn g)) j
 Proof
   strip_tac >> drule_all lower_dload_function_supply_reachable_covered >> strip_tac >>
   drule lower_dload_inst_supply_reachable_inst >>
   disch_then (qspecl_then [`lbl`,`f`] assume_tac) >>
-  `ptr_use_ok P (fn_pv P (reachable_fn g)) (reachable_inst f lbl i)` by
-    metis_tac[lower_dload_reachable_old_ptr_use] >>
   Cases_on `i.inst_opcode = DLOAD \/ i.inst_opcode = DLOADBYTES`
-  >- (`!k v. MEM k (MAP (reachable_inst f lbl) ys) /\
+  >- (`ptr_use_ok P (fn_pv P (reachable_fn g)) (reachable_inst f lbl i)` by
+        (drule_all lower_dload_reachable_old_ptr_use >>
+         fs[reachable_inst_fields] >> strip_tac >> gvs[]) >>
+      `!k v. MEM k (MAP (reachable_inst f lbl) ys) /\
           k.inst_opcode = ADD /\ MEM v k.inst_outputs ==>
           v NOTIN fn_pv P (reachable_fn g)` by
         (rpt gen_tac >> strip_tac >>
@@ -447,12 +452,13 @@ Proof
       drule_all lower_dload_inst_supply_ptr_use >>
       simp[EVERY_MEM] >> metis_tac[]) >>
   `j = reachable_inst f lbl i` by
-    (gvs[lower_dload_inst_supply_def] >> metis_tac[]) >> gvs[]
+    (gvs[lower_dload_inst_supply_def] >> metis_tac[]) >>
+  metis_tac[lower_dload_reachable_old_ptr_use]
 QED
 
 Theorem lower_dload_reachable_pointer_operand_pv:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
   MEM i (fn_insts (reachable_fn g)) /\ is_pointer_preserving_op i.inst_opcode /\
   MEM (Var v) i.inst_operands ==>
@@ -465,7 +471,7 @@ QED
 
 Theorem lower_dload_reachable_affine:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
   affine_pointer_ops (reachable_fn f) (ptr_roots P (reachable_fn f)) ==>
   affine_pointer_ops (reachable_fn g) (ptr_roots P (reachable_fn g))
@@ -489,7 +495,7 @@ QED
 
 Theorem lower_dload_reachable_phi:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  (!i. MEM i (fn_insts (reachable_fn f)) ==>
+  (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
   phi_pv_all_var (reachable_fn f) (ptr_roots P (reachable_fn f)) ==>
   phi_pv_all_var (reachable_fn g) (ptr_roots P (reachable_fn g))
@@ -520,8 +526,8 @@ Theorem lower_dload_reachable_no_mixed_write:
         (ptr_roots P (reachable_fn g) DIFF alloca_roots (reachable_fn g)))
 Proof
   rpt gen_tac >> strip_tac >>
-  `!i. MEM i (fn_insts (reachable_fn f)) ==> ptr_use_ok P (fn_pv P (reachable_fn f)) i` by
-    gvs[fn_ptr_ok_def] >>
+  `!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P (reachable_fn f)) i` by
+    (rpt strip_tac >> irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   drule_all lower_dload_reachable_alloca_closure >> strip_tac >>
   drule_all lower_dload_reachable_nonalloca_closure >> strip_tac >>
   drule_all lower_dload_reachable_scratch_fresh >> strip_tac >>
@@ -559,8 +565,8 @@ Theorem lower_dload_reachable_definition_closure:
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `j.inst_opcode = ALLOCA` >- simp[] >>
-  `!i. MEM i (fn_insts (reachable_fn f)) ==> ptr_use_ok P (fn_pv P (reachable_fn f)) i` by
-    gvs[fn_ptr_ok_def] >>
+  `!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P (reachable_fn f)) i` by
+    (rpt strip_tac >> irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `MEM v (fn_ir_vars f)` by
     (spose_not_then assume_tac >>
      drule_all lower_dload_reachable_fresh_nonalloca_pv >> simp[]) >>
@@ -600,33 +606,113 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
+Theorem reachable_fn_restore_def_count[local]:
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts (reachable_fn f))) =
+  LENGTH (FILTER (\i. MEM v i.inst_outputs)
+    (fn_insts_blocks (FILTER (\bb. fn_reachable f bb.bb_label) f.fn_blocks)))
+Proof
+  simp[reachable_fn_def, fn_insts_def] >>
+  qabbrev_tac `blocks = FILTER (\bb. fn_reachable f bb.bb_label) f.fn_blocks` >>
+  pop_assum kall_tac >>
+  Induct_on `blocks` >>
+  simp[fn_insts_blocks_def, FILTER_APPEND_DISTRIB, rich_listTheory.FILTER_MAP,
+       combinTheory.o_DEF, reachable_inst_fields]
+QED
+
+Theorem lower_dload_reachable_restore_defs[local]:
+  lower_dload_function_supply s f = (g,t) /\ MEM v s.irs_used_vars /\
+  FILTER (\d. MEM v d.inst_outputs) (fn_insts (reachable_fn f)) = [alloc] /\
+  alloc.inst_opcode = DALLOCA ==>
+  FILTER (\d. MEM v d.inst_outputs) (fn_insts (reachable_fn g)) = [alloc]
+Proof
+  strip_tac >>
+  `MEM alloc (FILTER (\d. MEM v d.inst_outputs) (fn_insts (reachable_fn f)))`
+    by asm_rewrite_tac[MEM] >>
+  fs[MEM_FILTER] >>
+  `MEM alloc (fn_insts (reachable_fn g))` by
+    (irule lower_dload_function_supply_reachable_retained >> simp[] >>
+     metis_tac[]) >>
+  drule lower_dload_function_supply_reachable >> strip_tac >>
+  `LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts (reachable_fn g))) = 1`
+    suffices_by
+      (simp[LENGTH_EQ_1] >> strip_tac >>
+       `MEM alloc (FILTER (\d. MEM v d.inst_outputs) (fn_insts (reachable_fn g)))`
+         by simp[MEM_FILTER] >>
+       metis_tac[MEM]) >>
+  `!bb i. MEM bb f.fn_blocks /\ fn_reachable f bb.bb_label /\
+          MEM i bb.bb_instructions /\ MEM v i.inst_outputs ==>
+          i.inst_opcode = DALLOCA` by
+    (rpt strip_tac >>
+     `MEM (reachable_inst f bb.bb_label i)
+        (FILTER (\d. MEM v d.inst_outputs) (fn_insts (reachable_fn f)))` by
+       (simp[MEM_FILTER, MEM_reachable_fn_insts, reachable_inst_fields] >> metis_tac[]) >>
+     `reachable_inst f bb.bb_label i = alloc` by metis_tac[MEM] >>
+     pop_assum (mp_tac o AP_TERM ``\d:instruction. d.inst_opcode``) >>
+     simp[reachable_inst_fields]) >>
+  qpat_assum `FILTER _ (fn_insts (reachable_fn f)) = [alloc]`
+    (mp_tac o AP_TERM ``LENGTH : instruction list -> num``) >>
+  simp[reachable_fn_restore_def_count] >> strip_tac >>
+  simp[reachable_fn_restore_def_count] >>
+  gvs[lower_dload_function_supply_def, AllCaseEqs()] >>
+  drule_all lower_dload_blocks_supply_restore_defs >> simp[]
+QED
+
+Theorem lower_dload_reachable_pre_fmp_syntax_ok[local]:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  pre_fmp_syntax_ok (reachable_fn f) ==> pre_fmp_syntax_ok (reachable_fn g)
+Proof
+  strip_tac >> irule lower_dload_pre_fmp_syntax_transfer >>
+  qexists_tac `reachable_fn f` >> simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      `MEM v (fn_ir_vars f)` by
+        metis_tac[fn_ir_vars_operand, reachable_fn_ir_vars_subset, SUBSET_DEF, MEM] >>
+      `MEM v s.irs_used_vars` by fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
+      drule_all lower_dload_reachable_restore_defs >> simp[]) >>
+  rpt strip_tac >>
+  drule_all lower_dload_function_supply_reachable_covered >> strip_tac >>
+  drule lower_dload_inst_supply_reachable_inst >>
+  disch_then (qspecl_then [`lbl`,`f`] assume_tac) >>
+  drule_all lower_dload_inst_supply_pre_fmp_opcode >> simp[]
+QED
+
 Theorem lower_dload_reachable_fn_ptr_ok:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   fn_ptr_ok P (reachable_fn f) ==> fn_ptr_ok P (reachable_fn g)
 Proof
   strip_tac >>
-  `!i. MEM i (fn_insts (reachable_fn f)) ==> ptr_use_ok P (fn_pv P (reachable_fn f)) i` by
-    gvs[fn_ptr_ok_def] >>
+  `!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P (reachable_fn f)) i` by
+    (rpt strip_tac >> irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!i v. MEM i (fn_insts (reachable_fn f)) /\ MEM (Var v) i.inst_operands ==>
      (v IN fn_pv P (reachable_fn g) <=> v IN fn_pv P (reachable_fn f))` by
     metis_tac[lower_dload_reachable_old_pv, fn_ir_vars_operand,
               reachable_fn_ir_vars_subset, SUBSET_DEF] >>
-  `!i. MEM i (fn_insts (reachable_fn f)) ==> ptr_use_ok P (fn_pv P (reachable_fn g)) i` by
+  `!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P (reachable_fn g)) i` by
     metis_tac[lower_dload_reachable_old_ptr_use] >>
   `(reachable_fn g).fn_forced_alloc_positions = (reachable_fn f).fn_forced_alloc_positions` by
     gvs[lower_dload_function_supply_def, reachable_fn_def, AllCaseEqs()] >>
   simp[fn_ptr_ok_def] >> rpt conj_tac
   >- gvs[fn_ptr_ok_def]
   >- (rpt gen_tac >> strip_tac >> rename1 `MEM j (fn_insts (reachable_fn g))` >>
-      `ptr_use_ok P (fn_pv P (reachable_fn g)) j` by
-        metis_tac[lower_dload_reachable_ptr_use] >>
       drule_all lower_dload_function_supply_reachable_covered >> strip_tac >>
       drule lower_dload_inst_supply_reachable_inst >>
       disch_then (qspecl_then [`lbl`,`f`] assume_tac) >>
-      simp[] >> irule lower_dload_inst_supply_static_clauses >>
-      qexists_tac `P` >>
-      qpat_assum `lower_dload_inst_supply u (reachable_inst f lbl i) = _` (irule_at Any) >>
-      gvs[fn_ptr_ok_def] >> metis_tac[])
+      Cases_on `j.inst_opcode = SETFMP`
+      >- (`j = reachable_inst f lbl i` by
+            (irule lower_dload_inst_supply_pre_fmp_opcode >>
+             simp[pre_fmp_opcode_def] >> metis_tac[]) >>
+          gvs[] >> irule lower_dload_reachable_pre_fmp_syntax_ok >>
+          qexistsl_tac [`f`,`s`,`t`] >> simp[] >>
+          fs[fn_ptr_ok_def] >> metis_tac[]) >>
+      `(reachable_inst f lbl i).inst_opcode <> SETFMP` by
+        (strip_tac >> gvs[lower_dload_inst_supply_def]) >>
+      `ptr_use_ok P (fn_pv P (reachable_fn g)) j` by
+        metis_tac[lower_dload_reachable_ptr_use] >>
+      drule_all fn_ptr_ok_non_setfmp >> strip_tac >>
+      mp_tac (Q.INST [`s` |-> `u`, `i` |-> `reachable_inst f lbl i`,
+                     `xs` |-> `MAP (reachable_inst f lbl) ys`, `t` |-> `w`,
+                     `pv` |-> `fn_pv P (reachable_fn g)`]
+              lower_dload_inst_supply_static_clauses) >>
+      impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >> asm_rewrite_tac[])
   >- (irule lower_dload_reachable_affine >>
       qexistsl [`f`,`s`,`t`] >> gvs[fn_ptr_ok_def])
   >- (irule lower_dload_reachable_phi >>

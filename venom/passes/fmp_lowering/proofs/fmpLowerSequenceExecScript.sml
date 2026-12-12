@@ -294,8 +294,9 @@ Proof
 QED
 
 Theorem fmp_root_initial_fmp_exec:
-  run_insts fuel ctx [mk_inst id INITIAL_FMP [] [runner]] s =
-    OK (update_var runner s.vs_initial_fmp s)
+  run_insts fuel ctx [mk_inst id INITIAL_FMP [Lit bound] [runner]] s =
+    OK (update_var runner
+      (n2w (venomLayout$initial_fmp_value (w2n s.vs_initial_fmp) (w2n bound))) s)
 Proof
   simp[run_insts_def, step_inst_non_invoke, mk_inst_def,
        step_inst_base_opcode_eqs]

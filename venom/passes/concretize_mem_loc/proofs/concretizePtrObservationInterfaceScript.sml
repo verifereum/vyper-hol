@@ -364,7 +364,9 @@ Resume ptr_paired_terminal_static_bound[terminal_operands]:
     (fs[ptr_static_support_def, pred_setTheory.SUBSET_DEF, FLOOKUP_DEF] >>
      metis_tac[optionTheory.NOT_NONE_SOME]) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`a.po_inst.inst_opcode <> SETFMP` by (CCONTR_TAC >> fs[MEM]) >>
+     irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
   `ptr_nonopaque_operand a.po_fn addr /\ ptr_nonopaque_operand a.po_fn lenop` by
     (qpat_x_assum `EVERY (ptr_nonopaque_operand _) _` mp_tac >> simp[]) >>
   rpt gen_tac >>

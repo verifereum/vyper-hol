@@ -338,11 +338,14 @@ Proof
         ricf_opaque_live_stack_update_var) >>
       simp[ricf_call_taint_def,
         Excl "consume_call_outcome_eq"])
-  >- (fs[ircf_cross_def, update_var_def, Excl "consume_call_outcome_eq"] >> metis_tac[])
-  >- (fs[ricf_cert_crosses_def, EVERY_MEM, ircf_cross_def,
-        update_var_def, Excl "consume_call_outcome_eq"] >> metis_tac[])
-  >> fs[ricf_support_agree_def, update_var_def, Excl "consume_call_outcome_eq"] >>
-     metis_tac[]))) >> simp[])
+  >- (qpat_x_assum `ircf_cross (ricf_call_taint _ _ _ _ _ _) _ r target_state` mp_tac >>
+      simp[ircf_cross_def, update_var_def, Excl "consume_call_outcome_eq"])
+  >- (qpat_x_assum `ricf_cert_crosses (ricf_call_taint _ _ _ _ _ _) _ _ r target_state` mp_tac >>
+      simp[ricf_cert_crosses_def, EVERY_MEM, ircf_cross_def,
+        update_var_def, Excl "consume_call_outcome_eq"])
+  >> qpat_x_assum `ricf_support_agree B E (ricf_call_taint _ _ _ _ _ _) r target_state`
+       mp_tac >>
+     simp[ricf_support_agree_def, update_var_def, Excl "consume_call_outcome_eq"]))) >> simp[])
 QED
 
 Theorem ricf_execution_ext_call_next:

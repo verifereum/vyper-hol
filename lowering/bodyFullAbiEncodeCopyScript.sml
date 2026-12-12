@@ -6,9 +6,9 @@ Ancestors
   localPtrsProps ghostPcTransportPtr instMemFrontier ptrSafeRun ptrDiscipline
   venomInst venomState venomExecSemantics venomInstProofs valueEncodingProps
   valueEncodingProofs compileEnv loweringStateRelDefs exprSimProps
-  abiAllocationHistory arithmetic finite_map pred_set
+  abiAllocationHistory arithmetic finite_map pred_set memSafeRun[qualified]
 
-Theorem abi_encode_mcopy_origin_path:
+Theorem mcopy_origin_ptr_path:
   !s ctx func bb id dst src count_op a b n D lo explicit PG G tn.
     ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
@@ -17,8 +17,7 @@ Theorem abi_encode_mcopy_origin_path:
     eval_operand count_op s = SOME n /\ op_taint tn count_op = {} /\
     ptr_covers G tn dst s (w2n n) /\ ptr_covers G tn src s (w2n n) /\
     allocas_from lo s /\
-    inst_mem_below_frontier (mk_inst id MCOPY [Var dst;Var src;count_op] []) s /\
-    inst_dload_in_section (mk_inst id MCOPY [Var dst;Var src;count_op] []) s ==>
+    memSafeRun$mem_safe_step 0 ctx (mk_inst id MCOPY [Var dst;Var src;count_op] []) s ==>
     gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (mcopy (w2n b) (w2n a) (w2n n) s with vs_inst_idx := SUC s.vs_inst_idx),
        G, step_taint (mk_inst id MCOPY [Var dst;Var src;count_op] []) s
@@ -40,7 +39,29 @@ Proof
     (simp[Once ptr_safe_step_def, mk_inst_def] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >> qexists_tac `0` >> simp[] >>
      irule (SRULE [mk_inst_def] ptr_inst_ok_mcopy_operand) >> simp[] >> metis_tac[]) >>
-  irule step_origin_ptr_path >> fs[mk_inst_def, is_terminator_def]
+  irule step_origin_ptr_path_mem_safe >> fs[mk_inst_def, is_terminator_def]
+QED
+
+Theorem abi_encode_mcopy_origin_path:
+  !s ctx func bb id dst src count_op a b n D lo explicit PG G tn.
+    ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME (mk_inst id MCOPY [Var dst;Var src;count_op] []) /\
+    lookup_var dst s = SOME b /\ lookup_var src s = SOME a /\
+    eval_operand count_op s = SOME n /\ op_taint tn count_op = {} /\
+    ptr_covers G tn dst s (w2n n) /\ ptr_covers G tn src s (w2n n) /\
+    allocas_from lo s /\
+    inst_mem_below_frontier (mk_inst id MCOPY [Var dst;Var src;count_op] []) s /\
+    inst_dload_in_section (mk_inst id MCOPY [Var dst;Var src;count_op] []) s ==>
+    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (mcopy (w2n b) (w2n a) (w2n n) s with vs_inst_idx := SUC s.vs_inst_idx),
+       G, step_taint (mk_inst id MCOPY [Var dst;Var src;count_op] []) s
+         (mcopy (w2n b) (w2n a) (w2n n) s) tn)
+Proof
+  rpt strip_tac >>
+  `memSafeRun$mem_safe_step 0 ctx (mk_inst id MCOPY [Var dst;Var src;count_op] []) s` by
+    fs[memSafeRunTheory.mem_safe_step_non_invoke, mk_inst_def] >>
+  drule_all mcopy_origin_ptr_path >> simp[]
 QED
 
 Theorem abi_encode_mcopy_local_robust_at[local]:

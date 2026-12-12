@@ -24,7 +24,7 @@ Proof
   simp[gas_shadow_stmt_pass, gas_shadow_stmt_continue, gas_shadow_stmt_break,
        gas_shadow_stmt_expr, gas_shadow_stmt_assert, gas_shadow_stmt_log,
        gas_shadow_stmt_raise_env, gas_shadow_stmt_augassign, gas_shadow_stmt_append,
-       gas_shadow_stmt_annassign] >>
+       gas_shadow_stmt_extend, gas_shadow_stmt_annassign] >>
   rpt strip_tac >>
   simp[gas_shadow_stmt_if, gas_shadow_stmts_cons]
   >~ [`For id fty iter bound loop_body`]

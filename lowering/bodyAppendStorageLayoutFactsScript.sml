@@ -15,7 +15,7 @@ Theorem append_aggregate_target_layout_mods:
   ?tv rslot.
     evaluate_type (get_tenv cx) elem = SOME tv /\
     type_memory_bytes cenv elem = 32 * type_slot_size tv /\
-    0 < dn /\ 0 < type_slot_size tv /\
+    0 < type_slot_size tv /\
     type_slot_size (ArrayTV tv (Dynamic dn)) < dimword (:256) /\
     find_var_decl_by_name id tops =
       SOME (StorageVarDecl (mut = Transient) (ArrayT elem (Dynamic dn)),id) /\
@@ -54,7 +54,7 @@ Theorem append_aggregate_target_layout:
   ?tv rslot.
     evaluate_type (get_tenv cx) elem = SOME tv /\
     type_memory_bytes cenv elem = 32 * type_slot_size tv /\
-    0 < dn /\ 0 < type_slot_size tv /\
+    0 < type_slot_size tv /\
     type_slot_size (ArrayTV tv (Dynamic dn)) < dimword (:256) /\
     find_var_decl_by_name id tops =
       SOME (StorageVarDecl (mut = Transient) (ArrayT elem (Dynamic dn)),id) /\

@@ -19,6 +19,8 @@ Proof
      metis_tac[constant_expr_runtime_constant]) >>
   `!e. bool_literal_expr e ==> bool_literal_expr (subst_consts_expr env e)` by
     (Cases >> simp[bool_literal_expr_def, subst_consts_expr_def]) >>
+  `!e. constant_expr mods e ==> constant_expr mods (subst_consts_expr env e)` by
+    (rpt strip_tac >> irule (cj 1 subst_consts_constant_expr) >> simp[] >> metis_tac[]) >>
   `!es. EVERY (constant_expr mods) es ==>
     EVERY (constant_expr mods) (subst_consts_exprs env es)` by
     metis_tac[subst_consts_constant_expr] >>

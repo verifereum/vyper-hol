@@ -71,7 +71,7 @@ Proof
       simp[evaluate_storage_trace_frame] >> rpt gen_tac >> strip_tac >>
       drule_then SUBST_ALL_TAC eval_base_place_NameTarget_preserves_state >> simp[])
   >- (PairCases_on `nsid` >> rpt strip_tac >> irule gas_prefix_full_no_outcome >>
-      simp[evaluate_storage_trace_frame] >> rpt gen_tac >> simp[Once evaluate_def] >>
+      simp[evaluate_storage_trace_frame] >> rpt gen_tac >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
       strip_tac >> drule lookup_global_no_outcome >> simp[])
   >- suspend "subscript"
   >> suspend "attribute"
@@ -137,7 +137,7 @@ Resume body_target_sim_prefix[attribute]:
   qmatch_goalsub_rename_tac `eval_base_place cx (AttributeTarget bt fld)` >>
   `eval_base_place cx (AttributeTarget bt fld) =
      bind (eval_base_place cx bt) (\pv. extend_place cx pv (AttrSubscript fld))` by
-    simp[FUN_EQ_THM, Once evaluate_def] >>
+    simp[FUN_EQ_THM, Once eval_base_place_eqs, Once evaluate_def] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE[th]) >> REWRITE_TAC[th]) >>
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     (qpat_assum `gas_admissible (bind _ _) _ _`

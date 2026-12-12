@@ -393,9 +393,17 @@ Proof
   metis_tac[type_stmt_raw_shape_mode, well_typed_expr_raw_shape_mode]
 QED
 
+Definition runtime_extend_free_def:
+  runtime_extend_free tops <=>
+    !vis mut nr rr name args dflts ret body.
+      MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\ vis <> Deploy ==>
+      ~EXISTS stmt_has_extend body
+End
+
 Theorem check_contract_runtime_bodies_shape_ok_mode:
   check_contract F layouts addr [(NONE, tops)] = SOME art /\
-  raw_shape_free_program_mode static tops ==>
+  raw_shape_free_program_mode static tops /\
+  (static ==> runtime_extend_free tops) ==>
   (runtime_bodies_shape_mode_ok static) tops
 Proof
   strip_tac >>
@@ -412,6 +420,10 @@ Proof
     MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\ vis <> Deploy ==>
     EVERY (\e. ~supported_expr_exists (expr_shape_root_mode static) e) dflts` by
     metis_tac[checked_runtime_function_defaults_shape_mode] >>
+  `!vis mut nr rr name args dflts ret body.
+    MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\ vis <> Deploy ==>
+    (static ==> ~EXISTS stmt_has_extend body)` by
+    metis_tac[runtime_extend_free_def] >>
   pure_rewrite_tac[runtime_bodies_shape_mode_ok_def] >>
   rpt gen_tac >> strip_tac
   >- suspend "external"
@@ -425,6 +437,10 @@ Resume check_contract_runtime_bodies_shape_ok_mode[external]:
       >- (conj_tac
           >- (irule (cj 2 subst_consts_stmt_shape_mode) >> simp[] >>
               metis_tac[function_visibility_distinct]) >>
+          conj_tac
+          >- (RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM NOT_EXISTS]) >>
+              pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
+              metis_tac[function_visibility_distinct]) >>
           pure_rewrite_tac[EVERY_NOT_EXISTS] >> BETA_TAC >>
           pure_rewrite_tac[NOT_CLAUSES] >>
           CONV_TAC (DEPTH_CONV ETA_CONV) >>
@@ -435,6 +451,9 @@ Resume check_contract_runtime_bodies_shape_ok_mode[external]:
       conj_tac
       >- (irule (cj 2 subst_consts_stmt_shape_mode) >> simp[] >>
           metis_tac[public_getter_body_shape_mode]) >>
+      conj_tac
+      >- (pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
+          metis_tac[public_getter_has_no_extend]) >>
       qpat_x_assum `public_getter _ = SOME _` mp_tac >>
       Cases_on `top` >> simp[public_getter_def] >>
       rpt gen_tac >> Cases_on `v` >> simp[public_getter_def, vyperGetterTheory.getter_def] >>
@@ -447,6 +466,10 @@ Resume check_contract_runtime_bodies_shape_ok_mode[internal]:
       conj_tac
       >- (irule (cj 2 subst_consts_stmt_shape_mode) >> simp[] >>
           metis_tac[function_visibility_distinct]) >>
+      conj_tac
+          >- (RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM NOT_EXISTS]) >>
+              pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
+              metis_tac[function_visibility_distinct]) >>
       pure_rewrite_tac[EVERY_NOT_EXISTS] >> BETA_TAC >>
           pure_rewrite_tac[NOT_CLAUSES] >>
           CONV_TAC (DEPTH_CONV ETA_CONV) >>
@@ -462,6 +485,10 @@ Resume check_contract_runtime_bodies_shape_ok_mode[fallback]:
   conj_tac
   >- (irule (cj 2 subst_consts_stmt_shape_mode) >> simp[] >>
       metis_tac[function_visibility_distinct]) >>
+  conj_tac
+          >- (RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM NOT_EXISTS]) >>
+              pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
+              metis_tac[function_visibility_distinct]) >>
   pure_rewrite_tac[EVERY_NOT_EXISTS] >> BETA_TAC >>
           pure_rewrite_tac[NOT_CLAUSES] >>
           CONV_TAC (DEPTH_CONV ETA_CONV) >>
@@ -473,28 +500,13 @@ QED
 
 Finalise check_contract_runtime_bodies_shape_ok_mode
 
-(* S2 from the checker. *)
-Theorem lower_vyper_runtime_unit_source_unit_ok_checked_mode:
-  !tops rpolicy unit layouts addr art.
-    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-    check_contract F layouts addr [(NONE, tops)] = SOME art /\
-    raw_shape_free_program_mode static tops ==>
-    o1_source_unit_ok unit
-Proof
-  rpt strip_tac >>
-  drule lower_vyper_runtime_unit_source_unit_ok_shape_mode >>
-  disch_then (qspec_then `static` mp_tac) >> impl_tac
-  >- metis_tac[check_contract_runtime_bodies_shape_ok_mode,
-               check_contract_internal_names_distinct] >>
-  simp[]
-QED
-
 (* The checked runtime unit has no DALLOCA. *)
 Theorem lower_vyper_runtime_unit_no_dalloca_checked_mode:
   !tops rpolicy unit layouts addr art.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
     check_contract F layouts addr [(NONE, tops)] = SOME art /\
-    raw_shape_free_program_mode static tops ==>
+    raw_shape_free_program_mode static tops /\
+    (static ==> runtime_extend_free tops) ==>
     (static ==> EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
       unit.cu_context.ctx_functions)
 Proof
@@ -543,6 +555,32 @@ Proof
   ho_match_mp_tac supported_stmt_expr_exists_ind >>
   rw[supported_stmt_expr_exists_def, dynamic_raw_expr_shape,
      dynamic_raw_assignment_shape, dynamic_raw_stmt_aux_shape]
+QED
+
+Theorem dynamic_raw_shape_free_program:
+  raw_shape_free_program_mode F tops
+Proof
+  simp[raw_shape_free_program_mode_def, dynamic_raw_expr_shape,
+       dynamic_raw_stmt_shape, EVERY_MEM]
+QED
+
+(* S2 from the checker. *)
+Theorem lower_vyper_runtime_unit_source_unit_ok_checked_mode:
+  !tops rpolicy unit layouts addr art.
+    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+    check_contract F layouts addr [(NONE, tops)] = SOME art /\
+    raw_shape_free_program_mode static tops ==>
+    o1_source_unit_ok unit
+Proof
+  rpt strip_tac >>
+  drule lower_vyper_runtime_unit_source_unit_ok_shape_mode >>
+  disch_then (qspec_then `F` mp_tac) >> impl_tac
+  >- (conj_tac
+      >- (irule (SIMP_RULE bool_ss []
+              (Q.INST [`static` |-> `F`] check_contract_runtime_bodies_shape_ok_mode)) >>
+          metis_tac[dynamic_raw_shape_free_program]) >>
+      metis_tac[check_contract_internal_names_distinct]) >>
+  simp[]
 QED
 
 (* ===== supported_program excludes the raw shape roots ===== *)
@@ -701,10 +739,11 @@ QED
 
 Theorem check_contract_runtime_bodies_shape_ok:
   check_contract F layouts addr [(NONE, tops)] = SOME art /\
-  raw_shape_free_program tops ==>
+  raw_shape_free_program tops /\
+    runtime_extend_free tops ==>
   runtime_bodies_shape_ok tops
 Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
+  ACCEPT_TAC (SIMP_RULE bool_ss
     [raw_shape_free_program_mode_static, runtime_bodies_shape_mode_ok_static]
     (Q.INST [`static` |-> `T`] check_contract_runtime_bodies_shape_ok_mode))
 QED
@@ -725,7 +764,8 @@ Theorem lower_vyper_runtime_unit_no_dalloca_checked:
   !tops rpolicy unit layouts addr art.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
     check_contract F layouts addr [(NONE, tops)] = SOME art /\
-    raw_shape_free_program tops ==>
+    raw_shape_free_program tops /\
+    runtime_extend_free tops ==>
     EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
       unit.cu_context.ctx_functions
 Proof

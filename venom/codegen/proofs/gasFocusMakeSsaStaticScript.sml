@@ -12,6 +12,7 @@ Ancestors
 Theorem make_ssa_focus_static_rows:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   mem_inv dload_headroom_ok C vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\

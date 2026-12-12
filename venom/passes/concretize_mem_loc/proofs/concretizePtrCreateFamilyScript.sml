@@ -669,7 +669,7 @@ Proof
   `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>
   qpat_assum `ptr_chrono_step C' at zt` mp_tac >>
@@ -813,7 +813,7 @@ Proof
   `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[]) >>
   qpat_assum `ptr_chrono_step C' at zt` mp_tac >>
@@ -1023,7 +1023,7 @@ Proof
      >- (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
      fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[]) >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn

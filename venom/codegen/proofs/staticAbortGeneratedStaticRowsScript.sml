@@ -242,28 +242,29 @@ Theorem static_placed_rows[local]:
   !lo. lo = SND (compute_label_offsets p) ==>
   !invmap. invmap = build_offset_to_pc p ==>
   !iface. iface = (\a n. (a,n,F,(\_:num. NONE:(string#num)option),(\_:num. F))) ==>
-  generate_emit_ops inst topics ps6=(emit,ps7) /\ asm_block_at p b code ==>
+  generate_emit_ops inst topics ps6 = (emit,ps7) /\ asm_block_at p b code ==>
   (!nin nout.
     ~is_terminator inst.inst_opcode /\
     ~MEM inst.inst_opcode [INVOKE;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2;
                            SSTORE;TSTORE;LOG] /\
-    static_abort_emit_io inst nin nout /\ nin<=H /\
+    (inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound]) /\
+    static_abort_emit_io inst nin nout /\ nin <= H /\
     static_abort_emit_labels lo invmap p fmp b inst emit /\
-    (inst.inst_opcode=ASSERT ==>
-       ?off dest. FLOOKUP lo "revert"=SOME off /\ off<dimword(:256) /\
-         FLOOKUP invmap off=SOME dest) /\
-    (inst.inst_opcode=ASSERT_UNREACHABLE ==>
-       !lbl. emit=[SOPushLabel lbl;SOEmit "JUMPI";SOEmit "INVALID";SOLabel lbl] ==>
-         ?off dest. FLOOKUP lo lbl=SOME off /\ off<dimword(:256) /\
-           FLOOKUP invmap off=SOME dest) ==>
+    (inst.inst_opcode = ASSERT ==>
+       ?off dest. FLOOKUP lo "revert" = SOME off /\ off < dimword(:256) /\
+         FLOOKUP invmap off = SOME dest) /\
+    (inst.inst_opcode = ASSERT_UNREACHABLE ==>
+       !lbl. emit = [SOPushLabel lbl;SOEmit "JUMPI";SOEmit "INVALID";SOLabel lbl] ==>
+         ?off dest. FLOOKUP lo lbl = SOME off /\ off < dimword(:256) /\
+           FLOOKUP invmap off = SOME dest) ==>
      ?V e z rank I edge.
-       ^table_tm p cc f V {z} e rank I edge /\ I e=iface b H /\
-       I z=iface (b+LENGTH code) (H-nin+nout)) /\
+       ^table_tm p cc f V {z} e rank I edge /\ I e = iface b H /\
+       I z = iface (b+LENGTH code) (H-nin+nout)) /\
   (MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
-   (inst.inst_opcode=LOG ==> topics<=4) /\
-   (if inst.inst_opcode=LOG then 2+topics else 2)<=H /\ cc.cc_static ==>
+   (inst.inst_opcode = LOG ==> topics <= 4) /\
+   (if inst.inst_opcode = LOG then 2+topics else 2) <= H /\ cc.cc_static ==>
      ?e rank I edge.
-       ^table_tm p cc f {e} {} e rank I edge /\ I e=iface b H)
+       ^table_tm p cc f {e} {} e rank I edge /\ I e = iface b H)
 Proof
   lets >> rpt gen_tac >> strip_tac >>
   drule_all (norm_lets placed_static_emit_rows) >>
@@ -280,9 +281,9 @@ Proof
   strip_tac >> asm "terminal" drule_all >> strip_tac >>
   qexistsl [`e`,`rank`,`\x. (pc x,height x,need x,tag x,boolean x)`,`edge`] >>
   lets >> pure_rewrite_tac [FST,SND,GSYM CONJ_ASSOC] >>
-      RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
-      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      simp[PAIR_EQ,FUN_EQ_THM]
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  simp[PAIR_EQ,FUN_EQ_THM]
 QED
 
 Theorem static_rows_prepend[local]:
@@ -502,7 +503,54 @@ Resume static_interval_rows[regular_labels]:
   suspend "regular_splice"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume static_interval_rows[regular_splice]:
+  `(m+extra)-nin+nout=h+extra /\ nin<=m+extra` by
+    (qpat_assum `nin <= m` mp_tac >> qpat_assum `h+nin=m+nout` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  `pc+LENGTH (execute_plan fmp a) =
+   pc+LENGTH (execute_plan fmp pre)+LENGTH (execute_plan fmp emit)+
+      LENGTH (execute_plan fmp post)` by
+    (qpat_assum `a=pre++emit++post` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[stackOpSimTheory.execute_plan_append] >> decide_tac) >>
+  qspecl_then [`prog`,`cc`,`f`,
+    `^empty_iface_tm pc (LENGTH ps.ps_stack+extra)`,
+    `^empty_iface_tm (pc+LENGTH(execute_plan fmp pre)) (m+extra)`]
+    MATCH_MP_TAC static_rows_link >>
+  conj_tac
+  >- (qspecl_then [`prog`,`cc`,`f`,`pc`,`fmp`,`pre`,`LENGTH ps.ps_stack`,`extra`]
+        mp_tac (norm_lets static_admin_rows) >>
+      (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+      lets >> qpat_assum `prefix_end_len _ _ pre=m` (fn len =>
+        disch_then (ACCEPT_TAC o PURE_REWRITE_RULE [len] o norm_lets))) >>
+  qspecl_then [`prog`,`cc`,`f`,
+    `^empty_iface_tm (pc+LENGTH(execute_plan fmp pre)) (m+extra)`,
+    `^empty_iface_tm (pc+LENGTH(execute_plan fmp pre)+LENGTH(execute_plan fmp emit)) (h+extra)`]
+    MATCH_MP_TAC static_rows_link >>
+  conj_tac
+  >- (drule_all (norm_lets static_placed_rows) >>
+      disch_then (qspecl_then [`f`,`cc`,`m+extra`] (mp_tac o CONJUNCT1)) >>
+      disch_then (qspecl_then [`nin`,`nout`] mp_tac) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      lets >> qpat_assum `(m+extra)-nin+nout=h+extra` (fn len =>
+        disch_then (ACCEPT_TAC o PURE_REWRITE_RULE [len]))) >>
+  suspend "regular_post"
+QED
+*)
+Resume static_interval_rows[regular_splice]:
+  `(inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound])` by
+    (`inst_wf inst` by
+       (qpat_assum `codegen_ready_fn fn`
+          (strip_assume_tac o REWRITE_RULE [codegen_ready_fn_def]) >>
+        qpat_assum `fn_inst_wf fn`
+          (irule o REWRITE_RULE [venomWfTheory.fn_inst_wf_def]) >>
+        qexists `bb` >> conj_tac
+        >- metis_tac[livenessTransferProofsTheory.lookup_block_mem] >>
+        simp[Abbr `inst`] >> irule EL_MEM >> decide_tac) >>
+     strip_tac >>
+     qpat_x_assum `inst_wf inst` mp_tac >>
+     qpat_x_assum `inst.inst_opcode = INITIAL_FMP` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[venomWfTheory.inst_wf_def]) >>
   `(m+extra)-nin+nout=h+extra /\ nin<=m+extra` by
     (qpat_assum `nin <= m` mp_tac >> qpat_assum `h+nin=m+nout` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>

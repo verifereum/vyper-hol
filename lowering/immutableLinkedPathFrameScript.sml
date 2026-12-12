@@ -61,6 +61,36 @@ Proof
        update_immutable_def, evaluation_state_component_equality]
 QED
 
+Theorem immutable_linked_path_root_memory:
+  contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env ee /\
+  stmt_state_rel H ctx func ce cx ee s /\ ce.ce_is_ctor /\
+  FLOOKUP env.bare_globals (owner,id) = SOME ity /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  evaluate_type (get_tenv cx) ity = SOME itv /\
+  mem_path_offset itv path = SOME (k,ptv) /\
+  write_place cx (ImmutablePlace owner id path) v ee = (INL (),fin) /\
+  value_has_type ptv v /\ val_in_memory ptv v (off+k) q.vs_memory /\
+  (!a n. regions_disjoint a n (off+k) (type_memory_size ptv) ==>
+    mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory) ==>
+  (!a n. regions_disjoint a n off (type_memory_size itv) ==>
+    mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory) /\
+  ?new. write_place cx (ImmutablePlace owner id []) new ee = (INL (),fin) /\
+    immutable_value_admissible itv new /\ val_in_memory itv new off q.vs_memory /\
+    immutable_value_bytes_rel itv new (mem_bytes_at off (type_memory_size itv) q.vs_memory)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac immutable_linked_path_entry >>
+  `immutable_value_admissible itv new /\ val_in_memory itv new off q.vs_memory /\
+   immutable_value_bytes_rel itv new (mem_bytes_at off (type_memory_size itv) q.vs_memory)` by
+    (irule immutable_value_bytes_rel_replace_path >>
+     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[] >> rpt strip_tac >>
+     first_x_assum irule >> fs[regions_disjoint_def]) >>
+  drule_then strip_assume_tac mem_path_offset_sound >>
+  `!a n. regions_disjoint a n off (type_memory_size itv) ==>
+    mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory` by
+    (rpt strip_tac >> first_x_assum irule >> fs[regions_disjoint_def] >> decide_tac) >>
+  simp[] >> qexists `new` >> simp[]
+QED
+
 Theorem immutable_linked_path_stmt_post:
   contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env ee /\
   stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
@@ -83,16 +113,7 @@ Theorem immutable_linked_path_stmt_post:
   q.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~block_is_terminated sb ==>
   stmt_post H ctx func cx lctx ce ce su sb ee s (INL ()) fin q
 Proof
-  strip_tac >> drule_all_then strip_assume_tac immutable_linked_path_entry >>
-  `immutable_value_admissible itv new /\ val_in_memory itv new off q.vs_memory /\
-   immutable_value_bytes_rel itv new (mem_bytes_at off (type_memory_size itv) q.vs_memory)` by
-    (irule immutable_value_bytes_rel_replace_path >>
-     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[] >> rpt strip_tac >>
-     first_x_assum irule >> fs[regions_disjoint_def]) >>
-  drule_then strip_assume_tac mem_path_offset_sound >>
-  `!a n. regions_disjoint a n off (type_memory_size itv) ==>
-    mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory` by
-    (rpt strip_tac >> first_x_assum irule >> fs[regions_disjoint_def] >> decide_tac) >>
+  strip_tac >> drule_all_then strip_assume_tac immutable_linked_path_root_memory >>
   `stmt_post H ctx func cx lctx ce ce su sb ee s (INL ()) fin
      (q with vs_inst_idx := LENGTH sb.cs_current_insts)` suffices_by
     (`(q with vs_inst_idx := LENGTH sb.cs_current_insts) = q` by
@@ -228,6 +249,54 @@ Proof
   rpt strip_tac >> first_x_assum irule >> simp[] >> decide_tac
 QED
 
+(* Apply local ghost transport without the low-memory mask, then put
+   back the independently established section and constructor base clauses. *)
+Theorem immutable_linked_ghost_transport:
+  ghost_inv_at D lo d ce cx es G tn s /\
+  (!im. D.d_imm im = UNIV) /\
+  local_ptrs_rel func ce es.scopes s /\ local_ptrs_reserved ce sa /\
+  (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
+  (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
+  (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)) /\
+  (!name b n. local_region ce es.scopes s name b n ==>
+     mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory /\
+     (!i. b <= i /\ i < b+n /\ i IN tf.t_mem ==> i IN tn.t_mem)) /\
+  fin.scopes = es.scopes /\
+  t.vs_call_ctx = s.vs_call_ctx /\ t.vs_accounts = s.vs_accounts /\
+  t.vs_transient = s.vs_transient /\ tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
+  allocas_from lo t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+  (!i. i < lo /\ i IN tf.t_mem ==>
+       imm_section_dead_mods ce (mem_bytes_at 0 lo t.vs_memory) i) ==>
+  ghost_inv_at D lo d ce cx fin Gf tf t
+Proof
+  strip_tac >>
+  qpat_assum `ghost_inv_at D lo d ce cx es G tn s`
+    (strip_assume_tac o REWRITE_RULE[ghost_inv_at_def]) >>
+  `stor_taint_ok_at D tf t` by
+    fs[stor_taint_ok_at_def] >>
+  `ghost_inv_at D 0 d ce cx es G tn s` by
+    (simp[ghost_inv_at_def,allocas_from_def] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `mem_bytes_at 0 0 t.vs_memory = mem_bytes_at 0 0 s.vs_memory` by simp[mem_bytes_at_def] >>
+  `ghost_inv_at D 0 d ce cx fin Gf tf t` by
+    (irule ghost_inv_at_local_window_transport >>
+     simp[allocas_from_def] >>
+     qexistsl [`G`,`es`,`func`,`s`,`sa`,`tn`] >> simp[] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  qpat_assum `fin.scopes = es.scopes` (fn eq =>
+    qpat_x_assum `ghost_inv_at D 0 d ce cx fin Gf tf t`
+      (strip_assume_tac o REWRITE_RULE[ghost_inv_at_def,eq])) >>
+  `!x. lo <> 0 /\ ce.ce_imm_alloca = SOME (Var x) ==>
+       FLOOKUP Gf x = NONE /\ op_taint tf (Var x) = {}` by
+    (rpt strip_tac >>
+     `not_fresh_at sa x` by drule_all_then ACCEPT_TAC local_ptrs_reserved_imm_base >>
+     simp[]) >>
+  `lo <= t.vs_alloca_next` by decide_tac >>
+  simp[ghost_inv_at_def] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 (* Transport the local ghost facts independently of the low-memory mask. *)
 Theorem immutable_linked_path_ghost_transport:
   contract_inv mods exps ctx ce cx /\
@@ -265,25 +334,8 @@ Proof
      conj_tac >- simp[] >> rpt strip_tac >>
      qpat_assum `!i. _ ==> i IN tn.t_mem` irule >>
      fs[regions_disjoint_def] >> decide_tac) >>
-  qpat_assum `ghost_inv_at D lo d ce cx ee G tn s`
-    (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
-  `stor_taint_ok_at D tf q` by
-    (`!i. D.d_imm i = UNIV` by fs[dead_lo_ok_def] >> fs[stor_taint_ok_at_def]) >>
-  `ghost_inv_at D 0 d ce cx ee G tn s` by
-    (simp[ghost_inv_at_def,ptrDisciplineTheory.allocas_from_def] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `mem_bytes_at 0 0 q.vs_memory = mem_bytes_at 0 0 s.vs_memory` by simp[mem_bytes_at_def] >>
-  `ghost_inv_at D 0 d ce cx fin Gf tf q` by
-    (irule ghost_inv_at_local_window_transport >>
-     simp[ptrDisciplineTheory.allocas_from_def] >>
-     qexistsl [`G`,`ee`,`func`,`s`,`su`,`tn`] >> simp[] >> first_assum ACCEPT_TAC) >>
-  qpat_assum `fin.scopes = ee.scopes` (fn eq =>
-    qpat_x_assum `ghost_inv_at D 0 d ce cx fin Gf tf q`
-      (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def,eq])) >>
-  `!x. lo <> 0 /\ ce.ce_imm_alloca = SOME (Var x) ==>
-      FLOOKUP Gf x = NONE /\ op_taint tf (Var x) = {}` by
-    (rpt strip_tac >> `not_fresh_at su x` by drule_all_then ACCEPT_TAC local_ptrs_reserved_imm_base >>
-     simp[]) >>
-  `lo <= q.vs_alloca_next` by decide_tac >>
-  simp[ghost_inv_at_def] >> rpt conj_tac >> first_assum ACCEPT_TAC
+  `!im. D.d_imm im = UNIV` by fs[dead_lo_ok_def] >>
+  irule immutable_linked_ghost_transport >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[] >>
+  first_assum ACCEPT_TAC
 QED

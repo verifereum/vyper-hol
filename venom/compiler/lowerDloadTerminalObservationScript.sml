@@ -152,7 +152,8 @@ QED
 Resume ld_normal_return_observation[size_scalar]:
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!v. sz = Var v ==> v NOTIN fn_pv P fn` by
     (rpt strip_tac >>
      qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
@@ -329,7 +330,8 @@ Resume ld_normal_halt_observation[selfdestruct]:
      irule ld_annotated_scalar_prov >>
      goal_assum (drule_at Any) >> simp[] >>
      `fn_ptr_ok P fn` by metis_tac[ld_annotated_fn_member] >>
-     `ptr_use_ok P (fn_pv P fn) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+     `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
      qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
      simp[ptr_use_ok_def, is_pointer_preserving_op_def,
           mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>

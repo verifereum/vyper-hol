@@ -26,6 +26,19 @@ val store_slots_code_tac =
     CASE_TAC]) >>
   gvs[];
 
+Theorem entry_code_begin_slot_loop[local]:
+  entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (begin_slot_loop prefix count_op)
+Proof
+  simp[begin_slot_loop_def, comp_ignore_bind_def] >> store_slots_code_tac
+QED
+
+Theorem entry_code_end_slot_loop[local]:
+  entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (end_slot_loop lp)
+Proof
+  PairCases_on `lp` >> simp[end_slot_loop_def, comp_ignore_bind_def] >>
+  store_slots_code_tac
+QED
+
 Theorem entry_code_store_slots:
   (!cenv src slot ty transient.
      entry_preserves_code (\i. i.inst_opcode <> DALLOCA)
@@ -47,7 +60,8 @@ Proof
       >- store_slots_code_tac
       >- (CASE_TAC >- store_slots_code_tac >> store_slots_code_tac) >>
       store_slots_code_tac) >>
-  store_slots_code_tac
+  store_slots_code_tac >>
+  simp[entry_code_begin_slot_loop, entry_code_end_slot_loop]
 QED
 Theorem entry_code_store_at_loc:
   entry_preserves_code (\i. i.inst_opcode <> DALLOCA)

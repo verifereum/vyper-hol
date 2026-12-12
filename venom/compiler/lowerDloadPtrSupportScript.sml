@@ -130,7 +130,8 @@ Theorem invoke_prov_supported:
       EL k (MAP (op_prov G) ops) <> NONE ==> k IN P nm
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P caller) callinst` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P caller) callinst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   gvs[ptr_use_ok_def] >> rpt strip_tac >> gvs[EL_MAP] >>
   Cases_on `EL k ops` >> gvs[op_prov_def] >>
   `s IN fn_pv P caller` by gvs[FLOOKUP_DEF, SUBSET_DEF] >>

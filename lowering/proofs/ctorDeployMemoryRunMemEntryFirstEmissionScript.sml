@@ -3492,6 +3492,35 @@ Proof
   metis_tac[first_emission_return]
 QED
 
+Theorem ctor_lower_mapping_key_first_emission[local]:
+  (!a x b. cfn env (expr_type idx_e) idx_e a = (x,b) ==>
+    cs_extends a b /\
+    ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
+      a.cs_current_insts = b.cs_current_insts) \/
+     (!fn. fn_has_code a b fn ==> ?bb i.
+       lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+       isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))) ==>
+  !a x b. lower_mapping_key cfn env kt idx_e a = (x,b) ==>
+    cs_extends a b /\
+    ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
+      a.cs_current_insts = b.cs_current_insts) \/
+     (!fn. fn_has_code a b fn ==> ?bb i.
+       lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+       isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
+Proof
+  strip_tac >>
+  simp[lower_mapping_key_def] >> IF_CASES_TAC
+  >- (Cases_on `bytestring_literal_hash idx_e` >> simp[]
+      >- (ho_match_mp_tac first_emission_bind >> conj_tac
+          >- (ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[]) >>
+          qx_gen_tac `key_op` >>
+          `compile_bytestring_hash key_op = compile_keccak256_key key_op F` by
+            simp[compile_bytestring_hash_def, compile_keccak256_key_def] >>
+          metis_tac[ctor_keccak256_key_first_emission]) >>
+      metis_tac[first_emission_return]) >>
+  ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[]
+QED
+
 Theorem ctor_subscript_first_emission:
   (!a x b. cfn env ty base_e a = (x,b) ==>
     cs_extends a b /\
@@ -3528,11 +3557,7 @@ QED
 Resume ctor_subscript_first_emission[map_place]:
   simp_tac (srw_ss()) [] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[]) >>
-  gen_tac >> ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (IF_CASES_TAC
-      >- metis_tac[ctor_keccak256_key_first_emission] >>
-      simp[comp_return_def, cs_extends_refl]) >>
+  >- (ho_match_mp_tac ctor_lower_mapping_key_first_emission >> metis_tac[]) >>
   gen_tac >> ho_match_mp_tac first_emission_bind >> conj_tac
   >- metis_tac[ctor_mapping_subscript_first_emission] >>
   simp[comp_return_def, cs_extends_refl]
@@ -3728,9 +3753,11 @@ Theorem ctor_name_target_first_emission:
        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
   rpt gen_tac >> Cases_on `FLOOKUP env.ce_vars id` >>
-  simp[compile_get_target_ptr_def, comp_return_def, cs_extends_refl] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, cs_extends_refl] >>
   rename1 `FLOOKUP env.ce_vars id = SOME vloc` >> Cases_on `vloc` >>
-  simp[compile_get_target_ptr_def, comp_return_def, cs_extends_refl]
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, cs_extends_refl]
 QED
 
 Theorem ctor_top_level_name_target_first_emission:
@@ -3743,9 +3770,11 @@ Theorem ctor_top_level_name_target_first_emission:
        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
   rpt gen_tac >> Cases_on `FLOOKUP env.ce_module_vars nsid` >>
-  simp[compile_get_target_ptr_def, comp_return_def, cs_extends_refl] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, cs_extends_refl, LET_THM] >>
   rename1 `FLOOKUP env.ce_module_vars nsid = SOME vloc` >> Cases_on `vloc` >>
-  simp[compile_get_target_ptr_def, comp_return_def, cs_extends_refl]
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, cs_extends_refl, LET_THM]
 QED
 
 Theorem ctor_attribute_target_first_emission:
@@ -3764,9 +3793,16 @@ Theorem ctor_attribute_target_first_emission:
        lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
-  strip_tac >> rewrite_tac[Once compile_get_target_ptr_def] >>
-  ho_match_mp_tac first_emission_bind >> conj_tac >- simp[] >>
-  gen_tac >> simp_tac (srw_ss()) [LET_THM] >>
+  strip_tac >> rewrite_tac[compile_get_target_ptr_def] >>
+  ho_match_mp_tac first_emission_bind >> reverse conj_tac
+  >- metis_tac[first_emission_return] >>
+  simp_tac bool_ss [Once compile_target_reference_def] >>
+  ho_match_mp_tac first_emission_bind >> conj_tac
+  >- (map_every qx_gen_tac [`a`,`ref`,`b`] >> strip_tac >>
+      `compile_get_target_ptr cfn env bt a = (FST ref,b)` by
+        simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
+      res_tac >> simp[]) >>
+  qx_gen_tac `ref` >> PairCases_on `ref` >> simp_tac (srw_ss()) [LET_THM] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- (ho_match_mp_tac first_emission_strong >> rpt gen_tac >> strip_tac >>
       irule (cj 3 first_emission_emit_helpers) >>
@@ -3822,44 +3858,47 @@ Theorem ctor_subscript_target_first_emission:
        lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
-  strip_tac >> rewrite_tac[Once compile_get_target_ptr_def] >>
-  ho_match_mp_tac first_emission_bind >> conj_tac >- simp[] >>
-  qx_gen_tac `result` >> PairCases_on `result` >> simp_tac (srw_ss()) [LET_THM] >>
-  namedCases_on `result2` ["", "pt"] >> simp_tac (srw_ss()) [LET_THM]
-  >- suspend "array_target" >>
-  Cases_on `pt` >> simp_tac (srw_ss()) [LET_THM]
-  >- suspend "map_target"
-  >> suspend "value_target"
-QED
-
-Resume ctor_subscript_target_first_emission[array_target]:
+  strip_tac >> rewrite_tac[compile_get_target_ptr_def] >>
+  ho_match_mp_tac first_emission_bind >> reverse conj_tac
+  >- metis_tac[first_emission_return] >>
+  simp_tac bool_ss [Once compile_target_reference_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[]) >>
-  gen_tac >> ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (ho_match_mp_tac first_emission_strong >> rpt gen_tac >> disch_tac >>
-      drule_at Any ctor_array_subscript_first_emission >>
-      (impl_tac >- metis_tac[ctor_ptr_load_first_emission]) >> simp[]) >>
-  simp[comp_return_def, cs_extends_refl]
-QED
-
-Resume ctor_subscript_target_first_emission[value_target]:
-  ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[]) >>
-  gen_tac >> ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (ho_match_mp_tac first_emission_strong >> rpt gen_tac >> disch_tac >>
-      drule_at Any ctor_array_subscript_first_emission >>
-      (impl_tac >- metis_tac[ctor_ptr_load_first_emission]) >> simp[]) >>
-  simp[comp_return_def, cs_extends_refl]
+  >- (map_every qx_gen_tac [`a`,`ref`,`b`] >> strip_tac >>
+      `compile_get_target_ptr cfn env bt a = (FST ref,b)` by
+        simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
+      res_tac >> simp[]) >>
+  qx_gen_tac `ref` >> PairCases_on `ref` >> simp_tac (srw_ss()) [LET_THM] >>
+  let
+    val array_tac =
+      ho_match_mp_tac first_emission_bind >> conj_tac
+      >- (ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[]) >>
+      gen_tac >> ho_match_mp_tac first_emission_bind >> conj_tac
+      >- (ho_match_mp_tac first_emission_strong >> rpt gen_tac >> disch_tac >>
+          drule_at Any ctor_array_subscript_first_emission >>
+          (impl_tac >- metis_tac[ctor_ptr_load_first_emission]) >> simp[]) >>
+      simp[comp_return_def, cs_extends_refl]
+  in
+    namedCases_on `ref2` ["", "pt"] >> simp_tac (srw_ss()) [LET_THM]
+    >- array_tac >>
+    namedCases_on `pt` ["kt vt", "ty"] >> simp_tac (srw_ss()) [LET_THM]
+    >- suspend "map_target" >>
+    Cases_on `ty` >> simp_tac (srw_ss()) [LET_THM]
+    >~ [`compile_tuple_subscript _ _`] >- suspend "tuple_target" >>
+    array_tac
+  end
 QED
 
 Resume ctor_subscript_target_first_emission[map_target]:
   ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[]) >>
-  gen_tac >> ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (IF_CASES_TAC >- metis_tac[ctor_keccak256_key_first_emission] >>
-      simp[comp_return_def, cs_extends_refl]) >>
+  >- (ho_match_mp_tac ctor_lower_mapping_key_first_emission >> metis_tac[]) >>
   gen_tac >> ho_match_mp_tac first_emission_bind >> conj_tac
   >- metis_tac[ctor_mapping_subscript_first_emission] >>
+  simp[comp_return_def, cs_extends_refl]
+QED
+
+Resume ctor_subscript_target_first_emission[tuple_target]:
+  ho_match_mp_tac first_emission_bind >> conj_tac
+  >- metis_tac[ctor_tuple_subscript_first_emission] >>
   simp[comp_return_def, cs_extends_refl]
 QED
 

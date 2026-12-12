@@ -1,5 +1,6 @@
 Theory evalCompilerGettersConstantsParity
 Ancestors
+  evalCompilerConstantFolding
   evalCompilerGettersConstantsParityG01PubUint256
   evalCompilerGettersConstantsParityG13PubDynarray
   evalCompilerGettersConstantsParityG15PubHashmap

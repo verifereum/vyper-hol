@@ -236,7 +236,7 @@ Proof
     metis_tac[fn_has_code_split] >>
   `eval_base_place cx (AttributeTarget bt fld) =
      bind (eval_base_place cx bt) (\pv. extend_place cx pv (AttrSubscript fld))`
-    by simp[FUN_EQ_THM, Once evaluate_def] >>
+    by simp[FUN_EQ_THM, Once eval_base_place_eqs, Once evaluate_def] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> REWRITE_TAC [th]) >>
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     (qpat_x_assum `gas_admissible _ _ _` mp_tac >>
@@ -360,7 +360,7 @@ QED
 
 Finalise target_attribute_sim_full
 
-Theorem immutable_target_field_source[local]:
+Theorem immutable_target_field_source:
   expr_sim_inv_mods mods cenv cx env ee /\
   attribute_type (get_tenv cx) (StructT sid) fld = SOME fty /\
   FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
@@ -428,6 +428,87 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
+Theorem immutable_target_field_add_frame:
+  emit_op ADD [FST rb; Lit (n2w field_off)] sm = (dst,sb) /\
+  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ~t.vs_halted /\ t.vs_current_bb = sm.cs_current_bb /\
+  t.vs_inst_idx = LENGTH sm.cs_current_insts /\ alloca_history func t /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+  s0.vs_alloca_next <= t.vs_alloca_next /\
+  eval_operand (FST rb) t = SOME (n2w (off+k)) /\ op_taint tn (FST rb) = {} /\
+  op_prov G (FST rb) = NONE /\
+  FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+  FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
+    | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) /\
+  mem_path_offset itv path' = SOME (k+field_off,ftv) /\
+  evaluate_type (get_tenv cx) fty = SOME ftv /\
+  evaluate_subscripts itv iv path' = INL fv /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    imm_target_post H ctx func cenv cx es sa sm s0 ee src id path bty rb t /\
+    ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) ==>
+  ?u G' tn'.
+    (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x t /\
+         FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    !H. valid_horizon cx st0 H ee.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
+      imm_target_post H ctx func cenv cx es sa sb s0 ee src id path' fty
+        (dst,SOME LocCode,SOME (ValPT fty)) u /\
+      u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+      s0.vs_alloca_next <= u.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\
+      target_ptr_ok cenv (PlaceR (ImmutablePlace src id path'))
+        (dst,SOME LocCode,SOME (ValPT fty)) G' tn' u /\
+      op_prov G' dst = NONE /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
+Proof
+  strip_tac >> drule_then strip_assume_tac emitted_insts_emit_op >>
+  qpat_x_assum `dst = Var _` SUBST_ALL_TAC >>
+  qabbrev_tac `out = STRING #"%" (toString sm.cs_next_var)` >>
+  mp_tac (Q.INST [`opc` |-> `ADD`,`w` |-> `n2w (off+k) + n2w field_off : bytes32`,
+     `a` |-> `n2w (off+k):bytes32`,`b` |-> `n2w field_off:bytes32`,
+     `left` |-> `FST (rb : operand # data_location option # place_ty option)`,
+     `right` |-> `Lit (n2w field_off)`,`sa` |-> `sm`, `s` |-> `t`]
+     (INST_TYPE [``:'a`` |-> ``:256``] scalar_binop_joint_frame)) >>
+  impl_tac >- simp[Abbr `out`,eval_operand_def,op_taint_def,op_prov_def] >> strip_tac >>
+  rename1 `lookup_var out u = SOME _` >>
+  rename1 `op_taint tn' (Var out) = _` >>
+  rename1 `op_prov G' (Var out) = _` >>
+  qexistsl [`u`,`G'`,`tn'`] >> simp[] >> gen_tac >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
+  `allocas_from lo t` by fs[ghost_inv_at_def] >>
+  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn')` by simp[] >>
+  `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
+  `!x. not_fresh_at sa x ==> not_fresh_at sm x` by metis_tac[not_fresh_at_mono] >>
+  `ghost_inv_at (DF H) lo d cenv cx ee G' tn' u` by
+    (irule ghost_inv_at_exterior_frame >> qexistsl [`G`,`ee`,`t`,`sm`,`tn`] >>
+     simp[] >> metis_tac[]) >>
+  `ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'` by
+    (irule ghost_kept_at_clean_suffix >> qexistsl [`G`,`tn`] >> simp[]) >>
+  fs[imm_target_post_def] >>
+  `alloca_inv t` by fs[stmt_state_rel_def] >>
+  drule_all_then assume_tac body_full_path_alloca_history >>
+  `stmt_state_rel H ctx func cenv cx ee u` by
+    (first_assum (qspecl_then [`H`,`cenv`,`cx`,`ee`] irule) >> simp[]) >>
+  `locals_kept cenv es ee s0 u` by
+    (irule locals_kept_mem_tail >> qexists_tac `t` >> simp[]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
+    drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >>
+  `eval_operand (Var out) u = SOME (n2w (off+(k+field_off)))` by
+    simp[eval_operand_def,GSYM wordsTheory.word_add_n2w,
+         AC wordsTheory.WORD_ADD_ASSOC wordsTheory.WORD_ADD_COMM] >>
+  rewrite_tac[imm_target_post_def,target_ptr_ok_def,FST,SND] >>
+  rpt conj_tac >> asm_rewrite_tac[]
+  >- (qexistsl [`k+field_off`,`fv`] >>
+      gvs[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM])
+  >- simp[Abbr `out`,not_fresh_at_def,ASCIInumbersTheory.toString_11] >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem immutable_target_field_add[local]:
   emit_op ADD [FST rb; Lit (n2w field_off)] sm = (dst,sb) /\
   fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
@@ -464,57 +545,9 @@ Theorem immutable_target_field_add[local]:
       op_prov G' dst = NONE /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
 Proof
-  strip_tac >> drule_then strip_assume_tac emitted_insts_emit_op >>
-  qpat_x_assum `dst = Var _` SUBST_ALL_TAC >>
-  qabbrev_tac `out = STRING #"%" (toString sm.cs_next_var)` >>
-  `eval_operand (Lit (n2w field_off)) t = SOME (n2w field_off) /\
-    op_taint tn (Lit (n2w field_off)) = {} /\ op_prov G (Lit (n2w field_off)) = NONE` by
-    simp[eval_operand_def,op_taint_def,op_prov_def] >>
-  mp_tac (Q.INST [`opc` |-> `ADD`,`w` |-> `n2w (off+k) + n2w field_off : bytes32`,
-     `a` |-> `n2w (off+k):bytes32`,`b` |-> `n2w field_off:bytes32`,
-     `left` |-> `FST (rb : operand # data_location option # place_ty option)`,`right` |-> `Lit (n2w field_off)`,`sa` |-> `sm`,
-     `s` |-> `t`,`out` |-> `out`,`PG` |-> `PG`]
-     (INST_TYPE [``:'a`` |-> ``:256``] scalar_binop_joint_frame)) >>
-  impl_tac >- simp[Abbr `out`] >> strip_tac >>
-  rename1 `lookup_var out u = SOME _` >>
-  rename1 `op_taint tn' (Var out) = _` >>
-  rename1 `op_prov G' (Var out) = _` >>
-  qexistsl [`u`,`G'`,`tn'`] >> gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
-  `allocas_from lo t` by fs[ghost_inv_at_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn')` by simp[] >>
-  `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
-  `!x. not_fresh_at sa x ==> not_fresh_at sm x` by metis_tac[not_fresh_at_mono] >>
-  `ghost_inv_at (DF H) lo d cenv cx ee G' tn' u` by
-    (irule ghost_inv_at_exterior_frame >> qexistsl [`G`,`ee`,`t`,`sm`,`tn`] >>
-     simp[] >> metis_tac[]) >>
-  `ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'` by
-    (irule ghost_kept_at_clean_suffix >> qexistsl [`G`,`tn`] >> simp[]) >>
-  fs[imm_target_post_def] >>
-  `alloca_inv t` by fs[stmt_state_rel_def] >>
-  drule_all_then assume_tac body_full_path_alloca_history >>
-  `stmt_state_rel H ctx func cenv cx ee u` by
-    (first_assum (qspecl_then [`H`,`cenv`,`cx`,`ee`] irule) >> simp[]) >>
-  `locals_kept cenv es ee s0 u` by
-    (irule locals_kept_mem_tail >> qexists_tac `t` >> simp[]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
-    drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >>
-  `?o' root curr delta leaf selected.
-     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc o') /\
-     FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables src imms) id = SOME (root,curr) /\
-     mem_path_offset root path' = SOME (delta,leaf) /\
-     evaluate_type (get_tenv cx) fty = SOME leaf /\
-     evaluate_subscripts root curr path' = INL selected /\
-     eval_operand (Var out) u = SOME (n2w (o'+delta))` by
-    (qexistsl [`off`,`itv`,`iv`,`k+field_off`,`ftv`,`fv`] >>
-     gvs[eval_operand_def,GSYM wordsTheory.word_add_n2w,
-         AC wordsTheory.WORD_ADD_ASSOC wordsTheory.WORD_ADD_COMM,
-         AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
-  rewrite_tac[imm_target_post_def,target_ptr_ok_def,pairTheory.FST,pairTheory.SND] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp[Abbr `out`,not_fresh_at_def,ASCIInumbersTheory.toString_11] >>
-  gvs[]
+  strip_tac >> mp_tac immutable_target_field_add_frame >>
+  asm_rewrite_tac [] >> strip_tac >>
+  qexistsl [`u`,`G'`,`tn'`] >> asm_rewrite_tac []
 QED
 
 Theorem immutable_target_attribute_sim_full:

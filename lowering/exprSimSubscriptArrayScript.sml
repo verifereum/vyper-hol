@@ -914,6 +914,8 @@ Proof
     (Cases_on `nocalls` >> fs[] >>
      `int_calls_expr obj = []` by fs[int_calls_expr_def] >>
      drule post_value_type_no_calls >> simp[]) >>
+  `ALL_DISTINCT (MAP FST cenv.ce_modules)` by
+    fs[expr_body_pre_def, expr_sim_inv_def, bare_globals_layout_def] >>
   `expr_body_pre cenv cx env obj es` by
     metis_tac[exprSimSubscriptArraySourceTheory.expr_body_pre_array_subscript_base,
               exprSimSubscriptArraySourceTheory.copies_subscript_base_not_array_slot_base] >>

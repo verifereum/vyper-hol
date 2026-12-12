@@ -12,7 +12,8 @@ Theorem dload_offset_clean:
   op_prov G off = NONE /\ op_taint tn off = {}
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!v. off = Var v ==> v NOTIN fn_pv P fn` by
     (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
          mem_write_ops_def, mem_read_ops_def] >>

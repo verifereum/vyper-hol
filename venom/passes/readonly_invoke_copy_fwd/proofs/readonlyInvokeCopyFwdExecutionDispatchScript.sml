@@ -106,8 +106,10 @@ Proof
      metis_tac[]) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `~MEM inst.inst_opcode [MEMTOP;GETFMP;SETFMP;FMP_PARAM;DJMP;OFFSET]` by
-    (fs[MEM, EVERY_MEM, fn_ptr_ok_def, o1_fn_shape_def, fn_shape_ok_def,
-       inst_shape_ok_def] >> metis_tac[]) >>
+    (`inst_shape_ok inst` by
+       (fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+     drule_all ptr_discipline_inst_opcode_exclusions >>
+     fs[MEM, inst_shape_ok_def]) >>
   `inst.inst_opcode <> DALLOCA` by
     (fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
   `inst.inst_opcode <> PHI` by

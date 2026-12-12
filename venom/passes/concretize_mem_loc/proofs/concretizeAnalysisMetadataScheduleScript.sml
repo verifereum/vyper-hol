@@ -22,10 +22,15 @@ QED
 Theorem concretize_context_rebuilds_metadata:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME out ==>
-  ?layout. out = apply_context_concretize_layout ctx layout fn
+  ?layout.
+    out =
+      (if ctx.ctx_entry = SOME fn.fn_name then
+         (apply_context_concretize_layout ctx layout fn) with fn_bb_eom :=
+           concretize_entry_block_ends fuel ctx reserved layout fn
+       else apply_context_concretize_layout ctx layout fn)
 Proof
   simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
-  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
+  strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
 QED
 
 (* Conditional transport states exactly what the suffix theorem must supply.
@@ -63,7 +68,7 @@ Theorem concretize_suffix_step_mems_used[local]:
 Proof
   simp[concretize_observation_suffix] >> strip_tac >>
   gvs[fn_pass_step_def, AllCaseEqs(), dft_fn_mems_used] >>
-  metis_tac[fmp_lower_function_mems_used, make_ssa_current_fn_mems_used,
+  metis_tac[fmp_lower_function_with_restores_mems_used, make_ssa_current_fn_mems_used,
     simplify_cfg_fn_with_labels_mems_used, sue_expand_function_supply_mems_used,
     cfg_norm_function_supply_mems_used]
 QED

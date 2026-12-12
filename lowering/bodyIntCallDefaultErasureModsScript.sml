@@ -242,6 +242,7 @@ Resume erasure_default_fields[expr]:
   fs[supported_expr_exists_def]
   >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "ifexp"
   >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "ifexp_alt"
+  >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "ifexp_constant"
   >~ [`compile_expr_body _ _ _ _ _ (StructLit _ _ _) _`] >- suspend "struct"
   >~ [`compile_expr_body _ _ _ _ _ (Subscript _ _ _) _`] >- suspend "subscript"
   >> suspend "attribute"
@@ -293,6 +294,10 @@ Resume erasure_default_fields[ifexp_alt]:
   erasure_ifexp_tac
 QED
 
+Resume erasure_default_fields[ifexp_constant]:
+  erasure_ifexp_tac
+QED
+
 Resume erasure_default_fields[struct]:
   rename1 `StructLit t nsid fields` >>
   `!name e st. MEM (name,e) fields ==>
@@ -339,7 +344,8 @@ Resume erasure_default_fields[subscript]:
   once_rewrite_tac[compile_expr_body_def] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   fs[expr_type_def, expr_size_def, compile_subscript_def, copies_subscript_base_def,
-    comp_bind_def, comp_ignore_bind_def, LET_THM, Excl "expr_child_callback_def"]
+    lower_mapping_key_def, comp_bind_def, comp_ignore_bind_def, LET_THM,
+    Excl "expr_child_callback_def"]
 QED
 
 Resume erasure_default_fields[attribute]:
