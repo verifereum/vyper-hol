@@ -57,14 +57,24 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the single old initializer replacement does not describe substitutions inside the second tree
+Theorem constant_public_getter_typing_mods:
+  gb = NONE /\
+  external_getter_tuple src
+    (VariableDecl (Public vis) (Constant init gb) name ty slot) =
+    SOME (mut,nr,args,[]:expr list,ret,fbody) /\
+  ALOOKUP E (src,name) = SOME r /\ expr_type r = ty /\
+  well_typed_expr env r /\ constant_expr mods r /\
+  well_formed_type env.type_defs ty /\
+  (!id pt. MEM (id,pt) args ==> FLOOKUP env.var_types id = SOME pt) /\
+  type_stmts env ret fbody = SOME env' ==>
+  type_stmts env ret (subst_consts_stmts_mods E fbody) = SOME env'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `subscript_base_type_exact env r` by
     (qpat_assum `constant_expr mods r` mp_tac >> Cases_on `r` >>
      simp[NoAsms, subscript_base_type_exact_def, constant_expr_def]) >>
   qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
-  simp[external_getter_tuple_def, getter_def, AllCaseEqs()] >>
+  simp[external_getter_tuple_def, variable_getter_def, getter_def, AllCaseEqs()] >>
   rpt strip_tac >>
   gvs[subst_consts_stmt_mods_def,
       subst_consts_expr_mods_def, type_stmt_def, AllCaseEqs(),
@@ -83,23 +93,7 @@ Proof
   drule supportedPlaceAssignableTheory.well_formed_array_element >>
   simp[type_stmt_def, type_widens_to_def]
 QED
-*)
-Theorem constant_public_getter_typing_mods:
-  gb = NONE /\
-  external_getter_tuple src
-    (VariableDecl (Public vis) (Constant init gb) name ty slot) =
-    SOME (mut,nr,args,[]:expr list,ret,fbody) /\
-  ALOOKUP E (src,name) = SOME r /\ expr_type r = ty /\
-  well_typed_expr env r /\ constant_expr mods r /\
-  well_formed_type env.type_defs ty /\
-  (!id pt. MEM (id,pt) args ==> FLOOKUP env.var_types id = SOME pt) /\
-  type_stmts env ret fbody = SOME env' ==>
-  type_stmts env ret (subst_consts_stmts_mods E fbody) = SOME env'
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - extract the substituted getter return check. *)
 Theorem constant_public_getter_base_typing_mods:
   check_toplevel_decl mods art src
     (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) /\
@@ -110,5 +104,7 @@ Theorem constant_public_getter_base_typing_mods:
     type_stmts (function_entry_env art mods src External args) ret
       (subst_consts_stmts_mods (consts_env_mods mods) fbody) = SOME env'
 Proof
-  cheat
+  simp[external_getter_tuple_def, check_toplevel_decl_def] >>
+  rpt strip_tac >>
+  gvs[optionTheory.IS_SOME_EXISTS]
 QED
