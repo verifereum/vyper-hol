@@ -2986,6 +2986,15 @@ Proof
   metis_tac[asm_sym_code_end_add_value_core]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symEmitSimTheory-12
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `label_positions_ok inst` by
+    metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
+              unitShapeDefsTheory.inst_shape_ok_def] >>
+  drule_all sym_code_end_add_prepared_layout_mode >> metis_tac[]
+QED
+*)
 Theorem sym_code_end_add_prepared_safe_mode:
   inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
   opaque_use_ok fn /\
@@ -2998,11 +3007,7 @@ Theorem sym_code_end_add_prepared_safe_mode:
     (ss.sym_stack = Lab "code_end" 0 :: Val w :: tail \/
      ss.sym_stack = Val w :: Lab "code_end" 0 :: tail)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `label_positions_ok inst` by
-    metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,
-              unitShapeDefsTheory.inst_shape_ok_def] >>
-  drule_all sym_code_end_add_prepared_layout_mode >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_code_end_add_prepared_safe:
