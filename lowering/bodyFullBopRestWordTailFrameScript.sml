@@ -6,7 +6,14 @@ Ancestors
   bodyPtrBopInLoopContract loweringPosts freshWrites compileEnv venomState
   exprLowering bodyPtrBopInLoopLayout bodyPtrBopInBoundedLayout venomInst
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rest_word_membership_tail_vv_frame[local]:
+  compile_var_array_membership cenv needleop vv aty is_in sm = (out,ct) /\
+  vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv u /\
+  membership_loop_frame sm (gu:(string, num # num) fmap) tu u gt tt t /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) ==>
+  vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >>
   `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
@@ -15,6 +22,10 @@ Proof
     metis_tac[local_ptrs_reserved_next_var] >>
   `eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) u` by
     metis_tac[membership_loop_frame_operand] >>
+  `EVERY (\op. eval_operand op t = eval_operand op u) (vv_refs vv)` by
+    (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+     drule (cj 1 membership_loop_frame_operand) >>
+     disch_then (qspec_then `op` irule) >> rpt strip_tac >> gvs[]) >>
   `!n b sz. local_region cenv ee.scopes t n b sz <=>
              local_region cenv ee.scopes u n b sz` by
     (simp[local_region_def] >>
@@ -65,18 +76,6 @@ Resume rest_word_membership_tail_vv_frame[storage]:
   Cases_on `vv` >> fs[contextTheory.vv_operand_def]
 QED
 Finalise rest_word_membership_tail_vv_frame[local]
-*)
-Theorem rest_word_membership_tail_vv_frame[local]:
-  compile_var_array_membership cenv needleop vv aty is_in sm = (out,ct) /\
-  vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv u /\
-  membership_loop_frame sm (gu:(string, num # num) fmap) tu u gt tt t /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) ==>
-  vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv t
-Proof
-  cheat
-QED
 
 Theorem rest_word_membership_tail_ptr_frame[local]:
   compile_var_array_membership cenv needleop vv aty is_in sm = (out,ct) /\
@@ -125,69 +124,6 @@ Proof
       listTheory.isPREFIX, mk_inst_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
-    metis_tac[not_fresh_at_mono] >>
-  `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by metis_tac[] >>
-  `eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) u /\
-   op_prov (gt H) (vv_operand vv) = op_prov (gu H) (vv_operand vv) /\
-   op_taint (tt H) (vv_operand vv) = op_taint (tu H) (vv_operand vv)` by
-    metis_tac[membership_loop_frame_operand] >>
-  `t.vs_memory = u.vs_memory /\ t.vs_allocas = u.vs_allocas /\
-   t.vs_alloca_next = u.vs_alloca_next /\ (tt H).t_mem = (tu H).t_mem` by
-    (fs[membership_loop_frame_def] >>
-     qpat_x_assum `t = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
-  rpt conj_tac
-  >- suspend "history"
-  >- simp[]
-  >- metis_tac[rest_word_membership_tail_vv_frame]
-  >- suspend "bound"
-  >- suspend "ghost"
-  >- metis_tac[rest_word_membership_tail_ptr_frame]
-  >- metis_tac[]
-  >- suspend "stackbuf"
-  >- suspend "locatedbuf"
-  >- suspend "kept"
-  >> metis_tac[membership_loop_frame_operand]
-QED
-
-Resume rest_word_membership_tail_full_frame[history]:
-  drule rest_word_membership_exit_no_alloca >>
-  disch_tac >>
-  fs[allocaHistoryTheory.alloca_history_def] >> metis_tac[]
-QED
-Resume rest_word_membership_tail_full_frame[bound]:
-  Cases_on `vv` >>
-  fs[exprSimMemDefsTheory.vv_store_bound_def, contextTheory.vv_operand_def] >>
-  metis_tac[]
-QED
-Resume rest_word_membership_tail_full_frame[ghost]:
-  irule ghost_inv_at_exterior_frame >>
-  qexistsl_tac [`gu H`,`ee`,`u`,`sa`,`tu H`] >>
-  fs[membership_loop_frame_def] >>
-  qpat_x_assum `t = _` (fn th => once_rewrite_tac[th]) >> simp[] >>
-  metis_tac[]
-QED
-Resume rest_word_membership_tail_full_frame[stackbuf]:
-  rpt strip_tac >> gvs[contextTheory.vv_operand_def] >>
-  Cases_on `op` >> fs[ptr_buf_ok_def, ptrDisciplineTheory.op_prov_def] >>
-  metis_tac[]
-QED
-Resume rest_word_membership_tail_full_frame[locatedbuf]:
-  rpt strip_tac >> gvs[contextTheory.vv_operand_def] >>
-  Cases_on `p.ptr_operand` >> fs[ptr_buf_ok_def, ptrDisciplineTheory.op_prov_def] >>
-  metis_tac[]
-QED
-Resume rest_word_membership_tail_full_frame[kept]:
-  irule ghost_kept_at_clean_suffix >>
-  qexistsl_tac [`gu H`,`tu H`] >>
-  fs[membership_loop_frame_def] >> metis_tac[]
-QED
-Finalise rest_word_membership_tail_full_frame
-*)
 Theorem rest_word_membership_tail_full_frame:
   compile_var_array_membership cenv needleop vv aty is_in sm = (out,ct) /\
   fn_has_code sm ct fn /\
@@ -239,5 +175,65 @@ Theorem rest_word_membership_tail_full_frame:
     op_prov (gt H) needleop = op_prov (gu H) needleop /\
     op_taint (tt H) needleop = op_taint (tu H) needleop
 Proof
-  cheat
+  strip_tac >> gen_tac >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
+    metis_tac[not_fresh_at_mono] >>
+  `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by metis_tac[] >>
+  `eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) u /\
+   op_prov (gt H) (vv_operand vv) = op_prov (gu H) (vv_operand vv) /\
+   op_taint (tt H) (vv_operand vv) = op_taint (tu H) (vv_operand vv)` by
+    metis_tac[membership_loop_frame_operand] >>
+  `t.vs_memory = u.vs_memory /\ t.vs_allocas = u.vs_allocas /\
+   t.vs_alloca_next = u.vs_alloca_next /\ (tt H).t_mem = (tu H).t_mem` by
+    (fs[membership_loop_frame_def] >>
+     qpat_x_assum `t = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+  rpt conj_tac
+  >- suspend "history"
+  >- simp[]
+  >- (irule rest_word_membership_tail_vv_frame >> simp[] >>
+      conj_tac >- (qexistsl_tac [`aty`, `ct`, `is_in`, `needleop`, `out`] >> simp[]) >>
+      qexistsl_tac [`gt H`, `gu H`, `tt H`, `tu H`, `u`] >> simp[])
+  >- suspend "bound"
+  >- suspend "ghost"
+  >- metis_tac[rest_word_membership_tail_ptr_frame]
+  >- metis_tac[]
+  >- suspend "stackbuf"
+  >- suspend "locatedbuf"
+  >- suspend "kept"
+  >> metis_tac[membership_loop_frame_operand]
 QED
+
+Resume rest_word_membership_tail_full_frame[history]:
+  drule rest_word_membership_exit_no_alloca >>
+  disch_tac >>
+  fs[allocaHistoryTheory.alloca_history_def] >> metis_tac[]
+QED
+Resume rest_word_membership_tail_full_frame[bound]:
+  Cases_on `vv` >>
+  fs[exprSimMemDefsTheory.vv_store_bound_def, contextTheory.vv_operand_def] >>
+  metis_tac[]
+QED
+Resume rest_word_membership_tail_full_frame[ghost]:
+  irule ghost_inv_at_exterior_frame >>
+  qexistsl_tac [`gu H`,`ee`,`u`,`sa`,`tu H`] >>
+  fs[membership_loop_frame_def] >>
+  qpat_x_assum `t = _` (fn th => once_rewrite_tac[th]) >> simp[] >>
+  metis_tac[]
+QED
+Resume rest_word_membership_tail_full_frame[stackbuf]:
+  rpt strip_tac >> gvs[contextTheory.vv_operand_def] >>
+  Cases_on `op` >> fs[ptr_buf_ok_def, ptrDisciplineTheory.op_prov_def] >>
+  metis_tac[]
+QED
+Resume rest_word_membership_tail_full_frame[locatedbuf]:
+  rpt strip_tac >> gvs[contextTheory.vv_operand_def] >>
+  Cases_on `p.ptr_operand` >> fs[ptr_buf_ok_def, ptrDisciplineTheory.op_prov_def] >>
+  metis_tac[]
+QED
+Resume rest_word_membership_tail_full_frame[kept]:
+  irule ghost_kept_at_clean_suffix >>
+  qexistsl_tac [`gu H`,`tu H`] >>
+  fs[membership_loop_frame_def] >> metis_tac[]
+QED
+Finalise rest_word_membership_tail_full_frame

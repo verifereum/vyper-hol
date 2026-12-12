@@ -1,13 +1,6 @@
 Theory bodyFullBopRestWordTail
 Ancestors bodyFullBopRestWordTailFixed bodyFullBopRestWordTailDynamic
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt gen_tac >> Cases_on `bd`
-  >- (strip_tac >> irule rest_word_membership_tail_fixed_const_full >> gvs[] >> metis_tac[]) >>
-  strip_tac >> irule rest_word_membership_tail_dynamic_const_full >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem rest_word_membership_tail_const_full:
  !DF lo d explicit ctx fn PG cenv cx e es sa sm s0 G0 tn0 tv vv ee u Gu Tu needleop needle av ety bd pbd et is_in out ct guard.
  compile_var_array_membership cenv needleop vv (ArrayT ety bd) is_in sm = (out,ct) /\
@@ -75,5 +68,7 @@ Theorem rest_word_membership_tail_const_full:
       else ~evaluate_in_array (ArrayTV et bd) needle av)) /\
    op_prov Gt out = NONE /\ op_taint Tt out = {}
 Proof
-  cheat
+  rpt gen_tac >> Cases_on `bd`
+  >- (strip_tac >> irule rest_word_membership_tail_fixed_const_full >> gvs[] >> metis_tac[]) >>
+  strip_tac >> irule rest_word_membership_tail_dynamic_const_full >> gvs[] >> metis_tac[]
 QED
