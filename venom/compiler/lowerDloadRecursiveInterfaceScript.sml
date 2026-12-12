@@ -3613,8 +3613,12 @@ Proof
     (qpat_assum `o1_src_inv D CS vs0` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[o1PassContractTheory.o1_src_inv_def] >> metis_tac[]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `taint_ok fn tn' i s''` by
-    (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_taint_ok >> simp[]) >>
+    (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_taint_ok_nonwindow >> simp[]) >>
   drule_at (Pat `ld_normal_data _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
     lowerDloadCallNormalEntryTheory.ld_call_normal_entry_backward >>
   simp[] >>
@@ -4773,8 +4777,12 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      fs[o1PassContractTheory.o1_ctx_shape_def, EVERY_MEM,
        o1PassContractTheory.o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `taint_ok fn tn i s` by
-    (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_taint_ok >> simp[]) >>
+    (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_taint_ok_nonwindow >> simp[]) >>
   `?P. !g. MEM g CS.ctx_functions ==> fn_ptr_ok P g` by
     (qpat_assum `ptr_discipline floor CS vs0` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>

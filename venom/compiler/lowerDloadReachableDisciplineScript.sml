@@ -17,6 +17,20 @@ Proof
   cheat
 QED
 
+Theorem ld_annotated_taint_ok_nonwindow:
+  ptr_discipline lo ctx vs0 /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  ~(pure_decode_opcode i.inst_opcode \/
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  taint_ok fn tn i s
+Proof
+  strip_tac >> drule ld_annotated_erasure >> strip_tac >>
+  `active_inst fn i s` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]
+QED
+
 (* Pointer arithmetic that steps has its fixed arity. *)
 Theorem ld_step_arith_operands[local]:
   step_inst fuel ctx inst s = OK s' /\ inst.inst_opcode <> INVOKE ==>
@@ -252,6 +266,34 @@ Theorem ld_annotated_access_ok:
          dyn_floor ctx s <= b /\ b + z < dimword (:256))
 Proof
   cheat
+QED
+
+Theorem ld_annotated_access_ok_nonwindow:
+  ptr_discipline lo ctx vs0 /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  ~(pure_decode_opcode i.inst_opcode \/
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  ?G. access_ok lo G fn i s /\
+      (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+      (!v b z. FLOOKUP AG v = NONE /\ FLOOKUP G v = SOME (b,z) ==>
+         dyn_floor ctx s <= b /\ b + z < dimword (:256))
+Proof
+  strip_tac >> drule ld_annotated_ghosts >>
+  disch_then drule >> strip_tac >>
+  qexists_tac `G` >>
+  `s.vs_initial_fmp = vs0.vs_initial_fmp` by
+    metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  `dyn_floor ctx s = dyn_floor ctx vs0` by simp[dyn_floor_def] >>
+  pop_assum SUBST1_TAC >>
+  conj_tac
+  >- (`active_inst fn i s` by
+        (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+         simp[Once frame_reachable_cases] >> metis_tac[]) >>
+      drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> strip_tac >>
+  `FLOOKUP (ld_erase AG) v = NONE` by simp[] >>
+  first_x_assum drule >> simp[]
 QED
 
 Theorem ld_taint_operand_clean:

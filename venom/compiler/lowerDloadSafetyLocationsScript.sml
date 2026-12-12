@@ -20,7 +20,7 @@ Proof
   gvs[decodeAbortDefsTheory.pure_decode_run_def] >> metis_tac[]
 QED
 
-Theorem ld_pure_decode_suffix_supply:
+Theorem ld_pure_decode_suffix_supply[local]:
   lower_dload_insts_supply u ins = (xs,v) /\
   lower_dload_insts_supply u (TAKE k ins) = (pre,w) /\
   pure_decode_run (DROP k ins) s ==>
@@ -102,7 +102,7 @@ Proof
   gvs[EL_APPEND]
 QED
 
-Theorem ld_read_window_anchored_supply:
+Theorem ld_read_window_anchored_supply[local]:
   lower_dload_insts_supply u ins = (xs,w) /\
   (!i v. i < LENGTH ins /\ MEM (Var v) (EL i ins).inst_operands ==>
          MEM v u.irs_used_vars) /\

@@ -865,6 +865,7 @@ Proof
       simp[] >> strip_tac >> simp[] >>
       qexistsl_tac [`C'`, `P`, `Sigma`, `g`, `lo`, `names`, `j`, `vs`] >>
       asm_rewrite_tac[]) >>
+  qpat_x_assum `_ \/ _` (DISJ_CASES_THEN strip_assume_tac) >>
   fs[] >> metis_tac[]
 QED
 

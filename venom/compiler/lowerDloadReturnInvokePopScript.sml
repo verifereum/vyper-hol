@@ -541,13 +541,13 @@ Theorem ld_invoke_pop_core_static:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   active_inst fn' nexti (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_transfer_point lo P C C' vs0 stk fn fn' s fs0 f0 A0 Sigma names bb
+  ^ld_stopped_transfer_point lo P C C' vs0 stk fn fn' s fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
   qabbrev_tac `Stable = ^ld_probe_stable` >>
   qabbrev_tac `Terminal = ^ld_probe_terminal` >>
-  qabbrev_tac `Point = ^ld_transfer_point` >>
+  qabbrev_tac `Point = ^ld_stopped_transfer_point` >>
   qabbrev_tac `Guard = ^ld_probe_guard` >> fs[] >> strip_tac >>
   `?sr. bind_outputs inst.inst_outputs rs.iret_values
       (adopt_return_fmp rs (merge_callee_state s cs')) = SOME sr /\
@@ -591,6 +591,19 @@ Proof
        `s`, `t`, `ti`] >> simp[] >>
      metis_tac[ld_sync_control, pairTheory.FST]) >>
   drule_all ld_return_caller_frame_reachable >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs0 C stk PG
+       (DRESTRICT G (COMPL (set inst.inst_outputs)))
+       (tnr with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
+       fn next (sr with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `ld_sync _ _ _ _ (_::_) _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o MATCH_MP ld_sync_source) >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     impl_tac >-
+       simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >>
+     drule frame_reachable_while_ret >> simp[] >> metis_tac[]) >>
   `!caller_cs. ld_return_cont C fn caller_cs s ==>
     ld_return_cont C fn caller_cs (sr with vs_inst_idx := SUC s.vs_inst_idx)` by
     (rpt strip_tac >> irule ld_return_cont_next >>
@@ -802,6 +815,7 @@ Proof
     `sr with vs_inst_idx := SUC s.vs_inst_idx`,
     `q with vs_inst_idx := SUC t.vs_inst_idx`, `B`, `g::fs`, `N`, `Y`, `p+1`, `0`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (qunabbrev_tac `Stable` >> first_assum ACCEPT_TAC) >>
   simp[NoAsms, listTheory.HD] >>
   conj_tac >- simp[Abbr `g`, ld_image_def] >>
@@ -861,7 +875,7 @@ Theorem ld_invoke_active_pop_static:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   active_inst fn' nexti (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   strip_tac >> qmatch_goalsub_abbrev_tac `Goal` >>
@@ -888,13 +902,13 @@ Theorem ld_invoke_guarded_pop_static:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   ^ld_probe_guard C' j bb (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
   qabbrev_tac `Stable = ^ld_probe_stable` >>
   qabbrev_tac `Terminal = ^ld_probe_terminal` >>
-  qabbrev_tac `Point = ^ld_probe_point` >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >>
   qabbrev_tac `Guard = ^ld_probe_guard` >> strip_tac >>
   `q.vs_current_bb = t.vs_current_bb` by
     metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_invoke_bind_control] >>
@@ -940,7 +954,8 @@ Proof
     BETA_RULE o REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
   mp_tac (BETA_RULE ld_invoke_pop_core_static) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >> strip_tac >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ld_invoke_active_pop:
@@ -960,7 +975,7 @@ Theorem ld_invoke_active_pop:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   active_inst fn' nexti (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
@@ -988,7 +1003,7 @@ Theorem ld_invoke_guarded_pop:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   ^ld_probe_guard C' j bb (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
