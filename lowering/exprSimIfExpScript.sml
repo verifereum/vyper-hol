@@ -1761,6 +1761,160 @@ Proof
   gvs[EVERY_MEM]
 QED
 
+(* The else edge emits one fresh ASSIGN for each differing slot. *)
+Theorem ifexp_else_merge_step[local]:
+  merge_else_edge (a::rs) (b::ts) sa =
+    let (v,sm) =
+      if a = b then (NONE,sa)
+      else (SOME (STRING #"%" (toString sa.cs_next_var)), SND (emit_op ASSIGN [b] sa));
+        (vs,sb) = merge_else_edge rs ts sm
+    in (v::vs,sb)
+Proof
+  Cases_on `a = b` >>
+  simp[Once merge_else_edge_def, LET_THM, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, emitHelperTheory.emit_inst_def,
+       emitHelperTheory.emit_op_def, fresh_var_def, fresh_id_def, emit_def]
+QED
+
+Theorem ifexp_else_merge_vars:
+  !rs ts sa vs sb.
+    LENGTH rs = LENGTH ts /\ merge_else_edge rs ts sa = (vs,sb) ==>
+    LENGTH vs = LENGTH rs /\ (!x. MEM (SOME x) vs ==> ~not_fresh_at sa x)
+Proof
+  Induct >- (Cases >> simp[merge_else_edge_def, comp_return_def]) >>
+  gen_tac >> Cases >- simp[] >>
+  rpt gen_tac >> rename1 `merge_else_edge (a::rs) (b::ts) sa = _` >>
+  Cases_on `a = b` >> simp[Once ifexp_else_merge_step, LET_THM] >>
+  pairarg_tac >> gvs[] >> strip_tac >> gvs[]
+  >- metis_tac[] >>
+  `sa.cs_next_var <= (SND (emit_op ASSIGN [b] sa)).cs_next_var` by
+    metis_tac[ci_mono_emit_op, ci_mono_def] >>
+  `~not_fresh_at sa (STRING #"%" (toString sa.cs_next_var))` by
+    (simp[not_fresh_at_def] >> qexists_tac `sa.cs_next_var` >> simp[]) >>
+  metis_tac[freshWritesTheory.not_fresh_at_mono]
+QED
+
+Theorem ifexp_merge_update_defined[local]:
+  IS_SOME (eval_operand op u) ==> IS_SOME (eval_operand op (update_var x w u))
+Proof
+  rw[slot_copy_operand_update]
+QED
+
+Theorem ifexp_else_emit_fields[local]:
+  sm = SND (emit_op ASSIGN [b] sa) ==>
+  sm.cs_current_bb = sa.cs_current_bb /\
+  sm.cs_current_insts = sa.cs_current_insts ++
+    [mk_inst sa.cs_next_id ASSIGN [b] [STRING #"%" (toString sa.cs_next_var)]] /\
+  sm.cs_next_var = sa.cs_next_var + 1
+Proof
+  strip_tac >> Cases_on `emit_op ASSIGN [b] sa` >> gvs[] >>
+  drule emit_op_extends >> drule exprLoweringPropsTheory.emitted_insts_emit_op_local >>
+  simp[same_blocks_def]
+QED
+
+(* In addition to defining the merged outputs, this run cannot undefine an
+   operand the selected arm already defined, even if an ASSIGN overwrites it. *)
+Theorem ifexp_else_merge_raw[local]:
+  !rs ts sa vs sb u.
+    LENGTH rs = LENGTH ts /\ merge_else_edge rs ts sa = (vs,sb) /\
+    EVERY (\op. IS_SOME (eval_operand op u)) ts ==>
+    ?q. sb.cs_current_bb = sa.cs_current_bb /\
+        sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
+        EVERY (\i. i.inst_opcode = ASSIGN) (emitted_insts sa sb) /\
+        run_inst_seq (emitted_insts sa sb) u = OK q /\
+        (q with vs_vars := u.vs_vars) = u /\
+        (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x u) /\
+        (!op. IS_SOME (eval_operand op u) ==> IS_SOME (eval_operand op q)) /\
+        EVERY (\op. IS_SOME (eval_operand op q)) (merged_refs rs vs)
+Proof
+  Induct
+  >- (Cases >> simp[merge_else_edge_def, comp_return_def, emitted_insts_refl,
+                    merged_refs_def, run_inst_seq_def] >> metis_tac[]) >>
+  gen_tac >> Cases >- simp[] >>
+  rpt gen_tac >> rename1 `merge_else_edge (a::rs) (b::ts) sa = _` >>
+  Cases_on `a = b`
+  >- (simp[Once ifexp_else_merge_step, LET_THM] >> pairarg_tac >> gvs[] >>
+      strip_tac >> gvs[merged_refs_def] >> metis_tac[]) >>
+  simp[Once ifexp_else_merge_step, LET_THM] >>
+  qabbrev_tac `sm = SND (emit_op ASSIGN [b] sa)` >>
+  pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  rename1 `merge_else_edge rs ts sm = (vs,sb)` >>
+  Cases_on `eval_operand b u` >> gvs[] >> rename1 `eval_operand b u = SOME w` >>
+  qabbrev_tac `x = STRING #"%" (toString sa.cs_next_var)` >>
+  qabbrev_tac `um = update_var x w u` >>
+  `EVERY (\op. IS_SOME (eval_operand op um)) ts` by
+    (simp[Abbr `um`, EVERY_MEM] >> fs[EVERY_MEM] >>
+     metis_tac[ifexp_merge_update_defined]) >>
+  first_x_assum (qspecl_then [`ts`, `sm`, `vs`, `sb`, `um`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `sm.cs_current_bb = sa.cs_current_bb /\
+   sm.cs_current_insts = sa.cs_current_insts ++ [mk_inst sa.cs_next_id ASSIGN [b] [x]] /\
+   sm.cs_next_var = sa.cs_next_var + 1` by
+    (simp[Abbr `x`] >> irule ifexp_else_emit_fields >> simp[Abbr `sm`]) >>
+  `emitted_insts sa sm = [mk_inst sa.cs_next_id ASSIGN [b] [x]]` by
+    simp[emitted_insts_def, DROP_LENGTH_APPEND] >>
+  `emitted_insts sa sb = mk_inst sa.cs_next_id ASSIGN [b] [x] :: emitted_insts sm sb` by
+    (qspecl_then [`sa`,`sm`,`sb`] mp_tac emitted_insts_append >> simp[]) >>
+  `step_inst_base (mk_inst sa.cs_next_id ASSIGN [b] [x]) u = OK um` by
+    simp[Abbr `um`, step_inst_base_opcode_eqs, exec_pure1_def, mk_inst_def] >>
+  qexists_tac `q` >>
+  conj_tac >- metis_tac[] >>
+  conj_tac >- asm_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+  conj_tac >- simp[mk_inst_def] >>
+  conj_tac >- simp[Once run_inst_seq_def] >>
+  conj_tac
+  >- (qpat_x_assum `q with vs_vars := _ = um`
+        (mp_tac o AP_TERM ``\r:venom_state. r with vs_vars := u.vs_vars``) >>
+      simp[Abbr `um`, update_var_def]) >>
+  conj_tac
+  >- (rpt strip_tac >> rename1 `not_fresh_at sa y` >>
+      `not_fresh_at sm y` by
+        (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
+      `y <> x` by (fs[Abbr `x`, not_fresh_at_def] >> metis_tac[]) >>
+      simp[Abbr `um`, lookup_var_update_var]) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!p. IS_SOME (eval_operand p um) ==> _` irule >>
+      simp[Abbr `um`, ifexp_merge_update_defined]) >>
+  `merged_refs (a::rs) (SOME x::vs) = Var x :: merged_refs rs vs` by simp[merged_refs_def] >>
+  simp[] >>
+  qpat_assum `!p. IS_SOME (eval_operand p um) ==> _` irule >>
+  simp[Abbr `um`, eval_operand_update_var]
+QED
+
+Theorem ifexp_else_merge_run:
+  LENGTH rs = LENGTH ts /\ merge_else_edge rs ts sa = (vs,sb) /\
+  fn_has_code sa sb func /\ ~u.vs_halted /\ u.vs_current_bb = sa.cs_current_bb /\
+  u.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  EVERY (\op. IS_SOME (eval_operand op u)) ts ==>
+  ?q. sb.cs_current_bb = sa.cs_current_bb /\
+      run_inst_seq (emitted_insts sa sb) u = OK q /\
+      (q with vs_vars := u.vs_vars) = u /\
+      (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x u) /\
+      EVERY (\op. IS_SOME (eval_operand op q)) (merged_refs rs vs) /\
+      gas_path ctx func u 0 (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts))
+Proof
+  strip_tac >> drule_all ifexp_else_merge_raw >> strip_tac >>
+  `gas_path ctx func u 0 (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts))` by
+    (irule ifexp_arm_seq_path >> simp[] >> qexists_tac `sa` >> simp[IS_PREFIX_APPEND] >>
+     fs[EVERY_MEM, is_terminator_def]) >>
+  qexists_tac `q` >> asm_rewrite_tac[]
+QED
+
+Theorem ifexp_pad_refs_lengths[local]:
+  LENGTH (pad_refs z (MAX (LENGTH rs) (LENGTH ts)) rs) =
+  LENGTH (pad_refs z (MAX (LENGTH rs) (LENGTH ts)) ts)
+Proof
+  simp[pad_refs_def, arithmeticTheory.MAX_DEF] >> decide_tac
+QED
+
+Theorem ifexp_pad_refs_defined[local]:
+  EVERY (\op. IS_SOME (eval_operand op u)) (pad_refs (Lit 0w) n rs) <=>
+  EVERY (\op. IS_SOME (eval_operand op u)) rs
+Proof
+  simp[pad_refs_def, EVERY_REPLICATE, eval_operand_def]
+QED
+
 Theorem ifexp_arm_rebased_unwrap_path[local]:
   !ctx func ce cx e es sa sm su s0 es' tv v vv op r st0 tr H0.
   post_value_type ce e = expr_type e /\
