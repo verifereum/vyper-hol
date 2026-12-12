@@ -10,6 +10,7 @@
  *)
 Theory bodyFullCreateHeld
 Ancestors
+  exprSimCapturedIndexRefs[qualified]
   bodySingletonCallSupport
   blueprintLiteralOffsetProps[qualified,ignore_grammar]
   bodyFullForArrayRound[qualified,ignore_grammar]
@@ -4080,15 +4081,8 @@ Resume create_ctor_saved_row_suffix[memory]:
        (qx_choose_then `raw` strip_assume_tac) >>
      fs[loweringPostsTheory.vv_at_def]) >>
   `EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs` by
-    (rw[listTheory.EVERY_MEM] >>
-     Cases_on `op` >> simp[eval_operand_def] >>
-     rename1 `MEM (Var x) p.ptr_refs` >>
-     `not_fresh_at ss x` by metis_tac[] >>
-     `?w. lookup_var x t = SOME w` by
-       (qpat_assum `EVERY _ p.ptr_refs` (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
-        disch_then (qspec_then `Var x` mp_tac) >>
-        simp[eval_operand_def, optionTheory.IS_SOME_EXISTS]) >>
-     metis_tac[]) >>
+    (irule exprSimCapturedIndexRefsTheory.refs_eval_operand_frame >>
+     simp[] >> qexists_tac `ss` >> simp[]) >>
   rule_assum_tac (SIMP_RULE (srw_ss()) [vv_operand_def]) >>
   simp[vv_operand_def] >>
   irule bodyFullExtCallPosTransportTheory.extcall_request_saved_memory_endpoint >>

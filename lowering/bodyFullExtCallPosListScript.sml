@@ -3,6 +3,7 @@ Theory bodyFullExtCallPosList
 Ancestors
   bodyFullShadowBodyInv
   bodyFullExtCallPosWord bodyFullExtCallPosAggregate bodyFullExtCallPosTransport
+  bodyFullExtCallSavedOperand[qualified] exprSimCapturedIndexRefs[qualified]
   bodyFullPreds bodySimFull gasOutcomeFullCompose gasExemptCert fragGasOriginPtr bodyFullIfExpReach
   exprLowering exprLoweringProps compileEnv context gasShadowCompile
   gasShadowCompileHelpers gasShadowState gasShadowCompileContext fragExec
@@ -113,7 +114,44 @@ Definition extcall_positional_post_def:
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b)
 End
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem extcall_request_positional_packing_outcome_named:
+  !keep_pure.
+  body_exprs_full_ok_mods mods exps cx xs /\ (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==>
+     expr_body_pre_mods mods cenv cx env e st) /\
+  compile_ext_call_args compile_expr cenv kw_es
+    (MAP (lowered_value_type cenv) xs) xs sa = (svs,sb) /\
+  compile_ext_call_args compile_expr (gas_shadow_env T cenv) (MAP gas_shadow_expr kw_es)
+    (MAP (lowered_value_type cenv) (MAP gas_shadow_expr xs))
+    (MAP gas_shadow_expr xs) shadow_sa = (svs,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
+  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
+  gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
+  MEM shadow_func shadow_ctx.ctx_functions /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s0 /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
+  ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
+  s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  gas_outcome_full_mods
+    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0 (eval_exprs cx xs) (es,s0,G0,tn0)
+    (extcall_positional_post keep_pure DF lo d ctx func cenv cx env
+      kw_es xs svs sa sb es s0 G0 tn0)
+    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+      (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
   gen_tac >> simp_tac bool_ss [extcall_positional_post_def] >>
   map_every qid_spec_tac [`tn0`, `G0`, `s0`, `es`, `shadow_sa`, `sa`, `svs`] >>
@@ -238,6 +276,9 @@ Proof
      >- (pairarg_tac >> strip_tac >> gvs[vv_operand_def, mk_ptr_def] >>
          drule compiler_materialize_vv_var >> simp[]) >>
      strip_tac >> gvs[]) >>
+  `!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at sm x` by
+    (qunabbrev_tac `snap` >>
+     metis_tac[bodyFullExtCallSavedOperandTheory.extcall_saved_refs_not_fresh]) >>
   `!x. vv_operand sv = Var x ==> not_fresh_at sb x` by
     metis_tac[ci_mono_def, freshWritesTheory.not_fresh_at_mono] >>
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
@@ -713,6 +754,13 @@ Proof
                    (drule_then (mp_tac o REWRITE_RULE [loweringStateRelDefsTheory.regions_disjoint_def])) >>
                  simp[arithmeticTheory.ADD_COMM]) >>
              strip_tac >> simp[] >> qexists_tac `Value hv` >> simp[]) >>
+         `EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs` by
+           (`EVERY (\op. IS_SOME (eval_operand op t)) p.ptr_refs` by
+              (qpat_assum `?raw. read_result cx raw mid = (INL hv,mid) /\ _`
+                 (qx_choose_then `raw` strip_assume_tac) >>
+               fs[vv_at_def]) >>
+            irule exprSimCapturedIndexRefsTheory.refs_eval_operand_frame >>
+            simp[] >> qexists_tac `sm` >> fs[vv_refs_def]) >>
          simp[] >> irule extcall_request_saved_memory_endpoint >> simp[] >>
          qexistsl_tac [`G1`,`func`,`lo`,`mid`,`mods`,`sm`,`t`,`tn1`] >>
          simp[ci_mono_refl, vv_operand_def] >>
@@ -835,48 +883,6 @@ Proof
   qpat_assum `~is_word_type (lowered_value_type cenv e)` mp_tac >>
   qpat_assum `lowered_value_type cenv e = expr_type e` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
-QED
-*)
-Theorem extcall_request_positional_packing_outcome_named:
-  !keep_pure.
-  body_exprs_full_ok_mods mods exps cx xs /\ (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-  shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  body_const_cells_agree mods cx env es /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==>
-     expr_body_pre_mods mods cenv cx env e st) /\
-  compile_ext_call_args compile_expr cenv kw_es
-    (MAP (lowered_value_type cenv) xs) xs sa = (svs,sb) /\
-  compile_ext_call_args compile_expr (gas_shadow_env T cenv) (MAP gas_shadow_expr kw_es)
-    (MAP (lowered_value_type cenv) (MAP gas_shadow_expr xs))
-    (MAP gas_shadow_expr xs) shadow_sa = (svs,shadow_sb) /\
-  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
-  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
-  gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
-  MEM shadow_func shadow_ctx.ctx_functions /\
-  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
-  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
-  (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx es s0 /\
-    storage_well_formed_on cx es (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
-  ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
-  s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
-    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    cenv.ce_modules cx st0 (eval_exprs cx xs) (es,s0,G0,tn0)
-    (extcall_positional_post keep_pure DF lo d ctx func cenv cx env
-      kw_es xs svs sa sb es s0 G0 tn0)
-    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-      (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
-Proof
-  cheat
 QED
 
 Theorem extcall_request_positional_packing_outcome =

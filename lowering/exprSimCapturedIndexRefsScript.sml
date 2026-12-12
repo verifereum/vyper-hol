@@ -4,6 +4,25 @@ Ancestors
   exprSimWordArgs loweringPosts freshWrites fragGasOriginPtr gasOriginPtrLabels
   venomState option list
 
+Theorem refs_eval_operand_frame:
+  (!x. MEM (Var x) refs ==> not_fresh_at sm x) /\
+  (!x w. not_fresh_at sm x /\ lookup_var x s = SOME w ==> lookup_var x t = SOME w) /\
+  t.vs_labels = s.vs_labels /\
+  EVERY (\op. IS_SOME (eval_operand op s)) refs ==>
+  EVERY (\op. eval_operand op t = eval_operand op s) refs
+Proof
+  simp[EVERY_MEM] >> strip_tac >>
+  qx_gen_tac `ref` >> strip_tac >>
+  Cases_on `ref` >> simp[eval_operand_def] >>
+  rename1 `lookup_var x t = lookup_var x s` >>
+  `not_fresh_at sm x` by metis_tac[] >>
+  `?w. lookup_var x s = SOME w` by
+    (qpat_x_assum `!op. MEM op refs ==> IS_SOME (eval_operand op s)`
+       (qspec_then `Var x` mp_tac) >>
+     simp[eval_operand_def, IS_SOME_EXISTS]) >>
+  metis_tac[]
+QED
+
 Theorem captured_index_live_refs_frame:
   expr_post H ctx fn cenv cx idx mid sm st2 s fin v iop it /\
   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
@@ -12,16 +31,10 @@ Theorem captured_index_live_refs_frame:
   EVERY (\op. IS_SOME (eval_operand op s)) refs ==>
   EVERY (\op. eval_operand op it = eval_operand op s) refs
 Proof
-  simp[EVERY_MEM] >> strip_tac >>
+  strip_tac >>
   drule_then assume_tac expr_post_frame >>
   drule_then assume_tac gas_origin_ptr_path_preserves_labels >>
-  qx_gen_tac `ref` >> strip_tac >>
-  Cases_on `ref` >> simp[eval_operand_def] >>
-  rename1 `lookup_var x it = lookup_var x s` >>
-  `not_fresh_at sm x` by metis_tac[] >>
-  `?w. lookup_var x s = SOME w` by
-    (qpat_x_assum `!op. MEM op refs ==> IS_SOME (eval_operand op s)`
-       (qspec_then `Var x` mp_tac) >>
-     simp[eval_operand_def, IS_SOME_EXISTS]) >>
-  metis_tac[wb_frame_vars]
+  irule refs_eval_operand_frame >> simp[] >> qexists_tac `sm` >>
+  conj_tac >- metis_tac[wb_frame_vars] >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
