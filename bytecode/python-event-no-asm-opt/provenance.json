@@ -84,7 +84,7 @@
       "source_sha256": "280fc1758f7adc1af409620a8f2ea292ef5715081a60da5a9e9dae2058044a24"
     }
   },
-  "generator_sha256": "4eeb7cfa6e4d3b60620cce37297b600eb4ab3d06a01a45bebe427e01a1e07cb1",
+  "generator_sha256": "d9735966d2b4bb3596fe70eddb824f4dad7213a59ca578813cf5f145cea1abd0",
   "producer": "pinned Python Vyper",
   "python_version": "3.11.11",
   "sanitizer_sha256": "24586f71cde8d468229e73d945f9c5728ce8bcc93320300403c0105dd554f695",

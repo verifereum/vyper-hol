@@ -7,9 +7,9 @@
  * memoryStoreWitnessLib.program: decode the JSON, translate it with the
  * emitted CV translation of translate_annotated_ast, drop empty interface
  * sources, annotate storage slots, and compile the one remaining module with
- * compile_vyper (K SOME) (o1_policy all_capabilities), or several modules
- * with compile_vyper_mods and the program's exports.  The deploy and
- * runtime bytes are compared with <name>.hex.  It does not run check_contract.
+ * compile_vyper, or several modules with compile_vyper_mods and the
+ * program's exports. The deploy and runtime bytes are compared with
+ * <name>.hex. It does not run check_contract.
  *
  * Usage: bytecode_parity_json.exe DIR [NAME ...]
  * Without names, every <name>.json in DIR with a <name>.hex runs.  Each
@@ -20,7 +20,9 @@
  * prints sp=F modules=N.  Exits
  * non-zero unless every fixture passes.  With NATIVE_PARITY_DUMP=<dir> set, the
  * native bytes of each compiled fixture are written to <dir>/<name>.hex.
- * With NATIVE_PARITY_SELECTOR=sparse, a single module compiles with
+ * With NATIVE_PARITY_SELECTOR=asm-opt, both paths use asm_opt_finalizer
+ * instead of the default K SOME. With NATIVE_PARITY_SELECTOR=sparse, a
+ * single module compiles with
  * compile_vyper_dispatch_for_testing Sparse instead (the selector the pinned
  * Vyper emits at O2), and a linked unit fails, having no such entry.
  *)
@@ -30,12 +32,15 @@ structure compilerNativeJson = struct
 
   exception Reject of string
 
-  (* Whether NATIVE_PARITY_SELECTOR asks for the sparse selector. *)
-  fun sparse_selector () =
+  datatype compiler_mode = Default | AsmOpt | Sparse
+
+  fun compiler_mode () =
     case OS.Process.getEnv "NATIVE_PARITY_SELECTOR" of
-      NONE => false
-    | SOME "sparse" => true
-    | SOME s => raise Fail ("NATIVE_PARITY_SELECTOR is " ^ s ^ ", expected sparse or unset")
+      NONE => Default
+    | SOME "asm-opt" => AsmOpt
+    | SOME "sparse" => Sparse
+    | SOME s => raise Fail ("NATIVE_PARITY_SELECTOR is " ^ s ^
+                            ", expected asm-opt, sparse or unset")
 
   (* ---- CV values from the emitted frontend ---- *)
   fun cv_list (RunTestML.Num _) = []
@@ -98,6 +103,23 @@ structure compilerNativeJson = struct
       handle ListPair.UnequalLengths => raise Fail "import/source count mismatch"
   in main :: kept end
 
+  fun has_shift_call (node as JSON.OBJECT fields) = let
+    open JSONUtil
+    fun string_field key text =
+      testField key (fn JSON.STRING value => value = text | _ => false)
+    val shift_call = string_field "ast_type" "Call" node andalso
+      testField "func" (fn callee =>
+        string_field "ast_type" "Name" callee andalso
+        string_field "id" "shift" callee andalso
+        testField "type" (string_field "typeclass" "builtin_function") callee) node
+  in
+    shift_call orelse
+    List.exists (fn (key, child) => key <> "folded_value" andalso has_shift_call child)
+      fields
+  end
+    | has_shift_call (JSON.ARRAY nodes) = List.exists has_shift_call nodes
+    | has_shift_call _ = false
+
   (* The program's one module, as memoryStoreWitnessLib.program, or a linked
      unit's modules, each annotated with its slots, with its exports: what to
      print about it, and its compilation. *)
@@ -111,6 +133,12 @@ structure compilerNativeJson = struct
       case RunTestML.translate_annotated_ast (JsonImportCV.encode annotated_ast) of
         RunTestML.Pair (RunTestML.Num 1, result) => result
       | _ => raise Reject "frontend rejected the annotated AST"
+    val () =
+      if (JSONUtil.testField "ast" has_shift_call json orelse
+          JSONUtil.testField "imports" has_shift_call json) andalso
+         compilerNativeML.has_rejected_expr (to_compiler (cv_fst translated))
+      then raise Reject "frontend rejected an expression (runtime shift() is unsupported)"
+      else ()
     val sources = normalize_sources
       (remove_interface_sources annotated_ast (cv_list (cv_fst translated)))
   in case sources of
@@ -120,8 +148,11 @@ structure compilerNativeJson = struct
                  [(_, tops)] =>
                    (fn () => if compilerNativeML.supported tops then " sp=T"
                              else " sp=F",
-                    fn () => if sparse_selector () then compilerNativeML.compile_sparse tops
-                             else compilerNativeML.compile tops)
+                    fn () =>
+                      (case compiler_mode () of
+                         Default => compilerNativeML.compile
+                       | AsmOpt => compilerNativeML.compile_asm_opt
+                       | Sparse => compilerNativeML.compile_sparse) tops)
                | _ => raise Fail "annotation changed the module count")
      | _ => let
          (* translated = (sources, (exports, layout import map)) *)
@@ -132,8 +163,12 @@ structure compilerNativeJson = struct
                       (to_compiler (cv_of_list sources))
        (* supported_program is over one module, so a unit is outside it. *)
        in (fn () => " sp=F modules=" ^ Int.toString (length mods),
-           fn () => if sparse_selector () then raise Fail "no sparse selector for a linked unit"
-                    else compilerNativeML.compile_mods mods (to_compiler exports))
+           fn () =>
+             (case compiler_mode () of
+                Default => compilerNativeML.compile_mods
+              | AsmOpt => compilerNativeML.compile_mods_asm_opt
+              | Sparse => raise Fail "no sparse selector for a linked unit")
+             mods (to_compiler exports))
        end
   end
 
