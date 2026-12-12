@@ -612,7 +612,7 @@ Definition internal_defaults_const_names_def:
 End
 
 Theorem typed_intcall_context_live[local]:
-  expr_body_pre_mods mods ce cx env (Call ann (IntCall (src,name)) args dflt) st ==>
+  expr_body_pre_mods mods ce cx env (Call ann (IntCall abstract (src,name)) args dflt) st ==>
   context_function_live cx (src,name)
 Proof
   strip_tac >>
@@ -627,7 +627,7 @@ Proof
 QED
 
 Theorem body_intcall_case_full:
-  !cx v16 src_id_opt fn es v17.
+  !cx v16 src_id_opt fn es v17 abstract.
     MEM (src_id_opt,fn) (linked_live_functions mods exps) /\
     (!ts mut nr args dflts ret ss.
        ~MEM (src_id_opt,fn) cx.stk /\
@@ -652,7 +652,7 @@ Theorem body_intcall_case_full:
          (LENGTH es <= LENGTH args /\ LENGTH args - LENGTH es <= LENGTH dflts)
          "IntCall args length" s'5' = (INL x',t'3') ==>
        body_exprs_full_ok_mods mods exps cx es) ==>
-    body_expr_full_ok_mods mods exps cx (Call v16 (IntCall (src_id_opt,fn)) es v17)
+    body_expr_full_ok_mods mods exps cx (Call v16 (IntCall abstract (src_id_opt,fn)) es v17)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   ONCE_REWRITE_TAC[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >> simp[] >>
