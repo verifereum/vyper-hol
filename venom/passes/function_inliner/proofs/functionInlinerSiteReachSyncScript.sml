@@ -445,6 +445,8 @@ QED
 
 Theorem inl_reach_range_guard:
   inliner_guarded_access lo C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
   ?f. access_ok lo G f i s /\ ~in_revert_forward f s
 Proof

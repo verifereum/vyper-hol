@@ -42,6 +42,9 @@ Theorem inl_reach_aligned_memory_shape:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   MEM t.rc_inst.inst_opcode
     [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;
      DLOADBYTES;EXTCODECOPY;SHA3;LOG;SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE] ==>
@@ -91,9 +94,7 @@ Proof
     (irule memory_mapped_inst_wf >> qexistsl_tac [`s.rc_inst`, `w.rw_frame.if_var`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    (qhdtm_assum `inliner_guarded_access` (strip_assume_tac o REWRITE_RULE[inliner_guarded_access_def]) >>
-     qpat_assum `!stk PG G tn fn i st. guarded_frame_reachable _ _ _ _ _ _ _ _ _ ==> _` drule >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
+    metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access] >>
   `ALL_DISTINCT (fn_labels t.rc_fn)` by
     (qpat_assum `wf_function t.rc_fn` (strip_assume_tac o REWRITE_RULE[wf_function_def]) >>
      first_assum ACCEPT_TAC) >>
@@ -116,6 +117,9 @@ QED
    forwarding position. The alignment and accessed range are not changed. *)
 Theorem memory_aligned_range_bytes[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   inliner_guarded_access lo C vs /\
   (~in_revert_forward s.rc_fn s.rc_state \/ ~rfp_cut_safe_at s.rc_fn s.rc_state) /\
   (if writing then mem_write_ops s.rc_inst else mem_read_ops s.rc_inst) = SOME io /\
@@ -138,6 +142,9 @@ Theorem inl_reach_aligned_memory_values:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   MEM s.rc_inst.inst_opcode
     [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;
      DLOADBYTES;EXTCODECOPY;SHA3;LOG;SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE] /\

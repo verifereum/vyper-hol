@@ -15,7 +15,11 @@ Ancestors
 Theorem inl_reach_aligned_scalar_binary_inputs:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
-  inl_reach_aligned vs C C' lo D site s t w /\ t.rc_inst.inst_opcode = s.rc_inst.inst_opcode ==>
+  inl_reach_aligned vs C C' lo D site s t w /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
+  t.rc_inst.inst_opcode = s.rc_inst.inst_opcode ==>
   (inl_scalar_affine s.rc_inst.inst_opcode \/
    inl_scalar_compare s.rc_inst.inst_opcode \/
    inl_scalar_masked s.rc_inst.inst_opcode) ==>

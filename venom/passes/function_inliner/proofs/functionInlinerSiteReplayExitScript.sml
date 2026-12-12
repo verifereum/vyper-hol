@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReplayExit
 Ancestors
-  functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteInv
+  functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteInv functionInlinerSiteGuard
   functionInlinerContract reachableNonhalted lowerDloadConfiguredOrigins
   frameDecoratedEndpoints frameFiniteJointDecoration frameFiniteExecution
   frameRawProjection contextRawReachable contextCodegenRel o1LowerDloadOccurrence
@@ -551,12 +551,18 @@ QED
 
 Triviality inl_replay_access_exit:
   frame_reachable vs C stk PG G tn fn i s /\
+  MEM i.inst_opcode [RETURN; REVERT] /\
   inliner_uncut_rfp_checked lo C vs /\ access_ok lo G fn i s /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
   ?access_fn. access_ok lo G access_fn i s /\ ~in_revert_forward access_fn s
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   reverse (Cases_on `in_revert_forward fn s`) >- metis_tac[] >>
+  `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~decodeAbortDefs$pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
+    fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all inliner_nonwindow_checked_reach >> strip_tac >>
   qexists_tac `fn with fn_blocks := []` >>
   conj_tac >- (fs[inliner_uncut_rfp_checked_def] >> metis_tac[]) >>
   simp[in_revert_forward_def, lookup_block_def, FIND_def, INDEX_FIND_def]
