@@ -3487,18 +3487,6 @@ Proof
   simp[compile_copy_memory_labels, comp_return_labels]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  disch_tac >> once_rewrite_tac[compile_type_builtin_dispatch_body_def] >> simp[LET_THM] >>
-  ho_match_mp_tac pair_case_labels >> conj_tac
-  >- (irule lower_value_labels >> simp[]) >>
-  rpt gen_tac >> Cases_on `ret_ty` >> simp[] >>
-  rpt (IF_CASES_TAC >> simp[cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]) >>
-  simp[GSYM added_labels_def] >>
-  FIRST [irule as_ptr_val_labels, irule as_stack_val_labels] >>
-  simp[compile_type_convert_labels, compile_bytestring_widen_copy_labels]
-QED
-*)
 Theorem type_builtin_convert_labels:
   (!ce t e s. cs_extends s (SND (f ce t e s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (f ce t e s)))) ==>
@@ -3506,7 +3494,16 @@ Theorem type_builtin_convert_labels:
   EVERY (isPREFIX "@") (added_labels st
     (SND (compile_type_builtin_dispatch_body f cenv vv_ty ty Convert ret_ty args st)))
 Proof
-  cheat
+  disch_tac >> once_rewrite_tac[compile_type_builtin_dispatch_body_def] >> simp[LET_THM] >>
+  ho_match_mp_tac pair_case_labels >> simp[] >> rpt gen_tac >>
+  ho_match_mp_tac pair_case_labels >> simp[unwrap_value_labels] >>
+  rpt gen_tac >> Cases_on `ret_ty` >> simp[] >>
+  rpt (IF_CASES_TAC >> simp[cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]) >>
+  simp[GSYM added_labels_def] >>
+  FIRST [irule as_ptr_val_labels, irule as_stack_val_labels,
+         ho_match_mp_tac pair_case_labels] >>
+  simp[compile_type_convert_labels, compile_bytestring_widen_copy_labels,
+       cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]
 QED
 
 Theorem type_builtin_abi_encode_labels:
@@ -3824,21 +3821,6 @@ Proof
             compile_store_memory_labels, comp_return_labels])
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  disch_tac >> once_rewrite_tac[compile_expr_body_def] >> simp[LET_THM] >>
-  ho_match_mp_tac pair_case_labels >> conj_tac
-  >- (irule lower_value_labels >> simp[]) >>
-  rpt gen_tac >> ho_match_mp_tac pair_case_labels >> conj_tac
-  >- simp[fresh_var_action_labels] >>
-  rpt gen_tac >>
-  rpt (ho_match_mp_tac fresh_label_pair_labels >> rpt gen_tac >> disch_tac) >>
-  rpt (ho_match_mp_tac application_labels >> conj_tac
-       >- (simp[emit_inst_labels, lower_value_labels, compile_ifexp_arm_labels] >>
-           irule new_block_action_labels >> simp[]) >> rpt gen_tac >> simp[]) >>
-  IF_CASES_TAC >> simp[cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]
-QED
-*)
 Theorem compile_expr_ifexp_labels:
   (!ce t e s. cs_extends s (SND (f ce t e s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (f ce t e s)))) ==>
@@ -3846,7 +3828,54 @@ Theorem compile_expr_ifexp_labels:
   EVERY (isPREFIX "@") (added_labels st
     (SND (compile_expr_body f g h cenv ty (IfExp ann c t e) st)))
 Proof
-  cheat
+  disch_tac >>
+  `!xs ys s. cs_extends s (SND (merge_else_edge xs ys s)) /\
+      EVERY (isPREFIX "@") (added_labels s (SND (merge_else_edge xs ys s)))` by
+    (Induct_on `xs` >> Cases_on `ys` >> simp[merge_else_edge_def, comp_return_labels] >>
+     rpt gen_tac >> irule comp_bind_labels >> conj_tac
+     >- (rpt gen_tac >> BETA_TAC >>
+         irule comp_bind_labels >> simp[comp_return_labels]) >>
+     gen_tac >> IF_CASES_TAC >> simp[comp_return_labels] >>
+     irule comp_bind_labels >> simp[fresh_var_action_labels] >>
+     rpt gen_tac >> BETA_TAC >> irule comp_ignore_bind_labels >>
+     simp[emit_inst_labels, comp_return_labels]) >>
+  `!slots xs s. cs_extends s (SND (merge_then_edge slots xs s)) /\
+      EVERY (isPREFIX "@") (added_labels s (SND (merge_then_edge slots xs s)))` by
+    (Induct_on `slots` >- (Cases >> simp[merge_then_edge_def, comp_return_labels]) >>
+     Cases_on `h` >> Cases >> simp[merge_then_edge_def, comp_return_labels] >>
+     rpt gen_tac >> irule comp_ignore_bind_labels >> simp[emit_inst_labels]) >>
+  once_rewrite_tac[compile_expr_body_def] >> simp[LET_THM, expr_type_def] >>
+  ho_match_mp_tac pair_case_labels >> conj_tac
+  >- (irule lower_value_labels >> simp[]) >>
+  rpt gen_tac >> ho_match_mp_tac pair_case_labels >> conj_tac
+  >- simp[fresh_var_action_labels] >>
+  rpt gen_tac >>
+  ntac 3 (ho_match_mp_tac fresh_label_pair_labels >> rpt gen_tac >> disch_tac) >>
+  ntac 5 (ho_match_mp_tac pair_case_labels >> conj_tac
+    >- (simp[emit_inst_labels, compile_ifexp_arm_labels] >>
+        irule new_block_action_labels >> simp[]) >>
+    rpt gen_tac >> BETA_TAC) >>
+  Cases_on `is_word_type ann` >>
+  asm_simp_tac std_ss [comp_return_def, pairTheory.UNCURRY_DEF] >>
+  TRY (ho_match_mp_tac fresh_label_pair_labels >> rpt gen_tac >> disch_tac) >>
+  ntac 4 (ho_match_mp_tac pair_case_labels >> conj_tac
+    >- (simp[emit_inst_labels, compile_ifexp_arm_labels] >>
+        irule new_block_action_labels >> simp[]) >>
+    rpt gen_tac >> BETA_TAC) >>
+  ntac 3 (ho_match_mp_tac pair_case_labels >> conj_tac
+    >- simp[emit_inst_labels] >> rpt gen_tac >> BETA_TAC) >>
+  all_tac >~ [`comp_ignore_bind _ _ _`] >-
+    (ho_match_mp_tac pair_case_labels >> conj_tac
+     >- (irule comp_ignore_bind_labels >> conj_tac
+         >~ [`new_block _ _`] >- (gen_tac >> irule new_block_action_labels >> simp[]) >>
+         gen_tac >> irule comp_ignore_bind_labels >> simp[emit_void_labels]) >>
+     rpt gen_tac >> BETA_TAC >>
+     ho_match_mp_tac pair_case_labels >> conj_tac
+     >- (irule new_block_action_labels >> simp[]) >>
+     simp[cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]) >>
+  ho_match_mp_tac pair_case_labels >> conj_tac
+  >- (irule new_block_action_labels >> simp[]) >>
+  simp[cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]
 QED
 
 val expr_label_case_lift_thms =
