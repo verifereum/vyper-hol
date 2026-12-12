@@ -521,27 +521,6 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem fmp_entry_effect_live[local]:
-  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
-  fmp_reclaim_states infos fn = SOME states /\
-  MEM pl (cfg_analyze fn).cfg_dfs_pre /\
-  MEM sl (cfg_analyze fn).cfg_dfs_pre /\
-  MEM sl (cfg_succs_of (cfg_analyze fn) pl) /\
-  lookup_block pl fn.fn_blocks = SOME pb /\
-  lookup_block sl fn.fn_blocks = SOME bb /\
-  pb.bb_instructions <> [] /\
-  MEM v (live_vars_at (liveness_analyze fn) sl
-    (phi_prefix_length bb.bb_instructions)) /\
-  phi_eff (SOME pl) v bb.bb_instructions = SOME (Var u) ==>
-  MEM u (live_vars_at (liveness_analyze fn) pl
-    (PRE (LENGTH pb.bb_instructions)))
-Proof
-  strip_tac >> drule_all fmp_stage_live_edge >> strip_tac >>
-  irule fmp_entry_effect_from_live_edge >>
-  goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[lookup_block_mem]
-QED
-
 Theorem fmp_entry_effect_live_erased[local]:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
   fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
@@ -614,41 +593,6 @@ Proof
   >- metis_tac[] >>
   irule fmp_entry_effect_tracked >> goal_assum (drule_at Any) >>
   metis_tac[lookup_block_mem]
-QED
-
-Theorem fmp_entry_jump_phis[local]:
-  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
-  fmp_reclaim_states infos fn = SOME states /\
-  MEM sb.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
-  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
-  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  lookup_block lbl fn'.fn_blocks = SOME bb' /\
-  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
-  (!u. eval_phis u bb'.bb_instructions = eval_phis u bb.bb_instructions) /\
-  phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn)
-    sb.vs_current_bb sb.vs_inst_idx) G tn.t_var sb tb /\
-  sb.vs_labels = tb.vs_labels /\ sb.vs_current_bb = tb.vs_current_bb /\
-  enters_block fn (jump_to lbl sb) s1 ==>
-  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) lbl
-      (phi_prefix_length bb.bb_instructions))
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn).t_var s1 t1 /\
-    t1 = (jump_to lbl tb) with <|vs_vars := t1.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-    (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
-      ~MEM v i.inst_outputs) ==>
-      FLOOKUP t1.vs_vars v = FLOOKUP (jump_to lbl tb).vs_vars v)
-Proof
-  strip_tac >> irule fmp_entry_jump_phis_live >> simp[] >>
-  qexists `live_vars_at (liveness_analyze fn) sb.vs_current_bb sb.vs_inst_idx` >>
-  simp[] >> rpt strip_tac >>
-  `pb.bb_instructions <> []` by (Cases_on `pb.bb_instructions` >> gvs[]) >>
-  qpat_x_assum `sb.vs_current_bb = tb.vs_current_bb` (fn th => fs[GSYM th]) >>
-  drule_all fmp_entry_effect_live >> simp[]
 QED
 
 Theorem fmp_entry_jump_phis_erased[local]:
@@ -829,46 +773,6 @@ Proof
        (simp[MEM_MAP] >> metis_tac[]) >>
      gvs[MAP_TAKE, TAKE_LENGTH_APPEND]) >>
   drule_all fmp_entry_stack_not_phi_output >> simp[]
-QED
-
-Theorem fmp_entry_jump_ledger[local]:
-  wf_function fn /\ ssa_form fn /\
-  fmp_reclaim_states infos fn = SOME states /\
-  fmp_base_analyze (fn_insts fn) = SOME env /\
-  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
-  MEM bb.bb_label (cfg_succs_of (cfg_analyze fn) pb.bb_label) /\
-  LENGTH pb.bb_instructions = SUC idx /\
-  MEM (EL idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
-  df_at NONE states pb.bb_label idx = SOME st /\
-  fmp_ledger_ok (fn_insts fn) env t lo regions /\
-  MAP (\r. r.fr_mark) regions =
-    SND (fmp_pop_at infos fn (liveness_analyze fn) env (pb.bb_label,idx)
-      (EL idx pb.bb_instructions) st) /\
-  EVERY (\r. elo <= r.fr_lo) regions /\
-  fmp_ledger_link sm eb lo regions /\
-  fmp_sites_ok sm fmp0 raw0 lo raw_fmp /\
-  (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
-      ~MEM v i.inst_outputs) ==> lookup_var v t1 = lookup_var v t) ==>
-  ?st' regions'.
-    df_at NONE states bb.bb_label (phi_prefix_length bb.bb_instructions) = SOME st' /\
-    fmp_ledger_ok (fn_insts fn) env t1 lo regions' /\
-    MAP (\r. r.fr_mark) regions' = st'.frs_stack /\
-    EVERY (\r. elo <= r.fr_lo) regions' /\
-    fmp_ledger_link sm eb lo regions' /\
-    regions' = TAKE (LENGTH st'.frs_stack) regions
-Proof
-  strip_tac >>
-  `?st' ks. df_at NONE states bb.bb_label
-       (phi_prefix_length bb.bb_instructions) = SOME st' /\
-    SND (fmp_pop_at infos fn (liveness_analyze fn) env (pb.bb_label,idx)
-      (EL idx pb.bb_instructions) st) = st'.frs_stack ++ ks` by
-    (irule fmp_analysis_jump_phi_prefix >> simp[] >>
-     metis_tac[venomExecProofsTheory.phi_prefix_length_le,
-               venomExecProofsTheory.phi_prefix_length_el_phi]) >>
-  `!i. MEM i (fn_insts fn) ==> MEM i (fn_insts fn)` by simp[] >>
-  `MAP (\r. r.fr_mark) regions = st'.frs_stack ++ ks` by metis_tac[] >>
-  drule_all fmp_entry_jump_ledger_from_stack >> strip_tac >>
-  qexistsl [`st'`, `TAKE (LENGTH st'.frs_stack) regions`] >> simp[]
 QED
 
 Theorem fmp_entry_erased_jump_stack[local]:

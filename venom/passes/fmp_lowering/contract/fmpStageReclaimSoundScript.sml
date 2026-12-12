@@ -174,13 +174,6 @@ Proof
   simp[] >> metis_tac[fmp_sites_out]
 QED
 
-Theorem fmp_sites_params[local]:
-  prov_sites P G ==> param_sites P (MAP (op_prov G) ops)
-Proof
-  simp[param_sites_def, MEM_MAP] >> rpt strip_tac >>
-  metis_tac[prov_sites_op]
-QED
-
 Theorem reclaim_transfer_support[local]:
   MEM inst (fn_insts fn) /\
   ~MEM inst.inst_opcode [ALLOCA; BUMP] /\
