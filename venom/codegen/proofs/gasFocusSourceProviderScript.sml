@@ -1160,7 +1160,18 @@ QED
 
 (* The raw callee constructor pushes a synchronized caller frame.  In
    particular, no successful continuation of the callee is required. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem focus_opt_ld_callee_row[local]:
+  ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t /\
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\ gas_cut n vs t /\
+  callee_first names C.ctx_functions /\
+  (!g. MEM g C.ctx_functions ==>
+    lookup_function g.fn_name C'.ctx_functions =
+      SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))) /\
+  ti.inst_opcode = INVOKE /\ decode_invoke ti = SOME (nm,ops) /\
+  lookup_function nm C'.ctx_functions = SOME callee /\
+  eval_operands ops t = SOME args /\ setup_callee callee args t = SOME cs /\
+  enters_block callee cs tp /\ active_inst callee j tp ==>
+  ^focus_opt_ld_R lo P C C' vs Sigma names callee j tp
 Proof
   BETA_TAC >> disch_then (map_every strip_assume_tac o CONJUNCTS) >>
   rename1 `ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N` >>
@@ -1180,7 +1191,14 @@ Proof
     [`X = [inst]`, `h = 0`, `ti = inst`, `t0 = t`] >>
   `taint_ok fn tn inst s` by
     (`gas_cut n vs s` by fs[gas_cut_def] >>
-     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   drule_all (BETA_RULE gasFocusLowerDloadCallEntryTheory.ld_focus_invoke_active_entry) >>
   disch_then (qx_choosel_then [`calleeS`,`argsS`,`csS`,`saved`,`fc`,`PG1`,`tn1`,`ic`,`Y`]
     (map_every assume_tac o CONJUNCTS)) >>
@@ -1194,25 +1212,16 @@ Proof
   qpat_assum `!g. MEM g (f::fs) ==> _` (qspec_then `g` mp_tac) >>
   simp[MEM]
 QED
-*)
-Theorem focus_opt_ld_callee_row[local]:
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t /\
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\ gas_cut n vs t /\
-  callee_first names C.ctx_functions /\
-  (!g. MEM g C.ctx_functions ==>
-    lookup_function g.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))) /\
-  ti.inst_opcode = INVOKE /\ decode_invoke ti = SOME (nm,ops) /\
-  lookup_function nm C'.ctx_functions = SOME callee /\
-  eval_operands ops t = SOME args /\ setup_callee callee args t = SOME cs /\
-  enters_block callee cs tp /\ active_inst callee j tp ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names callee j tp
-Proof
-  cheat
-QED
 
 (* External opcodes use just the successful step reaching the next cut. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem focus_opt_ld_external_effect[local]:
+  ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
+    stk PG G tn fn inst s t0 A f fs N [inst] p h /\
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  step_inst fuel C' ti t = OK u /\
+  gas_cut n vs (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ?ss H'. ^focus_opt_ld_effect lo P C vs A f tn PG G inst s t u fuel ss H'
 Proof
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `h = 0` by fs[] >> qpat_x_assum `h = 0` SUBST_ALL_TAC >>
@@ -1228,7 +1237,14 @@ Proof
   drule o1_fn_shape_components >> strip_tac >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ lo <= vs.vs_alloca_next /\
    mem_inv dload_headroom_ok C vs` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     fs[ptr_discipline_upto_def]) >>
   `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> RETURNDATACOPY /\
    inst.inst_opcode <> REVERT` by fs[MEM] >>
   `~in_revert_forward fn s` by
@@ -1238,20 +1254,7 @@ Proof
      metis_tac[]) >>
   suspend "bounds"
 QED
-*)
-Theorem focus_opt_ld_external_effect[local]:
-  ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
-    stk PG G tn fn inst s t0 A f fs N [inst] p h /\
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  step_inst fuel C' ti t = OK u /\
-  gas_cut n vs (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ?ss H'. ^focus_opt_ld_effect lo P C vs A f tn PG G inst s t u fuel ss H'
-Proof
-  cheat
-QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume focus_opt_ld_external_effect[bounds]:
   drule_all ld_frame_raw_reachable >> strip_tac >>
   drule lowerDloadFrontierTheory.ld_raw_reachable_frontier >> strip_tac >>
@@ -1261,7 +1264,8 @@ Resume focus_opt_ld_external_effect[bounds]:
   `lo <= dyn_floor C vs /\ t.vs_alloca_next <= dyn_floor C vs /\
    t.vs_alloca_next < dimword(:256)` by
     (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
+     gvs[dload_headroom_ok_def, ctx_has_dalloca_def, wordsTheory.dimword_def,
+         venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
     metis_tac[lowerDloadOracleCallAssemblyTheory.ld_sync_slots,
               lowerDloadOracleCallAssemblyTheory.ld_sync_maps] >>
@@ -1286,9 +1290,7 @@ Resume focus_opt_ld_external_effect[bounds]:
   drule ld_sync_dyn_agree >> strip_tac >>
   suspend "effect"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume focus_opt_ld_external_effect[effect]:
   `tn.t_var = f.lf_tv` by simp[] >>
   `step_inst_base inst t = OK u` by fs[step_inst_non_invoke] >>
@@ -1345,11 +1347,8 @@ Resume focus_opt_ld_external_effect[effect]:
   goal_assum (drule_at (Pat `ld_global _ _ _`)) >>
   qexists `f` >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise focus_opt_ld_external_effect[local]
-*)
 
 (* The residual singleton cases use the current cut only. *)
 (* TEMPORARILY CHEATED - W1 repin break count
@@ -1756,7 +1755,19 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem focus_opt_ld_block_row[local]:
+  ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t /\
+  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  callee_first names C.ctx_functions /\
+  (!f. MEM f C.ctx_functions ==>
+    ir_supply_covers_fn (Sigma f.fn_name) f /\
+    lookup_function f.fn_name C'.ctx_functions =
+      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
+  o1_safe_upto D lo n C vs /\ gas_cut n vs t /\
+  is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK u /\
+  ~u.vs_halted /\ enters_block gn u tp /\ active_inst gn j tp ==>
+  ^focus_opt_ld_R lo P C C' vs Sigma names gn j tp
 Proof
   BETA_TAC >> disch_then (map_every strip_assume_tac o CONJUNCTS) >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
@@ -1781,8 +1792,15 @@ Proof
   qpat_assum `o1_safe_upto _ _ _ _ _` (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def]) >>
   `raw_mem_ok C fn inst s /\ dload_offset_ok C fn inst s` by metis_tac[] >>
   qpat_x_assum `o1_ptr_safe_upto _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def, ptr_discipline_upto_def]) >>
-  `taint_ok fn tn inst s` by metis_tac[] >>
+    (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def]) >>
+  `taint_ok fn tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `gn = FST (lower_dload_function_supply (Sigma fn.fn_name) fn)` by
     (drule ld_sync_head >> strip_tac >> fs[ld_image_def]) >>
   `!k. MEM k C.ctx_functions ==> ir_supply_covers_fn (Sigma k.fn_name) k` by metis_tac[] >>
@@ -1795,23 +1813,6 @@ Proof
   goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `ld_envelope _ _ _ _ _ _`)) >>
   simp[] >> metis_tac[lowerDloadSafetyKernelTheory.ld_prefix_bound]
-QED
-*)
-Theorem focus_opt_ld_block_row[local]:
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
-  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  callee_first names C.ctx_functions /\
-  (!f. MEM f C.ctx_functions ==>
-    ir_supply_covers_fn (Sigma f.fn_name) f /\
-    lookup_function f.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
-  o1_safe_upto D lo n C vs /\ gas_cut n vs t /\
-  is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK u /\
-  ~u.vs_halted /\ enters_block gn u tp /\ active_inst gn j tp ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j tp
-Proof
-  cheat
 QED
 
 (* A successful raw expansion step needs no successful suffix. *)

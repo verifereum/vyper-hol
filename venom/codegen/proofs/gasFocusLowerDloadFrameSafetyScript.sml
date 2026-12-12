@@ -2171,21 +2171,20 @@ Resume ld_frame_dload_later_rows[cached]:
   drule_all lowerDloadPtrJointSafetyTheory.dload_boundary_cached_scratch_bounds >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_frame_dload_later_rows[clean]:
   rpt strip_tac >>
   `taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline_upto lo ngas C vs` mp_tac >>
-     simp[ptr_discipline_upto_def] >> strip_tac >>
-     first_x_assum (drule_at (Pat `frame_reachable`)) >> simp[]) >>
+    (`~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   drule_all dload_offset_clean >> strip_tac >>
   drule dload_boundary_vars >> strip_tac >>
   Cases_on `off` >> gvs[op_taint_def] >>
   fs[dload_vars_match_def] >> metis_tac[]
-QED
-*)
-Resume ld_frame_dload_later_rows[clean]:
-  cheat
 QED
 
 Resume ld_frame_dload_later_rows[reserve]:
@@ -2466,14 +2465,11 @@ Proof
   suspend "copied"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_frame_normal_ptr_rows[below_fmp]:
   strip_tac >>
   `ctx_has_dalloca C` by metis_tac[lower_dload_stage_no_dalloca] >>
   `allocas_below_fmp s` by
-    (qpat_x_assum `ptr_discipline_upto lo ngas C vs` mp_tac >>
-     simp[ptr_discipline_upto_def] >> strip_tac >>
-     first_x_assum (drule_at (Pat `frame_reachable`)) >> simp[]) >>
+    (drule_all concretizeLayoutCutSafeTheory.frame_reachable_allocas_upto >> simp[]) >>
   `s.vs_initial_fmp = vs.vs_initial_fmp` by
     (`raw_reachable vs C f i s` by
        (irule lowerDloadPtrRawReachableTheory.frame_reachable_raw >>
@@ -2539,10 +2535,6 @@ Resume ld_frame_normal_ptr_rows[below_fmp]:
   rpt strip_tac >>
   qpat_x_assum `!k. k < n /\ _ ==> k = 0 /\ _` drule_all >>
   strip_tac >> gvs[listTheory.EL]
-QED
-*)
-Resume ld_frame_normal_ptr_rows[below_fmp]:
-  cheat
 QED
 
 Resume ld_frame_normal_ptr_rows[scratch_reserve]:
@@ -2610,20 +2602,18 @@ Resume ld_frame_normal_ptr_rows[allocations]:
   goal_assum (drule_at (Pat `dload_prefix_match`)) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_frame_normal_ptr_rows[bytes]:
   `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_assum `ptr_discipline_upto lo ngas C vs`
-       (mp_tac o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [ptr_discipline_upto_def]) >>
-     disch_then (qspecl_then [`cs`,`PG`,`G`,`tn`,`f`,`i`,`s`] mp_tac) >>
+    (`~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
      simp[]) >>
   irule ld_frame_dloadbytes_rows >> simp[] >>
   goal_assum (drule_at (Pat `dload_boundary_core`)) >>
   goal_assum (drule_at (Pat `dload_prefix_match`)) >> metis_tac[]
-QED
-*)
-Resume ld_frame_normal_ptr_rows[bytes]:
-  cheat
 QED
 
 Resume ld_frame_normal_ptr_rows[copied]:
@@ -2686,21 +2676,20 @@ Resume ld_frame_normal_ptr_rows[early_operand]:
   drule_all opaque_use_ok_retpc_use >> gvs[retpc_use_ok_def, MEM]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_frame_normal_ptr_rows[early_clean]:
   `fn_ptr_ok P f` by fs[EVERY_MEM] >>
   `taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline_upto lo ngas C vs` mp_tac >>
-     simp[ptr_discipline_upto_def] >> strip_tac >>
-     first_x_assum (drule_at (Pat `frame_reachable`)) >> simp[]) >>
+    (`~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   drule_all dload_offset_clean >> strip_tac >>
   drule dload_boundary_vars >> strip_tac >>
   Cases_on `off` >> gvs[op_taint_def] >>
   fs[dload_vars_match_def] >> metis_tac[]
-QED
-*)
-Resume ld_frame_normal_ptr_rows[early_clean]:
-  cheat
 QED
 
 Finalise ld_frame_normal_ptr_rows[local]
@@ -3349,7 +3338,6 @@ Resume ld_frame_actual_occurrence[other_final]:
   >> suspend "singleton_frame"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_frame_actual_occurrence[bytes_frame]:
   `?dest off len. inst.inst_operands = [dest;off;len] /\ inst.inst_outputs = []` by
     fs[inst_wf_def,LENGTH_EQ_NUM_compute] >>
@@ -3374,7 +3362,14 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
   `lo <= vs.vs_alloca_next /\ mem_inv dload_headroom_ok C vs /\
    ptr_discipline_upto lo n C vs` by
     (fs[o1_safe_upto_def,o1_ptr_safe_upto_def,ptr_discipline_upto_def] >> (metis_tac[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def])) >>
-  drule_all_then strip_assume_tac concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >>
+  `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `dload_offset_ok C fn inst s` by
     (`raw_reachable vs C fn inst s` by metis_tac[ld_frame_raw_reachable] >>
      qpat_assum `o1_safe_upto _ _ _ _ _`
@@ -3539,10 +3534,6 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
   simp[NoAsms] >>
   qpat_assum `EVERY (\g. _ /\ LENGTH s.vs_gas_readings <= _) fs` mp_tac >>
   qpat_assum `s.vs_gas_readings = t.vs_gas_readings` (fn th => simp[NoAsms,th])
-QED
-*)
-Resume ld_frame_actual_occurrence[bytes_frame]:
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count

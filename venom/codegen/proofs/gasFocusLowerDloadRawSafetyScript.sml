@@ -229,7 +229,6 @@ Resume ld_focus_actual_raw_safety[callee]:
   >> drule (BETA_RULE ld_forward_no_invoke) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_focus_actual_raw_safety[block_point]:
   pop_assum strip_assume_tac >>
   rename1 `ld_sync lo P C vs stk PG G tn source inst s t0 A (f::fs) N` >>
@@ -254,8 +253,15 @@ Resume ld_focus_actual_raw_safety[block_point]:
   qpat_assum `o1_safe_upto _ _ _ _ _` (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def]) >>
   `raw_mem_ok C source inst s /\ dload_offset_ok C source inst s` by metis_tac[] >>
   qpat_x_assum `o1_ptr_safe_upto _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def, ptr_discipline_upto_def]) >>
-  `taint_ok source tn inst s` by metis_tac[] >>
+    (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def]) >>
+  `taint_ok source tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `gn = FST (lower_dload_function_supply (Sigma source.fn_name) source)` by
     (drule ld_sync_head >> strip_tac >> fs[ld_image_def]) >>
   qpat_x_assum `inst = EL h X` kall_tac >>
@@ -278,12 +284,7 @@ Resume ld_focus_actual_raw_safety[block_point]:
   qpat_assum `!k. MEM k fs ==> FRANGE k.lf_H SUBSET _ /\ _`
     (mp_tac) >> metis_tac[]
 QED
-*)
-Resume ld_focus_actual_raw_safety[block_point]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_focus_actual_raw_safety[callee_point]:
   pop_assum strip_assume_tac >>
   rename1 `ld_sync lo P C vs stk PG G tn source inst s t0 A (f::fs) N` >>
@@ -303,7 +304,14 @@ Resume ld_focus_actual_raw_safety[callee_point]:
     [`X = [inst]`, `h = 0`, `ti = inst`, `t0 = t`] >>
   `taint_ok source tn inst s` by
     (`gas_cut n vs s` by fs[gas_cut_def] >>
-     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `!g. MEM g C.ctx_functions ==> lookup_function g.fn_name C'.ctx_functions =
       SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))` by metis_tac[] >>
   `EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
@@ -321,10 +329,6 @@ Resume ld_focus_actual_raw_safety[callee_point]:
   disj1_tac >>
   qexistsl [`saved::stk`,`PG1`,`FEMPTY`,`tn1`,`calleeS`,`ic`,`csS`,`cs`,`A`,
     `fc`,`f::fs`,`SUC N`,`Y`,`0`] >> fs[] >> metis_tac[]
-QED
-*)
-Resume ld_focus_actual_raw_safety[callee_point]:
-  cheat
 QED
 
 Resume ld_focus_actual_raw_safety[next_point]:
