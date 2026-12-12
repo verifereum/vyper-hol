@@ -17,7 +17,7 @@ Ancestors
   vyperStorageBackend vyperLookupStorage vyperTypeStatePreservation
   stmtSimAugAssignPlaceStorage vyperFiniteStoragePreservation
   bodySimStmtFacts exprSimAbiDecodeCompose stmtSimForRounds gasOutcomeFull gasOriginPtrLabels
-  exprSimMemorySource exprSimSource exprBodyPreProps exprOperandVar
+  exprSimMemorySource exprSimSource exprBodyPreProps exprOperandVar exprOperandRefs[qualified]
   bodyCopyReadPhysicalTypeMods loweringStateRelDefs stmtLoweringMono
   bodyMemoryDefs typedCopyCompatibility gasOutcomeFullMods
   targetLocalLive assignEmptyEntryTyping placeMemoryProtectedFrame bodyFullMemoryFrames
@@ -961,6 +961,10 @@ val extend_rhs_rebase_tac =
     (qpat_assum `compile_expr cenv (expr_type e) e sp = (vv,sm)` (fn cmp =>
        qpat_assum `local_ptrs_reserved cenv sp`
          (ACCEPT_TAC o MATCH_MP (cj 1 compiler_compile_var) o CONJ cmp))) >>
+  `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) (vv_refs vv)` by
+    (qpat_assum `compile_expr cenv (expr_type e) e sp = (vv,sm)` (fn cmp =>
+       qpat_assum `local_ptrs_reserved cenv sp`
+         (ACCEPT_TAC o MATCH_MP exprOperandRefsTheory.compiler_compile_refs_not_fresh o CONJ cmp))) >>
   `vv_location vv = SOME LocMemory \/ vv_location vv = NONE /\
     ~is_word_type (post_value_type cenv e) ==>
     ptr_buf_ok cenv e (vv_operand vv) Gr u` by
