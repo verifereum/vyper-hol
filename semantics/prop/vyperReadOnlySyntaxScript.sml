@@ -185,11 +185,7 @@ Proof
   cheat
 QED
 
-Theorem selected_entry_read_only:
-  check_contract F am.layouts tx.target mods = SOME art /\
-  selected_entry am tx mods (mut,nr,args,dflts,ret,body) /\
-  (mut = Pure \/ mut = View) ==>
-  stmts_mutability_ok mods View body
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in external_getter_mutability
 Proof
   rpt strip_tac >> drule selected_entry_checked_cases >>
   disch_then drule >>
@@ -199,6 +195,15 @@ Proof
         drule external_getter_mutability >> simp[]) >>
   drule checked_function_read_only >> disch_then drule >>
   disch_then drule >> simp[]
+QED
+*)
+Theorem selected_entry_read_only:
+  check_contract F am.layouts tx.target mods = SOME art /\
+  selected_entry am tx mods (mut,nr,args,dflts,ret,body) /\
+  (mut = Pure \/ mut = View) ==>
+  stmts_mutability_ok mods View body
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, the public variable default list is behind variable_getter

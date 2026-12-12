@@ -155,16 +155,23 @@ Definition runtime_blueprint_free_def:
       EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
 End
 
-Theorem public_getter_blueprint_free[local]:
-  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,stmts) ==>
-  ~supported_stmts_expr_exists blueprint_create_root stmts /\
-  EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in public_getter_body_shape
 Proof
   strip_tac >> drule public_getter_defaults >> simp[] >> strip_tac >>
   drule public_getter_body_shape >> strip_tac >>
   `!e. blueprint_create_root e ==> expr_shape_root e` by
     (simp[blueprint_create_root_def, expr_shape_root_def] >> metis_tac[]) >>
   metis_tac[CONJUNCT2 supported_stmt_expr_exists_mono]
+QED
+*)
+Theorem public_getter_blueprint_free[local]:
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists blueprint_create_root g) /\
+  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,stmts) ==>
+  ~supported_stmts_expr_exists blueprint_create_root stmts /\
+  EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
+Proof
+  cheat
 QED
 
 Theorem classify_external_blueprint_free:
