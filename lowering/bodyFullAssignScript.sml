@@ -10467,7 +10467,33 @@ Proof
   rpt gen_tac >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem body_assign_nonmutating_rhs_rebase_mods[local]:
+  contract_inv mods exps ctx cenv cx /\ module_body_inv mods src tops cenv cx /\
+  runtime_consistent env cx es /\ well_typed_expr env e /\
+  functions_well_typed cx /\ call_evaluation_safe cx (int_calls_expr e) /\
+  compile_expr cenv (expr_type e) e sa = (vv,sm) /\
+  eval_expr cx e es = (INL tv,es1) /\ read_result cx tv es1 = (INL v,es1) /\
+  ee = es1 with <|gas_obs := ee.gas_obs; outcomes := ee.outcomes;
+    requests := ee.requests; logs := ee.logs; storage_trace := ee.storage_trace|> /\
+  eval_base_place cx bt es1 = (INL (PlaceR p),ee) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    storage_well_formed_on cx es (FST H) /\ stmt_state_rel H ctx func cenv cx es s0) /\
+  (!H. valid_horizon cx st0 H es1.storage_trace ==>
+    vv_post H ctx func cenv cx e es sa sm s0 es1 tv vv s) /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    assign_target_post (immutable_root cx bt) H ctx func cenv cx es1 sm sb s ee p ty r Gu u) /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!l. vv_operand vv <> Label l) /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\ u.vs_labels = s.vs_labels ==>
+  !H. valid_horizon cx st0 H ee.storage_trace ==>
+    read_result cx tv ee = (INL v,ee) /\
+    vv_post H ctx func cenv cx e ee sa sm u ee tv vv u /\
+    wb_frame cenv es ee sa s0 u /\ wb_frame cenv es1 es1 sm s u /\
+    vv_storage_live H cx vv ee u /\
+    vv_post H ctx func cenv cx e es sa sm s0 es1 tv vv s /\
+    assign_target_post (immutable_root cx bt) H ctx func cenv cx es1 sm sb s ee p ty r Gu u /\
+    stmt_state_rel H ctx func cenv cx es s0
 Proof
   strip_tac >> gen_tac >> strip_tac >>
   `valid_horizon cx st0 H es1.storage_trace` by
@@ -10485,8 +10511,44 @@ Proof
   drule_all_then assume_tac body_assign_nonmutating_storage_live >>
   `read_result cx tv ee = (INL v,ee)` by
     (once_asm_rewrite_tac [] >> simp[target_saved_read_oracles]) >>
-  drule_all (REWRITE_RULE [arithmeticTheory.LESS_EQ_REFL]
-    (Q.INST [`sb` |-> `sm`] target_saved_post_transport_frame)) >> strip_tac >>
+  `!bare. vv_operand bare = vv_operand vv /\ vv_refs bare = [] /\
+    vv_storage_live H cx bare es1 s /\
+    vv_post H ctx func cenv cx e es sa sm s0 es1 tv bare s ==>
+    vv_post H ctx func cenv cx e ee sa sm u ee tv bare u /\
+    wb_frame cenv es ee sa s0 u` by
+    (rpt strip_tac >>
+     `(!x. vv_operand bare = Var x ==> not_fresh_at sm x) /\
+      (!l. vv_operand bare <> Label l) /\
+      (!x. MEM (Var x) (vv_refs bare) ==> not_fresh_at sm x) /\
+      (!l. ~MEM (Label l) (vv_refs bare))` by simp[] >>
+     drule_all (REWRITE_RULE [arithmeticTheory.LESS_EQ_REFL]
+       (Q.INST [`sb` |-> `sm`, `vv` |-> `bare`] target_saved_post_transport_frame)) >>
+     simp[]) >>
+  `vv_post H ctx func cenv cx e ee sa sm u ee tv vv u /\
+    wb_frame cenv es ee sa s0 u` by
+    (Cases_on `vv` >- (first_x_assum irule >> simp[vv_refs_def]) >>
+     rename1 `LocatedValue ann p0` >>
+     qpat_assum `vv_post H ctx func cenv cx e es sa sm s0 es1 tv (LocatedValue ann p0) s`
+       (strip_assume_tac o PURE_REWRITE_RULE [Once vv_post_erase_refs]) >>
+     `vv_storage_live H cx (LocatedValue ann (p0 with ptr_refs := [])) es1 s` by
+       (qpat_assum `vv_storage_live _ _ (LocatedValue ann p0) es1 s` mp_tac >>
+        simp[NoAsms, vv_storage_live_def]) >>
+     `vv_post H ctx func cenv cx e ee sa sm u ee tv (LocatedValue ann (p0 with ptr_refs := [])) u /\
+      wb_frame cenv es ee sa s0 u` by
+       (qpat_assum `!bare. _ ==> _`
+          (qspec_then `LocatedValue ann (p0 with ptr_refs := [])` mp_tac) >>
+        simp[NoAsms, vv_operand_def, vv_refs_def, Excl "vv_storage_live_def"] >>
+        disch_then irule >> conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[Once vv_post_erase_refs] >>
+     strip_tac >>
+     `!x. MEM (Var x) p0.ptr_refs ==> not_fresh_at sm x` by
+       (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+        simp[listTheory.EVERY_MEM, vv_refs_def]) >>
+     simp[listTheory.EVERY_MEM] >> qx_gen_tac `op` >> strip_tac >>
+     `IS_SOME (eval_operand op s)` by
+       (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+     Cases_on `op` >> fs[eval_operand_def, IS_SOME_EXISTS] >>
+     fs[wb_frame_def] >> metis_tac[]) >>
   `ee.scopes = es1.scopes` by (qpat_assum `ee = _` (fn th => simp[Once th])) >>
   `wb_frame cenv es1 es1 sm s u` by
     (qpat_assum `wb_frame cenv es1 ee sm s u` mp_tac >>
@@ -10507,37 +10569,6 @@ Proof
   `vv_storage_live H cx vv ee u` by
     (once_asm_rewrite_tac [] >> simp[SRULE [] target_saved_regions_oracles]) >>
   simp[]
-QED
-*)
-Theorem body_assign_nonmutating_rhs_rebase_mods[local]:
-  contract_inv mods exps ctx cenv cx /\ module_body_inv mods src tops cenv cx /\
-  runtime_consistent env cx es /\ well_typed_expr env e /\
-  functions_well_typed cx /\ call_evaluation_safe cx (int_calls_expr e) /\
-  compile_expr cenv (expr_type e) e sa = (vv,sm) /\
-  eval_expr cx e es = (INL tv,es1) /\ read_result cx tv es1 = (INL v,es1) /\
-  ee = es1 with <|gas_obs := ee.gas_obs; outcomes := ee.outcomes;
-    requests := ee.requests; logs := ee.logs; storage_trace := ee.storage_trace|> /\
-  eval_base_place cx bt es1 = (INL (PlaceR p),ee) /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==>
-    storage_well_formed_on cx es (FST H) /\ stmt_state_rel H ctx func cenv cx es s0) /\
-  (!H. valid_horizon cx st0 H es1.storage_trace ==>
-    vv_post H ctx func cenv cx e es sa sm s0 es1 tv vv s) /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    assign_target_post (immutable_root cx bt) H ctx func cenv cx es1 sm sb s ee p ty r Gu u) /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  (!l. vv_operand vv <> Label l) /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm ==>
-  !H. valid_horizon cx st0 H ee.storage_trace ==>
-    read_result cx tv ee = (INL v,ee) /\
-    vv_post H ctx func cenv cx e ee sa sm u ee tv vv u /\
-    wb_frame cenv es ee sa s0 u /\ wb_frame cenv es1 es1 sm s u /\
-    vv_storage_live H cx vv ee u /\
-    vv_post H ctx func cenv cx e es sa sm s0 es1 tv vv s /\
-    assign_target_post (immutable_root cx bt) H ctx func cenv cx es1 sm sb s ee p ty r Gu u /\
-    stmt_state_rel H ctx func cenv cx es s0
-Proof
-  cheat
 QED
 
 Theorem body_assign_saved_nonmemory_at_target[local]:
@@ -10663,6 +10694,7 @@ Theorem body_assign_nonmutating_target_rhs[local]:
   vv_store_bound cx (post_value_type cenv e) (lowered_value_type cenv e) es1 tv vv s /\
   alloca_history func u /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   s.vs_alloca_next <= u.vs_alloca_next /\
+  u.vs_labels = s.vs_labels /\
   ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
   u.vs_inst_idx = LENGTH sb.cs_current_insts /\ target_ptr_ok cenv (PlaceR p) r Gu tnu u /\
   ghost_kept_at lo cenv es sa Gi ti s0 G tn /\
@@ -11391,7 +11423,7 @@ Theorem body_assign_saved_target_outcome[local]:
     (!tail. eval_target_place cx t
        (mid with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
        (INL p,ee with gas_obs := tail)) /\
-    storage_trace_domain cx st0 ee.storage_trace /\ ee.gas_obs = [] /\ ~u.vs_halted /\
+    storage_trace_domain cx st0 ee.storage_trace /\ ee.gas_obs = [] /\ ~u.vs_halted /\ u.vs_labels = s.vs_labels /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        assign_target_post (immutable_root cx t) H ctx func cenv cx mid sr st s ee p ty r Gu u /\
        ghost_inv_at (DF H) lo d cenv cx ee Gu tnu u) /\
@@ -11427,7 +11459,7 @@ Proof
       (assume_tac o REWRITE_RULE [GSYM gas_outcome_full_singleton_def]) o
     MATCH_MP gas_outcome_full_mods_change_modules) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule gas_outcome_full_bind_all >> BETA_TAC >> rpt conj_tac
+  irule gas_outcome_full_bind_all_path >> BETA_TAC >> rpt conj_tac
   >~ [`storage_trace_frame (eval_target_place _ _)`]
   >- simp[cj 8 evaluate_storage_trace_frame]
   >~ [`!p. storage_trace_frame (write_place _ p _)`]
@@ -11456,7 +11488,12 @@ Resume body_assign_saved_target_outcome[normal]:
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[storage_trace_domain_def] >>
   fs[Abbr `childQ`] >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`
+  `u.vs_labels = s.vs_labels` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_preserves_labels)) >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> (?p. _) /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
   qpat_x_assum `!marks p ee Gu tnu u. _` irule >>
