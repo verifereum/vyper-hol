@@ -63,7 +63,7 @@ Proof
     (fn th => once_rewrite_tac[th]) >> simp[]
 QED
 
-Triviality ld_decode_tail_next:
+Theorem ld_decode_tail_next:
   ^ld_decode_tail C' fn' ti t /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) fn'.fn_blocks) /\
   step_inst fuel C' ti t = OK u /\
@@ -80,8 +80,8 @@ Proof
   drule_all ld_active_lookup >> simp[get_instruction_def] >> metis_tac[]
 QED
 
-Triviality ld_sync_cut_next:
-  o1_ctx_shape C /\ mem_inv raw_mem_ok C vs /\
+Theorem ld_sync_cut_next:
+  o1_ctx_shape C /\ raw_mem_ok C fn inst s /\
   mem_inv dload_headroom_ok C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ ir_supply_covers_fn f.lf_supply fn /\
@@ -103,8 +103,7 @@ Proof
     (strip_tac >> `ctx_has_dalloca C` by metis_tac[] >>
      drule_all ld_sync_dalloca_room >> decide_tac) >>
   `w2n t.vs_initial_fmp <= w2n t.vs_fmp` by
-    (`raw_mem_ok C fn inst s` by metis_tac[ld_sync_source_mem_inv] >>
-     drule ld_sync_memory >> strip_tac >>
+    (drule ld_sync_memory >> strip_tac >>
      fs[ld_nonghost_def, raw_mem_ok_def] >> metis_tac[]) >>
   gvs[get_instruction_def]
 QED
@@ -245,6 +244,7 @@ Resume ld_raw_next_closed_static[decode_cut]:
     (drule ld_sync_head >> metis_tac[]) >>
   `ir_supply_covers_fn f.lf_supply source` by metis_tac[] >>
   qpat_assum `ld_image f = FST _` (assume_tac o SYM) >>
+  `raw_mem_ok C source inst s` by metis_tac[ld_sync_source_mem_inv] >>
   drule_all ld_sync_cut_next >>
   disch_then (assume_tac o SRULE [] o BETA_RULE) >>
   qunabbrev_tac `Goal` >> disj2_tac >> disj2_tac >>
