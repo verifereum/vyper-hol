@@ -1398,6 +1398,12 @@ Definition compile_stmt_def:
            else return (Lit (n2w count)));
         body_cenv <- declare_local cenv id fty;
         emit_local_alloca body_cenv id;
+        staged <-
+          (if loc ≠ LocMemory ∧ ¬punnable cenv arr_elem_ty fty then
+             do buf <- compile_alloc_buffer (type_memory_bytes cenv arr_elem_ty);
+                return (SOME buf.buf_operand)
+             od
+           else return NONE);
         entry_lbl <- fresh_label "iter_entry";
         cond_lbl <- fresh_label "iter_cond";
         body_lbl <- fresh_label "iter_body";
@@ -1453,13 +1459,27 @@ Definition compile_stmt_def:
                             src_typ=array_typ.value_type) *)
         (case FLOOKUP body_cenv.ce_vars id of
            SOME (MemLoc off _) =>
-             compile_iter_elem_copy cenv elem_ptr (Lit (n2w off))
-               (elem_size_in_location cenv loc arr_elem_ty)
-               loc (is_slot_addressed loc) fty arr_elem_ty
+             (case staged of
+                NONE => compile_iter_elem_copy cenv elem_ptr (Lit (n2w off))
+                          (elem_size_in_location cenv loc arr_elem_ty)
+                          loc (is_slot_addressed loc) fty arr_elem_ty
+              | SOME p =>
+                  do compile_iter_elem_copy cenv elem_ptr p
+                       (elem_size_in_location cenv loc arr_elem_ty)
+                       loc (is_slot_addressed loc) arr_elem_ty arr_elem_ty;
+                     compile_store_memory cenv p (Lit (n2w off)) fty arr_elem_ty
+                  od)
          | SOME (PtrVar ptr_op _) =>
-             compile_iter_elem_copy cenv elem_ptr ptr_op
-               (elem_size_in_location cenv loc arr_elem_ty)
-               loc (is_slot_addressed loc) fty arr_elem_ty
+             (case staged of
+                NONE => compile_iter_elem_copy cenv elem_ptr ptr_op
+                          (elem_size_in_location cenv loc arr_elem_ty)
+                          loc (is_slot_addressed loc) fty arr_elem_ty
+              | SOME p =>
+                  do compile_iter_elem_copy cenv elem_ptr p
+                       (elem_size_in_location cenv loc arr_elem_ty)
+                       loc (is_slot_addressed loc) arr_elem_ty arr_elem_ty;
+                     compile_store_memory cenv p ptr_op fty arr_elem_ty
+                  od)
          | _ =>
              (* Unsupported: an iteration variable requires a memory binding. *)
              emit_void INVALID []);
