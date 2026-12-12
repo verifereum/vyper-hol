@@ -2,7 +2,7 @@ Theory functionInlinerContract
 Ancestors
   functionInlinerDefs functionInlinerPtrCheck o1PassContract ptrDiscipline
   contextRawReachable unitTransformDefs lowerDloadDefs vyperCompiler
-  decodeAbortDefs callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
+  decodeAbortDefs unitMemInv callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
   venomExecSemantics venomWf venomInst venomState list string words
 
 Definition reachable_ctx_def:
@@ -71,12 +71,6 @@ Definition inliner_input_guard_def:
        MEM bb fn.fn_blocks /\ revert_forward_pair bb i j ==>
        revert_forward_pair
          (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)) /\
-    (!fn bb c k m. MEM fn (reachable_ctx C).ctx_functions /\
-       MEM bb fn.fn_blocks /\ c < k /\
-       (EL c bb.bb_instructions).inst_opcode = INVOKE /\
-       read_window_anchored bb.bb_instructions k m ==>
-       read_window_anchored (DROP (c + 1) bb.bb_instructions)
-         (k - (c + 1)) (m - (c + 1))) /\
     EVERY (\fn.
       LENGTH (fn_entry_insts fn) < dimword (:256) /\
       ~isPREFIX "inl" fn.fn_name /\
@@ -86,6 +80,33 @@ Definition inliner_input_guard_def:
         EVERY (\op. case op of Var v => ~isPREFIX "inl" v | _ => T)
           inst.inst_operands) (fn_insts fn))
       (reachable_ctx C).ctx_functions
+End
+
+Definition rw_cut_safe_at_def:
+  rw_cut_safe_at fn s <=>
+    !bb c m.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      c < s.vs_inst_idx /\ (EL c bb.bb_instructions).inst_opcode = INVOKE /\
+      read_window_anchored bb.bb_instructions s.vs_inst_idx m ==>
+      read_window_anchored (DROP (c + 1) bb.bb_instructions)
+        (s.vs_inst_idx - (c + 1)) (m - (c + 1))
+End
+
+Definition cut_safe_decode_stop_def:
+  cut_safe_decode_stop G tn fn s <=>
+    decode_stop G tn fn s /\ rw_cut_safe_at fn s
+End
+
+Definition inliner_input_memory_ok_def:
+  inliner_input_memory_ok C vs <=>
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+      !stk PG G tn fn inst s.
+        frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+          vs C stk PG G tn fn inst s ==>
+        (ptr_state_ok lo G tn fn inst s \/ cut_safe_decode_stop G tn fn s) /\
+        allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) /\
+    mem_inv (\ctx fn inst s.
+      ~rw_cut_safe_at fn s ==> inst_mem_below_frontiers inst s) C vs
 End
 
 (* The map P is used by the syntactic conjunct of ptr_discipline. Its
@@ -135,6 +156,7 @@ Definition function_inliner_pass_correct_stmt_def:
       let C' = function_inliner_ctx threshold C in
       o1_run_state_ok vs /\ dead_wf D /\
       inliner_stage_inv D C vs /\ inliner_input_guard C /\
+      inliner_input_memory_ok C vs /\
       inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
       mem_inv (\ctx fn inst s.
         s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
