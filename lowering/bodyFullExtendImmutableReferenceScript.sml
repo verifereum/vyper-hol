@@ -174,26 +174,6 @@ Proof
 QED
 
 Triviality immutable_reference_attribute_step:
-  let cfg = (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG);
-      Q = \bt sb ty r ir H res ee G tn t.
-        ?path sites tags.
-          res = INL (PlaceR (ImmutablePlace src id path),sites) /\
-          LIST_REL (C sb G tn t) sites tags /\ ir = MAP THE (FILTER IS_SOME tags) /\
-          imm_target_post H ctx func cenv cx es sa sb s0 ee src id path ty r t /\
-          t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-          alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-          s0.vs_alloca_next <= t.vs_alloca_next /\
-          ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-          target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r G tn t /\
-          op_prov G (FST r) = NONE /\
-          (!itv iv. ~target_through_dynarray cenv bt /\
-             FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-               | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
-             fixed_shape_path itv path) /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn;
-      R = \H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
-        (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s)
-  in
   (!a b G tn t J tj u site tag.
      ci_mono a b /\ C a G tn t site tag /\
      (!x w. not_fresh_at a x /\ lookup_var x t = SOME w ==> lookup_var x u = SOME w) /\
@@ -212,18 +192,58 @@ Triviality immutable_reference_attribute_step:
       gas_shadow_state sm shadow_sm /\ fn_has_code sa sm func /\
       fn_has_code shadow_sa shadow_sm shadow_func /\
       gas_admissible (eval_target_place cx bt) target_place_res_ok es ==>
-      gas_outcome_full_mods cfg cenv.ce_modules cx st0 (eval_target_reference cx bt)
-        (es,s0,G0,tn0) (Q bt sm bty rb anc) R) /\
+      gas_outcome_full_mods
+        (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+        (eval_target_reference cx bt)
+        (es,s0,G0,tn0)
+        (\H res ee G tn t.
+          ?path sites tags.
+            res = INL (PlaceR (ImmutablePlace src id path),sites) /\
+            LIST_REL (C sm G tn t) sites tags /\ anc = MAP THE (FILTER IS_SOME tags) /\
+            imm_target_post H ctx func cenv cx es sa sm s0 ee src id path bty rb t /\
+            t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts /\
+            alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+            s0.vs_alloca_next <= t.vs_alloca_next /\
+            ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+            target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) rb G tn t /\
+            op_prov G (FST rb) = NONE /\
+            (!itv iv. ~target_through_dynarray cenv bt /\
+               FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
+                 | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
+               fixed_shape_path itv path) /\
+            ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
+          (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))) /\
   type_place_target env (AttributeTarget bt fld) = SOME (Type ty) /\
   compile_target_reference compile_expr cenv (AttributeTarget bt fld) sa = ((r,ir),sb) /\
   compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
     (gas_shadow_target (AttributeTarget bt fld)) shadow_sa = (r,shadow_sb) /\
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   gas_admissible (eval_target_place cx (AttributeTarget bt fld)) target_place_res_ok es ==>
-  gas_outcome_full_mods cfg cenv.ce_modules cx st0 (eval_target_reference cx (AttributeTarget bt fld))
-    (es,s0,G0,tn0) (Q (AttributeTarget bt fld) sb ty r ir) R
+  gas_outcome_full_mods
+    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+    (eval_target_reference cx (AttributeTarget bt fld))
+    (es,s0,G0,tn0)
+    (\H res ee G tn t.
+      ?path sites tags.
+        res = INL (PlaceR (ImmutablePlace src id path),sites) /\
+        LIST_REL (C sb G tn t) sites tags /\ ir = MAP THE (FILTER IS_SOME tags) /\
+        imm_target_post H ctx func cenv cx es sa sb s0 ee src id path ty r t /\
+        t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+        s0.vs_alloca_next <= t.vs_alloca_next /\
+        ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+        target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r G tn t /\
+        op_prov G (FST r) = NONE /\
+        (!itv iv. ~target_through_dynarray cenv (AttributeTarget bt fld) /\
+           FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
+             | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
+           fixed_shape_path itv path) /\
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+    (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
+      (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
-  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  strip_tac >>
   fs[type_place_target_AttributeTarget] >>
   rename1 `type_place_target env bt = SOME (Type bty)` >>
   `env.type_defs = get_tenv cx` by
@@ -479,26 +499,6 @@ Proof
 QED
 
 Triviality immutable_reference_subscript_step:
-  let cfg = (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG);
-      Q = \bt sb ty r ir H res ee G tn t.
-        ?path sites tags.
-          res = INL (PlaceR (ImmutablePlace src id path),sites) /\
-          LIST_REL (C sb G tn t) sites tags /\ ir = MAP THE (FILTER IS_SOME tags) /\
-          imm_target_post H ctx func cenv cx es sa sb s0 ee src id path ty r t /\
-          t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-          alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-          s0.vs_alloca_next <= t.vs_alloca_next /\
-          ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-          target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r G tn t /\
-          op_prov G (FST r) = NONE /\
-          (!itv iv. ~target_through_dynarray cenv bt /\
-             FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-               | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
-             fixed_shape_path itv path) /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn;
-      R = \H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
-        (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s)
-  in
   (!a b G tn t J tj u site tag.
      ci_mono a b /\ C a G tn t site tag /\
      (!x w. not_fresh_at a x /\ lookup_var x t = SOME w ==> lookup_var x u = SOME w) /\
@@ -547,18 +547,58 @@ Triviality immutable_reference_subscript_step:
       gas_shadow_state sm shadow_sm /\ fn_has_code sa sm func /\
       fn_has_code shadow_sa shadow_sm shadow_func /\
       gas_admissible (eval_target_place cx bt) target_place_res_ok es ==>
-      gas_outcome_full_mods cfg cenv.ce_modules cx st0 (eval_target_reference cx bt)
-        (es,s0,G0,tn0) (Q bt sm bty rb anc) R) /\
+      gas_outcome_full_mods
+        (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+        (eval_target_reference cx bt)
+        (es,s0,G0,tn0)
+        (\H res ee G tn t.
+          ?path sites tags.
+            res = INL (PlaceR (ImmutablePlace src id path),sites) /\
+            LIST_REL (C sm G tn t) sites tags /\ anc = MAP THE (FILTER IS_SOME tags) /\
+            imm_target_post H ctx func cenv cx es sa sm s0 ee src id path bty rb t /\
+            t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts /\
+            alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+            s0.vs_alloca_next <= t.vs_alloca_next /\
+            ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+            target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) rb G tn t /\
+            op_prov G (FST rb) = NONE /\
+            (!itv iv. ~target_through_dynarray cenv bt /\
+               FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
+                 | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
+               fixed_shape_path itv path) /\
+            ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
+          (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))) /\
   type_place_target env (SubscriptTarget bt e) = SOME (Type ty) /\
   compile_target_reference compile_expr cenv (SubscriptTarget bt e) sa = ((r,ir),sb) /\
   compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
     (gas_shadow_target (SubscriptTarget bt e)) shadow_sa = (r,shadow_sb) /\
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   gas_admissible (eval_target_place cx (SubscriptTarget bt e)) target_place_res_ok es ==>
-  gas_outcome_full_mods cfg cenv.ce_modules cx st0 (eval_target_reference cx (SubscriptTarget bt e))
-    (es,s0,G0,tn0) (Q (SubscriptTarget bt e) sb ty r ir) R
+  gas_outcome_full_mods
+    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+    (eval_target_reference cx (SubscriptTarget bt e))
+    (es,s0,G0,tn0)
+    (\H res ee G tn t.
+      ?path sites tags.
+        res = INL (PlaceR (ImmutablePlace src id path),sites) /\
+        LIST_REL (C sb G tn t) sites tags /\ ir = MAP THE (FILTER IS_SOME tags) /\
+        imm_target_post H ctx func cenv cx es sa sb s0 ee src id path ty r t /\
+        t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+        s0.vs_alloca_next <= t.vs_alloca_next /\
+        ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+        target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r G tn t /\
+        op_prov G (FST r) = NONE /\
+        (!itv iv. ~target_through_dynarray cenv (SubscriptTarget bt e) /\
+           FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
+             | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
+           fixed_shape_path itv path) /\
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+    (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
+      (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
-  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  strip_tac >>
   qpat_assum `type_place_target _ (SubscriptTarget _ _) = _`
     (strip_assume_tac o REWRITE_RULE [type_place_target_SubscriptTarget]) >>
   drule_all_then strip_assume_tac immutable_target_place_type >> gvs[] >>
@@ -1274,8 +1314,7 @@ Proof
       `body_base_target_full_ok_mods mods exps cx (SubscriptTarget bt e)` by
         (pure_once_rewrite_tac[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >>
          asm_rewrite_tac[]) >>
-      irule (SIMP_RULE bool_ss [LET_THM]
-        (Q.INST [`C` |-> `Cap`] immutable_reference_subscript_step)) >>
+      irule (Q.INST [`C` |-> `Cap`] immutable_reference_subscript_step) >>
       conj_tac >- (first_assum ACCEPT_TAC) >>
       conj_tac
       >- (simp_tac bool_ss [Abbr `Cap`] >> rpt strip_tac >>
@@ -1292,8 +1331,7 @@ Proof
       rpt strip_tac >> first_assum irule >> simp[]) >>
   rpt strip_tac >>
   `immutable_root cx bt` by fs[immutable_root_def,target_root_def] >>
-  irule (SIMP_RULE bool_ss [LET_THM]
-    (Q.INST [`C` |-> `Cap`] immutable_reference_attribute_step)) >>
+  irule (Q.INST [`C` |-> `Cap`] immutable_reference_attribute_step) >>
   (conj_tac >- first_assum ACCEPT_TAC) >> simp[] >>
   qexistsl_tac [`env`,`mods`,`shadow_func`,`shadow_sa`,`shadow_sb`] >>
   simp[] >> rpt gen_tac >> strip_tac >> first_assum irule >> simp[] >>

@@ -47,42 +47,6 @@ Proof
   qpat_assum `emit_void SETFMP _ _ = _` (mp_tac o MATCH_MP emit_void_terminated) >> simp[is_terminator_def]
 QED
 
-Triviality extend_return_buf_sep:
-  return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s /\
-  local_ptrs_reserved cenv sa /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
-    (eval_stmt cx (Extend bt e)) (es,s,G,tn) Q R /\
-  (!H res ee G' tn' t. Q H res ee G' tn' t ==>
-    MAP FDOM ee.scopes = MAP FDOM es.scopes /\
-    (!x w. not_fresh_at sa x /\ lookup_var x s = SOME w ==> lookup_var x t = SOME w)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
-    (eval_stmt cx (Extend bt e)) (es,s,G,tn)
-    (\H res ee G' tn' t. Q H res ee G' tn' t /\ return_buf_sep d cenv ee t) R
-Proof
-  strip_tac >> irule gas_outcome_full_mods_use_return_buf_floor >>
-  goal_assum (drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)) >>
-  qexistsl_tac [`cenv`,`d`,`sa`] >> simp[] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule (INST_TYPE [alpha |-> ``:256``] return_buf_sep_locals_kept) >>
-  qpat_assum `!H res ee G' tn' t. Q H res ee G' tn' t ==> _`
-    (drule_then strip_assume_tac) >>
-  conj_tac >- fs[arithmeticTheory.ADD_COMM] >>
-  qexistsl_tac [`H`,`ctx`,`cx`,`es`,`func`,`s`,`sa`] >> simp[] >>
-  first_assum irule >>
-  qpat_x_assum `?xs. !tail. eval_stmt _ _ _ = _` (qx_choose_then `xs` assume_tac) >>
-  `eval_stmt cx (Extend bt e) (es with gas_obs := xs) = (res,ee)` by
-    (`ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
-     qpat_assum `ee with gas_obs := [] = ee` (fn eq =>
-       qpat_assum `!tail. eval_stmt _ _ _ = _`
-         (qspec_then `[]` (ACCEPT_TAC o PURE_REWRITE_RULE [listTheory.APPEND_NIL,eq])))) >>
-  mp_tac (Q.INST [`st` |-> `es with gas_obs := xs`,
-    `f` |-> `eval_stmt cx (Extend bt e)`, `res` |-> `res`, `st'` |-> `ee`,
-    `H` |-> `H`, `st0` |-> `st0`, `cx` |-> `cx`]
-    (INST_TYPE [alpha |-> oneSyntax.one_ty] valid_horizon_frame)) >>
-  simp[evaluate_storage_trace_frame]
-QED
-
 Triviality immutable_recheck_index_gas:
   recheck_target_index cx (PlaceR (ImmutablePlace owner id path)) sel (ee with gas_obs := tail) =
   (FST (recheck_target_index cx (PlaceR (ImmutablePlace owner id path)) sel ee),
