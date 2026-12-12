@@ -329,7 +329,7 @@ Proof
   `inl_R lo D entry_taint FEMPTY FEMPTY (inl_site_clone_ids site) [f] f.if_state` by
     (irule inl_R_initial >> simp[]) >>
   simp[inl_caller_pc_def, LET_THM, inl_available_def, lookup_var_def,
-       inl_param_values_def, inl_value_agree_def, word_agree_except_def] >>
+       inl_param_values_def, inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def] >>
   Cases_on `fn = site.site_caller` >> fs[inl_dynamic_geometry_def] >>
   metis_tac[]
 QED
@@ -445,8 +445,8 @@ QED
 
 Theorem inl_reach_range_guard:
   inliner_guarded_access lo C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
   ?f. access_ok lo G f i s /\ ~in_revert_forward f s
 Proof
