@@ -11,7 +11,7 @@ Ancestors
   readonlyInvokeCopyFwdValues readonlyInvokeCopyFwdRel o1LowerDloadForwardInversion
   o1LowerDloadAvailableSuffix o1LowerDloadGhost o1LowerDloadOccurrence
   o1LowerDloadPtrDiscipline o1PassContract o1LowerDloadRelocationKernel
-  ptrDiscipline taintAgree contextCodegenRel pointerConfinedDefs memLocDefs
+  decodeStopReach ptrDiscipline taintAgree contextCodegenRel pointerConfinedDefs memLocDefs
   venomExecSemantics venomExecProofs venomExecProps venomInstProofs venomState venomInst
   finite_map words list pred_set
 
@@ -178,11 +178,25 @@ Theorem ricf_execution_exec_block_forward:
       in_revert_forward fn s /\ terminates (exec_block k C bb s) ==>
       ?reason se m te. exec_block k C bb s = Abort reason se /\
         exec_block m Ct tb t = Abort reason te) /\
+   (!G tn inst s t.
+      ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
+        stk PG G tn fn inst s t /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      get_instruction bb s.vs_inst_idx = SOME inst /\
+      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s /\
+      decode_stop G tn fn s ==>
+      ?se te. exec_block k C bb s = Abort Revert_abort se /\
+        exec_block 0 Ct tb t = Abort Revert_abort te /\
+        se.vs_returndata = [] /\ te.vs_returndata = []) /\
    (!G tn inst ti s t.
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
         stk PG G tn fn inst s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
+      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s /\
+      ~decode_stop G tn fn s /\
       get_instruction tb t.vs_inst_idx = SOME ti /\
       terminates (step_inst k C inst s) /\
       (!u. step_inst k C inst s = OK u ==> is_terminator inst.inst_opcode) ==>
@@ -195,6 +209,9 @@ Theorem ricf_execution_exec_block_forward:
         stk PG G tn fn inst s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
+      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s /\
+      ~decode_stop G tn fn s /\
       get_instruction tb t.vs_inst_idx = SOME ti /\
       ~in_revert_forward fn s /\
       ~is_terminator inst.inst_opcode /\ step_inst k C inst s = OK u /\
@@ -204,13 +221,17 @@ Theorem ricf_execution_exec_block_forward:
         ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
           stk PG G1 tn1 fn next
           (u with vs_inst_idx := SUC s.vs_inst_idx)
-          (v with vs_inst_idx := SUC s.vs_inst_idx))) ==>
+          (v with vs_inst_idx := SUC s.vs_inst_idx) /\
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs C stk PG G1 tn1 fn next (u with vs_inst_idx := SUC s.vs_inst_idx))) ==>
   !G tn inst s t.
     ricf_block_edit bb tb /\
     ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
       stk PG G tn fn inst s t /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
     terminates (exec_block k C bb s) ==>
     ?m. block_step_rel D vs C
       (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
@@ -218,7 +239,8 @@ Theorem ricf_execution_exec_block_forward:
       stk PG fn (exec_block k C bb s) (exec_block m Ct tb t)
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "forward")
-    (CONJUNCTS_THEN2 (mk_asm "terminal") (mk_asm "next"))) >>
+    (CONJUNCTS_THEN2 (mk_asm "decode")
+      (CONJUNCTS_THEN2 (mk_asm "terminal") (mk_asm "next")))) >>
   rpt gen_tac >> map_every qid_spec_tac [`inst`,`t`,`tn`,`G`] >>
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >>
@@ -230,6 +252,10 @@ Proof
   Cases_on `in_revert_forward fn s`
   >- (asm "forward" (qspecl_then [`G`,`tn`,`inst`,`s`,`t`] mp_tac) >>
       impl_tac >- simp[] >> strip_tac >> qexists_tac `m` >>
+      simp[block_step_rel_def, fn_run_rel_def, dead_result_rel_def]) >>
+  Cases_on `decode_stop G tn fn s`
+  >- (asm "decode" (qspecl_then [`G`,`tn`,`inst`,`s`,`t`] mp_tac) >>
+      impl_tac >- simp[] >> strip_tac >> qexists_tac `0` >>
       simp[block_step_rel_def, fn_run_rel_def, dead_result_rel_def]) >>
   `terminates (step_inst k C inst s)` by
     (qpat_x_assum `terminates (exec_block _ _ _ _)` mp_tac >>
@@ -257,7 +283,7 @@ Proof
   asm "next" (qspecl_then [`G`,`tn`,`inst`,`ti`,`s`,`t`,`u`,
     `EL (SUC s.vs_inst_idx) bb.bb_instructions`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >>
-  asm_x "forward" kall_tac >>
+  asm_x "forward" kall_tac >> asm_x "decode" kall_tac >>
   asm_x "terminal" kall_tac >> asm_x "next" kall_tac >>
   qpat_x_assum `!y. _` (qspec_then `SUC s.vs_inst_idx` mp_tac) >> simp[] >>
   disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>

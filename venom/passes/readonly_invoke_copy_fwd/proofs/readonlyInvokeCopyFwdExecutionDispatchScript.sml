@@ -10,6 +10,7 @@ Ancestors
   invokeCopyFwdCommonDefs readonlyMemoryArgsDefs
   o1LowerDloadOccurrence o1LowerDloadPtrDiscipline o1LowerDloadGhost
   ptrDiscipline ptrDisciplineControl reachableFnSim o1PassContract unitShapeDefs
+  decodeStopReach decodeAbortDefs venomInstProofs
   contextCodegenRel allocaFrontierBound passSimulationDefs
   venomExecSemantics venomExecProofs venomWf venomInst venomState
   finite_map list
@@ -21,6 +22,9 @@ Theorem ricf_execution_terminal:
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\ ~ctx_has_dalloca C /\
   ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   (!f. MEM f C.ctx_functions ==>
     ricf_logged_function_trace
       (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f)
@@ -143,6 +147,9 @@ Theorem ricf_execution_point_next:
   EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   (!f. MEM f C.ctx_functions ==>
     ricf_logged_function_trace
       (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f)
@@ -167,10 +174,23 @@ Theorem ricf_execution_point_next:
     ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
       stk PG G1 tn1 fn next
       (u with vs_inst_idx := SUC s.vs_inst_idx)
-      (v with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC s.vs_inst_idx) /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G1 tn1 fn next (u with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
-  >- (drule_all ricf_execution_invoke_next >> simp[]) >>
+  >- (drule_all ricf_execution_invoke_next >> strip_tac >>
+      qexistsl_tac [`m`,`v`,`G1`,`tn1`] >> simp[] >>
+      `frame_reachable vs C stk PG G1 tn1 fn next
+        (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+        (fs[ricf_execution_point_def, ricf_execution_invariant_def,
+            ricf_heterogeneous_source_ledger_def] >>
+         metis_tac[occ_frame_reachable_projection]) >>
+      `u.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+      mp_tac (Q.INST [`bb` |-> `bb`, `G` |-> `G1`, `tn` |-> `tn1`,
+        `inst` |-> `next`, `s` |-> `u with vs_inst_idx := SUC s.vs_inst_idx`]
+        frame_reachable_after_nonwindow_while_not_decode_stop) >>
+      gvs[get_instruction_def, pure_decode_opcode_def, operand_only_opcode_def, MEM]) >>
   `active_inst fn inst s` by
     (simp[active_inst_def] >> qexists_tac `bb` >>
      fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
@@ -201,6 +221,11 @@ Proof
     metis_tac[ricf_execution_instruction_position] >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME (EL cb fn.fn_blocks)` by
     metis_tac[] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G inst u) (step_taint inst s u tn) fn next
+    (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule (BETA_RULE (Q.SPEC `\G tn fn inst s. ~decode_stop G tn fn s`
+      frame_reachable_while_next)) >> metis_tac[]) >>
   Cases_on `inst.inst_opcode = MCOPY`
   >- (mp_tac (SPEC_ALL ricf_execution_point_copy |>
         Q.INST [`fuel` |-> `k`, `mid` |-> `mid_of fn`, `b` |-> `cb`, `target` |-> `ti`]) >>
