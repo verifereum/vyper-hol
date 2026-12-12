@@ -20,6 +20,11 @@
       "source_sha256": "c2c5bb52c3bad3c565729c792421ebbbf8d22ebadd9e6fcf941c4f8a3dc42f52"
     }
   },
+  "compiler_patches": {
+    "bytecode/patches/5345-create-memory-effects.patch": "9cd14dc145d837020c2abd078b24d1ef4eb75e3d3c18b0304b50d865003afddf",
+    "bytecode/patches/5350-pop-subscript-overlap.patch": "f5da4c6012c57b7113c68f9f83a0171999a2818a86c18a5a5bf038a0e19db3dd",
+    "bytecode/patches/5493-allocation-ties.patch": "398dbe3e70114cbbf298d731d43d6011cf586282278dba18d87f6439b8a790f3"
+  },
   "dependencies": {
     "cbor2": "5.9.0",
     "immutables": "0.21",
@@ -38,8 +43,8 @@
     },
     "event_forward_struct": {
       "annotated_ast_layout_sha256": "43a2eb9bfd07f0de0e424328bdb0828c4411b0e05bb70d8270a863edeebc26db",
-      "deploy_sha256": "7e8e346d1e352b0a9d2d3d18a4606c320ebf93a4b65e78cd76cd87ecb592c00f",
-      "runtime_sha256": "33bf2834af6a6faa5ffa6c051b16b3441dd11de6dd3d17de342a3fa555ee5a62",
+      "deploy_sha256": "8ddb88c6589098db8c8aaa28324c5231171b425a26b9fe54bf82346bb297c49a",
+      "runtime_sha256": "1c29c91dcf482368788569e9df2b81e5b74cbdabcf9cd013cafdfdfae11960f3",
       "source": "python-event-no-asm-opt-sources/event_forward_struct.vy",
       "source_sha256": "e0753af3ace4c8b40bf94122d14724e4e10bfb2b2162369779e684cfc8054397"
     },
@@ -66,8 +71,8 @@
     },
     "event_widen_nested_string": {
       "annotated_ast_layout_sha256": "abbfd93f89f063e31fbb21007adf81d50b23705d2670967c4225385ba75f7ec1",
-      "deploy_sha256": "ea319f963f2689c93d57be95f5ba5b46356ebe783eee1892a2bb90a0ef6ec67b",
-      "runtime_sha256": "ebb66e4ad9037c732acc0edbc9eb161e234e70214cf5c7292ea08f06489c3f57",
+      "deploy_sha256": "3dc8950378ed81f2f0cd3eaf9abac02e8b8b9a19037bce1217f79a9d3acbb535",
+      "runtime_sha256": "46d857567409e1f883233a7762beae114c0a23e9ce14551a477e49f681e19d25",
       "source": "python-event-no-asm-opt-sources/event_widen_nested_string.vy",
       "source_sha256": "bb67a9661bc6541035b41575835c1140132f29f3e18712e52098f15d30c31311"
     },
@@ -79,7 +84,7 @@
       "source_sha256": "280fc1758f7adc1af409620a8f2ea292ef5715081a60da5a9e9dae2058044a24"
     }
   },
-  "generator_sha256": "e0d6ddf556723294c41e4af86b0205447aa3e044bff0a04fe83da33a17795292",
+  "generator_sha256": "4eeb7cfa6e4d3b60620cce37297b600eb4ab3d06a01a45bebe427e01a1e07cb1",
   "producer": "pinned Python Vyper",
   "python_version": "3.11.11",
   "sanitizer_sha256": "24586f71cde8d468229e73d945f9c5728ce8bcc93320300403c0105dd554f695",
@@ -96,7 +101,7 @@
     ],
     "venom_ir_pipeline": "O1"
   },
-  "uv_version": "preprovisioned environment (no uv invocation)",
+  "uv_version": "0.10.11",
   "verified_compiler_source_count": 217,
   "verified_compiler_sources_sha256": "89c08a1d5494528af38bbca95b65619c0e1b9701bf08cda5a604a9b0b093ebdd",
   "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
