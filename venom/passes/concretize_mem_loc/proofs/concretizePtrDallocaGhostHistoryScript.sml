@@ -68,6 +68,7 @@ Theorem ptr_dalloca_ghost_history_static:
       (ZIP (sj,(EL n h).po_stack)) (EL q ht).po_stack /\
     (!v token aid base size pos ix.
       ~in_revert_forward (EL n h).po_fn (EL n h).po_state /\
+      ~decode_stop (EL n h).po_prov (EL n h).po_taint (EL n h).po_fn (EL n h).po_state /\
       (EL n h).po_inst.inst_opcode <> ASSIGN /\
       MEM (Var v) (EL n h).po_inst.inst_operands /\
       (inst_read_op (EL n h).po_inst = SOME (Var v) \/
@@ -243,7 +244,12 @@ Proof
      disch_then (fn th =>
        mp_tac (Q.SPECL [`u`,`tok`,`id`,`owned_base`,`owned_size`,`pos`,`ix`]
          (List.last (CONJUNCTS th)))) >>
-     (impl_tac >- asm_rewrite_tac[]) >>
+     (impl_tac >-
+       (`~decode_stop (EL j h).po_prov (EL j h).po_taint (EL j h).po_fn (EL j h).po_state` by
+          (qpat_assum `EVERY (\n. ~decode_stop _ _ _ _) done`
+             (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+           disch_then (qspec_then `r` mp_tac) >> simp[]) >>
+        asm_rewrite_tac[])) >>
      simp[]) >>
 
   qpat_x_assum `!j r. j <= n /\ _ ==> _` (K ALL_TAC) >>
@@ -263,6 +269,8 @@ Proof
     !ts rw bw PTw TGw sw ew. EL (SUC n) H = (ts,rw,bw,PTw,TGw,sw,ew) ==>
     !u tok id rb sz pos ix.
       ~in_revert_forward (EL (SUC n) h).po_fn (EL (SUC n) h).po_state /\
+      ~decode_stop (EL (SUC n) h).po_prov (EL (SUC n) h).po_taint
+                   (EL (SUC n) h).po_fn (EL (SUC n) h).po_state /\
       (EL (SUC n) h).po_inst.inst_opcode <> ASSIGN /\
       MEM (Var u) (EL (SUC n) h).po_inst.inst_operands /\
       (inst_read_op (EL (SUC n) h).po_inst = SOME (Var u) \/
@@ -872,6 +880,7 @@ Theorem ptr_dalloca_ghost_history:
       (ZIP (sj,(EL n h).po_stack)) (EL q ht).po_stack /\
     (!v token aid base size pos ix.
       ~in_revert_forward (EL n h).po_fn (EL n h).po_state /\
+      ~decode_stop (EL n h).po_prov (EL n h).po_taint (EL n h).po_fn (EL n h).po_state /\
       (EL n h).po_inst.inst_opcode <> ASSIGN /\
       MEM (Var v) (EL n h).po_inst.inst_operands /\
       (inst_read_op (EL n h).po_inst = SOME (Var v) \/
