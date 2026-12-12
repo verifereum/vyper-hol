@@ -376,8 +376,12 @@ Proof
      PURE_REWRITE_TAC [inliner_guarded_site_inv_def] >>
      metis_tac[inliner_shape_ctx_wf]) >>
   `taint_ok fn tn ci s` by
-    (qpat_assum `inliner_guarded_access _ _ _` (strip_assume_tac o REWRITE_RULE [inliner_guarded_access_def]) >>
-     qpat_assum `guarded_frame_reachable vs C stk PG G tn fn ci s` (fn th => first_x_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
+    (`frame_reachable vs C stk PG G tn fn ci s` by
+       metis_tac[guarded_frame_reachable_plain] >>
+     drule inliner_nonwindow_checked_reach >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inliner_guarded_frame_access]) >>
   drule_all inl_fit_call_syntax >> strip_tac >>
   Cases_on `fs = [] /\ f.if_fn = site.site_caller /\
     f.if_state.vs_current_bb = site.site_block.bb_label /\

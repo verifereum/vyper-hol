@@ -570,10 +570,13 @@ Proof
   drule_all inl_fit_branch_opcode >>
   disch_then (qspec_then `vs` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
   `taint_ok fn tn i s` by
-    (qpat_assum `inliner_guarded_access lo C vs`
-       (assume_tac o CONJUNCT2 o REWRITE_RULE[inliner_guarded_access_def]) >>
-     qpat_assum `guarded_frame_reachable vs C stk PG G tn fn i s`
-       (fn th => first_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
+    (`frame_reachable vs C stk PG G tn fn i s` by
+       metis_tac[guarded_frame_reachable_plain] >>
+     qpat_assum `i.inst_opcode = JMP \/ i.inst_opcode = JNZ` strip_assume_tac >>
+     drule inliner_nonwindow_checked_reach >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inliner_guarded_frame_access]) >>
   `inl_vars_agree sites dyn f a.ia_state /\ s.vs_labels = a.ia_state.vs_labels` by
     (qpat_x_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
      gvs[inl_R_def, LET_THM] >> metis_tac[]) >>

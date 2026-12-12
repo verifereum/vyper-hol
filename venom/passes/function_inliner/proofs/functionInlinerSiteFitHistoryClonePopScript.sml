@@ -357,9 +357,10 @@ Proof
   `raw_reachable vs C fn i s` by metis_tac[frame_reachable_raw] >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
   `taint_ok fn tn i s` by
-    (qhdtm_assum `inliner_guarded_access` (strip_assume_tac o REWRITE_RULE[inliner_guarded_access_def]) >>
-     qpat_assum `guarded_frame_reachable _ _ (cf::stk) _ _ _ _ _ _`
-       (fn th => first_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
+    (drule inliner_nonwindow_checked_reach >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inliner_guarded_frame_access]) >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) (u::U)) H G` by
     fs[occurrence_annotation_ok_def] >>
   drule_all inl_fit_ret_operands >> strip_tac >>
