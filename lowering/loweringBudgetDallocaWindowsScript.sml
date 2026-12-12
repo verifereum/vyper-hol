@@ -569,12 +569,6 @@ Proof
   qpat_x_assum `!i op sz. _ ==> w2n sz <= _` mp_tac >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  pure_rewrite_tac[lower_history_window_def] >>
-  ACCEPT_TAC lower_history_pairs_from_windows
-QED
-*)
 (* The endpoints in the recorded certificate have a common clean interior,
  * whether they charge a consuming instruction, restore, or are pending. *)
 val recorded_interior_quote = “\h a b.

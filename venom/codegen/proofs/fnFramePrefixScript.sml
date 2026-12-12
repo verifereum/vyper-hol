@@ -444,23 +444,6 @@ Proof
   strip_tac >> (metis_tac[active_frame_total_step_reloc])
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `generate_context_plan unit.cu_context = SOME cpl` by
-    fs[active_frame_plan_reloc_def, body_plan_inv_reloc_def] >>
-  drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >> strip_tac >>
-  `n2w cpl.cp_initial_fmp = vs.vs_initial_fmp` by
-    fs[active_frame_plan_reloc_def, body_plan_inv_reloc_def, fn_frame_inv_def] >>
-  `cpl.cp_initial_fmp <= w2n vs.vs_initial_fmp` by
-    metis_tac[wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD,
-              arithmeticTheory.LESS_EQ_REFL] >>
-  drule_all static_mem_ok_codegen_disjoint >> strip_tac >>
-  Cases_on `inst.inst_opcode = GAS`
-  >- (drule_all active_frame_gas_step_reloc >> simp[]) >>
-  drule_all active_frame_ordinary_step_reloc >> simp[]
-QED
-*)
 Theorem active_frame_static_step_reloc:
   active_frame_plan_reloc lo rpolicy unit cpl prog fn vs ast ra rest mem0 /\
   active_inst fn inst vs /\ ~in_revert_forward fn vs /\

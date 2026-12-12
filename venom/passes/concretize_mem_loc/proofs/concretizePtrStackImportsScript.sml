@@ -42,14 +42,6 @@ Proof
   metis_tac[ptr_unique_mems_functional]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[o1PassContractTheory.fn_pass_step_def,
-       venomPassDispatcherTheory.execute_configured_fn_pass_concretize,
-       AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  drule_all ptr_concretize_static_items >> simp[]
-QED
-*)
 Theorem ptr_step_static_items[local]:
   fn.fn_eom = NONE /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out ==>
@@ -74,28 +66,6 @@ Proof
   drule_all ptr_concretize_static_items >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `fn.fn_eom = NONE` by
-    (fs[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
-  drule_all ptr_step_static_items >> strip_tac >>
-  `~MEM a (MAP FST items)` by
-    (strip_tac >> fs[MEM_MAP, pairTheory.EXISTS_PROD] >>
-     `?i. MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA /\
-          exact_static_alloca i = SOME (a,p_2)` by
-       metis_tac[staticLayoutAllocatorProofsTheory.static_alloca_items_MEM] >>
-     `a = Allocation i.inst_id` by
-       fs[concretizeMemLocDefsTheory.exact_static_alloca_def, AllCaseEqs()] >>
-     `~MEM (Allocation i.inst_id)
-       (MAP FST (imported_mems_used observed.cu_context fn))` by
-       (irule ptr_stage_local_not_imported >>
-        rpt (goal_assum (drule_at Any)) >> simp[]) >>
-     fs[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
-  gvs[] >> irule ptr_layout_import_mems >>
-  simp[] >> qexists `items` >> simp[]
-QED
-*)
 Theorem ptr_stage_import_retained:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\

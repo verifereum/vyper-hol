@@ -40,30 +40,6 @@ val check_placed_fetch =
         (REWRITE_RULE [markerTheory.Abbrev_def] eq)))) >>
   PURE_ONCE_REWRITE_TAC [asm_inst_case_def] >> BETA_TAC >> select_emit_arm
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp_tac bool_ss[] >> rpt gen_tac >> strip_tac >>
-  reverse conj_tac
-  >- (strip_tac >> drule (SIMP_RULE bool_ss [] pending_static_emit_rows) >>
-      disch_then (qspecl_then [`fmp`, `0`, `0`] (mp_tac o CONJUNCT2)) >>
-      (impl_tac >- simp[]) >>
-      disch_then (qx_choose_then `name` (CONJUNCTS_THEN2 assume_tac
-                                           (CONJUNCTS_THEN2 (mk_asm "opcode_case") assume_tac))) >>
-      suspend "terminal") >>
-  rpt gen_tac >> strip_tac >>
-  drule (SIMP_RULE bool_ss [] pending_static_emit_rows) >>
-  disch_then (qspecl_then [`fmp`, `nout`, `nin`] (mp_tac o CONJUNCT1)) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then strip_assume_tac
-  >- suspend "straight"
-  >- suspend "push"
-  >- suspend "bump"
-  >- suspend "istore"
-  >- suspend "assert"
-  >- suspend "unreachable" >>
-  suspend "empty"
-QED
-*)
 Theorem placed_static_emit_rows:
 !Flow. Flow =
   (\p pc height tag boolean (x:num#num) (y:num#num).

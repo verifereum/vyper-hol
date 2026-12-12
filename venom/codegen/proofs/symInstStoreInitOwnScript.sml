@@ -47,53 +47,6 @@ val store_bridge_core_tm = let
 in list_mk_abs (params @ [named "cs", named "ss"], core) end;
 val _ = Parse.temp_overload_on ("bridge_core", store_bridge_core_tm);
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `execute_plan initial_fmp [SOInitialFmp] = [AsmPush (encode_num_bytes initial_fmp)]` by
-    simp[planExecTheory.execute_plan_def, planExecTheory.exec_stack_op_def] >>
-  qpat_x_assum `asm_block_at _ _ _` mp_tac >>
-  pure_rewrite_tac[Once stackOpSimTheory.execute_plan_append] >>
-  asm_rewrite_tac[stackOpSimTheory.asm_block_at_append, listTheory.LENGTH] >> strip_tac >>
-  drule (Q.SPECL [`allow_own`, `own`] sym_initial_fmp_run_mode) >>
-  disch_then (qspecl_then [`own`, `env`, `allow_own`] assume_tac) >>
-  `?cs'. asm_steps lo (build_offset_to_pc p) p 1 cs = AsmOK cs' /\
-     B cs' (ss with <|sym_base := asm_next (ss.sym_base with as_stack := []);
-       sym_stack := Val (n2w initial_fmp) :: ss.sym_stack|>)` by metis_tac[] >>
-  drule_at (Pat `asm_steps _ _ _ _ _ = _`) symEmitFrameOwnTheory.sym_initial_fmp_source_emit_mode_conditional >>
-  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `B cs ss`)) >>
-  disch_then (drule_at (Pat `MEM inst (fn_insts fn)`)) >>
-  simp[] >> disch_then (qspecl_then [`own`, `initial_fmp`, `env`, `allow_own`] mp_tac) >>
-  simp[] >> (impl_tac >- metis_tac[]) >> strip_tac >>
-  rename1 `sym_steps_mode allow_own p env own 1 ss = SymOK mid` >>
-  `mid.sym_base.as_pc = ss.sym_base.as_pc + 1 /\ mid.sym_mem_labels = ss.sym_mem_labels` by
-    (drule (Q.SPECL [`allow_own`, `own`] sym_initial_fmp_run_mode) >>
-     disch_then (qspecl_then [`own`, `env`, `allow_own`] mp_tac) >>
-     simp[] >> strip_tac >> gvs[asmSemTheory.asm_next_def]) >>
-  `(!out. inst.inst_outputs = [out] ==> stack_get_depth (Var out) emitted.ps_stack = SOME 0) /\
-    LENGTH inst.inst_outputs <= 1` by
-    simp[stack_get_depth_def, stack_push_def, listTheory.REVERSE_SNOC, stack_find_def] >>
-  `(if inst.inst_outputs = [] \/ halt then ([],emitted)
-    else popmany_plan (MAP Var (FILTER (\out. ~MEM out nl) inst.inst_outputs)) emitted) = (pops,ps8) /\
-   (if FILTER (\out. MEM out nl) inst.inst_outputs = [] then ([],ps8)
-    else optimistic_swap_plan dfg inst nl term ps8) = (opts,ps9)` by
-    (Cases_on `MEM x nl` >> gvs[]) >>
-  `sym_kinds_ok cplan fn ret srest emitted mid /\
-   asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp (pops ++ opts))` by
-    gvs[] >>
-  drule_all (Q.INST [`inst` |-> `inst`, `is_halting` |-> `halt`, `next_term` |-> `term`]
-    sym_regular_generated_postfix_sim_marked) >>
-  disch_then (qspec_then `env` strip_assume_tac) >>
-  rename1 `sym_steps p env (LENGTH (execute_plan initial_fmp (pops ++ opts))) mid = SymOK final` >>
-  qexists `final` >> conj_tac
-  >- (`sym_steps_mode allow_own p env own (1 + LENGTH (execute_plan initial_fmp (pops ++ opts))) ss = SymOK final`
-        suffices_by
-        simp[stackOpSimTheory.execute_plan_append, planExecTheory.execute_plan_def,
-          planExecTheory.exec_stack_op_def, arithmeticTheory.ADD1] >>
-      simp[Once sym_steps_mode_add, sym_steps_mode_ok]) >> gvs[]
-QED
-*)
 Theorem sym_initial_fmp_generated_cleanup_mode_core:
   (!n cs ss ss'. B cs ss /\ sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
     ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\ B cs' ss') /\
@@ -157,17 +110,6 @@ Proof
   pure_once_rewrite_tac[sym_steps_mode_add] >> simp[sym_steps_mode_ok]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `!n cs ss ss'. asm_sym_rel_own lo p env own cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
-      asm_sym_rel_own lo p env own cs' ss'` by metis_tac[asm_sym_steps_mode_sim] >>
-  drule_all (Q.INST [`B` |-> `asm_sym_rel_own lo p env own`]
-    sym_initial_fmp_generated_cleanup_mode_core) >> simp[]
-QED
-*)
 Theorem sym_initial_fmp_generated_cleanup_own:
   inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [x] /\
   ssa_form fn /\ MEM inst (fn_insts fn) /\
@@ -198,50 +140,6 @@ Proof
     sym_initial_fmp_generated_cleanup_mode_core) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all initial_fmp_plan_decompose >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `popmany_plan _ emitted` >>
-  `deepResidualBudget$plan_state_residual_wf_marked sb [] 0 ps` by
-    (drule deepResidualSimTheory.generated_plan_state_wf_marked_residual_nil >>
-     simp[deepResidualBudgetTheory.plan_state_residual_wf_marked_def,
-       deepResidualBudgetTheory.residual_budget_wf_marked_def]) >>
-  `generated_plan_state_wf_marked sb emitted` by
-    (irule deepResidualSimTheory.materialised_emit_resources_marked >>
-     qexistsl [`0`, `inst.inst_outputs`, `ps`, `[]`] >>
-     simp[Abbr `emitted`, stack_pop_def]) >>
-  `(if inst.inst_outputs = [] \/ halt then ([],emitted)
-    else popmany_plan (MAP Var (FILTER (\out. ~MEM out nl) inst.inst_outputs)) emitted) = (pops,ps8) /\
-   (if FILTER (\out. MEM out nl) inst.inst_outputs = [] then ([],ps8)
-    else optimistic_swap_plan dfg inst nl term ps8) = (opts,ps9)` by
-    (Cases_on `MEM x nl` >> gvs[]) >>
-  drule_at (Pat `generated_plan_state_wf_marked sb emitted`) sym_regular_postfix_applicability >>
-  disch_then (drule_at (Pat `_ = (pops,ps8)`)) >>
-  disch_then (drule_at (Pat `_ = (opts,ps9)`)) >>
-  disch_then (drule_at (Pat `qs = release_dead_spills _ _`)) >>
-  disch_then (drule_at (Pat `MEM r cplan.cp_regions`)) >>
-  disch_then (qspecl_then [`fn.fn_name`, `ctx`] mp_tac) >> simp[] >> strip_tac >>
-  `!off. MEM (SOSpill off) (pops ++ opts) ==> off < dimword (:256)` by
-    (qpat_x_assum `EVERY _ ops` mp_tac >> simp[listTheory.EVERY_MEM] >>
-     rpt strip_tac >> qpat_x_assum `!s. _` (qspec_then `SOSpill off` mp_tac) >> simp[]) >>
-  `ssa_form fn /\ spill_alloc_layout_wf emitted.ps_alloc emitted.ps_spilled /\
-   asm_block_at prog ss.sym_base.as_pc
-     (execute_plan cplan.cp_initial_fmp ([SOInitialFmp] ++ (pops ++ opts)))` by
-    (gvs[codegen_ready_fn_def, fnPlanPrefixTheory.generated_plan_state_wf_marked_def]) >>
-  `!off b. MEM (SOSpill off) (pops ++ opts) /\ in_mem_range off 32 b ==>
-    closure_spill_byte ctx cplan fn.fn_name b /\ context_spill_byte cplan b` by
-    (rewrite_tac[listTheory.MEM_APPEND] >> first_assum MATCH_ACCEPT_TAC) >>
-  `emitted = ps with ps_stack := stack_push (Var x) ps.ps_stack` by simp[Abbr `emitted`] >>
-  drule_all (Q.INST [`R` |-> `closure_spill_byte ctx cplan fn.fn_name`]
-    sym_initial_fmp_generated_cleanup_mode_core) >>
-  strip_tac >> qexists `final` >>
-  conj_tac >- (qpat_x_assum `sym_steps_mode _ _ _ _ _ _ = SymOK final` mp_tac >> simp[]) >>
-  conj_tac >- (qpat_x_assum `sym_kinds_ok _ _ _ _ _ final` mp_tac >> simp[]) >>
-  rpt strip_tac >>
-  qpat_x_assum `!b. ~closure_spill_byte _ _ _ b ==> _` (drule_then SUBST1_TAC) >>
-  first_assum irule >> simp[]
-QED
-*)
 Theorem sym_initial_fmp_inst_symbolic_run_mode_core:
   (!n cs ss ss'. B cs ss /\ sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
     ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\ B cs' ss') /\

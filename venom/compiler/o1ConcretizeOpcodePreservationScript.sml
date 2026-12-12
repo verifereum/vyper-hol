@@ -29,20 +29,6 @@ Proof
   metis_tac[concretize_inst_opcode_absence]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[concretize_function_fuel_in_context_def] >>
-  Cases_on `fn_has_static_layout fn` >> simp[]
-  >- (rpt strip_tac >> gvs[AllCaseEqs()]) >>
-  Cases_on `if fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []
-            then compute_function_layout_fuel_in_context fuel ctx reserved fn
-            else compute_function_layout_eval reserved fn` >> simp[] >>
-  strip_tac >> gvs[] >>
-  drule_at (Pat `EVERY _ _`) concretize_positions_opcode_absence >>
-  simp[apply_context_concretize_layout_def, apply_concretize_layout_def,
-       fn_insts_def]
-QED
-*)
 Theorem concretize_function_fuel_in_context_opcode_absence:
   (op = RETURNDATACOPY \/ op = CREATE \/ op = CREATE2) /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\

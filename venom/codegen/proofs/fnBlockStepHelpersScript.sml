@@ -89,18 +89,6 @@ Proof
 QED
 
 (* Every spill or restore offset of a region's code is a word. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule generate_context_plan_access_bounded >> simp[EVERY_MEM] >>
-  strip_tac >>
-  drule generate_context_plan_spill_gap >> strip_tac >>
-  `region_spill_access r off` by simp[region_spill_access_def] >>
-  `off + 32 <= r.sr_spill_end /\ r.sr_spill_end <= cpl.cp_initial_fmp` by
-    metis_tac[] >>
-  decide_tac
-QED
-*)
 Theorem region_subplan_spill_offsets:
   !ctx cpl r pre ops post off.
     generate_context_plan ctx = SOME cpl /\ MEM r cpl.cp_regions /\

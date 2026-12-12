@@ -44,34 +44,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `?x'. eval_operand p t = SOME x' /\
-    fmp_value_rel sm (op_prov G p) {} x x'` by
-    metis_tac[fmp_compare_operand, MEM] >>
-  `?y'. eval_operand q t = SOME y' /\
-    fmp_value_rel sm (op_prov G q) {} y y'` by
-    metis_tac[fmp_compare_operand, MEM] >>
-  qexistsl [`x'`,`y'`] >> simp[] >>
-  Cases_on `op_prov G p = NONE /\ op_prov G q = NONE`
-  >- (gvs[fmp_value_rel_def] >>
-      `x = x' /\ y = y'` by metis_tac[ld_value_agree_clean] >> gvs[]) >>
-  drule fmp_stage_prov_support >>
-  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-  `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
-  `?u w. p = Var u /\ q = Var w /\ (u IN FDOM G \/ w IN FDOM G)` by
-    metis_tac[fmp_compare_variable_operands] >> gvs[] >>
-  `?b z. FLOOKUP G u = SOME (b,z) /\ FLOOKUP G w = SOME (b,z) /\
-      0 < z /\ b <= w2n x /\ w2n x <= b+z /\
-      b <= w2n y /\ w2n y <= b+z` by
-    (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
-     gvs[access_ok_def, MEM] >> metis_tac[]) >>
-  irule fmp_compare_pointer_values >>
-  qexistsl [`b`,`fmp0`,`lo`,`s.vs_fmp`,`raw0`,`sm`,`z`] >>
-  gvs[fmp_stage_rel_def, fmp_frame_rel_def, op_prov_def] >> metis_tac[]
-QED
-*)
 Theorem fmp_compare_operand_results[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\

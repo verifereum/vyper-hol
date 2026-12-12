@@ -14,23 +14,6 @@ Proof
   gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]
 QED
 
-(* Proof before the SETFMP redraft - scratch break count, job 1996411 proof
-Proof
-  strip_tac >>
-  `~(fmp_direct_info fn).fi_publishes_fmp` by
-    (gvs[pre_fmp_ops_def, fmp_direct_info_def] >>
-     irule fmp_return_scan_nonpublishing >> simp[]) >>
-  `?infos info. analyze_fmp_context ctx = SOME infos /\
-     fmp_lower_input infos ctx fn /\
-     FLOOKUP infos fn.fn_name = SOME info` by
-    (gvs[fmp_lower_function_def, fmp_lower_function_with_info_def,
-      AllCaseEqs()] >> metis_tac[]) >>
-  `MEM fn ctx.ctx_functions` by
-    (gvs[fmp_lower_input_def] >> metis_tac[lookup_function_MEM]) >>
-  drule_all analyze_fmp_context_unsealed_publishes_iff >> strip_tac >>
-  drule_all fmp_lower_function_seals_signature_exact >> simp[]
-QED
-*)
 Theorem fmp_return_lower_nonpublishing:
   fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   fmp_lower_function ctx s fn = SOME (fn',s') ==>

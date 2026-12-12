@@ -4,26 +4,6 @@ Libs cseReplayLib
 
 (* Eligible singleton instructions change only their declared result.  The
    result-shape conclusion also excludes Abort/Halt/IntRet without assuming OK. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
- strip_tac >>
- `inst.inst_opcode <> INVOKE` by
-   (strip_tac >> gvs[availExprDefsTheory.avail_nonidempotent_def,
-                    venomEffectsTheory.is_nonidempotent_def]) >>
- simp[venomExecSemanticsTheory.step_inst_non_invoke] >>
- Cases_on `inst.inst_opcode` >>
- gvs[venomInstTheory.is_pseudo_def, venomInstTheory.is_terminator_def,
-     availExprDefsTheory.avail_nonidempotent_def,
-     venomEffectsTheory.is_nonidempotent_def, venomInstTheory.is_alloca_op_def] >>
- cseReplayLib.selected_base_tac >>
- qpat_x_assum `inst_wf inst` mp_tac >>
- pure_rewrite_tac[venomWfTheory.inst_wf_def] >> simp[] >> rpt strip_tac >>
- FIRST [irule exec_pure1_singleton_shape, irule exec_pure2_singleton_shape,
-        irule exec_pure3_singleton_shape, irule exec_read0_singleton_shape,
-        irule exec_read1_singleton_shape,
-        (rpt (CASE_TAC >> gvs[]) >> metis_tac[])] >> simp[]
-QED
-*)
 Theorem cse_singleton_result_shape:
  inst_wf inst /\ inst.inst_outputs = [x] /\
  ~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\

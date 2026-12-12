@@ -384,19 +384,6 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `MEM (Var v) inst.inst_operands` by
-    gvs[inst_uses_def, passSharedDefsTheory.MEM_operand_vars_eq_Var] >>
-  simp[compute_operands_def, LET_THM] >> rpt IF_CASES_TAC >>
-  gvs[get_non_label_operands_def, MEM_FILTER] >>
-  gvs[codegen_ready_inst_def] >>
-  Cases_on `inst.inst_operands` >> gvs[] >>
-  rename1 `case head of Lit _ => _ | _ => _` >>
-  Cases_on `head` >> gvs[]
-QED
-*)
 Theorem regional_ready_use_compute:
   codegen_ready_inst inst /\
   (inst.inst_opcode = INITIAL_FMP ==> !w. ~MEM (Var w) inst.inst_operands) /\
@@ -416,25 +403,6 @@ Proof
   IF_CASES_TAC >> gvs[MEM_python_stack_operands]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `wf_function fn /\ codegen_ready_inst inst` by
-    (gvs[codegen_ready_fn_def, EVERY_MEM] >> metis_tac[EL_MEM, lookup_block_mem]) >>
-  gvs[EVERY_MEM] >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >> gvs[] >>
-  rename1 `MEM (Var v) ps.ps_stack` >>
-  `~MEM v (EL i bb.bb_instructions).inst_outputs` by
-    metis_tac[regional_body_lower_inv_output_roots] >>
-  `MEM v (live_vars_at (liveness_analyze fn) bb.bb_label (SUC i)) \/
-   MEM v (inst_uses (EL i bb.bb_instructions))` by
-    (drule live_vars_at_forward_or_used >> simp[LET_THM] >>
-     disch_then (qspecl_then [`bb.bb_label`, `bb`, `i`, `SUC i`, `v`] mp_tac) >>
-     `!k. i <= k /\ k < SUC i <=> k = i` by decide_tac >>
-     simp[inst_defs_def] >> metis_tac[]) >>
-  metis_tac[regional_ready_use_compute]
-QED
-*)
 Theorem regional_body_upper_input_support:
   codegen_ready_fn fn /\ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
   lookup_block bb.bb_label fn.fn_blocks = SOME bb /\

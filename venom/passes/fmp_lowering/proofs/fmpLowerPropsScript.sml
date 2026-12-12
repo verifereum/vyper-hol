@@ -318,23 +318,6 @@ Proof
   irule fmp_direct_info_no_bits_no_raw >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def,
-       AllCaseEqs()] >>
-  rpt strip_tac >> gvs[]
-  >- (drule_all fmp_no_need_input_no_raw >>
-      gvs[fmp_checked_seal_def, fmp_seal_def,
-          venomInstTheory.no_raw_fmp_ops_def,
-          venomInstTheory.fn_insts_def])
-  >> Cases_on `root_layout` >> gvs[] >>
-  drule fmp_lower_blocks_no_raw >> strip_tac >>
-  drule fmp_make_root_layout_no_raw_insertions >> strip_tac >>
-  drule_all fmp_install_root_no_raw >> strip_tac >>
-  gvs[fmp_checked_seal_def, fmp_seal_def] >>
-  irule fmp_blocks_every_no_raw >> simp[]
-QED
-*)
 Theorem fmp_lower_function_removes_raw_ops:
   analyze_fmp_context ctx = SOME infos /\
   fmp_lower_input infos ctx fn /\

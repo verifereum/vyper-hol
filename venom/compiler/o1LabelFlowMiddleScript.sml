@@ -70,16 +70,6 @@ Proof
   metis_tac[label_flow_ok_same_blocks, middle_lifetime_same_blocks]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `execute_configured_fn_pass rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    observed s f = SOME out` by fs[fn_pass_step_def] >>
-  gvs[execute_configured_fn_pass_concretize, AllCaseEqs()] >>
-  gvs[concretize_function_fuel_in_context_def, AllCaseEqs()] >>
-  metis_tac[middle_concretize_layout]
-QED
-*)
 Theorem middle_concretize_step:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s f out /\
   label_flow_ok (ctx with ctx_functions := [f]) /\ middle_code_end_lifetime f ==>

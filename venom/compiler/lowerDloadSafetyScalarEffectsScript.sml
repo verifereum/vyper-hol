@@ -183,49 +183,6 @@ Proof
   irule ld_vars_write_two >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `eval_operands inst.inst_operands f.lf_src =
-   eval_operands inst.inst_operands f.lf_tgt` by
-    (Cases_on `inst.inst_opcode = BUMP`
-     >- (drule_all ld_vars_bump_operands_equal >> simp[]) >>
-     gvs[MEM] >>
-     qpat_x_assum `step_inst_base inst f.lf_tgt = OK ts` mp_tac >>
-     simp[Once step_inst_base_def, AllCaseEqs()] >>
-     strip_tac >> gvs[eval_operands_def]) >>
-  `f.lf_src.vs_initial_fmp = f.lf_tgt.vs_initial_fmp` by
-    metis_tac[ld_nonghost_initial_fmp] >>
-  drule_all ld_residual_scalar_vars >> strip_tac >>
-  `ss.vs_allocas = f.lf_src.vs_allocas /\ ss.vs_fmp = f.lf_src.vs_fmp` by
-    (qpat_x_assum `step_inst_base inst f.lf_src = OK ss` mp_tac >>
-     gvs[MEM] >> pure_once_rewrite_tac[step_inst_base_def] >>
-     asm_rewrite_tac[opcode_case_def] >>
-     simp[AllCaseEqs()] >> rpt strip_tac >> gvs[update_var_def]) >>
-  `step_taint inst f.lf_src ss tn =
-   tn with t_var := set_var_taint tn.t_var inst.inst_outputs {}` by
-    (irule ld_scalar_taint >> simp[]) >>
-  qexists_tac `ss` >> asm_rewrite_tac[] >>
-  gvs[MEM] >>
-  map_every (fn pat => qpat_x_assum pat mp_tac)
-    [`step_inst_base inst f.lf_src = OK ss`,
-     `step_inst_base inst f.lf_tgt = OK ts`] >>
-  pure_once_rewrite_tac[step_inst_base_def] >>
-  asm_rewrite_tac[opcode_case_def] >>
-  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  FIRST [
-    (irule ld_memory_update_var >> simp[]),
-    (irule ld_nonghost_update_var >> simp[]),
-    simp[ld_erase_set_prov, step_prov_def, out_prov_def, update_var_def]] >>
-  FIRST [
-    (qmatch_goalsub_abbrev_tac `ld_memory lo A tn src tgt` >>
-     `ld_memory lo A (tn with t_var := tn.t_var) src tgt` suffices_by simp[] >>
-     unabbrev_all_tac >> irule ld_memory_update_var >> simp[]),
-    (qmatch_goalsub_abbrev_tac `ld_nonghost tn src tgt` >>
-     `ld_nonghost (tn with t_var := tn.t_var) src tgt` suffices_by simp[] >>
-     unabbrev_all_tac >> irule ld_nonghost_update_var >> simp[])]
-QED
-*)
 Theorem ld_residual_scalar_effect:
   ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
   tn.t_var = f.lf_tv /\ fn_ptr_ok P f.lf_fn /\ fn_shape_ok f.lf_fn /\

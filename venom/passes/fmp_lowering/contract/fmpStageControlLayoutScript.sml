@@ -14,25 +14,6 @@ Proof
   strip_tac >> drule irSupplyTheory.fresh_ir_var_contract >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
-  gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  qpat_x_assum `fresh_ir_var _ = _`
-    (fn th => assume_tac th >>
-              strip_assume_tac (MATCH_MP fmp_control_fresh_runner th)) >>
-  Cases_on `root_layout` >> gvs[] >>
-  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
-  drule fmp_install_root_supply >> strip_tac >> gvs[] >>
-  drule fmp_make_root_layout_used_vars >> strip_tac >>
-  gvs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-      venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
-  simp[fmp_stage_plan_def] >> metis_tac[]
-QED
-*)
 Theorem fmp_control_rewrite:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
@@ -213,15 +194,6 @@ Proof
   simp[DROP_LENGTH_TOO_LONG] >> AP_TERM_TAC >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_make_root_layout_def] >> rpt strip_tac >>
-  Cases_on `info.fi_needs_fmp` >>
-  Cases_on `fn_is_context_entry ctx fn` >>
-  Cases_on `oldpc` >>
-  gvs[AllCaseEqs(), fmp_stage_root_def, callLayoutDefsTheory.OPTION_TO_LIST_def]
-QED
-*)
 Theorem fmp_control_root_layout:
   fn.fn_fmp_signature = NONE /\ FLOOKUP infos fn.fn_name = SOME info /\
   fn.fn_blocks = entry::rest /\

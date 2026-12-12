@@ -21,39 +21,6 @@ Proof
   gvs[fmp_frame_covers_def, FLOOKUP_DRESTRICT] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  match_mp_tac (Q.INST [`tv` |-> `tn.t_var`] fmp_retpc_frame_reconstruct) >>
-  simp[] >>
-  gvs[] >>
-  rpt conj_tac
-  >- metis_tac[]
-  >- (qpat_x_assum `s.vs_current_bb = t.vs_current_bb`
-        (fn th => fs[GSYM th]) >>
-      irule fmp_retpc_env_step >> metis_tac[])
-  >- gvs[update_var_def, fmp_params_rel_def]
-  >- metis_tac[]
-  >- (qpat_x_assum `s.vs_current_bb = t.vs_current_bb`
-        (fn th => fs[GSYM th]) >>
-      irule fmp_retpc_env_runner_step >> simp[] >>
-      metis_tac[fmp_stage_runner_not_live])
-  >- gvs[update_var_def, fmp_params_rel_def]
-  >> rpt strip_tac >>
-  qpat_x_assum `SOME _ = fmp_stage_root _ _ _` (fn th => fs[GSYM th]) >>
-  gvs[fmp_ledger_ok_def]
-  >- (gvs[active_inst_def] >>
-      qpat_x_assum `bb.bb_label = t.vs_current_bb` (fn th => fs[GSYM th]) >>
-      `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-        gvs[venomWfTheory.wf_function_def, fn_labels_def] >>
-      drule (Q.INST [`inst` |-> `EL s.vs_inst_idx bb.bb_instructions`]
-        fmp_retpc_analysis_suc) >> simp[] >>
-      disch_then (qspecl_then [`st`, `s`, `s.vs_inst_idx`, `bb`] mp_tac) >>
-      simp[])
-  >- (irule fmp_retpc_covers >> metis_tac[])
-  >> metis_tac[fmp_retpc_empty_link]
-QED
-*)
 (* Freeze 1 statement
 Theorem fmp_retpc_frame_preserves:
   wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
@@ -237,49 +204,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Theorem fmp_retpc_stage_write[local]:
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\
-  s1 = update_var pc s.vs_return_pc_token s /\
-  (t1 = update_var pc t.vs_return_pc_token t with vs_inst_idx := ti \/
-   t1 = update_var pc t.vs_return_pc_token (update_var runner (n2w lo) t)
-          with vs_inst_idx := ti) /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
-    (fmp_frame_lo fmp0 ts) lo F fn fn' PG (step_prov PG G inst s1)
-    (step_taint inst s s1 tn).t_var
-    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1 ==>
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-    (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
-    (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo t1 ts
-Proof
-  rpt strip_tac >>
-  gvs[] >>
-  gvs[lowerDloadSafetyRetpcEffectsTheory.ld_retpc_taint] >>
-  gvs[fmp_stage_rel_def, update_var_def,
-      fmp_retpc_shared_write] >> metis_tac[]
-QED
-
-
-Proof
-  rpt strip_tac >>
-  match_mp_tac fmp_retpc_stage_write >>
-  simp[] >>
-  match_mp_tac fmp_retpc_frame_preserves >>
-  simp[] >> gvs[fmp_stage_rel_def] >>
-  TRY (qpat_x_assum `SOME _ = fmp_stage_root _ _ _`
-    (fn th => gvs[GSYM th])) >>
-  rpt strip_tac >>
-  qpat_x_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _`
-    (qspecl_then [`b`, `z`, `c`, `id`] mp_tac) >> simp[]
-QED
-*)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  cheat
-QED
-*)
 (* Freeze 1 statement
 Theorem fmp_retpc_preserves:
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\

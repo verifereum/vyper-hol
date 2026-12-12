@@ -83,18 +83,6 @@ Proof
   fs[fresh_names_ok_def, fn_labels_def, fn_ir_inst_ids_def, fn_insts_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[concretize_function_fuel_in_context_def] >>
-  IF_CASES_TAC
-  >- (IF_CASES_TAC >> simp[] >> strip_tac >> gvs[] >>
-      simp[fresh_names_ok_def] >>
-      fs[fn_has_alloca_def, EXISTS_MEM, EVERY_MEM] >>
-      metis_tac[is_alloca_op_def]) >>
-  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  simp[concretize_context_layout_contract]
-QED
-*)
 Theorem concretize_context_success_contract:
   o1_fn_shape ctx fn /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME out ==>
@@ -135,23 +123,6 @@ QED
    with a static layout is returned as it is, and the rewrite keeps the
    blocks' shape and adds no FMP operation, so the output is still a
    MakeSSA input with pre-FmpLowering opcodes; the FMP convention is kept. *)
-(* Proof before the SETFMP redraft - scratch break count, job 1996411 proof
-Proof
-  simp[o1_step_contract_at_def, o1_fn_row_def] >> rpt strip_tac >>
-  `o1_fn_shape observed.cu_context fn` by
-    (fs[fn_pass_step_def, o1_ctx_shape_def, EVERY_MEM] >>
-     drule lookup_unique_function_member >> strip_tac >> metis_tac[]) >>
-  `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_def] >>
-  `make_ssa_input_ok out.fpo_function` by
-    metis_tac[concretize_step_make_ssa_input_ok] >>
-  `pre_fmp_ops out.fpo_function` by metis_tac[concretize_step_pre_fmp_ops] >>
-  qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
-  simp[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
-  strip_tac >> gvs[] >>
-  simp[label_map_sources_ok_def] >>
-  drule_all concretize_context_success_contract >> simp[]
-QED
-*)
 Theorem concretize_step_contract_at:
   o1_step_contract_at 2 rpolicy (CFP_Simple VP_ConcretizeMemLoc)
 Proof

@@ -404,27 +404,6 @@ Proof
   metis_tac[lower_event_allocates_def, lower_event_consumes_def, MEM]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >>
-  `!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
-       lower_history_window h q n` by
-    (rpt strip_tac >> drule_all lower_budget_alloc_event >> strip_tac >>
-     drule_all lower_budget_path_at_base_step >> strip_tac >>
-     `MEM p.bp_fn ctx.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
-     `ALL_DISTINCT (fn_labels p.bp_fn)` by metis_tac[] >>
-     `raw_call_dalloca_window p.bp_fn i p.bp_state \/
-       create_copy_dalloca_window p.bp_fn i p.bp_state \/
-       create_blueprint_dalloca_window p.bp_fn i p.bp_state` by metis_tac[]
-     >- metis_tac[lower_budget_raw_call_recorded_window]
-     >- metis_tac[lower_budget_create_copy_recorded_window] >>
-     metis_tac[lower_budget_blueprint_recorded_window]) >>
-  qpat_x_assum `!n. _ ==> lower_history_window h q n`
-    (assume_tac o BETA_RULE o PURE_REWRITE_RULE [lower_history_window_def]) >>
-  drule (BETA_RULE lower_history_pairs_before_allocation) >>
-  metis_tac[]
-QED
-*)
 Theorem lower_budget_headroom_history_certificate:
   root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
   fn_entry_label root.bp_fn = SOME start.vs_current_bb /\

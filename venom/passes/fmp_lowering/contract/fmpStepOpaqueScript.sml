@@ -199,40 +199,6 @@ Proof
   irule copy_phi_upper_bound_blocks >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmpLowerDefsTheory.fmp_lower_function_def,
-       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[copy_phi_upper_bound_identity] >>
-  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
-  gvs[fmpLowerDefsTheory.fmp_seal_def, copy_phi_upper_bound_identity] >>
-  Cases_on `root_layout` >> gvs[] >>
-  (`?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-     (gvs[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-   `!origin. ~copy_phi_var origin fn runner` by
-     metis_tac[fresh_runner_not_input_opaque] >>
-   `opaque_use_ok fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
-   `!i y. MEM i (fn_insts fn) /\ i.inst_opcode = SETFMP /\
-      MEM (Var y) i.inst_operands ==>
-      ~retpc_var fn y` by metis_tac[input_setfmp_not_opaque] >>
-   `!point base. MEM (point,base) (fmp_plan_to_alist fn plan) ==>
-      ~retpc_var fn base` by
-     (rpt strip_tac >> rename1 `MEM (point,target) (fmp_plan_to_alist fn plan)` >>
-      `FLOOKUP plan point = SOME target` by fs[fmpLowerPropsTheory.MEM_fmp_plan_to_alist] >>
-      drule_all analyze_fmp_reclaims_output >> strip_tac >>
-      fs[o1_fn_shape_def] >> metis_tac[]) >>
-   `!origin. origin = RETPC_PARAM ==>
-      copy_phi_upper_bound origin (fn with fn_blocks := blocks) (copy_phi_var origin fn)` by
-     (gen_tac >> disch_tac >> irule fmp_lower_blocks_upper_bound >>
-      conj_tac >- (fs[retpc_var_def] >> metis_tac[]) >>
-      conj_tac >- (goal_assum (drule_at Any) >>
-        fs[retpc_var_def] >> metis_tac[]) >>
-      simp[copy_phi_upper_bound_identity]) >>
-   irule fmp_install_checked_root_upper_bound >>
-   conj_tac >- metis_tac[] >> simp[] >>
-   goal_assum (drule_at Any) >> simp[] >> metis_tac[])
-QED
-*)
 Theorem fmp_lower_function_opaque_upper_bound:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   o1_fn_shape ctx fn /\ ir_supply_covers_fn s fn /\
@@ -296,43 +262,6 @@ Proof
    disj1_tac >> `j.inst_opcode = INITIAL_FMP` by metis_tac[] >> simp[])
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmpLowerDefsTheory.fmp_lower_function_def,
-       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[copy_phi_upper_bound_identity] >>
-  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
-  gvs[fmpLowerDefsTheory.fmp_seal_def, copy_phi_upper_bound_identity] >>
-  Cases_on `root_layout` >> gvs[] >>
-  (`?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-     (gvs[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-   `!origin. ~copy_phi_var origin fn runner` by
-     metis_tac[fresh_runner_not_input_opaque] >>
-   `!i y. MEM i (fn_insts fn) /\ i.inst_opcode = SETFMP /\
-      MEM (Var y) i.inst_operands ==>
-      ~gas_var fn y` by
-     (rpt strip_tac >> rename1 `inst.inst_opcode = SETFMP` >>
-      qpat_x_assum `!i x. MEM i (fn_insts fn) /\ gas_var fn x /\ _ ==> _`
-        (qspecl_then [`inst`, `y`] mp_tac) >>
-      simp[gas_use_ok_def]) >>
-   `!point base. MEM (point,base) (fmp_plan_to_alist fn plan) ==>
-      ~gas_var fn base` by
-     (rpt strip_tac >> rename1 `MEM (point,target) (fmp_plan_to_alist fn plan)` >>
-      `FLOOKUP plan point = SOME target` by fs[fmpLowerPropsTheory.MEM_fmp_plan_to_alist] >>
-      drule_all analyze_fmp_reclaims_output >> strip_tac >>
-      fs[o1_fn_shape_def] >> metis_tac[]) >>
-   `!origin. origin = GAS ==>
-      copy_phi_upper_bound origin (fn with fn_blocks := blocks) (copy_phi_var origin fn)` by
-     (gen_tac >> disch_tac >> irule fmp_lower_blocks_upper_bound >>
-      conj_tac >- (fs[gas_var_def] >> metis_tac[]) >>
-      conj_tac >- (goal_assum (drule_at Any) >>
-        fs[gas_var_def] >> metis_tac[]) >>
-      simp[copy_phi_upper_bound_identity]) >>
-   irule fmp_install_checked_root_upper_bound >>
-   conj_tac >- metis_tac[] >> simp[] >>
-   goal_assum (drule_at Any) >> simp[] >> metis_tac[])
-QED
-*)
 Theorem fmp_lower_function_gas_upper_bound:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   o1_fn_shape ctx fn /\ ir_supply_covers_fn s fn /\
@@ -590,46 +519,6 @@ Proof
   rpt strip_tac >> gvs[irSupplyTheory.fresh_inst_id_def, AllCaseEqs()]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmpLowerDefsTheory.fmp_lower_function_def,
-       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt gen_tac >> strip_tac >>
-  gvs[] >>
-  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
-  gvs[fmpLowerDefsTheory.fmp_seal_def, fn_insts_def] >>
-  Cases_on `root_layout` >> gvs[] >>
-  drule_all irSupplyTheory.fresh_ir_var_inst_ok >> strip_tac >>
-  drule fresh_ir_var_contract >> strip_tac >>
-  drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
-  drule fmp_make_root_layout_used_vars >> strip_tac >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (qpat_x_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  `x <> runner` by metis_tac[] >>
-  drule fmp_lower_blocks_opaque_use >>
-  disch_then (qspec_then `x` assume_tac) >>
-  `!use_ok. (use_ok = gas_use_ok \/ use_ok = retpc_use_ok) /\
-     (!i. MEM i (fn_insts_blocks fn.fn_blocks) /\ MEM (Var x) i.inst_operands ==> use_ok i x) ==>
-     !j. MEM j (fn_insts_blocks blocks) /\ MEM (Var x) j.inst_operands ==> use_ok j x` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_x_assum `!use_ok bb j. _` mp_tac >>
-     simp[fn_insts_blocks_MEM] >>
-     fs[fn_insts_blocks_MEM] >> metis_tac[]) >>
-  qpat_x_assum `!use_ok bb j. _` kall_tac >>
-  drule fmp_install_checked_root_opaque_use >>
-  rpt (disch_then drule) >>
-  disch_then (qspec_then `x` (assume_tac o SRULE[fn_insts_def])) >>
-  rpt strip_tac >>
-  qpat_x_assum `!use_ok j. (!i. MEM i (fn_insts_blocks blocks) /\ _ ==> _) /\ _ ==> _`
-    irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  rpt strip_tac >>
-  qpat_x_assum `!use_ok. (use_ok = _ \/ _) /\ _ ==> _` irule >>
-  fs[]
-QED
-*)
 Theorem fmp_lower_function_allowed_use:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ ir_supply_inst_ok s /\
   MEM x s.irs_used_vars /\ (use_ok = gas_use_ok \/ use_ok = retpc_use_ok) /\

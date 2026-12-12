@@ -503,60 +503,6 @@ QED
    assignment), both pre-walk runs keep the source's unset FMP conventions
    and, when it has no DALLOCA, its freedom from raw FMP operations, and
    DretDesugar is the identity. *)
-(* Proof before the SETFMP redraft - scratch break count, window r6 2007515, source guard branch leaves PHI and raw-opcode goals
-Proof
-  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
-  `EVERY make_ssa_input_ok unit'.cu_context.ctx_functions` by
-    (`unit'.cu_context.ctx_functions =
-        MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
-       metis_tac[simplify_cfg_stage_functions] >>
-     asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
-     irule simplify_cfg_pre_walk_make_ssa_input_ok >>
-     rpt conj_tac
-     >- fs[unit_defs_reach_uses_def, EVERY_MEM]
-     >- (fs[o1_source_unit_ok_def, EVERY_MEM] >> rpt strip_tac >>
-         res_tac >> gvs[raw_opcode_ok_def]) >>
-     qexists_tac `unit.cu_context` >> fs[o1_ctx_shape_def, EVERY_MEM]) >>
-  `~ctx_has_dalloca unit.cu_context ==>
-   EVERY no_raw_fmp_ops unit'.cu_context.ctx_functions` by
-    (strip_tac >> mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
-                     `pass` |-> `CFP_Simple VP_SimplifyCFG`,
-                     `view` |-> `any_view`, `P` |-> `no_raw_fmp_ops`]
-               ctx_pass_stage_every) >>
-     impl_tac >- (
-     rpt conj_tac
-     >- first_assum ACCEPT_TAC
-     >- (rpt strip_tac >>
-         qpat_x_assum `fn_pass_step _ _ _ _ _ _`
-           (strip_assume_tac o REWRITE_RULE [fn_pass_step_def]) >>
-         drule_at (Pos last) execute_configured_fn_pass_o1_suffix_no_raw_fmp_ops >>
-         simp[] >> metis_tac[]) >>
-     simp[EVERY_MEM] >> metis_tac[source_no_raw_fmp_ops]) >>
-     simp[]) >>
-  `EVERY pre_fmp_ops unit'.cu_context.ctx_functions` by
-    (`unit'.cu_context.ctx_functions =
-        MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
-       metis_tac[simplify_cfg_stage_functions] >>
-     asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
-     drule_all source_pre_fmp_ops >>
-     simp[pre_fmp_ops_def, simplifyCfgDefsTheory.simplify_cfg_fn_def] >> strip_tac >>
-     irule simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_opcodes >>
-     fs[pre_fmp_opcode_def]) >>
-  `EVERY fmp_sig_no_param unit'.cu_context.ctx_functions` by
-    (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
-                     `pass` |-> `CFP_Simple VP_SimplifyCFG`,
-                     `view` |-> `any_view`, `P` |-> `fmp_sig_no_param`]
-               ctx_pass_stage_every) >>
-     impl_tac >- (
-     rpt conj_tac
-     >- first_assum ACCEPT_TAC
-     >- (rpt strip_tac >> drule fn_pass_step_fmp_sig_no_param >>
-         simp[fn_pass_tag_def] >> metis_tac[]) >>
-     fs[unit_fmp_unsealed_def, EVERY_MEM, fmp_sig_no_param_def]) >>
-     simp[]) >>
-  fs[EVERY_MEM, o1_fn_row_def]
-QED
-*)
 Theorem o1_pre_walk_rows:
   run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
     SOME (unit', s') /\

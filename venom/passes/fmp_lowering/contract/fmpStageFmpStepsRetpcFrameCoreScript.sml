@@ -3,21 +3,6 @@ Ancestors
   venomPassDispatcher
   fmpStageRel venomState finite_map list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  simp[fmp_frame_rel_def] >>
-  qexistsl_tac [`infos`, `ctx`, `runner`] >>
-  gvs[update_var_def] >- metis_tac[] >>
-  qpat_x_assum `SOME _ = fmp_stage_root _ _ _`
-    (fn th => fs[GSYM th]) >>
-  conj_tac >- metis_tac[] >>
-  first_x_assum drule_all >> strip_tac >>
-  qexists_tac `st1` >>
-  gvs[lookup_var_def, FLOOKUP_UPDATE] >>
-  qexists_tac `[]` >> simp[]
-QED
-*)
 (* Freeze 1 statement
 Theorem fmp_retpc_frame_reconstruct:
   plan = fmp_stage_plan infos ctx fn /\

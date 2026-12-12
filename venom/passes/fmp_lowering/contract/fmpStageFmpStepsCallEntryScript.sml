@@ -31,35 +31,6 @@ Proof
        fn_entry_label_def, entry_block_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  drule_all fmp_stage_lowered_shape >> strip_tac >>
-  qpat_x_assum `first_block_no_phi _ ==> _` drule >> strip_tac >>
-  `s1 = cs /\ cs.vs_vars = FEMPTY /\ cs.vs_inst_idx = 0 /\
-   cs.vs_prev_bb = NONE /\ fn_entry_label fn = SOME cs.vs_current_bb` by
-    metis_tac[fmp_call_setup_entry] >>
-  `t1 = ct /\ ct.vs_vars = FEMPTY /\ ct.vs_inst_idx = 0 /\
-   ct.vs_prev_bb = NONE /\ fn_entry_label fn' = SOME ct.vs_current_bb` by
-    metis_tac[fmp_call_setup_entry] >> gvs[] >>
-  `cs.vs_current_bb = ct.vs_current_bb` by metis_tac[] >>
-  drule fmp_call_entry_sites >> strip_tac >>
-  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[Once fmp_frame_rel_def] >> strip_tac >>
-  pure_rewrite_tac[fmp_frame_rel_def, LET_THM] >>
-  qexistsl [`infos`, `ctx`, `runner`] >>
-  gvs[setup_callee_def] >>
-  simp[fmp_env_rel_def, fmp_frame_covers_def] >>
-  Cases_on `fmp_stage_root infos ctx fn`
-  >- (simp[fmp_stage_tidx_def] >> rpt strip_tac >>
-      qpat_x_assum `!b z c id. _ ==> (w2n s.vs_fmp <= b <=> _) /\ _`
-        drule >> simp[]) >>
-  PairCases_on `x` >>
-  drule_all fmp_call_initial_analysis >> strip_tac >> gvs[] >>
-  simp[fmp_stage_tidx_def, fmp_frame_covers_def] >>
-  metis_tac[]
-QED
-*)
 Theorem fmp_call_frame_entry:
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored caller caller' Q H tv s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\

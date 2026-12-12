@@ -7,16 +7,6 @@ Ancestors
   o1ContractSimplifyCfgSrcFrame simplifyCfgFramePrefixes simplifyCfgMergeSemantics
   venomExecProofs venomInst venomWf o1PassContract unitShapeDefs unitTransformDefs list allocaFrontierBound ptrDiscipline
 
-(* Proof before the SETFMP redraft - scratch break count, job 2005677 proof
-Proof
-  strip_tac >>
-  drule_all inl_reach_aligned_source >> strip_tac >>
-  `fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
-  drule_all inl_reach_source_shape >> strip_tac >> simp[] >>
-  fs[reachable_ctx_def, MEM_FILTER, fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
-  metis_tac[]
-QED
-*)
 Theorem inl_reach_prefix_source:
   inliner_guarded_site_inv D C vs ist /\ inl_reach_aligned vs C C' lo D site s t w ==>
   MEM s.rc_fn (reachable_ctx C).ctx_functions /\ MEM s.rc_fn C.ctx_functions /\

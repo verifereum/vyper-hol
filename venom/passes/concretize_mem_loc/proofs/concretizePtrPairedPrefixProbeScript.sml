@@ -275,20 +275,6 @@ QED
 
 (* Production completion fills even dead source ALLOCAs. The layout witness,
    rather than the unconstrained paired-code relation, carries coverage. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all ptr_fresh_layout_representation >> strip_tac >>
-  qexists_tac `layout` >> simp[] >> rpt strip_tac >>
-  drule_all static_alloca_items_ALLOCA_exact >> strip_tac >>
-  Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []`
-  >- (gvs[] >> drule_all complete_alloc_positions_with_imports_success >>
-      strip_tac >> drule ptr_mk_layout_positions >> strip_tac >>
-      gvs[] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
-  gvs[] >> drule complete_alloc_positions_success >> strip_tac >>
-  drule ptr_mk_layout_positions >> strip_tac >>
-  gvs[] >> metis_tac[optionTheory.IS_SOME_EXISTS]
-QED
-*)
 Theorem ptr_paired_production_coverage:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>

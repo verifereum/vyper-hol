@@ -147,16 +147,6 @@ Proof
   disch_then (mp_tac o AP_TERM ``MAP (FST : string # string list -> string)``) >> simp[MAP_MAP_o, combinTheory.o_DEF]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule fmp_checked_seal_some >> strip_tac >>
-  gvs[fmp_seal_def, fn_labels_def] >>
-  drule fmp_install_root_preserves_labels >>
-  drule fmp_lower_blocks_preserves_labels >> simp[]
-QED
-*)
 Theorem fmp_lower_function_preserves_labels:
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   fn_labels fn' = fn_labels fn
@@ -191,17 +181,6 @@ Proof
   metis_tac[irSupplyTheory.fresh_inst_id_contract]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule_all irSupplyTheory.fresh_ir_var_inst_ok >> strip_tac >>
-  Cases_on `root_layout` >> gvs[] >>
-  drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
-  drule_all fmpStepRewriteSupplyTheory.fmp_lower_blocks_supply >> strip_tac >>
-  drule fmp_install_root_supply >> gvs[]
-QED
-*)
 Theorem fmp_lower_function_inst_ok:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   ir_supply_inst_ok s ==> ir_supply_inst_ok s'
@@ -280,17 +259,6 @@ Proof
   Cases_on `fn_is_context_entry ctx fn` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all fmp_install_checked_root_successors >> simp[]
-QED
-*)
 Theorem fmp_lower_function_preserves_successors:
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   MAP (\bb. (bb.bb_label, FLAT (MAP get_successors bb.bb_instructions))) fn'.fn_blocks =
@@ -410,19 +378,6 @@ Proof
   simp[] >> Cases_on `oldpc` >> gvs[callLayoutDefsTheory.OPTION_TO_LIST_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule irSupplyTheory.fresh_ir_var_contract >> strip_tac >>
-  `EVERY (\bb. EVERY (\j. j.inst_id < s1.irs_next_inst) bb.bb_instructions) fn.fn_blocks` by simp[] >>
-  drule_all fmp_install_checked_root_ids_distinct >> simp[]
-QED
-*)
 Theorem fmp_lower_function_ids_distinct:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   ALL_DISTINCT (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions) fn.fn_blocks)) /\
@@ -594,19 +549,6 @@ Proof
   drule_all fmp_install_root_id_predicate >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule irSupplyTheory.fresh_ir_var_contract >> strip_tac >>
-  `!id. s1.irs_next_inst <= id ==> P id` by simp[] >>
-  drule_all fmp_install_checked_root_id_predicate >> simp[]
-QED
-*)
 Theorem fmp_lower_function_id_predicate:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   EVERY (\bb. EVERY (\i. P i.inst_id) bb.bb_instructions) fn.fn_blocks /\
@@ -722,21 +664,6 @@ QED
    output entry is those user PARAMs, then the root (INITIAL_FMP or
    FMP_PARAM) and the retpc (RETPC_PARAM), then the lowered suffix, which
    has no PARAM. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule fmp_checked_seal_some >> strip_tac >>
-  gvs[fmp_seal_def, callLayoutDefsTheory.fn_user_param_insts_def,
-      callLayoutDefsTheory.fn_entry_insts_def, entry_block_def] >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all fmp_install_checked_root_user_params >>
-  simp[callLayoutDefsTheory.fn_user_param_insts_def,
-       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def]
-QED
-*)
 Theorem fmp_lower_function_user_param_count:
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   LENGTH (fn_user_param_insts fn') = LENGTH (fn_user_param_insts fn)

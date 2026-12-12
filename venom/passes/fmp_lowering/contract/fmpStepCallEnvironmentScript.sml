@@ -235,19 +235,6 @@ Proof
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  imp_res_tac fmp_checked_seal_some >> gvs[fmp_seal_def] >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  `revert_path blocks n l` by
-    (drule_all fmp_lower_blocks_revert_path >> simp[]) >>
-  drule_all fmp_install_checked_root_revert_path >> simp[]
-QED
-*)
 Theorem fmp_lower_function_revert_path:
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   !n l. revert_path fn.fn_blocks n l ==> revert_path fn'.fn_blocks n l

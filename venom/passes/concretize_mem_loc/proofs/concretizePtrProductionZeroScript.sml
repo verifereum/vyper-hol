@@ -80,19 +80,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `fn.fn_forced_alloc_positions = FEMPTY` by fs[fn_ptr_ok_def] >>
-  drule_all ptr_fresh_layout_representation >> strip_tac >> gvs[] >>
-  `FLOOKUP layout.cl_positions a = SOME 0` by
-    (Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
-     gvs[ptr_forced_candidate_empty]
-     >- metis_tac[ptr_production_layout_zero] >>
-     metis_tac[ptr_eval_layout_zero]) >>
-  metis_tac[ptr_layout_local_metadata]
-QED
-*)
 Theorem ptr_production_zero_metadata:
   fn.fn_eom = NONE /\ fn_ptr_ok P fn /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\

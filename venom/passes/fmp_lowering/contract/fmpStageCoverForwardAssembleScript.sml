@@ -40,29 +40,6 @@ Proof
   simp[inst_uses_def, MEM_operand_vars_eq_Var]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> pop_assum (mk_asm "prefix") >> rpt gen_tac >> strip_tac >>
-  drule_all fmp_stage_forward_interval >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `revert_forward_pair bb' tp tj` >>
-  `tp < tp+(j-p)` by gvs[revert_forward_pair_def] >>
-  qpat_x_assum `revert_forward_pair bb p j` mp_tac >>
-  rewrite_tac[revert_forward_pair_def] >> strip_tac >>
-  rename [`inst1.inst_operands = [pr; src; rds]`,
-          `inst2.inst_operands = [pv; rdv]`] >>
-  `get_instruction bb' tp = SOME inst1 /\
-   get_instruction bb' (tp+(j-p)) = SOME inst2` by
-    (conj_tac >- (qpat_x_assum `!h. h <= j-p ==> _`
-       (qspec_then `0` mp_tac) >> simp[]) >>
-     qpat_x_assum `!h. h <= j-p ==> _` (qspec_then `j-p` mp_tac) >> simp[]) >>
-  `TAKE (tp+(j-p)-SUC tp) (DROP (SUC tp) bb'.bb_instructions) =
-   TAKE (j-SUC p) (DROP (SUC p) bb.bb_instructions)` by
-    (irule fmp_cover_interval_slice >> metis_tac[]) >>
-  qexists_tac `bb'` >> simp[revert_forward_pair_def] >>
-  conj_tac >- suspend "middle" >>
-  suspend "operands"
-QED
-*)
 Theorem fmp_cover_forward_from_prefix:
   (!rpolicy D C C' vs vs' fmp eom fn fn' lbl bb bb' p tp inst a b.
     fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\

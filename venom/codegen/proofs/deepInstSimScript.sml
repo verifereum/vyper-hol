@@ -2658,11 +2658,6 @@ QED
 Finalise phi_inst_ok_sim_marked
 
 (* The INITIAL_FMP case of gen_inst_ok_sim_marked. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  suspend "canonical"
-QED
-*)
 Theorem initial_fmp_inst_ok_sim_marked_count:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting
@@ -2858,153 +2853,6 @@ Proof
     (qspec_then `LENGTH (execute_plan initial_fmp ops)` mp_tac) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  qpat_x_assum `o2pc = _` kall_tac >>
-  `spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled` by
-    fs[generated_plan_state_wf_marked_def] >>
-  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[Once generate_inst_plan_def, is_param_opcode_def] >>
-  strip_tac >> gvs[is_param_opcode_def] >>
-  `!n. n <= LENGTH (execute_plan initial_fmp ops) ==>
-       create_safe_prefix lo o2pc prog n as` by
-    (rpt strip_tac >> irule asm_block_create_safe_prefix >>
-     qexists_tac `execute_plan initial_fmp ops` >> simp[] >>
-     drule generate_regular_forward_execute_safe >> simp[]) >>
-  qpat_x_assum `inst_wf inst` mp_tac >>
-  simp[inst_wf_def] >> strip_tac >>
-  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def] >>
-  qpat_x_assum `generate_regular_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[generate_regular_inst_plan_def, compute_operands_def,
-       python_stack_operands_def,
-       ir_specific_operand_order_def, is_commutative_def,
-       generate_emit_ops_def] >>
-  `?out. inst.inst_outputs = [out]` by (
-    Cases_on `inst.inst_outputs` >> fs[] >> Cases_on `t` >> fs[]) >>
-  gvs[] >> rpt strip_tac >>
-  `~MEM (Var out) ps.ps_stack` by (
-    qpat_x_assum `EVERY _ ps.ps_stack`
-      (fn th => assume_tac (REWRITE_RULE [EVERY_MEM] th)) >>
-    strip_tac >>
-    qpat_x_assum `!op. MEM op ps.ps_stack ==> _`
-      (qspec_then `Var out` mp_tac) >>
-    simp[]) >>
-  `Var out NOTIN FDOM ps.ps_spilled` by (
-    strip_tac >> qpat_x_assum `!op. op IN FDOM _ ==> _`
-      (qspec_then `Var out` mp_tac) >> simp[]) >>
-  Cases_on `is_halting`
-  >- (reverse (Cases_on `MEM out next_liveness`)
-      >- (gvs[initial_fmp_dead_popmany] >>
-          qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`,
-            `initial_fmp`, `out`] mp_tac initial_fmp_emit_update_var_bridge >>
-          (impl_tac >- ASM_REWRITE_TAC[]) >> strip_tac >>
-          qexists_tac `as'` >> simp[execute_plan_def, exec_stack_op_def] >>
-          irule venom_asm_rel_release_dead_spills >>
-          simp[stack_push_def, stack_pop_def]) >>
-      gvs[initial_fmp_dead_popmany] >>
-      pairarg_tac >> gvs[] >>
-      qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`,
-        `initial_fmp`, `out`] mp_tac initial_fmp_emit_update_var_bridge >>
-      (impl_tac >-
-        (ASM_REWRITE_TAC[] >>
-         qpat_x_assum `asm_block_at _ _ (execute_plan _ _)` mp_tac >>
-         simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons])) >>
-      strip_tac >>
-      `venom_asm_rel lo
-         (ps with ps_stack := stack_push (Var out) (stack_pop 0 ps.ps_stack))
-         (update_var out vs.vs_initial_fmp vs) as'` by
-        (qpat_x_assum `venom_asm_rel lo (ps with ps_stack := SNOC _ _) _ _`
-           mp_tac >> simp[stack_push_def, stack_pop_def]) >>
-      `asm_block_at prog as'.as_pc (execute_plan initial_fmp opt_ops)` by
-        (qpat_x_assum `asm_block_at prog as.as_pc _` mp_tac >>
-         simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons] >>
-         ASM_REWRITE_TAC[]) >>
-      drule optimistic_swap_sim_numeric >>
-      disch_then (qspecl_then [`lo`, `o2pc`, `prog`,
-        `update_var out vs.vs_initial_fmp vs`, `as'`, `initial_fmp`] mp_tac) >>
-      impl_tac >- fs[] >> strip_tac >>
-      `venom_asm_rel lo (release_dead_spills next_liveness ps9)
-         (update_var out vs.vs_initial_fmp vs) st'` by
-        (irule venom_asm_rel_release_dead_spills >> ASM_REWRITE_TAC[]) >>
-      qexists_tac `st'` >>
-      `LENGTH (execute_plan initial_fmp (SOInitialFmp::opt_ops)) =
-       1 + LENGTH (execute_plan initial_fmp opt_ops)` by
-        simp[execute_plan_def, exec_stack_op_def] >>
-      asm_rewrite_tac[] >> conj_tac
-      >- (once_rewrite_tac[asm_steps_add] >> simp[]) >>
-      simp_tac arith_ss[]) >>
-  Cases_on `MEM out next_liveness`
-  >- (gvs[initial_fmp_dead_popmany, popmany_plan_def] >>
-      pairarg_tac >> gvs[] >>
-      qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`,
-        `initial_fmp`, `out`] mp_tac initial_fmp_emit_update_var_bridge >>
-      (impl_tac >-
-        (ASM_REWRITE_TAC[] >>
-         qpat_x_assum `asm_block_at _ _ (execute_plan _ _)` mp_tac >>
-         simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons])) >>
-      strip_tac >>
-      `venom_asm_rel lo
-         (ps with ps_stack := stack_push (Var out) (stack_pop 0 ps.ps_stack))
-         (update_var out vs.vs_initial_fmp vs) as'` by
-        (qpat_x_assum `venom_asm_rel lo (ps with ps_stack := SNOC _ _) _ _`
-           mp_tac >> simp[stack_push_def, stack_pop_def]) >>
-      `asm_block_at prog as'.as_pc (execute_plan initial_fmp opt_ops)` by
-        (qpat_x_assum `asm_block_at prog as.as_pc _` mp_tac >>
-         simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons] >>
-         ASM_REWRITE_TAC[]) >>
-      drule optimistic_swap_sim_numeric >>
-      disch_then (qspecl_then [`lo`, `o2pc`, `prog`,
-        `update_var out vs.vs_initial_fmp vs`, `as'`, `initial_fmp`] mp_tac) >>
-      impl_tac >- fs[] >> strip_tac >>
-      `venom_asm_rel lo (release_dead_spills next_liveness ps9)
-         (update_var out vs.vs_initial_fmp vs) st'` by
-        (irule venom_asm_rel_release_dead_spills >> ASM_REWRITE_TAC[]) >>
-      qexists_tac `st'` >>
-      `LENGTH (execute_plan initial_fmp (SOInitialFmp::opt_ops)) =
-       1 + LENGTH (execute_plan initial_fmp opt_ops)` by
-        simp[execute_plan_def, exec_stack_op_def] >>
-      asm_rewrite_tac[] >> conj_tac
-      >- (once_rewrite_tac[asm_steps_add] >> simp[]) >>
-      simp_tac arith_ss[]) >>
-  gvs[initial_fmp_dead_popmany, stack_push_def, stack_pop_def] >>
-  qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`,
-    `initial_fmp`, `out`] mp_tac initial_fmp_emit_update_var_bridge >>
-  (impl_tac >-
-    (ASM_REWRITE_TAC[] >>
-     qpat_x_assum `asm_block_at _ _ (execute_plan _ _)` mp_tac >>
-     simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons])) >>
-  strip_tac >>
-  `asm_block_at prog as'.as_pc (execute_plan initial_fmp [SOPop 1])` by
-    (qpat_x_assum `asm_block_at prog as.as_pc _` mp_tac >>
-     simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons] >>
-     ASM_REWRITE_TAC[]) >>
-  qspecl_then [`lo`, `o2pc`, `prog`, `initial_fmp`, `next_liveness`,
-    `[SOPop 1]`,
-    `ps with ps_stack := stack_push (Var out) (stack_pop 0 ps.ps_stack)`,
-    `ps`, `release_dead_spills next_liveness ps`,
-    `update_var out vs.vs_initial_fmp vs`, `as'`]
-    mp_tac initial_fmp_generated_postfix_sim >>
-  impl_tac
-  >- (ASM_REWRITE_TAC[] >>
-      simp[prefix_wf_def, stack_op_wf_def, is_prefix_op_def,
-           prefix_spill_wf_def, spill_op_wf_def,
-           apply_prefix_ops_def, apply_prefix_op_def, apply_simple_op_def,
-           stack_push_def, stack_pop_def, SNOC_APPEND, TAKE_APPEND1,
-           plan_state_component_equality] >>
-      qpat_x_assum `venom_asm_rel lo (ps with ps_stack := SNOC _ _) _ _`
-        mp_tac >> simp[SNOC_APPEND]) >>
-  strip_tac >>
-  qexists_tac `as''` >>
-  `LENGTH (execute_plan initial_fmp [SOInitialFmp; SOPop 1]) =
-   1 + LENGTH (execute_plan initial_fmp [SOPop 1])` by
-    simp[execute_plan_def, exec_stack_op_def] >>
-  asm_rewrite_tac[] >> conj_tac
-  >- (once_rewrite_tac[asm_steps_add] >> simp[]) >>
-  simp_tac arith_ss[]
-QED
-*)
 Theorem initial_fmp_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
@@ -3144,14 +2992,6 @@ Proof
     (qspec_then `LENGTH (execute_plan initial_fmp ops)` mp_tac) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-(*
-Resume initial_fmp_inst_ok_sim_marked_count[canonical]:
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  drule_all initial_fmp_inst_ok_sim_marked_count_reloc >> metis_tac[]
-QED
-*)
-*)
 (*
 Resume initial_fmp_inst_ok_sim_marked_count[canonical]:
   cheat
@@ -3160,11 +3000,6 @@ QED
 
 (* Finalise initial_fmp_inst_ok_sim_marked_count *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  suspend "canonical"
-QED
-*)
 Theorem initial_fmp_inst_ok_sim_marked:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
@@ -3302,12 +3137,6 @@ Proof
     (qspec_then `LENGTH (execute_plan initial_fmp ops)` mp_tac) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  drule_all initial_fmp_inst_ok_sim_marked_count_reloc >> metis_tac[]
-QED
-*)
 Theorem initial_fmp_inst_ok_sim_marked_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
@@ -3424,14 +3253,6 @@ Proof
   simp[execute_plan_def, exec_stack_op_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-(*
-Resume initial_fmp_inst_ok_sim_marked[canonical]:
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  drule_all initial_fmp_inst_ok_sim_marked_reloc >> metis_tac[]
-QED
-*)
-*)
 (*
 Resume initial_fmp_inst_ok_sim_marked[canonical]:
   cheat
@@ -4911,12 +4732,6 @@ QED
 Finalise gen_inst_ok_sim_marked_count_reloc
 
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  drule_all gen_inst_ok_sim_marked_reloc >> simp[]
-QED
-*)
 Theorem gen_inst_ok_sim_marked:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting
@@ -5044,12 +4859,6 @@ Proof
   ok_case_lemma_tac gen_inst_ok_sim_marked_reloc
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  drule_all gen_inst_ok_sim_marked_count_reloc >> simp[]
-QED
-*)
 Theorem gen_inst_ok_sim_marked_count:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.

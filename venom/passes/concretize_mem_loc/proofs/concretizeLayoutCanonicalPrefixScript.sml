@@ -24,15 +24,6 @@ Proof
   simp[target_block_entry_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> rewrite_tac[selected_call_entry_certificate_def] >>
-  rpt strip_tac >>
-  `joint_segment C qc [] qc` by simp[joint_segment_def] >>
-  drule_all layout_canonical_call_entry >> strip_tac >>
-  qexistsl [`name`, `ops`, `out`, `args'`, `ct`] >> gvs[]
-QED
-*)
 Theorem layout_canonical_call_entry_certificate:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\

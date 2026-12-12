@@ -248,63 +248,6 @@ QED
 
 Finalise deploy_constructor_prefix_shape_mode[local]
 
-(* Proof before the SETFMP redraft - scratch break count, job 1995101 proof
-Proof
-  rpt gen_tac >> Cases_on `has_constructor` >> simp[] >> strip_tac
-  >- suspend "present"
-  >> suspend "absent"
-QED
-
-Resume compile_generate_deploy_shape_mode[present]:
-  rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
-  `?g k t vw. cenv.ce_nonreentrant = (g,k,t,vw)` by
-    metis_tac[pairTheory.ABS_PAIR_THM] >>
-  drule_all (SRULE [] deploy_constructor_prefix_shape_mode) >>
-  disch_then (qspecl_then [`is_payable`, `is_nonreentrant`, `nkey`,
-    `use_transient`, `vw`, `runtime_size`, `immutables_len`,
-    `constructor_args`, `data_size`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `shape_mode_step static F compiler_label (\st. T) prefix _` >>
-  `compile_generate_deploy T runtime_size immutables_len constructor_args
-     data_size ctor_internal_fns cenv ss is_payable is_nonreentrant nkey
-     use_transient = comp_ignore_bind prefix
-       (compile_internal_fn_bodies ctor_internal_fns)` by
-    (qpat_x_assum `cenv.ce_nonreentrant = _` (fn th =>
-       simp[th, compile_generate_deploy_def, Abbr `prefix`,
-         comp_ignore_bind_def, comp_bind_assoc])) >>
-  qpat_x_assum `compile_generate_deploy _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  asm_rewrite_tac [] >>
-  Cases_on `prefix (initial_compile_state "__deploy")` >>
-  rename1 `prefix _ = (prefix_result, entry_st)` >>
-  Cases_on `prefix_result` >>
-  simp[comp_ignore_bind_def, comp_bind_def] >> strip_tac >>
-  qpat_x_assum `shape_mode_step static _ _ _ _ _` mp_tac >> simp[shape_mode_step_def] >>
-  disch_then drule >> simp[shape_state_initial_compile_state] >> strip_tac >>
-  `shape_mode_extends static F jump_label_ok (initial_compile_state "__deploy") entry_st` by
-    (irule shape_extends_LP_mono_mode >>
-     qexists_tac `compiler_label` >> simp[jump_label_ok_def]) >>
-  drule initial_entry_blocks_shape_mode >> strip_tac >>
-  drule_all compile_internal_fn_bodies_shape_mode >> strip_tac >>
-  conj_tac >- simp[] >>
-  qexistsl_tac [`all_blocks entry_st`, `segs`] >> simp[]
-QED
-
-Resume compile_generate_deploy_shape_mode[absent]:
-  gvs[compile_generate_deploy_def, comp_ignore_bind_def, comp_return_def,
-    comp_bind_def] >>
-  pairarg_tac >> gvs[] >>
-  mp_tac (Q.SPECL [`runtime_size`, `immutables_len`] compile_simple_deploy_shape_mode) >>
-  simp[shape_mode_step_def] >> disch_then drule >>
-  simp[shape_state_initial_compile_state] >> strip_tac >>
-  rename1 `shape_state st1` >>
-  `shape_mode_extends static F jump_label_ok (initial_compile_state "__deploy") st1` by
-    (irule shape_extends_LP_mono_mode >> qexists_tac `compiler_label` >>
-     simp[jump_label_ok_def]) >>
-  drule initial_entry_blocks_shape_mode >> strip_tac >>
-  qexistsl_tac [`all_blocks st1`, `[]`] >> simp[internal_fn_descriptors_def]
-QED
-
-Finalise compile_generate_deploy_shape_mode
-*)
 Theorem compile_generate_deploy_shape_mode:
   !has_constructor runtime_size immutables_len constructor_args data_size
    ctor_internal_fns cenv body is_payable is_nonreentrant nkey use_transient st1.

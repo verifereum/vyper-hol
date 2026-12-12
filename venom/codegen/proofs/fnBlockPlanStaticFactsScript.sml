@@ -19,13 +19,6 @@ QED
 (* Without a path-local promise, cleanup on a non-must-halt path really
    removes its dead variables.  A RET consumer must establish the promise
    hypothesis as well as exclusion from must_halt_labels. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  simp[clean_stack_plan_def, cleanup_elision_safe_def,
-       cleanup_height_safe_def]
-QED
-*)
 Theorem clean_stack_plan_non_halting_path:
   ~ps.ps_cleanup_promised /\
   ~MEM bb.bb_label (must_halt_labels cfg fn) /\
@@ -182,15 +175,6 @@ Proof
        listTheory.EVERY_DEF]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all clean_stack_plan_non_halting_path >>
-  disch_then (fn th => fs[th]) >>
-  drule popmany_plan_empty_not_mem >>
-  fs[listTheory.EVERY_MEM, listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
-  metis_tac[]
-QED
-*)
 Theorem clean_stack_plan_silent_inputs:
   ~ps.ps_cleanup_promised /\
   ~MEM bb.bb_label (must_halt_labels cfg fn) /\
@@ -238,35 +222,6 @@ Proof
   simp[listTheory.MEM_FILTER, listTheory.MEM_APPEND, listTheory.MEM_MAP]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  qmatch_asmsub_abbrev_tac `MAP Var inputs` >>
-  `!v. ~MEM v inputs ==> stack_get_depth (Var v) ps.ps_stack = NONE` by
-    (rpt strip_tac >> Cases_on `stack_get_depth (Var v) ps.ps_stack` >> simp[] >>
-     drule stackModelTheory.stack_get_depth_props >> strip_tac >>
-     drule reorderPreparationInventoryPropsTheory.stack_peek_mem >>
-     fs[listTheory.EVERY_MEM, listTheory.MEM_MAP] >> strip_tac >>
-     qpat_x_assum `!op. MEM op ps.ps_stack ==> _` drule >> simp[]) >>
-  `!layout. popmany_plan (MAP Var (FILTER (\v. ~MEM v inputs) layout)) ps =
-      ([], ps)` by
-    (gen_tac >> irule popmany_plan_absent >>
-     simp[listTheory.EVERY_MEM, listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
-     metis_tac[]) >>
-  `!layout. FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack))
-      (MAP Var (FILTER (\v. ~MEM v inputs) layout)) = []` by
-    (simp[listTheory.FILTER_EQ_NIL, listTheory.EVERY_MEM,
-          listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
-     metis_tac[]) >>
-  Cases_on `inputs = []`
-  >- (fs[Abbr `inputs`] >>
-      simp[clean_stack_plan_def, popmany_plan_def] >>
-      IF_CASES_TAC >> simp[]) >>
-  fs[Abbr `inputs`] >>
-  simp[clean_stack_plan_def, mark_dead_stack_def, popmany_plan_def,
-       listTheory.NULL_EQ]
-QED
-*)
 Theorem clean_stack_plan_inputs_only[local]:
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\

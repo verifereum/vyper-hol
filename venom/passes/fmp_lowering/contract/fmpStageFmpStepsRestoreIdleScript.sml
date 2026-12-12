@@ -74,30 +74,6 @@ QED
 
 (* An explicit witness constructor: callers unpack the old frame once and
    pass that same infos/ctx/runner here, so no plan-witness ambiguity arises. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> simp[fmp_frame_rel_def] >>
-  qexistsl [`infos`, `ctx`, `runner`] >> gvs[] >>
-  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  Cases_on `fmp_stage_root infos ctx fn` >- gvs[] >>
-  rename1 `_ = SOME root` >> PairCases_on `root` >> gvs[] >>
-  `fn.fn_fmp_signature = NONE` by
-    (qpat_x_assum `fmp_stage_root _ _ _ = _` mp_tac >>
-     simp[fmp_stage_root_def] >> rw[] >> gvs[]) >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
-    (drule venomExecProofsTheory.lookup_block_MEM >> strip_tac >>
-     drule venomExecProofsTheory.lookup_block_label >> simp[]) >>
-  `SND (fmp_pop_at infos fn (liveness_analyze fn) env
-     (s.vs_current_bb,s.vs_inst_idx) (EL s.vs_inst_idx bb.bb_instructions) st)
-     = st.frs_stack` by
-    (qpat_assum `bb.bb_label = _` (fn th => rewrite_tac[GSYM th]) >>
-     mp_tac (Q.INST [`k` |-> `s.vs_inst_idx`] fmp_restore_idle_pop) >>
-     simp[] >> metis_tac[]) >>
-  Cases_on `t.vs_current_bb = root0 /\ s.vs_inst_idx < root1` >- gvs[] >>
-  Cases_on `t.vs_current_bb = root0` >> gvs[] >>
-  qexists `regions` >> simp[]
-QED
-*)
 (* Freeze 1 statement
 Theorem fmp_restore_idle_frame:
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\

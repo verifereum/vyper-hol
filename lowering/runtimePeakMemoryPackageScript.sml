@@ -43,13 +43,6 @@ Proof
   Cases_on `blueprint_ok` >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  rpt strip_tac >> irule dalloca_windows_compile_stmts >>
-  simp[compile_env_blueprint_free_def, compile_env_builtin_arity_def] >>
-  fs[compile_env_blueprint_free_def, compile_env_builtin_arity_def]
-QED
-*)
 Theorem dalloca_windows_packaged_stmts:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\

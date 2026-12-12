@@ -69,18 +69,6 @@ Proof
   gvs[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> fs[fmp_stage_rel_def] >>
-  drule fmpAnalysisPropsTheory.lookup_function_name >> strip_tac >>
-  drule_all fmp_gas_pair_fetch >>
-  disch_then (qx_choose_then `bb` (qx_choose_then `bb'` strip_assume_tac)) >>
-  qexistsl [`bb`, `bb'`] >> simp[gas_events_step_def] >>
-  rpt strip_tac >>
-  `s.vs_gas_readings = t.vs_gas_readings` by metis_tac[ld_shared_gas_readings] >>
-  drule_all fmp_gas_pair_step >> simp[]
-QED
-*)
 Theorem focus_fmp_gas_pair:
   wf_function fn /\ active_inst fn inst s /\ inst.inst_opcode = GAS /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\

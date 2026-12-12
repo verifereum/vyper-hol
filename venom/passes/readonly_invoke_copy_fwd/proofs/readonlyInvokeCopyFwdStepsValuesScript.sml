@@ -126,13 +126,6 @@ QED
 
 (* The non-exec_read0 spellings of local state reads.  The input value
    premise is at the primitive-read boundary, not a post-certificate. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> simp[step_inst_base_opcode_eqs] >>
-  irule ricf_cert_bind >>
-  simp[ricf_effective_prov_def, ricf_effective_taint_def] >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem ricf_cert_local_read:
   ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ((inst.inst_opcode = GETFMP /\ inst.inst_operands = [] /\ f = (\s. s.vs_fmp)) \/

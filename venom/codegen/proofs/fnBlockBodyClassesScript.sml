@@ -986,24 +986,6 @@ local
     disch_then drule >> disch_then drule >> strip_tac;
 in
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> gather_plan_reloc_tac >> step_plan_reloc_tac >>
-  qspecl_then deep_args mp_tac gen_inst_frame_sim_deep_reloc >>
-  impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-      >~ [`ASSERT`] >- (strip_tac >> first_assum ACCEPT_TAC)
-      >~ [`stack_get_phi_depth`] >- phi_tac) >>
-  disch_then drule >> strip_tac >>
-  qexistsl_tac [`ops`, `ps'`, `rest'`, `n`, `as'`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  cheat
-QED
-*)
 Theorem body_plan_ordinary_ok_reloc:
   body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
@@ -1088,19 +1070,6 @@ Proof
   drule_all body_plan_ordinary_ok_reloc >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> gather_reloc_tac >> step_reloc_tac >>
-  qspecl_then deep_args mp_tac gen_inst_frame_sim_deep_reloc >>
-  impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-      >~ [`ASSERT`] >- (strip_tac >> first_assum ACCEPT_TAC)
-      >~ [`stack_get_phi_depth`] >- phi_tac) >>
-  disch_then drule >> strip_tac >>
-  qexistsl_tac [`ops`, `ps'`, `rest'`, `n`, `as'`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem body_ordinary_ok_reloc:
   body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs

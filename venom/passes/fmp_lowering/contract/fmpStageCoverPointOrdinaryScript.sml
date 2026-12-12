@@ -8,39 +8,6 @@ Ancestors
   venomStepProps venomInstProps venomExecSemantics venomExecProps venomWf
   venomState venomInst passSimulationDefs finite_map words list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  drule_all fmp_cov_target_labels >> strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  drule_all fmp_stage_active_facts >> strip_tac >>
-  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-        get_instruction bt t.vs_inst_idx = SOME ti` by
-    metis_tac[active_inst_block_lookup] >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-   inst = EL s.vs_inst_idx bb.bb_instructions` by
-    metis_tac[active_inst_block_lookup, get_instruction_def, optionTheory.SOME_11] >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
-      drule_all fmp_stage_invoke_inst >> strip_tac >>
-      gvs[get_instruction_def]) >>
-  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by simp[] >>
-  drule_all fmp_stage_kept_inst >> strip_tac >>
-  `ti = inst` by gvs[get_instruction_def] >>
-  qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
-  `inst.inst_opcode <> PHI` by
-    (strip_tac >> qpat_x_assum `step_inst fuel C' inst t = OK t2` mp_tac >>
-     simp[step_inst_def, step_inst_base_def]) >>
-  Cases_on `in_revert_forward fn s`
-  >- suspend "forward" >>
-  suspend "ordinary"
-QED
-*)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  cheat
-QED
-*)
 Theorem fmp_cov_point_ordinary:
   (!restored stk PG G tn fn inst s sm lo u ts fn' stk' ti'.
     frame_reachable vs C stk PG G tn fn inst s /\

@@ -236,28 +236,6 @@ QED
 
 Finalise static_admin_rows[local]
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  lets >> rpt gen_tac >> strip_tac >>
-  drule_all (norm_lets placed_static_emit_rows) >>
-  disch_then (qspecl_then [`f`,`cc`,`H`] mp_tac) >>
-  disch_then (CONJUNCTS_THEN2 (mk_asm "continuing") (mk_asm "terminal")) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >> asm "continuing" drule_all >> strip_tac >>
-      qexistsl [`V`,`e`,`z`,`rank`,
-        `\x. (pc x,height x,need x,tag x,boolean x)`,`edge`] >>
-      lets >> pure_rewrite_tac [FST,SND,GSYM CONJ_ASSOC] >>
-      RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
-      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      simp[PAIR_EQ,FUN_EQ_THM]) >>
-  strip_tac >> asm "terminal" drule_all >> strip_tac >>
-  qexistsl [`e`,`rank`,`\x. (pc x,height x,need x,tag x,boolean x)`,`edge`] >>
-  lets >> pure_rewrite_tac [FST,SND,GSYM CONJ_ASSOC] >>
-      RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
-      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      simp[PAIR_EQ,FUN_EQ_THM]
-QED
-*)
 Theorem static_placed_rows[local]:
   !p b f cc fmp inst topics ps6 emit ps7 H.
   !code. code = execute_plan fmp emit ==>

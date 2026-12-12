@@ -1125,18 +1125,6 @@ Proof
       symInstStoreInitOwnTheory.sym_istore_inst_symbolic_run_mode_core)) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `!n cs ss ss'. asm_sym_rel p env cs ss /\ sym_steps p env n ss = SymOK ss' ==>
-    ?cs'. asm_steps (SND (compute_label_offsets p)) (build_offset_to_pc p) p n cs = AsmOK cs' /\
-      asm_sym_rel p env cs' ss'` by metis_tac[asm_sym_steps_lockstep] >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`, `B` |-> `asm_sym_rel p env`,
-     `lo` |-> `SND (compute_label_offsets p)`]
-      symInstStoreInitOwnTheory.sym_initial_fmp_generated_cleanup_mode_core)) >> simp[]
-QED
-*)
 Theorem sym_initial_fmp_generated_cleanup:
   inst.inst_opcode = INITIAL_FMP /\ inst.inst_outputs = [x] /\
   ssa_form fn /\ MEM inst (fn_insts fn) /\

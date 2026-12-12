@@ -176,48 +176,6 @@ QED
    have equal length.  The target INVOKE's outputs add [runner] only when
    the callee publishes its fmp, which no row-3 callee does (pre_fmp_syntax_ok
    excludes RETFMP and DRET), so the binds succeed together. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `ivk'.inst_outputs = f.cf_inst.inst_outputs` by
-    (irule fmp_cover_saved_outputs >> metis_tac[]) >>
-  `s.vs_labels = t.vs_labels` by
-    (fs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
-  `rinst.inst_opcode <> PHI` by simp[] >>
-  `!v. MEM (Var v) rinst.inst_operands ==> IS_SOME (lookup_var v s)` by
-    (rpt strip_tac >> drule_all fmp_stage_src_defined >> simp[]) >>
-  qpat_x_assum `step_inst k' C' rinst t = _` mp_tac >>
-  simp[Once step_inst_def, step_inst_base_def] >>
-  strip_tac >> gvs[AllCaseEqs()] >>
-  `IS_SOME (eval_operands rinst.inst_operands s)` by
-    (`IS_SOME (eval_operands rinst.inst_operands t)` by simp[] >>
-     fs[eval_operands_IS_SOME_EVERY, EVERY_MEM] >>
-     rpt strip_tac >> Cases_on `op` >> fs[eval_operand_def] >>
-     metis_tac[eval_operand_def]) >>
-  Cases_on `eval_operands rinst.inst_operands s` >> gvs[] >>
-  rename1 `eval_operands rinst.inst_operands s = SOME srcvals` >>
-  rename1 `eval_operands rinst.inst_operands t = SOME (hdval::tlvals)` >>
-  `LENGTH srcvals = LENGTH (hdval::tlvals)` by
-    metis_tac[eval_operands_some_length] >>
-  `srcvals <> []` by (Cases_on `srcvals` >> fs[]) >>
-  `LENGTH f.cf_inst.inst_outputs = LENGTH (FRONT srcvals)` by
-    (fs[bind_outputs_def] >>
-     simp[LENGTH_FRONT] >> fs[]) >>
-  `?s'. bind_outputs f.cf_inst.inst_outputs (FRONT srcvals)
-      (merge_callee_state f.cf_state s) = SOME s'` by
-    simp[bind_outputs_def] >>
-  `bind_outputs f.cf_inst.inst_outputs
-     (<| iret_values := FRONT srcvals; iret_adopt_fmp := NONE |>).iret_values
-     (adopt_return_fmp
-       <| iret_values := FRONT srcvals; iret_adopt_fmp := NONE |>
-       (merge_callee_state f.cf_state s)) = SOME s'` by
-    simp[adopt_return_fmp_def] >>
-  drule_all fmp_back_saved_continuation >> strip_tac >>
-  qexistsl [`<| iret_values := FRONT srcvals; iret_adopt_fmp := NONE |>`, `s`, `s'`, `inst'`] >>
-  simp[adopt_return_fmp_def] >>
-  Cases_on `srcvals` >> gvs[Once step_inst_def, step_inst_base_def]
-QED
-*)
 Theorem fmp_stage_back_ret:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\

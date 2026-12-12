@@ -4,22 +4,6 @@ Ancestors concretizePtrExecutedCoverage concretizePtrImportOrigins
   concretizePtrProductionSeparation staticLayoutAllocatorProofs
   o1PassContract list finite_map
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
-  Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
-  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[]
-  >- (qpat_x_assum `compute_function_layout_fuel_in_context _ _ _ _ = _` mp_tac >>
-      simp[compute_function_layout_fuel_in_context_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[] >> metis_tac[]) >>
-  qpat_x_assum `compute_function_layout_eval _ _ = _` mp_tac >>
-  simp[compute_function_layout_eval_def, AllCaseEqs()] >> rpt strip_tac >>
-  `?items. static_alloca_items fn = SOME items` by
-    (qpat_x_assum `complete_alloc_positions _ _ _ _ = SOME _` mp_tac >>
-     simp[complete_alloc_positions_def, AllCaseEqs()] >> metis_tac[]) >>
-  metis_tac[]
-QED
-*)
 Theorem ptr_fresh_layout_representation:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
@@ -94,33 +78,6 @@ Proof
   simp[mk_concretize_layout_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all ptr_fresh_layout_representation >> strip_tac >>
-  `items' = items` by
-    (qpat_x_assum `static_alloca_items fn = SOME items'` mp_tac >> simp[]) >>
-  pop_assum SUBST_ALL_TAC >>
-  `imported_mems_used ctx fn <> []` by (strip_tac >> gvs[]) >>
-  qpat_x_assum `(fn_needs_liveness_allocation fn \/ _) ==> _` mp_tac >>
-  simp[] >> strip_tac >>
-  `?p. FLOOKUP completed a = SOME p` by
-    (drule static_alloca_items_MEM >> disch_then (qspec_then `(a,sa)` mp_tac) >>
-     disch_then (fn th => fs[th]) >>
-     drule_all (cj 2 complete_alloc_positions_with_imports_success) >>
-     metis_tac[]) >>
-  `layout.cl_positions = completed` by metis_tac[ptr_mk_layout_positions] >>
-  `out.fpo_function = apply_context_concretize_layout ctx layout fn /\
-   FLOOKUP layout.cl_positions a = SOME p /\
-   MEM (a,pa,sa) out.fpo_function.fn_mems_used` by
-    (asm_rewrite_tac[] >> metis_tac[]) >>
-  `pa = p` by
-    (drule_all ptr_step_layout_metadata_exact >> simp[]) >>
-  gvs[] >> irule ptr_production_completed_local_import >>
-  asm_rewrite_tac[] >>
-  goal_assum (drule_at (Pat `complete_alloc_positions_with_imports _ _ _ _ _ _ = SOME _`)) >>
-  asm_rewrite_tac[] >> metis_tac[]
-QED
-*)
 Theorem ptr_output_local_import_separation:
   fn.fn_eom = NONE /\ fn_ptr_ok P fn /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\
@@ -184,38 +141,6 @@ Proof
   metis_tac[venomInstTheory.is_alloca_op_def, optionTheory.SOME_11, pairTheory.PAIR_EQ]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `fn_needs_liveness_allocation fn` by metis_tac[ptr_static_distinct_needs_liveness] >>
-  drule_all ptr_fresh_layout_representation >> strip_tac >>
-  `items' = items` by
-    (qpat_x_assum `static_alloca_items fn = SOME items'` mp_tac >> simp[]) >>
-  pop_assum SUBST_ALL_TAC >>
-  qpat_x_assum `(fn_needs_liveness_allocation fn \/ _) ==> _` mp_tac >>
-  simp[] >> strip_tac >>
-  `?p. FLOOKUP completed a = SOME p` by
-    (drule static_alloca_items_MEM >> disch_then (qspec_then `(a,sa)` mp_tac) >>
-     disch_then (fn th => fs[th]) >>
-     drule_all (cj 2 complete_alloc_positions_with_imports_success) >> metis_tac[]) >>
-  `?q. FLOOKUP completed b = SOME q` by
-    (drule static_alloca_items_MEM >> disch_then (qspec_then `(b,sb)` mp_tac) >>
-     disch_then (fn th => fs[th]) >>
-     drule_all (cj 2 complete_alloc_positions_with_imports_success) >> metis_tac[]) >>
-  `layout.cl_positions = completed` by metis_tac[ptr_mk_layout_positions] >>
-  `out.fpo_function = apply_context_concretize_layout ctx layout fn /\
-   FLOOKUP layout.cl_positions a = SOME p /\
-   FLOOKUP layout.cl_positions b = SOME q /\
-   MEM (a,pa,sa) out.fpo_function.fn_mems_used /\
-   MEM (b,pb,sb) out.fpo_function.fn_mems_used` by
-    (asm_rewrite_tac[] >> metis_tac[]) >>
-  `pa = p /\ pb = q` by metis_tac[ptr_step_layout_metadata_exact] >>
-  gvs[] >> irule ptr_production_completed_local_local >>
-  asm_rewrite_tac[] >>
-  goal_assum (drule_at (Pat `complete_alloc_positions_with_imports _ _ _ _ _ _ = SOME _`)) >>
-  asm_rewrite_tac[] >> metis_tac[]
-QED
-*)
 Theorem ptr_output_local_local_separation:
   fn.fn_eom = NONE /\ fn_ptr_ok P fn /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\

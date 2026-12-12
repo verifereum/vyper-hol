@@ -14,15 +14,6 @@ Ancestors concretizePtrRequestHistory concretizePtrReturnTransport
   ptrDiscipline unitShapeDefs venomExecSemantics memLocDefs venomState venomInst
   finite_map list pred_set
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-  simp[step_inst_non_invoke] >> PURE_REWRITE_TAC[step_inst_base_def] >>
-  ASM_REWRITE_TAC[] >> simp[Once opcode_case_def] >>
-  simp[AllCaseEqs()] >> strip_tac >>
-  gvs[] >> metis_tac[]
-QED
-*)
 Theorem ptr_initial_fmp_execution[local]:
   s.vs_initial_fmp = t.vs_initial_fmp /\ inst.inst_opcode = INITIAL_FMP /\
   step_inst fuel Ct inst t = OK t' ==>
@@ -40,103 +31,6 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  drule ptr_paired_prefix_endpoint >> strip_tac >>
-  drule ptr_paired_prefix_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
-    a.po_fn a.po_inst a.po_state` by
-    (drule ptr_gap_ownership_history >> strip_tac >>
-     drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
-  `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
-  `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  `MEM a.po_inst (fn_insts a.po_fn)` by
-    (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
-  `a.po_inst.inst_opcode <> ALLOCA /\ a.po_inst.inst_opcode <> NOP /\
-   a.po_inst.inst_opcode <> INVOKE /\ a.po_inst.inst_opcode <> ASSIGN /\
-   a.po_inst.inst_opcode <> PHI /\ a.po_inst.inst_opcode <> RETPC_PARAM /\
-   ~is_terminator a.po_inst.inst_opcode` by simp[is_terminator_def] >>
-  `at.po_inst = a.po_inst` by
-    (qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
-     simp[ptr_paired_cursor_def] >> strip_tac >>
-     `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-       (spose_not_then assume_tac >>
-        `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-        qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
-          (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[] >>
-        qpat_x_assum `a.po_inst = _` SUBST_ALL_TAC >> gvs[]) >>
-     drule ptr_ledger_alignment_cursor >> strip_tac >>
-     first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
-     strip_tac >> gvs[concretize_positions_unchanged]) >>
-  qpat_assum `ptr_chrono_step C' at zt` mp_tac >>
-  once_rewrite_tac[ptr_chrono_step_cases] >>
-  simp[ptr_observe_def, ptr_observation_component_equality] >>
-  strip_tac >> gvs[Excl "MEM"] >>
-  IF (qpat_assum `step_inst _ _ _ _ = OK _` (K all_tac)) all_tac
-    (qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
-     simp[step_inst_non_invoke] >> strip_tac >>
-     drule step_inst_base_intret_opcodes >> fs[MEM]) >>
-  `?out. a.po_inst.inst_operands = [] /\ a.po_inst.inst_outputs = [out] /\
-    step_inst 0 C a.po_inst a.po_state = OK (update_var out a.po_state.vs_initial_fmp a.po_state) /\
-    s' = update_var out a.po_state.vs_initial_fmp at.po_state` by
-    (`a.po_state.vs_initial_fmp = at.po_state.vs_initial_fmp` by
-       (fs[ptr_paired_sample_def] >> drule ptr_history_content_control >>
-        simp[concretizePtrTaintContentTheory.ptr_taint_control_def,
-             ptr_core_shared_def, ptr_shared_fields_def]) >>
-     drule_all ptr_initial_fmp_execution >> disch_then (qspec_then `C` mp_tac) >> simp[]) >>
-  `~retpc_var a.po_fn out` by
-    (irule noncopy_output_not_retpc >>
-     conj_tac >- fs[EVERY_MEM] >> qexists_tac `a.po_inst` >> simp[]) >>
-  `ptr_mixed_vars births positions
-    (step_prov PT TG a.po_inst (update_var out a.po_state.vs_initial_fmp a.po_state))
-    (step_taint a.po_inst a.po_state
-      (update_var out a.po_state.vs_initial_fmp a.po_state) a.po_taint)
-    a.po_fn at.po_fn (update_var out a.po_state.vs_initial_fmp a.po_state) s'` by
-    (fs[ptr_paired_sample_def] >> irule ptr_mixed_initial_fmp_update >> simp[]) >>
-  `?i. active_inst a.po_fn i
-    ((update_var out a.po_state.vs_initial_fmp a.po_state)
-      with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by
-    (`EVERY bb_well_formed a.po_fn.fn_blocks` by
-       (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
-     qpat_assum `active_inst a.po_fn a.po_inst a.po_state`
-       (mp_then Any mp_tac ptr_ordinary_next_active) >>
-     disch_then irule >> simp[update_var_def]) >>
-  qabbrev_tac `z = ptr_ledger_next a i (update_var out a.po_state.vs_initial_fmp a.po_state)` >>
-  qexists_tac `z` >>
-  `ALL_DISTINCT (fn_labels a.po_fn)` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
-  `ALL_DISTINCT (fn_labels at.po_fn)` by
-    (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
-  drule ptr_paired_stage_local_allocas >>
-  disch_then (qspecl_then [`o1_walk_view rpolicy 2`,`rpolicy`] mp_tac) >>
-  simp[] >> strip_tac >>
-  `ptr_paired_sample positions z zt
-     (tokens,registry,births,PT,step_prov PT TG a.po_inst z.po_state,saved,entries)` by
-    (simp[ptr_paired_sample_def, Abbr `z`, ptr_ledger_next_def, ptr_observe_def] >>
-     (reverse conj_tac
-      >- (fs[ptr_paired_sample_def] >> irule ptr_history_content_masks >>
-          qexists_tac `a.po_taint` >>
-          simp[step_taint_def, set_var_taint_def, store_taint_def,
-               adopt_reset_def, imm_taint_def, update_var_def]) >>
-      gvs[step_prov_def, out_prov_def] >>
-      irule ptr_mixed_vars_fields >> rpt (goal_assum (drule_at Any)) >>
-      simp[update_var_def])) >>
-  `ptr_paired_params positions z zt
-     (tokens,registry,births,PT,step_prov PT TG a.po_inst z.po_state,saved,entries)` by
-    (fs[ptr_paired_params_def, Abbr `z`, ptr_ledger_next_def, ptr_observe_def, update_var_def]) >>
-  drule ptr_paired_prefix_ordinary_nonwrite >> disch_then irule >>
-  simp[Abbr `z`, ptr_ledger_next_def, ptr_observe_def, update_var_def,
-       ptr_tagged_step_def, step_prov_def, out_prov_def, step_writes_def,
-       source_memory_write_ranges_def, fixed_source_write_range_def, range_bytes_def] >>
-  (reverse conj_tac >- fs[update_var_def] >>
-   qexistsl_tac [`0`, `update_var out a.po_state.vs_initial_fmp a.po_state`] >> fs[update_var_def])
-QED
-*)
 Theorem ptr_paired_prefix_initial_fmp_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\

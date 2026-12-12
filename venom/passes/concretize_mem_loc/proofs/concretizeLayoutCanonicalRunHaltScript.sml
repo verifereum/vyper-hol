@@ -14,49 +14,6 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeLayoutCanonicalBlock 
    OK with the state halted. *)
 
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> pure_rewrite_tac[selected_run_halt_certificate_fuel_def] >> rpt strip_tac >>
-  drule layout_canonical_run_phi >>
-  disch_then (qspec_then `ARB` strip_assume_tac) >> gvs[] >>
-  drule_all canonical_entry_function_member >> strip_tac >>
-  `lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-   fn.fn_eom = NONE /\ wf_function fn` by
-    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, EVERY_MEM] >>
-     metis_tac[lookup_function_member_iff]) >>
-  drule_all layout_stage_row_produce >> strip_tac >>
-  `MEM bb fn.fn_blocks /\ bb_well_formed bb` by
-    (fs[wf_function_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
-  drule_all layout_stage_row_block_pair >> strip_tac >>
-  rename1 `layout_block_pair layout.cl_positions bb actual _ _` >>
-  drule canonical_entry_retarget >>
-  disch_then (qspecl_then [`actual`, `phi_prefix_length actual.bb_instructions`]
-    assume_tac) >>
-  `layout_driver_row C' fn out layout.cl_positions` by
-    (simp[layout_driver_row_def] >> metis_tac[]) >>
-  `lookup_block phi.vs_current_bb fn.fn_blocks = SOME bb` by
-    metis_tac[eval_phis_preserves_current_bb] >>
-  qmatch_asmsub_abbrev_tac `INL phase` >>
-  `layout_canonical_block_witness D lo vs0 C C' q0 (MAP FST path)
-    (MAP SND path) ass qend q n bb
-    (phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)
-    actual (phi'' with vs_inst_idx := phi_prefix_length actual.bb_instructions)
-    (INL phase)` by
-    (simp[layout_canonical_block_witness_def] >>
-     fs[layout_canonical_entry_def, layout_canonical_ready_def] >>
-     qexistsl [`fn`, `out`, `layout.cl_positions`] >>
-     simp[layout_paired_ordinary_def] >>
-     fs[Abbr `phase`, layout_scoped_phi_link_def, layout_phase_begins_def,
-        layout_phase_origin_def]) >>
-  qexistsl [`actual`, `phi'' with vs_inst_idx := phi_prefix_length actual.bb_instructions`] >>
-  conj_tac >- (simp[layout_canonical_EB_def] >> metis_tac[]) >>
-  rpt gen_tac >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `finite_block _ _ _ rb` >> Cases_on `rb` >>
-  gvs[events_OB_def, layout_canonical_OB_def, layout_canonical_result_def] >>
-  first_x_assum drule >> strip_tac >>
-  fs[layout_completed_jump_def]
-QED
-*)
 Theorem layout_canonical_run_halt_certificate_fuel_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\

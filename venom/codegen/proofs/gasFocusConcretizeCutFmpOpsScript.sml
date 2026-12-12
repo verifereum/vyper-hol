@@ -41,30 +41,6 @@ QED
 
 (* BUMP binds two words but does not move the frame field. DALLOCA binds
    the old FMP and advances the field by its rounded size. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> fs[MEM]
-  >- (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-      simp[step_inst_non_invoke] >> pure_rewrite_tac[step_inst_base_def] >>
-      asm_rewrite_tac[] >> simp[Once opcode_case_def, AllCaseEqs()] >> strip_tac >>
-      gvs[] >> qexistsl_tac [`t.vs_fmp`, `[t.vs_initial_fmp]`] >>
-      `s with vs_fmp := t.vs_fmp = s` by simp[venom_state_component_equality] >>
-      simp[bind_outputs_def])
-  >- (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-      simp[step_inst_non_invoke] >> pure_rewrite_tac[step_inst_base_def] >>
-      asm_rewrite_tac[] >> simp[Once opcode_case_def, AllCaseEqs()] >> strip_tac >>
-      gvs[eval_operands_def, AllCaseEqs()] >>
-      qmatch_goalsub_rename_tac `update_var n (b + sz) (update_var p b t)` >>
-      qexistsl_tac [`t.vs_fmp`, `[b;b+sz]`] >>
-      `s with vs_fmp := t.vs_fmp = s` by simp[venom_state_component_equality] >>
-      simp[bind_outputs_def]) >>
-  drule_all ptr_dalloca_execution >> disch_then (qspec_then `C` strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `s with vs_fmp := next_fmp` >>
-  qexistsl_tac [`update_var out s.vs_fmp (s with vs_fmp := next_fmp)`,
-                `next_fmp`, `[s.vs_fmp]`] >>
-  simp[bind_outputs_def]
-QED
-*)
 Theorem cut_fmp_op_execution[local]:
   MEM inst.inst_opcode [INITIAL_FMP; BUMP; DALLOCA] /\
   s.vs_initial_fmp = t.vs_initial_fmp /\ s.vs_fmp = t.vs_fmp /\

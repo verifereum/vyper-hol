@@ -10,60 +10,6 @@ Ancestors
 
 (* An external request at a covered point cannot come from a restore,
    allocation expansion or rewritten call protocol instruction. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  drule_all fmp_stage_active_facts >> strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  drule_all fmp_cov_target_labels >> strip_tac >>
-  drule_all fmp_cov_frame_pos >>
-  disch_then (qx_choosel_then [`infos`,`ctx0`,`runner`] strip_assume_tac) >>
-  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-        get_instruction bt t.vs_inst_idx = SOME ti` by
-    metis_tac[active_inst_block_lookup] >>
-  qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
-  `t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx0 fn)
-    (fmp_stage_root infos ctx0 fn) s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
-    (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx0 fn)
-     then 1 else 0) /\ ~MEM inst.inst_opcode [DALLOCA;RETPC_PARAM]` by
-    (spose_not_then assume_tac >>
-     `?bt'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt' /\
-       t.vs_inst_idx < LENGTH bt'.bb_instructions /\
-       fmp_inserted_op (EL t.vs_inst_idx bt'.bb_instructions).inst_opcode` by
-       (irule fmp_stage_inserted_at >> simp[] >>
-        qexistsl_tac [`C`,`CT`,`D`,`bb`,`ctx0`,`eom`,`fmp`,`fn`,
-          `s.vs_inst_idx`,`infos`,`rp`,`runner`,`vs`,`vt`] >> simp[] >>
-        `fmp_stage_tidx (fmp_stage_plan infos ctx0 fn) (fmp_stage_root infos ctx0 fn)
-          s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
-          (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx0 fn)
-           then 1 else 0) <
-         fmp_stage_tidx (fmp_stage_plan infos ctx0 fn) (fmp_stage_root infos ctx0 fn)
-          s.vs_current_bb bb.bb_instructions (SUC s.vs_inst_idx)` by
-          metis_tac[fmp_cov_tidx_lt] >>
-        rpt conj_tac
-        >- (Cases_on `restored` >>
-            Cases_on `(s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx0 fn)` >>
-            fs[] >> decide_tac)
-        >- (Cases_on `s.vs_inst_idx = 0` >> simp[] >> decide_tac) >>
-        strip_tac >> metis_tac[MEM]) >>
-     gvs[get_instruction_def,fmp_inserted_op_def,MEM]) >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
-      drule_all fmp_stage_invoke_inst >> strip_tac >> gvs[get_instruction_def,MEM]) >>
-  `~MEM inst.inst_opcode [DALLOCA;INVOKE;RETPC_PARAM]` by fs[MEM] >>
-  drule_all fmp_stage_kept_inst >> strip_tac >>
-  `ti = inst` by gvs[get_instruction_def] >> simp[] >>
-  `~MEM inst.inst_opcode [RETURNDATACOPY; REVERT]` by
-    (qpat_x_assum `ti = inst` SUBST_ALL_TAC >> fs[MEM]) >>
-  irule active_inst_not_revert_forward >> fs[o1_fn_shape_def,wf_function_def] >>
-  qexists_tac `inst` >> simp[]
-QED
-*)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  cheat
-QED
-*)
 Theorem fmp_external_point_origin[local]:
   fmp_stage_ctx rp D C CT vs vt fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\

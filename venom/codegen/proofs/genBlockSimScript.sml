@@ -4493,13 +4493,6 @@ Proof
   drule_all optimistic_swap_plan_postfix_sim_structural >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  fs[generated_plan_state_wf_def] >>
-  metis_tac[doSwapSimTheory.do_swap_initial_fmp_front_transport]
-QED
-*)
 Theorem generated_do_swap_initial_fmp_front_transport[local]:
   !base dist source target ops target' initial_fmp lo bound.
     generated_plan_state_wf base target /\
@@ -5690,59 +5683,6 @@ fun ok_case_lemma_tac th =
    These extra preconditions are derivable at block level from
    codegen_ready_fn + MEM inst bb.bb_instructions. *)
 (* The frame simulation lemmas cover JMP and JNZ. inst_shape_ok excludes DJMP. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  (* ASSIGN, LOG, ASSERT and ASSERT_UNREACHABLE are the lemmas above. *)
-  Cases_on `inst.inst_opcode = ASSIGN`
-  >- ok_case_lemma_tac assign_inst_ok_sim >>
-  Cases_on `inst.inst_opcode = LOG`
-  >- ok_case_lemma_tac log_inst_ok_sim >>
-  Cases_on `inst.inst_opcode = ASSERT`
-  >- ok_case_lemma_tac assert_inst_ok_sim >>
-  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
-  >- ok_case_lemma_tac assert_unreachable_inst_ok_sim >>
-  (* Retain the symbolic map context of the map-parametric proofs. *)
-  qpat_x_assum `o2pc = build_offset_to_pc prog` kall_tac >>
-  `plan_slots_bounded base' ps` by fs[generated_plan_state_wf_def] >>
-  (* Dispatch on generate_inst_plan cases *)
-  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[Once generate_inst_plan_def, is_param_opcode_def] >>
-  strip_tac >>
-  (* is_pre_codegen eliminated by SOME <> NONE *)
-  (* Now case split on opcode *)
-  Cases_on `inst.inst_opcode = PHI` >- (gvs[] >> suspend "phi") >>
-  Cases_on `inst.inst_opcode = OFFSET` >- (gvs[] >> suspend "offset") >>
-  Cases_on `inst.inst_opcode = PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "param") >>
-  Cases_on `inst.inst_opcode = FMP_PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "fmp_param") >>
-  Cases_on `inst.inst_opcode = RETPC_PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "retpc_param") >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP`
-  >- (gvs[is_param_opcode_def] >> suspend "initial_fmp") >>
-  Cases_on `inst.inst_opcode = BUMP`
-  >- (gvs[is_param_opcode_def] >> suspend "bump") >>
-  `~is_param_opcode inst.inst_opcode` by simp[is_param_opcode_iff] >>
-  gvs[] >>
-  Cases_on `inst.inst_opcode = NOP`
-  >- (
-    gvs[] >> imp_res_tac step_inst_nop_ok >> gvs[] >>
-    qexistsl_tac [`0`, `as`] >> simp[asm_steps_def, execute_plan_def]
-  ) >>
-  (* Regular instruction: dispatch by opcode family *)
-  Cases_on `inst.inst_opcode = INVOKE` >- gvs[] >>
-  Cases_on `venom_to_evm_name inst.inst_opcode`
-  >- (
-    (* NONE case: ASSIGN, ISTORE, JMP, JNZ, DJMP, LOG, ASSERT, etc. *)
-    gvs[] >> suspend "none"
-  ) >>
-  rename1 `venom_to_evm_name _ = SOME name` >>
-  (* SOME name case: 3-phase plan (prefix + emit + postfix) *)
-  gvs[] >>
-  suspend "some_name"
-QED
-*)
 Theorem gen_inst_ok_sim_reloc:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting
@@ -6153,38 +6093,6 @@ Resume gen_inst_ok_sim_reloc[retpc_param]:
   >> fs[venom_asm_rel_def, update_var_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`, `initial_fmp`]
-    mp_tac initial_fmp_push_venom_asm_rel >>
-  (impl_tac >-
-    (qpat_x_assum `asm_block_at _ _ (execute_plan _ _)` mp_tac >>
-     simp[execute_plan_def, exec_stack_op_def])) >>
-  strip_tac >> qexists_tac `st'` >> ASM_REWRITE_TAC[] >>
-  gvs[venom_asm_rel_def, update_var_def] >>
-  conj_tac
-  >- (`plan_stack_rel lo (update_var out vs.vs_initial_fmp vs)
-          (SNOC (Lit vs.vs_initial_fmp) ps.ps_stack) st'.as_stack` by
-        (irule plan_stack_rel_update_var >>
-         simp[EVERY_MEM] >> rpt strip_tac >>
-         Cases_on `op` >> gvs[] >> metis_tac[]) >>
-      qpat_x_assum `plan_stack_rel lo (update_var out vs.vs_initial_fmp vs)
-          (SNOC (Lit vs.vs_initial_fmp) ps.ps_stack) st'.as_stack` mp_tac >>
-      simp[update_var_def, plan_stack_rel_def, LENGTH_SNOC] >> strip_tac >>
-      rw[plan_stack_rel_def, LENGTH_SNOC] >>
-      first_x_assum (qspec_then `i` mp_tac) >>
-      Cases_on `i` >>
-      simp[REVERSE_SNOC, operand_val_def, lookup_var_def,
-           dead_stack_marker_def, finite_mapTheory.FLOOKUP_UPDATE])
-  >- (`plan_spill_rel lo (update_var out vs.vs_initial_fmp vs)
-          ps.ps_spilled st'.as_memory` by
-        (irule plan_spill_rel_update_var >>
-         simp[] >> rpt strip_tac >> Cases_on `op` >> gvs[] >>
-         metis_tac[]) >>
-      gvs[update_var_def])
-QED
-*)
 Theorem initial_fmp_emit_update_var_bridge:
   !lo o2pc prog ps vs as initial_fmp out bound.
     venom_asm_rel lo ps vs as /\
@@ -7807,11 +7715,6 @@ QED
 
 Finalise gen_inst_ok_sim_reloc
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >> drule_all gen_inst_ok_sim_reloc >> simp[]
-QED
-*)
 Theorem gen_inst_ok_sim:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting

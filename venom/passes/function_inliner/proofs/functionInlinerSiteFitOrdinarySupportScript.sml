@@ -298,19 +298,6 @@ Proof
   Cases_on `opc` >> EVAL_TAC
 QED
 
-(* Proof before the SETFMP redraft - scratch break count, job 2005677 proof
-Proof
-  simp[joint_transition_ordinary] >> strip_tac >>
-  drule raw_reachable_members >> strip_tac >>
-  drule_all inliner_raw_prefix_shape >> strip_tac >>
-  `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
-  simp[] >>
-  conj_tac >- (fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>
-  conj_tac >- (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  conj_tac >- metis_tac[step_inst_base_phi_error, exec_result_distinct] >>
-  fs[inst_shape_ok_def]
-QED
-*)
 Theorem inl_fit_ordinary_source_syntax:
   inliner_shape_ok C /\ fmp_free_ctx C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   raw_reachable vs C fn i s /\ i.inst_opcode <> SETFMP /\

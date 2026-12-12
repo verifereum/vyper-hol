@@ -3,15 +3,6 @@ Ancestors
   fnLineageInvBoundary fnPlanLineageDemandSupport fnPlanLineagePhiMaps fnLineageInvPhi fnPlanLineagePhiClasses cfgNormBase fnPlanLineagePhiActivation venomExecProps rich_list fnPlanLineageEdge fnPlanLineageLiveness planWfMarked fnPlanPrefix fnPlanLineageInventory fnPlanLineageSuffix fnPlanLineageCallers fnPlanLineagePath fnPlanLineageSetup fnPlanLineageDemand livenessProofs cfgAnalysisProps venomWf venomWfProps
   stackPlanTypes stackModel stackPlanGen asmIR venomInst passSharedDefs codegenReadyCompute unitShapeDefs list pred_set
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >>
-  simp[compute_operands_def, inst_uses_def, MEM_operand_vars_eq_Var] >>
-  IF_CASES_TAC
-  >- simp[asmIRTheory.get_non_label_operands_def, MEM_FILTER] >>
-  simp[]
-QED
-*)
 Theorem inst_uses_compute_operands_nonlog:
   !inst v.
     inst_wf inst /\ inst.inst_opcode <> LOG /\ MEM v (inst_uses inst) ==>
@@ -28,29 +19,6 @@ Proof
   simp[MEM_python_stack_operands]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >>
-  `wf_function fn` by gvs[codegen_ready_fn_def] >>
-  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
-    (irule venomExecProofsTheory.MEM_lookup_block >>
-     gvs[wf_function_def, venomInstTheory.fn_labels_def]) >>
-  `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
-    (drule cfg_analyze_reachable_sets >> simp[pred_setTheory.EXTENSION] >>
-     metis_tac[fn_reachable_cfg_analyze]) >>
-  `live_vars_at (liveness_analyze fn) bb.bb_label i =
-    liveness_transfer fn.fn_blocks (EL i bb.bb_instructions)
-      (live_vars_at (liveness_analyze fn) bb.bb_label (SUC i))` by
-    (drule livenessProofsTheory.live_vars_at_transfer >>
-     disch_then (qspecl_then [`bb.bb_label`, `bb`, `i`] mp_tac) >> simp[]) >>
-  simp[SUBSET_DEF, MEM_MAP] >>
-  rpt strip_tac >> gvs[] >>
-  gvs[livenessDefsTheory.liveness_transfer_def, livenessTransferProofsTheory.live_update_mem] >>
-  drule_all inst_uses_compute_operands_nonlog >>
-  rewrite_tac[GSYM MEM_operand_vars_eq_Var] >>
-  strip_tac >> metis_tac[]
-QED
-*)
 Theorem analyzed_nonlog_live_upper_support:
   !fn bb i.
     codegen_ready_fn fn /\ MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
@@ -127,22 +95,6 @@ Proof
   strip_tac >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule codegen_ready_fn_no_marker >>
-  simp[EVERY_MEM] >> strip_tac >>
-  `EVERY (\op. op <> dead_stack_marker)
-     (EL i bb.bb_instructions).inst_operands` by
-    (simp[EVERY_MEM] >> metis_tac[EL_MEM]) >>
-  simp[compute_operands_def] >> IF_CASES_TAC
-  >- (gvs[asmIRTheory.get_non_label_operands_def, EVERY_MEM, MEM_FILTER] >>
-      metis_tac[]) >>
-  IF_CASES_TAC
-  >- (Cases_on `(EL i bb.bb_instructions).inst_operands` >> gvs[EVERY_MEM]) >>
-  gvs[EVERY_MEM]
-QED
-*)
 Theorem analyzed_compute_operands_no_marker:
   !fn bb i. codegen_ready_fn fn /\ MEM bb fn.fn_blocks /\
     i < LENGTH bb.bb_instructions ==>

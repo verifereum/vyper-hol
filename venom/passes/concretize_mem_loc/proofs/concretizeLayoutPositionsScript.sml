@@ -27,24 +27,6 @@ Proof
   simp[concretize_positions_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `lookup_function owner.fn_name C.ctx_functions = SOME owner` by
-    (gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
-         lookup_function_member_iff]) >>
-  drule_all concretize_stage_lookup >> strip_tac >>
-  `owner.fn_eom = NONE` by gvs[EVERY_MEM] >>
-  drule_all concretize_context_rebuilds_metadata >> strip_tac >> gvs[] >>
-  `ALL_DISTINCT (MAP FST items)` by metis_tac[static_alloca_items_ALL_DISTINCT] >>
-  drule_all context_layout_own_find >> strip_tac >>
-  `concretize_positions C' owner aid = THE (FLOOKUP layout.cl_positions (Allocation aid))` by
-    metis_tac[concretize_positions_lookup] >>
-  simp[canonical_metadata_def] >>
-  qexistsl_tac [`owner`, `items`, `apply_context_concretize_layout observed.cu_context layout owner`] >>
-  simp[]
-QED
-*)
 Theorem concretize_positions_static_item:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\

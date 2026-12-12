@@ -146,42 +146,6 @@ Proof
   Cases_on `EL 1 inst.inst_operands` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = BUMP`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `venom_to_evm_name inst.inst_opcode`
-  >~ [`venom_to_evm_name _ = SOME _`]
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = JNZ`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  Cases_on `inst.inst_opcode = JMP`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  Cases_on `inst.inst_opcode = DJMP`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      Cases_on `HD inst.inst_operands` >> simp[fresh_label_def]) >>
-  Cases_on `inst.inst_opcode = RET`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = ASSERT`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
-  >- (gvs[] >> simp[generate_emit_ops_def, fresh_label_def]) >>
-  Cases_on `inst.inst_opcode = LOG`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = ISTORE` >> gvs[] >> simp[generate_emit_ops_def]
-QED
-*)
 Theorem promise_emit_ops[local]:
   !inst topics ps. (SND (generate_emit_ops inst topics ps)).ps_cleanup_promised =
   ps.ps_cleanup_promised

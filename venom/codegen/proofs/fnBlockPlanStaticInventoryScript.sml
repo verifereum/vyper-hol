@@ -311,11 +311,6 @@ QED
 
 (* Spill preservation is the existing exported rf_popmany_spilled. *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> simp[clean_stack_plan_def, LET_THM]
-QED
-*)
 Theorem inventory_cleanup_branch:
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\
@@ -337,21 +332,6 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all inventory_cleanup_branch >> strip_tac >>
-  `popmany_plan (MAP Var (FILTER (\v. ~MEM v
-    (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-    (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))) ps = (ops, qs)` by
-    metis_tac[] >>
-  drule_all inventory_popmany_mem >>
-  disch_then (qspec_then `Var v` mp_tac) >> simp[MEM_MAP, MEM_FILTER] >>
-  Cases_on `MEM (Var v) ps.ps_stack` >> simp[] >>
-  qpat_x_assum `EVERY _ ps.ps_stack` mp_tac >>
-  simp[EVERY_MEM] >>
-  disch_then (qspec_then `Var v` mp_tac) >> simp[] >> metis_tac[]
-QED
-*)
 Theorem inventory_cleanup_mem:
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\
@@ -380,14 +360,6 @@ Proof
        inventory_depth_none]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  qpat_x_assum `clean_stack_plan _ _ _ _ _ = (ops, qs)` mp_tac >>
-  simp[] >> metis_tac[inventory_popmany_distinct]
-QED
-*)
 Theorem inventory_cleanup_distinct:
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\
@@ -402,14 +374,6 @@ Proof
   simp[] >> strip_tac >> metis_tac[inventory_popmany_distinct]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  qpat_x_assum `clean_stack_plan _ _ _ _ _ = (ops, qs)` mp_tac >>
-  simp[] >> metis_tac[rf_popmany_spilled, pairTheory.SND]
-QED
-*)
 Theorem inventory_cleanup_spilled:
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\
@@ -424,14 +388,6 @@ Proof
   simp[] >> strip_tac >> metis_tac[rf_popmany_spilled, pairTheory.SND]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  qpat_x_assum `clean_stack_plan _ _ _ _ _ = (ops, qs)` mp_tac >>
-  simp[] >> metis_tac[inventory_popmany_promised, pairTheory.SND]
-QED
-*)
 Theorem inventory_cleanup_promised:
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\
@@ -446,20 +402,6 @@ Proof
   simp[] >> strip_tac >> metis_tac[inventory_popmany_promised, pairTheory.SND]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all inventory_cleanup_mem >> strip_tac >>
-  drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  `!op. MEM op qs.ps_stack ==> MEM op ps.ps_stack` by
-    (drule inventory_popmany >>
-     disch_then (qspec_then `MAP Var (FILTER (\v. ~MEM v
-       (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-       (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))` mp_tac) >>
-     gvs[] >> metis_tac[]) >>
-  gvs[EVERY_MEM] >> metis_tac[]
-QED
-*)
 Theorem inventory_cleanup_support:
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\
@@ -586,19 +528,6 @@ Proof
   irule inventory_cleanup_support >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all inventory_ret_cleanup_not_safe >>
-  disch_then (qspec_then `ps` assume_tac) >>
-  drule_all inventory_cleanup_branch >>
-  disch_then (qspec_then `lv` assume_tac) >>
-  drule inventory_popmany >>
-  disch_then (qspec_then `MAP Var (FILTER (\v. ~MEM v
-    (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-    (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))` mp_tac) >>
-  gvs[] >> metis_tac[]
-QED
-*)
 Theorem inventory_ret_cleanup_marker:
   cfg = cfg_analyze fn /\ codegen_ready_fn fn /\
   lookup_block target fn.fn_blocks = SOME retbb /\
@@ -2038,28 +1967,6 @@ Proof
   strip_tac >> gvs[release_dead_spills_stack]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  Cases_on `inst.inst_opcode = INITIAL_FMP` >> gvs[generate_emit_ops_def] >>
-  Cases_on `inst.inst_opcode = BUMP` >> gvs[] >>
-  Cases_on `venom_to_evm_name inst.inst_opcode` >> gvs[] >>
-  Cases_on `inst.inst_opcode = JNZ`
-  >- (gvs[] >> BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  Cases_on `inst.inst_opcode = JMP`
-  >- (gvs[] >> BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  Cases_on `inst.inst_opcode = DJMP` >> gvs[] >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (gvs[] >> Cases_on `HD inst.inst_operands` >> simp[stackPlanTypesTheory.fresh_label_def]) >>
-  Cases_on `inst.inst_opcode = RET` >> gvs[] >>
-  Cases_on `inst.inst_opcode = ASSERT` >> gvs[] >>
-  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE` >> gvs[stackPlanTypesTheory.fresh_label_def] >>
-  rpt IF_CASES_TAC >> simp[]
-QED
-*)
 Theorem inventory_emit_ops_spilled:
   (SND (generate_emit_ops inst topics ps)).ps_spilled = ps.ps_spilled
 Proof

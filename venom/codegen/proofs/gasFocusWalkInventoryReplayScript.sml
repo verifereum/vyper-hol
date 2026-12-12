@@ -143,13 +143,6 @@ fun prove_walk_stopped_selection frontier_rule coverage_rule =
       end
   end;
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  CONV_TAC (PURE_REWRITE_CONV [LET_THM] THENC DEPTH_CONV BETA_CONV) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  prove_walk_stopped_selection focus_uniform_frontier focus_packet_coverage
-QED
-*)
 Theorem focus_walk_stopped_selection:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\

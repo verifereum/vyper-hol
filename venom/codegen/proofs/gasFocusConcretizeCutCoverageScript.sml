@@ -61,32 +61,6 @@ Ancestors
 
 (* The pairing is determined by the stage's static layout equations. No
    execution, including one outside the cut, is needed to construct it. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> gvs[ctx_pass_stage_def, LIST_REL_EL_EQN] >>
-  qpat_x_assum `!n. n < _ ==> ?observed s out. _`
-    (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
-  `MEM (EL i C.ctx_functions) C.ctx_functions /\
-   MEM (EL i C'.ctx_functions) C'.ctx_functions` by metis_tac[EL_MEM] >>
-  `(EL i C.ctx_functions).fn_eom = NONE` by fs[EVERY_MEM] >>
-  gvs[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
-  drule_all concretize_function_fresh_positions >> strip_tac >>
-  `!bb inst. MEM bb (EL i C.ctx_functions).fn_blocks /\
-     MEM inst bb.bb_instructions /\ inst.inst_opcode = ALLOCA ==>
-     FLOOKUP layout.cl_positions (Allocation inst.inst_id) =
-       OPTION_MAP FST (FLOOKUP positions (Allocation inst.inst_id))` by
-    (rpt gen_tac >> strip_tac >> irule ptr_layout_stage_lookup >>
-     rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  qexists_tac `layout.cl_positions` >>
-  simp[ptr_paired_code_def, apply_context_concretize_layout_def,
-       apply_concretize_layout_def] >>
-  conj_tac >-
-    (mp_tac (Q.SPECL [`layout.cl_positions`,`EL i C.ctx_functions`]
-       (GEN_ALL concretize_positions_entry_label)) >>
-     simp[fn_entry_label_def, entry_block_def]) >>
-  metis_tac[]
-QED
-*)
 Theorem concretize_cut_paired_row[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\

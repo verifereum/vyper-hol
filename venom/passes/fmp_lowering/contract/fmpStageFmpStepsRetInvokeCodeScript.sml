@@ -24,41 +24,6 @@ Proof
   metis_tac[fmp_stage_root_crossing]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule venomInstPropsTheory.lookup_function_self >> simp[] >>
-     gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
-         ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-   fn_inst_ids_distinct fn` by
-    gvs[o1_fn_shape_def, wf_function_def, fn_labels_def] >>
-  drule_all fmp_frame_invoke_position >> strip_tac >>
-  `?observed sp out. fn_pass_step rp (CFP_Simple VP_FmpLowering)
-      observed sp fn out /\ out.fpo_function = fn' /\
-      ctx_fn_names observed.cu_context = ctx_fn_names C /\
-      o1_walk_view rp 3 C' fn observed` by
-    (drule_all fmpStageFmpStepsCallAbiTheory.fmp_call_actual_witness >>
-     strip_tac >> gvs[] >> metis_tac[]) >>
-  drule fmp_fn_pass_step_result >> strip_tac >>
-  `!i name args callee sig.
-    MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
-    i.inst_operands = Label name::args /\
-    lookup_function name observed.cu_context.ctx_functions = SOME callee /\
-    callee.fn_fmp_signature = SOME sig ==> ~sig.fms_publishes` by
-    (rpt strip_tac >>
-     `MEM name (fn_invoke_targets fn)` by
-       (simp[invoke_target_instruction] >> metis_tac[]) >>
-     drule_all fmp_return_observed_callee_nonpublishing >> simp[]) >>
-  drule fmp_return_function_origin >>
-  disch_then (qspec_then `j` mp_tac) >>
-  simp[] >> strip_tac >>
-  `j.inst_outputs = inst.inst_outputs` by
-    metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >>
-  qexists `j` >> simp[]
-QED
-*)
 Theorem fmp_return_saved_invoke_code:
   fmp_stage_ctx rp D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\
@@ -131,23 +96,6 @@ Proof
   qpat_x_assum `(if _ then _ else _) = _` mp_tac >> rw[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `fn_labels fn' = fn_labels fn` by
-    metis_tac[fmpStageRunnerFactsTheory.fmp_stage_lowered_shape] >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    gvs[wf_function_def, fn_labels_def] >>
-  gvs[] >> drule_all fmp_stage_invoke_at >> strip_tac >- gvs[] >>
-  gvs[active_inst_def] >> rename1 `MEM active_bb fn'.fn_blocks` >>
-  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME active_bb` by
-    (irule venomExecPropsTheory.MEM_lookup_block >>
-     gvs[fn_labels_def]) >>
-  gvs[] >>
-  irule fmp_return_invoke_local_nonclearing >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
-QED
-*)
 Theorem fmp_return_saved_invoke_nonclearing:
   inst.inst_opcode = INVOKE /\
   (?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([j],sp')) /\

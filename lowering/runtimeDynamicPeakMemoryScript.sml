@@ -52,19 +52,6 @@ Proof
   simp[dalloca_no_wrap_def] >> rpt strip_tac >> res_tac
 QED
 
-(* Proof before the SETFMP redraft - scratch break count, job 2000127 proof
-Proof
-  strip_tac >>
-  `fn_ptr_ok_check (ctx_ptr_param_list ctx) fn` by
-    (fs[lowering_context_ok_def, ptr_ok_check_def, EVERY_MEM] >> metis_tac[]) >>
-  pop_assum mp_tac >>
-  simp[fn_ptr_ok_check_def] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  simp[EVERY_MEM] >> strip_tac >>
-  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
-  simp[inst_ptr_ok_check_def]
-QED
-*)
 Theorem raw_fmp_opcode_guards[local]:
   lowering_context_ok ctx /\ MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
   i.inst_opcode <> DRET /\
@@ -144,48 +131,6 @@ Proof
   gvs[MAX_DEF] >> IF_CASES_TAC >> gvs[] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >>
-  drule lower_budget_path_count_le_outcomes >> strip_tac >>
-  `lower_history_count h <= 2 ** 64` by decide_tac >>
-  qspecl_then [`F`, `D`, `lo`, `explicit`, `ctx`, `root`, `h`, `marks`, `q`]
-    mp_tac lower_budget_path_fmp_guards >>
-  impl_tac >- asm_rewrite_tac[EVERY_DEF] >> strip_tac >>
-  `?charge. !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    ?fn ai pre op sz post.
-      lower_alloc_record h a fn ai pre op sz post /\
-      charge a = venomLayout$ceil32 (w2n sz)` by
-    (simp[GSYM SKOLEM_THM, RIGHT_EXISTS_IMP_THM] >> metis_tac[]) >>
-  qabbrev_tac `allocs = FILTER (\a. lower_event_allocates (EL a h))
-    (GENLIST I (LENGTH h))` >>
-  `LENGTH allocs <= lower_history_count h` by
-    (drule lower_budget_paired_alloc_count >>
-     `FILTER (\a. lower_event_allocates (EL a h) /\ pair a < LENGTH h)
-        (GENLIST I (LENGTH h)) = allocs` by
-       (rw[FILTER_EQ, MEM_GENLIST, Abbr `allocs`] >> metis_tac[]) >>
-     simp[]) >>
-  `SUM (MAP charge allocs) <= LENGTH allocs * 2 ** 64` by
-    (once_rewrite_tac[MULT_COMM] >>
-     rewrite_tac[GSYM combinatoricsTheory.SUM_MAP_K] >>
-     irule combinatoricsTheory.SUM_MAP_LE >>
-     simp[EVERY_MEM, Abbr `allocs`, MEM_FILTER, MEM_GENLIST] >>
-     qx_gen_tac `a` >> strip_tac >>
-     `pair a < LENGTH h` by (first_x_assum (qspec_then `a` mp_tac) >> simp[]) >>
-     qpat_x_assum `!a. _ ==> ?fn ai pre op sz post. _`
-       (qspec_then `a` mp_tac) >> simp[] >> strip_tac >>
-     drule_all lower_budget_completed_allocation_charge_bound >> simp[]) >>
-  `SUM (MAP charge allocs) <= 2 ** 64 * 2 ** 64` by
-    (`LENGTH allocs <= 2 ** 64` by decide_tac >>
-     `LENGTH allocs * 2 ** 64 <= 2 ** 64 * 2 ** 64` by simp[] >> decide_tac) >>
-  `w2n root.bp_state.vs_initial_fmp + SUM (MAP charge allocs) < dimword (:256)` by
-    (fs[wordsTheory.dimword_def, dimindex_256] >> decide_tac) >>
-  drule lower_budget_path_fmp_envelope >>
-  disch_then (qspec_then `charge` mp_tac) >>
-  (impl_tac >- (fs[Abbr `allocs`] >> metis_tac[])) >>
-  strip_tac >> fs[Abbr `allocs`] >> decide_tac
-QED
-*)
 (* A cut in a restored window may see an unbounded live allocation. *)
 Theorem completed_peak_safe_alloc[local]:
   lower_event_allocates (EL n h) /\ lower_history_restored h a r ==>

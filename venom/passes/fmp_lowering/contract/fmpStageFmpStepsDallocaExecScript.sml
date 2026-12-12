@@ -26,24 +26,6 @@ Proof
   metis_tac[finite_mapTheory.FLOOKUP_DEF, pred_setTheory.SUBSET_DEF]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `op_taint tn op = {}` by metis_tac[fmp_dalloca_operand_untainted] >>
-  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    (gvs[EVERY_MEM, fn_static_ptr_ok_def] >> metis_tac[]) >>
-  `op_prov G op = NONE` by metis_tac[fmp_dalloca_operand_noprov] >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    (gen_tac >> disch_tac >>
-     irule ordinary_operand_not_retpc >>
-     conj_tac >- gvs[o1PassContractTheory.o1_fn_shape_def,
-                     unitShapeDefsTheory.fn_shape_ok_def] >>
-     qexists_tac `inst` >> gvs[]) >>
-  `inst.inst_opcode <> PHI` by simp[] >>
-  drule_all fmp_mem_operand_clean >> simp[]
-QED
-*)
 Theorem fmp_dalloca_size_agree:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -82,30 +64,6 @@ Proof
   drule_all fmp_stage_past_root >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-        s.vs_inst_idx < LENGTH bb.bb_instructions /\
-        EL s.vs_inst_idx bb.bb_instructions = inst` by
-    (`o1_ctx_shape C` by gvs[fmp_stage_ctx_def] >>
-     drule_all lowerDloadPtrRawReachableTheory.o1_ctx_shape_active_lookup >> strip_tac >>
-     gvs[venomInstTheory.get_instruction_def]) >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
-    (fs[venomInstTheory.lookup_block_def] >>
-     drule venomInstTheory.FIND_MEM >>
-     drule venomInstTheory.FIND_P >> simp[]) >>
-  gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
-  drule_all fmp_dalloca_lowered_needs >> strip_tac >>
-  drule_all fmp_stage_root_exists >> strip_tac >>
-  `~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp)` by
-    metis_tac[fmp_dalloca_not_before_root] >>
-  Cases_on `s.vs_current_bb = rl` >> gvs[] >>
-  drule_all fmp_stage_witness_pin >> strip_tac >>
-  qexistsl [`infos`, `ctx`, `runner`] >> simp[] >>
-  metis_tac[]
-QED
-*)
 (* Freeze 1 statement
 Theorem fmp_dalloca_frame_witness:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -277,58 +235,6 @@ Proof
   Cases_on `lbl = rl` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all fmp_source_memory >> strip_tac >>
-  drule_all fmp_dalloca_source >> strip_tac >>
-  drule_all fmp_dalloca_frame_witness >> strip_tac >>
-  `eval_operand size_op t = SOME sz` by
-    (irule fmp_dalloca_size_agree >> metis_tac[MEM]) >>
-  `~MEM runner (fn_ir_vars fn)` by metis_tac[fmp_stage_runner_fresh] >>
-  `MEM out (fn_ir_vars fn)` by
-    (simp[fmpStepSupplyTheory.fn_ir_vars_member] >>
-     qexistsl [`bb`, `inst`] >> simp[MEM_EL] >> metis_tac[]) >>
-  `runner <> out` by metis_tac[] >>
-  `s.vs_inst_idx <= LENGTH bb.bb_instructions` by decide_tac >>
-  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-     bb.bb_label = rl ==> rp <= s.vs_inst_idx` by (rpt strip_tac >> gvs[] >> decide_tac) >>
-  drule fmp_stage_tidx_code >>
-  disch_then (qspecl_then [`s.vs_inst_idx`, `bb`] mp_tac) >>
-  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  `DROP s.vs_inst_idx bb.bb_instructions = inst::DROP (SUC s.vs_inst_idx) bb.bb_instructions`
-    by metis_tac[rich_listTheory.DROP_CONS_EL] >>
-  `?plus31 mask aligned ai ni mi bi tail.
-     DROP (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
-           then 1 else 0) code =
-       [mk_inst ai ADD [size_op;Lit 31w] [plus31];
-        mk_inst ni NOT [Lit 31w] [mask];
-        mk_inst mi AND [Var plus31;Var mask] [aligned];
-        mk_inst bi BUMP [Var runner;Var aligned] [out;runner]] ++ tail /\
-     ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
-     ~MEM plus31 (fn_ir_vars fn) /\ ~MEM mask (fn_ir_vars fn) /\
-     ~MEM aligned (fn_ir_vars fn)` by
-    (irule fmp_dalloca_indexed_suffix >> simp[] >>
-     qexistsl [`ctx`, `infos`, `inst`, `DROP (SUC s.vs_inst_idx) bb.bb_instructions`,
-               `leftover`, `restores`, `sp`, `sp'`] >> gvs[]) >>
-  drule_all dalloca_relocate_exec >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `DROP _ code = seq ++ tail` >>
-  `DROP t.vs_inst_idx bb'.bb_instructions = seq ++ tail` by
-    (qpat_x_assum `DROP _ code = _` mp_tac >>
-     qpat_x_assum `DROP _ bb'.bb_instructions = code` (SUBST_ALL_TAC o SYM) >>
-     simp[rich_listTheory.DROP_DROP_T]) >>
-  qexistsl [`out`, `size_op`, `sz`, `ceil32 (w2n sz)`, `runner`, `plus31`, `mask`,
-    `aligned`, `s1`, `(update_var runner (n2w (lo+ceil32 (w2n sz)))
-      (update_var out (n2w lo) (update_var aligned (n2w (ceil32 (w2n sz)))
-       (update_var mask (~31w) (update_var plus31 (sz+31w) t)))))
-      with vs_inst_idx := t.vs_inst_idx+4`] >>
-  qexistsl [`fn'`, `infos`, `ctx`, `bb`, `rl`, `rp`, `env`, `states`, `st`, `regions`] >>
-  fs[FORALL_AND_THM, IgnAsm `t.vs_inst_idx = _`] >>
-  simp[fmpRestorePropsTheory.fmp_restore_frame, IgnAsm `t.vs_inst_idx = _`] >>
-  reverse conj_tac >- gvs[fmp_dalloca_control_advance] >>
-  gen_tac >> irule fmp_dalloca_target_run >> simp[] >>
-  qexistsl [`bb'`, `seq`, `tail`] >> simp[Abbr `seq`] >> gvs[]
-QED
-*)
 (* Freeze 1 statement
 Theorem fmp_dalloca_execution:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\

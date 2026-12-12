@@ -487,34 +487,6 @@ Proof
   strip_tac >> drule fmp_checked_seal_some >> simp[fmp_seal_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> gvs[fmp_lower_function_def, AllCaseEqs()] >>
-  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _`
-    (strip_assume_tac o SRULE [fmp_lower_function_with_info_def, AllCaseEqs()]) >>
-  gvs[]
-  >- (drule fmp_label_flow_seal >> strip_tac >>
-      `!x. code_end_var g x <=> code_end_var f x` by
-        metis_tac[code_end_var_same_blocks] >>
-      conj_tac >- fs[middle_code_end_lifetime_def, fn_insts_def] >>
-      strip_tac >> metis_tac[label_flow_ok_same_blocks]) >>
-  Cases_on `root_layout` >> gvs[] >>
-  drule fmp_label_flow_seal >> strip_tac >>
-  drule fmp_make_root_layout_used_vars >> strip_tac >>
-  `?users oldpc suffix. split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix)` by
-    gvs[Once fmp_make_root_layout_def, AllCaseEqs()] >>
-  `ir_supply_inst_ok s1` by metis_tac[fresh_ir_var_inst_ok] >>
-  drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
-  `!x. code_end_var f x ==> MEM x s1.irs_used_vars /\ x <> runner` by
-    (drule fresh_ir_var_contract >>
-     fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
-     metis_tac[code_end_var_ir_var, MEM]) >>
-  drule fmp_label_flow_rewrite_track_strict >> disch_then irule >>
-  fs[] >> goal_assum $ drule_at (Pat `fmp_make_root_layout _ _ _ _ _ = _`) >>
-  goal_assum $ drule_at (Pat `fmp_lower_blocks _ _ _ _ _ _ = _`) >>
-  goal_assum $ drule_at (Pat `fmp_install_root _ _ _ _ = _`) >> simp[]
-QED
-*)
 Theorem fmp_label_flow_function_track_strict[local]:
   fmp_lower_function ctx s f = SOME (g,t) /\
   wf_function f /\ ir_supply_covers_fn s f /\ ir_supply_inst_ok s /\
