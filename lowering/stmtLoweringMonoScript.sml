@@ -92,7 +92,7 @@ Proof
   simp[compile_bytestring_word_count_def] >> ci_mono_chain_tac ci_mono_grows_rws
 QED
 
-Theorem ci_mono_slot_loops[local]:
+Theorem ci_mono_slot_loops:
   (!prefix count sa. ci_mono sa (SND (begin_slot_loop prefix count sa))) /\
   (!loop sa. ci_mono sa (SND (end_slot_loop loop sa)))
 Proof
@@ -190,7 +190,7 @@ Proof
   ci_mono_chain_tac ci_mono_stmt_rws
 QED
 
-Theorem ci_mono_stage_extend_source[local]:
+Theorem ci_mono_stage_extend_source:
   !cenv src st dt sa.
     ci_mono sa (SND (stage_extend_source cenv src st dt sa))
 Proof

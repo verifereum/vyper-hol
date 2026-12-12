@@ -6,7 +6,9 @@ Ancestors
   supportedStmtTraverse supportedExprTraverse supportedExprs supportedStmts
   allocLimits allocLimitsProps exprSimHypsDefs exprBodyPreProps bodySim bodyCallSupport
   exprLowering vyperAST vyperTypeCallGraph vyperTypeCallStackSoundness
-  vyperTypeInvariants vyperTypeSystem list
+  vyperTypeInvariants vyperTypeSystem vyperState vyperInterpreter vyperStorageTrace
+  vyperExprNoControl gasContext stmtSimDefs targetPlaceSimDefs list
+  vyperStorageBackend vyperStorage integer_word combin vfmState arithmetic
 
 Theorem extend_typing_target:
   type_stmt env ret_ty (Extend target e) = SOME env' ==>
@@ -88,4 +90,155 @@ Theorem extend_rhs_pre_after_target:
 Proof
   strip_tac >> first_x_assum irule >> irule aug_place_target_inv_mods >>
   goal_assum (drule_at (Pat `eval_target_place _ _ _ = _`)) >> simp[]
+QED
+
+Theorem extend_source_splice:
+  eval_stmt cx (Extend t e) =
+    bind (eval_target_reference cx t)
+      (\(pv,ancestors). bind (get_place pv) (\p.
+        bind (bind (eval_expr cx e) (read_result cx)) (\v.
+          ignore_bind
+            (if target_argument_rechecks cx t e then recheck_target_indices cx ancestors
+             else return ()) (extend_array_place cx p v)))) /\
+  (!s pv ancestors mid. eval_target_reference cx t s = (INL (pv,ancestors),mid) ==>
+    eval_target_place cx t s = get_place pv mid) /\
+  (!s ex mid. eval_target_place cx t s = (INR ex,mid) ==>
+    eval_stmt cx (Extend t e) s = (INR ex,mid))
+Proof
+  conj_asm1_tac
+  >- simp[Once evaluate_def, bind_assoc] >>
+  conj_tac
+  >- simp[eval_target_place_eq, eval_base_place_def, bind_def, return_def] >>
+  rpt gen_tac >>
+  Cases_on `eval_base_place cx t s` >> rename1 `_ = (res,base_mid)` >>
+  Cases_on `res`
+  >- (rename1 `_ = (INL pv,base_mid)` >>
+      drule_then (qx_choose_then `ancestors` assume_tac)
+        (iffLR (cj 1 eval_base_place_reference_bridge)) >>
+      simp[eval_target_place_eq, bind_def] >>
+      Cases_on `pv` >> simp[get_place_def, return_def, raise_def]) >>
+  drule_then assume_tac (iffLR (cj 2 eval_base_place_reference_bridge)) >>
+  simp[eval_target_place_eq, bind_def]
+QED
+
+Theorem extend_nonstorage_place_update:
+  (!tr slot tyv. p <> StoragePlace tr slot tyv) /\
+  place_type_value cx p st = (INL (ArrayTV tv (Dynamic cap)),st) /\
+  read_place cx p st = (INL (ArrayV (DynArrayV xs)),st) ==>
+  extend_array_place cx p (ArrayV (DynArrayV ys)) st =
+    if LENGTH xs + LENGTH ys <= cap then
+      write_place cx p (ArrayV (DynArrayV (xs ++ ys))) st
+    else (INR (Error (RuntimeError "extend full array")),st)
+Proof
+  Cases_on `p` >> simp[extend_array_place_def, bind_def, ignore_bind_def,
+                       check_def, assert_def, return_def, raise_def] >>
+  strip_tac >> simp[COND_RAND, COND_RATOR]
+QED
+
+Theorem extend_target_reference_admissible:
+  gas_admissible (eval_stmt cx (Extend t e)) (stmt_res_ok lctx) es ==>
+  gas_admissible (eval_target_reference cx t)
+    (\res. target_res_ok (case res of INL _ => INL (Value NoneV) | INR ex => INR ex)) es
+Proof
+  disch_tac >> rw[gas_admissible_def] >> Cases_on `res`
+  >- simp[target_res_ok_def] >>
+  rename1 `eval_target_reference cx t (es with gas_obs := gs) = (INR ex,ee)` >>
+  `eval_target_place cx t (es with gas_obs := gs) = (INR ex,ee)` by
+    (dxrule_then assume_tac (iffRL (cj 2 eval_base_place_reference_bridge)) >>
+     simp[eval_target_place_eq,bind_def]) >>
+  drule_then assume_tac (cj 3 extend_source_splice) >>
+  `stmt_res_ok lctx (INR ex)` by metis_tac[gas_admissible_def] >>
+  drule_then assume_tac eval_target_place_no_control >>
+  gvs[stmt_res_ok_def,target_res_ok_def,no_control_exc_def]
+QED
+
+Theorem extend_conditional_tail_frame:
+  storage_trace_frame
+    (ignore_bind
+      (if target_argument_rechecks cx t e then recheck_target_indices cx ancestors
+       else return ()) (extend_array_place cx p v))
+Proof
+  irule storage_trace_frame_ignore_bind >>
+  Cases_on `target_argument_rechecks cx t e` >>
+  simp[storage_trace_frame_recheck_target_indices,storage_trace_frame_return,
+       storage_trace_frame_extend_array_place]
+QED
+
+Theorem extend_reference_tail_frame:
+  !ref. storage_trace_frame
+    ((\(pv,ancestors). bind (get_place pv) (\p.
+      bind (bind (eval_expr cx e) (read_result cx)) (\v.
+        ignore_bind
+          (if target_argument_rechecks cx t e then recheck_target_indices cx ancestors
+           else return ()) (extend_array_place cx p v)))) ref)
+Proof
+  Cases >> simp[] >>
+  irule storage_trace_frame_bind_all >> simp[storage_trace_frame_get_place] >>
+  gen_tac >> irule storage_trace_frame_bind_all >>
+  simp[evaluate_storage_trace_frame,storage_trace_frame_read_result,
+       storage_trace_frame_bind] >>
+  simp[extend_conditional_tail_frame]
+QED
+
+Triviality extend_set_storage_same:
+  set_storage cx st tr (get_storage cx st tr) = st
+Proof
+  Cases_on `tr` >>
+  simp[set_storage_def,get_storage_def,APPLY_UPDATE_ID,FUN_EQ_THM,
+       APPLY_UPDATE_THM,evaluation_state_component_equality,account_state_component_equality]
+QED
+
+Triviality extend_set_storage_overwrite:
+  set_storage cx (set_storage cx st tr prev) tr next = set_storage cx st tr next
+Proof
+  Cases_on `tr` >> simp[set_storage_def,APPLY_UPDATE_THM,UPDATE_EQ]
+QED
+
+Triviality extend_storage_array_source_fold:
+  !ys payload slot st.
+    ~cx.txn.is_static /\ LIST_REL (\y ws. encode_value tv y = SOME ws) ys payload ==>
+    extend_storage_array cx tr slot tv ys st =
+      (INL (),set_storage cx st tr
+        (FST (FOLDL (\(q,k) ws. (apply_writes k ws q,k+n2w (type_slot_size tv)))
+          (get_storage cx st tr,slot) payload)))
+Proof
+  Induct >> simp[extend_storage_array_def,return_def,extend_set_storage_same] >>
+  gen_tac >> Cases >> simp[] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `encode_value tv y = SOME ws` >>
+  rename1 `LIST_REL _ ys rest` >>
+  simp[write_storage_slot_eq] >>
+  qpat_assum `!payload slot st. _` (qspecl_then
+    [`rest`,`slot+n2w (type_slot_size tv)`,
+     `set_storage cx st tr (apply_writes slot ws (get_storage cx st tr))`]
+    (fn ih => qpat_assum `~cx.txn.is_static` (fn dynamic =>
+      qpat_assum `LIST_REL _ ys rest` (fn enc =>
+        MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss())
+          [get_storage_after_set,extend_set_storage_overwrite] (MP ih (CONJ dynamic enc)))))))
+QED
+
+Theorem extend_array_storage_source:
+  LIST_REL (\y ws. encode_value tv y = SOME ws) ys payload /\
+  len = w2n (lookup_storage slot (get_storage cx st tr)) ==>
+  extend_array_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic cap)))
+    (ArrayV (DynArrayV ys)) st =
+  if cap < len + LENGTH ys then (INR (Error (RuntimeError "extend full storage array")),st)
+  else if cx.txn.is_static then (INR (Error (RuntimeError "write in static context")),st)
+  else
+    (INL (),set_storage cx st tr (update_storage slot (n2w (len+LENGTH ys))
+      (FST (FOLDL (\(q,k) ws. (apply_writes k ws q,k+n2w (type_slot_size tv)))
+        (get_storage cx st tr,slot+n2w (1+len*type_slot_size tv)) payload))))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  simp[Once extend_array_place_def,get_storage_backend_eq,bind_def,
+       ignore_bind_def,check_def,assert_def,return_def,GSYM NOT_LESS] >>
+  Cases_on `cap < len + LENGTH ys` >> simp[] >>
+  Cases_on `cx.txn.is_static`
+  >- (Cases_on `ys` >> simp[extend_storage_array_def,return_def,write_storage_slot_eq]) >>
+  drule_all_then (fn th => PURE_ONCE_REWRITE_TAC[th])
+    (Q.SPECL [`ys`,`payload`,
+      `slot+n2w (type_slot_size tv*w2n (lookup_storage slot (get_storage cx st tr))+1)`,
+      `st`] extend_storage_array_source_fold) >>
+  simp[write_storage_slot_eq,encode_value_def,encode_base_to_slot_def,apply_writes_def,
+       i2w_pos,get_storage_after_set,extend_set_storage_overwrite]
 QED
