@@ -1623,37 +1623,7 @@ Proof
   simp[evaluate_subscripts_def, vyperValueOperationTheory.array_index_def, oEL_THM]
 QED
 
-Theorem tuple_target_memory_step[local]:
-  expr_sim_inv_mods mods cenv cx env es /\ stmt_state_rel H ctx func cenv cx es t /\
-  place_ptr_rel cenv cx t (PlaceR (MemoryPlace id path)) w loc (Type (TupleT tys)) /\
-  lookup_scopes id es.scopes = SOME entry /\
-  evaluate_subscripts entry.type entry.value path = INL v /\
-  evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-  evaluate_type (get_tenv cx) ty = SOME (EL (Num n) tvs) /\
-  0 <= n /\ Num n < LENGTH tvs ==>
-  extend_place cx (PlaceR (MemoryPlace id path)) (ValueSubscript (IntV n)) es =
-    (INL (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV n)]))),es) /\
-  place_readable cx es (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV n)]))) /\
-  place_ptr_rel cenv cx t (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV n)])))
-    (w + n2w (SUM (TAKE (Num n) (MAP type_memory_size tvs)))) loc (Type ty)
-Proof
-  strip_tac >>
-  qpat_assum `expr_sim_inv_mods _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
-  drule_all place_ptr_rel_memory_current_typed >> strip_tac >>
-  drule_all typed_tuple_subscript >> strip_tac >>
-  `extend_place cx (PlaceR (MemoryPlace id path)) (ValueSubscript (IntV n)) es =
-     (INL (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV n)]))),es)` by
-    (drule_all extend_place_memory_live_result >> simp[]) >>
-  simp[] >> conj_tac
-  >- (drule_all extend_place_memory_live >> strip_tac >>
-      drule_all targetSubscriptMemoryTheory.place_readable_memory_live >> simp[]) >>
-  irule place_ptr_rel_memory_step >> simp[] >>
-  qexistsl [`TupleTV tvs`, `TupleT tys`] >>
-  simp[mem_step_offset_def, valueEncodingProofsTheory.type_memory_size_list_sum, MAP_TAKE]
-QED
-
-Theorem tuple_target_place_step[local]:
+Theorem tuple_target_place_step:
   expr_sim_inv_mods mods cenv cx env es /\ stmt_state_rel H ctx func cenv cx es t /\
   place_ptr_rel cenv cx t pv w (FST (SND rb)) (Type (TupleT tys)) /\
   well_formed_vtype (get_tenv cx) (Type (TupleT tys)) /\
@@ -1670,26 +1640,17 @@ Theorem tuple_target_place_step[local]:
           (FST (SND rb)) (Type (EL (Num n) tys)) /\
         (!G tn. target_ptr_ok cenv pv rb G tn t ==> target_ptr_ok cenv pv' rb G tn t)
 Proof
-  strip_tac >>
-  `?tv. evaluate_type (get_tenv cx) (TupleT tys) = SOME tv` by
-    fs[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
-  drule_all vyperTypeValuesTheory.evaluate_type_tuple_member >> strip_tac >> gvs[] >>
-  drule vyperTypeValuesTheory.evaluate_type_TupleT_cases >> strip_tac >> gvs[] >>
-  `(?tr. pv = PlaceR (StoragePlace tr w (TupleTV tvs)) /\ FST (SND rb) = SOME (slot_loc tr)) \/
-   (?id path. pv = PlaceR (MemoryPlace id path) /\ FST (SND rb) = SOME LocMemory)` by
-    (Cases_on `pv` >> fs[place_ptr_rel_def] >>
-     rename1 `PlaceR pl` >> Cases_on `pl` >> fs[place_ptr_rel_def])
-  >- (gvs[] >>
-      drule_all tuple_target_member_sizes >> disch_then (qspec_then `slot_loc tr` mp_tac) >>
-      Cases_on `tr` >> simp[slot_loc_def, is_slot_addressed_def] >> strip_tac >>
-      fs[slot_loc_def] >>
-      simp[extend_place_def, extend_storage_place_def, check_def, slot_loc_def,
-           vyperStateTheory.assert_def, ignore_bind_def, bind_def, lift_option_type_def,
-           return_def, oEL_THM, place_readable_def, place_ptr_rel_def,
-           tuple_prefix_slot_size_sum, MAP_TAKE, target_ptr_ok_def]) >>
-  gvs[] >> drule_all tuple_target_memory_step >> strip_tac >>
-  drule_all tuple_target_member_sizes >> disch_then (qspec_then `LocMemory` mp_tac) >>
-  simp[is_slot_addressed_def, target_ptr_ok_def]
+  strip_tac >> drule_all target_subscript_tuple_place_step_mods >> strip_tac >>
+  qexists_tac `pv'` >> simp[] >>
+  Cases_on `pv` >> fs[place_ptr_rel_def] >>
+  rename1 `PlaceR pl` >> Cases_on `pl` >> fs[place_ptr_rel_def]
+  >- (Cases_on `pv'` >> fs[place_ptr_rel_def] >>
+      rename1 `extend_place _ _ _ _ = (INL (PlaceR child),_)` >>
+      Cases_on `child` >> gvs[place_ptr_rel_def, slot_loc_def, AllCaseEqs(), target_ptr_ok_def]) >>
+  rename1 `extend_place cx (PlaceR (MemoryPlace id path)) _ _ = _` >>
+  `?entry v. lookup_scopes id es.scopes = SOME entry /\
+             evaluate_subscripts entry.type entry.value path = INL v` by metis_tac[] >>
+  drule_all extend_place_memory_live >> simp[target_ptr_ok_def]
 QED
 
 Theorem target_subscript_sim_full:
