@@ -1,7 +1,7 @@
 {
   "producer": "pinned Python Vyper",
-  "vyper_commit": "577d2534356903076bb79b5b15ebd4d772994693",
-  "vyper_version": "0.5.0b1+commit.577d2534",
+  "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "vyper_version": "0.5.0b3+commit.a620900c",
   "python_version": "3.11.11",
   "dependencies": {
     "cbor2": "5.9.0",
@@ -35,7 +35,7 @@
     "i06_multiple_immutables.json": "9a67252d2c87ca8cbd0920450cf72303aa1694c2b0e032aa2202d3fc3abf3754",
     "i08_immut_read_in_ctor.hex": "da2e52093638e15529a6098d8e28e932ca50f9e51ac7ebec4ac61a7eb5f0f1f6",
     "i08_immut_read_in_ctor.json": "f6b817a6671d00f3889d2e4f6a9952634bbe7899a14e3192569e48d66cfe372b",
-    "i09_immut_widen_bytes.hex": "b9daf61a4c65492a0cf718de8abce5bbd6ab721472460542184fbac42d889a7e",
+    "i09_immut_widen_bytes.hex": "3fd9231c1dcdd27681fa61a6dc93abd5f94edb540ef30cd52d3cba99022f5163",
     "i09_immut_widen_bytes.json": "10ef9a6fba9cd2bbcef0e9f29df04842099f7ccd7ebefc2dbb3e7965af8478c6",
     "p23_imm_uint256.hex": "3d18e627bcadf16ac5f59fe3d9686605f9baa1f2e7999ea390def2c5e1cefe2e",
     "p23_imm_uint256.json": "412bf7386dac2eb1ee5a85ae8d7d24d1637037a45d559c32299fdddbef6c8349",

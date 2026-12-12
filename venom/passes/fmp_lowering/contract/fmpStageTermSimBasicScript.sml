@@ -54,7 +54,7 @@ Proof
     (rpt strip_tac >>
      `opaque_use_ok fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
      gvs[] >> drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  `inst.inst_opcode <> PHI` by simp[] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by simp[] >>
   metis_tac[fmp_stage_operand]
 QED
 

@@ -43,8 +43,10 @@ Proof
     fs[unit_wf_def, unit_labels_wf_namespace, init_ir_supply_inst_ok] >>
   `EVERY fn_defs_reach_uses unit.cu_context.ctx_functions /\
    EVERY (\f. EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) unit.cu_context.ctx_functions` by
-    (fs[o1_source_unit_ok_def, unit_defs_reach_uses_def, raw_opcode_ok_def, EVERY_MEM] >>
-     metis_tac[]) >>
+    (fs[o1_source_unit_ok_def, unit_defs_reach_uses_def, EVERY_MEM] >>
+     rpt strip_tac >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
   `vi.vs_vars = FEMPTY /\ ~vi.vs_halted /\
    vi.vs_requests = v7.vs_requests /\ vi.vs_outcomes = v7.vs_outcomes` by
     fs[o1_initial_state_ok_def] >>

@@ -2,6 +2,7 @@
 Theory gasShadowCompileStmtBase
 Ancestors
   gasShadowState gasShadow gasShadowCompilePure stmtLowering compileEnv emitHelper venomInst vyperAST list
+  vyperSubscriptOverlap
 
 (* Statement helpers that read no default arguments compile alike under the
    shadow environment. *)
@@ -146,6 +147,17 @@ Theorem gas_shadow_is_memory_view[simp]:
   is_memory_view (gas_shadow_expr e) = is_memory_view e
 Proof
   Cases_on `e` >> simp[gas_shadow_expr_def, is_memory_view_def]
+QED
+
+Theorem gas_shadow_target_in_slot_storage[simp]:
+  !bt cenv. target_in_slot_storage (gas_shadow_env sd cenv) (gas_shadow_target bt) =
+    target_in_slot_storage cenv bt
+Proof
+  `(!e:expr. T) /\
+   (!bt cenv. target_in_slot_storage (gas_shadow_env sd cenv) (gas_shadow_target bt) =
+              target_in_slot_storage cenv bt)` suffices_by simp[] >>
+  ho_match_mp_tac expr_induction >>
+  simp[gas_shadow_expr_def, target_in_slot_storage_def]
 QED
 
 Theorem gas_shadow_is_empty_value_expr[simp]:

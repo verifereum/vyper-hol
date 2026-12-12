@@ -469,5 +469,6 @@ Proof
     rpt gen_tac >> strip_tac >>
     gvs[generate_emit_ops_def, asmIRTheory.venom_to_evm_name_def,
         bump_emit_ops_def, exec_stack_op_def, create_safe_def,
-        dup_name_def]) >> simp[]
+        dup_name_def, AllCaseEqs()] >>
+    gvs[exec_stack_op_def, create_safe_def]) >> simp[]
 QED

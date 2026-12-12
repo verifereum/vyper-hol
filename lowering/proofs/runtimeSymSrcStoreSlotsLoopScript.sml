@@ -15,8 +15,10 @@ Theorem runtime_sym_copy_elements_to_slots_step:
   EVERY runtime_sym_inst (state_insts s')
 Proof
   disch_tac >>
-  simp[NoAsms, Once compile_store_slots_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def] >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >>
+  simp[NoAsms, comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   ntac 3 (qpat_x_assum `fresh_label _ _ = _`
     (mp_then Any mp_tac runtime_sym_fresh_label) >> strip_tac) >>

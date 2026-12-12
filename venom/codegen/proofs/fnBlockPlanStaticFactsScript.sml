@@ -24,17 +24,23 @@ Theorem clean_stack_plan_non_halting_path:
   ~MEM bb.bb_label (must_halt_labels cfg fn) /\
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\
-  lookup_block pred fn.fn_blocks = SOME pred_bb ==>
+  lookup_block pred fn.fn_blocks = SOME pred_bb /\
+  inputs = input_vars_from pred bb.bb_instructions
+    (live_vars_at liveness bb.bb_label 0) /\
+  layout = live_vars_at liveness pred (LENGTH pred_bb.bb_instructions) ==>
   clean_stack_plan liveness cfg fn bb ps =
-  popmany_plan
-    (MAP Var (FILTER (\v. ~MEM v
-      (input_vars_from pred bb.bb_instructions
-        (live_vars_at liveness bb.bb_label 0)))
-      (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)))) ps
+    popmany_plan
+      (FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack))
+        (FILTER (\op. case op of
+            Var v => ~MEM v inputs /\ ~MEM v layout
+          | _ => F) (REVERSE ps.ps_stack) ++
+         MAP Var (FILTER (\v. ~MEM v inputs) layout))) ps
 Proof
   strip_tac >>
   simp[clean_stack_plan_def, cleanup_elision_safe_def,
-       cleanup_height_safe_def]
+       cleanup_height_safe_def, arithmeticTheory.NOT_LESS_EQUAL] >>
+  qmatch_goalsub_abbrev_tac `NULL physical` >>
+  Cases_on `physical` >> simp[popmany_plan_def]
 QED
 
 Theorem popmany_individual_fold_empty[local]:
@@ -181,11 +187,39 @@ Theorem clean_stack_plan_silent_inputs:
   EVERY (\op. MEM op (MAP Var (input_vars_from pred bb.bb_instructions
     (live_vars_at liveness bb.bb_label 0)))) ps.ps_stack
 Proof
-  strip_tac >> drule_all clean_stack_plan_non_halting_path >>
-  disch_then (fn th => fs[th]) >>
-  drule popmany_plan_empty_not_mem >>
-  fs[listTheory.EVERY_MEM, listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
-  metis_tac[]
+  strip_tac >>
+  qmatch_goalsub_abbrev_tac `MAP Var inputs` >>
+  qmatch_asmsub_abbrev_tac `MAP Var layout` >>
+  `clean_stack_plan liveness cfg fn bb ps =
+   popmany_plan
+     (FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack))
+       (FILTER (\op. case op of Var v => ~MEM v inputs /\ ~MEM v layout
+                                | _ => F) (REVERSE ps.ps_stack) ++
+        MAP Var (FILTER (\v. ~MEM v inputs) layout))) ps` by
+    (irule clean_stack_plan_non_halting_path >>
+     simp[Abbr `inputs`, Abbr `layout`] >> metis_tac[]) >>
+  qpat_x_assum `FST (clean_stack_plan _ _ _ _ _) = []` mp_tac >> simp[] >>
+  strip_tac >> drule popmany_plan_empty_not_mem >> strip_tac >>
+  qpat_x_assum `EVERY _ ps.ps_stack`
+    (mp_tac o SIMP_RULE std_ss [listTheory.EVERY_MEM, listTheory.MEM_MAP]) >>
+  simp[listTheory.EVERY_MEM, listTheory.MEM_MAP] >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule >> rpt strip_tac >> gvs[] >>
+  rename1 `MEM (Var v) ps.ps_stack` >>
+  Cases_on `MEM v inputs` >- metis_tac[] >>
+  `IS_SOME (stack_get_depth (Var v) ps.ps_stack)` by
+    (Cases_on `stack_get_depth (Var v) ps.ps_stack` >> simp[] >>
+     qpat_x_assum `stack_get_depth _ _ = NONE` mp_tac >>
+     rewrite_tac[stackModelTheory.stack_get_depth_NONE] >>
+     qpat_x_assum `MEM (Var v) ps.ps_stack` mp_tac >>
+     simp[listTheory.MEM_EL, stackModelTheory.stack_peek_def] >>
+     strip_tac >>
+     qexists `LENGTH ps.ps_stack - 1 - n` >>
+     `LENGTH ps.ps_stack - 1 - (LENGTH ps.ps_stack - 1 - n) = n`
+       by decide_tac >> simp[] >> decide_tac) >>
+  qpat_x_assum `!op. MEM op _ ==> ~MEM op ps.ps_stack`
+    (qspec_then `Var v` mp_tac) >>
+  simp[listTheory.MEM_FILTER, listTheory.MEM_APPEND, listTheory.MEM_MAP]
 QED
 
 Theorem clean_stack_plan_inputs_only[local]:
@@ -203,26 +237,17 @@ Proof
   `!v. ~MEM v inputs ==> stack_get_depth (Var v) ps.ps_stack = NONE` by
     (rpt strip_tac >> Cases_on `stack_get_depth (Var v) ps.ps_stack` >> simp[] >>
      drule stackModelTheory.stack_get_depth_props >> strip_tac >>
-     drule reorderPreparationInventoryPropsTheory.stack_peek_mem >>
-     fs[listTheory.EVERY_MEM, listTheory.MEM_MAP] >> strip_tac >>
-     qpat_x_assum `!op. MEM op ps.ps_stack ==> _` drule >> simp[]) >>
-  `!layout. popmany_plan (MAP Var (FILTER (\v. ~MEM v inputs) layout)) ps =
-      ([], ps)` by
-    (gen_tac >> irule popmany_plan_absent >>
-     simp[listTheory.EVERY_MEM, listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
-     metis_tac[]) >>
-  `!layout. FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack))
-      (MAP Var (FILTER (\v. ~MEM v inputs) layout)) = []` by
-    (simp[listTheory.FILTER_EQ_NIL, listTheory.EVERY_MEM,
-          listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
-     metis_tac[]) >>
-  Cases_on `inputs = []`
-  >- (fs[Abbr `inputs`] >>
-      simp[clean_stack_plan_def, popmany_plan_def] >>
-      IF_CASES_TAC >> simp[]) >>
-  fs[Abbr `inputs`] >>
-  simp[clean_stack_plan_def, mark_dead_stack_def, popmany_plan_def,
-       listTheory.NULL_EQ]
+     `MEM (Var v) ps.ps_stack`
+       by metis_tac[reorderPreparationInventoryPropsTheory.stack_peek_mem] >>
+     fs[listTheory.EVERY_MEM] >> first_x_assum drule >> simp[listTheory.MEM_MAP]) >>
+  unabbrev_all_tac >>
+  simp[clean_stack_plan_def, arithmeticTheory.NOT_LESS_EQUAL] >>
+  qmatch_goalsub_abbrev_tac `NULL physical` >>
+  `physical = []` suffices_by simp[] >>
+  simp[Abbr `physical`, listTheory.FILTER_EQ_NIL, listTheory.EVERY_MEM,
+       listTheory.MEM_FILTER, listTheory.MEM_APPEND, listTheory.MEM_MAP] >>
+  conj_tac >- (gen_tac >> Cases_on `op` >> simp[]) >>
+  metis_tac[]
 QED
 
 Theorem clean_stack_plan_silent_replay_stack:

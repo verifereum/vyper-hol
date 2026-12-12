@@ -102,14 +102,10 @@ Theorem finish_context_plan_layout:
   context_plan_acc_layout max_eom acc ==>
   context_plan_layout_wf (finish_context_plan max_eom acc)
 Proof
-  strip_tac >>
-  mp_tac (Q.INST [`n` |-> `MAX max_eom acc.cpa_peak_spill_end`]
-    ceil32_ge) >>
-  fs[context_plan_acc_layout_def, context_plan_layout_wf_def,
-     finish_context_plan_def, ceil32_aligned, MAX_DEF] >> decide_tac
+  simp[context_plan_acc_layout_def, context_plan_layout_wf_def,
+       finish_context_plan_def]
 QED
 
-(* Helper: successful generation also retains the checked final FMP bound. *)
 Theorem generate_context_plan_with_layout:
   (!fn base labels ops ps.
     gen fn base labels = SOME (ops, ps) ==>
@@ -182,7 +178,8 @@ Theorem generate_context_plan_spill_gap:
   cp.cp_initial_fmp < dimword (:256) /\
   !r. MEM r cp.cp_regions ==>
       cp.cp_max_static_eom <= r.sr_spill_base /\
-      r.sr_spill_end <= cp.cp_initial_fmp
+      r.sr_spill_end <= MAX cp.cp_max_static_eom cp.cp_initial_fmp /\
+      (r.sr_spill_base < r.sr_spill_end ==> r.sr_spill_end <= cp.cp_initial_fmp)
 Proof
   simp[generate_context_plan_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `generate_context_plan_with gen ctx` >>
@@ -202,8 +199,6 @@ Proof
   `init.cpa_next_spill_base <= MAX max_eom init.cpa_peak_spill_end` by
     simp[Abbr `init`] >>
   drule_all generate_context_regions_next_le >> strip_tac >>
-  mp_tac (Q.INST [`n` |-> `MAX max_eom acc.cpa_peak_spill_end`]
-    ceil32_ge) >>
   fs[context_plan_acc_layout_def, EVERY_MEM] >>
   rpt strip_tac >> res_tac >> decide_tac
 QED

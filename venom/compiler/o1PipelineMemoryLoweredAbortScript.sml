@@ -11,7 +11,8 @@ Theorem lowered_abort_spill_step_safe[local]:
   step_write_footprint_abort ctx vs /\
   (!fn inst s. raw_reachable vs ctx fn inst s ==>
     in_static_abort_prefix fn s \/ lowered_mem_ok eom fmp ctx fn inst s) /\
-  (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) /\
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) /\
   raw_reachable vs ctx fn inst s /\ ~in_revert_forward fn s /\
   ~in_static_abort_prefix fn s /\ step_inst fuel ctx inst s = OK s' ==>
   context_spill_step_safe cp s s'

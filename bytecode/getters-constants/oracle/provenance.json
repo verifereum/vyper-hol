@@ -9,9 +9,9 @@
   },
   "fixtures": {
     "c02_const_string": {
-      "deploy_sha256": "d9138797aa8ffd7aac8be1ee10a8282c03a969a2dc56ee18a855253fcf64dbcb",
+      "deploy_sha256": "db05d703a4139b3910c5a81f6c820ccf5a774bd4ecacd8d2c362e5429573491b",
       "frontend_sha256": "d1eae63f6bfd04f1d6d817434b328c89c737e0af230e31e5fae665e8435d251e",
-      "runtime_sha256": "966035180e8679316d23996677382ba34633e5a1e387f363954c9f64bd3f4150",
+      "runtime_sha256": "ef5be33d8409481a3b95b518a5cd21020ed182376686771fd189eaddf27dc2d9",
       "source": "sources/c02_const_string.vy",
       "source_sha256": "6c3cd8c471e35030396f9d6df071aae78376a787f8ff428acd399da57a6e7294"
     },
@@ -37,9 +37,9 @@
       "source_sha256": "5a103535d2369ce95d9759d54963c9bdbbc6faacdcdd0e32bbde555da411a0e8"
     },
     "c14_pub_const_string": {
-      "deploy_sha256": "e1a4eab934e06ecb27f349de41c877832444e97ab1ffae0ab25d9b5cff3c66eb",
+      "deploy_sha256": "47d11d37c5108daab79d7b358537b97a70a03498eab61abc712d4ec6456ea6c2",
       "frontend_sha256": "714cdfb714c5ecdb9bb4f1a181961aa38bc2eb82a22b62ec17d75efcdac94f8c",
-      "runtime_sha256": "0aae89892e541342f2f8f4c35352258148e1097319c8132a6a6e8d218f95f7e9",
+      "runtime_sha256": "0212302192e522d583f1115c85a50f592c0ae051e715ad6b3c3d497bbe69a955",
       "source": "sources/c14_pub_const_string.vy",
       "source_sha256": "cf42a6b02f90e5f0b404818569c1ab047a06f3c6527567b6dc0ba5e8e563e5f7"
     },
@@ -79,16 +79,16 @@
       "source_sha256": "fd6282e736cdc09f7a5658a459ce856a52075171030159bdfc5b418e6a6027dc"
     },
     "g17_pub_hashmap_nested": {
-      "deploy_sha256": "0ffb7614f77b5b3060f40c3b2147d634543d4aeb2e8d167d633173888626f87a",
+      "deploy_sha256": "dbab33348c9b529c38dfdaf3c595ed1b5ae437e18e030ab0a9345ea1258f3f0b",
       "frontend_sha256": "e4fb26094de92d891b73ada1089b2785e2ac70eb7f9e5560de72ab7157f89b48",
-      "runtime_sha256": "9a1d16d970d883815ec21f0505362eac0d104cfbb22d990e28a8f1749b91de00",
+      "runtime_sha256": "fd576629cf59f2530efa4a458d536e0accce89acabc996a7a37d4389e0859e38",
       "source": "sources/g17_pub_hashmap_nested.vy",
       "source_sha256": "d8be3b276a50cfbe4512737bbbb5c27c00d81de060a520a037d6fa7f2c980991"
     },
     "g21_pub_hashmap_array_val": {
-      "deploy_sha256": "0b8f1027236caee2714db3e7a05d75b7acfef489df41e27e76b91c90034f8c35",
+      "deploy_sha256": "9a7624ab2fc1bede55e061e91bc91642373e5f6415410e76ab8efd308d8da5e7",
       "frontend_sha256": "13aff3d4662ef5ddfbe95b40cd18a62fac99b0ce1b16f66747c1331bfe80a04c",
-      "runtime_sha256": "3a0ded2aeea9553a3eb12b0e41aa7a6031f988a0248d4dd39d02f096ab6088d6",
+      "runtime_sha256": "7c98187f0fe8a4cd0f3aca16b130aea241fade69f67451aae46aa137470e7d34",
       "source": "sources/g21_pub_hashmap_array_val.vy",
       "source_sha256": "810f63961378bd0356b5634d3302d61b744b16b77a8ae5bdf776f51f780baaa7"
     },
@@ -100,9 +100,9 @@
       "source_sha256": "fe0c913695fbb6c1b564de8e72cc53f5906e5ece5c28e5b5e73b8aa0ef90802c"
     },
     "g24_pub_2d_array": {
-      "deploy_sha256": "62bcf26b031ab52557bb3bc819a37b10e5bd3f14eb89fb3ee53cbec46a573558",
+      "deploy_sha256": "3f25ad75743ff658c5563dc294c12db14afe5fe8ee3f7d006aa1accf9a32602c",
       "frontend_sha256": "25e5845028cf8b5fd93e9c9d450b802f4ce01130cf7c37861ccbb5c710ffb11e",
-      "runtime_sha256": "4d4041438c151b8453b77a539b3fdcdd8b6bd59634a17f793b5864e050060aed",
+      "runtime_sha256": "94a1cedd0ce2ef65e075ca42963432563163877b5826c29a1f14534018a4fd5e",
       "source": "sources/g24_pub_2d_array.vy",
       "source_sha256": "1ae939f7e6367819b83f6c686a2fee45493257221417a03c49d56c05458e2511"
     },
@@ -121,9 +121,9 @@
       "source_sha256": "87145d471398f740be78a03bf31293a3ba5dd74280a4837c3dc2ea1eba56a1bb"
     },
     "g31_pub_hashmap_dynarray_val": {
-      "deploy_sha256": "2757453d67a07ea6dc50085ab1d83f9eed086c8bf9a3be84bf1f5900c1c94a33",
+      "deploy_sha256": "197043d12d4407994cecc822e3b332843feddcdeb8bf53c06b19687a19997784",
       "frontend_sha256": "5dacd51a0354516716d42726662c678d28df5bdd0934f2959cdbf2e693d485ad",
-      "runtime_sha256": "831381479118ad94a4175eea72f82f41315aaa2c8e1226f80287ee95ca83e7c7",
+      "runtime_sha256": "cd03db4383cb25a04ef8b0864f952919dc76c253bdd1bef66be72c587f3691d5",
       "source": "sources/g31_pub_hashmap_dynarray_val.vy",
       "source_sha256": "2e2661f27b9c5dd5e85837a25a7cf88132392a2df8bbee1d279e5813aa4d4e0e"
     },
@@ -160,6 +160,6 @@
     "venom_ir_pipeline": "O1"
   },
   "uv_version": "0.10.11",
-  "vyper_commit": "577d2534356903076bb79b5b15ebd4d772994693",
-  "vyper_version": "0.5.0b1"
+  "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "vyper_version": "0.5.0b3"
 }

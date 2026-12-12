@@ -24,7 +24,8 @@ QED
 Theorem matched_write_venom_asm_rel:
   venom_asm_rel lo ps vs st /\ plan_slots_bounded sb ps /\
   (LENGTH bytes = 0 \/ off + LENGTH bytes <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= off) /\
+   ps.ps_alloc.sa_next_offset <= off \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   (!i. read_byte i am' =
     if off <= i /\ i < off + LENGTH bytes then EL (i - off) bytes
     else read_byte i st.as_memory) ==>
@@ -32,7 +33,7 @@ Theorem matched_write_venom_asm_rel:
     (write_memory_with_expansion off bytes vs)
     (asm_next (st with <|as_stack := DROP n st.as_stack; as_memory := am'|>))
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `plan_stack_rel lo (write_memory_with_expansion off bytes vs)
      (stack_pop n ps.ps_stack) (DROP n st.as_stack)` by
     (irule plan_stack_rel_pop_vars >> qexists_tac `vs` >>
@@ -46,7 +47,9 @@ Proof
      qexistsl_tac [`ps.ps_alloc`, `st.as_memory`, `LENGTH bytes`, `off`, `vs`] >>
      simp[] >>
      fs[venom_asm_rel_def, plan_slots_bounded_def, alloc_slots_bounded_def] >>
-     metis_tac[]) >>
+     rpt strip_tac >>
+     qpat_x_assum `!op slot. FLOOKUP ps.ps_spilled op = SOME slot ==> _` drule >>
+     decide_tac) >>
   `memory_rel ps.ps_alloc
     (write_memory_with_expansion off bytes vs).vs_memory am'` by
     (rw[memory_rel_def, read_byte_write_memory_with_expansion] >>
@@ -99,7 +102,8 @@ Proof
   disch_then (qspecl_then [`st`, `residual`, `ps`, `lo`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> simp[] >> strip_tac >>
   `w2n addr + 32 <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n addr` by
+   ps.ps_alloc.sa_next_offset <= w2n addr \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `inst_memory_safe _ _ _ _` mp_tac >>
      simp[inst_memory_safe_def, source_memory_writes_disjoint_def,
           source_memory_write_ranges_def, fixed_source_write_range_def]) >>
@@ -158,7 +162,8 @@ Proof
   disch_then (qspecl_then [`st`, `residual`, `ps`, `lo`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> simp[] >> strip_tac >>
   `w2n addr + 1 <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n addr` by
+   ps.ps_alloc.sa_next_offset <= w2n addr \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `inst_memory_safe _ _ _ _` mp_tac >>
      simp[inst_memory_safe_def, source_memory_writes_disjoint_def,
           source_memory_write_ranges_def, fixed_source_write_range_def]) >>
@@ -316,7 +321,8 @@ Theorem copy_to_mem_venom_asm_rel:
   venom_asm_rel lo ps vs st /\ plan_slots_bounded sb ps /\
   st.as_stack = dst :: srcOff :: sz :: DROP 3 st.as_stack /\
   (w2n sz = 0 \/ w2n dst + w2n sz <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n dst) ==>
+    ps.ps_alloc.sa_next_offset <= w2n dst \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) ==>
   ?ab. asm_copy_to_mem src st = AsmOK ab /\
     ab.as_pc = st.as_pc + 1 /\
     venom_asm_rel lo (ps with ps_stack := stack_pop 3 ps.ps_stack)
@@ -441,7 +447,8 @@ Theorem extcodecopy_to_mem_venom_asm_rel:
   venom_asm_rel lo ps vs st /\ plan_slots_bounded sb ps /\
   st.as_stack = addr :: dst :: srcOff :: sz :: DROP 4 st.as_stack /\
   (w2n sz = 0 \/ w2n dst + w2n sz <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n dst) ==>
+    ps.ps_alloc.sa_next_offset <= w2n dst \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) ==>
   ?ab. asm_extcodecopy st = AsmOK ab /\
     ab.as_pc = st.as_pc + 1 /\
     venom_asm_rel lo (ps with ps_stack := stack_pop 4 ps.ps_stack)
@@ -592,9 +599,11 @@ Theorem mcopy_to_mem_venom_asm_rel:
   venom_asm_rel lo ps vs st /\ plan_slots_bounded sb ps /\
   st.as_stack = dst :: srcOff :: sz :: DROP 3 st.as_stack /\
   (w2n sz = 0 \/ w2n dst + w2n sz <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n dst) /\
+    ps.ps_alloc.sa_next_offset <= w2n dst \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   (w2n sz = 0 \/ w2n srcOff + w2n sz <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n srcOff) ==>
+    ps.ps_alloc.sa_next_offset <= w2n srcOff \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) ==>
   ?ab. asm_mcopy st = AsmOK ab /\
     ab.as_pc = st.as_pc + 1 /\
     venom_asm_rel lo (ps with ps_stack := stack_pop 3 ps.ps_stack)
@@ -636,7 +645,8 @@ Theorem mcopy_arranged_emit_sim:
   (!op. MEM op (compute_operands inst) ==>
     eval_operand op vs = operand_val vs lo op) /\
   EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    ps.ps_alloc.sa_next_offset <= off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   inst_memory_safe ps.ps_alloc inst vs vs' /\
   step_inst fuel ctx inst vs = OK vs' ==>
   ?ab. asm_step_op o2pc "MCOPY" st = AsmOK ab /\
@@ -690,7 +700,8 @@ Theorem write_arranged_emit_sim:
           EVERY (\out. case op of Var x => x <> out | _ => T)
                 inst.inst_outputs) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-      ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps.ps_alloc.sa_next_offset <= off \/
+      ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     inst_memory_safe ps.ps_alloc inst vs vs' /\
     step_inst fuel ctx inst vs = OK vs' ==>
       ?ab. asm_step_op o2pc name st = AsmOK ab /\

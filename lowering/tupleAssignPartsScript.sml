@@ -27,7 +27,7 @@ Theorem assign_tuple_targets_code_parts:
     ?vv sc op su staged sl elems ss.
       compile_expr cenv (TupleT tys) e sa = (vv,sc) /\
       unwrap_value cenv vv sc = (op,su) /\
-      (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+      (if vv_location vv = SOME LocMemory /\
           EXISTS (\t. ~is_word_type t) tys /\
           0 < SUM (MAP (type_memory_bytes cenv) tys) then
          do buf <- compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys));

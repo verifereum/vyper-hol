@@ -54,7 +54,7 @@ Ancestors exprSimAggregateNestedStore[qualified,ignore_grammar]
   bodyFullAllocGeneric bodyCopyMemoryBase valueCopy valueCopyBytes representationCleanPtr
   immutableMemoryFrame exprSimProps valueEncoding venomState tuplePlaceZero exprPtrUnwrapFacts placeMemoryTypeInterfaces typedLogFieldChecked venomMemDefs bytesCopyProps vyperTyping
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
-  linkedLogTypeSupport eventTypeBound exprSimAbiEncodePlanTranslation option
+  linkedLogTypeSupport exprSimAbiEncodePlanTranslation option alist
   bodyLogLinkedMetadata bodyLogLinkedArgs bodyFullReturnBufAllocas
   gasOutcomeFullBindMods gasExemptCertMods createCtorEncoderReadMods
   bodyFullTargetDefs[qualified]
@@ -855,7 +855,7 @@ Theorem log_full_linked_source_encoding:
   expr_sim_inv_mods mods cenv cx env es /\ contract_inv mods exps ctx cenv cx /\
   EVERY (supported_nested_type supported_event_leaf_type (LENGTH event_tops) event_tops)
     (log_non_indexed_types flags dtys) /\
-  SUM (MAP (type_memory_bytes cenv) (log_non_indexed_types flags dtys)) < 2 ** 64 ==>
+  EVERY (well_formed_type (get_tenv cx)) (log_non_indexed_types flags dtys) ==>
   ?topics avs.
     encode_indexed_event_topics flags atys vals = SOME topics /\
     vyper_to_abi_list (get_tenv cx) (log_non_indexed_types flags atys)
@@ -887,15 +887,16 @@ Proof
   `?tvs. OPT_MMAP (evaluate_type (get_tenv cx)) src = SOME tvs` by
     (simp[GSYM IS_SOME_EXISTS, IS_SOME_OPT_MMAP, EVERY_EL] >>
      fs[LIST_REL_EL_EQN, EL_MAP] >> metis_tac[IS_SOME_EXISTS]) >>
-  drule_then strip_assume_tac internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
   `?dtvs. OPT_MMAP (evaluate_type (get_tenv cx)) decl = SOME dtvs` by
-    metis_tac[cj 2 fitted_types_bounded_evaluation, IS_SOME_EXISTS] >>
+    (simp[GSYM IS_SOME_EXISTS, IS_SOME_OPT_MMAP, EVERY_MAP,
+          combinTheory.o_DEF, Abbr `decl`] >> simp[EVERY_MEM] >>
+     qpat_assum `EVERY (well_formed_type (get_tenv cx)) _`
+       (ACCEPT_TAC o REWRITE_RULE [EVERY_MEM, well_formed_type_def])) >>
   `LIST_REL (\ty v. ?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v)
      decl vs` by
     (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
      fs[LIST_REL_EL_EQN] >> metis_tac[log_compatible_declared_value]) >>
-  `EVERY (well_formed_type (get_tenv cx)) src /\
-   EVERY (well_formed_type (get_tenv cx)) decl` by
+  `EVERY (well_formed_type (get_tenv cx)) src` by
     (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
      fs[LIST_REL_EL_EQN, EVERY_EL, well_formed_type_def] >> metis_tac[IS_SOME_EXISTS]) >>
   `EVERY (assignable_type (get_tenv cx)) decl` by
@@ -904,6 +905,7 @@ Proof
      metis_tac[linked_log_struct_headers]) >>
   `EVERY (assignable_type (get_tenv cx)) src` by
     metis_tac[cj 2 arg_type_fits_source_assignable] >>
+  drule_then strip_assume_tac internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
   `!ty. MEM ty src ==>
     abi_enc_plan (get_tenv cx) ty (type_to_abi_enc_info cenv.ce_struct_fields cenv ty)` by
     (fs[EVERY_MEM, well_formed_type_def, IS_SOME_EXISTS] >> rpt strip_tac >>
@@ -1103,6 +1105,35 @@ Resume compile_log_frag_full_from_arguments[selected_capture]:
    lookup_event_metadata (get_tenv cx) cx.sources cx.txn.target id = SOME (h,dtys,flags)` by
     (conj_tac >- simp_tac bool_ss [Abbr `flags`, Abbr `dtys`, LENGTH_MAP] >>
      simp_tac bool_ss [Abbr `flags`, Abbr `dtys`] >> first_assum ACCEPT_TAC) >>
+  `?art. check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
+         ALOOKUP cx.sources cx.txn.target = SOME mods` by
+    metis_tac[body_const_cells_agree_def] >>
+  `lookup_event_metadata_in (get_tenv cx) (SND id) event_tops = SOME (h,dtys,flags)` by
+    (Cases_on `id` >> simp_tac bool_ss [pairTheory.SND] >>
+     qpat_assum `ALOOKUP mods _ = SOME event_tops` (fn tops_lookup =>
+       qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME mods` (fn mods_lookup =>
+         qpat_assum `lookup_event_metadata _ _ _ _ = SOME (h,dtys,flags)`
+           (ACCEPT_TAC o SIMP_RULE (srw_ss())
+             [lookup_event_metadata_def, mods_lookup,
+              REWRITE_RULE [pairTheory.FST] tops_lookup])))) >>
+  drule_then (qx_choose_then `decl_fields` strip_assume_tac) lookup_event_metadata_in_some >>
+  `MEM (FST id,event_tops) mods` by metis_tac[ALOOKUP_MEM] >>
+  `dtys = MAP (SND o FST) decl_fields` by
+    qpat_assum `(h,dtys,flags) = _`
+      (ACCEPT_TAC o cj 2 o REWRITE_RULE [pairTheory.PAIR_EQ]) >>
+  `EVERY (well_formed_type (get_tenv cx)) dtys` by
+    (drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+     drule_all_then mp_tac check_contract_event_fields >>
+     simp[EVERY_MAP, combinTheory.o_DEF] >>
+     simp[EVERY_MEM, pairTheory.FORALL_PROD] >>
+     rpt strip_tac >> irule assignable_type_well_formed >>
+     first_x_assum drule >> simp[]) >>
+  `EVERY (well_formed_type (get_tenv cx)) (log_non_indexed_types flags dtys)` by
+    (mp_tac (Q.INST [`R` |-> `event_arg_compatible`,
+       `P` |-> `well_formed_type (get_tenv cx)`, `Q` |-> `(\ty:type. T)`,
+       `ftys` |-> `dtys`, `atys` |-> `atys`, `flags` |-> `flags`]
+       (SPEC_ALL log_non_indexed_types_preserve)) >>
+     simp[EVERY_MEM]) >>
   mp_tac (Q.INST [`vals` |-> `vs`] log_full_linked_source_encoding) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`topics`,`avs`] strip_assume_tac) >>

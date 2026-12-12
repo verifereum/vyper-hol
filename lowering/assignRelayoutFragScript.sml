@@ -287,11 +287,12 @@ Proof
   drule stmt_env_assign >> strip_tac >>
   qpat_x_assum `c = cenv` SUBST_ALL_TAC >>
   drule compile_get_target_ptr_local >> strip_tac >>
+  `~(is_empty_value_expr e /\ has_length_word (expr_type e))` by metis_tac[] >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss())
-    [Once compile_stmt_def, comp_bind_def, comp_ignore_bind_def,
+    [Once compile_stmt_def, target_in_slot_storage_def, comp_bind_def, comp_ignore_bind_def,
      comp_return_def, LET_THM, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def] >>
+     vyperSubscriptOverlapTheory.target_to_expr_def] >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv,sV)` >>
   Cases_on `unwrap_value cenv vv sV` >>

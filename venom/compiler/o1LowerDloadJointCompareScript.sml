@@ -73,7 +73,7 @@ Proof
      `MEM inst (fn_insts fn)` by
        (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
         metis_tac[MEM_EL]) >>
-     gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM, MEM]) >>
   `?u w. p = Var u /\ q = Var w /\
      (u IN FDOM G \/ w IN FDOM G)` by
     (Cases_on `p` >> Cases_on `q` >>

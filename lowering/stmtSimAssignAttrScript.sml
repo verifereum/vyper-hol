@@ -112,9 +112,9 @@ Theorem eval_target_place_attr_local:
       entry.value = StructV vals /\ ALOOKUP vals fld = SOME old
 Proof
   rpt gen_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
        type_check_def, assert_def, return_def, raise_def] >>
   Cases_on `lookup_scopes id es.scopes` >>
   simp[raise_def, return_def, get_place_def] >>
@@ -486,9 +486,11 @@ Proof
   rename1 `FLOOKUP cenv.ce_vars id` >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss())
-    [compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, compile_get_target_ptr_def, compile_assign_value_def,
-     comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+    [compile_stmt_def, target_in_slot_storage_def,
+     exprLoweringTheory.expr_can_mutate_def, vyperSubscriptOverlapTheory.target_to_expr_def,
+     compile_get_target_ptr_def, compile_target_reference_def,
+     compile_assign_value_def, comp_bind_def, comp_ignore_bind_def,
+     comp_return_def, LET_THM] >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv, sm)` >> simp[] >>
   qmatch_goalsub_abbrev_tac `emit_op ADD [Var p; Lit (n2w off)] sm` >>

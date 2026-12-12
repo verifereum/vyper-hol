@@ -404,7 +404,7 @@ Proof
               simp[] >> metis_tac[]) >>
           irule shape_step_conseq >>
           qexistsl_tac [`compiler_label`, `\st. T`, `\u st. T`] >>
-          simp[] >> irule compile_external_function_body_shape >> simp[]) >>
+          simp[] >> irule compile_external_function_body_shape >> gvs[]) >>
       irule shape_step_conseq >>
       qexistsl_tac [`compiler_label`, `\st. T`, `\u st. T`] >>
       simp[] >> irule compile_entry_checks_shape) >>
@@ -865,12 +865,11 @@ Theorem compile_bytelike_literal_labels:
     cs_extends s (SND (compile_bytelike_literal bs max_len s)) /\
     EVERY P (added_labels s (SND (compile_bytelike_literal bs max_len s)))
 Proof
-  rpt gen_tac >> rewrite_tac[compile_bytelike_literal_def, LET_THM] >>
-  BETA_TAC >> irule comp_bind_labels >> simp[compile_alloc_buffer_labels] >>
-  rpt gen_tac >> BETA_TAC >> irule comp_ignore_bind_labels >>
-  conj_tac >- simp[emit_void_labels] >>
-  rpt gen_tac >> BETA_TAC >> irule comp_ignore_bind_labels >>
-  simp[compile_store_byte_chunks_labels, comp_return_labels]
+  rpt gen_tac >> simp[compile_bytelike_literal_def] >>
+  irule comp_bind_labels >> simp[compile_alloc_buffer_labels] >>
+  rpt gen_tac >> irule comp_ignore_bind_labels >> simp[compile_store_byte_chunks_labels] >>
+  rpt gen_tac >> irule comp_ignore_bind_labels >>
+  simp[emit_void_labels, comp_return_labels]
 QED
 
 Theorem compile_blobhash_labels:
@@ -2511,6 +2510,16 @@ Proof
   rw[compile_snapshot_vv_labels, comp_return_labels]
 QED
 
+val (_, expr_labels_chain) =
+  entryLabelTacticsLib.label_tactics
+    comp_return_labels comp_bind_labels comp_ignore_bind_labels [];
+
+val target_step_labels_rws =
+  [lower_mapping_key_def, compile_bytestring_hash_labels,
+   compile_tuple_subscript_labels, compile_mapping_subscript_labels,
+   compile_array_subscript_labels, lower_value_labels, compile_ptr_load_labels,
+   emit_op_labels];
+
 Theorem compile_subscript_labels:
   !cfn cenv ret_ty ty base_e idx_e s.
     (!ce ty e s. cs_extends s (SND (cfn ce ty e s)) /\
@@ -2518,20 +2527,35 @@ Theorem compile_subscript_labels:
     cs_extends s (SND (compile_subscript cfn cenv ret_ty ty base_e idx_e s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (compile_subscript cfn cenv ret_ty ty base_e idx_e s)))
 Proof
-  rpt gen_tac >> disch_tac >> rewrite_tac[compile_subscript_def] >>
-  irule comp_bind_labels >> reverse conj_tac >- simp[] >>
-  rpt gen_tac >> BETA_TAC >> simp[LET_THM] >>
-  Cases_on `place_type cenv base_e`
-  >- (simp[] >>
-      rpt (irule comp_bind_labels >> conj_tac >> rpt gen_tac >> BETA_TAC >>
-           simp[comp_return_labels, lower_value_labels, compile_mapping_subscript_labels,
-                subscript_base_snapshot_labels]) >>
-      IF_CASES_TAC >> simp[compile_keccak256_key_labels, comp_return_labels]) >>
-  rename1 `place_type cenv base_e = ValPT bt` >> Cases_on `bt` >> simp[LET_THM] >>
-  rpt (irule comp_bind_labels >> conj_tac >> rpt gen_tac >> BETA_TAC >>
-       simp[comp_return_labels, lower_value_labels, compile_tuple_subscript_labels,
-            compile_array_subscript_labels, compile_ptr_load_labels,
-            subscript_base_snapshot_labels])
+  rpt gen_tac >> disch_tac >> simp[compile_subscript_def] >>
+  irule comp_bind_labels >> simp[] >>
+  rpt gen_tac >> irule comp_bind_labels >> simp[subscript_base_snapshot_labels] >>
+  rpt gen_tac >> Cases_on `place_type cenv base_e` >> simp[] >>
+  expr_labels_chain target_step_labels_rws
+QED
+
+Theorem compile_target_reference_labels[local]:
+  !cfn bt cenv s.
+    (!ce ty e s. cs_extends s (SND (cfn ce ty e s)) /\
+      EVERY (isPREFIX "@") (added_labels s (SND (cfn ce ty e s)))) ==>
+    cs_extends s (SND (compile_target_reference cfn cenv bt s)) /\
+    EVERY (isPREFIX "@")
+      (added_labels s (SND (compile_target_reference cfn cenv bt s)))
+Proof
+  gen_tac >> measureInduct_on `base_assignment_target_size bt` >>
+  Cases_on `bt` >> rpt gen_tac >> disch_tac >>
+  once_rewrite_tac[compile_target_reference_def]
+  >- expr_labels_chain []
+  >- expr_labels_chain [] >>
+  irule comp_bind_labels >> reverse conj_tac
+  >- (rpt gen_tac >> first_x_assum irule >> simp[])
+  >- (simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.UNCURRY,
+       pairTheory.FST, pairTheory.SND, LET_THM] >>
+      expr_labels_chain target_step_labels_rws)
+  >- (rpt gen_tac >> first_x_assum irule >> simp[]) >>
+  simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.UNCURRY,
+    pairTheory.FST, pairTheory.SND, LET_THM] >>
+  expr_labels_chain target_step_labels_rws
 QED
 
 Theorem compile_get_target_ptr_labels:
@@ -2541,35 +2565,8 @@ Theorem compile_get_target_ptr_labels:
     cs_extends s (SND (compile_get_target_ptr cfn cenv bt s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (compile_get_target_ptr cfn cenv bt s)))
 Proof
-  gen_tac >> measureInduct_on `base_assignment_target_size bt` >>
-  Cases_on `bt` >> rpt gen_tac >> disch_tac >>
-  once_rewrite_tac[compile_get_target_ptr_def]
-  >- (rename1 `FLOOKUP cenv.ce_vars id` >>
-      Cases_on `FLOOKUP cenv.ce_vars id` >> simp[comp_return_labels] >>
-      rename1 `FLOOKUP cenv.ce_vars id = SOME loc` >>
-      Cases_on `loc` >> simp[comp_return_labels])
-  >- (simp[LET_THM] >>
-      rename1 `FLOOKUP cenv.ce_module_vars id` >>
-      Cases_on `FLOOKUP cenv.ce_module_vars id` >> simp[comp_return_labels] >>
-      rename1 `FLOOKUP cenv.ce_module_vars id = SOME loc` >>
-      Cases_on `loc` >> simp[comp_return_labels])
-  >- (irule comp_bind_labels >> reverse conj_tac
-      >- (first_x_assum irule >> simp[] ) >>
-      rpt gen_tac >> simp[LET_THM] >>
-      Cases_on `SND (SND x)` >> simp[LET_THM]
-      >- (rpt (irule comp_bind_labels >> conj_tac >> rpt gen_tac >> BETA_TAC >>
-               simp[lower_value_labels, compile_array_subscript_labels,
-                    compile_ptr_load_labels, comp_return_labels])) >>
-      rename1 `SND (SND x) = SOME pt` >> Cases_on `pt` >> simp[LET_THM] >>
-      rpt (irule comp_bind_labels >> conj_tac >> rpt gen_tac >> BETA_TAC >>
-           simp[lower_value_labels, compile_array_subscript_labels,
-                compile_ptr_load_labels, compile_mapping_subscript_labels,
-                comp_return_labels]) >>
-      IF_CASES_TAC >> simp[compile_keccak256_key_labels, comp_return_labels]) >>
-  irule comp_bind_labels >> reverse conj_tac
-  >- (first_x_assum irule >> simp[]) >>
-  rpt gen_tac >> simp[LET_THM] >>
-  irule comp_bind_labels >> simp[emit_op_labels, comp_return_labels]
+  rpt gen_tac >> disch_tac >> simp[compile_get_target_ptr_def] >>
+  irule comp_bind_labels >> simp[compile_target_reference_labels, comp_return_labels]
 QED
 
 Theorem compile_dynarray_pop_labels:
@@ -3983,6 +3980,10 @@ Proof
   stmt_labels_chain stmt_labels_rws
 QED
 
+val slot_loop_labels_rws =
+  [begin_slot_loop_def, end_slot_loop_def, comp_ignore_bind_def, comp_bind_assoc,
+   fragFuelTheory.comp_bind_return];
+
 Theorem compile_store_slots_labels:
   (!cenv src slot ty tr s.
     cs_extends s (SND (compile_store_slots cenv src slot ty tr s)) /\
@@ -4001,13 +4002,13 @@ Theorem compile_store_slots_labels:
       (SND (compile_copy_elements_to_slots cenv src slot elem cnt tr s))))
 Proof
   ho_match_mp_tac contextTheory.compile_store_slots_ind >> rpt conj_tac >>
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> TRY (disch_then strip_assume_tac) >> rpt gen_tac >>
   once_rewrite_tac[contextTheory.compile_store_slots_def,
     contextTheory.compile_bytestring_word_count_def] >>
   stmt_labels_chain (compile_lit_byte_offset_labels ::
     stmt_context_helpers_labels :: compile_word_copy_loop_op_labels ::
     contextTheory.compile_bytestring_word_count_def ::
-    stmt_labels_rws) >>
+    slot_loop_labels_rws @ stmt_labels_rws) >>
   gvs[]
 QED
 
@@ -4281,7 +4282,71 @@ QED
    are taken in that form. *)
 val for_labels_rws =
   map (SIMP_RULE bool_ss [pairTheory.pair_case_thm])
-    [range_literal_case_extends, range_literal_case_labels] @ stmt_labels_rws;
+    [range_literal_case_extends, range_literal_case_labels];
+
+Theorem compile_clear_slot_words_labels[local]:
+  !n op slot off s P.
+    cs_extends s (SND (clear_slot_words op slot off n s)) /\
+    EVERY P (added_labels s (SND (clear_slot_words op slot off n s)))
+Proof
+  Induct >> simp[clear_slot_words_def, comp_return_labels] >>
+  stmt_labels_chain [emit_op_labels, emit_void_labels]
+QED
+
+Theorem compile_store_empty_slots_labels[local]:
+  (!ce dst ty op s.
+    cs_extends s (SND (compile_store_empty_slots ce dst ty op s)) /\
+    EVERY (isPREFIX "@")
+      (added_labels s (SND (compile_store_empty_slots ce dst ty op s)))) /\
+  (!ce dst tys off op s.
+    cs_extends s (SND (compile_clear_slot_members ce dst tys off op s)) /\
+    EVERY (isPREFIX "@")
+      (added_labels s (SND (compile_clear_slot_members ce dst tys off op s))))
+Proof
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >>
+  rpt gen_tac >> TRY (disch_then strip_assume_tac) >> rpt gen_tac >>
+  once_rewrite_tac[compile_store_empty_slots_def] >>
+  stmt_labels_chain (compile_clear_slot_words_labels ::
+    slot_loop_labels_rws @ stmt_labels_rws) >>
+  gvs[]
+QED
+
+Theorem compile_recheck_target_labels[local]:
+  !checks ce s P.
+    cs_extends s (SND (compile_recheck_target ce checks s)) /\
+    EVERY P (added_labels s (SND (compile_recheck_target ce checks s)))
+Proof
+  Induct >> simp[compile_recheck_target_def, comp_return_labels] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_recheck_target_def] >>
+  stmt_labels_chain [compile_ptr_load_labels, emit_op_labels, emit_void_labels]
+QED
+
+Theorem stage_extend_source_labels[local]:
+  !ce src src_ty elem_ty s.
+    cs_extends s (SND (stage_extend_source ce src src_ty elem_ty s)) /\
+    EVERY (isPREFIX "@")
+      (added_labels s (SND (stage_extend_source ce src src_ty elem_ty s)))
+Proof
+  rpt gen_tac >> simp[stage_extend_source_def] >>
+  stmt_labels_chain (compile_copy_memory_dynamic_labels ::
+    compile_alloc_dynamic_labels :: slot_loop_labels_rws @ stmt_labels_rws)
+QED
+
+Theorem compile_extend_array_labels[local]:
+  !ce dst loc elem cap src_ty src_vv s.
+    cs_extends s (SND (compile_extend_array ce dst loc elem cap src_ty src_vv s)) /\
+    EVERY (isPREFIX "@")
+      (added_labels s (SND (compile_extend_array ce dst loc elem cap src_ty src_vv s)))
+Proof
+  rpt gen_tac >> Cases_on `loc` >> simp[compile_extend_array_def] >>
+  stmt_labels_chain (stage_extend_source_labels :: compile_copy_memory_dynamic_labels ::
+    compile_word_copy_labels :: stmt_labels_rws)
+QED
+
+val full_stmt_labels_rws =
+  [compile_target_reference_labels, compile_recheck_target_labels,
+   compile_extend_array_labels, compile_store_empty_slots_labels,
+   pairTheory.ELIM_UNCURRY] @ stmt_labels_rws;
 
 Theorem compile_stmt_labels:
   (!cenv lctx ty st s. cs_extends s (SND (compile_stmt cenv lctx ty st s)) /\
@@ -4290,157 +4355,41 @@ Theorem compile_stmt_labels:
     EVERY (isPREFIX "@") (added_labels s (SND (compile_stmts cenv lctx ty ss s))))
 Proof
   ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >> rpt gen_tac >>
-  TRY (disch_then strip_assume_tac)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      (* Return (SOME e): one goal per path, each in its own fragment. *)
-      Cases_on `cenv.ce_return_pc` >> Cases_on `cenv.ce_raw_return` >>
-      Cases_on `FST cenv.ce_nonreentrant`
-      >- (stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-          stmt_labels_chain stmt_labels_rws)
-      >- (stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-          stmt_labels_chain stmt_labels_rws)
-      >- (stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-          stmt_labels_chain stmt_labels_rws)
-      >- (stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-          stmt_labels_chain stmt_labels_rws)
-      >- (stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-          stmt_labels_chain stmt_labels_rws)
-      >- (stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-          stmt_labels_chain stmt_labels_rws)
-      >- (stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-          stmt_labels_chain stmt_labels_rws)
-      >> stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      Cases_on `cenv.ce_return_pc` >> Cases_on `cenv.ce_raw_return` >>
-      simp_tac (srw_ss()) [LET_THM] >>
-      Cases_on `~cenv.ce_raw_return /\ ~is_word_type ty /\
-        lowered_value_type cenv e <> ty /\ arg_type_fits (lowered_value_type cenv e) ty` >>
-      simp_tac (srw_ss()) [LET_THM] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
-      rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      simp (comp_return_labels :: for_labels_rws) >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws >>
-      stmt_labels_step for_labels_rws)
-  >- (RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws))
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >- (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
-  >> qpat_x_assum `!cs cenv. _ ==> !s. cs_extends _ (SND (compile_stmt _ _ _ _ _)) /\ _`
-       (qspec_then `ARB with cs_current_insts := []`
-         (assume_tac o SIMP_RULE (srw_ss()) [block_is_terminated_def]))
-  >> qpat_x_assum `!cs cenv. _ ==> !s. cs_extends _ (SND (compile_stmts _ _ _ _ _)) /\ _`
-       (qspec_then `ARB with cs_current_insts := []`
-         (assume_tac o SIMP_RULE (srw_ss()) [block_is_terminated_def]))
-  >> (rpt gen_tac >> once_rewrite_tac[compile_stmt_def] >>
-      stmt_labels_chain stmt_labels_rws >> simp[pairTheory.ELIM_UNCURRY] >>
-      stmt_labels_chain stmt_labels_rws)
+  TRY (disch_then strip_assume_tac) >> rpt gen_tac
+  >~ [`compile_stmt _ _ _ (For _ _ (Range _ _) _ _) _`] >- suspend "range"
+  >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _) _`] >- suspend "array"
+  >~ [`compile_stmt _ _ _ (Return (SOME _)) _`] >- suspend "return"
+  >> once_rewrite_tac[compile_stmt_def] >>
+  stmt_labels_chain full_stmt_labels_rws >> metis_tac[]
 QED
+
+Resume compile_stmt_labels[range]:
+  once_rewrite_tac[compile_stmt_def] >>
+  stmt_labels_chain (for_labels_rws @ stmt_labels_rws)
+QED
+
+Resume compile_stmt_labels[array]:
+  once_rewrite_tac[compile_stmt_def] >>
+  stmt_labels_chain stmt_labels_rws
+QED
+
+val return_stmt_labels_rws =
+  [stmt_return_helpers_labels, compile_nonreentrant_unlock_def,
+   compile_alloc_buffer_labels, typed_memory_family_labels,
+   emit_op_labels, emit_void_labels];
+
+Resume compile_stmt_labels[return]:
+  once_rewrite_tac[compile_stmt_def] >>
+  irule comp_bind_labels >> conj_tac
+  >- (rpt gen_tac >> BETA_TAC >>
+      Cases_on `cenv.ce_return_pc`
+      >- stmt_labels_chain return_stmt_labels_rws >>
+      rename1 `cenv.ce_return_pc = SOME pc` >> Cases_on `pc` >>
+      stmt_labels_chain return_stmt_labels_rws) >>
+  simp[lower_value_labels, compile_expr_labels]
+QED
+
+Finalise compile_stmt_labels
 
 Theorem compile_abi_arg_ptr_guard_labels:
   !opc src base s.

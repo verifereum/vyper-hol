@@ -728,17 +728,18 @@ Proof
   rename1 `lookup_function "__entry" unit.cu_context.ctx_functions = SOME func` >>
   qabbrev_tac `vs0 = opt_entry_state_own prog prog' cplan es` >>
   qabbrev_tac `txp = tx with code := vs0.vs_code` >>
-  qabbrev_tac `fmp = (n2w (MAX cplan.cp_initial_fmp
-    (unit_alloca_budget unit.cu_context +
-     32 * ctx_dload_count unit.cu_context)) : bytes32)` >>
   `vs0 = opt_entry_state_own prog prog' cplan es /\ txp = tx with code := vs0.vs_code` by
     simp[Abbr `vs0`, Abbr `txp`] >>
   pop_assum strip_assume_tac >>
-  qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `cplan`, `prog`, `prog'`,
-               `es`, `fmp`] mp_tac raw_fmp_choice_own >>
-  impl_tac >- simp[Abbr `fmp`] >>
+  mp_tac (Q.INST [`tops` |-> `tops`, `rpolicy` |-> `rpolicy`,
+    `unit` |-> `unit`, `out` |-> `out`, `cplan` |-> `cplan`, `prog` |-> `prog`,
+    `prog'` |-> `prog'`, `es` |-> `es`] raw_fmp_choice_own_room) >>
+  impl_tac >- asm_rewrite_tac[] >>
   qpat_assum `vs0 = opt_entry_state_own prog prog' cplan es`
-    (fn eq => disch_then (strip_assume_tac o REWRITE_RULE [GSYM eq])) >>
+    (fn eq => disch_then (qx_choose_then `fmp`
+      (strip_assume_tac o REWRITE_RULE [GSYM eq]))) >>
+  `w2n vs0.vs_initial_fmp <= w2n fmp` by
+    fs[o1PassContractTheory.fmp_variant_room_def] >>
   `call_state_rel tops (assemble prog') am tx es /\
    vyper_call_staging fin policy tops (assemble prog') am tx ret es` by fs[] >>
   pop_assum strip_assume_tac >>

@@ -219,8 +219,9 @@ Proof
      >- (drule_all ld_vars_bump_operands_equal >> simp[]) >>
      gvs[MEM] >>
      qpat_x_assum `step_inst_base inst f.lf_tgt = OK ts` mp_tac >>
-     simp[Once step_inst_base_def, AllCaseEqs()] >>
-     strip_tac >> gvs[eval_operands_def]) >>
+     pure_once_rewrite_tac[step_inst_base_def] >>
+     simp[opcode_case_def, AllCaseEqs()] >>
+     strip_tac >> gvs[eval_operands_def, eval_operand_def]) >>
   `f.lf_src.vs_initial_fmp = f.lf_tgt.vs_initial_fmp` by
     metis_tac[ld_nonghost_initial_fmp] >>
   drule_all ld_residual_scalar_vars >> strip_tac >>
@@ -239,16 +240,7 @@ Proof
      `step_inst_base inst f.lf_tgt = OK ts`] >>
   pure_once_rewrite_tac[step_inst_base_def] >>
   asm_rewrite_tac[opcode_case_def] >>
-  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  FIRST [
-    (irule ld_memory_update_var >> simp[]),
-    (irule ld_nonghost_update_var >> simp[]),
-    simp[ld_erase_set_prov, step_prov_def, out_prov_def, update_var_def]] >>
-  FIRST [
-    (qmatch_goalsub_abbrev_tac `ld_memory lo A tn src tgt` >>
-     `ld_memory lo A (tn with t_var := tn.t_var) src tgt` suffices_by simp[] >>
-     unabbrev_all_tac >> irule ld_memory_update_var >> simp[]),
-    (qmatch_goalsub_abbrev_tac `ld_nonghost tn src tgt` >>
-     `ld_nonghost (tn with t_var := tn.t_var) src tgt` suffices_by simp[] >>
-     unabbrev_all_tac >> irule ld_nonghost_update_var >> simp[])]
+  simp[AllCaseEqs()] >> ntac 2 strip_tac >> gvs[] >>
+  simp[ld_erase_set_prov, step_prov_def, out_prov_def, update_var_def] >>
+  gvs[ld_memory_def, ld_nonghost_def] >> first_assum ACCEPT_TAC
 QED

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Reproduce the event oracle with an isolated, pinned Python Vyper install.
+"""Reproduce the event oracle with stock and patched Python Vyper installs.
 
-The supplied environment must contain Python 3.11.11 and the dependencies in
-python-o1-oracle-constraints.txt. No HOL output is an input to this generator.
+The supplied stock environment must contain Python 3.11.11 and the dependencies
+in python-o1-oracle-constraints.txt. The shared installer provides the patched
+compiler for bytecode. No HOL output is an input to this generator.
 """
 
 import argparse
@@ -78,12 +79,17 @@ def main():
         for stem in stems:
             shutil.copyfile(base / "python-event-no-asm-opt-sources" / f"{stem}.vy",
                             sources / f"{stem}.vy")
+        patched = stage / "patched"
+        subprocess.run([
+            "sh", str(base / "python-o1-bytecode-fixtures"),
+            "--install", str(patched), "--vyper-repo", str(compiler)
+        ], check=True, env=env)
         output = stage / "oracle"
         run([
-            str(python), "-I", str(base / "python_o1_bytecode_oracle.py"),
+            str(patched / "venv/bin/python"), "-I", str(base / "python_o1_bytecode_oracle.py"),
             "--expected-commit", pin, "--expected-python", "3.11.11",
-            "--generator-uv", "preprovisioned environment (no uv invocation)",
-            "--expected-install-root", str(install_root),
+            "--generator-uv", "0.10.11",
+            "--expected-install-root", str(patched / "venv"),
             "--sources", str(sources), "--fixture-manifest", str(base / "event-fixtures.txt"),
             "--output", str(output)
         ], env=env)
@@ -111,6 +117,10 @@ def main():
         provenance["verified_compiler_sources_sha256"] = hashlib.sha256(
             json.dumps(compiler_sources, sort_keys=True).encode()).hexdigest()
         provenance["verified_compiler_source_count"] = len(compiler_sources)
+        provenance["compiler_patches"] = {
+            path.relative_to(repo).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted((base / "patches").glob("*.patch"))
+        }
         provenance["generator_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
         provenance["bytecode_generator_sha256"] = hashlib.sha256(
             (base / "python_o1_bytecode_oracle.py").read_bytes()).hexdigest()
@@ -134,7 +144,8 @@ def main():
         (output / "provenance.json").write_text(
             json.dumps(provenance, indent=2, sort_keys=True) + "\n")
         log = [f"VYPER_PIN {pin}", "Python 3.11.11; isolated import root verified",
-               "Clean Vyper checkout and exact runtime dependency versions verified",
+               "Stock Vyper sources and dependencies verified for annotated ASTs",
+               "Bytecode built with the recorded compiler patch series",
                "Prague; OptimizationLevel.NONE; experimental codegen; no metadata"]
         for stem in stems:
             entry = provenance["fixtures"][stem]
@@ -151,7 +162,9 @@ def main():
             if args.update:
                 destination.mkdir(parents=True, exist_ok=True)
             expected = {p.name for p in generated.iterdir()}
-            if destination.exists() and {p.name for p in destination.iterdir()} - expected:
+            companions = {"README.md", "libp.vy", *(f"{stem}.vy" for stem in stems + checker_stems)}
+            allowed = expected | companions if generated == ast_dir else expected
+            if destination.exists() and {p.name for p in destination.iterdir()} - allowed:
                 raise RuntimeError(f"unexpected files in {destination}")
             for source in generated.iterdir():
                 target = destination / source.name

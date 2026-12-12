@@ -103,7 +103,7 @@ Theorem fmp_value_rooted_fuel_initial:
   MEM inst (fn_insts fn) /\
   inst.inst_opcode = INITIAL_FMP /\
   fn_is_context_entry ctx fn /\
-  inst.inst_operands = [] /\ inst.inst_outputs = [v] ==>
+  (?bound. inst.inst_operands = [Lit bound]) /\ inst.inst_outputs = [v] ==>
   fmp_value_rooted_fuel ctx sig fn (SUC fuel) v
 Proof
   strip_tac >> irule fmp_value_rooted_fuel_intro

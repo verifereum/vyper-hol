@@ -4,7 +4,7 @@ Ancestors
   gasFocusLowerDloadReturn o1SafeUpto lowerDloadEnvelopeControl contextActiveInstProps
   lowerDloadSafetyLocations lowerDloadSafetyAmbient lowerDloadSafetyRelation
   lowerDloadSafetyKernel lowerDloadOracleCallAssembly
-  o1ContractLowerDload o1PassContract opcodeClass
+  o1ContractLowerDload o1PassContract opcodeClass fmpRestoreEraseProps
   venomExecSemantics venomInst finite_map list
 Libs
   lowerDloadReturnPackageLib
@@ -69,11 +69,13 @@ Proof
   `MEM fn C.ctx_functions` by
     (drule_all ld_frame_reachable_certificate >> disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `pre_fmp_opcode inst.inst_opcode` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def,
-        pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>
+  `pre_fmp_syntax_ok fn` by
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
+     metis_tac[]) >>
   `inst.inst_opcode = RET` by
-    (drule step_inst_base_intret_opcodes >> strip_tac >> gvs[pre_fmp_opcode_def]) >>
+    (drule_all pre_fmp_syntax_ok_opcode >>
+     drule step_inst_base_intret_opcodes >> strip_tac >>
+     simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `u = t` by
     (qpat_assum `step_inst_base inst t = _` mp_tac >>
      once_rewrite_tac[step_inst_base_def] >> simp[AllCaseEqs()] >>

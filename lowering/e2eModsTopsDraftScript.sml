@@ -6,7 +6,7 @@ Ancestors
   staticAbortAsmOptCorrect codegenStaticAbort contextRawReachable contextStaticAbortRel
   e2eModsDefs e2eDeployModsDefs compileUnit e2eComposition bodyInvSplit
   linkedCompilePhases linkedCallPremises runtimeUnitShapeMods ctorDeployShapeMods
-  linkedCallStorage linkedDeployEntry linkedFrameGas linkedRawUnitShape linkedCallEntry
+  linkedCallStorage linkedDeployEntry deployRawVariant linkedFrameGas linkedRawUnitShape linkedCallEntry
   linkedOutputLayout linkedUnitMemory lowerDloadDefs e2eProducers unitTransformDefs deployRuntimeSuffix
   linkedRuntimeLabelReadiness linkedDeployLabelReadiness sourceLabelFlow
   sourceUnitExecutionMods sourceUnitExecution vyperLoweringCorrect loweringStateRelDefs
@@ -98,29 +98,14 @@ val linked_runtime_correct_rejection_tac = fn tx_quote =>
               (ACCEPT_TAC o MATCH_MP
                 (Q.INST [`tx` |-> tx_quote] initial_account_codes_after_transfer))) >>
         conj_tac >> first_assum ACCEPT_TAC) >>
-     `!fn i s. MEM fn runtime_unit.cu_context.ctx_functions /\
-       active_inst fn i s /\ i.inst_opcode = DALLOCA ==>
-         raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-         create_blueprint_dalloca_window fn i s` by
-       (rpt gen_tac >> strip_tac >>
-        rename1 `active_inst fn i active` >>
-        mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `s` |-> `active`]
-          active_inst_dalloca_windows_with_blueprint) >>
-        impl_tac
-        >- (conj_tac
-            >- (qpat_assum `lowering_context_ok runtime_unit.cu_context`
-                  (mp_tac o SIMP_RULE (srw_ss()) [lowering_context_ok_def, EVERY_MEM]) >>
-                simp[]) >>
-            conj_tac >- qpat_assum `active_inst fn i active` ACCEPT_TAC >>
-            conj_tac >- qpat_assum `i.inst_opcode = DALLOCA` ACCEPT_TAC >>
-            gen_tac >> strip_tac >>
-            mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
-              `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-                create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
-              lower_vyper_runtime_unit_dalloca_windows_mods) >>
-            impl_tac >- simp[] >>
-            disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> simp[]) >>
-        disch_then ACCEPT_TAC) >>
+     `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
+        function_dalloca_windows
+          (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
+            create_blueprint_dalloca_chunk chunk k) fn` by
+       (mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+          `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
+            create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+          lower_vyper_runtime_unit_dalloca_windows_mods) >> simp[]) >>
      mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`,
                    `vi` |-> `vi with vs_outcomes := []`]
        raw_headroom_from_dalloca_windows) >>
@@ -211,7 +196,6 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
   (assembly_target_safe rpolicy.rpol_target prog') ⇒
   (runtime_bc = assemble prog') ⇒
   (assemble prog' ≠ []) ⇒
-  (cplan.cp_initial_fmp < 2 ** 254) ⇒
   (w2n vs.vs_initial_fmp ≤ w2n fmp) ⇒
   (w2n fmp < 2 ** 254) ⇒
   (unit_alloca_budget runtime_unit.cu_context +
@@ -219,9 +203,6 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
   (o1_initial_state_ok vs) ⇒
   (vs.vs_fmp = vs.vs_initial_fmp) ⇒
   (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
-  (∀eom.
-         max_live_eom runtime_out.po_unit.cu_context = SOME eom ⇒
-         eom ≤ w2n vs.vs_initial_fmp) ⇒
   (call_state_rel_mods mods exps (assemble prog') am tx es) ⇒
   (code_layout_valid vs) ⇒
   (initial_venom_state_rel_mods mods am tx vs) ⇒
@@ -561,26 +542,25 @@ Proof
     (qspecl_then [`fin`, `rpolicy`, `runtime_out.po_unit`, `prog`, `prog'`]
        mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
      asm_rewrite_tac[]) >>
-  `cplan.cp_initial_fmp < 2 ** 254` by
-    (fs[generate_context_plan_def] >>
-     drule generate_context_plan_with_headroom >> simp[]) >>
   `?fmp:bytes32.
-    w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) /\
     w2n fmp < 2 ** 254 /\
     unit_alloca_budget runtime_unit.cu_context +
       32 * ctx_dload_count runtime_unit.cu_context <= w2n fmp` by
-    (irule call_raw_fmp_exists_mods >> asm_rewrite_tac[]) >>
+    (irule generated_context_raw_fmp >> conj_tac
+     >- (drule lowering_context_ok_static_headroom >>
+         simp[ctx_dload_count_def, rich_listTheory.FILTER_FLAT, rich_listTheory.LENGTH_FLAT,
+              MAP_MAP_o, combinTheory.o_DEF]) >>
+     qexists_tac `cplan` >> simp[opt_entry_state_own_def, entry_venom_state_def]) >>
+  `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
   `o1_initial_state_ok (opt_entry_state_own prog prog' cplan es) /\
    (opt_entry_state_own prog prog' cplan es).vs_fmp =
      (opt_entry_state_own prog prog' cplan es).vs_initial_fmp /\
    (opt_entry_state_own prog prog' cplan es).vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     simp[opt_entry_state_own_def, entry_venom_state_def, o1_initial_state_ok_def,
          init_venom_state_def] >>
-  `!eom. max_live_eom runtime_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp` by
-    (qspecl_then [`runtime_out.po_unit.cu_context`, `cplan`,
-        `opt_entry_state_own prog prog' cplan es`]
-       mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
   `call_state_rel_mods mods exps (assemble prog') am tx es` by fs[] >>
   `code_layout_valid (opt_entry_state_own prog prog' cplan es)` by
     (qspecl_then [`fin`, `mods`, `exps`, `rpolicy`, `prog`, `prog'`,
@@ -788,12 +768,13 @@ Proof
             `start.vs_initial_fmp = vs.vs_initial_fmp` by
               (qpat_assum `start = vs \/ start = static_shadow vs`
                  (DISJ_CASES_THEN SUBST1_TAC) >> simp[static_shadow_def]) >>
+            `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context start` by
+              fs[fmp_variant_room_def] >>
             qspecl_then [`rpolicy`, `runtime_unit`, `runtime_out`, `start`,
                          `fmp`, `n`, `revert_post`]
               mp_tac e2eCorrectnessTheory.o1_pipeline_reverts_empty_from_raw >>
             impl_tac
-            >- (qpat_assum `start.vs_initial_fmp = vs.vs_initial_fmp` SUBST1_TAC >>
-                rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
                 qx_gen_tac `vi` >> strip_tac >>
                 qpat_assum `!start vi. (start = _ \/ _) /\ raw_variant _ vi start ==> _`
                   (qspecl_then [`start`, `vi`] mp_tac) >>
@@ -940,25 +921,14 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_marked_headroom]:
      qpat_assum `machine_well_typed am`
        (ACCEPT_TAC o MATCH_MP
          (Q.INST [`tx` |-> `selected`] initial_account_codes_after_transfer))) >>
-  `!fn i s. MEM fn runtime_unit.cu_context.ctx_functions /\
-    active_inst fn i s /\ i.inst_opcode = DALLOCA ==>
-      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s` by
-    (rpt gen_tac >> strip_tac >>
-     mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `s` |-> `s`]
-       active_inst_dalloca_windows_with_blueprint) >>
-     impl_tac
-     >- (conj_tac >- fs[lowering_context_ok_def, EVERY_MEM] >>
-         conj_tac >- first_assum ACCEPT_TAC >>
-         conj_tac >- first_assum ACCEPT_TAC >>
-         rpt strip_tac >>
-         mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
-             `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-               create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
-           lower_vyper_runtime_unit_dalloca_windows_mods) >>
-         impl_tac >- simp[] >>
-         disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> simp[]) >>
-     DISCH_THEN ACCEPT_TAC) >>
+  `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
+     function_dalloca_windows
+       (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
+         create_blueprint_dalloca_chunk chunk k) fn` by
+    (mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+       `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
+         create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+       lower_vyper_runtime_unit_dalloca_windows_mods) >> simp[]) >>
   mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`, `vi` |-> `vi`]
     raw_headroom_from_dalloca_windows) >>
   fs[initial_venom_state_rel_mods_def]
@@ -1011,6 +981,8 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_focus_replay]:
                     vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) =
          markf gs ++ extra` by
     (qunabbrev_tac `project_site` >> suspend "linked_runtime_raw_focus") >>
+  `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context vs` by
+    fs[Abbr `vs`] >>
   mp_tac (Q.INST [`unit` |-> `runtime_unit`, `out` |-> `runtime_out`,
     `vs0` |-> `vs`, `cpl` |-> `cplan`, `es0` |-> `es`,
     `nm` |-> `"__entry"`, `entryfn` |-> `entry_fn`, `lbl` |-> `"__entry"`,
@@ -1695,10 +1667,12 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
           vs_alloca_next := imm_len_mods mods)) ⇒
   (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
   (tx with code := vs.vs_code = tx) ⇒
-  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
+  (fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es)) ⇒
   (w2n fmp < 2 ** 254) ⇒
   (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
        32 * ctx_dload_count deploy_unit.cu_context ≤ w2n fmp) ⇒
+  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
   (imm_len_mods mods < dimword (:256)) ⇒
   (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
   (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
@@ -1755,9 +1729,7 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
   (vs.vs_alloca_next = imm_len_mods mods) ⇒
   (vs.vs_outcomes = os) ⇒
   (vs.vs_gas_readings = gas_readings es) ⇒
-  (∀eom.
-          max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
-          eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs) ⇒
   (fin = K SOME ⇒
         initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
           (shadow_head es)) ⇒
@@ -2180,12 +2152,15 @@ Proof
          `prog'`, `cplan`, `es`] mp_tac deploy_own_txp_identity_mods >>
      simp[Abbr `vs`]) >>
   `?fmp:bytes32.
-    w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) /\
     w2n fmp < 2 ** 254 /\
     imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
       32 * ctx_dload_count deploy_unit.cu_context <= w2n fmp` by
-    (irule deploy_raw_fmp_exists_mods >> asm_rewrite_tac[] >>
+    (irule deploy_raw_fmp_exists_mods_room >> asm_rewrite_tac[] >>
      qexistsl [`exps`, `rpolicy`, `runtime_bc`] >> asm_rewrite_tac[]) >>
+  `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
   `imm_len_mods mods < dimword (:256)` by
     (qpat_assum `imm_len_mods mods + _ + _ <= _` mp_tac >>
      qpat_assum `w2n fmp < 2 ** 254` mp_tac >>
@@ -2215,10 +2190,9 @@ Proof
    vs.vs_outcomes = MAP SND (call_trace es) /\ vs.vs_gas_readings = gas_readings es` by
     simp[Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def,
          init_venom_state_def, o1_initial_state_ok_def] >>
-  `!eom. max_live_eom deploy_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n vs.vs_initial_fmp` by
-    (qspecl_then [`deploy_out.po_unit.cu_context`, `cplan`, `vs`]
-      mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
+  `fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs` by
+    (qpat_assum `fmp_variant_room (SOME fmp) _ (opt_entry_state_own _ _ _ _)` mp_tac >>
+     simp[NoAsms, fmp_variant_room_def, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def]) >>
   `fin = K SOME ==> initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
         (shadow_head es)` by linked_deploy_identity_entry_tac ``es:execution_state`` >>
   `!fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
@@ -5995,12 +5969,13 @@ val linked_ctor_error_resolution_tac =
      POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
      rpt gen_tac >> Cases_on `err` >>
      rename1 `custom_error_resolved mods (CustomError key pos kw)` >> PairCases_on `key` >>
-     strip_tac >> qpat_x_assum `custom_error_resolved mods _` mp_tac >>
+     strip_tac >> reverse (Cases_on `pos`) >- fs[custom_error_resolved_def] >>
+     qpat_x_assum `custom_error_resolved mods _` mp_tac >>
      simp[custom_error_resolved_def] >>
      Cases_on `ALOOKUP mods key0` >> simp[] >> rename1 `ALOOKUP mods key0 = SOME decls` >>
      Cases_on `lookup_custom_error_args_in key1 decls` >> simp[] >>
      rename1 `lookup_custom_error_args_in key1 decls = SOME params` >>
-     Cases_on `order_custom_error_args params (CustomError (key0,key1) pos kw)` >> simp[] >>
+     Cases_on `order_custom_error_args params (CustomError (key0,key1) [] kw)` >> simp[] >>
      rename1 `order_custom_error_args params _ = SOME ordered` >> strip_tac >>
      `MAP expr_type (MAP (subst_consts_expr_mods (consts_env_mods mods)) ordered) =
       MAP expr_type ordered` by
@@ -6009,14 +5984,15 @@ val linked_ctor_error_resolution_tac =
         disch_then (mp_tac o MATCH_MP sortingTheory.PERM_MEM_EQ) >> strip_tac >>
         qpat_assum `!env e. _ ==> expr_type (subst_consts_expr_mods _ _) = _` irule >>
         qexists_tac `env` >> simp[] >> irule exprSimSourceTheory.well_typed_exprs_member >>
-        qexists_tac `custom_error_exprs (CustomError (key0,key1) pos kw)` >>
+        qexists_tac `custom_error_exprs (CustomError (key0,key1) [] kw)` >>
         fs[vyperTypeSystemTheory.well_typed_custom_error_def]) >>
      `order_custom_error_args params
-       (subst_consts_error_mods (consts_env_mods mods) (CustomError (key0,key1) pos kw)) =
+       (subst_consts_error_mods (consts_env_mods mods) (CustomError (key0,key1) [] kw)) =
        SOME (MAP (subst_consts_expr_mods (consts_env_mods mods)) ordered)` by
        simp[linkedConstAnnotationsTheory.ordered_error_args_subst] >>
      pop_assum (mp_tac o REWRITE_RULE [constSubstModsTheory.subst_consts_error_mods_def]) >>
-     simp[constSubstModsTheory.subst_consts_error_mods_def, custom_error_resolved_def]);
+     simp[constSubstModsTheory.subst_consts_error_mods_def,
+          constSubstModsTheory.subst_consts_expr_mods_def, custom_error_resolved_def]);
 
 val linked_ctor_custom_errors_tac =
   `(!env ret s out.
@@ -8217,38 +8193,18 @@ val linked_ctor_registered_control_tac =
      simp[loweringPostsTheory.ret_pc_ok_def,loweringPostsTheory.return_buf_frame_def,
           bodySimFullTheory.return_buf_sep_def];
 
-(* Classify active dynamic allocations in every function of the linked unit. *)
 val linked_ctor_dalloca_windows_tac =
-  `!callee bb. MEM callee deploy_unit.cu_context.ctx_functions /\ MEM bb callee.fn_blocks ==>
-      dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
-        create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k)
-        bb.bb_instructions` by
+  `!callee. MEM callee deploy_unit.cu_context.ctx_functions ==>
+     function_dalloca_windows
+       (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
+         create_blueprint_dalloca_chunk chunk k) callee` by
     (qpat_assum `lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME deploy_unit` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
      drule_at (Pat `lower_vyper_deploy_unit_mods _ _ _ _ = _`)
        (Q.INST [`window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
            create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
          linkedDeployDallocaWindowsTheory.lower_vyper_deploy_unit_dalloca_windows_mods) >>
-     simp[]) >>
-  `!callee. MEM callee deploy_unit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels callee)` by
-    (qpat_assum `lowering_context_ok deploy_unit.cu_context`
-       (mp_tac o CONJUNCT1 o MATCH_MP vyperCompilerTheory.lowering_context_ok_bridge) >>
-     POP_ASSUM_LIST (K ALL_TAC) >> simp[EVERY_MEM]) >>
-  `!callee i s. MEM callee deploy_unit.cu_context.ctx_functions /\
-     active_inst callee i s /\ i.inst_opcode = DALLOCA ==>
-     raw_call_dalloca_window callee i s \/ create_copy_dalloca_window callee i s \/
-     create_blueprint_dalloca_window callee i s` by
-    (map_every qx_gen_tac [`callee`,`i`,`s`] >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     match_mp_tac runtimePeakMemoryCodeTheory.active_inst_dalloca_windows_with_blueprint >>
-     `ALL_DISTINCT (fn_labels callee)` by
-       (qpat_assum `!f. MEM f deploy_unit.cu_context.ctx_functions ==> ALL_DISTINCT _`
-         (drule_then ACCEPT_TAC)) >>
-     `!bb. MEM bb callee.fn_blocks ==> dalloca_windows
-       (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
-         create_blueprint_dalloca_chunk chunk k) bb.bb_instructions` by
-       (qpat_assum `!f bb. MEM f deploy_unit.cu_context.ctx_functions /\ _ ==> _`
-         (qspec_then `callee` mp_tac) >> simp[]) >>
-     rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC);
+     simp[]);
 
 val linked_ctor_raw_headroom_tac =
   `!vi. account_code_lengths_ok vi.vs_accounts /\ ~vi.vs_halted /\
@@ -8417,7 +8373,8 @@ val linked_registered_body_source_witness_tac =
     rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC,
       qpat_assum `contract_namespaces_ok T mods`
         (ACCEPT_TAC o cj 2 o PURE_REWRITE_RULE [contract_namespaces_ok_def]),
-      qpat_assum `type_stmts env NoneT raw_body = SOME raw_env'` (fn th => simp[NoAsms,th])]) >>
+      qpat_assum `type_stmts env NoneT raw_body = SOME raw_env'` (fn th => simp[NoAsms,th]),
+      simp[NoAsms]]) >>
   qpat_assum `check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art`
     (mp_then (Pat `check_contract _ _ _ _ = _`) mp_tac
       constSubstModsCorrectTheory.const_subst_blueprint_literal_offset_mods) >>
@@ -10974,10 +10931,12 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
   (off < dimword (:256)) ⇒
   (cplan.cp_initial_fmp < 2 ** 254) ⇒
   (assemble prog' ≠ []) ⇒
-  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
+  (fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es)) ⇒
   (w2n fmp < 2 ** 254) ⇒
   (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
        32 * ctx_dload_count deploy_unit.cu_context ≤ w2n fmp) ⇒
+  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
   (imm_len_mods mods < dimword (:256)) ⇒
   (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
   (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
@@ -10993,7 +10952,7 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
          EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions ∧
          fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context ∧
          dead_wf D ∧ vs.vs_initial_fmp = n2w cplan.cp_initial_fmp ∧
-         w2n vs.vs_initial_fmp ≤ w2n fmp ∧
+         fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs ∧
          (∀vs_in.
             raw_variant fmp vs_in vs ⇒
             raw_unit_memory_ok deploy_unit.cu_context vs_in ∧
@@ -11065,9 +11024,7 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
   (w2n vs.vs_initial_fmp ≤ w2n fmp) ⇒
   (vs.vs_outcomes = MAP SND (call_trace eg)) ⇒
   (vs.vs_gas_readings = gas_readings eg) ⇒
-  (∀eom.
-         max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
-         eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs) ⇒
   (Abbrev
          (D =
           <|d_stor := K (K 𝕌(:256 word # num));
@@ -11430,12 +11387,15 @@ Proof
        mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
      asm_rewrite_tac[]) >>
   `?fmp:bytes32.
-    w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) /\
     w2n fmp < 2 ** 254 /\
     imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
       32 * ctx_dload_count deploy_unit.cu_context <= w2n fmp` by
-    (irule deploy_raw_fmp_exists_mods >> asm_rewrite_tac[] >>
+    (irule deploy_raw_fmp_exists_mods_room >> asm_rewrite_tac[] >>
      qexistsl [`exps`, `rpolicy`, `runtime_bc`] >> asm_rewrite_tac[]) >>
+  `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
   `imm_len_mods mods < dimword (:256)` by
     (qpat_assum `imm_len_mods mods + _ + _ <= _` mp_tac >>
      qpat_assum `w2n fmp < 2 ** 254` mp_tac >>
@@ -11513,10 +11473,9 @@ Proof
        qpat_assum `~ctxt.msgParams.static` (fn hstatic =>
          simp[NoAsms, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def,
               init_venom_state_def, o1_initial_state_ok_def, hctx, hstatic]))) >>
-  `!eom. max_live_eom deploy_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n vs.vs_initial_fmp` by
-    (qspecl_then [`deploy_out.po_unit.cu_context`, `cplan`, `vs`]
-      mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
+  `fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs` by
+    (qpat_assum `fmp_variant_room (SOME fmp) _ (opt_entry_state_own _ _ _ _)` mp_tac >>
+     simp[NoAsms, fmp_variant_room_def, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def]) >>
   `o1_lowered_inv deploy_out.po_unit.cu_context vs /\
     code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context /\
     venom_run_bounded fuel' M deploy_out.po_unit.cu_context vs /\
@@ -12264,9 +12223,6 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
      asm "linked_accepted_gas_create_size" ACCEPT_TAC) >>
   `fmp_free_ctx deploy_unit.cu_context` by
     (irule source_fmp_free >> conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-  `fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs` by
-    (PURE_REWRITE_TAC [fmp_variant_room_def] >>
-     conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
   `!vi. raw_variant fmp vi vs ==>
       o1_pre_walk_inv D deploy_unit.cu_context vi /\
       mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -12584,22 +12540,24 @@ Proof
     (fs[generate_context_plan_def] >>
      drule generate_context_plan_with_headroom >> simp[]) >>
   `?fmp:bytes32.
-    w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) /\
     w2n fmp < 2 ** 254 /\
     unit_alloca_budget runtime_unit.cu_context +
       32 * ctx_dload_count runtime_unit.cu_context <= w2n fmp` by
-    (irule call_raw_fmp_exists_mods >> asm_rewrite_tac[]) >>
+    (irule generated_context_raw_fmp >> conj_tac
+     >- (drule lowering_context_ok_static_headroom >>
+         simp[ctx_dload_count_def, rich_listTheory.FILTER_FLAT, rich_listTheory.LENGTH_FLAT,
+              MAP_MAP_o, combinTheory.o_DEF]) >>
+     qexists_tac `cplan` >> simp[opt_entry_state_own_def, entry_venom_state_def]) >>
+  `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
   `o1_initial_state_ok (opt_entry_state_own prog prog' cplan es) /\
    (opt_entry_state_own prog prog' cplan es).vs_fmp =
      (opt_entry_state_own prog prog' cplan es).vs_initial_fmp /\
    (opt_entry_state_own prog prog' cplan es).vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     simp[opt_entry_state_own_def, entry_venom_state_def, o1_initial_state_ok_def,
          init_venom_state_def] >>
-  `!eom. max_live_eom runtime_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp` by
-    (qspecl_then [`runtime_out.po_unit.cu_context`, `cplan`,
-        `opt_entry_state_own prog prog' cplan es`]
-       mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
   `call_state_rel_mods mods exps (assemble prog') am tx es` by fs[] >>
   `code_layout_valid (opt_entry_state_own prog prog' cplan es)` by
     (qspecl_then [`fin`, `mods`, `exps`, `rpolicy`, `prog`, `prog'`,
@@ -12720,10 +12678,9 @@ Proof
   `LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
     (mp_tac (Q.INST [`vs` |-> `vs`, `prefix` |-> `assemble prog'`]
        e2eCorrectnessTheory.data_section_length_bound) >> asm_rewrite_tac[]) >>
-  `!eom. max_live_eom runtime_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n vs.vs_initial_fmp` by
-    (qspecl_then [`runtime_out.po_unit.cu_context`, `cplan`, `vs`]
-      mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
+  `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context vs` by
+    (qpat_assum `fmp_variant_room (SOME fmp) _ (opt_entry_state_own _ _ _ _)` mp_tac >>
+     simp[NoAsms, fmp_variant_room_def, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def]) >>
   `o1_lowered_inv runtime_out.po_unit.cu_context vs /\
     code_end_offset_ok (raw_reachable vs) runtime_out.po_unit.cu_context /\
     venom_run_bounded fuel' M runtime_out.po_unit.cu_context vs /\
@@ -12897,9 +12854,6 @@ Resume vyper_call_gas_sufficient_mods[linked_runtime_gas_bound]:
   conj_tac
   >- (`fmp_free_ctx runtime_unit.cu_context` by
         (irule source_fmp_free >> conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-      `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context vs` by
-        (PURE_REWRITE_TAC [fmp_variant_room_def] >>
-         conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
       mp_tac (Q.INST [`mods` |-> `mods`, `exps` |-> `exps`, `am` |-> `am`,
         `tx` |-> `tx`, `rpolicy` |-> `rpolicy`, `unit` |-> `runtime_unit`,
         `out` |-> `runtime_out`, `vs` |-> `vs`, `D` |-> `D`, `fmp` |-> `fmp`]
@@ -12986,29 +12940,14 @@ val linked_runtime_gas_rejection_entry_tac =
               (ACCEPT_TAC o MATCH_MP
                 (Q.INST [`tx` |-> `tx`] initial_account_codes_after_transfer))) >>
         conj_tac >> first_assum ACCEPT_TAC) >>
-     `!fn i s. MEM fn runtime_unit.cu_context.ctx_functions /\
-       active_inst fn i s /\ i.inst_opcode = DALLOCA ==>
-         raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-         create_blueprint_dalloca_window fn i s` by
-       (rpt gen_tac >> strip_tac >>
-        rename1 `active_inst fn i active` >>
-        mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `s` |-> `active`]
-          active_inst_dalloca_windows_with_blueprint) >>
-        impl_tac
-        >- (conj_tac
-            >- (qpat_assum `lowering_context_ok runtime_unit.cu_context`
-                  (mp_tac o SIMP_RULE (srw_ss()) [lowering_context_ok_def, EVERY_MEM]) >>
-                simp[]) >>
-            conj_tac >- qpat_assum `active_inst fn i active` ACCEPT_TAC >>
-            conj_tac >- qpat_assum `i.inst_opcode = DALLOCA` ACCEPT_TAC >>
-            gen_tac >> strip_tac >>
-            mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
-              `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-                create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
-              lower_vyper_runtime_unit_dalloca_windows_mods) >>
-            impl_tac >- simp[] >>
-            disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> simp[]) >>
-        disch_then ACCEPT_TAC) >>
+     `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
+        function_dalloca_windows
+          (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
+            create_blueprint_dalloca_chunk chunk k) fn` by
+       (mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+          `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
+            create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+          lower_vyper_runtime_unit_dalloca_windows_mods) >> simp[]) >>
      mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`,
                    `vi` |-> `vi with vs_outcomes := []`]
        raw_headroom_from_dalloca_windows) >>
@@ -13137,29 +13076,14 @@ val linked_runtime_gas_dalloca_headroom_tac =
      qpat_assum `machine_well_typed am`
        (ACCEPT_TAC o MATCH_MP
          (Q.INST [`tx` |-> `td`] initial_account_codes_after_transfer))) >>
-  `!fn i s. MEM fn runtime_unit.cu_context.ctx_functions /\
-    active_inst fn i s /\ i.inst_opcode = DALLOCA ==>
-      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s` by
-    (rpt gen_tac >> strip_tac >>
-     rename1 `active_inst fn i active` >>
-     mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `s` |-> `active`]
-       active_inst_dalloca_windows_with_blueprint) >>
-     impl_tac
-     >- (conj_tac
-         >- (qpat_assum `lowering_context_ok runtime_unit.cu_context`
-               (mp_tac o SIMP_RULE (srw_ss()) [lowering_context_ok_def, EVERY_MEM]) >>
-             simp[]) >>
-         conj_tac >- qpat_assum `active_inst fn i active` ACCEPT_TAC >>
-         conj_tac >- qpat_assum `i.inst_opcode = DALLOCA` ACCEPT_TAC >>
-         gen_tac >> strip_tac >>
-         mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
-           `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-             create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
-           lower_vyper_runtime_unit_dalloca_windows_mods) >>
-         impl_tac >- simp[] >>
-         disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> simp[]) >>
-     disch_then ACCEPT_TAC) >>
+  `!fn. MEM fn runtime_unit.cu_context.ctx_functions ==>
+     function_dalloca_windows
+       (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k \/
+         create_blueprint_dalloca_chunk chunk k) fn` by
+    (mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
+       `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
+         create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+       lower_vyper_runtime_unit_dalloca_windows_mods) >> simp[]) >>
   mp_tac (Q.INST [`ctx` |-> `runtime_unit.cu_context`, `vi` |-> `vi`]
     raw_headroom_from_dalloca_windows) >>
   disch_then match_mp_tac >>

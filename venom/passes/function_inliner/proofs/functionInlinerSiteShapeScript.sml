@@ -624,6 +624,16 @@ Proof
   simp[inliner_call_path_def] >> metis_tac[TC_CASES2_E]
 QED
 
+Theorem raw_prefix_no_setfmp:
+  raw_reachable vs C fn i s /\ ctx_wf C /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions ==> i.inst_opcode <> SETFMP
+Proof
+  strip_tac >> `MEM fn (reachable_ctx C).ctx_functions` by
+    metis_tac[raw_prefix_in_reachable_ctx] >>
+  drule raw_reachable_members >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem reachable_ctx_wf_of_ctx_wf:
   ctx_wf C ==> ctx_wf (reachable_ctx C)
 Proof
@@ -1127,6 +1137,22 @@ Theorem inline_one_site_opcode_origin:
   (?src. MEM src (fn_insts callee) /\ src.inst_opcode = inst.inst_opcode)
 Proof
   metis_tac[inline_one_site_nonsynth_origin]
+QED
+
+Theorem inline_at_site_reachable_no_setfmp:
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions ==>
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  drule_all (SIMP_RULE bool_ss [EVERY_MEM] inline_at_site_reachable_origin) >>
+  strip_tac >- metis_tac[] >>
+  `i.inst_opcode <> ASSIGN /\ i.inst_opcode <> JMP /\ i.inst_opcode <> PHI` by simp[] >>
+  drule_all inline_one_site_opcode_origin >> metis_tac[]
 QED
 
 Theorem inline_one_site_return_signature:
@@ -2991,7 +3017,10 @@ Proof
       `~is_label_operand (EL k' (FILTER (\op. ~is_label_op op)
          (TAKE (LENGTH i.inst_operands - 1) i.inst_operands)))` by
         (imp_res_tac EL_MEM >> fs[MEM_FILTER, inline_label_test_eq]) >>
-      fs[inst_wf_def, inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def]) >>
+      qabbrev_tac `op = EL k' (FILTER (\op. ~is_label_op op)
+        (TAKE (LENGTH i.inst_operands - 1) i.inst_operands))` >>
+      mp_tac (Q.INST [`id` |-> `0`, `v` |-> `EL k' outs`] inline_assign_syntax) >>
+      simp[mk_inst_def]) >>
   `i with <| inst_opcode := JMP; inst_operands := [Label r]; inst_outputs := [] |> =
    mk_inst i.inst_id JMP [Label r] []` by
       simp[mk_inst_def, instruction_component_equality] >>

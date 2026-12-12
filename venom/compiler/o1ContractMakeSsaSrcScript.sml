@@ -13,7 +13,8 @@ Ancestors
   list o1PassLift contextRawReachable venomInst venomWf venomFnScheduleRunner
   makeSsaDefs makeSsaCurrentProps makeSsaCurrentSim
   o1ContractMakeSsaReplay o1ContractMakeSsaSrcOpcodes makeSsaCurrentLockstep
-  o1FrameLockstep stateFrame venomState option
+  o1FrameLockstep stateFrame venomState option o1ContractMakeSsaPtrOk
+  lowerDloadPtrClosure o1LowerDloadClosure pointerConfinedDefs pred_set
 
 
 (* ===== The stage's functions ===== *)
@@ -69,25 +70,21 @@ QED
 
 Theorem make_ssa_src_stage_fmp_free:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ fmp_free_ctx C ==> fmp_free_ctx C'
+  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
+  fmp_free_ctx C ==> fmp_free_ctx C'
 Proof
-  rw[fmp_free_ctx_def, EVERY_MEM] >>
-  drule_all make_ssa_src_stage_fn >> strip_tac >>
-  first_x_assum drule >> strip_tac
+  strip_tac >> drule make_ssa_src_stage_fns >> strip_tac >>
+  simp[fmp_free_ctx_def, EVERY_EL] >> rpt strip_tac >>
+  `n < LENGTH C.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
+  drule_all make_ssa_src_stage_el >> strip_tac >>
+  `EVERY (\fn. fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn)
+    C.ctx_functions` by fs[fmp_free_ctx_def] >>
+  fs[EVERY_EL]
   >- (drule make_ssa_current_fn_metadata >> simp[fn_fmp_convention_eq_def]) >>
-  drule_all make_ssa_current_fn_kept_opcodes >> strip_tac >>
-  fs[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
-  Cases_on `kept_opcode inst.inst_opcode`
-  >- (`MEM inst.inst_opcode
-        (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn)))` by
-        (simp_tac bool_ss [MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
-      `MEM inst.inst_opcode
-        (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn')))` by
-        metis_tac[] >>
-      qpat_x_assum `MEM _ (FILTER _ (MAP _ (fn_insts fn')))` mp_tac >>
-      simp_tac bool_ss [MEM_FILTER, MEM_MAP] >> rpt strip_tac >>
-      metis_tac[]) >>
-  gvs[kept_opcode_def, pre_fmp_opcode_def]
+  irule make_ssa_current_fn_pre_fmp_syntax_ok >>
+  qexistsl_tac [`EL n C.ctx_functions`, `t`, `t'`] >>
+  fs[o1_fn_shape_def] >> metis_tac[]
 QED
 
 Theorem make_ssa_src_stage_callee_first:
@@ -318,9 +315,14 @@ Proof
     (rw[EVERY_MEM] >> drule_all make_ssa_src_stage_fn >> strip_tac >>
      drule make_ssa_current_fn_metadata >>
      fs[EVERY_MEM, fn_static_layout_eq_def]) >>
-  metis_tac[make_ssa_src_stage_fmp_free,
-            make_ssa_src_stage_callee_first, make_ssa_src_stage_headroom,
-            make_ssa_src_stage_dload_ok]
+  simp[] >> rpt conj_tac
+  >- (irule make_ssa_src_stage_fmp_free >>
+      goal_assum (drule_at Any) >> simp[] >>
+      fs[ptr_discipline_def, EVERY_MEM, fn_ptr_ok_def] >>
+      metis_tac[affine_pointer_ops_empty_roots])
+  >- (irule make_ssa_src_stage_dload_ok >> metis_tac[])
+  >- (irule make_ssa_src_stage_headroom >> metis_tac[]) >>
+  metis_tac[make_ssa_src_stage_callee_first]
 QED
 
 Theorem make_ssa_stage_src_rows:

@@ -123,6 +123,8 @@ Definition subst_consts_stmt_mods_def:
     AugAssign ty (subst_consts_btarget_mods env t) bi (subst_consts_expr_mods env e) /\
   subst_consts_stmt_mods env (Append t e) =
     Append (subst_consts_btarget_mods env t) (subst_consts_expr_mods env e) /\
+  subst_consts_stmt_mods env (Extend t e) =
+    Extend (subst_consts_btarget_mods env t) (subst_consts_expr_mods env e) /\
   subst_consts_stmt_mods env (AnnAssign id ty e) = AnnAssign id ty (subst_consts_expr_mods env e) /\
   subst_consts_stmts_mods env [] = [] /\
   subst_consts_stmts_mods env (s::ss) =

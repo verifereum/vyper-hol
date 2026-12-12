@@ -408,6 +408,22 @@ Proof
   rpt strip_tac >> irule outcomes_free_acc >> simp[]
 QED
 
+Theorem every_state_insts_lower_mapping_key[local]:
+  (!st. EVERY P (state_insts st) ==>
+    EVERY P (state_insts (SND (lower_value cfn cenv (expr_type e) e st)))) /\
+  (!v st. EVERY P (state_insts st) ==>
+    EVERY P (state_insts (SND (compile_keccak256_key v F st)))) ==>
+  !st. EVERY P (state_insts st) ==>
+    EVERY P (state_insts (SND (lower_mapping_key cfn cenv kt e st)))
+Proof
+  strip_tac >>
+  `!op. compile_bytestring_hash op = compile_keccak256_key op F` by
+    simp[compile_bytestring_hash_def, compile_keccak256_key_def] >>
+  simp[lower_mapping_key_def] >> IF_CASES_TAC >> simp[] >>
+  Cases_on `bytestring_literal_hash e` >>
+  simp[every_state_insts_bind, every_state_insts_return]
+QED
+
 Theorem every_state_insts_subscript:
   (!ety st. EVERY P (state_insts st) ==>
     EVERY P (state_insts (SND (lower_value cfn cenv ety idx_e st)))) /\
@@ -430,14 +446,14 @@ Proof
   strip_tac >> simp[compile_subscript_def] >>
   ho_match_mp_tac every_state_insts_bind >> conj_tac >- simp[] >>
   gen_tac >> ho_match_mp_tac every_state_insts_bind >> conj_tac
-  >- (rw[] >> gvs[every_state_insts_return]) >>
+  >- (IF_CASES_TAC >> simp[every_state_insts_return]) >>
   gen_tac >> reverse (Cases_on `place_type cenv base_e`) >> simp[]
   >- (rename1 `ValPT bty` >> Cases_on `bty` >> simp[] >>
       rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
         gen_tac, CHANGED_TAC (simp[every_state_insts_return])])) >>
-  rpt (FIRST [IF_CASES_TAC >> gvs[],
-    ho_match_mp_tac every_state_insts_bind >> conj_tac,
-    gen_tac, CHANGED_TAC (simp[every_state_insts_return])])
+  ho_match_mp_tac every_state_insts_bind >> conj_tac
+  >- (gen_tac >> strip_tac >> irule every_state_insts_lower_mapping_key >> simp[]) >>
+  gen_tac >> simp[every_state_insts_bind, every_state_insts_return]
 QED
 
 Theorem every_state_insts_get_target_ptr:
@@ -458,23 +474,31 @@ Theorem every_state_insts_get_target_ptr:
     EVERY P (state_insts (SND (compile_get_target_ptr cfn cenv target st)))
 Proof
   strip_tac >>
-  `( !e:expr. T) /\ (!target. ~supported_target_exists R target /\
-     ~supported_target_exists root2 target ==> !st. EVERY P (state_insts st) ==>
-     EVERY P (state_insts (SND (compile_get_target_ptr cfn cenv target st))))`
-    suffices_by simp[] >>
-  ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
-  simp[supported_expr_exists_def, compile_get_target_ptr_def] >> rpt conj_tac >> rpt gen_tac
-  >- (rpt CASE_TAC >> simp[every_state_insts_return])
-  >- (rpt CASE_TAC >> simp[every_state_insts_return])
-  >- (ntac 2 strip_tac >> ho_match_mp_tac every_state_insts_bind >> conj_tac >- simp[] >>
-      gen_tac >> Cases_on `SND (SND result)` >> simp[] >>
-      rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
-        gen_tac, CHANGED_TAC (simp[every_state_insts_return, every_state_insts_bind]),
-        CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[])]) >>
-      rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
-        gen_tac, CHANGED_TAC (simp[every_state_insts_return])])) >>
-  strip_tac >> gen_tac >> strip_tac >> gvs[] >> ho_match_mp_tac every_state_insts_bind >> conj_tac >- simp[] >>
-  gen_tac >> simp[every_state_insts_bind, every_state_insts_return]
+  `(!e:expr. T) /\
+   (!target. ~supported_target_exists R target /\ ~supported_target_exists root2 target ==>
+     !st. EVERY P (state_insts st) ==>
+     EVERY P (state_insts (SND (compile_target_reference cfn cenv target st))))` by
+    (ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
+     simp[supported_expr_exists_def, compile_target_reference_def] >>
+     rpt conj_tac >> rpt gen_tac
+     >- (rpt CASE_TAC >> simp[every_state_insts_return])
+     >- (rpt CASE_TAC >> simp[every_state_insts_return])
+     >- (ntac 2 strip_tac >>
+         `!ty st. EVERY P (state_insts st) ==>
+           EVERY P (state_insts (SND (lower_value cfn cenv ty e st)))` by metis_tac[] >>
+         `!kt st. EVERY P (state_insts st) ==>
+           EVERY P (state_insts (SND (lower_mapping_key cfn cenv kt e st)))` by
+           (rpt strip_tac >> irule every_state_insts_lower_mapping_key >> simp[]) >>
+         ho_match_mp_tac every_state_insts_bind >> conj_tac >- simp[] >>
+         Cases >> simp[pairTheory.UNCURRY] >> rename1 `SND (SND result)` >>
+         Cases_on `SND (SND result)` >> simp[] >>
+         rpt (FIRST [CHANGED_TAC (simp[every_state_insts_bind, every_state_insts_return,
+             compile_tuple_subscript_def]),
+           CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[])])) >>
+     strip_tac >> gen_tac >> strip_tac >>
+     ho_match_mp_tac every_state_insts_bind >> conj_tac >- simp[] >>
+     Cases >> simp[pairTheory.UNCURRY, every_state_insts_bind, every_state_insts_return]) >>
+  simp[compile_get_target_ptr_def, every_state_insts_bind, every_state_insts_return]
 QED
 
 Theorem outcomes_free_mapping_subscript:

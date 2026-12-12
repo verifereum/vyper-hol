@@ -20,7 +20,7 @@ Theorem ptr_write_max_size_not_pointer:
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[mem_write_ops_def]) >>
   qpat_x_assum `fn_ptr_ok P fn` kall_tac >>
   Cases_on `inst.inst_opcode` >>
   gvs[mem_write_ops_def, AllCaseEqs()] >>
@@ -52,7 +52,7 @@ Theorem ptr_mstore_value_not_pointer:
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `fn_ptr_ok P fn` kall_tac >>
   rpt strip_tac >>
   gvs[ptr_use_ok_def, is_pointer_preserving_op_def,

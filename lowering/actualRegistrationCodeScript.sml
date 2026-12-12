@@ -2,7 +2,8 @@
 Theory actualRegistrationCode
 Ancestors
   actualDecoderPackaging abiDecoderAppend moduleLowering moduleLoweringProps fragExec compileEnv arithmetic list
-  loweringShapeProps loweringShapeDefs loweringShapeRules vyperCompiler venomInst
+  loweringShapeProps loweringShapeDefs loweringShapeRules supportedStmtTraverse
+  supportedTraverseFalse vyperCompiler venomInst
 
 Theorem cs_appends_register_positional_args:
   !args cenv off. cs_appends (compile_register_positional_args cenv args off)
@@ -175,10 +176,19 @@ Proof
   `cenv_shape_ok st cenv` by metis_tac[cenv_static_ok_shape_ok] >>
   mp_tac compile_register_positional_args_shape >>
   simp[shape_step_def] >> disch_then drule >> simp[] >> strip_tac >>
-  drule compile_guarded_body_env_shape >> simp[] >>
-  simp[shape_step_def, shape_extends_def] >>
-  disch_then drule >> simp[] >> strip_tac >>
-  first_x_assum drule >> simp[]
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  `~supported_stmts_expr_exists (expr_shape_root_mode F) ss` by
+    (qspecl_then [`expr_shape_root_mode F`, `ss`, `expr_shape_root`] mp_tac
+       (CONJUNCT2 supported_stmt_expr_exists_disj) >>
+     simp[ETA_AX]) >>
+  rename1 `compile_register_positional_args cenv args 4 st = (ce,registered)` >>
+  `cenv_shape_mode_ok F registered ce` by
+    (fs[cenv_shape_ok_def, cenv_shape_mode_ok_def, EVERY_MEM, supported_exists_false] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.SPECL [`ce`, `nr`, `nkey`, `transient`, `view`, `ss`, `ret_type`]
+    (Q.INST [`static` |-> `F`] compile_guarded_body_env_shape_mode)) >>
+  simp[shape_mode_step_def, shape_mode_extends_def] >>
+  disch_then (qspecl_then [`registered`, `stf`] mp_tac) >> simp[]
 QED
 
 Theorem external_bodies_run_shape:

@@ -155,7 +155,8 @@ Definition inst_wf_def:
     | GETFMP => inst.inst_operands = [] ∧ LENGTH inst.inst_outputs = 1
     | SETFMP => LENGTH inst.inst_operands = 1 ∧ inst.inst_outputs = []
     | RETFMP => inst.inst_operands <> [] ∧ inst.inst_outputs = []
-    | INITIAL_FMP => inst.inst_operands = [] ∧ LENGTH inst.inst_outputs = 1
+    | INITIAL_FMP => (∃bound. inst.inst_operands = [Lit bound]) ∧
+                     LENGTH inst.inst_outputs = 1
     | BUMP => LENGTH inst.inst_operands = 2 ∧ LENGTH inst.inst_outputs = 2
     (* ---- External calls ---- *)
     | CALL => LENGTH inst.inst_operands = 7 ∧ LENGTH inst.inst_outputs = 1
@@ -301,7 +302,10 @@ Definition inst_wf_exec_def:
     | GETFMP => inst.inst_operands = [] ∧ LENGTH inst.inst_outputs = 1
     | SETFMP => LENGTH inst.inst_operands = 1 ∧ inst.inst_outputs = []
     | RETFMP => inst.inst_operands <> [] ∧ inst.inst_outputs = []
-    | INITIAL_FMP => inst.inst_operands = [] ∧ LENGTH inst.inst_outputs = 1
+    | INITIAL_FMP =>
+        LENGTH inst.inst_operands = 1 /\
+        IS_SOME (operand_lit_value (HD inst.inst_operands)) /\
+        LENGTH inst.inst_outputs = 1
     | BUMP => LENGTH inst.inst_operands = 2 ∧ LENGTH inst.inst_outputs = 2
     | CALL => LENGTH inst.inst_operands = 7 ∧ LENGTH inst.inst_outputs = 1
     | STATICCALL => LENGTH inst.inst_operands = 6 ∧ LENGTH inst.inst_outputs = 1

@@ -110,6 +110,41 @@ Proof
   strip_tac >> metis_tac[linked_tuple_targets]
 QED
 
+Theorem linked_append_target_supported[local]:
+  linked_body_data_env tops src env ==>
+  type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n))) ==>
+  (src = NONE \/ imported_base_target_refs_ok bt) /\
+  (!k ty. FLOOKUP env.bare_global_assignable k = SOME ty ==>
+          FLOOKUP env.bare_globals k = SOME ty) /\
+  target_mutable env bt /\
+  EVERY (supported_pure_expr tops) (target_indices bt) ==>
+  supported_append_target tops bt
+Proof
+  strip_tac >> strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  Cases_on `bt`
+  >~ [`supported_append_target _ (TopLevelNameTarget k)`]
+  >- (simp[supported_append_target_def] >> Cases_on `FST k = NONE`
+      >- (PairCases_on `k` >> gvs[target_mutable_def, imported_expr_refs_ok_def] >>
+          rename1 `FLOOKUP env.bare_globals (NONE,id) = NONE` >>
+          `FLOOKUP env.bare_global_assignable (NONE,id) = NONE` by
+            (Cases_on `FLOOKUP env.bare_global_assignable (NONE,id)` >> simp[] >>
+             rename1 `FLOOKUP env.bare_global_assignable (NONE,id) = SOME ty` >>
+             qpat_x_assum `!k ty. FLOOKUP env.bare_global_assignable k = SOME ty ==> _`
+               (qspecl_then [`(NONE,id)`, `ty`] mp_tac) >> simp[]) >>
+          gvs[well_typed_expr_def, linked_body_data_env_def] >>
+          qpat_x_assum `!k ty. _ ==> supported_storage_value tops k ty`
+            (qspecl_then [`(NONE,id)`, `ArrayT elem_ty (Dynamic n)`] mp_tac) >>
+          simp[] >> metis_tac[storage_value_dynamic_array]) >>
+      simp[supported_storage_dynamic_array_def]) >>
+  fs[supported_append_target_def, target_indices_def]
+QED
+
+val linked_append_target_tac =
+  qpat_assum `linked_body_data_env _ _ _`
+    (drule o MATCH_MP linked_append_target_supported) >>
+  disch_then irule >> fs[] >> metis_tac[];
+
 Theorem linked_append_supported[local]:
   (src = NONE \/ imported_stmt_refs_ok (Append bt e)) /\
   (!k ty. FLOOKUP env.bare_global_assignable k = SOME ty ==>
@@ -129,23 +164,7 @@ Proof
   qpat_x_assum `src = NONE \/ imported_stmt_refs_ok _`
     (assume_tac o REWRITE_RULE [imported_stmt_refs_ok_def]) >>
   reverse conj_tac >- metis_tac[] >>
-  `EVERY (supported_pure_expr tops) (target_indices bt)` by metis_tac[] >>
-  Cases_on `bt`
-  >~ [`supported_append_target _ (TopLevelNameTarget k)`]
-  >- (simp[supported_append_target_def] >> Cases_on `FST k = NONE`
-      >- (PairCases_on `k` >> gvs[target_mutable_def, imported_expr_refs_ok_def] >>
-          rename1 `FLOOKUP env.bare_globals (NONE,id) = NONE` >>
-          `FLOOKUP env.bare_global_assignable (NONE,id) = NONE` by
-            (Cases_on `FLOOKUP env.bare_global_assignable (NONE,id)` >> simp[] >>
-             rename1 `FLOOKUP env.bare_global_assignable (NONE,id) = SOME ty` >>
-             qpat_x_assum `!k ty. FLOOKUP env.bare_global_assignable k = SOME ty ==> _`
-               (qspecl_then [`(NONE,id)`, `ty`] mp_tac) >> simp[]) >>
-          gvs[well_typed_expr_def, linked_body_data_env_def] >>
-          qpat_x_assum `!k ty. _ ==> supported_storage_value tops k ty`
-            (qspecl_then [`(NONE,id)`, `ArrayT elem_ty (Dynamic n)`] mp_tac) >>
-          simp[] >> metis_tac[storage_value_dynamic_array]) >>
-      simp[supported_storage_dynamic_array_def]) >>
-  fs[supported_append_target_def, target_indices_def]
+  gvs[] >> linked_append_target_tac
 QED
 
 Theorem linked_augassign_supported[local]:
@@ -228,6 +247,12 @@ Proof
   >- (drule_all linked_augassign_supported >> simp[])
   >~ [`supported_stmt _ _ (Append _ _)`]
   >- (simp[supported_stmt_def] >> drule_all linked_append_supported >> simp[])
+  >~ [`supported_stmt _ _ (Extend _ _)`]
+  >- (qpat_x_assum `type_stmt _ _ (Extend _ _) = _` mp_tac >>
+      simp[Once type_stmt_def, AllCaseEqs()] >> strip_tac >>
+      gvs[supported_stmt_def, imported_stmt_refs_ok_def] >>
+      rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n)))` >>
+      linked_append_target_tac)
   >~ [`supported_stmt _ _ (Log _ _)`]
   >- (simp[supported_stmt_def] >> drule_all linked_log_supported >> simp[])
   >~ [`AnnAssign`]

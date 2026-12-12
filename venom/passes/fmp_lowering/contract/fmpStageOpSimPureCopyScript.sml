@@ -20,7 +20,7 @@ Proof
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    metis_tac[fn_static_ptr_ok_def] >>
+    (irule fmp_static_use_retained >> fs[MEM]) >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by
     (Cases_on `op` >>
      gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
@@ -31,7 +31,7 @@ Proof
      `opaque_use_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
      gvs[] >> drule_all opaque_use_ok_retpc_use >>
      gvs[retpc_use_ok_def, MEM]) >>
-  `inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >>
   simp[fmp_value_rel_def, ld_value_agree_scalar] >>
   metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
@@ -47,7 +47,7 @@ Theorem fmp_copy_assign_operand[local]:
     (~retpc_var fn out ==> fmp_value_rel sm (op_prov G op) (op_taint tn op) x y)
 Proof
   strip_tac >> Cases_on `!v. op = Var v ==> ~retpc_var fn v`
-  >- (`inst.inst_opcode <> PHI /\ MEM op inst.inst_operands` by simp[] >>
+  >- (`inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI /\ MEM op inst.inst_operands` by simp[] >>
       drule_all fmp_stage_operand >> metis_tac[]) >>
   gvs[] >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `retpc_var fn out` by
@@ -71,7 +71,7 @@ Proof
   rpt (CASE_TAC >> simp[])
 QED
 
-val post = ``
+fun post memory_post = ``
   (!v. ~MEM v inst.inst_outputs ==>
     FLOOKUP s1.vs_vars v = FLOOKUP s.vs_vars v /\
     FLOOKUP t1.vs_vars v = FLOOKUP t.vs_vars v) /\
@@ -79,8 +79,7 @@ val post = ``
     ?y. FLOOKUP t1.vs_vars v = SOME y /\
       (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
         (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-  ld_memory_agree (fmp_ld_sites sm) eom
-    (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+  ^memory_post /\
   ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
   s1.vs_returndata = t1.vs_returndata /\ ~s1.vs_halted /\ ~t1.vs_halted /\
   s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
@@ -98,6 +97,9 @@ val post = ``
   t1.vs_prev_hashes = t.vs_prev_hashes /\
   t1.vs_initial_fmp = t.vs_initial_fmp /\ t1.vs_fmp = t.vs_fmp``;
 
+val copy_post = post ``ld_memory_agree (fmp_ld_sites sm) eom
+  (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory``;
+
 Theorem fmp_copy_post[local]:
   MEM inst.inst_opcode ^copies /\ s1 = s with vs_vars := V /\
   t1 = t with vs_vars := target_vars /\
@@ -110,7 +112,7 @@ Theorem fmp_copy_post[local]:
     ?y. FLOOKUP target_vars v = SOME y /\
       (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
         (op_taint (step_taint inst s s1 tn) (Var v)) x y)) ==>
-  ^post
+  ^copy_post
 Proof
   strip_tac >>
   `step_taint inst s s1 tn = tn with t_var :=
@@ -231,7 +233,7 @@ Theorem fmp_copy_write_post[local]:
   ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   s.vs_returndata = t.vs_returndata /\ ~s.vs_halted /\ ~t.vs_halted ==>
-  ^post
+  ^copy_post
 Proof
   strip_tac >>
   `(!v. ~MEM v inst.inst_outputs ==>
@@ -248,6 +250,12 @@ Proof
   gvs[update_var_def, MEM]
 QED
 
+val stage_post = post ``?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk
+  (ts:(venom_state # num) list) floor /\
+  (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+  ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+    (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory``;
+
 Theorem fmp_stage_sim_copy:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -258,7 +266,7 @@ Theorem fmp_stage_sim_copy:
   step_inst k C inst s = r /\ terminates r ==>
   ?k' r'. step_inst k' C' inst t = r' /\
     case r of
-      OK s1 => ?t1. r' = OK t1 /\ ^post
+      OK s1 => ?t1. r' = OK t1 /\ ^stage_post
     | Halt se => dead_result_rel D r r'
     | Abort ab se => dead_result_rel D r r'
     | _ => F
@@ -267,11 +275,16 @@ Proof
   >- (drule_all fmp_copy_write_terminating >> strip_tac >>
       qpat_x_assum `r = _` SUBST_ALL_TAC >>
       drule_all fmp_copy_write_step >> strip_tac >>
+      qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
       qabbrev_tac `t1 = update_var out y t` >>
       qexistsl [`k`,`OK t1`] >> simp_tac (srw_ss()) [] >>
       conj_tac >- simp[Abbr `t1`] >>
-      irule fmp_copy_write_post >>
-      gvs[Abbr `t1`, fmp_stage_rel_def] >> metis_tac[]) >>
+      qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+      mp_tac (Q.INST [`eom` |-> `fmp_memory_ceiling eom floor`,
+                      `s1` |-> `update_var out x s`] fmp_copy_write_post) >>
+      impl_tac >- fs[Abbr `t1`] >>
+      strip_tac >> gvs[] >> qexists_tac `floor` >> simp[]) >>
   `MEM inst.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE]` by gvs[MEM] >>
   drule_all fmp_copy_idle_step >> strip_tac
   >- (qexistsl [`k`,`OK t`] >> simp[] >>
@@ -280,7 +293,7 @@ Proof
       `step_taint inst s s tn = tn` by
         (mp_tac (Q.INST [`s1` |-> `s`, `V` |-> `s.vs_vars`] fmp_copy_taint) >>
          simp[set_var_taint_def, DRESTRICT_UNIV]) >>
-      gvs[fmp_stage_rel_def]) >>
+      gvs[fmp_stage_rel_def] >> qexists_tac `floor` >> simp[]) >>
   qexistsl [`k`,`r'`] >> simp[] >>
   Cases_on `r` >> gvs[dead_result_rel_def]
 QED

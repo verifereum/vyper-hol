@@ -479,7 +479,10 @@ Proof
               compute_function_layout_fuel_in_context fuel ctx reserved fn
             else compute_function_layout_eval reserved fn`
   >- gvs[] >>
-  rpt strip_tac >> gvs[apply_context_concretize_layout_metadata_transition]
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> rpt strip_tac >>
+  gvs[apply_context_concretize_layout_def, apply_concretize_layout_def,
+      concretize_function_with_positions_def, clear_nops_function_def,
+      function_map_transform_def, fn_identity_metadata_eq_def, fn_fmp_convention_eq_def]
 QED
 
 Theorem concretize_function_eval_metadata_transition:
@@ -521,7 +524,8 @@ Proof
               compute_function_layout_fuel_in_context fuel ctx reserved fn
             else compute_function_layout_eval reserved fn`
   >- gvs[] >>
-  rpt strip_tac >> gvs[apply_context_concretize_layout_metadata_transition]
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> rpt strip_tac >>
+  gvs[apply_context_concretize_layout_metadata_transition]
 QED
 
 Theorem concretize_function_eval_sets_eom:

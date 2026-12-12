@@ -11,7 +11,8 @@
  *)
 Theory fmpStageCoverCall
 Ancestors
-  fmpStageCoverBack fmpCoverSavedOutputs
+  fmpStageCoverBack fmpCoverSavedOutputs fmpCoverInvokeIndex[qualified]
+  fmpStageBlockSimCode[qualified] fmpStageRunnerFacts[qualified]
   fnFrameBoundaryInvoke
   fmpStageOpBase fmpStageRel o1PassContract ptrDiscipline contextCodegenRel
   unitTransformDefs passSimulationDefs venomExecSemantics venomState venomInst
@@ -173,7 +174,7 @@ QED
 (* Why it holds: the source RET has nonempty, defined operands, so it
    returns IntRet; the target steps the same rinst, so the value lists
    have equal length.  The target INVOKE's outputs add [runner] only when
-   the callee publishes its fmp, which no row-3 callee does (pre_fmp_ops
+   the callee publishes its fmp, which no row-3 callee does (pre_fmp_syntax_ok
    excludes RETFMP and DRET), so the binds succeed together. *)
 Theorem fmp_stage_back_ret:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -196,16 +197,37 @@ Theorem fmp_stage_back_ret:
       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
 Proof
   strip_tac >>
+  (* Identify the saved INVOKE by its post-restore position. *)
+  `ivk'.inst_id = f.cf_inst.inst_id` by
+    (drule scfg_frame_reachable_functions >> simp[] >> strip_tac >>
+     drule ptr_owner_frame_active >> simp[] >> strip_tac >>
+     `wf_function f.cf_fn` by
+       (fs[fmp_stage_ctx_def, o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
+        metis_tac[]) >>
+     `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
+      (fmp_frame_lo fmp0 ts) lc T f.cf_fn fc' f.cf_params f.cf_prov
+      f.cf_tvar f.cf_state tc` by
+       (qhdtm_assum `fmp_stage_rel`
+          (strip_assume_tac o SRULE [fmp_stage_rel_def, fmp_saved_rel_def]) >>
+        gvs[]) >>
+     drule_all fmpCoverInvokeIndexTheory.fmp_frame_invoke_at >> strip_tac >>
+     `ALL_DISTINCT (fn_labels fc')` by
+       (qpat_assum `fmp_frame_rel _ _ _ _ _ _ T f.cf_fn fc' _ _ _ f.cf_state tc`
+          (strip_assume_tac o SIMP_RULE bool_ss [fmp_frame_rel_def, LET_THM]) >>
+        drule_all fmpStageRunnerFactsTheory.fmp_stage_lowered_shape >>
+        fs[wf_function_def]) >>
+     metis_tac[fmpStageBlockSimCodeTheory.active_inst_unique]) >>
   `ivk'.inst_outputs = f.cf_inst.inst_outputs` by
-    (irule fmp_cover_saved_outputs >> metis_tac[]) >>
+    (drule_all fmp_cover_saved_outputs >> simp[]) >>
   `s.vs_labels = t.vs_labels` by
     (fs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
   `rinst.inst_opcode <> PHI` by simp[] >>
   `!v. MEM (Var v) rinst.inst_operands ==> IS_SOME (lookup_var v s)` by
     (rpt strip_tac >> drule_all fmp_stage_src_defined >> simp[]) >>
   qpat_x_assum `step_inst k' C' rinst t = _` mp_tac >>
-  simp[Once step_inst_def, step_inst_base_def] >>
+  simp[step_inst_non_invoke, step_inst_base_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
+  (* Operand values may differ, but successful binding needs only arity. *)
   `IS_SOME (eval_operands rinst.inst_operands s)` by
     (`IS_SOME (eval_operands rinst.inst_operands t)` by simp[] >>
      fs[eval_operands_IS_SOME_EVERY, EVERY_MEM] >>
@@ -218,19 +240,12 @@ Proof
     metis_tac[eval_operands_some_length] >>
   `srcvals <> []` by (Cases_on `srcvals` >> fs[]) >>
   `LENGTH f.cf_inst.inst_outputs = LENGTH (FRONT srcvals)` by
-    (fs[bind_outputs_def] >>
-     simp[LENGTH_FRONT] >> fs[]) >>
-  `?s'. bind_outputs f.cf_inst.inst_outputs (FRONT srcvals)
-      (merge_callee_state f.cf_state s) = SOME s'` by
-    simp[bind_outputs_def] >>
-  `bind_outputs f.cf_inst.inst_outputs
-     (<| iret_values := FRONT srcvals; iret_adopt_fmp := NONE |>).iret_values
-     (adopt_return_fmp
-       <| iret_values := FRONT srcvals; iret_adopt_fmp := NONE |>
-       (merge_callee_state f.cf_state s)) = SOME s'` by
-    simp[adopt_return_fmp_def] >>
+    (fs[bind_outputs_def] >> simp[listTheory.LENGTH_FRONT] >> fs[]) >>
+  qabbrev_tac `ret = <| iret_values := FRONT srcvals; iret_adopt_fmp := NONE |>` >>
+  `?s'. bind_outputs f.cf_inst.inst_outputs ret.iret_values
+      (adopt_return_fmp ret (merge_callee_state f.cf_state s)) = SOME s'` by
+    simp[Abbr `ret`, adopt_return_fmp_def, bind_outputs_def] >>
   drule_all fmp_back_saved_continuation >> strip_tac >>
-  qexistsl [`<| iret_values := FRONT srcvals; iret_adopt_fmp := NONE |>`, `s`, `s'`, `inst'`] >>
-  simp[adopt_return_fmp_def] >>
-  Cases_on `srcvals` >> gvs[Once step_inst_def, step_inst_base_def]
+  qexistsl [`ret`, `s`, `s'`, `inst'`] >> simp[] >>
+  Cases_on `srcvals` >> gvs[Abbr `ret`, step_inst_non_invoke, step_inst_base_def]
 QED

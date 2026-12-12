@@ -221,6 +221,7 @@ End
 
 Definition custom_error_resolved_def:
   custom_error_resolved mods (CustomError (src,name) positional kwargs) =
+    if ~NULL positional then F else
     case ALOOKUP mods src of
     | NONE => F
     | SOME tops =>
@@ -257,6 +258,7 @@ Definition custom_errors_stmt_ok_def:
   custom_errors_stmt_ok mods (Assign tgt e) = T ∧
   custom_errors_stmt_ok mods (AugAssign ty tgt bop e) = T ∧
   custom_errors_stmt_ok mods (Append tgt e) = T ∧
+  custom_errors_stmt_ok mods (Extend tgt e) = T ∧
   custom_errors_stmt_ok mods (AnnAssign id ty e) = T ∧
   custom_errors_stmts_ok mods [] = T ∧
   custom_errors_stmts_ok mods (stmt::rest) =
@@ -323,6 +325,7 @@ Definition constant_builtin_def:
   constant_builtin MethodId = T /\
   constant_builtin PowMod256 = T /\
   constant_builtin NamedConst = T /\
+  constant_builtin (Acc Address) = T /\
   constant_builtin _ = F
 End
 
@@ -344,6 +347,8 @@ End
 Definition constant_expr_def:
   constant_expr mods (TopLevelName _ (src,id)) = declared_constant mods src id /\
   constant_expr mods (Literal _ _) = T /\
+  constant_expr mods (IfExp _ c x y) =
+    (constant_expr mods c /\ constant_expr mods x /\ constant_expr mods y) /\
   constant_expr mods (StructLit _ _ kes) =
     EVERY (constant_expr mods) (MAP SND kes) /\
   constant_expr mods (Subscript _ e1 e2) =
@@ -397,6 +402,11 @@ Definition constant_value_def:
          if IS_SOME (find_var_decl_by_name id ts) then NONE
          else OPTION_MAP SND (FLOOKUP (get_source_immutables src imms) id)) /\
   constant_value mods imms (Literal _ l) = SOME (evaluate_literal l) /\
+  constant_value mods imms (IfExp _ c x y) =
+    (case (constant_value mods imms c, constant_value mods imms x,
+           constant_value mods imms y) of
+       (SOME (BoolV b), SOME a, SOME z) => SOME (if b then a else z)
+     | _ => NONE) /\
   constant_value mods imms (StructLit _ _ kes) =
     OPTION_MAP (\vs. StructV (ZIP (MAP FST kes, vs)))
       (constant_values mods imms (MAP SND kes)) /\
@@ -515,8 +525,9 @@ End
    frontend turns into an IfExp with a literal branch), tuple, list and struct
    literals, environment reads other than `self`, account reads of such an
    address, constants, immutables and their subscripts and fields, and
-   empty(T).  Storage, transient and HashMap reads, flag members, ternaries and
-   all other calls are excluded; for example `self.x`, `self.balance`,
+   empty(T).  Storage, transient and HashMap reads, flag members,
+   non-constant ternaries and all other calls are excluded; for example
+   `self.x`, `self.balance`,
    `len(msg.data)`, `max(block.number, 3)` and
    `block.number if msg.value > 0 else 2` are rejected by Vyper and here. *)
 Definition declared_immutable_def:
@@ -554,7 +565,8 @@ Definition runtime_constant_expr_def:
     (runtime_constant_expr mods e1 /\ runtime_constant_expr mods e2) /\
   runtime_constant_expr mods (Attribute _ e _) = runtime_constant_expr mods e /\
   runtime_constant_expr mods (IfExp _ c a b) =
-    ((bool_literal_expr a \/ bool_literal_expr b) /\
+    ((bool_literal_expr a \/ bool_literal_expr b \/
+      (constant_expr mods c /\ constant_expr mods a /\ constant_expr mods b)) /\
      runtime_constant_expr mods c /\ runtime_constant_expr mods a /\
      runtime_constant_expr mods b) /\
   runtime_constant_expr mods (Builtin _ bt es) =
@@ -701,6 +713,18 @@ Definition iterator_mutability_ok_def:
     (expr_mutability_ok mods mut x /\ expr_mutability_ok mods mut y)
 End
 
+Definition target_in_state_storage_def:
+  target_in_state_storage mods (NameTarget _) = F /\
+  target_in_state_storage mods (TopLevelNameTarget (src,id)) =
+    (case ALOOKUP mods src of
+     | NONE => F
+     | SOME ts => IS_SOME (find_var_decl_by_name id ts)) /\
+  target_in_state_storage mods (SubscriptTarget tgt _) =
+    target_in_state_storage mods tgt /\
+  target_in_state_storage mods (AttributeTarget tgt _) =
+    target_in_state_storage mods tgt
+End
+
 (* Vyper lowers revert reasons in a constant context. Check call targets
    independently of the enclosing function's expression mutability. *)
 Definition reason_calls_ok_def:
@@ -717,7 +741,8 @@ Definition reason_calls_ok_def:
   reason_calls_ok mods (Attribute _ x _) = reason_calls_ok mods x /\
   reason_calls_ok mods (Builtin _ _ es) = EVERY (reason_calls_ok mods) es /\
   reason_calls_ok mods (TypeBuiltin _ _ _ es) = EVERY (reason_calls_ok mods) es /\
-  reason_calls_ok mods (Pop _ tgt) = reason_target_calls_ok mods tgt /\
+  reason_calls_ok mods (Pop _ tgt) =
+    (~target_in_state_storage mods tgt /\ reason_target_calls_ok mods tgt) /\
   reason_calls_ok mods (Call _ ct es default) =
     (call_target_mutability_ok mods View ct /\ EVERY (reason_calls_ok mods) es /\
      case default of NONE => T | SOME e => reason_calls_ok mods e) /\
@@ -781,6 +806,8 @@ Definition stmt_mutability_ok_def:
   stmt_mutability_ok mods mut (AugAssign _ tgt _ e) =
     (write_mutability_ok mods mut tgt /\ expr_mutability_ok mods mut e) /\
   stmt_mutability_ok mods mut (Append tgt e) =
+    (write_mutability_ok mods mut tgt /\ expr_mutability_ok mods mut e) /\
+  stmt_mutability_ok mods mut (Extend tgt e) =
     (write_mutability_ok mods mut tgt /\ expr_mutability_ok mods mut e) /\
   stmt_mutability_ok mods mut (AnnAssign _ _ e) = expr_mutability_ok mods mut e /\
   stmts_mutability_ok mods mut [] = T /\
@@ -1157,6 +1184,7 @@ Definition check_toplevel_decl_def:
     | FlagDecl id members => T
     | InterfaceDecl id funcs =>
         EVERY (\(fn,args,ret,mut).
+          ~MEM "self" (MAP FST args) /\
           params_ok tenv args /\ (ret = NoneT \/ assignable_type tenv ret)) funcs
     | EventDecl id fields =>
         LENGTH (FILTER SND fields) <= 3 /\
@@ -1165,6 +1193,7 @@ Definition check_toplevel_decl_def:
                                   (indexed ==> event_indexable_type ty)) fields
     | ErrorDecl id args => params_ok tenv args
     | FunctionDecl vis mut nr rr name args dflts ret body =>
+        ~MEM "self" (MAP FST args) /\
         params_ok tenv args /\ (ret = NoneT \/ assignable_type tenv ret) /\
         function_header_ok vis mut nr rr name args dflts ret /\
         function_mutability_ok mods vis mut nr dflts body /\

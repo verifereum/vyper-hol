@@ -36,6 +36,39 @@ Proof
 QED
 
 (* Only the caller's variable map changes when binding an ordinary return. *)
+Theorem fmp_return_bind_caller_at:
+  ALL_DISTINCT inst.inst_outputs /\
+  fmp_env_rel sm fn live G tv s t /\ fmp_params_rel sm PG s t /\
+  (!v. MEM v live' /\ ~MEM v inst.inst_outputs ==> MEM v live) /\
+  ret.iret_adopt_fmp = NONE /\ ret'.iret_adopt_fmp = NONE /\
+  ret'.iret_values = ret.iret_values /\ outs' = inst.inst_outputs /\
+  bind_outputs inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state s se)) = SOME s1 ==>
+  ?t1.
+    bind_outputs outs' ret'.iret_values
+      (adopt_return_fmp ret' (merge_callee_state t te)) = SOME t1 /\
+    fmp_env_rel sm fn live'
+      (DRESTRICT G (COMPL (set inst.inst_outputs)))
+      (DRESTRICT tv (COMPL (set inst.inst_outputs)))
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+      (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
+    fmp_params_rel sm PG s1 t1 /\
+    s1 = merge_callee_state s se with vs_vars := s1.vs_vars /\
+    t1 = merge_callee_state t te with vs_vars := t1.vs_vars
+Proof
+  strip_tac >>
+  `fmp_env_rel sm fn
+     live
+     G tv (merge_callee_state s se) (merge_callee_state t te)` by
+    gvs[fmp_env_rel_def, merge_callee_state_def] >>
+  gvs[adopt_return_fmp_def] >>
+  drule_all fmp_return_bind_env >> strip_tac >>
+  qexists_tac `t1` >> simp[] >>
+  imp_res_tac (cj 4 bind_outputs_lookup) >>
+  gvs[fmp_env_rel_def, fmp_params_rel_def, merge_callee_state_def,
+      venom_state_component_equality]
+QED
+
 Theorem fmp_return_bind_caller:
   wf_function fn /\ active_inst fn inst s /\
   MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
@@ -67,14 +100,8 @@ Proof
     (gvs[active_inst_def] >> drule_all wf_lookup_block >> strip_tac >>
      rpt strip_tac >> drule live_vars_at_propagate >>
      simp[inst_defs_def] >> metis_tac[]) >>
-  `fmp_env_rel sm fn
-     (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
-     G tv (merge_callee_state s se) (merge_callee_state t te)` by
-    gvs[fmp_env_rel_def, merge_callee_state_def] >>
-  gvs[adopt_return_fmp_def] >>
-  drule_all fmp_return_bind_env >> strip_tac >>
-  qexists_tac `t1` >> simp[] >>
-  imp_res_tac (cj 4 bind_outputs_lookup) >>
-  gvs[fmp_env_rel_def, fmp_params_rel_def, merge_callee_state_def,
-      venom_state_component_equality]
+  irule (Q.INST [`ret` |-> `ret`, `inst` |-> `inst`,
+      `live` |-> `live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx`]
+    fmp_return_bind_caller_at) >>
+  fs[] >> qexists_tac `ret` >> fs[]
 QED

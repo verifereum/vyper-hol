@@ -21,6 +21,7 @@ Ancestors
   runtimePeakMemoryBound[ignore_grammar]
   allocaFrontierBound ptrDiscipline lowerDloadDefs contextCodegenRel venomWf
   venomInst unitMemInv unitTransformDefs rawReachableFmp ctxLookupAgree
+  o1LowerDloadPtrDiscipline
   loweringShapeSource loweringShapeProps loweringUnitEntryShape moduleLowering
   supportedStmtTraverse supportedExprTraverse vyperTypeContract
   vyperAST vyperCalldata unitShapeDefs o1PassContract e2eDefs exprSimHypsDefs list
@@ -111,20 +112,13 @@ Theorem lower_vyper_runtime_unit_memory_ok:
         taint_within D unit.cu_context vs
 Proof
   rpt strip_tac >>
+  drule_all loweringPtrCorrectTheory.lower_vyper_runtime_unit_ptr_taint >>
+  strip_tac >>
   `EVERY no_raw_fmp_ops unit.cu_context.ctx_functions` by
-    (drule_all lower_vyper_runtime_unit_fn_ptr_ok >> strip_tac >>
-     simp[listTheory.EVERY_MEM, no_raw_fmp_ops_def] >> rpt strip_tac >>
+    (simp[listTheory.EVERY_MEM, no_raw_fmp_ops_def] >>
+     gen_tac >> strip_tac >> gen_tac >> strip_tac >>
      rename1 `MEM i (fn_insts f)` >>
-     `fn_ptr_ok P f` by fs[listTheory.EVERY_MEM] >>
-     `i.inst_opcode <> DRET /\ i.inst_opcode <> GETFMP /\
-      i.inst_opcode <> SETFMP /\ i.inst_opcode <> RETFMP` by
-       (fs[fn_ptr_ok_def] >> metis_tac[]) >>
-     `i.inst_opcode <> DALLOCA` by
-       (fs[ctx_has_dalloca_def, listTheory.EVERY_MEM,
-           listTheory.EXISTS_MEM] >> metis_tac[]) >>
-     qpat_x_assum `is_raw_fmp_opcode _` mp_tac >>
-     rpt (qpat_x_assum `i.inst_opcode <> _` mp_tac) >>
-     POP_ASSUM_LIST (K all_tac) >>
+     drule_all ptr_discipline_inst_opcode_exclusions >>
      Cases_on `i.inst_opcode` >> simp[is_raw_fmp_opcode_def]) >>
   `!f inst s. raw_reachable vs unit.cu_context f inst s ==>
      dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
@@ -154,7 +148,8 @@ Proof
   >- (`raw_shape_free_program_mode F tops` by
         simp[raw_shape_free_program_mode_def, dynamic_raw_expr_shape,
              dynamic_raw_stmt_shape, EVERY_MEM] >>
-      metis_tac[check_contract_runtime_bodies_shape_ok_mode,
+      metis_tac[SIMP_RULE bool_ss []
+                  (Q.INST [`static` |-> `F`] check_contract_runtime_bodies_shape_ok_mode),
                 check_contract_internal_names_distinct]) >>
   strip_tac >> simp[] >>
   irule unit_entry_no_params_from_first >> simp[] >>
@@ -296,16 +291,8 @@ Theorem lower_vyper_runtime_unit_checked_source_shape:
   check_contract F layouts addr [(NONE, tops)] = SOME art ==>
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\ unit_fmp_unsealed unit
 Proof
-  strip_tac >> Cases_on `raw_shape_free_program tops`
-  >- metis_tac[lower_vyper_runtime_unit_source_unit_ok_checked,
-               lower_vyper_runtime_unit_o1_shape_extras] >>
-  drule runtime_raw_shape_cases >>
-  disch_then (DISJ_CASES_THEN2 ASSUME_TAC (DISJ_CASES_THEN ASSUME_TAC)) >>
-  drule lower_vyper_runtime_unit_raw_defaults >> strip_tac >>
-  FIRST
-    [drule_all lower_vyper_runtime_unit_source_shape_raw_call_calldata,
-     drule_all lower_vyper_runtime_unit_source_shape_create_copy,
-     drule_all lower_vyper_runtime_unit_source_shape_create_blueprint] >> simp[]
+  metis_tac[lower_vyper_runtime_unit_dynamic_source_unit_shape,
+            lower_vyper_runtime_unit_raw_defaults]
 QED
 
 Theorem lower_vyper_runtime_unit_dload_in_section:

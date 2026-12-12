@@ -1269,6 +1269,8 @@ Definition stmt_writes_ok_def:
     (ok tgt /\ target_writes_ok ok tgt /\ expr_writes_ok ok e) /\
   stmt_writes_ok ok (Append tgt e) =
     (ok tgt /\ target_writes_ok ok tgt /\ expr_writes_ok ok e) /\
+  stmt_writes_ok ok (Extend tgt e) =
+    (ok tgt /\ target_writes_ok ok tgt /\ expr_writes_ok ok e) /\
   stmt_writes_ok ok (AnnAssign _ _ e) = expr_writes_ok ok e /\
   stmts_writes_ok ok [] = T /\
   stmts_writes_ok ok (s::ss) = (stmt_writes_ok ok s /\ stmts_writes_ok ok ss)
@@ -1413,6 +1415,13 @@ Definition type_stmt_def:
             type_widens_to env.type_defs (expr_type e) elem_ty /\
             assignable_type env.type_defs elem_ty then SOME env else NONE
      | _ => NONE) /\
+  type_stmt env ret_ty (Extend bt e) =
+    (case (type_place_target env bt, expr_type e) of
+     | (SOME (Type (ArrayT elem_ty (Dynamic n))), ArrayT src_ty (Dynamic m)) =>
+         if target_mutable env bt /\ well_typed_expr env e /\
+            type_widens_to env.type_defs src_ty elem_ty /\
+            assignable_type env.type_defs elem_ty then SOME env else NONE
+     | _ => NONE) /\
   type_stmt env ret_ty (Assign tgt e) =
     (if atarget_accepts env tgt (expr_type e) /\ well_typed_expr env e /\
         assignable_type env.type_defs (expr_type e) then SOME env else NONE) /\
@@ -1488,6 +1497,7 @@ Definition stmt_no_fallthrough_def:
   stmt_no_fallthrough (Assign tgt e) = F /\
   stmt_no_fallthrough (AugAssign ty bt bop e) = F /\
   stmt_no_fallthrough (Append bt e) = F /\
+  stmt_no_fallthrough (Extend bt e) = F /\
   stmt_no_fallthrough (AnnAssign id ty e) = F /\
   stmts_no_fallthrough [] = F /\
   stmts_no_fallthrough (s::ss) =
@@ -1513,6 +1523,7 @@ Definition stmt_no_control_escape_def:
   stmt_no_control_escape (Log id es) = T /\
   stmt_no_control_escape (AnnAssign id typ e) = T /\
   stmt_no_control_escape (Append bt e) = T /\
+  stmt_no_control_escape (Extend bt e) = T /\
   stmt_no_control_escape (Assign tgt e) = T /\
   stmt_no_control_escape (AugAssign ty bt bop e) = T /\
   stmt_no_control_escape (If e ss1 ss2) =

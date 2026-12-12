@@ -108,10 +108,10 @@ Resume memory_place_write_local_ptrs[lift]:
 QED
 Finalise memory_place_write_local_ptrs
 
-Theorem memory_place_write_stmt_state:
+Theorem memory_place_write_typed_stmt_state:
   stmt_state_rel H ctx func cenv cx ee s /\
   stmt_state_rel H ctx func cenv cx ee r /\
-  expr_sim_inv cenv cx env ee /\ local_ptrs_reserved cenv sa /\
+  state_well_typed ee /\ local_ptrs_reserved cenv sa /\
   place_ptr_rel cenv cx s (PlaceR p) w (SOME LocMemory) (Type dty) /\
   evaluate_type (get_tenv cx) dty = SOME dtv /\ value_has_type dtv v /\
   write_place cx p v ee = (INL (),ff) /\
@@ -147,11 +147,11 @@ Proof
     metis_tac[stmt_state_rel_def, state_rel_def] >>
   suspend "root"
 QED
-Resume memory_place_write_stmt_state[root]:
+Resume memory_place_write_typed_stmt_state[root]:
   `tv0 = entry.type` by metis_tac[] >> gvs[] >>
   `value_has_type entry.type entry.value` by
     (irule lookup_scopes_state_well_typed_value_has_type >>
-     qexistsl_tac [`id`, `ee`] >> gvs[expr_sim_inv_def]) >>
+     qexistsl_tac [`id`, `ee`] >> simp[]) >>
   `well_formed_type_value entry.type` by
     metis_tac[evaluate_type_well_formed_type_value] >>
   `local_region cenv ee.scopes s id (w2n b) sz` by
@@ -172,7 +172,7 @@ Resume memory_place_write_stmt_state[root]:
      irule w2n_add_2 >> simp[] >> decide_tac) >>
   gvs[] >> suspend "assemble"
 QED
-Resume memory_place_write_stmt_state[assemble]:
+Resume memory_place_write_typed_stmt_state[assemble]:
   `!name e q len. lookup_scopes name ff.scopes = SOME e /\
     FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var q) len) ==>
     lookup_var q t = lookup_var q r` by suspend "live_vars" >>
@@ -192,7 +192,7 @@ Resume memory_place_write_stmt_state[assemble]:
      metis_tac[ADD_COMM]) >>
   suspend "state"
 QED
-Resume memory_place_write_stmt_state[live_vars]:
+Resume memory_place_write_typed_stmt_state[live_vars]:
   rpt strip_tac >>
   `?e0. lookup_scopes name ee.scopes = SOME e0` by
     (Cases_on `name = id` >> metis_tac[]) >>
@@ -211,7 +211,7 @@ Resume memory_place_write_stmt_state[live_vars]:
      simp[local_ptrs_reserved_def] >> metis_tac[]) >>
   metis_tac[]
 QED
-Resume memory_place_write_stmt_state[state]:
+Resume memory_place_write_typed_stmt_state[state]:
   `!name a n. local_region cenv ff.scopes t name a n ==>
      ?name0. local_region cenv ee.scopes r name0 a n` by suspend "regions" >>
   `immutable_base_zero cenv t` by suspend "base" >>
@@ -238,7 +238,7 @@ Resume memory_place_write_stmt_state[state]:
   qpat_x_assum `_ = r` mp_tac >>
   simp[venom_state_component_equality]
 QED
-Resume memory_place_write_stmt_state[base]:
+Resume memory_place_write_typed_stmt_state[base]:
   `immutable_base_zero cenv s /\ immutable_base_zero cenv r` by
     metis_tac[stmt_state_rel_def] >>
   `t.vs_labels = r.vs_labels` by
@@ -254,7 +254,7 @@ Resume memory_place_write_stmt_state[base]:
   `lookup_var x t = lookup_var x s` by metis_tac[] >>
   gvs[lookup_var_def]
 QED
-Resume memory_place_write_stmt_state[regions]:
+Resume memory_place_write_typed_stmt_state[regions]:
   rpt strip_tac >>
   qpat_x_assum `local_region _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[local_region_def] >> strip_tac >>
@@ -263,7 +263,7 @@ Resume memory_place_write_stmt_state[regions]:
     (Cases_on `name = id` >> metis_tac[]) >>
   qexists_tac `e0` >> simp[] >> metis_tac[]
 QED
-Resume memory_place_write_stmt_state[immutables]:
+Resume memory_place_write_typed_stmt_state[immutables]:
   gen_tac >> disch_tac >>
   `t.vs_data_section = r.vs_data_section` by
     (qpat_assum `_ = r` mp_tac >> simp[venom_state_component_equality]) >>
@@ -277,11 +277,47 @@ Resume memory_place_write_stmt_state[immutables]:
   irule immutables_rel_mem_agree >> qexists_tac `r` >> simp[] >>
   rpt gen_tac >> strip_tac >> metis_tac[]
 QED
-Resume memory_place_write_stmt_state[state_frame]:
+Resume memory_place_write_typed_stmt_state[state_frame]:
   MATCH_MP_TAC (Q.INST [`es` |-> `ee`, `s` |-> `r`]
     (SPEC_ALL state_rel_frame)) >>
   qpat_assum `_ = r` mp_tac >>
   simp[stmt_state_rel_def, venom_state_component_equality] >>
   fs[stmt_state_rel_def] >> metis_tac[]
 QED
-Finalise memory_place_write_stmt_state
+Finalise memory_place_write_typed_stmt_state
+
+Theorem memory_place_write_stmt_state:
+  stmt_state_rel H ctx func cenv cx ee s /\
+  stmt_state_rel H ctx func cenv cx ee r /\
+  expr_sim_inv cenv cx env ee /\ local_ptrs_reserved cenv sa /\
+  place_ptr_rel cenv cx s (PlaceR p) w (SOME LocMemory) (Type dty) /\
+  evaluate_type (get_tenv cx) dty = SOME dtv /\ value_has_type dtv v /\
+  write_place cx p v ee = (INL (),ff) /\
+  (!id path entry t0. p = MemoryPlace id path /\
+    lookup_scopes id ee.scopes = SOME entry /\ cenv.ce_var_type id = SOME t0 ==>
+    evaluate_type (get_tenv cx) t0 = SOME entry.type) /\
+  val_in_memory dtv v (w2n w) t.vs_memory /\
+  LENGTH r.vs_memory <= LENGTH t.vs_memory /\
+  (t with <|vs_vars := r.vs_vars; vs_memory := r.vs_memory;
+    vs_prev_bb := r.vs_prev_bb; vs_current_bb := r.vs_current_bb;
+    vs_inst_idx := r.vs_inst_idx|>) = r /\
+  (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
+  (!name b len. local_region cenv ee.scopes s name b len ==>
+    local_region cenv ee.scopes r name b len) /\
+  (!name b len a n. local_region cenv ee.scopes r name b len /\ b <= a /\
+    a+n <= b+len /\ (a+n <= w2n w \/ w2n w+type_memory_size dtv <= a) ==>
+    mem_bytes_at a n t.vs_memory = mem_bytes_at a n r.vs_memory) /\
+  (cenv.ce_is_ctor ==> !src nm tv iv off.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,nm) = SOME (ImmutableLoc off) /\
+    FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
+      | SOME imms => get_source_immutables src imms) nm = SOME (tv,iv) ==>
+    mem_bytes_at off (type_memory_size tv) t.vs_memory =
+    mem_bytes_at off (type_memory_size tv) r.vs_memory) ==>
+  stmt_state_rel H ctx func cenv cx ff t
+Proof
+  strip_tac >>
+  qpat_assum `expr_sim_inv _ _ _ _`
+    (assume_tac o cj 2 o REWRITE_RULE [expr_sim_inv_def]) >>
+  mp_tac memory_place_write_typed_stmt_state >> asm_rewrite_tac[]
+QED

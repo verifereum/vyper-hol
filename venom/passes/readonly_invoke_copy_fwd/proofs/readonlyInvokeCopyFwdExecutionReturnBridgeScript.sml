@@ -113,7 +113,10 @@ Proof
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _ \/ _` drule >>
+     disch_then strip_assume_tac >> fs[]) >>
   `inst.inst_opcode <> INVOKE` by
     (strip_tac >>
      qpat_x_assum `step_inst sfuel C inst sr = _` mp_tac >>

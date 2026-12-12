@@ -423,7 +423,7 @@ Proof
          fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
        `~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state` by
          (qpat_assum `EVERY _ done` (qspec_then `q` mp_tac o REWRITE_RULE [EVERY_EL]) >> simp[]) >>
-       qpat_assum `done❲q❳ = i` (SUBST_ALL_TAC o SYM) >>
+       qpat_assum `EL q done = i` (SUBST_ALL_TAC o SYM) >>
        MATCH_MP_TAC gasFocusConcretizeCutActualWriteTheory.focus_cut_paired_actual_write_identity >>
        qhdtm_assum `ptr_paired_prefix` (irule_at Any) >> metis_tac[]) >>
      reverse conj_tac
@@ -434,7 +434,7 @@ Proof
                (assume_tac o REWRITE_RULE [concretizePtrParamSupportTheory.ptr_static_support_def]) >>
              drule_all concretizePtrDallocaPersistentChannelsTheory.ptr_dalloca_store_selector_equal >> simp[]) >>
          (strip_tac >>
-          ` (EL q ht).po_inst = (EL i h).po_inst` by
+          `(EL q ht).po_inst = (EL i h).po_inst` by
             (qpat_assum `(EL q ht).po_inst = concretize_inst_with_positions _ _`
                (fn th => simp[th, concretize_positions_unchanged])) >>
           qpat_assum `ptr_chrono_step C (EL i h) (EL (SUC i) h)`
@@ -485,16 +485,6 @@ Proof
         simp[concretizePtrValueTransportTheory.ptr_lookup_transport_def,
              concretizePtrValueTransportTheory.ptr_value_transport_scalar_empty]) >>
      qexistsl [`dop`,`sop`,`nop`,`x`,`y`,`w`] >> simp[] >> rpt strip_tac >>
-     `~in_revert_forward (EL i h).po_fn (EL i h).po_state` by
-       (qpat_assum `EVERY (\j. ~in_revert_forward _ _) done`
-          (mp_tac o REWRITE_RULE [EVERY_EL]) >>
-        disch_then (qspec_then `q` mp_tac) >> simp[]) >>
-     `ptr_ledger_erases (dyn_floor C vs) before_row2 before_row4 (EL i h).po_prov` by
-       (qpat_assum `!ts r b pt tg sv en. EL i H = _ ==> _` mp_tac >> simp[]) >>
-     drule ptr_paired_prefix_placements >> strip_tac >>
-     `!id p sz. FLOOKUP positions (Allocation id) = SOME (p,sz) ==>
-       p + sz < dimword(:256)` by
-       (rpt strip_tac >> drule_all concretizePtrPlacementBoundsTheory.ptr_stage_placements_strict_bound >> simp[]) >>
      drule_all concretizePtrDallocaEarlierReadTheory.ptr_dalloca_copy_read_transport >> strip_tac >>
      `mem_read_ops (EL i h).po_inst = SOME
         <|iao_ofst := sop; iao_size := SOME nop; iao_max_size := SOME nop|> /\
@@ -593,7 +583,7 @@ Proof
     conj_tac
     >- (qpat_assum `EL q done = i` (fn th => rule_assum_tac (REWRITE_RULE [th])) >>
         simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>
-    markerLib.asm_x "match_demand" mp_tac >> simp[] >>
+    asm_x "match_demand" mp_tac >> simp[] >>
     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[arithmeticTheory.ADD_COMM]) >>
   Q.SUBGOAL_THEN `(EL i h).po_inst.inst_opcode = JMP \/ (EL i h).po_inst.inst_opcode = JNZ \/
      (EL i h).po_inst.inst_opcode = DJMP \/ (EL i h).po_inst.inst_opcode = INVOKE \/
@@ -635,6 +625,7 @@ Proof
        `first_block_no_phi (concretize_function_with_positions layout.cl_positions
                               (EL j C.ctx_functions))` by
          (irule (cj 2 concretize_positions_first_block) >> simp[]) >>
+       Cases_on `C.ctx_entry = SOME (EL j C.ctx_functions).fn_name` >>
        fs[first_block_no_phi_def, apply_context_concretize_layout_def,
           apply_concretize_layout_def]) >>
     `(EL q ht).po_inst = (EL i h).po_inst` by
@@ -689,7 +680,7 @@ Proof
          (fn th => simp[NoAsms, ZIP, th]) >>
        rpt conj_tac >> first_assum ACCEPT_TAC) >>
     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-    markerLib.asm_x "match_demand" mp_tac >> simp[] >>
+    asm_x "match_demand" mp_tac >> simp[] >>
     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[arithmeticTheory.ADD_COMM]) >>
   `i = EL q done` by (sym_tac >> first_assum ACCEPT_TAC) >>
   `((EL i h).po_inst.inst_opcode = INVOKE ==>
@@ -727,7 +718,7 @@ Proof
   >- (simp[NoAsms, ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  markerLib.asm_x "match_demand" mp_tac >> simp[] >>
+  asm_x "match_demand" mp_tac >> simp[] >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 

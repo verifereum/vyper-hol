@@ -140,7 +140,8 @@ Proof
   FIRST [qpat_x_assum `eval_expr _ _ _ = _` mp_tac,
          qpat_x_assum `eval_base_place _ _ _ = _` mp_tac,
          qpat_x_assum `eval_target_place _ _ _ = _` mp_tac] >>
-  simp[NoAsms, Once evaluate_def, bind_def, ignore_bind_def,
+  simp[NoAsms, Once eval_target_place_eq, eval_base_place_eqs,
+       Once evaluate_def, bind_def, ignore_bind_def,
        return_def, raise_def, get_scopes_def, type_check_def, assert_def, AllCaseEqs(),
        lookup_global_not_memory] >> strip_tac >> gvs[]
   >>~- ([`?initial v. lookup_scopes _ _.scopes = SOME initial /\
@@ -280,18 +281,16 @@ Resume subscript_returned_local_live_from_extension[Pop]:
   `well_typed_target env bt (ArrayT ann (Dynamic n))` by
     simp[vyperTypeSystemTheory.well_typed_target_def] >>
   gvs[vyperTypeCallGraphTheory.int_calls_expr_def] >>
+  rename1 `get_place _ _ = (INL (MemoryPlace id path),sm)` >>
+  `eval_target_place cx bt s = (INL (MemoryPlace id path),sm)` by
+    simp[eval_target_place_eq, bind_def] >>
   drule_all (cj 1 (cj 8 eval_scc_type_sound_mutual)) >> strip_tac >>
   drule_all (cj 2 (cj 8 eval_scc_type_sound_mutual)) >> strip_tac >>
-  drule_all (cj 3 (cj 8 eval_scc_type_sound_mutual)) >> strip_tac >>
   drule_all typed_scope_transition_trans >> strip_tac >>
   drule find_containing_scope_lookup >> strip_tac >>
-  gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
+  gvs[eval_result_typed_def, vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
   rename1 `runtime_place_typed cx sm (MemoryPlace id path) (ArrayTV et (Dynamic n))` >>
-  `subscripts_type entry.type path = SOME (ArrayTV et (Dynamic n)) /\
-   value_has_type (ArrayTV et (Dynamic n)) (ArrayV (DynArrayV vs))` by
-    (irule memory_dynamic_array_authoritative_read >>
-     conj_tac >- simp[] >>
-     qexistsl [`cx`,`id`,`sm`] >> fs[live_memory_result_def] >> metis_tac[]) >>
+  fs[vyperPlaceTypingTheory.runtime_place_typed_memory] >>
   `evaluate_subscripts (ArrayTV et (Dynamic n)) (ArrayV (DynArrayV vs))
      [ValueSubscript (IntV (&(LENGTH vs - 1)))] = INL (LAST vs)` by
     (`LENGTH vs - 1 < LENGTH vs` by (Cases_on `vs` >> gvs[]) >>

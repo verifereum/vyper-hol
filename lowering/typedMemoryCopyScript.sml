@@ -2470,10 +2470,10 @@ Proof
   fs[typed_copy_index_inv_def] >> metis_tac[typed_copy_state_frame_operand]
 QED
 
-Theorem typed_copy_dynarray_slow_layout:
-  fresh_label "typed_dyn_cond" sa = (hdr,l1) /\
-  fresh_label "typed_dyn_body" l1 = (blabel,l2) /\
-  fresh_label "typed_dyn_exit" l2 = (exit,l3) /\
+Theorem typed_copy_index_loop_layout:
+  fresh_label header_prefix sa = (hdr,l1) /\
+  fresh_label body_prefix l1 = (blabel,l2) /\
+  fresh_label exit_prefix l2 = (exit,l3) /\
   fresh_var l3 = (counter,init) /\
   emit_inst ASSIGN [Lit 0w] [counter] init = ((),st0) /\
   emit_inst JMP [Label hdr] [] st0 = ((),st1) /\
@@ -2531,6 +2531,38 @@ Proof
     (gvs[fresh_label_def, fresh_var_def, not_fresh_at_def,
          ASCIInumbersTheory.toString_inj] >> decide_tac) >>
   simp[] >> gvs[ci_mono_def, not_fresh_at_def] >> metis_tac[LESS_LESS_EQ_TRANS]
+QED
+
+Theorem typed_copy_dynarray_slow_layout:
+  fresh_label "typed_dyn_cond" sa = (hdr,l1) /\
+  fresh_label "typed_dyn_body" l1 = (blabel,l2) /\
+  fresh_label "typed_dyn_exit" l2 = (exit,l3) /\
+  fresh_var l3 = (counter,init) /\
+  emit_inst ASSIGN [Lit 0w] [counter] init = ((),st0) /\
+  emit_inst JMP [Label hdr] [] st0 = ((),st1) /\
+  new_block hdr st1 = (u1,sth) /\
+  emit_op LT [Var counter; length] sth = (lt,h1) /\
+  emit_op ISZERO [lt] h1 = (done,stj) /\
+  emit_inst JNZ [done; Label exit; Label blabel] [] stj = ((),st2) /\
+  new_block blabel st2 = (u2,stb) /\
+  emit_op MUL [Var counter; Lit (n2w (type_memory_size stv))] stb = (so,b1) /\
+  emit_op MUL [Var counter; Lit (n2w (type_memory_size dtv))] b1 = (doff,b2) /\
+  emit_op ADD [src;so] b2 = (sp,b3) /\
+  emit_op ADD [dst;doff] b3 = (dp,b4) /\
+  compile_store_memory_typed cenv dp dty sp sty b4 = ((),b5) /\
+  emit_op ADD [Var counter; Lit 1w] b5 = (inc,b6) /\
+  emit_inst ASSIGN [inc] [counter] b6 = ((),ste) /\
+  emit_inst JMP [Label hdr] [] ste = ((),st3) /\
+  new_block exit st3 = (u3,stx) ==>
+  ci_mono sa init /\ ci_mono sa st0 /\ ci_mono sa sth /\ ci_mono sa stb /\
+  ci_mono init st0 /\ ci_mono st0 stx /\
+  cs_extends sth stj /\ cs_extends stb ste /\
+  ~not_fresh_at sa counter /\ not_fresh_at sth counter /\ not_fresh_at stb counter /\
+  sa.cs_current_bb = init.cs_current_bb /\
+  sa.cs_current_insts = init.cs_current_insts /\ sa.cs_blocks = init.cs_blocks
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all typed_copy_index_loop_layout >> simp[]
 QED
 
 Theorem typed_copy_dynarray_index_init_frag:

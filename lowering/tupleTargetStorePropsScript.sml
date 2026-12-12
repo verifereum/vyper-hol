@@ -30,7 +30,8 @@ Theorem tuple_target_local_pointer:
     compile_get_target_ptr cfn cenv (NameTarget id) st =
       ((ptr, SOME LocMemory, SOME (ValPT ty)), st)
 Proof
-  simp[compile_get_target_ptr_def, comp_return_def]
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def]
 QED
 
 Theorem tuple_target_field_pointer:
@@ -49,11 +50,9 @@ Theorem tuple_target_field_pointer:
       ((ptr, SOME (if tr then LocTransient else LocStorage),
         SOME (ValPT fty)), st')
 Proof
-  rpt strip_tac >>
-  drule_all compile_get_target_ptr_toplevel >> strip_tac >>
-  Cases_on `tr` >>
-  asm_simp_tac (srw_ss())
-    [Once compile_get_target_ptr_def, comp_bind_def, comp_return_def, LET_THM]
+  rpt strip_tac >> Cases_on `tr` >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM]
 QED
 
 Theorem tuple_target_base_type:
@@ -120,8 +119,8 @@ Theorem tuple_target_toplevel_place:
        es with storage_trace := es.storage_trace ++ [StorageRoot tr slot tv])
 Proof
   rpt strip_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
        lift_option_type_def, record_storage_event_def, return_def, get_place_def]
 QED
 
@@ -138,9 +137,9 @@ Theorem tuple_target_field_place:
               es.storage_trace ++ [StorageRoot tr slot (StructTV fs)])
 Proof
   rpt strip_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
        lift_option_type_def, record_storage_event_def, return_def, get_place_def,
        extend_place_def, extend_storage_place_def]
 QED

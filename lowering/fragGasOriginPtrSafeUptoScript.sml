@@ -853,7 +853,7 @@ Proof
             _ ==> (!fuel. ptr_inst_ok _ _ fuel _ _ _ _ _ _) /\ _`
            (drule_all_then (qspec_then `0` mp_tac o CONJUNCT1)) >>
          simp[ptr_inst_ok_def, allocas_below_fmp_def]) >>
-     `EVERY pre_fmp_ops ctx.ctx_functions` by
+     `EVERY pre_fmp_syntax_ok ctx.ctx_functions` by
        fs[o1PassContractTheory.fmp_free_ctx_def, EVERY_MEM] >>
      drule raw_reachable_fmp_fixed >> simp[] >> strip_tac >>
      drule raw_reachable_initial_fmp >> strip_tac >> simp[]) >>

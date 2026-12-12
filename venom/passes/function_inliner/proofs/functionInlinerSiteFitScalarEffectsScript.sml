@@ -86,6 +86,8 @@ Proof
       qexistsl_tac [`B`,`C`,`P`,`f.if_owner::MAP (\u. u.of_owner) U`,`stk`,`vs`] >>
       simp[]) >>
   `~MEM i.inst_opcode [ASSIGN; NOP; ADD; SUB; EQ; LT; GT]` by fs[MEM] >>
+  `i.inst_opcode <> SETFMP` by
+    (Cases_on `i.inst_opcode = SETFMP` >> fs[MEM, scalar_binary_opcode_def, is_read0_opcode_def]) >>
   qspec_then `i` mp_tac (GEN_ALL inl_fit_scalar_operand_syntax) >>
   (impl_tac >- fs[]) >> strip_tac >>
   Cases_on `MEM i.inst_opcode [SHL;SHR;SAR;MUL]`

@@ -181,7 +181,8 @@ Resume focus_cut_paired_request_observation[actual_request]:
      >- (drule_all ptr_dalloca_delegate_request_growth >> simp[]) >>
      `MEM a.po_inst.inst_opcode [CREATE;CREATE2]` by fs[MEM] >>
      `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst /\ FDOM TG SUBSET fn_pv P a.po_fn` by
-       (fs[fn_ptr_ok_def, SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+       (conj_tac >- (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
+        fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
      `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
        (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
      drule_all ptr_dalloca_create_request_growth >> simp[]) >>
@@ -326,8 +327,7 @@ Proof
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>
      metis_tac[optionTheory.NOT_NONE_SOME]) >>
-  `fn_ptr_ok P a.po_fn /\ ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   drule_all ptr_source_ownership_prov_erases >> strip_tac >>
   qpat_assum `ptr_paired_sample positions a at _`
     (strip_assume_tac o REWRITE_RULE [ptr_paired_sample_def]) >>
@@ -451,6 +451,8 @@ Resume ptr_dalloca_paired_observation_taint_static[observations]:
             rpt (goal_assum (drule_at Any))) >>
          `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
            (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
+         `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
+           (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
          drule_all ptr_dalloca_create_request_growth >> simp[]) >>
       `a.po_taint.t_stor SUBSET D.d_stor a.po_state.vs_call_ctx.cc_address
          (a.po_state.vs_accounts a.po_state.vs_call_ctx.cc_address).storage /\
@@ -484,6 +486,8 @@ Resume ptr_dalloca_paired_observation_taint_static[observations]:
          irule concretize_positions_other_opcode >>
          rewrite_tac[GSYM th] >> first_assum ACCEPT_TAC)) >>
   `a.po_inst.inst_opcode <> INVOKE` by fs[] >>
+  `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `~in_revert_forward a.po_fn a.po_state` by
     (irule active_inst_not_revert_forward >> simp[] >>
      qexists_tac `a.po_inst` >> fs[MEM]) >>

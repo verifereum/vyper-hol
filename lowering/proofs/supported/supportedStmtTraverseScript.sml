@@ -88,6 +88,8 @@ Definition supported_stmt_expr_exists_def:
     (supported_target_exists p target \/ supported_expr_exists p e) /\
   supported_stmt_expr_exists p (Append target e) =
     (supported_target_exists p target \/ supported_expr_exists p e) /\
+  supported_stmt_expr_exists p (Extend target e) =
+    (supported_target_exists p target \/ supported_expr_exists p e) /\
   supported_stmt_expr_exists p (Log id es) = supported_exprs_exists p es /\
   supported_stmt_expr_exists p (Assert c reason) =
     (supported_expr_exists p c \/ supported_assert_exists p reason) /\
@@ -170,6 +172,7 @@ Definition supported_stmt_bindings_def:
   supported_stmt_bindings locals (Assign target e) = [] /\
   supported_stmt_bindings locals (AugAssign ty target op e) = [] /\
   supported_stmt_bindings locals (Append target e) = [] /\
+  supported_stmt_bindings locals (Extend target e) = [] /\
   supported_stmt_bindings locals (Log id es) = [] /\
   supported_stmt_bindings locals (Assert c reason) = [] /\
   supported_stmt_bindings locals (Raise reason) = [] /\
@@ -195,6 +198,7 @@ Definition supported_internal_stmt_shape_def:
   supported_internal_stmt_shape (Assign target e) = T /\
   supported_internal_stmt_shape (AugAssign ty target op e) = T /\
   supported_internal_stmt_shape (Append target e) = T /\
+  supported_internal_stmt_shape (Extend target e) = T /\
   supported_internal_stmt_shape (Log id es) = T /\
   supported_internal_stmt_shape (Assert c reason) = T /\
   supported_internal_stmt_shape (Raise reason) = T /\

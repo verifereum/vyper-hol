@@ -23,28 +23,7 @@ Theorem literal_bytelike_full_static_frame:
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_accounts = s.vs_accounts /\
   t.vs_transient = s.vs_transient /\ t.vs_immutables = s.vs_immutables
 Proof
-  strip_tac >> drule literal_ptr_bytelike_shape >> strip_tac >>
-  drule_all literal_ptr_bytelike_alloca_mem >> strip_tac >>
-  drule_all alloc_buffer_frame_run >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts sa sm) s = OK u` >>
-  `step_inst_base (mk_inst sa.cs_next_id ALLOCA
-    [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]) s = OK u` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa sm) s = _` mp_tac >>
-     simp[run_inst_seq_def, mk_inst_def, is_terminator_def, AllCaseEqs()]) >>
-  drule literal_alloca_static_frame >> strip_tac >>
-  `run_inst_seq (mk_inst sm.cs_next_id MSTORE
-      [Var p; Lit (n2w (LENGTH bs))] [] :: emitted_insts sh sb) u = OK t` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = _` mp_tac >>
-     pure_asm_rewrite_tac [APPEND] >>
-     once_rewrite_tac [run_inst_seq_def] >>
-     gvs[mk_inst_def, is_terminator_def] >>
-     simp[run_inst_seq_def, is_terminator_def]) >>
-  `lookup_var p u = SOME (n2w (w2n w))` by
-    gvs[eval_operand_def, wordsTheory.n2w_w2n] >>
-  `w2n w+32+32*word_size (LENGTH bs) < dimword (:256)` by decide_tac >>
-  drule_all literal_header_chunks_functional >> strip_tac >>
-  qpat_x_assum `(t with <|vs_vars := _; vs_memory := _|>) = u` mp_tac >>
-  simp[Once venom_state_component_equality] >> strip_tac >> simp[]
+  strip_tac >> drule_all literal_bytelike_ptr_static_frame >> simp[]
 QED
 
 Theorem literal_buffer_full_vv:

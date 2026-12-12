@@ -92,6 +92,32 @@ Proof
   simp[compile_bytestring_word_count_def] >> ci_mono_chain_tac ci_mono_grows_rws
 QED
 
+Theorem ci_mono_slot_loops:
+  (!prefix count sa. ci_mono sa (SND (begin_slot_loop prefix count sa))) /\
+  (!loop sa. ci_mono sa (SND (end_slot_loop loop sa)))
+Proof
+  conj_tac
+  >- (simp[begin_slot_loop_def] >> ci_mono_chain_tac ci_mono_grows_rws) >>
+  gen_tac >> rename1 `end_slot_loop slot_loop` >> PairCases_on `slot_loop` >>
+  simp[end_slot_loop_def] >>
+  ci_mono_chain_tac ci_mono_grows_rws
+QED
+
+Theorem ci_mono_store_empty_slots:
+  (!c dst ty op sa.
+    ci_mono sa (SND (compile_store_empty_slots c dst ty op sa))) /\
+  (!c dst tys off op sa.
+    ci_mono sa (SND (compile_clear_slot_members c dst tys off op sa)))
+Proof
+  `!n op slot off sa. ci_mono sa (SND (clear_slot_words op slot off n sa))` by
+    (Induct >> simp[clear_slot_words_def, ci_mono_comp_return] >>
+     ci_mono_chain_tac ci_mono_grows_rws) >>
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >> rpt gen_tac >>
+  rpt strip_tac >> once_rewrite_tac[compile_store_empty_slots_def] >>
+  simp[LET_THM] >> rpt (CASE_TAC >> gvs[]) >>
+  ci_mono_chain_tac (ci_mono_slot_loops :: ci_mono_grows_rws)
+QED
+
 Theorem ci_mono_compile_store_slots:
   (!cenv src slot ty tr sa.
      ci_mono sa (SND (compile_store_slots cenv src slot ty tr sa))) /\
@@ -109,7 +135,7 @@ Proof
   TRY (Cases_on `ty` >> gvs[] >> TRY (rename1 `ArrayT _ bd` >> Cases_on `bd` >> gvs[])) >>
   ci_mono_chain_tac (ci_mono_context_helpers :: ci_mono_compile_lit_byte_offset ::
     ci_mono_compile_word_copy_loop_op :: ci_mono_compile_bytestring_word_count ::
-    ci_mono_grows_rws)
+    ci_mono_slot_loops :: ci_mono_grows_rws)
 QED
 
 Theorem ci_mono_compile_dynarray_append:
@@ -143,6 +169,43 @@ Theorem ci_mono_compile_get_target_ptr:
 Proof
   rpt gen_tac >> irule ci_mono_compile_get_target_ptr_cfn >>
   simp[ci_mono_compile_expr_sa]
+QED
+
+Theorem ci_mono_compile_target_reference[local]:
+  !bt cenv sa.
+    ci_mono sa (SND (compile_target_reference compile_expr cenv bt sa))
+Proof
+  rpt gen_tac >>
+  mp_tac (Q.SPECL [`bt`, `cenv`, `sa`] ci_mono_compile_get_target_ptr) >>
+  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
+  Cases_on `compile_target_reference compile_expr cenv bt sa` >> simp[]
+QED
+
+Theorem ci_mono_compile_recheck_target:
+  !ancestors cenv sa.
+    ci_mono sa (SND (compile_recheck_target cenv ancestors sa))
+Proof
+  Induct >> simp[compile_recheck_target_def, ci_mono_comp_return] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_recheck_target_def] >>
+  ci_mono_chain_tac ci_mono_stmt_rws
+QED
+
+Theorem ci_mono_stage_extend_source:
+  !cenv src st dt sa.
+    ci_mono sa (SND (stage_extend_source cenv src st dt sa))
+Proof
+  simp[stage_extend_source_def, compile_alloc_dynamic_def, LET_THM] >>
+  ci_mono_chain_tac (ci_mono_slot_loops :: ci_mono_compile_copy_memory_dynamic ::
+    ci_mono_stmt_rws)
+QED
+
+Theorem ci_mono_compile_extend_array[local]:
+  !cenv dst loc elem cap ty vv sa.
+    ci_mono sa (SND (compile_extend_array cenv dst loc elem cap ty vv sa))
+Proof
+  rpt gen_tac >> Cases_on `loc` >> simp[compile_extend_array_def, LET_THM] >>
+  ci_mono_chain_tac (ci_mono_stage_extend_source :: ci_mono_word_copy ::
+    ci_mono_compile_copy_memory_dynamic :: ci_mono_stmt_rws)
 QED
 
 Theorem ci_mono_stmt_helpers:
@@ -313,6 +376,8 @@ val stmt_ci_tac =
           (ci_mono_compile_return_unlock :: ci_mono_return_helpers ::
            ci_mono_list_helpers ::
            ci_mono_stmt_helpers :: ci_mono_compile_get_target_ptr ::
+           ci_mono_compile_target_reference :: ci_mono_compile_recheck_target ::
+           ci_mono_compile_extend_array :: ci_mono_store_empty_slots ::
            ci_mono_custom_error :: ci_mono_stmt_rws)
   in
     rpt gen_tac >>
@@ -376,6 +441,7 @@ Proof
    stmt_ci_tac,
    stmt_ci_tac,
    suspend "return_some",
+   stmt_ci_tac,
    stmt_ci_tac,
    stmt_ci_tac,
    stmt_ci_tac,
@@ -477,4 +543,61 @@ Proof
   simp_tac pure_ss [Abbr `rest`] >>
   ci_mono_chain_tac
     (compile_stmt_ci_mono :: ci_mono_stmt_helpers :: ci_mono_stmt_rws)
+QED
+
+Theorem compile_extend_cuts:
+  compile_stmt cenv lctx ty (Extend target e) sa = ((),sb) ==>
+  ?r ancestors sp.
+    compile_target_reference compile_expr cenv target sa = ((r,ancestors),sp) /\
+    ci_mono sa sp /\ ci_mono sp sb /\
+    (!dst loc elem cap src_ty src_bound.
+      r = (dst,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))) /\
+      lowered_value_type cenv e = ArrayT src_ty src_bound ==>
+      ?vv sm sr.
+        compile_expr cenv (expr_type e) e sp = (vv,sm) /\
+        (if target_argument_overlap cenv.ce_modules target e then
+           compile_recheck_target cenv ancestors else comp_return ()) sm = ((),sr) /\
+        compile_extend_array cenv dst loc elem cap src_ty vv sr = ((),sb) /\
+        ci_mono sp sm /\ ci_mono sm sr /\ ci_mono sr sb)
+Proof
+  Cases_on `compile_target_reference compile_expr cenv target sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (ref,sp)` >>
+  Cases_on `ref` >>
+  rename1 `compile_target_reference _ _ _ _ = ((target_result,ancestors),sp)` >>
+  once_rewrite_tac[compile_stmt_def] >>
+  simp[comp_bind_def, LET_THM] >>
+  qmatch_goalsub_abbrev_tac `rest sp = ((),sb)` >>
+  strip_tac >>
+  `ci_mono sa sp` by
+    (mp_tac (Q.SPECL [`target`,`cenv`,`sa`] ci_mono_compile_target_reference) >> simp[]) >>
+  `ci_mono sp (SND (rest sp))` by
+    (qpat_x_assum `rest sp = _` kall_tac >>
+     qunabbrev_tac `rest` >> PairCases_on `target_result` >> simp[LET_THM] >>
+     ci_mono_chain_tac
+       (ci_mono_compile_recheck_target :: ci_mono_compile_extend_array :: ci_mono_stmt_rws)) >>
+  `ci_mono sp sb` by
+    (qpat_x_assum `ci_mono sp (SND (rest sp))` mp_tac >> simp[]) >>
+  simp[] >> rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC ASSUME_TAC) >>
+  qpat_x_assum `rest sp = _` mp_tac >>
+  qunabbrev_tac `rest` >> simp[LET_THM] >>
+  Cases_on `compile_expr cenv (expr_type e) e sp` >>
+  rename1 `compile_expr cenv (expr_type e) e sp = (vv,sm)` >>
+  simp[comp_bind_def, comp_ignore_bind_def] >>
+  qabbrev_tac `recheck = if target_argument_overlap cenv.ce_modules target e then
+    compile_recheck_target cenv ancestors else comp_return ()` >>
+  Cases_on `recheck sm` >>
+  rename1 `recheck sm = (u,sr)` >> Cases_on `u` >>
+  simp[] >> strip_tac >>
+  `ci_mono sm (SND (recheck sm))` by
+    (qpat_x_assum `recheck sm = _` kall_tac >>
+     simp[Abbr `recheck`] >> IF_CASES_TAC >>
+     simp[ci_mono_compile_recheck_target, ci_mono_comp_return]) >>
+  `ci_mono sm sr` by
+    (qpat_x_assum `ci_mono sm (SND (recheck sm))` mp_tac >> simp[]) >>
+  simp[] >> conj_tac
+  >- (mp_tac (Q.SPECL [`cenv`,`expr_type e`,`e`,`sp`]
+        (cj 1 ci_mono_compile_expr_sa)) >> simp[]) >>
+  mp_tac (Q.SPECL [`cenv`,`dst`,`loc`,`elem`,`cap`,`src_ty`,`vv`,`sr`]
+    ci_mono_compile_extend_array) >> simp[]
 QED

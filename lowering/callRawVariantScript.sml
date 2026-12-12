@@ -88,3 +88,45 @@ Proof
     mp_tac raw_fmp_choice >>
   simp[opt_entry_state_own_def, opt_entry_state_def, entry_venom_state_def]
 QED
+
+Theorem generated_context_raw_fmp:
+  generate_context_plan C = SOME cplan /\
+  s.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
+  budget < 2 ** 254 ==>
+  ?fmp. fmp_variant_room (SOME fmp) C s /\
+        w2n fmp < 2 ** 254 /\ budget <= w2n fmp
+Proof
+  rpt strip_tac >>
+  `max_live_eom C = SOME cplan.cp_max_static_eom /\
+    initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom < 2 ** 254` by
+    (qpat_x_assum `generate_context_plan C = SOME cplan` mp_tac >>
+     simp[generate_context_plan_def, generate_context_plan_with_def, AllCaseEqs()] >>
+     strip_tac >> gvs[finish_context_plan_def]) >>
+  `cplan.cp_initial_fmp <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom /\
+   cplan.cp_max_static_eom <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom` by
+    (simp[initial_fmp_value_def] >>
+     mp_tac (Q.INST [`n` |-> `MAX cplan.cp_max_static_eom cplan.cp_initial_fmp`] ceil32_ge) >>
+     simp[MAX_DEF] >> decide_tac) >>
+  qabbrev_tac `seed = initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom` >>
+  `MAX seed budget < 2 ** 254` by simp[MAX_DEF] >>
+  `cplan.cp_initial_fmp < dimword (:256) /\ MAX seed budget < dimword (:256)` by
+    (fs[dimword_def, dimindex_256, MAX_DEF] >> decide_tac) >>
+  qexists_tac `n2w (MAX seed budget)` >>
+  simp[fmp_variant_room_def, w2n_n2w, LESS_MOD] >> fs[MAX_DEF] >> decide_tac
+QED
+
+Theorem raw_fmp_choice_own_room:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  generate_context_plan out.po_unit.cu_context = SOME cplan ==>
+  ?fmp. fmp_variant_room (SOME fmp) out.po_unit.cu_context
+           (opt_entry_state_own prog prog' cplan es) /\
+        w2n fmp < 2 ** 254 /\
+        unit_alloca_budget unit.cu_context +
+          32 * ctx_dload_count unit.cu_context <= w2n fmp
+Proof
+  strip_tac >> irule generated_context_raw_fmp >> conj_tac
+  >- (drule lower_vyper_runtime_unit_context_entry >> strip_tac >>
+      drule lowering_context_ok_static_headroom >>
+      simp[ctx_dload_count_def, FILTER_FLAT, LENGTH_FLAT, MAP_MAP_o, combinTheory.o_DEF]) >>
+  qexists_tac `cplan` >> simp[opt_entry_state_own_def, entry_venom_state_def]
+QED

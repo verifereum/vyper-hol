@@ -79,23 +79,20 @@ Theorem fmp_dalloca_shared:
           (update_var mask (~31w)
            (update_var plus31 (sz+31w) t))))) with vs_inst_idx := idx ==>
   fmp_sites_ok sm1 fmp0 raw0 (lo+z) s1.vs_fmp /\
-  ld_memory_agree (fmp_ld_sites sm1) eom
-    (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+  (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+     ld_memory_agree (fmp_ld_sites sm1) (fmp_memory_ceiling eom floor)
+       (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
   ld_shared_agree D s1.vs_call_ctx.cc_address (step_taint inst s s1 tn)
     (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1 /\
   s1.vs_returndata = t1.vs_returndata /\ s1.vs_halted = t1.vs_halted
 Proof
   strip_tac >>
-  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
-   ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
-   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
-   s.vs_returndata = t.vs_returndata /\ s.vs_halted = t.vs_halted`
-    by fs[fmp_stage_rel_def] >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
   conj_tac
-  >- (drule_all fmp_dalloca_sites >>
-      simp[venomStateTheory.update_var_def]) >>
+  >- (drule_all fmp_dalloca_sites >> simp[venomStateTheory.update_var_def]) >>
   conj_tac
-  >- (irule fmp_dalloca_memory >>
+  >- (qexists_tac `floor` >> simp[] >> irule fmp_dalloca_memory >>
       simp[venomStateTheory.update_var_def] >> metis_tac[]) >>
   irule fmp_dalloca_shared_fields >> metis_tac[]
 QED

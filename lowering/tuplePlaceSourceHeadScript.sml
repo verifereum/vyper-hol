@@ -20,10 +20,10 @@ Theorem tuple_place_target_base_inversion:
   eval_target_place cx bt es = (INL p,ee) ==>
   eval_base_place cx bt es = (INL (PlaceR p),ee)
 Proof
-  simp[Once vyperInterpreterTheory.evaluate_def, vyperStateTheory.bind_def,
+  simp[vyperInterpreterTheory.eval_target_place_eq, vyperStateTheory.bind_def,
        vyperStateTheory.get_place_def, vyperStateTheory.return_def,
        vyperStateTheory.raise_def, AllCaseEqs()] >>
-  strip_tac >> Cases_on `pv` >>
+  strip_tac >> rename1 `get_place pv _ = (INL _,_)` >> Cases_on `pv` >>
   gvs[vyperStateTheory.get_place_def, vyperStateTheory.return_def,
       vyperStateTheory.raise_def]
 QED

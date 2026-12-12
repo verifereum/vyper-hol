@@ -978,13 +978,109 @@ QED
 
 (* Select rules on the witnessed execution, not the common postcondition. *)
 
+Theorem balance_capture_target[local]:
+  ^(balance_place_as ``:eval_result``) (eval_base_place cx bt) ==>
+  ^(balance_place_as ``:eval_result # (eval_result # subscript) list``)
+    (eval_target_reference cx bt)
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `res`
+  >- (rename1 `eval_target_reference cx bt st = (INL capture,st')` >>
+      `eval_base_place cx bt st = (INL (FST capture),st')` by
+        (PairCases_on `capture` >>
+         simp[eval_base_place_def, bind_def, return_def]) >>
+      first_x_assum (qspecl_then [`st`, `INL (FST capture)`, `st'`] mp_tac) >>
+      simp[source_result_ok_def]) >>
+  rename1 `eval_target_reference cx bt st = (INR err,st')` >>
+  `eval_base_place cx bt st = (INR err,st')` by
+    simp[eval_base_place_reference_bridge] >>
+  first_x_assum (qspecl_then [`st`, `INR err`, `st'`] mp_tac) >>
+  simp[balance_place_ok]
+QED
+
+Theorem balance_recheck_target_index[local]:
+  ^balance_place_exclusions ==>
+  !cx pv sb. ^balance_place_unit (recheck_target_index cx pv sb)
+Proof
+  strip_tac >> mp_tac balance_place_results >> impl_tac >- simp[] >>
+  BETA_TAC >> strip_tac >>
+  map_every qx_gen_tac [`cx`, `pv`, `sb`] >>
+  Cases_on `pv` >> BALANCE_PLACE_WALK [] [recheck_target_index_def]
+QED
+
+Theorem balance_recheck_target_indices[local]:
+  ^balance_place_exclusions ==>
+  !ancestors. ^balance_place_unit (recheck_target_indices cx ancestors)
+Proof
+  strip_tac >> mp_tac balance_recheck_target_index >> impl_tac >- simp[] >>
+  BETA_TAC >> strip_tac >> Induct
+  >- simp[recheck_target_indices_def, return_def, source_result_ok_def] >>
+  gen_tac >> PairCases_on `h` >>
+  simp[Once recheck_target_indices_def, AllCaseEqs()] >>
+  rpt gen_tac >> strip_tac >> gvs[balance_place_ok] >>
+  qpat_x_assum `!cx pv sb st res st'. _` (drule_then strip_assume_tac) >>
+  res_tac >> fs[]
+QED
+
+Theorem balance_extend_storage_array[local]:
+  !vs slot. ^balance_place_unit (extend_storage_array cx tr slot tv vs)
+Proof
+  BETA_TAC >> Induct
+  >- simp[extend_storage_array_def, return_def, source_result_ok_def] >>
+  simp[Once extend_storage_array_def, AllCaseEqs()] >>
+  rpt gen_tac >> strip_tac >> gvs[balance_place_ok] >>
+  drule_all (SIMP_RULE (srw_ss()) [balance_place_ok]
+    (cj 3 (BETA_RULE balance_place_storage_ops))) >>
+  strip_tac >> res_tac >> fs[]
+QED
+
+Theorem balance_extend_array_write[local]:
+  (!v. ^balance_place_unit (write_place cx p v)) ==>
+  ^balance_place_unit
+    (case (tv,old) of
+     | (ArrayTV _ (Dynamic n), ArrayV (DynArrayV xs)) =>
+         ignore_bind (check (LENGTH xs + LENGTH vs <= n) "extend full array")
+           (write_place cx p (ArrayV (DynArrayV (xs ++ vs))))
+     | _ => raise (Error (TypeError "extend target")))
+Proof
+  BETA_TAC >> strip_tac >>
+  rpt BasicProvers.TOP_CASE_TAC >> BALANCE_PLACE_WALK [] []
+QED
+
+Theorem balance_extend_array_place[local]:
+  ^balance_place_exclusions ==>
+  !cx p v. ^balance_place_unit (extend_array_place cx p v)
+Proof
+  strip_tac >> BETA_TAC >>
+  mp_tac balance_place_io >> impl_tac >- simp[] >> BETA_TAC >> strip_tac >>
+  ho_match_mp_tac extend_array_place_ind >>
+  rpt conj_tac >> rpt gen_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  TRY (qmatch_goalsub_rename_tac `raise (Error (TypeError "extend argument")) st` >>
+       simp_tac (srw_ss()) [source_result_ok_def, raise_def] >>
+       strip_tac >> qpat_x_assum `st = st'` SUBST_ALL_TAC >>
+       first_assum ACCEPT_TAC)
+  >- BALANCE_PLACE_WALK [balance_extend_storage_array] [] >>
+  map_every qid_spec_tac [`st'`, `res`, `st`] >>
+  ntac 2
+    (MATCH_MP_TAC (CONV_RULE (DEPTH_CONV BETA_CONV) balance_place_bind) >>
+     (conj_tac >- BALANCE_PLACE_WALK [balance_place_basic] [] >> gen_tac) >>
+     BETA_TAC) >>
+  MATCH_MP_TAC (BETA_RULE balance_extend_array_write) >>
+  gen_tac >> first_assum MATCH_ACCEPT_TAC
+QED
+
 local
   val exclusions = CONJUNCTS vyperPureReadingErrorsTheory.pure_overflow_error_exclusions
-  val places = MP source_balance_place_primitives (LIST_CONJ (List.drop (exclusions,6)))
+  val place_exclusions = LIST_CONJ (List.drop (exclusions,6))
+  val places = MP source_balance_place_primitives place_exclusions
   val combinators = [source_balance_walk_bind, balance_eval_try,
       source_balance_walk_finally, source_balance_walk_finally_unless_halt]
   val leaves = [source_balance_ordinary_primitives, source_balance_walk_lifts,
-      places, balance_eval_transfer, source_balance_zero_account, balance_eval_return_raise]
+      places, balance_capture_target,
+      MP balance_recheck_target_indices place_exclusions,
+      MP balance_extend_array_place place_exclusions,
+      balance_eval_transfer, source_balance_zero_account, balance_eval_return_raise]
   val curry = PURE_REWRITE_RULE [GSYM AND_IMP_INTRO]
   fun is_run tm = is_eq tm andalso pairSyntax.is_pair (rhs tm)
   fun is_post tm = is_conj tm andalso can (match_term ``source_result_ok r``) (rand tm)
@@ -1061,11 +1157,18 @@ local
     on_run evalWalkLib.HEAD_CASE_TAC]
 in
   val BALANCE_EVAL_WALK = rpt step;
-  val BALANCE_EVAL_CASE =
+  fun BALANCE_EVAL_CASE_WITH equations =
     PURE_REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt intro >>
-    simp_tac bool_ss [Once evaluate_def, pairTheory.UNCURRY] >>
+    simp_tac bool_ss (pairTheory.UNCURRY :: equations) >>
     RULE_ASSUM_TAC (REWRITE_RULE normalize) >> BALANCE_EVAL_WALK;
+  val BALANCE_EVAL_CASE = BALANCE_EVAL_CASE_WITH [Once evaluate_def];
 end;
+
+val BALANCE_EVAL_CAPTURE_CONT =
+  qmatch_asmsub_rename_tac `eval_target_reference _ _ _ = (INL capture,_)` >>
+  PairCases_on `capture` >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND]) >>
+  BALANCE_EVAL_WALK;
 
 Theorem source_balance_bounded_cases:
   source_balance_bounded B st ==>
@@ -1272,7 +1375,8 @@ Proof
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
-  ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
+  ntac 2 (conj_tac >- (BALANCE_EVAL_CASE >> BALANCE_EVAL_CAPTURE_CONT)) >>
+  ntac 4 (conj_tac >- BALANCE_EVAL_CASE) >>
   conj_tac >-
     (BALANCE_EVAL_CASE >>
      qmatch_asmsub_rename_tac `eval_iterator cx it mid = (INL items,_)` >>
@@ -1300,8 +1404,11 @@ Proof
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
-  ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
-  ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
+  ntac 3 (conj_tac >- BALANCE_EVAL_CASE_WITH [Once eval_base_place_eqs]) >>
+  conj_tac >-
+    (BALANCE_EVAL_CASE_WITH [Once eval_base_place_def, Once evaluate_def] >>
+     BALANCE_EVAL_CAPTURE_CONT) >>
+  ntac 6 (conj_tac >- BALANCE_EVAL_CASE) >>
   rpt conj_tac >> BALANCE_EVAL_CASE
 QED
 

@@ -746,7 +746,7 @@ Proof
   `!fn inst s.
      raw_reachable (init_venom_state "main") ricf_witness_ctx fn inst s ==>
      dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
-    (`EVERY pre_fmp_ops ricf_witness_ctx.ctx_functions /\
+    (`EVERY pre_fmp_syntax_ok ricf_witness_ctx.ctx_functions /\
       ~ctx_has_dalloca ricf_witness_ctx` by EVAL_TAC >>
      rpt gen_tac >> strip_tac >>
      drule raw_reachable_fmp_fixed >> simp[] >> strip_tac >>

@@ -70,7 +70,8 @@ Proof
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM] >> metis_tac[]) >>
   `!v. op = Var v ==> v NOTIN fn_pv P fn` by
     (rpt strip_tac >> drule_all ld_external_scalars_not_pointer >> simp[]) >>
   `ld_op_prov AG op = NONE` by metis_tac[ld_annotated_scalar_prov] >>
