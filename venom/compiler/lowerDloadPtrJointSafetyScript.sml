@@ -923,28 +923,57 @@ val dynamic_safety_header = ``
   allocas_from lo t /\
   (ctx_has_dalloca C' ==> allocas_below_fmp t)``;
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality dload_stopped_dynamic_safety:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+  dead_wf D /\ o1_ctx_shape C /\ ^static_run vs /\
+  o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  frame_reachable_while (\H un g j t. ~decode_stop H un g t)
+    vs C' ds PH H un g j t ==>
+  ((access_ok lo H g j t /\ taint_ok g un j t) \/ decode_stop H un g t) /\
+  allocas_from lo t /\ (ctx_has_dalloca C' ==> allocas_below_fmp t)
 Proof
-  strip_tac >>
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
   `EVERY fn_shape_ok C'.ctx_functions` by metis_tac[lower_dload_stage_fn_shape] >>
-  drule_all (CONV_RULE (DEPTH_CONV BETA_CONV) dload_joint_reachable_static) >>
-  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
-  disch_then (DISJ_CASES_THEN assume_tac)
-  >- (rule_assum_tac (SIMP_RULE (srw_ss()) []) >>
-      drule_all (SIMP_RULE (srw_ss()) [] dload_normal_safety_static) >> simp[]) >>
+  drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
+  drule_all (CONV_RULE (REDEPTH_CONV BETA_CONV) dload_joint_stopped_reachable_static) >>
+  disch_then (DISJ_CASES_THEN strip_assume_tac)
+  >- (gvs[] >>
+      SUBGOAL_THEN (``(^normal) ds PH H un g (EL n emitted) t``)
+        (assume_tac o CONV_RULE (REDEPTH_CONV
+          (BETA_CONV ORELSEC (REWR_CONV LET_THM THENC BETA_CONV))))
+      >- (CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+          qexistsl_tac [`cs`,`PG`,`G`,`tn`,`f`,`i`,`s`,`q`,`emitted`,`n`,`pfuel`,`t0`,`H0`,`un0`,`fs`] >>
+          simp[] >> metis_tac[]) >>
+      mp_tac (Q.INST [`j` |-> `EL n emitted`]
+        (CONV_RULE (REDEPTH_CONV BETA_CONV) dload_normal_safety_static)) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >> simp[] >>
+      Cases_on `decode_stop G tn f s`
+      >- (disj2_tac >> irule lowerDloadPtrJointDispatchTheory.dload_joint_source_decode_stop >>
+          simp[] >> goal_assum (drule_at (Pat `dload_boundary_core`)) >> metis_tac[]) >>
+      `ptr_state_ok lo G tn f i s` by metis_tac[ptr_discipline_def] >>
+      disj1_tac >> first_x_assum irule >> simp[] >>
+      qexistsl_tac [`cs`,`PG`,`G`,`tn`,`f`,`i`,`s`,`q`,`emitted`,`n`,`pfuel`,`t0`,`H0`,`un0`,`fs`] >>
+      simp[] >> metis_tac[]) >>
   rpt strip_tac
-  >- metis_tac[dload_terminal_mode_safety]
   >- metis_tac[dload_terminal_mode_safety]
   >- metis_tac[dload_terminal_mode_allocas_from] >>
   `ctx_has_dalloca C` by metis_tac[lower_dload_stage_no_dalloca] >>
   fs[dload_terminal_mode_def]
 QED
-*)
+
 Theorem lower_dload_stage_dynamic_safety_static:
   ^(rhs (concl (DEPTH_CONV BETA_CONV
     (subst [``o1_run_state_ok`` |-> static_run] dynamic_safety_header))))
 Proof
-  cheat
+  strip_tac >> conj_tac
+  >- (strip_tac >> drule_all (BETA_RULE dload_stopped_dynamic_safety) >> simp[]) >>
+  drule decodeStopReachTheory.frame_reachable_decode_stop_fields >> strip_tac
+  >- (drule_all (BETA_RULE dload_stopped_dynamic_safety) >> simp[]) >>
+  drule_all (BETA_RULE dload_stopped_dynamic_safety) >>
+  simp[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
 QED
 
 Theorem lower_dload_stage_dynamic_safety:

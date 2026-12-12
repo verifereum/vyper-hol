@@ -13,6 +13,7 @@ val dload_joint_block_closed_header = ``
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ((?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -54,6 +55,7 @@ val dload_joint_block_closed_header = ``
   enters_block g t1 t2 /\ active_inst g j' t2 ==>
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -157,11 +159,27 @@ Resume dload_joint_block_closed_static[normal]:
   disch_then (drule_at (Pat `active_inst _ _ _`)) >>
   disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[MEM] >>
   impl_tac >- (gnvs[] >> metis_tac[]) >> strip_tac >>
+  `~decode_stop G tn f s` by
+    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+       (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   disj1_tac >>
   qexistsl_tac [`cs`, `PG`, `entry_prov f s1 G`, `entry_taint_vars f s1 tn`,
     `f`, `i'`, `s2`, `q`, `emitted'`, `0`, `0`, `t2`,
     `entry_prov g t1 H0`, `entry_taint_vars g t1 un0`, `fs`] >>
-  simp[dload_prefix_zero] >> gnvs[]
+  simp[dload_prefix_zero] >> gnvs[] >>
+  conj_tac
+  >- (irule frame_reachable_while_block >> simp[] >>
+      conj_tac >- metis_tac[lowerDloadPtrRelTheory.dload_control_match_boundary] >>
+      qexistsl_tac [`fuel`,`i`,`s`] >> simp[is_terminator_def] >>
+      metis_tac[lowerDloadPtrRelTheory.dload_control_match_boundary]) >>
+  qpat_assum `step_inst fuel C i s = OK s1`
+    (strip_assume_tac o MATCH_MP
+       (SPEC_ALL venomExecProofsTheory.step_inst_ok_preserves_call_ctx)) >>
+  qpat_x_assum `enters_block f s1 s2` mp_tac >>
+  simp[contextCodegenRelTheory.enters_block_def] >> strip_tac >> gvs[] >>
+  drule venomExecProofsTheory.eval_phis_only_updates_vs_vars >>
+  disch_then (fn th => once_rewrite_tac[th]) >> simp[]
 QED
 
 Finalise dload_joint_block_closed_static

@@ -27,6 +27,7 @@ val dload_joint_return_closed_header = ``
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ((?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -69,6 +70,7 @@ val dload_joint_return_closed_header = ``
   active_inst d.cf_fn j (t' with vs_inst_idx := SUC d.cf_state.vs_inst_idx) ==>
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -208,6 +210,18 @@ Resume dload_joint_return_closed_static[pop]:
   disch_then (drule_at (Pat `active_inst _ _ _`)) >>
   simp[] >>
   strip_tac >>
+  `~decode_stop G tn f s` by
+    (qpat_assum `frame_reachable vs C (c::cs0) PG G tn f ri s`
+       (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C cs0 c.cf_params (DRESTRICT c.cf_prov (COMPL (set c.cf_inst.inst_outputs)))
+    (tn with t_var := DRESTRICT c.cf_tvar (COMPL (set c.cf_inst.inst_outputs)))
+    c.cf_fn i (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx)` by
+    (irule frame_reachable_while_ret >> simp[] >>
+     rpt (first_assum (irule_at Any)) >> simp[] >>
+     metis_tac[dload_control_match_boundary]) >>
   disj1_tac >>
   qexistsl_tac [`cs0`, `c.cf_params`,
     `DRESTRICT c.cf_prov (COMPL (set c.cf_inst.inst_outputs))`,

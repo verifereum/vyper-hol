@@ -7,9 +7,11 @@ Ancestors lowerDloadPtrGas lowerDloadPtrCall lowerDloadPtrNormalNext
   venomInst venomWf contextCodegenRel list rich_list pred_set finite_map
 
 (* Quotation only: the common normal-row existential. *)
-val normal = ``\R ds PH H un g j t.
+val normal = ``\continuing R ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    (continuing ==> ~decode_stop G tn f s) /\
     dload_boundary_core (dyn_floor C vs) lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -53,11 +55,11 @@ val dload_joint_tracked_gas_next_header = ``
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  (^normal) (\i n emitted. i.inst_opcode = GAS) ds PH H un g j t /\
+  (^normal) T (\i n emitted. i.inst_opcode = GAS) ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^normal) (\i n emitted. T) ds PH
+  (^normal) F (\i n emitted. T) ds PH
     (step_prov PH H j t1) (step_taint j t t1 un) g next
     (t1 with vs_inst_idx := SUC t.vs_inst_idx)``;
 
@@ -114,6 +116,8 @@ Proof
      qpat_x_assum `t1 = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
   `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by gvs[] >>
   drule_all dload_singleton_reachable_next_fields >> strip_tac >>
+  qpat_x_assum `_ /\ _ ==> frame_reachable_while _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   qpat_x_assum `dload_boundary_core _ _ _ _ _ _ _ G _ _ _ _ _ _ _` kall_tac >>
   drule_at (Pat `dload_boundary_core`) dload_normal_unchanged_successor >>
   disch_then (drule_at (Pat `frame_reachable`)) >>
@@ -162,6 +166,7 @@ Proof
   CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_tracked_gas_next_static >>
-  rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def]) >>
-  asm_simp_tac bool_ss []
+  rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def, IMP_CLAUSES, AND_CLAUSES] o
+    CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  asm_simp_tac bool_ss [IMP_CLAUSES, AND_CLAUSES]
 QED

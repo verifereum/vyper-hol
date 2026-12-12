@@ -13,14 +13,17 @@ Ancestors
   lowerDloadSourceInterface fmpRestoreEraseProps frameRelocationCleanOperands
   lowerDloadPtrRawReachable lowerDloadPtrStatic lowerDloadPtrJointNext
   lowerDloadPtrBlockEntry o1PassContract unitShapeDefs
-  ptrDiscipline venomInst venomWf venomState finite_map list
+  ptrDiscipline venomInst venomWf venomState finite_map list lowerDloadTargetHeadroom
 
 (* These are quotation abbreviations only, not HOL definitions. Keeping the
    normal existential literally identical at entry and exit avoids drifting
    copies of the relational invariant. R is lexically within its witnesses. *)
-val normal = ``\R ds PH H un g j t.
+val normal = ``\continuing R ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C cs PG G tn f i s /\
+    (continuing ==> ~decode_stop G tn f s) /\
     dload_boundary_core (dyn_floor C vs) lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -77,7 +80,7 @@ val covered = ``\i n (emitted:instruction list).
   MEM i.inst_opcode [CODECOPY; CALLDATACOPY; RETURNDATACOPY; EXTCODECOPY]``;
 
 fun normal_row th =
-  disj1_tac >> pure_rewrite_tac [AND_CLAUSES] >> irule th >> simp[] >>
+  disj1_tac >> pure_rewrite_tac [IMP_CLAUSES, AND_CLAUSES] >> irule th >> simp[] >>
   rpt (first_assum (irule_at Any)) >> simp[] >>
   qexists_tac `fuel` >> gvs[];
 
@@ -88,13 +91,13 @@ val dload_joint_covered_next_header = ``
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
-  ((^normal) (^covered) ds PH H un g j t \/
+  ((^normal) T (^covered) ds PH H un g j t \/
    dload_terminal_mode lo P vs C ds H un g j t) /\
   frame_reachable vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ((^normal) (\i n emitted. T) ds PH
+  ((^normal) F (\i n emitted. T) ds PH
     (step_prov PH H j t1) (step_taint j t t1 un) g next
     (t1 with vs_inst_idx := SUC t.vs_inst_idx) \/
    dload_terminal_mode lo P vs C ds (step_prov PH H j t1)
@@ -154,7 +157,7 @@ Proof
   >~ [`i.inst_opcode = DLOADBYTES`]
   >- normal_row dload_joint_tracked_dloadbytes_complete_next_static
   >~ [`MEM i.inst_opcode [CODECOPY; CALLDATACOPY; RETURNDATACOPY; EXTCODECOPY]`]
-  >- (pure_rewrite_tac [AND_CLAUSES] >>
+  >- (pure_rewrite_tac [IMP_CLAUSES, AND_CLAUSES] >>
       irule dload_joint_tracked_external_copy_routed_next_static >> simp[] >>
       rpt (first_assum (irule_at Any)) >> simp[] >>
       qexists_tac `fuel` >> gvs[])
@@ -169,7 +172,8 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_covered_next_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
-  asm_simp_tac bool_ss []
+  rule_assum_tac (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  asm_simp_tac bool_ss [IMP_CLAUSES, AND_CLAUSES]
 QED
 
 val dload_joint_covered_shift_next_header = ``
@@ -179,14 +183,14 @@ val dload_joint_covered_shift_next_header = ``
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
-  ((^normal) (\i n emitted. (^covered) i n emitted \/
+  ((^normal) T (\i n emitted. (^covered) i n emitted \/
       MEM i.inst_opcode [SHL; SHR; SAR]) ds PH H un g j t \/
    dload_terminal_mode lo P vs C ds H un g j t) /\
   frame_reachable vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ((^normal) (\i n emitted. T) ds PH
+  ((^normal) F (\i n emitted. T) ds PH
     (step_prov PH H j t1) (step_taint j t t1 un) g next
     (t1 with vs_inst_idx := SUC t.vs_inst_idx) \/
    dload_terminal_mode lo P vs C ds (step_prov PH H j t1)
@@ -201,7 +205,7 @@ Theorem dload_joint_covered_shift_next_static:
 Proof
   qabbrev_tac `old = ^covered` >>
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac
-  >- (pure_rewrite_tac [AND_CLAUSES] >> irule (SRULE [] dload_joint_covered_next_static) >> simp[] >>
+  >- (pure_rewrite_tac [IMP_CLAUSES, AND_CLAUSES] >> irule (SRULE [] dload_joint_covered_next_static) >> simp[] >>
       rpt (first_assum (irule_at Any)) >> simp[] >>
       qexists_tac `fuel` >> simp[] >>
       conj_tac >- metis_tac[] >>
@@ -221,7 +225,8 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) dload_joint_covered_shift_next_static) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
-  asm_simp_tac bool_ss []
+  rule_assum_tac (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  asm_simp_tac bool_ss [IMP_CLAUSES, AND_CLAUSES]
 QED
 
 val covered_shift = ``\i n emitted. (^covered) i n emitted \/
@@ -294,12 +299,12 @@ Theorem dload_joint_tracked_restore_next_static[local]:
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
   ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
-  (^normal) (\i n emitted. i.inst_opcode = SETFMP) ds PH H un g j t /\
+  (^normal) T (\i n emitted. i.inst_opcode = SETFMP) ds PH H un g j t /\
   frame_reachable vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^normal) (\i n emitted. T) ds PH
+  (^normal) F (\i n emitted. T) ds PH
     (step_prov PH H j t1) (step_taint j t t1 un) g next
     (t1 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
@@ -409,14 +414,14 @@ val dload_joint_covered_environment_next_header = ``
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
-  ((^normal) (^final_covered)
+  ((^normal) T (^final_covered)
       ds PH H un g j t \/
    dload_terminal_mode lo P vs C ds H un g j t) /\
   frame_reachable vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ((^normal) (\i n emitted. T) ds PH
+  ((^normal) F (\i n emitted. T) ds PH
     (step_prov PH H j t1) (step_taint j t t1 un) g next
     (t1 with vs_inst_idx := SUC t.vs_inst_idx) \/
    dload_terminal_mode lo P vs C ds (step_prov PH H j t1)
@@ -431,7 +436,7 @@ Theorem dload_joint_covered_environment_next_static:
 Proof
   qabbrev_tac `old = ^covered_shift` >>
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac
-  >- (pure_rewrite_tac [AND_CLAUSES] >>
+  >- (pure_rewrite_tac [IMP_CLAUSES, AND_CLAUSES] >>
       irule (SRULE [] dload_joint_covered_shift_next_static) >> simp[] >>
       rpt (first_assum (irule_at Any)) >> simp[] >>
       qexists_tac `fuel` >> simp[] >>
@@ -458,7 +463,8 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) dload_joint_covered_environment_next_static) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
-  asm_simp_tac bool_ss []
+  rule_assum_tac (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  asm_simp_tac bool_ss [IMP_CLAUSES, AND_CLAUSES]
 QED
 
 
@@ -476,6 +482,419 @@ Proof
   gvs[]
 QED
 
+Triviality dload_control_decode_supply:
+  dload_control_match q f g s t i emitted n /\ ir_supply_covers_fn q f /\
+  wf_function f /\ decode_stop G tn f s ==>
+  ?bb bb' u v pre w.
+    emitted = [i] /\ n = 0 /\
+    lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb g.fn_blocks = SOME bb' /\
+    get_instruction bb s.vs_inst_idx = SOME i /\
+    get_instruction bb' t.vs_inst_idx = SOME i /\
+    lower_dload_insts_supply u bb.bb_instructions = (bb'.bb_instructions,v) /\
+    lower_dload_insts_supply u (TAKE s.vs_inst_idx bb.bb_instructions) = (pre,w) /\
+    t.vs_inst_idx = LENGTH pre /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    (!k x. k < LENGTH bb.bb_instructions /\
+      MEM (Var x) (EL k bb.bb_instructions).inst_operands ==>
+      MEM x (fn_ir_vars f) /\ MEM x u.irs_used_vars)
+Proof
+  strip_tac >>
+  `active_inst f i s` by fs[lowerDloadPtrRelTheory.dload_control_match_def] >>
+  drule decodeStopReachTheory.decode_frame_window >>
+  disch_then (qspecl_then [`tn`, `G`] mp_tac) >>
+  impl_tac >- simp[] >> disch_then (assume_tac o CONJUNCT1) >>
+  `i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES` by
+    (gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  `emitted = [i]` by
+    (drule lowerDloadPtrRelTheory.dload_control_match_expansion >>
+     simp[lowerDloadDefsTheory.lower_dload_inst_supply_def]) >>
+  qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [lowerDloadPtrRelTheory.dload_control_match_def]) >>
+  `n = 0` by gvs[] >>
+  drule_all lowerDloadConfiguredOriginsTheory.lower_dload_function_supply_block_at >>
+  disch_then (qx_choosel_then [`prefix`, `u0`, `expanded`, `u1`, `post`] strip_assume_tac) >>
+  `bi < LENGTH g.fn_blocks` by (simp[] >> decide_tac) >>
+  `bs = u0` by simp[] >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) f.fn_blocks) /\
+   ALL_DISTINCT (MAP (\b. b.bb_label) g.fn_blocks)` by
+    (drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >> fs[wf_function_def, fn_labels_def]) >>
+  `lookup_block s.vs_current_bb f.fn_blocks = SOME (EL bi f.fn_blocks)` by
+    (irule venomExecPropsTheory.MEM_lookup_block >> simp[MEM_EL] >> metis_tac[]) >>
+  `lookup_block t.vs_current_bb g.fn_blocks = SOME (EL bi g.fn_blocks)` by
+    (irule venomExecPropsTheory.MEM_lookup_block >>
+     conj_tac >- metis_tac[EL_MEM] >>
+     simp[] >> metis_tac[]) >>
+  `get_instruction (EL bi f.fn_blocks) s.vs_inst_idx = SOME i /\
+   get_instruction (EL bi g.fn_blocks) t.vs_inst_idx = SOME i` by
+    (conj_tac
+     >- (qpat_assum `active_inst f i s` mp_tac >>
+         simp[contextCodegenRelTheory.active_inst_def, get_instruction_def] >> metis_tac[]) >>
+     `active_inst g i t` by
+       (qpat_assum `active_inst g (EL n emitted) t`
+          (fn th =>
+            qpat_assum `n = 0` (fn hn =>
+              qpat_assum `emitted = [i]` (fn he =>
+                ACCEPT_TAC (SIMP_RULE bool_ss [hn, he, EL, HD] th))))) >>
+     `ALL_DISTINCT (fn_labels g)` by (PURE_REWRITE_TAC [fn_labels_def] >> first_assum ACCEPT_TAC) >>
+     drule_all (Q.INST [`fn` |-> `g`, `inst` |-> `i`, `s` |-> `t`]
+       (SPEC_ALL active_inst_block_lookup)) >>
+     metis_tac[optionTheory.SOME_11]) >>
+  `t.vs_inst_idx = LENGTH before` by simp[] >>
+  `lower_dload_insts_supply u0 (TAKE s.vs_inst_idx (EL bi f.fn_blocks).bb_instructions) = (before,is) /\
+   s.vs_inst_idx < LENGTH (EL bi f.fn_blocks).bb_instructions /\
+   lower_dload_insts_supply u0 (EL bi f.fn_blocks).bb_instructions =
+      ((EL bi g.fn_blocks).bb_instructions,u1)` by
+    (conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >> simp[]) >>
+  qexistsl_tac [`EL bi f.fn_blocks`, `EL bi g.fn_blocks`, `u0`, `u1`,
+    `before`, `is`] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >> rpt strip_tac >>
+  `MEM (EL k (EL bi f.fn_blocks).bb_instructions) (fn_insts f)` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >>
+     qexists_tac `EL bi f.fn_blocks` >> simp[EL_MEM]) >>
+  `MEM x (fn_ir_vars f)` by metis_tac[fn_ir_vars_operand] >>
+  simp[] >>
+  qpat_assum `lower_dload_blocks_supply q (TAKE bi f.fn_blocks) = (prefix,u0)`
+    (mp_then Any irule lowerDloadConfiguredOriginsTheory.lower_dload_blocks_supply_used_vars_mono) >>
+  fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+     venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Triviality dload_decode_reloc_composes:
+  dload_vars_match fl fs V G H tn un s t /\
+  dload_live_layout lo s.vs_alloca_next t.vs_alloca_next fs /\
+  t.vs_alloca_next <= fl /\ t.vs_alloca_next < 2 ** 254 /\
+  (!v b z. FLOOKUP H v = SOME (b,z) ==>
+    (rel v = b \/ rel v + z < dimword (:256)) /\
+    (b + z < 2 ** 254 ==> rel v + z < 2 ** 254)) /\
+  (!u v b z. FLOOKUP H u = SOME (b,z) /\ FLOOKUP H v = SOME (b,z) /\
+    0 < z ==> rel u = rel v) ==>
+  ?reloc.
+    (!v b z. FLOOKUP G v = SOME (b,z) ==>
+       (reloc v = b \/ reloc v + z < dimword (:256)) /\
+       (b + z < 2 ** 254 ==> reloc v + z < 2 ** 254)) /\
+    (!u v b z. FLOOKUP G u = SOME (b,z) /\ FLOOKUP G v = SOME (b,z) /\
+       0 < z ==> reloc u = reloc v) /\
+    (!v b z x. v IN V /\ FLOOKUP G v = SOME (b,z) /\ lookup_var v s = SOME x ==>
+       reloc v = rel v)
+Proof
+  strip_tac >>
+  `!v b z x. v IN V /\ lookup_var v s = SOME x /\ FLOOKUP G v = SOME (b,z) ==>
+    ?c. FLOOKUP H v = SOME (c,z) /\
+      (c = b \/ c + z < 2 ** 254) /\
+      (0 < z ==> (c = b /\ fl <= b) \/ ?owner id. dload_live_site fs owner id b c z)` by
+    (rpt strip_tac >>
+     qpat_assum `dload_vars_match _ _ _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [lowerDloadPtrRelTheory.dload_vars_match_def]) >>
+     disch_then (qspec_then `v` mp_tac) >> simp[] >> strip_tac >>
+     Cases_on `lookup_var v t` >> gvs[] >>
+     Cases_on `FLOOKUP H v`
+     >- gvs[lowerDloadPtrRelTheory.dload_value_word_def] >>
+     rename1 `FLOOKUP H v = SOME dst` >> PairCases_on `dst` >>
+     fs[lowerDloadPtrRelTheory.dload_value_word_def]
+     >- (drule lowerDloadPtrRelTheory.dload_pointer_word_resolves >>
+         strip_tac >> gvs[] >>
+         drule_all lowerDloadPtrRelTheory.dload_live_site_bounds >> strip_tac >>
+         conj_tac >- decide_tac >> metis_tac[]) >>
+     gvs[]) >>
+  `!u v b z x y.
+    u IN V /\ v IN V /\ lookup_var u s = SOME x /\ lookup_var v s = SOME y /\
+    FLOOKUP G u = SOME (b,z) /\ FLOOKUP G v = SOME (b,z) /\ 0 < z ==> rel u = rel v` by
+    (rpt strip_tac >>
+     qpat_assum `!v b z x. _ ==> _` (qspecl_then [`u`, `b`, `z`, `x`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choose_then `c` (fn th =>
+       assume_tac (CONJUNCT1 th) >> mp_tac (CONJUNCT2 (CONJUNCT2 th)))) >>
+     qpat_assum `!v b z x. _ ==> _` (qspecl_then [`v`, `b`, `z`, `y`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choose_then `d` (fn th =>
+       assume_tac (CONJUNCT1 th) >> mp_tac (CONJUNCT2 (CONJUNCT2 th)))) >>
+     simp[] >> rpt strip_tac
+     >- metis_tac[]
+     >- (drule_all lowerDloadPtrRelTheory.dload_live_site_below_floor >>
+         strip_tac >> decide_tac)
+     >- (drule_all lowerDloadPtrRelTheory.dload_live_site_below_floor >>
+         strip_tac >> decide_tac) >>
+     `c = d` by metis_tac[lowerDloadPtrRelTheory.dload_live_site_positive_identity,
+                          lowerDloadPtrRelTheory.dload_live_site_target_unique] >>
+     metis_tac[]) >>
+  qabbrev_tac `eligible = \v b z u.
+    u IN V /\ IS_SOME (lookup_var u s) /\ FLOOKUP G u = SOME (b,z) /\
+    (z = 0 ==> u = v)` >>
+  qexists_tac `\v. case FLOOKUP G v of NONE => 0 | SOME (b,z) =>
+    if ?u. eligible v b z u then rel (@u. eligible v b z u) else b` >>
+  simp[] >>
+  conj_tac
+  >- (rpt gen_tac >> disch_tac >> Cases_on `?u. eligible v b z u`
+      >- (simp[] >>
+          qabbrev_tac `u = @u. eligible v b z u` >>
+          `eligible v b z u` by (unabbrev_all_tac >> metis_tac[SELECT_AX]) >>
+          `u IN V /\ FLOOKUP G u = SOME (b,z)` by fs[Abbr `eligible`] >>
+          `?x. lookup_var u s = SOME x` by fs[Abbr `eligible`, optionTheory.IS_SOME_EXISTS] >>
+          rename1 `lookup_var u s = SOME x1` >>
+          qpat_assum `!v b z x. _ ==> _` (qspecl_then [`u`, `b`, `z`, `x1`] mp_tac) >>
+          impl_tac >- metis_tac[] >>
+          disch_then (qx_choose_then `dstbase` (fn th =>
+            assume_tac (CONJUNCT1 th) >> assume_tac (CONJUNCT1 (CONJUNCT2 th)))) >>
+          qpat_assum `!v b z. FLOOKUP H v = SOME (b,z) ==> _`
+            (qspecl_then [`u`, `dstbase`, `z`] mp_tac) >>
+          impl_tac >- first_assum ACCEPT_TAC >>
+          disch_then assume_tac >> fs[wordsTheory.dimword_def] >> decide_tac) >>
+      simp[]) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `eligible u b z = eligible v b z` by
+        (simp[FUN_EQ_THM, Abbr `eligible`] >> metis_tac[]) >>
+      simp[]) >>
+  rpt strip_tac >>
+  `eligible v b z v` by simp[Abbr `eligible`] >>
+  qabbrev_tac `u = @u. eligible v b z u` >>
+  `eligible v b z u` by (unabbrev_all_tac >> metis_tac[SELECT_AX]) >>
+  reverse COND_CASES_TAC >- metis_tac[] >>
+  simp[] >> gvs[Abbr `eligible`, optionTheory.IS_SOME_EXISTS] >>
+  Cases_on `z = 0` >> gvs[] >>
+  qpat_assum `!u v b z x y. _ ==> _`
+    (qspecl_then [`u`, `v`, `b`, `z`, `x'`, `x`] mp_tac) >>
+  simp[]
+QED
+
+Triviality dload_decode_probe:
+  dload_vars_match fl fs (set (fn_ir_vars f) DIFF {v | retpc_var f v}) G H tn un s t /\
+  (!v b z x. MEM v (fn_ir_vars f) /\ ~retpc_var f v /\
+    FLOOKUP G v = SOME (b,z) /\ lookup_var v s = SOME x ==> reloc v = rel v) /\
+  FDOM G SUBSET set (fn_ir_vars f) /\ retpc_var f = retpc_var g /\
+  dload_equal_environment s t /\
+  (!v. ~retpc_var g v /\ op_taint un (Var v) = {} ==>
+    lookup_var v u = OPTION_MAP (reloc_var_val H rel v) (lookup_var v t)) /\
+  (!v. ~retpc_var g v /\ IS_SOME (lookup_var v t) ==> IS_SOME (lookup_var v u)) /\
+  u.vs_labels = t.vs_labels /\ u.vs_call_ctx = t.vs_call_ctx /\
+  u.vs_returndata = t.vs_returndata /\ u.vs_code = t.vs_code /\
+  u.vs_data_section = t.vs_data_section ==>
+  ?probe.
+    execution_equiv (COMPL (set (fn_ir_vars f))) probe u /\
+    (!v. ~retpc_var f v /\ op_taint tn (Var v) = {} ==>
+      lookup_var v probe = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+    (!v. ~retpc_var f v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v probe)) /\
+    probe.vs_labels = s.vs_labels /\ probe.vs_call_ctx = s.vs_call_ctx /\
+    probe.vs_returndata = s.vs_returndata /\ probe.vs_code = s.vs_code /\
+    probe.vs_data_section = s.vs_data_section
+Proof
+  strip_tac >>
+  qabbrev_tac `probe = u with vs_vars :=
+    FUNION (DRESTRICT u.vs_vars (set (fn_ir_vars f)))
+           (DRESTRICT s.vs_vars (COMPL (set (fn_ir_vars f))))` >>
+  `!v. lookup_var v probe =
+       if MEM v (fn_ir_vars f) then lookup_var v u else lookup_var v s` by
+    (simp[Abbr `probe`, lookup_var_def, FLOOKUP_FUNION, FLOOKUP_DRESTRICT] >>
+     gen_tac >> Cases_on `MEM v (fn_ir_vars f)` >> simp[] >>
+     Cases_on `FLOOKUP u.vs_vars v` >> simp[]) >>
+  `execution_frame probe = execution_frame u` by simp[Abbr `probe`] >>
+  qexists_tac `probe` >> conj_tac
+  >- (asm_simp_tac bool_ss [stateEquivTheory.execution_equiv_def] >> simp[]) >>
+  conj_tac
+  >- (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars f)`
+      >- (qpat_assum `dload_vars_match _ _ _ _ _ _ _ _ _`
+            (mp_tac o REWRITE_RULE [lowerDloadPtrRelTheory.dload_vars_match_def]) >>
+          disch_then (qspec_then `v` mp_tac) >> simp[] >> strip_tac >>
+          `op_taint un (Var v) = {}` by fs[op_taint_def] >>
+          qpat_assum `!v. ~retpc_var g v /\ op_taint un (Var v) = {} ==> _` (qspec_then `v` mp_tac) >>
+          impl_tac >- metis_tac[] >> disch_tac >>
+          Cases_on `lookup_var v s` >> Cases_on `lookup_var v t` >>
+          gvs[] >>
+          Cases_on `FLOOKUP G v` >> Cases_on `FLOOKUP H v` >>
+          gvs[lowerDloadPtrRelTheory.dload_value_word_def, reloc_var_val_def,
+              frameRelocationGuardedValuesTheory.word_agree_except_empty] >>
+          rename1 `FLOOKUP G v = SOME src` >> PairCases_on `src` >>
+          rename1 `FLOOKUP H v = SOME dst` >> PairCases_on `dst` >>
+          fs[lowerDloadPtrRelTheory.dload_pointer_word_def, reloc_var_val_def, pairTheory.PAIR_EQ]
+          >- (`reloc v = rel v` by metis_tac[] >>
+              `x - n2w src0 + n2w dst0 + n2w (rel v) =
+               (x - n2w src0 + n2w (rel v):bytes32) + n2w dst0` by
+                simp[AC wordsTheory.WORD_ADD_ASSOC wordsTheory.WORD_ADD_COMM] >>
+              simp[wordsTheory.WORD_ADD_SUB, wordsTheory.WORD_ADD_SUB_SYM]) >>
+          gvs[frameRelocationGuardedValuesTheory.word_agree_except_empty] >> metis_tac[]) >>
+      `FLOOKUP G v = NONE` by
+        (fs[pred_setTheory.SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+      Cases_on `lookup_var v s` >> asm_rewrite_tac[reloc_var_val_def, optionTheory.option_CLAUSES]) >>
+  conj_tac
+  >- (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars f)` >> simp[] >>
+      `IS_SOME (lookup_var v t)` by
+        (fs[lowerDloadPtrRelTheory.dload_vars_match_def, optionTheory.IS_SOME_EQ_NOT_NONE] >>
+         metis_tac[]) >>
+      metis_tac[]) >>
+  fs[Abbr `probe`, lowerDloadPtrCallTheory.dload_equal_environment_def,
+     venom_state_component_equality]
+QED
+
+Triviality dload_decode_prefix_probe_index:
+  decode_abort_prefix_at bb (u with vs_inst_idx := k) ==>
+  if k < LENGTH bb.bb_instructions /\
+     MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+  then
+    ?m t' out.
+      read_window_anchored bb.bb_instructions k m /\
+      step_inst_base (EL k bb.bb_instructions) u = OK t' /\
+      (EL k bb.bb_instructions).inst_outputs = [out] /\
+      !v. pure_decode_run
+            (TAKE (m - k) (DROP (SUC k) bb.bb_instructions))
+            (update_var out v t' with vs_inst_idx := SUC u.vs_inst_idx)
+  else pure_decode_run (DROP k bb.bb_instructions) u
+Proof
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
+  IF_CASES_TAC >> simp[] >> strip_tac
+  >- (`?t'. step_inst_base (EL k bb.bb_instructions) u = OK t' /\
+       execution_equiv {} s' t'` by
+        (irule readWindowTransportTheory.read_window_step_execution_equiv >> simp[] >>
+         conj_tac >- metis_tac[] >>
+         qexists_tac `u with vs_inst_idx := k` >>
+         simp[stateEquivTheory.execution_equiv_def, lookup_var_def]) >>
+      qexistsl_tac [`m`, `t'`, `out`] >> simp[] >>
+      gen_tac >> irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
+      qexistsl_tac [`{}`, `update_var out v s' with vs_inst_idx := SUC k`] >>
+      `execution_equiv {} (update_var out v s') (update_var out v t')` by
+        metis_tac[stateEquivProofsTheory.update_var_execution_preserves] >>
+      fs[stateEquivTheory.execution_equiv_def, lookup_var_def, EVERY_MEM]) >>
+  irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
+  qexistsl_tac [`{}`, `u with vs_inst_idx := k`] >>
+  simp[stateEquivTheory.execution_equiv_def, lookup_var_def, EVERY_MEM]
+QED
+
+Triviality dload_control_decode_stop:
+  dload_control_match q f g s t i emitted n /\ ir_supply_covers_fn q f /\
+  wf_function f /\ decode_stop G tn f s /\
+  dload_boundary_core fl lo fs
+    (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H tn un s t cs ds /\
+  FDOM G SUBSET set (fn_ir_vars f) /\ t.vs_alloca_next < 2 ** 254 ==>
+  decode_stop H un g t
+Proof
+  strip_tac >>
+  drule_all dload_control_decode_supply >>
+  disch_then (qx_choosel_then [`bb`, `bb'`, `q0`, `q1`, `pre`, `qs`] strip_assume_tac) >>
+  `retpc_var f = retpc_var g /\
+   ALL_DISTINCT (MAP (\b. b.bb_label) g.fn_blocks)` by
+    (fs[lowerDloadPtrRelTheory.dload_control_match_def] >>
+     drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >>
+     fs[wf_function_def, fn_labels_def] >>
+     metis_tac[o1ContractLowerDloadTheory.lower_dload_function_supply_retpc_var]) >>
+  `(!b. MEM b g.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
+      lookup_block t.vs_current_bb g.fn_blocks = SOME b)` by
+    metis_tac[venomExecPropsTheory.MEM_lookup_block] >>
+  qpat_assum `dload_boundary_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [lowerDloadPtrAggregateTheory.dload_boundary_core_def]) >>
+  `t.vs_alloca_next <= fl` by fs[lowerDloadPtrRelTheory.dload_memory_match_def] >>
+  `!rel u.
+    (!v b z. FLOOKUP H v = SOME (b,z) ==>
+      (rel v = b \/ rel v + z < dimword (:256)) /\
+      (b + z < 2 ** 254 ==> rel v + z < 2 ** 254)) /\
+    (!u v b z. FLOOKUP H u = SOME (b,z) /\ FLOOKUP H v = SOME (b,z) /\
+      0 < z ==> rel u = rel v) /\
+    (!v. ~retpc_var g v /\ op_taint un (Var v) = {} ==>
+      lookup_var v u = OPTION_MAP (reloc_var_val H rel v) (lookup_var v t)) /\
+    (!v. ~retpc_var g v /\ IS_SOME (lookup_var v t) ==> IS_SOME (lookup_var v u)) /\
+    u.vs_labels = t.vs_labels /\ u.vs_call_ctx = t.vs_call_ctx /\
+    u.vs_returndata = t.vs_returndata /\ u.vs_code = t.vs_code /\
+    u.vs_data_section = t.vs_data_section ==>
+    decode_abort_prefix_at bb' (u with vs_inst_idx := t.vs_inst_idx)` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all dload_decode_reloc_composes >>
+     disch_then (qx_choose_then `reloc` strip_assume_tac) >>
+     drule dload_decode_probe >> disch_then (qspecl_then [`u`, `reloc`, `rel`, `g`] mp_tac) >>
+     impl_tac >- (asm_rewrite_tac[] >> simp[] >> metis_tac[]) >>
+     disch_then (qx_choose_then `probe` strip_assume_tac) >>
+     `decode_abort_prefix_at bb (probe with vs_inst_idx := s.vs_inst_idx)` by
+       (qpat_assum `decode_stop G tn f s`
+          (mp_tac o REWRITE_RULE [decode_stop_def, decode_prefix_reloc_ok_def]) >>
+        strip_tac >>
+        `bb'' = bb` by metis_tac[optionTheory.SOME_11] >>
+        gvs[] >>
+        qpat_assum `!reloc t. _ ==> _`
+          (qspecl_then [`reloc`, `probe with vs_inst_idx := s.vs_inst_idx`] mp_tac) >>
+        impl_tac >- fs[lookup_var_def] >>
+        simp[decodeAbortDefsTheory.decode_abort_prefix_at_def]) >>
+     irule lowerDloadSafetyLocationsTheory.ld_decode_abort_prefix_supply >>
+     qexistsl_tac [`bb`, `f`, `i`, `pre`, `probe`, `s`, `q0`, `q1`, `qs`] >>
+     simp[] >>
+     fs[stateEquivTheory.execution_equiv_def, lookup_var_def] >> first_assum ACCEPT_TAC) >>
+  `!v w. reloc_var_val H (\v. case FLOOKUP H v of SOME (b,z) => b | NONE => 0) v w = w` by
+    (rpt gen_tac >> Cases_on `FLOOKUP H v` >> simp[reloc_var_val_def] >>
+     rename1 `FLOOKUP H v = SOME span` >>
+     PairCases_on `span` >> simp[wordsTheory.WORD_ADD_SUB]) >>
+  `decode_abort_prefix_at bb' t` by
+    (qpat_assum `!rel u. _ ==> decode_abort_prefix_at _ _`
+       (qspecl_then [`\v. case FLOOKUP H v of SOME (b,z) => b | NONE => 0`, `t`] mp_tac) >>
+     impl_tac
+     >- (simp[] >> rpt strip_tac >> Cases_on `lookup_var v t` >> gvs[]) >>
+     simp[combinTheory.K_THM]) >>
+  simp[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def, decode_prefix_reloc_ok_def] >>
+  rpt strip_tac >>
+  qpat_assum `!rel u. _ ==> decode_abort_prefix_at _ _`
+    (qspecl_then [`reloc`, `t'`] mp_tac) >>
+  impl_tac >- fs[] >>
+  disch_then (mp_tac o MATCH_MP dload_decode_prefix_probe_index) >> simp[]
+QED
+
+Triviality dload_joint_decode_headroom:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+  dead_wf D /\ o1_ctx_shape C /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
+  frame_reachable vs C' ds PH H un g j t ==>
+  t.vs_alloca_next < 2 ** 254
+Proof
+  strip_tac >>
+  `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions` by
+    (drule_all lower_dload_stage_labels_distinct >> simp[]) >>
+  `raw_reachable vs C' g j t` by
+    metis_tac[frame_reachable_raw_certificate_labels] >>
+  drule_all lowerDloadStageAmbientTheory.ld_stage_ambient_static >> strip_tac >>
+  `mem_inv raw_mem_ok C vs` by fs[o1_src_inv_def] >>
+  `ctx_has_dalloca C' ==> ctx_has_dalloca C` by metis_tac[lower_dload_stage_no_dalloca] >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  drule_all (BETA_RULE lowerDloadRawCoverageTheory.ld_raw_coverage_fixed_static) >>
+  disch_then DISJ_CASES_TAC
+  >- (`t.vs_alloca_next < 2 ** 254 /\
+       (ctx_has_dalloca C ==> t.vs_alloca_next <= w2n t.vs_initial_fmp)`
+       suffices_by simp[] >>
+      irule (BETA_RULE lowerDloadTargetHeadroomTheory.ld_owned_target_frontiers_static) >>
+      goal_assum (drule_at Any) >>
+      drule_all (BETA_RULE lowerDloadRawCoverageTheory.ld_raw_fixed_ambient_static) >> strip_tac >>
+      qpat_x_assum `!fn. MEM fn C.ctx_functions ==> _` drule >>
+      simp[] >> strip_tac >> simp[] >>
+      qpat_x_assum `!fn. MEM fn C.ctx_functions ==> (_ /\ _) /\ _` drule >>
+      simp[] >> strip_tac >> simp[] >>
+      qexistsl_tac [`C'`, `P`, `Sigma`, `g`, `lo`, `names`, `j`, `vs`] >>
+      asm_rewrite_tac[]) >>
+  fs[] >> metis_tac[]
+QED
+
+Theorem dload_joint_source_decode_stop:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+  dead_wf D /\ o1_ctx_shape C /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
+  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable vs C cs PG G tn f i s /\ decode_stop G tn f s /\
+  ir_supply_covers_fn q f /\ FDOM G SUBSET fn_pv P f /\
+  dload_boundary_core fl lo fs
+    (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H0 tn un0 s t0 cs ds /\
+  dload_control_match q f g s t i emitted n /\
+  dload_prefix_match pfuel C' PH emitted n t0 H0 un0 t H un ==>
+  decode_stop H un g t
+Proof
+  strip_tac >>
+  `wf_function f` by
+    (drule_all frame_reachable_raw_certificate >> strip_tac >>
+     metis_tac[o1_ctx_shape_function_wf]) >>
+  drule_all dload_control_decode_supply >> strip_tac >>
+  `t.vs_alloca_next < 2 ** 254` by metis_tac[dload_joint_decode_headroom] >>
+  `FDOM G SUBSET set (fn_ir_vars f)` by
+    metis_tac[fn_pv_ir_vars, pred_setTheory.SUBSET_TRANS] >>
+  gvs[lowerDloadPtrPhaseTheory.dload_prefix_zero] >>
+  irule dload_control_decode_stop >> simp[] >>
+  goal_assum (drule_at (Pat `dload_boundary_core`)) >> metis_tac[]
+QED
+
 val dload_joint_next_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
@@ -483,13 +902,13 @@ val dload_joint_next_header = ``
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ALL_DISTINCT (fn_labels g) /\
-  ((^normal) (\i n emitted. T) ds PH H un g j t \/
+  ((^normal) F (\i n emitted. T) ds PH H un g j t \/
    dload_terminal_mode lo P vs C ds H un g j t) /\
-  frame_reachable vs C' ds PH H un g j t /\
+  frame_reachable vs C' ds PH H un g j t /\ ~decode_stop H un g t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ((^normal) (\i n emitted. T) ds PH
+  ((^normal) F (\i n emitted. T) ds PH
     (step_prov PH H j t1) (step_taint j t t1 un) g next
     (t1 with vs_inst_idx := SUC t.vs_inst_idx) \/
    dload_terminal_mode lo P vs C ds (step_prov PH H j t1)
@@ -510,6 +929,12 @@ Proof
   >- (disj1_tac >>
       CONV_TAC (REDEPTH_CONV BETA_CONV) >>
       gvs[] >>
+      `~decode_stop G tn f s` by
+        (strip_tac >>
+         `decode_stop H un g t` suffices_by simp[] >>
+         irule dload_joint_source_decode_stop >>
+         simp[] >> goal_assum (drule_at (Pat `dload_boundary_core`)) >>
+         metis_tac[]) >>
       `(^final_covered) i n emitted` by
         (irule dload_joint_dispatch_actual_covered >>
          simp[] >> rpt (first_assum (irule_at Any)) >> simp[] >>
@@ -525,7 +950,8 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_next_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
-  asm_simp_tac bool_ss []
+  rule_assum_tac (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  asm_simp_tac bool_ss [IMP_CLAUSES, AND_CLAUSES]
 QED
 
 
@@ -539,7 +965,7 @@ val dload_joint_entry_header = ``
   enters_block g
     (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
   active_inst g j t ==>
-  (^normal) (\i n emitted. T) [] [] FEMPTY entry_taint g j t``;
+  (^normal) F (\i n emitted. T) [] [] FEMPTY entry_taint g j t``;
 
 Theorem dload_joint_entry_static:
   ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
@@ -566,6 +992,8 @@ Proof
   qexistsl [`[]`,`[]`,`FEMPTY`,`entry_taint`,`f`,`i`,`s`,`q`,`emitted`,
     `0`,`0`,`t`,`FEMPTY`,`entry_taint`,
     `[<|dr_source := FEMPTY; dr_target := FEMPTY; dr_scratch := {}|>]`] >>
+  pure_rewrite_tac [IMP_CLAUSES, AND_CLAUSES] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
     (qpat_x_assum `set (fn_ir_vars f) = _` (fn th => rewrite_tac[th]) >>
@@ -590,5 +1018,6 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_entry_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
-  asm_simp_tac bool_ss []
+  rule_assum_tac (CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
+  asm_simp_tac bool_ss [IMP_CLAUSES, AND_CLAUSES]
 QED
