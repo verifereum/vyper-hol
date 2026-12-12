@@ -36,7 +36,12 @@ Proof
     (irule ld_scalar_no_provenance >>
      qexistsl_tac [`P`,`inst`,`fn_pv P fn`] >>
      gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by
+    (`~(pure_decode_opcode inst.inst_opcode \/
+          MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+           decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `op_taint tn cond = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
   `!v. cond = Var v ==> ~retpc_var fn v` by
     (qx_gen_tac `v` >> strip_tac >>
