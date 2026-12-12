@@ -450,7 +450,19 @@ Proof
   Cases_on `sb` >> Cases_on `bd` >> gvs[vyperTypeSystemTheory.arg_type_fits_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compile_rest_word_membership_sim:
+  !nocalls ctx func cenv cx env ty ann bop e1 e2 bd es.
+    expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
+    (nocalls ==> int_calls_expr (Builtin ann (Bop bop) [e1;e2]) = []) /\
+    (bop = In \/ bop = NotIn) /\
+    is_word_type (expr_type e1) /\
+    expr_type e2 = ArrayT (expr_type e1) bd /\
+    (!a t n elems. e2 <> Builtin a (MakeArray t n) elems) /\
+    expr_sim_case nocalls ctx func cenv cx e1 /\
+    ((?s tv t s1 v t1. eval_expr cx e1 s = (INL tv,t) /\
+                        read_result cx tv s1 = (INL v,t1)) ==>
+       expr_vv_case nocalls ctx func cenv cx e2) ==>
+    expr_sim ctx func cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all rest_word_nonliteral_dispatch >> disch_tac >>
@@ -515,6 +527,9 @@ Resume compile_rest_word_membership_sim[operand_boundaries]:
     metis_tac[fragExecTheory.fn_has_code_mid, compileEnvTheory.cs_extends_refl] >>
   `local_ptrs_reserved cenv st1` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
+  `!z. MEM (Var z) (vv_refs arr_vv) ==> not_fresh_at st2 z` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[EVERY_MEM]) >>
   `expr_sim ctx func cenv cx (expr_type e1) e1 es` by
     (fs[exprSimHypsDefsTheory.expr_sim_case_def,
       vyperTypeCallGraphTheory.int_calls_expr_def] >> metis_tac[]) >>
@@ -683,20 +698,3 @@ Resume compile_rest_word_membership_sim[operand_boundaries]:
   Cases_on `answer` >> fs[venomExecSemanticsTheory.bool_to_word_def]
 QED
 Finalise compile_rest_word_membership_sim
-*)
-Theorem compile_rest_word_membership_sim:
-  !nocalls ctx func cenv cx env ty ann bop e1 e2 bd es.
-    expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
-    (nocalls ==> int_calls_expr (Builtin ann (Bop bop) [e1;e2]) = []) /\
-    (bop = In \/ bop = NotIn) /\
-    is_word_type (expr_type e1) /\
-    expr_type e2 = ArrayT (expr_type e1) bd /\
-    (!a t n elems. e2 <> Builtin a (MakeArray t n) elems) /\
-    expr_sim_case nocalls ctx func cenv cx e1 /\
-    ((?s tv t s1 v t1. eval_expr cx e1 s = (INL tv,t) /\
-                        read_result cx tv s1 = (INL v,t1)) ==>
-       expr_vv_case nocalls ctx func cenv cx e2) ==>
-    expr_sim ctx func cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
-Proof
-  cheat
-QED

@@ -13,7 +13,18 @@ Ancestors
   bodyFullPostsMods bodySimFullMainWidenedFacts gasOutcomeFullBindMods
   gasExemptCertMods gasOutcomeFullMods
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compile_rest_word_membership_full:
+  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop e1 e2 bd es.
+  (bop = In \/ bop = NotIn) /\ is_word_type (expr_type e1) /\
+  expr_type e2 = ArrayT (expr_type e1) bd /\
+  (!a t n elems. e2 <> Builtin a (MakeArray t n) elems) /\
+  body_exprs_full_ok_mods mods exps cx [e1;e2] /\ (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule rest_word_first_pre_mods >> strip_tac >>
@@ -215,6 +226,9 @@ Resume compile_rest_word_membership_full[after_array]:
          POP_ASSUM_LIST (K all_tac) >>
          Cases_on `needle` >> simp[ghost_kept_at_def,
            ptrDisciplineTheory.op_prov_def, ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
+      `!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z` by
+        (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+         simp[listTheory.EVERY_MEM]) >>
       `?q Gt Tt. !H. valid_horizon cx st0 H mid'.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t',G1',tn1') [] (OK q,Gt,Tt) /\
@@ -321,19 +335,3 @@ Resume compile_rest_word_membership_full[after_array]:
 QED
 
 Finalise compile_rest_word_membership_full
-*)
-Theorem compile_rest_word_membership_full:
-  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop e1 e2 bd es.
-  (bop = In \/ bop = NotIn) /\ is_word_type (expr_type e1) /\
-  expr_type e2 = ArrayT (expr_type e1) bd /\
-  (!a t n elems. e2 <> Builtin a (MakeArray t n) elems) /\
-  body_exprs_full_ok_mods mods exps cx [e1;e2] /\ (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-  shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  body_const_cells_agree mods cx env es /\
-  expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
-Proof
-  cheat
-QED
