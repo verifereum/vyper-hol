@@ -46,19 +46,13 @@ Definition ctx_djmp_listed_def:
       MEM (Label l) ops
 End
 
-(* ===== Ownership and width: a static fact of the unit ===== *)
-
-Definition data_section_size_def:
-  data_section_size ds = SUM (MAP asm_inst_size (data_section_asm ds))
-End
+(* ===== Ownership: a static fact of the unit ===== *)
 
 (* Section labels are distinct and apart from block labels; neither kind
    is the codegen's own "code_end" or "revert"; a label read as a value is a
    section label or "code_end", never a block label; every label a DJMP
    lists is a data item, so its jump table keeps its JUMPDEST through the
-   assembly optimizer; an OFFSET's delta stays within its section, so the
-   pushed address fits the symbol width (asm_symbols_ok bounds the whole
-   program below 2^16). *)
+   assembly optimizer. *)
 Definition unit_data_refs_ok_def:
   unit_data_refs_ok unit <=>
     ALL_DISTINCT (MAP (\ds. ds.ds_label) unit.cu_data_segment) /\
@@ -69,16 +63,12 @@ Definition unit_data_refs_ok_def:
           ds.ds_label <> "code_end" /\ ds.ds_label <> "revert") /\
     (!l. ctx_djmp_listed unit.cu_context l ==>
          MEM l (unit_data_label_refs unit)) /\
-    !fn inst. MEM fn unit.cu_context.ctx_functions /\
-              MEM inst (fn_insts fn) ==>
-      (!l. MEM (Label l) (inst_value_operands inst) ==>
-           ~MEM l (unit_label_namespace unit) /\
-           (l = "code_end" \/
-            ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l)) /\
-      (!d l. inst.inst_opcode = OFFSET /\
-             inst.inst_operands = [Lit d; Label l] ==>
-             ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l /\
-                  w2n d <= data_section_size ds)
+    !fn inst l. MEM fn unit.cu_context.ctx_functions /\
+                MEM inst (fn_insts fn) /\
+                MEM (Label l) (inst_value_operands inst) ==>
+      ~MEM l (unit_label_namespace unit) /\
+      (l = "code_end" \/
+       ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l)
 End
 
 (* ===== The layout of one unit in one state ===== *)
