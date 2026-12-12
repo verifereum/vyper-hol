@@ -185,23 +185,6 @@ QED
 
 (* The aggregate compiler emits the destination ADD before unwrapping the
    child.  Preserve its value judgment across precisely that update. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> drule_all buffer_emit_add_run >> strip_tac >>
-  drule emitted_insts_emit_op >> strip_tac >>
-  qexists_tac `update_var (STRING #"%" (toString sm.cs_next_var))
-    (w + n2w off) s` >>
-  conj_tac >- asm_rewrite_tac[] >>
-  conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >> simp[] >>
-      conj_tac
-      >- metis_tac[CONJUNCT1 compiler_compile_var] >>
-      simp[not_fresh_at_def, toString_11]) >>
-  simp[eval_operand_def, lookup_var_update_var, update_var_def] >>
-  rpt strip_tac >> gvs[not_fresh_at_def, lookup_var_def,
-    finite_mapTheory.FLOOKUP_UPDATE, toString_11]
-QED
-*)
 Theorem buffer_emit_add_vv_post:
   compile_expr cenv (expr_type e) e sa = (vv,sm) /\
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
@@ -214,7 +197,19 @@ Theorem buffer_emit_add_vv_post:
     (q with vs_vars := s.vs_vars) = s /\
     (!x. not_fresh_at sm x ==> lookup_var x q = lookup_var x s)
 Proof
-  cheat
+  strip_tac >> drule_all buffer_emit_add_run >> strip_tac >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  qexists_tac `update_var (STRING #"%" (toString sm.cs_next_var))
+    (w + n2w off) s` >>
+  conj_tac >- asm_rewrite_tac[] >>
+  conj_tac
+  >- (irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >> simp[] >>
+      conj_tac
+      >- metis_tac[CONJUNCT1 compiler_compile_var] >>
+      simp[not_fresh_at_def, toString_11]) >>
+  simp[eval_operand_def, lookup_var_update_var, update_var_def] >>
+  rpt strip_tac >> gvs[not_fresh_at_def, lookup_var_def,
+    finite_mapTheory.FLOOKUP_UPDATE, toString_11]
 QED
 
 Theorem buffer_emit_add_vv_sim:

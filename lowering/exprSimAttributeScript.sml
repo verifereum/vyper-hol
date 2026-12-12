@@ -120,26 +120,6 @@ Proof
   simp[supportedExprTraverseTheory.supported_expr_exists_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt strip_tac >> drule_all buffer_emit_add_run >> strip_tac >>
-  drule emitted_insts_emit_op >> strip_tac >>
-  `!z. vv_operand vv = Var z ==> not_fresh_at sm z` by
-    metis_tac[CONJUNCT1 exprOperandVarTheory.compiler_compile_var] >>
-  qexists_tac `update_var (STRING #"%" (toString sm.cs_next_var))
-                 (w + n2w off) s` >>
-  simp[] >> rpt conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
-      simp[not_fresh_at_def, ASCIInumbersTheory.toString_11])
-  >- (qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
-      irule exprSimVVFrameTheory.literal_operand_frame >>
-      reverse conj_tac >- simp[update_var_def] >>
-      qexists_tac `sm` >> simp[] >>
-      rw[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-      gvs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
-  simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]
-QED
-*)
 Theorem attr_add_post[local]:
   !cenv ty e sa vv sm off dst sn func cx es s0 es' tv s w ctx.
     compile_expr cenv ty e sa = (vv,sm) /\ local_ptrs_reserved cenv sa /\
@@ -152,7 +132,22 @@ Theorem attr_add_post[local]:
         eval_operand (vv_operand vv) q = SOME w /\
         eval_operand dst q = SOME (w + n2w off)
 Proof
-  cheat
+  rpt strip_tac >> drule_all buffer_emit_add_run >> strip_tac >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  `!z. vv_operand vv = Var z ==> not_fresh_at sm z` by
+    metis_tac[CONJUNCT1 exprOperandVarTheory.compiler_compile_var] >>
+  qexists_tac `update_var (STRING #"%" (toString sm.cs_next_var))
+                 (w + n2w off) s` >>
+  simp[] >> rpt conj_tac
+  >- (irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >>
+      simp[not_fresh_at_def, ASCIInumbersTheory.toString_11])
+  >- (qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
+      irule exprSimVVFrameTheory.literal_operand_frame >>
+      reverse conj_tac >- simp[update_var_def] >>
+      qexists_tac `sm` >> simp[] >>
+      rw[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
+      gvs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
+  simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]
 QED
 
 Theorem attr_add_frag:

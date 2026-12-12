@@ -5,13 +5,6 @@ Ancestors
   exprOperandVar freshWrites ASCIInumbers emitHelperProps bodyPtrDefs
   exprLoweringProps exprSimAttributeProps exprLowering context compileEnv loweringStateRelDefs venomState ptrDiscipline ptrSafeRun finite_map list arithmetic
 
-Theorem eval_operand_defined_update_var[local]:
-  IS_SOME (eval_operand op s) ==>
-  IS_SOME (eval_operand op (update_var x v s))
-Proof
-  Cases_on `op` >> simp[eval_operand_def, lookup_var_update_var] >> rw[]
-QED
-
 (* Ordinary post transport is kept separate from the counted ghost edge. *)
 Theorem attribute_add_vv_post:
   compile_expr cenv ty e sa = (vv,sm) /\ local_ptrs_reserved cenv sa /\
@@ -35,15 +28,7 @@ Proof
   >- (`vv_operand vv <> Var x` by metis_tac[] >>
       qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
       Cases_on `vv_operand vv` >> gvs[eval_operand_def, lookup_var_update_var]) >>
-  Cases_on `vv`
-  >- (irule vv_post_update_var >> simp[vv_refs_def] >> qexists_tac `sm` >> simp[]) >>
-  qhdtm_x_assum `vv_post`
-    (strip_assume_tac o ONCE_REWRITE_RULE [vv_post_erase_refs]) >>
-  once_rewrite_tac[vv_post_erase_refs] >> reverse conj_tac
-  >- (simp[EVERY_MEM] >> rpt strip_tac >> irule eval_operand_defined_update_var >>
-      fs[EVERY_MEM]) >>
-  irule vv_post_update_var >> simp[vv_refs_def, vv_operand_def] >>
-  qexists_tac `sm` >> fs[vv_operand_def]
+  irule vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >> simp[]
 QED
 
 Theorem attribute_add_path_post_ptr:

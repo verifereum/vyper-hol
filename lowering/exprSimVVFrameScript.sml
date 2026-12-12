@@ -243,6 +243,32 @@ Proof
   simp[update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
+Theorem eval_operand_defined_update_var[local]:
+  IS_SOME (eval_operand op s) ==>
+  IS_SOME (eval_operand op (update_var x v s))
+Proof
+  Cases_on `op` >>
+  simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >> rw[]
+QED
+
+Theorem vv_post_fresh_var_update:
+  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  sm.cs_next_id <= sn.cs_next_id /\ ~not_fresh_at sm x /\
+  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) ==>
+  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv (update_var x w s)
+Proof
+  strip_tac >> Cases_on `vv`
+  >- (irule vv_post_update_var >> simp[vv_refs_def] >> qexists_tac `sm` >> simp[]) >>
+  qhdtm_x_assum `vv_post`
+    (strip_assume_tac o ONCE_REWRITE_RULE [vv_post_erase_refs]) >>
+  once_rewrite_tac[vv_post_erase_refs] >> reverse conj_tac
+  >- (simp[EVERY_MEM] >> rpt strip_tac >> irule eval_operand_defined_update_var >>
+      fs[EVERY_MEM]) >>
+  irule vv_post_update_var >> simp[vv_refs_def, vv_operand_def] >>
+  qexists_tac `sm` >> fs[vv_operand_def]
+QED
+
 Theorem vv_own_alloc_mono_frame:
   vv_own cenv cx ty sa sm es tv vv s /\
   (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>

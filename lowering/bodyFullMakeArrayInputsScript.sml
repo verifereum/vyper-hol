@@ -8,16 +8,6 @@ Ancestors
 
 val _ = Parse.hide "base";
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt strip_tac >>
-  irule vv_post_update_var >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexists_tac `sm` >>
-  simp[not_fresh_at_def] >>
-  metis_tac[compiler_compile_var, not_fresh_at_def]
-QED
-*)
 Theorem make_array_add_original_post:
   !H ctx func ce cx e es sa sm s0 ee tv vv s buf off dst sn w.
     compile_expr ce (expr_type e) e sa = (vv,sm) /\
@@ -29,7 +19,12 @@ Theorem make_array_add_original_post:
     vv_post H ctx func ce cx e es sa sm s0 ee tv vv
       (update_var (STRING #"%" (toString sm.cs_next_var)) (w + n2w off) s)
 Proof
-  cheat
+  rpt strip_tac >>
+  irule exprSimVVFrameTheory.vv_post_fresh_var_update >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `sm` >>
+  simp[not_fresh_at_def] >>
+  metis_tac[compiler_compile_var, not_fresh_at_def]
 QED
 
 Theorem make_array_physical_store_input:
