@@ -83,6 +83,8 @@ Proof
 QED
 
 Theorem inl_fit_dynamic_size:
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
@@ -108,7 +110,8 @@ Proof
     metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
   `active_inst fn i s` by metis_tac[raw_reachable_active] >>
   `opaque_use_ok fn` by (drule_all inl_fit_reachable_fn_shape >> simp[]) >>
-  `taint_ok fn tn i s` by (fs[inliner_guarded_access_def] >> metis_tac[]) >>
+  `taint_ok fn tn i s` by
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   `MEM i.inst_opcode [JNZ;DALLOCA] /\ MEM op i.inst_operands` by simp[] >>
   `inl_vars_agree sites dyn f a.ia_state /\ s.vs_labels = a.ia_state.vs_labels` by
     (drule inl_R_vars_labels >> simp[]) >>
@@ -123,6 +126,8 @@ Proof
 QED
 
 Theorem inl_fit_dynamic_pending:
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\

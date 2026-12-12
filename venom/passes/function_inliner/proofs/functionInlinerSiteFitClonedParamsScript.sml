@@ -61,7 +61,7 @@ Triviality inl_fit_cloned_param_write:
   eval_operand op t = SOME y /\
   (i.inst_opcode = PARAM /\ w2n idx < LENGTH f.if_state.vs_params /\
      x = EL (w2n idx) f.if_state.vs_params /\
-     inl_value_agree sites dyn
+     inl_value_agree_bounded sites dyn (w2n t.vs_fmp)
        (if w2n idx < LENGTH HP then EL (w2n idx) HP else NONE)
        (if w2n idx < LENGTH PG then EL (w2n idx) PG else NONE) {} x y \/
    i.inst_opcode = RETPC_PARAM /\ retpc_var f.if_fn v /\

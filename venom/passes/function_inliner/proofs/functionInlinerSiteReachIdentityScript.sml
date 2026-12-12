@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachIdentity
 Ancestors
-  functionInlinerSiteGuard functionInlinerSiteRel o1PassContract
+  functionInlinerSiteGuard functionInlinerSiteGuardedMemory functionInlinerSiteRel o1PassContract
   o1LowerDloadOccurrence o1LowerDloadRelocationKernel o1LowerDloadShared
   unitShapeDefs unitTransformDefs ptrDiscipline venomState
   combin finite_map pred_set words list pair
@@ -33,16 +33,19 @@ Proof
 QED
 
 Theorem identity_vars_agree[local]:
-  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ f.if_var = I ==>
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ f.if_var = I /\
+  (!v b. FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = SOME (b,0) ==>
+         b <= w2n f.if_state.vs_fmp) ==>
   inl_vars_agree ((\(b,z). (b,b,z)) o_f B)
     (FUN_FMAP FST (FRANGE f.if_prov)) f f.if_state
 Proof
-  rw[inl_vars_agree_def, inl_value_agree_def] >>
+  reverse (rw[inl_vars_agree_def, inl_value_agree_bounded_def, inl_value_agree_def])
+  >- (qexists_tac `b` >> simp[WORD_ADD_SUB] >> metis_tac[]) >>
   Cases_on `FLOOKUP f.if_occ v` >> simp[ld_value_agree_def]
   >- (Cases_on `FLOOKUP f.if_prov v` >> simp[word_agree_except_def] >>
       rename1 `FLOOKUP f.if_prov v = SOME p` >> PairCases_on `p` >>
       simp[WORD_ADD_SUB, identity_dynamic_lookup, FRANGE_FLOOKUP] >>
-      metis_tac[]) >>
+      metis_tac[WORD_ADD_SUB]) >>
   fs[occurrence_env_ok_def] >>
   first_x_assum (drule_then strip_assume_tac) >>
   PairCases_on `site` >>
@@ -52,7 +55,9 @@ QED
 Theorem identity_inl_R[local]:
   occurrence_env_ok fl B owners f.if_occ f.if_prov /\
   occurrence_allocas_ok B f.if_owner f.if_state /\
-  f.if_var = I /\ f.if_alloca_id = I ==>
+  f.if_var = I /\ f.if_alloca_id = I /\
+  (!v b. FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = SOME (b,0) ==>
+         b <= w2n f.if_state.vs_fmp) ==>
   inl_R lo D tn ((\(b,z). (b,b,z)) o_f B)
     (FUN_FMAP FST (FRANGE f.if_prov)) {} [f] f.if_state
 Proof
@@ -82,9 +87,13 @@ Theorem inl_reach_identity:
     o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
     inliner_guarded_access lo C vs ==>
     (!tstk tPG tG ttn tfn ti t.
-      guarded_frame_reachable vs C tstk tPG tG ttn tfn ti t ==>
+      inliner_checked_reachable vs C tstk tPG tG ttn tfn ti t /\
+      inliner_headroom_at C t ==>
       ?stk PG G tn fn inst s sites dyn clone_ids frame frames vmap.
         guarded_frame_reachable vs C stk PG G tn fn inst s /\
+        inliner_checked_reachable vs C stk PG G tn fn inst s /\
+        inliner_headroom_at C s /\
+        (~cut_safe_decode_stop tG ttn tfn t ==> ~cut_safe_decode_stop G tn fn s) /\
         active_inst fn inst s /\ active_inst tfn ti t /\
         frame.if_fn = fn /\ frame.if_state = s /\
         frame.if_prov = G /\
@@ -122,6 +131,7 @@ Theorem inl_reach_identity:
           0 < z0 /\ MEM ti.inst_opcode [LT; GT; EQ] ==>
           op_prov tG (Var (vmap u)) = op_prov tG (Var (vmap v))) /\
         (!writing tops off len.
+          ~cut_safe_decode_stop tG ttn tfn t /\
           (~in_revert_forward tfn t \/ ~rfp_cut_safe_at tfn t) /\
           (if writing then mem_write_ops ti else mem_read_ops ti) = SOME tops /\
           MEM (off,len)
@@ -160,6 +170,7 @@ Proof
   >- (rpt strip_tac >> map_every qexists_tac [`t`,`tt`,`Rt`] >>
       simp[ld_shared_agree_refl]) >>
   rpt gen_tac >> strip_tac >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
   drule guarded_frame_reachable_members >> strip_tac >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[inliner_guarded_shape_ptr] >>
@@ -172,6 +183,12 @@ Proof
   qabbrev_tac `frame = <| if_fn := tfn; if_state := t; if_owner := a;
                           if_var := I; if_alloca_id := I; if_occ := H;
                           if_prov := tG; if_tvar := ttn.t_var |>` >>
+  `fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
+  `!v b. FLOOKUP H v = NONE /\ FLOOKUP tG v = SOME (b,0) ==> b <= w2n t.vs_fmp` by
+    (rpt strip_tac >> Cases_on `ctx_has_dalloca C`
+     >- (drule_all guarded_memory_dynamic_prov >>
+         simp[] >> fs[inliner_guarded_site_inv_def]) >>
+     fs[occurrence_env_ok_def, dyn_floor_def] >> res_tac >> decide_tac) >>
   `inl_R lo D ttn ((\(b,z). (b,b,z)) o_f B)
      (FUN_FMAP FST (FRANGE frame.if_prov)) {} [frame] frame.if_state` by
     (irule identity_inl_R >> simp[Abbr `frame`] >> metis_tac[]) >>

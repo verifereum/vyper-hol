@@ -77,42 +77,6 @@ Proof
   simp[inl_reach_frame_ghost_def, op_taint_def] >> metis_tac[inl_reach_prov_def]
 QED
 
-(* Two live positive-sized ranges at the same source address cannot be
-   split between a static occurrence and the dynamic part of the heap. *)
-Theorem aligned_prov_separation[local]:
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites X) /\
-  inl_dynamic_geometry (dyn_floor C vs) dyn s t /\
-  FLOOKUP dyn (b,z) = SOME p /\ FLOOKUP sites id = SOME (b,q,z) ==> F
-Proof
-  strip_tac >>
-  `0 < z /\ dyn_floor C vs <= b /\ b + z <= w2n s.vs_fmp` by
-    (fs[inl_dynamic_geometry_def] >> metis_tac[]) >>
-  Cases_on `ctx_has_dalloca C`
-  >- (fs[ld_dyn_floor_ok_def] >>
-      qpat_assum `!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> _`
-        (qspecl_then [`id`, `b`, `q`, `z`] mp_tac) >>
-      simp[] >> decide_tac) >>
-  qspec_then `s.vs_fmp` assume_tac wordsTheory.w2n_lt >>
-  fs[dyn_floor_def] >> decide_tac
-QED
-
-Theorem aligned_prov_unique[local]:
-  ld_joint_geometry sites X lo geom_owners /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites X) /\
-  inl_dynamic_geometry (dyn_floor C vs) dyn s t /\
-  inl_reach_prov sites dyn h1 (SOME (b,z)) g1 /\
-  inl_reach_prov sites dyn h2 (SOME (b,z)) g2 /\ 0 < z ==>
-  g1 = g2
-Proof
-  Cases_on `z` >> Cases_on `h1` >> Cases_on `h2` >>
-  simp[inl_reach_prov_def] >> strip_tac
-  >- gvs[]
-  >- metis_tac[aligned_prov_separation]
-  >- metis_tac[aligned_prov_separation]
-  >- (`0 < SUC n` by simp[] >>
-      metis_tac[ld_joint_geometry_positive_source_unique])
-QED
-
 (* The per-cursor syntax contract permits synthesized ASSIGN and JMP,
    and ignores label renaming only when following variable operands. *)
 Definition aligned_inst_fields_def:
