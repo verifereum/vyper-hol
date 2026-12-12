@@ -203,7 +203,23 @@ Proof
   simp[supported_exprs_exists_every, EXISTS_MEM, EVERY_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem erasure_default_fields[local]:
+  (!ce ty e st. runtime_constant_expr mods e /\
+    ~supported_expr_exists ^bad_builtin_arity e ==>
+    compile_expr (ce with ce_func_defaults := ds) ty e st = compile_expr ce ty e st) /\
+  (!ce rt ty bi args st.
+    (runtime_constant_builtin bi \/ constant_builtin bi) /\
+    builtin_args_length_ok bi (LENGTH args) /\
+    EVERY (runtime_constant_expr mods) args /\
+    ~supported_exprs_exists ^bad_builtin_arity args ==>
+    compile_builtin_dispatch (ce with ce_func_defaults := ds) rt ty bi args st =
+    compile_builtin_dispatch ce rt ty bi args st) /\
+  (!ce vt ty tb rt args st.
+    constant_type_builtin tb /\ type_builtin_args_length_ok tb (LENGTH args) /\
+    EVERY (runtime_constant_expr mods) args /\
+    ~supported_exprs_exists ^bad_builtin_arity args ==>
+    compile_type_builtin_dispatch (ce with ce_func_defaults := ds) vt ty tb rt args st =
+    compile_type_builtin_dispatch ce vt ty tb rt args st)
 Proof
   ho_match_mp_tac compile_expr_raw_ind >> rpt conj_tac >>
   rpt gen_tac >> disch_tac >> once_rewrite_tac[compile_expr_raw_def] >>
@@ -247,17 +263,11 @@ val erasure_builtin_node_tac =
   fs[supported_expr_exists_def, expr_size_def];
 
 Resume erasure_default_fields[builtin_node]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   erasure_builtin_node_tac
-*)
-  cheat
 QED
 
 Resume erasure_default_fields[constant_builtin_node]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   erasure_builtin_node_tac
-*)
-  cheat
 QED
 
 Resume erasure_default_fields[type_node]:
@@ -274,7 +284,8 @@ val erasure_ifexp_tac =
      qpat_assum `!e' ce' ty st. _ ==> _ ==> compile_expr _ _ _ _ = _` irule >>
      simp[expr_size_def]) >>
   once_rewrite_tac[compile_expr_body_def] >>
-  fs[expr_type_def, expr_size_def, lower_value_def, comp_bind_def, LET_THM];
+  fs[expr_type_def, expr_size_def, lower_value_def, comp_bind_def, LET_THM,
+     ifexp_arm_refs_def, same_memory_layout_def];
 
 Resume erasure_default_fields[ifexp]:
   erasure_ifexp_tac
@@ -315,7 +326,6 @@ Resume erasure_default_fields[struct]:
 QED
 
 Resume erasure_default_fields[subscript]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rename1 `Subscript t b i` >>
   `!e ty st. (e = b \/ e = i) ==>
     expr_child_callback (expr_size (Subscript t b i) +
@@ -335,9 +345,8 @@ Resume erasure_default_fields[subscript]:
   once_rewrite_tac[compile_expr_body_def] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   fs[expr_type_def, expr_size_def, compile_subscript_def, copies_subscript_base_def,
-    comp_bind_def, comp_ignore_bind_def, LET_THM, Excl "expr_child_callback_def"]
-*)
-  cheat
+     lower_mapping_key_def, comp_bind_def, comp_ignore_bind_def, LET_THM,
+     Excl "expr_child_callback_def"]
 QED
 
 Resume erasure_default_fields[attribute]:
@@ -356,7 +365,6 @@ Resume erasure_default_fields[type_builtin]:
 QED
 
 Resume erasure_default_fields[builtin]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   qabbrev_tac `f = expr_child_callback
     (list_size expr_size args + cenv_defaults_size (ce with ce_func_defaults := ds)) compile_expr` >>
@@ -403,8 +411,6 @@ Resume erasure_default_fields[builtin]:
          rename1 `compile_builtin_dispatch_body _ _ _ _ (Bop _) _ _` >> suspend "bop",
          rename1 `compile_builtin_dispatch_body _ _ _ _ (Acc _) _ _` >> suspend "acc",
          suspend "simple_builtin"]
-*)
-  cheat
 QED
 
 Resume erasure_default_fields[make_array]:
@@ -462,27 +468,6 @@ Resume erasure_default_fields[simple_builtin]:
 QED
 
 Finalise erasure_default_fields[local]
-*)
-Theorem erasure_default_fields[local]:
-  (!ce ty e st. runtime_constant_expr mods e /\
-    ~supported_expr_exists ^bad_builtin_arity e ==>
-    compile_expr (ce with ce_func_defaults := ds) ty e st = compile_expr ce ty e st) /\
-  (!ce rt ty bi args st.
-    (runtime_constant_builtin bi \/ constant_builtin bi) /\
-    builtin_args_length_ok bi (LENGTH args) /\
-    EVERY (runtime_constant_expr mods) args /\
-    ~supported_exprs_exists ^bad_builtin_arity args ==>
-    compile_builtin_dispatch (ce with ce_func_defaults := ds) rt ty bi args st =
-    compile_builtin_dispatch ce rt ty bi args st) /\
-  (!ce vt ty tb rt args st.
-    constant_type_builtin tb /\ type_builtin_args_length_ok tb (LENGTH args) /\
-    EVERY (runtime_constant_expr mods) args /\
-    ~supported_exprs_exists ^bad_builtin_arity args ==>
-    compile_type_builtin_dispatch (ce with ce_func_defaults := ds) vt ty tb rt args st =
-    compile_type_builtin_dispatch ce vt ty tb rt args st)
-Proof
-  cheat
-QED
 
 Theorem compile_expr_default_erasure_mods:
   runtime_constant_expr mods e /\ ~supported_expr_exists ^bad_builtin_arity e ==>
