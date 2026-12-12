@@ -7,6 +7,7 @@ Ancestors
   loweringPosts loweringStateRelDefs bodyPtrDefs fragGasOriginPtrDead
   vyperStorageFootprint compileEnv exprLowering context venomState freshWrites
   bodyInvSplit[qualified]
+  exprSimMemDefs[qualified]
 Libs horizonTypeLib pureFrameLib
 
 (* Each later row reads the same saved value at its actual unwrap cut.
@@ -76,88 +77,27 @@ Proof
   Cases_on `saved` >> simp[vv_location_def] >> metis_tac[]
 QED
 
+Theorem saved_physical_posts[local]:
+  (vv_holds ce cx ty raw (LocatedValue tag (p with ptr_refs := [])) ee s <=>
+   vv_holds ce cx ty raw (LocatedValue tag p) ee s) /\
+  (ptr_vv_ok cx ty raw (LocatedValue tag (p with ptr_refs := [])) ee G tn s <=>
+   ptr_vv_ok cx ty raw (LocatedValue tag p) ee G tn s) /\
+  (vv_store_bound cx ty ty ee raw (LocatedValue tag (p with ptr_refs := [])) s <=>
+   vv_store_bound cx ty ty ee raw (LocatedValue tag p) s)
+Proof
+  simp[vv_holds_def, ptr_vv_ok_def, exprSimMemDefsTheory.vv_store_bound_def]
+QED
+
+Theorem saved_vv_at_erase_refs[local]:
+  vv_at ce cx ty si ss ee raw (LocatedValue tag p) s <=>
+  vv_at ce cx ty si ss ee raw (LocatedValue tag (p with ptr_refs := [])) s /\
+  (p.ptr_location = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs)
+Proof
+  simp[vv_at_def, AC CONJ_ASSOC CONJ_COMM]
+QED
+
 (* Keep Stage 1's saved value and provenance through the encoder's own
    cursor and address arithmetic, then materialize at the actual unwrap. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `?H. valid_horizon cx st0 H ee.storage_trace`
-    (qx_choose_then `hz` assume_tac) >>
-  `!x. vv_operand saved = Var x ==> not_fresh_at ss x` by
-    metis_tac[extcall_saved_operand_not_fresh] >>
-  `!x. vv_operand saved = Var x ==> not_fresh_at front x` by
-    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  `!x. vv_operand saved = Var x ==> not_fresh_at su x` by
-    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  `(vv_location saved = SOME LocMemory ==> ~is_word_type ty) /\
-    (!tag p. saved = LocatedValue tag p ==> tag = ty)` by
-    (qpat_assum `(?tag op0. saved = StackValue tag op0) \/ _` mp_tac >>
-     Cases_on `saved` >> simp_tac (srw_ss()) [vv_location_def] >> metis_tac[]) >>
-  qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s /\ _`
-    (qspec_then `hz` (drule_then strip_assume_tac)) >>
-  qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee u /\ _`
-    (qspec_then `hz` (drule_then strip_assume_tac)) >>
-  mp_tac (Q.INST [`t` |-> `u`, `Gnext` |-> `Gu`, `tt` |-> `tu`,
-    `H` |-> `hz`] extcall_direct_saved_advance) >>
-  impl_tac
-  >- (asm_rewrite_tac[] >> qpat_assum `!H. dead_lo_ok H (DF H) lo ce cx`
-      (ACCEPT_TAC o Q.SPEC `hz`)) >>
-  strip_tac >>
-  `!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx func ce cx ee u /\ storage_well_formed_on cx ee (FST H) /\
-    vv_storage_live H cx saved ee u /\ ghost_inv_at (DF H) lo d ce cx ee Gu tu u` by
-    (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H _ _ _ _ _ u /\ _`
-       (drule_then strip_assume_tac) >>
-     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H _ _ _ _ _ s /\ _`
-       (drule_then strip_assume_tac) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qpat_assum `!hz. vv_storage_live hz cx saved ee s ==> _`
-       (qspec_then `H` MATCH_MP_TAC) >>
-     first_assum ACCEPT_TAC) >>
-  Q.SUBGOAL_THEN `(?tag op0. saved = StackValue tag op0) \/
-   (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory) \/
-   (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location <> LocMemory /\
-        ty = expr_type e /\ compile_expr ce (expr_type e) e si = (saved,sm) /\
-        (!x. p.ptr_operand = Var x ==> not_fresh_at sm x))` ASSUME_TAC
-  >- (qpat_assum `(?tag op0. saved = StackValue tag op0) \/ _` mp_tac >>
-     disch_then (DISJ_CASES_THEN2 strip_assume_tac (DISJ_CASES_THEN strip_assume_tac))
-     >- (disj1_tac >> metis_tac[])
-     >- (disj2_tac >> disj1_tac >> metis_tac[]) >>
-     disj2_tac >> disj2_tac >> qexists_tac `p` >> asm_rewrite_tac[] >>
-     qpat_assum `compile_expr ce (expr_type e) e si = (vv,sm)`
-       (mp_then (Pos hd) mp_tac (cj 1 compiler_compile_var)) >>
-     strip_tac >> simp[vv_operand_def] >> metis_tac[vv_operand_def]) >>
-  `ce.ce_is_ctor /\ vv_location saved = SOME LocCode ==>
-    !w. eval_operand (vv_operand saved) u = SOME w ==>
-      w2n w + type_memory_size tv <= lo /\
-      (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
-        val_in_memory tv v (w2n w) mem)` by
-    (strip_tac >> gen_tac >> disch_tac >>
-     mp_tac extcall_saved_code_value >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then (qx_choose_then `code_p` strip_assume_tac) >>
-     `vv_holds ce cx ty raw (LocatedValue ty code_p) ee u /\
-      eval_operand code_p.ptr_operand u = SOME w` by
-       metis_tac[vv_operand_def] >>
-     mp_tac (Q.INST [`cenv` |-> `ce`, `entry` |-> `ee`, `p` |-> `code_p`, `G` |-> `Gu`,
-       `tn` |-> `tu`, `H` |-> `(hz:(bool # bytes32 # type_value) list # num list)`,
-       `D` |-> `(DF:((bool # bytes32 # type_value) list # num list) -> dead) hz`]
-       (horizonTypeLib.at_horizon_named "H" extcall_request_saved_ctor_read)) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-       TRY REFL_TAC >> TRY (qexists_tac `raw` >> asm_rewrite_tac[]) >>
-       TRY (qpat_assum `!H. dead_lo_ok H (DF H) lo ce cx` (ACCEPT_TAC o Q.SPEC `hz`)) >>
-       POP_ASSUM_LIST (K ALL_TAC) >> NO_TAC) >>
-     disch_then (qspecl_then [`tv`,`w`] mp_tac) >> asm_rewrite_tac[]) >>
-  mp_tac (Q.INST [`fn` |-> `func`, `rt` |-> `tv`, `t` |-> `u`,
-    `G` |-> `Gu`, `tn` |-> `tu`] extcall_direct_saved_unwrap_pure) >>
-  impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
-  qexistsl_tac [`z`,`Gz`,`tz`] >>
-  asm_rewrite_tac[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  metis_tac[]
-QED
-*)
 Theorem extcall_direct_restore_saved_pure:
   ty = lowered_value_type ce e /\
   compile_expr ce (expr_type e) e si = (vv,sm) /\
@@ -215,7 +155,138 @@ Theorem extcall_direct_restore_saved_pure:
     (~is_word_type ty ==> expr_val_at ce cx ty si ss ee v src z \/
                           expr_val_at ce cx ty su sb ee v src z)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?H. valid_horizon cx st0 H ee.storage_trace`
+    (qx_choose_then `hz` assume_tac) >>
+  `!x. vv_operand saved = Var x ==> not_fresh_at ss x` by
+    metis_tac[extcall_saved_operand_not_fresh] >>
+  `!x. vv_operand saved = Var x ==> not_fresh_at front x` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  `!x. vv_operand saved = Var x ==> not_fresh_at su x` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  `(vv_location saved = SOME LocMemory ==> ~is_word_type ty) /\
+    (!tag p. saved = LocatedValue tag p ==> tag = ty)` by
+    (qpat_assum `(?tag op0. saved = StackValue tag op0) \/ _` mp_tac >>
+     Cases_on `saved` >> simp_tac (srw_ss()) [vv_location_def] >> metis_tac[]) >>
+  qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s /\ _`
+    (qspec_then `hz` (drule_then strip_assume_tac)) >>
+  qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee u /\ _`
+    (qspec_then `hz` (drule_then strip_assume_tac)) >>
+  `dead_lo_ok hz (DF hz) lo ce cx` by
+    (qpat_assum `!H. dead_lo_ok H (DF H) lo ce cx` (ACCEPT_TAC o Q.SPEC `hz`)) >>
+  (* Unwrapping reads the operand and location. The encoder frame need
+     only preserve that physical value. *)
+  Q.SUBGOAL_THEN `?ready.
+    (ready = saved \/
+     ?p. saved = LocatedValue ty p /\ p.ptr_location = LocMemory /\
+         ready = LocatedValue ty (p with ptr_refs := [])) /\
+    vv_holds ce cx ty raw ready ee u /\ vv_at ce cx ty si ss ee raw ready u /\
+    ptr_vv_ok cx ty raw ready ee Gu tu u /\ vv_store_bound cx ty ty ee raw ready u /\
+    ((case ready of StackValue tag op0 => ~is_word_type ty
+        | LocatedValue tag p => p.ptr_location = LocMemory) ==>
+         ptr_buf_ok ce e (vv_operand ready) Gu u) /\
+    (!(h:(bool # bytes32 # type_value) list # num list).
+      vv_storage_live h cx saved ee s ==> vv_storage_live h cx ready ee u)`
+    (qx_choose_then `ready` (MAP_EVERY assume_tac o CONJUNCTS))
+  >- (Cases_on `saved`
+     >- (rename1 `StackValue tag op0` >> qexists_tac `StackValue tag op0` >>
+         simp[] >>
+         mp_tac (Q.INST [`saved` |-> `StackValue tag op0`, `t` |-> `u`,
+           `Gnext` |-> `Gu`, `tt` |-> `tu`, `H` |-> `hz`] extcall_direct_saved_advance) >>
+         fs[vv_refs_def, vv_location_def, vv_operand_def]) >>
+     rename1 `LocatedValue tag p` >> `tag = ty` by metis_tac[] >>
+     qpat_x_assum `tag = ty` SUBST_ALL_TAC >>
+     RULE_ASSUM_TAC (SIMP_RULE bool_ss [vv_location_def, vv_operand_def,
+       TypeBase.case_def_of ``:vyper_value``]) >>
+     mp_tac (Q.INST [`saved` |-> `LocatedValue ty (p with ptr_refs := [])`, `t` |-> `u`,
+       `Gnext` |-> `Gu`, `tt` |-> `tu`, `H` |-> `hz`] extcall_direct_saved_advance) >>
+     impl_tac
+     >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         simp_tac (srw_ss()) [saved_physical_posts, vv_location_def, vv_operand_def, vv_refs_def] >>
+         TRY (first_assum ACCEPT_TAC) >>
+         all_tac >~ [`vv_at _ _ _ _ _ _ _ _ _`] >-
+           (qpat_assum `vv_at _ _ _ _ _ _ _ _ _`
+             (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (fst (EQ_IMP_RULE saved_vv_at_erase_refs)))) >>
+         fs[optionTheory.SOME_11]) >>
+     strip_tac >>
+     Cases_on `p.ptr_location = LocMemory`
+     >- (qexists_tac `LocatedValue ty (p with ptr_refs := [])` >> simp[]) >>
+     qexists_tac `LocatedValue ty p` >>
+     RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [saved_physical_posts, vv_operand_def]) >>
+     rpt conj_tac
+     >- (disj1_tac >> REFL_TAC)
+     >- first_assum ACCEPT_TAC
+     >- (once_rewrite_tac [saved_vv_at_erase_refs] >> conj_tac
+         >- first_assum ACCEPT_TAC >>
+         disch_tac >> fs[])
+     >- first_assum ACCEPT_TAC
+     >- first_assum ACCEPT_TAC
+     >- (simp_tac (srw_ss()) [vv_operand_def] >> first_assum ACCEPT_TAC) >>
+     simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
+  `unwrap_value ce ready su = (src,sb) /\
+    vv_operand ready = vv_operand saved /\ vv_location ready = vv_location saved /\
+    (!tag p. ready = LocatedValue tag p ==> tag = ty)` by
+    (qpat_assum `ready = saved \/ _` strip_assume_tac >>
+     gvs[unwrap_value_def, vv_operand_def, vv_location_def]) >>
+  `!H. valid_horizon cx st0 H ee.storage_trace ==>
+    stmt_state_rel H ctx func ce cx ee u /\ storage_well_formed_on cx ee (FST H) /\
+    vv_storage_live H cx ready ee u /\ ghost_inv_at (DF H) lo d ce cx ee Gu tu u` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H _ _ _ _ _ u /\ _`
+       (drule_then strip_assume_tac) >>
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H _ _ _ _ _ s /\ _`
+       (drule_then strip_assume_tac) >>
+     simp[]) >>
+  Q.SUBGOAL_THEN `(?tag op0. ready = StackValue tag op0) \/
+   (?p. ready = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory) \/
+   (?p. ready = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location <> LocMemory /\
+        ty = expr_type e /\ compile_expr ce (expr_type e) e si = (ready,sm) /\
+        (!x. p.ptr_operand = Var x ==> not_fresh_at sm x))` ASSUME_TAC
+  >- (qpat_assum `ready = saved \/ _` strip_assume_tac
+      >- (qpat_x_assum `ready = saved` SUBST_ALL_TAC >>
+          qpat_assum `(?tag op0. saved = StackValue tag op0) \/ _` mp_tac >>
+          disch_then (DISJ_CASES_THEN2 strip_assume_tac
+            (DISJ_CASES_THEN strip_assume_tac))
+          >- (disj1_tac >> metis_tac[])
+          >- (disj2_tac >> disj1_tac >> metis_tac[]) >>
+          disj2_tac >> disj2_tac >> qexists_tac `p` >> asm_rewrite_tac[] >>
+          qpat_assum `compile_expr ce (expr_type e) e si = (vv,sm)`
+            (mp_then (Pos hd) mp_tac (cj 1 compiler_compile_var)) >>
+          strip_tac >> simp[vv_operand_def] >> metis_tac[vv_operand_def]) >>
+      disj2_tac >> disj1_tac >> qexists_tac `p with ptr_refs := []` >>
+      simp_tac (srw_ss()) [ASSUME ``ready = LocatedValue ty (p with ptr_refs := [])``,
+                           ASSUME ``p.ptr_location = LocMemory``] >>
+      qpat_assum `vv_location saved = SOME LocMemory ==> _` mp_tac >>
+      qpat_assum `saved = LocatedValue ty p` SUBST1_TAC >>
+      simp_tac (srw_ss()) [vv_location_def, ASSUME ``p.ptr_location = LocMemory``]) >>
+  `ce.ce_is_ctor /\ vv_location ready = SOME LocCode ==>
+    !w. eval_operand (vv_operand ready) u = SOME w ==>
+      w2n w + type_memory_size tv <= lo /\
+      (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+        val_in_memory tv v (w2n w) mem)` by
+    (strip_tac >> gen_tac >> disch_tac >>
+     mp_tac (Q.INST [`saved` |-> `ready`] extcall_saved_code_value) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choose_then `code_p` strip_assume_tac) >>
+     `vv_holds ce cx ty raw (LocatedValue ty code_p) ee u /\
+      eval_operand code_p.ptr_operand u = SOME w` by
+       metis_tac[vv_operand_def] >>
+     mp_tac (Q.INST [`cenv` |-> `ce`, `entry` |-> `ee`, `p` |-> `code_p`, `G` |-> `Gu`,
+       `tn` |-> `tu`, `H` |-> `(hz:(bool # bytes32 # type_value) list # num list)`,
+       `D` |-> `(DF:((bool # bytes32 # type_value) list # num list) -> dead) hz`]
+       (horizonTypeLib.at_horizon_named "H" extcall_request_saved_ctor_read)) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       TRY REFL_TAC >> TRY (qexists_tac `raw` >> asm_rewrite_tac[]) >>
+       TRY (qpat_assum `!H. dead_lo_ok H (DF H) lo ce cx` (ACCEPT_TAC o Q.SPEC `hz`)) >>
+       POP_ASSUM_LIST (K ALL_TAC) >> NO_TAC) >>
+     disch_then (qspecl_then [`tv`,`w`] mp_tac) >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`fn` |-> `func`, `rt` |-> `tv`, `t` |-> `u`,
+    `G` |-> `Gu`, `tn` |-> `tu`, `saved` |-> `ready`] extcall_direct_saved_unwrap_pure) >>
+  impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
+  qexistsl_tac [`z`,`Gz`,`tz`] >>
+  asm_rewrite_tac[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  metis_tac[]
 QED
 
 Theorem extcall_direct_restore_saved =
