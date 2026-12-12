@@ -6,22 +6,6 @@ Ancestors
   bodyPtrMakeArrayDispatch bodyPtrMakeArrayAddFrame exprOperandVar bodyPtrDefs emitHelper
   compileEnv loweringStateRelDefs context exprLowering vyperStorageBackend vyperTypeValues ptrDiscipline loweringPosts venomState
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  `!z. vv_operand (LocatedValue ty p) = Var z ==> not_fresh_at sm z`
-    by metis_tac[cj 1 compiler_compile_var] >>
-  `!z. vv_operand (LocatedValue ty p) = Var z ==> z <> out` by
-    (gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, fresh_var_def,
-         fresh_id_def, emit_def, comp_return_def, not_fresh_at_def] >>
-     metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
-  drule_all located_child_after_add_not_calldata >>
-  disch_then (qspec_then `w` strip_assume_tac) >>
-  simp[] >> conj_tac
-  >- (irule binop_source_ptr_vv_ok >> metis_tac[]) >>
-  strip_tac >> irule binop_source_ptr_buf_ok >> metis_tac[]
-QED
-*)
 Theorem make_array_located_consumer_post:
   compile_expr cenv (expr_type e) e sa = (LocatedValue ty p,sm) /\
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
@@ -45,7 +29,20 @@ Theorem make_array_located_consumer_post:
         (update_var out w s))
       ((update_var out w s) with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
-  cheat
+  strip_tac >>
+  `!z. vv_operand (LocatedValue ty p) = Var z ==> not_fresh_at sm z`
+    by metis_tac[cj 1 compiler_compile_var] >>
+  `~not_fresh_at sm out /\ sm.cs_next_id <= sn.cs_next_id` by
+    gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, fresh_var_def,
+        fresh_id_def, emit_def, comp_return_def, not_fresh_at_def] >>
+  `!z. vv_operand (LocatedValue ty p) = Var z ==> z <> out` by metis_tac[] >>
+  conj_tac >- metis_tac[exprSimUnwrapTheory.vv_post_calldata] >>
+  conj_tac
+  >- (simp[] >> irule exprSimVVFrameTheory.vv_post_fresh_var_update >>
+      simp[] >> qexists_tac `sm` >> simp[]) >>
+  conj_tac
+  >- (irule binop_source_ptr_vv_ok >> metis_tac[]) >>
+  strip_tac >> irule binop_source_ptr_buf_ok >> metis_tac[]
 QED
 
 (* These are projections of the actual located-value post, not additional
