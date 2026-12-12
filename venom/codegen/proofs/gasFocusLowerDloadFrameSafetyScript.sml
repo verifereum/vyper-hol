@@ -476,12 +476,14 @@ Proof
   namedCases_on `rs` ["", "e rs1"] >- fs[] >>
   namedCases_on `rs1` ["", "r rs2"] >- fs[] >>
   drule ld_sync_source >> strip_tac >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
   `taint_ok fn tn inst s` by
     (qpat_assum `o1_safe_upto D lo n C vs`
-      (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def,o1_ptr_safe_upto_def]) >>
-     qpat_assum `ptr_discipline_upto lo n C vs`
-      (drule_all_then strip_assume_tac o cj 3 o REWRITE_RULE[ptr_discipline_upto_def]) >>
-     simp[]) >>
+       (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def,o1_ptr_safe_upto_def]) >>
+     drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
   `!a. MEM a C.ctx_functions ==> fn_ptr_ok P a` by
     (qhdtm_assum `ld_sync`
       (mp_tac o cj 8 o REWRITE_RULE[ld_sync_def]) >> simp[EVERY_MEM]) >>
