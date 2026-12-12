@@ -5056,6 +5056,7 @@ val linked_ctor_zero_epilogue_alloc_frame_tac =
    pure_rewrite_tac[ptr_safe_run_def] >>
    qpat_assum `lookup_block s.vs_current_bb _ = _` (fn th => simp[NoAsms, th]) >>
    drule_all ptr_safe_block_step >> disch_then (fn th => PURE_REWRITE_TAC[th]) >>
+   IF_CASES_TAC >- simp[allocas_from_def] >>
    conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
    qabbrev_tac `s1 = t with vs_inst_idx := SUC s.vs_inst_idx` >>
    qabbrev_tac `G1 = G |+ (buf,(b,rt))` >>
@@ -5103,6 +5104,7 @@ val linked_ctor_zero_epilogue_copy_tac =
      simp[ptr_safe_step_def, ptr_inst_ok_def, allocas_from_def] >>
    qpat_x_assum `get_instruction bb s.vs_inst_idx = SOME i0` kall_tac >>
    drule_all ptr_safe_block_step >> disch_then (fn th => PURE_REWRITE_TAC[th]) >>
+   IF_CASES_TAC >- simp[allocas_from_def] >>
    conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
    qabbrev_tac `s2 = t2 with vs_inst_idx := SUC s1.vs_inst_idx` >>
    `ghost_step fuel ctx0 [] G1 tn1 i1 s1 = (G1,tn2)` by
