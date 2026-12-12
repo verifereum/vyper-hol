@@ -39,7 +39,7 @@ Ancestors
   bodyCopyReadPhysicalTypeMods[qualified]
   exprSimAbiEncodePlanTranslation abiTypeBoundProps externalReturnWindowResources
 
-Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
+Theorem return_valued_frag_full_mods_valued_midpoint_lifted[local]:
   (ce.ce_is_external) ⇒
   (¬ce.ce_is_ctor) ⇒
   (ce.ce_return_pc = NONE) ⇒
