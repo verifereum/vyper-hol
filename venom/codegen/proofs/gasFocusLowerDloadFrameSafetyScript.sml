@@ -790,16 +790,70 @@ val frame_terminal = ``\lo P vs C ds H un g j t.
     (ctx_has_dalloca C ==> allocas_below_fmp t) /\
     s.vs_gas_readings = t.vs_gas_readings``;
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality ld_forward_suffix_cannot_decode:
+  !pre rev post n s.
+    EVERY (\i. i.inst_opcode = ASSIGN) pre /\ rev.inst_opcode = REVERT ==>
+    ~decodeAbortDefs$pure_decode_run (TAKE n (pre ++ rev::post)) s
+Proof
+  Induct >> rpt gen_tac >> Cases_on `n` >>
+  simp[decodeAbortDefsTheory.pure_decode_run_def, decodeAbortDefsTheory.decode_fault_at_def,
+       decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+  metis_tac[]
+QED
+
+Theorem ld_frame_terminal_ptr_rows[local]:
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\ gas_cut n vs t /\
+  ^frame_terminal lo P vs C ds H un gn ti t ==>
+  access_ok lo H gn ti t /\ taint_ok gn un ti t /\ allocas_from lo t
 Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
   `gas_cut n vs s` by fs[gas_cut_def] >>
+  `!u. ~decodeAbortDefs$pure_decode_run
+       (TAKE u (DROP s.vs_inst_idx bb.bb_instructions)) s` by
+    (qabbrev_tac `rest = DROP (LENGTH mid) (DROP a bb.bb_instructions)` >>
+     `DROP a bb.bb_instructions = mid ++ rest` by metis_tac[TAKE_DROP] >>
+     `mid ++ rest = FRONT mid ++ LAST mid::rest` by
+       (`(FRONT mid ++ [LAST mid]) ++ rest = mid ++ rest` by simp[APPEND_FRONT_LAST] >>
+        pop_assum (mp_tac o REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >> simp[]) >>
+     `k <= LENGTH (FRONT mid)` by
+       (simp[rich_listTheory.LENGTH_FRONT] >> decide_tac) >>
+     `DROP s.vs_inst_idx bb.bb_instructions =
+         DROP k (FRONT mid) ++ LAST mid::rest` by
+       (qpat_assum `s.vs_inst_idx = a + k` SUBST1_TAC >>
+        ONCE_REWRITE_TAC [arithmeticTheory.ADD_COMM] >>
+        PURE_ONCE_REWRITE_TAC [GSYM rich_listTheory.DROP_DROP_T] >>
+        qpat_assum `DROP a bb.bb_instructions = mid ++ rest` SUBST1_TAC >>
+        qpat_assum `mid ++ rest = _` SUBST1_TAC >>
+        simp[DROP_APPEND1]) >>
+     simp[] >> gen_tac >> irule ld_forward_suffix_cannot_decode >>
+     simp[rich_listTheory.EVERY_DROP]) >>
+  `~decode_stop G tn f s` by
+    (strip_tac >>
+     fs[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+     drule_all lowerDloadPtrTerminalTheory.dload_terminal_slice_opcode >> strip_tac >>
+     `k + 1 < LENGTH mid \/ k + 1 = LENGTH mid` by decide_tac >>
+     `EL s.vs_inst_idx bb.bb_instructions = EL k mid` by
+       (qpat_assum `TAKE (LENGTH mid) (DROP a bb.bb_instructions) = mid`
+         (SUBST1_TAC o SYM) >>
+        simp[EL_TAKE, EL_DROP, arithmeticTheory.ADD_COMM]) >>
+     `~MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
+       fs[MEM] >>
+     fs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
+     metis_tac[TAKE_LENGTH_ID]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C cs PG G tn f (EL k mid) s` by
+    (qpat_assum `frame_reachable vs C _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP decodeStopReachTheory.frame_reachable_until_decode) >>
+     disch_then (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac) >>
+     qpat_assum `!n. ~decodeAbortDefs$pure_decode_run _ s` mp_tac >>
+     rpt (qpat_x_assum `lookup_block s.vs_current_bb f.fn_blocks = _` mp_tac) >>
+     qpat_assum `decodeAbortDefs$pure_decode_run _ s` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[optionTheory.SOME_11]) >>
   `access_ok lo G f (EL k mid) s /\ taint_ok f tn (EL k mid) s` by
     (qpat_assum `o1_safe_upto D lo n C vs`
        (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def,o1_ptr_safe_upto_def]) >>
-     qpat_assum `ptr_discipline_upto lo n C vs`
-       (drule_all_then strip_assume_tac o cj 3 o REWRITE_RULE[ptr_discipline_upto_def]) >>
-     simp[]) >>
+     drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >> simp[]) >>
   drule_all ld_focus_indexed_terminal_safety >> strip_tac >> simp[] >>
   irule dload_live_layout_allocas_from >>
   qexistsl [`fs`,`0`,`s.vs_alloca_next`,`t.vs_alloca_next`] >> simp[] >>
@@ -807,15 +861,6 @@ Proof
   simp[NoAsms,dload_table_stack_def,listTheory.EL] >> strip_tac >>
   `0 < LENGTH fs` by simp[] >>
   first_x_assum (qspec_then `0` mp_tac) >> simp[listTheory.EL]
-QED
-*)
-Theorem ld_frame_terminal_ptr_rows[local]:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ gas_cut n vs t /\
-  ^frame_terminal lo P vs C ds H un gn ti t ==>
-  access_ok lo H gn ti t /\ taint_ok gn un ti t /\ allocas_from lo t
-Proof
-  cheat
 QED
 
 Theorem ld_frame_terminal_taint_rows[local]:
