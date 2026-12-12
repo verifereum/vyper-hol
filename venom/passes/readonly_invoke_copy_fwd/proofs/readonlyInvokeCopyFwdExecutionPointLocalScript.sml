@@ -87,6 +87,8 @@ Theorem ricf_execution_point_scalar:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ wf_function fn /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline lo C vs /\
   active_inst fn inst s /\
   MEM inst.inst_opcode [ISZERO;NOT;MUL;Div;Mod;SDIV;SMOD;Exp;

@@ -169,6 +169,8 @@ QED
 Theorem ricf_execution_noninvoke_abort:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline lo C vs /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = Abort reason u ==>

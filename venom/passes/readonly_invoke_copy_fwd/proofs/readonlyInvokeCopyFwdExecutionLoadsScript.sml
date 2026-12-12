@@ -42,13 +42,21 @@ Proof
   simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_unprovenanced_read:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
+  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  mem_read_ops inst = SOME ops /\ op_prov G ops.iao_ofst = NONE /\
+  MEM (off,len) (source_memory_read_ranges inst s) ==>
+  (len = 0 \/ off+len <= lo) /\
+  (!k. k < len /\ off+k NOTIN tn.t_mem ==>
+    read_byte (off+k) s.vs_memory = read_byte (off+k) t.vs_memory)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def] >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   Cases_on `len = 0` >- simp[] >>
   `off+len <= lo` by
     (spose_not_then assume_tac >> `lo < off+len` by decide_tac >>
@@ -58,20 +66,6 @@ Proof
      gvs[op_prov_def]) >>
   simp[] >> mp_tac (Q.INST [`rt` |-> `tn`] ricf_execution_fixed_read_bytes) >>
   simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
-Theorem ricf_execution_unprovenanced_read:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  mem_read_ops inst = SOME ops /\ op_prov G ops.iao_ofst = NONE /\
-  MEM (off,len) (source_memory_read_ranges inst s) ==>
-  (len = 0 \/ off+len <= lo) /\
-  (!k. k < len /\ off+k NOTIN tn.t_mem ==>
-    read_byte (off+k) s.vs_memory = read_byte (off+k) t.vs_memory)
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count
@@ -125,13 +119,29 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_relocated_read:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
+  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
+  (!name. addr = Var name ==> ~retpc_var fn name) /\
+  op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
+  op_prov G addr = SOME (db,sz) /\
+  FLOOKUP sites (db,sz) = SOME (db,sb,sz) /\
+  MEM (w2n x,len) (source_memory_read_ranges inst s) /\ len <> 0 ==>
+  ?y delta. eval_operand addr t = SOME y /\
+    w2n x = db+delta /\ w2n y = sb+delta /\ delta+len <= sz /\
+    (!k. k < len ==>
+      (w2n x+k IN tn.t_mem <=> w2n y+k IN tn.t_mem) /\
+      (w2n x+k NOTIN tn.t_mem ==>
+        read_byte (w2n x+k) s.vs_memory = read_byte (w2n y+k) t.vs_memory))
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def] >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `?name. addr = Var name /\ FLOOKUP G name = SOME (db,sz)` by
     (Cases_on `addr` >> gvs[op_prov_def]) >>
   `db <= w2n x /\ w2n x+len <= db+sz` by
@@ -169,26 +179,4 @@ Proof
   `db+(w2n x-db)+k = k+w2n x /\
    sb+(w2n x-db)+k = k+(sb+w2n x)-db` by decide_tac >>
   metis_tac[]
-QED
-*)
-Theorem ricf_execution_relocated_read:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
-  (!name. addr = Var name ==> ~retpc_var fn name) /\
-  op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
-  op_prov G addr = SOME (db,sz) /\
-  FLOOKUP sites (db,sz) = SOME (db,sb,sz) /\
-  MEM (w2n x,len) (source_memory_read_ranges inst s) /\ len <> 0 ==>
-  ?y delta. eval_operand addr t = SOME y /\
-    w2n x = db+delta /\ w2n y = sb+delta /\ delta+len <= sz /\
-    (!k. k < len ==>
-      (w2n x+k IN tn.t_mem <=> w2n y+k IN tn.t_mem) /\
-      (w2n x+k NOTIN tn.t_mem ==>
-        read_byte (w2n x+k) s.vs_memory = read_byte (w2n y+k) t.vs_memory))
-Proof
-  cheat
 QED

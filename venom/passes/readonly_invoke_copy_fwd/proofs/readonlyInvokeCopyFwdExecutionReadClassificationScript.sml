@@ -231,6 +231,8 @@ Theorem ricf_execution_read_bytes:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
