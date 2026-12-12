@@ -19,7 +19,7 @@ Ancestors
   concretizePtrPrefixLedger
 
 (* Use the paired visit's request count to obtain the source taint fact. *)
-Theorem concretize_paired_codecopy_reflect:
+Theorem concretize_paired_codecopy_reflect_at_copy[local]:
   o1_ctx_shape C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   ptr_paired_prefix R lp positions lo vs C Ct h a ht
     (ptr_observe stk PG G tn ft j t) done tokens registry births PT TG saved entries H calls ws /\
@@ -30,6 +30,7 @@ Theorem concretize_paired_codecopy_reflect:
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   (!stk PG G tn fn inst s.
     frame_reachable vs C stk PG G tn fn inst s /\
+    inst.inst_opcode = CODECOPY /\
     LENGTH s.vs_requests = LENGTH t.vs_requests ==> taint_ok fn tn inst s) ==>
   raw_reachable vs C a.po_fn a.po_inst a.po_state /\ a.po_inst = j /\
   code_end_var a.po_fn x /\ eval_operand (Var x) a.po_state = SOME w /\
@@ -87,6 +88,28 @@ Proof
   metis_tac[ld_frame_reachable_raw]
 QED
 
+Theorem concretize_paired_codecopy_reflect:
+  o1_ctx_shape C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_paired_prefix R lp positions lo vs C Ct h a ht
+    (ptr_observe stk PG G tn ft j t) done tokens registry births PT TG saved entries H calls ws /\
+  a.po_inst.inst_opcode <> NOP /\
+  j = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+  j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
+  code_end_var ft x /\ eval_operand (Var x) t = SOME w /\
+  ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
+  (!stk PG G tn fn inst s.
+    frame_reachable vs C stk PG G tn fn inst s /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests ==> taint_ok fn tn inst s) ==>
+  raw_reachable vs C a.po_fn a.po_inst a.po_state /\ a.po_inst = j /\
+  code_end_var a.po_fn x /\ eval_operand (Var x) a.po_state = SOME w /\
+  a.po_state.vs_labels = t.vs_labels /\
+  LENGTH a.po_state.vs_requests = LENGTH t.vs_requests
+Proof
+  rpt gen_tac >> strip_tac >>
+  mp_tac (SPEC_ALL concretize_paired_codecopy_reflect_at_copy) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
+QED
+
 Theorem concretize_codecopy_reflect_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C Ct /\
@@ -139,7 +162,6 @@ Proof
   suspend "corridor"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume concretize_codecopy_reflect_static[paired]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   qpat_assum `ptr_discipline _ _ _` mp_tac >>
@@ -148,7 +170,19 @@ Resume concretize_codecopy_reflect_static[paired]:
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `!stk PG G tn fn inst s.
     frame_reachable vs C stk PG G tn fn inst s /\
-    LENGTH s.vs_requests = LENGTH t.vs_requests ==> taint_ok fn tn inst s` by metis_tac[] >>
+    inst.inst_opcode = CODECOPY /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests ==> taint_ok fn tn inst s` by
+    (rpt strip_tac >>
+     qpat_assum `frame_reachable vs C _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP
+         (REWRITE_RULE [GSYM AND_IMP_INTRO]
+           decodeStopReachTheory.frame_reachable_while_not_decode_stop)) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >>
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+       (drule_then strip_assume_tac) >>
+     fs[ptr_state_ok_def]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
@@ -159,14 +193,10 @@ Resume concretize_codecopy_reflect_static[paired]:
   `j = concretize_inst_with_positions (lp a.po_fn) a.po_inst` by
     (qpat_x_assum `(ptr_observe _ _ _ _ _ _ _).po_inst = _` mp_tac >>
      simp[ptr_observe_def]) >>
-  drule_all concretize_paired_codecopy_reflect >> strip_tac >>
+  drule_all concretize_paired_codecopy_reflect_at_copy >> strip_tac >>
   qexistsl [`a.po_fn`, `a.po_inst`, `a.po_state`] >>
   qpat_x_assum `a.po_inst = j` SUBST_ALL_TAC >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Resume concretize_codecopy_reflect_static[paired]:
-  cheat
 QED
 
 Resume concretize_codecopy_reflect_static[corridor]:
