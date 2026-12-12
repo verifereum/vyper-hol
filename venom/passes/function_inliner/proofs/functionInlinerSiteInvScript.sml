@@ -153,8 +153,9 @@ Proof
      irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
   `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
     (reachable_ctx C).ctx_functions` by
-    (qpat_assum `inliner_input_guard C` mp_tac >>
-     simp[inliner_input_guard_def, EVERY_MEM] >> metis_tac[]) >>
+    (qpat_assum `inliner_input_guard C`
+       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [inliner_input_guard_def]) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
   fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def,
      inliner_input_memory_ok_def] >>
   `!lo. inliner_uncut_rfp_checked lo C vs` by
