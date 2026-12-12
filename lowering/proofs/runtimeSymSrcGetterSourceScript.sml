@@ -3,7 +3,7 @@ Ancestors
   runtimeSymSrcGetterExpr runtimeSymSrcGetterReturn runtimeSymSrcInterfaces
   runtimeSymSrcExpressions runtimeSymSrcPrimitives ctorDeployDefs
   supportedGetterProps supportedExprs supportedProgram supportedExprTraverse constSubst
-  compileVyper vyperGetter compileEnv stmtLowering stackPlanTypes list alist
+  compileVyper vyperGetter vyperTypeContract compileEnv stmtLowering stackPlanTypes list alist
 
 Theorem runtime_sym_getter_stmts[local]:
   !tops nr ne kt vt gm gn args dflts ret gbody.
@@ -119,7 +119,7 @@ QED
 *)
 Theorem runtime_sym_public_getter_stmts:
   (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
-     ~supported_expr_exists is_self_code g) /\
+     MEM top tops /\ constant_expr [(NONE,tops)] g) /\
   (!id e. ALOOKUP (module_consts_env tops []) id = SOME e ==>
     ~supported_expr_exists is_self_code e) /\
   public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,gbody) /\
