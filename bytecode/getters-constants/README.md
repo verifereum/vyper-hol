@@ -72,7 +72,9 @@ experimental codegen, Prague, O1, assembly optimization enabled, and bytecode
 metadata disabled. `evalCompilerConstantFoldingTheory` checks frontend
 acceptance on all four and exact deploy and runtime parity for
 `nested_tuple_list`, `mixed_tuple` and `regular_tuple_return`. For `nested_empty`
-it checks successful compilation and the declared `uint256` return.
+it checks successful compilation and the declared `uint256` return. For that
+case the tag keeps `Never` as the zero-capacity array's element type and
+emits a different instruction sequence after the inner bounds check.
 
 To reproduce the folding hex and annotated AST, run from the repository root
 with an unpatched Vyper install and the versions in `folding/provenance.json`.
