@@ -13,7 +13,8 @@ Ancestors exprBopSimProps[qualified,ignore_grammar] integer[qualified,ignore_gra
   exprSimSubscriptArrayCompose exprSimSubscriptArraySource
   exprSimSubscriptArrayFramed exprSimSubscriptArrayOrigin exprSimSubscriptArraySuffix
   exprSimSubscriptArrayEndpoint exprSimHyps exprSimSource
-  exprOperandVar exprLoweringProps exprSimUnwrap fragExec
+  exprOperandVar exprOperandRefs exprSimCapturedIndexRefs
+  exprLoweringProps exprSimUnwrap fragExec
   gasShadowCompile gasShadowState gasShadow gasExemptCert
   vyperStorageTrace vyperStorageFootprint vyperEvalExprPreservesScopesDom
   bodyPtrDefs loweringPosts compileEnv vyperInterpreter vyperState vyperAST
@@ -226,7 +227,7 @@ Resume subscript_array_framed_memory_full[after_linked_base]:
          strip_tac >> fs[vv_post_def]))) >>
   strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` >>
-  irule gas_outcome_full_mods_bind_all >> simp[] >> rpt conj_tac
+  irule gas_outcome_full_mods_bind_all_path >> simp[] >> rpt conj_tac
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame, storage_trace_frame_read_result]
   >~ [`storage_trace_frame (select_result _ _ _ _)`]
@@ -325,6 +326,19 @@ Resume subscript_array_framed_memory_full[linked_memory_frame]:
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon fin.storage_trace` mp_tac) >>
   impl_tac >- metis_tac[] >> strip_tac >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs` by
+    (qpat_assum `vv_post _ _ _ _ _ e1 _ _ _ _ mid _ _ s` mp_tac >>
+     simp[NoAsms, vv_post_def, vv_at_def] >> strip_tac >> simp[]) >>
+  `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) p.ptr_refs` by
+    (qpat_assum `compile_expr cenv ty e1 sa = _`
+       (mp_then Any mp_tac compiler_compile_refs_not_fresh) >>
+     simp[contextTheory.vv_refs_def]) >>
+  `gas_origin_ptr_path (DF (storage_trace_horizon fin.storage_trace),lo,
+       gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s,G1,tn1) imarks (OK it,Gi,tni)` by
+    (qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+       (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then ACCEPT_TAC))) >>
+  `EVERY (\op. eval_operand op it = eval_operand op s) p.ptr_refs` by
+    (drule_all captured_index_live_refs_frame >> simp[]) >>
   `?av w. read_result cx tv mid = (INL av,mid) /\ eval_operand p.ptr_operand s = SOME w` by
     (qpat_assum `vv_post _ _ _ _ _ e1 _ _ _ _ mid _ _ s`
        (mp_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [vv_post_def]) >>
@@ -460,6 +474,9 @@ Resume subscript_array_framed_memory_full[linked_memory_place]:
   `vv_at cenv cx (ArrayT et (Fixed n)) sa st2 fin tv
      (LocatedValue (ArrayT et (Fixed n)) (mk_ptr p.ptr_operand LocMemory)) it` by
     (qpat_x_assum `vv_at _ _ _ _ st2 fin _ _ _` mp_tac >> simp[vv_at_def,contextTheory.mk_ptr_def]) >>
+  `EVERY (\op. IS_SOME (eval_operand op it)) p.ptr_refs` by
+    (qpat_assum `vv_at _ _ _ _ st2 fin _ (LocatedValue _ p) _` mp_tac >>
+     simp[NoAsms, vv_at_def] >> strip_tac >> simp[]) >>
   suspend "linked_final_selector"
 QED
 
@@ -499,6 +516,9 @@ Resume subscript_array_framed_memory_full[linked_final_selector]:
      rpt (pop_assum kall_tac) >> decide_tac) >>
   `!x. p.ptr_operand = Var x ==> not_fresh_at st2 x` by
     (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >> qexists `sm` >> simp[]) >>
+  `EVERY (\op. !x. op = Var x ==> not_fresh_at st2 x) p.ptr_refs` by
+    (irule compiler_refs_mono >> qexists_tac `sm` >>
+     simp[ci_mono_def]) >>
   `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x` by
     (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >> qexists `sm` >> simp[]) >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x` by
@@ -532,9 +552,10 @@ Resume subscript_array_framed_memory_full[linked_selector_apply]:
   irule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
   qexists `[(NONE,cx_tops cx)]` >>
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
-  simp[Abbr `baseR`, contextTheory.mk_ptr_def, contextTheory.vv_location_def, contextTheory.vv_operand_def, post_value_type_def] >>
+  simp[Abbr `baseR`, contextTheory.mk_ptr_def, contextTheory.vv_refs_def,
+       contextTheory.vv_location_def, contextTheory.vv_operand_def, post_value_type_def] >>
   irule (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def, contextTheory.vv_location_def, contextTheory.vv_operand_def, post_value_type_def]
-    bodyFullSubscriptFixedSelectTheory.subscript_fixed_memory_select_full) >>
+    bodyFullSubscriptFixedSelectTheory.subscript_fixed_memory_select_full_refs) >>
   simp[] >> conj_tac
   >- (gen_tac >> strip_tac >>
       qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
