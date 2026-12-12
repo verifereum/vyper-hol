@@ -53,7 +53,144 @@ Proof
   simp[reason_head_def, mk_inst_def, is_terminator_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Triviality reason_head_operand_defined:
+  run_inst_seq (reason_head id vn M) s = OK t /\ IS_SOME (eval_operand op s) ==>
+  IS_SOME (eval_operand op t)
+Proof
+  strip_tac >>
+  `run_inst_seq (revert_reason_prefix id vn M) s = OK t` by
+    fs[reason_head_def, revert_reason_prefix_def] >>
+  drule revertReasonPrefixFramePtrTheory.revert_reason_prefix_labels_frame >>
+  strip_tac >> Cases_on `op` >> fs[eval_operand_def] >>
+  fs[reason_head_def] >> drule run_inst_seq_four_endpoint >>
+  strip_tac >>
+  gvs[step_alloca_eq, step_add_eq, step_mstore_eq, AllCaseEqs(),
+      eval_operand_def, update_var_def, mstore_def, lookup_var_def,
+      finite_mapTheory.FLOOKUP_UPDATE] >> rw[]
+QED
+
+Triviality reason_head_unwrap_vv_post:
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+  fn_inst_ids_distinct func /\
+  MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
+    [STRING #"%" (toString vn)]) (fn_insts func) /\
+  MEM (mk_inst (id+3) ALLOCA [Lit (n2w M)]
+    [STRING #"%" (toString (vn+2))]) (fn_insts func) /\
+  (!k. k < 3 ==> not_local_ptr cenv ee.scopes (STRING #"%" (toString (vn+k)))) /\
+  (!x k. vv_operand vv = Var x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  (!x k. not_fresh_at sa x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  64+M < dimword (:256) /\ sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= id /\
+  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+    read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
+  run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
+  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
+Proof
+  strip_tac >> Cases_on `vv`
+  >- (irule reason_head_vv_post >> simp[contextTheory.vv_refs_def] >>
+      qexistsl_tac [`D`, `G`, `Gf`, `M`, `PG`, `id`, `lo`, `s`, `tn`, `tnf`, `vn`] >> gvs[ADD_COMM] >> metis_tac[]) >>
+  qhdtm_x_assum `vv_post`
+    (strip_assume_tac o ONCE_REWRITE_RULE [vv_post_erase_refs]) >>
+  once_rewrite_tac[vv_post_erase_refs] >> conj_tac
+  >- (irule reason_head_vv_post >> fs[contextTheory.vv_refs_def, contextTheory.vv_operand_def] >>
+      qexistsl_tac [`D`, `G`, `Gf`, `M`, `PG`, `id`, `lo`, `s`, `tn`, `tnf`, `vn`] >> gvs[ADD_COMM] >> metis_tac[]) >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  irule reason_head_operand_defined >> qexistsl_tac [`M`, `id`, `s`, `vn`] >>
+  fs[EVERY_MEM]
+QED
+
+Theorem reason_head_unwrap_inputs:
+  compile_expr cenv ty e sa = (vv,sm) /\
+  (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
+  sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
+  unwrap_value cenv vv sb = (op,sc) /\
+  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
+  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  fn_has_code sb sc func /\ fn_inst_ids_distinct func /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+    ~is_word_type (post_value_type cenv e) ==>
+    type_memory_bytes cenv (post_value_type cenv e) = type_memory_size rt /\
+    type_memory_size rt < 2**64) /\
+  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
+  (!v. read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
+  storage_trace_domain cx st0 ee.storage_trace /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+    ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
+  vv_store_bound cx (expr_type e) (lowered_value_type cenv e) ee tv vv s /\
+  alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
+  ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sm.cs_current_insts /\
+  ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn s /\
+  (!t op0. vv = StackValue t op0 /\ ~is_word_type (post_value_type cenv e) ==>
+    ptr_buf_ok cenv e op0 G s) /\
+  (!t p. vv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
+    ptr_buf_ok cenv e p.ptr_operand G s) /\
+  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+    ?val. read_result cx tv ee = (INL val,ee) /\
+      !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+        eval_operand (vv_operand vv) s = SOME w ==>
+        w2n w + type_memory_size rt <= lo /\
+        (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+          val_in_memory rt val (w2n w) mem)) /\
+  ghost_kept_at lo cenv es sa Gi ti s0 G tn /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  sb = sm with <|cs_next_var := sm.cs_next_var + 3;
+    cs_next_id := sm.cs_next_id + 4;
+    cs_current_insts := sm.cs_current_insts ++
+      revert_reason_prefix sm.cs_next_id sm.cs_next_var M|> /\
+  fn_has_code sm sb func /\ 64+M < dimword (:256) /\
+  z = t with vs_inst_idx := s.vs_inst_idx + 4 /\
+  run_inst_seq (reason_head sm.cs_next_id sm.cs_next_var M) s = OK t /\
+  (!D. inst_seq_ptr D lo ctx func PG G tn
+      (reason_head sm.cs_next_id sm.cs_next_var M) s Gf tnf /\
+    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gf,tnf)) ==>
+  compile_expr cenv ty e sa = (vv,sm) /\
+  (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
+  sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
+  unwrap_value cenv vv sb = (op,sc) /\
+  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
+  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  fn_has_code sb sc func /\ fn_inst_ids_distinct func /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+    ~is_word_type (post_value_type cenv e) ==>
+    type_memory_bytes cenv (post_value_type cenv e) = type_memory_size rt /\
+    type_memory_size rt < 2**64) /\
+  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
+  (!v. read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
+  storage_trace_domain cx st0 ee.storage_trace /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    vv_post H ctx func cenv cx e es sa sm s0 ee tv vv z /\
+    ghost_inv_at (DF H) lo d cenv cx ee Gf tnf z) /\
+  vv_store_bound cx (expr_type e) (lowered_value_type cenv e) ee tv vv z /\
+  alloca_history func z /\ s0.vs_alloca_next <= z.vs_alloca_next /\
+  ~z.vs_halted /\ z.vs_current_bb = sb.cs_current_bb /\
+  z.vs_inst_idx = LENGTH sb.cs_current_insts /\
+  ptr_vv_ok cx (post_value_type cenv e) tv vv ee Gf tnf z /\
+  (!t op0. vv = StackValue t op0 /\ ~is_word_type (post_value_type cenv e) ==>
+    ptr_buf_ok cenv e op0 Gf z) /\
+  (!t p. vv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
+    ptr_buf_ok cenv e p.ptr_operand Gf z) /\
+  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+    ?val. read_result cx tv ee = (INL val,ee) /\
+      !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+        eval_operand (vv_operand vv) z = SOME w ==>
+        w2n w + type_memory_size rt <= lo /\
+        (!mem. mem_agree_outside tnf.t_mem z.vs_memory mem ==>
+          val_in_memory rt val (w2n w) mem)) /\
+  ghost_kept_at lo cenv es sa Gi ti s0 Gf tnf /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x)
 Proof
   strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _`
@@ -153,7 +290,7 @@ Resume reason_head_unwrap_inputs[family]:
     (qspec_then `H` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx ee s` by fs[vv_post_def] >>
   conj_tac
-  >- (irule reason_head_vv_post >>
+  >- (irule reason_head_unwrap_vv_post >>
       conj_tac >- (rpt strip_tac >> gvs[]) >>
       simp[] >>
       qexistsl_tac [`ARB`, `G`, `Gf`, `M`, `PG`, `sm.cs_next_id`, `lo`, `s`, `tn`, `tnf`, `sm.cs_next_var`] >>
@@ -193,96 +330,3 @@ Resume reason_head_unwrap_inputs[kept]:
 QED
 
 Finalise reason_head_unwrap_inputs
-*)
-Theorem reason_head_unwrap_inputs:
-  compile_expr cenv ty e sa = (vv,sm) /\
-  (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
-  sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
-  unwrap_value cenv vv sb = (op,sc) /\
-  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
-  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  fn_has_code sb sc func /\ fn_inst_ids_distinct func /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
-    ~is_word_type (post_value_type cenv e) ==>
-    type_memory_bytes cenv (post_value_type cenv e) = type_memory_size rt /\
-    type_memory_size rt < 2**64) /\
-  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
-  (!v. read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  storage_trace_domain cx st0 ee.storage_trace /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
-    ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
-  vv_store_bound cx (expr_type e) (lowered_value_type cenv e) ee tv vv s /\
-  alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
-  ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sm.cs_current_insts /\
-  ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn s /\
-  (!t op0. vv = StackValue t op0 /\ ~is_word_type (post_value_type cenv e) ==>
-    ptr_buf_ok cenv e op0 G s) /\
-  (!t p. vv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
-    ptr_buf_ok cenv e p.ptr_operand G s) /\
-  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-    ?val. read_result cx tv ee = (INL val,ee) /\
-      !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
-        eval_operand (vv_operand vv) s = SOME w ==>
-        w2n w + type_memory_size rt <= lo /\
-        (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-          val_in_memory rt val (w2n w) mem)) /\
-  ghost_kept_at lo cenv es sa Gi ti s0 G tn /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  sb = sm with <|cs_next_var := sm.cs_next_var + 3;
-    cs_next_id := sm.cs_next_id + 4;
-    cs_current_insts := sm.cs_current_insts ++
-      revert_reason_prefix sm.cs_next_id sm.cs_next_var M|> /\
-  fn_has_code sm sb func /\ 64+M < dimword (:256) /\
-  z = t with vs_inst_idx := s.vs_inst_idx + 4 /\
-  run_inst_seq (reason_head sm.cs_next_id sm.cs_next_var M) s = OK t /\
-  (!D. inst_seq_ptr D lo ctx func PG G tn
-      (reason_head sm.cs_next_id sm.cs_next_var M) s Gf tnf /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gf,tnf)) ==>
-  compile_expr cenv ty e sa = (vv,sm) /\
-  (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
-  sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
-  unwrap_value cenv vv sb = (op,sc) /\
-  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
-  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  fn_has_code sb sc func /\ fn_inst_ids_distinct func /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
-    ~is_word_type (post_value_type cenv e) ==>
-    type_memory_bytes cenv (post_value_type cenv e) = type_memory_size rt /\
-    type_memory_size rt < 2**64) /\
-  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
-  (!v. read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  storage_trace_domain cx st0 ee.storage_trace /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    vv_post H ctx func cenv cx e es sa sm s0 ee tv vv z /\
-    ghost_inv_at (DF H) lo d cenv cx ee Gf tnf z) /\
-  vv_store_bound cx (expr_type e) (lowered_value_type cenv e) ee tv vv z /\
-  alloca_history func z /\ s0.vs_alloca_next <= z.vs_alloca_next /\
-  ~z.vs_halted /\ z.vs_current_bb = sb.cs_current_bb /\
-  z.vs_inst_idx = LENGTH sb.cs_current_insts /\
-  ptr_vv_ok cx (post_value_type cenv e) tv vv ee Gf tnf z /\
-  (!t op0. vv = StackValue t op0 /\ ~is_word_type (post_value_type cenv e) ==>
-    ptr_buf_ok cenv e op0 Gf z) /\
-  (!t p. vv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
-    ptr_buf_ok cenv e p.ptr_operand Gf z) /\
-  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-    ?val. read_result cx tv ee = (INL val,ee) /\
-      !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
-        eval_operand (vv_operand vv) z = SOME w ==>
-        w2n w + type_memory_size rt <= lo /\
-        (!mem. mem_agree_outside tnf.t_mem z.vs_memory mem ==>
-          val_in_memory rt val (w2n w) mem)) /\
-  ghost_kept_at lo cenv es sa Gi ti s0 Gf tnf /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x)
-Proof
-  cheat
-QED

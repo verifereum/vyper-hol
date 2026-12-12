@@ -261,7 +261,26 @@ Proof
   fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem reason_head_vv_post:
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+  fn_inst_ids_distinct func /\
+  MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
+    [STRING #"%" (toString vn)]) (fn_insts func) /\
+  MEM (mk_inst (id+3) ALLOCA [Lit (n2w M)]
+    [STRING #"%" (toString (vn+2))]) (fn_insts func) /\
+  (!k. k < 3 ==> not_local_ptr cenv ee.scopes (STRING #"%" (toString (vn+k)))) /\
+  (!x k. vv_operand vv = Var x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  (!x k. not_fresh_at sa x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  64+M < dimword (:256) /\ sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= id /\
+  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+    read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
+  run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
+  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
+  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) ==>
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >>
   `run_inst_seq (revert_reason_prefix id vn M) s = OK t` by
@@ -305,7 +324,7 @@ Proof
 QED
 
 Resume reason_head_vv_post[at]:
-  irule vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sm`] >>
+  irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sm`] >>
   simp[]
 QED
 
@@ -336,30 +355,6 @@ Resume reason_head_vv_post[locals]:
 QED
 
 Finalise reason_head_vv_post
-*)
-Theorem reason_head_vv_post:
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
-  fn_inst_ids_distinct func /\
-  MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
-    [STRING #"%" (toString vn)]) (fn_insts func) /\
-  MEM (mk_inst (id+3) ALLOCA [Lit (n2w M)]
-    [STRING #"%" (toString (vn+2))]) (fn_insts func) /\
-  (!k. k < 3 ==> not_local_ptr cenv ee.scopes (STRING #"%" (toString (vn+k)))) /\
-  (!x k. vv_operand vv = Var x /\ k < 3 ==>
-    x <> STRING #"%" (toString (vn+k))) /\
-  (!x k. not_fresh_at sa x /\ k < 3 ==>
-    x <> STRING #"%" (toString (vn+k))) /\
-  64+M < dimword (:256) /\ sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= id /\
-  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
-  (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
-    read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
-  run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
-  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) ==>
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
-Proof
-  cheat
-QED
 
 Theorem reason_head_ptr_vv_ok:
   stmt_state_rel H ctx func cenv cx es s /\ fn_inst_ids_distinct func /\
