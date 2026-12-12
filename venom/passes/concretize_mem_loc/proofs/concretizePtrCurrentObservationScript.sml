@@ -19,7 +19,15 @@ Ancestors
    [initial_fmp, fmp): the alloca frontier, with the DLOAD headroom still to
    come, stays at or below the floor, so of the raw frontier check's cases
    only the dynamic-region one is left. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_frame_dyn_range_in_fmp_region:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  EVERY wf_function C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ mem_inv dload_headroom_ok C vs /\
+  ~mem_check_exempt fn inst s /\
+  MEM (off,len)
+    (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s) /\
+  dyn_floor C vs <= off ==>
+  len = 0 \/ (w2n s.vs_initial_fmp <= off /\ off + len <= w2n s.vs_fmp)
 Proof
   strip_tac >>
   `raw_mem_ok C fn inst s` by (drule_all (Q.INST [`M` |-> `raw_mem_ok`] frame_reachable_mem_inv) >> simp[]) >>
@@ -28,26 +36,14 @@ Proof
   `s.vs_alloca_next + 32 * ctx_dload_count C <= dyn_floor C vs` by
     metis_tac[ld_raw_dyn_headroom] >>
   `inst_mem_below_frontiers inst s` by
-    (fs[raw_mem_ok_def, inst_mem_ok_in_fn_def, in_revert_forward_def] >>
+    (fs[raw_mem_ok_def, inst_mem_ok_in_fn_def, mem_check_exempt_def,
+        in_revert_forward_def] >>
      metis_tac[]) >>
   qpat_x_assum `inst_mem_below_frontiers _ _` mp_tac >>
   rewrite_tac[inst_mem_below_frontiers_def, EVERY_MEM] >>
   disch_then (qspec_then `(off,len)` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   simp[] >> decide_tac
-QED
-*)
-Theorem ptr_frame_dyn_range_in_fmp_region:
-  frame_reachable vs C stk PG G tn fn inst s /\
-  EVERY wf_function C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ mem_inv dload_headroom_ok C vs /\
-  ~in_revert_forward fn s /\
-  MEM (off,len)
-    (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s) /\
-  dyn_floor C vs <= off ==>
-  len = 0 \/ (w2n s.vs_initial_fmp <= off /\ off + len <= w2n s.vs_fmp)
-Proof
-  cheat
 QED
 
 Theorem ptr_paired_current_static_bound_static:
