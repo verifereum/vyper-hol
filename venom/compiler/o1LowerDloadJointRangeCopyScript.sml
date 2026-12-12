@@ -1,6 +1,7 @@
 (* Relocated address ranges for ordinary copy instructions. *)
 Theory o1LowerDloadJointRangeCopy
 Ancestors
+  decodeAbortDefs
   o1SafeUpto
   o1LowerDloadPtrDiscipline o1LowerDloadRangeTransport o1LowerDloadJointMemoryWrite
   o1LowerDloadJointRelation o1LowerDloadOccurrence o1LowerDloadJointScalar
@@ -141,7 +142,11 @@ Proof
        fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
      drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
      Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `taint_ok fn tn inst s` by (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[ptr_discipline_upto_nonwindow]) >>
   `op_taint tn op = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   irule ld_joint_operand_clean >>

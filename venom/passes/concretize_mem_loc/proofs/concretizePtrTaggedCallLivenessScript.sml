@@ -120,9 +120,9 @@ Proof
   irule ptr_output_suspended_descendant_separation_static >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (qexists_tac `P` >> first_assum ACCEPT_TAC >> NO_TAC) >>
-  qexistsl_tac [`C'`, `Allocation aid`, `addr`, `db`, `desc`, `ds`,
-    `fn'`, `items`, `k`, `xs`, `n`, `names`, `out`, `reserved`,
-    `rpolicy`, `s`, `stk`, `t`] >>
+  qexistsl_tac [`C`, `C'`, `Allocation aid`, `addr`, `db`, `desc`, `ds`,
+    `endpoint`, `fn'`, `h`, `items`, `k`, `xs`, `n`, `names`, `out`,
+    `reserved`, `rpolicy`, `s`, `stk`, `t`, `vs`] >>
   simp[] >> metis_tac[]
 QED
 
