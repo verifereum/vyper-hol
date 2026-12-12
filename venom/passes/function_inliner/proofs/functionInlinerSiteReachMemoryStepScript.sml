@@ -465,6 +465,8 @@ QED
 Theorem inl_reach_next_memory_post:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   inl_reach_aligned vs C C' lo D site s t w /\ inl_reach_guarded vs C' t /\
+  inliner_headroom_at C s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
   inst_wf s.rc_inst /\ inst_wf t.rc_inst /\
   inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
@@ -516,6 +518,7 @@ Proof
   qexists_tac `ni` >>
   `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
     simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
+  drule_all_then assume_tac inl_reach_checked_next >>
   drule_all inl_reach_ordinary_post_step_no_dalloca_add_sub >>
   simp[occurrence_sites_step_def] >> strip_tac >>
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
@@ -566,6 +569,24 @@ Proof
     (drule_all inl_reach_memory_step_ghosts >>
      disch_then (qspecl_then [`t.rc_params`, `s.rc_params`, `w.rw_occ_params`] mp_tac) >>
      simp[LET_THM, Abbr `tn'`, Abbr `tt'`, Abbr `tG'`, Abbr `fnw`, Abbr `sn`, Abbr `G'`, Abbr `H'`]) >>
+  `EVERY (\g. inl_reach_zero_offsets g tG' tnew) (fnw::fs)` by
+    (`EVERY (\g. inl_reach_zero_offsets g t.rc_prov t.rc_state) (f::fs)` by simp[] >>
+     `~is_terminator t.rc_inst.inst_opcode /\
+      step_inst 0 C s.rc_inst f.if_state = OK sp` by simp[] >>
+     `!out b c x. s.rc_inst.inst_outputs = [out] /\
+       ~retpc_var f.if_fn out /\
+       occurrence_out f.if_owner w.rw_occ_params f.if_occ s.rc_inst sp = NONE /\
+       out_prov s.rc_params f.if_prov s.rc_inst sp = SOME (b,0) /\
+       out_prov t.rc_params t.rc_prov t.rc_inst tp = SOME (c,0) /\
+       lookup_var out sp = SOME x ==>
+       ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c` by
+       (drule inl_reach_noptr_prov >> simp[]) >>
+     drule_all inl_reach_zero_offsets_step >>
+     disch_then (qspecl_then
+       [`SUC t.rc_state.vs_inst_idx`, `SUC s.rc_state.vs_inst_idx`, `tn'.t_var`] mp_tac) >>
+     simp[Abbr `fnw`, Abbr `G'`, Abbr `H'`, Abbr `sn`, Abbr `tG'`, Abbr `tnew`]) >>
+  qpat_assum `EVERY (\g. inl_reach_zero_offsets _ _ _) (fnw::fs)`
+    (strip_assume_tac o SIMP_RULE pure_ss [EVERY_DEF]) >>
   `a with <|ia_inst := nj; ia_state := tnew|> = a'` by
     simp[Once inl_activation_component_equality] >>
   `f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|> = fnw` by

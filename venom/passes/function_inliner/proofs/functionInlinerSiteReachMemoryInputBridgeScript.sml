@@ -42,8 +42,9 @@ Theorem inl_reach_aligned_memory_shape:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state /\
+  inliner_headroom_at C s.rc_state /\
   ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   MEM t.rc_inst.inst_opcode
     [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;
@@ -117,8 +118,9 @@ QED
    forwarding position. The alignment and accessed range are not changed. *)
 Theorem memory_aligned_range_bytes[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state /\
+  inliner_headroom_at C s.rc_state /\
   ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   inliner_guarded_access lo C vs /\
   (~in_revert_forward s.rc_fn s.rc_state \/ ~rfp_cut_safe_at s.rc_fn s.rc_state) /\
@@ -142,8 +144,9 @@ Theorem inl_reach_aligned_memory_values:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state /\
+  inliner_headroom_at C s.rc_state /\
   ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   MEM s.rc_inst.inst_opcode
     [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;
