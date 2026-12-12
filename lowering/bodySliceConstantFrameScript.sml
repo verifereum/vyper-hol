@@ -36,21 +36,6 @@ Proof
   (impl_tac >- metis_tac[]) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the subgoal for declared constant keys quotes unary Constant
-Proof
-  strip_tac >> conj_tac
-  >- (irule constants_fold_module_replay_present >> conj_tac
-      >- (rpt strip_tac >> metis_tac[checked_constant_initializer_member]) >>
-      qexists `before` >> simp[]) >>
-  `!id. id IN FDOM A ==> declared_constant mods src id` by
-    (drule folded_constant_keys >> simp[] >>
-     `!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
-        declared_constant mods src id` by (simp[declared_constant_def] >> metis_tac[]) >>
-     metis_tac[]) >>
-  fs[SUBMAP_FLOOKUP_EQN] >> rpt strip_tac >>
-  `x IN FDOM A` by metis_tac[FLOOKUP_DEF, optionTheory.NOT_SOME_NONE] >> metis_tac[]
-QED
-*)
 Theorem linked_fold_submap_frame[local]:
   check_contract mode layouts addr mods = SOME art /\
   MEM (src,tops) mods /\
@@ -62,7 +47,17 @@ Theorem linked_fold_submap_frame[local]:
   constants_fold_module mods after src tops FEMPTY = SOME A /\
   A SUBMAP get_source_immutables src after
 Proof
-  cheat
+  strip_tac >> conj_tac
+  >- (irule constants_fold_module_replay_present >> conj_tac
+      >- (rpt strip_tac >> metis_tac[checked_constant_initializer_member]) >>
+      qexists `before` >> simp[]) >>
+  `!id. id IN FDOM A ==> declared_constant mods src id` by
+    (drule folded_constant_keys >> simp[] >>
+     `!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
+        declared_constant mods src id` by (simp[declared_constant_def] >> metis_tac[]) >>
+     metis_tac[]) >>
+  fs[SUBMAP_FLOOKUP_EQN] >> rpt strip_tac >>
+  `x IN FDOM A` by metis_tac[FLOOKUP_DEF, optionTheory.NOT_SOME_NONE] >> metis_tac[]
 QED
 
 Theorem slice_const_cells_agree_typed_expr_read:
