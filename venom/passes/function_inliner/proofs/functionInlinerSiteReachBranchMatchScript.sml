@@ -163,7 +163,13 @@ Resume inl_reach_aligned_branch_match[selector]:
   `?y. eval_operand (Var v) s.rc_state = SOME y` by
     (simp[eval_operand_def] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    metis_tac[inliner_guarded_access_def] >>
+    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+         s.rc_fn s.rc_inst s.rc_state` by
+       metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
   `MEM s.rc_inst.inst_opcode [JNZ;DALLOCA]` by simp[] >>
   `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
    s.rc_state.vs_labels = t.rc_state.vs_labels` by (drule inl_R_vars_labels >> simp[]) >>

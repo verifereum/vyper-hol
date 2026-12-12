@@ -458,7 +458,13 @@ Proof
   `MEM s.rc_inst (fn_insts s.rc_fn) /\ MEM op s.rc_inst.inst_operands` by
     (simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    (fs[inliner_guarded_access_def] >> metis_tac[]) >>
+    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+         s.rc_fn s.rc_inst s.rc_state` by
+       metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
   conj_tac
   >- (`~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
        ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
@@ -720,7 +726,13 @@ Proof
   `!v. MEM (Var v) ops ==> ~retpc_var s.rc_fn v /\ IS_SOME (lookup_var v s.rc_state)` by
     metis_tac[inl_reach_call_source_shape] >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    (fs[inliner_guarded_access_def] >> metis_tac[]) >>
+    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+         s.rc_fn s.rc_inst s.rc_state` by
+       metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
   `!op. MEM op ops ==> op_taint s.rc_taint op = {}` by
     (rpt strip_tac >> `MEM op s.rc_inst.inst_operands` by
        gvs[decode_invoke_def, AllCaseEqs()] >> metis_tac[taint_ok_invoke_operand]) >>

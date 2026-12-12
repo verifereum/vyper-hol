@@ -75,7 +75,13 @@ Proof
     metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
   `opaque_use_ok s.rc_fn` by metis_tac[inl_fit_reachable_fn_shape] >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    (fs[inliner_guarded_access_def] >> metis_tac[]) >>
+    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+         s.rc_fn s.rc_inst s.rc_state` by
+       metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
   `MEM s.rc_inst.inst_opcode [JNZ;DALLOCA] /\ MEM op s.rc_inst.inst_operands` by simp[] >>
   drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
   `inl_map_operand w.rw_frame.if_var op =

@@ -55,7 +55,13 @@ Proof
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    metis_tac[inliner_guarded_access_def] >>
+    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+         s.rc_fn s.rc_inst s.rc_state` by
+       metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
   `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>
   drule_all inl_reach_halt_effect_clean_operand >> metis_tac[]
 QED
