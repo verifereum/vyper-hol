@@ -268,7 +268,9 @@ Proof
      `abi_decoder_operand_live c1.cs_next_var op` by
        (irule abi_decoder_operand_live_mono >>
         qexists_tac `st.cs_next_var` >> simp[]) >> metis_tac[]) >>
-  gvs[update_var_def]
+  gvs[update_var_def] >>
+  irule abiDecoderReentryPointerTheory.abi_decoder_sequence_halted >>
+  goal_assum (drule_at Any)
 QED
 
 Theorem calldata_element_setup_reentry:
