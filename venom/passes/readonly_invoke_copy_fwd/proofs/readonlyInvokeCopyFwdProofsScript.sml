@@ -792,8 +792,9 @@ Proof
       ricf_witness_ctx (init_venom_state "main")` by
     (simp[mem_inv_def] >> qexists_tac `J` >>
      simp[codegen_reachability_package_def] >>
-     `64 < 2 ** 254` by EVAL_TAC >>
-     metis_tac[LESS_EQ_LESS_TRANS]) >>
+     rpt strip_tac >> irule LESS_EQ_LESS_TRANS >>
+     qexists_tac `64` >> simp[] >>
+     first_x_assum (qspecl_then [`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
   `mem_inv raw_mem_ok ricf_witness_ctx (init_venom_state "main")` by
     (simp[raw_unit_memory_ok_mem_inv] >> conj_tac
      >- (match_mp_tac (Q.SPECL
