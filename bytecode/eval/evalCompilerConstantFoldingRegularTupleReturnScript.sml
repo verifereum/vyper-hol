@@ -4,7 +4,9 @@ Ancestors compileVyper asmOptimizer concretizeMemLocDefs codegenReadyCompute
 Libs memoryStoreWitnessLib evalCompilerBytecodeLib compilerParityCompsetLib wordsLib
 
 fun holbuild_extra_deps (_ : string list) = ()
-val () = holbuild_extra_deps ["../getters-constants/folding"]
+val () = holbuild_extra_deps
+  ["../getters-constants/folding/regular_tuple_return.json",
+   "../getters-constants/folding/regular_tuple_return.hex"]
 val () = compilerParityCompsetLib.prepare {byte_updates = false}
 val root = "../getters-constants/folding"
 
