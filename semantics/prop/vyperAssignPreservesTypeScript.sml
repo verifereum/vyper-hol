@@ -16,6 +16,7 @@
 Theory vyperAssignPreservesType
 Ancestors
   vyperTyping vyperValueOperation vyperState sorting alist list pair
+  vyperTypeDefaults
 
 (* ===== insert_sarray helpers ===== *)
 
@@ -351,6 +352,9 @@ Proof
   rpt gen_tac >> strip_tac >>
   Cases_on `tv` >> gvs[value_has_type_def] >>
   Cases_on `av` >> gvs[value_has_type_def, array_set_index_def, AllCaseEqs()]
+  >~ [`values_have_types _ (LUPDATE _ _ _)`]
+  >- (gvs[subscript_type_def, values_have_types_LIST_REL, LIST_REL_EL_EQN] >>
+      rw[EL_LUPDATE])
   >- (
     Cases_on `b` \\ TRY(gvs[value_has_type_def] \\ NO_TAC)
     \\ irule array_set_index_DynArrayV
@@ -391,17 +395,20 @@ Proof
       (* Unfold the ValueSubscript (IntV _) case for ArrayV *)
       qpat_x_assum `_ = INL v` mp_tac >>
       simp[assign_subscripts_ValueSubscript_IntV_ArrayV, LET_THM] >>
-      qabbrev_tac `elem_tv = case tv of ArrayTV t _ => t | _ => NoneTV` >>
       (* Split on array_index and recursive assign_subscripts *)
       simp[CaseEq"sum",CaseEq"option"]
       >> gvs[] >> strip_tac >>
-      (* Now have: array_index = SOME, assign_subscripts elem = INL,
-         array_set_index = INL v *)
-      `well_formed_type_value elem_tv` by
-        (qpat_x_assum `Abbrev _` mp_tac >> simp[markerTheory.Abbrev_def] >>
-         Cases_on `tv` >> gvs[well_formed_type_value_def]) >>
-      Cases_on `tv` >> gvs[Abbr`elem_tv`, value_has_type_def,
-        well_formed_type_value_def, leaf_type_def] >>
+      Cases_on `tv` >> gvs[value_has_type_def,
+        well_formed_type_value_def, leaf_type_def]
+      >~ [`value_has_type (TupleTV _) (ArrayV _)`]
+      >- (Cases_on `a'` >> gvs[value_has_type_def] >>
+          gvs[array_index_def, oEL_THM, AllCaseEqs(),
+              values_have_types_LIST_REL, LIST_REL_EL_EQN, subscript_type_def] >>
+          irule array_set_index_preserves_type >>
+          goal_assum (drule_at Any) >>
+          gvs[value_has_type_def, subscript_type_def,
+              values_have_types_LIST_REL, LIST_REL_EL_EQN] >>
+          first_x_assum irule >> simp[EVERY_EL] >> metis_tac[EVERY_EL]) >>
       (* Non-ArrayTV: contradicts value_has_type or array_set_index *)
       TRY (Cases_on `a'` >>
            gvs[value_has_type_def, array_set_index_def, AllCaseEqs(), LET_THM] >>
