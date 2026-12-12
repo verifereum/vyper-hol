@@ -98,3 +98,17 @@ Theorem constant_public_getter_typing_mods:
 Proof
   cheat
 QED
+
+(* TEMPORARILY CHEATED - extract the substituted getter return check. *)
+Theorem constant_public_getter_base_typing_mods:
+  check_toplevel_decl mods art src
+    (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) /\
+  external_getter_tuple src
+    (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) =
+    SOME (mut,nr,args,dflts,ret,fbody) ==>
+  ?env'.
+    type_stmts (function_entry_env art mods src External args) ret
+      (subst_consts_stmts_mods (consts_env_mods mods) fbody) = SOME env'
+Proof
+  cheat
+QED

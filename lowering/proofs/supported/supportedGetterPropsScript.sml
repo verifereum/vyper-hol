@@ -596,6 +596,21 @@ Proof
   metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - specialize the linked checker return check
+   using consts_env_mods_singleton and subst_consts_mods_singleton. *)
+Theorem constant_public_getter_base_typing[local]:
+  check_toplevel_decl [(NONE,tops)] art NONE
+    (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) /\
+  external_getter_tuple NONE
+    (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) =
+    SOME (mut,nr,args,dflts,ret,fbody) /\
+  env = function_entry_env art [(NONE,tops)] NONE External args /\
+  type_stmts env ret fbody = SOME env' ==>
+  type_stmts env ret (subst_consts_stmts (module_consts_env tops []) fbody) = SOME env'
+Proof
+  cheat
+QED
+
 (* TEMPORARILY CHEATED - scratch break count, the declaration witness has unary Constant, and the second-tree case can use substituted body typing from check_contract
 Proof
   strip_tac >>
