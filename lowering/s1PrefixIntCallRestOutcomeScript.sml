@@ -99,7 +99,7 @@ Proof
        `es`, `dflt`, `es0`, `st0`, `sa`, `sb`, `shadow_sa`, `shadow_sb`,
        `vv`, `s0`, `G0`, `tn0`, `mut`, `nr`, `args`, `ret`, `ss`, `rr`,
        `prev`, `penv`, `rtv`, `es1`, `t`, `G`, `tn`, `result_count`,
-       `rbs`, `pvs`, `dflts`] intcall_return_full_owned) >>
+       `rbs`, `pvs`, `dflts`, `abstract`] intcall_return_full_owned) >>
   impl_tac >-
     (qpat_assum `cx_tops cx = tops` (fn main =>
        qpat_x_assum `!callee entered bb inst lbl arg_ops argv. _`
