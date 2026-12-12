@@ -83,7 +83,7 @@ Proof
   simp[FUN_EQ_THM, relabel_label_def, pairTheory.FORALL_PROD]
 QED
 
-Theorem relabel_label_in_set[local]:
+Theorem relabel_label_in_set:
   !rels l.
     EVERY (\entry. FST entry IN labels /\ SND entry IN labels) rels ==>
     (relabel_label rels l IN labels <=> l IN labels) /\
@@ -92,6 +92,38 @@ Proof
   Induct >> simp[relabel_label_def] >>
   Cases_on `h` >>
   simp[GSYM relabel_label_def] >> metis_tac[]
+QED
+
+Theorem relabel_label_flat_bounds[local]:
+  !domains relss.
+    LIST_REL (\ls rs. EVERY (\p. MEM (FST p) ls /\ MEM (SND p) ls) rs) domains relss ==>
+    EVERY (\p. MEM (FST p) (FLAT domains) /\ MEM (SND p) (FLAT domains)) (FLAT relss)
+Proof
+  Induct >- (Cases >> simp[]) >>
+  gen_tac >> Cases >> fs[EVERY_MEM, MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem relabel_label_flat_owner:
+  !domains relss i l.
+    LIST_REL (\ls rs. EVERY (\p. MEM (FST p) ls /\ MEM (SND p) ls) rs) domains relss /\
+    ALL_DISTINCT (FLAT domains) /\ i < LENGTH domains /\ MEM l (EL i domains) ==>
+    relabel_label (FLAT relss) l = relabel_label (EL i relss) l
+Proof
+  Induct >- simp[] >>
+  gen_tac >> Cases >> simp[ALL_DISTINCT_APPEND, relabel_label_append] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `ALL_DISTINCT (FLAT domains)` >>
+  rename1 `LIST_REL _ domains relss` >>
+  rename1 `EVERY (\p. MEM (FST p) dom /\ MEM (SND p) dom) rs` >>
+  Cases_on `i` >> fs[]
+  >- (`relabel_label rs l IN set dom` by metis_tac[relabel_label_in_set] >>
+      drule relabel_label_flat_bounds >> strip_tac >>
+      `relabel_label rs l NOTIN set (FLAT domains)` by metis_tac[] >>
+      metis_tac[relabel_label_in_set]) >>
+  `l IN set (FLAT domains)` by metis_tac[MEM_FLAT, EL_MEM] >>
+  `l NOTIN set dom` by metis_tac[] >>
+  `relabel_label rs l = l` by metis_tac[relabel_label_in_set] >>
+  simp[]
 QED
 
 Theorem relabel_label_commute[local]:
