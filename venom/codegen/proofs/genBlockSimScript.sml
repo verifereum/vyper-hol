@@ -6113,7 +6113,6 @@ Theorem initial_fmp_emit_update_var_bridge:
     venom_asm_rel lo ps vs as /\
     ~MEM (Var out) ps.ps_stack /\
     Var out NOTIN FDOM ps.ps_spilled /\
-    n2w initial_fmp = vs.vs_initial_fmp /\
     asm_block_at prog as.as_pc (execute_plan initial_fmp [SOInitialFmp bound]) ==>
     ?as'.
       asm_steps lo o2pc prog 1 as = AsmOK as' /\

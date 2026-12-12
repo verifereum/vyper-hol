@@ -34,12 +34,11 @@ P2 is ported. These still differ from the oracle with it:
   contract. This bytecode fixture remains pending its parity port.
 - `builtin-forms/concat_wide_local`
 
-## Pop receiver copy (vyperlang/vyper#5280), not #5127
+## Historical pop receiver copy (vyperlang/vyper#5280)
 
-- `load_timing/nested_retained_pop`: the pinned compiler's
-  `_lower_dynarray_pop` copies a receiver whose index can resize it and pops
-  the copy, so the pop is lost; the source semantics pops the array itself.
-  Since vyperlang/vyper#5280, after the pin, the compiler rejects such a pop.
+Before #5280, `_lower_dynarray_pop` copied a receiver whose index could
+resize it and then popped the copy. Vyper rejects that expression at the
+current pin.
 
 ## Bounded memory ABI decoding
 

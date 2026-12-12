@@ -1167,7 +1167,7 @@ Proof
      `evaluate_builtin (constant_context mods) empty_accounts ty bt (MAP expr_type es) vs = INL bv` by
        metis_tac[evaluate_builtin_constant_context] >>
      gvs[constant_value_def, precompile_call_success_initial_state] >>
-     qpat_x_assum `return () _ = (INL (),s'')` mp_tac >>
+     qpat_x_assum `return () _ = (INL (),_)` mp_tac >>
      simp[return_def] >> strip_tac))
   >~ [`TypeBuiltin`] >-
     (strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
@@ -1187,7 +1187,8 @@ Proof
      drule_all constant_eval_exprs_fold_lift >> strip_tac >>
      gvs[return_def, raise_def, constant_result_shape_def, read_result_def] >>
      `get_tenv cx = type_env_all_modules mods` by simp[get_tenv_def] >>
-     `evaluate_type_builtin (constant_context mods) tb arg_ty (MAP expr_type es) vs = INL v''` by
+     rename1 `evaluate_type_builtin cx tb arg_ty (MAP expr_type es) vs = INL tbv` >>
+     `evaluate_type_builtin (constant_context mods) tb arg_ty (MAP expr_type es) vs = INL tbv` by
        metis_tac[evaluate_type_builtin_constant_context] >>
      gvs[constant_value_def])
 QED

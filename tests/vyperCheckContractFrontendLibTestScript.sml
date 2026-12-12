@@ -923,6 +923,30 @@ val _ =
      if String.isSubstring "check_contract returned NONE" message then ()
      else raise Fail message);
 
+local
+  val arg = "{\"ast_type\":\"Name\",\"id\":\"arg\"}"
+  fun decode method args keywords =
+    JSONDecode.decodeString jsonASTLib.annotated_ast
+      ("{\"ast\":{\"body\":[{\"ast_type\":\"FunctionDef\",\"name\":\"test\",\"decorator_list\":[]," ^
+       "\"args\":{\"ast_type\":\"arguments\",\"args\":[]},\"func_type\":{\"argument_types\":[],\"return_type\":null}," ^
+       "\"body\":[{\"ast_type\":\"Expr\",\"value\":{\"ast_type\":\"Call\",\"func\":{\"ast_type\":\"Attribute\"," ^
+       "\"attr\":\"" ^ method ^ "\",\"type\":{\"name\":\"" ^ method ^ "\",\"typeclass\":\"member_function\"}," ^
+       "\"value\":{\"ast_type\":\"Name\",\"id\":\"xs\"}},\"args\":[" ^ args ^ "],\"keywords\":[" ^ keywords ^
+       "]}}]}]}}")
+  fun check (method, constructor) = let
+    val valid = decode method arg ""
+    fun rejected (args, keywords) =
+      (decode method args keywords; false) handle JSONDecode.JSONError _ => true
+  in
+    if not (null (find_terms (aconv constructor) valid)) andalso
+       List.all rejected [("", ""), (arg ^ "," ^ arg, ""),
+         (arg, "{\"arg\":\"value\",\"value\":" ^ arg ^ "}")]
+    then () else raise Fail ("array member arguments: " ^ method)
+  end
+in
+  val () = List.app check [("append", ``JS_Append``), ("extend", ``JS_Extend``)]
+end;
+
 (* An ordinary slice keeps the Slice node and folds its closed start and
    length operands. The length determines the result capacity. *)
 val slice_uint_json =

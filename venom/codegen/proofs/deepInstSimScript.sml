@@ -3067,15 +3067,15 @@ Proof
           generate_emit_ops_def, stack_pop_def, stack_push_def, Abbr `push`,
           Abbr `emit`, cj 1 popmany_plan_def, initial_fmp_dead_popmany] >>
      TRY (pairarg_tac >> simp[]) >> metis_tac[]) >>
-  `asm_block_at prog as.as_pc [AsmPush
-      (encode_num_bytes (initial_fmp_value initial_fmp (w2n bound)))] /\
+  `asm_block_at prog as.as_pc (execute_plan initial_fmp [push]) /\
    asm_block_at prog (as.as_pc + 1) (execute_plan initial_fmp tail)` by
     (qpat_x_assum `asm_block_at _ _ _` mp_tac >>
      simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons, Abbr `push`]) >>
-  drule_all initial_fmp_push_venom_asm_rel >>
-  disch_then (qspec_then `o2pc` strip_assume_tac) >>
-  `venom_asm_rel lo emit vs' st'` by
-    (simp[Abbr `emit`] >> irule venom_asm_rel_push_lit_as_fresh_var >> simp[]) >>
+  `?st'. asm_steps lo o2pc prog 1 as = AsmOK st' /\
+         venom_asm_rel lo emit vs' st' /\ st'.as_pc = as.as_pc + 1` by
+    (simp[Abbr `emit`] >> irule initial_fmp_emit_update_var_bridge >>
+     fs[Abbr `push`]) >>
+  pop_assum strip_assume_tac >>
   `asm_block_at prog st'.as_pc (execute_plan initial_fmp tail)` by simp[] >>
   `?st. asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp tail)) st' = AsmOK st /\
         venom_asm_rel lo q vs' st /\
