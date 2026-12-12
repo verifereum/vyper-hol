@@ -99,7 +99,7 @@ Proof
       strip_tac >> conj_tac
       >- (irule livenessConvergenceProofsTheory.lv_queue_step >>
           simp[cfgAnalysisPropsTheory.cfg_edge_symmetry_uncond]) >>
-      match_mp_tac fmp_entry_live_queue_preds >>
+      match_mp_tac (SIMP_RULE (srw_ss()) [] fmp_entry_live_queue_preds) >>
       simp[] >> first_assum ACCEPT_TAC) >>
   simp[liveness_recompute_def, livenessTerminationProofsTheory.liveness_recompute_queue_empty,
        livenessConvergenceProofsTheory.lv_queue_consistent_def] >>
@@ -1676,6 +1676,7 @@ Proof
        (EL sb.vs_inst_idx pb.bb_instructions) st)` by
     (qpat_assum `epb.bb_label = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   drule_all fmp_entry_erased_jump_ledger >> strip_tac >>
+  qpat_x_assum `_ = TAKE (LENGTH st'.frs_stack) regions` SUBST_ALL_TAC >>
   qpat_assum `ebb.bb_label = _` (fn hl =>
     qpat_assum `phi_prefix_length ebb.bb_instructions = _` (fn hp =>
     qpat_assum `epb.bb_label = _` (fn hs =>
