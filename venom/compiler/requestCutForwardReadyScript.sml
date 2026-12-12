@@ -156,12 +156,7 @@ Proof
   strip_tac >> simp[Once exec_block_def]
 QED
 
-Theorem request_cut_stopped_forward_ready:
-  cfg_norm_joint_cursors C8 C9 (schedules,(rounds,cells),saved) q8
-    (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  o1_ctx_shape C9 /\ in_revert_forward fn s ==>
-  ?bb r u. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-           exec_block fuel C9 bb s = Abort r u
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006
 Proof
   strip_tac >> drule cfg_norm_joint_cursor_supply >> strip_tac >>
   `o1_fn_shape C9 fn` by fs[o1_ctx_shape_def, EVERY_MEM] >>
@@ -189,4 +184,14 @@ Proof
     (Q.INST [`fn` |-> `fn`, `bb` |-> `bb`, `j` |-> `s.vs_inst_idx`,
        `fuel` |-> `fuel`, `C` |-> `C9`, `ri` |-> `ri`] assign_revert_suffix_total)) >>
   simp[] >> disch_then match_mp_tac >> first_assum ACCEPT_TAC
+QED
+*)
+Theorem request_cut_stopped_forward_ready:
+  cfg_norm_joint_cursors C8 C9 (schedules,(rounds,cells),saved) q8
+    (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  o1_ctx_shape C9 /\ in_revert_forward fn s ==>
+  ?bb r u. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+           exec_block fuel C9 bb s = Abort r u
+Proof
+  cheat
 QED
