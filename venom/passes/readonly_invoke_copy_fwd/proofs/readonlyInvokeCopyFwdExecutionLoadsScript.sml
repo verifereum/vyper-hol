@@ -68,57 +68,6 @@ Proof
   simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def] >>
-  `?name b. ops.iao_ofst = Var name /\ FLOOKUP G name = SOME (b,0)` by
-    (Cases_on `ops.iao_ofst` >> gvs[ricf_is_zero_prov_def, op_prov_def]) >>
-  Cases_on `len = 0` >> simp[] >>
-  drule_all access_ok_read_site_bounds >> decide_tac
-QED
-*)
-Theorem ricf_execution_zero_provenance_read_empty:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  mem_read_ops inst = SOME ops /\ ricf_is_zero_prov (op_prov G ops.iao_ofst) /\
-  MEM (off,len) (source_memory_read_ranges inst s) ==> len = 0
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
-  drule_all ricf_execution_unprovenanced_read >> strip_tac >>
-  irule o1LowerDloadRangeTransportTheory.read_memory_eq_from_bytes >>
-  simp[] >> qx_gen_tac `k` >> strip_tac >>
-  `MEM inst.inst_opcode [SHA3;LOG;CREATE;CREATE2]` by fs[MEM] >>
-  `off+k NOTIN tn.t_mem` by metis_tac[taint_ok_observation_read] >>
-  metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
-Theorem ricf_execution_unprovenanced_observer_read:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [SHA3;LOG] /\
-  mem_read_ops inst = SOME ops /\ op_prov G ops.iao_ofst = NONE /\
-  MEM (off,len) (source_memory_read_ranges inst s) ==>
-  read_memory off len s = read_memory off len t
-Proof
-  cheat
-QED
-
 Theorem ricf_execution_relocated_read:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
