@@ -652,6 +652,18 @@ Definition inl_reach_aligned_def:
     | _ => F
 End
 
+Theorem inl_reach_headroom_from_relation:
+  inl_R lo D tn sites dyn ids (f::fs) t /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  inliner_headroom_at C' t ==>
+  inliner_headroom_at C f.if_state
+Proof
+  simp[inl_R_def, LET_THM, inl_frontier_def, inliner_headroom_at_def] >>
+  rpt strip_tac >>
+  `ctx_has_dalloca C'` by simp[] >>
+  res_tac >> decide_tac
+QED
+
 Theorem inl_reach_aligned_headroom:
   inl_reach_aligned vs C C' lo D site s t w /\
   (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
@@ -661,17 +673,8 @@ Proof
   strip_tac >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def]) >>
-  fs[inl_site_boundary_def, inl_R_def, LET_THM, inl_frontier_def,
-     inliner_headroom_at_def] >>
-  qpat_assum `w.rw_frame.if_state = s.rc_state` (fn th =>
-    qpat_x_assum `w.rw_frame.if_state.vs_alloca_next + _ <= _`
-      (assume_tac o REWRITE_RULE [th]) >>
-    qpat_x_assum `w2n w.rw_frame.if_state.vs_fmp <= _`
-      (assume_tac o REWRITE_RULE [th])) >>
-  conj_tac >- decide_tac >>
-  strip_tac >>
-  `ctx_has_dalloca C'` by metis_tac[] >>
-  res_tac >> decide_tac
+  fs[inl_site_boundary_def] >>
+  drule_all inl_reach_headroom_from_relation >> simp[]
 QED
 
 Triviality inl_reach_decode_retpc_map:
