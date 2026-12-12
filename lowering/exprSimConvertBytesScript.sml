@@ -2038,7 +2038,7 @@ Resume compile_convert_bytestring_frag_sim[normal]:
         asm_simp_tac (srw_ss()) []) >>
      qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (drule_then strip_assume_tac)) >>
-  `!a f args d. e1 = Call a (IntCall abstract f) args d ==>
+  `!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
      lowered_value_type cenv e1 = expr_type e1` by metis_tac[] >>
   drule_all (CONV_RULE (DEPTH_CONV ETA_CONV) convert_bytestring_operand_facts) >> strip_tac >>
   `~t'.vs_halted` by

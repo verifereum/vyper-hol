@@ -4596,9 +4596,9 @@ Theorem ctor_guarded_int_call_expr_first_emission:
      (!fn. fn_has_code a b fn ==> ?bb i.
        lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))) ==>
-  !env ty ann func_id args def a x b.
+  !env ty ann func_id args def a x b abstract.
     compile_expr_body (expr_child_callback bound compile_expr) bfn tfn
-      env ty (Call ann (IntCall func_id) args def) a = (x,b) ==>
+      env ty (Call ann (IntCall abstract func_id) args def) a = (x,b) ==>
     cs_extends a b /\
     ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
       a.cs_current_insts = b.cs_current_insts) \/

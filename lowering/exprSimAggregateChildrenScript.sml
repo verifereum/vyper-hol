@@ -1638,7 +1638,7 @@ Theorem aggregate_unequal_post_result_location:
   !t p. vv = LocatedValue t p ==> p.ptr_location = LocMemory
 Proof
   strip_tac >>
-  `?et fid args drv. e = Call et (IntCall abstract fid) args drv` by
+  `?et fid args drv abstract. e = Call et (IntCall abstract fid) args drv` by
     metis_tac[post_value_type_not_int_call] >>
   qpat_x_assum `e = _` SUBST_ALL_TAC >>
   qpat_x_assum `compile_expr _ _ _ _ = _` mp_tac >>
