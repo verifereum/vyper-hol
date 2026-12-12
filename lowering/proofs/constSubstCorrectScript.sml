@@ -3765,9 +3765,11 @@ Theorem const_subst_subscript_form[local]:
   subscript_type_ok ty ix rt ==>
   subscript_type_ok ty (subst_consts_expr E ix) rt
 Proof
-  Cases_on `ty` >> simp[subscript_type_ok_def] >>
-  Cases_on `ix` >> simp[subscript_type_ok_def, subst_consts_expr_def] >>
-  Cases_on `l` >> simp[subst_consts_expr_def]
+  Cases_on `ty`
+  >~ [`subscript_type_ok (TupleT _) _ _`]
+  >- (simp[vyperTypeExprResultTheory.subscript_type_ok_tuple] >>
+      rpt strip_tac >> gvs[subst_consts_expr_def] >> metis_tac[]) >>
+  rw[subscript_type_ok_def, subscript_vtype_def]
 QED
 
 Theorem subst_consts_constant_expr:
@@ -3841,10 +3843,9 @@ Proof
   simp[Once well_typed_expr_def] >> strip_tac >> gvs[AllCaseEqs()] >>
   drule vyperTypeSystemTheory.type_place_expr_vtype_annotation >> strip_tac >>
   rename1 `vtype_annotation_ok base_vt (expr_type a)` >>
-  Cases_on `base_vt` >> gvs[vtype_annotation_ok_def, subscript_vtype_def] >>
+  Cases_on `base_vt` >> gvs[vtype_annotation_ok_def, subscript_type_ok_def] >>
   Cases_on `expr_type a` >>
-  gvs[subscript_vtype_def, subscript_type_ok_def, vtype_annotation_ok_def] >>
-  metis_tac[]
+  gvs[subscript_vtype_def, vtype_annotation_ok_def, AllCaseEqs()]
 QED
 
 Theorem const_subscript_hashmap_base:
@@ -3853,8 +3854,8 @@ Theorem const_subscript_hashmap_base:
 Proof
   simp[Once well_typed_expr_def, AllCaseEqs()] >> rpt strip_tac >>
   rename1 `subscript_vtype base_vt _ = SOME _` >>
-  Cases_on `base_vt` >> gvs[subscript_vtype_def] >>
-  Cases_on `t` >> gvs[subscript_vtype_def] >> metis_tac[]
+  Cases_on `base_vt` >> gvs[subscript_vtype_def, AllCaseEqs()] >>
+  Cases_on `t` >> gvs[subscript_vtype_def, AllCaseEqs()]
 QED
 
 Theorem fold_const_literal_forms[local]:
@@ -3866,13 +3867,22 @@ Proof
     fold_const_expr_def] >> Cases_on `l` >> simp[fold_const_expr_def]
 QED
 
+Theorem fold_const_subscript_vtype[local]:
+  subscript_vtype vt ix = SOME rt ==>
+  subscript_vtype vt (fold_const_expr ix) = SOME rt
+Proof
+  Cases_on `vt`
+  >- (rename1 `Type ty` >> Cases_on `ty` >>
+      simp[subscript_vtype_def, fold_const_expr_type] >>
+      strip_tac >> gvs[AllCaseEqs(), fold_const_expr_def]) >>
+  simp[subscript_vtype_def, fold_const_expr_type]
+QED
+
 Theorem fold_const_subscript_form[local]:
   subscript_type_ok ty ix rt ==>
   subscript_type_ok ty (fold_const_expr ix) rt
 Proof
-  Cases_on `ty` >> simp[subscript_type_ok_def] >>
-  Cases_on `ix` >> simp[subscript_type_ok_def, fold_const_expr_def] >>
-  Cases_on `l` >> simp[fold_const_expr_def]
+  simp[subscript_type_ok_def, fold_const_subscript_vtype]
 QED
 
 Theorem fold_const_subscript_base_exact[local]:
@@ -4014,14 +4024,14 @@ Proof
   >~ [`fold_const_expr (Call ty ct es d)`] >- suspend "call" >>
   simp[fold_const_expr_def, well_typed_expr_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[fold_const_collection_metadata] >>
-  metis_tac[fold_const_expr_type]
+  metis_tac[fold_const_expr_type, fold_const_subscript_vtype]
 QED
 
 Resume fold_const_typing_aux[subscript]:
   rpt strip_tac >>
   gvs[fold_const_expr_def, well_typed_expr_def, AllCaseEqs()] >>
   metis_tac[fold_const_subscript_form, fold_const_subscript_base_exact,
-            fold_const_expr_type]
+            fold_const_expr_type, fold_const_subscript_vtype]
 QED
 Resume fold_const_typing_aux[builtin]:
   strip_tac >> conj_tac
