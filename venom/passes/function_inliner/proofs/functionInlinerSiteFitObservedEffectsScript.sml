@@ -107,7 +107,8 @@ Theorem inl_fit_observed_request_effect:
   access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
   taint_ok f.if_fn tn i f.if_state /\
   inliner_guarded_taint D C vs /\
-  guarded_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
+  inliner_checked_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
+  inliner_headroom_at C f.if_state /\
   occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state
     n f.if_owner U B HP f.if_occ /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\

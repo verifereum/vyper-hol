@@ -541,6 +541,8 @@ Proof
 QED
 
 Theorem inl_fit_block_at:
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
@@ -570,13 +572,7 @@ Proof
   drule_all inl_fit_branch_opcode >>
   disch_then (qspec_then `vs` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
   `taint_ok fn tn i s` by
-    (`frame_reachable vs C stk PG G tn fn i s` by
-       metis_tac[guarded_frame_reachable_plain] >>
-     qpat_assum `i.inst_opcode = JMP \/ i.inst_opcode = JNZ` strip_assume_tac >>
-     drule inliner_nonwindow_checked_reach >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     strip_tac >> metis_tac[inliner_guarded_frame_access]) >>
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   `inl_vars_agree sites dyn f a.ia_state /\ s.vs_labels = a.ia_state.vs_labels` by
     (qpat_x_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
      gvs[inl_R_def, LET_THM] >> metis_tac[]) >>

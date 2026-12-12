@@ -54,9 +54,23 @@ Proof
   >> first_x_assum (qspecl_then [`f::before`, `cf`, `after`] mp_tac) >> simp[]
 QED
 
+Triviality inl_checked_saved_calls:
+  !Q vs C stk PG G tn fn i s.
+    frame_reachable_while Q vs C stk PG G tn fn i s ==>
+    !before cf after. stk = before ++ cf::after ==>
+      ?ta. frame_reachable_while Q vs C after cf.cf_params cf.cf_prov ta
+             cf.cf_fn cf.cf_inst cf.cf_state /\
+           Q cf.cf_prov ta cf.cf_fn cf.cf_inst cf.cf_state /\ ta.t_var = cf.cf_tvar
+Proof
+  ho_match_mp_tac frame_reachable_while_strongind >> simp[] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >> disch_tac
+  >- (Cases_on `before` >> gvs[] >> metis_tac[])
+  >> first_x_assum (qspecl_then [`f::before`, `cf`, `after`] mp_tac) >> simp[]
+QED
+
 Theorem inl_saved_call_operand_clean:
   inliner_shape_ok C /\ inliner_guarded_access lo C vs /\
-  guarded_frame_reachable vs C (cf::stk) PG G tn fn i s /\
+  inliner_checked_reachable vs C (cf::stk) PG G tn fn i s /\
   MEM cf.cf_fn (reachable_ctx C).ctx_functions /\
   active_inst cf.cf_fn cf.cf_inst cf.cf_state /\ cf.cf_inst.inst_opcode = INVOKE /\
   cf.cf_inst.inst_operands = Label nm::ops /\ MEM op ops ==>
@@ -64,17 +78,15 @@ Theorem inl_saved_call_operand_clean:
   op_taint (entry_taint with t_var := cf.cf_tvar) op = {}
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
-  `?ta. guarded_frame_reachable vs C stk cf.cf_params cf.cf_prov ta
-           cf.cf_fn cf.cf_inst cf.cf_state /\ ta.t_var = cf.cf_tvar` by
-    (drule inl_reach_guarded_saved_calls >>
-     disch_then (qspecl_then [`[]`,`cf`,`stk`] mp_tac) >> simp[]) >>
+  `?ta. inliner_checked_reachable vs C stk cf.cf_params cf.cf_prov ta
+           cf.cf_fn cf.cf_inst cf.cf_state /\ inliner_headroom_at C cf.cf_state /\
+         ~cut_safe_decode_stop cf.cf_prov ta cf.cf_fn cf.cf_state /\ ta.t_var = cf.cf_tvar` by
+    (fs[inliner_checked_reachable_def] >>
+     drule inl_checked_saved_calls >>
+     disch_then (qspecl_then [`[]`,`cf`,`stk`] mp_tac) >> simp[] >> metis_tac[]) >>
   `taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state` by
-    (`frame_reachable vs C stk cf.cf_params cf.cf_prov ta
-        cf.cf_fn cf.cf_inst cf.cf_state` by metis_tac[guarded_frame_reachable_plain] >>
-     drule inliner_nonwindow_checked_reach >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     strip_tac >> metis_tac[inliner_guarded_frame_access]) >>
+    (drule_then assume_tac inliner_checked_reachable_guarded >>
+     drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   `MEM cf.cf_inst (fn_insts cf.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `label_positions_ok cf.cf_inst /\ opaque_use_ok cf.cf_fn` by
     metis_tac[inliner_reachable_inst_labels] >>

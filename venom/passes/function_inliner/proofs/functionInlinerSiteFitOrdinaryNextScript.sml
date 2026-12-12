@@ -34,9 +34,8 @@ Triviality inl_fit_ordinary_mapped_effect:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C stk PG G tn fn i s /\
-  ~cut_safe_decode_stop G tn fn s /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inst_wf i /\ inst_shape_ok i /\ opaque_use_ok fn /\ active_inst fn i s /\
   ~is_terminator i.inst_opcode /\ pre_fmp_opcode i.inst_opcode /\
   ~MEM i.inst_opcode [INVOKE;PHI;ALLOCA;DALLOCA;MEMTOP;OFFSET] /\
@@ -99,9 +98,8 @@ Triviality inl_fit_ordinary_effect:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C stk PG G tn fn i s /\
-  ~cut_safe_decode_stop G tn fn s /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   wf_function fn /\ inst_wf i /\ inst_shape_ok i /\ opaque_use_ok fn /\ active_inst fn i s /\
   ~is_terminator i.inst_opcode /\ pre_fmp_opcode i.inst_opcode /\
   ~MEM i.inst_opcode [INVOKE;PHI;ALLOCA;DALLOCA;MEMTOP;OFFSET] /\
@@ -228,9 +226,8 @@ Triviality inl_fit_ordinary_next_at:
     n owner U B HP H f fs a suspended sites dyn /\
   i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C stk PG G tn fn i s /\
-  ~cut_safe_decode_stop G tn fn s /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   ?f' a'. inl_fit_at vs C C' lo D site q'
@@ -298,9 +295,8 @@ Theorem inl_fit_live_history_ordinary_next:
   inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
   i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C stk PG G tn fn i s /\
-  ~cut_safe_decode_stop G tn fn s /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   inl_fit_live_history vs C C' lo D site q'

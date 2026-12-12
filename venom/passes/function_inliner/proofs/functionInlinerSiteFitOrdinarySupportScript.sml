@@ -589,7 +589,8 @@ Proof
 QED
 
 Theorem inl_fit_request_scope:
-  inliner_guarded_taint D C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
+  inliner_guarded_taint D C vs /\ inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\
   active_inst fn i s /\ i.inst_opcode <> INVOKE ==>
   inl_effect_request_scope D tn s (step_inst_base i s)
 Proof

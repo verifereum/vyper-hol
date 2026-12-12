@@ -310,6 +310,8 @@ Proof
 QED
 
 Theorem inl_fit_history_pop_clone_at:
+  inliner_checked_reachable vs C (cf::stk) PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok C /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
   inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -357,10 +359,7 @@ Proof
   `raw_reachable vs C fn i s` by metis_tac[frame_reachable_raw] >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
   `taint_ok fn tn i s` by
-    (drule inliner_nonwindow_checked_reach >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     strip_tac >> metis_tac[inliner_guarded_frame_access]) >>
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) (u::U)) H G` by
     fs[occurrence_annotation_ok_def] >>
   drule_all inl_fit_ret_operands >> strip_tac >>

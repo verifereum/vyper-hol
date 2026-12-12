@@ -326,6 +326,8 @@ QED
 (* The successor keeps both maps and pushes the actual source/occurrence
    records. In the splice branch the target activation itself is not pushed. *)
 Theorem inl_fit_call_at:
+  inliner_checked_reachable vs C stk PG G tn fn ci s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn ci s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   joint_transition C (JointConfig stk PG G tn fn ci s oms om hs h) NONE q' /\
@@ -376,12 +378,7 @@ Proof
      PURE_REWRITE_TAC [inliner_guarded_site_inv_def] >>
      metis_tac[inliner_shape_ctx_wf]) >>
   `taint_ok fn tn ci s` by
-    (`frame_reachable vs C stk PG G tn fn ci s` by
-       metis_tac[guarded_frame_reachable_plain] >>
-     drule inliner_nonwindow_checked_reach >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     strip_tac >> metis_tac[inliner_guarded_frame_access]) >>
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   drule_all inl_fit_call_syntax >> strip_tac >>
   Cases_on `fs = [] /\ f.if_fn = site.site_caller /\
     f.if_state.vs_current_bb = site.site_block.bb_label /\

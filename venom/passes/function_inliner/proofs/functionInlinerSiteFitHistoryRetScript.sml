@@ -6,6 +6,9 @@ Ancestors
   frameJointTransition o1ContractSimplifyCfgSrcFrame o1PassContract unitTransformDefs list
 
 Theorem inl_fit_live_history_ret:
+  (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+     inliner_checked_reachable vs C stk PG G tn fn i s /\
+     inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s) /\
   inl_fit_live_history vs C C' lo D site q /\
   joint_transition C q (SOME (OriginResume fuel fn i s ret send post)) q' /\
   inl_site_layout C C' id ist ist' site /\
@@ -17,6 +20,7 @@ Proof
   qhdtm_x_assum `joint_transition`
     (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_return]) >>
   qpat_x_assum `q = _` SUBST_ALL_TAC >>
+  fs[joint_config_case_def] >>
   qpat_x_assum `q' = _` SUBST_ALL_TAC >>
   qhdtm_x_assum `inl_fit_live_history`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_live_history_def]) >>
@@ -31,14 +35,7 @@ Proof
   qhdtm_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
   Cases_on `fs`
   >- (`taint_ok fn tn i s` by
-        (drule_then assume_tac guarded_frame_reachable_plain >>
-         drule_then strip_assume_tac step_inst_intret_opcodes >>
-         `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-          ~decodeAbortDefs$pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
-           gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-               decodeAbortDefsTheory.operand_only_opcode_def] >>
-         drule_all inliner_nonwindow_checked_reach >> strip_tac >>
-         drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
+        (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
       irule (SIMP_RULE bool_ss [LET_THM] inl_fit_history_pop_retained_at) >>
       qhdtm_assum `inl_fit_at` (irule_at Any) >>
       simp[] >> metis_tac[]) >>
