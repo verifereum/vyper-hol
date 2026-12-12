@@ -356,7 +356,7 @@ Proof
 QED
 Theorem intcall_scopes_after_args[local]:
   !cx ty src fn es drv st res st'.
-  eval_expr cx (Call ty (IntCall (src,fn)) es drv) st = (res,st') ==>
+  eval_expr cx (Call ty (IntCall abstract (src,fn)) es drv) st = (res,st') ==>
   st'.scopes = st.scopes \/
   ?ts tup r1 s1. ~MEM (src,fn) cx.stk /\ get_module_code cx src = SOME ts /\
     lookup_callable_function cx.in_deploy fn ts = SOME tup /\
@@ -430,7 +430,7 @@ Proof
   qpat_x_assum `!c s. obs c s = _`
     (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> REWRITE_TAC [th]) >>
   qpat_x_assum `!c s t. s.scopes = t.scopes /\ _ ==> _` kall_tac
-  >~ [`eval_expr _ (Call _ (IntCall _) _ _) _ = _`] >- suspend "IntCall"
+  >~ [`eval_expr _ (Call _ (IntCall abstract _) _ _) _ = _`] >- suspend "IntCall"
   >~ [`eval_expr _ (Call _ (ExtCall _ _ _ _) _ _) _ = _`] >- suspend "ExtCall"
   >~ [`eval_expr _ (Call _ (CreateTarget _ _ _ _) _ _) _ = _`] >- suspend "Create"
   >~ [`eval_expr _ (Builtin _ _ _) _ = _`] >- suspend "Builtin"
@@ -686,7 +686,7 @@ Theorem eval_name_projection_reference_mutual[local]:
 Proof
   gen_tac >> ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   simp[] >> rpt gen_tac >> rpt strip_tac
-  >~ [`eval_expr _ (Call _ (IntCall _) _ _) _ = _`] >- suspend "IntCall"
+  >~ [`eval_expr _ (Call _ (IntCall abstract _) _ _) _ = _`] >- suspend "IntCall"
   >~ [`eval_expr _ (Call _ (ExtCall _ _ _ _) _ _) _ = _`] >- suspend "ExtCall"
   >~ [`eval_expr _ (Call _ (CreateTarget _ _ _ _) _ _) _ = _`] >- suspend "Create"
   >~ [`eval_expr _ (Builtin _ _ _) _ = _`] >- suspend "Builtin"

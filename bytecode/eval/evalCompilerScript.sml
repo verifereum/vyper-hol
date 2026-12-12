@@ -261,7 +261,7 @@ Definition internal_call_program_def:
      FunctionDecl External Nonpayable F F "foo"
        ([] : (string # type) list) ([] : expr list) (BaseT (UintT 256))
        [Return (SOME
-          (Call (BaseT (UintT 256)) (IntCall (NONE, "bar"))
+          (Call (BaseT (UintT 256)) (IntCall F (NONE, "bar"))
              ([] : expr list) NONE))]]
 End
 
@@ -276,7 +276,7 @@ Definition internal_call_arg_program_def:
      FunctionDecl External Nonpayable F F "foo"
        [("x", BaseT (UintT 256))] ([] : expr list) (BaseT (UintT 256))
        [Return (SOME
-          (Call (BaseT (UintT 256)) (IntCall (NONE, "bar"))
+          (Call (BaseT (UintT 256)) (IntCall F (NONE, "bar"))
              [Name (BaseT (UintT 256)) "x"] NONE))]]
 End
 

@@ -1189,8 +1189,8 @@ Proof
 QED
 
 Theorem frame_intcall_args_accesses[local]:
-  ^safe_accesses A R (accesses_expr (Call ty (IntCall (src,fn)) es drv))
-    (int_calls_expr (Call ty (IntCall (src,fn)) es drv)) ==>
+  ^safe_accesses A R (accesses_expr (Call ty (IntCall abstract (src,fn)) es drv))
+    (int_calls_expr (Call ty (IntCall abstract (src,fn)) es drv)) ==>
   MEM (src,fn) R /\ ^safe_accesses A R (accesses_exprs es) (int_calls_exprs es)
 Proof
   simp[accesses_expr_def, int_calls_expr_def, risky_call_target_def] >> metis_tac[]
@@ -1295,14 +1295,14 @@ Theorem finite_frame_intcall_case[local]:
          "IntCall args length" s3 = (INL x',t3) ==>
        ^frame_call_exprs cx es) ==>
     !A R env st res st'.
-      (well_typed_expr env (Call ty (IntCall (src,fn)) es drv) \/
-       ?vt. type_place_expr env (Call ty (IntCall (src,fn)) es drv) = SOME vt) /\
+      (well_typed_expr env (Call ty (IntCall abstract (src,fn)) es drv) \/
+       ?vt. type_place_expr env (Call ty (IntCall abstract (src,fn)) es drv) = SOME vt) /\
       ^typed_state env cx st /\
-      call_evaluation_safe cx (int_calls_expr (Call ty (IntCall (src,fn)) es drv)) /\
+      call_evaluation_safe cx (int_calls_expr (Call ty (IntCall abstract (src,fn)) es drv)) /\
       ^callable_closed cx A R /\
-      ^safe_accesses A R (accesses_expr (Call ty (IntCall (src,fn)) es drv))
-        (int_calls_expr (Call ty (IntCall (src,fn)) es drv)) /\
-      eval_expr cx (Call ty (IntCall (src,fn)) es drv) st = (res,st') ==>
+      ^safe_accesses A R (accesses_expr (Call ty (IntCall abstract (src,fn)) es drv))
+        (int_calls_expr (Call ty (IntCall abstract (src,fn)) es drv)) /\
+      eval_expr cx (Call ty (IntCall abstract (src,fn)) es drv) st = (res,st') ==>
       ^frame cx A st st'
 Proof
   BETA_TAC >> rpt gen_tac >>
@@ -1316,7 +1316,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_then assume_tac intcall_call_evaluation_safe_target_not_mem >>
   drule_then assume_tac intcall_call_evaluation_safe_args >>
-  qpat_x_assum `well_typed_expr _ (Call _ (IntCall _) _ _)` mp_tac >>
+  qpat_x_assum `well_typed_expr _ (Call _ (IntCall abstract _) _ _)` mp_tac >>
   rewrite_tac[Once vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_apply, ignore_bind_apply, LET_THM,

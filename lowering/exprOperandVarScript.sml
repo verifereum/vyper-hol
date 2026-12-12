@@ -716,7 +716,7 @@ QED
 
 Theorem compiler_internal_call_var:
   (!ce ty e s. ci_mono s (SND (cfn ce ty e s))) ==>
-  compile_call cfn cenv rt ty (IntCall fid) args default_ret sa = (vv,sb) ==>
+  compile_call cfn cenv rt ty (IntCall abstract fid) args default_ret sa = (vv,sb) ==>
   !x. vv_operand vv = Var x ==> not_fresh_at sb x
 Proof
   strip_tac >> simp[compile_call_def, LET_THM] >>
@@ -832,7 +832,7 @@ Theorem compiler_call_var:
   !x. vv_operand vv = Var x ==> not_fresh_at sb x
 Proof
   strip_tac >> Cases_on `target`
-  >~ [`compile_call _ _ _ _ (IntCall _) _ _ _`] >-
+  >~ [`compile_call _ _ _ _ (IntCall abstract _) _ _ _`] >-
     metis_tac[compiler_internal_call_var]
   >~ [`compile_call _ _ _ _ (ExtCall _ _ _ _) _ _ _`] >-
     (rename1 `ExtCall _ _ p _` >> PairCases_on `p` >>
@@ -1789,8 +1789,8 @@ Theorem compiler_intcall_reserved_cong:
      f (cenv_without_defaults ce n) ty e s =
      g (cenv_without_defaults ce n) ty e s) /\
   local_ptrs_reserved ce sa ==>
-  compile_call f ce rt ty (IntCall id) args dr sa =
-  compile_call g ce rt ty (IntCall id) args dr sa
+  compile_call f ce rt ty (IntCall abstract id) args dr sa =
+  compile_call g ce rt ty (IntCall abstract id) args dr sa
 Proof
   strip_tac >>
   `!flags tys sb. local_ptrs_reserved ce sb ==>

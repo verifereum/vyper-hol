@@ -55,7 +55,7 @@ Definition supported_pure_expr_def:
     EVERY (supported_pure_expr tops) (target_indices target) /\
   supported_pure_expr tops (Call ty target es default) =
     ((case target of
-        IntCall id => FST id <> NONE \/
+        IntCall abstract id => FST id <> NONE \/
                       IS_SOME (supported_function_decl tops id Internal)
       | _ => T) /\
      supported_pure_exprs tops es /\
@@ -87,7 +87,7 @@ Termination
 End
 
 Definition supported_effect_expr_def:
-  supported_effect_expr tops (Call ty (IntCall id) args default) =
+  supported_effect_expr tops (Call ty (IntCall abstract id) args default) =
     ((FST id <> NONE \/ IS_SOME (supported_function_decl tops id Internal)) /\
      supported_pure_exprs tops args /\
      (case default of NONE => T | SOME d => supported_pure_expr tops d)) /\
@@ -216,7 +216,7 @@ QED
    the widening makes false are stated over it, and their callers split on
    it. *)
 Definition supported_root_effect_expr_def:
-  supported_root_effect_expr tops (Call ty (IntCall id) args NONE) =
+  supported_root_effect_expr tops (Call ty (IntCall abstract id) args NONE) =
     (IS_SOME (supported_function_decl tops id Internal) /\
      (case ty of StructT _ => F | _ => T) /\
      supported_effect_free_exprs tops args) /\

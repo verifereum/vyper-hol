@@ -47,8 +47,8 @@ End
 
 Theorem eval_expr_intcall_drv:
   ∀cx ty nsid es drv.
-    eval_expr cx (Call ty (IntCall nsid) es drv) =
-    eval_expr cx (Call ty (IntCall nsid) es NONE)
+    eval_expr cx (Call ty (IntCall abstract nsid) es drv) =
+    eval_expr cx (Call ty (IntCall abstract nsid) es NONE)
 Proof
   rpt gen_tac >>
   PairCases_on `nsid` >>
@@ -71,7 +71,7 @@ Theorem eval_expr_intcall_unfold:
     eval_exprs cx es st = (INL vs, st1) ∧
     bind_arguments (get_tenv cx) args vs = SOME env ∧
     evaluate_type (get_tenv cx) ret = SOME rtv ⇒
-    eval_expr cx (Call ty (IntCall (src, fn)) es drv) st =
+    eval_expr cx (Call ty (IntCall abstract (src, fn)) es drv) st =
     case eval_stmts (cx with stk updated_by CONS (src, fn)) body
            (st1 with scopes := [env]) of
       (INL _, st2) =>
@@ -107,7 +107,7 @@ Theorem eval_expr_intcall_args_raise:
       SOME (mut, nr, args, dflts, ret, body) ∧
     LENGTH es = LENGTH args ∧
     eval_exprs cx es st = (INR e, st1) ⇒
-    eval_expr cx (Call ty (IntCall (src, fn)) es drv) st = (INR e, st1)
+    eval_expr cx (Call ty (IntCall abstract (src, fn)) es drv) st = (INR e, st1)
 Proof
   rpt strip_tac >>
   CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [evaluate_def])) >>
@@ -283,7 +283,7 @@ Theorem eval_expr_intcall_empty_defaults:
   ~MEM (NONE,fn) cx.stk /\ get_module_code cx NONE = SOME tops /\
   lookup_callable_function cx.in_deploy fn tops = SOME (mut,nr,args,[],ret,ss) /\
   LENGTH es = LENGTH args ==>
-  eval_expr cx (Call ty (IntCall (NONE,fn)) es kw) =
+  eval_expr cx (Call ty (IntCall abstract (NONE,fn)) es kw) =
   (do vs <- eval_exprs cx es;
       prev <- get_scopes;
       call_env <- lift_option_type (bind_arguments (get_tenv cx) args vs)
@@ -307,7 +307,7 @@ Theorem eval_expr_intcall_args_factor:
   ~MEM (src,fn) cx.stk /\ get_module_code cx src = SOME tops /\
   lookup_callable_function cx.in_deploy fn tops = SOME (mut,nr,args,[],ret,ss) /\
   LENGTH es = LENGTH args ==>
-  eval_expr cx (Call ty (IntCall (src,fn)) es kw) =
+  eval_expr cx (Call ty (IntCall abstract (src,fn)) es kw) =
   (do vs <- eval_exprs cx es;
       prev <- get_scopes;
       call_env <- lift_option_type (bind_arguments (get_tenv cx) args vs)
@@ -332,7 +332,7 @@ Theorem eval_expr_intcall_body_normalize:
   ~MEM (src,fn) cx.stk /\ get_module_code cx src = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts =
     SOME (mut,F,params,[],ret,body) /\ LENGTH args = LENGTH params ==>
-  eval_expr cx (Call ty (IntCall (src,fn)) args drv) =
+  eval_expr cx (Call ty (IntCall abstract (src,fn)) args drv) =
   (do vs <- eval_exprs cx args;
       prev <- get_scopes;
       env <- lift_option_type (bind_arguments (get_tenv cx) params vs)
@@ -346,7 +346,7 @@ Theorem eval_expr_intcall_body_normalize:
       return (Value crv) od)
 Proof
   strip_tac >> drule_all eval_expr_intcall_args_factor >>
-  disch_then (qspecl_then [`ty`,`drv`] SUBST1_TAC) >>
+  disch_then (qspecl_then [`ty`,`drv`,`abstract`] SUBST1_TAC) >>
   rewrite_tac[FUN_EQ_THM] >> qx_gen_tac `st` >>
   simp[bind_def, ignore_bind_def, get_scopes_def, return_def,
     lock_if_nr_def, unlock_if_nr_def, finally_unless_halt_return] >>

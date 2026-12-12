@@ -3,7 +3,7 @@ Theory bodyLoopCalls
 Ancestors
   constSubstStmts constSubstStmtsPreserve constSubstCorrect constSubst
   vyperTypeContract vyperTypeContractGetter vyperTypeContractStaticMaps
-  vyperGetter vyperTypeSystem vyperAST alist list
+  vyperGetter vyperTypeSystem vyperTypeCallGraph vyperAST alist list
 
 Theorem checked_function_loop_calls_ok:
   check_contract mode layouts addr mods = SOME artifact /\
@@ -57,13 +57,14 @@ Proof
   simp[place_access_def] >> metis_tac[]
 QED
 
-Theorem callee_writes_ok_same_access[local]:
+Theorem callee_writes_ok_same_access:
   place_access p [] = place_access q [] ==>
   callee_writes_ok mods p = callee_writes_ok mods q
 Proof
   strip_tac >>
   `callee_write_ok p = callee_write_ok q` by
     (simp[FUN_EQ_THM, callee_write_ok_def, place_contains_def]) >>
+  `immutable_place mods p = immutable_place mods q` by simp[immutable_place_def] >>
   rw[FUN_EQ_THM, callee_writes_ok_def] >>
   qpat_assum `callee_write_ok p = callee_write_ok q` SUBST1_TAC >> simp[]
 QED
@@ -88,8 +89,10 @@ Proof
   qspecl_then [`e`, `x`] mp_tac subst_iterator_place_access >>
   impl_tac >- metis_tac[] >>
   disch_then (qx_choose_then `p` strip_assume_tac) >> fs[] >>
-  `int_calls_stmts (subst_consts_stmts E ss) = int_calls_stmts ss` by
-    (irule (cj 2 subst_consts_stmt_int_calls) >> metis_tac[]) >>
+  `!u. int_calls_stmts_when u (subst_consts_stmts E ss) = int_calls_stmts_when u ss` by
+    (gen_tac >> irule (cj 2 subst_consts_stmt_int_calls_when) >>
+     rpt strip_tac >> irule (cj 1 int_calls_expr_when_empty) >> res_tac >> simp[]) >>
+  `immutable_place mods x = immutable_place mods p` by simp[immutable_place_def] >>
   `callee_writes_ok mods x = callee_writes_ok mods p` by
     (irule callee_writes_ok_same_access >> simp[]) >>
   simp[]

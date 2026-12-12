@@ -498,7 +498,7 @@ Proof
       Cases_on `dest_ArrayV (HD v)` >> gvs[return_def, raise_def] >>
       Cases_on `dest_BytesV (EL 1 v)` >> gvs[return_def, raise_def] >>
       simp[lookup_immutable_def])
-  >~ [`eval_expr cx (Call _ (IntCall _) _ _)`] >- suspend "internal_call"
+  >~ [`eval_expr cx (Call _ (IntCall abstract _) _ _)`] >- suspend "internal_call"
   >~ [`assign_tuple_target_list cx (_::_) []`] >- (PROTECTED_CASE >> metis_tac[])
   >> PROTECTED_GUARDS >> fs[] >>
   drule_then (drule_then strip_assume_tac)

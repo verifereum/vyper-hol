@@ -494,7 +494,7 @@ Theorem eval_expr_intcall_defaults_step:
   lookup_callable_function cx.in_deploy fn tops = SOME (mut,nr,args,dflts,ret,ss) /\
   LENGTH es <= LENGTH args /\ LENGTH args <= LENGTH es + LENGTH dflts /\
   eval_exprs cx es st = (args_res,args_st) ==>
-  eval_expr cx (Call ty (IntCall (NONE,fn)) es kw) st =
+  eval_expr cx (Call ty (IntCall abstract (NONE,fn)) es kw) st =
   case args_res of
     INR e => (INR e,args_st)
   | INL vs =>

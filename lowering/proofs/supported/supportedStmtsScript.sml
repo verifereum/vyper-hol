@@ -160,7 +160,7 @@ Definition supported_iterator_def:
      | TopLevelName _ _ => F
      | _ => supported_expr tops e /\
             (case e of
-               Call t (IntCall fid) _ _ =>
+               Call t (IntCall abstract fid) _ _ =>
                  FST fid <> NONE \/
                  (case supported_function_decl tops fid Internal of
                     SOME (_,_,_,_,_,ret,_) => ret = t

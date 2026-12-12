@@ -528,11 +528,11 @@ val code_rewrites = [
                              TopLevelNameTarget _ => F
                            | _ => T))``,
     BasicProvers.every_case_tac >> gvs[]),
-  prove (``(!t fid args drv. e = Call t (IntCall fid) args drv ==>
+  prove (``(!t abstract fid args drv. e = Call t (IntCall abstract fid) args drv ==>
              ?m nr rr ps ds b.
                supported_function_decl tops fid Internal = SOME (m,nr,rr,ps,ds,t,b)) <=>
            (case e of
-              Call t (IntCall fid) args drv =>
+              Call t (IntCall abstract fid) args drv =>
                 (case supported_function_decl tops fid Internal of
                    SOME (m,nr,rr,ps,ds,t',b) => t' = t
                  | NONE => F)

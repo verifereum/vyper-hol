@@ -596,7 +596,7 @@ Proof
     simp[value_CASE_rator, array_value_CASE_rator, AllCaseEqs(), raise_def] >>
     strip_tac >> gvs[] >> staged_pending_ih) >>
   TRY (rpt strip_tac >>
-    qpat_x_assum `eval_expr cx (Call _ (IntCall _) _ _) _ = _` mp_tac >>
+    qpat_x_assum `eval_expr cx (Call _ (IntCall abstract _) _ _) _ = _` mp_tac >>
     simp_tac std_ss ([Once evaluate_def] @ pending_ss) >>
     rpt strip_tac >>
     TRY staged_pending_ih >>

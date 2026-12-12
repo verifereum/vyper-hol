@@ -163,11 +163,11 @@ QED
 (* In particular an internal-call default may change accounts.  Its effects
    are retained, while only the caller's local scopes are restored. *)
 Theorem external_default_internal_call_effects:
-  eval_expr cx (Call ty (IntCall fn) args NONE)
+  eval_expr cx (Call ty (IntCall abstract fn) args NONE)
       (st with scopes := [FEMPTY]) = (INL (Value v), changed) ==>
-  eval_external_defaults cx [Call ty (IntCall fn) args NONE] st =
+  eval_external_defaults cx [Call ty (IntCall abstract fn) args NONE] st =
       (INL [v], changed with scopes := st.scopes) /\
-  (SND (eval_external_defaults cx [Call ty (IntCall fn) args NONE] st)).accounts =
+  (SND (eval_external_defaults cx [Call ty (IntCall abstract fn) args NONE] st)).accounts =
       changed.accounts
 Proof
   strip_tac >>

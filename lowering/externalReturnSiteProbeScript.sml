@@ -67,7 +67,7 @@ QED
 
 Theorem return_site_intcall_physical_type:
   lowered_value_type (ce with ce_func_return_type := f)
-    (Call ann (IntCall fid) args drv) = f (nsid_to_string fid)
+    (Call ann (IntCall abstract fid) args drv) = f (nsid_to_string fid)
 Proof
   simp[lowered_value_type_def]
 QED

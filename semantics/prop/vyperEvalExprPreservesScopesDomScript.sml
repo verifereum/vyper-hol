@@ -740,7 +740,7 @@ Proof
     suspend "ExtCall" >~
   [`scope_pop_effect (eval_expr _ (Call _ (CreateTarget kind has_salt rof kw_order) _ _))`] >-
     suspend "Create" >~
-  [`scope_pop_effect (eval_expr _ (Call _ (IntCall _) _ _))`] >-
+  [`scope_pop_effect (eval_expr _ (Call _ (IntCall abstract _) _ _))`] >-
     suspend "IntCall" >~
   [`scope_pop_effect (eval_expr _ (Builtin _ _ _))`] >-
     suspend "Builtin"
