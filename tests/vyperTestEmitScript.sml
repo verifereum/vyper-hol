@@ -4,6 +4,7 @@ Ancestors
   vyperSmallStepCV
   vyperTestNative cv jsonToVyper vyperState vyperValueOperation
   jsonToVyperCV vfmCompute
+  cv_std[qualified] bit[qualified] arithmetic
 Libs
   EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib
 
@@ -30,6 +31,20 @@ Proof
     simp[cv_if_def, c2n_def]]
 QED
 
+Definition native_power_two_def:
+  native_power_two n = 2 ** MIN n 4096
+End
+
+Theorem cv_exp_native_eq:
+  cv_exp b e =
+    if cv$c2n b = 2 /\ cv$c2n e < 4097 then cv$Num (native_power_two (cv$c2n e))
+    else cv_exp b e
+Proof
+  Cases_on `cv$c2n e < 4096` >>
+  rw[native_power_two_def, cv_exp_def, arithmeticTheory.MIN_DEF] >>
+  `cv$c2n e = 4096` by decide_tac >> simp[]
+QED
+
 Definition test_result_summary_def:
   test_result_summary (res : unit + vyperState$exception) =
     case res of
@@ -47,6 +62,72 @@ Definition test_result_summary_def:
 End
 
 val () = cv_auto_trans test_result_summary_def;
+
+Definition cv_lookup_path_def:
+  cv_lookup_path path tree = cv_std$cv_lookup (cv$Num (path - 1)) tree
+End
+
+Definition cv_insert_path_def:
+  cv_insert_path path value tree =
+    cv_std$cv_insert (cv$Num (path - 1)) value tree
+End
+
+Theorem cv_lookup_native_eq:
+  cv_std$cv_lookup k tree = cv_lookup_path (SUC (cv$c2n k)) tree
+Proof
+  Cases_on `k` >> simp[cv_lookup_path_def, c2n_def] >>
+  CONV_TAC (BINOP_CONV (REWR_CONV cv_stdTheory.cv_lookup_def)) >>
+  simp[cv_if_native, c2n_def]
+QED
+
+Theorem cv_insert_native_eq:
+  cv_std$cv_insert k value tree = cv_insert_path (SUC (cv$c2n k)) value tree
+Proof
+  Cases_on `k` >> simp[cv_insert_path_def, c2n_def] >>
+  CONV_TAC (BINOP_CONV (REWR_CONV cv_stdTheory.cv_insert_def)) >>
+  simp[cv_if_native, c2n_def]
+QED
+
+Triviality cv_path_root:
+  (cv$c2n (cv_lt (cv$Num 0) (cv$Num (path - 1))) = 0) <=> path < 2
+Proof
+  simp[c2n_def] >> decide_tac
+QED
+
+Triviality cv_path_right:
+  ~(path < 2) ==>
+  ((cv$c2n (cv_sub (cv$Num 1) (cv_mod (cv$Num (path - 1)) (cv$Num 2))) = 0) <=>
+   ~ODD path)
+Proof
+  strip_tac >>
+  `SUC (path - 1) = path` by decide_tac >>
+  `~ODD path <=> ODD (path - 1)` by metis_tac[ODD] >>
+  `(path - 1) MOD 2 < 2` by simp[MOD_LESS] >>
+  simp[c2n_def, bitTheory.ODD_MOD2_LEM] >> decide_tac
+QED
+
+Triviality cv_path_descend:
+  cv_div (cv_sub (cv$Num (path - 1)) (cv$Num 1)) (cv$Num 2) =
+  cv$Num (DIV2 path - 1)
+Proof
+  Cases_on `path < 2`
+  >- (`path = 0 \/ path = 1` by decide_tac >> gvs[DIV2_def]) >>
+  `(1 * 2 + (path - 2)) DIV 2 = 1 + (path - 2) DIV 2`
+    by simp[ADD_DIV_ADD_DIV] >>
+  `1 * 2 + (path - 2) = path` by decide_tac >>
+  `path - 1 - 1 = path - 2` by decide_tac >>
+  gvs[DIV2_def]
+QED
+
+(* Keep the original constructor cases and rewrite only the path arithmetic. *)
+fun path_equation path_def stock_def =
+  SPEC_ALL path_def
+  |> CONV_RULE (RAND_CONV (REWR_CONV stock_def))
+  |> PURE_REWRITE_RULE [cv_if_native, cv_path_descend, GSYM path_def]
+  |> SIMP_RULE (bool_ss ++ boolSimps.CONG_ss) [cv_path_root, cv_path_right];
+
+Theorem cv_lookup_path_eq = path_equation cv_lookup_path_def cv_stdTheory.cv_lookup_def;
+Theorem cv_insert_path_eq = path_equation cv_insert_path_def cv_stdTheory.cv_insert_def;
 
 Definition cv_parse_initial_code_def:
   cv_parse_initial_code code = cv_parse_code (cv$Num 0) (cv$Num 0) code
@@ -76,6 +157,11 @@ val (keccak_equations,after_keccak) =
   List.partition (has_head (map head_of (cv_eqs_for keccak))) equations;
 val (parse_equations,runner_equations) =
   List.partition (has_head (map head_of (cv_eqs_for parse_code))) after_keccak;
+val exponent = prim_mk_const {Thy = "cv", Name = "cv_exp"};
+val () = if List.exists (has_head [exponent]) equations then ()
+         else raise Fail "runner no longer emits cv_exp";
+val exponent_equation =
+  CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV cv_exp_eq))) cv_exp_native_eq;
 val () = print ("Emitting run_test: " ^ Int.toString (length equations) ^
                 " CV equations\n");
 
@@ -88,6 +174,13 @@ in
   ConstMapML.prim_insert (c, (false, "RunTest", name, type_of c))
 end;
 val () = List.app register (Lib.enumerate 0 equations);
+val () = List.app register
+  (Lib.enumerate (length equations) [cv_lookup_path_eq, cv_insert_path_eq]);
+val path_replacements =
+  [(cv_lookup_native_eq, cv_lookup_path_eq), (cv_insert_native_eq, cv_insert_path_eq)];
+val () = List.app (fn (wrapper, _) =>
+  if List.exists (has_head [head_of wrapper]) equations then ()
+  else raise Fail "runner no longer emits a sparse-tree operation") path_replacements;
 val () = ConstMapML.prim_insert
   (parse_initial_code, (false,"RunTest","cv_parse_initial_code",type_of parse_initial_code));
 fun number c name =
@@ -98,6 +191,9 @@ val () = List.app (fn (c,n) => number c n)
    (``$* : num -> num -> num``, "mul"),
    (``$DIV``, "divide"), (``$MOD``, "modulo"),
    (``$< : num -> num -> bool``, "less"), (``SUC``, "suc")];
+val () = number ``native_power_two`` "power_two";
+val () = number ``DIV2`` "half";
+val () = number ``ODD`` "odd";
 
 val primitives =
   [cv_fst_def, cv_snd_def, cv_ispair_def, c2n_def,
@@ -155,8 +251,15 @@ in
 end;
 
 fun print_equations equations = let
+  fun native_equations th =
+    if has_head [exponent] th then [exponent_equation]
+    else
+      case List.find (fn (wrapper, _) => has_head [head_of wrapper] th) path_replacements of
+        NONE => [th]
+      | SOME (wrapper, loop) => [wrapper, loop]
   val chunks = ref []
-  val th = !EmitML.reshape_thm_hook (LIST_CONJ (map normalize equations))
+  val th = !EmitML.reshape_thm_hook
+    (LIST_CONJ (map normalize (List.concat (map native_equations equations))))
   val () = PP.prettyPrint (fn s => chunks := s :: !chunks,75)
     (typed_numerals (EmitML.pp_defn_as_ML ["RunTest","num"] (concl th)))
 in String.concat (List.rev (!chunks)) end;
@@ -174,9 +277,9 @@ val () = emitML ".emit" ("RunTest",
    MLSTRUCT ("val cv_parse_initial_code = memoize_parsed_code (" ^
              #3 (ConstMapML.apply parse_code) ^ " (Num ZERO) (Num ZERO))"),
    MLSTRUCT (print_equations (map cache_initial_parse runner_equations)),
-   MLSIG "val run_test : cv -> cv",
-   MLSTRUCT ("val run_test = with_parsed_code_cache (with_keccak_cache " ^
-             #3 (ConstMapML.apply entry) ^ ")"),
+   MLSIG "val run_test : bool -> cv -> cv",
+   MLSTRUCT ("fun run_test live = with_parsed_code_cache (with_keccak_cache (" ^
+             #3 (ConstMapML.apply entry) ^ " (Num (if live then 1 else 0))))"),
    MLSIG "val translate_annotated_ast : cv -> cv",
    MLSTRUCT ("val translate_annotated_ast = " ^ #3 (ConstMapML.apply frontend)),
    MLSIG "val test_result_summary : cv -> cv",

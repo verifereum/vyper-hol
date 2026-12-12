@@ -2,22 +2,131 @@
 from __future__ import annotations
 
 from argparse import Namespace
+import ast
 from hashlib import file_digest
 import json
 import os
 from pathlib import Path
+import random
+import re
 import signal
 import subprocess
 import tempfile
 import unittest
 
-from bytecode_program import generated_deployment, generated_source, plan_calls
+from bytecode_program import SARRAY, SCALARS, Argument, Internal, Map, Program, Write, abi_value, array_info, generated_deployment, generated_source, is_aggregate, is_dynarray, plan_calls
 from bytecode_state_fuzz import ROOT, RUNNER, ReferenceClient, run_program
 
 
 FAMILY_PREFIXES = ("state_sequence_", "state_stress_", "state_shape_")
 HELLO_SOURCE = "@external\ndef hello() -> uint256:\n    return 17\n"
 NATIVE_RUNNER = Path(os.environ.get("VYPER_STATE_RUNNER", str(RUNNER))).resolve()
+BINARY_TOKENS = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.FloorDiv: "//",
+                 ast.Mod: "%", ast.BitAnd: "&", ast.BitOr: "|", ast.BitXor: "^"}
+COMPARISON_TOKENS = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">=",
+                     ast.Eq: "==", ast.NotEq: "!="}
+BOOLEAN_TOKENS = {ast.And: "and", ast.Or: "or"}
+WRAPPED_INTERACTIONS = {"min", "max", "unsafe_add", "unsafe_sub", "unsafe_mul"}
+UNARY_INTERACTIONS = {"len", "keccak256", "convert"}
+
+
+def python_tree(source: str) -> ast.Module:
+    lines = source.splitlines()
+    kept = []
+    in_struct = False
+    for line in lines:
+        if re.match(r"^struct Struct\d+:", line):
+            in_struct = True
+            kept.append("")
+            continue
+        if in_struct and line.startswith(" "):
+            kept.append("")
+            continue
+        in_struct = False
+        kept.append(line)
+    normalized = "\n".join(kept)
+    normalized = re.sub(r"(?m)^(\s*for\s+[a-z]\d+):\s*.*?(\s+in\s+)", r"\1\2", normalized)
+    return ast.parse(normalized)
+
+
+def mutation_root(node: ast.AST, *, storage_only: bool = False) -> str | None:
+    while type(node) is ast.Subscript:
+        node = node.value
+    if type(node) is ast.Name:
+        return None if storage_only else node.id
+    if type(node) is not ast.Attribute:
+        return None
+    if type(node.value) is ast.Name and node.value.id == "self":
+        return f"self.{node.attr}"
+    return mutation_root(node.value, storage_only=storage_only)
+
+
+def storage_root(node: ast.AST) -> str | None:
+    return mutation_root(node, storage_only=True)
+
+
+def target_places(node: ast.AST):
+    if type(node) in (ast.Tuple, ast.List):
+        for element in node.elts:
+            yield from target_places(element)
+    else:
+        yield node
+
+
+def place_dump(node: ast.AST) -> str:
+    return re.sub(r"ctx=(?:Store|Del)\(\)", "ctx=Load()", ast.dump(node))
+
+
+def place_chain(node: ast.AST):
+    while type(node) in (ast.Subscript, ast.Attribute):
+        yield node
+        node = node.value
+
+
+def target_prefixes(tree: ast.AST) -> set[int]:
+    return {id(place) for node in ast.walk(tree)
+            if type(node) in (ast.Assign, ast.AugAssign, ast.AnnAssign)
+            for target in (node.targets if type(node) is ast.Assign else [node.target])
+            for leaf in target_places(target) for place in place_chain(leaf)}
+
+
+def call_function_nodes(tree: ast.AST) -> set[int]:
+    return {id(part) for call in ast.walk(tree)
+            if type(call) is ast.Call for part in ast.walk(call.func)}
+
+
+def place_type(node: ast.AST, program: Program, variables: dict[str, str]) -> str | Map | None:
+    if type(node) is ast.Name:
+        return variables.get(node.id)
+    if type(node) is ast.Attribute and type(node.value) is ast.Name and node.value.id == "self":
+        if node.attr in program.storage:
+            return program.storage[node.attr]
+        return program.maps.get(node.attr)
+    if type(node) is ast.Subscript:
+        parent = place_type(node.value, program, variables)
+        if isinstance(parent, Map):
+            return parent.value
+        if isinstance(parent, str) and (info := array_info(parent)) is not None:
+            return info.element
+        return None
+    if type(node) is ast.Attribute:
+        parent = place_type(node.value, program, variables)
+        if isinstance(parent, str) and parent in program.structs:
+            return next(field.ty for field in program.structs[parent] if field.name == node.attr)
+    return None
+
+
+def map_depth(node: ast.AST, program: Program, variables: dict[str, str]) -> int:
+    return sum(1 for place in place_chain(node) if type(place) is ast.Subscript
+               and isinstance(place_type(place.value, program, variables), Map))
+
+
+def function_variables(function: ast.FunctionDef) -> dict[str, str]:
+    variables = {arg.arg: ast.unparse(arg.annotation) for arg in function.args.args}
+    variables.update({node.target.id: ast.unparse(node.annotation)
+                      for node in ast.walk(function)
+                      if type(node) is ast.AnnAssign and type(node.target) is ast.Name})
+    return variables
 
 
 class FamilyRotationTests(unittest.TestCase):
@@ -48,6 +157,755 @@ class FamilyRotationTests(unittest.TestCase):
         self.assertEqual([call["function"] for call in plan],
                          ["state_fund", "state_send", "state_create",
                           "state_sequence_seed", "state_sequence_update"])
+
+
+class RandomProgramShapeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.seeds = [f"20261202:{index}" for index in range(5000)]
+        programs = [Program(random.Random(seed)) for seed in cls.seeds]
+        cls.programs = programs
+        cls.sources = [program.generate() for program in programs]
+        cls.trees = [python_tree(source) for source in cls.sources]
+        cls.interactions = [cls.find_interactions(source) for source in cls.sources]
+
+    def assert_pattern(self, pattern):
+        self.assertTrue(any(re.search(pattern, source, re.MULTILINE) for source in self.sources),
+                        pattern)
+
+    @staticmethod
+    def internal_bodies(source: str) -> list[str]:
+        return [ast.unparse(node) for node in python_tree(source).body
+                if type(node) is ast.FunctionDef
+                and any(type(decorator) is ast.Name and decorator.id == "internal"
+                        for decorator in node.decorator_list)]
+
+    @staticmethod
+    def writers(source):
+        result = {}
+        for function in python_tree(source).body:
+            if type(function) is not ast.FunctionDef or not re.fullmatch(r"g\d+", function.name):
+                continue
+            statement = function.body[0]
+            target = None
+            if type(statement) in (ast.Assign, ast.AugAssign):
+                targets = statement.targets if type(statement) is ast.Assign else [statement.target]
+                if len(targets) == 1 and storage_root(targets[0]) is not None:
+                    target = targets[0]
+            elif type(statement) is ast.Expr and type(statement.value) is ast.Call \
+                    and type(statement.value.func) is ast.Attribute \
+                    and statement.value.func.attr == "append":
+                target = statement.value.func.value
+            if target is not None and (type(statement) is not ast.Assign
+                                       or ast.dump(statement.value) != ast.dump(target)):
+                result[function.name] = place_dump(target)
+        return result
+
+    @staticmethod
+    def transitive_writes(source):
+        writes, calls = {}, {}
+        for function in python_tree(source).body:
+            if type(function) is not ast.FunctionDef or not re.fullmatch(r"g\d+", function.name):
+                continue
+            writes[function.name], calls[function.name] = set(), set()
+            for node in ast.walk(function):
+                if type(node) in (ast.Assign, ast.AugAssign):
+                    targets = node.targets if type(node) is ast.Assign else [node.target]
+                    writes[function.name].update(root for target in targets
+                                                 for place in target_places(target)
+                                                 if (root := storage_root(place)) is not None)
+                if type(node) is not ast.Call or type(node.func) is not ast.Attribute:
+                    continue
+                if node.func.attr in ("append", "pop") \
+                        and (root := storage_root(node.func.value)) is not None:
+                    writes[function.name].add(root)
+                name = RandomProgramShapeTests.internal_call_name(node)
+                if name is not None:
+                    calls[function.name].add(name)
+        for _ in range(len(writes)):
+            for name, callees in calls.items():
+                for callee in callees:
+                    writes[name] |= writes[callee]
+        return writes
+
+    @staticmethod
+    def has_overlapping_read(source, snapshot_var=None):
+        writes = RandomProgramShapeTests.transitive_writes(source)
+        tree = python_tree(source)
+        snapshot = {node for function in tree.body if type(function) is ast.FunctionDef
+                    for statement in function.body
+                    if type(statement) is ast.AnnAssign and type(statement.target) is ast.Name
+                    and statement.target.id == snapshot_var
+                    for node in ast.walk(statement)}
+        for node in ast.walk(tree):
+            if node in snapshot or type(node) is not ast.Subscript or type(node.ctx) is not ast.Load:
+                continue
+            name = mutation_root(node)
+            if name is None:
+                continue
+            for effect in ast.walk(node.slice):
+                callee = RandomProgramShapeTests.internal_call_name(effect)
+                if callee is not None and name in writes[callee]:
+                    return True
+                if type(effect) is ast.Call and type(effect.func) is ast.Attribute \
+                        and effect.func.attr == "pop" \
+                        and mutation_root(effect.func.value) == name:
+                    return True
+        return False
+
+    @staticmethod
+    def witness_result_target(node):
+        if type(node) is ast.Name:
+            return node.id.startswith("state_witness_")
+        return (type(node) is ast.Attribute and node.attr.startswith("state_witness_")
+                and type(node.value) is ast.Name and node.value.id == "self")
+
+    @staticmethod
+    def internal_call_name(node):
+        if type(node) is not ast.Call:
+            return None
+        function = node.func
+        if type(function) is ast.Attribute and type(function.value) is ast.Name \
+                and function.value.id == "self" and re.fullmatch(r"g\d+", function.attr):
+            return function.attr
+        return None
+
+    @staticmethod
+    def interaction_operands(node, selectors):
+        if type(node) is ast.BinOp and type(node.op) in BINARY_TOKENS:
+            return BINARY_TOKENS[type(node.op)], node.left, node.right, None
+        if type(node) is ast.Compare and len(node.ops) == 1 \
+                and type(node.ops[0]) in COMPARISON_TOKENS:
+            return COMPARISON_TOKENS[type(node.ops[0])], node.left, node.comparators[0], None
+        if type(node) is ast.BoolOp and len(node.values) == 2:
+            return BOOLEAN_TOKENS[type(node.op)], *node.values, None
+        if type(node) is not ast.Call or type(node.func) is not ast.Name:
+            return None
+        token = node.func.id
+        if token in WRAPPED_INTERACTIONS and len(node.args) == 2:
+            return token, *node.args, None
+        if token not in UNARY_INTERACTIONS or not node.args:
+            return None
+        selected = node.args[0]
+        selector = RandomProgramShapeTests.internal_call_name(selected)
+        if selector not in selectors or len(selected.args) != 2:
+            return None
+        return token, *selected.args, selectors[selector]
+
+    @staticmethod
+    def selector_returns(tree):
+        selectors = {}
+        for node in tree.body:
+            if type(node) is not ast.FunctionDef or len(node.body) != 1 \
+                    or type(node.body[0]) is not ast.Return:
+                continue
+            value = node.body[0].value
+            if type(value) is ast.Name and re.fullmatch(r"a\d+", value.id):
+                selectors[node.name] = int(value.id[1:])
+        return selectors
+
+    @staticmethod
+    def find_interactions(source):
+        reads = RandomProgramShapeTests.writers(source)
+        found = set()
+        tree = python_tree(source)
+        selectors = RandomProgramShapeTests.selector_returns(tree)
+        external = next(node for node in tree.body if type(node) is ast.FunctionDef
+                        and any(type(decorator) is ast.Name and decorator.id == "external"
+                                for decorator in node.decorator_list))
+        for statement in external.body:
+            if type(statement) is not ast.Assign or not any(
+                    RandomProgramShapeTests.witness_result_target(target)
+                    for target in statement.targets):
+                continue
+            for node in ast.walk(statement.value):
+                interaction = RandomProgramShapeTests.interaction_operands(node, selectors)
+                if interaction is None:
+                    continue
+                token, left, right, required_read = interaction
+                pairs = ((True, left, right, 1), (False, right, left, 0))
+                for call_first, call, read, read_position in pairs:
+                    if required_read is not None and read_position != required_read:
+                        continue
+                    name = RandomProgramShapeTests.internal_call_name(call)
+                    if name is None:
+                        continue
+                    target = reads.get(name)
+                    if target is not None and place_dump(read) == target:
+                        found.add((token, call_first))
+        return found
+
+    def assert_interaction(self, token, call_first):
+        self.assertTrue(any((token, call_first) in found for found in self.interactions),
+                        (token, call_first))
+
+    def test_augmented_assignment_operators_and_targets(self):
+        for operator in ("+=", "-=", "*=", "//=", "%=", "&=", "|=", "^="):
+            with self.subTest(operator=operator):
+                self.assert_pattern(rf"^\s+\S+.*{re.escape(operator)} ")
+        for pattern in (r"^\s+v\d+ [+*%/,&|^|-]+= ",
+                        r"^\s+self\.s\d+ [+*%/,&|^|-]+= ",
+                        r"^\s+self\.m\d+\[.*\] [+*%/,&|^|-]+= ",
+                        r"^\s+self\.s\d+\[.*\] [+*%/,&|^|-]+= ",
+                        r"^\s+self\.m\d+\[.*\] [+*%/,&|^|-]+= self\.g\d+\(",
+                        r"^\s+self\.s\d+\[.*\] [+*%/,&|^|-]+= self\.g\d+\("):
+            self.assert_pattern(pattern)
+        dynamic_augmented = False
+        for source in self.sources:
+            dynamic = set(re.findall(r"(?m)^(s\d+): DynArray\[", source))
+            write_bases = self.transitive_writes(source)
+            for line in source.splitlines():
+                target = re.match(
+                    r"\s+(self\.([ms]\d+)\[.*\]) "
+                    r"(?:\+=|-=|\*=|//=|%=|&=|\|=|\^=) (.*)", line)
+                if target:
+                    base, rhs = f"self.{target[2]}", target[3]
+                    dynamic_augmented |= target[2] in dynamic
+                    callees = re.findall(r"self\.(g\d+)\(", rhs)
+                    if callees:
+                        self.assertNotRegex(target[1], r"self\.g\d+\(|\.pop\(\)")
+                    for callee in callees:
+                        self.assertNotIn(base, write_bases[callee], line)
+        self.assertTrue(dynamic_augmented, "no storage DynArray augmented element target")
+
+    def test_calls_in_subscripts_arguments_and_nested_calls(self):
+        self.assert_pattern(r"^\s+self\.[ms]\d+\[self\.g\d+\(.*\)\] =")
+        self.assert_pattern(r"= .*self\.[ms]\d+\[self\.g\d+\(")
+        self.assert_pattern(r"self\.g\d+\([^)]*self\.[sm]\d+")
+        self.assert_pattern(r"self\.g\d+\([^)]*self\.g\d+\(")
+
+    def test_order_interactions_cover_operators_in_both_positions(self):
+        operators = ["+", "-", "*", "//", "%", "&", "|", "^",
+                     "<", "<=", ">", ">=", "==", "!=", "and", "or"]
+        wrapped = ["min", "max", "unsafe_add", "unsafe_sub", "unsafe_mul",
+                   "len", "keccak256", "convert"]
+        for token in operators + wrapped:
+            for call_first in (True, False):
+                with self.subTest(token=token, call_first=call_first):
+                    self.assert_interaction(token, call_first)
+
+    def test_aggregate_witnesses_cover_shapes_in_both_orders(self):
+        expected = {(token, call_first)
+                    for token in ("aggregate_field", "aggregate_element",
+                                  "aggregate_pop", "aggregate_copy")
+                    for call_first in (True, False)}
+        actual = {program.witness for program in self.programs
+                  if program.witness in expected}
+        self.assertEqual(actual, expected)
+        for program in self.programs:
+            if program.witness in expected:
+                self.assertTrue(program.witness_prefix, program.witness)
+
+    def test_pop_append_and_snapshot_read(self):
+        self.assert_pattern(r"self\.s\d+.*\.pop\(\).*[-+*/%&|^]")
+        self.assert_pattern(r"self\.s\d+\[[^]]*\.pop\(\)")
+        self.assert_pattern(r"self\.g\d+\([^)]*self\.s\d+[^)]*\.pop\(\)")
+        self.assert_pattern(r"self\.s\d+\.append\(self\.g\d+\(")
+        self.assert_pattern(r"self\.(s\d+)\[0\]\[self\.\1\.pop\(\)\[0\]\]")
+        for source in self.sources:
+            self.assertNotRegex(source, r"\ba\d+\.pop\(\)")
+        self.assert_pattern(r"len\(a\d+\)|a\d+\[")
+        overlap_reads = sum(self.has_overlapping_read(source, program.snapshot_var)
+                            for program, source in zip(self.programs, self.sources))
+        self.assertLessEqual(overlap_reads, len(self.sources) // 20)
+
+    def test_exhausted_depth_storage_reads_use_leaf_indices(self):
+        program = Program(random.Random(0))
+        program.maps["m1"] = Map("uint256", "uint256")
+        program.internals = [Internal("g2", [], ["uint256"], Write("self.s1", "uint256"),
+                                      frozenset({"self.s1"}))]
+        for seed in range(100):
+            program.rng.seed(seed)
+            read = program.storage_read("uint256", {}, 0)
+            self.assertTrue(read.startswith("self.m1["), read)
+            self.assertNotIn("self.g2(", read)
+
+    def test_target_subscript_allows_nonoverlapping_internal_call(self):
+        program = Program(random.Random(0))
+        program.internals = [
+            Internal("g0", [], ["uint256"], Write("self.s1", "uint256"),
+                     frozenset({"self.s1"})),
+            Internal("g1", [], ["uint256"], Write("self.s0", "uint256"),
+                     frozenset({"self.s0"})),
+        ]
+        indices = []
+        for seed in range(100):
+            program.rng.seed(seed)
+            index = program.subscript("self.s0", "uint256", {}, 1, target=True)
+            indices.append(index.text)
+        self.assertIn("self.g0()", indices)
+        self.assertNotIn("self.g1()", indices)
+
+    def test_interaction_audit_requires_direct_operands_and_a_load(self):
+        source = """@internal
+def g3() -> uint256:
+    self.s1 = 1
+    return self.s1
+@external
+def f4():
+    state_witness_uint = (len(self.s2) + (self.g3() + self.s1))
+    self.s1 = (3 + self.g3())
+    state_witness_uint = len(self.g6(self.g3(), self.s1))
+@internal
+def g6(a0: uint256, a1: uint256) -> uint256:
+    if a0 == 0:
+        return a1
+    v7: uint256 = 0
+    return a0
+"""
+        found = self.find_interactions(source)
+        self.assertIn(("+", True), found)
+        self.assertNotIn(("len", True), found)
+        self.assertNotIn(("+", False), found)
+
+    def test_aggregate_shape_coverage(self):
+        storage_types = {ty for program in self.programs for ty in program.storage.values()}
+        annotations = []
+        external_args, external_returns, internal_args, internal_returns = [], [], [], []
+        local_types = []
+        for tree in self.trees:
+            annotations += [ast.unparse(node.annotation) for node in tree.body
+                            if type(node) is ast.AnnAssign]
+            for function in (node for node in tree.body if type(node) is ast.FunctionDef):
+                args = [ast.unparse(arg.annotation) for arg in function.args.args]
+                returns = ast.unparse(function.returns) if function.returns else ""
+                internal = any(type(decorator) is ast.Name and decorator.id == "internal"
+                               for decorator in function.decorator_list)
+                external = any(type(decorator) is ast.Name and decorator.id == "external"
+                               for decorator in function.decorator_list)
+                if internal:
+                    internal_args += args
+                    internal_returns.append(returns)
+                if external:
+                    external_args += args
+                    external_returns.append(returns)
+                local_types += [ast.unparse(node.annotation) for node in ast.walk(function)
+                                if type(node) is ast.AnnAssign]
+        for group in (storage_types, local_types, internal_args, internal_returns,
+                      external_args, external_returns):
+            self.assertTrue(any(ty in group for program in self.programs for ty in program.structs),
+                            "struct missing from a required declaration position")
+        self.assertTrue(any(info and is_dynarray(info.element)
+                            for ty in annotations + local_types
+                            for info in [array_info(ty)]))
+        for length in (1, 3, 4):
+            self.assertTrue(any(info and not info.dynamic and info.length == length
+                                for ty in annotations + local_types
+                                for info in [array_info(ty)]))
+        struct_static_lengths = {info.length for ty in annotations + local_types
+                                 for info in [array_info(ty)]
+                                 if info and not info.dynamic and "Struct" in info.element}
+        self.assertEqual(struct_static_lengths, {1, 2, 3, 4})
+        self.assertTrue(any(ty.startswith("DynArray[Struct") for ty in annotations + local_types))
+        self.assertTrue(any((info := array_info(ty)) and not info.dynamic
+                            and info.element != "uint256" for ty in annotations + local_types))
+        for pattern in (r"self\.s\d+ = self\.s\d+", r"self\.s\d+ = [av]\d+",
+                        r"[av]\d+: (?:Struct\d+|DynArray\[|[A-Za-z0-9_]+\[\d+\]) = self\.s\d+",
+                        r"for i\d+: .* in \[", r"for i\d+: .* in self\.s\d+",
+                        r"for i\d+: .* in [av]\d+"):
+            self.assert_pattern(pattern)
+
+    def test_witness_return_cannot_call_random_code(self):
+        regression = Program(random.Random("0:2348"))
+        regression_tree = python_tree(regression.generate())
+        for program, tree in zip(self.programs + [regression], self.trees + [regression_tree]):
+            if not program.witness_prefix:
+                continue
+            external = next(node for node in tree.body if type(node) is ast.FunctionDef
+                            and any(type(decorator) is ast.Name and decorator.id == "external"
+                                    for decorator in node.decorator_list))
+            if external.returns is None:
+                continue
+            returned = external.body[-1]
+            self.assertTrue(type(returned) is ast.Return, ast.unparse(external))
+            self.assertFalse(any(self.internal_call_name(node) is not None
+                                 for node in ast.walk(returned.value)), ast.unparse(returned))
+            self.assertFalse(any(storage_root(node) is not None
+                                 for node in ast.walk(returned.value)), ast.unparse(returned))
+
+    def test_witness_external_contains_only_witness(self):
+        regression = Program(random.Random("0:3454"))
+        regression_tree = python_tree(regression.generate())
+        for program, tree in zip(self.programs + [regression], self.trees + [regression_tree]):
+            if not program.witness_prefix:
+                continue
+            external = next(node for node in tree.body if type(node) is ast.FunctionDef
+                            and any(type(decorator) is ast.Name and decorator.id == "external"
+                                    for decorator in node.decorator_list))
+            expected = python_tree("@external\ndef witness():\n"
+                                   + "\n".join(program.witness_prefix) + "\n").body[0]
+            count = len(expected.body)
+            self.assertEqual([ast.dump(node) for node in external.body[:count]],
+                             [ast.dump(node) for node in expected.body])
+            self.assertEqual(len(external.body), count + (external.returns is not None),
+                             ast.unparse(external))
+
+    def test_witness_programs_keep_random_external(self):
+        checked = 0
+        random_calls = 0
+        for program, tree in zip(self.programs, self.trees):
+            if not program.witness_prefix:
+                continue
+            checked += 1
+            externals = [node for node in tree.body if type(node) is ast.FunctionDef
+                         and any(type(decorator) is ast.Name and decorator.id == "external"
+                                 for decorator in node.decorator_list)]
+            self.assertGreaterEqual(len(externals), 2)
+            random_calls += sum(self.internal_call_name(node) is not None
+                                for external in externals[1:] for statement in external.body
+                                for node in ast.walk(statement))
+        self.assertGreater(checked, 0)
+        self.assertGreater(random_calls, 0)
+
+    def test_external_aggregate_array_signatures(self):
+        arguments, returns = [], []
+        for tree in self.trees:
+            for function in (node for node in tree.body if type(node) is ast.FunctionDef
+                             and any(type(decorator) is ast.Name and decorator.id == "external"
+                                     for decorator in node.decorator_list)):
+                arguments += [ast.unparse(arg.annotation) for arg in function.args.args]
+                if function.returns:
+                    returns.append(ast.unparse(function.returns))
+        for group in (arguments, returns):
+            self.assertTrue(any((info := array_info(ty)) and info.dynamic
+                                and is_dynarray(info.element) for ty in group))
+            self.assertTrue(any((info := array_info(ty)) and info.dynamic
+                                and any(info.element in program.structs for program in self.programs)
+                                for ty in group))
+            self.assertTrue(any((info := array_info(ty)) and not info.dynamic
+                                and (info.element != "uint256" or info.length != 2) for ty in group))
+
+    def test_struct_field_and_map_value_types(self):
+        self.assertTrue(any(is_dynarray(field.ty) for program in self.programs
+                            for fields in program.structs.values() for field in fields))
+        self.assertTrue(any(field.ty in SCALARS for program in self.programs
+                            for fields in program.structs.values() for field in fields))
+        self.assertTrue(any(field.ty in program.structs for program in self.programs
+                            for fields in program.structs.values() for field in fields))
+        self.assertTrue(any((info := array_info(field.ty)) and not info.dynamic
+                            for program in self.programs for fields in program.structs.values()
+                            for field in fields))
+        self.assertTrue(any(isinstance(mapping.value, Map) for program in self.programs
+                            for mapping in program.maps.values()))
+        self.assertTrue(any(mapping.value in program.structs
+                            for program in self.programs for mapping in program.maps.values()))
+        self.assertTrue(any(isinstance(mapping.value, str) and array_info(mapping.value)
+                            for program in self.programs for mapping in program.maps.values()))
+
+    def aggregate_map_accesses(self, program, function):
+        variables = function_variables(function)
+        target_nodes = target_prefixes(function)
+        call_functions = call_function_nodes(function)
+        seen = set()
+        for node in ast.walk(function):
+            if type(node) is not ast.Subscript or id(node) in call_functions:
+                continue
+            depth = map_depth(node, program, variables)
+            if depth == 0:
+                continue
+            ty = place_type(node, program, variables)
+            if depth >= 2:
+                kind = "nested"
+            elif not isinstance(ty, str):
+                continue
+            elif ty in program.structs:
+                kind = "struct"
+            elif array_info(ty):
+                kind = "array"
+            else:
+                continue
+            seen.add((kind, "write" if id(node) in target_nodes else "read"))
+        return seen
+
+    def test_random_aggregate_map_accesses(self):
+        seen = set()
+        for program, tree in zip(self.programs, self.trees):
+            names = {function.name for function in program.internals}
+            for function in (node for node in tree.body if type(node) is ast.FunctionDef
+                             and node.name in names):
+                seen |= self.aggregate_map_accesses(program, function)
+        self.assertEqual(seen, {(kind, access) for kind in ("nested", "struct", "array")
+                                for access in ("read", "write")})
+
+    def test_aggregate_map_read_coverage_ignores_target_prefixes(self):
+        program = Program(random.Random(0))
+        program.structs["Struct1"] = []
+        program.maps["m0"] = Map("uint256", "Struct1")
+        function = python_tree("@internal\ndef g0():\n    self.m0[0].f0 = 1\n").body[0]
+        seen = self.aggregate_map_accesses(program, function)
+        self.assertIn(("struct", "write"), seen)
+        self.assertNotIn(("struct", "read"), seen)
+
+    def test_aggregate_map_read_coverage_ignores_mutation_receivers(self):
+        program = Program(random.Random(0))
+        program.maps["m0"] = Map("uint256", "DynArray[uint256, 3]")
+        cases = (
+            ("self.m0[0].append(1)", set()),
+            ("self.m0[0].pop()", set()),
+            ("v0: uint256 = self.m0[0][0]", {("array", "read")}),
+        )
+        for statement, expected in cases:
+            with self.subTest(statement=statement):
+                function = python_tree(f"@internal\ndef g0():\n    {statement}\n").body[0]
+                self.assertEqual(self.aggregate_map_accesses(program, function), expected)
+
+    def test_aggregate_literal_values(self):
+        literals = set()
+        for program, tree in zip(self.programs, self.trees):
+            names = {function.name for function in program.internals}
+            for function in (node for node in tree.body if type(node) is ast.FunctionDef
+                             and node.name in names):
+                variables = function_variables(function)
+                for node in ast.walk(function):
+                    if type(node) is not ast.Assign or len(node.targets) != 1:
+                        continue
+                    ty = place_type(node.targets[0], program, variables)
+                    if not isinstance(ty, str) or not is_aggregate(ty):
+                        continue
+                    value = node.value
+                    if type(value) is ast.List:
+                        literals.add("array")
+                    elif type(value) is ast.Call and type(value.func) is ast.Name \
+                            and value.func.id in program.structs:
+                        literals.add("struct")
+        self.assertEqual(literals, {"array", "struct"})
+
+    def test_whole_aggregate_storage_copies(self):
+        copies = set()
+        for program, tree in zip(self.programs, self.trees):
+            for function in (node for node in tree.body if type(node) is ast.FunctionDef):
+                variables = function_variables(function)
+                for node in ast.walk(function):
+                    if type(node) is not ast.Assign or len(node.targets) != 1:
+                        continue
+                    target, value = node.targets[0], node.value
+                    ty = place_type(target, program, variables)
+                    if not isinstance(ty, str) or not is_aggregate(ty):
+                        continue
+                    if storage_root(target) is not None and storage_root(value) is not None \
+                            and place_dump(target) != place_dump(value):
+                        copies.add("storage-storage")
+                    elif storage_root(target) is not None and type(value) is ast.Name:
+                        copies.add("memory-storage")
+                    elif type(target) is ast.Name and storage_root(value) is not None:
+                        copies.add("storage-memory")
+        self.assertEqual(copies, {"storage-storage", "memory-storage", "storage-memory"})
+
+    def struct_field_accesses(self, program, function):
+        variables = function_variables(function)
+        target_nodes = target_prefixes(function)
+        call_functions = call_function_nodes(function)
+        seen = set()
+        for node in ast.walk(function):
+            if type(node) is ast.Attribute and type(node.ctx) is ast.Load \
+                    and id(node) not in target_nodes and id(node) not in call_functions \
+                    and place_type(node.value, program, variables) in program.structs:
+                seen.add("read")
+            if type(node) not in (ast.Assign, ast.AugAssign):
+                continue
+            targets = node.targets if type(node) is ast.Assign else [node.target]
+            for place in (place for target in targets for place in target_places(target)):
+                if type(place) is ast.Attribute \
+                        and place_type(place.value, program, variables) in program.structs:
+                    seen.add("augmented-write" if type(node) is ast.AugAssign else "write")
+        return seen
+
+    def test_random_struct_field_access(self):
+        seen = set()
+        for program, tree in zip(self.programs, self.trees):
+            names = {function.name for function in program.internals}
+            functions = (node for node in tree.body if type(node) is ast.FunctionDef
+                         and node.name in names)
+            for function in functions:
+                seen |= self.struct_field_accesses(program, function)
+        self.assertEqual(seen, {"read", "write", "augmented-write"})
+
+    def test_struct_field_read_coverage_ignores_target_prefixes(self):
+        program = Program(random.Random(0))
+        program.storage["s0"] = "Struct1"
+        program.structs["Struct1"] = [Argument("f0", "Struct2")]
+        program.structs["Struct2"] = [Argument("f0", "uint256")]
+        function = python_tree("@internal\ndef g0():\n    self.s0.f0.f0 = 1\n").body[0]
+        self.assertEqual(self.struct_field_accesses(program, function), {"write"})
+
+    def test_struct_field_read_coverage_ignores_mutation_receivers(self):
+        program = Program(random.Random(0))
+        program.storage["s0"] = "Struct1"
+        program.structs["Struct1"] = [Argument("f0", "DynArray[uint256, 3]")]
+        cases = (
+            ("self.s0.f0.append(1)", set()),
+            ("self.s0.f0.pop()", set()),
+            ("v0: uint256 = self.s0.f0[0]", {"read"}),
+        )
+        for statement, expected in cases:
+            with self.subTest(statement=statement):
+                function = python_tree(f"@internal\ndef g0():\n    {statement}\n").body[0]
+                self.assertEqual(self.struct_field_accesses(program, function), expected)
+
+    def test_internal_aggregate_call_values(self):
+        seen = set()
+        for program, tree in zip(self.programs, self.trees):
+            internals = {function.name: function for function in program.internals}
+            for node in ast.walk(tree):
+                name = self.internal_call_name(node)
+                if name not in internals:
+                    continue
+                internal = internals[name]
+                if any(is_aggregate(arg.ty) for arg, _ in zip(internal.args, node.args)):
+                    seen.add("argument")
+                if any(is_aggregate(ty) for ty in internal.returns):
+                    seen.add("return")
+        self.assertEqual(seen, {"argument", "return"})
+
+    def array_loop_interactions(self, node):
+        seen = set()
+        frozen = storage_root(node.iter)
+        target_nodes = target_prefixes(node)
+        call_functions = call_function_nodes(node)
+        for effect in (effect for statement in node.body for effect in ast.walk(statement)):
+            if type(effect) in (ast.Attribute, ast.Subscript) \
+                    and type(effect.ctx) is ast.Load and id(effect) not in target_nodes \
+                    and id(effect) not in call_functions and storage_root(effect) is not None:
+                seen.add("read")
+            if type(effect) in (ast.Assign, ast.AugAssign):
+                targets = effect.targets if type(effect) is ast.Assign else [effect.target]
+                if any((root := storage_root(place)) is not None and root != frozen
+                       for target in targets for place in target_places(target)):
+                    seen.add("write")
+            if type(effect) is ast.Call and type(effect.func) is ast.Attribute \
+                    and effect.func.attr in ("append", "pop") \
+                    and (root := storage_root(effect.func.value)) is not None \
+                    and root != frozen:
+                seen.add("write")
+        return seen
+
+    def test_array_loop_storage_interactions(self):
+        seen = set()
+        for tree in self.trees:
+            for node in ast.walk(tree):
+                if type(node) is not ast.For or (type(node.iter) is ast.Call
+                                                 and type(node.iter.func) is ast.Name
+                                                 and node.iter.func.id == "range"):
+                    continue
+                seen |= self.array_loop_interactions(node)
+        self.assertEqual(seen, {"read", "write"})
+
+    def test_array_loop_read_coverage_requires_value_reads(self):
+        cases = (
+            ("        self.s2[0] = 1\n", {"write"}),
+            ("        self.g0()\n", set()),
+            ("        self.s2.append(1)\n", {"write"}),
+        )
+        for statement, expected in cases:
+            with self.subTest(statement=statement):
+                function = python_tree("@external\ndef f0():\n    for i0: uint256 in self.s1:\n"
+                                       + statement).body[0]
+                self.assertEqual(self.array_loop_interactions(function.body[0]), expected)
+
+    def test_aggregate_append_arguments_have_no_storage_reads(self):
+        for program, tree in zip(self.programs, self.trees):
+            for function in (node for node in tree.body if type(node) is ast.FunctionDef):
+                variables = function_variables(function)
+                for node in ast.walk(function):
+                    if type(node) is not ast.Call or type(node.func) is not ast.Attribute \
+                            or node.func.attr != "append" or not node.args:
+                        continue
+                    receiver_ty = place_type(node.func.value, program, variables)
+                    info = array_info(receiver_ty) if isinstance(receiver_ty, str) else None
+                    if info and is_aggregate(info.element):
+                        self.assertTrue(all(storage_root(effect) is None
+                                            for effect in ast.walk(node.args[0])),
+                                        ast.unparse(node))
+
+    def test_nested_tuple_abi_values(self):
+        rng = random.Random(0)
+        addresses = ("0x01", "0x02")
+        item = {"type": "tuple", "components": [
+            {"name": "f0", "type": "uint256"},
+            {"name": "f1", "type": "tuple[]", "components": [
+                {"name": "b", "type": "bool"}, {"name": "a", "type": "address"}]}]}
+        for _ in range(20):
+            value = abi_value(item, rng, addresses)
+            self.assertEqual(len(value), 2)
+            self.assertIsInstance(value[0], int)
+            self.assertLessEqual(len(value[1]), 3)
+            for nested in value[1]:
+                self.assertEqual(len(nested), 2)
+                self.assertIsInstance(nested[0], bool)
+                self.assertIn(nested[1], addresses)
+
+    def test_array_literal_indices_are_in_bounds(self):
+        for source, tree in zip(self.sources, self.trees):
+            arrays = {name: 2 if ty == SARRAY else 3
+                      for name, ty in re.findall(r"(?m)^(s\d+): (uint256\[2\]|DynArray\[uint256, 3\])$",
+                                                 source)}
+            for node in ast.walk(tree):
+                if type(node) is not ast.Subscript or type(node.value) is not ast.Attribute \
+                        or type(node.value.value) is not ast.Name or node.value.value.id != "self" \
+                        or node.value.attr not in arrays or type(node.slice) is not ast.Constant \
+                        or type(node.slice.value) is not int:
+                    continue
+                self.assertTrue(0 <= node.slice.value < arrays[node.value.attr],
+                                f"out-of-range index in {ast.unparse(node)}")
+
+    def test_write_bases_match_emitted_body(self):
+        for seed, program, source in zip(self.seeds, self.programs, self.sources):
+            actual = self.transitive_writes(source)
+            for function in program.internals:
+                self.assertEqual(function.write_bases, frozenset(actual[function.name]),
+                                 f"{seed} {function.name}")
+
+    def test_witness_writers_are_fixed_shape(self):
+        for tree in self.trees:
+            functions = {node.name: node for node in tree.body if type(node) is ast.FunctionDef}
+            for node in ast.walk(tree):
+                if type(node) is not ast.Assign or not any(
+                        RandomProgramShapeTests.witness_result_target(target)
+                        for target in node.targets):
+                    continue
+                for call in ast.walk(node.value):
+                    name = self.internal_call_name(call)
+                    if name is None:
+                        continue
+                    body = functions[name].body
+                    if len(body) == 1 and type(body[0]) is ast.Return:
+                        continue
+                    self.assertEqual(len(body), 2, name)
+                    self.assertNotIn(".pop()", ast.unparse(functions[name]), name)
+
+    def test_internal_writes_tuples_and_defaults(self):
+        self.assert_pattern(r"@internal\ndef g\d+\([^)]*\) -> \([^)]*,[^)]*\):")
+        self.assert_pattern(r"^\s+v\d+, self\.s\d+ = self\.g\d+\(")
+        bodies = [body for source in self.sources for body in self.internal_bodies(source)]
+        for pattern in (r"self\.m\d+\[.*\] =", r"self\.s\d+\[0\] =",
+                        r"self\.s\d+\.append\(", r"v\d+: .* = self\.g\d+\("):
+            self.assertTrue(any(re.search(pattern, body) for body in bodies), pattern)
+        self.assert_pattern(r"^\s+self\.m\d+\[self\.g\d+\(.*\)\] = self\.[sm]\d+")
+        default = re.compile(r"def (g\d+)\(a0: [^,]+ = [^)]+\):")
+        for source in self.sources:
+            function = default.search(source)
+            if function and re.search(rf"self\.{function[1]}\(\)", source) \
+                    and re.search(rf"self\.{function[1]}\([^)]+", source):
+                break
+        else:
+            self.fail("no defaulted internal function called with and without its default")
+
+    def test_internal_shape_audit_ignores_external_bodies(self):
+        source = """@internal
+def g0() -> uint256:
+    return 0
+@external
+def f1():
+    self.m0[0] = 1
+    self.s0[0] = 1
+    self.s0.append(1)
+    v2: uint256 = self.g0()
+"""
+        bodies = self.internal_bodies(source)
+        self.assertEqual(len(bodies), 1)
+        for pattern in (r"self\.m\d+\[.*\] =", r"self\.s\d+\[0\] =",
+                        r"self\.s\d+\.append\(", r"v\d+: .* = self\.g\d+\("):
+            self.assertFalse(re.search(pattern, bodies[0]), pattern)
 
 
 @unittest.skipUnless(os.environ.get("VYPER_STATE_VYPER"),

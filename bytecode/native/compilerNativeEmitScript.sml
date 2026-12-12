@@ -700,6 +700,18 @@ fun visit u c =
 val translated_sources_ty = let
   val result_ty = snd (dom_rng (type_of ``translate_annotated_ast``))
 in fst (pairSyntax.dest_prod (optionSyntax.dest_option result_ty)) end;
+val has_rejected_expr_tm = let
+  val decode = cv_typeLib.to_term_for translated_sources_ty
+in
+  ``\sources. EXISTS (\(_, tops). EXISTS (\top.
+      case top of
+      | FunctionDecl _ _ _ _ _ _ defaults _ stmts =>
+          supported_exprs_exists ($= rejected_expr) defaults \/
+          supported_stmts_expr_exists ($= rejected_expr) stmts
+      | VariableDecl _ (Constant e) _ _ _ =>
+          supported_expr_exists ($= rejected_expr) e
+      | _ => F) tops) (^decode sources)``
+end;
 val annotate_slots_tm = let
   val c = ``annotate_sources_slots``
   val sources_ty = fst (dom_rng (snd (dom_rng (type_of c))))
@@ -724,18 +736,21 @@ in list_mk_abs ([l, m, s], list_mk_comb (c,
      [mk_comb (cv_typeLib.to_term_for layout_ty, l),
       mk_comb (cv_typeLib.to_term_for lmap_ty, m),
       mk_comb (cv_typeLib.to_term_for translated_sources_ty, s)])) end;
-val compile_mods_tm = let
+fun compile_mods_tm finalizer = let
   val exps_ty = ``:(string # num) list``
   val e = mk_var ("exps", cvSyntax.cv)
   val mods = mk_var ("mods", ``:(num option # toplevel list) list``)
 in list_mk_abs ([mods, e],
-     ``compile_vyper_mods (K SOME) (o1_policy all_capabilities) ^mods
+     ``compile_vyper_mods ^finalizer (o1_policy all_capabilities) ^mods
          ^(mk_comb (cv_typeLib.to_term_for exps_ty, e))``) end;
 val entries = [
-  ("compile", ``compile_vyper (K SOME) (o1_policy all_capabilities)``),
+  ("compile", ``compile_vyper_o1 (K SOME)``),
+  ("compile_asm_opt", ``compile_vyper_o1 asm_opt_finalizer``),
   ("compile_sparse", ``compile_vyper_dispatch_for_testing Sparse``),
+  ("has_rejected_expr", has_rejected_expr_tm),
   ("annotate_sources_slots", annotate_slots_tm),
-  ("compile_mods", compile_mods_tm),
+  ("compile_mods", compile_mods_tm ``K SOME : assembly_finalizer``),
+  ("compile_mods_asm_opt", compile_mods_tm ``asm_opt_finalizer``),
   ("annotate_sources_slots_mods", annotate_slots_mods_tm),
   ("supported", ``\tops. supported_program tops /\ supported_program_deploy tops``),
   ("cv_num", ``\n. cv$Num n``),

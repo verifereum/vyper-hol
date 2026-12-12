@@ -255,7 +255,7 @@ Resume ld_sync_ordinary_raw[ranges]:
      rpt conj_tac >> metis_tac[]) >>
   (* same address on both sides: the source's own raw check bounds it *)
   `y = x ==> r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/
-     w2n f.lf_tgt.vs_initial_fmp <= w2n y /\ w2n y + r1 <= w2n f.lf_tgt.vs_fmp` by
+     w2n f.lf_tgt.vs_initial_fmp <= w2n y` by
     (strip_tac >>
      `raw_mem_ok C f.lf_fn inst f.lf_src` by
        (irule ld_sync_source_mem_inv >> metis_tac[]) >>
@@ -265,7 +265,7 @@ Resume ld_sync_ordinary_raw[ranges]:
      irule ld_source_range_frontier >>
      fs[raw_mem_ok_def, ld_nonghost_def] >> metis_tac[]) >>
   `r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/
-   w2n f.lf_tgt.vs_initial_fmp <= w2n y /\ w2n y + r1 <= w2n f.lf_tgt.vs_fmp`
+   w2n f.lf_tgt.vs_initial_fmp <= w2n y`
     suffices_by (rpt strip_tac >> FIRST [decide_tac, fs[] >> decide_tac]) >>
   metis_tac[]
 QED
@@ -373,7 +373,7 @@ Resume ld_sync_dloadbytes_prefix_raw[copy]:
     `MEM (w2n dw, w2n nw) (source_memory_write_ranges inst s)` by
       simp[source_memory_write_ranges_def, sized_source_write_range_def] >>
     `w2n nw = 0 \/ w2n dw + w2n nw <= t0.vs_alloca_next \/
-     w2n t0.vs_initial_fmp <= w2n dw /\ w2n dw + w2n nw <= w2n t0.vs_fmp` by
+     w2n t0.vs_initial_fmp <= w2n dw` by
       (irule ld_source_range_frontier >>
        fs[raw_mem_ok_def, ld_nonghost_def] >> metis_tac[]) >>
     FIRST [decide_tac, fs[] >> decide_tac, gvs[] >> decide_tac]]

@@ -533,18 +533,18 @@ val log_entry_ty = mk_type ("prod", [word_ty 160,
 val checkpoint_address_text =
   andThen string (fn s =>
     if String.size s = 42 andalso String.isPrefix "0x" s andalso
-       List.all Char.isHexDigit (String.explode (String.extract (s,2,NONE)))
+       CharVector.all Char.isHexDigit (String.extract (s,2,NONE))
     then succeed (String.map Char.toLower s)
     else fail "checkpoint address must contain exactly 20 hex bytes")
 val checkpoint_address = JSONDecode.map address_from_hex checkpoint_address_text
 val checkpoint_bytes =
   andThen string (fn s =>
-    if String.size s mod 2 = 0 andalso List.all Char.isHexDigit (String.explode s)
+    if String.size s mod 2 = 0 andalso CharVector.all Char.isHexDigit s
     then succeed (bytes_from_hex s)
     else fail "checkpoint byte string must be even-length unprefixed hex")
 val checkpoint_topic =
   andThen string (fn s =>
-    if String.size s = 64 andalso List.all Char.isHexDigit (String.explode s)
+    if String.size s = 64 andalso CharVector.all Char.isHexDigit s
     then succeed (bytes32_from_hex s)
     else fail "checkpoint topic must contain exactly 32 unprefixed hex bytes")
 val checkpoint_natural =

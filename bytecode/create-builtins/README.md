@@ -11,8 +11,8 @@ Mixed Bytes/HexBytes selectors remain runtime through length and arithmetic
 (`cb13` and `cb14`); source-aware membership folding supplies a Boolean
 keyword argument (`cb15`).
 
-The independent `oracle/` files were generated with the `VYPER_PIN` Vyper
-(`0.5.0b1+commit.577d2534`), Prague, experimental codegen, optimization
+The independent `oracle/` files were generated with Vyper at `VYPER_PIN`
+(v0.5.0b3), Prague, experimental codegen, optimization
 `NONE`, and no bytecode metadata. `provenance.json` records source and output
 hashes.
 
@@ -73,7 +73,7 @@ The final row uses the current patched pin.
 | `cb01_blueprint` through `cb07_blueprint_args_salt` | MATCH | Scratch restore and dead-output stack planning |
 | `dom06_blueprint_rawargs_b32` | MATCH | 200-byte runtimes agree; the #571 source-domain restriction remains a separate prerequisite |
 | `nest01_create_in_call` | PARITY_DEFECT | Outer raw-call lowering (#554) still emits INVALID |
-| `rcr07_rawcreate_immutable_initcode`, `rcr08_rawcreate_immutable_runtime` | MATCH (patched `0.5.0b1`) | Constructor and runtime `raw_create` each take a three-word (96-byte) snapshot of immutable `Bytes[64]` and pass 33 bytes of initcode to `CREATE` (vyperlang/vyper#5339) |
+| `rcr07_rawcreate_immutable_initcode`, `rcr08_rawcreate_immutable_runtime` | MATCH | Constructor and runtime `raw_create` each take a three-word (96-byte) snapshot of immutable `Bytes[64]` and pass 33 bytes of initcode to `CREATE` (vyperlang/vyper#5339) |
 
 In that historical run, every witness was accepted by the checked frontend
 and produced `SOME` bytecode.

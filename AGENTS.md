@@ -153,7 +153,8 @@ For monadic/list preservation proofs and other branch-heavy HOL4 scripts, also r
 
 ### Parallel vs Sequential Subgoals
 - **`>-` (THEN1):** Solve first subgoal only, fail if it doesn't close
-- **`>|` (parallel):** Give a tactic for each subgoal: `Cases_on x >> gvs[] >| [tac1, tac2]`
+- **`>~` (select by content):** After a case split or induction, pick each goal with a pattern only it matches, then close it with `>-`: ``Cases_on `x` >> gvs[] >~ [`Foo a _`] >- tac1 >~ [`Bar _`] >- tac2``. Positions shift when a constructor is added; patterns don't.
+- **`>|` (parallel):** A tactic per subgoal by position, only where the tactic itself fixes the number and order of goals (`conj_tac`), never for constructor cases
 - **`>>` (THEN):** Apply tactic to all resulting subgoals
 
 ### Avoiding proof explosion

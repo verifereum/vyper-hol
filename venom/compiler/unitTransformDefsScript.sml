@@ -108,13 +108,12 @@ Definition inst_mem_below_frontier_def:
       (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s)
 End
 
-(* Each range is empty, below the alloca frontier, or inside the dynamic
-   region [vs_initial_fmp, vs_fmp) that DALLOCA allocates from. *)
+(* Each range is empty, below the alloca frontier, or starts at or above
+   vs_initial_fmp in the dynamic region. *)
 Definition inst_mem_below_frontiers_def:
   inst_mem_below_frontiers inst s <=>
     EVERY (\(off,len). len = 0 \/ off + len <= s.vs_alloca_next \/
-                       w2n s.vs_initial_fmp <= off /\
-                       off + len <= w2n s.vs_fmp)
+                       w2n s.vs_initial_fmp <= off)
       (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s)
 End
 

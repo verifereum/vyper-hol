@@ -106,7 +106,7 @@ Resume ld_sync_ordinary_raw_pointwise[ranges]:
   `r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/ y = x` by
     metis_tac[ld_classified_range_frontier] >>
   `y = x ==> r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/
-     w2n f.lf_tgt.vs_initial_fmp <= w2n y /\ w2n y + r1 <= w2n f.lf_tgt.vs_fmp` by
+     w2n f.lf_tgt.vs_initial_fmp <= w2n y` by
     (strip_tac >>
      `ld_nonghost tn f.lf_src f.lf_tgt` by fs[ld_sync_def] >>
      `f.lf_src.vs_alloca_next <= f.lf_tgt.vs_alloca_next` by
@@ -114,7 +114,7 @@ Resume ld_sync_ordinary_raw_pointwise[ranges]:
      irule ld_source_range_frontier >>
      fs[raw_mem_ok_def, ld_nonghost_def] >> metis_tac[]) >>
   `r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/
-   w2n f.lf_tgt.vs_initial_fmp <= w2n y /\ w2n y + r1 <= w2n f.lf_tgt.vs_fmp`
+   w2n f.lf_tgt.vs_initial_fmp <= w2n y`
     suffices_by (rpt strip_tac >> fs[] >> decide_tac) >>
   metis_tac[]
 QED

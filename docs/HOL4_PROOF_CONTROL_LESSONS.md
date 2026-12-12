@@ -44,37 +44,26 @@ Unfolding monadic semantics usually creates branches for success, exception, typ
 Good pattern:
 
 ```sml
-Cases_on `...` >> gvs[]
->- (
-  (* solve first branch completely *)
+Cases_on `x` >> gvs[]
+>~ [`Foo a _`] >- (
+  (* solve the Foo branch completely *)
   ...
 ) >>
-(* only one branch remains *)
+(* only the other branches remain *)
 ...
 ```
 
-Often the secondary branch is easier to solve first. Use `reverse`:
+Pick each branch with `>~` and a pattern only it matches, then close it with `>-`. Positions shift when a constructor is added; patterns don't. Keep a bare `>-` or `>|` for splits whose number and order the tactic itself fixes (`conj_tac`).
+
+A pattern also lets you solve the easier branch first. In [`evaluate_finite_frame`](../semantics/prop/vyperStorageAccessFrameScript.sml), the proof closes the `INR` case before continuing with the `INL` case.
 
 ```sml
-reverse(gvs[bind_def, ignore_bind_def, AllCaseEqs()]) >- (
-  (* solve exception/error branch *)
-  ...
-) >>
-(* continue with success branch only *)
+Cases_on `rd_res`
+>~ [`read_result cx r st = (INR exn,st)`]
+>- (drule_all eval_for_cons_read_error >> strip_tac >> gvs[] >>
+    qexists_tac `[]` >> simp[]) >>
+rename1 `read_result cx r st = (INL v,st)` >>
 ...
-```
-
-Example from statement-list exception preservation:
-
-```sml
-reverse(gvs[bind_def, ignore_bind_def, AllCaseEqs()]) >- (
-  drule_all eval_stmt_type_preservation_exception >> rw[]
-) >>
-drule_all eval_stmt_type_preservation_success >> strip_tac >>
-first_x_assum drule_all >> strip_tac >>
-gvs[] >>
-drule_all type_stmt_preserves_stmt_error_ok >>
-rw[]
 ```
 
 The important point is that after the `>- (...)`, only the intended continuation branch remains.
@@ -229,7 +218,8 @@ MAP_EVERY qid_spec_tac [...] >>
 Induct >> simp[base_eval_defs] >>
 simp[type_defs, AllCaseEqs(), PULL_EXISTS] >>
 rpt gen_tac >> strip_tac >>
-reverse(gvs[bind_def, ignore_bind_def, AllCaseEqs()]) >- (
+gvs[bind_def, ignore_bind_def, AllCaseEqs()]
+>~ [`eval_stmt _ _ _ = (INR _, _)`] >- (
   (* exception/error branch, solve immediately *)
   ...
 ) >>
@@ -247,7 +237,7 @@ Before applying a nontrivial tactic:
 
 1. How many active subgoals are there?
 2. Did `Cases_on`, `rw`, or `gvs[AllCaseEqs()]` create branches?
-3. Should one branch be solved immediately with `>- (...)` or `reverse(...) >- (...)`?
+3. Should one branch be picked by content and solved immediately with ``>~ [`pat`] >- (...)``?
 4. Am I preserving specialized facts like `INL ()`, or did I rename/generalize them away?
 5. Would forward reasoning (`drule_all`) be simpler than backward instantiation (`irule` + witnesses)?
 6. Is an env/state transport helper needed?
@@ -258,7 +248,7 @@ Use this checklist especially when proving type soundness, preservation, and no-
 
 An `ExtCall` induction case can have dozens of monadic binds and large conditional induction hypotheses. A single `rpt (FIRST [...])`, `gvs[bind_def, ...]`, or `RULE_ASSUM_TAC (REWRITE_RULE [bind_def, ...])` may exceed the tactic timeout even when the proof is valid.
 
-- Isolate constructor cases with `>| [...]` and separate a repeated tactic into a one-step tactic. Apply bounded `NTAC 4 (TRY STEP_TAC) >>` fragments before the final `rpt STEP_TAC`; each fragment gets its own timeout. Do not change an existing tactic's definition merely to make one proof faster.
+- Isolate each constructor case: pick it with `>~` and a pattern only it matches, then give it its own tactic with `>-`. Separate a repeated tactic into a one-step tactic. Apply bounded `NTAC 4 (TRY STEP_TAC) >>` fragments before the final `rpt STEP_TAC`; each fragment gets its own timeout. Do not change an existing tactic's definition merely to make one proof faster.
 - Split an `option`-guarded continuation by naming the goal's `case` scrutinee with `qmatch_goalsub_rename_tac`, then `Cases_on` it. Simplify each branch before running the monadic tactic; branch-local work avoids repeatedly traversing both large guarded induction hypotheses.
 - Simplify the goal with `simp_tac bool_ss [...]` instead of rewriting every large induction hypothesis with `gvs[...]`. Discharge the resulting continuation with the matching hypothesis and only then use a small closing tactic. For a direct theorem conclusion, `drule_all lemma >> strip_tac` avoids a context-wide `simp[]`.
 - On error paths where the recursive continuation never runs, discard its large induction hypothesis before simplifying (for example, `qpat_x_assum \`!s'' vs t. _\` kall_tac`). Keep it on success paths.
