@@ -48,6 +48,8 @@ Ancestors
   gasOutcomeInitialDomainMods[qualified] exprSimAbiDecodeCompose[qualified]
   bodyAppendStorageLinkedSource bodyAppendMainSource bodyFullTargetDefs[qualified] internalReturnMemoryMem[qualified] bodyAppendToplevelWordEntry[qualified] bodySliceCodeSourceMods[qualified]
 
+Libs bodyArrayRecheckLib
+
 val _ = Parse.hide "body";
 
 Theorem append_staged_store_path[local]:
@@ -10028,42 +10030,12 @@ QED
 Finalise append_reference_recheck_head
 
 Resume body_append_nested_frag_full[linked_recheck_head]:
-  qx_genl_tac [`pre`,`pv`,`sel`,`rest`,`tag`] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `sites = src` by
-    (qpat_assum `pre ++ [_] ++ rest = sites` mp_tac >>
-     Cases_on `overlap` >> simp[NoAsms,Abbr `sites`,listTheory.APPEND_eq_NIL]) >>
-  `pre ++ (pv,sel)::rest = src` by
-    (qpat_assum `pre ++ [_] ++ rest = sites` mp_tac >>
-     simp[listTheory.APPEND_ASSOC]) >>
-  `C sm rhs_state Gr trhs u (pv,sel) tag /\ site_decl (pv,sel) tag` by
-    fs[Abbr `guard_rel`] >>
-  pop_assum (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`C` |-> `C`, `site_decl` |-> `site_decl`, `bt` |-> `t`,
-    `st` |-> `gas_target`, `target_place` |-> `PlaceR p`, `src` |-> `src`,
-    `mid` |-> `mid`, `mods` |-> `cenv.ce_modules`, `env` |-> `env`,
-    `ctx` |-> `ctx`, `func` |-> `func`, `st0` |-> `st0`, `H` |-> `H`,
-    `DF` |-> `DF`, `lo` |-> `lo`, `d` |-> `d`, `pre` |-> `pre`,
-    `rest` |-> `rest`, `pv` |-> `pv`, `sel` |-> `sel`, `tag` |-> `tag`]
-    append_reference_recheck_head) >>
-  qpat_assum `sites = src` (fn th => PURE_REWRITE_TAC[th]) >>
+  bodyArrayRecheckLib.prepare_head append_reference_recheck_head >>
   simp[Abbr `site_decl`]
 QED
 
 Resume body_append_nested_frag_full[linked_recheck_source]:
-  `!tail. recheck_target_indices cx sites (rhs_state with gas_obs := tail) =
-     (FST (recheck_target_indices cx sites rhs_state),rhs_state with gas_obs := tail)` by
-    (irule append_recheck_list_gas >> qx_genl_tac [`pv`,`sel`] >> strip_tac >>
-     drule_all_then (qx_choose_then `tag` (mp_tac o cj 2)) listTheory.LIST_REL_MEM_IMP >>
-     simp[NoAsms,Abbr `guard_rel`] >>
-     disch_then (CONJUNCTS_THEN2 mp_tac kall_tac) >>
-     qpat_assum `(\sb ee G tn t site tag. _) = C`
-       (fn th => PURE_REWRITE_TAC[GSYM th]) >> BETA_TAC >>
-     POP_ASSUM_LIST kall_tac >>
-     Cases_on `tag`
-     >- (simp[NoAsms] >> strip_tac >> simp[append_recheck_index_gas]) >>
-     qmatch_goalsub_rename_tac `SOME (triple:operand # operand # data_location)` >>
-     PairCases_on `triple` >> simp[NoAsms] >> strip_tac >> simp[append_recheck_index_gas]) >>
+  bodyArrayRecheckLib.recheck_source append_recheck_list_gas append_recheck_index_gas >>
   suspend "linked_recheck_result"
 QED
 

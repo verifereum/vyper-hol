@@ -37,7 +37,7 @@ Ancestors
   gasOutcomeFullPostMods
   exprLowering exprSimHypsDefs compileEnv vyperAST vyperTypeSystem finite_map
 Libs
-  monadsyntax
+  monadsyntax bodyArrayRecheckLib
 
 Triviality extend_compiled_suffix_open:
   compile_extend_array cenv dst loc elem cap src_ty vv sa = ((),sb) /\
@@ -791,25 +791,7 @@ Resume body_extend_case_full[recheck]:
 QED
 
 Resume body_extend_case_full[recheck_head]:
-  qx_genl_tac [`pre`,`pv`,`sel`,`rest`,`tag`] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `sites = src` by
-    (qpat_assum `pre ++ [_] ++ rest = sites` mp_tac >>
-     Cases_on `overlap` >> simp[NoAsms,Abbr `sites`,listTheory.APPEND_eq_NIL]) >>
-  `pre ++ (pv,sel)::rest = src` by
-    (qpat_assum `pre ++ [_] ++ rest = sites` mp_tac >>
-     simp[listTheory.APPEND_ASSOC]) >>
-  `C sm rhs_state Gr trhs u (pv,sel) tag /\ site_decl (pv,sel) tag` by
-    fs[Abbr `guard_rel`] >>
-  pop_assum (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`C` |-> `C`, `site_decl` |-> `site_decl`, `bt` |-> `t`,
-    `st` |-> `gas_target`, `target_place` |-> `PlaceR p`, `src` |-> `src`,
-    `mid` |-> `mid`, `mods` |-> `cenv.ce_modules`, `env` |-> `env`,
-    `ctx` |-> `ctx`, `func` |-> `func`, `st0` |-> `st0`, `H` |-> `H`,
-    `DF` |-> `DF`, `lo` |-> `lo`, `d` |-> `d`, `pre` |-> `pre`,
-    `rest` |-> `rest`, `pv` |-> `pv`, `sel` |-> `sel`, `tag` |-> `tag`]
-    append_reference_recheck_head) >>
-  qpat_assum `sites = src` (fn th => PURE_REWRITE_TAC[th]) >>
+  bodyArrayRecheckLib.prepare_head append_reference_recheck_head >>
   impl_tac
   >- (rpt conj_tac >>
       TRY (first_assum ACCEPT_TAC) >> simp[NoAsms,Abbr `site_decl`]) >>
@@ -817,19 +799,7 @@ Resume body_extend_case_full[recheck_head]:
 QED
 
 Resume body_extend_case_full[recheck_source]:
-  `!tail. recheck_target_indices cx sites (rhs_state with gas_obs := tail) =
-     (FST (recheck_target_indices cx sites rhs_state),rhs_state with gas_obs := tail)` by
-    (irule append_recheck_list_gas >> qx_genl_tac [`pv`,`sel`] >> strip_tac >>
-     drule_all_then (qx_choose_then `tag` (mp_tac o cj 2)) listTheory.LIST_REL_MEM_IMP >>
-     simp[NoAsms,Abbr `guard_rel`] >>
-     disch_then (CONJUNCTS_THEN2 mp_tac kall_tac) >>
-     qpat_assum `(\sb ee G tn t site tag. _) = C`
-       (fn th => PURE_REWRITE_TAC[GSYM th]) >> BETA_TAC >>
-     POP_ASSUM_LIST kall_tac >>
-     Cases_on `tag`
-     >- (simp[NoAsms] >> strip_tac >> simp[append_recheck_index_gas]) >>
-     qmatch_goalsub_rename_tac `SOME (triple:operand # operand # data_location)` >>
-     PairCases_on `triple` >> simp[NoAsms] >> strip_tac >> simp[append_recheck_index_gas]) >>
+  bodyArrayRecheckLib.recheck_source append_recheck_list_gas append_recheck_index_gas >>
   suspend "recheck_result"
 QED
 
