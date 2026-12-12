@@ -10,6 +10,8 @@ Theorem inl_reach_prefix_memory:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\ inl_reach_guarded vs C' t /\
+  inliner_headroom_at C s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   inl_reach_live_clone_ledger vs C C' lo D site s t w L A snap /\
   (~in_revert_forward s.rc_fn s.rc_state \/ ~rfp_cut_safe_at s.rc_fn s.rc_state) /\
   MEM t.rc_inst.inst_opcode
@@ -20,6 +22,8 @@ Theorem inl_reach_prefix_memory:
   inl_reach_prefix vs C C' lo D site (inl_reach_scalar_advance t ti raw)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+     s.rc_fn s.rc_inst s.rc_state` by fs[inl_reach_aligned_def] >>
   drule_all inl_reach_aligned_memory_shape >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `MEM s.rc_inst.inst_opcode
     [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;
