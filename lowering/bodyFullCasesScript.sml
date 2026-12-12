@@ -690,7 +690,7 @@ Proof
       qspecl_then [`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,
          `mods`,`exps`,`caller_src`,`caller_tops`,`src_id_opt`,`callee_tops`,`vis`,`cenv`,`cx`,
          `env`,`ty`,`v16`,`fn`,`es`,`v17`,`st`,`mut`,`nr`,`args`,`ret`,
-         `ss`,`rr`,`dflts`] mp_tac th >>
+         `ss`,`rr`,`dflts`,`abstract`] mp_tac th >>
       impl_tac >- (asm_simp_tac (srw_ss()) [] >> rpt strip_tac >> res_tac) >>
       disch_then ACCEPT_TAC
   in
