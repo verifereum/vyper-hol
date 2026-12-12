@@ -6,7 +6,18 @@ Ancestors
   vyperTypeContract vyperTypeContractStaticMaps whitelistLinkedTypeSupport
   alist list pair option
 
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in supported_program_def
+Theorem linked_main_program_from_body_support:
+  ALOOKUP (mods : (num option # toplevel list) list) NONE = SOME tops /\
+  supported_module_headers tops /\
+  supported_declaration_headers tops /\
+  EVERY (supported_pure_expr tops) (public_constant_getter_bases tops) /\
+  (!vis mut nr rr name args dflts ret ss.
+     MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
+     supported_declaration_body (main_module mods)
+       (FunctionDecl vis mut nr rr name args dflts ret ss) /\
+     (deploy ==> supported_deploy_declaration (main_module mods)
+       (FunctionDecl vis mut nr rr name args dflts ret ss))) ==>
+  supported_program tops /\ (deploy ==> supported_program_deploy tops)
 Proof
   simp[supported_module_headers_def, supported_program_def,
        supported_program_deploy_def, main_module_def] >> strip_tac >>
@@ -17,21 +28,6 @@ Proof
   strip_tac >> gen_tac >> Cases_on `e` >> simp[supported_deploy_declaration_def] >>
   strip_tac >> first_x_assum (drule_then mp_tac) >>
   simp[supported_deploy_declaration_def]
-QED
-*)
-Theorem linked_main_program_from_body_support:
-  ALOOKUP (mods : (num option # toplevel list) list) NONE = SOME tops /\
-  supported_module_headers tops /\
-  supported_declaration_headers tops /\
-  (!vis mut nr rr name args dflts ret ss.
-     MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
-     supported_declaration_body (main_module mods)
-       (FunctionDecl vis mut nr rr name args dflts ret ss) /\
-     (deploy ==> supported_deploy_declaration (main_module mods)
-       (FunctionDecl vis mut nr rr name args dflts ret ss))) ==>
-  supported_program tops /\ (deploy ==> supported_program_deploy tops)
-Proof
-  cheat
 QED
 
 (* Even when bodies are checked against the main module, the argument
