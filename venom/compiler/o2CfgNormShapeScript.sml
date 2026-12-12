@@ -3,7 +3,8 @@ Ancestors
   o2DataLayout o2DataLayoutProofs o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
   cfgNormSupplyProofs cfgNormSupplyScan cfgNormDjump cfgTransform irSupply
   venomCompilerTypes venomCompilerWf venomInst venomWf venomExecProofs
-  unitShapeDefs o1PartialSchedule list string pred_set
+  unitShapeDefs o1PartialSchedule venomFnInstsProofs venomState list rich_list string pred_set
+  venomFnScheduleRunnerProps
 
 Overload djmp_preds[local] = ``\fn l.
   set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l)))``
@@ -427,5 +428,96 @@ Proof
     by metis_tac[MEM_EL] >>
   `?j. j < LENGTH ctx.ctx_functions /\ MEM y (fn_labels (EL j unit.cu_context.ctx_functions))`
     by metis_tac[MEM_EL] >>
+  metis_tac[]
+QED
+
+Theorem mem_terminator_last[local]:
+  bb_well_formed bb /\ MEM inst bb.bb_instructions /\ is_terminator inst.inst_opcode ==>
+  LAST bb.bb_instructions = inst
+Proof
+  simp[bb_well_formed_def] >> strip_tac >>
+  `?i. i < LENGTH bb.bb_instructions /\ inst = EL i bb.bb_instructions` by
+    metis_tac[MEM_EL] >>
+  `i = PRE (LENGTH bb.bb_instructions)` by metis_tac[] >>
+  fs[LAST_EL]
+QED
+
+Theorem last_label_successor[local]:
+  bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode ==>
+  (MEM l (bb_succs bb) <=> MEM (Label l) (LAST bb.bb_instructions).inst_operands)
+Proof
+  Cases_on `bb.bb_instructions` >> simp[bb_succs_def, get_successors_def, MEM_MAP, MEM_FILTER] >>
+  `!op. IS_SOME (get_label op) /\ THE (get_label op) = l <=> op = Label l` by
+    (Cases >> simp[get_label_def]) >>
+  simp[PULL_EXISTS] >> metis_tac[]
+QED
+
+Theorem fn_terminator_value_labels[local]:
+  wf_function fn /\ MEM inst (fn_insts fn) /\ is_terminator inst.inst_opcode /\
+  MEM (Label l) inst.inst_operands ==> MEM l (fn_labels fn)
+Proof
+  strip_tac >> drule fn_insts_mem_block >> strip_tac >>
+  fs[wf_function_def, fn_succs_closed_def] >>
+  `bb_well_formed bb` by simp[] >>
+  drule_all mem_terminator_last >> strip_tac >>
+  `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
+  metis_tac[last_label_successor]
+QED
+
+Theorem unit_djmp_selector_nonlabel:
+  unit_data_refs_ok unit /\ EVERY wf_function unit.cu_context.ctx_functions /\
+  MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = DJMP /\ inst.inst_operands = Label l :: rest ==> F
+Proof
+  strip_tac >>
+  `wf_function fn` by fs[EVERY_MEM] >>
+  `MEM l (fn_labels fn)` by
+    (irule fn_terminator_value_labels >> simp[] >> qexists_tac `inst` >> simp[is_terminator_def]) >>
+  `MEM l (unit_label_namespace unit)` by
+    (simp[unit_label_namespace_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  fs[unit_data_refs_ok_def] >>
+  qpat_x_assum `!fn inst l. _` (qspecl_then [`fn`,`inst`,`l`] mp_tac) >>
+  simp[inst_value_operands_def] >> metis_tac[]
+QED
+
+Theorem ctx_djmp_listed_predecessors:
+  EVERY wf_function ctx.ctx_functions /\
+  (!fn i a rest. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) /\
+    i.inst_opcode = DJMP ==> i.inst_operands <> Label a :: rest) ==>
+  (ctx_djmp_listed ctx l <=> ?fn a. MEM fn ctx.ctx_functions /\ a IN djmp_preds fn l)
+Proof
+  strip_tac >> simp[ctx_djmp_listed_def] >> eq_tac
+  >- (strip_tac >> drule fn_insts_mem_block >> strip_tac >>
+      `bb_well_formed bb` by metis_tac[EVERY_MEM, wf_function_def] >>
+      `LAST bb.bb_instructions = inst` by metis_tac[mem_terminator_last, is_terminator_def] >>
+      `bb_ends_in_djmp bb` by fs[bb_ends_in_djmp_def, bb_well_formed_def] >>
+      `MEM l (bb_succs bb)` by
+        (fs[bb_ends_in_djmp_def] >> simp[last_label_successor, is_terminator_def]) >>
+      qexistsl [`fn`,`bb.bb_label`] >>
+      simp[MEM_MAP, MEM_FILTER, block_preds_def] >> metis_tac[]) >>
+  simp[MEM_MAP, MEM_FILTER, block_preds_def, PULL_EXISTS] >>
+  rpt strip_tac >> fs[bb_ends_in_djmp_def] >>
+  qabbrev_tac `i = LAST bb.bb_instructions` >>
+  `MEM i (fn_insts fn)` by metis_tac[MEM_fn_insts, rich_listTheory.LAST_MEM] >>
+  `MEM (Label l) i.inst_operands` by
+    (qpat_x_assum `MEM l (bb_succs bb)` mp_tac >>
+     simp[last_label_successor, is_terminator_def]) >>
+  Cases_on `i.inst_operands` >> gvs[] >>
+  qexistsl [`fn`,`i`,`h`,`t`] >> simp[] >> metis_tac[]
+QED
+
+Theorem cfg_norm_stage_step_data_labels:
+  cfg_norm_stage_step unit relss ctx /\ unit_labels_wf unit /\
+  EVERY wf_function unit.cu_context.ctx_functions ==>
+  unit_labels_wf (apply_unit_data_relabels (FLAT relss) (unit with cu_context := ctx))
+Proof
+  strip_tac >> drule_all cfg_norm_stage_step_relabel_inj >> strip_tac >>
+  `unit_data_label_refs (unit with cu_context := ctx) = unit_data_label_refs unit` by
+    simp[unit_data_label_refs_def] >>
+  `ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions))` by fs[cfg_norm_stage_step_def] >>
+  fs[unit_labels_wf_def, unit_label_namespace_def, INJ_DEF, unit_data_labels_consistent_def,
+     EVERY_MEM, Excl "MEM_unit_data_label_refs"] >>
+  simp[apply_unit_data_relabels_refs, MEM_MAP, EVERY_MEM, PULL_EXISTS,
+       apply_unit_data_relabels_context, Excl "MEM_unit_data_label_refs"] >>
   metis_tac[]
 QED
