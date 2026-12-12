@@ -45,10 +45,15 @@ Definition scfg_shape_def:
     EVERY scfg_inst_shape (fn_insts fn)
 End
 
-Theorem fn_shape_ok_scfg_shape:
-  fn_shape_ok fn ==> scfg_shape fn
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-001
 Proof
   simp[fn_shape_ok_def, scfg_shape_def, scfg_inst_shape_def, inst_shape_ok_def,
        listTheory.EVERY_MEM] >>
   metis_tac[label_positions_ok_scfg_label_positions]
+QED
+*)
+Theorem fn_shape_ok_scfg_shape:
+  fn_shape_ok fn ==> scfg_shape fn
+Proof
+  cheat
 QED

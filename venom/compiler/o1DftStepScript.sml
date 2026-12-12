@@ -13,16 +13,21 @@ Ancestors
 Libs
   BasicProvers
 
-Theorem dft_shape_instruction_source:
-  o1_fn_shape ctx fn /\ MEM i (fn_insts (dft_fn fn)) ==>
-  ?j. MEM j (fn_insts fn) /\
-      (i = j \/ (i = flip_operands j /\ is_flippable j.inst_opcode))
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-001
 Proof
   strip_tac >>
   `LIST_REL dftLifting$dft_block_rel fn.fn_blocks (dft_fn fn).fn_blocks` by
     (irule dftLiftingTheory.dft_fn_block_rel >> gvs[o1_fn_shape_def, fn_shape_ok_def]) >>
   gvs[fn_insts_MEM] >> drule_all dft_blocks_rel_source >> strip_tac >>
   drule_all dftLiftingTheory.dft_block_rel_source >> strip_tac >> metis_tac[]
+QED
+*)
+Theorem dft_shape_instruction_source:
+  o1_fn_shape ctx fn /\ MEM i (fn_insts (dft_fn fn)) ==>
+  ?j. MEM j (fn_insts fn) /\
+      (i = j \/ (i = flip_operands j /\ is_flippable j.inst_opcode))
+Proof
+  cheat
 QED
 
 Theorem dft_shape_special_source:

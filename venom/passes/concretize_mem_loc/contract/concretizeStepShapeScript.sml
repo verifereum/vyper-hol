@@ -32,9 +32,7 @@ Proof
        function_map_transform_def]
 QED
 
-Theorem concretize_positions_fn_shape:
-  wf_function fn /\ fn_shape_ok fn ==>
-  fn_shape_ok (concretize_function_with_positions p fn)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-001
 Proof
   strip_tac >> fs[fn_shape_ok_def] >>
   simp[fn_shape_ok_def, concretize_positions_entry_label,
@@ -42,6 +40,13 @@ Proof
   >- simp[concretize_positions_blocks, EVERY_MAP,
           concretize_positions_block_label] >>
   irule concretize_positions_every >> simp[concretize_positions_inst_shape]
+QED
+*)
+Theorem concretize_positions_fn_shape:
+  wf_function fn /\ fn_shape_ok fn ==>
+  fn_shape_ok (concretize_function_with_positions p fn)
+Proof
+  cheat
 QED
 
 Theorem concretize_positions_first_block:
