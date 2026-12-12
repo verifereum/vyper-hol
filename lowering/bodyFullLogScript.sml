@@ -222,7 +222,13 @@ Definition log_saved_row_def:
         ptr_buf_ok cenv e (vv_operand saved) G s)
 End
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem log_saved_row_advance[local]:
+  log_saved_row cenv cx st0 es sa front s G tn (sv,ty) v /\
+  log_topic_state ctx func cenv cx st0 es DF lo d front s G tn a u Gu tu /\
+  (?H. valid_horizon cx st0 H es.storage_trace) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s) /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\ local_ptrs_reserved cenv front ==>
+  log_saved_row cenv cx st0 es sa a u Gu tu (sv,ty) v
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `log_saved_row _ _ _ _ _ _ _ _ _ _ _`
@@ -232,6 +238,8 @@ Proof
     (strip_assume_tac o REWRITE_RULE [log_topic_state_def]) >>
   `!x. vv_operand sv = Var x ==> not_fresh_at front x` by
     metis_tac[extcall_saved_operand_not_fresh, not_fresh_at_mono] >>
+  `!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at front x` by
+    metis_tac[extcall_saved_refs_not_fresh, not_fresh_at_mono] >>
   `(vv_location sv = SOME LocMemory ==> ~is_word_type ty) /\
    (!tag p. sv = LocatedValue tag p ==> tag = ty)` by
     (qpat_assum `(?tag op0. sv = StackValue tag op0) \/ _` mp_tac >>
@@ -249,19 +257,29 @@ Proof
   qexistsl_tac [`e`,`si`,`sm`,`ss`,`vv`,`raw`,`copy`,`tv`] >>
   asm_rewrite_tac[] >> metis_tac[LESS_EQ_TRANS]
 QED
-*)
-Theorem log_saved_row_advance[local]:
+
+Theorem compile_log_one_saved_topic[local]:
   log_saved_row cenv cx st0 es sa front s G tn (sv,ty) v /\
+  supported_event_leaf_type ty /\ encode_event_topic ty v = SOME topic /\
   log_topic_state ctx func cenv cx st0 es DF lo d front s G tn a u Gu tu /\
   (?H. valid_horizon cx st0 H es.storage_trace) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s) /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\ local_ptrs_reserved cenv front ==>
-  log_saved_row cenv cx st0 es sa a u Gu tu (sv,ty) v
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
+  storage_trace_domain cx st0 es.storage_trace /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  local_ptrs_reserved cenv front /\ sa.cs_next_id <= front.cs_next_id /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at front x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at front x) /\
+  ~u.vs_halted /\ fn_inst_ids_distinct func /\ fn_has_code a b func /\
+  compile_log_saved_topics cenv [(sv,is_bytestring_type ty)] a = ([op],b) ==>
+  ?t Gf tf.
+    log_topic_state ctx func cenv cx st0 es DF lo d front s G tn b t Gf tf /\ ~t.vs_halted /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK t,Gf,tf)) /\
+    safe_operand b op /\ eval_operand op t = SOME topic /\ op_taint tf op = {} /\
+    (!x. not_fresh_at a x ==>
+      lookup_var x t = lookup_var x u /\ FLOOKUP Gf x = FLOOKUP Gu x /\
+      op_taint tf (Var x) = op_taint tu (Var x))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `log_saved_row _ _ _ _ _ _ _ _ _ _ _`
@@ -301,6 +319,14 @@ Proof
   qpat_assum `?H. valid_horizon cx st0 H es.storage_trace`
     (qx_choose_then `hz` assume_tac) >>
   `stmt_state_rel hz ctx func cenv cx es s` by metis_tac[] >>
+  `z.vs_labels = u.vs_labels /\ t.vs_labels = z.vs_labels` by
+    (conj_tac
+     >- (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK z,Gz,tz)`
+           (qspec_then `DF hz` (ACCEPT_TAC o MATCH_MP
+             gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tz) [] (OK t,Gf,tf)`
+       (qspec_then `DF hz` (ACCEPT_TAC o MATCH_MP
+         gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
   `log_topic_state ctx func cenv cx st0 es DF lo d front s G tn m z Gz tz` by
     (mp_tac (Q.INST [`ce` |-> `cenv`,`H` |-> `hz`,`b` |-> `m`,
         `v` |-> `z`,`Gv` |-> `Gz`,`tv` |-> `tz`]
@@ -316,32 +342,6 @@ Proof
   qexistsl_tac [`t`,`Gf`,`tf`] >> asm_rewrite_tac[] >> conj_tac
   >- (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gz`,`z`,`tz`] >> simp[]) >>
   fs[ci_mono_def] >> metis_tac[not_fresh_at_mono]
-QED
-*)
-Theorem compile_log_one_saved_topic[local]:
-  log_saved_row cenv cx st0 es sa front s G tn (sv,ty) v /\
-  supported_event_leaf_type ty /\ encode_event_topic ty v = SOME topic /\
-  log_topic_state ctx func cenv cx st0 es DF lo d front s G tn a u Gu tu /\
-  (?H. valid_horizon cx st0 H es.storage_trace) /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s) /\
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
-  storage_trace_domain cx st0 es.storage_trace /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-  local_ptrs_reserved cenv front /\ sa.cs_next_id <= front.cs_next_id /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at front x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at front x) /\
-  ~u.vs_halted /\ fn_inst_ids_distinct func /\ fn_has_code a b func /\
-  compile_log_saved_topics cenv [(sv,is_bytestring_type ty)] a = ([op],b) ==>
-  ?t Gf tf.
-    log_topic_state ctx func cenv cx st0 es DF lo d front s G tn b t Gf tf /\ ~t.vs_halted /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK t,Gf,tf)) /\
-    safe_operand b op /\ eval_operand op t = SOME topic /\ op_taint tf op = {} /\
-    (!x. not_fresh_at a x ==>
-      lookup_var x t = lookup_var x u /\ FLOOKUP Gf x = FLOOKUP Gu x /\
-      op_taint tf (Var x) = op_taint tu (Var x))
-Proof
-  cheat
 QED
 
 Theorem log_saved_data_layout[local]:
