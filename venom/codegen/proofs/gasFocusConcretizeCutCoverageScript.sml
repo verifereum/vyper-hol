@@ -1164,7 +1164,22 @@ Finalise focus_concretize_cut_coverage_ptr_safe
 
 (* Read/write ranges at the paired endpoint: unchanged scalars stay in
    their original region, and relocated ranges stay within their slot. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_cut_paired_range_bound[local]:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
+  opaque_use_ok fn /\ label_positions_ok inst /\
+  ptr_ledger_erases (dyn_floor C vs) births TG G /\ FDOM G SUBSET fn_pv P fn /\
+  ptr_mixed_vars births positions TG tn fn ft src tgt /\
+  src.vs_labels = tgt.vs_labels /\ taint_ok fn tn inst src /\
+  access_ok lo G fn inst src /\ ~in_revert_forward fn src /\
+  lo <= eom /\
+  (!aid pa sz. FLOOKUP positions (Allocation aid) = SOME (pa,sz) ==>
+     pa + sz < dimword (:256) /\ pa + sz <= eom) /\
+  w2n tgt.vs_initial_fmp <= dyn_floor C vs ==>
+  !off len.
+    MEM (off,len) (source_memory_read_ranges inst tgt ++
+                    source_memory_write_ranges inst tgt) ==>
+    len = 0 \/ off + len <= eom \/
+    w2n tgt.vs_initial_fmp <= off
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >> strip_tac >>
   Cases_on `len = 0` >- simp[] >>
@@ -1197,38 +1212,8 @@ Proof
       pa + sz < dimword (:256)` by metis_tac[] >>
   drule_all ptr_cut_range_geometry >> strip_tac
   >- (qpat_x_assum `x = y` SUBST_ALL_TAC >> simp[] >> decide_tac)
-  >- (qpat_x_assum `x = y` SUBST_ALL_TAC >>
-      `inst_mem_below_frontiers inst src` by
-        (fs[raw_mem_ok_def, inst_mem_ok_in_fn_def, in_revert_forward_def] >> metis_tac[]) >>
-      `MEM (w2n y,len) (inst_mem_ranges inst src)` by
-        (simp[inst_mem_ranges_def, MEM_APPEND] >> metis_tac[]) >>
-      qpat_x_assum `inst_mem_below_frontiers _ _` mp_tac >>
-      rewrite_tac[inst_mem_below_frontiers_def, EVERY_MEM] >>
-      disch_then (qspec_then `(w2n y,len)` mp_tac) >>
-      gvs[inst_mem_ranges_def]) >>
+  >- (qpat_x_assum `x = y` SUBST_ALL_TAC >> simp[] >> decide_tac) >>
   `pa + sz <= eom` by metis_tac[] >> gvs[] >> decide_tac
-QED
-*)
-Theorem ptr_cut_paired_range_bound[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  opaque_use_ok fn /\ label_positions_ok inst /\
-  ptr_ledger_erases (dyn_floor C vs) births TG G /\ FDOM G SUBSET fn_pv P fn /\
-  ptr_mixed_vars births positions TG tn fn ft src tgt /\
-  src.vs_labels = tgt.vs_labels /\ taint_ok fn tn inst src /\
-  access_ok lo G fn inst src /\ ~in_revert_forward fn src /\
-  lo <= eom /\
-  (!aid pa sz. FLOOKUP positions (Allocation aid) = SOME (pa,sz) ==>
-     pa + sz < dimword (:256) /\ pa + sz <= eom) /\
-  src.vs_initial_fmp = tgt.vs_initial_fmp /\ src.vs_fmp = tgt.vs_fmp /\
-  raw_mem_ok C fn inst src /\
-  src.vs_alloca_next + 32 * ctx_dload_count C <= dyn_floor C vs ==>
-  !off len.
-    MEM (off,len) (source_memory_read_ranges inst tgt ++
-                    source_memory_write_ranges inst tgt) ==>
-    len = 0 \/ off + len <= eom \/
-    (w2n tgt.vs_initial_fmp <= off /\ off + len <= w2n tgt.vs_fmp)
-Proof
-  cheat
 QED
 
 Theorem ptr_cut_paired_static_mem_cut_headroom[local]:
@@ -1246,6 +1231,9 @@ Theorem ptr_cut_paired_static_mem_cut_headroom[local]:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   gas_cut n vs at.po_state ==>
   static_mem_ok eom C' at.po_fn at.po_inst at.po_state
 Proof
@@ -1258,16 +1246,9 @@ Proof
   `raw_mem_ok C a.po_fn a.po_inst a.po_state` by metis_tac[] >>
   Q.SUBGOAL_THEN `?Q. EVERY (fn_ptr_ok Q) C.ctx_functions` assume_tac
   >- (qexists `P` >> simp[]) >>
-  `a.po_inst.inst_opcode = DALLOCA ==> taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (strip_tac >>
-     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-        vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-      ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
-       (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-        simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-             decodeAbortDefsTheory.operand_only_opcode_def]) >>
-     qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
-       (drule_all_then strip_assume_tac) >> simp[]) >>
+  qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+    (drule_all_then strip_assume_tac) >>
+  `a.po_inst.inst_opcode = DALLOCA ==> taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by simp[] >>
   drule_all ptr_focus_paired_static_fields >> strip_tac >>
   simp[static_mem_ok_def] >>
   Cases_on `in_revert_forward a.po_fn a.po_state`
@@ -1283,7 +1264,6 @@ Proof
   suspend "kept_range"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_cut_paired_static_mem_cut_headroom[kept_range]:
   `at.po_inst = a.po_inst` by metis_tac[concretize_positions_unchanged] >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -1315,19 +1295,12 @@ Resume ptr_cut_paired_static_mem_cut_headroom[kept_range]:
      metis_tac[]) >>
   drule_all ptr_source_ownership_erases_upto >> strip_tac >>
   `lo <= eom` by (drule_all ptr_stage_fixed_region_bound >> simp[]) >>
-  `a.po_state.vs_alloca_next + 32 * ctx_dload_count C <= dyn_floor C vs` by
-    (`dload_headroom_ok C a.po_fn a.po_inst a.po_state` by
-       (qpat_x_assum `mem_inv _ C vs` mp_tac >>
-        rewrite_tac[mem_inv_raw_reachable] >>
-        disch_then (mp_tac o CONJUNCT2) >>
-        disch_then (qspecl_then [`a.po_fn`, `a.po_inst`, `a.po_state`] mp_tac) >>
-        simp[]) >>
-     drule ctxLookupAgreeTheory.raw_reachable_initial_fmp >>
-     disch_then (fn initial_fmp =>
-       qpat_x_assum `dload_headroom_ok C _ _ _`
-         (mp_tac o REWRITE_RULE [lowerDloadDefsTheory.dload_headroom_ok_def,
-           GSYM ctx_has_dalloca_def, initial_fmp])) >>
-     Cases_on `ctx_has_dalloca C` >> simp[dyn_floor_def] >> decide_tac) >>
+  `w2n at.po_state.vs_initial_fmp <= dyn_floor C vs` by
+    (drule ctxLookupAgreeTheory.raw_reachable_initial_fmp >>
+     disch_then (fn initial =>
+       qpat_assum `a.po_state.vs_initial_fmp = at.po_state.vs_initial_fmp`
+         (fn paired => rewrite_tac[GSYM paired, initial, dyn_floor_def])) >>
+     Cases_on `ctx_has_dalloca C` >> simp[w2n_lt, arithmeticTheory.LESS_IMP_LESS_OR_EQ]) >>
   `!aid pa sz. FLOOKUP positions (Allocation aid) = SOME (pa,sz) ==>
      pa + sz < dimword (:256) /\ pa + sz <= eom` by
     (rpt strip_tac >>
@@ -1337,13 +1310,9 @@ Resume ptr_cut_paired_static_mem_cut_headroom[kept_range]:
     metis_tac[concretize_positions_unchanged] >>
   qpat_assum `concretize_inst_with_positions _ a.po_inst = a.po_inst`
     (pure_once_rewrite_tac o single) >>
-  rewrite_tac[inst_mem_ranges_def, EVERY_MEM] >>
+  disj2_tac >> rewrite_tac[inst_mem_ranges_def, EVERY_MEM] >>
   Cases >> disch_tac >>
   drule_all ptr_cut_paired_range_bound >> simp[arithmeticTheory.ADD_COMM]
-QED
-*)
-Resume ptr_cut_paired_static_mem_cut_headroom[kept_range]:
-  cheat
 QED
 
 Finalise ptr_cut_paired_static_mem_cut_headroom[local]
@@ -1445,6 +1414,7 @@ Resume focus_concretize_cut_fields_cut_headroom[historical]:
      >- (disj1_tac >>
          Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
          >- suspend "decode_mem" >>
+         drule_all ptr_paired_endpoint_while >> strip_tac >>
          drule_all ptr_cut_paired_static_mem_cut_headroom >> simp[]) >>
      disj2_tac >> metis_tac[]) >>
   `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state ==>
