@@ -41,7 +41,7 @@ QED
 Theorem copy_intcall_read_cast[local]:
   get_module_code cx src = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,params,dflts,ret,bd) /\
-  (do r <- eval_expr cx (Call ty (IntCall (src,fn)) args drv);
+  (do r <- eval_expr cx (Call ty (IntCall abstract (src,fn)) args drv);
       read_result cx r od) es = (INL v,es') ==>
   ?rtv. evaluate_type (get_tenv cx) ret = SOME rtv /\ value_has_type rtv v
 Proof
@@ -65,7 +65,7 @@ Theorem copy_intcall_read_lowered_mods:
   value_runtime_typed env (lowered_value_type ce (Call ty (IntCall fid) args drv)) v
 Proof
   strip_tac >> PairCases_on `fid` >>
-  rename1 `well_typed_expr env (Call _ (IntCall (src,fn)) _ _)` >>
+  rename1 `well_typed_expr env (Call _ (IntCall abstract (src,fn)) _ _)` >>
   `?sg. FLOOKUP env.fn_sigs (src,fn) = SOME sg` by
     fs[well_typed_expr_def] >>
   drule_all expr_sim_inv_mods_return_type >> strip_tac >>

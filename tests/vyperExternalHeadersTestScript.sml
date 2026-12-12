@@ -104,7 +104,7 @@ val () = both "constructor_view_guard" false
 val () = both "internal_fallback_name" false
   (subst [internal_h |-> header 4 ``"__default__"`` internal_h,
     external_k |-> ``FunctionDecl External Nonpayable F F "k" [] [] ^bytes10
-      [Return (SOME (Call ^bytes10 (IntCall (NONE,"__default__")) [] NONE))]``]
+      [Return (SOME (Call ^bytes10 (IntCall F (NONE,"__default__")) [] NONE))]``]
     base_dom1);
 (* Reserved names and visibilities (function.py: "Only constructors can be
    marked as `@deploy`", "Constructor must be marked as `@deploy`", "Default
@@ -197,7 +197,7 @@ val effectful_h = ``FunctionDecl Internal Nonpayable F F "h" [] [] ^uint256
    Return (SOME ^one)]``;
 val effectful_f = ``FunctionDecl External Nonpayable F F "f"
   [("a",^uint256)]
-  [Call ^uint256 (IntCall (NONE,"h")) [] NONE] NoneT [Pass]``;
+  [Call ^uint256 (IntCall F (NONE,"h")) [] NONE] NoneT [Pass]``;
 val () = both "effectful_internal_call_default" false
   (subst [external_f |-> effectful_f, internal_h |-> effectful_h,
           external_k |-> ``FunctionDecl External Pure F F "k" [] [] NoneT [Pass]``]

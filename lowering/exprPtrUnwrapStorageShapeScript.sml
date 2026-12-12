@@ -23,7 +23,7 @@ Proof
 QED
 
 Theorem compile_intcall_located_memory[local]:
-  compile_call cfn cenv ret ty (IntCall fid) args default sa = (LocatedValue t p,sb) ==>
+  compile_call cfn cenv ret ty (IntCall abstract fid) args default sa = (LocatedValue t p,sb) ==>
   p.ptr_location = LocMemory
 Proof
   simp[compile_call_def] >> rpt (pairarg_tac >> gvs[]) >>

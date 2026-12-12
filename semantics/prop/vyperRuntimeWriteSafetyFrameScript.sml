@@ -389,7 +389,7 @@ Proof
       gvs[vyperCreateTheory.create_operand_order_def, EVERY_MEM, MEM_APPEND] >>
       rw[] >> gvs[] >>
       metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP])
-  >~ [`eval_expr cx (Call _ (IntCall _) _ _)`]
+  >~ [`eval_expr cx (Call _ (IntCall _ _) _ _)`]
   >- (simp_tac bool_ss [Once evaluate_def] >>
       ntac 25 IMMS_INT_STEP >> rpt gen_tac >> strip_tac >>
       simp_tac bool_ss [LET_THM, FST, SND] >>

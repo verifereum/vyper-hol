@@ -153,7 +153,7 @@ QED
 
 Theorem well_typed_call_default_int_call:
   well_typed_expr env (Call ty target args (SOME d)) ==>
-  ?id. target = IntCall id
+  ?id abstract. target = IntCall abstract id
 Proof
   Cases_on `target` >> simp[well_typed_expr_def] >>
   rename1 `ExtCall _ _ sg _` >> PairCases_on `sg` >>
