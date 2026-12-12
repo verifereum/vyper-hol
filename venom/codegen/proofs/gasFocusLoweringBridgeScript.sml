@@ -99,7 +99,8 @@ Proof
      n <= LENGTH (gas_events_blocks fuel3 C3 fn3 s3) /\
      TAKE n (gas_events_blocks fuel3 C3 fn3 s3) = TAKE n (gas_events_blocks fuel2 C2 fn2 s3)` by
     (irule focus_layout_stage_prefix_events_static >>
-     rpt (goal_assum (drule_at Any)) >> metis_tac[]) >>
+     rpt (goal_assum (drule_at Any)) >>
+     fs[fmp_variant_room_def] >> metis_tac[]) >>
   `!entry src. C3.ctx_entry = SOME entry /\
        lookup_function entry C3.ctx_functions = SOME src ==>
        !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= eom` by
