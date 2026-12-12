@@ -12,7 +12,7 @@ Theorem checked_ordered_const_inputs_mods:
   (?ini last. constants_fold mods ini (constants_order mods) = SOME last /\
               (!s n. declared_constant mods s n ==>
                      FLOOKUP (get_source_immutables s ini) n = NONE)) /\
-  (!s ts vis e id ty slot.
+  (!s ts vis e gb id ty slot.
      MEM (s,ts) (constants_order mods) /\
      MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
      constant_expr mods e)
