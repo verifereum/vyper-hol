@@ -216,7 +216,7 @@ fun apply_linked_args kc out f P rewrites (goal as (_,target)) =
       Q.SPECL [`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,
         `mods`,`exps`,`caller_src`,`caller_tops`,`src`,`callee_tops`,`vis`,
         `cenv`,`cx`,`tenv`,`ty`,`ann`,`name`,`es`,`dflt`,`es0`,`mut`,`nr`,
-        `args`,`ret`,`ss`,`rr`,`dflts`] intcall_args_full
+        `args`,`ret`,`ss`,`rr`,`dflts`,`abstract`] intcall_args_full
     val binders = fst (strip_forall (rand (concl generic_call)))
     fun binder_type name =
       type_of (valOf (List.find (fn v => fst (dest_var v) = name) binders))
@@ -239,7 +239,7 @@ fun apply_linked_return return_rule sm shadow_sm =
     `cenv`,`cx`,`tenv`,`ty`,`ann`,`name`,`es`,`dflt`,`es0`,`st0`,`sa`,
     sm,`shadow_sa`,shadow_sm,`vv`,`s0`,`G0`,`tn0`,`mut`,`nr`,`args`,
     `ret`,`ss`,`rr`,`prev`,`penv`,`rtv`,`es1`,`t`,`G`,`tn`,`nrc`,`nrbs`,
-    `npvs`,`dflts`] return_rule) >>
+    `npvs`,`dflts`,`abstract`] return_rule) >>
   impl_tac >-
     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
      TRY (qexists_tac `H` >> first_assum ACCEPT_TAC >> NO_TAC) >>
