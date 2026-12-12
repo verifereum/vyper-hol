@@ -20,7 +20,10 @@ COMPILER = '''
 import json, sys, warnings
 import vyper
 from vyper.compiler.settings import Settings, OptimizationLevel
-assert vyper.__commit__ == "577d2534"
+expected_commit = sys.argv[1]
+actual_commit = vyper.__commit__.strip()
+if len(actual_commit) < 8 or not expected_commit.startswith(actual_commit):
+    raise RuntimeError(f"Vyper commit {actual_commit} does not match VYPER_PIN {expected_commit}")
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
     result = vyper.compile_code(sys.stdin.read(),
@@ -57,9 +60,9 @@ def execute(code, data=b""):
     return bytes(result.output)
 
 
-def compile_source(python, source):
+def compile_source(python: str, pin: str, source: str) -> tuple[bytes, ...]:
     compiled = json.loads(subprocess.check_output(
-        [python, "-c", COMPILER], input=source, text=True))
+        [python, "-c", COMPILER, pin], input=source, text=True))
     return tuple(bytes.fromhex(compiled[key].removeprefix("0x"))
                  for key in ("bytecode", "bytecode_runtime"))
 
@@ -68,6 +71,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vyper-python", required=True)
     args = parser.parse_args()
+    pin = (Path(__file__).resolve().parents[1] / "VYPER_PIN").read_text().strip()
     canonical = (1).to_bytes(32, "big") + b"a" + bytes(63)
     cases = [
         ("clean", "", "", [b""]),
@@ -78,7 +82,7 @@ def main():
     report = []
     for name, params, body, inputs in cases:
         source = SOURCE.format(params=params, body=body)
-        deploy, runtime = compile_source(args.vyper_python, source)
+        deploy, runtime = compile_source(args.vyper_python, pin, source)
         for constructor_args in inputs:
             installed = execute(deploy + constructor_args)
             assert installed[:len(runtime)] == runtime
@@ -96,7 +100,7 @@ def main():
     assert [row["canonical"] for row in report] == [True, True, True, True]
     assert report[2]["section_hex"] == report[3]["section_hex"]
     source = Path(__file__).with_name("immutables") / "sources/i09_immut_widen_bytes.vy"
-    deploy, runtime = compile_source(args.vyper_python, source.read_text())
+    deploy, runtime = compile_source(args.vyper_python, pin, source.read_text())
     for value in (b"", b"a", b"0123456789"):
         encoded = len(value).to_bytes(32, "big") + value.ljust(
             32 * ((len(value) + 31) // 32), b"\x00")
@@ -107,7 +111,7 @@ def main():
         report.append(dict(case="i09_immut_widen_bytes", value=value.decode(),
                            section_bytes=160, get=value.decode()))
     source = Path(__file__).with_name("immutables") / "sources/p23_imm_uint256.vy"
-    deploy, runtime = compile_source(args.vyper_python, source.read_text())
+    deploy, runtime = compile_source(args.vyper_python, pin, source.read_text())
     installed = execute(deploy)
     assert installed == runtime + (42).to_bytes(32, "big")
     assert execute(installed, keccak(text="get()")[:4]) == (42).to_bytes(32, "big")

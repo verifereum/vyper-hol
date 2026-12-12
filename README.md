@@ -199,11 +199,11 @@ original checks.
 
 The `checkpoint_source_state.json` and `checkpoint_message_calls.json` smoke
 fixtures were originally captured with the external `fuzzing` producer and
-py-evm `0.12.1b1` on Prague. The former uses pinned Vyper `577d2534`; its negative
-control changes only the final expected persistent-storage value. The latter
-uses the same snapshot/export adapter for real EVM message calls. Replay treats
-calls as messages inside the fixture transaction: no sender nonce increment,
-and empty calldata still executes a raw-deployed target's fallback.
+py-evm `0.12.1b1` on Prague. The former was captured with Vyper at `577d2534`.
+Its negative control changes only the final expected persistent-storage value.
+The latter uses the same snapshot/export adapter for real EVM message calls.
+Replay treats calls as messages inside the fixture transaction: no sender
+nonce increment, and empty calldata still executes a raw-deployed target's fallback.
 
 `checkpoint_raw_init_transient.json` captures initcode TSTORE, a second
 constructor reading it through a nested call, failed-constructor rollback, and
@@ -293,6 +293,13 @@ metadata enabled, and debugging disabled. `--codegen legacy` and
 `--optimize gas|codesize` select other compiler profiles. The driver verifies
 the checkout, imported compiler/test-module paths, and py-evm `0.12.1b1`;
 compiler rejection is not an execution comparison.
+
+`--pin-patches` compares against the compiler the oracles and proofs follow:
+`VYPER_PIN` with the `bytecode/patches` series, staged from the clean `--vyper`
+checkout into `<out>/vyper-patched` by `bytecode/python-o1-bytecode-fixtures
+--stage`. Each `case.json` records the staged tree's Git id as `patched_tree`.
+The reference refuses any other tree, and `--replay-case` restages the series and
+refuses a different tree.
 
 The local adapter enumerates all account/storage trie leaves and live journals,
 not sampled slots or getter results. It retains write preimages from an empty

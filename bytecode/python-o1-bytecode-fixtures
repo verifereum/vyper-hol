@@ -2,6 +2,7 @@
 # Generate/check an independent bytecode oracle using the pinned Python Vyper.
 # With --install DIR, only install the patched pinned Vyper, as DIR/venv;
 # with --stock as well, install the pinned Vyper without the patches.
+# With --stage DIR, only check out the patched pinned source, as DIR/vyper-src.
 set -eu
 
 mode=check
@@ -11,10 +12,11 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --check) mode=check ;;
     --update) mode=update ;;
-    --install)
+    --install|--stage)
+      option=$1
       shift
-      [ "$#" -gt 0 ] || { echo "--install requires a directory" >&2; exit 2; }
-      mode=install
+      [ "$#" -gt 0 ] || { echo "$option requires a directory" >&2; exit 2; }
+      mode=${option#--}
       install_dir=$1
       ;;
     --stock) stock=1 ;;
@@ -24,7 +26,7 @@ while [ "$#" -gt 0 ]; do
       vyper_repo=$1
       ;;
     *)
-      echo "usage: $0 [--check|--update|--install DIR [--stock]] --vyper-repo PATH" >&2
+      echo "usage: $0 [--check|--update|--install DIR [--stock]|--stage DIR] --vyper-repo PATH" >&2
       exit 2
       ;;
   esac
@@ -48,11 +50,13 @@ asm_opt_oracle=$script_dir/python-o1-asm-opt
 }
 vyper_repo=$(CDPATH= cd -- "$vyper_repo" && pwd)
 command -v git >/dev/null 2>&1 || { echo "git not found" >&2; exit 2; }
-command -v uv >/dev/null 2>&1 || { echo "uv not found" >&2; exit 2; }
-[ "$(uv --version)" = "uv 0.10.11" ] || {
-  echo "oracle generation requires uv 0.10.11" >&2
-  exit 2
-}
+if [ "$mode" != stage ]; then
+  command -v uv >/dev/null 2>&1 || { echo "uv not found" >&2; exit 2; }
+  [ "$(uv --version)" = "uv 0.10.11" ] || {
+    echo "oracle generation requires uv 0.10.11" >&2
+    exit 2
+  }
+fi
 
 actual=$(git -C "$vyper_repo" rev-parse HEAD)
 [ "$actual" = "$pin" ] || {
@@ -64,7 +68,7 @@ if [ -n "$(git -C "$vyper_repo" status --porcelain --untracked-files=all)" ]; th
   exit 1
 fi
 
-if [ "$mode" = install ]; then
+if [ "$mode" = install ] || [ "$mode" = stage ]; then
   mkdir "$install_dir"
   stage=$(CDPATH= cd -- "$install_dir" && pwd)
 else
@@ -76,9 +80,11 @@ venv=$stage/venv
 generated=$stage/generated
 constraints=$script_dir/python-o1-oracle-constraints.txt
 
-# Clone only committed objects, so ignored files and local environments in the
-# supplied checkout cannot enter the compiler package.
-git clone --quiet --no-checkout --no-local "$vyper_repo" "$staged_vyper"
+# Fetch only the pin's committed objects, so ignored files and local
+# environments in the supplied checkout cannot enter the compiler package. A
+# shallow fetch also works from a blobless clone, where `clone --no-local` fails.
+git init --quiet "$staged_vyper"
+git -C "$staged_vyper" fetch --quiet --depth 1 --no-tags "$vyper_repo" "$pin"
 git -c advice.detachedHead=false -C "$staged_vyper" checkout --quiet --detach "$pin"
 # Vyper's setup.py records `git rev-parse --short HEAD` as vyper.__commit__;
 # the oracle and witness checks expect eight characters, whatever the user's
@@ -93,6 +99,10 @@ git -C "$staged_vyper" config core.abbrev 8
     git -C "$staged_vyper" apply "$patch"
   done
 )
+if [ "$mode" = stage ]; then
+  echo "staged the patched pinned Vyper in $staged_vyper"
+  exit 0
+fi
 
 UV_PYTHON_INSTALL_DIR="$stage/python" \
   UV_CONSTRAINT="$constraints" UV_BUILD_CONSTRAINT="$constraints" \
