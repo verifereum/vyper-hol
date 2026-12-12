@@ -121,7 +121,7 @@ Proof
   gvs[] >> metis_tac[fix_inline_phis_retains_nonphi]
 QED
 
-Theorem inline_one_site_retains_dalloca[local]:
+Theorem inline_one_site_retains_dalloca:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
   MEM inst (fn_insts caller) /\ inst.inst_opcode = DALLOCA ==>
   MEM inst (fn_insts caller')
