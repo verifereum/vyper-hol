@@ -143,7 +143,7 @@ Proof
   qexistsl_tac [`Ga`,`entry`,`tna`] >>
   conj_tac >- (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   drule_all intcall_args_supplied_source >>
-  disch_then (qspecl_then [`dflt`,`ann`] SUBST_ALL_TAC) >>
+  disch_then (qspecl_then [`dflt`,`ann`,`abstract`] SUBST_ALL_TAC) >>
   pure_rewrite_tac[bind_assoc] >>
   qpat_x_assum `gas_admissible _ P es0`
     (assume_tac o PURE_REWRITE_RULE [bind_assoc]) >>
