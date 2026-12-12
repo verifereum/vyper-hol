@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachBranch
 Ancestors
+  runtimeProvenanceSources
   functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachOrdinaryPack
   functionInlinerSiteReachSync functionInlinerSiteReplayAdvance functionInlinerSiteRun
   functionInlinerPhiTransport functionInlinerSiteStep functionInlinerSiteRel functionInlinerContract
@@ -55,9 +56,15 @@ Definition inl_reach_phi_input_def:
     ?v x y. eval_one_phi f.if_state i = SOME (v,x) /\
       eval_one_phi t j = SOME (f.if_var v,y) /\
       (~retpc_var f.if_fn v ==>
-        inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
+        inl_value_agree_bounded sites dyn (w2n t.vs_fmp)
+          (phi_prov f.if_state.vs_prev_bb f.if_occ i)
           (phi_prov f.if_state.vs_prev_bb f.if_prov i)
           (phi_taint f.if_state.vs_prev_bb (entry_taint with t_var := f.if_tvar) i) x y) /\
+      (~retpc_var f.if_fn v /\
+       phi_prov f.if_state.vs_prev_bb f.if_occ i = NONE ==>
+       !b c. phi_prov f.if_state.vs_prev_bb f.if_prov i = SOME (b,0) /\
+             phi_prov t.vs_prev_bb tG j = SOME (c,0) ==>
+             x - n2w b = y - n2w c) /\
       inl_reach_prov sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
         (phi_prov f.if_state.vs_prev_bb f.if_prov i) (phi_prov t.vs_prev_bb tG j) /\
       phi_taint t.vs_prev_bb tt j SUBSET
@@ -111,6 +118,36 @@ Proof
   strip_tac >> qx_gen_tac `u` >> Cases_on `v = f u` >> simp[]
 QED
 
+Triviality inl_reach_phi_zero_write:
+  inl_reach_zero_offsets f tG t /\ INJ f.if_var UNIV UNIV /\
+  (!b c. ~retpc_var f.if_fn v /\ h = NONE /\ g = SOME (b,0) /\ tg = SOME (c,0) ==>
+    x - n2w b = y - n2w c) ==>
+  inl_reach_zero_offsets
+    (f with <|if_state := update_var v x f.if_state;
+       if_occ := set_prov f.if_occ [v] h; if_prov := set_prov f.if_prov [v] g;
+       if_tvar := tv|>)
+    (set_prov tG [f.if_var v] tg) (update_var (f.if_var v) y t)
+Proof
+  simp[inl_reach_zero_offsets_def, lookup_var_def, update_var_def, INJ_DEF] >>
+  strip_tac >> qx_gen_tac `u` >> Cases_on `u = v`
+  >- (gvs[] >> Cases_on `h` >> Cases_on `g` >> Cases_on `tg` >>
+      gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >> metis_tac[]) >>
+  `f.if_var u <> f.if_var v` by metis_tac[] >>
+  fs[set_prov_non_output, FLOOKUP_UPDATE] >> metis_tac[]
+QED
+
+Triviality inl_reach_phi_zero_other:
+  inl_reach_zero_offsets g tG t /\
+  (!u. u IN FDOM g.if_state.vs_vars ==> g.if_var u <> v) ==>
+  inl_reach_zero_offsets g (set_prov tG [v] tg) (update_var v y t)
+Proof
+  simp[inl_reach_zero_offsets_def, lookup_var_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `FLOOKUP g.if_state.vs_vars u = SOME x` >>
+  `g.if_var u <> v` by fs[FLOOKUP_DEF] >>
+  fs[set_prov_non_output, update_var_def, FLOOKUP_UPDATE] >> metis_tac[]
+QED
+
 Theorem inl_reach_phi_prefix_ghost[local]:
   !instrs tinstrs sp tp.
     EVERY (\i. i.inst_opcode = PHI) instrs /\
@@ -120,10 +157,13 @@ Theorem inl_reach_phi_prefix_ghost[local]:
     INJ f.if_var UNIV UNIV /\
     (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
     EVERY (\g. inl_available g.if_var g.if_state t /\
-               inl_reach_frame_ghost sites dyn g tG tt.t_var) (f::fs) ==>
+               inl_reach_frame_ghost sites dyn g tG tt.t_var /\
+               inl_reach_zero_offsets g tG t) (f::fs) ==>
     EVERY (\g. inl_available g.if_var g.if_state tp /\
       inl_reach_frame_ghost sites dyn g (phis_prov t.vs_prev_bb tG tinstrs)
-        (phis_taint t.vs_prev_bb tt tinstrs)) (inl_reach_phi_frame f instrs sp :: fs)
+        (phis_taint t.vs_prev_bb tt tinstrs) /\
+      inl_reach_zero_offsets g (phis_prov t.vs_prev_bb tG tinstrs) tp)
+        (inl_reach_phi_frame f instrs sp :: fs)
 Proof
   Induct >> Cases_on `tinstrs` >>
   simp[eval_phis_def, phis_prov_def, phis_taint_def, inl_reach_phi_frame_def] >>
@@ -140,13 +180,19 @@ Proof
   conj_tac
   >- (conj_tac
       >- (irule inl_available_update >> fs[inl_reach_phi_frame_def]) >>
-      qpat_assum `inl_reach_frame_ghost _ _ (inl_reach_phi_frame _ _ _) _ _`
+      conj_tac
+      >- (qpat_assum `inl_reach_frame_ghost _ _ (inl_reach_phi_frame _ _ _) _ _`
         (irule o SIMP_RULE (srw_ss()) [inl_reach_phi_frame_def] o
          MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] inl_reach_phi_ghost_write)) >>
-      simp[]) >>
+          simp[]) >>
+      qpat_assum `inl_reach_zero_offsets (inl_reach_phi_frame _ _ _) _ _`
+        (irule o SIMP_RULE (srw_ss()) [inl_reach_phi_frame_def] o
+         MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] inl_reach_phi_zero_write)) >>
+      fs[inl_reach_phi_frame_def] >> metis_tac[]) >>
   fs[EVERY_MEM] >> rpt strip_tac
-  >- (irule inl_reach_phi_available_other >> metis_tac[]) >>
-  irule inl_reach_phi_ghost_other >> metis_tac[]
+  >- (irule inl_reach_phi_available_other >> metis_tac[])
+  >- (irule inl_reach_phi_ghost_other >> metis_tac[]) >>
+  irule inl_reach_phi_zero_other >> metis_tac[]
 QED
 
 Theorem inl_reach_phi_prefix_ready[local]:
@@ -186,12 +232,14 @@ Theorem inl_reach_phi_batch:
   inl_R lo D tn sites dyn ids (f::fs) t /\ INJ f.if_var UNIV UNIV /\
   (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   EVERY (\g. inl_available g.if_var g.if_state t /\
-             inl_reach_frame_ghost sites dyn g tG tt.t_var) (f::fs) ==>
+             inl_reach_frame_ghost sites dyn g tG tt.t_var /\
+             inl_reach_zero_offsets g tG t) (f::fs) ==>
   ?sp. eval_phis f.if_state sb.bb_instructions = OK sp /\
     inl_R lo D tn sites dyn ids (inl_reach_phi_frame f sb.bb_instructions sp :: fs) tp /\
     EVERY (\g. inl_available g.if_var g.if_state tp /\
        inl_reach_frame_ghost sites dyn g (phis_prov t.vs_prev_bb tG tb.bb_instructions)
-         (phis_taint t.vs_prev_bb tt tb.bb_instructions))
+         (phis_taint t.vs_prev_bb tt tb.bb_instructions) /\
+       inl_reach_zero_offsets g (phis_prov t.vs_prev_bb tG tb.bb_instructions) tp)
       (inl_reach_phi_frame f sb.bb_instructions sp :: fs)
 Proof
   simp[LET_THM] >> strip_tac >>
@@ -204,7 +252,8 @@ Proof
      PURE_ONCE_REWRITE_TAC [GSYM (Q.SPECL [`tb.bb_instructions`, `t`] scfg_eval_phis_take_prefix)] >>
      asm_rewrite_tac[]) >>
   `EVERY (\g. inl_available g.if_var g.if_state t /\
-              inl_reach_frame_ghost sites dyn g tG tt.t_var) (f::fs)` by simp[] >>
+              inl_reach_frame_ghost sites dyn g tG tt.t_var /\
+             inl_reach_zero_offsets g tG t) (f::fs)` by simp[] >>
   drule_all inl_reach_phi_prefix_ready >> strip_tac >>
   drule_all inl_reach_phi_prefix_ghost >> strip_tac >>
   `f.if_tvar = tn.t_var` by simp[] >>
@@ -212,13 +261,14 @@ Proof
         (i.inst_opcode = PHI ==> !v x. eval_one_phi f.if_state i = SOME (v,x) ==>
           ?y. eval_one_phi t j = SOME (f.if_var v,y) /\
             (~retpc_var f.if_fn v ==>
-              inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
+              inl_value_agree_bounded sites dyn (w2n t.vs_fmp)
+          (phi_prov f.if_state.vs_prev_bb f.if_occ i)
                 (phi_prov f.if_state.vs_prev_bb f.if_prov i)
                 (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) i) x y))) si tj` by
     (fs[LIST_REL_EL_EQN, EVERY_EL] >> rpt strip_tac >>
      `inl_reach_phi_input sites dyn f t tG tt (EL n si) (EL n tj)` by metis_tac[] >>
      gvs[inl_reach_phi_input_def] >>
-     qpat_x_assum `~retpc_var _ _ ==> inl_value_agree _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `~retpc_var _ _ ==> inl_value_agree_bounded _ _ _ _ _ _ _ _` mp_tac >>
      PURE_ONCE_REWRITE_TAC [GSYM inl_reach_phi_taint_var] >> simp[]) >>
   mp_tac (Q.INST [`rest` |-> `fs`, `clone_ids` |-> `ids`]
     (Q.SPECL [`si`, `tj`, `sp`] inl_parallel_phis)) >>
@@ -254,7 +304,7 @@ End
 Theorem inl_reach_phi_selected:
   inl_reach_phi_selection f t i j /\ i.inst_opcode = PHI /\ MEM i (fn_insts f.if_fn) /\
   inl_available f.if_var f.if_state t /\ inl_vars_agree sites dyn f t /\
-  inl_reach_frame_ghost sites dyn f tG tt.t_var ==>
+  inl_reach_frame_ghost sites dyn f tG tt.t_var /\ inl_reach_zero_offsets f tG t ==>
   inl_reach_phi_input sites dyn f t tG tt i j
 Proof
   simp[inl_reach_phi_selection_def, inl_reach_phi_input_def, eval_one_phi_def,
@@ -268,6 +318,12 @@ Proof
   >- (strip_tac >>
       `~retpc_var f.if_fn u` by (irule frameRelocationPhiTheory.guarded_phi_classification >> metis_tac[MEM]) >>
       fs[inl_vars_agree_def] >> res_tac >> gvs[op_prov_def, lookup_var_def]) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `~retpc_var f.if_fn u` by
+        (irule frameRelocationPhiTheory.guarded_phi_classification >> metis_tac[MEM]) >>
+      fs[inl_reach_zero_offsets_def, op_prov_def] >>
+      first_x_assum (qspecl_then [`u`,`b`,`c`,`x`] mp_tac) >> simp[]) >>
   fs[inl_reach_frame_ghost_def, op_prov_def, op_taint_def] >> metis_tac[]
 QED
 
@@ -298,20 +354,22 @@ Theorem inl_reach_phi_entered[local]:
   inl_R lo D st sites dyn ids (inl_reach_phi_frame f sb.bb_instructions sphi :: fs) tphi /\
   EVERY (\g. inl_available g.if_var g.if_state tphi /\
              inl_reach_frame_ghost sites dyn g (phis_prov tp.vs_prev_bb tG tb.bb_instructions)
-               (phis_taint tp.vs_prev_bb tt tb.bb_instructions))
+               (phis_taint tp.vs_prev_bb tt tb.bb_instructions) /\
+             inl_reach_zero_offsets g (phis_prov tp.vs_prev_bb tG tb.bb_instructions) tphi)
     (inl_reach_phi_frame f sb.bb_instructions sphi :: fs) /\ f.if_tvar = st.t_var ==>
   enters_block f.if_fn sp sn /\ enters_block tf tp tn /\
   inl_R lo D (entry_taint_vars f.if_fn sp st) sites dyn ids
     (inl_reach_phi_frame f sb.bb_instructions sn::fs) tn /\
   EVERY (\g. inl_available g.if_var g.if_state tn /\
              inl_reach_frame_ghost sites dyn g (entry_prov tf tp tG)
-               (entry_taint_vars tf tp tt).t_var)
+               (entry_taint_vars tf tp tt).t_var /\
+             inl_reach_zero_offsets g (entry_prov tf tp tG) tn)
     (inl_reach_phi_frame f sb.bb_instructions sn::fs)
 Proof
   strip_tac >> gvs[enters_block_def, LET_THM, inl_reach_R_phi_taint, entry_prov_def, entry_taint_vars_def] >>
   reverse conj_tac
   >- (fs[inl_reach_phi_frame_def, inl_available_def, inl_reach_frame_ghost_def,
-         lookup_var_def, EVERY_MEM] >> simp[]) >>
+         inl_reach_zero_offsets_def, lookup_var_def, EVERY_MEM] >> simp[]) >>
   qabbrev_tac `mid = inl_reach_phi_frame f sb.bb_instructions sphi` >>
   `mid.if_state = sphi` by simp[Abbr `mid`, inl_reach_phi_frame_def] >>
   drule inl_R_set_pc >>
@@ -375,7 +433,8 @@ Theorem inl_reach_selected_phi_entries[local]:
   (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   inl_R lo D st sites dyn ids (f::fs) tp /\
   EVERY (\g. inl_available g.if_var g.if_state tp /\
-             inl_reach_frame_ghost sites dyn g tG tt.t_var) (f::fs) ==>
+             inl_reach_frame_ghost sites dyn g tG tt.t_var /\
+             inl_reach_zero_offsets g tG tp) (f::fs) ==>
   ?sn. enters_block f.if_fn f.if_state sn /\
        sn.vs_inst_idx = phi_prefix_length sb.bb_instructions /\
        tn.vs_inst_idx = sn.vs_inst_idx /\
@@ -383,7 +442,8 @@ Theorem inl_reach_selected_phi_entries[local]:
          (inl_reach_phi_frame f sb.bb_instructions sn::fs) tn /\
        EVERY (\g. inl_available g.if_var g.if_state tn /\
          inl_reach_frame_ghost sites dyn g (entry_prov tf tp tG)
-           (entry_taint_vars tf tp tt).t_var)
+           (entry_taint_vars tf tp tt).t_var /\
+         inl_reach_zero_offsets g (entry_prov tf tp tG) tn)
          (inl_reach_phi_frame f sb.bb_instructions sn::fs)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -391,7 +451,8 @@ Proof
           tn = tphi with vs_inst_idx := phi_prefix_length tb.bb_instructions` by
     (fs[enters_block_def] >> (bossLib.gvs [])) >>
   `inl_available f.if_var f.if_state tp /\
-   inl_vars_agree sites dyn f tp /\ inl_reach_frame_ghost sites dyn f tG tt.t_var` by
+   inl_vars_agree sites dyn f tp /\ inl_reach_frame_ghost sites dyn f tG tt.t_var /\
+   inl_reach_zero_offsets f tG tp` by
     fs[inl_R_def, LET_THM] >>
   `EVERY (\i. i.inst_opcode = PHI) (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)` by
     simp[analysisSimProofsBaseTheory.phi_prefix_all_phi] >>
@@ -425,6 +486,8 @@ QED
    ordinary package records these exact ghosts before any saved-frame packing. *)
 Theorem inl_reach_branch_post_facts[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   step_inst 0 C s.rc_inst s.rc_state = OK (jump_to l s.rc_state) /\
   is_terminator s.rc_inst.inst_opcode /\ ~s.rc_state.vs_halted /\
   is_terminator t.rc_inst.inst_opcode /\ ~t.rc_state.vs_halted /\
@@ -438,7 +501,8 @@ Theorem inl_reach_branch_post_facts[local]:
      EVERY (\g. inl_available g.if_var g.if_state tn /\
        inl_reach_frame_ghost w.rw_sites w.rw_dyn g
          (entry_prov t.rc_fn (jump_to tl t.rc_state) t.rc_prov)
-         (entry_taint_vars t.rc_fn (jump_to tl t.rc_state) t.rc_taint).t_var) ((w.rw_frame with <|if_state := sn; if_occ := entry_prov s.rc_fn (jump_to l s.rc_state) w.rw_occ; if_prov := entry_prov s.rc_fn (jump_to l s.rc_state) s.rc_prov; if_tvar := (entry_taint_vars s.rc_fn (jump_to l s.rc_state) s.rc_taint).t_var|>)::w.rw_coframes)) ==>
+         (entry_taint_vars t.rc_fn (jump_to tl t.rc_state) t.rc_taint).t_var /\
+       inl_reach_zero_offsets g (entry_prov t.rc_fn (jump_to tl t.rc_state) t.rc_prov) tn) ((w.rw_frame with <|if_state := sn; if_occ := entry_prov s.rc_fn (jump_to l s.rc_state) w.rw_occ; if_prov := entry_prov s.rc_fn (jump_to l s.rc_state) s.rc_prov; if_tvar := (entry_taint_vars s.rc_fn (jump_to l s.rc_state) s.rc_taint).t_var|>)::w.rw_coframes)) ==>
   inl_reach_ordinary_post vs C C' lo D site s t w
     (s with <|rc_state := sn; rc_inst := ni;
       rc_prov := entry_prov s.rc_fn (jump_to l s.rc_state) s.rc_prov;
@@ -458,6 +522,12 @@ Proof
     (conj_tac >> disch_tac >> gvs[is_terminator_def]) >>
   `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
     simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
+  `inliner_checked_reachable vs C s.rc_stack s.rc_params
+     (entry_prov s.rc_fn (jump_to l s.rc_state) s.rc_prov)
+     (entry_taint_vars s.rc_fn (jump_to l s.rc_state) s.rc_taint) s.rc_fn ni sn` by
+    (fs[inliner_checked_reachable_def] >>
+     irule frame_reachable_while_block >> simp[] >>
+     rpt (goal_assum (drule_at Any)) >> simp[]) >>
   drule_all guarded_frame_reachable_block >> strip_tac >>
   drule_all occ_frame_reachable_block >> strip_tac >>
   drule_all occurrence_annotation_block >> strip_tac >>
@@ -479,6 +549,8 @@ QED
 
 Theorem inl_reach_next_branch_post:
   inl_reach_aligned vs C C' lo D site s t w /\ wf_function s.rc_fn /\
+  inliner_headroom_at C s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   is_terminator t.rc_inst.inst_opcode /\ step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
   ~tp.vs_halted /\ enters_block t.rc_fn tp tn /\ active_inst t.rc_fn nj tn /\
   (
@@ -544,9 +616,10 @@ Proof
    (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> fp.if_var v)` by
     simp[Abbr `fp`, Abbr `sp`, jump_to_def] >>
   `EVERY (\g. inl_available g.if_var g.if_state tp /\
-              inl_reach_frame_ghost sites dyn g t.rc_prov t.rc_taint.t_var) (fp::fs)` by
+              inl_reach_frame_ghost sites dyn g t.rc_prov t.rc_taint.t_var /\
+              inl_reach_zero_offsets g t.rc_prov tp) (fp::fs)` by
     (fs[Abbr `fp`, Abbr `sp`, inl_available_def, inl_reach_frame_ghost_def,
-        EVERY_MEM, lookup_var_def, jump_to_def] >> metis_tac[]) >>
+        inl_reach_zero_offsets_def, EVERY_MEM, lookup_var_def, jump_to_def] >> metis_tac[]) >>
   `LIST_REL (inl_reach_phi_selection fp tp)
     (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
     (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions)` by metis_tac[] >>

@@ -28,6 +28,8 @@ Theorem inl_reach_aligned_observe:
   inl_site_layout C C' id ist ist' site /\
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  inl_reach_guarded vs C' t /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\ inliner_headroom_at C' t.rc_state /\
   (!fuel tp.
     t.rc_inst.inst_opcode <> INVOKE /\
     step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
@@ -37,6 +39,8 @@ Theorem inl_reach_aligned_observe:
       LENGTH s.rc_state.vs_requests < LENGTH sp.vs_requests) ==>
   ?stk PG G tn fn inst s0 sites dyn clone_ids frame frames vmap.
     guarded_frame_reachable vs C stk PG G tn fn inst s0 /\
+    inliner_checked_reachable vs C stk PG G tn fn inst s0 /\
+    inliner_headroom_at C s0 /\
     active_inst fn inst s0 /\ active_inst t.rc_fn t.rc_inst t.rc_state /\
     frame.if_fn = fn /\ frame.if_state = s0 /\
     frame.if_prov = G /\
@@ -74,6 +78,7 @@ Theorem inl_reach_aligned_observe:
       0 < z0 /\ MEM t.rc_inst.inst_opcode [LT; GT; EQ] ==>
       op_prov t.rc_prov (Var (vmap u)) = op_prov t.rc_prov (Var (vmap v))) /\
     (!writing tops off len.
+      ~cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state /\
       (~in_revert_forward t.rc_fn t.rc_state \/ ~rfp_cut_safe_at t.rc_fn t.rc_state) /\
       (if writing then mem_write_ops t.rc_inst else mem_read_ops t.rc_inst) = SOME tops /\
       MEM (off,len)
@@ -100,6 +105,7 @@ Theorem inl_reach_aligned_observe:
         LENGTH s0.vs_requests < LENGTH sp.vs_requests)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_reach_aligned_source_checked >>
   `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
   `in_revert_forward s.rc_fn s.rc_state /\ rfp_cut_safe_at s.rc_fn s.rc_state ==>
    in_revert_forward t.rc_fn t.rc_state /\ rfp_cut_safe_at t.rc_fn t.rc_state` by
@@ -126,6 +132,6 @@ Proof
      ASM_SIMP_TAC bool_ss [])) >>
   (conj_tac >-
     (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     drule_all inl_reach_aligned_ranges >> disch_then ACCEPT_TAC)) >>
+     res_tac >> drule_all inl_reach_aligned_ranges >> disch_then ACCEPT_TAC)) >>
   first_assum ACCEPT_TAC
 QED

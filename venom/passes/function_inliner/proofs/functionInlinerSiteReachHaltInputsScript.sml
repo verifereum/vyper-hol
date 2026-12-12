@@ -35,6 +35,7 @@ QED
 
 Theorem halt_source_qualify[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   MEM s.rc_inst.inst_opcode [RETURN; SELFDESTRUCT] ==>
@@ -103,6 +104,7 @@ QED
 
 Theorem halt_return_inputs[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   step_inst_base t.rc_inst t.rc_state = Halt th /\
@@ -149,6 +151,7 @@ QED
 
 Theorem halt_selfdestruct_inputs[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   step_inst_base t.rc_inst t.rc_state = Halt th /\
@@ -183,6 +186,7 @@ Theorem inl_reach_aligned_halt_inputs:
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   t.rc_inst.inst_opcode <> INVOKE /\
   step_inst fuel C' t.rc_inst t.rc_state = Halt th ==>
   s.rc_inst.inst_opcode = t.rc_inst.inst_opcode /\

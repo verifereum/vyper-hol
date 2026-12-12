@@ -87,9 +87,12 @@ Theorem inl_reach_identity:
     o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
     inliner_guarded_access lo C vs ==>
     (!tstk tPG tG ttn tfn ti t.
-      guarded_frame_reachable vs C tstk tPG tG ttn tfn ti t ==>
+      inliner_checked_reachable vs C tstk tPG tG ttn tfn ti t /\
+      inliner_headroom_at C t ==>
       ?stk PG G tn fn inst s sites dyn clone_ids frame frames vmap.
         guarded_frame_reachable vs C stk PG G tn fn inst s /\
+        inliner_checked_reachable vs C stk PG G tn fn inst s /\
+        inliner_headroom_at C s /\
         active_inst fn inst s /\ active_inst tfn ti t /\
         frame.if_fn = fn /\ frame.if_state = s /\
         frame.if_prov = G /\
@@ -127,6 +130,7 @@ Theorem inl_reach_identity:
           0 < z0 /\ MEM ti.inst_opcode [LT; GT; EQ] ==>
           op_prov tG (Var (vmap u)) = op_prov tG (Var (vmap v))) /\
         (!writing tops off len.
+          ~cut_safe_decode_stop tG ttn tfn t /\
           (~in_revert_forward tfn t \/ ~rfp_cut_safe_at tfn t) /\
           (if writing then mem_write_ops ti else mem_read_ops ti) = SOME tops /\
           MEM (off,len)
@@ -165,6 +169,7 @@ Proof
   >- (rpt strip_tac >> map_every qexists_tac [`t`,`tt`,`Rt`] >>
       simp[ld_shared_agree_refl]) >>
   rpt gen_tac >> strip_tac >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
   drule guarded_frame_reachable_members >> strip_tac >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[inliner_guarded_shape_ptr] >>
