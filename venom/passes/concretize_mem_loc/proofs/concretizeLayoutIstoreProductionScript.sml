@@ -252,7 +252,8 @@ Proof
      simp[joint_transition_ordinary, step_inst_non_invoke,
           step_inst_base_def, exec_write2_def] >> metis_tac[]) >>
   `w2n dst+32 <= lo` by
-    (irule istore_access_fixed >> fs[joint_read_exempt_def] >> metis_tac[]) >>
+    (irule istore_access_fixed >>
+     fs[joint_read_exempt_def, mem_check_exempt_def] >> metis_tac[]) >>
   `demand_agree (joint_relocation_demand lo (concretize_positions C') q0 es qs c)
     (\a. read_byte a s.vs_memory) (\z. read_byte z t.vs_memory)` by
     metis_tac[frameRelocationLocalTheory.local_rel_demand] >>
