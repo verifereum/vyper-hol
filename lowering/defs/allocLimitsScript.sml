@@ -587,8 +587,14 @@ Definition alloc_limits_stmt_def:
   alloc_limits_stmt cenv (Extend tgt e) =
     (alloc_limits_target cenv tgt ∧ alloc_limits_expr cenv e ∧
      (case target_place_type cenv tgt of
-        SOME (ValPT (ArrayT t _)) =>
-          ¬is_word_type t ⇒ type_memory_bytes cenv t < 2 ** 64
+        SOME (ValPT (ArrayT t bd)) =>
+          (¬is_word_type t ⇒ type_memory_bytes cenv t < 2 ** 64) ∧
+          (case bd of
+             Dynamic cap =>
+               (case expr_type e of
+                  ArrayT _ (Dynamic src_cap) => cap + src_cap < 2 ** 256
+                | _ => F)
+           | _ => T)
       | _ => T)) ∧
   alloc_limits_stmt cenv (Log id es) =
     (alloc_limits_exprs cenv es ∧ log_alloc_ok cenv id es) ∧
