@@ -163,7 +163,7 @@ Proof
   `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-     gvs[MEM, code_data_reader_shape_def, decodeAbortDefsTheory.pure_decode_opcode_def,
+     gvs[listTheory.MEM, code_data_reader_shape_def, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by (drule_all layout_cut_safe_ptr_edge >> simp[]) >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by

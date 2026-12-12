@@ -338,7 +338,7 @@ Proof
   qpat_x_assum `ti = inst` SUBST1_TAC >>
   Cases_on `inst.inst_opcode = PHI`
   >- (irule fmp_cov_quiet >> simp[]) >>
-  pure_rewrite_tac[lowered_mem_ok_def] >> disj2_tac >>
+  pure_rewrite_tac[lowered_mem_ok_def] >> disj2_tac >> disj2_tac >>
   qpat_x_assum `w2n t.vs_initial_fmp = _` SUBST1_TAC >>
   `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI]` by fs[] >>
   irule fmp_stage_kept_mem >> metis_tac[]

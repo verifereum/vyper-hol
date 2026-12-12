@@ -66,6 +66,11 @@ Proof
   qpat_x_assum `o1_safe_upto D lo n C vs`
     (map_every assume_tac o CONJUNCTS o
      REWRITE_RULE [o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   drule_all ptr_discipline_upto_at >> strip_tac >>
   `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
     (qpat_x_assum `_ \/ _` strip_assume_tac >>

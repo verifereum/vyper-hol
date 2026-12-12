@@ -2667,7 +2667,12 @@ Proof
      disch_then strip_assume_tac >> fs[]) >>
   `inst.inst_opcode = RET` by
     metis_tac[opcodeClassTheory.step_inst_base_intret_opcodes] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by
+    (`~(pure_decode_opcode inst.inst_opcode \/
+          MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       simp[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
     metis_tac[ircf_tbb_def, ircf_transform_block_plan, venomExecPropsTheory.lookup_block_MEM] >>
   `ssa_form fn` by fs[wf_ssa_def] >>
