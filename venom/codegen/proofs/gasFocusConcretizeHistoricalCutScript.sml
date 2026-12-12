@@ -37,7 +37,7 @@ Proof
   drule_all ptr_source_ownership_history_erases >> simp[]
 QED
 
-Theorem ptr_live_birth_owner_cache[local]:
+Theorem ptr_live_birth_owner_cache:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   FLOOKUP TG v = SOME (token,aid) /\
   FLOOKUP births (token,aid) = SOME (b,sz) ==>

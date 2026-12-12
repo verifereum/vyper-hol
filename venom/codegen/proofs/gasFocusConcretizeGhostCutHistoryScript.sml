@@ -29,7 +29,9 @@ Theorem focus_concretize_cut_ghost_history_ptr_safe:
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done ==>
+  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
+  EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
+    (EL i h).po_fn (EL i h).po_state) done ==>
   !i q.
     i < LENGTH h /\ q <= LENGTH done /\
     (q = 0 \/ EL (q-1) done < i) /\
@@ -339,6 +341,15 @@ Proof
   drule_all focus_concretize_ghost_cut_points_ptr_safe >>
   disch_then (qspec_then `i` mp_tac o cj 2) >>
   (impl_tac >- decide_tac) >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C (EL i h).po_stack (EL i h).po_params (EL i h).po_prov (EL i h).po_taint
+     (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by
+    (drule (Q.INST [`n` |-> `i`] (SPEC_ALL ptr_structural_trace_source_while)) >> simp[]) >>
+  `~decode_stop (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn (EL i h).po_state` by
+    (qpat_assum `EVERY (\i. ~decode_stop _ _ _ _) done`
+       (qspec_then `q` mp_tac o REWRITE_RULE [EVERY_EL]) >> simp[]) >>
+  `access_ok lo (EL i h).po_prov (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
+   taint_ok (EL i h).po_fn (EL i h).po_taint (EL i h).po_inst (EL i h).po_state` by metis_tac[] >>
   `MEM (EL i h).po_fn C.ctx_functions` by
     (qpat_assum `ptr_observation_reachable vs C (EL i h)`
        (mp_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
@@ -736,7 +747,9 @@ Theorem focus_concretize_cut_ghost_history:
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done ==>
+  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
+  EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
+    (EL i h).po_fn (EL i h).po_state) done ==>
   !i q.
     i < LENGTH h /\ q <= LENGTH done /\
     (q = 0 \/ EL (q-1) done < i) /\
@@ -808,7 +821,9 @@ Theorem focus_concretize_cut_ghost_endpoint_ptr_safe:
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done ==>
+  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
+  EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
+    (EL i h).po_fn (EL i h).po_state) done ==>
   ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY births
     (\token aid. F) endpoint at /\
   (!v site. FLOOKUP at.po_prov v = SOME site ==> FLOOKUP TG v = NONE) /\
@@ -893,7 +908,9 @@ Theorem focus_concretize_cut_ghost_endpoint:
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done ==>
+  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
+  EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
+    (EL i h).po_fn (EL i h).po_state) done ==>
   ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY births
     (\token aid. F) endpoint at /\
   (!v site. FLOOKUP at.po_prov v = SOME site ==> FLOOKUP TG v = NONE) /\
