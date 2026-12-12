@@ -163,7 +163,19 @@ Proof
     `h`,`rs`,`H0`,`un0`,`pfuel`,`fs0`,`f0`,`A0`] >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_normal_block[local]:
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  callee_first names C.ctx_functions /\
+  (!f. MEM f C.ctx_functions ==>
+    lookup_function f.fn_name C'.ctx_functions =
+      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
+  (!f. MEM f C.ctx_functions ==> ir_supply_covers_fn (Sigma f.fn_name) f) /\
+  ^frame_normal lo P C C' vs Sigma names ds PH H un gn ti t /\
+  is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK q /\ ~q.vs_halted /\
+  enters_block gn q t1 /\ active_inst gn j t1 /\ gas_cut n vs t1 ==>
+  ^frame_normal lo P C C' vs Sigma names ds PH
+    (entry_prov gn q H) (entry_taint_vars gn q un) gn j t1
 Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
   `gas_cut n vs t` by (drule_all ld_block_entry_cut_back >> simp[]) >>
@@ -190,8 +202,12 @@ Proof
     (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def,o1_ptr_safe_upto_def]) >>
   qpat_assum `!fn inst s. raw_reachable vs C fn inst s /\ _ ==> _`
     (drule_all_then strip_assume_tac) >>
-  qpat_assum `ptr_discipline_upto lo n C vs`
-    (drule_all_then strip_assume_tac o cj 3 o REWRITE_RULE[ptr_discipline_upto_def]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac
+    o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
   `gn = FST (lower_dload_function_supply (Sigma fn.fn_name) fn)` by
     (qpat_assum `EVERY (\a. a.lf_supply = _) (f::fs1)`
        (assume_tac o CONJUNCT1 o SRULE[EVERY_DEF]) >>
@@ -293,23 +309,6 @@ Proof
   conj_tac >- gvs[] >>
   conj_tac >- (Cases >> simp[listTheory.EL]) >>
   gvs[] >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem ld_frame_normal_block[local]:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  callee_first names C.ctx_functions /\
-  (!f. MEM f C.ctx_functions ==>
-    lookup_function f.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
-  (!f. MEM f C.ctx_functions ==> ir_supply_covers_fn (Sigma f.fn_name) f) /\
-  ^frame_normal lo P C C' vs Sigma names ds PH H un gn ti t /\
-  is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK q /\ ~q.vs_halted /\
-  enters_block gn q t1 /\ active_inst gn j t1 /\ gas_cut n vs t1 ==>
-  ^frame_normal lo P C C' vs Sigma names ds PH
-    (entry_prov gn q H) (entry_taint_vars gn q un) gn j t1
-Proof
-  cheat
 QED
 
 Theorem ld_frame_normal_call[local]:
@@ -943,7 +942,30 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_classified_read_sync[local]:
+  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  ^ld_probe_stable lo P Sigma names fs f0 A0 A (f::fs) /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
+  ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] t.vs_inst_idx /\
+  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+  MEM inst.inst_opcode [MLOAD;ILOAD;LT;GT;EQ] /\
+  step_inst fuel C' inst t = OK u /\
+  active_inst (ld_image f) j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
+  EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
+             LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (f::fs) ==>
+  ?ss g i Hr.
+    step_inst fuel C inst s = OK ss /\
+    g = (f with <|lf_src := ss with vs_inst_idx := SUC s.vs_inst_idx;
+                  lf_tgt := u with vs_inst_idx := SUC t.vs_inst_idx;
+                  lf_H := Hr; lf_tv := (step_taint inst s ss tn).t_var|>) /\
+    ld_sync lo P C vs stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i
+      (ss with vs_inst_idx := SUC s.vs_inst_idx) (u with vs_inst_idx := SUC t.vs_inst_idx)
+      A (g::fs) N /\
+    ^ld_probe_stable lo P Sigma names fs f0 A0 A (g::fs) /\
+    ss.vs_gas_readings = u.vs_gas_readings /\
+    EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
+               LENGTH ss.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (g::fs)
 Proof
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ld_sync_source >> strip_tac >>
@@ -955,7 +977,8 @@ Proof
   drule ld_sync_frontier >> strip_tac >>
   `t.vs_alloca_next <= dyn_floor C vs` by
     (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def,ctx_has_dalloca_def] >> decide_tac) >>
+     gvs[dload_headroom_ok_def, ctx_has_dalloca_def, wordsTheory.dimword_def,
+         venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_target_headroom] >>
   drule ld_sync_slots >> strip_tac >>
   drule ld_sync_maps >> strip_tac >>
@@ -991,34 +1014,6 @@ Proof
       qpat_assum `(f:ld_frame).lf_fn = fn` (fn eq => simp[NoAsms,eq])) >>
   qpat_assum `!g. MEM g fs ==> FRANGE g.lf_H SUBSET ld_slots A fs /\ _`
     (fn th => metis_tac[th])
-QED
-*)
-Theorem ld_frame_classified_read_sync[local]:
-  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  ^ld_probe_stable lo P Sigma names fs f0 A0 A (f::fs) /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] t.vs_inst_idx /\
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
-  MEM inst.inst_opcode [MLOAD;ILOAD;LT;GT;EQ] /\
-  step_inst fuel C' inst t = OK u /\
-  active_inst (ld_image f) j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
-             LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (f::fs) ==>
-  ?ss g i Hr.
-    step_inst fuel C inst s = OK ss /\
-    g = (f with <|lf_src := ss with vs_inst_idx := SUC s.vs_inst_idx;
-                  lf_tgt := u with vs_inst_idx := SUC t.vs_inst_idx;
-                  lf_H := Hr; lf_tv := (step_taint inst s ss tn).t_var|>) /\
-    ld_sync lo P C vs stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i
-      (ss with vs_inst_idx := SUC s.vs_inst_idx) (u with vs_inst_idx := SUC t.vs_inst_idx)
-      A (g::fs) N /\
-    ^ld_probe_stable lo P Sigma names fs f0 A0 A (g::fs) /\
-    ss.vs_gas_readings = u.vs_gas_readings /\
-    EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
-               LENGTH ss.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (g::fs)
-Proof
-  cheat
 QED
 
 Theorem ld_frame_identity_boundary[local]:
@@ -1070,28 +1065,6 @@ Proof
 
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule ld_sync_source >> strip_tac >>
-  drule ld_sync_memory >> strip_tac >>
-  drule_all ld_sync_fn_shape >> strip_tac >>
-  drule o1_fn_shape_components >> strip_tac >>
-  `s.vs_gas_readings = t.vs_gas_readings` by fs[ld_nonghost_def] >>
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  `access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ lo <= vs.vs_alloca_next /\
-   mem_inv dload_headroom_ok C vs` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
-  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> RETURNDATACOPY /\
-   inst.inst_opcode <> REVERT` by fs[MEM] >>
-  `~in_revert_forward fn s` by
-    (`ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
-     drule_all active_inst_block_lookup >> strip_tac >>
-     gvs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
-     metis_tac[]) >>
-  suspend "point"
-QED
-*)
 Theorem ld_frame_external_effect[local]:
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
@@ -1112,10 +1085,33 @@ Theorem ld_frame_external_effect[local]:
     ss.vs_current_bb = s.vs_current_bb /\ u.vs_current_bb = t.vs_current_bb /\
     ss.vs_prev_bb = s.vs_prev_bb /\ u.vs_prev_bb = t.vs_prev_bb
 Proof
-  cheat
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule ld_sync_source >> strip_tac >>
+  drule ld_sync_memory >> strip_tac >>
+  drule_all ld_sync_fn_shape >> strip_tac >>
+  drule o1_fn_shape_components >> strip_tac >>
+  `s.vs_gas_readings = t.vs_gas_readings` by fs[ld_nonghost_def] >>
+  `gas_cut n vs s` by fs[gas_cut_def] >>
+  `access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ lo <= vs.vs_alloca_next /\
+   mem_inv dload_headroom_ok C vs` by
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     fs[ptr_discipline_upto_def]) >>
+  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> RETURNDATACOPY /\
+   inst.inst_opcode <> REVERT` by fs[MEM] >>
+  `~in_revert_forward fn s` by
+    (`ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
+     drule_all active_inst_block_lookup >> strip_tac >>
+     gvs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
+     metis_tac[]) >>
+  suspend "point"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_frame_external_effect[point]:
   drule_all ld_frame_raw_reachable >> strip_tac >>
   drule ld_raw_reachable_frontier >> strip_tac >>
@@ -1125,7 +1121,8 @@ Resume ld_frame_external_effect[point]:
   `lo <= dyn_floor C vs /\ t.vs_alloca_next <= dyn_floor C vs /\
    t.vs_alloca_next < dimword(:256)` by
     (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
+     gvs[dload_headroom_ok_def, ctx_has_dalloca_def, wordsTheory.dimword_def,
+         venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
     metis_tac[ld_sync_slots, ld_sync_maps] >>
   `!a u v sz. FLOOKUP A a = SOME (u,v,sz) ==> lo <= u /\ lo <= v` by
@@ -1148,9 +1145,7 @@ Resume ld_frame_external_effect[point]:
   drule ld_sync_dyn_agree >> strip_tac >>
   suspend "effect"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_frame_external_effect[effect]:
   `tn.t_var = f.lf_tv` by simp[] >>
   `step_inst_base inst t = OK u` by fs[venomExecSemanticsTheory.step_inst_non_invoke] >>
@@ -1202,11 +1197,8 @@ Resume ld_frame_external_effect[effect]:
   rpt strip_tac >>
   metis_tac[ld_set_prov_selected, optionTheory.NOT_NONE_SOME]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_frame_external_effect[local]
-*)
 
 Theorem ld_frame_external_boundary[local]:
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
@@ -1275,7 +1267,14 @@ Proof
   drule dload_boundary_core_index_update >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_slots[local]:
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  ld_global lo A (f::fs) ==>
+  lo <= dyn_floor C vs /\
+  (!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
+    b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs) /\
+  (!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256))
 Proof
   strip_tac >>
   `mem_inv dload_headroom_ok C vs /\ lo <= vs.vs_alloca_next` by
@@ -1289,7 +1288,8 @@ Proof
   `lo <= dyn_floor C vs /\ t.vs_alloca_next <= dyn_floor C vs /\
    t.vs_alloca_next < dimword(:256)` by
     (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def,ctx_has_dalloca_def] >> decide_tac) >>
+     gvs[dload_headroom_ok_def, ctx_has_dalloca_def, wordsTheory.dimword_def,
+         venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
     metis_tac[ld_sync_slots,ld_sync_maps] >>
   drule ld_sync_active >> simp[Excl "MEM"] >> strip_tac >>
@@ -1298,18 +1298,6 @@ Proof
     (rpt strip_tac >> drule_all lowerDloadSafetyAllocBoundsTheory.ld_alloc_frontiers >>
      qpat_assum `f.lf_src = s` (fn hs => qpat_assum `f.lf_tgt = t` (fn ht =>
        simp[NoAsms,hs,ht,listTheory.HD])) >> decide_tac) >> metis_tac[]
-QED
-*)
-Theorem ld_frame_slots[local]:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) ==>
-  lo <= dyn_floor C vs /\
-  (!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
-    b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs) /\
-  (!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256))
-Proof
-  cheat
 QED
 
 Theorem ld_frame_public_copy_boundary[local]:
@@ -1363,13 +1351,15 @@ Proof
   drule dload_boundary_core_index_update >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_boundary_below_fmp[local]:
+  dload_boundary_core (dyn_floor C vs) lo fs V Ws PG PH G H tn un s t cs ds /\
+  frame_reachable vs C cs PG G tn f i s /\ ptr_discipline_upto lo n C vs /\ gas_cut n vs s /\
+  o1_ctx_shape C /\ ctx_has_dalloca C ==>
+  allocas_below_fmp t
 Proof
   strip_tac >>
   `allocas_below_fmp s` by
-    (qpat_assum `ptr_discipline_upto lo n C vs`
-       (drule_all_then strip_assume_tac o cj 3 o REWRITE_RULE[ptr_discipline_upto_def]) >>
-     simp[]) >>
+    (drule_all concretizeLayoutCutSafeTheory.frame_reachable_allocas_upto >> simp[]) >>
   `s.vs_initial_fmp = vs.vs_initial_fmp` by
     (`raw_reachable vs C f i s` by
        (irule lowerDloadPtrRawReachableTheory.frame_reachable_raw >>
@@ -1401,41 +1391,7 @@ Proof
   `0 < LENGTH fs` by gvs[dload_table_stack_def] >>
   simp[] >> strip_tac >> gvs[] >> decide_tac
 QED
-*)
-Theorem ld_frame_boundary_below_fmp[local]:
-  dload_boundary_core (dyn_floor C vs) lo fs V Ws PG PH G H tn un s t cs ds /\
-  frame_reachable vs C cs PG G tn f i s /\ ptr_discipline_upto lo n C vs /\ gas_cut n vs s /\
-  o1_ctx_shape C /\ ctx_has_dalloca C ==>
-  allocas_below_fmp t
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `MEM f C.ctx_functions` by
-    (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
-  `MEM i (fn_insts f)` by
-    (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
-     simp[dload_control_match_def, active_inst_def, fn_insts_def,
-          fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
-  `fn_inst_wf f /\ opaque_use_ok f` by
-    (qpat_x_assum `o1_ctx_shape C` mp_tac >>
-     simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
-     first_x_assum drule >> simp[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def]) >>
-  `inst_wf i` by
-    (gvs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `i.inst_outputs = []` by gvs[inst_wf_def] >>
-  `taint_ok f tn i s` by
-    (qpat_assum `ptr_discipline_upto lo n C vs`
-       (drule_all_then strip_assume_tac o cj 3 o REWRITE_RULE[ptr_discipline_upto_def]) >>
-     simp[]) >>
-  irule dload_copy_boundary_terminal_fields >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
-QED
-*)
 Theorem ld_frame_copy_terminal_fields[local]:
   o1_ctx_shape C /\ ptr_discipline_upto lo n C vs /\ gas_cut n vs s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -1461,7 +1417,31 @@ Theorem ld_frame_copy_terminal_fields[local]:
       (step_prov PG G i s') (step_prov PH H i t')
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
 Proof
-  cheat
+  strip_tac >>
+  `MEM f C.ctx_functions` by
+    (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
+  `MEM i (fn_insts f)` by
+    (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
+     simp[dload_control_match_def, active_inst_def, fn_insts_def,
+          fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
+  `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
+  `fn_inst_wf f /\ opaque_use_ok f` by
+    (qpat_x_assum `o1_ctx_shape C` mp_tac >>
+     simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
+     first_x_assum drule >> simp[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def]) >>
+  `inst_wf i` by
+    (gvs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `i.inst_outputs = []` by gvs[inst_wf_def] >>
+  `taint_ok f tn i s` by
+    (`~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
+  irule dload_copy_boundary_terminal_fields >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
 Theorem ld_frame_copy_terminal_next[local]:
@@ -1891,7 +1871,12 @@ QED
 Finalise ld_frame_copied_ptr_rows[local]
 *)
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_alloca_successor_headroom[local]:
+  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode = ALLOCA /\ step_inst fuel C inst s = OK s' /\
+  active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  s'.vs_alloca_next + 32 * ctx_dload_count C < dimword (:256)
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG (step_prov PG G inst s')
@@ -1901,17 +1886,8 @@ Proof
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   `dload_headroom_ok C fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
     metis_tac[lowerDloadPtrSourceInvTheory.mem_inv_frame_reachable] >>
-  fs[dload_headroom_ok_def]
-QED
-*)
-Theorem ld_frame_alloca_successor_headroom[local]:
-  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode = ALLOCA /\ step_inst fuel C inst s = OK s' /\
-  active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  s'.vs_alloca_next + 32 * ctx_dload_count C < dimword (:256)
-Proof
-  cheat
+  fs[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED
 
 Theorem ld_frame_alloca_fresh_post_bound[local]:

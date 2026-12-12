@@ -1075,7 +1075,6 @@ Proof
   >> suspend "run_next"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume fmp_cut_event_prefix[invoke]:
   rpt strip_tac >>
   rename1 `decode_invoke i = SOME (nm,ops)` >>
@@ -1123,10 +1122,6 @@ Resume fmp_cut_event_prefix[invoke]:
   irule fmp_cut_event_silent_prefix >> conj_tac
   >- (drule (cj 2 decorated_prefix_end) >> simp[]) >>
   qexists `u` >> simp[]
-QED
-*)
-Resume fmp_cut_event_prefix[invoke]:
-  cheat
 QED
 
 Resume fmp_cut_event_prefix[next]:

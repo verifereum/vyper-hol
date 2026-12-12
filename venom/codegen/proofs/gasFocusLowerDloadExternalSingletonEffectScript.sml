@@ -12,37 +12,6 @@ Ancestors
 Libs
   lowerDloadReturnPackageLib
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule ld_sync_source >> strip_tac >>
-  drule ld_sync_memory >> strip_tac >>
-  drule_all ld_sync_fn_shape >> strip_tac >>
-  drule o1_fn_shape_components >> strip_tac >>
-  `ld_global lo A (f::fs)` by fs[] >>
-  `s.vs_gas_readings = t.vs_gas_readings` by fs[ld_nonghost_def] >>
-  qabbrev_tac `q = u with vs_inst_idx := SUC t.vs_inst_idx` >>
-  `gas_cut n vs q` by
-    (qspecl_then [`fuel`,`C'`,`bb`,`q`] mp_tac (CONJUNCT1 (CONJUNCT2 gas_count_suffix)) >>
-     qpat_x_assum `(?v. z = OK v /\ _) \/ _` strip_assume_tac >>
-     simp[gas_count_suffix_def] >> disch_tac >>
-     qpat_x_assum `gas_cut n vs v` mp_tac >> simp[gas_cut_def, LENGTH_DROP] >> decide_tac) >>
-  `gas_cut n vs u` by fs[Abbr `q`, gas_cut_def] >>
-  `gas_cut n vs t` by metis_tac[ld_step_ok_cut_back] >>
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  `access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ lo <= vs.vs_alloca_next /\
-   mem_inv dload_headroom_ok C vs` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
-  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> RETURNDATACOPY /\
-   inst.inst_opcode <> REVERT` by fs[MEM] >>
-  `~in_revert_forward fn s` by
-    (`ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
-     drule_all active_inst_block_lookup >> strip_tac >>
-     gvs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
-     metis_tac[]) >>
-  suspend "point"
-QED
-*)
 Theorem ld_focus_external_singleton_effect:
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
@@ -70,10 +39,42 @@ Theorem ld_focus_external_singleton_effect:
     ss.vs_current_bb = s.vs_current_bb /\ u.vs_current_bb = t.vs_current_bb /\
     ss.vs_prev_bb = s.vs_prev_bb /\ u.vs_prev_bb = t.vs_prev_bb
 Proof
-  cheat
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule ld_sync_source >> strip_tac >>
+  drule ld_sync_memory >> strip_tac >>
+  drule_all ld_sync_fn_shape >> strip_tac >>
+  drule o1_fn_shape_components >> strip_tac >>
+  `ld_global lo A (f::fs)` by fs[] >>
+  `s.vs_gas_readings = t.vs_gas_readings` by fs[ld_nonghost_def] >>
+  qabbrev_tac `q = u with vs_inst_idx := SUC t.vs_inst_idx` >>
+  `gas_cut n vs q` by
+    (qspecl_then [`fuel`,`C'`,`bb`,`q`] mp_tac (CONJUNCT1 (CONJUNCT2 gas_count_suffix)) >>
+     qpat_x_assum `(?v. z = OK v /\ _) \/ _` strip_assume_tac >>
+     simp[gas_count_suffix_def] >> disch_tac >>
+     qpat_x_assum `gas_cut n vs v` mp_tac >> simp[gas_cut_def, LENGTH_DROP] >> decide_tac) >>
+  `gas_cut n vs u` by fs[Abbr `q`, gas_cut_def] >>
+  `gas_cut n vs t` by metis_tac[ld_step_ok_cut_back] >>
+  `gas_cut n vs s` by fs[gas_cut_def] >>
+  `access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ lo <= vs.vs_alloca_next /\
+   mem_inv dload_headroom_ok C vs` by
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     fs[ptr_discipline_upto_def]) >>
+  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> RETURNDATACOPY /\
+   inst.inst_opcode <> REVERT` by fs[MEM] >>
+  `~in_revert_forward fn s` by
+    (`ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
+     drule_all active_inst_block_lookup >> strip_tac >>
+     gvs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
+     metis_tac[]) >>
+  suspend "point"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_external_singleton_effect[point]:
   drule_all ld_frame_raw_reachable >> strip_tac >>
   drule ld_raw_reachable_frontier >> strip_tac >>
@@ -83,7 +84,8 @@ Resume ld_focus_external_singleton_effect[point]:
   `lo <= dyn_floor C vs /\ t.vs_alloca_next <= dyn_floor C vs /\
    t.vs_alloca_next < dimword(:256)` by
     (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
+     gvs[dload_headroom_ok_def, ctx_has_dalloca_def, wordsTheory.dimword_def,
+         venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
     metis_tac[ld_sync_slots, ld_sync_maps] >>
   `!a u v sz. FLOOKUP A a = SOME (u,v,sz) ==> lo <= u /\ lo <= v` by
@@ -106,9 +108,7 @@ Resume ld_focus_external_singleton_effect[point]:
   drule ld_sync_dyn_agree >> strip_tac >>
   suspend "effect"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_external_singleton_effect[effect]:
   `tn.t_var = f.lf_tv` by simp[] >>
   `step_inst_base inst t = OK u` by fs[step_inst_non_invoke] >>
@@ -160,8 +160,5 @@ Resume ld_focus_external_singleton_effect[effect]:
   rpt strip_tac >>
   metis_tac[ld_set_prov_selected, optionTheory.NOT_NONE_SOME]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_focus_external_singleton_effect
-*)
