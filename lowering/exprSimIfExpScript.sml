@@ -490,7 +490,21 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem ifexp_alloc_preserves_post:
+  !ctx func cenv cx e es origin sa sm buf sz s0 es' raw vv s.
+    compile_alloc_buffer sz sa = (buf,sm) /\
+    vv_post H ctx func cenv cx e es origin sa s0 es' raw vv s /\
+    fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+    origin.cs_next_var <= sa.cs_next_var /\ sz < dimword (:256) /\
+    MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
+      [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
+    (!x. vv_operand vv = Var x ==> not_fresh_at sa x) /\
+    (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sa x) ==>
+    ?q w. run_inst_seq (emitted_insts sa sm) s = OK q /\
+      vv_post H ctx func cenv cx e es origin sm s0 es' raw vv q /\
+      eval_operand buf.buf_operand q = SOME w /\
+      FLOOKUP q.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
+      q.vs_memory = s.vs_memory
 Proof
   rpt strip_tac >>
   `stmt_state_rel H ctx func cenv cx es' s` by fs[vv_post_def] >>
@@ -500,6 +514,9 @@ Proof
     metis_tac[exprSimAllocTheory.alloc_buffer_storage] >>
   `eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s` by
     (Cases_on `vv_operand vv` >> gvs[eval_operand_def]) >>
+  `EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv)` by
+    (simp[EVERY_MEM] >> gen_tac >> Cases_on `op` >>
+     simp[eval_operand_def] >> metis_tac[]) >>
   `vv_holds cenv cx (post_value_type cenv e) raw vv es' t` by
     (fs[vv_post_def] >> Cases_on `vv` >>
      gvs[vv_holds_def, vv_operand_def, expr_val_rel_def, storage_holds_def] >>
@@ -508,7 +525,7 @@ Proof
              local_region cenv es'.scopes s n b len` by
     (drule_all ifexp_alloc_local_regions >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) origin sm es' raw vv t` by
-    (irule vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sa`] >>
+    (irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sa`] >>
      fs[vv_post_def] >> decide_tac) >>
   `post_value_type cenv e <> expr_type e ==>
    vv_own cenv cx (post_value_type cenv e) origin sm es' raw vv t` by
@@ -526,25 +543,6 @@ Proof
   >- (irule locals_kept_mem_tail >> qexists_tac `s` >> simp[]) >>
   strip_tac >> irule exprSimPropsTheory.pure_frame_mem_tail >>
   qexists_tac `s` >> simp[]
-QED
-*)
-Theorem ifexp_alloc_preserves_post:
-  !ctx func cenv cx e es origin sa sm buf sz s0 es' raw vv s.
-    compile_alloc_buffer sz sa = (buf,sm) /\
-    vv_post H ctx func cenv cx e es origin sa s0 es' raw vv s /\
-    fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
-    origin.cs_next_var <= sa.cs_next_var /\ sz < dimword (:256) /\
-    MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
-      [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
-    (!x. vv_operand vv = Var x ==> not_fresh_at sa x) /\
-    (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sa x) ==>
-    ?q w. run_inst_seq (emitted_insts sa sm) s = OK q /\
-      vv_post H ctx func cenv cx e es origin sm s0 es' raw vv q /\
-      eval_operand buf.buf_operand q = SOME w /\
-      FLOOKUP q.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
-      q.vs_memory = s.vs_memory
-Proof
-  cheat
 QED
 
 (* Rebase variables without changing allocation ownership. *)
@@ -856,15 +854,6 @@ Proof
 QED
 
 (* What compile_expr emits for an IfExp. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt gen_tac >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  simp[lower_value_child_call, vyperASTTheory.expr_size_def] >>
-  rpt (pairarg_tac >> gvs[]) >> rw[] >> gvs[vyperASTTheory.expr_type_def]
-QED
-*)
 Theorem compile_expr_ifexp:
   !cenv ty t c a b st vv st'.
     compile_expr cenv ty (IfExp t c a b) st = (vv, st') ==>
@@ -902,7 +891,14 @@ Theorem compile_expr_ifexp:
            else LocatedValue t ((mk_ptr (Var rv) LocMemory) with
                   ptr_refs := merged_refs (pad_refs (Lit 0w) n trefs) vs)
 Proof
-  cheat
+  rpt gen_tac >>
+  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  simp[lower_value_child_call, vyperASTTheory.expr_size_def, vyperASTTheory.expr_type_def] >>
+  Cases_on `is_word_type t` >>
+  gvs[comp_ignore_bind_def, comp_bind_def, comp_return_def, emitHelperTheory.emit_void_def] >>
+  rpt (pairarg_tac >> gvs[comp_return_def]) >> rw[] >>
+  gvs[emitHelperTheory.emit_inst_def, comp_bind_def]
 QED
 
 Theorem conditional_read_cases:
@@ -1288,6 +1284,141 @@ Proof
   metis_tac[new_block_props]
 QED
 
+Theorem compile_expr_ifexp_layout_full:
+  !cenv ty t c a b st vv st'.
+    compile_expr cenv ty (IfExp t c a b) st = (vv, st') /\
+    (!sa sb op. lower_value compile_expr cenv (BaseT BoolT) c sa = (op, sb) ==>
+       cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var /\
+       sa.cs_next_id <= sb.cs_next_id) /\
+    (!e sa sb op. (e = a \/ e = b) /\
+       lower_value compile_expr cenv ty e sa = (op, sb) ==>
+       cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var /\
+       sa.cs_next_id <= sb.cs_next_id) ==>
+    ?cond_op s1 rv tl el xl s5 s6 x6 s7 av s7a aop s8 s9 tx s9a s10 x10 s11 bv
+     s11a bop s12 s13 trefs erefs n vs s13a s14 s14a x14 s2 s3 s4.
+      fresh_var s1 = (rv,s2) /\
+      fresh_label "then" s2 = (tl,s3) /\
+      fresh_label "else" s3 = (el,s4) /\
+      fresh_label "exit" s4 = (xl,s5) /\
+      lower_value compile_expr cenv (BaseT BoolT) c st = (cond_op, s1) /\
+      emit_inst JNZ [cond_op; Label tl; Label el] [] s5 = ((), s6) /\
+      new_block tl s6 = (x6, s7) /\
+      compile_expr cenv ty a s7 = (av, s7a) /\
+      compile_ifexp_arm cenv t (lowered_value_type cenv a) av s7a = (aop, s8) /\
+      emit_inst ASSIGN [aop] [rv] s8 = ((), s9) /\
+      (if is_word_type t then tx = xl /\ s9a = s9
+       else fresh_label "then_merge" s9 = (tx, s9a)) /\
+      emit_inst JMP [Label tx] [] s9a = ((), s10) /\
+      new_block el s10 = (x10, s11) /\
+      compile_expr cenv ty b s11 = (bv, s11a) /\
+      compile_ifexp_arm cenv t (lowered_value_type cenv b) bv s11a = (bop, s12) /\
+      emit_inst ASSIGN [bop] [rv] s12 = ((), s13) /\
+      trefs = ifexp_arm_refs cenv t (lowered_value_type cenv a) av /\
+      erefs = ifexp_arm_refs cenv t (lowered_value_type cenv b) bv /\
+      n = MAX (LENGTH trefs) (LENGTH erefs) /\
+      merge_else_edge (pad_refs (Lit 0w) n trefs) (pad_refs (Lit 0w) n erefs) s13 =
+        (vs, s13a) /\
+      emit_inst JMP [Label xl] [] s13a = ((), s14) /\
+      (if is_word_type t then s14a = s14
+       else ?x14a s14b s14c.
+              new_block tx s14 = (x14a, s14b) /\
+              merge_then_edge vs (pad_refs (Lit 0w) n trefs) s14b = ((), s14c) /\
+              emit_inst JMP [Label xl] [] s14c = ((), s14a)) /\
+      new_block xl s14a = (x14, st') /\
+      vv = (if is_word_type t then StackValue t (Var rv)
+            else LocatedValue t ((mk_ptr (Var rv) LocMemory) with
+                   ptr_refs := merged_refs (pad_refs (Lit 0w) n trefs) vs)) /\
+      s5.cs_current_bb = s1.cs_current_bb /\
+      s5.cs_current_insts = s1.cs_current_insts /\
+      s7.cs_current_bb = tl /\ s11.cs_current_bb = el /\
+      st'.cs_current_bb = xl /\ s7.cs_current_insts = [] /\
+      s11.cs_current_insts = [] /\ st'.cs_current_insts = [] /\
+      s9a.cs_current_bb = s9.cs_current_bb /\
+      s9a.cs_current_insts = s9.cs_current_insts /\
+      cs_extends s9 s9a /\ cs_extends s13 s13a /\ cs_extends s14 s14a /\
+      cs_extends st s1 /\ cs_extends s1 s5 /\ cs_extends s7 s8 /\
+      cs_extends s7 s11 /\ cs_extends s11 s12 /\ cs_extends s11 st' /\
+      cs_extends s1 st' /\
+      st.cs_next_var <= s1.cs_next_var /\ st.cs_next_id <= s1.cs_next_id /\
+      s1.cs_next_var <= s7.cs_next_var /\ s1.cs_next_id <= s7.cs_next_id /\
+      s1.cs_next_var <= s11.cs_next_var /\ s1.cs_next_id <= s11.cs_next_id /\
+      s8.cs_next_id <= st'.cs_next_id /\ s12.cs_next_id <= st'.cs_next_id /\
+      (!x. not_fresh_at st x ==> x <> rv) /\
+      not_fresh_at s8 rv /\ not_fresh_at s12 rv /\
+      s9.cs_next_var <= s13.cs_next_var
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule compile_expr_ifexp >> strip_tac >>
+  qpat_x_assum `!st sb op. lower_value _ _ (BaseT BoolT) c _ = _ ==> _`
+    (drule_then strip_assume_tac) >>
+  imp_res_tac (CONJUNCT1 compile_expr_grows) >>
+  qspecl_then [`cenv`, `t`, `lowered_value_type cenv a`, `av`, `s7a`]
+    mp_tac ci_mono_compile_ifexp_arm >>
+  qspecl_then [`cenv`, `t`, `lowered_value_type cenv b`, `bv`, `s11a`]
+    mp_tac ci_mono_compile_ifexp_arm >>
+  simp[ci_mono_def] >> rpt strip_tac >>
+  `cs_extends s7 s8 /\ s7.cs_next_var <= s8.cs_next_var /\
+   s7.cs_next_id <= s8.cs_next_id /\
+   cs_extends s11 s12 /\ s11.cs_next_var <= s12.cs_next_var /\
+   s11.cs_next_id <= s12.cs_next_id` by
+    (metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
+  `ci_mono s9 s9a /\ s9a.cs_current_bb = s9.cs_current_bb /\
+    s9a.cs_current_insts = s9.cs_current_insts` by
+    (Cases_on `is_word_type t` >- fs[ci_mono_refl] >>
+     fs[] >> metis_tac[ci_mono_fresh_label, fresh_label_props, pairTheory.SND]) >>
+  `ci_mono s13 s13a` by
+    metis_tac[ci_mono_merge_else_edge, pairTheory.SND] >>
+  `ci_mono s14 s14a` by
+    (Cases_on `is_word_type t` >- fs[ci_mono_refl] >>
+     qpat_x_assum `(if is_word_type t then s14a = s14 else _)` mp_tac >>
+     simp[] >> strip_tac >>
+     `ci_mono s14 s14b /\ ci_mono s14b s14c /\ ci_mono s14c s14a` by
+       metis_tac[ci_mono_new_block, ci_mono_merge_then_edge, ci_mono_emit_inst,
+                 pairTheory.SND] >>
+     metis_tac[ci_mono_trans]) >>
+  fs[ci_mono_def] >>
+  imp_res_tac fresh_label_props >> imp_res_tac emit_inst_extends >>
+  `cs_extends s1 s2` by metis_tac[cs_extends_fresh_var] >>
+  `cs_extends s2 s3 /\ cs_extends s3 s4 /\ cs_extends s4 s5` by
+     metis_tac[cs_extends_fresh_label] >>
+  `cs_extends s5 s6 /\ cs_extends s8 s9 /\ cs_extends s9a s10 /\
+   cs_extends s12 s13 /\ cs_extends s13a s14` by
+    metis_tac[cs_extends_emit_inst] >>
+  `cs_extends s6 s7 /\ cs_extends s10 s11 /\ cs_extends s14a st'` by
+    metis_tac[cs_extends_new_block] >>
+  `cs_extends s9 s10 /\ cs_extends s13 s14 /\ cs_extends s14 st'` by
+    metis_tac[cs_extends_trans] >>
+  `Abbrev (rv = STRING #"%" (toString s1.cs_next_var)) /\
+   s2.cs_next_var = s1.cs_next_var + 1 /\ s2.cs_next_id = s1.cs_next_id /\
+   s2.cs_current_bb = s1.cs_current_bb /\
+   s2.cs_current_insts = s1.cs_current_insts /\ s2.cs_blocks = s1.cs_blocks` by
+    (qpat_x_assum `fresh_var s1 = _` mp_tac >>
+     simp[fresh_var_def, markerTheory.Abbrev_def] >> strip_tac >> gvs[]) >>
+  `!x. not_fresh_at st x ==> x <> rv` by
+    (fs[markerTheory.Abbrev_def] >> rw[not_fresh_at_def] >>
+     first_x_assum (qspec_then `s1.cs_next_var` mp_tac) >> simp[]) >>
+  `s7.cs_next_var = s2.cs_next_var /\ s7.cs_next_id = s1.cs_next_id + 1 /\
+   s11.cs_next_var = s10.cs_next_var /\ s11.cs_next_id = s10.cs_next_id /\
+   st'.cs_next_var = s14a.cs_next_var /\ st'.cs_next_id = s14a.cs_next_id /\
+   s7.cs_current_insts = [] /\ s11.cs_current_insts = [] /\
+   st'.cs_current_insts = [] /\ s7.cs_current_bb = tl /\
+   s11.cs_current_bb = el /\ st'.cs_current_bb = xl` by
+    (imp_res_tac ifexp_new_block_fields >> simp[]) >>
+  `cs_extends s1 s5 /\ cs_extends s7 s11 /\ cs_extends s11 st'` by
+    metis_tac[cs_extends_trans] >>
+  `cs_extends s1 st'` by metis_tac[cs_extends_trans] >>
+  `s9a.cs_next_var = s9.cs_next_var` by
+    (Cases_on `is_word_type t` >> fs[] >> metis_tac[fresh_label_props]) >>
+  `s9.cs_next_var <= s13.cs_next_var` by decide_tac >>
+  `not_fresh_at s8 rv /\ not_fresh_at s12 rv` by
+    (simp[not_fresh_at_def, Abbr `rv`, ASCIInumbersTheory.toString_11] >> decide_tac) >>
+  qexistsl_tac [`s6`, `x6`, `s7`, `av`, `s7a`, `aop`, `s8`, `s9`, `tx`,
+                `s9a`, `s10`, `x10`, `s11`, `bv`, `s11a`, `bop`, `s12`,
+                `s13`, `vs`, `s13a`, `s14`, `s14a`, `x14`] >>
+  simp[] >>
+  gvs[]
+QED
+
 Theorem compile_expr_ifexp_states:
   !cenv ty t c a b st vv st'.
     compile_expr cenv ty (IfExp t c a b) st = (vv, st') /\
@@ -1346,54 +1477,84 @@ Theorem compile_expr_ifexp_states:
       !x. not_fresh_at st x ==> x <> rv
 Proof
   rpt gen_tac >> strip_tac >>
-  drule compile_expr_ifexp >> strip_tac >>
-  qpat_x_assum `!st sb op. lower_value _ _ (BaseT BoolT) c _ = _ ==> _`
-    (drule_then strip_assume_tac) >>
-  imp_res_tac (CONJUNCT1 compile_expr_grows) >>
-  qspecl_then [`cenv`, `t`, `lowered_value_type cenv a`, `av`, `s7a`]
-    mp_tac ci_mono_compile_ifexp_arm >>
-  qspecl_then [`cenv`, `t`, `lowered_value_type cenv b`, `bv`, `s11a`]
-    mp_tac ci_mono_compile_ifexp_arm >>
-  simp[ci_mono_def] >> rpt strip_tac >>
-  `cs_extends s7 s8 /\ s7.cs_next_var <= s8.cs_next_var /\
-   s7.cs_next_id <= s8.cs_next_id /\
-   cs_extends s11 s12 /\ s11.cs_next_var <= s12.cs_next_var /\
-   s11.cs_next_id <= s12.cs_next_id` by
-    (metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
-  imp_res_tac fresh_label_props >> imp_res_tac emit_inst_extends >>
-  `cs_extends s1 s2` by metis_tac[cs_extends_fresh_var] >>
-  `cs_extends s2 s3 /\ cs_extends s3 s4 /\ cs_extends s4 s5` by
-     metis_tac[cs_extends_fresh_label] >>
-  `cs_extends s5 s6 /\ cs_extends s8 s9 /\ cs_extends s9 s10 /\
-   cs_extends s12 s13 /\ cs_extends s13 s14` by
-    metis_tac[cs_appends_emit_helpers, cs_appends_def] >>
-  `cs_extends s6 s7 /\ cs_extends s10 s11 /\ cs_extends s14 st'` by
-    metis_tac[cs_extends_new_block] >>
-  `Abbrev (rv = STRING #"%" (toString s1.cs_next_var)) /\
-   s2.cs_next_var = s1.cs_next_var + 1 /\ s2.cs_next_id = s1.cs_next_id /\
-   s2.cs_current_bb = s1.cs_current_bb /\
-   s2.cs_current_insts = s1.cs_current_insts /\ s2.cs_blocks = s1.cs_blocks` by
-    (qpat_x_assum `fresh_var s1 = _` mp_tac >>
-     simp[fresh_var_def, markerTheory.Abbrev_def] >> strip_tac >> gvs[]) >>
-  `!x. not_fresh_at st x ==> x <> rv` by
-    (fs[markerTheory.Abbrev_def] >> rw[not_fresh_at_def] >>
-     first_x_assum (qspec_then `s1.cs_next_var` mp_tac) >> simp[]) >>
-  `s7.cs_next_var = s2.cs_next_var /\ s7.cs_next_id = s1.cs_next_id + 1 /\
-   s11.cs_next_var = s10.cs_next_var /\ s11.cs_next_id = s10.cs_next_id /\
-   st'.cs_next_var = s14.cs_next_var /\ st'.cs_next_id = s14.cs_next_id /\
-   s7.cs_current_insts = [] /\ s11.cs_current_insts = [] /\
-   st'.cs_current_insts = [] /\ s7.cs_current_bb = tl /\
-   s11.cs_current_bb = el /\ st'.cs_current_bb = xl` by
-    (imp_res_tac ifexp_new_block_fields >> simp[]) >>
-  `cs_extends s1 s5 /\ cs_extends s7 s11 /\ cs_extends s11 st'` by
-    metis_tac[cs_extends_trans] >>
-  `cs_extends s1 st'` by metis_tac[cs_extends_trans] >>
-  qexistsl_tac [`rv`, `s5`, `s6`, `x6`,
-                `s7`, `av`, `s7a`, `aop`, `s8`, `s9`, `s10`, `x10`, `s11`, `bv`, `s11a`, `bop`, `s12`,
-                `s13`, `s14`, `x14`] >>
+  drule_all compile_expr_ifexp_layout_full >> strip_tac >>
+  qexistsl_tac [`cond_op`, `s1`, `rv`, `tl`, `el`, `xl`, `s5`, `s6`, `x6`,
+                `s7`, `av`, `s7a`, `aop`, `s8`, `s9`, `tx`, `s9a`, `s10`,
+                `x10`, `s11`, `bv`, `s11a`, `bop`, `s12`, `s13`, `trefs`,
+                `erefs`, `n`, `vs`, `s13a`, `s14`, `s14a`, `x14`] >>
   simp[] >>
-  qpat_x_assum `!x. not_fresh_at st x ==> x <> rv` (qspec_then `rv` mp_tac) >>
-  simp[]
+  qpat_assum `!x. not_fresh_at st x ==> x <> rv`
+    (ACCEPT_TAC o SIMP_RULE bool_ss [] o Q.SPEC `rv`)
+QED
+
+Theorem ifexp_layout_code_edges:
+  fn_has_code st st' func /\
+  cs_extends st s1 /\ cs_extends s1 s5 /\ cs_extends s1 st' /\
+  cs_extends s7 s8 /\ cs_extends s7 s11 /\ cs_extends s11 s12 /\ cs_extends s11 st' /\
+  cs_extends s9 s9a /\ cs_extends s13 s13a /\ cs_extends s14 s14a /\
+  emit_inst JNZ [cond_op; Label tl; Label el] [] s5 = ((),s6) /\
+  new_block tl s6 = (x6,s7) /\
+  emit_inst ASSIGN [aop] [rv] s8 = ((),s9) /\
+  (if is_word_type t then tx = xl /\ s9a = s9
+   else fresh_label "then_merge" s9 = (tx,s9a)) /\
+  emit_inst JMP [Label tx] [] s9a = ((),s10) /\
+  new_block el s10 = (x10,s11) /\
+  emit_inst ASSIGN [bop] [rv] s12 = ((),s13) /\
+  emit_inst JMP [Label xl] [] s13a = ((),s14) /\
+  (if is_word_type t then s14a = s14
+   else ?x14a s14b s14c.
+     new_block tx s14 = (x14a,s14b) /\
+     merge_then_edge vs (pad_refs (Lit 0w) n trefs) s14b = ((),s14c) /\
+     emit_inst JMP [Label xl] [] s14c = ((),s14a)) /\
+  new_block xl s14a = (x14,st') ==>
+  (fn_has_code st s1 func /\ fn_has_code s5 s6 func /\
+   fn_has_code s7 s8 func /\ fn_has_code s8 s9 func /\
+   fn_has_code s9 s9a func /\ fn_has_code s9a s10 func /\ fn_has_code s9 s10 func /\
+   fn_has_code s11 s12 func /\ fn_has_code s12 s13 func /\
+   fn_has_code s13 s13a func /\ fn_has_code s13a s14 func /\ fn_has_code s13 s14 func) /\
+  (if is_word_type t then tx = xl
+    else ?old sm sm' sm''.
+       new_block tx s14 = (old,sm) /\
+       sm.cs_current_bb = tx /\ sm.cs_current_insts = [] /\
+       merge_then_edge vs (pad_refs (Lit 0w) n trefs) sm = ((),sm') /\
+       emit_inst JMP [Label xl] [] sm' = ((),sm'') /\
+       fn_has_code sm sm' func /\ fn_has_code sm' sm'' func)
+Proof
+  strip_tac >>
+  `cs_extends s5 s6 /\ cs_extends s8 s9 /\ cs_extends s9a s10 /\
+   cs_extends s12 s13 /\ cs_extends s13a s14` by
+    metis_tac[cs_extends_emit_inst] >>
+  `cs_extends s6 s7 /\ cs_extends s10 s11 /\ cs_extends s14a st'` by
+    metis_tac[cs_extends_new_block] >>
+  `cs_extends st s5 /\ cs_extends st s7 /\ cs_extends st s11` by
+    metis_tac[cs_extends_trans] >>
+  `cs_extends st s8 /\ cs_extends st s9 /\ cs_extends st s9a /\
+   cs_extends st s12 /\ cs_extends st s13 /\ cs_extends st s13a /\
+   cs_extends st s14` by metis_tac[cs_extends_trans] >>
+  `cs_extends s9 s10 /\ cs_extends s13 s14 /\ cs_extends s14 st'` by
+    metis_tac[cs_extends_trans] >>
+  `cs_extends s6 st' /\ cs_extends s8 st' /\ cs_extends s9 st' /\
+   cs_extends s9a st' /\ cs_extends s10 st' /\ cs_extends s12 st' /\
+   cs_extends s13 st' /\ cs_extends s13a st'` by metis_tac[cs_extends_trans] >>
+  conj_tac
+  >- (rpt conj_tac >>
+      match_mp_tac (Q.INST [`st0` |-> `st`, `st'` |-> `st'`]
+        (SPEC_ALL fn_has_code_mid)) >>
+      simp[cs_extends_refl]) >>
+  Cases_on `is_word_type t` >- fs[] >>
+  qpat_x_assum `(if is_word_type t then s14a = s14 else _)` mp_tac >>
+  simp[] >> strip_tac >>
+  `cs_extends s14 s14b /\ cs_extends s14b s14c /\ cs_extends s14c s14a` by
+    metis_tac[ci_mono_new_block, ci_mono_merge_then_edge, ci_mono_emit_inst,
+              ci_mono_def, pairTheory.SND] >>
+  `cs_extends st s14b /\ cs_extends st s14c /\ cs_extends s14c st'` by
+    metis_tac[cs_extends_trans] >>
+  qpat_assum `new_block tx s14 = (x14a,s14b)`
+    (strip_assume_tac o MATCH_MP ifexp_new_block_fields) >>
+  qexistsl_tac [`x14a`, `s14b`, `s14c`, `s14a`] >>
+  simp[] >> conj_tac >>
+  match_mp_tac (Q.INST [`st0` |-> `st`, `st'` |-> `st'`]
+    (SPEC_ALL fn_has_code_mid)) >> simp[]
 QED
 
 Theorem ifexp_root_code_layout:
@@ -1441,24 +1602,19 @@ Theorem ifexp_root_code_layout:
     sc.cs_next_var <= se.cs_next_var /\ sc.cs_next_id <= se.cs_next_id /\
     sx.cs_next_id <= st'.cs_next_id /\ (!x. not_fresh_at st x ==> x <> rv)
 Proof
-  strip_tac >> drule_all compile_expr_ifexp_states >> strip_tac >>
-  `cs_extends s5 s6 /\ cs_extends s8 s9 /\ cs_extends s9 s10 /\
-   cs_extends s12 s13 /\ cs_extends s13 s14` by
-    metis_tac[cs_appends_emit_helpers, cs_appends_def] >>
-  `cs_extends s6 s7 /\ cs_extends s10 s11 /\ cs_extends s14 st'` by
-    metis_tac[cs_extends_new_block] >>
-  `fn_has_code st s1 func /\ fn_has_code s5 s6 func /\
-   fn_has_code s7 s8 func /\ fn_has_code s8 s9 func /\ fn_has_code s9 s10 func /\
-   fn_has_code s11 s12 func /\ fn_has_code s12 s13 func /\ fn_has_code s13 s14 func` by
-    metis_tac[fn_has_code_mid, fn_has_code_split, cs_extends_trans] >>
+  strip_tac >> drule_all compile_expr_ifexp_layout_full >> strip_tac >>
+  mp_tac ifexp_layout_code_edges >> (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
   `local_ptrs_reserved cenv s7 /\ local_ptrs_reserved cenv s11` by
     metis_tac[local_ptrs_reserved_next_var, arithmeticTheory.LESS_EQ_TRANS] >>
   `~not_fresh_at st rv` by metis_tac[] >>
   Cases_on `sel`
-  >- (qexistsl_tac [`cond_op`,`s1`,`s5`,`s6`,`tl`,`el`,`xl`,`rv`,
-                   `s7`,`av`,`s7a`,`aop`,`s8`,`s9`,`s10`] >> simp[]) >>
-  qexistsl_tac [`cond_op`,`s1`,`s5`,`s6`,`tl`,`el`,`xl`,`rv`,
-               `s11`,`bv`,`s11a`,`bop`,`s12`,`s13`,`s14`] >> simp[]
+  >- (qexistsl_tac [`cond_op`, `s1`, `s5`, `s6`, `tl`, `el`, `xl`, `rv`,
+                   `s7`, `av`, `s7a`, `aop`, `s8`, `s9`, `s10`, `s9a`, `tx`,
+                   `s13`, `s13a`, `s14`, `trefs`, `erefs`, `n`, `vs`] >> simp[] >>
+      Cases_on `is_word_type t` >> fs[]) >>
+  qexistsl_tac [`cond_op`, `s1`, `s5`, `s6`, `tl`, `el`, `xl`, `rv`,
+               `s11`, `bv`, `s11a`, `bop`, `s12`, `s13`, `s14`, `s13a`, `tx`,
+               `s13`, `s13a`, `s14`, `trefs`, `erefs`, `n`, `vs`] >> simp[]
 QED
 
 (* Compatibility support is checked independently of the arm composition. *)
@@ -1768,7 +1924,28 @@ Proof
   metis_tac[gas_path_then, arithmeticTheory.ADD]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem ifexp_arm_alloc_path[local]:
+  !ctx func ce cx e es origin sa sm buf sz s0 es' raw vv s st0 tr H0.
+  compile_alloc_buffer sz sa = (buf,sm) /\
+  (!H. valid_horizon cx st0 H tr ==>
+     vv_post H ctx func ce cx e es origin sa s0 es' raw vv s) /\
+  valid_horizon cx st0 H0 tr /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved ce sa /\
+  origin.cs_next_var <= sa.cs_next_var /\ sz < dimword (:256) /\
+  MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
+    [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sa x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sa x) /\
+  fn_has_code sa sm func /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  ?r d. gas_path ctx func s 0 (OK r) /\
+    (!H. valid_horizon cx st0 H tr ==>
+       vv_post H ctx func ce cx e es origin sm s0 es' raw vv r) /\
+    eval_operand buf.buf_operand r = SOME d /\
+    FLOOKUP r.vs_allocas sa.cs_next_id = SOME (w2n d,sz) /\
+    r.vs_current_bb = sm.cs_current_bb /\
+    r.vs_inst_idx = LENGTH sm.cs_current_insts
 Proof
   rpt gen_tac >> strip_tac >>
   `?q w. run_inst_seq (emitted_insts sa sm) s = OK q /\
@@ -1817,32 +1994,6 @@ Proof
   qexistsl_tac [`q with vs_inst_idx := LENGTH sm.cs_current_insts`, `w`] >>
   fs[ifexp_vv_post_inst_idx, eval_operand_def, lookup_var_def]
 QED
-*)
-Theorem ifexp_arm_alloc_path[local]:
-  !ctx func ce cx e es origin sa sm buf sz s0 es' raw vv s st0 tr H0.
-  compile_alloc_buffer sz sa = (buf,sm) /\
-  (!H. valid_horizon cx st0 H tr ==>
-     vv_post H ctx func ce cx e es origin sa s0 es' raw vv s) /\
-  valid_horizon cx st0 H0 tr /\
-  fn_inst_ids_distinct func /\ local_ptrs_reserved ce sa /\
-  origin.cs_next_var <= sa.cs_next_var /\ sz < dimword (:256) /\
-  MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
-    [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sa x) /\
-  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sa x) /\
-  fn_has_code sa sm func /\ ~s.vs_halted /\
-  s.vs_current_bb = sa.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?r d. gas_path ctx func s 0 (OK r) /\
-    (!H. valid_horizon cx st0 H tr ==>
-       vv_post H ctx func ce cx e es origin sm s0 es' raw vv r) /\
-    eval_operand buf.buf_operand r = SOME d /\
-    FLOOKUP r.vs_allocas sa.cs_next_id = SOME (w2n d,sz) /\
-    r.vs_current_bb = sm.cs_current_bb /\
-    r.vs_inst_idx = LENGTH sm.cs_current_insts
-Proof
-  cheat
-QED
 
 Theorem ifexp_arm_alloc_separated[local]:
   vv_post H ctx func ce cx e es origin sm s0 es' raw vv r /\
@@ -1870,74 +2021,24 @@ Proof
   simp[vv_post_def, stmt_state_rel_def, state_rel_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem vv_post_unwrap_ref_free:
+  !vv. ?clean. vv_refs clean = [] /\ vv_operand clean = vv_operand vv /\
+    (!ce. unwrap_value ce clean = unwrap_value ce vv) /\
+    (!(H:(bool # bytes32 # type_value) list # num list)
+      ctx func ce cx e es origin sa s0 ee raw s.
+       vv_post H ctx func ce cx e es origin sa s0 ee raw vv s ==>
+       vv_post H ctx func ce cx e es origin sa s0 ee raw clean s)
 Proof
-  rpt gen_tac >> strip_tac >> drule_all ifexp_bytestring_adapter_parts >> strip_tac >>
-  `ci_mono sa sm` by
-    (qspec_then `type_memory_bytes ce t` (qspec_then `sa` mp_tac)
-       ci_mono_compile_alloc_buffer >> simp[]) >>
-  `ci_mono sm sn` by
-    (qspecl_then [`ce`, `vv`, `sm`] mp_tac ci_mono_unwrap_value >> simp[]) >>
-  `ci_mono sn sb` by
-    (qspecl_then [`src`, `buf.buf_operand`, `sn`] mp_tac
-       ci_mono_compile_store_bytestring >> simp[]) >>
-  `local_ptrs_reserved ce sa /\ local_ptrs_reserved ce sm /\
-   local_ptrs_reserved ce sn` by
-    (gvs[ci_mono_def] >> metis_tac[local_ptrs_reserved_next_var, arithmeticTheory.LESS_EQ_TRANS]) >>
-  `fn_has_code sa sm func /\ fn_has_code sm sn func /\
-   fn_has_code sn sb func` by
-    (gvs[ci_mono_def] >> metis_tac[fn_has_code_split, cs_extends_trans]) >>
-  `MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes ce t))]
-      [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func)` by
-    (drule loweringHaltTheory.compile_alloc_buffer_insts >> strip_tac >>
-     qpat_x_assum `fn_has_code sa sm func` mp_tac >>
-     simp[fn_has_code_def, IS_PREFIX_APPEND] >> strip_tac >>
-     irule lookup_block_fn_insts >> goal_assum (drule_at Any) >> simp[MEM_APPEND]) >>
-  `type_memory_bytes ce t < dimword (:256)` by (fs[dimword_def] >> decide_tac) >>
-  qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `origin`, `sa`, `sm`, `buf`,
-               `type_memory_bytes ce t`, `s0`, `es'`, `raw`, `vv`, `s`, `st0`,
-               `tr`, `H0`] mp_tac ifexp_arm_alloc_path >>
-  impl_tac >- (asm_rewrite_tac[] >> simp[]) >> strip_tac >>
-  suspend "suffix"
+  Cases
+  >- (rename1 `StackValue ty operand` >>
+      qexists_tac `StackValue ty operand` >> simp[vv_refs_def]) >>
+  rename1 `LocatedValue ty p` >>
+  qexists_tac `LocatedValue ty (p with ptr_refs := [])` >>
+  simp[vv_refs_def, vv_operand_def, unwrap_value_def, vv_post_def, vv_at_def,
+       vv_holds_def, vv_own_def, vv_place_ptr_def, vv_storage_live_def] >>
+  rpt strip_tac >> first_assum irule >> simp[]
 QED
-Resume ifexp_arm_bytestring_path[suffix]:
-  `~r.vs_halted` by metis_tac[gas_path_normal] >>
-  drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
-  `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
-    (fs[ci_mono_def] >> metis_tac[not_fresh_at_mono]) >>
-  `!n b k. local_region ce es'.scopes r n b k ==>
-    b + k <= w2n d \/ w2n d + type_memory_size tv <= b` by
-    (HZX_TAC `H0` >>
-     qpat_x_assum `vv_post H0 _ _ _ _ _ _ _ sm _ _ _ _ r`
-       (mp_tac o REWRITE_RULE [AND_IMP_INTRO] o
-        MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-          (Q.INST [`sz` |-> `type_memory_size tv`] ifexp_arm_alloc_separated))) >>
-     impl_tac >- gvs[] >>
-     simp[]) >>
-  `?q. gas_path ctx func r 0 (OK q) /\
-    (!H. valid_horizon cx st0 H tr ==>
-       expr_post H ctx func ce cx e es origin sb s0 es' v op q) /\
-    q.vs_current_bb = sb.cs_current_bb /\
-    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    !tv'. read_result cx tv' es' = (INL v,es') ==>
-      vv_at ce cx t origin sb es' tv' (LocatedValue t (mk_ptr op LocMemory)) q` by
-    (gvs[] >>
-     qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `origin`, `sm`, `sn`, `sb`,
-                  `s0`, `es'`, `raw`, `vv`, `src`,
-                  `STRING #"%" (toString sa.cs_next_var)`, `r`,
-                  `mk_inst sa.cs_next_id ALLOCA
-                     [Lit (n2w (type_memory_bytes ce (expr_type e)))]
-                     [STRING #"%" (toString sa.cs_next_var)]`,
-                  `d`, `v`, `tv`, `st0`, `tr`, `H0`] mp_tac
-       ifexp_arm_unwrap_store_path >>
-     impl_tac
-     >- (fs[venomInstTheory.mk_inst_def] >> metis_tac[]) >>
-     simp[]) >>
-  qexists_tac `q` >> simp[] >>
-  metis_tac[gas_path_then, arithmeticTheory.ADD]
-QED
-Finalise ifexp_arm_bytestring_path[local]
-*)
+
 Theorem ifexp_arm_bytestring_path[local]:
   !ctx func ce cx e t arm_ty es origin sa sb s0 es' raw vv op v tv s st0 tr H0.
   expr_type e = t /\ is_bytestring_type t /\
@@ -1965,8 +2066,75 @@ Theorem ifexp_arm_bytestring_path[local]:
     !tv'. read_result cx tv' es' = (INL v,es') ==>
       vv_at ce cx t origin sb es' tv' (LocatedValue t (mk_ptr op LocMemory)) q
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> drule_all ifexp_bytestring_adapter_parts >> strip_tac >>
+  `ci_mono sa sm` by
+    (qspec_then `type_memory_bytes ce t` (qspec_then `sa` mp_tac)
+       ci_mono_compile_alloc_buffer >> simp[]) >>
+  `ci_mono sm sn` by
+    (qspecl_then [`ce`, `vv`, `sm`] mp_tac ci_mono_unwrap_value >> simp[]) >>
+  `ci_mono sn sb` by
+    (qspecl_then [`src`, `buf.buf_operand`, `sn`] mp_tac
+       ci_mono_compile_store_bytestring >> simp[]) >>
+  `local_ptrs_reserved ce sa /\ local_ptrs_reserved ce sm /\
+   local_ptrs_reserved ce sn` by
+    (gvs[ci_mono_def] >> metis_tac[local_ptrs_reserved_next_var, arithmeticTheory.LESS_EQ_TRANS]) >>
+  `fn_has_code sa sm func /\ fn_has_code sm sn func /\
+   fn_has_code sn sb func` by
+    (gvs[ci_mono_def] >> metis_tac[fn_has_code_split, cs_extends_trans]) >>
+  `MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes ce t))]
+      [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func)` by
+    (drule loweringHaltTheory.compile_alloc_buffer_insts >> strip_tac >>
+     qpat_x_assum `fn_has_code sa sm func` mp_tac >>
+     simp[fn_has_code_def, IS_PREFIX_APPEND] >> strip_tac >>
+     irule lookup_block_fn_insts >> goal_assum (drule_at Any) >> simp[MEM_APPEND]) >>
+  `type_memory_bytes ce t < dimword (:256)` by (fs[dimword_def] >> decide_tac) >>
+  qspec_then `vv` (qx_choose_then `clean` strip_assume_tac) vv_post_unwrap_ref_free >>
+  `!H. valid_horizon cx st0 H tr ==>
+    vv_post H ctx func ce cx e es origin sa s0 es' raw clean s` by metis_tac[] >>
+  `unwrap_value ce clean sm = (src,sn)` by simp[] >>
+  qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `origin`, `sa`, `sm`, `buf`,
+               `type_memory_bytes ce t`, `s0`, `es'`, `raw`, `clean`, `s`, `st0`,
+               `tr`, `H0`] mp_tac ifexp_arm_alloc_path >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[]) >> strip_tac >>
+  suspend "suffix"
 QED
+Resume ifexp_arm_bytestring_path[suffix]:
+  `~r.vs_halted` by metis_tac[gas_path_normal] >>
+  drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
+  `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
+    (fs[ci_mono_def] >> metis_tac[not_fresh_at_mono]) >>
+  `!n b k. local_region ce es'.scopes r n b k ==>
+    b + k <= w2n d \/ w2n d + type_memory_size tv <= b` by
+    (HZX_TAC `H0` >>
+     qpat_x_assum `vv_post H0 _ _ _ _ _ _ _ sm _ _ _ _ r`
+       (mp_tac o REWRITE_RULE [AND_IMP_INTRO] o
+        MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          (Q.INST [`sz` |-> `type_memory_size tv`] ifexp_arm_alloc_separated))) >>
+     impl_tac >- gvs[] >>
+     simp[]) >>
+  `?q. gas_path ctx func r 0 (OK q) /\
+    (!H. valid_horizon cx st0 H tr ==>
+       expr_post H ctx func ce cx e es origin sb s0 es' v op q) /\
+    q.vs_current_bb = sb.cs_current_bb /\
+    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    !tv'. read_result cx tv' es' = (INL v,es') ==>
+      vv_at ce cx t origin sb es' tv' (LocatedValue t (mk_ptr op LocMemory)) q` by
+    (gvs[] >>
+     qspecl_then [`ctx`, `func`, `ce`, `cx`, `e`, `es`, `origin`, `sm`, `sn`, `sb`,
+                  `s0`, `es'`, `raw`, `clean`, `src`,
+                  `STRING #"%" (toString sa.cs_next_var)`, `r`,
+                  `mk_inst sa.cs_next_id ALLOCA
+                     [Lit (n2w (type_memory_bytes ce (expr_type e)))]
+                     [STRING #"%" (toString sa.cs_next_var)]`,
+                  `d`, `v`, `tv`, `st0`, `tr`, `H0`] mp_tac
+       ifexp_arm_unwrap_store_path >>
+     impl_tac
+     >- (fs[venomInstTheory.mk_inst_def] >> metis_tac[]) >>
+     simp[]) >>
+  qexists_tac `q` >> simp[] >>
+  metis_tac[gas_path_then, arithmeticTheory.ADD]
+QED
+Finalise ifexp_arm_bytestring_path[local]
 
 Theorem ifexp_arm_raw_admissible:
   gas_admissible (bind (eval_expr cx e) (conditional_result cx))
