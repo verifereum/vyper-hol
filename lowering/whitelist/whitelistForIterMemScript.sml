@@ -190,7 +190,8 @@ Proof
             drule_all >> strip_tac >>
           rename1 `FOLDL _ _ xs = SOME endpoint` >>
           qexists_tac `endpoint` >> simp[] >>
-          Cases_on `expr_type e` >> gvs[subscript_type_ok_def, attribute_type_def]) >>
+          Cases_on `expr_type e` >>
+          gvs[subscript_type_ok_def, subscript_vtype_def, attribute_type_def]) >>
       metis_tac[type_place_expr_not_local]) >>
   rpt strip_tac >> gvs[Once well_typed_expr_def, place_access_def] >>
   Cases_on `place_access tgt []` >>
