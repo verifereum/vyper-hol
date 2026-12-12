@@ -253,6 +253,21 @@ Proof
   simp[] >> rw[] >> fs[]
 QED
 
+Theorem restore_idle_tidx_mono:
+  !j i. i <= j ==>
+    fmp_stage_tidx plan root lbl insts i <= fmp_stage_tidx plan root lbl insts j
+Proof
+  Induct >> simp[] >> gen_tac >> strip_tac >>
+  Cases_on `i = SUC j` >> simp[] >>
+  `i <= j` by decide_tac >>
+  first_x_assum drule >> strip_tac >>
+  irule arithmeticTheory.LESS_EQ_TRANS >> goal_assum (drule_at Any) >>
+  simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>
+  Cases_on `root` >> simp[] >>
+  rename1 `SOME r` >> PairCases_on `r` >> simp[] >>
+  rw[] >> fs[] >> decide_tac
+QED
+
 (* Why: a restore is planned only where fmp_reclaim_step pops, and it pops
    only at a reclaim point. *)
 Theorem fmp_stage_plan_point:
