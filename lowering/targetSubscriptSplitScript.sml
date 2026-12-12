@@ -1354,14 +1354,7 @@ Theorem target_subscript_vtype_well_formed:
     subscript_vtype base_vt idx_ty = SOME result_vt ==>
     well_formed_vtype tenv result_vt
 Proof
-  Cases_on `base_vt` >>
-  simp[subscript_vtype_def, well_formed_vtype_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[]
-  >- (Cases_on `t` >>
-      gvs[subscript_vtype_def, well_formed_vtype_def,
-          well_formed_type_def, evaluate_type_def, AllCaseEqs()] >>
-      Cases_on `evaluate_type tenv t'` >> gvs[]) >>
-  gvs[]
+  metis_tac[vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt]
 QED
 
 Theorem target_subscript_target_well_formed[local]:
