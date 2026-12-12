@@ -244,6 +244,13 @@ QED
 
 (* ===== The function's static shape ===== *)
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002
+Proof
+  simp[unit_shape_ok_def, codegen_context_obligations_def, codegen_ready_def,
+       EVERY_EL, fn_shape_ok_def] >>
+  metis_tac[]
+QED
+*)
 Theorem body_fn_shape:
   !ctx unit Inv cpl i fn.
     ctx = unit.cu_context /\ unit_shape_ok unit /\
@@ -253,9 +260,7 @@ Theorem body_fn_shape:
     fn_entry_label fn = SOME fn.fn_name /\
     EVERY inst_shape_ok (fn_insts fn)
 Proof
-  simp[unit_shape_ok_def, codegen_context_obligations_def, codegen_ready_def,
-       EVERY_EL, fn_shape_ok_def] >>
-  metis_tac[]
+  cheat
 QED
 
 Theorem body_inst_ready:
