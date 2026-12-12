@@ -2233,6 +2233,71 @@ Proof
   strip_tac >> disj1_tac >> qexists_tac `v` >> simp[]
 QED
 
+(* Read definedness off the same raw ALLOCA endpoint used by the joint path.
+   Reusing a site and allocating a new one both update just one variable. *)
+Theorem intcall_args_alloc_operand_defined[local]:
+  compile_alloc_buffer n sa = (buf,sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK raw /\
+  t = raw with vs_inst_idx := k ==>
+  !op. IS_SOME (eval_operand op s) ==> IS_SOME (eval_operand op t)
+Proof
+  strip_tac >>
+  drule abiBuiltinAllocationTheory.abi_builtin_alloc_buffer_shape >> strip_tac >>
+  drule emitHelperPropsTheory.emitted_insts_emit_op >> strip_tac >>
+  qpat_x_assum `run_inst_seq _ s = OK raw` mp_tac >>
+  simp[exprLoweringPropsTheory.run_inst_seq_def,
+       stmtReasonMemoryTheory.step_alloca_eq] >>
+  Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id` >>
+  gvs[pairTheory.pair_CASE_def] >>
+  disch_then (SUBST1_TAC o SYM) >>
+  Cases >> simp[venomStateTheory.eval_operand_def, venomStateTheory.update_var_def,
+                venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  rw[]
+QED
+
+Theorem intcall_args_vv_post_erase_refs[local]:
+  vv_post H ctx func ce cx e es sa sb s0 ee tv (LocatedValue ann p) s <=>
+  vv_post H ctx func ce cx e es sa sb s0 ee tv
+    (LocatedValue ann (p with ptr_refs := [])) s /\
+  (p.ptr_location = LocMemory ==>
+   EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs)
+Proof
+  Cases_on `tv` >>
+  simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def, vv_place_ptr_def] >>
+  CONV_TAC (AC_CONV (CONJ_ASSOC, CONJ_COMM))
+QED
+
+Theorem intcall_args_vv_post_alloc_frame[local]:
+  vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
+  stmt_state_rel H ctx func ce cx ee u /\
+  u.vs_memory = s.vs_memory /\
+  contract_storage u = contract_storage s /\
+  contract_transient u = contract_transient s /\
+  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  (!op. IS_SOME (eval_operand op s) ==> IS_SOME (eval_operand op u)) /\
+  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP u.vs_allocas aid = SOME entry) /\
+  (!n b sz. local_region ce ee.scopes u n b sz <=>
+            local_region ce ee.scopes s n b sz) /\
+  sm.cs_next_id <= sn.cs_next_id /\
+  (!id q sz w. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var q) sz) /\
+    lookup_var q s = SOME w ==> lookup_var q u = SOME w) ==>
+  vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
+Proof
+  Cases_on `vv` >> strip_tac
+  >- (irule vv_post_alloc_mono_frame >> simp[] >>
+      qexistsl_tac [`s`,`sm`] >> asm_rewrite_tac[vv_refs_def, listTheory.EVERY_DEF]) >>
+  rename1 `LocatedValue ann p` >>
+  qpat_x_assum `vv_post _ _ _ _ _ _ _ _ sm _ _ _ _ s`
+    (strip_assume_tac o ONCE_REWRITE_RULE [intcall_args_vv_post_erase_refs]) >>
+  once_rewrite_tac[intcall_args_vv_post_erase_refs] >>
+  reverse conj_tac
+  >- (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  irule vv_post_alloc_mono_frame >> simp[] >> qexistsl_tac [`s`,`sm`] >>
+  fs[vv_operand_def, vv_refs_def] >> asm_rewrite_tac[]
+QED
+
 Theorem intcall_args_stage_full_p2_with_path:
   !es DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv
    st0 sa s0 es0 G0 tn0 si sf shadow_si shadow_sf esi s G tn
@@ -3275,10 +3340,21 @@ Proof
     (drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >>
      simp[]) >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint) >>
   disch_then (qspecl_then [`tn1`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`]
     (qx_choose_then `aq` (qx_choose_then `aw` (qx_choose_then `at`
-      (qx_choose_then `aG` (qx_choose_then `atn` strip_assume_tac)))))) >>
+      (qx_choose_then `aG` (qx_choose_then `atn`
+        (qx_choose_then `araw` strip_assume_tac))))))) >>
+  `!op. IS_SOME (eval_operand op t) ==> IS_SOME (eval_operand op at)` by
+    (qpat_assum `at = araw with vs_inst_idx := _` mp_tac >>
+     qpat_assum `run_inst_seq (emitted_insts ci ca) t = OK araw` mp_tac >>
+     qpat_assum `compile_alloc_buffer _ ci = (buf,ca)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[intcall_args_alloc_operand_defined]) >>
+  (* Keep the projected allocation frame for the remaining staging proof. *)
+  qpat_x_assum `aG = step_prov _ _ _ araw` kall_tac >>
+  qpat_x_assum `atn = step_taint _ _ araw _` kall_tac >>
+  qpat_x_assum `at = araw with vs_inst_idx := _` kall_tac >>
+  qpat_x_assum `run_inst_seq _ _ = OK araw` kall_tac >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
      ghost_inv_at (DF H) lo d cenv cx mid aG atn at` by
     (rpt strip_tac >>
@@ -3545,7 +3621,7 @@ Proof
        (qpat_assum `!h. stmt_state_rel h ctx func cenv cx mid t ==> stmt_state_rel h ctx func cenv cx mid at` irule >>
         qpat_assum `vv_post H ctx func cenv cx e esi si ci s mid tv vv t` mp_tac >>
         simp[loweringPostsTheory.vv_post_def, NoAsms]) >>
-     irule exprSimVVFrameTheory.vv_post_alloc_mono_frame >>
+     irule intcall_args_vv_post_alloc_frame >>
      simp[] >> qexistsl_tac [`t`,`ci`] >>
      simp[venomStateTheory.contract_storage_def,
           venomStateTheory.contract_transient_def,
