@@ -248,27 +248,6 @@ Proof
   simp[rest_word_search_rep_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  `array_length (ArrayTV et (Fixed n)) av = n` by
-    metis_tac[exprSimBopRestWordLoadsTheory.rest_word_array_fixed_length] >>
-  `elem_size_in_location cenv loc ty = word_scale loc` by metis_tac[rest_word_word_stride] >>
-  `compile_array_membership_loop needleop (vv_operand vv) (Lit (n2w n))
-    (word_scale loc) 0
-    (context$compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) NONE is_in sm = (out,ct)` by
-    (qpat_x_assum `compile_var_array_membership _ _ _ _ _ _ = _` mp_tac >>
-     simp[rest_word_fixed_dispatch] >> metis_tac[]) >>
-  `!z. vv_operand vv = Var z ==> not_fresh_at sm z` by metis_tac[] >>
-  `!z. needleop = Var z \/ vv_operand vv = Var z \/ Lit (n2w n) = Var z ==>
-       not_fresh_at sm z` by (simp[] >> metis_tac[]) >>
-  `sm.cs_next_var <= sm.cs_next_var` by simp[] >>
-  `eval_operand (Lit (n2w n)) s = SOME (n2w n)` by simp[venomStateTheory.eval_operand_def] >>
-  drule (SRULE [] (Q.INST [`bd` |-> `Fixed n`, `ocap` |-> `NONE`]
-    rest_word_located_search)) >>
-  simp[] >> disch_then irule >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
-QED
-*)
 Theorem rest_word_fixed_tail:
   compile_var_array_membership cenv needleop vv (ArrayT ty (Fixed n)) is_in sm = (out,ct) /\
   fn_has_code sm ct fn /\
@@ -297,7 +276,23 @@ Theorem rest_word_fixed_tail:
         (if is_in then evaluate_in_array (ArrayTV et (Fixed n)) needle av
          else ~evaluate_in_array (ArrayTV et (Fixed n)) needle av))
 Proof
-  cheat
+  strip_tac >>
+  `array_length (ArrayTV et (Fixed n)) av = n` by
+    metis_tac[exprSimBopRestWordLoadsTheory.rest_word_array_fixed_length] >>
+  `elem_size_in_location cenv loc ty = word_scale loc` by metis_tac[rest_word_word_stride] >>
+  `compile_array_membership_loop needleop (vv_operand vv) (Lit (n2w n))
+    (word_scale loc) 0
+    (context$compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) NONE is_in sm = (out,ct)` by
+    (qpat_x_assum `compile_var_array_membership _ _ _ _ _ _ = _` mp_tac >>
+     simp[rest_word_fixed_dispatch] >> metis_tac[]) >>
+  `!z. vv_operand vv = Var z ==> not_fresh_at sm z` by metis_tac[] >>
+  `!z. needleop = Var z \/ vv_operand vv = Var z \/ Lit (n2w n) = Var z ==>
+       not_fresh_at sm z` by (simp[] >> metis_tac[]) >>
+  `sm.cs_next_var <= sm.cs_next_var` by simp[] >>
+  `eval_operand (Lit (n2w n)) s = SOME (n2w n)` by simp[venomStateTheory.eval_operand_def] >>
+  drule (SRULE [] (Q.INST [`bd` |-> `Fixed n`, `ocap` |-> `NONE`]
+    rest_word_located_search)) >>
+  simp[] >> disch_then irule >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
 Theorem rest_word_storage_header_run:
@@ -417,7 +412,20 @@ QED
 
 (* The header produces a fresh length operand, so frame only the captures
    that existed before it.  Do not require the new length to be old at sm. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rest_word_capture_load_frame:
+  context$compile_ptr_load ctor imm loc addr cl = (op,cm) /\
+  loc <> LocCalldata /\ sm.cs_next_var <= cl.cs_next_var /\
+  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
+  eval_operand needleop s = SOME needle /\
+  eval_operand (vv_operand vv) s = SOME baseword /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
+  (!z. needleop = Var z ==> not_fresh_at cl z) /\
+  run_inst_seq (emitted_insts cl cm) s = OK t ==>
+  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv t /\
+  eval_operand needleop t = SOME needle /\
+  eval_operand (vv_operand vv) t = SOME baseword
 Proof
   strip_tac >>
   `rest_word_search_rep ($= H) ctx func cenv cx e es sa sm s0 es' tv vv
@@ -434,24 +442,6 @@ Proof
   qpat_x_assum `rest_word_search_rep _ _ _ _ _ _ _ _ _ _ _ _ _ (vv_operand vv) _ _ _ _` kall_tac >>
   drule_all rest_word_search_rep_load >>
   simp[rest_word_search_rep_def]
-QED
-*)
-Theorem rest_word_capture_load_frame:
-  context$compile_ptr_load ctor imm loc addr cl = (op,cm) /\
-  loc <> LocCalldata /\ sm.cs_next_var <= cl.cs_next_var /\
-  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
-  eval_operand needleop s = SOME needle /\
-  eval_operand (vv_operand vv) s = SOME baseword /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
-  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
-  (!z. needleop = Var z ==> not_fresh_at cl z) /\
-  run_inst_seq (emitted_insts cl cm) s = OK t ==>
-  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv t /\
-  eval_operand needleop t = SOME needle /\
-  eval_operand (vv_operand vv) t = SOME baseword
-Proof
-  cheat
 QED
 
 Theorem rest_word_ptr_load_marked:
@@ -595,7 +585,33 @@ Proof
       vyperValueOperationTheory.array_length_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rest_word_dynamic_tail:
+  compile_var_array_membership cenv needleop vv (ArrayT ty (Dynamic cap)) is_in sm = (out,ct) /\
+  fn_has_code sm ct fn /\
+  (!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s) /\ P H0 /\
+  read_result cx tv es' = (INL (ArrayV av), es') /\
+  loc = (case vv_location vv of SOME l => l | NONE => LocMemory) /\ loc <> LocCalldata /\
+  post_value_type cenv e = ArrayT ty (Dynamic pcap) /\
+  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME (ArrayTV et (Dynamic pcap)) /\
+  is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME et /\
+  value_has_type (ArrayTV et (Dynamic cap)) (ArrayV av) /\ value_has_type et needle /\
+  eval_operand needleop s = SOME (typed_val_to_w256 et needle) /\
+  eval_operand (vv_operand vv) s = SOME baseword /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  (!z. needleop = Var z \/ vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
+  cap < dimword (:256) /\
+  s.vs_current_bb = sm.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~s.vs_halted ==>
+  ?t. gas_marked_path memory execctx fn s 0 (OK t) /\
+      t.vs_current_bb = ct.cs_current_bb /\
+      t.vs_inst_idx = LENGTH ct.cs_current_insts /\ ~t.vs_halted /\
+      (!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' tv vv t) /\
+      eval_operand needleop t = SOME (typed_val_to_w256 et needle) /\
+      eval_operand (vv_operand vv) t = SOME baseword /\
+      eval_operand out t = SOME (bool_to_word
+        (if is_in then evaluate_in_array (ArrayTV et (Dynamic cap)) needle av
+         else ~evaluate_in_array (ArrayTV et (Dynamic cap)) needle av))
 Proof
   strip_tac >>
   `!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' (Value (ArrayV av)) vv s` by
@@ -646,6 +662,8 @@ Proof
     (mp_tac (Q.SPECL [`cenv.ce_is_ctor`, `cenv.ce_imm_alloca`, `loc`,
        `vv_operand vv`, `sm`] exprLoweringPropsTheory.ci_mono_compile_ptr_load) >> simp[]) >>
   `sm.cs_next_var <= ch.cs_next_var` by fs[exprLoweringPropsTheory.ci_mono_def] >>
+  `!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at ch z` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `!z. needleop = Var z \/ vv_operand vv = Var z \/ lenop = Var z ==>
       not_fresh_at ch z` by
     (drule exprSafeOperandTheory.compile_ptr_load_safe_operand >>
@@ -681,35 +699,4 @@ Proof
   `gas_marked_path memory execctx fn s (0 + 0) (OK t)` by
     (irule fragGasModeTheory.gas_marked_path_then >> qexists `p` >> simp[]) >>
   pop_assum mp_tac >> simp[]
-QED
-*)
-Theorem rest_word_dynamic_tail:
-  compile_var_array_membership cenv needleop vv (ArrayT ty (Dynamic cap)) is_in sm = (out,ct) /\
-  fn_has_code sm ct fn /\
-  (!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s) /\ P H0 /\
-  read_result cx tv es' = (INL (ArrayV av), es') /\
-  loc = (case vv_location vv of SOME l => l | NONE => LocMemory) /\ loc <> LocCalldata /\
-  post_value_type cenv e = ArrayT ty (Dynamic pcap) /\
-  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME (ArrayTV et (Dynamic pcap)) /\
-  is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME et /\
-  value_has_type (ArrayTV et (Dynamic cap)) (ArrayV av) /\ value_has_type et needle /\
-  eval_operand needleop s = SOME (typed_val_to_w256 et needle) /\
-  eval_operand (vv_operand vv) s = SOME baseword /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!z. needleop = Var z \/ vv_operand vv = Var z ==> not_fresh_at sm z) /\
-  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
-  cap < dimword (:256) /\
-  s.vs_current_bb = sm.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~s.vs_halted ==>
-  ?t. gas_marked_path memory execctx fn s 0 (OK t) /\
-      t.vs_current_bb = ct.cs_current_bb /\
-      t.vs_inst_idx = LENGTH ct.cs_current_insts /\ ~t.vs_halted /\
-      (!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' tv vv t) /\
-      eval_operand needleop t = SOME (typed_val_to_w256 et needle) /\
-      eval_operand (vv_operand vv) t = SOME baseword /\
-      eval_operand out t = SOME (bool_to_word
-        (if is_in then evaluate_in_array (ArrayTV et (Dynamic cap)) needle av
-         else ~evaluate_in_array (ArrayTV et (Dynamic cap)) needle av))
-Proof
-  cheat
 QED
