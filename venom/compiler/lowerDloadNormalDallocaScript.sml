@@ -5,6 +5,7 @@
    the byte relation survives the new taint. *)
 Theory lowerDloadNormalDalloca
 Ancestors
+  decodeStopReach
   lowerDloadResidualNonmemory lowerDloadNormalExisting lowerDloadNormalData
   lowerDloadCoverageInvariant lowerDloadPairedBoundary lowerDloadSharedState
   lowerDloadLifetime lowerDloadRelocation lowerDloadOwnership
@@ -111,8 +112,11 @@ Proof
     (drule_all ld_charged_frontier_budget >> simp[]) >>
   `allocas_below_fmp s` by
     (drule ld_annotated_erasure >> strip_tac >>
-     qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> metis_tac[]) >>
+     drule frame_reachable_decode_stop_fields >> strip_tac
+     >- metis_tac[ptr_discipline_def] >>
+     rename1 `s.vs_allocas = z.vs_allocas` >>
+     `allocas_below_fmp z` by metis_tac[ptr_discipline_def] >>
+     fs[allocas_below_fmp_def]) >>
   qpat_x_assum `dload_headroom_ok _ _ _ _` mp_tac >>
   qpat_x_assum `allocas_below_fmp _` mp_tac >>
   pure_rewrite_tac[dload_headroom_ok_def, allocas_below_fmp_def,

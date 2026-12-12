@@ -1,6 +1,7 @@
 (* Masked writes under occurrence geometry, including empty protected sites. *)
 Theory o1LowerDloadJointMemoryWrite
 Ancestors
+  decodeAbortDefs
   o1SafeUpto
   o1LowerDloadPtrDiscipline o1LowerDloadJointRelation o1LowerDloadMemoryConsumer
   o1LowerDloadRelocationKernel ptrDiscipline venomState words finite_map pred_set codegenRel
@@ -136,7 +137,9 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[ptr_discipline_upto_def] >>
+    (drule_all ptr_discipline_upto_nonwindow >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `op_taint tn p = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[ptr_discipline_upto_fn_ptr_ok] >>

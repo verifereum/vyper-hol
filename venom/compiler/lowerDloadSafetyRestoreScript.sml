@@ -1,5 +1,6 @@
 Theory lowerDloadSafetyRestore
 Ancestors
+  o1LowerDloadPtrDiscipline decodeAbortDefs
   lowerDloadSafetyRelation lowerDloadSafetyKernel lowerDloadSafetyValues
   lowerDloadSafetyAllocBounds lowerDloadSafetyAmbient lowerDloadSafetyUpdates
   lowerDloadOracleCallAssembly
@@ -89,7 +90,10 @@ Proof
       frame_reachable vs0 C stk PG G tn fn inst s /\
       gas_cut n vs0 s /\ inst.inst_opcode = DALLOCA ==>
       w2n vs0.vs_initial_fmp <= w2n s.vs_fmp` by
-    (fs[ptr_discipline_upto_def, allocas_below_fmp_def] >>
+    (rpt gen_tac >> strip_tac >>
+     drule_all ptr_discipline_upto_nonwindow >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def, allocas_below_fmp_def] >>
      metis_tac[frame_reachable_initial_fmp]) >>
   `!b z. FLOOKUP G v = SOME (b,z) ==> w2n vs0.vs_initial_fmp <= b` by
     (rpt gen_tac >> strip_tac >> drule frame_unique_dalloca_prov_floor_upto >>
@@ -99,7 +103,9 @@ Proof
      simp[]) >>
   `~retpc_var fn v` by metis_tac[ld_unique_dalloca_not_retpc] >>
   `MEM v (fn_ir_vars fn)` by metis_tac[ld_inst_output_ir, MEM_FILTER, MEM] >>
-  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by (drule_all ptr_discipline_upto_nonwindow >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `op_taint tn (Var v) = {}` by
     (qpat_x_assum `taint_ok fn tn inst s` mp_tac >> simp[taint_ok_def] >> metis_tac[]) >>
   `inst.inst_opcode <> INVOKE` by simp[] >>

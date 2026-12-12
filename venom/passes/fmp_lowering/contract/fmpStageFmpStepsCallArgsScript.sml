@@ -1,6 +1,7 @@
 (* Argument transport for the FMP stage's internal calls. *)
 Theory fmpStageFmpStepsCallArgs
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStageOpBase fmpStageRel unitShapeDefs
   venomExecSemantics venomState venomInst ptrDiscipline o1PassContract list
 
@@ -36,7 +37,15 @@ Theorem fmp_stage_invoke_arguments:
       fmp_value_rel sm (EL k (MAP (op_prov G) ops)) {}
         (EL k args) (EL k ys))
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
   `opaque_use_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
   `inst.inst_operands = Label nm :: ops` by
     gvs[decode_invoke_def, AllCaseEqs()] >>
