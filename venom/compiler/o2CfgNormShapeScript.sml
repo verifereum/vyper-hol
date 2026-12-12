@@ -4,7 +4,7 @@ Ancestors
   cfgNormSupplyProofs cfgNormSupplyScan cfgNormDjump cfgTransform irSupply
   venomCompilerTypes venomCompilerWf venomInst venomWf venomExecProofs
   unitShapeDefs o1PartialSchedule venomFnInstsProofs venomState list rich_list string pred_set
-  venomFnScheduleRunnerProps
+  venomFnScheduleRunnerProps sorting
 Libs
   BasicProvers
 
@@ -301,6 +301,30 @@ Proof
   first_x_assum (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
   drule_all cfg_norm_function_supply_label_bounds >>
   simp[] >> metis_tac[]
+QED
+
+Theorem cfg_norm_stage_step_relabel_perm:
+  cfg_norm_stage_step unit relss ctx /\ PERM relss ordered ==>
+  apply_unit_data_relabels (FLAT relss) materialized =
+  apply_unit_data_relabels (FLAT ordered) materialized
+Proof
+  strip_tac >> irule apply_unit_data_relabels_perm >> simp[] >>
+  simp[MEM_EL] >> rpt strip_tac >>
+  `LENGTH relss = LENGTH ctx.ctx_functions /\
+   ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions))` by
+    fs[cfg_norm_stage_step_def] >>
+  rename1 `xs = EL i relss` >> rename1 `ys = EL j relss` >>
+  `i <> j` by metis_tac[] >>
+  `EVERY (\p. MEM (FST p) (fn_labels (EL i ctx.ctx_functions)) /\
+              MEM (SND p) (fn_labels (EL i ctx.ctx_functions))) (EL i relss)` by
+    metis_tac[cfg_norm_stage_step_labels] >>
+  `EVERY (\p. MEM (FST p) (fn_labels (EL j ctx.ctx_functions)) /\
+              MEM (SND p) (fn_labels (EL j ctx.ctx_functions))) (EL j relss)` by
+    metis_tac[cfg_norm_stage_step_labels] >>
+  drule ALL_DISTINCT_FLAT_EL_disjoint >>
+  disch_then (qspecl_then [`i`,`j`] mp_tac) >>
+  simp[EL_MAP, DISJOINT_DEF, EXTENSION, MEM_MAP, PULL_EXISTS] >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem cfg_norm_stage_step_label_namespace:

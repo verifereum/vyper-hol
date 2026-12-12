@@ -4,7 +4,7 @@ Ancestors
   stateEquiv venomExecSemantics venomState passSimulationDefs
   unitLabelMap venomFnScheduleRunnerProps venomCompilerTypes venomInst
   venomCompilerWf venomExecProofs symbolResolve asmIR
-  alist list pair pred_set rich_list
+  alist list pair pred_set rich_list sorting
 
 Theorem unit_result_rel_with_labels[local]:
   unit_result_rel r (result_with_labels labels r') <=> unit_result_rel r r'
@@ -152,6 +152,39 @@ Proof
   simp[data_section_component_equality] >>
   irule MAP_CONG >> simp[] >> Cases >> simp[] >>
   metis_tac[relabel_label_commute]
+QED
+
+Theorem apply_unit_data_relabels_append:
+  apply_unit_data_relabels (xs ++ ys) unit =
+  apply_unit_data_relabels ys (apply_unit_data_relabels xs unit)
+Proof
+  simp[apply_unit_data_relabels_def, FOLDL_APPEND]
+QED
+
+Overload relabel_endpoints[local] = ``\rs. set (MAP FST rs ++ MAP SND rs)``
+
+Theorem apply_unit_data_relabels_perm:
+  !relss ordered. PERM relss ordered ==>
+    (!xs ys. MEM xs relss /\ MEM ys relss /\ xs <> ys ==>
+             DISJOINT (relabel_endpoints xs) (relabel_endpoints ys)) ==>
+    !unit. apply_unit_data_relabels (FLAT relss) unit =
+           apply_unit_data_relabels (FLAT ordered) unit
+Proof
+  ho_match_mp_tac PERM_STRONG_IND >> rpt conj_tac
+  >- simp[]
+  >- (simp[apply_unit_data_relabels_append] >> metis_tac[])
+  >- (rpt strip_tac >>
+      rename1 `PERM xs ys` >>
+      rename1 `apply_unit_data_relabels (FLAT (a::b::xs)) unit = _` >>
+      `!u. apply_unit_data_relabels (FLAT xs) u =
+           apply_unit_data_relabels (FLAT ys) u` by metis_tac[listTheory.MEM] >>
+      asm_simp_tac std_ss [FLAT, apply_unit_data_relabels_append] >>
+      AP_TERM_TAC >> simp[GSYM apply_unit_data_relabels_append] >>
+      Cases_on `a = b` >> simp[] >>
+      irule apply_unit_data_relabels_commute >>
+      qexistsl_tac [`relabel_endpoints a`, `relabel_endpoints b`] >>
+      simp[EVERY_MEM, MEM_MAP] >> metis_tac[listTheory.MEM]) >>
+  metis_tac[PERM_MEM_EQ]
 QED
 
 Theorem flookup_pullback_exists[local]:
