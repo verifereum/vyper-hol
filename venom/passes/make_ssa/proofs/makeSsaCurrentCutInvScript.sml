@@ -816,7 +816,36 @@ Proof
   simp[] >> irule current_cut_inserted_phi_edge_resolution >> metis_tac[]
 QED
 
-Resume current_cut_inv_ordinary_step[ordinary_transport]:
+Theorem current_cut_ordinary_alignment:
+  current_wf_phi_context s fn renamed s' A H events /\
+  fn' = fn with fn_blocks :=
+    simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed /\
+  lookup_block l fn.fn_blocks = SOME old /\
+  A l = current_block_annotations old pre /\
+  LENGTH (collect_phis old.bb_instructions) <= i /\
+  i < LENGTH old.bb_instructions ==>
+  ?new bb'.
+    lookup_block l renamed = SOME new /\
+    lookup_block l fn'.fn_blocks = SOME bb' /\
+    LENGTH new.bb_instructions = LENGTH pre + LENGTH old.bb_instructions /\
+    LENGTH bb'.bb_instructions = LENGTH pre + LENGTH old.bb_instructions /\
+    (EL (LENGTH pre + i) new.bb_instructions).inst_id =
+      (EL i old.bb_instructions).inst_id /\
+    (EL (LENGTH pre + i) new.bb_instructions).inst_opcode <> PHI /\
+    (EL i old.bb_instructions).inst_opcode <> PHI /\
+    current_inst_no_id (EL (LENGTH pre + i) bb'.bb_instructions) =
+      current_inst_no_id (EL (LENGTH pre + i) new.bb_instructions) /\
+    inst_pair (current_cut_sg fn A renamed H events l i)
+      (EL i old.bb_instructions) (EL (LENGTH pre + i) bb'.bb_instructions) /\
+    current_last_output_slots (current_cut_sg fn A renamed H events l i)
+      (EL i old.bb_instructions).inst_outputs
+      (EL (LENGTH pre + i) bb'.bb_instructions).inst_outputs
+      (current_cut_sg fn A renamed H events l (SUC i))
+Proof
+  suspend "ordinary_transport"
+QED
+
+Resume current_cut_ordinary_alignment[ordinary_transport]:
   strip_tac >>
   `current_wf_precleanup_certificate s fn renamed s' A H events /\
    wf_function fn /\ all_reachable fn` by fs[current_wf_phi_context_def] >>
@@ -868,7 +897,7 @@ Resume current_cut_inv_ordinary_step[ordinary_transport]:
   suspend "ordinary_cleanup"
 QED
 
-Resume current_cut_inv_ordinary_step[ordinary_cleanup]:
+Resume current_cut_ordinary_alignment[ordinary_cleanup]:
   `LENGTH (current_event_renamed_block ev).bb_instructions =
      LENGTH pre + LENGTH old.bb_instructions` by
     (`LENGTH (current_event_renamed_block ev).bb_instructions =
@@ -888,7 +917,7 @@ Resume current_cut_inv_ordinary_step[ordinary_cleanup]:
   suspend "ordinary_final_lookup"
 QED
 
-Resume current_cut_inv_ordinary_step[ordinary_final_lookup]:
+Resume current_cut_ordinary_alignment[ordinary_final_lookup]:
   `LENGTH new.bb_instructions = LENGTH pre + LENGTH old.bb_instructions /\
    (EL (LENGTH pre + i) new.bb_instructions).inst_opcode <> PHI` by
     (fs[makeSsaCurrentFinalBlockTheory.current_edge_shape_def,
@@ -926,15 +955,6 @@ Resume current_cut_inv_ordinary_step[ordinary_final_lookup]:
        makeSsaCurrentCleanupShapeTheory.current_inst_no_id_def,
        venomInstTheory.instruction_component_equality,
        arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
-  qexists_tac `bb'` >>
-  simp[] >>
-  suspend "ordinary_runtime"
-QED
-
-Resume current_cut_inv_ordinary_step[ordinary_runtime]:
-  `fn_inst_wf fn` by fs[current_wf_phi_context_def] >>
-  `inst_wf (EL i old.bb_instructions)` by
-    metis_tac[venomWfTheory.fn_inst_wf_def, lookup_block_MEM, EL_MEM] >>
   `current_last_output_slots (current_cut_sg fn A renamed H events l i)
     (EL i old.bb_instructions).inst_outputs
     (EL (LENGTH pre + i) new.bb_instructions).inst_outputs
@@ -946,25 +966,37 @@ Resume current_cut_inv_ordinary_step[ordinary_runtime]:
     (current_cut_sg fn A renamed H events l (SUC i))` by
     (gvs[makeSsaCurrentCleanupShapeTheory.current_inst_no_id_def,
       venomInstTheory.instruction_component_equality]) >>
+  qexistsl_tac [`new`, `bb'`] >> gvs[arithmeticTheory.ADD_COMM]
+QED
+
+Finalise current_cut_ordinary_alignment
+
+Resume current_cut_inv_ordinary_step[ordinary_transport]:
+  strip_tac >>
+  drule_all current_cut_ordinary_alignment >> strip_tac >>
+  qexists_tac `bb'` >> simp[] >>
+  `fn_inst_wf fn` by fs[current_wf_phi_context_def] >>
+  `inst_wf (EL i old.bb_instructions)` by
+    metis_tac[venomWfTheory.fn_inst_wf_def, lookup_block_MEM, EL_MEM] >>
   drule current_last_output_slots_out_rename >> strip_tac >>
   gvs[current_cut_inv_def, arithmeticTheory.ADD_COMM] >>
   conj_tac
   >- (rpt strip_tac >>
-      `(EL i old.bb_instructions).inst_opcode <> INVOKE` by fs[inst_pair_def] >>
+      `(EL i old.bb_instructions).inst_opcode <> INVOKE` by metis_tac[inst_pair_def] >>
       drule_all current_exec_step_noninvoke_ok_pair >>
       disch_then (qspec_then `C` strip_assume_tac) >>
       qexists_tac `t` >> simp[] >>
       metis_tac[current_demand_step_defined]) >>
   conj_tac
   >- (rpt strip_tac >>
-      `(EL i old.bb_instructions).inst_opcode <> INVOKE` by fs[inst_pair_def] >>
+      `(EL i old.bb_instructions).inst_opcode <> INVOKE` by metis_tac[inst_pair_def] >>
       drule_all current_exec_step_noninvoke_intret_pair >>
       disch_then (qspec_then `C` strip_assume_tac) >>
       qexists_tac `t` >> fs[stateFrameTheory.execution_frame_def,
         venomStateTheory.venom_state_component_equality]) >>
   conj_tac
   >- (rpt strip_tac >>
-      `(EL i old.bb_instructions).inst_opcode <> INVOKE` by fs[inst_pair_def] >>
+      `(EL i old.bb_instructions).inst_opcode <> INVOKE` by metis_tac[inst_pair_def] >>
       drule_all current_exec_step_noninvoke_halt_pair >>
       disch_then (qspec_then `C` strip_assume_tac) >>
       qexists_tac `t` >> fs[stateFrameTheory.execution_frame_def,

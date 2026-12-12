@@ -3,7 +3,7 @@ Ancestors
   ptrDiscipline decodeAbortDefs contextCodegenRel venomInstProps opcodeClass
   venomExecSemantics venomState venomInst rich_list list finite_map
 
-Triviality decode_pure_window:
+Theorem decode_pure_window:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
   (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
@@ -29,7 +29,7 @@ Proof
   metis_tac[finite_mapTheory.FUPDATE_EQ]
 QED
 
-Triviality decode_abort_window:
+Theorem decode_abort_window:
   get_instruction bb s.vs_inst_idx = SOME inst /\ decode_abort_prefix_at bb s ==>
   (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
    pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
