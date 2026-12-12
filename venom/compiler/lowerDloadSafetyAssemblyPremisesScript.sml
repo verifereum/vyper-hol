@@ -4,32 +4,24 @@ Ancestors
   lowerDloadSafetyRelation lowerDloadSafetyValues lowerDloadSafetyAllocBounds
   lowerDloadSafetyKernel ptrDiscipline finite_map words list pred_set
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule ld_sync_source >> strip_tac >>
-  fs[ptr_discipline_def] >> metis_tac[]
-QED
-*)
 Theorem ld_sync_access_ok:
   ptr_discipline lo C vs0 /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N ==>
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
   access_ok lo G fn inst s
 Proof
-  cheat
+  simp[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule ld_sync_source >> strip_tac >>
-  fs[ptr_discipline_def] >> metis_tac[]
-QED
-*)
 Theorem ld_sync_taint_ok:
   ptr_discipline lo C vs0 /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N ==>
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
   taint_ok fn tn inst s
 Proof
-  cheat
+  simp[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]
 QED
 
 Theorem ld_sync_access_ok_nonwindow:
