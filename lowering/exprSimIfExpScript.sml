@@ -3327,6 +3327,296 @@ Proof
   simp[jump_to_def]
 QED
 
+Theorem ifexp_jump_operand[local,simp]:
+  eval_operand op (jump_to lbl s) = eval_operand op s
+Proof
+  Cases_on `op` >> simp[eval_operand_def, lookup_var_def, jump_to_def]
+QED
+
+Theorem ifexp_jump_after_index[local,simp]:
+  jump_to lbl (s with vs_inst_idx := k) = jump_to lbl s
+Proof
+  simp[jump_to_def]
+QED
+
+Theorem ifexp_emitted_jump_path[local]:
+  emit_inst JMP [Label lbl] [] sa = ((),sb) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ~s.vs_halted ==>
+  gas_path ctx func s 0 (OK (jump_to lbl s))
+Proof
+  strip_tac >> drule emit_inst_extends >> strip_tac >>
+  irule emit_jump_zero_path >> simp[] >> qexistsl_tac [`sa`,`sb`] >> simp[]
+QED
+
+Theorem ifexp_zero_paths_then[local]:
+  gas_path ctx func s 0 (OK t) /\ gas_path ctx func t 0 r ==>
+  gas_path ctx func s 0 r
+Proof
+  metis_tac[gas_path_then, arithmeticTheory.ADD_CLAUSES]
+QED
+
+Theorem ifexp_root_else_path[local]:
+  LENGTH rs = LENGTH ts /\ merge_else_edge rs ts sy = (vs,sjmp) /\
+  emit_inst JMP [Label xl] [] sjmp = ((),sz) /\
+  fn_has_code sy sjmp func /\ fn_has_code sjmp sz func /\
+  ~p.vs_halted /\ p.vs_current_bb = sy.cs_current_bb /\
+  p.vs_inst_idx = LENGTH sy.cs_current_insts /\
+  EVERY (\op. IS_SOME (eval_operand op p)) ts ==>
+  ?q. gas_path ctx func p 0 (OK (jump_to xl q)) /\
+      (q with vs_vars := p.vs_vars) = p /\
+      (!x. not_fresh_at sy x ==> lookup_var x q = lookup_var x p) /\
+      EVERY (\op. IS_SOME (eval_operand op q)) (merged_refs rs vs)
+Proof
+  strip_tac >> drule_all ifexp_else_merge_run >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
+  `q.vs_current_bb = p.vs_current_bb /\ q.vs_halted = p.vs_halted` by
+    (qpat_assum `q with vs_vars := _ = p`
+       (mp_tac o AP_TERM ``\s:venom_state. (s.vs_current_bb,s.vs_halted)``) >> simp[]) >>
+  `gas_path ctx func (q with vs_inst_idx := LENGTH sjmp.cs_current_insts) 0
+     (OK (jump_to xl (q with vs_inst_idx := LENGTH sjmp.cs_current_insts)))` by
+    (irule ifexp_emitted_jump_path >> simp[] >> qexistsl_tac [`sjmp`,`sz`] >> simp[]) >>
+  qexists_tac `q` >> simp[] >> irule ifexp_zero_paths_then >>
+  goal_assum (drule_at Any) >> fs[ifexp_jump_after_index]
+QED
+
+Theorem ifexp_root_then_path[local]:
+  LENGTH vs = LENGTH rs /\
+  (!x. MEM (SOME x) vs ==> ~not_fresh_at sy x) /\
+  fresh_label "then_merge" sy = (tx,sjmp) /\
+  emit_inst JMP [Label tx] [] sjmp = ((),sz) /\ fn_has_code sjmp sz func /\
+  sm.cs_current_bb = tx /\ sm.cs_current_insts = [] /\
+  merge_then_edge vs rs sm = ((),sm') /\ emit_inst JMP [Label xl] [] sm' = ((),sm'') /\
+  fn_has_code sm sm' func /\ fn_has_code sm' sm'' func /\
+  ~p.vs_halted /\ p.vs_current_bb = sy.cs_current_bb /\
+  p.vs_inst_idx = LENGTH sy.cs_current_insts /\
+  EVERY (\op. IS_SOME (eval_operand op p)) rs ==>
+  ?r. gas_path ctx func p 0 (OK (jump_to xl (jump_to tx r))) /\
+      (r with vs_vars := p.vs_vars) = p /\
+      (!x. not_fresh_at sy x ==> lookup_var x r = lookup_var x p) /\
+      EVERY (\op. IS_SOME (eval_operand op r)) (merged_refs rs vs)
+Proof
+  strip_tac >> drule fresh_label_props >> strip_tac >>
+  `gas_path ctx func p 0 (OK (jump_to tx p))` by
+    (irule ifexp_emitted_jump_path >> simp[] >> qexistsl_tac [`sjmp`,`sz`] >> simp[]) >>
+  `~(jump_to tx p).vs_halted /\ (jump_to tx p).vs_current_bb = sm.cs_current_bb /\
+   (jump_to tx p).vs_inst_idx = LENGTH sm.cs_current_insts /\
+   EVERY (\op. IS_SOME (eval_operand op (jump_to tx p))) rs` by
+    (simp[] >> simp[jump_to_def]) >>
+  drule_all ifexp_then_merge_run >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
+  `q.vs_current_bb = tx /\ ~q.vs_halted` by
+    (qpat_assum `q with vs_vars := _ = jump_to tx p`
+      (mp_tac o AP_TERM ``\s:venom_state. (s.vs_current_bb,s.vs_halted)``) >>
+     simp[jump_to_def]) >>
+  `gas_path ctx func (q with vs_inst_idx := LENGTH sm'.cs_current_insts) 0
+     (OK (jump_to xl q))` by
+    (`jump_to xl q = jump_to xl (q with vs_inst_idx := LENGTH sm'.cs_current_insts)`
+       by simp[] >> pop_assum SUBST1_TAC >>
+     irule ifexp_emitted_jump_path >> simp[] >> qexistsl_tac [`sm'`,`sm''`] >> simp[]) >>
+  (* Factor out the merge's variable update without dropping the actual jump. *)
+  qabbrev_tac `r = p with vs_vars := q.vs_vars` >>
+  `q = jump_to tx r` by
+    (qpat_assum `q with vs_vars := _ = jump_to tx p`
+      (mp_tac o AP_TERM ``\s:venom_state. s with vs_vars := q.vs_vars``) >>
+     simp[Abbr `r`, jump_to_def]) >>
+  qexists_tac `r` >> conj_tac
+  >- (qpat_assum `q = jump_to tx r` (SUBST1_TAC o SYM) >>
+      irule ifexp_zero_paths_then >> goal_assum (drule_at Any) >>
+      irule ifexp_zero_paths_then >> goal_assum (drule_at Any) >> simp[]) >>
+  conj_tac
+  >- (qpat_x_assum `q = jump_to tx r` kall_tac >> simp[Abbr `r`]) >>
+  qpat_x_assum `q = jump_to tx r` SUBST_ALL_TAC >>
+  fs[ifexp_jump_operand, EVERY_MEM]
+QED
+
+(* The post can be framed at q using only its variable changes. The path
+   retains the selected edge's real control state, including the predecessor. *)
+Theorem ifexp_root_merge_suffix_path[local]:
+  emit_inst ASSIGN [op] [rv] sd = ((),sy) /\ fn_has_code sd sy func /\
+  (if sel then
+     if is_word_type t then sjmp = sy else fresh_label "then_merge" sy = (tx,sjmp)
+   else sy = s13 /\ sjmp = s13a) /\
+  merge_else_edge rs ts s13 = (vs,s13a) /\ LENGTH rs = LENGTH ts /\
+  emit_inst JMP [Label (if sel then tx else xl)] [] sjmp = ((),sz) /\
+  fn_has_code sy sjmp func /\ fn_has_code sjmp sz func /\
+  (if is_word_type t then tx = xl
+   else ?sm sm' sm''. sm.cs_current_bb = tx /\ sm.cs_current_insts = [] /\
+     merge_then_edge vs rs sm = ((),sm') /\ emit_inst JMP [Label xl] [] sm' = ((),sm'') /\
+     fn_has_code sm sm' func /\ fn_has_code sm' sm'' func) /\
+  sy.cs_next_var <= s13.cs_next_var /\
+  ~u.vs_halted /\ u.vs_current_bb = sd.cs_current_bb /\
+  u.vs_inst_idx = LENGTH sd.cs_current_insts /\ eval_operand op u = SOME w /\
+  EVERY (\r. IS_SOME (eval_operand r u)) (if sel then rs else ts) ==>
+  ?q. gas_path ctx func u 0
+        (OK (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q))) /\
+      (q with vs_vars := (update_var rv w u).vs_vars) =
+        (update_var rv w u with vs_inst_idx := LENGTH sy.cs_current_insts) /\
+      (!x. not_fresh_at sy x ==> lookup_var x q = lookup_var x (update_var rv w u)) /\
+      (~is_word_type t ==> EVERY (\r. IS_SOME (eval_operand r q)) (merged_refs rs vs))
+Proof
+  strip_tac >>
+  qabbrev_tac `p = update_var rv w u with vs_inst_idx := LENGTH sy.cs_current_insts` >>
+  `gas_path ctx func u 0 (OK p)` by
+    (simp[Abbr `p`] >> irule ifexp_root_assign_zero_path >> simp[] >>
+     qexistsl_tac [`op`,`sd`] >> simp[]) >>
+  `sy.cs_current_bb = sd.cs_current_bb` by metis_tac[emit_inst_extends] >>
+  `~p.vs_halted /\ p.vs_current_bb = sy.cs_current_bb /\
+   p.vs_inst_idx = LENGTH sy.cs_current_insts` by simp[Abbr `p`, update_var_def] >>
+  `EVERY (\r. IS_SOME (eval_operand r p)) (if sel then rs else ts)` by
+    (simp[Abbr `p`, EVERY_MEM] >> rpt strip_tac >>
+     `!r. eval_operand r (s with vs_inst_idx := k) = eval_operand r s` by
+       (Cases >> simp[eval_operand_def, lookup_var_def]) >>
+     fs[EVERY_MEM] >> metis_tac[ifexp_merge_update_defined]) >>
+  `?r. gas_path ctx func p 0
+        (OK (jump_to xl (if sel /\ ~is_word_type t then jump_to tx r else r))) /\
+       (r with vs_vars := p.vs_vars) = p /\
+       (!x. not_fresh_at sy x ==> lookup_var x r = lookup_var x p) /\
+       (~is_word_type t ==> EVERY (\op. IS_SOME (eval_operand op r)) (merged_refs rs vs))` by
+    (Cases_on `sel`
+     >- (Cases_on `is_word_type t`
+         >- (gvs[] >> qexists_tac `p` >> simp[] >> irule ifexp_emitted_jump_path >>
+             simp[] >> qexistsl_tac [`sjmp`,`sz`] >> simp[]) >>
+         (* The then edge writes destinations allocated on the else edge. *)
+         fs[] >> drule_all ifexp_else_merge_vars >> strip_tac >>
+         irule ifexp_root_then_path >> simp[] >>
+         conj_tac >- metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+         qexistsl_tac [`sm`,`sm'`,`sm''`] >> simp[]) >>
+     gvs[] >> `p.vs_current_bb = s13.cs_current_bb` by simp[] >>
+     drule_all ifexp_root_else_path >> disch_then (qspec_then `ctx` strip_assume_tac) >>
+     qexists_tac `q` >> simp[]) >>
+  qexists_tac `r` >> reverse conj_tac
+  >- fs[Abbr `p`, update_var_def, lookup_var_def] >>
+  irule ifexp_zero_paths_then >> goal_assum (drule_at Any) >> simp[]
+QED
+
+Theorem ifexp_vv_post_jump[local]:
+  vv_post H ctx func cenv cx e es sa sb s0 ee tv vv (jump_to lbl s) <=>
+  vv_post H ctx func cenv cx e es sa sb s0 ee tv vv s
+Proof
+  `!op. eval_operand op (jump_to lbl s) = eval_operand op s` by simp[ifexp_jump_operand] >>
+  Cases_on `vv` >>
+  simp[vv_post_def, stmt_state_rel_jump_to, vv_holds_def, vv_at_def, vv_own_def,
+       expr_val_rel_def, expr_val_at_def, expr_val_own_def, lookup_var_def,
+       local_region_def, storage_holds_def, immutable_holds_def,
+       contract_storage_def, contract_transient_def, locals_kept_def, popped_kept_def,
+       pure_frame_def, jump_to_def, vv_place_ptr_def] >>
+  BasicProvers.every_case_tac >> simp[lookup_var_def, ifexp_jump_operand, GSYM jump_to_def]
+QED
+
+Theorem ifexp_root_merge_post[local]:
+  vv_post H ctx func cenv cx e es sa sb s0 ee tv vv p /\
+  (q with vs_vars := p.vs_vars) = p /\
+  (!x. not_fresh_at sy x ==> lookup_var x q = lookup_var x p) /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sy.cs_next_var /\
+  vv_operand vv = Var rv /\ not_fresh_at sy rv /\ vv_refs vv = [] ==>
+  vv_post H ctx func cenv cx e es sa sb s0 ee tv vv q
+Proof
+  strip_tac >>
+  `!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x p` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  `stmt_state_rel H ctx func cenv cx ee q` by
+    (`q = p with vs_vars := q.vs_vars` by
+       (qpat_assum `(q with vs_vars := _) = p`
+          (mp_tac o AP_TERM ``\s:venom_state. s with vs_vars := q.vs_vars``) >> simp[]) >>
+     `stmt_state_rel H ctx func cenv cx ee p` by fs[vv_post_def] >>
+     qpat_assum `q = p with vs_vars := _` SUBST1_TAC >>
+     irule stmt_state_rel_vars_frame >>
+     fs[local_ptrs_reserved_def, lookup_var_def] >> metis_tac[]) >>
+  irule vv_post_vars_frame >> simp[eval_operand_def] >>
+  qexistsl_tac [`p`,`sb`] >> simp[eval_operand_def]
+QED
+
+Theorem ifexp_root_arm_finish_with_refs[local]:
+  post_value_type cenv e = expr_type e /\
+  (!H. valid_horizon cx st0 H es1.storage_trace ==>
+     expr_post H ctx func cenv cx c es sa s1 s0 es1 v1 cop tt /\
+     stmt_state_rel H ctx func cenv cx es s0) /\
+  expr_type e = t /\ (~not_fresh_at sa rv) /\
+  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM es1.scopes /\
+  sa.cs_next_var <= s1.cs_next_var /\ s1.cs_next_var <= sc.cs_next_var /\
+  sa.cs_next_id <= s1.cs_next_id /\ s1.cs_next_id <= sc.cs_next_id /\
+  (~expr_has_effect (IfExp t c a b) ==> ~expr_has_effect e) /\
+  sd.cs_next_id <= sb.cs_next_id /\ sb.cs_current_insts = [] /\
+  sa.cs_next_var <= sy.cs_next_var /\ not_fresh_at sy rv /\
+  emit_inst ASSIGN [op] [rv] sd = ((),sy) /\ fn_has_code sd sy func /\
+  (if sel then
+     if is_word_type t then sjmp = sy else fresh_label "then_merge" sy = (tx,sjmp)
+   else sy = s13 /\ sjmp = s13a) /\
+  merge_else_edge rs ts s13 = (vs,s13a) /\ LENGTH rs = LENGTH ts /\
+  emit_inst JMP [Label (if sel then tx else sb.cs_current_bb)] [] sjmp = ((),sz) /\
+  fn_has_code sy sjmp func /\ fn_has_code sjmp sz func /\
+  (if is_word_type t then tx = sb.cs_current_bb
+   else ?sm sm' sm''. sm.cs_current_bb = tx /\ sm.cs_current_insts = [] /\
+     merge_then_edge vs rs sm = ((),sm') /\
+     emit_inst JMP [Label sb.cs_current_bb] [] sm' = ((),sm'') /\
+     fn_has_code sm sm' func /\ fn_has_code sm' sm'' func) /\
+  sy.cs_next_var <= s13.cs_next_var /\
+  storage_trace_frame source /\
+  gas_outcome F tops (ctx,func) cx st0 source (es1,jump_to lbl tt)
+    (\H res ee u. ?tv v. res = INL tv /\ read_result cx tv ee = (INL v,ee) /\
+      expr_post H ctx func cenv cx e es1 sc sd (jump_to lbl tt) ee v op u /\
+      u.vs_current_bb = sd.cs_current_bb /\ u.vs_inst_idx = LENGTH sd.cs_current_insts /\
+      (~is_word_type (expr_type e) ==>
+       vv_at cenv cx (expr_type e) sc sd ee tv
+         (LocatedValue (expr_type e) (mk_ptr op LocMemory)) u) /\
+      (~is_word_type (expr_type e) ==>
+       vv_place_ptr cenv cx ee u tv
+         (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+      EVERY (\r. IS_SOME (eval_operand r u)) (if sel then rs else ts)) R ==>
+  gas_outcome F tops (ctx,func) cx st0 source (es1,jump_to lbl tt)
+    (\H res ee u. ?tv. res = INL tv /\
+      vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv
+        (if is_word_type t then StackValue t (Var rv)
+         else LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) u /\
+      u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts) R
+Proof
+  strip_tac >>
+  qpat_x_assum `gas_outcome _ _ _ _ _ _ _ _ _`
+    (fn th => irule (MATCH_MP
+       (REWRITE_RULE [GSYM AND_IMP_INTRO] ifexp_root_outcome_suffix) th)) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  BETA_TAC >> rpt strip_tac >>
+  `?w. eval_operand op u = SOME w /\ u.vs_current_bb = sd.cs_current_bb /\
+       u.vs_inst_idx = LENGTH sd.cs_current_insts /\
+       EVERY (\r. IS_SOME (eval_operand r u)) (if sel then rs else ts)` by
+    (HZX_TAC `H` >> gvs[expr_post_def, expr_val_rel_def]) >>
+  drule_all ifexp_root_merge_suffix_path >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
+  qabbrev_tac `z = jump_to sb.cs_current_bb (if sel /\ ~is_word_type t then jump_to tx q else q)` >>
+  qexists_tac `z` >> simp[] >>
+  qx_gen_tac `H1` >> strip_tac >> HZ_TAC `H1` >> HZ_TAC `H1` >>
+  qpat_x_assum `?tv v. res = INL tv /\ _` strip_assume_tac >>
+  qexists_tac `tv` >> simp[] >> reverse conj_tac >- simp[Abbr `z`, jump_to_def] >>
+  qabbrev_tac `p = update_var rv w u with vs_inst_idx := LENGTH sy.cs_current_insts` >>
+  qabbrev_tac `bare = if is_word_type t then StackValue t (Var rv)
+                      else LocatedValue t (mk_ptr (Var rv) LocMemory)` >>
+  `vv_post H1 ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv bare p` by
+    (simp[Abbr `bare`, Abbr `p`] >>
+     irule (SIMP_RULE (srw_ss()) [ifexp_vv_post_jump, ifexp_vv_post_inst_idx]
+       ifexp_root_finish_post) >> simp[] >>
+     qexistsl_tac [`cop`,`e`,`es1`,`lbl`,`op`,`s1`,`sc`,`sd`,`tt`,`v1`] >>
+     gvs[loweringPostsTheory.expr_has_effect_thm]) >>
+  `vv_post H1 ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv bare q` by
+    (irule ifexp_root_merge_post >> simp[] >> conj_tac
+     >- (Cases_on `is_word_type t` >> simp[Abbr `bare`, vv_refs_def, mk_ptr_def]) >>
+     qexistsl_tac [`p`,`rv`,`sy`] >> Cases_on `is_word_type t` >>
+     fs[Abbr `p`, Abbr `bare`, vv_operand_def, mk_ptr_def, update_var_def, lookup_var_def]) >>
+  `vv_post H1 ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv bare z` by
+    (Cases_on `sel /\ ~is_word_type t` >> simp[Abbr `z`, ifexp_vv_post_jump]) >>
+  Cases_on `is_word_type t` >> fs[Abbr `bare`] >>
+  irule vv_post_mk_ptr_refs >> simp[] >>
+  Cases_on `sel` >> fs[Abbr `z`, ifexp_jump_operand, EVERY_MEM]
+QED
+
+Theorem ifexp_selected_pad_refs_defined[local]:
+  EVERY (\r. IS_SOME (eval_operand r u))
+    (if sel then pad_refs (Lit 0w) n rs else pad_refs (Lit 0w) n ts) <=>
+  EVERY (\r. IS_SOME (eval_operand r u)) (if sel then rs else ts)
+Proof
+  Cases_on `sel` >> simp[ifexp_pad_refs_defined]
+QED
+
 Theorem ifexp_root_condition_scopes:
   vyperState$bind (eval_expr cx c) (read_result cx)
     (es with gas_obs := gs) = (INL v,mid) ==>
@@ -3589,17 +3879,31 @@ Resume compile_ifexp_vv_sim[routed]:
   irule ifexp_root_selected_outcome_prefix >>
   qexistsl_tac [`marks`,`es_end`,`sel`,`t'`,`jump_to (if sel then tl else el) t'`] >>
   simp[] >>
-  irule (SRULE [] ifexp_root_arm_finish) >>
-  simp[] >>
-  qexistsl_tac [`cop`,`if sel then a else b`,`aop`,`sc`,`se`,`sx`,`sy`,`sz`,`BoolV sel`] >>
-  simp[] >> conj_tac >- (Cases_on `sel` >> simp[]) >>
+  `se.cs_next_var <= sx.cs_next_var` by
+    (drule compile_expr_extends >> strip_tac >>
+     `ci_mono sea sx` by
+       (qspecl_then [`cenv`,`expr_type a`,`lowered_value_type cenv (if sel then a else b)`,
+                     `av`,`sea`] mp_tac ci_mono_compile_ifexp_arm >> simp[]) >>
+     fs[ci_mono_def] >> decide_tac) >>
+  `sy.cs_next_var = sx.cs_next_var` by metis_tac[emit_inst_extends] >>
+  `sa.cs_next_var <= sy.cs_next_var /\ not_fresh_at sy rv` by
+    (conj_tac >- decide_tac >> fs[not_fresh_at_def]) >>
+  irule (SRULE [] ifexp_root_arm_finish_with_refs) >> simp[] >>
+  qexistsl_tac [`cop`,`if sel then a else b`,`aop`,`sc`,`s13`,`s13a`,
+    `se`,`sx`,`sel`,`sjmp`,`sy`,`sz`,
+    `pad_refs (Lit 0w) (MAX (LENGTH trefs) (LENGTH erefs)) erefs`,`tx`,`BoolV sel`] >>
+  simp[ifexp_pad_refs_lengths] >>
   conj_tac >- (Cases_on `sel` >> simp[]) >>
-  irule ifexp_arm_outcome >>
-  simp[] >>
+  conj_tac >- (Cases_on `sel` >> simp[]) >>
+  conj_tac >- (Cases_on `sel` >> fs[]) >>
+  conj_tac >- (Cases_on `is_word_type (expr_type a)` >> fs[] >> metis_tac[]) >>
+  simp[ifexp_selected_pad_refs_defined] >>
+  `expr_type (if sel then a else b) = expr_type a` by (Cases_on `sel` >> simp[]) >>
+  qpat_assum `expr_type (if sel then a else b) = expr_type a` (SUBST1_TAC o SYM) >>
+  irule ifexp_arm_outcome_with_refs >> simp[] >>
   conj_tac
   >- (Cases_on `sel` >> gvs[vyperStateTheory.bind_def] >> metis_tac[]) >>
-  simp[jump_to_def] >>
-  Cases_on `sel` >> gvs[] >> metis_tac[]
+  simp[jump_to_def] >> Cases_on `sel` >> gvs[] >> metis_tac[]
 QED
 
 Finalise compile_ifexp_vv_sim
