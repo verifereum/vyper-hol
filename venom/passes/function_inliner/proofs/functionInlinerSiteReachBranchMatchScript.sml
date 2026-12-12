@@ -120,6 +120,8 @@ Theorem inl_reach_aligned_branch_match:
   inl_site_layout C C' id ist ist' site /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   o1_run_state_ok vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   is_terminator t.rc_inst.inst_opcode /\ step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
   ~(w.rw_coframes = [] /\ s.rc_fn = site.site_caller /\
     s.rc_state.vs_current_bb = site.site_block.bb_label /\ s.rc_state.vs_inst_idx = site.site_index) /\
@@ -163,13 +165,7 @@ Resume inl_reach_aligned_branch_match[selector]:
   `?y. eval_operand (Var v) s.rc_state = SOME y` by
     (simp[eval_operand_def] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
-         s.rc_fn s.rc_inst s.rc_state` by
-       metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
-     drule inliner_nonwindow_checked_reach >>
-     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
-     strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
+    (drule_all inliner_guarded_frame_access >> simp[]) >>
   `MEM s.rc_inst.inst_opcode [JNZ;DALLOCA]` by simp[] >>
   `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
    s.rc_state.vs_labels = t.rc_state.vs_labels` by (drule inl_R_vars_labels >> simp[]) >>

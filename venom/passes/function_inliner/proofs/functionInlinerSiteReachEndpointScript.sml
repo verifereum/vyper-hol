@@ -41,6 +41,8 @@ Theorem inl_reach_aligned_observe:
     guarded_frame_reachable vs C stk PG G tn fn inst s0 /\
     inliner_checked_reachable vs C stk PG G tn fn inst s0 /\
     inliner_headroom_at C s0 /\
+    (~cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state ==>
+     ~cut_safe_decode_stop G tn fn s0) /\
     active_inst fn inst s0 /\ active_inst t.rc_fn t.rc_inst t.rc_state /\
     frame.if_fn = fn /\ frame.if_state = s0 /\
     frame.if_prov = G /\
