@@ -42,8 +42,7 @@ Proof
   simp[target_root_def, well_typed_expr_def] >>
   rpt strip_tac >> gvs[AllCaseEqs()] >>
   first_x_assum drule >> strip_tac >> gvs[] >>
-  Cases_on `ty` >> gvs[subscript_vtype_def] >>
-  Cases_on `is_int_type (expr_type e)` >> gvs[]
+  Cases_on `ty` >> gvs[subscript_vtype_def, AllCaseEqs()]
 QED
 
 (* A local-rooted target's typing agrees with the lowering's place type. *)
@@ -74,8 +73,11 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[target_root_def, Once well_typed_expr_def, AllCaseEqs()] >>
   first_x_assum drule_all >> strip_tac >> gvs[]
-  >- (Cases_on `ty` >> gvs[subscript_vtype_def] >>
-      simp[target_place_type_def]) >>
+  >- (Cases_on `ty` >> gvs[subscript_vtype_def, AllCaseEqs()] >>
+      simp[target_place_type_def]
+      >~ [`0 <= n`]
+      >- (`ABS n = n` by simp[] >>
+          asm_rewrite_tac[exprLoweringTheory.literal_int_index_def, oEL_THM])) >>
   Cases_on `tgt_ty` >> gvs[attribute_type_def, AllCaseEqs()] >>
   qpat_x_assum `sfields_tenv_consistent _ _` mp_tac >>
   simp[sfields_tenv_consistent_def] >> strip_tac >>
@@ -317,17 +319,22 @@ Proof
         (qpat_x_assum `s' = _` (fn th => simp[Once th])) >>
       `lookup_scopes id ms.scopes = SOME entry` by gvs[] >>
       drule_all fixed_extension_step >> strip_tac >> gvs[] >>
-      gvs[Once well_typed_expr_def, subscript_vtype_def, AllCaseEqs()] >>
-      Cases_on `bty` >> gvs[subscript_vtype_def] >>
-      gvs[target_through_dynarray_def] >>
-      Cases_on `b` >> gvs[] >>
-      gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
-      drule subscript_type_value_int_shape >> strip_tac >> gvs[] >>
-      gvs[subscript_type_def] >>
+      gvs[Once well_typed_expr_def, AllCaseEqs()] >>
+      drule_all_then assume_tac
+        vyperTypeEvalCaseProofsTheory.eval_expr_subscript_vtype_index_matches >>
       simp[fixed_shape_path_append,
            vyperPlaceStatePreservationTheory.subscripts_type_append,
-           fixed_shape_path_def, subscripts_type_def, subscript_type_def,
-           vyperASTTheory.bound_length_def]) >>
+           fixed_shape_path_def, subscripts_type_def] >>
+      Cases_on `bty` >>
+      gvs[subscript_vtype_def, vyperTypeExprResultTheory.subscript_index_matches_def,
+          target_through_dynarray_def, AllCaseEqs()]
+      >~ [`evaluate_type _ (TupleT _) = SOME _`]
+      >- (drule_all_then strip_assume_tac vyperTypeValuesTheory.evaluate_type_tuple_member >>
+          gvs[subscript_type_def]) >>
+      rename1 `ArrayT ety bd` >> Cases_on `bd` >> gvs[] >>
+      drule_then strip_assume_tac vyperTypeValuesTheory.evaluate_type_ArrayT_cases >>
+      gvs[] >>
+      drule subscript_type_value_int_shape >> strip_tac >> gvs[subscript_type_def]) >>
   qx_gen_tac `bt` >> qx_gen_tac `attr` >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   `target_pre_mods mods cenv cx env bt s` by metis_tac[target_pre_mods_sub] >>
