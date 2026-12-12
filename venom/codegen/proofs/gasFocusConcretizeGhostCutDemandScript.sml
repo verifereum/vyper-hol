@@ -1,6 +1,6 @@
 Theory gasFocusConcretizeGhostCutDemand
 Ancestors
-  gasFocusConcretizeCutCoverage gasFocusConcretizeGhostCutEffect
+  gasFocusConcretizeOwnedWriterPath gasFocusConcretizeGhostCutEffect
   gasFocusConcretizeGhostCutPoints concretizePtrDallocaEarlierRead
   concretizePtrDallocaActualFresh concretizePtrDallocaStaticFresh
   concretizePtrDallocaMemoryProbe concretizePtrDallocaWriterTaint
