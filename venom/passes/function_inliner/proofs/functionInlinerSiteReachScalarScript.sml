@@ -471,7 +471,8 @@ Proof
        eval_operand (inl_map_operand w.rw_frame.if_var d) t.rc_state = SOME v' /\
        inl_scalar_binary_inputs w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp)
          w.rw_frame s.rc_taint s.rc_inst.inst_opcode a d u v u' v'` by
-       (qpat_assum `_ ==> !a b a' b'. _` (mp_tac o UNDISCH) >>
+       (qpat_assum `_ ==> !a b a' b'. _` mp_tac >>
+        impl_tac >- simp[] >>
         disch_then (qspecl_then [`a`, `d`, `inl_map_operand w.rw_frame.if_var a`,
                                  `inl_map_operand w.rw_frame.if_var d`] mp_tac) >> simp[]) >>
      `!op. MEM op s.rc_inst.inst_operands /\ op_prov w.rw_frame.if_prov op = NONE ==>
