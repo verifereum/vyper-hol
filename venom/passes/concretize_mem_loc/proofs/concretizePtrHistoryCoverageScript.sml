@@ -161,8 +161,10 @@ Theorem ptr_paired_history_coverage_safe:
   (!h a ht at done tokens registry births PT TG saved entries H calls ws.
     ptr_paired_prefix R lp positions lo vs C Ct
       h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
     decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
-    in_decode_abort_prefix at.po_fn at.po_state) /\
+    decode_stop at.po_prov at.po_taint at.po_fn at.po_state) /\
   (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
     ptr_paired_prefix R lp positions lo vs C Ct
       h a ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -196,7 +198,8 @@ Theorem ptr_paired_history_coverage_safe:
       revert_forward_pair bb i j /\
       i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
     (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
-      pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state)
+      pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+      EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))
 Proof
   disch_tac >> rpt gen_tac >> pop_assum mp_tac >>
   once_rewrite_tac[AND_IMP_INTRO] >>
@@ -233,12 +236,20 @@ Proof
           metis_tac[ptr_paired_history_window_step]) >>
       Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
       >- (disj2_tac >> disj2_tac >>
-          qpat_assum `!h a ht at done tokens registry births PT TG saved entries H calls ws.
-            _ ==> in_decode_abort_prefix at.po_fn at.po_state`
-            (drule_all_then mp_tac) >>
-          simp[decodeAbortDefsTheory.in_decode_abort_prefix_def] >> strip_tac >>
+          `decode_stop at.po_prov at.po_taint at.po_fn at.po_state` by
+            (qpat_assum `!h a ht at done tokens registry births PT TG saved entries H calls ws.
+              _ ==> decode_stop at.po_prov at.po_taint at.po_fn at.po_state`
+              (drule_all_then ACCEPT_TAC)) >>
+          qpat_assum `decode_stop at.po_prov at.po_taint at.po_fn at.po_state`
+            (mp_tac o REWRITE_RULE [ptrDisciplineTheory.decode_stop_def,
+              decodeAbortDefsTheory.in_decode_abort_prefix_def]) >>
+          strip_tac >>
           drule_all concretizeDecodeSuffixTheory.ptr_chrono_decode_abort_successor >>
-          metis_tac[]) >>
+          strip_tac >>
+          qexists_tac `bb` >> simp[rich_listTheory.FRONT_APPEND, EXISTS_MEM] >>
+          qexists_tac `at` >>
+          drule ptr_chrono_history_end >> strip_tac >>
+          metis_tac[rich_listTheory.MEM_LAST_NOT_NIL]) >>
       disj1_tac >>
       qpat_x_assum `!h a ht at done tokens registry births PT TG saved entries H calls ws zt. _`
         (drule_all_then strip_assume_tac) >>
@@ -266,7 +277,11 @@ Proof
       disch_then drule >> disch_then drule >> simp[] >> metis_tac[]) >>
   disj2_tac >> disj2_tac >>
   drule_all concretizeDecodeSuffixTheory.ptr_chrono_pure_decode_successor >>
-  metis_tac[]
+  strip_tac >> qexists_tac `bb` >> simp[rich_listTheory.FRONT_APPEND] >>
+  drule ptr_chrono_history_end >> strip_tac >>
+  qpat_assum `target <> []` (mp_tac o MATCH_MP APPEND_FRONT_LAST) >>
+  disch_then (fn th => CONV_TAC (RAND_CONV (REWR_CONV (GSYM th)))) >>
+  simp[EXISTS_APPEND]
 QED
 
 Theorem ptr_paired_history_coverage:
@@ -282,8 +297,10 @@ Theorem ptr_paired_history_coverage:
   (!h a ht at done tokens registry births PT TG saved entries H calls ws.
     ptr_paired_prefix R lp positions lo vs C Ct
       h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
     decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
-    in_decode_abort_prefix at.po_fn at.po_state) /\
+    decode_stop at.po_prov at.po_taint at.po_fn at.po_state) /\
   (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
     ptr_paired_prefix R lp positions lo vs C Ct
       h a ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -316,7 +333,8 @@ Theorem ptr_paired_history_coverage:
       revert_forward_pair bb i j /\
       i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
     (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
-      pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state)
+      pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+      EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))
 Proof
   disch_then (mp_tac o MATCH_MP ptr_paired_history_coverage_safe) >>
   rpt strip_tac >>
