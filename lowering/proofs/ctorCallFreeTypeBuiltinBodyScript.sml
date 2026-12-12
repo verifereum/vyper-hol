@@ -78,51 +78,6 @@ local
     `EVERY (\i. P i.inst_opcode) (state_insts st1)` by metis_tac[pairTheory.SND] >>
     finish_ptr;
 in
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  member_callback_tac >>
-  `!e ety. MEM e args ==> !st.
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (lower_value cfn cenv ety e st)))` by
-    (rpt strip_tac >> irule every_state_insts_lower_value >> simp[]) >>
-  Cases_on `tb`
-  >~ [`compile_type_builtin_dispatch_body _ _ _ _ Empty _ _`]
-  >- (simp[compile_type_builtin_dispatch_body_def] >>
-      Cases_on `is_word_type ret_ty` >> simp[] >> rpt strip_tac >>
-      pairarg_tac >> simp[] >> metis_tac[pairTheory.SND])
-  >~ [`compile_type_builtin_dispatch_body _ _ _ _ MaxValue _ _`]
-  >- (simp[compile_type_builtin_dispatch_body_def] >> pairarg_tac >> simp[])
-  >~ [`compile_type_builtin_dispatch_body _ _ _ _ MinValue _ _`]
-  >- (simp[compile_type_builtin_dispatch_body_def] >> pairarg_tac >> simp[])
-  >~ [`compile_type_builtin_dispatch_body _ _ _ _ Epsilon _ _`]
-  >- simp[compile_type_builtin_dispatch_body_def]
-  >~ [`compile_type_builtin_dispatch_body _ _ _ _ Convert _ _`]
-  >- suspend "convert"
-  >~ [`compile_type_builtin_dispatch_body _ _ _ _ Extract32 _ _`]
-  >- extract_case
-  >~ [`compile_type_builtin_dispatch_body _ _ _ _ (AbiDecode unwrap) _ _`]
-  >- decode_case
-  >> encode_case
-QED
-
-Resume outcomes_free_type_builtin_dispatch_body[convert]:
-  Cases_on `args` >- gvs[type_builtin_arity_def] >> rename1 `arg::rest` >>
-  simp[compile_type_builtin_dispatch_body_def] >> rpt strip_tac >>
-  pairarg_tac >> simp[] >>
-  rename1 `lower_value cfn cenv ety arg st = (v,st1)` >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st1)` by
-    (qpat_x_assum `!e ety. MEM e _ ==> !st. _ ==> EVERY _ (state_insts (SND (lower_value _ _ _ _ st)))`
-       (qspecl_then [`arg`, `ety`] mp_tac) >>
-     simp[NoAsms, MEM] >> disch_then (qspec_then `st` mp_tac) >> simp[]) >>
-  rpt (IF_CASES_TAC >> simp[]) >> Cases_on `ret_ty` >>
-  simp[as_stack_val_pair, as_ptr_val_pair] >> first_assum irule >> simp[]
-QED
-
-Finalise outcomes_free_type_builtin_dispatch_body
-*)
 Theorem outcomes_free_type_builtin_dispatch_body:
   P MSTORE ==>
   (
@@ -177,8 +132,53 @@ Theorem outcomes_free_type_builtin_dispatch_body:
       (state_insts (SND (compile_type_builtin_dispatch_body cfn cenv vv_ty ty tb ret_ty args st)))
   )
 Proof
-  cheat
+  strip_tac >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  member_callback_tac >>
+  `!e ety. MEM e args ==> !st.
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode)
+      (state_insts (SND (lower_value cfn cenv ety e st)))` by
+    (rpt strip_tac >> irule every_state_insts_lower_value >> simp[]) >>
+  Cases_on `tb`
+  >~ [`compile_type_builtin_dispatch_body _ _ _ _ Empty _ _`]
+  >- (simp[compile_type_builtin_dispatch_body_def] >>
+      Cases_on `is_word_type ret_ty` >> simp[] >> rpt strip_tac >>
+      pairarg_tac >> simp[] >> metis_tac[pairTheory.SND])
+  >~ [`compile_type_builtin_dispatch_body _ _ _ _ MaxValue _ _`]
+  >- (simp[compile_type_builtin_dispatch_body_def] >> pairarg_tac >> simp[])
+  >~ [`compile_type_builtin_dispatch_body _ _ _ _ MinValue _ _`]
+  >- (simp[compile_type_builtin_dispatch_body_def] >> pairarg_tac >> simp[])
+  >~ [`compile_type_builtin_dispatch_body _ _ _ _ Epsilon _ _`]
+  >- simp[compile_type_builtin_dispatch_body_def]
+  >~ [`compile_type_builtin_dispatch_body _ _ _ _ Convert _ _`]
+  >- suspend "convert"
+  >~ [`compile_type_builtin_dispatch_body _ _ _ _ Extract32 _ _`]
+  >- extract_case
+  >~ [`compile_type_builtin_dispatch_body _ _ _ _ (AbiDecode unwrap) _ _`]
+  >- decode_case
+  >> encode_case
 QED
+
+Resume outcomes_free_type_builtin_dispatch_body[convert]:
+  Cases_on `args` >- gvs[type_builtin_arity_def] >> rename1 `arg::rest` >>
+  simp[compile_type_builtin_dispatch_body_def] >> rpt strip_tac >>
+  ntac 2 (pairarg_tac >> simp[]) >>
+  rename1 `cfn cenv (expr_type arg) arg st = (src_vv,st0)` >>
+  rename1 `unwrap_value cenv src_vv st0 = (v,st1)` >>
+  `EVERY (\i. P i.inst_opcode) (state_insts st0)` by
+    (qpat_assum `!e ety st. MEM e _ ==> _`
+       (qspecl_then [`arg`, `expr_type arg`, `st`] mp_tac) >>
+     qpat_assum `cfn _ _ _ st = _` (fn th => simp[NoAsms, th, MEM]) >> simp[]) >>
+  `EVERY (\i. P i.inst_opcode) (state_insts st1)` by metis_tac[pairTheory.SND] >>
+  rpt (IF_CASES_TAC >> simp[])
+  >- (simp[as_ptr_val_pair] >> first_assum irule >> simp[])
+  >- (pairarg_tac >> simp[] >> metis_tac[pairTheory.SND]) >>
+  Cases_on `ret_ty` >> simp[as_stack_val_pair] >>
+  first_assum irule >> simp[]
+QED
+
+Finalise outcomes_free_type_builtin_dispatch_body
 
 end
 
