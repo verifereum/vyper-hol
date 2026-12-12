@@ -770,7 +770,7 @@ Proof
 QED
 
 (* Read both cuts at the actual block before seed insertion. *)
-Theorem fmp_control_seeded_cut[local]:
+Theorem fmp_control_seeded_cut:
   fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE /\
   fn_is_context_entry ctx fn /\ FLOOKUP infos fn.fn_name = SOME info /\
   info.fi_needs_fmp /\ fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
