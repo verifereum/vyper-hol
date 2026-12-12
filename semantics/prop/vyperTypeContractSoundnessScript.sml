@@ -2627,30 +2627,36 @@ Proof
   simp[int_calls_expr_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, raw getter can select an unchecked expression that contains an internal call
+Theorem soundness_getter_tuple_shape[local]:
+  is_public_getter_decl fn decl /\
+  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
+  mut = View /\ dflts = [] /\
+  ?exp. body = [Return (SOME exp)] /\
+    ((?dm ty init. decl = VariableDecl (Public nr) dm fn ty init /\
+       (exp = TopLevelName ty (src,fn) \/
+        (?e g. dm = Constant e (SOME g) /\ exp = apply_getter_subscripts g args) \/
+        (?kt vt. build_getter (TopLevelName ty (src,fn)) kt vt 0 = (args,ret,exp)))) \/
+     (?tr kt vt init. decl = HashMapDecl (Public nr) tr fn kt vt init /\
+       build_getter (TopLevelName NoneT (src,fn)) kt vt 0 = (args,ret,exp)))
 Proof
-  rpt strip_tac >>
-  Cases_on `decl` >>
-  gvs[is_public_getter_decl_def, external_getter_tuple_def]
-  >- (Cases_on `v` >> gvs[] >>
-      Cases_on `is_ArrayT t` >> gvs[]
-      >- (drule_all array_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-          `int_calls_expr (TopLevelName t (src,s)) = []` by
-            simp[int_calls_expr_def] >>
-          `int_calls_expr exp = []` by
-            metis_tac[build_getter_int_calls_empty] >>
-          simp[int_calls_stmt_def, int_calls_expr_def]) >>
-      gvs[external_getter_tuple_def, getter_def] >>
-      simp[int_calls_expr_def, int_calls_stmt_def]) >>
-  Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-  drule_all hashmap_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-  `int_calls_expr (TopLevelName NoneT (src,fn)) = []` by
-    simp[int_calls_expr_def] >>
-  `int_calls_expr exp = []` by
-    metis_tac[build_getter_int_calls_empty] >>
-  simp[int_calls_expr_def, int_calls_stmt_def]
+  Cases_on `decl` >> simp[is_public_getter_decl_def, external_getter_tuple_def]
+  >- (Cases_on `v` >> gvs[is_public_getter_decl_def, external_getter_tuple_def] >>
+      Cases_on `is_ArrayT t` >> simp[variable_getter_def, getter_def] >>
+      rpt (pairarg_tac >> gvs[]) >>
+      Cases_on `v0` >> gvs[] >>
+      strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]) >>
+  Cases_on `v` >> gvs[is_public_getter_decl_def, external_getter_tuple_def, getter_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[]
 QED
-*)
+
+Theorem soundness_apply_getter_int_calls_empty[local]:
+  !args exp. int_calls_expr exp = [] ==>
+    int_calls_expr (apply_getter_subscripts exp args) = []
+Proof
+  Induct >> simp[apply_getter_subscripts_def] >>
+  gen_tac >> PairCases_on `h` >> simp[apply_getter_subscripts_def, int_calls_expr_def]
+QED
+
 Theorem selected_public_getter_body_int_calls_empty:
   (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
      int_calls_expr g = []) /\
@@ -2658,29 +2664,153 @@ Theorem selected_public_getter_body_int_calls_empty:
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
   int_calls_stmts body = []
 Proof
-  cheat
+  strip_tac >> drule_all soundness_getter_tuple_shape >>
+  strip_tac >> gvs[int_calls_stmt_def, int_calls_expr_def] >>
+  metis_tac[build_getter_int_calls_empty, int_calls_expr_def,
+            soundness_apply_getter_int_calls_empty]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the context relation does not cover every dependency of an unchecked second tree
+Theorem soundness_getter_result_array_length[local]:
+  getter_context_equiv cx1 cx2 ==>
+  result_array_length cx1 r = result_array_length cx2 r
 Proof
-  Cases_on `decl` >>
-  gvs[is_public_getter_decl_def, external_getter_tuple_def]
-  >- (Cases_on `v` >> gvs[] >>
-      Cases_on `is_ArrayT t` >> gvs[]
-      >- (rpt strip_tac >>
-          drule_all array_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-          irule build_getter_eval_context_equiv >> simp[] >>
-          metis_tac[getter_context_equiv_eval_TopLevelName]) >>
-      rpt strip_tac >>
-      gvs[external_getter_tuple_def] >>
-      metis_tac[getter_context_equiv_eval_TopLevelName]) >>
-  Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-  rpt strip_tac >>
-  drule_all hashmap_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-  irule build_getter_eval_context_equiv >> simp[] >>
-  metis_tac[getter_context_equiv_eval_TopLevelName]
+  strip_tac >>
+  drule getter_context_equiv_read_result >> disch_then (qspec_then `r` assume_tac) >>
+  Cases_on `r` >> simp[result_array_length_def] >>
+  Cases_on `p` >> simp[result_array_length_def] >>
+  rename1 `result_array_length _ (PlaceR (StoragePlace tr slot tv))` >>
+  Cases_on `tv` >> simp[result_array_length_def] >>
+  rename1 `StoragePlace tr slot (ArrayTV tv bd)` >> Cases_on `bd` >>
+  drule getter_context_equiv_get_storage_backend >>
+  disch_then (qspec_then `tr` assume_tac) >> simp[result_array_length_def]
 QED
-*)
+
+Theorem soundness_getter_common_tenv[local]:
+  getter_context_equiv cx1 cx2 ==>
+  ?mods. get_tenv cx1 = type_env_all_modules mods /\
+         get_tenv cx2 = type_env_all_modules mods
+Proof
+  strip_tac >> `get_tenv cx1 = get_tenv cx2` by simp[getter_context_equiv_get_tenv] >>
+  Cases_on `ALOOKUP cx1.sources cx1.txn.target`
+  >- (qexists `[]` >> fs[get_tenv_def, type_env_all_modules_def]) >>
+  qexists `x` >> fs[get_tenv_def]
+QED
+
+Theorem soundness_getter_constant_builtin[local]:
+  getter_context_equiv cx1 cx2 /\ constant_builtin bt /\
+  eval_exprs cx1 es = eval_exprs cx2 es /\
+  (es <> [] ==> eval_expr cx1 (HD es) = eval_expr cx2 (HD es)) ==>
+  eval_expr cx1 (Builtin ty bt es) = eval_expr cx2 (Builtin ty bt es)
+Proof
+  strip_tac >>
+  `code_slice_source bt es = NONE` by
+    (Cases_on `code_slice_source bt es` >> gvs[] >>
+     PairCases_on `x` >> gvs[code_slice_source_SOME, constant_builtin_def]) >>
+  `~is_self_codesize bt es /\ bt <> Env MsgGas` by
+    (Cases_on `bt` >> fs[constant_builtin_def, is_self_codesize_def] >>
+     rename1 `constant_builtin (Acc op)` >> Cases_on `op` >>
+     fs[constant_builtin_def, is_self_codesize_def]) >>
+  drule soundness_getter_common_tenv >> strip_tac >>
+  `!acc vs. evaluate_builtin cx1 acc ty bt (MAP expr_type es) vs =
+            evaluate_builtin cx2 acc ty bt (MAP expr_type es) vs` by
+    (qspecl_then [`bt`,`cx1`,`mods`] mp_tac evaluate_builtin_constant_context >>
+     qspecl_then [`bt`,`cx2`,`mods`] mp_tac evaluate_builtin_constant_context >>
+     simp[]) >>
+  `!r. result_array_length cx1 r = result_array_length cx2 r` by
+    (drule soundness_getter_result_array_length >> simp[]) >>
+  (* Len's arity check rejects an empty list before evaluating HD. *)
+  Cases_on `es = []` >> Cases_on `bt = Len` >> gvs[] >>
+  simp[Ntimes evaluate_def 2, builtin_args_length_ok_def, type_check_def,
+       ignore_bind_def, bind_def, raise_def] >> simp[Once evaluate_def,
+       builtin_args_length_ok_def, type_check_def, ignore_bind_def, bind_def, raise_def] >>
+  simp[Once evaluate_def, assert_def, raise_def, bind_def, FUN_EQ_THM]
+QED
+
+Theorem soundness_getter_constant_type_builtin[local]:
+  getter_context_equiv cx1 cx2 /\ constant_type_builtin tb /\
+  eval_exprs cx1 es = eval_exprs cx2 es ==>
+  eval_expr cx1 (TypeBuiltin ty tb typ es) = eval_expr cx2 (TypeBuiltin ty tb typ es)
+Proof
+  strip_tac >>
+  drule soundness_getter_common_tenv >> strip_tac >>
+  `!vs. evaluate_type_builtin cx1 tb typ (MAP expr_type es) vs =
+        evaluate_type_builtin cx2 tb typ (MAP expr_type es) vs` by
+    (qspecl_then [`tb`,`cx1`,`mods`] mp_tac evaluate_type_builtin_constant_context >>
+     qspecl_then [`tb`,`cx2`,`mods`] mp_tac evaluate_type_builtin_constant_context >>
+     simp[]) >>
+  simp[Ntimes evaluate_def 2]
+QED
+
+Theorem soundness_int_calls_named_exprs_map[local]:
+  !fs. int_calls_named_exprs fs = int_calls_exprs (MAP SND fs)
+Proof
+  Induct >> simp[int_calls_expr_def] >> gen_tac >> PairCases_on `h` >>
+  simp[int_calls_expr_def]
+QED
+
+Theorem soundness_constant_list_context[local]:
+  !es. EVERY (\e. int_calls_expr e = [] /\ eval_expr cx1 e = eval_expr cx2 e) es /\
+       getter_context_equiv cx1 cx2 ==>
+       int_calls_exprs es = [] /\ eval_exprs cx1 es = eval_exprs cx2 es
+Proof
+  Induct >- simp[int_calls_expr_def, Ntimes evaluate_def 2] >>
+  simp[EVERY_DEF] >> rpt strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  `!r. read_result cx1 r = read_result cx2 r` by
+    (drule getter_context_equiv_read_result >> simp[]) >>
+  simp[int_calls_expr_def, Ntimes evaluate_def 2]
+QED
+
+Theorem soundness_constant_expr_context[local]:
+  getter_context_equiv cx1 cx2 ==>
+  !mods exp. constant_expr mods exp ==>
+    int_calls_expr exp = [] /\ eval_expr cx1 exp = eval_expr cx2 exp
+Proof
+  strip_tac >> recInduct constant_expr_ind >>
+  simp[constant_expr_def, int_calls_expr_def] >>
+  conj_tac >- simp[getter_context_equiv_eval_TopLevelName] >>
+  conj_tac >- simp[Ntimes evaluate_def 2] >>
+  conj_tac >- (rpt strip_tac >> gvs[] >>
+    `!r. read_result cx1 r = read_result cx2 r` by
+      (drule getter_context_equiv_read_result >> simp[]) >>
+    `!r. conditional_result cx1 r = conditional_result cx2 r` by
+      (Cases >> simp[conditional_result_def] >>
+       `!p. place_type_value cx1 p = place_type_value cx2 p` by
+         (drule getter_context_equiv_place_type_value >> simp[]) >>
+       `!p. read_place cx1 p = read_place cx2 p` by
+         (drule getter_context_equiv_read_place >> simp[]) >> simp[]) >>
+    simp[Ntimes evaluate_def 2, switch_BoolV_def]) >>
+  conj_tac >- (rpt gen_tac >> PairCases_on `v5` >>
+    rw[soundness_int_calls_named_exprs_map] >>
+    `int_calls_exprs (MAP SND kes) = [] /\
+     eval_exprs cx1 (MAP SND kes) = eval_exprs cx2 (MAP SND kes)` by
+      (irule soundness_constant_list_context >> simp[EVERY_MEM] >> fs[EVERY_MEM]) >>
+    simp[Ntimes evaluate_def 2]) >>
+  conj_tac >- (rpt strip_tac >> gvs[] >> irule getter_context_equiv_eval_Subscript >> simp[]) >>
+  conj_tac >- (rpt strip_tac >> gvs[] >>
+    `!ty r sb. select_result cx1 ty r sb = select_result cx2 ty r sb` by
+      (drule getter_context_equiv_select_result >> simp[]) >>
+    simp[Ntimes evaluate_def 2]) >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >>
+  `int_calls_exprs es = [] /\ eval_exprs cx1 es = eval_exprs cx2 es` by
+    (irule soundness_constant_list_context >> simp[EVERY_MEM] >> fs[EVERY_MEM]) >>
+  simp[] >- (irule soundness_getter_constant_builtin >> simp[] >>
+    strip_tac >> `MEM (HD es) es` by (Cases_on `es` >> gvs[]) >> fs[EVERY_MEM]) >>
+  irule soundness_getter_constant_type_builtin >> simp[]
+QED
+
+Theorem soundness_apply_getter_context_equiv[local]:
+  !args exp. getter_context_equiv cx1 cx2 /\
+    eval_expr cx1 exp = eval_expr cx2 exp ==>
+    eval_expr cx1 (apply_getter_subscripts exp args) =
+    eval_expr cx2 (apply_getter_subscripts exp args)
+Proof
+  Induct >> simp[apply_getter_subscripts_def] >>
+  gen_tac >> PairCases_on `h` >> rpt strip_tac >>
+  simp[apply_getter_subscripts_def] >> first_x_assum irule >> simp[] >>
+  irule getter_context_equiv_eval_Subscript >> simp[eval_Name_context_irrelevant]
+QED
+
 Theorem selected_public_getter_body_eval_context_equiv:
   (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
      constant_expr mods g) /\
@@ -2690,7 +2820,13 @@ Theorem selected_public_getter_body_eval_context_equiv:
   ?exp. body = [Return (SOME exp)] /\
         eval_expr cx1 exp = eval_expr cx2 exp
 Proof
-  cheat
+  strip_tac >>
+  `!ty key. eval_expr cx1 (TopLevelName ty key) = eval_expr cx2 (TopLevelName ty key)` by
+    (drule getter_context_equiv_eval_TopLevelName >> simp[]) >>
+  drule_all soundness_getter_tuple_shape >> strip_tac >> gvs[] >>
+  TRY (metis_tac[build_getter_eval_context_equiv] >> NO_TAC) >>
+  irule soundness_apply_getter_context_equiv >> simp[] >>
+  drule soundness_constant_expr_context >> metis_tac[]
 QED
 
 
@@ -2879,78 +3015,16 @@ Proof
   gvs[env_consistent_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in selected_public_getter_body_eval_context_equiv
+Theorem soundness_checked_getter_constant_base[local]:
+  check_contract F layouts (addr:160 word) mods = SOME art /\
+  ALOOKUP mods src = SOME ts /\
+  MEM (VariableDecl vis (Constant e (SOME g)) id ty init) ts ==>
+  constant_expr mods g
 Proof
-  rpt strip_tac >>
-  drule checked_public_getter_body_typing_package >>
-  disch_then drule >>
-  disch_then drule >>
-  disch_then drule >>
-  disch_then drule >>
-  disch_then drule >>
-  strip_tac >>
-  gvs[checked_contract_runtime_ready_def] >>
-  `immutables_ready art.cta_bare_globals art.cta_toplevel_vtypes
-     (initial_evaluation_context am.sources am.layouts tx src) am.immutables` by
-    metis_tac[immutables_ready_initial_evaluation_context_source] >>
-  `env_consistent (function_entry_env art mods src External args)
-     (initial_evaluation_context am.sources am.layouts tx src) st` by
-    (rw[env_consistent_def]
-     >- (irule env_context_consistent_same_static_maps >>
-         qexists `artifact_env art mods src` >>
-         rpt (conj_tac >-
-           simp[function_entry_env_def, artifact_env_def,
-                FOLDL_extend_local_args_static, get_tenv_def,
-                initial_evaluation_context_def]) >>
-         irule check_contract_env_context_consistent_initial_src >> simp[])
-     >- (`(st with scopes := [scope]) = st` by
-           gvs[evaluation_state_component_equality] >>
-         pop_assum (fn th => SUBST1_TAC (GSYM th)) >>
-         irule bind_arguments_env_scopes_consistent >>
-         qexistsl [`args`, `type_env_all_modules mods`, `vals`] >>
-         gvs[function_entry_env_def, get_tenv_def,
-             initial_evaluation_context_def] >>
-         metis_tac[])
-     >- (gvs[env_immutables_consistent_def, function_entry_env_def,
-              artifact_env_def, FOLDL_extend_local_args_static] >> rw[] >>
-         qpat_x_assum
-           `immutables_ready _ _
-              (initial_evaluation_context am.sources am.layouts tx src) _`
-           mp_tac >>
-         simp[immutables_ready_def] >> strip_tac >>
-         metis_tac[])) >>
-  `getter_context_equiv
-     (initial_evaluation_context am.sources am.layouts tx src)
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src)` by
-    simp[getter_context_equiv_initial_empty_tx] >>
-  drule_all selected_public_getter_body_eval_context_equiv >> strip_tac >>
-  gvs[] >>
-  `!st0. eval_stmts
-      (initial_evaluation_context am.sources am.layouts tx src)
-      [Return (SOME exp)] st0 =
-    eval_stmts
-      (initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src)
-      [Return (SOME exp)] st0` by
-    (gen_tac >> AP_THM_TAC >>
-     metis_tac[getter_context_equiv_eval_single_Return]) >>
-  `context_well_typed
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src)` by
-    simp[context_well_typed_def, initial_evaluation_context_def,
-         empty_call_txn_def] >>
-  `functions_well_typed
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src)` by
-    (irule check_contract_functions_well_typed_initial >> simp[]) >>
-  `env_consistent (function_entry_env art mods src External args)
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src) st` by
-    (drule initial_env_consistent_empty_tx >> simp[]) >>
-  simp[]
+  strip_tac >> drule_all check_contract_toplevel_decl_MEM >>
+  simp[check_toplevel_decl_def, pairTheory.ELIM_UNCURRY]
 QED
-*)
+
 Theorem checked_public_getter_post_prefix_body_setup_selected:
   check_contract F am.layouts tx.target mods = SOME art /\
   checked_contract_runtime_ready art mods am tx /\
@@ -2981,66 +3055,91 @@ Theorem checked_public_getter_post_prefix_body_setup_selected:
          (initial_evaluation_context am.sources am.layouts
            (empty_call_txn with target := tx.target) src) body st0)
 Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in selected_public_getter_body_int_calls_empty
-Proof
-  strip_tac >>
-  drule_all checked_public_getter_post_prefix_body_setup_selected >>
-  strip_tac >>
-  `call_evaluation_safe
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src)
-     (int_calls_stmts body)` by (
-    `int_calls_stmts body = []` by
-      metis_tac[selected_public_getter_body_int_calls_empty] >>
-    pop_assum SUBST1_TAC >>
-    `ALOOKUP am.sources tx.target = SOME mods` by
-      gvs[checked_contract_runtime_ready_def] >>
-    `(initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) =
-     ((initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) with
-       stk := [(src,"")])` by
-      simp[initial_evaluation_context_def, empty_call_txn_def] >>
-    pop_assum SUBST1_TAC >>
-    irule (INST_TYPE [``:'a`` |-> ``:num``]
-      checked_contract_call_evaluation_safe_singleton) >>
-    qexistsl [`art`, `am.layouts`, `mods`] >>
-    simp[initial_evaluation_context_def, empty_call_txn_def,
-         calls_follow_call_graph_def]) >>
-  `no_type_error_eval
-     (eval_stmts
-       (initial_evaluation_context am.sources am.layouts
-         (empty_call_txn with target := tx.target) src) body st)` by
-    metis_tac[eval_stmts_no_type_error] >>
-  `no_type_error_eval (eval_stmts cx body st)` by metis_tac[] >>
-  `!rv rst. eval_stmts cx body st = (INR (ReturnException rv),rst) ==>
-     ?ret_tv. evaluate_type (type_env_all_modules mods) ret = SOME ret_tv /\
-              value_has_type ret_tv rv` by
-    (qx_gen_tac `rv` >> qx_gen_tac `rst` >> strip_tac >>
-     `eval_stmts
-        (initial_evaluation_context am.sources am.layouts
-          (empty_call_txn with target := tx.target) src) body st =
-        (INR (ReturnException rv),rst)` by metis_tac[] >>
-     `state_well_typed rst /\
-      stmt_error_ok (function_entry_env art mods src External args) ret
-        (INR (ReturnException rv))` by
-       (irule eval_stmts_type_preservation_exception >>
-        qexistsl
-          [`initial_evaluation_context am.sources am.layouts
-              (empty_call_txn with target := tx.target) src`,
-           `env_after`, `body`, `st`] >>
-        simp[]) >>
-     gvs[vyperTypeStmtResultTheory.stmt_error_ok_def,
-         vyperTypeStmtResultTheory.return_exception_typed_def,
-         vyperTypeExprSoundnessTheory.value_runtime_typed_def,
-         function_entry_env_def, artifact_env_def,
-         FOLDL_extend_local_args_static]) >>
+  rpt strip_tac >>
+  `!vis e g id ty init. decl = VariableDecl vis (Constant e (SOME g)) id ty init ==>
+      constant_expr mods g` by
+    (rpt strip_tac >> gvs[] >> drule_all soundness_checked_getter_constant_base >> simp[]) >>
+  drule checked_public_getter_body_typing_package >>
+  disch_then drule >> disch_then drule >> disch_then drule >>
+  disch_then drule >> disch_then drule >> strip_tac >>
+  gvs[checked_contract_runtime_ready_def] >>
+  `immutables_ready art.cta_bare_globals art.cta_toplevel_vtypes
+     (initial_evaluation_context am.sources am.layouts tx src) am.immutables` by
+    metis_tac[immutables_ready_initial_evaluation_context_source] >>
+  `env_consistent (function_entry_env art mods src External args)
+     (initial_evaluation_context am.sources am.layouts tx src) st` by
+    (rw[env_consistent_def]
+     >- (irule env_context_consistent_same_static_maps >>
+         qexists `artifact_env art mods src` >>
+         rpt (conj_tac >-
+           simp[function_entry_env_def, artifact_env_def,
+                FOLDL_extend_local_args_static, get_tenv_def,
+                initial_evaluation_context_def]) >>
+         irule check_contract_env_context_consistent_initial_src >> simp[])
+     >- (`(st with scopes := [scope]) = st` by
+           gvs[evaluation_state_component_equality] >>
+         pop_assum (fn th => SUBST1_TAC (GSYM th)) >>
+         irule bind_arguments_env_scopes_consistent >>
+         qexistsl [`args`, `type_env_all_modules mods`, `vals`] >>
+         gvs[function_entry_env_def, get_tenv_def,
+             initial_evaluation_context_def] >> metis_tac[])
+     >- (gvs[env_immutables_consistent_def, function_entry_env_def,
+              artifact_env_def, FOLDL_extend_local_args_static] >> rw[] >>
+         qpat_x_assum `immutables_ready _ _ _ _` mp_tac >>
+         simp[immutables_ready_def] >> strip_tac >> metis_tac[])) >>
+  qabbrev_tac `empty_cx = initial_evaluation_context am.sources am.layouts
+       (empty_call_txn with target := tx.target) src` >>
+  `getter_context_equiv (initial_evaluation_context am.sources am.layouts tx src)
+       empty_cx` by simp[Abbr `empty_cx`, getter_context_equiv_initial_empty_tx] >>
+  drule_all selected_public_getter_body_eval_context_equiv >> strip_tac >> gvs[] >>
+  `eval_stmts (initial_evaluation_context am.sources am.layouts tx src)
+     [Return (SOME exp)] = eval_stmts empty_cx [Return (SOME exp)]` by
+    (drule_all getter_context_equiv_eval_single_Return >> simp[]) >>
+  `context_well_typed empty_cx` by
+    simp[Abbr `empty_cx`, context_well_typed_def, initial_evaluation_context_def,
+         empty_call_txn_def] >>
+  `functions_well_typed empty_cx` by
+    (simp[Abbr `empty_cx`] >> irule check_contract_functions_well_typed_initial >> simp[]) >>
+  `env_consistent (function_entry_env art mods src External args) empty_cx st` by
+    (simp[Abbr `empty_cx`] >> drule initial_env_consistent_empty_tx >> simp[]) >>
   simp[]
 QED
-*)
+
+Theorem soundness_selected_getter_empty_context_safe[local]:
+  check_contract F am.layouts tx.target mods = SOME art /\
+  checked_contract_runtime_ready art mods am tx /\
+  ALOOKUP mods src = SOME ts /\ MEM decl ts /\
+  is_public_getter_decl tx.function_name decl /\
+  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
+  call_evaluation_safe
+    (initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src) (int_calls_stmts body)
+Proof
+  strip_tac >>
+  `!vis e g id ty init. decl = VariableDecl vis (Constant e (SOME g)) id ty init ==>
+      int_calls_expr g = []` by
+    (rpt strip_tac >> gvs[] >>
+     `getter_context_equiv empty_evaluation_context empty_evaluation_context`
+       by simp[getter_context_equiv_def] >>
+     drule soundness_constant_expr_context >>
+     disch_then (qspecl_then [`mods`,`g`] mp_tac) >>
+     drule_all soundness_checked_getter_constant_base >> simp[]) >>
+  drule_all selected_public_getter_body_int_calls_empty >> disch_then SUBST1_TAC >>
+  `ALOOKUP am.sources tx.target = SOME mods` by
+    gvs[checked_contract_runtime_ready_def] >>
+  `(initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src) =
+   ((initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src) with stk := [(src,"")])` by
+    simp[initial_evaluation_context_def, empty_call_txn_def] >>
+  pop_assum SUBST1_TAC >>
+  irule (INST_TYPE [``:'a`` |-> ``:num``]
+    checked_contract_call_evaluation_safe_singleton) >>
+  qexistsl [`art`,`am.layouts`,`mods`] >>
+  simp[initial_evaluation_context_def, empty_call_txn_def,
+       calls_follow_call_graph_def]
+QED
+
 Theorem checked_public_getter_post_prefix_body_execution_selected:
   check_contract F am.layouts tx.target mods = SOME art /\
   checked_contract_runtime_ready art mods am tx /\
@@ -3058,46 +3157,26 @@ Theorem checked_public_getter_post_prefix_body_execution_selected:
      ?ret_tv. evaluate_type (type_env_all_modules mods) ret = SOME ret_tv /\
               value_has_type ret_tv v)
 Proof
-  cheat
+  strip_tac >>
+  drule_all soundness_selected_getter_empty_context_safe >> strip_tac >>
+  drule_all checked_public_getter_post_prefix_body_setup_selected >> strip_tac >>
+  qabbrev_tac `empty_cx = initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src` >>
+  `eval_stmts cx body st = eval_stmts empty_cx body st` by simp[] >>
+  pop_assum SUBST1_TAC >> conj_tac
+  >- (drule_all eval_stmts_no_type_error >> simp[]) >>
+  rpt strip_tac >>
+  `state_well_typed st' /\
+   stmt_error_ok (function_entry_env art mods src External args) ret
+     (INR (ReturnException v))` by
+    (irule eval_stmts_type_preservation_exception >>
+     qexistsl [`empty_cx`,`env_after`,`body`,`st`] >> simp[]) >>
+  gvs[vyperTypeStmtResultTheory.stmt_error_ok_def,
+      vyperTypeStmtResultTheory.return_exception_typed_def,
+      vyperTypeExprSoundnessTheory.value_runtime_typed_def,
+      function_entry_env_def, artifact_env_def, FOLDL_extend_local_args_static]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in selected_public_getter_body_int_calls_empty
-Proof
-  strip_tac >>
-  drule_all checked_public_getter_post_prefix_body_setup_selected >>
-  strip_tac >>
-  `int_calls_stmts body = []` by
-    metis_tac[selected_public_getter_body_int_calls_empty] >>
-  `eval_stmts
-      (initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) body st = (res,st')` by
-    metis_tac[] >>
-  `call_evaluation_safe
-      (initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) []` by (
-    `ALOOKUP am.sources tx.target = SOME mods` by
-      gvs[checked_contract_runtime_ready_def] >>
-    `(initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) =
-     ((initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) with
-       stk := [(src,"")])` by
-      simp[initial_evaluation_context_def, empty_call_txn_def] >>
-    pop_assum SUBST1_TAC >>
-    irule (INST_TYPE [``:'a`` |-> ``:num``]
-      checked_contract_call_evaluation_safe_singleton) >>
-    qexistsl [`art`, `am.layouts`, `mods`] >>
-    simp[initial_evaluation_context_def, empty_call_txn_def,
-         calls_follow_call_graph_def]) >>
-  irule eval_stmts_preserves_state_and_accounts_well_typed >>
-  qexistsl
-    [`initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src`,
-     `function_entry_env art mods src External args`, `env_after`, `res`, `ret`,
-     `body`, `st`] >>
-  simp[]
-QED
-*)
 Theorem checked_public_getter_body_preserves_machine_components:
   check_contract F am.layouts tx.target mods = SOME art /\
   checked_contract_runtime_ready art mods am tx /\
@@ -3113,7 +3192,15 @@ Theorem checked_public_getter_body_preserves_machine_components:
   eval_stmts cx body st = (res,st') ==>
   state_well_typed st' /\ accounts_well_typed st'.accounts
 Proof
-  cheat
+  strip_tac >>
+  drule_all soundness_selected_getter_empty_context_safe >> strip_tac >>
+  drule_all checked_public_getter_post_prefix_body_setup_selected >> strip_tac >>
+  qabbrev_tac `empty_cx = initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src` >>
+  `eval_stmts empty_cx body st = (res,st')` by metis_tac[] >>
+  irule eval_stmts_preserves_state_and_accounts_well_typed >>
+  qexistsl [`empty_cx`, `function_entry_env art mods src External args`,
+            `env_after`, `res`, `ret`, `body`, `st`] >> simp[]
 QED
 
 
@@ -3152,20 +3239,6 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the old scalar proof no longer projects the declaration nonreentrant flag from variable_getter
-Proof
-  strip_tac >>
-  Cases_on `decl` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
-  >- (Cases_on `v` >> gvs[] >> Cases_on `is_ArrayT t` >> gvs[]
-      >- (drule_all array_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-          metis_tac[check_contract_public_variable_lock_slot]) >>
-      gvs[external_getter_tuple_def] >>
-      metis_tac[check_contract_public_variable_lock_slot]) >>
-  Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-  drule_all hashmap_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-  metis_tac[check_contract_public_hashmap_lock_slot]
-QED
-*)
 Theorem checked_selected_getter_lock_slot:
   check_contract F layouts addr mods = SOME art /\
   ALOOKUP mods src = SOME ts /\
@@ -3174,7 +3247,9 @@ Theorem checked_selected_getter_lock_slot:
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) /\ nr ==>
   lookup_nonreentrant_slot layouts addr = SOME 0
 Proof
-  cheat
+  strip_tac >> drule_all soundness_getter_tuple_shape >> strip_tac >> gvs[] >>
+  metis_tac[check_contract_public_variable_lock_slot,
+            check_contract_public_hashmap_lock_slot]
 QED
 
 Theorem view_lock_prefix_execution:
@@ -3242,7 +3317,19 @@ Proof
   gvs[] >> simp[ignore_bind_def, bind_def, set_scopes_def, return_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof loses the getter View, empty defaults and Return shape when variable_getter remains opaque
+Theorem call_external_function_exact_selected_getter_no_type_error_c53[local]:
+  check_contract F am.layouts tx.target mods = SOME art /\
+  checked_contract_runtime_ready art mods am tx /\
+  machine_well_typed am /\
+  ALOOKUP mods src = SOME ts /\
+  module_allocated am.layouts tx.target src ts /\
+  MEM decl ts /\
+  is_public_getter_decl tx.function_name decl /\
+  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) /\
+  bind_arguments (type_env_all_modules mods) args vals = SOME scope /\
+  cx = initial_evaluation_context am.sources am.layouts tx src /\
+  call_external_function orc gobs am cx nr mut ts mods args dflts vals body ret = (res,am',rqs) ==>
+  no_type_error_result res
 Proof
   rpt strip_tac >>
   `no_type_error_eval (eval_stmts cx body (initial_state am [scope] with <|outcomes := orc; requests := []; gas_obs := gobs|>)) /\
@@ -3260,12 +3347,7 @@ Proof
        (drule_all checked_selected_getter_lock_slot >> simp[]) >>
      simp[initial_evaluation_context_def]) >>
   `mut = View /\ dflts = [] /\ ?exp. body = [Return (SOME exp)]` by
-    (Cases_on `decl` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
-     >- (Cases_on `v` >> gvs[] >> Cases_on `is_ArrayT t` >> gvs[]
-         >- (drule_all array_public_getter_tuple_shape >> metis_tac[]) >>
-         gvs[external_getter_tuple_def]) >>
-     Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-     drule_all hashmap_public_getter_tuple_shape >> metis_tac[]) >>
+    (drule_all soundness_getter_tuple_shape >> metis_tac[]) >>
   gvs[] >>
   drule call_external_function_exact_args_rewrites_c53 >> strip_tac >>
   qmatch_asmsub_abbrev_tac `no_type_error_eval (eval_stmts ctx _ st0)` >>
@@ -3311,23 +3393,6 @@ Proof
   first_x_assum drule >> strip_tac >> gvs[] >>
   drule vyperTypingTheory.safe_cast_well_typed >> strip_tac >> gvs[]
 QED
-*)
-Theorem call_external_function_exact_selected_getter_no_type_error_c53[local]:
-  check_contract F am.layouts tx.target mods = SOME art /\
-  checked_contract_runtime_ready art mods am tx /\
-  machine_well_typed am /\
-  ALOOKUP mods src = SOME ts /\
-  module_allocated am.layouts tx.target src ts /\
-  MEM decl ts /\
-  is_public_getter_decl tx.function_name decl /\
-  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) /\
-  bind_arguments (type_env_all_modules mods) args vals = SOME scope /\
-  cx = initial_evaluation_context am.sources am.layouts tx src /\
-  call_external_function orc gobs am cx nr mut ts mods args dflts vals body ret = (res,am',rqs) ==>
-  no_type_error_result res
-Proof
-  cheat
-QED
 
 Theorem checked_explicit_external_body_no_control_escape_selected:
   check_contract F am.layouts tx.target mods = SOME art /\
@@ -3343,18 +3408,6 @@ Proof
   gvs[check_function_body_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in selected_public_getter_body_eval_context_equiv
-Proof
-  rpt strip_tac >>
-  `getter_context_equiv
-     (initial_evaluation_context am.sources am.layouts tx src)
-     (initial_evaluation_context am.sources am.layouts tx src)` by
-    simp[getter_context_equiv_def] >>
-  drule_all selected_public_getter_body_eval_context_equiv >>
-  strip_tac >>
-  gvs[stmt_no_control_escape_def]
-QED
-*)
 Theorem checked_public_getter_body_no_control_escape_selected:
   check_contract F am.layouts tx.target mods = SOME art /\
   ALOOKUP mods src = SOME ts /\
@@ -3364,7 +3417,8 @@ Theorem checked_public_getter_body_no_control_escape_selected:
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
   stmts_no_control_escape body
 Proof
-  cheat
+  strip_tac >> drule_all soundness_getter_tuple_shape >>
+  strip_tac >> gvs[stmt_no_control_escape_def]
 QED
 
 
@@ -3490,16 +3544,21 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - scratch break count, proof loses the empty default list when variable_getter remains opaque
+Theorem call_external_function_selected_getter_raw_args_no_type_error_c53[local]:
+  check_contract F am.layouts tx.target mods = SOME art /\
+  checked_contract_runtime_ready art mods am tx /\
+  machine_well_typed am /\
+  ALOOKUP mods src = SOME ts /\
+  module_allocated am.layouts tx.target src ts /\
+  MEM decl ts /\
+  is_public_getter_decl tx.function_name decl /\
+  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) /\
+  cx = initial_evaluation_context am.sources am.layouts tx src /\
+  call_external_function orc gobs am cx nr mut ts mods args dflts tx.args body ret = (res,am',rqs) ==>
+  no_type_error_result res
 Proof
   strip_tac >>
-  `dflts = []` by
-    (Cases_on `decl` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
-     >- (Cases_on `v` >> gvs[] >> Cases_on `is_ArrayT t` >> gvs[]
-         >- (drule_all array_public_getter_tuple_shape >> metis_tac[]) >>
-         gvs[external_getter_tuple_def]) >>
-     Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-     drule_all hashmap_public_getter_tuple_shape >> metis_tac[]) >>
+  `dflts = []` by (drule_all soundness_getter_tuple_shape >> simp[]) >>
   Cases_on `bind_arguments (type_env_all_modules mods) args tx.args`
   >- (qpat_x_assum `call_external_function _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
       simp[call_external_function_def, call_external_function_trace_def,
@@ -3521,23 +3580,7 @@ Proof
           vyperTypeExprSoundnessTheory.no_type_error_result_def] >>
       strip_tac >> drule external_entry_send_no_control >>
       strip_tac >> Cases_on `y` >> gvs[no_control_exc_def] >> rpt strip_tac >> gvs[]) >>
-  metis_tac[call_external_function_exact_selected_getter_no_type_error_c53]
-QED
-*)
-Theorem call_external_function_selected_getter_raw_args_no_type_error_c53[local]:
-  check_contract F am.layouts tx.target mods = SOME art /\
-  checked_contract_runtime_ready art mods am tx /\
-  machine_well_typed am /\
-  ALOOKUP mods src = SOME ts /\
-  module_allocated am.layouts tx.target src ts /\
-  MEM decl ts /\
-  is_public_getter_decl tx.function_name decl /\
-  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) /\
-  cx = initial_evaluation_context am.sources am.layouts tx src /\
-  call_external_function orc gobs am cx nr mut ts mods args dflts tx.args body ret = (res,am',rqs) ==>
-  no_type_error_result res
-Proof
-  cheat
+  drule_all call_external_function_exact_selected_getter_no_type_error_c53 >> simp[]
 QED
 
 
