@@ -375,9 +375,34 @@ Proof
   fs[array_length_frame_def,op_taint_def] >> metis_tac[not_fresh_at_mono]
 QED
 
+Theorem fixed_select_refs_defined[local]:
+  (!op. (!x. op = Var x ==> not_fresh_at sn x) ==>
+        eval_operand op q = eval_operand op u) /\
+  EVERY (\op. !x. op = Var x ==> not_fresh_at sn x) refs /\
+  EVERY (\op. IS_SOME (eval_operand op u)) refs ==>
+  EVERY (\op. IS_SOME (eval_operand op q)) refs
+Proof
+  simp[EVERY_MEM] >> metis_tac[]
+QED
+
+(* These judgments inspect the address and location, not the references. *)
+Theorem fixed_select_ptr_refs[local]:
+  (vv_store_bound cx ty lt ee raw
+     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
+   vv_store_bound cx ty lt ee raw (LocatedValue ann (mk_ptr dst loc)) s) /\
+  (ptr_vv_ok cx ty raw
+     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) ee G tn s <=>
+   ptr_vv_ok cx ty raw (LocatedValue ann (mk_ptr dst loc)) ee G tn s) /\
+  (vv_own ce cx ty sa sb ee raw
+     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
+   vv_own ce cx ty sa sb ee raw (LocatedValue ann (mk_ptr dst loc)) s)
+Proof
+  simp[vv_store_bound_def,ptr_vv_ok_def,vv_own_def,mk_ptr_def]
+QED
+
 (* Selection uses the fixed array representation at fin, after all index
    effects. The prefix facts are restricted to the same source trace. *)
-Theorem subscript_fixed_memory_select_full:
+Theorem subscript_fixed_memory_select_full_refs:
   compile_array_subscript bop iop F n ws (type_memory_bytes ce et)
     (is_signed_type (expr_type idx)) loader sn = (dst,sb) /\
   fn_has_code sn sb fn /\
@@ -385,6 +410,8 @@ Theorem subscript_fixed_memory_select_full:
   op_taint tn bop = {} /\ op_taint tn iop = {} /\ op_prov G iop = NONE /\
   (!x. bop = Var x ==> not_fresh_at sn x) /\
   (!x. iop = Var x ==> not_fresh_at sn x) /\
+  EVERY (\op. !x. op = Var x ==> not_fresh_at sn x) refs /\
+  EVERY (\op. IS_SOME (eval_operand op u)) refs /\
   allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
   u.vs_current_bb = sn.cs_current_bb /\ u.vs_inst_idx = LENGTH sn.cs_current_insts /\
   alloca_history fn u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
@@ -424,34 +451,34 @@ Theorem subscript_fixed_memory_select_full:
     (select_result cx (ArrayT et (Fixed n)) r (ValueSubscript (IntV i))) (fin,u,G,tn)
     (\H res ee Gz tnz z. ?child. res = INL child /\
        vv_post H ctx fn ce cx (Subscript et obj idx) es sa sb s0 ee
-         child (LocatedValue et (mk_ptr dst LocMemory)) z /\
+         child (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z /\
        vv_store_bound cx (post_value_type ce (Subscript et obj idx))
          (lowered_value_type ce (Subscript et obj idx)) ee
-         child (LocatedValue et (mk_ptr dst LocMemory)) z /\
+         child (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z /\
        z.vs_current_bb = sb.cs_current_bb /\
        z.vs_inst_idx = LENGTH sb.cs_current_insts /\ alloca_history fn z /\
        (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
        s0.vs_alloca_next <= z.vs_alloca_next /\
        ghost_inv_at (DF H) lo d ce cx ee Gz tnz z /\
        ptr_vv_ok cx (post_value_type ce (Subscript et obj idx))
-         child (LocatedValue et (mk_ptr dst LocMemory)) ee Gz tnz z /\
+         child (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) ee Gz tnz z /\
        (!v. child = Value v /\ ~is_word_type (post_value_type ce (Subscript et obj idx)) /\
           ~is_bytestring_type (post_value_type ce (Subscript et obj idx)) ==>
           vv_own ce cx (post_value_type ce (Subscript et obj idx)) sa sb ee
-            child (LocatedValue et (mk_ptr dst LocMemory)) z /\
-          (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' ==>
+            child (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z /\
+          (!t' p'. LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs) = LocatedValue t' p' ==>
                    p'.ptr_location = LocMemory)) /\
-       (ce.ce_is_ctor /\ vv_location (LocatedValue et (mk_ptr dst LocMemory)) = SOME LocCode ==>
+       (ce.ce_is_ctor /\ vv_location (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) = SOME LocCode ==>
         ?v. read_result cx child ee = (INL v,ee) /\
             !rt a. evaluate_type (get_tenv cx) (post_value_type ce (Subscript et obj idx)) = SOME rt /\
-              eval_operand (vv_operand (LocatedValue et (mk_ptr dst LocMemory))) z = SOME a ==>
+              eval_operand (vv_operand (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs))) z = SOME a ==>
               w2n a + type_memory_size rt <= lo /\
               (!mem. mem_agree_outside tnz.t_mem z.vs_memory mem ==>
                 val_in_memory rt v (w2n a) mem)) /\
-       (!t' op. LocatedValue et (mk_ptr dst LocMemory) = StackValue t' op /\
+       (!t' op. LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs) = StackValue t' op /\
           ~is_word_type (post_value_type ce (Subscript et obj idx)) ==>
           ptr_buf_ok ce (Subscript et obj idx) op Gz z) /\
-       (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' /\
+       (!t' p'. LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
        ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
@@ -551,10 +578,17 @@ Proof
          strip_tac >>
          qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp u` drule >>
          simp[allocas_below_fmp_def] >> metis_tac[]) >>
+      `EVERY (\op. IS_SOME (eval_operand op q)) refs` by
+        (irule fixed_select_refs_defined >> qexistsl [`sn`,`u`] >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      `vv_post H ctx fn ce cx (Subscript et obj idx) es sa sb s0 fin child
+         (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) q` by
+        (irule vv_post_mk_ptr_refs >> simp[]) >>
       disj1_tac >> qexists `q` >> conj_tac >- REFL_TAC >>
       qexists `child` >>
       qpat_assum `select_result _ _ _ _ _ = (INL child,fin)` SUBST1_TAC >>
-      rewrite_tac[pairTheory.FST,expr_type_def,exprLoweringTheory.lowered_value_type_def] >>
+      rewrite_tac[pairTheory.FST,expr_type_def,exprLoweringTheory.lowered_value_type_def,
+                  fixed_select_ptr_refs] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       simp[mk_ptr_def,vv_location_def,IgnAsm `i = _`] >>
       gen_tac >> strip_tac >>
@@ -567,4 +601,89 @@ Proof
   conj_tac
   >- (gen_tac >> irule select_result_nonstorage_gas_obs >> simp[IgnAsm `i = _`]) >>
   simp[IgnAsm `i = _`, fragExecTheory.exit_result_def, expr_exit_def, halt_exit_def]
+QED
+
+Theorem subscript_fixed_memory_select_full:
+  compile_array_subscript bop iop F n ws (type_memory_bytes ce et)
+    (is_signed_type (expr_type idx)) loader sn = (dst,sb) /\
+  fn_has_code sn sb fn /\
+  eval_operand bop u = SOME w /\ eval_operand iop u = SOME iw /\
+  op_taint tn bop = {} /\ op_taint tn iop = {} /\ op_prov G iop = NONE /\
+  (!x. bop = Var x ==> not_fresh_at sn x) /\
+  (!x. iop = Var x ==> not_fresh_at sn x) /\
+  allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
+  u.vs_current_bb = sn.cs_current_bb /\ u.vs_inst_idx = LENGTH sn.cs_current_insts /\
+  alloca_history fn u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
+  local_ptrs_reserved ce sn /\ sa.cs_next_var <= sn.cs_next_var /\ sn.cs_next_id <= sb.cs_next_id /\
+  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
+  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
+  ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
+  storage_trace_domain cx st0 fin.storage_trace /\ fin.gas_obs = [] /\
+  i = (if is_signed_type (expr_type idx) then w2i iw else &(w2n iw)) /\
+  n < dimword (:256) /\ type_memory_bytes ce et = type_memory_size etv /\
+  evaluate_type (get_tenv cx) (ArrayT et (Fixed n)) = SOME (ArrayTV etv (Fixed n)) /\
+  evaluate_type (get_tenv cx) et = SOME etv /\
+  value_has_type (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs)) /\
+  (r = Value (ArrayV (SArrayV kvs)) \/
+   ?id path. r = PlaceR (MemoryPlace id path) /\
+     runtime_place_typed cx fin (MemoryPlace id path) (ArrayTV etv (Fixed n)) /\
+     popped_keys_indexed fin.scopes) /\
+  read_result cx r fin = (INL (ArrayV (SArrayV kvs)),fin) /\
+  (!id path. r = PlaceR (MemoryPlace id path) ==>
+    place_ptr_rel ce cx u r w (SOME LocMemory) (Type (ArrayT et (Fixed n)))) /\
+  vv_at ce cx (ArrayT et (Fixed n)) sa sn fin r (LocatedValue t (mk_ptr bop LocMemory)) u /\
+  (!v. r = Value v ==> vv_own ce cx (ArrayT et (Fixed n)) sa sn fin r
+                          (LocatedValue t (mk_ptr bop LocMemory)) u) /\
+  w2n w + n * type_memory_size etv < dimword (:256) /\
+  (!m. mem_agree_outside tn.t_mem u.vs_memory m ==>
+    val_in_memory (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs)) (w2n w) m) /\
+  (type_memory_size etv <> 0 ==> w2n w + n * type_memory_size etv <= u.vs_alloca_next) /\
+  (type_memory_size etv <> 0 ==>
+   ?b sz. op_prov G bop = SOME (b,sz) /\ b <= w2n w /\
+          w2n w + n * type_memory_size etv <= b + sz) /\
+  (!H. valid_horizon cx st0 H fin.storage_trace ==>
+    stmt_state_rel H ctx fn ce cx fin u /\ storage_well_formed_on cx fin (FST H) /\
+    wb_frame ce es fin sa s0 u /\
+    (~expr_has_effect (Subscript et obj idx) ==> pure_frame ce fn es sa s0 u) /\
+    ghost_inv_at (DF H) lo d ce cx fin G tn u) ==>
+  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
+    (select_result cx (ArrayT et (Fixed n)) r (ValueSubscript (IntV i))) (fin,u,G,tn)
+    (\H res ee Gz tnz z. ?child. res = INL child /\
+       vv_post H ctx fn ce cx (Subscript et obj idx) es sa sb s0 ee
+         child (LocatedValue et (mk_ptr dst LocMemory)) z /\
+       vv_store_bound cx (post_value_type ce (Subscript et obj idx))
+         (lowered_value_type ce (Subscript et obj idx)) ee
+         child (LocatedValue et (mk_ptr dst LocMemory)) z /\
+       z.vs_current_bb = sb.cs_current_bb /\
+       z.vs_inst_idx = LENGTH sb.cs_current_insts /\ alloca_history fn z /\
+       (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+       s0.vs_alloca_next <= z.vs_alloca_next /\
+       ghost_inv_at (DF H) lo d ce cx ee Gz tnz z /\
+       ptr_vv_ok cx (post_value_type ce (Subscript et obj idx))
+         child (LocatedValue et (mk_ptr dst LocMemory)) ee Gz tnz z /\
+       (!v. child = Value v /\ ~is_word_type (post_value_type ce (Subscript et obj idx)) /\
+          ~is_bytestring_type (post_value_type ce (Subscript et obj idx)) ==>
+          vv_own ce cx (post_value_type ce (Subscript et obj idx)) sa sb ee
+            child (LocatedValue et (mk_ptr dst LocMemory)) z /\
+          (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' ==>
+                   p'.ptr_location = LocMemory)) /\
+       (ce.ce_is_ctor /\ vv_location (LocatedValue et (mk_ptr dst LocMemory)) = SOME LocCode ==>
+        ?v. read_result cx child ee = (INL v,ee) /\
+            !rt a. evaluate_type (get_tenv cx) (post_value_type ce (Subscript et obj idx)) = SOME rt /\
+              eval_operand (vv_operand (LocatedValue et (mk_ptr dst LocMemory))) z = SOME a ==>
+              w2n a + type_memory_size rt <= lo /\
+              (!mem. mem_agree_outside tnz.t_mem z.vs_memory mem ==>
+                val_in_memory rt v (w2n a) mem)) /\
+       (!t' op. LocatedValue et (mk_ptr dst LocMemory) = StackValue t' op /\
+          ~is_word_type (post_value_type ce (Subscript et obj idx)) ==>
+          ptr_buf_ok ce (Subscript et obj idx) op Gz z) /\
+       (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' /\
+          p'.ptr_location = LocMemory ==>
+          ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
+       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
+    (\H res ee gt rr. expr_exit res rr /\ halt_exit H cx ee res rr /\
+      (ctx_has_dalloca ctx ==> !z. rr = Halt z ==> allocas_below_fmp z))
+Proof
+  mp_tac (Q.INST [`refs` |-> `[]`] subscript_fixed_memory_select_full_refs) >>
+  simp[mk_ptr_def]
 QED
