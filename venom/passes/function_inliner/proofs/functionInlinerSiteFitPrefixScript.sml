@@ -19,7 +19,7 @@ Proof
   Induct >> Cases_on `qs` >> simp[joint_chain_def, joint_segment_def]
 QED
 
-Triviality inl_fit_live_pending:
+Theorem inl_fit_live_pending:
   inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_guarded_access lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\

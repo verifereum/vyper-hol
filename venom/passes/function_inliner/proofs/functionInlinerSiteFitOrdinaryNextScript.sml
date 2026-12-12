@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitOrdinaryNext
 Ancestors
+  taintAgree
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitAllocNext
   functionInlinerSiteFitHistory functionInlinerSiteFitBoundary
   functionInlinerSiteReplayAdvanceCode
@@ -233,7 +234,8 @@ Triviality inl_fit_ordinary_next_at:
   ?f' a'. inl_fit_at vs C C' lo D site q'
             n owner U B HP (occurrence_step owner HP H i post) f' fs a' suspended sites dyn /\
           a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-          a'.ia_state.vs_params = a.ia_state.vs_params
+          a'.ia_state.vs_params = a.ia_state.vs_params /\
+          a'.ia_state.vs_fmp = a.ia_state.vs_fmp
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qhdtm_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
@@ -283,6 +285,8 @@ Proof
   drule_all inl_fit_ordinary_finish_at >> strip_tac >>
   qpat_x_assum `na = a with <|ia_inst := na.ia_inst; ia_state := _|>` kall_tac >>
   `tp.vs_params = a.ia_state.vs_params` by metis_tac[step_preserves_params] >>
+  `tp.vs_fmp = a.ia_state.vs_fmp` by
+    metis_tac[taintAgreeTheory.step_inst_base_OK_fmp_frame, MEM] >>
   qexistsl_tac [`f'`,`na`] >>
   qpat_x_assum `q' = _` SUBST1_TAC >> pure_rewrite_tac[inl_fit_at_def] >>
   conj_tac >- (first_assum MATCH_ACCEPT_TAC) >>
@@ -306,5 +310,8 @@ Proof
   qpat_x_assum `?n owner U B HP H f fs a suspended sites dyn. _` strip_assume_tac >>
   rename1 `inl_fit_history vs C C' lo D site a fs suspended stk U sites dyn` >>
   drule_all inl_fit_ordinary_next_at >> strip_tac >>
-  metis_tac[inl_fit_live_history_advance, SUBMAP_REFL]
+  `w2n a.ia_state.vs_fmp <= w2n a'.ia_state.vs_fmp` by simp[] >>
+  drule_all (SIMP_RULE (srw_ss()) [SUBMAP_REFL]
+    (Q.INST [`sites'` |-> `sites`, `dyn'` |-> `dyn`]
+      (SPEC_ALL inl_fit_live_history_advance))) >> simp[]
 QED

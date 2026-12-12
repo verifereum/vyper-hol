@@ -230,6 +230,7 @@ Triviality inl_fit_allocation_reclose:
        if_prov := step_prov PG G i sp; if_tvar := (step_taint i s sp tn).t_var|>)::fs) tp ==>
   ?f' na. na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state.vs_params = a.ia_state.vs_params /\
+    w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
     inl_fit_at vs C C' lo D site
       (JointConfig stk PG (step_prov PG G i sp) (step_taint i s sp tn) fn ni
         (sp with vs_inst_idx := SUC s.vs_inst_idx) oms (origin_step PG om i sp) hs
@@ -371,6 +372,7 @@ Triviality inl_fit_dalloca_live_next:
   ?sites' dyn' f' na.
     na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state.vs_params = a.ia_state.vs_params /\
+    w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
     sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
     ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
     inl_fit_at vs C C' lo D site q' n owner U (occurrence_sites_step owner B i sp)
@@ -557,6 +559,7 @@ Triviality inl_fit_alloca_live_next:
   ?sites' dyn' f' na.
     na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state.vs_params = a.ia_state.vs_params /\
+    w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
     sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
     ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
     inl_fit_at vs C C' lo D site q' n owner U (occurrence_sites_step owner B i sp)
@@ -674,6 +677,7 @@ Theorem inl_fit_alloc_next_at:
   ?sites' dyn' f' na.
     na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state.vs_params = a.ia_state.vs_params /\
+    w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
     sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
     ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
     inl_fit_at vs C C' lo D site q' n owner U (occurrence_sites_step owner B i sp)

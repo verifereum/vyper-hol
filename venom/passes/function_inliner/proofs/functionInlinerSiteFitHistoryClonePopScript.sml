@@ -64,13 +64,13 @@ Proof
   qpat_assum `!v x. FLOOKUP post.vs_vars v = SOME x /\ _ ==> _`
     (drule_all_then (qx_choose_then `y` strip_assume_tac)) >>
   qexists_tac `y` >> simp[] >>
-  Cases_on `MEM v outs` >- fs[inl_value_agree_def] >>
+  Cases_on `MEM v outs` >- fs[inl_value_agree_bounded_def, inl_value_agree_def] >>
   `lookup_var v post = lookup_var v (merge_callee_state g.if_state s)` by
     metis_tac[bind_outputs_lookup_outside] >>
   fs[lookup_var_def,merge_callee_state_def] >>
   qpat_assum `!v x. FLOOKUP g.if_state.vs_vars v = SOME x /\ _ ==> _`
     (drule_all_then strip_assume_tac) >>
-  metis_tac[inl_replay_value_saved_maps]
+  fs[inl_value_agree_bounded_def] >> metis_tac[inl_replay_value_saved_maps]
 QED
 
 Triviality inl_fit_clone_relation_pop:
@@ -239,6 +239,7 @@ Triviality inl_fit_clone_reclose:
   small = DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) (u::U))} /\
   old SUBMAP dyn /\
   a.ia_fn = a0.ia_fn /\ a.ia_entry = a0.ia_entry /\ a.ia_state.vs_params = a0.ia_state.vs_params /\
+  w2n a0.ia_state.vs_fmp <= w2n a.ia_state.vs_fmp /\
   a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
   a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\ a'.ia_state.vs_params = a.ia_state.vs_params /\
   bind_outputs cf.cf_inst.inst_outputs ret.iret_values (merge_callee_state g.if_state s) = SOME post /\
@@ -306,7 +307,8 @@ Proof
       if_prov := DRESTRICT g.if_prov (COMPL (set cf.cf_inst.inst_outputs));
       if_tvar := DRESTRICT g.if_tvar (COMPL (set cf.cf_inst.inst_outputs))|>`,
     `[]`,`a'`,`ss`,`small`,`old`] >>
-  gvs[inl_fit_at_def,inl_site_boundary_def,inl_saved_frame_def] >> metis_tac[]
+  gvs[inl_fit_at_def,inl_site_boundary_def,inl_saved_frame_def] >>
+  metis_tac[inl_param_values_extend_maps, SUBMAP_REFL]
 QED
 
 Theorem inl_fit_history_pop_clone_at:

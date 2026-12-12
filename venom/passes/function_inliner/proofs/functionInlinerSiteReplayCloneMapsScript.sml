@@ -54,19 +54,20 @@ Proof
      qpat_assum `!v x. lookup_var v f1.if_state = SOME x /\ _ ==> _`
        (drule_all_then strip_assume_tac) >>
      goal_assum (drule_at Any) >>
-     qpat_x_assum `inl_value_agree sites dyn _ _ _ x _` mp_tac >>
+     qpat_x_assum `inl_value_agree_bounded sites dyn _ _ _ _ x _` mp_tac >>
      Cases_on `MEM v outs` >>
      simp[FLOOKUP_DRESTRICT, op_taint_def]
-     >- simp[inl_value_agree_def] >>
+     >- simp[inl_value_agree_bounded_def, inl_value_agree_def] >>
      strip_tac >>
      `lookup_var v f0.if_state = SOME x /\ ~retpc_var f0.if_fn v` by
        (conj_tac >- metis_tac[] >>
         qpat_x_assum `~retpc_var f1.if_fn v` mp_tac >> simp[]) >>
      qpat_assum `!v x. lookup_var v f0.if_state = SOME x /\ _ ==> _`
        (drule_all_then strip_assume_tac) >>
-     qpat_x_assum `inl_value_agree sites0 dyn0 _ _ _ _ _`
+     qpat_x_assum `inl_value_agree_bounded sites0 dyn0 _ _ _ _ _ _`
        (assume_tac o SIMP_RULE (srw_ss()) [op_taint_def, Excl "inl_value_agree_def"]) >>
-     drule_all inl_replay_value_saved_maps >> disch_then ACCEPT_TAC) >>
+     fs[inl_value_agree_bounded_def] >>
+     drule_all inl_replay_value_saved_maps >> simp[]) >>
   simp_tac (srw_ss()) [inl_R_def, LET_THM] >> rpt conj_tac >>
   TRY (first_assum ACCEPT_TAC >> NO_TAC)
   >- (rpt strip_tac >>

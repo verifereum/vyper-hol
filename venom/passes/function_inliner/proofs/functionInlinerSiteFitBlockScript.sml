@@ -553,6 +553,7 @@ Theorem inl_fit_block_at:
   ?f' a'.
     a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
     a'.ia_state.vs_params = a.ia_state.vs_params /\
+    a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\
     inl_fit_at vs C C' lo D site
       (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn j sn
          oms (origin_entry fn sp om) hs
@@ -613,6 +614,7 @@ Proof
      simp[jump_to_def]) >>
   `lookup_block sp.vs_current_bb fn.fn_blocks = SOME bb` by (fs[jump_to_def] >> (metisTools.METIS_TAC [])) >>
   qexistsl_tac [`f'`,`a'`] >>
+  conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>

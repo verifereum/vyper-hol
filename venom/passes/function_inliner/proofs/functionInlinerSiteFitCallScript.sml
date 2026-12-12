@@ -343,7 +343,8 @@ Theorem inl_fit_call_at:
       HP|>)::U) B (MAP (op_prov H) ops)
       FEMPTY g fs' b suspended' sites dyn /\
     ((fs = [] /\ fs' = [f] /\ suspended' = suspended /\ b.ia_fn = a.ia_fn /\
-      b.ia_entry = a.ia_entry /\ b.ia_state.vs_params = a.ia_state.vs_params) \/
+      b.ia_entry = a.ia_entry /\ b.ia_state.vs_params = a.ia_state.vs_params /\
+      b.ia_state.vs_fmp = a.ia_state.vs_fmp) \/
      (fs' = [] /\ suspended' = (f,fs,a)::suspended /\ inl_target_call C' a b /\
       a.ia_inst.inst_outputs = MAP f.if_var ci.inst_outputs /\
       ~(fs = [] /\ f.if_fn = site.site_caller /\
