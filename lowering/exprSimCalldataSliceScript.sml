@@ -969,31 +969,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >>
-  `post_value_type cenv e = expr_type e` by
-    (irule post_value_type_bytestring >> simp[is_bytestring_type_def]) >>
-  `LENGTH (TAKE n (DROP a cx.txn.calldata)) = n` by simp[LENGTH_TAKE_EQ] >>
-  `n <= 32 * word_size m` by
-    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `m` >>
-     simp[word_size_capacity]) >>
-  `eval_operand p.ptr_operand (t with vs_inst_idx := k) = SOME w` by
-    (Cases_on `p.ptr_operand` >> gvs[eval_operand_def, lookup_var_def]) >>
-  simp[vv_post_def, stmt_state_rel_inst_idx, vv_holds_def, vv_at_def,
-       read_result_def, return_def, evaluate_type_def, is_word_type_def,
-       eval_operand_def, lookup_var_def, val_wf_def, val_footprint_def,
-       locals_kept_inst_idx] >>
-  conj_tac
-  >- (strip_tac >> conj_tac
-      >- simp[type_memory_size_def, word_size_capacity] >>
-      disj1_tac >> qexistsl_tac [`alloc_id`,`w2n w`,`32 + 32 * word_size m`] >>
-      simp[] >> rpt strip_tac >>
-      qpat_x_assum `!nm lb len. local_region _ _ t _ _ _ ==> _` drule >>
-      simp[regions_disjoint_def] >> decide_tac) >>
-  rpt strip_tac >> first_x_assum irule >> qexists_tac `aid` >> simp[]
-QED
-*)
 Theorem slice_calldata_vv_post:
   !func cenv cx e es sa sb s t p a n m w ctx alloc_id.
   n <= m /\ expr_type e = BaseT (BytesT (Dynamic m)) /\ p.ptr_location = LocMemory /\
@@ -1016,7 +991,27 @@ Theorem slice_calldata_vv_post:
     (Value (BytesV (TAKE n (DROP a cx.txn.calldata))))
     (LocatedValue (expr_type e) p) (t with vs_inst_idx := k)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> gen_tac >>
+  `post_value_type cenv e = expr_type e` by
+    (irule post_value_type_bytestring >> simp[is_bytestring_type_def]) >>
+  `LENGTH (TAKE n (DROP a cx.txn.calldata)) = n` by simp[LENGTH_TAKE_EQ] >>
+  `n <= 32 * word_size m` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `m` >>
+     simp[word_size_capacity]) >>
+  `eval_operand p.ptr_operand (t with vs_inst_idx := k) = SOME w` by
+    (Cases_on `p.ptr_operand` >> gvs[eval_operand_def, lookup_var_def]) >>
+  simp[vv_post_def, stmt_state_rel_inst_idx, vv_holds_def, vv_at_def,
+       read_result_def, return_def, evaluate_type_def, is_word_type_def,
+       eval_operand_def, lookup_var_def, val_wf_def, val_footprint_def,
+       locals_kept_inst_idx] >>
+  conj_tac
+  >- (strip_tac >> conj_tac
+      >- simp[type_memory_size_def, word_size_capacity] >>
+      disj1_tac >> qexistsl_tac [`alloc_id`,`w2n w`,`32 + 32 * word_size m`] >>
+      simp[] >> rpt strip_tac >>
+      qpat_x_assum `!nm lb len. local_region _ _ t _ _ _ ==> _` drule >>
+      simp[regions_disjoint_def] >> decide_tac) >>
+  rpt strip_tac >> first_x_assum irule >> qexists_tac `aid` >> simp[]
 QED
 
 Theorem slice_calldata_path[local]:
