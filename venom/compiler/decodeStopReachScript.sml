@@ -331,7 +331,7 @@ Proof
             opcodeClassTheory.step_inst_base_no_intret]
 QED
 
-Triviality pure_decode_take_prefix:
+Theorem pure_decode_take_prefix:
   !xs n s. pure_decode_run (TAKE n xs) s ==> pure_decode_run xs s
 Proof
   Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
