@@ -157,7 +157,36 @@ Proof
   simp[lookup_immutable_def, initial_state_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, constructor_frames still uses unary Constant in the protected-key abbreviations
+Theorem load_contract_constants_fold_from_frames:
+  (!R K cx es.
+    (!sid nm. R sid nm ==> ~K sid nm) /\
+    (!sid fn ts mut nr args dflts ret bdy.
+      get_module_code cx sid = SOME ts /\
+      lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,bdy) ==>
+      EVERY (expr_writes_ok (runtime_write_root R)) dflts /\
+      stmts_writes_ok (runtime_write_root R) bdy) /\
+    EVERY (expr_writes_ok (runtime_write_root R)) es ==>
+    !st res st'. eval_exprs cx es st = (res,st') ==>
+      !sid nm. K sid nm ==>
+        lookup_immutable cx st' sid nm = lookup_immutable cx st sid nm) /\
+  (!R K cx ss.
+    (!sid nm. R sid nm ==> ~K sid nm) /\
+    (!sid fn ts mut nr args dflts ret bdy.
+      get_module_code cx sid = SOME ts /\
+      lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,bdy) ==>
+      EVERY (expr_writes_ok (runtime_write_root R)) dflts /\
+      stmts_writes_ok (runtime_write_root R) bdy) /\
+    stmts_writes_ok (runtime_write_root R) ss ==>
+    !st res st'. eval_stmts cx ss st = (res,st') ==>
+      !sid nm. K sid nm ==>
+        lookup_immutable cx st' sid nm = lookup_immutable cx st sid nm) /\
+  load_contract orc gobs am deploy_tx [(NONE,tops)] exps = INL (am_deployed,rqs) /\
+  am_deployed.sources <> am.sources /\
+  check_contract T layouts deploy_tx.target [(NONE,tops)] = SOME art ==>
+  ?imms cenv.
+    ALOOKUP am_deployed.immutables deploy_tx.target = SOME imms /\
+    constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME cenv /\
+    cenv SUBMAP get_source_immutables NONE imms
 Proof
   strip_tac >>
   drule_all load_contract_success_constructor_constants_context >> strip_tac >>
@@ -180,10 +209,10 @@ Proof
 QED
 
 Resume load_contract_constants_fold_from_frames[constructor_frames]:
-  qabbrev_tac `R = \(sid:num option) id. sid = NONE ==> ~(?vis e ty slot.
-    MEM (VariableDecl vis (Constant e) id ty slot) tops)` >>
-  qabbrev_tac `protected = \(sid:num option) id. sid = NONE /\ (?vis e ty slot.
-    MEM (VariableDecl vis (Constant e) id ty slot) tops)` >>
+  qabbrev_tac `R = \(sid:num option) id. sid = NONE ==> ~(?vis e gb ty slot.
+    MEM (VariableDecl vis (Constant e gb) id ty slot) tops)` >>
+  qabbrev_tac `protected = \(sid:num option) id. sid = NONE /\ (?vis e gb ty slot.
+    MEM (VariableDecl vis (Constant e gb) id ty slot) tops)` >>
   `!sid nm. R sid nm ==> ~protected sid nm` by simp[Abbr `R`, Abbr `protected`] >>
   `!sid fn ts mut nr args dflts ret bdy.
      get_module_code cx sid = SOME ts /\
@@ -245,37 +274,3 @@ Resume load_contract_constants_fold_from_frames[transport]:
 QED
 
 Finalise load_contract_constants_fold_from_frames
-*)
-Theorem load_contract_constants_fold_from_frames:
-  (!R K cx es.
-    (!sid nm. R sid nm ==> ~K sid nm) /\
-    (!sid fn ts mut nr args dflts ret bdy.
-      get_module_code cx sid = SOME ts /\
-      lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,bdy) ==>
-      EVERY (expr_writes_ok (runtime_write_root R)) dflts /\
-      stmts_writes_ok (runtime_write_root R) bdy) /\
-    EVERY (expr_writes_ok (runtime_write_root R)) es ==>
-    !st res st'. eval_exprs cx es st = (res,st') ==>
-      !sid nm. K sid nm ==>
-        lookup_immutable cx st' sid nm = lookup_immutable cx st sid nm) /\
-  (!R K cx ss.
-    (!sid nm. R sid nm ==> ~K sid nm) /\
-    (!sid fn ts mut nr args dflts ret bdy.
-      get_module_code cx sid = SOME ts /\
-      lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,bdy) ==>
-      EVERY (expr_writes_ok (runtime_write_root R)) dflts /\
-      stmts_writes_ok (runtime_write_root R) bdy) /\
-    stmts_writes_ok (runtime_write_root R) ss ==>
-    !st res st'. eval_stmts cx ss st = (res,st') ==>
-      !sid nm. K sid nm ==>
-        lookup_immutable cx st' sid nm = lookup_immutable cx st sid nm) /\
-  load_contract orc gobs am deploy_tx [(NONE,tops)] exps = INL (am_deployed,rqs) /\
-  am_deployed.sources <> am.sources /\
-  check_contract T layouts deploy_tx.target [(NONE,tops)] = SOME art ==>
-  ?imms cenv.
-    ALOOKUP am_deployed.immutables deploy_tx.target = SOME imms /\
-    constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME cenv /\
-    cenv SUBMAP get_source_immutables NONE imms
-Proof
-  cheat
-QED
