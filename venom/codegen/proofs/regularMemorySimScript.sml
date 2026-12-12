@@ -7,7 +7,8 @@ Ancestors
 Theorem memory_rel_padded_range:
   memory_rel alloc vm am /\
   (len = 0 \/ off + len <= alloc.sa_spill_base \/
-   alloc.sa_next_offset <= off) ==>
+   alloc.sa_next_offset <= off \/
+   alloc.sa_next_offset <= alloc.sa_spill_base) ==>
   GENLIST (\i. read_byte (off + i) vm) len =
   GENLIST (\i. read_byte (off + i) am) len
 Proof
@@ -40,7 +41,8 @@ QED
 Theorem memory_rel_expanded_slice:
   memory_rel alloc vm am /\
   (len = 0 \/ off + len <= alloc.sa_spill_base \/
-   alloc.sa_next_offset <= off) ==>
+   alloc.sa_next_offset <= off \/
+   alloc.sa_next_offset <= alloc.sa_spill_base) ==>
   TAKE len (DROP off (asm_expand_memory (off + len) vm)) =
   TAKE len (DROP off (asm_expand_memory (off + len) am))
 Proof
@@ -55,9 +57,11 @@ Theorem spill_range_disjoint_mono:
   earlier.sa_spill_base = later.sa_spill_base /\
   earlier.sa_next_offset <= later.sa_next_offset /\
   (len = 0 \/ off + len <= later.sa_spill_base \/
-   later.sa_next_offset <= off) ==>
+   later.sa_next_offset <= off \/
+   later.sa_next_offset <= later.sa_spill_base) ==>
   (len = 0 \/ off + len <= earlier.sa_spill_base \/
-   earlier.sa_next_offset <= off)
+   earlier.sa_next_offset <= off \/
+   earlier.sa_next_offset <= earlier.sa_spill_base)
 Proof
   rpt strip_tac >> gvs[] >> decide_tac
 QED
@@ -104,7 +108,8 @@ Theorem plan_spill_rel_matched_write_frame:
   (!op slot. FLOOKUP spilled op = SOME slot ==>
      alloc.sa_spill_base <= slot /\ slot + 32 <= alloc.sa_next_offset) /\
   (len = 0 \/ off + len <= alloc.sa_spill_base \/
-   alloc.sa_next_offset <= off) /\
+   alloc.sa_next_offset <= off \/
+   alloc.sa_next_offset <= alloc.sa_spill_base) /\
   (!i. ~(off <= i /\ i < off + len) ==>
        read_byte i am' = read_byte i am) ==>
   plan_spill_rel lo vs' spilled am'
@@ -123,7 +128,8 @@ QED
 Theorem memory_rel_mcopy_source_slice:
   memory_rel alloc vm am /\
   (len = 0 \/ src + len <= alloc.sa_spill_base \/
-   alloc.sa_next_offset <= src) ==>
+   alloc.sa_next_offset <= src \/
+   alloc.sa_next_offset <= alloc.sa_spill_base) ==>
   TAKE len (DROP src (asm_expand_memory
     (MAX (src + len) (dst + len)) vm)) =
   TAKE len (DROP src (asm_expand_memory

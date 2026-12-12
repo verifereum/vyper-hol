@@ -4,11 +4,6 @@ Ancestors
   vyperScopePreservation vyperStatePreservation vyperPlaceFrames vyperCallFrame vyperCallOutcomeFrame
   vyperCallOutcome[ignore_grammar] vyperEvalExprPreservesScopesDom
 
-val trace_scopes_tac =
-  rpt (qpat_x_assum `_ = _ with storage_trace := _`
-    (fn th => assume_tac (SIMP_RULE (srw_ss()) []
-      (AP_TERM ``\s:evaluation_state. s.scopes`` th)))) >> gvs[];
-
 (* Every local of sc that sc' still has is unchanged in sc' or has more
    popped history.  Within an expression the only write to a local is a
    memory pop, which records one entry in the local's popped history
@@ -70,6 +65,50 @@ Proof
   drule find_containing_scope_structure >> strip_tac >>
   rw[scopes_progress_def] >> Cases_on `n = id` >>
   gvs[lookup_scopes_update, lookup_scopes_update_other] >> metis_tac[]
+QED
+
+Theorem record_pop_length_on_success[local]:
+  pop_element arr = INL shortened ==>
+  LENGTH (record_pop path arr p history) = SUC (LENGTH history)
+Proof
+  Cases_on `arr` >> simp[vyperValueOperationTheory.pop_element_def, record_pop_def] >>
+  rename1 `pop_element (ArrayV av) = _` >> Cases_on `av` >>
+  simp[vyperValueOperationTheory.pop_element_def, record_pop_def]
+QED
+
+Theorem entry_pop_step_progress[local]:
+  entry_pop_step entry path entry' ==>
+  LENGTH entry.popped < LENGTH entry'.popped
+Proof
+  rw[entry_pop_step_def] >> imp_res_tac replace_popped_length >>
+  drule_then (fn th => simp[th]) record_pop_length_on_success
+QED
+
+Theorem scope_pop_step_scopes_progress[local]:
+  scope_pop_step sc ev sc' ==> scopes_progress sc sc'
+Proof
+  PairCases_on `ev` >> rw[scope_pop_step_def] >>
+  drule entry_pop_step_progress >> strip_tac >>
+  drule scopes_progress_update >> disch_then (qspec_then `next` mp_tac) >>
+  pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >> simp[]
+QED
+
+Theorem scope_pop_trace_scopes_progress[local]:
+  !events sc sc'. scope_pop_trace sc events sc' ==> scopes_progress sc sc'
+Proof
+  Induct >- simp[scope_pop_trace_def] >>
+  rw[scope_pop_trace_def] >>
+  `scope_pop_trace sc [h] middle` by simp[scope_pop_trace_def] >>
+  drule scope_pop_trace_scopes_dom >> strip_tac >>
+  drule scope_pop_step_scopes_progress >> strip_tac >>
+  irule scopes_progress_trans >> metis_tac[]
+QED
+
+Theorem scope_pop_effect_scopes_progress[local]:
+  f st = (res,st') ==> scope_pop_effect f ==> scopes_progress st.scopes st'.scopes
+Proof
+  rw[scope_pop_effect_def] >> first_x_assum drule >> strip_tac >>
+  drule scope_pop_trace_scopes_progress >> simp[]
 QED
 
 Theorem pop_place_scopes_progress[local]:
@@ -140,269 +179,9 @@ Theorem eval_mutual_scopes_progress[local]:
   (!cx:evaluation_context. !g:assignment_target. !v:value. T) /\
   (!cx:evaluation_context. !gs:assignment_target list. !vs:value list. T)
 Proof
-  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> simp[]
-  >- (rpt strip_tac >>
-      gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
-          type_check_def, assert_def, lift_option_type_def, return_def,
-          raise_def, AllCaseEqs()])
-  >- (rpt strip_tac >> gvs[Once evaluate_def] >>
-      imp_res_tac lookup_global_scopes >> gvs[])
-  >- (rpt strip_tac >> gvs[Once evaluate_def] >>
-      imp_res_tac lookup_flag_mem_scopes >> gvs[])
-  >- (rpt strip_tac >>
-      gvs[Once evaluate_def, bind_def, ignore_bind_def,
-          switch_BoolV_def, AllCaseEqs(), return_def, raise_def] >>
-      imp_res_tac read_result_state >>
-      imp_res_tac conditional_result_state >> gvs[] >>
-      gvs[COND_RATOR, AllCaseEqs(), raise_def] >>
-      imp_res_tac eval_expr_preserves_scopes_dom >>
-      metis_tac[scopes_progress_trans])
-  >- (rpt strip_tac >> gvs[Once evaluate_def, return_def])
-  >- (rpt strip_tac >>
-      gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
-      metis_tac[])
-  >- (rpt strip_tac >>
-      gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
-      gvs[COND_RATOR, AllCaseEqs(), bind_def, return_def] >>
-      imp_res_tac read_result_state >> imp_res_tac select_result_state >>
-      trace_scopes_tac >> imp_res_tac eval_expr_preserves_scopes_dom >>
-      metis_tac[scopes_progress_trans])
-  >- (rpt strip_tac >>
-      gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
-      imp_res_tac select_result_state >> trace_scopes_tac >> metis_tac[])
-  >- suspend "Builtin"
-  >- (rpt strip_tac >>
-      qpat_x_assum `eval_expr cx (Pop _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
-      strip_tac >> imp_res_tac pop_place_scopes_progress >>
-      imp_res_tac eval_target_place_preserves_scopes_dom >>
-      metis_tac[scopes_progress_trans])
-  >- suspend "TypeBuiltin"
-  >- suspend "Send"
-  >- suspend "ExtCall"
-  >- suspend "IntCall"
-  >- suspend "RawCall"
-  >- suspend "RawCall2"
-  >- suspend "Log"
-  >- suspend "PureCall"
-  >- suspend "Transfer"
-  >- suspend "CreateTarget"
-  >- simp[Once evaluate_def, return_def]
-  >- (rpt strip_tac >>
-      qpat_x_assum `eval_exprs cx (_::_) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
-      strip_tac >> imp_res_tac read_result_state >> gvs[] >>
-      imp_res_tac eval_expr_preserves_scopes_dom >>
-      metis_tac[scopes_progress_trans])
-  >- (rpt strip_tac >>
-      gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
-          type_check_def, assert_def, return_def, raise_def, AllCaseEqs()])
-  >- (rpt strip_tac >> gvs[Once evaluate_def] >>
-      imp_res_tac lookup_global_scopes >> gvs[])
-  >- (rpt strip_tac >>
-      qpat_x_assum `eval_base_place cx (AttributeTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-      imp_res_tac extend_place_state >> trace_scopes_tac >> metis_tac[])
-  >- (rpt strip_tac >>
-      qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-      imp_res_tac read_result_state >> imp_res_tac extend_place_state >> trace_scopes_tac >>
-      imp_res_tac eval_base_place_preserves_scopes_dom >>
-      metis_tac[scopes_progress_trans])
-  >- (rpt strip_tac >>
-      qpat_x_assum `eval_target_place cx _ _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-      imp_res_tac get_place_state >> gvs[] >> metis_tac[])
+  simp[] >> rpt conj_tac >> rpt strip_tac >>
+  drule scope_pop_effect_scopes_progress >> simp[eval_mutual_scope_pop_effect]
 QED
-
-Resume eval_mutual_scopes_progress[Builtin]:
-  rpt gen_tac >> strip_tac >>
-  Cases_on `builtin_args_length_ok bt (LENGTH es)`
-  >- (Cases_on `bt = Len` >> rpt gen_tac >> strip_tac >>
-      Cases_on `bt = Env MsgGas` >>
-      Cases_on `code_slice_source bt es`
-      >>~- ([`code_slice_source bt es = SOME _`],
-            rename1 `code_slice_source bt es = SOME p` >> PairCases_on `p` >>
-            gvs[code_slice_source_SOME, type_check_def, assert_def,
-                return_def, raise_def] >>
-            qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-            simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def,
-                 assert_def, return_def, raise_def, AllCaseEqs()] >>
-            strip_tac >> gvs[] >>
-            imp_res_tac precompile_call_success_state >>
-            imp_res_tac lift_sum_state >> imp_res_tac get_accounts_state >>
-            gvs[] >> res_tac >> res_tac >>
-            rpt (qpat_x_assum `!x. _` kall_tac) >>
-            imp_res_tac eval_exprs_preserves_scopes_dom >>
-            metis_tac[scopes_progress_trans]) >>
-      (* the code-slice IHs are vacuous from here on *)
-      rpt (qpat_x_assum `!s'' x t v. _` kall_tac) >>
-      gvs[Once evaluate_def, bind_def, ignore_bind_def, type_check_def,
-          assert_def, return_def, raise_def, lift_option_type_def,
-          vyperMiscTheory.option_CASE_rator,
-          AllCaseEqs()] >>
-      imp_res_tac result_array_length_state >>
-      imp_res_tac next_gas_reading_state >>
-      imp_res_tac precompile_call_success_state >>
-      imp_res_tac lift_sum_state >> imp_res_tac if_lift_sum_state >>
-      imp_res_tac get_accounts_state >> gvs[] >>
-      first_x_assum drule >> simp[type_check_def, assert_def, return_def] >>
-      metis_tac[])
-  >> simp[Once evaluate_def, type_check_def, assert_def, bind_def,
-          ignore_bind_def, raise_def]
-QED
-
-Resume eval_mutual_scopes_progress[TypeBuiltin]:
-  rpt gen_tac >> strip_tac >>
-  Cases_on `type_builtin_args_length_ok tb (LENGTH es)` >>
-  rpt gen_tac >> strip_tac >>
-  gvs[Once evaluate_def, type_check_def, assert_def, bind_def,
-      ignore_bind_def, return_def, raise_def, AllCaseEqs()] >>
-  imp_res_tac lift_sum_state >> gvs[] >>
-  first_x_assum drule >> simp[type_check_def, assert_def, return_def]
-QED
-
-Resume eval_mutual_scopes_progress[Send]:
-  rpt gen_tac >> strip_tac >> rpt gen_tac >>
-  Cases_on `LENGTH es = if has_gas then 3 else 2` >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def,
-       assert_def, return_def, raise_def] >>
-  first_x_assum (qspecl_then [`st`, `st`] mp_tac) >>
-  simp[type_check_def, assert_def, return_def] >> strip_tac >>
-  rpt CASE_TAC >> rpt strip_tac >> gvs[] >>
-  first_x_assum drule >> strip_tac >> gvs[] >>
-  drule eval_send_preserves_non_accounts >> strip_tac >> gvs[]
-QED
-
-Resume eval_mutual_scopes_progress[ExtCall]:
-  rpt strip_tac >>
-  qpat_x_assum `eval_expr cx (Call _ (ExtCall _ _ _ _) _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
-  strip_tac >> imp_res_tac eval_ext_call_preserves_non_accounts >>
-  imp_res_tac read_results_state >> gvs[] >>
-  rpt (qpat_x_assum `!a b c d e f. _` drule_all >> strip_tac) >>
-  rpt (qpat_x_assum `!a b c. _` drule_all >> strip_tac) >>
-  imp_res_tac eval_exprs_preserves_scopes_dom >>
-  metis_tac[scopes_progress_trans]
-QED
-
-Resume eval_mutual_scopes_progress[RawCall]:
-  rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
-       raise_def, type_check_def, assert_def, lift_option_type_def,
-       option_CASE_rator] >>
-  rpt strip_tac >> gvs[] >>
-  imp_res_tac eval_raw_call_preserves_non_accounts >> gvs[] >> metis_tac[]
-QED
-
-Resume eval_mutual_scopes_progress[RawCall2]:
-  rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
-       raise_def, type_check_def, assert_def, lift_option_type_def,
-       option_CASE_rator] >>
-  rpt strip_tac >> gvs[] >>
-  imp_res_tac eval_raw_call_preserves_non_accounts >> gvs[] >> metis_tac[]
-QED
-
-Resume eval_mutual_scopes_progress[Log]:
-  rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
-       raise_def, check_def, type_check_def, assert_def, lift_option_def,
-       lift_option_type_def, push_log_def, option_CASE_rator] >>
-  strip_tac >> gvs[AllCaseEqs(), return_def, raise_def] >> metis_tac[]
-QED
-
-Resume eval_mutual_scopes_progress[PureCall]:
-  rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
-      raise_def, check_def, type_check_def, assert_def, lift_option_type_def,
-      option_CASE_rator] >> metis_tac[]
-QED
-
-Resume eval_mutual_scopes_progress[Transfer]:
-  rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
-       raise_def, check_def, type_check_def, assert_def, lift_option_def,
-       lift_option_type_def, get_accounts_def, option_CASE_rator] >>
-  strip_tac >> gvs[AllCaseEqs(), return_def, raise_def] >>
-  imp_res_tac transfer_value_scopes >>
-  gvs[COND_RATOR, bind_def, update_accounts_def, update_pending_deletions_def,
-      return_def, raise_def, AllCaseEqs()] >> metis_tac[]
-QED
-
-Resume eval_mutual_scopes_progress[CreateTarget]:
-  rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
-  first_x_assum drule >> strip_tac >>
-  Cases_on `kind` >> gvs[eval_create_operands_def, bind_def, AllCaseEqs()] >>
-  imp_res_tac check_create_blueprint_result_state >> gvs[] >>
-  imp_res_tac eval_create_preserves_scopes_immutables >> gvs[]
-QED
-
-Resume eval_mutual_scopes_progress[IntCall]:
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum
-    `!s t s1 ts t1 s2 tup t2 s3 t3. _ ==>
-       !st res st'. eval_exprs cx es st = (res,st') ==> _`
-    (mp_tac o SRULE [type_check_def, assert_def, lift_option_type_def,
-                     option_CASE_rator, return_def, raise_def, AllCaseEqs()]) >>
-  disch_then assume_tac >>
-  qpat_x_assum
-    `!s t s1 ts t1 s2 tup t2 s3 t3 s4 vs t4 s5 prev t5 s6 t6. _` kall_tac >>
-  rpt gen_tac >> rewrite_tac[Once evaluate_def] >>
-  rewrite_tac[bind_def, ignore_bind_def] >>
-  BasicProvers.TOP_CASE_TAC >> reverse BasicProvers.TOP_CASE_TAC
-  >- (drule type_check_scopes >> rw[] >> gvs[]) >>
-  rewrite_tac[bind_def, ignore_bind_def] >>
-  BasicProvers.TOP_CASE_TAC >> reverse BasicProvers.TOP_CASE_TAC
-  >- (imp_res_tac type_check_scopes >> imp_res_tac lift_option_type_scopes >>
-      rw[] >> gvs[]) >>
-  rewrite_tac[bind_def, ignore_bind_def] >>
-  BasicProvers.TOP_CASE_TAC >> reverse BasicProvers.TOP_CASE_TAC
-  >- (imp_res_tac type_check_scopes >> imp_res_tac lift_option_type_scopes >>
-      rw[] >> gvs[]) >>
-  BasicProvers.LET_ELIM_TAC >>
-  qpat_x_assum `_ r' = (res,st')` mp_tac >>
-  rewrite_tac[bind_def, ignore_bind_def] >>
-  BasicProvers.TOP_CASE_TAC >> reverse BasicProvers.TOP_CASE_TAC
-  >- (imp_res_tac type_check_scopes >> imp_res_tac lift_option_type_scopes >>
-      rw[] >> gvs[]) >>
-  unabbrev_all_tac >>
-  rule_assum_tac (SRULE [type_check_def, assert_def, lift_option_type_def,
-                        option_CASE_rator, return_def, raise_def, AllCaseEqs()]) >>
-  gvs[] >> BasicProvers.TOP_CASE_TAC >>
-  first_x_assum drule >> strip_tac >> reverse (Cases_on `q`)
-  >- (rw[] >> gvs[]) >>
-  simp[bind_def, ignore_bind_def, get_scopes_def, return_def] >>
-  BasicProvers.TOP_CASE_TAC >> reverse BasicProvers.TOP_CASE_TAC
-  >- (strip_tac >> drule finally_set_scopes >> simp[] >> strip_tac >> gvs[]) >>
-  strip_tac >> imp_res_tac finally_set_scopes >>
-  qpat_x_assum `_ = (res,st')` mp_tac >>
-  simp[pop_function_def, push_function_def, return_def, AllCaseEqs()] >>
-  rpt strip_tac >>
-  imp_res_tac lift_option_type_scopes >>
-  imp_res_tac read_results_state >>
-  TRY (drule finally_set_scopes_then_scopes >>
-       (impl_tac
-        >- (rpt gen_tac >> Cases_on `cx.nonreentrant_slot` >>
-            simp[COND_RATOR, option_CASE_rator, AllCaseEqs(), return_def] >>
-            rpt strip_tac >> imp_res_tac release_nonreentrant_lock_scopes >> gvs[])) >>
-       strip_tac >> gvs[] >> NO_TAC) >>
-  gvs[] >>
-  Cases_on `FST (SND x'')` >> Cases_on `cx.nonreentrant_slot` >>
-  gvs[bind_def, ignore_bind_def, COND_RATOR, AllCaseEqs(),
-      return_def, raise_def, check_not_static_def, check_def, assert_def] >>
-  imp_res_tac acquire_nonreentrant_lock_scopes >> gvs[] >>
-  TRY (qpat_x_assum `finally_unless_halt _ _ _ = _`
-         (mp_tac o MATCH_MP finally_unless_halt_set_scopes_then) >>
-       impl_tac
-       >- (simp[COND_RATOR, option_CASE_rator, unlock_if_nr_def] >>
-           rpt strip_tac >> gvs[return_def, AllCaseEqs()] >>
-           imp_res_tac release_nonreentrant_lock_scopes) >>
-       strip_tac >> gvs[])
-QED
-
-Finalise eval_mutual_scopes_progress[local]
 
 Theorem eval_scopes_progress:
   (!cx e st res st'. eval_expr cx e st = (res,st') ==>

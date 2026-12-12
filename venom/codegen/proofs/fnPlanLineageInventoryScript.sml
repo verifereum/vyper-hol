@@ -1348,23 +1348,46 @@ Theorem clean_stack_plan_active_inventory:
     lineage_inventory (set (MAP Var inputs) UNION FDOM ps.ps_spilled)
       (SND (clean_stack_plan liveness cfg fn bb ps))
 Proof
-  rpt gen_tac >> strip_tac >>
-  simp[Once clean_stack_plan_def] >>
+  qx_gen_tac `inventory` >> rpt gen_tac >> strip_tac >>
+  qpat_assum `lineage_inventory _ ps` (strip_assume_tac o REWRITE_RULE[lineage_inventory_def]) >>
+  `FILTER (\op. case op of Var v => ~MEM v inputs /\ ~MEM v layout | _ => F)
+      (REVERSE ps.ps_stack) = []` by
+    (`!v. MEM (Var v) core ==> MEM v inputs \/ MEM v layout` by
+       (`set core SUBSET set (MAP Var inputs) UNION set (MAP Var layout)` by ASM_SET_TAC[] >>
+        pop_assum mp_tac >> simp[SUBSET_DEF, MEM_MAP] >>
+        disch_tac >> gen_tac >> disch_tac >> res_tac >> gvs[]) >>
+     qpat_assum `lineage_core m core ps` (assume_tac o REWRITE_RULE[lineage_core_def]) >>
+     simp[FILTER_EQ_NIL, EVERY_MEM, MEM_REPLICATE] >>
+     Cases >> simp[dead_stack_marker_def] >> metis_tac[]) >>
+  simp[Once clean_stack_plan_def, arithmeticTheory.NOT_LESS_EQUAL] >>
   qpat_x_assum `inputs = _` (fn th => pure_rewrite_tac[GSYM th]) >>
   qpat_x_assum `layout = _` (fn th => pure_rewrite_tac[GSYM th]) >>
-  qabbrev_tac `to_pop = FILTER (\v. ~MEM v inputs) layout` >>
-  qmatch_goalsub_abbrev_tac `FILTER (\op. below_all_live op inputs ps.ps_stack) physical` >>
-  qmatch_goalsub_abbrev_tac `FILTER (\op. ~MEM op retained) physical` >>
+  simp[] >>
+  qmatch_goalsub_abbrev_tac `NULL physical` >>
+  qmatch_goalsub_abbrev_tac `mark_dead_stack retained` >>
   qmatch_goalsub_abbrev_tac `popmany_plan removed ps` >>
-  qmatch_goalsub_abbrev_tac `if NULL inputs /\ ok then _ else _` >>
-  irule cleanup_payload_inventory >>
-  goal_assum (drule_at Any) >>
-  qexistsl_tac [`ok`, `physical`,
-    `ps.ps_cleanup_promised \/ ~NULL retained`, `removed`, `retained`, `to_pop`] >>
-  simp[Abbr `to_pop`, Abbr `physical`, Abbr `retained`, Abbr `removed`] >>
-  Cases_on `ok` >> simp[] >>
-  Cases_on `NULL inputs` >> simp[] >>
-  pairarg_tac >> simp[]
+  `set physical = set core DIFF set (MAP Var inputs)` by
+    (irule cleanup_physical_core >> rpt (goal_assum (drule_at Any)) >> simp[Abbr `physical`]) >>
+  Cases_on `NULL physical`
+  >- (`inventory = set (MAP Var inputs) UNION FDOM ps.ps_spilled` by
+        (fs[NULL_EQ] >> ASM_SET_TAC[]) >> metis_tac[pairTheory.SND]) >>
+  simp[] >>
+  reverse IF_CASES_TAC
+  >- (`~MEM dead_stack_marker physical` by simp[Abbr `physical`, MEM_FILTER, MEM_MAP, dead_stack_marker_def] >>
+      `set physical SUBSET set ps.ps_stack` by simp[Abbr `physical`, SUBSET_DEF, MEM_FILTER, stack_get_depth_is_some] >>
+      drule_all popmany_plan_lineage_inventory >>
+      `inventory DIFF (set physical INTER set ps.ps_stack) = set (MAP Var inputs) UNION FDOM ps.ps_spilled` by ASM_SET_TAC[] >>
+      simp[]) >>
+  `retained = FILTER (\op. below_all_live op inputs ps.ps_stack) physical` by simp[Abbr `retained`] >>
+  `removed = FILTER (\op. ~MEM op retained) physical` by simp[Abbr `removed`] >>
+  drule_all cleanup_retained_core >> strip_tac >>
+  qpat_x_assum `retained = FILTER _ _` kall_tac >>
+  qpat_x_assum `removed = FILTER _ _` kall_tac >>
+  pairarg_tac >> simp[] >>
+  `ps'.ps_spilled = ps.ps_spilled` by metis_tac[popmany_plan_spilled_unchanged, pairTheory.SND] >>
+  simp[lineage_inventory_def, lineage_core_def] >>
+  qexistsl_tac [`n`,`live`] >> fs[] >>
+  conj_tac >- ASM_SET_TAC[] >> ASM_SET_TAC[]
 QED
 
 (* Expose the active cleanup payload without unfolding it in replay consumers. *)
@@ -1377,8 +1400,10 @@ Theorem clean_stack_plan_active_payload:
     inputs = input_vars_from pred_lbl bb.bb_instructions
       (live_vars_at liveness bb.bb_label 0) /\
     layout = live_vars_at liveness pred_lbl (LENGTH pred_bb.bb_instructions) /\
-    to_pop = FILTER (\v. ~MEM v inputs) layout /\
-    physical = FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack)) (MAP Var to_pop) /\
+    to_pop =
+      FILTER (\op. case op of Var v => ~MEM v inputs /\ ~MEM v layout | _ => F)
+        (REVERSE ps.ps_stack) ++ MAP Var (FILTER (\v. ~MEM v inputs) layout) /\
+    physical = FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack)) to_pop /\
     retained = FILTER (\op. below_all_live op inputs ps.ps_stack) physical /\
     removed = FILTER (\op. ~MEM op retained) physical /\
     ok = (ps.ps_cleanup_promised \/
@@ -1386,28 +1411,26 @@ Theorem clean_stack_plan_active_payload:
         (LENGTH ps.ps_stack - LENGTH removed)) /\
     promised = (ps.ps_cleanup_promised \/ (ok /\ ~NULL retained)) ==>
     clean_stack_plan liveness cfg fn bb ps =
-    if NULL inputs /\ ok then
-      ([], ps with <|ps_stack := MAP (K dead_stack_marker) ps.ps_stack;
-                     ps_cleanup_promised := promised|>)
-    else if ok then
+    if NULL physical then ([], ps)
+    else if ok /\ ~NULL retained then
       (FST (popmany_plan removed ps),
        (SND (popmany_plan removed ps)) with
          <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed ps)).ps_stack;
            ps_cleanup_promised := promised|>)
-    else popmany_plan (MAP Var to_pop) ps
+    else popmany_plan physical ps
 Proof
   rpt gen_tac >> strip_tac >>
-  simp[Once clean_stack_plan_def] >>
-  qpat_x_assum `inputs = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `layout = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `to_pop = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `physical = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `retained = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `removed = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `ok = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `promised = _` (fn th => rewrite_tac[GSYM th]) >>
-  Cases_on `NULL inputs` >> Cases_on `ok` >> simp[] >>
-  pairarg_tac >> simp[]
+  simp[Once clean_stack_plan_def, arithmeticTheory.NOT_LESS_EQUAL] >>
+  qpat_x_assum `inputs = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+  qpat_x_assum `layout = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+  qpat_x_assum `to_pop = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+  qpat_x_assum `physical = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+  qpat_x_assum `retained = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+  qpat_x_assum `removed = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+  qpat_x_assum `ok = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+  qpat_x_assum `promised = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+  Cases_on `NULL physical` >- simp[] >>
+  Cases_on `ok /\ ~NULL retained` >- (simp[] >> pairarg_tac >> simp[]) >> simp[]
 QED
 
 Theorem clean_stack_plan_active_prefix_replay:
@@ -1433,76 +1456,99 @@ Theorem clean_stack_plan_active_prefix_replay:
       ALL_DISTINCT core' /\ EVERY is_var_operand core'
 Proof
   rpt gen_tac >> strip_tac >>
-  qabbrev_tac `to_pop = FILTER (\v. ~MEM v inputs) layout` >>
-  qabbrev_tac `physical = FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack)) (MAP Var to_pop)` >>
+  qabbrev_tac `to_pop = MAP Var (FILTER (\v. ~MEM v inputs) layout)` >>
+  qabbrev_tac `physical = FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack)) to_pop` >>
   qabbrev_tac `retained = FILTER (\op. below_all_live op inputs ps.ps_stack) physical` >>
   qabbrev_tac `removed = FILTER (\op. ~MEM op retained) physical` >>
-  qabbrev_tac `ok = (ps.ps_cleanup_promised \/
-    cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb
-      (LENGTH ps.ps_stack - LENGTH removed))` >>
+  qabbrev_tac `allow = \s. s.ps_cleanup_promised \/
+    cleanup_elision_safe s.ps_cleanup_height s.ps_cleanup_growth cfg fn bb
+      (LENGTH s.ps_stack - LENGTH removed)` >>
   `~MEM dead_stack_marker core` by
-    (fs[EVERY_MEM] >> strip_tac >>
-     first_x_assum drule >>
+    (fs[EVERY_MEM] >> strip_tac >> first_x_assum drule >>
      simp[stackPlanTypesTheory.is_var_operand_def, dead_stack_marker_def]) >>
-  `bottom_dead_equiv ps.ps_stack qs.ps_stack` by
-    (simp[bottom_dead_equiv_def] >> qexistsl_tac [`m`, `n`, `core`] >>
-     simp[] >> gvs[lineage_core_def]) >>
-  `~MEM dead_stack_marker (MAP Var to_pop)` by simp[MEM_MAP, dead_stack_marker_def] >>
-  `physical = FILTER (\op. IS_SOME (stack_get_depth op qs.ps_stack)) (MAP Var to_pop)` by
-    (simp[Abbr `physical`] >> irule bottom_dead_equiv_physical >> simp[]) >>
-  `retained = FILTER (\op. below_all_live op inputs qs.ps_stack) physical` by
-    (drule_all bottom_dead_equiv_cleanup_partitions >>
-     disch_then (qspec_then `inputs` mp_tac) >>
-     simp[Abbr `retained`, Abbr `physical`]) >>
-  `set physical = set (MAP Var to_pop) INTER set core` by
-    (simp[Abbr `physical`, EXTENSION, MEM_FILTER, stack_get_depth_is_some] >>
-     qpat_x_assum `lineage_core m core ps` mp_tac >>
-     qpat_x_assum `~MEM dead_stack_marker (MAP Var to_pop)` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     simp[lineage_core_def] >> rpt strip_tac >>
-     simp[MEM_REPLICATE] >> metis_tac[]) >>
-  `set (MAP Var to_pop) = set (MAP Var layout) DIFF set (MAP Var inputs)` by
-    (simp[Abbr `to_pop`, EXTENSION, MEM_MAP, MEM_FILTER] >>
-     Cases >> simp[] >> metis_tac[]) >>
-  `set physical = set core DIFF set (MAP Var inputs)` by ASM_SET_TAC[] >>
-  qabbrev_tac `pref0 = (ps.ps_cleanup_promised \/ (ok /\ ~NULL retained))` >>
-  `clean_stack_plan liveness cfg fn bb ps =
-    if NULL inputs /\ ok then
-      ([], ps with <|ps_stack := MAP (K dead_stack_marker) ps.ps_stack;
-                     ps_cleanup_promised := pref0|>)
-    else if ok then
-      (FST (popmany_plan removed ps),
-       (SND (popmany_plan removed ps)) with
-         <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed ps)).ps_stack;
-           ps_cleanup_promised := pref0|>)
-    else popmany_plan (MAP Var to_pop) ps` by
-    (irule clean_stack_plan_active_payload >>
-     rpt (goal_assum (drule_at Any)) >>
-     simp[Abbr `to_pop`, Abbr `physical`, Abbr `retained`, Abbr `removed`,
-          Abbr `ok`, Abbr `pref0`]) >>
-  qabbrev_tac `cs = qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := ok|>` >>
-  `clean_stack_plan liveness cfg fn bb cs =
-    if NULL inputs /\ ok then
-      ([], cs with <|ps_stack := MAP (K dead_stack_marker) cs.ps_stack;
-                     ps_cleanup_promised := ok|>)
-    else if ok then
-      (FST (popmany_plan removed cs),
-       (SND (popmany_plan removed cs)) with
-         <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed cs)).ps_stack;
-           ps_cleanup_promised := ok|>)
-    else popmany_plan (MAP Var to_pop) cs` by
-    (irule clean_stack_plan_active_payload >>
-     rpt (goal_assum (drule_at Any)) >>
-     simp[Abbr `cs`, Abbr `to_pop`, Abbr `removed`] >>
-     Cases_on `ok` >> simp[]) >>
-  qexists_tac `ok` >>
-  Cases_on `ok`
-  >- (Cases_on `NULL inputs`
-      >- suspend "empty"
-      >> suspend "marked") >>
-  suspend "popped"
+  `~MEM dead_stack_marker to_pop` by simp[Abbr `to_pop`, MEM_MAP, dead_stack_marker_def] >>
+  `set physical = set core DIFF set (MAP Var inputs)` by
+    (`set physical = set to_pop INTER set core` by
+       (qpat_assum `lineage_core m core ps` (assume_tac o REWRITE_RULE[lineage_core_def]) >>
+        simp[Abbr `physical`, EXTENSION, MEM_FILTER, stack_get_depth_is_some, MEM_REPLICATE] >> metis_tac[]) >>
+     `set to_pop = set (MAP Var layout) DIFF set (MAP Var inputs)` by
+       (simp[Abbr `to_pop`, EXTENSION, MEM_MAP, MEM_FILTER] >> Cases >> simp[] >> metis_tac[]) >>
+     ASM_SET_TAC[]) >>
+  `!v. MEM (Var v) core ==> MEM v inputs \/ MEM v layout` by
+    (qpat_x_assum `set core SUBSET _` mp_tac >> simp[SUBSET_DEF, MEM_MAP] >>
+     disch_tac >> gen_tac >> disch_tac >> res_tac >> gvs[]) >>
+  `!s k. lineage_core k core s ==>
+      clean_stack_plan liveness cfg fn bb s =
+        if NULL physical then ([],s)
+        else if allow s /\ ~NULL retained then
+          (FST (popmany_plan removed s),
+           (SND (popmany_plan removed s)) with
+            <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed s)).ps_stack;
+              ps_cleanup_promised := T|>)
+        else popmany_plan physical s` by
+    (rpt strip_tac >>
+     `bottom_dead_equiv s.ps_stack ps.ps_stack` by
+       (simp[bottom_dead_equiv_def] >> qexistsl_tac [`k`,`m`,`core`] >> fs[lineage_core_def]) >>
+     `FILTER (\op. case op of Var v => ~MEM v inputs /\ ~MEM v layout | _ => F)
+        (REVERSE s.ps_stack) = []` by
+       (qpat_assum `lineage_core k core s` (assume_tac o REWRITE_RULE[lineage_core_def]) >>
+        simp[FILTER_EQ_NIL, EVERY_MEM, MEM_REPLICATE] >>
+        Cases >> simp[dead_stack_marker_def] >> metis_tac[]) >>
+     `FILTER (\op. IS_SOME (stack_get_depth op s.ps_stack)) to_pop = physical` by
+       (simp[Abbr `physical`] >> irule bottom_dead_equiv_physical >> simp[]) >>
+     `FILTER (\op. below_all_live op inputs s.ps_stack) physical = retained` by
+       (drule_all bottom_dead_equiv_cleanup_partitions >>
+        disch_then (qspec_then `inputs` mp_tac) >>
+        simp[GSYM (markerTheory.Abbrev_def)] >>
+        qpat_assum `Abbrev (physical = _)` (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+        simp[Abbr `retained`]) >>
+     simp[Once clean_stack_plan_def, arithmeticTheory.NOT_LESS_EQUAL] >>
+     qpat_x_assum `inputs = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+     qpat_x_assum `layout = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+     simp[] >>
+     qpat_assum `Abbrev (to_pop = _)` (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+     qpat_assum `Abbrev (removed = _)` (fn th =>
+       simp[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+     simp[Abbr `allow`] >> IF_CASES_TAC >- simp[] >>
+     IF_CASES_TAC >- (pairarg_tac >> simp[]) >> simp[]) >>
+  qabbrev_tac `cs = qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := allow ps|>` >>
+  `lineage_core n core cs` by (simp[Abbr `cs`, lineage_core_def] >> fs[lineage_core_def]) >>
+  `ps.ps_alloc = cs.ps_alloc` by simp[Abbr `cs`] >>
+  `allow cs = allow ps` by simp[Abbr `cs`, Abbr `allow`, cleanup_elision_safe_def, cleanup_height_safe_def] >>
+  qpat_x_assum `!s k. lineage_core k core s ==> _` (fn th =>
+    qspecl_then [`ps`,`m`] mp_tac th >> qspecl_then [`cs`,`n`] mp_tac th) >>
+  simp[] >> ntac 2 disch_tac >>
+  qexists_tac `allow ps` >>
+  qpat_assum `Abbrev (cs = _)` (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+  Cases_on `NULL physical`
+  >- (qexistsl_tac [`[]`,`core`,`m`,`n`,`ps.ps_alloc`,`ps.ps_cleanup_promised`,`allow ps`] >>
+      fs[lineage_core_def] >> simp[Abbr `cs`, stackPlanTypesTheory.plan_state_component_equality]) >>
+  Cases_on `allow ps /\ ~NULL retained`
+  >- (`retained = FILTER (\op. below_all_live op inputs ps.ps_stack) physical` by simp[Abbr `retained`] >>
+      `removed = FILTER (\op. ~MEM op retained) physical` by simp[Abbr `removed`] >>
+      qpat_x_assum `lineage_core n core qs` kall_tac >>
+      qpat_x_assum `ps.ps_alloc = qs.ps_alloc` kall_tac >>
+      drule_all cleanup_retained_prefix_replay >> strip_tac >>
+      qpat_x_assum `retained = FILTER _ _` kall_tac >>
+      qpat_x_assum `removed = FILTER _ _` kall_tac >>
+      qexistsl_tac [`ops`,`live`,`m + LENGTH pre`,`n + LENGTH pre`,`al`,`T`,`T`] >>
+      simp[] >> simp[Abbr `cs`]) >>
+  `~MEM dead_stack_marker physical` by simp[Abbr `physical`, MEM_FILTER] >>
+  `?ops live al.
+     popmany_plan physical ps =
+       (ops, ps with <|ps_stack := REPLICATE m dead_stack_marker ++ live; ps_alloc := al|>) /\
+     popmany_plan physical cs =
+       (ops, cs with <|ps_stack := REPLICATE n dead_stack_marker ++ live; ps_alloc := al|>) /\
+     ALL_DISTINCT live /\ set live = set core DIFF set physical` by
+    (irule popmany_plan_prefix_frame >>
+     simp[DISJOINT_ALT, MEM_REPLICATE] >> fs[lineage_core_def]) >>
+  `EVERY is_var_operand live` by
+    (fs[EVERY_MEM] >> rpt strip_tac >> `MEM e core` by ASM_SET_TAC[] >> metis_tac[]) >>
+  qexistsl_tac [`ops`,`live`,`m`,`n`,`al`,`ps.ps_cleanup_promised`,`allow ps`] >>
+  simp[] >> simp[Abbr `cs`]
 QED
 
+(*
 Resume clean_stack_plan_active_prefix_replay[empty]:
   qpat_x_assum `Abbrev (cs = _)`
     (SUBST_ALL_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
@@ -1512,7 +1558,9 @@ Resume clean_stack_plan_active_prefix_replay[empty]:
   simp[stackPlanTypesTheory.plan_state_component_equality,
        LIST_EQ_REWRITE, EL_MAP, EL_REPLICATE, combinTheory.K_DEF]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_prefix_replay[marked]:
   `lineage_core n core cs` by (simp[Abbr `cs`, lineage_core_def] >> fs[lineage_core_def]) >>
   `ps.ps_alloc = cs.ps_alloc` by simp[Abbr `cs`] >>
@@ -1534,7 +1582,9 @@ Resume clean_stack_plan_active_prefix_replay[marked]:
   qpat_x_assum `~NULL inputs` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_prefix_replay[popped]:
   `?ops live al.
     popmany_plan (MAP Var to_pop) ps =
@@ -1557,8 +1607,9 @@ Resume clean_stack_plan_active_prefix_replay[popped]:
   qpat_x_assum `EVERY is_var_operand live` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[]
 QED
+*)
 
-Finalise clean_stack_plan_active_prefix_replay
+(* Finalise clean_stack_plan_active_prefix_replay *)
 
 
 Theorem clean_stack_plan_prefix_replay:
@@ -5133,17 +5184,17 @@ Theorem clean_stack_plan_spilled_unchanged:
     clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
     qs.ps_spilled = ps.ps_spilled
 Proof
-  rpt gen_tac >> simp[clean_stack_plan_def] >>
-  Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[] >>
-  Cases_on `t` >> simp[] >>
-  IF_CASES_TAC >> simp[] >>
-  Cases_on `lookup_block h fn.fn_blocks` >> simp[] >>
-  IF_CASES_TAC >> simp[]
-  >- (strip_tac >> gvs[]) >>
-  IF_CASES_TAC >> simp[]
-  >- (pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+  rpt gen_tac >>
+  Cases_on `?pred pred_bb. cfg_preds_of cfg bb.bb_label = [pred] /\
+      1 < LENGTH (cfg_succs_of cfg pred) /\
+      lookup_block pred fn.fn_blocks = SOME pred_bb`
+  >- (pop_assum strip_assume_tac >>
+      simp[Once clean_stack_plan_def, arithmeticTheory.NOT_LESS_EQUAL] >>
+      IF_CASES_TAC >- simp[] >>
+      reverse IF_CASES_TAC >- metis_tac[popmany_plan_spilled_unchanged, pairTheory.SND] >>
+      pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
       metis_tac[popmany_plan_spilled_unchanged, pairTheory.SND]) >>
-  metis_tac[popmany_plan_spilled_unchanged, pairTheory.SND]
+  drule clean_stack_plan_noop >> disch_then (qspecl_then [`lv`,`ps`] mp_tac) >> simp[]
 QED
 
 Theorem clean_stack_plan_branch_unique_absent:
@@ -5160,35 +5211,36 @@ Theorem clean_stack_plan_branch_unique_absent:
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
-  simp[clean_stack_plan_def] >>
-  qmatch_goalsub_abbrev_tac `NULL inputs` >>
-  qmatch_goalsub_abbrev_tac `NULL inputs /\ ok` >>
+  simp[Once clean_stack_plan_def, arithmeticTheory.NOT_LESS_EQUAL] >>
+  qmatch_goalsub_abbrev_tac `NULL physical` >>
   qmatch_goalsub_abbrev_tac `mark_dead_stack retained` >>
-  qmatch_goalsub_abbrev_tac `popmany_plan requests ps` >>
-  `MEM (Var v) (MAP Var
-    (FILTER (\w. ~MEM w inputs)
-      (live_vars_at lv pred (LENGTH pred_bb.bb_instructions))))` by
-    simp[MEM_MAP, MEM_FILTER, Abbr `inputs`] >>
-  IF_CASES_TAC >> simp[]
-  >- (strip_tac >> gvs[MEM_MAP, dead_stack_marker_def]) >>
-  reverse IF_CASES_TAC >> simp[]
-  >- metis_tac[popmany_plan_unique_absent] >>
-  pairarg_tac >> simp[] >> disch_then (CONJUNCTS_THEN assume_tac) >> gnvs[] >>
-  Cases_on `MEM (Var v) retained`
-  >- (simp[mark_dead_stack_def, MEM_MAP, dead_stack_marker_def] >>
-      gen_tac >> IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]) >>
-  `~MEM (Var v) ps'.ps_stack` by
-    (Cases_on `MEM (Var v) ps.ps_stack`
-     >- (`MEM (Var v) requests` by
-           simp[Abbr `requests`, MEM_FILTER, stack_get_depth_is_some] >>
-         metis_tac[popmany_plan_unique_absent]) >>
-     `ps'.ps_spilled = ps.ps_spilled` by
+  qmatch_goalsub_abbrev_tac `popmany_plan removed ps` >>
+  `(MEM (Var v) physical <=> MEM (Var v) ps.ps_stack)` by
+    simp[Abbr `physical`, MEM_FILTER, MEM_MAP, stack_get_depth_is_some] >>
+  `!xs os s. popmany_plan xs ps = (os,s) /\
+     (MEM (Var v) ps.ps_stack ==> MEM (Var v) xs) ==> ~MEM (Var v) s.ps_stack` by
+    (rpt strip_tac >> Cases_on `MEM (Var v) ps.ps_stack`
+     >- metis_tac[popmany_plan_unique_absent] >>
+     `s.ps_spilled = ps.ps_spilled` by
        metis_tac[popmany_plan_spilled_unchanged, pairTheory.SND] >>
      drule popmany_plan_resource_nonincrease >>
      disch_then (qspec_then `Var v` mp_tac) >>
      gvs[GSYM LIST_ELEM_COUNT_MEM]) >>
-  simp[mark_dead_stack_def, MEM_MAP, dead_stack_marker_def] >>
-  gen_tac >> IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
+  Cases_on `NULL physical`
+  >- (simp[] >> strip_tac >> gvs[NULL_EQ]) >>
+  reverse (Cases_on `(ps.ps_cleanup_promised \/
+     cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb
+       (LENGTH ps.ps_stack - LENGTH removed)) /\ ~NULL retained`)
+  >- (simp[] >> metis_tac[]) >>
+  simp[] >> pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+  rename1 `popmany_plan removed ps = (ops,s)` >>
+  `MEM (Var v) retained \/ ~MEM (Var v) s.ps_stack` by
+    (Cases_on `MEM (Var v) retained` >> simp[] >>
+     `MEM (Var v) ps.ps_stack ==> MEM (Var v) removed` by
+       simp[Abbr `removed`, MEM_FILTER] >>
+     metis_tac[]) >>
+  simp[mark_dead_stack_def, MEM_MAP, dead_stack_marker_def, AllCaseEqs()] >>
+  metis_tac[]
 QED
 
 Theorem clean_stack_plan_branch_resource_absent:
@@ -5542,28 +5594,21 @@ Theorem clean_stack_plan_input_elem_count:
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
-  simp[clean_stack_plan_def] >>
-  IF_CASES_TAC >- (strip_tac >> gvs[]) >>
-  Cases_on `lookup_block pred fn.fn_blocks` >- (simp[] >> strip_tac >> gvs[]) >>
-  simp[] >>
-  qmatch_goalsub_abbrev_tac `NULL inputs` >>
-  qmatch_goalsub_abbrev_tac `NULL inputs /\ ok` >>
+  simp[Once clean_stack_plan_def] >>
+  Cases_on `LENGTH (cfg_succs_of cfg pred) <= 1` >- simp[] >>
+  Cases_on `lookup_block pred fn.fn_blocks` >- simp[] >> simp[] >>
+  qmatch_goalsub_abbrev_tac `NULL physical` >>
   qmatch_goalsub_abbrev_tac `mark_dead_stack retained` >>
-  qmatch_goalsub_abbrev_tac `popmany_plan requests ps` >>
-  `MEM v inputs` by simp[Abbr `inputs`] >>
-  `~MEM (Var v) retained` by
-    simp[Abbr `retained`, MEM_FILTER, MEM_MAP] >>
-  `~MEM (Var v) requests` by
-    simp[Abbr `requests`, MEM_FILTER, MEM_MAP] >>
-  `~MEM (Var v) (MAP Var (FILTER (\w. ~MEM w inputs)
-      (live_vars_at lv pred (LENGTH x.bb_instructions))))` by
-    simp[MEM_MAP, MEM_FILTER] >>
-  `~NULL inputs` by (Cases_on `inputs` >> gvs[]) >> simp[] >>
-  reverse IF_CASES_TAC >> simp[]
-  >- metis_tac[popmany_plan_other_elem_count] >>
-  pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+  qmatch_goalsub_abbrev_tac `popmany_plan removed ps` >>
+  `~MEM (Var v) physical` by simp[Abbr `physical`, MEM_FILTER, MEM_MAP] >>
+  `~MEM (Var v) retained /\ ~MEM (Var v) removed` by
+    simp[Abbr `retained`, Abbr `removed`, MEM_FILTER] >>
+  IF_CASES_TAC >- simp[] >>
+  reverse IF_CASES_TAC
+  >- (simp[] >> strip_tac >> drule_all popmany_plan_other_elem_count >> simp[]) >>
+  simp[] >> pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
   simp[mark_dead_stack_other_elem_count, dead_stack_marker_def] >>
-  metis_tac[popmany_plan_other_elem_count]
+  drule_all popmany_plan_other_elem_count >> simp[]
 QED
 
 (* A conditional shadow boundary, not a native-state invariant.  Initial
@@ -5900,6 +5945,8 @@ Theorem clean_stack_plan_active_excluded_prefix_replay:
     lookup_block pred fn.fn_blocks = SOME pred_bb /\
     ps.ps_stack = prefixD ++ core /\ qs.ps_stack = prefixL ++ core /\
     ps.ps_alloc = qs.ps_alloc /\
+    EVERY (\op. ~is_var_operand op) prefixD /\
+    EVERY (\op. ~is_var_operand op) prefixL /\
     (!v. MEM v (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)) \/
          MEM v (input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)) ==>
       ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL) ==>
@@ -5917,59 +5964,98 @@ Theorem clean_stack_plan_active_excluded_prefix_replay:
       (!P. P dead_stack_marker /\ EVERY P prefixL ==> EVERY P prefixL')
 Proof
   rpt gen_tac >> strip_tac >>
-  qabbrev_tac `inputs = input_vars_from pred bb.bb_instructions
-    (live_vars_at liveness bb.bb_label 0)` >>
+  qabbrev_tac `inputs = input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)` >>
   qabbrev_tac `layout = live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)` >>
-  qabbrev_tac `to_pop = FILTER (\v. ~MEM v inputs) layout` >>
-  `!v. MEM v (layout ++ inputs) ==> ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL` by
-    (simp[Abbr `layout`, Abbr `inputs`] >> gvs[]) >>
-  qabbrev_tac `physical = FILTER (\op. IS_SOME (stack_get_depth op core)) (MAP Var to_pop)` >>
+  qabbrev_tac `extras = FILTER (\op. case op of Var v => ~MEM v inputs /\ ~MEM v layout | _ => F)
+    (REVERSE core)` >>
+  qabbrev_tac `to_pop = extras ++ MAP Var (FILTER (\v. ~MEM v inputs) layout)` >>
+  qabbrev_tac `physical = FILTER (\op. IS_SOME (stack_get_depth op core)) to_pop` >>
   qabbrev_tac `retained = FILTER (\op. below_all_live op inputs core) physical` >>
   qabbrev_tac `removed = FILTER (\op. ~MEM op retained) physical` >>
-  `DISJOINT (set prefixD) (set (MAP Var to_pop)) /\
-   DISJOINT (set prefixL) (set (MAP Var to_pop))` by
-    (simp[DISJOINT_ALT, MEM_MAP, Abbr `to_pop`, MEM_FILTER] >> metis_tac[]) >>
-  `!p. p = prefixD \/ p = prefixL ==>
-    FILTER (\op. IS_SOME (stack_get_depth op (p ++ core))) (MAP Var to_pop) = physical /\
-    FILTER (\op. below_all_live op inputs (p ++ core)) physical = retained` by
-    suspend "queries" >>
-  qabbrev_tac `ok = (ps.ps_cleanup_promised \/
-    cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb
-      (LENGTH ps.ps_stack - LENGTH removed))` >>
-  qabbrev_tac `pref0 = (ps.ps_cleanup_promised \/ (ok /\ ~NULL retained))` >>
-  `clean_stack_plan liveness cfg fn bb ps =
-    if NULL inputs /\ ok then
-      ([], ps with <|ps_stack := MAP (K dead_stack_marker) ps.ps_stack;
-                     ps_cleanup_promised := pref0|>)
-    else if ok then
-      (FST (popmany_plan removed ps),
-       (SND (popmany_plan removed ps)) with
-         <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed ps)).ps_stack;
-           ps_cleanup_promised := pref0|>)
-    else popmany_plan (MAP Var to_pop) ps` by
-    (irule clean_stack_plan_active_payload >>
-     rpt (goal_assum (drule_at Any)) >>
-     simp[Abbr `inputs`, Abbr `layout`, Abbr `to_pop`, Abbr `removed`, Abbr `ok`, Abbr `pref0`]) >>
-  qabbrev_tac `cs = qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := ok|>` >>
-  `clean_stack_plan liveness cfg fn bb cs =
-    if NULL inputs /\ ok then
-      ([], cs with <|ps_stack := MAP (K dead_stack_marker) cs.ps_stack;
-                     ps_cleanup_promised := ok|>)
-    else if ok then
-      (FST (popmany_plan removed cs),
-       (SND (popmany_plan removed cs)) with
-         <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed cs)).ps_stack;
-           ps_cleanup_promised := ok|>)
-    else popmany_plan (MAP Var to_pop) cs` by
-    (irule clean_stack_plan_active_payload >>
-     rpt (goal_assum (drule_at Any)) >>
-     simp[Abbr `cs`, Abbr `inputs`, Abbr `layout`, Abbr `to_pop`, Abbr `removed`] >>
-     Cases_on `ok` >> simp[]) >>
-  qexists_tac `ok` >> Cases_on `ok`
-  >- (Cases_on `NULL inputs` >- suspend "empty" >> suspend "marked") >>
-  suspend "popped"
+  qabbrev_tac `allow = \s. s.ps_cleanup_promised \/
+    cleanup_elision_safe s.ps_cleanup_height s.ps_cleanup_growth cfg fn bb
+      (LENGTH s.ps_stack - LENGTH removed)` >>
+  `EVERY is_var_operand to_pop` by
+    (simp[Abbr `to_pop`, Abbr `extras`, EVERY_MEM, MEM_FILTER, MEM_MAP] >>
+     conj_tac >- (Cases >> simp[stackPlanTypesTheory.is_var_operand_def]) >>
+     simp[PULL_EXISTS, stackPlanTypesTheory.is_var_operand_def]) >>
+  `!p. EVERY (\op. ~is_var_operand op) p ==> DISJOINT (set p) (set to_pop)` by
+    (qpat_x_assum `EVERY is_var_operand to_pop` mp_tac >>
+     simp[DISJOINT_ALT, EVERY_MEM] >> metis_tac[]) >>
+  `!s p. s.ps_stack = p ++ core /\ EVERY (\op. ~is_var_operand op) p ==>
+      clean_stack_plan liveness cfg fn bb s =
+        if NULL physical then ([],s)
+        else if allow s /\ ~NULL retained then
+          (FST (popmany_plan removed s),
+           (SND (popmany_plan removed s)) with
+            <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed s)).ps_stack;
+              ps_cleanup_promised := T|>)
+        else popmany_plan physical s` by
+    (rpt strip_tac >>
+     `!op. MEM op to_pop ==> ~MEM op p` by metis_tac[DISJOINT_ALT] >>
+     `!v. ~MEM (Var v) p` by
+       (gen_tac >> qpat_x_assum `EVERY _ p` mp_tac >>
+        simp[EVERY_MEM] >> disch_then (qspec_then `Var v` mp_tac) >>
+        simp[stackPlanTypesTheory.is_var_operand_def]) >>
+     `FILTER (\op. case op of Var v => ~MEM v inputs /\ ~MEM v layout | _ => F)
+        (REVERSE s.ps_stack) = extras` by
+       (`FILTER (\op. case op of Var v => ~MEM v inputs /\ ~MEM v layout | _ => F)
+           (REVERSE p) = []` by
+          (simp[FILTER_EQ_NIL, EVERY_MEM] >> Cases >> simp[]) >>
+        simp[Abbr `extras`, REVERSE_APPEND, FILTER_APPEND_DISTRIB]) >>
+     `FILTER (\op. IS_SOME (stack_get_depth op s.ps_stack)) to_pop = physical` by
+       (simp[Abbr `physical`, FILTER_EQ] >> simp[stack_get_depth_bottom_excluded]) >>
+     `FILTER (\op. below_all_live op inputs s.ps_stack) physical = retained` by
+       (simp[Abbr `retained`, Abbr `physical`, FILTER_EQ, MEM_FILTER] >> rpt strip_tac >>
+        irule below_all_live_bottom_excluded >> simp[]) >>
+     qpat_x_assum `s.ps_stack = _` kall_tac >>
+     simp[Once clean_stack_plan_def, arithmeticTheory.NOT_LESS_EQUAL] >>
+     map_every (fn q => qpat_assum q (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]))
+       [`Abbrev (inputs = _)`,`Abbrev (layout = _)`] >>
+     simp[] >>
+     qpat_assum `Abbrev (to_pop = _)` (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+     qpat_assum `Abbrev (removed = _)` (fn th => simp[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+     simp[Abbr `allow`] >> IF_CASES_TAC >- simp[] >>
+     IF_CASES_TAC >- (pairarg_tac >> simp[]) >> simp[]) >>
+  qabbrev_tac `cs = qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := allow ps|>` >>
+  `cs.ps_stack = prefixL ++ core /\ ps.ps_alloc = cs.ps_alloc` by simp[Abbr `cs`] >>
+  `allow cs = allow ps` by simp[Abbr `cs`, Abbr `allow`, cleanup_elision_safe_def, cleanup_height_safe_def] >>
+  qpat_x_assum `!s p. s.ps_stack = _ /\ _ ==> _` (fn th =>
+    qspecl_then [`ps`,`prefixD`] mp_tac th >> qspecl_then [`cs`,`prefixL`] mp_tac th) >>
+  simp[] >> ntac 2 disch_tac >>
+  qexists_tac `allow ps` >>
+  qpat_assum `Abbrev (cs = _)` (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+  Cases_on `NULL physical`
+  >- (qexistsl_tac [`[]`,`core`,`prefixD`,`prefixL`,`ps.ps_alloc`,`ps.ps_cleanup_promised`,`allow ps`] >>
+      simp[Abbr `cs`, stackPlanTypesTheory.plan_state_component_equality]) >>
+  qabbrev_tac `mark_ok = (allow ps /\ ~NULL retained)` >>
+  qabbrev_tac `requests = if mark_ok then removed else physical` >>
+  `set requests SUBSET set to_pop /\ set retained SUBSET set to_pop` by
+    (Cases_on `mark_ok` >> simp[Abbr `requests`, Abbr `removed`, Abbr `retained`, Abbr `physical`, SUBSET_DEF, MEM_FILTER]) >>
+  `!p. EVERY (\op. ~is_var_operand op) p ==>
+       DISJOINT (set p) (set requests) /\ DISJOINT (set p) (set retained)` by
+    (rpt strip_tac >> `DISJOINT (set p) (set to_pop)` by metis_tac[] >> ASM_SET_TAC[]) >>
+  `?ops live al.
+     popmany_plan requests ps =
+       (ops, ps with <|ps_stack := prefixD ++ live; ps_alloc := al|>) /\
+     popmany_plan requests cs =
+       (ops, cs with <|ps_stack := prefixL ++ live; ps_alloc := al|>)` by
+    (irule popmany_plan_shared_core_replay >> simp[]) >>
+  Cases_on `mark_ok`
+  >- (`!p. EVERY (\op. ~is_var_operand op) p ==>
+          mark_dead_stack retained (p ++ live) = p ++ mark_dead_stack retained live` by
+        (rpt strip_tac >>
+         `DISJOINT (set p) (set retained)` by metis_tac[] >>
+         simp[mark_dead_stack_def, MAP_APPEND] >>
+         `MAP (\op. if MEM op retained then dead_stack_marker else op) p = p` by
+           (simp[LIST_EQ_REWRITE, EL_MAP] >> metis_tac[EL_MEM, DISJOINT_ALT]) >> simp[]) >>
+      qexistsl_tac [`ops`,`mark_dead_stack retained live`,`prefixD`,`prefixL`,`al`,`T`,`T`] >>
+      fs[Abbr `requests`] >> simp[Abbr `cs`]) >>
+  qexistsl_tac [`ops`,`live`,`prefixD`,`prefixL`,`al`,`ps.ps_cleanup_promised`,`allow ps`] >>
+  fs[Abbr `requests`] >> simp[Abbr `cs`]
 QED
 
+(*
 Resume clean_stack_plan_active_excluded_prefix_replay[queries]:
   gen_tac >> disch_tac >>
   conj_tac >-
@@ -5982,7 +6068,9 @@ Resume clean_stack_plan_active_excluded_prefix_replay[queries]:
   irule below_all_live_bottom_excluded >>
   gvs[Abbr `to_pop`, MEM_FILTER] >> metis_tac[]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_excluded_prefix_replay[empty]:
   qpat_x_assum `Abbrev (cs = _)`
     (SUBST_ALL_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
@@ -5991,7 +6079,9 @@ Resume clean_stack_plan_active_excluded_prefix_replay[empty]:
   simp[stackPlanTypesTheory.plan_state_component_equality, MEM_MAP, dead_stack_marker_def,
        EVERY_MAP, EVERY_MEM]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_excluded_prefix_replay[marked]:
   `DISJOINT (set prefixD) (set removed) /\ DISJOINT (set prefixL) (set removed)` by
     (gvs[DISJOINT_ALT, Abbr `removed`, Abbr `physical`, MEM_FILTER] >> metis_tac[]) >>
@@ -6008,7 +6098,9 @@ Resume clean_stack_plan_active_excluded_prefix_replay[marked]:
   simp[mark_dead_stack_def, MEM_MAP, dead_stack_marker_def, EVERY_MAP, EVERY_MEM] >>
   rpt strip_tac >> gvs[AllCaseEqs()]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_excluded_prefix_replay[popped]:
   `?ops live al.
     popmany_plan (MAP Var to_pop) ps =
@@ -6021,8 +6113,9 @@ Resume clean_stack_plan_active_excluded_prefix_replay[popped]:
   qexistsl_tac [`ops`, `live`, `prefixD`, `prefixL`, `al`, `ps.ps_cleanup_promised`, `F`] >>
   simp[]
 QED
+*)
 
-Finalise clean_stack_plan_active_excluded_prefix_replay
+(* Finalise clean_stack_plan_active_excluded_prefix_replay *)
 
 (* Marker-prefix compatibility is a specialization of excluded-prefix replay. *)
 Theorem clean_stack_plan_arbitrary_core_replay:
@@ -6052,6 +6145,7 @@ Proof
   simp[stackPlanTypesTheory.plan_state_component_equality]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume clean_stack_plan_arbitrary_core_replay[active]:
   `!v. MEM v (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)) \/
     MEM v (input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)) ==>
@@ -6066,6 +6160,28 @@ Resume clean_stack_plan_arbitrary_core_replay[active]:
    prefixL' = REPLICATE (LENGTH prefixL') dead_stack_marker` by
     (conj_tac >> simp[LIST_EQ_REWRITE, EL_REPLICATE] >>
      gvs[EVERY_EL]) >>
+  qexistsl_tac [`choice`,`ops`,`core'`,`LENGTH prefixD'`,`LENGTH prefixL'`,`al`,`prefD`,`prefL`] >>
+  metis_tac[]
+QED
+*)
+Resume clean_stack_plan_arbitrary_core_replay[active]:
+  `!v. MEM v (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)) \/
+    MEM v (input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)) ==>
+    ~MEM (Var v) (REPLICATE m dead_stack_marker) /\
+    ~MEM (Var v) (REPLICATE n dead_stack_marker)` by
+    simp[MEM_REPLICATE, dead_stack_marker_def] >>
+  `EVERY (\op. ~is_var_operand op) (REPLICATE m dead_stack_marker)` by
+    simp[stackPlanTypesTheory.is_var_operand_def, dead_stack_marker_def] >>
+  `EVERY (\op. ~is_var_operand op) (REPLICATE n dead_stack_marker)` by
+    simp[stackPlanTypesTheory.is_var_operand_def, dead_stack_marker_def] >>
+  drule_all clean_stack_plan_active_excluded_prefix_replay >> strip_tac >>
+  `EVERY (\x. x = dead_stack_marker) prefixD'` by
+    (qpat_assum `!P. _ ==> EVERY P prefixD'` (qspec_then `(\x. x = dead_stack_marker)` mp_tac) >> simp[]) >>
+  `EVERY (\x. x = dead_stack_marker) prefixL'` by
+    (qpat_assum `!P. _ ==> EVERY P prefixL'` (qspec_then `(\x. x = dead_stack_marker)` mp_tac) >> simp[]) >>
+  `prefixD' = REPLICATE (LENGTH prefixD') dead_stack_marker /\
+   prefixL' = REPLICATE (LENGTH prefixL') dead_stack_marker` by
+    (simp[LIST_EQ_REWRITE, EL_REPLICATE] >> fs[EVERY_EL]) >>
   qexistsl_tac [`choice`,`ops`,`core'`,`LENGTH prefixD'`,`LENGTH prefixL'`,`al`,`prefD`,`prefL`] >>
   metis_tac[]
 QED

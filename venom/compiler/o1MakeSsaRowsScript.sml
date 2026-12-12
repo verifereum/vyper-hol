@@ -1,7 +1,7 @@
 (*
  * MakeSSA's o1 function rows.  The walk runs MakeSSA at positions 0 and 4,
  * and the step from row k to row SUC k there needs:
- *   k = 0: make_ssa_input_ok and pre_fmp_ops of the output;
+ *   k = 0: make_ssa_input_ok and pre_fmp_syntax_ok of the output;
  *   k = 4: no ALLOCA, pseudos as a block prefix, no PARAM-family opcode
  *          outside the first block, and SSA form.
  * MakeSSA inserts PHIs only at non-entry frontier blocks, the rename keeps
@@ -17,7 +17,7 @@ Ancestors
   makeSsaCurrentNonDegenerate makeSsaCurrentWfSsa
   venomPassDispatcher venomPassSchedule venomFnScheduleRunnerProps
   fmpStepBridge unitShapeDefs simplifyCfgStruct simplifyCfgDefs venomWf
-  venomInst callLayoutDefs list o1ContractMakeSsaSrcOpcodes
+  venomInst callLayoutDefs list o1ContractMakeSsaSrcOpcodes o1ContractMakeSsaPtrOk
 
 (* ===== Pseudo prefixes from opcodes ===== *)
 
@@ -226,21 +226,11 @@ Proof
   `make_ssa_current_fn s fn = (out.fpo_function,out.fpo_supply)` by
     (gvs[fn_pass_step_def] >> Cases_on `make_ssa_current_fn s fn` >> gvs[]) >>
   gvs[] >> simp[o1_fn_row_def]
-  >~ [`pre_fmp_ops _`]
+  >~ [`pre_fmp_syntax_ok _`]
   >- (drule_all make_ssa_current_fn_phis_non_degenerate >> strip_tac >>
       drule_all make_ssa_current_fn_input_ok >> strip_tac >>
-      `pre_fmp_ops fn` by gvs[o1_fn_row_def] >>
-      `pre_fmp_ops out.fpo_function` by
-        (drule make_ssa_current_fn_opcodes >>
-         disch_then (qspec_then `\lbl op. pre_fmp_opcode op` mp_tac) >>
-         simp[pre_fmp_opcode_def] >> impl_tac
-         >- (qpat_x_assum `pre_fmp_ops fn` mp_tac >>
-             rpt (pop_assum kall_tac) >>
-             simp[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM, fn_insts_def,
-                  MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-         rpt (pop_assum kall_tac) >>
-         simp[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM, fn_insts_def,
-              MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+      `pre_fmp_syntax_ok fn` by gvs[o1_fn_row_def] >>
+      drule_all make_ssa_current_fn_pre_fmp_syntax_ok >> strip_tac >>
       rewrite_tac[make_ssa_input_ok_def] >> asm_rewrite_tac[]) >>
   (* k = 4 *)
   `EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\ fn_pseudos_prefix fn /\

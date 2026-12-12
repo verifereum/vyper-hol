@@ -2,7 +2,7 @@ Theory concretizePtrMetadataTransport
 Ancestors
   o1PassContract venomPassDispatcher venomPassSchedule
   fmpLowerDefs makeSsaDefs simplifyCfgDefs singleUseExpansionDefs
-  cfgNormDefs concretizeSuffixMetadataCFG dftDefs venomInst list
+  cfgNormDefs concretizeSuffixMetadataDirect concretizeSuffixMetadataCFG dftDefs venomInst list
 
 Theorem ptr_make_ssa_mems[local]:
   (FST (make_ssa_current_fn s fn)).fn_mems_used = fn.fn_mems_used
@@ -23,15 +23,6 @@ Theorem ptr_dft_mems[local]:
   (dft_fn fn).fn_mems_used = fn.fn_mems_used
 Proof
   simp[dft_fn_def] >> pairarg_tac >> simp[]
-QED
-
-Theorem ptr_fmp_mems[local]:
-  fmp_lower_function ctx s fn = SOME (fn',s') ==>
-  fn'.fn_mems_used = fn.fn_mems_used
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def,
-       fmp_checked_seal_def, fmp_seal_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[AllCaseEqs()]
 QED
 
 Theorem ptr_merge_jump_mems[local]:
@@ -124,7 +115,7 @@ Proof
       execute_configured_fn_pass_sue,
       execute_configured_fn_pass_dft,
       execute_configured_fn_pass_cfg_normalization, AllCaseEqs()] >>
-  metis_tac[ptr_fmp_mems, ptr_make_ssa_mems, ptr_sue_mems,
+  metis_tac[fmp_lower_function_with_restores_mems_used, ptr_make_ssa_mems, ptr_sue_mems,
             ptr_dft_mems, cfg_norm_function_supply_mems_used,
             ptr_cfg_simplify_iter_mems, simplify_cfg_fn_with_labels_def,
             pairTheory.FST]

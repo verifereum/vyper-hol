@@ -31,6 +31,10 @@ Proof
    (!fn inst s. raw_reachable vs C' fn inst s /\ gas_cut n vs s ==>
      raw_mem_ok C' fn inst s /\ dload_offset_ok C' fn inst s)` by
     (drule_all simplify_cfg_stage_cut_memory >> simp[]) >>
+  `?P. EVERY (\f. fn_ptr_ok P f /\ fn_ptr_ok P (reachable_fn f))
+      C.ctx_functions` by
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
+     metis_tac[]) >>
   `EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
    fmp_free_ctx C' /\ fixed_region_reserved lo C' /\
    (?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
@@ -46,7 +50,7 @@ Proof
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `lo <= vs.vs_alloca_next` by fs[ptr_discipline_upto_def] >>
   simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
-  conj_tac >- (qexists_tac `P` >> simp[]) >>
+  conj_tac >- (goal_assum drule >> simp[]) >>
   rpt gen_tac >> strip_tac >>
   drule_all scfg_context_trace_frame_rows_upto >> simp[]
 QED
@@ -57,7 +61,7 @@ Resume simplify_cfg_stage_safe_upto[static]:
     metis_tac[simplify_cfg_fn_metadata, fn_static_layout_eq_def]) >>
   conj_tac >- suspend "fmp" >>
   conj_tac >- fs[fixed_region_reserved_def] >>
-  fs[ptr_discipline_upto_def] >> qexists_tac `P` >>
+  qexists_tac `P` >>
   simp[EVERY_MAP, EVERY_MEM] >> rpt gen_tac >> strip_tac >>
   irule simplify_cfg_fn_shape_ptr_ok >>
   fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]
@@ -67,9 +71,8 @@ Resume simplify_cfg_stage_safe_upto[fmp]:
   fs[fmp_free_ctx_def, EVERY_MAP, EVERY_MEM] >>
   rpt gen_tac >> strip_tac >> gvs[MEM_MAP] >> conj_tac
   >- metis_tac[simplify_cfg_fn_metadata, fn_fmp_convention_eq_def] >>
-  simp[pre_fmp_ops_def, simplify_cfg_fn_def] >>
-  irule simplify_cfg_fn_with_labels_opcodes >>
-  fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
+  irule simplify_cfg_fn_shape_pre_fmp_syntax_ok >>
+  fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Finalise simplify_cfg_stage_safe_upto

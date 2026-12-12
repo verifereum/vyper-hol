@@ -44,6 +44,10 @@ Proof
      (imported_mems_used observed fn)` by
     (irule imported_mems_used_every >> metis_tac[]) >>
   drule_all concretize_context_rebuilds_metadata >> strip_tac >>
+  `out.fn_mems_used =
+     (apply_context_concretize_layout observed layout fn).fn_mems_used` by
+    (Cases_on `observed.ctx_entry = SOME fn.fn_name` >> gvs[]) >>
+  qpat_x_assum `out = _` kall_tac >>
   Cases_on `static_alloca_items fn`
   >- (gvs[] >> simp[apply_context_concretize_layout_def] >>
       irule unique_mems_used_every >> simp[]) >>
@@ -53,7 +57,7 @@ Proof
   goal_assum (drule_at Any) >> simp[] >>
   simp[EVERY_MEM, FORALL_PROD] >> rpt strip_tac >>
   simp[canonical_metadata_def] >>
-  qexistsl_tac [`fn`, `items`, `apply_context_concretize_layout observed layout fn`] >>
+  qexistsl_tac [`fn`, `items`, `out`] >>
   simp[] >> irule context_layout_own_find >> simp[]
 QED
 

@@ -1,6 +1,6 @@
 Theory bodyFullBopBytestringHash
 Ancestors
-  bodyFullHashKeccakFixed[qualified,ignore_grammar]
+  bodyFullHashKeccakFixed[qualified,ignore_grammar] exprSimBopBytestring[qualified]
   bodySimFull bodyFullGhostFrame bodyPtrBopTypedSource bodyPtrBopHashRun
   bodyPtrBopHashSemantic bodyPtrBopHashCompile bodyPtrBopHashFootprint
   bodyPtrBopHashSuffix bodyPtrBopHashFrame bodyMemBopHeldHash
@@ -611,18 +611,19 @@ Proof
       MATCH_MP_TAC bop_bytestring_hash_suffix_full >>
       rpt conj_tac >> simp[post_value_type_bytestring, Abbr `J`] >>
       metis_tac[]) >>
-  Cases_on `e` >> gvs[bytestring_literal_hash_def] >>
-  rename1 `Literal ann lit` >>
+  gvs[] >>
+  drule exprSimBopBytestringTheory.comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `v`
+    (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
-  qexistsl_tac [`G`, `es`, `INL (evaluate_literal lit)`, `s`, `tn`] >>
-  simp[exprSimLiteralWordTheory.literal_read_all_tails] >>
-  gen_tac >> disch_tac >>
+  qexistsl_tac [`G`, `es`, `INL v`, `s`, `tn`] >>
+  simp[] >> gen_tac >> disch_tac >>
   conj_tac >- (irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >> simp[]) >>
   `ghost_inv_at (DF H) lo d cenv cx es G tn s` by metis_tac[] >>
-  Cases_on `lit` >>
-  gvs[bytestring_literal_hash_def, vyperValueOperationTheory.evaluate_literal_def,
-      eval_operand_def, ptrDisciplineTheory.op_taint_def, wb_frame_refl,
+  qpat_x_assum `(?bs. v = BytesV bs /\ _) \/ _` strip_assume_tac >>
+  gvs[byteTheory.word_of_bytes_be_def, eval_operand_def, wb_frame_gas_obs,
+      ptrDisciplineTheory.op_taint_def, wb_frame_refl,
       ghost_kept_at_def, ghost_inv_at_def] >>
   first_assum ACCEPT_TAC
 QED

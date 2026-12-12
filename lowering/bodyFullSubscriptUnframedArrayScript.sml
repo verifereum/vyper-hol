@@ -468,7 +468,9 @@ QED
 
 Resume subscript_unframed_array_vv_full[snapshot]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_then assume_tac
+  `ALL_DISTINCT (MAP FST cenv.ce_modules)` by
+    metis_tac[body_inv_modules_aligned_mods] >>
+  drule_all_then assume_tac
     exprSimSubscriptArraySourceTheory.copies_subscript_base_not_array_slot_base >>
   drule_all subscript_array_copy_snapshot_caller_frame >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>

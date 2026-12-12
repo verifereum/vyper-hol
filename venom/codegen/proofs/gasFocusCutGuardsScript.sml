@@ -16,6 +16,7 @@ Ancestors
   dftGasInvCrossingProbe dftGasInvMemoryRanges ctxLookupAgree
   lowerDloadOracleCallAssembly stepWriteFootprintBase contextPlanLayoutProps
   codegenEntrySim dretDesugarDefs
+  stackPlanTypes[qualified,ignore_grammar]
   finite_map list rich_list words arithmetic
   o1ContractCfgNormCursors o1ContractCfgNorm cfgNormSupplySim
   o1LabelFlowLateCfgNorm o1LabelFlowLateDft lowerDloadPtrStatic codegenEntrySim
@@ -241,10 +242,20 @@ Theorem focus_current_point_ranges_for[local]:
       (IS_SOME body_entry ==>
         (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
         u.vs_initial_fmp = s8.vs_initial_fmp)) ==>
-  source_memory_reads_disjoint cpl inst9 s9 /\
-  context_source_memory_writes_disjoint cpl inst9 s9
+  source_memory_reads_disjoint
+    (cpl with cp_regions := FILTER
+      (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9 /\
+  context_source_memory_writes_disjoint
+    (cpl with cp_regions := FILTER
+      (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9
 Proof
-  strip_tac >> irule focus_cfg_norm_pre_edge_ranges >>
+  strip_tac >>
+  `source_memory_reads_disjoint cpl inst9 s9 /\
+   context_source_memory_writes_disjoint cpl inst9 s9` suffices_by
+    (simp[source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
+          EVERY_MEM, pairTheory.FORALL_PROD, MEM_FILTER,
+          stackPlanTypesTheory.context_plan_accfupds] >> metis_tac[]) >>
+  irule focus_cfg_norm_pre_edge_ranges >>
   qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` (irule_at Any) >> simp[] >> strip_tac >>
   `MEM fn8 C8.ctx_functions` by
     (Cases_on `current` >> fs[cfg_norm_joint_cursors_def] >>
@@ -380,7 +391,15 @@ Proof
   qpat_x_assum `!F u. _` (qspecl_then [`MAX N f7`,`u`] mp_tac) >>
   simp[NoAsms, APPEND_ASSOC] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac
-  >- (strip_tac >> irule focus_current_point_ranges_for >>
+  >- (strip_tac >>
+      `source_memory_reads_disjoint
+         (cpl with cp_regions := FILTER
+           (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9 /\
+       context_source_memory_writes_disjoint
+         (cpl with cp_regions := FILTER
+           (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9` suffices_by
+        (strip_tac >> drule_all_then ACCEPT_TAC generated_plan_spill_disjoint_unfilter) >>
+      irule focus_current_point_ranges_for >>
       qhdtm_assum `dft_focus_packet_rel` (irule_at Any) >>
       qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` (irule_at Any) >>
       qpat_assum `n2w _ = vs0.vs_initial_fmp` (irule_at Any) >>
@@ -450,7 +469,7 @@ Theorem focus_cut_guard_or_stop_for:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
@@ -896,7 +915,7 @@ Theorem focus_cut_guard_or_stop:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.

@@ -44,7 +44,8 @@ QED
 Theorem ctor_code_tail_shape:
   !cenv body imm nr key trans runtime_size immutables_len.
     cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists expr_shape_root body ==>
+    ~supported_stmts_expr_exists expr_shape_root body /\
+    ~EXISTS stmt_has_extend body ==>
     shape_step F compiler_label
       (\st. cenv_shape_ok st cenv /\ plain_operand st imm)
       (do (if nr then compile_nonreentrant_lock key trans F else return ());
@@ -93,6 +94,7 @@ Resume ctor_code_tail_shape[body]:
   rename1 `~supported_stmts_expr_exists expr_shape_root ss` >>
   qspecl_then [`cenv with ce_ctor_exit_label := SOME lbl`,
     `NoLoop`, `NoneT`, `ss`] mp_tac (CONJUNCT2 compile_stmt_shape) >>
+  impl_tac >- asm_rewrite_tac[] >>
   simp[shape_step_def, loop_ctx_shape_ok_def] >>
   rpt strip_tac >>
   `cenv_shape_ok st (cenv with ce_ctor_exit_label := SOME lbl)` by
@@ -147,7 +149,8 @@ Finalise ctor_code_tail_shape[local]
 Theorem ctor_code_prefix_shape:
   !cenv body pay nr key trans runtime_size immutables_len args data_size.
     cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists expr_shape_root body ==>
+    ~supported_stmts_expr_exists expr_shape_root body /\
+    ~EXISTS stmt_has_extend body ==>
     shape_step F compiler_label (\st. T)
       (do (if ~pay then
              do cv <- emit_op CALLVALUE [];
@@ -184,7 +187,7 @@ Proof
   qexists_tac `\u st. T` >>
   qexists_tac `\st. cenv_shape_ok st ce /\ plain_operand st imm` >>
   qexists_tac `compiler_label` >> simp[] >>
-  strip_tac >> irule ctor_code_tail_shape >> simp[]
+  strip_tac >> irule ctor_code_tail_shape >> gvs[]
 QED
 
 Resume ctor_code_prefix_shape[pay]:
@@ -252,6 +255,7 @@ Theorem ctor_code_prefix_certificates:
   !cenv body pay nr key trans runtime_size cap args data_size st_final.
     cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists expr_shape_root body /\
+    ~EXISTS stmt_has_extend body /\
     (do (if ~pay then
            do cv <- emit_op CALLVALUE [];
               no_val <- emit_op ISZERO [cv]; emit_void ASSERT [no_val] od

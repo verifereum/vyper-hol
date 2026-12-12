@@ -8,7 +8,7 @@ Theorem immutable_assign_empty_code:
   stmt_env ce lctx ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) sa = (ce',sb) /\
   compile_get_target_ptr compile_expr ce (TopLevelNameTarget nsid) =
     comp_return (Lit (n2w off), SOME LocCode, SOME (ValPT ity)) /\
-  has_length_word (expr_type e) /\ is_empty_value_expr e ==>
+  has_length_word ity /\ has_length_word (expr_type e) /\ is_empty_value_expr e ==>
   ce' = ce /\
   compile_store_at_loc ce.ce_imm_alloca (Lit (n2w off)) (Lit 0w) (SOME LocCode) sa = ((),sb)
 Proof
@@ -35,9 +35,18 @@ Theorem immutable_assign_code_parts:
     fn_has_code sa sm func /\ fn_has_code sm su func /\ fn_has_code su sb func
 Proof
   strip_tac >> drule stmt_env_assign >> strip_tac >> gvs[] >>
+  `~target_in_slot_storage ce (TopLevelNameTarget nsid)` by
+    (qpat_x_assum `compile_get_target_ptr _ _ _ = _`
+       (qspec_then `sa` mp_tac o REWRITE_RULE [FUN_EQ_THM]) >>
+     Cases_on `FLOOKUP ce.ce_module_vars nsid` >>
+     simp[target_in_slot_storage_def] >>
+     rename1 `FLOOKUP ce.ce_module_vars nsid = SOME vl` >> Cases_on `vl` >>
+     simp[compile_get_target_ptr_def, compile_target_reference_def,
+          comp_bind_def, comp_return_def, LET_THM]) >>
+  `~(is_empty_value_expr e /\ has_length_word (expr_type e))` by metis_tac[] >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_stmt_def, comp_bind_def, comp_return_def,
-       exprLoweringTheory.expr_can_mutate_def, stmtLoweringTheory.target_to_expr_def] >>
+       exprLoweringTheory.expr_can_mutate_def, vyperSubscriptOverlapTheory.target_to_expr_def] >>
   Cases_on `compile_expr ce (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv,sm)` >>
   Cases_on `unwrap_value ce vv sm` >>

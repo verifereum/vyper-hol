@@ -13,7 +13,7 @@ Theorem fmp_copy_static_nonpointer[local]:
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    metis_tac[fn_static_ptr_ok_def] >>
+    (irule fmp_static_use_retained >> fs[MEM]) >>
   qpat_x_assum `ptr_use_static_ok _ _ _` mp_tac >>
   simp[ptr_use_static_ok_def, is_pointer_preserving_op_def,
        mem_read_ops_def, mem_write_ops_def] >>
@@ -46,7 +46,7 @@ Proof
     (rpt gen_tac >> disch_tac >> irule ordinary_operand_not_retpc >>
      conj_tac >- gvs[o1_fn_shape_def, fn_shape_ok_def] >>
      qexists_tac `inst` >> gvs[]) >>
-  `inst.inst_opcode <> PHI` by simp[] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by simp[] >>
   drule_all fmp_stage_operand >> strip_tac >>
   gvs[fmp_value_rel_def, ld_value_agree_def] >>
   metis_tac[word_agree_except_empty]

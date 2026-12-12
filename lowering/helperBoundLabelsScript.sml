@@ -461,7 +461,9 @@ Theorem bound_labels_store_slots:
                           tr s)))))
 Proof
   ho_match_mp_tac compile_store_slots_ind >> rpt strip_tac >>
-  simp[Once compile_store_slots_def] >>
+  simp[Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, bound_labels_emit_void,
     bound_labels_emit_inst, bound_labels_location_copy,
     bound_labels_word_copy_loop_op, bound_labels_bytestring_word_count,

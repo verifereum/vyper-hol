@@ -14,9 +14,13 @@
  *)
 Theory fmpStageBlockSim
 Ancestors
+  fmpStageOpCode
   fmpStageBlockSimEntryShape fmpStageBlockSimEntryAssembly cfgHelpers fnFrameStepsPhi
   fmpStageOpSteps fmpStageFmpSteps fmpStageRetStep fmpStageBlockSimCode fmpStageControl
-  fmpStageOpBase fmpStageRel ptrStaticDiscipline o1PassContract ptrDiscipline
+  fmpStageOpBase fmpStageRel
+  fmpStageSourceRestore
+  fmpStageRetpcMarks fmpStageDallocaMarks
+  ptrStaticDiscipline o1PassContract ptrDiscipline
   contextCodegenRel fmpReclaimDefs fmpAnalysisDefs passSimulationDefs
   venomExecProofs venomInstProofs venomStepProps venomWf venomExecSemantics
   venomState venomInst finite_map words list
@@ -28,57 +32,6 @@ Ancestors
   livenessDefs pointerConfinedDefs
   dftGasToListReachBoundary returndataForwardReadback lowerDloadConfiguredOrigins
   frameReachableAssignAlias
-
-Theorem fmp_stage_block_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
-  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
-  step_inst k C bi sb = OK (jump_to lbl sb) /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
-  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 lo t1 ts
-Proof
-  strip_tac >>
-  drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn /\ first_block_no_preds fn /\ all_reachable fn` by
-    fs[o1_fn_shape_def, make_ssa_input_ok_def] >>
-  drule_all fmp_entry_jump_edge >> strip_tac >>
-  drule_all fmp_entry_jump_dfs >> strip_tac >>
-  rename1 `lookup_block sb.vs_current_bb fn.fn_blocks = SOME cb` >>
-  `?bb. lookup_block lbl fn.fn_blocks = SOME bb` by
-    (qpat_x_assum `enters_block _ _ _` mp_tac >>
-     simp[enters_block_def, jump_to_def, AllCaseEqs()] >> metis_tac[]) >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
-    metis_tac[venomExecProofsTheory.lookup_block_MEM,
-              venomExecProofsTheory.lookup_block_label] >>
-  `?infos ctx runner. fmp_stage_lowered infos ctx runner fn fn'` by
-    (fs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
-  drule fmp_entry_block_phis >> disch_then (qspec_then `bb` mp_tac) >>
-  impl_tac >- gvs[] >> strip_tac >>
-  `EL sb.vs_inst_idx cb.bb_instructions = bi` by
-    (irule active_inst_unique >> qexistsl_tac [`fn`, `sb`] >>
-     fs[venomWfTheory.wf_function_def] >>
-     irule contextCodegenRelPropsTheory.lookup_instruction_active >> qexists_tac `cb` >>
-     simp[get_instruction_def] >> decide_tac) >>
-  `MEM lbl (cfg_succs_of (cfg_analyze fn) cb.bb_label)` by
-    (irule bb_succs_in_cfg_succs >>
-     fs[venomWfTheory.wf_function_def]) >>
-  irule fmp_entry_stage_from_geometry >>
-  goal_assum (drule_at Any) >>
-  simp[] >> rpt conj_tac
-  >- (qexists_tac `bb'` >> gvs[] >> rpt conj_tac >>
-      FIRST [rpt gen_tac >> strip_tac >> conj_tac
-             >- metis_tac[fmp_entry_root_label] >>
-             irule fmp_entry_phi_tidx >> simp[],
-             metis_tac[phi_eval_collect]])
-  >- metis_tac[] >>
-  qexistsl_tac [`C`, `k`, `rpolicy`, `vs`, `vs'`] >> gvs[]
-QED
 
 (* ===== Glue: one exec_block, block-local facts ===== *)
 
@@ -157,11 +110,13 @@ Theorem fmp_ordinary_revert_read[local]:
   ?y. eval_operand off t = SOME y /\ eval_operand sz t = SOME l /\
       read_memory (w2n y) (w2n l) t = read_memory (w2n x) (w2n l) s
 Proof
-  strip_tac >> drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmpStageOpBaseTheory.fmp_stage_prov_support] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, ptrStaticDisciplineTheory.fn_static_ptr_ok_def] >>
-     `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[] >>
+    (`ptr_use_static_ok P (fn_pv P fn) inst` by
+       metis_tac[fmpStageOpBaseTheory.fmp_static_use_retained, EVERY_MEM] >>
      fs[ptr_use_ok_def, ptrStaticDisciplineTheory.ptr_use_static_ok_def]) >>
   `op_prov G sz = NONE` by
     metis_tac[concretizePtrObservationInterfaceTheory.ptr_terminal_length_prov] >>
@@ -518,6 +473,21 @@ Proof
   BasicProvers.EVERY_CASE_TAC >> gvs[terminates_def]
 QED
 
+Theorem setfmp_step_ok[local]:
+  inst.inst_opcode = SETFMP /\ step_inst k C inst s = q /\ terminates q ==>
+  ?s1. q = OK s1
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> INVOKE` by simp[] >>
+  qpat_x_assum `terminates q` mp_tac >>
+  qpat_x_assum `step_inst k C inst s = q` (fn th => PURE_REWRITE_TAC [SYM th]) >>
+  qpat_assum `inst.inst_opcode <> INVOKE`
+    (fn th => PURE_REWRITE_TAC
+      [MATCH_MP (Q.SPECL [`k`, `C`, `inst`, `s`] step_inst_non_invoke) th]) >>
+  simp[step_inst_base_opcode_eqs, terminates_def] >>
+  BasicProvers.EVERY_CASE_TAC >> fs[]
+QED
+
 Theorem jump_stage_result[local]:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\ active_inst fn inst s /\
   frame_reachable vs C stk PG G tn fn inst s /\
@@ -531,7 +501,7 @@ Theorem jump_stage_result[local]:
 Proof
   strip_tac >> simp[fmp_stage_result_def] >>
   `t.vs_halted = s.vs_halted /\ t.vs_current_bb = s.vs_current_bb` by
-    (drule fmp_stage_rel_cur >> gvs[fmp_stage_rel_def]) >>
+    metis_tac[fmp_stage_rel_cur] >>
   qexistsl_tac [`inst`, `s`, `G`, `tn`, `sm`, `lo`, `t`, `inst`, `k`] >>
   gvs[jump_to_def]
 QED
@@ -964,7 +934,18 @@ Proof
           conj_tac >- metis_tac[] >>
           rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[]) >>
       disch_then ACCEPT_TAC) >>
-  (`~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI]` by simp[] >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (drule_all setfmp_step_ok >>
+      disch_then (qx_choose_then `s1` SUBST_ALL_TAC) >>
+      drule_all fmp_stage_source_restore_stutter >> strip_tac >>
+      drule_all source_next_active >> strip_tac >>
+      qspecl_then [`s1`, `t`] mp_tac fmp_stage_block_succ >>
+      impl_tac
+      >- (conj_tac >- simp[] >>
+          conj_tac >- (rpt (goal_assum (drule_at Any)) >> simp[]) >>
+          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[]) >>
+      disch_then ACCEPT_TAC) >>
+  (`~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP]` by simp[] >>
       drule_all fmp_stage_op_step >> strip_tac >>
       `active_inst fn' inst t` by
         (irule fmp_stage_target_inst >> simp[] >> metis_tac[]) >>

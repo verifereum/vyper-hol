@@ -7,32 +7,6 @@ Ancestors
   venomExecSemantics venomState venomInst pointerConfinedDefs
   finite_map list pred_set words memLocDefs arithmetic
 
-Theorem fmp_compare_pointer_values[local]:
-  fmp_sites_ok sm fmp0 raw0 lo raw /\
-  fmp_frontier_rel fmp0 raw0 lo raw /\ 0 < z /\
-  b <= w2n x /\ w2n x <= b+z /\ b <= w2n y /\ w2n y <= b+z /\
-  fmp_value_rel sm (SOME (b,z)) {} x x' /\
-  fmp_value_rel sm (SOME (b,z)) {} y y' ==>
-  (w2n x < w2n y <=> w2n x' < w2n y') /\
-  (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
-Proof
-  strip_tac >>
-  `z <> 0` by decide_tac >>
-  gvs[fmp_value_rel_def, ld_value_agree_pointer, FLOOKUP_fmp_ld_sites,
-      AllCaseEqs()] >>
-  `lo <= w2n raw` by metis_tac[fmp_frontier_rel_le] >>
-  `b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (gvs[fmp_sites_ok_def] >>
-     qpat_x_assum `!b z c id. _ ==> 0 < z /\ _`
-       (qspecl_then [`b`,`z`,`c`,`id`] mp_tac) >> simp[] >> strip_tac >>
-     mp_tac (Q.ISPEC `raw:bytes32` w2n_lt) >> decide_tac) >>
-  `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-    (irule lower_dload_translate_endpoint >> metis_tac[]) >>
-  `w2n (y + n2w c - n2w b) = c + (w2n y-b)` by
-    (irule lower_dload_translate_endpoint >> metis_tac[]) >>
-  pure_once_rewrite_tac[GSYM w2n_11] >> decide_tac
-QED
-
 Theorem fmp_compare_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -50,7 +24,7 @@ Proof
        gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      gvs[] >> drule_all unitShapeDefsTheory.opaque_use_ok_retpc_use >>
      gvs[unitShapeDefsTheory.retpc_use_ok_def, MEM]) >>
-  `inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >> simp[]
 QED
 
@@ -63,7 +37,7 @@ Theorem fmp_compare_variable_operands[local]:
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    metis_tac[fn_static_ptr_ok_def] >>
+    (irule fmp_static_use_retained >> fs[MEM]) >>
   Cases_on `p` >> Cases_on `q` >>
   gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
       mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def, MEM] >>
@@ -101,9 +75,21 @@ Proof
       b <= w2n y /\ w2n y <= b+z` by
     (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
      gvs[access_ok_def, MEM] >> metis_tac[]) >>
-  irule fmp_compare_pointer_values >>
-  qexistsl [`b`,`fmp0`,`lo`,`s.vs_fmp`,`raw0`,`sm`,`z`] >>
-  gvs[fmp_stage_rel_def, fmp_frame_rel_def, op_prov_def] >> metis_tac[]
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp` by fs[fmp_stage_rel_def] >>
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
+  `z <> 0` by decide_tac >>
+  gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer,
+      FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
+  `b+z < dimword (:256) /\ c+z < dimword (:256)` by
+    (gvs[fmp_sites_ok_def] >>
+     qpat_x_assum `!b z c id. _ ==> 0 < z /\ _`
+       (qspecl_then [`b`,`z`,`c`,`id`] mp_tac) >> simp[] >> strip_tac >>
+     mp_tac (Q.ISPEC `s.vs_fmp` w2n_lt) >> decide_tac) >>
+  `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
+    (irule lower_dload_translate_endpoint >> metis_tac[]) >>
+  `w2n (y + n2w c - n2w b) = c + (w2n y-b)` by
+    (irule lower_dload_translate_endpoint >> metis_tac[]) >>
+  pure_once_rewrite_tac[GSYM w2n_11] >> decide_tac
 QED
 
 Theorem fmp_compare_step[local]:
@@ -245,8 +231,10 @@ Theorem fmp_stage_sim_compare:
                (~retpc_var fn v ==>
                 fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
                   (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        ld_memory_agree (fmp_ld_sites sm) eom
-          (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+           ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+             (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
         ld_shared_agree D s.vs_call_ctx.cc_address
           (step_taint inst s s1 tn) s1 t1 /\
         s1.vs_returndata = t1.vs_returndata /\
@@ -277,6 +265,10 @@ Proof
   qabbrev_tac `t1 = update_var out x t` >>
   qexistsl [`k`,`OK t1`] >> simp_tac (srw_ss()) [] >>
   conj_tac >- simp[Abbr `t1`] >>
-  irule fmp_compare_update_post >>
-  fs[fmp_stage_rel_def] >> qexists `x` >> simp[Abbr `t1`] >> gvs[]
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  mp_tac (Q.INST [`eom` |-> `fmp_memory_ceiling eom floor`,
+                  `s1` |-> `update_var out x s`] fmp_compare_update_post) >>
+  impl_tac >- fs[Abbr `t1`] >>
+  strip_tac >> gvs[] >> qexists_tac `floor` >> simp[]
 QED

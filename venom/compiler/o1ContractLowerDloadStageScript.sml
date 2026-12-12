@@ -198,21 +198,6 @@ Proof
   rw[lower_dload_inst_supply_def] >> gvs[]
 QED
 
-(* The expansion adds only ALLOCA, ADD, CODECOPY and MLOAD. *)
-Theorem lower_dload_inst_supply_opcodes[local]:
-  lower_dload_inst_supply s i = (xs,t) /\ P i.inst_opcode /\
-  P ALLOCA /\ P ADD /\ P CODECOPY /\ P MLOAD ==>
-  EVERY (\j. P j.inst_opcode) xs
-Proof
-  Cases_on `i.inst_opcode = DLOAD`
-  >- (gvs[lower_dload_inst_supply_def, AllCaseEqs()] >> rpt strip_tac >>
-      gvs[]) >>
-  Cases_on `i.inst_opcode = DLOADBYTES`
-  >- (gvs[lower_dload_inst_supply_def, AllCaseEqs()] >> rpt strip_tac >>
-      gvs[]) >>
-  rw[lower_dload_inst_supply_def] >> gvs[]
-QED
-
 (* The expansion keeps an unset layout end and adds no DALLOCA. *)
 Theorem lower_dload_stage_shape:
   !rpolicy view C C'.
@@ -233,22 +218,18 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
-(* The expansion keeps the FMP signature and the pre-FmpLowering opcodes. *)
+(* The expansion preserves the FMP signature and pre-FmpLowering syntax. *)
 Theorem lower_dload_stage_fmp_free:
   !rpolicy view C C'.
     ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
     fmp_free_ctx C ==> fmp_free_ctx C'
 Proof
-  rw[fmp_free_ctx_def, EVERY_MEM] >>
-  drule_all lower_dload_stage_fn >> strip_tac >>
-  first_x_assum drule >> strip_tac
+  rw[fmp_free_ctx_def] >> irule lower_dload_stage_every_covered >>
+  qexistsl [`C`,`\fn. fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn`,
+            `rpolicy`,`view`] >> simp[] >>
+  rpt strip_tac
   >- gvs[lower_dload_function_supply_def, AllCaseEqs()] >>
-  fs[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
-  drule_all lower_dload_function_supply_member >> strip_tac >>
-  `EVERY (\j. pre_fmp_opcode j.inst_opcode) ys` by
-    (drule lower_dload_inst_supply_opcodes >> disch_then irule >>
-     simp[pre_fmp_opcode_def] >> metis_tac[]) >>
-  fs[EVERY_MEM] >> metis_tac[]
+  metis_tac[lower_dload_function_supply_pre_fmp_syntax_ok]
 QED
 
 (* Every INVOKE of an output function is one of its input's, so the
@@ -372,19 +353,13 @@ Theorem lower_dload_fn_row:
 Proof
   strip_tac >>
   `MEM fn observed.cu_context.ctx_functions` by
-    (gvs[fn_pass_step_def] >>
-     metis_tac[lookup_unique_function_member]) >>
+    (gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
   `fn_inst_ids_distinct fn /\ fn_inst_wf fn` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >>
   gvs[o1_fn_row_def] >> conj_tac
-  >- metis_tac[lower_dload_fn_pass_step_make_ssa_input_ok]
-  >> (drule lower_dload_step_supply >> strip_tac >>
-      fs[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
-      drule_all lower_dload_function_supply_member >> strip_tac >>
-      `EVERY (\j. pre_fmp_opcode j.inst_opcode) ys` by
-        (drule lower_dload_inst_supply_opcodes >> disch_then irule >>
-         simp[pre_fmp_opcode_def] >> metis_tac[]) >>
-      fs[EVERY_MEM] >> metis_tac[])
+  >- metis_tac[lower_dload_fn_pass_step_make_ssa_input_ok] >>
+  drule lower_dload_step_supply >> strip_tac >>
+  metis_tac[lower_dload_function_supply_pre_fmp_syntax_ok]
 QED
 
 Theorem o1_contract_lower_dload:

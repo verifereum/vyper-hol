@@ -143,38 +143,36 @@ Proof
      rpt strip_tac >>
      gvs[Abbr `u`, venomStateTheory.update_var_def,
          ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]) >>
-  `run_inst_seq_mem_ok [ld;st] s` by
-    (qpat_x_assum `_ \/ _` kall_tac >>
-     `tmp <> xd` by metis_tac[] >>
-     gvs[venomStateTheory.lookup_var_def] >>
-     Cases_on `step_inst_base st u` >>
-     simp[fragExecMemTheory.run_inst_seq_mem_ok_def] >>
-     simp[Abbr `ld`, Abbr `st`, Abbr `u`,
+  `mem_safe_step 0 ctx ld s /\ mem_safe_step 0 ctx st u` by
+    (`tmp <> xd` by metis_tac[] >>
+     qpat_x_assum `copy_range_below_frontiers ctx s (w2n dw) 32` mp_tac >>
+     simp[copy_range_below_frontiers_def, Abbr `ld`, Abbr `st`,
+       Abbr `u`, memSafeRunTheory.mem_safe_step_non_invoke,
        unitTransformDefsTheory.inst_mem_below_frontier_def,
+       unitTransformDefsTheory.inst_mem_below_frontiers_def,
        memSafeRunTheory.inst_dload_in_section_def, venomInstTheory.mk_inst_def,
        contextCodegenRelTheory.source_memory_read_ranges_def,
        codegenRelTheory.source_memory_write_ranges_def,
        codegenRelTheory.fixed_source_write_range_def,
        venomStateTheory.eval_operand_def, venomStateTheory.update_var_def,
        venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-     metis_tac[]) >>
+     fs[venomStateTheory.lookup_var_def] >> rpt strip_tac >> simp[]) >>
+  `!pre i post v. [ld;st] = pre ++ i::post /\
+      run_inst_seq pre s = OK v ==> mem_safe_step 0 ctx i v` by
+    (Cases >> simp[exprLoweringPropsTheory.run_inst_seq_def] >>
+     rpt gen_tac >> strip_tac >> Cases_on `t` >>
+     gvs[exprLoweringPropsTheory.run_inst_seq_def]) >>
   `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
         isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by
     (qpat_x_assum `_ \/ _` kall_tac >>
      fs[fragExecTheory.fn_has_code_def, exprLoweringPropsTheory.same_blocks_def] >>
      gvs[rich_listTheory.IS_PREFIX_APPEND] >>
      simp[listTheory.DROP_APPEND]) >>
-  `!pre i post u'. [ld;st] = pre ++ i::post /\
-      run_inst_seq pre s = OK u' ==> unitTransformDefs$dalloca_no_wrap i u'` by
-    (rpt strip_tac >>
-     `MEM i [ld;st]` by metis_tac[listTheory.MEM_APPEND, listTheory.MEM] >>
-     gvs[Abbr `ld`, Abbr `st`, venomInstTheory.mk_inst_def,
-         memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   `gas_origin_ptr_path
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
       lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (raw with vs_inst_idx := s.vs_inst_idx + 2),G2,tn2)` by
-    (drule_at (Pat `run_inst_seq _ _ = OK _`) run_inst_seq_gas_origin_ptr_path >>
+    (drule_at (Pat `run_inst_seq _ _ = OK _`) run_inst_seq_gas_origin_ptr_path_mem_safe >>
      simp[Abbr `ld`, Abbr `st`, venomInstTheory.mk_inst_def] >>
      disch_then irule >>
      gnvs[venomInstTheory.mk_inst_def] >> metis_tac[]) >>

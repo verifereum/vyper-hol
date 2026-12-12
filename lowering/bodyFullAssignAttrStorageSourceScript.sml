@@ -153,10 +153,9 @@ Proof
     (INL (StoragePlace tr (n2w slot + n2w off) ftv),
      ee with <|gas_obs := tail;
                storage_trace := ee.storage_trace ++ [StorageRoot tr slot (StructTV fs)]|>)` by
-    (simp[Once evaluate_def, bind_def] >> simp[Once evaluate_def, bind_def] >>
-     simp[Once evaluate_def, lookup_global_def, lift_option_type_def,
+    simp[eval_target_place_eq, eval_base_place_eqs, lookup_global_def, lift_option_type_def,
           bind_def, return_def, extend_place_def, extend_storage_place_def,
-          get_place_def, ignore_bind_def, record_storage_event_def]) >>
+          get_place_def, ignore_bind_def, record_storage_event_def] >>
   qspecl_then [`cx`,`tr`,`n2w slot + n2w off`,`ftv`,`v`,
     `ee with storage_trace := ee.storage_trace ++ [StorageRoot tr slot (StructTV fs)]`,
     `tail`] mp_tac write_storage_slot_gas_obs >>

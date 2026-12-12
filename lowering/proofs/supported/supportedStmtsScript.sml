@@ -186,6 +186,9 @@ Definition supported_stmt_def:
      supported_binop op ty (expr_type e) F (supported_nonnegative_literal e)) /\
   supported_stmt tops bindings (Append target e) =
     (supported_append_target tops target /\ supported_pure_expr tops e) /\
+  supported_stmt tops bindings (Extend target e) =
+    (supported_append_target tops target /\ supported_pure_expr tops e /\
+     case expr_type e of ArrayT _ (Dynamic _) => T | _ => F) /\
   supported_stmt tops bindings (If c yes no) =
     (supported_pure_expr tops c /\ supported_stmts tops bindings yes /\
      supported_stmts tops bindings no) /\

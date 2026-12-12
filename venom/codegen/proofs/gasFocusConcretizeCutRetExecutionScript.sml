@@ -20,7 +20,8 @@ Theorem ptr_focus_ret_scalar_front[local]:
               op_taint tn op = {}) ops
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
   `FDOM TG SUBSET fn_pv P f` by
     ((simp[SUBSET_DEF, FLOOKUP_DEF] >> fs[ptr_static_support_def] >> (simp[SUBSET_DEF, FLOOKUP_DEF, ptr_static_support_def]))) >>
   simp[EVERY_MEM] >> qx_gen_tac `op` >> disch_tac >>

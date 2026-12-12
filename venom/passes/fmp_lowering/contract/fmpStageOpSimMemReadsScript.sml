@@ -1,7 +1,7 @@
 (* Read-only memory instructions of the FMP stage simulation. *)
 Theory fmpStageOpSimMemReads
 Ancestors
-  fmpStageOpSimMemSupport fmpStageOpBase fmpStageRel o1LowerDloadRangeTransport
+  fmpStageOpSimMemSupport fmpStagePointRanges fmpStageOpBase fmpStageRel o1LowerDloadRangeTransport
   o1LowerDloadShared o1LowerDloadRelocationKernel o1PassContract rich_list byte
   ptrDiscipline ptrStaticDiscipline contextCodegenRel codegenRel unitShapeDefs venomExecSemantics
   venomState venomInst memLocDefs pointerConfinedDefs words finite_map pred_set list
@@ -30,7 +30,7 @@ Theorem fmp_mem_word_read:
       (mload (w2n x) s) (mload (w2n y) t)
 Proof
   strip_tac >>
-  `taint_ok fn tn inst s /\ o1_fn_shape C fn` by
+  `taint_ok fn tn inst s /\ o1_fn_shape C fn /\ make_ssa_input_ok fn` by
     metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn p = {}` by
     (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
@@ -38,8 +38,12 @@ Proof
     (`!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
      `MEM p inst.inst_operands` by simp[] >>
      metis_tac[fmp_mem_operand_non_retpc]) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  drule_all fmp_stage_frame_access_ceiling >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
   `?y. eval_operand p t = SOME y /\
-    (32=0 \/ (w2n x=w2n y /\ w2n x+32<=eom) \/
+    (32=0 \/ (w2n x=w2n y /\ w2n x+32<=fmp_memory_ceiling eom floor) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+32<=z /\ w2n x=b+j /\ w2n y=c+j))` by
     (`mem_read_ops inst = SOME <|iao_ofst := p; iao_size := SOME (Lit 32w); iao_max_size := SOME (Lit 32w)|>` by
@@ -48,15 +52,15 @@ Proof
        gvs[source_memory_read_ranges_def, memory_range_of_operands_def, eval_operand_def] >>
      `inst.inst_opcode <> PHI /\ MEM p inst.inst_operands` by gvs[] >>
      `(<|iao_ofst := p; iao_size := SOME (Lit 32w); iao_max_size := SOME (Lit 32w)|> : inst_access_ops).iao_ofst = p` by simp[] >>
-     drule_all fmp_mem_read_operand_range >> simp[]) >>
+     drule_all fmp_mem_read_operand_range_point >> simp[]) >>
   qexists_tac `y` >> gvs[] >>
   simp[word_agree_except_def, mload_def] >> rpt strip_tac >>
   simp[word_to_bytes_def, EL_word_to_bytes_aux,
        get_byte_word_of_bytes_be, LENGTH_TAKE_EQ, first_byte_at_0w, dimword_def] >>
   pure_rewrite_tac[GSYM read_memory_def] >>
   irule ld_memory_agree_slice_element >> simp[] >>
-  qexistsl_tac [`eom`,`tn.t_mem`,`fmp_ld_sites sm`] >>
-  gvs[fmp_stage_rel_def, mem_word_taint_def] >> metis_tac[]
+  qexistsl_tac [`fmp_memory_ceiling eom floor`,`tn.t_mem`,`fmp_ld_sites sm`] >>
+  gvs[mem_word_taint_def] >> metis_tac[]
 QED
 
 Theorem fmp_mem_sha3_size_prov[local]:
@@ -70,8 +74,9 @@ Proof
    ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
     metis_tac[fmp_stage_frame_facts] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    fs[EVERY_MEM, fn_static_ptr_ok_def] >>
+    metis_tac[fmp_static_use_retained, EVERY_MEM] >>
   Cases_on `sz` >> simp[op_prov_def] >>
   rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
   `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
@@ -88,6 +93,7 @@ Theorem fmp_mem_sha3_size[local]:
   eval_operand sz s = SOME l ==> eval_operand sz t = SOME l
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `op_prov G sz = NONE` by metis_tac[fmp_mem_sha3_size_prov] >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn sz = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
@@ -201,8 +207,10 @@ Theorem fmp_mem_reads_sim:
                (~retpc_var fn v ==>
                 fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
                   (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        ld_memory_agree (fmp_ld_sites sm) eom
-          (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+           ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+             (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
         ld_shared_agree D s.vs_call_ctx.cc_address
           (step_taint inst s s1 tn) s1 t1 /\
         s1.vs_returndata = t1.vs_returndata /\
@@ -249,5 +257,5 @@ Proof
   gvs[] >>
   simp[update_var_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def,
        fmp_value_rel_def, ld_value_agree_scalar] >>
-  fs[fmp_stage_rel_def, ld_shared_agree_def, update_var_def]
+  fs[fmp_stage_rel_def, ld_shared_agree_def, update_var_def] >> metis_tac[]
 QED

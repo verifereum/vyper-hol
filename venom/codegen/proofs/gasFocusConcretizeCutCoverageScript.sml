@@ -12,6 +12,7 @@ Ancestors
   concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrChronologicalHistory concretizeLayoutCutSafe
   concretizePtrHistoricalWriteExclusion concretizePtrOperationalOpcodes
+  concretizePtrRestoreProducer concretizePtrRestoreOwnership
   gasFocusConcretizeHistoricalCut concretizePtrParamSupport concretizePtrPrefixLedger
   gasFocusConcretizeWriterSeed gasFocusConcretizeOwnedSeed concretizePtrOwnedActualInitializer
   rich_list
@@ -73,25 +74,40 @@ Proof
   strip_tac >> gvs[ctx_pass_stage_def, LIST_REL_EL_EQN] >>
   qpat_x_assum `!n. n < _ ==> ?observed s out. _`
     (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
-  `MEM (EL i C.ctx_functions) C.ctx_functions /\
-   MEM (EL i C'.ctx_functions) C'.ctx_functions` by metis_tac[EL_MEM] >>
-  `(EL i C.ctx_functions).fn_eom = NONE` by fs[EVERY_MEM] >>
+  `MEM (EL i C'.ctx_functions) C'.ctx_functions` by metis_tac[EL_MEM] >>
+  `(EL i C.ctx_functions).fn_eom = NONE` by fs[EVERY_MEM, EL_MEM] >>
   gvs[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
-  drule_all concretize_function_fresh_positions >> strip_tac >>
-  `!bb inst. MEM bb (EL i C.ctx_functions).fn_blocks /\
-     MEM inst bb.bb_instructions /\ inst.inst_opcode = ALLOCA ==>
-     FLOOKUP layout.cl_positions (Allocation inst.inst_id) =
-       OPTION_MAP FST (FLOOKUP positions (Allocation inst.inst_id))` by
-    (rpt gen_tac >> strip_tac >> irule ptr_layout_stage_lookup >>
-     rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  qexists_tac `layout.cl_positions` >>
-  simp[ptr_paired_code_def, apply_context_concretize_layout_def,
-       apply_concretize_layout_def] >>
+  qabbrev_tac `f = EL i C.ctx_functions` >>
+  qabbrev_tac `g = EL i C'.ctx_functions` >>
+  drule_all ptr_concretize_static_items >>
+  disch_then (qx_choose_then `items` (qx_choose_then `other_layout`
+    (assume_tac o CONJUNCT1))) >>
+  drule_all concretize_function_fresh_positions >>
+  disch_then (qx_choose_then `layout` strip_assume_tac) >>
+  `g.fn_blocks = (concretize_function_with_positions layout.cl_positions f).fn_blocks /\
+   g.fn_mems_used = (apply_context_concretize_layout observed.cu_context layout f).fn_mems_used` by
+    (Cases_on `observed.cu_context.ctx_entry = SOME f.fn_name` >>
+     fs[apply_context_concretize_layout_def, apply_concretize_layout_def]) >>
+  qpat_x_assum `g = if _ then _ else _` kall_tac >>
+  qexists `layout.cl_positions` >> simp[ptr_paired_code_def] >>
   conj_tac >-
-    (mp_tac (Q.SPECL [`layout.cl_positions`,`EL i C.ctx_functions`]
+    (mp_tac (Q.SPECL [`layout.cl_positions`, `f`]
        (GEN_ALL concretize_positions_entry_label)) >>
      simp[fn_entry_label_def, entry_block_def]) >>
-  metis_tac[]
+  rpt strip_tac >>
+  `MEM inst (fn_insts f)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks] >>
+  drule_all static_alloca_items_ALLOCA_exact >>
+  strip_tac >> rename1 `inst.inst_operands = [Lit sz]` >>
+  `MEM (Allocation inst.inst_id,w2n sz) items` by
+    metis_tac[static_alloca_items_MEM] >>
+  `MEM (Allocation inst.inst_id,THE (FLOOKUP layout.cl_positions (Allocation inst.inst_id)),w2n sz)
+       g.fn_mems_used` by (simp[] >> irule ptr_layout_own_mems >> simp[]) >>
+  `IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id))` by simp[] >>
+  Cases_on `FLOOKUP layout.cl_positions (Allocation inst.inst_id)` >> fs[] >>
+  rename1 `FLOOKUP layout.cl_positions (Allocation inst.inst_id) = SOME pos` >>
+  `FLOOKUP positions (Allocation inst.inst_id) = SOME (pos,w2n sz)` by
+    (fs[ptr_stage_placements_def] >> metis_tac[]) >>
+  simp[]
 QED
 
 Theorem concretize_cut_stage_pairing[local]:
@@ -235,7 +251,9 @@ Resume ptr_paired_fixed_read_recovery_upto[writer]:
      drule ptr_frame_operand_instructions >> strip_tac >>
      drule ptr_frame_context_membership >> strip_tac >>
      drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
-     fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     `fn_ptr_ok P (EL w h).po_fn` by fs[EVERY_MEM] >>
+     Cases_on `(EL w h).po_inst.inst_opcode = SETFMP` >> simp[] >>
+     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
    (EL w h).po_inst.inst_opcode <> INVOKE` by
     (qpat_assum `(EL w h).po_inst.inst_opcode <> DRET` mp_tac >>
@@ -635,7 +653,10 @@ Resume focus_cut_owned_writer_path[interval]:
        (fn th => map_every (assume_tac o cj 1 o (fn lem => MATCH_MP lem th))
          [ptr_frame_operand_instructions, ptr_frame_context_membership,
           frame_reachable_initial_fmp]) >>
-     simp[dyn_floor_def] >> fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     simp[dyn_floor_def] >>
+     `fn_ptr_ok P (EL w h).po_fn` by fs[EVERY_MEM] >>
+     Cases_on `(EL w h).po_inst.inst_opcode = SETFMP` >> simp[] >>
+     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
    (EL w h).po_inst.inst_opcode <> INVOKE` by
     (qpat_assum `(EL w h).po_inst.inst_opcode <> DRET` mp_tac >>
@@ -1669,12 +1690,19 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
     (drule ptr_frame_context_membership >> simp[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> simp[]) >>
+  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
+  Cases_on `a.po_inst.inst_opcode = SETFMP`
+  >- (`pre_fmp_syntax_ok a.po_fn` by (drule_all concretize_restore_syntax >> simp[]) >>
+      drule_all ptr_paired_prefix_restore >> strip_tac >>
+      qexistsl_tac [`z`, `tokens`, `registry`, `births`, `PT`, `TG`, `saved`, `entries`,
+        `(tokens,registry,births,PT,TG,saved,entries)`, `calls`, `ws`] >> simp[]) >>
   `~MEM a.po_inst.inst_opcode
-      [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP;
+      [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP;
        PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID]` by
     (`~MEM a.po_inst.inst_opcode
-        [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP; NOP]` by
-       (fs[EVERY_MEM, fn_ptr_ok_def, MEM] >> metis_tac[]) >>
+        [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP; NOP]` by
+       (drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
      simp[MEM] >> rpt strip_tac >> gvs[] >>
      `at.po_inst = a.po_inst` by simp[concretize_positions_unchanged] >>
      qpat_x_assum `at.po_inst = concretize_inst_with_positions _ _` kall_tac >>
@@ -1682,7 +1710,6 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
      simp[Once ptr_chrono_step_cases, ptr_observe_def,
           ptr_observation_component_equality, is_terminator_def,
           step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()]) >>
-  `EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
   suspend "ordinary"
 QED
 
@@ -1809,7 +1836,9 @@ Resume focus_concretize_cut_coverage_ptr_safe[memory]:
       drule_all ptr_focus_load_step >> strip_tac >> goal_assum (drule_at Any)) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst /\ FDOM TG SUBSET fn_pv P a.po_fn` by
     (drule_all ptr_focus_source_tagged_support >> strip_tac >>
-     conj_tac >- (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     conj_tac
+     >- (`fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+         irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
      fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF, AllCaseEqs()] >> metis_tac[]) >>
   Cases_on `MEM a.po_inst.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE]`
   >- (drule_all ptr_focus_storage_step >> strip_tac >> goal_assum (drule_at Any)) >>

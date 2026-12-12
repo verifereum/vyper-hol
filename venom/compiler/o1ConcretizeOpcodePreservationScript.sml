@@ -41,6 +41,7 @@ Proof
   Cases_on `if fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []
             then compute_function_layout_fuel_in_context fuel ctx reserved fn
             else compute_function_layout_eval reserved fn` >> simp[] >>
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> simp[] >>
   strip_tac >> gvs[] >>
   drule_at (Pat `EVERY _ _`) concretize_positions_opcode_absence >>
   simp[apply_context_concretize_layout_def, apply_concretize_layout_def,

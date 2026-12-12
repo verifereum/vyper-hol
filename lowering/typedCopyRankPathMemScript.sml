@@ -138,6 +138,7 @@ Resume typed_store_rank_path_mem[fixed_array]:
   simp[evaluate_type_def, AllCaseEqs()] >> strip_tac >>
   qpat_x_assum `ArrayTV _ _ = stv` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `ArrayTV _ _ = dtv` (SUBST_ALL_TAC o SYM) >>
+  `0 < cap` by decide_tac >>
   `type_widens_to tenv se elem` by
     (qpat_x_assum `type_widens_to _ (ArrayT _ _) _` mp_tac >>
      rpt (pop_assum kall_tac) >>

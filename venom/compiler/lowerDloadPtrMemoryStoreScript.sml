@@ -32,8 +32,8 @@ Theorem dload_istore_address[local]:
 Proof
   strip_tac >>
   `!u. MEM (Var u) i.inst_operands ==> u NOTIN fn_pv P f` by
-    (gvs[fn_ptr_ok_def] >>
-     qpat_x_assum `!inst. MEM inst (fn_insts f) ==> _` drule >> simp[] >> metis_tac[]) >>
+    (`i.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
   Cases_on `a` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
 

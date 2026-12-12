@@ -572,9 +572,7 @@ Proof
     gvs[le_padded_control_def, padded_exec_equiv_def, execution_frame_def,
         venom_state_component_equality] >>
   Cases_on `i.inst_opcode` >> gvs[] >> simp[step_inst_base_opcode_eqs] >>
-  namedCases_on `i.inst_operands` ["", "op rest"] >> simp[lift_result_def] >>
-  namedCases_on `i.inst_outputs` ["", "out outs"] >> simp[lift_result_def] >>
-  Cases_on `outs` >> simp[lift_result_def, le_padded_control_update_var]
+  BasicProvers.EVERY_CASE_TAC >> simp[lift_result_def, le_padded_control_update_var]
 QED
 
 Theorem le_padded_fmp_write:

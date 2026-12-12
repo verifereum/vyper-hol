@@ -3,6 +3,7 @@ Theory exprSimPtrLiteralPayload
 Ancestors
   exprSimPtrLiteralChunks exprSimPtrLiteralOps exprSimLiteralBuffer
   exprLowering exprLoweringProps fragExec venomExecSemantics venomInst
+  instSeqComposePtr[qualified]
   venomState valueEncoding valueEncodingDefs valueEncodingProofs valueEncodingProps
   venomMemProps immutableMemoryFrame compileEnv emitHelper freshWrites
   words list rich_list finite_map vfmConstants
@@ -204,6 +205,49 @@ Resume literal_chunks_functional[compose]:
 QED
 
 Finalise literal_chunks_functional
+
+Theorem literal_chunks_then_header_functional:
+  compile_store_byte_chunks (Var p) bs 32 sm = ((),sh) /\
+  not_fresh_at sm p /\ lookup_var p s = SOME (n2w b) /\
+  b+32+32*word_size (LENGTH bs) < dimword (:256) /\
+  run_inst_seq (emitted_insts sm sh ++
+    [mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) s = OK t ==>
+  mem_word_at b t.vs_memory = n2w (LENGTH bs) /\
+  mem_bytes_at (b+32) (LENGTH bs) t.vs_memory = bs /\
+  LENGTH s.vs_memory <= LENGTH t.vs_memory /\
+  (t with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
+  (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s) /\
+  (!a len. a+len <= b \/ b+32+32*word_size (LENGTH bs) <= a ==>
+    mem_bytes_at a len t.vs_memory = mem_bytes_at a len s.vs_memory)
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac instSeqComposePtrTheory.run_inst_seq_append_ok_split >>
+  rename1 `run_inst_seq (emitted_insts sm sh) s = OK u` >>
+  drule literal_chunks_functional >>
+  disch_then (qspecl_then [`p`, `s`, `b`, `u`] mp_tac) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  `lookup_var p u = SOME (n2w b)` by simp[] >>
+  `b < dimword (:256)` by decide_tac >>
+  `step_inst_base (mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []) u =
+     OK (mstore b (n2w (LENGTH bs)) u)` by
+    simp[mk_inst_def, step_inst_base_opcode_eqs, exec_write2_def, eval_operand_def, w2n_n2w] >>
+  `t = mstore b (n2w (LENGTH bs)) u` by
+    (qpat_x_assum `run_inst_seq [_] u = _` mp_tac >>
+     simp[run_inst_seq_def, mk_inst_def, is_terminator_def]) >>
+  qpat_x_assum `t = _` SUBST_ALL_TAC >>
+  asm_simp_tac bool_ss [mstore_mem_word_at_same] >>
+  conj_tac
+  >- (`mem_bytes_at (b+32) (LENGTH bs) (mstore b (n2w (LENGTH bs)) u).vs_memory =
+       mem_bytes_at (b+32) (LENGTH bs) u.vs_memory` by
+        (irule mstore_mem_bytes_at_disjoint >> simp[]) >> simp[]) >>
+  conj_tac >- (simp[immutable_mstore_capacity, arithmeticTheory.MAX_DEF] >> decide_tac) >>
+  conj_tac >- fs[mstore_def] >>
+  conj_tac >- fs[mstore_def, lookup_var_def] >>
+  rpt gen_tac >> disch_tac >>
+  `mem_bytes_at a len (mstore b (n2w (LENGTH bs)) u).vs_memory = mem_bytes_at a len u.vs_memory` by
+    (irule mstore_mem_bytes_at_disjoint >> decide_tac) >>
+  asm_rewrite_tac[] >> first_x_assum irule >> decide_tac
+QED
 
 
 Theorem literal_header_chunks_functional:

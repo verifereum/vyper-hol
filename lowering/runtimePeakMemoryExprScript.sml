@@ -775,22 +775,41 @@ Proof
   Cases >> simp[compile_store_abi_tuple_def] >> windows_tac [dalloca_windows_copy_memory]
 QED
 
+Theorem dalloca_windows_mapping_key[local]:
+  preserves_dalloca_windows window (cfn cenv (expr_type e) e) ==>
+  preserves_dalloca_windows window (lower_mapping_key cfn cenv kt e)
+Proof
+  strip_tac >> simp[lower_mapping_key_def, compile_bytestring_hash_def] >>
+  windows_tac [dalloca_windows_lower_value]
+QED
+
+Theorem dalloca_windows_target_reference[local]:
+  !target. (!ct e. supported_target_exists ($= e) target ==>
+     preserves_dalloca_windows window (cfn cenv ct e)) ==>
+  preserves_dalloca_windows window (compile_target_reference cfn cenv target)
+Proof
+  `(!e:expr. T) /\
+   (!target. (!ct e. supported_target_exists ($= e) target ==>
+      preserves_dalloca_windows window (cfn cenv ct e)) ==>
+    preserves_dalloca_windows window (compile_target_reference cfn cenv target))`
+    suffices_by simp[] >>
+  ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
+  simp[compile_target_reference_def, supported_expr_exists_def] >> rpt strip_tac >>
+  windows_tac [dalloca_windows_indexing, dalloca_windows_ptr_access,
+               dalloca_windows_lower_value, dalloca_windows_mapping_key] >>
+  FIRST [irule dalloca_windows_lower_value, irule dalloca_windows_mapping_key] >>
+  first_assum irule >>
+  disj2_tac >> irule supported_expr_exists_root >> simp[]
+QED
+
 Theorem dalloca_windows_get_target_ptr:
   !target. (!ct e. supported_target_exists ($= e) target ==>
      preserves_dalloca_windows window (cfn cenv ct e)) ==>
   preserves_dalloca_windows window (compile_get_target_ptr cfn cenv target)
 Proof
-  `(!e:expr. T) /\
-   (!target. (!ct e. supported_target_exists ($= e) target ==>
-      preserves_dalloca_windows window (cfn cenv ct e)) ==>
-    preserves_dalloca_windows window (compile_get_target_ptr cfn cenv target))`
-    suffices_by simp[] >>
-  ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
-  simp[compile_get_target_ptr_def, supported_expr_exists_def] >> rpt strip_tac >>
-  windows_tac [dalloca_windows_indexing, dalloca_windows_ptr_access,
-               dalloca_windows_lower_value] >>
-  irule dalloca_windows_lower_value >> first_assum irule >>
-  disj2_tac >> irule supported_expr_exists_root >> simp[]
+  rpt strip_tac >> simp[compile_get_target_ptr_def] >>
+  irule dalloca_windows_bind >> simp[dalloca_windows_return] >>
+  irule dalloca_windows_target_reference >> simp[]
 QED
 
 Theorem dalloca_windows_compile_subscript:
@@ -800,7 +819,8 @@ Theorem dalloca_windows_compile_subscript:
 Proof
   strip_tac >> simp[compile_subscript_def] >>
   windows_tac [dalloca_windows_indexing, dalloca_windows_ptr_access,
-               dalloca_windows_lower_value, dalloca_windows_snapshot]
+               dalloca_windows_lower_value, dalloca_windows_snapshot,
+               dalloca_windows_mapping_key]
 QED
 
 Theorem dalloca_windows_compile_attribute:

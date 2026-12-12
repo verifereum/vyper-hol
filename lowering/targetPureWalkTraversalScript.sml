@@ -5,6 +5,7 @@ Ancestors
   vyperMachineFrame vyperCallOutcomeFrame vyperInterpreter vyperState
   stmtLowering exprLowering vyperTypeCallGraph rich_list vyperEvalFrame
   vyperTypeEvalProofs
+  vyperSubscriptOverlap
 Libs monadsyntax
 
 val () = monadsyntax.enable_monad "vyper_evaluation";
@@ -137,12 +138,13 @@ Resume walk_outer_mutual_mods[flag]:
   rpt strip_tac >> machine_leaf >> simp[Once evaluate_def, machine_frame_reads]
 QED
 Resume walk_outer_mutual_mods[base_name]:
-  rpt strip_tac >> machine_leaf >> simp[Once evaluate_def] >>
+  rpt strip_tac >> machine_leaf >> simp[eval_base_place_eqs] >>
   match_mp_tac machine_frame_bind >> simp[machine_frame_primitives] >>
   gen_tac >> BETA_TAC >> irule machine_frame_sequence >> simp[machine_frame_primitives]
 QED
 Resume walk_outer_mutual_mods[base_global]:
-  rpt strip_tac >> machine_leaf >> simp[Once evaluate_def, machine_frame_lookup_global]
+  rpt strip_tac >> rename1 `eval_base_place cx (TopLevelNameTarget nsid)` >>
+  PairCases_on `nsid` >> machine_leaf >> simp[eval_base_place_eqs, machine_frame_lookup_global]
 QED
 
 Resume walk_outer_mutual_mods[attribute]:
@@ -151,7 +153,7 @@ Resume walk_outer_mutual_mods[attribute]:
   gen_tac >> BETA_TAC >> machine_leaf >> simp[machine_frame_select_result]
 QED
 Resume walk_outer_mutual_mods[base_attribute]:
-  rpt strip_tac >> gvs[int_calls_expr_def] >> simp[Once evaluate_def] >>
+  rpt strip_tac >> gvs[int_calls_expr_def] >> simp[eval_base_place_eqs] >>
   match_mp_tac walk_bind >> conj_tac >- metis_tac[] >>
   gen_tac >> BETA_TAC >> machine_leaf >> simp[machine_frame_extend_place]
 QED
@@ -181,10 +183,10 @@ Resume walk_outer_mutual_mods[subscript]:
   simp[machine_frame_read_result, machine_frame_select_result]
 QED
 Resume walk_outer_mutual_mods[base_subscript]:
-  rpt strip_tac >> gvs[int_calls_expr_def] >> simp[Once evaluate_def] >>
+  rpt strip_tac >> gvs[int_calls_expr_def] >> simp[eval_base_place_eqs] >>
   match_mp_tac walk_bind_guarded >> conj_tac >- metis_tac[] >>
   rpt strip_tac >> BETA_TAC >> match_mp_tac walk_bind >>
-  conj_tac >- metis_tac[] >>
+  conj_tac >- (fs[eval_base_place_reference_bridge] >> metis_tac[]) >>
   gen_tac >> BETA_TAC >> machine_leaf >>
   match_mp_tac machine_frame_bind >>
   simp[machine_frame_read_result, machine_frame_extend_place]

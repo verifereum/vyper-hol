@@ -53,14 +53,17 @@ Proof
   strip_tac >> fs[MEM]
   >- (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
       simp[step_inst_non_invoke] >> pure_rewrite_tac[step_inst_base_def] >>
-      asm_rewrite_tac[] >> simp[Once opcode_case_def, AllCaseEqs()] >> strip_tac >>
-      gvs[] >> qexistsl_tac [`t.vs_fmp`, `[t.vs_initial_fmp]`] >>
+      asm_rewrite_tac[] >> simp[Once opcode_case_def] >>
+      simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+      rename1 `inst.inst_operands = [Lit bound]` >>
+      qexistsl_tac [`t.vs_fmp`,
+        `[n2w (initial_fmp_value (w2n t.vs_initial_fmp) (w2n bound))]`] >>
       `s with vs_fmp := t.vs_fmp = s` by simp[venom_state_component_equality] >>
       simp[bind_outputs_def])
   >- (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
       simp[step_inst_non_invoke] >> pure_rewrite_tac[step_inst_base_def] >>
-      asm_rewrite_tac[] >> simp[Once opcode_case_def, AllCaseEqs()] >> strip_tac >>
-      gvs[eval_operands_def, AllCaseEqs()] >>
+      asm_rewrite_tac[] >> simp[Once opcode_case_def] >>
+      simp[AllCaseEqs()] >> strip_tac >> gvs[eval_operands_def, AllCaseEqs()] >>
       qmatch_goalsub_rename_tac `update_var n (b + sz) (update_var p b t)` >>
       qexistsl_tac [`t.vs_fmp`, `[b;b+sz]`] >>
       `s with vs_fmp := t.vs_fmp = s` by simp[venom_state_component_equality] >>

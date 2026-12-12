@@ -41,13 +41,21 @@ Proof
     gvs[accesses_expr_def]
   >~ [`Literal`] >-
     gvs[constant_value_def, Once evaluate_def, return_def]
+  >~ [`IfExp`] >-
+    (qpat_x_assum `well_typed_expr _ (IfExp _ _ _ _)` mp_tac >>
+     simp[Once well_typed_expr_def] >> strip_tac >>
+     gvs[constant_value_def, constant_expr_def, accesses_expr_def, AllCaseEqs()] >>
+     res_tac >>
+     simp[Once evaluate_def, bind_def, switch_BoolV_def,
+          conditional_result_def, read_result_def, return_def])
   >~ [`StructLit`] >-
-    (gvs[constant_value_def, constant_expr_def, accesses_expr_def, AllCaseEqs()] >>
+    (rename1 `constant_value mods _ (StructLit ty sid kes) = SOME _` >>
+     gvs[constant_value_def, constant_expr_def, accesses_expr_def, AllCaseEqs()] >>
      `well_typed_exprs env (MAP SND kes)` by
        (irule well_typed_named_exprs_MAP_SND_stmt >> gvs[Once well_typed_expr_def]) >>
      `EVERY (constant_expr mods) (MAP SND kes)` by fs[EVERY_MEM] >>
      res_tac >>
-     PairCases_on `v5` >> simp[Once evaluate_def, bind_def, return_def])
+     PairCases_on `sid` >> simp[Once evaluate_def, bind_def, return_def])
   >~ [`Subscript`] >-
     (`accesses_expr e = [] /\ accesses_expr e' = []` by gvs[accesses_expr_def] >>
      `type_place_expr env e = NONE` by res_tac >>
@@ -85,7 +93,9 @@ Proof
        simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def, assert_def,
             return_def, builtin_args_length_ok_def])) >>
      `~is_self_codesize bt es /\ bt <> Env MsgGas /\ ~precompile_builtin bt` by
-       (Cases_on `bt` >> gvs[is_self_codesize_def, constant_builtin_def, risky_builtin_def]) >>
+       (Cases_on `bt` >> gvs[is_self_codesize_def, constant_builtin_def, risky_builtin_def] >>
+        rename1 `constant_builtin (Acc op)` >> Cases_on `op` >>
+        gvs[is_self_codesize_def, constant_builtin_def, risky_builtin_def]) >>
      `code_slice_source bt es = NONE` by
        (Cases_on `code_slice_source bt es` >> simp[] >>
         rename1 `_ = SOME p` >> PairCases_on `p` >>

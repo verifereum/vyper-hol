@@ -5,7 +5,7 @@ Ancestors
   codegenSymOwnRel fnEntryStep fnEntryPlan fnBlockStep fnBlockStepHelpers
   fnBlockBody fnBlockBodySteps fnSimSpec asmSymBridge asmSymSem frameRel
   contextCodegenRel codegenRel venomExecSemantics venomState planExec
-  stackOpSim blockSimHelpers fnPlanLineageEntryProduction
+  stackOpSim blockSimHelpers fnPlanLineageEntryProduction fnPlanLineageBlockReplay
 Libs
   prefixContractLib
 
@@ -337,7 +337,7 @@ Proof
   drule_all fnPlanPrefixTheory.nonentry_block_no_params >> strip_tac >>
   drule fnPlanPrefixTheory.codegen_ready_fn_no_marker >> strip_tac >>
   drule fnPlanLineageTheory.lineage_entry_lineage_state >> strip_tac >>
-  drule_all fnPlanLineageTheory.lineage_state_block_plan >> strip_tac >>
+  drule_all fnPlanLineageBlockReplayTheory.lineage_state_block_plan >> strip_tac >>
   drule_all fnLineageStaticTheory.lineage_state_static >> strip_tac >>
   drule_at (Pat `generate_block_plan _ _ _ _ _ _ = _`)
     generate_block_plan_nonentry >>

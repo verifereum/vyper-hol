@@ -102,8 +102,9 @@ Theorem store_slots_elements_skeleton[local]:
            nc <- emit_op ADD [Var ctr; Lit 1w];
            emit_inst ASSIGN [nc] [ctr]; emit_inst JMP [Label lh] [] od) od
 Proof
-  simp_tac std_ss [Once compile_store_slots_def, LET_THM,
-    comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return]
+  simp_tac std_ss [Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY, listTheory.APPEND]
 QED
 
 Theorem store_slots_weak_control_family:

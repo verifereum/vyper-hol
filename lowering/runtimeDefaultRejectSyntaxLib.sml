@@ -6,7 +6,7 @@ open listTheory venomInstTheory compileEnvTheory vyperASTTheory vyperContextTheo
 
 val default_opcode = ``\opc. ~MEM opc
   [REVERT; INVALID; ASSERT_UNREACHABLE; SSTORE; TSTORE; LOG; SELFDESTRUCT;
-   STOP; RETURN; SINK; RET; RETFMP; DRET; INVOKE; RETURNDATACOPY;
+   STOP; RETURN; SINK; RET; RETFMP; DRET; DALLOCA; SETFMP; INVOKE; RETURNDATACOPY;
    CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]``;
 
 val checked_default_expr = ``\ce e. case e of

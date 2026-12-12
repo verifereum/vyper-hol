@@ -475,16 +475,18 @@ Resume compile_store_slots_dynarray_origin_ptr_path[payload]:
      drule_all exprSimAggregateEncodingTheory.elems_in_memory_EL >> simp[]) >>
   `LENGTH l * type_memory_size etv <= n * type_memory_size etv /\
    LENGTH l * type_slot_size etv <= n * type_slot_size etv /\
-   LENGTH l <= LENGTH l * type_slot_size etv /\
-   0 < n * type_slot_size etv` by simp[] >>
+   LENGTH l <= LENGTH l * type_slot_size etv` by simp[] >>
   `w2n sw+32+LENGTH l*type_memory_size etv < dimword(:256) /\
    w2n dw+1+LENGTH l*type_slot_size etv <= dimword(:256) /\
-   LENGTH l < dimword(:256) /\ w2n dw+1 < dimword(:256)` by
+   LENGTH l < dimword(:256)` by
     (qpat_x_assum `type_slot_size (ArrayTV _ _) + _ <= _` mp_tac >>
      pure_rewrite_tac[vyperValueTheory.type_slot_size_def] >>
      rpt strip_tac >> decide_tac) >>
-  `w2n (sw+32w) = w2n sw+32 /\ w2n (dw+1w) = w2n dw+1` by
-    (gvs[wordsTheory.word_add_def, wordsTheory.dimword_def]) >>
+  `w2n (sw+32w) = w2n sw+32` by
+    gvs[wordsTheory.word_add_def, wordsTheory.dimword_def] >>
+  `w2n (dw+1w) + LENGTH l * type_slot_size etv <= dimword (:256)` by
+    (`w2n (dw+1w) <= w2n dw+1` by
+       simp[wordsTheory.word_add_def, arithmeticTheory.MOD_LESS_EQ] >> decide_tac) >>
   suspend "execute_payload"
 QED
 

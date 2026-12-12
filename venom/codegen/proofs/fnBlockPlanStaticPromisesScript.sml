@@ -152,36 +152,22 @@ Theorem promise_emit_ops[local]:
 Proof
   rpt gen_tac >>
   Cases_on `inst.inst_opcode = INITIAL_FMP`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = BUMP`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `venom_to_evm_name inst.inst_opcode`
-  >~ [`venom_to_evm_name _ = SOME _`]
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  >- (simp[generate_emit_ops_def] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  Cases_on `inst.inst_opcode = BUMP` >- simp[generate_emit_ops_def] >>
+  Cases_on `venom_to_evm_name inst.inst_opcode` >> simp[generate_emit_ops_def] >>
   Cases_on `inst.inst_opcode = JNZ`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  >- (simp[] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
   Cases_on `inst.inst_opcode = JMP`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
-      BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  Cases_on `inst.inst_opcode = DJMP`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  >- (simp[] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  Cases_on `inst.inst_opcode = DJMP` >- simp[] >>
   Cases_on `inst.inst_opcode = INVOKE`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      Cases_on `HD inst.inst_operands` >> simp[fresh_label_def]) >>
-  Cases_on `inst.inst_opcode = RET`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = ASSERT`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
-  >- (gvs[] >> simp[generate_emit_ops_def, fresh_label_def]) >>
-  Cases_on `inst.inst_opcode = LOG`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = ISTORE` >> gvs[] >> simp[generate_emit_ops_def]
+  >- (simp[] >> Cases_on `HD inst.inst_operands` >> simp[fresh_label_def]) >>
+  Cases_on `inst.inst_opcode = RET` >- simp[] >>
+  Cases_on `inst.inst_opcode = ASSERT` >- simp[] >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE` >- simp[fresh_label_def] >>
+  Cases_on `inst.inst_opcode = LOG` >- simp[] >>
+  Cases_on `inst.inst_opcode = ISTORE` >> simp[]
 QED
 
 Theorem promise_outputs[local]:
@@ -284,6 +270,7 @@ Proof
   Cases_on `rest` >> simp[] >>
   IF_CASES_TAC >> simp[] >>
   Cases_on `lookup_block pred fn.fn_blocks` >>
+  simp[inventory_popmany_promised] >> IF_CASES_TAC >>
   simp[inventory_popmany_promised]
 QED
 

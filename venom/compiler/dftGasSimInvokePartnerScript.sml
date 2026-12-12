@@ -28,13 +28,9 @@ Proof
      gvs[dft_gas_swap_pair_def, effects_independent_def,
          read_effects_def, write_effects_def, all_effects_def, empty_effects_def]) >>
   `(!v. ~MEM v i.inst_outputs ==> lookup_var v t = lookup_var v s) /\
-   t.vs_prev_bb = s.vs_prev_bb /\ t.vs_params = s.vs_params /\
    t.vs_call_ctx = s.vs_call_ctx /\ t.vs_tx_ctx = s.vs_tx_ctx /\
-   t.vs_block_ctx = s.vs_block_ctx /\
-   t.vs_data_section = s.vs_data_section /\ t.vs_code = s.vs_code /\
-   t.vs_labels = s.vs_labels /\ t.vs_prev_hashes = s.vs_prev_hashes /\
-   t.vs_initial_fmp = s.vs_initial_fmp /\
-   t.vs_return_pc_token = s.vs_return_pc_token` by
+   t.vs_block_ctx = s.vs_block_ctx /\ t.vs_code = s.vs_code /\
+   t.vs_labels = s.vs_labels /\ t.vs_initial_fmp = s.vs_initial_fmp` by
     (qpat_x_assum `ev_step _ _ _ _ _ i s = OK t` mp_tac >>
      simp[ev_step_def, AllCaseEqs()] >> disch_then strip_assume_tac >>
      gvs[AllCaseEqs()] >>
@@ -71,7 +67,7 @@ Proof
   gvs[dft_gas_swap_pair_def, is_pseudo_def, is_terminator_def,
       is_alloca_op_def, read_effects_def, write_effects_def,
       empty_effects_def, all_effects_def, opcode_fail_class_def] >>
-  with_opcode_clause gvs >>
+  stepInstBaseLib.with_opcode_clause gvs >>
   qpat_x_assum `ev_step _ _ _ _ _ i s = _` kall_tac >>
   qpat_x_assum `inst_wf i` kall_tac >>
   qpat_x_assum `!v. ~MEM v i.inst_outputs ==> _` kall_tac >>
@@ -127,8 +123,9 @@ Proof
     qexists_tac `[(out,vv)]` >>
     Cases_on `eval_operand aa s` >> gvs[Abbr `vv`]) >>
   all_tac >>~- ([`x.inst_opcode = NOP`], qexists_tac `[]` >> simp[]) >>
-  (* INITIAL_FMP: INVOKE keeps vs_initial_fmp *)
+  (* INITIAL_FMP: both runs use the caller's initial FMP and the same bound. *)
   qpat_x_assum `_ = OK r` (strip_assume_tac o SRULE [AllCaseEqs()]) >>
   gvs[] >>
-  qexists_tac `[(out,s.vs_initial_fmp)]` >> simp[]
+  qmatch_goalsub_abbrev_tac `update_var out vv s` >>
+  qexists_tac `[(out,vv)]` >> simp[Abbr `vv`]
 QED

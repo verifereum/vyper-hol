@@ -146,8 +146,10 @@ Theorem fmp_mem_creates_ok[local]:
       ?y. FLOOKUP t1.vs_vars v = SOME y /\
         (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
           (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-    ld_memory_agree (fmp_ld_sites sm) eom
-      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+        (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
     ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
     s1.vs_returndata = t1.vs_returndata /\
     ~s1.vs_halted /\ ~t1.vs_halted /\
@@ -168,7 +170,9 @@ Theorem fmp_mem_creates_ok[local]:
 Proof
   strip_tac >> drule_all fmp_mem_create_execute >> strip_tac >>
   qmatch_asmsub_abbrev_tac `step_inst k C' inst t = OK target` >>
-  `ld_memory_agree (fmp_ld_sites sm) eom (step_taint inst s s1 tn).t_mem
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  `ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) (step_taint inst s s1 tn).t_mem
       s1.vs_memory target.vs_memory` by suspend "memory" >>
   `ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn)
       s1 target` by suspend "shared" >>
@@ -176,12 +180,17 @@ Proof
     (drule_all fmp_mem_create_inputs >> strip_tac >> gvs[out_taint_def]) >>
   qexists_tac `target` >> simp[] >>
   `s.vs_halted = t.vs_halted` by fs[fmp_stage_rel_def] >>
-  qpat_x_assum `r = _` (fn th => once_rewrite_tac[th]) >>
+  qpat_assum `s1 = _` (fn source =>
+    qpat_assum `r = _` (fn result =>
+      qpat_x_assum `ld_memory_agree _ _ _ s1.vs_memory _`
+        (assume_tac o ONCE_REWRITE_RULE [result] o REWRITE_RULE [source]) >>
+      once_rewrite_tac[result])) >>
   simp[Abbr `target`, update_var_def, FLOOKUP_UPDATE] >>
   simp[step_prov_def, out_prov_def, set_prov_def, step_taint_def,
        op_taint_def, set_var_taint_def, fmp_value_rel_def, ld_value_agree_def,
        FLOOKUP_DRESTRICT, MEM] >>
-  gvs[MEM] >> simp[word_agree_except_def, FLOOKUP_DRESTRICT]
+  gvs[MEM] >> simp[word_agree_except_def, FLOOKUP_DRESTRICT] >>
+  qexists_tac `floor` >> fs[step_taint_def, update_var_def]
 QED
 
 Resume fmp_mem_creates_ok[memory]:
@@ -269,6 +278,7 @@ Theorem fmp_mem_create_static_abort[local]:
   r = Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `IS_SOME (eval_operands inst.inst_operands s) /\
    r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> fs[MEM] >>
@@ -305,8 +315,10 @@ Theorem fmp_mem_creates_sim:
                (~retpc_var fn v ==>
                 fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
                   (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        ld_memory_agree (fmp_ld_sites sm) eom
-          (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+          ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+            (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
         ld_shared_agree D s.vs_call_ctx.cc_address
           (step_taint inst s s1 tn) s1 t1 /\
         s1.vs_returndata = t1.vs_returndata /\
@@ -334,7 +346,10 @@ Proof
   strip_tac >> Cases_on `?s1. r = OK s1`
   >- (qpat_x_assum `?s1. r = OK s1` (qx_choose_then `s1` SUBST_ALL_TAC) >>
       drule_all fmp_mem_creates_ok >> strip_tac >>
-      qexistsl_tac [`k`,`OK t1`] >> simp[]) >>
+      qexistsl_tac [`k`,`OK t1`] >> simp[] >>
+      qexists_tac `floor` >>
+      qpat_assum `fmp0 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      qpat_assum `raw0 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >> simp[]) >>
   `step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
    r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     (Cases_on `s.vs_call_ctx.cc_static`

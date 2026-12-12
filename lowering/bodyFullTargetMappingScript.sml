@@ -27,14 +27,14 @@ Theorem target_mapping_tail_full:
     cenv cx env bt e es
 Proof
   strip_tac >> drule_then assume_tac contract_inv_cenv_modules >>
-  simp[subscript_tail_full_def] >> rpt gen_tac >> strip_tac >>
+  simp[subscript_tail_full_def, GSYM IMP_DISJ_THM] >> rpt gen_tac >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid2.storage_trace)
      mid2.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid2.storage_trace` mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   drule_all target_mapping_linked_source_cut >> strip_tac >> gvs[] >>
-  drule_all target_mapping_compile_cut >> strip_tac >>
+  drule_all (REWRITE_RULE [GSYM IMP_DISJ_THM] target_mapping_compile_cut) >> strip_tac >>
   suspend "execution"
 QED
 

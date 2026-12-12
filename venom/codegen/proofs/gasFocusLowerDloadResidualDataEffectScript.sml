@@ -12,12 +12,12 @@ Ancestors lowerDloadSafetyIdentityCoverage[qualified] lowerDloadSafetyImmutableW
   memLocDefs pointerConfinedDefs
   o1PassContract codegenRel contextCodegenRelProps venomWf venomEffects
   venomExecProps venomExecSemantics venomInst venomState finite_map pred_set words list
-  rich_list arithmetic
+  rich_list arithmetic fmpRestoreEraseProps
 Libs
   lowerDloadReturnPackageLib
 
 Theorem ld_focus_residual_data_effect:
-  o1_ctx_shape C /\ pre_fmp_ops fn /\ o1_safe_upto D lo n C vs /\
+  o1_ctx_shape C /\ pre_fmp_syntax_ok fn /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
@@ -48,10 +48,9 @@ Proof
   drule ld_sync_source >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` by
-    (qpat_x_assum `pre_fmp_ops fn` mp_tac >> simp[pre_fmp_ops_def, EVERY_MEM] >>
-     disch_then (qspec_then `inst` mp_tac) >>
+    (drule_all pre_fmp_syntax_ok_opcode >>
      qpat_x_assum `MEM inst.inst_opcode _` mp_tac >>
-     simp[MEM, pre_fmp_opcode_def] >> metis_tac[]) >>
+     simp[MEM] >> strip_tac >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (qpat_assum `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` mp_tac >>
      pure_rewrite_tac[MEM] >> strip_tac >> simp[is_terminator_def]) >>

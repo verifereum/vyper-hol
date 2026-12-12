@@ -40,12 +40,13 @@ Proof
   drule_all expr_sim_inv_local_mods >> strip_tac >>
   `cenv.ce_var_type id = SOME ty` by fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >>
   qpat_x_assum `compile_get_target_ptr _ _ (NameTarget _) sa = _` mp_tac >>
-  simp[compile_get_target_ptr_def, comp_return_def] >> strip_tac >> gvs[] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def] >> strip_tac >> gvs[] >>
   `not_fresh_at sa p` by metis_tac[local_ptrs_reserved_def] >>
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`, `es`, `INL (PlaceR (MemoryPlace id []))`, `s0`, `tn0`] >>
   conj_tac
-  >- simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- simp[eval_base_place_eqs, bind_def, ignore_bind_def, get_scopes_def,
           type_check_def, assert_def, return_def] >>
   simp[] >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
   `storage_well_formed_on cx (es with gas_obs := []) (FST H)` by
@@ -99,7 +100,7 @@ Resume target_toplevel_sim_full[storage]:
   qexistsl_tac [`G0`, `es1`, `INL (PlaceR (StoragePlace tr (n2w slot) tv))`,
                 `s0`, `tn0`] >>
   conj_tac
-  >- (gen_tac >> asm_simp_tac (srw_ss()) [Once evaluate_def, lookup_global_def,
+  >- (gen_tac >> asm_simp_tac (srw_ss()) [eval_base_place_eqs, lookup_global_def,
         bind_def, ignore_bind_def, record_storage_event_def,
         lift_option_type_def, return_def, LET_THM, Abbr `es1`]) >>
   simp[] >> gen_tac >> strip_tac >>
@@ -119,7 +120,8 @@ Resume target_toplevel_sim_full[storage]:
   simp[var_decl_transient_def] >> strip_tac >>
   qpat_x_assum `compile_get_target_ptr _ _ (TopLevelNameTarget _) sa = _` mp_tac >>
   Cases_on `tr` >>
-  simp[compile_get_target_ptr_def, comp_return_def, LET_THM] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM] >>
   strip_tac >> gvs[] >>
   simp[gas_origin_ptr_path_rules, ghost_kept_at_def, target_post_def,
        stmt_state_rel_start_gas_obs, Abbr `es1`, eval_operand_def,
@@ -137,7 +139,7 @@ Resume target_toplevel_sim_full[mapping]:
   qexistsl_tac [`G0`, `es`, `INL (HashMapRef tr (n2w slot) kt vt')`,
                 `s0`, `tn0`] >>
   conj_tac
-  >- (gen_tac >> asm_simp_tac (srw_ss()) [Once evaluate_def, lookup_global_def,
+  >- (gen_tac >> asm_simp_tac (srw_ss()) [eval_base_place_eqs, lookup_global_def,
         bind_def, lift_option_type_def, return_def, LET_THM]) >>
   simp[] >> gen_tac >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx es s0 /\
@@ -154,7 +156,8 @@ Resume target_toplevel_sim_full[mapping]:
   simp[var_decl_transient_def] >> strip_tac >>
   qpat_x_assum `compile_get_target_ptr _ _ (TopLevelNameTarget _) sa = _` mp_tac >>
   Cases_on `tr` >>
-  simp[compile_get_target_ptr_def, comp_return_def, LET_THM] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM] >>
   strip_tac >> gvs[] >>
   simp[gas_origin_ptr_path_rules, ghost_kept_at_def, target_post_def,
        stmt_state_rel_start_gas_obs, eval_operand_def,
@@ -248,7 +251,8 @@ Proof
      qpat_assum `!src id ty. _ /\ _ ==> _ /\ _`
        (qspecl_then [`src`,`id`,`ty`] mp_tac) >> simp[] >> metis_tac[]) >>
   qpat_x_assum `compile_get_target_ptr _ _ (TopLevelNameTarget _) sa = _` mp_tac >>
-  simp[compile_get_target_ptr_def, LET_THM, comp_return_def] >> strip_tac >> gvs[] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM] >> strip_tac >> gvs[] >>
   rename1 `FLOOKUP env.bare_globals (src,id) = SOME ty` >>
   `env_consistent env cx es` by fs[expr_sim_inv_mods_def] >>
   drule_all_then strip_assume_tac env_consistent_bare_global_find_NONE >>
@@ -265,10 +269,10 @@ Proof
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`,`es`,`INL (ImmutablePlace src id [])`,`s0`,`tn0`] >>
   conj_tac >-
-    (simp[Once evaluate_def, bind_def] >>
-     simp[Once evaluate_def, lookup_global_def, get_immutables_def,
+    simp[eval_target_place_eq, eval_base_place_eqs, lookup_global_def,
+         get_immutables_def,
           get_address_immutables_def, get_place_def, bind_def, return_def,
-          lift_option_type_def, lift_sum_def]) >>
+          lift_option_type_def, lift_sum_def] >>
   rpt strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _` drule >>
   strip_tac >>
@@ -331,13 +335,13 @@ Proof
   >- (PairCases_on `nsid` >> simp[immutable_root_def, target_root_def] >>
       rpt strip_tac >>
       qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, lookup_global_def, bind_def,
+      simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, bind_def,
            lift_option_type_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >>
       Cases_on `FLOOKUP imms nsid1` >> gvs[return_def, raise_def]) >>
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ es = (INL pv,ee)` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   `immutable_root cx bt` by fs[immutable_root_def,target_root_def] >>
   first_x_assum drule_all >> strip_tac >> gvs[] >>
   qpat_x_assum `extend_place _ _ _ _ = _` mp_tac >>
@@ -351,9 +355,12 @@ Theorem immutable_target_attribute_source:
   bind (eval_target_place cx bt)
     (\p. bind (extend_place cx (PlaceR p) (AttrSubscript fld)) get_place)
 Proof
-  strip_tac >> simp[FUN_EQ_THM, Once evaluate_def] >> gen_tac >>
-  simp[Once evaluate_def, Once evaluate_def, bind_def] >>
-  Cases_on `eval_base_place cx bt x` >> Cases_on `q` >> simp[] >>
+  strip_tac >>
+  simp[FUN_EQ_THM, eval_target_place_eq, cj 3 eval_base_place_eqs, bind_assoc] >>
+  qx_gen_tac `st` >>
+  Cases_on `eval_base_place cx bt st` >>
+  rename1 `eval_base_place cx bt st = (res,st')` >>
+  Cases_on `res` >> simp[bind_def] >>
   drule_all immutable_target_base_place_result >> strip_tac >>
   simp[get_place_def, return_def]
 QED
@@ -365,14 +372,14 @@ Theorem immutable_target_subscript_source:
     bind (eval_expr cx idx) (\raw. bind (read_result cx raw) (\v.
       bind (extend_place cx (PlaceR p) (ValueSubscript v)) get_place)))
 Proof
-  strip_tac >> simp[FUN_EQ_THM, Once evaluate_def] >> gen_tac >>
-  simp[Once evaluate_def, Once evaluate_def, bind_def] >>
-  Cases_on `eval_base_place cx bt x` >> Cases_on `q` >> simp[] >>
+  strip_tac >>
+  simp[FUN_EQ_THM, eval_target_place_eq, cj 4 eval_base_place_eqs, bind_assoc] >>
+  qx_gen_tac `st` >>
+  Cases_on `eval_base_place cx bt st` >>
+  rename1 `eval_base_place cx bt st = (res,st')` >>
+  Cases_on `res` >> simp[bind_def] >>
   drule_all immutable_target_base_place_result >> strip_tac >>
-  simp[get_place_def, return_def] >>
-  Cases_on `eval_expr cx idx r` >> Cases_on `q` >> simp[] >>
-  rename1 `eval_expr cx idx r = (INL raw,ix)` >>
-  Cases_on `read_result cx raw ix` >> Cases_on `q` >> simp[]
+  simp[get_place_def, return_def]
 QED
 
 Theorem immutable_target_extend:

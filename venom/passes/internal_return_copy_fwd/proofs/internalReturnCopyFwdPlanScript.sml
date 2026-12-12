@@ -1285,7 +1285,9 @@ Theorem ircf_redirect_log_scalars:
   MAP (ircf_redirect_op fn bb bb2) topics = topics
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[ptrDisciplineTheory.fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (`inst.inst_opcode <> SETFMP` by simp[] >>
+     drule_all ptrDisciplineTheory.fn_ptr_ok_non_setfmp >> simp[]) >>
   `!op. MEM op (len :: topics) ==> ircf_redirect_op fn bb bb2 op = op` by
     (rpt strip_tac >> Cases_on `op` >> simp[ircf_redirect_op_def] >>
      rename1 `ircf_redirect fn bb bb2 v` >>

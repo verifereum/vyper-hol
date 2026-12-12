@@ -135,6 +135,14 @@ Proof
   simp[gas_shadow_shape_stmts_exists_ind, gas_shadow_expr_shape_root]
 QED
 
+Theorem gas_shadow_stmt_has_extend:
+  (!s. stmt_has_extend (gas_shadow_stmt s) = stmt_has_extend s) /\
+  (!ss. EXISTS stmt_has_extend (MAP gas_shadow_stmt ss) = EXISTS stmt_has_extend ss)
+Proof
+  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops stmt_induction) >>
+  simp[gas_shadow_stmt_def, stmt_has_extend_def]
+QED
+
 Theorem cenv_static_ok_gas_shadow_env:
   cenv_static_ok (gas_shadow_env sd c) <=> cenv_static_ok c
 Proof
@@ -149,7 +157,8 @@ Theorem gas_shadow_external_fn_shape_ok:
 Proof
   PairCases_on `p` >>
   simp[external_fn_shape_ok_def, gas_shadow_external_package_def,
-       gas_shadow_shape_stmts_exists, cenv_static_ok_gas_shadow_env]
+       gas_shadow_shape_stmts_exists, gas_shadow_stmt_has_extend,
+       EVERY_MAP, combinTheory.o_DEF, cenv_static_ok_gas_shadow_env]
 QED
 
 Theorem gas_shadow_internal_fn_shape_ok:
@@ -158,7 +167,8 @@ Theorem gas_shadow_internal_fn_shape_ok:
 Proof
   PairCases_on `p` >>
   simp[internal_fn_shape_ok_def, gas_shadow_internal_package_def,
-       gas_shadow_shape_stmts_exists, cenv_static_ok_gas_shadow_env]
+       gas_shadow_shape_stmts_exists, gas_shadow_stmt_has_extend,
+       EVERY_MAP, combinTheory.o_DEF, cenv_static_ok_gas_shadow_env]
 QED
 
 Theorem gas_shadow_fallback_shape_ok:
@@ -168,5 +178,6 @@ Proof
   Cases_on `fb` >- simp[fallback_shape_ok_def] >>
   rename1 `SOME p` >> PairCases_on `p` >>
   simp[fallback_shape_ok_def, gas_shadow_fallback_package_def,
-       gas_shadow_shape_stmts_exists, cenv_static_ok_gas_shadow_env]
+       gas_shadow_shape_stmts_exists, gas_shadow_stmt_has_extend,
+       EVERY_MAP, combinTheory.o_DEF, cenv_static_ok_gas_shadow_env]
 QED

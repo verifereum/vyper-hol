@@ -2,19 +2,23 @@
 Theory fmpStagePointRanges
 Ancestors
   fmpStageOpBase fmpStageRel fmpLowerSequenceExec fmpLowerDefs o1PassContract
+  fmpEntryRootPhase o1ComposeSupport venomPassDispatcher venomPassSchedule
   o1LowerDloadAddressArithmetic o1LowerDloadRelocationKernel
   o1LowerDloadJointRelation ptrDiscipline contextCodegenRel venomWf venomInst
-  venomState words finite_map pred_set list
+  venomState words finite_map pred_set list memLocDefs
 
-Theorem fmp_mem_frontier_bound:
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  lo < dimword (:256)
+Theorem fmp_mem_raw_bounds:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp ==>
+  eom <= raw0 /\ fmp0 <= raw0
 Proof
-  strip_tac >>
-  `fmp_frontier_rel fmp0 raw0 lo s.vs_fmp` by
-    fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
-  drule fmp_frontier_rel_le >>
-  strip_tac >> qspec_then `s.vs_fmp` assume_tac w2n_lt >> decide_tac
+  simp[fmp_stage_ctx_def] >> strip_tac >>
+  `max_live_eom C' = max_live_eom C` by
+    (irule ctx_pass_stage_max_live_eom >> goal_assum (drule_at Any) >>
+     simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
+  conj_tac
+  >- metis_tac[fmp_variant_room_raw_eom] >>
+  fs[fmp_variant_room_def]
 QED
 
 Theorem fmp_mem_value_clean:
@@ -41,14 +45,14 @@ QED
 Theorem fmp_mem_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\ MEM op inst.inst_operands /\
   (!v. op = Var v ==> ~retpc_var fn v) /\
   op_taint tn op = {} /\ eval_operand op s = SOME x /\
-  (len <> 0 /\ (eom < w2n x+len \/ op_prov G op <> NONE) ==>
+  (len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
    ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
      b <= w2n x /\ w2n x+len <= b+z) ==>
   ?y. eval_operand op t = SOME y /\
-    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=eom) \/
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
@@ -57,7 +61,7 @@ Proof
   qexists_tac `y` >> simp[] >> Cases_on `len=0` >> simp[] >>
   Cases_on `op_prov G op`
   >- (`x=y` by metis_tac[fmp_mem_value_clean] >> gvs[] >>
-      Cases_on `eom < w2n x+len` >> gvs[op_prov_def]) >>
+      Cases_on `ceiling < w2n x+len` >> gvs[op_prov_def]) >>
   `?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
      b <= w2n x /\ w2n x+len <= b+z` by metis_tac[optionTheory.NOT_SOME_NONE] >>
   gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer] >>
@@ -73,18 +77,20 @@ QED
 Theorem fmp_mem_write_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  access_ok eom G fn inst s /\
+  access_ok ceiling G fn inst s /\
   inst.inst_opcode <> PHI /\ ~in_revert_forward fn s /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = op /\
   MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
   op_taint tn op = {} /\ eval_operand op s = SOME x /\
   MEM (w2n x,len) (source_memory_write_ranges inst s) ==>
   ?y. eval_operand op t = SOME y /\
-    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=eom) \/
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >> irule fmp_mem_operand_range_point >>
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_write_ops_def]) >>
+  irule fmp_mem_operand_range_point >>
   goal_assum (drule_at Any) >> simp[] >> rpt strip_tac >>
   gvs[access_ok_def] >> metis_tac[]
 QED
@@ -92,18 +98,20 @@ QED
 Theorem fmp_mem_read_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  access_ok eom G fn inst s /\
+  access_ok ceiling G fn inst s /\
   inst.inst_opcode <> PHI /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
   MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
   op_taint tn op = {} /\ eval_operand op s = SOME x /\
   MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
   ?y. eval_operand op t = SOME y /\
-    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=eom) \/
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >> irule fmp_mem_operand_range_point >>
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_read_ops_def]) >>
+  irule fmp_mem_operand_range_point >>
   goal_assum (drule_at Any) >> simp[] >> rpt strip_tac >>
   gvs[access_ok_def] >> metis_tac[]
 QED
@@ -119,6 +127,53 @@ Proof
   metis_tac[]
 QED
 
+Theorem fmp_mem_geometry_at_floor:
+  fmp_sites_ok sm floor raw0 lo raw /\ ceiling <= floor /\ ceiling <= raw0 /\
+  lo < dimword (:256) ==>
+  ld_joint_geometry (fmp_ld_sites sm) FEMPTY ceiling
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+Proof
+  strip_tac >> simp[ld_joint_geometry_def] >> rpt conj_tac
+  >- (rpt strip_tac >> simp[MEM_MAP] >> metis_tac[MEM_SET_TO_LIST, FDOM_FINITE])
+  >- (rpt strip_tac >> Cases_on `id` >>
+      gvs[FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
+      fs[fmp_sites_ok_def] >>
+      qpat_x_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _` drule >>
+      strip_tac >> qspec_then `raw` assume_tac w2n_lt >> decide_tac) >>
+  rpt strip_tac >> drule_all fmp_mem_sites_disjoint >> simp[]
+QED
+
+Theorem fmp_mem_geometry_locked:
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+  (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+  lo < dimword (:256) ==>
+  ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+Proof
+  strip_tac >>
+  Cases_on `floor`
+  >- gvs[fmp_ld_sites_def, FMAP_MAP2_FEMPTY, ld_joint_geometry_def] >>
+  rename1 `fmp_locked_floor _ _ _ _ _ _ _ _ (SOME seed)` >>
+  `seed <= raw0` by
+    (fs[fmp_locked_floor_def, fmp_frontier_rel_def] >>
+     Cases_on `fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx` >>
+     fs[]) >>
+  irule fmp_mem_geometry_at_floor >>
+  qexistsl_tac [`seed`, `lo`, `s.vs_fmp`, `raw0`] >>
+  fs[fmp_memory_ceiling_def, arithmeticTheory.MIN_DEF] >> decide_tac
+QED
+
+Theorem fmp_mem_geometry_phase:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
+  ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+    ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
+      (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+Proof
+  strip_tac >> drule fmp_mem_frontier_bound >> strip_tac >>
+  fs[fmp_stage_rel_def] >> qexists_tac `floor` >> simp[] >>
+  metis_tac[fmp_mem_geometry_locked]
+QED
+
 Theorem fmp_mem_geometry_point:
   eom <= fmp0 /\ fmp0 <= raw0 /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
@@ -126,10 +181,8 @@ Theorem fmp_mem_geometry_point:
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
 Proof
   strip_tac >>
-  simp[ld_joint_geometry_def] >> rpt conj_tac
-  >- (rpt strip_tac >> simp[MEM_MAP] >> metis_tac[MEM_SET_TO_LIST, FDOM_FINITE])
-  >- (rpt strip_tac >> drule_all fmp_mem_sites_bounds >> strip_tac >> simp[]) >>
-  rpt strip_tac >>
-  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp` by fs[fmp_stage_rel_def] >>
-  drule_all fmp_mem_sites_disjoint >> simp[]
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
+  irule fmp_mem_geometry_at_floor >>
+  qexistsl_tac [`fmp0`, `lo`, `s.vs_fmp`, `raw0`] >>
+  fs[fmp_stage_rel_def]
 QED

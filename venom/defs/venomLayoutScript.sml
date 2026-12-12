@@ -10,6 +10,10 @@ Definition ceil32_def:
   ceil32 n = if n MOD 32 = 0 then n else n + (32 - n MOD 32)
 End
 
+Definition initial_fmp_value_def:
+  initial_fmp_value spill_end bound = ceil32 (MAX bound spill_end)
+End
+
 Theorem ceil32_ge:
   n <= ceil32 n
 Proof

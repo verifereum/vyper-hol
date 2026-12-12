@@ -15,4 +15,4 @@ def read() -> String[8]:
 
 @external
 def run(ok: bool):
-    raise Failure(self.mutate())
+    raise Failure(note=self.mutate())

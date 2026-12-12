@@ -185,6 +185,53 @@ QED
 
 Finalise concretize_stage_frame_ptr_ok_static
 
+Theorem concretize_stage_frame_block_access:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+                     code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
+  (?names. callee_first names C.ctx_functions) /\ EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
+  max_live_eom C' = SOME eom /\
+  C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\
+  frame_reachable vs C' stk PG G tn fn inst s /\
+  FLOOKUP output.fn_bb_eom
+    (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
+  access_ok bound G fn inst s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac ptr_dalloca_stage_frame_coverage_safe_static >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qpat_assum `?names. callee_first names C.ctx_functions` strip_assume_tac >>
+  first_x_assum (drule_then strip_assume_tac)
+  >- (mp_tac (Q.INST [`at` |-> `ptr_observe stk PG G tn fn inst s`]
+        ptr_dalloca_paired_frame_block_static) >>
+      (impl_tac >- (simp[ptr_observe_def] >>
+        rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      disch_then (qspecl_then [`entry`, `output`, `bound`] mp_tac o cj 3) >>
+      Cases_on `stk` >> fs[ptr_owner_view_def, ptr_observe_def, LAST_EL]) >>
+  `active_inst fn inst s` by (drule ptr_owner_frame_active >> simp[]) >>
+  `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions` by
+    (mp_tac ptr_stage_paired_bridge_static >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
+  `ALL_DISTINCT (fn_labels fn)` by
+    (drule frame_reachable_functions_member >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    (irule frameJointRevertTheory.forwarding_active_lookup >>
+     qexists_tac `fn` >> simp[]) >>
+  `i <= s.vs_inst_idx` by decide_tac >>
+  drule_all revert_forward_pair_interval_opcode >> strip_tac >> gvs[]
+  >- simp[access_ok_def, source_memory_read_ranges_def, source_memory_write_ranges_def] >>
+  `in_revert_forward fn s` by
+    (simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
+  gvs[access_ok_def]
+QED
+
 Theorem concretize_stage_frame_ptr_ok:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\

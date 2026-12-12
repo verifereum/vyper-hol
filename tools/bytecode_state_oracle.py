@@ -215,7 +215,7 @@ def _decode_arguments(parameters: list[dict], values) -> list:
 
 
 def _reset_compiler_state() -> None:
-    from vyper.codegen import core
+    from vyper.codegen_legacy import core
     from vyper.compiler import settings
     from vyper.semantics import namespace
     from vyper.semantics.analysis import imports
@@ -287,7 +287,7 @@ class ReferenceProgram:
         from tests.evm_backends import base_env
         from vyper.compiler.input_bundle import FilesystemInputBundle
         from vyper.compiler.settings import OptimizationLevel, Settings
-        from vyper.exceptions import ParserException, VyperException
+        from vyper.exceptions import VyperException
 
         settings = Settings(
             optimize=OptimizationLevel.from_string(self._optimize),
@@ -304,7 +304,7 @@ class ReferenceProgram:
             # CompilerPanic is not a VyperException.
             try:
                 return compile_source(*args, **kwargs)
-            except (VyperException, ParserException) as exc:
+            except VyperException as exc:
                 raise CompilerRejected(str(exc)) from exc
 
         def deploy_with_json_args(abi: list[dict], bytecode: bytes, *args: JsonArgument,

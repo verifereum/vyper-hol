@@ -1,13 +1,13 @@
 {
-  "export_sha256": "f48671de91dae4d87085af922e3febe7716238718a14ba0c8f1557e9acb675fb",
+  "export_sha256": "552720640120f620a897366c1a9f6b7f1e777ee56d440cc945a7da9e2c6d0108",
   "fixture_sources": {
     "tests/fixtures/exports/in_static_array/test_in_static_array.py": "9c45365455d50dc2f7ac21e4d3981b82127ad9ca7ebfc5323a6ca423cbf22cee"
   },
   "inputs": {
-    ".github/actions/setup-vyper-test-exports/action.yml": "f62290cb29a184f164a50dd065830bb5c5583b81da8d8c2ef3d8dbeba40a07fa",
-    "VYPER_PIN": "a3af2a30935cc0fb3b4db19080dd23a9aa6130ef95dfa6fe050ceefb346ccbb1",
+    ".github/actions/setup-vyper-test-exports/action.yml": "81d69a04c9e68c0c1d48d65e62f87d1fccf6a6723655120e2427c277570f8cce",
+    "VYPER_PIN": "09893e6b2ec8ac4a2251f50404fadd0ebc5886338d4cadfd170fe322e2c1f357",
     "tests/semantics-build-constraints.txt": "5ea17fa1520d1732c4efe2d93b0456c095cc417df4bcd7f1953cec37462a2e65",
-    "tests/semantics-profile.json": "29e9270a19dc71a75c383afc5772e6915f4524f0d13d23a43c516e427df364bf",
+    "tests/semantics-profile.json": "415ed1b457ba7c6823db078202dda4791ec29eb780844ebc4df060f712f40c42",
     "tests/semantics-test-constraints.txt": "21849a5ae9b73cf03c7d864d18683c747ac2dd0b0789e62e148240d35a40a6f4",
     "tests/vyper-regression/abi/test_dynamic_padding.py": "f68b00935ca6f7361a3d6187ae8792ba943bb24ee41127aab57fbc458fb717bd",
     "tests/vyper-regression/abi/test_returndata_padding.py": "f39850c325f1af76fb3646c21642ad06a6e982685f67c715b5e1ce787ed46730",
@@ -40,7 +40,7 @@
       "revm"
     ],
     "python_version": "3.11.17",
-    "vyper_version": "0.5.0b1"
+    "vyper_version": "0.5.0b3"
   },
   "resolved_settings": [
     {

@@ -52,7 +52,7 @@ Proof
 QED
 
 Theorem ld_order_fresh_push:
-  (!j k. j < k /\ k < LENGTH frames ==>
+  (!j k. j < k /\ k < LENGTH (frames:ld_frame list) ==>
     list_precedes (EL j frames).lf_fn.fn_name
       (EL k frames).lf_fn.fn_name names) /\
   (!f. MEM f frames ==> list_precedes fc.lf_fn.fn_name f.lf_fn.fn_name names) ==>

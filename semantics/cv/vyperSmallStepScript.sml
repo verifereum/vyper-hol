@@ -24,8 +24,10 @@ Datatype:
   | CustomErrorK identifier (type list) eval_continuation
   | LogK nsid eval_continuation
   | PopK eval_continuation
-  | AppendK expr eval_continuation
-  | AppendK1 place eval_continuation
+  | ExtendK expr bool eval_continuation
+  | ExtendK1 place ((eval_result # subscript) list) eval_continuation
+  | AppendK expr bool eval_continuation
+  | AppendK1 place ((eval_result # subscript) list) eval_continuation
   | AnnAssignK identifier type_value eval_continuation
   | AssignK base_assignment_target eval_continuation
   | TupleAssignK (assignment_target list) eval_continuation
@@ -33,10 +35,11 @@ Datatype:
   | TupleStoresK (assignment_target list) (value list) eval_continuation
   | AugAssignK type binop expr eval_continuation
   | AugAssignK1 type place type_value value binop eval_continuation
-  | BasePlaceSubscriptK expr eval_continuation
-  | BasePlaceSubscriptK1 eval_result eval_continuation
-  | BasePlaceAttributeK identifier eval_continuation
   | TargetPlaceK eval_continuation
+  | TargetRefK ((eval_result # subscript) list) eval_continuation
+  | TargetRefAttributeK identifier eval_continuation
+  | TargetRefSubscriptK expr eval_continuation
+  | TargetRefSubscriptK1 eval_result ((eval_result # subscript) list) eval_continuation
   | IfK (stmt list) (stmt list) eval_continuation
   | IfK1 eval_result (stmt list) (stmt list) eval_continuation
   | IfK2 eval_continuation
@@ -87,6 +90,7 @@ Datatype:
   | ApplyVals (value list)
   | ApplyResults (eval_result option) (eval_result list)
   | ApplyPlace place
+  | ApplyTargetRef (eval_result # (eval_result # subscript) list)
 End
 
 Datatype:
@@ -113,23 +117,23 @@ Proof
   Induct >> Cases_on `n` >> simp[]
 QED
 
-Definition eval_base_place_cps_def:
-  eval_base_place_cps cx (NameTarget id) st k =
+Definition eval_target_reference_cps_def:
+  eval_target_reference_cps cx (NameTarget id) st k =
     liftk cx ApplyTv (do
       sc <- get_scopes;
       type_check (IS_SOME (lookup_scopes id sc)) "NameTarget not in scope";
-      return (PlaceR (MemoryPlace id [])) od st) k /\
-  eval_base_place_cps cx (TopLevelNameTarget (src,id)) st k =
-    liftk cx ApplyTv (lookup_global cx src id st) k /\
-  eval_base_place_cps cx (AttributeTarget t id) st k =
-    eval_base_place_cps cx t st (BasePlaceAttributeK id k) /\
-  eval_base_place_cps cx (SubscriptTarget t e) st k =
-    eval_base_place_cps cx t st (BasePlaceSubscriptK e k)
+      return (PlaceR (MemoryPlace id [])) od st) (TargetRefK [] k) /\
+  eval_target_reference_cps cx (TopLevelNameTarget (src,id)) st k =
+    liftk cx ApplyTv (lookup_global cx src id st) (TargetRefK [] k) /\
+  eval_target_reference_cps cx (AttributeTarget t id) st k =
+    eval_target_reference_cps cx t st (TargetRefAttributeK id k) /\
+  eval_target_reference_cps cx (SubscriptTarget t e) st k =
+    eval_target_reference_cps cx t st (TargetRefSubscriptK e k)
 End
 
 Definition eval_target_place_cps_def:
   eval_target_place_cps cx t st k =
-    eval_base_place_cps cx t st (TargetPlaceK k)
+    eval_target_reference_cps cx t st (TargetPlaceK k)
 End
 
 Definition eval_expr_cps_def:
@@ -294,8 +298,12 @@ Definition eval_stmt_cps_def:
     (case evaluate_type (get_tenv cx) typ of
        NONE => AK cx (ApplyExc (Error (TypeError "AnnAssign evaluate_type"))) st k
      | SOME tyv => eval_expr_cps cx e st (AnnAssignK id tyv k)) ∧
+  eval_stmt_cps cx (Extend t e) st k =
+    eval_target_reference_cps cx t st
+      (ExtendK e (target_argument_rechecks cx t e) k) ∧
   eval_stmt_cps cx (Append t e) st k =
-    eval_target_place_cps cx t st (AppendK e k) ∧
+    eval_target_reference_cps cx t st
+      (AppendK e (target_argument_rechecks cx t e) k) ∧
   eval_stmt_cps cx (Assign (BaseTarget t) e) st k =
     eval_expr_cps cx e st (AssignK t k) ∧
   eval_stmt_cps cx (Assign (TupleTarget gs) e) st k =
@@ -374,8 +382,10 @@ Definition apply_exc_def:
   apply_exc cx ex st (RaiseK k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (CustomErrorK _ _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (LogK _ k) = AK cx (ApplyExc ex) st k ∧
-  apply_exc cx ex st (AppendK _ k) = AK cx (ApplyExc ex) st k ∧
-  apply_exc cx ex st (AppendK1 _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (ExtendK _ _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (ExtendK1 _ _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (AppendK _ _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (AppendK1 _ _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (AnnAssignK _ _ k) = AK cx (ApplyExc ex) st k ∧  (* id, tyv unused *)
   apply_exc cx ex st (AssignK _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (AugAssignK _ _ _ k) = AK cx (ApplyExc ex) st k ∧
@@ -383,10 +393,11 @@ Definition apply_exc_def:
   apply_exc cx ex st (TupleAssignK _ k) = AK cx (ApplyExc ex) st k /\
   apply_exc cx ex st (TupleStoreK _ k) = AK cx (ApplyExc ex) st k /\
   apply_exc cx ex st (TupleStoresK _ _ k) = AK cx (ApplyExc ex) st k /\
-  apply_exc cx ex st (BasePlaceSubscriptK _ k) = AK cx (ApplyExc ex) st k /\
-  apply_exc cx ex st (BasePlaceSubscriptK1 _ k) = AK cx (ApplyExc ex) st k /\
-  apply_exc cx ex st (BasePlaceAttributeK _ k) = AK cx (ApplyExc ex) st k /\
   apply_exc cx ex st (TargetPlaceK k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (TargetRefK _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (TargetRefAttributeK _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (TargetRefSubscriptK _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (TargetRefSubscriptK1 _ _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (IfK _ _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (IfK1 _ _ _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (IfK2 k) =
@@ -446,8 +457,6 @@ End
 
 
 Definition apply_place_def:
-  apply_place cx p st (AppendK e k) =
-    eval_expr_cps cx e st (AppendK1 p k) /\
   apply_place cx p st (PopK k) =
     liftk cx ApplyTv (pop_place cx p st) k /\
   apply_place cx p st (TupleStoreK v k) =
@@ -464,15 +473,34 @@ Definition apply_place_def:
     AK cx (ApplyExc (Error (TypeError "apply_place k"))) st DoneK
 End
 
+Definition apply_target_ref_def:
+  apply_target_ref cx (pv,ancestors) st (ExtendK e recheck k) =
+    (case get_place pv st of
+       (INL p,st) =>
+         eval_expr_cps cx e st (ExtendK1 p (if recheck then ancestors else []) k)
+     | (INR ex,st) => AK cx (ApplyExc ex) st k) /\
+  apply_target_ref cx (pv,ancestors) st (AppendK e recheck k) =
+    (case get_place pv st of
+       (INL p,st) =>
+         eval_expr_cps cx e st (AppendK1 p (if recheck then ancestors else []) k)
+     | (INR ex,st) => AK cx (ApplyExc ex) st k) /\
+  apply_target_ref cx (pv,ancestors) st (TargetRefAttributeK id k) =
+    liftk cx ApplyTv (extend_place cx pv (AttrSubscript id) st)
+      (TargetRefK ancestors k) /\
+  apply_target_ref cx (pv,ancestors) st (TargetPlaceK k) =
+    liftk cx ApplyPlace (get_place pv st) k /\
+  apply_target_ref cx (pv,ancestors) st (TargetRefSubscriptK e k) =
+    eval_expr_cps cx e st (TargetRefSubscriptK1 pv ancestors k) /\
+  apply_target_ref cx tv st DoneK = AK cx (ApplyTargetRef tv) st DoneK /\
+  apply_target_ref cx tv st _ =
+    AK cx (ApplyExc (Error (TypeError "apply_target_ref k"))) st DoneK
+End
+
 Definition apply_tv_def:
   apply_tv cx tv st (AssignK t k) =
     liftk cx ApplyVal (read_result cx tv st) (AssignK t k) /\
-  apply_tv cx tv st (BasePlaceSubscriptK e k) =
-    eval_expr_cps cx e st (BasePlaceSubscriptK1 tv k) /\
-  apply_tv cx tv st (BasePlaceAttributeK id k) =
-    liftk cx ApplyTv (extend_place cx tv (AttrSubscript id) st) k /\
-  apply_tv cx tv st (TargetPlaceK k) =
-    liftk cx ApplyPlace (get_place tv st) k /\
+  apply_tv cx tv st (TargetRefK ancestors k) =
+    AK cx (ApplyTargetRef (tv,ancestors)) st k /\
   apply_tv cx tv st (ConditionalK k) =
     liftk cx ApplyTv (conditional_result cx tv st) k /\
   apply_tv cx tv st (AttributeK ty id k) =
@@ -499,8 +527,10 @@ Definition apply_tv_def:
     liftk cx ApplyVal (read_result cx tv st) (ReturnK k) ∧
   apply_tv cx tv st (AnnAssignK id tyv k) =
     liftk cx ApplyVal (read_result cx tv st) (AnnAssignK id tyv k) ∧
-  apply_tv cx tv st (AppendK1 btv k) =
-    liftk cx ApplyVal (read_result cx tv st) (AppendK1 btv k) ∧
+  apply_tv cx tv st (ExtendK1 p ancestors k) =
+    liftk cx ApplyVal (read_result cx tv st) (ExtendK1 p ancestors k) ∧
+  apply_tv cx tv st (AppendK1 p ancestors k) =
+    liftk cx ApplyVal (read_result cx tv st) (AppendK1 p ancestors k) ∧
 
   apply_tv cx tv st (ArrayK arr_typ k) =
     liftk cx (ApplyResults (storage_dynarray_source tv))
@@ -566,15 +596,22 @@ Definition apply_val_def:
     eval_target_place_cps cx t st (TupleStoreK v k) /\
   apply_val cx v st (TupleAssignK gs k) =
     assign_tuple_targets_cps cx (TupleTarget gs) v st k /\
-  apply_val cx v st (BasePlaceSubscriptK1 pv k) =
-    liftk cx ApplyTv (extend_place cx pv (ValueSubscript v) st) k /\
+  apply_val cx v st (TargetRefSubscriptK1 pv ancestors k) =
+    liftk cx ApplyTv (extend_place cx pv (ValueSubscript v) st)
+      (TargetRefK (ancestors ++ [(pv,ValueSubscript v)]) k) /\
   apply_val cx v st (AugAssignK1 ty p ptv cur bop k) =
     liftk cx (K Apply) (do
       u <<- (case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0);
       res <- lift_sum (evaluate_binop u ptv bop cur v);
       write_place cx p res od st) k ∧
-  apply_val cx v st (AppendK1 p k) =
-    liftk cx (K Apply) (append_place cx p v st) k ∧
+  apply_val cx v st (ExtendK1 p ancestors k) =
+    liftk cx (K Apply) (do
+      recheck_target_indices cx ancestors;
+      extend_array_place cx p v od st) k ∧
+  apply_val cx v st (AppendK1 p ancestors k) =
+    liftk cx (K Apply) (do
+      recheck_target_indices cx ancestors;
+      append_place cx p v od st) k ∧
   apply_val cx v st (RangeK1 e k) = eval_expr_cps cx e st (RangeK2 v k) ∧
   apply_val cx v2 st (RangeK2 v1 k) = apply_val_range2 cx v1 v2 st k ∧
   apply_val cx v st (IfExpK e2 e3 k) =
@@ -786,6 +823,7 @@ Definition stepk_def:
      | ApplyVals vs => apply_vals cx vs st k
      | ApplyResults arr results => apply_results cx arr results st k
      | ApplyPlace p => apply_place cx p st k
+     | ApplyTargetRef tv => apply_target_ref cx tv st k
 End
 
 
@@ -1367,8 +1405,8 @@ Theorem eval_cps_aux:
      | (INR ex,st1) => AK cx (ApplyExc ex) st1 k)) /\
    (∀k. cont (eval_exprs_cps cx es st k) =
      cont (liftk cx ApplyVals (eval_exprs cx es st) k))) /\
- (∀cx t st k. cont (eval_base_place_cps cx t st k) =
-   cont (liftk cx ApplyTv (eval_base_place cx t st) k)) /\
+ (∀cx t st k. cont (eval_target_reference_cps cx t st k) =
+   cont (liftk cx ApplyTargetRef (eval_target_reference cx t st) k)) /\
  (∀cx t st k. cont (eval_target_place_cps cx t st k) =
    cont (liftk cx ApplyPlace (eval_target_place cx t st) k)) /\
  (∀cx g v st k. cont (assign_tuple_targets_cps cx g v st k) =
@@ -1573,20 +1611,26 @@ Proof
         >- rw[Once OWHILE_THM, stepk_def, liftk1, apply_val_def]
         \\ rw[Once OWHILE_THM, stepk_def, apply_exc_def])
     \\ rw[Once OWHILE_THM, stepk_def, apply_exc_def] )
-  \\ conj_tac >- ( (* Append t e *)
+  \\ NTAC 2 (conj_tac >- ( (* Append and Extend *)
     rpt gen_tac >> strip_tac
     >> pure_once_rewrite_tac [eval_stmt_cps_def, evaluate_def]
-    >> rw[bind_def]
-    \\ CASE_TAC \\ gs[cont_def] \\ reverse CASE_TAC
-    >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
-    >> rw[Once OWHILE_THM, stepk_def, apply_place_def]
-    \\ first_x_assum drule \\ rw[]
-    \\ CASE_TAC \\ reverse CASE_TAC
-    >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
-    >> rw[Once OWHILE_THM, stepk_def, apply_tv_def, liftk1]
-    \\ CASE_TAC \\ reverse CASE_TAC
-    >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
-    >> rw[Once OWHILE_THM, stepk_def, apply_val_def, liftk1] )
+    >> Cases_on `target_argument_rechecks cx t e`
+    >> gvs[]
+    >> (rw[bind_def]
+      >> CASE_TAC >> gs[cont_def] >> reverse CASE_TAC
+      >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
+      >> rename1 `eval_target_reference cx t st = (INL result,mid)`
+      >> PairCases_on `result`
+      >> rw[Once OWHILE_THM, stepk_def, apply_target_ref_def, bind_def]
+      >> CASE_TAC >> reverse CASE_TAC >> gvs[]
+      >> first_x_assum drule_all >> rw[]
+      >> CASE_TAC >> reverse CASE_TAC
+      >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
+      >> rw[Once OWHILE_THM, stepk_def, apply_tv_def, liftk1]
+      >> CASE_TAC >> reverse CASE_TAC
+      >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
+      >> rw[Once OWHILE_THM, stepk_def, apply_val_def, liftk1]
+      >> gvs[recheck_target_indices_def, ignore_bind_def, bind_def, return_def])))
   \\ conj_tac >- suspend "AssignPlace"
   \\ conj_tac >- suspend "AssignTuple"
   \\ conj_tac >- suspend "AugAssign"
@@ -2192,10 +2236,21 @@ Resume eval_cps_aux[AugAssign]:
   >> rw[Once OWHILE_THM, stepk_def, apply_val_def, liftk1, bind_def]
 QED
 Resume eval_cps_aux[Places]:
-  conj_tac >- rw[eval_base_place_cps_def, evaluate_def, liftk1]
-  >> conj_tac >- rw[eval_base_place_cps_def, evaluate_def, liftk1]
-  >> conj_tac >- suspend "BasePlaceAttribute"
-  >> conj_tac >- suspend "BasePlaceSubscript"
+  conj_tac >- (
+    rpt gen_tac
+    >> simp[eval_target_reference_cps_def, Once evaluate_def, liftk1,
+            bind_def, ignore_bind_def, return_def, get_scopes_def,
+            type_check_def, assert_def]
+    >> IF_CASES_TAC
+    >> gvs[cont_def, Once OWHILE_THM, stepk_def, apply_tv_def, apply_exc_def])
+  >> conj_tac >- (
+    rpt gen_tac
+    >> simp[eval_target_reference_cps_def, Once evaluate_def, liftk1,
+            bind_def, return_def]
+    >> CASE_TAC >> CASE_TAC
+    >> gvs[cont_def, Once OWHILE_THM, stepk_def, apply_tv_def, apply_exc_def])
+  >> conj_tac >- suspend "TargetRefAttribute"
+  >> conj_tac >- suspend "TargetRefSubscript"
   >> conj_tac >- suspend "TargetPlace"
   >> conj_tac >- suspend "TupleStore"
   >> conj_tac >- suspend "TupleStores"
@@ -2205,21 +2260,28 @@ Resume eval_cps_aux[Places]:
   >> rw[assign_tuple_targets_cps_def, evaluate_def, raise_def]
 QED
 
-Resume eval_cps_aux[BasePlaceAttribute]:
+Resume eval_cps_aux[TargetRefAttribute]:
   rpt gen_tac >> strip_tac
-  >> pure_once_rewrite_tac [eval_base_place_cps_def, evaluate_def]
-  >> rw[bind_def]
+  >> pure_once_rewrite_tac [eval_target_reference_cps_def, evaluate_def]
+  >> rw[bind_def, UNCURRY]
   >> CASE_TAC >> reverse CASE_TAC
   >- rw[cont_def, Once OWHILE_THM, stepk_def, apply_exc_def]
-  >> rw[cont_def, Once OWHILE_THM, stepk_def, apply_tv_def, liftk1]
+  >> rename1 `eval_target_reference cx t st = (INL result,mid)`
+  >> PairCases_on `result`
+  >> rw[cont_def, Once OWHILE_THM, stepk_def, apply_target_ref_def, liftk1]
+  >> CASE_TAC >> CASE_TAC
+  >> rw[Once OWHILE_THM, stepk_def, apply_tv_def, apply_exc_def, return_def]
 QED
-Resume eval_cps_aux[BasePlaceSubscript]:
+
+Resume eval_cps_aux[TargetRefSubscript]:
   rpt gen_tac >> strip_tac
-  >> pure_once_rewrite_tac [eval_base_place_cps_def, evaluate_def]
-  >> rw[bind_def]
+  >> pure_once_rewrite_tac [eval_target_reference_cps_def, evaluate_def]
+  >> rw[bind_def, UNCURRY]
   >> CASE_TAC >> reverse CASE_TAC
   >- rw[cont_def, Once OWHILE_THM, stepk_def, apply_exc_def]
-  >> rw[cont_def, Once OWHILE_THM, stepk_def, apply_tv_def]
+  >> rename1 `eval_target_reference cx t st = (INL result,mid)`
+  >> PairCases_on `result`
+  >> rw[cont_def, Once OWHILE_THM, stepk_def, apply_target_ref_def]
   >> gvs[cont_def]
   >> first_x_assum drule >> rw[]
   >> CASE_TAC >> reverse CASE_TAC
@@ -2228,15 +2290,21 @@ Resume eval_cps_aux[BasePlaceSubscript]:
   >> CASE_TAC >> reverse CASE_TAC
   >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
   >> rw[Once OWHILE_THM, stepk_def, apply_val_def, liftk1, bind_def]
+  >> CASE_TAC >> CASE_TAC
+  >> rw[Once OWHILE_THM, stepk_def, apply_tv_def, apply_exc_def, return_def]
 QED
+
 Resume eval_cps_aux[TargetPlace]:
   rpt gen_tac >> strip_tac
   >> pure_once_rewrite_tac [eval_target_place_cps_def, evaluate_def]
   >> rw[bind_def]
   >> CASE_TAC >> reverse CASE_TAC
   >- rw[cont_def, Once OWHILE_THM, stepk_def, apply_exc_def]
-  >> rw[cont_def, Once OWHILE_THM, stepk_def, apply_tv_def, liftk1]
+  >> rename1 `eval_target_reference cx t st = (INL result,mid)`
+  >> PairCases_on `result`
+  >> rw[cont_def, Once OWHILE_THM, stepk_def, apply_target_ref_def, liftk1]
 QED
+
 Resume eval_cps_aux[TupleStore]:
   rpt gen_tac >> strip_tac
   >> pure_once_rewrite_tac [assign_tuple_targets_cps_def, evaluate_def]
@@ -2276,8 +2344,8 @@ Theorem eval_cps_mutual:
    cont (liftk cx ApplyTv (eval_expr cx e st) k)) /\
  (∀cx es st k. cont (eval_exprs_cps cx es st k) =
    cont (liftk cx ApplyVals (eval_exprs cx es st) k)) /\
- (∀cx t st k. cont (eval_base_place_cps cx t st k) =
-   cont (liftk cx ApplyTv (eval_base_place cx t st) k)) /\
+ (∀cx t st k. cont (eval_target_reference_cps cx t st k) =
+   cont (liftk cx ApplyTargetRef (eval_target_reference cx t st) k)) /\
  (∀cx t st k. cont (eval_target_place_cps cx t st k) =
    cont (liftk cx ApplyPlace (eval_target_place cx t st) k)) /\
  (∀cx g v st k. cont (assign_tuple_targets_cps cx g v st k) =

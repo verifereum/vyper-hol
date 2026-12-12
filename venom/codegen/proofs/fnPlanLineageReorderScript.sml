@@ -410,8 +410,9 @@ Proof
   >- (pairarg_tac >> gvs[fresh_label_def]) >>
   Cases_on `inst.inst_opcode = LOG` >> gvs[] >>
   Cases_on `inst.inst_opcode = ISTORE` >> gvs[] >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP` >> gvs[] >>
-  Cases_on `inst.inst_opcode = BUMP` >> gvs[]
+  Cases_on `inst.inst_opcode = INITIAL_FMP` >> gvs[]
+  >- gvs[AllCaseEqs()] >>
+  Cases_on `inst.inst_opcode = BUMP` >> gvs[AllCaseEqs()]
 QED
 
 Theorem reduce_depth_plan_length_upper:

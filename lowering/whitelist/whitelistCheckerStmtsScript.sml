@@ -322,6 +322,17 @@ Proof
   >~ [`Assign`] >- (simp[supported_stmt_def] >> metis_tac[type_stmt_assign_supported])
   >~ [`AugAssign`] >- metis_tac[type_stmt_augassign_supported]
   >~ [`Append`] >- (simp[supported_stmt_def] >> metis_tac[type_stmt_append_supported])
+  >~ [`Extend bt e`]
+  >- (gvs[type_stmt_def, supported_stmt_def, AllCaseEqs()] >> conj_tac
+      >~ [`supported_pure_expr _ _`] >- metis_tac[checker_pure] >>
+      `EVERY (supported_pure_expr tops) (target_indices bt)`
+        by (qspecl_then [`env`,`bt`] mp_tac (cj 3 well_typed_expr_supported) >>
+            simp[]) >>
+      Cases_on `bt` >> gvs[supported_append_target_def, target_indices_def] >>
+      rename1 `TopLevelNameTarget k` >> PairCases_on `k` >>
+      gvs[well_typed_expr_def, target_mutable_def, AllCaseEqs(),
+          checker_stmt_env_ok_def] >>
+      res_tac >> imp_res_tac storage_value_dynamic_array >> gvs[])
   >~ [`Log`] >- (simp[supported_stmt_def] >> metis_tac[type_stmt_log_supported_env])
   >~ [`AnnAssign`]
   >- (gvs[type_stmt_def, supported_stmt_def, AllCaseEqs()] >>

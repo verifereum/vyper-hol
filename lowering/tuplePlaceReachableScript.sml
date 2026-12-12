@@ -29,7 +29,7 @@ Theorem tuple_place_base_target_adapter:
   eval_base_place cx bt ee = (INL (PlaceR p),ee) ==>
   eval_target_place cx bt ee = (INL p,ee)
 Proof
-  simp[Once vyperInterpreterTheory.evaluate_def, vyperStateTheory.bind_def,
+  simp[vyperInterpreterTheory.eval_target_place_eq, vyperStateTheory.bind_def,
        vyperStateTheory.get_place_def, vyperStateTheory.return_def]
 QED
 
@@ -126,16 +126,16 @@ Theorem tuple_place_target_memory_path[local]:
 Proof
   recInduct base_assignment_target_induct >> rpt conj_tac
   >- (rpt gen_tac >>
-      simp[type_place_target_NameTarget, Once evaluate_def, bind_def,
+      simp[type_place_target_NameTarget, Once eval_base_place_eqs, Once evaluate_def, bind_def,
            get_scopes_def, type_check_def, assert_def, ignore_bind_def,
            return_def, raise_def, mem_path_offset_def, mutable_place_path_def,
            AllCaseEqs()] >>
       rpt strip_tac >> gvs[mem_path_offset_def] >> metis_tac[])
   >- (rpt gen_tac >> PairCases_on `nsid` >>
-      simp[Once evaluate_def, lookup_global_not_memory])
+      simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_not_memory])
   >> rpt gen_tac >> strip_tac >> rpt gen_tac >> disch_then strip_assume_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >>
   strip_tac >>
   drule extend_place_memory_origin >> strip_tac >> gvs[] >>
   drule aug_place_extend_name_memory >> strip_tac >> gvs[] >>

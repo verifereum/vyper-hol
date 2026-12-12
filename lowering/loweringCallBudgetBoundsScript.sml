@@ -8,7 +8,7 @@ Ancestors
 
 
 Theorem lower_budget_history_charge_from_bounds:
-  lower_history_pairs h pair /\ lower_history_current h pair q /\
+  EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q /\
   (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
        pair a < LENGTH h ==> charge a <= 2 ** 64) /\
   (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
@@ -53,7 +53,7 @@ Proof
          disch_then (CONJUNCTS_THEN2 assume_tac
            (CONJUNCTS_THEN2 kall_tac
              (CONJUNCTS_THEN2 assume_tac kall_tac))) >>
-         metis_tac[]) >>
+         fs[lower_history_restored_def] >> metis_tac[]) >>
       `SUM (MAP charge pending) <= 2 ** 255 + 2 ** 64` by
         (Cases_on `pending` >- simp[] >>
          rename1 `x::xs` >>
@@ -151,7 +151,7 @@ QED
 Theorem lower_budget_completed_charge_from_records:
   lower_history_pairs h pair /\
   lower_alloc_record h a fn ai pre op sz post /\
-  pair a < LENGTH h /\
+  pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h) /\
   LENGTH pre.vs_call_ctx.cc_calldata < 2 ** 64 /\
   (!n p i fuel t r.
     n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r ==>
@@ -197,7 +197,7 @@ Theorem lower_budget_completed_allocation_charge_bound:
   LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
   lower_history_pairs h pair /\
   lower_alloc_record h a fn ai pre op sz post /\
-  pair a < LENGTH h ==>
+  pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h) ==>
   ceil32 (w2n sz) <= 2 ** 64
 Proof
   strip_tac >>
@@ -215,7 +215,7 @@ Theorem lower_budget_history_allocation_charge_bound:
   lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
   root.bp_stack = [] /\
   LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  lower_history_pairs h pair /\ lower_history_current h pair q /\
+  EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q /\
   (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
     ?fn ai pre op sz post.
       lower_alloc_record h a fn ai pre op sz post /\
@@ -238,6 +238,7 @@ Proof
      qpat_x_assum `!a. _ ==> ?fn ai pre op sz post. _`
        (qspec_then `a` mp_tac) >>
      simp[] >> strip_tac >>
+     imp_res_tac lower_history_pair_consumes >>
      drule_all lower_budget_completed_allocation_charge_bound >> simp[]) >>
   `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
        charge a <= 2 ** 255 + 2 ** 64` by
@@ -502,7 +503,8 @@ Theorem lower_budget_history_fmp_nowrap:
     w2n root.bp_state.vs_initial_fmp < 2 ** 254 /\
     LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
     lower_history_count h <= 2 ** 64 /\
-    lower_history_pairs h pair /\ lower_history_current h pair q /\
+    EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q /\
+    lower_history_current_size_ok q /\
     (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
       ?fn ai pre op sz post.
         lower_alloc_record h a fn ai pre op sz post) /\
@@ -542,7 +544,7 @@ Proof
     (qpat_x_assum `!i. active_inst q.bp_fn i q.bp_state /\ _ ==> _`
        (qspec_then `i` mp_tac) >> simp[]) >>
   `w2n sz <= 32 * (2 ** 250 + 2 ** 59)` by
-    (fs[lower_history_current_def] >> metis_tac[]) >>
+    (fs[lower_history_current_size_ok_def] >> metis_tac[]) >>
   drule ceil32_le_multiple >>
   simp[contractABITheory.ceil32_def,
        fmpAlignmentTheory.ceil32_div_mul, MULT_COMM] >>
