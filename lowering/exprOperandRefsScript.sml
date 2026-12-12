@@ -70,22 +70,21 @@ Proof
   rpt gen_tac >> rename1 `merge_else_edge (a::xs) (b::ys) sa = _` >>
   Cases_on `a = b` >>
   simp[merge_else_edge_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[merged_refs_def] >>
-  TRY (rename1 `fresh_var sa = (v,sv)` >>
-       rename1 `emit_inst _ _ _ sv = ((),sm)` >>
-       rename1 `merge_else_edge xs ys sm = (vs,sb)` >>
-       pair_mono_tac `fresh_var sa = _` [ci_mono_fresh_var] >>
-       pair_mono_tac `emit_inst _ _ _ sv = _` [ci_mono_emit_inst] >>
-       pair_mono_tac `merge_else_edge xs ys sm = _` [ci_mono_merge_else_edge] >>
-       `ci_mono sa sm` by metis_tac[ci_mono_trans] >>
-       `not_fresh_at sv v` by
-         (drule exprSafeOperandTheory.fresh_var_safe_operand >>
-          simp[exprSafeOperandTheory.safe_operand_def]) >>
-       `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) xs` by
-         metis_tac[compiler_refs_mono] >>
-       conj_tac >- metis_tac[compiler_ci_mono_not_fresh] >>
-       metis_tac[] >> NO_TAC) >>
-  pair_mono_tac `merge_else_edge xs ys sa = _` [ci_mono_merge_else_edge] >>
+  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[merged_refs_def]
+  >- (pair_mono_tac `merge_else_edge xs ys sa = _` [ci_mono_merge_else_edge] >>
+      conj_tac >- metis_tac[compiler_ci_mono_not_fresh] >> metis_tac[]) >>
+  rename1 `fresh_var sa = (v,sv)` >>
+  rename1 `emit_inst _ _ _ sv = ((),sm)` >>
+  rename1 `merge_else_edge xs ys sm = (vs,sb)` >>
+  pair_mono_tac `fresh_var sa = _` [ci_mono_fresh_var] >>
+  pair_mono_tac `emit_inst _ _ _ sv = _` [ci_mono_emit_inst] >>
+  pair_mono_tac `merge_else_edge xs ys sm = _` [ci_mono_merge_else_edge] >>
+  `ci_mono sa sm` by metis_tac[ci_mono_trans] >>
+  `not_fresh_at sv v` by
+    (drule exprSafeOperandTheory.fresh_var_safe_operand >>
+     simp[exprSafeOperandTheory.safe_operand_def]) >>
+  `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) xs` by
+    metis_tac[compiler_refs_mono] >>
   conj_tac >- metis_tac[compiler_ci_mono_not_fresh] >> metis_tac[]
 QED
 

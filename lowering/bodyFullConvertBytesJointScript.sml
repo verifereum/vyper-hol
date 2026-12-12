@@ -581,7 +581,15 @@ Resume convert_bytes_vv_sim_full[cast_success]:
   `EVERY (\r. IS_SOME (eval_operand r t')) (memory_refs src_vv)` by
     (qpat_assum `compile_expr cenv _ e sa = _` (mp_then Any mp_tac cast_preserves_memory_refs) >>
      disch_then (qspecl_then [`t'`,`t`,`sm`,`Var src`] mp_tac) >>
-     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>
+     (impl_tac >-
+        (conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >-
+           (gen_tac >> strip_tac >>
+            qpat_assum `!p. not_fresh_at sm p ==> _ /\ _`
+              (qspec_then `z` mp_tac) >> simp[]) >>
+         first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC) >>
   `?vout. convert_result cx (expr_type e) ann v = INL vout` by
     (qpat_assum `(expr_type e = _ \/ _) /\ _` mp_tac >>
@@ -633,9 +641,12 @@ Resume convert_bytes_vv_sim_full[cast_success]:
        (Value vout) (LocatedValue ann
           ((mk_ptr (Var src) LocMemory) with ptr_refs := memory_refs src_vv)) t'` by
       (irule exprSimVVFrameTheory.vv_post_mk_ptr_refs >> simp[]) >>
-    gvs[lowered_value_type_def, expr_type_def, contextTheory.vv_location_def,
-        contextTheory.vv_operand_def, contextTheory.mk_ptr_def,
-        exprSimMemDefsTheory.vv_store_bound_def, bodyPtrDefsTheory.ptr_vv_ok_def]) >> simp[])
+    conj_tac >- first_assum ACCEPT_TAC >>
+    qpat_x_assum `vv_store_bound _ _ _ _ _ (LocatedValue _ (mk_ptr _ _)) _` mp_tac >>
+    qpat_x_assum `ptr_vv_ok _ _ _ (LocatedValue _ (mk_ptr _ _)) _ _ _ _` mp_tac >>
+    simp[lowered_value_type_def, expr_type_def, contextTheory.vv_location_def,
+         contextTheory.vv_operand_def, contextTheory.mk_ptr_def,
+         exprSimMemDefsTheory.vv_store_bound_def, bodyPtrDefsTheory.ptr_vv_ok_def]) >> simp[])
 QED
 
 Resume convert_bytes_vv_sim_full[widen]:
