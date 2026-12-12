@@ -3,7 +3,7 @@ Ancestors
   o2DataLayout o2DataLayoutProofs o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
   cfgNormSupplyProofs cfgNormSupplyScan cfgNormDjump cfgTransform irSupply
   venomCompilerTypes venomCompilerWf venomInst venomWf venomExecProofs
-  unitShapeDefs list string pred_set
+  unitShapeDefs o1PartialSchedule list string pred_set
 
 Overload djmp_preds[local] = ``\fn l.
   set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l)))``
@@ -350,4 +350,82 @@ Proof
      qexistsl_tac [`EL i unit.cu_context.ctx_functions`, `EL i relss`, `s`] >>
      simp[supply_norm_inv_def]) >>
   metis_tac[supply_norm_inv_projections]
+QED
+
+Theorem cfg_norm_stage_step_relabel_owner:
+  cfg_norm_stage_step unit relss ctx /\ i < LENGTH ctx.ctx_functions /\
+  MEM l (fn_labels (EL i ctx.ctx_functions)) ==>
+  relabel_label (FLAT relss) l = relabel_label (EL i relss) l
+Proof
+  strip_tac >>
+  `LENGTH relss = LENGTH ctx.ctx_functions /\
+   ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions))` by
+    fs[cfg_norm_stage_step_def] >>
+  irule relabel_label_flat_owner >>
+  qexists_tac `MAP fn_labels ctx.ctx_functions` >>
+  simp[LIST_REL_EL_EQN, EL_MAP] >>
+  rpt strip_tac >> drule_all cfg_norm_stage_step_labels >> simp[]
+QED
+
+Theorem cfg_norm_stage_step_function_relabel:
+  cfg_norm_stage_step unit relss ctx /\ i < LENGTH ctx.ctx_functions /\
+  wf_function (EL i unit.cu_context.ctx_functions) ==>
+  INJ (relabel_label (FLAT relss))
+    (set (fn_labels (EL i unit.cu_context.ctx_functions)))
+    (set (fn_labels (EL i ctx.ctx_functions))) /\
+  !a. djmp_targets_from (EL i ctx.ctx_functions) a =
+      IMAGE (relabel_label (FLAT relss))
+        (djmp_targets_from (EL i unit.cu_context.ctx_functions) a)
+Proof
+  strip_tac >>
+  qpat_x_assum `cfg_norm_stage_step _ _ _` (fn th => assume_tac th >>
+    mp_tac (REWRITE_RULE [cfg_norm_stage_step_def] th)) >>
+  strip_tac >> first_x_assum (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
+  drule_all cfg_norm_function_supply_djmp_trace >> strip_tac >>
+  drule_all cfg_norm_stage_step_labels >> strip_tac >>
+  `!l. MEM l (fn_labels (EL i unit.cu_context.ctx_functions)) ==>
+       relabel_label (FLAT relss) l = relabel_label (EL i relss) l` by
+    (rpt strip_tac >> irule cfg_norm_stage_step_relabel_owner >>
+     qexistsl [`ctx`,`unit`] >> simp[]) >>
+  conj_tac >- (fs[INJ_DEF] >> metis_tac[]) >>
+  `!a l. a IN djmp_preds (EL i unit.cu_context.ctx_functions) l ==>
+          MEM l (fn_labels (EL i unit.cu_context.ctx_functions))` by
+    (rpt strip_tac >> fs[MEM_MAP, block_preds_def, MEM_FILTER, wf_function_def,
+                        fn_succs_closed_def] >> metis_tac[]) >>
+  fs[EXTENSION, IN_IMAGE] >> metis_tac[]
+QED
+
+Theorem cfg_norm_stage_step_relabel_inj:
+  cfg_norm_stage_step unit relss ctx /\ EVERY wf_function unit.cu_context.ctx_functions ==>
+  INJ (relabel_label (FLAT relss)) (set (unit_label_namespace unit))
+    (set (unit_label_namespace (unit with cu_context := ctx)))
+Proof
+  strip_tac >>
+  `LENGTH ctx.ctx_functions = LENGTH unit.cu_context.ctx_functions /\
+   ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions))` by
+    fs[cfg_norm_stage_step_def] >>
+  `!i. i < LENGTH ctx.ctx_functions ==>
+       INJ (relabel_label (FLAT relss))
+        (set (fn_labels (EL i unit.cu_context.ctx_functions)))
+        (set (fn_labels (EL i ctx.ctx_functions)))` by
+    (rpt strip_tac >>
+     `wf_function (EL i unit.cu_context.ctx_functions)` by fs[EVERY_EL] >>
+     drule_all cfg_norm_stage_step_function_relabel >> simp[]) >>
+  `!i j l. i < LENGTH ctx.ctx_functions /\ j < LENGTH ctx.ctx_functions /\
+           i <> j /\ MEM l (fn_labels (EL i ctx.ctx_functions)) ==>
+           ~MEM l (fn_labels (EL j ctx.ctx_functions))` by
+    (rpt strip_tac >> drule ALL_DISTINCT_FLAT_EL_disjoint >>
+     disch_then (qspecl_then [`i`,`j`,`l`] mp_tac) >> simp[EL_MAP]) >>
+  fs[INJ_DEF, unit_label_namespace_def, MEM_FLAT, MEM_MAP, EXISTS_MEM] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `?i. i < LENGTH ctx.ctx_functions /\ fn = EL i unit.cu_context.ctx_functions`
+        by metis_tac[MEM_EL] >>
+      qexists_tac `EL i ctx.ctx_functions` >> simp[EL_MEM] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `?i. i < LENGTH ctx.ctx_functions /\ MEM x (fn_labels (EL i unit.cu_context.ctx_functions))`
+    by metis_tac[MEM_EL] >>
+  `?j. j < LENGTH ctx.ctx_functions /\ MEM y (fn_labels (EL j unit.cu_context.ctx_functions))`
+    by metis_tac[MEM_EL] >>
+  metis_tac[]
 QED
