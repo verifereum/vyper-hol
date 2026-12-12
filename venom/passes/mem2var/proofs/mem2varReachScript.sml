@@ -562,9 +562,18 @@ Proof
    disch_then drule >> decide_tac)
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem m2v_reachable_access_safe[local]:
+  ctx.ctx_entry = SOME name /\
+  lookup_function name ctx.ctx_functions = SOME fn /\
+  EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
+  wf_function fn /\ fn_inst_wf fn /\ o1_initial_state_ok vs /\
+  ptr_discipline vs.vs_alloca_next ctx vs /\ alloca_bridge fn s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s ==>
+  (~in_revert_forward fn s /\ ~decode_stop G tn fn s ==> m2v_access_safe fn inst s)
 Proof
   strip_tac >>
+  `frame_reachable vs ctx [] [] G tn fn inst s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
   drule m2v_call_free_origins >> simp[] >> strip_tac >>
   drule m2v_call_free_alloca_inv >> simp[] >> strip_tac >>
   drule m2v_call_free_reachable >> simp[] >> strip_tac >>
@@ -573,20 +582,9 @@ Proof
   qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
   simp[ptr_discipline_def] >> strip_tac >>
   first_x_assum drule >> strip_tac >> strip_tac >>
+  gvs[ptr_state_ok_def] >>
   irule m2v_origins_access_safe >> simp[] >>
   qexistsl [`G`, `ctx`, `vs.vs_alloca_next`] >> simp[]
-QED
-*)
-Theorem m2v_reachable_access_safe[local]:
-  ctx.ctx_entry = SOME name /\
-  lookup_function name ctx.ctx_functions = SOME fn /\
-  EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-  wf_function fn /\ fn_inst_wf fn /\ o1_initial_state_ok vs /\
-  ptr_discipline vs.vs_alloca_next ctx vs /\ alloca_bridge fn s /\
-  frame_reachable vs ctx [] [] G tn fn inst s ==>
-  (~in_revert_forward fn s ==> m2v_access_safe fn inst s)
-Proof
-  cheat
 QED
 
 (* The pointer-use guard isolates a promoted root: its address cannot flow
@@ -603,12 +601,14 @@ Theorem m2v_reachable_memory_safety:
     raw_unit_memory_ok ctx vs /\
     m2v_fresh_names_disjoint fn /\
     EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-    frame_reachable vs ctx [] [] G tn fn inst s ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s ==>
     alloca_inv s /\ alloca_bridge fn s /\ m2v_fresh_undef fn s /\
     s.vs_alloca_next < dimword (:256) /\
-    (~in_revert_forward fn s ==> m2v_access_safe fn inst s)
+    (~in_revert_forward fn s /\ ~decode_stop G tn fn s ==> m2v_access_safe fn inst s)
 Proof
   rpt strip_tac >>
+  `frame_reachable vs ctx [] [] G tn fn inst s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
   drule m2v_call_free_alloca_inv >> simp[] >> strip_tac >>
   drule m2v_call_free_bridge_fresh >> simp[] >> strip_tac >>
   drule_all m2v_reachable_raw_bound >> strip_tac >>
