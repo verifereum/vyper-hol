@@ -39,7 +39,7 @@ Ancestors
   supportedNameRoot supportedGetterProps compileVyper constSubst constSubstMods
   constSubstStmts constSubstStmtsPreserve loweringShapeSource bodyExprPreFacts
   constSubstCorrect whitelistCheckerConsts
-  vyperTypeExternalDefaults
+  vyperTypeExternalDefaults vyperGetter vyperTypeConstantFold
 
 (* ===== Runtime gate ===== *)
 
@@ -548,6 +548,98 @@ Proof
             check_contract_supported_defaults]
 QED
 
+Triviality getter_subscripts_base_typing:
+  !args env e.
+    (well_typed_expr env (apply_getter_subscripts e args) \/
+     IS_SOME (type_place_expr env (apply_getter_subscripts e args))) ==>
+    well_typed_expr env e \/ IS_SOME (type_place_expr env e)
+Proof
+  Induct >> simp[apply_getter_subscripts_def] >>
+  Cases >> simp[apply_getter_subscripts_def] >>
+  rpt gen_tac >>
+  disch_then (fn typed =>
+    first_x_assum (mp_tac o (fn ih => MATCH_MP ih typed))) >>
+  simp[well_typed_expr_def] >>
+  Cases_on `type_place_expr env e` >> simp[]
+QED
+
+Triviality constant_getter_entry_typing:
+  constant_expr mods e ==>
+  (well_typed_expr (function_entry_env art mods src vis args) e <=>
+   well_typed_expr (artifact_env art mods src) e) /\
+  type_place_expr (function_entry_env art mods src vis args) e =
+    type_place_expr (artifact_env art mods src) e
+Proof
+  strip_tac >>
+  `(!env x. constant_expr mods x ==> !id ty wr.
+      (well_typed_expr (extend_local env id ty wr) x <=> well_typed_expr env x)) /\
+    (!env x. constant_expr mods x ==> !id ty wr.
+      type_place_expr (extend_local env id ty wr) x = type_place_expr env x) /\
+    (!env:typing_env tgt:base_assignment_target. T) /\
+    (!env xs. EVERY (constant_expr mods) xs ==> !id ty wr.
+      (well_typed_exprs (extend_local env id ty wr) xs <=> well_typed_exprs env xs)) /\
+    (!env:typing_env x:expr option. T) /\
+    (!env xs. EVERY (constant_expr mods) (MAP SND xs) ==> !id ty wr.
+      (well_typed_named_exprs (extend_local env id ty wr) xs <=>
+       well_typed_named_exprs env xs))` by
+    (ho_match_mp_tac well_typed_expr_ind >>
+     simp[constant_expr_def, well_typed_expr_def, extend_local_def, SF ETA_ss] >>
+     rpt strip_tac >> gs[] >>
+     Cases_on `x` >> gs[constant_expr_def, subscript_base_type_exact_def, extend_local_def]) >>
+  `!params env.
+    (well_typed_expr
+       (FOLDL (\en (id,ty). extend_local en id ty (vis = Internal)) env params) e <=>
+     well_typed_expr env e) /\
+    type_place_expr
+      (FOLDL (\en (id,ty). extend_local en id ty (vis = Internal)) env params) e =
+      type_place_expr env e` by
+    (Induct >> simp[] >> Cases >> simp[] >>
+     rpt gen_tac >> first_x_assum (fn ih => simp[ih]) >> metis_tac[]) >>
+  simp[function_entry_env_def]
+QED
+
+Triviality checked_public_constant_getter_base_supported:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (VariableDecl (Public nr) (Constant e (SOME g)) id ty slot) tops ==>
+  supported_pure_expr tops g
+Proof
+  strip_tac >>
+  drule_all checked_single_decl_any >>
+  Cases_on `is_ArrayT ty` >> simp[check_toplevel_decl_def] >>
+  Cases_on `build_getter (TopLevelName ty (NONE,id)) (BaseT (UintT 256))
+              (Type (ArrayT_type ty)) 0` >>
+  rename1 `build_getter _ _ _ _ = (getter_args,result)` >>
+  Cases_on `result` >>
+  fs[variable_getter_def, getter_def, LET_THM, UNCURRY,
+     type_stmt_def, SF ETA_ss, optionTheory.option_case_ID] >>
+  simp[COND_RAND] >>
+  strip_tac >>
+  `well_typed_expr (artifact_env art [(NONE,tops)] NONE) g \/
+   IS_SOME (type_place_expr (artifact_env art [(NONE,tops)] NONE) g)` by
+    (mp_tac (Q.SPECL [`getter_args`,
+       `function_entry_env art [(NONE,tops)] NONE External getter_args`, `g`]
+       getter_subscripts_base_typing) >>
+     asm_simp_tac bool_ss [constant_getter_entry_typing]) >>
+  `?cx. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    (qexists_tac `empty_evaluation_context with sources :=
+       [(empty_evaluation_context.txn.target,[(NONE,tops)])]` >> simp[]) >>
+  `well_typed_expr (artifact_env art [(NONE,tops)] NONE) g` by
+    metis_tac[optionTheory.IS_SOME_EXISTS, constant_place_expr_well_typed] >>
+  metis_tac[constant_expr_runtime_constant, checked_const_typed_supported]
+QED
+
+Triviality check_contract_supported_getter_bases:
+  check_contract F layouts addr [(NONE,tops)] = SOME art ==>
+  EVERY (supported_pure_expr tops) (public_constant_getter_bases tops)
+Proof
+  simp[public_constant_getter_bases_def, EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `MEM decl tops` >> Cases_on `decl` >> fs[] >>
+  rename1 `MEM (VariableDecl vis mut _ _ _) tops` >>
+  Cases_on `vis` >> Cases_on `mut` >> fs[] >>
+  rename1 `MEM (VariableDecl _ (Constant _ gb_opt) _ _ _) tops` >>
+  Cases_on `gb_opt` >> fs[] >> metis_tac[checked_public_constant_getter_base_supported]
+QED
+
 (* TOP-LEVEL *)
 Theorem check_contract_supported_program:
   check_contract F am.layouts tx.target [(NONE, tops)] = SOME art /\
@@ -558,7 +650,7 @@ Proof
             check_contract_supported_declaration_names,
             check_contract_supported_internal_function_names,
             check_contract_supported_declaration_bodies,
-            check_contract_supported_consts]
+            check_contract_supported_consts, check_contract_supported_getter_bases]
 QED
 
 (* ===== Deployment gate ===== *)

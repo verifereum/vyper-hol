@@ -63,12 +63,20 @@ Definition supported_declaration_body_def:
   supported_declaration_body tops (ErrorDecl name args) = T
 End
 
+Definition public_constant_getter_bases_def:
+  public_constant_getter_bases tops =
+    FLAT (MAP (\decl. case decl of
+      VariableDecl (Public _) (Constant _ (SOME g)) _ _ _ => [g]
+    | _ => []) tops)
+End
+
 Definition supported_program_def:
   supported_program tops <=>
     supported_declaration_headers tops /\ supported_declaration_names tops /\
     ALL_DISTINCT (supported_internal_function_names tops) /\
     EVERY (supported_declaration_body tops) tops /\
-    EVERY (supported_pure_expr tops o SND) (module_consts_env tops [])
+    EVERY (supported_pure_expr tops o SND) (module_consts_env tops []) /\
+    EVERY (supported_pure_expr tops) (public_constant_getter_bases tops)
 End
 
 Theorem supported_program_const_replacement:
