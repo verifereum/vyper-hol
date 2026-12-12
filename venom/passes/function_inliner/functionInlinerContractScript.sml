@@ -2,7 +2,7 @@ Theory functionInlinerContract
 Ancestors
   functionInlinerDefs functionInlinerPtrCheck o1PassContract ptrDiscipline
   contextRawReachable unitTransformDefs lowerDloadDefs vyperCompiler
-  callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
+  decodeAbortDefs callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
   venomExecSemantics venomWf venomInst venomState list string words
 
 Definition reachable_ctx_def:
@@ -71,6 +71,12 @@ Definition inliner_input_guard_def:
        MEM bb fn.fn_blocks /\ revert_forward_pair bb i j ==>
        revert_forward_pair
          (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)) /\
+    (!fn bb c k m. MEM fn (reachable_ctx C).ctx_functions /\
+       MEM bb fn.fn_blocks /\ c < k /\
+       (EL c bb.bb_instructions).inst_opcode = INVOKE /\
+       read_window_anchored bb.bb_instructions k m ==>
+       read_window_anchored (DROP (c + 1) bb.bb_instructions)
+         (k - (c + 1)) (m - (c + 1))) /\
     EVERY (\fn.
       LENGTH (fn_entry_insts fn) < dimword (:256) /\
       ~isPREFIX "inl" fn.fn_name /\
@@ -130,7 +136,9 @@ Definition function_inliner_pass_correct_stmt_def:
       o1_run_state_ok vs /\ dead_wf D /\
       inliner_stage_inv D C vs /\ inliner_input_guard C /\
       inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
-      mem_inv (\ctx fn inst s. s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254) C' vs ==>
+      mem_inv (\ctx fn inst s.
+        s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+        (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv D C' vs
 End
 

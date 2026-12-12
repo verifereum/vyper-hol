@@ -274,7 +274,9 @@ QED
 
 Theorem inliner_site_inv_stage_inv:
   inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C /\
-  mem_inv (\ctx fn inst s. s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254) C vs ==>
+  mem_inv (\ctx fn inst s.
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C vs ==>
   inliner_stage_inv D C vs
 Proof
   strip_tac >> drule inliner_site_inv_wf >> strip_tac >>
