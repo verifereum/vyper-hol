@@ -87,7 +87,10 @@ Definition subscript_tail_full_def:
         ptr_val_ok cx (post_value_type cenv e) v iop G2 tn2 t2 /\
         (~is_word_type (post_value_type cenv e) ==>
          ptr_buf_ok cenv e iop G2 t2) /\
-        ghost_kept_at lo cenv mid1 sm G1 tn1 t1 G2 tn2) ==>
+        ghost_kept_at lo cenv mid1 sm G1 tn1 t1 G2 tn2 /\
+        ctor_immutable_kept lo
+          (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+          cenv cx s0 tn0 t2 tn2) ==>
       gas_outcome_full_mods
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (extend_place cx pv (ValueSubscript v))
@@ -99,7 +102,10 @@ Definition subscript_tail_full_def:
           alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv pv' r G tn t /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo
+            (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+            cenv cx s0 tn0 t tn)
         (\H res ee gt q. expr_exit res q)
 End
 
