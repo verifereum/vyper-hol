@@ -1,9 +1,9 @@
 # Fixtures pending the vyperlang/vyper#5127 port
 
-Vyper `v0.5.0b1` (`VYPER_PIN`) changed the bytecode of the fixtures below,
-mostly through vyperlang/vyper#5127, which rewrote ABI encoding and
-allocation. Their oracles are regenerated at the pin, but the HOL compiler
-still differs for the reasons below. These fixtures are excluded from the
+Vyper v0.5.0b1 changed the bytecode of these fixtures, mostly through
+vyperlang/vyper#5127, which rewrote ABI encoding and allocation. Their oracles
+now come from `VYPER_PIN` (v0.5.0b3). The HOL compiler still differs for the
+reasons below. These fixtures are excluded from the
 bytecode-parity checks until their remaining difference is resolved.
 
 P1 (ceil32: `and(add(x, 31), not 31)`), P2 (dynamic external arguments
