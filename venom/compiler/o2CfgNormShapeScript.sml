@@ -5,6 +5,8 @@ Ancestors
   venomCompilerTypes venomCompilerWf venomInst venomWf venomExecProofs
   unitShapeDefs o1PartialSchedule venomFnInstsProofs venomState list rich_list string pred_set
   venomFnScheduleRunnerProps
+Libs
+  BasicProvers
 
 Overload djmp_preds[local] = ``\fn l.
   set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l)))``
@@ -520,4 +522,181 @@ Proof
   simp[apply_unit_data_relabels_refs, MEM_MAP, EVERY_MEM, PULL_EXISTS,
        apply_unit_data_relabels_context, Excl "MEM_unit_data_label_refs"] >>
   metis_tac[]
+QED
+
+Overload label_reads_ok[local] = ``\P fn.
+  !i l. MEM i (fn_insts fn) /\ MEM (Label l) (inst_value_operands i) ==> P l``
+
+Theorem phi_update_value_labels[local]:
+  !ops. MEM (Label l) (phi_value_operands (update_phi_ops old new repls ops)) <=>
+        MEM (Label l) (phi_value_operands ops)
+Proof
+  ho_match_mp_tac phi_value_operands_ind >>
+  simp[phi_value_operands_def, update_phi_ops_def] >>
+  rpt gen_tac >> strip_tac >> IF_CASES_TAC >> simp[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> simp[phi_value_operands_def]
+QED
+
+Theorem subst_label_op_map_identity[local]:
+  !ops. ~MEM (Label old) ops ==> MAP (subst_label_op old new) ops = ops
+Proof
+  Induct >> simp[] >> Cases_on `h` >> simp[subst_label_op_def] >> metis_tac[]
+QED
+
+Theorem subst_label_terminator_value_labels[local]:
+  is_terminator inst.inst_opcode /\ ~MEM (Label old) (inst_value_operands inst) ==>
+  (MEM (Label l) (inst_value_operands (subst_label_inst old new inst)) <=>
+   MEM (Label l) (inst_value_operands inst))
+Proof
+  Cases_on `inst.inst_opcode` >>
+  simp[is_terminator_def, inst_value_operands_def, subst_label_inst_def, AllCaseEqs()] >>
+  rpt gen_tac >>
+  Cases_on `inst.inst_operands` >>
+  simp[subst_label_op_map_identity] >> Cases_on `h` >>
+  simp[subst_label_op_def, subst_label_op_map_identity] >> metis_tac[]
+QED
+
+Theorem supply_inst_image_value_labels[local]:
+  supply_inst_image pred target split repls i j /\
+  ~MEM (Label target) (inst_value_operands i) ==>
+  (MEM (Label l) (inst_value_operands j) <=> MEM (Label l) (inst_value_operands i))
+Proof
+  simp[supply_inst_image_def, DISJ_IMP_THM, FORALL_AND_THM] >> rpt strip_tac >> gvs[]
+  >- simp[inst_value_operands_def, phi_update_value_labels] >>
+  metis_tac[subst_label_terminator_value_labels]
+QED
+
+Theorem value_operands_subset[local]:
+  MEM op (inst_value_operands i) ==> MEM op i.inst_operands
+Proof
+  `!xs. MEM op (phi_value_operands xs) ==> MEM op xs` by
+    (ho_match_mp_tac phi_value_operands_ind >> simp[phi_value_operands_def] >> metis_tac[]) >>
+  Cases_on `i.inst_opcode` >> simp[inst_value_operands_def] >>
+  Cases_on `i.inst_operands` >> simp[]
+QED
+
+Theorem split_reads_no_labels[local]:
+  build_split_block_supply s pred target = (split,repls,t) ==>
+  !i l. MEM i split.bb_instructions ==> ~MEM (Label l) (inst_value_operands i)
+Proof
+  strip_tac >> Cases_on `fresh_ir_label s` >>
+  rename1 `fresh_ir_label s = (lbl,s1)` >>
+  Cases_on `build_forwarding_assigns_supply s1
+    (nub (phi_vars_needing_forward pred.bb_label pred target.bb_instructions))` >>
+  PairCases_on `r` >>
+  rename1 `build_forwarding_assigns_supply s1 _ = (rs,is,s2)` >>
+  Cases_on `fresh_inst_id s2` >>
+  gvs[build_split_block_supply_def, MEM_APPEND, PULL_EXISTS] >>
+  drule supply_forwarding_no_labels >> simp[EVERY_MEM] >> rpt strip_tac >> gvs[]
+  >- metis_tac[value_operands_subset] >>
+  fs[inst_value_operands_def]
+QED
+
+Theorem insert_split_supply_label_reads[local]:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ ~P target.bb_label /\
+  insert_split_supply s fn pred target = (out,t) /\ label_reads_ok P fn ==>
+  label_reads_ok P out
+Proof
+  strip_tac >> drule insert_split_supply_labels >> strip_tac >> rpt strip_tac >>
+  drule_all insert_split_supply_inst_image >> strip_tac
+  >- metis_tac[split_reads_no_labels] >>
+  `~MEM (Label target.bb_label) (inst_value_operands old)` by metis_tac[] >>
+  metis_tac[supply_inst_image_value_labels]
+QED
+
+Overload label_reads_supply[local] = ``\P s fn.
+  supply_norm_inv s fn /\ label_reads_ok P fn /\
+  (!l. MEM l (fn_labels fn) ==> ~P l) /\
+  (!suffix. P (STRCAT "formal_label_" suffix) ==>
+            MEM (STRCAT "formal_label_" suffix) s.irs_used_labels)``
+
+Theorem split_label_reads_supply[local]:
+  label_reads_supply P s fn /\ MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  1 < num_succs pred /\ fn_cfg_edge fn pred.bb_label target.bb_label /\
+  insert_split_supply s fn pred target = (out,t) ==>
+  label_reads_supply P t out
+Proof
+  strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
+  `~P target.bb_label` by
+    (`MEM target.bb_label (fn_labels fn)` by
+       (simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+     metis_tac[]) >>
+  conj_tac >- metis_tac[insert_split_supply_norm_inv] >>
+  conj_tac >- metis_tac[insert_split_supply_label_reads] >>
+  conj_tac
+  >- (drule insert_split_supply_label_delta >> strip_tac >>
+      `~P l` by metis_tac[] >> fs[MEM_APPEND] >> metis_tac[]) >>
+  drule_all insert_split_supply_contract >> simp[cfg_fn_supply_contract_def] >>
+  strip_tac >> drule cfg_supply_extends_members >> fs[] >> metis_tac[]
+QED
+
+Theorem cfg_norm_split_steps_label_reads[local]:
+  !s fn t out. label_reads_supply P s fn /\ RTC cfg_norm_split_step (s,fn) (t,out) ==>
+               label_reads_supply P t out
+Proof
+  mp_tac (INST [``P : ir_supply -> ir_function -> bool`` |->
+                ``\s fn. label_reads_supply P s fn``] cfg_norm_split_steps_invariant) >>
+  BETA_TAC >> impl_tac
+  >- (rpt gen_tac >> strip_tac >> irule split_label_reads_supply >>
+      qexistsl [`f`,`pred`,`s`,`target`] >> ASM_REWRITE_TAC[]) >>
+  DISCH_THEN ACCEPT_TAC
+QED
+
+Theorem cfg_norm_iter_supply_steps[local]:
+  !n s fn out rels t. wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    cfg_norm_iter_supply n s fn = SOME (out,rels,t) ==> RTC cfg_norm_split_step (s,fn) (t,out)
+Proof
+  Induct >- simp[cfg_norm_iter_supply_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `cfg_norm_round_supply s fn` >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,rs,s1)` >>
+  drule_all cfg_norm_round_supply_cases >> strip_tac >>
+  drule_all cfg_norm_round_supply_djmp_trace >> strip_tac >>
+  reverse (Cases_on `changed`) >- gvs[cfg_norm_iter_supply_def] >>
+  gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >>
+  metis_tac[relationTheory.RTC_TRANSITIVE, relationTheory.transitive_def]
+QED
+
+Theorem cfg_norm_stage_step_preserves_label_reads:
+  cfg_norm_stage_step unit relss ctx /\ unit_data_refs_ok unit /\
+  EVERY wf_ssa unit.cu_context.ctx_functions /\
+  EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY first_block_no_preds unit.cu_context.ctx_functions ==>
+  !fn i l. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) /\
+           MEM (Label l) (inst_value_operands i) ==>
+           l = "code_end" \/ ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l
+Proof
+  strip_tac >>
+  qabbrev_tac `P = \l:string. l = "code_end" \/
+     ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l` >>
+  `!fn. MEM fn unit.cu_context.ctx_functions ==> label_reads_ok P fn /\
+       !l. MEM l (fn_labels fn) ==> ~P l` by
+    (fs[Abbr `P`, unit_data_refs_ok_def, unit_label_namespace_def, MEM_MAP, MEM_FLAT] >>
+     metis_tac[]) >>
+  qpat_x_assum `cfg_norm_stage_step _ _ _` mp_tac >>
+  simp[cfg_norm_stage_step_def, EVERY_EL] >> strip_tac >>
+  `!n. n < LENGTH ctx.ctx_functions ==> label_reads_ok P (EL n ctx.ctx_functions)`
+    suffices_by
+      (disch_then (fn th => rpt gen_tac >> strip_tac >>
+       `?n. n < LENGTH ctx.ctx_functions /\ fn = EL n ctx.ctx_functions` by metis_tac[MEM_EL] >>
+       mp_tac (Q.SPEC `n` th) >> simp[] >>
+       disch_then (qspecl_then [`i`,`l`] mp_tac) >> gvs[Abbr `P`])) >>
+  rpt strip_tac >>
+  qpat_x_assum `!i. i < LENGTH unit.cu_context.ctx_functions ==> ?s s'. _`
+    (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
+  `label_reads_supply P s (EL n unit.cu_context.ctx_functions)` by
+    (simp[supply_norm_inv_def, EL_MEM] >> fs[EVERY_EL] >>
+     rpt strip_tac >> fs[Abbr `P`] >> gvs[] >> metis_tac[EL_MEM]) >>
+  fs[cfg_norm_function_supply_def] >>
+  `wf_function (EL n unit.cu_context.ctx_functions)` by fs[EVERY_EL] >>
+  drule_all cfg_norm_iter_supply_steps >> strip_tac >>
+  `label_reads_supply P s' (EL n ctx.ctx_functions)` by
+    (irule cfg_norm_split_steps_label_reads >>
+     qexistsl [`EL n unit.cu_context.ctx_functions`,`s`] >>
+     ASM_REWRITE_TAC[] >> simp[]) >>
+  qpat_x_assum `label_reads_ok P (EL n ctx.ctx_functions)`
+    (qspecl_then [`i`,`l`] mp_tac) >> simp[]
 QED
