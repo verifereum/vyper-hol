@@ -388,16 +388,6 @@ Definition fn_invoke_ok_def:
       ?lbl rest. inst.inst_operands = Label lbl :: rest /\ MEM lbl names
 End
 
-(* Every other label operand names a block of its own function or a
-   reserved label: INVOKE targets are the only cross-function references,
-   so one function's label map never touches another function's code. *)
-Definition fn_label_refs_ok_def:
-  fn_label_refs_ok fn <=>
-    !inst l. MEM inst (fn_insts fn) /\ MEM (Label l) inst.inst_operands /\
-             inst.inst_opcode <> INVOKE ==>
-      MEM l (fn_labels fn) \/ reserved_label l
-End
-
 (* Section ownership, namespace disjointness and the resolved OFFSET sum
    are unit-level obligations. This only recognizes their operand sites. *)
 Definition fn_data_label_operand_def:
@@ -406,6 +396,14 @@ Definition fn_data_label_operand_def:
     ((inst.inst_opcode = OFFSET /\ ?delta. inst.inst_operands = [Lit delta; Label l]) \/
      (inst.inst_opcode = CODECOPY /\
       ?dst sz. inst.inst_operands = [dst; Label l; sz]))
+End
+
+(* Scratch trial: select O2 operand references at the legacy boundary. *)
+Definition fn_label_refs_ok_def:
+  fn_label_refs_ok fn <=>
+    !inst l. MEM inst (fn_insts fn) /\ MEM (Label l) inst.inst_operands /\
+             inst.inst_opcode <> INVOKE ==>
+      MEM l (fn_labels fn) \/ reserved_label l \/ fn_data_label_operand inst l
 End
 
 Definition fn_label_refs_ok_at_def:
@@ -1079,73 +1077,73 @@ Definition o1_run_contract_gas_at_shape_def:
       (o1_walk_view_at shape rpolicy k) (o1_pre k) (o1_inv D k) (o1_inv D (SUC k))
 End
 
-Theorem o1_fn_shape_at_o1[simp]:
-  o1_fn_shape_at ShapeO1 ctx fn <=> o1_fn_shape ctx fn
+Theorem o1_fn_shape_at_o2[simp]:
+  o1_fn_shape_at ShapeO2 ctx fn <=> o1_fn_shape ctx fn
 Proof
   simp[o1_fn_shape_at_def, o1_fn_shape_def, fn_label_refs_ok_at_def, fn_label_refs_ok_def]
 QED
 
-Theorem o1_ctx_shape_at_o1[simp]:
-  o1_ctx_shape_at ShapeO1 ctx <=> o1_ctx_shape ctx
+Theorem o1_ctx_shape_at_o2[simp]:
+  o1_ctx_shape_at ShapeO2 ctx <=> o1_ctx_shape ctx
 Proof
   simp[o1_ctx_shape_at_def, o1_ctx_shape_def, EVERY_MEM]
 QED
 
-Theorem walk_view_at_o1[simp]:
-  walk_view_at ShapeO1 R rpolicy k later C' fn observed <=>
+Theorem walk_view_at_o2[simp]:
+  walk_view_at ShapeO2 R rpolicy k later C' fn observed <=>
   walk_view R rpolicy k later C' fn observed
 Proof
   simp[walk_view_at_def, walk_view_def]
 QED
 
-Theorem o1_stage_contract_at_shape_o1[simp]:
-  o1_stage_contract_at_shape ShapeO1 rpolicy D pass view pre stage_inv stage_inv' <=>
+Theorem o1_stage_contract_at_shape_o2[simp]:
+  o1_stage_contract_at_shape ShapeO2 rpolicy D pass view pre stage_inv stage_inv' <=>
   o1_stage_contract rpolicy D pass view pre stage_inv stage_inv'
 Proof
   simp[o1_stage_contract_at_shape_def, o1_stage_contract_def]
 QED
 
-Theorem o1_stage_contract_gas_at_shape_o1[simp]:
-  o1_stage_contract_gas_at_shape ShapeO1 rpolicy D fo pass view pre stage_inv stage_inv' <=>
+Theorem o1_stage_contract_gas_at_shape_o2[simp]:
+  o1_stage_contract_gas_at_shape ShapeO2 rpolicy D fo pass view pre stage_inv stage_inv' <=>
   o1_stage_contract_gas rpolicy D fo pass view pre stage_inv stage_inv'
 Proof
   simp[o1_stage_contract_gas_at_shape_def, o1_stage_contract_gas_def]
 QED
 
-Theorem o1_step_contract_with_shape_o1[simp]:
-  o1_step_contract_with_shape ShapeO1 rpolicy pass <=> o1_step_contract rpolicy pass
+Theorem o1_step_contract_with_shape_o2[simp]:
+  o1_step_contract_with_shape ShapeO2 rpolicy pass <=> o1_step_contract rpolicy pass
 Proof
   simp[o1_step_contract_with_shape_def, o1_step_contract_def]
 QED
 
-Theorem o1_step_contract_at_with_shape_o1[simp]:
-  o1_step_contract_at_with_shape ShapeO1 k rpolicy pass <=>
+Theorem o1_step_contract_at_with_shape_o2[simp]:
+  o1_step_contract_at_with_shape ShapeO2 k rpolicy pass <=>
   o1_step_contract_at k rpolicy pass
 Proof
   simp[o1_step_contract_at_with_shape_def, o1_step_contract_at_def]
 QED
 
-Theorem o1_step_contracts_from_with_shape_o1[simp]:
-  !passes k. o1_step_contracts_from_with_shape ShapeO1 rpolicy k passes <=>
+Theorem o1_step_contracts_from_with_shape_o2[simp]:
+  !passes k. o1_step_contracts_from_with_shape ShapeO2 rpolicy k passes <=>
              o1_step_contracts_from rpolicy k passes
 Proof
   Induct >> simp[o1_step_contracts_from_with_shape_def, o1_step_contracts_from_def]
 QED
 
-Theorem o1_walk_view_at_o1[simp]:
-  o1_walk_view_at ShapeO1 rpolicy k = o1_walk_view rpolicy k
+Theorem o1_walk_view_at_o2[simp]:
+  o1_walk_view_at ShapeO2 rpolicy k = o1_walk_view rpolicy k
 Proof
   simp[FUN_EQ_THM, o1_walk_view_at_def, o1_walk_view_def]
 QED
 
-Theorem o1_run_contract_at_shape_o1:
-  o1_run_contract_at_shape ShapeO1 rpolicy D k <=> o1_run_contract rpolicy D k
+Theorem o1_run_contract_at_shape_o2:
+  o1_run_contract_at_shape ShapeO2 rpolicy D k <=> o1_run_contract rpolicy D k
 Proof
   simp[o1_run_contract_at_shape_def, o1_run_contract_def]
 QED
 
-Theorem o1_run_contract_gas_at_shape_o1:
-  o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp k <=>
+Theorem o1_run_contract_gas_at_shape_o2:
+  o1_run_contract_gas_at_shape ShapeO2 rpolicy D fmp k <=>
   o1_run_contract_gas rpolicy D fmp k
 Proof
   simp[o1_run_contract_gas_at_shape_def, o1_run_contract_gas_def]

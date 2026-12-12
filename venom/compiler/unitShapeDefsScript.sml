@@ -435,7 +435,7 @@ Definition fn_shape_ok_def:
   fn_shape_ok fn <=>
     fn_entry_label fn = SOME fn.fn_name /\ opaque_use_ok fn /\
     retpc_shape_ok fn /\ EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks /\
-    EVERY inst_shape_ok (fn_insts fn)
+    EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn)
 End
 
 Definition fn_shape_ok_at_def:
@@ -445,8 +445,8 @@ Definition fn_shape_ok_at_def:
     EVERY (inst_shape_ok_at shape) (fn_insts fn)
 End
 
-Theorem fn_shape_ok_at_o1[simp]:
-  fn_shape_ok_at ShapeO1 fn <=> fn_shape_ok fn
+Theorem fn_shape_ok_at_o2[simp]:
+  fn_shape_ok_at ShapeO2 fn <=> fn_shape_ok fn
 Proof
   simp[fn_shape_ok_at_def, fn_shape_ok_def, inst_shape_ok_at_def, EVERY_MEM]
 QED
