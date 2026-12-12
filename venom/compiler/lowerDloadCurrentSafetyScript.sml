@@ -37,7 +37,11 @@ Proof
     (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
-  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok_nonwindow] >>
   drule ld_sync_active >> simp[] >> strip_tac >>
   `!v. MEM (Var v) inst.inst_operands ==>
      MEM v (fn_ir_vars fn) /\ v NOTIN fn_pv P fn` by
@@ -340,8 +344,12 @@ Resume ld_sync_dloadbytes_prefix_raw[copy]:
   Cases_on `eval_operand len t0` >> simp[] >>
   rename1 `eval_operand dest t0 = SOME dw'` >>
   rename1 `eval_operand len t0 = SOME nw` >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `fn_ptr_ok P fn /\ s.vs_labels = t0.vs_labels /\ taint_ok fn tn inst s` by
-    metis_tac[ld_sync_ptr_ok, ld_sync_labels, ld_sync_taint_ok] >>
+    metis_tac[ld_sync_ptr_ok, ld_sync_labels, ld_sync_taint_ok_nonwindow] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `?dw. eval_operand dest s = SOME dw /\ eval_operand off s = SOME ow /\
         eval_operand len s = SOME nw` by
