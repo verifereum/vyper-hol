@@ -6863,54 +6863,6 @@ Proof
   drule dftGasInvMemoryObservationTheory.inv_memory_observation_nonpseudo >> simp[]
 QED
 
-Theorem focus_native_cut_memory_transfer[local]:
-  o1_ctx_shape C7 /\ MEM sf C7.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf /\
-  raw_reachable v C7 sf i u /\ active_inst tf i s /\
-  lookup_block label sf.fn_blocks = SOME bb /\ MEM i bb.bb_instructions /\
-  lookup_block label tf.fn_blocks = SOME bt /\ MEM i bt.bb_instructions /\
-  ~in_revert_forward tf s /\
-  (!op. MEM op i.inst_operands ==> eval_operand op u = eval_operand op s) /\
-  (decode_read_at sf i u ==> decode_read_at tf i s) /\
-  u.vs_initial_fmp = s.vs_initial_fmp /\ lowered_mem_fact eom C7 sf i u ==>
-  lowered_mem_fact eom C8 tf i s
-Proof
-  disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
-  drule contextRawReachableTheory.raw_reachable_active >>
-  strip_tac >>
-  `o1_fn_shape C7 sf` by
-    (qpat_assum `o1_ctx_shape C7` (mp_tac o REWRITE_RULE [o1_ctx_shape_def, EVERY_MEM]) >>
-     metis_tac[]) >>
-  `i.inst_opcode <> DRET` by
-    (qpat_assum `o1_fn_shape C7 sf`
-       (mp_tac o REWRITE_RULE [o1_fn_shape_def, dretDesugarDefsTheory.no_dret_def, EVERY_MEM]) >>
-     `MEM bb sf.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
-     `MEM i (fn_insts sf)` by
-       (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >> metis_tac[]) >>
-  `wf_function sf /\ wf_function tf` by
-    (qpat_assum `o1_fn_shape C7 sf`
-       (strip_assume_tac o REWRITE_RULE [o1_fn_shape_def, fn_shape_ok_def]) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qpat_assum `tf = dft_fn sf` SUBST1_TAC >>
-     irule dftLiftingTheory.dft_fn_wf_function >> asm_rewrite_tac[]) >>
-  `u.vs_current_bb = s.vs_current_bb` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-      [`active_inst sf i u`, `active_inst tf i s`,
-       `lookup_block label sf.fn_blocks = SOME bb`, `lookup_block label tf.fn_blocks = SOME bt`,
-       `MEM i bb.bb_instructions`, `MEM i bt.bb_instructions`,
-       `wf_function sf`, `wf_function tf`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
-     metis_tac[dft_packet_active_block, simplifyCfgDefsTheory.lookup_block_member_label]) >>
-  `~in_revert_forward sf u` by
-    (strip_tac >>
-     qpat_x_assum `tf = dft_fn sf` SUBST_ALL_TAC >>
-     drule_all dftGasInvForwardActiveTheory.inv_forward_active >>
-     simp[]) >>
-  `inst_mem_ranges i u = inst_mem_ranges i s` by
-    metis_tac[dftGasInvMemoryRangesTheory.inv_non_dret_ranges_cong] >>
-  qpat_x_assum `lowered_mem_fact eom C7 sf i u` mp_tac >>
-  simp[lowered_mem_fact_def, lowered_mem_ok_def] >> metis_tac[]
-QED
-
 
 Theorem focus_cfg_codecopy_cursor[local]:
   !C rounds cells. cfg_norm_cursors C rounds cells ==>
@@ -8392,7 +8344,6 @@ Resume focus_stopped_filling_replay_for[memory]:
   suspend "memory_before_visit"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume focus_stopped_filling_replay_for[memory_at_visit]:
   `generate_context_plan (stage 9) = SOME cpl` by
     (qpat_assum `stage 9 = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
@@ -8424,24 +8375,29 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
     (drule ctxLookupAgreeTheory.raw_reachable_initial_fmp >> simp[]) >>
   `cpl.cp_initial_fmp <= w2n s8.vs_initial_fmp` by
     (drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >> simp[]) >>
-  qpat_assum `cfg_norm_joint_cursors (stage 8) (stage 9) _ _ _`
-    (fn cursor => mp_tac (PART_MATCH (fst o dest_conj o lhand)
-      gasFocusCfgNormSpillRangesTheory.focus_cfg_norm_pre_edge_ranges (concl cursor))) >>
-  impl_tac
-  >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-      conj_tac >- suspend "native_memory_fact" >>
-      first_assum ACCEPT_TAC) >>
-  disch_then (fn th =>
-    qpat_assum `~source_memory_reads_disjoint _ _ _ \/
-               ~context_source_memory_writes_disjoint _ _ _`
-      (CONTR_TAC o REWRITE_RULE (CONJUNCTS th)))
-QED
-*)
-Resume focus_stopped_filling_replay_for[memory_at_visit]:
-  cheat
-QED
-
-Resume focus_stopped_filling_replay_for[native_memory_fact]:
+  `inst_mem_ranges inst9 s9 <> []` by
+    (qpat_assum `~source_memory_reads_disjoint _ _ _ \/ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `source_memory_read_ranges inst9 s9` >>
+     Cases_on `source_memory_write_ranges inst9 s9` >>
+     simp[inst_mem_ranges_def, contextCodegenRelTheory.source_memory_reads_disjoint_def,
+         contextCodegenRelTheory.context_source_memory_writes_disjoint_def]) >>
+  `inst_mem_ranges inst9 s9 = inst_mem_ranges inst8 s8 /\
+    ~in_revert_forward fn8 s8` by
+    (qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` mp_tac >>
+     qpat_assum `inst_mem_ranges inst9 s9 <> []` mp_tac >>
+     qpat_assum `~in_revert_forward fn9 s9` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     Cases_on `current` >> simp[cfg_norm_joint_cursors_def] >>
+     ntac 2 disch_tac >>
+     disch_then (map_every assume_tac o CONJUNCTS) >>
+     qpat_assum `EVERY _ schedules` (fn all =>
+       qpat_assum `MEM (fn8,fn9,_) schedules`
+         (strip_assume_tac o SIMP_RULE (srw_ss()) [] o
+          MATCH_MP (REWRITE_RULE [EVERY_MEM] all))) >>
+     qpat_x_assum `?pending. HD _ = _` strip_assume_tac >>
+     drule_all_then strip_assume_tac o1ContractCfgNormCursorProjectionTheory.cfg_norm_cursors_projection >>
+     gvs[mem_corr_def]) >>
   `inv_memory_observation inst8.inst_opcode` by
     (CCONTR_TAC >>
      drule_all dftGasInvCrossingProbeTheory.inv_memory_observation_covers_ranges >>
@@ -8498,11 +8454,196 @@ Resume focus_stopped_filling_replay_for[native_memory_fact]:
        EL q xs = inst8 ==> _` mp_tac >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      DISCH_THEN ACCEPT_TAC) >>
-  MATCH_MP_TAC (Q.INST [`C7` |-> `stage 7`, `sf` |-> `sf`,
-    `v` |-> `vs0 with vs_gas_readings := raw ++ [0w]`, `u` |-> `u7`,
-    `bb` |-> `bb`, `bt` |-> `bt`, `label` |-> `bb.bb_label`]
-    focus_native_cut_memory_transfer) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  Cases_on `decode_read_at sf inst8 u7`
+  >- suspend "memory_at_decode_read" >>
+  `~in_revert_forward sf u7` by
+    (`active_inst sf inst8 u7` by
+       (drule contextRawReachableTheory.raw_reachable_active >> simp[]) >>
+     `o1_fn_shape (stage 7) sf` by
+       (qpat_assum `o1_ctx_shape (stage 7)`
+          (mp_tac o cj 3 o REWRITE_RULE [o1_ctx_shape_def, EVERY_MEM]) >>
+        disch_then irule >> first_assum ACCEPT_TAC) >>
+     `wf_function sf /\ wf_function fn8` by
+       (qpat_assum `o1_fn_shape (stage 7) sf`
+          (strip_assume_tac o REWRITE_RULE [o1_fn_shape_def, fn_shape_ok_def]) >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        qpat_assum `fn8 = dft_fn sf` SUBST1_TAC >>
+        irule dftLiftingTheory.dft_fn_wf_function >> asm_rewrite_tac[]) >>
+     `u7.vs_current_bb = s8.vs_current_bb` by
+       (map_every (fn pat => qpat_assum pat mp_tac)
+         [`active_inst sf inst8 u7`, `active_inst fn8 inst8 s8`,
+          `lookup_block bb.bb_label sf.fn_blocks = SOME bb`,
+          `lookup_block bb.bb_label fn8.fn_blocks = SOME bt`,
+          `MEM inst8 bb.bb_instructions`, `MEM inst8 bt.bb_instructions`,
+          `wf_function sf`, `wf_function fn8`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
+        metis_tac[dft_packet_active_block, simplifyCfgDefsTheory.lookup_block_member_label]) >>
+     strip_tac >>
+     qpat_assum `fn8 = dft_fn sf` SUBST_ALL_TAC >>
+     drule_all dftGasInvForwardActiveTheory.inv_forward_active >> simp[]) >>
+  `inst8.inst_opcode <> DRET` by
+    (`MEM bb sf.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+     `MEM inst8 (fn_insts sf)` by
+       (simp[fn_insts_def, fn_insts_blocks_MEM] >>
+        qexists_tac `bb` >> asm_rewrite_tac[]) >>
+     qpat_assum `o1_ctx_shape (stage 7)`
+       (mp_tac o cj 3 o REWRITE_RULE [o1_ctx_shape_def, EVERY_MEM]) >>
+     disch_then (drule_then (mp_tac o cj 8 o REWRITE_RULE [o1_fn_shape_def])) >>
+     simp[dretDesugarDefsTheory.no_dret_def] >>
+     disch_then (qspec_then `inst8` mp_tac) >> simp[]) >>
+  `inst_mem_ranges inst8 u7 = inst_mem_ranges inst8 s8` by
+    (irule dftGasInvMemoryRangesTheory.inv_non_dret_ranges_cong >> simp[]) >>
+  `EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                      cpl.cp_initial_fmp <= off) (inst_mem_ranges inst9 s9)` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`lowered_mem_fact _ _ _ _ _`, `~in_revert_forward sf u7`, `~decode_read_at sf inst8 u7`,
+        `cpl.cp_initial_fmp <= w2n s8.vs_initial_fmp`, `u7.vs_initial_fmp = s8.vs_initial_fmp`,
+        `inst_mem_ranges inst8 u7 = inst_mem_ranges inst8 s8`,
+        `inst_mem_ranges inst9 s9 = inst_mem_ranges inst8 s8`] >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[lowered_mem_fact_def, lowered_mem_ok_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
+     rpt strip_tac >> first_x_assum drule >> decide_tac) >>
+  drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >> strip_tac >>
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`~source_memory_reads_disjoint cpl inst9 s9 \/ _`,
+     `EVERY _ (inst_mem_ranges inst9 s9)`, `!r. MEM r cpl.cp_regions ==> _`] >>
+  POP_ASSUM_LIST (K all_tac) >>
+  simp[inst_mem_ranges_def, EVERY_MEM, pairTheory.FORALL_PROD,
+       contextCodegenRelTheory.source_memory_reads_disjoint_def,
+       contextCodegenRelTheory.context_source_memory_writes_disjoint_def] >>
+  rpt strip_tac >>
+  rename1 `MEM (off,len) _` >>
+  rename1 `MEM region cpl.cp_regions` >>
+  Q.SUBGOAL_THEN `F` CONTR_TAC >>
+  qpat_assum `!a b. MEM (a,b) _ \/ MEM (a,b) _ ==> _`
+    (qspecl_then [`off`, `len`] mp_tac) >>
+  qpat_assum `!r. MEM r cpl.cp_regions ==> _` (qspec_then `region` mp_tac) >>
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`len <> 0`, `~(off + len <= region.sr_spill_base)`,
+     `~(region.sr_spill_end <= off)`, `~(region.sr_spill_end <= region.sr_spill_base)`] >>
+  qpat_assum `MEM region cpl.cp_regions` (fn region_member =>
+    qpat_assum `MEM (off,len) _` (fn range_member =>
+      simp_tac (srw_ss()) [region_member, range_member])) >>
+  decide_tac
+QED
+
+Resume focus_stopped_filling_replay_for[memory_at_decode_read]:
+  `decode_read_at sf inst8 u7 ==> decode_read_at fn8 inst8 s8` by
+    (Q.SUBGOAL_THEN `?be hbe. body_entry = SOME (be,hbe)`
+       (qx_choosel_then [`be`,`hbe`] ASSUME_TAC)
+     >- (qpat_assum `IS_SOME body_entry` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >>
+         Cases_on `body_entry` >> simp[] >> PairCases_on `x` >> simp[]) >>
+     `FLOOKUP acts p = SOME (sf,fn8,inc,entry,order,NONE,NONE) /\
+      FLOOKUP blocks (p,d) =
+        SOME (bb,bt,ps,xs,ys,rho',in_state,h0,SOME (be,hbe),count',OK s8,F,NONE) /\
+      s8.vs_inst_idx = LENGTH ps + count'` by
+       (qhdtm_x_assum `dft_focus_packet_rel`
+          (strip_assume_tac o REWRITE_RULE [dft_focus_packet_rel_def]) >>
+        map_every (fn pat => qpat_x_assum pat mp_tac)
+          [`JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8 = _`,
+           `FLOOKUP acts p = SOME (sf,fn8,inc,entry,order,res,nrest)`,
+           `FLOOKUP acts p = SOME (_,_,_,_,_,NONE,NONE)`,
+           `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,rho',in_state,h0,_,count',front,closed,brest)`,
+           `FLOOKUP blocks (p,d) = SOME (_,_,_,_,_,_,_,_,_,_,OK _,F,NONE)`,
+           `case _ of NONE => _ | SOME _ => _`,
+           `body_entry = SOME (be,hbe)`] >>
+        POP_ASSUM_LIST (K all_tac) >> rpt disch_tac >> gvs[]) >>
+     `q = EL count' rho' /\ q < LENGTH xs /\
+      z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs` by
+       (qpat_assum `(IS_SOME body_entry /\ _) \/ (body_entry = NONE /\ _)` mp_tac >>
+        qpat_assum `s8.vs_inst_idx = LENGTH ps + count'` SUBST1_TAC >>
+        simp[]) >>
+     qabbrev_tac `gs = TAKE (LENGTH Mcut) raw` >>
+     qabbrev_tac `tail = DROP (LENGTH Mcut) raw ++ [0w]` >>
+     `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs` by
+       (qpat_assum `LIST_REL _ raw_slots raw` (mp_tac o MATCH_MP LIST_REL_TAKE) >>
+        disch_then (qspec_then `LENGTH Mcut` mp_tac) >>
+        qpat_assum `raw_slots = Mcut ++ mr`
+          (fn th => pure_rewrite_tac[th,TAKE_LENGTH_APPEND]) >>
+        simp[NoAsms, Abbr `gs`]) >>
+     `gs ++ tail = raw ++ [0w]` by simp[Abbr `gs`, Abbr `tail`,GSYM APPEND_ASSOC,TAKE_DROP] >>
+     `rooted_eval (MAX N fr) (stage 7) levels (root_entry with vs_gas_readings := gs ++ tail) =
+         (Ecut,OK u7)` by
+       (qpat_assum `gs ++ tail = raw ++ [0w]` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+     qspecl_then [`N`,`(stage:num -> venom_context) 7`,`(stage:num -> venom_context) 8`,
+       `root_sf`,`root_tf`,`root_entry`,`j`,`obs`,`acts`,`blocks`,`calls`,`ms_tab`,`es_tab`,
+       `ks_tab`,`rooted_eval`,`p`,`d`,`stk8`,`PG8`,`G8`,`tn8`,`fn8`,`inst8`,`s8`,
+       `oms8`,`om8`,`hs8`,`hist8`,`raw_slots`,`sites`,`unused`,`sf`,`inc`,`entry`,
+       `order`,`bb`,`bt`,`ps`,`xs`,`ys`,`rho'`,`in_state`,`h0`,`be`,`hbe`,`count'`,
+       `q`,`z`,`cuts`,`levels`,`Mcut`,`MAX N fr`,`gs`,`tail`,`Ecut`,`u7`]
+       mp_tac dftPacketCurrentCutDecodeTheory.dft_packet_rooted_current_cut_decode_read >>
+     impl_tac >-
+       (ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >>
+        conj_tac >-
+          (qpat_assum `!i ai ds ei qi zi. _` mp_tac >>
+           pure_rewrite_tac [pairTheory.pair_CASE_def] >> simp_tac bool_ss []) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  `decode_read_at fn8 inst8 s8` by metis_tac[] >>
+  mp_tac (Q.INST [`C` |-> `stage 8`, `fn` |-> `fn8`, `s` |-> `s8`,
+    `inst` |-> `inst8`, `root_fn` |-> `root_tf`, `lbl` |-> `lbl7`]
+    focus_decode_read_recordings) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  qabbrev_tac `R = root_entry with vs_gas_readings := raw ++ [0w]` >>
+  `!k w. dftGasFromListUnion$recorded (stage 7)
+       (vs0 with vs_gas_readings := raw ++ [0w]) k w <=>
+     MEM (k,w) (trace_gas before)` by
+    (mp_tac (Q.INST [`C` |-> `stage 7`, `fn` |-> `sf`, `s` |-> `u7`,
+       `inst` |-> `inst8`, `root_fn` |-> `root_sf`, `lbl` |-> `lbl7`,
+       `N` |-> `MAX N fr`, `j` |-> `LENGTH (before:list_visit list)`,
+       `root_entry` |-> `R`, `obs` |-> `trace_gas before`,
+       `vs0` |-> `vs0 with vs_gas_readings := raw ++ [0w]`]
+       focus_decode_read_recordings) >>
+     impl_tac >-
+       (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+        qpat_assum `src_inst = inst8` (fn eq =>
+          qpat_assum `trace_blocks [] 0 (MAX N fr) _ _ _ = _`
+            (ASSUME_TAC o PURE_REWRITE_RULE [eq])) >>
+        conj_tac
+        >- (qpat_assum `root_entry = vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl7; vs_inst_idx := 0|>` (fn th =>
+              simp[NoAsms, Abbr `R`, th])) >>
+        qpat_assum `trace_blocks [] 0 (MAX N fr) _ _ _ =
+          before ++ [((p,d,inst8.inst_id),sf,inst8,u7)] ++ after`
+          (fn th => pure_rewrite_tac[th, GSYM APPEND_ASSOC]) >>
+        simp[NoAsms, LENGTH_APPEND, EL_LENGTH_APPEND] >>
+        conj_tac >- (AP_TERM_TAC >> pure_rewrite_tac[GSYM APPEND_ASSOC, TAKE_LENGTH_APPEND] >> REFL_TAC) >>
+        first_assum ACCEPT_TAC) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  disj1_tac >>
+  irule focus_stopped_shared_recording_replay >>
+  (reverse conj_tac
+   >- (asm_rewrite_tac[] >> qexistsl [`root_sf`, `lbl7`, `nm`] >>
+       asm_rewrite_tac[])) >>
+  rpt gen_tac >> strip_tac >>
+  `MEM (k,w7) (trace_gas before) /\ MEM (k,w8) obs` by
+    (rpt conj_tac >> first_x_assum (irule o iffLR o SPEC_ALL) >>
+     first_assum ACCEPT_TAC) >>
+  `trace_gas before = ZIP (Kcut,TAKE (LENGTH Kcut) raw)` by
+    (qpat_assum `LENGTH Mcut = LENGTH Kcut` (fn th =>
+       qpat_assum `trace_gas before = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+  `MEM k Kcut` by
+    (qpat_assum `MEM (k,w7) (trace_gas before)` mp_tac >>
+     qpat_assum `trace_gas before = ZIP _` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp[MEM_ZIP, MEM_EL] >> metis_tac[]) >>
+  `MEM k (MAP FST obs)` by
+    (simp[NoAsms, MEM_MAP] >> qexists_tac `(k,w8)` >>
+     simp[NoAsms] >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`,
+     `fuel` |-> `MAX N fr`, `lbl` |-> `lbl7`,
+     `after` |-> `((p,d,src_inst.inst_id),sf,src_inst,u7)::after`,
+     `q8` |-> `JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8`]
+     focus_stopped_cut_observed_agreement) >>
+  impl_tac
+  >- (rpt conj_tac >>
+      (first_assum ACCEPT_TAC ORELSE simp[NoAsms, Abbr `Kroot`]) >>
+      qpat_assum `trace_blocks [] 0 (MAX N fr) _ _ R =
+        before ++ [((p,d,src_inst.inst_id),sf,src_inst,u7)] ++ after` mp_tac >>
+      simp[NoAsms, Abbr `R`, APPEND_ASSOC]) >>
+  disch_then (qspecl_then [`k`,`w7`,`w8`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  DISCH_THEN ACCEPT_TAC
 QED
 
 Resume focus_stopped_filling_replay_for[step_error]:
