@@ -308,20 +308,6 @@ Proof
   simp[]
 QED
 
-Triviality ld_decode_relocated_tail:
-  execution_equiv (COMPL (set (fn_ir_vars fn))) s t /\
-  (!i x. i < LENGTH ins /\ MEM (Var x) (EL i ins).inst_operands ==>
-         MEM x (fn_ir_vars fn)) /\
-  pure_decode_run (TAKE n (DROP k ins)) s ==>
-  pure_decode_run (TAKE n (DROP k ins)) t
-Proof
-  strip_tac >> irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
-  qexistsl_tac [`COMPL (set (fn_ir_vars fn))`, `s`] >>
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  `MEM inst ins` by metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP] >>
-  metis_tac[MEM_EL]
-QED
-
 Theorem ld_joint_decode_abort_prefix:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
@@ -351,50 +337,8 @@ Proof
   drule_all o1LowerDloadUnchangedFetchTheory.ld_joint_unchanged_fetch >> strip_tac >> gvs[] >>
   `execution_equiv (COMPL (set (fn_ir_vars fn))) (probe with vs_inst_idx := s.vs_inst_idx) t` by
     fs[stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def] >>
-  qpat_x_assum `decode_abort_prefix_at bb (probe with vs_inst_idx := _)` mp_tac >>
-  simp_tac bool_ss [decodeAbortDefsTheory.decode_abort_prefix_at_def,
-                    venomStateTheory.venom_state_accfupds, combinTheory.K_THM] >>
-  `t.vs_inst_idx < LENGTH bb'.bb_instructions /\
-   EL s.vs_inst_idx bb.bb_instructions = inst /\
-   EL t.vs_inst_idx bb'.bb_instructions = inst` by fs[get_instruction_def] >>
-  asm_rewrite_tac[] >>
-  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` >> asm_rewrite_tac[] >> strip_tac
-  >- (qabbrev_tac `pos = \i. LENGTH (FST (lower_dload_insts_supply u (TAKE i bb.bb_instructions)))` >>
-      `pos s.vs_inst_idx = t.vs_inst_idx` by simp[Abbr `pos`] >>
-      mp_tac (Q.INST [`ins` |-> `bb.bb_instructions`, `xs` |-> `bb'.bb_instructions`,
-            `w` |-> `v`, `k` |-> `s.vs_inst_idx`, `m` |-> `m`]
-            lowerDloadSafetyLocationsTheory.ld_read_window_anchored_supply) >>
-      impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
-      disch_then (qspec_then `pos` mp_tac) >>
-      impl_tac >- simp[Abbr `pos`] >>
-      asm_rewrite_tac[] >> strip_tac >>
-      `?post. step_inst_base inst t = OK post /\
-        execution_equiv (COMPL (set (fn_ir_vars fn))) s' post` by
-        (mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `probe with vs_inst_idx := s.vs_inst_idx`,
-            `t` |-> `t`, `s'` |-> `s'`, `mask` |-> `COMPL (set (fn_ir_vars fn))`]
-            readWindowTransportTheory.read_window_step_execution_equiv) >>
-         impl_tac >- (simp[] >> fs[] >> metis_tac[]) >> simp[]) >>
-      qexistsl_tac [`pos m`, `post`, `out`] >>
-      `pos m - t.vs_inst_idx = m - s.vs_inst_idx` by decide_tac >>
-      simp[] >>
-      qpat_assum `TAKE _ (DROP _ bb'.bb_instructions) = _` (fn th => once_rewrite_tac [th]) >>
-      gen_tac >> irule ld_decode_relocated_tail >>
-      qexistsl_tac [`fn`, `update_var out v' s' with vs_inst_idx := SUC s.vs_inst_idx`] >>
-      simp[] >>
-      `execution_equiv (COMPL (set (fn_ir_vars fn))) (update_var out v' s') (update_var out v' post)` by
-        metis_tac[stateEquivProofsTheory.update_var_execution_preserves] >>
-      fs[stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def] >>
-      rpt strip_tac >>
-      qpat_assum `!i x. i < LENGTH bb.bb_instructions /\ _ ==> _`
-        (qspecl_then [`i`,`x`] mp_tac) >> simp[]) >>
-  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t` by
-    (irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
-     qexistsl_tac [`COMPL (set (fn_ir_vars fn))`, `probe with vs_inst_idx := s.vs_inst_idx`] >>
-     simp[EVERY_MEM] >> rpt strip_tac >>
-     `MEM inst' bb.bb_instructions` by metis_tac[rich_listTheory.MEM_DROP_IMP] >>
-     metis_tac[MEM_EL]) >>
-  irule lowerDloadSafetyLocationsTheory.ld_pure_decode_suffix_supply >>
-  goal_assum (drule_at Any) >> metis_tac[]
+  irule lowerDloadSafetyLocationsTheory.ld_decode_abort_prefix_supply >>
+  simp[] >> metis_tac[]
 QED
 
 Triviality ld_pure_decode_events_nil:
@@ -668,6 +612,10 @@ Resume ld_runner_exec_clause_events_fuel[ok]:
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
        (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
      gvs[get_instruction_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
+      (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
   qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
   disch_then (drule_all_then strip_assume_tac) >>
   `tnext.vs_current_bb = t.vs_current_bb` by
@@ -763,6 +711,12 @@ Resume ld_runner_exec_clause_events_fuel[call_ok]:
     (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
      strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[o1_fn_shape_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG Gr tnr fn next (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `ld_joint_boundary vs C C' lo D stk PG Gr tnr fn next _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP ld_joint_source) >>
+     disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+     drule_all o1LowerDloadRunnerBoundaryTheory.ld_runner_invoke_before_decode >> simp[]) >>
   `get_instruction bb (SUC s.vs_inst_idx) = SOME next` by
     (qpat_x_assum `active_inst fn next _` mp_tac >>
      simp[active_inst_def] >> strip_tac >>
@@ -841,6 +795,10 @@ val ld_exec_ok_tail_tac =
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
        (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
      gvs[get_instruction_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
+      (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
   qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
   disch_then (drule_all_then strip_assume_tac) >>
   `tnext.vs_current_bb = t.vs_current_bb` by
@@ -899,6 +857,12 @@ val ld_exec_call_ok_tac =
     (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
      strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[o1_fn_shape_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG Gr tnr fn next (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `ld_joint_boundary vs C C' lo D stk PG Gr tnr fn next _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP ld_joint_source) >>
+     disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+     drule_all o1LowerDloadRunnerBoundaryTheory.ld_runner_invoke_before_decode >> simp[]) >>
   `get_instruction bb (SUC s.vs_inst_idx) = SOME next` by
     (qpat_x_assum `active_inst fn next _` mp_tac >>
      simp[active_inst_def] >> strip_tac >>
@@ -970,6 +934,7 @@ Proof
    ptr_discipline lo C vs /\ taint_within D C vs /\ fmp_free_ctx C` by
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      metis_tac[ptr_discipline_upto_all, taint_within_upto_all]) >>
+  Cases_on `decode_stop G tn fn s` >- suspend "decode_abort" >>
   Cases_on `i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s`
   >- suspend "forward" >>
   Cases_on `step_inst fuel C i s`
@@ -979,6 +944,19 @@ Proof
   >- suspend "ret"
   >> qpat_x_assum `terminates _` mp_tac >>
   simp[Once exec_block_def, terminates_def]
+QED
+
+Resume ld_runner_exec_clause_fuel_revert_payload_conditional[decode_abort]:
+  `mem_inv dload_headroom_ok C vs` by fs[o1_safe_upto_def] >>
+  drule_all ld_joint_decode_abort_prefix >> strip_tac >>
+  mp_tac (Q.INST [`owner` |-> `fn.fn_name`] (Q.INST [`C` |-> `C`]
+    ld_decode_abort_observations)) >> simp[] >>
+  disch_then (qx_choose_then `source_post` strip_assume_tac) >>
+  mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `C` |-> `C'`,
+                  `s` |-> `t`, `owner` |-> `fn'.fn_name`]
+    ld_decode_abort_observations) >> simp[] >>
+  disch_then (qx_choose_then `target_post` strip_assume_tac) >>
+  gvs[Abbr `RR`, dead_result_rel_def]
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[forward]:

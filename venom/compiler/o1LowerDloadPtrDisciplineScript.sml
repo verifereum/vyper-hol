@@ -71,3 +71,21 @@ Proof
   fs[ptr_discipline_upto_def, ptr_state_ok_def] >>
   metis_tac[]
 QED
+
+Theorem ld_frame_reachable_before_read:
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  mem_read_ops inst <> NONE ==>
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s
+Proof
+  strip_tac >>
+  drule decodeStopReachTheory.frame_reachable_until_decode >>
+  strip_tac >> simp[] >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    (fs[contextCodegenRelTheory.active_inst_def, venomInstTheory.get_instruction_def] >>
+     metis_tac[optionTheory.SOME_11]) >>
+  drule_all decodeStopReachTheory.decode_pure_window >>
+  fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+     decodeAbortDefsTheory.operand_only_opcode_def] >>
+  strip_tac >> gvs[memLocDefsTheory.mem_read_ops_def]
+QED
