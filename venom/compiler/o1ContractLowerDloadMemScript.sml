@@ -22,18 +22,10 @@ Proof
   strip_tac >>
   `s.vs_alloca_next < dimword (:256)` by
     (fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
-  drule_all ld_pure_decode_head >>
-  qpat_x_assum `s.vs_alloca_next < dimword (:256)` mp_tac >>
-  qpat_x_assum `w2n s.vs_initial_fmp <= w2n s.vs_fmp` mp_tac >>
-  POP_ASSUM_LIST (K ALL_TAC) >>
-  Cases_on `inst.inst_opcode` >>
-  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-       decodeAbortDefsTheory.operand_only_opcode_def, raw_mem_ok_def,
-       unitTransformDefsTheory.inst_mem_ok_in_fn_def,
-       unitTransformDefsTheory.inst_mem_below_frontiers_def,
-       unitTransformDefsTheory.dalloca_no_wrap_def,
-       contextCodegenRelTheory.source_memory_read_ranges_def,
-       codegenRelTheory.source_memory_write_ranges_def]
+  drule_all ld_pure_decode_head >> strip_tac >>
+  `inst_mem_below_frontiers inst s /\ dalloca_no_wrap inst s` by
+    metis_tac[ld_decode_pure_memory] >>
+  simp[raw_mem_ok_def, unitTransformDefsTheory.inst_mem_ok_in_fn_def]
 QED
 
 (* The output's reachable states keep raw memory safety. *)

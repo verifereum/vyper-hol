@@ -184,102 +184,41 @@ QED
 Finalise ld_sync_ordinary_raw_pointwise
 
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999867 tactic-timeout
+Theorem ld_decode_pure_memory:
+  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT ==>
+  inst_mem_below_frontiers inst s /\ dalloca_no_wrap inst s
 Proof
-  strip_tac >>
-  `fn_shape_ok fn` by
-    (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
-  `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
-  `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
-  `inst.inst_opcode <> DRET` by metis_tac[fn_ptr_ok_def] >>
-  `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
-  `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[ld_sync_access_ok, ld_sync_taint_ok] >>
-  `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_ambient_headroom] >>
-  `lo <= t.vs_alloca_next` by metis_tac[ld_sync_frontier_lower_bound] >>
-  `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
-    metis_tac[ld_sync_slots, ld_sync_maps] >>
-  `!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==> c+sz <= t.vs_alloca_next` by
-    (rpt strip_tac >> drule_all lowerDloadSafetyAllocBoundsTheory.ld_alloc_frontiers >>
-     drule ld_sync_active >> simp[]) >>
-  drule ld_sync_active >> simp[] >> strip_tac >>
-  drule ld_sync_ghosts >> simp[] >> strip_tac >>
-  `dalloca_no_wrap inst t /\ w2n t.vs_initial_fmp <= w2n t.vs_fmp` by
-    metis_tac[ld_sync_dalloca_no_wrap, ld_sync_target_fmp] >>
-  suspend "ranges"
+  Cases_on `inst.inst_opcode` >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def,
+       inst_mem_below_frontiers_def, dalloca_no_wrap_def,
+       source_memory_read_ranges_def, source_memory_write_ranges_def]
 QED
 
-Resume ld_sync_ordinary_raw[ranges]:
-  `!op y. MEM op inst.inst_operands /\ eval_operand op t = SOME y ==>
-     ?x. eval_operand op s = SOME x` by
-    (rpt strip_tac >>
-     `?x. eval_operand op f.lf_src = SOME x` suffices_by metis_tac[] >>
-     irule lowerDloadMemoryWritePointEffectTheory.ld_write_operand_defined >> metis_tac[]) >>
-  `!ops szop. (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-      ops.iao_max_size = SOME szop ==>
-      eval_operand szop s = eval_operand szop t` by
-    (rpt strip_tac >>
-     `eval_operand szop f.lf_src = eval_operand szop f.lf_tgt`
-       suffices_by metis_tac[] >>
-     irule ld_descriptor_size_equal >> metis_tac[]) >>
-  `inst_mem_below_frontiers inst t` suffices_by
-    simp[raw_mem_ok_def, inst_mem_ok_in_fn_def] >>
-  pure_rewrite_tac[inst_mem_below_frontiers_def, EVERY_MEM] >>
-  qx_gen_tac `r` >> PairCases_on `r` >> pure_rewrite_tac[UNCURRY] >>
-  disch_tac >>
-  `?getops ranges. ((getops = mem_read_ops /\ ranges = source_memory_read_ranges) \/
-                   (getops = mem_write_ops /\ ranges = source_memory_write_ranges)) /\
-      MEM (r0,r1) (ranges inst t)` by
-    (gvs[MEM_APPEND] >> metis_tac[]) >>
-  `?ops x y. getops inst = SOME ops /\ MEM ops.iao_ofst inst.inst_operands /\
-      eval_operand ops.iao_ofst s = SOME x /\
-      eval_operand ops.iao_ofst t = SOME y /\ r0 = w2n y /\
-      MEM (w2n x,r1) (ranges inst s)` by
-    (gvs[] >> drule_all ld_single_access_range_transport >>
-     (disch_then strip_assume_tac >> first_assum irule >>
-     asm_rewrite_tac[] >> rpt gen_tac >> strip_tac >>
-     first_x_assum irule >> asm_rewrite_tac[] >>
-     qexists_tac `ops` >> asm_rewrite_tac[])) >>
-  `?x. eval_operand ops.iao_ofst s = SOME x /\
-      (op_prov f.lf_H ops.iao_ofst = NONE ==> x=y) /\
-      (!a. op_prov f.lf_H ops.iao_ofst = SOME a ==> ld_wordrel A (SOME a) x y)` by
-    (`?x. eval_operand ops.iao_ofst f.lf_src = SOME x /\
-      (op_prov f.lf_H ops.iao_ofst = NONE ==> x=y) /\
-      (!a. op_prov f.lf_H ops.iao_ofst = SOME a ==> ld_wordrel A (SOME a) x y)`
-       suffices_by metis_tac[] >>
-     irule ld_descriptor_offset_observation >> gvs[] >> metis_tac[]) >>
-  gvs[] >>
-  `r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/ y = x` by
-    (irule ld_classified_range_frontier >>
-     rpt conj_tac >> TRY (qexistsl_tac [`A`,`G`,`f.lf_H`,`dyn_floor C vs0`]) >>
-     rpt conj_tac >> metis_tac[]) >>
-  (* same address on both sides: the source's own raw check bounds it *)
-  `y = x ==> r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/
-     w2n f.lf_tgt.vs_initial_fmp <= w2n y` by
-    (strip_tac >>
-     `raw_mem_ok C f.lf_fn inst f.lf_src` by
-       (irule ld_sync_source_mem_inv >> metis_tac[]) >>
-     `ld_nonghost tn f.lf_src f.lf_tgt` by fs[ld_sync_def] >>
-     `f.lf_src.vs_alloca_next <= f.lf_tgt.vs_alloca_next` by
-       (drule ld_sync_frontier >> simp[]) >>
-     irule ld_source_range_frontier >>
-     fs[raw_mem_ok_def, ld_nonghost_def] >> metis_tac[]) >>
-  `r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/
-   w2n f.lf_tgt.vs_initial_fmp <= w2n y`
-    suffices_by (rpt strip_tac >> FIRST [decide_tac, fs[] >> decide_tac]) >>
-  metis_tac[]
-QED
-Finalise ld_sync_ordinary_raw
-*)
 Theorem ld_sync_ordinary_raw:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
-  ~in_revert_forward fn s ==>
+  ~in_revert_forward fn s /\ ~decode_stop G tn fn s ==>
   raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
 Proof
-  cheat
+  strip_tac >>
+  `raw_mem_ok C fn inst s` by metis_tac[ld_sync_source_mem_inv] >>
+  drule ld_sync_source >> strip_tac >>
+  drule decodeStopReachTheory.frame_reachable_until_decode >> strip_tac
+  >- (`access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
+        metis_tac[ld_sync_access_ok, ld_sync_taint_ok] >>
+      `lo <= t.vs_alloca_next` by metis_tac[ld_sync_frontier_lower_bound] >>
+      drule_all ld_sync_ordinary_raw_pointwise >> simp[]) >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    (fs[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
+  drule_all decodeStopReachTheory.decode_pure_window >> strip_tac >>
+  `inst_mem_below_frontiers inst t /\ dalloca_no_wrap inst t` by
+    metis_tac[ld_decode_pure_memory] >>
+  `t.vs_alloca_next < dimword (:256) /\
+   w2n t.vs_initial_fmp <= w2n t.vs_fmp` by
+    metis_tac[ld_sync_ambient_headroom, ld_sync_target_fmp] >>
+  simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]
 QED
 
 Theorem ld_dloadbytes_prefix_fmp[local]:
@@ -522,9 +461,26 @@ Proof
   `X = [inst]` by (irule ld_envelope_ordinary >> metis_tac[]) >>
   `h = 0` by (drule ld_prefix_bound >> simp[]) >>
   gvs[ld_prefix_zero] >>
+  Cases_on `decode_stop G tn fn s` >- suspend "decode_cut" >>
   Cases_on `in_revert_forward fn s` >- suspend "forward" >>
   drule_all ld_sync_ordinary_raw >> strip_tac >>
   fs[raw_mem_ok_def, inst_mem_ok_in_fn_def]
+QED
+
+Resume ld_sync_prefix_raw_static[decode_cut]:
+  drule_all ld_sync_decode_abort_prefix >> strip_tac >>
+  `t.vs_alloca_next < dimword (:256) /\
+   w2n t.vs_initial_fmp <= w2n t.vs_fmp` by
+    metis_tac[ld_sync_ambient_headroom, ld_sync_target_fmp] >>
+  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (`decode_read_at (ld_image f) inst t` by
+        (simp[decodeAbortDefsTheory.decode_read_at_def] >> metis_tac[]) >>
+      `dalloca_no_wrap inst t` by fs[dalloca_no_wrap_def, MEM] >>
+      simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
+  drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
+  `inst_mem_below_frontiers inst t /\ dalloca_no_wrap inst t` by
+    metis_tac[ld_decode_pure_memory] >>
+  simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]
 QED
 
 Resume ld_sync_prefix_raw_static[forward]:

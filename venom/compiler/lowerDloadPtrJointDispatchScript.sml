@@ -482,7 +482,7 @@ Proof
   gvs[]
 QED
 
-Triviality dload_control_decode_supply:
+Theorem dload_control_decode_supply:
   dload_control_match q f g s t i emitted n /\ ir_supply_covers_fn q f /\
   wf_function f /\ decode_stop G tn f s ==>
   ?bb bb' u v pre w.
@@ -760,7 +760,7 @@ Proof
   simp[stateEquivTheory.execution_equiv_def, lookup_var_def, EVERY_MEM]
 QED
 
-Triviality dload_control_decode_stop:
+Theorem dload_control_decode_stop:
   dload_control_match q f g s t i emitted n /\ ir_supply_covers_fn q f /\
   wf_function f /\ decode_stop G tn f s /\
   dload_boundary_core fl lo fs
