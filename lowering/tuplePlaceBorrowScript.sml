@@ -138,25 +138,6 @@ QED
    contract is certified by this diagnostic, and no root premise is changed.
 *)
 
-Theorem tuple_borrow_no_array_headers_frame:
-  !H ctx func cenv cx env es sa sb s0 ee pv vt r s id b sz off tvs.
-  expr_sim_inv cenv cx env es /\
-  target_post H ctx func cenv cx es sa sb s0 ee pv vt r s /\
-  local_region cenv es.scopes s0 id b sz /\
-  b <= off /\ off + type_memory_size (TupleTV tvs) <= b + sz /\
-  local_path_at cenv cx id (off-b) (TupleTV tvs) /\
-  dynarray_free (TupleTV tvs) ==>
-  mem_bytes_at off (type_memory_size (TupleTV tvs)) s.vs_memory =
-  mem_bytes_at off (type_memory_size (TupleTV tvs)) s0.vs_memory
-Proof
-  rpt gen_tac >> strip_tac >> fs[target_post_def] >>
-  qpat_x_assum `locals_kept _ _ _ _ _`
-    (mp_tac o CONJUNCT1 o REWRITE_RULE [locals_kept_def]) >>
-  disch_then irule >> qexistsl_tac [`b`,`id`,`sz`] >> simp[] >>
-  rpt strip_tac >> drule dynarray_len_untupled_imp_at >> strip_tac >>
-  drule_all local_path_at_dynarray_apart >> decide_tac
-QED
-
 Theorem tuple_borrow_locals_kept:
   expr_sim_inv cenv cx env inv_state /\
   locals_kept cenv es ee s0 s /\
