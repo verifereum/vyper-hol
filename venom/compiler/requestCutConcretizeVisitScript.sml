@@ -1,5 +1,6 @@
 Theory requestCutConcretizeVisit
 Ancestors
+  decodeStopReach[qualified] decodeAbortDefs[qualified]
   lowerDloadDefs unitTransformDefs
   requestCutConcretizeOperands requestCutReplayProofs requestCutOracleReplay
   concretizePtrPairedPrefix concretizePtrMloadRecovery concretizePtrRequestHistory
@@ -87,8 +88,17 @@ Proof
        (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[]) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
     (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_assum `frame_reachable clip0 C _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `~(pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `MEM a.po_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`
+       (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   qpat_x_assum `ptr_paired_sample positions a at _`

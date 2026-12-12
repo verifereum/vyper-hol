@@ -1,5 +1,6 @@
 Theory o1CreateSizeTransport
 Ancestors
+  decodeStopReach[qualified] decodeAbortDefs[qualified]
   o1ContractCfgNormJointCursors o1ContractCfgNormCursors
   o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
   jointRequestCut frameRawProjection frameJointTrace frameJointTransition
@@ -462,8 +463,13 @@ Proof
   `o1_fn_shape C a.po_fn` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
   `ptr_use_ok P (fn_pv P a.po_fn) i` by (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok a.po_fn a.po_taint i a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) i.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   `a.po_state.vs_labels = t.vs_labels` by metis_tac[ptr_history_content_labels] >>
