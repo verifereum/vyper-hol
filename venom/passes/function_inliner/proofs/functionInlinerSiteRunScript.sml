@@ -1400,7 +1400,7 @@ Theorem inl_eval_caller_phi:
   eval_one_phi f.if_state phi = SOME (v,x) ==>
   ?y. eval_one_phi t target = SOME (f.if_var v,y) /\
       (~retpc_var f.if_fn v ==>
-       inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
+       inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
          (phi_prov f.if_state.vs_prev_bb f.if_prov phi)
          (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) phi) x y)
 Proof
@@ -1452,7 +1452,7 @@ Theorem inl_eval_clone_phi:
   eval_one_phi f.if_state phi = SOME (v,x) ==>
   ?y. eval_one_phi t target = SOME (f.if_var v,y) /\
       (~retpc_var f.if_fn v ==>
-       inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
+       inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
          (phi_prov f.if_state.vs_prev_bb f.if_prov phi)
          (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) phi) x y)
 Proof
@@ -1482,7 +1482,7 @@ Theorem inl_parallel_phis:
       (i.inst_opcode = PHI ==> !v x. eval_one_phi f.if_state i = SOME (v,x) ==>
         ?y. eval_one_phi t j = SOME (f.if_var v,y) /\
           (~retpc_var f.if_fn v ==>
-            inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
+            inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (phi_prov f.if_state.vs_prev_bb f.if_occ i)
               (phi_prov f.if_state.vs_prev_bb f.if_prov i)
               (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) i) x y)))
       instrs tinstrs ==>
@@ -1503,6 +1503,9 @@ Proof
   qpat_x_assum `!tt. _ ==> ?target. _` (qspec_then `t'` mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[]) >>
   disch_then (qx_choose_then `target` strip_assume_tac) >>
+  `target.vs_fmp = t.vs_fmp` by
+    (drule eval_phis_only_updates_vs_vars >>
+     disch_then (mp_tac o Q.AP_TERM `\s. s.vs_fmp`) >> simp[]) >>
   qexists_tac `update_var (f.if_var dest) y target` >>
   simp[] >>
   qmatch_goalsub_abbrev_tac `inl_R _ _ _ _ _ _ (next::rest) _` >>
@@ -1533,7 +1536,7 @@ Triviality inl_mapped_phis:
     eval_one_phi f.if_state i = SOME (v,x) ==>
     ?y. eval_one_phi t j = SOME (f.if_var v,y) /\
         (~retpc_var f.if_fn v ==>
-         inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
+         inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (phi_prov f.if_state.vs_prev_bb f.if_occ i)
            (phi_prov f.if_state.vs_prev_bb f.if_prov i)
            (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) i) x y)) /\
   MAP inline_inst_fields (TAKE (phi_prefix_length tinstrs) tinstrs) =
@@ -1779,26 +1782,29 @@ Proof
 QED
 
 Definition inl_param_values_def:
-  inl_param_values sites dyn HP PG src dst <=>
+  inl_param_values sites dyn bound HP PG src dst <=>
     LENGTH src = LENGTH dst /\
     !k. k < LENGTH src ==>
-      inl_value_agree sites dyn
+      inl_value_agree_bounded sites dyn bound
         (if k < LENGTH HP then EL k HP else NONE)
         (if k < LENGTH PG then EL k PG else NONE)
         {} (EL k src) (EL k dst)
 End
 
 Theorem inl_param_values_extend_maps:
-  inl_param_values sites dyn HP PG ps qs /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
-  inl_param_values sites' dyn' HP PG ps qs
+  inl_param_values sites dyn bound HP PG ps qs /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  bound <= bound' ==>
+  inl_param_values sites' dyn' bound' HP PG ps qs
 Proof
   simp[inl_param_values_def] >> strip_tac >>
   rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
   simp[] >>
-  qmatch_goalsub_abbrev_tac `inl_value_agree sites dyn hp pg _ _ _` >>
-  Cases_on `hp` >- (Cases_on `pg` >> simp[inl_value_agree_def, pairTheory.UNCURRY] >>
-    PairCases_on `x` >> simp[inl_value_agree_def] >> metis_tac[SUBMAP_FLOOKUP_EQN]) >>
-  simp[inl_value_agree_def, ld_value_agree_def] >> metis_tac[SUBMAP_FLOOKUP_EQN]
+  qmatch_goalsub_abbrev_tac `inl_value_agree_bounded sites dyn bound hp pg _ _ _` >>
+  Cases_on `hp` >- (Cases_on `pg` >> simp[inl_value_agree_bounded_def, inl_value_agree_def, pairTheory.UNCURRY] >>
+    PairCases_on `x` >> Cases_on `x1 = 0` >>
+    simp[inl_value_agree_bounded_def, inl_value_agree_def] >>
+    metis_tac[SUBMAP_FLOOKUP_EQN, LESS_EQ_TRANS]) >>
+  simp[inl_value_agree_bounded_def, inl_value_agree_def, ld_value_agree_def] >> metis_tac[SUBMAP_FLOOKUP_EQN]
 QED
 
 Theorem inl_retained_param_step:
@@ -1807,7 +1813,7 @@ Theorem inl_retained_param_step:
   i.inst_operands = [Lit idx] /\ j.inst_operands = [Lit idx] /\
   i.inst_outputs = [v] /\
   (i.inst_opcode = PARAM /\
-     inl_param_values sites dyn HP PG f.if_state.vs_params t.vs_params \/
+     inl_param_values sites dyn (w2n t.vs_fmp) HP PG f.if_state.vs_params t.vs_params \/
    i.inst_opcode = RETPC_PARAM /\ retpc_var f.if_fn v) /\
   step_inst_base i f.if_state = OK s' ==>
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK s')
@@ -2103,6 +2109,34 @@ Proof
   simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]
 QED
 
+Theorem inl_eval_mapped_operand_vars_bounded:
+  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
+  f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint tn op) x y
+Proof
+  strip_tac >>
+  drule_all inl_eval_operand_bounded >> disch_then (qspec_then `tn` mp_tac) >>
+  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
+  simp[inl_map_operand_case]
+QED
+
+Theorem inl_eval_mapped_operand_bounded:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint tn op) x y
+Proof
+  strip_tac >>
+  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
+    (drule inl_R_vars_labels >> simp[]) >>
+  drule_all inl_eval_mapped_operand_vars_bounded >> simp[]
+QED
+
 Theorem inl_eval_mapped_operand_vars:
   inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
   f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
@@ -2111,10 +2145,8 @@ Theorem inl_eval_mapped_operand_vars:
       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
         (op_taint tn op) x y
 Proof
-  strip_tac >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
-  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
-  simp[inl_map_operand_case]
+  strip_tac >> drule_all inl_eval_mapped_operand_vars_bounded >>
+  metis_tac[inl_value_agree_bounded_imp]
 QED
 
 Theorem inl_eval_mapped_operand:
@@ -2157,7 +2189,7 @@ Proof
   strip_tac >> qpat_x_assum `inl_vars_agree _ _ _ _`
     (mp_tac o REWRITE_RULE[inl_vars_agree_def]) >>
   rename1 `lookup_var u g.if_state = SOME x` >>
-  disch_then (qspecl_then [`u`,`x`] mp_tac) >> fs[op_taint_def]
+  disch_then (qspecl_then [`u`,`x`] mp_tac) >> fs[op_taint_def, inl_value_agree_bounded_def] >> metis_tac[]
 QED
 
 Definition inl_operands_mapped_def:
@@ -2941,7 +2973,7 @@ Definition inl_site_boundary_def:
     inl_site_frame_position site f fs active /\
     inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) active.ia_state /\
     EVERY (\p. inl_available p.if_var p.if_state active.ia_state) (f::fs) /\
-    (fs = [] ==> inl_param_values sites dyn HP PG s.vs_params active.ia_state.vs_params) /\
+    (fs = [] ==> inl_param_values sites dyn (w2n active.ia_state.vs_fmp) HP PG s.vs_params active.ia_state.vs_params) /\
     ld_joint_erasure sites B /\
     ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo (owner::MAP (\u. u.of_owner) U) /\
     (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))) /\
@@ -2950,7 +2982,8 @@ Definition inl_site_boundary_def:
        [] => inl_saved_activations vs C' lo D site sites dyn active stk U suspended
      | [g] => ?cf stk' ofr U'.
           stk = cf::stk' /\ U = ofr::U' /\ inl_saved_frame g cf ofr /\
-          inl_param_values sites dyn ofr.of_params cf.cf_params g.if_state.vs_params
+          inl_param_values sites dyn (w2n active.ia_state.vs_fmp) ofr.of_params cf.cf_params
+            g.if_state.vs_params
             active.ia_state.vs_params /\
           inl_saved_activations vs C' lo D site sites dyn active stk' U' suspended
      | _ => F)
@@ -3040,7 +3073,8 @@ Proof
     inl_dynamic_geometry_def, ld_dyn_floor_ok_def, ld_joint_erasure_def,
     ld_joint_geometry_def, inl_available_def, lookup_var_def,
     inl_caller_pc_def, LET_THM, Abbr`f`, Abbr`dst`] >>
-  Cases_on `src = caller` >> simp[entry_taint_def, inl_value_agree_def, word_agree_except_def]
+  Cases_on `src = caller` >>
+  simp[entry_taint_def, inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def]
 QED
 
 Definition inl_site_layout_def:
