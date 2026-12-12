@@ -270,6 +270,36 @@ Proof
                 `qe`, `s`, `stk`, `tn`, `suffix`] >> fs[wf_function_def]
 QED
 
+Triviality inl_cut_replay_reachable:
+  !path q qe.
+    joint_segment C q path qe /\
+    (!k. k <= LENGTH path ==> ~terminal_cut_head (EL k (q::MAP SND path))) /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+      frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn i s) ==>
+    case qe of JointConfig stk PG G tn fn i s oms om hs h =>
+      frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s
+Proof
+  Induct
+  >- (simp[joint_segment_def] >> Cases >> simp[] >> metis_tac[]) >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  simp[joint_segment_def] >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`edge1`, `qe`] match_mp_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (gen_tac >> strip_tac >>
+      qpat_x_assum `!k. k <= _ ==> _` (qspec_then `SUC k` mp_tac) >>
+      simp[EL]) >>
+  qpat_x_assum `!k. k <= _ ==> _` (qspec_then `0` mp_tac) >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp[Once joint_transition_cases, EL] >> strip_tac >> gvs[] >> strip_tac
+  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+  >> irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+QED
+
 Theorem inl_site_replay_terminal_cut:
   joint_initial vs C q0 /\ joint_segment C q0 path qe /\
   decoration_finish C r qe /\
@@ -301,6 +331,15 @@ Proof
   `!q. cut_head q ==> terminal_cut_head q` by
     (Cases >> simp[joint_config_case_def] >> metis_tac[]) >>
   `!k. k <= LENGTH path ==> ~cut_head (EL k (q0::MAP SND path))` by metis_tac[] >>
+  `case q0 of JointConfig stk PG G tn fn inst s oms om hs h =>
+     frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+       vs C stk PG G tn fn inst s` by
+    (qpat_assum `joint_initial _ _ _` mp_tac >>
+     PURE_ONCE_REWRITE_TAC[joint_initial_cases] >> strip_tac >> gvs[] >>
+     irule frame_reachable_while_entry >> metis_tac[]) >>
+  `!k. k <= LENGTH path ==> ~terminal_cut_head (EL k (q0::MAP SND path))` by
+    metis_tac[] >>
+  drule_all_then assume_tac inl_cut_replay_reachable >>
   drule_then assume_tac inliner_site_inv_wf >>
   `cut_ordinary qe` by (irule inl_cut_no_head_ordinary >> metis_tac[]) >>
   qexistsl_tac [`path`, `[]`, `qe`] >>

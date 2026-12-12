@@ -1099,7 +1099,15 @@ Proof
   asm_rewrite_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality inl_replay_source_facts:
+  occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
+  o1_run_state_ok vs /\ inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
+  ptr_discipline lo C vs ==>
+  frame_reachable vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ ~s.vs_halted /\ ~s.vs_call_ctx.cc_static /\
+  wf_function fn /\ opaque_use_ok fn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule occ_frame_reachable_projection >> strip_tac >>
@@ -1118,22 +1126,8 @@ Proof
     (irule frame_reachable_inliner_ctx >> metis_tac[]) >>
   `o1_fn_shape (reachable_ctx C) fn` by
     fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
-  fs[o1_fn_shape_def, fn_shape_ok_def, ptr_discipline_def, EVERY_MEM] >>
-  metis_tac[]
-QED
-*)
-Triviality inl_replay_source_facts:
-  occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
-  ptr_discipline lo C vs ==>
-  frame_reachable vs C stk PG G tn fn inst s /\
-  active_inst fn inst s /\ ~s.vs_halted /\ ~s.vs_call_ctx.cc_static /\
-  wf_function fn /\ opaque_use_ok fn /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
-  taint_ok fn tn inst s /\ access_ok lo G fn inst s
-Proof
-  cheat
+  simp[] >> fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  metis_tac[o1LowerDloadPtrDisciplineTheory.ptr_discipline_fn_ptr_ok]
 QED
 
 Theorem inl_site_replay_forward_exit:
@@ -1152,6 +1146,15 @@ Proof
   `occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H` by
     fs[inl_site_boundary_def] >>
   drule_all inl_replay_source_facts >> strip_tac >>
+  `inst.inst_opcode = RETURNDATACOPY` by
+    (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     drule_all active_inst_block_lookup >> strip_tac >>
+     fs[revert_forward_pair_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `taint_ok fn tn inst s` by
+    (`~(pure_decode_opcode inst.inst_opcode \/
+         MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       simp[pure_decode_opcode_def, operand_only_opcode_def] >>
+     drule_all frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `exec_block 0 C bb s = r` by
     (irule inl_replay_forward_source >> fs[wf_function_def] >> metis_tac[]) >>
   drule_at (Pat `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`) inl_site_forward_result >>
@@ -1616,6 +1619,9 @@ Theorem inl_site_replay_exit:
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   decoration_finish C r (JointConfig stk PG G tn fn i s oms om hs h) /\
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\
+  ~cut_safe_decode_stop G tn fn s /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
   (i.inst_opcode = REVERT ==> ~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
   inl_target_result D C' vs r
@@ -1626,6 +1632,8 @@ Proof
   `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
     fs[inl_site_boundary_def] >>
   drule_all inl_replay_source_facts >> strip_tac >>
+  `taint_ok fn tn i s` by
+    (fs[inliner_site_inv_def, ptr_state_ok_def] >> metis_tac[]) >>
   drule_all inl_decoration_base_exit >> strip_tac >>
   drule_all inl_replay_exit_opcode >> strip_tac >>
   drule_all inl_halt_taint >> strip_tac >>
@@ -1643,6 +1651,9 @@ Proof
   `?access_fn. (i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
     access_ok lo G access_fn i s /\ ~in_revert_forward access_fn s` by
     (Cases_on `i.inst_opcode = RETURN \/ i.inst_opcode = REVERT` >> simp[] >>
+     `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+     drule_all frame_reachable_nonwindow_ptr_state_ok >> strip_tac >>
      irule inl_replay_access_exit >> simp[] >> metis_tac[inl_replay_return_not_forward]) >>
   pop_assum strip_assume_tac >>
   `inl_exit_pair D r (step_inst_base j a.ia_state)` by
