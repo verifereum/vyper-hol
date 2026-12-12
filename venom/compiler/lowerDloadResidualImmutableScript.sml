@@ -369,8 +369,12 @@ Proof
   `ld_owned_vars {v | v IN V /\ ~retpc_var fn v} E AG BH tn un s t /\
    ld_shared_state tn un s t` by
     (drule ld_normal_data_frame >> simp[ld_frame_data_def]) >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_access_ok_nonwindow >> strip_tac >>
+  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok_nonwindow] >>
   `op_taint tn dst = {}` by
     (drule ld_taint_store_address_clean >> simp[]) >>
   `!op. MEM op [dst;value] ==> ld_op_prov AG op = NONE` by

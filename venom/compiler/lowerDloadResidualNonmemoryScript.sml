@@ -818,7 +818,11 @@ Proof
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok_nonwindow] >>
   `ptr_use_ok P (fn_pv P fn) i` by
     (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `!w. MEM (Var w) i.inst_operands ==> w NOTIN fn_pv P fn` by

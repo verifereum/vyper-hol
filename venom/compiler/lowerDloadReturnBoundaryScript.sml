@@ -56,7 +56,11 @@ Theorem ld_annotated_ret_operands_equal:
   eval_operands i.inst_operands s = eval_operands i.inst_operands t
 Proof
   strip_tac >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok_nonwindow] >>
   qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
   simp[ptr_discipline_def, EVERY_MEM] >> strip_tac >>
   `FDOM AG SUBSET fn_pv P fn` by metis_tac[ld_annotated_prov_support] >>
