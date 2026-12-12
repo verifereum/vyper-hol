@@ -41,7 +41,8 @@ Theorem no_internal_call_int_calls:
 Proof
   ho_match_mp_tac
     (int_calls_expr_when_ind |>
-     Q.SPECL [`\_ x. P x`, `\_ x. Q x`, `\_ x. R x`, `\_ x. S x`, `\_ x. U x`] |>
+     Q.SPECL [`\_ x. P0 x`, `\_ x. P1 x`, `\_ x. P2 x`,
+              `\_ x. P3 x`, `\_ x. P4 x`] |>
      SIMP_RULE bool_ss [] |> GEN_ALL) >>
   rw[int_calls_expr_def, supported_expr_exists_def,
      expr_internal_call_root_def]
