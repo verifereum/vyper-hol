@@ -6093,6 +6093,21 @@ Resume gen_inst_ok_sim_reloc[retpc_param]:
   >> fs[venom_asm_rel_def, update_var_def]
 QED
 
+Theorem singleton_plan_output_fresh:
+  outputs = [out] /\
+  EVERY (\op. EVERY (\v. case op of Var x => x <> v | _ => T)
+    outputs) ps.ps_stack /\
+  (!op. op IN FDOM ps.ps_spilled ==>
+    EVERY (\v. case op of Var x => x <> v | _ => T) outputs) ==>
+  ~MEM (Var out) ps.ps_stack /\ Var out NOTIN FDOM ps.ps_spilled
+Proof
+  strip_tac >> gvs[] >> conj_tac >> strip_tac
+  >- (qpat_assum `EVERY _ ps.ps_stack` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+      disch_then (qspec_then `Var out` mp_tac) >> simp[])
+  >- (qpat_assum `!op. op IN FDOM ps.ps_spilled ==> _`
+        (qspec_then `Var out` mp_tac) >> simp[])
+QED
+
 Theorem initial_fmp_emit_update_var_bridge:
   !lo o2pc prog ps vs as initial_fmp out bound.
     venom_asm_rel lo ps vs as /\
@@ -6308,12 +6323,7 @@ Resume gen_inst_ok_sim_reloc[initial_fmp]:
     (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
   `~MEM (Var out) ps.ps_stack /\ Var out NOTIN FDOM ps.ps_spilled` by
-    (conj_tac >> strip_tac
-     >- (qpat_assum `EVERY _ ps.ps_stack`
-           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-         disch_then (qspec_then `Var out` mp_tac) >> simp[])
-     >- (qpat_assum `!op. op IN FDOM ps.ps_spilled ==> _`
-           (qspec_then `Var out` mp_tac) >> simp[])) >>
+    (irule singleton_plan_output_fresh >> qexists_tac `inst.inst_outputs` >> simp[]) >>
   qabbrev_tac `emit = ps with ps_stack := SNOC (Var out) ps.ps_stack` >>
   qabbrev_tac `push = SOInitialFmp (w2n bound)` >>
   `?tail q. ops = push :: tail /\ ps' = release_dead_spills next_liveness q /\
@@ -7983,12 +7993,7 @@ Proof
        (qspec_then `bound` mp_tac) >> simp[]) >>
   qpat_x_assum `!b. inst.inst_opcode = INITIAL_FMP /\ _ ==> _` kall_tac >>
   `~MEM (Var out) ps.ps_stack /\ Var out NOTIN FDOM ps.ps_spilled` by
-    (conj_tac >> strip_tac
-     >- (qpat_assum `EVERY _ ps.ps_stack`
-           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-         disch_then (qspec_then `Var out` mp_tac) >> simp[])
-     >- (qpat_assum `!op. op IN FDOM ps.ps_spilled ==> _`
-           (qspec_then `Var out` mp_tac) >> simp[])) >>
+    (irule singleton_plan_output_fresh >> qexists_tac `inst.inst_outputs` >> simp[]) >>
   qabbrev_tac `emit = ps with ps_stack := SNOC (Var out) ps.ps_stack` >>
   qabbrev_tac `push = SOInitialFmp (w2n bound)` >>
   `?tail q. ops = push :: tail /\ ps' = release_dead_spills next_liveness q /\
