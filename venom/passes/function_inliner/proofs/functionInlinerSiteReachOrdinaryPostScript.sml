@@ -231,13 +231,13 @@ Theorem inl_reach_zero_offsets_step:
      out_prov PG f.if_prov i sp = SOME (b,0) /\
      out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
      ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c) ==>
-  EVERY (\g. inl_reach_zero_offsets g
+  !ti si vars. EVERY (\g. inl_reach_zero_offsets g
        (step_prov tPG tG j tp) (tp with vs_inst_idx := ti))
     ((f with <|if_state := sp with vs_inst_idx := si;
                if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
                if_prov := step_prov PG f.if_prov i sp; if_tvar := vars|>)::fs)
 Proof
-  simp[EVERY_DEF] >> strip_tac >>
+  simp[EVERY_DEF] >> strip_tac >> rpt gen_tac >>
   `(!v. ~MEM v i.inst_outputs ==> lookup_var v sp = lookup_var v f.if_state) /\
    (!v. ~MEM v j.inst_outputs ==> lookup_var v tp = lookup_var v t)` by
     metis_tac[step_preserves_non_output_vars] >>

@@ -10,7 +10,8 @@ Theorem inl_reach_retained_return_select:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
   inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   MEM s.rc_fn (reachable_ctx C).ctx_functions /\
-  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [] /\
+  inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\ w.rw_coframes = [] /\
   wf_function t.rc_fn /\
   inl_reach_return_snapshot vs C C' lo D site s t w tf tstk cf stk ofr U f fs a suspended dyn /\
   t.rc_inst.inst_opcode = RET /\ step_inst fuel C' t.rc_inst t.rc_state = IntRet ret te /\

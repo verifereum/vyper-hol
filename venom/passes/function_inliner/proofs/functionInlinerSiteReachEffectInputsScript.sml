@@ -41,6 +41,7 @@ Theorem aligned_effect_qualify[local]:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   MEM t.rc_inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
   t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ inst_wf s.rc_inst /\
   t.rc_inst.inst_operands = MAP (inl_map_operand w.rw_frame.if_var) s.rc_inst.inst_operands /\
@@ -272,6 +273,7 @@ Theorem inl_reach_aligned_effect_inputs:
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   MEM t.rc_inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
   step_inst fuel C' t.rc_inst t.rc_state = OK tp ==>
   t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\
