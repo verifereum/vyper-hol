@@ -7,6 +7,10 @@
     {
       "path": "bytecode/patches/5350-pop-subscript-overlap.patch",
       "sha256": "f5da4c6012c57b7113c68f9f83a0171999a2818a86c18a5a5bf038a0e19db3dd"
+    },
+    {
+      "path": "bytecode/patches/5493-allocation-ties.patch",
+      "sha256": "398dbe3e70114cbbf298d731d43d6011cf586282278dba18d87f6439b8a790f3"
     }
   ],
   "dependencies": {
@@ -26,9 +30,9 @@
       "source_sha256": "eaa09b5ff8841cb17d20c4ce68b849a56e96c30aea675717002126a8199b8b45"
     },
     "call_memory_pop": {
-      "deploy_sha256": "f456945681716b15a1ea0b6e93891a3f8a4260067d7c33d9f4ab2a525785346a",
+      "deploy_sha256": "cdc9a270b2774030d176a2efad593e7ef9b054f8aa41be6cfee1fdfad93ee524",
       "frontend_sha256": "3041c43b4c7985212b15f83f09519512d4c67c11ed4c69835b34fee2f8c9b095",
-      "runtime_sha256": "6363a1951a652b2c9fbf30be53f9ebd4d728a5bb5631858d255751a4b94cc0ab",
+      "runtime_sha256": "6704e354f93c26112fff9edf44a47668a64c085dcdf5fffd873f969888844b4d",
       "source": "sources/call_memory_pop.vy",
       "source_sha256": "a61eaaf9dd7ce9b820a8c9a169ea248473a94177dda0e8dfcc83ad032d45cec2"
     },
@@ -40,16 +44,16 @@
       "source_sha256": "20612d051cb43abe4e8c42a3a392831f78db413f6e90aa49b537194e5bb43407"
     },
     "conditional_memory_view": {
-      "deploy_sha256": "db4159c3a401e9d644d23344c0e2d0bd9ef100be1c107df938cd365dfa2c39d1",
+      "deploy_sha256": "194c33c90f581cf6df04e48d9fc5144b478eb4f74deba85e7a08a2dc36adff37",
       "frontend_sha256": "dcea9e6dbc353fe7aaa3df288724e7f323c0e8efe780287971617b2ac468200b",
-      "runtime_sha256": "83ba2a200c70f535910f35b5d41757ffede131f0883a2ede000dbb9c32c95d11",
+      "runtime_sha256": "f70f71fa4355bdd759f20df2beb9d6b869ebf19fa62716d01b5eb6e062a5a23a",
       "source": "sources/conditional_memory_view.vy",
       "source_sha256": "651ba00cf9e4bc8d82f7734dbe8f37f413fef56cdb8ee215204077c796fd7c7f"
     },
     "conditional_snapshot": {
-      "deploy_sha256": "e5dec7a03b81b619f2a3a1ecce5584618118a41afd36c59eb03f0ee3626505f1",
+      "deploy_sha256": "4b5b5990cbaa5b74d07374d7c21db1e4a0c711b712cb08240a9f9277d6c7f9e1",
       "frontend_sha256": "28c09331d2743e8d2103eed66ec54558e870413907eca68ac6cfaf04e6d8b1b7",
-      "runtime_sha256": "7a2d84d7b6ed40ef2542157cf17ea295b657e227c0101e88b4fc6e985f906293",
+      "runtime_sha256": "64e1930fcbd1fc6e5d658220ebfaa1a92e378df45f58a87e98590d3f7cf480b4",
       "source": "sources/conditional_snapshot.vy",
       "source_sha256": "20ba23272e7bb716a3c4f09421f9a23f238b1c57098e8f5b58c99e76ed17123f"
     },
@@ -61,9 +65,9 @@
       "source_sha256": "54d8d55c0a555b88bb0e87a11353e4a14aa2396e22b3e86d6931910a636ddc57"
     },
     "subscript_base_copy": {
-      "deploy_sha256": "bf3c73b77f046a40d1392328a30028497c12c4d484bac84c85079bbf2fcbd584",
+      "deploy_sha256": "b9d765a09fd06b7131db211aba66d4bcc2a591442616c829828489fdc2375abd",
       "frontend_sha256": "5a380dfc2bdafd9db8d7a1a3f8626ec249f9eb47016d51a6527ab04dba47c16b",
-      "runtime_sha256": "b67f62e0e5a4218cd5337e2680250edbc267dc438af6bdb2e4663c5e42bfa38e",
+      "runtime_sha256": "903c9498ba84a7b8702f347d94da21dce9503a796cb937bb08638f057877b013",
       "source": "sources/subscript_base_copy.vy",
       "source_sha256": "d67d81261609d1daf1a96b310a7acf5ca5ed1dea8ec18d51305a37f499a9db9f"
     },
