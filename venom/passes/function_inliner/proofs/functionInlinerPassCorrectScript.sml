@@ -4,8 +4,8 @@ Ancestors
   functionInlinerContract functionInlinerDefs
   functionInlinerSiteInv functionInlinerSiteGuard
   functionInlinerLoopTransport functionInlinerResultTransport
-  o1PassContract ptrDiscipline unitShapeDefs
-  fcgDefs venomExecSemantics venomWf venomState list functionInlinerPassEntry
+  o1PassContract ptrDiscipline unitMemInv lowerDloadDefs unitShapeDefs
+  fcgDefs venomExecSemantics venomWf venomState list words functionInlinerPassEntry
 
 Theorem function_inliner_loop_shape:
   !n C walk threshold ist C' P W.
@@ -48,6 +48,7 @@ QED
 Theorem function_inliner_ctx_guarded_fit_entry:
   !D C vs threshold.
     inliner_stage_inv D C vs /\ inliner_input_guard C /\
+    inliner_input_memory_ok C vs /\
     inlined_allocas_fit vs (function_inliner_ctx threshold C) ==>
     ?walk ist.
       function_inliner_ctx threshold C =
@@ -72,8 +73,8 @@ Theorem function_inliner_loop_correct:
     function_inliner_loop n C walk threshold ist = C' /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
     o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
-    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
-    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ inliner_headroom_ok vs C' ==>
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\ inliner_headroom_ok vs C /\
     ctx_sim D C C' vs vs /\ (?ist'. inliner_site_inv D C' vs ist') /\
     !fuel s. run_context fuel C vs = Abort Revert_abort s ==>
       ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
@@ -103,6 +104,7 @@ QED
 
 val inliner_pass_loop_tac =
   rpt gen_tac >> strip_tac >>
+  drule_then assume_tac inliner_headroom_ok_from_mem_inv >>
   drule_all function_inliner_ctx_guarded_fit_entry >> strip_tac >>
   qpat_x_assum `function_inliner_ctx _ _ = _` (assume_tac o SYM) >>
   drule_all function_inliner_loop_correct >> strip_tac;
@@ -110,7 +112,8 @@ val inliner_pass_loop_tac =
 Theorem function_inliner_pass_correct:
   function_inliner_pass_correct_stmt
 Proof
-  simp[function_inliner_pass_correct_stmt_def, LET_THM] >>
+  PURE_REWRITE_TAC [function_inliner_pass_correct_stmt_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
   inliner_pass_loop_tac >>
   simp[] >> irule inliner_site_inv_stage_inv >> simp[] >> metis_tac[]
 QED
@@ -119,8 +122,13 @@ Theorem function_inliner_revert_payload:
   !D C vs threshold fuel s.
     o1_run_state_ok vs /\ dead_wf D /\
     inliner_stage_inv D C vs /\ inliner_input_guard C /\
+    inliner_input_memory_ok C vs /\
     inlined_allocas_fit vs (function_inliner_ctx threshold C) /\
     inlined_dallocas_fit vs (function_inliner_ctx threshold C) /\
+    mem_inv (\ctx fn inst t.
+      t.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+      (ctx_has_dalloca ctx ==> w2n t.vs_fmp < 2 ** 254))
+      (function_inliner_ctx threshold C) vs /\
     run_context fuel C vs = Abort Revert_abort s ==>
     ?fuel' t.
       run_context fuel' (function_inliner_ctx threshold C) vs =
