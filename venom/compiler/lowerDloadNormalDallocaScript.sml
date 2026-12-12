@@ -303,7 +303,8 @@ Proof
        simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      metis_tac[frame_reachable_nonwindow_ptr_state_ok]) >>
-  `op_taint tn (Var v) = {}` by fs[taint_ok_def] >>
+  `op_taint tn (Var v) = {}` by
+    (qpat_x_assum `taint_ok fn tn i s` mp_tac >> simp[taint_ok_def]) >>
   `~retpc_var fn v` by
     (irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >> simp[]) >>
   `ld_owned_vars U E AG BH tn un s t /\ ld_shared_state tn un s t` by

@@ -104,8 +104,12 @@ Proof
     by (
       `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
       `access_ok lo G f i s /\ taint_ok f tn i s` by
-        (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-         simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+        (`active_inst f i s` by metis_tac[dload_control_match_boundary] >>
+         `~(pure_decode_opcode i.inst_opcode \/
+              MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+           gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+               decodeAbortDefsTheory.operand_only_opcode_def] >>
+         drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
       `s.vs_labels = t0.vs_labels` by
         (drule dload_boundary_environment >> metis_tac[dload_equal_environment_code]) >>
       `opaque_use_ok f` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>

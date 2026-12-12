@@ -126,7 +126,11 @@ Proof
   `opaque_use_ok fn` by fs[unitShapeDefsTheory.fn_shape_ok_def] >>
   `taint_ok fn tn inst s` by
     (drule ld_sync_source >> strip_tac >>
-     fs[ptrDisciplineTheory.ptr_discipline_def] >> metis_tac[]) >>
+     `~(pure_decode_opcode inst.inst_opcode \/
+          MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `f.lf_src.vs_labels = f.lf_tgt.vs_labels` by
     metis_tac[ld_sync_labels] >>
   `opaque_use_ok f.lf_fn /\ MEM inst (fn_insts f.lf_fn) /\

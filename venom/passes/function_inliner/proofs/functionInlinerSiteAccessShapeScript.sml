@@ -16,7 +16,9 @@ Theorem inline_site_access_target_shape:
   fmp_free_ctx (C with ctx_functions := fns)
 Proof
   strip_tac >> fs[inliner_guarded_site_inv_def] >>
-  drule_all inline_at_site_inv_static >> strip_tac >>
+  drule_all functionInlinerSiteShapeTheory.inline_at_site_shape_ok >> strip_tac >>
+  `MEM callee C.ctx_functions` by fs[functionInlinerContractTheory.reachable_ctx_def, MEM_FILTER] >>
+  drule_all functionInlinerSiteInvStaticTheory.inline_at_site_fmp_free_eom >> strip_tac >>
   qpat_assum `inliner_shape_ok (C with ctx_functions := fns)`
     (strip_assume_tac o MATCH_MP inliner_shape_context_functions) >>
   fs[]

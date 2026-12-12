@@ -153,8 +153,11 @@ Resume dload_joint_return_closed_static[origins]:
   `ptr_use_ok P (fn_pv P f) ri` by
     (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `taint_ok f tn ri s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (`~(pure_decode_opcode ri.inst_opcode \/
+          MEM ri.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `o1_fn_shape C f` by
     (qpat_x_assum `o1_ctx_shape C` mp_tac >>
      simp[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
