@@ -228,6 +228,8 @@ Proof
 QED
 *)
 Theorem external_getter_writes_ok[local]:
+  (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     expr_writes_ok P g) /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,bod) ==>
   EVERY (expr_writes_ok P) dflts /\ stmts_writes_ok P bod
 Proof

@@ -511,6 +511,7 @@ Proof
 QED
 *)
 Theorem array_public_getter_tuple_shape:
+  (!e g. mut <> Constant e (SOME g)) /\
   is_ArrayT typ /\
   external_getter_tuple src (VariableDecl (Public getter_nr) mut id typ init) =
     SOME (gm,gnr,args,dflts,ret,body) ==>
@@ -951,6 +952,7 @@ Proof
 QED
 *)
 Theorem array_public_getter_tuple_shape_exact[local]:
+  (!e g. mut <> Constant e (SOME g)) /\
   is_ArrayT typ /\
   external_getter_tuple src (VariableDecl (Public getter_nr) mut id typ init) =
     SOME (gm,gnr,args,dflts,ret,body) ==>
