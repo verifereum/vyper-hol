@@ -50,21 +50,25 @@ Proof
   qexists_tac `FunctionDecl Deploy mut nr raw name args ds ret ss` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in selected_public_getter_body_int_calls_empty
-Proof
-  strip_tac >> drule lookup_function_External_cases >> strip_tac
-  >- (drule singleton_decl_calls_live >>
-      simp[function_int_calls_def, EVERY_APPEND]) >>
-  drule_all selected_public_getter_body_int_calls_empty >> simp[]
-QED
-*)
 Theorem singleton_external_body_calls_live:
   check_contract mode layouts addr [(NONE,tops)] = SOME art /\
   lookup_function NONE name External tops = SOME (mut,nr,args,ds,ret,ss) ==>
   EVERY (\k. MEM k (linked_live_functions [(NONE,tops)] []))
     (int_calls_stmts ss)
 Proof
-  cheat
+  strip_tac >> drule lookup_function_External_cases >> strip_tac
+  >- (drule singleton_decl_calls_live >>
+      simp[function_int_calls_def, EVERY_APPEND]) >>
+  `ALOOKUP [(NONE:num option,tops)] NONE = SOME tops` by simp[] >>
+  drule_all check_contract_toplevel_decl_MEM_checked >> strip_tac >>
+  `!vis e g id ty slot.
+     decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     int_calls_expr g = []` by
+    (rpt strip_tac >>
+     qpat_x_assum `check_toplevel_decl _ _ _ _` mp_tac >>
+     simp[Once check_toplevel_decl_def] >>
+     metis_tac[cj 1 constSubstStmtsTheory.constant_expr_no_internal_calls]) >>
+  drule_all selected_public_getter_body_int_calls_empty >> simp[]
 QED
 
 Theorem singleton_deploy_body_calls_live:

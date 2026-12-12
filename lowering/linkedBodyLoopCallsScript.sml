@@ -65,7 +65,10 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the proof-local declaration membership quotes the old arity
+Triviality checked_qualified_const_loop_replacements:
+  check_contract mode layouts addr mods = SOME artifact /\
+  ALOOKUP (consts_env_mods mods) key = SOME r ==>
+  loop_iterator_place r = NONE /\ int_calls_expr r = []
 Proof
   strip_tac >>
   qabbrev_tac `covers = \(E:((num option # string) # expr) list) imms. !src id.
@@ -77,7 +80,7 @@ Proof
   `!unused imms src ts acc.
       unused = mods ==> !E out.
       constants_fold_module mods imms src ts acc = SOME out /\
-      (!vis e id ty init. MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+      (!vis e gb id ty init. MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
         constant_expr mods e) /\
       covers E (merge_constant_imms src acc imms) /\ closed E ==>
       covers (module_consts_env_mods src ts E) (merge_constant_imms src out imms) /\
@@ -87,8 +90,7 @@ Proof
      rpt (gen_tac ORELSE disch_then strip_assume_tac) >> gvs[]
      >~ [`fold_const_expr (subst_consts_expr_mods _ _)`] >- (
      `constant_expr mods e` by
-       (qpat_assum `!vis e id ty init. _ ==> constant_expr mods e`
-         (qspecl_then [`v0`, `e`, `id`, `typ`, `imms'`] mp_tac) >> simp[]) >>
+       (first_x_assum (irule_at Any) >> simp[EXISTS_OR_THM]) >>
      qabbrev_tac `replacement = fold_const_expr (subst_consts_expr_mods E e)` >>
      `constant_expr mods replacement` by
        (simp[Abbr `replacement`] >>
@@ -127,9 +129,7 @@ Proof
      qpat_assum `!E'. _ ==> covers _ _ /\ closed _`
        (qspec_then `E ++ [((src,id),replacement)]` mp_tac) >>
      impl_tac >- (simp[] >> rpt gen_tac >> disch_tac >>
-       rename1 `MEM (VariableDecl vis (Constant value) name ty init) ts` >>
-       qpat_assum `!vis e id ty init. _ ==> constant_expr mods e`
-         (qspecl_then [`vis`, `value`, `name`, `ty`, `init`] mp_tac) >> simp[]) >>
+       first_x_assum (irule_at Any) >> metis_tac[]) >>
      simp[]) >>
      first_assum (qspec_then `E` mp_tac) >> simp[]) >>
   `ALL_DISTINCT (MAP FST mods)` by
@@ -148,7 +148,7 @@ Proof
         Cases_on `src' = src` >>
         gvs[get_source_immutables_set_same, get_source_immutables_set_other] >>
         first_x_assum drule_all >> simp[]) >>
-     `!vis e id ty init. MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+     `!vis e gb id ty init. MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
        constant_expr mods e` by
        (rpt strip_tac >>
         `ALOOKUP mods src = SOME ts` by (irule ALOOKUP_ALL_DISTINCT_MEM >> simp[]) >>
@@ -179,14 +179,6 @@ Proof
   qpat_assum `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> _`
     (drule_then strip_assume_tac) >>
   simp[] >> drule_then ACCEPT_TAC (cj 1 constant_expr_no_internal_calls)
-QED
-*)
-Triviality checked_qualified_const_loop_replacements:
-  check_contract mode layouts addr mods = SOME artifact /\
-  ALOOKUP (consts_env_mods mods) key = SOME r ==>
-  loop_iterator_place r = NONE /\ int_calls_expr r = []
-Proof
-  cheat
 QED
 
 Triviality qualified_const_subst_expr_int_calls:
