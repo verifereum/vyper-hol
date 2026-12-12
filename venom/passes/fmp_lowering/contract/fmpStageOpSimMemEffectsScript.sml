@@ -1,6 +1,7 @@
 (* Shared storage, immutable and log operations at an FMP boundary. *)
 Theory fmpStageOpSimMemEffects
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStageOpSimMemSupport fmpStageOpSimMemReads fmpStageOpSimMemWrites fmpStageOpBase fmpStageRel
   o1LowerDloadShared o1LowerDloadRangeTransport o1LowerDloadMemoryConsumer
   o1LowerDloadRelocationKernel o1PassContract ptrDiscipline ptrStaticDiscipline
@@ -59,6 +60,12 @@ Theorem fmp_mem_effect_clean[local]:
 Proof
   strip_tac >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
   `MEM inst.inst_opcode [SLOAD;TLOAD;SSTORE;TSTORE;ISTORE] /\ MEM op inst.inst_operands` by gvs[] >>
@@ -234,6 +241,12 @@ Proof
      Cases_on `tops` >> gvs[] >> IF_CASES_TAC >> gvs[] >> strip_tac >>
      qpat_x_assum `_ = [Var v]` (mp_tac o AP_TERM ``LENGTH : operand list -> num``) >>
      simp[] >> IF_CASES_TAC >> simp[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn op = {}` by (fs[taint_ok_def, MEM_REVERSE] >> gvs[] >> metis_tac[MEM, MEM_APPEND]) >>
   `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by

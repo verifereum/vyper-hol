@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsDallocaExec
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStageFmpStepsLive fmpStageFmpStepsInvokePosition
   fmpStageFmpStepsRestorePosition fmpStageRel fmpStageOpBase fmpStageReclaimSound fmpStageControl
   fmpStageDallocaInput fmpStageDallocaFrontier
@@ -35,6 +36,12 @@ Theorem fmp_dalloca_size_agree:
 Proof
   strip_tac >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `op_taint tn op = {}` by metis_tac[fmp_dalloca_operand_untainted] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by

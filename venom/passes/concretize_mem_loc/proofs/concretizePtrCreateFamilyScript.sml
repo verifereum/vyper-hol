@@ -3,6 +3,7 @@
  *)
 Theory concretizePtrCreateFamily
 Ancestors
+  decodeStopReach decodeAbortDefs
   lowerDloadExternalBackward lowerDloadPtrCreateInterfaces
   memoryReadRel
   concretizePtrStorageReadProducer concretizePtrRequestHistory
@@ -1013,9 +1014,15 @@ Proof
        simp[get_instruction_def] >>
      simp[in_revert_forward_def] >> strip_tac >>
      drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>

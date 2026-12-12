@@ -14,6 +14,7 @@
  *)
 Theory fmpStageBlockSim
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStageOpCode
   fmpStageBlockSimEntryShape fmpStageBlockSimEntryAssembly cfgHelpers fnFrameStepsPhi
   fmpStageOpSteps fmpStageFmpSteps fmpStageRetStep fmpStageBlockSimCode fmpStageControl
@@ -112,7 +113,14 @@ Theorem fmp_ordinary_revert_read[local]:
 Proof
   strip_tac >>
   `inst.inst_opcode <> SETFMP` by simp[] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmpStageOpBaseTheory.fmp_stage_prov_support] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
     (`ptr_use_static_ok P (fn_pv P fn) inst` by

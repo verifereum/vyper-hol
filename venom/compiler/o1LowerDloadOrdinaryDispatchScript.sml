@@ -228,9 +228,11 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `taint_ok fn tn inst s` by
-    (qpat_assum `ptr_discipline_upto _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
-     first_x_assum drule >> simp[]) >>
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[ptr_discipline_upto_nonwindow]) >>
   `op_taint tn (Var v) = {}` by (drule taint_ok_operand_exclusion >> simp[]) >>
   `eval_operand (Var v) t = eval_operand (Var v) s` by
     (sym_tac >> drule ld_joint_operand_clean >>

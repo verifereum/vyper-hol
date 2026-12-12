@@ -1,6 +1,7 @@
 (* Word and byte writes in the FMP stage simulation. *)
 Theory fmpStageOpSimMemWrites
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStageOpSimMemSupport fmpStageOpSimMemReads fmpStagePointRanges[qualified]
   fmpStageOpBase fmpStageRel
   o1LowerDloadRangeTransport o1LowerDloadMemoryConsumer o1LowerDloadShared
@@ -48,6 +49,12 @@ Theorem fmp_mem_store_operands:
 Proof
   strip_tac >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn p = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
   `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>

@@ -1,6 +1,7 @@
 (* Memory copy instructions in the FMP stage simulation. *)
 Theory fmpStageOpSimMemCopies
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStagePointRanges fmpStageOpSimMemSupport fmpStageOpSimMemReads fmpStageOpBase fmpStageRel
   o1LowerDloadRangeTransport o1LowerDloadMemoryConsumer o1LowerDloadShared
   o1LowerDloadRelocationKernel o1PassContract ptrDiscipline ptrStaticDiscipline
@@ -49,6 +50,12 @@ Proof
   strip_tac >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `op_prov G op = NONE` by metis_tac[fmp_mem_copy_scalar_prov] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
   `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\
@@ -79,6 +86,12 @@ Theorem fmp_mem_copy_range[local]:
 Proof
   strip_tac >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `taint_ok fn tn inst s /\ wf_function fn /\ make_ssa_input_ok fn` by
     metis_tac[fmp_stage_frame_facts, o1_fn_shape_def] >>
   `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>

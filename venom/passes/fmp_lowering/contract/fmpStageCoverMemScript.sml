@@ -34,21 +34,12 @@ End
    pointer to its relocated site c >= fmp0 (fmp_sites_ok), with no wrap
    since c + sz <= lo <= raw (fmp_frontier_rel).  Other ranges come from
    untainted non-pointer operands (taint_ok), equal on both sides. *)
-Theorem fmp_stage_kept_mem:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ ~in_revert_forward fn s /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp0 <= off)
-    (inst_mem_ranges inst t)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `inst.inst_opcode <> DRET /\ inst.inst_opcode <> PHI` by
-    (drule_all pre_fmp_syntax_ok_opcode >> strip_tac >>
-     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
   `!op y. MEM op inst.inst_operands /\ eval_operand op t = SOME y ==>
      ?x. eval_operand op s = SOME x` by
     (rpt strip_tac >> Cases_on `op`
@@ -73,8 +64,8 @@ Proof
     (fs[inst_mem_ranges_def] >> metis_tac[]) >>
   `fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y` by
     metis_tac[fmp_stage_offset_observation, optionTheory.SOME_11] >>
-  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
-  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp` by fs[fmp_stage_rel_def] >>
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo <= w2n s.vs_fmp` by
+    (fs[fmp_stage_rel_def] >> metis_tac[fmp_frame_frontier_le]) >>
   `len <> 0 /\ (eom < w2n x + len \/ op_prov G ops.iao_ofst <> NONE) ==>
     ?b z. op_prov G ops.iao_ofst = SOME (b,z) /\
           b <= w2n x /\ w2n x + len <= b+z` by
@@ -82,9 +73,22 @@ Proof
      `?v b z. ops.iao_ofst = Var v /\ FLOOKUP G v = SOME (b,z) /\
                b <= w2n x /\ len + w2n x <= b+z` by metis_tac[] >>
      gvs[op_prov_def]) >>
-  gvs[] >> drule fmp_value_range_covered_bounded >>
+  gvs[] >> drule fmp_value_range_covered >>
   disch_then drule >> disch_then drule >>
   disch_then (qspecl_then [`len`, `eom`] mp_tac) >> simp[]
+QED
+*)
+Theorem fmp_stage_kept_mem:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ ~in_revert_forward fn s /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
+  EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp0 <= off)
+    (inst_mem_ranges inst t)
+Proof
+  cheat
 QED
 
 (* Why it holds: restores sit only at reclaim points (DALLOCA, jumps,

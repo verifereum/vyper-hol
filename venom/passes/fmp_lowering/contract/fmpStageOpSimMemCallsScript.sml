@@ -1,6 +1,7 @@
 (* External calls at the FMP boundary. *)
 Theory fmpStageOpSimMemCalls
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStagePointRanges fmpStageOpSimMemSupport fmpStageOpSimMemReads fmpStageOpBase fmpStageRel
   o1LowerDloadExternalOracle o1LowerDloadExternalEffects o1LowerDloadPrecompileEffects o1LowerDloadShared
   o1LowerDloadRangeTransport o1LowerDloadRelocationKernel o1PassContract
@@ -19,6 +20,12 @@ Theorem fmp_mem_external_scalar_clean:
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
    (?P. EVERY (fn_static_ptr_ok P) C.ctx_functions) /\ taint_ok fn tn inst s` by
     metis_tac[fmp_stage_frame_facts] >>
