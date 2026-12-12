@@ -152,7 +152,7 @@ Proof
     (CONV_TAC (REWR_CONV EVERY_MEM) >> rpt strip_tac >> BETA_TAC >>
      irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
   fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def,
-     inliner_input_memory_ok_def] >>
+     inliner_input_memory_ok_def, EVERY_CONJ] >>
   `!lo. inliner_uncut_rfp_checked lo C vs` by
     (rw[inliner_uncut_rfp_checked_def] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
