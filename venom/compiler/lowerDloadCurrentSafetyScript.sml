@@ -94,12 +94,11 @@ Theorem ld_sync_ordinary_raw_pointwise:
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\
   mem_inv dload_headroom_ok C vs /\
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
-  raw_mem_ok C fn inst s /\ ~mem_check_exempt fn inst s ==>
+  raw_mem_ok C fn inst s /\ ~in_revert_forward fn s /\
+  lo <= t.vs_alloca_next ==>
   raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
 Proof
   strip_tac >>
-  qpat_x_assum `~mem_check_exempt fn inst s`
-    (strip_assume_tac o SIMP_RULE bool_ss [mem_check_exempt_def, DE_MORGAN_THM]) >>
   `fn_shape_ok fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
@@ -165,20 +164,22 @@ Resume ld_sync_ordinary_raw_pointwise[ranges]:
        suffices_by metis_tac[] >>
      irule ld_descriptor_offset_observation >> gvs[] >> metis_tac[]) >>
   gvs[] >>
-  `r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/ y = x` by
-    metis_tac[ld_classified_range_frontier] >>
-  `y = x ==> r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/
-     w2n f.lf_tgt.vs_initial_fmp <= w2n y /\ w2n y + r1 <= w2n f.lf_tgt.vs_fmp` by
-    (strip_tac >>
-     `ld_nonghost tn f.lf_src f.lf_tgt` by fs[ld_sync_def] >>
-     `f.lf_src.vs_alloca_next <= f.lf_tgt.vs_alloca_next` by
-       (drule ld_sync_frontier >> simp[]) >>
-     irule ld_source_range_frontier >>
-     fs[raw_mem_ok_def, ld_nonghost_def] >> metis_tac[]) >>
-  `r1 = 0 \/ w2n y + r1 <= f.lf_tgt.vs_alloca_next \/
-   w2n f.lf_tgt.vs_initial_fmp <= w2n y /\ w2n y + r1 <= w2n f.lf_tgt.vs_fmp`
-    suffices_by (rpt strip_tac >> fs[] >> decide_tac) >>
-  metis_tac[]
+  Cases_on `r1 = 0` >> simp[] >>
+  `0 < r1` by decide_tac >>
+  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword (:256)` by
+    (rpt strip_tac >> res_tac >> decide_tac) >>
+  `f.lf_tgt.vs_initial_fmp = vs.vs_initial_fmp` by
+    (drule ld_sync_source >> strip_tac >>
+     drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >>
+     drule ld_sync_memory >> simp[ld_nonghost_def] >> metis_tac[]) >>
+  pop_assum SUBST1_TAC >>
+  (FIRST [drule_all (CONJUNCT1 ld_access_dyn_cases),
+          drule_all (CONJUNCT2 ld_access_dyn_cases)] >>
+   disch_then strip_assume_tac
+   >- (asm_rewrite_tac[] >> decide_tac)
+   >- (`c+sz <= f.lf_tgt.vs_alloca_next` by metis_tac[] >>
+       asm_rewrite_tac[] >> decide_tac) >>
+   Cases_on `ctx_has_dalloca C` >> fs[dyn_floor_def, GSYM NOT_LESS, w2n_lt])
 QED
 Finalise ld_sync_ordinary_raw_pointwise
 
