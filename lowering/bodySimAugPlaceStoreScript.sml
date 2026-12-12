@@ -5,7 +5,7 @@ Ancestors
   stmtSimDeclStore vyperPlaceStatePreservation vyperLookup stmtSimAssignStore
   exprSimHyps vyperTypeInvariants exprLoweringProps compileEnv loweringStateRelDefs exprSimBuffer
   venomState loweringPosts exprSimProps exprSimSource exprSimDefs exprSimHypsDefs
-  memoryValueEncoding
+  memoryValueEncoding placeStore[qualified]
 Libs
   wordsLib
 
@@ -255,43 +255,12 @@ Theorem aug_place_step_memory:
       mem_bytes_at q n mem' = mem_bytes_at q n mem) ==>
     val_in_memory tv a' base mem'
 Proof
-  rpt gen_tac >> strip_tac >> Cases_on `sb`
-  >- (rename1 `ValueSubscript sv` >> Cases_on `sv` >>
-      gvs[mem_step_offset_def] >> Cases_on `tv` >>
-      gvs[mem_step_offset_def] >>
-      Cases_on `a` >> gvs[assign_subscripts_def] >>
-      rename1 `ArrayV av` >> Cases_on `av` >>
-      gvs[assign_subscripts_def, array_set_index_def, value_has_type_def, AllCaseEqs()] >>
-      rename1 `ArrayTV ety bd` >> Cases_on `bd` >>
-      gvs[val_wf_def, mem_step_offset_def]
-      >- (gvs[aug_place_update_list, val_in_memory_def] >> conj_tac
-          >- (`mem_bytes_at base' 32 mem' = mem_bytes_at base' 32 mem`
-                by (first_x_assum irule >> simp[]) >>
-              gvs[mem_word_at_def, mem_bytes_at_def, ADD1]) >>
-          irule aug_place_elems_rebuild >>
-          conj_tac >- simp[] >> conj_tac >- simp[] >>
-          reverse conj_tac
-          >- (pure_rewrite_tac[ADD_ASSOC] >>
-              once_rewrite_tac[ADD_COMM] >>
-              metis_tac[ADD_ASSOC, ADD_COMM]) >>
-          qexists_tac `mem` >> simp[] >> rpt strip_tac >>
-          first_x_assum irule >>
-          pure_rewrite_tac[LEFT_ADD_DISTRIB, RIGHT_ADD_DISTRIB, MULT_CLAUSES] >>
-          rule_assum_tac (PURE_REWRITE_RULE
-            [LEFT_ADD_DISTRIB, RIGHT_ADD_DISTRIB, MULT_CLAUSES]) >> decide_tac) >>
-      irule aug_place_sparse_memory >>
-      conj_tac >- simp[] >>
-      conj_tac >- simp[val_wf_def] >>
-      conj_tac >- simp[] >> qexists_tac `mem` >> simp[] >> rpt strip_tac >>
-      first_x_assum irule >> decide_tac) >>
-  Cases_on `tv` >> gvs[mem_step_offset_def] >>
-  Cases_on `a` >>
-  gvs[value_has_type_def, assign_subscripts_def, val_wf_def,
-      val_in_memory_def, AllCaseEqs()] >>
-  irule aug_place_fields_rebuild >>
-  conj_tac >- simp[] >> conj_tac >- simp[] >>
-  qexistsl_tac [`ctv`, `k`, `mem`] >> simp[] >>
-  rpt strip_tac >> first_x_assum irule >> decide_tac
+  rpt gen_tac >> strip_tac >>
+  irule placeStoreTheory.place_store_step_rebuild >>
+  goal_assum (drule_at (Pat `mem_step_offset _ _ = _`)) >>
+  goal_assum (drule_at (Pat `assign_subscripts _ _ _ _ = _`)) >>
+  simp[] >> qexists_tac `mem` >> simp[] >>
+  rpt strip_tac >> irule EQ_SYM >> first_x_assum irule >> decide_tac
 QED
 
 Theorem aug_place_elems_wf_update:
@@ -313,6 +282,13 @@ Proof
   Cases_on `k = h0` >> Cases_on `k < h0` >> simp[val_wf_def]
 QED
 
+Theorem aug_place_tuple_wf_update[local]:
+  !vs ts i v. tuple_val_wf vs ts /\ i < LENGTH vs /\ i < LENGTH ts /\
+    val_wf (EL i ts) v ==> tuple_val_wf (LUPDATE v i vs) ts
+Proof
+  Induct >> Cases_on `ts` >> Cases_on `i` >> simp[val_wf_def, LUPDATE_def]
+QED
+
 Theorem aug_place_step_wf:
   !tv sb k ctv a a' child.
     mem_step_offset tv sb = SOME (k,ctv) /\
@@ -323,7 +299,13 @@ Proof
   rpt gen_tac >> strip_tac >> Cases_on `sb`
   >- (rename1 `ValueSubscript sv` >> Cases_on `sv` >>
       gvs[mem_step_offset_def] >> Cases_on `tv` >>
-      gvs[mem_step_offset_def] >> Cases_on `a` >>
+      gvs[mem_step_offset_def]
+      >- (Cases_on `a` >> gvs[assign_subscripts_def, value_has_type_def] >>
+          rename1 `ArrayV av` >> Cases_on `av` >>
+          gvs[assign_subscripts_def, array_index_def, array_set_index_def,
+              value_has_type_def, val_wf_def, AllCaseEqs(), oEL_THM] >>
+          irule aug_place_tuple_wf_update >> simp[]) >>
+      Cases_on `a` >>
       gvs[assign_subscripts_def] >> rename1 `ArrayV av` >>
       Cases_on `av` >>
       gvs[assign_subscripts_def, array_set_index_def, value_has_type_def,
