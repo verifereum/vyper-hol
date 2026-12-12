@@ -80,10 +80,13 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   gas_cut n vs at.po_state /\
   EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
+  EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
+                           (EL i h).po_fn (EL i h).po_state) done /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
-    a.po_fn a.po_inst a.po_state /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   gas_cut n vs a.po_state /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state ==>
@@ -97,6 +100,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fixed_region_reserved lo C /\
    ptr_discipline_upto lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+  drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> strip_tac >>
   drule frame_reachable_functions_member >> strip_tac >>
   `inst_wf a.po_inst /\ wf_function a.po_fn /\ fn_shape_ok a.po_fn /\
@@ -468,9 +472,11 @@ Theorem focus_concretize_cut_frame_access_block:
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) ==>
-  !stk PG G tn fn inst s. frame_reachable vs C' stk PG G tn fn inst s /\
+  !stk PG G tn fn inst s.
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C' stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     gas_cut n vs s ==>
     access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
     (!entry output bound. C'.ctx_entry = SOME entry /\
@@ -486,20 +492,32 @@ Proof
     (fs[o1PassContractTheory.o1_ctx_shape_def,o1PassContractTheory.o1_fn_shape_def,
         EVERY_MEM] >> metis_tac[concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat,
                               EVERY_MEM]) >>
-  `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state ==>
+  `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state /\
+     ~decode_stop at.po_prov at.po_taint at.po_fn at.po_state ==>
      (access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
       taint_ok at.po_fn at.po_taint at.po_inst at.po_state /\
       (!entry output bound. C'.ctx_entry = SOME entry /\
       lookup_function entry C'.ctx_functions = SOME output /\
       FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
       access_ok bound at.po_prov at.po_fn at.po_inst at.po_state)) \/
-     ?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+     (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
        revert_forward_pair bb i j /\ i < at.po_state.vs_inst_idx /\
-       at.po_state.vs_inst_idx <= j` by
+       at.po_state.vs_inst_idx <= j) \/
+     (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+       pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+       EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))` by
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!ht at. ptr_chrono_history _ _ ht at /\ _ ==> _ <= _ /\ _`
        (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
-     >- (disj1_tac >> drule_at
+     >- (`~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+           (strip_tac >>
+            `fixed_region_reserved lo C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by
+              fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
+            `!b. max_live_eom C' = SOME b ==> b < 2 ** 254` by
+              asm_simp_tac bool_ss [optionTheory.SOME_11] >>
+            drule_all gasFocusConcretizeDecodeCutTheory.ptr_paired_decode_stop_relocated_upto >>
+            simp[]) >>
+         disj1_tac >> drule_at
            (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
            focus_concretize_paired_frame_access_ptr_safe >>
          metis_tac[]) >>
@@ -508,14 +526,32 @@ Proof
      at.po_inst.inst_opcode = RETURNDATACOPY ==>
      !op. MEM op at.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
     (rpt gen_tac >> strip_tac >>
+     drule ptr_chrono_history_reachable >>
+     simp[ptr_observation_reachable_def] >> strip_tac >>
+     `~decode_stop at.po_prov at.po_taint at.po_fn at.po_state` by
+       (drule (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
+        simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def]) >>
      qpat_assum `!ht at. _ ==> (_ /\ taint_ok _ _ _ _ /\ _) \/ _`
        (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
-     >- (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >> metis_tac[]) >>
-     drule_all focus_concretize_window_opcode >> simp[]) >>
+     >- (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >> metis_tac[])
+     >- (drule_all focus_concretize_window_opcode >> simp[]) >>
+     `ALL_DISTINCT (fn_labels at.po_fn)` by
+       (drule frame_reachable_functions_member >> fs[EVERY_MEM, wf_function_def]) >>
+     drule ptr_owner_frame_active >> strip_tac >>
+     drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
+     drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   rpt gen_tac >> strip_tac >>
-  drule_then (qx_choose_then `ht` assume_tac) ptr_reachable_has_chrono_history >>
+  drule_then (qx_choose_then `ht` strip_assume_tac)
+    concretizeDecodeTargetStopTheory.ptr_while_has_chrono_history >>
   qabbrev_tac `at = ptr_observe stk PG G tn fn inst s` >>
-  `gas_cut n vs at.po_state` by simp[Abbr `at`,ptr_observe_def] >>
+  `gas_cut n vs at.po_state /\ ~decode_stop at.po_prov at.po_taint at.po_fn at.po_state`
+    by simp[Abbr `at`, ptr_observe_def] >>
+  qpat_x_assum `EVERY _ (FRONT ht)`
+    (assume_tac o CONV_RULE (DEPTH_CONV BETA_CONV)) >>
   `access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
    taint_ok at.po_fn at.po_taint at.po_inst at.po_state /\
    (!entry output bound. C'.ctx_entry = SOME entry /\
@@ -525,7 +561,12 @@ Proof
     (Cases_on `stk` >> simp[Abbr `at`,ptr_observe_def,ptr_owner_view_def,LAST_EL]) >>
   qpat_assum `!ht at. _ ==> (_ /\ taint_ok _ _ _ _ /\ _) \/ _`
     (qspecl_then [`ht`,`at`] mp_tac) >> (impl_tac >- simp[]) >> strip_tac
-  >- simp[] >>
+  >| [
+    simp[],
+    ALL_TAC,
+    qpat_x_assum `EXISTS _ (FRONT ht)` mp_tac >>
+    qpat_assum `EVERY _ (FRONT ht)` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> simp[EVERY_MEM, EXISTS_MEM] >> metis_tac[]] >>
   `!b op. MEM b ht /\ b.po_inst.inst_opcode = RETURNDATACOPY /\
       MEM op b.po_inst.inst_operands ==> op_taint b.po_taint op = {}` by
     (rpt gen_tac >> strip_tac >>
@@ -557,9 +598,11 @@ Theorem focus_concretize_cut_frame_access:
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) ==>
-  !stk PG G tn fn inst s. frame_reachable vs C' stk PG G tn fn inst s /\
+  !stk PG G tn fn inst s.
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C' stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
     gas_cut n vs s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s
 Proof
   metis_tac[focus_concretize_cut_frame_access_block]
