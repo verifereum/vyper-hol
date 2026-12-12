@@ -27,11 +27,26 @@ Definition inl_value_agree_def:
             ?c. FLOOKUP dyn (b,z) = SOME c /\ y = x + n2w c - n2w b
 End
 
+Definition inl_value_agree_bounded_def:
+  inl_value_agree_bounded sites dyn bound h g mask x y <=>
+    inl_value_agree sites dyn h g mask x y /\
+    !b. h = NONE /\ g = SOME (b,0) ==>
+        ?c. c <= bound /\ y = x + n2w c - n2w b
+End
+
+Theorem inl_value_agree_bounded_imp:
+  inl_value_agree_bounded sites dyn bound h g mask x y ==>
+  inl_value_agree sites dyn h g mask x y
+Proof
+  simp[inl_value_agree_bounded_def]
+QED
+
 Definition inl_vars_agree_def:
   inl_vars_agree sites dyn f t <=>
     !v x. lookup_var v f.if_state = SOME x /\ ~retpc_var f.if_fn v ==>
       ?y. lookup_var (f.if_var v) t = SOME y /\
-          inl_value_agree sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
+          inl_value_agree_bounded sites dyn (w2n t.vs_fmp)
+            (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
             (op_taint (entry_taint with t_var := f.if_tvar) (Var v)) x y
 End
 
