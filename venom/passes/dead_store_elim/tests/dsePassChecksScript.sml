@@ -127,15 +127,13 @@ Proof
   >- simp[dse_zero_copy_fn_def, mk_raw_function_def, bp_get_write_location_def,
           is_raw_fmp_opcode_def, venomEffectsTheory.write_effects_def, mem_write_ops_def,
           bp_segment_from_ops_def, w2n_0_256] >>
-  rw[all_dead_stores_def] >>
-  `bb = HD dse_zero_copy_fn.fn_blocks` by
-    fs[dse_zero_copy_fn_def, mk_raw_function_def] >>
-  qpat_x_assum `bb = _` SUBST_ALL_TAC >>
-  qpat_x_assum `EL _ _ = inst` (SUBST_ALL_TAC o SYM) >>
-  `inst_idx = 0` by
-    (Cases_on `inst_idx` >> gvs[dse_zero_copy_fn_def, mk_raw_function_def] >>
-     Cases_on `n` >> gvs[]) >>
-  fs[]
+  strip_tac >>
+  qpat_x_assum `all_dead_stores _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [all_dead_stores_def]) >>
+  gvs[dse_zero_copy_fn_def, mk_raw_function_def] >>
+  Cases_on `inst_idx`
+  >- gvs[] >>
+  Cases_on `n` >> gvs[]
 QED
 
 Definition dse_overwrite_fn_def:
