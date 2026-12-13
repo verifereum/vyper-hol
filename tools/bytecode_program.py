@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import random
 import re
 
+import bytecode_program_bytes as byte_builtins
 import bytecode_program_sequence as sequence
 import bytecode_program_shapes as shapes
 import bytecode_program_stress as stress
@@ -17,6 +18,8 @@ INT_TYPES = {name: (bits, signed) for name, bits, signed in INTS}
 SCALARS = list(INT_TYPES) + ["bool", "address", "bytes32"]
 SARRAY, DARRAY = "uint256[2]", "DynArray[uint256, 3]"
 TYPES = SCALARS + [SARRAY, DARRAY]
+MAX_AGGREGATE_LEAVES = 32
+ABIValue = bool | int | str | list["ABIValue"]
 # Generated names (a0, v3, s1, i4, m2) and the non-literal addresses.
 VARIABLE = re.compile(r"\b[avsim]\d+\b|msg\.sender|\bself\b")
 LEAF = re.compile(r"-?\d+|True|False|0x[0-9a-f]+|empty\(.*\)|\[[-\d, ]*\]|(self\.)?[avsim]\d+|msg\.sender|self")
@@ -170,21 +173,37 @@ class Program:
             return False
         return all(root_base(write) not in excluded for write in writes)
 
-    def aggregate_type(self, depth: int = 2) -> str:
-        bases = SCALARS + list(self.structs)
+    def _literal_leaves(self, ty: str) -> int:
+        if ty in self.structs:
+            return sum(self._literal_leaves(field.ty) for field in self.structs[ty])
+        info = array_info(ty)
+        return info.length * self._literal_leaves(info.element) if info else 1
+
+    def _base_types(self, budget: int) -> list[str]:
+        return SCALARS + [ty for ty in self.structs if self._literal_leaves(ty) <= budget]
+
+    def aggregate_type(self, depth: int = 2, *, budget: int = MAX_AGGREGATE_LEAVES) -> str:
+        bases = self._base_types(budget)
         if depth == 0:
             return self.rng.choice(bases)
         ty = (self.rng.choice(bases) if self.rng.random() < 0.55
-              else self.aggregate_type(depth - 1))
-        if is_dynarray(ty) or self.rng.random() < 0.45:
+              else self.aggregate_type(depth - 1, budget=budget))
+        capacity = budget // self._literal_leaves(ty)
+        if (is_dynarray(ty) or self.rng.random() < 0.45) and budget >= 3:
+            if capacity < 3:
+                ty = self.aggregate_type(depth - 1, budget=budget // 3)
             return f"DynArray[{ty}, 3]"
-        return f"{ty}[{self.rng.randint(1, 4)}]"
+        return f"{ty}[{self.rng.randint(1, min(4, capacity))}]"
 
     def declare_types(self) -> None:
         for index in range(self.rng.randint(1, 3)):
             fields = [Argument("f0", "uint256")] if index == 0 else []
-            for field in range(self.rng.randint(1, 3) - len(fields)):
-                choices = SCALARS + list(self.structs) + [self.aggregate_type()]
+            field_count = self.rng.randint(1, 3) - len(fields)
+            for remaining in range(field_count - 1, -1, -1):
+                budget = MAX_AGGREGATE_LEAVES - remaining
+                budget -= sum(self._literal_leaves(field.ty) for field in fields)
+                choices = self._base_types(budget)
+                choices.append(self.aggregate_type(budget=budget))
                 fields.append(Argument(f"f{len(fields)}", self.rng.choice(choices)))
             name = f"Struct{index + 1}"
             self.structs[name] = fields
@@ -846,7 +865,7 @@ class Program:
                 "state_witness_bytes" if result_type == "bytes32" else "state_witness_uint")
         self.witness_prefix = [f"    {base} = {initial}", f"    self.{slot} = {expression}"]
 
-    def generate(self) -> str:
+    def generate(self, *, include_abi_decode: bool = True) -> str:
         rng = self.rng
         self.declare_types()
         for index in range(rng.randint(2, 4)):
@@ -897,11 +916,11 @@ class Program:
             returns = [ret] if ret else None
             body = prefix + self.block(env, 1, 2, returns)
             self.lines += self.ended(body, returns, env) if returns else body
+        self.lines += byte_builtins.external(rng, self.name("f"), include_abi_decode=include_abi_decode)
         return "\n".join(self.lines) + "\n"
 
 
-def generated_source(seed: str) -> str:
-    """Generate the same seeded contract for parity and full-state execution."""
+def generated_source(seed: str, *, include_abi_decode: bool = True) -> str:
     return """state_initial: uint256
 state_creations: uint256
 state_witness_uint: uint256
@@ -915,7 +934,7 @@ def __init__(initial: uint256):
     assert msg.value <= 128
     self.state_initial = initial
 
-""" + Program(random.Random(seed)).generate() + """
+""" + Program(random.Random(seed)).generate(include_abi_decode=include_abi_decode) + """
 @external
 @payable
 def state_fund():
@@ -945,7 +964,7 @@ def generated_deployment(seed: str) -> dict:
             "deployment_value": rng.randint(64, 128)}
 
 
-def abi_value(item: dict, rng: random.Random, addresses: tuple) -> object:
+def abi_value(item: dict, rng: random.Random, addresses: tuple[str, ...]) -> ABIValue:
     """Mix small execution-friendly values with integer/array boundaries."""
     ty = item["type"]
     array = re.fullmatch(r"(.+)\[([0-9]*)\]", ty)
@@ -968,6 +987,10 @@ def abi_value(item: dict, rng: random.Random, addresses: tuple) -> object:
         return bool(rng.getrandbits(1))
     if ty == "address":
         return rng.choice(addresses)
+    if ty == "bytes":
+        return byte_builtins.byte_argument(rng)
+    if ty == "string":
+        return byte_builtins.string_argument(rng)
     fixed_bytes = re.fullmatch(r"bytes([0-9]+)", ty)
     if fixed_bytes:
         return "0x" + rng.randbytes(int(fixed_bytes[1])).hex()
