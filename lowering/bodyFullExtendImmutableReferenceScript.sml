@@ -369,7 +369,7 @@ Resume immutable_reference_attribute_step[add]:
   fs[allocLimitsTheory.target_through_dynarray_def]
 QED
 
-Finalise immutable_reference_attribute_step
+Finalise immutable_reference_attribute_step[local]
 
 Triviality immutable_reference_horizon_gas_obs:
   storage_trace_frame f /\ f (es with gas_obs := gs) = (res,ee) /\
@@ -1291,7 +1291,7 @@ Resume immutable_reference_subscript_step[tuple_finish]:
   fs[allocLimitsTheory.target_through_dynarray_def]
 QED
 
-Finalise immutable_reference_subscript_step
+Finalise immutable_reference_subscript_step[local]
 
 Theorem body_imm_target_reference_sim_full:
   !cenv cx. ?C.

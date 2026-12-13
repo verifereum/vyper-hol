@@ -1518,7 +1518,7 @@ Resume finite_frame_intcall_case[run_body]:
   strip_tac >> qpat_x_assum `final_st = st'` (SUBST_ALL_TAC o SYM) >> asm "finished" ACCEPT_TAC
 QED
 
-Finalise finite_frame_intcall_case
+Finalise finite_frame_intcall_case[local]
 
 val frame_expr_case = ``\cx e.
   !A R env st res st'.
