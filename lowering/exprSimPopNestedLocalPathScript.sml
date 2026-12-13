@@ -15,7 +15,29 @@ Proof
   rpt gen_tac >> rename1 `mutable_place_path tv (sb::path)` >>
   Cases_on `sb`
   >- (rename1 `ValueSubscript key` >> Cases_on `key` >> Cases_on `tv` >>
-      simp[mutable_place_path_def] >> strip_tac >>
+      simp[mutable_place_path_def] >> strip_tac
+      >~ [`value_has_type (TupleTV tvs) a`]
+      >- (rename1 `0 <= i` >>
+          `?vs. a = ArrayV (TupleV vs)` by
+            (Cases_on `a` >> gvs[value_has_type_def] >>
+             rename1 `value_has_type (TupleTV tvs) (ArrayV arr)` >>
+             Cases_on `arr` >> gvs[value_has_type_def]) >>
+          pop_assum strip_assume_tac >> gvs[] >>
+          `subscript_type (TupleTV tvs) (ValueSubscript (IntV i)) =
+             SOME (EL (Num i) tvs)` by simp[subscript_type_def] >>
+          gvs[Once evaluate_subscripts_def, AllCaseEqs()] >>
+          rename1 `array_index (TupleTV tvs) (TupleV vs) i = SOME child` >>
+          `value_has_type (EL (Num i) tvs) child /\
+           well_formed_type_value (EL (Num i) tvs)` by
+            metis_tac[vyperPlaceStatePreservationTheory.array_index_type_metadata,
+                      vyperPlaceStatePreservationTheory.subscript_type_well_formed] >>
+          first_x_assum drule_all >> disch_then (qspec_then `nv` strip_assume_tac) >>
+          `valid_index (TupleTV tvs) (TupleV vs) i` by
+            (drule integerTheory.NUM_POSINT_EXISTS >> strip_tac >>
+             gvs[array_length_def, array_index_def, listTheory.oEL_THM]) >>
+          qexists_tac `ArrayV (array_set (TupleTV tvs) (TupleV vs) i updated)` >>
+          simp[Once assign_subscripts_def, array_set_index_INL] >>
+          simp[Once evaluate_subscripts_def, array_set_index_same]) >>
       qmatch_assum_rename_tac `value_has_type (ArrayTV etv bd) a` >>
       `?arr. a = ArrayV arr` by (Cases_on `a` >> gvs[value_has_type_def]) >>
       pop_assum strip_assume_tac >> gvs[] >>
@@ -24,7 +46,6 @@ Proof
       `value_has_type etv v` by
         (irule array_index_has_type >> simp[] >> goal_assum drule >> simp[]) >>
       first_x_assum drule_all >> disch_then (qspec_then `nv` strip_assume_tac) >>
-      `array_is_mutable arr` by (Cases_on `arr` >> gvs[value_has_type_def]) >>
       `valid_index (ArrayTV etv bd) arr i` by
         (irule array_index_bounds >> conj_tac
          >- (Cases_on `arr` >> Cases_on `bd` >> gvs[value_has_type_def]) >>

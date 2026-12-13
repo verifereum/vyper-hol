@@ -8965,7 +8965,7 @@ Proof
   `!st dst a z v. wb_frame (cenv with ce_module := src) st dst a z v =
                     wb_frame cenv st dst a z v` by
     simp[wb_frame_def, locals_kept_def, loweringPostsTheory.popped_kept_def,
-         loweringPostsTheory.dynarray_len_untupled_def] >>
+         loweringPostsTheory.dynarray_len_at_def] >>
   `IS_SOME (FLOOKUP tenv.fn_sigs (src,name))` by
     (qpat_assum `well_typed_expr tenv (Call _ _ _ _)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
@@ -10626,7 +10626,7 @@ Proof
        (fn region => qpat_assum `!path ty. type_path_offset dc ty path = _`
          (fn offset => qpat_assum `dc.ce_var_type = _` (fn field =>
            simp[NoAsms,wb_frame_def,locals_kept_def,loweringPostsTheory.popped_kept_def,
-                loweringPostsTheory.dynarray_len_untupled_def,region,offset,field])))) >>
+                loweringPostsTheory.dynarray_len_at_def,region,offset,field])))) >>
   `!G tn. ghost_kept_at lo dc es0 sa G0 tn0 s0 G tn =
           ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn` by
     (qpat_assum `!sc s n b k. local_region dc sc s n b k <=> _`

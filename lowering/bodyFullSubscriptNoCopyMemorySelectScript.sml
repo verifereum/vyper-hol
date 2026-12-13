@@ -143,7 +143,8 @@ Proof
      simp[is_word_type_def] >> metis_tac[]) >>
   `ann = et` by
     (drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   `is_int_type (expr_type e2)` by
     metis_tac[bodyFullSubscriptSlotSourceTheory.typed_array_subscript_index] >>
   `expr_body_pre_mods mods cenv cx env e2 (mid with gas_obs := gs2)` by

@@ -144,18 +144,6 @@ val excluded_test_names = [
   "test_wildcard_call_return_passed_to_wildcard_parameter[DynArray[Bytes[...], ...]-DynArray[Bytes[10], ...]-True-accepted2-rejected2]",
   "test_tuple_unpack_source_frozen_before_target[*-INF]",
   "test_public_list_constant_*[DynArray[*, INF]*",
-  (* The checker refuses tuple-member writes and array_set_index has no
-     TupleV arm; fixed in a follow-up. *)
-  "test_tuple_unpack_source_frozen_before_target[(b.rows[0].pair, other)[0]-selected3-unselected3-True-3]",
-  "test_tuple_unpack_source_frozen_before_target[(b.rows[0].pair, other)[0]-selected3-unselected3-False-3]",
-  "test_tuple_unpack_source_frozen_before_target[b.rows[0].pair if flag else other-selected1-unselected1-True-3]",
-  "test_tuple_unpack_source_frozen_before_target[b.rows[0].pair if flag else other-selected1-unselected1-False-3]",
-  "test_tuple_unpack_source_frozen_before_target[b.rows[0].pair-selected0-unselected0-True-3]",
-  "test_tuple_unpack_source_frozen_before_target[b.rows[0].pair-selected0-unselected0-False-3]",
-  "test_tuple_unpack_source_frozen_before_target[other if flag else b.rows[0].pair-selected2-unselected2-True-3]",
-  "test_tuple_unpack_source_frozen_before_target[other if flag else b.rows[0].pair-selected2-unselected2-False-3]",
-  "test_tuple_unpack_source_survives_first_store[a]",
-  "test_tuple_unpack_source_survives_first_store[a if flag else other]",
   (* check_contract refuses this loop (stmt_loop_calls_ok: the abstract
      call's override writes the iterated array); the interpreter does not
      re-read the length here, as vyper #5346's abstract case; fixed in a

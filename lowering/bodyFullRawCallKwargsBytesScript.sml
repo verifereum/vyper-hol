@@ -46,9 +46,9 @@ Proof
      >- (rpt strip_tac >> `off <= i /\ i < off+sz` by decide_tac >>
          fs[ghost_kept_at_def] >> metis_tac[]) >>
      (* Both exact locals and widened bytestring locals avoid the length words. *)
-     `!k. dynarray_len_untupled cenv name k ==>
+     `!k. dynarray_len_at cenv name k ==>
           b+32+LENGTH bs <= off+k \/ off+k+32 <= b+32` by
-       (rpt strip_tac >> drule dynarray_len_untupled_imp_at >> strip_tac >>
+       (rpt strip_tac >>
         qpat_x_assum `local_val_at _ _ _ _ _ _` mp_tac >>
         simp[local_val_at_def] >> strip_tac
         >- (`dynarray_free (BaseTV (BytesT (Dynamic cap)))` by simp[dynarray_free_base] >>
@@ -61,7 +61,7 @@ Proof
      qpat_x_assum `!n b sz off len. _ ==> _` drule >>
      disch_then (qspecl_then [`b+32`, `LENGTH bs`] mp_tac) >>
      simp[] >> (impl_tac >- (rpt strip_tac >>
-       qpat_assum `!k. dynarray_len_untupled cenv name k ==> _` drule >> decide_tac)) >>
+       qpat_assum `!k. dynarray_len_at cenv name k ==> _` drule >> decide_tac)) >>
      simp[]) >>
   gen_tac >> strip_tac >>
   `mem_bytes_at (b+32) (LENGTH bs) t.vs_memory =
