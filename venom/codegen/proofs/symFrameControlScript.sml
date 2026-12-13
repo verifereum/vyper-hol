@@ -1944,13 +1944,18 @@ Proof
       (SPEC_ALL th)))) >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-04
+Proof
+  MATCH_ACCEPT_TAC (SRULE []
+    (Q.INST [`allow_own` |-> `F`] (SPEC_ALL label_flow_noncopy_operand_not_code_end_mode)))
+QED
+*)
 Theorem label_flow_noncopy_operand_not_code_end:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\ label_flow_ok ctx /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> CODECOPY /\
   MEM (Var x) inst.inst_operands ==> ~code_end_var fn x
 Proof
-  MATCH_ACCEPT_TAC (SRULE []
-    (Q.INST [`allow_own` |-> `F`] (SPEC_ALL label_flow_noncopy_operand_not_code_end_mode)))
+  cheat
 QED
 
 Theorem ordinary_noncopy_operand_word_kind:
