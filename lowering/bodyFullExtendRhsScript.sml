@@ -396,7 +396,10 @@ Theorem extend_unwrap_and_stage_rhs:
       FLOOKUP Gf p = FLOOKUP Gu p /\ op_taint tf (Var p) = op_taint tu (Var p)) /\
     (!dst_cap m. mem_agree_outside tf.t_mem t.vs_memory m ==>
        val_in_memory (ArrayTV dtv (Dynamic dst_cap))
-         (ArrayV (DynArrayV vs)) (w2n z.vs_fmp) m)
+         (ArrayV (DynArrayV vs)) (w2n z.vs_fmp) m) /\
+    (!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+    (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac body_post_type_allocation_bound_mods >>
@@ -416,7 +419,7 @@ Proof
    sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id` by
     fs[ci_mono_def] >>
   mp_tac (Q.INST [`ty` |-> `expr_type e`,`tv` |-> `raw`,
-    `rty` |-> `ArrayTV stv (Dynamic cap)`] unwrap_value_origin_ptr) >>
+    `rty` |-> `ArrayTV stv (Dynamic cap)`] unwrap_value_origin_ptr_lo_frame) >>
   impl_tac >-
     (asm_rewrite_tac[] >> rpt conj_tac
      >- (rpt strip_tac >> fs[vv_location_def,vv_operand_def])
