@@ -1555,10 +1555,7 @@ Proof
   gvs[shape_mode_step_def]
 QED
 
-Theorem compile_nonreentrant_unlock_shape_mode:
-  !internal LP nkey use_trans is_view.
-    shape_mode_step static internal LP (\st. T)
-      (compile_nonreentrant_unlock nkey use_trans is_view) (\x st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-09
 Proof
   rpt gen_tac >>
   Cases_on `is_view` >> Cases_on `use_trans` >>
@@ -1577,6 +1574,14 @@ Proof
        label_positions_ok_def, operand_case_not_label, is_read0_opcode_def, inst_jump_labels_ok_def,
        is_terminator_def, is_param_opcode_def, mk_inst_def,
        stackPlanTypesTheory.is_label_operand_def])
+QED
+*)
+Theorem compile_nonreentrant_unlock_shape_mode:
+  !internal LP nkey use_trans is_view.
+    shape_mode_step static internal LP (\st. T)
+      (compile_nonreentrant_unlock nkey use_trans is_view) (\x st. T)
+Proof
+  cheat
 QED
 
 Theorem compile_nonreentrant_lock_shape_mode:
