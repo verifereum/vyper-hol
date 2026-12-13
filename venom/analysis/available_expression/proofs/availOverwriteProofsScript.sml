@@ -44,7 +44,7 @@ Proof
   gen_tac >> Cases_on `FLOOKUP ae x` >> simp[]
 QED
 
-Theorem avail_meet_fold[local]:
+Theorem avail_meet_fold:
   !xs start.
     FOLDL avail_meet_opt (SOME start) (MAP (\p. SOME (value p)) xs) =
     SOME (FOLDL avail_meet_two start (MAP value xs))

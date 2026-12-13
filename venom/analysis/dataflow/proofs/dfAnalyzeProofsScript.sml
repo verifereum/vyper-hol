@@ -1584,61 +1584,54 @@ Proof
   Induct >> simp[listTheory.EVERY_DEF]
 QED
 
-(* Helper: every edge_transfer of a boundary value satisfies P *)
-Theorem map_edge_transfer_P[local]:
-  !nbrs bottom edge_transfer ctx lbl st.
+Theorem df_joined_val_with_P:
+  !iteration dir bottom join edge_transfer ctx entry_val cfg st lbl.
     P bottom /\
+    (case entry_val of NONE => T | SOME (lbl,v) => P v) /\
+    (case iteration.di_missing_neighbor of NONE => T | SOME v => P v) /\
+    (!a b. P a /\ P b ==> P (join a b)) /\
     (!src dst a. P a ==> P (edge_transfer ctx src dst a)) /\
-    (!k v. FLOOKUP st.ds_boundary k = SOME v ==> P v)
-    ==>
-    EVERY P (MAP (\nbr. edge_transfer ctx nbr lbl
-                          (df_boundary bottom st nbr)) nbrs)
+    (!k v. FLOOKUP st.ds_boundary k = SOME v ==> P v) ==>
+    P (df_joined_val_with iteration dir bottom join edge_transfer ctx entry_val cfg st lbl)
 Proof
-  Induct >> simp[listTheory.EVERY_DEF] >> rpt strip_tac
-  >- (qpat_x_assum `!src dst a. _` irule >>
-      Cases_on `FLOOKUP st.ds_boundary h` >>
-      simp[df_boundary_def] >> res_tac)
-  >- (qpat_x_assum `!bottom edge_transfer ctx lbl st. _` irule >>
-      fs[] >> rpt strip_tac >> res_tac)
+  rpt gen_tac >> strip_tac >>
+  `!nbr. P (df_boundary bottom st nbr)` by
+    (gen_tac >> simp[df_boundary_def] >> Cases_on `FLOOKUP st.ds_boundary nbr` >>
+     simp[] >> metis_tac[]) >>
+  simp[df_joined_val_with_def] >>
+  qabbrev_tac `neighbors = case dir of Forward => cfg_preds_of cfg lbl
+                                     | Backward => cfg_succs_of cfg lbl` >>
+  qabbrev_tac `values = MAP (λnbr.
+    case iteration.di_missing_neighbor of
+      NONE => edge_transfer ctx nbr lbl (df_boundary bottom st nbr)
+    | SOME missing => if df_boundary bottom st nbr = bottom then missing
+                      else edge_transfer ctx nbr lbl (df_boundary bottom st nbr)) neighbors` >>
+  `EVERY P values` by
+    (simp[Abbr`values`, listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
+     rpt strip_tac >> Cases_on `iteration.di_missing_neighbor` >>
+     gvs[] >> metis_tac[]) >>
+  `P (case values of [] => bottom | _ => FOLDL join bottom values)` by
+    (Cases_on `values` >> gvs[] >> irule foldl_join_P >> simp[]) >>
+  Cases_on `entry_val` >> gvs[]
+  >- (Cases_on `iteration.di_missing_neighbor` >> gvs[] >> metis_tac[]) >>
+  Cases_on `x` >> simp[] >> IF_CASES_TAC
+  >- gvs[Abbr`values`, Abbr`neighbors`] >>
+  Cases_on `iteration.di_missing_neighbor` >> gvs[] >> metis_tac[]
 QED
 
-(* Helper: P holds for df_joined_val *)
 Theorem df_joined_val_P:
   !dir bottom join edge_transfer ctx entry_val cfg st lbl.
     P bottom /\
-    (case entry_val of NONE => T | SOME (lbl, v) => P v) /\
+    (case entry_val of NONE => T | SOME (lbl,v) => P v) /\
     (!a b. P a /\ P b ==> P (join a b)) /\
     (!src dst a. P a ==> P (edge_transfer ctx src dst a)) /\
-    (!k v. FLOOKUP st.ds_boundary k = SOME v ==> P v)
-    ==>
+    (!k v. FLOOKUP st.ds_boundary k = SOME v ==> P v) ==>
     P (df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl)
 Proof
-  rpt gen_tac \\ strip_tac
-  \\ sg `EVERY P (MAP (\nbr. edge_transfer ctx nbr lbl
-                     (df_boundary bottom st nbr))
-               (case dir of Forward => cfg_preds_of cfg lbl
-                           | Backward => cfg_succs_of cfg lbl))`
-  >- (MATCH_MP_TAC map_edge_transfer_P >> rpt strip_tac >> fs[] >> res_tac)
-  \\ simp[joined_val_eq]
-  \\ qabbrev_tac `edge_vals = MAP (\nbr. edge_transfer ctx nbr lbl
-                     (df_boundary bottom st nbr))
-               (case dir of Forward => cfg_preds_of cfg lbl
-                           | Backward => cfg_succs_of cfg lbl)`
-  \\ sg `EVERY P edge_vals`
-  >- fs[Abbr `edge_vals`]
-  \\ Cases_on `entry_val` \\ simp[]
-  >- (Cases_on `edge_vals` \\ simp[]
-      \\ MATCH_MP_TAC foldl_join_P \\ fs[])
-  \\ rename1 `SOME ev` \\ PairCases_on `ev` \\ gvs[]
-  \\ IF_CASES_TAC \\ gvs[]
-  >- (qpat_assum `!a b. P a /\ P b ==> P (join a b)` irule
-      \\ conj_tac >- gvs[]
-      \\ Cases_on `edge_vals` \\ gvs[]
-      \\ MATCH_MP_TAC foldl_join_P \\ fs[])
-  >- (Cases_on `edge_vals` \\ gvs[]
-      \\ MATCH_MP_TAC foldl_join_P \\ fs[])
+  simp[df_joined_val_def] >> rpt gen_tac >> strip_tac >>
+  match_mp_tac df_joined_val_with_P >> simp[df_accumulating_iteration_def] >>
+  first_assum ACCEPT_TAC
 QED
-
 
 Theorem foldl_fupdate_flookup:
   !ls (m : 'a |-> 'b) bot.
@@ -1681,9 +1674,10 @@ QED
 (* Helper: FOLDL of FUNION-based block processing preserves inst P.
    The fold reads boundaries from a FIXED state `bst`, not the accumulator. *)
 Theorem foldl_block_inst_P[local]:
-  !lbls acc dir bottom join transfer edge_transfer ctx entry_val cfg bbs bst.
+  !lbls acc iteration dir bottom join transfer edge_transfer ctx entry_val cfg bbs bst.
     P bottom /\
     (case entry_val of NONE => T | SOME (lbl, v) => P v) /\
+    (case iteration.di_missing_neighbor of NONE => T | SOME v => P v) /\
     (!a b. P a /\ P b ==> P (join a b)) /\
     (!inst a. P a ==> P (transfer ctx inst a)) /\
     (!src dst a. P a ==> P (edge_transfer ctx src dst a)) /\
@@ -1691,7 +1685,7 @@ Theorem foldl_block_inst_P[local]:
     (!k v. FLOOKUP acc.ds_inst k = SOME v ==> P v)
     ==>
     (!k v. FLOOKUP (FOLDL (\st' lbl.
-      let joined = df_joined_val dir bottom join edge_transfer ctx
+      let joined = df_joined_val_with iteration dir bottom join edge_transfer ctx
                                  entry_val cfg bst lbl in
       let instrs = case lookup_block lbl bbs of
                      NONE => [] | SOME bb => bb.bb_instructions in
@@ -1710,14 +1704,35 @@ Proof
   \\ CASE_TAC \\ simp[]
   >- (strip_tac >> res_tac)
   \\ strip_tac
-  \\ `P (df_joined_val dir bottom join edge_transfer ctx
+  \\ `P (df_joined_val_with iteration dir bottom join edge_transfer ctx
                        entry_val cfg bst x)` by
-       (match_mp_tac df_joined_val_P \\ rpt conj_tac \\ first_x_assum ACCEPT_TAC)
+       (match_mp_tac df_joined_val_with_P \\ rpt conj_tac \\ first_x_assum ACCEPT_TAC)
   \\ drule_all df_fold_block_P
   \\ strip_tac \\ gvs[] \\ res_tac
 QED
 
 (* Helper: df_populate_inst preserves P for all inst values. *)
+Theorem populate_inst_with_P:
+  !iteration dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st.
+    P bottom /\
+    (case entry_val of NONE => T | SOME (lbl, v) => P v) /\
+    (case iteration.di_missing_neighbor of NONE => T | SOME v => P v) /\
+    (!a b. P a /\ P b ==> P (join a b)) /\
+    (!inst a. P a ==> P (transfer ctx inst a)) /\
+    (!src dst a. P a ==> P (edge_transfer ctx src dst a)) /\
+    (!k v. FLOOKUP st.ds_boundary k = SOME v ==> P v) /\
+    (!k v. FLOOKUP st.ds_inst k = SOME v ==> P v)
+    ==>
+    (!k v. FLOOKUP (df_populate_inst_with iteration dir bottom join transfer edge_transfer
+                      ctx entry_val cfg bbs lbls st).ds_inst k = SOME v
+           ==> P v)
+Proof
+  rpt gen_tac \\ strip_tac
+  \\ PURE_ONCE_REWRITE_TAC [df_populate_inst_with_def]
+  \\ match_mp_tac foldl_block_inst_P
+  \\ rpt conj_tac \\ first_x_assum ACCEPT_TAC
+QED
+
 Theorem populate_inst_P:
   !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st.
     P bottom /\
@@ -1732,10 +1747,9 @@ Theorem populate_inst_P:
                       ctx entry_val cfg bbs lbls st).ds_inst k = SOME v
            ==> P v)
 Proof
-  rpt gen_tac \\ strip_tac
-  \\ PURE_ONCE_REWRITE_TAC [populate_inst_eq]
-  \\ match_mp_tac foldl_block_inst_P
-  \\ rpt conj_tac \\ first_x_assum ACCEPT_TAC
+  simp[df_populate_inst_def] >> rpt gen_tac >> strip_tac >>
+  match_mp_tac populate_inst_with_P >> simp[df_accumulating_iteration_def] >>
+  metis_tac[]
 QED
 
 (* Helper: df_process_block doesn't modify ds_inst *)
@@ -2292,7 +2306,7 @@ Proof
           ctx entry_val cfg st lbl` by
        (qpat_x_assum `MAP _ _ = MAP _ _` mp_tac >>
         simp[joined_val_eq] >> Cases_on `entry_val` >> simp[] >>
-        rename1 `SOME seed` >> PairCases_on `seed` >> rw[] >> fs[])
+        rename1 `P (case seed of (_,_) => _)` >> PairCases_on `seed` >> rw[] >> fs[])
   \\ `!state. df_boundary bottom (process state) lbl =
         join (df_boundary bottom state lbl)
           (FST (df_fold_block dir (transfer ctx) lbl
