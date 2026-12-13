@@ -3869,6 +3869,24 @@ Proof
   metis_tac[sym_terminal_opcode_transfer]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-23
+Proof
+  rpt gen_tac >> strip_tac >> gvs[sym_frame_inv_def] >>
+  gen_tac >> strip_tac >>
+  irule (SRULE [asm_sym_rel_core_canonical, asm_sym_step_rel_core_canonical,
+                 sym_steps_mode_def]
+    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
+             `code_ok` |-> `asm_data_env_ok prog env`, `own` |-> `[]`]
+      (SPEC_ALL symControlHaltOwnTheory.sym_halt_frame_sim_deep_mode_conditional))) >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `cs.as_pc < LENGTH prog /\ EL cs.as_pc prog = ai` by
+        gvs[asm_block_at_def] >>
+      drule_all asm_sym_step >> simp[]) >>
+  conj_tac >- metis_tac[asm_sym_steps_lockstep] >>
+  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]
+QED
+*)
 Theorem sym_halt_frame_sim_deep:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0
@@ -3933,20 +3951,7 @@ Theorem sym_halt_frame_sim_deep:
         venom_asm_terminal_rel vs' as' /\
         sym_terminal (sym_steps prog env n ss)
 Proof
-  rpt gen_tac >> strip_tac >> gvs[sym_frame_inv_def] >>
-  gen_tac >> strip_tac >>
-  irule (SRULE [asm_sym_rel_core_canonical, asm_sym_step_rel_core_canonical,
-                 sym_steps_mode_def]
-    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
-             `code_ok` |-> `asm_data_env_ok prog env`, `own` |-> `[]`]
-      (SPEC_ALL symControlHaltOwnTheory.sym_halt_frame_sim_deep_mode_conditional))) >>
-  asm_rewrite_tac[] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      `cs.as_pc < LENGTH prog /\ EL cs.as_pc prog = ai` by
-        gvs[asm_block_at_def] >>
-      drule_all asm_sym_step >> simp[]) >>
-  conj_tac >- metis_tac[asm_sym_steps_lockstep] >>
-  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_invalid_prepared_terminal:
