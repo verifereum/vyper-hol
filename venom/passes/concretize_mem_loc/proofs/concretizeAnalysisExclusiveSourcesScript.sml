@@ -1,6 +1,7 @@
 Theory concretizeAnalysisExclusiveSources
 Ancestors concretizeAnalysisRoots pointerClosure ptrDiscipline
   pointerConfinedDefs venomInst memLocDefs pred_set list
+  lowerDloadDescriptorObservation
 
 Theorem alloca_roots_ptr_subset[local]:
   alloca_roots fn SUBSET ptr_roots P fn
@@ -40,7 +41,7 @@ Proof
      simp[is_pointer_preserving_op_def] >> metis_tac[]) >>
   `u IN fn_pv P fn` by simp[fn_pv_root_decomposition] >>
   `v IN fn_pv P fn` by
-    (gvs[fn_ptr_ok_def, phi_pv_all_var_def, fn_pv_def] >> metis_tac[]) >>
+    (fs[fn_ptr_ok_def, phi_ptr_ok_def] >> metis_tac[]) >>
   gvs[fn_pv_root_decomposition]
 QED
 
@@ -51,4 +52,14 @@ Theorem write_allocation_exclusive:
   v NOTIN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)
 Proof
   simp[fn_ptr_ok_def] >> metis_tac[]
+QED
+
+Theorem write_offset_observed:
+  MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
+  ops.iao_ofst = Var v ==> v IN fn_obs fn
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `inst`, `ops` |-> `ops`] ld_descriptor_offset_operand) >>
+  simp[] >> strip_tac >>
+  simp[IN_DEF] >> irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> simp[]
 QED
