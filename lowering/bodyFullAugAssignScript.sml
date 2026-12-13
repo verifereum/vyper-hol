@@ -35,9 +35,66 @@ Ancestors stateFrame[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_gram
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified]
   augAssignFullLinkedEntry augAssignFullOutcomeBridge augAssignLinkedLoad bodyAugMemoryStoreMods bodyCalldataSliceSource bodyFullWordNotSource augAssignStoreHorizon augAssignMemorySourceMods augAssignRootAccess augAssignFullImmutableBind gasOutcomeFullPostPathMods[qualified] gasOutcomeFullBindMods[qualified] targetLocalLive[qualified] bodyFullBopOperandEntry[qualified] augAssignLinkedLoadResources augAssignLinkedRhsBind bodyAugGuardedPrefixMods bodyFullImmutablePathStore[qualified] augAssignFullLinkedPathSource augAssignLinkedImmutableEntry bodyAugImmRouteJoinMods gasOutcomeInitialDomainMods bodyActiveStmtCallsMods bodyInvMetadataProps bodyExprPreFacts allocLimitsProps popTargetPre bodySimAugPlaceLoad bodyCallSupport vyperTypeCallStackSoundness vyperTypeCallGraph supportedStmtTraverse supportedExprTraverse targetPlaceLive supportedExprs targetPlaceSimCasesBase augAssignFullLinkedPathLoad bodyCreateOperandReplay bodySimStmtFacts[qualified] augAssignLinkedWriteEntry
   bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
-  targetIndexPreProjection[qualified,ignore_grammar]
+  targetIndexPreProjection[qualified,ignore_grammar] vyperSubscriptOverlap
 
 val _ = Parse.hide "body";
+
+Triviality augassign_expr_exit_not_intret:
+  expr_exit res r ==> !ir u. r <> IntRet ir u
+Proof
+  Cases_on `r` >> simp[] >>
+  Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def] >>
+  rename1 `INR exc` >> Cases_on `exc` >> simp[exprSimDefsTheory.expr_exit_def] >>
+  rename1 `Error err` >> Cases_on `err` >> simp[exprSimDefsTheory.expr_exit_def]
+QED
+
+Triviality augassign_accesses_include:
+  target_root t = TopLevelNameTarget key ==>
+  !src id. MEM (WriteAcc (StateRef (src,id)))
+    (expr_accesses mods (target_to_expr t) ++
+     expr_accesses mods e ++ [WriteAcc (StateRef key)]) ==>
+    MEM (WriteAcc (StateRef (src,id))) (stmts_accesses mods [AugAssign ty t bop e])
+Proof
+  strip_tac >>
+  `!t. int_calls_expr (target_to_expr t) = int_calls_target t /\
+       !a. MEM a (accesses_expr (target_to_expr t)) ==> MEM a (accesses_target t)` by
+    (recInduct base_assignment_target_induct >>
+     simp[target_to_expr_def,int_calls_expr_def,accesses_expr_def,MEM_APPEND] >>
+     metis_tac[]) >>
+  drule_then (assume_tac o SIMP_RULE bool_ss [accesses_stmt_def,MEM_APPEND])
+    augassign_root_write_access >>
+  simp[expr_accesses_def,bodyPtrDefsTheory.stmts_accesses_def,accesses_stmt_def,
+       int_calls_stmt_def,reached_functions_def,MAP_APPEND,FLAT_APPEND,MEM_APPEND,
+       MEM_MAP,MEM_FLAT] >> metis_tac[]
+QED
+
+Triviality augassign_immutable_kept:
+  target_root t = TopLevelNameTarget key /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr t)) cenv cx s0 tn0 u tu /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tu q tq /\
+  w.vs_memory = q.vs_memory /\ tw.t_mem = tq.t_mem /\
+  ctor_immutable_kept lo [WriteAcc (StateRef key)] cenv cx w tw f tf ==>
+  ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [AugAssign ty t bop e])
+    cenv cx s0 tn0 f tf
+Proof
+  strip_tac >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tu w tw` by
+    (qpat_assum `w.vs_memory = q.vs_memory` (fn mem =>
+       qpat_assum `tw.t_mem = tq.t_mem` (fn taint =>
+         PURE_REWRITE_TAC [bodyPtrDefsTheory.ctor_immutable_kept_def,mem,taint])) >>
+     qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tu q tq`
+       (ACCEPT_TAC o REWRITE_RULE [bodyPtrDefsTheory.ctor_immutable_kept_def])) >>
+  qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tu w tw`
+    (fn rhs => qpat_assum `ctor_immutable_kept lo [WriteAcc (StateRef key)] cenv cx w tw f tf`
+       (fn store => qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 u tu`
+          (fn target => assume_tac
+             (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append
+                (CONJ target (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append (CONJ rhs store))))))) >>
+  irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+  qexists_tac `expr_accesses cenv.ce_modules (target_to_expr t) ++
+    expr_accesses cenv.ce_modules e ++ [WriteAcc (StateRef key)]` >>
+  fs[augassign_accesses_include,APPEND_ASSOC]
+QED
 
 Theorem augassign_scopes_dom[local]:
   eval_stmt cx (AugAssign aty target bop e) es = (res,ee) ==>
@@ -1759,7 +1816,6 @@ Resume augassign_frag_full_pre[bare_load_post]:
   suspend "bare_rhs_bind"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume augassign_frag_full_pre[bare_rhs_bind]:
   `u.vs_memory = s0.vs_memory /\ u.vs_allocas = s0.vs_allocas` by
     fs[stateFrameTheory.state_frame_def] >>
@@ -1789,7 +1845,10 @@ Resume augassign_frag_full_pre[bare_rhs_bind]:
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
       qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
-      simp[Abbr `rhsR`,Abbr `stmtR`] >> metis_tac[]) >>
+      simp[Abbr `rhsR`,Abbr `stmtR`] >>
+      rpt gen_tac >> strip_tac >>
+      drule_then assume_tac augassign_expr_exit_not_intret >>
+      qexists_tac `exc` >> simp[]) >>
   qx_genl_tac [`ms`,`res`,`ee`,`Gq`,`tnq`,`q`] >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
@@ -1866,10 +1925,6 @@ Resume augassign_frag_full_pre[bare_rhs_bind]:
     tv bop v rhs`)
   >- suspend "bare_operator_error" >>
   suspend "bare_operator_success"
-QED
-*)
-Resume augassign_frag_full_pre[bare_rhs_bind]:
-  cheat
 QED
 
 Resume augassign_frag_full_pre[bare_operator_error]:
@@ -2038,7 +2093,14 @@ Resume augassign_frag_full_pre[bare_store_join]:
       simp[]) >>
   rpt gen_tac >> strip_tac >> simp[Abbr `stmtQ`,augassign_store_linked_ghost] >>
   rename1 `cenv_top_ext cenv ce _.scopes` >> qexists_tac `ce` >> simp[] >>
-  first_assum ACCEPT_TAC
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (TopLevelNameTarget (src,id))))
+     cenv cx s0 tn0 u tnload` by
+    simp[bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+  MATCH_MP_TAC (Q.INST [`key` |-> `(src,id)`,`u` |-> `u`,`tu` |-> `tnload`,
+                        `q` |-> `q`,`tq` |-> `tnq`,`w` |-> `w`,`tw` |-> `tnw`]
+    augassign_immutable_kept) >>
+  asm_rewrite_tac[target_root_def]
 QED
 
 Finalise augassign_frag_full_pre
