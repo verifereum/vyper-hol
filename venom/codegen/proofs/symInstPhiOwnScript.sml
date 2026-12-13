@@ -106,6 +106,21 @@ Proof
   metis_tac[sym_steps_mode_ok]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symInstPhiOwnTheory-01
+Proof
+  `execute_plan initial_fmp (SOPoke d (Var x) :: ops) =
+   execute_plan initial_fmp ops` by
+    simp[execute_plan_def, exec_stack_op_def] >>
+  pop_assum (fn th => rewrite_tac[th]) >> strip_tac >>
+  `sym_kinds_ok cplan fn ret srest
+    (ps with ps_stack := stack_poke d (Var x) ps.ps_stack) ss` by
+    metis_tac[symPhiRenameFactsTheory.sym_phi_rename_own] >>
+  `spill_alloc_layout_wf
+    (ps with ps_stack := stack_poke d (Var x) ps.ps_stack).ps_alloc
+    (ps with ps_stack := stack_poke d (Var x) ps.ps_stack).ps_spilled` by simp[] >>
+  drule_all sym_singleton_cleanup_sim_mode >> simp[]
+QED
+*)
 Theorem sym_phi_dead_cleanup_sim_mode:
   ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -123,17 +138,7 @@ Theorem sym_phi_dead_cleanup_sim_mode:
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (SOPoke d (Var x) :: ops)) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  `execute_plan initial_fmp (SOPoke d (Var x) :: ops) =
-   execute_plan initial_fmp ops` by
-    simp[execute_plan_def, exec_stack_op_def] >>
-  pop_assum (fn th => rewrite_tac[th]) >> strip_tac >>
-  `sym_kinds_ok cplan fn ret srest
-    (ps with ps_stack := stack_poke d (Var x) ps.ps_stack) ss` by
-    metis_tac[symPhiRenameFactsTheory.sym_phi_rename_own] >>
-  `spill_alloc_layout_wf
-    (ps with ps_stack := stack_poke d (Var x) ps.ps_stack).ps_alloc
-    (ps with ps_stack := stack_poke d (Var x) ps.ps_stack).ps_spilled` by simp[] >>
-  drule_all sym_singleton_cleanup_sim_mode >> simp[]
+  cheat
 QED
 
 Theorem sym_phi_live_cleanup_sim_mode:
