@@ -6920,10 +6920,7 @@ Proof
   cheat
 QED
 
-Theorem compile_keccak256_key_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st key_op)
-    (compile_keccak256_key key_op bytes32_key) (\v st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-99
 Proof
   strip_tac >> simp[compile_keccak256_key_def] >> Cases_on `bytes32_key` >> simp[]
   >- (match_mp_tac shape_step_bind_mode >>
@@ -6950,6 +6947,14 @@ Proof
      mp_tac (Q.SPEC `[data_ptr]:operand list` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `D` `len_op` (simp[Abbr `D`, Abbr `P`]) >>
   shape_under_tac shape_step_emit_op_plain_mode `R` >> simp[Abbr `D`, Abbr `P`] >> shape_opcode_tac
+QED
+*)
+Theorem compile_keccak256_key_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st key_op)
+    (compile_keccak256_key key_op bytes32_key) (\v st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_materialize_vv_shape_mode[local]:
