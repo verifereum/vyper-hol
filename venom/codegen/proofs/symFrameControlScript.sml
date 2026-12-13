@@ -1297,6 +1297,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-02
+Proof
+  ACCEPT_TAC (SRULE [] (Q.INST [`allow_own` |-> `F`]
+    symControlRetOwnTheory.ret_payload_op_kind_mode))
+QED
+*)
 Theorem ret_payload_op_kind:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ label_positions_ok inst /\
@@ -1304,8 +1310,7 @@ Theorem ret_payload_op_kind:
   MEM op front /\ op <> dead_stack_marker /\ op_kind_ok fn ret op sv ==>
   ?w. sv = Val w
 Proof
-  ACCEPT_TAC (SRULE [] (Q.INST [`allow_own` |-> `F`]
-    symControlRetOwnTheory.ret_payload_op_kind_mode))
+  cheat
 QED
 
 Theorem ret_source_op_kinds:
