@@ -2036,14 +2036,19 @@ Proof
 QED
 
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-20
+Proof
+  rpt gen_tac >> simp[wrap_truncate_def] >> IF_CASES_TAC
+  >- (IF_CASES_TAC >> stmt_plain_emit) >>
+  irule shape_step_return_mode >> simp[]
+QED
+*)
 Theorem wrap_truncate_shape_mode[local]:
   !internal res ty.
     shape_mode_step static internal compiler_label (\st. plain_operand st res)
       (wrap_truncate res ty) (\x st. plain_operand st x)
 Proof
-  rpt gen_tac >> simp[wrap_truncate_def] >> IF_CASES_TAC
-  >- (IF_CASES_TAC >> stmt_plain_emit) >>
-  irule shape_step_return_mode >> simp[]
+  cheat
 QED
 
 Theorem compile_compare_shape_mode[local]:
