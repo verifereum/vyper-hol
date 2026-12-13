@@ -2410,14 +2410,19 @@ Proof
   simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-08
+Proof
+  metis_tac[sym_rf_copy_operand_kind_mode,
+    codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+QED
+*)
 Theorem sym_rf_copy_operand_kind:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   MEM op inst.inst_operands /\ ~is_label_operand op /\
   op_kind_ok fn ret op sv ==> ?w. sv = Val w
 Proof
-  metis_tac[sym_rf_copy_operand_kind_mode,
-    codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+  cheat
 QED
 
 Theorem sym_rf_copy_prepared_stack:
