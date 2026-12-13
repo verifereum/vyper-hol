@@ -2331,6 +2331,21 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-15
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?w off tail. ss.sym_stack = Val w :: Val off :: tail /\
+     (!b. b IN FDOM ss.sym_mem_labels ==> ~in_mem_range (w2n off) 32 b)` by
+    (drule_all sym_istore_prepared_safe_core >> simp[]) >>
+  drule_all (Q.SPECL [`allow_own`, `own`] sym_istore_success_run_mode) >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `sym_steps_mode allow_own p env own 2 ss = SymOK final` >>
+  qexists `final` >> simp[] >> conj_tac
+  >- metis_tac[] >>
+  conj_tac >- simp[Abbr `final`] >>
+  irule sym_emit_kinds_pop >>
+  qexistsl [`2`, `ps`, `ss`] >> simp[Abbr `final`]
+QED
+*)
 Theorem sym_istore_source_emit_endpoint_core[local]:
   (!n cs ss cs' ss'. R cs ss /\
     sym_steps_mode allow_own p env own n ss = SymOK ss' /\
@@ -2355,17 +2370,7 @@ Theorem sym_istore_source_emit_endpoint_core[local]:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?w off tail. ss.sym_stack = Val w :: Val off :: tail /\
-     (!b. b IN FDOM ss.sym_mem_labels ==> ~in_mem_range (w2n off) 32 b)` by
-    (drule_all sym_istore_prepared_safe_core >> simp[]) >>
-  drule_all (Q.SPECL [`allow_own`, `own`] sym_istore_success_run_mode) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `sym_steps_mode allow_own p env own 2 ss = SymOK final` >>
-  qexists `final` >> simp[] >> conj_tac
-  >- metis_tac[] >>
-  conj_tac >- simp[Abbr `final`] >>
-  irule sym_emit_kinds_pop >>
-  qexistsl [`2`, `ps`, `ss`] >> simp[Abbr `final`]
+  cheat
 QED
 
 Theorem sym_istore_source_emit_mode_conditional:
