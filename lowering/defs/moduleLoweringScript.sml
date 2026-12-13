@@ -531,6 +531,31 @@ End
 
 (* ===== Calldata / Data-Section Arg Wrappers ===== *)
 
+Definition compile_register_abi_arg_def:
+  compile_register_abi_arg cenv name is_prim is_dynamic dec_info
+                           mem_size offset load_opc hi_op base_adj =
+    let parent = Lit (n2w base_adj) in
+    do head_ptr <- emit_op ADD [parent; Lit (n2w (offset - base_adj))];
+       src <-
+         (if is_dynamic /\ ~is_prim then
+            do offset_val <- emit_op load_opc [head_ptr];
+               actual_src <- emit_op ADD [parent; offset_val];
+               compile_abi_arg_ptr_guard load_opc actual_src parent;
+               return actual_src
+            od
+          else return head_ptr);
+       buf <- compile_alloc_buffer mem_size;
+       let dst = buf.buf_operand in
+       let info = if is_prim then
+                    DecPrimWord (case dec_info of DecPrimWord c => c | _ => NoClamp)
+                  else dec_info in
+       do compile_abi_decode_to_buf dst src load_opc (Lit 0w) hi_op info;
+          return (cenv with ce_vars updated_by
+            (\m. m |+ (name, PtrVar dst mem_size)))
+       od
+    od
+End
+
 Definition compile_register_positional_args_def:
   compile_register_positional_args cenv [] _ = return cenv ∧
   compile_register_positional_args cenv
@@ -539,12 +564,8 @@ Definition compile_register_positional_args_def:
        SOME loc =>
          (case var_location_memory_size loc of
             SOME mem_size =>
-              do buf <- compile_alloc_buffer mem_size;
-                 cenv' <- return (cenv with ce_vars updated_by
-                   (\m. m |+ (name, PtrVar buf.buf_operand mem_size)));
-                 compile_decode_args cenv'
-                   [(name, is_prim, is_dynamic, abi_size, dec_info)]
-                   calldata_offset CALLDATALOAD (Lit 0w) 4;
+              do cenv' <- compile_register_abi_arg cenv name is_prim is_dynamic
+                   dec_info mem_size calldata_offset CALLDATALOAD (Lit 0w) 4;
                  compile_register_positional_args cenv' rest
                    (calldata_offset + abi_size)
               od
@@ -563,14 +584,8 @@ Definition compile_register_constructor_args_def:
        SOME loc =>
          (case var_location_memory_size loc of
             SOME mem_size =>
-              do (* Python's constructor registration calls new_variable for
-                    each argument, so retain the ALLOCA identity in the body. *)
-                 buf <- compile_alloc_buffer mem_size;
-                 cenv' <- return (cenv with ce_vars updated_by
-                   (\m. m |+ (name, PtrVar buf.buf_operand mem_size)));
-                 compile_decode_args cenv'
-                   [(name, is_prim, is_dynamic, abi_size, dec_info)]
-                   data_offset DLOAD (Lit (n2w data_size)) 0;
+              do cenv' <- compile_register_abi_arg cenv name is_prim is_dynamic
+                   dec_info mem_size data_offset DLOAD (Lit (n2w data_size)) 0;
                  compile_register_constructor_args cenv' rest
                    (data_offset + abi_size) data_size
               od
