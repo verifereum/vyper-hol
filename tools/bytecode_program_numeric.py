@@ -36,16 +36,20 @@ def _cases(rng: random.Random) -> tuple[_Case, ...]:
     to_decimal = rng.choice(("bytes32", "bool", source))
     literal = rng.choice(("2.5", "0.0000000001", "7.0", "-3.25"))
     decimal_target = rng.choice((target, "bool", "bytes32"))
+
+    def conversion(src: str, dest: str) -> _Case:
+        return _Case(f"a0: {src}", dest, f"convert(a0, {dest})")
+
     return (
-        _Case(f"a0: {source}", target, f"convert(a0, {target})"),
-        _Case("a0: bool", target, f"convert(a0, {target})"),
-        _Case(f"a0: {source}", "bool", "convert(a0, bool)"),
-        _Case(f"a0: {fixed}", target, f"convert(a0, {target})"),
-        _Case("a0: Bytes[32]", target, f"convert(a0, {target})"),
-        _Case("a0: bytes32", fixed, f"convert(a0, {fixed})"),
-        _Case(f"a0: {fixed}", "bytes32", "convert(a0, bytes32)"),
-        _Case("a0: address", from_address, f"convert(a0, {from_address})"),
-        _Case("a0: uint256", "address", "convert(a0, address)"),
+        conversion(source, target),
+        conversion("bool", target),
+        conversion(source, "bool"),
+        conversion(fixed, target),
+        conversion("Bytes[32]", target),
+        conversion("bytes32", fixed),
+        conversion(fixed, "bytes32"),
+        conversion("address", from_address),
+        conversion("uint256", "address"),
         _Case(f"a0: {unsigned}", unsigned, f"max_value({unsigned}) - a0"),
         _Case(f"a0: {signed}", "bool", f"a0 == max_value({signed}) or a0 == min_value({signed})"),
         _Case(f"a0: {word}, a1: uint256", word, rng.choice(("a0 << (a1 % 257)", "a0 >> a1"))),

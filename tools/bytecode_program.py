@@ -412,9 +412,12 @@ class Program:
     def int_operator(self, ty: str) -> str:
         bits, signed = INT_TYPES[ty]
         ops = ["+", "-", "*", "//", "%", "min", "max", "**"]
-        ops += [] if signed else ["&", "|", "^"]
-        ops += ["<<", ">>"] if bits == 256 else []
-        ops += ["pow_mod256", "uint256_addmod", "uint256_mulmod"] if ty == "uint256" else []
+        if not signed:
+            ops += ["&", "|", "^"]
+        if bits == 256:
+            ops += ["<<", ">>"]
+        if ty == "uint256":
+            ops += ["pow_mod256", "uint256_addmod", "uint256_mulmod"]
         return self.rng.choice(ops)
 
     def int_operation(self, ty: str, left: str, right: str,

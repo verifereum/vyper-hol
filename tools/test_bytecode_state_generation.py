@@ -126,11 +126,11 @@ def function_variables(function: ast.FunctionDef) -> dict[str, str]:
 class FamilyRotationTests(unittest.TestCase):
     def test_bytecode_parity_skips_explicit_abi_decode_decimals_and_signed_wei(self) -> None:
         seeds = [f"20261202:{index}" for index in range(100)]
+        parity_sources = [generated_source(seed, parity=True) for seed in seeds]
         for left_out in (r"abi_decode\(", r"decimal\)", r"\(a0: int\d+\) -> uint256:\n    return as_wei_value"):
             with self.subTest(left_out=left_out):
                 self.assertTrue(any(re.search(left_out, generated_source(seed)) for seed in seeds))
-                self.assertFalse(any(re.search(left_out, generated_source(seed, parity=True))
-                                     for seed in seeds))
+                self.assertFalse(any(re.search(left_out, source) for source in parity_sources))
 
     def test_each_program_has_one_family_and_seeds_rotate_all_three(self):
         abi = [{"type": "function", "name": "f1", "inputs": []}]
@@ -949,9 +949,9 @@ def g6(a0: uint256, a1: uint256) -> uint256:
                              converted)
 
     def test_random_unsafe_division_takes_side_effecting_divisors(self) -> None:
-        divisors = [call.args[1] for tree in self.trees[:512] for call in ast.walk(tree)
+        divisors = (call.args[1] for tree in self.trees[:512] for call in ast.walk(tree)
                     if type(call) is ast.Call and type(call.func) is ast.Name
-                    and call.func.id == "unsafe_div"]
+                    and call.func.id == "unsafe_div")
         self.assertTrue(any(type(node) is ast.Call and type(node.func) is ast.Attribute
                             for divisor in divisors for node in ast.walk(divisor)))
 
@@ -1353,14 +1353,7 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         bound = 2**127 - 1
         calls = [{"function": match[1], "args": args}
                  for args in ([-7, 3], [0, -bound], [bound, bound])]
-        directory, config = self.make_case(source, calls=calls, **generated_deployment(seed))
-        runner = Namespace(reference_timeout=120, timeout=30, runner=NATIVE_RUNNER)
-        with NATIVE_RUNNER.open("rb") as stream:
-            digest = file_digest(stream, "sha256").hexdigest()
-        result = run_program(directory, config, runner, digest, client=self.client)
-        self.assertIsNone(result.reference_failure)
-        self.assertEqual([sequence.status for sequence in result.sequences], ["passed"])
-        _, _, actual = self.execution(directory)
+        actual = self.replay_calls(source, seed, calls)
         self.assertEqual([call["call_succeeded"] for call in actual], [True, True, False])
         self.assertEqual(int(actual[0]["output"], 16) - 2**256, -21 * 10**10)
 
