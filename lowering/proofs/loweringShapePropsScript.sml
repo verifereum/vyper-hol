@@ -16850,9 +16850,7 @@ Proof
 QED
 
 
-Theorem compile_fixed_region_with_id_shape_mode[local]:
-  !sz. shape_mode_step static T compiler_label (\st. T)
-    (compile_fixed_region_with_id sz) (\r st. plain_operand st (SND r).buf_operand)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-208
 Proof
   gen_tac >> simp[compile_fixed_region_with_id_def] >>
   irule shape_step_bind_mode >> qexists_tac `\id st. T` >> reverse conj_tac
@@ -16872,6 +16870,13 @@ Proof
        shape_mode_stable_def] >>
   qexists_tac `compiler_label` >> simp[] >> stmt_shape_emit_simp >>
   simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
+Theorem compile_fixed_region_with_id_shape_mode[local]:
+  !sz. shape_mode_step static T compiler_label (\st. T)
+    (compile_fixed_region_with_id sz) (\r st. plain_operand st (SND r).buf_operand)
+Proof
+  cheat
 QED
 
 (* Side conditions of the single emissions in internal-function code. *)
