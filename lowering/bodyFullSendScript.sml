@@ -22,8 +22,23 @@ Ancestors
   gasOutcomeFullBindMods gasExemptCertMods
   exprSimPrecompiles exprSimWordArgs exprLoweringProps compileEnv fragExec
   bodyPtrDefs loweringPosts vyperStorageTrace vyperStorageFootprint
+  vyperSubscriptOverlap vyperTypeCallGraph vyperReadOnlyEval
 
 val _ = Parse.hide "body";
+
+Theorem send_arg_accesses[local]:
+  !args a acc. MEM a args /\ MEM acc (expr_accesses mods a) ==>
+    MEM acc (expr_accesses mods (Call NoneT (Send has_gas) args dflt))
+Proof
+  `!es a acc. MEM a es /\ MEM acc (accesses_expr a) ==> MEM acc (accesses_exprs es)` by
+    (Induct >> simp[accesses_expr_def] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `MEM acc (expr_accesses mods a)` mp_tac >>
+  simp[NoAsms, expr_accesses_def, accesses_expr_def, int_calls_expr_def,
+       int_calls_exprs_FLAT_MAP, reached_functions_def, risky_call_target_def,
+       MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  metis_tac[]
+QED
 
 (* Evaluate the operands with the linked word-list judgment, then run CALL/ASSERT. *)
 Theorem send_expr_sim_full:
@@ -75,7 +90,7 @@ Resume send_expr_sim_full[word_args]:
   mp_tac (Q.SPECL [`args`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`tops`,
     `func`,`shadow_func`,`cenv`,`env`,`cx`,`expr_type`,`es`,`st0`,`sa`,`sm`,
     `shadow_sa`,`sm'`,`[addr_op;val_op] ++ (if has_gas then [gas_op] else [])`,
-    `s0`,`G0`,`tn0`] bodyFullWordArgsTheory.lower_word_args_by_type_sim_full) >>
+    `s0`,`G0`,`tn0`] bodyFullWordArgsTheory.lower_word_args_by_type_sim_full_kept) >>
   (impl_tac >- (simp[gas_shadow_expr_type] >> rpt conj_tac >>
     FIRST [first_assum ACCEPT_TAC, rpt strip_tac >> fs[EVERY_MEM]])) >>
   strip_tac >>
@@ -106,7 +121,6 @@ Resume send_expr_sim_full[word_args]:
   simp[Abbr `argsR`,wb_args_exit_def,exprSimDefsTheory.halt_exit_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume send_expr_sim_full[tail_entry]:
   qx_genl_tac [`marks`,`rr`,`mid`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
@@ -148,12 +162,24 @@ Resume send_expr_sim_full[tail_entry]:
        (qspec_then `H` mp_tac) >> simp[]) >>
   `wb_frame cenv es mid sa s0 t` by fs[typed_args_post_def] >>
   simp[expr_type_def] >>
-  irule send_tail_expr_outcome_linked >> simp[] >>
-  map_every qexists [`addr_op`,`aw`,`gas_op`,`gw`,`s3`,`sm`,`success`,`val_op`] >> simp[]
-QED
-*)
-Resume send_expr_sim_full[tail_entry]:
-  cheat
+  mp_tac (Q.INST [`DF` |-> `DF`, `lo` |-> `lo`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
+      `ctx` |-> `ctx`, `fn` |-> `func`, `PG` |-> `PG`, `cenv` |-> `cenv`, `cx` |-> `cx`,
+      `st0` |-> `st0`, `es1` |-> `mid`, `s` |-> `t`, `G` |-> `G1`, `tn` |-> `tn1`,
+      `es` |-> `es`, `sa` |-> `sa`, `s0` |-> `s0`, `G0` |-> `G0`, `tn0` |-> `tn0`,
+      `d` |-> `d`, `sb` |-> `sb`, `sm` |-> `sm`, `s3` |-> `s3`, `success` |-> `success`,
+      `has_gas` |-> `has_gas`, `args` |-> `args`, `dflt` |-> `dflt`, `gas_vs` |-> `gs`,
+      `to_v` |-> `av`, `amount_v` |-> `vv`, `gas` |-> `gas_op`, `addr` |-> `addr_op`,
+      `value` |-> `val_op`, `gw` |-> `gw`, `aw` |-> `aw`, `vw` |-> `vw`]
+    send_tail_expr_outcome_linked) >>
+  impl_tac >- simp[] >> strip_tac >>
+  irule gas_outcome_full_mods_post_mono >> goal_assum (drule_at Any) >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  qexists_tac `v` >> simp[] >>
+  irule ctor_immutable_kept_accesses_mono >>
+  qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) args) ++ []` >>
+  conj_tac
+  >- (simp[MEM_FLAT,MEM_MAP,PULL_EXISTS] >> metis_tac[send_arg_accesses]) >>
+  irule ctor_immutable_kept_append >> qexistsl_tac [`t`,`tn1`] >> simp[]
 QED
 
 Finalise send_expr_sim_full
