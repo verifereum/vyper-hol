@@ -3318,7 +3318,7 @@ Proof
      drule_all ld_original_nonopaque_operand_support >> simp[] >> metis_tac[]) >>
   `out' IN V` by
     (qpat_assum `V = set (fn_ir_vars fn)` SUBST1_TAC >>
-     simp[] >> irule ld_original_output_support >>
+     simp[] >> irule lowerDloadPtrClosureTheory.ld_original_output_support >>
      qexists_tac `i` >> simp[]) >>
   `retpc_shape_ok fn` by
     (qpat_assum `o1_ctx_shape CS` mp_tac >>

@@ -26,7 +26,8 @@ Proof
    pointer_derived_vars fn (alloca_roots fn)` by
     (irule ptr_derived_mono >> simp[ptr_bp_alloc_roots_finite, ptr_bp_alloc_roots_subset]) >>
   `v IN pointer_derived_vars fn (alloca_roots fn)` by fs[SUBSET_DEF] >>
-  simp[allocation_exclusive_def] >> metis_tac[write_allocation_exclusive]
+  simp[allocation_exclusive_def] >>
+  metis_tac[write_allocation_exclusive, write_offset_observed]
 QED
 
 Theorem production_kill_allocation_exclusive:

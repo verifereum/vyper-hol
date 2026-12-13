@@ -641,8 +641,10 @@ Proof
      `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
       alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
      `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
-     simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, pointerConfinedDefsTheory.affine_pointer_ops_def,
-          pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+     `fn_obs g = fn_obs h` by metis_tac[fn_obs_insts_cong] >>
+     simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
+          pointerConfinedDefsTheory.affine_pointer_ops_def,
+          phi_ptr_ok_def]) >>
   `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
     (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
   `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
@@ -1289,8 +1291,10 @@ Proof
         `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
          alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
         `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
-        simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, pointerConfinedDefsTheory.affine_pointer_ops_def,
-             pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+        `fn_obs g = fn_obs h` by metis_tac[fn_obs_insts_cong] >>
+        simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
+             pointerConfinedDefsTheory.affine_pointer_ops_def,
+             phi_ptr_ok_def]) >>
      `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
        (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
      `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
@@ -2352,8 +2356,10 @@ Proof
      `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
       alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
      `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
-     simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, pointerConfinedDefsTheory.affine_pointer_ops_def,
-          pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+     `fn_obs g = fn_obs h` by metis_tac[fn_obs_insts_cong] >>
+     simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
+          pointerConfinedDefsTheory.affine_pointer_ops_def,
+          phi_ptr_ok_def]) >>
   `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
     (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
   `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\

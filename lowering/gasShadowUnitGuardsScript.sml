@@ -267,6 +267,26 @@ Proof
   simp[FUN_EQ_THM, pv_closure_def]
 QED
 
+Theorem gas_shadow_obs_closure[local]:
+  gas_shadow_function f g ==> obs_closure f = obs_closure g
+Proof
+  strip_tac >>
+  `obs_step f = obs_step g` by
+    (simp[FUN_EQ_THM, obs_step_def] >> gen_tac >> AP_TERM_TAC >>
+     irule gas_shadow_list_observe >> qexists_tac `gas_shadow_inst` >>
+     simp[gas_shadow_function_insts] >> gas_shadow_inst_tac []) >>
+  `obs_seeds f = obs_seeds g` by
+    (simp[obs_seeds_def] >> AP_TERM_TAC >>
+     irule gas_shadow_list_observe >> qexists_tac `gas_shadow_inst` >>
+     simp[gas_shadow_function_insts] >> gas_shadow_inst_tac []) >>
+  `obs_step_step f = obs_step_step g` by simp[FUN_EQ_THM, obs_step_step_def] >>
+  `!n. obs_vars_fuel n f = obs_vars_fuel n g` by
+    (Induct >> simp[FUN_EQ_THM, obs_vars_fuel_def]) >>
+  `LENGTH (fn_insts f) = LENGTH (fn_insts g)` by
+    metis_tac[gas_shadow_function_insts, LIST_REL_LENGTH] >>
+  simp[obs_closure_def]
+QED
+
 Theorem gas_shadow_opcode_root_list:
   gas_shadow_function f g /\ opc <> GAS /\ opc <> GASPRICE ==>
     opcode_root_list opc f = opcode_root_list opc g
@@ -291,9 +311,9 @@ Theorem gas_shadow_inst_ptr_checks:
     (ptr_use_ok_check PL pv i <=> ptr_use_ok_check PL pv j) /\
     (inst_ptr_ok_check PL pv i <=> inst_ptr_ok_check PL pv j) /\
     (affine_check pv i <=> affine_check pv j) /\
-    (phi_check pv i <=> phi_check pv j) /\
+    (phi_check pv obs i <=> phi_check pv obs j) /\
     (write_excl_check pva pvo i <=> write_excl_check pva pvo j) /\
-    (pv_def_check pl ar pv i <=> pv_def_check pl ar pv j)
+    (pv_def_check pl ar pv obs i <=> pv_def_check pl ar pv obs j)
 Proof
   gas_shadow_inst_tac
     [inst_ptr_ok_check_def, ptr_use_ok_check_def, ptr_cmp_exempt_def,
@@ -369,21 +389,22 @@ Proof
   `!pl. param_root_list pl f = param_root_list pl g`
     by metis_tac[gas_shadow_param_root_list] >>
   drule gas_shadow_pv_closure >> strip_tac >>
+  `obs_closure f = obs_closure g` by metis_tac[gas_shadow_obs_closure] >>
   `f.fn_name = g.fn_name /\
    f.fn_forced_alloc_positions = g.fn_forced_alloc_positions`
     by metis_tac[gas_shadow_function_fields] >>
   `pre_fmp_syntax_ok f <=> pre_fmp_syntax_ok g`
     by metis_tac[gas_shadow_pre_fmp_syntax_ok] >>
-  `!pv pva pvo pl ar.
+  `!pv pva pvo pl ar obs.
      EVERY (\inst. ((inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok g) \/
                      inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
-                   phi_check pv inst /\ write_excl_check pva pvo inst /\
-                   pv_def_check pl ar pv inst)
+                   phi_check pv obs inst /\ write_excl_check pva pvo inst /\
+                   pv_def_check pl ar pv obs inst)
        (fn_insts f) <=>
      EVERY (\inst. ((inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok g) \/
                      inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
-                   phi_check pv inst /\ write_excl_check pva pvo inst /\
-                   pv_def_check pl ar pv inst)
+                   phi_check pv obs inst /\ write_excl_check pva pvo inst /\
+                   pv_def_check pl ar pv obs inst)
        (fn_insts g)`
     by (rpt gen_tac >> irule gas_shadow_list_every >>
         qexists_tac `gas_shadow_inst` >> simp[gas_shadow_function_insts] >>

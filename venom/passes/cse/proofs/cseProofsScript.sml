@@ -23,19 +23,19 @@ Ancestors
   venomInstProps venomWf venomWfProps
 
 Theorem cse_single_pass_correct:
-  !fuel ctx fn s.
+  !cutoff fuel ctx fn s.
     wf_function fn /\ cse_reachable_wf_ssa fn /\ fn_inst_wf fn /\
     EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) /\
     s.vs_inst_idx = 0 /\ fn_entry_label fn = SOME s.vs_current_bb ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
     lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
       (run_blocks fuel ctx fn s)
-      (run_blocks fuel ctx (cse_single_pass fn) s)
+      (run_blocks fuel ctx (cse_single_pass cutoff fn) s)
 Proof
   rpt strip_tac >> simp[cse_single_pass_def] >>
   irule cse_prefix_simulation_entry >>
   simp[stateEquivPropsTheory.state_equiv_refl] >>
-  qexists_tac `cse_block_transform
+  qexists_tac `cse_block_transform cutoff
     (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
     (dfg_build_function fn) (avail_analyze fn)` >>
   simp[cse_block_lookup, cse_block_phi, stateEquivPropsTheory.state_equiv_refl] >>

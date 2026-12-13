@@ -2,6 +2,15 @@ Theory lowerDloadPtrClosure
 Ancestors
   pointerConfinedDefs venomInst o1PassContract list pred_set While
 
+Theorem ld_original_output_support:
+  MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==>
+  MEM v (fn_ir_vars fn)
+Proof
+  simp[fn_insts_def, fn_insts_blocks_MEM, irSupplyTheory.fn_ir_vars_def,
+       irSupplyTheory.block_ir_vars_def, irSupplyTheory.inst_ir_vars_def,
+       MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
+QED
+
 Theorem pointer_use_step_member:
   MEM y (pointer_use_step fn xs) <=>
   ?i v. MEM i (fn_insts fn) /\
