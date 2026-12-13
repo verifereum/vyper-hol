@@ -1366,7 +1366,8 @@ Proof
       metis_tac[])
   >- (simp[type_place_target_SubscriptTarget] >> rpt strip_tac >>
       first_x_assum drule_all >> strip_tac >>
-      metis_tac[vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt]) >>
+      drule_all_then ACCEPT_TAC
+        vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt) >>
   simp[type_place_target_AttributeTarget] >> rpt strip_tac >> gvs[] >>
   first_x_assum drule_all >> strip_tac >>
   gvs[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>

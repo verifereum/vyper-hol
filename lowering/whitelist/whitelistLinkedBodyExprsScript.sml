@@ -47,7 +47,7 @@ Proof
       `!ty. assignable_type tenv ty ==> supported_place_type tops ty` by
         fs[linked_body_type_facts_def] >>
       drule_all checked_value_type_supported_hashmap >> simp[supported_hashmap_value_def]) >>
-  metis_tac[vyperTypeContractGetterTheory.check_value_type_subscript]
+  drule_all_then ACCEPT_TAC vyperTypeContractGetterTheory.check_value_type_subscript
 QED
 
 Theorem linked_structlit_form[local]:
