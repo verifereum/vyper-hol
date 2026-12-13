@@ -1,6 +1,9 @@
 Theory bodyFullPop
 Ancestors
-  bodyFullTarget bodyFullTargetDefs bodyFullPreds bodySimFull bodyFullOfVV
+  bodyFullTarget bodyFullTargetRoots[qualified] exprBodyPreProps[qualified]
+  vyperTypeCallGraph[qualified] supportedProgram[qualified]
+  targetPlaceSim[qualified] supportedExprTraverse supportedExprs[qualified] allocLimits[qualified]
+  targetPlaceSimCasesBase[qualified] bodyFullTargetDefs bodyFullPreds bodySimFull bodyFullOfVV
   gasOutcomeFullCompose gasOutcomeFull gasShadowCompile gasShadowState gasShadow
   gasShadowCompileStmtHelpers
   exprSimPopNestedLocalSource exprSimPopNestedLocalHandoff exprSimPopNestedLocalRun
@@ -28,15 +31,6 @@ Ancestors
 
 val _ = Parse.hide "body";
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >> drule target_pre_of_pop_mods >>
-  impl_tac
-  >- (strip_tac >> gvs[targetPlaceSimTheory.immutable_root_def] >>
-      drule pop_immutable_root_rejected_mods >> simp[]) >>
-  simp[]
-QED
-*)
 Theorem pop_full_target_pre:
   !cenv cx env ann bt es.
     (contract_inv mods exps ctx cenv cx /\
@@ -52,8 +46,57 @@ Theorem pop_full_target_pre:
        FLOOKUP cenv.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
        ~cx_const_name_mods mods (owner,id))
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+  drule_then (strip_assume_tac o
+    MATCH_MP (SPEC_ALL well_typed_expr_Pop_dynamic_target))
+    exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  `!e ix. MEM e (target_indices bt) /\ expr_sim_inv_mods mods cenv cx env ix ==>
+     expr_body_pre_mods mods cenv cx env e ix` by
+    (rpt gen_tac >> strip_tac >>
+     irule target_indices_pre_of_body_mods >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ (Pop _ _) _`
+       (strip_assume_tac o REWRITE_RULE [expr_body_pre_mods_def]) >>
+     gvs[byte_widths_expr_def, allocLimitsTheory.alloc_limits_expr_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def, expr_has_evm_run_def,
+       supportedExprTraverseTheory.supported_expr_exists_def,
+       supportedProgramTheory.expr_abi_decode_target_root_def,
+       expr_evm_run_root_def, const_name_root_mods_def, unallocated_bare_global_root_def] >>
+     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  simp[] >> conj_tac >- suspend "indices" >>
+  suspend "root"
 QED
+
+Resume pop_full_target_pre[indices]:
+  `alloc_limits_target cenv bt` by
+    fs[expr_body_pre_mods_def, allocLimitsTheory.alloc_limits_expr_def] >>
+  qpat_x_assum `alloc_limits_target cenv bt` mp_tac >>
+  qpat_x_assum `!e ix. MEM e (target_indices bt) /\ _ ==> _` mp_tac >>
+  POP_ASSUM_LIST kall_tac >> qid_spec_tac `bt` >>
+  recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+  simp[targetPlaceSimTheory.target_indices_pre_mods_def, supportedExprsTheory.target_indices_def,
+       allocLimitsTheory.alloc_limits_expr_def] >>
+  metis_tac[]
+QED
+
+Resume pop_full_target_pre[root]:
+  strip_tac >>
+  `IS_SOME (type_place_target env bt)` by simp[] >>
+  drule_all_then strip_assume_tac bodyFullTargetRootsTheory.typed_immutable_target_root >>
+  rename1 `FLOOKUP env.bare_global_assignable (owner,id) = SOME root_ty` >>
+  `IS_SOME (FLOOKUP cenv.ce_module_vars (owner,id))` by
+    (irule pop_target_root_allocated_mods >> simp[] >>
+     qexistsl_tac [`ann`, `bt`, `cx`, `env`, `es`, `mods`] >> simp[]) >>
+  qpat_assum `expr_sim_inv_mods mods cenv cx env es`
+    (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+  qpat_assum `!src id ty. FLOOKUP env.bare_globals _ = SOME _ /\ _ ==> _`
+    (qspecl_then [`owner`, `id`, `root_ty`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  disch_then (drule_then strip_assume_tac o CONJUNCT2) >>
+  qexistsl_tac [`owner`, `id`, `off`] >> simp[]
+QED
+
+Finalise pop_full_target_pre
 
 Theorem pop_full_ghost_cursor_unique[local]:
   !code s t G tn H tm H' tm' k.
