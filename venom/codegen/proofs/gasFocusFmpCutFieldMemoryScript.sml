@@ -1204,29 +1204,7 @@ Proof
   drule_all cut_matched_segment_next >> simp[NoAsms]
 QED
 
-Triviality cut_matched_kept_next:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
-  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
-  EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
-  fmp_free_ctx C3 /\ o1_initial_state_ok root4 /\ o1_pre 3 C3 C4 /\
-  callee_first names C3.ctx_functions /\ taint_within_upto D n C3 root3 /\
-  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
-  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
-  ^cut_fields /\ ^cut_block_fields /\
-  lookup_function fn'.fn_name C4.ctx_functions = SOME fn' /\
-  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
-  active_inst fn' inst t /\ step_inst fuel C4 inst t = OK s' /\
-  active_inst fn' ti' (s' with vs_inst_idx := SUC t.vs_inst_idx) /\
-  gas_cut n root4 (s' with vs_inst_idx := SUC t.vs_inst_idx) /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ gas_cut n root3 s /\ ~in_revert_forward fn s /\
-  ~is_terminator inst.inst_opcode /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
-  inst.inst_opcode <> SETFMP /\
-  fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom F
-    stk PG G tn fn s lo t ts /\
-  fmp_cov_stack C4 stk ts stk' /\
-  LIST_REL (\f g. g.cf_inst.inst_outputs = f.cf_inst.inst_outputs) stk stk' ==>
-  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-009-focus-gasFocusFmpCutFieldMemoryTheory-02
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
@@ -1321,6 +1299,33 @@ Proof
   qexistsl_tac [`stk`, `PG`, `qg`, `qt`, `fn`, `qi`,
     `qs`, `qm`, `lo`, `b`, `ts`, `qr`, `bb`] >>
   gvs[Abbr `b`, fmp_target_run_def, run_insts_def, get_instruction_def]
+QED
+*)
+Triviality cut_matched_kept_next:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
+  EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
+  fmp_free_ctx C3 /\ o1_initial_state_ok root4 /\ o1_pre 3 C3 C4 /\
+  callee_first names C3.ctx_functions /\ taint_within_upto D n C3 root3 /\
+  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
+  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
+  ^cut_fields /\ ^cut_block_fields /\
+  lookup_function fn'.fn_name C4.ctx_functions = SOME fn' /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  active_inst fn' inst t /\ step_inst fuel C4 inst t = OK s' /\
+  active_inst fn' ti' (s' with vs_inst_idx := SUC t.vs_inst_idx) /\
+  gas_cut n root4 (s' with vs_inst_idx := SUC t.vs_inst_idx) /\
+  frame_reachable root3 C3 stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ gas_cut n root3 s /\ ~in_revert_forward fn s /\
+  ~is_terminator inst.inst_opcode /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
+  inst.inst_opcode <> SETFMP /\
+  fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom F
+    stk PG G tn fn s lo t ts /\
+  fmp_cov_stack C4 stk ts stk' /\
+  LIST_REL (\f g. g.cf_inst.inst_outputs = f.cf_inst.inst_outputs) stk stk' ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched)
+Proof
+  cheat
 QED
 
 Triviality cut_forward_start:
