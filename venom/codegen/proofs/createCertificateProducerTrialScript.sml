@@ -4,6 +4,8 @@ Ancestors
   contextCodegenRel stackPlanGen stackPlanTypes planExec livenessDefs dfgDefs
   cfgDefs venomInst venomState extCallOracle callTrace asmSem asmOpSim
   spillSim codegenRel
+  createMovedReadTrial contextPlanLayoutProps o1PassContract decodeAbortDefs
+  memoryReadRel venomCallOracleDefs
   words finite_map list sorting rich_list relation arithmetic
 
 Definition trial_pre_dft_fn_def:
@@ -235,4 +237,84 @@ Proof
   simp[EVAL ``EL 9 trial_three_creates.bb_instructions``,
        source_memory_reads_disjoint_def, source_memory_read_ranges_def,
        eval_operand_def]
+QED
+
+Theorem trial_scheduled_context_has_no_plan:
+  C.ctx_functions = [trial_scheduled_fn] ==> generate_context_plan C = NONE
+Proof
+  strip_tac >>
+  `max_live_eom C = NONE` by
+    (Cases_on `global_reserved_end C.ctx_global_reserved 0` >>
+     simp[max_live_eom_def, collect_fn_eoms_def,
+          trial_scheduled_fn_def, mk_raw_function_def]) >>
+  Cases_on `generate_context_plan C` >> simp[] >>
+  drule generate_context_plan_spill_gap >> simp[]
+QED
+
+Theorem trial_generated_hoisted_mload:
+  inst = EL 9 trial_three_creates.bb_instructions /\
+  lowered_mem_fact eom C trial_pre_dft_fn inst pre_read /\
+  ~in_revert_forward trial_pre_dft_fn pre_read /\
+  ~decode_read_at trial_pre_dft_fn inst pre_read /\
+  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= w2n pre_read.vs_initial_fmp) /\
+  eval_operand (Var "q") t = SOME q /\
+  eval_operand (Var "q") pre_read = SOME q /\
+  t.vs_memory = pre_read.vs_memory /\
+  context_memory_rel cpl t.vs_memory a.as_memory /\
+  a.as_pc = 2 /\ a.as_stack = q::rest ==>
+  ?u. asm_steps lo pc trial_generated_cut_asm 1 a = AsmOK u /\
+      u.as_stack = mload (w2n q) pre_read::rest
+Proof
+  strip_tac >>
+  `(!op. MEM op inst.inst_operands ==> eval_operand op t = eval_operand op pre_read) /\
+   MEM (w2n q,32) (source_memory_read_ranges inst t)` by
+    simp[EVAL ``EL 9 trial_three_creates.bb_instructions``,
+         source_memory_read_ranges_def] >>
+  drule_all_then strip_assume_tac moved_read_bytes_in_spill_layout >>
+  `TAKE 32 (DROP (w2n q) pre_read.vs_memory ++ REPLICATE 32 0w) =
+   TAKE 32 (DROP (w2n q) (asm_expand_memory (w2n q + 32) a.as_memory))` by
+    (irule returndata_agree >> rpt strip_tac >> sym_tac >>
+     first_x_assum irule >> qexists_tac `32` >> fs[]) >>
+  trial_cut_step 1 >> simp[mload_def]
+QED
+
+val trial_push_one_word =
+  (SIMP_CONV (srw_ss())
+    [byteTheory.word_of_bytes_def, byteTheory.set_byte_def,
+     byteTheory.byte_index_def, byteTheory.word_slice_alt_zero] THENC EVAL)
+    ``word_of_bytes F (0w:bytes32) [1w]``;
+
+val trial_second_create_step = trial_step
+  [asm_swap_def, swap_table_def, dup_table_def, log_table_def, asm_binop_def,
+   LUPDATE_compute, trial_push_one_word,
+   DECIDE ``!n. 1 < SUC (SUC n) /\ 2 < SUC (SUC (SUC n))``];
+
+val trial_create_dispatch =
+  SIMP_CONV (srw_ss())
+    [asm_step_op_def, asm_step_arith_def, asm_step_compare_def,
+     asm_step_bitwise_def, asm_step_memory_def, asm_step_control_def,
+     asm_step_extcall_def] ``asm_step_op pc "CREATE" st``;
+
+Theorem trial_generated_second_create_request:
+  a.as_pc = 21 /\ a.as_stack = x::value::rest /\
+  ~a.as_call_ctx.cc_static /\ a.as_outcomes = oc::ocs /\
+  a.as_accounts = pre_create.vs_accounts /\
+  a.as_transient = pre_create.vs_transient ==>
+  ?u. asm_steps lo pc trial_generated_cut_asm 8 a = AsmOK u /\
+      u.as_requests = a.as_requests ++
+        [venom_create_request pre_create (word_xor value 1w) 0w 0w NONE] /\
+      u.as_outcomes = ocs
+Proof
+  strip_tac >>
+  trial_second_create_step 8 >> trial_second_create_step 7 >>
+  trial_second_create_step 6 >> trial_second_create_step 5 >>
+  trial_second_create_step 4 >> trial_second_create_step 3 >>
+  trial_second_create_step 2 >>
+  simp[asm_step_one, trial_cut_code, asm_step_asmop, trial_create_dispatch] >>
+  simp[asm_exec_create_def] >> simp[asm_consume_create_outcome_def] >>
+  simp[asm_create_request_def, venom_create_request_def, read_memory_def,
+       asm_call_memory_def, take_outcome_def, computed_precompile_def,
+       record_request_def] >>
+  pairarg_tac >> simp[asm_next_def]
 QED
