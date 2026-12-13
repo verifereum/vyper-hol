@@ -352,12 +352,6 @@ Proof
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         venomPassDispatcherPropsTheory.remove_unused_function_inst_origin) >>
       Cases_on `inst.inst_operands` >> gvs[] >> metis_tac[MEM])
-  >~ [`memoryCopyElisionDefs$copy_elision_function _`]
-  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
-      imp_res_tac (SIMP_RULE (srw_ss())
-        [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
-        venomPassDispatcherPropsTheory.copy_elision_function_label_absent) >>
-      metis_tac[])
   >~ [`mmTransformSupply$transform_function_supply _ _ = _`]
   >- (imp_res_tac (SIMP_RULE (srw_ss())
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]

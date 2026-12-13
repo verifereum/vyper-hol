@@ -22,7 +22,6 @@ Ancestors
   fmpPruneDefs[qualified,ignore_grammar]
   livenessDefs[qualified,ignore_grammar]
   literalsCodesizeDefs[qualified,ignore_grammar]
-  memoryCopyElisionDefs[qualified,ignore_grammar]
   mmTransformSupply[qualified,ignore_grammar]
   overflowElimDefs[qualified,ignore_grammar]
   phiTransform[qualified,ignore_grammar]
@@ -406,8 +405,6 @@ Definition execute_configured_fn_pass_def:
         | VP_FmpPrune =>
             OPTION_MAP (\fn'. fn_pass_output fn' s)
               (fmpPruneDefs$fmp_prune_function fn)
-        | VP_MemoryCopyElision =>
-            SOME (fn_pass_output (memoryCopyElisionDefs$copy_elision_function fn) s)
         | VP_OverflowElimination =>
             SOME (fn_pass_output (overflowElimDefs$overflow_elim_function fn) s)
         | VP_PhiElimination =>
@@ -423,9 +420,7 @@ Definition execute_configured_fn_pass_def:
             OPTION_MAP (\fn'. fn_pass_output fn' s) (sccpDefs$sccp_function fn)
         | _ => NONE)
     | CFP_CSE gas_heuristic =>
-        if gas_heuristic = 6 \/ gas_heuristic = 20 then
-          SOME (fn_pass_output (cseDefs$cse_function gas_heuristic fn) s)
-        else NONE
+        SOME (fn_pass_output (cseDefs$cse_function gas_heuristic fn) s)
     | CFP_MemMerge memory_abstract =>
         if memory_abstract then NONE
         else

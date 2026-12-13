@@ -5,7 +5,6 @@ Ancestors
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
-  memoryCopyElisionProofs[qualified,ignore_grammar]
   mmSupplyWfProofs[qualified,ignore_grammar]
   mmDloadProofs[qualified,ignore_grammar]
   algebraicOptChainProofs[qualified,ignore_grammar]
@@ -157,7 +156,6 @@ Proof
       fmpPruneDefsTheory.fmp_prune_function_def,
       fmpPruneDefsTheory.fmp_prune_delete_def,
       literalsCodesizeDefsTheory.lit_codesize_function_def,
-      memoryCopyElisionDefsTheory.copy_elision_function_def,
       overflowElimDefsTheory.overflow_elim_function_def,
       phiTransformTheory.transform_function_def,
       removeUnusedDefsTheory.remove_unused_function_def,
@@ -416,73 +414,6 @@ Proof
   Induct >> simp[assertCombinerDefsTheory.ac_transform_blocks_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[assertCombinerDefsTheory.ac_transform_block_def, AllCaseEqs()] >>
   metis_tac[ac_merge_insts_invoke]
-QED
-
-Triviality copy_elision_inst_invoke:
-  (memoryCopyElisionDefs$copy_elision_inst bp dfg cfl i).inst_opcode = INVOKE ==>
-  memoryCopyElisionDefs$copy_elision_inst bp dfg cfl i = i
-Proof
-  simp[memoryCopyElisionDefsTheory.copy_elision_inst_def,
-       passSharedDefsTheory.mk_nop_inst_def, AllCaseEqs()] >>
-  rw[] >> BasicProvers.EVERY_CASE_TAC >>
-  gvs[passSharedDefsTheory.is_copy_opcode_def]
-QED
-
-Triviality load_store_fold_origin:
-  !insts lf acc i.
-    MEM i (SND (FOLDL
-      (\(lf,acc) j.
-        let (lf',j') = memoryCopyElisionDefs$load_store_step aliases bp uc (lf,j) in
-        (lf',acc ++ [j']))
-      (lf,acc) insts)) ==>
-    MEM i acc \/ MEM i insts \/ ?j. MEM j insts /\ i = passSharedDefs$mk_nop_inst j
-Proof
-  Induct >> simp[] >> rpt gen_tac >>
-  Cases_on `memoryCopyElisionDefs$load_store_step aliases bp uc (lf,h)` >>
-  strip_tac >> gvs[] >>
-  rename1 `memoryCopyElisionDefs$load_store_step aliases bp uc (lf,h) = (lf',j')` >>
-  first_x_assum (qspecl_then [`lf'`, `acc ++ [j']`, `i`] mp_tac) >>
-  qspecl_then [`aliases`, `bp`, `uc`, `lf`, `h`]
-    mp_tac memoryCopyElisionProofsTheory.lse_step_inst_or_nop >>
-  simp[] >> metis_tac[]
-QED
-
-Triviality load_store_elim_block_inst_origin:
-  MEM i (memoryCopyElisionDefs$load_store_elim_block aliases bp uc bb).bb_instructions /\
-  (i.inst_opcode = INVOKE \/ i.inst_operands <> []) ==> MEM i bb.bb_instructions
-Proof
-  simp[memoryCopyElisionDefsTheory.load_store_elim_block_def] >>
-  pairarg_tac >> simp[] >> rpt strip_tac >>
-  qspecl_then [`bb.bb_instructions`, `FEMPTY`, `[]`, `i`] mp_tac
-    load_store_fold_origin >>
-  simp[] >> strip_tac >> gvs[passSharedDefsTheory.mk_nop_inst_def]
-QED
-
-Theorem copy_elision_function_label_absent:
-  wf_function fn /\ fn_inst_wf fn /\
-  (!i. MEM i (fn_insts fn) ==> ~MEM (Label l) i.inst_operands) ==>
-  !i. MEM i (fn_insts (memoryCopyElisionDefs$copy_elision_function fn)) ==>
-    ~MEM (Label l) i.inst_operands
-Proof
-  simp[memoryCopyElisionDefsTheory.copy_elision_function_def,
-       passSharedDefsTheory.clear_nops_function_def,
-       passSharedDefsTheory.clear_nops_block_def,
-       passTransformTheory.analysis_function_transform_def,
-       passTransformTheory.function_map_transform_def,
-       venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-       MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-  rpt strip_tac >> gvs[] >>
-  `i.inst_operands <> []` by (strip_tac >> gvs[]) >>
-  drule (SIMP_RULE (srw_ss()) [AND_IMP_INTRO]
-    load_store_elim_block_inst_origin) >>
-  simp[passTransformTheory.analysis_block_transform_def,
-       MEM_FLAT, PULL_EXISTS, MEM_MAP, indexedListsTheory.MEM_MAPi] >>
-  rpt strip_tac >> gvs[] >>
-  qpat_x_assum `MEM (Label l) _` mp_tac >> simp[] >>
-  irule memoryCopyElisionProofsTheory.copy_elision_analysis_inst_label_absent >>
-  simp[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-       MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  metis_tac[EL_MEM]
 QED
 
 Triviality mm_apply_groups_origin:
@@ -1066,22 +997,6 @@ Proof
            AllCaseEqs(), MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
       rpt strip_tac >> drule_all ac_transform_blocks_invoke >>
       metis_tac[])
-  >~ [`memoryCopyElisionDefs$copy_elision_function _`]
-  >- (simp[memoryCopyElisionDefsTheory.copy_elision_function_def,
-           passSharedDefsTheory.clear_nops_function_def,
-           passSharedDefsTheory.clear_nops_block_def,
-           passTransformTheory.analysis_function_transform_def,
-           passTransformTheory.function_map_transform_def,
-           MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-      rpt strip_tac >> gvs[] >>
-      drule (SIMP_RULE (srw_ss()) [AND_IMP_INTRO]
-        load_store_elim_block_inst_origin) >>
-      simp[] >>
-      simp[passTransformTheory.analysis_block_transform_def,
-           MEM_FLAT, PULL_EXISTS, MEM_MAP, indexedListsTheory.MEM_MAPi] >>
-      rpt strip_tac >> gvs[] >>
-      drule copy_elision_inst_invoke >>
-      metis_tac[EL_MEM])
   >~ [`algebraicOptDefs$ao_transform_function_supply _ _ = _`]
   >- (rw[] >>
       imp_res_tac (SIMP_RULE (srw_ss())
