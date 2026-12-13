@@ -242,6 +242,26 @@ Proof
     (qspec_then `inst` mp_tac) >> simp[] >> strip_tac >> asm_rewrite_tac[]
 QED
 
+Theorem fn_obs_insts_cong:
+  fn_insts f = fn_insts g ==> fn_obs f = fn_obs g
+Proof
+  `!f v. fn_obs f v ==> !g. fn_insts f = fn_insts g ==> fn_obs g v` by
+    (ho_match_mp_tac fn_obs_ind >> rpt strip_tac >> gvs[] >>
+     metis_tac[fn_obs_rules]) >>
+  simp[FUN_EQ_THM] >> metis_tac[]
+QED
+
+Theorem fn_obs_output_operand:
+  MEM inst (fn_insts fn) /\ MEM (Var v) inst.inst_operands /\
+  MEM w inst.inst_outputs /\ w IN fn_obs fn ==> v IN fn_obs fn
+Proof
+  strip_tac >> `fn_obs fn w` by fs[IN_DEF] >>
+  `fn_obs fn v` suffices_by simp[IN_DEF] >>
+  Cases_on `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI`
+  >- (irule (List.last (CONJUNCTS fn_obs_rules)) >> qexistsl_tac [`inst`, `w`] >> simp[]) >>
+  irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> gvs[]
+QED
+
 (* ===== Ghost provenance ===== *)
 
 Datatype:
