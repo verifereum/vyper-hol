@@ -100,6 +100,8 @@ QED
 
 Resume evaluated_immutable_spine[ifexp]:
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  gvs[switch_BoolV_def, bind_def, COND_RATOR, return_def, raise_def, AllCaseEqs()] >>
+  gvs[bind_def, COND_RATOR, return_def, raise_def, AllCaseEqs()] >>
   qpat_x_assum `conditional_result _ _ _ = _` mp_tac >>
   rename1 `conditional_result cx raw mid = _` >>
   Cases_on `raw` >> simp[conditional_result_def, return_def, raise_def] >>
