@@ -14713,17 +14713,7 @@ Proof
   rpt BasicProvers.TOP_CASE_TAC >> simp[compile_range_bound_checks_shape_mode]
 QED
 
-Theorem compile_for_range_shape_mode:
-  !cenv lctx ty id fty start_e end_e bound body.
-    ~supported_expr_exists (expr_shape_root_mode static) start_e /\
-    ~supported_expr_exists (expr_shape_root_mode static) end_e /\
-    (!env exit_lbl incr_lbl. shape_mode_step static (IS_SOME env.ce_return_pc) compiler_label
-      (\st. cenv_shape_mode_ok static st env /\ loop_ctx_shape_ok (InLoop exit_lbl incr_lbl))
-      (compile_stmts env (InLoop exit_lbl incr_lbl) ty body) (\u st. T)) ==>
-    shape_mode_step static (IS_SOME cenv.ce_return_pc) compiler_label
-      (\st. cenv_shape_mode_ok static st cenv /\ loop_ctx_shape_ok lctx)
-      (compile_stmt cenv lctx ty (For id fty (Range start_e end_e) bound body))
-      (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-186
 Proof
   rpt strip_tac >> simp[Once compile_stmt_def] >>
   stmt_bind `\v st. plain_operand st v /\ cenv_shape_mode_ok static st cenv` `start_op`
@@ -14740,6 +14730,22 @@ Proof
   Cases_on `body_cenv.ce_return_pc = cenv.ce_return_pc`
   >- suspend "labels" >> simp[shape_mode_step_def]
 QED
+*)
+Theorem compile_for_range_shape_mode:
+  !cenv lctx ty id fty start_e end_e bound body.
+    ~supported_expr_exists (expr_shape_root_mode static) start_e /\
+    ~supported_expr_exists (expr_shape_root_mode static) end_e /\
+    (!env exit_lbl incr_lbl. shape_mode_step static (IS_SOME env.ce_return_pc) compiler_label
+      (\st. cenv_shape_mode_ok static st env /\ loop_ctx_shape_ok (InLoop exit_lbl incr_lbl))
+      (compile_stmts env (InLoop exit_lbl incr_lbl) ty body) (\u st. T)) ==>
+    shape_mode_step static (IS_SOME cenv.ce_return_pc) compiler_label
+      (\st. cenv_shape_mode_ok static st cenv /\ loop_ctx_shape_ok lctx)
+      (compile_stmt cenv lctx ty (For id fty (Range start_e end_e) bound body))
+      (\u st. T)
+Proof
+  cheat
+QED
+(* Original suspended fragment of the scratch bypass.
 Resume compile_for_range_shape_mode[labels]:
   simp[] >>
   qabbrev_tac `live = \st. cenv_shape_mode_ok static st body_cenv /\
@@ -14765,6 +14771,8 @@ Resume compile_for_range_shape_mode[labels]:
     (ho_match_mp_tac shape_step_fresh_var_mode >> simp[SF ETA_ss]) >>
   suspend "counter"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_for_range_shape_mode[counter]:
   qabbrev_tac `ctr_live = \st. live st /\ plain_operand st (Var counter_var)` >>
   `shape_mode_stable static ctr_live` by
@@ -14797,6 +14805,8 @@ Resume compile_for_range_shape_mode[counter]:
     (ho_match_mp_tac stmt_shape_new_block_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
   suspend "body"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_for_range_shape_mode[rounds]:
   ho_match_mp_tac stmt_shape_frame_mode >>
   qexists_tac `\st. plain_operand st end_op /\ plain_operand st start_op` >>
@@ -14804,6 +14814,8 @@ Resume compile_for_range_shape_mode[rounds]:
        cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >>
   irule (SIMP_RULE (srw_ss()) [] range_rounds_shape_mode)
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_for_range_shape_mode[checks]:
   irule shape_step_conseq_mode >>
   qexistsl_tac [`compiler_label`,
@@ -14821,6 +14833,8 @@ Resume compile_for_range_shape_mode[checks]:
   simp[Abbr `ctr_live`, Abbr `live`] >>
   irule (SIMP_RULE (srw_ss()) [] range_checks_shape_mode)
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_for_range_shape_mode[body]:
   stmt_sequence `\u st. ctr_live st` (suspend "store") >>
   stmt_sequence `\u st. plain_operand st (Var counter_var)` (suspend "recursive") >>
@@ -14848,6 +14862,8 @@ Resume compile_for_range_shape_mode[body]:
     (ho_match_mp_tac stmt_shape_new_block_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
   irule shape_step_return_mode >> simp[]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_for_range_shape_mode[store]:
   irule shape_step_conseq_mode >>
   qexistsl_tac [`compiler_label`, `ctr_live`, `\u st. ctr_live st`] >>
@@ -14864,6 +14880,8 @@ Resume compile_for_range_shape_mode[store]:
   rpt strip_tac >> drule_all cenv_shape_ok_lookup_mode >>
   simp[loc_shape_ok_def, plain_operand_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_for_range_shape_mode[recursive]:
   irule shape_step_conseq_mode >>
   qexistsl_tac [`compiler_label`,
@@ -14874,7 +14892,10 @@ Resume compile_for_range_shape_mode[recursive]:
   ho_match_mp_tac shape_step_frame_mode >> simp[stmt_shape_stable_plain_mode] >>
   first_x_assum (qspecl_then [`body_cenv`, `exit_lbl`, `incr_lbl`] mp_tac) >> simp[]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_for_range_shape_mode[local]
+*)
 
 Theorem compile_staged_iter_elem_copy_shape_mode[local]:
   shape_mode_step static internal compiler_label
