@@ -4,7 +4,7 @@ Ancestors
   decodeAbortDefs ptrDiscipline unitMemInv unitTransformDefs unitShapeDefs
   venomExecSemantics venomInst venomState venomWf
   dftFinitePacketReachability dftGasFromListTraceDefs
-  arithmetic list rich_list finite_map pair words relation
+  arithmetic list rich_list finite_map pair words relation byte vfmTypes
 
 Definition e1_fn_def:
   e1_fn after_cse =
@@ -142,7 +142,7 @@ Definition decode_witness_entry_def:
   decode_witness_entry =
     init_venom_state "main" with <|
       vs_call_ctx := empty_call_context with cc_calldata :=
-        REPLICATE 63 0w ++ [1w];
+        word_to_bytes (0w:256 word) T ++ word_to_bytes (1w:256 word) T;
       vs_initial_fmp := 1000064w;
       vs_fmp := 1000064w;
       vs_call_entry_fmp := 1000064w |>
@@ -181,7 +181,8 @@ val run_defs =
   step_eqs @
   [exec_read1_def, exec_pure2_def, exec_pure1_def,
    eval_operand_def, decode_fault_at_def, pure_decode_run_def,
-   pure_decode_opcode_def, operand_only_opcode_def, bool_to_word_def, WORD_XOR_CLAUSES,
+   pure_decode_opcode_def, operand_only_opcode_def, bool_to_word_def,
+   WORD_XOR_CLAUSES, WORD_MULT_CLAUSES,
    update_var_def, lookup_var_def, FLOOKUP_UPDATE]
 
 Triviality e1_e2_no_retpc:
@@ -197,14 +198,15 @@ val choose_window_end =
   qpat_assum `o2_read_window_anchored _ _ _ _`
     (exists_tac o rand o concl)
 
-Triviality e1_stop:
-  decode_stop_with o2_read_window_anchored FEMPTY entry_taint
+Triviality e1_stop_clean:
+  (!v. op_taint tn (Var v) = {}) ==>
+  decode_stop_with o2_read_window_anchored FEMPTY tn
     (e1_fn phase) e1_read_state
 Proof
-  mp_tac (Q.GEN `bb` e1_window) >>
+  strip_tac >> mp_tac (Q.GEN `bb` e1_window) >>
   simp[decode_stop_with_def, in_decode_abort_prefix_with_def,
        decode_prefix_reloc_ok_with_def, decode_abort_prefix_at_with_def,
-       e1_e2_no_retpc, entry_taint_def, op_taint_def, reloc_var_val_def] >>
+       e1_e2_no_retpc, reloc_var_val_def] >>
   Cases_on `phase` >>
   simp fixture_defs >> rpt strip_tac >> gvs[] >>
   choose_window_end >>
@@ -215,14 +217,15 @@ Proof
   rpt strip_tac >> fs run_defs
 QED
 
-Triviality e2_stop:
-  decode_stop_with o2_read_window_anchored FEMPTY entry_taint
+Triviality e2_stop_clean:
+  (!v. op_taint tn (Var v) = {}) ==>
+  decode_stop_with o2_read_window_anchored FEMPTY tn
     (e2_fn phase) (e2_read_state phase)
 Proof
-  mp_tac (Q.GEN `bb` e2_window) >>
+  strip_tac >> mp_tac (Q.GEN `bb` e2_window) >>
   simp[decode_stop_with_def, in_decode_abort_prefix_with_def,
        decode_prefix_reloc_ok_with_def, decode_abort_prefix_at_with_def,
-       e1_e2_no_retpc, entry_taint_def, op_taint_def, reloc_var_val_def] >>
+       e1_e2_no_retpc, reloc_var_val_def] >>
   Cases_on `phase` >>
   simp fixture_defs >> rpt strip_tac >> gvs[] >>
   choose_window_end >>
@@ -230,6 +233,20 @@ Proof
   qpat_x_assum `!v. lookup_var v t = _` (qspec_then `"f"` mp_tac) >>
   simp[lookup_var_def, FLOOKUP_UPDATE, reloc_var_val_def] >>
   rpt strip_tac >> fs run_defs
+QED
+
+Triviality e1_stop:
+  decode_stop_with o2_read_window_anchored FEMPTY entry_taint
+    (e1_fn phase) e1_read_state
+Proof
+  irule e1_stop_clean >> simp[entry_taint_def, op_taint_def]
+QED
+
+Triviality e2_stop:
+  decode_stop_with o2_read_window_anchored FEMPTY entry_taint
+    (e2_fn phase) (e2_read_state phase)
+Proof
+  irule e2_stop_clean >> simp[entry_taint_def, op_taint_def]
 QED
 
 Definition e1_read_def:
@@ -246,12 +263,55 @@ Triviality read_state_memory:
   s.vs_alloca_next < dimword (:256) /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp ==>
   raw_mem_ok_with anchor C fn inst s
 Proof
-  rw[raw_mem_ok_with_def, dalloca_no_wrap_def] >>
-  disj2_tac >>
-  gvs[inst_mem_ok_in_fn_with_def, decode_read_at_with_def,
-      decode_stop_with_def, in_decode_abort_prefix_with_def,
-      active_inst_def, get_instruction_def] >>
-  metis_tac[optionTheory.SOME_11]
+  strip_tac >>
+  `decode_read_at_with anchor fn inst s` by
+    (fs[decode_read_at_with_def, decode_stop_with_def,
+        in_decode_abort_prefix_with_def, active_inst_def, get_instruction_def] >>
+     metis_tac[optionTheory.SOME_11]) >>
+  fs[raw_mem_ok_with_def, inst_mem_ok_in_fn_with_def, dalloca_no_wrap_def] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Theorem e1_read_memory_row:
+  raw_mem_ok_with o2_read_window_anchored
+    (mk_venom_context [e1_fn phase] (SOME "main"))
+    (e1_fn phase) e1_read e1_read_state /\
+  decode_stop_with o2_read_window_anchored FEMPTY entry_taint
+    (e1_fn phase) e1_read_state
+Proof
+  Cases_on `phase` >>
+  (simp[e1_stop] >>
+   irule read_state_memory >> rpt conj_tac
+   >~ [`?G tn. decode_stop_with _ G tn _ _`]
+   >- (qexistsl_tac [`FEMPTY`, `entry_taint`] >> simp[e1_stop]) >>
+   SIMP_TAC (srw_ss() ++ DNF_ss) (active_inst_def :: e1_read_def :: fixture_defs))
+QED
+
+Theorem e2_read_memory_row:
+  raw_mem_ok_with o2_read_window_anchored
+    (mk_venom_context [e2_fn phase] (SOME "main"))
+    (e2_fn phase) e2_read (e2_read_state phase) /\
+  decode_stop_with o2_read_window_anchored FEMPTY entry_taint
+    (e2_fn phase) (e2_read_state phase)
+Proof
+  Cases_on `phase` >>
+  (simp[e2_stop] >>
+   irule read_state_memory >> rpt conj_tac
+   >~ [`?G tn. decode_stop_with _ G tn _ _`]
+   >- (qexistsl_tac [`FEMPTY`, `entry_taint`] >> simp[e2_stop]) >>
+   SIMP_TAC (srw_ss() ++ DNF_ss) (active_inst_def :: e2_read_def :: fixture_defs))
+QED
+
+Triviality decode_witness_calldata_words:
+  !x y:256 word.
+    word_of_bytes T (0w:256 word)
+      (TAKE 32 ((word_to_bytes x T ++ word_to_bytes y T) ++ REPLICATE 32 0w)) = x /\
+    word_of_bytes T (0w:256 word)
+      (TAKE 32 (DROP 32 (word_to_bytes x T ++ word_to_bytes y T) ++ REPLICATE 32 0w)) = y
+Proof
+  simp[TAKE_APPEND, DROP_APPEND, TAKE_LENGTH_ID_rwt, DROP_LENGTH_NIL_rwt,
+       LENGTH_word_to_bytes,
+       word_to_bytes_word_of_bytes_256]
 QED
 
 Triviality e1_e2_visit:
@@ -262,17 +322,68 @@ Triviality e1_e2_visit:
     (trace_blocks [] 0 2 (mk_venom_context [e2_fn phase] (SOME "main"))
       (e2_fn phase) decode_witness_entry)
 Proof
-  Cases_on `phase` >> rpt conj_tac >> EVAL_TAC
+  Cases_on `phase` >> rpt conj_tac >>
+  simp (fixture_defs @
+    [Once trace_defs, eval_phis_def, phi_prefix_length_def, MEM_APPEND]) >>
+  disj2_tac >>
+  NTAC 5 (simp (Once exec_block_def :: decode_witness_calldata_words ::
+    (step_eqs @ [get_instruction_def, step_inst_non_invoke, is_terminator_def,
+      exec_read1_def, exec_pure1_def, exec_pure2_def, eval_operand_def,
+      lookup_var_def, update_var_def, FLOOKUP_UPDATE, bool_to_word_def,
+      dimword_def, fcpLib.INDEX_CONV ``dimindex (:256)``,
+      WORD_MULT_CLAUSES, jump_to_def]))) >>
+  simp (fixture_defs @
+    [Once trace_defs, eval_phis_def, phi_prefix_length_def, MEM_APPEND]) >>
+  NTAC 2 (simp (Once trace_defs :: trace_step_noninvoke ::
+    (run_defs @ [get_instruction_def, step_inst_non_invoke, is_terminator_def,
+      e1_read_def, e2_read_def, mk_inst_def, WORD_ADD_0])))
 QED
 
-Triviality e1_e2_reachable:
+val entry_defs =
+  [lookup_function_def, fn_entry_label_def, entry_block_def, mk_raw_function_def,
+   mk_venom_context_def, e1_fn_def, e2_fn_def, decode_witness_entry_def,
+   init_venom_state_def, FIND_def, INDEX_FIND_def]
+
+Theorem e1_e2_reachable:
   raw_reachable decode_witness_entry (mk_venom_context [e1_fn phase] (SOME "main"))
     (e1_fn phase) e1_read e1_read_state /\
   raw_reachable decode_witness_entry (mk_venom_context [e2_fn phase] (SOME "main"))
     (e2_fn phase) e2_read (e2_read_state phase)
 Proof
-  conj_tac >> irule dft_packet_trace_raw_reachable >>
-  simp[e1_e2_visit, lookup_function_def, fn_entry_label_def, entry_block_def,
-       mk_raw_function_def, mk_venom_context_def, e1_fn_def, e2_fn_def,
-       decode_witness_entry_def, init_venom_state_def, FIND_def, INDEX_FIND_def]
+  conj_tac
+  >- (irule dft_packet_trace_raw_reachable >> simp entry_defs >>
+      qexistsl_tac [`2`, `([],2,5)`] >>
+      ACCEPT_TAC (CONJUNCT1 (SIMP_RULE (srw_ss()) entry_defs e1_e2_visit))) >>
+  irule dft_packet_trace_raw_reachable >> simp entry_defs >>
+  qexistsl_tac [`2`, `([],2,6)`] >>
+  ACCEPT_TAC (CONJUNCT2 (SIMP_RULE (srw_ss()) entry_defs e1_e2_visit))
+QED
+
+Theorem e1_e2_read_pointer_row:
+  (!v. op_taint tn (Var v) = {}) ==>
+  (ptr_state_ok 0 FEMPTY tn (e1_fn phase) e1_read e1_read_state \/
+   decode_stop_with o2_read_window_anchored FEMPTY tn
+     (e1_fn phase) e1_read_state) /\
+  allocas_from 0 e1_read_state /\
+  allocas_below_fmp e1_read_state /\
+  (ptr_state_ok 0 FEMPTY tn (e2_fn phase) e2_read (e2_read_state phase) \/
+   decode_stop_with o2_read_window_anchored FEMPTY tn
+     (e2_fn phase) (e2_read_state phase)) /\
+  allocas_from 0 (e2_read_state phase) /\
+  allocas_below_fmp (e2_read_state phase)
+Proof
+  strip_tac >> drule e1_stop_clean >> drule e2_stop_clean >>
+  simp (allocas_from_def :: allocas_below_fmp_def :: fixture_defs)
+QED
+
+Theorem e1_e2_read_exceeds_frontiers:
+  ~inst_mem_below_frontiers e1_read e1_read_state /\
+  ~inst_mem_below_frontiers e2_read (e2_read_state phase)
+Proof
+  simp[inst_mem_below_frontiers_def, e1_read_def, e2_read_def, mk_inst_def,
+       source_memory_read_ranges_def,
+       codegenRelTheory.source_memory_write_ranges_def] >>
+  simp[e1_read_state_def, e2_read_state_def, decode_witness_entry_def,
+       init_venom_state_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
+       dimword_def, fcpLib.INDEX_CONV ``dimindex (:256)``]
 QED
