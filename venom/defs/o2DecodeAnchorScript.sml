@@ -97,6 +97,28 @@ Definition decode_path_window_def:
         decode_path_anchored_before code k p v
 End
 
+Definition cse_decode_read_guard_def:
+  cse_decode_read_guard code <=>
+    !k m d p u v.
+      read_window_anchored code k m /\
+      k < p /\ p <= m /\ d < u /\ u <= p /\
+      ((EL d code).inst_opcode = SELFBALANCE \/
+       (EL d code).inst_opcode = RETURNDATASIZE) /\
+      RTC (pure_dda_step code) p u /\
+      MEM v (EL d code).inst_outputs /\
+      MEM (Var v) (EL u code).inst_operands /\
+      ~writes_between code v (SUC d) u ==>
+      (!i. i < d ==>
+        DISJOINT (write_effects (EL i code).inst_opcode)
+                 (read_effects (EL d code).inst_opcode)) \/
+      (?j w x. d < w /\ w <= j /\ j <= k /\
+        (EL j code).inst_opcode = ASSERT /\
+        RTC (pure_dda_step code) j w /\
+        MEM x (EL d code).inst_outputs /\
+        MEM (Var x) (EL w code).inst_operands /\
+        ~writes_between code x (SUC d) w)
+End
+
 Definition decode_entry_path_to_def:
   decode_entry_path_to fn prefix lbl <=>
     fn_entry_label fn = SOME (HD (prefix ++ [lbl])) /\
