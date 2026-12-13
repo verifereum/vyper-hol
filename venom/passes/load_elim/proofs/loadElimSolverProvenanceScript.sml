@@ -2,7 +2,8 @@ Theory loadElimSolverProvenance
 Ancestors
   loadElimLatticeSoundHelpers loadElimDefs loadElimTransferProvenance
   loadElimConvergence loadElimOverwriteProofs dfOverwriteProofs
-  dfAnalyzeProps dfAnalyzeProofs dfAnalyzeDefs cfgDefs venomWf finite_map list rich_list
+  dfAnalyzeProps dfAnalyzeProofs dfAnalyzeDefs cfgDefs venomWf venomInst
+  venomExecProofs finite_map list rich_list
 
 Theorem le_join_selected_lookup:
   b = SOME m /\
@@ -140,6 +141,24 @@ Theorem le_analyze_entry_join:
     SOME (le_input_map fn (load_analyze ctx fn) lbl)
 Proof
   strip_tac >> drule_all le_analyze_points >> simp[]
+QED
+
+Theorem le_analyze_boundary_fold:
+  wf_function fn /\ MEM bb fn.fn_blocks /\
+  MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre ==>
+  df_boundary NONE (load_analyze ctx fn) bb.bb_label =
+    FOLDL (λll i. load_transfer ctx i ll)
+      (SOME (le_input_map fn (load_analyze ctx fn) bb.bb_label)) bb.bb_instructions
+Proof
+  strip_tac >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+    (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
+  `df_at NONE (load_analyze ctx fn) bb.bb_label (LENGTH bb.bb_instructions) =
+    FOLDL (λll i. load_transfer ctx i ll)
+      (df_at NONE (load_analyze ctx fn) bb.bb_label 0) bb.bb_instructions` by
+    (mp_tac (Q.INST [`lbl` |-> `bb.bb_label`] (Q.SPEC `LENGTH bb.bb_instructions` le_analyze_prefix_fold)) >>
+     simp[TAKE_LENGTH_ID]) >>
+  metis_tac[le_analyze_boundary_at_exit, le_analyze_entry_join]
 QED
 
 Theorem le_analyze_selected_predecessor:

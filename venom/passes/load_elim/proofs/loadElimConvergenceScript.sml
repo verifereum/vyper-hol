@@ -108,6 +108,17 @@ Proof
        df_populate_inst_with_boundary, fn_labels_def, le_overwrite_process_def]
 QED
 
+Theorem le_analyze_boundary_unvisited:
+  wf_function fn /\ ~MEM lbl (cfg_analyze fn).cfg_dfs_pre ==>
+  df_boundary NONE (load_analyze ctx fn) lbl = NONE
+Proof
+  strip_tac >> simp[le_analyze_boundary_result] >>
+  match_mp_tac (BETA_RULE (Q.INST
+    [`P` |-> `λst. df_boundary NONE st lbl = NONE`]
+    le_overwrite_result_invariant)) >>
+  simp[df_init_boundary, le_overwrite_boundary] >> metis_tac[]
+QED
+
 Theorem le_analyze_boundary_supported:
   wf_function fn ==>
   le_lattice_supported (le_generated_keys ctx (fn_insts fn))
