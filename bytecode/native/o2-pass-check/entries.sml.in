@@ -45,7 +45,16 @@ val entries = [
   ("load_pass", ``load_elim_function``),
   ("rta_pass", ``rta_transform_function_supply``),
   ("unused_pass", ``remove_unused_function``),
+  ("memory_alias_queries", ``\func queries.
+    let bp = bp_analyze (cfg_analyze func) func in
+    let aliases = memory_alias_analyze bp func in
+    let insts = fn_insts func in
+    MAP (\(reader, writer).
+      ma_may_alias aliases
+        (bp_get_read_location bp (EL reader insts) AddrSp_Memory)
+        (bp_get_write_location bp (EL writer insts) AddrSp_Memory)) queries``),
   ("memory_store_pass", memory_store_code),
+  ("instruction_ids", ``\func. MAP (\inst. inst.inst_id) (fn_insts func)``),
   ("cse_pass", ``cse_function``),
   ("branch_python_pass", ``branch_opt_function_supply``),
   ("branch_hol_pass", ``\supply func.

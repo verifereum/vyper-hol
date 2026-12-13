@@ -109,16 +109,27 @@ end = struct
       fun run (["X", entry] :: rest) =
             let
               val (liveRows, body) = List.partition (fn ["L", _, _] => true | _ => false) rest
-              val funcs = functions body 0 []
+              val (queryRows, instRows) = List.partition
+                (fn ["Q", _, _] => true | _ => false) body
+              val funcs = functions instRows 0 []
               val entryName = parseOption (fn name => name) entry
               fun live label =
                 case List.find (fn [_, key, _] => key = label | _ => false) liveRows of
                   SOME [_, _, count] => valOf (IntInf.fromString count)
                 | _ => raise Fail ("missing liveness for " ^ label)
+              fun query ["Q", reader, writer] =
+                    (valOf (IntInf.fromString reader), valOf (IntInf.fromString writer))
+                | query _ = raise Fail "malformed alias query"
+              fun formatAnswers () =
+                case funcs of
+                  [func] => List.app (fn answer => emit ["Q", formatBool answer])
+                    (memory_alias_queries func (map query queryRows))
+                | _ => raise Fail "expected a single function for alias queries"
               val (resultEntry, resultFuncs) =
-                if identity then (entryName, funcs)
+                if identity orelse pass = "MemoryAliasQueries" then (entryName, funcs)
                 else if pass = "FunctionInlinerPass" then read_ctx (inline_pass (make_ctx funcs entryName))
-                else if pass = "DeadStoreElimination" andalso position = "29" then
+                else if (pass = "DeadStoreElimination" andalso position = "29") orelse
+                        pass = "MemoryStoreSurvivors" then
                   (entryName, map memory_store_pass funcs)
                 else case funcs of
                        [func] => (entryName, [valOf (applyPass pass live func)
@@ -126,8 +137,12 @@ end = struct
                      | _ => raise Fail "expected a single function"
             in
               emit ["X", formatOption (fn name => name) resultEntry];
-              if identity then List.app emit liveRows else ();
-              List.app (formatFunction emit) resultFuncs
+              if identity then List.app emit (liveRows @ queryRows) else ();
+              if not identity andalso pass = "MemoryAliasQueries" then formatAnswers ()
+              else if not identity andalso pass = "MemoryStoreSurvivors" then
+                List.app (fn func => List.app (fn id => emit ["D", IntInf.toString id])
+                  (instruction_ids func)) resultFuncs
+              else List.app (formatFunction emit) resultFuncs
             end
         | run _ = raise Fail "missing context row"
     in
