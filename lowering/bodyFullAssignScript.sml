@@ -333,6 +333,19 @@ Proof
   Cases_on `err` >> simp[expr_exit_def]
 QED
 
+val assign_local_memory_outcome_tac =
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ stmtQ stmtR` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  qexistsl_tac [`stmtQ`,`\H res ee gt r.
+    expr_exit res r /\ halt_exit H cx ee res r /\
+    (ctx_has_dalloca ctx ==>
+      !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)`] >>
+  simp[Abbr `stmtR`,stmt_exit_ptr_def,GSYM AND_IMP_INTRO,assign_expr_exit_not_intret] >>
+  conj_tac >- (rpt strip_tac >> gvs[assign_expr_exit_not_intret]) >>
+  irule (SIMP_RULE bool_ss [stmt_exit_ptr_def]
+    (Q.INST [`RetQ` |-> `\H v es gt r. F`]
+      bodyAssignNameOutcomeModsTheory.assign_local_memory_full_outcome_mods))
+
 Theorem assign_target_immutable_kept[local]:
   ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
     cenv cx s0 tn0 s tn ==>
@@ -1076,17 +1089,7 @@ Proof
   drule_all_then assume_tac gas_outcome_full_mods_return_buf_allocas >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. ?v. _) _` kall_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ _` >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ stmtQ stmtR` >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qexistsl_tac [`stmtQ`,`\H res ee gt r.
-    expr_exit res r /\ halt_exit H cx ee res r /\
-    (ctx_has_dalloca ctx ==>
-      !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)`] >>
-  simp[Abbr `stmtR`,stmt_exit_ptr_def,GSYM AND_IMP_INTRO,assign_expr_exit_not_intret] >>
-  conj_tac >- (rpt strip_tac >> gvs[assign_expr_exit_not_intret]) >>
-  irule (SIMP_RULE bool_ss [stmt_exit_ptr_def]
-    (Q.INST [`RetQ` |-> `\H v es gt r. F`]
-      bodyAssignNameOutcomeModsTheory.assign_local_memory_full_outcome_mods)) >>
+  assign_local_memory_outcome_tac >>
   conj_tac >- (qexists_tac `lctx` >> first_assum ACCEPT_TAC) >>
   qexists_tac `\H res ee G tn t. childQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- suspend "continue" >>
@@ -3630,7 +3633,45 @@ QED
 
 Finalise body_assign_attr_local_full
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem body_assign_local_memory_nonempty_full[local]:
+  !cx id ty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+    (!s'' pv t' s'3' v t''.
+       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
+       body_base_target_full_ok_mods mods exps cx (NameTarget id)) /\
+    body_expr_full_ok_mods mods exps cx e /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt (if project then main_module mods else tops) bindings (Assign (BaseTarget (NameTarget id)) e) /\
+    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (Assign (BaseTarget (NameTarget id)) e) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\
+    ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (Assign (BaseTarget (NameTarget id)) e) = SOME env' /\
+    stmt_exprs_ok cenv (Assign (BaseTarget (NameTarget id)) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget (NameTarget id)) e) /\
+    call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty /\
+    FLOOKUP env.var_types id = SOME ty /\
+    ~is_word_type ty /\
+    0 < type_memory_bytes cenv ty /\
+    (lowered_value_type cenv e = ty \/ is_bytestring_type ty \/
+     has_length_word (expr_type e) /\ is_empty_value_expr e) /\
+    (lowered_value_type cenv e = expr_type e \/
+     is_bytestring_type (expr_type e) /\
+     is_bytestring_type (lowered_value_type cenv e) /\
+     arg_type_fits (lowered_value_type cenv e) (expr_type e)) /\
+    ~(has_length_word (expr_type e) /\ is_empty_value_expr e) ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
+      (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ty` by
@@ -3710,58 +3751,14 @@ Proof
      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Q R` (irule_at Any) >> simp[]) >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ Q R` kall_tac >>
   qunabbrev_tac `src` >> qunabbrev_tac `ms` >> qunabbrev_tac `R` >>
-  irule bodyAssignNameOutcomeModsTheory.assign_local_memory_full_outcome_mods >>
+  assign_local_memory_outcome_tac >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. Q H res ee G tn t /\ _) _`
     (irule_at Any) >>
   simp[Abbr `Q`] >> qexists_tac `lctx` >> simp[] >>
   conj_tac >- suspend "tail" >>
   rpt strip_tac >> metis_tac[]
 QED
-*)
-Theorem body_assign_local_memory_nonempty_full[local]:
-  !cx id ty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' pv t' s'3' v t''.
-       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_full_ok_mods mods exps cx (NameTarget id)) /\
-    body_expr_full_ok_mods mods exps cx e /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt (if project then main_module mods else tops) bindings (Assign (BaseTarget (NameTarget id)) e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (Assign (BaseTarget (NameTarget id)) e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (Assign (BaseTarget (NameTarget id)) e) = SOME env' /\
-    stmt_exprs_ok cenv (Assign (BaseTarget (NameTarget id)) e) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (Assign (BaseTarget (NameTarget id)) e) /\
-    call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-    FLOOKUP env.var_types id = SOME ty /\
-    ~is_word_type ty /\
-    0 < type_memory_bytes cenv ty /\
-    (lowered_value_type cenv e = ty \/ is_bytestring_type ty \/
-     has_length_word (expr_type e) /\ is_empty_value_expr e) /\
-    (lowered_value_type cenv e = expr_type e \/
-     is_bytestring_type (expr_type e) /\
-     is_bytestring_type (lowered_value_type cenv e) /\
-     arg_type_fits (lowered_value_type cenv e) (expr_type e)) /\
-    ~(has_length_word (expr_type e) /\ is_empty_value_expr e) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
-      (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
-Proof
-  cheat
-QED
 
-(*
 Resume body_assign_local_memory_nonempty_full[tail]:
   qx_genl_tac [`marks`,`v`,`mid`,`Gi`,`ti`,`u`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -3844,9 +3841,7 @@ Resume body_assign_local_memory_nonempty_full[tail]:
        (drule_then strip_assume_tac) >> simp[]) >>
   suspend "rhs_resources"
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[rhs_resources]:
   `~is_word_type (lowered_value_type cenv e)` by
     metis_tac[exprSimLayoutTransportTheory.compatible_word_type] >>
@@ -3961,20 +3956,17 @@ Resume body_assign_local_memory_nonempty_full[rhs_resources]:
           alloca_frame cenv mid sB u cenv ff t /\
           (!aid off len i. FLOOKUP u.vs_allocas aid = SOME (off,len) /\ aid < sB.cs_next_id /\
             (!name a n. local_region cenv mid.scopes u name a n ==> off+len <= a \/ a+n <= off) /\
-            off <= i /\ i < off+len /\ i IN tf.t_mem ==> i IN ti.t_mem))` by suspend "suffix" >>
+            off <= i /\ i < off+len /\ i IN tf.t_mem ==> i IN ti.t_mem)) /\
+     ctor_immutable_kept lo [] cenv cx u ti t tf` by suspend "suffix" >>
   suspend "landing"
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[suffix]:
   Cases_on `vv_location vv = SOME LocMemory`
   >- suspend "staged" >>
   suspend "direct"
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[staged]:
   drule_then assume_tac contract_inv_acyclic_struct_metadata >>
   qpat_assum `expr_sim_inv_mods mods cenv cx env mid`
@@ -4012,9 +4004,7 @@ Resume body_assign_local_memory_nonempty_full[staged]:
     qpat_assum `!aid off len i. FLOOKUP u.vs_allocas aid = SOME (off,len) /\ _ ==> i IN ti.t_mem`
       (qspecl_then [`aid`,`off`,`sz`,`i`] (ACCEPT_TAC o PURE_REWRITE_RULE [comm])))
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[direct]:
   qpat_x_assum `op = Var xs` SUBST_ALL_TAC >>
   `compile_store_memory cenv (Var xs) (Var p) ty (lowered_value_type cenv e) sB = ((),sb)` by
@@ -4033,17 +4023,13 @@ Resume body_assign_local_memory_nonempty_full[direct]:
          (i IN tf.t_mem <=> i IN ti.t_mem))` by suspend "direct_effect" >>
   suspend "direct_post"
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[direct_effect]:
   Cases_on `is_bytestring_type ty`
   >- suspend "direct_bytes" >>
   suspend "direct_flat"
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[direct_flat]:
   `lowered_value_type cenv e = ty` by
     (qpat_assum `_ = ty \/ is_bytestring_type ty` mp_tac >>
@@ -4063,9 +4049,7 @@ Resume body_assign_local_memory_nonempty_full[direct_flat]:
   asm_rewrite_tac[] >>
   qexistsl_tac [`sw`,`p`,`xs`] >> simp[]
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[direct_bytes]:
   `is_bytestring_type (lowered_value_type cenv e)` by
     metis_tac[typedMemoryCopyTheory.typed_copy_bytestring_source] >>
@@ -4088,18 +4072,14 @@ Resume body_assign_local_memory_nonempty_full[direct_bytes]:
      `n = 32 + 32 * word_size len` by simp[Abbr `n`] >> decide_tac) >>
   suspend "bytes_execute"
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[bytes_size]:
   drule_all (Q.SPECL [`get_tenv cx`,`lowered_value_type cenv e`,`stv`] bytestring_type_value) >>
   qpat_x_assum `value_has_type stv v` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >> strip_tac >>
   Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def,val_store_size_def]
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[bytes_execute]:
   `len <= 32 * word_size len` by simp[exprSimPropsTheory.le_word_size_mul] >>
   `n = 32 + 32 * word_size len` by simp[Abbr `n`] >>
@@ -4131,9 +4111,7 @@ Resume body_assign_local_memory_nonempty_full[bytes_execute]:
   `~(w2n (dw:bytes32) <= i /\ i < w2n dw + n)` by decide_tac >>
   simp[]
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[direct_post]:
   drule_then strip_assume_tac typed_copy_effect_endpoint >>
   drule_then assume_tac typed_copy_effect_allocas >>
@@ -4154,6 +4132,13 @@ Resume body_assign_local_memory_nonempty_full[direct_post]:
     (rpt strip_tac >> irule return_buf_frame_frame >> simp[] >>
      qexistsl_tac [`cenv`,`u`,`sB`] >> simp[] >> rpt strip_tac >>
      qpat_assum `!x. not_fresh_at sB x ==> _` drule >> simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx u ti t tf` by
+    (simp[ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     `off + type_memory_size itv <= w2n dw` by decide_tac >>
+     conj_tac >- (drule typed_copy_effect_bytes >> simp[]) >>
+     rpt strip_tac >>
+     qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN ti.t_mem)`
+       (qspec_then `i` mp_tac) >> simp[] >> decide_tac) >>
   qexistsl_tac [`t`,`Gf`,`tf`] >> simp[] >>
   gen_tac >> strip_tac >>
   `!j path entry t0. MemoryPlace id [] = MemoryPlace j path /\
@@ -4177,10 +4162,9 @@ Resume body_assign_local_memory_nonempty_full[direct_post]:
     qpat_assum `!aid off len i. FLOOKUP u.vs_allocas aid = SOME (off,len) /\ _ ==> i IN ti.t_mem`
       (qspecl_then [`aid`,`off`,`sz`,`i`] (ACCEPT_TAC o PURE_REWRITE_RULE [comm])))
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[landing]:
+  qunabbrev_tac `stmtQ` >>
   qexistsl_tac [`ff`,`t`,`Gf`,`tf`] >>
   simp[stmt_lands_def,stmtSimPropsTheory.cenv_top_ext_refl] >>
   qx_gen_tac `H` >> strip_tac >>
@@ -4238,11 +4222,14 @@ Resume body_assign_local_memory_nonempty_full[landing]:
      qexistsl_tac [`H`,`ctx`,`cx`,`es`,`func`,`s0`,`sa`] >> simp[]) >>
   qpat_assum `ghost_kept_at _ _ _ _ _ _ _ Gi ti`
     (assume_tac o cj 1 o REWRITE_RULE [ghost_kept_at_def]) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e])
+     cenv cx s0 tn0 t tf` by
+    (irule assign_rhs_immutable_kept >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`u`,`ti`] >> simp[]) >>
   simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(*
 Resume body_assign_local_memory_nonempty_full[landing_alloca]:
   `valid_horizon cx st0 H es.storage_trace` by
     (`storage_trace_frame (bind (eval_expr cx e) (read_result cx))` by
@@ -4270,9 +4257,8 @@ Resume body_assign_local_memory_nonempty_full[landing_alloca]:
          (qspecl_then [`aid`,`off`,`sz`,`i`] (ACCEPT_TAC o PURE_REWRITE_RULE [comm])))) >>
   disch_then ACCEPT_TAC
 QED
-*)
 
-(* Finalise body_assign_local_memory_nonempty_full[local] *)
+Finalise body_assign_local_memory_nonempty_full[local]
 
 (* A memory local whose source is stored at its own layout. *)
 Theorem body_assign_local_memory_full:
@@ -17659,7 +17645,8 @@ Proof
       FLOOKUP z.vs_allocas aid = SOME (off,sz) /\ aid < sc.cs_next_id /\
       (!name a len. local_region cenv ee.scopes z name a len ==>
         off+sz <= a \/ a+len <= off) /\
-      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tnz.t_mem)` by
+      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tnz.t_mem) /\
+    ctor_immutable_kept lo [] cenv cx z tnz t tf` by
     (irule (Q.INST_TYPE [`:'h` |-> `:256`] body_assign_memory_place_joint) >>
      rpt conj_tac >> FIRST
        [first_assum ACCEPT_TAC,
