@@ -63,11 +63,12 @@ Proof
       `bb' = bb` by fs[] >>
       qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
       drule_all revert_forward_pair_interval_opcode >> fs[MEM]) >>
+  `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
   mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb.bb_instructions)`, `s` |-> `t`,
     `bb` |-> `bb`, `inst` |-> `i`] decodeStopReachTheory.decode_pure_window) >>
-  `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
   simp[] >> disch_then (mp_tac o CONJUNCT1) >>
-  qpat_assum `MEM i.inst_opcode _` mp_tac >>
-  Cases_on `i.inst_opcode` >>
-  simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]
+  qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+  simp[MEM, DISJ_IMP_THM, decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
 QED
