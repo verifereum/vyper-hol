@@ -23,7 +23,7 @@ Ancestors
   gasOutcomeFullMods[qualified] bodyFullForIteratorRoot[qualified]
   bodyFullForNonslotIteratorSource bodyFullForNonslotReachedRead
   bodyFullForNonslotReachedLength forCapturedArraySnapshotAssemble
-  bodyFullForExprCut
+  bodyFullForExprCut exprSimSubscriptArrayOrigin[qualified] bodySimModsProps[qualified]
 
 Theorem nonslot_iterator_bare_immutable_mods:
   contract_inv mods exps ctx c cx /\
@@ -192,7 +192,7 @@ Resume compile_for_nonslot_array_frag_full[length]:
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   mp_tac (Q.INST [`c` |-> `cenv`, `G` |-> `Gu`, `tn` |-> `tu`,
       `obs` |-> `gas_explicit marks s0.vs_gas_readings`,
-      `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] nonslot_length_frame) >>
+      `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] nonslot_length_frame_kept) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
@@ -212,39 +212,77 @@ Resume compile_for_nonslot_array_frag_full[length]:
   suspend "rounds"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume compile_for_nonslot_array_frag_full[rounds]:
   rename1 `for_nonslot_layout _ _ _ _ _ (saBod,_,_,_,_,_,_,_,_) _` >>
+  `!v. rv = Value v ==> vv_location vv <> SOME LocCode` by
+    (`!obj idx. copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx` by
+       (rpt gen_tac >> drule_all_then MATCH_ACCEPT_TAC bodySimModsPropsTheory.body_inv_copies_subscript_base_mods) >>
+     drule_then assume_tac exprSimSubscriptArrayOriginTheory.write_free_code_expr_not_value >>
+     qpat_assum `well_typed_iterator env typ (Array e)`
+       (assume_tac o cj 4 o REWRITE_RULE [vyperTypeSystemTheory.well_typed_iterator_def]) >>
+     gen_tac >> disch_tac >>
+     qpat_assum `!e ty sa s v t. _ ==> eval_expr _ _ _ <> _`
+       (qspecl_then [`e`,`expr_type e`,`sa`,
+          `es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ em.gas_obs`,`v`,`em`] mp_tac) >>
+     qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `em.gas_obs` assume_tac) >>
+     simp[]) >>
+  `!v. rv = Value v /\ ~is_word_type (post_value_type cenv e) /\
+    ~is_bytestring_type (post_value_type cenv e) ==>
+    vv_own cenv cx (post_value_type cenv e) sa se em rv vv tL /\
+    (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ tL /\ _`
+       (drule_all_then strip_assume_tac) >>
+     simp[] >> rpt strip_tac >>
+     qpat_assum `!ty p. vv = LocatedValue ty p ==> _` (drule_then mp_tac) >>
+     qpat_assum `!v. rv = Value v ==> vv_location vv <> SOME LocCode`
+       (drule_then mp_tac) >>
+     qpat_assum `vv = LocatedValue _ p` (fn th => simp[NoAsms,th,vv_location_def])) >>
   mp_tac (Q.INST [`c` |-> `cenv`, `fty` |-> `typ`, `sty` |-> `typ`,
       `loop_body` |-> `body'`, `sa0` |-> `sa`, `shadow_sa0` |-> `sha`,
       `sbExpr` |-> `se`, `shadow_sbExpr` |-> `she`, `sa` |-> `saBod`,
       `es0` |-> `es`, `dtv` |-> `tyv`, `stv` |-> `tyv`,
       `u` |-> `tL`, `Gu` |-> `GL`, `tu` |-> `tnL`]
-    (SPEC_ALL for_nonslot_array_round_contracts)) >>
+    (SPEC_ALL for_nonslot_array_round_contracts_kept)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`sR`,`GR`,`tnR`,`Inv`,`Done`] (map_every assume_tac o CONJUNCTS)) >>
   suspend "assemble"
 QED
-*)
-Resume compile_for_nonslot_array_frag_full[rounds]:
-  cheat
-QED
 
 Resume compile_for_nonslot_array_frag_full[assemble]:
+  `mods = cenv.ce_modules` by
+    (sym_tac >> drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
+  `ctor_immutable_kept lo (expr_accesses mods e) cenv cx s0 tn0 u tu` by
+    (qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
+       (qspec_then `storage_trace_horizon em.storage_trace` (drule_then mp_tac)) >>
+     simp[NoAsms,for_array_expr_endpoint_def] >>
+     qpat_assum `mods = cenv.ce_modules` (pure_rewrite_tac o single) >> simp[NoAsms]) >>
+  `!end_state end_taint.
+     ctor_immutable_kept lo (stmts_accesses mods body') cenv cx tL tnL end_state end_taint ==>
+     ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [For id typ (Array e) n body'])
+       cenv cx s0 tn0 end_state end_taint` by
+    (rpt strip_tac >>
+     qpat_assum `mods = cenv.ce_modules` (pure_rewrite_tac o single o SYM) >>
+     drule_all for_nonslot_array_loop_kept >>
+     disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
   `!H. valid_horizon cx st0 H em.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (u,Gu,tu) [] (OK tL,GL,tnL)` by
     (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   `!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
     for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb
-      H (INL ()) ee G1 tn1 t` by
+      H (INL ()) ee G1 tn1 t /\
+    ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [For id typ (Array e) n body'])
+      cenv cx s0 tn0 t tn1` by
     (rpt gen_tac >> disch_tac >>
      qpat_assum `!H ee G1 tn1 t. Done H ee G1 tn1 t ==> _`
        (drule_then (map_every assume_tac o CONJUNCTS)) >>
-     rewrite_tac[for_array_loop_post_def] >> BETA_TAC >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac
+     >- (rewrite_tac[for_array_loop_post_def] >> BETA_TAC >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     first_assum (drule_then ACCEPT_TAC)) >>
   qpat_assum `storage_dynarray_source rv = NONE` (fn th => simp[NoAsms,th]) >>
-  irule for_array_snapshot_outcome_from_rounds >>
+  irule for_array_snapshot_outcome_from_rounds_kept >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`Done`,`GR`,`GL`,`Inv`,`sR`,`tL`,`tnR`,`tnL`,`vs`] >>
@@ -254,8 +292,13 @@ Resume compile_for_nonslot_array_frag_full[assemble]:
         qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
           (fn round => assume_tac (MATCH_MP round pre))) >>
       irule gas_outcome_full_mods_post_mono >> pop_assum (irule_at Any) >>
-      (* Unfold the polymorphic halt predicate at INR on both sides. *)
-      simp[NoAsms,for_array_loop_exit_def,halt_exit_def]) >>
+      simp[NoAsms,for_array_loop_exit_def,exprSimDefsTheory.halt_exit_def] >>
+      map_every qx_gen_tac [`Hout`,`res_out`,`es_out`,`gt_out`,`r_out`] >>
+      strip_tac >> qexists `ex` >> asm_rewrite_tac[] >>
+      map_every qx_gen_tac [`iret`,`end_state`] >> disch_tac >>
+      qpat_assum `!t tt. ctor_immutable_kept lo (stmts_accesses mods body') cenv cx tL tnL t tt ==> _` irule >>
+      qpat_assum `!ir t. r_out = IntRet ir t ==> ctor_immutable_kept _ _ _ _ _ _ t _`
+        (drule_then ACCEPT_TAC)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
