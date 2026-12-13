@@ -7,7 +7,7 @@ Ancestors
   bodyCopyReadPhysicalTypeMods[qualified] stateRelProj[qualified]
   haltExitProj typeBuiltinPrereqs
   bodyFullPreds bodyFullSimProjection bodySimFull exprLowering bodyFullOfVV bodyFullExprGeneric
-  bodyFullConvertChildRead bodyFullPathHistory exprSafeOperand bodyPtrSignedConvertSourceTyping
+  bodyFullPathHistory exprSafeOperand bodyPtrSignedConvertSourceTyping
   valueCopyBytes bodyPtrMakeArrayBytesTransport bodyPtrTypeBuiltinsBytesWordInputs
   bodyFullConvertBytesWordSuffix bodyFullConvertDynamicEmpty
   bodyFullConvertScalarSuffix bodyFullConvertScalarFrame bodyFullConvertEndpointPosts
@@ -159,7 +159,8 @@ Proof
      metis_tac[convert_operand_mods_read_typed]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible] >>
-  mp_tac (Q.INST [`ty` |-> `expr_type e`] (SPEC_ALL expr_sim_full_of_vv_post_buffer_exit)) >>
+  mp_tac (Q.INST [`ty` |-> `expr_type e`]
+    (SPEC_ALL bodyFullOfVVTheory.expr_sim_full_of_vv_with_buffer)) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -353,7 +354,6 @@ Resume convert_dynamic_vv_sim_full[continuation]:
   strip_tac >> suspend "unsigned"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume convert_dynamic_vv_sim_full[unsigned]:
   markerLib.RESUME_TAC >> (
   Cases_on `convert_result cx (expr_type e) (BaseT bt) v`
@@ -395,6 +395,19 @@ Resume convert_dynamic_vv_sim_full[unsigned]:
            qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
            POP_ASSUM_LIST (K all_tac) >>
            simp[ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]) >>
+        `t'.vs_memory = t.vs_memory` by
+          (`t' = (t with vs_inst_idx := t'.vs_inst_idx) with vs_vars := t'.vs_vars` by
+             metis_tac[stateFrameTheory.state_frame_eq_reconstruct] >>
+           pop_assum (fn th => once_rewrite_tac[th]) >> simp[]) >>
+        `ctor_immutable_kept lo
+          (expr_accesses cenv.ce_modules (TypeBuiltin (BaseT bt) Convert (BaseT bt) [e]))
+          cenv cx s0 tn0 t' tnf` by
+          (fs[bodyPtrDefsTheory.ctor_immutable_kept_def,
+              vyperSubscriptOverlapTheory.expr_accesses_def,
+              vyperSubscriptOverlapTheory.accesses_expr_def,
+              vyperSubscriptOverlapTheory.reached_functions_def,
+              vyperTypeCallGraphTheory.int_calls_expr_def] >>
+           first_assum ACCEPT_TAC) >>
         drule_all dynamic_endpoint_vv_posts >>
         disch_then (qspecl_then
           [`lowered_value_type cenv (TypeBuiltin (BaseT bt) Convert (BaseT bt) [e])`] mp_tac) >>
@@ -406,12 +419,7 @@ Resume convert_dynamic_vv_sim_full[unsigned]:
   simp[fragExecTheory.exit_result_def, exprSimDefsTheory.expr_exit_def,
        halt_exit_not_halt, createSizeExitTheory.create_size_exit_ok_non_exhalt]) >> simp[])
 QED
-*)
-Resume convert_dynamic_vv_sim_full[unsigned]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume convert_dynamic_vv_sim_full[zero]:
   `v = BytesV [] \/ v = StringV []` by
     (qpat_x_assum `lowered_value_type cenv e = _ \/ _` mp_tac >> strip_tac >>
@@ -440,14 +448,15 @@ Resume convert_dynamic_vv_sim_full[zero]:
     conj_tac
     >- (irule dynamic_word_vv_post >> simp[] >>
         irule zero_convert_child_post >> metis_tac[]) >>
-    simp[bodyPtrDefsTheory.ptr_vv_ok_def, read_result_def, return_def,
+    fs[bodyPtrDefsTheory.ptr_vv_ok_def, read_result_def, return_def,
       bodyPtrDefsTheory.ptr_val_ok_def, venomStateTheory.eval_operand_def,
       ptrDisciplineTheory.op_taint_def, ptrDisciplineTheory.op_prov_def,
-      loweringPostsTheory.expr_val_rel_def]) >> simp[])
-QED
-*)
-Resume convert_dynamic_vv_sim_full[zero]:
-  cheat
+      loweringPostsTheory.expr_val_rel_def,
+      vyperSubscriptOverlapTheory.expr_accesses_def,
+      vyperSubscriptOverlapTheory.accesses_expr_def,
+      vyperSubscriptOverlapTheory.reached_functions_def,
+      vyperTypeCallGraphTheory.int_calls_expr_def] >>
+    first_assum ACCEPT_TAC) >> simp[])
 QED
 
 Finalise convert_dynamic_vv_sim_full

@@ -16,7 +16,9 @@ Ancestors
 
 val _ = Parse.hide "body";
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem env_prevhash_value_full[local]:
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Builtin (env_item_type PrevHash) (Env PrevHash) []) es
 Proof
   rw[expr_sim_full_def] >>
   irule gas_outcome_full_mods_initial_domain >>
@@ -109,14 +111,7 @@ Proof
   conj_tac >- (fs[storage_well_formed_on_def] >> rpt gen_tac >> strip_tac >> qpat_x_assum `!b slot tv. MEM (b,slot,tv) (FST H) ==> _` drule >> Cases_on `b` >> simp[get_storage_def]) >>
   conj_tac >- metis_tac[] >>
   conj_tac >- (fs[ghost_inv_at_def] >> metis_tac[]) >>
-  simp[ghost_kept_at_def]
-QED
-*)
-Theorem env_prevhash_value_full[local]:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Builtin (env_item_type PrevHash) (Env PrevHash) []) es
-Proof
-  cheat
+  simp[ghost_kept_at_def, ctor_immutable_kept_def]
 QED
 
 Theorem env_prevhash_sim_full:

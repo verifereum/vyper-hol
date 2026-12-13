@@ -13,7 +13,71 @@ Ancestors
   vyperEvalPreservesScopes vyperStorageFootprint contextRawReachable unitMemInv
   ptrDiscipline list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem stmts_accesses_cons_mem[local]:
+  MEM acc (stmts_accesses mods (stmt::ss)) <=>
+  MEM acc (stmts_accesses mods [stmt]) \/ MEM acc (stmts_accesses mods ss)
+Proof
+  simp[stmts_accesses_def, vyperSubscriptOverlapTheory.accesses_stmt_def,
+       vyperTypeCallGraphTheory.int_calls_stmt_def, MEM_FLAT, MEM_MAP,
+       MEM_nub, MAP_APPEND, FLAT_APPEND, MEM_APPEND, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
+Theorem ctor_immutable_kept_cons_head[local]:
+  ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [stmt]) cenv cx s tn t tt ==>
+  ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (stmt::ss)) cenv cx s tn t tt
+Proof
+  strip_tac >> irule ctor_immutable_kept_accesses_mono >>
+  qexists_tac `stmts_accesses cenv.ce_modules [stmt]` >> simp[] >>
+  rpt strip_tac >> once_rewrite_tac[stmts_accesses_cons_mem] >> simp[]
+QED
+
+Theorem ctor_immutable_kept_cons[local]:
+  cenv_top_ext cenv c scopes /\
+  ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [stmt]) cenv cx s tn t tt /\
+  ctor_immutable_kept lo (stmts_accesses c.ce_modules ss) c cx t tt u tu ==>
+  ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (stmt::ss)) cenv cx s tn u tu
+Proof
+  strip_tac >>
+  `c.ce_is_ctor = cenv.ce_is_ctor /\ c.ce_modules = cenv.ce_modules /\
+   c.ce_module_vars = cenv.ce_module_vars /\ c.ce_module_var_type = cenv.ce_module_var_type` by
+    (qpat_assum `cenv_top_ext _ _ _`
+       (strip_assume_tac o REWRITE_RULE [cenv_top_ext_def]) >>
+     qpat_x_assum `c with <|ce_vars := _; ce_var_type := _; ce_dynarray_capacity := _|> = cenv`
+       (SUBST1_TAC o SYM) >> simp[]) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules ss) cenv cx t tt u tu` by
+    (fs[ctor_immutable_kept_def] >> first_assum ACCEPT_TAC) >>
+  irule ctor_immutable_kept_accesses_mono >>
+  qexists_tac `stmts_accesses cenv.ce_modules [stmt] ++ stmts_accesses cenv.ce_modules ss` >>
+  conj_tac
+  >- (rpt strip_tac >> once_rewrite_tac[stmts_accesses_cons_mem] >> fs[MEM_APPEND]) >>
+  irule ctor_immutable_kept_append >> qexistsl_tac [`t`, `tt`] >> simp[]
+QED
+
+Theorem stmt_frag_full_cons_env:
+  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty
+   stmt ss es.
+    (ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==>
+      !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [stmt]) (stmt_env cenv lctx ty stmt)
+      (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt stmt))
+      (eval_stmt cx stmt) es /\
+    (!gs es1 c sa sm.
+       eval_stmt cx stmt (es with gas_obs := gs) = (INL (), es1) /\
+       stmt_env cenv lctx ty stmt sa = (c, sm) /\
+       cenv_top_ext cenv c es1.scopes ==>
+       stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+         cx lctx RetQ c
+         (bodyPtrDefs$stmts_accesses c.ce_modules ss) (stmts_env c lctx ty ss)
+         (stmts_env (gas_shadow_env T c) lctx ty (MAP gas_shadow_stmt ss))
+         (eval_stmts cx ss) es1) ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules (stmt::ss)) (stmts_env cenv lctx ty (stmt::ss))
+      (stmts_env (gas_shadow_env T cenv) lctx ty (MAP gas_shadow_stmt (stmt::ss)))
+      (eval_stmts cx (stmt::ss)) es
 Proof
   rpt gen_tac >> strip_tac >>
   `gas_shadow_compiles_env T (stmt_env cenv lctx ty stmt)
@@ -61,7 +125,7 @@ Proof
     metis_tac[fn_has_code_split] >>
   `gas_admissible (eval_stmt cx stmt) (stmt_res_ok lctx) es` by
     (irule gas_admissible_stmts_head >> qexists_tac `ss` >> simp[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ (stmt_env _ _ _ _) _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _` mp_tac >>
   simp[stmt_frag_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`, `s0`,
                            `G0`, `tn0`, `c`] mp_tac) >>
@@ -82,36 +146,7 @@ Proof
   reverse conj_tac >- suspend "head_exit" >>
   suspend "continue"
 QED
-*)
-Theorem stmt_frag_full_cons_env:
-  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty
-   stmt ss es.
-    (ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==>
-      !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [stmt]) (stmt_env cenv lctx ty stmt)
-      (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt stmt))
-      (eval_stmt cx stmt) es /\
-    (!gs es1 c sa sm.
-       eval_stmt cx stmt (es with gas_obs := gs) = (INL (), es1) /\
-       stmt_env cenv lctx ty stmt sa = (c, sm) /\
-       cenv_top_ext cenv c es1.scopes ==>
-       stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-         cx lctx RetQ c
-         (bodyPtrDefs$stmts_accesses c.ce_modules ss) (stmts_env c lctx ty ss)
-         (stmts_env (gas_shadow_env T c) lctx ty (MAP gas_shadow_stmt ss))
-         (eval_stmts cx ss) es1) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules (stmt::ss)) (stmts_env cenv lctx ty (stmt::ss))
-      (stmts_env (gas_shadow_env T cenv) lctx ty (MAP gas_shadow_stmt (stmt::ss)))
-      (eval_stmts cx (stmt::ss)) es
-Proof
-  cheat
-QED
 
-(*
 Resume stmt_frag_full_cons_env[head_exit]:
   irule gas_outcome_full_mods_post_source >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
@@ -121,11 +156,10 @@ Resume stmt_frag_full_cons_env[head_exit]:
   qpat_x_assum `!tail. stmt_exit_ptr _ (_ with gas_obs := tail) _ _ _`
     (qspec_then `[]` mp_tac) >>
   simp[stmt_exit_ptr_def, expr_exit_def] >> fs[halt_exit_def] >>
-  metis_tac[]
+  rpt strip_tac >> gvs[] >>
+  irule ctor_immutable_kept_cons_head >> first_assum ACCEPT_TAC
 QED
-*)
 
-(*
 Resume stmt_frag_full_cons_env[continue]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >>
@@ -147,11 +181,10 @@ Resume stmt_frag_full_cons_env[continue]:
   `return_buf_frame d cfin sb t` by
     (irule return_buf_frame_frame >>
      qexistsl_tac [`cfin`, `t`, `sm`] >> simp[]) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  irule ctor_immutable_kept_cons_head >> first_assum ACCEPT_TAC
 QED
-*)
 
-(*
 Resume stmt_frag_full_cons_env[tail]:
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
     (Cases_on `ctx_has_dalloca ctx`
@@ -204,11 +237,12 @@ Resume stmt_frag_full_cons_env[tail]:
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   irule gas_outcome_full_mods_post_source >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
-  conj_tac >- suspend "post" >> simp[]
+  conj_tac >- suspend "post" >>
+  simp[] >> rpt strip_tac >> gvs[] >>
+  irule ctor_immutable_kept_cons >>
+  qexistsl_tac [`c`, `mid.scopes`, `t`, `tn1`] >> simp[]
 QED
-*)
 
-(*
 Resume stmt_frag_full_cons_env[post]:
   rpt strip_tac >> gvs[] >>
   rename1 `cenv_top_ext c cfin _` >>
@@ -217,6 +251,10 @@ Resume stmt_frag_full_cons_env[post]:
   drule eval_stmts_preserves_scopes_dom >> strip_tac >>
   `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (stmt::ss))
+      cenv cx s0 tn0 t' tn'` by
+    (irule ctor_immutable_kept_cons >>
+     qexistsl_tac [`c`, `mid.scopes`, `t`, `tn1`] >> simp[]) >>
   qexists_tac `cfin` >> simp[] >>
   `sa.cs_next_id <= sm.cs_next_id` by
     (qspecl_then [`cenv`, `lctx`, `ty`, `stmt`, `sa`, `c`, `sm`] mp_tac
@@ -238,6 +276,5 @@ Resume stmt_frag_full_cons_env[post]:
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
 QED
-*)
 
-(* Finalise stmt_frag_full_cons_env *)
+Finalise stmt_frag_full_cons_env

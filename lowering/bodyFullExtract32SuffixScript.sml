@@ -88,55 +88,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `not_fresh_at st3 len /\ not_fresh_at st3 data` by metis_tac[] >>
-  `!z. offset = Var z ==> not_fresh_at st3 z` by metis_tac[] >>
-  drule_all extract32_suffix_certificate >>
-  disch_then (qspecl_then [`func`,`PG`] strip_assume_tac) >>
-  drule_all extract32_tail_code_cuts >> strip_tac >>
-  `emitted_insts st3 sb = emitted_insts st3 st4 ++ emitted_insts st4 sb` by metis_tac[] >>
-  `EVERY (\ins. ins.inst_opcode <> DALLOCA) (emitted_insts st3 sb)` by
-    (simp[EVERY_APPEND] >> conj_tac
-     >- (mp_tac (Q.SPECL [`Var len`,`Var data`,`offset`] extract32_read_load) >>
-         simp[extract32_straight_read_frame_def] >> disch_then drule >>
-         simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >>
-         gvs[fresh_write_op_def]) >>
-     mp_tac (Q.SPECL [`raw`,`BaseT bt`] extract32_read_clamp_basetype) >>
-     simp[extract32_straight_read_frame_def] >> disch_then drule >>
-     simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >>
-     gvs[fresh_write_op_def]) >>
-  `(ctx_has_dalloca ctx ==>
-    !pre ins post u. emitted_insts st3 sb = pre ++ ins::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap ins u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     qpat_x_assum `EVERY (\ins. ins.inst_opcode <> DALLOCA) _` mp_tac >>
-     simp[EVERY_APPEND]) >>
-  `eval_operand (Var len) (drop_fresh st3 s) = SOME (n2w (LENGTH bs)) /\
-   eval_operand (Var data) (drop_fresh st3 s) = SOME (n2w (p+32)) /\
-   eval_operand offset (drop_fresh st3 s) = SOME (n2w (Num i))` by
-    metis_tac[eval_operand_drop_fresh] >>
-  `val_in_memory (BaseTV (BytesT (Dynamic m))) (BytesV bs) p
-    (drop_fresh st3 s).vs_memory` by simp[drop_fresh_def] >>
-  `(?t. run_inst_seq (emitted_insts st3 sb) (drop_fresh st3 s) = OK t) \/
-   (?a t. run_inst_seq (emitted_insts st3 sb) (drop_fresh st3 s) = Abort a t)` by
-    (drule_all extract32_tail_run_any >>
-     Cases_on `evaluate_extract32 bs (Num i) bt` >> simp[] >> metis_tac[]) >>
-  `run_inst_seq_mem_ok (emitted_insts st3 sb) s` by
-    (`w2n (n2w (p+32):bytes32) + w2n (n2w (LENGTH bs):bytes32) <= s.vs_alloca_next` by
-       (simp[w2n_n2w] >> metis_tac[arithmeticTheory.MOD_LESS, arithmeticTheory.LESS_EQ_TRANS]) >>
-     drule extract32_suffix_separated_mem_ok >>
-     disch_then drule >> simp[] >>
-     disch_then irule >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `run_inst_seq _ (drop_fresh _ _) = _` kall_tac >>
-  qpat_x_assum `val_in_memory _ _ _ (drop_fresh _ _).vs_memory` kall_tac >>
-  (drule_all extract32_tail_run_any >>
-   Cases_on `evaluate_extract32 bs (Num i) bt` >> gvs[]
-   >- suspend "success"
-   >> suspend "abort")
-QED
-*)
 Theorem extract32_suffix_full:
   extract32_result_base_ok bt /\
   (case bt of UintT k => k <= 256 | IntT k => 0 < k /\ k <= 256 |
@@ -214,10 +165,53 @@ Theorem extract32_suffix_full:
       ctor_immutable_kept lo [] cenv cx s tn t th)
     (\H res ee' gt r. expr_exit res r)
 Proof
-  cheat
+  strip_tac >>
+  `not_fresh_at st3 len /\ not_fresh_at st3 data` by metis_tac[] >>
+  `!z. offset = Var z ==> not_fresh_at st3 z` by metis_tac[] >>
+  drule_all extract32_suffix_certificate >>
+  disch_then (qspecl_then [`func`,`PG`] strip_assume_tac) >>
+  drule_all extract32_tail_code_cuts >> strip_tac >>
+  `emitted_insts st3 sb = emitted_insts st3 st4 ++ emitted_insts st4 sb` by metis_tac[] >>
+  `EVERY (\ins. ins.inst_opcode <> DALLOCA) (emitted_insts st3 sb)` by
+    (simp[EVERY_APPEND] >> conj_tac
+     >- (mp_tac (Q.SPECL [`Var len`,`Var data`,`offset`] extract32_read_load) >>
+         simp[extract32_straight_read_frame_def] >> disch_then drule >>
+         simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >>
+         gvs[fresh_write_op_def]) >>
+     mp_tac (Q.SPECL [`raw`,`BaseT bt`] extract32_read_clamp_basetype) >>
+     simp[extract32_straight_read_frame_def] >> disch_then drule >>
+     simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >>
+     gvs[fresh_write_op_def]) >>
+  `(ctx_has_dalloca ctx ==>
+    !pre ins post u. emitted_insts st3 sb = pre ++ ins::post /\
+      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap ins u)` by
+    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     qpat_x_assum `EVERY (\ins. ins.inst_opcode <> DALLOCA) _` mp_tac >>
+     simp[EVERY_APPEND]) >>
+  `eval_operand (Var len) (drop_fresh st3 s) = SOME (n2w (LENGTH bs)) /\
+   eval_operand (Var data) (drop_fresh st3 s) = SOME (n2w (p+32)) /\
+   eval_operand offset (drop_fresh st3 s) = SOME (n2w (Num i))` by
+    metis_tac[eval_operand_drop_fresh] >>
+  `val_in_memory (BaseTV (BytesT (Dynamic m))) (BytesV bs) p
+    (drop_fresh st3 s).vs_memory` by simp[drop_fresh_def] >>
+  `(?t. run_inst_seq (emitted_insts st3 sb) (drop_fresh st3 s) = OK t) \/
+   (?a t. run_inst_seq (emitted_insts st3 sb) (drop_fresh st3 s) = Abort a t)` by
+    (drule_all extract32_tail_run_any >>
+     Cases_on `evaluate_extract32 bs (Num i) bt` >> simp[] >> metis_tac[]) >>
+  `run_inst_seq_mem_ok (emitted_insts st3 sb) s` by
+    (`w2n (n2w (p+32):bytes32) + w2n (n2w (LENGTH bs):bytes32) <= s.vs_alloca_next` by
+       (simp[w2n_n2w] >> metis_tac[arithmeticTheory.MOD_LESS, arithmeticTheory.LESS_EQ_TRANS]) >>
+     drule extract32_suffix_separated_mem_ok >>
+     disch_then drule >> simp[] >>
+     disch_then irule >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `run_inst_seq _ (drop_fresh _ _) = _` kall_tac >>
+  qpat_x_assum `val_in_memory _ _ _ (drop_fresh _ _).vs_memory` kall_tac >>
+  (drule_all extract32_tail_run_any >>
+   Cases_on `evaluate_extract32 bs (Num i) bt` >> gvs[]
+   >- suspend "success"
+   >> suspend "abort")
 QED
 
-(*
 Resume extract32_suffix_full[success]:
   markerLib.RESUME_TAC >> strip_tac >>
   irule gas_outcome_full_pure >> simp[] >>
@@ -239,14 +233,16 @@ Resume extract32_suffix_full[success]:
   simp[] >> strip_tac >>
   `op_prov HG op = NONE /\ op_taint th op = {}` by metis_tac[] >>
   `run_inst_seq (emitted_insts st3 sb) s = OK t` by metis_tac[] >>
+  `t.vs_memory = s.vs_memory` by
+    (`t = s with vs_vars := t.vs_vars` by
+       (irule (cj 1 extract32_suffix_readonly_frame) >> simp[] >> metis_tac[]) >>
+     pop_assum (fn th => once_rewrite_tac[th]) >> simp[]) >>
   drule_all (extract32_suffix_success_frame |> SPEC_ALL |>
     Q.INST [`e` |-> `TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]`] |>
     SIMP_RULE (srw_ss()) [post_value_type_def, vyperASTTheory.expr_type_def] |> GEN_ALL) >>
-  strip_tac >> simp[vyperASTTheory.expr_type_def, contextTheory.vv_location_def] >>
-  metis_tac[]
+  strip_tac >> simp[vyperASTTheory.expr_type_def, contextTheory.vv_location_def,
+                    ctor_immutable_kept_def]
 QED
-*)
-(*
 Resume extract32_suffix_full[abort]:
   markerLib.RESUME_TAC >> strip_tac >>
   drule_all extract32_tail_straight_noext >> strip_tac >>
@@ -267,6 +263,5 @@ Resume extract32_suffix_full[abort]:
   rpt strip_tac >> simp[exprSimDefsTheory.expr_exit_def] >>
   first_x_assum irule >> simp[]
 QED
-*)
 
-(* Finalise extract32_suffix_full *)
+Finalise extract32_suffix_full

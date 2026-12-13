@@ -11,6 +11,7 @@ Ancestors
   vyperStorageFootprint vyperValueOperation vyperAST
   stmtLowering compileEnv gasShadow bodyInvExecutionProps bodySim s1PrefixProps
   vyperValue gasOutcomeFull vyperEvalExprPreservesScopesDom bodyFullIfExpReach
+  exprSimSubscriptArrayOrigin[qualified]
 
 val _ = Parse.hide "body";
 
@@ -291,7 +292,6 @@ Resume compile_for_nonslot_array_frag_prefix[rounds]:
   suspend "round_resources"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume compile_for_nonslot_array_frag_prefix[round_resources]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
         stmt_state_rel H ctx func cenv cx em u /\
@@ -331,14 +331,32 @@ Resume compile_for_nonslot_array_frag_prefix[round_resources]:
     (mp_then (Pos hd) (mp_tac o SPEC_ALL)
       (Q.INST [`es0` |-> `es`,`dtv` |-> `tyv`,`stv` |-> `et`]
          (SPEC_ALL for_nonslot_array_round_prefix_contracts))) >>
-  (impl_tac >- (unabbrev_all_tac >> asm_rewrite_tac[])) >>
+  (impl_tac >-
+    (unabbrev_all_tac >> asm_rewrite_tac[] >>
+     rpt gen_tac >> strip_tac >>
+     `expr_writes_ok (\_. F) e` by
+       (qpat_assum `well_typed_iterator env typ (Array e)`
+          (ACCEPT_TAC o cj 4 o REWRITE_RULE [vyperTypeSystemTheory.well_typed_iterator_def])) >>
+     `vv_location vv <> SOME LocCode` by
+       (`!obj idx. copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx` by
+          (qpat_assum `body_inv tops ctx cenv cx`
+             (MATCH_ACCEPT_TAC o MATCH_MP body_inv_copies_subscript_base)) >>
+        qpat_assum `!obj idx. copies_subscript_base cenv obj idx = _`
+          (mp_tac o MATCH_MP exprSimSubscriptArrayOriginTheory.write_free_code_expr_not_value) >>
+        qpat_assum `?obs. !tail. eval_expr cx e _ = (INL rv,_)`
+          (qx_choose_then `obs` (qspec_then `[]` assume_tac)) >>
+        disch_then (qspecl_then [`e`,`expr_type e`,`sa`,`es with gas_obs := obs ++ []`,
+          `v`,`em with gas_obs := []`] mp_tac) >> asm_rewrite_tac[pairTheory.FST]) >>
+     qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!ty p. vv = LocatedValue ty p ==> _` (drule_then mp_tac) >>
+     qpat_assum `vv_location vv <> SOME LocCode` mp_tac >>
+     qpat_assum `vv = LocatedValue _ _` (fn th => simp[NoAsms,th,contextTheory.vv_location_def]))) >>
   disch_then (qx_choosel_then [`s`,`G`,`tn`,`Inv`,`Done`]
     (map_every assume_tac o CONJUNCTS)) >>
   suspend "round_replay"
-QED
-*)
-Resume compile_for_nonslot_array_frag_prefix[round_resources]:
-  cheat
 QED
 
 Resume compile_for_nonslot_array_frag_prefix[round_replay]:

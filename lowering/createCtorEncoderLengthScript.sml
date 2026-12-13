@@ -8,6 +8,8 @@ Ancestors
   vyperTypeArgFits emitHelperProps exprLowering loweringPosts exprSimWordArgs
   compileEnv contractABI vyperABI vyperValue fragGasOriginPtr
   vyperStorageTrace venomState venomInst list rich_list pair arithmetic
+  stateRelProj loweringStateRelDefs bodyPtrDefs logStoreDataOriginPtr
+  ghostObservationPtr exprSimProps valueEncodingTyping
 Libs pairLib horizonTypeLib
 
 Theorem ctor_encoder_physical_size[local]:
@@ -76,6 +78,81 @@ Proof
   qexistsl_tac [`si`,`sm`,`ss`,`vv`,`raw`,`copy`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   Cases_on `EL i svs` >> gvs[vv_operand_def]
+QED
+
+Theorem abi_encode_saved_ctor_row_frame:
+  extcall_positional_post keep DF lo d ctx func ce cx env [] args svs sa se es s0 G0 tn0
+    H (INL vs) ee G tn s /\
+  valid_horizon cx st0 H ee.storage_trace /\
+  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
+    shared pbase capacity root dst dst_offset prefix a u Gu tu /\
+  i < LENGTH args /\ e = EL i args /\ sv = EL i svs /\ v = EL i vs /\
+  ce.ce_is_ctor /\ vv_location sv = SOME LocCode /\
+  evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\ value_has_type tv v ==>
+  (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
+  (!base w.
+    (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) = SOME base /\
+    eval_operand (vv_operand sv) s = SOME w ==>
+    mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
+      mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory /\
+    w2n w + type_memory_size tv <= lo /\
+    (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+      val_in_memory tv v (w2n (base + w)) mem))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `extcall_positional_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def, sumTheory.INL_11]) >>
+  qpat_assum `LIST_REL _ (ZIP (args,svs)) vs`
+    (qspec_then `i` mp_tac o cj 2 o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  simp[LENGTH_ZIP, EL_ZIP] >>
+  disch_then (assume_tac o List.last o CONJUNCTS) >>
+  qpat_x_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
+  `immutable_base_zero ce s /\ immutable_base_zero ce u` by
+    (conj_tac
+     >- (qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+           (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero)) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ ce _ ee u /\ _`
+       (qspec_then `H` (drule_then
+         (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero o CONJUNCT1)))) >>
+  fs[immutable_base_zero_def] >>
+  qx_genl_tac [`imm_base`, `w`] >> strip_tac >>
+  `imm_base = 0w` by (Cases_on `ce.ce_imm_alloca` >> fs[]) >>
+  qpat_x_assum `imm_base = 0w` SUBST_ALL_TAC >>
+  `w2n w + type_memory_size tv <= lo /\
+    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+      val_in_memory tv v (w2n w) mem)` by
+    (qpat_assum `vv_location (EL i svs) = SOME LocCode ==> !rt w. _` (fn row =>
+       qpat_assum `sv = EL i svs` (fn eq =>
+         qpat_assum `vv_location sv = SOME LocCode`
+           (mp_tac o Q.SPECL [`tv`, `w`] o MATCH_MP row o REWRITE_RULE [eq]))) >>
+     qpat_assum `e = EL i args` (fn eq =>
+       qpat_assum `evaluate_type _ (lowered_value_type ce e) = SOME tv`
+         (fn ty => simp[REWRITE_RULE [eq] ty]))) >>
+  simp_tac (srw_ss()) [wordsTheory.WORD_ADD_0] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (irule logStoreDataOriginPtrTheory.mem_agree_outside_window >>
+      qexists_tac `{j | lo <= j}` >>
+      simp[mem_agree_outside_def] >> decide_tac)
+  >~ [`type_memory_size tv + w2n w <= lo`] >- decide_tac >>
+  qpat_x_assum `v = EL i vs` SUBST_ALL_TAC >>
+  `val_wf tv (EL i vs)` by
+    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_footprint tv (EL i vs) <= type_memory_size tv` by
+    (irule LESS_EQ_TRANS >> qexists_tac `val_store_size tv (EL i vs)` >>
+     simp[exprSimPropsTheory.val_footprint_le_store_size,
+          exprSimPropsTheory.val_store_size_le]) >>
+  match_mp_tac (Q.SPECL
+    [`tn.t_mem`, `tu.t_mem`, `s.vs_memory`, `u.vs_memory`, `{j | lo <= j}`, `tv`, `EL i vs`, `w2n w`]
+    ghostObservationPtrTheory.robust_val_in_memory_exterior_no_new_taint) >>
+  simp_tac (srw_ss()) [arithmeticTheory.NOT_LESS_EQUAL] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac >>
+  FIRST [decide_tac,
+    FIRST [rename1 `mem_bytes_at j 1 u.vs_memory = _`,
+           rename1 `j IN tn.t_mem`] >>
+    qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+      (qspec_then `j` mp_tac) >>
+    simp[]]
 QED
 
 (* The saved list is evaluated in s; the encoder cursor and destination
@@ -197,7 +274,6 @@ Resume ctor_encoder_length_witness[row]:
   suspend "execute_row"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume ctor_encoder_length_witness[execute_row]:
   qpat_assum `?H. valid_horizon cx st0 H ee.storage_trace`
     (qx_choose_then `H0` assume_tac) >>
@@ -233,24 +309,36 @@ Resume ctor_encoder_length_witness[execute_row]:
     (qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ st _ _ _`
        (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
      first_assum ACCEPT_TAC) >>
-  irule abi_encode_saved_row_open_pure >>
-  rpt conj_tac >>
-  TRY (first_assum ACCEPT_TAC)
-  >- (qexists_tac `inst` >> asm_rewrite_tac[])
-  >- (qexistsl_tac [`ci`,`cr`] >> asm_rewrite_tac[])
-  >- (qexistsl_tac [`env`,`[]`,`[(NONE,tops)]`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `compile_abi_encode_value_rows _ _ _ _ [EL i rows] _ = _` kall_tac >>
-  goal_assum (drule_at (Pat `compile_abi_encode_value_rows _ _ _ _ _ _ = _`)) >>
-  goal_assum (drule_at (Pat `compile_expr _ _ _ _ = _`)) >>
-  goal_assum (drule_at (Pat `compile_snapshot_vv _ _ _ _ = _`)) >>
-  goal_assum (drule_at (Pat `read_result _ _ _ = _`)) >>
-  goal_assum (drule_at (Pat `evaluate_type _ _ = _`)) >>
-  qexistsl_tac [`EL i ats`,`EL i avs`,`off`] >>
-  rpt conj_tac >> simp_tac bool_ss [Abbr `off`] >> first_assum ACCEPT_TAC
-QED
-*)
-Resume ctor_encoder_length_witness[execute_row]:
-  cheat
+  `ce.ce_is_ctor /\ vv_location sv = SOME LocCode /\
+    ~vv_holds (ce with ce_is_ctor := F) cx (lowered_value_type ce e) raw sv ee s ==>
+    (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op r = eval_operand op s) /\
+    (!base w.
+      (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) = SOME base /\
+      eval_operand (vv_operand sv) s = SOME w ==>
+      mem_bytes_at (w2n (base+w)) (type_memory_size tv) r.vs_memory =
+        mem_bytes_at (w2n (base+w)) (type_memory_size tv) s.vs_memory /\
+      w2n w + type_memory_size tv <= lo /\
+      (!mem. mem_agree_outside tr.t_mem r.vs_memory mem ==>
+        val_in_memory tv v (w2n (base+w)) mem))` by
+    (strip_tac >> irule (Q.INST [`i` |-> `i`, `e` |-> `e`] abi_encode_saved_ctor_row_frame) >>
+     first_assum (irule_at (Pat `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+     first_assum (irule_at (Pat `extcall_positional_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+     simp[Abbr `e`, Abbr `sv`, Abbr `v`] >>
+     qexists_tac `i` >> simp[]) >>
+  mp_tac (Q.INST [`su` |-> `a`, `u` |-> `r`, `Gu` |-> `Gr`, `tu` |-> `tr`,
+    `en` |-> `c`, `ty` |-> `lowered_value_type ce e`, `saved` |-> `sv`,
+    `hl` |-> `head_lengths ats 0`, `loc` |-> `st.cs_next_id`,
+    `cursor_inst` |-> `ci`, `cursor_var` |-> `cr`,
+    `at` |-> `EL i ats`, `av` |-> `EL i avs`, `mods` |-> `[(NONE,tops)]`,
+    `exps` |-> `[]`] abi_encode_saved_row_open_pure) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     TRY (qexists_tac `H0` >> first_assum ACCEPT_TAC) >>
+     simp_tac bool_ss [Abbr `e`, Abbr `v`, Abbr `sv`, Abbr `off`] >>
+     first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [Abbr `e`, Abbr `v`, Abbr `sv`, Abbr `off`])) >>
+  disch_then (qx_choosel_then [`z`, `Gz`, `tz`] strip_assume_tac) >>
+  qexistsl_tac [`z`, `Gz`, `tz`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise ctor_encoder_length_witness

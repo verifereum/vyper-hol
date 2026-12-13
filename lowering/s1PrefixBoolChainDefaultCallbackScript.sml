@@ -145,7 +145,6 @@ Proof
   suspend "outcome"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume bool_chain_default_singleton_callback[outcome]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [a]) (es,s,G,tn)
@@ -185,14 +184,14 @@ Resume bool_chain_default_singleton_callback[outcome]:
            type_widens_to (get_tenv cx) (expr_type e) dty ==>
            vv_type vv = lowered_value_type ce e`]
      >- (rpt strip_tac >> drule_all intcall_args_aggregate_physical_type_mods >> simp[])
-     >> first_assum ACCEPT_TAC) >>
+     >> TRY (first_assum ACCEPT_TAC)
+     >~ [`ctor_immutable_kept _ _ _ _ _ _ _ _`]
+     >- (qpat_assum `ctor_immutable_kept _ (accs0 ++ _) _ _ _ _ _ _`
+           (ACCEPT_TAC o SIMP_RULE bool_ss [MAP, FLAT, APPEND_NIL])) >>
+     first_assum ACCEPT_TAC) >>
   pop_assum (irule_at Any) >> simp[] >> conj_tac
   >- suspend "prefix"
   >> (conj_tac >- (rpt gen_tac >> strip_tac >> simp[]) >> suspend "advance")
-QED
-*)
-Resume bool_chain_default_singleton_callback[outcome]:
-  cheat
 QED
 
 Resume bool_chain_default_singleton_callback[prefix]:
@@ -259,7 +258,10 @@ Resume bool_chain_default_singleton_callback[advance]:
     (qspec_then `H` (drule_then mp_tac)) >>
   simp[NoAsms,intcall_args_stage_post_def] >> strip_tac >>
   qpat_assum `eval_operands (ops ++ [opnd]) t = SOME _` (irule_at Any) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  simp[NoAsms] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qpat_assum `ce.ce_modules = _` (fn pin => rewrite_tac[GSYM pin]) >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise bool_chain_default_singleton_callback
