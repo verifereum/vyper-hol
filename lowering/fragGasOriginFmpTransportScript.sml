@@ -117,7 +117,7 @@ QED
 
 Triviality decode_step_fmp_update:
   (decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\ step_inst_base inst s = OK t ==>
+   inst.inst_opcode = NOP \/ MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\ step_inst_base inst s = OK t ==>
   step_inst_base inst (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
   OK (t with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)
 Proof

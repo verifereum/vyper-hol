@@ -6,7 +6,7 @@ Ancestors
 Triviality cfg_norm_window_inst_kept:
   i < LENGTH bb.bb_instructions /\
   (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-   MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+   MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   EL i (supply_block_image pred target split repls bb).bb_instructions =
     EL i bb.bb_instructions
 Proof
@@ -28,7 +28,7 @@ Proof
       `pos` |-> `\i:num. i`,
       `ready` |-> `\i. i < LENGTH xs /\
         (pure_decode_opcode (EL i xs).inst_opcode \/
-         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
+         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`,
       `protected` |-> `FLAT (MAP inst_uses xs)`] read_window_kept_positions) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   `LENGTH ys = LENGTH xs` by simp[Abbr `xs`, Abbr `ys`] >>

@@ -6,7 +6,8 @@ Libs
   stepInstBaseLib
 
 Theorem pure_decode_step_fields:
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP) /\
   step_inst_base inst s = OK t ==>
   t = s with vs_vars := t.vs_vars
 Proof
@@ -22,7 +23,10 @@ Theorem pure_decode_run_exec_block:
     pure_decode_run suffix st /\
     (!i. i < LENGTH suffix /\
          (pure_decode_opcode (EL i suffix).inst_opcode \/
-          (EL i suffix).inst_opcode = ASSERT) ==>
+          (EL i suffix).inst_opcode = ASSERT \/
+          (EL i suffix).inst_opcode = NOP /\
+          (EL i suffix).inst_operands = [] /\
+          (EL i suffix).inst_outputs = []) ==>
          get_instruction bb (st.vs_inst_idx + i) = SOME (EL i suffix)) ==>
     ?post. exec_block fuel ctx bb st = Abort Revert_abort post /\
            post = revert_state (set_returndata []

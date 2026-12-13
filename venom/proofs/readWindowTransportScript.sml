@@ -2,75 +2,7 @@ Theory readWindowTransport
 Ancestors
   decodeAbortDefs venomInst venomState venomExecSemantics jumpIndep instIdxIndep
   execEquivProofs stateEquiv stateEquivProofs stateFrame list rich_list arithmetic
-  relation pred_set
-
-Triviality map_pure_dda_step:
-  (!i j. ready i /\ ready j /\ i < j ==> pos i < pos j) /\
-  (!i. ready i ==> pos i < LENGTH ys /\ EL (pos i) ys = EL i xs) /\
-  (!i. i < LENGTH xs /\ pure_decode_opcode (EL i xs).inst_opcode ==> ready i) /\
-  (!i v. ready i /\ MEM (Var v) (EL i xs).inst_operands ==> MEM v protected) /\
-  (!d p v. ready d /\ ready p /\ d < p /\ MEM v protected /\
-           ~writes_between xs v (SUC d) p ==>
-           ~writes_between ys v (SUC (pos d)) (pos p)) /\
-  pure_dda_step xs p d /\ ready p ==>
-  pure_dda_step ys (pos p) (pos d) /\ ready d
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `pure_dda_step xs p d` (strip_assume_tac o REWRITE_RULE [pure_dda_step_def]) >>
-  `d < LENGTH xs` by decide_tac >> `ready d` by metis_tac[] >>
-  conj_tac >- (PURE_REWRITE_TAC [pure_dda_step_def] >> metis_tac[]) >>
-  first_assum ACCEPT_TAC
-QED
-
-Triviality map_pure_dda_path:
-  (!p d. pure_dda_step xs p d /\ ready p ==>
-         pure_dda_step ys (pos p) (pos d) /\ ready d) ==>
-  !p d. RTC (pure_dda_step xs) p d ==> ready p ==>
-    RTC (pure_dda_step ys) (pos p) (pos d) /\ ready d
-Proof
-  strip_tac >> ho_match_mp_tac RTC_INDUCT >> simp[] >>
-  metis_tac[RTC_TRANS, RTC_SINGLE]
-QED
-
-Theorem map_window_anchors:
-  !xs k p v. anchored_before xs k p v ==>
-    (!i j. ready i /\ ready j /\ i < j ==> pos i < pos j) /\
-    (!i. ready i ==> i < LENGTH xs /\ pos i < LENGTH ys /\ EL (pos i) ys = EL i xs) /\
-    (!i. i < LENGTH xs /\
-          (pure_decode_opcode (EL i xs).inst_opcode \/ (EL i xs).inst_opcode = ASSERT) ==>
-          ready i) /\
-    (!i v. ready i /\ MEM (Var v) (EL i xs).inst_operands ==> MEM v protected) /\
-    (!d p v. ready d /\ ready p /\ d < p /\ MEM v protected /\
-             ~writes_between xs v (SUC d) p ==>
-             ~writes_between ys v (SUC (pos d)) (pos p)) /\
-    (!u p v. ready u /\ ready p /\ MEM v protected /\
-             ~writes_between xs v (MIN u p) (MAX u p) ==>
-             ~writes_between ys v (MIN (pos u) (pos p)) (MAX (pos u) (pos p))) /\
-    ready k /\ ready p /\ MEM v protected ==>
-    anchored_before ys (pos k) (pos p) v
-Proof
-  ho_match_mp_tac anchored_before_ind >> rpt conj_tac
-  >- (rpt gen_tac >>
-      disch_then (map_every assume_tac o CONJUNCTS) >>
-      disch_then (map_every assume_tac o CONJUNCTS) >>
-      `k < LENGTH xs /\ j < LENGTH xs` by metis_tac[LESS_EQ_LESS_TRANS] >>
-      `ready j` by metis_tac[] >>
-      `!p d. pure_dda_step xs p d /\ ready p ==>
-             pure_dda_step ys (pos p) (pos d) /\ ready d` by
-        (rpt gen_tac >> strip_tac >> irule map_pure_dda_step >>
-         asm_rewrite_tac[] >> qexistsl_tac [`protected`, `xs`] >> metis_tac[]) >>
-      drule_all map_pure_dda_path >> strip_tac >>
-      irule (CONJUNCT1 anchored_before_rules) >>
-      qexistsl_tac [`pos j`, `pos u`] >>
-      metis_tac[LESS_OR_EQ]) >>
-  rpt strip_tac >> rename1 `d < MIN k p` >>
-  `d < k /\ d < p` by (fs[MIN_DEF, AllCaseEqs()] >> decide_tac) >>
-  `d < LENGTH xs` by metis_tac[LESS_TRANS] >>
-  `ready d` by metis_tac[] >>
-  `pos d < MIN (pos k) (pos p)` by (fs[MIN_DEF, AllCaseEqs()] >> metis_tac[]) >>
-  irule (CONJUNCT2 anchored_before_rules) >> qexists_tac `pos d` >>
-  metis_tac[]
-QED
+  relation pred_set windowAnchorTransport
 
 Triviality ready_min_max:
   !ready a b. ready a /\ ready b ==> ready (MIN a b) /\ ready (MAX a b)
@@ -82,7 +14,7 @@ Theorem read_window_kept_intervals:
   read_window_anchored xs k m /\
   (!i. ready i <=> i < LENGTH xs /\
       (pure_decode_opcode (EL i xs).inst_opcode \/
-       MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])) /\
+       MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])) /\
   (!i j. ready i /\ ready j /\ i < j ==> pos i < pos j) /\
   (!i. ready i ==> pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\ pos (SUC i) = SUC (pos i)) /\
   (!i v. ready i /\ MEM (Var v) (EL i xs).inst_operands ==> MEM v protected) /\
@@ -175,7 +107,7 @@ Theorem read_window_kept_positions:
   read_window_anchored xs k m /\
   (!i. ready i <=> i < LENGTH xs /\
       (pure_decode_opcode (EL i xs).inst_opcode \/
-       MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])) /\
+       MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])) /\
   (!i j. ready i /\ ready j /\ i < j ==> pos i < pos j) /\
   (!i. ready i ==> pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\ pos (SUC i) = SUC (pos i)) /\
   (!i v. ready i /\ MEM (Var v) (EL i xs).inst_operands ==> MEM v protected) /\
@@ -192,7 +124,7 @@ QED
 Theorem read_window_anchored_map:
   read_window_anchored xs k m /\
   (!i. MEM i xs /\
-       (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+       (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
        f i = i) /\
   (!i. MEM i xs ==> (f i).inst_outputs = i.inst_outputs) ==>
   read_window_anchored (MAP f xs) k m
@@ -201,7 +133,7 @@ Proof
   mp_tac (Q.INST [`pos` |-> `\i:num. i`, `ys` |-> `MAP f xs`,
       `ready` |-> `\i. i < LENGTH xs /\
         (pure_decode_opcode (EL i xs).inst_opcode \/
-         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
+         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`,
       `protected` |-> `FLAT (MAP inst_uses xs)`] read_window_kept_positions) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   impl_tac
@@ -224,7 +156,7 @@ Theorem read_window_anchored_interval:
   read_window_anchored xs k m /\
   (!i. i < LENGTH xs /\
        (pure_decode_opcode (EL i xs).inst_opcode \/
-        MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+        MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
        lo <= i /\ i < hi) /\
   (!i. lo <= i /\ i < hi ==> offset + i < LENGTH ys /\ EL (offset + i) ys = EL i xs) ==>
   read_window_anchored ys (offset + k) (offset + m)
@@ -233,7 +165,7 @@ Proof
   mp_tac (Q.INST [`pos` |-> `\i. offset + i`,
       `ready` |-> `\i. i < LENGTH xs /\
         (pure_decode_opcode (EL i xs).inst_opcode \/
-         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
+         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`,
       `protected` |-> `FLAT (MAP inst_uses xs)`] read_window_kept_intervals) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   impl_tac
@@ -365,7 +297,7 @@ Proof
 QED
 
 Theorem read_window_opcode:
-  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT] ==>
+  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT; NOP] ==>
   ~is_terminator op /\ ~is_pseudo op /\ op <> PHI /\ op <> INVOKE
 Proof
   Cases_on `op` >>
@@ -377,7 +309,7 @@ Theorem read_window_opcodes:
   read_window_anchored xs k m /\ k <= i /\ i <= m ==>
   i < LENGTH xs /\
   (pure_decode_opcode (EL i xs).inst_opcode \/
-   MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])
+   MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])
 Proof
   rpt strip_tac >> fs[read_window_anchored_def] >>
   Cases_on `i = k` >> fs[] >>
@@ -386,7 +318,7 @@ QED
 
 Theorem read_window_step_execution_equiv:
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   execution_equiv mask s t /\
   (!v. MEM (Var v) inst.inst_operands ==> v NOTIN mask) /\
   step_inst_base inst s = OK s' ==>
@@ -495,7 +427,7 @@ QED
 
 Theorem read_window_paired_step_ok:
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   inst'.inst_opcode = inst.inst_opcode /\
   LENGTH inst'.inst_outputs = LENGTH inst.inst_outputs /\
   LIST_REL (\op op'. eval_operand op s = eval_operand op' t)

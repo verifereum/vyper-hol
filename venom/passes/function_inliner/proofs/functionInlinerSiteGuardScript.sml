@@ -519,7 +519,8 @@ QED
 Theorem inliner_nonwindow_checked_reach:
   frame_reachable vs C stk PG G tn fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+  inst.inst_opcode <> NOP ==>
   frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s
 Proof

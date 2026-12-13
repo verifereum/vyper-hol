@@ -9,7 +9,8 @@ Ancestors
 Theorem decode_suffix_pure_head:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP) /\
   (!t. step_inst_base inst s = OK t ==>
     pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
       (t with vs_inst_idx := SUC s.vs_inst_idx))
@@ -22,7 +23,7 @@ Proof
 QED
 
 Theorem decode_suffix_op[local]:
-  pure_decode_opcode op \/ MEM op [ASSERT; MLOAD; ILOAD; SHA3] ==>
+  pure_decode_opcode op \/ MEM op [ASSERT; MLOAD; ILOAD; SHA3; NOP] ==>
   ~is_terminator op /\ op <> INVOKE /\ op <> ALLOCA /\
   ~is_alloca_op op /\ op <> SETFMP /\ op <> DALLOCA /\
   op <> CALL /\ op <> STATICCALL /\ op <> DELEGATECALL /\
@@ -153,6 +154,7 @@ Theorem ptr_chrono_decode_suffix_distinct:
   obs.po_taint.t_trans = cut.po_taint.t_trans /\
   obs.po_taint.t_imm = cut.po_taint.t_imm /\
   (pure_decode_opcode obs.po_inst.inst_opcode \/ obs.po_inst.inst_opcode = ASSERT \/
+   obs.po_inst.inst_opcode = NOP \/
    (j = k /\ MEM obs.po_inst.inst_opcode [MLOAD; ILOAD; SHA3])) /\
   source_memory_write_ranges obs.po_inst obs.po_state = [] /\
   (!fuel t. step_inst fuel C obs.po_inst obs.po_state = OK t ==>
@@ -174,6 +176,7 @@ Proof
     (irule forwarding_active_lookup >> qexists_tac `cut.po_fn` >>
      asm_rewrite_tac[] >> metis_tac[]) >>
   sg `pure_decode_opcode obs.po_inst.inst_opcode \/ obs.po_inst.inst_opcode = ASSERT \/
+   obs.po_inst.inst_opcode = NOP \/
       (j = k /\ MEM obs.po_inst.inst_opcode [MLOAD; ILOAD; SHA3])`
   >- (Cases_on `j = k`
       >- (qpat_x_assum `j = k` SUBST_ALL_TAC >>
@@ -184,7 +187,7 @@ Proof
       drule_all decode_suffix_pure_head >> simp[]) >>
   conj_tac >- simp[] >>
   mp_tac (Q.INST [`op` |-> `obs.po_inst.inst_opcode`] decode_suffix_op) >>
-  (impl_tac >- simp[]) >>
+  (impl_tac >- gvs[]) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   simp[step_inst_non_invoke] >>
   metis_tac[step_inst_base_no_halt, step_inst_base_oracle]

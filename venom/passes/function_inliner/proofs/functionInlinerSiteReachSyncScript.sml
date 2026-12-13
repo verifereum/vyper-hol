@@ -111,8 +111,11 @@ Proof
   Induct >> simp[pure_decode_run_def, decode_fault_at_def, eval_operand_def,
                  lookup_var_def] >>
   rpt gen_tac >>
-  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >> simp[] >>
-  `~is_terminator h.inst_opcode` by metis_tac[inl_reach_decode_not_terminator, MEM] >>
+  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT \/
+    (h.inst_opcode = NOP /\ h.inst_operands = [] /\ h.inst_outputs = [])` >> simp[] >>
+  `~is_terminator h.inst_opcode` by
+    (Cases_on `h.inst_opcode = NOP` >- simp[is_terminator_def] >>
+     metis_tac[inl_reach_decode_not_terminator, MEM]) >>
   drule (Q.SPEC `h` step_inst_inst_idx_indep) >>
   disch_then (qspecl_then [`s`, `k`] SUBST1_TAC) >>
   Cases_on `step_inst_base h s` >> simp[exec_result_map_def]

@@ -122,7 +122,8 @@ Theorem decode_stop_head_opcode:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ decode_stop G tn fn s ==>
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-  decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT
+  decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+  inst.inst_opcode = NOP
 Proof
   simp[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def,
        get_instruction_def] >> strip_tac >>

@@ -197,7 +197,8 @@ Theorem decode_request_prefix_opcode[local]:
   (decode_read_at fn inst s \/
    pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s) ==>
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT
+  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+  (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])
 Proof
   strip_tac >- fs[decode_read_at_def] >>
   Cases_on `DROP s.vs_inst_idx bb.bb_instructions` >>

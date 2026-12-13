@@ -8,7 +8,8 @@ Theorem pure_decode_run_unchanged_prefix:
     ?prefix tail.
       code = prefix ++ tail /\ pure_decode_run prefix s /\
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+       i.inst_opcode = NOP) prefix
 Proof
   Induct >- simp[Once pure_decode_run_def] >>
   rpt gen_tac >> disch_tac >> Cases_on `decode_fault_at h s`
@@ -19,15 +20,15 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   first_x_assum drule >> strip_tac >>
   qexistsl_tac [`h::prefix`, `tail`] >>
-  simp[Once pure_decode_run_def] >>
-  fs[pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]
+  fs[Once pure_decode_run_def, MEM] >> metis_tac[]
 QED
 
 Theorem decode_relocated_pure_run[local]:
   pure_decode_run code t /\
   (!prefix tail. code = prefix ++ tail /\
      EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+       i.inst_opcode = NOP) prefix ==>
      ?tail'. DROP t.vs_inst_idx bb'.bb_instructions = prefix ++ tail') ==>
   pure_decode_run (DROP t.vs_inst_idx bb'.bb_instructions) t
 Proof
@@ -55,7 +56,8 @@ Theorem decode_stop_relocated_pure_run:
   t.vs_data_section = s.vs_data_section /\
   (!prefix tail. DROP s.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
      EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+       i.inst_opcode = NOP) prefix ==>
      ?tail'. DROP t.vs_inst_idx bb'.bb_instructions = prefix ++ tail') ==>
   pure_decode_run (DROP t.vs_inst_idx bb'.bb_instructions) t
 Proof
@@ -88,7 +90,8 @@ Theorem decode_stop_relocated_read_window:
   t.vs_data_section = s.vs_data_section /\
   (!prefix tail. DROP s.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
      EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+       i.inst_opcode = NOP) prefix ==>
      ?tail'. DROP t.vs_inst_idx bb'.bb_instructions = prefix ++ tail') ==>
   ?m t' out.
     read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
@@ -110,7 +113,8 @@ Proof
       DROP (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions))` by
     simp[Abbr `win`, ADD1, listTheory.TAKE_DROP] >>
   `EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+       i.inst_opcode = NOP)
     (EL s.vs_inst_idx bb.bb_instructions::win)` by
     (simp[] >> drule anchored_window_opcodes >> fs[Abbr `win`, EVERY_MEM] >> metis_tac[]) >>
   qpat_x_assum `!prefix tail. _ ==> ?tail'. _`

@@ -64,7 +64,7 @@ Proof
                               (EL n h).po_fn (EL n h).po_state) done /\
        frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
          vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-       a.po_inst.inst_opcode <> NOP /\
+       a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
        at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
      (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
        revert_forward_pair bb i j /\
@@ -134,9 +134,9 @@ Proof
   gvs[apply_context_concretize_layout_def, apply_concretize_layout_def] >>
   `MEM inst (fn_insts (concretize_function_with_positions
                          layout.cl_positions fn))` by fs[fn_insts_def] >>
-  pop_assum mp_tac >> simp[concretize_function_with_positions_def] >>
-  strip_tac >> drule clear_nops_fn_insts_subset >>
-  simp[fn_insts_map_instructions, MEM_MAP] >> strip_tac >> gvs[] >>
+  pop_assum mp_tac >>
+  simp[concretize_function_with_positions_def, fn_insts_map_instructions, MEM_MAP] >>
+  strip_tac >> gvs[] >>
   metis_tac[concretize_inst_with_positions_cases]
 QED
 

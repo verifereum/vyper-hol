@@ -61,30 +61,25 @@ Theorem ptr_decode_relocated_aligned_run:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ptr_decode_cursor_prefix >> strip_tac >> gvs[] >>
-  fs[ptr_paired_cursor_def] >>
-  `a.po_inst.inst_opcode <> NOP /\ a.po_inst.inst_opcode <> ALLOCA` by
+  drule ptr_paired_cursor_image >> strip_tac >>
+  `a.po_inst.inst_opcode <> ALLOCA` by
     metis_tac[ptr_decode_cursor_opcode] >>
-  `EL at.po_state.vs_inst_idx indices = a.po_state.vs_inst_idx` by
-    (CCONTR_TAC >> `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[LESS_EQ_REFL]) >>
-  `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
-   EL at.po_state.vs_inst_idx bbt.bb_instructions = a.po_inst` by
-    (drule ptr_ledger_alignment_cursor >> strip_tac >>
-     first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >>
-     simp[] >> strip_tac >>
-     irule concretizeStepStructureTheory.concretize_positions_unchanged >>
-     qpat_assum `a.po_inst = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `at.po_inst = a.po_inst` by simp[concretizeStepStructureTheory.concretize_positions_unchanged] >>
+  gvs[ptr_paired_cursor_def] >>
+  `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions` by
+    (drule ptr_ledger_alignment_cursor >> simp[]) >>
   qabbrev_tac `bt = bbt with bb_instructions :=
     REPLICATE t.vs_inst_idx a.po_inst ++ DROP at.po_state.vs_inst_idx bbt.bb_instructions` >>
   `!prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
      EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+       i.inst_opcode = NOP) prefix ==>
      ?tail'. DROP t.vs_inst_idx bt.bb_instructions = prefix ++ tail'` by
     simp[Abbr `bt`, rich_listTheory.DROP_APPEND] >>
   Cases_on `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
-    ((EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = MLOAD \/
-     (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = ILOAD \/
-     (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = SHA3)` >>
+    ((EL at.po_state.vs_inst_idx bb.bb_instructions).inst_opcode = MLOAD \/
+     (EL at.po_state.vs_inst_idx bb.bb_instructions).inst_opcode = ILOAD \/
+     (EL at.po_state.vs_inst_idx bb.bb_instructions).inst_opcode = SHA3)` >>
   first_assum (fn th => PURE_REWRITE_TAC [th, AND_CLAUSES, COND_CLAUSES])
   >- (`MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[MEM] >>
       mp_tac (Q.INST [`s` |-> `a.po_state`, `fn` |-> `a.po_fn`,
@@ -94,15 +89,17 @@ Proof
       `DROP (SUC t.vs_inst_idx) bt.bb_instructions =
        DROP (SUC at.po_state.vs_inst_idx) bbt.bb_instructions` by
         simp[Abbr `bt`, DROP_DROP, ADD1, rich_listTheory.DROP_APPEND] >>
-      `read_window_anchored bbt.bb_instructions at.po_state.vs_inst_idx
-        (at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx))` by
-        (irule concretize_read_window_anchored_offset >> simp[] >>
-         qexistsl_tac [`indices`,`lp a.po_fn`,`bb.bb_instructions`] >> simp[]) >>
-      qexistsl_tac [`at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx)`,`t'`,`out`] >>
-      qpat_assum `EL at.po_state.vs_inst_idx bbt.bb_instructions = a.po_inst` SUBST1_TAC >>
-      simp[] >>
-      qpat_assum `DROP (SUC t.vs_inst_idx) bt.bb_instructions = _` (fn th =>
-        qpat_assum `!v. pure_decode_run _ _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+      qpat_assum `a.po_state.vs_inst_idx = at.po_state.vs_inst_idx` (fn eq =>
+        qpat_assum `read_window_anchored bb.bb_instructions _ _`
+          (assume_tac o PURE_REWRITE_RULE [eq]) >>
+        qpat_assum `!v. pure_decode_run _ _` (assume_tac o PURE_REWRITE_RULE [eq])) >>
+      drule_all concretize_read_window_anchored_offset >> strip_tac >>
+      qexistsl_tac [`m`,`t'`,`out`] >>
+      qpat_assum `a.po_inst = EL _ bb.bb_instructions`
+        (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      qpat_assum `DROP (SUC t.vs_inst_idx) bt.bb_instructions = _`
+        (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      REPEAT CONJ_TAC >> first_assum ACCEPT_TAC) >>
   `~MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[MEM] >>
   mp_tac (Q.INST [`s` |-> `a.po_state`, `fn` |-> `a.po_fn`,
         `G` |-> `a.po_prov`, `tn` |-> `a.po_taint`, `reloc` |-> `move`,

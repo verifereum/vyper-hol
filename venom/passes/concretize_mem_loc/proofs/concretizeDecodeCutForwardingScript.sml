@@ -9,7 +9,9 @@ Theorem pure_decode_run_assert_path[local]:
   !code st. pure_decode_run code st ==>
   ?k. k < LENGTH code /\ (EL k code).inst_opcode = ASSERT /\
       !j. j < k ==>
-        pure_decode_opcode (EL j code).inst_opcode \/ (EL j code).inst_opcode = ASSERT
+        pure_decode_opcode (EL j code).inst_opcode \/ (EL j code).inst_opcode = ASSERT \/
+        ((EL j code).inst_opcode = NOP /\
+         (EL j code).inst_operands = [] /\ (EL j code).inst_outputs = [])
 Proof
   Induct >> simp[Once pure_decode_run_def] >>
   rpt gen_tac >> strip_tac

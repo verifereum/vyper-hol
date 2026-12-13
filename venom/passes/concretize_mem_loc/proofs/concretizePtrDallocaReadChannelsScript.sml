@@ -148,6 +148,9 @@ Theorem ptr_dalloca_mload_read_mask_memory_static:
       mem_word_taint endpoint.po_taint.t_mem (w2n x)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `EVERY (\obs. ~decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state) (FRONT h)` by
+    (drule ptr_paired_memory_departures >> strip_tac >>
+     qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
   drule_all ptr_paired_memory_source_while >> strip_tac >>
   drule_all ptr_paired_mload_endpoint_inputs_memory_static >> strip_tac >>
   qexistsl [`op`,`x`,`y`] >> simp[] >>

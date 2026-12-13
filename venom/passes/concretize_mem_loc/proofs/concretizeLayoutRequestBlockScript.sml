@@ -164,9 +164,7 @@ Proof
     (drule_all selected_segment_parts >> simp[]) >>
   reverse (drule_all layout_canonical_EB_cases_decode >> strip_tac)
   >- suspend "decode" >>
-  Cases_on `i.inst_opcode = NOP`
-  >- suspend "nop"
-  >> suspend "retained"
+  suspend "retained"
 QED
 
 Resume layout_request_next_certificate_fuel[decode]:
@@ -180,23 +178,6 @@ Resume layout_request_next_certificate_fuel[decode]:
   rpt strip_tac >> qexists_tac `t` >> conj_tac
   >- fs[layout_request_EB_def, layout_canonical_EB_def, layout_request_state_def] >>
   rpt strip_tac >> irule layout_request_decode_block_match >> simp[]
-QED
-
-Resume layout_request_next_certificate_fuel[nop]:
-  drule_all layout_canonical_nop_next_witness >> strip_tac >>
-  qexists `j` >> conj_tac >- simp[layout_request_ES_def] >>
-  rpt gen_tac >> strip_tac >>
-  qhdtm_x_assum `layout_request_OS`
-    (strip_assume_tac o PURE_REWRITE_RULE [layout_request_OS_def]) >> gvs[] >>
-  first_x_assum drule_all >> strip_tac >> gvs[] >>
-  `post = s` by
-    (qpat_x_assum `decorated_step _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[Once decorated_step_cases, step_inst_base_def] >> metis_tac[]) >>
-  qexists `t` >> conj_tac
-  >- (simp[layout_request_EB_def] >> fs[layout_request_state_def]) >>
-  rpt strip_tac >> fs[layout_request_OB_def] >>
-  pure_rewrite_tac[selected_block_match_fuel_def] >> qexists `exec_block k C' bb' t` >> simp[layout_request_OB_def] >>
-  gvs[]
 QED
 
 Resume layout_request_next_certificate_fuel[retained]:

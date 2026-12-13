@@ -28,7 +28,8 @@ Theorem decode_suffix_frame_step_own[local]:
     u a ra pc_ret rest mem0 /\
   sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) /\
   code_labels_agree p lo /\ asm_static_wf p /\
   (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\
   sym_unit_static_ok unit /\ (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
@@ -184,9 +185,10 @@ Proof
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
     qpat_assum `u.vs_inst_idx = k` (pure_once_rewrite_tac o single o SYM) >>
     first_assum ACCEPT_TAC) >>
+  `v = u with vs_vars := v.vs_vars` by metis_tac[pure_decode_step_fields] >>
   `v.vs_requests = u.vs_requests` by
-    (drule_all pure_decode_step_fields >>
-     disch_then (mp_tac o AP_TERM ``venom_state_vs_requests``) >> simp[]) >>
+    (qpat_assum `v = u with vs_vars := _`
+       (mp_tac o AP_TERM ``venom_state_vs_requests``) >> simp[]) >>
   simp[] >>
   disch_then (qx_choosel_then [`m`,`out`] strip_assume_tac) >>
   qexistsl_tac [`n + m`,`out`] >> simp[sym_steps_mode_add]

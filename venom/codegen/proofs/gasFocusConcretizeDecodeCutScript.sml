@@ -117,7 +117,8 @@ Theorem ptr_paired_decode_relocation_upto[local]:
     get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst /\
     (!prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+                  i.inst_opcode = NOP) prefix ==>
       ?tail'. DROP at.po_state.vs_inst_idx bbt.bb_instructions = prefix ++ tail') /\
     (!v b sz. FLOOKUP a.po_prov v = SOME (b,sz) ==>
       (move v = b \/ move v + sz < dimword (:256)) /\
@@ -238,21 +239,15 @@ Proof
         `reloc` |-> `move`, `tn` |-> `a.po_taint`]
         decode_stop_relocated_read_window) >>
      simp[Excl "EXP"] >> metis_tac[]) >>
-  `a.po_inst.inst_opcode <> NOP` by fs[] >>
+  `a.po_state.vs_inst_idx = at.po_state.vs_inst_idx` by fs[ptr_paired_cursor_def] >>
+  qpat_assum `a.po_state.vs_inst_idx = at.po_state.vs_inst_idx` (fn eq =>
+    qpat_assum `read_window_anchored bb.bb_instructions _ _`
+      (assume_tac o PURE_REWRITE_RULE [eq]) >>
+    qpat_assum `!v. pure_decode_run _ _` (assume_tac o PURE_REWRITE_RULE [eq])) >>
   fs[ptr_paired_cursor_def, get_instruction_def] >>
-  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (CCONTR_TAC >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[LESS_EQ_REFL]) >>
-  fs[] >>
+  drule_all concretize_read_window_anchored_offset >> strip_tac >>
   simp[decode_read_at_def, get_instruction_def, decode_abort_prefix_at_def] >>
-  qexists_tac `at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx)` >>
-  simp[] >>
-  mp_tac (Q.INST [`positions` |-> `lp a.po_fn`, `src` |-> `bb.bb_instructions`,
-                  `tgt` |-> `bbt.bb_instructions`, `indices` |-> `indices`,
-                  `k` |-> `a.po_state.vs_inst_idx`, `kt` |-> `at.po_state.vs_inst_idx`,
-                  `m` |-> `m`] concretize_read_window_anchored_offset) >>
-  fs[]
+  qexists_tac `m` >> simp[]
 QED
 
 Theorem ptr_paired_decode_cursor_abort_prefix_upto[local]:

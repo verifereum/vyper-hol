@@ -77,7 +77,7 @@ Proof
 QED
 
 Triviality pure_assert_nonpseudo:
-  pure_decode_opcode op \/ op = ASSERT ==> ~is_pseudo op
+  pure_decode_opcode op \/ op = ASSERT \/ op = NOP ==> ~is_pseudo op
 Proof
   Cases_on `op` >> simp[pure_decode_opcode_def, operand_only_opcode_def, is_pseudo_def]
 QED
@@ -206,7 +206,7 @@ Triviality mapped_position_features:
   (EL t dst).inst_outputs = (EL i src).inst_outputs /\
   (!v. MEM (Var v) (EL t dst).inst_operands <=> MEM (Var v) (EL i src).inst_operands) /\
   (pure_decode_opcode (EL t dst).inst_opcode <=> pure_decode_opcode (EL i src).inst_opcode) /\
-  ((EL i src).inst_opcode = ASSERT \/ MEM (EL i src).inst_opcode [MLOAD; ILOAD; SHA3] ==>
+  (MEM (EL i src).inst_opcode [ASSERT; NOP; MLOAD; ILOAD; SHA3] ==>
      EL t dst = EL i src)
 Proof
   strip_tac >> simp[flip_operands_var_mem, pure_decode_flip] >>
@@ -250,9 +250,12 @@ Proof
      f i < LENGTH dst /\ (EL (f i) dst).inst_outputs = (EL i src).inst_outputs /\
      (!v. MEM (Var v) (EL (f i) dst).inst_operands <=> MEM (Var v) (EL i src).inst_operands) /\
      (pure_decode_opcode (EL (f i) dst).inst_opcode <=> pure_decode_opcode (EL i src).inst_opcode) /\
-     ((EL i src).inst_opcode = ASSERT \/ MEM (EL i src).inst_opcode [MLOAD; ILOAD; SHA3] ==>
+     (MEM (EL i src).inst_opcode [ASSERT; NOP; MLOAD; ILOAD; SHA3] ==>
        EL (f i) dst = EL i src)` by metis_tac[mapped_position_features] >>
-  `EL k' dst = EL k src /\ EL m' dst = EL m src` by metis_tac[] >>
+  `EL k' dst = EL k src /\ EL m' dst = EL m src` by
+    (qpat_assum `!i. i < LENGTH src ==> _ /\ _ /\ _ /\ (pure_decode_opcode _ <=> _) /\ _`
+       (fn th => mp_tac (Q.SPEC `k` th) >> mp_tac (Q.SPEC `m` th)) >>
+     fs[]) >>
   `~is_pseudo (EL k' dst).inst_opcode /\ ~is_pseudo (EL m' dst).inst_opcode` by
     metis_tac[read_assert_nonflippable] >>
   qabbrev_tac `prefix = FILTER (\i. is_pseudo i.inst_opcode) src` >>
@@ -287,7 +290,9 @@ Proof
    EL (k' - LENGTH prefix) suffix = EL k' dst /\ EL (m' - LENGTH prefix) suffix = EL m' dst` by
     metis_tac[suffix_pos_from_full] >>
   `!r. k' < r /\ r <= m' ==>
-      (pure_decode_opcode (EL r dst).inst_opcode \/ (EL r dst).inst_opcode = ASSERT) /\
+      (pure_decode_opcode (EL r dst).inst_opcode \/ (EL r dst).inst_opcode = ASSERT \/
+       (EL r dst).inst_opcode = NOP /\ (EL r dst).inst_operands = [] /\
+       (EL r dst).inst_outputs = []) /\
       (!v. MEM (Var v) (EL r dst).inst_operands ==>
          (?i. k' <= i /\ i < r /\ MEM v (EL i dst).inst_outputs) \/ anchored_before dst k' r v) /\
       ((?q. k < q /\ q <= m /\ EL r dst = EL q src) \/ pure_decode_opcode (EL r dst).inst_opcode)` by
@@ -309,10 +314,20 @@ Proof
        >- (rpt conj_tac >> simp[markerTheory.Abbrev_def] >> metis_tac[]) >>
        disch_then (qspec_then `r - LENGTH (prefix:instruction list)` mp_tac) >> metis_tac[]) >>
     `f q = r` by metis_tac[id_position_distinct] >>
-    `pure_decode_opcode (EL q src).inst_opcode \/ (EL q src).inst_opcode = ASSERT` by
-      (fs[read_window_anchored_def] >> metis_tac[]) >>
-    `pure_decode_opcode (EL r dst).inst_opcode \/ (EL r dst).inst_opcode = ASSERT` by
-      metis_tac[] >>
+    `pure_decode_opcode (EL q src).inst_opcode \/ (EL q src).inst_opcode = ASSERT \/
+     (EL q src).inst_opcode = NOP /\ (EL q src).inst_operands = [] /\
+     (EL q src).inst_outputs = []` by
+      (Cases_on `k < q /\ q <= m`
+       >- (qpat_assum `read_window_anchored src k m`
+             (qspec_then `q` mp_tac o last o CONJUNCTS o REWRITE_RULE [read_window_anchored_def]) >>
+           simp[]) >>
+       gvs[]) >>
+    `pure_decode_opcode (EL r dst).inst_opcode \/ (EL r dst).inst_opcode = ASSERT \/
+     (EL r dst).inst_opcode = NOP /\ (EL r dst).inst_operands = [] /\
+     (EL r dst).inst_outputs = []` by
+      (qpat_assum `!i. i < LENGTH src ==> _ /\ _ /\ _ /\ (pure_decode_opcode _ <=> _) /\ _`
+         (qspec_then `q` mp_tac) >>
+       asm_rewrite_tac[] >> gvs[]) >>
     `!v. MEM (Var v) (EL r dst).inst_operands ==>
        (?i. k' <= i /\ i < r /\ MEM v (EL i dst).inst_outputs) \/ anchored_before dst k' r v` by
       (gen_tac >> strip_tac >>
@@ -321,7 +336,13 @@ Proof
        mp_tac (Q.INST [`src` |-> `src:instruction list`, `dst` |-> `dst:instruction list`,
                       `k` |-> `k:num`, `m` |-> `m:num`, `f` |-> `f:num -> num`]
                read_window_operand_transport) >>
-       impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+       impl_tac
+       >- (conj_tac
+           >- (gen_tac >> strip_tac >>
+               qpat_assum `!i. i < LENGTH src ==> _ /\ _ /\ _ /\ (pure_decode_opcode _ <=> _) /\ _`
+                 (qspec_then `i` mp_tac) >>
+               asm_rewrite_tac[] >> strip_tac >> simp[] >> strip_tac >> fs[]) >>
+           rpt conj_tac >> first_assum ACCEPT_TAC) >>
        disch_then (qspecl_then [`r`,`q`,`v`] mp_tac) >> metis_tac[]) >>
     qpat_assum `q < LENGTH src` (fn bound =>
       qpat_assum `f q = r` (fn position =>
@@ -376,7 +397,9 @@ Proof
     (mp_tac (Q.INST [`bb'` |-> `dft_block order bb`] dft_id_mapping) >>
      simp[Abbr `src`, Abbr `dst`]) >>
   `f k < LENGTH dst /\ f m < LENGTH dst /\ EL (f k) dst = read_inst /\ EL (f m) dst = assert_inst` by
-    metis_tac[mapped_position_features] >>
+    (qpat_assum `!i. i < LENGTH src ==> _ /\ _ /\ _`
+       (fn th => map_every (mp_tac o C Q.SPEC th) [`k`, `m`]) >>
+     gvs[is_flippable_def, is_commutative_def, is_comparator_def]) >>
   qexistsl_tac [`f k`, `f m`] >>
   `f k <> f m` by
     (strip_tac >> `read_inst = assert_inst` by metis_tac[] >> gvs[]) >>

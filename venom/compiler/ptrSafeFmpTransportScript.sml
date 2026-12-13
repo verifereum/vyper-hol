@@ -343,6 +343,11 @@ Proof
   Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
   rpt gen_tac >>
   simp[decodeAbortDefsTheory.decode_fault_at_def] >>
+  Cases_on `h.inst_opcode = NOP`
+  >- (gvs[step_inst_base_opcode_eqs, venom_state_fupdcanon] >>
+      qpat_x_assum `!u p i e. _`
+        (qspecl_then [`s with vs_inst_idx := SUC s.vs_inst_idx`, `p`, `i`, `e`] mp_tac) >>
+      simp[venom_state_fupdcanon]) >>
   Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >>
   gvs[] >>
   mp_tac (Q.INST [`inst` |-> `h`]

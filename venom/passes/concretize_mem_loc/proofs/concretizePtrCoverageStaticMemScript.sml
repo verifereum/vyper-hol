@@ -316,7 +316,7 @@ Theorem ptr_paired_coverage_static_mem_static:
                                (EL n h).po_fn (EL n h).po_state) done /\
         frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
           vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-        a.po_inst.inst_opcode <> NOP /\
+        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
         revert_forward_pair bb i j /\
@@ -352,6 +352,10 @@ Proof
   >- (`dalloca_no_wrap inst s` by
         (fs[ptr_observe_def] >> drule_at (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
            ptr_paired_target_static_fields >> simp[]) >>
+      Cases_on `a.po_inst.inst_opcode = NOP`
+      >- gvs[ptr_observe_def, static_mem_ok_def, inst_mem_ranges_def,
+             source_memory_read_ranges_def, source_memory_write_ranges_def,
+             concretize_positions_unchanged] >>
       drule_at (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
         ptr_paired_current_static_bound_static >>
       simp[] >>
@@ -442,7 +446,7 @@ Theorem ptr_paired_coverage_static_mem:
                                (EL n h).po_fn (EL n h).po_state) done /\
         frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
           vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-        a.po_inst.inst_opcode <> NOP /\
+        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
         revert_forward_pair bb i j /\

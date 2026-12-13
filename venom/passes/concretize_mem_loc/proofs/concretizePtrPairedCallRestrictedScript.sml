@@ -217,7 +217,7 @@ Theorem ptr_paired_invoke_prefix_normalize_restricted:
         MAP (op_prov TG) ops,FEMPTY,((PT,TG)::saved),
         entries |+ (LENGTH h,LENGTH ht))]) ++ snapshots)
       ((LENGTH h - 1,LENGTH ht - 1)::calls) ws /\
-    (ptr_gap_scan bb n b).po_inst.inst_opcode <> NOP /\
+    (ptr_gap_scan bb n b).po_state.vs_inst_idx = bt.po_state.vs_inst_idx /\
     bt.po_inst = concretize_inst_with_positions (lp f)
       (ptr_gap_scan bb n b).po_inst
 Proof
@@ -298,7 +298,7 @@ Resume ptr_paired_invoke_prefix_normalize_restricted[transcript]:
   `a.po_inst.inst_id = at.po_inst.inst_id` by
     simp[concretize_positions_inst_id] >>
   `R b.po_fn bt.po_fn` by fs[ptr_paired_code_def] >>
-  drule (cj 3 ptr_structural_transcript_rules) >>
+  drule (cj 2 ptr_structural_transcript_rules) >>
   disch_then drule >> disch_then drule >>
   simp[ptr_activation_tokens_def, ptr_activation_registry_def]
 QED

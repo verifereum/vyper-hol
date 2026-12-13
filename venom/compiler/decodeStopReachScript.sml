@@ -6,7 +6,9 @@ Ancestors
 Theorem decode_pure_window:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   (inst.inst_opcode = NOP /\
+    inst.inst_operands = [] /\ inst.inst_outputs = [])) /\
   (!t. step_inst_base inst s = OK t ==>
     ?m. pure_decode_run (TAKE m (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
           (t with vs_inst_idx := SUC s.vs_inst_idx))
@@ -32,7 +34,9 @@ QED
 Theorem decode_abort_window:
   get_instruction bb s.vs_inst_idx = SOME inst /\ decode_abort_prefix_at bb s ==>
   (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   (inst.inst_opcode = NOP /\
+    inst.inst_operands = [] /\ inst.inst_outputs = [])) /\
   (!t. step_inst_base inst s = OK t ==>
     ?m. pure_decode_run (TAKE m (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
           (t with vs_inst_idx := SUC s.vs_inst_idx))
@@ -60,7 +64,9 @@ Theorem decode_frame_window:
                lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
           pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s) ==>
   (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   (inst.inst_opcode = NOP /\
+    inst.inst_operands = [] /\ inst.inst_outputs = [])) /\
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   (!C fuel t. step_inst fuel C inst s = OK t ==>
     ?bb n. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -80,7 +86,9 @@ Proof
     (fs[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
   gvs[] >>
   `(MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-    pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+    pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+    (inst.inst_opcode = NOP /\
+     inst.inst_operands = [] /\ inst.inst_outputs = [])) /\
    (!t. step_inst_base inst s = OK t ==>
      ?n. pure_decode_run (TAKE n (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
            (t with vs_inst_idx := SUC s.vs_inst_idx))` by
@@ -156,7 +164,7 @@ Theorem frame_reachable_after_nonwindow_while_not_decode_stop:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (!i. s.vs_inst_idx = SUC i ==>
      ~(pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-       MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])) ==>
+       MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])) ==>
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s
 Proof
@@ -169,7 +177,7 @@ Proof
       drule_all_then strip_assume_tac venomInstPropsTheory.step_preserves_control_flow >>
       `lookup_block pre.vs_current_bb fn.fn_blocks = SOME bb` by fs[] >>
       `¬(pure_decode_opcode (EL pre.vs_inst_idx bb.bb_instructions).inst_opcode \/
-        MEM (EL pre.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`
+        MEM (EL pre.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`
         by fs[] >>
       `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG GP tp fn mid pre /\ ~decode_stop GP tp fn pre` by
@@ -209,10 +217,11 @@ Proof
   irule frame_reachable_while_ret >> metis_tac[]
 QED
 
-Theorem frame_reachable_while_not_decode_stop:
+Theorem frame_reachable_outside_decode_window:
   frame_reachable vs C stk PG G tn fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+  ~(inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) ==>
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s
 Proof
@@ -224,6 +233,25 @@ Proof
   metis_tac[decode_frame_window]
 QED
 
+Theorem frame_reachable_while_not_decode_stop:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+  inst.inst_opcode <> NOP ==>
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s
+Proof
+  strip_tac >> irule frame_reachable_outside_decode_window >> simp[]
+QED
+
+Theorem empty_nop_ptr_state_ok:
+  inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [] ==>
+  access_ok lo G fn inst s /\ taint_ok fn tn inst s
+Proof
+  simp[access_ok_def, taint_ok_def, source_memory_read_ranges_def,
+       codegenRelTheory.source_memory_write_ranges_def]
+QED
+
 Theorem frame_reachable_nonwindow_ptr_state_ok:
   ptr_discipline lo C vs /\ frame_reachable vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\
@@ -232,9 +260,11 @@ Theorem frame_reachable_nonwindow_ptr_state_ok:
   access_ok lo G fn inst s /\ taint_ok fn tn inst s
 Proof
   strip_tac >>
+  Cases_on `inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []`
+  >- metis_tac[empty_nop_ptr_state_ok] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by fs[] >>
-  drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
+  drule_all_then strip_assume_tac frame_reachable_outside_decode_window >>
   fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]
 QED
 
@@ -265,7 +295,8 @@ QED
 
 Triviality decode_window_step_fields:
   (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP) /\
   step_inst fuel C inst s = OK t ==>
   t.vs_allocas = s.vs_allocas /\ t.vs_initial_fmp = s.vs_initial_fmp /\
   t.vs_fmp = s.vs_fmp /\ t.vs_gas_readings = s.vs_gas_readings /\
