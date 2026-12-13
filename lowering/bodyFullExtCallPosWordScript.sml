@@ -2,7 +2,7 @@
 Theory bodyFullExtCallPosWord
 Ancestors
   bodyFullShadowBodyInv
-  bodyFullPreds bodyFullUnwrap gasOutcomeFullCompose bodySimFull gasOutcomeFull
+  bodyFullPreds bodyFullUnwrapWord gasOutcomeFullCompose bodySimFull gasOutcomeFull
   exprSimMemDefs loweringPosts bodyPtrDefs gasShadowCompile compileEnv context
   exprSimMemorySource exprLowering exprSimDefs stmtSimProps exprLoweringProps
   exprOperandVar exprSimHyps exprSimSource contextRawReachable unitMemInv
@@ -88,6 +88,7 @@ Theorem extcall_request_snapshot_word_owned_full:
       storage_well_formed_on cx ee (FST H) /\
       return_buf_frame d cenv sb t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -239,6 +240,12 @@ QED
 
 
 Resume extcall_request_snapshot_word_owned_full[unwrap]:
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
+     (impl_tac >- fs[storage_trace_domain_def]) >>
+     simp[vv_post_def] >> strip_tac >>
+     drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
   `?rty. evaluate_type (get_tenv cx) (expr_type e) = SOME rty /\
       (!v. read_result cx tv ee = (INL v,ee) ==> value_has_type rty v)` by
     (drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
@@ -259,7 +266,7 @@ Resume extcall_request_snapshot_word_owned_full[unwrap]:
   qpat_assum `is_word_type (expr_type e)`
     (fn th => drule_at (Pat `unwrap_value _ _ sm = _`)
       (SIMP_RULE (srw_ss()) [th]
-        (Q.INST [`e` |-> `e`, `cenv` |-> `cenv`] unwrap_value_origin_ptr))) >>
+        (Q.INST [`e` |-> `e`, `cenv` |-> `cenv`] unwrap_word_value_origin_ptr_lo_frame))) >>
   disch_then (drule_at (Pat `compile_expr _ _ e sa = _`)) >>
   disch_then (drule_at (Pat `vv_store_bound _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
@@ -273,6 +280,13 @@ Resume extcall_request_snapshot_word_owned_full[unwrap]:
        (drule_all_then (qx_choose_then `val` strip_assume_tac)) >>
      qexists_tac `val` >> simp[]) >>
   strip_tac >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 z tn'` by
+    (simp[ctor_immutable_kept_def] >> rpt strip_tac >>
+     first_assum irule >> decide_tac) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
+    drule_all_then ACCEPT_TAC
+      (SIMP_RULE bool_ss [listTheory.APPEND_NIL]
+        (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl [`G'`,`ee`,`INL v`,`z`,`tn'`] >>

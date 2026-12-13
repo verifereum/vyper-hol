@@ -20,6 +20,7 @@ Ancestors
   externalBodyFrame[qualified] supportedProgram[qualified] supportedNames[qualified]
   bodyIntCallSource[qualified] abiEncodeArgsScopes vyperReadOnlyEval[qualified]
   bodyCallLiveness alist vyperTypeContractContext vyperReadOnlySyntax
+  immutableRegionTypingProps bodyPtrBopRepresentationFrame valueEncodingTyping[qualified]
 
 Theorem nonmutating_expr_no_direct_state_write:
   (!c e key. ~expr_can_mutate c e ==>
@@ -828,6 +829,54 @@ Proof
   gvs[slot_loc_def, vv_holds_def, vv_at_def, vv_store_bound_def, ptr_vv_ok_def,
       read_result_def, return_def, contract_storage_def, contract_transient_def,
       vfmStateTheory.lookup_account_def]
+QED
+
+Theorem extcall_saved_ctor_kept_read:
+  contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env es /\
+  cenv.ce_is_ctor /\ dead_lo_ok (H:(bool # 256 word # type_value) list # num list) D lo cenv cx /\
+  p.ptr_location = LocCode /\ eval_operand p.ptr_operand s = SOME w /\
+  evaluate_type (get_tenv cx) ty = SOME tv /\
+  read_result cx raw es = (INL v,es) /\
+  vv_holds cenv cx ty raw (LocatedValue ty p) es s /\
+  ctor_immutable_kept lo [] cenv cx s tn t tt /\
+  (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory tv v (w2n w) mem) ==>
+  w2n w + type_memory_size tv <= lo /\
+  (!mem. mem_agree_outside tt.t_mem t.vs_memory mem ==> val_in_memory tv v (w2n w) mem)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `immutable_holds cenv cx ty raw w es s` by gvs[vv_holds_def] >>
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _`
+    (qx_choosel_then [`src`,`id`,`off`,`itv`,`iv`,`k`,`rt`,`rv`]
+       (MAP_EVERY assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+  `rt = tv /\ rv = v` by fs[] >>
+  qpat_x_assum `rt = tv` SUBST_ALL_TAC >>
+  qpat_x_assum `rv = v` SUBST_ALL_TAC >>
+  `k + type_memory_size tv <= type_memory_size itv` by metis_tac[sub_layout_def] >>
+  `w2n w = off + k` by
+    (qpat_assum `w = n2w _` (fn th => PURE_REWRITE_TAC [th, wordsTheory.w2n_n2w]) >>
+     irule arithmeticTheory.LESS_MOD >> decide_tac) >>
+  `dead_lo_ok_mods H D lo cenv cx` by fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  Cases_on `ALOOKUP es.immutables cx.txn.target` >- gvs[] >>
+  qpat_assum `ALOOKUP es.immutables cx.txn.target = SOME _`
+    (fn eq => qpat_x_assum `FLOOKUP (case ALOOKUP _ _ of _ => _ | _ => _) _ = _`
+      (assume_tac o SIMP_RULE (srw_ss()) [eq])) >>
+  drule_all immutable_region_value_layout_mods >> strip_tac >>
+  drule_all immutable_region_mods_type >> strip_tac >>
+  `cenv.ce_module_var_type (src,id) = SOME ty' /\
+   evaluate_type (get_tenv cx) ty' = SOME itv` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `ctor_immutable_kept lo [] cenv cx s tn t tt`
+    (mp_tac o Q.SPECL [`src`,`id`,`off`,`ty'`,`itv`] o REWRITE_RULE [ctor_immutable_kept_def]) >>
+  impl_tac >- simp[] >> strip_tac >>
+  conj_tac >- decide_tac >>
+  match_mp_tac (Q.SPECL [`tv`,`v`,`w2n w`,`tn.t_mem`,`tt.t_mem`,`s.vs_memory`,`t.vs_memory`]
+    bop_robust_representation_frame) >>
+  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_footprint tv v <= type_memory_size tv` by simp[exprSimPropsTheory.val_footprint_le] >>
+  simp[] >> sym_tac >>
+  qpat_assum `mem_bytes_at off (type_memory_size itv) t.vs_memory = _`
+    (mp_tac o Q.SPECL [`k + off`,`val_footprint tv v`] o cj 1 o
+     MATCH_MP (SPEC_ALL mem_bytes_at_agree_window)) >>
+  impl_tac >- decide_tac >> disch_then ACCEPT_TAC
 QED
 
 (* Code pointers keep their source witness; this step does not claim that
