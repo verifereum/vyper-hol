@@ -75,10 +75,12 @@ Proof
          disch_then (qspecl_then [`External`, `tops`, `NONE`, `NoneT`, `raw`,
            `T`, `mut`, `tx.function_name`, `dflts`, `fbody`, `args`] mp_tac) >>
          simp[check_function_body_def, global_nonreentrant_slot_def]) >>
-     Cases_on `decl` >> gvs[is_public_getter_decl_def] >>
-     Cases_on `v` >>
-     gvs[external_getter_tuple_def, getter_def, AllCaseEqs()] >>
-     rpt (pairarg_tac >> gvs[])) >>
+     qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
+     qpat_x_assum `is_public_getter_decl _ _` mp_tac >>
+     Cases_on `decl` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+     Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+     simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[]) >>
   `unlock_if_nr (initial_evaluation_context am.sources am.layouts tx NONE)
       nr (is_view_mut mut) =
     (if nr /\ mut <> View then

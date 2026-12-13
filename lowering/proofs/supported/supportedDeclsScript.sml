@@ -29,7 +29,7 @@ Definition supported_declaration_header_def:
         supported_storage_type tops ty
     | VariableDecl vis Immutable name ty offset =>
         supported_value_type tops ty
-    | VariableDecl vis (Constant e) name ty slot => T
+    | VariableDecl vis (Constant e _) name ty slot => T
     | HashMapDecl vis transient name kt vt (SOME slot) =>
         supported_hashmap_key_type kt /\ supported_hashmap_value tops vt
     | StructDecl name fields =>
@@ -89,7 +89,7 @@ End
 Definition supported_constant_type_def:
   supported_constant_type tops id =
     case supported_variable_decl tops id of
-      SOME (vis, Constant e, ty, slot) => SOME ty
+      SOME (vis, Constant e _, ty, slot) => SOME ty
     | _ => NONE
 End
 

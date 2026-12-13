@@ -28,7 +28,7 @@ QED
 
 Triviality module_consts_env_imported_acc:
   !decls acc.
-    (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) decls ==>
+    (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) decls ==>
         constant_expr mods e /\ imported_expr_refs_ok e /\ P (fold_const_expr e)) /\
     EVERY (P o SND) acc ==>
     EVERY (P o SND) (module_consts_env decls acc)
@@ -40,7 +40,7 @@ Proof
   Cases_on `mut` >> simp[module_consts_env_def] >>
   TRY (first_assum ACCEPT_TAC) >>
   rpt strip_tac >> first_x_assum irule >> simp[EVERY_APPEND] >>
-  rename1 `VariableDecl vis (Constant e) id ty slot` >>
+  rename1 `P (fold_const_expr (subst_consts_expr acc e))` >>
   `constant_expr mods e /\ imported_expr_refs_ok e /\ P (fold_const_expr e)`
     by metis_tac[] >>
   conj_tac >- metis_tac[] >>
@@ -59,7 +59,7 @@ Proof
   strip_tac >>
   `EVERY imported_toplevel_refs_ok tops`
     by metis_tac[ALOOKUP_MEM, check_contract_imported_toplevel_refs_ok] >>
-  `!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
+  `!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
      constant_expr mods e /\ imported_expr_refs_ok e /\
      constant_expr mods (fold_const_expr e) /\
      const_local_refs (fold_const_expr e) = [] /\

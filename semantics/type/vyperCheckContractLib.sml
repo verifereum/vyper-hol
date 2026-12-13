@@ -38,6 +38,13 @@ val checker_defs =
    constSubstTheory.fold_const_expr_def,
    constSubstTheory.fold_const_builtin_def,
    check_toplevel_decl_def,
+   (* Evaluate the body built for a public constant array getter. *)
+   is_ArrayT_def,
+   ArrayT_type_def,
+   vyperGetterTheory.variable_getter_def,
+   vyperGetterTheory.getter_def,
+   vyperGetterTheory.build_getter_def,
+   vyperGetterTheory.apply_getter_subscripts_def,
    callee_write_ok_def,
    callee_writes_ok_def,
    stmt_loop_calls_ok_def,

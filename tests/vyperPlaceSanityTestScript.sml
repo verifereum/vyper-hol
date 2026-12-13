@@ -378,7 +378,7 @@ Definition sha_overlap_modules_def:
   sha_overlap_modules =
     [(NONE,
       [VariableDecl Private
-         (Constant (Literal (BaseT (BytesT (Dynamic 1))) (BytesL [120w])))
+         (Constant (Literal (BaseT (BytesT (Dynamic 1))) (BytesL [120w])) NONE)
          "FOO" (BaseT (BytesT (Dynamic 1))) NONE;
        VariableDecl Private Storage "b" (BaseT (BytesT (Dynamic 1))) NONE;
        VariableDecl Private Storage "d"

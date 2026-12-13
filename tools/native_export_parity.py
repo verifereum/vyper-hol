@@ -231,6 +231,13 @@ def compile_witness(source: str, path: Path, input_bundle: object = None, *,
     import vyper
     from vyper.compiler.settings import OptimizationLevel, Settings
     from vyper.semantics.analysis import imports
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        from vyper_annotated_ast import install_annotated_ast_export
+    finally:
+        sys.path.pop(0)
+
+    install_annotated_ast_export()
 
     # Vyper keeps one parsed AST per stdlib module (math.vy, the ercs) for the
     # whole process, and type checking annotates it in place, so without this

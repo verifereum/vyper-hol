@@ -8,7 +8,9 @@ Libs
 (* Declare fixtures relative to this source file so holbuild stages them at
    the same relative path and includes their contents in the cache key. *)
 fun holbuild_extra_deps (_ : string list) = ()
-val () = holbuild_extra_deps ["../tests/fixtures/check_contract"]
+val () = holbuild_extra_deps
+  ["../tests/fixtures/check_contract",
+   "../bytecode/getters-constants/folding/nested_empty.json"]
 
 (* Branch checks for guarded call dispatch; fixture checks below also exercise
    these paths through the contract checker. Deliberately conflicting metadata
@@ -278,7 +280,7 @@ fun constant_default alias =
       "VALUE" NONE NONE NONE JMissingSource (JT_Integer 256 F)``;
 val default_constants =
   ``[JTL_VariableDecl "VALUE" (JT_Integer 256 F) (JTA_Integer 256 F)
-      F F F F (SOME (JE_Int 7 (JT_Integer 256 F)))]``;
+      F F F F (SOME (JE_Int 7 (JT_Integer 256 F))) NONE]``;
 val alias_abstract = default_u256_fn ``["abstract"]`` ``[] : string list``
   (constant_default ``"c1"``);
 val alias_override = default_u256_fn ``["override"]`` ``["base"]``
@@ -369,7 +371,7 @@ val _ = assert_translation "same-named flags from different modules" false
 
 val default_immutable =
   ``JTL_VariableDecl "VALUE" (JT_Integer 256 F) (JTA_Integer 256 F)
-      F T F F NONE``;
+      F T F F NONE NONE``;
 val _ = List.app (fn (label, alias, expected) =>
   assert_translation label expected (abstract_link_ast
     ``[^import_base; ^initialize_base; ^default_immutable;
@@ -443,6 +445,53 @@ QED
 
 val address = ``0w : address``;
 val fixture_dir = "../tests/fixtures/check_contract/";
+
+local
+  open JSONUtil
+  val declaration = [SEL "ast", SEL "body", SUB 0]
+  val array_constant = JSONDecode.decodeFile JSONDecode.raw
+    "../bytecode/getters-constants/folding/nested_empty.json"
+  val base_path = declaration @ [SEL "getter_base"]
+  val base = get (array_constant, base_path)
+  val fields = JSONDecode.decode JSONDecode.rawObject
+    (get (array_constant, declaration))
+  val missing = replace (array_constant, declaration,
+    JSON.OBJECT (List.filter (fn (name, _) => name <> "getter_base") fields))
+  val private = replace (array_constant, declaration @ [SEL "is_public"],
+    JSON.BOOL false)
+  val constants = JSONDecode.decodeFile JSONDecode.raw
+    (fixture_dir ^ "constant_origin.json")
+  val scalar_annotation = get (constants, declaration @ [SEL "annotation"])
+  fun as_scalar ast = replace (ast, declaration @ [SEL "annotation"],
+    scalar_annotation)
+  val function = JSONDecode.decodeFile JSONDecode.raw (fixture_dir ^ "simple.json")
+  fun check expected (label, input) =
+    let
+      val accepted =
+        (ignore (JSONDecode.decode jsonASTLib.annotated_ast input); true)
+        handle JSONDecode.JSONError _ => false
+    in
+      if accepted = expected then ()
+      else raise Fail ("getter_base decoder: " ^ label)
+    end
+in
+  val () = app (check true)
+    [("typed second tree", array_constant),
+     ("annotation-only difference", replace (array_constant, base_path,
+        replace (get (array_constant, declaration @ [SEL "value"]),
+                 [SEL "type"], get (base, [SEL "type"])))),
+     ("private without getter_base", replace (missing,
+        declaration @ [SEL "is_public"], JSON.BOOL false)),
+     ("scalar without getter_base", as_scalar missing),
+     ("ordinary function", function)]
+  val () = app (check false)
+    [("missing getter_base", missing),
+     ("private with getter_base", private),
+     ("scalar with getter_base", as_scalar array_constant),
+     ("different written initializer", replace (array_constant,
+        base_path @ [SEL "elements"], JSON.ARRAY [])),
+     ("function with getter_base", insert (function, declaration, "getter_base", base))]
+end;
 
 (* Generated at VYPER_PIN with vyper -f annotated_ast,layout from the fixture
    root, keeping the builtin IERC20 path relative to ethereum/ercs/. *)
@@ -964,7 +1013,7 @@ val () = if aconv (rhs (concl (bossLib.EVAL
    reentrant, constant and immutable declarations (g37/g38/g39 controls). *)
 Theorem translated_public_variable_getter_flag:
   (case translate_toplevel ni im ec tc nr_default
-     (JTL_VariableDecl name ty ann T imm trans reentrant const_val) of
+     (JTL_VariableDecl name ty ann T imm trans reentrant const_val getter_base) of
      SOME (VariableDecl vis _ _ _ _) => vis
    | _ => Private) =
   Public (nr_default /\ ~reentrant /\ ~imm /\ const_val = NONE)

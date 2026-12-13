@@ -10,10 +10,10 @@ Theorem checked_constant_write_roots[local]:
   check_contract mode layouts addr mods = SOME art /\
   ALOOKUP mods src = SOME ts ==>
   (!sid id ty. FLOOKUP art.cta_bare_global_assignable (sid,id) = SOME ty ==>
-    sid = src ==> ~(?vis e typ slot. MEM (VariableDecl vis (Constant e) id typ slot) ts)) /\
+    sid = src ==> ~(?vis e gb typ slot. MEM (VariableDecl vis (Constant e gb) id typ slot) ts)) /\
   (!sid id vt. FLOOKUP art.cta_toplevel_vtypes (sid,id) = SOME vt /\
     FLOOKUP art.cta_bare_globals (sid,id) = NONE ==>
-    sid = src ==> ~(?vis e typ slot. MEM (VariableDecl vis (Constant e) id typ slot) ts))
+    sid = src ==> ~(?vis e gb typ slot. MEM (VariableDecl vis (Constant e gb) id typ slot) ts))
 Proof
   rpt gen_tac >> strip_tac >>
   drule check_contract_artifact_fields >> strip_tac >>
@@ -49,8 +49,8 @@ Proof
   `contract_namespaces_ok T mods` by metis_tac[check_contract_namespaces_ok] >>
   `ALL_DISTINCT (MAP FST mods)` by gvs[contract_namespaces_ok_def] >>
   `?ts'. ALOOKUP mods sid = SOME ts' /\
-     ?vis' e' ty' slot'.
-       MEM (VariableDecl vis' (Constant e') nm ty' slot') ts'` by
+     ?vis' e' gb' ty' slot'.
+       MEM (VariableDecl vis' (Constant e' gb') nm ty' slot') ts'` by
     (gvs[declared_constant_def] >> metis_tac[ALOOKUP_ALL_DISTINCT_MEM]) >>
   `!s id ty. FLOOKUP art.cta_bare_global_assignable (s,id) = SOME ty ==>
       (s,id) <> (sid,nm)` by
@@ -79,11 +79,11 @@ Theorem checked_function_constant_writes[local]:
   module_allocated layouts addr src ts /\
   MEM (FunctionDecl vis mut nr raw fn args dflts ret body) ts ==>
   EVERY (expr_writes_ok (runtime_write_root
-    (\sid id. sid = src ==> ~(?vis e ty slot.
-      MEM (VariableDecl vis (Constant e) id ty slot) ts)))) dflts /\
+    (\sid id. sid = src ==> ~(?vis e gb ty slot.
+      MEM (VariableDecl vis (Constant e gb) id ty slot) ts)))) dflts /\
   stmts_writes_ok (runtime_write_root
-    (\sid id. sid = src ==> ~(?vis e ty slot.
-      MEM (VariableDecl vis (Constant e) id ty slot) ts))) body
+    (\sid id. sid = src ==> ~(?vis e gb ty slot.
+      MEM (VariableDecl vis (Constant e gb) id ty slot) ts))) body
 Proof
   rpt gen_tac >> strip_tac >>
   rename1 `MEM (FunctionDecl _ _ _ _ _ _ _ _ bod) ts` >>
@@ -109,11 +109,11 @@ Theorem checked_singleton_constant_callable_writes:
     ALOOKUP [(NONE,tops)] sid = SOME ts /\
     lookup_callable_function deploy fn ts = SOME (mut,nr,args,dflts,ret,body) ==>
     EVERY (expr_writes_ok (runtime_write_root
-      (\sid id. sid = NONE ==> ~(?vis e ty slot.
-        MEM (VariableDecl vis (Constant e) id ty slot) tops)))) dflts /\
+      (\sid id. sid = NONE ==> ~(?vis e gb ty slot.
+        MEM (VariableDecl vis (Constant e gb) id ty slot) tops)))) dflts /\
     stmts_writes_ok (runtime_write_root
-      (\sid id. sid = NONE ==> ~(?vis e ty slot.
-        MEM (VariableDecl vis (Constant e) id ty slot) tops))) body
+      (\sid id. sid = NONE ==> ~(?vis e gb ty slot.
+        MEM (VariableDecl vis (Constant e gb) id ty slot) tops))) body
 Proof
   strip_tac >> rpt gen_tac >>
   Cases_on `sid` >> simp[] >> strip_tac >> gvs[] >>
@@ -134,11 +134,11 @@ Theorem checked_singleton_constructor_constant_writes:
   check_contract T layouts addr [(NONE,tops)] = SOME art /\
   lookup_function NONE fn Deploy tops = SOME (mut,nr,args,dflts,ret,body) ==>
   EVERY (expr_writes_ok (runtime_write_root
-    (\sid id. sid = NONE ==> ~(?vis e ty slot.
-      MEM (VariableDecl vis (Constant e) id ty slot) tops)))) dflts /\
+    (\sid id. sid = NONE ==> ~(?vis e gb ty slot.
+      MEM (VariableDecl vis (Constant e gb) id ty slot) tops)))) dflts /\
   stmts_writes_ok (runtime_write_root
-    (\sid id. sid = NONE ==> ~(?vis e ty slot.
-      MEM (VariableDecl vis (Constant e) id ty slot) tops))) body
+    (\sid id. sid = NONE ==> ~(?vis e gb ty slot.
+      MEM (VariableDecl vis (Constant e gb) id ty slot) tops))) body
 Proof
   rpt gen_tac >> strip_tac >> drule lookup_function_Deploy_SOME_cases >> strip_tac
   >- gvs[stmt_writes_ok_def] >> simp[] >>
