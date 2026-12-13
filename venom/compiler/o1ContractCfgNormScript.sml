@@ -1115,6 +1115,17 @@ QED
 
 (* CFGNorm's block image keeps every ASSIGN, and the opcode and outputs of
    every instruction, at the same index. *)
+Theorem supply_block_image_assigns:
+  LIST_REL (\a b.
+    a.inst_opcode = b.inst_opcode /\ a.inst_outputs = b.inst_outputs /\
+    (b.inst_opcode = ASSIGN ==> a = b))
+    (supply_block_image pred target split repls bb).bb_instructions
+    bb.bb_instructions
+Proof
+  simp[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
+  simp[supply_block_image_index, supply_block_image_body_index, is_terminator_def]
+QED
+
 Theorem supply_block_image_assign_rel:
   EVERY label_positions_ok bb.bb_instructions ==>
   LIST_REL (\a b.
@@ -1123,10 +1134,7 @@ Theorem supply_block_image_assign_rel:
     (supply_block_image pred target split repls bb).bb_instructions
     bb.bb_instructions
 Proof
-  strip_tac >> simp[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
-  drule supply_block_image_index >> strip_tac >> simp[] >>
-  irule supply_block_image_index_unchanged >>
-  gvs[listTheory.EVERY_EL]
+  simp[supply_block_image_assigns]
 QED
 
 Theorem supply_block_image_get_instruction:
@@ -1139,18 +1147,18 @@ Proof
   gvs[] >> irule supply_block_image_index_unchanged >> simp[]
 QED
 
-Theorem supply_block_image_revert_forward_pair:
-  EVERY label_positions_ok bb.bb_instructions /\ revert_forward_pair bb i j ==>
+Theorem supply_block_image_revert_forward_endpoints:
+  revert_forward_pair bb i j /\
+  (!k inst. (k = i /\ inst.inst_opcode = RETURNDATACOPY \/
+             k = j /\ inst.inst_opcode = REVERT) /\
+            get_instruction bb k = SOME inst ==>
+            get_instruction (supply_block_image pred target split repls bb) k = SOME inst) ==>
   revert_forward_pair (supply_block_image pred target split repls bb) i j
 Proof
-  strip_tac >>
-  qpat_x_assum `revert_forward_pair bb i j` mp_tac >>
   simp[contextCodegenRelTheory.revert_forward_pair_def] >> strip_tac >>
-  `label_positions_ok inst1 /\ label_positions_ok inst2` by
-    (gvs[get_instruction_def, listTheory.EVERY_EL] >> metis_tac[]) >>
   `get_instruction (supply_block_image pred target split repls bb) i = SOME inst1 /\
    get_instruction (supply_block_image pred target split repls bb) j = SOME inst2` by
-    (conj_tac >> irule supply_block_image_get_instruction >> simp[] >> metis_tac[]) >>
+    metis_tac[] >>
   conj_tac
   >- (rpt strip_tac >> gvs[get_instruction_def] >>
       `k < LENGTH bb.bb_instructions` by decide_tac >>
@@ -1158,7 +1166,7 @@ Proof
         (mp_then Any mp_tac supply_block_image_index) >>
       simp[] >> metis_tac[]) >>
   qexistsl [`inst1`,`inst2`,`p`,`src`,`rds`,`p'`,`rds'`] >>
-  drule_then assume_tac supply_block_image_assign_rel >>
+  assume_tac supply_block_image_assigns >>
   `!n m op.
      resolve_block_assigns
        (REVERSE (TAKE n (DROP m (supply_block_image pred target split repls bb).bb_instructions))) op =
@@ -1174,6 +1182,15 @@ Proof
      irule listTheory.LIST_REL_REVERSE >> irule rich_listTheory.LIST_REL_TAKE >>
      first_assum MATCH_ACCEPT_TAC) >>
   simp[]
+QED
+
+Theorem supply_block_image_revert_forward_pair:
+  EVERY label_positions_ok bb.bb_instructions /\ revert_forward_pair bb i j ==>
+  revert_forward_pair (supply_block_image pred target split repls bb) i j
+Proof
+  strip_tac >> irule supply_block_image_revert_forward_endpoints >> simp[] >>
+  rpt strip_tac >> irule supply_block_image_get_instruction >> simp[] >>
+  fs[get_instruction_def, AllCaseEqs(), listTheory.EVERY_EL] >> metis_tac[]
 QED
 
 Theorem supply_block_image_static_abort_pair:
