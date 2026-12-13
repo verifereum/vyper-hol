@@ -658,7 +658,7 @@ Theorem check_contract_toplevel_vtype_bare_decl:
     (addr:address) mods = SOME art /\
   ALOOKUP mods src = SOME ts /\
   MEM (VariableDecl vis mut id ty init) ts /\
-  (mut = Immutable \/ ?e. mut = Constant e) ==>
+  (mut = Immutable \/ ?e gb. mut = Constant e gb) ==>
   FLOOKUP art.cta_toplevel_vtypes (src,id) = SOME (Type ty)
 Proof
   rw[] >>

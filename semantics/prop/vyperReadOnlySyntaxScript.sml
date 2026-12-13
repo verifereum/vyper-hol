@@ -145,14 +145,30 @@ Proof
 QED
 
 Theorem variable_getter_mutability[local]:
+  (!e g. vm = Constant e (SOME g) ==> expr_mutability_ok mods View g) /\
   external_getter_tuple src (VariableDecl vis vm id typ init) =
     SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
   stmts_mutability_ok mods View body
 Proof
-  Cases_on `vis` >> simp[external_getter_tuple_def] >> rpt strip_tac >>
-  gvs[AllCaseEqs()] >>
-  simp[stmt_mutability_ok_def, expr_mutability_ok_def] >>
-  drule_at Any getter_mutability >> simp[expr_mutability_ok_def]
+  `!xs exp. expr_mutability_ok mods View exp ==>
+            expr_mutability_ok mods View (apply_getter_subscripts exp xs)` by
+    (Induct >> simp[apply_getter_subscripts_def] >> Cases >>
+     simp[apply_getter_subscripts_def] >> rpt strip_tac >>
+     first_x_assum irule >> simp[expr_mutability_ok_def]) >>
+  Cases_on `vis` >> simp[external_getter_tuple_def] >>
+  reverse (Cases_on `is_ArrayT typ`) >> simp[variable_getter_def]
+  >- (strip_tac >> gvs[stmt_mutability_ok_def, expr_mutability_ok_def]) >>
+  Cases_on `build_getter (TopLevelName typ (src,id)) (BaseT (UintT 256))
+              (Type (ArrayT_type typ)) 0` >>
+  rename1 `build_getter _ _ _ _ = parts` >> PairCases_on `parts` >>
+  `expr_mutability_ok mods View parts2` by
+    (mp_tac (Q.SPECL [`TopLevelName typ (src,id)`, `BaseT (UintT 256)`,
+                       `Type (ArrayT_type typ)`, `0`] build_getter_mutability) >>
+     simp[expr_mutability_ok_def]) >>
+  Cases_on `vm` >> gvs[getter_def] >> rpt strip_tac >>
+  gvs[stmt_mutability_ok_def] >>
+  rename1 `!g. opt = SOME g ==> expr_mutability_ok mods View g` >>
+  Cases_on `opt` >> gvs[stmt_mutability_ok_def]
 QED
 
 Theorem hashmap_getter_mutability[local]:
@@ -165,6 +181,8 @@ Proof
 QED
 
 Theorem external_getter_mutability:
+  (!vis e g id ty init. decl = VariableDecl vis (Constant e (SOME g)) id ty init ==>
+     expr_mutability_ok mods View g) /\
   external_getter_tuple src decl = SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
   stmts_mutability_ok mods View body
 Proof
@@ -178,12 +196,24 @@ Theorem selected_entry_read_only:
   (mut = Pure \/ mut = View) ==>
   stmts_mutability_ok mods View body
 Proof
+  `!mods e. constant_expr mods e ==> expr_mutability_ok mods View e` by
+    (`!bt. constant_builtin bt ==> builtin_mutability bt = Pure /\
+                                  bt <> Env ValueSent` by
+       (Cases >> simp[constant_builtin_def, builtin_mutability_def] >>
+        rename1 `constant_builtin (Acc op)` >> Cases_on `op` >>
+        simp[constant_builtin_def, builtin_mutability_def]) >>
+     recInduct constant_expr_ind >> rpt conj_tac >> rpt gen_tac >>
+     simp[constant_expr_def, expr_mutability_ok_def, EVERY_MEM] >>
+     rpt strip_tac >> gvs[call_mutability_ok_def] >> metis_tac[]) >>
   rpt strip_tac >> drule selected_entry_checked_cases >>
   disch_then drule >>
   disch_then (qspec_then `find_function_module am tx.target tx.function_name` mp_tac) >>
   simp[] >> strip_tac >> gvs[]
   >>~- ([`external_getter_tuple _ _ = SOME _`],
-        drule external_getter_mutability >> simp[]) >>
+        drule_at Any external_getter_mutability >> disch_then irule >>
+        rpt strip_tac >> gvs[] >> first_x_assum irule >>
+        drule_all check_contract_toplevel_decl_MEM >>
+        simp[check_toplevel_decl_def]) >>
   drule checked_function_read_only >> disch_then drule >>
   disch_then drule >> simp[]
 QED
@@ -193,9 +223,14 @@ Theorem external_getter_defaults:
   dflts = []
 Proof
   Cases_on `decl` >> simp[external_getter_tuple_def]
-  >- (rename1 `VariableDecl vis _ _ _ _` >> Cases_on `vis` >>
-      simp[external_getter_tuple_def, getter_def, pairTheory.UNCURRY] >>
-      rpt strip_tac >> gvs[AllCaseEqs()]) >>
+  >- (rename1 `VariableDecl vis vm id typ init` >> Cases_on `vis` >>
+      simp[external_getter_tuple_def] >>
+      Cases_on `is_ArrayT typ` >> simp[variable_getter_def] >>
+      Cases_on `build_getter (TopLevelName typ (src,id)) (BaseT (UintT 256))
+                  (Type (ArrayT_type typ)) 0` >>
+      rename1 `build_getter _ _ _ _ = parts` >> PairCases_on `parts` >>
+      Cases_on `vm` >> simp[getter_def] >>
+      CASE_TAC >> simp[]) >>
   rename1 `HashMapDecl vis _ _ _ _ _` >> Cases_on `vis` >>
   simp[external_getter_tuple_def, getter_def, pairTheory.UNCURRY]
 QED

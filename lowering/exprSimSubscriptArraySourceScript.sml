@@ -551,7 +551,7 @@ QED
 
 Theorem constant_decl_from_member[local]:
   !ts name v e ty slot.
-    MEM (VariableDecl v (Constant e) name ty slot) ts ==> constant_decl name ts
+    MEM (VariableDecl v (Constant e gb) name ty slot) ts ==> constant_decl name ts
 Proof
   Induct >> simp[vyperSubscriptOverlapTheory.constant_decl_def] >>
   Cases_on `h` >> simp[vyperSubscriptOverlapTheory.constant_decl_def] >>
