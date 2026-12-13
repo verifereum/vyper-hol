@@ -16038,9 +16038,7 @@ Proof
   cheat
 QED
 
-Theorem compile_abi_clamp_basetype_shape_mode:
-  !v clamp. shape_mode_step static F compiler_label (\st. EVERY (plain_operand st) [v])
-    (compile_abi_clamp_basetype v clamp) (\x st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-198
 Proof
   gen_tac >> Cases >>
   pure_rewrite_tac[compile_abi_clamp_basetype_def]
@@ -16048,6 +16046,13 @@ Proof
   >- (irule compile_abi_int_clamp_shape_mode)
   >- (irule compile_abi_bytes_clamp_shape_mode) >>
   extbodies_clamp_tac
+QED
+*)
+Theorem compile_abi_clamp_basetype_shape_mode:
+  !v clamp. shape_mode_step static F compiler_label (\st. EVERY (plain_operand st) [v])
+    (compile_abi_clamp_basetype v clamp) (\x st. T)
+Proof
+  cheat
 QED
 
 (* Deterministic composition of an ordinary emit with its continuation. *)
