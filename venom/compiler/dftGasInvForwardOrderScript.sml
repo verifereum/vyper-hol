@@ -1,5 +1,6 @@
 Theory dftGasInvForwardOrder
 Ancestors
+  o2UnitShapeDefs o2PassContract
   dftDefs contextCodegenRel cfgHelpers venomWf list unitShapeDefs
   stackPlanTypes o1PassContract venomInst venomState rich_list
 
@@ -18,11 +19,16 @@ Proof
   EVAL_TAC >> simp[] >> rpt strip_tac >> decide_tac
 QED
 
-Theorem inv_order_revert_successors:
-  inst.inst_opcode = REVERT /\ label_positions_ok inst ==>
+Theorem inv_order_revert_successors_at:
+  inst.inst_opcode = REVERT /\ inst_shape_ok_at shape inst ==>
   get_successors inst = []
 Proof
   strip_tac >>
+  `label_positions_ok inst` by
+    (Cases_on `shape`
+     >- fs[inst_shape_ok_def] >>
+     qpat_x_assum `inst_shape_ok_at _ _` mp_tac >>
+     simp[inst_shape_ok_at_def, o2_label_positions_ok_def]) >>
   gvs[label_positions_ok_def, get_successors_def, is_terminator_def] >>
   qpat_x_assum `EVERY _ _` mp_tac >>
   qspec_tac (`inst.inst_operands`, `ops`) >> Induct >> simp[] >>
@@ -30,9 +36,17 @@ Proof
   Cases_on `op` >> simp[is_label_operand_def, get_label_def]
 QED
 
-Theorem inv_order_forward_block_successors:
+Theorem inv_order_revert_successors:
+  inst.inst_opcode = REVERT /\ label_positions_ok inst ==>
+  get_successors inst = []
+Proof
+  strip_tac >> irule (Q.INST [`shape` |-> `ShapeO1`] inv_order_revert_successors_at) >>
+  simp[inst_shape_ok_def, is_read0_opcode_def]
+QED
+
+Theorem inv_order_forward_block_successors_at:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  EVERY inst_shape_ok bb.bb_instructions /\ revert_forward_pair bb i j ==>
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\ revert_forward_pair bb i j ==>
   cfg_succs_of (cfg_analyze fn) bb.bb_label = []
 Proof
   strip_tac >>
@@ -44,14 +58,40 @@ Proof
      first_x_assum irule >> simp[is_terminator_def]) >>
   `(LAST bb.bb_instructions).inst_opcode = REVERT` by
     (gvs[bb_well_formed_def, LAST_EL]) >>
+  `inst_shape_ok_at shape (LAST bb.bb_instructions)` by
+    (gvs[EVERY_MEM] >> metis_tac[MEM_LAST_NOT_NIL, bb_well_formed_def]) >>
   `get_successors (LAST bb.bb_instructions) = []` by
-    (irule inv_order_revert_successors >>
-     gvs[EVERY_MEM, inst_shape_ok_def] >>
-     metis_tac[MEM_LAST_NOT_NIL, bb_well_formed_def]) >>
+    metis_tac[inv_order_revert_successors_at] >>
   simp[cfg_analyze_succs] >>
   `fmap_lookup_list (build_succs fn.fn_blocks) bb.bb_label = bb_succs bb` by
     (irule cfg_succs_of_build_succs >> gvs[wf_function_def, fn_labels_def]) >>
   simp[] >> Cases_on `bb.bb_instructions` >> gvs[bb_succs_def]
+QED
+
+Theorem inv_order_forward_block_successors:
+  wf_function fn /\ MEM bb fn.fn_blocks /\
+  EVERY inst_shape_ok bb.bb_instructions /\ revert_forward_pair bb i j ==>
+  cfg_succs_of (cfg_analyze fn) bb.bb_label = []
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_order_forward_block_successors_at))
+QED
+
+Theorem inv_order_forward_source_successors_at:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\
+  revert_forward_pair bb i j ==>
+  cfg_succs_of (cfg_analyze fn) bb.bb_label = []
+Proof
+  strip_tac >>
+  `o1_fn_shape_at shape C fn` by
+    (Cases_on `shape` >> gvs[o1_ctx_shape_at_def, o1_ctx_shape_def, EVERY_MEM]) >>
+  `wf_function fn /\ EVERY (inst_shape_ok_at shape) (fn_insts fn)` by
+    (Cases_on `shape` >>
+     fs[o1_fn_shape_at_def, o1_fn_shape_def, fn_shape_ok_at_def, fn_shape_ok_def]) >>
+  `EVERY (inst_shape_ok_at shape) bb.bb_instructions` by
+    (gvs[EVERY_MEM, fn_insts_def] >>
+     metis_tac[unitShapeDefsTheory.MEM_fn_insts_blocks]) >>
+  metis_tac[inv_order_forward_block_successors_at]
 QED
 
 Theorem inv_order_forward_source_successors:
@@ -59,13 +99,8 @@ Theorem inv_order_forward_source_successors:
   revert_forward_pair bb i j ==>
   cfg_succs_of (cfg_analyze fn) bb.bb_label = []
 Proof
-  strip_tac >> irule inv_order_forward_block_successors >>
-  simp[] >>
-  `wf_function fn /\ EVERY inst_shape_ok (fn_insts fn)` by
-    (gvs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, fn_shape_ok_def] >>
-     metis_tac[]) >>
-  simp[] >> gvs[EVERY_MEM, fn_insts_def] >>
-  metis_tac[unitShapeDefsTheory.MEM_fn_insts_blocks]
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_order_forward_source_successors_at))
 QED
 
 Theorem inv_order_forward_source_stack:

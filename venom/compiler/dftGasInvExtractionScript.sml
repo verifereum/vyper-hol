@@ -1,5 +1,6 @@
 Theory dftGasInvExtraction
 Ancestors
+  o2UnitShapeDefs
   dftGasInvInversion dftGasInvFlexibleTrace dftGasInvResidualTrace dftGasInvCrossingProbe
   dftGasInvSSAProbe dftGasInvOracleFrame dftGasOracleDefs dftStaticAbortExtension
   dftRunRel dftScheduleOrder dftCorrectness dftAvailability dftBlockSim dftStructural
@@ -209,6 +210,40 @@ Proof
   drule_all inv_lookup_inversion_swap >> simp[]
 QED
 
+Theorem inv_lookup_missing_predecessors_at:
+  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
+  lookup_block name fn.fn_blocks = SOME bb /\
+  lookup_block name fn'.fn_blocks = SOME bb' /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++
+    MAP (\i. i.inst_id) (consumed ++ obs::later) /\
+  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
+  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) ==>
+  EVERY (\x. inst_shape_ok_at shape x /\ ~is_terminator x.inst_opcode /\
+    ~dft_must_order x obs) (FILTER (\i. ~MEM i consumed) srcpre)
+Proof
+  strip_tac >> simp[EVERY_MEM, MEM_FILTER] >> gen_tac >> strip_tac >>
+  `MEM x bb.bb_instructions /\ MEM obs bb.bb_instructions /\
+   ~is_pseudo x.inst_opcode /\ ~is_pseudo obs.inst_opcode /\
+   inst_shape_ok_at shape x` by
+    (fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+  `x <> obs` by (gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  `MEM x later` by
+    (drule PERM_MEM_EQ >> disch_then (qspec_then `x` mp_tac) >> simp[]) >>
+  `id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id obs.inst_id /\
+   id_before (MAP (\i. i.inst_id) bb'.bb_instructions) obs.inst_id x.inst_id` by
+    (asm_rewrite_tac[MAP_APPEND] >>
+     simp[dftSsaPreserveTheory.id_before_append,
+          dftSsaPreserveTheory.id_before_cons, MEM_MAP] >> metis_tac[]) >>
+  drule_all inv_lookup_block_contract >> strip_tac >>
+  drule_all dft_fn_rel_lookup_order >> strip_tac >>
+  `~dft_must_order x obs` by metis_tac[dft_inversion_not_must_order] >>
+  drule_all inv_lookup_inversion_swap >> simp[dft_gas_swap_pair_def]
+QED
+
 Theorem inv_lookup_missing_predecessors:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
@@ -224,22 +259,8 @@ Theorem inv_lookup_missing_predecessors:
   EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x obs) (FILTER (\i. ~MEM i consumed) srcpre)
 Proof
-  strip_tac >> simp[EVERY_MEM, MEM_FILTER] >> gen_tac >> strip_tac >>
-  `MEM x bb.bb_instructions /\ MEM obs bb.bb_instructions /\
-   ~is_pseudo x.inst_opcode /\ ~is_pseudo obs.inst_opcode /\ inst_shape_ok x` by
-    (fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
-  `x <> obs` by (gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-  `MEM x later` by
-    (drule PERM_MEM_EQ >> disch_then (qspec_then `x` mp_tac) >> simp[]) >>
-  `id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id obs.inst_id /\
-   id_before (MAP (\i. i.inst_id) bb'.bb_instructions) obs.inst_id x.inst_id` by
-    (asm_rewrite_tac[MAP_APPEND] >>
-     simp[dftSsaPreserveTheory.id_before_append,
-          dftSsaPreserveTheory.id_before_cons, MEM_MAP] >> metis_tac[]) >>
-  drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all dft_fn_rel_lookup_order >> strip_tac >>
-  `~dft_must_order x obs` by metis_tac[dft_inversion_not_must_order] >>
-  drule_all inv_lookup_inversion_swap >> simp[dft_gas_swap_pair_def]
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_lookup_missing_predecessors_at))
 QED
 
 Theorem inv_ev_ftrace_initial_fmp:
