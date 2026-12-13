@@ -10,10 +10,19 @@ Ancestors
   bodyFullUnwrap bodyFullHashKeccakFixed bodySimFull gasOutcomeFullCompose gasOutcomeFull
   gasShadowCompile exprSimMemorySource exprSimDefs exprLowering
   exprLoweringProps loweringPosts compileEnv context vyperTypeSystem
-  vyperAST vyperInterpreter vyperState venomState
+  vyperAST vyperInterpreter vyperState venomState bodyPtrDefs
   gasOutcomeFullBindMods gasExemptCertMods[qualified]
 
 val _ = Parse.hide "body";
+
+Theorem unwrap_ctor_immutable_kept[local]:
+  (!off len. off + len <= lo ==>
+    mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+  (!i. i < lo /\ i IN tz.t_mem ==> i IN ts.t_mem) ==>
+  ctor_immutable_kept lo [] cenv cx s ts z tz
+Proof
+  simp[ctor_immutable_kept_def] >> rpt strip_tac
+QED
 
 (* Keep the buffer bound and the dynamic allocation frame from the same read. *)
 Theorem expr_sim_full_of_vv_with_buffer:
@@ -58,6 +67,7 @@ Theorem expr_sim_full_of_vv_with_buffer:
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
         (~is_word_type (post_value_type cenv e) ==>
          !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
                 eval_operand op t = SOME w ==>
@@ -155,7 +165,7 @@ Resume expr_sim_full_of_vv_with_buffer[read]:
       ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 s` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   qpat_assum `compile_expr cenv ty e sa = (vv,sm)`
-    (mp_then Any mp_tac unwrap_value_origin_ptr) >>
+    (mp_then Any mp_tac unwrap_value_origin_ptr_lo_frame) >>
   disch_then (fn th => qpat_assum `unwrap_value cenv vv sm = (op,sb)`
     (mp_then (Pat `unwrap_value _ _ _ = _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
@@ -170,6 +180,13 @@ QED
 
 Resume expr_sim_full_of_vv_with_buffer[unwrap]:
   strip_tac >>
+  `ctor_immutable_kept lo [] cenv cx s tn1 z tn'` by
+    (irule unwrap_ctor_immutable_kept >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
+    (qpat_assum `ctor_immutable_kept _ [] _ _ s tn1 z tn'` (fn unwrap =>
+       qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 s tn1` (fn child =>
+         mp_tac (MATCH_MP ctor_immutable_kept_append (CONJ child unwrap)))) >>
+     simp[]) >>
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[read_result_gas_obs] >>
@@ -180,20 +197,6 @@ QED
 
 Finalise expr_sim_full_of_vv_with_buffer
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> rewrite_tac[expr_sim_full_def] >> rpt strip_tac >>
-  mp_tac (SPEC_ALL expr_sim_full_of_vv_with_buffer) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qspecl_then
-    [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  strip_tac >>
-  irule gas_outcome_full_mods_post_mono >>
-  goal_assum (drule_at Any) >> simp[] >>
-  rpt strip_tac >> qexists_tac `v` >> simp[]
-QED
-*)
 Theorem expr_sim_full_of_vv:
   (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
         ~is_word_type (post_value_type cenv e) ==>
@@ -205,5 +208,14 @@ Theorem expr_sim_full_of_vv:
   expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
   expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es
 Proof
-  cheat
+  strip_tac >> rewrite_tac[expr_sim_full_def] >> rpt strip_tac >>
+  mp_tac (SPEC_ALL expr_sim_full_of_vv_with_buffer) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then
+    [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >>
+  irule gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at Any) >> simp[] >>
+  rpt strip_tac >> qexists_tac `v` >> simp[]
 QED
