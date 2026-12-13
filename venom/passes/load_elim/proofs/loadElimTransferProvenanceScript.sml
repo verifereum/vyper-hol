@@ -21,7 +21,7 @@ Theorem le_invalidate_lookup_origin[local]:
     FLOOKUP (load_invalidate dfg aliases bp space ll key) k = SOME vs ==>
     FLOOKUP ll k = SOME vs
 Proof
-  simp[load_invalidate_def] >> IF_CASES_TAC >>
+  gen_tac >> simp[load_invalidate_def] >> IF_CASES_TAC >>
   simp[FLOOKUP_DRESTRICT] >>
   IF_CASES_TAC >> simp[]
 QED
