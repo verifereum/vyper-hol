@@ -5,7 +5,7 @@ Ancestors
   vyperSubscriptOverlap vyperStorageTrace gasOutcomeInitialDomainMods
   gasOutcomeFullReferenceMods gasOutcomeFullBindMods gasOutcomeFullCompose gasOutcomeFullZeroPrefixMods exprSimDefs bodyPtrDefs fragExec loweringPosts
   gasSummary vyperStorageFootprint vyperInterpreter vyperState list
-  bodyFullExtendRecheck bodyFullExtendRhs bodyFullAssignRhsRead
+  bodyFullExtendRhs bodyFullAssignRhsRead
   bodyFullBopOperandEntry exprVvLinkedProjection bodyFullIfExpReach bodySimAugPlaceLoad
   targetSubscriptMemory targetPtrFacts bodyFullTargetDefs venomState
   exprSimProps ptrDiscipline bodyFullExtendFrame bodyFullExtendMemory bodyFullExtendMemoryPost
