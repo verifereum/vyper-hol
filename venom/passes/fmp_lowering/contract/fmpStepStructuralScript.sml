@@ -1,7 +1,7 @@
 (* Checked block and entry structure transport for FMP lowering. *)
 Theory fmpStepStructural
 Ancestors
-  o2UnitShapeDefs
+  o2UnitShapeDefs o2UnitShapeProps
   fmpStepLayout fmpStepReclaim fmpStepRewrite
   fmpStepRewriteSupply fmpStepRewriteOrigin fmpStepRestrictionClosure
   fmpLowerDefs fmpLowerProps venomExecProofs venomWf venomInst o1PassContract

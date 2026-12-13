@@ -1,6 +1,6 @@
 Theory gasFocusFmpCutSourceCall
 Ancestors
-  o1PassContract o2PassContract o2UnitShapeDefs unitShapeDefs o1ContractSimplifyCfgSrcFrame
+  o1PassContract o2PassContract o2UnitShapeDefs o2UnitShapeProps unitShapeDefs o1ContractSimplifyCfgSrcFrame
   simplifyCfgAvailability ptrDiscipline contextCodegenRel
   venomExecSemantics venomState venomInst venomWf stackPlanTypes finite_map list
 

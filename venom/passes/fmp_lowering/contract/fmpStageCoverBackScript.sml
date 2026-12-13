@@ -15,7 +15,7 @@
 Theory fmpStageCoverBack
 Ancestors
   fmpStageOpBase fmpStageRel o1PassContract ptrDiscipline contextCodegenRel
-  o2UnitShapeDefs unitTransformDefs passSimulationDefs venomExecSemantics venomState venomInst
+  o2UnitShapeDefs o2UnitShapeProps unitTransformDefs passSimulationDefs venomExecSemantics venomState venomInst
   simplifyCfgAvailability o1ContractSimplifyCfgSrcFrame
   finite_map words list venomWf venomWfProps
   makeSsaCurrentLockstep makeSsaCurrentPhiBatchRuntime analysisSimProofsBase

@@ -1,6 +1,6 @@
 Theory fmpPruneShape
 Ancestors
-  o2UnitShapeDefs o2PassContract
+  o2UnitShapeDefs o2UnitShapeProps o2PassContract
   fmpPruneDefs fmpLowerDefs fmpWfDefs callLayoutDefs dfgAnalysisProps
   venomInst venomWf o1PassContract contextCodegenRel rich_list
   list pred_set arithmetic lowerDloadRevertSuffix[qualified]

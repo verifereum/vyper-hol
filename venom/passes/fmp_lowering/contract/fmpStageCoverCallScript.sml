@@ -21,7 +21,7 @@ Ancestors
   venomWf
   finite_map words list
   o1LowerDloadStackFunctions ctxLookupAgreeHelpers
-  unitShapeDefs o2UnitShapeDefs venomWf
+  unitShapeDefs o2UnitShapeDefs o2UnitShapeProps venomWf
 
 Theorem fmp_call_entry_ancestry[local]:
   !vs C stk PG G tn fn inst s.

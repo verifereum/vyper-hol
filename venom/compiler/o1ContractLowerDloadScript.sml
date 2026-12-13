@@ -18,7 +18,7 @@ Theory o1ContractLowerDload
 Ancestors
   o1PassContract lowerDloadDefs lowerDloadSupplyProofs venomPassDispatcher venomFnScheduleRunner
   unitShapeDefs venomWf irSupply venomInst stackPlanTypes list rich_list
-  contextCodegenRel stackPlanGen o2UnitShapeDefs o2PassContract
+  contextCodegenRel stackPlanGen o2UnitShapeDefs o2UnitShapeProps o2PassContract
 
 (* Why these hold: the expansion of DLOAD/DLOADBYTES only inserts
    non-terminators (ALLOCA, ADD, CODECOPY, MLOAD) in place of a

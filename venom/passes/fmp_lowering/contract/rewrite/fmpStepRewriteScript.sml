@@ -5,7 +5,7 @@ Theory fmpStepRewrite
 Ancestors
   fmpLowerDefs fmpLowerProps fmpLowerInvokeProps fmpStepSupply fmpStepReclaim
   fmpStepChunk fmpStepList fmpLowerIndexedProps
-  unitShapeDefs venomWf venomInst list dretDesugarProofs o2UnitShapeDefs
+  unitShapeDefs venomWf venomInst list dretDesugarProofs o2UnitShapeDefs o2UnitShapeProps
 
 Theorem fmp_lower_inst_wf:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\ inst_wf inst ==>

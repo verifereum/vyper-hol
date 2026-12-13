@@ -14,7 +14,7 @@ Ancestors
   o1PassContract cfgNormSupplyProofs cfgNormSupplySim cfgNormDefs
   venomPassDispatcher venomWf venomInst unitShapeDefs fmpStepCallEnvironment
   cfgTransform dretDesugarDefs venomFnScheduleRunner fmpStepBridge
-  venomWfProps o2UnitShapeDefs simplifyCfgWfssa
+  venomWfProps o2UnitShapeDefs o2UnitShapeProps simplifyCfgWfssa
 
 Theorem insert_split_supply_opaque_use_ok:
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
