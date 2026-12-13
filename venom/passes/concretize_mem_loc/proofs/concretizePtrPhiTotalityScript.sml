@@ -52,9 +52,9 @@ Theorem ptr_pure_local_phis_totality:
   L = pointer_derived_vars fn (alloca_roots fn) /\
   X = pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   MEM bb fn.fn_blocks /\ eval_phis s bb.bb_instructions = OK s' /\
-  (!v w. v IN L DIFF X /\ lookup_var v s = SOME w ==>
+  (!v w. v IN L DIFF X /\ v IN fn_obs fn /\ lookup_var v s = SOME w ==>
     ?site. FLOOKUP G v = SOME site) ==>
-  !v w. v IN L DIFF X /\ lookup_var v s' = SOME w ==>
+  !v w. v IN L DIFF X /\ v IN fn_obs fn /\ lookup_var v s' = SOME w ==>
     ?site. FLOOKUP (phis_prov s.vs_prev_bb G bb.bb_instructions) v = SOME site
 Proof
   rpt strip_tac >> irule pure_phis_totality >>

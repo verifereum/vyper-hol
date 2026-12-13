@@ -1117,7 +1117,7 @@ QED
 
 Theorem inline_ptr_instruction_assign[local]:
   i.inst_opcode = ASSIGN /\ i.inst_operands = [op] /\
-  (!v. MEM v i.inst_outputs /\ v IN fn_pv P fn ==>
+  (!v. MEM v i.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn ==>
     ?u. op = Var u /\ u IN fn_pv P fn) ==>
   inline_ptr_instruction P fn i
 Proof
@@ -1163,6 +1163,7 @@ Theorem inline_ptr_mapped_instruction[local]:
   (!l. ?l'. f (Label l) = Label l') /\ (!u v. r u = r v ==> u = v) /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
        (r v IN fn_pv P g <=> v IN fn_pv P fn)) /\
+  (!v. MEM v i.inst_outputs /\ r v IN fn_obs g ==> v IN fn_obs fn) /\
   (!v. MEM v i.inst_outputs /\ r v IN alloca_roots g ==> v IN alloca_roots fn) /\
   (i.inst_opcode = PARAM ==> g.fn_name = fn.fn_name) /\
   (i.inst_opcode = INVOKE ==>
@@ -1290,6 +1291,7 @@ Theorem inline_ptr_instruction_map_ok[local]:
   (!u v. r u = r v ==> u = v) /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
        (r v IN fn_pv P g <=> v IN fn_pv P fn)) /\
+  (!v. MEM v i.inst_outputs /\ r v IN fn_obs g ==> v IN fn_obs fn) /\
   (!v. MEM v i.inst_outputs /\ r v IN alloca_roots g ==> v IN alloca_roots fn) /\
   (i.inst_opcode = PARAM ==> g.fn_name = fn.fn_name) /\
   (!ops u. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var u ==>
@@ -1308,7 +1310,7 @@ Proof
 QED
 
 Theorem inline_ptr_parameter_def[local]:
-  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
+  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ v IN fn_obs fn /\
   v IN fn_pv P fn /\ i.inst_opcode = PARAM /\ i.inst_operands = [Lit idx] ==>
   w2n idx IN P fn.fn_name
 Proof
@@ -1317,7 +1319,7 @@ Proof
 QED
 
 Theorem inline_ptr_control_output[local]:
-  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
+  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ v IN fn_obs fn /\
   (i.inst_opcode = RETPC_PARAM \/ i.inst_opcode = INVOKE) ==>
   v NOTIN fn_pv P fn
 Proof
@@ -1330,6 +1332,7 @@ Theorem inline_ptr_parameter_binding[local]:
   fn_ptr_ok P callee /\ MEM i (fn_insts callee) /\
   j.inst_opcode = ASSIGN /\ j.inst_operands = [op] /\
   j.inst_outputs = MAP r i.inst_outputs /\
+  (!v. MEM v i.inst_outputs /\ r v IN fn_obs g ==> v IN fn_obs callee) /\
   (!v. MEM v i.inst_outputs ==> (r v IN fn_pv P g <=> v IN fn_pv P callee)) /\
   (i.inst_opcode = RETPC_PARAM \/
    i.inst_opcode = PARAM /\ ?idx. i.inst_operands = [Lit idx] /\
@@ -1345,6 +1348,7 @@ Theorem inline_ptr_return_copy[local]:
   fn_ptr_ok P caller /\ MEM siteinst (fn_insts caller) /\ siteinst.inst_opcode = INVOKE /\
   j.inst_opcode = ASSIGN /\ j.inst_operands = [op] /\
   (!v. MEM v j.inst_outputs ==> MEM v siteinst.inst_outputs) /\
+  (!v. MEM v j.inst_outputs /\ v IN fn_obs g ==> v IN fn_obs caller) /\
   (!v. MEM v siteinst.inst_outputs ==> (v IN fn_pv P g <=> v IN fn_pv P caller)) ==>
   inline_ptr_instruction P g j
 Proof
@@ -1358,6 +1362,7 @@ Theorem inline_ptr_caller_instruction[local]:
   inline_ptr_instruction_map I i j /\ g.fn_name = caller.fn_name /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
        (v IN fn_pv P g <=> v IN fn_pv P caller)) /\
+  (!v. MEM v i.inst_outputs /\ v IN fn_obs g ==> v IN fn_obs caller) /\
   (!v. MEM v i.inst_outputs /\ v IN alloca_roots g ==> v IN alloca_roots caller) /\
   (!v. MEM (Var v) i.inst_operands ==>
     (v IN pointer_derived_vars g (alloca_roots g) ==>
@@ -1405,6 +1410,10 @@ Theorem inline_splice_fn_ptr_from_closure:
        v IN pointer_derived_vars caller (alloca_roots caller)) /\
       (v IN pointer_derived_vars g (ptr_roots P g DIFF alloca_roots g) ==>
        v IN pointer_derived_vars caller (ptr_roots P caller DIFF alloca_roots caller))) /\
+  (!i v. MEM i (fn_insts caller) /\ MEM v i.inst_outputs /\
+      v IN fn_obs g ==> v IN fn_obs caller) /\
+  (!i v. MEM i (fn_insts callee) /\ MEM v i.inst_outputs /\
+      r v IN fn_obs g ==> v IN fn_obs callee) /\
   (!i v. MEM i (fn_insts callee) /\ (MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs) ==>
       (r v IN fn_pv P g <=> v IN fn_pv P callee) /\
       (r v IN alloca_roots g ==> v IN alloca_roots callee)) /\
@@ -1533,7 +1542,7 @@ QED
 Theorem inline_pruned_output_cases[local]:
   fn_inst_wf fn /\ fn_ptr_ok P fn /\
   MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
-  MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs /\ v IN fn_pv P fn ==>
+  MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs /\ v IN fn_obs fn /\ v IN fn_pv P fn ==>
   v IN ptr_roots P (reachable_fn fn) \/
   (inst.inst_opcode <> PHI /\ is_pointer_preserving_op inst.inst_opcode /\
    ?u. MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn) \/
@@ -1590,7 +1599,8 @@ Theorem inline_pruned_output_on_path[local]:
     LENGTH path = n /\ is_fn_path fn path /\ path <> [] /\
     fn_entry_label fn = SOME (HD path) /\ LAST path = bb.bb_label /\
     MEM bb fn.fn_blocks /\ j < LENGTH bb.bb_instructions /\
-    MEM v (EL j bb.bb_instructions).inst_outputs /\ v IN fn_pv P fn ==>
+    MEM v (EL j bb.bb_instructions).inst_outputs /\
+    v IN fn_pv P fn /\ v IN fn_obs (reachable_fn fn) ==>
     v IN fn_pv P (reachable_fn fn)
 Proof
   strip_tac >> ho_match_mp_tac functionInlinerSiteShapeTheory.inline_path_writer_induct >>
@@ -1643,7 +1653,7 @@ Theorem inline_pruned_pv_available[local]:
   wf_function fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
   fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ first_block_no_phi fn /\
   MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
-  def_on_all_paths fn bb point v /\ v IN fn_pv P fn ==>
+  def_on_all_paths fn bb point v /\ v IN fn_pv P fn /\ v IN fn_obs (reachable_fn fn) ==>
   v IN fn_pv P (reachable_fn fn)
 Proof
   strip_tac >> qpat_x_assum `fn_reachable _ _` mp_tac >>
@@ -1661,7 +1671,7 @@ Theorem inline_pruned_operand_pv[local]:
   wf_function fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
   fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ first_block_no_phi fn /\
   MEM inst (fn_insts (reachable_fn fn)) /\
-  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn ==>
+  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn /\ v IN fn_obs (reachable_fn fn) ==>
   v IN fn_pv P (reachable_fn fn)
 Proof
   simp[MEM_reachable_fn_insts, PULL_EXISTS] >> rpt strip_tac >> gvs[] >>
@@ -1817,7 +1827,8 @@ QED
 
 Theorem inline_pruned_phi_rows[local]:
   fn_ptr_ok P fn /\
-  (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands ==>
+  (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands /\
+       v IN fn_obs (reachable_fn fn) ==>
        (v IN fn_pv P (reachable_fn fn) <=> v IN fn_pv P fn)) ==>
   phi_ptr_ok P (reachable_fn fn)
 Proof
@@ -1863,7 +1874,8 @@ QED
 Theorem inline_pruned_pointer_output[local]:
   wf_function fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
   fn_phis_cover_preds fn /\ first_block_no_phi fn /\
-  (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands ==>
+  (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands /\
+       v IN fn_obs (reachable_fn fn) ==>
        (v IN fn_pv P (reachable_fn fn) <=> v IN fn_pv P fn)) /\
   MEM inst (fn_insts (reachable_fn fn)) /\
   MEM v inst.inst_outputs /\ v IN fn_pv P (reachable_fn fn) /\

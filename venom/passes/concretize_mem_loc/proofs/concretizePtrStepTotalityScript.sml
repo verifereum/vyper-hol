@@ -73,8 +73,8 @@ Theorem ptr_pure_local_step_totality:
   L = pointer_derived_vars fn (alloca_roots fn) /\
   X = pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   step_inst fuel ctx inst s = OK s' /\
-  (!v w. v IN L DIFF X /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site) ==>
-  !v w. v IN L DIFF X /\ lookup_var v s' = SOME w ==>
+  (!v w. v IN L DIFF X /\ v IN fn_obs fn /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site) ==>
+  !v w. v IN L DIFF X /\ v IN fn_obs fn /\ lookup_var v s' = SOME w ==>
     ?site. FLOOKUP (step_prov PG G inst s') v = SOME site
 Proof
   rpt strip_tac >> Cases_on `MEM v inst.inst_outputs`

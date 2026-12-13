@@ -497,8 +497,8 @@ Theorem lower_dload_reachable_phi:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   (!i. MEM i (fn_insts (reachable_fn f)) /\ i.inst_opcode <> SETFMP ==>
        ptr_use_ok P (fn_pv P (reachable_fn f)) i) /\
-  phi_pv_all_var (reachable_fn f) (ptr_roots P (reachable_fn f)) ==>
-  phi_pv_all_var (reachable_fn g) (ptr_roots P (reachable_fn g))
+  phi_ptr_ok P (reachable_fn f) ==>
+  phi_ptr_ok P (reachable_fn g)
 Proof
   strip_tac >>
   `!i v. MEM i (fn_insts (reachable_fn g)) /\ is_pointer_preserving_op i.inst_opcode /\

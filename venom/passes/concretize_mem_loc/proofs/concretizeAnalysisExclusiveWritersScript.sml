@@ -5,6 +5,7 @@ Ancestors venomWfProps
 
 Definition allocation_exclusive_def:
   allocation_exclusive P fn v <=>
+    v IN fn_obs fn /\
     v IN pointer_derived_vars fn (alloca_roots fn) /\
     v NOTIN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)
 End

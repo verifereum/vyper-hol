@@ -502,8 +502,8 @@ QED
 Theorem lower_dload_function_supply_phi:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   (!i. MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP ==> ptr_use_ok P (fn_pv P f) i) /\
-  phi_pv_all_var f (ptr_roots P f) ==>
-  phi_pv_all_var g (ptr_roots P g)
+  phi_ptr_ok P f ==>
+  phi_ptr_ok P g
 Proof
   strip_tac >>
   `!i v. MEM i (fn_insts g) /\ is_pointer_preserving_op i.inst_opcode /\
