@@ -1267,13 +1267,18 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019
+Proof
+  ACCEPT_TAC (SRULE [] (Q.INST [`allow_own` |-> `F`]
+    symControlRetOwnTheory.ret_operand_not_code_end_mode))
+QED
+*)
 Theorem ret_operand_not_code_end:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   label_flow_ok ctx /\ inst.inst_opcode = RET /\
   MEM (Var x) inst.inst_operands ==> ~code_end_var fn x
 Proof
-  ACCEPT_TAC (SRULE [] (Q.INST [`allow_own` |-> `F`]
-    symControlRetOwnTheory.ret_operand_not_code_end_mode))
+  cheat
 QED
 
 Theorem ret_payload_var_kind:

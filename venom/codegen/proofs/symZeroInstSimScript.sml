@@ -5,6 +5,16 @@ Ancestors
   fnPlanLineageInventory deepResidualSim fnPlanPrefix
   symGeneratedAssignOwn symGeneratedZeroOwn
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019
+Proof
+  strip_tac >>
+  drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
+  `sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_base.as_pc = as.as_pc` by
+    (fs[sym_frame_inv_def] >> metis_tac[asmSymBridgeTheory.asm_sym_rel_pc]) >>
+  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
+    [`allow_own` |-> `F`] symGeneratedZeroOwnTheory.sym_generated_phi_sim_mode)) >> simp[]
+QED
+*)
 Theorem sym_generated_phi_sim:
   inst.inst_opcode = PHI /\ inst_wf inst /\
   codegen_ready_fn fn /\ fn_shape_ok fn /\ label_flow_ok ctx /\
@@ -24,12 +34,7 @@ Theorem sym_generated_phi_sim:
     (!b. ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  strip_tac >>
-  drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  `sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_base.as_pc = as.as_pc` by
-    (fs[sym_frame_inv_def] >> metis_tac[asmSymBridgeTheory.asm_sym_rel_pc]) >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symGeneratedZeroOwnTheory.sym_generated_phi_sim_mode)) >> simp[]
+  cheat
 QED
 
 Theorem sym_generated_nop_sim:

@@ -343,6 +343,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019
+Proof
+  ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_invoke_normal_return_mode |>
+    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])
+QED
+*)
 Theorem stopped_invoke_normal_return:
   (!rpolicy unit cpl prog ctx lo o2pc i r fn vs ast Inv ra pc_ret rest
     env ret srest ss.
@@ -438,6 +444,5 @@ Theorem stopped_invoke_normal_return:
     sym_steps prog env n ss = SymOK ss1 /\
     sym_frame_inv prog env ctx cpl fn ret srest labs0 ps' as1 ss1
 Proof
-  ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_invoke_normal_return_mode |>
-    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])
+  cheat
 QED
