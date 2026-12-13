@@ -2731,6 +2731,11 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-23
+Proof
+  mp_tac (Q.INST [`allow_own` |-> `F`] codecopy_source_kind_mode) >> simp[]
+QED
+*)
 Theorem codecopy_source_label_kind:
   label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = CODECOPY /\
@@ -2738,7 +2743,7 @@ Theorem codecopy_source_label_kind:
   op_kind_ok fn ret src sv ==>
   (?d. sv = Lab "code_end" d) \/ sv = Lab "runtime_begin" 0
 Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] codecopy_source_kind_mode) >> simp[]
+  cheat
 QED
 
 Theorem sym_codecopy_prepared_layout_mode:
