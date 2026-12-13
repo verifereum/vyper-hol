@@ -26,7 +26,7 @@ def main() -> None:
     ancestors = """
   affineFoldingDefs algebraicOptDefs branchOptDefs cseDefs fmpPruneDefs
   functionInlinerDefs irSupply livenessDefs loadElimDefs mem2varDefs
-  rtaDefs removeUnusedDefs assertCombinerDefs
+  rtaDefs removeUnusedDefs assertCombinerDefs deadStoreElimCheckerDefs
 """
     if args.d1:
         ancestors += "  assignElimDefs phiTransform\n"

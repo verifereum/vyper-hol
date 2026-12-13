@@ -4,6 +4,13 @@ val opcode_pair = pairSyntax.mk_pair o
 val opcodes = listSyntax.mk_list
   (map opcode_pair (TypeBase.constructors_of opcode_ty), ``:string # opcode``);
 
+val memory_store_code = rhs (concl (SIMP_CONV (srw_ss())
+  [deadStoreElimDefsTheory.dse_function_space_def, deadStoreElimDefsTheory.dse_iterate_def,
+   dse_checked_analysis_def]
+  ``\func. dse_function_space
+      (dse_checked_analysis (\space func. MAP (\inst. inst.inst_id) (fn_insts func)))
+      AddrSp_Memory func``));
+
 val entries = [
   ("opcodes", opcodes),
   ("make_inst", ``\id op ops outs pin.
@@ -38,6 +45,7 @@ val entries = [
   ("load_pass", ``load_elim_function``),
   ("rta_pass", ``rta_transform_function_supply``),
   ("unused_pass", ``remove_unused_function``),
+  ("memory_store_pass", memory_store_code),
   ("cse_pass", ``cse_function``),
   ("branch_python_pass", ``branch_opt_function_supply``),
   ("branch_hol_pass", ``\supply func.

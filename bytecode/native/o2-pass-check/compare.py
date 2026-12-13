@@ -235,7 +235,11 @@ def _compare(path: Path, d1: bool) -> None:
             hol = _normalize(actual.rows, source, skip_nops=True)
             changed = initial != py
             owner = _owner(key, initial, py, hol)
-            served = key.pass_name in OWNERS or (d1 and key.pass_name in D1_ONLY)
+            served = (
+                key.pass_name in OWNERS
+                or (key.pass_name == "DeadStoreElimination" and key.position == "29")
+                or (d1 and key.pass_name in D1_ONLY)
+            )
             if not served:
                 result = "not-served"
             elif any(row.startswith("E\t") for row in actual.rows):

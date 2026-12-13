@@ -104,7 +104,7 @@ end = struct
       List.app block bbs
     end
 
-  fun runCut identity emit pass rows =
+  fun runCut identity emit pass position rows =
     let
       fun run (["X", entry] :: rest) =
             let
@@ -118,6 +118,8 @@ end = struct
               val (resultEntry, resultFuncs) =
                 if identity then (entryName, funcs)
                 else if pass = "FunctionInlinerPass" then read_ctx (inline_pass (make_ctx funcs entryName))
+                else if pass = "DeadStoreElimination" andalso position = "29" then
+                  (entryName, map memory_store_pass funcs)
                 else case funcs of
                        [func] => (entryName, [valOf (applyPass pass live func)
                                                handle Option => raise Fail "pass returned NONE"])
@@ -138,8 +140,8 @@ end = struct
     let
       fun emit fields = TextIO.output (output, String.concatWith "\t" fields ^ "\n")
       fun flush [] _ = ()
-        | flush (key as ["C", _, _, _, pass, _]) rows =
-            (emit key; runCut identity emit pass (rev rows))
+        | flush (key as ["C", _, _, position, pass, _]) rows =
+            (emit key; runCut identity emit pass position (rev rows))
         | flush _ _ = raise Fail "malformed cut"
       fun loop key rows =
         case TextIO.inputLine input of

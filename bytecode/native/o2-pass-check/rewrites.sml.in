@@ -1,4 +1,10 @@
   prove (
+    ``(s : effects) SUBSET {allowed} <=>
+      EVERY (\e. e IN s ==> e = allowed)
+        [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_FMP; Eff_IMMUTABLES;
+         Eff_RETURNDATA; Eff_LOG; Eff_BALANCE; Eff_EXTCODE]``,
+    rw[pred_setTheory.SUBSET_DEF] >> eq_tac >> rw[] >> Cases_on `x` >> gvs[]),
+  prove (
     ``(s : effects) = {} <=>
       EVERY (\e. e NOTIN s)
         [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_FMP; Eff_IMMUTABLES;
