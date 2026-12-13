@@ -7,7 +7,7 @@ Ancestors
   bodyFullForHandlers haltExitProj exprSimDefs
   vyperState vyperInterpreter list
 
-Theorem for_body_handle_with_exit_frame[local]:
+Theorem for_body_handle_with_exit_frame:
   eb.scopes <> [] /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmts cx stmts) (eb,s,G,tn)
