@@ -143,8 +143,8 @@ End
  * The OR/ISZERO ids and outputs come from the supply, as Python's
  * InstUpdater.add_before takes them from fn.get_next_variable().
  *
- * IMPORTANT: Process "second" logic BEFORE "first" NOP, so that a
- * 3-assert chain A→B→C correctly records merged_preds[B] before B is NOP'd.
+ * Process "second" logic before removing the first assert, so that a
+ * chain A→B→C records merged_preds[B] before removing B.
  * Otherwise pred_a would be lost when processing C.
  *)
 Definition ac_merge_inst_def:
@@ -171,12 +171,9 @@ Definition ac_merge_inst_def:
                  mk_inst iz_id ISZERO [Var or_v] [iz_v]],
                 SOME iz_v, s4))
       | NONE => (merged_preds, [], NONE, sup) in
-    (* Phase 2: if this is also a "first" assert — NOP it *)
+    (* Phase 2: omit an assert that is merged into a later assert. *)
     if EXISTS (\mc. mc.mc_first_id = inst.inst_id) candidates then
-      (merged_preds1,
-       pre_insts ++ [inst with <| inst_opcode := NOP; inst_operands := [];
-                                  inst_outputs := [] |>],
-       sup1)
+      (merged_preds1, pre_insts, sup1)
     (* Phase 3: if it was only a "second" — emit merged assert *)
     else case merged_op of
       SOME iz_v =>
