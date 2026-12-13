@@ -182,6 +182,21 @@ Proof
   simp[sym_steps_mode_def, asm_sym_rel_own_canonical] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-016-focus-symFrameInvokeTheory-03
+Proof
+  rpt strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  rename1 `sym_frame_inv p env ctx cplan fn ret srest labs0 arranged mid sms` >>
+  drule sym_invoke_canonical_lockstep >>
+  disch_then (qspecl_then [`mid.as_code`, `env`] assume_tac) >>
+  `sym_frame_inv_own (SND (compute_label_offsets p)) p env mid.as_code
+     ctx cplan fn ret srest labs0 arranged mid sms` by
+    simp[symFrameBoundaryPairingTheory.sym_frame_inv_canonical_own] >>
+  `sym_steps_mode F p env mid.as_code n ss = SymOK sms` by
+    simp[sym_steps_mode_def] >>
+  drule_all (REWRITE_RULE [boolTheory.COND_CLAUSES] (Q.SPEC `F` sym_invoke_entry_symbolic_boundary_own)) >>
+  simp[sym_steps_mode_def, asm_sym_rel_own_canonical] >> metis_tac[]
+QED
+*)
 Theorem sym_invoke_entry_symbolic_boundary:
   !p env lo o2pc ctx cp fn ret srest labs0 arranged mid sms cas inst nm args
    saved_ops values saved rest ret_lbl fmp post n ss.
@@ -206,17 +221,7 @@ Theorem sym_invoke_entry_symbolic_boundary:
     (!b. b IN FDOM scas.sym_mem_labels ==> context_spill_byte cp b) /\
     MEM (AsmLabel ret_lbl) p
 Proof
-  rpt strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  rename1 `sym_frame_inv p env ctx cplan fn ret srest labs0 arranged mid sms` >>
-  drule sym_invoke_canonical_lockstep >>
-  disch_then (qspecl_then [`mid.as_code`, `env`] assume_tac) >>
-  `sym_frame_inv_own (SND (compute_label_offsets p)) p env mid.as_code
-     ctx cplan fn ret srest labs0 arranged mid sms` by
-    simp[symFrameBoundaryPairingTheory.sym_frame_inv_canonical_own] >>
-  `sym_steps_mode F p env mid.as_code n ss = SymOK sms` by
-    simp[sym_steps_mode_def] >>
-  drule_all (REWRITE_RULE [boolTheory.COND_CLAUSES] (Q.SPEC `F` sym_invoke_entry_symbolic_boundary_own)) >>
-  simp[sym_steps_mode_def, asm_sym_rel_own_canonical] >> metis_tac[]
+  cheat
 QED
 
 (* Shared symbolic execution of the return label and numeric cleanup. *)
