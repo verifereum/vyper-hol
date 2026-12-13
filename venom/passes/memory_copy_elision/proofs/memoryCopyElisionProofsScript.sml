@@ -320,7 +320,7 @@ Proof
        (df_analyze Forward NONE (copy_fact_join ce_ctx.ce_dfg) copy_fact_transfer
           copy_fact_edge_transfer ce_ctx (SOME (lbl,SOME FEMPTY)) fn) lbl`
   >- (disch_then (fn th => rewrite_tac[th]) >>
-      simp[df_joined_val_def, LET_THM, copy_fact_join_fempty_l]) >>
+      simp[dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM, copy_fact_join_fempty_l]) >>
   irule (SIMP_RULE std_ss [LET_THM] fwd_df_at_entry_eq_joined) >>
   simp[] >>
   mp_tac (Q.SPECL [`ce_ctx`, `fn`] copy_fact_is_fixpoint) >>
@@ -1978,7 +1978,7 @@ Triviality cf_process_changed[local]:
           df_boundary NONE new lbl <> df_boundary NONE old lbl in
     changed lbl st (process lbl st) <=> process lbl st <> st
 Proof
-  rw[df_process_block_def, df_boundary_def, LET_THM] >>
+  rw[dfAnalyzeProofsTheory.df_process_block_accumulating, df_boundary_def, LET_THM] >>
   pairarg_tac >> simp[] >>
   IF_CASES_TAC >> simp[] >>
   simp[df_state_component_equality, fmap_eq_flookup, FLOOKUP_UPDATE] >>
@@ -2006,7 +2006,7 @@ Triviality cf_process_boundary_bilateral[local]:
                    k = SOME v ==> P v)
 Proof
   rpt gen_tac >> strip_tac >>
-  simp_tac std_ss [df_process_block_def, LET_THM] >>
+  simp_tac std_ss [dfAnalyzeProofsTheory.df_process_block_accumulating, LET_THM] >>
   pairarg_tac >> asm_rewrite_tac[] >>
   CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
   IF_CASES_TAC >> simp[FLOOKUP_UPDATE] >>
@@ -2042,38 +2042,14 @@ Proof
 QED
 
 (* Initial state satisfies cf_measure_inv *)
-Triviality cf_measure_inv_st0[local]:
-  !ctx fn.
-    fn_inst_wf fn ==>
-    cf_measure_inv ctx fn
-      (case OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) of
-         NONE => init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)
-       | SOME (lbl,v) =>
-           init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-           ds_boundary :=
-             (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary |+ (lbl, v))
-Proof
-  rpt strip_tac >>
-  qspecl_then [`ctx`, `fn`] mp_tac cf_measure_inv_initial >>
-  simp[] >> Cases_on `fn_entry_label fn` >> simp[]
-QED
-
 (* Initial state boundary entries satisfy any Q with Q NONE /\ Q (SOME FEMPTY) *)
 Triviality init_boundary_Q[local]:
-  !fn (Q : copy_fact_lattice -> bool).
-    Q NONE /\ Q (SOME FEMPTY) ==>
-    !k v. FLOOKUP
-      (case OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) of
-         NONE => init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)
-       | SOME (lbl,v) =>
-           init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-           ds_boundary :=
-             (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary |+ (lbl, v)).ds_boundary
-      k = SOME v ==> Q v
+  Q (NONE : copy_fact_lattice) ==>
+  FLOOKUP (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary k = SOME v ==>
+  Q v
 Proof
+  simp[init_df_state_def] >>
   rpt strip_tac >>
-  Cases_on `fn_entry_label fn` >> gvs[init_df_state_def, FLOOKUP_UPDATE] >>
-  gvs[AllCaseEqs()] >>
   imp_res_tac dfAnalyzeProofsTheory.foldl_fempty_val >> gvs[]
 QED
 
@@ -2099,11 +2075,11 @@ Triviality cf_boundary_invariant_general[local]:
           ==> Q v
 Proof
   rpt gen_tac >> strip_tac >>
-  simp[df_analyze_def, LET_THM, df_populate_inst_boundary] >>
-  qmatch_goalsub_abbrev_tac `SND (wl_iterate changed process deps wl0 st0')` >>
+  simp[dfAnalyzeProofsTheory.df_analyze_accumulating, LET_THM, df_populate_inst_boundary] >>
+  qmatch_goalsub_abbrev_tac `SND (wl_iterate changed process deps wl0 st0)` >>
   qspecl_then [
       `cf_measure ctx fn`, `cf_measure_bound ctx fn`, `changed`,
-      `process`, `deps`, `wl0`, `st0'`,
+      `process`, `deps`, `wl0`, `st0`,
       `\st:copy_fact_lattice df_state.
          cf_measure_inv ctx fn st /\
          !k v. FLOOKUP st.ds_boundary k = SOME v ==> Q v`,
@@ -2129,11 +2105,10 @@ Proof
     (rpt strip_tac >> simp[Abbr `process`]
      >- (irule cf_inv_preserved >> fs[Abbr `wl0`])
      >> irule cf_process_boundary_bilateral >> simp[] >> metis_tac[]) >>
-  `cf_measure_inv ctx fn st0'` by
-    simp[Abbr `st0'`, cf_measure_inv_st0] >>
-  `!k v. FLOOKUP st0'.ds_boundary k = SOME v ==> Q v` by
-    (qspecl_then [`fn`, `Q`] mp_tac init_boundary_Q >>
-     simp[Abbr `st0'`]) >>
+  `cf_measure_inv ctx fn st0` by
+    simp[Abbr `st0`, cf_measure_inv_initial] >>
+  `!k v. FLOOKUP st0.ds_boundary k = SOME v ==> Q v` by
+    (simp[Abbr `st0`] >> metis_tac[init_boundary_Q]) >>
   `!x. cf_measure_inv ctx fn x ==>
      cf_measure ctx fn x <= cf_measure_bound ctx fn` by
     metis_tac[cf_measure_bounded] >>

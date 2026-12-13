@@ -246,46 +246,23 @@ QED
 (* ===== Initial state ===== *)
 
 Theorem sccp_init_state_inv[local]:
-  !fn.
-    case OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn) of
-      NONE => sccp_state_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => sccp_state_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary
-             |+ (lbl,v))
+  sccp_state_inv fn
+    (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
+  simp[sccp_state_inv_def, init_df_state_def] >>
   rpt strip_tac >>
-  simp[sccp_state_inv_def, LET_THM, init_df_state_def] >>
-  Cases_on `fn_entry_label fn` >> simp[] >>
-  rpt gen_tac >> strip_tac >> (
-    TRY (qpat_x_assum `FLOOKUP (_ |+ _) _ = _`
-           (mp_tac o REWRITE_RULE [FLOOKUP_UPDATE]) >>
-         IF_CASES_TAC >> simp[] >> strip_tac >> gvs[sccp_bottom_def]) >>
-    (* All values in the FOLDL are sccp_bottom *)
-    RULE_ASSUM_TAC (REWRITE_RULE [GSYM sccp_bottom_def]) >>
-    imp_res_tac foldl_fempty_val >>
-    gvs[sccp_bottom_def])
+  RULE_ASSUM_TAC (REWRITE_RULE [GSYM sccp_bottom_def]) >>
+  imp_res_tac foldl_fempty_val >> gvs[sccp_bottom_def]
 QED
 
 (* measure_inv for initial state *)
 Theorem sccp_measure_inv_initial:
-  !fn.
-    wf_function fn ==>
-    case OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn) of
-      NONE => sccp_measure_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => sccp_measure_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary
-             |+ (lbl,v))
+  wf_function fn ==>
+  sccp_measure_inv fn
+    (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
-  rpt strip_tac >>
-  simp[sccp_measure_inv_def, init_df_state_def, LET_THM] >>
-  mp_tac (SPEC_ALL sccp_init_state_inv) >>
-  Cases_on `fn_entry_label fn` >> simp[init_df_state_def]
+  strip_tac >> simp[sccp_measure_inv_def, init_df_state_def, LET_THM] >>
+  mp_tac (SPEC_ALL sccp_init_state_inv) >> simp[init_df_state_def]
 QED
 
 (* ===== Measure bounded ===== *)
@@ -704,7 +681,7 @@ Theorem sccp_process_eq:
       if new_bnd = df_boundary sccp_bottom st lbl then st
       else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd)
 Proof
-  rw[df_process_block_def, df_joined_val_def] >>
+  rw[dfAnalyzeProofsTheory.df_process_block_accumulating, dfAnalyzeProofsTheory.df_joined_val_accumulating] >>
   simp_tac std_ss [LET_THM, direction_case_def] >>
   simp[sccp_joined_def, LET_THM] >>
   Cases_on `fn_entry_label fn` >> simp[sccp_edge_transfer_def]
@@ -1367,7 +1344,7 @@ Theorem sccp_measure_inv_at_fixpoint:
     sccp_measure_inv fn (sccp_df_analyze fn)
 Proof
   gen_tac >> strip_tac >>
-  simp[sccp_df_analyze_def, df_analyze_def, LET_THM] >>
+  simp[sccp_df_analyze_def, dfAnalyzeProofsTheory.df_analyze_accumulating, LET_THM] >>
   CONV_TAC (DEPTH_CONV (PairRules.PBETA_CONV)) >> simp[] >>
   qmatch_goalsub_abbrev_tac `df_populate_inst _ _ _ _ _ _ _ _ _ _ wl_result` >>
   (* Step 1: prove measure_inv, ds_inst = FEMPTY, and boundary FDOM for
@@ -1391,17 +1368,13 @@ Proof
     (* preservation: measure_inv, boundary grows *)
     >- (rpt gen_tac >> strip_tac >> rpt conj_tac
         >- (irule sccp_measure_inv_preserved >> simp[])
-        >> simp[df_process_block_def, LET_THM] >>
+        >> simp[dfAnalyzeProofsTheory.df_process_block_accumulating, LET_THM] >>
         pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[] >>
         fs[SUBSET_DEF, FDOM_FUPDATE])
     (* initial state: ds_inst = FEMPTY *)
-    >- (Cases_on `fn_entry_label fn` >> simp[init_df_state_def])
-    (* initial state: boundary FDOM *)
-    >- (Cases_on `fn_entry_label fn` >>
-        simp[init_df_state_boundary_fdom, FDOM_FUPDATE, SUBSET_DEF])
-    (* initial state: sccp_measure_inv *)
-    >> mp_tac (SPEC_ALL sccp_measure_inv_initial) >>
-    Cases_on `fn_entry_label fn` >> simp[]) >>
+    >- simp[init_df_state_def]
+    >- simp[init_df_state_boundary_fdom]
+    >> simp[sccp_measure_inv_initial]) >>
   (* Step 2: populate preserves measure_inv *)
   qabbrev_tac `result = df_populate_inst Forward sccp_bottom sccp_join
     sccp_transfer_inst sccp_edge_transfer fn
@@ -1476,7 +1449,7 @@ Resume sccp_measure_inv_at_fixpoint[state_inv]:
   `df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
      (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
      (cfg_analyze fn) wl_result l = sccp_joined fn wl_result l` by (
-    simp[dfAnalyzeDefsTheory.df_joined_val_def, sccp_joined_def, LET_THM,
+    simp[dfAnalyzeProofsTheory.df_joined_val_accumulating, sccp_joined_def, LET_THM,
          dfAnalyzeDefsTheory.direction_case_def] >>
     Cases_on `fn_entry_label fn` >> simp[sccp_edge_transfer_def]) >>
   fs[] >>

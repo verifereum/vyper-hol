@@ -146,6 +146,7 @@ Proof
       `sccp_measure fn`,
       `\lbl. MEM lbl (cfg_analyze fn).cfg_dfs_pre`] >>
     rpt conj_tac
+    >- simp[sccpConvergenceTheory.sccp_measure_inv_initial]
     >- ((* bounded *)
         rpt strip_tac >>
         `sccp_state_inv fn x` by fs[sccpConvergenceTheory.sccp_measure_inv_def] >>
@@ -153,9 +154,7 @@ Proof
     >- metis_tac[sccpConvergenceTheory.sccp_measure_inv_preserved]
     >- metis_tac[sccpConvergenceTheory.sccp_measure_monotone, MEM_APPEND]
     >- metis_tac[cfgHelpersTheory.cfg_dfs_pre_succs_closed]
-    >- simp[listTheory.EVERY_MEM]
-    >- (mp_tac (Q.SPEC `fn` sccpConvergenceTheory.sccp_measure_inv_initial) >>
-        Cases_on `fn_entry_label fn` >> simp[]))
+    >- simp[listTheory.EVERY_MEM])
   >>
   (* wl_deps_complete *)
   match_mp_tac (SIMP_RULE std_ss [LET_THM]
@@ -203,7 +202,7 @@ Proof
     (fn_entry_label fn)`, `fn`, `lbl`, `bb`] mp_tac) >>
   simp[sccp_refold, sccp_is_fixpoint] >>
   disch_then (fn th => REWRITE_TAC [th]) >>
-  simp[sccp_joined_def, LET_THM, df_joined_val_def, direction_case_def] >>
+  simp[sccp_joined_def, LET_THM, dfAnalyzeProofsTheory.df_joined_val_accumulating, direction_case_def] >>
   Cases_on `fn_entry_label fn` >> simp[sccp_edge_transfer_def]
 QED
 
