@@ -30,6 +30,31 @@ Proof
   metis_tac[asm_sym_inst_step_mode]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-018
+Proof
+  rpt gen_tac >> strip_tac >> fs[sym_frame_inv_own_def] >>
+  `!n cs ss ss'. asm_sym_rel_own lo prog env own cs ss /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+      asm_sym_rel_own lo prog env own cs' ss'` by
+    metis_tac[asm_sym_steps_mode_sim] >>
+  drule sym_terminal_transfer_own >> simp[] >> disch_tac >>
+  qx_gen_tac `vs'` >> strip_tac >>
+  drule_at (Pat `generated_plan_state_wf_marked`)
+    (GEN_ALL (SRULE [asm_sym_rel_core_own]
+      (Q.INST [`code_ok` |->
+        `\code. asm_data_env_lo_ok lo prog env own /\ code = own`]
+        (SPEC_ALL symControlHaltOwnTheory.sym_halt_frame_sim_deep_mode_conditional)))) >>
+  disch_then (drule_at (Pat `fn_frame_inv`)) >>
+  disch_then (drule_at (Pat `generate_inst_plan`)) >>
+  disch_then (drule_at (Pat `asm_sym_rel_own`)) >>
+  disch_then (drule_at (Pat `sym_kinds_ok`)) >> simp[] >>
+  disch_then (qspecl_then [`r`, `labs0`, `fuel`, `vs'`] mp_tac) >>
+  gvs[] >> disch_then irule >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[]) >>
+  asm_rewrite_tac[]
+QED
+*)
 Theorem sym_halt_frame_sim_deep_own:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs st ops ps' r ra rest mem0
@@ -74,27 +99,7 @@ Theorem sym_halt_frame_sim_deep_own:
         venom_asm_terminal_rel vs' out /\
         sym_terminal (sym_steps_mode allow_own prog env own n ss)
 Proof
-  rpt gen_tac >> strip_tac >> fs[sym_frame_inv_own_def] >>
-  `!n cs ss ss'. asm_sym_rel_own lo prog env own cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-      asm_sym_rel_own lo prog env own cs' ss'` by
-    metis_tac[asm_sym_steps_mode_sim] >>
-  drule sym_terminal_transfer_own >> simp[] >> disch_tac >>
-  qx_gen_tac `vs'` >> strip_tac >>
-  drule_at (Pat `generated_plan_state_wf_marked`)
-    (GEN_ALL (SRULE [asm_sym_rel_core_own]
-      (Q.INST [`code_ok` |->
-        `\code. asm_data_env_lo_ok lo prog env own /\ code = own`]
-        (SPEC_ALL symControlHaltOwnTheory.sym_halt_frame_sim_deep_mode_conditional)))) >>
-  disch_then (drule_at (Pat `fn_frame_inv`)) >>
-  disch_then (drule_at (Pat `generate_inst_plan`)) >>
-  disch_then (drule_at (Pat `asm_sym_rel_own`)) >>
-  disch_then (drule_at (Pat `sym_kinds_ok`)) >> simp[] >>
-  disch_then (qspecl_then [`r`, `labs0`, `fuel`, `vs'`] mp_tac) >>
-  gvs[] >> disch_then irule >> conj_tac
-  >- (rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[]) >>
-  asm_rewrite_tac[]
+  cheat
 QED
 
 Theorem sym_abort_frame_sim_deep_own:

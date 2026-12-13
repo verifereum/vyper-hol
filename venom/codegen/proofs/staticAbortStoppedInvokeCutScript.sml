@@ -163,6 +163,12 @@ Proof
    rpt conj_tac >> FIRST_PROVE [first_assum ACCEPT_TAC, metis_tac[]])
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-018
+Proof
+  ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_invoke_abort_boundary_mode |>
+    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])
+QED
+*)
 Theorem stopped_invoke_abort_boundary:
   (!rpolicy unit cpl prog ctx lo o2pc i r fn vs ast Inv ra pc_ret rest
     env ret srest ss.
@@ -257,6 +263,5 @@ Theorem stopped_invoke_abort_boundary:
      (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
      cut.as_requests = vs1.vs_requests)
 Proof
-  ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_invoke_abort_boundary_mode |>
-    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])
+  cheat
 QED

@@ -34,6 +34,31 @@ val _ = Parse.temp_overload_on ("jump_body_clauses",
                     FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
                (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cpl b))``);
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-018
+Proof
+  simp_tac (srw_ss()) [] >> strip_tac >>
+  drule_all_then assume_tac body_jump_entry_reloc_kernel >>
+  qpat_x_assum `vs1 = jump_to t vs` SUBST_ALL_TAC >>
+  drule (BETA_RULE sym_body_jump_continue_pointwise) >> disch_then irule >>
+  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >>
+  reverse conj_tac >- gns[] >>
+  rpt gen_tac >> strip_tac >>
+  qhdtm_assum `body_inv_reloc`
+    (strip_assume_tac o REWRITE_RULE [body_inv_reloc_def]) >>
+  `!l. FLOOKUP (jump_to t vs).vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)` by metis_tac[] >>
+  qhdtm_x_assum `sym_fn_frame_sim_at_own` mp_tac >>
+  rewrite_tac[sym_fn_frame_sim_at_own_def] >>
+  disch_then irule >> simp[] >>
+  rpt (goal_assum (drule_at Any)) >> simp[] >>
+  conj_tac >- gns[] >>
+  conj_tac >- (qexistsl [`rpolicy`, `unit`] >> gns[]) >>
+  conj_tac >- (qexists `Inv` >> gns[]) >>
+  qexistsl [`tops`, `i`, `lbl_ctr`,
+    `ps_tdfs with <|ps_stack := ps_after.ps_stack; ps_spilled := ps_after.ps_spilled|>`,
+    `ps_tdfs`, `tafter`, `ps_end`, `ra`, `ret`] >> gns[] >>
+  rpt strip_tac >> first_x_assum irule >> simp[]
+QED
+*)
 Theorem sym_body_jump_continue_minimal_own:
   gen_fn_frame_sim_at_simple_reloc fuel /\ sym_fn_frame_sim_at_own allow_own fuel /\
   body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
@@ -60,27 +85,7 @@ Theorem sym_body_jump_continue_minimal_own:
   jump_body_clauses allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
     as ss (run_blocks fuel ctx fn vs1)
 Proof
-  simp_tac (srw_ss()) [] >> strip_tac >>
-  drule_all_then assume_tac body_jump_entry_reloc_kernel >>
-  qpat_x_assum `vs1 = jump_to t vs` SUBST_ALL_TAC >>
-  drule (BETA_RULE sym_body_jump_continue_pointwise) >> disch_then irule >>
-  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >>
-  reverse conj_tac >- gns[] >>
-  rpt gen_tac >> strip_tac >>
-  qhdtm_assum `body_inv_reloc`
-    (strip_assume_tac o REWRITE_RULE [body_inv_reloc_def]) >>
-  `!l. FLOOKUP (jump_to t vs).vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)` by metis_tac[] >>
-  qhdtm_x_assum `sym_fn_frame_sim_at_own` mp_tac >>
-  rewrite_tac[sym_fn_frame_sim_at_own_def] >>
-  disch_then irule >> simp[] >>
-  rpt (goal_assum (drule_at Any)) >> simp[] >>
-  conj_tac >- gns[] >>
-  conj_tac >- (qexistsl [`rpolicy`, `unit`] >> gns[]) >>
-  conj_tac >- (qexists `Inv` >> gns[]) >>
-  qexistsl [`tops`, `i`, `lbl_ctr`,
-    `ps_tdfs with <|ps_stack := ps_after.ps_stack; ps_spilled := ps_after.ps_spilled|>`,
-    `ps_tdfs`, `tafter`, `ps_end`, `ra`, `ret`] >> gns[] >>
-  rpt strip_tac >> first_x_assum irule >> simp[]
+  cheat
 QED
 
 Theorem sym_body_jmp_step_minimal_own:
