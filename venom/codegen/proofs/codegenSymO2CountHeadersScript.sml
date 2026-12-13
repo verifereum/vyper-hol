@@ -2,7 +2,7 @@ Theory codegenSymO2CountHeaders
 Ancestors
   codegenSymO2Rel codegenSymOwnRel codegenSymRel o2UnitShapeDefs unitShapeDefs
   venomState venomWf venomInst stackPlanTypes stackPlanGen list words arithmetic
-  dfgDefs asmSymSem finite_map
+  dfgDefs dfgAnalysisProps allocaRemapSSA asmSymSem finite_map
 
 (* TEMPORARILY CHEATED - scratch O2 shape count, round-004
 Proof
