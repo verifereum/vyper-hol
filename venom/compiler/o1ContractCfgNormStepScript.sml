@@ -14,7 +14,7 @@ Ancestors
   o1PassContract cfgNormSupplyProofs cfgNormSupplySim cfgNormDefs
   venomPassDispatcher venomWf venomInst unitShapeDefs fmpStepCallEnvironment
   cfgTransform dretDesugarDefs venomFnScheduleRunner fmpStepBridge
-  venomWfProps
+  venomWfProps o2UnitShapeDefs simplifyCfgWfssa
 
 Theorem insert_split_supply_opaque_use_ok:
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
@@ -217,13 +217,24 @@ Proof
   gvs[build_split_block_supply_def]
 QED
 
+Theorem supply_phi_inst_shape[local]:
+  inst.inst_opcode = PHI ==>
+  (inst_shape_ok_at shape inst <=>
+    2 <= LENGTH (phi_pairs inst.inst_operands) /\
+    ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)))
+Proof
+  Cases_on `shape` >>
+  simp[inst_shape_ok_at_def, inst_shape_ok_def, is_read0_opcode_def,
+       o2_label_positions_ok_def, label_positions_ok_def]
+QED
+
 (* The new label must not already label an incoming edge of a PHI, or the
    renamed PHI would list it twice. *)
-Theorem supply_update_phis_inst_shape:
-  EVERY inst_shape_ok bb.bb_instructions /\
+Theorem supply_update_phis_inst_shape_at:
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   EVERY (\i. i.inst_opcode = PHI ==> ~MEM (Label new) i.inst_operands)
     bb.bb_instructions ==>
-  EVERY inst_shape_ok
+  EVERY (inst_shape_ok_at shape)
     (update_phis_for_split old new repls bb).bb_instructions
 Proof
   rewrite_tac[update_phis_for_split_def] >>
@@ -231,7 +242,7 @@ Proof
   pure_rewrite_tac[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
   rpt strip_tac >>
   rename1 `MEM inst _` >>
-  `inst_shape_ok inst` by metis_tac[] >>
+  `inst_shape_ok_at shape inst` by metis_tac[] >>
   Cases_on `inst.inst_opcode = PHI` >> simp[] >>
   `~MEM (Label new) inst.inst_operands` by metis_tac[] >>
   qpat_x_assum `!e. _` kall_tac >>
@@ -239,10 +250,63 @@ Proof
   `ALL_DISTINCT
      (MAP FST (phi_pairs (update_phi_ops old new repls inst.inst_operands)))` by
     (irule supply_phi_pairs_update_distinct >>
-     gvs[inst_shape_ok_def, listTheory.MEM_MAP, pairTheory.EXISTS_PROD] >>
+     gvs[supply_phi_inst_shape, listTheory.MEM_MAP, pairTheory.EXISTS_PROD] >>
      metis_tac[cfgNormBaseTheory.phi_pairs_mem_label]) >>
-  gvs[inst_shape_ok_def, supply_phi_pairs_update, label_positions_ok_def,
-      is_read0_opcode_def]
+  gvs[supply_phi_inst_shape, supply_phi_pairs_update]
+QED
+
+Theorem supply_update_phis_inst_shape:
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. i.inst_opcode = PHI ==> ~MEM (Label new) i.inst_operands)
+    bb.bb_instructions ==>
+  EVERY inst_shape_ok
+    (update_phis_for_split old new repls bb).bb_instructions
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] supply_update_phis_inst_shape_at))
+QED
+
+Theorem supply_non_djmp_terminator_shape[local]:
+  is_terminator inst.inst_opcode /\ inst.inst_opcode <> DJMP ==>
+  (inst_shape_ok_at shape inst <=> label_positions_ok inst)
+Proof
+  Cases_on `shape` >> Cases_on `inst.inst_opcode` >>
+  simp[is_terminator_def, inst_shape_ok_at_def, inst_shape_ok_def,
+       is_read0_opcode_def, o2_label_positions_ok_def]
+QED
+
+Theorem supply_subst_terminator_shape[local]:
+  inst_wf inst /\ inst_shape_ok_at shape inst /\
+  is_terminator inst.inst_opcode /\ ~MEM new (inst_ir_labels inst) ==>
+  inst_shape_ok_at shape (subst_label_inst old new inst)
+Proof
+  strip_tac >> Cases_on `inst.inst_opcode = DJMP`
+  >- (Cases_on `shape` >> gvs[inst_shape_ok_at_def, inst_shape_ok_def] >>
+      Cases_on `inst.inst_operands` >>
+      gvs[o2_label_positions_ok_def, subst_label_inst_def] >>
+      fs[supply_subst_label_op_nonlabel, listTheory.EVERY_MAP,
+         combinTheory.o_DEF, listTheory.EVERY_MEM,
+         simplifyCfgWfssaTheory.subst_label_op_is_label]) >>
+  `(subst_label_inst old new inst).inst_opcode = inst.inst_opcode` by
+    simp[subst_label_inst_def] >>
+  gvs[supply_non_djmp_terminator_shape] >>
+  irule supply_subst_label_preserves_label_positions >> simp[]
+QED
+
+Theorem supply_subst_terminator_inst_shape_at:
+  EVERY inst_wf bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
+  ~MEM new (block_ir_labels bb) ==>
+  EVERY (inst_shape_ok_at shape) (subst_label_terminator old new bb).bb_instructions
+Proof
+  rewrite_tac[cfgTransformTheory.subst_label_terminator_def] >>
+  simp_tac (srw_ss()) [] >>
+  pure_rewrite_tac[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
+  rpt strip_tac >> rename1 `MEM inst _` >>
+  Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+  irule supply_subst_terminator_shape >>
+  gvs[irSupplyTheory.block_ir_labels_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  metis_tac[]
 QED
 
 Theorem supply_subst_terminator_inst_shape:
@@ -251,45 +315,37 @@ Theorem supply_subst_terminator_inst_shape:
   ~MEM new (block_ir_labels bb) ==>
   EVERY inst_shape_ok (subst_label_terminator old new bb).bb_instructions
 Proof
-  rpt strip_tac >>
-  `EVERY label_positions_ok
-     (subst_label_terminator old new bb).bb_instructions` by
-    (irule supply_subst_terminator_label_positions >>
-     gvs[listTheory.EVERY_MEM, inst_shape_ok_def]) >>
-  pop_assum mp_tac >>
-  rewrite_tac[cfgTransformTheory.subst_label_terminator_def] >>
-  simp_tac (srw_ss()) [] >>
-  pure_rewrite_tac[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
-  rpt strip_tac >>
-  rename1 `MEM inst _` >>
-  `inst_shape_ok inst` by metis_tac[listTheory.EVERY_MEM] >>
-  Cases_on `is_terminator inst.inst_opcode`
-  >- (`label_positions_ok (cfgTransform$subst_label_inst old new inst)` by
-        (first_x_assum (qspec_then `inst` mp_tac) >> simp[]) >>
-      `~is_read0_opcode inst.inst_opcode /\ inst.inst_opcode <> PHI` by
-        (Cases_on `inst.inst_opcode` >>
-         gvs[is_terminator_def, is_read0_opcode_def]) >>
-      gvs[inst_shape_ok_def, cfgTransformTheory.subst_label_inst_def]) >>
-  simp[]
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] supply_subst_terminator_inst_shape_at))
 QED
 
-Theorem supply_split_inst_shape:
+Theorem supply_split_inst_shape_at:
   build_split_block_supply s pred target = (split,repls,s') ==>
-  EVERY inst_shape_ok split.bb_instructions
+  EVERY (inst_shape_ok_at shape) split.bb_instructions
 Proof
   strip_tac >> drule supply_split_opcodes >>
   drule supply_split_label_positions >>
   simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
   rename1 `MEM inst split.bb_instructions` >>
   `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = JMP` by metis_tac[] >>
-  gvs[inst_shape_ok_def, is_read0_opcode_def]
+  Cases_on `shape` >>
+  gvs[inst_shape_ok_at_def, inst_shape_ok_def, is_read0_opcode_def,
+      o2_label_positions_ok_def]
 QED
 
-Theorem supply_block_image_inst_shape:
+Theorem supply_split_inst_shape:
+  build_split_block_supply s pred target = (split,repls,s') ==>
+  EVERY inst_shape_ok split.bb_instructions
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] supply_split_inst_shape_at))
+QED
+
+Theorem supply_block_image_inst_shape_at:
   EVERY inst_wf bb.bb_instructions /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   ~MEM split.bb_label (block_ir_labels bb) ==>
-  EVERY inst_shape_ok
+  EVERY (inst_shape_ok_at shape)
     (supply_block_image pred target split repls bb).bb_instructions
 Proof
   strip_tac >>
@@ -310,15 +366,27 @@ Proof
      metis_tac[]) >>
   simp[supply_block_image_def] >>
   rpt IF_CASES_TAC >>
-  metis_tac[supply_update_phis_inst_shape, supply_subst_terminator_inst_shape]
+  metis_tac[supply_update_phis_inst_shape_at,
+            supply_subst_terminator_inst_shape_at]
 QED
 
-Theorem insert_split_supply_inst_shape:
+Theorem supply_block_image_inst_shape:
+  EVERY inst_wf bb.bb_instructions /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  ~MEM split.bb_label (block_ir_labels bb) ==>
+  EVERY inst_shape_ok
+    (supply_block_image pred target split repls bb).bb_instructions
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] supply_block_image_inst_shape_at))
+QED
+
+Theorem insert_split_supply_inst_shape_at:
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  fn_inst_wf fn /\ EVERY inst_shape_ok (fn_insts fn) /\
+  fn_inst_wf fn /\ EVERY (inst_shape_ok_at shape) (fn_insts fn) /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
   insert_split_supply s fn pred target = (fn',s') ==>
-  EVERY inst_shape_ok (fn_insts fn')
+  EVERY (inst_shape_ok_at shape) (fn_insts fn')
 Proof
   strip_tac >>
   Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
@@ -335,15 +403,26 @@ Proof
   fs[listTheory.EVERY_MEM] >> rpt strip_tac >>
   rename1 `MEM inst bb.bb_instructions` >>
   drule_all insert_split_supply_block_cases >> strip_tac
-  >- (gvs[] >> metis_tac[supply_split_inst_shape, listTheory.EVERY_MEM]) >>
+  >- (gvs[] >> metis_tac[supply_split_inst_shape_at, listTheory.EVERY_MEM]) >>
   gvs[] >>
-  `EVERY inst_shape_ok
+  `EVERY (inst_shape_ok_at shape)
      (supply_block_image pred target split repls bb').bb_instructions` by
-    (irule supply_block_image_inst_shape >>
+    (irule supply_block_image_inst_shape_at >>
      gvs[venomWfTheory.fn_inst_wf_def, listTheory.EVERY_MEM,
          irSupplyTheory.fn_ir_labels_def, listTheory.MEM_FLAT,
          listTheory.MEM_MAP] >> metis_tac[]) >>
   metis_tac[listTheory.EVERY_MEM]
+QED
+
+Theorem insert_split_supply_inst_shape:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  fn_inst_wf fn /\ EVERY inst_shape_ok (fn_insts fn) /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  EVERY inst_shape_ok (fn_insts fn')
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_inst_shape_at))
 QED
 
 Theorem supply_formal_label_not_reserved:
@@ -757,10 +836,19 @@ QED
 
 Finalise insert_split_supply_retpc_unique
 
+Theorem supply_fn_shape_components[local]:
+  fn_shape_ok_at shape fn <=>
+    fn_entry_label fn = SOME fn.fn_name /\ opaque_use_ok fn /\
+    retpc_shape_ok fn /\ EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks /\
+    EVERY (inst_shape_ok_at shape) (fn_insts fn)
+Proof
+  Cases_on `shape` >> simp[fn_shape_ok_at_def, fn_shape_ok_def]
+QED
+
 (* A split block copies PHI values of its edge by ASSIGN and jumps on, so a
    copy of a return-PC variable is one too and keeps a single definition. *)
-Theorem insert_split_supply_reachable_return:
-  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
+Theorem insert_split_supply_reachable_return_at:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s') /\
@@ -781,10 +869,14 @@ Proof
   `MEM i (fn_insts fn)` by
     (rewrite_tac[fn_insts_def] >> irule MEM_fn_insts_blocks >>
      qexists `bb` >> simp[]) >>
-  `label_positions_ok i` by
-    (gvs[fn_shape_ok_def, listTheory.EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
   `MEM i.inst_opcode [RET; RETFMP; DRET]` by
     metis_tac[supply_inst_image_metadata, reachable_inst_fields] >>
+  `inst_shape_ok_at shape i` by
+    (gvs[supply_fn_shape_components, listTheory.EVERY_MEM] >>
+     metis_tac[]) >>
+  `label_positions_ok i` by
+    (qpat_x_assum `inst_shape_ok_at shape i` mp_tac >>
+     gvs[supply_non_djmp_terminator_shape, is_terminator_def]) >>
   `j = i` by
     (qpat_x_assum `supply_inst_image _ _ _ _ _ _` mp_tac >>
      simp[supply_inst_image_def] >> strip_tac >> gvs[] >>
@@ -795,8 +887,23 @@ Proof
   gvs[reachable_inst_fields]
 QED
 
-Theorem insert_split_supply_retpc_returns:
+Theorem insert_split_supply_reachable_return:
   wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
+  build_split_block_supply s pred target = (split,repls,s') /\
+  insert_split_supply s fn pred target = (fn',s') /\
+  MEM inst (fn_insts (reachable_fn fn')) /\
+  MEM inst.inst_opcode [RET; RETFMP; DRET] ==>
+  ?i. MEM i (fn_insts (reachable_fn fn)) /\
+      i.inst_opcode = inst.inst_opcode /\ i.inst_operands = inst.inst_operands
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_reachable_return_at))
+QED
+
+Theorem insert_split_supply_retpc_returns_at[local]:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   insert_split_supply s fn pred target = (fn',s') ==>
@@ -810,10 +917,10 @@ Proof
   `s1 = s'` by gvs[insert_split_supply_def] >> gvs[] >>
   rpt gen_tac >> disch_tac >>
   `MEM inst (fn_insts (reachable_fn fn')) /\ MEM inst.inst_opcode [RET; RETFMP; DRET]` by gvs[] >>
-  drule_all insert_split_supply_reachable_return >> strip_tac >>
+  drule_all insert_split_supply_reachable_return_at >> strip_tac >>
   `?front x. i.inst_operands = front ++ [Var x] /\ retpc_var (reachable_fn fn) x` by
-    (qpat_x_assum `fn_shape_ok fn` mp_tac >>
-     simp[fn_shape_ok_def, retpc_shape_ok_def] >> metis_tac[]) >>
+    (qpat_x_assum `fn_shape_ok_at shape fn` mp_tac >>
+     simp[supply_fn_shape_components, retpc_shape_ok_def] >> metis_tac[]) >>
   qexistsl [`front`, `x`] >> simp[] >>
   `MEM x (irSupply$fn_ir_vars fn)` by
     (irule supply_inst_operand_ir_var >>
@@ -823,8 +930,21 @@ Proof
   drule_all insert_split_supply_reachable_retpc_old_var >> gvs[]
 QED
 
-Theorem insert_split_supply_retpc_phis:
+Theorem insert_split_supply_retpc_returns:
   wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  !inst. MEM inst (fn_insts (reachable_fn fn')) /\
+    MEM inst.inst_opcode [RET; RETFMP; DRET] ==>
+    ?front x. inst.inst_operands = front ++ [Var x] /\ retpc_var (reachable_fn fn') x
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_retpc_returns_at))
+QED
+
+Theorem insert_split_supply_retpc_phis_at[local]:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   insert_split_supply s fn pred target = (fn',s') ==>
@@ -854,8 +974,44 @@ Proof
     (qspec_then `x` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
   qpat_x_assum `!w. _ ==> ?v. _ /\ (retpc_var _ w <=> _)`
     (qspec_then `y` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
-  qpat_x_assum `fn_shape_ok fn` mp_tac >>
-  simp[fn_shape_ok_def, retpc_shape_ok_def] >> metis_tac[]
+  qpat_x_assum `fn_shape_ok_at shape fn` mp_tac >>
+  simp[supply_fn_shape_components, retpc_shape_ok_def] >> metis_tac[]
+QED
+
+Theorem insert_split_supply_retpc_phis:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  !inst x y. MEM inst (fn_insts (reachable_fn fn')) /\ inst.inst_opcode = PHI /\
+    MEM (Var x) inst.inst_operands /\ MEM (Var y) inst.inst_operands /\
+    retpc_var (reachable_fn fn') x ==> retpc_var (reachable_fn fn') y
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_retpc_phis_at))
+QED
+
+Theorem insert_split_supply_retpc_shape_ok_at[local]:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  retpc_shape_ok fn'
+Proof
+  strip_tac >>
+  `retpc_shape_ok fn` by gvs[supply_fn_shape_components] >>
+
+  Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
+  rename1 `build_split_block_supply s pred target = (split,repls,s1)` >>
+  `s1 = s'` by gvs[insert_split_supply_def] >> gvs[] >>
+  rewrite_tac[retpc_shape_ok_def] >> conj_tac
+  >- (rpt gen_tac >> disch_tac >> irule insert_split_supply_retpc_returns_at >>
+      simp[] >> metis_tac[]) >>
+  conj_tac
+  >- (rpt strip_tac >> irule insert_split_supply_retpc_phis_at >> simp[] >> metis_tac[]) >>
+  conj_tac >> rpt strip_tac
+  >- (irule insert_split_supply_retpc_definitions >> simp[] >> metis_tac[]) >>
+  irule insert_split_supply_retpc_unique >> simp[] >> metis_tac[]
 QED
 
 Theorem insert_split_supply_retpc_shape_ok:
@@ -865,20 +1021,26 @@ Theorem insert_split_supply_retpc_shape_ok:
   insert_split_supply s fn pred target = (fn',s') ==>
   retpc_shape_ok fn'
 Proof
-  strip_tac >>
-  `retpc_shape_ok fn` by gvs[fn_shape_ok_def] >>
+  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_retpc_shape_ok_at))
+QED
 
-  Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
-  rename1 `build_split_block_supply s pred target = (split,repls,s1)` >>
-  `s1 = s'` by gvs[insert_split_supply_def] >> gvs[] >>
-  rewrite_tac[retpc_shape_ok_def] >> conj_tac
-  >- (rpt gen_tac >> disch_tac >> irule insert_split_supply_retpc_returns >>
-      simp[] >> metis_tac[]) >>
-  conj_tac
-  >- (rpt strip_tac >> irule insert_split_supply_retpc_phis >> simp[] >> metis_tac[]) >>
-  conj_tac >> rpt strip_tac
-  >- (irule insert_split_supply_retpc_definitions >> simp[] >> metis_tac[]) >>
-  irule insert_split_supply_retpc_unique >> simp[] >> metis_tac[]
+Theorem insert_split_supply_fn_shape_ok_at:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  fn_shape_ok_at shape fn'
+Proof
+  strip_tac >>
+  `retpc_shape_ok fn'` by metis_tac[insert_split_supply_retpc_shape_ok_at] >>
+  `fn'.fn_name = fn.fn_name` by metis_tac[insert_split_supply_name] >>
+  `fn.fn_blocks <> []` by gvs[wf_function_def, fn_has_entry_def] >>
+  `fn_entry_label fn' = fn_entry_label fn` by metis_tac[insert_split_supply_entry] >>
+  gvs[supply_fn_shape_components] >> rpt conj_tac
+  >- metis_tac[insert_split_supply_opaque_use_ok]
+  >- metis_tac[insert_split_supply_no_reserved]
+  >> metis_tac[insert_split_supply_inst_shape_at]
 QED
 
 Theorem insert_split_supply_fn_shape_ok:
@@ -888,17 +1050,8 @@ Theorem insert_split_supply_fn_shape_ok:
   insert_split_supply s fn pred target = (fn',s') ==>
   fn_shape_ok fn'
 Proof
-  strip_tac >>
-  `retpc_shape_ok fn'` by metis_tac[insert_split_supply_retpc_shape_ok] >>
-  `EVERY label_positions_ok (fn_insts fn)` by
-    (gvs[fn_shape_ok_def, inst_shape_ok_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
-  `fn'.fn_name = fn.fn_name` by metis_tac[insert_split_supply_name] >>
-  `fn.fn_blocks <> []` by gvs[wf_function_def, fn_has_entry_def] >>
-  `fn_entry_label fn' = fn_entry_label fn` by metis_tac[insert_split_supply_entry] >>
-  gvs[fn_shape_ok_def] >> rpt conj_tac
-  >- metis_tac[insert_split_supply_opaque_use_ok]
-  >- metis_tac[insert_split_supply_no_reserved]
-  >> metis_tac[insert_split_supply_inst_shape]
+  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_fn_shape_ok_at))
 QED
 
 Theorem insert_split_supply_o1_fn_shape:
