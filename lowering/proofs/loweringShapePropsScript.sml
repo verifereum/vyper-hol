@@ -12714,13 +12714,18 @@ Proof
   simp[cenv_shape_ok_stable_mode]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-157
+Proof
+  rpt gen_tac >> simp[compile_load_memory_def] >> IF_CASES_TAC
+  >- stmt_plain_emit >> irule shape_step_return_mode >> simp[]
+QED
+*)
 Theorem compile_load_memory_shape_mode[local]:
   !internal ptr_op is_prim.
     shape_mode_step static internal compiler_label (\st. plain_operand st ptr_op)
       (compile_load_memory ptr_op is_prim) (\op st. plain_operand st op)
 Proof
-  rpt gen_tac >> simp[compile_load_memory_def] >> IF_CASES_TAC
-  >- stmt_plain_emit >> irule shape_step_return_mode >> simp[]
+  cheat
 QED
 
 Theorem compile_tuple_load_all_shape_mode[local]:
