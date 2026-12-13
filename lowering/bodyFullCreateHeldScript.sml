@@ -3761,7 +3761,6 @@ Proof
   PURE_REWRITE_TAC[GSYM arithmeticTheory.NOT_LESS] >> first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_encoded_rows_window[saved_row]:
   markerLib.RESUME_TAC >>
   map_every qx_gen_tac [`ci`,`cursor_var`] >>
@@ -3822,6 +3821,15 @@ Resume create_encoded_rows_window[saved_row]:
   `compile_abi_encode_value_rows ce (Var payload_var) cursor h [(saved,ty)] su = ((),en)` by
     (qpat_assum `EL i rows = (saved,ty)` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      first_assum ACCEPT_TAC) >>
+  qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ u _ _`
+    (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE
+      [bodyFullExtCallDirectStateTheory.abi_encode_saved_state_def]) >>
+  `immutable_base_zero ce s /\ immutable_base_zero ce u` by
+    (conj_tac
+     >- (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s`
+           (drule_then (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero))) >>
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee u /\ _`
+       (drule_then (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero o cj 1))) >>
   mp_tac (Q.INST [`dst` |-> `payload_var`, `d` |-> `disp`, `dst_offset` |-> `LENGTH prefix`,
     `loc` |-> `st.cs_next_id`, `cursor_inst` |-> `ci`]
     bodyFullExtCallDirectRowTheory.abi_encode_saved_row_open_pure) >>
@@ -3829,12 +3837,13 @@ Resume create_encoded_rows_window[saved_row]:
   >- (rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
       >~ [`?K. valid_horizon cx st0 K ee.storage_trace`]
       >- (qexists `H` >> first_assum ACCEPT_TAC) >>
-      simp[Abbr `ty`, Abbr `at`, Abbr `av`, Abbr `off`]) >>
-  disch_then ACCEPT_TAC
-QED
-*)
-Resume create_encoded_rows_window[saved_row]:
-  cheat
+      simp[Abbr `ty`, Abbr `at`, Abbr `av`, Abbr `off`] >>
+      mp_tac (Q.INST [`ty` |-> `lowered_value_type ce (EL i args)`]
+        bodyFullExtCallDirectRowTheory.abi_encode_saved_row_ctor_frame) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      simp[]) >>
+  disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
+  qexistsl [`z`,`Gz`,`tz`] >> asm_rewrite_tac[]
 QED
 
 Finalise create_encoded_rows_window
