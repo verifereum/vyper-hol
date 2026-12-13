@@ -163,6 +163,9 @@ Theorem extcall_slot_nonmemory_unwrap_pure[local]:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) ==>
   ?z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
+     (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     gas_origin_ptr_path
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
@@ -201,13 +204,13 @@ Proof
       simp[exprSimUnwrapTheory.vv_post_calldata]) >>
   Cases_on `p.ptr_location = LocCode`
   >- (Cases_on `ce.ce_is_ctor`
-      >- (irule extcall_saved_ctor_copy_replay_pure >> simp[] >>
+      >- (irule extcall_saved_ctor_copy_replay_pure_lo_frame >> simp[] >>
           qexistsl [`p`,`si`,`sm`] >> fs[]) >>
-      irule extcall_saved_runtime_copy_replay_pure >> simp[] >>
+      irule extcall_saved_runtime_copy_replay_pure_lo_frame >> simp[] >>
       qexistsl [`p`,`si`,`sm`] >> simp[]) >>
   `p.ptr_location = LocStorage \/ p.ptr_location = LocTransient` by
     (Cases_on `p.ptr_location` >> fs[]) >>
-  irule extcall_saved_slot_copy_replay_pure >> simp[] >>
+  irule extcall_saved_slot_copy_replay_pure_lo_frame >> simp[] >>
   qexistsl [`p`,`si`,`sm`] >> simp[]
 QED
 
@@ -301,7 +304,7 @@ QED
 
 (* The unwrap returns a store input at a single physical endpoint.  The
    retained interval [si,sm) is used only for a non-memory saved value. *)
-Theorem extcall_slot_unwrap_pure:
+Theorem extcall_slot_unwrap_pure_lo_frame:
   ty = lowered_value_type ce e /\
   ((?tag op0. saved = StackValue tag op0) \/
    (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory) \/
@@ -338,6 +341,9 @@ Theorem extcall_slot_unwrap_pure:
   alloca_history fn t /\ ~t.vs_halted /\ t.vs_current_bb = su.cs_current_bb /\
   t.vs_inst_idx = LENGTH su.cs_current_insts ==>
   ?z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
+     (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     gas_origin_ptr_path
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
@@ -386,6 +392,9 @@ Proof
   simp[] >> qexistsl [`p`,`raw`,`si`,`sm`] >>
   fs[contextTheory.vv_operand_def, contextTheory.vv_location_def]
 QED
+
+Theorem extcall_slot_unwrap_pure =
+  pureFrameLib.drop_frame extcall_slot_unwrap_pure_lo_frame
 
 Theorem extcall_slot_unwrap =
   pureFrameLib.drop_frame extcall_slot_unwrap_pure
