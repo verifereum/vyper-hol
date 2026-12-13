@@ -15,7 +15,7 @@
 Theory fmpStageCoverBack
 Ancestors
   fmpStageOpBase fmpStageRel o1PassContract ptrDiscipline contextCodegenRel
-  unitTransformDefs passSimulationDefs venomExecSemantics venomState venomInst
+  o2UnitShapeDefs unitTransformDefs passSimulationDefs venomExecSemantics venomState venomInst
   simplifyCfgAvailability o1ContractSimplifyCfgSrcFrame
   finite_map words list venomWf venomWfProps
   makeSsaCurrentLockstep makeSsaCurrentPhiBatchRuntime analysisSimProofsBase
@@ -83,6 +83,25 @@ QED
 (* Why it holds: inst_wf fixes DALLOCA as [size_op],[out] and
    RETPC_PARAM as [Lit idx],[out]; RETPC_PARAM has no bound check, and
    DALLOCA's operand is defined (fmp_stage_src_defined) and not a Label. *)
+Theorem fmp_ops_step_terminates_at:
+  inst_wf inst /\ inst_shape_ok_at shape inst /\
+  MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] /\
+  (!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)) ==>
+  terminates (step_inst k C inst s)
+Proof
+  strip_tac >>
+  fs[MEM] >>
+  gvs[venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute] >>
+  simp[step_inst_non_invoke, step_inst_base_def, terminates_def] >>
+  rename1 `inst.inst_operands = [size_op]` >>
+  Cases_on `size_op` >> simp[eval_operand_def] >>
+  gvs[inst_shape_ok_at_regular_opcode, unitShapeDefsTheory.inst_shape_ok_def,
+      unitShapeDefsTheory.label_positions_ok_def,
+      stackPlanTypesTheory.is_label_operand_def] >>
+  rename1 `inst.inst_operands = [Var v]` >>
+  Cases_on `lookup_var v s` >> fs[]
+QED
+
 Theorem fmp_stage_back_fmp_ops:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -97,18 +116,10 @@ Proof
   `unitShapeDefs$inst_shape_ok inst` by
     (fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM] >>
      metis_tac[]) >>
-  fs[MEM] >>
-  gvs[venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  simp[step_inst_non_invoke, step_inst_base_def, terminates_def] >>
-  rename1 `inst.inst_operands = [size_op]` >>
-  Cases_on `size_op` >> simp[eval_operand_def] >>
-  gvs[unitShapeDefsTheory.inst_shape_ok_def,
-      unitShapeDefsTheory.label_positions_ok_def,
-      stackPlanTypesTheory.is_label_operand_def] >>
-  rename1 `inst.inst_operands = [Var v]` >>
-  `MEM (Var v) inst.inst_operands /\ inst.inst_opcode <> PHI` by simp[] >>
-  drule_all fmp_stage_src_defined >>
-  Cases_on `lookup_var v s` >> simp[]
+  irule (Q.INST [`shape` |-> `ShapeO1`] fmp_ops_step_terminates_at) >>
+  simp[] >> rpt strip_tac >>
+  `inst.inst_opcode <> PHI` by fs[MEM] >>
+  drule_all fmp_stage_src_defined >> simp[]
 QED
 
 (* Why it holds: DJMP is banned by inst_shape_ok.  make_ssa_input_ok

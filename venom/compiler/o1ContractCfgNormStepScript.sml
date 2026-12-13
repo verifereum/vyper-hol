@@ -836,15 +836,6 @@ QED
 
 Finalise insert_split_supply_retpc_unique
 
-Theorem supply_fn_shape_components[local]:
-  fn_shape_ok_at shape fn <=>
-    fn_entry_label fn = SOME fn.fn_name /\ opaque_use_ok fn /\
-    retpc_shape_ok fn /\ EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks /\
-    EVERY (inst_shape_ok_at shape) (fn_insts fn)
-Proof
-  Cases_on `shape` >> simp[fn_shape_ok_at_def, fn_shape_ok_def]
-QED
-
 (* A split block copies PHI values of its edge by ASSIGN and jumps on, so a
    copy of a return-PC variable is one too and keeps a single definition. *)
 Theorem insert_split_supply_reachable_return_at:
@@ -872,7 +863,7 @@ Proof
   `MEM i.inst_opcode [RET; RETFMP; DRET]` by
     metis_tac[supply_inst_image_metadata, reachable_inst_fields] >>
   `inst_shape_ok_at shape i` by
-    (gvs[supply_fn_shape_components, listTheory.EVERY_MEM] >>
+    (gvs[fn_shape_ok_at_components, listTheory.EVERY_MEM] >>
      metis_tac[]) >>
   `label_positions_ok i` by
     (qpat_x_assum `inst_shape_ok_at shape i` mp_tac >>
@@ -920,7 +911,7 @@ Proof
   drule_all insert_split_supply_reachable_return_at >> strip_tac >>
   `?front x. i.inst_operands = front ++ [Var x] /\ retpc_var (reachable_fn fn) x` by
     (qpat_x_assum `fn_shape_ok_at shape fn` mp_tac >>
-     simp[supply_fn_shape_components, retpc_shape_ok_def] >> metis_tac[]) >>
+     simp[fn_shape_ok_at_components, retpc_shape_ok_def] >> metis_tac[]) >>
   qexistsl [`front`, `x`] >> simp[] >>
   `MEM x (irSupply$fn_ir_vars fn)` by
     (irule supply_inst_operand_ir_var >>
@@ -975,7 +966,7 @@ Proof
   qpat_x_assum `!w. _ ==> ?v. _ /\ (retpc_var _ w <=> _)`
     (qspec_then `y` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
   qpat_x_assum `fn_shape_ok_at shape fn` mp_tac >>
-  simp[supply_fn_shape_components, retpc_shape_ok_def] >> metis_tac[]
+  simp[fn_shape_ok_at_components, retpc_shape_ok_def] >> metis_tac[]
 QED
 
 Theorem insert_split_supply_retpc_phis:
@@ -999,7 +990,7 @@ Theorem insert_split_supply_retpc_shape_ok_at[local]:
   retpc_shape_ok fn'
 Proof
   strip_tac >>
-  `retpc_shape_ok fn` by gvs[supply_fn_shape_components] >>
+  `retpc_shape_ok fn` by gvs[fn_shape_ok_at_components] >>
 
   Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
   rename1 `build_split_block_supply s pred target = (split,repls,s1)` >>
@@ -1037,7 +1028,7 @@ Proof
   `fn'.fn_name = fn.fn_name` by metis_tac[insert_split_supply_name] >>
   `fn.fn_blocks <> []` by gvs[wf_function_def, fn_has_entry_def] >>
   `fn_entry_label fn' = fn_entry_label fn` by metis_tac[insert_split_supply_entry] >>
-  gvs[supply_fn_shape_components] >> rpt conj_tac
+  gvs[fn_shape_ok_at_components] >> rpt conj_tac
   >- metis_tac[insert_split_supply_opaque_use_ok]
   >- metis_tac[insert_split_supply_no_reserved]
   >> metis_tac[insert_split_supply_inst_shape_at]

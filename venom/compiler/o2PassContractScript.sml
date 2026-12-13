@@ -137,6 +137,31 @@ Proof
   simp[FUN_EQ_THM, o1_ctx_shape_at_def]
 QED
 
+Theorem fn_label_refs_ok_at_cases:
+  fn_label_refs_ok_at shape fn <=>
+    !inst l. MEM inst (fn_insts fn) /\ MEM (Label l) inst.inst_operands /\
+             inst.inst_opcode <> INVOKE ==>
+      MEM l (fn_labels fn) \/ reserved_label l \/
+      shape = ShapeO2 /\ fn_data_label_operand inst l
+Proof
+  Cases_on `shape` >> simp[fn_label_refs_ok_at_def, fn_label_refs_ok_def]
+QED
+
+Theorem o1_ctx_shape_at_member:
+  o1_ctx_shape_at shape ctx /\ MEM fn ctx.ctx_functions ==>
+  o1_fn_shape_at shape ctx fn
+Proof
+  Cases_on `shape` >> simp[o1_ctx_shape_at_def, o1_ctx_shape_def, listTheory.EVERY_MEM]
+QED
+
+Theorem o1_fn_shape_at_entry_facts:
+  o1_fn_shape_at shape ctx fn ==>
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
+  first_block_no_phi fn /\ fn_invoke_ok (ctx_fn_names ctx) fn
+Proof
+  Cases_on `shape` >> simp[o1_fn_shape_at_def, o1_fn_shape_def]
+QED
+
 Theorem walk_view_at_o1[simp]:
   walk_view_at ShapeO1 R rpolicy k later C' fn observed <=>
   walk_view R rpolicy k later C' fn observed
