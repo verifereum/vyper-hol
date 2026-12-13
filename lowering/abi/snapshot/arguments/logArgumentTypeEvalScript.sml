@@ -43,7 +43,7 @@ Theorem checked_call_type_well_formed:
     well_typed_expr env (Call ty target args drv) ==> well_formed_type env.type_defs ty
 Proof
   rpt gen_tac >> Cases_on `target` >|
-   [rename1 `IntCall nsid` >> PairCases_on `nsid` >> simp[Once well_typed_expr_def],
+   [rename1 `IntCall _ nsid` >> PairCases_on `nsid` >> simp[Once well_typed_expr_def],
     rename1 `ExtCall static_flag skip_flag signature` >> PairCases_on `signature` >>
       simp[Once well_typed_expr_def],
     simp[Once well_typed_expr_def, well_formed_type_def, Once evaluate_type_def],

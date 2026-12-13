@@ -25,7 +25,7 @@ Theorem intcall_callee_prefix_ih:
                   stmts_loop_calls_ok [(NONE,tops)]
                     (subst_consts_stmts (module_consts_env tops []) ss)) /\
                EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                 (vyperTypeCallGraph$int_calls_stmts ys) /\
+                 (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
                stmts_loop_calls_ok [(NONE,tops)] ys) ==>
        body_stmts_prefix_ok c ys) /\
   (!m. m < rank ==> !c xs. LENGTH (remcode c) <= m /\
@@ -37,7 +37,7 @@ Theorem intcall_callee_prefix_ih:
                   stmts_loop_calls_ok [(NONE,tops)]
                     (subst_consts_stmts (module_consts_env tops []) ss)) /\
                EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                 (vyperTypeCallGraph$int_calls_exprs xs)) ==>
+                 (vyperTypeCallGraph$int_calls_exprs_when T xs)) ==>
        body_exprs_prefix_ok c xs)
   ==>
   !ts mut nr args dflts ret ss.
@@ -63,10 +63,10 @@ Proof
        stmts_loop_calls_ok [(NONE,tops)]
          (subst_consts_stmts (module_consts_env tops []) body)) /\
     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_stmts (subst_consts_stmts (module_consts_env (cx_tops cx) []) ss)) /\
+      (vyperTypeCallGraph$int_calls_stmts_when T (subst_consts_stmts (module_consts_env (cx_tops cx) []) ss)) /\
     stmts_loop_calls_ok [(NONE,tops)] (subst_consts_stmts (module_consts_env (cx_tops cx) []) ss) /\
     (!n. EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_exprs
+      (vyperTypeCallGraph$int_calls_exprs_when T
         (DROP n (subst_consts_exprs (module_consts_env (cx_tops cx) []) dflts))))` by
     (simp[Abbr `pushed`] >> rpt strip_tac >>
      qpat_assum `!tops. ALOOKUP cx.sources _ = SOME _ ==> IS_SOME _ /\ _`
@@ -80,7 +80,7 @@ Proof
      Cases_on `src` >> gvs[get_module_code_def, ALOOKUP_def, optionTheory.IS_SOME_EXISTS] >>
      drule_all_then strip_assume_tac callable_compiled_calls_live >>
      res_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qpat_assum `!n. EVERY _ (vyperTypeCallGraph$int_calls_exprs (DROP n _))`
+     qpat_assum `!n. EVERY _ (vyperTypeCallGraph$int_calls_exprs_when T (DROP n _))`
        (qspec_then `n` ACCEPT_TAC)) >>
   conj_tac
   >- (qpat_assum `!m. m < rank ==> !c ys. _ ==> body_stmts_prefix_ok c ys`

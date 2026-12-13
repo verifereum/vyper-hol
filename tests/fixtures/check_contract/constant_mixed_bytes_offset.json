@@ -394,7 +394,7 @@
     }
   },
   "imports": [],
-  "compiler_pin": "577d2534356903076bb79b5b15ebd4d772994693",
+  "compiler_pin": "a620900cf87844f8b8169cad635c121d6843c751",
   "decimal_numeric_oracle": 1,
   "compiled_bytecode_sha256": "f285fbf6b1d4efaaefed27a34ef4380493db4916fc736b96cd560d93332af604"
 }

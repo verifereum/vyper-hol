@@ -176,8 +176,8 @@ Theorem compile_intcall_callback_contract:
   expr_callbacks_agree f g cenv args ∧
   expr_callbacks_agree f g (cenv_without_defaults cenv (nsid_to_string id))
     (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) ⇒
-  compile_call f cenv ret_ty ty (IntCall id) args default_ret st =
-  compile_call g cenv ret_ty ty (IntCall id) args default_ret st
+  compile_call f cenv ret_ty ty (IntCall abstract id) args default_ret st =
+  compile_call g cenv ret_ty ty (IntCall abstract id) args default_ret st
 Proof
   strip_tac >> imp_res_tac compile_stage_intcall_args_callback_contract >>
   simp[compile_call_def]
@@ -406,7 +406,7 @@ QED
 
 Theorem compile_call_callback_contract:
   expr_callbacks_agree f g cenv (call_callback_children args default_ret) ∧
-  (∀id. target = IntCall id ⇒
+  (∀id abstract. target = IntCall abstract id ⇒
      expr_callbacks_agree f g (cenv_without_defaults cenv (nsid_to_string id))
        (omitted_defaults cenv (nsid_to_string id) (LENGTH args))) ⇒
   compile_call f cenv ret_ty ty target args default_ret st =

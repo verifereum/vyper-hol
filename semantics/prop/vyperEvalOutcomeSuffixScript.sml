@@ -262,14 +262,12 @@ fun outcomes_frame_net facts binds =
 val assign_outcomes_frame_net = outcomes_frame_net
   assign_outcomes_frame_facts [outcomes_frame_bind, outcomes_frame_ignore_bind];
 
-fun assign_outcomes_frame_step net = FIRST [
+val ASSIGN_OUTCOMES_FRAME_STEP = FIRST [
   gen_tac, first_assum ACCEPT_TAC,
-  (fn g as (_,w) => FIRST (Net.match w net) g),
+  (fn g as (_,w) => FIRST (Net.match w assign_outcomes_frame_net) g),
   CONV_TAC (RAND_CONV (CHANGED_CONV evalWalkLib.head_conv)),
   CONV_TAC (HO_REWR_CONV FORALL_PROD),
   evalWalkLib.HEAD_CASE_TAC];
-
-val ASSIGN_OUTCOMES_FRAME_STEP = assign_outcomes_frame_step assign_outcomes_frame_net;
 
 Theorem outcomes_frame_bind_guarded:
   outcomes_frame f /\
@@ -565,11 +563,24 @@ Theorem outcomes_frame_extend_array_place[local]:
 Proof
   map_every qid_spec_tac [`v`, `p`, `cx`] >>
   ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
-  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
-  rpt (assign_outcomes_frame_step (outcomes_frame_net
-    (assign_outcomes_frame_facts @ CONJUNCTS outcomes_frame_places @
-     [outcomes_frame_write_place, outcomes_frame_extend_storage_array])
-    [outcomes_frame_bind, outcomes_frame_ignore_bind]))
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM, outcomes_frame_raise]
+  >~ [`get_storage_backend _ _`]
+  >- simp_tac bool_ss [outcomes_frame_bind, outcomes_frame_ignore_bind,
+                       outcomes_frame_primitives, outcomes_frame_extend_storage_array] >>
+  match_mp_tac outcomes_frame_bind >> simp_tac bool_ss [outcomes_frame_places] >>
+  qx_gen_tac `target_tv` >> match_mp_tac outcomes_frame_bind >>
+  simp_tac bool_ss [outcomes_frame_places] >> qx_gen_tac `old_value` >>
+  Cases_on `old_value` >>
+  simp_tac bool_ss [pair_case_thm, vyperValueTheory.value_case_def,
+                   outcomes_frame_raise] >>
+  Cases_on `target_tv` >>
+  simp_tac bool_ss [vyperValueTheory.type_value_case_def, outcomes_frame_raise] >>
+  BasicProvers.PURE_TOP_CASE_TAC >>
+  simp_tac bool_ss [vyperValueTheory.array_value_case_def, outcomes_frame_raise] >>
+  BasicProvers.PURE_TOP_CASE_TAC >>
+  simp_tac bool_ss [vyperASTTheory.bound_case_def, outcomes_frame_raise,
+                   outcomes_frame_ignore_bind, outcomes_frame_primitives,
+                   outcomes_frame_write_place]
 QED
 
 Theorem outcomes_frame_storage_observations[local]:

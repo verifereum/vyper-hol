@@ -17,7 +17,7 @@ Theorem outcomes_free_get_target_ptr:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -26,7 +26,7 @@ Theorem outcomes_free_get_target_ptr:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !target ce.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_target_exists R target /\
@@ -52,7 +52,7 @@ Theorem opcode_every_get_target_ptr:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -61,7 +61,7 @@ Theorem opcode_every_get_target_ptr:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !target ce.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_target_exists R target /\

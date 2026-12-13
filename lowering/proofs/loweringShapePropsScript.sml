@@ -8012,7 +8012,7 @@ Theorem compile_call_int_shape_mode:
        (cfn ce t child) (\v st. value_shape_ok st v)) /\
   ~supported_exprs_exists (expr_shape_root_mode static) args ==>
   shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-    (compile_call cfn cenv ret_ty ty (IntCall func_id) args default_ret)
+    (compile_call cfn cenv ret_ty ty (IntCall abstract func_id) args default_ret)
     (\v st. value_shape_ok st v)
 Proof
   strip_tac >>
@@ -13345,6 +13345,28 @@ Resume compile_for_range_shape_mode[recursive]:
 QED
 Finalise compile_for_range_shape_mode[local]
 
+Theorem compile_staged_iter_elem_copy_shape_mode[local]:
+  shape_mode_step static internal compiler_label
+    (\st. cenv_shape_mode_ok static st cenv /\ plain_operand st src /\ plain_operand st dst /\
+          (case staged of NONE => T | SOME p => plain_operand st p))
+    (case staged of
+       NONE => compile_iter_elem_copy cenv src dst stride loc (is_slot_addressed loc) fty sty
+     | SOME p =>
+         do compile_iter_elem_copy cenv src p stride loc (is_slot_addressed loc) sty sty;
+            compile_store_memory cenv p dst fty sty
+         od)
+    (\u st. T)
+Proof
+  Cases_on `staged` >> simp[compile_iter_elem_copy_cenv_shape_mode] >>
+  rename1 `compile_iter_elem_copy _ _ stage _ _ _ _ _` >>
+  stmt_sequence `\u st. plain_operand st dst /\ plain_operand st stage`
+    (irule shape_step_conseq_mode >> irule_at Any shape_step_frame_mode >>
+     irule_at Any compile_iter_elem_copy_cenv_shape_mode >>
+     qexists_tac `\st. plain_operand st dst /\ plain_operand st stage` >>
+     simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
+  simp[compile_store_memory_shape_mode]
+QED
+
 Theorem compile_for_array_shape_mode:
   !cenv lctx ty id fty arr_e bound body.
     ~supported_expr_exists (expr_shape_root_mode static) arr_e /\
@@ -13389,17 +13411,28 @@ Resume compile_for_array_shape_mode[length]:
 QED
 Resume compile_for_array_shape_mode[labels]:
   simp[] >>
-  qabbrev_tac `live = \st. cenv_shape_mode_ok static st body_cenv /\
+  qabbrev_tac `before_stage = \st. cenv_shape_mode_ok static st body_cenv /\
     plain_operand st len_op /\ plain_operand st (vv_operand arr_vv) /\ cenv_shape_mode_ok static st cenv` >>
-  `shape_mode_stable static live` by
-    simp[Abbr `live`, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode, shape_stable_conj_mode] >>
-  stmt_sequence `\u st. live st`
+  `shape_mode_stable static before_stage` by
+    simp[Abbr `before_stage`, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode, shape_stable_conj_mode] >>
+  stmt_sequence `\u st. before_stage st`
     (irule shape_step_conseq_mode >>
      qexistsl_tac [`compiler_label`,
-       `\st. live st /\ cenv_shape_mode_ok static st body_cenv`,
-       `\u st. live st /\ cenv_shape_mode_ok static st body_cenv`] >>
-     rpt conj_tac >> TRY (simp[Abbr `live`] >> NO_TAC) >>
+       `\st. before_stage st /\ cenv_shape_mode_ok static st body_cenv`,
+       `\u st. before_stage st /\ cenv_shape_mode_ok static st body_cenv`] >>
+     rpt conj_tac >> TRY (simp[Abbr `before_stage`] >> NO_TAC) >>
      ho_match_mp_tac shape_step_frame_mode >> simp[emit_local_alloca_shape_mode]) >>
+  stmt_bind `\p st. before_stage st /\
+      (case p of NONE => T | SOME dst => plain_operand st dst)` `staged`
+    (suspend "stage") >>
+  qabbrev_tac `live = \st. before_stage st /\
+    (case staged of NONE => T | SOME dst => plain_operand st dst)` >>
+  qpat_assum `Abbrev (live = _)`
+    (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `shape_mode_stable static (\st. case staged of NONE => T | SOME dst => plain_operand st dst)` by
+    (Cases_on `staged` >> simp[stmt_shape_stable_plain_mode, stmt_shape_stable_const_mode]) >>
+  `shape_mode_stable static live` by
+    simp[SF ETA_ss, Abbr `live`, shape_stable_conj_mode] >>
   map_every stmt_label
     [(`entry_lbl`, "iter_entry"), (`cond_lbl`, "iter_cond"), (`body_lbl`, "iter_body"),
      (`incr_lbl`, "iter_incr"), (`exit_lbl`, "iter_exit")] >>
@@ -13411,6 +13444,14 @@ Resume compile_for_array_shape_mode[labels]:
   stmt_bind `\n st. live st /\ plain_operand st (Var n)` `idx_var`
     (ho_match_mp_tac shape_step_fresh_var_mode >> simp[SF ETA_ss]) >>
   suspend "index"
+QED
+Resume compile_for_array_shape_mode[stage]:
+  IF_CASES_TAC
+  >- (stmt_bind `\buf st. before_stage st /\ plain_operand st buf.buf_operand` `buf`
+        (irule shape_step_conseq_mode >> irule_at Any shape_step_frame_mode >>
+         irule_at Any compile_alloc_buffer_shape_mode >> qexists_tac `before_stage` >> simp[]) >>
+      irule shape_step_return_mode >> simp[]) >>
+  irule shape_step_return_mode >> simp[]
 QED
 Resume compile_for_array_shape_mode[index]:
   qabbrev_tac `idx_live = \st. live st /\ plain_operand st (Var idx_var)` >>
@@ -13429,7 +13470,7 @@ Resume compile_for_array_shape_mode[index]:
   stmt_bind `\v st. plain_operand st v /\ idx_live st` `at_end`
     (ho_match_mp_tac stmt_shape_frame_mode >>
      qexists_tac `\st. plain_operand st (Var idx_var) /\ plain_operand st len_op` >>
-     simp[Abbr `idx_live`, Abbr `live`, shape_stable_conj_mode,
+     simp[Abbr `idx_live`, Abbr `live`, Abbr `before_stage`, shape_stable_conj_mode,
           cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >> stmt_plain_emit) >>
   stmt_bind `\v st. plain_operand st v /\ idx_live st` `done_op`
     (suspend "current_length") >>
@@ -13450,7 +13491,7 @@ Resume compile_for_array_shape_mode[index]:
   stmt_bind `\v st. plain_operand st v /\ idx_live st` `elem_ptr`
     (ho_match_mp_tac stmt_shape_frame_mode >>
      qexists_tac `\st. plain_operand st (vv_operand arr_vv) /\ plain_operand st total_offset` >>
-     simp[Abbr `idx_live`, Abbr `live`, shape_stable_conj_mode,
+     simp[Abbr `idx_live`, Abbr `live`, Abbr `before_stage`, shape_stable_conj_mode,
           cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >> stmt_plain_emit) >>
   suspend "body"
 QED
@@ -13461,7 +13502,7 @@ Resume compile_for_array_shape_mode[current_length]:
     stmt_bind `\v st. plain_operand st v /\ plain_operand st at_end /\ idx_live st` `cur_len`
       (ho_match_mp_tac stmt_shape_frame_mode >>
        qexists_tac `\st. plain_operand st (vv_operand arr_vv)` >>
-       simp[Abbr `idx_live`, Abbr `live`, shape_stable_conj_mode, cenv_shape_ok_stable_mode,
+       simp[Abbr `idx_live`, Abbr `live`, Abbr `before_stage`, shape_stable_conj_mode, cenv_shape_ok_stable_mode,
             stmt_shape_stable_plain_mode, compile_ptr_load_shape_mode]) >>
     stmt_bind `\v st. plain_operand st v /\ plain_operand st at_end /\ idx_live st` `in_bounds`
       (ho_match_mp_tac stmt_shape_frame_mode >>
@@ -13483,7 +13524,7 @@ Resume compile_for_array_shape_mode[check]:
   irule shape_step_conseq_mode >>
   qexistsl_tac [`compiler_label`, `\st. idx_live st /\ plain_operand st len_op`,
     `\u st. idx_live st /\ T`] >>
-  rpt conj_tac >> TRY (simp[Abbr `idx_live`, Abbr `live`] >> NO_TAC) >>
+  rpt conj_tac >> TRY (simp[Abbr `idx_live`, Abbr `live`, Abbr `before_stage`] >> NO_TAC) >>
   ho_match_mp_tac shape_step_frame_mode >> simp[] >>
   IF_CASES_TAC
   >- (stmt_bind `\v st. plain_operand st v` `invalid` stmt_plain_emit >>
@@ -13532,9 +13573,10 @@ Resume compile_for_array_shape_mode[copy]:
   qmatch_goalsub_abbrev_tac `compile_iter_elem_copy cenv elem_ptr dst` >>
   irule shape_step_conseq_mode >>
   qexistsl_tac [`compiler_label`,
-    `\st. cenv_shape_mode_ok static st cenv /\ plain_operand st elem_ptr /\ plain_operand st dst`, `\u st. T`] >>
-  simp[compile_iter_elem_copy_cenv_shape_mode] >> rpt strip_tac >>
-  gvs[Abbr `dst`, Abbr `idx_live`, Abbr `live`, plain_operand_def,
+    `\st. cenv_shape_mode_ok static st cenv /\ plain_operand st elem_ptr /\ plain_operand st dst /\
+          (case staged of NONE => T | SOME p => plain_operand st p)`, `\u st. T`] >>
+  simp[compile_staged_iter_elem_copy_shape_mode] >> rpt strip_tac >>
+  gvs[Abbr `dst`, Abbr `idx_live`, Abbr `live`, Abbr `before_stage`, plain_operand_def,
       stackPlanTypesTheory.is_label_operand_def] >>
   drule_all cenv_shape_ok_lookup_mode >> simp[loc_shape_ok_def, plain_operand_def]
 QED
@@ -13544,7 +13586,7 @@ Resume compile_for_array_shape_mode[recursive]:
     `\st. plain_operand st (Var idx_var) /\
       (cenv_shape_mode_ok static st body_cenv /\ loop_ctx_shape_ok (InLoop exit_lbl incr_lbl))`,
     `\u st. plain_operand st (Var idx_var) /\ T`] >>
-  rpt conj_tac >> TRY (simp[Abbr `idx_live`, Abbr `live`, loop_ctx_shape_ok_def, jump_label_ok_def] >> NO_TAC) >>
+  rpt conj_tac >> TRY (simp[Abbr `idx_live`, Abbr `live`, Abbr `before_stage`, loop_ctx_shape_ok_def, jump_label_ok_def] >> NO_TAC) >>
   ho_match_mp_tac shape_step_frame_mode >> simp[stmt_shape_stable_plain_mode] >>
   first_x_assum (qspecl_then [`body_cenv`, `exit_lbl`, `incr_lbl`] mp_tac) >> simp[]
 QED

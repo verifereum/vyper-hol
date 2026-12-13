@@ -261,7 +261,7 @@ Definition bound_def:
     1 + base_target_bound ts bt ∧
   expr_bound ts (TypeBuiltin _ _ _ es) =
     1 + exprs_bound ts es ∧
-  expr_bound ts (Call _ (IntCall (src_id_opt, fn)) es drv) =
+  expr_bound ts (Call _ (IntCall _ (src_id_opt, fn)) es drv) =
     1 + exprs_bound ts es
       + (case drv of NONE => 0 | SOME e => expr_bound ts e)
       + (case ALOOKUP ts (src_id_opt, fn) of
@@ -1818,12 +1818,12 @@ Definition evaluate_def:
     target <- eval_exprs cx (TAKE 1 es);
     nargs <<- LENGTH (FST (SND sig));
     (* Each argument is read as it is evaluated, before later arguments and
-       the keyword operands run (Vyper 0.5.0b1 snapshot_value_for_delayed_use). *)
+       the keyword operands run (snapshot_value_for_delayed_use in the pinned compiler). *)
     vs <- eval_exprs cx (TAKE nargs (DROP 1 es));
     kwargs <- eval_exprs cx (DROP (1 + nargs) es);
     eval_ext_call cx is_static skip_check sig opts (target ++ vs ++ kwargs)
   od ∧
-  eval_expr cx (Call _ (IntCall (src_id_opt, fn)) es _) = do
+  eval_expr cx (Call _ (IntCall _ (src_id_opt, fn)) es _) = do
     type_check (¬MEM (src_id_opt, fn) cx.stk) "recursion";
     ts <- lift_option_type (get_module_code cx src_id_opt) "IntCall get_module_code";
     tup <- lift_option_type (lookup_callable_function cx.in_deploy fn ts) "IntCall lookup_function";
@@ -1835,7 +1835,7 @@ Definition evaluate_def:
     type_check (LENGTH es ≤ LENGTH args ∧
            LENGTH args - LENGTH es ≤ LENGTH dflts) "IntCall args length";
     (* Each argument is read as it is evaluated, before later arguments run
-       (Vyper 0.5.0b1 snapshot_value_for_delayed_use). *)
+       (snapshot_value_for_delayed_use in the pinned compiler). *)
     vs <- eval_exprs cx es;
     needed_dflts <<- DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts;
     cxd <<- cx with stk updated_by CONS (src_id_opt, fn);

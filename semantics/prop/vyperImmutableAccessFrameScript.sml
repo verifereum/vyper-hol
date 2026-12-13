@@ -1474,7 +1474,7 @@ Theorem evaluate_immutable_intcall_case[local]:
     evaluate_type (get_tenv cx) ret = SOME rtv /\
     lock_if_nr cx nr (is_view_mut mut) sl = (INL x,tl) ==>
     ^im_stmts (cx with stk updated_by CONS (src,fn)) body) ==>
-  ^im_expr cx (Call ty (IntCall (src,fn)) es drv)
+  ^im_expr cx (Call ty (IntCall abstract (src,fn)) es drv)
 Proof
   rpt gen_tac >>
   disch_then (CONJUNCTS_THEN2 (mk_asm "args_ih")

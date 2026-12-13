@@ -27,25 +27,27 @@ val () = cv_auto_trans callee_accesses_def;
 
 val () = cv_auto_trans function_accesses_def;
 
-val () = cv_auto_trans int_calls_expr_def;
+val () = cv_auto_trans unchecked_int_call_def;
 
-val () = cv_auto_trans int_calls_atarget_def;
+val () = cv_auto_trans int_calls_expr_when_def;
 
-val () = cv_auto_trans int_calls_iterator_def;
+val () = cv_auto_trans int_calls_atarget_when_def;
 
-val () = cv_auto_trans int_calls_assert_reason_def;
+val () = cv_auto_trans int_calls_iterator_when_def;
 
-val () = cv_auto_trans int_calls_raise_reason_def;
+val () = cv_auto_trans int_calls_assert_reason_when_def;
 
-val () = cv_auto_trans int_calls_stmt_def;
+val () = cv_auto_trans int_calls_raise_reason_when_def;
 
-val () = cv_auto_trans function_int_calls_def;
+val () = cv_auto_trans int_calls_stmt_when_def;
 
-val () = cv_auto_trans toplevel_call_edges_def;
+val () = cv_auto_trans function_int_calls_when_def;
 
-val () = cv_auto_trans module_call_edges_def;
+val () = cv_auto_trans toplevel_call_edges_when_def;
 
-val () = cv_auto_trans contract_call_edges_def;
+val () = cv_auto_trans module_call_edges_when_def;
+
+val () = cv_auto_trans contract_call_edges_when_def;
 
 val () = cv_auto_trans contract_call_nodes_def;
 

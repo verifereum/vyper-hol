@@ -221,62 +221,66 @@ Definition reached_functions_def:
 End
 
 (* A call that can write state: extcall (not staticcall), a raw_call that
-   is not is_static_call, send, and the create builtins.
+   is not is_static_call, send, the create builtins, and with u (Python's
+   include_unchecked) an unchecked internal call (unchecked_int_call).
    Mirrors Python: codegen/writeable_calls.py _emits_writeable_call (one call) *)
 Definition writeable_call_target_def:
-  writeable_call_target (ExtCall is_static _ _ _) = ~is_static /\
-  writeable_call_target (RawCallTarget flags) = ~flags.rcf_is_static /\
-  writeable_call_target (RawCallCalldataTarget flags) =
+  writeable_call_target u (ExtCall is_static _ _ _) = ~is_static /\
+  writeable_call_target u (RawCallTarget flags) = ~flags.rcf_is_static /\
+  writeable_call_target u (RawCallCalldataTarget flags) =
     ~flags.rcf_is_static /\
-  writeable_call_target (Send _) = T /\
-  writeable_call_target (CreateTarget _ _ _ _) = T /\
-  writeable_call_target _ = F
+  writeable_call_target u (Send _) = T /\
+  writeable_call_target u (CreateTarget _ _ _ _) = T /\
+  writeable_call_target u (IntCall abstract callee) =
+    (u /\ unchecked_int_call abstract callee) /\
+  writeable_call_target u _ = F
 End
 
 (* Whether the expression makes a writeable call itself, not counting the
    internal functions it calls.
    Mirrors Python: codegen/writeable_calls.py _emits_writeable_call *)
 Definition emits_writeable_call_def:
-  emits_writeable_call (IfExp _ c x y) =
-    (emits_writeable_call c \/ emits_writeable_call x \/
-     emits_writeable_call y) /\
-  emits_writeable_call (StructLit _ _ kes) = emits_writeable_call_named kes /\
-  emits_writeable_call (Subscript _ x y) =
-    (emits_writeable_call x \/ emits_writeable_call y) /\
-  emits_writeable_call (Attribute _ x _) = emits_writeable_call x /\
-  emits_writeable_call (Builtin _ _ es) = emits_writeable_calls es /\
-  emits_writeable_call (TypeBuiltin _ _ _ es) = emits_writeable_calls es /\
-  emits_writeable_call (Pop _ tgt) = emits_writeable_call_target tgt /\
-  emits_writeable_call (Call _ ct es drv) =
-    (writeable_call_target ct \/ emits_writeable_calls es \/
-     emits_writeable_call_opt drv) /\
-  emits_writeable_call _ = F /\
+  emits_writeable_call u (IfExp _ c x y) =
+    (emits_writeable_call u c \/ emits_writeable_call u x \/
+     emits_writeable_call u y) /\
+  emits_writeable_call u (StructLit _ _ kes) = emits_writeable_call_named u kes /\
+  emits_writeable_call u (Subscript _ x y) =
+    (emits_writeable_call u x \/ emits_writeable_call u y) /\
+  emits_writeable_call u (Attribute _ x _) = emits_writeable_call u x /\
+  emits_writeable_call u (Builtin _ _ es) = emits_writeable_calls u es /\
+  emits_writeable_call u (TypeBuiltin _ _ _ es) = emits_writeable_calls u es /\
+  emits_writeable_call u (Pop _ tgt) = emits_writeable_call_target u tgt /\
+  emits_writeable_call u (Call _ ct es drv) =
+    (writeable_call_target u ct \/ emits_writeable_calls u es \/
+     emits_writeable_call_opt u drv) /\
+  emits_writeable_call u _ = F /\
 
-  emits_writeable_call_target (SubscriptTarget tgt e) =
-    (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
-  emits_writeable_call_target (AttributeTarget tgt _) =
-    emits_writeable_call_target tgt /\
-  emits_writeable_call_target _ = F /\
+  emits_writeable_call_target u (SubscriptTarget tgt e) =
+    (emits_writeable_call_target u tgt \/ emits_writeable_call u e) /\
+  emits_writeable_call_target u (AttributeTarget tgt _) =
+    emits_writeable_call_target u tgt /\
+  emits_writeable_call_target u _ = F /\
 
-  emits_writeable_calls [] = F /\
-  emits_writeable_calls (e::es) =
-    (emits_writeable_call e \/ emits_writeable_calls es) /\
+  emits_writeable_calls u [] = F /\
+  emits_writeable_calls u (e::es) =
+    (emits_writeable_call u e \/ emits_writeable_calls u es) /\
 
-  emits_writeable_call_opt NONE = F /\
-  emits_writeable_call_opt (SOME e) = emits_writeable_call e /\
+  emits_writeable_call_opt u NONE = F /\
+  emits_writeable_call_opt u (SOME e) = emits_writeable_call u e /\
 
-  emits_writeable_call_named [] = F /\
-  emits_writeable_call_named ((_,e)::kes) =
-    (emits_writeable_call e \/ emits_writeable_call_named kes)
+  emits_writeable_call_named u [] = F /\
+  emits_writeable_call_named u ((_,e)::kes) =
+    (emits_writeable_call u e \/ emits_writeable_call_named u kes)
 Termination
-  qexists_tac `measure (\(x : expr + base_assignment_target + expr list +
-                                      expr option + (identifier # expr) list).
+  qexists_tac `measure (\(x : bool # expr + bool # base_assignment_target +
+                              bool # expr list + bool # expr option +
+                              bool # (identifier # expr) list).
     case x of
-    | INL e => expr_size e
-    | INR (INL tgt) => base_assignment_target_size tgt
-    | INR (INR (INL es)) => list_size expr_size es
-    | INR (INR (INR (INL opt))) => option_size expr_size opt
-    | INR (INR (INR (INR kes))) =>
+    | INL (_,e) => expr_size e
+    | INR (INL (_,tgt)) => base_assignment_target_size tgt
+    | INR (INR (INL (_,es))) => list_size expr_size es
+    | INR (INR (INR (INL (_,opt)))) => option_size expr_size opt
+    | INR (INR (INR (INR (_,kes)))) =>
         list_size (pair_size (list_size char_size) expr_size) kes)` >>
   conj_tac >- MATCH_ACCEPT_TAC prim_recTheory.WF_measure >>
   PURE_REWRITE_TAC [prim_recTheory.measure_thm, sumTheory.sum_case_def] >>
@@ -287,88 +291,88 @@ Termination
 End
 
 Definition atarget_emits_writeable_call_def:
-  atarget_emits_writeable_call (BaseTarget tgt) =
-    emits_writeable_call_target tgt /\
-  atarget_emits_writeable_call (TupleTarget tgts) =
-    atargets_emit_writeable_call tgts /\
-  atargets_emit_writeable_call [] = F /\
-  atargets_emit_writeable_call (t::ts) =
-    (atarget_emits_writeable_call t \/ atargets_emit_writeable_call ts)
+  atarget_emits_writeable_call u (BaseTarget tgt) =
+    emits_writeable_call_target u tgt /\
+  atarget_emits_writeable_call u (TupleTarget tgts) =
+    atargets_emit_writeable_call u tgts /\
+  atargets_emit_writeable_call u [] = F /\
+  atargets_emit_writeable_call u (t::ts) =
+    (atarget_emits_writeable_call u t \/ atargets_emit_writeable_call u ts)
 Termination
   WF_REL_TAC `measure (\x. case x of
-    | INL tgt => assignment_target_size tgt
-    | INR tgts => list_size assignment_target_size tgts)` >>
+    | INL (_,tgt) => assignment_target_size tgt
+    | INR (_,tgts) => list_size assignment_target_size tgts)` >>
   simp[assignment_target_size_def, listTheory.list_size_def]
 End
 
 Definition iterator_emits_writeable_call_def:
-  iterator_emits_writeable_call (Array e) = emits_writeable_call e /\
-  iterator_emits_writeable_call (Range x y) =
-    (emits_writeable_call x \/ emits_writeable_call y)
+  iterator_emits_writeable_call u (Array e) = emits_writeable_call u e /\
+  iterator_emits_writeable_call u (Range x y) =
+    (emits_writeable_call u x \/ emits_writeable_call u y)
 End
 
 Definition assert_reason_emits_writeable_call_def:
-  assert_reason_emits_writeable_call (AssertReason e) =
-    emits_writeable_call e /\
-  assert_reason_emits_writeable_call (AssertCustomError err) =
-    emits_writeable_calls (custom_error_exprs err) /\
-  assert_reason_emits_writeable_call _ = F
+  assert_reason_emits_writeable_call u (AssertReason e) =
+    emits_writeable_call u e /\
+  assert_reason_emits_writeable_call u (AssertCustomError err) =
+    emits_writeable_calls u (custom_error_exprs err) /\
+  assert_reason_emits_writeable_call u _ = F
 End
 
 Definition raise_reason_emits_writeable_call_def:
-  raise_reason_emits_writeable_call (RaiseReason e) = emits_writeable_call e /\
-  raise_reason_emits_writeable_call (RaiseCustomError err) =
-    emits_writeable_calls (custom_error_exprs err) /\
-  raise_reason_emits_writeable_call _ = F
+  raise_reason_emits_writeable_call u (RaiseReason e) = emits_writeable_call u e /\
+  raise_reason_emits_writeable_call u (RaiseCustomError err) =
+    emits_writeable_calls u (custom_error_exprs err) /\
+  raise_reason_emits_writeable_call u _ = F
 End
 
 Definition stmt_emits_writeable_call_def:
-  stmt_emits_writeable_call Pass = F /\
-  stmt_emits_writeable_call Continue = F /\
-  stmt_emits_writeable_call Break = F /\
-  stmt_emits_writeable_call (Expr e) = emits_writeable_call e /\
-  stmt_emits_writeable_call (For _ _ it _ ss) =
-    (iterator_emits_writeable_call it \/ stmts_emit_writeable_call ss) /\
-  stmt_emits_writeable_call (If e yes no) =
-    (emits_writeable_call e \/ stmts_emit_writeable_call yes \/
-     stmts_emit_writeable_call no) /\
-  stmt_emits_writeable_call (Assert e reason) =
-    (emits_writeable_call e \/ assert_reason_emits_writeable_call reason) /\
-  stmt_emits_writeable_call (Log _ es) = emits_writeable_calls es /\
-  stmt_emits_writeable_call (Raise reason) =
-    raise_reason_emits_writeable_call reason /\
-  stmt_emits_writeable_call (Return opt) = emits_writeable_call_opt opt /\
-  stmt_emits_writeable_call (Assign tgt e) =
-    (atarget_emits_writeable_call tgt \/ emits_writeable_call e) /\
-  stmt_emits_writeable_call (AugAssign _ tgt _ e) =
-    (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
-  stmt_emits_writeable_call (Append tgt e) =
-    (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
-  stmt_emits_writeable_call (Extend tgt e) =
-    (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
-  stmt_emits_writeable_call (AnnAssign _ _ e) = emits_writeable_call e /\
+  stmt_emits_writeable_call u Pass = F /\
+  stmt_emits_writeable_call u Continue = F /\
+  stmt_emits_writeable_call u Break = F /\
+  stmt_emits_writeable_call u (Expr e) = emits_writeable_call u e /\
+  stmt_emits_writeable_call u (For _ _ it _ ss) =
+    (iterator_emits_writeable_call u it \/ stmts_emit_writeable_call u ss) /\
+  stmt_emits_writeable_call u (If e yes no) =
+    (emits_writeable_call u e \/ stmts_emit_writeable_call u yes \/
+     stmts_emit_writeable_call u no) /\
+  stmt_emits_writeable_call u (Assert e reason) =
+    (emits_writeable_call u e \/ assert_reason_emits_writeable_call u reason) /\
+  stmt_emits_writeable_call u (Log _ es) = emits_writeable_calls u es /\
+  stmt_emits_writeable_call u (Raise reason) =
+    raise_reason_emits_writeable_call u reason /\
+  stmt_emits_writeable_call u (Return opt) = emits_writeable_call_opt u opt /\
+  stmt_emits_writeable_call u (Assign tgt e) =
+    (atarget_emits_writeable_call u tgt \/ emits_writeable_call u e) /\
+  stmt_emits_writeable_call u (AugAssign _ tgt _ e) =
+    (emits_writeable_call_target u tgt \/ emits_writeable_call u e) /\
+  stmt_emits_writeable_call u (Append tgt e) =
+    (emits_writeable_call_target u tgt \/ emits_writeable_call u e) /\
+  stmt_emits_writeable_call u (Extend tgt e) =
+    (emits_writeable_call_target u tgt \/ emits_writeable_call u e) /\
+  stmt_emits_writeable_call u (AnnAssign _ _ e) = emits_writeable_call u e /\
 
-  stmts_emit_writeable_call [] = F /\
-  stmts_emit_writeable_call (s::ss) =
-    (stmt_emits_writeable_call s \/ stmts_emit_writeable_call ss)
+  stmts_emit_writeable_call u [] = F /\
+  stmts_emit_writeable_call u (s::ss) =
+    (stmt_emits_writeable_call u s \/ stmts_emit_writeable_call u ss)
 Termination
   WF_REL_TAC `measure (\x. case x of
-    | INL s => stmt_size s
-    | INR ss => list_size stmt_size ss)` >>
+    | INL (_,s) => stmt_size s
+    | INR (_,ss) => list_size stmt_size ss)` >>
   simp[]
 End
 
 (* Whether the internal function (src, name) of mods makes a writeable call
    itself, in its body or in the default arguments a call evaluates. *)
 Definition function_emits_writeable_call_def:
-  function_emits_writeable_call mods (src, name) <=>
+  function_emits_writeable_call u mods (src, name) <=>
     case ALOOKUP mods src of
       NONE => F
     | SOME tls =>
         case find_function name tls of
           NONE => F
         | SOME (dflts, ss) =>
-            emits_writeable_calls dflts \/ stmts_emit_writeable_call ss
+            emits_writeable_calls u dflts \/ stmts_emit_writeable_call u ss
 End
 
 (* Whether e makes a writeable call, itself or in an internal function it
@@ -376,21 +380,19 @@ End
    Mirrors Python: codegen/writeable_calls.py contains_writeable_call *)
 Definition contains_writeable_call_def:
   contains_writeable_call mods e <=>
-    emits_writeable_call e \/
-    EXISTS (function_emits_writeable_call mods) (reached_functions mods e)
+    emits_writeable_call F e \/
+    EXISTS (function_emits_writeable_call F mods) (reached_functions mods e)
 End
 
-(* Whether a statement of ss can reach a writeable call, or calls a module's
-   __init__, whose state writes the type checker does not see.  Python
-   counts a call to an @abstract function too; the AST names the override
-   instead, so that case is not visible here.
-   Mirrors Python: codegen/writeable_calls.py contains_writeable_call with
-   include_unchecked=True (vyperlang/vyper#5346) *)
+(* Whether a statement of ss can reach a writeable call, counting unchecked
+   internal calls (unchecked_int_call): a module's __init__ or an @abstract
+   function, whose state writes the type checker does not see.
+   Mirrors Python: codegen_shared/writeable_calls.py contains_writeable_call
+   with include_unchecked=True (vyperlang/vyper#5346) *)
 Definition stmts_contain_writeable_call_def:
   stmts_contain_writeable_call mods ss <=>
-    stmts_emit_writeable_call ss \/
-    EXISTS (\f. EXISTS (\g. SND g = "__init__" \/
-                           function_emits_writeable_call mods g)
+    stmts_emit_writeable_call T ss \/
+    EXISTS (\f. EXISTS (function_emits_writeable_call T mods)
                   (f :: reachable_nodes (contract_call_edges mods)
                           (LENGTH (contract_call_nodes mods)) f))
       (int_calls_stmts ss)

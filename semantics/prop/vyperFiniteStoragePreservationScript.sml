@@ -3642,13 +3642,13 @@ QED
 Resume eval_storage_well_formed_on_mutual[Expr_Call_IntCall]:
   rpt gen_tac >> strip_tac >> reverse conj_tac
   >- (rpt strip_tac >>
-      qpat_x_assum `type_place_expr _ (Call _ (IntCall _) _ _) = SOME _` mp_tac >>
+      qpat_x_assum `type_place_expr _ (Call _ (IntCall _ _) _ _) = SOME _` mp_tac >>
       simp[Once well_typed_expr_def]) >>
   strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
     (irule call_evaluation_safe_mono >>
      goal_assum (drule_at Any) >> simp[int_calls_expr_def]) >>
-  qpat_x_assum `well_typed_expr env (Call _ (IntCall _) _ _)` mp_tac >>
+  qpat_x_assum `well_typed_expr env (Call _ (IntCall _ _) _ _)` mp_tac >>
   rewrite_tac[Once well_typed_expr_def] >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   rewrite_tac[Once evaluate_def] >>
@@ -4261,7 +4261,7 @@ Resume eval_expr_observed_region[Call]:
        eval_raw_call_not_storage_place,
        eval_ext_call_not_storage_place, eval_send_not_storage_place,
        eval_create_not_storage_place]
-  >- (qmatch_goalsub_rename_tac `eval_expr cx (Call ty (IntCall nsid) args drv) st` >>
+  >- (qmatch_goalsub_rename_tac `eval_expr cx (Call ty (IntCall _ nsid) args drv) st` >>
       PairCases_on `nsid` >>
       simp[Once evaluate_def, bind_def, ignore_bind_def, return_def,
            vyperMiscTheory.option_CASE_rator, pairTheory.FORALL_PROD,

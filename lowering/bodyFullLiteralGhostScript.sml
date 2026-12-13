@@ -76,21 +76,6 @@ Proof
   metis_tac[local_ptrs_reserved_def]
 QED
 
-Theorem run_inst_seq_allocas_from[local]:
-  !code s t.
-    EVERY (\i. i.inst_opcode <> INVOKE) code /\
-    allocas_from lo s /\ lo <= s.vs_alloca_next /\
-    run_inst_seq code s = OK t ==>
-    allocas_from lo t /\ lo <= t.vs_alloca_next
-Proof
-  Induct >> simp[run_inst_seq_def] >> rpt gen_tac >> strip_tac >>
-  Cases_on `step_inst_base h s` >> gvs[] >>
-  rename1 `step_inst_base h s = OK u` >>
-  `allocas_from lo u /\ lo <= u.vs_alloca_next` by
-    metis_tac[step_inst_allocas_from, step_inst_non_invoke] >>
-  first_x_assum drule_all >> simp[]
-QED
-
 Theorem literal_bytelike_full_run_allocas_from:
   compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
@@ -104,5 +89,6 @@ Proof
   strip_tac >> drule literal_bytelike_counted_shape >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE) (emitted_insts sa sb)` by
     fs[EVERY_MEM] >>
-  drule_all run_inst_seq_allocas_from >> simp[]
+  mp_tac (Q.SPECL [`emitted_insts sa sb`,`s`,`t`]
+    fragGasCopySeqLiftPropsTheory.run_inst_seq_allocas_from) >> simp[]
 QED

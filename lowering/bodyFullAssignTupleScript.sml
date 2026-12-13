@@ -12754,7 +12754,7 @@ Resume tuple_widened_load_entry_zero[entry]:
     (rpt gen_tac >> irule exprSimCopyTheory.copy_buffer_local_region_frame >>
      qexists_tac `sl` >> simp[]) >>
   `~block_is_terminated su` by
-    (`?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+    (`?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` by
        metis_tac[post_value_type_not_int_call] >>
      qpat_x_assum `e = Call _ _ _ _` SUBST_ALL_TAC >>
      qpat_assum `lower_value compile_expr _ _ _ _ = _` mp_tac >>

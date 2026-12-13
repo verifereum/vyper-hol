@@ -372,11 +372,11 @@ Proof
 QED
 
 Theorem ifexp_intcall_lowered_fits[local]:
-  !ce env ty fid args drv.
-  well_typed_expr env (Call ty (IntCall fid) args drv) /\
+  !ce env ty fid args drv abstract.
+  well_typed_expr env (Call ty (IntCall abstract fid) args drv) /\
   (!fid sig. FLOOKUP env.fn_sigs fid = SOME sig ==>
      ce.ce_func_return_type (nsid_to_string fid) = sig.ret_ty) ==>
-  arg_type_fits (lowered_value_type ce (Call ty (IntCall fid) args drv)) ty
+  arg_type_fits (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) ty
 Proof
   rpt gen_tac >> PairCases_on `fid` >>
   simp[vyperTypeSystemTheory.well_typed_expr_def, lowered_value_type_def] >>
@@ -392,7 +392,7 @@ Theorem ifexp_classified_fits[local]:
   (lowered_value_type ce e = expr_type e \/
    is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e) /\
      arg_type_fits (lowered_value_type ce e) (expr_type e) \/
-   (?ty fid args drv. e = Call ty (IntCall fid) args drv)) ==>
+   (?ty fid args drv abstract. e = Call ty (IntCall abstract fid) args drv)) ==>
   arg_type_fits (lowered_value_type ce e) (expr_type e)
 Proof
   rpt strip_tac >> gvs[ifexp_arg_type_fits_refl, expr_type_def] >>
@@ -410,7 +410,7 @@ Theorem ifexp_lowered_type_classify:
   lowered_value_type ce e = expr_type e \/
   is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e) /\
     arg_type_fits (lowered_value_type ce e) (expr_type e) \/
-  (?ty fid args drv. e = Call ty (IntCall fid) args drv)
+  (?ty fid args drv abstract. e = Call ty (IntCall abstract fid) args drv)
 Proof
   ho_match_mp_tac lowered_value_type_ind >>
   simp[lowered_value_type_def, expr_type_def,
