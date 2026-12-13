@@ -4,7 +4,7 @@ Ancestors
 Libs
   wordsLib intLib
 
-(* VYPER_PIN 577d2534, O1 experimental codegen, executed in Py-EVM. *)
+(* Oracle recorded at Vyper 577d2534 with O1 experimental codegen and Py-EVM. *)
 Theorem bytes_bitwise_pin_outputs:
   (!m. MEM m [1;4;20;31;32] ==>
     evaluate_binop (Unsigned 0) NoneTV And

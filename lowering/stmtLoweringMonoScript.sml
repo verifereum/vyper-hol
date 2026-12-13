@@ -171,16 +171,6 @@ Proof
   simp[ci_mono_compile_expr_sa]
 QED
 
-Theorem ci_mono_compile_target_reference[local]:
-  !bt cenv sa.
-    ci_mono sa (SND (compile_target_reference compile_expr cenv bt sa))
-Proof
-  rpt gen_tac >>
-  mp_tac (Q.SPECL [`bt`, `cenv`, `sa`] ci_mono_compile_get_target_ptr) >>
-  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
-  Cases_on `compile_target_reference compile_expr cenv bt sa` >> simp[]
-QED
-
 Theorem ci_mono_compile_recheck_target:
   !ancestors cenv sa.
     ci_mono sa (SND (compile_recheck_target cenv ancestors sa))
@@ -376,7 +366,9 @@ val stmt_ci_tac =
           (ci_mono_compile_return_unlock :: ci_mono_return_helpers ::
            ci_mono_list_helpers ::
            ci_mono_stmt_helpers :: ci_mono_compile_get_target_ptr ::
-           ci_mono_compile_target_reference :: ci_mono_compile_recheck_target ::
+           SIMP_RULE bool_ss [cj 1 ci_mono_compile_expr_sa]
+             (Q.SPEC `compile_expr` ci_mono_compile_target_reference) ::
+           ci_mono_compile_recheck_target ::
            ci_mono_compile_extend_array :: ci_mono_store_empty_slots ::
            ci_mono_custom_error :: ci_mono_stmt_rws)
   in
@@ -569,7 +561,8 @@ Proof
   qmatch_goalsub_abbrev_tac `rest sp = ((),sb)` >>
   strip_tac >>
   `ci_mono sa sp` by
-    (mp_tac (Q.SPECL [`target`,`cenv`,`sa`] ci_mono_compile_target_reference) >> simp[]) >>
+    (mp_tac (Q.SPECL [`compile_expr`,`target`,`cenv`,`sa`] ci_mono_compile_target_reference) >>
+     simp[cj 1 ci_mono_compile_expr_sa]) >>
   `ci_mono sp (SND (rest sp))` by
     (qpat_x_assum `rest sp = _` kall_tac >>
      qunabbrev_tac `rest` >> PairCases_on `target_result` >> simp[LET_THM] >>
