@@ -135,7 +135,7 @@ Resume bool_chain_strict_callee_head_prefix[raw]:
   pop_assum (irule_at Any) >>
   qexistsl [`DROP (LENGTH es) (MAP SND args)`,`[]`,`svs`,`TAKE (LENGTH es) (MAP SND args)`,
     `t`,`at_defaults`,`sup_ops`,`sh_si`,`TAKE (LENGTH es) pvs`,`rank`,`[]`,`[]`,
-    `DROP (LENGTH es) pvs`,`[]`,`ds`,`[]`,`[]`,`si`] >>
+    `DROP (LENGTH es) pvs`,`[]`,`ds`,`[]`,`si`] >>
   simp[NoAsms,compile_stage_intcall_args_def,comp_return_def,gas_explicit_nil] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` SUBST1_TAC >>
