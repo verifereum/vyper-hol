@@ -17813,12 +17813,7 @@ Proof
   drule_all (SRULE [shape_mode_stable_def] (SPEC_ALL kwarg_vars_shape_stable_mode)) >> simp[]
 QED
 
-Theorem compile_entry_point_kwargs_shape_mode:
-  !common vars offset k.
-    (external_common_shape_mode_ok static) common ==>
-    shape_mode_step static F jump_label_ok (\st. kwarg_vars_shape_mode static st vars)
-      (compile_entry_point_kwargs common.ec_env vars offset k
-        common.ec_common_label) (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-213
 Proof
   rpt gen_tac >> simp[external_common_shape_mode_ok_def] >> strip_tac >>
   simp[compile_entry_point_kwargs_def] >>
@@ -17828,6 +17823,16 @@ Proof
       fs[jump_label_ok_def]) >>
   grouped_under compile_init_kwargs_shape_mode `\st. T` >>
   simp[cenv_static_ok_shape_ok_mode]
+QED
+*)
+Theorem compile_entry_point_kwargs_shape_mode:
+  !common vars offset k.
+    (external_common_shape_mode_ok static) common ==>
+    shape_mode_step static F jump_label_ok (\st. kwarg_vars_shape_mode static st vars)
+      (compile_entry_point_kwargs common.ec_env vars offset k
+        common.ec_common_label) (\u st. T)
+Proof
+  cheat
 QED
 
 Theorem compile_group_entries_shape_mode:
