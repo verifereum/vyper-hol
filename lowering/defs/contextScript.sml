@@ -522,8 +522,8 @@ Definition compile_imm_copy_to_memory_def:
   compile_imm_copy_to_memory is_ctor imm src dst 0 off = return () /\
   compile_imm_copy_to_memory is_ctor imm src dst (SUC n) off =
     do src_op <- compile_lit_byte_offset src off;
-       value <- compile_imm_load_word is_ctor imm src_op;
        dst_op <- compile_lit_byte_offset dst off;
+       value <- compile_imm_load_word is_ctor imm src_op;
        emit_void MSTORE [dst_op; value];
        compile_imm_copy_to_memory is_ctor imm src dst n (off + 32)
     od

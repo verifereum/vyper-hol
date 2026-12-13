@@ -1307,6 +1307,11 @@ Definition compile_stmt_def:
     (let is_signed = is_signed_type fty in
      do start_op <- lower_value compile_expr cenv fty start_e;
         end_op <- lower_value compile_expr cenv fty end_e;
+        rounds <-
+          (case (start_e, end_e) of
+             (Literal _ (IntL start_n), Literal _ (IntL end_n)) =>
+               return (Lit (i2w end_n - i2w start_n))
+           | _ => emit_op SUB [end_op; start_op]);
         body_cenv <- declare_local cenv id fty;
         emit_local_alloca body_cenv id;
         entry_lbl <- fresh_label "for_entry";
@@ -1320,15 +1325,6 @@ Definition compile_stmt_def:
         new_block entry_lbl;
         counter_var <- fresh_var;
         emit_inst ASSIGN [start_op] [counter_var];
-        (* Python always materializes end_val as start + rounds.  For a
-           statically bounded range the front end has provided literal ends,
-           so fold only the subtraction which computes rounds; retain the ADD
-           in Venom IR for identical stack planning. *)
-        rounds <-
-          (case (start_e, end_e) of
-             (Literal _ (IntL start_n), Literal _ (IntL end_n)) =>
-               return (Lit (i2w end_n - i2w start_n))
-           | _ => emit_op SUB [end_op; start_op]);
         (case (start_e, end_e) of
            (Literal _ (IntL _), Literal _ (IntL _)) => return ()
          | _ => compile_range_bound_checks start_op end_op rounds bound is_signed);
