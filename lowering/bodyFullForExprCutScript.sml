@@ -98,7 +98,16 @@ Definition for_array_expr_endpoint_def:
           eval_operand (vv_operand vv) u = SOME w ==>
           w2n w + type_memory_size rt <= lo /\
           (!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
-             val_in_memory rt v (w2n w) mem)) /\
+             val_in_memory rt v (w2n w) mem) /\
+          ((?x. rv = Value x) ==>
+           ?src id off root_ty root_rt.
+             MEM (StateRef (src,id))
+               (nonconstant_reads c.ce_modules (expr_accesses c.ce_modules e)) /\
+             FLOOKUP c.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+             c.ce_module_var_type (src,id) = SOME root_ty /\
+             evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+             off <= w2n w /\
+             w2n w + type_memory_size rt <= off + type_memory_size root_rt)) /\
     (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
       ptr_buf_ok c e op G u) /\
     (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
