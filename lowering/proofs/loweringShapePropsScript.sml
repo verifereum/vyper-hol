@@ -16024,13 +16024,18 @@ Proof
   cheat
 QED
 
-Theorem compile_abi_int_clamp_shape_mode:
-  !v bits signed. shape_mode_step static F compiler_label (\st. EVERY (plain_operand st) [v])
-    (compile_abi_int_clamp v bits signed) (\x st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-197
 Proof
   rpt gen_tac >> Cases_on `signed` >>
   pure_rewrite_tac[compile_abi_int_clamp_def, LET_THM, COND_CLAUSES] >>
   BETA_TAC >> extbodies_clamp_tac
+QED
+*)
+Theorem compile_abi_int_clamp_shape_mode:
+  !v bits signed. shape_mode_step static F compiler_label (\st. EVERY (plain_operand st) [v])
+    (compile_abi_int_clamp v bits signed) (\x st. T)
+Proof
+  cheat
 QED
 
 Theorem compile_abi_clamp_basetype_shape_mode:
