@@ -707,47 +707,39 @@ Proof
   first_x_assum (qspec_then `k` mp_tac) >> simp[]
 QED
 
-Theorem fmp_phi_index_unique[local]:
-  wf_function fn /\ MEM bb fn.fn_blocks /\
-  i < LENGTH (collect_phis bb.bb_instructions) /\
-  j < LENGTH (collect_phis bb.bb_instructions) /\
-  EL i (collect_phis bb.bb_instructions) =
-    EL j (collect_phis bb.bb_instructions) ==> i = j
+Theorem fmp_ready_source_index[local]:
+  fmp_phi_ready_block live bb /\
+  MEM phi (collect_phis bb.bb_instructions) /\
+  MEM u (MAP SND (phi_pairs phi.inst_operands)) ==>
+  ?j. j < LENGTH (collect_phis bb.bb_instructions) /\
+    (EL j (collect_phis bb.bb_instructions)).inst_operands = phi.inst_operands /\
+    (!i. j < i /\ i < LENGTH (collect_phis bb.bb_instructions) ==>
+      ~MEM u (MAP SND (phi_pairs
+        (EL i (collect_phis bb.bb_instructions)).inst_operands)))
 Proof
   strip_tac >>
-  `ALL_DISTINCT (MAP (\q. q.inst_id) bb.bb_instructions)` by
-    (irule all_distinct_flat_mem >>
-     qexists_tac `MAP (\b. MAP (\q. q.inst_id) b.bb_instructions) fn.fn_blocks` >>
-     conj_tac >- gvs[wf_function_def, fn_inst_ids_distinct_def] >>
-     simp[MEM_MAP] >> qexists_tac `bb` >> simp[]) >>
-  `EL i (collect_phis bb.bb_instructions) = EL i bb.bb_instructions /\
-   EL j (collect_phis bb.bb_instructions) = EL j bb.bb_instructions`
-    by metis_tac[collect_phis_index] >>
-  drule ALL_DISTINCT_EL_IMP >>
-  disch_then (qspecl_then [`i`,`j`] mp_tac) >>
-  simp[EL_MAP] >>
-  `LENGTH (collect_phis bb.bb_instructions) <= LENGTH bb.bb_instructions`
-    by simp[current_collect_phis_length] >>
-  gvs[]
-QED
-
-Theorem fmp_ready_source_index[local]:
-  wf_function fn /\ MEM bb fn.fn_blocks /\
-  fmp_phi_ready_block (liveness_analyze fn) bb /\
-  idx < LENGTH (collect_phis bb.bb_instructions) /\
-  MEM u (MAP SND (phi_pairs
-    (EL idx (collect_phis bb.bb_instructions)).inst_operands)) ==>
-  !i. i < LENGTH (collect_phis bb.bb_instructions) /\
-    MEM u (MAP SND (phi_pairs
-      (EL i (collect_phis bb.bb_instructions)).inst_operands)) ==> i = idx
-Proof
-  strip_tac >> rpt strip_tac >>
-  irule fmp_phi_index_unique >> qexistsl_tac [`bb`,`fn`] >> simp[] >>
-  `MEM u (inst_uses (EL idx (collect_phis bb.bb_instructions))) /\
-   MEM u (inst_uses (EL i (collect_phis bb.bb_instructions)))`
-    by metis_tac[inst_uses_def, phi_pairs_mem_operand_vars] >>
-  gvs[fmp_phi_ready_block_def, EVERY_MEM] >>
-  metis_tac[EL_MEM]
+  qabbrev_tac `phis = collect_phis bb.bb_instructions` >>
+  qabbrev_tac `readers = {i | i < LENGTH phis /\
+    MEM u (MAP SND (phi_pairs (EL i phis).inst_operands))}` >>
+  `FINITE readers` by
+    (irule SUBSET_FINITE_I >> qexists_tac `set (COUNT_LIST (LENGTH phis))` >>
+     simp[Abbr `readers`, SUBSET_DEF, MEM_COUNT_LIST]) >>
+  `readers <> {}` by
+    (simp[EXTENSION, Abbr `readers`] >> metis_tac[MEM_EL]) >>
+  `MAX_SET readers IN readers` by simp[MAX_SET_IN_SET] >>
+  qexists_tac `MAX_SET readers` >>
+  `MAX_SET readers < LENGTH phis /\
+   MEM u (MAP SND (phi_pairs (EL (MAX_SET readers) phis).inst_operands))`
+    by fs[Abbr `readers`] >>
+  simp[] >> conj_tac
+  >- (`MEM u (inst_uses phi) /\ MEM u (inst_uses (EL (MAX_SET readers) phis))`
+        by metis_tac[inst_uses_def, phi_pairs_mem_operand_vars] >>
+      gvs[fmp_phi_ready_block_def, EVERY_MEM, Abbr `phis`] >>
+      metis_tac[EL_MEM]) >>
+  rpt strip_tac >>
+  `i IN readers` by simp[Abbr `readers`] >>
+  `i <= MAX_SET readers` by metis_tac[MAX_SET_PROPERTY] >>
+  decide_tac
 QED
 
 Theorem fmp_ready_selected_input[local]:
@@ -770,25 +762,47 @@ Proof
   `label = pred` by (drule venomInstTheory.FIND_P >> simp[]) >> gvs[] >>
   `MEM u (MAP SND (phi_pairs phi.inst_operands))`
     by (drule venomInstTheory.FIND_MEM >> simp[MEM_MAP] >> metis_tac[SND]) >>
-  qpat_x_assum `MEM phi (collect_phis _)`
-    (strip_assume_tac o REWRITE_RULE [MEM_EL]) >> rename1 `idx < LENGTH _` >>
-  `!i. i < LENGTH (collect_phis bb.bb_instructions) /\
-     MEM u (MAP SND (phi_pairs
-       (EL i (collect_phis bb.bb_instructions)).inst_operands)) ==> i = idx`
-    by metis_tac[fmp_ready_source_index] >>
   rename1 `resolve_phi pred _ = _` >>
-  mp_tac (Q.SPECL [`MAPi (\i phi. (i,phi)) (collect_phis bb.bb_instructions)`,
-    `FEMPTY`, `FEMPTY`, `pred`, `u`, `idx`, `u`] phi_maps_fold_selected) >>
-  impl_tac
-  >- (conj_tac
-      >- (simp[EVERY_MEM, MEM_MAPi, FORALL_PROD] >> rpt strip_tac >> gvs[])
-      >> simp[MEM_MAP, MEM_MAPi] >> qexists_tac `(idx,phi)` >> simp[] >>
-      qexists_tac `idx` >> simp[]) >>
-  strip_tac >> irule input_vars_from_trigger_maps >>
-  qexistsl_tac [`idx`,
-    `SND (build_phi_maps pred (collect_phis bb.bb_instructions))`,
-    `FST (build_phi_maps pred (collect_phis bb.bb_instructions))`, `u`] >>
-  simp[build_phi_maps_def]
+  drule_all fmp_ready_source_index >>
+  disch_then (qx_choose_then `j` strip_assume_tac) >>
+  qabbrev_tac `phis = collect_phis bb.bb_instructions` >>
+  qabbrev_tac `items = MAPi (\i p. (i,p)) phis` >>
+  `!i p. MEM (i,p) (DROP j items) <=>
+    j <= i /\ i < LENGTH phis /\ p = EL i phis` by
+    (simp[MEM_DROP, Abbr `items`, LENGTH_MAPi] >>
+     rpt gen_tac >> eq_tac
+     >- (rpt strip_tac >>
+         `EL (j + m) (MAPi (\i p. (i,p)) phis) = (j + m, EL (j + m) phis)`
+           by simp[EL_MAPi] >>
+         gvs[] >> decide_tac) >>
+     strip_tac >> qexists_tac `i - j` >>
+     `j + (i - j) = i /\ i - j + j = i` by decide_tac >>
+     simp[EL_MAPi]) >>
+  qabbrev_tac `phi_step = \(om,mm) (i:num,p).
+    (FOLDL (\m (l,w). m |+ (w,i)) om (phi_pairs p.inst_operands),
+     case FIND (\(l,w). l = pred) (phi_pairs p.inst_operands) of
+       NONE => mm | SOME (_,w) => mm |+ (i,w))` >>
+  Cases_on `FOLDL phi_step (FEMPTY,FEMPTY) (TAKE j items)` >>
+  rename1 `FOLDL phi_step _ _ = (om,mm)` >>
+  `build_phi_maps pred phis = FOLDL phi_step (om,mm) (DROP j items)` by
+    (`FOLDL phi_step (FEMPTY,FEMPTY) items =
+      FOLDL phi_step (FOLDL phi_step (FEMPTY,FEMPTY) (TAKE j items)) (DROP j items)`
+        by simp[GSYM FOLDL_APPEND] >>
+     fs[build_phi_maps_def, Abbr `items`, Abbr `phi_step`]) >>
+  `FLOOKUP (FST (build_phi_maps pred phis)) u = SOME j /\
+   FLOOKUP (SND (build_phi_maps pred phis)) j = SOME u` by
+    (asm_rewrite_tac[] >> qunabbrev_tac `phi_step` >>
+     irule phi_maps_fold_selected >> conj_tac
+     >- (simp[EVERY_MEM, FORALL_PROD] >>
+         qx_gen_tac `idx` >> rpt strip_tac >>
+         Cases_on `idx = j` >> gvs[] >>
+         `j < idx` by decide_tac >> metis_tac[]) >>
+     disj1_tac >> simp[MEM_MAP, EXISTS_PROD] >>
+     qexists_tac `EL j phis` >> simp[]) >>
+  irule input_vars_from_trigger_maps >>
+  qexistsl_tac [`j`, `SND (build_phi_maps pred phis)`,
+    `FST (build_phi_maps pred phis)`, `u`] >>
+  simp[Abbr `phis`]
 QED
 
 Theorem fmp_ready_nonphi_input[local]:
