@@ -134,7 +134,8 @@ Theorem subscript_live_slot_select_full:
                ptr_buf_ok cenv (Subscript ann obj idx) op G t) /\
       (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
               ptr_buf_ok cenv (Subscript ann obj idx) p.ptr_operand G t) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      t.vs_memory = u.vs_memory /\ tn.t_mem = tni.t_mem)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof

@@ -482,7 +482,6 @@ Resume subscript_copied_bind_caller_frames[base_success]:
   suspend "index_success"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_copied_bind_caller_frames[index_success]:
   qx_genl_tac [`imarks`, `ires`, `fin`, `Gi`, `tni`, `it`] >>
   BETA_TAC >> strip_tac >>
@@ -584,6 +583,8 @@ Resume subscript_copied_bind_caller_frames[index_success]:
        (assume_tac o cj 1 o REWRITE_RULE [wb_frame_def]) >>
      irule exprSimPropsTheory.pure_frame_trans >> simp[] >>
      qexistsl [`mid`,`sc`,`u`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript ann obj idx)) ce cx s0 tn0 it tni` by
+    (irule subscript_ctor_immutable_kept >> qexistsl_tac [`u`,`tnc`] >> simp[]) >>
   first_assum irule >> rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
   goal_assum (drule_at (Pat `compile_expr ce ty obj sa = _`)) >>
   goal_assum (drule_at (Pat `compile_snapshot_vv ce T bvv sm = _`)) >>
@@ -591,10 +592,6 @@ Resume subscript_copied_bind_caller_frames[index_success]:
   qexistsl [`t`,`u`] >> simp[contextTheory.mk_ptr_def] >>
   qpat_assum `vv_own _ _ _ _ _ _ _ (LocatedValue _ (mk_ptr _ _)) _`
     (ACCEPT_TAC o REWRITE_RULE [contextTheory.mk_ptr_def])
-QED
-*)
-Resume subscript_copied_bind_caller_frames[index_success]:
-  cheat
 QED
 
 Finalise subscript_copied_bind_caller_frames
