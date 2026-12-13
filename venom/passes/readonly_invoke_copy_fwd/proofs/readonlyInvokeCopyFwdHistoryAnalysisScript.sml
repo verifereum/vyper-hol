@@ -17,8 +17,9 @@ Proof
   `Eff_MEMORY IN write_effects (EL k bb.bb_instructions).inst_opcode` by
     simp[write_effects_def, all_effects_def] >>
   `~ma_may_alias e.rfe_ctx.icf_aliases
-    (bp_get_read_location e.rfe_ctx.icf_bp (ricf_event_copy e bb) AddrSp_Memory)
-    (bp_get_write_location e.rfe_ctx.icf_bp
+    (bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+      (ricf_event_copy e bb) AddrSp_Memory)
+    (bp_get_write_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
       (EL k bb.bb_instructions) AddrSp_Memory)` by
     (irule ricf_event_intervening_alias_exclusion >> metis_tac[]) >>
   gvs[ma_may_alias_iff, bp_get_write_location_def,
