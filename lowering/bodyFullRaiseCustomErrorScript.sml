@@ -4,7 +4,7 @@ Ancestors
   bodyActiveStmtCallsMods[qualified]
   bodyFullCustomErrorSource bodyFullCustomErrorRaiseSupport
   bodyFullCustomErrorLayout bodyFullCustomErrorExit
-  bodyFullCustomErrorTailMods gasOutcomeFullBindMods gasExemptCertMods
+  gasOutcomeFullBindMods gasExemptCertMods
   createCtorEncoderReadMods bodyFullBopRestWordSource
   bodyFullCustomErrorEncode bodyFullExtCallPosList bodyFullExtCallBufferSetup
   bodyFullExtCallRequestPostGasPacking bodyFullHashKeccakFixed[qualified,ignore_grammar]
@@ -23,7 +23,60 @@ Ancestors
   list pair words arithmetic
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem custom_error_ctor_tail[local]:
+  build_custom_error_data tenv name formals vs = SOME data /\
+  ~u.vs_halted /\ t.vs_returndata = data /\
+  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (u,Gu,tu) [] (Abort Revert_abort t,Gexit,tt)) ==>
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    (bind (lift_option (build_custom_error_data tenv name formals vs)
+       "custom error encoding") (\data. raise (Error (RevertData data))))
+    (mid,u,Gu,tu) Q
+    (\H res ee gt r.
+       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+       (!ir v. r = IntRet ir v ==> ctor_immutable_kept lo accs cenv cx s0 tn0 v (SND gt)) /\
+       halt_exit H cx ee res r /\
+       (ctx_has_dalloca ctx ==>
+         !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
+Proof
+  strip_tac >> irule gas_outcome_full_mods_exit >> simp[] >>
+  qexistsl_tac [`Gexit`,`mid`,`Abort Revert_abort t`,`INR (Error (RevertData data))`,`tt`] >>
+  simp[bind_def, lift_option_def, raise_def, return_def, exit_result_def,
+       stmt_exit_ptr_def, expr_exit_def, halt_exit_def]
+QED
+
+Theorem compile_raise_custom_frag_full_at_support:
+  !support_tops cx err DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env
+    env' ret_ty lctx RetQ es.
+    (!id pos kw error_tops params args.
+       err = CustomError id pos kw /\
+       get_module_code cx (FST id) = SOME error_tops /\
+       lookup_custom_error_args_in (SND id) error_tops = SOME params /\
+       order_custom_error_args params err = SOME args ==>
+       body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt support_tops bindings (Raise (RaiseCustomError err)) /\
+    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (Raise (RaiseCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (Raise (RaiseCustomError err)) = SOME env' /\
+    stmt_exprs_ok cenv (Raise (RaiseCustomError err)) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Raise (RaiseCustomError err)) /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (Raise (RaiseCustomError err))) /\
+    call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err))) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)]) (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty
+        (gas_shadow_stmt (Raise (RaiseCustomError err))))
+      (eval_stmt cx (Raise (RaiseCustomError err))) es
 Proof
   rpt gen_tac >> strip_tac >> Cases_on `err` >> rename1 `CustomError id pos kw` >>
   drule_all custom_error_raise_source_at_support >>
@@ -83,47 +136,10 @@ Proof
       pop_assum (strip_assume_tac o BETA_RULE) >>
       simp[] >> drule_all augassign_expr_exit_to_stmt_exit >>
       disch_then (qspecl_then [`gt`,`RetQ`] strip_assume_tac) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      asm_rewrite_tac[] >> rpt strip_tac >> gvs[expr_exit_def]) >>
   suspend "arguments"
 QED
-*)
-Theorem compile_raise_custom_frag_full_at_support:
-  !support_tops cx err DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env
-    env' ret_ty lctx RetQ es.
-    (!id pos kw error_tops params args.
-       err = CustomError id pos kw /\
-       get_module_code cx (FST id) = SOME error_tops /\
-       lookup_custom_error_args_in (SND id) error_tops = SOME params /\
-       order_custom_error_args params err = SOME args ==>
-       body_exprs_full_ok_mods mods exps cx args) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt support_tops bindings (Raise (RaiseCustomError err)) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (Raise (RaiseCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (Raise (RaiseCustomError err)) = SOME env' /\
-    stmt_exprs_ok cenv (Raise (RaiseCustomError err)) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (Raise (RaiseCustomError err)) /\
-    EVERY (source_body_call_supported cx) (int_calls_stmt (Raise (RaiseCustomError err))) /\
-    call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)]) (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty
-        (gas_shadow_stmt (Raise (RaiseCustomError err))))
-      (eval_stmt cx (Raise (RaiseCustomError err))) es
-Proof
-  cheat
-QED
 
-(*
 Resume compile_raise_custom_frag_full_at_support[arguments]:
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`u`] >>
   BETA_TAC >> strip_tac >>
@@ -175,8 +191,6 @@ Resume compile_raise_custom_frag_full_at_support[arguments]:
         strip_assume_tac o REWRITE_RULE [nonempty])) >>
   suspend "payload"
 QED
-*)
-(*
 Resume compile_raise_custom_frag_full_at_support[nullary]:
   `args = []` by fs[NULL_EQ] >>
   `vs = []` by
@@ -226,7 +240,7 @@ Resume compile_raise_custom_frag_full_at_support[nullary]:
      `w2n w + 32 <= v.vs_alloca_next` by decide_tac >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
-  irule custom_error_tail_outcome_mods >>
+  irule custom_error_ctor_tail >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gexit`,`selector`,`t`,`tt`] >>
   conj_tac
@@ -237,7 +251,6 @@ Resume compile_raise_custom_frag_full_at_support[nullary]:
     qpat_assum `build_custom_error_data _ _ _ _ = SOME selector`
       (ACCEPT_TAC o REWRITE_RULE [hp, MAP]))
 QED
-*)
 
 fun push_saved_row () =
   qpat_assum `LENGTH args = LENGTH saved` (fn same =>
@@ -256,7 +269,6 @@ fun push_saved_row () =
           end)
       end));
 
-(*
 Resume compile_raise_custom_frag_full_at_support[payload]:
   `expr_sim_inv_mods mods cenv cx env mid` by
     (qpat_assum `cenv.ce_modules = mods` (fn hm =>
@@ -338,7 +350,19 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
       `enc_start` |-> `st`, `enc_end` |-> `en`,
       `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     custom_error_encode_payload) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac
+  >- (NTAC 4 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      NTAC 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (qx_gen_tac `i` >> strip_tac >>
+          qpat_assum `!i. i < LENGTH (args:expr list) ==> ?e sv v raw si sm ss vv tv param_tv copy. _`
+            (drule_then (qx_choosel_then
+              [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`tv`,`param_tv`,`copy`]
+              (map_every assume_tac o CONJUNCTS))) >>
+          qexistsl_tac [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`tv`,`param_tv`,`copy`] >>
+          asm_rewrite_tac[]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`root`,`w`,`bytes`,`q`,`Gq`,`tq`] strip_assume_tac) >>
   qpat_assum `buf.buf_operand = Var root` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
   `ptr_covers Gq tq root q (32 + LENGTH bytes)` by
@@ -352,7 +376,7 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
   simp_tac bool_ss [optionTheory.option_case_def] >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
-  irule custom_error_tail_outcome_mods >>
+  irule custom_error_ctor_tail >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gexit`,`selector ++ bytes`,`t`,`tt`] >>
   conj_tac
@@ -362,9 +386,8 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
     (qpat_assum `t.vs_returndata = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* Finalise compile_raise_custom_frag_full_at_support *)
+Finalise compile_raise_custom_frag_full_at_support
 
 Theorem compile_raise_custom_frag_full:
   !cx err DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env
