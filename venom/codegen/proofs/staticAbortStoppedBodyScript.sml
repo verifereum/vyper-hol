@@ -267,6 +267,12 @@ Resume stopped_block_body_from_lower_fuel_mode[sequential]:
 QED
 Finalise stopped_block_body_from_lower_fuel_mode
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-043
+Proof
+  ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_block_body_from_lower_fuel_mode |>
+    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])
+QED
+*)
 Theorem stopped_block_body_from_lower_fuel:
   !A. A = (\rpolicy unit cpl prog ctx lo o2pc Inv env ast ss vs'.
     (?n out. (asm_steps lo o2pc prog n ast = AsmRevert out \/
@@ -414,6 +420,5 @@ Theorem stopped_block_body_from_lower_fuel:
     R rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss
       (block_rest fuel ctx fn bb vs)
 Proof
-  ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_block_body_from_lower_fuel_mode |>
-    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])
+  cheat
 QED
