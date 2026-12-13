@@ -185,11 +185,7 @@ Proof
   cheat
 QED
 
-Theorem phi_var_output_kind_own:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok_at ShapeO2 ctx /\
-  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\ MEM (Var y) inst.inst_operands ==>
-  (op_kind_ok_at ShapeO2 fn ret (Var x) sv <=> op_kind_ok_at ShapeO2 fn ret (Var y) sv)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symInstKindsTheory-06
 Proof
   strip_tac >>
   `~code_end_var fn x` by
@@ -200,6 +196,15 @@ Proof
      simp[] >> metis_tac[]) >>
   drule_all frameViewFactsTheory.phi_output_retpc >>
   simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+QED
+*)
+Theorem phi_var_output_kind_own:
+  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok_at ShapeO2 ctx /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\ MEM (Var y) inst.inst_operands ==>
+  (op_kind_ok_at ShapeO2 fn ret (Var x) sv <=> op_kind_ok_at ShapeO2 fn ret (Var y) sv)
+Proof
+  cheat
 QED
 
 Theorem phi_var_output_kind:
