@@ -110,7 +110,7 @@ Triviality foldl_append_prefix:
       (lf', acc ++ [inst'])) (lf0, acc0) insts = (lf', acc') ==>
     !i. i < LENGTH acc0 ==> EL i acc' = EL i acc0
 Proof
-  Induct >> simp[] >> rpt gen_tac >>
+  gen_tac >> Induct >> simp[] >> rpt gen_tac >>
   simp[LET_THM] >> pairarg_tac >> gvs[] >>
   strip_tac >> rpt strip_tac >>
   first_x_assum drule >>
@@ -126,7 +126,7 @@ Triviality lse_foldl_length:
       (lf', acc ++ [inst'])) (lf0, acc0) insts = (lf', acc') ==>
     LENGTH acc' = LENGTH acc0 + LENGTH insts
 Proof
-  Induct >> simp[] >> rpt gen_tac >>
+  gen_tac >> Induct >> simp[] >> rpt gen_tac >>
   simp[LET_THM] >> pairarg_tac >> gvs[] >>
   strip_tac >> first_x_assum drule >> simp[]
 QED
@@ -149,7 +149,7 @@ Triviality lse_foldl_el:
      inst' = orig) /\
     (is_terminator orig.inst_opcode ==> inst' = orig)
 Proof
-  Induct >> simp[LET_THM]
+  gen_tac >> Induct >> simp[LET_THM]
   >> rpt gen_tac >> simp[LET_THM] >> pairarg_tac >> gvs[]
   >> ntac 3 strip_tac
   >> Cases_on `i = LENGTH acc0`
@@ -168,17 +168,17 @@ Resume lse_foldl_el[i_eq]:
   qpat_x_assum `_ = EL _ (acc0 ++ [inst'])` mp_tac >>
   simp[EL_APPEND_EQN] >> strip_tac >> gvs[] >>
   (* inst' is either h or mk_nop_inst h *)
-  qspecl_then [`aliases`,`bp`,`uc`,`lf0`,`h`] strip_assume_tac
+  qspecl_then [`dfg`,`aliases`,`bp`,`uc`,`lf0`,`h`] strip_assume_tac
     lse_step_inst_or_nop >>
   gvs[mk_nop_inst_def] >>
   conj_tac
   >- (strip_tac >>
       drule lse_step_identity >> simp[] >>
-      disch_then (qspecl_then [`aliases`,`bp`,`uc`,`lf0`] mp_tac) >>
+      disch_then (qspecl_then [`dfg`,`aliases`,`bp`,`uc`,`lf0`] mp_tac) >>
       simp[])
   >> strip_tac >>
   drule terminator_lse_step_identity >>
-  disch_then (qspecl_then [`aliases`,`bp`,`uc`,`lf0`] mp_tac) >>
+  disch_then (qspecl_then [`dfg`,`aliases`,`bp`,`uc`,`lf0`] mp_tac) >>
   simp[]
 QED
 
@@ -342,7 +342,7 @@ Proof
   gvs[MEM_EL] >> rename1 `idx < _` >>
   qexists `EL idx bb.bb_instructions` >>
   conj_tac >- (simp[MEM_EL] >> qexists `idx` >> gvs[lse_length]) >>
-  qspecl_then [`aliases`,`bp`,`uc`,`bb`,`idx`]
+  qspecl_then [`dfg`,`aliases`,`bp`,`uc`,`bb`,`idx`]
     mp_tac (REWRITE_RULE [LET_THM] lse_block_trace) >>
   (impl_tac >- simp[lse_length]) >>
   simp[]

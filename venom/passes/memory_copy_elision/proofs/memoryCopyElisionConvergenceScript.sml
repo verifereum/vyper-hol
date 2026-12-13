@@ -230,22 +230,22 @@ Proof
       (* 4+ operands => FEMPTY, trivially bounded *)
       Cases_on `t` >> simp[FDOM_FEMPTY] >>
       Cases_on `inst.inst_opcode = MCOPY /\
-        (case FLOOKUP (unwrap_copy_facts v) (ce_memloc_from_ops ctx.ce_bp h h'')
+        (case FLOOKUP (unwrap_copy_facts v) (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp h h'')
          of SOME cf => cf.cf_opcode = MCOPY /\
               operand_equiv ctx.ce_dfg cf.cf_source h' /\
               operand_equiv ctx.ce_dfg cf.cf_size h''
          | NONE => F)` >> simp[] >>
       pairarg_tac >> simp[] >>
-      Cases_on `ml_is_fixed (ce_memloc_from_ops ctx.ce_bp h h'') /\
+      Cases_on `ml_is_fixed (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp h h'') /\
                 (!l. final_src <> Label l) /\
                 (final_op = MCOPY ==>
-                   ml_is_fixed (ce_memloc_from_ops ctx.ce_bp final_src h'') /\
-                   ~ma_may_alias ctx.ce_aliases (ce_memloc_from_ops ctx.ce_bp h h'')
-                     (ce_memloc_from_ops ctx.ce_bp final_src h''))` >> gvs[]
+                   ml_is_fixed (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp final_src h'') /\
+                   ~ma_may_alias ctx.ce_aliases (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp h h'')
+                     (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp final_src h''))` >> gvs[]
       >- (simp[FDOM_FUPDATE, SUBSET_DEF] >> rpt strip_tac >> gvs[] >>
-          `FDOM (copy_fact_invalidate ctx.ce_aliases ctx.ce_bp
+          `FDOM (copy_fact_invalidate ctx.ce_dfg ctx.ce_aliases ctx.ce_bp
             (unwrap_copy_facts v)
-            (ce_memloc_from_ops ctx.ce_bp h h'')) SUBSET bound` by
+            (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp h h'')) SUBSET bound` by
             (irule cf_invalidate_fdom_subset >> fs[]) >>
           fs[SUBSET_DEF])
       >> (* ¬ml_is_fixed or Label source: just invalidate *)
@@ -353,7 +353,7 @@ Proof
   irule cf_transfer_fdom_subset >> simp[] >>
   rpt strip_tac >>
   simp[fn_copy_locs_def, MEM_FLAT, MEM_MAP] >>
-  qexists_tac `[ce_memloc_from_ops ctx.ce_bp dst sz]` >> simp[] >>
+  qexists_tac `[ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp dst sz]` >> simp[] >>
   qexists_tac `inst` >> simp[]
 QED
 
@@ -393,7 +393,7 @@ Triviality cf_val_measure_boundary_le[local]:
 Proof
   rpt strip_tac >>
   irule cf_val_measure_bounded >>
-  mp_tac (SPECL [``bp : bp_result``, ``fn : ir_function``,
+  mp_tac (SPECL [``dfg : dfg_analysis``, ``bp : bp_result``, ``fn : ir_function``,
                  ``st : copy_fact_lattice df_state``, ``lbl : string``]
     df_boundary_cf_inv) >> simp[] >>
   Cases_on `df_boundary NONE st lbl` >> simp[] >>
@@ -422,15 +422,15 @@ Theorem cf_measure_bounded:
     cf_measure ctx fn st <= cf_measure_bound ctx fn
 Proof
   rpt strip_tac >>
-  `cf_state_inv ctx.ce_bp fn st` by fs[cf_measure_inv_def] >>
+  `cf_state_inv ctx.ce_dfg ctx.ce_bp fn st` by fs[cf_measure_inv_def] >>
   (* Bound 1: boundary measure *)
-  `cf_boundary_measure ctx.ce_bp fn st <=
-   (CARD (set (fn_copy_locs ctx.ce_bp fn)) + 1) *
+  `cf_boundary_measure ctx.ce_dfg ctx.ce_bp fn st <=
+   (CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) + 1) *
    (LENGTH (fn_labels fn) + LENGTH (cfg_analyze fn).cfg_dfs_pre)` by (
     simp_tac std_ss [cf_boundary_measure_def, LET_THM] >>
     irule LESS_EQ_TRANS >>
     irule_at Any sum_map_le_bound >>
-    qexists_tac `CARD (set (fn_copy_locs ctx.ce_bp fn)) + 1` >>
+    qexists_tac `CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) + 1` >>
     once_rewrite_tac[GSYM MAP_APPEND] >>
     simp[EVERY_MAP, EVERY_MEM, MEM_APPEND] >> rpt strip_tac >>
     irule cf_val_measure_boundary_le >> simp[]) >>
@@ -542,13 +542,13 @@ Proof
   simp[cf_boundary_measure_def, LET_THM] >>
   ntac 2 (once_rewrite_tac[GSYM MAP_APPEND]) >>
   irule sum_map_lt >> simp[] >>
-  `!x. cf_val_measure (CARD (set (fn_copy_locs ctx.ce_bp fn)))
+  `!x. cf_val_measure (CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)))
          (df_boundary NONE
             (st with ds_boundary := st.ds_boundary |+ (lbl, new_val)) x) =
        if x = lbl then
-         cf_val_measure (CARD (set (fn_copy_locs ctx.ce_bp fn))) new_val
+         cf_val_measure (CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))) new_val
        else
-         cf_val_measure (CARD (set (fn_copy_locs ctx.ce_bp fn)))
+         cf_val_measure (CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)))
            (df_boundary NONE st x)` by
     (rpt strip_tac >> simp[df_boundary_def, FLOOKUP_UPDATE] >>
      IF_CASES_TAC >> simp[]) >>
@@ -579,7 +579,7 @@ Proof
   drule dfAnalyzeProofsTheory.df_fold_block_forward_invariant >>
   disch_then (qspec_then
     `\v. case v of NONE => T
-         | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)` mp_tac) >>
+         | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)` mp_tac) >>
   impl_tac >- (simp[] >> rpt strip_tac >> irule cf_transfer_inst_fdom >>
                fs[EVERY_MEM] >> metis_tac[]) >>
   strip_tac >> simp[] >> metis_tac[]
@@ -603,7 +603,7 @@ Proof
   fs[FLOOKUP_UPDATE] >>
   Cases_on `lbl = lbl'` >> gvs[]
   >- (qspecl_then [`ctx.ce_dfg`, `df_boundary NONE st lbl`, `fv`,
-                    `set (fn_copy_locs ctx.ce_bp fn)`]
+                    `set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)`]
         mp_tac cf_join_fdom_subset >> simp[] >> strip_tac >>
       Cases_on `copy_fact_join ctx.ce_dfg (df_boundary NONE st lbl) fv` >>
       gvs[])
@@ -622,10 +622,10 @@ Triviality cf_state_inv_preserved[local]:
 Proof
   rpt strip_tac >>
   `case copy_fact_joined ctx fn st lbl of NONE => T
-   | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)`
+   | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)`
     by metis_tac[cf_joined_inv] >>
   `case df_boundary NONE st lbl of NONE => T
-   | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)`
+   | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)`
     by metis_tac[df_boundary_cf_inv] >>
   simp[cf_process_eq] >>
   simp_tac std_ss [LET_THM] >> pairarg_tac >> simp[] >>
@@ -732,16 +732,16 @@ Proof
   (* Bound cardinalities of fv and old boundary *)
   `case fv of NONE => T
    | SOME fmap => CARD (FDOM fmap) <=
-                  CARD (set (fn_copy_locs ctx.ce_bp fn))` by (
+                  CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))` by (
     `EVERY (\inst. MEM inst (fn_insts fn)) instrs` by (
       qunabbrev_tac `instrs` >>
       Cases_on `lookup_block lbl fn.fn_blocks` >> simp[EVERY_MEM] >>
       rpt strip_tac >> simp[fn_insts_def] >>
       irule venomFnInstsProofsTheory.mem_fn_insts_blocks >>
       fs[lookup_block_def] >> metis_tac[FIND_MEM]) >>
-    `cf_state_inv ctx.ce_bp fn st` by fs[cf_measure_inv_def] >>
+    `cf_state_inv ctx.ce_dfg ctx.ce_bp fn st` by fs[cf_measure_inv_def] >>
     `case joined of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)` by
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)` by
       metis_tac[cf_joined_inv] >>
     qspecl_then [`ctx`, `fn`, `lbl`, `instrs`, `joined`, `fv`, `inst_map`]
       mp_tac cf_fold_fdom >>
@@ -750,7 +750,7 @@ Proof
     irule CARD_SUBSET >> fs[FINITE_LIST_TO_SET]) >>
   `case df_boundary NONE st lbl of NONE => T
    | SOME fmap => CARD (FDOM fmap) <=
-                  CARD (set (fn_copy_locs ctx.ce_bp fn))` by (
+                  CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))` by (
     Cases_on `FLOOKUP st.ds_boundary lbl` >> simp[df_boundary_def] >>
     Cases_on `x` >> simp[] >>
     fs[cf_measure_inv_def, cf_state_inv_def] >>
@@ -759,8 +759,8 @@ Proof
   (* Result is st with ds_boundary updated only — ds_inst unchanged *)
   simp_tac std_ss [cf_measure_def, LET_THM] >>
   (* cf_boundary_measure strictly increases *)
-  `cf_boundary_measure ctx.ce_bp fn st <
-   cf_boundary_measure ctx.ce_bp fn
+  `cf_boundary_measure ctx.ce_dfg ctx.ce_bp fn st <
+   cf_boundary_measure ctx.ce_dfg ctx.ce_bp fn
      (st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd))` by (
     irule boundary_measure_strict >> simp[MEM_APPEND] >>
     qpat_x_assum `Abbrev (new_bnd = _)` (SUBST_ALL_TAC o
@@ -778,8 +778,8 @@ Proof
   (* Apply weighted inequality: (w+1)*a + c < (w+1)*a' when a < a' and c <= w *)
   mp_tac (ISPECL [
     ``LENGTH (fn_labels fn) + LENGTH (cfg_analyze fn).cfg_dfs_pre``,
-    ``cf_boundary_measure ctx.ce_bp fn st``,
-    ``cf_boundary_measure ctx.ce_bp fn
+    ``cf_boundary_measure ctx.ce_dfg ctx.ce_bp fn st``,
+    ``cf_boundary_measure ctx.ce_dfg ctx.ce_bp fn
         (st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd))``,
     ``cf_fresh_count ctx fn st``] weighted_lt_cancel) >>
   simp[]
