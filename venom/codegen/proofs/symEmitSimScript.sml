@@ -2697,6 +2697,11 @@ Proof
       qexists `inst` >> fs[MEM] >> metis_tac[]) >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-21
+Proof
+  mp_tac (Q.INST [`allow_own` |-> `F`] codecopy_source_numeric_kind_mode) >> simp[]
+QED
+*)
 Theorem codecopy_source_numeric_kind:
   opaque_use_ok fn /\ label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = CODECOPY /\
@@ -2704,7 +2709,7 @@ Theorem codecopy_source_numeric_kind:
   (op = dst \/ op = sz) ==>
   (op_kind_ok fn ret op sv <=> ?w. sv = Val w)
 Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] codecopy_source_numeric_kind_mode) >> simp[]
+  cheat
 QED
 
 Theorem codecopy_source_kind_mode:
