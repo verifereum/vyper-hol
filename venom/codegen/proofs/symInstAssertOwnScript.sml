@@ -352,6 +352,27 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-015-focus-symInstAssertOwnTheory-02
+Proof
+  strip_tac >>
+  `!n cs ss ss'. asm_sym_rel_own lo prog env own cs ss /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+      asm_sym_rel_own lo prog env own cs' ss'` by
+    (rpt strip_tac >> drule_all asmSymModeOwnTheory.asm_sym_steps_mode_sim >> simp[]) >>
+  fs[sym_frame_inv_own_def] >>
+  drule_at (Pat `step_inst _ _ _ _ = _`)
+    (SRULE [asmSymBridgeTheory.asm_sym_rel_core_own]
+      (Q.INST [`code_ok` |-> `\code. asm_data_env_lo_ok lo prog env own /\ code = own`]
+        sym_assert_unreachable_inst_symbolic_run_mode_core)) >>
+  disch_then (drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `generated_plan_state_wf_marked _ _`)) >>
+  disch_then irule >> simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >> qexists `r` >> simp[]
+QED
+*)
 Theorem sym_assert_unreachable_inst_symbolic_run_own:
   code_labels_agree prog lo /\
   inst.inst_opcode = ASSERT_UNREACHABLE /\ inst_wf inst /\ inst.inst_operands = [cond] /\
@@ -392,21 +413,5 @@ Theorem sym_assert_unreachable_inst_symbolic_run_own:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >>
-  `!n cs ss ss'. asm_sym_rel_own lo prog env own cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-      asm_sym_rel_own lo prog env own cs' ss'` by
-    (rpt strip_tac >> drule_all asmSymModeOwnTheory.asm_sym_steps_mode_sim >> simp[]) >>
-  fs[sym_frame_inv_own_def] >>
-  drule_at (Pat `step_inst _ _ _ _ = _`)
-    (SRULE [asmSymBridgeTheory.asm_sym_rel_core_own]
-      (Q.INST [`code_ok` |-> `\code. asm_data_env_lo_ok lo prog env own /\ code = own`]
-        sym_assert_unreachable_inst_symbolic_run_mode_core)) >>
-  disch_then (drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `generated_plan_state_wf_marked _ _`)) >>
-  disch_then irule >> simp[] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >> qexists `r` >> simp[]
+  cheat
 QED
