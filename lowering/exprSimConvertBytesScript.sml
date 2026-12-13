@@ -113,19 +113,20 @@ Theorem compile_convert_bytestring_shape:
   !cenv ty ann t e1 sa.
     is_bytestring_type t ==>
     compile_expr cenv ty (TypeBuiltin ann Convert t [e1]) sa =
-      let (src_vv, s0) = compile_expr cenv (expr_type e1) e1 sa in
-      let (x, s1) = unwrap_value cenv src_vv s0 in
-      if is_bytestring_type (expr_type e1) /\
-         type_memory_bytes cenv (lowered_value_type cenv e1) <
-         type_memory_bytes cenv t
-      then as_ptr_val ann LocMemory (compile_bytestring_widen_copy
-             (type_memory_bytes cenv t) x
-             (type_memory_bytes cenv (lowered_value_type cenv e1)) s1)
-      else if is_bytestring_type (expr_type e1)
-      then (let (p, s2) = compile_type_convert x (mk_convert_op (expr_type e1) t) s1 in
-            (LocatedValue ann ((mk_ptr p LocMemory) with ptr_refs := memory_refs src_vv), s2))
-      else as_stack_val ann
-             (compile_type_convert x (mk_convert_op (expr_type e1) t) s1)
+      case compile_expr cenv (expr_type e1) e1 sa of (src_vv,s0) =>
+      case unwrap_value cenv src_vv s0 of (x,s1) =>
+        if is_bytestring_type (expr_type e1) /\
+           type_memory_bytes cenv (lowered_value_type cenv e1) <
+           type_memory_bytes cenv t
+        then as_ptr_val ann LocMemory (compile_bytestring_widen_copy
+               (type_memory_bytes cenv t) x
+               (type_memory_bytes cenv (lowered_value_type cenv e1)) s1)
+        else if is_bytestring_type (expr_type e1)
+        then (case compile_type_convert x (mk_convert_op (expr_type e1) t) s1 of
+                (p,s2) =>
+                  (LocatedValue ann ((mk_ptr p LocMemory) with ptr_refs := memory_refs src_vv), s2))
+        else as_stack_val ann
+               (compile_type_convert x (mk_convert_op (expr_type e1) t) s1)
 Proof
   rpt strip_tac >> drule is_bytestring_word_type >> strip_tac >>
   simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>

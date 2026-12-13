@@ -1747,11 +1747,9 @@ QED
 (* The else edge emits one fresh ASSIGN for each differing slot. *)
 Theorem ifexp_else_merge_step[local]:
   merge_else_edge (a::rs) (b::ts) sa =
-    let (v,sm) =
-      if a = b then (NONE,sa)
-      else (SOME (STRING #"%" (toString sa.cs_next_var)), SND (emit_op ASSIGN [b] sa));
-        (vs,sb) = merge_else_edge rs ts sm
-    in (v::vs,sb)
+    case (if a = b then (NONE,sa)
+          else (SOME (STRING #"%" (toString sa.cs_next_var)), SND (emit_op ASSIGN [b] sa))) of
+      (v,sm) => case merge_else_edge rs ts sm of (vs,sb) => (v::vs,sb)
 Proof
   Cases_on `a = b` >>
   simp[Once merge_else_edge_def, LET_THM, comp_bind_def, comp_ignore_bind_def,
