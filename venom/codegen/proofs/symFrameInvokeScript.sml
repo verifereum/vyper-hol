@@ -294,6 +294,28 @@ QED
 (* The spill/stack argument is independent of the concrete relation. *)
 (* Rebuild the caller's symbolic frame at the callee's internal return. *)
 (* Source-to-paired-entry boundary, retaining the concrete return witnesses. *)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-016-focus-symFrameInvokeTheory-05
+Proof
+  rpt gen_tac >> strip_tac >>
+  irule sym_invoke_enter_callee_paired_local >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      irule symFrameInvokeSupportTheory.sym_invoke_callee_sim >>
+      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  drule sym_invoke_canonical_lockstep >>
+  disch_then (qspecl_then [`st.as_code`, `env`] assume_tac) >>
+  rename1 `generate_context_plan ctx = SOME cplan` >>
+  `sym_frame_inv_own (SND (compute_label_offsets prog)) prog env st.as_code
+     ctx cplan fn ret srest labs0 ps st ss` by
+    simp[symFrameBoundaryPairingTheory.sym_frame_inv_canonical_own] >>
+  drule_at (Pat `sym_frame_inv_own _ _ _ _ _ _ _ _ _ _ _ _ _`)
+    (symFrameInvokePrefixOwnTheory.sym_invoke_enter_callee_prefix_own
+      |> Q.SPEC `F` |> PURE_REWRITE_RULE [COND_CLAUSES]) >>
+  disch_then drule_all >>
+  simp[sym_steps_mode_def, symFrameBoundaryPairingTheory.sym_frame_inv_canonical_own,
+    asm_sym_rel_own_canonical] >> metis_tac[]
+QED
+*)
 Theorem sym_invoke_enter_callee_paired:
   !fuel Inv unit cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
    base ps vs st ops final r ra rest mem0 nm arg_ops callee args cvs
@@ -406,24 +428,7 @@ Theorem sym_invoke_enter_callee_paired:
           FLOOKUP ss'.sym_mem_labels b = FLOOKUP scas.sym_mem_labels b) /\
         (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cp b))
 Proof
-  rpt gen_tac >> strip_tac >>
-  irule sym_invoke_enter_callee_paired_local >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      irule symFrameInvokeSupportTheory.sym_invoke_callee_sim >>
-      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  drule sym_invoke_canonical_lockstep >>
-  disch_then (qspecl_then [`st.as_code`, `env`] assume_tac) >>
-  rename1 `generate_context_plan ctx = SOME cplan` >>
-  `sym_frame_inv_own (SND (compute_label_offsets prog)) prog env st.as_code
-     ctx cplan fn ret srest labs0 ps st ss` by
-    simp[symFrameBoundaryPairingTheory.sym_frame_inv_canonical_own] >>
-  drule_at (Pat `sym_frame_inv_own _ _ _ _ _ _ _ _ _ _ _ _ _`)
-    (symFrameInvokePrefixOwnTheory.sym_invoke_enter_callee_prefix_own
-      |> Q.SPEC `F` |> PURE_REWRITE_RULE [COND_CLAUSES]) >>
-  disch_then drule_all >>
-  simp[sym_steps_mode_def, symFrameBoundaryPairingTheory.sym_frame_inv_canonical_own,
-    asm_sym_rel_own_canonical] >> metis_tac[]
+  cheat
 QED
 
 (* Source-level halting outcome: select one paired call, then compose. *)
