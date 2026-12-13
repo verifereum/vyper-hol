@@ -6096,3 +6096,32 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
 QED
+
+Theorem for_nonslot_array_loop_kept:
+  ctor_immutable_kept lo (expr_accesses mods e) c cx s tn u tu /\
+  ctor_immutable_kept lo [] c cx u tu tL tnL /\
+  ctor_immutable_kept lo (stmts_accesses mods loop_body) c cx tL tnL z tz ==>
+  ctor_immutable_kept lo (stmts_accesses mods [For id typ (Array e) n loop_body])
+    c cx s tn z tz
+Proof
+  strip_tac >>
+  irule ctor_immutable_kept_accesses_mono >>
+  qexists `expr_accesses mods e ++ stmts_accesses mods loop_body` >>
+  reverse conj_tac
+  >- (qpat_assum `ctor_immutable_kept _ (expr_accesses _ _) _ _ s tn u tu` (fn expr =>
+        qpat_assum `ctor_immutable_kept lo [] c cx u tu tL tnL` (fn len =>
+          qpat_assum `ctor_immutable_kept _ (stmts_accesses _ _) _ _ tL tnL z tz`
+            (ACCEPT_TAC o MATCH_MP ctor_immutable_kept_append o CONJ
+              (REWRITE_RULE [APPEND_NIL] (MATCH_MP ctor_immutable_kept_append (CONJ expr len))))))) >>
+  rpt gen_tac >> simp[MEM_APPEND,DISJ_IMP_THM] >>
+  conj_tac
+  >- (simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+        vyperSubscriptOverlapTheory.reached_functions_def,stmts_accesses_def,
+        vyperSubscriptOverlapTheory.accesses_stmt_def,vyperSubscriptOverlapTheory.accesses_iterator_def,
+        vyperTypeCallGraphTheory.int_calls_stmt_def,vyperTypeCallGraphTheory.int_calls_iterator_def,
+        MEM_APPEND,MEM_nub,MEM_FLAT,MEM_MAP] >>
+      metis_tac[]) >>
+  simp[stmts_accesses_def,vyperSubscriptOverlapTheory.accesses_stmt_def,
+       vyperTypeCallGraphTheory.int_calls_stmt_def,MEM_APPEND,MEM_nub,MEM_FLAT,MEM_MAP] >>
+  metis_tac[]
+QED
