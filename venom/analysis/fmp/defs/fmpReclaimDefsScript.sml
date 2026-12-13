@@ -163,19 +163,15 @@ Definition fmp_reclaim_analyze_fuel_def:
       (cfg_succs_of cfg) cfg.cfg_dfs_pre st0) in
     SOME (fmp_populate transfer entry cfg fn.fn_blocks result)
 End
-(* A block's PHI prefix keeps each PHI operand to its own PHI: no variable
-   is read by two of the block's PHIs, and an operand that is not the PHI's
-   own output is neither live after the prefix nor the output of a PHI of
-   the block.  Liveness (input_vars_from) maps every PHI operand of a
-   successor to its PHI, so an operand also read later would not be live
-   at the end of the other predecessors, and a reclaim there could free
-   memory it still points to. *)
+(* PHIs in a block may share input variables only when their operand lists
+   are identical. *)
 Definition fmp_phi_ready_block_def:
   fmp_phi_ready_block live bb <=>
     let phis = collect_phis bb.bb_instructions in
     let post = live_vars_at live bb.bb_label (LENGTH phis) in
     EVERY (\phi. EVERY (\v.
-        EVERY (\q. q = phi \/ ~MEM v (inst_uses q)) phis /\
+        EVERY (\q. q = phi \/ ~MEM v (inst_uses q) \/
+                   q.inst_operands = phi.inst_operands) phis /\
         (MEM v phi.inst_outputs \/
          (~MEM v post /\ EVERY (\q. ~MEM v q.inst_outputs) phis)))
       (inst_uses phi)) phis
