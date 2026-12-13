@@ -449,7 +449,8 @@ Theorem subscript_fixed_memory_select_full:
        (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz /\
+       z.vs_memory = u.vs_memory /\ tnz.t_mem = tn.t_mem)
     (\H res ee gt rr. expr_exit res rr /\ halt_exit H cx ee res rr /\
       (ctx_has_dalloca ctx ==> !z. rr = Halt z ==> allocas_below_fmp z))
 Proof
