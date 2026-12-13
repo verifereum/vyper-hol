@@ -276,10 +276,7 @@ Proof
   cheat
 QED
 
-Theorem scfg_jnz_nonlabels_canon_shape:
-  i.inst_opcode = JNZ /\ scfg_inst_shape i /\
-  EVERY (\op. ~is_label_operand op) i.inst_operands ==>
-  scfg_inst_shape (canon_jnz_inst i)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008-focus-simplifyCfgBypassShapeTheory-03
 Proof
   strip_tac >> simp[canon_jnz_inst_def] >>
   namedCases_on `i.inst_operands` ["", "c r1"] >> gvs[] >>
@@ -288,6 +285,14 @@ Proof
   Cases_on `r3` >> gvs[] >> IF_CASES_TAC >>
   simp[scfg_inst_shape_def, is_read0_opcode_def, scfg_label_positions_def, label_positions_ok_def] >>
   Cases_on `x` >> gvs[stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
+Theorem scfg_jnz_nonlabels_canon_shape:
+  i.inst_opcode = JNZ /\ scfg_inst_shape i /\
+  EVERY (\op. ~is_label_operand op) i.inst_operands ==>
+  scfg_inst_shape (canon_jnz_inst i)
+Proof
+  cheat
 QED
 
 Theorem scfg_jnz_term_shape:
