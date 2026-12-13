@@ -982,18 +982,28 @@ Resume intcall_args_defaults_scope_with_code_addr[ifexp]:
   >- (pure_rewrite_tac[cj 33 evaluate_def] >>
       irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
+      rewrite_tac[switch_BoolV_def] >>
       irule intcall_args_scope_bind >> reverse conj_tac
-      >- (rewrite_tac[switch_BoolV_def] >>
-          irule intcall_args_scope_bind >> reverse conj_tac
-          >- (irule intcall_args_read_result_scope_action >> metis_tac[]) >>
-          rpt gen_tac >> disch_tac >> BETA_TAC >>
-          rpt IF_CASES_TAC >> simp[raise_def]) >>
+      >- (irule intcall_args_read_result_scope_action >> metis_tac[]) >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
-      gvs[switch_BoolV_def, bind_def, AllCaseEqs(), COND_RATOR, raise_def] >>
-      metis_tac[]) >>
+      rpt IF_CASES_TAC >> simp[raise_def] >>
+      irule intcall_args_scope_bind >> simp[] >>
+      rpt strip_tac >> BETA_TAC >>
+      rename1 `conditional_result cx raw` >>
+      `!id path. raw <> PlaceR (MemoryPlace id path)` by
+        (qpat_assum `eval_expr cx _ _ = (INL raw,_)`
+           (fn arm_eval => first_assum (ACCEPT_TAC o C MATCH_MP arm_eval))) >>
+      (IF_CASES_TAC >> simp[]
+       >>~- ([`bind (read_result _ _) _`],
+         irule intcall_args_scope_bind_all >> simp[return_def] >>
+         irule intcall_args_read_result_scope_action >> first_assum ACCEPT_TAC) >>
+       qpat_assum `!r. _ ==> !cx s sc. conditional_result cx r (s with scopes := sc) = _`
+         irule >> first_assum ACCEPT_TAC)) >>
   rpt strip_tac >>
   gvs[cj 33 evaluate_def, switch_BoolV_def, bind_def, AllCaseEqs(),
-      COND_RATOR, raise_def] >> metis_tac[]
+      COND_RATOR, return_def, raise_def] >>
+  gvs[bind_def, AllCaseEqs(), COND_RATOR, return_def, raise_def] >>
+  metis_tac[]
 QED
 
 Resume intcall_args_defaults_scope_with_code_addr[structlit]:

@@ -78,8 +78,8 @@ Proof
   `expr_body_pre_mods mods ce cx env e es /\ type_widens_to (get_tenv cx) (expr_type e) t` by
     metis_tac[] >>
   qpat_assum `expr_body_pre_mods mods ce cx env e es`
-    (strip_assume_tac o MATCH_MP ifexp_body_arm_kind) >>
-  simp[] >>
+    (map_every assume_tac o CONJUNCTS o MATCH_MP ifexp_body_arm_kind) >>
+  asm_rewrite_tac[] >>
   `arg_type_fits (expr_type e) t` by fs[type_widens_to_def] >>
   Cases_on `is_word_type t`
   >- (`is_word_type (expr_type e)` by
@@ -120,15 +120,19 @@ Resume ifexp_result_arm_kind[aggregate]:
     fs[type_widens_to_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
   `post_value_type ce e = lowered_value_type ce e /\
    ?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv` by
-    (Cases_on `lowered_value_type ce e = expr_type e` >>
-     gvs[post_value_type_lowered]
-     >- metis_tac[bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates,
-                  optionTheory.IS_SOME_EXISTS] >>
+    (Cases_on `lowered_value_type ce e = expr_type e`
+     >- (qpat_assum `expr_body_pre_mods mods ce cx env e es`
+           (mp_tac o MATCH_MP bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates) >>
+         simp[post_value_type_lowered, optionTheory.IS_SOME_EXISTS]) >>
      `expr_sim_inv_mods mods ce cx env es /\ well_typed_expr env e` by
        metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_well_typed] >>
+     `~(lowered_value_type ce e = expr_type e \/
+        is_bytestring_type (expr_type e) /\
+        is_bytestring_type (lowered_value_type ce e) /\
+        arg_type_fits (lowered_value_type ce e) (expr_type e))` by simp[] >>
      drule_all assignRelayoutLinkedTypingTheory.linked_relayout_source_classify >> simp[]) >>
   Cases_on `same_memory_layout ce (lowered_value_type ce e) t` >>
-  gvs[] >>
+  simp[] >>
   `expr_type e = t` by metis_tac[ifexp_annotation_guard_covers_lowered_type] >>
   Cases_on `lowered_value_type ce e = t` >> gvs[]
 QED
@@ -219,7 +223,7 @@ Proof
       >- (qpat_x_assum `!c a b t cenv cx rty DF lo d ctx shadow_ctx PG func shadow_func es ty env. _` irule >>
           drule_then assume_tac bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata >>
           simp[] >> conj_tac
-          >- (rpt gen_tac >> strip_tac >> drule_all ifexp_result_arm_kind >> simp[]) >>
+          >- (rpt gen_tac >> disch_tac >> drule_all ifexp_result_arm_kind >> simp[]) >>
           conj_tac
           >- (rpt gen_tac >> strip_tac >>
               qpat_assum `!name fields. FLOOKUP cenv.ce_struct_fields name = _ ==> _`
@@ -291,11 +295,9 @@ Proof
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qexistsl [`env`,`rty`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  irule ifexp_selected_arm_step_full >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qexistsl [`e`,`env`,`rty`,`sm`,`ty`,`av`] >>
-  simp[] >>
-  qpat_x_assum `!e. e = a \/ e = b ==> _` (qspec_then `e` mp_tac) >>
-  simp[] >> gvs[] >> metis_tac[]
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!e. e = a \/ e = b ==> _`
+    (drule_then (map_every assume_tac o CONJUNCTS)) >>
+  drule_all ifexp_selected_arm_step_full >> simp[]
 QED
