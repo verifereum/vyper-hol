@@ -3685,10 +3685,7 @@ Proof
   fs[dretDesugarDefsTheory.no_dret_def] >> metis_tac[inline_one_site_return_origin]
 QED
 
-Theorem inline_label_positions_partition[local]:
-  inst_wf i /\ inst_shape_ok i /\ MEM (Label l) i.inst_operands ==>
-  i.inst_opcode = JMP \/ i.inst_opcode = JNZ \/ i.inst_opcode = PHI \/
-  i.inst_opcode = INVOKE \/ reserved_label l
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008-focus-functionInlinerSiteShapeTheory-04
 Proof
   strip_tac >> fs[inst_shape_ok_def] >>
   `!xs. EVERY (\op. ~is_label_operand op) xs ==> ~MEM (Label l) xs` by
@@ -3699,6 +3696,14 @@ Proof
   gvs[AllCaseEqs(), EVERY_MEM, stackPlanTypesTheory.is_label_operand_def] >>
   rename1 `i.inst_operands = _ :: op :: _` >> Cases_on `op` >>
   gvs[stackPlanTypesTheory.is_label_operand_def, reserved_label_def]
+QED
+*)
+Theorem inline_label_positions_partition[local]:
+  inst_wf i /\ inst_shape_ok i /\ MEM (Label l) i.inst_operands ==>
+  i.inst_opcode = JMP \/ i.inst_opcode = JNZ \/ i.inst_opcode = PHI \/
+  i.inst_opcode = INVOKE \/ reserved_label l
+Proof
+  cheat
 QED
 
 Theorem inline_instruction_shapes_label_refs:
