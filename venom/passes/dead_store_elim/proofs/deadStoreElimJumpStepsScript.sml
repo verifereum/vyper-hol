@@ -117,10 +117,10 @@ Theorem dse_jump_no_clobber:
     inst.inst_opcode IN {JMP; JNZ; DJMP} /\ loc.ml_size <> SOME 0 ==>
     ~dse_inst_clobbers dfg bp sp loc inst
 Proof
-  strip_tac >> Cases_on `sp` >> fs[] >>
+  gen_tac >> simp[] >> strip_tac >> Cases_on `sp` >>
   simp[dse_inst_clobbers_def, bp_get_write_location_def,
        is_raw_fmp_opcode_def, write_effects_def, empty_effects_def,
-       ml_is_fixed_def, completely_contains_def, ml_empty_def] >>
+       completely_contains_def, ml_empty_def] >>
   Cases_on `loc.ml_offset` >> Cases_on `loc.ml_size` >> gvs[]
 QED
 
@@ -151,16 +151,15 @@ Proof
   strip_tac >> drule_all dse_jump_cfg_successor >> strip_tac >>
   `MEM bb1 fn.fn_blocks /\ bb1.bb_label = s1.vs_current_bb` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `EL s.vs_inst_idx bb.bb_instructions = inst` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  `dse_pending_at (cfg_analyze fn) bp sp fn bb (SUC s.vs_inst_idx) P s` by
+    (irule dse_pending_at_step >> simp[] >> rpt gen_tac >> disch_tac >>
+     drule_all dse_pending_at_member >> strip_tac >>
+     irule dse_jump_no_clobber >> simp[]) >>
   irule dse_pending_at_allocas_extend >> qexists_tac `s` >> simp[] >>
   irule dse_pending_at_successor >> simp[] >>
-  qexistsl_tac [`bb`, `SUC s.vs_inst_idx`] >> simp[] >>
-  qpat_x_assum `SUC _ = LENGTH _` (fn th => rewrite_tac[GSYM th]) >>
-  irule dse_pending_at_step >> simp[] >> rpt strip_tac >>
-  drule_all dse_pending_at_member >> strip_tac >>
-  `loc.ml_size <> SOME 0` by simp[] >>
-  `~dse_inst_clobbers bp sp loc inst` by
-    (irule dse_jump_no_clobber >> simp[]) >>
-  gvs[get_instruction_def, AllCaseEqs()]
+  qexistsl_tac [`bb`, `SUC s.vs_inst_idx`] >> simp[]
 QED
 
 Theorem dse_jump_step:
