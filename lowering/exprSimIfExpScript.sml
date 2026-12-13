@@ -1766,7 +1766,7 @@ Proof
   Induct >- (Cases >> simp[merge_else_edge_def, comp_return_def]) >>
   gen_tac >> Cases >- simp[] >>
   rpt gen_tac >> rename1 `merge_else_edge (a::rs) (b::ts) sa = _` >>
-  Cases_on `a = b` >> simp[Once ifexp_else_merge_step, LET_THM] >>
+  Cases_on `a = b` >> simp[Once ifexp_else_merge_step, pairTheory.pair_CASE_UNCURRY, combinTheory.C_THM] >>
   pairarg_tac >> gvs[] >> strip_tac >> gvs[]
   >- metis_tac[] >>
   `sa.cs_next_var <= (SND (emit_op ASSIGN [b] sa)).cs_next_var` by
@@ -1810,9 +1810,9 @@ Proof
   gen_tac >> Cases >- simp[] >>
   rpt gen_tac >> rename1 `merge_else_edge (a::rs) (b::ts) sa = _` >>
   Cases_on `a = b`
-  >- (simp[Once ifexp_else_merge_step, LET_THM] >> pairarg_tac >> gvs[] >>
+  >- (simp[Once ifexp_else_merge_step, pairTheory.pair_CASE_UNCURRY, combinTheory.C_THM] >> pairarg_tac >> gvs[] >>
       strip_tac >> gvs[merged_refs_def] >> metis_tac[]) >>
-  simp[Once ifexp_else_merge_step, LET_THM] >>
+  simp[Once ifexp_else_merge_step, pairTheory.pair_CASE_UNCURRY, combinTheory.C_THM] >>
   qabbrev_tac `sm = SND (emit_op ASSIGN [b] sa)` >>
   pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
   rename1 `merge_else_edge rs ts sm = (vs,sb)` >>
