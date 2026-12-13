@@ -738,7 +738,7 @@ Proof
       metis_tac[EL_MEM]) >>
   rpt strip_tac >>
   `i IN readers` by simp[Abbr `readers`] >>
-  `i <= MAX_SET readers` by metis_tac[MAX_SET_PROPERTY] >>
+  `i <= MAX_SET readers` by (irule MAX_SET_PROPERTY >> simp[]) >>
   decide_tac
 QED
 
@@ -763,16 +763,16 @@ Proof
   `MEM u (MAP SND (phi_pairs phi.inst_operands))`
     by (drule venomInstTheory.FIND_MEM >> simp[MEM_MAP] >> metis_tac[SND]) >>
   rename1 `resolve_phi pred _ = _` >>
-  drule_all fmp_ready_source_index >>
-  disch_then (qx_choose_then `j` strip_assume_tac) >>
+  drule_all_then (qx_choose_then `j` strip_assume_tac) fmp_ready_source_index >>
   qabbrev_tac `phis = collect_phis bb.bb_instructions` >>
   qabbrev_tac `items = MAPi (\i p. (i,p)) phis` >>
   `!i p. MEM (i,p) (DROP j items) <=>
     j <= i /\ i < LENGTH phis /\ p = EL i phis` by
     (simp[MEM_DROP, Abbr `items`, LENGTH_MAPi] >>
      rpt gen_tac >> eq_tac
-     >- (rpt strip_tac >>
-         `EL (j + m) (MAPi (\i p. (i,p)) phis) = (j + m, EL (j + m) phis)`
+     >- (disch_then (qx_choose_then `offset` strip_assume_tac) >>
+         `EL (j + offset) (MAPi (\i p. (i,p)) phis) =
+          (j + offset, EL (j + offset) phis)`
            by simp[EL_MAPi] >>
          gvs[] >> decide_tac) >>
      strip_tac >> qexists_tac `i - j` >>
