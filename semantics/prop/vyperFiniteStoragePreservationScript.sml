@@ -2068,7 +2068,9 @@ Resume eval_storage_well_formed_on_mutual[Expr_IfExp]:
       strip_tac >>
       `st' = st3` by
         (ntac 2 (qpat_x_assum `!env st res st'. _` kall_tac) >>
-         Cases_on `er2` >> gvs[] >> imp_res_tac vyperStatePreservationTheory.conditional_result_state >> gvs[]) >>
+         Cases_on `er2` >> gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
+         imp_res_tac vyperStatePreservationTheory.conditional_result_state >>
+         imp_res_tac read_result_state >> gvs[]) >>
       qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
       finite_ifexp_branch_finish) >>
   Cases_on `x' = BoolV F` >>
@@ -2078,8 +2080,9 @@ Resume eval_storage_well_formed_on_mutual[Expr_IfExp]:
       strip_tac >>
       `st' = st3` by
         (ntac 2 (qpat_x_assum `!env st res st'. _` kall_tac) >>
-         Cases_on `er2` >> gvs[] >>
-         imp_res_tac vyperStatePreservationTheory.conditional_result_state >> gvs[]) >>
+         Cases_on `er2` >> gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
+         imp_res_tac vyperStatePreservationTheory.conditional_result_state >>
+         imp_res_tac read_result_state >> gvs[]) >>
       qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
       finite_ifexp_branch_finish) >>
   simp_tac(srw_ss())[raise_def] >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
@@ -3065,20 +3068,21 @@ QED
 
 Resume eval_storage_well_formed_on_mutual[Expr_Subscript]:
   rpt gen_tac >> strip_tac >>
+  rename1 `eval_expr cx (Subscript ann e e') st = _` >>
   `call_evaluation_safe cx (int_calls_expr e) /\
    call_evaluation_safe cx (int_calls_expr e')` by
-    (qpat_assum `call_evaluation_safe cx (int_calls_expr (Subscript v8 e e'))` mp_tac >>
+    (qpat_assum `call_evaluation_safe cx (int_calls_expr (Subscript ann e e'))` mp_tac >>
      pure_rewrite_tac[int_calls_expr_def] >>
      metis_tac[call_evaluation_safe_append_left, call_evaluation_safe_append_right]) >>
-  `(well_typed_expr env (Subscript v8 e e') \/
-    ?vt. type_place_expr env (Subscript v8 e e') = SOME vt) ==>
+  `(well_typed_expr env (Subscript ann e e') \/
+    ?vt. type_place_expr env (Subscript ann e e') = SOME vt) ==>
     storage_well_formed_on cx st' (FST H)` suffices_by metis_tac[] >>
   disch_tac >>
   `well_typed_expr env e' /\
    (well_typed_expr env e \/ ?vt. type_place_expr env e = SOME vt)` by
     (qpat_x_assum `_ \/ _` mp_tac >>
      simp_tac(srw_ss())[Ntimes well_typed_expr_def 2, AllCaseEqs()] >> metis_tac[]) >>
-  (qpat_x_assum `eval_expr cx (Subscript v8 e e') st = (res,st')` mp_tac >>
+  (qpat_x_assum `eval_expr cx (Subscript ann e e') st = (res,st')` mp_tac >>
   simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
   Cases_on `eval_expr cx e st` >>
   rename1 `eval_expr cx e st = (br,st1)` >>
@@ -4227,8 +4231,8 @@ Resume eval_expr_observed_region[FlagMember]:
 QED
 
 Resume eval_expr_observed_region[IfExp]:
-  simp[Once evaluate_def, bind_def, AllCaseEqs(),
-       conditional_result_not_storage_place]
+  simp[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+       return_def, raise_def, AllCaseEqs(), conditional_result_not_storage_place]
 QED
 
 Resume eval_expr_observed_region[Literal]:

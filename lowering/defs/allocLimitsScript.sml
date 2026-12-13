@@ -25,7 +25,7 @@
  *)
 Theory allocLimits
 Ancestors
-  stmtLowering compileEnv vyperAST vyperSubscriptOverlap vfmConstants list pair
+  stmtLowering context compileEnv vyperAST vyperSubscriptOverlap vfmConstants list pair
 
 (* The buffer the lowering allocates for a bytes or string literal, its
    length word and its data rounded up to whole words, is below 2 ** 64
@@ -242,7 +242,11 @@ Definition alloc_limits_expr_def:
   alloc_limits_expr cenv (FlagMember t _ _) = type_alloc_ok cenv t /\
   alloc_limits_expr cenv (IfExp t c x y) =
     (type_alloc_ok cenv t /\ alloc_limits_expr cenv c /\
-     alloc_limits_expr cenv x /\ alloc_limits_expr cenv y) /\
+     alloc_limits_expr cenv x /\ alloc_limits_expr cenv y /\
+     ~(expr_type x <> t /\ ~is_word_type t /\ ~is_bytestring_type t /\
+       same_memory_layout cenv (expr_type x) t) /\
+     ~(expr_type y <> t /\ ~is_word_type t /\ ~is_bytestring_type t /\
+       same_memory_layout cenv (expr_type y) t)) /\
   alloc_limits_expr cenv (Literal t l) =
     (type_alloc_ok cenv t /\ literal_alloc_ok l) /\
   alloc_limits_expr cenv (StructLit t nsid kes) =

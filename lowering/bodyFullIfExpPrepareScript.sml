@@ -756,7 +756,9 @@ QED
 Theorem ifexp_body_pre_children:
   !cenv cx env t c a b es.
     expr_body_pre_mods mods cenv cx env (IfExp t c a b) es ==>
-    expr_type c = BaseT BoolT /\ expr_type a = t /\ expr_type b = t /\
+    expr_type c = BaseT BoolT /\
+    type_widens_to env.type_defs (expr_type a) t /\
+    type_widens_to env.type_defs (expr_type b) t /\
     expr_body_pre_mods mods cenv cx env c es /\
     !es'. expr_sim_inv_mods mods cenv cx env es' ==>
           expr_body_pre_mods mods cenv cx env a es' /\ expr_body_pre_mods mods cenv cx env b es'

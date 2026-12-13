@@ -489,11 +489,11 @@ QED
 Resume eval_observation_frame_reference_pred[IfExp]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
-  gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
-      return_def, raise_def, expr_writes_ok_def, supported_expr_exists_def,
-      SF ETA_ss] >>
+  gvs[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+      AllCaseEqs(), return_def, raise_def, expr_writes_ok_def,
+      supported_expr_exists_def, SF ETA_ss] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
-  gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
+  gvs[] >> res_tac >> gvs[]
 QED
 
 Resume eval_observation_frame_reference_pred[Pop]:
@@ -733,10 +733,10 @@ Resume eval_name_projection_reference_mutual[StructLit]:
 QED
 
 Resume eval_name_projection_reference_mutual[IfExp]:
-  gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
-      return_def, raise_def, expr_writes_ok_def, SF ETA_ss] >>
+  gvs[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+      AllCaseEqs(), return_def, raise_def, expr_writes_ok_def, SF ETA_ss] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
-  gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
+  gvs[] >> res_tac >> gvs[]
 QED
 
 Resume eval_name_projection_reference_mutual[Pop]:

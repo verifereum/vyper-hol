@@ -1736,10 +1736,17 @@ Definition evaluate_def:
   eval_expr cx (TopLevelName _ (src_id_opt, id)) =
     lookup_global cx src_id_opt id ∧
   eval_expr cx (FlagMember _ nsid mid) = lookup_flag_mem cx nsid mid ∧
-  eval_expr cx (IfExp _ e1 e2 e3) = do
+  eval_expr cx (IfExp ty e1 e2 e3) = do
     tv <- eval_expr cx e1;
-    res <- switch_BoolV cx tv (eval_expr cx e2) (eval_expr cx e3);
-    conditional_result cx res
+    switch_BoolV cx tv
+      (do res <- eval_expr cx e2;
+          if expr_type e2 = ty then conditional_result cx res
+          else do v <- read_result cx res; return (Value v) od
+       od)
+      (do res <- eval_expr cx e3;
+          if expr_type e3 = ty then conditional_result cx res
+          else do v <- read_result cx res; return (Value v) od
+       od)
   od ∧
   eval_expr cx (Literal _ l) = return $ Value $ evaluate_literal l ∧
   eval_expr cx (StructLit _ (src_id_opt, id) kes) = do

@@ -964,13 +964,17 @@ Proof
   rename1 `eval_expr cx arm vs` >>
   Cases_on `eval_expr cx arm vs` >>
   rename1 `eval_expr cx arm vs = (ar,ast)` >>
-  Cases_on `ar` >> gvs[] >>
+  Cases_on `ar` >> gvs[bind_def] >>
   rename1 `read_result cx raw ast = (res,es')` >>
-  `read_result cx raw ast = (res,es') \/
-   ?m. conditional_result cx raw ast = (INR (Error (TypeError m)),es') /\
-       res = INR (Error (TypeError m))` by
-    (irule conditional_read_cases >> simp[bind_def]) >>
-  metis_tac[]
+  (Cases_on `expr_type arm = t`
+   >- (gvs[bind_def] >>
+       `read_result cx raw ast = (res,es') \/
+        ?m. conditional_result cx raw ast = (INR (Error (TypeError m)),es') /\
+            res = INR (Error (TypeError m))` by
+         (irule conditional_read_cases >> simp[bind_def]) >>
+       metis_tac[])
+   >- (Cases_on `read_result cx raw ast` >> Cases_on `q` >>
+       gvs[bind_def, return_def, read_result_def] >> metis_tac[]))
 QED
 
 Theorem expr_post_ifexp:
@@ -1182,8 +1186,14 @@ QED
 Theorem ifexp_root_eval_forced:
   eval_expr cx (IfExp t c a b) =
   vyperState$bind (vyperState$bind (eval_expr cx c) (read_result cx))
-    (\v. if v = BoolV T then vyperState$bind (eval_expr cx a) (conditional_result cx)
-         else if v = BoolV F then vyperState$bind (eval_expr cx b) (conditional_result cx)
+    (\v. if v = BoolV T then
+           vyperState$bind (eval_expr cx a)
+             (\r. if expr_type a = t then conditional_result cx r
+                  else do w <- read_result cx r; return (Value w) od)
+         else if v = BoolV F then
+           vyperState$bind (eval_expr cx b)
+             (\r. if expr_type b = t then conditional_result cx r
+                  else do w <- read_result cx r; return (Value w) od)
          else raise (Error (TypeError "not BoolV")))
 Proof
   simp[Once evaluate_def, switch_BoolV_def, vyperStateTheory.bind_assoc] >>
@@ -1213,7 +1223,9 @@ Theorem ifexp_root_branch_admissible:
   (!tail. vyperState$bind (eval_expr cx c) (read_result cx)
     (es with gas_obs := xs ++ tail) = (INL (BoolV sel),mid with gas_obs := tail)) ==>
   gas_admissible
-    (vyperState$bind (eval_expr cx (if sel then a else b)) (conditional_result cx))
+    (vyperState$bind (eval_expr cx (if sel then a else b))
+      (\r. if expr_type (if sel then a else b) = t then conditional_result cx r
+           else do w <- read_result cx r; return (Value w) od))
     expr_vv_res_ok (mid with gas_obs := [])
 Proof
   rewrite_tac[gas_admissible_def] >> strip_tac >>
@@ -2680,7 +2692,9 @@ Theorem ifexp_root_selected_outcome_prefix[local]:
     (es,s0) marks (INL (BoolV sel)) mid (OK u) /\
   gas_path ctx func u 0 (OK v) /\
   gas_outcome F tops (ctx,func) cx st0
-    (vyperState$bind (eval_expr cx (if sel then a else b)) (conditional_result cx))
+    (vyperState$bind (eval_expr cx (if sel then a else b))
+      (\r. if expr_type (if sel then a else b) = t then conditional_result cx r
+           else do w <- read_result cx r; return (Value w) od))
     (mid with gas_obs := [],v) Q R ==>
   gas_outcome F tops (ctx,func) cx st0 (eval_expr cx (IfExp t c a b)) (es,s0) Q R
 Proof
@@ -2814,13 +2828,13 @@ Proof
     (strip_assume_tac o REWRITE_RULE [gas_outcome_def, gas_summary_at_def])
   >- (rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj1_tac >>
       rewrite_tac[ifexp_root_eval_forced] >>
-      irule gas_bad_storage_at_bind_left >> simp[ifexp_root_cont_frame])
+      irule gas_bad_storage_at_bind_left >> simp[SF ETA_ss, ifexp_root_cont_frame])
   >- (qpat_x_assum `r = OK _` SUBST_ALL_TAC >>
       qpat_x_assum `(\res ee t. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
       reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
       >- (rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj1_tac >>
           rewrite_tac[ifexp_root_eval_forced] >>
-          irule gas_bad_storage_at_bind_left >> simp[ifexp_root_cont_frame] >>
+          irule gas_bad_storage_at_bind_left >> simp[SF ETA_ss, ifexp_root_cont_frame] >>
           irule gas_bad_storage_at_counted_prefix >> metis_tac[]) >>
       `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
          es_end.storage_trace` by fs[storage_trace_domain_def] >>
@@ -2839,7 +2853,7 @@ Proof
       reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
       >- (rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj1_tac >>
           rewrite_tac[ifexp_root_eval_forced] >>
-          irule gas_bad_storage_at_bind_left >> simp[ifexp_root_cont_frame] >>
+          irule gas_bad_storage_at_bind_left >> simp[SF ETA_ss, ifexp_root_cont_frame] >>
           irule gas_bad_storage_at_counted_prefix >> metis_tac[]) >>
       `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
          es_end.storage_trace` by fs[storage_trace_domain_def] >>
@@ -2861,11 +2875,14 @@ Resume compile_ifexp_vv_sim[selected]:
   qpat_x_assum `expr_sim _ _ _ _ _ b _` kall_tac >>
   `MAP FDOM es.scopes = MAP FDOM (es_end with gas_obs := []).scopes` by
     (irule ifexp_root_condition_scopes >> fs[vyperStateTheory.bind_def] >> metis_tac[]) >>
+  `expr_type (if sel then a else b) = t` by (Cases_on `sel` >> simp[]) >>
   `gas_admissible
     (vyperState$bind (eval_expr cx (if sel then a else b)) (conditional_result cx))
     expr_vv_res_ok (es_end with gas_obs := [])` by
-    (irule (SRULE [] ifexp_root_branch_admissible) >>
-     fs[gas_marked_exec_def] >> metis_tac[]) >>
+    (mp_tac (Q.INST [`mid` |-> `es_end`, `sel` |-> `sel`,
+                    `xs` |-> `gas_explicit marks s0.vs_gas_readings`]
+                    ifexp_root_branch_admissible) >>
+     fs[gas_marked_exec_def, SF ETA_ss]) >>
   drule_all ifexp_root_code_layout >> disch_then (qspec_then `sel` strip_assume_tac) >>
   qpat_x_assum `!sa sb op. lower_value _ _ _ _ _ = _ ==> _` kall_tac >>
   qpat_x_assum `!e sa sb op. (e = a \/ e = b) /\ _ ==> _` kall_tac >>
@@ -2914,12 +2931,13 @@ Resume compile_ifexp_vv_sim[routed]:
      simp[evaluate_storage_trace_frame, storage_trace_frame_conditional_result]) >>
   irule ifexp_root_selected_outcome_prefix >>
   qexistsl_tac [`marks`,`es_end`,`sel`,`t'`,`jump_to (if sel then tl else el) t'`] >>
-  simp[] >>
+  simp[SF ETA_ss] >>
   irule (SRULE [] ifexp_root_arm_finish) >>
   simp[] >>
   qexistsl_tac [`cop`,`if sel then a else b`,`aop`,`sc`,`se`,`sx`,`sy`,`sz`,`BoolV sel`] >>
   simp[] >> conj_tac >- (Cases_on `sel` >> simp[]) >>
-  conj_tac >- (Cases_on `sel` >> simp[]) >>
+  qpat_assum `expr_type (if sel then a else b) = expr_type a`
+    (once_rewrite_tac o single o SYM) >>
   irule ifexp_arm_outcome >>
   simp[] >>
   conj_tac

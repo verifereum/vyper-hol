@@ -930,7 +930,9 @@ Definition well_typed_expr_def:
      ?ls. FLOOKUP env.flag_members nsid = SOME ls /\ MEM mid ls) /\
   well_typed_expr env (IfExp ty cond e1 e2) =
     (well_typed_expr env cond /\ well_typed_expr env e1 /\ well_typed_expr env e2 /\
-     expr_type cond = BaseT BoolT /\ expr_type e1 = ty /\ expr_type e2 = ty /\
+     expr_type cond = BaseT BoolT /\
+     type_widens_to env.type_defs (expr_type e1) ty /\
+     type_widens_to env.type_defs (expr_type e2) ty /\
      well_formed_type env.type_defs ty) /\
   well_typed_expr env (Literal ty l) =
     (well_typed_literal ty l /\ well_formed_type env.type_defs ty) /\

@@ -1600,7 +1600,10 @@ Proof
   rename1 `eval_expr cx c st = (INL pv,s1)` >>
   Cases_on `switch_BoolV cx pv (eval_expr cx yes) (eval_expr cx no) s1` >>
   rename1 `switch_BoolV _ _ _ _ _ = (r2,s2)` >> simp[] >> strip_tac >>
-  `st' = s2` by (Cases_on `r2` >> fs[] >> metis_tac[conditional_result_state]) >>
+  `st' = s2` by
+    (fs[switch_BoolV_def, bind_def, COND_RATOR, return_def, raise_def, AllCaseEqs()] >>
+     gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
+     imp_res_tac read_result_state >> imp_res_tac conditional_result_state >> gvs[]) >>
   qpat_x_assum `st' = s2` SUBST_ALL_TAC >>
   `^typed_state env cx s1` by
     (BETA_TAC >> drule (BETA_RULE frame_expr_post_typed) >>
@@ -2254,7 +2257,8 @@ Resume evaluate_finite_frame[pop]:
   qpat_x_assum `^callable_closed cx A R` (mk_asm "closure") >>
   gvs[vyperTypeSystemTheory.well_typed_expr_def,
       accesses_expr_def, int_calls_expr_def] >>
-  `well_typed_target env bt (ArrayT v10 (Dynamic n))` by
+  rename1 `eval_expr cx (Pop elem_ty bt) st = _` >>
+  `well_typed_target env bt (ArrayT elem_ty (Dynamic n))` by
     simp[vyperTypeSystemTheory.well_typed_target_def] >>
   Cases_on `eval_target_place cx bt st` >>
   rename1 `eval_target_place cx bt st = (pr,ps)` >>
