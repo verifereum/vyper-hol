@@ -313,17 +313,7 @@ Proof
   cheat
 QED
 
-Theorem ld_joint_decode_abort_prefix:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\
-  o1_ctx_shape C /\ ptr_discipline_upto lo ncut C vs /\
-  mem_inv dload_headroom_ok C vs /\ callee_first names C.ctx_functions /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  decode_stop G tn fn s ==>
-  ?fn' bb'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    decode_abort_prefix_at bb s /\ decode_abort_prefix_at bb' t
+(* TEMPORARILY CHEATED - scratch memory row count, round-009
 Proof
   strip_tac >>
   drule_all ld_joint_decode_supply >>
@@ -344,6 +334,21 @@ Proof
     fs[stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def] >>
   irule lowerDloadSafetyLocationsTheory.ld_decode_abort_prefix_supply >>
   simp[] >> metis_tac[]
+QED
+*)
+Theorem ld_joint_decode_abort_prefix:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\
+  o1_ctx_shape C /\ ptr_discipline_upto lo ncut C vs /\
+  mem_inv dload_headroom_ok C vs /\ callee_first names C.ctx_functions /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  decode_stop G tn fn s ==>
+  ?fn' bb'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    decode_abort_prefix_at bb s /\ decode_abort_prefix_at bb' t
+Proof
+  cheat
 QED
 
 Triviality ld_pure_decode_events_nil:

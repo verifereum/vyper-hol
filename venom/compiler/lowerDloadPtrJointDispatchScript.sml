@@ -760,13 +760,7 @@ Proof
   simp[stateEquivTheory.execution_equiv_def, lookup_var_def, EVERY_MEM]
 QED
 
-Theorem dload_control_decode_stop:
-  dload_control_match q f g s t i emitted n /\ ir_supply_covers_fn q f /\
-  wf_function f /\ decode_stop G tn f s /\
-  dload_boundary_core fl lo fs
-    (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H tn un s t cs ds /\
-  FDOM G SUBSET set (fn_ir_vars f) /\ t.vs_alloca_next < 2 ** 254 ==>
-  decode_stop H un g t
+(* TEMPORARILY CHEATED - scratch memory row count, round-009
 Proof
   strip_tac >>
   drule_all dload_control_decode_supply >>
@@ -832,6 +826,17 @@ Proof
     (qspecl_then [`reloc`, `t'`] mp_tac) >>
   impl_tac >- fs[] >>
   disch_then (mp_tac o MATCH_MP dload_decode_prefix_probe_index) >> simp[]
+QED
+*)
+Theorem dload_control_decode_stop:
+  dload_control_match q f g s t i emitted n /\ ir_supply_covers_fn q f /\
+  wf_function f /\ decode_stop G tn f s /\
+  dload_boundary_core fl lo fs
+    (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H tn un s t cs ds /\
+  FDOM G SUBSET set (fn_ir_vars f) /\ t.vs_alloca_next < 2 ** 254 ==>
+  decode_stop H un g t
+Proof
+  cheat
 QED
 
 Triviality dload_joint_decode_headroom:

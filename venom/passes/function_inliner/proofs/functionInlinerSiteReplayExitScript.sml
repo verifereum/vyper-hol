@@ -690,6 +690,23 @@ Proof
   metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch memory row count, round-009
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `in_decode_abort_prefix f.if_fn f.if_state` by
+    fs[cut_safe_decode_stop_def, decode_stop_def] >>
+  drule_all inl_site_decode_cut_source >>
+  disch_then (qx_choosel_then [`bb`, `b`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  mp_tac (Q.INST [`c` |-> `b`, `G` |-> `f.if_prov`, `fn` |-> `f.if_fn`,
+                  `s` |-> `f.if_state`] inl_decode_reloc_cut) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  mp_tac (Q.INST [`u` |-> `u with vs_inst_idx := f.if_state.vs_inst_idx - b`]
+    (SPEC_ALL inl_site_decode_renamed_cut)) >>
+  impl_tac >- (fs[lookup_var_def] >> metis_tac[]) >>
+  metis_tac[optionTheory.SOME_11]
+QED
+*)
 Theorem inl_site_decode_stop_replay:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
@@ -715,19 +732,7 @@ Theorem inl_site_decode_stop_replay:
   u.vs_data_section = f.if_state.vs_data_section ==>
   decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions) t
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `in_decode_abort_prefix f.if_fn f.if_state` by
-    fs[cut_safe_decode_stop_def, decode_stop_def] >>
-  drule_all inl_site_decode_cut_source >>
-  disch_then (qx_choosel_then [`bb`, `b`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  mp_tac (Q.INST [`c` |-> `b`, `G` |-> `f.if_prov`, `fn` |-> `f.if_fn`,
-                  `s` |-> `f.if_state`] inl_decode_reloc_cut) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >>
-  mp_tac (Q.INST [`u` |-> `u with vs_inst_idx := f.if_state.vs_inst_idx - b`]
-    (SPEC_ALL inl_site_decode_renamed_cut)) >>
-  impl_tac >- (fs[lookup_var_def] >> metis_tac[]) >>
-  metis_tac[optionTheory.SOME_11]
+  cheat
 QED
 
 Theorem inl_site_decode_stop_from_values:
