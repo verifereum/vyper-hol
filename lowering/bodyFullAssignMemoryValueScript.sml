@@ -9,6 +9,19 @@ Ancestors
   venomState venomMemDefs venomInst ptrDiscipline memSafeRun fragExec arithmetic
   bodyFullHashKeccakFixed stateRelProj stmtSimDefs tupleTargetStoreProps
 
+Triviality local_copy_immutable_kept:
+  typed_copy_state_frame sa dst len s t /\ lo <= dst /\
+  (!i. ~(dst <= i /\ i < dst + len) ==> (i IN tf.t_mem <=> i IN tn.t_mem)) ==>
+  ctor_immutable_kept lo [] cenv cx s tn t tf
+Proof
+  simp[ctor_immutable_kept_def,typed_copy_state_frame_def,typed_copy_frame_def] >>
+  strip_tac >> qx_genl_tac [`src`,`id`,`off`,`ty`,`itv`] >> strip_tac >>
+  `off + type_memory_size itv <= dst` by decide_tac >>
+  simp[] >> rpt strip_tac >>
+  qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tn.t_mem)`
+    (qspec_then `i` mp_tac) >> simp[] >> decide_tac
+QED
+
 Theorem body_full_assign_local_memory_value_frame_path:
   compile_assign_value cenv (Var p) LocMemory (Var xs) F loc dty sty bytes sa = ((),sb) /\
   (loc = NONE \/ loc = SOME LocMemory) /\
@@ -69,7 +82,8 @@ Theorem body_full_assign_local_memory_value_frame_path:
       (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
     (!aid off sz i. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
       (!name a len. local_region cenv es.scopes s name a len ==> off+sz <= a \/ a+len <= off) /\
-      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem)
+      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
+    ctor_immutable_kept lo [] cenv cx s tn t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
@@ -100,6 +114,8 @@ Proof
   drule_all rest_word_marked_allocation_posts >> strip_tac >>
   `t.vs_allocas = s.vs_allocas` by
     fs[typed_copy_state_frame_def,venom_state_component_equality] >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tf` by
+    (irule local_copy_immutable_kept >> qexistsl_tac [`w2n dw`,`type_memory_size dtv`,`sa`] >> simp[]) >>
   simp[] >> conj_tac >- suspend "direct_frame" >> suspend "direct_taint"
 QED
 
@@ -180,6 +196,12 @@ Resume body_full_assign_local_memory_value_frame_path[staged]:
      drule gas_origin_path_erase >> strip_tac >>
      drule_all rest_word_marked_alloca >> simp[]) >>
   drule_all rest_word_marked_allocation_posts >> strip_tac >>
+  `ctor_immutable_kept lo [] cenv cx t tf t' tf'` by
+    (irule local_copy_immutable_kept >> qexistsl_tac [`w2n dw`,`type_memory_size dtv`,`sc'`] >> simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t' tf'` by
+    (irule (SIMP_RULE (srw_ss()) []
+      (Q.INST [`as1` |-> `[]`,`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`t`,`tf`] >> simp[]) >>
   simp[] >> conj_tac >- suspend "allocation" >>
   conj_tac >- suspend "staged_frame" >> suspend "staged_taint"
 QED
