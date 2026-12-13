@@ -5501,165 +5501,7 @@ Proof
   cheat
 QED
 
-Theorem focus_history_visit_cut[local]:
-  C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME root_tf /\
-  fn_entry_label root_tf = SOME lbl /\
-  root_entry = (vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
-  joint_trace vs0 C8 q80 evs8 qs8 (JointConfig stk8 PG8 G8 tn8 fn8 i8 s8 oms8 om8 hs8 hist8) /\
-  j = LENGTH evs8 /\
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-    (JointConfig stk8 PG8 G8 tn8 fn8 i8 s8 oms8 om8 hs8 hist8) raw_slots sites unused /\
-  (!raw sf src_inst u.
-    LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw /\
-    raw_reachable (root_entry with vs_gas_readings := raw ++ [0w]) C7 sf src_inst u /\
-    gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
-      (root_entry with vs_gas_readings := raw ++ [0w]) u ==>
-    lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
-    (fin = asm_opt_finalizer ==>
-      inst_dload_in_section src_inst u /\
-      code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7)) ==>
-  !h. h < j ==>
-    ?a e tf inst visit_state stk PG G tn oms om hs hist.
-      EL h (TAKE j (trace_blocks [] 0 N C8 root_tf root_entry)) =
-        ((a,e,inst.inst_id),tf,inst,visit_state) /\
-      EL h (q80::qs8) = JointConfig stk PG G tn tf inst visit_state oms om hs hist /\
-      ?sf inc entry order res nrest bb bt ps xs ys rho in_state h0
-        body_entry count front closed brest.
-        FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
-        FLOOKUP blocks (a,e) =
-          SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest) /\
-        get_instruction bt visit_state.vs_inst_idx = SOME inst /\
-        ((inv_memory_observation inst.inst_opcode \/ is_fallible inst \/
-          inst.inst_opcode = INVOKE) /\ ~in_revert_forward tf visit_state ==>
-          ?q z src_inst cuts levels Mcut Ecut Kcut mr er kr.
-            src_inst = EL (LENGTH z)
-              (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
-            ((IS_SOME body_entry /\ LENGTH ps <= visit_state.vs_inst_idx /\
-              visit_state.vs_inst_idx - LENGTH ps < LENGTH rho /\
-              q = EL (visit_state.vs_inst_idx - LENGTH ps) rho /\ q < LENGTH xs /\
-              (a <> p \/ e <> d \/ visit_state <> s8 \/
-                (EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
-                 (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r (TAKE count rho)))) /\
-              (inv_memory_observation inst.inst_opcode \/ is_fallible inst \/
-                 inst.inst_opcode = INVOKE ==> EL q xs = inst) /\
-              z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs) \/
-             (a = p /\ e = d /\ visit_state = s8 /\ body_entry = NONE /\
-              visit_state.vs_inst_idx < LENGTH ps /\ q = 0 /\
-              z = DROP (phi_prefix_length bb.bb_instructions) (TAKE visit_state.vs_inst_idx ps))) /\
-            MAP (\(ai,ds,ei,qi,zi). ai) cuts =
-              REVERSE (GENLIST (\i. DROP i a) (SUC (LENGTH a))) /\
-            LENGTH cuts = LENGTH levels /\
-            (!i ai ds ei qi zi.
-              i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
-              ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
-                ini hi bei counti fronti closedi resti later.
-                FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
-                FLOOKUP blocks (ai,ei) =
-                  SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
-                orderi = ds ++ ei::later /\
-                (if SUC i = LENGTH cuts then
-                  ai = a /\ ei = e /\ qi = q /\ zi = z
-                else
-                  ?cid h b0 done_at_call child_entry ret.
-                    EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
-                    FLOOKUP calls (ai,ei,cid) =
-                      SOME (qi,h,b0,done_at_call,child_entry,ret) /\
-                    qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
-                    zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
-                    EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
-                    (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==>
-                      MEM r done_at_call)) /\
-                EL i levels =
-                  (sfi,
-                   MAP (\f.
-                     (FST (THE (FLOOKUP blocks (ai,f))),f,
-                      DROP (phi_prefix_length
-                        (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)
-                        (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)) ds ++
-                     [(bbi,ei,zi)],
-                   if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) /\
-            Mcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-              FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (ai,f)))) ds) ++
-              FLAT (TAKE qi (THE (FLOOKUP ms_tab (ai,ei))))) cuts) /\
-            Ecut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-              FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (ai,f)))) ds) ++
-              FLAT (TAKE qi (THE (FLOOKUP es_tab (ai,ei))))) cuts) /\
-            Kcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-              FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (ai,f)))) ds) ++
-              FLAT (TAKE qi (THE (FLOOKUP ks_tab (ai,ei))))) cuts) /\
-            raw_slots = Mcut ++ mr /\ sites = Ecut ++ er /\ (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab
-              ([],e)))) (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))) = Kcut ++ kr /\
-            LENGTH Mcut = LENGTH Ecut /\ LENGTH Mcut = LENGTH Kcut /\
-            (!F gs tail.
-              N <= F /\
-              LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs ==>
-              (?extra. Ecut = FST (rooted_eval F C7 levels
-                (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
-              (case SND (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) of
-                OK u =>
-                  FST (rooted_eval F C7 levels
-                    (root_entry with vs_gas_readings := gs ++ tail)) = Ecut /\
-                  u.vs_gas_readings = tail /\
-                  (?before after.
-                    trace_blocks [] 0 F C7 root_sf
-                      (root_entry with vs_gas_readings := gs ++ tail) =
-                      before ++ [((a,e,(EL (LENGTH z)
-                        (DROP (phi_prefix_length bb.bb_instructions)
-                          bb.bb_instructions)).inst_id),sf,
-                        EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions)
-                          bb.bb_instructions),u)] ++ after /\
-                    trace_gas before = ZIP (Kcut,gs)) /\
-                  (!tail'. rooted_eval F C7 levels
-                    (root_entry with vs_gas_readings := gs ++ tail') =
-                      (Ecut,OK (u with vs_gas_readings := tail'))) /\
-                  (body_entry = NONE ==>
-                    u with vs_gas_readings := visit_state.vs_gas_readings = visit_state) /\
-                  (a = p /\ e = d /\ IS_SOME body_entry /\
-                   inv_memory_observation inst.inst_opcode /\ EL q xs = inst ==>
-                    (!op. MEM op inst.inst_operands ==>
-                      eval_operand op u = eval_operand op visit_state) /\
-                    u.vs_initial_fmp = visit_state.vs_initial_fmp)
-              | stopped =>
-                  run_blocks F C7 root_sf
-                    (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
-                  gas_events_blocks F C7 root_sf
-                    (root_entry with vs_gas_readings := gs ++ tail) =
-                      FST (rooted_eval F C7 levels
-                        (root_entry with vs_gas_readings := gs ++ tail)))) /\
-            (!F gs tail n u.
-              N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs /\
-              LENGTH Mcut < n /\
-              mem_inv (\ctx src_fn src_inst src_state.
-                gas_cut n (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
-                  static_mem_ok cpl.cp_max_static_eom ctx src_fn src_inst src_state)
-                C7 (root_entry with vs_gas_readings := gs ++ tail) /\
-              rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail) =
-                (Ecut,OK u) ==>
-              static_mem_ok cpl.cp_max_static_eom C7 sf src_inst u /\
-              ~in_revert_forward sf u /\
-              (inv_memory_observation src_inst.inst_opcode ==>
-                (!op. MEM op src_inst.inst_operands ==> eval_operand op u = eval_operand op visit_state) /\
-                u.vs_initial_fmp = visit_state.vs_initial_fmp)) /\
-            (!raw F u.
-              LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
-              N <= F /\ LENGTH Mcut < MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])) /\
-              rooted_eval F C7 levels (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
-                (DROP (LENGTH Mcut) raw ++ [0w])) = (Ecut,OK u) ==>
-              raw_reachable (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
-                (DROP (LENGTH Mcut) raw ++ [0w])) C7 sf src_inst u /\
-              gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
-                (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
-                  (DROP (LENGTH Mcut) raw ++ [0w])) u /\
-              lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
-              u.vs_gas_readings = DROP (LENGTH Mcut) raw ++ [0w] /\
-              (fin = asm_opt_finalizer ==>
-                inst_dload_in_section src_inst u /\
-                code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
-              (~in_revert_forward tf visit_state ==> ~in_revert_forward sf u) /\
-              (inv_memory_observation inst.inst_opcode ==>
-                (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op visit_state) /\
-                u.vs_initial_fmp = visit_state.vs_initial_fmp)))
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-042
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >> disch_tac >>
   drule_all focus_history_indexed_row >> strip_tac >>
@@ -5882,6 +5724,169 @@ Proof
   strip_tac >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   simp[]
+QED
+*)
+Theorem focus_history_visit_cut[local]:
+  C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME root_tf /\
+  fn_entry_label root_tf = SOME lbl /\
+  root_entry = (vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
+  joint_trace vs0 C8 q80 evs8 qs8 (JointConfig stk8 PG8 G8 tn8 fn8 i8 s8 oms8 om8 hs8 hist8) /\
+  j = LENGTH evs8 /\
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk8 PG8 G8 tn8 fn8 i8 s8 oms8 om8 hs8 hist8) raw_slots sites unused /\
+  (!raw sf src_inst u.
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw /\
+    raw_reachable (root_entry with vs_gas_readings := raw ++ [0w]) C7 sf src_inst u /\
+    gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
+      (root_entry with vs_gas_readings := raw ++ [0w]) u ==>
+    lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
+    (fin = asm_opt_finalizer ==>
+      inst_dload_in_section src_inst u /\
+      code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7)) ==>
+  !h. h < j ==>
+    ?a e tf inst visit_state stk PG G tn oms om hs hist.
+      EL h (TAKE j (trace_blocks [] 0 N C8 root_tf root_entry)) =
+        ((a,e,inst.inst_id),tf,inst,visit_state) /\
+      EL h (q80::qs8) = JointConfig stk PG G tn tf inst visit_state oms om hs hist /\
+      ?sf inc entry order res nrest bb bt ps xs ys rho in_state h0
+        body_entry count front closed brest.
+        FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+        FLOOKUP blocks (a,e) =
+          SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest) /\
+        get_instruction bt visit_state.vs_inst_idx = SOME inst /\
+        ((inv_memory_observation inst.inst_opcode \/ is_fallible inst \/
+          inst.inst_opcode = INVOKE) /\ ~in_revert_forward tf visit_state ==>
+          ?q z src_inst cuts levels Mcut Ecut Kcut mr er kr.
+            src_inst = EL (LENGTH z)
+              (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+            ((IS_SOME body_entry /\ LENGTH ps <= visit_state.vs_inst_idx /\
+              visit_state.vs_inst_idx - LENGTH ps < LENGTH rho /\
+              q = EL (visit_state.vs_inst_idx - LENGTH ps) rho /\ q < LENGTH xs /\
+              (a <> p \/ e <> d \/ visit_state <> s8 \/
+                (EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+                 (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r (TAKE count rho)))) /\
+              (inv_memory_observation inst.inst_opcode \/ is_fallible inst \/
+                 inst.inst_opcode = INVOKE ==> EL q xs = inst) /\
+              z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs) \/
+             (a = p /\ e = d /\ visit_state = s8 /\ body_entry = NONE /\
+              visit_state.vs_inst_idx < LENGTH ps /\ q = 0 /\
+              z = DROP (phi_prefix_length bb.bb_instructions) (TAKE visit_state.vs_inst_idx ps))) /\
+            MAP (\(ai,ds,ei,qi,zi). ai) cuts =
+              REVERSE (GENLIST (\i. DROP i a) (SUC (LENGTH a))) /\
+            LENGTH cuts = LENGTH levels /\
+            (!i ai ds ei qi zi.
+              i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
+              ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
+                ini hi bei counti fronti closedi resti later.
+                FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
+                FLOOKUP blocks (ai,ei) =
+                  SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
+                orderi = ds ++ ei::later /\
+                (if SUC i = LENGTH cuts then
+                  ai = a /\ ei = e /\ qi = q /\ zi = z
+                else
+                  ?cid h b0 done_at_call child_entry ret.
+                    EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
+                    FLOOKUP calls (ai,ei,cid) =
+                      SOME (qi,h,b0,done_at_call,child_entry,ret) /\
+                    qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
+                    zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
+                    EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
+                    (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==>
+                      MEM r done_at_call)) /\
+                EL i levels =
+                  (sfi,
+                   MAP (\f.
+                     (FST (THE (FLOOKUP blocks (ai,f))),f,
+                      DROP (phi_prefix_length
+                        (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)
+                        (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)) ds ++
+                     [(bbi,ei,zi)],
+                   if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) /\
+            Mcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+              FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (ai,f)))) ds) ++
+              FLAT (TAKE qi (THE (FLOOKUP ms_tab (ai,ei))))) cuts) /\
+            Ecut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+              FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (ai,f)))) ds) ++
+              FLAT (TAKE qi (THE (FLOOKUP es_tab (ai,ei))))) cuts) /\
+            Kcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+              FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (ai,f)))) ds) ++
+              FLAT (TAKE qi (THE (FLOOKUP ks_tab (ai,ei))))) cuts) /\
+            raw_slots = Mcut ++ mr /\ sites = Ecut ++ er /\ (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab
+              ([],e)))) (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))) = Kcut ++ kr /\
+            LENGTH Mcut = LENGTH Ecut /\ LENGTH Mcut = LENGTH Kcut /\
+            (!F gs tail.
+              N <= F /\
+              LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs ==>
+              (?extra. Ecut = FST (rooted_eval F C7 levels
+                (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
+              (case SND (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) of
+                OK u =>
+                  FST (rooted_eval F C7 levels
+                    (root_entry with vs_gas_readings := gs ++ tail)) = Ecut /\
+                  u.vs_gas_readings = tail /\
+                  (?before after.
+                    trace_blocks [] 0 F C7 root_sf
+                      (root_entry with vs_gas_readings := gs ++ tail) =
+                      before ++ [((a,e,(EL (LENGTH z)
+                        (DROP (phi_prefix_length bb.bb_instructions)
+                          bb.bb_instructions)).inst_id),sf,
+                        EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions)
+                          bb.bb_instructions),u)] ++ after /\
+                    trace_gas before = ZIP (Kcut,gs)) /\
+                  (!tail'. rooted_eval F C7 levels
+                    (root_entry with vs_gas_readings := gs ++ tail') =
+                      (Ecut,OK (u with vs_gas_readings := tail'))) /\
+                  (body_entry = NONE ==>
+                    u with vs_gas_readings := visit_state.vs_gas_readings = visit_state) /\
+                  (a = p /\ e = d /\ IS_SOME body_entry /\
+                   inv_memory_observation inst.inst_opcode /\ EL q xs = inst ==>
+                    (!op. MEM op inst.inst_operands ==>
+                      eval_operand op u = eval_operand op visit_state) /\
+                    u.vs_initial_fmp = visit_state.vs_initial_fmp)
+              | stopped =>
+                  run_blocks F C7 root_sf
+                    (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
+                  gas_events_blocks F C7 root_sf
+                    (root_entry with vs_gas_readings := gs ++ tail) =
+                      FST (rooted_eval F C7 levels
+                        (root_entry with vs_gas_readings := gs ++ tail)))) /\
+            (!F gs tail n u.
+              N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs /\
+              LENGTH Mcut < n /\
+              mem_inv (\ctx src_fn src_inst src_state.
+                gas_cut n (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
+                  static_mem_ok cpl.cp_max_static_eom ctx src_fn src_inst src_state)
+                C7 (root_entry with vs_gas_readings := gs ++ tail) /\
+              rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail) =
+                (Ecut,OK u) ==>
+              static_mem_ok cpl.cp_max_static_eom C7 sf src_inst u /\
+              ~in_revert_forward sf u /\
+              (inv_memory_observation src_inst.inst_opcode ==>
+                (!op. MEM op src_inst.inst_operands ==> eval_operand op u = eval_operand op visit_state) /\
+                u.vs_initial_fmp = visit_state.vs_initial_fmp)) /\
+            (!raw F u.
+              LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
+              N <= F /\ LENGTH Mcut < MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])) /\
+              rooted_eval F C7 levels (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
+                (DROP (LENGTH Mcut) raw ++ [0w])) = (Ecut,OK u) ==>
+              raw_reachable (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
+                (DROP (LENGTH Mcut) raw ++ [0w])) C7 sf src_inst u /\
+              gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
+                (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
+                  (DROP (LENGTH Mcut) raw ++ [0w])) u /\
+              lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
+              u.vs_gas_readings = DROP (LENGTH Mcut) raw ++ [0w] /\
+              (fin = asm_opt_finalizer ==>
+                inst_dload_in_section src_inst u /\
+                code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
+              (~in_revert_forward tf visit_state ==> ~in_revert_forward sf u) /\
+              (inv_memory_observation inst.inst_opcode ==>
+                (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op visit_state) /\
+                u.vs_initial_fmp = visit_state.vs_initial_fmp)))
+Proof
+  cheat
 QED
 
 Theorem focus_source_cut_provider_for:

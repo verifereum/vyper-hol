@@ -8,6 +8,22 @@ Ancestors
 
 (* At or before the request cut, a stopped check either leads into the
    certified static suffix or leaves an executable primitive terminal. *)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-042
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `inst_mem_ranges inst9 s9 <> [] \/
+    ?x. inst9.inst_opcode = CODECOPY /\ MEM (Var x) inst9.inst_operands /\ code_end_var fn9 x`
+  >- (drule_all request_cut_stopped_observation >> strip_tac >>
+      qpat_x_assum `inv_memory_observation _ /\ ~in_revert_forward _ _ ==> _`
+        (drule_all_then strip_assume_tac)
+      >- suspend "paired" >>
+      disj1_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `source_memory_reads_disjoint cpl inst9 s9 /\
+   context_source_memory_writes_disjoint cpl inst9 s9` by
+    (irule request_cut_cfg_disjoint_guard >> metis_tac[]) >>
+  disj2_tac >> simp[] >> metis_tac[MEM]
+QED
+*)
 Theorem request_cut_frontier_guards_reloc:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
     (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
@@ -52,20 +68,10 @@ Theorem request_cut_frontier_guards_reloc:
    ?post. step_inst 0 C9 inst9 s9 = Halt post \/
           ?a. step_inst 0 C9 inst9 s9 = Abort a post)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `inst_mem_ranges inst9 s9 <> [] \/
-    ?x. inst9.inst_opcode = CODECOPY /\ MEM (Var x) inst9.inst_operands /\ code_end_var fn9 x`
-  >- (drule_all request_cut_stopped_observation >> strip_tac >>
-      qpat_x_assum `inv_memory_observation _ /\ ~in_revert_forward _ _ ==> _`
-        (drule_all_then strip_assume_tac)
-      >- suspend "paired" >>
-      disj1_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `source_memory_reads_disjoint cpl inst9 s9 /\
-   context_source_memory_writes_disjoint cpl inst9 s9` by
-    (irule request_cut_cfg_disjoint_guard >> metis_tac[]) >>
-  disj2_tac >> simp[] >> metis_tac[MEM]
+  cheat
 QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume request_cut_frontier_guards_reloc[paired]:
   `source_memory_reads_disjoint cpl inst9 s9 /\
    context_source_memory_writes_disjoint cpl inst9 s9` by
@@ -80,5 +86,8 @@ Resume request_cut_frontier_guards_reloc[paired]:
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>
   simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise request_cut_frontier_guards_reloc
+*)

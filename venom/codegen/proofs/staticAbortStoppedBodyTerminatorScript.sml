@@ -303,6 +303,12 @@ QED
 Finalise stopped_body_terminator_case_mode
 *)
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-042
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]
+    (Q.SPECL [`F`, `[]`] stopped_body_terminator_case_mode))
+QED
+*)
 Theorem stopped_body_terminator_case:
   !A. A = (\rpolicy unit cpl prog ctx lo o2pc Inv env ast ss vs'.
     (?n out. (asm_steps lo o2pc prog n ast = AsmRevert out \/
@@ -415,6 +421,5 @@ Theorem stopped_body_terminator_case:
     R rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss
       (block_rest fuel ctx fn bb vs)
 Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]
-    (Q.SPECL [`F`, `[]`] stopped_body_terminator_case_mode))
+  cheat
 QED

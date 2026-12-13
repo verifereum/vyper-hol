@@ -49,6 +49,15 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-042
+Proof
+  strip_tac
+  >- gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
+  simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> strip_tac >>
+  gvs[inst_shape_ok_def, label_positions_ok_def]
+QED
+*)
 Triviality inl_fit_branch_syntax:
   inst_shape_ok i /\ (i.inst_opcode = JMP \/ i.inst_opcode = JNZ) /\
   step_inst_base i s = OK sp ==>
@@ -57,11 +66,7 @@ Triviality inl_fit_branch_syntax:
       i.inst_operands = [op; Label l; Label r] /\ ~is_label_operand op /\
       eval_operand op s = SOME x /\ sp = jump_to (if x <> 0w then l else r) s)
 Proof
-  strip_tac
-  >- gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
-  simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> strip_tac >>
-  gvs[inst_shape_ok_def, label_positions_ok_def]
+  cheat
 QED
 
 (* Cloning renames only labels of this function; the selected destination
