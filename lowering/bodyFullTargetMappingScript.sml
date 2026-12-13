@@ -81,7 +81,7 @@ Resume target_mapping_tail_full[execution]:
       stmt_state_rel H ctx func cenv cx mid2 t /\
       ghost_inv_at (DF H) lo d cenv cx mid2 HG tm t)` by
     (qspecl_then [`iop`, `storage_trace_horizon mid2.storage_trace`]
-       ho_match_mp_tac (Q.GENL [`key`, `H0`] mapping_suffix_full_run) >>
+       ho_match_mp_tac (Q.GENL [`key`, `H0`] mapping_suffix_full_run_kept) >>
      simp[] >> first_assum ACCEPT_TAC) >>
   suspend "frames"
 QED
