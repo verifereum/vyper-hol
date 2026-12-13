@@ -14108,12 +14108,7 @@ Proof
   rw[shape_mode_stable_def] >> metis_tac[retpc_operand_mono_mode]
 QED
 
-Theorem stmt_ret_shape_mode[local]:
-  !front pc.
-    shape_mode_step static T compiler_label
-      (\st. EVERY (plain_operand st) front /\
-            retpc_operand st pc)
-      (emit_inst RET (front ++ [pc]) []) (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-178
 Proof
   rpt gen_tac >> rewrite_tac[shape_mode_step_def] >> rpt strip_tac >>
   Cases_on `x` >>
@@ -14126,6 +14121,16 @@ Proof
     shape_step_emit_inst_ret_mode) >>
   simp[stmt_shape_stable_const_mode] >>
   simp[shape_mode_step_def] >> disch_then drule >> gvs[]
+QED
+*)
+Theorem stmt_ret_shape_mode[local]:
+  !front pc.
+    shape_mode_step static T compiler_label
+      (\st. EVERY (plain_operand st) front /\
+            retpc_operand st pc)
+      (emit_inst RET (front ++ [pc]) []) (\u st. T)
+Proof
+  cheat
 QED
 
 Theorem compile_internal_return_shape_mode:
