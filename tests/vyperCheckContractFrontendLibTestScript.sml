@@ -930,25 +930,32 @@ val _ =
 
 local
   val arg = "{\"ast_type\":\"Name\",\"id\":\"arg\"}"
-  fun decode method args keywords =
+  val target_receiver = "{\"ast_type\":\"Name\",\"id\":\"xs\"}"
+  val list_receiver = "{\"ast_type\":\"List\",\"elements\":[]}"
+  fun decode method receiver args keywords =
     JSONDecode.decodeString jsonASTLib.annotated_ast
       ("{\"ast\":{\"body\":[{\"ast_type\":\"FunctionDef\",\"name\":\"test\",\"decorator_list\":[]," ^
        "\"args\":{\"ast_type\":\"arguments\",\"args\":[]},\"func_type\":{\"argument_types\":[],\"return_type\":null}," ^
        "\"body\":[{\"ast_type\":\"Expr\",\"value\":{\"ast_type\":\"Call\",\"func\":{\"ast_type\":\"Attribute\"," ^
        "\"attr\":\"" ^ method ^ "\",\"type\":{\"name\":\"" ^ method ^ "\",\"typeclass\":\"member_function\"}," ^
-       "\"value\":{\"ast_type\":\"Name\",\"id\":\"xs\"}},\"args\":[" ^ args ^ "],\"keywords\":[" ^ keywords ^
+       "\"value\":" ^ receiver ^ "},\"args\":[" ^ args ^ "],\"keywords\":[" ^ keywords ^
        "]}}]}]}}")
-  fun check (method, constructor) = let
-    val valid = decode method arg ""
-    fun rejected (args, keywords) =
-      (decode method args keywords; false) handle JSONDecode.JSONError _ => true
-  in
-    if not (null (find_terms (aconv constructor) valid)) andalso
-       List.all rejected [("", ""), (arg ^ "," ^ arg, ""),
-         (arg, "{\"arg\":\"value\",\"value\":" ^ arg ^ "}")]
+  fun rejected method receiver (args, keywords) =
+    (decode method receiver args keywords; false) handle JSONDecode.JSONError _ => true
+  fun check (method, constructor) =
+    if not (rejected method list_receiver (arg, "")) then
+      raise Fail ("array member receiver: " ^ method)
+    else if not (null (find_terms (aconv constructor)
+                        (decode method target_receiver arg ""))) andalso
+            List.all (rejected method target_receiver)
+              [("", ""), (arg ^ "," ^ arg, ""),
+               (arg, "{\"arg\":\"value\",\"value\":" ^ arg ^ "}")]
     then () else raise Fail ("array member arguments: " ^ method)
-  end
 in
+  val () =
+    if null (find_terms (aconv ``JS_Expr``) (decode "pop" list_receiver "" ""))
+    then raise Fail "pop on a list should decode as an expression statement"
+    else ()
   val () = List.app check [("append", ``JS_Append``), ("extend", ``JS_Extend``)]
 end;
 

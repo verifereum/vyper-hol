@@ -1,6 +1,9 @@
-# Test group of each generated test theory, written by
-# `tools/vyper_test_groups.py plan` from CI and fleet build times. Within a group,
-# longest first: holbuild starts the targets in this order.
+# Test groups for the 233 replay targets listed by the six jobs in CI run
+# 49019226921, including the 12 repository regressions generated during CI.
+# The planner in tools/vyper_test_groups.py paired each replay with its setup
+# theory. Costs came from that run, with missing samples filled from fleet
+# builds and then earlier CI logs. Holbuild starts each group's longest
+# targets first.
 # Estimates assume 1 holbuild worker(s) per group.
 # group 0: about 33 min of holbuild
 0 vyperTest_functional_examples_tokens_test_erc721
