@@ -57,11 +57,7 @@ Definition drop_revert_tail_def:
       (EL b bb.bb_instructions).inst_operands = [p; src; rds] /\
       drop_pair vs C C' lo D stk PG G tn func inst s
         stk' PG' G' (tn' with t_mem := tm0) target j (t with vs_memory := m0) /\
-      DISJOINT (range_bytes (memory_range_of_operands p rds t)) tn'.t_mem /\
-      !i. i NOTIN range_bytes (memory_range_of_operands p rds t) /\
-          i NOTIN range_bytes (memory_range_of_operands p rds s) ==>
-        (i IN tm0 <=> i IN tn'.t_mem) /\
-        (i < LENGTH t.vs_memory ==> i < LENGTH m0 /\ EL i m0 = EL i t.vs_memory)
+      DISJOINT (range_bytes (memory_range_of_operands p rds t)) tn'.t_mem
 End
 
 Definition drop_rel_def:
