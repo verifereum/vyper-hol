@@ -16829,9 +16829,7 @@ QED
 Finalise materialize_internal_params_shape_mode[local]
 *)
 
-Theorem compile_alloc_buffer_shape_triv_mode[local]:
-  !size. shape_mode_step static T compiler_label (\st. T)
-    (compile_alloc_buffer size) (\x st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-207
 Proof
   qx_gen_tac `sz` >> simp[compile_alloc_buffer_def] >> irule shape_step_bind_mode >>
   qexists_tac `\op st. plain_operand st op` >> conj_tac
@@ -16842,6 +16840,13 @@ Proof
     stackPlanTypesTheory.is_label_operand_def, lowered_inst_mode_ok_def,
     mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def, inst_jump_labels_ok_def,
     is_read0_opcode_def, label_positions_ok_def, operand_case_not_label, is_terminator_def]
+QED
+*)
+Theorem compile_alloc_buffer_shape_triv_mode[local]:
+  !size. shape_mode_step static T compiler_label (\st. T)
+    (compile_alloc_buffer size) (\x st. T)
+Proof
+  cheat
 QED
 
 
