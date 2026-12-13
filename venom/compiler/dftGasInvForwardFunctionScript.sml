@@ -90,8 +90,8 @@ Proof
   Cases_on `converged` >> simp[] >> metis_tac[]
 QED
 
-Theorem inv_forward_fn_lookup:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+Theorem inv_forward_fn_lookup_at_shape:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j ==>
   lookup_block lbl (dft_fn fn).fn_blocks = SOME bb \/
   lookup_block lbl (dft_fn fn).fn_blocks = SOME (dft_block [] bb)
@@ -100,7 +100,7 @@ Proof
   `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
   `!lr cur ft. so_get_stack (cfg_analyze fn) lr cur ft bb.bb_label = ([],ft)` by
-    (rpt gen_tac >> irule inv_order_forward_source_stack >> metis_tac[]) >>
+    (rpt gen_tac >> drule_all inv_order_forward_source_stack_at >> simp[]) >>
   simp[dft_fn_def] >> pairarg_tac >> simp[] >>
   rename1 `FUNPOW _ _ _ = (final_st,tail)` >>
   ` (lookup_block bb.bb_label final_st.dls_blocks = SOME bb /\
@@ -114,6 +114,31 @@ Proof
   metis_tac[]
 QED
 
+Theorem inv_forward_fn_lookup:
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j ==>
+  lookup_block lbl (dft_fn fn).fn_blocks = SOME bb \/
+  lookup_block lbl (dft_fn fn).fn_blocks = SOME (dft_block [] bb)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_forward_fn_lookup_at_shape))
+QED
+
+Theorem inv_forward_fn_endpoints_at_shape:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j /\
+  get_instruction bb i = SOME copy /\ get_instruction bb j = SOME rev ==>
+  ?bb' k l. lookup_block lbl (dft_fn fn).fn_blocks = SOME bb' /\
+    revert_forward_pair bb' k l /\ get_instruction bb' k = SOME copy /\
+    get_instruction bb' l = SOME rev
+Proof
+  strip_tac >>
+  drule_all inv_forward_fn_lookup_at_shape >> strip_tac
+  >- metis_tac[] >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  drule_all inv_forward_block_pair >> metis_tac[]
+QED
+
 Theorem inv_forward_fn_endpoints:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j /\
@@ -122,15 +147,12 @@ Theorem inv_forward_fn_endpoints:
     revert_forward_pair bb' k l /\ get_instruction bb' k = SOME copy /\
     get_instruction bb' l = SOME rev
 Proof
-  strip_tac >>
-  drule_all inv_forward_fn_lookup >> strip_tac
-  >- metis_tac[] >>
-  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  drule_all inv_forward_block_pair >> metis_tac[]
+  ACCEPT_TAC (PURE_REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_forward_fn_endpoints_at_shape))
 QED
 
-Theorem inv_forward_fn_at:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
+Theorem inv_forward_fn_instruction_at_shape:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_at bb i /\
   get_instruction bb i = SOME inst ==>
   ?bb' k. lookup_block lbl (dft_fn fn).fn_blocks = SOME bb' /\
@@ -140,8 +162,19 @@ Proof
   gvs[revert_forward_at_def]
   >- (`?rev. get_instruction bb j = SOME rev` by
         metis_tac[revert_forward_pair_def] >>
-      drule_all inv_forward_fn_endpoints >> metis_tac[]) >>
+      drule_all inv_forward_fn_endpoints_at_shape >> metis_tac[]) >>
   `?copy. get_instruction bb j = SOME copy` by
     metis_tac[revert_forward_pair_def] >>
-  drule_all inv_forward_fn_endpoints >> metis_tac[]
+  drule_all inv_forward_fn_endpoints_at_shape >> metis_tac[]
+QED
+
+Theorem inv_forward_fn_at:
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_at bb i /\
+  get_instruction bb i = SOME inst ==>
+  ?bb' k. lookup_block lbl (dft_fn fn).fn_blocks = SOME bb' /\
+    get_instruction bb' k = SOME inst /\ revert_forward_at bb' k
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_forward_fn_instruction_at_shape))
 QED

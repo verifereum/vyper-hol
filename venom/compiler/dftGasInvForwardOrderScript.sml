@@ -103,14 +103,23 @@ Proof
     (Q.INST [`shape` |-> `ShapeO1`] inv_order_forward_source_successors_at))
 QED
 
+Theorem inv_order_forward_source_stack_at:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\
+  revert_forward_pair bb i j ==>
+  so_get_stack (cfg_analyze fn) lr current_fn ft bb.bb_label = ([],ft)
+Proof
+  strip_tac >> drule_all inv_order_forward_source_successors_at >>
+  simp[stackOrderDefsTheory.so_get_stack_def,
+       stackOrderInternalDefsTheory.so_merge_def]
+QED
+
 Theorem inv_order_forward_source_stack:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\
   revert_forward_pair bb i j ==>
   so_get_stack (cfg_analyze fn) lr current_fn ft bb.bb_label = ([],ft)
 Proof
-  strip_tac >> drule_all inv_order_forward_source_successors >>
-  simp[stackOrderDefsTheory.so_get_stack_def,
-       stackOrderInternalDefsTheory.so_merge_def]
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_order_forward_source_stack_at))
 QED
 
 Theorem inv_order_forward_process_blocks:

@@ -1,5 +1,6 @@
 Theory dftGasInvPairedHistory
 Ancestors
+  o2UnitShapeDefs o2PassContract dftGasInvSourceShape
   dftGasInvPairedSuccessor dftGasInvPairedPrefix dftGasInvReachSlice
   dftGasInvBlockInit dftLifting
   dftGasInvPrefixRun dftGasInvPrefixReach dftGasInvCallerExtract
@@ -19,12 +20,21 @@ Proof
   simp[] >> IF_CASES_TAC >> gvs[lookup_function_def]
 QED
 
+Theorem inv_paired_target_wf_at[local]:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\
+  fn' = dft_fn fn /\ dft_fn_rel fn fn' ==> wf_function fn'
+Proof
+  strip_tac >> drule_all inv_source_inst_shape_at >> strip_tac >>
+  gvs[] >> irule dft_fn_wf_function_at >>
+  fs[dft_fn_rel_def] >> qexists_tac `shape` >> simp[]
+QED
+
 Theorem inv_paired_target_wf[local]:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
   fn' = dft_fn fn /\ dft_fn_rel fn fn' ==> wf_function fn'
 Proof
-  gvs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >> strip_tac >>
-  irule dft_fn_wf_function >> gvs[dft_fn_rel_def, fn_shape_ok_def] >> metis_tac[]
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_paired_target_wf_at))
 QED
 
 Theorem inv_paired_entry_data[local]:
