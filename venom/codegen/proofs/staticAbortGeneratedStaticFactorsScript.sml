@@ -81,9 +81,11 @@ Theorem generated_static_head_factors:
            (execute_plan fmp post) /\
          (i < j ==> ?nin nout. static_abort_emit_io inst nin nout /\
                               nin <= m /\ h + nin = m + nout) /\
-         (i = j ==> MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+         (i = j ==> MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2] /\
            (inst.inst_opcode = LOG ==> topics <= 4) /\
-           (if inst.inst_opcode = LOG then 2 + topics else 2) <= m))
+           (if inst.inst_opcode = LOG then 2 + topics
+            else if inst.inst_opcode = CREATE then 3
+            else if inst.inst_opcode = CREATE2 then 4 else 2) <= m))
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all generated_static_prefix_shared_edge >>
@@ -193,11 +195,11 @@ QED
 
 Resume generated_static_head_factors[terminal_io]:
   strip_tac >>
-  `MEM inst.inst_opcode [SSTORE;TSTORE;LOG]` by
+  `MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2]` by
     gvs[static_abort_pair_def, Abbr `inst`, get_instruction_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   `inst_wf inst` by simp[Abbr `inst`] >>
-  qpat_x_assum `MEM inst.inst_opcode [SSTORE;TSTORE;LOG]`
+  qpat_x_assum `MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2]`
     (strip_assume_tac o REWRITE_RULE [MEM]) >>
   gvs[inst_wf_def, codegen_ready_inst_def,
     compute_operands_def, python_stack_operands_def,

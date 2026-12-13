@@ -112,8 +112,8 @@ Proof
    LENGTH (DROP (LENGTH ps.ps_stack) t.as_stack) = hrest` by simp[] >>
   Cases_on `i = j`
   >- (disj2_tac >>
-      `MEM (EL i bb.bb_instructions).inst_opcode [SSTORE;TSTORE;LOG]` by
-        metis_tac[static_abort_pair_def] >>
+      `MEM (EL i bb.bb_instructions).inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2]` by
+        gvs[static_abort_pair_def] >>
       irule static_abort_inst_terminal >>
       first_assum (irule_at (Pat `dfs_block_state _ _ _ _ _ _ _`)) >>
       rpt (first_assum (irule_at Any)) >> simp[]) >>

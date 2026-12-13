@@ -69,7 +69,8 @@ Theorem generated_lineage_static_abort_prefix_reloc:
         case EL mid.as_pc prog of
           AsmOp name => IS_SOME (evm_opcode_byte name) /\
             ~MEM name ["CALL"; "CALLCODE"; "STATICCALL"; "DELEGATECALL";
-                       "CREATE"; "CREATE2"; "SELFDESTRUCT"]
+                       "SELFDESTRUCT"] /\
+            (MEM name ["CREATE"; "CREATE2"] ==> mid.as_call_ctx.cc_static)
         | AsmDataHeader _ => F
         | AsmDataItem _ => F
         | AsmDataLabel _ => F
@@ -162,7 +163,8 @@ Theorem generated_lineage_static_abort_prefix:
         case EL mid.as_pc prog of
           AsmOp name => IS_SOME (evm_opcode_byte name) /\
             ~MEM name ["CALL"; "CALLCODE"; "STATICCALL"; "DELEGATECALL";
-                       "CREATE"; "CREATE2"; "SELFDESTRUCT"]
+                       "SELFDESTRUCT"] /\
+            (MEM name ["CREATE"; "CREATE2"] ==> mid.as_call_ctx.cc_static)
         | AsmDataHeader _ => F
         | AsmDataItem _ => F
         | AsmDataLabel _ => F
@@ -223,7 +225,8 @@ Theorem generated_static_abort_prefix:
         case EL mid.as_pc prog of
           AsmOp name => IS_SOME (evm_opcode_byte name) /\
             ~MEM name ["CALL"; "CALLCODE"; "STATICCALL"; "DELEGATECALL";
-                       "CREATE"; "CREATE2"; "SELFDESTRUCT"]
+                       "SELFDESTRUCT"] /\
+            (MEM name ["CREATE"; "CREATE2"] ==> mid.as_call_ctx.cc_static)
         | AsmDataHeader _ => F
         | AsmDataItem _ => F
         | AsmDataLabel _ => F
