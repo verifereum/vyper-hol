@@ -5994,6 +5994,38 @@ Proof
   simp[bind_def, const_results_related_def]
 QED
 
+Theorem const_computations_related_ifexp_arms:
+  const_computations_related (const_results_related roots cx ct) c c' st /\
+  (!p s. c st = (INL p,s) ==> const_cells_agree roots s) /\
+  (!s. const_cells_agree roots s ==>
+    const_computations_related (const_results_related roots cx ft) f f' s /\
+    (!p u. f s = (INL p,u) ==> const_cells_agree roots u)) /\
+  (!s. const_cells_agree roots s ==>
+    const_computations_related (const_results_related roots cx gt) g g' s /\
+    (!p u. g s = (INL p,u) ==> const_cells_agree roots u)) ==>
+  const_computations_related (const_results_related roots cx ty)
+    (bind c (\v. switch_BoolV cx v
+      (bind f (\p. if ft = ty then conditional_result cx p
+                   else bind (read_result cx p) (\w. return (Value w))))
+      (bind g (\p. if gt = ty then conditional_result cx p
+                   else bind (read_result cx p) (\w. return (Value w))))))
+    (bind c' (\v. switch_BoolV cx v
+      (bind f' (\q. if ft = ty then conditional_result cx q
+                    else bind (read_result cx q) (\w. return (Value w))))
+      (bind g' (\q. if gt = ty then conditional_result cx q
+                    else bind (read_result cx q) (\w. return (Value w)))))) st
+Proof
+  strip_tac >> irule const_computations_related_bind >>
+  qexists `const_results_related roots cx ct` >> simp[] >>
+  rpt strip_tac >> BETA_TAC >> irule const_computations_related_switch >>
+  simp[] >> `const_cells_agree roots s` by metis_tac[] >>
+  rpt conj_tac
+  >~ [`?ct roots'. const_cells_agree roots' s /\
+         const_results_related roots' cx ct x y`]
+  >- metis_tac[] >>
+  irule const_ifexp_arm_related >> metis_tac[]
+QED
+
 Theorem const_subst_structural:
   (!E e. const_subst_context roots cx env E mods art ==>
     const_subst_expr_ok roots cx env E e) /\
@@ -6042,20 +6074,9 @@ Proof
         metis_tac[const_subst_typed_annotation] >>
       simp_tac bool_ss [subst_consts_expr_def, Ntimes evaluate_def 2] >>
       asm_simp_tac bool_ss [SF ETA_ss, expr_type_def] >>
-      irule const_computations_related_bind >>
-      qexists `const_results_related roots cx (expr_type a)` >>
-      reverse conj_tac >- gvs[const_subst_expr_ok_def] >>
-      rpt strip_tac >> BETA_TAC >>
-      irule const_computations_related_switch >>
-      simp[] >>
-      `const_cells_agree roots s` by metis_tac[const_subst_context_expr_frame] >>
-      rpt conj_tac
-      >~ [`?ct roots'. const_cells_agree roots' s /\
-             const_results_related roots' cx ct x y`]
-      >- metis_tac[] >>
-      (irule const_ifexp_arm_related >>
-       conj_tac >- metis_tac[const_subst_context_expr_frame] >>
-       gvs[const_subst_expr_ok_def]))
+      irule const_computations_related_ifexp_arms >>
+      gvs[const_subst_expr_ok_def] >> rpt conj_tac >> rpt strip_tac >>
+      metis_tac[const_subst_context_expr_frame])
   >> gvs[EVERY_DEF]
   >~ [`const_subst_expr_ok _ _ _ _ (StructLit ty ns fs)`]
   >- (PairCases_on `ns` >> simp[const_subst_expr_ok_def, well_typed_expr_def] >>

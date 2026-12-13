@@ -4111,7 +4111,7 @@ Proof
   gvs[storage_subregion_def, word_add_n2w] >> decide_tac
 QED
 
-Theorem conditional_result_not_storage_place[local]:
+Theorem conditional_result_not_storage_place:
   conditional_result cx result st <>
     (INL (PlaceR (StoragePlace b slot leaf)),st')
 Proof

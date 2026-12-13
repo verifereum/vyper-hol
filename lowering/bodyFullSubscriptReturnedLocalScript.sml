@@ -199,7 +199,6 @@ Resume subscript_returned_local_live_from_extension[AttributeTarget]:
 QED
 
 Resume subscript_returned_local_live_from_extension[IfExp]:
-  drule ifexp_conditional_result_shape >> strip_tac >> gvs[] >>
   qpat_x_assum `well_typed_expr _ (IfExp _ _ _ _)` mp_tac >>
   simp[Once vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >>
   qpat_x_assum `switch_BoolV _ _ _ _ _ = _` mp_tac >>
@@ -217,7 +216,17 @@ Resume subscript_returned_local_live_from_extension[IfExp]:
   rpt (qpat_x_assum `!ss rr tt. eval_expr _ _ ss = (INL rr,tt) ==> _`
        (drule_then assume_tac)) >>
   qpat_x_assum `(if _ then _ else _) _ = _` mp_tac >>
-  rpt IF_CASES_TAC >> simp[raise_def] >> strip_tac >> metis_tac[]
+  rpt IF_CASES_TAC >>
+  simp[bind_def, return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  drule ifexp_conditional_result_shape >> simp[] >> strip_tac >> gvs[] >>
+  qmatch_asmsub_rename_tac
+    `eval_expr cx arm arm_start = (INL (PlaceR (MemoryPlace _ _)),arm_end)` >>
+  qpat_assum `!en st fin sid sp.
+    _ /\ _ /\ _ /\ _ /\ _ /\
+    eval_expr cx arm st = (INL (PlaceR (MemoryPlace sid sp)),fin) ==> _`
+    (qspecl_then [`env`,`arm_start`,`arm_end`,`id`,`p`] mp_tac) >>
+  simp[]
 QED
 
 Resume subscript_returned_local_live_from_extension[SubscriptTarget]:

@@ -117,6 +117,14 @@ Proof
   once_rewrite_tac[contextTheory.punnable_def] >> fs[]
 QED
 
+Theorem same_memory_layout_frame:
+  type_memory_bytes c' = type_memory_bytes c ==>
+  same_memory_layout c' = same_memory_layout c
+Proof
+  strip_tac >> simp[FUN_EQ_THM, contextTheory.same_memory_layout_def] >>
+  imp_res_tac punnable_memory_bytes_frame >> simp[]
+QED
+
 Theorem alloc_limits_struct_fields:
   (!c e c'. c'.ce_struct_fields = c.ce_struct_fields /\
               c'.ce_func_return_type = c.ce_func_return_type /\
@@ -164,8 +172,7 @@ Proof
     (simp[FUN_EQ_THM] >> metis_tac[lowered_value_type_struct_fields]) >>
   `type_alloc_ok c' = type_alloc_ok c` by simp[FUN_EQ_THM, type_alloc_ok_def] >>
   drule_then assume_tac array_slot_base_frame >>
-  simp[contextTheory.same_memory_layout_def] >>
-  imp_res_tac punnable_memory_bytes_frame >> simp[]
+  drule_then assume_tac same_memory_layout_frame >> simp[]
 QED
 
 (* A slice's .code source, which the check skips for its address, is

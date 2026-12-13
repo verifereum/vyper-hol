@@ -92,13 +92,8 @@ Proof
        requests_outcomes_frame_read_result] >>
   rpt conj_tac
   >~ [`!v. storage_trace_frame _`]
-  >- (gen_tac >> BETA_TAC >> rpt IF_CASES_TAC >>
-      simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
-           vyperStorageTraceTheory.evaluate_storage_trace_frame,
-           vyperStorageTraceTheory.storage_trace_frame_conditional_result,
-           vyperStorageTraceTheory.storage_trace_frame_read_result,
-           vyperStorageTraceTheory.storage_trace_frame_return,
-           vyperStorageTraceTheory.storage_trace_frame_raise]) >>
+  >- (gen_tac >> BETA_TAC >>
+      MATCH_ACCEPT_TAC exprSimIfExpTheory.ifexp_eval_cont_frame) >>
   >~ [`!H res ee gt r. condR H res ee gt r ==> ISR res`]
   >- (simp[Abbr `condR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   suspend "condition"
@@ -162,12 +157,8 @@ Resume ifexp_vv_prefix_root_uniform[jump]:
   irule gas_prefix_full_zero_prefix_guarded >>
   conj_tac
   >- (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
-      simp[vyperStorageTraceTheory.evaluate_storage_trace_frame, Abbr `arm_action`] >>
-      gen_tac >> IF_CASES_TAC >>
-      simp[vyperStorageTraceTheory.storage_trace_frame_conditional_result,
-           vyperStorageTraceTheory.storage_trace_frame_bind_all,
-           vyperStorageTraceTheory.storage_trace_frame_read_result,
-           vyperStorageTraceTheory.storage_trace_frame_return]) >>
+      simp[vyperStorageTraceTheory.evaluate_storage_trace_frame,
+           exprSimIfExpTheory.ifexp_eval_arm_frame, Abbr `arm_action`]) >>
   qexistsl [`G1`,`jump_to (if sel then tl else el) z`,`tn1`] >> simp[] >>
   suspend "arm"
 QED
@@ -178,10 +169,10 @@ Resume ifexp_vv_prefix_root_uniform[arm]:
      simp[Abbr `arm_action`, Abbr `arm`]) >>
   `gas_admissible (eval_expr cx arm) expr_vv_res_ok mid` by
     (qpat_assum `gas_admissible (bind _ _) _ mid` mp_tac >>
-     simp[gasContextTheory.gas_admissible_def, vyperStateTheory.bind_def] >>
-     rpt strip_tac >> Cases_on `res`
-     >- (rename1 `_ = (INL raw,ee)` >> Cases_on `raw` >> simp[expr_vv_res_ok_def]) >>
-     first_x_assum drule >> simp[]) >>
+     simp[Abbr `arm_action`] >>
+     Cases_on `expr_type arm = t` >> simp[] >>
+     metis_tac[exprSimIfExpTheory.ifexp_arm_raw_admissible,
+               exprSimIfExpTheory.ifexp_read_arm_raw_admissible]) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
        (eval_expr cx arm) (mid,jump_to (if sel then tl else el) z,G1,tn1)`
     suffices_by

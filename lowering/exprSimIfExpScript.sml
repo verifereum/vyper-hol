@@ -40,6 +40,7 @@ Ancestors
   aggregateCountedOutcome[qualified] exprSimIfExpWidenedCounted[qualified]
   exprSimIfExpWidenedPosts[qualified] abiEncodeArgsCase[qualified]
   vyperTypeSystem[qualified] typedCopyCompatibility[qualified]
+  exprBodyPreProps[qualified,ignore_grammar]
 Libs
   pairLib intLib
 
@@ -1508,10 +1509,7 @@ Theorem ifexp_body_pre_read_typed:
   ?tvt. evaluate_type (get_tenv cx) (expr_type e) = SOME tvt /\ value_has_type tvt v
 Proof
   rpt strip_tac >>
-  `env.type_defs = get_tenv cx` by
-    gvs[expr_body_pre_def, expr_sim_inv_def,
-        vyperTypeInvariantsTheory.env_consistent_def,
-        vyperTypeInvariantsTheory.env_context_consistent_def] >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_env_type_defs >>
   drule_at (Pat `bind _ _ _ = _`) vyperTypeEvalSoundnessTheory.eval_expr_read_type_sound >>
   disch_then (qspec_then `env` mp_tac) >>
   gvs[expr_body_pre_def, expr_sim_inv_def,
@@ -2875,7 +2873,7 @@ QED
    value picks: the condition's run, the JNZ into the arm's block, the arm
    (ifexp_arm_outcome), the ASSIGN to the result variable and the JMP to the
    exit block. *)
-Theorem ifexp_eval_arm_frame[local]:
+Theorem ifexp_eval_arm_frame:
   storage_trace_frame
     (if expr_type e = t then conditional_result cx r
      else do w <- read_result cx r; return (Value w) od)
@@ -2885,7 +2883,7 @@ Proof
   simp[storage_trace_frame_read_result, storage_trace_frame_return]
 QED
 
-Theorem ifexp_eval_cont_frame[local]:
+Theorem ifexp_eval_cont_frame:
   storage_trace_frame
     (if v = BoolV T then
        bind (eval_expr cx a)
@@ -2901,6 +2899,11 @@ Proof
   irule storage_trace_frame_bind_all >>
   simp[evaluate_storage_trace_frame, ifexp_eval_arm_frame]
 QED
+
+val ifexp_bad_storage_bind_tac =
+  rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj1_tac >>
+  rewrite_tac[ifexp_root_eval_forced] >>
+  irule gas_bad_storage_at_bind_left >> simp[SF ETA_ss, ifexp_eval_cont_frame];
 
 Theorem compile_ifexp_from_arm:
   expr_type c = BaseT BoolT /\
@@ -2954,15 +2957,11 @@ Proof
   disch_then drule_all >> strip_tac >>
   qpat_x_assum `gas_outcome _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [gas_outcome_def, gas_summary_at_def])
-  >- (rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj1_tac >>
-      rewrite_tac[ifexp_root_eval_forced] >>
-      irule gas_bad_storage_at_bind_left >> simp[SF ETA_ss, ifexp_eval_cont_frame])
+  >- ifexp_bad_storage_bind_tac
   >- (qpat_x_assum `r = OK _` SUBST_ALL_TAC >>
       qpat_x_assum `(\res ee t. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
       reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
-      >- (rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj1_tac >>
-          rewrite_tac[ifexp_root_eval_forced] >>
-          irule gas_bad_storage_at_bind_left >> simp[SF ETA_ss, ifexp_eval_cont_frame] >>
+      >- (ifexp_bad_storage_bind_tac >>
           irule gas_bad_storage_at_counted_prefix >> metis_tac[]) >>
       `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
          es_end.storage_trace` by fs[storage_trace_domain_def] >>
@@ -2979,9 +2978,7 @@ Proof
       suspend "selected")
   >- (qpat_x_assum `(\res ee r. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
       reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
-      >- (rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj1_tac >>
-          rewrite_tac[ifexp_root_eval_forced] >>
-          irule gas_bad_storage_at_bind_left >> simp[SF ETA_ss, ifexp_eval_cont_frame] >>
+      >- (ifexp_bad_storage_bind_tac >>
           irule gas_bad_storage_at_counted_prefix >> metis_tac[]) >>
       `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
          es_end.storage_trace` by fs[storage_trace_domain_def] >>
@@ -3895,10 +3892,7 @@ Theorem ifexp_narrow_arm_outcome:
     (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `env.type_defs = get_tenv cx` by
-    gvs[expr_body_pre_def, expr_sim_inv_def,
-        vyperTypeInvariantsTheory.env_consistent_def,
-        vyperTypeInvariantsTheory.env_context_consistent_def] >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_env_type_defs >>
   `~expr_has_effect (IfExp t c a b) ==> ~expr_has_effect e` by
     (simp[expr_has_effect_thm] >> metis_tac[]) >>
   `~is_word_type (expr_type e)` by metis_tac[return_source_word_widens_eq] >>

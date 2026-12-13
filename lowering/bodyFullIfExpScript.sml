@@ -32,7 +32,7 @@ Ancestors
   forArrayIteratorSource[qualified] vyperTypeEvalCaseProofs[qualified]
   typedMemoryCopy[qualified] typedCopyCompatibility[qualified]
   assignRelayoutLinkedTyping[qualified] memoryLocalRhsProps[qualified]
-  vyperTypeArgFits[qualified]
+  vyperTypeArgFits[qualified] exprSimLayoutTransport[qualified]
 
 val _ = Parse.hide "body";
 
@@ -80,14 +80,16 @@ Proof
   qpat_assum `expr_body_pre_mods mods ce cx env e es`
     (strip_assume_tac o MATCH_MP ifexp_body_arm_kind) >>
   simp[] >>
+  `arg_type_fits (expr_type e) t` by fs[type_widens_to_def] >>
   Cases_on `is_word_type t`
-  >- (`expr_type e = t` by metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
+  >- (`is_word_type (expr_type e)` by
+        metis_tac[exprSimLayoutTransportTheory.compatible_word_type] >>
+      `expr_type e = t` by metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
       simp[]) >>
   `~is_word_type (expr_type e)` by metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
   `arg_type_fits (lowered_value_type ce e) (expr_type e)` by
     (irule bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >>
      metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_well_typed]) >>
-  `arg_type_fits (expr_type e) t` by fs[type_widens_to_def] >>
   `arg_type_fits (lowered_value_type ce e) t` by
     metis_tac[cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans] >>
   `alloc_limits_expr ce (IfExp t c a b)` by

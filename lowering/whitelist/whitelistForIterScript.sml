@@ -257,7 +257,7 @@ Proof
       simp[switch_BoolV_def, bind_def, return_def, raise_def,
            COND_RATOR, AllCaseEqs()] >>
       rpt strip_tac >> gvs[] >>
-      imp_res_tac conditional_iterator_result_kind)
+      drule_then ACCEPT_TAC conditional_iterator_result_kind)
   >~ [`lookup_flag_mem cx ns mid es = (INL rv,ee)`]
   >- (Cases_on `ns` >>
       gvs[lookup_flag_mem_def, option_CASE_rator,

@@ -113,13 +113,8 @@ Proof
 QED
 
 Resume subscript_expr_result_slot_region_from_pop[ifexp]:
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
-  qpat_x_assum `conditional_result _ _ _ = _` mp_tac >>
-  rename1 `conditional_result cx raw mid = _` >>
-  Cases_on `raw` >> simp[conditional_result_def, return_def, raise_def] >>
-  rename1 `PlaceR pl` >> Cases_on `pl` >>
-  simp[conditional_result_def, bind_def, return_def, AllCaseEqs()] >>
-  simp[COND_RATOR, bind_def, return_def, AllCaseEqs()]
+  simp[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+       return_def, raise_def, AllCaseEqs(), conditional_result_not_storage_place]
 QED
 
 Resume subscript_expr_result_slot_region_from_pop[pop]:
