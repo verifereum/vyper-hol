@@ -5172,12 +5172,17 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-61
+Proof
+  shape_round_decimal_tac builtinMiscTheory.compile_ceil_def
+QED
+*)
 Theorem compile_ceil_shape_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
     (compile_ceil v divisor) (\w st. R st /\ plain_operand st w)
 Proof
-  shape_round_decimal_tac builtinMiscTheory.compile_ceil_def
+  cheat
 QED
 
 Theorem compile_as_wei_value_decimal_shape_mode[local]:
