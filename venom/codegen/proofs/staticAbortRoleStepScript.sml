@@ -104,7 +104,7 @@ Proof
   >- (fs[quantHeuristicsTheory.LENGTH_TO_EXISTS_CONS] >>
       gvs[stackOpAsmSimTheory.asm_step_revert, asm_revert_op_def]) >>
   `asm_step lo otp (AsmOp name) t = AsmFault (t with as_returndata := [])` by
-    (irule static_abort_terminal_dispatch >> simp[]) >> simp[]
+    (irule static_abort_terminal_dispatch >> fs[]) >> simp[]
 QED
 
 Theorem role_shape_transfer[local]:

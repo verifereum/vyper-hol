@@ -46,8 +46,16 @@ Proof
        SOME (EL s.vs_inst_idx bb.bb_instructions)` by
         simp[get_instruction_def] >>
       `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> INVOKE` by fs[] >>
-      drule_all static_forbidden_no_normal >> strip_tac >>
       once_rewrite_tac[venomExecSemanticsTheory.exec_block_def] >> simp[] >>
+      Cases_on `MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [CREATE;CREATE2]`
+      >- (`static_shadow_result_rel
+             (step_inst_base (EL s.vs_inst_idx bb.bb_instructions) s) (Error "")` by
+            (irule static_shadow_forbidden >> fs[]) >>
+          Cases_on `step_inst_base (EL s.vs_inst_idx bb.bb_instructions) s` >>
+          gvs[step_inst_non_invoke, static_shadow_result_rel_def] >>
+          metis_tac[passSharedFrameTheory.step_inst_base_abort_requests]) >>
+      `MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [SSTORE;TSTORE;LOG]` by fs[] >>
+      drule_all static_forbidden_no_normal >> strip_tac >>
       Cases_on `step_inst fuel ctx (EL s.vs_inst_idx bb.bb_instructions) s` >>
       gvs[] >> gvs[step_inst_non_invoke] >>
       metis_tac[passSharedFrameTheory.step_inst_base_abort_requests])
