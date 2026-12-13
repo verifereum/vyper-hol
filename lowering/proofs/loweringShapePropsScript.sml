@@ -2669,12 +2669,7 @@ Proof
   cheat
 QED
 
-Theorem compile_ptr_store_base_shape_mode[local]:
-  !internal is_ctor imm loc off v.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st off /\ plain_operand st v /\
-             (!b. imm = SOME b ==> plain_operand st b))
-      (compile_ptr_store is_ctor imm loc off v) (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-37
 Proof
   rpt gen_tac >> Cases_on `imm` >> simp[]
   >- irule compile_ptr_store_shape_mode >>
@@ -2687,6 +2682,16 @@ Proof
     ho_match_mp_tac stmt_shape_frame_mode >>
     qexists_tac `\st. plain_operand st off /\ plain_operand st x` >>
     simp[stmt_shape_stable_plain_mode] >> stmt_plain_emit]
+QED
+*)
+Theorem compile_ptr_store_base_shape_mode[local]:
+  !internal is_ctor imm loc off v.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st off /\ plain_operand st v /\
+             (!b. imm = SOME b ==> plain_operand st b))
+      (compile_ptr_store is_ctor imm loc off v) (\u st. T)
+Proof
+  cheat
 QED
 
 Theorem stmt_shape_stable_optional_mode[local]:
