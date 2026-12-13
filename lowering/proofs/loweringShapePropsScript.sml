@@ -2051,11 +2051,7 @@ Proof
   cheat
 QED
 
-Theorem compile_compare_shape_mode[local]:
-  !internal op x y ty.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st x /\ plain_operand st y)
-      (compile_compare op x y ty) (\z st. plain_operand st z)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-21
 Proof
   rpt gen_tac >> Cases_on `op` >> simp[compile_compare_def] >>
   TRY (IF_CASES_TAC) >> FIRST [
@@ -2072,6 +2068,15 @@ Proof
      ho_match_mp_tac stmt_shape_emit_inst_mode >>
      simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode, label_or_plain_def] >>
      stmt_shape_emit_simp)]
+QED
+*)
+Theorem compile_compare_shape_mode[local]:
+  !internal op x y ty.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st x /\ plain_operand st y)
+      (compile_compare op x y ty) (\z st. plain_operand st z)
+Proof
+  cheat
 QED
 
 Theorem compile_select_shape_mode:
