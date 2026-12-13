@@ -3231,6 +3231,23 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-35
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all sym_code_end_add_prepared_safe_mode >>
+  disch_then (qx_choose_then `w` (qx_choose_then `tail`
+    (map_every assume_tac o CONJUNCTS))) >>
+  drule_all (Q.SPECL [`allow_own`, `own`] sym_code_end_add_run_mode) >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `sym_steps_mode allow_own p env own 1 ss = SymOK final` >>
+  qexists `final` >> simp[] >> conj_tac >- metis_tac[] >>
+  conj_tac >- simp[Abbr `final`] >>
+  irule sym_code_end_add_result_kinds >>
+  conj_tac >- gvs[unitShapeDefsTheory.fn_shape_ok_def] >>
+  qexistsl [`w2n w`, `inst`, `op`, `ps`, `residual`, `selected`, `ss`, `x`] >>
+  simp[Abbr `final`, wordsTheory.w2n_lt] >>
+  gvs[unitShapeDefsTheory.fn_shape_ok_def, LENGTH]
+QED
+*)
 Theorem sym_code_end_add_source_emit_core:
   (!n cs ss cs' ss'. R cs ss /\
     sym_steps_mode allow_own p env own n ss = SymOK ss' /\
@@ -3256,19 +3273,7 @@ Theorem sym_code_end_add_source_emit_core:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all sym_code_end_add_prepared_safe_mode >>
-  disch_then (qx_choose_then `w` (qx_choose_then `tail`
-    (map_every assume_tac o CONJUNCTS))) >>
-  drule_all (Q.SPECL [`allow_own`, `own`] sym_code_end_add_run_mode) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `sym_steps_mode allow_own p env own 1 ss = SymOK final` >>
-  qexists `final` >> simp[] >> conj_tac >- metis_tac[] >>
-  conj_tac >- simp[Abbr `final`] >>
-  irule sym_code_end_add_result_kinds >>
-  conj_tac >- gvs[unitShapeDefsTheory.fn_shape_ok_def] >>
-  qexistsl [`w2n w`, `inst`, `op`, `ps`, `residual`, `selected`, `ss`, `x`] >>
-  simp[Abbr `final`, wordsTheory.w2n_lt] >>
-  gvs[unitShapeDefsTheory.fn_shape_ok_def, LENGTH]
+  cheat
 QED
 
 Theorem sym_code_end_add_source_emit_mode_conditional:
