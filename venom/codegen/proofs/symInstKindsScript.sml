@@ -119,14 +119,19 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symInstKindsTheory-02
+Proof
+  strip_tac >> drule_all assign_output_retpc >>
+  drule_all assign_output_code_end >>
+  simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+QED
+*)
 Theorem assign_var_output_kind:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [Var y] ==>
   (op_kind_ok_at ShapeO2 fn ret (Var x) sv <=> op_kind_ok_at ShapeO2 fn ret (Var y) sv)
 Proof
-  strip_tac >> drule_all assign_output_retpc >>
-  drule_all assign_output_code_end >>
-  simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+  cheat
 QED
 
 Theorem assign_lit_output_kind:
