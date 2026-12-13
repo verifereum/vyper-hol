@@ -1960,7 +1960,8 @@ Theorem body_assign_toplevel_copy_after_rhs_frame[local]:
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx (mid with gas_obs := []) G1 tn1 t /\
     ptr_val_ok cx (expr_type e) v op G1 tn1 t /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1) ==>
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+    ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
@@ -1979,9 +1980,15 @@ Theorem body_assign_toplevel_copy_after_rhs_frame[local]:
       alloca_frame cenv es sa s0 ce ee t /\
       (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
         (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
-        off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem))
+        off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+      ctor_immutable_kept lo
+        (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e])
+        cenv cx s0 tn0 t tn)
     (\H res ee gt r.
       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+      (!ir u. r = IntRet ir u ==> ctor_immutable_kept lo
+        (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e])
+        cenv cx s0 tn0 u (SND gt)) /\
       halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==>
        !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
@@ -2173,6 +2180,18 @@ Resume body_assign_toplevel_copy_after_rhs_frame[normal]:
      qexistsl_tac [`H`,`ctx`,`cx`,`es`, `func`,`s0`,`sa`] >> simp[]) >>
   disj1_tac >> pure_once_rewrite_tac[GSYM evaluation_state_fupdcanon] >>
   `(ef with gas_obs := []) = ef` by simp[evaluation_state_component_equality] >>
+  `ctor_immutable_kept lo
+     (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e])
+     cenv cx s0 tn0 t tn1` by
+    (irule assign_rhs_immutable_kept >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo
+     (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e])
+     cenv cx s0 tn0 u tnf` by
+    (qpat_assum `ctor_immutable_kept _ (stmts_accesses _ _) _ _ _ _ t tn1` mp_tac >>
+     qpat_assum `u.vs_memory = t.vs_memory` (mp_tac o GSYM) >>
+     qpat_assum `tnf.t_mem = tn1.t_mem` (mp_tac o GSYM) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[ctor_immutable_kept_def] >>
+     rpt strip_tac >> res_tac >> gvs[]) >>
   simp[stmt_lands_def,cenv_top_ext_refl,storage_well_formed_on_def] >>
   conj_tac >- fs[storage_well_formed_on_def] >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
@@ -20457,7 +20476,49 @@ Proof
 QED
 
 (* A static aggregate storage or transient variable. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem body_assign_toplevel_copy_full:
+  !cx nsid mut ty slot e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+    (!s'' pv t' s'3' v t''.
+       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
+       body_base_target_full_ok_mods mods exps cx (TopLevelNameTarget nsid)) /\
+    body_expr_full_ok_mods mods exps cx e /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    struct_args_unique tops /\
+    supported_stmt (if project then main_module mods else tops) bindings (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (Assign (BaseTarget (TopLevelNameTarget nsid)) e) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\
+    ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
+    stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
+    call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty /\
+    FLOOKUP env.bare_global_assignable nsid = NONE /\
+    (?src id ts tr slot. nsid = (src,id) /\
+      get_module_code cx src = SOME ts /\
+      find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+      lookup_var_slot_from_layout cx tr src id = SOME slot) /\
+    ~is_word_type ty /\
+    ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
+    0 < type_memory_bytes cenv ty /\
+    expr_type e = ty /\ lowered_value_type cenv e = expr_type e ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget nsid)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
+      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) es
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   Cases_on `is_empty_value_expr e /\ is_slot_aggregate ty`
@@ -20550,53 +20611,6 @@ Proof
   qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qexistsl [`v`,`tv`,`tn1`,`t`,`mid`,`marks`,`G1`] >>
   simp[SF CONJ_ss] >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem body_assign_toplevel_copy_full:
-  !cx nsid mut ty slot e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' pv t' s'3' v t''.
-       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_full_ok_mods mods exps cx (TopLevelNameTarget nsid)) /\
-    body_expr_full_ok_mods mods exps cx e /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    struct_args_unique tops /\
-    supported_stmt (if project then main_module mods else tops) bindings (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (Assign (BaseTarget (TopLevelNameTarget nsid)) e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
-    stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
-    ~supported_stmt_expr_exists
-      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
-    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
-           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
-           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
-    call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-    FLOOKUP env.bare_global_assignable nsid = NONE /\
-    (?src id ts tr slot. nsid = (src,id) /\
-      get_module_code cx src = SOME ts /\
-      find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
-      lookup_var_slot_from_layout cx tr src id = SOME slot) /\
-    ~is_word_type ty /\
-    ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
-    0 < type_memory_bytes cenv ty /\
-    expr_type e = ty /\ lowered_value_type cenv e = expr_type e ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget nsid)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
-      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) es
-Proof
-  cheat
 QED
 
 
