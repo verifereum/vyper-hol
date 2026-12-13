@@ -813,21 +813,14 @@ Proof
     (drule occ_frame_reachable_annotation >>
      disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
   qabbrev_tac `owners = owner::MAP (\u. u.of_owner) U` >>
-  `occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov` by
-    (qpat_assum `inl_frame_projection _ _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [inl_frame_projection_def]) >>
-     fs[occurrence_annotation_ok_def, Abbr `owners`] >>
-     fs[occurrence_env_ok_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[]) >>
   qabbrev_tac `projected_taint =
     tn with t_var := DRESTRICT tn.t_var (COMPL (discarded owner))` >>
-  `cut_safe_decode_stop f.if_prov projected_taint f.if_fn f.if_state /\
+  `occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+   cut_safe_decode_stop f.if_prov projected_taint f.if_fn f.if_state /\
    f.if_tvar = projected_taint.t_var` by
-    (qpat_assum `inl_frame_projection _ _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [inl_frame_projection_def]) >>
-     simp[Abbr `projected_taint`] >>
-     irule inl_cut_safe_decode_stop_project >> simp[] >>
-     rpt strip_tac >>
-     fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
+    (mp_tac (Q.INST [`fl` |-> `dyn_floor C vs`, `discard` |-> `discarded owner`]
+        inl_frame_projected_decode_stop) >>
+     impl_tac >- simp[] >> simp[Abbr `projected_taint`, Abbr `owners`]) >>
   `inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t.rc_state` by
     (qpat_assum `a.ia_state = t.rc_state`
        (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
