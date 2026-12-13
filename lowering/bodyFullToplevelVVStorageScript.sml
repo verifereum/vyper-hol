@@ -62,7 +62,7 @@ QED
 Resume toplevel_storage_vv_full[posts]:
   markerLib.RESUME_TAC >> Cases_on `tr` >>
   gvs[mk_ptr_def, vv_location_def, vv_operand_def, expr_type_def,
-      ghost_kept_at_def, vv_store_bound_nonmem] >>
+      ghost_kept_at_def, bodyPtrDefsTheory.ctor_immutable_kept_def, vv_store_bound_nonmem] >>
   all_tac
   >~ [`ghost_inv_at _ _ _ _ _ (es with <|gas_obs := []; storage_trace := obs|>) _ _ _`]
   >- (qpat_x_assum `ghost_inv_at _ _ _ _ _ es _ _ _` mp_tac >>
@@ -100,7 +100,6 @@ Resume toplevel_storage_vv_full[nontrivial]:
   suspend "semantic"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume toplevel_storage_vv_full[semantic]:
   markerLib.RESUME_TAC >>
   all_tac >~ [`StoragePlace F _ _`]
@@ -108,10 +107,6 @@ Resume toplevel_storage_vv_full[semantic]:
       suspend "producer") >>
   irule (SRULE [mk_ptr_def] (Q.INST [`tr` |-> `T`] toplevel_storage_value_post)) >>
   suspend "producer"
-QED
-*)
-Resume toplevel_storage_vv_full[semantic]:
-  cheat
 QED
 
 Resume toplevel_storage_vv_full[producer]:
