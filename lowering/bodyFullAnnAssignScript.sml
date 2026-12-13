@@ -153,7 +153,38 @@ fun annassign_rhs_sim_tac g =
 
 (* A word local. *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem body_annassign_word_full:
+  !cx id typ e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+    (!tenv s'' tyv t.
+       tenv = get_tenv cx /\
+       lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
+       (INL tyv,t) ==>
+       body_expr_full_ok_mods mods exps cx e) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    ~expr_has_evm_run e /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (AnnAssign id typ e)) /\
+    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (AnnAssign id typ e) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\
+    ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (AnnAssign id typ e) = SOME env' /\
+    stmt_exprs_ok cenv (AnnAssign id typ e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (AnnAssign id typ e) /\
+    call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e)) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty /\
+    is_word_type typ ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
+      (eval_stmt cx (AnnAssign id typ e)) es
 Proof
   rpt gen_tac >> strip_tac >>
   `FLOOKUP cenv.ce_vars id = NONE` by
@@ -211,49 +242,15 @@ Proof
     (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s)` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
-  drule_all annassign_word_full_execution_sep >>
+  drule_all annassign_word_full_execution_sep_kept >>
   disch_then (qspec_then `RetQ` assume_tac) >>
   drule_all gas_outcome_full_mods_return_buf_allocas >>
   disch_then (fn th => irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
     irule_at Any th) >>
-  simp[] >> rpt strip_tac >> qexists_tac `ce` >> simp[] >>
-  metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]
-QED
-*)
-Theorem body_annassign_word_full:
-  !cx id typ e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!tenv s'' tyv t.
-       tenv = get_tenv cx /\
-       lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
-       (INL tyv,t) ==>
-       body_expr_full_ok_mods mods exps cx e) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    ~expr_has_evm_run e /\
-    EVERY (source_body_call_supported cx) (int_calls_stmt (AnnAssign id typ e)) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (AnnAssign id typ e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (AnnAssign id typ e) = SOME env' /\
-    stmt_exprs_ok cenv (AnnAssign id typ e) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (AnnAssign id typ e) /\
-    call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-    is_word_type typ ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
-      (eval_stmt cx (AnnAssign id typ e)) es
-Proof
-  cheat
+  conj_tac
+  >- (simp[] >> rpt strip_tac >> qexists_tac `ce` >> simp[] >>
+      metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]) >>
+  simp[] >> metis_tac[]
 QED
 
 (* A memory local whose source is stored at its own layout. *)

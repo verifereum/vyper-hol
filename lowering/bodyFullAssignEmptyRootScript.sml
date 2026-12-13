@@ -253,7 +253,21 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem assign_empty_immutable_fragment_linked:
+  contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env es /\
+  ce.ce_is_ctor /\ FLOOKUP env.bare_globals (src,id) = SOME ity /\
+  FLOOKUP ce.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (src,id) = SOME ity /\ has_length_word ity /\
+  evaluate_type (get_tenv cx) ity = SOME tv /\ off + type_memory_size tv < dimword (:256) /\
+  well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ity /\
+  has_length_word (expr_type e) /\ is_empty_value_expr e /\
+  compile_get_target_ptr compile_expr ce (TopLevelNameTarget (src,id)) =
+    comp_return (Lit (n2w off),SOME LocCode,SOME (ValPT ity)) ==>
+  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ ce
+    (bodyPtrDefs$stmts_accesses ce.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) (stmt_env ce lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
+    (stmt_env (gas_shadow_env T ce) lctx ret_ty
+      (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)))
+    (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) es
 Proof
   strip_tac >> drule_then assume_tac expr_sim_inv_mods_env >>
   drule_all_then strip_assume_tac assign_empty_immutable_source_linked >>
@@ -288,25 +302,32 @@ Proof
   `ghost_inv_at (DF H) lo d ce cx (ee with gas_obs := []) Gf tf q` by
     (qpat_assum `ghost_inv_at (DF H) lo d ce cx ee Gf tf q` mp_tac >>
      rewrite_tac[ghost_inv_at_def, evaluation_state_accfupds]) >>
+  `ctor_immutable_kept lo
+     (stmts_accesses ce.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e])
+     ce cx s0 tn0 q tf` by
+    (rewrite_tac[ctor_immutable_kept_def] >>
+     qx_genl_tac [`owner`,`other`,`b`,`ty'`,`rt`] >> strip_tac >>
+     `(src,id) <> (owner,other)` by
+       (strip_tac >> gvs[stmts_accesses_def,vyperSubscriptOverlapTheory.accesses_stmt_def,
+         vyperSubscriptOverlapTheory.accesses_atarget_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def, MEM_APPEND]) >>
+     `immutable_region_mods mods owner other b (type_memory_size rt)` by
+       (mp_tac (Q.INST [`src` |-> `owner`,`id` |-> `other`,`off` |-> `b`,
+                         `ty` |-> `ty'`,`tv` |-> `rt`,`cenv` |-> `ce`,
+                         `H` |-> `H : (bool # 256 word # type_value) list # num list`,
+                         `D` |-> `DF (H : (bool # 256 word # type_value) list # num list)`]
+          (INST_TYPE [alpha |-> ``:256``]
+            immutableRegionWritePropsTheory.immutable_slot_span_mods)) >>
+        fs[dead_lo_ok_def,dead_lo_ok_mods_def]) >>
+     drule_then (strip_assume_tac o REWRITE_RULE [immutable_section_layout_mods_def])
+       contract_inv_immutable_section_layout >>
+     `regions_disjoint off (type_memory_size tv) b (type_memory_size rt)` by
+       (qpat_assum `!src name off size src' name' off' size'. _ ==> regions_disjoint _ _ _ _`
+        (qspecl_then [`src`,`id`,`off`,`type_memory_size tv`,
+                     `owner`,`other`,`b`,`type_memory_size rt`] mp_tac) >> simp[]) >>
+     conj_tac >- (simp[] >> irule mstore_mem_bytes_at_disjoint >>
+       fs[regions_disjoint_def] >> decide_tac) >>
+     fs[SUBSET_DEF]) >>
   simp[stmt_lands_def,cenv_top_ext_refl,return_buf_sep_gas_obs] >>
   fs[SUBSET_DEF] >> metis_tac[]
-QED
-*)
-Theorem assign_empty_immutable_fragment_linked:
-  contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env es /\
-  ce.ce_is_ctor /\ FLOOKUP env.bare_globals (src,id) = SOME ity /\
-  FLOOKUP ce.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (src,id) = SOME ity /\ has_length_word ity /\
-  evaluate_type (get_tenv cx) ity = SOME tv /\ off + type_memory_size tv < dimword (:256) /\
-  well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ity /\
-  has_length_word (expr_type e) /\ is_empty_value_expr e /\
-  compile_get_target_ptr compile_expr ce (TopLevelNameTarget (src,id)) =
-    comp_return (Lit (n2w off),SOME LocCode,SOME (ValPT ity)) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ ce
-    (bodyPtrDefs$stmts_accesses ce.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) (stmt_env ce lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
-    (stmt_env (gas_shadow_env T ce) lctx ret_ty
-      (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)))
-    (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) es
-Proof
-  cheat
 QED

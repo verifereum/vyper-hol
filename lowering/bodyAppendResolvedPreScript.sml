@@ -10,7 +10,7 @@ Ancestors
   supportedStmtTraverse allocLimits allocLimitsProps exprLowering
   vyperTypeSystem vyperTypeCallGraph vyperTypeCallStackSoundness
   vyperExprEffects vyperAST list popTargetPre vyperTypeEnv vyperTypeInvariants
-  compileEnv finite_map typedMemoryCopy
+  compileEnv finite_map typedMemoryCopy bodyFullTargetRoots[qualified]
 
 Theorem append_target_indices_pure:
   !bt. ~supported_target_exists (\e. ~pure_expr e) bt ==>
@@ -26,25 +26,6 @@ Proof
     (irule supported_expr_exists_root >> simp[]) >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac append_typing_target >>
-  `supported_expr tops e` by
-    fs[Once supported_stmt_def, supportedExprsTheory.supported_expr_def] >>
-  drule_all_then strip_assume_tac bodySingletonCallSupportTheory.supported_singleton_expr_body_calls >>
-  drule_then assume_tac supported_stmt_body_safe >>
-  drule_all body_inv_stmt_const_name_free >>
-  simp[supported_stmt_expr_exists_def] >> strip_tac >>
-  drule_then strip_assume_tac body_inv_main_support >>
-  `!target. is_dynamic (vyper_to_abi_type (get_tenv cx) target) ==>
-     is_dynamic (vyper_to_abi_type (type_env tops) target)` by
-    metis_tac[body_inv_singleton_abi_types] >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  conj_tac >- suspend "target" >>
-  suspend "rhs"
-QED
-*)
 Theorem body_append_typed_pre:
   body_inv tops ctx cenv cx /\
   supported_stmt tops bindings (Append bt e) /\
@@ -66,15 +47,28 @@ Theorem body_append_typed_pre:
     SOME (Type (ArrayT elem (Dynamic cap))) /\
     type_widens_to env.type_defs (expr_type e) elem
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac append_typing_target >>
+  `supported_expr tops e` by
+    fs[Once supported_stmt_def, supportedExprsTheory.supported_expr_def] >>
+  drule_all_then strip_assume_tac bodySingletonCallSupportTheory.supported_singleton_expr_body_calls >>
+  drule_then assume_tac supported_stmt_body_safe >>
+  drule_all body_inv_stmt_const_name_free >>
+  simp[supported_stmt_expr_exists_def] >> strip_tac >>
+  drule_then strip_assume_tac body_inv_main_support >>
+  `!target. is_dynamic (vyper_to_abi_type (get_tenv cx) target) ==>
+     is_dynamic (vyper_to_abi_type (type_env tops) target)` by
+    metis_tac[body_inv_singleton_abi_types] >>
+  drule_then strip_assume_tac body_inv_main_code >>
+  rpt conj_tac
+  >~ [`target_indices_pre _ _ _ _`] >- suspend "target"
+  >~ [`immutable_root _ _ ==> _`] >- suspend "root"
+  >~ [`expr_body_pre _ _ _ _ _`] >- suspend "rhs" >>
+  metis_tac[]
 QED
 
-(*
 Resume body_append_typed_pre[target]:
-  `alloc_limits_target cenv bt /\ ~target_in_immutables cenv.ce_module_vars bt` by
-    fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
-  simp[target_pre_def] >>
-  conj_tac >- metis_tac[append_typed_root_not_immutable] >>
+  `alloc_limits_target cenv bt` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
   `byte_widths_target bt` by
     (irule bodyFlatTargetIndexPreModsTheory.target_widths_from_flat_checks >>
      conj_tac
@@ -90,9 +84,25 @@ Resume body_append_typed_pre[target]:
   >- fs[supported_stmt_expr_exists_def] >>
   fs[int_calls_stmt_def, EVERY_MEM] >> metis_tac[call_evaluation_safe_append_left]
 QED
-*)
 
-(*
+Resume body_append_typed_pre[root]:
+  strip_tac >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    metis_tac[body_inv_contract, body_inv_module, body_inv_module_locations] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by fs[expr_sim_inv_split_def] >>
+  `IS_SOME (type_place_target env bt)` by simp[] >>
+  drule_all_then strip_assume_tac bodyFullTargetRootsTheory.typed_immutable_target_root >>
+  qpat_assum `expr_sim_inv cenv cx env es`
+    (strip_assume_tac o REWRITE_RULE [expr_sim_inv_def]) >>
+  rename1 `FLOOKUP env.bare_global_assignable (owner,id) = SOME root_ty` >>
+  qpat_assum `!src id ty. FLOOKUP env.bare_globals _ = SOME _ /\ _ ==> _`
+    (qspecl_then [`owner`, `id`, `root_ty`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  disch_then (strip_assume_tac o CONJUNCT2) >>
+  qexistsl_tac [`owner`, `id`, `off`] >> simp[]
+QED
+
 Resume body_append_typed_pre[rhs]:
   mp_tac (Q.INST [`tops` |-> `tops`, `ctx` |-> `ctx`, `s` |-> `Append bt e`]
           body_inv_stmt_expr_pre_singleton) >>
@@ -102,17 +112,9 @@ Resume body_append_typed_pre[rhs]:
                    `ctx` |-> `ctx`, `bt` |-> `bt`] body_append_expr_pre_mods) >>
   simp[main_module_def, ALOOKUP_def]
 QED
-*)
 
-(* Finalise body_append_typed_pre *)
+Finalise body_append_typed_pre
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  drule_all body_append_typed_pre >> strip_tac >>
-  metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq]
-QED
-*)
 Theorem body_append_word_pre:
   is_word_type (expr_type e) /\
   body_inv tops ctx cenv cx /\
@@ -134,15 +136,11 @@ Theorem body_append_word_pre:
   ?cap. type_place_target env bt =
     SOME (Type (ArrayT (expr_type e) (Dynamic cap)))
 Proof
-  cheat
+  strip_tac >>
+  drule_all body_append_typed_pre >> strip_tac >>
+  metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> irule body_append_word_pre >>
-  fs[supported_full_word_type_def, is_word_type_def] >> metis_tac[]
-QED
-*)
 Theorem body_append_resolved_pre:
   supported_full_word_type (expr_type e) /\
   body_inv tops ctx cenv cx /\
@@ -164,7 +162,8 @@ Theorem body_append_resolved_pre:
   ?cap. type_place_target env bt =
     SOME (Type (ArrayT (expr_type e) (Dynamic cap)))
 Proof
-  cheat
+  strip_tac >> irule body_append_word_pre >>
+  fs[supported_full_word_type_def, is_word_type_def] >> metis_tac[]
 QED
 
 Theorem append_resolved_rhs_body_pre:

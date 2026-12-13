@@ -37,26 +37,6 @@ Proof
   qexists_tac `[]` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_then strip_assume_tac append_typing_target >>
-  rename1 `type_place_target env t = SOME (Type (ArrayT elem (Dynamic cap)))` >>
-  `~immutable_root cx t` by
-    (strip_tac >>
-     mp_tac (Q.INST [`s` |-> `Append t e`, `bt` |-> `t`]
-       place_write_immutable_root_ready_mods) >>
-     simp[] >> strip_tac >>
-     fs[stmt_exprs_ok_def, alloc_limits_stmt_def, target_in_immutables_root]) >>
-  simp[target_pre_mods_def] >>
-  drule_all_then (assume_tac o cj 1) supported_stmts_main_calls_mods >>
-  `EVERY (source_body_call_supported cx) (int_calls_stmt (Append t e))` by
-    (first_assum (drule_then drule) >> simp[]) >>
-  drule_then assume_tac supported_stmt_body_safe >>
-  drule_then assume_tac contract_inv_cenv_modules >>
-  drule_then assume_tac contract_inv_type_env >>
-  suspend "indices"
-QED
-*)
 Theorem append_main_target_pre:
   (contract_inv mods exps ctx cenv cx /\ module_body_inv mods cenv.ce_module tops cenv cx) /\
   supported_stmt (main_module mods) bindings (Append t e) /\
@@ -75,10 +55,22 @@ Theorem append_main_target_pre:
    ?owner id off. target_root t = TopLevelNameTarget (owner,id) /\
      cenv.ce_is_ctor /\ FLOOKUP cenv.ce_module_vars (owner,id) = SOME (ImmutableLoc off))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac append_typing_target >>
+  rename1 `type_place_target env t = SOME (Type (ArrayT elem (Dynamic cap)))` >>
+  rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- (drule_all_then (assume_tac o cj 1) supported_stmts_main_calls_mods >>
+      `EVERY (source_body_call_supported cx) (int_calls_stmt (Append t e))` by
+        (first_assum (drule_then drule) >> simp[]) >>
+      drule_then assume_tac supported_stmt_body_safe >>
+      drule_then assume_tac contract_inv_cenv_modules >>
+      drule_then assume_tac contract_inv_type_env >>
+      suspend "indices") >>
+  mp_tac (Q.INST [`s` |-> `Append t e`, `bt` |-> `t`]
+    place_write_immutable_root_ready_mods) >> simp[]
 QED
 
-(*
 Resume append_main_target_pre[indices]:
   `alloc_limits_target cenv t /\
    ~supported_target_exists (\x. ~is_extcode x /\ ~byte_widths_expr x) t` by
@@ -92,5 +84,5 @@ Resume append_main_target_pre[indices]:
   fs[supported_stmt_expr_exists_def] >>
   metis_tac[call_evaluation_safe_append_left]
 QED
-*)
-(* Finalise append_main_target_pre *)
+
+Finalise append_main_target_pre
