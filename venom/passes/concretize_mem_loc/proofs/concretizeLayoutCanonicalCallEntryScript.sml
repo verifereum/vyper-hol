@@ -30,12 +30,6 @@ Proof
   first_x_assum (qspec_then `0` mp_tac) >> simp[] >> metis_tac[]
 QED
 
-Theorem lookup_function_fn_name[local]:
-  !name fns fn. lookup_function name fns = SOME fn ==> fn.fn_name = name
-Proof
-  Induct_on `fns` >> rw[lookup_function_def, FIND_thm]
-QED
-
 Theorem layout_selected_invoke_not_entry:
   callee_first names C.ctx_functions /\
   joint_trace vs0 C q0 es qs qend /\
@@ -174,7 +168,8 @@ Proof
   `taint_ok caller tn i s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `MEM i (fn_insts caller)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-  `fn.fn_name = name` by metis_tac[lookup_function_fn_name] >>
+  `fn.fn_name = name` by
+    metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
   (* Invert the scheduled step itself to keep the entry selector of its
      observed context. The walk view alone does not constrain that field. *)
   `?out layout ctx. lookup_function name C'.ctx_functions = SOME out /\
