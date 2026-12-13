@@ -1,11 +1,8 @@
 (*
  * Branch Optimization Pass — Proofs
  *
- * Architecture:
- *   Uses block_sim_function_inv with bo_iszero_inv as the invariant.
- *   Invariant preservation is taken as a precondition because it requires
- *   an SSA-execution bridge (connecting CFG dominance to runtime state)
- *   that is outside scope. The precondition is satisfied by the pipeline.
+ * The source run keeps the guarded ISZERO fact at each SSA boundary.
+ * The transformed run agrees on variables outside the fresh set.
  *)
 
 Theory branchOptProofs
@@ -14,7 +11,7 @@ Ancestors
   stateEquivProps execEquivParamProps venomInstProps venomExecProps
   dfgAnalysisProps venomState venomWf venomExecSemantics venomExecProofs
   pred_set arithmetic list rich_list finite_map
-  passTransform
+  passTransform branchOptBoundary ssaBoundaryState blockPrefixEquiv branchOptCheckProofs
 
 (* Select only the proved dispatch equations used by this pass. *)
 val step_inst_base_opcode_rewrites = let
@@ -39,7 +36,7 @@ val branch_step_ss = pure_ss ++ boolSimps.BOOL_ss ++
 
 (* ===== Label Preservation ===== *)
 
-Theorem branch_opt_block_label[local]:
+Theorem branch_opt_block_label:
   !dfg live_at bb. (branch_opt_block dfg live_at bb).bb_label = bb.bb_label
 Proof
   rw[branch_opt_block_def, LET_THM] >>
@@ -61,18 +58,13 @@ QED
 
 (* ===== Function as function_map_transform ===== *)
 
-Theorem branch_opt_as_fmt[local]:
+Theorem branch_opt_as_fmt:
   !live_at fn.
     branch_opt_function live_at fn =
     function_map_transform (branch_opt_block (dfg_build_function fn) live_at) fn
 Proof
   rw[branch_opt_function_def, function_map_transform_def, LET_THM]
 QED
-
-(* ===== SSA Invariant =====
-
-   Every ISZERO-defined variable satisfies the expected relationship.
-   Unconditional: implies lookup_var v s <> NONE. *)
 
 Definition bo_iszero_inv_def:
   bo_iszero_inv dfg s <=>
@@ -144,14 +136,14 @@ QED
    JNZ(tmp, snd, fst). Both reach the same branch target; the transformed
    state has an extra variable tmp. *)
 Theorem jnz_iszero_insertion_core[local]:
-  !bb bb' iz new_term fuel ctx st tmp v fst_lbl snd_lbl N.
+  !bb bb' iz new_term fuel ctx st tmp id v fst_lbl snd_lbl N.
     N = LENGTH bb.bb_instructions /\ N >= 1 /\
     st.vs_inst_idx = N - 1 /\
     EL (N - 1) bb.bb_instructions = LAST bb.bb_instructions /\
     (LAST bb.bb_instructions).inst_opcode = JNZ /\
     (LAST bb.bb_instructions).inst_operands =
       [Var v; Label fst_lbl; Label snd_lbl] /\
-    iz = <| inst_id := (LAST bb.bb_instructions).inst_id;
+    iz = <| inst_id := id;
             inst_opcode := ISZERO;
             inst_operands := [Var v]; inst_outputs := [tmp] |> /\
     new_term = (LAST bb.bb_instructions) with inst_operands :=
@@ -212,20 +204,6 @@ Proof
   fs[fn_inst_wf_def, venomInstTheory.fn_insts_def] >>
   drule mem_fn_insts_blocks_rev >> strip_tac >>
   metis_tac[]
-QED
-
-(* Helper: bo_fresh_var of a JNZ-terminated block is in bo_fresh_vars_fn *)
-Theorem bo_fresh_var_in_fn[local]:
-  !fn bb.
-    MEM bb fn.fn_blocks /\
-    ~NULL bb.bb_instructions /\
-    (LAST bb.bb_instructions).inst_opcode = JNZ ==>
-    bo_fresh_var (LAST bb.bb_instructions).inst_id IN bo_fresh_vars_fn fn
-Proof
-  rw[bo_fresh_vars_fn_def, IN_BIGUNION] >>
-  qexists_tac `{bo_fresh_var (LAST bb.bb_instructions).inst_id}` >>
-  simp[MEM_MAP] >>
-  qexists_tac `bb` >> simp[]
 QED
 
 (* Helper: monotonicity of lift_result for state_equiv/execution_equiv *)
@@ -424,67 +402,73 @@ Proof
 QED
 
 Theorem bo_block_sim_iszero_removal_from_idx[local]:
-  !bb fuel ctx s dfg v fst_lbl snd_lbl prev_inst new_cond.
+  !fn vars bb fuel ctx s v fst_lbl snd_lbl prev_inst new_cond.
+    wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
     s.vs_inst_idx < LENGTH bb.bb_instructions /\
     ~NULL bb.bb_instructions /\
-    bo_iszero_inv dfg s /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    bo_related_boundary fn vars s /\
     (LAST bb.bb_instructions).inst_opcode = JNZ /\
     (LAST bb.bb_instructions).inst_operands =
       [Var v; Label fst_lbl; Label snd_lbl] /\
-    dfg_get_def dfg v = SOME prev_inst /\
+    dfg_get_def (dfg_build_function fn) v = SOME prev_inst /\
     prev_inst.inst_opcode = ISZERO /\
     prev_inst.inst_operands = [new_cond] /\
-    (!st st' inst. bo_iszero_inv dfg st /\
-       st.vs_inst_idx < LENGTH bb.bb_instructions - 1 /\
-       EL st.vs_inst_idx bb.bb_instructions = inst /\
-       ~is_terminator inst.inst_opcode /\
-       step_inst fuel ctx inst st = OK st' ==>
-       bo_iszero_inv dfg (st' with vs_inst_idx := SUC st.vs_inst_idx)) ==>
-    let new_term = (LAST bb.bb_instructions) with inst_operands :=
-      [new_cond; Label snd_lbl; Label fst_lbl] in
+    (!bb inst x. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+       MEM (Var x) inst.inst_operands ==> x NOTIN vars) ==>
     lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
       (exec_block fuel ctx bb s)
       (exec_block fuel ctx
-        (bb with bb_instructions := FRONT bb.bb_instructions ++ [new_term]) s)
+        (bb with bb_instructions := FRONT bb.bb_instructions ++
+          [(LAST bb.bb_instructions) with inst_operands :=
+            [new_cond; Label snd_lbl; Label fst_lbl]]) s)
 Proof
-  rpt gen_tac >> strip_tac >> simp[] >>
-  irule exec_block_replace_last_from_idx >>
-  simp[venomInstTheory.is_terminator_def, state_equiv_refl,
-       execution_equiv_refl] >>
-  qexists_tac `bo_iszero_inv dfg` >> simp[] >>
   rpt strip_tac >>
-  fs[bo_iszero_inv_def] >>
-  qpat_x_assum `!v' iz ip. dfg_get_def dfg v' = SOME iz /\ _ ==> _`
-    (qspecl_then [`v`, `prev_inst`, `new_cond`] mp_tac) >>
-  simp[] >> strip_tac >>
-  qspecl_then [`LAST bb.bb_instructions`,
-    `LAST bb.bb_instructions with inst_operands :=
-      [new_cond; Label snd_lbl; Label fst_lbl]`,
-    `v`, `new_cond`, `fst_lbl`, `snd_lbl`, `input_val`, `st`]
-    mp_tac jnz_iszero_equiv >>
-  simp[]
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `MEM (LAST bb.bb_instructions) bb.bb_instructions` by fs[rich_listTheory.MEM_LAST_NOT_NIL, NULL_EQ] >>
+  `v NOTIN vars` by metis_tac[MEM] >>
+  `MEM prev_inst (fn_insts fn)` by metis_tac[dfg_build_function_correct] >>
+  `!x. new_cond = Var x ==> x NOTIN vars`
+    by metis_tac[fn_insts_mem_block, MEM] >>
+  irule exec_block_replace_last_from_idx >>
+  simp[venomInstTheory.is_terminator_def, state_equiv_refl, execution_equiv_refl] >>
+  qexists_tac `\st. lookup_block st.vs_current_bb fn.fn_blocks = SOME bb /\
+                     bo_related_boundary fn vars st` >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `st.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
+      `MEM (EL st.vs_inst_idx bb.bb_instructions) bb.bb_instructions` by simp[EL_MEM] >>
+      `st'.vs_current_bb = st.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+      simp[] >> metis_tac[bo_related_boundary_step]) >>
+  rpt strip_tac >>
+  `LENGTH bb.bb_instructions <> 0` by fs[NULL_EQ] >>
+  `st.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
+  `EL st.vs_inst_idx bb.bb_instructions = LAST bb.bb_instructions`
+    by fs[LAST_EL, PRE_SUB1, NULL_EQ] >>
+  `?input_val. eval_operand new_cond st = SOME input_val /\
+               lookup_var v st = SOME (bool_to_word (input_val = 0w))` by
+    (irule bo_related_boundary_jnz >>
+     qexistsl_tac [`bb`, `fn`, `prev_inst`, `LAST bb.bb_instructions`] >>
+     simp[] >> qexists_tac `vars` >> simp[]) >>
+  irule jnz_iszero_equiv >> simp[] >> metis_tac[]
 QED
 
 Theorem bo_block_sim_iszero_insertion_from_idx[local]:
-  !bb fuel ctx s v fst_lbl snd_lbl.
+  !bb fuel ctx s v fst_lbl snd_lbl tmp id.
     s.vs_inst_idx < LENGTH bb.bb_instructions /\
     ~NULL bb.bb_instructions /\
     (LAST bb.bb_instructions).inst_opcode = JNZ /\
     (LAST bb.bb_instructions).inst_operands = [Var v; Label fst_lbl; Label snd_lbl] ==>
-    let id = (LAST bb.bb_instructions).inst_id in
-    let tmp = bo_fresh_var id in
-    let iz = <| inst_id := id; inst_opcode := ISZERO;
-                inst_operands := [Var v]; inst_outputs := [tmp] |> in
-    let new_term = (LAST bb.bb_instructions) with inst_operands :=
-      [Var tmp; Label snd_lbl; Label fst_lbl] in
     lift_result (state_equiv {tmp}) (execution_equiv {tmp}) (execution_equiv {tmp})
       (exec_block fuel ctx bb s)
       (exec_block fuel ctx
-        (bb with bb_instructions := FRONT bb.bb_instructions ++ [iz; new_term]) s)
+        (bb with bb_instructions := FRONT bb.bb_instructions ++
+          [<| inst_id := id; inst_opcode := ISZERO;
+              inst_operands := [Var v]; inst_outputs := [tmp] |>;
+           (LAST bb.bb_instructions) with inst_operands :=
+             [Var tmp; Label snd_lbl; Label fst_lbl]]) s)
 Proof
   rpt gen_tac >> strip_tac >> simp[] >>
-  qabbrev_tac `id = (LAST bb.bb_instructions).inst_id` >>
-  qabbrev_tac `tmp = bo_fresh_var id` >>
   qabbrev_tac `iz = <| inst_id := id; inst_opcode := ISZERO;
                         inst_operands := [Var v]; inst_outputs := [tmp] |>` >>
   qabbrev_tac `new_term = (LAST bb.bb_instructions) with inst_operands :=
@@ -526,184 +510,97 @@ Proof
   Cases_on `h.inst_opcode = PHI` >> gvs[phi_prefix_length_def]
 QED
 
-Theorem branch_opt_phi_prefix_length[local]:
-  !dfg live_at bb.
-    phi_prefix_length (branch_opt_block dfg live_at bb).bb_instructions =
-    phi_prefix_length bb.bb_instructions
+Definition bo_block_rewrite_def:
+  bo_block_rewrite fn vars bb bb' <=>
+    bb' = bb \/
+    (~NULL bb.bb_instructions /\
+     (LAST bb.bb_instructions).inst_opcode = JNZ /\
+     ?v yes no.
+       (LAST bb.bb_instructions).inst_operands = [Var v; Label yes; Label no] /\
+       ((?prev.
+          dfg_get_def (dfg_build_function fn) v = SOME prev /\
+          prev.inst_opcode = ISZERO /\
+          bb' = bb with bb_instructions :=
+            FRONT bb.bb_instructions ++
+            [(LAST bb.bb_instructions) with inst_operands :=
+              [HD prev.inst_operands; Label no; Label yes]]) \/
+        (?tmp id.
+          tmp IN vars /\
+          bb' = bb with bb_instructions :=
+            FRONT bb.bb_instructions ++
+            [<|inst_id := id; inst_opcode := ISZERO;
+               inst_operands := [Var v]; inst_outputs := [tmp]|>;
+             (LAST bb.bb_instructions) with inst_operands :=
+               [Var tmp; Label no; Label yes]])))
+End
+
+Theorem bo_block_rewrite_mono:
+  vars SUBSET more /\ bo_block_rewrite fn vars bb bb' ==>
+  bo_block_rewrite fn more bb bb'
 Proof
-  rw[branch_opt_block_def, LET_THM] >> fs[NULL_EQ] >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       gvs[phi_prefix_length_front_append1_non_phi,
-           phi_prefix_length_front_append2_non_phi]) >>
-  gvs[phi_prefix_length_front_append1_non_phi,
-      phi_prefix_length_front_append2_non_phi]
+  rw[bo_block_rewrite_def] >> gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem branch_opt_phi_prefix_el[local]:
-  !dfg live_at bb i.
-    i < phi_prefix_length bb.bb_instructions ==>
-    EL i (branch_opt_block dfg live_at bb).bb_instructions =
-    EL i bb.bb_instructions
+Theorem bo_block_rewrite_label[local]:
+  bo_block_rewrite fn vars bb bb' ==> bb'.bb_label = bb.bb_label
 Proof
-  rpt strip_tac >>
-  rw[branch_opt_block_def, LET_THM] >> fs[NULL_EQ] >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  gvs[] >>
+  rw[bo_block_rewrite_def] >> gvs[]
+QED
+
+Theorem bo_rewrite_phi_prefix[local]:
+  bo_block_rewrite fn vars bb bb' ==>
+  phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
+  (!i. i < phi_prefix_length bb.bb_instructions ==>
+    EL i bb'.bb_instructions = EL i bb.bb_instructions)
+Proof
+  rw[bo_block_rewrite_def] >> gvs[NULL_EQ] >>
   `phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions` by
     (irule phi_prefix_length_lt_last_non_phi >> simp[]) >>
-  simp[EL_FRONT_APPEND1, EL_FRONT_APPEND2]
-QED
-
-Theorem branch_opt_eval_phis[local]:
-  !dfg live_at bb s.
-    eval_phis s (branch_opt_block dfg live_at bb).bb_instructions =
-    eval_phis s bb.bb_instructions
-Proof
-  rpt strip_tac >>
-  irule EQ_SYM >>
-  irule eval_phis_same_phi_prefix >>
-  simp[branch_opt_phi_prefix_length] >>
-  rpt strip_tac >>
-  irule EQ_SYM >>
-  irule branch_opt_phi_prefix_el >> simp[]
+  simp[phi_prefix_length_front_append1_non_phi,
+       phi_prefix_length_front_append2_non_phi, EL_FRONT_APPEND1, EL_FRONT_APPEND2]
 QED
 
 Theorem bo_block_sim_from_phi_idx[local]:
-  !dfg live_at fn bb fuel ctx s.
-    dfg = dfg_build_function fn /\
-    wf_ssa fn /\
-    fn_inst_wf fn /\
-    MEM bb fn.fn_blocks /\
-    bo_iszero_inv dfg s /\
-    s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
-    (!st st' inst. bo_iszero_inv dfg st /\
-       st.vs_inst_idx < LENGTH bb.bb_instructions - 1 /\
-       EL st.vs_inst_idx bb.bb_instructions = inst /\
-       ~is_terminator inst.inst_opcode /\
-       step_inst fuel ctx inst st = OK st' ==>
-       bo_iszero_inv dfg (st' with vs_inst_idx := SUC st.vs_inst_idx)) ==>
-    lift_result (state_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
-      (exec_block fuel ctx bb s)
-      (exec_block fuel ctx (branch_opt_block dfg live_at bb) s)
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  bo_related_boundary fn vars s /\
+  s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
+  bo_block_rewrite fn vars bb bb' /\
+  (!bb inst x. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+    MEM (Var x) inst.inst_operands ==> x NOTIN vars) ==>
+  lift_result (state_equiv vars) (execution_equiv vars) (execution_equiv vars)
+    (exec_block fuel ctx bb s) (exec_block fuel ctx bb' s)
 Proof
-  rpt strip_tac >> gvs[] >>
-  simp[branch_opt_block_def, LET_THM] >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >>
-       simp[lift_result_refl, state_equiv_refl, execution_equiv_refl])
+  rw[bo_block_rewrite_def] >> gvs[lift_result_refl, state_equiv_refl, execution_equiv_refl] >>
+  `phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions` by
+    (irule phi_prefix_length_lt_last_non_phi >> fs[NULL_EQ])
   >- (
     irule lift_result_subset >> qexists_tac `{}` >> simp[EMPTY_SUBSET] >>
-    `inst_wf x` by (drule_all dfg_inst_wf >> simp[]) >>
-    `?op. x.inst_operands = [op]` by
-      (irule iszero_operand_singleton >> simp[]) >>
-    pop_assum strip_assume_tac >>
-    `phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions` by
-      (irule phi_prefix_length_lt_last_non_phi >> fs[NULL_EQ]) >>
-    gvs[] >>
-    irule (SIMP_RULE (srw_ss()) [LET_THM] bo_block_sim_iszero_removal_from_idx) >>
-    simp[] >>
-    qexistsl_tac [`dfg_build_function fn`, `x`] >> simp[] >>
-    rpt strip_tac >>
-    first_x_assum irule >> simp[])
-  >- (
-    irule lift_result_subset >>
-    qexists_tac `{bo_fresh_var (LAST bb.bb_instructions).inst_id}` >>
-    conj_tac >- (simp[SUBSET_DEF] >> metis_tac[bo_fresh_var_in_fn]) >>
-    `phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions` by
-      (irule phi_prefix_length_lt_last_non_phi >> fs[NULL_EQ]) >>
-    irule (SIMP_RULE (srw_ss()) [LET_THM] bo_block_sim_iszero_insertion_from_idx) >>
-    simp[])
+    `inst_wf prev` by (drule_all dfg_inst_wf >> simp[]) >>
+    `?op. prev.inst_operands = [op]` by metis_tac[iszero_operand_singleton] >>
+    gvs[] >> irule bo_block_sim_iszero_removal_from_idx >> simp[] >>
+    qexistsl_tac [`fn`, `prev`, `vars`] >> simp[] >> metis_tac[]) >>
+  irule lift_result_subset >> qexists_tac `{tmp}` >> simp[SUBSET_DEF] >>
+  metis_tac[bo_block_sim_iszero_insertion_from_idx]
 QED
 
 Theorem bo_same_block_run_block_equiv[local]:
-  !fn bb fuel ctx s1 s2.
-    state_equiv (bo_fresh_vars_fn fn) s1 s2 /\
+  !fn vars bb fuel ctx s1 s2.
+    state_equiv vars s1 s2 /\
     MEM bb fn.fn_blocks /\
     (!bb inst x. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-       MEM (Var x) inst.inst_operands ==> x NOTIN bo_fresh_vars_fn fn) ==>
-    lift_result (state_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
+       MEM (Var x) inst.inst_operands ==> x NOTIN vars) ==>
+    lift_result (state_equiv vars)
+               (execution_equiv vars)
+               (execution_equiv vars)
       (run_block fuel ctx bb s1)
       (run_block fuel ctx bb s2)
 Proof
   rpt strip_tac >>
-  qabbrev_tac `vars = bo_fresh_vars_fn fn` >>
   `EVERY (\inst. inst.inst_opcode = PHI ==>
               !x. MEM (Var x) inst.inst_operands ==> x NOTIN vars)
      bb.bb_instructions` by
-    (simp[EVERY_MEM, Abbr `vars`] >> metis_tac[]) >>
+    (simp[EVERY_MEM] >> metis_tac[]) >>
   ONCE_REWRITE_TAC[run_block_def] >>
   DISJ_CASES_TAC (Q.SPECL [`s1`, `bb.bb_instructions`] eval_phis_ok_or_error_defs)
   >- (
@@ -712,7 +609,7 @@ Proof
     `?s2_phi. eval_phis s2 bb.bb_instructions = OK s2_phi /\
               state_equiv vars s1_phi s2_phi` by
       (qspecl_then [`s1`, `s2`, `vars`, `bb.bb_instructions`, `s1_phi`]
-         mp_tac eval_phis_state_equiv >> simp[Abbr `vars`]) >>
+         mp_tac eval_phis_state_equiv >> simp[]) >>
     simp[] >>
     qspecl_then [`state_equiv vars`, `execution_equiv vars`, `fn`]
       mp_tac (cj 1 exec_block_preserves_R) >>
@@ -744,184 +641,96 @@ Proof
 QED
 
 Theorem bo_run_block_same_state_sim[local]:
-  !dfg live_at fn bb fuel ctx s.
-    dfg = dfg_build_function fn /\
-    wf_ssa fn /\ fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
-    bo_iszero_inv dfg s /\
-    (!s_phi. eval_phis s bb.bb_instructions = OK s_phi ==>
-       bo_iszero_inv dfg
-         (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)) /\
-    (!bb' fuel' ctx' st st' inst.
-       MEM bb' fn.fn_blocks /\
-       bo_iszero_inv dfg st /\
-       st.vs_inst_idx < LENGTH bb'.bb_instructions /\
-       EL st.vs_inst_idx bb'.bb_instructions = inst /\
-       ~is_terminator inst.inst_opcode /\
-       step_inst fuel' ctx' inst st = OK st' ==>
-       bo_iszero_inv dfg (st' with vs_inst_idx := SUC st.vs_inst_idx)) ==>
-    lift_result (state_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
-      (run_block fuel ctx bb s)
-      (run_block fuel ctx (branch_opt_block dfg live_at bb) s)
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  bo_block_rewrite fn vars bb bb' /\
+  bo_related_boundary fn vars s /\
+  (!bb inst x. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+     MEM (Var x) inst.inst_operands ==> x NOTIN vars) ==>
+  lift_result (state_equiv vars)
+              (execution_equiv vars)
+              (execution_equiv vars)
+    (run_block fuel ctx bb s)
+    (run_block fuel ctx bb' s)
 Proof
-  rpt strip_tac >>
-  ONCE_REWRITE_TAC[run_block_def] >>
-  simp[branch_opt_eval_phis, branch_opt_phi_prefix_length] >>
-  DISJ_CASES_TAC (Q.SPECL [`s`, `bb.bb_instructions`] eval_phis_ok_or_error_defs)
-  >- (
-    first_x_assum (qx_choose_then `s_phi` strip_assume_tac) >>
-    simp[] >>
-    `bo_iszero_inv (dfg_build_function fn)
-       (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
-      metis_tac[] >>
-    `!st st'.
-       bo_iszero_inv (dfg_build_function fn) st /\
-       st.vs_inst_idx < LENGTH bb.bb_instructions - 1 /\
-       ~is_terminator (EL st.vs_inst_idx bb.bb_instructions).inst_opcode /\
-       step_inst fuel ctx (EL st.vs_inst_idx bb.bb_instructions) st = OK st' ==>
-       bo_iszero_inv (dfg_build_function fn)
-         (st' with vs_inst_idx := SUC st.vs_inst_idx)` by
-      (rpt strip_tac >>
-       qpat_x_assum `!bb' fuel' ctx' st st' inst. _`
-         (qspecl_then [`bb`, `fuel`, `ctx`, `st`, `st'`,
-                       `EL st.vs_inst_idx bb.bb_instructions`] mp_tac) >>
-       fs[]) >>
-    qspecl_then [`dfg_build_function fn`, `live_at`, `fn`, `bb`, `fuel`, `ctx`,
-      `s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions`]
-      mp_tac bo_block_sim_from_phi_idx >>
-    simp[]) >>
-  first_x_assum (qx_choose_then `e` strip_assume_tac) >>
-  simp[lift_result_def]
-QED
-
-Theorem bo_run_block_cross_sim[local]:
-  !dfg live_at fn bb fuel ctx s1 s2.
-    dfg = dfg_build_function fn /\
-    wf_ssa fn /\ fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
-    state_equiv (bo_fresh_vars_fn fn) s1 s2 /\
-    bo_iszero_inv dfg s1 /\ bo_iszero_inv dfg s2 /\
-    (!s_phi. eval_phis s2 bb.bb_instructions = OK s_phi ==>
-       bo_iszero_inv dfg
-         (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)) /\
-    (!bb inst x. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-       MEM (Var x) inst.inst_operands ==> x NOTIN bo_fresh_vars_fn fn) /\
-    (!bb' fuel' ctx' st st' inst.
-       MEM bb' fn.fn_blocks /\
-       bo_iszero_inv dfg st /\
-       st.vs_inst_idx < LENGTH bb'.bb_instructions /\
-       EL st.vs_inst_idx bb'.bb_instructions = inst /\
-       ~is_terminator inst.inst_opcode /\
-       step_inst fuel' ctx' inst st = OK st' ==>
-       bo_iszero_inv dfg (st' with vs_inst_idx := SUC st.vs_inst_idx)) ==>
-    lift_result (state_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
-      (run_block fuel ctx bb s1)
-      (run_block fuel ctx (branch_opt_block dfg live_at bb) s2)
-Proof
-  rpt strip_tac >> gvs[] >>
-  qspecl_then [`state_equiv (bo_fresh_vars_fn fn)`,
-               `execution_equiv (bo_fresh_vars_fn fn)`]
-    mp_tac lift_result_trans >>
-  (impl_tac >- metis_tac[state_equiv_trans, execution_equiv_trans]) >>
-  disch_then irule >>
-  qexists_tac `run_block fuel ctx bb s2` >>
-  conj_tac
-  >- (irule bo_same_block_run_block_equiv >> simp[] >> metis_tac[]) >>
-  irule bo_run_block_same_state_sim >> simp[] >>
+  strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  ONCE_REWRITE_TAC[venomExecSemanticsTheory.run_block_def] >>
+  drule bo_rewrite_phi_prefix >> strip_tac >>
+  `eval_phis s bb'.bb_instructions = eval_phis s bb.bb_instructions`
+    by (irule eval_phis_same_phi_prefix >> simp[] >> metis_tac[]) >>
+  simp[] >>
+  qspecl_then [`s`, `bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
+  >~ [`eval_phis s bb.bb_instructions = Error e`] >- simp[lift_result_def] >>
+  rename1 `eval_phis s bb.bb_instructions = OK s_phi` >> simp[] >>
+  `s_phi.vs_current_bb = s.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
+  `EVERY (\inst. inst.inst_opcode = PHI ==>
+      !x. MEM (Var x) inst.inst_operands ==> x NOTIN vars) bb.bb_instructions`
+    by (simp[EVERY_MEM] >> metis_tac[]) >>
+  drule_all bo_related_boundary_phis >> strip_tac >>
+  irule bo_block_sim_from_phi_idx >> simp[] >>
   metis_tac[]
 QED
 
-(* ===== Main Theorem ===== *)
-
-(* Branch optimization preserves semantic equivalence: running the original
-   function and the branch-optimized function from the same state produces
-   lift_result-related outcomes, modulo the fresh variables introduced by
-   ISZERO insertion (tracked via bo_fresh_vars_fn). Requires SSA and
-   instruction well-formedness, the bo_iszero_inv invariant, and preservation
-   of that invariant across PHI prefixes, whole blocks, and intra-block steps.
-   The invariant-preconditions are taken as assumptions because proving them
-   requires cross-block SSA dominance reasoning outside this pass's scope. *)
-Theorem branch_opt_function_correct_proof:
-  !fuel ctx live_at fn s.
-    let fn' = branch_opt_function live_at fn in
-    let dfg = dfg_build_function fn in
-    wf_ssa fn /\
-    fn_inst_wf fn /\
-    (!bb inst x. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-       MEM (Var x) inst.inst_operands ==> x NOTIN bo_fresh_vars_fn fn) /\
-    bo_iszero_inv dfg s /\
-    (* Inv preservation across PHI prefix *)
-    (!bb s0 s_phi.
-       MEM bb fn.fn_blocks /\
-       bo_iszero_inv dfg s0 /\
-       eval_phis s0 bb.bb_instructions = OK s_phi ==>
-       bo_iszero_inv dfg
-         (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)) /\
-    (* Inv preservation across original blocks *)
-    (!bb fuel' ctx' s0 s0'.
-       MEM bb fn.fn_blocks /\
-       bo_iszero_inv dfg s0 /\
-       run_block fuel' ctx' bb s0 = OK s0' /\ ~s0'.vs_halted ==>
-       bo_iszero_inv dfg s0') /\
-    (* Inv preservation across transformed blocks *)
-    (!bb fuel' ctx' s0 s0'.
-       MEM bb fn'.fn_blocks /\
-       bo_iszero_inv dfg s0 /\
-       run_block fuel' ctx' bb s0 = OK s0' /\ ~s0'.vs_halted ==>
-       bo_iszero_inv dfg s0') /\
-    (* Inv preservation within block prefix (both original and transformed) *)
-    (!bb fuel' ctx' st st' inst.
-       (MEM bb fn.fn_blocks \/ MEM bb fn'.fn_blocks) /\
-       bo_iszero_inv dfg st /\
-       st.vs_inst_idx < LENGTH bb.bb_instructions /\
-       EL st.vs_inst_idx bb.bb_instructions = inst /\
-       ~is_terminator inst.inst_opcode /\
-       step_inst fuel' ctx' inst st = OK st' ==>
-       bo_iszero_inv dfg (st' with vs_inst_idx := SUC st.vs_inst_idx)) /\
-    s.vs_inst_idx = 0 ==>
-    lift_result (state_equiv (bo_fresh_vars_fn fn))
-               (execution_equiv (bo_fresh_vars_fn fn))
-                  (execution_equiv (bo_fresh_vars_fn fn))
-      (run_blocks fuel ctx fn s)
-      (run_blocks fuel ctx fn' s)
-
+Theorem bo_run_block_cross_sim[local]:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
+  state_equiv vars s1 s2 /\ boundary_state fn (bo_iszero_fact fn) s1 /\
+  bo_block_rewrite fn vars bb bb' /\
+  (!bb inst x. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+     MEM (Var x) inst.inst_operands ==> x NOTIN vars) ==>
+  lift_result (state_equiv vars)
+              (execution_equiv vars)
+              (execution_equiv vars)
+    (run_block fuel ctx bb s1)
+    (run_block fuel ctx bb' s2)
 Proof
-  simp_tac std_ss [LET_THM] >> rpt strip_tac >>
-  ONCE_REWRITE_TAC[branch_opt_as_fmt] >>
-  (* Use cross-state variant: single cross-state per-block sim obligation *)
-  mp_tac (SIMP_RULE (srw_ss()) [LET_THM] block_sim_function_inv_cross) >>
-  disch_then (qspecl_then [
-    `state_equiv (bo_fresh_vars_fn fn)`,
-    `execution_equiv (bo_fresh_vars_fn fn)`,
-    `branch_opt_block (dfg_build_function fn) live_at`,
-    `fn`,
-    `bo_iszero_inv (dfg_build_function fn)`
-  ] mp_tac) >>
-  simp[] >> disch_then irule >>
-  rpt conj_tac
-  (* 1. Inv preservation across original blocks *)
-  >- (rpt strip_tac >>
-      qpat_x_assum `!bb fuel' ctx' s0 s0'.
-        MEM bb fn.fn_blocks /\ _ ==> _`
-        (qspecl_then [`bb`, `fuel`, `ctx`, `s'`, `s''`] mp_tac) >>
-      simp[])
-  (* 2. Cross-state per-block sim: reversed triangle *)
-  >- (rpt gen_tac >> strip_tac >>
-      irule bo_run_block_cross_sim >> simp[] >> metis_tac[])
-  (* 3. Inv preservation across transformed blocks *)
-  >- (rpt strip_tac >>
-      qpat_x_assum `!bb fuel' ctx' s0 s0'.
-        MEM bb (branch_opt_function live_at fn).fn_blocks /\ _ ==> _`
-        (qspecl_then [`bb`, `fuel`, `ctx`, `s'`, `s''`] mp_tac) >>
-      simp[branch_opt_as_fmt])
-  (* 4. Label preservation *)
-  >- simp[branch_opt_block_label]
-  (* 5. s.vs_inst_idx = 0 *)
-  >- simp[]
-  (* 6. bo_iszero_inv dfg s *)
-  >- first_assum ACCEPT_TAC
-  (* 7. valid_state_rel *)
-  >- simp[state_equiv_execution_equiv_valid_state_rel]
+  strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `lookup_block s2.vs_current_bb fn.fn_blocks = SOME bb` by fs[state_equiv_def] >>
+  `bo_related_boundary fn vars s2` by metis_tac[bo_related_boundary_def, state_equiv_sym] >>
+  qspecl_then [`state_equiv vars`,
+               `execution_equiv vars`]
+    mp_tac lift_result_trans >>
+  impl_tac >- metis_tac[state_equiv_trans, execution_equiv_trans] >>
+  disch_then irule >> qexists_tac `run_block fuel ctx bb s2` >>
+  conj_tac
+  >- (irule bo_same_block_run_block_equiv >> simp[] >> metis_tac[]) >>
+  metis_tac[bo_run_block_same_state_sim]
+QED
+
+Theorem bo_function_rewrite_correct:
+  !fuel ctx s1 s2.
+    wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+    (!bb inst x. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+      MEM (Var x) inst.inst_operands ==> x NOTIN vars) /\
+    LIST_REL (bo_block_rewrite fn vars) fn.fn_blocks fn'.fn_blocks /\
+    boundary_state fn (bo_iszero_fact fn) s1 /\ state_equiv vars s1 s2 ==>
+    lift_result (state_equiv vars) (execution_equiv vars) (execution_equiv vars)
+      (run_blocks fuel ctx fn s1) (run_blocks fuel ctx fn' s2)
+Proof
+  Induct_on `fuel` >> rpt strip_tac
+  >- simp[run_blocks_def, lift_result_def] >>
+  `s2.vs_current_bb = s1.vs_current_bb` by fs[state_equiv_def] >>
+  ONCE_REWRITE_TAC[run_blocks_unfold] >> simp[] >>
+  qspecl_then [`fn.fn_blocks`, `fn'.fn_blocks`, `bo_block_rewrite fn vars`,
+               `s1.vs_current_bb`] mp_tac lookup_block_LIST_REL >>
+  impl_tac >- metis_tac[bo_block_rewrite_label] >> strip_tac >>
+  Cases_on `lookup_block s1.vs_current_bb fn.fn_blocks` >> gvs[lift_result_def] >>
+  rename1 `lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb` >>
+  rename1 `bo_block_rewrite fn vars bb bb'` >> simp[] >>
+  `lift_result (state_equiv vars) (execution_equiv vars) (execution_equiv vars)
+       (run_block fuel ctx bb s1) (run_block fuel ctx bb' s2)`
+    by (irule bo_run_block_cross_sim >> simp[] >> qexists_tac `fn` >> simp[] >> metis_tac[]) >>
+  Cases_on `run_block fuel ctx bb s1` >>
+  Cases_on `run_block fuel ctx bb' s2` >> gvs[lift_result_def] >>
+  rename1 `run_block fuel ctx bb s1 = OK t1` >>
+  rename1 `state_equiv _ t1 t2` >>
+  `t1.vs_halted = t2.vs_halted` by metis_tac[state_equiv_halted] >>
+  Cases_on `t2.vs_halted` >> simp[lift_result_def]
+  >- fs[state_equiv_def] >>
+  `boundary_state fn (bo_iszero_fact fn) t1`
+    by metis_tac[boundary_state_block, bo_iszero_local_fact] >>
+  first_x_assum (qspecl_then [`ctx`, `t1`, `t2`] irule) >>
+  metis_tac[]
 QED
