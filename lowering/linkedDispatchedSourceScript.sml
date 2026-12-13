@@ -124,7 +124,7 @@ Proof
   `ds = []` by
     (drule_all (SIMP_RULE (srw_ss()) []
         (Q.INST [`vis` |-> `External`] check_contract_runtime_function_body_MEM)) >>
-     simp[check_function_body_def, LET_THM]) >>
+     Cases_on `ds` >> simp[check_function_body_def, LET_THM]) >>
   qexistsl_tac [`tops`,`mut`,`nr`,`ret`,`body`] >> simp[] >>
   irule lookup_function_external_unique_tagged_decl >> simp[] >>
   goal_assum (drule_at Any) >>

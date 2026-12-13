@@ -126,6 +126,32 @@ Proof
   rename1 `BytesT bd` >> Cases_on `bd` >> simp[well_typed_literal_def]
 QED
 
+(* A value of type t fits a slot declared as u, as in Vyper's compare_type
+   (validate_expected_type): a bytestring or dynamic array may have a smaller
+   bound, elementwise, and every other type must match exactly. *)
+Definition arg_type_fits_def:
+  (arg_type_fits (BaseT (StringT n)) (BaseT (StringT m)) <=> n <= m) /\
+  (arg_type_fits (BaseT (BytesT (Dynamic n))) (BaseT (BytesT (Dynamic m))) <=>
+     n <= m) /\
+  (arg_type_fits (ArrayT t (Dynamic n)) (ArrayT u (Dynamic m)) <=>
+     n <= m /\ arg_type_fits t u) /\
+  (arg_type_fits (ArrayT t (Fixed n)) (ArrayT u (Fixed m)) <=>
+     n = m /\ arg_type_fits t u) /\
+  (arg_type_fits (TupleT ts) (TupleT us) <=> arg_types_fit ts us) /\
+  (arg_type_fits t u <=> t = u) /\
+  (arg_types_fit [] [] <=> T) /\
+  (arg_types_fit (t::ts) (u::us) <=> arg_type_fits t u /\ arg_types_fit ts us) /\
+  (arg_types_fit _ _ <=> F)
+End
+
+Theorem arg_type_fits_refl[simp]:
+  (!t. arg_type_fits t t) /\ (!ts. arg_types_fit ts ts)
+Proof
+  `(!t u. t = u ==> arg_type_fits t u) /\
+   (!ts us. ts = us ==> arg_types_fit ts us)` suffices_by simp[] >>
+  ho_match_mp_tac arg_type_fits_ind >> rw[arg_type_fits_def]
+QED
+
 Definition well_typed_binop_def:
   well_typed_binop ty Add t1 t2 = (t1 = ty /\ t2 = ty /\ is_numeric_type ty) /\
   well_typed_binop ty Sub t1 t2 = (t1 = ty /\ t2 = ty /\ is_numeric_type ty) /\
@@ -161,9 +187,11 @@ Definition well_typed_binop_def:
     (t1 = ty /\ t2 = ty /\ (is_int_type ty \/ is_bool_type ty \/ is_flag_type ty \/
                               ?m. ty = BaseT (BytesT (Fixed m)))) /\
   well_typed_binop ty Eq t1 t2 =
-    (t1 = t2 /\ ty = BaseT BoolT /\ is_comparable_type t1) /\
+    ((arg_type_fits t1 t2 \/ arg_type_fits t2 t1) /\ ty = BaseT BoolT /\
+     is_comparable_type t1) /\
   well_typed_binop ty NotEq t1 t2 =
-    (t1 = t2 /\ ty = BaseT BoolT /\ is_comparable_type t1) /\
+    ((arg_type_fits t1 t2 \/ arg_type_fits t2 t1) /\ ty = BaseT BoolT /\
+     is_comparable_type t1) /\
   well_typed_binop ty Lt t1 t2 =
     (t1 = t2 /\ ty = BaseT BoolT /\ is_numeric_type t1) /\
   well_typed_binop ty LtE t1 t2 =
@@ -201,7 +229,7 @@ Theorem well_typed_binop_not_In_second_type:
   t2 <> NoneT /\ (!t bd. t2 <> ArrayT t bd)
 Proof
   Cases_on `bop` >> simp[well_typed_binop_def] >>
-  rpt strip_tac >> gvs[]
+  rpt strip_tac >> gvs[arg_type_fits_def]
 QED
 
 (* The integer of an integer literal, read as the lowering's expr_int_literal
@@ -342,34 +370,6 @@ Definition slice_operands_ok_def:
          | _ => src_bound <= n))
     | _ => T
 End
-(* A value of type t fits a slot declared as u (a call argument, a struct
-   literal field, a DynArray or static-array literal element), as in Vyper's
-   compare_type (validate_expected_type): a bytestring or dynamic array may
-   have a smaller bound, elementwise, and every other type must match
-   exactly. *)
-Definition arg_type_fits_def:
-  (arg_type_fits (BaseT (StringT n)) (BaseT (StringT m)) <=> n <= m) /\
-  (arg_type_fits (BaseT (BytesT (Dynamic n))) (BaseT (BytesT (Dynamic m))) <=>
-     n <= m) /\
-  (arg_type_fits (ArrayT t (Dynamic n)) (ArrayT u (Dynamic m)) <=>
-     n <= m /\ arg_type_fits t u) /\
-  (arg_type_fits (ArrayT t (Fixed n)) (ArrayT u (Fixed m)) <=>
-     n = m /\ arg_type_fits t u) /\
-  (arg_type_fits (TupleT ts) (TupleT us) <=> arg_types_fit ts us) /\
-  (arg_type_fits t u <=> t = u) /\
-  (arg_types_fit [] [] <=> T) /\
-  (arg_types_fit (t::ts) (u::us) <=> arg_type_fits t u /\ arg_types_fit ts us) /\
-  (arg_types_fit _ _ <=> F)
-End
-
-Theorem arg_type_fits_refl[simp]:
-  (!t. arg_type_fits t t) /\ (!ts. arg_types_fit ts ts)
-Proof
-  `(!t u. t = u ==> arg_type_fits t u) /\
-   (!ts us. ts = us ==> arg_types_fit ts us)` suffices_by simp[] >>
-  ho_match_mp_tac arg_type_fits_ind >> rw[arg_type_fits_def]
-QED
-
 Definition well_typed_builtin_app_def:
   well_typed_builtin_app ty (Bop bop) ts =
     (LENGTH ts = 2 /\ well_typed_binop ty bop (EL 0 ts) (EL 1 ts)) /\
@@ -601,7 +601,7 @@ Definition subscript_vtype_def:
          else NONE
      | _ => NONE) /\
   subscript_vtype (HashMapT kt vt) idx =
-    (if expr_type idx = kt /\ hashmap_key_type kt then SOME vt else NONE) /\
+    (if arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt then SOME vt else NONE) /\
   subscript_vtype _ _ = NONE
 End
 
@@ -1000,8 +1000,8 @@ Definition well_typed_expr_def:
      EVERY (well_formed_type env.type_defs) arg_types /\
      arg_types_fit (MAP expr_type (TAKE (LENGTH arg_types) (TL args)))
        arg_types /\
-     MAP expr_type (DROP (1 + LENGTH arg_types) args) =
-       MAP (ext_call_kw_type ret_ty) opts) /\
+     arg_types_fit (MAP expr_type (DROP (1 + LENGTH arg_types) args))
+       (MAP (ext_call_kw_type ret_ty) opts)) /\
   well_typed_expr env (Call ty (Send has_gas) args drv) =
     (well_typed_exprs env args /\ drv = NONE /\ ty = NoneT /\
      MAP expr_type args = [BaseT AddressT; BaseT (UintT 256)] ++
@@ -1127,16 +1127,23 @@ Termination
   WF_REL_TAC `measure (\(_,t,_). assignment_target_size t)`
 End
 
-(* A value of type t may be assigned to the target: a base target's declared
-   type is t or a wider one (type_widens_to); a tuple target takes exactly
-   its type. *)
+(* A value of type t may be assigned to the target: the target's declared
+   type, for a tuple the tuple of its members' declared types, is t or a wider
+   one (type_widens_to). *)
 Definition atarget_accepts_def:
   atarget_accepts env (BaseTarget bt) t =
     (case type_place_target env bt of
      | SOME (Type ty) => type_widens_to env.type_defs t ty
      | _ => F) /\
   atarget_accepts env (TupleTarget tgts) t =
-    well_typed_atarget env (TupleTarget tgts) t
+    (case OPT_MMAP (\tgt. case tgt of
+                          | BaseTarget bt =>
+                              (case type_place_target env bt of
+                               | SOME (Type ty) => SOME ty
+                               | _ => NONE)
+                          | TupleTarget _ => NONE) tgts of
+     | SOME tys => type_widens_to env.type_defs t (TupleT tys)
+     | NONE => F)
 End
 
 Definition well_typed_custom_error_def:

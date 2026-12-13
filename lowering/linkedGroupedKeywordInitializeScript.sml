@@ -18,6 +18,7 @@ Ancestors
   gasStorage gasContext gasSummary gasOutcomeFullMods
   vyperTypeEvalSoundness vyperTypeExprSoundness vyperExprNoControl vyperTypeInvariants
   exprBodyPreCallSafetyProps linkedDefaultSourceFrame constSubst
+  bodyCreateOperandReplay[qualified]
 
 val allocated_slot = ``\sa s G tn (aid,p,base,tv).
   aid < sa.cs_next_id /\ not_fresh_at sa p /\ base < dimword (:256) /\
@@ -42,7 +43,7 @@ Theorem grouped_omitted_initializers_mods:
       off 0 hi sha = ((),shb) /\
     fn_has_code sa sb fn /\ fn_has_code sha shb shfn /\ gas_shadow_state sa sha /\
     LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-      dst = Var p /\ runtime_constant_expr mods e /\ expr_type e = ty /\
+      dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
       (!es'. expr_sim_inv_mods mods (ce with ce_vars := FEMPTY) cx env es' ==>
         expr_body_pre_mods mods (ce with ce_vars := FEMPTY) cx env e es') /\
       lower_value compile_expr (ce with ce_vars := FEMPTY) ty e =
@@ -158,27 +159,8 @@ Resume grouped_omitted_initializers_mods[cons]:
 QED
 
 Resume grouped_omitted_initializers_mods[expression]:
-  `well_typed_expr env e` by
-    drule_then ACCEPT_TAC expr_body_pre_mods_well_typed >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    (rewrite_tac[gas_admissible_def] >> rpt gen_tac >> strip_tac >>
-     qpat_assum `expr_sim_inv_mods mods _ cx env es`
-       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
-     `call_evaluation_safe cx (int_calls_expr e)` by
-       drule_then ACCEPT_TAC expr_body_pre_mods_call_evaluation_safe >>
-     mp_tac (Q.INST [`env` |-> `env`, `e` |-> `e`, `cx` |-> `cx`,
-       `st` |-> `es with gas_obs := gs`, `res` |-> `res`, `st'` |-> `ee`]
-       (REWRITE_RULE [ETA_AX] (SPEC_ALL eval_expr_read_type_sound))) >>
-     impl_tac >- simp[gas_obs_type_invariants] >>
-     disch_then strip_assume_tac >>
-     Cases_on `res` >> fs[expr_res_ok_def] >>
-     rename1 `INR exc` >>
-     `no_control_exc exc` by
-       (qpat_assum `bind _ _ _ = (INR exc,_)` mp_tac >>
-        simp[NoAsms, bind_def, AllCaseEqs()] >> strip_tac >>
-        metis_tac[cj 1 eval_expr_no_control, read_result_no_control]) >>
-     Cases_on `exc` >> gvs[no_control_exc_def, no_type_error_result_def]
-     >~ [`Error err`] >- (Cases_on `err` >> gvs[])) >>
+    drule_then ACCEPT_TAC bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible >>
   qpat_assum `body_expr_full_ok_mods mods exps cx e`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
   qpat_assum `!DF lo d PG src tops ctx shadow_ctx fn shfn ce env ty es.

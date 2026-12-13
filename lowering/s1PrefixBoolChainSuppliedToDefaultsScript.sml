@@ -406,18 +406,17 @@ Resume bool_chain_supplied_to_defaults[initial_fields]:
   `LENGTH ds = LENGTH args - LENGTH es` by
     (qpat_assum `ds = DROP _ compiled_dflts` SUBST1_TAC >>
      qpat_assum `omitted_defaults cenv _ _ = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  `MAP expr_type ds = DROP (LENGTH es) (MAP SND args)` by
-    (`LENGTH dflts <= LENGTH args` by
-       (qpat_assum `MAP expr_type dflts = _` (mp_tac o Q.AP_TERM `LENGTH : type list -> num`) >>
-        simp[NoAsms] >> decide_tac) >>
-     `length_skip + (LENGTH args - LENGTH dflts) = LENGTH es` by
-       (qpat_assum `Abbrev (length_skip = _)` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >> decide_tac) >>
-     qpat_assum `ds = DROP _ compiled_dflts` SUBST1_TAC >>
-     simp_tac bool_ss [MAP_DROP,DROP_DROP_T] >>
-     qpat_assum `MAP expr_type compiled_dflts = _` SUBST1_TAC >>
-     qpat_assum `MAP expr_type dflts = _` SUBST1_TAC >>
-     simp_tac bool_ss [MAP_DROP,DROP_DROP_T] >>
-     qpat_assum `length_skip + _ = LENGTH es` (fn th => simp[NoAsms,th])) >>
+  `get_tenv cxd = get_tenv cx` by
+    simp[Abbr `cxd`, vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant] >>
+  `LIST_REL (type_widens_to (get_tenv cxd)) (MAP expr_type ds)
+      (DROP (LENGTH es) (MAP SND args))` by
+    (`LENGTH args - LENGTH es <= LENGTH dflts` by decide_tac >>
+     qpat_assum `ds = DROP length_skip compiled_dflts` SUBST1_TAC >>
+     qpat_assum `get_tenv cxd = get_tenv cx`
+       (fn th => simp_tac bool_ss [Abbr `length_skip`, th]) >>
+     match_mp_tac (Q.INST [`dflts` |-> `dflts`]
+       bodyIntCallSuppliedDefaultsPropsTheory.compiled_defaults_widen) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `type_memory_bytes dc = type_memory_bytes cenv` by
     (irule type_memory_bytes_frame >> simp[NoAsms,Abbr `dc`,exprLoweringTheory.cenv_without_defaults_def]) >>
   simp_tac bool_ss [bool_chain_default_ready_def] >>
@@ -427,7 +426,6 @@ Resume bool_chain_supplied_to_defaults[initial_fields]:
       first_assum (ACCEPT_TAC o SYM))
   >- (simp_tac bool_ss [LENGTH_DROP,LENGTH_MAP] >> first_assum (ACCEPT_TAC o SYM))
   >- (qpat_assum `type_memory_bytes dc = _` SUBST1_TAC >> irule EVERY_DROP >> first_assum ACCEPT_TAC)
-  >- (qpat_assum `MAP expr_type ds = _` SUBST1_TAC >> simp[NoAsms,EVERY2_refl,type_widens_to_refl])
   >- (qx_gen_tac `j` >> strip_tac >> qpat_assum `EL j (DROP (LENGTH es) pvs)` mp_tac >>
       `j + LENGTH es < LENGTH args` by decide_tac >>
       qpat_assum `!i. i < LENGTH args /\ EL i pvs ==> _` (qspec_then `j + LENGTH es` mp_tac) >>

@@ -2387,7 +2387,7 @@ Resume eval_storage_well_formed_on_mutual[Assign_Tuple]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_stmt cx (Assign (TupleTarget gs) e) st = (res,st')` >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once type_stmt_def, atarget_accepts_def] >>
+  simp_tac(srw_ss())[Once type_stmt_def] >>
   strip_tac >> BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `call_evaluation_safe _ (int_calls_stmt _)` mp_tac >>
   pure_rewrite_tac[int_calls_stmt_def] >> strip_tac >>
@@ -2421,7 +2421,11 @@ Resume eval_storage_well_formed_on_mutual[Assign_Tuple]:
   `value_runtime_typed env (expr_type e) x'` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
      drule_all vyperTypeEvalProofsTheory.read_live_result_success_type >> simp[]) >>
-  qpat_x_assum `!s0 tv t s1 v t1. _` (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!s0 tv t s1 v t1. eval_expr cx e s0 = _ /\ _ ==> _`
+    (qspecl_then [`st`, `x`, `s1`, `s1`, `x'`, `s1`] mp_tac) >>
+  simp[] >> strip_tac >>
+  drule (iffLR vyperTypeArgFitsTheory.atarget_accepts_iff) >> strip_tac >>
+  drule_all vyperTypeExprSoundnessTheory.value_runtime_typed_widens >> strip_tac >>
   first_x_assum drule_all >> simp[]
 QED
 
@@ -3865,14 +3869,26 @@ Resume eval_storage_well_formed_on_mutual[IntCall_body_integration]:
      qpat_assum `env.type_defs = get_tenv cx` (fn th => rewrite_tac[th]) >>
      qpat_assum `sig.param_types = MAP SND callable2` (fn th => rewrite_tac[th])) >>
   `LENGTH callable2 - LENGTH es <= LENGTH callable3` by decide_tac >>
-  drule_at (Pos hd) vyperTypeBindArgumentsTheory.intcall_bind_arguments_from_runtime_typed >>
-  disch_then (drule_at (Pat `exprs_runtime_typed (defaults_env _) _ _`)) >>
-  disch_then (drule_at (Pat `MAP expr_type _ = MAP SND _`)) >>
-  disch_then (qspecl_then [`cx with stk updated_by CONS (src_id_opt,fn)`, `defaults_st`] mp_tac) >>
-  (impl_tac >-
-     (qpat_x_assum `LIST_REL _ (MAP expr_type es) (TAKE _ (MAP SND _))`
-        (mp_tac o SRULE [vyperContextTheory.get_tenv_def]) >>
-      simp[vyperContextTheory.get_tenv_def] >> metis_tac[])) >> strip_tac >>
+  drule_then assume_tac vyperTypeBindArgumentsTheory.default_types_widen >>
+  qmatch_asmsub_rename_tac `exprs_runtime_typed env es actual_vs` >>
+  qmatch_asmsub_rename_tac
+    `exprs_runtime_typed (defaults_env env_body) (DROP _ callable3) dflt_vs` >>
+  `?call_env'. bind_arguments (get_tenv cx) callable2 (actual_vs ++ dflt_vs) = SOME call_env' /\
+     scope_well_typed call_env' /\
+     env_scopes_consistent env_body (cx with stk updated_by CONS (src_id_opt,fn))
+       (defaults_st with scopes := [call_env'])` by
+    (mp_tac (vyperTypeBindArgumentsTheory.intcall_bind_arguments_from_runtime_typed
+            |> Q.SPECL [`cx with stk updated_by CONS (src_id_opt,fn)`,
+                        `env`, `env_body`, `callable2`, `callable3`, `es`,
+                        `actual_vs`, `dflt_vs`,
+                        `DROP (LENGTH callable3 - (LENGTH (callable2:(string # type) list) -
+                                                   LENGTH (es:expr list))) (callable3:expr list)`,
+                        `defaults_st`]
+            |> PURE_REWRITE_RULE [vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant]) >>
+     impl_tac >-
+       (simp[] >> rpt strip_tac >>
+        qpat_assum `!id typ. MEM (id,typ) callable2 ==> _` drule >> simp[]) >>
+     simp[]) >>
   `call_env' = call_env` by
     (qpat_assum `bind_arguments _ _ _ = SOME call_env'` mp_tac >>
      qpat_assum `lift_option_type _ "IntCall bind_arguments" _ = _` mp_tac >>

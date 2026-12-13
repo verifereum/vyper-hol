@@ -13,7 +13,7 @@ Ancestors
   vyperAST vyperValue vyperValueOperation vyperMisc vyperABI
   vyperInterpreter vyperState vyperContext vyperStorage vyperTyping
   vyperEncodeDecode vyperArith vyperTypeSystem vyperTypeInvariants vyperTypeValues
-  vyperTypeEnv vyperTypeBuiltins
+  vyperTypeEnv vyperTypeBuiltins vyperTypeArgFits
 Libs
   wordsLib
 
@@ -69,6 +69,14 @@ Definition value_runtime_typed_def:
   value_runtime_typed env ty v <=>
     ?tv. evaluate_type env.type_defs ty = SOME tv /\ value_has_type tv v
 End
+
+Theorem value_runtime_typed_widens:
+  value_runtime_typed env t v /\ type_widens_to env.type_defs t u ==>
+  value_runtime_typed env u v
+Proof
+  rw[value_runtime_typed_def] >>
+  metis_tac[type_widens_to_value_has_type]
+QED
 
 Definition exprs_runtime_typed_def:
   exprs_runtime_typed env es vs <=>

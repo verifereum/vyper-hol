@@ -13,7 +13,7 @@ Ancestors
   s1PrefixPrecompile gasShadowStmtEnv gasShadowCompileStmtHelpers s1PrefixBuiltinEnvAccountCompose s1PrefixBuiltinEnvHashCompose vyperTypeCallStackSoundness s1PrefixRawRevertValue s1PrefixAssertBare s1PrefixOfVV immutableDeployAssignRanges s1PrefixBopRestWordCompose exprSimOperators exprSimHyps exprLowering exprSimAccounts builtinSystem compileEnv s1PrefixIf bodyFullPreds s1PrefixStmtsCons s1PrefixStmtFullApply bodyFullIfExpReach stmtLoweringMono exprLoweringProps bodyFullShared bodyFullBopWordLayout exprSimBopInLiteralWord bodyFullWordArgs exprSimWordArgs exprSimUnopProps gasShadowState exprBopSimProps fragExec exprSimLen vyperStatePreservation gasShadowCompilePure bodyFullRawRevertCompiledTail bodyFullRawRevertInterfaces vyperSystemControl selfdestructHalt exprBodyPreProps bodyInvExecutionProps bodySingletonCallSupport
   s1PrefixRawLogCompose bodyFullRawLog exprSimCallRawLog
   s1PrefixAugAssign s1PrefixIfExpChildren
-  s1PrefixRawCallCalldata
+  s1PrefixRawCallCalldata aggregateEvaluatedLayout[qualified]
   s1PrefixFor s1PrefixRawCall s1PrefixAnnAssign s1PrefixMakeArray gasShadowCompile gasShadowCompileHelpers bodySimFull s1PrefixLog s1PrefixBuiltinLeaves s1PrefixAnnAssignEmptyRhs s1PrefixTypeBuiltinExtract32 s1PrefixAbiDecodeExprConditional s1PrefixAbiEncodeTupleFull s1PrefixAbiEncodeNonwordFull s1PrefixAbiEncodeWordFull s1PrefixConvertBytesJoint s1PrefixConvertDynamicJoint s1PrefixConvertScalarJoint exprSimAbiEncodeRuntimeInputs exprSimConvert stmtLowering list s1PrefixPop s1PrefixBopBytestringEq s1PrefixBopWordPair exprSimBopRestWordFacts exprSimHash exprSimUnwrap s1PrefixRaiseReason
   s1PrefixBuiltinWord s1PrefixAppendSourceChildren s1PrefixAppendCodeCuts s1PrefixAppendToplevelEntry s1PrefixAppendReplayRhs s1PrefixTarget bodyPtrPopTargetFragTransport bodyAppendResolvedPre bodyFullTarget bodyFullTargetDefs loweringPosts gasOutcomeFullCompose stmtSimDefs targetPlaceSimCases vyperExprNoControl exprSimDefs emitHelper quantHeuristics bodyFullSubscript[qualified,ignore_grammar] bodyFullSubscriptMapBase bodyFullSimProjection bodySimExprCases exprSimPlaces exprSimTuple exprSimSubscriptMap exprSimMapDefs s1PrefixSubscriptMapBase s1PrefixSubscriptMap s1PrefixSubscriptTuple s1PrefixSubscriptArrayCode s1PrefixSubscriptArrayMemory s1PrefixSubscriptUnframedArray s1PrefixExtCallRequestStage s1PrefixExtCallCallStage s1PrefixExtCallReturnTrace bodyFullExtCallReadyReturn bodyFullExtCallReturn abiDecodeValidJoint abiDecodeRejectJoint exprSimExtCallCase s1PrefixBuiltinCalldataSlice s1PrefixBuiltinConcat s1PrefixBuiltinSlice s1PrefixBuiltinUint2Str s1PrefixAssignTuple s1PrefixAssign s1PrefixBoolChainSelectedLocalAssign finite_map exprSimAggregateLayout contractInvContextProps s1PrefixHash
 Libs
@@ -49,11 +49,17 @@ Proof
          Cases_on `(bop = Eq \/ bop = NotEq) /\
                    (expr_type e1 = BaseT AddressT \/
                     ?m. expr_type e1 = BaseT (BytesT (Fixed m)))`
-         >- (gvs[well_typed_binop_def, is_word_type_def,
-                 vyperValueTheory.evaluate_type_def, optionTheory.IF_EQUALS_OPTION] >>
-             qpat_x_assum `BaseT _ = expr_type e2` (SUBST_ALL_TAC o SYM) >>
-             gvs[is_word_type_def, vyperValueTheory.evaluate_type_def,
-                 optionTheory.IF_EQUALS_OPTION]) >>
+         >- (qpat_x_assum `(bop = Eq \/ bop = NotEq) /\ _` strip_assume_tac >>
+             `is_word_type (expr_type e1)` by
+               gvs[is_word_type_def, vyperValueTheory.evaluate_type_def,
+                   optionTheory.IF_EQUALS_OPTION] >>
+             `ty = BaseT BoolT /\
+              (arg_type_fits (expr_type e1) (expr_type e2) \/
+               arg_type_fits (expr_type e2) (expr_type e1))` by
+               fs[well_typed_binop_def] >>
+             `is_word_type (expr_type e2)` by
+               metis_tac[aggregateEvaluatedLayoutTheory.arg_type_fits_word_type] >>
+             simp[is_word_type_def]) >>
          `?m. expr_type e1 = BaseT (BytesT (Fixed m)) /\
               MEM bop [And;Or;XOr;ShL;ShR]` by
            metis_tac[rest_word_typed_membership] >>
