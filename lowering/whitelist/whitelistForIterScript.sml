@@ -252,9 +252,12 @@ Proof
   gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
       type_check_def, check_def, assert_def, lift_option_type_def,
       AllCaseEqs()]
-  >~ [`conditional_result _ _ _ = _`]
-  >- (qpat_assum `conditional_result _ _ _ = _`
-        (ACCEPT_TAC o MATCH_MP conditional_iterator_result_kind))
+  >~ [`switch_BoolV _ _ _ _ _ = _`]
+  >- (qpat_x_assum `switch_BoolV _ _ _ _ _ = _` mp_tac >>
+      simp[switch_BoolV_def, bind_def, return_def, raise_def,
+           COND_RATOR, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[] >>
+      imp_res_tac conditional_iterator_result_kind)
   >~ [`lookup_flag_mem cx ns mid es = (INL rv,ee)`]
   >- (Cases_on `ns` >>
       gvs[lookup_flag_mem_def, option_CASE_rator,

@@ -28,6 +28,11 @@ Ancestors
   bodySimStmtFacts[qualified] exprSimAbiDecodeCompose[qualified]
   bodyFullIfExpSourceTyping[qualified] internalReturnMemoryMem[qualified,ignore_grammar]
   bodyFullBopRestWordSource[qualified] allocLimits[qualified] exprSimHyps[qualified]
+  exprSimHypsDefs[qualified] bodyCopyReadPhysicalTypeMods[qualified]
+  forArrayIteratorSource[qualified] vyperTypeEvalCaseProofs[qualified]
+  typedMemoryCopy[qualified] typedCopyCompatibility[qualified]
+  assignRelayoutLinkedTyping[qualified] memoryLocalRhsProps[qualified]
+  vyperTypeArgFits[qualified]
 
 val _ = Parse.hide "body";
 
@@ -40,21 +45,118 @@ fun use_ifexp_child child =
     (mp_tac o SIMP_RULE bool_ss [IMP_CONJ_THM, FORALL_AND_THM]) >>
   strip_tac >> first_x_assum irule >> metis_tac[];
 
+Theorem ifexp_result_arm_kind[local]:
+  expr_body_pre_mods mods ce cx env (IfExp t c a b) es /\
+  (e = a \/ e = b) /\ evaluate_type (get_tenv cx) t = SOME rty ==>
+  (is_word_type (post_value_type ce e) ==> is_word_type (expr_type e)) /\
+  (post_value_type ce e = t /\
+   (is_word_type t \/
+    expr_type e = t /\ same_memory_layout ce (lowered_value_type ce e) t /\
+    (?rtp. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME rtp)) \/
+   ~is_word_type t /\ ~is_bytestring_type t /\
+   ~same_memory_layout ce (lowered_value_type ce e) t /\
+   post_value_type ce e = lowered_value_type ce e /\
+   type_widens_to (get_tenv cx) (lowered_value_type ce e) t /\
+   (?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv) \/
+   expr_type e = t /\ ~is_word_type t /\ post_value_type ce e <> t /\
+   post_value_type ce e = lowered_value_type ce e /\
+   same_memory_layout ce (lowered_value_type ce e) t /\
+   type_widens_to (get_tenv cx) (lowered_value_type ce e) t /\
+   (?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv) \/
+   ~is_word_type t /\ is_bytestring_type t /\ is_bytestring_type (lowered_value_type ce e) /\
+   arg_type_fits (lowered_value_type ce e) t /\ is_bytestring_type (post_value_type ce e) /\
+   arg_type_fits (post_value_type ce e) t /\
+   (?ptv. evaluate_type (get_tenv cx) (post_value_type ce e) = SOME ptv) /\
+   (~same_memory_layout ce (lowered_value_type ce e) t \/ expr_type e <> t))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac ifexp_body_pre_children >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+  `env.type_defs = get_tenv cx` by
+    metis_tac[exprBodyPrePropsTheory.expr_sim_inv_mods_env,
+              vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+  `expr_body_pre_mods mods ce cx env e es /\ type_widens_to (get_tenv cx) (expr_type e) t` by
+    metis_tac[] >>
+  qpat_assum `expr_body_pre_mods mods ce cx env e es`
+    (strip_assume_tac o MATCH_MP ifexp_body_arm_kind) >>
+  simp[] >>
+  Cases_on `is_word_type t`
+  >- (`expr_type e = t` by metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
+      simp[]) >>
+  `~is_word_type (expr_type e)` by metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
+  `arg_type_fits (lowered_value_type ce e) (expr_type e)` by
+    (irule bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >>
+     metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_well_typed]) >>
+  `arg_type_fits (expr_type e) t` by fs[type_widens_to_def] >>
+  `arg_type_fits (lowered_value_type ce e) t` by
+    metis_tac[cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans] >>
+  `alloc_limits_expr ce (IfExp t c a b)` by
+    fs[exprSimHypsDefsTheory.expr_body_pre_mods_def] >>
+  Cases_on `is_bytestring_type t`
+  >- suspend "bytes" >>
+  suspend "aggregate"
+QED
+
+Resume ifexp_result_arm_kind[bytes]:
+  `is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e)` by
+    metis_tac[compileEnvTheory.arg_type_fits_bytestring_source] >>
+  `post_value_type ce e = expr_type e` by simp[] >>
+  `?ptv. evaluate_type (get_tenv cx) (expr_type e) = SOME ptv` by
+    metis_tac[bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates,
+              optionTheory.IS_SOME_EXISTS] >>
+  Cases_on `expr_type e = t /\ same_memory_layout ce (lowered_value_type ce e) t` >>
+  gvs[] >>
+  `type_memory_bytes ce (lowered_value_type ce e) < 2 ** 64` by
+    fs[same_memory_layout_def, Once allocLimitsTheory.alloc_limits_expr_def,
+       allocLimitsTheory.type_alloc_ok_def] >>
+  metis_tac[memoryLocalRhsPropsTheory.bytestring_memory_bound_evaluates]
+QED
+
+Resume ifexp_result_arm_kind[aggregate]:
+  `~is_bytestring_type (expr_type e)` by metis_tac[typedMemoryCopyTheory.type_widens_from_bytestring] >>
+  `type_widens_to (get_tenv cx) (lowered_value_type ce e) t` by
+    fs[type_widens_to_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+  `post_value_type ce e = lowered_value_type ce e /\
+   ?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv` by
+    (Cases_on `lowered_value_type ce e = expr_type e` >>
+     gvs[post_value_type_lowered]
+     >- metis_tac[bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates,
+                  optionTheory.IS_SOME_EXISTS] >>
+     `expr_sim_inv_mods mods ce cx env es /\ well_typed_expr env e` by
+       metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_well_typed] >>
+     drule_all assignRelayoutLinkedTypingTheory.linked_relayout_source_classify >> simp[]) >>
+  Cases_on `same_memory_layout ce (lowered_value_type ce e) t` >>
+  gvs[] >>
+  `expr_type e = t` by metis_tac[ifexp_annotation_guard_covers_lowered_type] >>
+  Cases_on `lowered_value_type ce e = t` >> gvs[]
+QED
+
+Finalise ifexp_result_arm_kind[local]
+
 Theorem ifexp_expr_full_ok_from_root[local]:
   (!c a b t cenv cx rty DF lo d ctx shadow_ctx PG func shadow_func es ty env.
-    expr_type c = BaseT BoolT /\ expr_type a = t /\ expr_type b = t /\
+    expr_type c = BaseT BoolT /\
     (!e. (e = a \/ e = b) ==>
       (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
       (post_value_type cenv e = t /\
        (is_word_type t \/
-        same_memory_layout cenv (lowered_value_type cenv e) t /\
-        (?rtp. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rtp) \/
-        ~same_memory_layout cenv (lowered_value_type cenv e) t /\
-        is_bytestring_type t /\ is_bytestring_type (lowered_value_type cenv e) /\
-        arg_type_fits (lowered_value_type cenv e) t) \/
-       ~is_word_type t /\ post_value_type cenv e = lowered_value_type cenv e /\
+        expr_type e = t /\ same_memory_layout cenv (lowered_value_type cenv e) t /\
+        (?rtp. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rtp)) \/
+       ~is_word_type t /\ ~is_bytestring_type t /\
+       ~same_memory_layout cenv (lowered_value_type cenv e) t /\
+       post_value_type cenv e = lowered_value_type cenv e /\
        type_widens_to (get_tenv cx) (lowered_value_type cenv e) t /\
-       (?stv. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv))) /\
+       (?stv. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv) \/
+       expr_type e = t /\ ~is_word_type t /\ post_value_type cenv e <> t /\
+       post_value_type cenv e = lowered_value_type cenv e /\
+       same_memory_layout cenv (lowered_value_type cenv e) t /\
+       type_widens_to (get_tenv cx) (lowered_value_type cenv e) t /\
+       (?stv. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv) \/
+       ~is_word_type t /\ is_bytestring_type t /\ is_bytestring_type (lowered_value_type cenv e) /\
+       arg_type_fits (lowered_value_type cenv e) t /\ is_bytestring_type (post_value_type cenv e) /\
+       arg_type_fits (post_value_type cenv e) t /\
+       (?ptv. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv) /\
+       (~same_memory_layout cenv (lowered_value_type cenv e) t \/ expr_type e <> t))) /\
     acyclic_struct_metadata cenv.ce_struct_fields /\
     sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
     (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
@@ -115,10 +217,7 @@ Proof
       >- (qpat_x_assum `!c a b t cenv cx rty DF lo d ctx shadow_ctx PG func shadow_func es ty env. _` irule >>
           drule_then assume_tac bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata >>
           simp[] >> conj_tac
-          >- (rpt gen_tac >> strip_tac >>
-              `expr_body_pre_mods mods cenv cx env e es` by
-                metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv] >>
-              drule ifexp_body_arm_kind >> gvs[]) >>
+          >- (rpt gen_tac >> strip_tac >> drule_all ifexp_result_arm_kind >> simp[]) >>
           conj_tac
           >- (rpt gen_tac >> strip_tac >>
               qpat_assum `!name fields. FLOOKUP cenv.ce_struct_fields name = _ ==> _`
@@ -165,8 +264,12 @@ Resume ifexp_expr_full_ok_from_root[arms]:
   `expr_body_pre_mods mods cenv cx env e (es1 with gas_obs := gs')` by
     (simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >> metis_tac[]) >>
   conj_tac
-  >- (`expr_type e = v5` by metis_tac[] >>
-      drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_typed >> fs[]) >>
+  >- (`env.type_defs = get_tenv cx` by
+        metis_tac[exprBodyPrePropsTheory.expr_sim_inv_mods_env,
+                  vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+      `type_widens_to (get_tenv cx) (expr_type e) v5` by metis_tac[] >>
+      drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_typed >>
+      strip_tac >> drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
   rpt strip_tac >> drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_post_typed >> simp[]
 QED
 

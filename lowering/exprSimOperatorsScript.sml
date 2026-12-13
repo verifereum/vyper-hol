@@ -37,7 +37,6 @@
  *   compile_ifexp_case       — x if c else y: compile_ifexp_word_case for
  *                              word types, compile_ifexp_aggregate_case
  *                              for the rest
- *   compile_ifexp_sim        — compile_expr_sim's case: compile_ifexp_case
  *
  *   compile_bop_rest_case    — == and != on bytestrings and in and not in
  *                              on arrays (#569), Operators row 6: on arrays
@@ -827,6 +826,8 @@ QED
 Theorem compile_ifexp_aggregate_case:
   !nocalls ctx func cenv cx t c a b.
     ~is_word_type t /\
+    (~is_bytestring_type t /\ (expr_type a <> t \/ expr_type b <> t) ==>
+     acyclic_struct_metadata cenv.ce_struct_fields) /\
     (~nocalls ==>
      !e. (e = a \/ e = b) ==>
          (int_calls_expr e = [] \/
@@ -845,51 +846,52 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule expr_body_pre_ifexp >> strip_tac >>
   drule int_calls_ifexp_operands >> strip_tac >>
-  Cases_on `expr_type a = t /\ expr_type b = t`
-  >- (qpat_x_assum `expr_type a = t /\ expr_type b = t` strip_assume_tac >>
-      qspecl_then [`ctx`, `func`, `cenv`, `cx`, `ty`, `t`, `c`, `a`, `b`, `es`]
-        mp_tac compile_ifexp_vv_sim >>
-      `!e. (e = a \/ e = b) ==> post_value_type cenv e = expr_type e` by
-        (rpt strip_tac >> Cases_on `nocalls` >> gvs[] >>
-         metis_tac[post_value_type_no_calls]) >>
-      pop_assum (fn th => disch_then (mp_tac o REWRITE_RULE [EQT_INTRO th])) >>
-      impl_tac
-      >- (simp[] >> rpt conj_tac
-          >- (rpt gen_tac >> disch_tac >>
-              `expr_body_pre cenv cx env e es` by
-                (`expr_sim_inv cenv cx env es` by gvs[expr_body_pre_def] >>
-                 metis_tac[]) >>
-              qpat_assum `expr_body_pre _ _ _ e _`
-                (mp_then Any mp_tac ifexp_body_pre_lowered_type_compatible) >>
-              impl_tac >- (Cases_on `nocalls` >> metis_tac[]) >>
-              rpt strip_tac >> simp[])
-          >- (rpt gen_tac >> disch_tac >>
-              qspecl_then [`cenv`, `cx`, `env`, `IfExp t c a b`]
-                mp_tac expr_body_pre_copy_ok >>
-              simp[vyperASTTheory.expr_type_def] >>
-              disch_then (qspec_then `es` mp_tac) >> simp[])
-          >- metis_tac[cj 2 exprLoweringPropsTheory.compile_expr_grows]
-          >- metis_tac[cj 2 exprLoweringPropsTheory.compile_expr_grows]
-          >- (irule expr_sim_case_apply >> metis_tac[]) >>
-          rpt gen_tac >> strip_tac >>
-          `expr_body_pre cenv cx env c (es with gas_obs := gs)` by simp[] >>
-          drule_all expr_body_pre_eval >> strip_tac >>
-          drule eval_expr_read_INL >> strip_tac >>
-          `expr_sim_case nocalls ctx func cenv cx a /\
-           expr_vv_case nocalls ctx func cenv cx a /\
-           expr_sim_case nocalls ctx func cenv cx b /\
-           expr_vv_case nocalls ctx func cenv cx b` by
-            (qpat_x_assum `(?s tv s'. _) ==> _` mp_tac >>
-             impl_tac >- metis_tac[] >> simp[]) >>
-          conj_tac >- (irule expr_sim_case_apply >> metis_tac[]) >>
-          conj_tac >- (irule expr_sim_case_apply >> metis_tac[]) >>
-          conj_tac >- (fs[expr_vv_case_def] >> metis_tac[]) >>
-          conj_tac >- (fs[expr_vv_case_def] >> metis_tac[]) >>
-          rpt gen_tac >> strip_tac >> gvs[] >>
-          `expr_body_pre cenv cx env a es1 /\ expr_body_pre cenv cx env b es1` by
-            metis_tac[] >>
-          metis_tac[ifexp_body_pre_read_typed, expr_body_pre_gas_obs]) >>
-      simp[])
+  `expr_sim ctx func cenv cx (BaseT BoolT) c es` by
+    metis_tac[expr_sim_case_apply] >>
+  irule compile_ifexp_from_arm >> simp[] >>
+  rpt (conj_tac >- metis_tac[cj 2 exprLoweringPropsTheory.compile_expr_grows]) >>
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qabbrev_tac `e = if sel then a else b` >>
+  `expr_body_pre cenv cx env c (es with gas_obs := gs)` by simp[] >>
+  drule_all expr_body_pre_eval >> strip_tac >>
+  drule eval_expr_read_INL >> strip_tac >>
+  `expr_sim_case nocalls ctx func cenv cx a /\ expr_vv_case nocalls ctx func cenv cx a /\
+   expr_sim_case nocalls ctx func cenv cx b /\ expr_vv_case nocalls ctx func cenv cx b` by
+    (qpat_assum `(?s tv s'. eval_expr cx c s = (INL tv,s')) ==> _` mp_tac >>
+     impl_tac >- metis_tac[] >> simp[]) >>
+  `MEM e [a;b]` by (Cases_on `sel` >> simp[Abbr `e`]) >>
+  `expr_body_pre cenv cx env e es1 /\
+   expr_sim_case nocalls ctx func cenv cx e /\
+   expr_vv_case nocalls ctx func cenv cx e /\
+   (nocalls ==> int_calls_expr e = [])` by metis_tac[MEM] >>
+  `expr_sim ctx func cenv cx ty e es1 /\ expr_vv_sim ctx func cenv cx ty e es1` by
+    metis_tac[expr_sim_case_def, expr_vv_case_def] >>
+  DISJ_CASES_THEN assume_tac (Q.SPEC `expr_type e = t` EXCLUDED_MIDDLE)
+  >- (qspecl_then [`ctx`, `func`, `cenv`, `cx`, `ty`, `t`, `c`, `a`, `b`,
+        `e`, `es1`, `se`, `sea`, `sx`, `av`, `op`, `u`, `st0`] mp_tac
+        ifexp_equal_arm_outcome >>
+      `post_value_type cenv e = expr_type e /\
+       (int_calls_expr e <> [] ==>
+        same_memory_layout cenv (lowered_value_type cenv e) (expr_type e))` by
+        (Cases_on `nocalls` >> metis_tac[MEM, post_value_type_no_calls]) >>
+      `gas_admissible (bind (eval_expr cx e) (conditional_result cx)) expr_vv_res_ok es1` by
+        fs[SF ETA_ss] >>
+      impl_tac >- (simp[] >> rpt conj_tac
+        >- metis_tac[MEM]
+        >- metis_tac[ifexp_body_pre_lowered_type_compatible]
+        >- (rpt gen_tac >> disch_tac >>
+            qspecl_then [`cenv`, `cx`, `env`, `IfExp t c a b`, `es`, `tvt`] mp_tac
+              expr_body_pre_copy_ok >> simp[vyperASTTheory.expr_type_def])
+        >- (rpt gen_tac >> disch_tac >>
+            metis_tac[ifexp_body_pre_read_typed, expr_body_pre_gas_obs])) >>
+      qpat_assum `expr_type e = t` (fn th => simp[th, SF ETA_ss])) >>
+  qpat_assum `expr_type e <> t` (fn th => simp[NoAsms, th, SF ETA_ss]) >>
+  irule (SRULE [ASSUME ``~is_word_type t``] ifexp_narrow_arm_outcome) >> simp[] >>
+  conj_tac >- metis_tac[MEM] >>
+  conj_tac >- metis_tac[MEM] >>
+  conj_tac >- fs[] >>
+  conj_tac >- (qexistsl_tac [`es`, `env`] >> simp[] >> metis_tac[MEM]) >>
+  qexistsl_tac [`sea`, `ty`, `av`] >> simp[]
 QED
 
 (* x if c else y, from its operands' judgments, the branches' where the
@@ -898,6 +900,8 @@ QED
    for the rest. *)
 Theorem compile_ifexp_case:
   !nocalls ctx func cenv cx t c a b.
+    (~is_word_type t /\ ~is_bytestring_type t /\ (expr_type a <> t \/ expr_type b <> t) ==>
+     acyclic_struct_metadata cenv.ce_struct_fields) /\
     (~nocalls ==>
      !e. (e = a \/ e = b) ==>
          (int_calls_expr e = [] \/
@@ -918,22 +922,6 @@ Proof
     (Cases_on `is_word_type t`
      >- (irule compile_ifexp_word_case >> simp[] >> rpt strip_tac >>
          metis_tac[]) >>
-     irule compile_ifexp_aggregate_case >> rpt conj_tac >>
-     first_assum ACCEPT_TAC) >>
+     irule compile_ifexp_aggregate_case >> asm_rewrite_tac[] >> metis_tac[]) >>
   simp[expr_sim_case_of_vv]
-QED
-
-Theorem compile_ifexp_sim:
-  !cenv ann c e1 e2.
-    expr_sim_below cenv (expr_size (IfExp ann c e1 e2)) ==>
-    expr_vv_ok cenv (IfExp ann c e1 e2)
-Proof
-  rpt strip_tac >>
-  `expr_ok cenv c /\ expr_ok cenv e1 /\ expr_ok cenv e2` by
-    (fs[expr_sim_below_def] >> rpt conj_tac >> first_x_assum irule >>
-     simp[vyperASTTheory.expr_size_def]) >>
-  gvs[expr_ok_case, expr_vv_ok_case] >> rpt gen_tac >>
-  qspecl_then [`T`, `ctx`, `func`, `cenv`, `cx`, `ann`, `c`, `e1`, `e2`]
-    mp_tac compile_ifexp_case >>
-  simp[]
 QED

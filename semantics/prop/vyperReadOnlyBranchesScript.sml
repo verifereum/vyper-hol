@@ -337,6 +337,16 @@ Proof
   simp[machine_frame_def, machine_frame_view_lock, machine_frame_primitives]
 QED
 
+Theorem machine_frame_ifexp_action:
+  state_rel_frame machine_frame
+    (if arm_ty = ty then conditional_result cx raw
+     else bind (read_result cx raw) (\v. return (Value v)))
+Proof
+  IF_CASES_TAC >> simp[machine_frame_unchanged_reads] >>
+  irule machine_frame_bind >>
+  simp[machine_frame_read_result, machine_frame_primitives]
+QED
+
 Theorem machine_frame_switch_BoolV:
   state_rel_frame machine_frame f /\ state_rel_frame machine_frame g ==>
   state_rel_frame machine_frame (switch_BoolV cx v f g)

@@ -14,7 +14,7 @@ Ancestors
   bodyAssignCallSupport[qualified,ignore_grammar] bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
   bodyStorageCases[qualified,ignore_grammar] bodyLinkedCallResolution[qualified,ignore_grammar]
   exprSimLayoutTransport[qualified,ignore_grammar]
-  exprSimIfExpWidenedAggregate[qualified,ignore_grammar]
+  exprSimIfExpCompat[qualified,ignore_grammar]
   bodyFullShadowBodyInv bodyFullIfExpReach bodyFullAssignImmutableEmpty
   immutableWordStorePath[qualified,ignore_grammar]
   immutableRegionWriteProps[qualified,ignore_grammar]
@@ -708,7 +708,7 @@ Proof
      gvs[]) >>
   `val_wf stv v /\ val_wf dtv v` by simp[value_has_type_memory_wf] >>
   `val_footprint stv v = type_memory_size stv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   `stmt_state_rel H ctx func cenv cx mid u` by fs[expr_post_def] >>
   drule stmt_state_rel_local_ptrs_alloca >> strip_tac >>
   qpat_assum `local_ptrs_rel func cenv mid.scopes u`
@@ -1860,7 +1860,7 @@ Proof
   `0 < type_memory_size tv /\ 0 < type_slot_size tv` by fs[type_memory_size_slots] >>
   `?sw. eval_operand op t = SOME sw` by fs[expr_post_def,expr_val_rel_def] >>
   `val_footprint tv v = type_memory_size tv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   `val_store_size tv v = type_memory_size tv` by
     metis_tac[bodyDeclMemoryCoreTheory.val_store_size_non_bytestring] >>
   `op_taint tn1 op = {} /\
@@ -4894,7 +4894,7 @@ Proof
   `local_ptrs_reserved cenv sm /\ not_fresh_at sm xs /\
    lookup_var xs u = SOME sw` by metis_tac[] >>
   `val_footprint stv v = type_memory_size stv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   `!name a len. local_region cenv es.scopes u name a len <=>
     local_region cenv es.scopes s name a len` by
     (rw[local_region_def] >> metis_tac[local_ptrs_reserved_def]) >>
@@ -12129,7 +12129,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `itv = stv` by metis_tac[SOME_11] >>
   `val_footprint stv v = type_memory_size itv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   `k = 32*n /\ 32*n = type_memory_size itv` by decide_tac >>
   `compile_imm_store_words ce.ce_imm_alloca op (Lit (n2w off)) n 0 su = ((),sb)` by
     (qpat_x_assum `n = _` (fn th => rewrite_tac[th]) >>
@@ -16213,7 +16213,7 @@ Resume body_assign_other_snapshot_normalized_slots_write_full[normalize]:
   `stmt_state_rel H0 ctx func cenv cx ee z` by fs[target_post_def] >>
   `w2n (n2w b : 256 word) = b` by simp[w2n_n2w, LESS_MOD] >>
   `val_footprint tv v = type_memory_size tv` by
-    drule_all_then MATCH_ACCEPT_TAC nonbytes_evaluated_val_footprint >>
+    drule_all_then MATCH_ACCEPT_TAC exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint >>
   `expr_val_at cenv cx sty (su with cs_next_id := aid) su ee v (Var xd) z` by
     (simp[expr_val_at_def,eval_operand_def] >>
      disj1_tac >> qexistsl [`aid`,`b`,`type_memory_size tv`] >>
@@ -17845,7 +17845,7 @@ Resume body_assign_other_saved_unstaged_memory_write_full[direct_memory]:
      >- metis_tac[SOME_11] >>
      `tuple_memory_layout_eq ty (lowered_value_type cenv e)` by metis_tac[] >>
      `punnable cenv (lowered_value_type cenv e) ty` by
-       (drule exprSimIfExpWidenedAggregateTheory.tuple_memory_layout_eq_same_layout >>
+       (drule exprSimIfExpCompatTheory.tuple_memory_layout_eq_same_layout >>
         simp[same_memory_layout_def]) >>
      `arg_type_fits (lowered_value_type cenv e) ty` by
        (qpat_assum `type_widens_to (get_tenv cx) (lowered_value_type cenv e) ty` mp_tac >>

@@ -126,7 +126,7 @@ Proof
     (int_calls_expr e = [] \/
      same_memory_layout cenv (lowered_value_type cenv e) (expr_type e)) /\
     post_value_type cenv e = expr_type e`
-  >- (irule compile_ifexp_case >> simp[] >> metis_tac[body_expr_ok_case]) >>
+  >- (irule compile_ifexp_case >> simp[] >> metis_tac[body_expr_ok_case, body_inv_acyclic]) >>
   rw[expr_sim_case_def, expr_vv_case_def] >>
   metis_tac[body_ifexp_widened_call_arm]
 QED

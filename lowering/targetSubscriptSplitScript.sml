@@ -320,9 +320,9 @@ Proof
   >- (rpt strip_tac >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def,
           switch_BoolV_def, AllCaseEqs(), return_def, raise_def] >>
+      gvs[COND_RATOR, AllCaseEqs(), bind_def, return_def, raise_def] >>
       imp_res_tac read_result_state >>
-      imp_res_tac conditional_result_state >> gvs[] >>
-      gvs[COND_RATOR, AllCaseEqs(), raise_def] >> metis_tac[])
+      imp_res_tac conditional_result_state >> gvs[] >> metis_tac[])
   >- (rpt strip_tac >> gvs[Once evaluate_def, return_def])
   >- (rpt strip_tac >>
       gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>

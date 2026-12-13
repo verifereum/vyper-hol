@@ -7,19 +7,6 @@ Ancestors
   exprLowering compileEnv vyperValue vyperAST vyperInterpreter
 Libs monadsyntax
 
-Theorem nonbytes_evaluated_val_footprint:
-  !tenv ty tv v.
-    ~is_bytestring_type ty /\ evaluate_type tenv ty = SOME tv ==>
-    val_footprint tv v = type_memory_size tv
-Proof
-  rpt gen_tac >> strip_tac >> Cases_on `v` >> simp[val_footprint_def] >>
-  Cases_on `ty` >> gvs[evaluate_type_def, is_bytestring_type_def, AllCaseEqs()] >>
-  rename1 `BaseT bt` >> Cases_on `bt` >>
-  gvs[evaluate_type_def, is_bytestring_type_def, AllCaseEqs()] >>
-  rename1 `BytesT bd` >> Cases_on `bd` >>
-  gvs[evaluate_type_def, is_bytestring_type_def]
-QED
-
 Theorem annassign_relayout_source_classify:
   !cenv cx env e es.
     expr_body_pre cenv cx env e es /\ ~is_word_type (expr_type e) /\
@@ -81,7 +68,7 @@ Proof
   `value_has_type stv v /\ value_has_type tyv v` by
     metis_tac[memory_rhs_runtime_layout, optionTheory.SOME_11] >>
   simp[value_has_type_memory_wf] >>
-  irule nonbytes_evaluated_val_footprint >> goal_assum (drule_at Any) >> simp[] >>
+  irule exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint >> goal_assum (drule_at Any) >> simp[] >>
   qexists_tac `get_tenv cx` >> simp[]
 QED
 

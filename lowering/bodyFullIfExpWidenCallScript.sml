@@ -1,12 +1,5 @@
-(* The arm step of a ternary whose arm is an internal call the lowering
-   types at the callee's return type, a widening of the ternary's type,
-   with a different layout: allocate a buffer of the ternary's type, unwrap
-   the arm's value at its lowered type, copy it in with
-   compile_store_memory_typed, as one joint path with no GAS site, and give
-   the ternary's posts at the arm's end at one horizon H.  Venom steps
-   carry no gas; the widening rules out the dynarray ASSERT and the acyclic
-   struct metadata the INVALID.  The shared joint unwrap_value, alloc and
-   typed-copy lemmas are premises until they land. *)
+(* A conditional arm with a different aggregate layout, copied into a
+   fresh result buffer. *)
 Theory bodyFullIfExpWidenCall
 Ancestors
   vyperStorageFootprint bodySimFull fragGasOriginPtr exprSimIfExp exprSimDefs exprSimMemDefs
@@ -16,7 +9,7 @@ Ancestors
   instMemFrontier memSafeRun ptrSafeRun ptrDiscipline venomInst
   venomExecSemantics loweringStateRelDefs finite_map typedCopyDomain vyperTypeSystem
   context memoryLayoutSource memoryLayoutDefs typedMemoryCopy robustCopyTransportPtr freshWrites
-  exprSimIfExpWidenedPosts valueEncodingProps
+  exprSimIfExpWidenedPosts exprSimProps valueEncodingProps
 
 Theorem ifexp_widened_call_store_normalize:
   compile_ifexp_arm cenv t sty vv sm = (op,sb) /\
@@ -176,7 +169,7 @@ Finalise ifexp_widened_call_copy_ghost_frame
 
 Theorem ifexp_widened_call_copy_semantic_frame:
   compile_ifexp_arm cenv t sty vv sm = (Var xd,sb) /\
-  (e = a \/ e = b) /\ expr_type e = t /\
+  (e = a \/ e = b) /\
   expr_post H ctx func cenv cx e es sa sc s0 ee v src s /\
   read_result cx tva ee = (INL v,ee) /\
   evaluate_type (get_tenv cx) t = SOME rty /\ ~is_word_type t /\
@@ -605,8 +598,9 @@ Theorem ifexp_widened_call_arm_step_full:
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (e = a \/ e = b) /\ expr_type e = t /\
-  ~is_word_type t /\ ~same_memory_layout cenv (lowered_value_type cenv e) t /\
+  (e = a \/ e = b) /\
+  ~is_word_type t /\ (expr_type e <> t ==> ~is_bytestring_type t) /\
+  ~same_memory_layout cenv (lowered_value_type cenv e) t /\
   post_value_type cenv e = lowered_value_type cenv e /\
   type_widens_to (get_tenv cx) (lowered_value_type cenv e) t /\
   evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv /\
@@ -920,7 +914,7 @@ Proof
      POP_ASSUM_LIST (K all_tac) >> simp[])) >>
   strip_tac >>
   `~is_word_type (post_value_type cenv e)` by
-    (qpat_x_assum `is_word_type (post_value_type _ _) ==> _` mp_tac >> simp[]) >>
+    metis_tac[return_source_word_widens_eq] >>
   `~is_word_type (lowered_value_type cenv e)` by
     (qpat_x_assum `~is_word_type (post_value_type _ _)` mp_tac >> simp[]) >>
   `expr_post (storage_trace_horizon ee.storage_trace) ctx func cenv cx e es1 sa sl u ee v src z'` by simp[] >>
@@ -1020,127 +1014,52 @@ Proof
   `~is_bytestring_type t` by
     (qpat_x_assum `lowered_value_type cenv e <> t` mp_tac >>
      qpat_x_assum `post_value_type cenv e = _` mp_tac >>
-     qpat_x_assum `expr_type e = t` mp_tac >>
+     qpat_x_assum `expr_type e <> t ==> ~is_bytestring_type t` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[post_value_type_bytestring]) >>
   `~is_bytestring_type (lowered_value_type cenv e)` by
-    (qpat_x_assum `type_widens_to _ _ _` mp_tac >>
-     qpat_x_assum `~is_bytestring_type t` mp_tac >>
-     qpat_x_assum `~is_word_type t` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     qid_spec_tac `t` >>
-     qspec_tac (`lowered_value_type cenv e`, `sty`) >>
-     Cases >> Cases >>
-     simp[type_widens_to_def, arg_type_fits_def, is_word_type_def,
-          is_bytestring_type_def] >>
-     rename1 `arg_type_fits (BaseT x) (BaseT y)` >>
-     Cases_on `x` >> Cases_on `y` >>
-     gvs[arg_type_fits_def, is_word_type_def, is_bytestring_type_def] >>
-     rename1 `BytesT bd` >> Cases_on `bd` >>
-     gvs[arg_type_fits_def, is_word_type_def, is_bytestring_type_def] >>
-     Cases_on `b` >>
-     gvs[arg_type_fits_def, is_word_type_def, is_bytestring_type_def,
-         vyperValueTheory.compatible_bound_def] >> metis_tac[]) >>
-  `val_footprint ptv v = type_memory_size ptv` by
-    (qpat_x_assum `evaluate_type _ (lowered_value_type _ _) = _` mp_tac >>
-     qpat_x_assum `stv = ptv` mp_tac >>
-     qpat_x_assum `~is_bytestring_type (lowered_value_type _ _)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     qmatch_goalsub_abbrev_tac `evaluate_type tenv sty` >>
-     Cases_on `sty` >>
-     simp[is_bytestring_type_def, vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
-     rpt strip_tac >> gvs[] >> Cases_on `v` >>
-     gvs[val_footprint_def, is_bytestring_type_def]) >>
-  `vv_own cenv cx (post_value_type cenv e) sa sm ee tva vv z` by
-    (qpat_x_assum `vv_post _ _ _ _ _ _ _ _ sm _ _ _ _ z` mp_tac >>
-     simp[NoAsms, vv_post_def] >> strip_tac >>
-     first_x_assum irule >> simp[]) >>
-  `?ty fid args drv. e = Call ty (IntCall fid) args drv` by
-    (spose_not_then assume_tac >>
-     `post_value_type cenv e = expr_type e` by
-       (irule post_value_type_not_int_call >> simp[]) >>
-     qpat_x_assum `lowered_value_type cenv e <> t` mp_tac >>
-     qpat_x_assum `post_value_type cenv e = expr_type e` mp_tac >>
-     qpat_x_assum `post_value_type cenv e = lowered_value_type cenv e` mp_tac >>
-     qpat_x_assum `expr_type e = t` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[]) >>
+    metis_tac[type_widens_from_bytestring] >>
   `?xs bs ss. src = Var xs /\ FLOOKUP G' xs = SOME (bs,ss) /\
       bs <= w2n sw /\ w2n sw + type_memory_size ptv <= bs + ss` by
     (qpat_x_assum `type_memory_size ptv <> 0 ==> _` irule >> decide_tac) >>
-  `?rt pp. vv = LocatedValue rt pp /\ pp.ptr_location = LocMemory /\
-      src = pp.ptr_operand /\ sl = sk` by
-    (qpat_x_assum `e = Call _ (IntCall _) _ _` SUBST_ALL_TAC >>
-     qpat_x_assum `compile_expr _ _ _ _ = _` mp_tac >>
-     qpat_x_assum `unwrap_value cenv vv sk = _` mp_tac >>
-     qpat_x_assum `src = Var xs` mp_tac >>
-     qpat_x_assum `~is_word_type (lowered_value_type cenv _)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[lowered_value_type_def] >> strip_tac >>
-     simp[Once compile_expr_raw_def, compile_expr_body_def,
-          expr_type_def, compile_call_def] >>
-     rpt (pairarg_tac >> gvs[]) >> rpt IF_CASES_TAC >>
-     rpt (pairarg_tac >> gvs[]) >>
-     Cases_on `return_buf` >> gvs[] >>
-     rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-     rpt strip_tac >>
-     gvs[unwrap_value_def, base_ptr_def, comp_return_def, mk_ptr_def,
-         vv_operand_def]) >>
-  `vv_own cenv cx (post_value_type cenv e) sa sm ee tva vv za` by
-    (qpat_x_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ za`
-       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
-     (impl_tac >- simp[]) >>
-     qpat_x_assum `lowered_value_type cenv e <> t` mp_tac >>
-     qpat_x_assum `post_value_type cenv e = lowered_value_type cenv e` mp_tac >>
-     qpat_x_assum `expr_type e = t` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[vv_post_def]) >>
-  `eval_operand src za = SOME sw` by
-    (`not_fresh_at sk xs` by
-       (qpat_x_assum `!xs. src = Var xs ==> not_fresh_at sl xs` mp_tac >>
-        qpat_x_assum `src = Var xs` mp_tac >>
-        qpat_x_assum `sl = sk` mp_tac >>
-        POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
-     qpat_x_assum `!x. not_fresh_at sk x ==> lookup_var x z' = _ /\ _`
-       (qspec_then `xs` mp_tac) >>
-     (impl_tac >- simp[]) >> strip_tac >>
-     qpat_x_assum `eval_operand src z' = SOME sw` mp_tac >>
-     qpat_x_assum `lookup_var xs z' = lookup_var xs zk` mp_tac >>
-     qpat_x_assum `src = Var xs` mp_tac >>
-     qpat_x_assum `Abbrev (zk = _)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[markerTheory.Abbrev_def, eval_operand_def, lookup_var_def]) >>
-  `?aid ab asz. FLOOKUP za.vs_allocas aid = SOME (ab,asz) /\
-      aid < sm.cs_next_id /\ ab <= w2n sw /\
-      w2n sw + type_memory_size ptv <= ab + asz` by
-    (qpat_x_assum `vv_own _ _ _ _ _ _ _ _ za` mp_tac >>
-     qpat_x_assum `vv = LocatedValue rt pp` mp_tac >>
-     qpat_x_assum `pp.ptr_location = LocMemory` mp_tac >>
-     qpat_x_assum `src = pp.ptr_operand` mp_tac >>
-     qpat_x_assum `eval_operand src za = SOME sw` mp_tac >>
-     qpat_x_assum `read_result cx tva ee = (INL v,ee)` mp_tac >>
-     qpat_x_assum `evaluate_type _ (post_value_type _ _) = SOME ptv` mp_tac >>
-     qpat_x_assum `val_footprint ptv v = _` mp_tac >>
-     qpat_x_assum `0 < type_memory_size ptv` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     rpt strip_tac >> gvs[vv_own_def] >>
-     metis_tac[]) >>
-  `alloca_inv za` by
-    (`stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func cenv cx ee za` by simp[] >>
-     qpat_x_assum `stmt_state_rel _ _ _ _ _ _ za` mp_tac >>
-     simp[NoAsms, stmt_state_rel_def]) >>
-  SUBGOAL_THEN
-    ``w2n (sw:256 word) + type_memory_size ptv <= w2n (w:256 word) \/
-      w2n (w:256 word) + type_memory_size rty <= w2n (sw:256 word)`` assume_tac >-
-   (`ab + asz <= w2n w \/ w2n w + type_memory_size rty <= ab` by
-    (qpat_x_assum `alloca_inv za` mp_tac >>
-     qpat_x_assum `FLOOKUP za.vs_allocas aid = SOME (ab,asz)` mp_tac >>
+  `FLOOKUP z'.vs_allocas sm.cs_next_id = SOME (w2n w,type_memory_size rty)` by
+    (qpat_x_assum `wb_frame cenv ee ee sk zk z'` mp_tac >>
      qpat_x_assum `FLOOKUP za.vs_allocas sm.cs_next_id = _` mp_tac >>
-     qpat_x_assum `aid < sm.cs_next_id` mp_tac >>
-     qpat_x_assum `type_memory_bytes cenv t = type_memory_size rty` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[venomMemDefsTheory.alloca_inv_def,
-          venomMemDefsTheory.allocas_non_overlapping_def] >>
-     rpt strip_tac >>
-     `aid <> sm.cs_next_id` by decide_tac >>
-     metis_tac[arithmeticTheory.ADD_COMM]) >> decide_tac) >>
+     qpat_x_assum `type_memory_bytes cenv t = _` mp_tac >>
+     qunabbrev_tac `zk` >>
+     POP_ASSUM_LIST (K all_tac) >> simp[wb_frame_def] >> metis_tac[]) >>
+  `stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func cenv cx ee z'` by
+    fs[expr_post_def] >>
+  `MEM ai (fn_insts func) /\ ai.inst_id = sm.cs_next_id /\ ai.inst_outputs = [p]` by
+    simp[Abbr `ai`, mk_inst_def] >>
+  `not_local_ptr cenv ee.scopes p` by
+    (qpat_assum `p = STRING _ _` SUBST1_TAC >>
+     irule local_ptrs_reserved_fresh >> qexists `sm` >> simp[]) >>
+  Q.SUBGOAL_THEN `?l h. expr_val_at cenv cx (post_value_type cenv e) l h ee v src z' /\
+    (sm.cs_next_id < l.cs_next_id \/ h.cs_next_id <= sm.cs_next_id)`
+    (qx_choosel_then [`l`,`h`] (CONJUNCTS_THEN assume_tac))
+  >- (let
+        fun read_window l h =
+          qexistsl [l,h] >>
+          mp_tac (Q.SPECL [`cenv`,`cx`,`post_value_type cenv e`,l,h,`ee`,
+            `tva`,`post_value_type cenv e`,`mk_ptr src LocMemory`,`z'`,`v`]
+            vv_at_memory_val_at) >>
+          simp[] >> simp[mk_ptr_def]
+      in
+        qpat_assum `~is_word_type (post_value_type cenv e) ==> vv_at _ _ _ _ _ _ _ _ _ \/ _`
+       (fn th => qpat_assum `~is_word_type (post_value_type cenv e)`
+         (DISJ_CASES_THEN assume_tac o MATCH_MP th)) >-
+        read_window `sa` `sm` >>
+        read_window `sk` `sl`
+      end) >>
+  Q.SUBGOAL_THEN `w2n sw + type_memory_size ptv < dimword (:256) /\
+   (w2n sw + type_memory_size ptv <= w2n w \/
+    w2n w + type_memory_size rty <= w2n sw)` (CONJUNCTS_THEN assume_tac)
+  >- (mp_tac (Q.INST [`H` |-> `storage_trace_horizon ee.storage_trace`,
+       `ce` |-> `cenv`, `es` |-> `ee`, `s` |-> `z'`, `sty` |-> `post_value_type cenv e`,
+       `dty` |-> `t`, `stv` |-> `ptv`, `dtv` |-> `rty`, `dw` |-> `w`,
+       `inst` |-> `ai`, `out` |-> `p`, `sa` |-> `l`, `sb` |-> `h`]
+       (Q.INST_TYPE [`:'a` |-> `:256`] ifexp_typed_copy_source_bounds)) >>
+     simp[]) >>
   `value_has_type ptv v /\ value_has_type rty v /\ val_wf rty v` by
     (`value_has_type ptv v /\ value_has_type rty v` by simp[] >>
      simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf]) >>
@@ -1178,14 +1097,6 @@ Proof
         (zk, step_prov PG G ai za, step_taint ai z za tn) [] (OK z', G', tn')` by simp[] >>
      drule gas_origin_ptr_path_projections >> strip_tac >>
      drule gas_path_ptr_ok_not_halted >> simp[]) >>
-  `w2n sw + type_memory_size ptv < dimword (:256)` by
-    (`alloca_room ctx func z'` by
-       (qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-        simp[NoAsms, expr_post_def, stmt_state_rel_def]) >>
-     qpat_x_assum `alloca_room ctx func z'` mp_tac >>
-     qpat_x_assum `w2n sw + type_memory_size ptv <= z'.vs_alloca_next` mp_tac >>
-     qpat_x_assum `0 < type_memory_size ptv` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[alloca_room_def] >> decide_tac) >>
   `alloca_inv z' /\ fmp_room ctx func z'` by
     (qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ z'` mp_tac >>
      pure_rewrite_tac[expr_post_def, stmt_state_rel_def] >>
@@ -1197,6 +1108,15 @@ Proof
      simp[allocas_below_fmp_def, fmp_room_def,
        venomMemDefsTheory.alloca_inv_def, venomMemDefsTheory.alloca_next_valid_def] >>
      rpt strip_tac >> res_tac >> decide_tac) >>
+  `not_fresh_at sl p` by
+    (qpat_assum `compile_alloc_buffer _ sm = (buf,sk)` mp_tac >>
+     qpat_assum `buf.buf_operand = Var p` mp_tac >>
+     qpat_assum `ci_mono sk sl` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[compile_alloc_buffer_def, fresh_var_def, emit_inst_def, emit_op_def,
+          comp_bind_def, comp_return_def, comp_ignore_bind_def,
+          fresh_id_def, emit_def, ci_mono_def, not_fresh_at_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[]) >>
   asm "copy" (drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`)) >>
   disch_then (drule_at (Pat `ptr_covers _ _ xs _ _`)) >>
   disch_then (drule_at (Pat `ptr_covers _ _ p _ _`)) >>
@@ -1211,14 +1131,7 @@ Proof
   disch_then (drule_at (Pat `fn_has_code _ _ _`)) >>
   disch_then (drule_at (Pat `ctx_has_dalloca _ ==> allocas_below_fmp z'`)) >>
   disch_then (qspecl_then [`lo`, `explicit`, `PG`] mp_tac) >>
-  (impl_tac >- (simp[eval_operand_def] >> conj_tac >- asm_rewrite_tac[] >>
-    qpat_x_assum `compile_alloc_buffer _ sm = (buf,sk)` mp_tac >>
-    qpat_x_assum `buf.buf_operand = Var p` mp_tac >>
-    POP_ASSUM_LIST (K all_tac) >>
-    simp[compile_alloc_buffer_def, fresh_var_def, emit_inst_def, emit_op_def,
-         comp_bind_def, comp_return_def, comp_ignore_bind_def,
-         fresh_id_def, emit_def, not_fresh_at_def, AllCaseEqs()] >>
-    rpt strip_tac >> gvs[])) >>
+  impl_tac >- (simp[eval_operand_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
   `op = Var p` by
     (qpat_x_assum `buf.buf_operand = op` mp_tac >>
@@ -1258,12 +1171,15 @@ Proof
      qpat_x_assum `type_memory_bytes cenv t = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> simp[regions_disjoint_def] >> rpt strip_tac >>
      metis_tac[arithmeticTheory.LESS_LESS_EQ_TRANS, arithmeticTheory.ADD_COMM]) >>
-  `FLOOKUP z'.vs_allocas sm.cs_next_id = SOME (w2n w,type_memory_size rty)` by
-    (qpat_x_assum `wb_frame cenv ee ee sk zk z'` mp_tac >>
-     qpat_x_assum `FLOOKUP za.vs_allocas sm.cs_next_id = _` mp_tac >>
-     qpat_x_assum `type_memory_bytes cenv t = _` mp_tac >>
-     qunabbrev_tac `zk` >>
-     POP_ASSUM_LIST (K all_tac) >> simp[wb_frame_def] >> metis_tac[]) >>
+  `local_ptrs_reserved cenv sl` by
+    (irule local_ptrs_reserved_next_var >> qexists `sk` >> fs[ci_mono_def]) >>
+  `sa.cs_next_var <= sl.cs_next_var /\ sm.cs_next_id < sb.cs_next_id` by
+    (qpat_assum `sa.cs_next_var <= sm.cs_next_var` mp_tac >>
+     qpat_assum `sm.cs_next_id < sk.cs_next_id` mp_tac >>
+     qpat_assum `ci_mono sm sk` mp_tac >>
+     qpat_assum `ci_mono sk sl` mp_tac >>
+     qpat_assum `ci_mono sl sb` mp_tac >>
+     simp[NoAsms,ci_mono_def] >> decide_tac) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v (Var p) t' /\
     vv_at cenv cx t sa sb ee tva (LocatedValue t (mk_ptr (Var p) LocMemory)) t' /\
@@ -1277,20 +1193,12 @@ Proof
      asm_x "unwrap" kall_tac >> asm_x "edge" kall_tac >>
      asm_x "alloc_inv" kall_tac >> asm_x "alloc_kept" kall_tac >> asm_x "copy" kall_tac >>
      simp[Abbr `ai`, mk_inst_def] >>
-     qpat_assum `p = STRING _ _` (SUBST1_TAC o SYM) >>
-     conj_tac >- asm_rewrite_tac[] >>
-     conj_tac >- (qpat_x_assum `ci_mono sk sl` mp_tac >>
-       qpat_x_assum `ci_mono sl sb` mp_tac >>
-       qpat_x_assum `sm.cs_next_id < sk.cs_next_id` mp_tac >>
-       POP_ASSUM_LIST (K all_tac) >> simp[ci_mono_def] >> decide_tac) >>
-     conj_tac >- (qpat_x_assum `!name b len. local_region cenv ee.scopes za name b len ==> _` mp_tac >>
-       qpat_x_assum `!n b sz. local_region cenv ee.scopes za n b sz <=> _` mp_tac >>
-       qpat_x_assum `type_memory_bytes cenv t = _` mp_tac >>
-       POP_ASSUM_LIST (K all_tac) >> simp[regions_disjoint_def] >>
-       metis_tac[arithmeticTheory.ADD_COMM]) >>
-     conj_tac >- (qpat_x_assum `!old off len. FLOOKUP u.vs_allocas old = _ /\ old < sa.cs_next_id ==> _` mp_tac >>
-       POP_ASSUM_LIST (K all_tac) >> metis_tac[arithmeticTheory.ADD_COMM]) >>
-     asm_rewrite_tac[]) >>
+     qpat_assum `p = STRING _ _` (SUBST1_TAC o SYM) >> simp[] >>
+     conj_tac >-
+       (qpat_assum `!n lb len. local_region cenv ee.scopes z' n lb len ==> _` mp_tac >>
+        simp[arithmeticTheory.ADD_COMM]) >>
+     qpat_assum `!old off len. FLOOKUP u.vs_allocas old = _ /\ old < sa.cs_next_id ==> _`
+       mp_tac >> simp[arithmeticTheory.ADD_COMM]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     ghost_inv_at (DF H) lo d cenv cx ee Gf tnf t' /\
     ghost_kept_at lo cenv es1 sa G1 tn1 u Gf tnf /\
@@ -1364,17 +1272,6 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H _ ==> ghost_inv_at _ _ _ _ _ _ Gf tnf t' /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   simp[] >> strip_tac >>
-  `local_ptrs_reserved cenv sl` by
-    (irule local_ptrs_reserved_next_var >> qexists `sk` >> fs[ci_mono_def]) >>
-  `not_fresh_at sl p` by
-    (qpat_assum `compile_alloc_buffer _ sm = (buf,sk)` mp_tac >>
-     qpat_assum `buf.buf_operand = Var p` mp_tac >>
-     qpat_assum `ci_mono sk sl` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[compile_alloc_buffer_def, fresh_var_def, emit_inst_def, emit_op_def,
-          comp_bind_def, comp_return_def, comp_ignore_bind_def,
-          fresh_id_def, emit_def, ci_mono_def, not_fresh_at_def, AllCaseEqs()] >>
-     rpt strip_tac >> gvs[]) >>
   `t'.vs_allocas = z'.vs_allocas /\ t'.vs_alloca_next = z'.vs_alloca_next` by
     (qpat_assum `typed_copy_state_frame _ _ _ z' t'` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> simp[typed_copy_state_frame_def] >>

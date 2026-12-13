@@ -12,6 +12,7 @@ Ancestors vyperState[qualified,ignore_grammar] exprSimIfExpWidenedOwnedProvenanc
   exprSimSubscriptArraySource exprSimHypsDefs
   vyperStorageFootprint exprSimSubscriptArray loweringPosts context compileEnv
   exprSimSubscriptArrayOrigin exprReasonOperand exprOperandVar exprSimCopy
+  exprSimIfExpCompat[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodySimModsProps bodyFullTargetDefs[qualified,ignore_grammar]
   bodyFullSubscriptSlotSource exprBodyPreProps bodySimStmtFacts
@@ -565,7 +566,7 @@ QED
 
 Resume subscript_unframed_array_vv_full[copied_capacity]:
   `val_footprint (ArrayTV elem_tv bd) saved = type_memory_size (ArrayTV elem_tv bd)` by
-    (irule annassignRelayoutSourceTheory.nonbytes_evaluated_val_footprint >>
+    (irule exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint >>
      qexistsl [`get_tenv cx`,`ArrayT et bd`] >> simp[is_bytestring_type_def]) >>
   `stmt_state_rel (storage_trace_horizon fin.storage_trace) ctx func cenv cx fin z` by simp[] >>
   `alloca_next_valid z` by

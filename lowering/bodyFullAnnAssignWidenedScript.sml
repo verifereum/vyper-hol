@@ -98,7 +98,7 @@ Proof
   `evaluate_type (get_tenv cx) (post_value_type ce e) = SOME stv` by simp[] >>
   `value_has_type stv v` by (drule_all annassign_rhs_read_type_mods >> simp[]) >>
   `value_has_type tyv v` by (drule_all type_widens_to_value_has_type >> simp[]) >>
-  simp[value_has_type_memory_wf] >> metis_tac[nonbytes_evaluated_val_footprint]
+  simp[value_has_type_memory_wf] >> metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint]
 QED
 
 (* The strict physical layout supplies a real pointer variable and robust

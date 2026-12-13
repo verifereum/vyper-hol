@@ -4,7 +4,7 @@ Ancestors
   valueEncoding valueEncodingTyping vyperTypeSystem venomState
   exprSimAlloc fragGasSeq fragGasMode context emitHelperProps venomExecSemantics
   compileEnv loweringStateRelDefs emitHelper fragExec exprLoweringProps venomInst gasCount fragGasPath
-  exprSimUnwrap exprSimAggregateChildren exprLowering loweringPosts vyperState
+  exprSimUnwrap exprLowering loweringPosts vyperState
   valueCopyBytes vyperAST exprSimUnwrapProps
 
 Theorem typed_copy_semantic_frame:

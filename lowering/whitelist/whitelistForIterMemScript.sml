@@ -9,6 +9,7 @@ Ancestors
   stmtLowering exprLowering venomState
   exprSimPopNestedLocalMemory vyperTargetPlaceWrite compileVyper vyperTypeInvariants vyperTypeContract vyperPureExpr abiEncoderMemory immutableValue immutableEncoding immutableEncodingProofs exprSimTopLevelImmutable gasSummary fragGasPath fragGasMode exprSimArrayIndex immutableCopyExecution varsExt freshWrites fragGasSeq fragGasSeqAbort exprOperandVar exprSimWordArgs exprBopSimProps bodySim targetPlaceSim targetPlaceSimCasesBase targetPlaceSimCases targetPlaceSimDefs exprSimHypsDefs exprSimDefs loweringPosts gasOutcome gasContext exprLowering exprLoweringProps compileEnv loweringStateRelDefs vyperAST vyperState vyperInterpreter vyperTypeSystem vyperTypeCallGraph venomState
   compileEnv loweringStateRelDefs exprLoweringProps list finite_map arithmetic words bodySimAugPlaceMemory
+  typedCopyCompatibility[qualified]
 
 (* Moved from exprSimPopImmutableTarget, deleted on the combined head:
    a typed subscript path into a value in memory. *)
@@ -164,6 +165,14 @@ Proof
   gvs[Once well_typed_expr_def, place_access_def, AllCaseEqs()] >> metis_tac[]
 QED
 
+Theorem attribute_type_widens[local]:
+  type_widens_to D t u ==> attribute_type D t = attribute_type D u
+Proof
+  Cases_on `t` >> Cases_on `u` >>
+  simp[FUN_EQ_THM, type_widens_to_def, arg_type_fits_def, attribute_type_def] >>
+  rpt strip_tac >> gvs[]
+QED
+
 Theorem typed_expr_access_endpoint[local]:
   !e env p root xs.
     well_typed_expr env e /\ MEM p (expr_places e) /\
@@ -171,7 +180,7 @@ Theorem typed_expr_access_endpoint[local]:
     ?t. FOLDL (\ot a. OPTION_BIND ot (\ty. attribute_type env.type_defs ty a))
           (FLOOKUP env.var_types root) xs = SOME t /\
         ((p = FOLDL (\t a. AttributeTarget t a) (NameTarget root) xs /\
-          t = expr_type e) \/ ((!a. attribute_type env.type_defs t a = NONE) /\
+          type_widens_to env.type_defs t (expr_type e)) \/ ((!a. attribute_type env.type_defs t a = NONE) /\
           (!ys. place_access p ys = (NameTarget root,xs))))
 Proof
   ho_match_mp_tac
@@ -180,9 +189,13 @@ Proof
   rpt conj_tac >> rpt gen_tac >>
   simp[expr_places_def, MEM_MAP, AllCaseEqs()]
   >~ [`well_typed_expr _ (IfExp _ _ _ _)`]
-  >- (rpt strip_tac >> gvs[Once well_typed_expr_def, expr_type_def] >> metis_tac[])
+  >- (rpt strip_tac >> gvs[Once well_typed_expr_def, expr_type_def] >>
+      first_x_assum (drule_all_then strip_assume_tac) >>
+      goal_assum (drule_at Any) >> simp[] >>
+      disj1_tac >> irule typedCopyCompatibilityTheory.type_widens_to_trans >>
+      goal_assum (drule_at Any) >> simp[])
   >- (rpt strip_tac >> gvs[Once well_typed_expr_def, place_access_def,
-                          vyperASTTheory.expr_type_def])
+                          vyperASTTheory.expr_type_def, type_widens_to_def])
   >- (rpt strip_tac >> gvs[place_access_def])
   >- (rpt strip_tac >>
       gvs[Once well_typed_expr_def, place_access_def]
@@ -190,7 +203,7 @@ Proof
             drule_all >> strip_tac >>
           rename1 `FOLDL _ _ xs = SOME endpoint` >>
           qexists_tac `endpoint` >> simp[] >>
-          Cases_on `expr_type e` >>
+          imp_res_tac attribute_type_widens >> Cases_on `expr_type e` >>
           gvs[subscript_type_ok_def, subscript_vtype_def, attribute_type_def]) >>
       metis_tac[type_place_expr_not_local]) >>
   rpt strip_tac >> gvs[Once well_typed_expr_def, place_access_def] >>
@@ -204,7 +217,8 @@ Proof
       qpat_x_assum `!env' p root xs. well_typed_expr env' e /\ _ ==> _`
         drule_all >>
       strip_tac >>
-      gvs[attribute_type_fold_append, attribute_type_ok_def,
+      imp_res_tac attribute_type_widens >>
+      gvs[attribute_type_fold_append, attribute_type_ok_def, type_widens_to_def,
           GSYM SNOC_APPEND, FOLDL_SNOC, vyperASTTheory.expr_type_def]) >>
   qpat_assum `!ys. place_access _ ys = _`
     (assume_tac o SIMP_RULE (srw_ss()) [] o Q.SPEC `[]`) >>
@@ -278,7 +292,7 @@ Proof
   drule_all typed_expr_access_endpoint >>
   disch_then (qx_choose_then `endpoint` strip_assume_tac) >>
   `!a. attribute_type env.type_defs endpoint a = NONE` by
-    gvs[attribute_type_def] >>
+    (imp_res_tac attribute_type_widens >> gvs[attribute_type_def]) >>
   drule_all typed_target_access_endpoint >> strip_tac >>
   irule attribute_type_fold_separation >> simp[] >>
   qexistsl_tac [`env.type_defs`, `FLOOKUP env.var_types root`, `endpoint`] >>

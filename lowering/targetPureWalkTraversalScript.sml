@@ -228,13 +228,15 @@ QED
 Resume walk_outer_mutual_mods[ifexp]:
   rpt strip_tac >> gvs[int_calls_expr_def] >> simp[Once evaluate_def] >>
   match_mp_tac walk_bind_guarded >> conj_tac >- metis_tac[] >>
-  rpt strip_tac >> BETA_TAC >> match_mp_tac walk_bind >>
-  conj_tac >- (simp[switch_BoolV_def] >> match_mp_tac walk_bind >>
-    conj_tac >- (machine_leaf >> simp[machine_frame_read_result]) >>
-    gen_tac >> BETA_TAC >> IF_CASES_TAC >- (simp[] >> metis_tac[]) >>
-    IF_CASES_TAC >- (simp[] >> metis_tac[]) >>
-    simp[] >> machine_leaf >> simp[machine_frame_primitives]) >>
-  gen_tac >> BETA_TAC >> machine_leaf >> simp[machine_frame_primitives, machine_frame_unchanged_reads]
+  rpt strip_tac >> BETA_TAC >> simp[switch_BoolV_def] >>
+  match_mp_tac walk_bind >>
+  conj_tac >- (machine_leaf >> simp[machine_frame_read_result]) >>
+  gen_tac >> BETA_TAC >> rpt IF_CASES_TAC >>
+  simp[]
+  >~ [`state_rel_frame _ (raise _)`]
+  >- (machine_leaf >> simp[machine_frame_primitives]) >>
+  (match_mp_tac walk_bind >> conj_tac >- metis_tac[] >>
+   gen_tac >> BETA_TAC >> machine_leaf >> MATCH_ACCEPT_TAC machine_frame_ifexp_action)
 QED
 
 Resume walk_outer_mutual_mods[typebuiltin]:

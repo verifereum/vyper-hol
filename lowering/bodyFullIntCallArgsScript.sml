@@ -57,6 +57,7 @@ Ancestors venomInstProps[qualified] constSubstMods bodyCallSupport bodyFullShado
   bodySimStmtFacts[qualified] gasExemptCertMods[qualified]
   bodyCopyReadPhysicalTypeMods[qualified] exprSimUnwrap[qualified]
   bodyIntCallDefaultSliceConstRootsMods[qualified] bodyIntCallDefaultSliceSupportMods[qualified]
+  exprSimIfExpCompat[qualified]
 
   venomInst[qualified,ignore_grammar]
   bodyFullIfExpReach[qualified,ignore_grammar]
@@ -105,7 +106,7 @@ Theorem intcall_args_aggregate_source_disjoint[local]:
 Proof
   rpt strip_tac >>
   `val_footprint stv v = type_memory_size stv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   gvs[loweringPostsTheory.vv_at_def, contextTheory.mk_ptr_def] >>
   `w2n sw + type_memory_size stv <= w2n dw \/
    w2n dw + cap <= w2n sw` suffices_by (strip_tac >> decide_tac) >>

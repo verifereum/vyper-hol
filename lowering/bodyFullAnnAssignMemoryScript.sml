@@ -26,6 +26,7 @@ Ancestors
   bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified]
   gasOutcomeFullBindMods bodyAnnAssignRhsTypingMods
+  exprSimIfExpCompat[qualified]
 
 (* The physical source footprint is positive and fits in the destination;
    its runtime type is not identified with the destination runtime type. *)
@@ -1375,7 +1376,7 @@ Resume annassign_memory_full_execution[ordinary_suffix]:
         metis_tac[type_widens_from_bytestring]) >>
      `val_footprint stv v = type_memory_size stv` by
        (qpat_assum `evaluate_type _ (lowered_value_type cenv' e) = SOME stv`
-         (mp_then Any mp_tac nonbytes_evaluated_val_footprint) >> simp[]) >>
+         (mp_then Any mp_tac exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint) >> simp[]) >>
      `w2n sw + val_footprint stv v <= w2n w \/ w2n w + sz <= w2n sw` by
        (`inst.inst_id < a.cs_next_id` by simp[] >>
         `0 < val_footprint stv v` by simp[] >>
