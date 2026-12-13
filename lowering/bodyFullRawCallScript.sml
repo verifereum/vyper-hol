@@ -1813,6 +1813,9 @@ Proof
   simp[NoAsms, exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def] >>
   rpt gen_tac >> disch_then (qx_choose_then `tv` strip_assume_tac) >>
   qexists_tac `tv` >> simp[] >>
+  conj_tac >-
+    (Cases_on `flags.rcf_max_outsize = 0` >>
+     simp[contextTheory.vv_location_def, contextTheory.mk_ptr_def]) >>
   irule (SIMP_RULE (srw_ss()) []
     (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
   qexistsl_tac [`t7`, `tn7`] >> asm_rewrite_tac[]
