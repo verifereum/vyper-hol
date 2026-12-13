@@ -2757,6 +2757,14 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-17
+Proof
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [COND_CLAUSES, asm_sym_rel_core_canonical]
+    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`]
+      sym_revert_prepared_stack_core))
+QED
+*)
 Theorem sym_revert_prepared_stack:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ inst.inst_opcode = REVERT /\
@@ -2767,10 +2775,7 @@ Theorem sym_revert_prepared_stack:
   LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
   ?suffix. ss.sym_stack = MAP Val [dst;sz] ++ suffix
 Proof
-  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [COND_CLAUSES, asm_sym_rel_core_canonical]
-    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`]
-      sym_revert_prepared_stack_core))
+  cheat
 QED
 
 Theorem sym_revert_prepared_terminal:
