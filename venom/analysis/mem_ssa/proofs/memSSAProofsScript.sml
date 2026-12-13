@@ -4348,29 +4348,19 @@ Triviality build_zero_not_in_nodes:
 Proof
   rpt gen_tac >>
   simp[mem_ssa_build_def, LET_THM, remove_redundant_phis_fields,
-       connect_all_fields, insert_phis_fields, process_blocks_fields] >>
-  RULE_ASSUM_TAC (REWRITE_RULE [arithmeticTheory.EXP_2]) >>
-  REWRITE_TAC [arithmeticTheory.EXP_2] >>
+       connect_all_fields] >>
+  qabbrev_tac `phase1 = mem_ssa_process_blocks (dfg_build_function fn)
+    bp addr_sp fn mem_ssa_init cfg.cfg_dfs_pre` >>
+  `(∀a. a ∈ FDOM mem_ssa_init.ms_nodes ⇒ 1 ≤ a) ∧
+    1 ≤ mem_ssa_init.ms_next_id` by simp[mem_ssa_init_def] >>
+  `∀a. a ∈ FDOM phase1.ms_nodes ⇒ 1 ≤ a` by
+    (simp[Abbr `phase1`] >> metis_tac[process_blocks_ids_ge]) >>
+  `1 ≤ phase1.ms_next_id` by
+    (simp[Abbr `phase1`] >>
+     metis_tac[process_blocks_next_id_mono, arithmeticTheory.LESS_EQ_TRANS]) >>
   strip_tac >>
-  (* Compose: process_blocks_ids_ge + process_blocks_next_id_mono
-     discharge insert_phis_ids_ge preconditions *)
-  mp_tac (MATCH_MP
-    (Q.SPECL [`mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
-       cfg.cfg_dfs_pre`, `cfg`, `dom`, `LENGTH (fn_labels fn)`,
-       `LENGTH (fn_labels fn) * LENGTH (fn_labels fn)`,
-       `MAP FST (fmap_to_alist
-          (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
-             cfg.cfg_dfs_pre).ms_block_defs)`, `1`]
-       insert_phis_ids_ge)
-    (CONJ (REWRITE_RULE [GSYM mem_ssa_init_def]
-             (SIMP_RULE (srw_ss()) [mem_ssa_init_def]
-               (Q.SPECL [`cfg.cfg_dfs_pre`, `bp`, `addr_sp`, `fn`,
-                          `mem_ssa_init`, `1`] process_blocks_ids_ge)))
-          (REWRITE_RULE [GSYM mem_ssa_init_def]
-             (SIMP_RULE (srw_ss()) [mem_ssa_init_def]
-               (Q.SPECL [`cfg.cfg_dfs_pre`, `bp`, `addr_sp`, `fn`,
-                          `mem_ssa_init`] process_blocks_next_id_mono))))) >>
-  disch_then (qspec_then `0` mp_tac) >> simp[]
+  `1 ≤ (0:num)` by metis_tac[insert_phis_ids_ge] >>
+  fs[]
 QED
 
 (* For mem_ssa_build output, node 0 has no ms_reaching entry *)
