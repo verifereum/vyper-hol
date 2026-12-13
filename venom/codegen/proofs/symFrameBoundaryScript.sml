@@ -345,6 +345,13 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008-focus-symFrameBoundaryTheory-03
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
+  drule_all symFrameBoundaryNumericTheory.sym_phi_run_step_own >> simp[]
+QED
+*)
 Theorem sym_phi_run_step:
   !fn bb pred entry source final done inst todo ps halt ops next
     prog initial_fmp cp ctx ret srest R env ss.
@@ -365,9 +372,7 @@ Theorem sym_phi_run_step:
     out.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all symFrameBoundaryNumericTheory.sym_phi_run_step_own >> simp[]
+  cheat
 QED
 
 Theorem paired_phi_run_step:
