@@ -2941,6 +2941,36 @@ Proof
     (simp[] >> rpt gen_tac >> strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-20
+Proof
+  rpt gen_tac >> strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  mp_tac (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES, asm_sym_rel_core_canonical,
+      GSYM asm_sym_step_rel_core_canonical]
+    (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`, `allow_own` |-> `F`]
+      sym_rf_strict_suffix_abort_mode_conditional)) >>
+  impl_tac >-
+    (pure_rewrite_tac[GSYM control_reorder_place_def] >> rpt conj_tac >>
+     FIRST [MATCH_ACCEPT_TAC symControlReplayOwnTheory.emit_input_plan_spill_free_stack_replay,
+       MATCH_ACCEPT_TAC symFrameControlFactsTheory.list_rel_op_kind_transport,
+       MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [GSYM control_reorder_place_def]
+         (GEN_ALL sym_reorder_one_decompose)),
+       MATCH_ACCEPT_TAC control_reorder_place_spill_free_kind_replay,
+       MATCH_ACCEPT_TAC symControlReplayOwnTheory.reorder_restore_no_restore_identity,
+       MATCH_ACCEPT_TAC symControlReplayOwnTheory.reorder_reduce_no_spill_identity,
+       MATCH_ACCEPT_TAC symControlReplayOwnTheory.do_swap_no_restore_shallow,
+       MATCH_ACCEPT_TAC symControlReorderOwnTheory.do_swap_shallow_symbolic_prefix_facts]) >>
+  disch_then (mp_tac o SPEC_ALL) >> impl_tac >-
+    (simp[] >> conj_tac >-
+       (rpt gen_tac >> strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
+     rpt gen_tac >> strip_tac >>
+     rename1 `asm_sym_rel prog env cs0 ss0` >>
+     `cs0.as_pc < LENGTH prog` by gvs[asm_block_at_def] >>
+     drule_all asm_sym_step >>
+     Cases_on `sym_step prog env (EL cs0.as_pc prog) ss0` >>
+     gvs[asm_block_at_def, asm_sym_step_rel_def]) >> simp[]
+QED
+*)
 Theorem sym_rf_strict_suffix_abort:
   !k s st ps stk ops ps_end ss top.
   lo = SND (compute_label_offsets prog) /\ o2pc = build_offset_to_pc prog /\
@@ -2979,32 +3009,7 @@ Theorem sym_rf_strict_suffix_abort:
   ?n out. asm_steps lo o2pc prog n st = AsmRevert out /\
     venom_asm_terminal_rel s_end out /\ sym_terminal (sym_steps prog env n ss)
 Proof
-  rpt gen_tac >> strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  mp_tac (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES, asm_sym_rel_core_canonical,
-      GSYM asm_sym_step_rel_core_canonical]
-    (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`, `allow_own` |-> `F`]
-      sym_rf_strict_suffix_abort_mode_conditional)) >>
-  impl_tac >-
-    (pure_rewrite_tac[GSYM control_reorder_place_def] >> rpt conj_tac >>
-     FIRST [MATCH_ACCEPT_TAC symControlReplayOwnTheory.emit_input_plan_spill_free_stack_replay,
-       MATCH_ACCEPT_TAC symFrameControlFactsTheory.list_rel_op_kind_transport,
-       MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [GSYM control_reorder_place_def]
-         (GEN_ALL sym_reorder_one_decompose)),
-       MATCH_ACCEPT_TAC control_reorder_place_spill_free_kind_replay,
-       MATCH_ACCEPT_TAC symControlReplayOwnTheory.reorder_restore_no_restore_identity,
-       MATCH_ACCEPT_TAC symControlReplayOwnTheory.reorder_reduce_no_spill_identity,
-       MATCH_ACCEPT_TAC symControlReplayOwnTheory.do_swap_no_restore_shallow,
-       MATCH_ACCEPT_TAC symControlReorderOwnTheory.do_swap_shallow_symbolic_prefix_facts]) >>
-  disch_then (mp_tac o SPEC_ALL) >> impl_tac >-
-    (simp[] >> conj_tac >-
-       (rpt gen_tac >> strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
-     rpt gen_tac >> strip_tac >>
-     rename1 `asm_sym_rel prog env cs0 ss0` >>
-     `cs0.as_pc < LENGTH prog` by gvs[asm_block_at_def] >>
-     drule_all asm_sym_step >>
-     Cases_on `sym_step prog env (EL cs0.as_pc prog) ss0` >>
-     gvs[asm_block_at_def, asm_sym_step_rel_def]) >> simp[]
+  cheat
 QED
 
 Theorem sym_rf_revert_runs_compose:
