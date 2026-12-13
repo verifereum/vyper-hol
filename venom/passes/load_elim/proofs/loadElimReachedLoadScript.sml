@@ -92,7 +92,7 @@ Proof
      irule le_frame_use_normalize_eval >>
      metis_tac[le_occ_prefix_forget, MEM]) >>
   `le_key_address ctx.lctx_addr_space
-    (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s = SOME (w2n a)` by
     (Cases_on `i.inst_opcode = DLOAD`
      >- (gvs[le_configured_context_def, memory_config_def, storage_config_def,
@@ -102,7 +102,7 @@ Proof
      gvs[le_configured_context_def, memory_config_def, storage_config_def,
          transient_config_def, dload_config_def, calldataload_config_def]) >>
   `le_key_read ctx.lctx_addr_space
-    (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s = SOME w` by
     simp[le_key_read_def] >>
   `eval_operand op s = SOME w` by
