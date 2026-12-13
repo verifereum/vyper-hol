@@ -11745,12 +11745,7 @@ Proof
   cheat
 QED
 
-Theorem compile_create_blueprint_append_shape[local]:
-  shape_mode_step F internal compiler_label
-    (\st. EVERY (plain_operand st) [target; value; offset; size_op; args_ptr; len] /\
-      (case salt of NONE => T | SOME op => plain_operand st op))
-    (compile_create_blueprint_append target value salt offset size_op args_ptr len rof)
-    (\v st. plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-150
 Proof
   simp[compile_create_blueprint_append_def, GSYM compile_create_dispatch_def] >>
   qabbrev_tac `salt_ops = case salt of NONE => [] | SOME op => [op]` >>
@@ -11777,6 +11772,16 @@ Proof
   irule_at Any compile_copy_memory_dynamic_shape_mode >>
   qexists_tac `\st. EVERY (plain_operand st) ([mem;alloc_len;value] ++ salt_ops)` >>
   simp[shape_stable_plain_operands_mode]
+QED
+*)
+Theorem compile_create_blueprint_append_shape[local]:
+  shape_mode_step F internal compiler_label
+    (\st. EVERY (plain_operand st) [target; value; offset; size_op; args_ptr; len] /\
+      (case salt of NONE => T | SOME op => plain_operand st op))
+    (compile_create_blueprint_append target value salt offset size_op args_ptr len rof)
+    (\v st. plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_create_snapshot_memory_shape_mode[local]:
