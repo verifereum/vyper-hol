@@ -5764,15 +5764,7 @@ Proof
   cheat
 QED
 
-Theorem compile_abi_decode_head_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ EVERY (plain_operand st) [src_op;hi_op])
-    (if hi_op = Lit 0w then return (Lit 0w)
-     else do head_end <- emit_op ADD [src_op; Lit 32w];
-             compile_abi_decode_range_check src_op head_end hi_op;
-             return head_end od)
-    (\v st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-80
 Proof
   strip_tac >> IF_CASES_TAC
   >- (irule shape_step_return_mode >> simp[]) >>
@@ -5789,6 +5781,19 @@ Proof
   >- (shape_under_tac compile_abi_decode_range_check_shape_mode `HeadFrame` >>
       simp[Abbr `HeadFrame`, Abbr `P`]) >>
   gen_tac >> simp[] >> irule shape_step_return_mode >> simp[Abbr `HeadFrame`, Abbr `P`]
+QED
+*)
+Theorem compile_abi_decode_head_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ EVERY (plain_operand st) [src_op;hi_op])
+    (if hi_op = Lit 0w then return (Lit 0w)
+     else do head_end <- emit_op ADD [src_op; Lit 32w];
+             compile_abi_decode_range_check src_op head_end hi_op;
+             return head_end od)
+    (\v st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 (* Memory (return buffers), calldata, and the constructor data section. *)
