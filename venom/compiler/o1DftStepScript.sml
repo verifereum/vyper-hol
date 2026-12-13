@@ -8,7 +8,7 @@ Theory o1DftStep
 Ancestors
   o2PassContract o2UnitShapeDefs
   o1PassContract unitShapeDefs venomPassDispatcher dftStructural dftDefs
-  dftLifting dftShape dftCorrectness unitLabelMapIdentity
+  dftLifting dftShape dftCorrectness dftCorrectnessFinal unitLabelMapIdentity
   venomFnScheduleRunnerProps  o1DftRetpc
   venomWf venomInst venomEffects passSharedDefs dretDesugarDefs list
 Libs
@@ -198,14 +198,6 @@ Proof
   simp[dft_fn_def] >> pairarg_tac >> simp[]
 QED
 
-Theorem dft_fn_entry_label_preserved[local]:
-  fn_entry_label (dft_fn fn) = fn_entry_label fn
-Proof
-  qspec_then `fn` mp_tac dft_fn_labels_map >>
-  Cases_on `fn.fn_blocks` >> Cases_on `(dft_fn fn).fn_blocks` >>
-  simp[fn_entry_label_def, entry_block_def]
-QED
-
 Theorem dft_fn_shape_at_clauses[local]:
   fn_shape_ok_at shape fn <=>
   fn_entry_label fn = SOME fn.fn_name /\
@@ -253,7 +245,7 @@ Theorem dft_shape_fn_shape_at:
   fn_shape_ok_at shape (dft_fn fn)
 Proof
   strip_tac >>
-  simp[dft_fn_shape_at_clauses, dft_fn_entry_label_preserved,
+  simp[dft_fn_shape_at_clauses, dftCorrectnessFinalTheory.dft_fn_entry_label,
        dft_fn_name_preserved] >> rpt conj_tac
   >- gvs[dft_o1_fn_shape_at_clauses, dft_fn_shape_at_clauses]
   >- (irule dft_shape_opaque_use_from_origin >> conj_tac
