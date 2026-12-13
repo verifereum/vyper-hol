@@ -32,6 +32,7 @@ Datatype:
   | ExprLit bytes32
   | ExprLabel string
   | ExprOp opcode (avail_expr list)
+  | ExprOrigin string avail_expr
 End
 
 (* Total order for canonical sorting *)
@@ -46,6 +47,8 @@ Definition expr_leq_def:
   (expr_leq (ExprLabel _) (ExprLit _) = F) /\
   (expr_leq (ExprLabel s1) (ExprLabel s2) = (s1 <= s2)) /\
   (expr_leq (ExprLabel _) (ExprOp _ _) = T) /\
+  (expr_leq (ExprLabel _) (ExprOrigin _ _) = T) /\
+  (expr_leq (ExprLit _) (ExprOrigin _ _) = T) /\
   (expr_leq (ExprOp _ _) (ExprVar _) = F) /\
   (expr_leq (ExprOp _ _) (ExprLit _) = F) /\
   (expr_leq (ExprOp _ _) (ExprLabel _) = F) /\
@@ -53,6 +56,10 @@ Definition expr_leq_def:
     if opcode2num op1 < opcode2num op2 then T
     else if opcode2num op1 > opcode2num op2 then F
     else expr_list_leq args1 args2) /\
+  (expr_leq (ExprOp _ _) (ExprOrigin _ _) = T) /\
+  (expr_leq (ExprOrigin v e) (ExprOrigin v' e') =
+    if v = v' then expr_leq e e' else v <= v') /\
+  (expr_leq (ExprOrigin _ _) _ = F) /\
   (expr_list_leq [] _ = T) /\
   (expr_list_leq _ [] = F) /\
   (expr_list_leq (e1::es1) (e2::es2) =
@@ -66,6 +73,7 @@ Definition canon_expr_def:
     let args' = MAP canon_expr args in
     if is_commutative op then ExprOp op (QSORT expr_leq args')
     else ExprOp op args') /\
+  (canon_expr (ExprOrigin v e) = ExprOrigin v (canon_expr e)) /\
   (canon_expr e = e)
 Termination
   WF_REL_TAC `measure avail_expr_size` >>
@@ -92,7 +100,11 @@ Definition mk_operand_expr_def:
             [src] => mk_operand_expr dfg (v::visited) src
           | _ => ExprVar v)
         else if LENGTH def_inst.inst_outputs > 1 then ExprVar v
-        else mk_inst_expr dfg (v::visited) def_inst) /\
+        else
+          let e = mk_inst_expr dfg (v::visited) def_inst in
+          if MEM def_inst.inst_opcode [ALLOCA; DALLOCA; BUMP] then
+            ExprOrigin v e
+          else e) /\
   (mk_inst_expr dfg visited inst =
     let args = MAP (mk_operand_expr dfg visited) inst.inst_operands in
     canon_expr (ExprOp inst.inst_opcode args))
@@ -131,7 +143,8 @@ Definition expr_effects_def:
   (expr_effects (ExprLabel _) = empty_effects) /\
   (expr_effects (ExprOp op args) =
     (read_effects op UNION write_effects op) UNION
-    BIGUNION (set (MAP expr_effects args)))
+    BIGUNION (set (MAP expr_effects args))) /\
+  (expr_effects (ExprOrigin _ e) = expr_effects e)
 Termination
   WF_REL_TAC `measure avail_expr_size` >>
   rpt strip_tac >>
