@@ -306,6 +306,15 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
+val extend_ordinary_ctor_frame_tac =
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Extend t e]) cenv cx s0 tn0 finished tf` by
+    (MATCH_MP_TAC (Q.INST [`v` |-> `target_state`,`tv` |-> `tm`,`u` |-> `u`,`tu` |-> `trhs`,
+       `z` |-> `unwrapped`,`tz` |-> `tu`,`writes` |-> `[]`]
+       extend_ctor_immutable_kept) >> simp[] >>
+     qpat_assum `tg.t_mem = trhs.t_mem` (fn eq =>
+       qpat_assum `!i. i < lo /\ i IN tu.t_mem ==> i IN tg.t_mem`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [eq])));
+
 Triviality extend_immutable_write_kept:
   contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env ee /\
   FLOOKUP cenv.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
@@ -387,7 +396,7 @@ Proof
     simp[target_pre_mods_def] >>
   qspecl_then [`cenv`,`cx`] (qx_choose_then `C`
     (CONJUNCTS_THEN2 (assume_tac o GSYM) (map_every assume_tac o CONJUNCTS)))
-    append_nested_target_reference_declared_full >>
+    append_nested_target_reference_declared_full_kept >>
   qpat_x_assum `!bt DF lo d PG tops ctx shadow_ctx func shadow_func env es st0 vt
       sa sb shadow_sa shadow_sb r ir s0 G0 tn0. _` mp_tac >>
   disch_then (qspecl_then [`t`,`DF`,`lo`,`d`,`PG`,`tops`,`ctx`,`shadow_ctx`,
@@ -2907,7 +2916,6 @@ Resume body_extend_case_full[storage_post_ghost_frame]:
   suspend "storage_post_finish"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume body_extend_case_full[storage_post_finish]:
   BETA_TAC >>
   extend_compiler_frame_tac >>
@@ -2965,13 +2973,22 @@ Resume body_extend_case_full[storage_post_finish]:
      qpat_assum `!i. i < unwrapped.vs_alloca_next ==> (i IN tf.t_mem <=> i IN tu.t_mem)`
        (qspec_then `byte_pos` (drule_then (fn eq => PURE_ONCE_REWRITE_TAC[GSYM eq]))) >>
      first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo [] cenv cx unwrapped tu finished tf` by
+    (simp_tac bool_ss [ctor_immutable_kept_def,listTheory.MEM] >>
+     qx_genl_tac [`imm_owner`,`imm_id`,`imm_off`,`imm_ty`,`imm_tv`] >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!a n. a+n <= unwrapped.vs_alloca_next ==> mem_bytes_at a n finished.vs_memory = _`
+           (qspecl_then [`imm_off`,`type_memory_size imm_tv`] MATCH_MP_TAC) >>
+         irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>
+     rpt strip_tac >> qpat_assum `!i. i < lo /\ i IN tf.t_mem ==> i IN tu.t_mem` MATCH_MP_TAC >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     irule arithmeticTheory.LESS_LESS_EQ_TRANS >> qexists_tac `imm_off + type_memory_size imm_tv` >> simp[]) >>
+  extend_ordinary_ctor_frame_tac >>
+  qpat_assum `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Extend t e]) cenv cx s0 tn0 finished tf`
+    (fn th => simp_tac bool_ss [th]) >>
   extend_return_buffer_tac >>
   qpat_assum `tf.t_mem = ts.t_mem` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
   extend_ordinary_alloca_frame_tac
-QED
-*)
-Resume body_extend_case_full[storage_post_finish]:
-  cheat
 QED
 
 Resume body_extend_case_full[storage_tail_static]:
@@ -3435,7 +3452,6 @@ Resume body_extend_case_full[memory_post_finish]:
   suspend "memory_post_scopes"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume body_extend_case_full[memory_post_scopes]:
   `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
     (`eval_base_place cx t gas_target = (INL (PlaceR (MemoryPlace id path)),mid)`
@@ -3451,11 +3467,31 @@ Resume body_extend_case_full[memory_post_scopes]:
   `MAP FDOM ff.scopes = MAP FDOM es.scopes` by
     (qpat_assum `write_place _ _ _ rhs_state = (INL (),ff)`
        (mp_tac o MATCH_MP write_place_scopes_dom) >> simp[]) >>
+  `lo <= unwrapped.vs_alloca_next` by
+    (qpat_assum `ghost_inv_at (DF hh) lo d cenv cx rhs_state Gu tu unwrapped`
+       (ACCEPT_TAC o cj 8 o REWRITE_RULE [ghost_inv_at_def])) >>
+  `ctor_immutable_kept lo [] cenv cx unwrapped tu finished tf` by
+    (simp_tac bool_ss [ctor_immutable_kept_def,listTheory.MEM] >>
+     qx_genl_tac [`imm_owner`,`imm_id`,`imm_off`,`imm_ty`,`imm_tv`] >> strip_tac >>
+     `imm_off + type_memory_size imm_tv <= w2n addr /\
+      imm_off + type_memory_size imm_tv <= unwrapped.vs_alloca_next` by
+       (conj_tac >> irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>
+     conj_tac
+     >- (qpat_assum `!a n. _ ==> mem_bytes_at a n finished.vs_memory = _`
+           (qspecl_then [`imm_off`,`type_memory_size imm_tv`] MATCH_MP_TAC) >> simp[]) >>
+     qx_gen_tac `i` >> strip_tac >>
+     `i < unwrapped.vs_alloca_next /\ i < w2n addr` by
+       (map_every (fn fact => qpat_assum fact mp_tac)
+          [`i < imm_off + type_memory_size imm_tv`,`imm_off + type_memory_size imm_tv <= w2n addr`,
+           `imm_off + type_memory_size imm_tv <= unwrapped.vs_alloca_next`] >>
+        POP_ASSUM_LIST kall_tac >> decide_tac) >>
+     qpat_assum `!i. i < unwrapped.vs_alloca_next /\ _ ==> (i IN tf.t_mem <=> i IN tu.t_mem)`
+       (qspec_then `i` mp_tac) >>
+     simp[] >> qpat_assum `i < w2n addr` mp_tac >> simp[]) >>
+  extend_ordinary_ctor_frame_tac >>
+  qpat_assum `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Extend t e]) cenv cx s0 tn0 finished tf`
+    (fn th => simp_tac bool_ss [th]) >>
   extend_return_buffer_tac >> extend_ordinary_alloca_frame_tac
-QED
-*)
-Resume body_extend_case_full[memory_post_scopes]:
-  cheat
 QED
 
 val extend_immutable_site_prefix_tac =
