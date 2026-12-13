@@ -91,8 +91,13 @@ Theorem runtime_data_frame_expr_body:
   (!a b c d f g. runtime_data_frame (compile_dynarray_pop a b c d f g)) ==>
   runtime_data_frame (compile_expr_body cfn bfn tfn cenv ty e)
 Proof
-  simp[runtime_data_frame_def] >> strip_tac >>
-  Cases_on `e`
+  strip_tac >> Cases_on `e`
+  >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`]
+  >- (match_mp_tac (REWRITE_RULE [symbolic_frame_runtime]
+        (Q.ISPEC `\data (s:compile_state) t. s = t /\ s.cs_data_sections = data`
+          (Q.GEN `R` symbolicSourceCompilerFrameTheory.symbolic_frame_compile_ifexp_body))) >>
+      simp[]) >>
+  fs[runtime_data_frame_def]
   >~ [`Builtin t bi args`]
   >- (Cases_on `?a b c d f g. bi = AddMod /\ args = [Name a b; Name c d; Name f g]`
       >- gvs[compile_expr_body_def] >>
@@ -109,12 +114,6 @@ Proof
       >- simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def] >>
       rename1 `SOME loc` >> Cases_on `loc` >>
       simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def])
-  >~ [`is_word_type (expr_type (IfExp _ _ _ _))`]
-  >- (gen_tac >> IF_CASES_TAC >>
-      simp[REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_new_block,
-           REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_emit_inst,
-           REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_fresh_var,
-           REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_fresh_label])
 QED
 
 Theorem runtime_data_frame_builtin_dispatch_body:
