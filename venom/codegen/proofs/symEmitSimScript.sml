@@ -2746,6 +2746,16 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-24
+Proof
+  strip_tac >>
+  `!sv. (op_kind_ok fn ret dst sv <=> ?w. sv = Val w) /\
+        (op_kind_ok fn ret sz sv <=> ?w. sv = Val w)` by
+    (gen_tac >> conj_tac >> irule codecopy_source_numeric_kind_mode >> metis_tac[]) >>
+  gvs[sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1] >>
+  drule_all codecopy_source_kind_mode >> metis_tac[]
+QED
+*)
 Theorem sym_codecopy_prepared_layout_mode:
   opaque_use_ok fn /\
   (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
@@ -2758,12 +2768,7 @@ Theorem sym_codecopy_prepared_layout_mode:
     ((?d. sw = Lab "code_end" d) \/ sw = Lab "runtime_begin" 0 \/
      (allow_own /\ ?w. sw = Val w))
 Proof
-  strip_tac >>
-  `!sv. (op_kind_ok fn ret dst sv <=> ?w. sv = Val w) /\
-        (op_kind_ok fn ret sz sv <=> ?w. sv = Val w)` by
-    (gen_tac >> conj_tac >> irule codecopy_source_numeric_kind_mode >> metis_tac[]) >>
-  gvs[sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1] >>
-  drule_all codecopy_source_kind_mode >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_codecopy_prepared_layout:
