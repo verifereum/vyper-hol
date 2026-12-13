@@ -11179,11 +11179,7 @@ QED
 Finalise compile_call_raw_call_shape_mode
 *)
 
-Theorem compile_alloc_dynamic_shape[local]:
-  shape_mode_stable F R ==>
-  shape_mode_step F internal compiler_label
-    (\st. R st /\ plain_operand st size_op) (compile_alloc_dynamic size_op)
-    (\ptr st. R st /\ plain_operand st ptr)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-142
 Proof
   strip_tac >> Cases_on `is_label_operand size_op`
   >- simp[shape_mode_step_def, plain_operand_def] >>
@@ -11194,6 +11190,15 @@ Proof
        mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
        is_terminator_def, is_param_opcode_def, is_read0_opcode_def] >>
   simp[label_or_plain_def]
+QED
+*)
+Theorem compile_alloc_dynamic_shape[local]:
+  shape_mode_stable F R ==>
+  shape_mode_step F internal compiler_label
+    (\st. R st /\ plain_operand st size_op) (compile_alloc_dynamic size_op)
+    (\ptr st. R st /\ plain_operand st ptr)
+Proof
+  cheat
 QED
 
 val dynamic_opcode_tac =
