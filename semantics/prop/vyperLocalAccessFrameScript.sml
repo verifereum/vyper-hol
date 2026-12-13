@@ -245,7 +245,7 @@ Resume eval_expr_memory_access[call]:
   Cases_on `c` >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, raise_def,
        AllCaseEqs()] >> rpt strip_tac
-  >~ [`IntCall p`]
+  >~ [`IntCall abstract p`]
   >- (PairCases_on `p` >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
           raise_def, UNCURRY, AllCaseEqs()])

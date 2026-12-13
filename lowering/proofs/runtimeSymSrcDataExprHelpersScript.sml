@@ -51,7 +51,7 @@ Theorem runtime_data_frame_call_closed:
   (!topics data e. target = RawLog /\ args = [topics; data] /\
     MEM e (raw_log_topic_exprs topics) ==>
     runtime_data_frame (cfn cenv (expr_type e) e)) /\
-  (!id e. target = IntCall id /\
+  (!id e abstract. target = IntCall abstract id /\
     MEM e (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) ==>
     runtime_data_frame
       (cfn (cenv_without_defaults cenv (nsid_to_string id)) (expr_type e) e)) ==>
