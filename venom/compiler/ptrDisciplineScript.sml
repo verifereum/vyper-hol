@@ -58,6 +58,7 @@
 
 Theory ptrDiscipline
 Ancestors
+  o2DecodeAnchor
   list pred_set finite_map pair words venomInst venomState
   venomExecSemantics codegenRel contextCodegenRel memLocDefs
   pointerConfinedDefs passSimulationDefs unitShapeDefs
@@ -859,15 +860,65 @@ Definition decode_prefix_reloc_ok_def:
         else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
 End
 
+Definition decode_prefix_reloc_ok_with_def:
+  decode_prefix_reloc_ok_with anchor G tn fn s <=>
+    ?bb.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      !reloc t.
+        (!v b sz. FLOOKUP G v = SOME (b, sz) ==>
+                  (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+                  (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+        (!u v b sz.
+           FLOOKUP G u = SOME (b, sz) /\ FLOOKUP G v = SOME (b, sz) /\ 0 < sz ==>
+           reloc u = reloc v) /\
+        (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+             lookup_var v t =
+               OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+        (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==>
+             IS_SOME (lookup_var v t)) /\
+        t.vs_labels = s.vs_labels /\
+        t.vs_call_ctx = s.vs_call_ctx /\
+        t.vs_returndata = s.vs_returndata /\
+        t.vs_code = s.vs_code /\
+        t.vs_data_section = s.vs_data_section ==>
+        if s.vs_inst_idx < LENGTH bb.bb_instructions /\
+           MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
+               [MLOAD; ILOAD; SHA3]
+        then
+          ?m t' out.
+            anchor fn bb s.vs_inst_idx m /\
+            step_inst_base (EL s.vs_inst_idx bb.bb_instructions) t = OK t' /\
+            (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+            !v. pure_decode_run
+                  (TAKE (m - s.vs_inst_idx)
+                     (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+                  (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+        else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
+End
+
+Definition decode_stop_with_def:
+  decode_stop_with anchor G tn fn s <=>
+    in_decode_abort_prefix_with anchor fn s /\ decode_prefix_reloc_ok_with anchor G tn fn s /\
+    !bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+         lookup_block s.vs_current_bb fn.fn_blocks = SOME bb
+End
+
 (* A state where pointer reachability stops: a decode-abort prefix that
    fails under every relocation of the sites, in the only block of fn with
    the current label. *)
 Definition decode_stop_def:
   decode_stop G tn fn s <=>
-    in_decode_abort_prefix fn s /\ decode_prefix_reloc_ok G tn fn s /\
+    in_decode_abort_prefix_with o2_read_window_anchored fn s /\
+    decode_prefix_reloc_ok_with o2_read_window_anchored G tn fn s /\
     !bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
          lookup_block s.vs_current_bb fn.fn_blocks = SOME bb
 End
+
+Theorem decode_stop_o2_instance:
+  decode_stop = decode_stop_with o2_read_window_anchored
+Proof
+  simp[FUN_EQ_THM, decode_stop_def, decode_stop_with_def]
+QED
 
 (* fn_ptr_ok holds of each function and of its reachable part, which
    passes that drop dead code (SimplifyCFG) keep.  It doesn't follow from

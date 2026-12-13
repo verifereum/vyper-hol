@@ -134,3 +134,33 @@ Definition o2_read_window_anchored_def:
         decode_path_window (code ++ MAP (decode_path_inst pred) bb.bb_instructions)
           (LENGTH code + k) (LENGTH code + m)
 End
+
+Definition decode_abort_prefix_at_with_def:
+  decode_abort_prefix_at_with anchor fn bb (s:venom_state) <=>
+    if s.vs_inst_idx < LENGTH bb.bb_instructions /\
+       MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+    then
+      ?m s' out.
+        anchor fn bb s.vs_inst_idx m /\
+        step_inst_base (EL s.vs_inst_idx bb.bb_instructions) s = OK s' /\
+        (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+        !v. pure_decode_run
+              (TAKE (m - s.vs_inst_idx)
+                 (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+              (update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx)
+    else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s
+End
+
+Definition in_decode_abort_prefix_with_def:
+  in_decode_abort_prefix_with anchor (fn:ir_function) (s:venom_state) <=>
+    ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+         decode_abort_prefix_at_with anchor fn bb s
+End
+
+Definition decode_read_at_with_def:
+  decode_read_at_with anchor (fn:ir_function) inst (s:venom_state) <=>
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+         get_instruction bb s.vs_inst_idx = SOME inst /\
+         decode_abort_prefix_at_with anchor fn bb s
+End

@@ -33,6 +33,7 @@
 
 Theory unitMemInv
 Ancestors
+  o2DecodeAnchor
   contextPlanLayoutProps
   list pair words finite_map venomInst venomState venomMemDefs
   venomExecSemantics contextCodegenRel contextCodegenRelProps
@@ -67,14 +68,35 @@ Definition mem_inv_def:
           !fn inst s. Inv ctx fn inst s ==> M ctx fn inst s
 End
 
+Definition inst_mem_ok_in_fn_with_def:
+  inst_mem_ok_in_fn_with anchor fn inst s <=>
+    inst_mem_below_frontiers inst s \/
+    (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          revert_forward_at bb s.vs_inst_idx) \/
+    decode_read_at_with anchor fn inst s
+End
+
+Definition raw_mem_ok_with_def:
+  raw_mem_ok_with anchor (ctx:venom_context) (fn:ir_function) inst s <=>
+    s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn_with anchor fn inst s /\
+    dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp
+End
+
 (* Raw phase: the frontier fits a word and every access is below it, or
    part of a revert forwarding (inst_mem_ok_in_fn); DALLOCA does not wrap
    and the free-memory pointer is at or above its initial value. *)
 Definition raw_mem_ok_def:
   raw_mem_ok (ctx:venom_context) (fn:ir_function) inst s <=>
-    s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\
+    s.vs_alloca_next < dimword (:256) /\
+    inst_mem_ok_in_fn_with o2_read_window_anchored fn inst s /\
     dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp
 End
+
+Theorem raw_mem_ok_o2_instance:
+  raw_mem_ok = raw_mem_ok_with o2_read_window_anchored
+Proof
+  simp[FUN_EQ_THM, raw_mem_ok_def, raw_mem_ok_with_def]
+QED
 
 (* Static phase: every access is below the static layout end, at or above
    vs_initial_fmp (the dynamic region), or part of a revert forwarding or
