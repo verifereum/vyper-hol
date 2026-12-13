@@ -472,16 +472,25 @@ Theorem bop_bytestring_hash_suffix_from_view:
       alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
       wb_frame cenv es ee sa s u /\
       ghost_kept_at lo cenv es sa G tn s HG' un' /\
-      (~expr_has_effect e ==> pure_frame cenv func es sa s u)
+      (~expr_has_effect e ==> pure_frame cenv func es sa s u) /\
+      u.vs_memory = t.vs_memory /\ un'.t_mem = un.t_mem
 Proof
   disch_then (fn th => assume_tac th >>
     (qx_choose_then `raw` (qx_choose_then `u` (qx_choose_then `HG'`
       (qx_choose_then `un'` (map_every assume_tac o CONJUNCTS)))))
       (MATCH_MP bop_bytestring_hash_operational_certificate th)) >>
+  `u.vs_memory = t.vs_memory` by
+    (qpat_assum `raw with vs_vars := _ = t` mp_tac >>
+     qpat_assum `u = _` (fn th => simp_tac (srw_ss()) [th, venom_state_component_equality])) >>
   qexistsl_tac [`u`, `HG'`, `un'`] >>
   qpat_x_assum `~t.vs_halted /\ _` (map_every assume_tac o CONJUNCTS) >>
-  MATCH_MP_TAC bop_bytestring_hash_suffix_frame_from_certificate >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  mp_tac bop_bytestring_hash_suffix_frame_from_certificate >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >> gen_tac >> disch_tac >>
+  first_x_assum (drule_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`v`, `contents`] (map_every assume_tac o CONJUNCTS)))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`v`, `contents`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem bop_bytestring_hash_suffix_full:
@@ -522,7 +531,8 @@ Theorem bop_bytestring_hash_suffix_full:
       alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
       wb_frame cenv es ee sa s u /\
       ghost_kept_at lo cenv es sa G tn s HG' un' /\
-      (~expr_has_effect e ==> pure_frame cenv func es sa s u)
+      (~expr_has_effect e ==> pure_frame cenv func es sa s u) /\
+      u.vs_memory = t.vs_memory /\ un'.t_mem = un.t_mem
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   MATCH_MP_TAC bop_bytestring_hash_suffix_from_view >>
@@ -531,6 +541,66 @@ Proof
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC
 QED
+
+fun selected_hash_exit_tac finish_hash g = (
+  strip_tac >> Cases_on `bytestring_literal_hash e`
+  >- (Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
+      rename1 `lower_value compile_expr cenv (expr_type e) e sa = (m,cb)` >> gvs[] >>
+      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ J R` >>
+      qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PostHash R` >>
+      `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+        (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
+        (\H res ee HG un t. J H res ee HG un t /\ ~t.vs_halted /\
+          ee.gas_obs = [] /\ ?xs. !tail. bind (eval_expr cx e) (read_result cx)
+            (es with gas_obs := xs ++ tail) = (res,ee with gas_obs := tail)) R` by
+        (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+         qexistsl_tac [`J`,`R`] >> simp[] >> metis_tac[]) >>
+      pop_assum (mp_then Any mp_tac
+        gasOutcomeIfSuffixModsTheory.gas_outcome_full_mods_zero_suffix_mono) >>
+      disch_then irule >> conj_tac >- (rpt strip_tac >> simp[]) >>
+      qx_genl_tac [`res`, `ee`, `G1`, `tn1`, `t`] >> strip_tac >>
+      `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace)
+         ee.storage_trace` by gvs[storage_trace_domain_def] >>
+      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
+        (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
+      (impl_tac >- first_assum ACCEPT_TAC) >>
+      disch_then (strip_assume_tac o BETA_RULE) >>
+      `?gs. bind (eval_expr cx e) (read_result cx)
+        (es with gas_obs := gs) = (res,ee)` by
+        (qexists_tac `xs` >>
+         qpat_x_assum `!tail. _` (qspec_then `[]` mp_tac) >>
+         simp[vyperStateTheory.evaluation_state_component_equality]) >>
+      simp[Abbr `PostHash`] >>
+      mp_tac (Q.INST [`HG` |-> `G1`, `un` |-> `tn1`] bop_bytestring_hash_suffix_full) >>
+      (impl_tac >-
+        (rpt conj_tac >> simp[post_value_type_bytestring, Abbr `J`] >>
+         metis_tac[])) >>
+      disch_then (qx_choosel_then [`u`, `HG'`, `un'`] assume_tac) >>
+      qexistsl_tac [`u`, `HG'`, `un'`] >>
+      gen_tac >> disch_tac >>
+      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
+          gas_origin_ptr_path _ _ [] (OK u,HG',un') /\ _`
+        (qspec_then `H` (drule_then (CONJUNCTS_THEN2 assume_tac
+          (qx_choosel_then [`hash_value`, `contents`] (map_every assume_tac o CONJUNCTS))))) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`hash_value`, `contents`] >>
+      finish_hash) >>
+  gvs[] >>
+  drule exprSimBopBytestringTheory.comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `v`
+    (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
+  irule gas_outcome_full_mods_pure >>
+  reverse conj_tac >- simp[] >>
+  qexistsl_tac [`G`, `es`, `INL v`, `s`, `tn`] >>
+  simp[] >> gen_tac >> disch_tac >>
+  conj_tac >- (irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >> simp[]) >>
+  `ghost_inv_at (DF H) lo d cenv cx es G tn s` by metis_tac[] >>
+  qpat_x_assum `(?bs. v = BytesV bs /\ _) \/ _` strip_assume_tac >>
+  gvs[byteTheory.word_of_bytes_be_def, eval_operand_def, wb_frame_gas_obs,
+      ptrDisciplineTheory.op_taint_def, wb_frame_refl,
+      ghost_kept_at_def, ghost_inv_at_def, ctor_immutable_kept_def] >>
+  first_assum ACCEPT_TAC
+) g;
 
 Theorem bop_bytestring_selected_hash_full_exit:
   (case bytestring_literal_hash e of
@@ -580,52 +650,71 @@ Theorem bop_bytestring_selected_hash_full_exit:
       (~expr_has_effect e ==> pure_frame cenv func es sa s t))
     R
 Proof
-  strip_tac >> Cases_on `bytestring_literal_hash e`
-  >- (Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
-      rename1 `lower_value compile_expr cenv (expr_type e) e sa = (m,cb)` >> gvs[] >>
-      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ J R` >>
-      qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PostHash R` >>
-      `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
-        (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
-        (\H res ee HG un t. J H res ee HG un t /\ ~t.vs_halted /\
-          ee.gas_obs = [] /\ ?xs. !tail. bind (eval_expr cx e) (read_result cx)
-            (es with gas_obs := xs ++ tail) = (res,ee with gas_obs := tail)) R` by
-        (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-         qexistsl_tac [`J`,`R`] >> simp[] >> metis_tac[]) >>
-      pop_assum (mp_then Any mp_tac
-        gasOutcomeIfSuffixModsTheory.gas_outcome_full_mods_zero_suffix_mono) >>
-      disch_then irule >> conj_tac >- (rpt strip_tac >> simp[]) >>
-      rpt gen_tac >> strip_tac >>
-      `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace)
-         ee.storage_trace` by gvs[storage_trace_domain_def] >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
-        (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
-      (impl_tac >- first_assum ACCEPT_TAC) >>
-      disch_then (strip_assume_tac o BETA_RULE) >>
-      `?gs. bind (eval_expr cx e) (read_result cx)
-        (es with gas_obs := gs) = (res,ee)` by
-        (qexists_tac `xs` >>
-         qpat_x_assum `!tail. _` (qspec_then `[]` mp_tac) >>
-         simp[vyperStateTheory.evaluation_state_component_equality]) >>
-      simp[Abbr `PostHash`] >>
-      MATCH_MP_TAC bop_bytestring_hash_suffix_full >>
-      rpt conj_tac >> simp[post_value_type_bytestring, Abbr `J`] >>
-      metis_tac[]) >>
-  gvs[] >>
-  drule exprSimBopBytestringTheory.comparison_hash_literal >>
-  disch_then (qspec_then `cx` (qx_choose_then `v`
-    (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
-  irule gas_outcome_full_mods_pure >>
-  reverse conj_tac >- simp[] >>
-  qexistsl_tac [`G`, `es`, `INL v`, `s`, `tn`] >>
-  simp[] >> gen_tac >> disch_tac >>
-  conj_tac >- (irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >> simp[]) >>
-  `ghost_inv_at (DF H) lo d cenv cx es G tn s` by metis_tac[] >>
-  qpat_x_assum `(?bs. v = BytesV bs /\ _) \/ _` strip_assume_tac >>
-  gvs[byteTheory.word_of_bytes_be_def, eval_operand_def, wb_frame_gas_obs,
-      ptrDisciplineTheory.op_taint_def, wb_frame_refl,
-      ghost_kept_at_def, ghost_inv_at_def] >>
-  first_assum ACCEPT_TAC
+  selected_hash_exit_tac (rpt conj_tac >> first_assum ACCEPT_TAC)
+QED
+
+Theorem bop_bytestring_selected_hash_full_exit_kept:
+  (case bytestring_literal_hash e of
+     NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv (expr_type e) e sa))
+       (SND (lower_value compile_expr cenv (expr_type e) e sa))
+   | SOME digest => (Lit digest,sa)) = (h,sz) /\
+  is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ fn_has_code sa sz func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  (!x n. cenv.ce_return_buf = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x) /\
+  (!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x) /\
+  alloca_history func s /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
+  (!m cb. bytestring_literal_hash e = NONE /\
+    lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
+    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+      (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
+      (\H res ee HG un t. ?v. res = INL v /\
+        expr_post H ctx func cenv cx e es sa cb s ee v m t /\
+        expr_store_bound cx (expr_type e) v m t /\
+        t.vs_current_bb = cb.cs_current_bb /\
+        t.vs_inst_idx = LENGTH cb.cs_current_insts /\
+        alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+        ghost_inv_at (DF H) lo d cenv cx ee HG un t /\
+        ptr_val_ok cx (post_value_type cenv e) v m HG un t /\
+        (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e m HG t) /\
+        ghost_kept_at lo cenv es sa G tn s HG un /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t un)
+      R) ==>
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
+    (\H res ee HG un t. ?v contents. res = INL v /\
+      (v = BytesV contents \/
+       ?str. v = StringV str /\ contents = MAP (n2w o ORD) str) /\
+      eval_operand h t = SOME (word_of_bytes_be (Keccak_256_w64 contents)) /\
+      op_prov HG h = NONE /\ op_taint un h = {} /\
+      (!z. h = Var z ==> not_fresh_at sz z) /\ (!l. h <> Label l) /\
+      stmt_state_rel H ctx func cenv cx ee t /\
+      ghost_inv_at (DF H) lo d cenv cx ee HG un t /\ ~t.vs_halted /\
+      t.vs_current_bb = sz.cs_current_bb /\ t.vs_inst_idx = LENGTH sz.cs_current_insts /\
+      alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+      wb_frame cenv es ee sa s t /\ ghost_kept_at lo cenv es sa G tn s HG un /\
+      (~expr_has_effect e ==> pure_frame cenv func es sa s t) /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t un)
+    R
+Proof
+  selected_hash_exit_tac (
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t tn1` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
+        (\H res ee HG un t. J H res ee HG un t /\ _) H res ee G1 tn1 t`
+       (qspec_then `H` (drule_then (mp_tac o CONJUNCT1 o BETA_RULE))) >>
+     simp[Abbr `J`]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn u un'` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t tn1` mp_tac >>
+     qpat_assum `u.vs_memory = t.vs_memory` (fn me =>
+       qpat_assum `un'.t_mem = tn1.t_mem` (fn te =>
+         simp_tac (srw_ss()) [ctor_immutable_kept_def, me, te]))) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC)
 QED
 
 Theorem bop_bytestring_selected_hash_full:
