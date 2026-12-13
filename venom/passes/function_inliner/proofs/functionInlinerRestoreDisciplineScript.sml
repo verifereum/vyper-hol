@@ -2643,3 +2643,132 @@ Proof
   `tclosing = closing /\ tr = r` by metis_tac[inl_restore_same_position] >>
   metis_tac[]
 QED
+
+Definition inl_restore_unwritten_interval_def:
+  inl_restore_unwritten_interval bb v lo hi <=>
+    lo <= hi /\ hi <= LENGTH bb.bb_instructions /\
+    !k. lo <= k /\ k < hi ==> ~MEM v (EL k bb.bb_instructions).inst_outputs
+End
+
+Definition inl_restore_unwritten_jump_def:
+  inl_restore_unwritten_jump fn v (lbl,k) next <=>
+    ?bb dst. lookup_block lbl fn.fn_blocks = SOME bb /\
+      k < LENGTH bb.bb_instructions /\
+      inl_restore_unwritten_interval bb v k (LENGTH bb.bb_instructions) /\
+      MEM dst (extend_window_targets (LAST bb.bb_instructions)) /\
+      next = (dst,0)
+End
+
+Theorem inl_restore_interval_append[local]:
+  inl_restore_unwritten_interval bb v lo hi /\
+  inl_restore_unwritten_interval bb v hi end_index ==>
+  inl_restore_unwritten_interval bb v lo end_index
+Proof
+  fs[inl_restore_unwritten_interval_def] >> rpt strip_tac >>
+  Cases_on `k < hi` >> fs[NOT_LESS] >> res_tac
+QED
+
+Theorem inl_restore_interval_step[local]:
+  k < LENGTH bb.bb_instructions /\ ~MEM v (EL k bb.bb_instructions).inst_outputs ==>
+  inl_restore_unwritten_interval bb v k (SUC k)
+Proof
+  simp[inl_restore_unwritten_interval_def] >> rpt strip_tac >>
+  rename1 `idx < SUC k` >>
+  `idx = k` by decide_tac >> gvs[]
+QED
+
+Theorem inl_restore_unwritten_path_to_jumps:
+  EVERY bb_well_formed fn.fn_blocks /\
+  RTC (inl_restore_unwritten_edge fn v) start target ==>
+  case target of (lbl,k) =>
+    ?lo. RTC (inl_restore_unwritten_jump fn v) start (lbl,lo) /\
+      (lo = k \/ ?bb. lookup_block lbl fn.fn_blocks = SOME bb /\
+        inl_restore_unwritten_interval bb v lo k)
+Proof
+  strip_tac >>
+  pop_assum mp_tac >> qid_spec_tac `target` >> qid_spec_tac `start` >>
+  ho_match_mp_tac RTC_INDUCT_RIGHT1 >>
+  rpt conj_tac
+  >- (PairCases >> simp[] >> metis_tac[RTC_REFL])
+  >- (rpt gen_tac >> PairCases_on `target` >> PairCases_on `target'` >>
+      simp[inl_restore_unwritten_edge_def, get_instruction_def, AllCaseEqs()] >>
+      disch_then (CONJUNCTS_THEN2
+        (Q.X_CHOOSE_THEN `lo` (CONJUNCTS_THEN2 assume_tac assume_tac))
+        strip_assume_tac) >>
+      rename1 `lookup_block prev_label fn.fn_blocks = SOME bb` >>
+      rename1 `prev_index < LENGTH bb.bb_instructions` >>
+      `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+      `bb_well_formed bb` by fs[EVERY_MEM] >>
+      `inl_restore_unwritten_interval bb v lo prev_index` by
+        (fs[inl_restore_unwritten_interval_def] >> metis_tac[LESS_EQ_REFL, LESS_IMP_LESS_OR_EQ]) >>
+      `inl_restore_unwritten_interval bb v lo (SUC prev_index)` by
+        metis_tac[inl_restore_interval_step, inl_restore_interval_append] >>
+      Cases_on `is_terminator (EL prev_index bb.bb_instructions).inst_opcode` >> gvs[]
+      >- (`prev_index = PRE (LENGTH bb.bb_instructions) /\ SUC prev_index = LENGTH bb.bb_instructions` by
+            (fs[bb_well_formed_def] >> rpt strip_tac >> res_tac >> decide_tac) >>
+          `EL prev_index bb.bb_instructions = LAST bb.bb_instructions` by
+            (fs[bb_well_formed_def] >> metis_tac[LAST_EL]) >>
+          qexists_tac `0` >> simp[] >>
+          `inl_restore_unwritten_jump fn v (prev_label,lo) (target'0,0)` by
+            (`lo < LENGTH bb.bb_instructions` by
+                (fs[inl_restore_unwritten_interval_def] >> decide_tac) >>
+             fs[inl_restore_unwritten_jump_def]) >>
+          metis_tac[RTC_RULES_RIGHT1]) >>
+      metis_tac[])
+QED
+
+Theorem inl_restore_unwritten_interval_path:
+  lookup_block lbl fn.fn_blocks = SOME bb /\ bb_well_formed bb /\
+  hi < LENGTH bb.bb_instructions /\ inl_restore_unwritten_interval bb v lo hi ==>
+  RTC (inl_restore_unwritten_edge fn v) (lbl,lo) (lbl,hi)
+Proof
+  qid_spec_tac `hi` >> Induct >>
+  simp[inl_restore_unwritten_interval_def] >>
+  rpt strip_tac >>
+  Cases_on `lo = SUC hi` >> simp[] >>
+  `lo <= hi /\ hi < LENGTH bb.bb_instructions` by decide_tac >>
+  `RTC (inl_restore_unwritten_edge fn v) (lbl,lo) (lbl,hi)` by
+    (first_x_assum irule >> simp[inl_restore_unwritten_interval_def] >>
+     rpt strip_tac >> res_tac) >>
+  `~is_terminator (EL hi bb.bb_instructions).inst_opcode` by
+    (fs[bb_well_formed_def] >> rpt strip_tac >> res_tac >> decide_tac) >>
+  `inl_restore_unwritten_edge fn v (lbl,hi) (lbl,SUC hi)` by
+    (simp[inl_restore_unwritten_edge_def, get_instruction_def] >> res_tac) >>
+  metis_tac[RTC_RULES_RIGHT1]
+QED
+
+Theorem inl_restore_unwritten_jump_path:
+  EVERY bb_well_formed fn.fn_blocks /\
+  inl_restore_unwritten_jump fn v from_pos to_pos ==>
+  RTC (inl_restore_unwritten_edge fn v) from_pos to_pos
+Proof
+  PairCases_on `from_pos` >> PairCases_on `to_pos` >>
+  simp[inl_restore_unwritten_jump_def] >> rpt strip_tac >> gvs[] >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `bb_well_formed bb` by fs[EVERY_MEM] >>
+  qabbrev_tac `hi = PRE (LENGTH bb.bb_instructions)` >>
+  `from_pos1 <= hi /\ hi < LENGTH bb.bb_instructions` by
+    (fs[Abbr `hi`] >> decide_tac) >>
+  `inl_restore_unwritten_interval bb v from_pos1 hi` by
+    (fs[inl_restore_unwritten_interval_def] >> metis_tac[LESS_TRANS]) >>
+  `RTC (inl_restore_unwritten_edge fn v) (from_pos0,from_pos1) (from_pos0,hi)` by
+    metis_tac[inl_restore_unwritten_interval_path] >>
+  `EL hi bb.bb_instructions = LAST bb.bb_instructions` by
+    fs[Abbr `hi`, bb_well_formed_def, LAST_EL] >>
+  `~MEM v (EL hi bb.bb_instructions).inst_outputs` by
+    fs[inl_restore_unwritten_interval_def] >>
+  `inl_restore_unwritten_edge fn v (from_pos0,hi) (to_pos0,0)` by
+    fs[inl_restore_unwritten_edge_def, get_instruction_def, bb_well_formed_def] >>
+  metis_tac[RTC_RULES_RIGHT1]
+QED
+
+Theorem inl_restore_unwritten_jumps_path:
+  EVERY bb_well_formed fn.fn_blocks /\
+  RTC (inl_restore_unwritten_jump fn v) u w ==>
+  RTC (inl_restore_unwritten_edge fn v) u w
+Proof
+  strip_tac >> pop_assum mp_tac >>
+  qid_spec_tac `w` >> qid_spec_tac `u` >>
+  ho_match_mp_tac RTC_INDUCT >>
+  metis_tac[inl_restore_unwritten_jump_path, RTC_TRANSITIVE, transitive_def, RTC_REFL]
+QED
