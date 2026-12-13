@@ -441,7 +441,10 @@ Resume selected_stack_return_frag_mods[reached]:
   simp[raise_def, exit_result_def, halt_exit_def, stmt_exit_ptr_def, expr_exit_def] >>
   gen_tac >> disch_tac >>
   reverse conj_tac
-  >- (disch_tac >> qpat_assum `fin = _` (once_rewrite_tac o single) >>
+  >- (conj_tac
+      >- (qpat_assum `fin = _` (once_rewrite_tac o single) >>
+          simp[ctor_immutable_kept_def]) >>
+      disch_tac >> qpat_assum `fin = _` (once_rewrite_tac o single) >>
       `allocas_below_fmp (return_unlock_state ce t with
         <|vs_vars := fin.vs_vars; vs_inst_idx := fin.vs_inst_idx|>) =
        allocas_below_fmp (return_unlock_state ce t)` by

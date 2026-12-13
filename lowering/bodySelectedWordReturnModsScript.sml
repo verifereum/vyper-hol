@@ -80,6 +80,7 @@ Theorem word_return_reached_suffix[local]:
             (!i. i < lo /\ i IN (SND gt).t_mem ==>
               imm_section_dead_mods cenv (mem_bytes_at 0 lo u.vs_memory) i))
         (ee with gas_obs := tail) res gt r) /\
+      (!ir u. r = IntRet ir u ==> ctor_immutable_kept lo [] cenv cx t tn1 u (SND gt)) /\
       halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==>
        !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
@@ -108,7 +109,9 @@ Proof
     `IntRet <|iret_values := [typed_val_to_w256 tv v]; iret_adopt_fmp := NONE|>
       (return_unlock_state cenv t)`, `INR (ReturnException v)`, `tf`] >>
   simp[raise_def, exit_result_def, halt_exit_def] >>
-  rpt strip_tac >>
+  rpt strip_tac
+  >~ [`ctor_immutable_kept _ _ _ _ _ _ _ _`]
+  >- simp[ctor_immutable_kept_def] >>
   simp[stmt_exit_ptr_def] >> disj2_tac >>
   conj_tac
   >- (irule intret_q_intro >> simp[result_rel_def] >>
