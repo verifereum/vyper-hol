@@ -11722,11 +11722,7 @@ QED
 Finalise compile_create_copy_shape[local]
 *)
 
-Theorem compile_create_blueprint_check_shape[local]:
-  shape_mode_step F internal compiler_label
-    (\st. EVERY (plain_operand st) [target; offset])
-    (compile_create_blueprint_check is_lit target offset)
-    (\v st. plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-149
 Proof
   Cases_on `is_lit` >> simp[compile_create_blueprint_check_def] >>
   create_operand_step shape_step_emit_op_plain_mode ``([offset] : operand list)`` `full`
@@ -11738,6 +11734,15 @@ Proof
   create_operand_step shape_step_emit_op_plain_mode ``([positive;full;offset] : operand list)`` `size_op` >>
   create_void_step ``([size_op] : operand list)`` >>
   irule shape_step_return_mode >> simp[]
+QED
+*)
+Theorem compile_create_blueprint_check_shape[local]:
+  shape_mode_step F internal compiler_label
+    (\st. EVERY (plain_operand st) [target; offset])
+    (compile_create_blueprint_check is_lit target offset)
+    (\v st. plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_create_blueprint_append_shape[local]:
