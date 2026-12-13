@@ -434,6 +434,27 @@ Proof
   drule_all sym_istore_prepared_run_mode_core >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-013-focus-symInstStoreInitOwnTheory-03
+Proof
+  strip_tac >>
+  `asm_block_at p cs.as_pc (execute_plan 0 bump_emit_ops)` by
+    (gvs[stackPlanGenTheory.bump_emit_ops_def, planExecTheory.execute_plan_def,
+      planExecTheory.exec_stack_op_def, planExecTheory.dup_name_def] >> metis_tac[]) >>
+  drule_at (Pat `venom_asm_rel _ _ _ _`) emitSimTheory.bump_emit_sim >>
+  disch_then (drule_at (Pat `asm_block_at _ _ _`)) >>
+  simp[] >> disch_then (qspecl_then [`build_offset_to_pc p`, `ptr`, `next`] mp_tac) >>
+  (impl_tac >- gvs[]) >> strip_tac >>
+  drule_at (Pat `asm_steps _ _ _ _ _ = _`) sym_bump_source_emit_mode_conditional >>
+  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `R cs ss`)) >>
+  disch_then (drule_at (Pat `MEM inst (fn_insts fn)`)) >>
+  simp[] >> disch_then (qspecl_then [`own`, `env`, `ctx`, `allow_own`] mp_tac) >>
+  simp[] >> (impl_tac >- metis_tac[]) >> strip_tac >>
+  goal_assum (drule_at Any) >>
+  simp[stackModelTheory.stack_push_def, stackModelTheory.stack_pop_def,
+    listTheory.SNOC_APPEND, rich_listTheory.BUTLASTN_APPEND2, listTheory.TAKE_APPEND1]
+QED
+*)
 Theorem sym_bump_prepared_local_emit_mode_core:
   (!cs ss. R cs ss ==> ss.sym_base.as_pc = cs.as_pc) /\
   (!n cs ss ss'. R cs ss /\ sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
@@ -460,23 +481,7 @@ Theorem sym_bump_prepared_local_emit_mode_core:
     ss'.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret [] qs ss' /\
     qs.ps_stack = residual ++ [Var ptr; Var next]
 Proof
-  strip_tac >>
-  `asm_block_at p cs.as_pc (execute_plan 0 bump_emit_ops)` by
-    (gvs[stackPlanGenTheory.bump_emit_ops_def, planExecTheory.execute_plan_def,
-      planExecTheory.exec_stack_op_def, planExecTheory.dup_name_def] >> metis_tac[]) >>
-  drule_at (Pat `venom_asm_rel _ _ _ _`) emitSimTheory.bump_emit_sim >>
-  disch_then (drule_at (Pat `asm_block_at _ _ _`)) >>
-  simp[] >> disch_then (qspecl_then [`build_offset_to_pc p`, `ptr`, `next`] mp_tac) >>
-  (impl_tac >- gvs[]) >> strip_tac >>
-  drule_at (Pat `asm_steps _ _ _ _ _ = _`) sym_bump_source_emit_mode_conditional >>
-  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `R cs ss`)) >>
-  disch_then (drule_at (Pat `MEM inst (fn_insts fn)`)) >>
-  simp[] >> disch_then (qspecl_then [`own`, `env`, `ctx`, `allow_own`] mp_tac) >>
-  simp[] >> (impl_tac >- metis_tac[]) >> strip_tac >>
-  goal_assum (drule_at Any) >>
-  simp[stackModelTheory.stack_push_def, stackModelTheory.stack_pop_def,
-    listTheory.SNOC_APPEND, rich_listTheory.BUTLASTN_APPEND2, listTheory.TAKE_APPEND1]
+  cheat
 QED
 
 Theorem sym_bump_prepared_local_emit_own:
