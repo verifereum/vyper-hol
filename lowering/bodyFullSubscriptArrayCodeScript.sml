@@ -490,7 +490,8 @@ Resume subscript_array_framed_code_full[selection]:
      rpt strip_tac >> gvs[vyperTypingTheory.value_has_type_def, is_word_type_def]) >>
   `ann = et` by
     (drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   gvs[] >>
   `ghost_kept cenv mid sm G1 tn1 s Gi tni` by
     (qpat_x_assum `ghost_kept_at lo cenv mid sm G1 tn1 s Gi tni` mp_tac >>

@@ -82,44 +82,6 @@ Proof
             origin_fold_value_tree_sound]
 QED
 
-(* Agreement is relative to one evaluation context and state. Establishment
-   targets every post-deployment state of a loaded, frontend-translated module. *)
-Definition origin_table_agrees_def:
-  origin_table_agrees origins cx st <=>
-    !key e source.
-      ALOOKUP origins key = SOME (e,source : json_expr) /\ pin_literal_tree e ==>
-      (do r <- eval_expr cx (TopLevelName (expr_type e) key);
-          read_result cx r od) st =
-      (do r <- eval_expr cx e; read_result cx r od) st
-End
-
-Theorem origin_fold_value_literal_tree[local]:
-  (!e. pin_literal_tree e ==> origin_fold_value e = e) /\
-  (!es. pin_literal_trees es ==> origin_fold_values es = es)
-Proof
-  ho_match_mp_tac pin_literal_tree_ind >>
-  simp[pin_literal_tree_def, origin_fold_value_def, origin_fold_builtin_def,
-       pin_fold_builtin_def, pin_foldable_builtin_def]
-QED
-
-Theorem origin_lookup_retype_eval_eq:
-  origin_table_agrees (expr_origins ctx) cx st /\
-  expr_origin_key ctx source = SOME key /\
-  lookup_origin_pair ctx source = SOME (e,origin) /\
-  pin_literal_tree (origin_retype ty e) /\ arg_type_fits (expr_type e) ty ==>
-  (do r <- eval_expr cx (origin_retype ty e); read_result cx r od) st =
-  (do r <- eval_expr cx (TopLevelName (expr_type e) key);
-      read_result cx r od) st
-Proof
-  strip_tac >>
-  gvs[lookup_origin_pair_def, lookup_origin_entry_def,
-      optionTheory.OPTION_BIND_def, AllCaseEqs()] >>
-  `origin_fold_value e = e` by metis_tac[cj 1 origin_fold_value_literal_tree] >>
-  `eval_expr cx (origin_retype ty e) st = eval_expr cx e st` by
-    metis_tac[origin_fold_retype_eval_eq] >>
-  gvs[origin_table_agrees_def, bind_def]
-QED
-
 Theorem fold_pin_constant_eval_eq:
   eval_expr cx (fold_pin_constant e) st = eval_expr cx e st
 Proof

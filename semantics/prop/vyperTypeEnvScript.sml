@@ -132,7 +132,7 @@ Theorem type_place_target_SubscriptTarget:
   type_place_target env (SubscriptTarget tgt e) = SOME vt <=>
   well_typed_expr env e /\
   ?vt'. type_place_target env tgt = SOME vt' /\
-        subscript_vtype vt' (expr_type e) = SOME vt
+        subscript_vtype vt' e = SOME vt
 Proof
   CONV_TAC(LAND_CONV(ONCE_REWRITE_CONV[well_typed_expr_def])) >>
   simp[AllCaseEqs(), PULL_EXISTS] >>

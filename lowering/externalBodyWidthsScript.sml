@@ -2,6 +2,7 @@
    body simulation so that internal-call theories can use them. *)
 Theory externalBodyWidths
 Ancestors
+  vyperTypeEvalProofs[qualified]
   externalBodySupport memoryLocalRhsProps stmtSimProps stmtSimDefs
   exprSimDefs exprSimHypsDefs exprSimHyps loweringPosts list pair finite_map
   alist arithmetic combin integer option pred_set rich_list bodySim
@@ -63,15 +64,7 @@ Theorem subscript_vtype_well_formed:
   well_formed_vtype tenv vt /\ subscript_vtype vt idx = SOME vt' ==>
   well_formed_vtype tenv vt'
 Proof
-  Cases_on `vt`
-  >- (rename1 `Type ty` >> Cases_on `ty` >>
-      simp[subscript_vtype_def, well_formed_vtype_def] >>
-      rpt strip_tac >> gvs[AllCaseEqs()] >>
-      gvs[well_formed_vtype_def, well_formed_type_def,
-          vyperValueTheory.evaluate_type_def] >>
-      Cases_on `evaluate_type tenv t` >> gvs[]) >>
-  simp[subscript_vtype_def, well_formed_vtype_def] >>
-  rpt strip_tac >> gvs[AllCaseEqs()]
+  MATCH_ACCEPT_TAC vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt
 QED
 
 Theorem vtype_annotation_byte_bits:

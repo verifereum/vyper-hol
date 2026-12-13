@@ -128,7 +128,8 @@ Resume subscript_unframed_array_vv_full[immutable]:
   drule_then assume_tac expr_body_pre_mods_well_typed >>
   `v8 = et` by
     (drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   qpat_x_assum `v8 = et` SUBST_ALL_TAC >>
   `valid_horizon cx st0 (storage_trace_horizon fin.storage_trace) fin.storage_trace` by
     fs[storage_trace_domain_def] >>
@@ -234,7 +235,8 @@ Resume subscript_unframed_array_vv_full[value_view]:
   qpat_x_assum `loc = LocMemory` SUBST_ALL_TAC >>
   `v8 = et` by
     (drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   qpat_x_assum `v8 = et` SUBST_ALL_TAC >>
   qpat_x_assum `key = IntV i` SUBST_ALL_TAC >>
   `is_word_type (expr_type e2)` by
@@ -484,7 +486,8 @@ Resume subscript_unframed_array_vv_full[copied_select]:
   drule_then assume_tac expr_body_pre_mods_well_typed >>
   `v8 = et` by
     (drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   qpat_x_assum `v8 = et` SUBST_ALL_TAC >>
   drule_all_then strip_assume_tac unframed_array_marked_index_typed >>
   `!H. valid_horizon cx st0 H fin.storage_trace ==>

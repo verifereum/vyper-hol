@@ -406,7 +406,7 @@ Resume compile_subscript_array_framed_base_case[base_suffix]:
   `is_word_type (expr_type idx)` by
     (qpat_x_assum `expr_body_pre _ _ _ (Subscript _ _ _) _` mp_tac >>
      simp[expr_body_pre_def, Once well_typed_expr_def] >>
-     strip_tac >> gvs[subscript_type_ok_def]
+     strip_tac >> gvs[subscript_type_ok_def, subscript_vtype_def]
      >>~- ([`is_int_type (expr_type idx)`], Cases_on `expr_type idx` >> gvs[vyperTypeSystemTheory.is_int_type_def] >>
          rename1 `is_int_type (BaseT bt)` >> Cases_on `bt` >>
          gvs[vyperTypeSystemTheory.is_int_type_def, compileEnvTheory.is_word_type_def]) >>
@@ -1468,7 +1468,8 @@ Resume compile_subscript_array_copied_base_case[copied_index_suffix]:
        (qpat_x_assum `expr_body_pre _ _ _ (Subscript _ _ _) _` mp_tac >>
         simp[exprSimHypsDefsTheory.expr_body_pre_def,
              Once vyperTypeSystemTheory.well_typed_expr_def] >>
-        strip_tac >> gvs[vyperTypeSystemTheory.subscript_type_ok_def] >>
+        strip_tac >> gvs[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def] >>
         drule vyperTypeSystemTheory.type_place_expr_vtype_annotation >>
         strip_tac >> Cases_on `vt` >>
         gvs[vyperTypeSystemTheory.vtype_annotation_ok_def] >>
