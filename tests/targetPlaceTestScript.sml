@@ -144,6 +144,75 @@ Proof
        FUPDATE_LIST_THM, FLOOKUP_UPDATE, comp_bind_assoc, target_bind_return]
 QED
 
+Theorem target_string_literal_key:
+  compile_get_target_ptr compile_expr
+    ((target_test_env ce (Type t)) with
+      ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
+    (SubscriptTarget (TopLevelNameTarget (NONE,"m"))
+      (Literal (BaseT (StringT 10)) (StringL "a"))) =
+  (do p <- compile_mapping_subscript (Lit 7w)
+        (Lit (word_of_bytes_be (Keccak_256_w64 [97w])));
+      return (p, SOME LocTransient, SOME (ValPT t))
+   od)
+Proof
+  `MAP (n2w o ORD) "a" = [97w:word8]` by EVAL_TAC >>
+  simp[target_bytestring_key_hash, bytestring_literal_hash_def,
+       comp_bind_assoc, target_bind_return]
+QED
+
+Theorem target_named_bytes_literal_key:
+  compile_get_target_ptr compile_expr
+    ((target_test_env ce (Type t)) with
+      ce_hashmap_info := (\n. SOME (T, BaseT (BytesT (Dynamic 10)), Type t)))
+    (SubscriptTarget (TopLevelNameTarget (NONE,"m"))
+      (Builtin (BaseT (BytesT (Dynamic 10))) NamedConst
+        [Literal (BaseT (BytesT (Dynamic 10))) (BytesL [49w; 255w])])) =
+  (do p <- compile_mapping_subscript (Lit 7w)
+        (Lit (word_of_bytes_be (Keccak_256_w64 [49w; 255w])));
+      return (p, SOME LocTransient, SOME (ValPT t))
+   od)
+Proof
+  rewrite_tac[compile_get_target_ptr_def, compile_target_reference_def] >>
+  simp[target_test_env_def, nsid_to_string_def, value_type_place_def,
+       lower_mapping_key_def, is_bytestring_type_def, bytestring_literal_hash_def,
+       LET_THM, FUPDATE_LIST_THM, FLOOKUP_UPDATE, comp_bind_assoc, target_bind_return]
+QED
+
+Theorem target_string_variable_key:
+  compile_get_target_ptr compile_expr
+    ((target_test_env ce (Type t)) with
+      ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
+    (SubscriptTarget (TopLevelNameTarget (NONE,"m"))
+      (Name (BaseT (StringT 10)) "key")) =
+  (do ptr <- lower_value compile_expr
+        ((target_test_env ce (Type t)) with
+          ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
+        (BaseT (StringT 10)) (Name (BaseT (StringT 10)) "key");
+      h <- compile_bytestring_hash ptr;
+      p <- compile_mapping_subscript (Lit 7w) h;
+      return (p, SOME LocTransient, SOME (ValPT t))
+   od)
+Proof
+  simp[target_bytestring_key_hash, bytestring_literal_hash_def,
+       expr_type_def, comp_bind_assoc]
+QED
+
+Theorem target_word_variable_key:
+  compile_get_target_ptr compile_expr (target_test_env ce (Type t))
+    (SubscriptTarget (TopLevelNameTarget (NONE,"m"))
+      (Name (BaseT (UintT 256)) "key")) =
+  (do k <- lower_value compile_expr (target_test_env ce (Type t))
+        (BaseT (UintT 256)) (Name (BaseT (UintT 256)) "key");
+      p <- compile_mapping_subscript (Lit 7w) k;
+      return (p, SOME LocTransient, SOME (ValPT t))
+   od)
+Proof
+  rewrite_tac[compile_get_target_ptr_def, compile_target_reference_def] >>
+  simp[target_test_env_def, nsid_to_string_def, value_type_place_def,
+       lower_mapping_key_def, is_bytestring_type_def, expr_type_def,
+       LET_THM, FUPDATE_LIST_THM, FLOOKUP_UPDATE, comp_bind_assoc, target_bind_return]
+QED
+
 Theorem target_literal_key[local]:
   lower_value compile_expr ce (expr_type (Literal (BaseT (UintT 256)) (IntL n)))
     (Literal (BaseT (UintT 256)) (IntL n)) = comp_return (Lit (i2w n))
