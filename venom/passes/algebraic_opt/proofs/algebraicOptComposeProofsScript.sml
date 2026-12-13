@@ -3,7 +3,7 @@ Ancestors
   algebraicOptSequenceLocalProofs algebraicOptRelationProofs
   venomExecSemantics venomState list algebraicOptDefs instIdxIndep
   algebraicOptCmpChunkProofs venomInst algebraicOptLocalProofs
-  algebraicOptShapeProofs algebraicOptCmpBlockProofs
+  algebraicOptShapeProofs algebraicOptCmpBlockProofs passSharedDefs passTransformProofs
 
 Theorem ao_scalar_exact_input_transport:
   !inst s t r.
@@ -38,6 +38,15 @@ Proof
        wordsTheory.WORD_XOR_COMM, EQ_SYM_EQ]
 QED
 
+Theorem ao_post_flip_cmp_base:
+  step_inst_base (ao_post_flip_cmp_inst i) s = step_inst_base i s
+Proof
+  Cases_on `i.inst_operands` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t'` >> simp[ao_post_flip_cmp_inst_def] >>
+  IF_CASES_TAC >> simp[step_inst_base_comparator_swap]
+QED
+
 Theorem ao_pre_flip_base_ok:
   !i s t. step_inst_base i s = OK t ==>
     step_inst_base (ao_pre_flip_inst i) s = OK t
@@ -48,8 +57,9 @@ Proof
   Cases_on `rest` >> simp[ao_pre_flip_inst_def] >>
   rename1 `i.inst_operands = a::b::tail` >>
   Cases_on `tail` >> simp[ao_pre_flip_inst_def] >>
-  IF_CASES_TAC >> gvs[] >>
-  irule ao_commutative_swap_base >> metis_tac[]
+  IF_CASES_TAC
+  >- (irule ao_commutative_swap_base >> metis_tac[]) >>
+  IF_CASES_TAC >> simp[step_inst_base_comparator_swap]
 QED
 
 Theorem ao_post_flip_base_ok:
@@ -89,6 +99,35 @@ Proof
   Cases_on `step_inst fuel ctx h s` >>
   simp[ao_cmp_exec_chunk_def] >> strip_tac >>
   drule ao_post_flip_step_ok >> simp[]
+QED
+
+Theorem ao_post_flip_result_chunk_ok:
+  !xs fuel ctx s t. ao_cmp_exec_chunk fuel ctx xs s = OK t ==>
+    ao_cmp_exec_chunk fuel ctx (ao_post_flip_result xs) s = OK t
+Proof
+  ho_match_mp_tac ao_post_flip_result_ind >>
+  simp[ao_post_flip_result_def, ao_cmp_exec_chunk_single] >> conj_tac
+  >- (rpt gen_tac >> Cases_on `step_inst fuel ctx inst s` >> simp[] >>
+      strip_tac >> drule ao_post_flip_step_ok >> simp[]) >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  simp[Once ao_cmp_exec_chunk_def] >>
+  Cases_on `step_inst fuel ctx inst s` >> simp[] >> strip_tac >>
+  simp[Once ao_cmp_exec_chunk_def]
+QED
+
+Theorem ao_pre_flip_scalar_opcode:
+  MEM inst.inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT] ==>
+  MEM (ao_pre_flip_inst inst).inst_opcode
+    [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT]
+Proof
+  strip_tac >> Cases_on `is_comparator inst.inst_opcode`
+  >- (`is_comparator (ao_pre_flip_inst inst).inst_opcode` by
+        simp[ao_pre_flip_inst_shape] >>
+      gvs[is_comparator_def, MEM]) >>
+  fs[ao_pre_flip_inst_shape]
 QED
 
 Theorem ao_scalar_singleton_layout:
@@ -231,7 +270,8 @@ Proof
   `MEM p.inst_opcode
       [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
        Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT] /\
-   p.inst_outputs = [x]` by metis_tac[ao_pre_flip_inst_shape] >>
+   p.inst_outputs = [x]` by
+    gvs[ao_pre_flip_scalar_opcode, ao_pre_flip_inst_shape] >>
   drule_all ao_peephole_scalar_write_chunk >>
   disch_then (qspecl_then [`dfg`, `fuel`, `ctx`] strip_assume_tac) >>
   drule ao_post_flip_chunk_ok >> strip_tac >>

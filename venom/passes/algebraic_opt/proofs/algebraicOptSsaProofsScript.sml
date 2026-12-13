@@ -3,7 +3,7 @@ Ancestors
   algebraicOptDefs venomWf venomFnScheduleRunner venomInst
   algebraicOptSupplyProofs algebraicOptShapeProofs
   algebraicOptSsaMainProofs algebraicOptSsaCmpProofs
-  list pred_set
+  list pred_set venomFnInstsProofs
 
 Theorem ao_offset_blocks_projection[local]:
   !bbs.
@@ -16,6 +16,14 @@ Theorem ao_offset_blocks_projection[local]:
 Proof
   Induct >> simp[fn_insts_blocks_def, MAP_APPEND, MAP_MAP_o, combinTheory.o_DEF,
                  ao_handle_offset_inst_shape]
+QED
+
+Theorem ao_post_flip_cmp_ssa[local]:
+  ssa_form (ao_post_flip_cmp_function fn) <=> ssa_form fn
+Proof
+  simp[ssa_form_def, fn_insts_def, fn_insts_blocks_flat,
+       ao_post_flip_cmp_function_def, MAP_FLAT, MAP_MAP_o,
+       combinTheory.o_DEF, ao_post_flip_cmp_inst_shape]
 QED
 
 Theorem ao_preserves_ssa_form_proof:
@@ -35,7 +43,10 @@ Proof
   qmatch_goalsub_abbrev_tac `ao_transform_blocks_supply dfg ra targets s bbs` >>
   Cases_on `ao_transform_blocks_supply dfg ra targets s bbs` >>
   rename1 `ao_transform_blocks_supply dfg ra targets s bbs = (bs,s1)` >>
-  simp[] >> strip_tac >>
+  simp[] >>
+  qmatch_goalsub_abbrev_tac `ao_cmp_flip_function_supply dfg1 s1 mid` >>
+  Cases_on `ao_cmp_flip_function_supply dfg1 s1 mid` >>
+  simp[] >> strip_tac >> gvs[ao_post_flip_cmp_ssa] >>
   drule ao_transform_blocks_supply_frame >>
   disch_then (qspecl_then [`{}`,`{}`] mp_tac) >>
   impl_tac >-
@@ -46,5 +57,5 @@ Proof
      gvs[Abbr `bbs`, ao_offset_blocks_projection, EVERY_MAP,
          ssa_form_def, fn_insts_def]) >>
   strip_tac >> drule ao_cmp_flip_function_supply_ssa >>
-  simp[ssa_form_def, fn_insts_def]
+  simp[ssa_form_def, fn_insts_def, Abbr `mid`]
 QED
