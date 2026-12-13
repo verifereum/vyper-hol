@@ -1,12 +1,12 @@
 Theory createWindowMakeSsaTrial
 Ancestors
-  createWindowTrial makeSsaDefs irSupply venomInst venomState
+  createWindowTrial makeSsaDefs makeSsaRfAssign irSupply venomInst venomState
   venomExecSemantics venomEffects ptrDiscipline finite_map pred_set list
 
 (* The output set can retain dead versions.  Compare membership only
    at the names in use at this cursor. *)
 Theorem make_ssa_window_written_names:
-  (!v. v IN names ==> (v IN tv <=> before_name v IN tv')) /\
+  (!v:string. v IN names ==> (v IN tv <=> (before_name v:string) IN tv')) /\
   (!v. v IN names /\ v NOTIN outs ==>
        after_name v = before_name v /\ after_name v NOTIN outs') /\
   (!v. v IN names /\ v IN outs ==> after_name v IN outs') ==>
@@ -14,6 +14,19 @@ Theorem make_ssa_window_written_names:
     (v IN tv DIFF outs <=> after_name v IN tv' DIFF outs')
 Proof
   simp[] >> metis_tac[]
+QED
+
+Theorem make_ssa_rf_window_written_names:
+  rf_local_step V before_name after_name x x' /\ ALL_DISTINCT x.inst_outputs /\
+  (!v. MEM v V ==> (v IN tv <=> before_name v IN tv')) ==>
+  !v. MEM v V ==>
+    (v IN tv DIFF set x.inst_outputs <=> after_name v IN tv' DIFF set x'.inst_outputs)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`names` |-> `set V`, `outs` |-> `set x.inst_outputs`,
+                   `outs'` |-> `set x'.inst_outputs`] make_ssa_window_written_names) >>
+  fs[rf_local_step_def, MEM_MAP] >>
+  metis_tac[]
 QED
 
 Theorem make_ssa_window_step_independent:

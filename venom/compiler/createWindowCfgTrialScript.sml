@@ -75,22 +75,26 @@ Proof
        cfg_trial_diamond_term_def, mk_inst_def]
 QED
 
-Theorem cfg_window_enter_nonphi:
-  create_window cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
+Theorem cfg_window_enter_nonphi_with:
+  create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
   lookup_block w.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb w.vs_inst_idx = SOME x /\ sole_successor x l /\
+  get_instruction bb w.vs_inst_idx = SOME x /\ advance fn w.vs_current_bb x l /\
   lookup_block l fn.fn_blocks = SOME next /\
   next.bb_instructions = h::xs /\ h.inst_opcode <> PHI ==>
-  create_window cont fn PG s G0 tn0 tv tr tw G tn (jump_to l w)
+  create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn (jump_to l w)
 Proof
   strip_tac >>
-  mp_tac (Q.SPECL [`cont`, `fn`, `PG`, `s`, `G0`, `tn0`, `tv`, `tr`, `tw`,
+  mp_tac (Q.SPECL [`advance`, `cont`, `fn`, `PG`, `s`, `G0`, `tn0`, `tv`, `tr`, `tw`,
     `G`, `tn`, `w`, `bb`, `x`, `l`, `next`, `jump_to l w`, `{}:string set`, `tn`]
-    (List.nth (CONJUNCTS create_window_rules, 3))) >>
+    (List.nth (CONJUNCTS create_window_with_rules, 3))) >>
   simp[window_eval_phis_def, phi_prefix_length_def, phi_outputs_def, window_phi_skipped_def,
        entry_prov_def, entry_taint_vars_def, phis_prov_def, phis_taint_def, jump_to_def,
        DRESTRICT_UNIV]
 QED
+
+val cfg_window_enter_nonphi =
+  REWRITE_RULE [GSYM create_window_def]
+    (BETA_RULE (Q.INST [`advance` |-> `\f p x l. sole_successor x l`] cfg_window_enter_nonphi_with));
 
 Triviality cfg_trial_start:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -277,18 +281,25 @@ Proof
   metis_tac[simplify_cfg_trial_outputs, cfg_trial_phi_source_entry, cfg_trial_phi_target_skip]
 QED
 
-Triviality cfg_trial_diamond_stops:
-  !cont fn PG s G0 tn0 tv tr tw G tn w.
-    create_window cont fn PG s G0 tn0 tv tr tw G tn w ==>
+Triviality cfg_trial_diamond_stops_with:
+  !advance cont fn PG s G0 tn0 tv tr tw G tn w.
+    create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn w ==>
+    advance = (\f p x l. sole_successor x l) /\
     fn = cfg_trial_source cfg_trial_diamond_term [cfg_trial_hop] [] /\
     s.vs_current_bb = "entry" /\ s.vs_inst_idx = 0 ==>
     w.vs_current_bb = "entry" /\ w.vs_inst_idx = 1
 Proof
-  ho_match_mp_tac create_window_ind >>
+  ho_match_mp_tac create_window_with_ind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >>
   gvs (cfg_shape_simps @ [cfg_trial_sole_successors, cfg_trial_diamond_term_def,
                           mk_inst_def, is_terminator_def, sole_successor_def])
 QED
+
+val cfg_trial_diamond_stops =
+  SIMP_RULE (srw_ss()) []
+    (REWRITE_RULE [GSYM create_window_def]
+      (ISPEC ``\(f:ir_function) (p:string) x l. sole_successor x l``
+        cfg_trial_diamond_stops_with));
 
 Theorem cfg_trial_diamond_input_vacuous:
   s.vs_current_bb = "entry" /\ s.vs_inst_idx = 0 ==>
@@ -334,11 +345,27 @@ Definition window_successor_def:
       (x.inst_operands = [c; Label hop; Label l] \/
        x.inst_operands = [c; Label l; Label hop]) /\ hop <> l /\
       lookup_block hop fn.fn_blocks = SOME mid /\ mid.bb_instructions = [j] /\
-      j.inst_opcode = JMP /\ j.inst_operands = [Label l] /\
+      sole_successor j l /\
       lookup_block l fn.fn_blocks = SOME target /\
       EVERY (\i. resolve_phi prev i.inst_operands = resolve_phi hop i.inst_operands)
         (TAKE (phi_prefix_length target.bb_instructions) target.bb_instructions)
 End
+
+Theorem window_phi_agreement_from_bypass:
+  phi_values_agree prev hop xs /\
+  EVERY (\i. IS_SOME (resolve_phi prev i.inst_operands) /\
+             IS_SOME (resolve_phi hop i.inst_operands))
+    (TAKE (phi_prefix_length xs) xs) ==>
+  EVERY (\i. resolve_phi prev i.inst_operands = resolve_phi hop i.inst_operands)
+    (TAKE (phi_prefix_length xs) xs)
+Proof
+  Induct_on `xs` >- simp[phi_prefix_length_def] >>
+  gen_tac >> rename1 `_ (h::xs)` >>
+  Cases_on `h.inst_opcode = PHI` >> fs[phi_prefix_length_def, phi_values_agree_def] >>
+  Cases_on `resolve_phi prev h.inst_operands` >>
+  Cases_on `resolve_phi hop h.inst_operands` >> simp[] >>
+  metis_tac[]
+QED
 
 Theorem cfg_trial_diamond_successor:
   window_successor (cfg_trial_source cfg_trial_diamond_term [cfg_trial_hop] [])
@@ -349,5 +376,62 @@ Proof
     `LAST (cfg_trial_source cfg_trial_diamond_term [cfg_trial_hop] []).fn_blocks`,
     `HD cfg_trial_hop.bb_instructions`] >>
   simp (cfg_shape_simps @ [cfg_trial_diamond_term_def, cfg_trial_hop_def,
-                           cfg_trial_tail_def, mk_inst_def, phi_prefix_length_def])
+                           cfg_trial_tail_def, mk_inst_def, phi_prefix_length_def,
+                           sole_successor_def])
+QED
+
+Theorem cfg_trial_diamond_window:
+  s.vs_current_bb = "entry" /\ s.vs_inst_idx = 0 ==>
+  create_window_with window_successor (\g t f w. T)
+    (cfg_trial_source cfg_trial_diamond_term [cfg_trial_hop] []) PG s G0 tn0
+    {"r"} (read_effects CREATE) (window_write_effects CREATE)
+    (DRESTRICT G0 (COMPL {"r"})) (tn0 with t_var := DRESTRICT tn0.t_var (COMPL {"r"}))
+    (jump_to "join" s)
+Proof
+  strip_tac >>
+  qabbrev_tac `src = cfg_trial_source cfg_trial_diamond_term [cfg_trial_hop] []` >>
+  qabbrev_tac `w = s with vs_inst_idx := 1` >>
+  qabbrev_tac `g = DRESTRICT G0 (COMPL {"r"})` >>
+  qabbrev_tac `t = tn0 with t_var := DRESTRICT tn0.t_var (COMPL {"r"})` >>
+  `create_window_with window_successor (\g t f w. T) src PG s G0 tn0 {"r"}
+    (read_effects CREATE) (window_write_effects CREATE) g t w` by
+    (mp_tac (Q.SPECL [`window_successor`, `\g t f w. T`, `src`, `PG`, `s`,
+       `G0`, `tn0`, `HD src.fn_blocks`, `cfg_trial_create`]
+       (List.nth (CONJUNCTS create_window_with_rules, 0))) >>
+     simp (cfg_shape_simps @ [Abbr `src`, Abbr `w`, Abbr `g`, Abbr `t`,
+                              cfg_trial_create_def, mk_inst_def])) >>
+  mp_tac (Q.INST [`advance` |-> `window_successor`, `cont` |-> `\g t f w. T`,
+    `fn` |-> `src`, `tv` |-> `{"r"}`, `tr` |-> `read_effects CREATE`,
+    `tw` |-> `window_write_effects CREATE`, `G` |-> `g`, `tn` |-> `t`,
+    `bb` |-> `HD src.fn_blocks`, `next` |-> `LAST src.fn_blocks`,
+    `x` |-> `cfg_trial_diamond_term`, `l` |-> `"join"`,
+    `h` |-> `HD cfg_trial_tail`, `xs` |-> `TL cfg_trial_tail`]
+    cfg_window_enter_nonphi_with) >>
+  assume_tac cfg_trial_diamond_successor >>
+  fs (cfg_shape_simps @ [Abbr `src`, Abbr `w`, Abbr `g`, Abbr `t`, jump_to_def,
+                           cfg_trial_hop_def, cfg_trial_tail_def, mk_inst_def])
+QED
+
+Definition cfg_trial_second_hop_def:
+  cfg_trial_second_hop =
+    <| bb_label := "next"; bb_instructions := [mk_inst 7 JMP [Label "join"] []] |>
+End
+
+Definition cfg_trial_two_hops_def:
+  cfg_trial_two_hops =
+    cfg_trial_source cfg_trial_diamond_term
+      [cfg_trial_hop with bb_instructions := [mk_inst 3 JMP [Label "next"] []];
+       cfg_trial_second_hop] []
+End
+
+Theorem cfg_trial_one_hop_rule_does_not_compose:
+  simplify_cfg_fn cfg_trial_two_hops = cfg_trial_merged [] /\
+  ~(?l. window_successor cfg_trial_two_hops "entry" cfg_trial_diamond_term l)
+Proof
+  conj_tac >- EVAL_TAC >>
+  strip_tac >>
+  gvs[window_successor_def, cfg_trial_diamond_term_def, mk_inst_def, sole_successor_def] >>
+  gvs (cfg_shape_simps @ [cfg_trial_two_hops_def, cfg_trial_diamond_term_def,
+    cfg_trial_hop_def, cfg_trial_second_hop_def, mk_inst_def, sole_successor_def,
+    cfg_trial_tail_def, phi_prefix_length_def])
 QED
