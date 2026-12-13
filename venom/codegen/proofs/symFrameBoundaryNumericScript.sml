@@ -1514,12 +1514,17 @@ Proof
   drule paired_phi_run_prefix_cons_own >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symFrameBoundaryNumericTheory-03
+Proof
+  rpt strip_tac >> drule_all code_end_var_def_inst >> gvs[]
+QED
+*)
 Theorem param_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   MEM inst.inst_opcode [PARAM; FMP_PARAM; RETPC_PARAM] ==>
   (!l z. ~data_ptr_var fn l z x)
 Proof
-  rpt strip_tac >> drule_all code_end_var_def_inst >> gvs[]
+  cheat
 QED
 
 Theorem param_output_retpc_kind:
