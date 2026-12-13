@@ -47,6 +47,19 @@ Proof
   fs[EVERY_MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]
 QED
 
+Theorem inl_decode_no_stop_through_effect:
+  DROP start bb.bb_instructions = xs ++ effect::ys /\
+  s.vs_inst_idx = skipped + start /\ skipped <= LENGTH xs /\
+  EVERY (\i. ~MEM i.inst_opcode [ASSERT; MLOAD; ILOAD; SHA3]) xs /\
+  MEM effect.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
+  ~decode_abort_prefix_at bb s
+Proof
+  strip_tac >>
+  irule inl_decode_no_stop_before_effect >>
+  qexistsl_tac [`effect`, `DROP skipped xs`, `ys`] >>
+  simp[GSYM DROP_DROP_T, DROP_APPEND1, EVERY_DROP]
+QED
+
 Theorem inl_extend_scratch_ceil32_bound:
   len < 2 ** 64 /\ stride < 2 ** 64 ==>
   ceil32 (32 + len * stride) <= 2 ** 128
