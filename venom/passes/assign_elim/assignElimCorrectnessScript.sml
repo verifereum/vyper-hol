@@ -365,17 +365,17 @@ QED
 Triviality copy_prop_wl_boundary_no_label[local]:
   !fn.
     wf_function fn /\ fn_inst_wf fn ==>
-    let pv = phi_used_vars fn in
-    let entry_val = OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) in
-    let cfg = cfg_analyze fn in
-    let process = df_process_block Forward NONE copy_prop_join copy_prop_transfer
-                    copy_prop_edge_transfer pv entry_val cfg fn.fn_blocks in
-    let changed = (\lbl (old:copy_lattice option df_state) new.
-                     df_boundary NONE new lbl <> df_boundary NONE old lbl) in
-    let st0 = init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) in
-    let wl0 = cfg.cfg_dfs_pre in
-    let wl_result = SND (wl_iterate changed process (cfg_succs_of cfg) wl0 st0) in
-      boundary_no_label wl_result /\ wl_result.ds_inst = FEMPTY
+    !result.
+      result = SND (wl_iterate
+        (\lbl (old:copy_lattice option df_state) new.
+          df_boundary NONE new lbl <> df_boundary NONE old lbl)
+        (df_process_block Forward NONE copy_prop_join copy_prop_transfer
+          copy_prop_edge_transfer (phi_used_vars fn)
+          (OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
+          (cfg_analyze fn) fn.fn_blocks)
+        (cfg_succs_of (cfg_analyze fn)) (cfg_analyze fn).cfg_dfs_pre
+        (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))) ==>
+      boundary_no_label result /\ result.ds_inst = FEMPTY
 Proof
   rpt gen_tac >> strip_tac >> simp[LET_THM] >>
   qmatch_goalsub_abbrev_tac

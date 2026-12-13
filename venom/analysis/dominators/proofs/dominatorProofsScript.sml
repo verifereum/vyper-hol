@@ -852,22 +852,15 @@ QED
 Triviality dom_full_inv_worklist[local]:
   !fn.
     wf_function fn ==>
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let lbls = MAP (\bb. bb.bb_label) bbs in
-    let st0 = init_df_state (fn_labels fn) lbls in
-    let process =
-      df_process_block Forward (fn_labels fn) list_intersect
-        dom_transfer_inst dom_edge_transfer ()
-        (OPTION_MAP (\lbl. (lbl,[lbl])) (fn_entry_label fn))
-        cfg bbs in
-    let changed =
+    dom_full_inv fn (SND (wl_iterate
       (\lbl old new.
-         df_boundary (fn_labels fn) new lbl <>
-         df_boundary (fn_labels fn) old lbl) in
-    let deps = cfg_succs_of cfg in
-    let wl0 = cfg.cfg_dfs_pre in
-    dom_full_inv fn (SND (wl_iterate changed process deps wl0 st0))
+        df_boundary (fn_labels fn) new lbl <> df_boundary (fn_labels fn) old lbl)
+      (df_process_block Forward (fn_labels fn) list_intersect
+        dom_transfer_inst dom_edge_transfer ()
+        (OPTION_MAP (\lbl. (lbl, [lbl])) (fn_entry_label fn))
+        (cfg_analyze fn) fn.fn_blocks)
+      (cfg_succs_of (cfg_analyze fn)) (cfg_analyze fn).cfg_dfs_pre
+      (init_df_state (fn_labels fn) (MAP (\bb. bb.bb_label) fn.fn_blocks))))
 Proof
   rpt strip_tac >>
   simp_tac std_ss [LET_THM] >>

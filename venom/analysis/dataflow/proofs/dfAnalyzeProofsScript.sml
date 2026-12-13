@@ -318,24 +318,27 @@ Theorem df_analyze_fixpoint:
    entry_val fn
    (leq : 'a df_state -> 'a df_state -> bool)
    m b (P : 'a df_state -> bool).
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let process = df_process_block dir bottom join transfer edge_transfer
-                                   ctx entry_val cfg bbs in
-    let changed = (λlbl (old:'a df_state) new.
-                     df_boundary bottom new lbl <> df_boundary bottom old lbl) in
-    let deps = (case dir of
-                  Forward => cfg_succs_of cfg
-                | Backward => cfg_preds_of cfg) in
-    let st0 = init_df_state bottom (MAP (λbb. bb.bb_label) bbs) in
-    let all_lbls = cfg.cfg_dfs_pre in
-      (!lbl st. P st ==> leq st (process lbl st)) /\
-      (!lbl st. P st ==> P (process lbl st)) /\
-      P st0 /\
+      (!lbl st. P st ==> leq st
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      (!lbl st. P st ==> P
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      P (init_df_state bottom (MAP (λbb. bb.bb_label) fn.fn_blocks)) /\
       bounded_measure P leq m b /\
-      wl_deps_complete changed process deps
+      wl_deps_complete
+        (λlbl (old:'a df_state) new.
+           df_boundary bottom new lbl <> df_boundary bottom old lbl)
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks)
+        (case dir of
+           Forward => cfg_succs_of (cfg_analyze fn)
+         | Backward => cfg_preds_of (cfg_analyze fn))
     ==>
-      is_fixpoint process all_lbls
+      is_fixpoint
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks)
+        (cfg_analyze fn).cfg_dfs_pre
         (df_analyze dir bottom join transfer edge_transfer ctx entry_val fn)
 Proof
   simp[LET_THM, analyze_eq] >>
@@ -362,28 +365,37 @@ Theorem df_analyze_fixpoint_process_restricted:
   !(dir : direction) (bottom : 'a) join transfer edge_transfer ctx
    entry_val fn (m : 'a df_state -> num) b (P : 'a df_state -> bool)
    (valid_lbl : string -> bool).
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let process = df_process_block dir bottom join transfer edge_transfer
-                                   ctx entry_val cfg bbs in
-    let changed = (λlbl (old:'a df_state) new.
-                     df_boundary bottom new lbl <> df_boundary bottom old lbl) in
-    let deps = (case dir of Forward => cfg_succs_of cfg
-                           | Backward => cfg_preds_of cfg) in
-    let st0 = init_df_state bottom (MAP (\bb. bb.bb_label) bbs) in
-    let all_lbls = cfg.cfg_dfs_pre in
-    let wl0 = (case dir of Forward => cfg.cfg_dfs_pre
-                          | Backward => cfg.cfg_dfs_post) in
-      (!lbl st. valid_lbl lbl /\ P st /\ process lbl st <> st ==>
-                m st < m (process lbl st)) /\
-      (!lbl st. valid_lbl lbl /\ P st ==> P (process lbl st)) /\
-      P st0 /\
+      (!lbl st. valid_lbl lbl /\ P st /\
+        df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st <> st ==>
+        m st < m
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      (!lbl st. valid_lbl lbl /\ P st ==> P
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      P (init_df_state bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)) /\
       (!x. P x ==> m x <= b) /\
-      wl_deps_complete changed process deps /\
-      EVERY valid_lbl wl0 /\
-      (!lbl. valid_lbl lbl ==> EVERY valid_lbl (deps lbl))
+      wl_deps_complete
+        (λlbl (old:'a df_state) new.
+           df_boundary bottom new lbl <> df_boundary bottom old lbl)
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks)
+        (case dir of
+           Forward => cfg_succs_of (cfg_analyze fn)
+         | Backward => cfg_preds_of (cfg_analyze fn)) /\
+      EVERY valid_lbl (case dir of
+        Forward => (cfg_analyze fn).cfg_dfs_pre
+      | Backward => (cfg_analyze fn).cfg_dfs_post) /\
+      (!lbl. valid_lbl lbl ==> EVERY valid_lbl
+        ((case dir of
+            Forward => cfg_succs_of (cfg_analyze fn)
+          | Backward => cfg_preds_of (cfg_analyze fn)) lbl))
     ==>
-      is_fixpoint process all_lbls
+      is_fixpoint
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks)
+        (cfg_analyze fn).cfg_dfs_pre
         (df_analyze dir bottom join transfer edge_transfer ctx entry_val fn)
 Proof
   simp[LET_THM, analyze_eq] >>
@@ -458,23 +470,29 @@ QED
 Theorem df_analyze_fixpoint_forward:
   !(bottom : 'a) join transfer edge_transfer ctx
    entry_val fn (m : 'a df_state -> num) b (P : 'a df_state -> bool).
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let process = df_process_block Forward bottom join transfer edge_transfer
-                                   ctx entry_val cfg bbs in
-    let st0 = init_df_state bottom (MAP (\bb. bb.bb_label) bbs) in
       wf_function fn /\
-      (!lbl st. MEM lbl (fn_labels fn) /\ P st /\ process lbl st <> st ==>
-                m st < m (process lbl st)) /\
-      (!lbl st. MEM lbl (fn_labels fn) /\ P st ==> P (process lbl st)) /\
-      P st0 /\
+      (!lbl st. MEM lbl (fn_labels fn) /\ P st /\
+        df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st <> st ==>
+        m st < m
+        (df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      (!lbl st. MEM lbl (fn_labels fn) /\ P st ==> P
+        (df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      P (init_df_state bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)) /\
       (!x. P x ==> m x <= b) /\
       wl_deps_complete
         (λlbl (old:'a df_state) new.
            df_boundary bottom new lbl <> df_boundary bottom old lbl)
-        process (cfg_succs_of cfg)
+        (df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks)
+        (cfg_succs_of (cfg_analyze fn))
     ==>
-      is_fixpoint process cfg.cfg_dfs_pre
+      is_fixpoint
+        (df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks)
+        (cfg_analyze fn).cfg_dfs_pre
         (df_analyze Forward bottom join transfer edge_transfer ctx
                     entry_val fn)
 Proof
@@ -501,23 +519,26 @@ QED
 Theorem df_analyze_invariant_forward:
   !(bottom : 'a) join transfer edge_transfer ctx
    entry_val fn (m : 'a df_state -> num) b (Q : 'a df_state -> bool).
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let process = df_process_block Forward bottom join transfer edge_transfer
-                                   ctx entry_val cfg bbs in
-    let changed = (λlbl (old:'a df_state) new.
-                     df_boundary bottom new lbl <> df_boundary bottom old lbl) in
-    let deps = cfg_succs_of cfg in
-    let st0 = init_df_state bottom (MAP (\bb. bb.bb_label) bbs) in
-    let wl0 = cfg.cfg_dfs_pre in
       wf_function fn /\
-      (!lbl st. MEM lbl (fn_labels fn) /\ Q st /\ process lbl st <> st ==>
-                m st < m (process lbl st)) /\
-      (!lbl st. MEM lbl (fn_labels fn) /\ Q st ==> Q (process lbl st)) /\
-      Q st0 /\
+      (!lbl st. MEM lbl (fn_labels fn) /\ Q st /\
+        df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st <> st ==>
+        m st < m
+        (df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      (!lbl st. MEM lbl (fn_labels fn) /\ Q st ==> Q
+        (df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      Q (init_df_state bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)) /\
       (!x. Q x ==> m x <= b)
     ==>
-      Q (SND (wl_iterate changed process deps wl0 st0))
+      Q (SND (wl_iterate
+        (λlbl (old:'a df_state) new.
+           df_boundary bottom new lbl <> df_boundary bottom old lbl)
+        (df_process_block Forward bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks)
+        (cfg_succs_of (cfg_analyze fn)) (cfg_analyze fn).cfg_dfs_pre
+        (init_df_state bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))))
 Proof
   simp[LET_THM]
   \\ rpt strip_tac
@@ -1683,15 +1704,14 @@ Theorem foldl_block_inst_P[local]:
     (!k v. FLOOKUP bst.ds_boundary k = SOME v ==> P v) /\
     (!k v. FLOOKUP acc.ds_inst k = SOME v ==> P v)
     ==>
-    (!k v. FLOOKUP (FOLDL (\st' lbl.
-      let joined = df_joined_val_with iteration dir bottom join edge_transfer ctx
-                                 entry_val cfg bst lbl in
-      let instrs = case lookup_block lbl bbs of
-                     NONE => [] | SOME bb => bb.bb_instructions in
-      let (final_val, inst_map) =
-        df_fold_block dir (transfer ctx) lbl instrs joined in
-      st' with ds_inst := FUNION inst_map st'.ds_inst) acc lbls).ds_inst
-       k = SOME v ==> P v)
+    (!k v. FLOOKUP
+      (FOLDL (\st' lbl.
+        st' with ds_inst := FUNION
+          (SND (df_fold_block dir (transfer ctx) lbl
+            (case lookup_block lbl bbs of NONE => [] | SOME bb => bb.bb_instructions)
+            (df_joined_val_with iteration dir bottom join edge_transfer ctx
+              entry_val cfg bst lbl))) st'.ds_inst) acc lbls).ds_inst k = SOME v
+      ==> P v)
 Proof
   rpt gen_tac \\ strip_tac
   \\ match_mp_tac foldl_ds_inst_P
@@ -1699,7 +1719,11 @@ Proof
   \\ rpt strip_tac
   \\ qpat_x_assum `FLOOKUP _.ds_inst _ = SOME _` mp_tac
   \\ simp[LET_THM]
-  \\ pairarg_tac \\ simp[finite_mapTheory.FLOOKUP_FUNION]
+  \\ Cases_on `df_fold_block dir (transfer ctx) x
+         (case lookup_block x bbs of NONE => [] | SOME bb => bb.bb_instructions)
+         (df_joined_val_with iteration dir bottom join edge_transfer ctx
+           entry_val cfg bst x)`
+  \\ simp[finite_mapTheory.FLOOKUP_FUNION]
   \\ CASE_TAC \\ simp[]
   >- (strip_tac >> res_tac)
   \\ strip_tac
@@ -1727,7 +1751,7 @@ Theorem populate_inst_with_P:
            ==> P v)
 Proof
   rpt gen_tac \\ strip_tac
-  \\ PURE_ONCE_REWRITE_TAC [df_populate_inst_with_def]
+  \\ simp_tac std_ss [df_populate_inst_with_def, LET_THM, pairTheory.ELIM_UNCURRY]
   \\ match_mp_tac foldl_block_inst_P
   \\ rpt conj_tac \\ first_x_assum ACCEPT_TAC
 QED
@@ -1791,24 +1815,22 @@ Theorem df_analyze_boundary_invariant:
    entry_val fn (P : 'a -> bool)
    (leq : 'a df_state -> 'a df_state -> bool)
    m b (Q : 'a df_state -> bool).
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let process = df_process_block dir bottom join transfer edge_transfer
-                                   ctx entry_val cfg bbs in
-    let st0 = init_df_state bottom (MAP (λbb. bb.bb_label) bbs) in
-    let result = df_analyze dir bottom join transfer edge_transfer
-                            ctx entry_val fn in
       P bottom /\
       (case entry_val of NONE => T
        | SOME (lbl, v) => P v) /\
       (!a b. P a ==> P (join a b)) /\
       (* convergence *)
-      (!lbl st. Q st ==> leq st (process lbl st)) /\
-      (!lbl st. Q st ==> Q (process lbl st)) /\
-      Q st0 /\
+      (!lbl st. Q st ==> leq st
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      (!lbl st. Q st ==> Q
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      Q (init_df_state bottom (MAP (λbb. bb.bb_label) fn.fn_blocks)) /\
       bounded_measure Q leq m b
     ==>
-      (!lbl. P (df_boundary bottom result lbl))
+      (!lbl. P (df_boundary bottom
+        (df_analyze dir bottom join transfer edge_transfer ctx entry_val fn) lbl))
 Proof
   rpt gen_tac
   \\ simp_tac std_ss [LET_THM]
@@ -1911,25 +1933,23 @@ Theorem df_analyze_boundary_invariant_bilateral:
    entry_val fn (P : 'a -> bool)
    (leq : 'a df_state -> 'a df_state -> bool)
    m b (Q : 'a df_state -> bool).
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let process = df_process_block dir bottom join transfer edge_transfer
-                                   ctx entry_val cfg bbs in
-    let st0 = init_df_state bottom (MAP (λbb. bb.bb_label) bbs) in
-    let result = df_analyze dir bottom join transfer edge_transfer
-                            ctx entry_val fn in
       P bottom /\
       (case entry_val of NONE => T
        | SOME (lbl, v) => P v) /\
       (!a b. P a /\ P b ==> P (join a b)) /\
       (!inst a. P a ==> P (transfer ctx inst a)) /\
       (!src dst a. P a ==> P (edge_transfer ctx src dst a)) /\
-      (!lbl st. Q st ==> leq st (process lbl st)) /\
-      (!lbl st. Q st ==> Q (process lbl st)) /\
-      Q st0 /\
+      (!lbl st. Q st ==> leq st
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      (!lbl st. Q st ==> Q
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      Q (init_df_state bottom (MAP (λbb. bb.bb_label) fn.fn_blocks)) /\
       bounded_measure Q leq m b
     ==>
-      (!lbl. P (df_boundary bottom result lbl))
+      (!lbl. P (df_boundary bottom
+        (df_analyze dir bottom join transfer edge_transfer ctx entry_val fn) lbl))
 Proof
   rpt gen_tac
   \\ simp_tac std_ss [LET_THM]
@@ -1982,31 +2002,31 @@ Theorem df_analyze_boundary_invariant_restricted:
    entry_val fn (P : 'a -> bool)
    (m : 'a df_state -> num) b (Q : 'a df_state -> bool)
    (valid_lbl : string -> bool).
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let process = df_process_block dir bottom join transfer edge_transfer
-                                   ctx entry_val cfg bbs in
-    let st0 = init_df_state bottom (MAP (λbb. bb.bb_label) bbs) in
-    let result = df_analyze dir bottom join transfer edge_transfer
-                            ctx entry_val fn in
       P bottom /\
       (case entry_val of NONE => T
        | SOME (lbl, v) => P v) /\
       (!a b. P a ==> P (join a b)) /\
       (* convergence — restricted *)
-      (!lbl st. valid_lbl lbl /\ Q st /\ process lbl st <> st ==>
-                m st < m (process lbl st)) /\
-      (!lbl st. valid_lbl lbl /\ Q st ==> Q (process lbl st)) /\
-      Q st0 /\
+      (!lbl st. valid_lbl lbl /\ Q st /\
+        df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st <> st ==>
+        m st < m
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      (!lbl st. valid_lbl lbl /\ Q st ==> Q
+        (df_process_block dir bottom join transfer edge_transfer
+          ctx entry_val (cfg_analyze fn) fn.fn_blocks lbl st)) /\
+      Q (init_df_state bottom (MAP (λbb. bb.bb_label) fn.fn_blocks)) /\
       (!x. Q x ==> m x <= b) /\
       EVERY valid_lbl (case dir of
-        Forward => cfg.cfg_dfs_pre | Backward => cfg.cfg_dfs_post) /\
+        Forward => (cfg_analyze fn).cfg_dfs_pre | Backward => (cfg_analyze fn).cfg_dfs_post) /\
       (!lbl. valid_lbl lbl ==>
         EVERY valid_lbl (case dir of
-          Forward => cfg_succs_of cfg lbl
-        | Backward => cfg_preds_of cfg lbl))
+          Forward => cfg_succs_of (cfg_analyze fn) lbl
+        | Backward => cfg_preds_of (cfg_analyze fn) lbl))
     ==>
-      (!lbl. P (df_boundary bottom result lbl))
+      (!lbl. P (df_boundary bottom
+        (df_analyze dir bottom join transfer edge_transfer ctx entry_val fn) lbl))
 Proof
   rpt gen_tac
   \\ simp_tac std_ss [LET_THM]
