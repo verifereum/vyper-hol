@@ -269,7 +269,6 @@ Resume modular_sim_full_from_suffix[suffix]:
   suspend "result"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume modular_sim_full_from_suffix[result]:
   asm_x "suffix" (qspecl_then [`DF`,`lo`,`gas_explicit_sites ctx shadow_ctx`,`ctx`,`func`,`PG`,
                                 `d`,`cenv`,`cx`,`st0`,`ee3`] assume_tac) >>
@@ -308,8 +307,11 @@ Resume modular_sim_full_from_suffix[result]:
      simp[Abbr `bresult`,arithmeticTheory.GREATER_EQ] >> rpt conj_tac
      >- (qpat_assum `bind (eval_expr cx e1) _ _ = _` (irule_at Any)) >>
      qexistsl [`val_to_w256 v1`,`val_to_w256 v2`,`val_to_w256 v3`] >>
-     simp[] >> strip_tac >>
-     qpat_assum `val_to_w256 v3 = 0w ==> _`
+     simp[] >> conj_tac
+     >- (strip_tac >>
+         qpat_assum `val_to_w256 v3 <> 0w ==> _` (drule_then strip_assume_tac) >>
+         simp[bodyPtrDefsTheory.ctor_immutable_kept_def]) >>
+     strip_tac >> qpat_assum `val_to_w256 v3 = 0w ==> _`
        (fn th => qpat_assum `val_to_w256 v3 = 0w`
          (fn wz => mp_tac (REWRITE_RULE [wz] (MP th wz)))) >>
      strip_tac >> gvs[]) >>
@@ -319,10 +321,6 @@ Resume modular_sim_full_from_suffix[result]:
       simp[expr_sim_full_post_def,expr_sim_full_endpoint_def,AC CONJ_ASSOC CONJ_COMM,
            loweringPostsTheory.post_value_type_word,vyperASTTheory.expr_type_def,is_word_type_def]) >>
   disj2_tac >> simp[createSizeExitTheory.create_size_exit_ok_def]
-QED
-*)
-Resume modular_sim_full_from_suffix[result]:
-  cheat
 QED
 
 Finalise modular_sim_full_from_suffix

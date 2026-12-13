@@ -237,9 +237,73 @@ Proof
   irule vv_store_bound_nonmem >> simp[mk_ptr_def]
 QED
 
+Theorem attr_ctor_value_field[local]:
+  immutable_holds cenv cx (StructT sid) tv w ee u /\
+  ~immutable_holds (cenv with ce_is_ctor := F) cx (StructT sid) tv w ee u /\
+  evaluate_type (get_tenv cx) (StructT sid) = SOME (StructTV fs) /\
+  fields_layout (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fs /\
+  ALOOKUP fs fld = SOME ftv /\
+  read_result cx tv ee = (INL (StructV vals),ee) /\
+  select_result cx (StructT sid) tv (AttrSubscript fld) ee = (INL tv',ee) /\
+  read_result cx tv' ee = (INL fv,ee) ==>
+  tv' = Value fv /\
+  w2n w + attr_offset cenv (StructT sid) LocCode fld < dimword (:256)
+Proof
+  strip_tac >>
+  qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac >>
+  simp[immutable_holds_def] >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+  rename1 `sub_layout itv iv k (StructTV fs) v \/ _` >>
+  Cases_on `sub_layout itv iv k (StructTV fs) v`
+  >- (`immutable_holds (cenv with ce_is_ctor := F) cx (StructT sid) tv w ee u` by
+        (PURE_REWRITE_TAC [immutable_holds_def] >>
+         rename1 `FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off)` >>
+         qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`,`StructTV fs`,`v`] >>
+         simp[]) >> gvs[]) >>
+  fs[] >>
+  (conj_tac
+   >- (qpat_assum `select_result cx _ (Value _) _ _ = _` mp_tac >>
+       Cases_on `evaluate_subscripts (StructTV fs) v [AttrSubscript fld]` >>
+       gvs[select_result_def, lift_option_type_def, lift_sum_def, bind_def, return_def,
+           read_result_def, raise_def])
+   >- (drule_all struct_field_offset_le >> strip_tac >>
+       `k + off < dimword (:256)` by decide_tac >>
+       simp[attr_offset_def, wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
+       fs[type_memory_size_def] >> decide_tac))
+QED
+
 (* The field read's code after the base's: the ADD of the field offset,
    and the field's value judgment at its end. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem attr_step[local]:
+  expr_body_pre cenv cx env (Attribute ann obj fld) es /\
+  expr_type obj = StructT sid /\
+  attribute_type (get_tenv cx) (StructT sid) fld = SOME ann /\
+  compile_expr cenv ty obj sa = (bvv, sm) /\ local_ptrs_reserved cenv sa /\
+  sa.cs_next_var <= sm.cs_next_var /\
+  emit_op ADD [vv_operand bvv;
+               Lit (n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld))]
+    sm = (dst, sb) /\
+  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+     vv_post H ctx func cenv cx obj es sa sm s0 ee tv bvv t) /\
+  (?H. valid_horizon cx st0 H ee.storage_trace) /\
+  vv_store_bound cx (StructT sid) (lowered_value_type cenv obj) ee tv bvv t /\
+  t.vs_current_bb = sm.cs_current_bb /\
+  t.vs_inst_idx = LENGTH sm.cs_current_insts /\
+  alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+  ~t.vs_halted /\
+  eval_expr cx obj (es with gas_obs := gs) = (INL tv, ee) ==>
+  ?tv' u.
+    (!tail. select_result cx (StructT sid) tv (AttrSubscript fld)
+              (ee with gas_obs := tail) = (INL tv', ee with gas_obs := tail)) /\
+    gas_path_mem ctx func t 0 (OK u) /\
+    (!H. valid_horizon cx st0 H ee.storage_trace ==>
+       vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv'
+         (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u) /\
+    vv_store_bound cx ann ann ee tv' (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u /\
+    u.vs_current_bb = sb.cs_current_bb /\
+    u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next
 Proof
   strip_tac >>
   rename1 `valid_horizon cx st0 H0 ee.storage_trace` >>
@@ -289,46 +353,18 @@ Proof
         simp[]) >>
      qpat_assum `!tail. select_result _ _ _ _ _ = _`
        (qspec_then `[]` (assume_tac o MATCH_MP select_result_memory_place)) >>
-     irule attr_vv_post >> simp[] >> qexists_tac `tv` >> gvs[]) >>
+     irule attr_vv_post >> simp[] >> qexists_tac `tv` >> gvs[] >>
+     strip_tac >>
+     `immutable_holds cenv cx (StructT sid) tv w ee u` by
+       (qpat_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ _ u` mp_tac >>
+        Cases_on `bvv` >>
+        gvs[vv_post_def, vv_holds_def, vv_loc_def, vv_location_def, vv_operand_def]) >>
+     drule_all attr_ctor_value_field >> simp[]) >>
   qexistsl_tac [`tv'`, `u`] >>
   first_assum (qspec_then `H0` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   drule_all attr_field_store_bound >> strip_tac >>
   simp[]
-QED
-*)
-Theorem attr_step[local]:
-  expr_body_pre cenv cx env (Attribute ann obj fld) es /\
-  expr_type obj = StructT sid /\
-  attribute_type (get_tenv cx) (StructT sid) fld = SOME ann /\
-  compile_expr cenv ty obj sa = (bvv, sm) /\ local_ptrs_reserved cenv sa /\
-  sa.cs_next_var <= sm.cs_next_var /\
-  emit_op ADD [vv_operand bvv;
-               Lit (n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld))]
-    sm = (dst, sb) /\
-  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     vv_post H ctx func cenv cx obj es sa sm s0 ee tv bvv t) /\
-  (?H. valid_horizon cx st0 H ee.storage_trace) /\
-  vv_store_bound cx (StructT sid) (lowered_value_type cenv obj) ee tv bvv t /\
-  t.vs_current_bb = sm.cs_current_bb /\
-  t.vs_inst_idx = LENGTH sm.cs_current_insts /\
-  alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
-  ~t.vs_halted /\
-  eval_expr cx obj (es with gas_obs := gs) = (INL tv, ee) ==>
-  ?tv' u.
-    (!tail. select_result cx (StructT sid) tv (AttrSubscript fld)
-              (ee with gas_obs := tail) = (INL tv', ee with gas_obs := tail)) /\
-    gas_path_mem ctx func t 0 (OK u) /\
-    (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv'
-         (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u) /\
-    vv_store_bound cx ann ann ee tv' (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u /\
-    u.vs_current_bb = sb.cs_current_bb /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next
-Proof
-  cheat
 QED
 
 Theorem compile_attribute_vv_sim_mem:

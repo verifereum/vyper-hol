@@ -179,7 +179,8 @@ Definition for_nonslot_live_def:
       OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
         (lookup_scopes name em.scopes)) /\
     (loc = LocCode ==>
-      immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw es s) /\
+      immutable_holds (c with ce_is_ctor := F) cx
+        (post_value_type c e) (Value (ArrayV av)) bw es s) /\
     (loc = LocCode ==> !src name path.
       rv = PlaceR (ImmutablePlace src name path) ==>
       ?tv root. lookup_immutable cx es src name = SOME (tv,root) /\
@@ -459,33 +460,6 @@ QED
 
 (* Keep the raw source result until the actual fallthrough/continue/break
    suffix is chosen. The source execution is available at the same post. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >>
-  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) for_nonslot_array_body_exec_pre >>
-  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
-    (InLoop exit incr) RetQ bc (stmts_env bc (InLoop exit incr) ret_ty stmts)
-    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
-    (eval_stmts cx stmts) eb` by
-    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
-       (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
-     >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
-     >- (qexistsl_tac [`benv`,`env'`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     conj_tac >- (qexistsl_tac [`bc.ce_module`,`tops`] >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
-  disch_then (qspecl_then [`st0`,`sbCopy`,`sbBody`,`shadow_sbCopy`,
-    `shadow_sbBody`,`s`,`G`,`tn`,`bc'`] mp_tac) >>
-  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-*)
 Theorem for_nonslot_array_body_invoke:
   !DF lo d ctx shadow_ctx func shadow_func PG cx RetQ c id env body
    original captured operands item bc benv sbCopy dtv v k a rs es eb G tn s
@@ -551,7 +525,33 @@ Theorem for_nonslot_array_body_invoke:
       (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==>
                                       allocas_below_fmp u))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) for_nonslot_array_body_exec_pre >>
+  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
+    (InLoop exit incr) RetQ bc (stmts_accesses mods stmts)
+    (stmts_env bc (InLoop exit incr) ret_ty stmts)
+    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
+    (eval_stmts cx stmts) eb` by
+    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+       (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+     >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+     >- (qexistsl_tac [`benv`,`env'`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexistsl_tac [`bc.ce_module`,`tops`] >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
+  disch_then (qspecl_then [`st0`,`sbCopy`,`sbBody`,`shadow_sbCopy`,
+    `shadow_sbBody`,`s`,`G`,`tn`,`bc'`] mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >> simp[NoAsms] >>
+  conj_tac >-
+    (rpt gen_tac >> strip_tac >> qexists `cenv''` >> asm_rewrite_tac[]) >>
+  rpt gen_tac >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
 (* A raw normal result executes the compiler's fallthrough jump.  The
@@ -1538,6 +1538,37 @@ QED
 
 Finalise for_nonslot_entry_control
 
+Theorem immutable_holds_from_layout:
+  immutable_holds (c with ce_is_ctor := F) cx ty rv w es s ==>
+  immutable_holds c cx ty rv w es s
+Proof
+  simp[immutable_holds_def] >> metis_tac[]
+QED
+
+Theorem array_code_value_layout[local]:
+  immutable_holds c cx ty rv bw es u /\
+  read_result cx rv es = (INL (ArrayV av),es) /\
+  (rv = Value (ArrayV av) ==> is_word_type ty \/ is_bytestring_type ty) ==>
+  immutable_holds (c with ce_is_ctor := F) cx ty (Value (ArrayV av)) bw es s
+Proof
+  pure_rewrite_tac[immutable_holds_def] >>
+  DISCH_THEN (CONJUNCTS_THEN2
+    (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v`]
+      (map_every assume_tac o CONJUNCTS))
+    (map_every assume_tac o CONJUNCTS)) >>
+  `v = ArrayV av` by fs[] >> pop_assum SUBST_ALL_TAC >>
+  `sub_layout itv iv k tvt (ArrayV av)` by
+    (qpat_x_assum `sub_layout _ _ _ _ _ \/ _`
+       (DISJ_CASES_THEN2 ACCEPT_TAC (map_every assume_tac o CONJUNCTS)) >>
+     qpat_assum `rv = Value (ArrayV av) ==> _` (drule_then assume_tac) >>
+     Cases_on `ty` >> fs[is_word_type_def,is_bytestring_type_def] >>
+     imp_res_tac evaluate_type_BaseT_cases >>
+     Cases_on `av` >>
+     gvs[vyperValueTheory.evaluate_type_def,AllCaseEqs(),value_has_type_inv]) >>
+  qexistsl [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`ArrayV av`] >>
+  asm_rewrite_tac[] >> simp[read_result_def,return_def]
+QED
+
 (* Place the chosen iterator capture at the condition label before the first round. *)
 Theorem for_nonslot_array_entry_full:
   !c id fty e sty bd ret_ty body func shadow_func sa0 vv sbExpr shadow_sa0
@@ -1709,7 +1740,6 @@ Resume for_nonslot_array_entry_full[entry_control]:
   suspend "control_transport"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_array_entry_full[control_transport]:
   `s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
    s.vs_memory = a.vs_memory /\ s.vs_allocas = a.vs_allocas /\
@@ -1760,13 +1790,6 @@ Resume for_nonslot_array_entry_full[control_transport]:
      >- first_assum ACCEPT_TAC
      >- (qexists `u` >> simp[]) >>
      qexists `storage_trace_horizon em.storage_trace` >> simp[]) >>
-  `loc = LocCode ==>
-    immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw em s` by
-    (strip_tac >>
-     `immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw em u` by
-       (Cases_on `vv` >> fs[vv_location_def,vv_operand_def] >>
-        drule_all exprPtrUnwrapCodeTheory.vv_post_code_source >> simp[] >> metis_tac[]) >>
-     metis_tac[exprSimPropsTheory.immutable_holds_memory_cong]) >>
   `!op. (!p. op = Var p ==> not_fresh_at saL p) ==>
      eval_operand op s = eval_operand op u /\
      op_prov G op = op_prov Gu op /\ op_taint tn op = op_taint tu op` by
@@ -1774,6 +1797,19 @@ Resume for_nonslot_array_entry_full[control_transport]:
      Cases >>
      qpat_assum `!x. not_fresh_at saL x ==> lookup_var x s = _ /\ _` mp_tac >>
      simp[eval_operand_def,op_prov_def,op_taint_def] >> metis_tac[]) >>
+  `loc = LocCode ==>
+    immutable_holds (c with ce_is_ctor := F) cx
+      (post_value_type c e) (Value (ArrayV av)) bw em s` by
+    (strip_tac >> irule array_code_value_layout >>
+     qexistsl [`rv`,`u`] >> simp[] >>
+     conj_tac
+     >- (strip_tac >> CCONTR_TAC >>
+         qpat_assum `!v. rv = Value v /\ ~is_word_type _ /\ _ ==> _`
+           (qspec_then `ArrayV av` mp_tac) >>
+         Cases_on `vv` >> fs[vv_location_def]) >>
+     qpat_assum `vv_post H ctx func c cx e es0 sa0 sbExpr s0 em rv vv u`
+       (mp_tac o cj 3 o REWRITE_RULE [vv_post_def]) >>
+     Cases_on `vv` >> fs[vv_location_def,vv_operand_def,vv_holds_def]) >>
   `op_taint tu (vv_operand vv) = {}` by
     (qpat_assum `ptr_vv_ok _ _ _ vv _ _ _ _` mp_tac >>
      Cases_on `vv` >> simp[NoAsms,ptr_vv_ok_def,vv_operand_def,ptr_val_ok_def] >>
@@ -1787,10 +1823,6 @@ Resume for_nonslot_array_entry_full[control_transport]:
        (fn th => mp_tac (Q.SPEC `vv_operand vv` th) >> mp_tac (Q.SPEC `len_op` th)) >>
      simp[] >> metis_tac[]) >>
   suspend "control_frame"
-QED
-*)
-Resume for_nonslot_array_entry_full[control_transport]:
-  cheat
 QED
 
 Resume for_nonslot_array_entry_full[control_frame]:
@@ -2417,21 +2449,19 @@ Resume for_nonslot_array_reached_head_full[reached_frame]:
   `lookup_var out sCopy = SOME
     (bw + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + k * stride))` by
     (Cases_on `bd` >> fs[]) >>
-  `loc = LocCode ==> immutable_holds c cx (ArrayT fty bd) (Value (ArrayV av)) bw es sCopy /\
+  `loc = LocCode ==> immutable_holds (c with ce_is_ctor := F) cx
+      (ArrayT fty bd) (Value (ArrayV av)) bw es sCopy /\
     op_prov GCopy (Var out) = NONE` by suspend "reached_code" >>
   `not_fresh_at saCopy xd` by simp[] >>
   suspend "reached_copy"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_array_reached_head_full[reached_code]:
   strip_tac >> conj_tac
-  >- (`sCopy.vs_memory = s.vs_memory` by simp[] >>
-      drule exprSimPropsTheory.immutable_holds_memory_cong >>
-      disch_then (once_rewrite_tac o single) >>
-      qpat_assum `post_value_type c e = ArrayT fty bd` (fn eq =>
+  >- (qpat_assum `post_value_type c e = ArrayT fty bd` (fn eq =>
         qpat_assum `loc = LocCode ==> immutable_holds _ _ _ _ _ _ s`
-          (irule o PURE_REWRITE_RULE [eq])) >> first_assum ACCEPT_TAC) >>
+          (mp_tac o PURE_REWRITE_RULE [eq])) >>
+      simp[immutable_holds_def]) >>
   qpat_assum `loc = (case vv_location vv of NONE => _ | SOME _ => _)` mp_tac >>
   qpat_assum `loc = LocCode` (pure_rewrite_tac o single) >>
   qpat_assum `ptr_vv_ok cx _ rv vv em Gu tu u` mp_tac >>
@@ -2440,10 +2470,6 @@ Resume for_nonslot_array_reached_head_full[reached_code]:
      `op_prov Gp (vv_operand vv) = op_prov Gu (vv_operand vv)`] >>
   POP_ASSUM_LIST (K all_tac) >>
   Cases_on `vv` >> simp[vv_location_def,vv_operand_def,ptr_vv_ok_def]
-QED
-*)
-Resume for_nonslot_array_reached_head_full[reached_code]:
-  cheat
 QED
 
 Resume for_nonslot_array_reached_head_full[reached_copy]:
@@ -2497,23 +2523,16 @@ Resume for_nonslot_array_reached_head_full[reached_copy_inputs]:
   suspend "reached_copy_memory"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_array_reached_head_full[reached_copy_code]:
   disch_tac >>
   qpat_assum `!H. dead_lo_ok H (DF H) lo c cx` (qspec_then `H0` assume_tac) >>
   qpat_assum `loc = LocCode ==> immutable_holds _ _ _ _ _ _ sCopy /\ _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
+  drule_then assume_tac immutable_holds_from_layout >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qpat_assum `stride = elem_size_in_location c loc sty` mp_tac >>
-     qpat_assum `loc = LocCode` (pure_rewrite_tac o single) >>
-     qpat_assum `sty = fty` (pure_rewrite_tac o single) >> simp[NoAsms]) >>
-  conj_tac >- simp[] >>
-  conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Resume for_nonslot_array_reached_head_full[reached_copy_code]:
-  cheat
+  conj_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `stride = elem_size_in_location c loc sty` mp_tac >>
+  simp[]
 QED
 
 Resume for_nonslot_array_reached_head_full[reached_copy_memory]:
@@ -2649,7 +2668,6 @@ Resume for_nonslot_array_reached_head_full[body_entry_separation]:
   first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_array_reached_head_full[capture_frames]:
   `!x. not_fresh_at saL x ==> lookup_var x t = lookup_var x s /\
      FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)` by
@@ -2774,10 +2792,10 @@ Resume for_nonslot_array_reached_head_full[capture_frames]:
       off + sz <= base \/ base + len <= off) /\
     off <= i /\ i < off + sz /\ i IN tnf.t_mem ==> i IN tu.t_mem` by
     suspend "capture_copy_taint" >>
-  `loc = LocCode ==> immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw es t` by
-    (pure_rewrite_tac[immutable_holds_def] >>
-     qpat_assum `loc = LocCode ==> immutable_holds _ _ _ _ _ _ s`
-       (ACCEPT_TAC o REWRITE_RULE [immutable_holds_def])) >>
+  `loc = LocCode ==> immutable_holds (c with ce_is_ctor := F) cx
+      (post_value_type c e) (Value (ArrayV av)) bw es t` by
+    (qpat_assum `loc = LocCode ==> immutable_holds _ _ _ _ _ _ s` mp_tac >>
+     simp[NoAsms,immutable_holds_def]) >>
   qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
     for_nonslot_live _ _ _ _ _ _ _`
     (qspec_then `H` (drule_then
@@ -2809,10 +2827,6 @@ Resume for_nonslot_array_reached_head_full[capture_frames]:
         (drule_all_then ACCEPT_TAC))
   >> qpat_assum `!name b len. local_region c es.scopes s name b len ==> _`
        mp_tac >> simp[]
-QED
-*)
-Resume for_nonslot_array_reached_head_full[capture_frames]:
-  cheat
 QED
 
 Resume for_nonslot_array_reached_head_full[body_position_reachable]:
@@ -3087,7 +3101,8 @@ Theorem for_nonslot_selected_immutable_holds[local]:
   vv_place_ptr c cx em u (PlaceR (ImmutablePlace src name [])) vv /\
   vv_location vv = SOME LocCode /\ eval_operand (vv_operand vv) u = SOME bw /\
   lookup_immutable cx ep src name = lookup_immutable cx em src name ==>
-  immutable_holds c cx (ArrayT et bd) (Value (ArrayV av)) bw ep t
+  immutable_holds (c with ce_is_ctor := F) cx
+      (ArrayT et bd) (Value (ArrayV av)) bw ep t
 Proof
   Cases_on `vv` >- simp[vv_location_def] >>
   simp[vv_location_def,vv_operand_def,vv_place_ptr_def,mem_path_offset_def] >>
@@ -3142,7 +3157,8 @@ Definition for_nonslot_code_frame_def:
         eval_operand (vv_operand vv) u = SOME bw /\
         eval_operand (vv_operand vv) z = SOME bw ==>
         read_result cx rv ep = (INL (ArrayV av),ep) /\
-        immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw ep z)
+        immutable_holds (c with ce_is_ctor := F) cx
+          (post_value_type c e) (Value (ArrayV av)) bw ep z)
 End
 
 Theorem for_nonslot_bare_immutable_lookup[local]:
@@ -3662,7 +3678,8 @@ Resume for_nonslot_array_scoped_body_at[increment_endpoint_frame]:
   `expr_sim_inv_mods mods c cx env ep /\ expr_sim_inv_mods mods c cx env es` by fs[] >>
   Q.SUBGOAL_THEN
     `(loc = LocCode ==>
-        immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw ep z) /\
+        immutable_holds (c with ce_is_ctor := F) cx
+      (post_value_type c e) (Value (ArrayV av)) bw ep z) /\
       (loc = LocCode ==> !src name path.
         rv = PlaceR (ImmutablePlace src name path) ==>
         ?tv root. lookup_immutable cx ep src name = SOME (tv,root) /\
@@ -4229,7 +4246,6 @@ Resume for_nonslot_actual_increment_live[increment_machine_frame]:
   suspend "increment_live_tail"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_actual_increment_live[increment_live_tail]:
   `!i. active_inst func i t ==> frag_reachable ctx func s func i t` by
     (drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
@@ -4250,8 +4266,9 @@ Resume for_nonslot_actual_increment_live[increment_live_tail]:
   qpat_x_assum `t = jump_to _ _` kall_tac >>
   qpat_x_assum `Gf = _` kall_tac >> qpat_x_assum `tnf = _` kall_tac >>
   `loc = LocCode ==>
-    immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw es t` by
-    (qpat_assum `loc = LocCode ==> immutable_holds c cx _ _ bw es s` mp_tac >>
+    immutable_holds (c with ce_is_ctor := F) cx
+      (post_value_type c e) (Value (ArrayV av)) bw es t` by
+    (qpat_assum `loc = LocCode ==> immutable_holds _ cx _ _ bw es s` mp_tac >>
      simp[NoAsms, loweringPostsTheory.immutable_holds_def] >> simp[]) >>
   `body_stmts_full_ok_mods c.ce_modules exps cx loop_body` by
     (qpat_assum `mods = c.ce_modules` (SUBST1_TAC o SYM) >>
@@ -4272,10 +4289,6 @@ Resume for_nonslot_actual_increment_live[increment_live_tail]:
   rpt strip_tac >>
   qpat_assum `!name b len. local_region c es.scopes s name b len ==> _`
     drule >> decide_tac
-QED
-*)
-Resume for_nonslot_actual_increment_live[increment_live_tail]:
-  cheat
 QED
 
 Finalise for_nonslot_actual_increment_live[local]
