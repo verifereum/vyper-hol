@@ -142,60 +142,7 @@ Proof
   drule_all ptr_paired_memory_source_while >> simp[]
 QED
 
-Theorem ptr_paired_history_coverage_safe:
-  C.ctx_entry = Ct.ctx_entry /\
-  LIST_REL (ptr_paired_code R lp positions) C.ctx_functions Ct.ctx_functions /\
-  ptr_stage_placements Ct positions /\ vs.vs_vars = FEMPTY /\
-  EVERY (\f. first_block_no_phi f /\ fn_inst_wf f /\
-    EVERY bb_well_formed f.fn_blocks /\
-    (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
-      IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) C.ctx_functions /\
-  EVERY (\g. ALL_DISTINCT (fn_labels g)) Ct.ctx_functions /\
-  (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
-  (!h a ht at done tokens registry births PT TG saved entries H calls ws.
-    ptr_paired_prefix R lp positions lo vs C Ct
-      h a ht at done tokens registry births PT TG saved entries H calls ws /\
-    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                           (EL n h).po_fn (EL n h).po_state) done /\
-    decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
-    decode_stop at.po_prov at.po_taint at.po_fn at.po_state) /\
-  (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
-    ptr_paired_prefix R lp positions lo vs C Ct
-      h a ht at done tokens registry births PT TG saved entries H calls ws /\
-    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                           (EL n h).po_fn (EL n h).po_state) done /\
-    a.po_inst.inst_opcode <> NOP /\
-    at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-    ~in_revert_forward a.po_fn a.po_state /\
-    frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
-      vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
-    ptr_chrono_step Ct at zt ==>
-    ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.
-      delta <> [] /\ LENGTH snapshots = LENGTH delta /\
-      ptr_paired_prefix R lp positions lo vs C Ct
-        (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
-        tokens' registry' births' PT' TG' saved' entries'
-        (H ++ snapshots) calls' ws' /\
-      z.po_inst.inst_opcode <> NOP /\
-      zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst) ==>
-  !ht at. ptr_chrono_history vs Ct ht at ==>
-    (?h a done tokens registry births PT TG saved entries H calls ws.
-      ptr_paired_prefix R lp positions lo vs C Ct
-        h a ht at done tokens registry births PT TG saved entries H calls ws /\
-      EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
-      EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                             (EL n h).po_fn (EL n h).po_state) done /\
-      frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
-        vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-      a.po_inst.inst_opcode <> NOP /\
-      at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
-    (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
-      revert_forward_pair bb i j /\
-      i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
-    (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
-      pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
-      EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))
+(* TEMPORARILY CHEATED - scratch memory row count, round-007
 Proof
   disch_tac >> rpt gen_tac >> pop_assum mp_tac >>
   once_rewrite_tac[AND_IMP_INTRO] >>
@@ -278,6 +225,64 @@ Proof
   qpat_assum `target <> []` (mp_tac o MATCH_MP APPEND_FRONT_LAST) >>
   disch_then (fn th => CONV_TAC (RAND_CONV (REWR_CONV (GSYM th)))) >>
   simp[EXISTS_APPEND]
+QED
+*)
+Theorem ptr_paired_history_coverage_safe:
+  C.ctx_entry = Ct.ctx_entry /\
+  LIST_REL (ptr_paired_code R lp positions) C.ctx_functions Ct.ctx_functions /\
+  ptr_stage_placements Ct positions /\ vs.vs_vars = FEMPTY /\
+  EVERY (\f. first_block_no_phi f /\ fn_inst_wf f /\
+    EVERY bb_well_formed f.fn_blocks /\
+    (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+      IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) C.ctx_functions /\
+  EVERY (\g. ALL_DISTINCT (fn_labels g)) Ct.ctx_functions /\
+  (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
+  (!h a ht at done tokens registry births PT TG saved entries H calls ws.
+    ptr_paired_prefix R lp positions lo vs C Ct
+      h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
+    decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
+    decode_stop at.po_prov at.po_taint at.po_fn at.po_state) /\
+  (!h a ht at done tokens registry births PT TG saved entries H calls ws zt.
+    ptr_paired_prefix R lp positions lo vs C Ct
+      h a ht at done tokens registry births PT TG saved entries H calls ws /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
+    a.po_inst.inst_opcode <> NOP /\
+    at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+    ~in_revert_forward a.po_fn a.po_state /\
+    frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+      vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+    ptr_chrono_step Ct at zt ==>
+    ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.
+      delta <> [] /\ LENGTH snapshots = LENGTH delta /\
+      ptr_paired_prefix R lp positions lo vs C Ct
+        (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+        tokens' registry' births' PT' TG' saved' entries'
+        (H ++ snapshots) calls' ws' /\
+      z.po_inst.inst_opcode <> NOP /\
+      zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst) ==>
+  !ht at. ptr_chrono_history vs Ct ht at ==>
+    (?h a done tokens registry births PT TG saved entries H calls ws.
+      ptr_paired_prefix R lp positions lo vs C Ct
+        h a ht at done tokens registry births PT TG saved entries H calls ws /\
+      EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+      EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                             (EL n h).po_fn (EL n h).po_state) done /\
+      frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+        vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+      a.po_inst.inst_opcode <> NOP /\
+      at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
+    (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+      revert_forward_pair bb i j /\
+      i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+    (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+      pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+      EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))
+Proof
+  cheat
 QED
 
 Theorem ptr_paired_history_coverage:

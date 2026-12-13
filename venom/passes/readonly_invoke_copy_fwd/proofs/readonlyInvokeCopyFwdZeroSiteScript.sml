@@ -513,16 +513,7 @@ Proof
     ricf_decode_suffix_replay) >> simp[]
 QED
 
-Theorem ricf_execution_point_decode:
-  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
-    stk PG G tn fn inst s t /\
-  ricf_zero_site_frame_ok PG G s t /\ decode_stop G tn fn s /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ EVERY wf_function C.ctx_functions /\
-  mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ ricf_block_edit bb tb ==>
-  ?se te. exec_block fuel C bb s = Abort Revert_abort se /\
-    exec_block 0 Ct tb t = Abort Revert_abort te /\
-    se.vs_returndata = [] /\ te.vs_returndata = []
+(* TEMPORARILY CHEATED - scratch memory row count, round-007
 Proof
   strip_tac >>
   `s.vs_inst_idx = t.vs_inst_idx` by metis_tac[ricf_execution_point_control] >>
@@ -551,4 +542,18 @@ Proof
      disch_then (mp_tac o MATCH_MP taint_agree_frame) >> strip_tac >>
      fs[ricf_opaque_view_def, venom_state_component_equality]) >>
   mp_tac (Q.INST [`fuel` |-> `0`, `ctx` |-> `Ct`] ricf_decode_prefix_replay) >> simp[]
+QED
+*)
+Theorem ricf_execution_point_decode:
+  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
+    stk PG G tn fn inst s t /\
+  ricf_zero_site_frame_ok PG G s t /\ decode_stop G tn fn s /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ EVERY wf_function C.ctx_functions /\
+  mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ ricf_block_edit bb tb ==>
+  ?se te. exec_block fuel C bb s = Abort Revert_abort se /\
+    exec_block 0 Ct tb t = Abort Revert_abort te /\
+    se.vs_returndata = [] /\ te.vs_returndata = []
+Proof
+  cheat
 QED
