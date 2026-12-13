@@ -2,6 +2,12 @@ Theory decodeAbortProps
 Ancestors
   decodeAbortDefs gasOracleReplay stateEquiv
 
+Theorem pure_decode_run_append:
+  !xs s. pure_decode_run xs s ==> !ys. pure_decode_run (xs ++ ys) s
+Proof
+  Induct >> simp[pure_decode_run_def] >> metis_tac[]
+QED
+
 Theorem decode_base_ok_gas_readings[local]:
   inst.inst_opcode <> GAS ==>
   (step_inst_base inst (s with vs_gas_readings := gs) = OK t <=>

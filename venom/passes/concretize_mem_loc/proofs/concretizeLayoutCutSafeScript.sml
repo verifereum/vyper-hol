@@ -275,7 +275,7 @@ Proof
   gvs[codegenRelTheory.source_memory_write_ranges_def]
 QED
 
-Triviality active_inst_selected_block:
+Theorem active_inst_selected_block:
   active_inst fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>

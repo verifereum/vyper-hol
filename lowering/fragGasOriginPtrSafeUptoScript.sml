@@ -807,7 +807,7 @@ Proof
   conj_tac
   >- (strip_tac >> qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
       simp[Once ptr_safe_block_def]) >>
-  metis_tac[SIMP_RULE (srw_ss()) [] fragExecMemTheory.mem_safe_run_head_check,
+  metis_tac[SIMP_RULE (srw_ss()) [] memSafeRunTheory.mem_safe_run_head,
             SIMP_RULE (srw_ss()) [] mem_step_or_decode_facts]
 QED
 

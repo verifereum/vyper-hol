@@ -122,7 +122,7 @@ Proof
   rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
   qexistsl_tac [`fuel`, `bb`, `inst`, `middle`] >>
   simp[] >> conj_tac
-  >- (irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head_check) >> simp[] >>
+  >- (irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head) >> simp[] >>
       qexists_tac `func` >> simp[]) >>
   qpat_x_assum `(?t. _ /\ ~is_terminator _ /\ _) \/ _` strip_assume_tac >>
   simp[] >> metis_tac[]

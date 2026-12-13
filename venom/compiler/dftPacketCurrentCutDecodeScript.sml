@@ -8,7 +8,7 @@ Ancestors
 Libs
   stepInstBaseLib
 
-Theorem dft_packet_current_cut_decode_read[local]:
+Theorem dft_packet_current_cut_decode_read:
   !N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
     sf inc entry order bb bt ps xs ys sched in_state h0 be hbe pos q F' kgss tail u.

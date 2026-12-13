@@ -69,7 +69,8 @@ Resume decode_active_protected_suffix[trace]:
   pure_once_rewrite_tac[arithmeticTheory.ONE] >>
   pure_once_rewrite_tac[CONJUNCT2 asm_own_protected_trace_def] >> disj2_tac >>
   qexistsl_tac [`n`,`smid`,`off`,`read_size`,`stk`] >>
-  rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE metis_tac[sym_steps_mode_ok, sym_steps_mode_def])) >>
+  conj_tac >- metis_tac[sym_steps_mode_ok, sym_steps_mode_def] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   gen_tac >>
   qpat_assum `!w. ?m b bs. _` (qspec_then `w`
     (qx_choosel_then [`m`,`b`,`bs`] (CONJUNCTS_THEN2 assume_tac strip_assume_tac))) >>

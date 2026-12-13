@@ -17,7 +17,7 @@ Proof
   qexists_tac `gas_count_step fuel ctx inst s` >>
   rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
   qexistsl_tac [`fuel`, `bb`, `inst`, `r`] >>
-  simp[] >> irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head_check) >> simp[] >>
+  simp[] >> irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head) >> simp[] >>
   qexists_tac `fn` >> simp[]
 QED
 
@@ -32,7 +32,7 @@ Proof
   qexists_tac `gas_count_step fuel ctx inst s` >>
   rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
   qexistsl_tac [`fuel`, `bb`, `inst`, `OK t`] >>
-  simp[] >> irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head_check) >> simp[] >>
+  simp[] >> irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head) >> simp[] >>
   qexists_tac `fn` >> simp[]
 QED
 
@@ -82,7 +82,7 @@ Proof
     (qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
      simp[run_from_def, Once exec_block_def]) >>
   drule_all mem_safe_run_terminator >> strip_tac >>
-  drule_all mem_safe_run_head_check >> disch_tac >>
+  drule_all mem_safe_run_head >> disch_tac >>
   Cases_on `fuel`
   >- gvs[Once run_blocks_def, exit_result_def] >>
   rename1 `run_blocks (SUC fuel') ctx fn t = r` >>

@@ -2061,15 +2061,6 @@ Proof
   fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >> simp[]
 QED
 
-Triviality taint_agree_while_raw:
-  !Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
-    frame_reachable vs C stk PG G tn fn inst s
-Proof
-  ho_match_mp_tac frame_reachable_while_ind >>
-  rpt strip_tac >> metis_tac[frame_reachable_rules]
-QED
-
 Theorem taint_agree_memory_observation_step:
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
@@ -2092,7 +2083,7 @@ Theorem taint_agree_memory_observation_step:
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
-  drule taint_agree_while_raw >> strip_tac >>
+  drule frame_reachable_while_unrestricted >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn` by
     (gvs[o1PassContractTheory.o1_ctx_shape_def, listTheory.EVERY_MEM] >>
      metis_tac[o1PassContractTheory.o1_fn_shape_def]) >>
@@ -3031,7 +3022,7 @@ Theorem taint_agree_terminal_step:
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
-  drule taint_agree_while_raw >> strip_tac >>
+  drule frame_reachable_while_unrestricted >> strip_tac >>
   Cases_on `MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; INVALID; REVERT]`
   >- (drule_all taint_agree_assert_step >> simp[]) >>
   `MEM inst.inst_opcode [RET; STOP; SINK; RETURN; SELFDESTRUCT]` by fs[MEM] >>
@@ -3228,7 +3219,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
     metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
-  drule taint_agree_while_raw >> strip_tac >>
+  drule frame_reachable_while_unrestricted >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn` by
     (gvs[o1PassContractTheory.o1_ctx_shape_def, listTheory.EVERY_MEM] >>
      metis_tac[o1PassContractTheory.o1_fn_shape_def]) >>

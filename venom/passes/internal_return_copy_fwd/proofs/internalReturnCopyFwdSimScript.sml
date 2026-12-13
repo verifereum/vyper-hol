@@ -3145,15 +3145,6 @@ Proof
   disch_then drule_all >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Triviality ircf_reachable_while_projection:
-  !Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
-    frame_reachable vs C stk PG G tn fn inst s
-Proof
-  ho_match_mp_tac frame_reachable_while_ind >>
-  rpt strip_tac >> metis_tac[frame_reachable_rules]
-QED
-
 Triviality ircf_decode_prefix_identity:
   decode_prefix_reloc_ok G tn fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -3410,7 +3401,7 @@ Proof
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >> gvs[] >>
   `frame_reachable vs C stk PG G tn fn inst s` by
-    metis_tac[ircf_reachable_while_projection] >>
+    metis_tac[frame_reachable_while_unrestricted] >>
   Cases_on `decode_stop G tn fn s` >- suspend "decode_stop" >>
   `ptr_state_ok lo G tn fn inst s` by
     (qpat_assum `ptr_discipline lo C vs`

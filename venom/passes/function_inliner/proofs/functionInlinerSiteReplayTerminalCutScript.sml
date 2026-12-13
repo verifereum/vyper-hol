@@ -218,23 +218,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality inl_cut_layout_dalloca:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  ctx_has_dalloca C ==> ctx_has_dalloca C'
-Proof
-  simp[inl_site_layout_def, LET_THM, ctx_has_dalloca_def, EXISTS_MEM] >>
-  strip_tac >>
-  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-    metis_tac[inliner_shape_distinct_fn_names] >>
-  rename1 `MEM f C.ctx_functions` >>
-  `lookup_function f.fn_name C.ctx_functions = SOME f` by
-    metis_tac[venomInstPropsTheory.lookup_function_self] >>
-  Cases_on `f.fn_name = site.site_caller.fn_name`
-  >- (gvs[] >> qexists_tac `site.site_target` >> simp[] >>
-      metis_tac[lookup_function_MEM, inline_one_site_retains_dalloca]) >>
-  qexists_tac `f` >> simp[] >> metis_tac[lookup_function_MEM]
-QED
-
 Triviality inl_cut_replay_decode:
   joint_segment C (JointConfig stk PG G tn fn i s oms om hs h) suffix qe /\
   decoration_finish C r qe /\
@@ -256,7 +239,7 @@ Proof
   `inliner_shape_ok C /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted` by
     fs[inliner_site_inv_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `ctx_has_dalloca C ==> ctx_has_dalloca C'` by
-    metis_tac[inl_cut_layout_dalloca] >>
+    metis_tac[inl_site_layout_has_dalloca] >>
   drule_all inl_site_forward_decode_prefix >> disch_tac >>
   `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
   drule occ_frame_reachable_projection >> disch_tac >>

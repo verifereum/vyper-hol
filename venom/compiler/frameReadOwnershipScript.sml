@@ -16,16 +16,6 @@ Proof
   strip_tac >> qexistsl_tac [`ops`,`v`,`b`,`sz`] >> simp[]
 QED
 
-Triviality active_inst_in_window:
-  active_inst fn inst s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
-       lookup_block s.vs_current_bb fn.fn_blocks = SOME b) ==>
-  get_instruction bb s.vs_inst_idx = SOME inst
-Proof
-  simp[contextCodegenRelTheory.active_inst_def, venomInstTheory.get_instruction_def] >> metis_tac[optionTheory.SOME_11]
-QED
-
 Theorem pure_decode_run_reads_nothing:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
@@ -65,11 +55,11 @@ Proof
          gvs[contextCodegenRelTheory.source_memory_read_ranges_def]) >>
       gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def,
           decodeAbortDefsTheory.decode_read_at_def] >>
-      metis_tac[active_inst_in_window]) >>
+      metis_tac[active_inst_selected_block]) >>
   disj2_tac >>
   drule_then strip_assume_tac frame_reachable_until_decode
   >- (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
-  drule_all_then assume_tac active_inst_in_window >>
+  drule_all_then assume_tac active_inst_selected_block >>
   metis_tac[pure_decode_run_reads_nothing]
 QED
 

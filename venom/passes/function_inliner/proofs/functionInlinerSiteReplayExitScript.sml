@@ -4,6 +4,7 @@ Ancestors
   functionInlinerContract reachableNonhalted lowerDloadConfiguredOrigins
   frameDecoratedEndpoints frameFiniteJointDecoration frameFiniteExecution
   frameRawProjection contextRawReachable contextCodegenRel o1LowerDloadOccurrence
+  decodeAbortProps[qualified]
   opcodeClass decodeStopReach decodeAbortBlock decodeAbortDefs frameJointTransition
   venomInstructionLookup venomInstProps venomExecSemantics venomExecProofs venomInst venomWf
   o1PassContract ptrDiscipline unitShapeDefs unitTransformDefs list
@@ -420,12 +421,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality inl_decode_pure_append:
-  !xs s. pure_decode_run xs s ==> !ys. pure_decode_run (xs ++ ys) s
-Proof
-  Induct >> simp[pure_decode_run_def] >> metis_tac[]
-QED
-
 Triviality inl_decode_prefix_witness:
   decode_abort_prefix_at bb s ==>
   ?m. s.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
@@ -526,7 +521,7 @@ Proof
        fs[Abbr `n`]) >>
      asm_rewrite_tac[]) >>
   mp_tac (Q.SPECL [`TAKE n (DROP t.vs_inst_idx tb.bb_instructions)`, `t`]
-    inl_decode_pure_append) >> asm_rewrite_tac[] >>
+    decodeAbortPropsTheory.pure_decode_run_append) >> asm_rewrite_tac[] >>
   disch_then (qspec_then `DROP n (DROP t.vs_inst_idx tb.bb_instructions)` mp_tac) >>
   simp[TAKE_DROP]
 QED

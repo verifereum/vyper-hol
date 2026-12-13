@@ -1,15 +1,8 @@
 Theory concretizeDecodeRun
 Ancestors
+  decodeAbortProps[qualified]
   dftDecodePairedRead ptrDiscipline decodeAbortDefs venomInst venomState venomExecSemantics
   finite_map pred_set words list rich_list arithmetic
-
-Theorem pure_decode_run_append[local]:
-  !code st tail. pure_decode_run code st ==> pure_decode_run (code ++ tail) st
-Proof
-  Induct >> simp[Once pure_decode_run_def] >>
-  rpt gen_tac >> simp[Once pure_decode_run_def] >>
-  simp[Once pure_decode_run_def] >> metis_tac[]
-QED
 
 Theorem pure_decode_run_unchanged_prefix:
   !code s. pure_decode_run code s ==>
@@ -41,7 +34,7 @@ Theorem decode_relocated_pure_run[local]:
 Proof
   strip_tac >> drule pure_decode_run_unchanged_prefix >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
-  gvs[] >> metis_tac[pure_decode_run_append]
+  gvs[] >> metis_tac[decodeAbortPropsTheory.pure_decode_run_append]
 QED
 
 Theorem decode_stop_relocated_pure_run:

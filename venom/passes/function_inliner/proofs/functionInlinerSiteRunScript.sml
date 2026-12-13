@@ -3109,6 +3109,23 @@ Definition inl_site_layout_def:
       {inst.inst_id | MEM inst (fn_insts caller) /\ inst.inst_opcode = ALLOCA}
 End
 
+Theorem inl_site_layout_has_dalloca:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  ctx_has_dalloca C ==> ctx_has_dalloca C'
+Proof
+  simp[inl_site_layout_def, LET_THM, ctx_has_dalloca_def, EXISTS_MEM] >>
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
+    metis_tac[inliner_shape_distinct_fn_names] >>
+  rename1 `MEM f C.ctx_functions` >>
+  `lookup_function f.fn_name C.ctx_functions = SOME f` by
+    metis_tac[venomInstPropsTheory.lookup_function_self] >>
+  Cases_on `f.fn_name = site.site_caller.fn_name`
+  >- (gvs[] >> qexists_tac `site.site_target` >> simp[] >>
+      metis_tac[lookup_function_MEM, inline_one_site_retains_dalloca]) >>
+  qexists_tac `f` >> simp[] >> metis_tac[lookup_function_MEM]
+QED
+
 Theorem inl_site_selected_invoke:
   inl_site_layout C C' id ist ist' site ==>
   site.site_index < LENGTH site.site_block.bb_instructions /\

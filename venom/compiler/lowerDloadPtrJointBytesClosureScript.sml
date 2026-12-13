@@ -175,7 +175,7 @@ Proof
   `fn_ptr_ok P f` by fs[EVERY_MEM] >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
     (qpat_assum `frame_reachable vs C cs PG G tn f i s`
-       (mp_then Any mp_tac lowerDloadReturnBranchTheory.frame_reachable_while_not_decode_stop) >>
+       (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
      impl_tac
      >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
               decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>

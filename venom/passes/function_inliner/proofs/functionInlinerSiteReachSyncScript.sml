@@ -369,26 +369,6 @@ Proof
   simp[]
 QED
 
-Triviality inl_reach_decode_dalloca:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_has_dalloca C ==>
-  ctx_has_dalloca C'
-Proof
-  strip_tac >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
-  fs[ctx_has_dalloca_def, EXISTS_MEM] >>
-  rename1 `MEM fn C.ctx_functions` >>
-  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    metis_tac[ctx_wf_lookup_function_self] >>
-  fs[inl_site_layout_def] >>
-  Cases_on `fn.fn_name = site.site_caller.fn_name`
-  >- (`fn = site.site_caller` by metis_tac[optionTheory.SOME_11] >>
-      `lookup_function fn.fn_name C'.ctx_functions = SOME site.site_target` by metis_tac[] >>
-      drule lookup_function_MEM >> strip_tac >>
-      metis_tac[inline_one_site_retains_dalloca]) >>
-  `lookup_function fn.fn_name C'.ctx_functions = SOME fn` by metis_tac[] >>
-  metis_tac[lookup_function_MEM]
-QED
-
 Triviality inl_reach_decode_mapped_site:
   inl_reach_frame_ghost sites dyn f tG tv /\
   inl_vars_agree sites dyn f t /\ inl_reach_zero_offsets f tG t /\
@@ -789,7 +769,7 @@ Resume inl_reach_aligned_decode_cut[bounds]:
   rpt gen_tac >> strip_tac >>
   rename1 `inl_reach_aligned vs C C' lo D site s dst w` >>
   `ctx_has_dalloca C ==> w2n dst.rc_state.vs_fmp < 2 ** 254` by
-    metis_tac[inl_reach_decode_dalloca] >>
+    metis_tac[inl_site_layout_has_dalloca] >>
   qpat_assum `w.rw_activation.ia_state = dst.rc_state`
     (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
   mp_tac (Q.INST [`tv` |-> `dst.rc_taint.t_var`, `tG` |-> `dst.rc_prov`,
