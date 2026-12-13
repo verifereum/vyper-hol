@@ -34,6 +34,15 @@ Proof
   simp[bodyPtrDefsTheory.ghost_kept_at_def]
 QED
 
+Triviality select_place_not_value:
+  select_result cx ty (PlaceR place) key es = (INL r,ee) ==>
+  !v. r <> Value v
+Proof
+  simp[vyperStateTheory.select_result_def] >> strip_tac >>
+  drule_then strip_assume_tac vyperPlaceResultTypingTheory.extend_place_result_shape >>
+  simp[]
+QED
+
 Theorem subscript_value_own_located[local]:
   vv_own ce cx ty sa sm ee (Value v) vv u /\
   (!t p. vv = LocatedValue t p ==> p.ptr_location = LocMemory) /\
@@ -109,7 +118,7 @@ Resume subscript_unframed_array_vv_full[slot]:
       cenv cx s0 tn0 it tni` by
     (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
      qexistsl_tac [`s`,`tn1`] >> simp[]) >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
     (BETA_RULE (PURE_REWRITE_RULE [LET_THM] subscript_live_slot_select_full)) >>
   qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
@@ -120,9 +129,19 @@ Resume subscript_unframed_array_vv_full[slot]:
   qpat_x_assum `loc = case _ of _ => _ | _ => _` SUBST_ALL_TAC >>
   simp[] >>
   qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
-  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?r. res = INL r /\ _` (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `?xs. !tail. _` strip_assume_tac >>
+  `!v. child <> Value v` by
+    (qpat_assum `res = INL child` (fn eq =>
+       qpat_assum `!tail. select_result _ _ _ _ _ = _`
+         (ACCEPT_TAC o MATCH_MP select_place_not_value o REWRITE_RULE [eq] o Q.SPEC `[]`))) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript v8 e1 e2))
+      cenv cx s0 tn0 sf tf` by (drule_all subscript_immutable_kept_readonly >> simp[]) >>
   qexists_tac `child` >> simp[] >>
-  drule_all subscript_immutable_kept_readonly >> simp[]
+  rpt strip_tac >>
+  qpat_x_assum `cenv.ce_is_ctor /\ _ ==> ?v. read_result cx child ee = (INL v,ee) /\ _` mp_tac >>
+  simp[vv_location_def, mk_ptr_def]
 QED
 
 Resume subscript_unframed_array_vv_full[memory]:
@@ -130,7 +149,7 @@ Resume subscript_unframed_array_vv_full[memory]:
       cenv cx s0 tn0 it tni` by
     (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
      qexistsl_tac [`s`,`tn1`] >> simp[]) >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
     (BETA_RULE (PURE_REWRITE_RULE [LET_THM]
       bodyFullSubscriptNoCopyMemorySelectTheory.subscript_nocopy_memory_place_select_full)) >>
@@ -145,9 +164,17 @@ Resume subscript_unframed_array_vv_full[memory]:
   >- (qpat_assum `~(?n i p. bd = Fixed n /\ _ /\ _)` mp_tac >> simp[]) >>
   conj_tac >- (bossLib.gvs []) >>
   qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
-  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?r. res = INL r /\ _` (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `?xs. !tail. _` strip_assume_tac >>
+  `!v. child <> Value v` by
+    (qpat_assum `res = INL child` (fn eq =>
+       qpat_assum `!tail. select_result _ _ _ _ _ = _`
+         (ACCEPT_TAC o MATCH_MP select_place_not_value o REWRITE_RULE [eq] o Q.SPEC `[]`))) >>
   qexists_tac `child` >> simp[] >>
-  rpt strip_tac >> first_x_assum drule_all >> simp[]
+  rpt strip_tac >>
+  qpat_x_assum `cenv.ce_is_ctor /\ _ ==> ?v. read_result cx child ee = (INL v,ee) /\ _` mp_tac >>
+  simp[vv_location_def, mk_ptr_def]
 QED
 
 Resume subscript_unframed_array_vv_full[map]:
@@ -199,7 +226,7 @@ Resume subscript_unframed_array_vv_full[immutable]:
       cenv cx s0 tn0 it tni` by
     (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
      qexistsl_tac [`s`,`tn1`] >> simp[]) >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
     subscript_live_immutable_select_full >>
   qpat_assum `eval_expr cx e1 _ = _` (irule_at Any) >>
@@ -227,9 +254,19 @@ Resume subscript_unframed_array_vv_full[immutable]:
         (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS))) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
-  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?r. res = INL r /\ _` (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `?xs. !tail. _` strip_assume_tac >>
+  `!v. child <> Value v` by
+    (qpat_assum `res = INL child` (fn eq =>
+       qpat_assum `!tail. select_result _ _ _ _ _ = _`
+         (ACCEPT_TAC o MATCH_MP select_place_not_value o REWRITE_RULE [eq] o Q.SPEC `[]`))) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript et e1 e2))
+      cenv cx s0 tn0 sf tf` by (drule_all subscript_immutable_kept_readonly >> simp[]) >>
   qexists_tac `child` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  drule_all subscript_immutable_kept_readonly >> simp[]
+  qpat_x_assum `cenv.ce_is_ctor /\ _ ==> ?v. read_result cx child ee = (INL v,ee) /\ _` mp_tac >>
+  qpat_x_assum `!v. child <> Value v`
+    (fn th => POP_ASSUM_LIST (K ALL_TAC) >> simp[th, vv_location_def, mk_ptr_def])
 QED
 
 Resume subscript_unframed_array_vv_full[value_case]:
