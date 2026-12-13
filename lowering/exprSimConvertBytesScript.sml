@@ -2144,7 +2144,7 @@ Resume compile_convert_bytestring_outcome[normal]:
    simp[halt_exit_def] >> metis_tac[])
 QED
 
-Finalise compile_convert_bytestring_outcome
+Finalise compile_convert_bytestring_outcome[local]
 
 Theorem compile_convert_bytestring_frag_sim:
   !ctx func cenv cx env ty t e1 es.

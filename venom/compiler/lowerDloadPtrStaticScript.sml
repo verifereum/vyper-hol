@@ -4,6 +4,7 @@ Ancestors
   venomPassSchedule list lowerDloadPtrClosure pointerConfinedDefs pointerConfinedProps memLocDefs
   pred_set venomInst mem2varBlockSimHelpers irSupply venomFnScheduleRunner
   venomExecSemantics venomFnScheduleRunnerProps fmpRestoreCheck fmpRestoreEraseProps
+  lowerDloadSourceInterface
 
 (* A stage-level lifting boundary, also retaining the source membership
    required by consumers whose property depends on the input context. *)
@@ -870,13 +871,6 @@ Proof
   gvs[lower_dload_inst_supply_def] >> strip_tac >> gvs[]
 QED
 
-Theorem fn_ir_vars_output:
-  MEM i (fn_insts f) /\ MEM v i.inst_outputs ==> MEM v (fn_ir_vars f)
-Proof
-  simp[fn_insts_def, fn_insts_blocks_MEM, fn_ir_vars_def, block_ir_vars_def,
-       inst_ir_vars_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
-QED
-
 Theorem lower_dload_observation_transport:
   !g v. fn_obs g v ==>
     !f vars.
@@ -914,7 +908,7 @@ Proof
   >- (conj_tac
       >- (rpt strip_tac >> drule_all lower_dload_function_supply_member_covered >> strip_tac >>
           qexistsl_tac [`i`, `u`, `ys`, `w`] >> fs[EVERY_MEM]) >>
-      metis_tac[fn_ir_vars_output]) >>
+      metis_tac[ld_original_output_support]) >>
   simp[]
 QED
 
@@ -950,7 +944,7 @@ Proof
      drule_all lower_dload_inst_supply_observation >> strip_tac >> gvs[]) >>
   asm_rewrite_tac[] >> conj_tac
   >- (rpt strip_tac >> irule lower_dload_function_supply_observed >>
-      simp[] >> metis_tac[fn_ir_vars_output]) >>
+      simp[] >> metis_tac[ld_original_output_support]) >>
   rpt gen_tac >> strip_tac >>
   `is_pointer_preserving_op i.inst_opcode` by simp[is_pointer_preserving_op_def] >>
   drule_all lower_dload_function_supply_pointer_operand_pv >> simp[]
