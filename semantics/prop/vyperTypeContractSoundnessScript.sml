@@ -2823,10 +2823,11 @@ Proof
   strip_tac >>
   `!ty key. eval_expr cx1 (TopLevelName ty key) = eval_expr cx2 (TopLevelName ty key)` by
     (drule getter_context_equiv_eval_TopLevelName >> simp[]) >>
-  drule_all soundness_getter_tuple_shape >> strip_tac >> gvs[] >>
-  TRY (metis_tac[build_getter_eval_context_equiv] >> NO_TAC) >>
-  irule soundness_apply_getter_context_equiv >> simp[] >>
-  drule soundness_constant_expr_context >> metis_tac[]
+  drule_all soundness_getter_tuple_shape >> strip_tac >> gvs[]
+  >~ [`eval_expr _ (apply_getter_subscripts _ _) = _`] >-
+    (irule soundness_apply_getter_context_equiv >> simp[] >>
+     drule soundness_constant_expr_context >> metis_tac[]) >>
+  metis_tac[build_getter_eval_context_equiv]
 QED
 
 

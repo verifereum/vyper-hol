@@ -97,8 +97,7 @@ Proof
   Cases >> simp[well_typed_expr_def]
 QED
 
-(* The fields read by constant expressions, together with the local map
-   read by the getter's generated indices, are unchanged in runtime mode. *)
+(* Constant expressions only read these typing environment fields. *)
 Triviality constant_expr_typing_frame:
   env.type_defs = env'.type_defs /\
   env.toplevel_vtypes = env'.toplevel_vtypes /\
@@ -119,6 +118,7 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[]
 QED
 
+(* A constant initializer cannot call a function or write an immutable. *)
 Triviality well_typed_constant_expr_runtime_artifact:
   !mods e. constant_expr mods e ==>
     (well_typed_expr (artifact_env art mods src) e <=>
@@ -292,14 +292,15 @@ QED
 
 Triviality constant_getter_return_projection:
   constant_expr mods e /\ EVERY (constant_expr mods o SND) E ==>
-  let env = function_entry_env art mods src External args in
-  let env' = function_entry_env
-    (art with <|cta_fn_sigs := sigs; cta_bare_global_assignable := FEMPTY|>)
-    mods src External args in
   !g. g = apply_getter_subscripts e args \/
       g = subst_consts_expr_mods E (apply_getter_subscripts e args) ==>
-    (IS_SOME (type_stmts env ret [Return (SOME g)]) <=>
-     IS_SOME (type_stmts env' ret [Return (SOME g)]))
+    (IS_SOME (type_stmts (function_entry_env art mods src External args)
+       ret [Return (SOME g)]) <=>
+     IS_SOME (type_stmts
+       (function_entry_env
+          (art with <|cta_fn_sigs := sigs; cta_bare_global_assignable := FEMPTY|>)
+          mods src External args)
+       ret [Return (SOME g)]))
 Proof
   strip_tac >> simp[entry_env_projection] >>
   qabbrev_tac `env = function_entry_env art mods src External args` >>
