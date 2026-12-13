@@ -822,3 +822,130 @@ Proof
   fs[stringTheory.STRCAT_11] >>
   metis_tac[inline_ptr_edge_def, pointer_derived_vars_forward, FINITE_INSERT, FINITE_EMPTY]
 QED
+
+Theorem inl_restore_splice_setfmp_origin:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  MEM inst (fn_insts out) /\ inst.inst_opcode = SETFMP ==>
+  MEM inst (fn_insts caller) \/
+  ?src. MEM src (fn_insts callee) /\ src.inst_opcode = SETFMP /\
+    inline_inst_fields inst =
+    inline_inst_fields (clone_instruction (inline_prefix ist.is_inline_count) (fn_labels callee) src)
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> PHI` by simp[] >>
+  drule_all inline_one_site_nonphi_origin >> strip_tac >>
+  drule inline_call_site_fields_origin >> strip_tac >> gvs[] >>
+  qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
+  qabbrev_tac `ret = return_block_label p ist.is_label_counter` >>
+  qabbrev_tac `args = rotate_invoke_ops (EL i bb.bb_instructions).inst_operands` >>
+  qabbrev_tac `outs = (EL i bb.bb_instructions).inst_outputs` >>
+  `?bb ci k. MEM bb (clone_function p callee).fn_blocks /\
+    MEM ci bb.bb_instructions /\ MEM ri (FST (rewrite_inline_inst args outs ret ci k))` by
+    (fs[MEM_fn_insts_blocks_iff] >> metis_tac[rewrite_inline_blocks_mem]) >>
+  `MEM ci (fn_insts (clone_function p callee))` by
+    metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM] >>
+  drule clone_function_inst_origin >> strip_tac >>
+  `ri.inst_opcode = SETFMP` by fs[inline_inst_fields_def] >>
+  `ri = ci` by
+    (qpat_x_assum `MEM ri (FST (rewrite_inline_inst _ _ _ _ _))` mp_tac >>
+     simp[rewrite_inline_inst_def, LET_THM, MEM_APPEND, indexedListsTheory.MEM_MAPi] >>
+     BasicProvers.EVERY_CASE_TAC >> strip_tac >> gvs[clone_instruction_def, is_param_opcode_def, indexedListsTheory.MEM_MAPi]) >>
+  fs[inline_inst_fields_def, clone_instruction_def] >>
+  metis_tac[]
+QED
+
+Theorem inl_restore_param_prefix_members[local]:
+  !xs k. param_insts_from k xs ==> EVERY (\i. is_param_opcode i.inst_opcode) xs
+Proof
+  Induct >> simp[callLayoutDefsTheory.param_insts_from_def, callLayoutDefsTheory.param_inst_at_def] >> metis_tac[]
+QED
+
+Theorem inl_restore_after_nonparam[local]:
+  canonical_param_prefix fn /\ MEM bb fn.fn_blocks /\ a < LENGTH bb.bb_instructions /\
+  ~is_param_opcode (EL a bb.bb_instructions).inst_opcode ==>
+  no_param_insts (DROP a bb.bb_instructions)
+Proof
+  strip_tac >>
+  qpat_x_assum `canonical_param_prefix fn`
+    (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS) o
+     REWRITE_RULE [callLayoutDefsTheory.canonical_param_prefix_iff]) >>
+  Cases_on `bb = entry`
+  >- (qpat_x_assum `bb = entry` (SUBST_ALL_TAC o SYM) >>
+      qabbrev_tac `params = users ++ fmp ++ retpc` >>
+      `bb.bb_instructions = params ++ body'` by simp[Abbr `params`, APPEND_ASSOC] >>
+      `LENGTH params <= a` by
+        (CCONTR_TAC >>
+         `a < LENGTH params` by decide_tac >>
+         `MEM (EL a params) params` by simp[EL_MEM] >>
+         `EVERY (\i. is_param_opcode i.inst_opcode) params` by
+           metis_tac[inl_restore_param_prefix_members] >>
+         `EL a bb.bb_instructions = EL a params` by
+           (qpat_assum `bb.bb_instructions = params ++ _` (fn th => simp[th, EL_APPEND_EQN])) >>
+         fs[EVERY_MEM] >> metis_tac[]) >>
+      qpat_assum `bb.bb_instructions = params ++ _` (fn th => simp[th, DROP_APPEND2]) >>
+      fs[callLayoutDefsTheory.no_param_insts_def, EVERY_MEM] >>
+      metis_tac[MEM_DROP_IMP]) >>
+  fs[EVERY_MEM, callLayoutDefsTheory.no_param_insts_def] >>
+  metis_tac[MEM_DROP_IMP]
+QED
+
+Theorem inl_restore_window_interior_ordinary:
+  canonical_param_prefix fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r ==>
+  EVERY (\i. ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP)
+    (inl_restore_interior opening a mids closing r)
+Proof
+  strip_tac >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+    EVERY (\bb. MEM bb fn.fn_blocks) mids /\ a < LENGTH opening.bb_instructions /\
+    (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+    (opening <> closing ==> ~MEM (HD fn.fn_blocks) (closing::mids)) /\
+    EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP)
+      (inl_restore_interior opening a mids closing r)` by
+    (fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM, EVERY_MEM] >>
+     Cases_on `opening = closing` >> gvs[] >> metis_tac[]) >>
+  `no_param_insts (DROP (SUC a) opening.bb_instructions)` by
+    (`no_param_insts (DROP a opening.bb_instructions)` by
+       (irule inl_restore_after_nonparam >> simp[is_param_opcode_def] >> metis_tac[]) >>
+     fs[callLayoutDefsTheory.no_param_insts_def, EVERY_MEM] >>
+     `DROP (SUC a) opening.bb_instructions = DROP 1 (DROP a opening.bb_instructions)` by
+       simp[rich_listTheory.DROP_DROP_T, ADD1] >>
+     metis_tac[MEM_DROP_IMP]) >>
+  `!bb. MEM bb fn.fn_blocks /\ bb <> HD fn.fn_blocks ==> no_param_insts bb.bb_instructions` by
+    (fs[callLayoutDefsTheory.canonical_param_prefix_iff, EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `opening = closing` >>
+  fs[inl_restore_interior_def, callLayoutDefsTheory.no_param_insts_def,
+     EVERY_MEM, MEM_APPEND, MEM_FLAT, MEM_MAP] >>
+  metis_tac[MEM_TAKE]
+QED
+
+Theorem inl_restore_clone_segment_split:
+  inline_da_clone_layout p labs args outs ret bb tb /\ bb.bb_instructions = pre ++ seg ++ post /\
+  EVERY (\i. ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) seg ==>
+  ?left middle right.
+    tb.bb_instructions = left ++ middle ++ right /\
+    LENGTH left = LENGTH (FST (rewrite_inline_insts args outs ret
+      (MAP (clone_instruction p labs) pre) 0)) /\
+    MAP inline_inst_fields middle = MAP inline_inst_fields (MAP (clone_instruction p labs) seg) /\
+    (post = [] ==> right = [])
+Proof
+  strip_tac >>
+  `!k. rewrite_inline_insts args outs ret (MAP (clone_instruction p labs) seg) k =
+     (MAP (clone_instruction p labs) seg,k)` by
+     (gen_tac >> irule inl_restore_interior_rewrite >>
+      fs[EVERY_MAP, clone_instruction_def]) >>
+  qpat_x_assum `inline_da_clone_layout _ _ _ _ _ _ _` mp_tac >>
+  simp[inline_da_clone_layout_def, MAP_APPEND, rewrite_inline_insts_append] >>
+  strip_tac >>
+  qpat_x_assum `MAP _ tb.bb_instructions = _` mp_tac >>
+  pure_rewrite_tac[APPEND_ASSOC, Once MAP_EQ_APPEND] >>
+  strip_tac >>
+  qpat_x_assum `_ ++ _ = MAP _ _` (mp_tac o SYM) >>
+  simp[Once MAP_EQ_APPEND] >>
+  strip_tac >>
+  qexistsl_tac [`l10'`, `l20'`, `l20`] >> simp[APPEND_ASSOC] >>
+  conj_tac >-
+    (qpat_x_assum `MAP _ _ = MAP _ l10'`
+      (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list) list -> num`)) >>
+     simp[]) >>
+  strip_tac >> fs[rewrite_inline_insts_def]
+QED
