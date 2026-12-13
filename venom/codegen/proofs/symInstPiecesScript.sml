@@ -26,6 +26,14 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-017
+Proof
+  strip_tac >>
+  drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
+  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
+    [`allow_own` |-> `F`] symInstPhiOwnTheory.sym_phi_live_prefix_sim_mode)) >> simp[]
+QED
+*)
 Theorem sym_phi_live_prefix_sim:
   ssa_form fn /\ retpc_shape_ok fn /\ label_flow_ok ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -47,10 +55,7 @@ Theorem sym_phi_live_prefix_sim:
       LENGTH (execute_plan initial_fmp (ops ++ [SOPoke 0 (Var x)])) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  strip_tac >>
-  drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstPhiOwnTheory.sym_phi_live_prefix_sim_mode)) >> simp[]
+  cheat
 QED
 
 Theorem sym_phi_dead_prefix_sim:

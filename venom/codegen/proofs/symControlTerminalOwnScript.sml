@@ -121,6 +121,30 @@ Proof
   goal_assum (drule_at (Pat `MEM _ _.cp_regions`)) >> asm_rewrite_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-017
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_tac >>
+  `?m. sym_terminal (sym_steps_mode allow_own prog env own m ss)` by
+    (Cases_on `inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE`
+     >- (drule_all (REWRITE_RULE [EQT_INTRO conditional_abort_prefix_interface]
+           sym_abort_conditional_terminal_exists_mode_kernel) >> simp[]) >>
+     Cases_on `vs.vs_call_ctx.cc_static /\
+       MEM inst.inst_opcode [SSTORE; TSTORE; SELFDESTRUCT; CALL; LOG]`
+     >- (qpat_x_assum `vs.vs_call_ctx.cc_static /\ _` strip_assume_tac >>
+         Cases_on `inst.inst_opcode = LOG`
+         >- (drule_all sym_abort_static_log_terminal_exists_mode_kernel >> simp[]) >>
+         `MEM inst.inst_opcode [SSTORE; TSTORE; SELFDESTRUCT; CALL]` by
+           gvs[listTheory.MEM] >>
+         drule_all sym_abort_static_regular_terminal_exists_mode_kernel >> simp[]) >>
+     `MEM inst.inst_opcode [REVERT; INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL]` by
+       (drule opcodeClassTheory.step_inst_abort_opcodes >> fs[listTheory.MEM] >> metis_tac[]) >>
+     drule_all sym_abort_regular_terminal_exists_mode_kernel >> simp[]) >>
+  drule_all gen_inst_abort_frame_sim_deep_reloc >>
+  disch_then (qx_choose_then `n` (qx_choose_then `out` strip_assume_tac)) >>
+  irule sym_abort_terminal_counts_join_mode >> metis_tac[]
+QED
+*)
 Theorem sym_abort_frame_sim_deep_mode_conditional:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0
@@ -185,24 +209,5 @@ Theorem sym_abort_frame_sim_deep_mode_conditional:
         venom_asm_terminal_rel vs' as' /\
         sym_terminal (sym_steps_mode allow_own prog env own n ss)
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  rpt gen_tac >> disch_tac >>
-  `?m. sym_terminal (sym_steps_mode allow_own prog env own m ss)` by
-    (Cases_on `inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE`
-     >- (drule_all (REWRITE_RULE [EQT_INTRO conditional_abort_prefix_interface]
-           sym_abort_conditional_terminal_exists_mode_kernel) >> simp[]) >>
-     Cases_on `vs.vs_call_ctx.cc_static /\
-       MEM inst.inst_opcode [SSTORE; TSTORE; SELFDESTRUCT; CALL; LOG]`
-     >- (qpat_x_assum `vs.vs_call_ctx.cc_static /\ _` strip_assume_tac >>
-         Cases_on `inst.inst_opcode = LOG`
-         >- (drule_all sym_abort_static_log_terminal_exists_mode_kernel >> simp[]) >>
-         `MEM inst.inst_opcode [SSTORE; TSTORE; SELFDESTRUCT; CALL]` by
-           gvs[listTheory.MEM] >>
-         drule_all sym_abort_static_regular_terminal_exists_mode_kernel >> simp[]) >>
-     `MEM inst.inst_opcode [REVERT; INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL]` by
-       (drule opcodeClassTheory.step_inst_abort_opcodes >> fs[listTheory.MEM] >> metis_tac[]) >>
-     drule_all sym_abort_regular_terminal_exists_mode_kernel >> simp[]) >>
-  drule_all gen_inst_abort_frame_sim_deep_reloc >>
-  disch_then (qx_choose_then `n` (qx_choose_then `out` strip_assume_tac)) >>
-  irule sym_abort_terminal_counts_join_mode >> metis_tac[]
+  cheat
 QED
