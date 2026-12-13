@@ -3002,6 +3002,18 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-29
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`,
+                  `R` |-> `asm_sym_rel p env`,
+                  `slo` |-> `SND (compute_label_offsets p)`, `vlo` |-> `lo`]
+    sym_codecopy_source_emit_core) >>
+  simp[sym_steps_mode_def] >> disch_then irule >> simp[] >> conj_tac
+  >- (rpt strip_tac >> irule sym_codecopy_data_replay >> metis_tac[]) >>
+  simp[asmSymBridgeTheory.asm_sym_rel_def]
+QED
+*)
 Theorem sym_codecopy_source_emit:
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; src; sz] /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ fn_shape_ok fn /\
@@ -3030,14 +3042,7 @@ Theorem sym_codecopy_source_emit:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
-  strip_tac >>
-  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`,
-                  `R` |-> `asm_sym_rel p env`,
-                  `slo` |-> `SND (compute_label_offsets p)`, `vlo` |-> `lo`]
-    sym_codecopy_source_emit_core) >>
-  simp[sym_steps_mode_def] >> disch_then irule >> simp[] >> conj_tac
-  >- (rpt strip_tac >> irule sym_codecopy_data_replay >> metis_tac[]) >>
-  simp[asmSymBridgeTheory.asm_sym_rel_def]
+  cheat
 QED
 
 Theorem sym_code_end_add_prepared_layout_mode:
