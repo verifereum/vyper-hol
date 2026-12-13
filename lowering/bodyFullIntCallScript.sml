@@ -9,6 +9,7 @@ Ancestors bodyFullShadowBodyInv
   bodySimFull exprLowering compileEnv exprSimDefs vyperStorageTrace
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyFullPostsMods constSubstMods
+  gasOutcomeFullBindMods[qualified]
   bodyFullIntCallCallee[qualified] bodyPtrDefs[qualified]
   bodyInvCodeProps[qualified] contractInvContextProps[qualified]
 Libs
@@ -259,7 +260,45 @@ fun apply_linked_return return_rule sm shadow_sm =
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC);
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem intcall_sim_full:
+  !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
+   src callee_tops vis cenv cx tenv ty ann name
+   es dflt es0 mut nr args ret ss rr dflts.
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods caller_src caller_tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx tenv es0 /\
+    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+    ALOOKUP mods src = SOME callee_tops /\
+    (src = NONE \/ context_function_live cx (src,name)) /\
+    ((src = NONE /\ mods = [(NONE,callee_tops)]) \/
+     MEM (src,name) (linked_live_functions mods exps)) /\
+    lookup_callable_function cx.in_deploy name callee_tops =
+      SOME (mut,nr,args,dflts,ret,ss) /\
+    (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+    MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops /\
+    (nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot) /\
+    LENGTH args - LENGTH dflts <= LENGTH es /\ LENGTH es <= LENGTH args /\
+    (~MEM (src,name) cx.stk ==> body_exprs_full_ok_mods mods exps cx es) /\
+    (!s1 vs t1.
+       ~MEM (src,name) cx.stk /\ eval_exprs cx es s1 = (INL vs,t1) ==>
+       body_exprs_full_ok_mods mods exps (cx with stk updated_by CONS (src,name))
+         (DROP (LENGTH dflts - (LENGTH args - LENGTH es))
+           (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
+    (!s1 vs t1 sd dvs td penv rtv.
+       ~MEM (src,name) cx.stk /\
+       eval_exprs cx es s1 = (INL vs,t1) /\
+       eval_exprs (cx with stk updated_by CONS (src,name))
+         (DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts)
+         (sd with scopes := [FEMPTY]) = (INL dvs,td) /\
+       bind_arguments (get_tenv cx) args (vs ++ dvs) = SOME penv /\
+       evaluate_type (get_tenv cx) ret = SOME rtv /\
+       (nr ==> IS_SOME cx.nonreentrant_slot) /\
+       (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
+       body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src,name))
+         (subst_consts_stmts_mods (consts_env_mods mods) ss)) ==>
+    expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Call ann (IntCall (src,name)) es dflt) es0
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rewrite_tac[expr_sim_full_mods_def, ghost_inv_at_mods_eq, dead_lo_ok_mods_eq] >>
@@ -301,89 +340,17 @@ Proof
      `vv2 = vv /\ gas_shadow_state sm shadow_sm` by
        (drule_all shadow_compile_same >> simp[]) >>
      qpat_x_assum `vv2 = vv` SUBST_ALL_TAC >>
-     apply_linked_return intcall_return_full `sm` `shadow_sm` >>
+     apply_linked_return intcall_return_full_owned_kept `sm` `shadow_sm` >>
      disch_then (qspecl_then [`op`,`sb`,`shadow_sb`] mp_tac o CONJUNCT2) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
+     disch_then (fn outcome =>
+       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+       irule_at Any outcome) >>
+     simp[] >> rpt strip_tac >> qexists_tac `v` >> simp[]) >>
   disch_then ACCEPT_TAC
-QED
-*)
-Theorem intcall_sim_full:
-  !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
-   src callee_tops vis cenv cx tenv ty ann name
-   es dflt es0 mut nr args ret ss rr dflts.
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods caller_src caller_tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx tenv es0 /\
-    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
-    ALOOKUP mods src = SOME callee_tops /\
-    (src = NONE \/ context_function_live cx (src,name)) /\
-    ((src = NONE /\ mods = [(NONE,callee_tops)]) \/
-     MEM (src,name) (linked_live_functions mods exps)) /\
-    lookup_callable_function cx.in_deploy name callee_tops =
-      SOME (mut,nr,args,dflts,ret,ss) /\
-    (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-    MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops /\
-    (nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot) /\
-    LENGTH args - LENGTH dflts <= LENGTH es /\ LENGTH es <= LENGTH args /\
-    (~MEM (src,name) cx.stk ==> body_exprs_full_ok_mods mods exps cx es) /\
-    (!s1 vs t1.
-       ~MEM (src,name) cx.stk /\ eval_exprs cx es s1 = (INL vs,t1) ==>
-       body_exprs_full_ok_mods mods exps (cx with stk updated_by CONS (src,name))
-         (DROP (LENGTH dflts - (LENGTH args - LENGTH es))
-           (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
-    (!s1 vs t1 sd dvs td penv rtv.
-       ~MEM (src,name) cx.stk /\
-       eval_exprs cx es s1 = (INL vs,t1) /\
-       eval_exprs (cx with stk updated_by CONS (src,name))
-         (DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts)
-         (sd with scopes := [FEMPTY]) = (INL dvs,td) /\
-       bind_arguments (get_tenv cx) args (vs ++ dvs) = SOME penv /\
-       evaluate_type (get_tenv cx) ret = SOME rtv /\
-       (nr ==> IS_SOME cx.nonreentrant_slot) /\
-       (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
-       body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src,name))
-         (subst_consts_stmts_mods (consts_env_mods mods) ss)) ==>
-    expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Call ann (IntCall (src,name)) es dflt) es0
-Proof
-  cheat
 QED
 
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  rewrite_tac[expr_vv_sim_full_mods_def, ghost_inv_at_mods_eq, dead_lo_ok_mods_eq] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?nrc nrbs npvs. cenv.ce_func_info (nsid_to_string (src,name)) =
-                  (nrc,nrbs,npvs)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
-  `!v : eval_result. storage_trace_frame (return v)` by
-    simp[storage_trace_frame_return] >>
-  `!v : vyper_value. cs_appends (comp_return v)` by simp[cs_appends_return] >>
-  apply_linked_args `comp_return : vyper_value -> vyper_value compiler` `vv`
-    `return : eval_result -> evaluation_state -> (eval_result + exception) # evaluation_state`
-    `expr_vv_res_ok` [bind_return_right, comp_bind_comp_return] >>
-  impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-     TRY (simp[] >> NO_TAC) >>
-     TRY (qpat_assum `!H. valid_horizon cx st0 H es0.storage_trace ==> _`
-            (fn initial =>
-              gen_tac >> disch_then (strip_assume_tac o MATCH_MP initial) >>
-              rpt conj_tac >> first_assum ACCEPT_TAC) >> NO_TAC) >>
-     rpt gen_tac >> strip_tac >>
-     qpat_x_assum `comp_return _ _ = _`
-       (strip_assume_tac o SIMP_RULE std_ss [comp_return_def, pairTheory.PAIR_EQ]) >>
-     qpat_x_assum `_ = vv` SUBST_ALL_TAC >>
-     qpat_x_assum `_ = sb` SUBST_ALL_TAC >>
-     apply_linked_return intcall_return_full_owned `sb` `shadow_sb` >>
-     disch_then (mp_tac o CONJUNCT1) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
-QED
-*)
 Theorem intcall_vv_full:
   !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
    src callee_tops vis cenv cx tenv ty ann name
@@ -424,5 +391,35 @@ Theorem intcall_vv_full:
     expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Call ann (IntCall (src,name)) es dflt) es0
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rewrite_tac[expr_vv_sim_full_mods_def, ghost_inv_at_mods_eq, dead_lo_ok_mods_eq] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?nrc nrbs npvs. cenv.ce_func_info (nsid_to_string (src,name)) =
+                  (nrc,nrbs,npvs)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
+  `!v : eval_result. storage_trace_frame (return v)` by
+    simp[storage_trace_frame_return] >>
+  `!v : vyper_value. cs_appends (comp_return v)` by simp[cs_appends_return] >>
+  apply_linked_args `comp_return : vyper_value -> vyper_value compiler` `vv`
+    `return : eval_result -> evaluation_state -> (eval_result + exception) # evaluation_state`
+    `expr_vv_res_ok` [bind_return_right, comp_bind_comp_return] >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     TRY (simp[] >> NO_TAC) >>
+     TRY (qpat_assum `!H. valid_horizon cx st0 H es0.storage_trace ==> _`
+            (fn initial =>
+              gen_tac >> disch_then (strip_assume_tac o MATCH_MP initial) >>
+              rpt conj_tac >> first_assum ACCEPT_TAC) >> NO_TAC) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_x_assum `comp_return _ _ = _`
+       (strip_assume_tac o SIMP_RULE std_ss [comp_return_def, pairTheory.PAIR_EQ]) >>
+     qpat_x_assum `_ = vv` SUBST_ALL_TAC >>
+     qpat_x_assum `_ = sb` SUBST_ALL_TAC >>
+     apply_linked_return intcall_return_full_owned_kept `sb` `shadow_sb` >>
+     disch_then (mp_tac o CONJUNCT1) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (fn outcome =>
+       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+       irule_at Any outcome) >>
+     simp[] >> rpt strip_tac >> qexists_tac `tv` >> simp[]) >>
+  disch_then ACCEPT_TAC
 QED
