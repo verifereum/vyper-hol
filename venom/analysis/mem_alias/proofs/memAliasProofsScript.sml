@@ -349,16 +349,16 @@ QED
    =================================================================== *)
 
 Theorem ma_analyze_inst_preserves_wf[local]:
-  ∀bp addr sets inst.
-    wf_alias_sets sets ⇒ wf_alias_sets (ma_analyze_inst bp addr sets inst)
+  ∀dfg bp addr sets inst.
+    wf_alias_sets sets ⇒ wf_alias_sets (ma_analyze_inst dfg bp addr sets inst)
 Proof
   rw[ma_analyze_inst_def, LET_THM] >>
   metis_tac[ma_add_location_preserves_wf]
 QED
 
 Theorem ma_analyze_block_preserves_wf[local]:
-  ∀bp addr sets insts.
-    wf_alias_sets sets ⇒ wf_alias_sets (ma_analyze_block bp addr sets insts)
+  ∀dfg bp addr sets insts.
+    wf_alias_sets sets ⇒ wf_alias_sets (ma_analyze_block dfg bp addr sets insts)
 Proof
   Induct_on `insts` >> rw[ma_analyze_block_def] >>
   first_x_assum irule >>
@@ -366,8 +366,8 @@ Proof
 QED
 
 Theorem ma_analyze_blocks_preserves_wf[local]:
-  ∀bp addr sets bbs.
-    wf_alias_sets sets ⇒ wf_alias_sets (ma_analyze_blocks bp addr sets bbs)
+  ∀dfg bp addr sets bbs.
+    wf_alias_sets sets ⇒ wf_alias_sets (ma_analyze_blocks dfg bp addr sets bbs)
 Proof
   Induct_on `bbs` >> rw[ma_analyze_blocks_def] >>
   first_x_assum irule >>
@@ -907,9 +907,9 @@ Proof
 QED
 
 Theorem bp_segment_from_ops_runtime_region_proof:
-  ∀bp ops ml s.
+  ∀dfg bp ops ml s.
     bp_ptr_sound bp s ∧
-    bp_segment_from_ops bp ops = ml ∧
+    bp_segment_from_ops dfg bp ops = ml ∧
     ml_is_fixed ml ∧
     IS_SOME (eval_operand ops.iao_ofst s) ⇒
     ∃addr.

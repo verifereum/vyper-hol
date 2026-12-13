@@ -114,9 +114,9 @@ Theorem dse_local_agrees_external_copy_deleted_step:
   dse_pending_at cfg bp AddrSp_Memory fn bb s.vs_inst_idx P s /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  ml_is_fixed (bp_get_write_location bp inst AddrSp_Memory) /\
-  (bp_get_write_location bp inst AddrSp_Memory).ml_size <> SOME 0 /\
-  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location bp inst AddrSp_Memory)
+  ml_is_fixed (bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory) /\
+  (bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory).ml_size <> SOME 0 /\
+  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory)
     AddrSp_Memory fn bb (SUC s.vs_inst_idx) /\
   step_inst fuel ctx inst s = OK s1 ==>
   ?P1. dse_local_agrees AddrSp_Memory P1

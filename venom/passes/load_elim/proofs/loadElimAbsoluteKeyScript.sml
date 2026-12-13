@@ -19,19 +19,20 @@ Proof
 QED
 
 Theorem le_empty_segment_key_shape:
-  (!v. bp_get_ptrs bp v = []) ==>
-  le_absolute_key space
-    (if use_loc then
-       if ml_is_fixed (bp_segment_from_ops bp
-         <|iao_ofst := addr;
-           iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
-           iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>)
-       then LK_Loc (bp_segment_from_ops bp
-         <|iao_ofst := addr;
-           iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
-           iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>)
-       else LK_Op (norm addr)
-     else LK_Op (norm addr))
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) ==>
+    le_absolute_key space
+      (if use_loc then
+         if ml_is_fixed (bp_segment_from_ops dfg bp
+           <|iao_ofst := addr;
+             iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+             iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>)
+         then LK_Loc (bp_segment_from_ops dfg bp
+           <|iao_ofst := addr;
+             iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+             iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>)
+         else LK_Op (norm addr)
+       else LK_Op (norm addr))
 Proof
   strip_tac >> Cases_on `use_loc` >> simp[le_absolute_key_def]
   >> `bp_ptr_from_op bp addr = NONE` by metis_tac[le_bp_empty_ptr_from_op]
@@ -42,12 +43,13 @@ Proof
 QED
 
 Theorem le_empty_read_key_shape:
-  (!v. bp_get_ptrs bp v = []) /\
-  MEM (inst.inst_opcode,space)
-    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
-     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
-  inst.inst_operands = [addr] ==>
-  le_absolute_key space (load_get_read_key bp space norm inst)
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) /\
+    MEM (inst.inst_opcode,space)
+      [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+       (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
+    inst.inst_operands = [addr] ==>
+    le_absolute_key space (load_get_read_key dfg bp space norm inst)
 Proof
   strip_tac >> drule_all le_configured_read_location >> strip_tac
   >> simp[load_get_read_key_def]
@@ -55,11 +57,12 @@ Proof
 QED
 
 Theorem le_empty_write_key_shape:
-  (!v. bp_get_ptrs bp v = []) /\
-  MEM (inst.inst_opcode,space)
-    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
-  inst.inst_operands = [addr;value] ==>
-  le_absolute_key space (load_get_write_key bp space norm inst)
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) /\
+    MEM (inst.inst_opcode,space)
+      [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+    inst.inst_operands = [addr;value] ==>
+    le_absolute_key space (load_get_write_key dfg bp space norm inst)
 Proof
   strip_tac >> drule_all le_configured_write_location >> strip_tac
   >> simp[load_get_write_key_def]
@@ -67,26 +70,28 @@ Proof
 QED
 
 Theorem le_dload_key_shape:
-  le_absolute_key AddrSp_Data (load_get_read_key bp AddrSp_Data norm inst)
+  !dfg.
+    le_absolute_key AddrSp_Data (load_get_read_key dfg bp AddrSp_Data norm inst)
 Proof
   simp[load_get_read_key_def, use_memloc_for_read_def, le_absolute_key_def]
 QED
 
 Theorem le_empty_segment_key_address:
-  (!v. bp_get_ptrs bp v = []) /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w ==>
-  le_key_address space
-    (if use_loc then
-       if ml_is_fixed (bp_segment_from_ops bp
-         <|iao_ofst := addr;
-           iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
-           iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>)
-       then LK_Loc (bp_segment_from_ops bp
-         <|iao_ofst := addr;
-           iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
-           iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>)
-       else LK_Op (norm addr)
-     else LK_Op (norm addr)) s = SOME (w2n w)
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w ==>
+    le_key_address space
+      (if use_loc then
+         if ml_is_fixed (bp_segment_from_ops dfg bp
+           <|iao_ofst := addr;
+             iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+             iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>)
+         then LK_Loc (bp_segment_from_ops dfg bp
+           <|iao_ofst := addr;
+             iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+             iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>)
+         else LK_Op (norm addr)
+       else LK_Op (norm addr)) s = SOME (w2n w)
 Proof
   strip_tac >> Cases_on `use_loc` >> simp[le_key_address_def]
   >> `bp_ptr_from_op bp addr = NONE` by metis_tac[le_bp_empty_ptr_from_op]
@@ -98,13 +103,14 @@ Proof
 QED
 
 Theorem le_empty_read_key_address:
-  (!v. bp_get_ptrs bp v = []) /\
-  MEM (inst.inst_opcode,space)
-    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
-     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
-  inst.inst_operands = [addr] /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w ==>
-  le_key_address space (load_get_read_key bp space norm inst) s = SOME (w2n w)
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) /\
+    MEM (inst.inst_opcode,space)
+      [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+       (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
+    inst.inst_operands = [addr] /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w ==>
+    le_key_address space (load_get_read_key dfg bp space norm inst) s = SOME (w2n w)
 Proof
   strip_tac >> drule_all le_configured_read_location >> strip_tac
   >> simp[load_get_read_key_def]
@@ -112,12 +118,13 @@ Proof
 QED
 
 Theorem le_empty_write_key_address:
-  (!v. bp_get_ptrs bp v = []) /\
-  MEM (inst.inst_opcode,space)
-    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
-  inst.inst_operands = [addr;value] /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w ==>
-  le_key_address space (load_get_write_key bp space norm inst) s = SOME (w2n w)
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) /\
+    MEM (inst.inst_opcode,space)
+      [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+    inst.inst_operands = [addr;value] /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w ==>
+    le_key_address space (load_get_write_key dfg bp space norm inst) s = SOME (w2n w)
 Proof
   strip_tac >> drule_all le_configured_write_location >> strip_tac
   >> simp[load_get_write_key_def]

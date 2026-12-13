@@ -45,16 +45,17 @@ Proof
 QED
 
 Theorem le_generating_load_key:
-  MEM (inst.inst_opcode,space)
-    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
-     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata);
-     (DLOAD,AddrSp_Data)] /\
-  (!v. bp_get_ptrs bp v = []) /\
-  inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-  (!v. load_get_read_key bp space norm inst = LK_Op (Var v) ==> v <> out) /\
-  step_inst fuel ctx inst s = OK t ==>
-  le_key_read space (load_get_read_key bp space norm inst) t = lookup_var out t
+  !dfg.
+    MEM (inst.inst_opcode,space)
+      [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+       (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata);
+       (DLOAD,AddrSp_Data)] /\
+    (!v. bp_get_ptrs bp v = []) /\
+    inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
+    (!v. load_get_read_key dfg bp space norm inst = LK_Op (Var v) ==> v <> out) /\
+    step_inst fuel ctx inst s = OK t ==>
+    le_key_read space (load_get_read_key dfg bp space norm inst) t = lookup_var out t
 Proof
   strip_tac >>
   `le_key_address space (load_get_read_key bp space norm inst) s = SOME (w2n w)` by
@@ -107,13 +108,14 @@ Proof
 QED
 
 Theorem le_generating_store_key:
-  MEM (inst.inst_opcode,space)
-    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
-  (!v. bp_get_ptrs bp v = []) /\
-  inst.inst_operands = [addr;value] /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-  step_inst fuel ctx inst s = OK t ==>
-  le_key_read space (load_get_write_key bp space norm inst) t = eval_operand value t
+  !dfg.
+    MEM (inst.inst_opcode,space)
+      [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+    (!v. bp_get_ptrs bp v = []) /\
+    inst.inst_operands = [addr;value] /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
+    step_inst fuel ctx inst s = OK t ==>
+    le_key_read space (load_get_write_key dfg bp space norm inst) t = eval_operand value t
 Proof
   strip_tac >>
   `le_key_address space (load_get_write_key bp space norm inst) s = SOME (w2n w)` by

@@ -17,8 +17,9 @@ Definition le_transfer_generates_def:
 End
 
 Theorem le_invalidate_lookup_origin[local]:
-  FLOOKUP (load_invalidate aliases bp space ll key) k = SOME vs ==>
-  FLOOKUP ll k = SOME vs
+  !dfg.
+    FLOOKUP (load_invalidate dfg aliases bp space ll key) k = SOME vs ==>
+    FLOOKUP ll k = SOME vs
 Proof
   simp[load_invalidate_def] >> IF_CASES_TAC >>
   simp[FLOOKUP_DRESTRICT] >>
@@ -173,8 +174,9 @@ Definition le_fold_constant_def:
 End
 
 Theorem le_invalidate_uniform_lookup[local]:
-  (!ll. FLOOKUP (load_invalidate aliases bp space ll key) k = FLOOKUP ll k) \/
-  (!ll. FLOOKUP (load_invalidate aliases bp space ll key) k = NONE)
+  !dfg.
+    (!ll. FLOOKUP (load_invalidate dfg aliases bp space ll key) k = FLOOKUP ll k) \/
+    (!ll. FLOOKUP (load_invalidate dfg aliases bp space ll key) k = NONE)
 Proof
   Cases_on `load_key_to_memloc bp space key = ml_undefined` >>
   simp[load_invalidate_def, FLOOKUP_DRESTRICT] >>
