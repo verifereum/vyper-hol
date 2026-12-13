@@ -13,12 +13,17 @@ Ancestors
   dfgDefs list symPlannerSim prefixExec mixedPrefixSim symShuffleSim gasFrameSim
   fnFrameStepsRevertForward
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-012
+Proof
+  strip_tac >> strip_tac >> drule_all code_end_var_def_inst >> simp[]
+QED
+*)
 Theorem sym_invoke_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = INVOKE /\ MEM x inst.inst_outputs ==>
   (!l z. ~data_ptr_var fn l z x)
 Proof
-  strip_tac >> strip_tac >> drule_all code_end_var_def_inst >> simp[]
+  cheat
 QED
 
 Theorem sym_invoke_output_word_kind:

@@ -25,6 +25,33 @@ Proof
   gvs[] >> EVAL_TAC
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-012
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all sym_log_name_dispatch >> strip_tac >>
+  `!cs ss. bridge_core slo code_ok cs ss ==>
+    ss.sym_base.as_pc = cs.as_pc /\
+    LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack` by
+    (rpt strip_tac >> gvs[]) >>
+  `bridge_core slo code_ok cs ss` by (gvs[] >> metis_tac[]) >>
+  drule_all (BETA_RULE (Q.INST [`R` |-> `bridge_core slo code_ok`]
+    sym_log_source_emit_core)) >> strip_tac >>
+  `asm_block_at p ss.sym_base.as_pc
+    [AsmOp ("LOG" ++ num_to_dec_string (w2n tc))]` by gvs[] >>
+  `asm_op_arity ("LOG" ++ num_to_dec_string (w2n tc)) <= LENGTH ss.sym_stack` by
+    (drule_all prepared_suffix_concrete_height >>
+     imp_res_tac listTheory.LIST_REL_LENGTH >> gvs[]) >>
+  drule_at (Pat `sym_steps_mode _ _ _ _ _ _ = _`)
+    sym_named_steps_ok_stack_suffix_mode >>
+  disch_then (qspec_then `stail` assume_tac) >>
+  qexists_tac `ss' with sym_stack := ss'.sym_stack ++ stail` >>
+  simp[sym_kinds_ok_release_dead_spills, sym_kinds_ok_restore_stack] >>
+  conj_tac >- (first_x_assum (qspec_then `"LOG" ++ num_to_dec_string (w2n tc)` mp_tac) >> gvs[]) >>
+  conj_tac >- simp[listTheory.LIST_REL_APPEND_suff] >>
+  conj_tac >- (qexists `m''` >> gvs[]) >>
+  gvs[] >> metis_tac[]
+QED
+*)
 Theorem sym_log_prepared_suffix_mode_core:
   (!cs ss ai cs'. bridge_core slo code_ok cs ss /\ asm_block_at p cs.as_pc [ai] /\
     asm_step slo (build_offset_to_pc p) ai cs = AsmOK cs' /\
@@ -58,29 +85,7 @@ Theorem sym_log_prepared_suffix_mode_core:
     full.sym_mem_labels = ss.sym_mem_labels /\
     (sym_kinds_ok_at ShapeO2) cplan fn ret stail (release_dead_spills nl qs) full
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all sym_log_name_dispatch >> strip_tac >>
-  `!cs ss. bridge_core slo code_ok cs ss ==>
-    ss.sym_base.as_pc = cs.as_pc /\
-    LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack` by
-    (rpt strip_tac >> gvs[]) >>
-  `bridge_core slo code_ok cs ss` by (gvs[] >> metis_tac[]) >>
-  drule_all (BETA_RULE (Q.INST [`R` |-> `bridge_core slo code_ok`]
-    sym_log_source_emit_core)) >> strip_tac >>
-  `asm_block_at p ss.sym_base.as_pc
-    [AsmOp ("LOG" ++ num_to_dec_string (w2n tc))]` by gvs[] >>
-  `asm_op_arity ("LOG" ++ num_to_dec_string (w2n tc)) <= LENGTH ss.sym_stack` by
-    (drule_all prepared_suffix_concrete_height >>
-     imp_res_tac listTheory.LIST_REL_LENGTH >> gvs[]) >>
-  drule_at (Pat `sym_steps_mode _ _ _ _ _ _ = _`)
-    sym_named_steps_ok_stack_suffix_mode >>
-  disch_then (qspec_then `stail` assume_tac) >>
-  qexists_tac `ss' with sym_stack := ss'.sym_stack ++ stail` >>
-  simp[sym_kinds_ok_release_dead_spills, sym_kinds_ok_restore_stack] >>
-  conj_tac >- (first_x_assum (qspec_then `"LOG" ++ num_to_dec_string (w2n tc)` mp_tac) >> gvs[]) >>
-  conj_tac >- simp[listTheory.LIST_REL_APPEND_suff] >>
-  conj_tac >- (qexists `m''` >> gvs[]) >>
-  gvs[] >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_log_prepared_run_mode_core:

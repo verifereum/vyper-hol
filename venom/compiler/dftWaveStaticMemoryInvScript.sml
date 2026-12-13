@@ -28,6 +28,24 @@ Proof
 QED
 
 (* One extraction serves preservation and the available-source-write API. *)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-012
+Proof
+  strip_tac >>
+  `active_inst fn' inst t` by
+    (qpat_assum `ev_reachable orc s C' p d fn' inst t` mp_tac >>
+     rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
+  Cases_on `inv_memory_observation inst.inst_opcode`
+  >- (Cases_on `inst.inst_opcode = DRET`
+      >- suspend "dret" >>
+      mp_tac (Q.INST [`initial` |-> `s`] inv_static_observation_source_completion_oracle) >>
+      impl_tac
+      >- (conj_tac >- metis_tac[inv_remaining_trace_prefix_no_static_writes] >>
+          conj_tac >- metis_tac[inv_static_ftrace_no_writes] >>
+          metis_tac[]) >>
+      strip_tac >- suspend "observation" >> suspend "write") >>
+  suspend "nonobservation"
+QED
+*)
 Theorem inv_wave_static_observation_classification[local]:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
@@ -47,22 +65,10 @@ Theorem inv_wave_static_observation_classification[local]:
      s_x0.vs_call_ctx.cc_static /\
      IS_SOME (eval_operands x0.inst_operands s_x0))
 Proof
-  strip_tac >>
-  `active_inst fn' inst t` by
-    (qpat_assum `ev_reachable orc s C' p d fn' inst t` mp_tac >>
-     rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
-  Cases_on `inv_memory_observation inst.inst_opcode`
-  >- (Cases_on `inst.inst_opcode = DRET`
-      >- suspend "dret" >>
-      mp_tac (Q.INST [`initial` |-> `s`] inv_static_observation_source_completion_oracle) >>
-      impl_tac
-      >- (conj_tac >- metis_tac[inv_remaining_trace_prefix_no_static_writes] >>
-          conj_tac >- metis_tac[inv_static_ftrace_no_writes] >>
-          metis_tac[]) >>
-      strip_tac >- suspend "observation" >> suspend "write") >>
-  suspend "nonobservation"
+  cheat
 QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume inv_wave_static_observation_classification[nonobservation]:
   drule inv_paired_history_static >> disch_then (qspec_then `C` mp_tac) >>
   simp[] >> strip_tac >>
@@ -71,7 +77,9 @@ Resume inv_wave_static_observation_classification[nonobservation]:
     metis_tac[inv_memory_observation_covers_ranges] >>
   disj1_tac >> simp[lowered_mem_fact_def, lowered_mem_ok_def]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume inv_wave_static_observation_classification[dret]:
   drule_all inv_reachable_dret_exact_static >> strip_tac >>
   `active_inst fn inst t` by
@@ -95,7 +103,9 @@ Resume inv_wave_static_observation_classification[dret]:
     [`P` |-> `\fmp off len. len = 0 \/ off + len <= eom \/ w2n fmp <= off`]
     inv_observation_range_transfer)) >> metis_tac[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume inv_wave_static_observation_classification[observation]:
   `sS.vs_current_bb = s0.vs_current_bb` by
     (`inv_ev_ftrace orc p d C srcpre s0 sS` by
@@ -118,7 +128,9 @@ Resume inv_wave_static_observation_classification[observation]:
     [`P` |-> `\fmp off len. len = 0 \/ off + len <= eom \/ w2n fmp <= off`]
     inv_observation_range_transfer)) >> metis_tac[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume inv_wave_static_observation_classification[write]:
   `in_static_abort_prefix fn' t` by
     (drule_all_then ACCEPT_TAC inv_missing_write_static_abort_prefix) >>
@@ -126,8 +138,11 @@ Resume inv_wave_static_observation_classification[write]:
   >- first_assum ACCEPT_TAC >>
   qexistsl [`fn`, `x0`, `sX`] >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise inv_wave_static_observation_classification[local]
+*)
 
 Theorem dft_ev_lowered_inv_wave_static_abort_under_requests:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\

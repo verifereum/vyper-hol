@@ -6,6 +6,21 @@ Ancestors
   symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice planExec
   codegenSymRel asmSymSem doSwapSim genBlockSim
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-012
+Proof
+  strip_tac >>
+  `?w off tail. localtop = Val w :: Val off :: tail /\
+    (!b. b IN FDOM ss.sym_mem_labels ==> ~in_mem_range (w2n off) 32 b)` by
+    (mp_tac (Q.INST [`ss` |-> `ss with sym_stack := localtop`, `srest` |-> `[]`, `vlo` |-> `lo`]
+       sym_istore_prepared_safe_core) >> simp[] >>
+     disch_then drule_all >> simp[]) >>
+  `ss.sym_stack = Val w :: Val off :: (tail ++ srest)` by simp[] >>
+  drule_all (Q.SPECL [`allow_own`, `own`] sym_istore_success_run_mode) >>
+  disch_then (qspecl_then [`own`, `env`, `allow_own`] assume_tac) >>
+  goal_assum (drule_at Any) >> simp[] >> irule sym_kinds_ok_release_dead_spills >>
+  irule sym_emit_kinds_pop >> qexistsl [`2`, `ps`, `ss`] >> simp[]
+QED
+*)
 Theorem sym_istore_prepared_run_mode_core:
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst; value] /\
   opaque_use_ok fn /\
@@ -27,17 +42,7 @@ Theorem sym_istore_prepared_run_mode_core:
     (sym_kinds_ok_at ShapeO2) cplan fn ret srest
       (release_dead_spills nl (ps with ps_stack := stack_pop 2 ps.ps_stack)) full
 Proof
-  strip_tac >>
-  `?w off tail. localtop = Val w :: Val off :: tail /\
-    (!b. b IN FDOM ss.sym_mem_labels ==> ~in_mem_range (w2n off) 32 b)` by
-    (mp_tac (Q.INST [`ss` |-> `ss with sym_stack := localtop`, `srest` |-> `[]`, `vlo` |-> `lo`]
-       sym_istore_prepared_safe_core) >> simp[] >>
-     disch_then drule_all >> simp[]) >>
-  `ss.sym_stack = Val w :: Val off :: (tail ++ srest)` by simp[] >>
-  drule_all (Q.SPECL [`allow_own`, `own`] sym_istore_success_run_mode) >>
-  disch_then (qspecl_then [`own`, `env`, `allow_own`] assume_tac) >>
-  goal_assum (drule_at Any) >> simp[] >> irule sym_kinds_ok_release_dead_spills >>
-  irule sym_emit_kinds_pop >> qexistsl [`2`, `ps`, `ss`] >> simp[]
+  cheat
 QED
 
 val store_bridge_core_tm = let

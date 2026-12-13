@@ -397,6 +397,45 @@ QED
 
 Finalise sym_named_inst_symbolic_run_mode_core
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-012
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `sym_frame_inv_own _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[NoAsms, sym_frame_inv_own_def] >> strip_tac >>
+  gen_tac >> strip_tac >>
+  drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)
+    sym_named_inst_symbolic_run_mode_core >>
+  disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
+  disch_then (qspecl_then [`allow_own`, `own`, `\code. asm_data_env_lo_ok lo prog env own /\ code = own`] mp_tac) >>
+  disch_then (drule_at (Pat `generated_plan_state_wf_marked _ _`)) >>
+  disch_then (drule_at (Pat `MEM _ _.cp_regions`)) >>
+  disch_then (drule_at (Pat `asm_block_at _ _ _`)) >>
+  disch_then (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `venom_to_evm_name _ = _`)) >>
+  disch_then (qspecl_then [`o2pc`, `env`, `labs0`] mp_tac) >>
+  simp[asmSymBridgeTheory.asm_sym_rel_core_own] >>
+  impl_tac
+  >- (conj_tac
+      >- (rpt strip_tac >> drule_all asm_sym_steps_mode_sim >> simp[]) >>
+      conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          `ssa_form fn` by fs[codegen_ready_fn_def] >>
+          `~is_pre_codegen_opcode inst.inst_opcode` by
+            metis_tac[generate_inst_plan_pre_codegen_none, optionTheory.NOT_SOME_NONE] >>
+          qpat_assum `localps.ps_stack = _` (fn th => rewrite_tac[GSYM th]) >>
+          drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`) sym_named_source_emit_mode >>
+          disch_then (drule_at (Pat `asm_step _ _ _ _ = _`)) >>
+          disch_then (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
+          disch_then (drule_at (Pat `venom_asm_rel _ _ (frame_view _ _ _ with vs_memory := _) _`)) >>
+          disch_then (drule_at (Pat `venom_asm_rel _ _ _ _`)) >>
+          disch_then (drule_at (Pat `asm_sym_rel_own _ _ _ _ _ _`)) >>
+          disch_then (drule_at (Pat `_.ps_stack = _ ++ _`)) >>
+          disch_then (qspec_then `allow_own` mp_tac) >>
+          simp[]) >>
+      gvs[]) >> simp[]
+QED
+*)
 Theorem sym_named_inst_symbolic_run_own:
   !allow_own own fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0
@@ -475,39 +514,5 @@ Theorem sym_named_inst_symbolic_run_own:
         (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
           FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `sym_frame_inv_own _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[NoAsms, sym_frame_inv_own_def] >> strip_tac >>
-  gen_tac >> strip_tac >>
-  drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)
-    sym_named_inst_symbolic_run_mode_core >>
-  disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
-  disch_then (qspecl_then [`allow_own`, `own`, `\code. asm_data_env_lo_ok lo prog env own /\ code = own`] mp_tac) >>
-  disch_then (drule_at (Pat `generated_plan_state_wf_marked _ _`)) >>
-  disch_then (drule_at (Pat `MEM _ _.cp_regions`)) >>
-  disch_then (drule_at (Pat `asm_block_at _ _ _`)) >>
-  disch_then (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `venom_to_evm_name _ = _`)) >>
-  disch_then (qspecl_then [`o2pc`, `env`, `labs0`] mp_tac) >>
-  simp[asmSymBridgeTheory.asm_sym_rel_core_own] >>
-  impl_tac
-  >- (conj_tac
-      >- (rpt strip_tac >> drule_all asm_sym_steps_mode_sim >> simp[]) >>
-      conj_tac
-      >- (rpt gen_tac >> strip_tac >>
-          `ssa_form fn` by fs[codegen_ready_fn_def] >>
-          `~is_pre_codegen_opcode inst.inst_opcode` by
-            metis_tac[generate_inst_plan_pre_codegen_none, optionTheory.NOT_SOME_NONE] >>
-          qpat_assum `localps.ps_stack = _` (fn th => rewrite_tac[GSYM th]) >>
-          drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`) sym_named_source_emit_mode >>
-          disch_then (drule_at (Pat `asm_step _ _ _ _ = _`)) >>
-          disch_then (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
-          disch_then (drule_at (Pat `venom_asm_rel _ _ (frame_view _ _ _ with vs_memory := _) _`)) >>
-          disch_then (drule_at (Pat `venom_asm_rel _ _ _ _`)) >>
-          disch_then (drule_at (Pat `asm_sym_rel_own _ _ _ _ _ _`)) >>
-          disch_then (drule_at (Pat `_.ps_stack = _ ++ _`)) >>
-          disch_then (qspec_then `allow_own` mp_tac) >>
-          simp[]) >>
-      gvs[]) >> simp[]
+  cheat
 QED

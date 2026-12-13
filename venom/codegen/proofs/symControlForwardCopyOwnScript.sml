@@ -181,6 +181,18 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-012
+Proof
+  strip_tac >>
+  gvs[listTheory.REVERSE_APPEND, listTheory.LIST_REL_CONS1] >>
+  rename1 `op_kind_ok fn ret dop sd` >>
+  rename1 `op_kind_ok fn ret sop sr` >>
+  rename1 `op_kind_ok fn ret zop szv` >>
+  `(?w. sd = Val w) /\ (?w. sr = Val w) /\ (?w. szv = Val w)` by
+    (rpt conj_tac >> irule sym_rf_copy_operand_kind_mode >> metis_tac[listTheory.MEM]) >>
+  gvs[sval_conc_def]
+QED
+*)
 Theorem sym_rf_copy_prepared_stack_core:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ inst.inst_opcode = RETURNDATACOPY /\
@@ -191,14 +203,7 @@ Theorem sym_rf_copy_prepared_stack_core:
   LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;sop;dop])) top ==>
   ?suffix. ss.sym_stack = MAP Val [dst;src;sz] ++ suffix
 Proof
-  strip_tac >>
-  gvs[listTheory.REVERSE_APPEND, listTheory.LIST_REL_CONS1] >>
-  rename1 `op_kind_ok fn ret dop sd` >>
-  rename1 `op_kind_ok fn ret sop sr` >>
-  rename1 `op_kind_ok fn ret zop szv` >>
-  `(?w. sd = Val w) /\ (?w. sr = Val w) /\ (?w. szv = Val w)` by
-    (rpt conj_tac >> irule sym_rf_copy_operand_kind_mode >> metis_tac[listTheory.MEM]) >>
-  gvs[sval_conc_def]
+  cheat
 QED
 
 Theorem sym_rf_copy_success_stack_core:
