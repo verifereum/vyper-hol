@@ -1291,6 +1291,53 @@ Proof
   fs[inst_shape_ok_def] >> metis_tac[label_positions_ok_scfg_label_positions]
 QED
 
+Theorem inl_restore_splice_cfg[local]:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  ?b i.
+    find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+    inline_cfg_namespace caller callee (EL b caller.fn_blocks).bb_label
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      (inline_prefix ist.is_inline_count) (HD callee.fn_blocks).bb_label /\
+    inline_cfg_edges caller callee out (EL b caller.fn_blocks).bb_label
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      (inline_prefix ist.is_inline_count) (HD callee.fn_blocks).bb_label
+      (\l. ?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb) /\
+    fn_entry_label out = fn_entry_label caller /\
+    wf_function caller /\ wf_function callee /\ ALL_DISTINCT (fn_labels out) /\
+    oEL b caller.fn_blocks = SOME (EL b caller.fn_blocks) /\
+    i + 1 < LENGTH (EL b caller.fn_blocks).bb_instructions /\
+    (EL i (EL b caller.fn_blocks).bb_instructions).inst_opcode = INVOKE /\
+    ~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      (fn_labels caller) /\
+    out = fix_inline_phis (EL b caller.fn_blocks).bb_label
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      <|bb_label := return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter;
+        bb_instructions := DROP (SUC i) (EL b caller.fn_blocks).bb_instructions|>
+      (SND (inline_call_site (inline_prefix ist.is_inline_count)
+        (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+        ist.is_next_inst_id caller callee b i))
+Proof
+  strip_tac >>
+  drule_all inline_one_site_cfg_transport >> strip_tac >>
+  `wf_function caller /\ wf_function callee` by
+    (fs[inliner_shape_ok_def, reachable_ctx_def, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+  `!fn. MEM fn (reachable_ctx C).ctx_functions ==>
+    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) fn.fn_blocks` by
+    (fs[inliner_site_fresh_def, fn_labels_def, EVERY_MAP, combinTheory.o_DEF,
+      EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
+  `EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
+    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
+    metis_tac[] >>
+  drule_all inline_cfg_find_site >> strip_tac >>
+  qexistsl_tac [`b`, `i`] >> asm_rewrite_tac[]
+QED
+
 Theorem inl_restore_clone_splice_layout[local]:
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
@@ -1314,21 +1361,7 @@ Theorem inl_restore_clone_splice_layout[local]:
         (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
         bb (dest bb)
 Proof
-  strip_tac >>
-  drule_all inline_one_site_cfg_transport >> strip_tac >>
-  `wf_function caller /\ wf_function callee` by
-    (fs[inliner_shape_ok_def, reachable_ctx_def, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
-  `!fn. MEM fn (reachable_ctx C).ctx_functions ==>
-    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) fn.fn_blocks` by
-    (fs[inliner_site_fresh_def, fn_labels_def, EVERY_MAP, combinTheory.o_DEF,
-      EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
-  `EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
-    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-    metis_tac[] >>
-  drule_all inline_cfg_find_site >> strip_tac >>
+  strip_tac >> drule_all inl_restore_splice_cfg >> strip_tac >>
   qabbrev_tac `prefix = inline_prefix ist.is_inline_count` >>
   qabbrev_tac `ret_label = return_block_label prefix ist.is_label_counter` >>
   mp_tac (Q.INST [
@@ -1471,4 +1504,211 @@ Proof
   `MEM (EL i closing.bb_instructions) (TAKE r closing.bb_instructions)` by
     (simp[MEM_EL, LENGTH_TAKE_EQ] >> qexists_tac `i` >> simp[EL_TAKE, MIN_DEF]) >>
   metis_tac[]
+QED
+
+Definition inl_restore_caller_slice_def:
+  inl_restore_caller_slice tb xs <=>
+    LENGTH tb.bb_instructions = LENGTH xs /\
+    !j. j < LENGTH xs ==>
+      inline_ptr_fields (EL j tb.bb_instructions) = inline_ptr_fields (EL j xs) /\
+      ((EL j xs).inst_opcode <> PHI ==> EL j tb.bb_instructions = EL j xs)
+End
+
+Theorem inl_restore_fix_phi_slice[local]:
+  MEM bb raw.fn_blocks ==>
+  ?tb. MEM tb (fix_inline_phis cut ret rb raw).fn_blocks /\
+       tb.bb_label = bb.bb_label /\
+       inl_restore_caller_slice tb bb.bb_instructions
+Proof
+  strip_tac >>
+  qabbrev_tac `fix = \inst. if inst.inst_opcode <> PHI then inst
+                            else cfgTransform$subst_label_inst cut ret inst` >>
+  qabbrev_tac `repair = \bb. if MEM bb.bb_label (bb_succs rb) then
+       bb with bb_instructions := MAP fix bb.bb_instructions else bb` >>
+  qexists_tac `repair bb` >> conj_tac
+  >- (simp[fix_inline_phis_def, Abbr `repair`, Abbr `fix`, MEM_MAP] >> metis_tac[]) >>
+  Cases_on `MEM bb.bb_label (bb_succs rb)` >>
+  simp[Abbr `repair`, Abbr `fix`, inl_restore_caller_slice_def, EL_MAP] >>
+  rpt strip_tac >> Cases_on `(EL j bb.bb_instructions).inst_opcode = PHI` >>
+  gvs[inline_ptr_fields_def, cfgTransformTheory.subst_label_inst_def] >>
+  qabbrev_tac `ops = (EL j bb.bb_instructions).inst_operands` >>
+  pop_assum kall_tac >> Induct_on `ops` >> simp[] >>
+  Cases_on `h` >> simp[cfgTransformTheory.subst_label_op_def] >> Cases_on `s = cut` >> simp[]
+QED
+
+Theorem inl_restore_raw_caller_parts[local]:
+  oEL b caller.fn_blocks = SOME split /\ wf_function caller /\
+  ~MEM ret (fn_labels caller) ==>
+  ?cp cont jump.
+    MEM cp (SND (inline_call_site p ret n caller callee b i)).fn_blocks /\
+    MEM cont (SND (inline_call_site p ret n caller callee b i)).fn_blocks /\
+    cp.bb_label = split.bb_label /\ cont.bb_label = ret /\
+    cp.bb_instructions = TAKE i split.bb_instructions ++ [jump] /\
+    cont.bb_instructions = DROP (SUC i) split.bb_instructions /\
+    jump.inst_opcode = JMP /\
+    (!v. ~MEM (Var v) jump.inst_operands) /\
+    !bb. MEM bb caller.fn_blocks /\ bb <> split ==>
+         MEM bb (SND (inline_call_site p ret n caller callee b i)).fn_blocks
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`bb` |-> `split:basic_block`, `r` |-> `ret:string`]
+    inline_call_site_index_call) >> simp[] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `SOME (split with bb_instructions := TAKE i split.bb_instructions ++ [jump])` >>
+  mp_tac (Q.INST [`bb` |-> `split:basic_block`, `r` |-> `ret:string`]
+    inline_call_site_lookup_return) >> simp[] >> strip_tac >>
+  qexistsl_tac [`split with bb_instructions := TAKE i split.bb_instructions ++ [jump]`,
+      `<|bb_label := ret; bb_instructions := DROP (SUC i) split.bb_instructions|>`, `jump`] >>
+  simp[Abbr `jump`] >>
+  conj_tac >- (fs[oEL_THM] >> metis_tac[EL_MEM]) >>
+  conj_tac >- metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
+  rpt strip_tac >>
+  `MEM split caller.fn_blocks /\ ALL_DISTINCT (fn_labels caller)` by
+    (fs[wf_function_def, oEL_THM] >> metis_tac[EL_MEM]) >>
+  `bb.bb_label <> split.bb_label` by
+    metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block] >>
+  `lookup_block bb.bb_label caller.fn_blocks = SOME bb` by
+    metis_tac[venomExecProofsTheory.MEM_lookup_block, fn_labels_def] >>
+  `lookup_block bb.bb_label (SND (inline_call_site p ret n caller callee b i)).fn_blocks = SOME bb` by
+    metis_tac[inline_call_site_lookup_other] >>
+  metis_tac[simplifyCfgDefsTheory.lookup_block_member_label]
+QED
+
+Theorem inl_restore_caller_parts[local]:
+  oEL b caller.fn_blocks = SOME split /\ wf_function caller /\
+  ~MEM ret (fn_labels caller) /\
+  out = fix_inline_phis split.bb_label ret
+    <|bb_label := ret; bb_instructions := DROP (SUC i) split.bb_instructions|>
+    (SND (inline_call_site p ret n caller callee b i)) ==>
+  ?cp cont jump. MEM cp out.fn_blocks /\ MEM cont out.fn_blocks /\
+    cp.bb_label = split.bb_label /\ cont.bb_label = ret /\
+    jump.inst_opcode = JMP /\ (!v. ~MEM (Var v) jump.inst_operands) /\
+    inl_restore_caller_slice cp (TAKE i split.bb_instructions ++ [jump]) /\
+    inl_restore_caller_slice cont (DROP (SUC i) split.bb_instructions) /\
+    !bb. MEM bb caller.fn_blocks /\ bb <> split ==>
+      ?tb. MEM tb out.fn_blocks /\ tb.bb_label = bb.bb_label /\
+           inl_restore_caller_slice tb bb.bb_instructions
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`p` |-> `p:string`, `n` |-> `n:num`, `i` |-> `i:num`,
+    `callee` |-> `callee:ir_function`] inl_restore_raw_caller_parts) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qabbrev_tac `raw = SND (inline_call_site p ret n caller callee b i)` >>
+  qabbrev_tac `rb = <|bb_label := ret; bb_instructions := DROP (SUC i) split.bb_instructions|>` >>
+  `!bb. MEM bb raw.fn_blocks ==> ?tb. MEM tb out.fn_blocks /\
+      tb.bb_label = bb.bb_label /\ inl_restore_caller_slice tb bb.bb_instructions` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`cut` |-> `split.bb_label`] inl_restore_fix_phi_slice) >>
+     simp[]) >>
+  qpat_x_assum `out = _` kall_tac >>
+  metis_tac[]
+QED
+
+Theorem inl_restore_caller_slice_segment[local]:
+  inl_restore_caller_slice tb xs /\ k + n <= LENGTH xs /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (TAKE n (DROP k xs)) ==>
+  TAKE n (DROP k tb.bb_instructions) = TAKE n (DROP k xs)
+Proof
+  simp[inl_restore_caller_slice_def, EVERY_MEM, MEM_EL, LENGTH_TAKE_EQ, MIN_DEF] >>
+  rpt strip_tac >> irule LIST_EQ >>
+  `n <= LENGTH xs - k` by decide_tac >>
+  simp[LENGTH_TAKE_EQ, LENGTH_DROP, MIN_DEF, EL_TAKE, EL_DROP] >>
+  rpt strip_tac >>
+  `k + x < LENGTH xs` by decide_tac >>
+  qpat_x_assum `!j. j < LENGTH xs ==> _` (qspec_then `k+x` mp_tac) >>
+  qpat_x_assum `!inst. _ ==> _`
+    (qspec_then `EL (k+x) xs` mp_tac) >>
+  simp[LENGTH_TAKE_EQ, LENGTH_DROP, MIN_DEF, EL_TAKE, EL_DROP] >>
+  strip_tac >> strip_tac >> first_x_assum irule >> first_x_assum irule >>
+  qexists_tac `x` >> simp[EL_TAKE, EL_DROP]
+QED
+
+Theorem inl_restore_caller_slice_take[local]:
+  i < LENGTH xs /\ k + n <= i ==>
+  TAKE n (DROP k (TAKE i xs ++ [jump])) = TAKE n (DROP k xs)
+Proof
+  strip_tac >>
+  irule LIST_EQ >> simp[LENGTH_TAKE_EQ, LENGTH_TAKE, LENGTH_DROP, MIN_DEF] >>
+  rpt strip_tac >> simp[EL_TAKE, EL_DROP, EL_APPEND_EQN] >>
+  `k + x < i` by decide_tac >> simp[EL_TAKE]
+QED
+
+Theorem inl_restore_caller_transfer_slice[local]:
+  MEM bb caller.fn_blocks /\
+  MEM (callpre:basic_block) out.fn_blocks /\ MEM cont out.fn_blocks /\
+  callpre.bb_label = split.bb_label /\ cont.bb_label = ret /\
+  inl_restore_caller_slice callpre (TAKE i split.bb_instructions ++ [jump]) /\
+  inl_restore_caller_slice cont (DROP (SUC i) split.bb_instructions) /\
+  (!sb. MEM sb caller.fn_blocks /\ sb <> split ==>
+    ?tb. MEM tb out.fn_blocks /\ tb.bb_label = sb.bb_label /\
+         inl_restore_caller_slice tb sb.bb_instructions) /\
+  i < LENGTH split.bb_instructions /\
+  lo + n <= LENGTH bb.bb_instructions /\ (bb = split ==> lo + n <= i \/ i < lo) /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (TAKE n (DROP lo bb.bb_instructions)) ==>
+  ?tb k. MEM tb out.fn_blocks /\
+    k + n <= LENGTH tb.bb_instructions /\
+    TAKE n (DROP k tb.bb_instructions) = TAKE n (DROP lo bb.bb_instructions) /\
+    tb.bb_label = (if bb = split /\ i < lo then ret else bb.bb_label) /\
+    (lo = 0 ==> k = 0) /\
+    (lo + n = LENGTH bb.bb_instructions ==> k + n = LENGTH tb.bb_instructions)
+Proof
+  strip_tac >>
+  Cases_on `bb = split`
+  >- (Cases_on `i < lo`
+      >- (qexistsl_tac [`cont`, `lo - SUC i`] >>
+          gvs[inl_restore_caller_slice_def] >>
+          `lo - SUC i + SUC i = lo /\ lo - SUC i + n <= LENGTH bb.bb_instructions - SUC i` by
+            decide_tac >>
+          simp[] >>
+          mp_tac (Q.INST [`tb` |-> `cont:basic_block`,
+            `xs` |-> `DROP (SUC i) bb.bb_instructions`, `k` |-> `lo - SUC i`]
+             inl_restore_caller_slice_segment) >>
+          simp[inl_restore_caller_slice_def, DROP_DROP_T, ADD_COMM]) >>
+      qexistsl_tac [`callpre`, `lo`] >>
+      `lo + n <= i` by gvs[] >>
+      `lo + n < LENGTH split.bb_instructions` by decide_tac >>
+      `LENGTH callpre.bb_instructions = i + 1` by
+        fs[inl_restore_caller_slice_def, LENGTH_TAKE_EQ, MIN_DEF] >>
+      `lo + n <= LENGTH callpre.bb_instructions` by decide_tac >> gvs[] >>
+      `TAKE n (DROP lo (TAKE i bb.bb_instructions ++ [jump])) =
+        TAKE n (DROP lo bb.bb_instructions)` by
+        (irule inl_restore_caller_slice_take >> simp[]) >>
+      mp_tac (Q.INST [`tb` |-> `callpre:basic_block`,
+        `xs` |-> `TAKE i bb.bb_instructions ++ [jump]`, `k` |-> `lo:num`]
+         inl_restore_caller_slice_segment) >>
+      simp[LENGTH_TAKE_EQ, MIN_DEF] >> decide_tac) >>
+  qpat_x_assum `!sb. _ ==> _` (qspec_then `bb` mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`tb`, `lo`] >>
+  `LENGTH tb.bb_instructions = LENGTH bb.bb_instructions` by fs[inl_restore_caller_slice_def] >>
+  simp[] >> metis_tac[inl_restore_caller_slice_segment]
+QED
+
+Theorem inl_restore_splice_caller_slice:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+  MEM bb caller.fn_blocks /\ lo + n <= LENGTH bb.bb_instructions /\
+  (bb = EL b caller.fn_blocks ==> lo + n <= i \/ i < lo) /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (TAKE n (DROP lo bb.bb_instructions)) ==>
+  ?tb k. MEM tb out.fn_blocks /\
+    k + n <= LENGTH tb.bb_instructions /\
+    TAKE n (DROP k tb.bb_instructions) = TAKE n (DROP lo bb.bb_instructions) /\
+    tb.bb_label = (if bb = EL b caller.fn_blocks /\ i < lo then
+       return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter else bb.bb_label) /\
+    (lo = 0 ==> k = 0) /\
+    (lo + n = LENGTH bb.bb_instructions ==> k + n = LENGTH tb.bb_instructions)
+Proof
+  strip_tac >> drule_all inl_restore_splice_cfg >> strip_tac >>
+  rename1 `find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (jb,ji)` >>
+  `jb = b /\ ji = i` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+  qpat_x_assum `jb = b` SUBST_ALL_TAC >> qpat_x_assum `ji = i` SUBST_ALL_TAC >>
+  qabbrev_tac `split = EL b caller.fn_blocks` >>
+  mp_tac (Q.INST [`p` |-> `inline_prefix ist.is_inline_count`,
+    `ret` |-> `return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter`,
+    `n` |-> `ist.is_next_inst_id`, `split` |-> `split:basic_block`] inl_restore_caller_parts) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `out = fix_inline_phis _ _ _ _` kall_tac >>
+  `i < LENGTH split.bb_instructions` by decide_tac >>
+  drule_all inl_restore_caller_transfer_slice >> simp[]
 QED
