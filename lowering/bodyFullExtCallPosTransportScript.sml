@@ -385,23 +385,6 @@ QED
 
 (* Code pointers keep their source witness; this step does not claim that
    the constructor's memory taint is unchanged. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `?w. eval_operand p.ptr_operand t = SOME w /\ immutable_holds cenv cx ty raw w mid t` by
-    gvs[vv_holds_def] >>
-  `eval_operand p.ptr_operand u = SOME w` by
-    (Cases_on `p.ptr_operand` >> gvs[venomStateTheory.eval_operand_def] >> metis_tac[]) >>
-  `op_taint tn2 p.ptr_operand = {} /\ op_prov G2 p.ptr_operand = NONE` by
-    (gvs[ghost_kept_at_def, ptr_vv_ok_def] >> Cases_on `p.ptr_operand` >>
-     gvs[op_taint_def, op_prov_def] >> metis_tac[]) >>
-  simp[] >> qexists_tac `Value v` >>
-  simp[read_result_def, return_def, vv_holds_def, vv_at_def,
-       vv_store_bound_def, ptr_vv_ok_def] >>
-  fs[immutable_holds_def, read_result_def, return_def] >>
-  qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> gvs[]
-QED
-*)
 Theorem extcall_request_saved_code_endpoint:
   p.ptr_location = LocCode /\
   (?raw. read_result cx raw mid = (INL v,mid) /\
@@ -427,40 +410,46 @@ Theorem extcall_request_saved_code_endpoint:
   vv_storage_live H cx (LocatedValue ty p) ee u /\
   eval_operand p.ptr_operand u = eval_operand p.ptr_operand t
 Proof
-  cheat
+  strip_tac >>
+  `?w. eval_operand p.ptr_operand t = SOME w /\ immutable_holds cenv cx ty raw w mid t` by
+    gvs[vv_holds_def] >>
+  `eval_operand p.ptr_operand u = SOME w` by
+    (Cases_on `p.ptr_operand` >> gvs[venomStateTheory.eval_operand_def] >> metis_tac[]) >>
+  `op_taint tn2 p.ptr_operand = {} /\ op_prov G2 p.ptr_operand = NONE` by
+    (gvs[ghost_kept_at_def, ptr_vv_ok_def] >> Cases_on `p.ptr_operand` >>
+     gvs[op_taint_def, op_prov_def] >> metis_tac[]) >>
+  `immutable_holds cenv cx ty (Value v) w ee u` by
+    (Cases_on `?r. read_result cx r mid = (INL v,mid) /\
+      immutable_holds (cenv with ce_is_ctor := F) cx ty r w mid t`
+     >- (pop_assum (qx_choose_then `r` strip_assume_tac) >>
+         qpat_x_assum `immutable_holds (cenv with ce_is_ctor := F) _ _ _ _ _ _`
+           (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`rt`,`v'`]
+              (MAP_EVERY assume_tac o CONJUNCTS) o
+            SIMP_RULE (srw_ss()) [immutable_holds_def]) >>
+         simp[immutable_holds_def, read_result_def, return_def] >>
+         qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> gvs[]) >>
+     qpat_x_assum `immutable_holds cenv cx ty raw w mid t`
+       (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`rt`,`v'`]
+          (MAP_EVERY assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+     `v' = v` by fs[] >> pop_assum SUBST_ALL_TAC >>
+     `sub_layout itv iv k rt v \/
+       cenv.ce_is_ctor /\ k + type_memory_size rt <= type_memory_size itv /\
+       (?base.
+          (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op u) = SOME base /\
+          val_in_memory rt v (w2n (base + w)) u.vs_memory)` by
+       (qpat_x_assum `sub_layout itv iv k rt v \/ _`
+          (DISJ_CASES_THEN assume_tac) >> simp[] >>
+        qpat_assum `!w rt. cenv.ce_is_ctor /\ _ ==> _`
+          (qspecl_then [`w`,`rt`] mp_tac) >> gvs[]) >>
+     simp[immutable_holds_def, read_result_def, return_def] >>
+     qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> gvs[]) >>
+  simp[] >> qexists_tac `Value v` >>
+  simp[read_result_def, return_def, vv_holds_def, vv_at_def,
+       vv_store_bound_def, ptr_vv_ok_def]
 QED
 
 (* Apply this at the same endpoint as extcall_request_saved_code_endpoint.
    The robust read is reconstructed from that state's own immutables and ghost. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  gvs[loweringPostsTheory.vv_holds_def] >>
-  qpat_x_assum `immutable_holds _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [immutable_holds_def]) >>
-  disch_then (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v'`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  `immutables_rel cenv cx.txn.target src T ee u` by
-    (drule stmt_state_rel_state_rel >> simp[state_rel_def] >>
-     metis_tac[optionTheory.IS_SOME_EXISTS]) >>
-  Cases_on `ALOOKUP entry.immutables cx.txn.target` >> gvs[] >>
-  rename1 `ALOOKUP entry.immutables cx.txn.target = SOME imms` >>
-  drule_all immutable_region_value_layout_mods >> strip_tac >>
-  qpat_x_assum `immutables_rel _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [immutables_rel_def, LET_THM]) >>
-  CONV_TAC (LAND_CONV BETA_CONV) >>
-  disch_then (mp_tac o Q.SPECL [`name`,`itv`,`iv`,`off`]) >>
-  simp[] >> strip_tac >>
-  `!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
-      val_in_memory itv iv off mem` by
-    metis_tac[immutableRegionFramePropsTheory.immutable_region_mem_frame_mods] >>
-  qpat_x_assum `sub_layout _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [sub_layout_def]) >>
-  `off + k < dimword (:256)` by decide_tac >>
-  simp[arithmeticTheory.LESS_MOD] >>
-  rpt strip_tac >> metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem extcall_request_saved_ctor_read_mods:
   contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env entry /\
   cenv.ce_is_ctor /\ p.ptr_location = LocCode /\ dead_lo_ok_mods H D lo cenv cx /\
@@ -481,20 +470,53 @@ Theorem extcall_request_saved_ctor_read_mods:
     (!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
            val_in_memory rt v (w2n w) mem)
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  reverse (Cases_on `?r. read_result cx r ee = (INL v,ee) /\
+    immutable_holds (cenv with ce_is_ctor := F) cx ty r w ee u`)
+  >- (qpat_assum `!rt w. evaluate_type _ _ = SOME _ /\ _ ==> _`
+        (qspecl_then [`rt`,`w`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      simp[arithmeticTheory.ADD_COMM]) >>
+  pop_assum (qx_choose_then `r` strip_assume_tac) >>
+  qpat_x_assum `immutable_holds (cenv with ce_is_ctor := F) cx ty r w ee u`
+    (mp_tac o SIMP_RULE (srw_ss()) [immutable_holds_def]) >>
+  disch_then (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v'`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `tvt = rt /\ v' = v` by fs[] >>
+  pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+  `immutables_rel cenv cx.txn.target src T ee u` by
+    (qpat_assum `cenv.ce_is_ctor` (fn ctor =>
+       qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
+         (strip_assume_tac o PURE_REWRITE_RULE [state_rel_def, EQT_INTRO ctor] o
+          MATCH_MP stmt_state_rel_state_rel)) >>
+     Cases_on `src = cenv.ce_module`
+     >- (qpat_assum `src = cenv.ce_module` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+     Cases_on `ALOOKUP cenv.ce_modules src` >> gvs[] >>
+     first_x_assum (qspecl_then [`src`,`x`] mp_tac) >> simp[]) >>
+  Cases_on `ALOOKUP entry.immutables cx.txn.target` >> gvs[] >>
+  rename1 `ALOOKUP entry.immutables cx.txn.target = SOME imms` >>
+  drule_all immutable_region_value_layout_mods >> strip_tac >>
+  qpat_x_assum `immutables_rel _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [immutables_rel_def, LET_THM]) >>
+  CONV_TAC (LAND_CONV BETA_CONV) >>
+  disch_then (mp_tac o Q.SPECL [`name`,`itv`,`iv`,`off`]) >>
+  simp[] >> strip_tac >>
+  `!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
+      val_in_memory itv iv off mem` by
+    (gen_tac >> strip_tac >>
+     irule immutableRegionFramePropsTheory.immutable_region_mem_frame_mods >>
+     qpat_assum `immutable_region_mods mods _ name off (type_memory_size itv)` (irule_at Any) >>
+     qpat_assum `ghost_inv_at_mods D lo d cenv cx ee G tn u` (irule_at Any) >>
+     qpat_assum `expr_sim_inv_mods mods cenv cx env entry` (irule_at Any) >>
+     qpat_assum `FLOOKUP env.bare_globals (_,name) = SOME ty'` (irule_at Any) >>
+     asm_rewrite_tac[] >> qexistsl_tac [`exps`,`ctx`] >> asm_rewrite_tac[]) >>
+  qpat_x_assum `sub_layout _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [sub_layout_def]) >>
+  `off + k < dimword (:256)` by decide_tac >>
+  simp[arithmeticTheory.LESS_MOD] >>
+  rpt strip_tac >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `dead_lo_ok_mods H D lo cenv cx` by
-    fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
-  `ghost_inv_at_mods D lo d cenv cx ee G tn u` by
-    (pure_rewrite_tac[ghost_inv_at_mods_def, GSYM ghost_inv_at_def] >>
-     first_assum ACCEPT_TAC) >>
-  metis_tac[extcall_request_saved_ctor_read_mods]
-QED
-*)
 Theorem extcall_request_saved_ctor_read:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env entry /\
@@ -516,5 +538,13 @@ Theorem extcall_request_saved_ctor_read:
     (!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
            val_in_memory rt v (w2n w) mem)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `dead_lo_ok_mods H D lo cenv cx` by
+    fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  `ghost_inv_at_mods D lo d cenv cx ee G tn u` by
+    (pure_rewrite_tac[ghost_inv_at_mods_def, GSYM ghost_inv_at_def] >>
+     first_assum ACCEPT_TAC) >>
+  mp_tac extcall_request_saved_ctor_read_mods >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
