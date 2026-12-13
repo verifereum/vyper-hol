@@ -32,14 +32,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem ld_original_output_support:
-  MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==>
-  MEM v (fn_ir_vars fn)
-Proof
-  simp[fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS, fn_ir_vars_member] >>
-  metis_tac[]
-QED
-
 Theorem ld_original_nonopaque_operand_support:
   opaque_use_ok fn /\ MEM i (fn_insts fn) /\
   i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI /\

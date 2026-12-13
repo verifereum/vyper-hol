@@ -6,6 +6,7 @@ import random
 import re
 
 import bytecode_program_bytes as byte_builtins
+import bytecode_program_control_flow as control_flow
 import bytecode_program_sequence as sequence
 import bytecode_program_shapes as shapes
 import bytecode_program_stress as stress
@@ -954,7 +955,7 @@ def state_create(amount: uint256) -> address:
     self.state_creations += 1
     return create_copy_of(self, value=amount)
 
-""" + family(seed).source(seed)
+""" + control_flow.source(seed) + family(seed).source(seed)
 
 
 def generated_deployment(seed: str) -> dict:

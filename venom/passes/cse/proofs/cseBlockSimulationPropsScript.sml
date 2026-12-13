@@ -23,16 +23,16 @@ Proof
 QED
 
 Theorem cse_inst_replay_cases:
- !ids canon dfg av_opt inst.
-   cse_inst ids canon (dfg, av_opt) inst = inst \/
+ !cutoff ids canon dfg av_opt inst.
+   cse_inst cutoff ids canon (dfg, av_opt) inst = inst \/
    (~is_terminator inst.inst_opcode /\ inst.inst_opcode <> PHI /\
     ?src xs. FLOOKUP (avail_unwrap av_opt) (mk_expr dfg inst) = SOME xs /\
       MEM src xs /\ src.inst_id <> inst.inst_id /\
       operand_ids_match canon dfg inst src /\
       ((?x y. inst.inst_outputs = [x] /\ src.inst_outputs = [y] /\
-         cse_inst ids canon (dfg, av_opt) inst = mk_assign_inst inst (Var y)) \/
+         cse_inst cutoff ids canon (dfg, av_opt) inst = mk_assign_inst inst (Var y)) \/
        (inst.inst_outputs = [] /\
-         cse_inst ids canon (dfg, av_opt) inst = mk_nop_inst inst)))
+         cse_inst cutoff ids canon (dfg, av_opt) inst = mk_nop_inst inst)))
 Proof
  rpt gen_tac >>
  Cases_on `inst.inst_opcode = PHI`
@@ -45,9 +45,6 @@ Proof
  Cases_on `t` >> simp[] >>
  Cases_on `cse_lookup canon dfg (avail_unwrap av_opt) inst` >> simp[] >>
  rename1 `_ = SOME pair` >> PairCases_on `pair` >> simp[] >>
- IF_CASES_TAC
- >- (Cases_on `pair0.inst_outputs` >> simp[] >>
-     Cases_on `t` >> simp[] >> metis_tac[cse_lookup_replay_source]) >>
  IF_CASES_TAC
  >- (Cases_on `pair0.inst_outputs` >> simp[] >>
      Cases_on `t` >> simp[] >> metis_tac[cse_lookup_replay_source]) >>
@@ -78,7 +75,7 @@ Theorem cse_prefix_inst_replacement:
  lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
    (step_inst n ctx inst s)
    (step_inst n ctx
-     (cse_inst ids (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
+     (cse_inst cutoff ids (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
        (dfg_build_function fn,
         df_at NONE (avail_analyze fn) bb.bb_label s.vs_inst_idx) inst) s)
 Proof
@@ -93,7 +90,7 @@ Proof
    (gvs[venomWfTheory.fn_inst_wf_def, venomInstTheory.fn_insts_def,
         venomWfPropsTheory.fn_insts_blocks_flat,
         listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >> metis_tac[]) >>
- qabbrev_tac `changed = cse_inst ids
+ qabbrev_tac `changed = cse_inst cutoff ids
    (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
    (dfg_build_function fn,
     df_at NONE (avail_analyze fn) bb.bb_label s.vs_inst_idx) inst` >>
@@ -140,7 +137,7 @@ Theorem cse_prefix_block_replacement:
  cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) /\
  state_equiv {} s t /\ get_instruction bb s.vs_inst_idx = SOME inst /\
  get_instruction
-   (cse_block_transform
+   (cse_block_transform cutoff
      (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
      (dfg_build_function fn) (avail_analyze fn) bb)
    s.vs_inst_idx = SOME j ==>
@@ -157,10 +154,10 @@ Proof
 QED
 
 Theorem cse_inst_control_shape:
- (inst.inst_opcode = PHI ==> cse_inst ids canon (dfg,av_opt) inst = inst) /\
- ((cse_inst ids canon (dfg,av_opt) inst).inst_opcode = PHI <=>
+ (inst.inst_opcode = PHI ==> cse_inst cutoff ids canon (dfg,av_opt) inst = inst) /\
+ ((cse_inst cutoff ids canon (dfg,av_opt) inst).inst_opcode = PHI <=>
    inst.inst_opcode = PHI) /\
- (is_terminator (cse_inst ids canon (dfg,av_opt) inst).inst_opcode <=>
+ (is_terminator (cse_inst cutoff ids canon (dfg,av_opt) inst).inst_opcode <=>
    is_terminator inst.inst_opcode)
 Proof
  Cases_on `inst.inst_opcode = PHI`
@@ -173,14 +170,14 @@ Proof
 QED
 
 Theorem cse_block_label[simp]:
- (cse_block_transform canon dfg result bb).bb_label = bb.bb_label
+ (cse_block_transform cutoff canon dfg result bb).bb_label = bb.bb_label
 Proof
  simp[cse_block_transform_def]
 QED
 
 Theorem cse_block_lookup:
- lookup_block l (function_map_transform (cse_block_transform canon dfg result) fn).fn_blocks =
- OPTION_MAP (cse_block_transform canon dfg result) (lookup_block l fn.fn_blocks)
+ lookup_block l (function_map_transform (cse_block_transform cutoff canon dfg result) fn).fn_blocks =
+ OPTION_MAP (cse_block_transform cutoff canon dfg result) (lookup_block l fn.fn_blocks)
 Proof
  simp[passTransformTheory.function_map_transform_def,
       passSimulationPropsTheory.lookup_block_map]
@@ -188,7 +185,7 @@ QED
 
 Theorem cse_block_instruction:
  get_instruction bb i = SOME inst ==>
- ?j. get_instruction (cse_block_transform canon dfg result bb) i = SOME j /\
+ ?j. get_instruction (cse_block_transform cutoff canon dfg result bb) i = SOME j /\
      is_terminator j.inst_opcode = is_terminator inst.inst_opcode
 Proof
  simp[venomInstTheory.get_instruction_def, cse_block_transform_def,
@@ -217,9 +214,9 @@ Proof
 QED
 
 Theorem cse_block_phi:
- phi_prefix_length (cse_block_transform canon dfg result bb).bb_instructions =
+ phi_prefix_length (cse_block_transform cutoff canon dfg result bb).bb_instructions =
    phi_prefix_length bb.bb_instructions /\
- !s. eval_phis s (cse_block_transform canon dfg result bb).bb_instructions =
+ !s. eval_phis s (cse_block_transform cutoff canon dfg result bb).bb_instructions =
    eval_phis s bb.bb_instructions
 Proof
  simp[cse_block_transform_def] >>
