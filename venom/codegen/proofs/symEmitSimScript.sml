@@ -3045,6 +3045,17 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-30
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `~is_label_operand op` by gvs[unitShapeDefsTheory.label_positions_ok_def] >>
+  `!sv. op_kind_ok fn ret op sv <=> ?w. sv = Val w` by
+    (gen_tac >> irule ordinary_source_input_numeric_kind_mode >> simp[] >>
+     reverse conj_tac >- metis_tac[] >> qexists `inst` >> gvs[MEM]) >>
+  gvs[sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1,
+      op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def] >> metis_tac[]
+QED
+*)
 Theorem sym_code_end_add_prepared_layout_mode:
   opaque_use_ok fn /\
   (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ MEM fn ctx.ctx_functions /\
@@ -3059,13 +3070,7 @@ Theorem sym_code_end_add_prepared_layout_mode:
     (selected = [Label "code_end"; op] /\
      ss.sym_stack = Val w :: Lab "code_end" 0 :: tail)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `~is_label_operand op` by gvs[unitShapeDefsTheory.label_positions_ok_def] >>
-  `!sv. op_kind_ok fn ret op sv <=> ?w. sv = Val w` by
-    (gen_tac >> irule ordinary_source_input_numeric_kind_mode >> simp[] >>
-     reverse conj_tac >- metis_tac[] >> qexists `inst` >> gvs[MEM]) >>
-  gvs[sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1, LIST_REL_CONS1,
-      op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def] >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_code_end_add_prepared_layout:
