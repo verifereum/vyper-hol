@@ -3,6 +3,7 @@ Ancestors
   decodeAbortDefs dallocaBounds venomLayout venomInst venomState
   words arithmetic list rich_list finite_map pred_set
   readWindowTransport passSharedTransfer stateEquiv stateFrame venomWf ptrDiscipline functionInlinerContract venomExecProofs
+  venomExecSemantics unitShapeDefs
 
 Definition inl_decode_span_room_def:
   inl_decode_span_room b c z <=>
@@ -40,7 +41,8 @@ QED
 Theorem inl_decode_effect_barrier[local]:
   !xs s.
     EVERY (\i. i.inst_opcode <> ASSERT) xs /\
-    ~pure_decode_opcode effect.inst_opcode /\ effect.inst_opcode <> ASSERT ==>
+    ~pure_decode_opcode effect.inst_opcode /\ effect.inst_opcode <> ASSERT /\
+    effect.inst_opcode <> NOP ==>
     ~pure_decode_run (xs ++ effect::ys) s
 Proof
   Induct >> simp[pure_decode_run_def, decode_fault_at_def] >> metis_tac[]
@@ -108,14 +110,41 @@ Proof
   simp[] >> decide_tac
 QED
 
+Definition inl_decode_suffix_opcode_def:
+  inl_decode_suffix_opcode inst <=>
+    pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+    (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])
+End
+
+Definition inl_has_decode_assert_def:
+  (inl_has_decode_assert [] <=> F) /\
+  (inl_has_decode_assert (inst::rest) <=>
+    inst.inst_opcode = ASSERT \/
+    (inl_decode_suffix_opcode inst /\ inl_has_decode_assert rest))
+End
+
+Definition inl_decode_suffix_no_stale_reads_def:
+  (inl_decode_suffix_no_stale_reads discarded [] <=> T) /\
+  (inl_decode_suffix_no_stale_reads discarded (inst::rest) <=>
+    (inl_has_decode_assert (inst::rest) ==>
+     (!v. MEM (Var v) inst.inst_operands ==> v NOTIN discarded) /\
+     inl_decode_suffix_no_stale_reads (discarded DIFF set inst.inst_outputs) rest))
+End
+
 Definition inl_decode_no_stale_reads_def:
   (inl_decode_no_stale_reads discarded [] <=> T) /\
   (inl_decode_no_stale_reads discarded (inst::rest) <=>
-    (pure_decode_opcode inst.inst_opcode \/
-     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
-     (!v. MEM (Var v) inst.inst_operands ==> v NOTIN discarded) /\
-     inl_decode_no_stale_reads (discarded DIFF set inst.inst_outputs) rest))
+    if MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]
+    then inl_decode_suffix_no_stale_reads (discarded DIFF set inst.inst_outputs) rest
+    else inl_decode_suffix_no_stale_reads discarded (inst::rest))
 End
+
+Triviality inl_decode_run_has_assert:
+  !code s. pure_decode_run code s ==> inl_has_decode_assert code
+Proof
+  Induct >> simp[pure_decode_run_def, decode_fault_at_def,
+                 inl_has_decode_assert_def, inl_decode_suffix_opcode_def] >> metis_tac[]
+QED
 
 Triviality inl_decode_step_outputs:
   (pure_decode_opcode inst.inst_opcode \/ MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) ==>
@@ -145,7 +174,7 @@ QED
 
 Triviality inl_decode_step_shrinks:
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   inst_wf inst /\ execution_equiv discarded s t /\
   (!v. MEM (Var v) inst.inst_operands ==> v NOTIN discarded) /\
   step_inst_base inst s = OK s' ==>
@@ -157,7 +186,7 @@ Proof
     (irule read_window_step_execution_equiv >> simp[] >> qexists_tac `s` >> simp[]) >>
   pop_assum strip_assume_tac >>
   qexists_tac `t'` >> asm_rewrite_tac[] >>
-  Cases_on `inst.inst_opcode = ASSERT`
+  Cases_on `inst.inst_opcode = ASSERT \/ inst.inst_opcode = NOP`
   >- (fs[inst_wf_def, LENGTH_NIL] >> gvs[]) >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (Cases >> simp[eval_operand_def] >>
@@ -173,36 +202,63 @@ QED
 Theorem inl_pure_decode_run_equiv_redefined:
   !code discarded s t.
     pure_decode_run code s /\ execution_equiv discarded s t /\
-    EVERY inst_wf code /\ inl_decode_no_stale_reads discarded code ==>
+    EVERY inst_wf code /\ inl_decode_suffix_no_stale_reads discarded code ==>
     pure_decode_run code t
 Proof
   Induct >- simp[pure_decode_run_def] >>
   rpt gen_tac >> strip_tac >>
   rename1 `pure_decode_run (inst::code) s` >>
+  `inl_has_decode_assert (inst::code)` by metis_tac[inl_decode_run_has_assert] >>
   qpat_x_assum `pure_decode_run (_::_) _`
     (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
-  >- (fs[decode_fault_at_def, inl_decode_no_stale_reads_def] >>
+  >- (fs[decode_fault_at_def, inl_decode_suffix_no_stale_reads_def] >>
       `eval_operand c s = eval_operand c t` by
         (Cases_on `c` >> gvs[eval_operand_def, execution_equiv_def] >>
          metis_tac[]) >>
       once_rewrite_tac[pure_decode_run_def] >> disj1_tac >>
       gvs[decode_fault_at_def]) >>
-  fs[inl_decode_no_stale_reads_def] >>
+  qpat_x_assum `(_ \/ _ \/ _) /\ ?u. step_inst_base _ _ = OK u /\ _`
+    (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?u. step_inst_base _ _ = OK u /\ _` strip_assume_tac >>
+  fs[inl_decode_suffix_no_stale_reads_def] >>
   `?u. step_inst_base inst t = OK u /\
     execution_equiv (discarded DIFF set inst.inst_outputs) s' u` by
-    (irule inl_decode_step_shrinks >> fs[] >> qexists_tac `s` >> fs[]) >>
+    (irule inl_decode_step_shrinks >> fs[] >> metis_tac[]) >>
   once_rewrite_tac[pure_decode_run_def] >> disj2_tac >> simp[] >>
   first_x_assum irule >>
   metis_tac[inl_decode_equiv_advance]
 QED
 
-Triviality inl_decode_no_stale_reads_take:
-  !xs discarded n. inl_decode_no_stale_reads discarded xs ==>
-  inl_decode_no_stale_reads discarded (TAKE n xs)
+Triviality inl_has_decode_assert_take:
+  !code n. inl_has_decode_assert (TAKE n code) ==> inl_has_decode_assert code
 Proof
-  Induct >> simp[inl_decode_no_stale_reads_def] >>
+  Induct >> simp[inl_has_decode_assert_def] >> Cases_on `n` >>
+  simp[inl_has_decode_assert_def] >> metis_tac[]
+QED
+
+Triviality inl_decode_suffix_no_stale_reads_take:
+  !code discarded n. inl_decode_suffix_no_stale_reads discarded code ==>
+  inl_decode_suffix_no_stale_reads discarded (TAKE n code)
+Proof
+  Induct >> simp[inl_decode_suffix_no_stale_reads_def] >>
   gen_tac >> gen_tac >> Cases_on `n` >>
-  simp[inl_decode_no_stale_reads_def] >> metis_tac[]
+  simp[inl_decode_suffix_no_stale_reads_def] >>
+  fs[inl_has_decode_assert_def] >> metis_tac[inl_has_decode_assert_take]
+QED
+
+Triviality inl_decode_read_step:
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  step_inst_base inst s = OK s' /\
+  (!op. MEM op inst.inst_operands /\ IS_SOME (eval_operand op s) ==>
+        IS_SOME (eval_operand op t)) /\
+  inst.inst_outputs = [out] ==>
+  ?x y. s' = update_var out x s /\
+    step_inst_base inst t = OK (update_var out y t)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  fs[] >>
+  gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >>
+  fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]
 QED
 
 Definition inl_decode_prefix_test_def:
@@ -223,6 +279,7 @@ End
 Theorem inl_decode_prefix_test_equiv_redefined:
   inl_decode_prefix_test bb k s /\
   execution_equiv discarded s t /\
+  (!v. v IN discarded /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v t)) /\
   EVERY inst_wf bb.bb_instructions /\
   inl_decode_no_stale_reads discarded (DROP k bb.bb_instructions) ==>
   inl_decode_prefix_test bb k t
@@ -238,29 +295,36 @@ Proof
       qabbrev_tac `code = DROP (SUC k) bb.bb_instructions` >>
       `DROP k bb.bb_instructions = inst::code` by
         (simp[Abbr `inst`, Abbr `code`, ADD1, DROP_EL_CONS]) >>
-      `inst_wf inst` by (fs[EVERY_EL, Abbr `inst`]) >>
+      `!op. MEM op inst.inst_operands /\ IS_SOME (eval_operand op s) ==>
+            IS_SOME (eval_operand op t)` by
+        (Cases >> simp[eval_operand_def] >> fs[execution_equiv_def] >> metis_tac[]) >>
+      qpat_assum `_ < LENGTH _ /\ MEM _ _` (assume_tac o CONJUNCT2) >>
+      drule_all inl_decode_read_step >> strip_tac >>
       qpat_x_assum `inl_decode_no_stale_reads _ (DROP _ _)` mp_tac >>
       simp[inl_decode_no_stale_reads_def] >> strip_tac >>
-      `?t'. step_inst_base inst t = OK t' /\
-        execution_equiv discarded s' t'` by
-        (irule read_window_step_execution_equiv >> fs[] >> metis_tac[]) >>
-      qexistsl_tac [`m`, `t'`] >>
+      qexists_tac `m` >>
       asm_rewrite_tac[] >> gen_tac >>
       irule inl_pure_decode_run_equiv_redefined >> conj_tac
       >- fs[Abbr `code`, EVERY_TAKE, EVERY_DROP] >>
       qexistsl_tac [`discarded DELETE out`,
         `update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx`] >>
       simp[] >> conj_tac
-      >- (irule inl_decode_no_stale_reads_take >>
-          fs[DELETE_DEF] >> metis_tac[])
-      >- (irule inl_decode_equiv_advance >> irule inl_decode_equiv_write >>
-          fs[])) >>
+      >- (irule inl_decode_suffix_no_stale_reads_take >>
+          fs[DELETE_DEF] >> metis_tac[]) >>
+      fs[execution_equiv_def, execution_frame_def, lookup_var_def,
+         update_var_def, FLOOKUP_UPDATE] >> rpt strip_tac >> simp[] >> metis_tac[]) >>
   qpat_x_assum `inl_decode_prefix_test _ _ s` mp_tac >>
   qpat_assum `~(_ < LENGTH _ /\ MEM _ _)` (fn th =>
     simp_tac bool_ss [inl_decode_prefix_test_def, th]) >>
   strip_tac >>
   irule inl_pure_decode_run_equiv_redefined >> simp[EVERY_DROP] >>
-  qexistsl_tac [`discarded`, `s`] >> simp[]
+  qexistsl_tac [`discarded`, `s`] >> simp[] >>
+  Cases_on `k < LENGTH bb.bb_instructions`
+  >- (`DROP k bb.bb_instructions =
+           EL k bb.bb_instructions::DROP (SUC k) bb.bb_instructions` by
+        simp[DROP_CONS_EL] >>
+      fs[inl_decode_no_stale_reads_def]) >>
+  fs[DROP_LENGTH_TOO_LONG, inl_decode_suffix_no_stale_reads_def]
 QED
 
 Theorem inl_decode_reloc_extend:
@@ -304,25 +368,22 @@ Proof
   `0 < z` by decide_tac >> metis_tac[]
 QED
 
-Definition inl_decode_project_state_def:
-  inl_decode_project_state discarded s =
-    s with vs_vars := DRESTRICT s.vs_vars (COMPL discarded)
+Definition inl_decode_mask_tvar_def:
+  inl_decode_mask_tvar discarded s tv =
+    FUNION (FUN_FMAP (\v. UNIV : num set) (FDOM s.vs_vars INTER discarded)) tv
 End
 
-Theorem inl_decode_abort_prefix_project:
-  decode_abort_prefix_at bb s /\ EVERY inst_wf bb.bb_instructions /\
-  inl_decode_no_stale_reads discarded (DROP s.vs_inst_idx bb.bb_instructions) ==>
-  decode_abort_prefix_at bb (inl_decode_project_state discarded s)
+Theorem inl_decode_mask_tvar_empty[simp]:
+  inl_decode_mask_tvar {} s tv = tv
 Proof
-  `decode_abort_prefix_at bb s' <=> inl_decode_prefix_test bb s'.vs_inst_idx s'` by
-    simp[decode_abort_prefix_at_def, inl_decode_prefix_test_def] >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  simp[inl_decode_project_state_def, decode_abort_prefix_at_def,
-       GSYM inl_decode_prefix_test_def] >>
-  irule inl_decode_prefix_test_equiv_redefined >> simp[] >>
-  qexistsl_tac [`discarded`, `s`] >>
-  simp[execution_equiv_def, lookup_var_def, FLOOKUP_DRESTRICT] >>
-  fs[decode_abort_prefix_at_def, inl_decode_prefix_test_def]
+  simp[inl_decode_mask_tvar_def, FUN_FMAP_EMPTY]
+QED
+
+Theorem inl_decode_mask_tvar_unmasked:
+  v NOTIN discarded ==>
+  FLOOKUP (inl_decode_mask_tvar discarded s tv) v = FLOOKUP tv v
+Proof
+  simp[inl_decode_mask_tvar_def, FLOOKUP_FUNION, FLOOKUP_FUN_FMAP]
 QED
 
 Definition inl_decode_complete_def:
@@ -345,41 +406,38 @@ QED
 
 Theorem inl_decode_prefix_reloc_project:
   decode_prefix_reloc_ok G tn fn s /\
+  (!v. v IN discarded ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
     EVERY inst_wf bb.bb_instructions /\
     inl_decode_no_stale_reads discarded (DROP s.vs_inst_idx bb.bb_instructions)) ==>
   decode_prefix_reloc_ok (DRESTRICT G (COMPL discarded))
-    (tn with t_var := DRESTRICT tn.t_var (COMPL discarded)) fn
-    (inl_decode_project_state discarded s)
+    (tn with t_var := inl_decode_mask_tvar discarded s tn.t_var) fn s
 Proof
-  simp_tac bool_ss [decode_prefix_reloc_ok_def, inl_decode_project_state_def] >>
-  disch_then (CONJUNCTS_THEN2 (qx_choose_then `bb` strip_assume_tac) assume_tac) >>
+  simp_tac bool_ss [decode_prefix_reloc_ok_def] >>
+  disch_then (CONJUNCTS_THEN2 (qx_choose_then `bb` strip_assume_tac) strip_assume_tac) >>
   qexists_tac `bb` >> simp[] >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rename1 `t.vs_labels = s.vs_labels` >>
   mp_tac (Q.INST [`live` |-> `\v. v NOTIN discarded`, `r` |-> `reloc`]
     inl_decode_reloc_extend) >>
-  impl_tac
-  >- (fs[FLOOKUP_DRESTRICT, COND_RAND] >> metis_tac[]) >>
+  impl_tac >- (fs[FLOOKUP_DRESTRICT, COND_RAND] >> metis_tac[]) >>
   disch_then (qx_choose_then `src` strip_assume_tac) >>
   qabbrev_tac `u = inl_decode_complete discarded G src s t` >>
   `!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
        lookup_var v u = OPTION_MAP (reloc_var_val G src v) (lookup_var v s)` by
     (rpt gen_tac >> strip_tac >> Cases_on `v IN discarded` >>
      simp[Abbr `u`, lookup_var_inl_decode_complete] >>
-     `op_taint (tn with t_var := DRESTRICT tn.t_var (COMPL discarded)) (Var v) = {}` by
-       fs[op_taint_def, FLOOKUP_DRESTRICT] >>
+     `op_taint (tn with t_var := inl_decode_mask_tvar discarded s tn.t_var) (Var v) = {}` by
+       fs[op_taint_def, inl_decode_mask_tvar_unmasked] >>
      qpat_assum `!v. ~retpc_var fn v /\ op_taint (_ with t_var := _) _ = {} ==> _`
-       (qspec_then `v` mp_tac) >> simp[lookup_var_def, FLOOKUP_DRESTRICT] >>
-     Cases_on `FLOOKUP s.vs_vars v` >> Cases_on `FLOOKUP G v` >> simp[reloc_var_val_def, FLOOKUP_DRESTRICT] >>
+       (qspec_then `v` mp_tac) >> simp[] >>
+     Cases_on `lookup_var v s` >> Cases_on `FLOOKUP G v` >> simp[reloc_var_val_def, FLOOKUP_DRESTRICT] >>
      rename1 `FLOOKUP G v = SOME span` >> PairCases_on `span` >>
      `src v = reloc v` by metis_tac[] >> simp[]) >>
   `!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v u)` by
     (rpt gen_tac >> strip_tac >> Cases_on `v IN discarded` >>
-     simp[Abbr `u`, lookup_var_inl_decode_complete]
-     >- (Cases_on `lookup_var v s` >> fs[]) >>
-     qpat_assum `!v. ~retpc_var fn v /\ IS_SOME (lookup_var v (_ with vs_vars := _)) ==> _`
-       (qspec_then `v` mp_tac) >> fs[lookup_var_def, FLOOKUP_DRESTRICT]) >>
+     simp[Abbr `u`, lookup_var_inl_decode_complete] >>
+     Cases_on `lookup_var v s` >> fs[]) >>
   `inl_decode_prefix_test bb s.vs_inst_idx u` by
     (qpat_assum `!reloc t. _ ==> _`
        (qspecl_then [`src`, `u`] mp_tac) >>
@@ -391,32 +449,43 @@ Proof
   `inl_decode_prefix_test bb s.vs_inst_idx t` suffices_by
     simp[inl_decode_prefix_test_def] >>
   irule inl_decode_prefix_test_equiv_redefined >> simp[] >>
-  qexistsl_tac [`discarded`, `u`] >> simp[]
+  qexistsl_tac [`discarded`, `u`] >> simp[] >>
+  gen_tac >> strip_tac >>
+  `IS_SOME (lookup_var v s)` by
+    (qpat_x_assum `IS_SOME (lookup_var _ u)` mp_tac >>
+     simp[Abbr `u`, lookup_var_inl_decode_complete] >>
+     Cases_on `lookup_var v s` >> simp[]) >>
+  `~retpc_var fn v` by simp[] >>
+  metis_tac[]
+QED
+
+Theorem inl_reach_decode_retpc_cut:
+  MEM bb fn.fn_blocks ==>
+  (retpc_var (fn with fn_blocks :=
+    (bb with bb_instructions := DROP d bb.bb_instructions)::fn.fn_blocks) v <=>
+   retpc_var fn v)
+Proof
+  strip_tac >> simp[retpc_var_def] >> eq_tac >> strip_tac >>
+  drule copy_phi_var_mono >> disch_then irule >>
+  simp[fn_insts_def, fn_insts_blocks_def, MEM_fn_insts_blocks_iff] >>
+  metis_tac[MEM_DROP_IMP]
 QED
 
 Theorem inl_cut_safe_decode_stop_project:
   cut_safe_decode_stop G tn fn s /\
+  (!v. v IN discarded ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
     EVERY inst_wf bb.bb_instructions /\
     inl_decode_no_stale_reads discarded (DROP s.vs_inst_idx bb.bb_instructions)) ==>
   cut_safe_decode_stop (DRESTRICT G (COMPL discarded))
-    (tn with t_var := DRESTRICT tn.t_var (COMPL discarded)) fn
-    (inl_decode_project_state discarded s)
+    (tn with t_var := inl_decode_mask_tvar discarded s tn.t_var) fn s
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `cut_safe_decode_stop _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [cut_safe_decode_stop_def, decode_stop_def]) >>
-  simp_tac bool_ss [cut_safe_decode_stop_def, decode_stop_def] >>
-  conj_tac
-  >- (conj_tac
-      >- (fs[in_decode_abort_prefix_def] >>
-          qexists_tac `bb` >> conj_tac
-          >- simp[inl_decode_project_state_def] >>
-          irule inl_decode_abort_prefix_project >> simp[]) >>
-      conj_tac
-      >- (irule inl_decode_prefix_reloc_project >> simp[]) >>
-      simp[inl_decode_project_state_def]) >>
-  simp[LET_THM, inl_decode_project_state_def] >>
+  simp_tac bool_ss [cut_safe_decode_stop_def, decode_stop_def] >> conj_tac
+  >- simp[inl_decode_prefix_reloc_project] >>
+  simp[LET_THM] >>
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `cut_bb = bb with bb_instructions := DROP (c + 1) bb.bb_instructions` >>
   qabbrev_tac `cut_s = s with vs_inst_idx := s.vs_inst_idx - (c + 1)` >>
@@ -432,11 +501,12 @@ Proof
     (`s.vs_inst_idx - (c + 1) + (c + 1) = s.vs_inst_idx` by decide_tac >>
      simp[Abbr `cut_s`, Abbr `cut_bb`, DROP_DROP_T, EVERY_DROP] >>
      metis_tac[]) >>
-  `(cut_s with vs_vars := DRESTRICT s.vs_vars (COMPL discarded)) =
-   inl_decode_project_state discarded cut_s` by
-    simp[inl_decode_project_state_def, Abbr `cut_s`] >>
-  asm_rewrite_tac[] >> conj_tac
-  >- (irule inl_decode_abort_prefix_project >> simp[]) >>
+  `inl_decode_mask_tvar discarded s tn.t_var =
+   inl_decode_mask_tvar discarded cut_s tn.t_var` by
+    simp[inl_decode_mask_tvar_def, Abbr `cut_s`] >>
+  `!v. retpc_var (fn with fn_blocks := cut_bb::fn.fn_blocks) v <=> retpc_var fn v` by
+    (simp[Abbr `cut_bb`] >> metis_tac[inl_reach_decode_retpc_cut, lookup_block_MEM]) >>
+  asm_rewrite_tac[] >>
   irule inl_decode_prefix_reloc_project >> simp[] >>
   simp[lookup_block_def, FIND_thm]
 QED

@@ -519,18 +519,6 @@ Proof
     optionTheory.option_case_def, pairTheory.pair_case_thm]
 QED
 
-Triviality inl_reach_decode_retpc_cut:
-  MEM bb fn.fn_blocks ==>
-  (retpc_var (fn with fn_blocks :=
-    (bb with bb_instructions := DROP d bb.bb_instructions)::fn.fn_blocks) v <=>
-   retpc_var fn v)
-Proof
-  strip_tac >> simp[retpc_var_def] >> eq_tac >> strip_tac >>
-  drule copy_phi_var_mono >> disch_then irule >>
-  simp[fn_insts_def, fn_insts_blocks_def, MEM_fn_insts_blocks_iff] >>
-  metis_tac[MEM_DROP_IMP]
-QED
-
 Definition inl_reach_shared_taint_def:
   inl_reach_shared_taint tn tt <=>
     tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans /\
@@ -805,6 +793,7 @@ Theorem inl_reach_projected_decode_cut:
   inl_decode_paired_room f t.rc_prov /\
   vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
   wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
+  (!v. v IN discarded owner ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
     inl_decode_no_stale_reads (discarded owner) (DROP s.vs_inst_idx bb.bb_instructions)) ==>
   cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state
@@ -817,7 +806,7 @@ Proof
      disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
   qabbrev_tac `owners = owner::MAP (\u. u.of_owner) U` >>
   qabbrev_tac `projected_taint =
-    tn with t_var := DRESTRICT tn.t_var (COMPL (discarded owner))` >>
+    tn with t_var := inl_decode_mask_tvar (discarded owner) s tn.t_var` >>
   `occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
    cut_safe_decode_stop f.if_prov projected_taint f.if_fn f.if_state /\
    f.if_tvar = projected_taint.t_var` by
@@ -827,7 +816,7 @@ Proof
   `inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t.rc_state` by
     (qpat_assum `a.ia_state = t.rc_state`
        (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
-     fs[inl_frame_projection_def, inl_decode_project_state_def, inl_dynamic_geometry_def] >> metis_tac[]) >>
+     fs[inl_frame_projection_def, inl_dynamic_geometry_def] >> metis_tac[]) >>
   `inl_vars_agree sites dyn f t.rc_state /\ f.if_state.vs_labels = t.rc_state.vs_labels` by
     metis_tac[inl_R_vars_labels] >>
   `wf_function t.rc_fn` by

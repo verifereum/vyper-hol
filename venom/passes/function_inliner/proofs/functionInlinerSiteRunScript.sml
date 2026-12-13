@@ -2750,10 +2750,10 @@ End
 
 Definition inl_frame_projection_def:
   inl_frame_projection discarded (f:inl_frame) s G H tv <=>
-    f.if_state = inl_decode_project_state discarded s /\
+    f.if_state = s /\
     f.if_prov = DRESTRICT G (COMPL discarded) /\
     f.if_occ = DRESTRICT H (COMPL discarded) /\
-    f.if_tvar = DRESTRICT tv (COMPL discarded)
+    f.if_tvar = inl_decode_mask_tvar discarded s tv
 End
 
 Definition inl_saved_frame_projected_def:
@@ -2774,7 +2774,7 @@ Theorem inl_saved_frame_def:
     f.if_occ = ofr.of_prov /\ f.if_prov = cf.cf_prov /\ f.if_tvar = cf.cf_tvar
 Proof
   simp[inl_saved_frame_unprojected_def, inl_saved_frame_projected_def,
-       inl_frame_projection_def, inl_decode_project_state_def, DRESTRICT_UNIV, AC CONJ_ASSOC CONJ_COMM]
+       inl_frame_projection_def, DRESTRICT_UNIV, AC CONJ_ASSOC CONJ_COMM]
 QED
 
 Theorem inl_saved_frame_projected_empty[simp]:
@@ -3074,7 +3074,7 @@ Theorem inl_site_boundary_def:
      | _ => F)
 Proof
   simp[inl_site_boundary_unprojected_def, inl_site_boundary_projected_def,
-       inl_frame_projection_def, inl_decode_project_state_def, DRESTRICT_UNIV,
+       inl_frame_projection_def, DRESTRICT_UNIV,
        AC CONJ_ASSOC CONJ_COMM] >>
   Cases_on `fs` >> simp[] >> BasicProvers.EVERY_CASE_TAC >> simp[]
 QED

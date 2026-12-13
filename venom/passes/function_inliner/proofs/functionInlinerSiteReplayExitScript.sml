@@ -796,8 +796,12 @@ Overload decode_site_base[local] =
 
 Definition inl_decode_forward_room_def:
   inl_decode_forward_room sites dyn f t <=>
-    (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> inl_decode_span_room b c z) /\
-    (!b c z. FLOOKUP dyn (b,z) = SOME c ==> inl_decode_span_room b c z) /\
+    (!v x id b c z. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
+      FLOOKUP f.if_prov v = SOME (b,z) /\ FLOOKUP f.if_occ v = SOME id /\
+      FLOOKUP sites id = SOME (b,c,z) ==> inl_decode_span_room b c z) /\
+    (!v x b c z. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
+      FLOOKUP f.if_prov v = SOME (b,z) /\ FLOOKUP f.if_occ v = NONE /\
+      FLOOKUP dyn (b,z) = SOME c ==> inl_decode_span_room b c z) /\
     !v x b. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
       FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = SOME (b,0) ==>
       ?c. lookup_var (f.if_var v) t = SOME (x + n2w c - n2w b) /\
@@ -842,7 +846,8 @@ Triviality inl_decode_forward_value:
   inl_vars_agree sites dyn f t /\ f.if_tvar = tn.t_var /\
   occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
   ld_joint_erasure sites B /\ inl_decode_forward_room sites dyn f t ==>
-  !v. ?c. (!b z. FLOOKUP f.if_prov v = SOME (b,z) ==>
+  !v. ?c. (!b z. ~retpc_var f.if_fn v /\ IS_SOME (lookup_var v f.if_state) /\
+                 FLOOKUP f.if_prov v = SOME (b,z) ==>
                  (c = b \/ c+z < dimword (:256)) /\
                  (b+z < 2 ** 254 ==> c+z < 2 ** 254) /\
                  (0 < z ==> c = decode_site_base sites dyn (FLOOKUP f.if_occ v) b z)) /\
@@ -859,6 +864,9 @@ Proof
           (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v) (op_taint tn (Var v)) x y` by
     (qpat_assum `inl_vars_agree _ _ _ _` (mp_tac o REWRITE_RULE [inl_vars_agree_def]) >>
      disch_then (qspec_then `v` mp_tac) >> simp[op_taint_def]) >>
+  Cases_on `~(~retpc_var f.if_fn v /\ IS_SOME (lookup_var v f.if_state))`
+  >- (qexists_tac `0` >> fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  `?bound. lookup_var v f.if_state = SOME bound` by fs[optionTheory.IS_SOME_EXISTS] >>
   Cases_on `FLOOKUP f.if_occ v`
   >- (Cases_on `FLOOKUP f.if_prov v`
       >- (qexists_tac `0` >>
@@ -867,16 +875,12 @@ Proof
       rename1 `FLOOKUP f.if_prov v = SOME span` >> PairCases_on `span` >>
       rename1 `FLOOKUP f.if_prov v = SOME (b,z)` >>
       Cases_on `z = 0`
-      >- (Cases_on `~retpc_var f.if_fn v /\ IS_SOME (lookup_var v f.if_state)`
-          >- (`?x. lookup_var v f.if_state = SOME x` by fs[optionTheory.IS_SOME_EXISTS] >>
-              qpat_assum `inl_decode_forward_room _ _ _ _`
-                (qspecl_then [`v`, `x`, `b`] mp_tac o el 3 o CONJUNCTS o
-                 REWRITE_RULE [inl_decode_forward_room_def]) >>
-              impl_tac >- fs[] >> strip_tac >>
-              qexists_tac `c` >>
-              fs[inl_decode_span_room_def, reloc_var_val_def]) >>
-          qexists_tac `b` >> simp[] >>
-          gen_tac >> strip_tac >> fs[]) >>
+      >- (qpat_assum `inl_decode_forward_room _ _ _ _`
+            (qspecl_then [`v`, `bound`, `b`] mp_tac o el 3 o CONJUNCTS o
+             REWRITE_RULE [inl_decode_forward_room_def]) >>
+          impl_tac >- fs[] >> strip_tac >>
+          qexists_tac `c` >>
+          fs[inl_decode_span_room_def, reloc_var_val_def]) >>
       Cases_on `FLOOKUP dyn (b,z)`
       >- (qexists_tac `b` >>
           fs[inl_value_agree_bounded_def, inl_value_agree_def] >> metis_tac[]) >>
@@ -928,12 +932,13 @@ Theorem inl_frame_projected_decode_stop:
   occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
   inl_frame_projection discard f s G H tn.t_var /\ f.if_fn = fn /\
   fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
+  (!v. v IN discard ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
     inl_decode_no_stale_reads discard (DROP s.vs_inst_idx bb.bb_instructions)) ==>
   occurrence_env_ok fl B (owner::MAP (\u. u.of_owner) U) f.if_occ f.if_prov /\
   cut_safe_decode_stop f.if_prov
-    (tn with t_var := DRESTRICT tn.t_var (COMPL discard)) f.if_fn f.if_state /\
-  f.if_tvar = DRESTRICT tn.t_var (COMPL discard)
+    (tn with t_var := inl_decode_mask_tvar discard s tn.t_var) f.if_fn f.if_state /\
+  f.if_tvar = inl_decode_mask_tvar discard s tn.t_var
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `inl_frame_projection _ _ _ _ _ _`
@@ -965,13 +970,11 @@ Proof
   impl_tac >- simp[] >>
   simp_tac bool_ss [SKOLEM_THM] >>
   disch_then (qx_choose_then `reloc` assume_tac) >>
-  `!w b z. FLOOKUP f.if_prov w = SOME (b,z) /\ 0 < z ==>
+  qabbrev_tac `live = \v. ~retpc_var f.if_fn v /\ IS_SOME (lookup_var v f.if_state)` >>
+  `!w b z. live w /\ FLOOKUP f.if_prov w = SOME (b,z) /\ 0 < z ==>
        reloc w = decode_site_base sites dyn (FLOOKUP f.if_occ w) b z` by
-    (rpt strip_tac >>
-     qpat_assum `!v. (!b z. FLOOKUP f.if_prov v = _ ==> _) /\ _`
-       (qspecl_then [`b`, `z`] mp_tac o CONJUNCT1 o Q.SPEC `w`) >>
-     asm_rewrite_tac[] >> metis_tac[]) >>
-  `!u v b z. FLOOKUP f.if_prov u = SOME (b,z) /\
+    (fs[Abbr `live`] >> metis_tac[]) >>
+  `!u v b z. live u /\ live v /\ FLOOKUP f.if_prov u = SOME (b,z) /\
        FLOOKUP f.if_prov v = SOME (b,z) /\ 0 < z ==> reloc u = reloc v` by
     (rpt strip_tac >>
      `reloc u = decode_site_base sites dyn (FLOOKUP f.if_occ u) b z /\
@@ -982,19 +985,30 @@ Proof
          `H` |-> `f.if_occ`] (SPEC_ALL inl_decode_positive_base)) >>
      impl_tac >- asm_rewrite_tac[] >>
      simp[]) >>
+  mp_tac (Q.INST [`G` |-> `f.if_prov`, `r` |-> `reloc`] inl_decode_reloc_extend) >>
+  impl_tac >- (simp[] >> fs[Abbr `live`] >> metis_tac[]) >>
+  disch_then (qx_choose_then `src` strip_assume_tac) >>
+  `!v x. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x ==>
+     IS_SOME (lookup_var (f.if_var v) a.ia_state) /\
+     (op_taint tn (Var v) = {} ==>
+      lookup_var (f.if_var v) a.ia_state = SOME (reloc_var_val f.if_prov src v x))` by
+    (rpt gen_tac >> strip_tac >>
+     `live v` by simp[Abbr `live`] >>
+     `reloc_var_val f.if_prov src v x =
+       reloc_var_val f.if_prov (\_. reloc v) v x` by
+       (Cases_on `FLOOKUP f.if_prov v` >> simp[reloc_var_val_def] >>
+        rename1 `FLOOKUP f.if_prov v = SOME span` >> PairCases_on `span` >>
+        `src v = reloc v` by metis_tac[] >> simp[reloc_var_val_def]) >>
+     qpat_assum `!v. (!b z. _ ==> _) /\ (!x. _ ==> _)`
+       (qspec_then `x` mp_tac o CONJUNCT2 o Q.SPEC `v`) >> simp[]) >>
   `?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb` by
     (drule raw_reachable_active >> simp[active_inst_def] >> strip_tac >>
      simp[GSYM optionTheory.IS_SOME_EXISTS, optionTheory.IS_SOME_EQ_NOT_NONE,
           cfgTransformPropsTheory.lookup_block_NONE, MEM_MAP] >>
      qexists_tac `bb` >> simp[]) >>
   simp[in_decode_abort_prefix_def] >>
-  mp_tac (Q.INST [`d` |-> `0`, `t` |-> `a.ia_state`] (SPEC_ALL inl_site_decode_stop_from_values)) >>
-  impl_tac >- (simp[] >> rpt strip_tac >>
-    qpat_assum `!v. (!b z. FLOOKUP f.if_prov v = _ ==> _) /\ _`
-      (qspec_then `x` mp_tac o CONJUNCT2 o Q.SPEC `v`) >>
-    impl_tac >- fs[] >>
-    disch_then (mp_tac o CONJUNCT2) >>
-    Cases_on `FLOOKUP f.if_prov v` >> fs[reloc_var_val_def, pairTheory.UNCURRY]) >>
+  mp_tac (Q.INST [`d` |-> `0`, `t` |-> `a.ia_state`, `reloc` |-> `src`]
+    (SPEC_ALL inl_site_decode_stop_from_values)) >>
   simp[]
 QED
 
@@ -1006,6 +1020,7 @@ Theorem inl_site_forward_projected_decode_prefix:
   wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
   vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
   inl_decode_forward_room sites dyn f a.ia_state /\
+  (!v. v IN discarded owner ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
     inl_decode_no_stale_reads (discarded owner) (DROP s.vs_inst_idx bb.bb_instructions)) ==>
   in_decode_abort_prefix a.ia_fn a.ia_state
@@ -1018,7 +1033,7 @@ Proof
      disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
   qabbrev_tac `owners = owner::MAP (\u. u.of_owner) U` >>
   qabbrev_tac `projected_taint =
-    tn with t_var := DRESTRICT tn.t_var (COMPL (discarded owner))` >>
+    tn with t_var := inl_decode_mask_tvar (discarded owner) s tn.t_var` >>
   `occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
    cut_safe_decode_stop f.if_prov projected_taint f.if_fn f.if_state /\
    f.if_tvar = projected_taint.t_var` by
