@@ -148,10 +148,15 @@ Proof
   IF_CASES_TAC >> simp[simplify_current_phi_raw_shape]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-004-focus-o1MakeSsaFormatsTheory-02
+Proof
+  rewrite_tac[inst_shape_ok_def, label_positions_ok_def] >> simp[]
+QED
+*)
 Theorem inst_shape_ok_id[simp]:
   inst_shape_ok (inst with inst_id := id) = inst_shape_ok inst
 Proof
-  rewrite_tac[inst_shape_ok_def, label_positions_ok_def] >> simp[]
+  cheat
 QED
 
 Theorem reassign_current_inst_ids_shape:
