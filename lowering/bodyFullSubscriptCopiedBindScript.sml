@@ -395,7 +395,14 @@ Resume subscript_copied_bind_caller_frames[base_success]:
   qpat_assum `!st sa sm sc bvv cvv shm s0 G0 tn0 gs raw ee saved s G1 tn1. _ ==> ?u. _`
     (qspecl_then [`st0`,`sa`,`sm`,`sc`,`bvv`,`cvv`,`shm`,`s0`,`G0`,`tn0`,
                   `gas_explicit marks s0.vs_gas_readings`,`tv`,`mid`,`saved`,`t`,`G1`,`tn1`] mp_tac) >>
-  impl_tac >- simp[is_word_type_def] >> strip_tac >>
+  impl_tac >-
+   (simp[is_word_type_def] >>
+    qpat_assum `ce.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+    qpat_assum `read_result cx tv mid = (INL saved,mid)` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >> strip_tac >> strip_tac >>
+    qpat_x_assum `ce.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+    simp[] >> metis_tac[]) >>
+  strip_tac >>
   `body_expr_full_ok_mods mods exps cx idx` by
     (qpat_assum `!s raw ee saved. eval_expr _ _ _ = _ /\ read_result _ _ _ = _ ==> _`
        drule_all >> simp[]) >>

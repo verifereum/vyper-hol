@@ -71,7 +71,16 @@ Theorem subscript_nocopy_bind_full:
                   eval_operand (vv_operand bvv) s = SOME w ==>
                   w2n w + type_memory_size rt <= lo /\
                   (!mem. mem_agree_outside tn1.t_mem s.vs_memory mem ==>
-                         val_in_memory rt v (w2n w) mem)) /\
+                         val_in_memory rt v (w2n w) mem) /\
+                  ((?x. raw = Value x) ==>
+                   ?src id off root_ty root_rt.
+                     MEM (StateRef (src,id))
+                       (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules e1)) /\
+                     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+                     cenv.ce_module_var_type (src,id) = SOME root_ty /\
+                     evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+                     off <= w2n w /\
+                     w2n w + type_memory_size rt <= off + type_memory_size root_rt)) /\
       (!t op. bvv = StackValue t op /\ ~is_word_type (post_value_type cenv e1) ==>
               ptr_buf_ok cenv e1 op G1 s) /\
       (!t p. bvv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
@@ -119,7 +128,17 @@ Theorem subscript_nocopy_bind_full:
                         SOME rt /\ eval_operand (vv_operand (LocatedValue ann (mk_ptr dst loc))) t = SOME w ==>
                         w2n w + type_memory_size rt <= lo /\
                         (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
-                               val_in_memory rt val (w2n w) mem)) /\
+                               val_in_memory rt val (w2n w) mem) /\
+                        ((?x. tv = Value x) ==>
+                         ?src id off root_ty root_rt.
+                           MEM (StateRef (src,id))
+                             (nonconstant_reads cenv.ce_modules
+                                (expr_accesses cenv.ce_modules (Subscript ann e1 e2))) /\
+                           FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+                           cenv.ce_module_var_type (src,id) = SOME root_ty /\
+                           evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+                           off <= w2n w /\
+                           w2n w + type_memory_size rt <= off + type_memory_size root_rt)) /\
           (!t' op. (LocatedValue ann (mk_ptr dst loc)) = StackValue t' op /\
                    ~is_word_type (post_value_type cenv (Subscript ann e1 e2)) ==>
                    ptr_buf_ok cenv (Subscript ann e1 e2) op G t) /\
