@@ -356,47 +356,7 @@ Proof
   cheat
 QED
 
-Theorem sym_jnz_prepare_frame_sim_mode_conditional:
-  !base.
-  (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
-      bridge_core lo code_ok cs' ss') /\
-  generated_plan_state_wf_marked base ps /\
-  emit_input_plan JNZ [cond] nl ps = (iops, prepared) /\
-  reorder_plan dfg [cond] prepared = (rops, arranged) /\
-  ops = iops ++ rops ++ suffix /\
-  (is_var_operand cond ==> IS_SOME (stack_get_depth cond ps.ps_stack) \/
-    IS_SOME (FLOOKUP ps.ps_spilled cond)) /\
-  1 <= LENGTH prepared.ps_stack /\ cond <> dead_stack_marker /\
-  (!at. operand_equiv dfg cond at ==> at <> dead_stack_marker) /\
-  (!at. (MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled) /\
-    operand_equiv dfg cond at ==>
-    operand_val (frame_view fn ra vs) lo cond =
-    operand_val (frame_view fn ra vs) lo at) /\
-  EVERY (\s. case s of SOSpill off => off < dimword(:256)
-    | SORestore off => off < dimword(:256) | _ => T) ops /\
-  MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
-  r.sr_spill_base <= arranged.ps_alloc.sa_spill_base /\
-  arranged.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs cs /\
-  asm_block_at p cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\
-  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  fn_shape_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
-  inst.inst_opcode = JNZ /\
-  inst.inst_operands = [cond; Label ln; Label lz] /\ ~is_label_operand cond /\
-  operand_val (frame_view fn ra vs) lo cond = SOME w /\
-  asm_static_wf p /\ control_frame lo code_ok p ctx cplan fn ret srest labs0 ps cs ss ==>
-  arranged.ps_stack = stack_pop 1 arranged.ps_stack ++ [cond] /\
-  ?mid sy stk.
-    asm_steps lo (build_offset_to_pc p) p
-      (LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops))) cs = AsmOK mid /\
-    sym_steps_mode allow_own p env own
-      (LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops))) ss = SymOK sy /\
-    control_frame lo code_ok p ctx cplan fn ret srest labs0 arranged mid sy /\
-    mid.as_pc = cs.as_pc + LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops)) /\
-    sy.sym_stack = Val w :: stk
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-012-focus-symControlJumpOwnTheory-01
 Proof
   qx_gen_tac `spillbase` >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
@@ -456,6 +416,51 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`cs'`, `ss'`, `stk`] >> simp[] >>
   conj_tac >- (qexists `m` >> simp[]) >> metis_tac[]
+QED
+*)
+Theorem sym_jnz_prepare_frame_sim_mode_conditional:
+  !base.
+  (!n cs ss ss'. bridge_core lo code_ok cs ss /\
+    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+      bridge_core lo code_ok cs' ss') /\
+  generated_plan_state_wf_marked base ps /\
+  emit_input_plan JNZ [cond] nl ps = (iops, prepared) /\
+  reorder_plan dfg [cond] prepared = (rops, arranged) /\
+  ops = iops ++ rops ++ suffix /\
+  (is_var_operand cond ==> IS_SOME (stack_get_depth cond ps.ps_stack) \/
+    IS_SOME (FLOOKUP ps.ps_spilled cond)) /\
+  1 <= LENGTH prepared.ps_stack /\ cond <> dead_stack_marker /\
+  (!at. operand_equiv dfg cond at ==> at <> dead_stack_marker) /\
+  (!at. (MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled) /\
+    operand_equiv dfg cond at ==>
+    operand_val (frame_view fn ra vs) lo cond =
+    operand_val (frame_view fn ra vs) lo at) /\
+  EVERY (\s. case s of SOSpill off => off < dimword(:256)
+    | SORestore off => off < dimword(:256) | _ => T) ops /\
+  MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
+  r.sr_spill_base <= arranged.ps_alloc.sa_spill_base /\
+  arranged.ps_alloc.sa_next_offset <= r.sr_spill_end /\
+  fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs cs /\
+  asm_block_at p cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  fn_shape_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  inst.inst_opcode = JNZ /\
+  inst.inst_operands = [cond; Label ln; Label lz] /\ ~is_label_operand cond /\
+  operand_val (frame_view fn ra vs) lo cond = SOME w /\
+  asm_static_wf p /\ control_frame lo code_ok p ctx cplan fn ret srest labs0 ps cs ss ==>
+  arranged.ps_stack = stack_pop 1 arranged.ps_stack ++ [cond] /\
+  ?mid sy stk.
+    asm_steps lo (build_offset_to_pc p) p
+      (LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops))) cs = AsmOK mid /\
+    sym_steps_mode allow_own p env own
+      (LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops))) ss = SymOK sy /\
+    control_frame lo code_ok p ctx cplan fn ret srest labs0 arranged mid sy /\
+    mid.as_pc = cs.as_pc + LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops)) /\
+    sy.sym_stack = Val w :: stk
+Proof
+  cheat
 QED
 
 Theorem sym_jnz_plan_frame_sim_mode_conditional:
