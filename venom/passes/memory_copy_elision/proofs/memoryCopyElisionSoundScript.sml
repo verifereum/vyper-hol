@@ -476,12 +476,11 @@ Proof
   Cases_on `dfg_get_def dfg x` >> gvs[] >>
   rename1 `dfg_get_def dfg x = SOME inst` >>
   Cases_on `inst.inst_opcode` >> gvs[]
-  >- (simp[listTheory.EXISTS_MEM] >> metis_tac[])
-  >- (simp[listTheory.EXISTS_MEM] >> metis_tac[])
-  >- (simp[listTheory.EXISTS_MEM] >> metis_tac[]) >>
-  Cases_on `inst.inst_operands` >> gvs[] >>
-  BasicProvers.FULL_CASE_TAC >> gvs[] >>
-  BasicProvers.FULL_CASE_TAC >> gvs[]
+  >~ [`inst.inst_opcode = ASSIGN`]
+  >- (Cases_on `inst.inst_operands` >> gvs[] >>
+      BasicProvers.FULL_CASE_TAC >> gvs[] >>
+      BasicProvers.FULL_CASE_TAC >> gvs[]) >>
+  simp[listTheory.EXISTS_MEM] >> metis_tac[]
 QED
 
 Triviality bp_guard_seen[local]:

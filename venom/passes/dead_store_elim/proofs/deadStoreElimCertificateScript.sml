@@ -146,8 +146,8 @@ Proof
    (dfg_build_function fn).dfg_defs` by
     (simp[dfgDefsTheory.dfg_build_function_def, dfgDefsTheory.dfg_build_insts_def,
           GSYM MAP_REVERSE] >>
-     first_x_assum irule >> simp[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
-                                MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
+     first_x_assum irule >> simp[] >>
+     metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block]) >>
   `!d e b. (!v i. dfg_get_def d v = SOME i ==> dfg_get_def e v = SOME i) ==>
      !seen v. ~bp_may_include_untracked_root d b seen v ==>
               ~bp_may_include_untracked_root e b seen v` by
@@ -170,9 +170,9 @@ Proof
      `!u. ~bp_may_include_untracked_root d b (v::seen) u ==>
           ~bp_may_include_untracked_root e b (v::seen) u` by metis_tac[] >>
      Cases_on `i.inst_opcode` >> simp[EXISTS_MEM]
-     >~ [`i.inst_opcode = ASSIGN (* a *)`]
-     >- (Cases_on `i.inst_operands` >> simp[] >> Cases_on `h` >> simp[] >>
-         Cases_on `t` >> simp[]) >>
+     >~ [`i.inst_opcode = ASSIGN`]
+     >- (namedCases_on `i.inst_operands` ["", "src rest"] >> simp[] >>
+         Cases_on `src` >> simp[] >> Cases_on `rest` >> simp[]) >>
      metis_tac[]) >>
   `!ops. IS_SOME (bp_segment_from_ops (dfg_build_function (dse_single_pass ids sp fn)) bp ops).ml_alloca ==>
      bp_segment_from_ops (dfg_build_function (dse_single_pass ids sp fn)) bp ops =
@@ -496,45 +496,16 @@ Theorem bp_ptrs_bounded_clear_nops:
   bp_ptrs_bounded bp (clear_nops_function fn) s
 Proof
   strip_tac >>
-  (* Only output lists affect producer lookups. *)
-  `!vs d i. (dfg_add_uses d vs i).dfg_defs = d.dfg_defs` by
-    (Induct >> simp[dfgDefsTheory.dfg_add_uses_def] >>
-     simp[dfgDefsTheory.dfg_add_use_def] >> rpt gen_tac >> IF_CASES_TAC >> simp[]) >>
-  `!vs d i v. dfg_get_def (dfg_add_defs d vs i) v =
-      if MEM v vs then SOME i else dfg_get_def d v` by
-    (Induct >> simp[dfgDefsTheory.dfg_add_defs_def] >> rpt gen_tac >>
-     simp[dfgDefsTheory.dfg_get_def_def, FLOOKUP_UPDATE] >> rw[] >> fs[]) >>
-  `!d i v. dfg_get_def (dfg_add_inst d i) v =
-      if MEM v i.inst_outputs then SOME i else dfg_get_def d v` by
-    fs[dfgDefsTheory.dfg_add_inst_def, dfgDefsTheory.dfg_get_def_def] >>
-  `!is d v.
-     (!i. dfg_get_def (dfg_build_insts_rev d is) v = SOME i ==>
-          dfg_get_def d v = SOME i \/ (MEM i is /\ MEM v i.inst_outputs)) /\
-     (dfg_get_def (dfg_build_insts_rev d is) v = NONE ==>
-      dfg_get_def d v = NONE /\ ~(?i. MEM i is /\ MEM v i.inst_outputs))` by
-    (Induct >> simp[dfgDefsTheory.dfg_build_insts_rev_def] >> rpt gen_tac >>
-     first_x_assum (qspecl_then [`dfg_add_inst d h`, `v`] mp_tac) >>
-     Cases_on `MEM v h.inst_outputs` >> simp[] >> metis_tac[]) >>
-  `!f v.
-     (!i. dfg_get_def (dfg_build_function f) v = SOME i ==>
-          MEM i (fn_insts f) /\ MEM v i.inst_outputs) /\
-     (dfg_get_def (dfg_build_function f) v = NONE ==>
-      ~(?i. MEM i (fn_insts f) /\ MEM v i.inst_outputs))` by
-    (rpt gen_tac >>
-     qpat_x_assum `!is d v. _ /\ _`
-       (qspecl_then [`REVERSE (fn_insts f)`, `dfg_empty`, `v`] mp_tac) >>
-     simp[dfgDefsTheory.dfg_build_function_def, dfgDefsTheory.dfg_build_insts_def,
-          dfgDefsTheory.dfg_get_def_def, dfgDefsTheory.dfg_empty_def]) >>
-  `!is. ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) is)) ==>
-     !i j v. MEM i is /\ MEM j is /\ MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> i = j` by
-    (Induct >> simp[ALL_DISTINCT_APPEND, MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
   `!v i. dfg_get_def (dfg_build_function (clear_nops_function fn)) v = SOME i ==>
          dfg_get_def (dfg_build_function fn) v = SOME i` by
     (rpt strip_tac >>
-     `MEM i (fn_insts fn) /\ MEM v i.inst_outputs` by
+     drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+     `MEM i (fn_insts fn)` by
        metis_tac[passSharedPropsTheory.clear_nops_fn_insts_subset] >>
-     Cases_on `dfg_get_def (dfg_build_function fn) v` >>
-     fs[venomWfTheory.ssa_form_def] >> metis_tac[]) >>
+     drule_all dfgAnalysisPropsTheory.dfg_build_function_defs_complete >>
+     strip_tac >>
+     metis_tac[dfgAnalysisPropsTheory.dfg_build_function_correct,
+               allocaRemapSSATheory.ssa_unique_output]) >>
   `!ops. IS_SOME (bp_segment_from_ops (dfg_build_function (clear_nops_function fn)) bp ops).ml_alloca ==>
      bp_segment_from_ops (dfg_build_function (clear_nops_function fn)) bp ops =
      bp_segment_from_ops (dfg_build_function fn) bp ops` by
@@ -560,9 +531,9 @@ Proof
         `!u. ~bp_may_include_untracked_root d bp (v::seen) u ==>
              ~bp_may_include_untracked_root e bp (v::seen) u` by metis_tac[] >>
         Cases_on `i.inst_opcode` >> simp[EXISTS_MEM]
-        >~ [`i.inst_opcode = ASSIGN (* a *)`]
-        >- (Cases_on `i.inst_operands` >> simp[] >> Cases_on `h` >> simp[] >>
-            Cases_on `t` >> simp[]) >>
+        >~ [`i.inst_opcode = ASSIGN`]
+        >- (namedCases_on `i.inst_operands` ["", "src rest"] >> simp[] >>
+            Cases_on `src` >> simp[] >> Cases_on `rest` >> simp[]) >>
         metis_tac[]) >>
      gen_tac >> Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def, ml_undefined_def] >>
      rename1 `ops.iao_ofst = Var v` >>

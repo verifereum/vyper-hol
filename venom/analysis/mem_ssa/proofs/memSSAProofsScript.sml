@@ -1572,11 +1572,11 @@ Proof
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `ms1 = mem_ssa_process_inst dfg bp addr_sp lbl ms h` >>
   `nodes_fresh ms1` by simp[Abbr `ms1`, process_inst_preserves_fresh] >>
-  Cases_on `FLOOKUP ms1.ms_nodes aid`
+  namedCases_on `FLOOKUP ms1.ms_nodes aid` ["", "existing"]
   >- metis_tac[] >>
-  `FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms1 insts).ms_nodes aid = SOME x` by
+  `FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms1 insts).ms_nodes aid = SOME existing` by
     metis_tac[process_block_preserves_node] >>
-  `x = node` by fs[] >> gvs[] >>
+  `existing = node` by fs[] >> gvs[] >>
   unabbrev_all_tac >>
   metis_tac[process_inst_node_inst_id]
 QED
@@ -1613,11 +1613,11 @@ Proof
   rename [`lookup_block h _ = SOME bb`] >>
   qabbrev_tac `ms1 = mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions` >>
   `nodes_fresh ms1` by simp[Abbr `ms1`, process_block_preserves_fresh] >>
-  Cases_on `FLOOKUP ms1.ms_nodes aid`
+  namedCases_on `FLOOKUP ms1.ms_nodes aid` ["", "existing"]
   >- (first_x_assum match_mp_tac >> metis_tac[]) >>
-  `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms1 lbls).ms_nodes aid = SOME x` by
+  `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms1 lbls).ms_nodes aid = SOME existing` by
     metis_tac[process_blocks_preserves_node] >>
-  `x = node` by fs[] >> gvs[] >>
+  `existing = node` by fs[] >> gvs[] >>
   unabbrev_all_tac >>
   drule_all process_block_node_inst_id >> strip_tac >>
   qexists_tac `bb` >> simp[]
