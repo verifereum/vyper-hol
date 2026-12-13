@@ -20,7 +20,28 @@ Ancestors
   gasExemptCertMods haltExitProj createSizeExit stateRelProj
 Libs monadsyntax
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem compile_assign_attr_storage_full:
+  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty env
+   src id fld sid fty fsz e es ts tr id_str slot.
+    get_module_code cx src = SOME ts /\
+    find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id_str) /\
+    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
+    cenv.ce_hashmap_info (src,id) = NONE /\
+    cenv.ce_module_var_type (src,id) = SOME (StructT sid) /\
+    ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld =
+      SOME (fty,fsz) /\ is_word_type fty /\ expr_type e = fty /\
+    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx (expr_type e) e es /\
+    expr_body_pre_mods mods cenv cx env e es ==>
+    stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e]) (stmt_env cenv lctx ty
+        (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e))
+      (stmt_env (gas_shadow_env T cenv) lctx ty
+        (gas_shadow_stmt
+          (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e)))
+      (eval_stmt cx
+        (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e)) es
 Proof
   rpt gen_tac >> strip_tac >> rewrite_tac[stmt_frag_full_def] >>
   rpt gen_tac >> strip_tac >>
@@ -108,42 +129,19 @@ Proof
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >- simp[expr_exit_def] >>
   strip_tac >> rename1 `expr_exit (INR exc) r` >>
-  qexists `exc` >> simp[stmt_exit_ptr_def] >> conj_tac
+  `!ir u. r <> IntRet ir u` by
+    (rpt strip_tac >> gvs[] >>
+     qpat_assum `expr_exit (INR exc) (IntRet _ _)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `exc` >> simp[expr_exit_def] >>
+     rename1 `expr_exit (INR (Error err)) (IntRet _ _)` >>
+     Cases_on `err` >> simp[expr_exit_def]) >>
+  qexists `exc` >> simp[stmt_exit_ptr_def] >> rpt conj_tac
   >- (qpat_assum `expr_exit (INR _) _` mp_tac >>
-      rpt (pop_assum kall_tac) >> metis_tac[expr_exit_INR_type]) >>
-  conj_tac >- metis_tac[halt_exit_INR_type] >>
-  rpt strip_tac >> gvs[] >>
-  qpat_x_assum `expr_exit (INR _) _` mp_tac >>
-  Cases_on `exc` >> simp[expr_exit_def]
-QED
-*)
-Theorem compile_assign_attr_storage_full:
-  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty env
-   src id fld sid fty fsz e es ts tr id_str slot.
-    get_module_code cx src = SOME ts /\
-    find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id_str) /\
-    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
-    cenv.ce_hashmap_info (src,id) = NONE /\
-    cenv.ce_module_var_type (src,id) = SOME (StructT sid) /\
-    ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld =
-      SOME (fty,fsz) /\ is_word_type fty /\ expr_type e = fty /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx (expr_type e) e es /\
-    expr_body_pre_mods mods cenv cx env e es ==>
-    stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e]) (stmt_env cenv lctx ty
-        (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e))
-      (stmt_env (gas_shadow_env T cenv) lctx ty
-        (gas_shadow_stmt
-          (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e)))
-      (eval_stmt cx
-        (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e)) es
-Proof
-  cheat
+      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[expr_exit_INR_type])
+  >- fs[halt_exit_def] >>
+  rpt strip_tac >> gvs[]
 QED
 
-(*
 Resume compile_assign_attr_storage_full[continue]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >>
@@ -185,7 +183,7 @@ Resume compile_assign_attr_storage_full[continue]:
     `Gi` |-> `G0`, `ti` |-> `tn0`, `root` |-> `n2w slot`,
     `off` |-> `struct_field_offset_slots
        (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld`]
-    storage_field_address_full) >>
+    storage_field_address_full_kept) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
   `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
     metis_tac[cj 1 compiler_compile_var] >>
@@ -208,7 +206,7 @@ Resume compile_assign_attr_storage_full[continue]:
   mp_tac (Q.INST [`explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
     `PG` |-> `PG`, `ty` |-> `expr_type e`, `sb` |-> `sn`, `sc` |-> `su`,
     `s` |-> `q`, `ee` |-> `mid`, `G` |-> `HG`, `tn` |-> `tf`,
-    `Gi` |-> `G0`, `ti` |-> `tn0`] unwrap_word_value_origin_ptr) >>
+    `Gi` |-> `G0`, `ti` |-> `tn0`] unwrap_word_value_origin_ptr_lo_frame) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
   rename1 `read_result cx tv mid = (INL v,mid)` >>
   rename1 `ptr_val_ok cx _ v op Gu tu z` >>
@@ -245,9 +243,7 @@ Resume compile_assign_attr_storage_full[continue]:
   >- suspend "static" >>
   suspend "store"
 QED
-*)
 
-(*
 Resume compile_assign_attr_storage_full[static]:
   `z.vs_call_ctx.cc_static` by
     (qpat_assum `stmt_state_rel _ ctx func cenv cx mid z`
@@ -289,9 +285,7 @@ Resume compile_assign_attr_storage_full[static]:
   simp[halt_state_def, set_returndata_def, stmt_exit_ptr_def, expr_exit_def,
        halt_exit_def, create_size_exit_ok_static]
 QED
-*)
 
-(*
 Resume compile_assign_attr_storage_full[store]:
   `~z.vs_call_ctx.cc_static` by
     (qpat_assum `stmt_state_rel _ ctx func cenv cx mid z`
@@ -457,6 +451,29 @@ Resume compile_assign_attr_storage_full[store]:
      first_assum ACCEPT_TAC) >>
   pop_assum (fn tk => pop_assum (fn af =>
     PURE_REWRITE_TAC [af, tk, AND_CLAUSES, FORALL_SIMP])) >>
+  `ctor_immutable_kept lo
+     (stmts_accesses cenv.ce_modules [Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e])
+     cenv cx s0 tn0 stored_state tnf` by
+    (`ctor_immutable_kept lo [] cenv cx t tn1 stored_state tnf` by
+       (simp[ctor_immutable_kept_def] >> rpt strip_tac
+        >- (simp[Abbr `stored_state`,Abbr `u`] >> Cases_on `tr` >>
+            simp[tstore_def,sstore_def] >> qpat_assum `!off len. off + len <= lo ==> _` drule >>
+            simp[update_var_def]) >>
+        qpat_assum `tnf.t_mem = tu.t_mem` (REWRITE_TAC o single) >>
+        qpat_assum `tf.t_mem = tn1.t_mem` (REWRITE_TAC o single o SYM) >>
+        first_x_assum irule >> simp[] >> decide_tac) >>
+     irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `vyperSubscriptOverlap$expr_accesses cenv.ce_modules e` >>
+     conj_tac
+     >- (POP_ASSUM_LIST (K ALL_TAC) >>
+         simp[stmts_accesses_def,vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperSubscriptOverlapTheory.accesses_stmt_def,vyperSubscriptOverlapTheory.accesses_atarget_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,vyperTypeCallGraphTheory.int_calls_stmt_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def,vyperTypeCallGraphTheory.int_calls_atarget_def,
+          MEM_APPEND] >> metis_tac[]) >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`t`,`tn1`] >> simp[]) >>
   simp[stmt_lands_def, cenv_top_ext_refl, Abbr `stored_state`, Abbr `tnf`, Abbr `u`] >>
   Cases_on `tr` >>
   fs[expr_post_def, ghost_kept_at_def, op_taint_def,
@@ -469,6 +486,5 @@ Resume compile_assign_attr_storage_full[store]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[allocas_below_fmp_def] >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* Finalise compile_assign_attr_storage_full *)
+Finalise compile_assign_attr_storage_full
