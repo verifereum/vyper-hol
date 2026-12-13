@@ -106,6 +106,8 @@ Definition log_topic_state_def:
       stmt_state_rel H ctx func ce cx es u /\ storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) lo d ce cx es Gu tu u) /\
     wb_frame ce es es front s u /\ ghost_kept_at lo ce es front G tn s Gu tu /\
+    (!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = mem_bytes_at j 1 s.vs_memory /\
+        (j IN tu.t_mem ==> j IN tn.t_mem)) /\
     alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
     front.cs_next_var <= a.cs_next_var /\ front.cs_next_id <= a.cs_next_id /\
     u.vs_current_bb = a.cs_current_bb /\ u.vs_inst_idx = LENGTH a.cs_current_insts
