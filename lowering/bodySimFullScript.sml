@@ -196,7 +196,19 @@ Definition expr_vv_sim_full_def:
                         eval_operand (vv_operand vv) t = SOME w ==>
                         w2n w + type_memory_size rt <= lo /\
                         (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
-                               val_in_memory rt val (w2n w) mem)) /\
+                               val_in_memory rt val (w2n w) mem) /\
+                        ((?x. tv = Value x) ==>
+                         ?src id off root_ty root_rt.
+                           MEM (StateRef (src,id))
+                             (nonconstant_reads cenv.ce_modules
+                                (expr_accesses cenv.ce_modules e)) /\
+                           FLOOKUP cenv.ce_module_vars (src,id) =
+                             SOME (ImmutableLoc off) /\
+                           cenv.ce_module_var_type (src,id) = SOME root_ty /\
+                           evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+                           off <= w2n w /\
+                           w2n w + type_memory_size rt <=
+                             off + type_memory_size root_rt)) /\
           (!t' op. vv = StackValue t' op /\
                    ~is_word_type (post_value_type cenv e) ==>
                    ptr_buf_ok cenv e op G t) /\
@@ -209,6 +221,33 @@ Definition expr_vv_sim_full_def:
           expr_exit res r /\ halt_exit H cx ee res r /\
           (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 End
+
+Theorem ctor_immutable_value_root_mono:
+  (!ref. MEM ref (nonconstant_reads cenv.ce_modules
+                   (expr_accesses cenv.ce_modules child)) ==>
+         MEM ref (nonconstant_reads cenv.ce_modules
+                   (expr_accesses cenv.ce_modules parent))) /\
+  (?src id off root_ty root_rt.
+     MEM (StateRef (src,id))
+       (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules child)) /\
+     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+     cenv.ce_module_var_type (src,id) = SOME root_ty /\
+     evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+     off <= w2n w /\
+     w2n w + type_memory_size rt <= off + type_memory_size root_rt) ==>
+  ?src id off root_ty root_rt.
+    MEM (StateRef (src,id))
+      (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules parent)) /\
+    FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+    cenv.ce_module_var_type (src,id) = SOME root_ty /\
+    evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+    off <= w2n w /\
+    w2n w + type_memory_size rt <= off + type_memory_size root_rt
+Proof
+  strip_tac >>
+  qexistsl_tac [`src`,`id`,`off`,`root_ty`,`root_rt`] >>
+  simp[]
+QED
 
 (* The caller's return buffer is separate from callee allocations and
    live local regions, including borrowed parameters. *)
