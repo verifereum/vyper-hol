@@ -119,7 +119,7 @@ Resume dload_joint_block_closed_static[normal]:
   `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
   `taint_ok f tn i s` by
     (qpat_assum `frame_reachable vs C cs PG G tn f i s`
-       (mp_then Any mp_tac lowerDloadReturnBranchTheory.frame_reachable_while_not_decode_stop) >>
+       (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
      impl_tac
      >- (qpat_assum `i.inst_opcode = JMP \/ _` mp_tac >>
          simp[decodeAbortDefsTheory.pure_decode_opcode_def,

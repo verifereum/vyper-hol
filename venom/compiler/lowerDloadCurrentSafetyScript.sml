@@ -214,7 +214,10 @@ Proof
     (fs[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
   drule_all decodeStopReachTheory.decode_pure_window >> strip_tac >>
   `inst_mem_below_frontiers inst t /\ dalloca_no_wrap inst t` by
-    metis_tac[ld_decode_pure_memory] >>
+    (Cases_on `inst.inst_opcode = NOP`
+     >- simp[inst_mem_below_frontiers_def, dalloca_no_wrap_def,
+             source_memory_read_ranges_def, source_memory_write_ranges_def] >>
+     metis_tac[ld_decode_pure_memory]) >>
   `t.vs_alloca_next < dimword (:256) /\
    w2n t.vs_initial_fmp <= w2n t.vs_fmp` by
     metis_tac[ld_sync_ambient_headroom, ld_sync_target_fmp] >>
@@ -479,7 +482,10 @@ Resume ld_sync_prefix_raw_static[decode_cut]:
       simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
   drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
   `inst_mem_below_frontiers inst t /\ dalloca_no_wrap inst t` by
-    metis_tac[ld_decode_pure_memory] >>
+    (Cases_on `inst.inst_opcode = NOP`
+     >- simp[inst_mem_below_frontiers_def, dalloca_no_wrap_def,
+             source_memory_read_ranges_def, source_memory_write_ranges_def] >>
+     metis_tac[ld_decode_pure_memory]) >>
   simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]
 QED
 

@@ -159,9 +159,7 @@ Proof
      fs[ptr_dalloca_ghost_vars_def, op_taint_def, entry_taint_def] >>
      metis_tac[]) >>
   Cases_on `in_revert_forward a.po_fn a.po_state`
-  >- (`in_revert_forward at.po_fn at.po_state` by
-        (drule_all ptr_paired_prefix_forwarding_static >> simp[]) >>
-      `a.po_inst.inst_opcode = RETURNDATACOPY \/
+  >- (`a.po_inst.inst_opcode = RETURNDATACOPY \/
        a.po_inst.inst_opcode = REVERT` by
         (qpat_assum `in_revert_forward a.po_fn a.po_state`
            (qx_choose_then `forwarding_bb` strip_assume_tac o
@@ -174,6 +172,9 @@ Proof
               (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
             gvs[get_instruction_def]) >>
          drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]) >>
+      `a.po_inst.inst_opcode <> NOP` by (pop_assum strip_assume_tac >> simp[]) >>
+      `in_revert_forward at.po_fn at.po_state` by
+        (drule_all ptr_paired_prefix_forwarding_static >> simp[]) >>
       `!op. MEM op a.po_inst.inst_operands ==> op_taint a.po_taint op = {}` by
         (fs[taint_ok_def] >> metis_tac[]) >>
       `!op. MEM op a.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by

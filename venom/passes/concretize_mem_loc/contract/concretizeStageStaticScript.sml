@@ -134,9 +134,9 @@ Proof
   gvs[apply_context_concretize_layout_def, apply_concretize_layout_def] >>
   `MEM inst (fn_insts (concretize_function_with_positions
                          layout.cl_positions fn))` by fs[fn_insts_def] >>
-  pop_assum mp_tac >> simp[concretize_function_with_positions_def] >>
-  strip_tac >> drule clear_nops_fn_insts_subset >>
-  simp[fn_insts_map_instructions, MEM_MAP] >> strip_tac >> gvs[] >>
+  pop_assum mp_tac >>
+  simp[concretize_function_with_positions_def, fn_insts_map_instructions, MEM_MAP] >>
+  strip_tac >> gvs[] >>
   metis_tac[concretize_inst_with_positions_cases]
 QED
 

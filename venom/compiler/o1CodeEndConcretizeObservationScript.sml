@@ -205,6 +205,12 @@ Resume concretize_codecopy_reflect_static[paired]:
   `j = concretize_inst_with_positions (lp a.po_fn) a.po_inst` by
     (qpat_x_assum `(ptr_observe _ _ _ _ _ _ _).po_inst = _` mp_tac >>
      simp[ptr_observe_def]) >>
+  `a.po_inst.inst_opcode <> NOP` by
+    (strip_tac >>
+     `a.po_inst.inst_opcode <> ALLOCA` by fs[] >>
+     qpat_assum `j = concretize_inst_with_positions (lp a.po_fn) a.po_inst`
+       (fn eq => qpat_assum `j.inst_opcode = CODECOPY` (mp_tac o REWRITE_RULE [eq])) >>
+     asm_simp_tac bool_ss [concretize_positions_unchanged] >> simp[]) >>
   drule_all concretize_paired_codecopy_reflect_at_copy >> strip_tac >>
   qexistsl [`a.po_fn`, `a.po_inst`, `a.po_state`] >>
   qpat_x_assum `a.po_inst = j` SUBST_ALL_TAC >>

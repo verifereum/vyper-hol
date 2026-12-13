@@ -147,7 +147,9 @@ Theorem ld_normal_dalloca_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
-  `~(decodeAbortDefs$pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+  `~(decodeAbortDefs$pure_decode_opcode i.inst_opcode \/
+      MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] \/
+      (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []))` by
     (simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
   `ctx_has_dalloca CS` by

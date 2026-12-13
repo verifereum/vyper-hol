@@ -38,8 +38,7 @@ QED
 
 Theorem layout_block_pair_lookup:
   layout_block_pair positions bb bb' k k' /\
-  get_instruction bb k = SOME i /\
-  (concretize_inst_with_positions positions i).inst_opcode <> NOP ==>
+  get_instruction bb k = SOME i ==>
   get_instruction bb' k' = SOME (concretize_inst_with_positions positions i)
 Proof
   simp[layout_block_pair_def, get_instruction_def, block_map_transform_def,
