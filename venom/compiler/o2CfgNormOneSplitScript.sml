@@ -62,10 +62,11 @@ QED
 
 Theorem o2_invoke_result_pair[local]:
   supply_state_agree f s (t with vs_labels := s.vs_labels) ==>
-  let a = invoke_result outs s (result_with_labels s.vs_labels r);
-      b = invoke_result outs t (result_with_labels t.vs_labels r) in
-  (terminates a \/ terminates b) ==>
-  o2_cut_result_rel (o2_body_step_agree f s t) a b
+  (terminates (invoke_result outs s (result_with_labels s.vs_labels r)) \/
+   terminates (invoke_result outs t (result_with_labels t.vs_labels r))) ==>
+  o2_cut_result_rel (o2_body_step_agree f s t)
+    (invoke_result outs s (result_with_labels s.vs_labels r))
+    (invoke_result outs t (result_with_labels t.vs_labels r))
 Proof
   `!x w m. merge_callee_state x (w with vs_labels := m) = merge_callee_state x w` by
     simp[merge_callee_state_def] >>
@@ -112,7 +113,7 @@ Proof
   Cases_on `eval_operands d1 t` >> simp[]
   >- (Cases_on `oracle d0 NONE (execution_frame (t with vs_labels := FEMPTY))` >>
       simp[terminates_def]) >>
-  strip_tac >> irule (SIMP_RULE bool_ss [LET_THM] o2_invoke_result_pair) >> simp[]
+  strip_tac >> irule o2_invoke_result_pair >> simp[]
 QED
 
 Theorem o2_oracle_invoke_ok[local]:
@@ -713,7 +714,7 @@ Proof
   `u.vs_current_bb = v.vs_current_bb /\ supply_entry_defined f u` by fs[o2_split_cut_def] >>
   `lookup_block v.vs_current_bb g.fn_blocks = SOME (o2_split_image e bb)` by
     metis_tac[o2_split_image_lookup] >>
-  drule_all_then strip_assume_tac (SIMP_RULE bool_ss [LET_THM] o2_split_cut_phis) >>
+  drule_all_then strip_assume_tac o2_split_cut_phis >>
   gvs[enters_block_def] >>
   `MEM bb f.fn_blocks /\ bb.bb_label = u.vs_current_bb` by
     metis_tac[lookup_block_label, lookup_block_MEM] >>

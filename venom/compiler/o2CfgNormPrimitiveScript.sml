@@ -41,8 +41,8 @@ QED
 Theorem o2_pack_dret_labels[local]:
   !pairs cursor s m.
     pack_dret_dynamic cursor pairs (s with vs_labels := m) =
-    (let (ps,c,t) = pack_dret_dynamic cursor pairs s in
-       (ps,c,t with vs_labels := m))
+    (case pack_dret_dynamic cursor pairs s of
+       (ps,c,t) => (ps,c,t with vs_labels := m))
 Proof
   Induct >> simp[pack_dret_dynamic_def] >>
   qx_gen_tac `p` >> PairCases_on `p` >> rpt gen_tac >>

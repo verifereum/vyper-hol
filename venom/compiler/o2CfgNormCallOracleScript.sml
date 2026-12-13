@@ -651,20 +651,3 @@ QED
 
 (* Two instructions of a forwarding block: neither can observe the callee
    oracle, and the continuation reaches the named destination. *)
-Theorem o2_oracle_assign_jmp[local]:
-  bb.bb_instructions = [mk_inst i ASSIGN [Lit w] [out];
-                        mk_inst j JMP [Label dest] []] /\ ~s.vs_halted ==>
-  o2_oracle_block oracle bb s =
-  OK (jump_to dest ((update_var out w s) with vs_inst_idx := 1))
-Proof
-  strip_tac >> simp[o2_oracle_block_def, eval_phis_def, phi_prefix_length_def,
-                    mk_inst_def] >>
-  simp[Once o2_oracle_exec_def, get_instruction_def, o2_oracle_step_def,
-       mk_inst_def, is_terminator_def] >>
-  CONV_TAC (DEPTH_CONV stepInstBaseLib.STEP_INST_BASE_OPCODE_SIMP_CONV) >>
-  simp[eval_operand_def] >>
-  simp[Once o2_oracle_exec_def, get_instruction_def, o2_oracle_step_def,
-       mk_inst_def, is_terminator_def] >>
-  CONV_TAC (DEPTH_CONV stepInstBaseLib.STEP_INST_BASE_OPCODE_SIMP_CONV) >>
-  simp[jump_to_def, update_var_def, venom_state_component_equality]
-QED

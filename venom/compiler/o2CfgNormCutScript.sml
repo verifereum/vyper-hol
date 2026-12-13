@@ -106,11 +106,11 @@ Theorem o2_other_phis_pair[local]:
   (bb.bb_label = e.ocs_target.bb_label ==>
      s.vs_prev_bb <> SOME e.ocs_pred.bb_label /\
      s.vs_prev_bb <> SOME e.ocs_forward.bb_label) ==>
-  let xs = bb.bb_instructions; ys = (o2_split_image e bb).bb_instructions in
-    (!u. eval_phis s xs = OK u ==>
-         ?v. eval_phis t ys = OK v /\ supply_state_agree f u v) /\
-    (!v. eval_phis t ys = OK v ==>
-         ?u. eval_phis s xs = OK u /\ supply_state_agree f u v)
+  (!u. eval_phis s bb.bb_instructions = OK u ==>
+       ?v. eval_phis t (o2_split_image e bb).bb_instructions = OK v /\
+           supply_state_agree f u v) /\
+  (!v. eval_phis t (o2_split_image e bb).bb_instructions = OK v ==>
+       ?u. eval_phis s bb.bb_instructions = OK u /\ supply_state_agree f u v)
 Proof
   simp[o2_split_image_def] >> strip_tac >> conj_tac
   >- (rpt strip_tac >> irule supply_other_entry_phis >> simp[] >>
@@ -124,11 +124,11 @@ Theorem o2_cut_same_map_phis[local]:
   o2_cfg_split_shape (sr,f) e (tr,g) /\
   o2_split_cut f m e m s t /\ MEM bb f.fn_blocks /\
   bb.bb_label = s.vs_current_bb ==>
-  let xs = bb.bb_instructions; ys = (o2_split_image e bb).bb_instructions in
-    (!u. eval_phis s xs = OK u ==>
-         ?v. eval_phis t ys = OK v /\ supply_state_agree f u v) /\
-    (!v. eval_phis t ys = OK v ==>
-         ?u. eval_phis s xs = OK u /\ supply_state_agree f u v)
+  (!u. eval_phis s bb.bb_instructions = OK u ==>
+       ?v. eval_phis t (o2_split_image e bb).bb_instructions = OK v /\
+           supply_state_agree f u v) /\
+  (!v. eval_phis t (o2_split_image e bb).bb_instructions = OK v ==>
+       ?u. eval_phis s bb.bb_instructions = OK u /\ supply_state_agree f u v)
 Proof
   simp[o2_cfg_split_shape_def, o2_split_cut_def] >> strip_tac >>
   qpat_assum `supply_norm_inv sr f`
@@ -140,7 +140,7 @@ Proof
   `!p. fn_cfg_edge f p s.vs_current_bb ==> p <> e.ocs_forward.bb_label` by
     metis_tac[supply_fresh_label_no_edges] >>
   Cases_on `s.vs_prev_bb`
-  >- (irule (SIMP_RULE bool_ss [LET_THM] o2_other_phis_pair) >> fs[]) >>
+  >- (irule o2_other_phis_pair >> fs[]) >>
   rename1 `s.vs_prev_bb = SOME p` >>
   Cases_on `p = e.ocs_pred.bb_label /\ s.vs_current_bb = e.ocs_target.bb_label`
   >- (fs[] >> simp[o2_split_image_def, supply_eval_phis_block_image] >>
@@ -151,7 +151,7 @@ Proof
          >- metis_tac[supply_split_resolve_phi_fresh] >>
          metis_tac[supply_operand_in_fn]) >>
       metis_tac[supply_eval_phis_forwarded, supply_eval_phis_forwarded_reverse]) >>
-  irule (SIMP_RULE bool_ss [LET_THM] o2_other_phis_pair) >> fs[] >> metis_tac[]
+  irule o2_other_phis_pair >> fs[] >> metis_tac[]
 QED
 
 Theorem o2_eval_phis_controls:
@@ -168,15 +168,17 @@ QED
 Theorem o2_split_cut_phis:
   o2_cfg_split_shape (sr,f) e (tr,g) /\ o2_split_cut f m e n s t /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb ==>
-  let xs = bb.bb_instructions; ys = (o2_split_image e bb).bb_instructions in
-    phi_prefix_length ys = phi_prefix_length xs /\
-    (((?u. eval_phis s xs = OK u) \/ (?v. eval_phis t ys = OK v)) ==>
-     ?u v. eval_phis s xs = OK u /\ eval_phis t ys = OK v /\
-           supply_state_agree f u (v with vs_labels := m) /\
-           u.vs_labels = m /\ v.vs_labels = n /\
-           u.vs_current_bb = s.vs_current_bb /\ v.vs_current_bb = t.vs_current_bb /\
-           u.vs_prev_bb = s.vs_prev_bb /\ v.vs_prev_bb = t.vs_prev_bb /\
-           ~u.vs_halted /\ ~v.vs_halted)
+  phi_prefix_length (o2_split_image e bb).bb_instructions =
+    phi_prefix_length bb.bb_instructions /\
+  (((?u. eval_phis s bb.bb_instructions = OK u) \/
+    (?v. eval_phis t (o2_split_image e bb).bb_instructions = OK v)) ==>
+   ?u v. eval_phis s bb.bb_instructions = OK u /\
+         eval_phis t (o2_split_image e bb).bb_instructions = OK v /\
+         supply_state_agree f u (v with vs_labels := m) /\
+         u.vs_labels = m /\ v.vs_labels = n /\
+         u.vs_current_bb = s.vs_current_bb /\ v.vs_current_bb = t.vs_current_bb /\
+         u.vs_prev_bb = s.vs_prev_bb /\ v.vs_prev_bb = t.vs_prev_bb /\
+         ~u.vs_halted /\ ~v.vs_halted)
 Proof
   simp[] >> strip_tac >>
   conj_tac >- simp[o2_split_image_def, supply_block_image_phi_prefix] >>

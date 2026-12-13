@@ -1345,11 +1345,12 @@ Theorem o2_cfg_norm_stage_trace:
   djmp_targets_resolve vs.vs_labels unit.cu_context /\
   djmp_targets_resolve ws.vs_labels ctx ==>
   ?s t rows.
-    let f = EL i unit.cu_context.ctx_functions in
-    let g = EL i ctx.ctx_functions in
-      o2_cfg_split_trace (o2_cfg_protected unit) (s,f) vs.vs_labels rows (t,g) ws.vs_labels /\
-      FLAT (MAP (o2_cfg_split_relabels o FST) rows) = EL i relss /\
-      LENGTH rows + LENGTH f.fn_blocks = LENGTH g.fn_blocks
+    o2_cfg_split_trace (o2_cfg_protected unit)
+      (s,EL i unit.cu_context.ctx_functions) vs.vs_labels rows
+      (t,EL i ctx.ctx_functions) ws.vs_labels /\
+    FLAT (MAP (o2_cfg_split_relabels o FST) rows) = EL i relss /\
+    LENGTH rows + LENGTH (EL i unit.cu_context.ctx_functions).fn_blocks =
+      LENGTH (EL i ctx.ctx_functions).fn_blocks
 Proof
   strip_tac >> drule_all o2_cfg_stage_targets_maps >> strip_tac >>
   qpat_x_assum `cfg_norm_stage_step unit relss ctx`
