@@ -128,6 +128,8 @@ Proof
      RULE_ASSUM_TAC (REWRITE_RULE [dalloca_windows_result_state]) >>
      simp[exprSimHypsDefsTheory.compile_expr_body_builtin_dispatch,
           dalloca_windows_result_state]) >>
+  all_tac >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`] >-
+    (irule dalloca_windows_ifexp >> simp[]) >>
   RULE_ASSUM_TAC (REWRITE_RULE [dalloca_windows_result_state]) >>
   simp[dalloca_windows_result_state, compile_expr_body_def, vyperASTTheory.expr_type_def,
        LET_THM, pairTheory.UNCURRY] >>

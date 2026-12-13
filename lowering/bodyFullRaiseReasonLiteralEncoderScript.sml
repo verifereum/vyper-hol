@@ -133,7 +133,7 @@ Resume reason_literal_encoder_origin_ptr[resources]:
      conj_tac >- simp[vyperASTTheory.expr_type_def, read_result_def, return_def] >>
      simp[] >>
      qexistsl_tac [`ARB`,`G`,`Gh`,`M`,`PG`,`sm.cs_next_id`,`lo`,`s`,`tn`,`thn`,`sm.cs_next_var`] >>
-     simp[vv_operand_def, mk_ptr_def, read_result_def, return_def,
+     simp[vv_operand_def, vv_refs_def, mk_ptr_def, read_result_def, return_def,
        vyperASTTheory.expr_type_def, evaluate_type_def, GSYM ADD_ASSOC] >>
      rpt conj_tac >- (rpt strip_tac >> fs[mk_ptr_def] >> metis_tac[ADD_COMM])
      >- (rpt strip_tac >> metis_tac[ADD_COMM])

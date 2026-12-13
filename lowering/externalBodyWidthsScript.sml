@@ -60,13 +60,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem subscript_vtype_well_formed:
-  well_formed_vtype tenv vt /\ subscript_vtype vt idx = SOME vt' ==>
-  well_formed_vtype tenv vt'
-Proof
-  MATCH_ACCEPT_TAC vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt
-QED
-
 Theorem vtype_annotation_byte_bits:
   well_formed_vtype tenv vt /\ vtype_annotation_ok vt ty ==>
   type_bits ty MOD 8 = 0
@@ -181,7 +174,8 @@ Resume typed_byte_widths_mutual[calls_places]:
   >- (rpt gen_tac >> strip_tac >>
       simp[well_typed_expr_def, byte_widths_expr_def] >>
       rpt strip_tac >> gvs[AllCaseEqs()] >>
-      metis_tac[subscript_vtype_well_formed, vtype_annotation_byte_bits]) >>
+      metis_tac[vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt,
+                vtype_annotation_byte_bits]) >>
   (* Impossible place expressions and empty containers simplify immediately. *)
   simp[well_typed_expr_def, byte_widths_expr_def] >>
   rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]

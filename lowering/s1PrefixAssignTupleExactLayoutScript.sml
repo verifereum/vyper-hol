@@ -11,7 +11,7 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint vyperState vyperInterpreter
   bodyTupleExactStoreCursor list bodySim supportedStmtTraverse
 
-Theorem tuple_assign_exact_with_borrowed_frame_prefix:
+Theorem tuple_assign_exact_owned_rhs_prefix:
   !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
@@ -110,7 +110,7 @@ Proof
   suspend "stores"
 QED
 
-Resume tuple_assign_exact_with_borrowed_frame_prefix[stores]:
+Resume tuple_assign_exact_owned_rhs_prefix[stores]:
   `?tvs vs u Gu tu.
      source_v = ArrayV (TupleV vs) /\
      evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
@@ -188,4 +188,4 @@ Resume tuple_assign_exact_with_borrowed_frame_prefix[stores]:
   simp[evaluate_storage_trace_frame]
 QED
 
-Finalise tuple_assign_exact_with_borrowed_frame_prefix
+Finalise tuple_assign_exact_owned_rhs_prefix

@@ -43,15 +43,14 @@ Proof
     metis_tac[expr_body_pre_mods_type_evaluates] >>
   `is_word_type (expr_type e) /\ is_word_type ann` by
     metis_tac[bodyPtrTypeBuiltinsScalarSemanticTheory.scalar_source_word_types] >>
+  `~is_bytestring_type (expr_type e) /\ ~is_bytestring_type ann` by
+    metis_tac[is_word_type_not_bytestring] >>
   qpat_x_assum `ann = dst` (SUBST_ALL_TAC o SYM) >>
   simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_expr cenv ty (TypeBuiltin _ _ _ _) sa = _` mp_tac >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def] >>
   Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
   rename1 `lower_value compile_expr cenv (expr_type e) e sa = (x,sm)` >>
-  simp[exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, expr_type_def] >>
+  simp[compile_convert_nonbytestring_shape] >>
   strip_tac >>
   `?out. compile_type_convert x (case ann of FlagT name =>
       ConvToFlag (cenv.ce_flag_n_members (nsid_to_string name))
@@ -79,10 +78,7 @@ Resume convert_scalar_vv_sim_full[child]:
     metis_tac[cj 2 compile_expr_grows] >>
   qpat_x_assum `compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
   simp[gasShadowTheory.gas_shadow_expr_def] >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def] >>
-  simp[exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, expr_type_def] >>
+  simp[compile_convert_nonbytestring_shape] >>
   strip_tac >>
   `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
     (Cases_on `ann` >> gvs[exprBopLoweringTheory.as_stack_val_pair] >>
@@ -248,7 +244,7 @@ Resume convert_scalar_vv_sim_full[success]:
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]) >>
-  simp[contextTheory.vv_location_def]
+  simp[contextTheory.vv_location_def, expr_type_def]
 QED
 
 Resume convert_scalar_vv_sim_full[error]:
