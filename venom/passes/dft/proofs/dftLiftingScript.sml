@@ -3,7 +3,7 @@ Theory dftLifting
 Ancestors
   dftShape dftCorrectness dftWf dftNonSsa dftStructural dftDefs
   unitLabelMapIdentity irSupply
-  venomWf venomInst unitShapeDefs passSharedDefs stackPlanTypes list rich_list arithmetic
+  venomWf venomInst unitShapeDefs o2UnitShapeDefs passSharedDefs stackPlanTypes list rich_list arithmetic
 Libs
   BasicProvers
 
@@ -90,18 +90,26 @@ Proof
   >> rpt strip_tac >> irule dft_block_phi_prefix >> simp[] >> metis_tac[]
 QED
 
-Definition dft_block_rel_def:
-  dft_block_rel a b <=>
+Definition dft_block_rel_at_def:
+  dft_block_rel_at shape a b <=>
     b.bb_label = a.bb_label /\
     LAST b.bb_instructions = LAST a.bb_instructions /\
     bb_well_formed b /\ EVERY inst_wf b.bb_instructions /\
-    EVERY inst_shape_ok b.bb_instructions /\
+    EVERY (inst_shape_ok_at shape) b.bb_instructions /\
     ALL_DISTINCT (MAP (\i. i.inst_id) b.bb_instructions) /\
     FILTER (\i. is_pseudo i.inst_opcode) b.bb_instructions =
       FILTER (\i. is_pseudo i.inst_opcode) a.bb_instructions /\
     (!i. MEM i b.bb_instructions /\ ~is_pseudo i.inst_opcode ==>
          from_block a.bb_instructions i)
 End
+
+Definition dft_block_rel_o1_def:
+  dft_block_rel a b <=> dft_block_rel_at ShapeO1 a b
+End
+
+Theorem dft_block_rel_def =
+  dft_block_rel_at_def |> Q.SPEC `ShapeO1`
+  |> PURE_REWRITE_RULE [GSYM dft_block_rel_o1_def, inst_shape_ok_at_o1]
 
 Theorem dft_block_rel_refl:
   bb_well_formed bb /\ EVERY inst_wf bb.bb_instructions /\

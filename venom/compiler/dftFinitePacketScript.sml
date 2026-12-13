@@ -1,7 +1,7 @@
 Theory dftFinitePacket
 Ancestors
   dftGasInvCrossingProbe dftGasFromListTraceDefs dftRunRel dftGasOracleDefs
-  o1PassContract frameJointTransition unitMemInv list rich_list
+  o1PassContract o2PassContract o2UnitShapeDefs frameJointTransition unitMemInv list rich_list
   dftGasFromListRestore dftGasToListReplay gasEvents finite_map pred_set
   o1SafeUpto dftGasInvForwardActive stepWriteFootprintBase
   dftFinitePacketReachability dftGasFromListLookup dftContractGas
@@ -23,8 +23,8 @@ Ancestors
   dftPacketFirstBodyObservation dftPacketPreterminalGeometry
 
 (* Retained native DFT packet and the semantic suspended callers. *)
-Definition dft_focus_packet_rel_def:
-  dft_focus_packet_rel (N:num) (C7:venom_context) C8 (root_sf:ir_function) (root_tf:ir_function)
+Definition dft_focus_packet_rel_at_def:
+  dft_focus_packet_rel_at shape (N:num) (C7:venom_context) C8 (root_sf:ir_function) (root_tf:ir_function)
     (root_entry:venom_state) packet
     (acts : ((num # num) list,
       ir_function # ir_function # num # venom_state # num list #
@@ -67,7 +67,7 @@ Definition dft_focus_packet_rel_def:
           active_inst tf (EL k stk).cf_inst b0) /\
     LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
     LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-    o1_ctx_shape C7 /\ o1_ctx_shape C8 /\
+    o1_ctx_shape_at shape C7 /\ o1_ctx_shape_at shape C8 /\
     MEM root_sf C7.ctx_functions /\ root_tf = dft_fn root_sf /\
     dft_fn_rel root_sf root_tf /\
     strict_dom_vars_defined root_sf root_entry /\
@@ -125,7 +125,7 @@ Definition dft_focus_packet_rel_def:
           EVERY (\x. is_pseudo x.inst_opcode) ps /\
           EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
           EVERY (\x. ~is_pseudo x.inst_opcode) ys /\
-          EVERY inst_shape_ok bb.bb_instructions /\
+          EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
           LENGTH xs = LENGTH ys /\
           PERM row_order (COUNT_LIST (LENGTH xs)) /\
           LIST_REL (\q y. q < LENGTH xs /\
@@ -595,6 +595,19 @@ Definition dft_focus_packet_rel_def:
                     FST (rooted_eval F C7 levels
                       (root_entry with vs_gas_readings := gs ++ tail)))))
 End
+
+Definition dft_focus_packet_rel_o1_def:
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet acts blocks
+    calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused <=>
+  dft_focus_packet_rel_at ShapeO1 N C7 C8 root_sf root_tf root_entry packet
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots
+    sites unused
+End
+
+Theorem dft_focus_packet_rel_def =
+  dft_focus_packet_rel_at_def |> Q.SPEC `ShapeO1`
+  |> PURE_REWRITE_RULE [GSYM dft_focus_packet_rel_o1_def,
+                        o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
 
 Theorem dft_packet_cut_mem_inv[local]:
   !C root gs tail u slots n M fn inst.
