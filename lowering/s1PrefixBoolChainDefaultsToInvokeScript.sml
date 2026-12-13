@@ -144,6 +144,8 @@ Theorem bool_chain_defaults_to_invoke_projected_prefix:
   LENGTH (omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es)) =
     LENGTH args - LENGTH es /\
   ds = omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es) /\
+  ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es))
+    (subst_consts_exprs (module_consts_env tops []) dflts) /\
   compile_stage_intcall_args compile_expr cenv es pvs
     (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (NONE,name)))) st2 =
       (sup_ops,st2a) /\
@@ -475,6 +477,8 @@ Theorem bool_chain_defaults_to_invoke_prefix:
   LENGTH (omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es)) =
     LENGTH args - LENGTH es /\
   ds = omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es) /\
+  ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es))
+    (subst_consts_exprs (module_consts_env tops []) dflts) /\
   compile_stage_intcall_args compile_expr cenv es pvs
     (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (NONE,name)))) st2 =
       (sup_ops,st2a) /\

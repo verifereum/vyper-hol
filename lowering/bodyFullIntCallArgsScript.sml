@@ -8331,6 +8331,7 @@ Theorem intcall_args_supplied_stage_setup:
        not_fresh_at st2 q /\
        (!n lb sz. local_region cenv es0.scopes entry n lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
     wb_frame cenv es0 es0 sa s0 entry /\ ghost_kept_at lo cenv es0 sa G0 tn0 s0 Ga tna /\
+    ctor_immutable_kept lo [] cenv cx s0 tn0 entry tna /\
     alloca_history func entry /\ sa.cs_next_id <= st2.cs_next_id /\
     sa.cs_next_var <= st2.cs_next_var /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
     (!n b sz. local_region cenv es0.scopes s0 n b sz <=> local_region cenv es0.scopes entry n b sz) /\
