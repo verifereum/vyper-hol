@@ -976,7 +976,8 @@ Resume immutable_reference_subscript_step[tail_sim]:
        ghost_inv_at (DF H) lo d cenv cx fin J tj u /\
        target_ptr_ok cenv (PlaceR (ImmutablePlace src id (path ++ [sub])))
          (dst,SOME LocCode,SOME (ValPT et)) J tj u /\
-       op_prov J dst = NONE /\ ghost_kept_at lo cenv mid2 sn G2 tn2 t2 J tj` >>
+       op_prov J dst = NONE /\ ghost_kept_at lo cenv mid2 sn G2 tn2 t2 J tj /\
+       u.vs_memory = t2.vs_memory /\ tj.t_mem = tn2.t_mem` >>
   qabbrev_tac `selR = \(H:(bool # bytes32 # type_value) list # num list) (res:place + exception) fin
        (gt:(string |-> num # num) # taint) r. expr_exit res r /\ halt_exit H cx fin res r /\
        (ctx_has_dalloca ctx ==> !q. r = Halt q ==> allocas_below_fmp q)` >>
@@ -986,15 +987,10 @@ Resume immutable_reference_subscript_step[tail_sim]:
   suspend "tail_map"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume immutable_reference_subscript_step[rebased]:
   simp_tac bool_ss [Abbr `selQ`,Abbr `selR`,Abbr `base_result`,Abbr `sub`] >>
   irule immutable_target_array_tail >>
   suspend "rebased_assumptions"
-QED
-*)
-Resume immutable_reference_subscript_step[rebased]:
-  cheat
 QED
 
 Resume immutable_reference_subscript_step[rebased_assumptions]:
