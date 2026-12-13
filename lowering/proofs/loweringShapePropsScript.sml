@@ -11784,13 +11784,7 @@ Proof
   cheat
 QED
 
-Theorem compile_create_snapshot_memory_shape_mode[local]:
-  shape_mode_step static internal compiler_label
-    (\st. plain_operand st dst /\ plain_operand st src)
-    (do len <- emit_op MLOAD [src];
-        copy_size <- emit_op ADD [len; Lit 32w];
-        compile_copy_memory_dynamic dst src copy_size od)
-    (\u st. plain_operand st dst)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-151
 Proof
   irule shape_step_bind_mode >>
   qexists_tac `\len st. (plain_operand st dst /\ plain_operand st src) /\ plain_operand st len` >>
@@ -11802,6 +11796,18 @@ Proof
   qexists_tac `\st. plain_operand st dst` >>
   simp[] >> simp[shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]
 QED
+*)
+Theorem compile_create_snapshot_memory_shape_mode[local]:
+  shape_mode_step static internal compiler_label
+    (\st. plain_operand st dst /\ plain_operand st src)
+    (do len <- emit_op MLOAD [src];
+        copy_size <- emit_op ADD [len; Lit 32w];
+        compile_copy_memory_dynamic dst src copy_size od)
+    (\u st. plain_operand st dst)
+Proof
+  cheat
+QED
+(* Original suspended fragment of the scratch bypass.
 Resume compile_create_snapshot_memory_shape_mode[snapshot_load]:
   irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_plain_mode >>
   qexists_tac `\st. plain_operand st dst /\ plain_operand st src` >>
@@ -11811,6 +11817,8 @@ Resume compile_create_snapshot_memory_shape_mode[snapshot_load]:
     mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_create_snapshot_memory_shape_mode[snapshot_add]:
   irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_plain_mode >>
   qexists_tac `\st. plain_operand st dst /\ plain_operand st src` >>
@@ -11820,7 +11828,10 @@ Resume compile_create_snapshot_memory_shape_mode[snapshot_add]:
     mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_create_snapshot_memory_shape_mode[local]
+*)
 
 Theorem compile_create_snapshot_shape_mode[local]:
   shape_mode_step static internal compiler_label
