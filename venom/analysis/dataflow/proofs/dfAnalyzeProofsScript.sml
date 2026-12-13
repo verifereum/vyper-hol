@@ -1017,6 +1017,29 @@ Proof
       rw[finite_mapTheory.FLOOKUP_DEF])
 QED
 
+Theorem populate_inst_with_ds_inst:
+  !iteration dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st.
+    (df_populate_inst_with iteration dir bottom join transfer edge_transfer
+       ctx entry_val cfg bbs lbls st).ds_inst =
+    FOLDL (λacc lbl. FUNION
+      (SND (df_fold_block dir (transfer ctx) lbl
+        (case lookup_block lbl bbs of NONE => [] | SOME bb => bb.bb_instructions)
+        (df_joined_val_with iteration dir bottom join edge_transfer ctx
+          entry_val cfg st lbl))) acc) st.ds_inst lbls
+Proof
+  rpt gen_tac >>
+  simp[df_populate_inst_with_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  qho_match_abbrev_tac
+    `(FOLDL (λs lbl. s with ds_inst := FUNION (inst_map lbl) s.ds_inst)
+       st lbls).ds_inst =
+     FOLDL (λacc lbl. FUNION (inst_map lbl) acc) st.ds_inst lbls` >>
+  `!ls s. (FOLDL (λs lbl. s with ds_inst := FUNION (inst_map lbl) s.ds_inst)
+             s ls).ds_inst =
+          FOLDL (λacc lbl. FUNION (inst_map lbl) acc) s.ds_inst ls`
+    by (Induct >> simp[]) >>
+  simp[]
+QED
+
 Theorem populate_inst_ds_inst:
   !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st.
     (df_populate_inst dir bottom join transfer edge_transfer
@@ -1030,15 +1053,8 @@ Theorem populate_inst_ds_inst:
                                     lbl instrs joined in
       FUNION inst_map acc) st.ds_inst lbls
 Proof
-  Induct_on `lbls`
-  \\ simp[populate_inst_eq, LET_THM]
-  \\ rpt gen_tac
-  \\ pairarg_tac \\ simp[]
-  \\ first_x_assum (qspecl_then [`dir`, `bottom`, `join`, `transfer`,
-       `edge_transfer`, `ctx`, `entry_val`, `cfg`, `bbs`,
-       `st with ds_inst := inst_map ⊌ st.ds_inst`] mp_tac)
-  \\ simp_tac std_ss [joined_val_eq, df_boundary_def, df_state_accfupds,
-       populate_inst_eq, LET_THM]
+  simp[LET_THM, pairTheory.ELIM_UNCURRY, df_populate_inst_def,
+       populate_inst_with_ds_inst, GSYM df_joined_val_def]
 QED
 
 Theorem fold_block_keys_disjoint:
@@ -1062,25 +1078,23 @@ Proof
   \\ metis_tac[finite_mapTheory.FLOOKUP_DEF, optionTheory.NOT_NONE_SOME]
 QED
 
-Theorem populate_inst_submap[local]:
-  !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st
+Theorem populate_inst_with_submap[local]:
+  !iteration dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st
    lbl bb.
     MEM lbl lbls /\
     ALL_DISTINCT lbls /\
     lookup_block lbl bbs = SOME bb
     ==>
-    let joined = df_joined_val dir bottom join edge_transfer ctx
-                               entry_val cfg st lbl in
-    let (fv, im) = df_fold_block dir (transfer ctx) lbl
-                      bb.bb_instructions joined in
-    im ⊑ (df_populate_inst dir bottom join transfer edge_transfer
-             ctx entry_val cfg bbs lbls st).ds_inst
+    SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
+      (df_joined_val_with iteration dir bottom join edge_transfer ctx
+        entry_val cfg st lbl)) ⊑
+    (df_populate_inst_with iteration dir bottom join transfer edge_transfer
+       ctx entry_val cfg bbs lbls st).ds_inst
 Proof
-  rpt gen_tac \\ simp[] \\ pairarg_tac \\ simp[] \\ strip_tac
-  \\ simp[populate_inst_ds_inst]
-  \\ CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV)
+  rpt strip_tac \\ simp[populate_inst_with_ds_inst]
   \\ qho_match_abbrev_tac`_ SUBMAP FOLDL (λacc lbl. FUNION (f lbl) acc) _ _`
-  \\ `im = f lbl` by simp[Abbr`f`]
+  \\ qmatch_goalsub_abbrev_tac `im SUBMAP _`
+  \\ `im = f lbl` by simp[Abbr`f`, Abbr`im`]
   \\ pop_assum SUBST1_TAC
   \\ irule foldl_funion_submap
   \\ rw[Abbr`f`]
@@ -1099,41 +1113,44 @@ Proof
   \\ simp[df_boundary_def, df_populate_inst_boundary]
 QED
 
-Theorem df_joined_val_populate[local]:
-  !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st lbl.
-    df_joined_val dir bottom join edge_transfer ctx entry_val cfg
-      (df_populate_inst dir bottom join transfer edge_transfer ctx
+Theorem df_joined_val_with_populate[local]:
+  !iteration dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st lbl.
+    df_joined_val_with iteration dir bottom join edge_transfer ctx entry_val cfg
+      (df_populate_inst_with iteration dir bottom join transfer edge_transfer ctx
          entry_val cfg bbs lbls st) lbl =
-    df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl
+    df_joined_val_with iteration dir bottom join edge_transfer ctx entry_val cfg st lbl
 Proof
-  rpt gen_tac
-  \\ simp[joined_val_eq, df_boundary_def, df_populate_inst_boundary]
+  simp[df_joined_val_with_def, df_boundary_def, df_populate_inst_with_boundary]
 QED
 
-Theorem df_analyze_inst_submap[local]:
-  !dir bottom join transfer edge_transfer ctx entry_val fn lbl bb.
+Theorem df_analyze_with_inst_submap:
+  !iteration dir bottom join transfer edge_transfer ctx entry_val fn lbl bb.
     wf_function fn /\
     MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
     lookup_block lbl fn.fn_blocks = SOME bb
     ==>
     SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
-           (df_joined_val dir bottom join edge_transfer ctx entry_val
+           (df_joined_val_with iteration dir bottom join edge_transfer ctx entry_val
               (cfg_analyze fn)
-              (df_analyze dir bottom join transfer edge_transfer ctx entry_val fn)
+              (df_analyze_with iteration dir bottom join transfer edge_transfer ctx entry_val fn)
               lbl)) ⊑
-    (df_analyze dir bottom join transfer edge_transfer ctx entry_val fn).ds_inst
+    (df_analyze_with iteration dir bottom join transfer edge_transfer ctx entry_val fn).ds_inst
 Proof
   rpt strip_tac
-  \\ simp_tac std_ss [analyze_eq, LET_THM, direction_case_def]
+  \\ simp_tac std_ss [df_analyze_with_def, LET_THM, direction_case_def]
   \\ CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV)
-  \\ simp_tac std_ss [df_joined_val_populate]
-  \\ irule (PairRules.PBETA_RULE (SIMP_RULE std_ss [LET_THM] populate_inst_submap))
+  \\ simp_tac std_ss [df_joined_val_with_populate]
+  \\ irule populate_inst_with_submap
   \\ fs[venomInstTheory.fn_labels_def]
   \\ conj_tac
   >- fs[venomWfTheory.wf_function_def, venomInstTheory.fn_labels_def]
   >- (drule_all cfg_dfs_pre_subset_fn_labels >>
       simp[pred_setTheory.SUBSET_DEF, venomInstTheory.fn_labels_def])
 QED
+
+val df_analyze_inst_submap =
+  Q.SPEC `df_accumulating_iteration` df_analyze_with_inst_submap
+  |> REWRITE_RULE [GSYM df_joined_val_def, GSYM df_analyze_def];
 
 Theorem df_fixpoint_fold_submap[local]:
   !dir bottom join transfer edge_transfer ctx entry_val cfg bbs
@@ -1180,6 +1197,42 @@ Proof
   rw[df_at_def] >>
   fs[finite_mapTheory.SUBMAP_DEF, finite_mapTheory.FLOOKUP_DEF] >>
   metis_tac[]
+QED
+
+Theorem df_analyze_with_forward_points:
+  wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  result = df_analyze_with iteration Forward bottom join transfer edge_transfer
+    ctx entry fn /\
+  joined = df_joined_val_with iteration Forward bottom join edge_transfer ctx
+    entry (cfg_analyze fn) result lbl ==>
+  df_at bottom result lbl 0 = joined /\
+  (!i. i < LENGTH bb.bb_instructions ==>
+       df_at bottom result lbl (SUC i) =
+       transfer ctx (EL i bb.bb_instructions) (df_at bottom result lbl i)) /\
+  df_at bottom result lbl (LENGTH bb.bb_instructions) =
+    FST (df_fold_block Forward (transfer ctx) lbl bb.bb_instructions joined)
+Proof
+  strip_tac >>
+  `SND (df_fold_block Forward (transfer ctx) lbl bb.bb_instructions joined)
+    ⊑ result.ds_inst` by
+    (gvs[] >> irule df_analyze_with_inst_submap >> simp[]) >>
+  Cases_on `df_fold_block Forward (transfer ctx) lbl bb.bb_instructions joined` >>
+  fs[df_fold_block_def] >>
+  drule df_fold_forward_at >> simp[] >> strip_tac >>
+  `!i. i <= LENGTH bb.bb_instructions ==> FLOOKUP r (lbl,i) <> NONE` by
+    (Cases >> simp[] >> rpt strip_tac >>
+     first_x_assum (qspec_then `n` mp_tac) >> simp[]) >>
+  `!i. i <= LENGTH bb.bb_instructions ==>
+       df_at bottom result lbl i = THE (FLOOKUP r (lbl,i))` by
+    (rpt strip_tac >> irule df_at_from_submap >> qexists_tac `r` >>
+     Cases_on `FLOOKUP r (lbl,i)` >> fs[] >> metis_tac[]) >>
+  `df_at bottom result lbl 0 = joined /\
+   df_at bottom result lbl (LENGTH bb.bb_instructions) = q` by fs[] >>
+  gvs[] >> rpt strip_tac >>
+  `SUC i <= LENGTH bb.bb_instructions /\ i <= LENGTH bb.bb_instructions`
+    by decide_tac >>
+  fs[]
 QED
 
 (* Combined helper: at fixpoint, df_at values follow the transfer relation.

@@ -380,10 +380,10 @@ Proof
 QED
 
 Theorem le_overwrite_terminates:
-  FST (wl_iterate load_changed (le_overwrite_process ctx fn)
-    (cfg_succs_of (cfg_analyze fn)) (cfg_analyze fn).cfg_dfs_pre
-    (init_df_state NONE (fn_labels fn))) = []
+  ?n. FST (FUNPOW (wl_step load_changed (le_overwrite_process ctx fn)
+    (cfg_succs_of (cfg_analyze fn))) n
+    ((cfg_analyze fn).cfg_dfs_pre, init_df_state NONE (fn_labels fn))) = []
 Proof
-  irule wl_iterate_terminates_stable >>
+  irule wl_terminates_stable >>
   simp[GSYM le_overwrite_trace_def, le_overwrite_state_stabilizes]
 QED

@@ -1,6 +1,6 @@
 Theory dfOverwriteProofs
 Ancestors
-  dfAnalyzeDefs finite_map list pred_set
+  dfAnalyzeDefs worklistDefs cfgDefs finite_map list pred_set
 Libs
   pairLib
 
@@ -95,4 +95,99 @@ Proof
     FDOM m UNION set ls` by
     (Induct >> simp[pred_setTheory.EXTENSION] >> metis_tac[]) >>
   simp[init_df_state_def]
+QED
+
+Theorem df_populate_inst_with_boundary:
+  (df_populate_inst_with iteration dir bottom join transfer edge_transfer
+    ctx entry cfg bbs lbls st).ds_boundary = st.ds_boundary
+Proof
+  simp[df_populate_inst_with_def, pairTheory.ELIM_UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `FOLDL populate st lbls` >>
+  `!labels acc. (FOLDL populate acc labels).ds_boundary = acc.ds_boundary` by
+    (Induct >> simp[] >> rpt gen_tac >>
+     simp[Abbr`populate`]) >>
+  simp[]
+QED
+
+Theorem df_joined_val_with_dep_cong:
+  (!pred. MEM pred (cfg_preds_of cfg lbl) ==>
+          df_boundary bottom st pred = df_boundary bottom other pred) ==>
+  df_joined_val_with iteration Forward bottom join edge_transfer
+    ctx entry cfg st lbl =
+  df_joined_val_with iteration Forward bottom join edge_transfer
+    ctx entry cfg other lbl
+Proof
+  strip_tac >>
+  `MAP (\pred.
+          let value = df_boundary bottom st pred in
+          case iteration.di_missing_neighbor of
+            NONE => edge_transfer ctx pred lbl value
+          | SOME missing => if value = bottom then missing
+                            else edge_transfer ctx pred lbl value)
+        (cfg_preds_of cfg lbl) =
+    MAP (\pred.
+          let value = df_boundary bottom other pred in
+          case iteration.di_missing_neighbor of
+            NONE => edge_transfer ctx pred lbl value
+          | SOME missing => if value = bottom then missing
+                            else edge_transfer ctx pred lbl value)
+        (cfg_preds_of cfg lbl)` by (irule MAP_CONG >> simp[]) >>
+  simp[df_joined_val_with_def] >>
+  Cases_on `entry` >> simp[] >>
+  rename1 `SOME seed` >> PairCases_on `seed` >> simp[]
+QED
+
+Theorem df_overwrite_fixpoint_populate:
+  iteration.di_overwrite /\
+  is_fixpoint (df_process_block_with iteration Forward bottom join transfer
+     edge_transfer ctx entry cfg bbs) reached st ==>
+  is_fixpoint (df_process_block_with iteration Forward bottom join transfer
+    edge_transfer ctx entry cfg bbs) reached
+    (df_populate_inst_with iteration Forward bottom join transfer edge_transfer
+      ctx entry cfg bbs lbls st)
+Proof
+  simp[is_fixpoint_def] >> strip_tac >> rpt strip_tac >>
+  qabbrev_tac `populated = df_populate_inst_with iteration Forward bottom join
+                       transfer edge_transfer ctx entry cfg bbs lbls st` >>
+  `populated.ds_boundary = st.ds_boundary` by
+    simp[Abbr`populated`, df_populate_inst_with_boundary] >>
+  `df_joined_val_with iteration Forward bottom join edge_transfer
+         ctx entry cfg populated lbl =
+     df_joined_val_with iteration Forward bottom join edge_transfer
+         ctx entry cfg st lbl` by
+    (irule df_joined_val_with_dep_cong >> simp[df_boundary_def]) >>
+  `df_boundary bottom populated lbl = df_boundary bottom st lbl`
+    by simp[df_boundary_def] >>
+  `df_boundary bottom
+     (df_process_block_with iteration Forward bottom join transfer edge_transfer
+       ctx entry cfg bbs lbl populated) lbl =
+   df_boundary bottom
+     (df_process_block_with iteration Forward bottom join transfer edge_transfer
+       ctx entry cfg bbs lbl st) lbl` by
+    (asm_simp_tac bool_ss [df_process_overwrite_boundary]) >>
+  metis_tac[df_process_block_with_changed]
+QED
+
+Theorem df_process_overwrite_deps_complete:
+  iteration.di_overwrite /\
+  (!src dst. MEM dst (cfg_succs_of cfg src) <=> MEM src (cfg_preds_of cfg dst)) ==>
+  wl_deps_complete
+    (\lbl old new. df_boundary bottom new lbl <> df_boundary bottom old lbl)
+    (df_process_block_with iteration Forward bottom join transfer edge_transfer
+      ctx entry cfg bbs) (cfg_succs_of cfg)
+Proof
+  strip_tac >> simp[wl_deps_complete_def] >>
+  qx_gen_tac `lbl` >> qx_gen_tac `st` >> strip_tac >>
+  qx_gen_tac `b` >> disch_tac >> CCONTR_TAC >>
+  qabbrev_tac `process = df_process_block_with iteration Forward bottom join
+                          transfer edge_transfer ctx entry cfg bbs` >>
+  `df_joined_val_with iteration Forward bottom join edge_transfer
+      ctx entry cfg (process lbl st) b =
+    df_joined_val_with iteration Forward bottom join edge_transfer
+      ctx entry cfg st b` by
+    (irule df_joined_val_with_dep_cong >> rpt strip_tac >>
+     `pred <> lbl` by metis_tac[] >>
+     simp[Abbr`process`, df_process_overwrite_boundary]) >>
+  Cases_on `b = lbl` >>
+  gvs[Abbr`process`, df_process_overwrite_boundary]
 QED

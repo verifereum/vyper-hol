@@ -685,30 +685,68 @@ QED
 
 Theorem avail_overwrite_terminates:
   wf_function fn ==>
-  FST (wl_iterate avail_changed (avail_overwrite_process fn)
-    (cfg_succs_of (cfg_analyze fn))
-    (case fn_entry_label fn of NONE => [] | SOME lbl => [lbl])
-    (init_df_state NONE (fn_labels fn))) = []
+  ?n. FST (FUNPOW (wl_step avail_changed (avail_overwrite_process fn)
+    (cfg_succs_of (cfg_analyze fn))) n
+    ((case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]),
+     init_df_state NONE (fn_labels fn))) = []
 Proof
   strip_tac >>
   qspecl_then [`measure (I:num -> num)`,
     `\st. SUC (SUC (LENGTH (fn_insts fn)) * CARD (avail_keys fn)) *
       CARD (set (fn_labels fn)) - avail_solver_rank fn st`,
     `avail_changed`, `avail_overwrite_process fn`,
-    `cfg_succs_of (cfg_analyze fn)`,
-    `case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]`,
-    `init_df_state NONE (fn_labels fn)`, `avail_solver_inv fn`, `fn_reachable fn`]
-    mp_tac wl_iterate_terminates_wf >>
+    `cfg_succs_of (cfg_analyze fn)`, `avail_solver_inv fn`, `fn_reachable fn`]
+    mp_tac wl_terminates_wf >>
   simp[prim_recTheory.WF_measure, avail_solver_init, avail_solver_step, avail_valid_succs] >>
   simp[avail_overwrite_unchanged] >>
   impl_tac
-  >- (conj_tac
-      >- (rpt strip_tac >>
-          drule_all avail_solver_rank_step >>
-          drule_all avail_solver_step >>
-          disch_then (mp_tac o MATCH_MP avail_solver_rank_bound) >>
-          simp[prim_recTheory.measure_def, relationTheory.inv_image_def] >> decide_tac) >>
-      Cases_on `fn_entry_label fn` >> simp[fn_reachable_def] >>
-      qexists_tac `x` >> simp[]) >>
-  simp[]
+  >- (rpt strip_tac >>
+      drule_all avail_solver_rank_step >>
+      drule_all avail_solver_step >>
+      disch_then (mp_tac o MATCH_MP avail_solver_rank_bound) >>
+      simp[prim_recTheory.measure_def, relationTheory.inv_image_def] >> decide_tac) >>
+  disch_then (qspecl_then [`case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]`,
+    `init_df_state NONE (fn_labels fn)`] mp_tac) >>
+  simp[avail_solver_init] >>
+  Cases_on `fn_entry_label fn` >> simp[fn_reachable_def] >>
+  qexists_tac `x` >> simp[]
+QED
+
+Theorem avail_overwrite_fixpoint:
+  wf_function fn ==>
+  is_fixpoint (avail_overwrite_process fn) (cfg_analyze fn).cfg_dfs_pre
+    (SND (wl_iterate avail_changed (avail_overwrite_process fn)
+      (cfg_succs_of (cfg_analyze fn))
+      (case fn_entry_label fn of NONE => [] | SOME lbl => [lbl])
+      (init_df_state NONE (fn_labels fn))))
+Proof
+  strip_tac >>
+  irule wl_iterate_scanned_fixpoint >>
+  simp[avail_overwrite_terminates, avail_overwrite_unchanged] >>
+  rpt conj_tac
+  >- (qexists_tac `λlbl st. df_boundary NONE st lbl <> NONE` >>
+      simp[avail_overwrite_boundary, df_init_boundary])
+  >- (rpt strip_tac >>
+      `?bb. entry_block fn = SOME bb` by
+        (fs[wf_function_def, fn_has_entry_def, entry_block_def] >>
+         Cases_on `fn.fn_blocks` >> gvs[]) >>
+      `cfg_reachable_of (cfg_analyze fn) l` by
+        (drule cfg_analyze_reachable_sets >> simp[EXTENSION] >> metis_tac[]) >>
+      drule_all cfg_analyze_semantic_reachability >>
+      simp[fn_entry_label_def, cfg_path_def] >> metis_tac[])
+  >- (simp[avail_overwrite_process_def] >>
+      irule df_process_overwrite_deps_complete >> simp[cfg_edge_symmetry_uncond])
+QED
+
+Theorem avail_analyze_overwrite_fixpoint:
+  wf_function fn ==>
+  is_fixpoint (avail_overwrite_process fn) (cfg_analyze fn).cfg_dfs_pre
+    (avail_analyze fn)
+Proof
+  strip_tac >>
+  simp[avail_analyze_def, df_analyze_with_def, fn_labels_def,
+       avail_overwrite_process_def] >>
+  irule df_overwrite_fixpoint_populate >>
+  simp[GSYM avail_overwrite_process_def,
+       SRULE [fn_labels_def] avail_overwrite_fixpoint]
 QED

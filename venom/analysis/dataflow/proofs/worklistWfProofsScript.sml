@@ -10,7 +10,7 @@ Theory worklistWfProofs
 Ancestors
   worklistDefs pred_set
 
-Theorem wl_terminates_wf[local]:
+Theorem wl_terminates_wf:
  !R rho changed process deps P valid.
  WF R /\
  (!l s. changed l s (process l s) <=> process l s <> s) /\
@@ -58,12 +58,12 @@ Proof
  qexistsl_tac [`\p. FST p <> []`, `wl_step changed process deps`, `s`] >> simp[]
 QED
 
-Theorem wl_iterate_terminates_stable:
+Theorem wl_terminates_stable:
   (!lbl st. ~changed lbl st st) /\
   (?k. !n. k <= n ==>
     SND (FUNPOW (wl_step changed process deps) n (wl,st)) =
     SND (FUNPOW (wl_step changed process deps) k (wl,st))) ==>
-  FST (wl_iterate changed process deps wl st) = []
+  ?n. FST (FUNPOW (wl_step changed process deps) n (wl,st)) = []
 Proof
   strip_tac >>
   qabbrev_tac `trace = \n. FUNPOW (wl_step changed process deps) n (wl,st)` >>
@@ -86,13 +86,20 @@ Proof
        by metis_tac[] >>
      qpat_x_assum `!i. trace (SUC i) = _` kall_tac >>
      fs[arithmeticTheory.ADD_CLAUSES] >> decide_tac) >>
-  `?n. FST (FUNPOW (wl_step changed process deps) n (wl,st)) = []` by
-    (qexists_tac `k + LENGTH (FST (trace k))` >>
-     first_x_assum (qspec_then `LENGTH (FST (trace k))` mp_tac) >>
-     simp[Abbr `trace`]) >>
-  simp[wl_iterate_def] >>
-  mp_tac (Q.SPECL [`changed`, `process`, `deps`, `\_. T`, `(wl,st)`]
-          wl_while_finite) >> simp[Abbr `trace`] >> metis_tac[]
+  qexists_tac `k + LENGTH (FST (trace k))` >>
+  first_x_assum (qspec_then `LENGTH (FST (trace k))` mp_tac) >>
+  simp[Abbr `trace`]
+QED
+
+Theorem wl_iterate_exit_invariant:
+  !changed process deps wl st Q.
+  (?n. FST (FUNPOW (wl_step changed process deps) n (wl,st)) = []) /\
+  Q (wl,st) /\
+  (!p. Q p /\ FST p <> [] ==> Q (wl_step changed process deps p)) ==>
+  Q (wl_iterate changed process deps wl st) /\
+  FST (wl_iterate changed process deps wl st) = []
+Proof
+  simp[wl_iterate_def] >> metis_tac[wl_while_finite]
 QED
 
 Theorem finite_stable_coordinates:
@@ -218,7 +225,7 @@ Proof
  simp[wl_iterate_def]
 QED
 
-Theorem wl_step_preserves_pending[local]:
+Theorem wl_step_preserves_pending:
  !changed process deps labels p.
  (!l s. changed l s (process l s) <=> process l s <> s) /\
  wl_deps_complete changed process deps /\
@@ -245,6 +252,95 @@ Proof
  disj2_tac >>
  qpat_x_assum `!lbl st. _ ==> !b. _`
    (qspecl_then [`h`, `r`] mp_tac) >> simp[]
+QED
+
+Theorem wl_iterate_fixpoint_terminated:
+ (!l s. changed l s (process l s) <=> process l s <> s) /\
+ wl_deps_complete changed process deps /\
+ (!l. MEM l labels ==> MEM l wl) /\
+ (?n. FST (FUNPOW (wl_step changed process deps) n (wl,st)) = []) ==>
+ is_fixpoint process labels (SND (wl_iterate changed process deps wl st))
+Proof
+  strip_tac >>
+  qspecl_then [`changed`, `process`, `deps`, `wl`, `st`,
+    `\(pending,state). !l. MEM l labels /\ process l state <> state ==>
+                         MEM l pending`] mp_tac wl_iterate_exit_invariant >>
+  impl_tac
+  >- (simp[] >> conj_tac >- metis_tac[] >>
+      gen_tac >> Cases_on `p` >> simp[pairTheory.ELIM_UNCURRY] >>
+      rpt strip_tac >>
+      qspecl_then [`changed`, `process`, `deps`, `labels`, `(q,r)`] mp_tac
+        wl_step_preserves_pending >>
+      simp[]) >>
+  Cases_on `wl_iterate changed process deps wl st` >>
+  simp[is_fixpoint_def] >> strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem wl_step_scanned[local]:
+  !changed process deps scanned initial st h wl.
+  (!l s. changed l s (process l s) <=> process l s <> s) /\
+  wl_deps_complete changed process deps /\
+  (!l s. scanned l (process l s)) /\
+  (!l k s. l <> k ==> (scanned k (process l s) <=> scanned k s)) /\
+  (!l. MEM l initial ==> scanned l st \/ MEM l (h::wl)) /\
+  (!l k. scanned l st /\ MEM k (deps l) ==> scanned k st \/ MEM k (h::wl)) /\
+  (!l. scanned l st /\ process l st <> st ==> MEM l (h::wl)) ==>
+  (\(pending,state).
+    (!l. MEM l initial ==> scanned l state \/ MEM l pending) /\
+    (!l k. scanned l state /\ MEM k (deps l) ==>
+           scanned k state \/ MEM k pending) /\
+    (!l. scanned l state /\ process l state <> state ==> MEM l pending))
+    (wl_step changed process deps (h::wl,st))
+Proof
+  rpt gen_tac >> strip_tac >>
+  `!k. scanned k (process h st) <=> k = h \/ scanned k st` by
+    (gen_tac >> Cases_on `k = h` >> metis_tac[]) >>
+  Cases_on `process h st = st`
+  >- (simp[wl_step_def] >> metis_tac[listTheory.MEM]) >>
+  simp[wl_step_def, listTheory.MEM_APPEND] >>
+  rpt conj_tac
+  >- metis_tac[listTheory.MEM]
+  >- metis_tac[listTheory.MEM]
+  >- (fs[wl_deps_complete_def] >>
+      rpt strip_tac >> Cases_on `l = h`
+      >- metis_tac[] >>
+      Cases_on `process l st = st`
+      >- metis_tac[] >>
+      metis_tac[listTheory.MEM])
+QED
+
+Theorem wl_iterate_scanned_fixpoint:
+  (!l s. changed l s (process l s) <=> process l s <> s) /\
+  wl_deps_complete changed process deps /\
+  (!l s. scanned l (process l s)) /\
+  (!l k s. l <> k ==> (scanned k (process l s) <=> scanned k s)) /\
+  (!l. ~scanned l st) /\
+  (?n. FST (FUNPOW (wl_step changed process deps) n (initial,st)) = []) /\
+  (!l. MEM l labels ==>
+       ?start. MEM start initial /\ RTC (\a b. MEM b (deps a)) start l) ==>
+  is_fixpoint process labels (SND (wl_iterate changed process deps initial st))
+Proof
+  strip_tac >>
+  qspecl_then [`changed`, `process`, `deps`, `initial`, `st`,
+    `\(pending,state).
+      (!l. MEM l initial ==> scanned l state \/ MEM l pending) /\
+      (!l k. scanned l state /\ MEM k (deps l) ==>
+             scanned k state \/ MEM k pending) /\
+      (!l. scanned l state /\ process l state <> state ==> MEM l pending)`]
+    mp_tac wl_iterate_exit_invariant >>
+  impl_tac
+  >- (simp[] >> conj_tac >- metis_tac[] >>
+      gen_tac >> Cases_on `p` >> Cases_on `q` >> simp[] >>
+      rpt strip_tac >>
+      qspecl_then [`changed`, `process`, `deps`, `scanned`,
+                   `initial`, `r`, `h`, `t`] mp_tac wl_step_scanned >>
+      simp[] >> metis_tac[]) >>
+  Cases_on `wl_iterate changed process deps initial st` >>
+  simp[is_fixpoint_def] >> strip_tac >> gvs[] >>
+  `!start lbl. RTC (\a b. MEM b (deps a)) start lbl ==>
+                scanned start r ==> scanned lbl r` by
+    (ho_match_mp_tac relationTheory.RTC_INDUCT >> simp[] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 Theorem wl_iterate_fixpoint_wf:
