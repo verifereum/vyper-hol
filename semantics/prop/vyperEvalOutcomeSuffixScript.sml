@@ -262,12 +262,14 @@ fun outcomes_frame_net facts binds =
 val assign_outcomes_frame_net = outcomes_frame_net
   assign_outcomes_frame_facts [outcomes_frame_bind, outcomes_frame_ignore_bind];
 
-val ASSIGN_OUTCOMES_FRAME_STEP = FIRST [
+fun assign_outcomes_frame_step net = FIRST [
   gen_tac, first_assum ACCEPT_TAC,
-  (fn g as (_,w) => FIRST (Net.match w assign_outcomes_frame_net) g),
+  (fn g as (_,w) => FIRST (Net.match w net) g),
   CONV_TAC (RAND_CONV (CHANGED_CONV evalWalkLib.head_conv)),
   CONV_TAC (HO_REWR_CONV FORALL_PROD),
   evalWalkLib.HEAD_CASE_TAC];
+
+val ASSIGN_OUTCOMES_FRAME_STEP = assign_outcomes_frame_step assign_outcomes_frame_net;
 
 Theorem outcomes_frame_bind_guarded:
   outcomes_frame f /\
@@ -564,10 +566,10 @@ Proof
   map_every qid_spec_tac [`v`, `p`, `cx`] >>
   ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
   simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
-  rpt (FIRST [CHANGED_TAC (simp_tac bool_ss
-      [outcomes_frame_places, outcomes_frame_write_place,
-       outcomes_frame_extend_storage_array]),
-    ASSIGN_OUTCOMES_FRAME_STEP])
+  rpt (assign_outcomes_frame_step (outcomes_frame_net
+    (assign_outcomes_frame_facts @ CONJUNCTS outcomes_frame_places @
+     [outcomes_frame_write_place, outcomes_frame_extend_storage_array])
+    [outcomes_frame_bind, outcomes_frame_ignore_bind]))
 QED
 
 Theorem outcomes_frame_storage_observations[local]:
