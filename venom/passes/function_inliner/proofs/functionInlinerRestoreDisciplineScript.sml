@@ -11,7 +11,7 @@ Ancestors
   simplifyCfgCollapseSemantics simplifyCfgBypassWrapper simplifyCfgGeneratedSubst
   simplifyCfgRoundSemantics o1ContractSimplifyCfgSrcStatic
   simplifyCfgFixupStatic simplifyCfgFixupSemantics
-  unitShapeDefs stackPlanTypes
+  unitShapeDefs stackPlanTypes decodeAbortDefs functionInlinerDecodeHeadroom
   functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
 
 Definition inl_restore_interior_def:
@@ -60,6 +60,40 @@ Definition inl_restore_discipline_def:
         (EL a opening.bb_instructions).inst_outputs = [v] /\
         inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})
 End
+
+Theorem inl_restore_unwritten_decode_prefix:
+  !code fn lbl bb k discarded.
+    lookup_block lbl fn.fn_blocks = SOME bb /\ code = DROP k bb.bb_instructions /\
+    (!v. v IN discarded ==> ?closing r roots.
+      v IN roots /\ inl_restore_redefined_before_use fn closing r roots /\
+      RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r) (lbl,k)) ==>
+    inl_decode_no_stale_reads discarded code
+Proof
+  Induct >> simp[inl_decode_no_stale_reads_def] >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> disch_then assume_tac >>
+  `k < LENGTH bb.bb_instructions` by
+    (spose_not_then assume_tac >> fs[DROP_LENGTH_TOO_LONG]) >>
+  `h = EL k bb.bb_instructions /\ code = DROP (SUC k) bb.bb_instructions` by
+    metis_tac[DROP_CONS_EL, listTheory.CONS_11] >>
+  `get_instruction bb k = SOME h` by simp[get_instruction_def] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!v. v IN discarded ==> _` (qspec_then `v` mp_tac) >>
+      simp[] >> strip_tac >>
+      fs[inl_restore_redefined_before_use_def] >> metis_tac[]) >>
+  `~is_terminator h.inst_opcode` by
+    (Cases_on `h.inst_opcode` >>
+     fs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def]) >>
+  qpat_assum `!fn lbl bb k discarded. _ ==> inl_decode_no_stale_reads discarded code`
+    (qspecl_then [`fn`, `lbl`, `bb`, `SUC k`, `discarded DIFF set h.inst_outputs`] mp_tac) >>
+  simp[] >> impl_tac >-
+    (rpt strip_tac >>
+     `inl_restore_unwritten_edge fn v (lbl,k) (lbl,SUC k)` by
+       (PURE_REWRITE_TAC [inl_restore_unwritten_edge_def] >>
+        qexistsl_tac [`bb`, `h`] >> fs[] >> metis_tac[]) >>
+     metis_tac[RTC_RULES_RIGHT1]) >>
+  simp[]
+QED
 
 Theorem inl_restore_discipline_no_setfmp:
   EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn) ==>
