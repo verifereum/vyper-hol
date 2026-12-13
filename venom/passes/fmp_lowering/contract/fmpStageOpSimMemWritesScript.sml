@@ -154,9 +154,25 @@ Proof
   gvs[mstore8_def, write_memory_with_expansion_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_mem_store_step:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MSTORE;MSTORE8] /\
+  step_inst k C inst s = OK s1 ==>
+  ?t1. step_inst k C' inst t = OK t1 /\
+    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+        (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory
 Proof
   strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> fs[] >>
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_write2_def] >>
   simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
@@ -181,22 +197,6 @@ Proof
          fixed_source_write_range_def, written_taint_def, new_site_bytes_def,
          mstore8_def, range_bytes_def, FLOOKUP_DEF, EXTENSION] >> metis_tac[]) >>
   gvs[] >> qexists_tac `floor` >> simp[] >> irule fmp_mem_mstore8_agree >> simp[] >> metis_tac[])
-QED
-*)
-Theorem fmp_mem_store_step:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MSTORE;MSTORE8] /\
-  step_inst k C inst s = OK s1 ==>
-  ?t1. step_inst k C' inst t = OK t1 /\
-    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
-        (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory
-Proof
-  cheat
 QED
 
 Theorem fmp_mem_store_outputs[local]:

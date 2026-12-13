@@ -10,7 +10,7 @@ Ancestors
   o1PassContract venomPassSchedule unitMemInv venomWf venomInst venomState venomExecSemantics
   unitLabelMapIdentity concretizePtrSourceOwnership finite_map list rich_list option pred_set words arithmetic
 
-Theorem ptr_decode_compose_lookup[local]:
+Theorem ptr_decode_compose_lookup:
   (!site. FLOOKUP at.po_prov v = SOME site ==>
     FLOOKUP a.po_prov v = SOME site /\ FLOOKUP TG v = NONE) /\
   (!site. FLOOKUP TG v = NONE /\ FLOOKUP a.po_prov v = SOME site ==>
@@ -32,7 +32,7 @@ Proof
   simp[WORD_ADD_SUB]
 QED
 
-Theorem ptr_decode_relocated_aligned_run[local]:
+Theorem ptr_decode_relocated_aligned_run:
   decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ptr_paired_cursor lp a at /\
   active_inst a.po_fn a.po_inst a.po_state /\

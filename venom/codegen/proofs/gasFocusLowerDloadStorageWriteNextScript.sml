@@ -10,46 +10,6 @@ Ancestors
 Libs
   lowerDloadReturnPackageLib
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `q = u with vs_inst_idx := SUC t.vs_inst_idx` >>
-  drule ld_sync_source >> strip_tac >>
-  drule ld_sync_active >> simp[Excl "MEM"] >> strip_tac >>
-  drule ld_sync_memory >> strip_tac >>
-  drule ld_sync_control >> strip_tac >>
-  drule_all ld_sync_fn_shape >> strip_tac >>
-  drule o1_fn_shape_components >> strip_tac >>
-  `fs0 = fs /\ ld_global lo A (f::fs)` by fs[] >>
-  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-   ~is_alloca_op inst.inst_opcode /\ Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
-   source_memory_write_ranges inst s = []` by
-    (qpat_assum `MEM inst.inst_opcode _` mp_tac >> pure_rewrite_tac[MEM] >> strip_tac >>
-     simp[is_terminator_def, is_alloca_op_def, write_effects_def, empty_effects_def,
-          source_memory_write_ranges_def]) >>
-  `s.vs_gas_readings = t.vs_gas_readings` by fs[ld_nonghost_def] >>
-  `gas_cut n vs q` by
-    (qspecl_then [`fuel`,`C'`,`bb`,`q`] mp_tac (CONJUNCT1 (CONJUNCT2 gas_count_suffix)) >>
-     qpat_x_assum `(?v. z = OK v /\ _) \/ _` strip_assume_tac >>
-     simp[gas_count_suffix_def] >> disch_tac >>
-     qpat_x_assum `gas_cut n vs v` mp_tac >> simp[gas_cut_def, LENGTH_DROP] >> decide_tac) >>
-  `gas_cut n vs s` by
-    (qspecl_then [`fuel`,`C'`,`inst`,`t`] mp_tac (CONJUNCT1 gas_count_suffix) >>
-     simp[gas_count_suffix_def] >> disch_tac >>
-     qpat_x_assum `gas_cut n vs q` mp_tac >>
-     simp[Abbr `q`, gas_cut_def, LENGTH_DROP] >> decide_tac) >>
-  `taint_ok fn tn inst s` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
-  drule_all ld_sync_storage_write_effect_at >> strip_tac >>
-  `step_inst 0 C inst s = OK ss` by (fs[step_inst_non_invoke] >> (gvs[step_inst_non_invoke])) >>
-  drule_all ld_sync_ghost_step >> strip_tac >>
-  drule_all ld_sync_dyn_agree_unwritten >> strip_tac >>
-  qabbrev_tac `ss1 = ss with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `g = f with <|lf_src := ss1; lf_tgt := q; lf_H := H';
-                            lf_tv := (step_taint inst s ss tn).t_var|>` >>
-  suspend "advance"
-QED
-*)
 Theorem ld_focus_storage_write_body_next:
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
@@ -82,10 +42,51 @@ Theorem ld_focus_storage_write_body_next:
     EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
                LENGTH ss.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (g::fs)
 Proof
-  cheat
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `q = u with vs_inst_idx := SUC t.vs_inst_idx` >>
+  drule ld_sync_source >> strip_tac >>
+  drule ld_sync_active >> simp[Excl "MEM"] >> strip_tac >>
+  drule ld_sync_memory >> strip_tac >>
+  drule ld_sync_control >> strip_tac >>
+  drule_all ld_sync_fn_shape >> strip_tac >>
+  drule o1_fn_shape_components >> strip_tac >>
+  `fs0 = fs /\ ld_global lo A (f::fs)` by fs[] >>
+  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+   ~is_alloca_op inst.inst_opcode /\ Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
+   source_memory_write_ranges inst s = []` by
+    (qpat_assum `MEM inst.inst_opcode _` mp_tac >> pure_rewrite_tac[MEM] >> strip_tac >>
+     simp[is_terminator_def, is_alloca_op_def, write_effects_def, empty_effects_def,
+          source_memory_write_ranges_def]) >>
+  `s.vs_gas_readings = t.vs_gas_readings` by fs[ld_nonghost_def] >>
+  `gas_cut n vs q` by
+    (qspecl_then [`fuel`,`C'`,`bb`,`q`] mp_tac (CONJUNCT1 (CONJUNCT2 gas_count_suffix)) >>
+     qpat_x_assum `(?v. z = OK v /\ _) \/ _` strip_assume_tac >>
+     simp[gas_count_suffix_def] >> disch_tac >>
+     qpat_x_assum `gas_cut n vs v` mp_tac >> simp[gas_cut_def, LENGTH_DROP] >> decide_tac) >>
+  `gas_cut n vs s` by
+    (qspecl_then [`fuel`,`C'`,`inst`,`t`] mp_tac (CONJUNCT1 gas_count_suffix) >>
+     simp[gas_count_suffix_def] >> disch_tac >>
+     qpat_x_assum `gas_cut n vs q` mp_tac >>
+     simp[Abbr `q`, gas_cut_def, LENGTH_DROP] >> decide_tac) >>
+  `taint_ok fn tn inst s` by
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     fs[ptr_discipline_upto_def]) >>
+  drule_all ld_sync_storage_write_effect_at >> strip_tac >>
+  `step_inst 0 C inst s = OK ss` by (fs[step_inst_non_invoke] >> (gvs[step_inst_non_invoke])) >>
+  drule_all ld_sync_ghost_step >> strip_tac >>
+  drule_all ld_sync_dyn_agree_unwritten >> strip_tac >>
+  qabbrev_tac `ss1 = ss with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `g = f with <|lf_src := ss1; lf_tgt := q; lf_H := H';
+                            lf_tv := (step_taint inst s ss tn).t_var|>` >>
+  suspend "advance"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_storage_write_body_next[advance]:
   `?j. get_instruction bb q.vs_inst_idx = SOME j` by
     (irule (BETA_RULE ld_successful_body_fetch) >> metis_tac[]) >>
@@ -125,9 +126,7 @@ Resume ld_focus_storage_write_body_next[advance]:
      simp[gas_count_suffix_def, LENGTH_DROP] >> decide_tac) >>
   suspend "package"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_storage_write_body_next[package]:
   `EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
               LENGTH ss.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) fs` by
@@ -184,8 +183,5 @@ Resume ld_focus_storage_write_body_next[package]:
   ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
   qpat_assum `EVERY _ (g::fs)` (ACCEPT_TAC o SRULE [])
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_focus_storage_write_body_next
-*)

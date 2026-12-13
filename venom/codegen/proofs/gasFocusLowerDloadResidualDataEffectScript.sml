@@ -16,7 +16,35 @@ Ancestors lowerDloadSafetyIdentityCoverage[qualified] lowerDloadSafetyImmutableW
 Libs
   lowerDloadReturnPackageLib
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_focus_residual_data_effect:
+  o1_ctx_shape C /\ pre_fmp_syntax_ok fn /\ o1_safe_upto D lo n C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
+  ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
+  lookup_block t.vs_current_bb (ld_image f).fn_blocks = SOME bb /\
+  ld_return_cont C fn cs s /\
+  EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
+             LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (f::fs) /\
+  ir_supply_covers_fn f.lf_supply fn /\
+  MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP] /\
+  get_instruction bb t.vs_inst_idx = SOME inst /\ step_inst fuel C' inst t = OK u /\
+  run_block_non_phis fuel C' bb (u with vs_inst_idx := SUC t.vs_inst_idx) = z /\
+  ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v)) ==>
+  ?ss H'. step_inst fuel C inst s = OK ss /\
+    ld_vars P A (f with <|lf_src := ss; lf_tgt := u; lf_H := H';
+      lf_tv := (step_taint inst s ss tn).t_var|>) /\
+    ld_memory lo A (step_taint inst s ss tn) ss u /\
+    ld_nonghost (step_taint inst s ss tn) ss u /\
+    ld_ghost_ok (dyn_floor C vs) A H' (step_prov PG G inst ss) /\
+    ld_dyn_agree (dyn_floor C vs) (step_taint inst s ss tn).t_mem
+      ss.vs_memory u.vs_memory /\
+    (!a. a IN FRANGE H' ==> a IN FDOM A) /\
+    ss.vs_allocas = s.vs_allocas /\ u.vs_allocas = t.vs_allocas /\
+    ss.vs_alloca_next = s.vs_alloca_next /\ u.vs_alloca_next = t.vs_alloca_next /\
+    ss.vs_current_bb = s.vs_current_bb /\ u.vs_current_bb = t.vs_current_bb /\
+    ss.vs_prev_bb = s.vs_prev_bb /\ u.vs_prev_bb = t.vs_prev_bb
 Proof
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ld_sync_source >> strip_tac >>
@@ -24,8 +52,9 @@ Proof
   `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` by
     (qpat_x_assum `pre_fmp_syntax_ok fn` mp_tac >> simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
      disch_then (qspec_then `inst` mp_tac) >>
-     qpat_x_assum `MEM inst.inst_opcode _` mp_tac >>
-     simp[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
+     simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+     qpat_assum `MEM inst.inst_opcode _` (strip_assume_tac o REWRITE_RULE[MEM]) >>
+     simp[]) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (qpat_assum `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` mp_tac >>
      pure_rewrite_tac[MEM] >> strip_tac >> simp[is_terminator_def]) >>
@@ -57,9 +86,9 @@ Proof
   `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
     (qpat_x_assum `o1_safe_upto _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def, o1_ptr_safe_upto_def,
-                                       ptr_discipline_upto_def]) >>
+                                       ptr_discipline_upto_def, ptr_state_ok_def]) >>
      simp[] >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ stk PG G tn fn inst s /\ _ ==> _`
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ stk PG G tn fn inst s /\ _ ==> _`
        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
   qpat_x_assum `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP]` kall_tac >>
   Cases_on `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE]`
@@ -73,10 +102,10 @@ Proof
      `s.vs_initial_fmp = vs.vs_initial_fmp` by metis_tac[raw_reachable_initial_fmp] >>
      drule ld_raw_reachable_frontier >> strip_tac >>
      drule ld_sync_frontier >> strip_tac >>
+     `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_target_headroom] >>
      `t.vs_alloca_next <= dyn_floor C vs` by
        (simp[dyn_floor_def] >> IF_CASES_TAC >>
         gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
-     `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_target_headroom] >>
      `lo <= dyn_floor C vs` by decide_tac >> simp[] >>
      drule ld_sync_slots >> strip_tac >>
      drule ld_sync_maps >> strip_tac >>
@@ -98,39 +127,7 @@ Proof
   >- suspend "istore" >>
   suspend "sha3"
 QED
-*)
-Theorem ld_focus_residual_data_effect:
-  o1_ctx_shape C /\ pre_fmp_syntax_ok fn /\ o1_safe_upto D lo n C vs /\
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
-  ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
-  lookup_block t.vs_current_bb (ld_image f).fn_blocks = SOME bb /\
-  ld_return_cont C fn cs s /\
-  EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
-             LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (f::fs) /\
-  ir_supply_covers_fn f.lf_supply fn /\
-  MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP] /\
-  get_instruction bb t.vs_inst_idx = SOME inst /\ step_inst fuel C' inst t = OK u /\
-  run_block_non_phis fuel C' bb (u with vs_inst_idx := SUC t.vs_inst_idx) = z /\
-  ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v)) ==>
-  ?ss H'. step_inst fuel C inst s = OK ss /\
-    ld_vars P A (f with <|lf_src := ss; lf_tgt := u; lf_H := H';
-      lf_tv := (step_taint inst s ss tn).t_var|>) /\
-    ld_memory lo A (step_taint inst s ss tn) ss u /\
-    ld_nonghost (step_taint inst s ss tn) ss u /\
-    ld_ghost_ok (dyn_floor C vs) A H' (step_prov PG G inst ss) /\
-    ld_dyn_agree (dyn_floor C vs) (step_taint inst s ss tn).t_mem
-      ss.vs_memory u.vs_memory /\
-    (!a. a IN FRANGE H' ==> a IN FDOM A) /\
-    ss.vs_allocas = s.vs_allocas /\ u.vs_allocas = t.vs_allocas /\
-    ss.vs_alloca_next = s.vs_alloca_next /\ u.vs_alloca_next = t.vs_alloca_next /\
-    ss.vs_current_bb = s.vs_current_bb /\ u.vs_current_bb = t.vs_current_bb /\
-    ss.vs_prev_bb = s.vs_prev_bb /\ u.vs_prev_bb = t.vs_prev_bb
-Proof
-  cheat
-QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_residual_data_effect[identity]:
   `inst.inst_outputs = []` by
     (qpat_assum `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE]`
@@ -160,9 +157,7 @@ Resume ld_focus_residual_data_effect[identity]:
   `f with <|lf_src := s; lf_tgt := t; lf_H := f.lf_H; lf_tv := tn.t_var|> = f` by
     simp[ld_frame_component_equality] >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_residual_data_effect[istore]:
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
@@ -211,9 +206,7 @@ Resume ld_focus_residual_data_effect[istore]:
             lf_tv := (step_taint inst f.lf_src ss tn).t_var|>` by
     simp[ld_frame_component_equality] >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_residual_data_effect[sha3]:
   `inst.inst_opcode = SHA3` by gvs[MEM] >>
   `!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
@@ -236,8 +229,5 @@ Resume ld_focus_residual_data_effect[sha3]:
     (Q.INST [`q` |-> `NONE`] lowerDloadSafetyUpdatesTheory.ld_set_prov_range)) >>
   simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_focus_residual_data_effect
-*)

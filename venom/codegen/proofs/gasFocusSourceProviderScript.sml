@@ -410,6 +410,7 @@ QED
 (* Quotations for the bounded FMP frame coverage and its two cases. *)
 val focus_fmp_matched = ``
   ?stk PG G tn fn inst s sm lo u ts restored bb.
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
     frame_reachable root3 C3 stk PG G tn fn inst s /\
     active_inst fn inst s /\ ~s.vs_halted /\ gas_cut n root3 s /\
     inst.inst_opcode <> SETFMP /\
@@ -434,10 +435,16 @@ val focus_fmp_tail = ``
     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
     revert_forward_pair bb p j /\ p < t.vs_inst_idx /\ t.vs_inst_idx <= j``;
 
+val focus_fmp_decode_tail = ``
+  ?bb. ALL_DISTINCT (fn_labels fn') /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+    pure_decode_run (DROP t.vs_inst_idx bb.bb_instructions) t``;
+
 val focus_fmp_fields = ``
   !stk PG G tn fn inst s.
     frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
-    access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+    (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+     ~decode_stop G tn fn s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
     allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
     (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
          FDOM G SUBSET fn_pv P fn)``;
@@ -574,7 +581,7 @@ Theorem focus_opt_fmp_bound_from_cover[local]:
   ^focus_fmp_fields /\
   (!stk' PG' G' tn' fn' ti t.
      frame_reachable root4 C4 stk' PG' G' tn' fn' ti t /\ gas_cut n root4 t ==>
-     ^focus_fmp_matched \/ ^focus_fmp_tail) /\
+     ^focus_fmp_matched \/ ^focus_fmp_tail \/ ^focus_fmp_decode_tail) /\
   code_end_offset_ok (\ctx fn i s. raw_reachable root3 ctx fn i s /\ gas_cut n root3 s) C3 ==>
   code_end_offset_ok (\ctx fn i s. raw_reachable root4 ctx fn i s /\ gas_cut n root4 s) C4
 Proof
@@ -609,6 +616,16 @@ Proof
            (assume_tac o MATCH_MP venomExecProofsTheory.lookup_block_MEM) >>
          fs[wf_function_def]) >>
       `ti = inst` by (irule focus_fmp_codecopy_inst >> metis_tac[]) >>
+      `inst.inst_opcode = CODECOPY` by metis_tac[] >>
+      rename1 `frame_reachable root3 C3 source_stack source_params source_prov source_taint fn inst s` >>
+      `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+         root3 C3 source_stack source_params source_prov source_taint fn inst s /\
+       ~decode_stop source_prov source_taint fn s` by
+        (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+              decodeAbortDefsTheory.operand_only_opcode_def]) >>
+      qpat_assum `_ ==> access_ok eom source_prov fn inst s /\ taint_ok fn source_taint inst s`
+        (drule_all_then strip_assume_tac) >>
       `ssa_form fn` by metis_tac[EVERY_MEM, lookup_function_MEM] >>
       `code_end_var fn x` by
         (drule o1CodeEndFmpTransportTheory.fmp_code_end_var_backward >> metis_tac[]) >>
@@ -619,8 +636,13 @@ Proof
       `raw_reachable root3 C3 fn inst s` by metis_tac[ld_frame_reachable_raw] >>
       fs[code_end_offset_ok_def] >> metis_tac[]) >>
   `get_instruction bb t.vs_inst_idx = SOME ti` by
-    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
-  drule_all ld_revert_pair_suffix_opcode >> simp[]
+    metis_tac[active_inst_block_lookup, optionTheory.SOME_11]
+  >- (drule_all ld_revert_pair_suffix_opcode >> simp[]) >>
+  mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb.bb_instructions)`,
+                 `s` |-> `t`, `inst` |-> `ti`]
+    decodeStopReachTheory.decode_pure_window) >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
 Theorem focus_opt_c1_section[local]:
@@ -671,21 +693,6 @@ QED
 
 (* A synchronized LowerDload expansion has the same unread gas list at
    the selected COPY. Thus bounded source taint and section safety suffice. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac ld_sync_source >>
-  `gas_cut n V s` by fs[gas_cut_def] >>
-  `taint_ok fn tn si s` by
-    (qpat_x_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
-     simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
-     metis_tac[]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
-  `inst_dload_in_section si s /\ s.vs_data_section = V.vs_data_section` by
-    (drule_all ld_sync_source_mem_inv >> simp[] >> metis_tac[]) >>
-  irule focus_lower_dload_codecopy_point >> simp[] >> metis_tac[]
-QED
-*)
 Theorem focus_opt_lower_row_bound[local]:
   ld_sync lo P C V stk PG G tn fn si s t0 A (f::fs) fuel /\ o1_ctx_shape C /\
   ir_supply_covers_fn f.lf_supply fn /\ fn' = ld_image f /\
@@ -701,1504 +708,20 @@ Theorem focus_opt_lower_row_bound[local]:
   FLOOKUP t.vs_labels "code_end" = SOME bword ==>
   w2n (w - bword) < dimword (:256) DIV 2
 Proof
-  cheat
-QED
-
-(* Shared term quotations for the bounded raw-row induction. The transition
-   interfaces keep lo, P, C, C', vs, Sigma and names fixed. *)
-val focus_opt_ld_stable = ``\lo P Sigma names fs f0 A0 A frames.
-  frames <> [] /\ TL frames = fs /\
-  (HD frames).lf_serial = f0.lf_serial /\ ld_global lo A frames /\
-  EVERY (\f. f.lf_supply = Sigma f.lf_fn.fn_name) frames /\
-  EVERY (\f. !j a. j < LENGTH f.lf_Q /\ EL j f.lf_Q = SOME a ==>
-    j IN P f.lf_fn.fn_name) frames /\
-  (!j k. j < k /\ k < LENGTH frames ==>
-    list_precedes (EL j frames).lf_fn.fn_name
-                  (EL k frames).lf_fn.fn_name names) /\
-  (!g. MEM g fs ==> FRANGE g.lf_H SUBSET ld_slots A fs /\
-    (!a. MEM (SOME a) g.lf_Q ==> a IN ld_slots A fs)) /\
-  (!a. a IN FDOM A0 /\ a IN ld_slots A0 fs ==>
-    FLOOKUP A a = FLOOKUP A0 a)``;
-
-val focus_opt_ld_row = ``\lo P C C' vs Sigma names gn ti t
-                         stk PG G tn fn inst s t0 A f fs N X p h.
-  ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
-  ^focus_opt_ld_stable lo P Sigma names fs f A A (f::fs) /\
-  gn = ld_image f /\ ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
-  t0.vs_inst_idx = p /\ ld_prefix C' gn X p h t0 t /\ h < LENGTH X /\
-  ti = EL h X /\ s.vs_gas_readings = t0.vs_gas_readings /\
-  t0.vs_gas_readings = t.vs_gas_readings /\
-  EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
-    LENGTH s.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) (f::fs)``;
-
-val focus_opt_ld_R = ``\lo P C C' vs Sigma names gn ti t.
-  ?stk PG G tn fn inst s t0 A f fs N X p h.
-    ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
-      stk PG G tn fn inst s t0 A f fs N X p h``;
-
-val focus_opt_ld_forward = ``\(C':venom_context) gn ti t.
-  ?bb i j. lookup_block t.vs_current_bb gn.fn_blocks = SOME bb /\
-    revert_forward_pair bb i j /\ i <= t.vs_inst_idx /\
-    t.vs_inst_idx <= j /\ get_instruction bb t.vs_inst_idx = SOME ti /\
-    t.vs_alloca_next < dimword (:256) /\
-    w2n t.vs_initial_fmp <= w2n t.vs_fmp /\
-    (ctx_has_dalloca C' ==> t.vs_alloca_next <= w2n t.vs_initial_fmp)``;
-
-val focus_opt_ld_W = ``\C' gn ti t. ^focus_opt_ld_forward C' gn ti t /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) gn.fn_blocks)``;
-
-val focus_opt_ld_effect = ``\lo P C vs A f tn PG G inst s t u fuel ss H'.
-  step_inst fuel C inst s = OK ss /\
-  ld_vars P A (f with <|lf_src := ss; lf_tgt := u; lf_H := H';
-    lf_tv := (step_taint inst s ss tn).t_var|>) /\
-  ld_memory lo A (step_taint inst s ss tn) ss u /\
-  ld_nonghost (step_taint inst s ss tn) ss u /\
-  ld_ghost_ok (dyn_floor C vs) A H' (step_prov PG G inst ss) /\
-  ld_dyn_agree (dyn_floor C vs) (step_taint inst s ss tn).t_mem ss.vs_memory u.vs_memory /\
-  (!a. a IN FRANGE H' ==> a IN FDOM A) /\
-  ss.vs_allocas = s.vs_allocas /\ u.vs_allocas = t.vs_allocas /\
-  ss.vs_alloca_next = s.vs_alloca_next /\ u.vs_alloca_next = t.vs_alloca_next /\
-  ss.vs_current_bb = s.vs_current_bb /\ u.vs_current_bb = t.vs_current_bb``;
-
-val focus_opt_ld_advance = ``\lo P C C' vs Sigma names
-                             stk PG G tn fn s A f fs N X p Ar g gn q ss j.
-  ^focus_opt_ld_stable lo P Sigma names fs f A A (f::fs) /\
-  g.lf_serial = f.lf_serial /\ g.lf_fn = f.lf_fn /\
-  g.lf_supply = f.lf_supply /\ g.lf_Q = f.lf_Q /\
-  (!a. a IN FDOM A ==> FLOOKUP Ar a = FLOOKUP A a) /\ ld_global lo Ar (g::fs) /\
-  gn = ld_image f /\ gn = FST (lower_dload_function_supply f.lf_supply fn) /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
-  q.vs_current_bb = s.vs_current_bb /\ q.vs_inst_idx = p + LENGTH X /\
-  ss.vs_current_bb = s.vs_current_bb /\ active_inst gn j q /\
-  g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx) /\ g.lf_tgt = q /\
-  ss.vs_gas_readings = q.vs_gas_readings /\
-  LENGTH ss.vs_gas_readings <= LENGTH s.vs_gas_readings /\
-  EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
-    LENGTH s.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) fs /\
-  (!ni. active_inst fn ni g.lf_src ==>
-    ld_sync lo P C vs stk PG G tn fn ni g.lf_src g.lf_tgt Ar (g::fs) N) ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j q``;
-
-val focus_opt_ld_advance_all = ``\lo P C C' vs Sigma names.
-  !stk PG G tn fn s A f fs N X p Ar g gn q ss j.
-    ^focus_opt_ld_advance lo P C C' vs Sigma names
-      stk PG G tn fn s A f fs N X p Ar g gn q ss j``;
-
-Theorem focus_opt_ld_head_row[local]:
-  ld_sync lo P C vs stk PG G tn fn next s1 q A1 (g::fs) N /\
-  ^focus_opt_ld_stable lo P Sigma names fs g A1 A1 (g::fs) /\
-  gn = ld_image g /\ ld_envelope g.lf_supply fn s1 s1.vs_inst_idx Y q.vs_inst_idx /\
-  0 < LENGTH Y /\ j = EL 0 Y /\ s1.vs_gas_readings = q.vs_gas_readings /\
-  EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
-    LENGTH s1.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) (g::fs) ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j q
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `active_inst gn (EL 0 Y) q` by
-    (drule ld_sync_active >> simp[HD] >> strip_tac >>
-     drule ld_sync_control >> strip_tac >>
-     drule_at (Pat `ld_envelope _ _ _ _ _ _`)
-       lowerDloadReturnInteriorTheory.ld_envelope_target_at >>
-     disch_then (qspecl_then [`q`,`0`] mp_tac) >> simp[ld_image_def]) >>
-  qexistsl [`stk`,`PG`,`G`,`tn`,`fn`,`next`,`s1`,`q`,`A1`,`g`,`fs`,`N`,
-    `Y`,`q.vs_inst_idx`,`0`] >>
-  simp[lowerDloadSafetyKernelTheory.ld_prefix_zero] >> metis_tac[]
-QED
-
-(* ALLOCA changes the allocation map only on a cache miss. *)
-Theorem focus_opt_ld_alloca_cached[local]:
-  ^focus_opt_ld_advance_all lo P C C' vs Sigma names /\
-  ^focus_opt_ld_stable lo P Sigma names fs f A A (f::fs) /\
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  o1_ctx_shape C /\ gn = ld_image f /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  inst.inst_opcode = ALLOCA /\ inst.inst_outputs = [out] /\
-  MEM out (fn_ir_vars fn) /\ out IN fn_pv P fn /\
-  FLOOKUP s.vs_allocas inst.inst_id = SOME (alloc_base,alloc_size) /\
-  ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] t.vs_inst_idx /\
-  step_inst fuel C' inst t = OK u /\
-  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
-    LENGTH s.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) fs ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j
-    (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  disch_then (map_every (assume_tac o BETA_RULE) o CONJUNCTS) >>
-  `ld_global lo A (f::fs)` by metis_tac[] >>
-  `t.vs_inst_idx = t.vs_inst_idx` by simp[] >>
-  drule_all lowerDloadSafetyAllocationTheory.ld_cached_alloca_endpoint >> strip_tac >>
-  drule ld_sync_active >> simp[HD] >> strip_tac >>
-  drule ld_sync_control >> strip_tac >>
-  `u.vs_current_bb = s.vs_current_bb` by
-    (qpat_assum `step_inst fuel C' inst t = OK u` mp_tac >>
-     disch_then (mp_tac o MATCH_MP (cj 1 (REWRITE_RULE[GSYM AND_IMP_INTRO]
-       venomInstPropsTheory.step_preserves_control_flow))) >> simp[is_terminator_def]) >>
-  `ss.vs_current_bb = s.vs_current_bb /\ ss.vs_gas_readings = s.vs_gas_readings` by
-    (qpat_assum `step_inst 0 C inst s = OK ss` mp_tac >>
-     simp[lowerDloadSafetyAllocationTheory.ld_alloca_step, exec_alloca_def, update_var_def] >>
-     rpt strip_tac >> qpat_assum `_ = ss` (SUBST1_TAC o SYM) >> simp[]) >>
-  `ss.vs_gas_readings = u.vs_gas_readings` by
-    (qpat_assum `ld_nonghost _ ss u` mp_tac >> simp[NoAsms, lowerDloadSafetyKernelTheory.ld_nonghost_def]) >>
-  `g.lf_serial = f.lf_serial /\ g.lf_fn = f.lf_fn /\ g.lf_supply = f.lf_supply /\
-   g.lf_Q = f.lf_Q /\ g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx) /\
-   g.lf_tgt = (u with vs_inst_idx := SUC t.vs_inst_idx)` by
-    (qpat_assum `g = _` SUBST1_TAC >> simp[NoAsms, ADD1]) >>
-  `gn = FST (lower_dload_function_supply f.lf_supply fn)` by simp[ld_image_def] >>
-  last_x_assum (qspecl_then
-    [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,`fn`,`s`,
-     `A`,`f`,`fs`,`N`,`[inst]`,`t.vs_inst_idx`,`A`,`g`,`gn`,
-     `u with vs_inst_idx := SUC t.vs_inst_idx`,`ss`,`j`] mp_tac) >>
-  (impl_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
-    simp[NoAsms, GSYM ADD1] >>
-    rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
-    qpat_assum `ss.vs_gas_readings = s.vs_gas_readings` (rewrite_tac o single) >> simp[NoAsms])) >>
-  simp[ld_image_def, CONJ_ASSOC]
-QED
-
-Theorem focus_opt_ld_alloca_fresh[local]:
-  ^focus_opt_ld_advance_all lo P C C' vs Sigma names /\
-  ^focus_opt_ld_stable lo P Sigma names fs f A A (f::fs) /\
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  o1_ctx_shape C /\ lo <= vs.vs_alloca_next /\ gn = ld_image f /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  inst.inst_opcode = ALLOCA /\ inst.inst_outputs = [out] /\
-  MEM out (fn_ir_vars fn) /\ out IN fn_pv P fn /\
-  FLOOKUP s.vs_allocas inst.inst_id = NONE /\ ir_supply_covers_fn f.lf_supply fn /\
-  ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] t.vs_inst_idx /\
-  step_inst fuel C' inst t = OK u /\
-  s.vs_gas_readings = t.vs_gas_readings /\
-  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
-    LENGTH s.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) fs ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j
-    (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  disch_then (map_every (assume_tac o BETA_RULE) o CONJUNCTS) >>
-  `ld_global lo A (f::fs)` by metis_tac[] >>
-  drule ld_sync_source >> strip_tac >>
-  drule ld_sync_active >> simp[HD] >> strip_tac >>
-  drule ld_sync_control >> strip_tac >>
-  drule_all lowerDloadSafetyAllocationTheory.ld_sync_original_site_fresh >> strip_tac >>
-  mp_tac (Q.INST [`s` |-> `s`, `t` |-> `t`, `fuel` |-> `fuel`,
-    `ts` |-> `u`] lowerDloadSafetyAllocationTheory.ld_fresh_alloca_dispatch) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qx_choose_then `sz` (qx_choose_then `ss` strip_assume_tac)) >>
-  `step_inst 0 C inst s = OK ss` by
-    (qpat_assum `step_inst fuel C inst s = OK ss` mp_tac >>
-     simp[lowerDloadSafetyAllocationTheory.ld_alloca_step]) >>
-  `ss.vs_current_bb = s.vs_current_bb /\ u.vs_current_bb = s.vs_current_bb /\
-   ss.vs_memory = s.vs_memory /\ u.vs_memory = t.vs_memory /\
-   ss.vs_gas_readings = s.vs_gas_readings /\ u.vs_gas_readings = t.vs_gas_readings` by
-    (qpat_assum `ss = update_var _ _ _` SUBST1_TAC >>
-     qpat_assum `u = update_var _ _ _` SUBST1_TAC >> simp[update_var_def]) >>
-  `gn = FST (lower_dload_function_supply f.lf_supply fn)` by simp[ld_image_def] >>
-  qabbrev_tac `sn = ss with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `q = u with vs_inst_idx := SUC t.vs_inst_idx` >>
-  `q.vs_current_bb = s.vs_current_bb /\ q.vs_inst_idx = t.vs_inst_idx + LENGTH [inst]` by
-    simp[Abbr `q`, ADD1] >>
-  `?i Y. active_inst fn i sn /\ ld_envelope f.lf_supply fn sn sn.vs_inst_idx Y q.vs_inst_idx` by
-    (`active_inst gn j q` by (simp[NoAsms, Abbr `q`] >> first_assum ACCEPT_TAC) >>
-     drule_at (Pat `ld_envelope _ _ _ _ _ _`)
-       lowerDloadSafetyLocationsTheory.ld_envelope_successor_head >>
-     disch_then (qspecl_then [`j`,`ss`,`q`,`gn`] mp_tac) >>
-     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-     qpat_assum `q.vs_inst_idx = _` SUBST1_TAC >>
-     simp[NoAsms, Abbr `sn`] >> metis_tac[NoAsms]) >>
-  `frame_reachable vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i sn` by
-    (simp[Abbr `sn`] >> irule frame_reachable_next >> simp[is_terminator_def] >> metis_tac[]) >>
-  qabbrev_tac `Ar = A |+ ((f.lf_serial,inst.inst_id),(s.vs_alloca_next,t.vs_alloca_next,w2n sz))` >>
-  qabbrev_tac `H' = f.lf_H |+ (out,(f.lf_serial,inst.inst_id))` >>
-  qabbrev_tac `tn' = step_taint inst s ss tn` >>
-  qabbrev_tac `g = f with <|lf_src := sn; lf_tgt := q; lf_H := H'; lf_tv := tn'.t_var|>` >>
-  drule ld_sync_memory >> strip_tac >>
-  drule ld_sync_ghosts >> simp[HD] >> strip_tac >>
-  `FRANGE f.lf_H SUBSET FDOM A` by
-    (simp[pred_setTheory.SUBSET_DEF] >> metis_tac[ld_global_selected, MEM]) >>
-  `step_prov PG (ld_erase A o_f f.lf_H) inst ss = ld_erase Ar o_f H' /\
-   ld_vars P Ar (f with <|lf_src := ss; lf_tgt := u; lf_H := H'; lf_tv := tn'.t_var|>) /\
-   ld_memory lo Ar tn' ss u /\ ld_nonghost tn' ss u /\ FRANGE H' SUBSET FDOM Ar` by
-    (`Ar = A |+ ((f.lf_serial,inst.inst_id),(s.vs_alloca_next,t.vs_alloca_next,w2n sz))` by
-       simp[Abbr `Ar`] >>
-     qpat_assum `f.lf_src = s` (SUBST_ALL_TAC o SYM) >>
-     qpat_assum `f.lf_tgt = t` (SUBST_ALL_TAC o SYM) >>
-     qpat_assum `f.lf_fn = fn` (SUBST_ALL_TAC o SYM) >>
-     drule_all lowerDloadSafetyAllocationTheory.ld_fresh_alloca_effect >>
-     disch_then (qspecl_then [`fuel`,`PG`,`C'`,`C`] strip_assume_tac) >>
-     qpat_assum `Abbrev (H' = _)` (SUBST1_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
-     qpat_assum `Abbrev (tn' = _)` (SUBST1_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `ld_vars P Ar g /\ ld_memory lo Ar tn' sn q /\ ld_nonghost tn' sn q` by
-    (conj_tac
-     >- (qpat_assum `ld_vars P Ar _` mp_tac >>
-         simp[NoAsms, Abbr `g`, Abbr `sn`, Abbr `q`, ld_vars_def]) >>
-     conj_tac
-     >- (qpat_assum `ld_memory lo Ar tn' ss u` mp_tac >>
-         simp[NoAsms, Abbr `sn`, Abbr `q`, lowerDloadSafetyKernelTheory.ld_memory_def] >>
-         strip_tac >> first_assum ACCEPT_TAC) >>
-     qpat_assum `ld_nonghost tn' ss u` mp_tac >>
-     simp[NoAsms, Abbr `sn`, Abbr `q`, lowerDloadSafetyKernelTheory.ld_nonghost_def] >>
-     strip_tac >> rpt conj_tac >> metis_tac[]) >>
-  `ld_ghost_ok (dyn_floor C vs) Ar H' (step_prov PG G inst ss)` by
-    (`~MEM inst.inst_opcode [PARAM; ADD; SUB; ASSIGN]` by simp[] >>
-     drule_all ld_ghost_ok_step_fixed >> simp[]) >>
-  `ld_dyn_agree (dyn_floor C vs) tn'.t_mem sn.vs_memory q.vs_memory` by
-    (simp[Abbr `sn`, Abbr `q`, Abbr `tn'`] >>
-     `source_memory_write_ranges inst s = []` by simp[codegenRelTheory.source_memory_write_ranges_def] >>
-     drule ld_sync_dyn_agree >> strip_tac >> drule_all ld_dyn_agree_unwritten >> simp[]) >>
-  `lo <= s.vs_alloca_next /\ lo <= t.vs_alloca_next` by
-    (`raw_reachable vs C fn inst s` by metis_tac[lowerDloadReachabilityTheory.ld_frame_reachable_raw] >>
-     drule lowerDloadFrontierTheory.ld_raw_reachable_frontier >> strip_tac >>
-     drule ld_sync_frontier >> decide_tac) >>
-  `Ar = A |+ ((f.lf_serial,inst.inst_id),(s.vs_alloca_next,t.vs_alloca_next,w2n sz)) /\
-   sn = ss with vs_inst_idx := SUC s.vs_inst_idx /\ q = u with vs_inst_idx := SUC t.vs_inst_idx /\
-   g = f with <|lf_src := sn; lf_tgt := q; lf_H := H'; lf_tv := tn'.t_var|>` by
-    simp[Abbr `Ar`, Abbr `sn`, Abbr `q`, Abbr `g`] >>
-  `ld_sync lo P C vs stk PG (step_prov PG G inst ss) tn' fn i sn q Ar (g::fs) N /\
-   ld_global lo Ar (g::fs)` by
-    (drule_all (SRULE [PULL_EXISTS] lowerDloadSafetyAllocationTheory.ld_sync_fresh_alloca_update) >>
-     qpat_assum `g = _` SUBST1_TAC >> qpat_assum `sn = _` SUBST1_TAC >>
-     qpat_assum `q = _` SUBST1_TAC >> qpat_assum `Ar = _` SUBST1_TAC >>
-     disch_then ACCEPT_TAC) >>
-  `g.lf_serial = f.lf_serial /\ g.lf_fn = f.lf_fn /\ g.lf_supply = f.lf_supply /\
-   g.lf_Q = f.lf_Q /\ g.lf_src = sn /\ g.lf_tgt = q` by
-    (qpat_assum `g = _` SUBST1_TAC >> simp[NoAsms]) >>
-  `!ni. active_inst fn ni g.lf_src ==>
-    ld_sync lo P C vs stk PG (step_prov PG G inst ss) tn' fn ni g.lf_src g.lf_tgt Ar (g::fs) N` by
-    (qpat_assum `g.lf_src = sn` SUBST1_TAC >> qpat_assum `g.lf_tgt = q` SUBST1_TAC >>
-     rpt strip_tac >>
-     `ni = i` by metis_tac[REWRITE_RULE[fn_labels_def] fmpStageBlockSimCodeTheory.active_inst_unique] >>
-     qpat_assum `ni = i` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  `!a. a IN FDOM A ==> FLOOKUP Ar a = FLOOKUP A a` by
-    (qpat_assum `Ar = _` SUBST1_TAC >> simp[NoAsms, FLOOKUP_UPDATE] >> metis_tac[]) >>
-  `ss.vs_gas_readings = q.vs_gas_readings` by
-    (qpat_assum `q = _` SUBST1_TAC >> simp[NoAsms] >> metis_tac[]) >>
-  `LENGTH ss.vs_gas_readings <= LENGTH s.vs_gas_readings` by
-    (qpat_assum `ss.vs_gas_readings = s.vs_gas_readings` (rewrite_tac o single) >> simp[NoAsms]) >>
-  `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
-  qpat_assum `q = _` (SUBST1_TAC o SYM) >>
-  qpat_x_assum `!stk PG G tn fn s A f fs N X p Ar g gn q ss j. _`
-    (qspecl_then [`stk`,`PG`,`step_prov PG G inst ss`,`tn'`,`fn`,`s`,`A`,`f`,
-      `fs`,`N`,`[inst]`,`t.vs_inst_idx`,`Ar`,`g`,`gn`,`q`,`ss`,`j`] mp_tac) >>
-  (impl_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
-    simp[NoAsms, GSYM ADD1] >>
-    rpt (first_assum ACCEPT_TAC ORELSE conj_tac))) >>
-  `q.vs_gas_readings = t.vs_gas_readings` by metis_tac[] >>
-  qpat_assum `gn = ld_image f` (fn image =>
-    qpat_assum `q.vs_gas_readings = t.vs_gas_readings` (fn gas =>
-      simp[NoAsms, image, gas, CONJ_ASSOC]))
-QED
-
-Theorem focus_opt_ld_alloca_next[local]:
-  ^focus_opt_ld_advance_all lo P C C' vs Sigma names /\
-  o1_ctx_shape C /\ lo <= vs.vs_alloca_next /\
-  ^focus_opt_ld_row lo P C C' vs Sigma names gn inst t
-    stk PG G tn fn inst s t A f fs N [inst] t.vs_inst_idx 0 /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  inst_wf inst /\ ir_supply_covers_fn f.lf_supply fn /\
-  inst.inst_opcode = ALLOCA /\ step_inst fuel C' inst t = OK u /\
-  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j
-    (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
-  qpat_assum `EVERY _ (f::fs)` (strip_assume_tac o REWRITE_RULE[EVERY_DEF]) >>
-  drule ld_sync_source >> strip_tac >>
-  `?out. inst.inst_outputs = [out]` by
-    fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  drule active_inst_mem_fn_insts >> strip_tac >>
-  `MEM out (fn_ir_vars fn)` by
-    (irule lowerDloadSafetyUpdatesTheory.ld_inst_output_ir >> qexists `inst` >> simp[]) >>
-  `out IN fn_pv P fn` by
-    (mp_tac (Q.INST [`fn` |-> `fn`] o1LowerDloadClosureTheory.ptr_roots_subset_fn_pv) >>
-     simp[pred_setTheory.SUBSET_DEF, ptr_roots_def, pointerConfinedDefsTheory.alloca_roots_def] >>
-     disch_then irule >> disj1_tac >> disj1_tac >> qexists `inst` >> simp[inst_output_def]) >>
-  Cases_on `FLOOKUP s.vs_allocas inst.inst_id` >-
-    (drule_all (BETA_RULE focus_opt_ld_alloca_fresh) >> simp[CONJ_ASSOC]) >>
-  rename1 `FLOOKUP s.vs_allocas inst.inst_id = SOME allocation` >>
-  PairCases_on `allocation` >> drule_all (BETA_RULE focus_opt_ld_alloca_cached) >> simp[CONJ_ASSOC]
-QED
-
-Theorem focus_opt_ld_advance_row[local]:
-  ^focus_opt_ld_advance lo P C C' vs Sigma names
-    stk PG G tn fn s A f fs N X p Ar g gn q ss j
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `^focus_opt_ld_stable lo P Sigma names fs g Ar Ar (g::fs)` by
-    (drule_all (BETA_RULE lowerDloadReturnStableTheory.ld_stable_head_extend) >>
-     simp[] >> strip_tac >> metis_tac[]) >>
-  drule_all lowerDloadSafetyLocationsTheory.ld_envelope_successor_head >>
   strip_tac >>
-  `active_inst fn next g.lf_src` by simp[] >>
-  `ld_sync lo P C vs stk PG G tn fn next g.lf_src q Ar (g::fs) N` by
-    (qpat_assum `!ni. active_inst fn ni g.lf_src ==> _`
-       (qspec_then `next` mp_tac) >> gvs[]) >>
-  `EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
-    LENGTH g.lf_src.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) (g::fs)` by
-    (simp[] >> fs[EVERY_MEM] >> metis_tac[LESS_EQ_TRANS]) >>
-  `ld_envelope g.lf_supply fn g.lf_src g.lf_src.vs_inst_idx Y q.vs_inst_idx` by gvs[] >>
-  irule (BETA_RULE focus_opt_ld_head_row) >>
-  goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `ld_envelope _ _ _ _ _ _`)) >>
-  gvs[ld_image_def] >> metis_tac[]
+  drule_then strip_assume_tac ld_sync_source >>
+  `gas_cut n V s` by fs[gas_cut_def] >>
+  `(si.inst_opcode = DLOAD \/ si.inst_opcode = DLOADBYTES) ==> taint_ok fn tn si s` by
+    (strip_tac >> fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM si.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT` by
+       gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >>
+     drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
+  `MEM fn C.ctx_functions` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+  `inst_dload_in_section si s /\ s.vs_data_section = V.vs_data_section` by
+    (drule_all ld_sync_source_mem_inv >> simp[] >> metis_tac[]) >>
+  irule focus_lower_dload_codecopy_point >> simp[] >> metis_tac[]
 QED
-
-(* The ordinary effect keeps the allocation map and takes only the given
-   step. An active target successor supplies the next source location. *)
-Theorem focus_opt_ld_effect_row[local]:
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  ^focus_opt_ld_stable lo P Sigma names fs f A A (f::fs) /\
-  o1_ctx_shape C /\ ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-  gn = ld_image f /\ gn = FST (lower_dload_function_supply f.lf_supply fn) /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] t.vs_inst_idx /\
-  step_inst fuel C' inst t = OK u /\
-  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  ^focus_opt_ld_effect lo P C vs A f tn PG G inst s t u fuel ss H' /\
-  ss.vs_prev_bb = s.vs_prev_bb /\ u.vs_prev_bb = t.vs_prev_bb /\
-  s.vs_gas_readings = t.vs_gas_readings /\
-  EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
-    LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) fs ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j
-    (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `q = u with vs_inst_idx := SUC t.vs_inst_idx` >>
-  qabbrev_tac `s1 = ss with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `g = f with <|lf_src := s1; lf_tgt := q; lf_H := H';
-    lf_tv := (step_taint inst s ss tn).t_var|>` >>
-  drule ld_sync_active >> simp[HD] >> strip_tac >>
-  drule ld_sync_control >> strip_tac >>
-  `q.vs_current_bb = s.vs_current_bb /\
-   q.vs_inst_idx = t.vs_inst_idx + LENGTH [inst]` by simp[Abbr `q`, ADD1] >>
-  `?next Y. active_inst fn next s1 /\
-    ld_envelope f.lf_supply fn s1 (SUC s.vs_inst_idx) Y (SUC t.vs_inst_idx)` by
-    (drule_at (Pat `ld_envelope _ _ _ _ _ _`)
-       lowerDloadSafetyLocationsTheory.ld_envelope_successor_head >>
-     disch_then (qspecl_then [`j`,`ss`,`q`,`gn`] mp_tac) >>
-     simp[Abbr `s1`, ADD1, Excl "EL"] >> metis_tac[]) >>
-  `ld_vars P A g` by
-    (qabbrev_tac `g0 = f with <|lf_src := ss; lf_tgt := u; lf_H := H';
-        lf_tv := (step_taint inst s ss tn).t_var|>` >>
-     `g = g0 with <|lf_src := g0.lf_src with vs_inst_idx := SUC s.vs_inst_idx;
-                    lf_tgt := g0.lf_tgt with vs_inst_idx := SUC t.vs_inst_idx|>` by
-       simp[Abbr `g`, Abbr `g0`, Abbr `s1`, Abbr `q`] >>
-     simp[lowerDloadSafetyAdvanceTheory.ld_vars_inst_indices]) >>
-  `ld_sync lo P C vs stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
-     fn next s1 q A (g::fs) N /\ ld_global lo A (g::fs)` by
-    (drule lowerDloadSafetyAdvanceTheory.ld_sync_ordinary_advance >>
-     metis_tac[markerTheory.Abbrev_def]) >>
-  `ss.vs_gas_readings = q.vs_gas_readings` by fs[lowerDloadSafetyKernelTheory.ld_nonghost_def, Abbr `q`] >>
-  `LENGTH ss.vs_gas_readings <= LENGTH s.vs_gas_readings` by
-    (qspecl_then [`fuel`,`C`,`inst`,`s`] mp_tac
-       (CONJUNCT1 gasCountTheory.gas_count_suffix) >>
-     simp[gasCountTheory.gas_count_suffix_def, LENGTH_DROP]) >>
-  `!ni. active_inst fn ni g.lf_src ==>
-    ld_sync lo P C vs stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
-      fn ni g.lf_src g.lf_tgt A (g::fs) N` by
-    (simp[Abbr `g`] >> rpt strip_tac >>
-     `ni = next` by metis_tac[REWRITE_RULE[venomInstTheory.fn_labels_def]
-       fmpStageBlockSimCodeTheory.active_inst_unique] >> simp[]) >>
-  `^focus_opt_ld_R lo P C C' vs Sigma names gn j q` by
-    (BETA_TAC >> irule (BETA_RULE focus_opt_ld_advance_row) >>
-     (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexistsl [`A`,`A`,`step_prov PG G inst ss`,`N`,`PG`,`[inst]`,
-               `f`,`fn`,`fs`,`g`,`t.vs_inst_idx`,`s`,`ss`,`stk`,`step_taint inst s ss tn`] >>
-     simp[Abbr `g`, Abbr `s1`] >> metis_tac[]) >>
-  pop_assum (mp_tac o BETA_RULE) >> simp[CONJ_ASSOC]
-QED
-
-(* These suppliers advance the actual next fetch, including a GAS read
-   whose remaining oracle may be shorter than the current row's. *)
-Theorem focus_opt_ld_simple_next[local]:
-  ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
-    stk PG G tn fn inst s t0 A f fs N [inst] p h /\
-  ALL_DISTINCT (fn_labels gn) /\
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  (MEM inst.inst_opcode
-     [CALLER;ADDRESS;CALLVALUE;GAS;ORIGIN;GASPRICE;CHAINID;COINBASE;
-      TIMESTAMP;NUMBER;PREVRANDAO;GASLIMIT;BASEFEE;BLOBBASEFEE;
-      CALLDATASIZE;RETURNDATASIZE;CODESIZE] \/
-   (MEM inst.inst_opcode
-      [MUL;Div;Mod;SDIV;SMOD;Exp;ADDMOD;MULMOD;SLT;SGT;ISZERO;AND;OR;XOR;
-       NOT;SIGNEXTEND;BYTE;OFFSET;ADD;SUB;SHL;SHR;SAR] \/
-    MEM inst.inst_opcode [ASSIGN;RETPC_PARAM;PARAM]) \/
-   MEM inst.inst_opcode [LOG;SSTORE;TSTORE]) /\
-  step_inst fuel C' ti t = OK u /\
-  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  gas_cut n vs (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j
-    (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `h = 0` by fs[] >> qpat_x_assum `h = 0` SUBST_ALL_TAC >>
-  qpat_x_assum `ld_prefix _ _ _ _ 0 _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [lowerDloadSafetyKernelTheory.ld_prefix_zero]) >>
-  `ti = inst` by fs[] >>
-  qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
-  qpat_x_assum `t = t0` (SUBST_ALL_TAC o SYM) >>
-  `?bb. lookup_block t.vs_current_bb (ld_image f).fn_blocks = SOME bb /\
-        get_instruction bb t.vs_inst_idx = SOME inst` by
-    (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> metis_tac[]) >>
-  `active_inst (ld_image f) j (u with vs_inst_idx := SUC t.vs_inst_idx)` by metis_tac[] >>
-  qpat_x_assum `_ \/ _ \/ _` mp_tac >>
-  disch_then (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN assume_tac)) >>
-  MAP_FIRST
-    (drule_all o BETA_RULE o REWRITE_RULE [LET_THM] o
-      CONV_RULE (TOP_DEPTH_CONV
-        (HO_REWR_CONV UNWIND_THM2 ORELSEC Unwind.UNWIND_FORALL_CONV)))
-    [gasFocusLowerDloadEnvironmentPointTheory.ld_focus_environment_point_next,
-     gasFocusLowerDloadArithmeticBindingPointTheory.ld_focus_arithmetic_binding_point_next,
-     gasFocusLowerDloadLogStorePointTheory.ld_focus_log_store_point_next] >>
-  disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
-  `gn = ld_image g` by (qpat_assum `g = _` (rewrite_tac o single) >> simp[ld_image_def]) >>
-  irule (BETA_RULE focus_opt_ld_head_row) >>
-  goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `ld_envelope _ _ _ _ _ _`)) >>
-  simp[] >> metis_tac[]
-QED
-
-(* The raw callee constructor pushes a synchronized caller frame.  In
-   particular, no successful continuation of the callee is required. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every strip_assume_tac o CONJUNCTS) >>
-  rename1 `ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N` >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
-  drule ld_sync_source >> strip_tac >>
-  `inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES` by
-    (conj_tac >> strip_tac >>
-     `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
-       simp[is_terminator_def] >>
-     drule_all lowerDloadEnvelopeControlTheory.ld_envelope_nonterminal >>
-     rewrite_tac[EVERY_EL] >> disch_then (qspec_then `h` mp_tac) >> gvs[]) >>
-  drule_all lowerDloadSafetyLocationsTheory.ld_envelope_ordinary >> strip_tac >>
-  `h = 0` by fs[] >>
-  `t0 = t /\ ti = inst` by fs[lowerDloadSafetyKernelTheory.ld_prefix_zero] >>
-  map_every (fn q => qpat_x_assum q SUBST_ALL_TAC)
-    [`X = [inst]`, `h = 0`, `ti = inst`, `t0 = t`] >>
-  `taint_ok fn tn inst s` by
-    (`gas_cut n vs s` by fs[gas_cut_def] >>
-     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
-  drule_all (BETA_RULE gasFocusLowerDloadCallEntryTheory.ld_focus_invoke_active_entry) >>
-  disch_then (qx_choosel_then [`calleeS`,`argsS`,`csS`,`saved`,`fc`,`PG1`,`tn1`,`ic`,`Y`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qpat_x_assum `tp = cs` SUBST_ALL_TAC >>
-  `callee = ld_image fc` by simp[ld_image_def] >>
-  `0 < LENGTH Y` by metis_tac[lowerDloadSafetyKernelTheory.ld_prefix_bound] >>
-  irule (BETA_RULE focus_opt_ld_head_row) >>
-  goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `ld_envelope _ _ _ _ _ _`)) >>
-  simp[] >> gen_tac >> disch_tac >>
-  qpat_assum `!g. MEM g (f::fs) ==> _` (qspec_then `g` mp_tac) >>
-  simp[MEM]
-QED
-*)
-Theorem focus_opt_ld_callee_row[local]:
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t /\
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\ gas_cut n vs t /\
-  callee_first names C.ctx_functions /\
-  (!g. MEM g C.ctx_functions ==>
-    lookup_function g.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))) /\
-  ti.inst_opcode = INVOKE /\ decode_invoke ti = SOME (nm,ops) /\
-  lookup_function nm C'.ctx_functions = SOME callee /\
-  eval_operands ops t = SOME args /\ setup_callee callee args t = SOME cs /\
-  enters_block callee cs tp /\ active_inst callee j tp ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names callee j tp
-Proof
-  cheat
-QED
-
-(* External opcodes use just the successful step reaching the next cut. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `h = 0` by fs[] >> qpat_x_assum `h = 0` SUBST_ALL_TAC >>
-  qpat_x_assum `ld_prefix _ _ _ _ 0 _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [lowerDloadSafetyKernelTheory.ld_prefix_zero]) >>
-  `ti = inst` by fs[] >> qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
-  qpat_x_assum `t = t0` (SUBST_ALL_TAC o SYM) >>
-  `gas_cut n vs u` by fs[gas_cut_def] >>
-  `gas_cut n vs t` by metis_tac[gasFocusLowerDloadCutGuardsTheory.ld_step_ok_cut_back] >>
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  drule ld_sync_source >> strip_tac >>
-  drule_all ld_sync_fn_shape >> strip_tac >>
-  drule o1_fn_shape_components >> strip_tac >>
-  `access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ lo <= vs.vs_alloca_next /\
-   mem_inv dload_headroom_ok C vs` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
-  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> RETURNDATACOPY /\
-   inst.inst_opcode <> REVERT` by fs[MEM] >>
-  `~in_revert_forward fn s` by
-    (`ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
-     drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
-     gvs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
-     metis_tac[]) >>
-  suspend "bounds"
-QED
-*)
-Theorem focus_opt_ld_external_effect[local]:
-  ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
-    stk PG G tn fn inst s t0 A f fs N [inst] p h /\
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  step_inst fuel C' ti t = OK u /\
-  gas_cut n vs (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ?ss H'. ^focus_opt_ld_effect lo P C vs A f tn PG G inst s t u fuel ss H'
-Proof
-  cheat
-QED
-
-(* Parent proof temporarily admitted for W1 repin break count
-Resume focus_opt_ld_external_effect[bounds]:
-  drule_all ld_frame_raw_reachable >> strip_tac >>
-  drule lowerDloadFrontierTheory.ld_raw_reachable_frontier >> strip_tac >>
-  drule ctxLookupAgreeTheory.raw_reachable_initial_fmp >> strip_tac >>
-  drule ld_sync_frontier >> strip_tac >>
-  `dload_headroom_ok C fn inst s` by metis_tac[ld_sync_source_mem_inv] >>
-  `lo <= dyn_floor C vs /\ t.vs_alloca_next <= dyn_floor C vs /\
-   t.vs_alloca_next < dimword(:256)` by
-    (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
-  `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
-    metis_tac[lowerDloadOracleCallAssemblyTheory.ld_sync_slots,
-              lowerDloadOracleCallAssemblyTheory.ld_sync_maps] >>
-  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> lo <= b /\ lo <= c` by
-    metis_tac[lowerDloadSafetyAllocBoundsTheory.ld_alloc_bounds] >>
-  `!a k b c z b' c' sz. FLOOKUP A a = SOME (b,c,z) /\
-    FLOOKUP A k = SOME (b',c',sz) /\ a <> k /\ 0 < z /\ 0 < sz ==>
-    (b+z <= b' \/ b'+sz <= b) /\ (c+z <= c' \/ c'+sz <= c)` by
-    metis_tac[lowerDloadSafetyAllocBoundsTheory.ld_alloc_separate] >>
-  drule ld_sync_active >> simp[Excl "MEM"] >> strip_tac >>
-  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
-      b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs /\ c+sz < dimword(:256)` by
-    (rpt strip_tac >> drule_all lowerDloadSafetyAllocBoundsTheory.ld_alloc_frontiers >>
-     simp[] >> decide_tac) >>
-  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs` by metis_tac[] >>
-  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
-  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `fn_ptr_ok P fn` by metis_tac[lowerDloadOracleCallAssemblyTheory.ld_sync_ptr_ok] >>
-  `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
-  drule ld_sync_memory >> strip_tac >>
-  drule ld_sync_ghosts >> simp[Excl "MEM"] >> strip_tac >>
-  drule ld_sync_dyn_agree >> strip_tac >>
-  suspend "effect"
-QED
-*)
-
-(* Parent proof temporarily admitted for W1 repin break count
-Resume focus_opt_ld_external_effect[effect]:
-  `tn.t_var = f.lf_tv` by simp[] >>
-  `step_inst_base inst t = OK u` by fs[step_inst_non_invoke] >>
-  qpat_assum `f.lf_fn = fn` (SUBST_ALL_TAC o SYM) >>
-  qpat_assum `f.lf_src = s` (SUBST_ALL_TAC o SYM) >>
-  qpat_assum `f.lf_tgt = t` (SUBST_ALL_TAC o SYM) >>
-  `?ss. step_inst_base inst f.lf_src = OK ss /\
-    ld_vars P A (f with <|lf_src := ss; lf_tgt := u;
-      lf_H := set_prov f.lf_H inst.inst_outputs NONE;
-      lf_tv := (step_taint inst f.lf_src ss tn).t_var|>) /\
-    ld_memory lo A (step_taint inst f.lf_src ss tn) ss u /\
-    ld_nonghost (step_taint inst f.lf_src ss tn) ss u /\
-    step_prov (MAP (OPTION_MAP (ld_erase A)) f.lf_Q) (ld_erase A o_f f.lf_H) inst ss =
-      ld_erase A o_f set_prov f.lf_H inst.inst_outputs NONE /\
-    ld_dyn_agree (dyn_floor C vs) (step_taint inst f.lf_src ss tn).t_mem
-      ss.vs_memory u.vs_memory /\
-    ss.vs_allocas = f.lf_src.vs_allocas /\ u.vs_allocas = f.lf_tgt.vs_allocas /\
-    ss.vs_alloca_next = f.lf_src.vs_alloca_next /\ u.vs_alloca_next = f.lf_tgt.vs_alloca_next /\
-    ss.vs_current_bb = f.lf_src.vs_current_bb /\ u.vs_current_bb = f.lf_tgt.vs_current_bb` by
-    (Cases_on `MEM inst.inst_opcode [CALL;STATICCALL]`
-     >- (`inst_wf inst` by
-           (fs[fn_inst_wf_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-            metis_tac[]) >>
-         (Q.SUBGOAL_THEN
-           `?g a v ao az ro rz st.
-             (inst.inst_opcode = CALL /\ inst.inst_operands = [g;a;v;ao;az;ro;rz] /\
-               st = f.lf_tgt.vs_call_ctx.cc_static) \/
-             (inst.inst_opcode = STATICCALL /\ inst.inst_operands = [g;a;ao;az;ro;rz] /\ st = T)`
-           (REPEAT_TCL CHOOSE_THEN assume_tac)
-          >- (qpat_x_assum `inst_wf inst` mp_tac >>
-              qpat_assum `MEM inst.inst_opcode [CALL;STATICCALL]` mp_tac >>
-              pure_rewrite_tac[MEM] >> strip_tac >>
-              qpat_assum `inst.inst_opcode = _` (fn opcode =>
-                simp[NoAsms, opcode, inst_wf_def, LENGTH_EQ_NUM_compute]) >> metis_tac[])) >>
-         drule_all lowerDloadOracleCallAssemblyTheory.ld_oracle_call_step >> strip_tac >>
-         qexists `ss` >> simp[lowerDloadOracleCallAssemblyTheory.ld_oracle_call_provenance]) >>
-     Cases_on `inst.inst_opcode = DELEGATECALL`
-     >- (drule_all lowerDloadSafetyDelegateTheory.ld_delegate_step >> strip_tac >>
-         qexists `ss` >> simp[step_prov_def, out_prov_def,
-                              lowerDloadSafetyUpdatesTheory.ld_erase_set_prov]) >>
-     `MEM inst.inst_opcode [CREATE;CREATE2]` by fs[MEM] >>
-     drule_all lowerDloadSafetyCreateTheory.ld_create_step >>
-     disch_then (qspec_then `MAP (OPTION_MAP (ld_erase A)) f.lf_Q` strip_assume_tac) >>
-     qexists `ss` >> simp[]) >>
-  qexistsl [`ss`,`set_prov f.lf_H inst.inst_outputs NONE`] >>
-  simp[step_inst_non_invoke] >>
-  conj_tac >- (irule ld_sync_ghost_step >> metis_tac[]) >>
-  rpt strip_tac >>
-  drule (SRULE [pred_setTheory.SUBSET_DEF]
-    (Q.INST [`q` |-> `NONE`] lowerDloadSafetyUpdatesTheory.ld_set_prov_range)) >>
-  simp[] >> strip_tac >>
-  qpat_assum `FDOM A = _` (once_rewrite_tac o single o GSYM) >>
-  irule ld_global_selected >>
-  goal_assum (drule_at (Pat `ld_global _ _ _`)) >>
-  qexists `f` >> simp[]
-QED
-*)
-
-(* Parent proof temporarily admitted for W1 repin break count
-Finalise focus_opt_ld_external_effect[local]
-*)
-
-(* The residual singleton cases use the current cut only. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `h = 0` by fs[] >> qpat_x_assum `h = 0` SUBST_ALL_TAC >>
-  qpat_x_assum `ld_prefix _ _ _ _ 0 _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [lowerDloadSafetyKernelTheory.ld_prefix_zero]) >>
-  `ti = inst` by fs[] >> qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
-  qpat_x_assum `t = t0` (SUBST_ALL_TAC o SYM) >>
-  qpat_x_assum `t.vs_inst_idx = p` (SUBST_ALL_TAC o SYM) >>
-  drule ld_sync_active >> simp[HD, Excl "MEM"] >> strip_tac >>
-  drule ld_sync_source >> strip_tac >>
-  drule_all ld_sync_fn_shape >> disch_then (strip_assume_tac o MATCH_MP o1_fn_shape_components) >>
-  drule ld_sync_memory >> strip_tac >>
-  drule ld_sync_ghosts >> simp[HD, Excl "MEM"] >> strip_tac >>
-  drule ld_sync_dyn_agree >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `inst_wf inst` by metis_tac[fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM] >>
-  `tn.t_var = f.lf_tv` by metis_tac[] >>
-  `fn_ptr_ok P fn /\ s.vs_labels = t.vs_labels` by metis_tac[ld_sync_ptr_ok, ld_sync_labels] >>
-  `gn = FST (lower_dload_function_supply f.lf_supply fn)` by fs[ld_image_def] >>
-  `ld_global lo A (f::fs)` by simp[] >>
-  `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by metis_tac[ld_global_selected, MEM] >>
-  `EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
-    LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) fs` by fs[EVERY_DEF] >>
-  `pre_fmp_opcode inst.inst_opcode` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
-  `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;SELFBALANCE;
-      EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD;NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` by
-    (qpat_assum `_ \/ _` mp_tac >> qpat_assum `pre_fmp_opcode _` mp_tac >>
-     simp[NoAsms, fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM] >> metis_tac[NoAsms]) >>
-  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
-    (qpat_assum `MEM inst.inst_opcode (BLOCKHASH::_)` mp_tac >>
-     pure_rewrite_tac[MEM] >> strip_tac >> simp[is_terminator_def]) >>
-  `step_inst_base inst t = OK u` by fs[step_inst_non_invoke] >>
-  `gas_cut n vs s` by
-    (irule gas_cut_readings_mono >>
-     qexists_tac `u with vs_inst_idx := SUC t.vs_inst_idx` >> simp[] >>
-     qspecl_then [`fuel`,`C'`,`inst`,`t`] mp_tac (CONJUNCT1 gas_count_suffix) >>
-     simp[gas_count_suffix_def, LENGTH_DROP]) >>
-  `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    (qpat_assum `o1_safe_upto _ _ _ _ _` (strip_assume_tac o
-       REWRITE_RULE[o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
-     drule_all ptr_discipline_upto_at >> simp[] >> fs[ptr_discipline_upto_def]) >>
-  Cases_on `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE]`
-  >- suspend "identity" >>
-  `mem_inv dload_headroom_ok C vs` by fs[o1_safe_upto_def] >>
-  `dload_headroom_ok C fn inst s` by metis_tac[ld_sync_source_mem_inv] >>
-  `t.vs_alloca_next < dimword (:256)` by metis_tac[ld_sync_target_headroom] >>
-  drule ld_sync_slots >> strip_tac >> drule ld_sync_maps >> strip_tac >>
-  `!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==>
-     b+sz <= s.vs_alloca_next /\ c+sz <= t.vs_alloca_next` by
-    (rpt gen_tac >> strip_tac >> drule_all ld_alloc_frontiers >> simp[HD]) >>
-  `!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==> c+sz < dimword (:256)` by
-    (rpt gen_tac >> strip_tac >> res_tac >> decide_tac) >>
-  Cases_on `inst.inst_opcode = ISTORE`
-  >- suspend "istore" >>
-  suspend "read"
-QED
-*)
-Theorem focus_opt_ld_data_next[local]:
-  ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
-    stk PG G tn fn inst s t0 A f fs N [inst] p h /\
-  o1_ctx_shape C /\ pre_fmp_syntax_ok fn /\ o1_safe_upto D lo n C vs /\
-  ~in_revert_forward fn s /\
-  (MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
-                         SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD] \/
-   MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP]) /\
-  step_inst fuel C' ti t = OK u /\
-  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  gas_cut n vs (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j
-    (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  cheat
-QED
-
-local
-  val finish_data_row =
-    irule (CONV_RULE (RAND_CONV (SCONV [])) (BETA_RULE focus_opt_ld_effect_row)) >>
-    qpat_assum `gn = ld_image f` (fn image =>
-      qpat_assum `active_inst gn j _` (assume_tac o REWRITE_RULE [image])) >>
-    rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-    goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-    goal_assum (drule_at (Pat `ld_vars _ _ (_ with <|lf_src := _;lf_tgt := _;lf_H := _;lf_tv := _|>)`)) >>
-    qexists_tac `fuel` >>
-    rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[NoAsms]) >> gvs[]
-in
-  val focus_opt_ld_finish_data_row = finish_data_row
-end
-
-(* Parent proof temporarily admitted for W1 repin break count
-Resume focus_opt_ld_data_next[identity]:
-  `inst.inst_outputs = []` by
-    (qpat_assum `MEM inst.inst_opcode (NOP::_)` (strip_assume_tac o REWRITE_RULE[MEM]) >> fs[inst_wf_def]) >>
-  `eval_operands inst.inst_operands s = eval_operands inst.inst_operands t` by
-    (`!v. MEM (Var v) inst.inst_operands ==>
-        MEM v (fn_ir_vars f.lf_fn) /\ v NOTIN fn_pv P f.lf_fn` by
-       (qpat_assum `f.lf_fn = fn` SUBST1_TAC >> gen_tac >> strip_tac >> conj_tac
-        >- metis_tac[ld_inst_input_ir] >>
-        irule ld_ptr_use_scalar >> simp[Excl "MEM"] >> qexists_tac `inst` >>
-        qpat_assum `MEM inst.inst_opcode (NOP::_)` (strip_assume_tac o REWRITE_RULE[MEM]) >>
-        simp[mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def]) >>
-     `~MEM inst.inst_opcode
-       [ASSIGN;PHI;RET;RETFMP;DRET;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
-       (qpat_assum `MEM inst.inst_opcode (NOP::_)` (strip_assume_tac o REWRITE_RULE[MEM]) >> simp[]) >>
-     map_every (fn pat => qpat_assum pat (SUBST_ALL_TAC o SYM))
-       [`f.lf_fn = fn`,`f.lf_src = s`,`f.lf_tgt = t`] >>
-     metis_tac[ld_vars_numeric_operands_equal]) >>
-  `u = t /\ step_inst_base inst s = OK s` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`eval_operands inst.inst_operands s = _`,`MEM inst.inst_opcode (NOP::_)`,
-        `step_inst_base inst t = OK u`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     disch_tac >> disch_then (strip_assume_tac o REWRITE_RULE[MEM]) >> disch_tac >>
-     qpat_assum `step_inst_base inst t = OK u` mp_tac >>
-     pure_once_rewrite_tac[step_inst_base_def] >> asm_rewrite_tac[opcode_case_def] >>
-     simp[Once step_inst_base_def] >>
-     Cases_on `inst.inst_operands` >> simp[] >>
-     rename1 `h::rest` >> Cases_on `rest` >> simp[] >>
-     gvs[eval_operands_def, AllCaseEqs()] >> simp[Once step_inst_base_def] >> gvs[AllCaseEqs()]) >>
-  `step_taint inst s s tn = tn /\ step_prov PG G inst s = G` by
-    (qpat_assum `inst.inst_outputs = []` mp_tac >>
-     qpat_assum `MEM inst.inst_opcode (NOP::_)` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     disch_then (strip_assume_tac o REWRITE_RULE[MEM]) >> disch_tac >>
-     simp[step_prov_def, set_prov_def, step_taint_def, mem_taint_def,
-          written_taint_def, new_site_bytes_def, step_writes_def,
-          codegenRelTheory.source_memory_write_ranges_def, range_bytes_def, set_var_taint_def,
-          store_taint_def, adopt_reset_def, imm_taint_def,
-          taint_component_equality, FLOOKUP_DEF, DRESTRICT_UNIV, SF CONJ_ss] >>
-     Cases_on `inst.inst_operands` >> simp[] >>
-     Cases_on `t` >> simp[] >> Cases_on `t'` >> simp[] >>
-     Cases_on `t` >> simp[] >> pred_setLib.SET_TAC[]) >>
-  `step_inst fuel C inst s = OK s` by simp[step_inst_non_invoke] >>
-  `f with <|lf_src := s; lf_tgt := u; lf_H := f.lf_H; lf_tv := tn.t_var|> = f` by
-    (qpat_assum `u = t` SUBST1_TAC >>
-     map_every (fn pat => qpat_assum pat (SUBST1_TAC o SYM))
-       [`f.lf_src = s`,`f.lf_tgt = t`,`f.lf_tv = tn.t_var`] >>
-     simp[NoAsms, Once ld_frame_component_equality]) >>
-  `ld_vars P A (f with <|lf_src := s; lf_tgt := u; lf_H := f.lf_H;
-       lf_tv := (step_taint inst s s tn).t_var|>)` by
-    (map_every (fn pat => qpat_assum pat SUBST1_TAC)
-       [`step_taint inst s s tn = tn`,`f with <|lf_src := s; lf_tgt := u; lf_H := f.lf_H; lf_tv := tn.t_var|> = f`] >>
-     first_assum ACCEPT_TAC) >>
-  `ld_memory lo A (step_taint inst s s tn) s u /\
-   ld_nonghost (step_taint inst s s tn) s u /\
-   ld_ghost_ok (dyn_floor C vs) A f.lf_H (step_prov PG G inst s) /\
-   ld_dyn_agree (dyn_floor C vs) (step_taint inst s s tn).t_mem s.vs_memory u.vs_memory /\
-   u.vs_allocas = t.vs_allocas /\ u.vs_alloca_next = t.vs_alloca_next /\
-   u.vs_current_bb = t.vs_current_bb /\ u.vs_prev_bb = t.vs_prev_bb` by
-    (map_every (fn pat => qpat_assum pat SUBST1_TAC)
-       [`u = t`, `step_taint inst s s tn = tn`, `step_prov PG G inst s = G`] >>
-     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC)) >>
-  focus_opt_ld_finish_data_row
-QED
-*)
-
-(* Parent proof temporarily admitted for W1 repin break count
-Resume focus_opt_ld_data_next[istore]:
-  `raw_reachable vs C fn inst s` by metis_tac[lowerDloadPtrRawReachableTheory.frame_reachable_raw] >>
-  drule_all ld_raw_dyn_headroom >> strip_tac >>
-  drule ld_raw_reachable_frontier >> strip_tac >>
-  drule ld_sync_frontier >> strip_tac >>
-  `lo <= dyn_floor C vs /\ s.vs_alloca_next <= dyn_floor C vs /\
-     t.vs_alloca_next <= dyn_floor C vs` by
-    (qpat_assum `ld_charge _ <= _` mp_tac >> decide_tac) >>
-  `!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==>
-     b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs` by
-    (rpt gen_tac >> strip_tac >> res_tac >> decide_tac) >>
-  `?ss. step_inst_base inst s = OK ss /\
-    ld_vars P A (f with <|lf_src := ss; lf_tgt := u; lf_H := f.lf_H;
-      lf_tv := (step_taint inst s ss tn).t_var|>) /\
-    ld_memory lo A (step_taint inst s ss tn) ss u /\
-    ld_nonghost (step_taint inst s ss tn) ss u /\
-    ld_dyn_agree (dyn_floor C vs) (step_taint inst s ss tn).t_mem ss.vs_memory u.vs_memory /\
-    step_prov (MAP (OPTION_MAP (ld_erase A)) f.lf_Q) (ld_erase A o_f f.lf_H) inst ss =
-      ld_erase A o_f f.lf_H /\
-    ss.vs_allocas = s.vs_allocas /\ ss.vs_alloca_next = s.vs_alloca_next /\
-    ss.vs_current_bb = s.vs_current_bb /\ ss.vs_prev_bb = s.vs_prev_bb /\
-    u.vs_allocas = t.vs_allocas /\ u.vs_alloca_next = t.vs_alloca_next /\
-    u.vs_current_bb = t.vs_current_bb /\ u.vs_prev_bb = t.vs_prev_bb` by
-    (map_every (fn pat => qpat_assum pat (SUBST_ALL_TAC o SYM))
-       [`f.lf_fn = fn`,`f.lf_src = s`,`f.lf_tgt = t`] >>
-     `MEM inst.inst_opcode [MSTORE;MSTORE8;ISTORE]` by simp[] >>
-     drule_all lowerDloadMemoryWritePointEffectTheory.ld_write2_operands >> strip_tac >>
-     rename1 `inst.inst_operands = [addr; value]` >>
-     `!oper. MEM oper inst.inst_operands ==> op_prov f.lf_H oper = NONE` by
-       (rpt strip_tac >> Cases_on `oper` >> simp[NoAsms, op_prov_def] >>
-        irule lowerDloadMemoryWritePointEffectTheory.ld_vars_unselected >> qexistsl [`A`,`P`] >>
-        reverse conj_tac >- first_assum ACCEPT_TAC >>
-        qpat_assum `fn_ptr_ok P f.lf_fn` mp_tac >> simp[NoAsms, fn_ptr_ok_def] >>
-        metis_tac[]) >>
-     `op_prov f.lf_H addr = NONE /\ op_prov f.lf_H value = NONE` by simp[] >>
-     `word_agree_except (op_taint tn value) x y` by
-       (irule lowerDloadMemoryWritePointEffectTheory.ld_write_scalar_observation >> qexistsl [`A`,`P`,`f`,`inst`] >>
-        map_every (fn pat => qpat_assum pat SUBST1_TAC)
-          [`inst.inst_opcode = ISTORE`,`inst.inst_operands = [addr;value]`] >>
-        simp[NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     `op_taint tn addr = {}` by metis_tac[lowerDloadMemoryWritePointEffectTheory.ld_write2_taint] >>
-     `dst = dst'` by
-       (irule (cj 1 lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation) >>
-        qexistsl [`A`,`P`,`f`,`inst`,`addr`,`tn`] >>
-        map_every (fn pat => qpat_assum pat SUBST1_TAC)
-          [`inst.inst_opcode = ISTORE`,`inst.inst_operands = [addr;value]`] >>
-        simp[NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     qpat_x_assum `dst = dst'` (SUBST_ALL_TAC o SYM) >>
-     `?ops. mem_write_ops inst = SOME ops /\ ops.iao_ofst = addr` by
-       simp[mem_write_ops_def] >>
-     `MEM (w2n dst,32) (source_memory_write_ranges inst f.lf_src)` by
-       (map_every (fn pat => qpat_assum pat SUBST1_TAC)
-          [`inst.inst_opcode = ISTORE`,`inst.inst_operands = [addr;value]`] >>
-        simp[codegenRelTheory.source_memory_write_ranges_def, codegenRelTheory.fixed_source_write_range_def]) >>
-     `0 < (32:num)` by simp[] >>
-     `(op_prov f.lf_H ops.iao_ofst = NONE ==> dst = dst) /\
-      (!k. op_prov f.lf_H ops.iao_ofst = SOME k ==> ld_wordrel A (SOME k) dst dst)` by simp[] >>
-     (Q.SUBGOAL_THEN
-       `w2n dst+32 <= lo \/
-        (?k b c sz delta. FLOOKUP A k = SOME (b,c,sz) /\
-          w2n dst=b+delta /\ w2n dst=c+delta /\ delta+32 <= sz) \/
-        dyn_floor C vs <= w2n dst` assume_tac
-      >- (drule_all (Q.INST [`n` |-> `32`] (cj 2 ld_access_dyn_cases)) >> metis_tac[])) >>
-     `op_taint tn value SUBSET {j | j < 32}` by metis_tac[ld_reachable_op_taint_width] >>
-     drule_all ld_istore_effect >> disch_then (qx_choose_then `ss` strip_assume_tac) >>
-     qexists_tac `ss` >> rpt conj_tac >>
-     (first_assum ACCEPT_TAC ORELSE
-       (qpat_assum `ld_vars P A (f with <|lf_src := ss; lf_tgt := u; lf_tv := _|>)`
-          mp_tac >> simp[NoAsms, ld_vars_def]))) >>
-  `step_inst fuel C inst s = OK ss` by simp[step_inst_non_invoke] >>
-  drule_all ld_sync_ghost_step >> strip_tac >>
-  focus_opt_ld_finish_data_row
-QED
-*)
-
-(* Parent proof temporarily admitted for W1 repin break count
-Resume focus_opt_ld_data_next[read]:
-  `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
-      SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD;SHA3]` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
-         SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD;NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]`,
-        `~MEM inst.inst_opcode (NOP::_)`,`inst.inst_opcode <> ISTORE`] >>
-     simp[NoAsms, MEM] >> metis_tac[NoAsms]) >>
-  `?ss. step_inst_base inst s = OK ss /\
-    ld_vars P A (f with <|lf_src := ss; lf_tgt := u;
-      lf_H := set_prov f.lf_H inst.inst_outputs NONE;
-      lf_tv := (step_taint inst s ss tn).t_var|>) /\
-    ld_memory lo A (step_taint inst s ss tn) ss u /\
-    ld_nonghost (step_taint inst s ss tn) ss u /\
-    step_prov (MAP (OPTION_MAP (ld_erase A)) f.lf_Q) (ld_erase A o_f f.lf_H) inst ss =
-      ld_erase A o_f set_prov f.lf_H inst.inst_outputs NONE /\
-    ss.vs_allocas = s.vs_allocas /\ ss.vs_alloca_next = s.vs_alloca_next /\
-    ss.vs_current_bb = s.vs_current_bb /\ ss.vs_prev_bb = s.vs_prev_bb /\
-    u.vs_allocas = t.vs_allocas /\ u.vs_alloca_next = t.vs_alloca_next /\
-    u.vs_current_bb = t.vs_current_bb /\ u.vs_prev_bb = t.vs_prev_bb` by
-    (map_every (fn pat => qpat_assum pat (SUBST_ALL_TAC o SYM))
-       [`f.lf_fn = fn`,`f.lf_src = s`,`f.lf_tgt = t`] >>
-     let
-       fun finish effect =
-         drule_all effect >>
-         disch_then (qspec_then `MAP (OPTION_MAP (ld_erase A)) f.lf_Q`
-           (qx_choose_then `ss` strip_assume_tac)) >>
-         qexists_tac `ss` >> rpt conj_tac >>
-         FIRST [first_assum ACCEPT_TAC, sym_tac >> first_assum ACCEPT_TAC]
-     in
-       Cases_on `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD]`
-       >- finish ld_keyed_environment_read_effect >>
-       Cases_on `MEM inst.inst_opcode [BALANCE;SELFBALANCE;EXTCODESIZE;EXTCODEHASH]`
-       >- finish ld_account_read_effect >>
-       Cases_on `MEM inst.inst_opcode [SLOAD;TLOAD]`
-       >- finish ld_storage_read_effect >>
-       `inst.inst_opcode = SHA3` by
-         (map_every (fn pat => qpat_assum pat mp_tac)
-            [`MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
-                SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD;SHA3]`,
-             `~MEM inst.inst_opcode (BLOCKHASH::_)`,`~MEM inst.inst_opcode (BALANCE::_)`,
-             `~MEM inst.inst_opcode (SLOAD::_)`] >>
-          simp[NoAsms, MEM] >> metis_tac[NoAsms]) >>
-       drule_all ld_sha3_operands >> strip_tac >> finish ld_sha3_effect
-     end) >>
-  `step_inst fuel C inst s = OK ss` by simp[step_inst_non_invoke] >>
-  drule_all ld_sync_ghost_step >> strip_tac >>
-  `!a. a IN FRANGE (set_prov f.lf_H inst.inst_outputs NONE) ==> a IN FDOM A` by
-    (rpt strip_tac >>
-     drule (SRULE [pred_setTheory.SUBSET_DEF]
-       (Q.INST [`q` |-> `NONE`] ld_set_prov_range)) >> simp[] >> metis_tac[]) >>
-  `~is_alloca_op inst.inst_opcode /\ Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
-   source_memory_write_ranges inst s = []` by
-    (qpat_assum `MEM inst.inst_opcode (BLOCKHASH::_)` mp_tac >>
-     pure_rewrite_tac[MEM] >> strip_tac >>
-     qpat_assum `inst.inst_opcode = _` (fn eq =>
-       simp[NoAsms, eq, is_alloca_op_def, write_effects_def, empty_effects_def,
-            codegenRelTheory.source_memory_write_ranges_def])) >>
-  drule_all ld_sync_dyn_agree_unwritten >> strip_tac >>
-  focus_opt_ld_finish_data_row
-QED
-*)
-
-(* Parent proof temporarily admitted for W1 repin break count
-Finalise focus_opt_ld_data_next[local]
-*)
-
-(* The synchronized frame accounts for the extra LowerDload allocation
-   slots within the source instruction's reserved headroom. *)
-Theorem focus_opt_ld_access_headroom[local]:
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\
-  mem_inv dload_headroom_ok C vs /\ lo <= vs.vs_alloca_next /\
-  raw_reachable vs C fn inst s ==>
-  lo <= dyn_floor C vs /\
-  (!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
-     b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs /\ c+sz < dimword(:256))
-Proof
-  strip_tac >>
-  drule_all lowerDloadDynHeadroomTheory.ld_raw_dyn_headroom >> strip_tac >>
-  drule lowerDloadFrontierTheory.ld_raw_reachable_frontier >> strip_tac >>
-  drule ld_sync_frontier >> strip_tac >>
-  `t.vs_alloca_next <= dyn_floor C vs` by decide_tac >>
-  `dload_headroom_ok C fn inst s` by
-    (drule_all ld_sync_source_mem_inv >> simp[]) >>
-  `t.vs_alloca_next < dimword(:256)` by
-    (drule_all ld_sync_target_headroom >> simp[]) >>
-  `lo <= dyn_floor C vs` by decide_tac >> simp[] >>
-  drule lowerDloadOracleCallAssemblyTheory.ld_sync_slots >> strip_tac >>
-  drule lowerDloadOracleCallAssemblyTheory.ld_sync_maps >> strip_tac >>
-  drule ld_sync_active >> simp[HD] >> strip_tac >>
-  rpt gen_tac >> strip_tac >>
-  drule_all lowerDloadSafetyAllocBoundsTheory.ld_alloc_frontiers >>
-  simp[] >> decide_tac
-QED
-
-(* Point effects for the singleton access opcodes, using only safety up to
-   this point and the successful step that has already been taken. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule ld_sync_source >> strip_tac >>
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  `raw_reachable vs C fn inst s` by
-    (drule_all lowerDloadReachabilityTheory.ld_frame_reachable_raw >> simp[]) >>
-  qpat_assum `o1_safe_upto _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
-  drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >> strip_tac >>
-  `lo <= vs.vs_alloca_next` by fs[ptr_discipline_upto_def] >>
-  drule_all focus_opt_ld_access_headroom >> strip_tac >>
-  qpat_x_assum `MEM inst.inst_opcode [MLOAD;ILOAD;LT;GT;EQ] \/ _` strip_assume_tac
-  >- (`MEM inst.inst_opcode [MLOAD;ILOAD] ==> ~in_revert_forward fn s` by simp[] >>
-      `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> b+sz <= dyn_floor C vs` by metis_tac[] >>
-      `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
-      drule_all lowerDloadClassifiedReadPointEffectTheory.ld_sync_classified_read_effect_at >>
-      disch_then (qx_choosel_then [`ss`,`H'`] (map_every assume_tac o CONJUNCTS)) >>
-      drule_all ld_sync_ghost_step >> strip_tac >>
-      `~is_alloca_op inst.inst_opcode /\ Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
-       source_memory_write_ranges inst s = []` by
-        (qpat_assum `MEM inst.inst_opcode [MLOAD;ILOAD;LT;GT;EQ]` mp_tac >>
-         pure_rewrite_tac[MEM] >> strip_tac >>
-         qpat_assum `inst.inst_opcode = _` (fn eq =>
-           simp[NoAsms, eq, is_alloca_op_def, venomEffectsTheory.write_effects_def,
-                venomEffectsTheory.empty_effects_def, codegenRelTheory.source_memory_write_ranges_def])) >>
-      drule_all ld_sync_dyn_agree_unwritten >> strip_tac >>
-      qexistsl [`ss`,`H'`] >> simp[])
-  >- (`fn_shape_ok fn /\ fn_inst_wf fn` by
-        (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
-      `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
-      drule ld_sync_active >> simp[HD] >> strip_tac >>
-      drule_all lowerDloadMemoryWritePointEffectTheory.ld_sync_memory_write_effect_at >>
-      disch_then (qx_choose_then `ss` (map_every assume_tac o CONJUNCTS)) >>
-      `ld_ghost_ok (dyn_floor C vs) A f.lf_H (step_prov PG G inst ss)` by
-        (qpat_assum `step_prov PG G inst ss = G` (rewrite_tac o single) >>
-         drule ld_sync_ghosts >> simp[HD]) >>
-      qexistsl [`ss`,`f.lf_H`] >> simp[] >>
-      qpat_assum `ld_vars P A _` mp_tac >> simp[NoAsms, ld_vars_def])
-  >- (`!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
-          b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs` by metis_tac[] >>
-      `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
-      drule_all lowerDloadPublicCopyPointEffectTheory.ld_sync_public_copy_effect_at >>
-      disch_then (qx_choosel_then [`ss`,`H'`] (map_every assume_tac o CONJUNCTS)) >>
-      drule_all ld_sync_ghost_step >> strip_tac >>
-      qexistsl [`ss`,`H'`] >> simp[]) >>
-  `ctx_has_dalloca C` by
-    (simp[NoAsms, ctx_has_dalloca_def, EXISTS_MEM] >>
-     metis_tac[active_inst_mem_fn_insts,
-               frameAllocationOwnershipTheory.frame_reachable_functions_member]) >>
-  `w2n vs.vs_initial_fmp <= w2n s.vs_fmp` by
-    (drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
-     fs[allocas_below_fmp_def]) >>
-  drule_all lowerDloadOrdinaryEndpointTheory.ld_sync_dalloca_effect_at >>
-  simp[CONJ_ASSOC]
-QED
-*)
-Theorem focus_opt_ld_access_effect[local]:
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  ~in_revert_forward fn s /\ ~is_terminator inst.inst_opcode /\
-  inst.inst_opcode <> INVOKE /\ s.vs_gas_readings = t.vs_gas_readings /\
-  gas_cut n vs t /\ step_inst fuel C' inst t = OK u /\
-  (MEM inst.inst_opcode [MLOAD;ILOAD;LT;GT;EQ] \/
-   MEM inst.inst_opcode [MSTORE;MSTORE8;MCOPY] \/
-   MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY;EXTCODECOPY] \/
-   inst.inst_opcode = DALLOCA) ==>
-  ?ss H'. ^focus_opt_ld_effect lo P C vs A f tn PG G inst s t u fuel ss H' /\
-    ss.vs_prev_bb = s.vs_prev_bb /\ u.vs_prev_bb = t.vs_prev_bb
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every strip_assume_tac o CONJUNCTS) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    (drule_all lowerDloadSafetyAmbientTheory.ld_sync_fn_shape >> strip_tac >>
-     drule o1_fn_shape_components >> simp[]) >>
-  drule ld_sync_source >> strip_tac >>
-  `inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES` by
-    (conj_tac >> strip_tac >>
-     `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
-       simp[is_terminator_def] >>
-     drule_all lowerDloadEnvelopeControlTheory.ld_envelope_nonterminal >> strip_tac >>
-     fs[EVERY_EL] >> metis_tac[]) >>
-  drule_all lowerDloadSafetyLocationsTheory.ld_envelope_ordinary >> strip_tac >>
-  `h = 0` by fs[] >>
-  `t0 = t /\ ti = inst` by fs[lowerDloadSafetyKernelTheory.ld_prefix_zero] >>
-  qpat_x_assum `t0 = t` SUBST_ALL_TAC >>
-  qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
-  drule_all o1LowerDloadRunnerBoundaryTheory.ld_terminator_ok_branch >> strip_tac >>
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  `raw_reachable vs C fn inst s` by
-    (irule lowerDloadReachabilityTheory.ld_frame_reachable_raw >> metis_tac[]) >>
-  qpat_assum `o1_safe_upto _ _ _ _ _` (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def]) >>
-  `raw_mem_ok C fn inst s /\ dload_offset_ok C fn inst s` by metis_tac[] >>
-  qpat_x_assum `o1_ptr_safe_upto _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def, ptr_discipline_upto_def]) >>
-  `taint_ok fn tn inst s` by metis_tac[] >>
-  `gn = FST (lower_dload_function_supply (Sigma fn.fn_name) fn)` by
-    (drule ld_sync_head >> strip_tac >> fs[ld_image_def]) >>
-  `!k. MEM k C.ctx_functions ==> ir_supply_covers_fn (Sigma k.fn_name) k` by metis_tac[] >>
-  `!k. MEM k C.ctx_functions ==>
-    lookup_function k.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma k.fn_name) k))` by metis_tac[] >>
-  drule_all (BETA_RULE gasFocusLowerDloadControlEntryExactTheory.ld_focus_control_entry_exact) >>
-  disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
-  irule (BETA_RULE focus_opt_ld_head_row) >>
-  goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `ld_envelope _ _ _ _ _ _`)) >>
-  simp[] >> metis_tac[lowerDloadSafetyKernelTheory.ld_prefix_bound]
-QED
-*)
-Theorem focus_opt_ld_block_row[local]:
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
-  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  callee_first names C.ctx_functions /\
-  (!f. MEM f C.ctx_functions ==>
-    ir_supply_covers_fn (Sigma f.fn_name) f /\
-    lookup_function f.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
-  o1_safe_upto D lo n C vs /\ gas_cut n vs t /\
-  is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK u /\
-  ~u.vs_halted /\ enters_block gn u tp /\ active_inst gn j tp ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j tp
-Proof
-  cheat
-QED
-
-(* A successful raw expansion step needs no successful suffix. *)
-Theorem focus_opt_ld_expansion_next[local]:
-  ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
-    stk PG G tn fn inst s t0 A f fs N X p h /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ o1_safe_upto D lo n C vs /\ gas_cut n vs t /\
-  ir_supply_covers_fn f.lf_supply fn /\
-  ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
-  step_inst fuel C' ti t = OK u /\
-  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  (SUC h < LENGTH X \/
-   (SUC h = LENGTH X /\ ~in_revert_forward fn s /\
-    (inst.inst_opcode = DLOAD \/ inst.inst_opcode = DLOADBYTES) /\
-    ^focus_opt_ld_advance_all lo P C C' vs Sigma names)) ==>
-  ^focus_opt_ld_R lo P C C' vs Sigma names gn j
-    (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `q = u with vs_inst_idx := SUC t.vs_inst_idx` >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
-  drule ld_sync_source >> strip_tac >>
-  `gn = FST (lower_dload_function_supply f.lf_supply fn)` by
-    (drule ld_sync_active >> fs[ld_image_def]) >>
-  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
-    metis_tac[lowerDloadReturnInteriorTheory.ld_envelope_source_nonterminal] >>
-  `EVERY (\i. ~is_terminator i.inst_opcode) X` by
-    (drule_all lowerDloadEnvelopeControlTheory.ld_envelope_nonterminal >> simp[EVERY_MEM]) >>
-  `q.vs_current_bb = s.vs_current_bb` by
-    (simp[Abbr `q`] >> metis_tac[lowerDloadEnvelopeControlTheory.ld_prefix_control,
-       ld_sync_control, venomInstPropsTheory.step_preserves_control_flow]) >>
-  `t.vs_inst_idx = p + h` by metis_tac[lowerDloadSafetyKernelTheory.ld_prefix_position] >>
-  qpat_x_assum `SUC h < LENGTH X \/ _`
-    (DISJ_CASES_THEN2 assume_tac (map_every assume_tac o CONJUNCTS))
-  >- suspend "interior" >>
-  `gas_cut n vs s` by fs[gas_cut_def, Abbr `q`] >>
-  `inst_wf inst` by
-    (drule_all ld_sync_fn_shape >>
-     metis_tac[o1_fn_shape_components, fmpStepStructuralTheory.fn_inst_wf_fn_insts,
-               active_inst_mem_fn_insts, EVERY_MEM]) >>
-  `EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
-    LENGTH s.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) fs` by fs[] >>
-  `q.vs_inst_idx = p + LENGTH X` by simp[Abbr `q`, ADD1] >>
-  Cases_on `inst.inst_opcode = DLOAD`
-  >- suspend "scratch" >>
-  `inst.inst_opcode = DLOADBYTES` by metis_tac[] >>
-  suspend "bytes"
-QED
-
-Resume focus_opt_ld_expansion_next[interior]:
-  `active_inst gn (EL (SUC h) X) q` by
-    (qpat_assum `gn = FST _` SUBST1_TAC >>
-     irule lowerDloadReturnInteriorTheory.ld_envelope_target_at >>
-     simp[] >> qexistsl [`s.vs_inst_idx`,`p`,`s`] >> simp[Abbr `q`, ADD1]) >>
-  `ALL_DISTINCT (fn_labels gn)` by
-    (Cases_on `lower_dload_function_supply f.lf_supply fn` >>
-     drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >> fs[fn_labels_def]) >>
-  `j = EL (SUC h) X` by metis_tac[fmpStageBlockSimCodeTheory.active_inst_unique] >>
-  `step_inst 0 C' (EL h X) t = OK u` by metis_tac[step_inst_non_invoke] >>
-  `ld_prefix C' gn X p (SUC h) t0 q` by
-    (unabbrev_all_tac >> metis_tac[lowerDloadSafetyKernelTheory.ld_prefix_next]) >>
-  `q.vs_gas_readings = t0.vs_gas_readings` by
-    metis_tac[gasFocusLowerDloadCutGuardsTheory.ld_expansion_prefix_readings] >>
-  qexistsl [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`t0`,`A`,`f`,`fs`,`N`,`X`,`p`,`SUC h`] >>
-  simp[] >> metis_tac[]
-QED
-
-Resume focus_opt_ld_expansion_next[scratch]:
-  `?off out. inst.inst_operands = [off] /\ inst.inst_outputs = [out]` by
-    fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  `ld_prefix C' (ld_image f) X p h t0 t /\
-   step_inst fuel C' (EL h X) t = OK u` by metis_tac[] >>
-  drule_all gasFocusLowerDloadScratchNextTheory.ld_focus_dload_scratch_next >>
-  disch_then (qx_choosel_then [`ss`,`v`,`g`,`c`] (map_every assume_tac o CONJUNCTS)) >>
-  `ss.vs_current_bb = s.vs_current_bb` by
-    metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
-  qpat_assum `!stk PG G tn fn s A f fs N X p Ar g gn q ss j. _` irule >>
-  (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl [`A`,`A`,`step_prov PG G inst ss`,`N`,`PG`,`X`,`f`,`fn`,`fs`,`g`,`p`,
-    `s`,`ss`,`stk`,`step_taint inst s ss tn`] >>
-  simp[Abbr `q`] >> metis_tac[]
-QED
-
-Resume focus_opt_ld_expansion_next[bytes]:
-  `?dest off len. inst.inst_operands = [dest;off;len]` by
-    fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  `LENGTH X = 2` by
-    (drule_all lowerDloadPublicTraceTheory.ld_dloadbytes_envelope_temporary >>
-     strip_tac >> simp[]) >>
-  `h = 1` by decide_tac >>
-  `ld_prefix C' gn X p 1 t0 t /\ step_inst fuel C' (EL 1 X) t = OK u` by metis_tac[] >>
-  drule_all gasFocusLowerDloadBytesWriteTheory.ld_focus_bytes_classified_write >>
-  disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
-  `lo <= vs.vs_alloca_next /\ mem_inv dload_headroom_ok C vs` by
-    fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
-  drule_all
-    (REWRITE_RULE [LET_THM]
-      (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
-        gasFocusLowerDloadBytesNextTheory.ld_focus_bytes_classified_next)) >>
-  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
-  `ss.vs_current_bb = s.vs_current_bb` by
-    metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
-  qpat_x_assum `t = (update_var _ _ _ with vs_inst_idx := _)` kall_tac >>
-  qpat_x_assum `ss = write_memory_with_expansion _ _ _` kall_tac >>
-  qpat_x_assum `u = write_memory_with_expansion _ _ _` kall_tac >>
-  qpat_x_assum `step_taint _ _ _ _ = _` kall_tac >>
-  qpat_x_assum `step_prov _ _ _ _ = _` kall_tac >>
-  qabbrev_tac `g = f with <|lf_src := ss with vs_inst_idx := SUC s.vs_inst_idx;
-                            lf_tgt := q|>` >>
-  qpat_assum `!stk PG G tn fn s A f fs N X p Ar g gn q ss j. _` irule >>
-  (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl [`A`,`A`,`step_prov PG G inst ss`,`N`,`PG`,`X`,`f`,`fn`,`fs`,`g`,`p`,
-    `s`,`ss`,`stk`,`step_taint inst s ss tn`] >>
-  simp[Abbr `g`, Abbr `q`] >> metis_tac[]
-QED
-
-Finalise focus_opt_ld_expansion_next[local]
-
-(* The induction is on the reached point, with cut membership as a guard
-   on the induction hypothesis, not as an assumption on the whole run. *)
-Theorem focus_opt_ld_cut_rows[local]:
-  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
-  dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
-  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  callee_first names C.ctx_functions /\ o1_safe_upto D lo n C vs /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  (!f. MEM f C.ctx_functions ==>
-    ir_supply_covers_fn (Sigma f.fn_name) f /\
-    lookup_function f.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
-  C'.ctx_entry = C.ctx_entry /\ C.ctx_entry = SOME name /\
-  lookup_function name C.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\
-  lookup_function name C'.ctx_functions =
-    SOME (FST (lower_dload_function_supply (Sigma fn.fn_name) fn)) /\
-  fn_entry_label (FST (lower_dload_function_supply (Sigma fn.fn_name) fn)) = SOME lbl ==>
-  !gn ti t. raw_reachable vs C' gn ti t /\ gas_cut n vs t ==>
-    ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t \/ ^focus_opt_ld_W C' gn ti t
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
-    fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
-  `ctx_has_dalloca C' ==> ctx_has_dalloca C` by
-    metis_tac[lowerDloadPtrStaticTheory.lower_dload_stage_no_dalloca] >>
-  `^focus_opt_ld_advance_all lo P C C' vs Sigma names` by
-    (BETA_TAC >> rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE focus_opt_ld_advance_row)) >>
-  pop_assum (assume_tac o BETA_RULE) >>
-  `!g. MEM g C.ctx_functions ==> ir_supply_covers_fn (Sigma g.fn_name) g` by
-    (gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
-  `!g. MEM g C.ctx_functions ==> lookup_function g.fn_name C'.ctx_functions =
-    SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))` by
-    (gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
-  `!v ctx gn ti t. raw_reachable v ctx gn ti t ==>
-    v = vs /\ ctx = C' /\ gas_cut n vs t ==>
-    ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t \/ ^focus_opt_ld_W C' gn ti t`
-    suffices_by
-      (disch_then (qspecl_then [`vs`,`C'`] assume_tac) >> simp[]) >>
-  ho_match_mp_tac raw_reachable_ind >> rpt conj_tac
-  >- suspend "entry"
-  >- suspend "next"
-  >- suspend "block"
-  >> suspend "callee"
-QED
-
-Resume focus_opt_ld_cut_rows[entry]:
-  rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >> disj1_tac >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    (drule o1_ctx_shape_distinct_block_labels >> simp[EVERY_MEM] >>
-     disch_then irule >> metis_tac[lookup_function_MEM]) >>
-  drule_all_then (qspecl_then [`lo`,`C'`] strip_assume_tac)
-    (SRULE [] (Q.INST [`fn'` |-> `FST (lower_dload_function_supply u fn)`]
-      gasFocusLowerDloadRootTheory.ld_focus_root_correlated)) >>
-  drule ld_sync_active >> simp[HD] >> strip_tac >>
-  qexistsl [`[]`,`[]`,`FEMPTY`,`entry_taint`,`fn`,`inst`,`t`,`t`,`FEMPTY`,
-            `f`,`[]`,`1`,`X`,`0`] >>
-  simp[ld_image_def] >> metis_tac[lowerDloadSafetyKernelTheory.ld_prefix_bound]
-QED
-
-Resume focus_opt_ld_cut_rows[next]:
-  rpt gen_tac >> strip_tac >>
-  disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
-                (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
-  rename1 `active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx)` >>
-  `gas_cut n vs t` by
-    (irule gasFocusLowerDloadCutGuardsTheory.ld_step_ok_cut_back >>
-     fs[gas_cut_def] >> metis_tac[]) >>
-  qpat_x_assum `_ /\ _ /\ _ ==> _ \/ _` (mp_tac o BETA_RULE) >>
-  (impl_tac >- simp[]) >> BETA_TAC >>
-  disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))
-  >- suspend "next_row" >>
-  disj2_tac >> BETA_TAC >> conj_tac
-  >- (drule_all (BETA_RULE lowerDloadForwardingCoverageTheory.ld_forward_next) >> simp[]) >>
-  first_assum ACCEPT_TAC
-QED
-
-Resume focus_opt_ld_cut_rows[block]:
-  rpt gen_tac >> strip_tac >>
-  disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
-                (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
-  rename1 `step_inst fuel C' ti t = OK u` >>
-  `gas_cut n vs t` by
-    (drule_all gasFocusLowerDloadCutGuardsTheory.ld_block_entry_cut_back >> simp[]) >>
-  qpat_x_assum `_ /\ _ /\ _ ==> _ \/ _` (mp_tac o BETA_RULE) >>
-  (impl_tac >- simp[]) >> BETA_TAC >>
-  disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))
-  >- (disj1_tac >> drule_all (BETA_RULE focus_opt_ld_block_row) >> simp[]) >>
-  drule_all (BETA_RULE lowerDloadForwardingCoverageTheory.ld_forward_no_terminator_ok) >>
-  metis_tac[]
-QED
-
-Resume focus_opt_ld_cut_rows[callee]:
-  rpt gen_tac >> strip_tac >>
-  disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
-                (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
-  rename1 `setup_callee callee args t = SOME cs` >>
-  `gas_cut n vs t` by
-    (drule_all gasFocusLowerDloadCutGuardsTheory.ld_callee_entry_cut_back >> simp[]) >>
-  qpat_x_assum `_ /\ _ /\ _ ==> _ \/ _` (mp_tac o BETA_RULE) >>
-  (impl_tac >- simp[]) >> BETA_TAC >>
-  disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))
-  >- (disj1_tac >> drule_all (BETA_RULE focus_opt_ld_callee_row) >> simp[]) >>
-  drule (BETA_RULE lowerDloadForwardingCoverageTheory.ld_forward_no_invoke) >> simp[]
-QED
-
-Resume focus_opt_ld_cut_rows[next_row]:
-  Cases_on `ti.inst_opcode = INVOKE`
-  >- (disj1_tac >>
-      drule_all (BETA_RULE gasFocusLowerDloadRawCompletedInvokeTheory.ld_focus_raw_completed_invoke) >>
-      simp[]) >>
-  qpat_assum `?stk PG G tn fn' inst s t0 A f fs N X p h. _`
-    (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
-  rename1 `ld_sync lo P C vs stk PG G tn source inst s t0 A (f::fs) N` >>
-  `ir_supply_covers_fn f.lf_supply source` by
-    (drule_all lowerDloadReturnAlignmentTheory.ld_sync_supply_covered >> simp[]) >>
-  `^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
-    stk PG G tn source inst s t0 A f fs N X p h` by
-    (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  pop_assum (assume_tac o BETA_RULE) >>
-  Cases_on `SUC h < LENGTH X`
-  >- (disj1_tac >> suspend "expansion") >>
-  `SUC h = LENGTH X` by decide_tac >>
-  suspend "endpoint"
-QED
-
-Resume focus_opt_ld_cut_rows[expansion]:
-  mp_tac (Q.INST [`fn` |-> `source`] (BETA_RULE focus_opt_ld_expansion_next)) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
-  disch_then ACCEPT_TAC
-QED
-
-Resume focus_opt_ld_cut_rows[endpoint]:
-  drule ld_sync_source >> strip_tac >>
-  drule_all ld_sync_fn_shape >> strip_tac >>
-  drule o1_fn_shape_components >> strip_tac >>
-  `EVERY inst_wf (fn_insts source)` by
-    metis_tac[fmpStepStructuralTheory.fn_inst_wf_fn_insts] >>
-  `gn = FST (lower_dload_function_supply f.lf_supply source)` by
-    (drule ld_sync_active >> fs[ld_image_def]) >>
-  `ALL_DISTINCT (fn_labels gn)` by
-    (Cases_on `lower_dload_function_supply f.lf_supply source` >>
-     drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >>
-     fs[fn_labels_def]) >>
-  Cases_on `in_revert_forward source s`
-  >- suspend "forwarding" >>
-  disj1_tac >>
-  Cases_on `inst.inst_opcode = DLOAD \/ inst.inst_opcode = DLOADBYTES`
-  >- suspend "expansion_end" >>
-  suspend "singleton"
-QED
-
-Resume focus_opt_ld_cut_rows[forwarding]:
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  `raw_reachable vs C source inst s` by
-    (drule_all lowerDloadReachabilityTheory.ld_frame_reachable_raw >> simp[]) >>
-  qpat_assum `o1_safe_upto _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def]) >>
-  `raw_mem_ok C source inst s` by metis_tac[] >>
-  `dload_headroom_ok C source inst s` by
-    (drule_all ld_sync_source_mem_inv >> simp[]) >>
-  drule_then (mp_tac o PURE_REWRITE_RULE [HD])
-    (BETA_RULE lowerDloadOwnedForwardingTheory.ld_selected_forwarding) >>
-  disch_then (qspecl_then [`ti`,`t`,`p`,`h`,`gn`,`X`,`C'`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then assume_tac >>
-  disj2_tac >> conj_tac
-  >- (`ALL_DISTINCT (MAP (\b. b.bb_label) gn.fn_blocks)` by fs[fn_labels_def] >>
-      drule_all (BETA_RULE lowerDloadForwardingCoverageTheory.ld_forward_next) >> simp[]) >>
-  fs[fn_labels_def]
-QED
-
-Resume focus_opt_ld_cut_rows[expansion_end]:
-  mp_tac (Q.INST [`fn` |-> `source`] (BETA_RULE focus_opt_ld_expansion_next)) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-     disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC])) >>
-  disch_then ACCEPT_TAC
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
-Resume focus_opt_ld_cut_rows[singleton]:
-  `X = [inst]` by
-    metis_tac[lowerDloadSafetyLocationsTheory.ld_envelope_ordinary] >>
-  pop_assum SUBST_ALL_TAC >>
-  `h = 0` by (qpat_assum `SUC h = LENGTH [inst]` mp_tac >> simp[NoAsms]) >>
-  pop_assum SUBST_ALL_TAC >>
-  `t0 = t /\ ti = inst` by
-    (qpat_assum `ld_prefix _ _ _ _ 0 _ _` mp_tac >>
-     qpat_assum `ti = EL 0 [inst]` mp_tac >>
-     simp[NoAsms, lowerDloadSafetyKernelTheory.ld_prefix_zero] >>
-     metis_tac[NoAsms]) >>
-  `p = t.vs_inst_idx` by metis_tac[] >>
-  map_every (fn q => qpat_x_assum q SUBST_ALL_TAC)
-    [`ti = inst`, `t0 = t`, `p = t.vs_inst_idx`] >>
-  `^focus_opt_ld_row lo P C C' vs Sigma names gn inst t
-     stk PG G tn source inst s t A f fs N [inst] t.vs_inst_idx 0` by
-    (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  pop_assum (assume_tac o BETA_RULE) >>
-  Cases_on `MEM inst.inst_opcode
-     [CALLER;ADDRESS;CALLVALUE;GAS;ORIGIN;GASPRICE;CHAINID;COINBASE;
-      TIMESTAMP;NUMBER;PREVRANDAO;GASLIMIT;BASEFEE;BLOBBASEFEE;
-      CALLDATASIZE;RETURNDATASIZE;CODESIZE] \/
-    (MEM inst.inst_opcode
-      [MUL;Div;Mod;SDIV;SMOD;Exp;ADDMOD;MULMOD;SLT;SGT;ISZERO;AND;OR;XOR;
-       NOT;SIGNEXTEND;BYTE;OFFSET;ADD;SUB;SHL;SHR;SAR] \/
-     MEM inst.inst_opcode [ASSIGN;RETPC_PARAM;PARAM]) \/
-    MEM inst.inst_opcode [LOG;SSTORE;TSTORE]`
-  >- (drule_all (BETA_RULE focus_opt_ld_simple_next) >> disch_then ACCEPT_TAC) >>
-  `MEM source C.ctx_functions` by
-    metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
-  `pre_fmp_syntax_ok source` by metis_tac[EVERY_MEM] >>
-  `MEM inst (fn_insts source)` by metis_tac[active_inst_mem_fn_insts] >>
-  Cases_on `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
-                         SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD] \/
-            MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP]`
-  >- (drule_all (BETA_RULE focus_opt_ld_data_next) >> disch_then ACCEPT_TAC) >>
-  Cases_on `inst.inst_opcode = ALLOCA`
-  >- (`inst_wf inst` by metis_tac[EVERY_MEM] >>
-      `lo <= vs.vs_alloca_next` by
-        (qpat_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
-         simp[NoAsms, o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def]) >>
-      drule_all (BETA_RULE focus_opt_ld_alloca_next) >> disch_then ACCEPT_TAC) >>
-  `?ss H'. ^focus_opt_ld_effect lo P C vs A f tn PG G inst s t u fuel ss H' /\
-          ss.vs_prev_bb = s.vs_prev_bb /\ u.vs_prev_bb = t.vs_prev_bb` by
-    (BETA_TAC >>
-     Cases_on `inst.inst_opcode = SETFMP`
-     >- (`gas_cut n vs s` by fs[gas_cut_def] >>
-         qpat_assum `o1_safe_upto D lo n C vs`
-           (strip_assume_tac o REWRITE_RULE [o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
-         drule_all lowerDloadSafetyRestoreTheory.ld_sync_restore_effect_at >> simp[CONJ_ASSOC]) >>
-     Cases_on `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`
-     >- (drule_all (BETA_RULE focus_opt_ld_external_effect) >>
-         disch_then (qx_choosel_then [`ss`,`H'`] assume_tac) >>
-         qexistsl [`ss`,`H'`] >> rpt conj_tac >>
-         FIRST [first_assum ACCEPT_TAC,
-           metis_tac[venomInstPropsTheory.step_preserves_control_flow]]) >>
-     Cases_on `MEM inst.inst_opcode [MLOAD;ILOAD;LT;GT;EQ] \/
-       MEM inst.inst_opcode [MSTORE;MSTORE8;MCOPY] \/
-       MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY;EXTCODECOPY] \/
-       inst.inst_opcode = DALLOCA`
-     >- (drule_all (BETA_RULE focus_opt_ld_access_effect) >> disch_then ACCEPT_TAC) >>
-     `fn_ptr_ok P source` by
-       metis_tac[lowerDloadOracleCallAssemblyTheory.ld_sync_ptr_ok] >>
-     drule_all lowerDloadSourceInterfaceTheory.ld_fn_ptr_excluded_opcodes >> strip_tac >>
-     `inst.inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
-     `F` suffices_by simp[] >>
-     rpt (qpat_x_assum `~(MEM inst.inst_opcode _ \/ _)` mp_tac) >>
-     rpt (qpat_x_assum `~MEM inst.inst_opcode _` mp_tac) >>
-     rpt (qpat_x_assum `inst.inst_opcode <> _` mp_tac) >>
-     qpat_x_assum `~is_terminator inst.inst_opcode` mp_tac >>
-     qpat_x_assum `~(inst.inst_opcode = DLOAD \/ inst.inst_opcode = DLOADBYTES)` mp_tac >>
-     Cases_on `inst.inst_opcode` >> simp[NoAsms, is_terminator_def]) >>
-  `EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
-    LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) fs` by
-    (qpat_assum `EVERY (\a. _ /\ LENGTH s.vs_gas_readings <= _) (f::fs)` mp_tac >>
-     simp[NoAsms, EVERY_DEF]) >>
-  RULE_L_ASSUM_TAC (CONJUNCTS o BETA_RULE) >>
-  mp_tac (Q.INST [`fn` |-> `source`] (BETA_RULE focus_opt_ld_effect_row)) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
-  disch_then ACCEPT_TAC
-QED
-*)
-Resume focus_opt_ld_cut_rows[singleton]:
-  cheat
-QED
-
-Finalise focus_opt_ld_cut_rows[local]
 
 Theorem focus_opt_lower_cut_bound[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
@@ -2216,20 +739,24 @@ Proof
   drule_all gasFocusLowerDloadRootTheory.ld_focus_stage_suppliers >>
   disch_then (qx_choosel_then [`P`,`Sigma`,`name`,`fn`,`lbl`]
     (map_every assume_tac o CONJUNCTS)) >>
-  mp_tac (BETA_RULE focus_opt_ld_cut_rows) >>
+  mp_tac (BETA_RULE gasFocusLowerDloadRawSafetyTheory.ld_focus_raw_cut_coverage) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then assume_tac >>
   `!g. MEM g C.ctx_functions ==> ir_supply_covers_fn (Sigma g.fn_name) g` by
     (gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
   simp[code_end_offset_ok_def] >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `!gn ti t. raw_reachable _ _ _ _ _ /\ _ ==> _` drule_all >>
-  disch_then (DISJ_CASES_THEN2 strip_assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac
+    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac) strip_assume_tac))
   >- (drule_all lowerDloadReturnAlignmentTheory.ld_sync_supply_covered >> simp[] >>
       strip_tac >> irule focus_opt_lower_row_bound >>
       goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
       goal_assum (drule_at (Pat `ld_prefix _ _ _ _ _ _ _`)) >>
-      qexistsl [`D`,`dst`,`n`,`sz`,`x`] >> gvs[] >> first_assum ACCEPT_TAC) >>
-  drule (BETA_RULE lowerDloadForwardingCoverageTheory.ld_forward_opcode) >> simp[]
+      qexistsl [`D`,`dst`,`n`,`sz`,`x`] >> gvs[] >> first_assum ACCEPT_TAC)
+  >- (drule (BETA_RULE lowerDloadForwardingCoverageTheory.ld_forward_opcode) >> simp[]) >>
+  drule_all_then strip_assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
 Theorem focus_row_visit_inverse[local]:
@@ -2676,11 +1203,16 @@ Theorem focus_concretize_cut_read[local]:
         ptr_paired_prefix R lp positions lo V C Ct
           h a ht at done tokens registry births PT TG saved entries H calls ws /\
         EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
+        EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
+                                 (EL i h).po_fn (EL i h).po_state) done /\
         a.po_inst.inst_opcode <> NOP /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
         revert_forward_pair bb i j /\
-        i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j)) /\
+        i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+      (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+        pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+        EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))) /\
   raw_reachable V Ct ft j t /\ gas_cut n V t /\
   j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
   code_end_var ft x /\ eval_operand (Var x) t = SOME w ==>
@@ -2695,8 +1227,18 @@ Proof
   drule ptr_reachable_has_chrono_history >> strip_tac >>
   qpat_x_assum `!ht at. ptr_chrono_history _ _ ht at ==> _` drule >>
   (impl_tac >- simp[ptr_observe_def]) >> strip_tac
-  >- suspend "paired" >>
-  suspend "corridor"
+  >| [
+    suspend "paired",
+    suspend "corridor",
+    fs[ptr_observe_def] >>
+    drule contextRawReachableTheory.raw_reachable_active >> strip_tac >>
+    `MEM ft Ct.ctx_functions` by metis_tac[ptr_frame_context_membership] >>
+    `ALL_DISTINCT (fn_labels ft)` by
+      fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >>
+    drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
+    drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+    simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]]
 QED
 
 Resume focus_concretize_cut_read[paired]:
@@ -2714,6 +1256,15 @@ Resume focus_concretize_cut_read[paired]:
     (strip_tac >> gvs[concretize_inst_with_positions_def, AllCaseEqs(),
                      mk_nop_inst_def, mk_assign_inst_def, ptr_observe_def]) >>
   `j = a.po_inst` by fs[ptr_observe_def, concretize_positions_unchanged] >>
+  `a.po_inst.inst_opcode = CODECOPY` by metis_tac[] >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      V C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  qpat_assum `_ ==> access_ok lo _ _ _ _ /\ taint_ok _ _ _ _`
+    (drule_all_then strip_assume_tac) >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn ft
      a.po_state t /\ a.po_state.vs_labels = t.vs_labels` by
     (fs[ptr_paired_sample_def, ptr_observe_def] >> metis_tac[ptr_history_content_labels]) >>
@@ -4005,8 +2556,11 @@ Proof
     (qpat_assum `!k. k <= 9 ==> _` (qspec_then `3` mp_tac) >> simp[]) >>
   `max_live_eom out.po_unit.cu_context = SOME cpl.cp_max_static_eom` by
     (drule generate_context_plan_spill_gap >> simp[]) >>
+  `cpl.cp_max_static_eom <= w2n fmp` by
+    (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by
     (drule_all fmp_variant_room_raw_eom >> simp[]) >>
+  `cpl.cp_max_static_eom < 2 ** 254` by decide_tac >>
   drule_all gasFocusConcretizeCutCoverageTheory.focus_concretize_cut_coverage_ptr_safe >> disch_tac >>
   simp[NoAsms, code_end_offset_ok_def] >> rpt gen_tac >> strip_tac >>
   drule_all focus_concretize_cut_read >> strip_tac >>
@@ -4471,14 +3025,13 @@ Proof
   `cpl.cp_max_static_eom <= w2n fmp` by
     (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `ctx_has_dalloca (stage 2) ==> cpl.cp_max_static_eom <= w2n V.vs_initial_fmp` by simp[] >>
-  `!stk PG G tn fn inst s. frame_reachable V (stage 3) stk PG G tn fn inst s /\
-     gas_cut n V s ==> access_ok cpl.cp_max_static_eom G fn inst s /\ taint_ok fn tn inst s` by
-    (rpt gen_tac >> strip_tac >> irule focus_concretize_cut_frame_access >>
-     qpat_assum `ctx_pass_stage _ (CFP_Simple VP_ConcretizeMemLoc) _ _ _` (irule_at Any) >>
-     qpat_assum `o1_ptr_safe_upto _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `callee_first _ (stage 2).ctx_functions` (irule_at Any) >>
-     qpat_assum `frame_reachable V _ _ _ _ _ _ _ _` (irule_at Any) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `cpl.cp_max_static_eom < 2 ** 254` by decide_tac >>
+  mp_tac (Q.INST [`C` |-> `(stage:num -> venom_context) 2`,
+    `C'` |-> `(stage:num -> venom_context) 3`, `vs` |-> `V`,
+    `eom` |-> `cpl.cp_max_static_eom`, `names` |-> `fcg_postorder (fcg_analyze pre.cu_context) nm`]
+    focus_concretize_cut_frame_access_block) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
   `taint_within_upto D n (stage 3) V` by
     (irule focus_concretize_cut_taint_within >>
      qpat_assum `ctx_pass_stage _ (CFP_Simple VP_ConcretizeMemLoc) _ _ _` (irule_at Any) >>
@@ -4523,16 +3076,20 @@ Proof
      simp[NoAsms,static_mem_ok_def] >> metis_tac[]) >>
   `!stk PG G tn fn inst s.
     frame_reachable V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
-    access_ok cpl.cp_max_static_eom G fn inst s /\ taint_ok fn tn inst s /\
+    (frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) V (stage 3) stk PG G tn fn inst s /\
+     ~decode_stop G tn fn s ==> access_ok cpl.cp_max_static_eom G fn inst s /\ taint_ok fn tn inst s) /\
     allocas_from cpl.cp_max_static_eom s /\ (ctx_has_dalloca (stage 3) ==> allocas_below_fmp s) /\
     (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
          FDOM G SUBSET fn_pv P fn)` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable V (stage 3) _ _ _ _ _ _ _ /\ _ ==> access_ok _ _ _ _ _ /\ _`
-       (drule_all_then strip_assume_tac) >>
      drule_all_then strip_assume_tac focus_concretize_cut_frame_support_ptr_safe >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexists_tac `P` >> simp[] >> metis_tac[]) >>
+     (rpt conj_tac >| [
+       strip_tac >>
+       qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ /\ _ ==> _ /\ _`
+         (drule_all_then (fn th => ACCEPT_TAC (CONJ (cj 1 th) (cj 2 th)))),
+       first_assum ACCEPT_TAC,
+       first_assum ACCEPT_TAC,
+       qexists_tac `P` >> simp[]])) >>
   `(stage 3).ctx_entry = SOME nm` by
     (qpat_assum `ctx_pass_stage _ (CFP_Simple VP_ConcretizeMemLoc) _ _ _`
        (mp_tac o CONJUNCT1 o REWRITE_RULE [ctx_pass_stage_def]) >> simp[]) >>
@@ -4554,10 +3111,12 @@ Proof
         (stage 3).ctx_entry = SOME entry /\ lookup_function entry (stage 3).ctx_functions = SOME src /\
         FLOOKUP src.fn_bb_eom
           (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
-        bound <= cpl.cp_max_static_eom /\ access_ok bound G fn inst s` by
-    (rpt gen_tac >> strip_tac >>
-     drule_all_then strip_assume_tac focus_concretize_cut_frame_access_block >>
-     rpt strip_tac >> metis_tac[]) >>
+        bound <= cpl.cp_max_static_eom /\
+        (frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) V (stage 3) stk PG G tn fn inst s /\
+         ~decode_stop G tn fn s ==> access_ok bound G fn inst s)` by
+    (rpt strip_tac >- metis_tac[] >>
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ /\ _ ==> _ /\ _`
+       (drule_all_then (drule_all_then ACCEPT_TAC o cj 3))) >>
   `!l ending. FLOOKUP fn3.fn_bb_eom l = SOME ending ==> ending <= cpl.cp_max_static_eom` by
     metis_tac[] >>
   mp_tac (Q.INST

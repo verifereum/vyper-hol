@@ -9,7 +9,32 @@ Ancestors
 (* For a fixed paired prefix the stage and initialization witnesses have
    already done their work: only source shape and bounded safety are needed
    to recover the point facts.  Source and target indices range independently. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem focus_concretize_ghost_cut_points_ptr_safe:
+  o1_ctx_shape C /\ o1_ptr_safe_upto D lo n C vs /\
+  ptr_paired_prefix R lp positions lo vs C Ct
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  gas_cut n vs at.po_state ==>
+  gas_cut n vs a.po_state /\
+  (!i. i < LENGTH h ==>
+    gas_cut n vs (EL i h).po_state /\
+    EVERY (\f. gas_cut n vs f.cf_state) (EL i h).po_stack /\
+    ptr_observation_reachable vs C (EL i h) /\
+    raw_reachable vs C (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
+    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C (EL i h).po_stack (EL i h).po_params (EL i h).po_prov (EL i h).po_taint
+       (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
+      ~decode_stop (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn (EL i h).po_state) ==>
+     access_ok lo (EL i h).po_prov (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
+     taint_ok (EL i h).po_fn (EL i h).po_taint (EL i h).po_inst (EL i h).po_state) /\
+    allocas_from lo (EL i h).po_state /\
+    (ctx_has_dalloca C ==> allocas_below_fmp (EL i h).po_state) /\
+    (!tsi ri bi PTi TGi si ei. EL i H = (tsi,ri,bi,PTi,TGi,si,ei) ==>
+      ptr_params_erases (dyn_floor C vs) bi PTi (EL i h).po_params /\
+      ptr_ledger_erases (dyn_floor C vs) bi TGi (EL i h).po_prov /\
+      ptr_saved_erases (dyn_floor C vs) bi si (EL i h).po_stack)) /\
+  (!q. q < LENGTH ht ==>
+    gas_cut n vs (EL q ht).po_state /\
+    EVERY (\f. gas_cut n vs f.cf_state) (EL q ht).po_stack)
 Proof
   strip_tac >>
   `ptr_discipline_upto lo n C vs` by fs[o1_ptr_safe_upto_def] >>
@@ -39,38 +64,13 @@ Proof
     fs[ptr_observation_reachable_def] >>
   `raw_reachable vs C (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by
     (drule_all lowerDloadPtrRawReachableTheory.frame_reachable_raw >> simp[]) >>
-  drule_all ptr_discipline_upto_at >> strip_tac >>
-  simp[] >> rpt gen_tac >> strip_tac >>
+  drule_all frame_reachable_allocas_upto >> strip_tac >>
+  simp[] >> conj_tac >- metis_tac[ptr_discipline_upto_at] >>
+  rpt gen_tac >> strip_tac >>
   drule ptr_structural_transcript_ownership >>
   disch_then (qspec_then `i` mp_tac) >> simp[ptr_snapshot_ownership_def] >> strip_tac >>
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
   drule_all ptr_source_ownership_erases_upto >> simp[]
-QED
-*)
-Theorem focus_concretize_ghost_cut_points_ptr_safe:
-  o1_ctx_shape C /\ o1_ptr_safe_upto D lo n C vs /\
-  ptr_paired_prefix R lp positions lo vs C Ct
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  gas_cut n vs at.po_state ==>
-  gas_cut n vs a.po_state /\
-  (!i. i < LENGTH h ==>
-    gas_cut n vs (EL i h).po_state /\
-    EVERY (\f. gas_cut n vs f.cf_state) (EL i h).po_stack /\
-    ptr_observation_reachable vs C (EL i h) /\
-    raw_reachable vs C (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
-    access_ok lo (EL i h).po_prov (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
-    taint_ok (EL i h).po_fn (EL i h).po_taint (EL i h).po_inst (EL i h).po_state /\
-    allocas_from lo (EL i h).po_state /\
-    (ctx_has_dalloca C ==> allocas_below_fmp (EL i h).po_state) /\
-    (!tsi ri bi PTi TGi si ei. EL i H = (tsi,ri,bi,PTi,TGi,si,ei) ==>
-      ptr_params_erases (dyn_floor C vs) bi PTi (EL i h).po_params /\
-      ptr_ledger_erases (dyn_floor C vs) bi TGi (EL i h).po_prov /\
-      ptr_saved_erases (dyn_floor C vs) bi si (EL i h).po_stack)) /\
-  (!q. q < LENGTH ht ==>
-    gas_cut n vs (EL q ht).po_state /\
-    EVERY (\f. gas_cut n vs f.cf_state) (EL q ht).po_stack)
-Proof
-  cheat
 QED
 
 Theorem focus_concretize_ghost_cut_points_cut_headroom:
@@ -87,8 +87,12 @@ Theorem focus_concretize_ghost_cut_points_cut_headroom:
     EVERY (\f. gas_cut n vs f.cf_state) (EL i h).po_stack /\
     ptr_observation_reachable vs C (EL i h) /\
     raw_reachable vs C (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
-    access_ok lo (EL i h).po_prov (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
-    taint_ok (EL i h).po_fn (EL i h).po_taint (EL i h).po_inst (EL i h).po_state /\
+    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C (EL i h).po_stack (EL i h).po_params (EL i h).po_prov (EL i h).po_taint
+       (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
+      ~decode_stop (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn (EL i h).po_state) ==>
+     access_ok lo (EL i h).po_prov (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\
+     taint_ok (EL i h).po_fn (EL i h).po_taint (EL i h).po_inst (EL i h).po_state) /\
     allocas_from lo (EL i h).po_state /\
     (ctx_has_dalloca C ==> allocas_below_fmp (EL i h).po_state) /\
     raw_mem_ok C (EL i h).po_fn (EL i h).po_inst (EL i h).po_state /\

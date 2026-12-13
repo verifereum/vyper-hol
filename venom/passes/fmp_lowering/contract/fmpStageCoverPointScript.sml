@@ -31,6 +31,7 @@ Theorem fmp_cov_point_restored_next[local]:
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\
   (MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
@@ -104,6 +105,7 @@ Theorem fmp_cov_point_next:
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\
@@ -150,7 +152,6 @@ Proof
   suspend "unrestored"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume fmp_cov_point_next[unrestored]:
   `inst.inst_opcode <> DALLOCA /\
    ~((s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn))` by fs[] >>
@@ -221,11 +222,10 @@ Resume fmp_cov_point_next[unrestored]:
   simp[] >>
   qexistsl_tac [`runner`, `inst`, `infos`, `ctx`] >> simp[] >>
   rpt strip_tac >>
-  gvs[] >> drule_all fmp_cov_source_next >> simp[]
-QED
-*)
-Resume fmp_cov_point_next[unrestored]:
-  cheat
+  gvs[] >> drule_all fmp_cov_source_next >> strip_tac >>
+  qexists_tac `inst2` >> simp[] >>
+  reverse conj_tac >- fs[] >>
+  irule frame_reachable_while_next >> simp[] >> metis_tac[]
 QED
 
 Finalise fmp_cov_point_next

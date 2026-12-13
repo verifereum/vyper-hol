@@ -23,10 +23,13 @@ Ancestors
   fmpStageBlockSimCode contextRawReachable o1SafeUpto o1PassContract
   o1ContractLowerDload venomExecSemantics venomInst venomState finite_map list
 Libs lowerDloadReturnPackageLib lowerDloadForwardingPackageLib
+  lowerDloadOwnedTransitionPackageLib
 
 val raw_point = ``\gn ti t.
   ?stk PG G tn fn inst s t0 A f fs N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
     gn = ld_image f /\ ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
     t0.vs_inst_idx = p /\ ld_prefix C' gn X p h t0 t /\ h < LENGTH X /\
@@ -54,6 +57,9 @@ Theorem ld_focus_raw_successor[local]:
   EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
     LENGTH s.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) fs /\
   (!ni. active_inst fn ni g.lf_src ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn ni g.lf_src) /\
+  (!ni. active_inst fn ni g.lf_src ==>
     ld_sync lo P C vs stk PG G tn fn ni g.lf_src g.lf_tgt Ar (g::fs) N) ==>
   ^raw_point gn j q
 Proof
@@ -78,6 +84,8 @@ QED
 
 Theorem ld_focus_raw_ordinary_effect[local]:
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
   o1_ctx_shape C /\ ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   gn = ld_image f /\ gn = FST (lower_dload_function_supply f.lf_supply fn) /\
@@ -135,6 +143,13 @@ Proof
      rpt strip_tac >>
      `ni = i` by metis_tac[REWRITE_RULE[venomInstTheory.fn_labels_def] active_inst_unique] >>
      simp[]) >>
+  `!ni. active_inst fn ni g.lf_src ==>
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+       fn ni g.lf_src` by
+    (simp[Abbr `g`, Abbr `s1`] >> rpt strip_tac >>
+     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >>
+     metis_tac[ld_sync_source]) >>
   qpat_assum `^ld_probe_stable lo P Sigma names fs f A A (f::fs)`
     (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
   `^raw_point gn j q` by
@@ -146,37 +161,51 @@ Proof
   pop_assum mp_tac >> simp[]
 QED
 
-Theorem ld_focus_actual_raw_safety:
+Theorem ld_focus_raw_cut_coverage:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  callee_first names C.ctx_functions /\ o1_safe_upto D lo n C vs ==>
-  !fn inst s. raw_reachable vs C' fn inst s /\ gas_cut n vs s ==>
-    raw_mem_ok C' fn inst s /\ dload_offset_ok C' fn inst s /\
-    dload_headroom_ok C' fn inst s
+  callee_first names C.ctx_functions /\ o1_safe_upto D lo n C vs /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  (!f. MEM f C.ctx_functions ==>
+    ir_supply_covers_fn (Sigma f.fn_name) f /\
+    lookup_function f.fn_name C'.ctx_functions =
+      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
+  C'.ctx_entry = C.ctx_entry /\ C.ctx_entry = SOME name /\
+  lookup_function name C.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  lookup_function name C'.ctx_functions =
+    SOME (FST (lower_dload_function_supply (Sigma fn.fn_name) fn)) /\
+  fn_entry_label (FST (lower_dload_function_supply (Sigma fn.fn_name) fn)) = SOME lbl ==>
+  !gn ti t. raw_reachable vs C' gn ti t /\ gas_cut n vs t ==>
+    ^raw_point gn ti t \/ ^raw_forward gn ti t \/ ^ld_decode_tail C' gn ti t
 Proof
-  strip_tac >> drule_all ld_focus_stage_suppliers >> strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY pre_fmp_syntax_ok C.ctx_functions` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
   `ctx_has_dalloca C' ==> ctx_has_dalloca C` by
     metis_tac[lower_dload_stage_no_dalloca] >>
+  `!g. MEM g C.ctx_functions ==> ir_supply_covers_fn (Sigma g.fn_name) g` by
+    (gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
+  `!g. MEM g C.ctx_functions ==> lookup_function g.fn_name C'.ctx_functions =
+    SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))` by
+    (gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
   `!v ctx gn ti t. raw_reachable v ctx gn ti t ==>
     v = vs /\ ctx = C' /\ gas_cut n vs t ==>
-    ^raw_point gn ti t \/ ^raw_forward gn ti t` suffices_by
-    (disch_then (qspec_then `vs` (qspec_then `C'` (assume_tac o BETA_RULE))) >>
-     rpt gen_tac >> strip_tac >>
-     irule (BETA_RULE ld_focus_raw_point_safety) >>
-     qexistsl [`C`,`D`,`P`,`Sigma`,`lo`,`n`,`names`,`rpolicy`,`view`,`vs`] >>
-     simp[]) >>
-  ho_match_mp_tac raw_reachable_ind >> rpt conj_tac
+    ^raw_point gn ti t \/ ^raw_forward gn ti t \/ ^ld_decode_tail C' gn ti t` suffices_by
+    (disch_then (qspecl_then [`vs`,`C'`] assume_tac) >> simp[]) >>
+  ho_match_mp_tac raw_reachable_strongind >> rpt conj_tac
   >- suspend "entry"
   >- suspend "next"
   >- suspend "block"
   >> suspend "callee"
 QED
 
-Resume ld_focus_actual_raw_safety[entry]:
-  rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >> disj1_tac >>
+Resume ld_focus_raw_cut_coverage[entry]:
+  rpt gen_tac >> strip_tac >>
+  disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
+                (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
+  gvs[] >> disj1_tac >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
     (drule o1_ctx_shape_distinct_block_labels >> simp[EVERY_MEM] >>
      disch_then irule >> metis_tac[lookup_function_MEM]) >>
@@ -184,13 +213,21 @@ Resume ld_focus_actual_raw_safety[entry]:
     (SRULE [] (Q.INST [`fn'` |-> `FST (lower_dload_function_supply u fn)`]
       ld_focus_root_correlated)) >>
   drule ld_sync_active >> simp[HD] >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C [] [] FEMPTY entry_taint fn inst t` by
+    (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
+     conj_tac
+     >- (qexists_tac `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+         irule lowerDloadConfiguredOriginsTheory.lower_dload_function_supply_enters_block_origin >>
+         metis_tac[pairTheory.PAIR]) >>
+     metis_tac[ld_sync_source]) >>
   BETA_TAC >>
   qexistsl [`[]`,`[]`,`FEMPTY`,`entry_taint`,`fn`,`inst`,`t`,`t`,`FEMPTY`,
     `f`,`[]`,`1`,`X`,`0`] >>
   simp[ld_image_def] >> metis_tac[ld_envelope_active_head]
 QED
 
-Resume ld_focus_actual_raw_safety[next]:
+Resume ld_focus_raw_cut_coverage[next]:
   rpt gen_tac >> strip_tac >>
   disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
                 (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
@@ -198,39 +235,55 @@ Resume ld_focus_actual_raw_safety[next]:
   `gas_cut n vs t` by
     (irule ld_step_ok_cut_back >> fs[gas_cut_def] >> metis_tac[]) >>
   qpat_x_assum `_ /\ _ /\ _ ==> _ \/ _` mp_tac >>
-  simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac) o BETA_RULE)
+  simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac
+    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac) assume_tac) o BETA_RULE)
   >- suspend "next_point"
-  >> disj2_tac >> BETA_TAC >> conj_tac
-  >- (drule_all (BETA_RULE ld_forward_next) >> simp[])
-  >> first_assum ACCEPT_TAC
+  >- (disj2_tac >> disj1_tac >> BETA_TAC >> conj_tac
+      >- (drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] (BETA_RULE ld_forward_next)) >> simp[])
+      >> first_assum ACCEPT_TAC) >>
+  disj2_tac >> disj2_tac >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) gn.fn_blocks)` by
+    (drule_all lower_dload_stage_labels_distinct >>
+     simp[EVERY_MEM, fn_labels_def] >> metis_tac[contextRawReachableTheory.raw_reachable_members]) >>
+  drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``]
+    (BETA_RULE lowerDloadRawCoverageTheory.ld_decode_tail_next)) >> simp[]
 QED
 
-Resume ld_focus_actual_raw_safety[block]:
+Resume ld_focus_raw_cut_coverage[block]:
   rpt gen_tac >> strip_tac >>
   disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
                 (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
   rename1 `step_inst fuel C' ti t = OK u` >>
   `gas_cut n vs t` by (irule ld_block_entry_cut_back >> metis_tac[]) >>
   qpat_x_assum `_ /\ _ /\ _ ==> _ \/ _` mp_tac >>
-  simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac) o BETA_RULE)
+  simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac
+    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac) assume_tac) o BETA_RULE)
   >- suspend "block_point"
-  >> drule_all (BETA_RULE ld_forward_no_terminator_ok) >> metis_tac[]
+  >- (drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] (BETA_RULE ld_forward_no_terminator_ok)) >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  drule_all_then strip_assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def]
 QED
 
-Resume ld_focus_actual_raw_safety[callee]:
+Resume ld_focus_raw_cut_coverage[callee]:
   rpt gen_tac >> strip_tac >>
   disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
                 (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
   rename1 `setup_callee callee args t = SOME cs` >>
   `gas_cut n vs t` by (irule ld_callee_entry_cut_back >> metis_tac[]) >>
   qpat_x_assum `_ /\ _ /\ _ ==> _ \/ _` mp_tac >>
-  simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac) o BETA_RULE)
+  simp[] >> disch_then (DISJ_CASES_THEN2 assume_tac
+    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac) assume_tac) o BETA_RULE)
   >- suspend "callee_point"
-  >> drule (BETA_RULE ld_forward_no_invoke) >> simp[]
+  >- (drule (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] (BETA_RULE ld_forward_no_invoke)) >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  drule_all_then strip_assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Resume ld_focus_actual_raw_safety[block_point]:
+Resume ld_focus_raw_cut_coverage[block_point]:
   pop_assum strip_assume_tac >>
   rename1 `ld_sync lo P C vs stk PG G tn source inst s t0 A (f::fs) N` >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) source.fn_blocks)` by
@@ -254,8 +307,15 @@ Resume ld_focus_actual_raw_safety[block_point]:
   qpat_assum `o1_safe_upto _ _ _ _ _` (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def]) >>
   `raw_mem_ok C source inst s /\ dload_offset_ok C source inst s` by metis_tac[] >>
   qpat_x_assum `o1_ptr_safe_upto _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def, ptr_discipline_upto_def]) >>
-  `taint_ok source tn inst s` by metis_tac[] >>
+    (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def]) >>
+  `taint_ok source tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `gn = FST (lower_dload_function_supply (Sigma source.fn_name) source)` by
     (drule ld_sync_head >> strip_tac >> fs[ld_image_def]) >>
   qpat_x_assum `inst = EL h X` kall_tac >>
@@ -265,8 +325,14 @@ Resume ld_focus_actual_raw_safety[block_point]:
       ld_focus_control_entry_exact) >>
   (impl_tac >- (simp[NoAsms] >> rpt conj_tac >>
     FIRST [first_assum ACCEPT_TAC, fs[MEM], metis_tac[]])) >>
-  strip_tac >> disj1_tac >>
-  qexistsl [`stk`,`PG`,`entry_prov source (jump_to lbl' s) G`,
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C stk PG (entry_prov source (jump_to lbl' s) G)
+       (entry_taint_vars source (jump_to lbl' s) tn) source ni s1` by
+    (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
+     conj_tac >- (qexists_tac `jump_to lbl' s` >> first_assum ACCEPT_TAC) >>
+     metis_tac[ld_sync_source]) >>
+  disj1_tac >> qexistsl [`stk`,`PG`,`entry_prov source (jump_to lbl' s) G`,
     `entry_taint_vars source (jump_to lbl' s) tn`,
     `source`,`ni`,`s1`,`tp`,`A`,`g`,`fs`,`N`,`X'`,`0`] >>
   qpat_assum `(\lo P Sigma names fs f0 A0 A frames. _) lo P Sigma names fs f A A (g::fs)`
@@ -278,13 +344,8 @@ Resume ld_focus_actual_raw_safety[block_point]:
   qpat_assum `!k. MEM k fs ==> FRANGE k.lf_H SUBSET _ /\ _`
     (mp_tac) >> metis_tac[]
 QED
-*)
-Resume ld_focus_actual_raw_safety[block_point]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Resume ld_focus_actual_raw_safety[callee_point]:
+Resume ld_focus_raw_cut_coverage[callee_point]:
   pop_assum strip_assume_tac >>
   rename1 `ld_sync lo P C vs stk PG G tn source inst s t0 A (f::fs) N` >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) source.fn_blocks)` by
@@ -303,7 +364,14 @@ Resume ld_focus_actual_raw_safety[callee_point]:
     [`X = [inst]`, `h = 0`, `ti = inst`, `t0 = t`] >>
   `taint_ok source tn inst s` by
     (`gas_cut n vs s` by fs[gas_cut_def] >>
-     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `!g. MEM g C.ctx_functions ==> lookup_function g.fn_name C'.ctx_functions =
       SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))` by metis_tac[] >>
   `EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
@@ -318,16 +386,26 @@ Resume ld_focus_actual_raw_safety[callee_point]:
   qpat_x_assum `inst = EL 0 [inst]` kall_tac >>
   qpat_x_assum `(\lo P Sigma names fs f0 A0 A frames. _) lo P Sigma names (f::fs) fc A A (fc::f::fs)`
     (strip_assume_tac o BETA_RULE) >>
+  `enters_block calleeS csS csS` by
+    (`ALL_DISTINCT (MAP (\bb. bb.bb_label) calleeS.fn_blocks)` by
+       (drule o1_ctx_shape_distinct_block_labels >> simp[EVERY_MEM] >>
+        disch_then irule >> metis_tac[lookup_function_MEM]) >>
+     `csS.vs_current_bb = cs.vs_current_bb` by metis_tac[ld_sync_control] >>
+     `lower_dload_function_supply (Sigma nm) calleeS =
+        (callee, SND (lower_dload_function_supply (Sigma nm) calleeS))` by
+       metis_tac[pairTheory.PAIR] >>
+     drule_all lowerDloadReturnInvokePushTheory.ld_setup_active_entry >> simp[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C (saved::stk) PG1 FEMPTY tn1 calleeS ic csS` by
+    (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
+     conj_tac >- (qexists_tac `csS` >> first_assum ACCEPT_TAC) >>
+     metis_tac[ld_sync_source]) >>
   disj1_tac >>
   qexistsl [`saved::stk`,`PG1`,`FEMPTY`,`tn1`,`calleeS`,`ic`,`csS`,`cs`,`A`,
     `fc`,`f::fs`,`SUC N`,`Y`,`0`] >> fs[] >> metis_tac[]
 QED
-*)
-Resume ld_focus_actual_raw_safety[callee_point]:
-  cheat
-QED
 
-Resume ld_focus_actual_raw_safety[next_point]:
+Resume ld_focus_raw_cut_coverage[next_point]:
   Cases_on `ti.inst_opcode = INVOKE`
   >- (disj1_tac >>
       mp_tac (BETA_RULE ld_focus_raw_completed_invoke) >>
@@ -346,7 +424,7 @@ Resume ld_focus_actual_raw_safety[next_point]:
   suspend "endpoint"
 QED
 
-Resume ld_focus_actual_raw_safety[interior]:
+Resume ld_focus_raw_cut_coverage[interior]:
   qabbrev_tac `q = u with vs_inst_idx := SUC t.vs_inst_idx` >>
   `EVERY (\i. ~is_terminator i.inst_opcode) X` by
     (drule_all ld_envelope_nonterminal >> simp[EVERY_MEM]) >>
@@ -378,7 +456,7 @@ Resume ld_focus_actual_raw_safety[interior]:
   simp[Abbr `q`] >> metis_tac[]
 QED
 
-Resume ld_focus_actual_raw_safety[endpoint]:
+Resume ld_focus_raw_cut_coverage[endpoint]:
   `gas_cut n vs s` by fs[gas_cut_def] >>
   `raw_reachable vs C source inst s` by metis_tac[ld_frame_reachable_raw] >>
   qpat_assum `o1_safe_upto _ _ _ _ _`
@@ -397,13 +475,26 @@ Resume ld_focus_actual_raw_safety[endpoint]:
   `ALL_DISTINCT (MAP (\b. b.bb_label) gn.fn_blocks)` by
     (Cases_on `lower_dload_function_supply f.lf_supply source` >>
      drule lower_dload_function_supply_labels >> fs[fn_labels_def]) >>
+  Cases_on `decode_stop G tn source s`
+  >- (`inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES` by
+        (drule_all ld_sync_decode_abort_prefix >> strip_tac >>
+         drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
+         fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def]) >>
+      `X = [inst]` by metis_tac[ld_envelope_ordinary] >>
+      `h = 0` by fs[] >>
+      `t0 = t /\ ti = inst` by fs[ld_prefix_zero] >>
+      qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
+      qpat_x_assum `t0 = t` SUBST_ALL_TAC >>
+      disj2_tac >> disj2_tac >>
+      drule_all (BETA_RULE lowerDloadRawCoverageTheory.ld_sync_cut_next) >> simp[]) >>
   Cases_on `in_revert_forward source s`
   >- (`^ld_forward C' gn ti t` by
         (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
           (BETA_RULE ld_selected_forwarding) >>
          simp[HD] >> metis_tac[]) >>
       pop_assum (assume_tac o BETA_RULE) >>
-      disj2_tac >> BETA_TAC >> conj_tac
+      disj2_tac >> disj1_tac >> BETA_TAC >> conj_tac
       >- (drule_all (BETA_RULE ld_forward_next) >> simp[]) >>
       first_assum ACCEPT_TAC) >>
   `inst_wf inst` by
@@ -424,7 +515,7 @@ Resume ld_focus_actual_raw_safety[endpoint]:
   suspend "singleton"
 QED
 
-Resume ld_focus_actual_raw_safety[dload]:
+Resume ld_focus_raw_cut_coverage[dload]:
   `?off out. inst.inst_operands = [off] /\ inst.inst_outputs = [out]` by
     (fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
   `ld_prefix C' (ld_image f) X t0.vs_inst_idx h t0 t /\
@@ -439,6 +530,12 @@ Resume ld_focus_actual_raw_safety[dload]:
       lf_H := set_prov f.lf_H [out] NONE;
       lf_E := inst.inst_id INSERT f.lf_E;
       lf_tv := (step_taint inst s ss tn).t_var|>` >>
+  `!ni. active_inst source ni g.lf_src ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+      source ni g.lf_src` by
+    (simp[Abbr `g`] >> rpt strip_tac >>
+     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >> metis_tac[]) >>
   `^raw_point gn j (u with vs_inst_idx := SUC t.vs_inst_idx)` by
     (BETA_TAC >> irule (BETA_RULE ld_focus_raw_successor) >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -448,7 +545,7 @@ Resume ld_focus_actual_raw_safety[dload]:
   pop_assum mp_tac >> simp[]
 QED
 
-Resume ld_focus_actual_raw_safety[bytes]:
+Resume ld_focus_raw_cut_coverage[bytes]:
   `?dest off len. inst.inst_operands = [dest;off;len]` by
     fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
   `LENGTH X = 2` by
@@ -475,6 +572,12 @@ Resume ld_focus_actual_raw_safety[bytes]:
   qabbrev_tac `g = f with
     <|lf_src := ss with vs_inst_idx := SUC s.vs_inst_idx;
       lf_tgt := u with vs_inst_idx := SUC t.vs_inst_idx|>` >>
+  `!ni. active_inst source ni g.lf_src ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+      source ni g.lf_src` by
+    (simp[Abbr `g`] >> rpt strip_tac >>
+     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >> metis_tac[]) >>
   `^raw_point gn j (u with vs_inst_idx := SUC t.vs_inst_idx)` by
     (BETA_TAC >> irule (BETA_RULE ld_focus_raw_successor) >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -484,7 +587,7 @@ Resume ld_focus_actual_raw_safety[bytes]:
   pop_assum mp_tac >> simp[]
 QED
 
-Resume ld_focus_actual_raw_safety[singleton]:
+Resume ld_focus_raw_cut_coverage[singleton]:
   `X = [inst]` by metis_tac[ld_envelope_ordinary] >>
   `h = 0` by fs[] >>
   `t = t0 /\ ti = inst` by fs[ld_prefix_zero] >>
@@ -526,6 +629,11 @@ fun pack_singleton th =
     [`EVERY (\a. a.lf_src.vs_gas_readings = _ /\ _) (g::fs)`,
      `EVERY (\a. a.lf_supply = _) (g::fs)`,
      `EVERY (\a. !j b. _) (g::fs)`] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+       source i (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >>
+     metis_tac[ld_sync_source]) >>
   qexistsl [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,
     `source`,`i`,`ss with vs_inst_idx := SUC s.vs_inst_idx`,
     `u with vs_inst_idx := SUC t.vs_inst_idx`,`A`,`g`,`fs`,`N`,`Y`,`0`] >>
@@ -540,12 +648,12 @@ fun pack_singleton th =
   qpat_x_assum `g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings`
     (SUBST_ALL_TAC o SYM) >> simp[];
 
-Resume ld_focus_actual_raw_safety[singleton_environment]:
+Resume ld_focus_raw_cut_coverage[singleton_environment]:
   `t.vs_inst_idx = t.vs_inst_idx` by simp[] >>
   drule_all ld_focus_environment_point_next >> disch_then pack_singleton
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_scalar]:
+Resume ld_focus_raw_cut_coverage[singleton_scalar]:
   `t.vs_inst_idx = t.vs_inst_idx` by simp[] >>
   drule_all (CONV_RULE (TOP_DEPTH_CONV
        (HO_REWR_CONV UNWIND_THM2 ORELSEC Unwind.UNWIND_FORALL_CONV))
@@ -553,13 +661,12 @@ Resume ld_focus_actual_raw_safety[singleton_scalar]:
   disch_then pack_singleton
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_log_store]:
+Resume ld_focus_raw_cut_coverage[singleton_log_store]:
   `t.vs_inst_idx = t.vs_inst_idx` by simp[] >>
   drule_all ld_focus_log_store_point_next >> disch_then pack_singleton
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Resume ld_focus_actual_raw_safety[singleton_residual]:
+Resume ld_focus_raw_cut_coverage[singleton_residual]:
   qpat_x_assum `t = t0` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
   drule ld_sync_active >> simp[HD] >> strip_tac >>
@@ -572,6 +679,7 @@ Resume ld_focus_actual_raw_safety[singleton_residual]:
     (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def]) >>
   `lo <= vs.vs_alloca_next` by fs[ptr_discipline_upto_def] >>
   drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >> strip_tac >>
+  qpat_assum `~decode_stop G tn source s ==> _` (drule_then strip_assume_tac) >>
   `lo <= dyn_floor C vs /\ t.vs_alloca_next <= dyn_floor C vs /\
    t.vs_alloca_next < dimword(:256) /\
    (!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==>
@@ -579,8 +687,8 @@ Resume ld_focus_actual_raw_safety[singleton_residual]:
     (drule_all lowerDloadDynHeadroomTheory.ld_raw_dyn_headroom >> strip_tac >>
      drule ld_raw_reachable_frontier >> strip_tac >>
      drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ source inst s t _ _ _`) ld_sync_frontier >> strip_tac >>
-     `t.vs_alloca_next <= dyn_floor C vs` by decide_tac >>
      `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_target_headroom] >>
+     `t.vs_alloca_next <= dyn_floor C vs` by decide_tac >>
      `lo <= dyn_floor C vs` by decide_tac >> simp[] >>
      drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ source inst s t _ _ _`) ld_sync_slots >> strip_tac >>
      drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ source inst s t _ _ _`) ld_sync_maps >> strip_tac >>
@@ -603,12 +711,8 @@ Resume ld_focus_actual_raw_safety[singleton_residual]:
   >- suspend "singleton_restore" >>
   suspend "singleton_residual_other"
 QED
-*)
-Resume ld_focus_actual_raw_safety[singleton_residual]:
-  cheat
-QED
 
-Resume ld_focus_actual_raw_safety[singleton_read]:
+Resume ld_focus_raw_cut_coverage[singleton_read]:
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> b+sz <= dyn_floor C vs` by metis_tac[] >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
   `(MEM inst.inst_opcode [MLOAD;ILOAD] ==> ~in_revert_forward source s)` by
@@ -627,7 +731,7 @@ Resume ld_focus_actual_raw_safety[singleton_read]:
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_write]:
+Resume ld_focus_raw_cut_coverage[singleton_write]:
   `fn_shape_ok source /\ fn_inst_wf source` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
@@ -644,7 +748,7 @@ Resume ld_focus_actual_raw_safety[singleton_write]:
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_copy]:
+Resume ld_focus_raw_cut_coverage[singleton_copy]:
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
        b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs` by metis_tac[] >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
@@ -654,7 +758,7 @@ Resume ld_focus_actual_raw_safety[singleton_copy]:
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_dalloca]:
+Resume ld_focus_raw_cut_coverage[singleton_dalloca]:
   `ctx_has_dalloca C` by
     (simp[NoAsms, ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
   `w2n vs.vs_initial_fmp <= w2n s.vs_fmp` by
@@ -670,19 +774,19 @@ Resume ld_focus_actual_raw_safety[singleton_dalloca]:
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_restore]:
+Resume ld_focus_raw_cut_coverage[singleton_restore]:
   drule_all ld_sync_restore_effect_at >> strip_tac >>
   drule_all (SIMP_RULE (srw_ss()) [] ld_focus_raw_ordinary_effect) >>
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_residual_other]:
+Resume ld_focus_raw_cut_coverage[singleton_residual_other]:
   Cases_on `inst.inst_opcode = ALLOCA`
   >- suspend "singleton_alloca" >>
   suspend "singleton_data_external"
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_alloca]:
+Resume ld_focus_raw_cut_coverage[singleton_alloca]:
   `?out. inst.inst_outputs = [out]` by
     (qpat_assum `inst_wf inst` mp_tac >>
      qpat_assum `inst.inst_opcode = ALLOCA` mp_tac >>
@@ -702,7 +806,7 @@ Resume ld_focus_actual_raw_safety[singleton_alloca]:
   suspend "singleton_cached"
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_cached]:
+Resume ld_focus_raw_cut_coverage[singleton_cached]:
   `t.vs_inst_idx = t.vs_inst_idx` by simp[] >>
   drule_all lowerDloadSafetyAllocationTheory.ld_cached_alloca_endpoint >> strip_tac >>
   `ss.vs_current_bb = s.vs_current_bb /\ ss.vs_gas_readings = s.vs_gas_readings` by
@@ -721,6 +825,18 @@ Resume ld_focus_actual_raw_safety[singleton_cached]:
     (qpat_assum `g = _` SUBST1_TAC >> simp[NoAsms, arithmeticTheory.ADD1]) >>
   `ld_image f = FST (lower_dload_function_supply f.lf_supply source)` by
     (qpat_assum `f.lf_fn = source` mp_tac >> simp[NoAsms, ld_image_def]) >>
+  `!ni. active_inst source ni g.lf_src ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+      source ni g.lf_src` by
+    (rpt strip_tac >>
+     `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
+     qpat_assum `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)`
+       (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th]) >> once_rewrite_tac[th]) >>
+     irule ptrDisciplineTheory.frame_reachable_while_next >> BETA_TAC >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexists_tac `0` >> first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `^raw_point (ld_image f) j (u with vs_inst_idx := SUC t.vs_inst_idx)` suffices_by
     (qpat_assum `ld_image f = FST (lower_dload_function_supply (Sigma _) _)`
        (fn th => simp[NoAsms, th])) >>
@@ -733,7 +849,7 @@ Resume ld_focus_actual_raw_safety[singleton_cached]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_fresh]:
+Resume ld_focus_raw_cut_coverage[singleton_fresh]:
   drule_all lowerDloadSafetyAllocationTheory.ld_sync_original_site_fresh >> strip_tac >>
   mp_tac (lowerDloadSafetyAllocationTheory.ld_fresh_alloca_dispatch |> Q.INST
     [`s` |-> `s`, `t` |-> `t`, `inst` |-> `inst`, `out` |-> `out`,
@@ -776,7 +892,7 @@ Resume ld_focus_actual_raw_safety[singleton_fresh]:
   suspend "singleton_fresh_update"
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_fresh_update]:
+Resume ld_focus_raw_cut_coverage[singleton_fresh_update]:
   qabbrev_tac `Ar = A |+ ((f.lf_serial,inst.inst_id),(s.vs_alloca_next,t.vs_alloca_next,w2n sz))` >>
   qabbrev_tac `H' = f.lf_H |+ (out,(f.lf_serial,inst.inst_id))` >>
   qabbrev_tac `tn' = step_taint inst s ss tn` >>
@@ -817,7 +933,7 @@ Resume ld_focus_actual_raw_safety[singleton_fresh_update]:
   suspend "singleton_fresh_pack"
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_fresh_pack]:
+Resume ld_focus_raw_cut_coverage[singleton_fresh_pack]:
   `source_memory_write_ranges inst s = []` by
     (qpat_assum `inst.inst_opcode = ALLOCA` (fn th =>
        simp[NoAsms, th, source_memory_write_ranges_def])) >>
@@ -854,6 +970,20 @@ Resume ld_focus_actual_raw_safety[singleton_fresh_pack]:
      rpt strip_tac >>
      `ni = i` by metis_tac[REWRITE_RULE[venomInstTheory.fn_labels_def] active_inst_unique] >>
      qpat_assum `ni = i` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  `!ni. active_inst source ni g.lf_src ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG (step_prov PG G inst ss) tn'
+      source ni g.lf_src` by
+    (rpt strip_tac >>
+     `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
+     qpat_assum `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)`
+       (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th]) >> once_rewrite_tac[th]) >>
+     `tn' = step_taint inst s ss tn` by metis_tac[] >>
+     qpat_assum `tn' = step_taint inst s ss tn` SUBST1_TAC >>
+     irule ptrDisciplineTheory.frame_reachable_while_next >> BETA_TAC >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexists_tac `0` >> first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `^raw_point (ld_image f) j q` suffices_by
     (qpat_assum `ld_image f = FST (lower_dload_function_supply (Sigma _) _)`
        (fn th => simp[NoAsms, th]) >>
@@ -867,7 +997,7 @@ Resume ld_focus_actual_raw_safety[singleton_fresh_pack]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_data_external]:
+Resume ld_focus_raw_cut_coverage[singleton_data_external]:
   `pre_fmp_opcode inst.inst_opcode` by
     (qpat_assum `pre_fmp_syntax_ok source` mp_tac >>
      qpat_assum `MEM inst (fn_insts source)` mp_tac >>
@@ -907,7 +1037,7 @@ Resume ld_focus_actual_raw_safety[singleton_data_external]:
   >> suspend "singleton_obs_read"
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_obs_read]:
+Resume ld_focus_raw_cut_coverage[singleton_obs_read]:
   `fn_shape_ok source` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   drule ld_sync_memory >> strip_tac >>
@@ -965,7 +1095,7 @@ Resume ld_focus_actual_raw_safety[singleton_obs_read]:
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_data]:
+Resume ld_focus_raw_cut_coverage[singleton_data]:
   `fn_shape_ok source` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
@@ -981,7 +1111,7 @@ Resume ld_focus_actual_raw_safety[singleton_data]:
   suspend "singleton_sha3"
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_identity]:
+Resume ld_focus_raw_cut_coverage[singleton_identity]:
   `inst.inst_outputs = []` by
     (qpat_assum `MEM inst.inst_opcode (NOP::_)` (strip_assume_tac o REWRITE_RULE[MEM]) >>
      fs[inst_wf_def]) >>
@@ -1058,7 +1188,7 @@ Resume ld_focus_actual_raw_safety[singleton_identity]:
   pop_assum mp_tac >> simp[]
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_istore]:
+Resume ld_focus_raw_cut_coverage[singleton_istore]:
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
       b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs` by metis_tac[] >>
@@ -1131,7 +1261,7 @@ Resume ld_focus_actual_raw_safety[singleton_istore]:
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_sha3]:
+Resume ld_focus_raw_cut_coverage[singleton_sha3]:
   `inst.inst_opcode = SHA3` by
     (map_every (fn q => qpat_assum q mp_tac)
        [`MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]`,
@@ -1175,7 +1305,7 @@ Resume ld_focus_actual_raw_safety[singleton_sha3]:
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Resume ld_focus_actual_raw_safety[singleton_external]:
+Resume ld_focus_raw_cut_coverage[singleton_external]:
   `fn_shape_ok source` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
@@ -1256,4 +1386,21 @@ Resume ld_focus_actual_raw_safety[singleton_external]:
   qpat_assum `ld_image f = FST _` (rewrite_tac o single)
 QED
 
-Finalise ld_focus_actual_raw_safety
+Finalise ld_focus_raw_cut_coverage
+
+Theorem ld_focus_actual_raw_safety:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+  dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  callee_first names C.ctx_functions /\ o1_safe_upto D lo n C vs ==>
+  !fn inst s. raw_reachable vs C' fn inst s /\ gas_cut n vs s ==>
+    raw_mem_ok C' fn inst s /\ dload_offset_ok C' fn inst s /\
+    dload_headroom_ok C' fn inst s
+Proof
+  strip_tac >> drule_all ld_focus_stage_suppliers >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  drule_all (BETA_RULE ld_focus_raw_cut_coverage) >> disch_then assume_tac >>
+  irule (BETA_RULE ld_focus_raw_point_safety) >>
+  qexistsl_tac [`C`,`D`,`P`,`Sigma`,`lo`,`n`,`names`,`rpolicy`,`view`,`vs`] >>
+  simp[] >> metis_tac[]
+QED

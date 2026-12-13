@@ -5,7 +5,7 @@ Ancestors
 
 Theorem fmp_dalloca_sites:
   fmp_sites_ok sm fmp0 raw0 lo raw /\
-  raw0 <= w2n raw /\ fmp0 <= lo /\
+  raw0 <= w2n raw /\ fmp0 <= lo /\ lo <= w2n raw /\
   w2n raw + z < dimword (:256) /\
   sm1 = (if z = 0 then sm else sm |+ ((w2n raw,z),(lo,id))) ==>
   fmp_sites_ok sm1 fmp0 raw0 (lo+z) (n2w (w2n raw+z))
@@ -68,7 +68,7 @@ QED
 
 Theorem fmp_dalloca_shared:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  raw0 <= w2n s.vs_fmp /\ fmp0 <= lo /\
+  raw0 <= w2n s.vs_fmp /\ fmp0 <= lo /\ lo <= w2n s.vs_fmp /\
   inst.inst_opcode = DALLOCA /\ inst.inst_operands = [size_op] /\
   w2n s.vs_fmp + z < dimword (:256) /\
   sm1 = (if z = 0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) /\

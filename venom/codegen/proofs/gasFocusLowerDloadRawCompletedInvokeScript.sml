@@ -15,6 +15,8 @@ Libs
 val raw_point = ``\gn ti t.
   ?stk PG G tn fn inst s t0 A f fs N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
     gn = ld_image f /\
     ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -52,7 +54,19 @@ Proof
   metis_tac[lookup_block_MEM, lookup_block_label]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_focus_raw_completed_invoke:
+  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  code_layout_valid vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\ o1_safe_upto D lo n C vs /\
+  callee_first names C.ctx_functions /\
+  (!g. MEM g C.ctx_functions ==>
+    lookup_function g.fn_name C'.ctx_functions =
+      SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))) /\
+  (!g. MEM g C.ctx_functions ==> ir_supply_covers_fn (Sigma g.fn_name) g) /\
+  ^raw_point gn ti t /\ active_inst gn ti t /\ ti.inst_opcode = INVOKE /\
+  step_inst fuel C' ti t = OK u /\
+  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
+  gas_cut n vs (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^raw_point gn j (u with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   BETA_TAC >> strip_tac >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
@@ -71,35 +85,25 @@ Proof
   `gas_cut n vs uc /\ gas_cut n vs s` by suspend "cut" >>
   `taint_ok fn tn inst s` by
     (drule ld_sync_source >> strip_tac >>
-     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   drule completed_callee_first_fetch >>
   disch_then strip_assume_tac >>
   `ld_global lo A (f::fs)` by fs[] >>
   drule_all (BETA_RULE ld_focus_invoke_active_entry) >>
   disch_then (qx_choosel_then [`callee`,`argsS`,`cs`,`saved`,`fc`,`PG1`,`tn1`,`ic`,`Y`]
     (map_every assume_tac o CONJUNCTS)) >>
-  `ld_return_cont C callee cs cs` by suspend "continuation" >>
+  `enters_block callee cs cs /\ ld_return_cont C callee cs cs` by
+    suspend "continuation" >>
   suspend "return"
 QED
-*)
-Theorem ld_focus_raw_completed_invoke:
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\ o1_safe_upto D lo n C vs /\
-  callee_first names C.ctx_functions /\
-  (!g. MEM g C.ctx_functions ==>
-    lookup_function g.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))) /\
-  (!g. MEM g C.ctx_functions ==> ir_supply_covers_fn (Sigma g.fn_name) g) /\
-  ^raw_point gn ti t /\ active_inst gn ti t /\ ti.inst_opcode = INVOKE /\
-  step_inst fuel C' ti t = OK u /\
-  active_inst gn j (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  gas_cut n vs (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^raw_point gn j (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  cheat
-QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_raw_completed_invoke[singleton]:
   drule ld_sync_source >> strip_tac >>
   `inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES` by
@@ -112,9 +116,7 @@ Resume ld_focus_raw_completed_invoke[singleton]:
   `X = [inst]` by (drule_all ld_envelope_ordinary >> simp[]) >>
   `h = 0` by fs[] >> fs[ld_prefix_zero]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_raw_completed_invoke[cut]:
   `u.vs_gas_readings = uc.vs_gas_readings` by
     (drule gas_bind_outputs_readings >> simp[]) >>
@@ -128,9 +130,7 @@ Resume ld_focus_raw_completed_invoke[cut]:
   qpat_x_assum `gas_cut n vs (u with vs_inst_idx := _)` mp_tac >>
   simp[gas_cut_def] >> decide_tac
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_raw_completed_invoke[continuation]:
   `ALL_DISTINCT (MAP (\b. b.bb_label) callee.fn_blocks)` by
     (`MEM callee C.ctx_functions` by metis_tac[lookup_function_MEM] >>
@@ -143,15 +143,19 @@ Resume ld_focus_raw_completed_invoke[continuation]:
      (calleeT, SND (lower_dload_function_supply (Sigma nm) callee))` by
     metis_tac[pairTheory.PAIR] >>
   drule_all ld_setup_active_entry >> strip_tac >>
-  irule ld_return_cont_entry >> simp[]
+  simp[] >> irule ld_return_cont_entry >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_raw_completed_invoke[return]:
   `lookup_block t.vs_current_bb gn.fn_blocks = SOME bb` by
     (drule o1LowerDloadRunnerBoundaryTheory.ld_invoke_bind_control >> strip_tac >> fs[]) >>
   `calleeT = ld_image fc` by simp[ld_image_def] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C (saved::stk) PG1 FEMPTY tn1 callee ic cs` by
+    (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
+     conj_tac >- (qexists_tac `cs` >> first_assum ACCEPT_TAC) >>
+     qpat_assum `ld_sync _ _ _ _ (saved::stk) PG1 FEMPTY tn1 callee ic cs _ _ _ _`
+       (ACCEPT_TAC o cj 1 o MATCH_MP ld_sync_source)) >>
   Q.SUBGOAL_THEN `?sf rs cs' Ar fr tnr rinst se te PGr Gr Nr.
     run_blocks sf C callee cs = IntRet rs cs' /\
     ld_sync lo P C vs (saved::stk) PGr Gr tnr callee rinst se te Ar fr Nr /\
@@ -214,8 +218,5 @@ Resume ld_focus_raw_completed_invoke[return]:
   qpat_assum `gn = ld_image (HD (f1::fs))` (assume_tac o REWRITE_RULE [HD]) >>
   rewrite_tac[HD, TL, NOT_CONS_NIL] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_focus_raw_completed_invoke
-*)

@@ -41,49 +41,11 @@ Proof
   simp[gas_cut_def, LENGTH_DROP] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ld_global lo A (f::fs)` by fs[] >>
-  drule ld_sync_memory >> strip_tac >>
-  `s.vs_gas_readings = t.vs_gas_readings` by fs[ld_nonghost_def] >>
-  drule_all arithmetic_body_cut_back >> strip_tac >>
-  drule ld_sync_source >> strip_tac >>
-  `taint_ok fn tn inst s` by
-    (qpat_x_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
-     simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
-     metis_tac[]) >>
-  drule_all ld_sync_arithmetic_effect_at >> strip_tac >>
-  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-   ~is_alloca_op inst.inst_opcode /\ Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
-   source_memory_write_ranges inst s = []` by metis_tac[arithmetic_ordinary_unwritten] >>
-  drule_all ld_sync_ghost_step >> strip_tac >>
-  drule_all ld_sync_dyn_agree_unwritten >> strip_tac >>
-  drule ld_sync_active >> simp[] >> strip_tac >>
-  drule ld_sync_control >> strip_tac >>
-  drule_all ld_sync_fn_shape >> disch_then (strip_assume_tac o MATCH_MP o1_fn_shape_components) >>
-  qmatch_asmsub_abbrev_tac `run_block_non_phis fuel C' bb q` >>
-  `?j. get_instruction bb q.vs_inst_idx = SOME j` by
-    (irule (BETA_RULE ld_successful_body_fetch) >> metis_tac[]) >>
-  `q.vs_current_bb = s.vs_current_bb /\ q.vs_inst_idx = p + LENGTH [inst]` by
-    simp[Abbr `q`, ADD1] >>
-  `active_inst (ld_image f) j q` by
-    (simp[active_inst_def] >> qexists_tac `bb` >> fs[get_instruction_def] >>
-     metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  `ld_image f = FST (lower_dload_function_supply f.lf_supply fn)` by simp[ld_image_def] >>
-  `?i Y. active_inst fn i (ss with vs_inst_idx := SUC s.vs_inst_idx) /\
-         ld_envelope f.lf_supply fn (ss with vs_inst_idx := SUC s.vs_inst_idx)
-           (SUC s.vs_inst_idx) Y (SUC p) /\
-         0 < LENGTH Y /\ j = EL 0 Y` by
-    (drule_at (Pat `ld_envelope _ _ _ _ _ _`) ld_envelope_successor_head >>
-     disch_then (qspecl_then [`j`,`ss`,`q`,`ld_image f`] mp_tac) >>
-     simp[ADD1, Excl "EL"]) >>
-  suspend "advance"
-QED
-*)
 Theorem ld_focus_arithmetic_body_next:
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
   lookup_block t.vs_current_bb (ld_image f).fn_blocks = SOME bb /\
@@ -116,10 +78,44 @@ Theorem ld_focus_arithmetic_body_next:
     EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
                LENGTH ss.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (g::fs)
 Proof
-  cheat
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ld_global lo A (f::fs)` by fs[] >>
+  drule ld_sync_memory >> strip_tac >>
+  `s.vs_gas_readings = t.vs_gas_readings` by fs[ld_nonghost_def] >>
+  drule_all arithmetic_body_cut_back >> strip_tac >>
+  drule ld_sync_source >> strip_tac >>
+  `taint_ok fn tn inst s` by
+    (qpat_x_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
+     simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def, ptr_state_ok_def] >>
+     metis_tac[]) >>
+  drule_all ld_sync_arithmetic_effect_at >> strip_tac >>
+  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+   ~is_alloca_op inst.inst_opcode /\ Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
+   source_memory_write_ranges inst s = []` by metis_tac[arithmetic_ordinary_unwritten] >>
+  drule_all ld_sync_ghost_step >> strip_tac >>
+  drule_all ld_sync_dyn_agree_unwritten >> strip_tac >>
+  drule ld_sync_active >> simp[] >> strip_tac >>
+  drule ld_sync_control >> strip_tac >>
+  drule_all ld_sync_fn_shape >> disch_then (strip_assume_tac o MATCH_MP o1_fn_shape_components) >>
+  qmatch_asmsub_abbrev_tac `run_block_non_phis fuel C' bb q` >>
+  `?j. get_instruction bb q.vs_inst_idx = SOME j` by
+    (irule (BETA_RULE ld_successful_body_fetch) >> metis_tac[]) >>
+  `q.vs_current_bb = s.vs_current_bb /\ q.vs_inst_idx = p + LENGTH [inst]` by
+    simp[Abbr `q`, ADD1] >>
+  `active_inst (ld_image f) j q` by
+    (simp[active_inst_def] >> qexists_tac `bb` >> fs[get_instruction_def] >>
+     metis_tac[lookup_block_MEM, lookup_block_label]) >>
+  `ld_image f = FST (lower_dload_function_supply f.lf_supply fn)` by simp[ld_image_def] >>
+  `?i Y. active_inst fn i (ss with vs_inst_idx := SUC s.vs_inst_idx) /\
+         ld_envelope f.lf_supply fn (ss with vs_inst_idx := SUC s.vs_inst_idx)
+           (SUC s.vs_inst_idx) Y (SUC p) /\
+         0 < LENGTH Y /\ j = EL 0 Y` by
+    (drule_at (Pat `ld_envelope _ _ _ _ _ _`) ld_envelope_successor_head >>
+     disch_then (qspecl_then [`j`,`ss`,`q`,`ld_image f`] mp_tac) >>
+     simp[ADD1, Excl "EL"]) >>
+  suspend "advance"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_arithmetic_body_next[advance]:
   qabbrev_tac `s1 = ss with vs_inst_idx := SUC s.vs_inst_idx` >>
   qabbrev_tac `g = f with <|lf_src := s1; lf_tgt := q; lf_H := H';
@@ -168,8 +164,5 @@ Resume ld_focus_arithmetic_body_next[advance]:
   qpat_x_assum `EVERY (\a. _ /\ LENGTH ss.vs_gas_readings <= _) (g::fs)` mp_tac >>
   simp[] >> metis_tac[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_focus_arithmetic_body_next
-*)

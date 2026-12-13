@@ -39,7 +39,7 @@ Theorem focus_concretize_cut_taint_within:
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\ dead_wf D ==>
   taint_within_upto D n C' vs
 Proof
@@ -59,10 +59,43 @@ Proof
   qmatch_asmsub_abbrev_tac `ptr_chrono_history vs C' ht at` >>
   `gas_cut n vs at.po_state` by simp[Abbr `at`, ptr_observe_def] >>
   `active_inst at.po_fn at.po_inst at.po_state` by simp[Abbr `at`, ptr_observe_def] >>
-  (reverse (qpat_assum `!ht at. ptr_chrono_history vs C' ht at /\ _ ==> _`
-    (drule_all_then strip_assume_tac))
-   >- (fs[Abbr `at`, ptr_observe_def] >> drule_all ptr_cut_window_taint_steps >>
-       metis_tac[prim_recTheory.LESS_REFL])) >>
+  `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2;
+                          STOP;RETURN;SINK;SELFDESTRUCT]` by
+    (FIRST [drule_all ld_request_growth_external, drule step_inst_halt_opcodes] >>
+     simp[MEM] >> strip_tac >> simp[]) >>
+  (qpat_assum `!ht at. ptr_chrono_history vs C' ht at /\ _ ==> _`
+     (drule_all_then strip_assume_tac)
+   >| [
+     ALL_TAC,
+     fs[Abbr `at`, ptr_observe_def] >> drule_all ptr_cut_window_taint_steps >>
+     metis_tac[prim_recTheory.LESS_REFL],
+     qpat_x_assum `MEM inst.inst_opcode _`
+       (fn ops => fs[Abbr `at`, ptr_observe_def] >>
+         drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
+         drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+         mp_tac ops >> POP_ASSUM_LIST (K ALL_TAC) >> simp[MEM] >> strip_tac >>
+         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+              decodeAbortDefsTheory.operand_only_opcode_def])]) >>
+  `at.po_inst = a.po_inst` by
+    (qpat_assum `at.po_inst = concretize_inst_with_positions _ _`
+       (fn th => once_rewrite_tac[th] >> irule concretize_positions_other_opcode >>
+         rewrite_tac[GSYM th] >> fs[Abbr `at`, ptr_observe_def, MEM])) >>
+  drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
+  `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+    (qpat_assum `frame_reachable vs C _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          decodeStopReachTheory.frame_reachable_while_not_decode_stop)) >>
+     `MEM a.po_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2;
+                               STOP;RETURN;SINK;SELFDESTRUCT]` by
+       (qpat_assum `at.po_inst = a.po_inst` (fn th => once_rewrite_tac[GSYM th]) >>
+        qpat_assum `MEM inst.inst_opcode _` mp_tac >>
+        simp[NoAsms, Abbr `at`, ptr_observe_def]) >>
+     qpat_assum `MEM a.po_inst.inst_opcode _`
+       (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  qpat_assum `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==> _`
+    (drule_then strip_assume_tac) >>
   drule_all focus_concretize_cut_ghost_endpoint_ptr_safe >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
@@ -99,17 +132,17 @@ QED
 Resume focus_concretize_cut_taint_within[request]:
   `at.po_inst.inst_opcode <> INVOKE /\ step_inst fuel C' at.po_inst at.po_state = OK post /\
    LENGTH at.po_state.vs_requests < LENGTH post.vs_requests` by
-    (qpat_x_assum `at.po_inst = concretize_inst_with_positions _ _` kall_tac >>
-     simp[Abbr `at`, ptr_observe_def]) >>
+    (qpat_assum `Abbrev (at = ptr_observe stk PG G tn fn inst s)`
+       (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     simp[NoAsms, ptr_observe_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule_all ld_request_growth_external >> strip_tac >>
-  `at.po_inst = a.po_inst` by
-    (qpat_assum `at.po_inst = concretize_inst_with_positions _ _`
-       (fn th => once_rewrite_tac[th] >> irule concretize_positions_other_opcode >>
-         rewrite_tac[GSYM th] >> fs[MEM])) >>
   `~in_revert_forward a.po_fn a.po_state` by
     (irule active_inst_not_revert_forward >>
      qpat_assum `active_inst a.po_fn a.po_inst a.po_state` (irule_at Any) >>
-     simp[] >> (gvs[MEM])) >>
+     simp[] >>
+     qpat_assum `at.po_inst = a.po_inst` (fn eq =>
+       qpat_assum `MEM at.po_inst.inst_opcode _` (mp_tac o REWRITE_RULE [eq])) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[MEM] >> strip_tac >> simp[]) >>
   `EVERY bb_well_formed at.po_fn.fn_blocks` by
     (`wf_function fn` by (irule o1_ctx_shape_function_wf >> simp[] >> qexists `C'` >> simp[]) >>
      pop_assum mp_tac >>
@@ -135,21 +168,17 @@ Resume focus_concretize_cut_taint_within[request]:
     read_byte (w2n x+j) a.po_state.vs_memory = read_byte (w2n y+j) at.po_state.vs_memory` by
     (rpt gen_tac >> strip_tac >> drule_all focus_cut_paired_read_bytes_ptr_safe >> simp[]) >>
   drule_all focus_cut_paired_request_observation >>
-  qpat_x_assum `at.po_inst = concretize_inst_with_positions _ _` kall_tac >>
+  qpat_x_assum `at.po_inst = a.po_inst` kall_tac >>
   simp[Abbr `at`, ptr_observe_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume focus_concretize_cut_taint_within[halt]:
   `at.po_inst.inst_opcode <> INVOKE /\ step_inst fuel C' at.po_inst at.po_state = Halt post` by
-    (qpat_x_assum `at.po_inst = concretize_inst_with_positions _ _` kall_tac >>
-     simp[Abbr `at`, ptr_observe_def]) >>
+    (qpat_assum `Abbrev (at = ptr_observe stk PG G tn fn inst s)`
+       (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     simp[NoAsms, ptr_observe_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `MEM at.po_inst.inst_opcode [STOP;RETURN;SINK;SELFDESTRUCT]` by
     (drule step_inst_halt_opcodes >> simp[MEM]) >>
-  `at.po_inst = a.po_inst` by
-    (qpat_assum `at.po_inst = concretize_inst_with_positions _ _`
-       (fn th => once_rewrite_tac[th] >> irule concretize_positions_other_opcode >>
-         rewrite_tac[GSYM th] >> gvs[MEM])) >>
   `MEM a.po_inst.inst_opcode [STOP;RETURN;SINK;SELFDESTRUCT]` by
     (qpat_assum `at.po_inst = a.po_inst` (fn th => rewrite_tac[GSYM th]) >>
      first_assum ACCEPT_TAC) >>
@@ -195,29 +224,28 @@ Resume focus_concretize_cut_taint_within[halt]:
      reverse conj_tac
      >- (gen_tac >> strip_tac >> drule_all focus_cut_paired_read_bytes_ptr_safe >> simp[]) >>
      strip_tac >>
-     drule concretizePtrOwnershipErasureTheory.ptr_owner_op_projection >>
-     disch_then (qspec_then `addr` strip_assume_tac) >>
-     `w2n x + len <= lo /\ op_prov a.po_prov addr = NONE \/
-      (?v b sz. addr = Var v /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
-                b <= w2n x /\ w2n x + len <= b + sz)` by
-       (drule_all (SIMP_RULE (srw_ss()) [] (Q.INST
-          [`ranges` |-> `source_memory_read_ranges inst s`, `mops` |-> `mem_read_ops inst`]
-          concretizePtrObservationInterfaceTheory.ptr_access_range_classification)) >>
-        simp[])
-     >- (`op_prov TG addr = NONE` by
-          (Cases_on `op_prov TG addr` >> gvs[ptr_owner_erases_def, FLOOKUP_DEF]) >>
-         disj1_tac >> gvs[ptr_lookup_transport_def, ptr_value_transport_scalar_empty]) >>
-     Cases_on `op_prov TG addr` >> gvs[op_prov_def, ptr_owner_erases_def]
-     >- gvs[ptr_lookup_transport_def, ptr_value_transport_scalar_empty] >>
-     rename1 `FLOOKUP TG v = SOME tag` >> PairCases_on `tag` >>
-     `?p. FLOOKUP positions (Allocation tag1) = SOME (p,sz) /\ y = x - n2w b + n2w p` by
-       gvs[ptr_lookup_transport_def, ptr_value_transport_def, op_prov_def] >>
-     `p + sz < dimword (:256)` by
-       (drule_all concretizePtrPlacementBoundsTheory.ptr_stage_placements_strict_bound >> simp[]) >>
-     `w2n y = p + (w2n x - b)` by
-       (irule concretizePtrComparisonTransportTheory.ptr_closed_relocation_value >>
-        simp[] >> qexists `sz` >> simp[] >> decide_tac) >>
-     disj2_tac >> qexistsl [`tag0`,`tag1`,`b`,`sz`,`p`] >> simp[]) >>
+     `!aid pa sz. FLOOKUP positions (Allocation aid) = SOME (pa,sz) ==>
+         pa + sz < dimword (:256)` by
+       (rpt strip_tac >> drule_all concretizePtrPlacementBoundsTheory.ptr_stage_placements_strict_bound >>
+        simp[]) >>
+     mp_tac (Q.INST [`G` |-> `a.po_prov`, `fn` |-> `a.po_fn`,
+                     `inst` |-> `a.po_inst`, `s` |-> `a.po_state`,
+                     `dyn` |-> `dyn_floor C vs`,
+                     `ranges` |-> `source_memory_read_ranges a.po_inst a.po_state`,
+                     `mops` |-> `mem_read_ops a.po_inst`] ptr_cut_range_geometry) >>
+     simp[NoAsms] >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     strip_tac >| [
+       disj1_tac >> simp[] >> decide_tac,
+       disj1_tac >> simp[] >> decide_tac,
+       `FLOOKUP a.po_prov v = SOME (b,sz)` by
+         (drule concretizePtrOwnershipErasureTheory.ptr_owner_op_projection >>
+          disch_then (qspec_then `Var v` mp_tac) >>
+          simp[op_prov_def, concretizePtrPrefixLedgerTheory.ptr_owner_erases_def]) >>
+       `addr = Var v` by
+         (qpat_assum `ops.iao_ofst = addr` mp_tac >>
+          qpat_assum `ops.iao_ofst = Var v` (fn th => REWRITE_TAC [th]) >>
+          simp[]) >>
+       disj2_tac >> qexistsl_tac [`v`,`token`,`aid`,`b`,`sz`,`pa`] >> simp[]]) >>
   `!sh. step_inst 0 C a.po_inst a.po_state = Halt sh ==>
     (step_taint a.po_inst a.po_state sh a.po_taint).t_stor SUBSET
       D.d_stor sh.vs_call_ctx.cc_address (sh.vs_accounts sh.vs_call_ctx.cc_address).storage /\
@@ -246,10 +274,6 @@ Resume focus_concretize_cut_taint_within[halt]:
   qpat_x_assum `at.po_inst = concretize_inst_with_positions _ _` kall_tac >>
   qpat_x_assum `at.po_inst = a.po_inst` kall_tac >>
   simp[Abbr `at`, ptr_observe_def]
-QED
-*)
-Resume focus_concretize_cut_taint_within[halt]:
-  cheat
 QED
 
 Finalise focus_concretize_cut_taint_within

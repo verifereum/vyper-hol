@@ -19,7 +19,17 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_mem_word_read:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MLOAD;ILOAD] /\
+  inst.inst_operands = [p] /\ eval_operand p s = SOME x ==>
+  ?y. eval_operand p t = SOME y /\
+    word_agree_except (mem_word_taint tn.t_mem (w2n x))
+      (mload (w2n x) s) (mload (w2n y) t)
 Proof
   strip_tac >>
   `taint_ok fn tn inst s /\ o1_fn_shape C fn /\ make_ssa_input_ok fn` by
@@ -30,9 +40,8 @@ Proof
     (`!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
      `MEM p inst.inst_operands` by simp[] >>
      metis_tac[fmp_mem_operand_non_retpc]) >>
-  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
-  drule_all fmp_stage_frame_access_ceiling >> strip_tac >>
+  drule_all fmp_stage_frame_point_rel >>
+  disch_then (strip_assume_tac o REWRITE_RULE [fmp_stage_point_rel_def]) >>
   `wf_function fn` by fs[o1_fn_shape_def] >>
   `?y. eval_operand p t = SOME y /\
     (32=0 \/ (w2n x=w2n y /\ w2n x+32<=fmp_memory_ceiling eom floor) \/
@@ -53,19 +62,6 @@ Proof
   irule ld_memory_agree_slice_element >> simp[] >>
   qexistsl_tac [`fmp_memory_ceiling eom floor`,`tn.t_mem`,`fmp_ld_sites sm`] >>
   gvs[mem_word_taint_def] >> metis_tac[]
-QED
-*)
-Theorem fmp_mem_word_read:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MLOAD;ILOAD] /\
-  inst.inst_operands = [p] /\ eval_operand p s = SOME x ==>
-  ?y. eval_operand p t = SOME y /\
-    word_agree_except (mem_word_taint tn.t_mem (w2n x))
-      (mload (w2n x) s) (mload (w2n y) t)
-Proof
-  cheat
 QED
 
 Theorem fmp_mem_sha3_size_prov[local]:
@@ -90,30 +86,37 @@ Proof
   Cases_on `p = Var v` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_mem_sha3_size[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] /\
+  eval_operand sz s = SOME l ==> eval_operand sz t = SOME l
 Proof
   strip_tac >>
   `op_prov G sz = NONE` by metis_tac[fmp_mem_sha3_size_prov] >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn sz = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
-  `MEM sz inst.inst_operands /\ inst.inst_opcode <> PHI /\
+  `MEM sz inst.inst_operands /\ inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
    (!v. ~retpc_use_ok inst v)` by simp[retpc_use_ok_def] >>
   `!v. sz = Var v ==> ~retpc_var fn v` by
     metis_tac[fmp_mem_operand_non_retpc] >>
   drule_all fmp_mem_operand_clean >> simp[]
 QED
-*)
-Theorem fmp_mem_sha3_size[local]:
+
+Theorem fmp_mem_sha3_read:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] /\
-  eval_operand sz s = SOME l ==> eval_operand sz t = SOME l
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
+  ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
+  inst.inst_operands = [p;sz] /\
+  eval_operand p s = SOME x /\ eval_operand sz s = SOME l ==>
+  ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
+    read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t
 Proof
   strip_tac >>
   `eval_operand sz t = SOME l` by metis_tac[fmp_mem_sha3_size] >>
@@ -128,23 +131,12 @@ Proof
   `~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN]` by simp[] >>
   drule_all fmp_mem_clean_read >> strip_tac >> qexists_tac `y` >> simp[]
 QED
-*)
-Theorem fmp_mem_sha3_read:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
-  inst.inst_operands = [p;sz] /\
-  eval_operand p s = SOME x /\ eval_operand sz s = SOME l ==>
-  ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
-    read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t
-Proof
-  cheat
-QED
 
 Theorem fmp_mem_word_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [MLOAD;ILOAD] /\
   step_inst k C inst s = OK s1 ==>
@@ -169,6 +161,8 @@ QED
 Theorem fmp_mem_sha3_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
   step_inst k C inst s = OK s1 ==>
@@ -207,6 +201,8 @@ Theorem fmp_mem_reads_sim:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>

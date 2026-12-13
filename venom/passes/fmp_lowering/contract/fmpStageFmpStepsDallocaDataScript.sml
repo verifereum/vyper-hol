@@ -35,13 +35,7 @@ Proof
   `FLOOKUP t'.vs_vars v = FLOOKUP t.vs_vars v` by
     (qpat_x_assum `!v. v <> out /\ MEM v live' /\ _ ==> _` irule >> simp[]) >>
   `MEM v live` by metis_tac[] >>
-  gvs[] >>
-  gvs[fmp_value_rel_def] >>
-  Cases_on `FLOOKUP G v` >>
-  gvs[ld_value_agree_def] >>
-  PairCases_on `x'` >> gvs[FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
-  qpat_x_assum `!k v. FLOOKUP sm k = SOME v ==> _` drule >>
-  strip_tac >> simp[]
+  gvs[] >> metis_tac[fmp_dalloca_value_extend]
 QED
 
 Theorem fmp_dalloca_live_transport[local]:
@@ -64,7 +58,7 @@ QED
 
 Theorem fmp_dalloca_output_value:
   inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
-  w2n s.vs_fmp + z < dimword (:256) /\
+  w2n s.vs_fmp + z < dimword (:256) /\ lo <= w2n s.vs_fmp /\
   s1 = update_var out s.vs_fmp
     (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
   sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) ==>
@@ -76,7 +70,8 @@ Proof
        update_var_def, FLOOKUP_UPDATE, fmp_value_rel_def] >>
   gvs[] >> Cases_on `z=0` >>
   simp[ld_value_agree_def, FLOOKUP_fmp_ld_sites, FLOOKUP_UPDATE,
-       WORD_ADD_SUB2]
+       WORD_ADD_SUB2] >>
+  qexists_tac `lo` >> simp[]
 QED
 
 Theorem fmp_dalloca_env_updates_at:
@@ -87,7 +82,7 @@ Theorem fmp_dalloca_env_updates_at:
   EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned] /\
   ~MEM runner (fn_ir_vars fn) /\
   ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
-  w2n s.vs_fmp + z < dimword (:256) /\
+  w2n s.vs_fmp + z < dimword (:256) /\ lo <= w2n s.vs_fmp /\
   s1 = update_var out s.vs_fmp
     (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
   t1 = (update_var runner (n2w (lo+z))
@@ -133,7 +128,7 @@ Theorem fmp_dalloca_env_updates:
   EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned] /\
   ~MEM runner (fn_ir_vars fn) /\
   ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
-  w2n s.vs_fmp + z < dimword (:256) /\
+  w2n s.vs_fmp + z < dimword (:256) /\ lo <= w2n s.vs_fmp /\
   s1 = update_var out s.vs_fmp
     (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
   t1 = (update_var runner (n2w (lo+z))
@@ -168,13 +163,6 @@ Theorem fmp_dalloca_params_updates:
   fmp_params_rel sm1 PG (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
 Proof
   simp[update_var_def, fmp_params_rel_def] >> strip_tac >>
-  rpt strip_tac >> first_x_assum drule >>
-  simp[fmp_value_rel_def] >> strip_tac >> simp[] >>
-  Cases_on `if k < LENGTH PG then EL k PG else NONE` >>
-  gvs[ld_value_agree_def] >> disj2_tac >>
-  rename1 `FLOOKUP (fmp_ld_sites sm) site = SOME (b,c,n)` >>
-  PairCases_on `site` >> gvs[FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
-  qpat_x_assum `!k v. FLOOKUP sm k = SOME v ==> _` drule >>
-  strip_tac >> qexistsl_tac [`b`, `c`, `n`] >>
-  simp[FLOOKUP_fmp_ld_sites]
+  rpt strip_tac >> irule fmp_dalloca_value_extend >> qexists_tac `sm` >>
+  metis_tac[]
 QED

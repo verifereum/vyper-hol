@@ -51,30 +51,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  drule ld_sync_source >> strip_tac >>
-  drule_all ld_sync_fn_shape >> strip_tac >>
-  drule o1_fn_shape_components >> strip_tac >>
-  drule_all ld_request_growth_external >> disch_tac >>
-  qpat_x_assum `ti = EL h X` SUBST_ALL_TAC >>
-  drule_all ld_external_emission_singleton >> strip_tac >>
-  qpat_x_assum `X = [inst]` SUBST_ALL_TAC >>
-  qpat_x_assum `h = 0` SUBST_ALL_TAC >>
-  qhdtm_x_assum `dload_prefix_match`
-    (strip_assume_tac o REWRITE_RULE [cj 1 dload_prefix_match_def]) >>
-  qpat_x_assum `t = t0` SUBST_ALL_TAC >>
-  qpat_x_assum `un = un0` SUBST_ALL_TAC >>
-  rule_assum_tac (REWRITE_RULE [EL, HD]) >>
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  qhdtm_x_assum `o1_safe_upto`
-    (strip_assume_tac o REWRITE_RULE [o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
-  drule_all ptr_discipline_upto_at >> strip_tac >>
-  drule_then assume_tac dload_boundary_shared_store >>
-  suspend "calls"
-QED
-*)
 Theorem ld_focus_frame_request_row:
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\ dead_wf D /\
   ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
@@ -93,10 +69,33 @@ Theorem ld_focus_frame_request_row:
   un.t_trans SUBSET D.d_trans t.vs_call_ctx.cc_address
     (t.vs_transient t.vs_call_ctx.cc_address)
 Proof
-  cheat
+  strip_tac >>
+  drule ld_sync_source >> strip_tac >>
+  drule_all ld_sync_fn_shape >> strip_tac >>
+  drule o1_fn_shape_components >> strip_tac >>
+  drule_all ld_request_growth_external >> disch_tac >>
+  qpat_x_assum `ti = EL h X` SUBST_ALL_TAC >>
+  drule_all ld_external_emission_singleton >> strip_tac >>
+  qpat_x_assum `X = [inst]` SUBST_ALL_TAC >>
+  qpat_x_assum `h = 0` SUBST_ALL_TAC >>
+  qhdtm_x_assum `dload_prefix_match`
+    (strip_assume_tac o REWRITE_RULE [cj 1 dload_prefix_match_def]) >>
+  qpat_x_assum `t = t0` SUBST_ALL_TAC >>
+  qpat_x_assum `un = un0` SUBST_ALL_TAC >>
+  rule_assum_tac (REWRITE_RULE [EL, HD]) >>
+  `gas_cut n vs s` by fs[gas_cut_def] >>
+  qhdtm_x_assum `o1_safe_upto`
+    (strip_assume_tac o REWRITE_RULE [o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+    decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac
+    o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+  drule_then assume_tac dload_boundary_shared_store >>
+  suspend "calls"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_frame_request_row[calls]:
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET] /\
@@ -143,9 +142,7 @@ Resume ld_focus_frame_request_row[calls]:
   qexistsl [`tn.t_trans`, `s.vs_transient s.vs_call_ctx.cc_address`] >>
   simp[] >> metis_tac[o1PipelineComposeTheory.storage_agree_except_mono]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_frame_request_row[backward_growth]:
   Cases_on `inst.inst_opcode = CREATE \/ inst.inst_opcode = CREATE2`
   >- suspend "create" >>
@@ -157,9 +154,7 @@ Resume ld_focus_frame_request_row[backward_growth]:
       simp_tac bool_ss [MEM] >> metis_tac[]) >>
   suspend "call_static"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_frame_request_row[create]:
   `FDOM G SUBSET fn_pv P fn` by metis_tac[] >>
   `s.vs_labels = t0.vs_labels` by metis_tac[dload_equal_environment_code] >>
@@ -170,9 +165,7 @@ Resume ld_focus_frame_request_row[create]:
   `MEM inst.inst_opcode [CREATE;CREATE2]` by fs[MEM] >>
   qexists `s1` >> simp[] >> drule_all ld_create_step_request_growth >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_frame_request_row[delegate]:
   `?g a off sz r rs'. inst.inst_operands = [g;a;off;sz;r;rs']` by
     (qpat_x_assum `inst_wf inst` mp_tac >>
@@ -211,9 +204,7 @@ Resume ld_focus_frame_request_row[delegate]:
      simp[venom_call_request_def]) >>
   gvs[update_var_def, Excl "consume_call_outcome_eq"]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_frame_request_row[call_static]:
   Q.SUBGOAL_THEN
     `?gas addr value a sz r rs'.
@@ -277,8 +268,5 @@ Resume ld_focus_frame_request_row[call_static]:
     (mp_then Any assume_tac concretizeLayoutExternalCallTheory.ext_call_execution_request_growth) >>
   qexists `s1` >> metis_tac[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_focus_frame_request_row
-*)
