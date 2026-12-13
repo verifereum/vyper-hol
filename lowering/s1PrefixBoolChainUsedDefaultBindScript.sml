@@ -174,24 +174,21 @@ Resume bool_chain_used_default_bind_prefix[child]:
   first_assum (irule_at Any)
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume bool_chain_used_default_bind_prefix[advance]:
   map_every qx_gen_tac [`marks`,`hs`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>
-  conj_tac
-  >- (qpat_assum `!marks hs mid G1 tn1 t. _ ==> bool_chain_default_ready _ _ _ _ _ _ _`
-        irule >> simp[] >> qexists_tac `marks` >> simp[]) >>
   qexistsl_tac [`done ++ [a]`,`dops ++ [opnd]`,`dvs ++ hs`,
     `fs ++ [flag]`,`ts ++ [dt]`,`prev ++ marks`] >>
-  simp[APPEND_ASSOC,MAP_APPEND] >>
+  simp[APPEND_ASSOC,MAP_APPEND,FLAT_APPEND] >>
+  conj_tac
+  >- (qpat_assum `!marks hs mid G1 tn1 t. _ ==> bool_chain_default_ready _ _ _ _ _ _ _`
+        (qspecl_then [`marks`,`hs`,`mid`,`G1`,`tn1`,`t`] mp_tac) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      simp[APPEND_ASSOC]) >>
   conj_tac
   >- (irule stage_intcall_args_snoc >> simp[] >> qexists_tac `si` >> simp[]) >>
   conj_tac
   >- (irule stage_intcall_args_snoc >> simp[] >> qexists_tac `shi` >> simp[]) >>
   drule_all default_replay_snoc >> simp[]
-QED
-*)
-Resume bool_chain_used_default_bind_prefix[advance]:
-  cheat
 QED
 
 Finalise bool_chain_used_default_bind_prefix
