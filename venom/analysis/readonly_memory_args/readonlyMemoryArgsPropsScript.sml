@@ -350,6 +350,7 @@ Proof
   rw[bp_get_read_location_def, is_raw_fmp_opcode_def, read_effects_def,
      mem_read_ops_def, bp_segment_from_ops_def] >>
   Cases_on `bp_ptr_from_op bp (Var src)` >> simp[] >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] src` >> simp[] >>
   Cases_on `x` >> simp[]
 QED
 

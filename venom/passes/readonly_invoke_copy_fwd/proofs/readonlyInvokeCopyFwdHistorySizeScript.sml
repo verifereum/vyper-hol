@@ -60,7 +60,7 @@ Theorem ricf_located_event_positive_no_intervening_source_invoke:
 Proof
   strip_tac >>
   drule_all ricf_located_event_read_size >> strip_tac >>
-  `(bp_get_read_location e.rfe_ctx.icf_bp
+  `(bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
       (ricf_event_copy e current) AddrSp_Memory).ml_size <> SOME 0` by
     (strip_tac >> gvs[]) >>
   drule_all ricf_located_event_no_intervening_source_invoke >> simp[]
