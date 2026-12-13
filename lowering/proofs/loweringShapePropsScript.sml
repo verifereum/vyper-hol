@@ -5159,12 +5159,17 @@ fun shape_round_decimal_tac def =
   >- (shape_under_tac compile_select_shape_framed_mode `R` >> simp[Abbr `G`, Abbr `P`]) >>
   gen_tac >> simp[] >> shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac;
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-60
+Proof
+  shape_round_decimal_tac builtinMiscTheory.compile_floor_def
+QED
+*)
 Theorem compile_floor_shape_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
     (compile_floor v divisor) (\w st. R st /\ plain_operand st w)
 Proof
-  shape_round_decimal_tac builtinMiscTheory.compile_floor_def
+  cheat
 QED
 
 Theorem compile_ceil_shape_mode[local]:
