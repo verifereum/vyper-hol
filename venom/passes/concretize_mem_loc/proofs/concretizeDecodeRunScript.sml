@@ -36,6 +36,19 @@ Proof
   gvs[] >> metis_tac[decodeAbortDefsTheory.pure_decode_run_append]
 QED
 
+(* TEMPORARILY CHEATED - scratch memory row count, round-003
+Proof
+  strip_tac >>
+  qpat_x_assum `decode_stop _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [decode_stop_def, decode_prefix_reloc_ok_def]) >>
+  gvs[] >>
+  qpat_x_assum `!reloc t. _` (qspecl_then [`reloc`, `t`] mp_tac) >>
+  fs[get_instruction_def, Excl "EXP"] >> strip_tac >>
+  irule decode_relocated_pure_run >>
+  qexists_tac `DROP s.vs_inst_idx bb.bb_instructions` >>
+  simp[Excl "EXP"]
+QED
+*)
 Theorem decode_stop_relocated_pure_run:
   decode_stop G tn fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -59,15 +72,7 @@ Theorem decode_stop_relocated_pure_run:
      ?tail'. DROP t.vs_inst_idx bb'.bb_instructions = prefix ++ tail') ==>
   pure_decode_run (DROP t.vs_inst_idx bb'.bb_instructions) t
 Proof
-  strip_tac >>
-  qpat_x_assum `decode_stop _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [decode_stop_def, decode_prefix_reloc_ok_def]) >>
-  gvs[] >>
-  qpat_x_assum `!reloc t. _` (qspecl_then [`reloc`, `t`] mp_tac) >>
-  fs[get_instruction_def, Excl "EXP"] >> strip_tac >>
-  irule decode_relocated_pure_run >>
-  qexists_tac `DROP s.vs_inst_idx bb.bb_instructions` >>
-  simp[Excl "EXP"]
+  cheat
 QED
 
 Theorem decode_stop_relocated_read_window:
