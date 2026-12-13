@@ -327,7 +327,7 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
           qpat_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
             (fn loc => simp[NoAsms, off, loc, loweringPostsTheory.wb_frame_def,
                loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def,
-               loweringPostsTheory.dynarray_len_untupled_def, cenv_without_defaults_def]))) >>
+               loweringPostsTheory.dynarray_len_at_def, cenv_without_defaults_def]))) >>
      pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
      `!D p st G tn z. ghost_inv_at D lo d (cenv_without_defaults cenv name) p st G tn z =
                       ghost_inv_at D lo d cenv p st G tn z` by

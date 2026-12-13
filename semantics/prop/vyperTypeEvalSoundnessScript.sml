@@ -86,7 +86,8 @@ Theorem type_sound_captured_indices_transport[local]:
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
     eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
     (case pv of Value _ => F | _ => T) /\
-    subscript_vtype bvt (expr_type e) = SOME out /\
+    subscript_vtype bvt e = SOME out /\
+    (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
     expr_result_typed env e (Value v)) anc /\
   state_well_typed st /\ state_well_typed st' /\ typed_scope_transition st st' /\
   vyperImmutableMetadataFrame$immutable_metadata_frame st st' ==>
@@ -94,7 +95,8 @@ Theorem type_sound_captured_indices_transport[local]:
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
     eval_result_typed (env,cx,st') pv bvt /\ live_memory_result st' pv /\
     (case pv of Value _ => F | _ => T) /\
-    subscript_vtype bvt (expr_type e) = SOME out /\
+    subscript_vtype bvt e = SOME out /\
+    (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
     expr_result_typed env e (Value v)) anc
 Proof
   Induct_on `anc` >- simp[] >>
@@ -109,7 +111,8 @@ Theorem type_sound_recheck_captured_indices[local]:
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
     eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
     (case pv of Value _ => F | _ => T) /\
-    subscript_vtype bvt (expr_type e) = SOME out /\
+    subscript_vtype bvt e = SOME out /\
+    (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
     expr_result_typed env e (Value v)) anc /\
   recheck_target_indices cx anc st = (r,st') ==>
   st' = st /\ no_type_error_result r /\
@@ -270,7 +273,8 @@ Theorem type_sound_reference_induction_strengthen[local]:
        sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
        eval_result_typed (env,cx,st') p bvt /\ live_memory_result st' p /\
        (case p of Value _ => F | _ => T) /\
-       subscript_vtype bvt (expr_type idx) = SOME out /\
+       subscript_vtype bvt idx = SOME out /\
+       (case bvt of Type ct => subscript_index_matches ct idx v | _ => T) /\
        expr_result_typed env idx (Value v)) ancestors)) /\ g /\ h /\ i) ==>
   a /\ b /\ c /\ d /\ e /\ f /\ (!cx bt. B cx bt) /\ g /\ h /\ i
 Proof
@@ -2059,6 +2063,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
               `expr_result_typed env e (Value v)` by
                 gvs[expr_result_typed_def, expr_runtime_typed_def, value_runtime_typed_def,
                     value_result_typed_def] >>
+              drule_all_then assume_tac eval_expr_subscript_vtype_index_matches >>
               strip_tac >>
               drule vyperPlaceFramesTheory.extend_place_state >> strip_tac >> gvs[] >>
               drule_all extend_target_subscript_place_sound >>
@@ -2488,6 +2493,10 @@ Resume eval_scc_type_sound_results_mutual[Expr_Subscript_projection]:
               simp_tac(srw_ss())[] >> strip_tac >>
               rule_assum_tac (REWRITE_RULE [sumTheory.sum_case_def]) >>
               rule_assum_tac BETA_RULE >>
+              drule_all_then assume_tac eval_expr_subscript_vtype_index_matches >>
+              `subscript_index_matches (expr_type e) e' v` by
+                (Cases_on `bvt` >>
+                 gvs[vtype_annotation_ok_def, subscript_index_matches_def]) >>
               drule_all select_projection_subscript_sound >> strip_tac >> gvs[expr_type_def] >>
               qpat_x_assum `st' = _` SUBST1_TAC >> simp[]) >>
           simp_tac(srw_ss())[] >> strip_tac >> gvs[no_type_error_result_def]) >>
@@ -4840,6 +4849,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
     (irule eval_result_typed_transport >> qexists_tac `st1` >> simp[eval_result_typed_def]) >>
   `writable_place_result cx st2 base_pv` by
     metis_tac[writable_place_result_transport] >>
+  drule_all_then assume_tac eval_expr_subscript_vtype_index_matches >>
   drule_all subscript_vtype_result_step_type >> strip_tac >>
   drule_all extend_place_writable >> simp[]
 QED
@@ -5612,6 +5622,7 @@ Resume eval_scc_type_sound_results_mutual[ReferenceIndices_SubscriptTarget]:
     metis_tac[type_place_target_well_formed_vtype_stmt] >>
   `case base_pv of Value _ => F | _ => T` by
     (drule eval_base_place_result_shape >> strip_tac >> gvs[]) >>
+  drule_all_then assume_tac eval_expr_subscript_vtype_index_matches >>
   drule vyperPlaceFramesTheory.extend_place_state >> strip_tac >>
   qpat_x_assum `st' = _` SUBST1_TAC >>
   simp[EVERY_APPEND, type_sound_live_trace] >>

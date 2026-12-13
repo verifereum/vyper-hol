@@ -18,7 +18,7 @@
 Theory allocLimitsProps
 Ancestors
   allocLimits compileVyper compileEnv supportedExprTraverse
-  supportedStmtTraverse vyperAST list
+  supportedStmtTraverse vyperAST list vyperTypeSystem[qualified]
 
 Theorem alloc_limits_expr_not_extcode:
   alloc_limits_expr cenv e ==> ~is_extcode e
@@ -389,6 +389,23 @@ Proof
   ntac 2 gen_tac >> strip_tac >>
   measureInduct_on `base_assignment_target_size bt` >>
   Cases_on `bt` >> gvs[target_store_place_def]
+QED
+
+Theorem subscript_target_place_type:
+  target_place_type cenv bt = SOME (value_type_place bvt) /\
+  subscript_vtype bvt key = SOME vt ==>
+  target_place_type cenv (SubscriptTarget bt key) = SOME (value_type_place vt)
+Proof
+  Cases_on `bvt`
+  >- (rename1 `Type ty` >> Cases_on `ty` >>
+      rw[vyperTypeSystemTheory.subscript_vtype_def, AllCaseEqs(),
+         exprLoweringTheory.value_type_place_def, target_place_type_def] >>
+      gvs[exprLoweringTheory.value_type_place_def]
+      >~ [`0 <= n`]
+      >- (`ABS n = n` by simp[] >>
+          asm_rewrite_tac[exprLoweringTheory.literal_int_index_def, oEL_THM])) >>
+  rw[vyperTypeSystemTheory.subscript_vtype_def, AllCaseEqs(),
+     exprLoweringTheory.value_type_place_def, target_place_type_def]
 QED
 
 Theorem target_place_type_frame:

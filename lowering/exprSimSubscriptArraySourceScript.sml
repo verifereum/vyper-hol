@@ -467,14 +467,7 @@ Proof
      qpat_x_assum `!y. expr_size y < _ ==> _` (qspec_then `e'` mp_tac) >>
      (impl_tac >- simp[expr_size_def]) >>
      disch_then (qspec_then `vt'` mp_tac) >> simp[] >> strip_tac >>
-     Cases_on `vt'` >>
-     gvs[subscript_vtype_def, well_formed_vtype_def, AllCaseEqs()] >>
-     rename1 `subscript_vtype (Type base_ty) _ = SOME _` >>
-     Cases_on `base_ty` >>
-     gvs[subscript_vtype_def, well_formed_vtype_def,
-         well_formed_type_def, evaluate_type_def, AllCaseEqs()] >>
-     rename1 `evaluate_type env.type_defs elem_ty` >>
-     Cases_on `evaluate_type env.type_defs elem_ty` >> gvs[]) >>
+     metis_tac[vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt]) >>
   irule type_place_expr_value_typed >> simp[] >>
   first_x_assum drule >> simp[well_formed_vtype_def]
 QED

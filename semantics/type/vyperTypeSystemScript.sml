@@ -589,29 +589,25 @@ Definition vtype_annotation_ok_def:
 End
 
 (* Tuple selection is syntactic: only an in-range integer literal determines
-   the result type. Arrays retain ordinary integer expression indices. *)
-Definition subscript_type_ok_def:
-  subscript_type_ok (ArrayT elem_ty _) idx result_ty =
-    (result_ty = elem_ty /\ is_int_type (expr_type idx)) /\
-  subscript_type_ok (TupleT ts) idx result_ty =
+   the result type. Arrays and hashmaps take ordinary index expressions. *)
+Definition subscript_vtype_def:
+  subscript_vtype (Type (ArrayT elem_ty _)) idx =
+    (if is_int_type (expr_type idx) then SOME (Type elem_ty) else NONE) /\
+  subscript_vtype (Type (TupleT ts)) idx =
     (case idx of
      | Literal idx_ty (IntL n) =>
-         is_int_type idx_ty /\ 0 <= n /\ Num n < LENGTH ts /\
-         EL (Num n) ts = result_ty
-     | _ => F) /\
-  subscript_type_ok (BaseT _) _ _ = F /\
-  subscript_type_ok (StructT _) _ _ = F /\
-  subscript_type_ok (FlagT _) _ _ = F /\
-  subscript_type_ok NoneT _ _ = F
+         if is_int_type idx_ty /\ 0 <= n /\ Num n < LENGTH ts then
+           SOME (Type (EL (Num n) ts))
+         else NONE
+     | _ => NONE) /\
+  subscript_vtype (HashMapT kt vt) idx =
+    (if expr_type idx = kt /\ hashmap_key_type kt then SOME vt else NONE) /\
+  subscript_vtype _ _ = NONE
 End
 
-Definition subscript_vtype_def:
-  subscript_vtype (Type (ArrayT elem_ty _)) idx_ty =
-    (if is_int_type idx_ty then SOME (Type elem_ty) else NONE) /\
-  subscript_vtype (Type (TupleT ts)) idx_ty = NONE /\
-  subscript_vtype (HashMapT kt vt) idx_ty =
-    (if idx_ty = kt /\ hashmap_key_type kt then SOME vt else NONE) /\
-  subscript_vtype _ _ = NONE
+Definition subscript_type_ok_def:
+  subscript_type_ok ty idx result_ty <=>
+    subscript_vtype (Type ty) idx = SOME (Type result_ty)
 End
 
 Definition attribute_type_def:
@@ -949,7 +945,7 @@ Definition well_typed_expr_def:
      ((well_typed_expr env e1 /\ subscript_type_ok (expr_type e1) e2 ty /\
        subscript_base_type_exact env e1) \/
       (?vt. type_place_expr env e1 = SOME vt /\
-            subscript_vtype vt (expr_type e2) = SOME (Type ty)))) /\
+            subscript_vtype vt e2 = SOME (Type ty)))) /\
   well_typed_expr env (Attribute ty e id) =
     (well_typed_expr env e /\ attribute_type_ok env.type_defs (expr_type e) id ty /\
      well_formed_type env.type_defs ty) /\
@@ -1052,7 +1048,7 @@ Definition well_typed_expr_def:
     (if well_typed_expr env e2 then
        case type_place_expr env e1 of
        | SOME vt =>
-           (case subscript_vtype vt (expr_type e2) of
+           (case subscript_vtype vt e2 of
             | SOME vt' => if vtype_annotation_ok vt' ty then SOME vt' else NONE
             | NONE => NONE)
        | NONE => NONE
@@ -1072,7 +1068,7 @@ Definition well_typed_expr_def:
   type_place_target env (SubscriptTarget tgt e) =
     (if well_typed_expr env e then
        case type_place_target env tgt of
-       | SOME vt => subscript_vtype vt (expr_type e)
+       | SOME vt => subscript_vtype vt e
        | NONE => NONE
      else NONE) /\
   type_place_target env (AttributeTarget tgt id) =

@@ -2,7 +2,7 @@
    EL_mem_bytes_at. No ownership or history invariant is defined here. *)
 Theory bodyPtrSubscriptMemoryRebuild
 Ancestors
-  targetSubscriptMemory valueEncodingProps valueEncodingProofs
+  targetSubscriptMemory placeMemoryPathRebuild valueEncodingProps valueEncodingProofs
   valueTypingMemoryProps valueEncoding valueEncodingDefs exprSimAggregateEncoding vyperTyping
   list arithmetic tupleMemoryLayout typedCopyTuplePtr vyperTypeDefaults
   loweringPosts alist vyperArray vyperAssignPreservesType vyperValueOperation pair vyperState
@@ -266,36 +266,11 @@ Theorem mem_step_replace_in_memory:
       (if addr < LENGTH mem then EL addr mem else 0w)) ==>
     val_in_memory tv a' off mem'
 Proof
-  rpt gen_tac >> Cases_on `sb`
-  >- (rename1 `ValueSubscript sv` >> Cases_on `sv` >>
-      simp[mem_step_offset_def] >> Cases_on `tv` >>
-      simp[mem_step_offset_def]
-      >- (Cases_on `a` >> simp[value_has_type_def] >>
-          rename1 `ArrayV av` >> Cases_on `av` >>
-          simp[value_has_type_def, assign_subscripts_def, array_set_index_def,
-               CaseEq "option"] >> rpt strip_tac >> gvs[]) >>
-      Cases_on `b` >> Cases_on `a` >> simp[value_has_type_def] >>
-      rename1 `ArrayV av` >> Cases_on `av` >> simp[value_has_type_def] >>
-      rpt strip_tac >>
-      gvs[mem_step_offset_def, assign_subscripts_def, CaseEq "option"]
-      >- (`?kvs'. a' = ArrayV (SArrayV kvs')` by
-            (Cases_on `new = default_value etv` >> gvs[array_set_index_def]) >>
-          gvs[] >> irule sarray_in_memory_replace >>
-          simp[value_has_type_def, well_formed_type_value_def] >>
-          conj_tac >- gvs[well_formed_type_value_def] >>
-          qexistsl_tac [`i`, `l`, `mem`, `new`] >> simp[] >>
-          rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-      gvs[array_set_index_def] >>
-      gvs[bodySimAugPlaceStoreTheory.aug_place_update_list] >> irule dynarray_in_memory_replace >>
-      asm_simp_tac (srw_ss()) [AC ADD_ASSOC ADD_COMM] >>
-      qexists_tac `mem` >> simp[] >>
-      rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  Cases_on `tv` >> Cases_on `a` >>
-  simp[mem_step_offset_def, value_has_type_def, assign_subscripts_def,
-       val_in_memory_def, evaluate_subscripts_def, CaseEq "option"] >>
-  rpt strip_tac >> gvs[] >>
-  simp[val_in_memory_def] >> irule fields_in_memory_replace >>
-  asm_simp_tac (srw_ss()) [AC ADD_ASSOC ADD_COMM] >>
-  qexists_tac `mem` >> simp[] >>
-  rpt strip_tac >> first_x_assum irule >> decide_tac
+  rpt strip_tac >> irule typed_memory_step_replace >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`a`, `new`, `etv`, `d`, `mem`, `sb`] >>
+  asm_simp_tac bool_ss [] >>
+  rpt strip_tac >> irule mem_bytes_at_pointwise >>
+  rpt strip_tac >>
+  qpat_x_assum `!addr. _ ==> _` irule >> decide_tac
 QED

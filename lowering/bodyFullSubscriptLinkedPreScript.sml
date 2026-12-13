@@ -4,7 +4,7 @@ Ancestors
   exprBodyPreProps exprSimHypsDefs exprSimMapDefs exprSimSubscriptMap
   placeTypingProps allocLimits allocLimitsProps supportedExprTraverse
   vyperTypeSystem vyperTypeCallGraph vyperTypeCallStackSoundness vyperAST
-  exprLowering loweringPosts finite_map list
+  exprLowering loweringPosts finite_map list bodySubscriptValueBaseMods[qualified]
 
 Theorem subscript_post_base_type_mods:
   expr_body_pre_mods mods cenv cx env (Subscript ann obj idx) es ==>
@@ -35,7 +35,7 @@ Proof
     (drule expr_body_pre_mods_inv >> simp[expr_sim_inv_mods_def]) >>
   drule expr_body_pre_mods_well_typed >>
   simp[Once well_typed_expr_def] >> strip_tac
-  >- (Cases_on `expr_type obj` >> gvs[subscript_type_ok_def]) >>
+  >- (Cases_on `expr_type obj` >> gvs[subscript_type_ok_def, subscript_vtype_def]) >>
   drule_all place_type_checked_place_on_defined >> strip_tac >>
   Cases_on `vt` >> gvs[value_type_place_def] >>
   Cases_on `expr_type obj` >> gvs[subscript_vtype_def]
@@ -46,21 +46,8 @@ Theorem tuple_subscript_base_pre_mods:
   expr_type obj = TupleT tys ==>
   expr_body_pre_mods mods cenv cx env obj es
 Proof
-  strip_tac >>
-  `well_typed_expr env obj` by
-    (drule expr_body_pre_mods_well_typed >>
-     simp[Once well_typed_expr_def] >> strip_tac >> gvs[] >>
-     drule type_place_expr_vtype_annotation >>
-     Cases_on `vt` >> gvs[subscript_vtype_def, vtype_annotation_ok_def] >>
-     disch_then (SUBST_ALL_TAC o SYM) >>
-     qpat_x_assum `subscript_vtype _ _ = _` mp_tac >>
-     simp[subscript_vtype_def]) >>
-  `~array_slot_base cenv obj` by
-    (strip_tac >> drule array_slot_base_is_ArrayT >> simp[]) >>
-  gvs[expr_body_pre_mods_def, byte_widths_expr_def, alloc_limits_expr_def,
-      int_calls_expr_def, expr_has_evm_run_thm, EVERY_APPEND,
-      Once supported_expr_exists_def] >>
-  metis_tac[call_evaluation_safe_append_left, supported_expr_exists_def]
+  disch_then (ACCEPT_TAC o CONJUNCT1 o
+              MATCH_MP bodySubscriptValueBaseModsTheory.subscript_tuple_pre_mods)
 QED
 
 Theorem map_subscript_base_pre_mods:

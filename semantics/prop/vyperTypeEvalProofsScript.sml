@@ -2557,14 +2557,13 @@ Theorem subscript_vtype_well_formed_stmt:
     subscript_vtype base_vt idx_ty = SOME result_vt ==>
     well_formed_vtype tenv result_vt
 Proof
-  Cases_on `base_vt` >>
-  simp[subscript_vtype_def, well_formed_vtype_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[]
+  Cases_on `base_vt`
   >- (Cases_on `t` >>
-      gvs[subscript_vtype_def, well_formed_vtype_def,
-          well_formed_type_def, evaluate_type_def, AllCaseEqs()] >>
-      Cases_on `evaluate_type tenv t'` >> gvs[]) >>
-  gvs[]
+      rw[subscript_vtype_def, well_formed_vtype_def,
+         well_formed_type_def, AllCaseEqs(), IS_SOME_EXISTS] >>
+      simp[well_formed_vtype_def, well_formed_type_def, IS_SOME_EXISTS] >>
+      metis_tac[evaluate_type_ArrayT_cases, evaluate_type_tuple_member]) >>
+  simp[subscript_vtype_def, well_formed_vtype_def, AllCaseEqs()]
 QED
 
 (* One-step interface for the pinned HOL mutual AST induction bug HOL#2115. *)
@@ -2626,7 +2625,7 @@ QED
 Theorem extend_target_hashmap_place_sound:
   env_consistent env cx st /\
   well_formed_vtype env.type_defs (HashMapT kt leaf) /\
-  subscript_vtype (HashMapT kt leaf) (expr_type e) = SOME out /\
+  subscript_vtype (HashMapT kt leaf) e = SOME out /\
   extend_place cx (HashMapRef tr slot kt leaf) (ValueSubscript v) st = (res,st') ==>
   no_type_error_result res /\
   case res of INL pv => eval_result_typed (env,cx,st') pv out | INR err => T
@@ -2648,7 +2647,8 @@ Theorem extend_target_subscript_place_sound:
   well_formed_vtype env.type_defs bvt /\
   eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
   (case pv of Value _ => F | _ => T) /\
-  subscript_vtype bvt (expr_type e) = SOME out /\ expr_result_typed env e (Value v) /\
+  subscript_vtype bvt e = SOME out /\ expr_result_typed env e (Value v) /\
+  (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
   extend_place cx pv (ValueSubscript v) st = (res,st') ==>
   no_type_error_result res /\
   case res of INL q => eval_result_typed (env,cx,st') q out | INR err => T
@@ -2657,7 +2657,13 @@ Proof
   >- gvs[]
   >- (Cases_on `bvt`
       >- (rename1 `Type base_ty` >> Cases_on `base_ty` >>
-          gvs[subscript_vtype_def] >>
+          gvs[subscript_index_matches_def, subscript_vtype_def, AllCaseEqs()]
+          >~ [`evaluate_type _ (TupleT tys) = SOME _`]
+          >- (drule_all evaluate_type_tuple_member >> strip_tac >> gvs[] >>
+              `subscript_type (TupleTV tvs) (ValueSubscript (IntV n)) =
+                 SOME (EL (Num n) tvs)` by simp[subscript_type_def] >>
+              drule_all extend_live_tuple_place_sound >> strip_tac >>
+              Cases_on `res` >> gvs[eval_result_typed_def] >> metis_tac[]) >>
           `eval_result_typed (env,cx,st) (PlaceR p) (Type (ArrayT t b))` by
             simp[eval_result_typed_def] >>
           drule_all extend_target_array_place_sound >> simp[]) >>
