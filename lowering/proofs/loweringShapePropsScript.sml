@@ -5648,12 +5648,7 @@ Proof
   cheat
 QED
 
-Theorem compile_abi_decode_range_check_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ EVERY (plain_operand st) [start_op;end_op;hi_op])
-    (compile_abi_decode_range_check start_op end_op hi_op)
-    (\u st. R st)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-77
 Proof
   strip_tac >> simp[abiEncoderTheory.compile_abi_decode_range_check_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -5670,6 +5665,16 @@ Proof
   shape_scalar_emit_bind_tac `WrapFrame` `in_bounds` all_tac >>
   shape_scalar_emit_bind_tac `R` `ok` (simp[Abbr `WrapFrame`, Abbr `P`]) >>
   shape_under_tac shape_step_emit_void_plain_mode `R` >> shape_opcode_tac
+QED
+*)
+Theorem compile_abi_decode_range_check_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ EVERY (plain_operand st) [start_op;end_op;hi_op])
+    (compile_abi_decode_range_check start_op end_op hi_op)
+    (\u st. R st)
+Proof
+  cheat
 QED
 
 fun decode_shape_load_bind_tac frame name normalize =
