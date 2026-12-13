@@ -43,9 +43,9 @@ Proof
   `get_tenv cx = type_env_all_modules mods` by
     drule_then ACCEPT_TAC get_tenv_sources >>
   `!src id r. ALOOKUP E (src,id) = SOME r ==>
-    ?ts vis init ty slot tv v.
+    ?ts vis init gb ty slot tv v.
       ALOOKUP mods src = SOME ts /\
-      MEM (VariableDecl vis (Constant init) id ty slot) ts /\
+      MEM (VariableDecl vis (Constant init gb) id ty slot) ts /\
       expr_type r = ty /\ declared_constant mods src id /\
       constant_expr mods r /\ accesses_expr r = [] /\
       evaluate_type (get_tenv cx) ty = SOME tv /\
@@ -73,12 +73,12 @@ Proof
      drule_all_then strip_assume_tac imms_well_typed_get_source_immutables >>
      `declared_constant mods src id` by
        (simp[declared_constant_def] >>
-        qexistsl_tac [`ts`,`vis`,`init`,`ty`,`slot`] >>
+        qexistsl_tac [`ts`,`vis`,`init`,`gb`,`ty`,`slot`] >>
         simp[ALOOKUP_MEM]) >>
      `MEM (src,id) (MAP FST E)` by
        (qpat_assum `ALOOKUP E (src,id) = SOME r` (assume_tac o MATCH_MP ALOOKUP_MEM) >>
         simp[MEM_MAP] >> goal_assum (drule_at Any) >> simp[]) >>
-     qexistsl_tac [`ts`,`vis`,`init`,`ty`,`slot`,`tv`,`v`] >>
+     qexistsl_tac [`ts`,`vis`,`init`,`gb`,`ty`,`slot`,`tv`,`v`] >>
      rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC,
        qpat_assum `get_tenv cx = type_env_all_modules mods`
          (fn eq => simp[NoAsms, eq] >> FIRST_ASSUM ACCEPT_TAC),
@@ -115,7 +115,7 @@ Proof
       `FLOOKUP art.cta_toplevel_vtypes (src,id) = SOME (Type ty)` by
         (qpat_assum `check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art`
            (mp_then Any mp_tac vyperTypeContractStaticMapsTheory.check_contract_bare_global_toplevel_vtype) >>
-         disch_then (qspecl_then [`vis`,`ty`,`ts`,`src`,`Constant init`,`slot`,`id`] mp_tac) >>
+         disch_then (qspecl_then [`vis`,`ty`,`ts`,`src`,`Constant init gb`,`slot`,`id`] mp_tac) >>
          simp[]) >>
       asm_rewrite_tac[] >>
       qexistsl_tac [`Value v`,`v`] >>
@@ -130,7 +130,7 @@ Proof
              >- (qexists_tac `src` >>
                  irule contract_namespaces_ok_module_toplevel_vtype_keys >>
                  metis_tac[ALOOKUP_MEM]) >>
-             qexistsl_tac [`init`,`slot`,`ty`,`vis`] >> FIRST_ASSUM ACCEPT_TAC) >>
+             qexistsl_tac [`init`,`gb`,`slot`,`ty`,`vis`] >> FIRST_ASSUM ACCEPT_TAC) >>
           qpat_assum `const_cells_agree roots st`
             (mp_tac o REWRITE_RULE [const_cells_agree_def]) >>
           disch_then (qspecl_then [`cx.txn.target`,`src`,`id`,`tv`,`v`] mp_tac) >>

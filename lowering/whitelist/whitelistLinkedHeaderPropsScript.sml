@@ -20,7 +20,7 @@ Proof
       simp[function_header_ok_def, supported_function_return_def,
            supported_return_type_def] >>
       metis_tac[linked_assignable_type_supported_place])
-  >- (rename1 `case mut of Storage => _ | Transient => _ | Immutable => _ | Constant e => _` >>
+  >- (rename1 `case mut of Storage => _ | Transient => _ | Immutable => _ | Constant e gb => _` >>
       Cases_on `mut` >>
       simp[check_toplevel_decl_def, supported_declaration_header_def,
            supported_storage_type_def, GSYM supported_place_type_def,

@@ -22,6 +22,7 @@ Ancestors
   passSharedFrame dftBlockSim dftCommutation dftDefs
   analysisSimDefs analysisSimProofsBase
   passSharedDefs passSharedProps passSharedTransfer passSharedField
+  passTransformProofs
   passSimulationDefs stateEquiv
   venomExecSemantics venomExecProps venomEffects
   venomState venomInst venomInstProps
@@ -992,12 +993,6 @@ Proof
   Cases_on `eval_operand op1 st` >> Cases_on `eval_operand op2 st` >> gvs[]
 QED
 
-(* exec_pure2 ignores inst_opcode and inst_id *)
-Triviality exec_pure2_opcode_irrel[simp]:
-  exec_pure2 f (i with inst_opcode := op) st = exec_pure2 f i st
-Proof rw[exec_pure2_def]
-QED
-
 (* Helpers to avoid 92-way case splits *)
 Triviality commutative_not_comparator:
   !op. is_commutative op ==> ~is_comparator op
@@ -1007,11 +1002,6 @@ QED
 Triviality commutative_cases:
   !op. is_commutative op ==>
     op = ADD \/ op = MUL \/ op = EQ \/ op = AND \/ op = OR \/ op = XOR
-Proof Cases >> EVAL_TAC
-QED
-
-Triviality comparator_cases:
-  !op. is_comparator op ==> op = GT \/ op = LT \/ op = SGT \/ op = SLT
 Proof Cases >> EVAL_TAC
 QED
 
@@ -1044,25 +1034,6 @@ Proof
    flip_commutative_finish_tac (), flip_commutative_finish_tac ()]
 QED
 
-Triviality flip_comparator:
-  !i st op1 op2.
-    is_comparator i.inst_opcode /\ i.inst_operands = [op1; op2] ==>
-    step_inst_base (flip_operands i) st = step_inst_base i st
-Proof
-  rpt strip_tac >>
-  drule comparator_cases >> strip_tac >> gvs[] >>
-  ASM_REWRITE_TAC[flip_operands_def, is_comparator_def,
-                  flip_comparison_opcode_def] >>
-  simp[LET_THM] >>
-  ASM_REWRITE_TAC[step_inst_base_def] >>
-  PURE_REWRITE_TAC[venomInstTheory.instruction_accfupds,
-                   combinTheory.K_THM] >>
-  BETA_TAC >> ASM_REWRITE_TAC[] >>
-  PURE_REWRITE_TAC[venomInstTheory.opcode_case_def,
-                   exec_pure2_opcode_irrel] >>
-  irule exec_pure2_swap >> rw comm_lemmas
-QED
-
 (* Flipping operand order (and comparison opcode) preserves step_inst_base
    for flippable (commutative arithmetic and comparison) opcodes. *)
 Theorem flip_operands_step_inst_base:
@@ -1074,8 +1045,9 @@ Proof
   Cases_on `t` >- simp[flip_operands_def] >>
   Cases_on `t'`
   >- (rename1 `i.inst_operands = [op1; op2]` >>
-      gvs[is_flippable_def] >>
-      metis_tac[flip_commutative, flip_comparator])
+      Cases_on `is_comparator i.inst_opcode`
+      >- simp[flip_operands_def, step_inst_base_comparator_swap] >>
+      gvs[is_flippable_def, flip_commutative])
   >> simp[flip_operands_def]
 QED
 

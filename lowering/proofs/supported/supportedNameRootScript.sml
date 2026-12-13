@@ -237,7 +237,7 @@ QED
 
 (* A constant is neither storage nor an immutable. *)
 Theorem supported_constant_decl_not_root:
-  supported_variable_decl tops id = SOME (vis,Constant c,ty,slot) ==>
+  supported_variable_decl tops id = SOME (vis,Constant c gb,ty,slot) ==>
   ~supported_storage_value tops id ty' /\
   supported_immutable_type tops id = NONE
 Proof
@@ -264,7 +264,7 @@ Theorem module_consts_env_names_MEM:
   !tops acc id.
     MEM id (MAP FST (module_consts_env tops acc)) ==>
     MEM id (MAP FST acc) \/
-    ?vis c ty slot. MEM (VariableDecl vis (Constant c) id ty slot) tops
+    ?vis c gb ty slot. MEM (VariableDecl vis (Constant c gb) id ty slot) tops
 Proof
   recInduct module_consts_env_ind >> rw[module_consts_env_def] >>
   res_tac >> gvs[] >> metis_tac[]
@@ -275,8 +275,8 @@ QED
 Theorem distinct_module_consts_env_names_constant:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops)) ==>
   !id. MEM id (MAP FST (module_consts_env tops [])) ==>
-    ?vis c ty slot.
-      supported_variable_decl tops (NONE,id) = SOME (vis,Constant c,ty,slot)
+    ?vis c gb ty slot.
+      supported_variable_decl tops (NONE,id) = SOME (vis,Constant c gb,ty,slot)
 Proof
   rpt strip_tac >> drule module_consts_env_names_MEM >> rw[] >>
   drule_all supported_variable_decl_distinct_mem >> simp[]

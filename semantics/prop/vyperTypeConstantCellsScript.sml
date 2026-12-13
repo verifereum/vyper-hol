@@ -17,10 +17,10 @@ Proof
 QED
 
 Theorem module_immutable_constant_names_distinct:
-  !src ts visI idI tyI initI visC e idC tyC slotC.
+  !src ts visI idI tyI initI visC e gb idC tyC slotC.
     ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) ts)) /\
     MEM (VariableDecl visI Immutable idI tyI initI) ts /\
-    MEM (VariableDecl visC (Constant e) idC tyC slotC) ts ==>
+    MEM (VariableDecl visC (Constant e gb) idC tyC slotC) ts ==>
     idI <> idC
 Proof
   gen_tac >> Induct_on `ts` >- simp[] >> rpt gen_tac >>
@@ -31,10 +31,10 @@ Proof
 QED
 
 Theorem module_constant_name_type_unique:
-  !src ts visI eI idI tyI initI visJ eJ idJ tyJ initJ.
+  !src ts visI eI gbI idI tyI initI visJ eJ gbJ idJ tyJ initJ.
     ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) ts)) /\
-    MEM (VariableDecl visI (Constant eI) idI tyI initI) ts /\
-    MEM (VariableDecl visJ (Constant eJ) idJ tyJ initJ) ts /\
+    MEM (VariableDecl visI (Constant eI gbI) idI tyI initI) ts /\
+    MEM (VariableDecl visJ (Constant eJ gbJ) idJ tyJ initJ) ts /\
     idJ = idI ==> tyJ = tyI
 Proof
   gen_tac >> Induct_on `ts` >- simp[] >> rpt gen_tac >>
@@ -88,9 +88,9 @@ QED
 
 Definition deployment_constant_cells_typed_def:
   deployment_constant_cells_typed tenv addr mods (am:abstract_machine) <=>
-    !src ts vis e id ty init tv v.
+    !src ts vis e gb id ty init tv v.
       MEM (src,ts) mods /\
-      MEM (VariableDecl vis (Constant e) id ty init) ts /\
+      MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
       FLOOKUP (get_source_immutables src
         (case ALOOKUP am.immutables addr of
          | SOME imms => imms | NONE => [])) id = SOME (tv,v) ==>
@@ -100,7 +100,7 @@ End
 Theorem deployment_constant_cells_typed_lookup:
   deployment_constant_cells_typed tenv addr mods am /\
   MEM (src,ts) mods /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts /\
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
   FLOOKUP (get_source_immutables src
     (case ALOOKUP am.immutables addr of
      | SOME imms => imms | NONE => [])) id = SOME (tv,v) ==>
@@ -113,8 +113,8 @@ Definition constant_fmap_declared_typed_def:
   constant_fmap_declared_typed tenv ts
       (m : (string, type_value # value) fmap) <=>
     !id tv v. FLOOKUP m id = SOME (tv,v) ==>
-      ?vis e id_str ty init.
-        MEM (VariableDecl vis (Constant e) id_str ty init) ts /\
+      ?vis e gb id_str ty init.
+        MEM (VariableDecl vis (Constant e gb) id_str ty init) ts /\
         id_str = id /\
         evaluate_type tenv ty = SOME tv /\ value_has_type tv v
 End
@@ -122,8 +122,8 @@ End
 Theorem constant_fmap_declared_typed_lookup:
   constant_fmap_declared_typed tenv ts m /\
   FLOOKUP m id = SOME (tv,v) ==>
-  ?vis e id_str ty init.
-    MEM (VariableDecl vis (Constant e) id_str ty init) ts /\
+  ?vis e gb id_str ty init.
+    MEM (VariableDecl vis (Constant e gb) id_str ty init) ts /\
     id_str = id /\
     evaluate_type tenv ty = SOME tv /\ value_has_type tv v
 Proof
@@ -134,7 +134,7 @@ Theorem checked_initial_immutables_constant_absent:
   check_contract mode layouts addr mods = SOME artifact /\
   initial_immutables tenv mods = SOME imms /\
   MEM (src,ts) mods /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
   FLOOKUP (get_source_immutables src imms) id = NONE
 Proof
   strip_tac >>
@@ -193,7 +193,7 @@ QED
 
 Theorem constant_fmap_declared_typed_update:
   constant_fmap_declared_typed tenv ts m /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts /\
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
   evaluate_type tenv ty = SOME tv /\ value_has_type tv v ==>
   constant_fmap_declared_typed tenv ts (m |+ (id,(tv,v)))
 Proof
@@ -205,7 +205,7 @@ Theorem checked_constant_declared_type:
   check_contract mode (checker_layouts : ('checker_addr, ((num option # string), num) alist # ((num option # string), num) alist) alist) checker_addr mods = SOME artifact /\
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   MEM (src,ts) mods /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts /\
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
   well_typed_expr (artifact_env artifact mods current_src)
     (TopLevelName ann (src,id)) ==>
   ann = ty
