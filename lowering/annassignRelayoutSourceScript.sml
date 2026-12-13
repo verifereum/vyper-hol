@@ -46,14 +46,15 @@ Proof
   drule ifexp_lowered_type_classify >>
   disch_then (qspec_then `cenv` mp_tac) >>
   (impl_tac >- metis_tac[]) >> strip_tac >> gvs[] >>
+  rename1 `expr_body_pre cenv cx env (Call ty (IntCall abstract fid) args drv) es` >>
   drule ifexp_body_pre_intcall_physical >> strip_tac >>
   `~is_bytestring_type ty` by
     (gvs[expr_type_def] >> metis_tac[compileEnvTheory.arg_type_fits_bytestring_source]) >>
   gvs[expr_type_def] >>
   drule ifexp_intcall_copy_source >> simp[] >> strip_tac >>
-  `~is_word_type (lowered_value_type cenv (Call ty (IntCall fid) args drv))` by
+  `~is_word_type (lowered_value_type cenv (Call ty (IntCall abstract fid) args drv))` by
     metis_tac[return_source_word_widens_eq] >>
-  `~is_bytestring_type (lowered_value_type cenv (Call ty (IntCall fid) args drv))` by
+  `~is_bytestring_type (lowered_value_type cenv (Call ty (IntCall abstract fid) args drv))` by
     metis_tac[type_widens_from_bytestring] >>
   simp[]
 QED

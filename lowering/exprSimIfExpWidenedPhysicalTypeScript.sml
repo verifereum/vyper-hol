@@ -11,7 +11,7 @@ Proof
   >- gvs[] >>
   `~is_bytestring_type (expr_type e)` by
     metis_tac[post_value_type_bytestring] >>
-  `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
+  `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv` by
     (spose_not_then assume_tac >>
      `post_value_type ce e = expr_type e` by
        (irule post_value_type_not_int_call >> metis_tac[]) >> gvs[]) >>

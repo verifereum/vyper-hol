@@ -64,7 +64,7 @@ Proof
      goal_assum (drule_at (Pat `compile_expr _ _ _ _ = _`)) >> simp[] >>
      `~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e)` by
        metis_tac[post_value_type_word, post_value_type_bytestring] >>
-     `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
+     `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv` by
        (spose_not_then assume_tac >>
         `post_value_type ce e = expr_type e` by
           (irule post_value_type_not_int_call >> metis_tac[]) >> gvs[]) >>
@@ -138,7 +138,7 @@ Resume compile_nocopy_ifexp_post_refs[layout]:
   markerLib.RESUME_TAC >>
   qpat_x_assum `_ ==> ~expr_has_effect e` kall_tac >>
   `~is_bytestring_type (expr_type e)` by metis_tac[post_value_type_bytestring] >>
-  `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
+  `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv` by
     (spose_not_then assume_tac >>
      `post_value_type ce e = expr_type e` by
        (irule post_value_type_not_int_call >> metis_tac[]) >> gvs[]) >>
@@ -149,15 +149,15 @@ Resume compile_nocopy_ifexp_post_refs[layout]:
     type_memory_bytes ce ty = type_memory_size tv` by
     (rpt strip_tac >> irule expr_sim_inv_memory_size >>
      goal_assum (drule_at Any) >> fs[expr_body_pre_def] >> metis_tac[]) >>
-  `arg_type_fits (lowered_value_type ce (Call ann (IntCall fid) args drv)) ann` by
+  `arg_type_fits (lowered_value_type ce (Call ann (IntCall abstract fid) args drv)) ann` by
     gvs[type_widens_to_def] >>
   `type_memory_size tvp = type_memory_size tvt` by
     (irule evaluated_layout_size >>
-     qexistsl [`ce`, `ann`, `lowered_value_type ce (Call ann (IntCall fid) args drv)`, `get_tenv cx`] >>
+     qexistsl [`ce`, `ann`, `lowered_value_type ce (Call ann (IntCall abstract fid) args drv)`, `get_tenv cx`] >>
      fs[expr_type_def, same_memory_layout_def]) >>
   `val_footprint tvp v = val_footprint tvt v` by
     (irule compatible_footprint >> metis_tac[expr_type_def]) >>
-  `vv_own ce cx (lowered_value_type ce (Call ann (IntCall fid) args drv))
+  `vv_own ce cx (lowered_value_type ce (Call ann (IntCall abstract fid) args drv))
     origin sa ee tvv (LocatedValue t (mk_ptr p.ptr_operand LocMemory)) s` by
     (qpat_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o PURE_REWRITE_RULE[vv_post_def]) >>

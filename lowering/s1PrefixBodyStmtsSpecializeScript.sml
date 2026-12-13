@@ -9,7 +9,7 @@ Theorem body_stmts_sim_prefix_from_list_clause:
   (!cx ss. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmts ss) /\
+                   (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret body.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret body) tops ==>
@@ -21,7 +21,7 @@ Theorem body_stmts_sim_prefix_from_list_clause:
    ret_ty lctx RetQ ss es.
     body_inv tops ctx cenv cx /\
     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_stmts ss) /\
+      (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
     shadow_body_inv tops ctx shadow_ctx /\ struct_args_unique tops /\
     supported_stmts tops bindings ss /\
     (!vis mut nr raw fn args dflts ret body.

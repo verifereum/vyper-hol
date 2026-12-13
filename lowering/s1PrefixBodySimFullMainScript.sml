@@ -11,7 +11,7 @@ Theorem body_sim_prefix_mutual:
   (!cx s. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmt s) /\
+                   (vyperTypeCallGraph$int_calls_stmt_when T s) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -22,7 +22,7 @@ Theorem body_sim_prefix_mutual:
   (!cx ss. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmts ss) /\
+                   (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -33,7 +33,7 @@ Theorem body_sim_prefix_mutual:
   (!cx it. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_iterator it) /\
+                   (vyperTypeCallGraph$int_calls_iterator_when T it) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -43,7 +43,7 @@ Theorem body_sim_prefix_mutual:
   (!cx tyv nm body vs. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmts body) /\
+                   (vyperTypeCallGraph$int_calls_stmts_when T body) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -54,7 +54,7 @@ Theorem body_sim_prefix_mutual:
   (!cx e. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_expr e) /\
+                   (vyperTypeCallGraph$int_calls_expr_when T e) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -64,7 +64,7 @@ Theorem body_sim_prefix_mutual:
   (!cx es. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_exprs es) /\
+                   (vyperTypeCallGraph$int_calls_exprs_when T es) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -74,7 +74,7 @@ Theorem body_sim_prefix_mutual:
   (!cx t. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_target t) /\
+                   (vyperTypeCallGraph$int_calls_target_when T t) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -84,7 +84,7 @@ Theorem body_sim_prefix_mutual:
   (!cx g v. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_atarget g) /\
+                   (vyperTypeCallGraph$int_calls_atarget_when T g) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -94,7 +94,7 @@ Theorem body_sim_prefix_mutual:
   (!cx gs vs. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_atargets gs) /\
+                   (vyperTypeCallGraph$int_calls_atargets_when T gs) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -116,7 +116,7 @@ Theorem body_stmts_sim_prefix:
    ret_ty lctx RetQ ss es.
     body_inv tops ctx cenv cx /\
     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_stmts ss) /\
+      (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
     shadow_body_inv tops ctx shadow_ctx /\ struct_args_unique tops /\
     supported_stmts tops bindings ss /\
     (!vis mut nr raw fn args dflts ret body.

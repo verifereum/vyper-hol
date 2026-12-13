@@ -214,7 +214,7 @@ Resume extcall_request_snapshot_word_owned_full[read]:
      simp[reason_result_shape_def, ext_call_arg_value_def, vv_type_def] >>
      metis_tac[]) >>
   `post_value_type cenv e = expr_type e` by
-    (Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv` >>
+    (Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` >>
      gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
      irule post_value_type_not_int_call >> metis_tac[]) >>
   `vv_holds cenv cx (post_value_type cenv e) tv shadow_vv ee t` by
@@ -306,7 +306,7 @@ Resume extcall_request_snapshot_word_owned_full[post]:
     metis_tac[vyperTypeArgFitsTheory.arg_type_fits_prim_word,
               membership_element_word_boundary] >>
   `post_value_type cenv e = expr_type e` by
-    (Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv` >>
+    (Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` >>
      gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
      irule post_value_type_not_int_call >> metis_tac[]) >>
   qpat_assum `post_value_type cenv e = expr_type e`

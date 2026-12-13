@@ -1990,7 +1990,7 @@ Proof
   >- (Cases_on `ns` >> gvs[Once evaluate_def, bind_def, return_def, AllCaseEqs()]) >>
   rename1 `eval_expr cx (Call ty target args drv) es = _` >>
   Cases_on `target` >>
-  TRY (rename1 `IntCall fid` >> Cases_on `fid`) >>
+  TRY (rename1 `IntCall _ fid` >> Cases_on `fid`) >>
   TRY (rename1 `CreateTarget kind _ _ _` >> Cases_on `kind`) >>
   gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
       type_check_def, check_def, assert_def, lift_option_type_def, raise_def, AllCaseEqs()]

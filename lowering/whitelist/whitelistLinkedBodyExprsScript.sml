@@ -369,7 +369,7 @@ Proof
            expr_type_def, place_type_def, supported_place_info_def] >>
       rpt (disch_then strip_assume_tac) >> res_tac >>
       fs[assignable_type_def] >> metis_tac[checker_agg_ok_def, linked_expr_place_type])
-  >~ [`supported_pure_expr _ (Call _ (IntCall _) _ _)`]
+  >~ [`supported_pure_expr _ (Call _ (IntCall _ _) _ _)`]
   >- (simp[well_typed_expr_def, imported_expr_refs_ok_def, imported_call_refs_ok_def,
            supported_pure_expr_def, supported_pure_exprs_every, expr_type_def,
            place_type_def, supported_place_info_def] >>

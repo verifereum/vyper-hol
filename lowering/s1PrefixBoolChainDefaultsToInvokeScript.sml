@@ -35,7 +35,7 @@ Theorem selected_entry_rest_prefix[local]:
   (!c ys. LENGTH (remcode c) < rank /\
      (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
         EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-          (vyperTypeCallGraph$int_calls_stmts ys) /\
+          (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
         stmts_loop_calls_ok [(NONE,ts)] ys) ==>
      body_stmts_prefix_ok c ys) /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -111,7 +111,7 @@ QED
 Theorem bool_chain_defaults_to_invoke_projected_prefix:
   (* Static caller layout and the return-buffer preparation. *)
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   expr_sim_inv cenv cx tenv es0 /\
   ~MEM (NONE,name) cx.stk /\ get_module_code cx NONE = SOME tops /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
@@ -120,7 +120,7 @@ Theorem bool_chain_defaults_to_invoke_projected_prefix:
   evaluate_type (get_tenv cx) ret = SOME rtv /\
   call_evaluation_safe cx ((NONE,name)::int_calls_exprs es) /\
   (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
-  compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
+  compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa = (vv,sm) /\
   kc vv sm = (out,sb) /\
   fn_has_code sa sb func /\ fn_has_code sa st2 func /\ fn_has_code st3 sm func /\
   cs_extends sa st2 /\ cs_extends st2 st2a /\ cs_extends st2a st3 /\
@@ -235,7 +235,7 @@ Theorem bool_chain_defaults_to_invoke_projected_prefix:
   (!c ys. LENGTH (remcode c) < rank /\
      (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
         EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-          (vyperTypeCallGraph$int_calls_stmts ys) /\
+          (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
         stmts_loop_calls_ok [(NONE,ts)] ys) ==>
      body_stmts_prefix_ok c ys) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -265,7 +265,7 @@ QED
 Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
   map_every (fn p => qpat_x_assum p SUBST_ALL_TAC)
     [`ops = _`,`vals = _`,`ptys = _`,`pflags = _`,`dc = _`] >>
-  `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` by
+  `well_typed_expr tenv (Call ann (IntCall abstract (NONE,name)) es dflt)` by
     (drule expr_body_pre_static_facts >> simp[]) >>
   `cx_tops cx = tops` by drule_then (ACCEPT_TAC o CONJUNCT2) body_inv_main_code >>
   `expr_sim_inv_mods [(NONE,tops)] cenv cx tenv es0` by
@@ -289,7 +289,7 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
   drule_then assume_tac contract_inv_immutable_section_layout >>
   `?penv tv.
      ~u.vs_halted /\
-     compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
+     compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa = (vv,sm) /\
      kc vv sm = (out,sb) /\
      (!locked. lock_if_nr cx nr (is_view_mut mut) ed = (INL (),locked) ==>
        !tail. after_defaults ed.scopes dvs (ed with gas_obs := tail) =
@@ -440,7 +440,7 @@ Finalise bool_chain_defaults_to_invoke_projected_prefix
 Theorem bool_chain_defaults_to_invoke_prefix:
   (* Static caller layout and the return-buffer preparation. *)
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   expr_sim_inv cenv cx tenv es0 /\
   ~MEM (NONE,name) cx.stk /\ get_module_code cx NONE = SOME tops /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
@@ -449,7 +449,7 @@ Theorem bool_chain_defaults_to_invoke_prefix:
   evaluate_type (get_tenv cx) ret = SOME rtv /\
   call_evaluation_safe cx ((NONE,name)::int_calls_exprs es) /\
   (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
-  compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
+  compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa = (vv,sm) /\
   kc vv sm = (out,sb) /\
   fn_has_code sa sb func /\ fn_has_code sa st2 func /\ fn_has_code st3 sm func /\
   cs_extends sa st2 /\ cs_extends st2 st2a /\ cs_extends st2a st3 /\
@@ -562,7 +562,7 @@ Theorem bool_chain_defaults_to_invoke_prefix:
   (!c ys. LENGTH (remcode c) < rank /\
      (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
         EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-          (vyperTypeCallGraph$int_calls_stmts ys) /\
+          (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
         stmts_loop_calls_ok [(NONE,ts)] ys) ==>
      body_stmts_prefix_ok c ys) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)

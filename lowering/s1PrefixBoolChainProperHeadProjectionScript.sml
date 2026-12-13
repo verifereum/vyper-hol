@@ -6,41 +6,41 @@ Ancestors
 Theorem bool_chain_proper_head_from_steps:
   (!cx h. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
             EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-              (vyperTypeCallGraph$int_calls_expr h)) /\
-          ~(?ann nid args dr. h = Call ann (IntCall nid) args dr) /\
+              (vyperTypeCallGraph$int_calls_expr_when T h)) /\
+          ~(?ann nid args dr abstract. h = Call ann (IntCall abstract nid) args dr) /\
      (!a. expr_size a < expr_size h /\
         (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok cx a) ==>
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok cx a) ==>
      body_expr_prefix_ok cx h) ==>
-  (!rank cx ann src name es dr.
+  (!rank cx ann src name es dr abstract.
      LENGTH (remcode cx) <= rank /\
      (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
        EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-         (vyperTypeCallGraph$int_calls_expr (Call ann (IntCall (src,name)) es dr))) /\
-     (!a. expr_size a < expr_size (Call ann (IntCall (src,name)) es dr) /\
+         (vyperTypeCallGraph$int_calls_expr_when T (Call ann (IntCall abstract (src,name)) es dr))) /\
+     (!a. expr_size a < expr_size (Call ann (IntCall abstract (src,name)) es dr) /\
         (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==>
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==>
         body_expr_prefix_ok cx a) /\
      (!c a. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok c a) /\
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok c a) /\
      (!c ys. LENGTH (remcode c) < rank /\
         (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
            EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-             (vyperTypeCallGraph$int_calls_stmts ys) /\
+             (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
            stmts_loop_calls_ok [(NONE,ts)] ys) ==>
         body_stmts_prefix_ok c ys) ==>
-     body_expr_prefix_ok cx (Call ann (IntCall (src,name)) es dr)) ==>
+     body_expr_prefix_ok cx (Call ann (IntCall abstract (src,name)) es dr)) ==>
   !cx p n e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es
      st0 sa sb shadow_sa shadow_sb rv s0 G0 tn0 sr shadow_sr xl sg shadow_sg
      sf shadow_sf.
     builtin_args_length_ok (BoolChain p n) (LENGTH [e]) /\
     body_expr_prefix_ok cx e /\
     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_expr e) /\
+      (vyperTypeCallGraph$int_calls_expr_when T e) /\
     bool_chain_full_ok [(NONE,cx_tops cx)] [] cx (bool_chain_operands p (n - 1) e) /\
     body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
     body_const_cells_agree [(NONE,tops)] cx env es /\

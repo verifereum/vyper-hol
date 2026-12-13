@@ -307,7 +307,7 @@ Theorem compiler_call_empty_refs:
   vv_refs (FST (compile_call f ce rt ty target args default_ret sa)) = []
 Proof
   Cases_on `target`
-  >~ [`IntCall _`] >-
+  >~ [`IntCall _ _`] >-
     (simp[compile_call_def, LET_THM] >> rpt (pairarg_tac >> gvs[]) >>
      Cases_on `returns_count > 0` >> Cases_on `return_buf` >> gvs[] >>
      rpt (pairarg_tac >> gvs[]))
