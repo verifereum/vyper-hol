@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutTaintWithin
 Ancestors
+  decodeStopReach[qualified]
   gasFocusConcretizeCutCoverage o1SafeUpto concretizeLayoutCutSafe
   lowerDloadPtrRawReachable lowerDloadRevertSuffix lowerDloadReachability
   frameAllocationOwnership concretizePtrChronologicalHistory
@@ -72,7 +73,7 @@ Proof
      qpat_x_assum `MEM inst.inst_opcode _`
        (fn ops => fs[Abbr `at`, ptr_observe_def] >>
          drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-         drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+         drule_all decodeStopReachTheory.decode_suffix_pure_head >>
          mp_tac ops >> POP_ASSUM_LIST (K ALL_TAC) >> simp[MEM] >> strip_tac >>
          simp[decodeAbortDefsTheory.pure_decode_opcode_def,
               decodeAbortDefsTheory.operand_only_opcode_def])]) >>

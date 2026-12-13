@@ -69,24 +69,6 @@ Proof
   metis_tac[cfg_norm_image_read_window]
 QED
 
-Theorem cfg_norm_function_supply_read_window_anchored:
-  supply_norm_inv s fn /\ cfg_norm_function_supply s fn = SOME (fn',rels,s') /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ read_window_anchored bb.bb_instructions k m ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-        read_window_anchored bb'.bb_instructions k m
-Proof
-  simp[cfg_norm_function_supply_def] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all cfg_norm_iter_supply_steps >> strip_tac >>
-  mp_tac (Q.INST [`P` |-> `\s f. supply_norm_inv s f /\
-    ?b. lookup_block lbl f.fn_blocks = SOME b /\ read_window_anchored b.bb_instructions k m`]
-    cfg_norm_split_steps_invariant) >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  impl_tac >- (rpt strip_tac >> metis_tac[insert_split_supply_norm_inv, cfg_norm_split_read_window]) >>
-  disch_then (qspecl_then [`s`, `fn`, `s'`, `fn'`] mp_tac) >>
-  metis_tac[]
-QED
-
 Theorem cfg_norm_image_decode_read:
   lookup_block a.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block v.vs_current_bb fn'.fn_blocks =

@@ -517,11 +517,9 @@ Proof
   rpt gen_tac >> strip_tac >>
   `~(lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
      decode_stop G tn fn s)` by
-    (strip_tac >> Cases_on `inst.inst_opcode` >> gvs[is_terminator_def] >>
-     gvs[decode_stop_def, in_decode_abort_prefix_def,
-         decode_abort_prefix_at_def, get_instruction_def, DROP_CONS_EL,
-         pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
-         operand_only_opcode_def]) >>
+    (strip_tac >> drule_all decodeStopReachTheory.decode_stop_head_opcode >>
+     Cases_on `inst.inst_opcode` >>
+     gvs[is_terminator_def, pure_decode_opcode_def, operand_only_opcode_def]) >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
   fs[Once ptr_safe_block_def]
 QED
@@ -1012,11 +1010,8 @@ Proof
   rpt gen_tac >> simp[ptr_point_def] >> strip_tac >>
   drule_all active_inst_lookup >> strip_tac >>
   `~decode_stop G tn caller s` by
-    (spose_not_then assume_tac >>
-     gvs[decode_stop_def, in_decode_abort_prefix_def,
-         decode_abort_prefix_at_def, get_instruction_def, DROP_CONS_EL,
-         pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
-         operand_only_opcode_def]) >>
+    (strip_tac >> drule_all decodeStopReachTheory.decode_stop_head_opcode >>
+     gvs[pure_decode_opcode_def, operand_only_opcode_def]) >>
   `!fuel. ptr_safe_block D lo fuel ctx caller PG G tn bb s` by
     (gen_tac >> qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`
        (qspec_then `fuel` mp_tac) >> simp[ptr_safe_run_def]) >>

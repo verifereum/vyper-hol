@@ -8,6 +8,7 @@ Ancestors
   o1LowerDloadJointRelation o1LowerDloadOccurrence
   passSimulationDefs venomExecSemantics venomExecProps venomInstProps
   venomInst venomWf contextCodegenRel list
+  decodeAbortBlock[qualified]
 
 val ldExecClause = snd (dest_conj (fst (dest_imp
   (concl ld_runner_conditional_induction_events_fuel))));
@@ -326,7 +327,7 @@ Proof
   drule_all ld_joint_decode_relocation >>
   disch_then (qx_choose_then `probe` strip_assume_tac) >>
   `decode_abort_prefix_at bb s` by
-    (fs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >> gvs[]) >>
+    metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
   `~MEM inst.inst_opcode [DLOAD; DLOADBYTES]` by
     (drule_all decodeStopReachTheory.decode_abort_window >>
      gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -341,81 +342,13 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality ld_pure_decode_events_nil:
-  !suffix s. pure_decode_run suffix s /\
-    (!i. i < LENGTH suffix ==>
-      get_instruction bb (s.vs_inst_idx + i) = SOME (EL i suffix)) ==>
-    gas_events_block fuel C owner bb s = []
-Proof
-  Induct >- simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac >>
-  `get_instruction bb s.vs_inst_idx = SOME h` by
-    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  qpat_x_assum `pure_decode_run (h::suffix) s`
-    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [decodeAbortDefsTheory.pure_decode_run_def])
-  >- (gvs[decodeAbortDefsTheory.decode_fault_at_def] >>
-      simp[Once gas_events_block_def, gas_events_step_def, step_inst_non_invoke,
-           step_inst_base_opcode_eqs]) >>
-  pop_assum strip_assume_tac >>
-  `h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS /\ ~is_terminator h.inst_opcode` by
-    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def] >>
-  simp[Once gas_events_block_def, gas_events_step_def, step_inst_non_invoke] >>
-  first_x_assum irule >> simp[] >> gen_tac >> strip_tac >>
-  first_x_assum (qspec_then `SUC i` mp_tac) >> simp[arithmeticTheory.ADD_CLAUSES]
-QED
-
-Triviality ld_pure_decode_suffix_events_nil:
-  pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
-  gas_events_block fuel C owner bb s = []
-Proof
-  strip_tac >> irule ld_pure_decode_events_nil >>
-  qexists_tac `DROP s.vs_inst_idx bb.bb_instructions` >>
-  simp[get_instruction_def, LENGTH_DROP, EL_DROP] >> rpt strip_tac >> decide_tac
-QED
-
-Triviality ld_decode_abort_fields:
-  post = revert_state (set_returndata []
-    (s with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>)) ==>
-  post.vs_returndata = [] /\ post.vs_requests = s.vs_requests
-Proof
-  disch_then (fn th => once_rewrite_tac [th]) >>
-  simp[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def]
-QED
-
 Theorem ld_decode_abort_observations:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_abort_prefix_at bb s ==>
   ?post. exec_block fuel C bb s = Abort Revert_abort post /\
     post.vs_returndata = [] /\ post.vs_requests = s.vs_requests /\
     gas_events_block fuel C owner bb s = []
 Proof
-  strip_tac >>
-  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (qabbrev_tac `inst = EL s.vs_inst_idx bb.bb_instructions` >>
-      `decode_read_at fn inst s` by
-        simp[decodeAbortDefsTheory.decode_read_at_def, get_instruction_def, Abbr `inst`] >>
-      `get_instruction bb s.vs_inst_idx = SOME inst` by
-        simp[get_instruction_def, Abbr `inst`] >>
-      drule_all decodeAbortBlockTheory.decode_read_exec_block >>
-      disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
-      drule_all decodeAbortBlockTheory.decode_read_suffix >>
-      disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
-      drule ld_decode_abort_fields >> strip_tac >>
-      qexists_tac `post` >>
-      qpat_x_assum `post = revert_state _` kall_tac >> asm_rewrite_tac[] >>
-      `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS`
-        by (gvs[Abbr `inst`, is_terminator_def]) >>
-      simp[Once gas_events_block_def, gas_events_step_def] >>
-      irule ld_pure_decode_suffix_events_nil >> simp[]) >>
-  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
-    gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
-  mp_tac (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`,`s`]
-    (Q.INST [`ctx` |-> `C`, `fuel` |-> `fuel`, `bb` |-> `bb`]
-      decodeAbortBlockTheory.decode_abort_suffix_exec_block)) >> simp[] >>
-  disch_then strip_assume_tac >> drule ld_decode_abort_fields >> strip_tac >>
-  qpat_x_assum `post = revert_state _` kall_tac >>
-  qexists_tac `post` >> simp[ld_pure_decode_suffix_events_nil]
+  metis_tac[decodeAbortBlockTheory.decode_abort_block_observations]
 QED
 
 Theorem ld_silent_events_nil[local]:

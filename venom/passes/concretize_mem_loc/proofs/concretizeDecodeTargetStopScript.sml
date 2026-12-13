@@ -42,24 +42,6 @@ Proof
   metis_tac[SIMP_RULE (srw_ss()) [ptr_observe_def] ptr_chrono_step_rules]
 QED
 
-Theorem ptr_while_decode_cut_endpoint:
-  ptr_chrono_history vs C ht obs /\
-  EVERY (\a. ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state) (FRONT ht) /\
-  j < LENGTH ht /\ dst = EL j ht /\
-  decode_stop dst.po_prov dst.po_taint dst.po_fn dst.po_state ==>
-  decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state
-Proof
-  strip_tac >> drule ptr_chrono_history_end >> strip_tac >>
-  Cases_on `j = LENGTH ht - 1`
-  >- metis_tac[LAST_EL, PRE_SUB1] >>
-  `j < LENGTH ht - 1` by decide_tac >>
-  `EL j (FRONT ht) = EL j ht` by
-    (irule rich_listTheory.EL_FRONT >> simp[listTheory.LENGTH_FRONT, NULL_EQ]) >>
-  qpat_x_assum `EVERY _ (FRONT ht)` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
-  disch_then (qspec_then `j` mp_tac) >>
-  simp[listTheory.LENGTH_FRONT] >> metis_tac[]
-QED
-
 Theorem ptr_paired_decode_labels:
   o1_ctx_shape C /\
   ptr_paired_memory_prefix R lp positions lo vs C C'

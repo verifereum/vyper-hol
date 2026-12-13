@@ -3,6 +3,7 @@ Ancestors concretizeLayoutRequestRelations concretizeLayoutCanonicalBlock
   concretizeLayoutCanonicalDriver concretizeLayoutCanonicalDeferred
   frameSelectedSimulation frameSelectedDecoration frameFiniteExecution frameFiniteJointDecoration
   concretizeLayoutCanonicalBaseCorridor concretizeLayoutSelectedBaseInterface venomExecSemantics venomInst list arithmetic
+  decodeAbortBlock[qualified]
 
 Triviality layout_request_decode_block_match:
   layout_canonical_decode_entry q bb s bb' t /\
@@ -13,10 +14,10 @@ Triviality layout_request_decode_block_match:
     q n w qe bb s bb' t r
 Proof
   strip_tac >> fs[layout_canonical_decode_entry_def] >>
-  mp_tac (Q.INST [`fuel` |-> `k`] layout_decode_abort_block_observations) >>
+  mp_tac (Q.INST [`fuel` |-> `k`] decodeAbortBlockTheory.decode_abort_block_observations) >>
   simp[] >> strip_tac >>
   mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `s` |-> `t`,
-      `fuel` |-> `k`, `C` |-> `C'`] layout_decode_abort_block_observations) >>
+      `fuel` |-> `k`, `C` |-> `C'`] decodeAbortBlockTheory.decode_abort_block_observations) >>
   simp[] >> strip_tac >>
   rename1 `exec_block k C' bb' t = Abort Revert_abort tp` >>
   `r = Abort Revert_abort post` by metis_tac[] >>

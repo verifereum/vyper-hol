@@ -2,6 +2,7 @@
 Theory typedCopyLoopHeaderPtr
 Ancestors wordLoadStorePtr typedCopyLoopLayoutPtr typedCopyOffsetPtr venomExecSemantics
   venomInst venomState words finite_map arithmetic
+  decodeAbortDefs[qualified]
 
 Theorem typed_copy_loop_test_steps:
   !s ctr lt done id i n body_lbl exit_lbl.
@@ -245,8 +246,8 @@ Proof
                decode_stop g u fn st)` by
     (rpt strip_tac >>
      `decode_abort_prefix_at bb st` by
-       gvs[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
-     drule fragExecMemTheory.decode_abort_prefix_requires_assert >>
+       metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
+     drule decodeAbortDefsTheory.decode_abort_prefix_requires_assert >>
      disch_then (qx_choose_then `a0` strip_assume_tac) >>
      drule rich_listTheory.MEM_DROP_IMP >> strip_tac >>
      qpat_assum `EVERY _ bb.bb_instructions`

@@ -2,16 +2,9 @@ Theory decodeAbortBlock
 Ancestors
   decodeAbortDefs venomInstructionLookup venomExecSemantics venomState venomInst
   list rich_list
+  gasEvents[qualified]
 Libs
   stepInstBaseLib
-
-Theorem pure_decode_step_fields:
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
-  step_inst_base inst s = OK t ==>
-  t = s with vs_vars := t.vs_vars
-Proof
-  metis_tac[decode_window_step_vars]
-QED
 
 Theorem pure_decode_run_exec_block:
   !suffix st.
@@ -39,7 +32,7 @@ Proof
     gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
   `get_instruction bb st.vs_inst_idx = SOME h` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `s' = st with vs_vars := s'.vs_vars` by metis_tac[pure_decode_step_fields] >>
+  `s' = st with vs_vars := s'.vs_vars` by metis_tac[decode_window_step_vars] >>
   once_rewrite_tac[exec_block_def] >> simp[step_inst_non_invoke] >>
   first_x_assum (qspec_then `s' with vs_inst_idx := SUC st.vs_inst_idx` mp_tac) >>
   impl_tac
@@ -136,6 +129,17 @@ Proof
   disch_then (qspecl_then [`fuel`, `ctx`] ACCEPT_TAC)
 QED
 
+Theorem nonok_step_not_decode_read:
+  (!t. step_inst fuel ctx inst s <> OK t) ==> ~decode_read_at fn inst s
+Proof
+  rpt strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[decode_read_at_def] >>
+  drule_all decode_read_suffix >>
+  disch_then (qspecl_then [`fuel`, `ctx`] strip_assume_tac) >>
+  metis_tac[]
+QED
+
 Triviality exec_block_after_decode_read:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   ~is_terminator inst.inst_opcode /\
@@ -214,4 +218,59 @@ Proof
   qexists_tac `post` >> conj_tac >- first_assum ACCEPT_TAC >>
   qpat_x_assum `post = _` (once_rewrite_tac o single) >>
   simp[revert_state_def, set_returndata_def]
+QED
+
+Theorem pure_decode_suffix_no_gas_events:
+  !suffix s. DROP s.vs_inst_idx bb.bb_instructions = suffix /\
+    pure_decode_run suffix s ==> gas_events_block fuel C owner bb s = []
+Proof
+  Induct >- simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt strip_tac >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (CCONTR_TAC >> fs[listTheory.DROP_LENGTH_TOO_LONG, arithmeticTheory.NOT_LESS]) >>
+  `get_instruction bb s.vs_inst_idx = SOME h /\
+    DROP (SUC s.vs_inst_idx) bb.bb_instructions = suffix` by
+    gvs[get_instruction_def, rich_listTheory.DROP_CONS_EL] >>
+  CONV_TAC (LHS_CONV (REWR_CONV gasEventsTheory.gas_events_block_def)) >> simp[] >>
+  qpat_x_assum `pure_decode_run _ _` mp_tac >>
+  simp[Once decodeAbortDefsTheory.pure_decode_run_def] >> strip_tac
+  >- gvs[decodeAbortDefsTheory.decode_fault_at_def, gasEventsTheory.gas_events_step_def, step_inst_non_invoke,
+         step_inst_base_opcode_eqs] >>
+  `h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS` by
+    fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+  simp[gasEventsTheory.gas_events_step_def, step_inst_non_invoke] >> metis_tac[]
+QED
+
+Theorem decode_abort_block_observations:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_abort_prefix_at bb s ==>
+  ?post. exec_block fuel C bb s = Abort Revert_abort post /\
+    post.vs_returndata = [] /\ post.vs_requests = s.vs_requests /\
+    !owner. gas_events_block fuel C owner bb s = []
+Proof
+  strip_tac >> drule decode_abort_prefix_exec_block_at >>
+  disch_then (qspecl_then [`fuel`, `C`] (qx_choose_then `post` strip_assume_tac)) >>
+  qexists_tac `post` >>
+  `post.vs_returndata = [] /\ post.vs_requests = s.vs_requests` by
+    (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
+     simp[revert_state_def, set_returndata_def]) >>
+  simp[] >>
+  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+            MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (qabbrev_tac `inst = EL s.vs_inst_idx bb.bb_instructions` >>
+      `get_instruction bb s.vs_inst_idx = SOME inst` by
+        simp[get_instruction_def, Abbr `inst`] >>
+      `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by fs[Abbr `inst`] >>
+      drule_all decode_read_suffix_at >>
+      disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+      `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE`
+        by gvs[is_terminator_def] >>
+      gen_tac >> drule_all gasEventsTheory.gas_events_block_nonterminator >>
+      disch_then (qspec_then `owner` SUBST1_TAC) >>
+      simp[gasEventsTheory.gas_events_step_def] >>
+      irule pure_decode_suffix_no_gas_events >> simp[] >>
+      first_x_assum (qspec_then `w` mp_tac) >> simp[]) >>
+  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
+    gvs[decode_abort_prefix_at_def] >>
+  metis_tac[pure_decode_suffix_no_gas_events]
 QED

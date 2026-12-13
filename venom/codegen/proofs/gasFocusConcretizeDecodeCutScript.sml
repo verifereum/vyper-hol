@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeDecodeCut
 Ancestors
+  decodeStopReach[qualified]
   concretizePtrDecodeCut concretizeDecodeRun concretizeDecodeAnchor concretizeDecodeSuffix
   concretizeDecodeRelocation concretizeDecodeTargetStop
   gasFocusConcretizeGhostCutHistory concretizePtrDallocaGhostInterface
@@ -181,19 +182,14 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]`
   >- (drule_all ptr_paired_decode_cursor_read_upto >>
-      simp[decode_read_at_def, in_decode_abort_prefix_def] >> metis_tac[]) >>
+      metis_tac[decodeStopReachTheory.decode_read_at_abort_prefix]) >>
   drule_all ptr_paired_decode_relocation_upto >> strip_tac >>
   `pure_decode_run (DROP at.po_state.vs_inst_idx bbt.bb_instructions) at.po_state` by
     (irule decode_stop_relocated_pure_run >>
      qexistsl_tac [`a.po_prov`, `bb`, `a.po_fn`, `a.po_inst`,
                    `move`, `a.po_state`, `a.po_taint`] >>
      simp[Excl "EXP"]) >>
-  simp[in_decode_abort_prefix_def, decode_abort_prefix_at_def] >>
-  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
-  `get_instruction bbt at.po_state.vs_inst_idx =
-     SOME (EL at.po_state.vs_inst_idx bbt.bb_instructions)` by simp[get_instruction_def] >>
-  drule_all decode_suffix_pure_head >>
-  fs[pure_decode_opcode_def, operand_only_opcode_def]
+  metis_tac[decodeStopReachTheory.decode_pure_suffix_abort_prefix]
 QED
 
 Theorem ptr_paired_decode_stop_relocated_upto:

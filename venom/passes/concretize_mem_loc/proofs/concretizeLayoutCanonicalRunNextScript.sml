@@ -9,6 +9,7 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeLayoutCanonicalBlock 
   arithmetic frameFiniteExecution unitShapeDefs
   passSharedDefs venomExecSemantics venomExecProofs venomWf venomInst list
   concretizeLayoutCanonicalBaseCorridor
+  decodeAbortBlock[qualified]
 
 Theorem layout_decode_entry_cannot_finish_block:
   layout_canonical_decode_entry q bb s bb' t /\
@@ -18,7 +19,7 @@ Proof
   `finite_block C bb s (OK post)` by
     metis_tac[cj 2 frameFiniteJointDecorationTheory.decorated_execution_erases] >>
   `?end_state. finite_block C bb s (Abort Revert_abort end_state)` by
-    (mp_tac layout_decode_abort_block_observations >>
+    (mp_tac decodeAbortBlockTheory.decode_abort_block_observations >>
      simp[] >> strip_tac >>
      simp[finite_block_iff] >> qexists_tac `post'` >>
      qexists_tac `fuel` >> simp[]) >>

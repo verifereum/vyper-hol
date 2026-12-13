@@ -1,6 +1,6 @@
 Theory gasFocusWalkInventoryReplay
 Ancestors
-  decodeAbortDefs
+  decodeAbortDefs decodeStopReach[qualified]
   gasFocusUniformStop gasFocusPacketCoverage gasFocusJointProgress
   gasFocusOwnSetup gasFocusFalseCodegenContext gasFocusPlainFrameInitialStatic[qualified]
   fnPlanPlaceRevertPostamble asmSpliceOwn codegenLabelDisciplined asmSymOwnStep
@@ -6517,7 +6517,7 @@ Proof
   pop_assum (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   `h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS /\
     ~is_terminator h.inst_opcode` by
-    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
+    metis_tac[decodeStopReachTheory.decode_opcode_silent] >>
   once_rewrite_tac[cj 2 trace_defs] >>
   simp[visit_gas_def, trace_step_noninvoke, step_inst_non_invoke] >>
   first_x_assum irule >> simp[]

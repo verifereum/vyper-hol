@@ -42,43 +42,14 @@ Ancestors
   list rich_list compileEnv emitHelper emitHelperProps exprLoweringProps
   venomExecSemantics venomExecProofs venomInst venomInstProofs venomState
   venomMemDefs codegenRel contextCodegenRel unitTransformDefs fragExec memSafeRun
-  instIdxIndep instMemFrontier decodeAbortBlock[qualified]
+  instIdxIndep instMemFrontier decodeAbortBlock[qualified] decodeStopReach[qualified]
 
 Theorem decode_stop_exec_block_abort:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_stop G tn fn s ==>
   ?t. exec_block fuel ctx bb s = Abort Revert_abort t
 Proof
-  simp[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
-  strip_tac >> irule decodeAbortBlockTheory.decode_abort_prefix_exec_block >> metis_tac[optionTheory.SOME_11]
-QED
-
-Theorem decode_abort_prefix_requires_assert:
-  decode_abort_prefix_at bb s ==>
-  ?i. MEM i (DROP s.vs_inst_idx bb.bb_instructions) /\ i.inst_opcode = ASSERT
-Proof
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> IF_CASES_TAC >>
-  strip_tac
-  >- (fs[decodeAbortDefsTheory.read_window_anchored_def] >>
-      qexists_tac `EL m bb.bb_instructions` >>
-      `m - s.vs_inst_idx < LENGTH bb.bb_instructions - s.vs_inst_idx` by decide_tac >>
-      `(m - s.vs_inst_idx) + s.vs_inst_idx = m` by decide_tac >>
-      simp[MEM_EL] >> qexists_tac `m - s.vs_inst_idx` >> simp[EL_DROP]) >>
-  metis_tac[decodeAbortDefsTheory.pure_decode_run_requires_assert]
-QED
-
-Theorem decode_stop_head_opcode:
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\ decode_stop G tn fn s ==>
-  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-  decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT
-Proof
-  simp[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def,
-       get_instruction_def] >> strip_tac >>
-  fs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
-  rename1 `s.vs_inst_idx < LENGTH bb.bb_instructions` >>
-  Cases_on `MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` >>
-  gvs[DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,
-      decodeAbortDefsTheory.decode_fault_at_def]
+  metis_tac[decodeStopReachTheory.decode_stop_at_block,
+    decodeAbortBlockTheory.decode_abort_prefix_exec_block]
 QED
 
 (* ===== Definition ===== *)

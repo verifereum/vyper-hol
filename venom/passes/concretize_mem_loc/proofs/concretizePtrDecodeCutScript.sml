@@ -288,7 +288,7 @@ Proof
   simp[Excl "EXP"] >> metis_tac[]
 QED
 
-Theorem ptr_paired_decode_relocation[local]:
+Theorem ptr_paired_decode_layout_witness:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
@@ -302,6 +302,7 @@ Theorem ptr_paired_decode_relocation[local]:
   decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
   ?bb bbt move.
     ptr_paired_cursor lp a at /\
+    active_inst a.po_fn a.po_inst a.po_state /\
     lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
     lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bbt /\
     get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst /\
@@ -309,6 +310,10 @@ Theorem ptr_paired_decode_relocation[local]:
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
                   pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
       ?tail'. DROP at.po_state.vs_inst_idx bbt.bb_instructions = prefix ++ tail') /\
+    (!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
+      0 < sz ==> FLOOKUP TG u = FLOOKUP TG v) /\
+    (!v. FLOOKUP TG v = NONE ==> move v = FST (THE (FLOOKUP a.po_prov v))) /\
+    (!v. ~retpc_var a.po_fn v ==> ~retpc_var at.po_fn v) /\
     (!v b sz. FLOOKUP a.po_prov v = SOME (b,sz) ==>
       (move v = b \/ move v + sz < dimword (:256)) /\
       (b + sz < 2 ** 254 ==> move v + sz < 2 ** 254)) /\
@@ -368,7 +373,9 @@ Theorem ptr_paired_decode_cursor_pure[local]:
     pure_decode_run (DROP at.po_state.vs_inst_idx bbt.bb_instructions) at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all ptr_paired_decode_relocation >> strip_tac >>
+  drule_all ptr_paired_decode_layout_witness >>
+  disch_then (qx_choosel_then [`bb`, `bbt`, `move`]
+    (map_every assume_tac o CONJUNCTS)) >>
   qexists_tac `bbt` >> asm_rewrite_tac[] >>
   irule decode_stop_relocated_pure_run >>
   qexistsl_tac [`a.po_prov`, `bb`, `a.po_fn`, `a.po_inst`,
@@ -448,37 +455,10 @@ Theorem ptr_paired_decode_cursor_read:
   decode_read_at at.po_fn at.po_inst at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all ptr_paired_decode_relocation >> strip_tac >>
+  drule_all ptr_paired_decode_layout_witness >>
+  disch_then (qx_choosel_then [`bb`, `bbt`, `move`]
+    (map_every assume_tac o CONJUNCTS)) >>
   drule_all ptr_decode_cursor_relocated_read >> simp[]
-QED
-
-Theorem ptr_decode_cursor_inst[local]:
-  ptr_paired_cursor lp a at /\ decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H ws ==>
-  at.po_inst = a.po_inst
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule ptr_paired_memory_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  drule ptr_chrono_history_reachable >> strip_tac >>
-  `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_assum `ptr_observation_reachable _ _ _`
-       (mp_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  `a.po_inst.inst_opcode <> NOP /\ a.po_inst.inst_opcode <> ALLOCA` by
-    metis_tac[ptr_decode_cursor_opcode] >>
-  fs[ptr_paired_cursor_def] >>
-  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (CCONTR_TAC >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[LESS_EQ_REFL]) >>
-  `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions` by
-    metis_tac[ptr_ledger_alignment_cursor] >>
-  `at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst` by
-    metis_tac[ptr_ledger_alignment_cursor] >>
-  metis_tac[concretize_positions_unchanged]
 QED
 
 Theorem ptr_paired_decode_cursor_abort_prefix:
@@ -498,64 +478,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]`
   >- (drule_all ptr_paired_decode_cursor_read >>
-      simp[decode_read_at_def, in_decode_abort_prefix_def] >> metis_tac[]) >>
-  drule_all ptr_paired_decode_cursor_pure >> strip_tac >>
-  drule ptr_paired_memory_endpoint >> strip_tac >>
-  drule_all ptr_decode_cursor_inst >> strip_tac >>
-  fs[ptr_paired_cursor_def, Excl "MEM"] >>
-  `bbt' = bbt` by metis_tac[optionTheory.SOME_11] >>
-  `~MEM (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
-    metis_tac[MEM] >>
-  simp[in_decode_abort_prefix_def, decode_abort_prefix_at_def] >> metis_tac[MEM]
-QED
-
-Theorem ptr_paired_decode_cut_read:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
-  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H ws /\
-  j < LENGTH ht /\
-  src = EL (EL j (done ++ [LENGTH h - 1])) h /\ dst = EL j ht /\
-  decode_stop src.po_prov src.po_taint src.po_fn src.po_state /\
-  MEM dst.po_inst.inst_opcode [MLOAD; ILOAD; SHA3] ==>
-  decode_read_at dst.po_fn dst.po_inst dst.po_state
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule ptr_paired_memory_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  drule ptr_structural_trace_target >> strip_tac >>
-  drule ptr_structural_trace_embedding >> strip_tac >>
-  `h <> [] /\ LAST h = a /\ ht <> [] /\ LAST ht = at` by
-    metis_tac[ptr_chrono_history_end] >>
-  `LENGTH ht = SUC (LENGTH done)` by decide_tac >>
-  reverse (Cases_on `j < LENGTH done`)
-  >- (`j = LENGTH done` by decide_tac >>
-      `LENGTH ht - 1 = LENGTH done` by decide_tac >>
-      `EL (LENGTH h - 1) h = a /\ EL (LENGTH done) ht = at` by
-        metis_tac[LAST_EL, PRE_SUB1] >>
-      `src = a /\ dst = at` by fs[EL_APPEND_EQN] >>
-      qpat_x_assum `src = EL _ h` kall_tac >>
-      qpat_x_assum `dst = EL _ ht` kall_tac >>
-      qpat_x_assum `src = a` SUBST_ALL_TAC >>
-      qpat_x_assum `dst = at` SUBST_ALL_TAC >>
-      drule ptr_paired_memory_endpoint >> strip_tac >>
-      drule_all ptr_decode_cursor_inst >> strip_tac >>
-      `MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[] >>
-      drule_all ptr_paired_decode_cursor_read >> simp[]) >>
-  `?ts rw bw PTw TGw sw ew. EL (EL j done) H = (ts,rw,bw,PTw,TGw,sw,ew)` by
-    (qabbrev_tac `snap = EL (EL j done) H` >> PairCases_on `snap` >> simp[]) >>
-  pop_assum strip_assume_tac >>
-  drule_all ptr_dalloca_memory_departure_cut >> strip_tac >>
-  `src = EL (EL j done) h` by simp[EL_APPEND_EQN] >>
-  `ptr_paired_cursor lp src dst` by metis_tac[ptr_paired_memory_endpoint] >>
-  `dst.po_inst = src.po_inst` by metis_tac[ptr_decode_cursor_inst] >>
-  `MEM src.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[] >>
-  metis_tac[ptr_paired_decode_cursor_read]
+      metis_tac[decodeStopReachTheory.decode_read_at_abort_prefix]) >>
+  drule_all ptr_paired_decode_cursor_pure >>
+  metis_tac[decodeStopReachTheory.decode_pure_suffix_abort_prefix]
 QED

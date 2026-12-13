@@ -20,6 +20,7 @@ Ancestors
   finite_map list rich_list words arithmetic
   o1ContractCfgNormCursors o1ContractCfgNorm cfgNormSupplySim
   o1LabelFlowLateCfgNorm o1LabelFlowLateDft lowerDloadPtrStatic codegenEntrySim
+  decodeAbortDefs[qualified]
 
 Theorem focus_split_old_code_end[local]:
   !g x. code_end_var g x ==>
@@ -224,7 +225,7 @@ Proof
   strip_tac >>
   drule_all_then strip_assume_tac
     cfgNormCursorDecodeReadTheory.cfg_norm_joint_cursor_decode_read >>
-  fs[decodeAbortDefsTheory.decode_read_at_def] >>
+  drule decodeAbortDefsTheory.decode_read_at_opcode >> strip_tac >>
   gvs[context_source_memory_writes_disjoint_def,
       codegenRelTheory.source_memory_write_ranges_def]
 QED

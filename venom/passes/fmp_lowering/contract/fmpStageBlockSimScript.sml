@@ -939,8 +939,7 @@ Proof
   Cases_on `decode_stop G tn fn s`
   >- (drule_all fmp_stage_decode_prefix >> strip_tac >>
       `decode_abort_prefix_at bb s` by
-        (qpat_assum `decode_stop G tn fn s` (mp_tac o REWRITE_RULE
-           [decode_stop_def, in_decode_abort_prefix_def]) >> metis_tac[optionTheory.SOME_11]) >>
+        metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
       mp_tac (Q.INST [`s` |-> `s`, `fn` |-> `fn`, `bb` |-> `bb`, `C` |-> `C`, `k` |-> `k`]
         fmp_decode_abort_block) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>

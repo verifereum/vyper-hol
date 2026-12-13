@@ -5408,8 +5408,9 @@ Proof
   conj_tac >> rpt gen_tac >> strip_tac >>
   qpat_assum `active_inst gn ti t ==> _` (drule_then assume_tac)
   >- (`step_inst_base ti t = OK u` by metis_tac[step_inst_non_invoke] >>
-      drule_all decodeAbortBlockTheory.pure_decode_step_fields >>
-      disch_then (mp_tac o AP_TERM ``\s:venom_state. LENGTH s.vs_requests``) >>
+      `u = t with vs_vars := u.vs_vars` by
+        metis_tac[decodeAbortDefsTheory.decode_window_step_vars] >>
+      qpat_assum `u = t with vs_vars := u.vs_vars` (mp_tac o AP_TERM ``\s:venom_state. LENGTH s.vs_requests``) >>
       simp[] >> decide_tac) >>
   drule opcodeClassTheory.step_inst_halt_opcodes >>
   gvs[decodeAbortDefsTheory.pure_decode_opcode_def,

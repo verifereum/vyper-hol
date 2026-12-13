@@ -10,6 +10,7 @@ Ancestors
   exprSimAbiGasBridge ptrDiscipline bodyPtrDefs venomExecSemantics
   abiEncoderObserver fragExec
   venomState venomInst compileEnv list rich_list pred_set arithmetic exprSimAbiDecodeSetupObserve
+  decodeAbortDefs[qualified]
 
 Theorem store_slots_subregion_dead_iff:
   MEM (tr,rootk,root) (FST H) /\ regions_consistent (FST H) /\
@@ -59,7 +60,7 @@ Triviality store_slots_observer_no_decode_prefix:
   ~decode_abort_prefix_at bb s
 Proof
   strip_tac >> strip_tac >>
-  drule fragExecMemTheory.decode_abort_prefix_requires_assert >>
+  drule decodeAbortDefsTheory.decode_abort_prefix_requires_assert >>
   strip_tac >> rename1 `MEM inst (DROP _ _)` >>
   qpat_x_assum `MEM inst (DROP _ _)` mp_tac >>
   PURE_REWRITE_TAC[MEM_EL] >>

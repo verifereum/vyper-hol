@@ -501,25 +501,3 @@ Proof
   `P bb'` by (fs[EVERY_MEM] >> metis_tac[]) >>
   qpat_x_assum `P bb'` mp_tac >> simp[Abbr `P`, Abbr `read_inst`, Abbr `assert_inst`]
 QED
-
-Theorem dft_fn_preserves_read_window_anchor:
-  wf_ssa func /\ wf_function func /\ fn_inst_wf func /\
-  lookup_block lbl func.fn_blocks = SOME bb /\
-  lookup_block lbl (dft_fn func).fn_blocks = SOME bb' /\
-  read_window_anchored bb.bb_instructions k m /\
-  k' < m' /\ m' < LENGTH bb'.bb_instructions /\
-  EL k' bb'.bb_instructions = EL k bb.bb_instructions /\
-  EL m' bb'.bb_instructions = EL m bb.bb_instructions ==>
-  read_window_anchored bb'.bb_instructions k' m'
-Proof
-  strip_tac >> drule_all dft_fn_read_assert_pair >> strip_tac >>
-  `MEM bb' (dft_fn func).fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
-  `dft_inv (dft_fn func).fn_blocks` by (irule dft_fn_dft_inv >> simp[]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)` by
-    (qpat_x_assum `dft_inv (dft_fn func).fn_blocks`
-       (qspec_then `bb'` mp_tac o REWRITE_RULE [dft_inv_def, EVERY_MEM]) >> simp[]) >>
-  `i = k' /\ j = m'` by
-    (`k' < LENGTH bb'.bb_instructions` by decide_tac >>
-     metis_tac[id_position_distinct]) >>
-  gvs[]
-QED

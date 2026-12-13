@@ -542,10 +542,12 @@ Proof
      metis_tac[MEM_lookup_block, remove_unreachable_blocks_wf, wf_function_def, fn_labels_def]) >>
   `lookup_block s'.vs_current_bb fn.fn_blocks = SOME bb` by
     metis_tac[simplifyCfgRestrictionTheory.scfg_restriction_lookup_back] >>
+  `decode_read_at (remove_unreachable_blocks fn) inst' s' <=>
+    decode_read_at fn inst' s'` by
+    metis_tac[simplifyCfgRestrictionTheory.scfg_restriction_decode_read] >>
   qexistsl_tac [`inst'`, `s'`] >> simp[mem_corr_refl] >>
   qpat_x_assum `~mem_check_exempt _ _ _` mp_tac >>
-  gvs[mem_check_exempt_def, in_revert_forward_def,
-      decodeAbortDefsTheory.decode_read_at_def]
+  gvs[mem_check_exempt_def, in_revert_forward_def]
 QED
 
 Theorem scfg_fix_phis_snapshot_nonassign_reach:

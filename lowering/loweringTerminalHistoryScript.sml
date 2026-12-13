@@ -239,7 +239,7 @@ Proof
       qexistsl_tac [`history`, `q`, `terminal`, `fuel`] >>
       simp[gas_events_step_def]) >>
   `~decode_stop p.bp_prov p.bp_taint func s` by
-    fs[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+    metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
   `ptr_safe_block D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint bb s` by
     (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >> simp[ptr_safe_run_def]) >>
   `ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint current s` by

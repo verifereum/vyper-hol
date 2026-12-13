@@ -312,8 +312,9 @@ Proof
   `execution_equiv (COMPL (set (fn_ir_vars fn))) probe t /\ probe.vs_inst_idx = s.vs_inst_idx` by
     simp[Abbr `probe`, stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_DRESTRICT] >>
   simp[] >>
-  qpat_x_assum `decode_stop G tn fn s` mp_tac >>
-  pure_rewrite_tac [decode_stop_def, decode_prefix_reloc_ok_def] >> strip_tac >>
+  drule_all decodeStopReachTheory.decode_stop_at_block >>
+  disch_then (mp_tac o CONJUNCT2) >>
+  pure_rewrite_tac[decode_prefix_reloc_ok_def] >> strip_tac >>
   `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
   qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
   qpat_x_assum `!reloc t. _` (qspecl_then [`reloc`,`probe`] mp_tac) >>

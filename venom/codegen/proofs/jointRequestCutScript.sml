@@ -199,10 +199,9 @@ Theorem decode_request_prefix_opcode[local]:
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT
 Proof
-  strip_tac >- fs[decode_read_at_def] >>
-  Cases_on `DROP s.vs_inst_idx bb.bb_instructions` >>
-  gvs[pure_decode_run_def] >>
-  drule get_instruction_drop >> gvs[pure_decode_run_def, decode_fault_at_def]
+  strip_tac
+  >- metis_tac[decodeAbortDefsTheory.decode_read_at_opcode] >>
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >> simp[]
 QED
 
 Theorem decode_read_step_suffix[local]:
@@ -223,12 +222,10 @@ Theorem pure_decode_step_suffix[local]:
     (post with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   strip_tac >>
-  Cases_on `DROP s.vs_inst_idx bb.bb_instructions` >>
-  gvs[pure_decode_run_def] >>
-  drule get_instruction_drop >> strip_tac >> gvs[pure_decode_run_def]
-  >- (gvs[decode_fault_at_def, step_inst_non_invoke] >>
-      with_opcode_clause gvs) >>
-  gvs[pure_decode_opcode_def, operand_only_opcode_def, step_inst_non_invoke]
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
+  `inst.inst_opcode <> INVOKE` by
+    gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  metis_tac[step_inst_non_invoke]
 QED
 
 Theorem joint_decode_read_suffix_step[local]:
@@ -295,7 +292,7 @@ Theorem joint_trace_call_not_decode_read:
 Proof
   strip_tac >> spose_not_then assume_tac >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
-    metis_tac[decode_read_at_def] >>
+    metis_tac[decodeStopReachTheory.decode_read_at_abort_prefix, in_decode_abort_prefix_def] >>
   `EL (LENGTH es) (q0::qs) =
     JointConfig stk PG G tn lastfn lastinst laststate oms om hs h` by
     metis_tac[joint_trace_endpoint] >>

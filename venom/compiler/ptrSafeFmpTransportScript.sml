@@ -340,20 +340,28 @@ Triviality pure_decode_run_fmp_fields:
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) <=>
     pure_decode_run xs s
 Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >>
-  simp[decodeAbortDefsTheory.decode_fault_at_def] >>
-  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >>
-  gvs[] >>
-  mp_tac (Q.INST [`inst` |-> `h`]
-    (PURE_REWRITE_RULE [venom_state_fupdcanon] decode_step_fmp_fields)) >>
-  (impl_tac >- metis_tac[MEM]) >>
-  disch_then assume_tac >>
-  Cases_on `step_inst_base h s` >> gvs[exec_result_map_def, venom_state_fupdcanon] >>
-  rename1 `step_inst_base h s = OK next` >>
-  qpat_x_assum `!u p i e. _`
-    (qspecl_then [`next with vs_inst_idx := SUC s.vs_inst_idx`, `p`, `i`, `e`] mp_tac) >>
-  simp[venom_state_fupdcanon]
+  `!xs s p i e. pure_decode_run xs s ==>
+      pure_decode_run xs (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`R` |-> `\u v.
+       v = u with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>`]
+       decodeAbortDefsTheory.pure_decode_run_state_transport) >>
+     simp[] >> impl_tac
+     >- (conj_tac >- simp[decodeAbortDefsTheory.decode_fault_at_def] >>
+         rpt gen_tac >> strip_tac >>
+         rename1 `step_inst_base inst u0 = OK next` >>
+         qexists_tac `next with
+           <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>` >>
+         mp_tac (Q.INST [`s` |-> `u0`] decode_step_fmp_fields) >>
+         simp[exec_result_map_def, venom_state_fupdcanon]) >>
+     disch_then (qspecl_then [`xs`, `s`] mp_tac) >>
+     simp[]) >>
+  rpt gen_tac >> eq_tac >> strip_tac
+  >- (first_x_assum (qspecl_then [`xs`,
+        `s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>`,
+        `s.vs_fmp`, `s.vs_initial_fmp`, `s.vs_call_entry_fmp`] mp_tac) >>
+      simp[venom_state_fupdcanon]) >>
+  metis_tac[]
 QED
 
 Theorem decode_abort_prefix_at_fmp_fields:

@@ -45,19 +45,3 @@ Proof
   >- (gvs[asm_own_protected_trace_def, asm_own_protected_exit_def] >>
       metis_tac[asm_own_steps_prepend])
 QED
-Theorem asm_own_protected_trace_budget_mono:
-  !h h' s. h <= h' /\
-    asm_own_protected_trace p env own rq h s ==>
-    asm_own_protected_trace p env own rq h' s
-Proof
-  Induct >- (rpt strip_tac >> Cases_on `h'` >>
-             simp[asm_own_protected_trace_def] >> (gvs[asm_own_protected_trace_def])) >>
-  rpt gen_tac >> Cases_on `h'` >> simp[] >>
-  strip_tac >>
-  qpat_x_assum `asm_own_protected_trace _ _ _ _ (SUC _) _` mp_tac >>
-  simp[asm_own_protected_trace_def] >> strip_tac >>
-  Cases_on `asm_own_protected_exit p env own rq s` >> gvs[] >>
-  rename1 `sym_steps_own p env own read_steps s = SymOK read_cursor` >>
-  rename1 `read_cursor.sym_stack = MAP Val (own_decode_read_args read_off read_size) ++ read_tail` >>
-  qexistsl [`read_steps`, `read_cursor`, `read_off`, `read_size`, `read_tail`] >> simp[]
-QED

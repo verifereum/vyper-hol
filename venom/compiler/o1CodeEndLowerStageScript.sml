@@ -1,5 +1,6 @@
 Theory o1CodeEndLowerStage
 Ancestors
+  decodeStopReach[qualified]
   o1CodeEndLowerObservation o1CodeEndLowerProvenance
   o1ContractLowerDloadStage o1ContractLowerDloadMem lowerDloadStageAmbient
   lowerDloadRawCoverage lowerDloadForwardingCoverage lowerDloadPublicTrace
@@ -62,7 +63,7 @@ Proof
   qpat_x_assum `_ \/ _` (DISJ_CASES_THEN assume_tac)
   >- (drule (BETA_RULE ld_forward_opcode) >> simp[]) >>
   pop_assum strip_assume_tac >>
-  drule_all ld_pure_decode_head >>
+  drule_all_then (mp_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
   simp[decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def]
 QED

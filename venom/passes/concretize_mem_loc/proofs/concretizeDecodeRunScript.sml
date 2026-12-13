@@ -10,17 +10,13 @@ Theorem pure_decode_run_unchanged_prefix:
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
        pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix
 Proof
-  Induct >- simp[Once pure_decode_run_def] >>
-  rpt gen_tac >> disch_tac >> Cases_on `decode_fault_at h s`
-  >- (qexistsl_tac [`[h]`, `code`] >>
-      simp[Once pure_decode_run_def] >> fs[decode_fault_at_def]) >>
-  qpat_x_assum `pure_decode_run (_::_) _` mp_tac >>
-  simp[Once pure_decode_run_def] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
-  first_x_assum drule >> strip_tac >>
-  qexistsl_tac [`h::prefix`, `tail`] >>
-  simp[Once pure_decode_run_def] >>
-  fs[pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]
+  rpt strip_tac >> drule pure_decode_run_first_fault >> strip_tac >>
+  qexistsl_tac [`TAKE (SUC i) code`, `DROP (SUC i) code`] >>
+  simp[EVERY_EL, EL_TAKE] >>
+  gen_tac >> strip_tac >>
+  rename1 `j < _` >> Cases_on `j = i`
+  >- gvs[decode_fault_at_def] >>
+  `j < i` by decide_tac >> metis_tac[]
 QED
 
 Theorem decode_relocated_pure_run[local]:

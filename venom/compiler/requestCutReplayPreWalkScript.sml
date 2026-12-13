@@ -175,8 +175,7 @@ Proof
     metis_tac[simplifyCfgLabelPropsTheory.fn_labels_remove_unreachable_all_distinct] >>
   drule_all_then strip_assume_tac
     lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
-  drule_all_then assume_tac simplifyCfgRestrictionTheory.scfg_restriction_lookup_back >>
-  gvs[decodeAbortDefsTheory.decode_read_at_def]
+  metis_tac[simplifyCfgRestrictionTheory.scfg_restriction_decode_read]
 QED
 
 Triviality scfg_live_edge_decode_read:

@@ -453,6 +453,17 @@ Proof
   gvs[execution_equiv_def, lookup_var_def]
 QED
 
+Theorem pure_decode_run_execution_equiv_empty:
+  execution_equiv {} u v ==>
+  (pure_decode_run xs u <=> pure_decode_run xs v)
+Proof
+  strip_tac >> eq_tac >> strip_tac >>
+  irule pure_decode_run_execution_equiv
+  >- (qexistsl_tac [`{}`, `u`] >> simp[EVERY_MEM]) >>
+  qexistsl_tac [`{}`, `v`] >>
+  simp[EVERY_MEM] >> metis_tac[stateEquivProofsTheory.execution_equiv_sym]
+QED
+
 Triviality read_window_slice:
   k <= m /\ m < LENGTH xs /\ k' + (m - k) < LENGTH ys /\
   (!j. j <= m - k ==> EL (k' + j) ys = EL (k + j) xs) ==>

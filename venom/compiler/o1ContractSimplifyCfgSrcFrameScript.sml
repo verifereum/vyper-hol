@@ -1683,17 +1683,6 @@ Proof
   MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_frame_return_back_while)
 QED
 
-Triviality scfg_pure_decode_equiv:
-  execution_equiv {} u v ==>
-  (pure_decode_run xs u <=> pure_decode_run xs v)
-Proof
-  strip_tac >> eq_tac >> strip_tac >>
-  irule readWindowTransportTheory.pure_decode_run_execution_equiv
-  >- (qexistsl_tac [`{}`, `u`] >> simp[EVERY_MEM]) >>
-  qexistsl_tac [`{}`, `v`] >>
-  simp[EVERY_MEM] >> metis_tac[stateEquivProofsTheory.execution_equiv_sym]
-QED
-
 Triviality scfg_prefix_at_coordinates:
   decode_abort_prefix_at bb
     (u with <|vs_prev_bb := p; vs_current_bb := l; vs_inst_idx := k|>) <=>
@@ -1724,9 +1713,9 @@ Proof
           (update_var out x (v with <|vs_prev_bb := p; vs_current_bb := l;
                                      vs_inst_idx := k|>) with vs_inst_idx := SUC k) =
         pure_decode_run code (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)` by
-        (rpt gen_tac >> irule scfg_pure_decode_equiv >> simp[]) >>
+        (rpt gen_tac >> irule readWindowTransportTheory.pure_decode_run_execution_equiv_empty >> simp[]) >>
       asm_rewrite_tac []) >>
-  simp[] >> irule scfg_pure_decode_equiv >>
+  simp[] >> irule readWindowTransportTheory.pure_decode_run_execution_equiv_empty >>
   simp[stateEquivTheory.execution_equiv_def, lookup_var_def]
 QED
 
@@ -1818,11 +1807,9 @@ Triviality scfg_abort_prefix_by_read:
   decode_abort_prefix_at bb s ==>
   decode_abort_prefix_at bb' t
 Proof
-  rpt strip_tac >> Cases_on `MEM i.inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (qpat_x_assum `decode_read_at f i s ==> _` mp_tac >>
-      simp[decodeAbortDefsTheory.decode_read_at_def]) >>
-  gvs[get_instruction_def, decodeAbortDefsTheory.decode_abort_prefix_at_def,
-      AllCaseEqs()]
+  rpt strip_tac >> Cases_on `MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` >>
+  metis_tac[decodeAbortDefsTheory.decode_read_at_lookup,
+            decodeAbortDefsTheory.decode_abort_prefix_nonread]
 QED
 
 Triviality scfg_bypass_aligned_prefix:
@@ -1859,7 +1846,7 @@ Proof
       simp[]) >>
   strip_tac >>
   `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t` by
-    metis_tac[scfg_pure_decode_equiv] >>
+    metis_tac[readWindowTransportTheory.pure_decode_run_execution_equiv_empty] >>
   simp[GSYM MAP_DROP] >>
   qspec_then `DROP s.vs_inst_idx bb.bb_instructions` mp_tac scfg_pure_decode_map_append >>
   disch_then (qspec_then `t` mp_tac) >> simp[] >>
@@ -1907,7 +1894,7 @@ Proof
      simp[scfg_data_agree_def, execution_frame_def, venom_state_component_equality,
           stateEquivTheory.execution_equiv_def, lookup_var_def]) >>
   `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t` by
-    metis_tac[scfg_pure_decode_equiv] >>
+    metis_tac[readWindowTransportTheory.pure_decode_run_execution_equiv_empty] >>
   `bb_well_formed a /\ a.bb_label <> b.bb_label` by
     metis_tac[scfg_chain_hyp_def, scfg_chain_old_wf,
               venomExecProofsTheory.lookup_block_MEM,

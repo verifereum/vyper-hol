@@ -1,5 +1,6 @@
 Theory o1CodeEndConcretizeObservation
 Ancestors
+  decodeStopReach[qualified]
   o1CodeEndConcretizeRead o1LabelFlowMiddleConcretize
   o1LabelFlowMiddleFmp concretizeStageStatic
   concretizePtrCurrentObservation concretizePtrUniversalExtension
@@ -233,7 +234,7 @@ Resume concretize_codecopy_reflect_static[decode_tail]:
   `MEM ft Ct.ctx_functions` by metis_tac[ptr_frame_context_membership] >>
   `ALL_DISTINCT (fn_labels ft)` by fs[EVERY_MEM] >>
   drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-  drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >>
   simp[decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def]
 QED

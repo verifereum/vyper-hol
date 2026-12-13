@@ -236,7 +236,7 @@ QED
 Triviality decode_read_at_no_writes:
   decode_read_at fn inst s ==> source_memory_write_ranges inst s = []
 Proof
-  simp[decodeAbortDefsTheory.decode_read_at_def] >>
+  strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >>
   strip_tac >> gvs[source_memory_write_ranges_def]
 QED
 

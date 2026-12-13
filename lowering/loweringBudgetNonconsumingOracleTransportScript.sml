@@ -211,17 +211,20 @@ QED
 Triviality pure_decode_run_overwrite_outcomes:
   !xs s os. pure_decode_run xs s ==> pure_decode_run xs (s with vs_outcomes := os)
 Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac
-  >- fs[decodeAbortDefsTheory.decode_fault_at_def] >>
-  `~MEM h.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
-    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
-  `step_inst_base h (s with vs_outcomes := os) = OK (s' with vs_outcomes := os)` by
-    simp[step_inst_base_outcomes_update, map_result_state_def] >>
-  disj2_tac >> simp[] >>
-  qpat_x_assum `!s os. _` (drule_then (qspec_then `os` mp_tac)) >>
-  simp[venom_state_fupdcanon]
+  rpt strip_tac >>
+  mp_tac (Q.INST [`R` |-> `\s t. t = s with vs_outcomes := os`]
+    decodeAbortDefsTheory.pure_decode_run_state_transport) >>
+  simp[] >> impl_tac
+  >- (conj_tac >- simp[decodeAbortDefsTheory.decode_fault_at_def] >>
+      rpt gen_tac >> strip_tac >>
+      rename1 `step_inst_base inst u0 = OK next` >>
+      `~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
+        gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+      qexists_tac `next with vs_outcomes := os` >>
+      simp[step_inst_base_outcomes_update, map_result_state_def, venom_state_fupdcanon]) >>
+  disch_then (qspecl_then [`xs`, `s`] mp_tac) >>
+  simp[]
 QED
 
 Triviality pure_decode_run_outcomes_update:

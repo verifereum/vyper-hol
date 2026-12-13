@@ -21,12 +21,10 @@ Theorem pure_decode_run_reads_nothing:
   pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
   source_memory_read_ranges inst s = []
 Proof
-  Cases_on `n` >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  simp[venomInstTheory.get_instruction_def] >>
   strip_tac >>
-  gvs[rich_listTheory.DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,
-      decodeAbortDefsTheory.decode_fault_at_def,
-      decodeAbortDefsTheory.pure_decode_opcode_def,
+  drule_all decodeStopReachTheory.decode_pure_window >>
+  Cases_on `inst.inst_opcode` >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
       decodeAbortDefsTheory.operand_only_opcode_def,
       contextCodegenRelTheory.source_memory_read_ranges_def]
 QED

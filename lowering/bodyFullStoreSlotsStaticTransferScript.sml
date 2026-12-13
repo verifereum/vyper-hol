@@ -163,15 +163,18 @@ Triviality pure_decode_run_static:
   !xs s. pure_decode_run xs s ==>
     pure_decode_run xs (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))
 Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def,
-                 decodeAbortDefsTheory.decode_fault_at_def] >>
-  rpt gen_tac >> strip_tac >> simp[] >>
-  `step_inst_base h (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
-   OK (s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T))` by
-    metis_tac[decode_base_static_ok] >>
-  disj2_tac >> qexists_tac `s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T)` >>
-  first_x_assum (qspec_then `s' with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
-  simp[venom_state_fupdcanon]
+  rpt strip_tac >>
+  mp_tac (Q.INST [`R` |-> `\u v.
+    v = u with vs_call_ctx := (u.vs_call_ctx with cc_static := T)`]
+    decodeAbortDefsTheory.pure_decode_run_state_transport) >>
+  simp[] >> impl_tac
+  >- (conj_tac >- simp[decodeAbortDefsTheory.decode_fault_at_def] >>
+      rpt gen_tac >> strip_tac >>
+      rename1 `step_inst_base inst u0 = OK next` >>
+      qexists_tac `next with vs_call_ctx := (next.vs_call_ctx with cc_static := T)` >>
+      mp_tac (Q.INST [`s` |-> `u0`, `t` |-> `next`] decode_base_static_ok) >>
+      simp[venom_state_fupdcanon]) >>
+  disch_then (qspecl_then [`xs`, `s`] mp_tac) >> simp[]
 QED
 
 Triviality decode_read_prefix_static:

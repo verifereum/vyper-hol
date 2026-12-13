@@ -22,13 +22,6 @@ Definition sym_protected_within_def:
               (own_decode_read_result off read_size w a)))
 End
 
-Theorem sym_protected_within_done:
-  sym_run_within_for (sym_step_own p env own) P (\i. F) p k s ==>
-  sym_protected_within P p env own h k s
-Proof
-  Cases_on `h` >> simp[sym_protected_within_def]
-QED
-
 Theorem sym_protected_within_read:
   n < k /\ sym_steps_own p env own n s = SymOK a /\
   (!j t. j < n /\ sym_steps_own p env own j s = SymOK t ==>

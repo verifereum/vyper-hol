@@ -1,8 +1,10 @@
 Theory fnStaticAbortInstSteps
 Ancestors
+  decodeAbortBlock[qualified]
   decodeReadGuard frameRel
   fnStaticAbortBodyFacts fnBlockBodyClasses fnStaticAbortBoundary
   fnFrameDeepHalt fnFrameDeepAbort fnBlockBodySteps codegenRel
+  decodeAbortDefs[qualified]
 
 Theorem body_abort_ordinary_ok:
   body_inv_abort rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
@@ -76,7 +78,8 @@ Theorem body_abort_gas_ok:
       ast1.as_pc = ast.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops)
 Proof
   strip_tac >>
-  `~decode_read_at fn inst vs` by simp[decodeAbortDefsTheory.decode_read_at_def] >>
+  `~decode_read_at fn inst vs` by
+    (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> simp[]) >>
   drule_all_then
     (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
     body_inv_abort_memory >>
@@ -87,7 +90,9 @@ QED
 (* Shared preparation consumes canonical planning interfaces, not their
    implementation proofs. Keep their exact facts unnormalized for matching. *)
 val abort_terminal_facts_tac =
-  drule_all body_inv_abort_memory >> strip_tac >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_abort_memory >>
   drule body_inv_abort_plan >> strip_tac >>
   drule body_plan_inv_facts >> strip_tac >>
   drule_all body_plan_inv_inst >> strip_tac >>
@@ -115,16 +120,9 @@ Theorem body_abort_halt_step:
 Proof
   strip_tac >>
   `~decode_read_at fn inst vs` by
-    (strip_tac >>
-     qpat_x_assum `decode_read_at fn inst vs`
-       (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_read_at_def]) >>
-     fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
-     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
-         venomExecSemanticsTheory.step_inst_non_invoke]) >>
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
   abort_terminal_facts_tac >>
-  TRY (qpat_assum `decode_read_at fn inst vs`
-    (fn read => qpat_assum `~decode_read_at fn inst vs`
-      (fn no_read => CONTR_TAC (MP (NOT_ELIM no_read) read)))) >>
   drule_all gen_inst_halt_frame_sim_deep >>
   disch_then(qx_choosel_then [`n`,`out`] strip_assume_tac) >>
   simp[body_result_abort_def] >>
@@ -149,16 +147,9 @@ Theorem body_abort_abort_step:
 Proof
   strip_tac >>
   `~decode_read_at fn inst vs` by
-    (strip_tac >>
-     qpat_x_assum `decode_read_at fn inst vs`
-       (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_read_at_def]) >>
-     fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
-     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
-         venomExecSemanticsTheory.step_inst_non_invoke]) >>
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
   abort_terminal_facts_tac >>
-  TRY (qpat_assum `decode_read_at fn inst vs`
-    (fn read => qpat_assum `~decode_read_at fn inst vs`
-      (fn no_read => CONTR_TAC (MP (NOT_ELIM no_read) read)))) >>
   `inst.inst_opcode = ASSERT ==>
      ?off pc. FLOOKUP lo "revert" = SOME off /\ off < dimword (:256) /\
               FLOOKUP o2pc off = SOME pc /\

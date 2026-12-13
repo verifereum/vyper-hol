@@ -409,15 +409,11 @@ Triviality inl_decode_pure_prefix:
                       (EL i xs).inst_opcode = ASSERT) /\
       pure_decode_run (TAKE (SUC m) xs) s
 Proof
-  Induct >> simp[Once pure_decode_run_def] >>
-  rpt gen_tac >> disch_then (DISJ_CASES_THEN assume_tac)
-  >- (qexists_tac `0` >> fs[decode_fault_at_def, pure_decode_run_def]) >>
-  pop_assum (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `?s'. _` (qx_choose_then `next` (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  first_x_assum (drule_then strip_assume_tac) >>
-  qexists_tac `SUC m` >> simp[pure_decode_run_def]
-  >- (Cases >> simp[]) >>
-  metis_tac[]
+  rpt strip_tac >> drule pure_decode_run_first_fault >> strip_tac >>
+  qexists_tac `i` >> simp[] >> gen_tac >> strip_tac >>
+  rename1 `j <= i` >> Cases_on `j = i`
+  >- gvs[decode_fault_at_def] >>
+  `j < i` by decide_tac >> metis_tac[]
 QED
 
 Triviality inl_decode_prefix_witness:

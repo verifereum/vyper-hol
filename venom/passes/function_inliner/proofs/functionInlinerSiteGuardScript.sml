@@ -540,9 +540,10 @@ Triviality inl_decode_tail_no_memory:
 Proof
   simp[active_inst_def] >> strip_tac >>
   `bb' = bb` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
-  Cases_on `n` >> fs[pure_decode_run_def] >>
-  gvs[rich_listTheory.DROP_CONS_EL, pure_decode_run_def, decode_fault_at_def,
-      pure_decode_opcode_def, operand_only_opcode_def] >>
+  `get_instruction bb s.vs_inst_idx = SOME (EL s.vs_inst_idx bb.bb_instructions)` by
+    simp[get_instruction_def] >>
+  drule_all_then (strip_assume_tac o CONJUNCT1) decodeStopReachTheory.decode_pure_window >>
+  gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
   gvs[inst_mem_below_frontiers_def, source_memory_read_ranges_def,
       codegenRelTheory.source_memory_write_ranges_def]
 QED

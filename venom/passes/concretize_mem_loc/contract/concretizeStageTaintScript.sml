@@ -8,6 +8,7 @@
  *)
 Theory concretizeStageTaint
 Ancestors
+  decodeStopReach[qualified]
   concretizeStageStatic
   o1PassContract ptrDiscipline unitMemInv stackPlanGen concretizeMemLocDefs
   venomPassDispatcher cfgWf
@@ -135,7 +136,7 @@ Proof
           simp[next_inst_def] >> strip_tac >> fs[]) >>
       fs[ptr_observe_def] >>
       drule_all active_inst_block_lookup >> strip_tac >> gvs[] >>
-      drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+      drule_all decodeStopReachTheory.decode_suffix_pure_head >>
       gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   map_every qx_gen_tac [`th`,`tt`,`Rt`] >> rewrite_tac[final_taint_def] >>
@@ -179,7 +180,7 @@ Proof
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
   fs[ptr_observe_def] >>
   drule_all active_inst_block_lookup >> strip_tac >> gvs[] >>
-  drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >> strip_tac >>
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
   gvs[]
 QED
 

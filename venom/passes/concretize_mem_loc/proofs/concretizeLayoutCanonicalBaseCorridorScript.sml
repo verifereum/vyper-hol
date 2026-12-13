@@ -172,67 +172,6 @@ Proof
   tautLib.TAUT_TAC
 QED
 
-Theorem layout_pure_decode_block_no_events[local]:
-  !suffix s. DROP s.vs_inst_idx bb.bb_instructions = suffix /\
-    pure_decode_run suffix s ==> gas_events_block fuel C owner bb s = []
-Proof
-  Induct >- simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt strip_tac >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (CCONTR_TAC >> fs[DROP_LENGTH_TOO_LONG, arithmeticTheory.NOT_LESS]) >>
-  `get_instruction bb s.vs_inst_idx = SOME h /\
-    DROP (SUC s.vs_inst_idx) bb.bb_instructions = suffix` by
-    gvs[get_instruction_def, rich_listTheory.DROP_CONS_EL] >>
-  CONV_TAC (LHS_CONV (REWR_CONV gas_events_block_def)) >> simp[] >>
-  qpat_x_assum `pure_decode_run _ _` mp_tac >>
-  simp[Once decodeAbortDefsTheory.pure_decode_run_def] >> strip_tac
-  >- gvs[decodeAbortDefsTheory.decode_fault_at_def, gas_events_step_def, step_inst_non_invoke,
-         step_inst_base_opcode_eqs] >>
-  `h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS` by
-    fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
-  simp[gas_events_step_def, step_inst_non_invoke] >> metis_tac[]
-QED
-
-Theorem layout_decode_abort_block_observations:
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  decode_abort_prefix_at bb s ==>
-  ?post. exec_block fuel C bb s = Abort Revert_abort post /\
-    post.vs_returndata = [] /\ post.vs_requests = s.vs_requests /\
-    !owner. gas_events_block fuel C owner bb s = []
-Proof
-  strip_tac >>
-  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (qabbrev_tac `i = EL s.vs_inst_idx bb.bb_instructions` >>
-      `get_instruction bb s.vs_inst_idx = SOME i /\ decode_read_at fn i s` by
-        simp[get_instruction_def, Abbr `i`, decodeAbortDefsTheory.decode_read_at_def] >>
-      drule_all decode_read_exec_block >>
-      disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
-      `post.vs_returndata = [] /\ post.vs_requests = s.vs_requests` by
-        (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
-         simp[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def]) >>
-      qexists_tac `post` >> simp[] >>
-      drule_all decode_read_suffix >>
-      disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
-      `~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE` by
-        gvs[is_terminator_def] >>
-      gen_tac >> drule_all gas_events_block_nonterminator >>
-      disch_then (qspec_then `owner` SUBST1_TAC) >>
-      simp[gas_events_step_def] >>
-      irule layout_pure_decode_block_no_events >> simp[] >>
-      first_x_assum (qspec_then `w` mp_tac) >> simp[]) >>
-  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
-    gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
-  mp_tac (Q.INST [`bb` |-> `bb`, `fuel` |-> `fuel`, `ctx` |-> `C`]
-    (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`,`s`] decode_abort_suffix_exec_block)) >>
-  simp[] >> strip_tac >>
-  `post.vs_returndata = [] /\ post.vs_requests = s.vs_requests` by
-    (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
-     simp[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def]) >>
-  qexists_tac `post` >> simp[] >>
-  metis_tac[layout_pure_decode_block_no_events]
-QED
-
 Theorem layout_filter_rank_drop[local]:
   !R P xs k.
   DROP (LENGTH (FILTER P (MAP R (TAKE k xs))))
@@ -323,7 +262,7 @@ Proof
     metis_tac[layout_decode_prefix_retained] >>
   `inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> NOP` by
     (`decode_abort_prefix_at bb s` by
-       gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+       metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
      drule_all decodeStopReachTheory.decode_abort_window >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
@@ -409,9 +348,7 @@ Proof
         get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
   qexists_tac `fn'` >> simp[] >>
   conj_tac
-  >- (qpat_x_assum `decode_stop G tn fn s` mp_tac >>
-      simp[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
-      metis_tac[optionTheory.SOME_11]) >>
+  >- metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
   fs[frameRelocationEnvironmentTheory.relocation_env_def] >>
   imp_res_tac frameRelocationLocalTheory.local_rel_observation >>
   imp_res_tac local_obs_returndata >>
@@ -469,11 +406,11 @@ Theorem layout_canonical_decode_block_match:
     q n w qe bb s bb' t r
 Proof
   simp[layout_canonical_decode_entry_def] >> strip_tac >>
-  mp_tac (Q.INST [`fuel` |-> `k`] layout_decode_abort_block_observations) >>
+  mp_tac (Q.INST [`fuel` |-> `k`] decodeAbortBlockTheory.decode_abort_block_observations) >>
   simp[] >> strip_tac >>
   mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `s` |-> `t`,
       `fuel` |-> `k`, `C` |-> `C'`]
-    layout_decode_abort_block_observations) >>
+    decodeAbortBlockTheory.decode_abort_block_observations) >>
   simp[] >> strip_tac >>
   rename1 `exec_block k C' bb' t = Abort Revert_abort tp` >>
   `finite_block C bb s (Abort Revert_abort post) /\
@@ -486,9 +423,9 @@ Proof
   map_every qx_gen_tac [`owner`, `fuel`, `fuel'`] >>
   mp_tac (Q.INST [`s` |-> `t`, `bb` |-> `bb'`, `fn` |-> `fn'`,
       `fuel` |-> `fuel'`, `C` |-> `C'`]
-    layout_decode_abort_block_observations) >>
+    decodeAbortBlockTheory.decode_abort_block_observations) >>
   simp[] >> strip_tac >>
-  mp_tac layout_decode_abort_block_observations >>
+  mp_tac decodeAbortBlockTheory.decode_abort_block_observations >>
   simp[] >> strip_tac >> simp[]
 QED
 
@@ -533,7 +470,7 @@ Proof
             layout_decode_virtual_nop_no_witness) >> simp[]) >>
       irule frameGasEventsTheory.step_events_agree_plain >> simp[layout_decode_virtual_inst_def]) >>
   `!p. r <> OK p` by metis_tac[] >>
-  drule_all layout_decode_abort_block_observations >>
+  drule_all decodeAbortBlockTheory.decode_abort_block_observations >>
   disch_then (qspecl_then [`k`, `C`] strip_assume_tac) >>
   `r = Abort Revert_abort post` by
     (qpat_x_assum `exec_block k C bb s = _` mp_tac >>

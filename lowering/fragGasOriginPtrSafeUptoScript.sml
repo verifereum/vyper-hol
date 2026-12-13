@@ -264,7 +264,7 @@ Proof
   `~revert_forward_at bb s.vs_inst_idx` by
     (strip_tac >> drule_all revert_forward_at_opcode >> simp[]) >>
   `~decode_stop G tn caller s` by
-    (strip_tac >> drule_all fragExecMemTheory.decode_stop_head_opcode >>
+    (strip_tac >> drule_all decodeStopReachTheory.decode_stop_head_opcode >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `!fuel. ptr_safe_block D lo fuel ctx caller PG G tn bb s /\
@@ -749,8 +749,8 @@ Proof
   strip_tac
   >- metis_tac[mem_step_facts]
   >- (conj_tac
-      >- (simp[inst_mem_ok_in_fn_def, decodeAbortDefsTheory.decode_read_at_def] >>
-          metis_tac[]) >>
+      >- (simp[inst_mem_ok_in_fn_def] >>
+          metis_tac[decodeAbortDefsTheory.decode_read_at_lookup]) >>
       fs[inst_dload_in_section_def, dalloca_no_wrap_def]) >>
   metis_tac[mem_step_facts]
 QED
@@ -916,7 +916,7 @@ Proof
       >- (drule_all active_inst_block_lookup >> strip_tac >>
           `(!f t. step_inst f ctx inst s = OK t ==> t.vs_requests = s.vs_requests) /\
            (!f h. step_inst f ctx inst s <> Halt h)` by
-            metis_tac[fragExecMemTheory.decode_stop_head_opcode,
+            metis_tac[decodeStopReachTheory.decode_stop_head_opcode,
                       decode_window_no_taint_observations] >>
           simp[] >> rpt strip_tac >> res_tac >> gvs[]) >>
       fs[] >> rpt strip_tac >>

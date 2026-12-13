@@ -1726,8 +1726,8 @@ Proof
           `ti = inst` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
           qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
           Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
-          >- (simp[lowered_mem_fact_def, lowered_mem_ok_def, decodeAbortDefsTheory.decode_read_at_def] >>
-              metis_tac[]) >>
+          >- (simp[lowered_mem_fact_def, lowered_mem_ok_def] >>
+              metis_tac[decodeAbortDefsTheory.decode_read_at_lookup]) >>
           irule cut_decode_quiet >>
           drule_all decodeStopReachTheory.decode_abort_window >> metis_tac[]) >>
       `access_ok eom src_prov fn inst s /\ taint_ok fn src_taint inst s` by

@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutFrameAccess
 Ancestors
+  decodeStopReach[qualified]
   gasFocusConcretizeCutCoverage gasFocusChronologicalCut
   gasFocusConcretizeGhostCutHistory gasFocusConcretizeCutActualWrite
   gasFocusConcretizeHistoricalCut gasFocusConcretizeTaggedSupport
@@ -549,7 +550,7 @@ Proof
        (drule frame_reachable_functions_member >> fs[EVERY_MEM, wf_function_def]) >>
      drule ptr_owner_frame_active >> strip_tac >>
      drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-     drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+     drule_all decodeStopReachTheory.decode_suffix_pure_head >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   rpt gen_tac >> strip_tac >>

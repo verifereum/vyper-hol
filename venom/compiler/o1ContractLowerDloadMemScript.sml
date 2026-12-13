@@ -9,6 +9,7 @@
  *)
 Theory o1ContractLowerDloadMem
 Ancestors
+  decodeStopReach[qualified]
   o1ContractLowerDload o1PassContract ptrDiscipline unitMemInv
   lowerDloadDefs venomPassSchedule list lowerDloadRawCoverage lowerDloadCurrentSafety
   lowerDloadPtrStatic
@@ -22,7 +23,7 @@ Proof
   strip_tac >>
   `s.vs_alloca_next < dimword (:256)` by
     (fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
-  drule_all ld_pure_decode_head >> strip_tac >>
+  drule_all_then (mp_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
   `inst_mem_below_frontiers inst s /\ dalloca_no_wrap inst s` by
     metis_tac[ld_decode_pure_memory] >>
   simp[raw_mem_ok_def, unitTransformDefsTheory.inst_mem_ok_in_fn_def]

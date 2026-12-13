@@ -45,8 +45,8 @@ Proof
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
     inst.inst_opcode <> JMP /\ inst.inst_opcode <> PHI /\
     inst.inst_opcode <> RETURNDATACOPY` by
-    (qpat_assum `decode_read_at fn inst u` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[decode_read_at_def] >>
+    (drule decodeAbortDefsTheory.decode_read_at_opcode >>
+     POP_ASSUM_LIST (K all_tac) >> simp[] >>
      strip_tac >> simp[is_terminator_def]) >>
   `!j. ~revert_forward_pair bb k j` by
     (simp[revert_forward_pair_def] >> metis_tac[]) >>

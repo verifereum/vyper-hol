@@ -310,33 +310,6 @@ Proof
   strip_tac >> gvs[dft_abort_kind_def]
 QED
 
-Theorem read_window_assert_abort_deps:
-  ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\
-  read_window_anchored bi k m /\ k < p /\ p <= m /\
-  (EL p bi).inst_opcode = ASSERT /\
-  ((!i. i < k ==> dft_abort_kind (EL i bi).inst_opcode = NoFail \/
-                  dft_abort_kind (EL i bi).inst_opcode = CanRevert) \/
-   (?j. j < k /\ (EL j bi).inst_opcode = ASSERT /\
-        !i. j < i /\ i < k ==> dft_abort_kind (EL i bi).inst_opcode = NoFail \/
-                               dft_abort_kind (EL i bi).inst_opcode = CanRevert)) ==>
-  FLOOKUP (dft_eda bi) (EL p bi).inst_id = SOME [] \/
-  ?j. j < k /\ (EL j bi).inst_opcode = ASSERT /\
-      FLOOKUP (dft_eda bi) (EL p bi).inst_id = FLOOKUP (dft_eda bi) (EL j bi).inst_id
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `p < LENGTH bi` by metis_tac[read_window_anchored_def, LESS_EQ_LESS_TRANS] >>
-  qpat_x_assum `(!i. i < k ==> _) \/ _` strip_assume_tac
-  >- (disj1_tac >> irule dft_eda_assert_run_at >> simp[] >>
-      gen_tac >> strip_tac >> Cases_on `i < k` >> simp[] >>
-      irule read_window_abort_compatible >>
-      qexistsl_tac [`k`,`m`] >> metis_tac[NOT_LESS, LESS_IMP_LESS_OR_EQ, LESS_EQ_TRANS]) >>
-  disj2_tac >> qexists_tac `j` >> simp[] >>
-  irule dft_eda_same_assert_run_at >> simp[] >>
-  rpt strip_tac >> Cases_on `i < k` >> simp[] >>
-  irule read_window_abort_compatible >>
-  qexistsl_tac [`k`,`m`] >> metis_tac[NOT_LESS, LESS_IMP_LESS_OR_EQ, LESS_EQ_TRANS]
-QED
-
 Triviality abort_run_step_kinds:
   EVERY (\i. dft_abort_kind i.inst_opcode <> NoFail) (prev ++ cur) /\
   (!x. MEM x cur ==> dft_abort_kind x.inst_opcode = dft_abort_kind (HD cur).inst_opcode) /\

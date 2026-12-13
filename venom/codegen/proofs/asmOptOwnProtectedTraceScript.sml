@@ -141,29 +141,3 @@ Proof
   Cases_on `sym_step_own p env own (EL ss.sym_base.as_pc p) ss` >>
   simp[] >> metis_tac[]
 QED
-
-Theorem asm_opt_protected_cut_within:
-  asm_opt_finalizer rp p = SOME q /\ asm_static_wf p ==>
-  ?c. !h env own rq start.
-    asm_own_protected_trace p env own rq h (sym_init start) ==>
-    ?k. sym_run_within_for (sym_step_own p env own) (\i stk. T)
-          (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3") p k (sym_init start) /\
-        sym_run_within_for (sym_step_own q env own) (\i stk. T)
-          (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3") q (c * k) (sym_init start)
-Proof
-  strip_tac >> drule asm_opt_finalizer_within_own >> BETA_TAC >> simp[] >>
-  strip_tac >> qexists_tac `c` >> rpt gen_tac >> strip_tac >>
-  `sym_within_ok (\i stk. T) (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3")` by
-    (simp[asm_plain_inst_def, sym_within_ok_def] >> metis_tac[]) >>
-  `?j. (?out. sym_steps_own p env own j (sym_init start) = SymRevert out) \/
-       (?at. sym_steps_own p env own j (sym_init start) = SymOK at /\
-             at.sym_base.as_pc < LENGTH p /\
-             (EL at.sym_base.as_pc p = AsmOp "MLOAD" \/
-         EL at.sym_base.as_pc p = AsmOp "MCOPY" \/
-         EL at.sym_base.as_pc p = AsmOp "SHA3"))` by
-    (Cases_on `h` >> fs[asm_own_protected_trace_def, asm_own_protected_exit_def] >> metis_tac[own_decode_read_opcode_cases]) >>
-  `sym_run_within_for (sym_step_own p env own) (\i stk. T)
-      (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3") p (SUC j) (sym_init start)` by
-    (irule sym_steps_own_within_protected_cut >> metis_tac[]) >>
-  qexists_tac `SUC j` >> metis_tac[]
-QED

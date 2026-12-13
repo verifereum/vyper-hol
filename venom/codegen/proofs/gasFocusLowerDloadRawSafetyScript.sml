@@ -1,6 +1,7 @@
 (* Bounded LowerDload coverage on the actual raw reachability derivation. *)
 Theory gasFocusLowerDloadRawSafety
 Ancestors
+  decodeStopReach[qualified]
   gasFocusLowerDloadRawPointSafety gasFocusLowerDloadRawCompletedInvoke contextActiveInstProps
   gasFocusLowerDloadRoot gasFocusLowerDloadControlEntryExact gasFocusLowerDloadCallEntry
   gasFocusLowerDloadCutGuards gasFocusLowerDloadEnvironmentPoint
@@ -261,7 +262,7 @@ Resume ld_focus_raw_cut_coverage[block]:
   >- suspend "block_point"
   >- (drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] (BETA_RULE ld_forward_no_terminator_ok)) >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
-  drule_all_then strip_assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+  drule_all_then (strip_assume_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
   gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
       decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def]
 QED
@@ -278,7 +279,7 @@ Resume ld_focus_raw_cut_coverage[callee]:
   >- suspend "callee_point"
   >- (drule (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] (BETA_RULE ld_forward_no_invoke)) >> simp[]) >>
   pop_assum strip_assume_tac >>
-  drule_all_then strip_assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+  drule_all_then (strip_assume_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
   gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def]
 QED

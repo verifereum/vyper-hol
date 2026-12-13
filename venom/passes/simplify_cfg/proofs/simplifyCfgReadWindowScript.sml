@@ -1,6 +1,6 @@
 Theory simplifyCfgReadWindow
 Ancestors
-  readWindowTransport decodeAbortDefs
+  readWindowTransport decodeAbortDefs decodeStopReach[qualified]
   simplifyCfgRoundSemantics simplifyCfgGeneratedSubst
   simplifyCfgBypassClosure simplifyCfgBypassPrecondition simplifyCfgBypassWrapper
   simplifyCfgMergePaths simplifyCfgCollapseSemantics simplifyCfgMergeClosure
@@ -310,82 +310,11 @@ Proof
   disch_then (fn th => disch_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP th))
 QED
 
-Theorem simplify_cfg_round_with_labels_read_window_anchored:
-  scfg_static f ==> !lbl bb k m.
-    fn_reachable f lbl /\ lookup_block lbl f.fn_blocks = SOME bb /\
-    read_window_anchored bb.bb_instructions k m ==>
-    ?bb' off. lookup_block bb'.bb_label (FST (simplify_cfg_round_with_labels f)).fn_blocks = SOME bb' /\
-      fn_reachable (FST (simplify_cfg_round_with_labels f)) bb'.bb_label /\
-      read_window_anchored bb'.bb_instructions (off + k) (off + m) /\
-      get_instruction bb' (off + k) = get_instruction bb k /\
-      get_instruction bb' (off + m) = get_instruction bb m
-Proof
-  strip_tac >>
-  Cases_on `fn_entry_label f`
-  >- (asm_simp_tac std_ss [simplify_cfg_round_with_labels_def, optionTheory.option_case_def, FST] >>
-      MATCH_ACCEPT_TAC windows_refl) >>
-  qabbrev_tac `clean = fix_all_phis (remove_unreachable_blocks f)` >>
-  `scfg_normalized clean` by metis_tac[scfg_normalized_cleanup, markerTheory.Abbrev_def] >>
-  Cases_on `collapse_dfs clean [] [] x` >> PairCases_on `r` >>
-  `scfg_normalized q` by metis_tac[scfg_collapse_normalized] >>
-  `ALL_DISTINCT (fn_labels clean)` by
-    fs[scfg_normalized_def, scfg_static_def, wf_function_def, fn_labels_def] >>
-  `subst_block_labels_fn r0 q = q` by metis_tac[scfg_collapse_subst_identity] >>
-  `^(windows_between ``f:ir_function`` ``clean:ir_function``)` by
-    (qpat_assum `Abbrev (clean = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     drule cleanup_windows >> disch_then ACCEPT_TAC) >>
-  `^(windows_between ``clean:ir_function`` ``q:ir_function``)` by
-    (mp_tac (Q.INST [`f` |-> `clean`, `lm` |-> `[]`, `visited` |-> `[]`,
-       `lbl` |-> `x`] collapse_windows) >>
-     asm_simp_tac std_ss [FST]) >>
-  `^(windows_between ``q:ir_function`` ``(fix_all_phis (remove_unreachable_blocks q))``)` by
-    qpat_assum `scfg_normalized q`
-      (ACCEPT_TAC o MATCH_MP cleanup_windows o MATCH_MP scfg_normalized_static) >>
-  `FST (simplify_cfg_round_with_labels f) = fix_all_phis (remove_unreachable_blocks q)` by
-    (Cases_on `r0 = []` >> gvs[simplify_cfg_round_with_labels_def, Abbr `clean`]) >>
-  PURE_ASM_REWRITE_TAC [] >>
-  `^(windows_between ``f:ir_function`` ``q:ir_function``)` by
-    (mp_tac (Q.INST [`g` |-> `clean`, `h` |-> `q`] windows_trans) >>
-     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-  mp_tac (Q.INST [`g` |-> `q`, `h` |-> `fix_all_phis (remove_unreachable_blocks q)`] windows_trans) >>
-  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
-QED
-
-Theorem simplify_cfg_fn_with_labels_read_window_anchored:
-  scfg_static f ==> !lbl bb k m.
-    fn_reachable f lbl /\ lookup_block lbl f.fn_blocks = SOME bb /\
-    read_window_anchored bb.bb_instructions k m ==>
-    ?bb' off. lookup_block bb'.bb_label (FST (simplify_cfg_fn_with_labels f)).fn_blocks = SOME bb' /\
-      fn_reachable (FST (simplify_cfg_fn_with_labels f)) bb'.bb_label /\
-      read_window_anchored bb'.bb_instructions (off + k) (off + m) /\
-      get_instruction bb' (off + k) = get_instruction bb k /\
-      get_instruction bb' (off + m) = get_instruction bb m
-Proof
-  strip_tac >> PURE_REWRITE_TAC [simplify_cfg_fn_with_labels_def] >>
-  mp_tac (Q.INST [`R` |-> `^windows`] scfg_iter_relation) >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  impl_tac
-  >- (rpt conj_tac
-      >- (rpt gen_tac >> disch_tac >> MATCH_ACCEPT_TAC windows_refl)
-      >- MATCH_ACCEPT_TAC windows_trans
-      >> MATCH_ACCEPT_TAC simplify_cfg_round_with_labels_read_window_anchored) >>
-  disch_then (qspecl_then [`LENGTH f.fn_blocks`, `f`] mp_tac) >>
-  disch_then (fn th => first_assum (ACCEPT_TAC o MATCH_MP th))
-QED
-
 Triviality scfg_payload_execution_equiv:
   scfg_payload s t ==> execution_equiv {} s t
 Proof
   simp[scfg_payload_def] >> disch_then SUBST1_TAC >>
   simp[scfg_ctrl_def, execution_equiv_def, lookup_var_def]
-QED
-
-Triviality scfg_decode_read_block:
-  decode_read_at fn inst st ==>
-  ?bb. lookup_block st.vs_current_bb fn.fn_blocks = SOME bb
-Proof
-  simp[decode_read_at_def] >> metis_tac[]
 QED
 
 Triviality scfg_window_image:
@@ -406,7 +335,8 @@ Theorem scfg_bypass_aligned_decode_read:
   decode_read_at fn'
     (scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) s.vs_current_bb inst) t
 Proof
-  strip_tac >> drule scfg_decode_read_block >> strip_tac >>
+  strip_tac >> drule decodeStopReachTheory.decode_read_at_abort_prefix >>
+  simp[in_decode_abort_prefix_def] >> strip_tac >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
   `s.vs_inst_idx = t.vs_inst_idx /\ s.vs_current_bb = t.vs_current_bb /\
    s.vs_current_bb <> b.bb_label /\ scfg_payload s t` by
@@ -458,7 +388,8 @@ Theorem scfg_fix_all_phis_decode_read:
   wf_function fn /\ decode_read_at fn inst s ==>
   decode_read_at (fix_all_phis fn) inst s
 Proof
-  strip_tac >> drule scfg_decode_read_block >> strip_tac >>
+  strip_tac >> drule decodeStopReachTheory.decode_read_at_abort_prefix >>
+  simp[in_decode_abort_prefix_def] >> strip_tac >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
   `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_bb_well_formed] >>
   irule decode_read_at_transport_same_window >>
@@ -496,7 +427,8 @@ Theorem scfg_chain_segment_decode_read:
   decode_read_at fn inst s ==>
   decode_read_at (scfg_chain fn a b) inst t
 Proof
-  strip_tac >> drule scfg_decode_read_block >> strip_tac >>
+  strip_tac >> drule decodeStopReachTheory.decode_read_at_abort_prefix >>
+  simp[in_decode_abort_prefix_def] >> strip_tac >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
   `a.bb_label <> b.bb_label /\ wf_function fn` by
     metis_tac[scfg_chain_hyp_def, can_merge_blocks_distinct, scfg_chain_old_wf] >>

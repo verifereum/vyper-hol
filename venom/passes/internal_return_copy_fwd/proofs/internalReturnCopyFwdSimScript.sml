@@ -21,6 +21,7 @@
 
 Theory internalReturnCopyFwdSim
 Ancestors
+  decodeAbortBlock[qualified]
   internalReturnCopyFwdPlan internalReturnCopyFwdDefs invokeCopyFwdCommonDefs contextActiveInstProps
   internalReturnCopyFwdAlias reachableFnSim
   taintAgree decodeStopReach o1LowerDloadShared o1PassContract ptrDiscipline passSharedDefs decodeAbortDefs
@@ -3233,31 +3234,6 @@ Proof
   Cases_on `eval_operand (redirect op_size) t` >> fs[] >> metis_tac[]
 QED
 
-Triviality ircf_pure_decode_exec_block:
-  !instrs s k C bb.
-    pure_decode_run instrs s /\
-    s.vs_inst_idx + LENGTH instrs <= LENGTH bb.bb_instructions /\
-    (!j. j < LENGTH instrs /\
-       (pure_decode_opcode (EL j instrs).inst_opcode \/ (EL j instrs).inst_opcode = ASSERT) ==>
-       EL (s.vs_inst_idx + j) bb.bb_instructions = EL j instrs) ==>
-    ?post. exec_block k C bb s = Abort Revert_abort post
-Proof
-  Induct >> simp[pure_decode_run_def] >> rpt gen_tac >> strip_tac
-  >- (`h.inst_opcode = ASSERT` by fs[decode_fault_at_def] >>
-      `get_instruction bb s.vs_inst_idx = SOME h` by
-        (simp[get_instruction_def] >> first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-      once_rewrite_tac[exec_block_def] >>
-      fs[decode_fault_at_def,step_inst_non_invoke,step_inst_base_opcode_eqs]) >>
-  `get_instruction bb s.vs_inst_idx = SOME h` by
-    (simp[get_instruction_def] >> first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `h.inst_opcode <> INVOKE /\ ~is_terminator h.inst_opcode` by
-    gvs[pure_decode_opcode_def,operand_only_opcode_def,is_terminator_def] >>
-  once_rewrite_tac[exec_block_def] >>
-  simp[step_inst_non_invoke] >> first_x_assum irule >>
-  simp[arithmeticTheory.ADD_CLAUSES] >> rpt strip_tac >>
-  first_x_assum (qspec_then `SUC j` mp_tac) >> simp[arithmeticTheory.ADD_CLAUSES]
-QED
-
 Triviality ircf_decode_read_exec_block:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
@@ -3274,10 +3250,23 @@ Proof
     gvs[is_terminator_def] >>
   once_rewrite_tac[exec_block_def] >>
   simp[step_inst_non_invoke] >>
-  irule ircf_pure_decode_exec_block >>
-  qexists_tac `instrs` >>
-  qpat_assum `!j. j < LENGTH instrs /\ _ ==> _` mp_tac >>
-  simp[arithmeticTheory.ADD_COMM]
+  `!i. i < LENGTH instrs /\
+       (pure_decode_opcode (EL i instrs).inst_opcode \/ (EL i instrs).inst_opcode = ASSERT) ==>
+       get_instruction bb (SUC s.vs_inst_idx + i) = SOME (EL i instrs)` by
+    (gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     `SUC s.vs_inst_idx + i < LENGTH bb.bb_instructions` by decide_tac >>
+     qpat_assum `!j. j < LENGTH instrs /\ _ ==> _` (qspec_then `i` mp_tac) >>
+     (impl_tac >- asm_rewrite_tac[]) >>
+     disch_tac >> pure_rewrite_tac[get_instruction_def] >> asm_rewrite_tac[]) >>
+  mp_tac (Q.SPECL [`instrs`, `u with vs_inst_idx := SUC s.vs_inst_idx`]
+    (Q.INST [`fuel` |-> `k`, `ctx` |-> `C`]
+      decodeAbortBlockTheory.pure_decode_run_exec_block)) >>
+  (impl_tac >-
+    (simp[] >>
+     qpat_assum `!i. _ ==> get_instruction bb (SUC s.vs_inst_idx + i) = _`
+       (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]))) >>
+  disch_then (qx_choose_then `post` strip_assume_tac) >>
+  qexists_tac `post` >> fs[]
 QED
 
 Triviality ircf_decode_read_window_exec_block:
@@ -3697,24 +3686,29 @@ Resume ircf_exec_block_sim_from_terminal[decode_stop]:
       qexists_tac `k` >>
       simp[Abbr `tb`,block_step_rel_def,fn_run_rel_def,dead_result_rel_def]) >>
   `?post. exec_block k C bb s = Abort Revert_abort post` by
-    (irule ircf_pure_decode_exec_block >>
-     qexists_tac `DROP s.vs_inst_idx bb.bb_instructions` >>
-     simp[LENGTH_DROP,EL_DROP,arithmeticTheory.ADD_COMM]) >>
+    (mp_tac (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`, `s`]
+       (Q.INST [`fuel` |-> `k`, `ctx` |-> `C`]
+         decodeAbortBlockTheory.decode_abort_suffix_exec_block)) >>
+     simp[] >> metis_tac[]) >>
   `?post. exec_block k (ircf_transform_ctx fn_meta rma C) tb t =
       Abort Revert_abort post` by
-    (irule ircf_pure_decode_exec_block >>
-     qexists_tac `DROP s.vs_inst_idx bb.bb_instructions` >>
-     simp[LENGTH_DROP,EL_DROP,arithmeticTheory.ADD_COMM] >>
-     gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     `j + t.vs_inst_idx < LENGTH bb.bb_instructions` by
-       (qpat_assum `j < LENGTH bb.bb_instructions - t.vs_inst_idx` mp_tac >> decide_tac) >>
-     qpat_assum `pure_decode_opcode _ \/ _`
-       (fn th => assume_tac (SIMP_RULE (srw_ss()) [EL_DROP,ASSUME
-         ``j + t.vs_inst_idx < LENGTH bb.bb_instructions``] th)) >>
-     mp_tac (Q.INST [`fn` |-> `fn`,`bb` |-> `bb`,`tb` |-> `tb`,
-                     `i` |-> `j + t.vs_inst_idx`] ircf_pure_decode_plan_inst) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
+    (mp_tac (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`, `t`]
+       (Q.INST [`fuel` |-> `k`, `ctx` |-> `ircf_transform_ctx fn_meta rma C`,
+                `bb` |-> `tb`] decodeAbortBlockTheory.pure_decode_run_exec_block)) >>
+     (impl_tac >- (simp[LENGTH_DROP, get_instruction_def, arithmeticTheory.ADD_COMM] >>
+       gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+       `i + t.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
+       qpat_assum `pure_decode_opcode _ \/ _`
+         (fn th => assume_tac (SIMP_RULE (srw_ss())
+           [EL_DROP, ASSUME ``i + t.vs_inst_idx < LENGTH bb.bb_instructions``] th)) >>
+       `EL (i + t.vs_inst_idx) tb.bb_instructions =
+        EL (i + t.vs_inst_idx) bb.bb_instructions` by
+         (mp_tac (Q.INST [`fn` |-> `fn`, `bb` |-> `bb`, `tb` |-> `tb`,
+                         `i` |-> `i + t.vs_inst_idx`] ircf_pure_decode_plan_inst) >>
+          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+          disch_then ACCEPT_TAC) >>
+       simp[EL_DROP, arithmeticTheory.ADD_COMM])) >>
+     metis_tac[]) >>
   qexists_tac `k` >>
   simp[Abbr `tb`,block_step_rel_def,fn_run_rel_def,dead_result_rel_def]
 QED

@@ -208,28 +208,9 @@ Theorem ptr_paired_decode_cursor_reloc_ok:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ptr_paired_decode_cursor_ghosts >> strip_tac >>
-  drule ptr_paired_memory_endpoint >> strip_tac >>
-  drule ptr_paired_memory_placements >> strip_tac >>
-  drule ptr_paired_memory_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  drule ptr_structural_trace_ownership >> strip_tac >>
-  drule ptr_chrono_history_reachable >> strip_tac >>
-  `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_assum `ptr_observation_reachable _ _ _` (mp_tac o REWRITE_RULE
-       [ptr_observation_reachable_def]) >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  `EVERY wf_function C.ctx_functions /\ EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, fn_inst_wf_def,
-        EVERY_MEM, fn_insts_MEM] >> metis_tac[]) >>
-  drule_all ptr_source_ownership_prov_erases >> strip_tac >>
-  `!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
-    0 < sz ==> FLOOKUP TG u = FLOOKUP TG v` by
-    (rpt strip_tac >> irule ptr_decode_same_tag >> rpt (goal_assum (drule_at Any))) >>
-  drule_all ptr_decode_relocation_witness >>
-  disch_then (qx_choose_then `layout_move` (map_every assume_tac o CONJUNCTS)) >>
-  `?bbt. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bbt` by
-    fs[ptr_paired_cursor_def] >>
+  drule_all ptr_paired_decode_layout_witness >>
+  disch_then (qx_choosel_then [`bb`, `bbt`, `layout_move`]
+    (map_every assume_tac o CONJUNCTS)) >>
   mp_tac (Q.INST [`a` |-> `a`, `at` |-> `at`, `lp` |-> `lp`, `bbt` |-> `bbt`,
     `TG` |-> `TG`, `layout_move` |-> `layout_move`] ptr_decode_reloc_ok_from_layout) >>
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>

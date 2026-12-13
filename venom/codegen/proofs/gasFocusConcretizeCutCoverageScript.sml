@@ -59,6 +59,7 @@ Ancestors
   frameRawProjection unitMemInv
   venomExecSemantics gasFocusConcretizeCutActualWrite
   concretizePtrHistoryCoverage[qualified,ignore_grammar]
+  decodeStopReach[qualified]
 
 (* The pairing is determined by the stage's static layout equations. No
    execution, including one outside the cut, is needed to construct it. *)
@@ -1438,7 +1439,7 @@ Resume focus_concretize_cut_fields_cut_headroom[historical]:
      `ALL_DISTINCT (fn_labels at.po_fn)` by fs[EVERY_MEM] >>
      drule ptr_owner_frame_active >> strip_tac >>
      drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-     drule_all decode_suffix_pure_head >> strip_tac >>
+     drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
      simp[static_mem_ok_def, dalloca_no_wrap_def, inst_mem_ranges_def,
           source_memory_read_ranges_def, source_memory_write_ranges_def] >>
      qpat_assum `pure_decode_opcode _` mp_tac >>

@@ -4,6 +4,7 @@
  *)
 Theory concretizePtrCoverageStaticMem
 Ancestors
+  decodeStopReach[qualified]
   concretizePtrStagePairedBridge concretizePtrHistoryCoverage concretizeDecodeSuffix
   concretizePtrStorageReadProducer unitMemInv o1PassLift
   concretizePtrCoverageStaticMemReachability concretizePtrCurrentObservation
@@ -117,10 +118,12 @@ QED
 (* Under the coverage hypothesis, every target observation has
    initial_fmp <= fmp: outside a revert-forwarding window the paired
    source supplies it, inside one the step into the window keeps it. *)
-Theorem ptr_coverage_history_fmp[local]:
+Theorem ptr_coverage_history_fmp_while:
   !vs0 ctx h a. ptr_chrono_history vs0 ctx h a ==>
+    guard a /\
+    (!x y. ptr_chrono_step ctx x y /\ guard y ==> guard x) /\
     EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
-    (!ht at. ptr_chrono_history vs0 ctx ht at ==>
+    (!ht at. ptr_chrono_history vs0 ctx ht at /\ guard at ==>
        w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp \/
        (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
          revert_forward_pair bb i j /\
@@ -133,7 +136,7 @@ Proof
       `ptr_chrono_history vs0 ctx [ptr_observe [] [] FEMPTY entry_taint fn inst s1]
          (ptr_observe [] [] FEMPTY entry_taint fn inst s1)` by
         metis_tac[ptr_chrono_history_rules] >>
-      qpat_x_assum `!ht at. _` (drule_then
+      qpat_x_assum `!ht at. _` (drule_all_then
         (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac)) >>
       gvs[ptr_observe_def] >>
       `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
@@ -142,18 +145,19 @@ Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
   rename1 `ptr_chrono_step ctx a b` >>
   rename1 `ptr_chrono_history vs0 ctx h a` >>
+  `guard a` by metis_tac[] >>
   `w2n a.po_state.vs_initial_fmp <= w2n a.po_state.vs_fmp` by
     (first_x_assum irule >> metis_tac[]) >>
   `ptr_chrono_history vs0 ctx (h ++ [b]) b` by
     metis_tac[ptr_chrono_history_rules] >>
-  qpat_x_assum `!ht at. _` (drule_then
+  qpat_x_assum `!ht at. _` (drule_all_then
     (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac))
   >- (`ALL_DISTINCT (fn_labels b.po_fn)` by
         (drule ptr_chrono_history_reachable >>
          simp[ptr_observation_reachable_def] >> strip_tac >>
          drule ptr_frame_context_membership >> fs[EVERY_MEM]) >>
       qpat_assum `ptr_chrono_history vs0 ctx h a`
-        (assume_tac o MATCH_MP ptr_chrono_history_suspended_invokes) >>
+        (mp_then Any strip_assume_tac ptr_chrono_history_suspended_invokes) >>
       drule_all ptr_chrono_step_window_fmp >> strip_tac >> simp[]) >>
   `ALL_DISTINCT (fn_labels a.po_fn)` by
     (qpat_assum `ptr_chrono_history vs0 ctx h a`
@@ -183,12 +187,28 @@ Proof
         simp[ptr_observation_reachable_def] >> strip_tac >>
         drule concretizePtrOwnerPathTheory.ptr_owner_frame_active >> simp[]) >>
      drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-     drule_all decode_suffix_pure_head >> strip_tac >>
+     drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
      qexists_tac `bb` >>
      gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def, get_instruction_def,
          decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   drule_all ptr_chrono_decode_abort_successor_fields >> strip_tac >> simp[]
+QED
+
+Theorem ptr_coverage_history_fmp[local]:
+  !vs0 ctx h a. ptr_chrono_history vs0 ctx h a ==>
+    EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
+    (!ht at. ptr_chrono_history vs0 ctx ht at ==>
+       w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp \/
+       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+         revert_forward_pair bb i j /\
+         i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+       EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht)) ==>
+    w2n a.po_state.vs_initial_fmp <= w2n a.po_state.vs_fmp
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule (Q.INST [`guard` |-> `K T`] ptr_coverage_history_fmp_while) >>
+  simp[]
 QED
 
 (* The paired source state gives the target's free-memory-pointer fields
@@ -366,7 +386,7 @@ Proof
   drule contextRawReachableTheory.raw_reachable_active >>
   strip_tac >>
   drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-  drule_all decode_suffix_pure_head >> strip_tac >>
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
   gvs[static_mem_ok_def, inst_mem_ranges_def,
       unitTransformDefsTheory.dalloca_no_wrap_def,
       decodeAbortDefsTheory.pure_decode_opcode_def,

@@ -95,6 +95,7 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   concretizePtrHistoryCoverage[qualified,ignore_grammar]
   dftGasInvPairedPrefix[qualified,ignore_grammar]
   dftPacketReturnRootOccurrence[qualified,ignore_grammar]
+  decodeStopReach[qualified]
 
 (* Recover the byte at its paired write, then frame both later intervals. *)
 (* A provenance tag identifies a live activation; its slice gives the
@@ -754,7 +755,7 @@ Proof
       goal_assum (drule_at (Pat `ld_prefix _ _ _ _ _ _ _`)) >>
       qexistsl [`D`,`dst`,`n`,`sz`,`x`] >> gvs[] >> first_assum ACCEPT_TAC)
   >- (drule (BETA_RULE lowerDloadForwardingCoverageTheory.ld_forward_opcode) >> simp[]) >>
-  drule_all_then strip_assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+  drule_all_then (strip_assume_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
   gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
       decodeAbortDefsTheory.operand_only_opcode_def]
 QED
@@ -1236,7 +1237,7 @@ Proof
     `ALL_DISTINCT (fn_labels ft)` by
       fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >>
     drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-    drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+    drule_all decodeStopReachTheory.decode_suffix_pure_head >>
     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def]]
 QED

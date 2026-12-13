@@ -166,7 +166,7 @@ Proof
       POP_ASSUM_LIST (K all_tac) >> simp[ADD1, RIGHT_ADD_DISTRIB] >> decide_tac)
   >- (irule asm_steps_compose_revert >> goal_assum (drule_at Any) >> simp[])
   >- (irule create_safe_prefix_compose >> goal_assum (drule_at Any) >> simp[]) >>
-  `v = u with vs_vars := v.vs_vars` by metis_tac[pure_decode_step_fields] >>
+  `v = u with vs_vars := v.vs_vars` by metis_tac[decodeAbortDefsTheory.decode_window_step_vars] >>
   qpat_assum `venom_asm_terminal_rel (revert_state _) out` mp_tac >>
   qpat_assum `v = u with vs_vars := _` (pure_once_rewrite_tac o single) >>
   simp[venom_asm_terminal_rel_def, revert_state_def, set_returndata_def]

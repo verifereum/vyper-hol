@@ -1,6 +1,7 @@
 (* Read bounded raw safety from the actual correlated LowerDload point. *)
 Theory gasFocusLowerDloadRawPointSafety
 Ancestors
+  decodeStopReach[qualified]
   o1SafeUpto lowerDloadTargetHeadroom contextActiveInstProps
   lowerDloadConfiguredOrigins lowerDloadReachability lowerDloadPtrStatic
   lowerDloadReturnAlignment lowerDloadExpansionEndpoint lowerDloadForwardingCoverage
@@ -218,7 +219,7 @@ Proof
         metis_tac[lowerDloadSafetyAmbientTheory.ld_sync_ambient_headroom] >>
       Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
       >- (`decode_read_at (ld_image f) inst t` by
-            (simp[decodeAbortDefsTheory.decode_read_at_def] >> metis_tac[]) >>
+            metis_tac[decodeAbortDefsTheory.decode_read_at_lookup] >>
           simp[raw_mem_ok_def, inst_mem_ok_in_fn_def, dalloca_no_wrap_def]) >>
       irule ld_focus_pure_decode_raw >> simp[] >> metis_tac[]) >>
   drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >> strip_tac >>
@@ -276,7 +277,7 @@ Proof
      >- (conj_tac >- (irule (BETA_RULE ld_forward_current_raw) >> metis_tac[]) >>
          fs[]) >>
      gvs[] >>
-     drule_all_then assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+     drule_all_then (assume_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
      irule ld_focus_pure_decode_raw >> simp[]) >>
   pure_rewrite_tac[dload_headroom_ok_def, GSYM ctx_has_dalloca_def] >>
   fs[raw_mem_ok_def]

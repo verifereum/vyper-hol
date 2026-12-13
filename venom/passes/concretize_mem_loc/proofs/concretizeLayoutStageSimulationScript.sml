@@ -11,6 +11,7 @@ Ancestors
   passSharedFrame passSharedDefs concretizeLayoutCanonicalCallEntry concretizeLayoutSelectedBaseInterface concretizeLayoutCanonicalBlock
   concretizeLayoutCanonicalDeferred concretizeLayoutCanonicalRunNext
   concretizeLayoutCanonicalBaseCorridor
+  decodeAbortBlock[qualified]
 
 Theorem layout_decode_stop_same_blocks:
   g.fn_blocks = h.fn_blocks ==>
@@ -1621,9 +1622,9 @@ Triviality layout_decode_payload:
   tfin.vs_returndata = fin.vs_returndata
 Proof
   strip_tac >> fs[layout_canonical_decode_entry_def] >>
-  mp_tac layout_decode_abort_block_observations >> simp[] >>
+  mp_tac decodeAbortBlockTheory.decode_abort_block_observations >> simp[] >>
   mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `s` |-> `t`,
-      `C` |-> `C'`] layout_decode_abort_block_observations) >>
+      `C` |-> `C'`] decodeAbortBlockTheory.decode_abort_block_observations) >>
   simp[] >> rpt strip_tac >> gvs[]
 QED
 

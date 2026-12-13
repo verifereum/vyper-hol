@@ -2,7 +2,7 @@ Theory dftPacketCurrentCutDecode
 Ancestors
   dftFinitePacket dftPacketCommonOracle dftDecodeReadPacketIntegration
   dftPacketKeyMap dftContractGas dftGasFromListTraceDefs dftGasInvCrossingProbe dftRunRel
-  decodeAbortDefs frameJointTransition venomInst venomWf list rich_list finite_map
+  decodeAbortDefs decodeStopReach[qualified] frameJointTransition venomInst venomWf list rich_list finite_map
 
   dftPacketRootedSegmentStop dftIndexedExec venomExecSemantics gasEvents venomState arithmetic
 Libs
@@ -233,17 +233,9 @@ Proof
   >- (gvs[decode_fault_at_def, dft_exec_cons_def, step_inst_non_invoke] >>
       stepInstBaseLib.with_opcode_clause gvs) >>
   `h.inst_opcode <> INVOKE /\ ~is_terminator h.inst_opcode` by
-    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
+    metis_tac[decodeStopReachTheory.decode_opcode_silent] >>
   simp[dft_exec_cons_def, step_inst_non_invoke] >>
   first_x_assum drule >> simp[]
-QED
-
-Triviality decode_opcode_silent:
-  pure_decode_opcode op \/ op = ASSERT ==>
-  ~is_terminator op /\ op <> INVOKE /\ op <> GAS
-Proof
-  Cases_on `op` >>
-  simp[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def]
 QED
 
 Triviality decode_read_native_abort_segment:
@@ -258,24 +250,12 @@ Triviality decode_read_native_abort_segment:
       (TAKE k (DROP u.vs_inst_idx bb.bb_instructions)) u = Abort reason post
 Proof
   strip_tac >> rpt gen_tac >>
-  qpat_x_assum `decode_read_at _ _ _` mp_tac >>
-  pure_rewrite_tac[decode_read_at_def] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (qx_choose_then `bb0` (map_every assume_tac o CONJUNCTS))) >>
-  `bb0 = bb` by
-    (qpat_assum `lookup_block u.vs_current_bb sf.fn_blocks = SOME bb` mp_tac >>
-     qpat_assum `lookup_block u.vs_current_bb sf.fn_blocks = SOME bb0` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[]) >>
-  qpat_x_assum `bb0 = bb` SUBST_ALL_TAC >>
+  `get_instruction bb u.vs_inst_idx = SOME inst /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    metis_tac[decode_read_at_def, optionTheory.SOME_11] >>
   `u.vs_inst_idx < LENGTH bb.bb_instructions /\
-   (EL u.vs_inst_idx bb.bb_instructions).inst_opcode = inst.inst_opcode /\
    EL u.vs_inst_idx bb.bb_instructions = inst` by gvs[get_instruction_def] >>
-  qpat_x_assum `decode_abort_prefix_at _ _` mp_tac >>
-  qpat_assum `EL u.vs_inst_idx bb.bb_instructions = inst` (fn eq =>
-    qpat_assum `u.vs_inst_idx < LENGTH bb.bb_instructions` (fn idx =>
-      qpat_assum `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` (fn opcodes =>
-        simp_tac bool_ss [decode_abort_prefix_at_def,eq,idx,opcodes]))) >>
-  strip_tac >>
+  drule_all decode_read_at_window >> simp[] >> strip_tac >>
   rename1 `step_inst_base _ u = OK t` >>
   rename1 `inst.inst_outputs = [out]` >>
   `?v. update_var out v t = t` by
@@ -311,7 +291,7 @@ Proof
   `n + SUC u.vs_inst_idx <= m /\ u.vs_inst_idx < n + SUC u.vs_inst_idx` by decide_tac >>
   qpat_assum `!p. _ ==> _` (qspec_then `n + SUC u.vs_inst_idx` mp_tac) >>
   (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (mp_tac o MATCH_MP decode_opcode_silent o CONJUNCT1) >>
+  disch_then (mp_tac o MATCH_MP decodeStopReachTheory.decode_opcode_silent o CONJUNCT1) >>
   simp[] >> gvs[EL_TAKE,EL_DROP]
 QED
 

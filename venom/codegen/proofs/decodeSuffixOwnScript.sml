@@ -185,8 +185,9 @@ Proof
     qpat_assum `u.vs_inst_idx = k` (pure_once_rewrite_tac o single o SYM) >>
     first_assum ACCEPT_TAC) >>
   `v.vs_requests = u.vs_requests` by
-    (drule_all pure_decode_step_fields >>
-     disch_then (mp_tac o AP_TERM ``venom_state_vs_requests``) >> simp[]) >>
+    (`v = u with vs_vars := v.vs_vars` by
+       metis_tac[decodeAbortDefsTheory.decode_window_step_vars] >>
+     qpat_assum `v = u with vs_vars := v.vs_vars` (mp_tac o AP_TERM ``venom_state_vs_requests``) >> simp[]) >>
   simp[] >>
   disch_then (qx_choosel_then [`m`,`out`] strip_assume_tac) >>
   qexistsl_tac [`n + m`,`out`] >> simp[sym_steps_mode_add]

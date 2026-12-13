@@ -5,19 +5,6 @@ Ancestors
   decodeAbortDefs ptrDiscipline contextCodegenRel o1PassContract venomWf venomInst
   venomExecProofs list rich_list arithmetic
 
-Theorem pure_decode_run_assert_path[local]:
-  !code st. pure_decode_run code st ==>
-  ?k. k < LENGTH code /\ (EL k code).inst_opcode = ASSERT /\
-      !j. j < k ==>
-        pure_decode_opcode (EL j code).inst_opcode \/ (EL j code).inst_opcode = ASSERT
-Proof
-  Induct >> simp[Once pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac
-  >- (qexists_tac `0` >> fs[decode_fault_at_def]) >>
-  first_x_assum drule >> strip_tac >> qexists_tac `SUC k` >>
-  simp[] >> gen_tac >> Cases_on `j` >> simp[]
-QED
-
 Theorem decode_abort_prefix_outside_forwarding_window[local]:
   decode_abort_prefix_at bb s /\ revert_forward_pair bb i j /\
   i <= s.vs_inst_idx /\ s.vs_inst_idx <= j ==> F
@@ -42,7 +29,10 @@ Proof
   `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
     (qpat_x_assum `MEM _ _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
      gvs[decode_abort_prefix_at_def]) >>
-  drule pure_decode_run_assert_path >> strip_tac >>
+  drule decodeAbortDefsTheory.pure_decode_run_first_fault >>
+  disch_then (qx_choosel_then [`k`, `states`] strip_assume_tac) >>
+  `(EL k (DROP s.vs_inst_idx bb.bb_instructions)).inst_opcode = ASSERT` by
+    fs[decode_fault_at_def] >>
   `s.vs_inst_idx + k < LENGTH bb.bb_instructions` by fs[LENGTH_DROP] >>
   `i <= s.vs_inst_idx + k` by decide_tac >>
   Cases_on `s.vs_inst_idx + k <= j`

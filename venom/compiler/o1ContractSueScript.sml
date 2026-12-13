@@ -838,17 +838,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem sue_frame_align_rf_observations:
-  fn_inst_wf fn /\ sue_frame_align C C' fn fn' s0 inst' t /\
-  inst_mem_ranges inst' t <> [] /\ ~in_revert_forward fn' t ==>
-  ?inst u. frame_reach C fn s0 inst u /\ ~in_revert_forward fn u /\
-           mem_corr inst u inst' t
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`P` |-> `\(inst:instruction) (u:venom_state). T`]
-    sue_frame_align_memory_observations) >> simp[] >> metis_tac[]
-QED
-
 Theorem sue_frame_reach_align:
   !C' fn' s0 inst' t. frame_reach C' fn' s0 inst' t ==>
   !C fn supply supply'.

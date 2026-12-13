@@ -1,6 +1,8 @@
 (* Exhaustive raw target-prefix coverage. *)
 Theory lowerDloadRawCoverage
 Ancestors
+  decodeAbortDefs[qualified]
+  decodeStopReach[qualified]
   lowerDloadStageAmbient lowerDloadOwnedTransitions lowerDloadOwnedCalls
   lowerDloadOwnedTransitionBoundary lowerDloadLiveAllocation list contextCodegenRel
   lowerDloadOwnedForwarding lowerDloadCurrentSafety contextRawReachable
@@ -10,28 +12,6 @@ Ancestors
 Libs
   lowerDloadOwnedTransitionPackageLib lowerDloadReturnPackageLib
   lowerDloadForwardingPackageLib
-
-Theorem ld_pure_decode_head:
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
-  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT
-Proof
-  simp[get_instruction_def] >> strip_tac >>
-  gvs[rich_listTheory.DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,
-      decodeAbortDefsTheory.decode_fault_at_def]
-QED
-
-Triviality ld_pure_decode_next:
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s /\
-  step_inst_base inst s = OK u ==>
-  pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
-    (u with vs_inst_idx := SUC s.vs_inst_idx)
-Proof
-  simp[get_instruction_def] >> strip_tac >>
-  gvs[rich_listTheory.DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,
-      decodeAbortDefsTheory.decode_fault_at_def, step_inst_base_opcode_eqs]
-QED
 
 Triviality ld_decode_abort_next:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -45,20 +25,21 @@ Proof
   strip_tac >>
   Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
   >- (`decode_read_at fn inst s` by
-        (simp[decodeAbortDefsTheory.decode_read_at_def] >> metis_tac[]) >>
+        metis_tac[decodeAbortDefsTheory.decode_read_at_lookup] >>
       drule_all decodeAbortBlockTheory.decode_read_suffix >>
       disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
       gvs[venomStateTheory.update_var_def] >> metis_tac[]) >>
   `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
-    gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def, get_instruction_def] >>
-  drule_all ld_pure_decode_head >> strip_tac >>
+    metis_tac[decodeAbortDefsTheory.decode_abort_prefix_nonread] >>
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
   `inst.inst_opcode <> INVOKE` by
     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
         decodeAbortDefsTheory.operand_only_opcode_def] >>
   `step_inst_base inst s = OK u` by gvs[step_inst_non_invoke] >>
   `u = s with vs_vars := u.vs_vars` by
-    metis_tac[decodeAbortBlockTheory.pure_decode_step_fields] >>
-  drule_all ld_pure_decode_next >> disch_tac >> simp[] >>
+    metis_tac[decodeAbortDefsTheory.decode_window_step_vars] >>
+  qpat_assum `!t. step_inst_base inst s = OK t ==> _`
+    (qspec_then `u` (drule_then assume_tac)) >> simp[] >>
   qpat_assum `u = s with vs_vars := u.vs_vars`
     (fn th => once_rewrite_tac[th]) >> simp[]
 QED
@@ -71,7 +52,7 @@ Theorem ld_decode_tail_next:
   ^ld_decode_tail C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   simp[] >> strip_tac >>
-  drule_all ld_pure_decode_head >> strip_tac >>
+  drule_all_then (mp_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
   `decode_abort_prefix_at bb t` by
     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
         decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -437,7 +418,7 @@ Resume ld_raw_coverage_fixed_static[block]:
       disch_then (qspecl_then [`s'`,`fuel`] mp_tac) >> simp[]) >>
   qpat_x_assum `^ld_decode_tail C' fn' ti t` (strip_assume_tac o BETA_RULE) >>
   `F` suffices_by rewrite_tac[] >>
-  drule_all ld_pure_decode_head >>
+  drule_all_then (mp_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
   qpat_x_assum `is_terminator ti.inst_opcode` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >>
   Cases_on `ti.inst_opcode` >>
@@ -486,7 +467,7 @@ Resume ld_raw_coverage_fixed_static[callee]:
   >> disch_then (DISJ_CASES_THEN strip_assume_tac)
   >- (drule ld_forward_no_invoke >> simp[]) >>
   qpat_x_assum `^ld_decode_tail C' fn' ti t` (strip_assume_tac o BETA_RULE) >>
-  drule_all ld_pure_decode_head >>
+  drule_all_then (mp_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
   simp[decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def]
 QED

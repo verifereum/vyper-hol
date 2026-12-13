@@ -491,7 +491,7 @@ Proof
   Cases_on `decode_read_at fn inst s` >- simp[inst_mem_ok_in_fn_def] >>
   rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
   `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
-    metis_tac[mem_safe_run_head, decodeAbortDefsTheory.decode_read_at_def] >>
+    metis_tac[mem_safe_run_head, decodeAbortDefsTheory.decode_read_at_lookup] >>
   pop_assum strip_assume_tac >> simp[inst_mem_ok_in_fn_def]
   >~ [`mem_safe_step 0 ctx inst s`]
   >- (pop_assum mp_tac >> simp[Once mem_safe_step_def] >>
