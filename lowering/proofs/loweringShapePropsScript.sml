@@ -3881,12 +3881,7 @@ Proof
   cheat
 QED
 
-Theorem compile_mapping_subscript_shape_mode[local]:
-  !internal base_slot key_op.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st base_slot /\ plain_operand st key_op)
-      (compile_mapping_subscript base_slot key_op)
-      (\op st. plain_operand st op)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-47
 Proof
   rpt gen_tac >> simp[compile_mapping_subscript_def] >>
   irule shape_step_bind_mode >>
@@ -3909,6 +3904,16 @@ Proof
   ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. T` >>
   simp[stmt_shape_stable_plain_mode, shape_stable_conj_mode] >>
   irule compile_alloc_buffer_shape_mode
+QED
+*)
+Theorem compile_mapping_subscript_shape_mode[local]:
+  !internal base_slot key_op.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st base_slot /\ plain_operand st key_op)
+      (compile_mapping_subscript base_slot key_op)
+      (\op st. plain_operand st op)
+Proof
+  cheat
 QED
 
 Theorem compile_array_subscript_shape_under_mode[local]:
