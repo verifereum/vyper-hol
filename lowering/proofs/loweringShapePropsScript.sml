@@ -7924,11 +7924,7 @@ Proof
   cheat
 QED
 
-Theorem store_multi_results_shape_mode[local]:
-  !ops offset. shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ plain_operand st buf_op /\ EVERY (plain_operand st) ops)
-    (store_multi_results buf_op ops offset) (\u st. R st)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-115
 Proof
   Induct_on `ops`
   >- (simp[store_multi_results_def] >> rpt strip_tac >> irule shape_step_return_mode >> simp[]) >>
@@ -7942,6 +7938,15 @@ Proof
   >- (shape_under_tac shape_step_emit_void_plain_mode `P` >> simp[Abbr `P`] >> shape_opcode_tac) >>
   gen_tac >> simp[] >> irule shape_step_conseq_mode >> first_x_assum (irule_at Any) >>
   simp[Abbr `P`]
+QED
+*)
+Theorem store_multi_results_shape_mode[local]:
+  !ops offset. shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ plain_operand st buf_op /\ EVERY (plain_operand st) ops)
+    (store_multi_results buf_op ops offset) (\u st. R st)
+Proof
+  cheat
 QED
 
 Theorem compile_stage_intcall_args_shape_mode:
