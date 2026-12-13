@@ -35,9 +35,9 @@ Theorem subscript_base_operand_defined[local]:
   vv_post H ctx func cenv cx e es sa sm s0 mid raw bvv s ==>
   IS_SOME (eval_operand (vv_operand bvv) s)
 Proof
-  Cases_on `bvv` >>
-  rw[vv_post_def, vv_holds_def, expr_val_rel_def, contextTheory.vv_operand_def] >>
-  simp[]
+  strip_tac >>
+  drule abiEncodeMaterializeTheory.materialize_vv_post_operand >>
+  simp[optionTheory.IS_SOME_EXISTS]
 QED
 
 Theorem subscript_index_operand_defined[local]:

@@ -1407,7 +1407,7 @@ Resume ifexp_vv_full_root_uniform[finish]:
      qexists_tac `sx` >> simp[]) >>
   `EVERY (\r. IS_SOME (eval_operand r u))
     (if sel then pad_refs (Lit 0w) n trefs else pad_refs (Lit 0w) n erefs)` by
-    (simp[pad_refs_def, rich_listTheory.EVERY_REPLICATE, eval_operand_def] >>
+    (simp[ifexp_selected_pad_refs_defined] >>
      Cases_on `sel` >> gvs[eval_operand_def]) >>
   qpat_x_assum `n = MAX _ _` SUBST_ALL_TAC >>
   qpat_x_assum `sb.cs_current_bb = xl` (SUBST_ALL_TAC o SYM) >>

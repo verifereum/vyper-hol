@@ -105,10 +105,11 @@ QED
 Theorem cs_appends_merge_then_edge[local]:
   !vs xs. cs_appends (merge_then_edge vs xs)
 Proof
-  Induct >- simp[merge_then_edge_def, cs_appends_return] >>
-  Cases_on `h` >> Cases_on `xs` >>
-  simp[merge_then_edge_def, cs_appends_return,
-       cs_appends_ignore_bind, cs_appends_emit_helpers]
+  Induct_on `vs` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, cs_appends_return] >>
+  rpt gen_tac >> rename1 `merge_then_edge (slot::vs) (x::xs)` >>
+  Cases_on `slot` >>
+  simp[merge_then_edge_def, cs_appends_ignore_bind, cs_appends_emit_helpers]
 QED
 
 Theorem first_emission_expr_ifexp[local]:

@@ -455,7 +455,7 @@ Proof
   qpat_x_assum `!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> _` mp_tac >>
   qpat_x_assum `sa.cs_next_var <= sc.cs_next_var` mp_tac >>
   qpat_x_assum `sa.cs_next_id <= sc.cs_next_id` mp_tac >>
-  rpt (pop_assum kall_tac) >>
+  POP_ASSUM_LIST (K all_tac) >>
   qabbrev_tac `t1 = jump_to lbl tt` >>
   simp[ghost_kept_at_def] >> rpt strip_tac
   >- (`not_fresh_at sc x` by metis_tac[not_fresh_at_mono] >>

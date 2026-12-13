@@ -54,10 +54,8 @@ Theorem vv_post_mk_ptr_refs:
   vv_post H ctx func cenv cx e es sa sb s0 es' tv
     (LocatedValue ty ((mk_ptr dest loc) with ptr_refs := refs)) s
 Proof
-  Cases_on `tv` >>
-  simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def,
-       vv_place_ptr_def, mk_ptr_def] >>
-  strip_tac >> gvs[] >> first_assum ACCEPT_TAC
+  strip_tac >> once_rewrite_tac[vv_post_erase_refs] >>
+  gvs[mk_ptr_def]
 QED
 
 Theorem literal_operand_frame:
