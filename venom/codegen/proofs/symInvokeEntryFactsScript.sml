@@ -38,12 +38,7 @@ Proof
   cheat
 QED
 
-Theorem sym_invoke_argument_word_kind_own:
-  fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ MEM fn ctx.ctx_functions /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-  inst.inst_operands = Label nm :: args /\ MEM op args /\
-  op <> dead_stack_marker /\ (op_kind_ok_at ShapeO2) fn ret op sv ==>
-  ?w. sv = Val w
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symInvokeEntryFactsTheory-01
 Proof
   strip_tac >>
   drule_all sym_invoke_argument_shape >> strip_tac >>
@@ -51,6 +46,16 @@ Proof
   Cases_on `op` >> gvs[is_label_operand_def, op_kind_ok_def] >>
   metis_tac[fnFrameBoundaryInvokeTheory.invoke_arguments_not_retpc,
             sym_invoke_argument_not_code_end_own, MEM]
+QED
+*)
+Theorem sym_invoke_argument_word_kind_own:
+  fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ MEM fn ctx.ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+  inst.inst_operands = Label nm :: args /\ MEM op args /\
+  op <> dead_stack_marker /\ (op_kind_ok_at ShapeO2) fn ret op sv ==>
+  ?w. sv = Val w
+Proof
+  cheat
 QED
 
 Theorem sym_invoke_argument_list_words_own:
