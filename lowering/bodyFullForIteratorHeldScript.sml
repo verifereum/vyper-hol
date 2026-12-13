@@ -181,7 +181,7 @@ Proof
     fs[immutable_lookup_cell] >>
   conj_tac >- drule_all_then ACCEPT_TAC immutable_lookup_read_path >>
   simp[] >>
-  irule selected_immutable_value_holds_mods >>
+  irule selected_immutable_value_holds_mods_kept >>
   goal_assum (drule_at (Pat `vv_place_ptr _ _ _ _ _ _`)) >>
   qexistsl [`env`,`mods`,`tv`,`new_root`,`ArrayTV tyv bd`] >> simp[]
 QED
