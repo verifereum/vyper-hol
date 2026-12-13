@@ -2886,7 +2886,9 @@ QED
 Resume body_extend_case_full[memory_source_view]:
   `0 < root_size ==> lo <= w2n root_word` by
     (disch_tac >>
-     `dead_lo_ok_mods H (DF H) lo cenv cx` by fs[dead_lo_ok_mods_def,dead_lo_ok_def] >>
+     `dead_lo_ok_mods H (DF H) lo cenv cx` by
+       (qpat_assum `dead_lo_ok H (DF H) lo cenv cx` mp_tac >>
+        simp[NoAsms,dead_lo_ok_mods_def,dead_lo_ok_def]) >>
      `immutable_decl_sep_mods cenv cx mid.scopes target_state.vs_vars
         target_state.vs_allocas target_state.vs_alloca_next` by
        (rw[immutable_decl_sep_mods_def] >>
