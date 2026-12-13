@@ -86,7 +86,7 @@ Theorem bool_chain_supplied_to_defaults:
       (INL svs,at_defaults with gas_obs := tail)) /\
     gas_path ctx func entry (LENGTH marks) (OK t) /\
     (!H. valid_horizon cx st0 H at_defaults.storage_trace ==>
-      intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,si)
         (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,[],[],[],[],pin,T,T)
         H (INL svs : value list + exception) at_defaults G tn t) /\
@@ -100,7 +100,7 @@ Theorem bool_chain_supplied_to_defaults:
     (!tail. eval_exprs pushed [] (at_defaults with gas_obs := tail) =
       (INL [],at_defaults with gas_obs := tail)) /\
     bool_chain_default_ready (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,dc,pushed,envd,st0)
-      (sa,s0,es0,G0,tn0,sf,sh_sf,pin,T,T) next P ds
+      (sa,s0,es0,G0,tn0,sf,sh_sf,pin,T,T,FLAT (MAP (expr_accesses cenv.ce_modules) es)) next P ds
       (si,sh_si,DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),sup_ops,svs,
        TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs) (at_defaults,t,G,tn) /\
     (!vals. storage_trace_frame (next vals)) /\
@@ -219,7 +219,7 @@ Resume bool_chain_supplied_to_defaults[supplied_run]:
        (qspec_then `j` mp_tac) >> simp[]) >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       tops cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,st2a)
         (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,[],[],[],[],pin,T,T))
       (\H res ee gt r. (?err. res = INR err) /\ expr_exit res r /\ halt_exit H cx ee res r /\

@@ -2196,7 +2196,7 @@ QED
 
 Theorem intcall_args_stage_full_p2_with_path:
   !es DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv
-   st0 sa s0 es0 G0 tn0 si sf shadow_si shadow_sf esi s G tn
+   st0 sa s0 es0 G0 tn0 accs0 si sf shadow_si shadow_sf esi s G tn
    flags dtys newops ops ws vals ptys pflags pin f P Q R.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -2283,6 +2283,7 @@ Theorem intcall_args_stage_full_p2_with_path:
          b+k <= lb \/ lb+sz <= b)) /\
     wb_frame cenv es0 esi sa s0 s /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
+    ctor_immutable_kept lo accs0 cenv cx s0 tn0 s tn /\
     alloca_history func s /\ sa.cs_next_id <= si.cs_next_id /\
     sa.cs_next_var <= si.cs_next_var /\
     (!n b sz. local_region cenv es0.scopes s0 n b sz <=>
@@ -2355,6 +2356,8 @@ Theorem intcall_args_stage_full_p2_with_path:
            b+k <= lb \/ lb+sz <= b)) /\
        wb_frame cenv es0 ee sa s0 t /\
        ghost_kept_at lo cenv es0 sa G0 tn0 s0 G1 tn1 /\
+       ctor_immutable_kept lo (accs0 ++ FLAT (MAP (expr_accesses cenv.ce_modules) es))
+         cenv cx s0 tn0 t tn1 /\
        alloca_history func t /\ sa.cs_next_id <= sf.cs_next_id /\
        sa.cs_next_var <= sf.cs_next_var /\
        (!n b sz. local_region cenv es0.scopes s0 n b sz <=>
@@ -5264,7 +5267,7 @@ QED
 (* The accumulated arguments at the end of this stage, independently of
    how its source replay and machine path were witnessed. *)
 Definition intcall_args_stage_post_def:
-  intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+  intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0)
     (es,sa,s0,es0,G0,tn0,sf)
     (flags,dtys,newops,ops,vals,ptys,pflags,pin,clean_words,keep_sites)
     H res ee G1 tn1 t <=>
@@ -5322,6 +5325,8 @@ Definition intcall_args_stage_post_def:
           b+k <= lb \/ lb+sz <= b)) /\
       wb_frame cenv es0 ee sa s0 t /\
       ghost_kept_at lo cenv es0 sa G0 tn0 s0 G1 tn1 /\
+      ctor_immutable_kept lo (accs0 ++ FLAT (MAP (expr_accesses cenv.ce_modules) es))
+        cenv cx s0 tn0 t tn1 /\
       alloca_history func t /\ sa.cs_next_id <= sf.cs_next_id /\
       sa.cs_next_var <= sf.cs_next_var /\
       (!n b sz. local_region cenv es0.scopes s0 n b sz <=>
@@ -5338,7 +5343,7 @@ End
 
 Theorem intcall_args_stage_left_outcome:
   !es DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv
-   st0 sa s0 es0 G0 tn0 si sf shadow_si shadow_sf esi s G tn
+   st0 sa s0 es0 G0 tn0 accs0 si sf shadow_si shadow_sf esi s G tn
    flags dtys newops ops ws vals ptys pflags pin clean_words keep_sites P.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -5420,6 +5425,7 @@ Theorem intcall_args_stage_left_outcome:
          b+k <= lb \/ lb+sz <= b)) /\
     wb_frame cenv es0 esi sa s0 s /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
+    ctor_immutable_kept lo accs0 cenv cx s0 tn0 s tn /\
     alloca_history func s /\ sa.cs_next_id <= si.cs_next_id /\
     sa.cs_next_var <= si.cs_next_var /\
     (!n b sz. local_region cenv es0.scopes s0 n b sz <=>
@@ -5436,7 +5442,7 @@ Theorem intcall_args_stage_left_outcome:
     gas_outcome_full_mods
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx es) (esi,s,G,tn)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0)
         (es,sa,s0,es0,G0,tn0,sf)
         (flags,dtys,newops,ops,vals,ptys,pflags,pin,clean_words,keep_sites))
       (\H res ee gt r. (?err. res = INR err) /\
@@ -5500,7 +5506,7 @@ QED
 
 Theorem intcall_args_stage_full_p2:
   !es DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv
-   st0 sa s0 es0 G0 tn0 si sf shadow_si shadow_sf esi s G tn
+   st0 sa s0 es0 G0 tn0 accs0 si sf shadow_si shadow_sf esi s G tn
    flags dtys newops ops ws vals ptys pflags pin f P Q R.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -5576,6 +5582,7 @@ Theorem intcall_args_stage_full_p2:
          b+k <= lb \/ lb+sz <= b)) /\
     wb_frame cenv es0 esi sa s0 s /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
+    ctor_immutable_kept lo accs0 cenv cx s0 tn0 s tn /\
     alloca_history func s /\ sa.cs_next_id <= si.cs_next_id /\
     sa.cs_next_var <= si.cs_next_var /\
     (!n b sz. local_region cenv es0.scopes s0 n b sz <=>
@@ -5633,6 +5640,8 @@ Theorem intcall_args_stage_full_p2:
            b+k <= lb \/ lb+sz <= b)) /\
        wb_frame cenv es0 ee sa s0 t /\
        ghost_kept_at lo cenv es0 sa G0 tn0 s0 G1 tn1 /\
+       ctor_immutable_kept lo (accs0 ++ FLAT (MAP (expr_accesses cenv.ce_modules) es))
+         cenv cx s0 tn0 t tn1 /\
        alloca_history func t /\ sa.cs_next_id <= sf.cs_next_id /\
        sa.cs_next_var <= sf.cs_next_var /\
        (!n b sz. local_region cenv es0.scopes s0 n b sz <=>
@@ -5655,7 +5664,7 @@ Theorem intcall_args_stage_full_p2:
       cenv.ce_modules cx st0 (vyperState$bind (eval_exprs cx es) f) (esi,s,G,tn) Q R
 Proof
   rpt gen_tac >> strip_tac >>
-  qspecl_then [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,`si`,`sf`,`shadow_si`,`shadow_sf`,`esi`,`s`,`G`,`tn`,`flags`,`dtys`,`newops`,`ops`,`ws`,`vals`,`ptys`,`pflags`,`pin`,`f`,`P`,`Q`,`R`]
+  qspecl_then [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,`accs0`,`si`,`sf`,`shadow_si`,`shadow_sf`,`esi`,`s`,`G`,`tn`,`flags`,`dtys`,`newops`,`ops`,`ws`,`vals`,`ptys`,`pflags`,`pin`,`f`,`P`,`Q`,`R`]
     mp_tac (REWRITE_RULE[boolTheory.F_IMP,boolTheory.AND_CLAUSES]
       (Q.INST [`clean_words` |-> `F`, `keep_sites` |-> `F`]
         intcall_args_stage_full_p2_with_path)) >>
@@ -10508,7 +10517,7 @@ Proof
   (* Stage the supplied arguments in the caller. *)
   qmatch_goalsub_abbrev_tac `bind (eval_exprs cx es) supplied_tail` >>
   MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,
-      `caller_tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
+      `caller_tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,`[]`,
       `st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
       `TAKE (LENGTH (es:expr list)) pvs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
       `sup_ops`,`[]`,`[]`,`[]`,`[]`,`[]`,`pin`,`supplied_tail`,`P`,`Q`,`R`]
@@ -10693,6 +10702,7 @@ Proof
   qpat_assum `dc.ce_modules = cenv.ce_modules` (SUBST1_TAC o SYM) >>
   MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,
       `callee_tops`,`dc`,`cxd`,`tenv with current_src := src`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
+      `FLAT (MAP (expr_accesses cenv.ce_modules) es)`,
       `st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
       `DROP (LENGTH (es:expr list)) pvs`,`DROP (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
       `def_ops`,`sup_ops`,`ws1`,`xs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
