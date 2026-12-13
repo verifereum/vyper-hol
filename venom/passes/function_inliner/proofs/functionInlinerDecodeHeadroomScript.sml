@@ -4,6 +4,25 @@ Ancestors
   words arithmetic list rich_list finite_map pred_set
   readWindowTransport passSharedTransfer stateEquiv stateFrame venomWf ptrDiscipline functionInlinerContract venomExecProofs
 
+Definition inl_decode_span_room_def:
+  inl_decode_span_room b c z <=>
+    (c = b \/ c + z < dimword (:256)) /\
+    (b + z < 2 ** 254 ==> c + z < 2 ** 254)
+End
+
+Theorem inl_decode_span_room_pullback:
+  inl_decode_span_room b c z /\ inl_decode_span_room c r z ==>
+  inl_decode_span_room b r z
+Proof
+  simp_tac bool_ss [inl_decode_span_room_def] >> metis_tac[]
+QED
+
+Theorem inl_decode_span_room_small:
+  c + z < 2 ** 254 ==> inl_decode_span_room b c z
+Proof
+  simp[inl_decode_span_room_def, dimword_def] >> decide_tac
+QED
+
 Theorem inl_decode_span_pullback_iff:
   (!r.
     (r = c \/ r + z < dimword (:256)) /\

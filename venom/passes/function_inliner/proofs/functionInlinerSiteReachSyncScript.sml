@@ -10,7 +10,7 @@ Ancestors
   o1LowerDloadEntryFetch o1LowerDloadJointRelation o1LowerDloadJointCompare
   o1LowerDloadRelocationKernel o1PassContract frameJointTransition frameExecutionPrefix
   frameOriginHistory functionInlinerSiteReplayExit functionInlinerSiteFitAllocGeometry
-  instIdxIndep decodeAbortDefs venomExecProofs
+  instIdxIndep decodeAbortDefs venomExecProofs functionInlinerDecodeHeadroom
   contextCodegenRel ctxLookupAgree ctxLookupAgreeHelpers unitTransformDefs
   ptrDiscipline venomInst venomWf venomState finite_map pred_set words list rich_list arithmetic
 Libs wordsLib
@@ -243,46 +243,6 @@ Definition inl_reach_zero_param_offsets_def:
       EL k src - (n2w b0:bytes32) = EL k dst - n2w b1
 End
 
-Triviality inl_reach_decode_reloc_pullback:
-  (!v b z. live v /\ FLOOKUP (G : string |-> num # num) v = SOME (b,z) ==>
-     (r : string -> num) (ren v) + z < 2 ** 254) /\
-  (!u v b z. live u /\ live v /\ FLOOKUP G u = SOME (b,z) /\
-    FLOOKUP G v = SOME (b,z) /\ 0 < z ==> r (ren u) = r (ren v)) ==>
-  ?src.
-    (!v b z. FLOOKUP G v = SOME (b,z) ==>
-      (src v = b \/ src v + z < dimword (:256)) /\
-      (b + z < 2 ** 254 ==> src v + z < 2 ** 254)) /\
-    (!u v b z. FLOOKUP G u = SOME (b,z) /\
-      FLOOKUP G v = SOME (b,z) /\ 0 < z ==> src u = src v) /\
-    (!v b z. live v /\ FLOOKUP G v = SOME (b,z) ==> src v = r (ren v))
-Proof
-  strip_tac >>
-  `!b z. ?c. (c = b \/ c + z < 2 ** 254) /\
-     (!v. 0 < z /\ live v /\ FLOOKUP G v = SOME (b,z) ==> c = r (ren v))` by
-    (rpt gen_tac >>
-     Cases_on `?v. 0 < z /\ live v /\ FLOOKUP G v = SOME (b,z)`
-     >- (pop_assum (qx_choose_then `u` strip_assume_tac) >>
-         qexists_tac `r (ren u)` >> metis_tac[]) >>
-     qexists_tac `b` >> metis_tac[]) >>
-  pop_assum (qx_choose_then `choose` assume_tac o CONV_RULE SKOLEM_CONV) >>
-  qexists_tac `\v. case FLOOKUP G v of
-    NONE => 0
-  | SOME (b,z) => if z = 0 then if live v then r (ren v) else b else choose b z` >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >> asm_rewrite_tac[] >>
-      `2 ** 254 < dimword (:256)` by simp[dimword_def] >>
-      Cases_on `z = 0`
-      >- (asm_rewrite_tac[] >> Cases_on `live v` >> simp[] >>
-          `r (ren v) + z < 2 ** 254` by metis_tac[] >>
-          fs[dimword_def] >> decide_tac) >>
-      `choose b z = b \/ choose b z + z < 2 ** 254` by metis_tac[] >>
-      fs[dimword_def] >> decide_tac) >>
-  conj_tac
-  >- (rpt strip_tac >> fs[arithmeticTheory.NOT_ZERO_LT_ZERO]) >>
-  rpt gen_tac >> strip_tac >> Cases_on `z = 0` >> simp[] >>
-  `0 < z` by decide_tac >> metis_tac[]
-QED
-
 Triviality inl_reach_word_offset:
   (x : bytes32) - b = y - c ==> y = x + c - b
 Proof
@@ -433,7 +393,7 @@ Triviality inl_reach_decode_reloc_window:
   occurrence_env_ok fl B owners f.if_occ f.if_prov /\
   (!v x b z. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
      FLOOKUP f.if_prov v = SOME (b,z) ==>
-     ?c. FLOOKUP tG (f.if_var v) = SOME (c,z) /\ c+z < 2 ** 254) /\
+     ?c. FLOOKUP tG (f.if_var v) = SOME (c,z) /\ inl_decode_span_room b c z) /\
   (!u v b z. IS_SOME (lookup_var u f.if_state) /\ IS_SOME (lookup_var v f.if_state) /\
      FLOOKUP f.if_prov u = SOME (b,z) /\ FLOOKUP f.if_prov v = SOME (b,z) /\ 0 < z ==>
      FLOOKUP tG (f.if_var u) = FLOOKUP tG (f.if_var v)) ==>
@@ -447,12 +407,12 @@ Proof
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rename1 `u.vs_labels = a.ia_state.vs_labels` >>
   qabbrev_tac `live = \v. ~retpc_var f.if_fn v /\ IS_SOME (lookup_var v f.if_state)` >>
-  mp_tac (Q.INST [`G` |-> `f.if_prov`, `ren` |-> `f.if_var`, `r` |-> `reloc`]
-    inl_reach_decode_reloc_pullback) >>
+  mp_tac (Q.INST [`G` |-> `f.if_prov`, `r` |-> `\v. reloc (f.if_var v)`]
+    inl_decode_reloc_extend) >>
   impl_tac
   >- (conj_tac
       >- (rpt gen_tac >> simp[Abbr `live`, optionTheory.IS_SOME_EXISTS] >>
-          rpt strip_tac >>
+          disch_then strip_assume_tac >>
           qpat_assum `!v x b z. ~retpc_var _ _ /\ _ ==> _`
             (qspecl_then [`v`, `x`, `b`, `z`] mp_tac) >>
           impl_tac >- asm_rewrite_tac[] >>
@@ -460,7 +420,11 @@ Proof
           qpat_assum `!v b sz. FLOOKUP tG v = SOME (b,sz) ==> _ /\ _`
             (qspecl_then [`f.if_var v`, `c`, `z`] mp_tac) >>
           impl_tac >- asm_rewrite_tac[] >>
-          disch_then (mp_tac o CONJUNCT2) >> fs[]) >>
+          disch_tac >>
+          `inl_decode_span_room c (reloc (f.if_var v)) z` by
+            fs[inl_decode_span_room_def] >>
+          drule_all inl_decode_span_room_pullback >>
+          simp[inl_decode_span_room_def, dimword_def] >> strip_tac >> decide_tac) >>
       rpt gen_tac >> simp[Abbr `live`, optionTheory.IS_SOME_EXISTS] >>
       rpt strip_tac >>
       rename1 `reloc (f.if_var p) = reloc (f.if_var q)` >>
@@ -825,7 +789,8 @@ Resume inl_reach_aligned_decode_cut[window]:
          `tn` |-> `s.rc_taint`, `B` |-> `w.rw_births`,
          `fl` |-> `dyn_floor C vs`] inl_reach_decode_reloc_window) >>
      impl_tac >- (rpt conj_tac >>
-       fs[Abbr `f`, Abbr `fs`, Abbr `a`, Abbr `sites`, Abbr `dyn`]) >>
+       fs[Abbr `f`, Abbr `fs`, Abbr `a`, Abbr `sites`, Abbr `dyn`] >>
+       metis_tac[SIMP_RULE (srw_ss()) [] inl_decode_span_room_small]) >>
      fs[Abbr `a`]) >>
   conj_tac >- (irule inl_reach_decode_reloc_actual >>
     qexistsl_tac [`t.rc_prov`, `tf`, `t.rc_taint`] >> simp[]) >>
