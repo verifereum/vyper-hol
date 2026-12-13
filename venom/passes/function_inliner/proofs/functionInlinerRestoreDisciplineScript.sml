@@ -1428,3 +1428,47 @@ Proof
   drule_all inl_restore_clone_multiblock_window >> strip_tac >>
   qexistsl_tac [`dest opening`, `ta`, `MAP dest mids`, `dest closing`, `r`] >> simp[]
 QED
+
+Theorem inl_restore_invoke_outside_window:
+  extend_restore_ok bbs opening a mids closing r /\
+  i < LENGTH split.bb_instructions /\ (EL i split.bb_instructions).inst_opcode = INVOKE ==>
+  ~MEM split mids /\
+  (opening = closing /\ split = opening ==> i < a \/ r < i) /\
+  (opening <> closing /\ split = opening ==> i < a) /\
+  (opening <> closing /\ split = closing ==> r < i)
+Proof
+  strip_tac >>
+  `a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+    (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+    EVERY (\inst. inst.inst_opcode <> INVOKE) (inl_restore_interior opening a mids closing r)` by
+    (fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  `!inst. MEM inst (inl_restore_interior opening a mids closing r) ==> inst.inst_opcode <> INVOKE` by
+    fs[EVERY_MEM] >>
+  Cases_on `opening = closing`
+  >- (`mids = []` by fs[extend_restore_ok_def, LET_THM] >> gvs[] >>
+      Cases_on `split = closing` >> gvs[] >>
+      Cases_on `i < a \/ r < i` >> gvs[] >>
+      `i <> a /\ i <> r` by (rpt strip_tac >> gvs[]) >>
+      `a < i /\ i < r` by decide_tac >>
+      `MEM (EL i closing.bb_instructions) (inl_restore_interior closing a [] closing r)` by
+        (simp[inl_restore_interior_def, MEM_EL] >>
+         qexists_tac `i - SUC a` >>
+         simp[EL_TAKE, EL_DROP, LENGTH_TAKE_EQ, LENGTH_DROP, MIN_DEF] >> decide_tac) >>
+      metis_tac[]) >>
+  qpat_x_assum `!inst. MEM inst _ ==> _` mp_tac >>
+  simp[inl_restore_interior_def, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  strip_tac >>
+  rpt conj_tac
+  >- metis_tac[EL_MEM] >>
+  strip_tac >> gvs[] >> CCONTR_TAC
+  >- (`a < i` by (`a <= i` by decide_tac >> Cases_on `a = i` >> gvs[]) >>
+      `MEM (EL i opening.bb_instructions) (DROP (SUC a) opening.bb_instructions)` by
+        (simp[MEM_EL] >> qexists_tac `i - SUC a` >> simp[EL_DROP] >> decide_tac) >>
+      metis_tac[]) >>
+  `i < r` by (`i <= r` by decide_tac >> Cases_on `i = r` >> gvs[]) >>
+  `MEM (EL i closing.bb_instructions) (TAKE r closing.bb_instructions)` by
+    (simp[MEM_EL, LENGTH_TAKE_EQ] >> qexists_tac `i` >> simp[EL_TAKE, MIN_DEF]) >>
+  metis_tac[]
+QED
