@@ -16,6 +16,7 @@ Ancestors
   exprPtrUnwrapLoad exprPtrUnwrapStorage emitHelper venomExecSemantics
   venomInst freshWrites exprLoweringProps ptrDiscipline vyperStorageFootprint
   loweringStateRelDefs arithmetic list rich_list pred_set
+Libs pureFrameLib
 
 (* vv_post at the compile_expr state, held at the later unwrap state. *)
 val VV_MONO_TAC =
@@ -171,7 +172,7 @@ val PER_H_TAC =
   rpt strip_tac >> res_tac >> res_tac >> simp[];
 
 (* A memory word is forced by one MLOAD. *)
-Theorem unwrap_memory_word_origin_ptr:
+Theorem unwrap_memory_word_origin_ptr_lo_frame:
   vv = LocatedValue t p /\ p.ptr_location = LocMemory /\ is_word_type t /\
   compile_expr cenv ty e sa = (vv,sm) /\
   sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
@@ -212,6 +213,9 @@ Theorem unwrap_memory_word_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?v z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -317,6 +321,7 @@ Proof
   qexistsl [`v`,
             `update_var out (mload (w2n w) s) s with vs_inst_idx := LENGTH sc.cs_current_insts`,
             `Gf`, `tnf`] >>
+  conj_tac >- fs[update_var_def] >>
   rpt conj_tac
   >- first_assum ACCEPT_TAC
   >- PER_H_TAC
@@ -347,8 +352,12 @@ Proof
   metis_tac[SUBSET_REFL])
 QED
 
+Theorem unwrap_memory_word_origin_ptr =
+  pureFrameLib.drop_frame unwrap_memory_word_origin_ptr_lo_frame
+
+
 (* A storage or transient word is forced by one SLOAD or TLOAD. *)
-Theorem unwrap_slot_word_origin_ptr:
+Theorem unwrap_slot_word_origin_ptr_lo_frame:
   vv = LocatedValue t p /\
   (p.ptr_location = LocStorage \/ p.ptr_location = LocTransient) /\
   is_word_type t /\
@@ -391,6 +400,9 @@ Theorem unwrap_slot_word_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?v z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -494,6 +506,10 @@ Proof
   REG_Q by REG_TAC >>
   qexistsl [`v`, `u with vs_inst_idx := LENGTH sc.cs_current_insts`,
             `Gf`, `tnf`] >>
+  conj_tac >-
+    (qpat_assum `tnf.t_mem = tn.t_mem` (pure_rewrite_tac o single) >>
+     qpat_assum `u = update_var _ _ s` (pure_rewrite_tac o single) >>
+     simp[NoAsms, update_var_def]) >>
   rpt conj_tac
   >- first_assum ACCEPT_TAC
   >- PER_H_TAC
@@ -528,8 +544,12 @@ Proof
   metis_tac[SUBSET_REFL])
 QED
 
+Theorem unwrap_slot_word_origin_ptr =
+  pureFrameLib.drop_frame unwrap_slot_word_origin_ptr_lo_frame
+
+
 (* An immutable word is forced by DLOAD, or in a constructor by ILOAD. *)
-Theorem unwrap_code_word_origin_ptr:
+Theorem unwrap_code_word_origin_ptr_lo_frame:
   vv = LocatedValue t p /\ p.ptr_location = LocCode /\ is_word_type t /\
   compile_expr cenv ty e sa = (vv,sm) /\
   sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
@@ -570,6 +590,9 @@ Theorem unwrap_code_word_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?v z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -760,6 +783,7 @@ Proof
      simp[]) >>
   qexistsl [`v`, `u with vs_inst_idx := LENGTH sc.cs_current_insts`,
             `Gf`, `tnf`] >>
+  conj_tac >- fs[update_var_def] >>
   rpt conj_tac
   >- first_assum ACCEPT_TAC
   >- PER_H_TAC
@@ -783,7 +807,7 @@ Proof
   metis_tac[SUBSET_REFL]
 QED
 
-Resume unwrap_code_word_origin_ptr[runtime]:
+Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
   `emit_op DLOAD [p.ptr_operand] sb = (op,sc)` by
     gvs[unwrap_value_def, compile_ptr_load_def, compile_imm_load_word_def] >>
   `op_taint tn p.ptr_operand = {}` by fs[ptr_vv_ok_def] >>
@@ -851,6 +875,7 @@ Resume unwrap_code_word_origin_ptr[runtime]:
   qexistsl [`v`,
             `update_var out (immutable_copy_read F a s) s with vs_inst_idx := LENGTH sc.cs_current_insts`,
             `Gf`, `tnf`] >>
+  conj_tac >- fs[update_var_def] >>
   rpt conj_tac
   >- first_assum ACCEPT_TAC
   >- PER_H_TAC
@@ -881,7 +906,11 @@ Resume unwrap_code_word_origin_ptr[runtime]:
   metis_tac[SUBSET_REFL])
 QED
 
-Finalise unwrap_code_word_origin_ptr
+Finalise unwrap_code_word_origin_ptr_lo_frame
+
+Theorem unwrap_code_word_origin_ptr =
+  pureFrameLib.drop_frame unwrap_code_word_origin_ptr_lo_frame
+
 
 (* unwrap_value at a word result type: a stack operand, or one word load
    from memory, storage, transient storage or code.  The aggregate copies
@@ -892,7 +921,7 @@ val WORD_PIECE_TAC = fn th =>
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >> NO_TAC) >>
   simp[];
 
-Theorem unwrap_word_value_origin_ptr:
+Theorem unwrap_word_value_origin_ptr_lo_frame:
   is_word_type (post_value_type cenv e) /\
   compile_expr cenv ty e sa = (vv,sm) /\
   sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
@@ -933,6 +962,9 @@ Theorem unwrap_word_value_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?v z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -962,7 +994,7 @@ Theorem unwrap_word_value_origin_ptr:
 Proof
   strip_tac >> Cases_on `vv`
   >- (rename1 `StackValue t0 op0` >>
-      WORD_PIECE_TAC (Q.INST [`vv` |-> `StackValue t0 op0`] unwrap_stack_origin_ptr)) >>
+      WORD_PIECE_TAC (Q.INST [`vv` |-> `StackValue t0 op0`] unwrap_stack_origin_ptr_lo_frame)) >>
   rename1 `LocatedValue t p` >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
@@ -992,6 +1024,9 @@ Proof
   Cases_on `p.ptr_location` >>
   TRY (qpat_x_assum `LocCalldata <> LocCalldata` mp_tac >> simp[] >> NO_TAC) >>
   FIRST (map (fn th => WORD_PIECE_TAC (Q.INST [`vv` |-> `LocatedValue t p`] th))
-    [unwrap_memory_word_origin_ptr, unwrap_slot_word_origin_ptr,
-     unwrap_code_word_origin_ptr])
+    [unwrap_memory_word_origin_ptr_lo_frame, unwrap_slot_word_origin_ptr_lo_frame,
+     unwrap_code_word_origin_ptr_lo_frame])
 QED
+
+Theorem unwrap_word_value_origin_ptr =
+  pureFrameLib.drop_frame unwrap_word_value_origin_ptr_lo_frame
