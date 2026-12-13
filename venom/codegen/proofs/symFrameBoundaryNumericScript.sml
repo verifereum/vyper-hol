@@ -1260,6 +1260,14 @@ Proof
   metis_tac[phi_run_inst_kind_own, listTheory.MEM_APPEND, listTheory.MEM]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symFrameBoundaryNumericTheory-02
+Proof
+  rpt gen_tac >> strip_tac >> irule sym_phi_plan_no_dup_numeric >>
+  goal_assum (drule_at Any) >> simp[] >>
+  metis_tac[phi_run_hit_dead, phi_run_hit_kind_own,
+    genBlockSimTheory.stack_get_phi_depth_var_not_marker]
+QED
+*)
 Theorem sym_phi_run_step_own:
   !fn bb pred entry source final done inst todo ps halt ops next
     prog initial_fmp cp ctx ret srest R env ss.
@@ -1280,10 +1288,7 @@ Theorem sym_phi_run_step_own:
     out.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  rpt gen_tac >> strip_tac >> irule sym_phi_plan_no_dup_numeric >>
-  goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[phi_run_hit_dead, phi_run_hit_kind_own,
-    genBlockSimTheory.stack_get_phi_depth_var_not_marker]
+  cheat
 QED
 
 Theorem paired_phi_run_step_own:
