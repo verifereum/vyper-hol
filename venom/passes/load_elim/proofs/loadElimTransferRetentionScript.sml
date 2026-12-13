@@ -18,7 +18,7 @@ Proof
   strip_tac >>
   qpat_x_assum `FLOOKUP _ _ = _` mp_tac >>
   simp[load_transfer_def, unwrap_load_lattice_def] >>
-  Cases_on `key = load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+  Cases_on `key = load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
     (normalize_operand ctx.lctx_dfg []) inst` >>
   gvs[FLOOKUP_UPDATE, le_transfer_generates_def]
 QED

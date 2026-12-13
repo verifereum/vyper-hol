@@ -178,11 +178,12 @@ Theorem le_invalidate_uniform_lookup[local]:
     (!ll. FLOOKUP (load_invalidate dfg aliases bp space ll key) k = FLOOKUP ll k) \/
     (!ll. FLOOKUP (load_invalidate dfg aliases bp space ll key) k = NONE)
 Proof
-  Cases_on `load_key_to_memloc bp space key = ml_undefined` >>
+  gen_tac >>
+  Cases_on `load_key_to_memloc dfg bp space key = ml_undefined` >>
   simp[load_invalidate_def, FLOOKUP_DRESTRICT] >>
-  Cases_on `load_key_to_memloc bp space k <> ml_undefined /\
-    ~ma_may_alias aliases (load_key_to_memloc bp space k)
-      (load_key_to_memloc bp space key)` >> simp[]
+  Cases_on `load_key_to_memloc dfg bp space k <> ml_undefined /\
+    ~ma_may_alias aliases (load_key_to_memloc dfg bp space k)
+      (load_key_to_memloc dfg bp space key)` >> simp[]
 QED
 
 Theorem le_transfer_uniform_lookup:
@@ -197,7 +198,7 @@ Proof
       Cases_on `t` >- (
         Cases_on `inst.inst_outputs` >- simp[] >>
         Cases_on `t` >> simp[FLOOKUP_UPDATE] >>
-        Cases_on `load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+        Cases_on `load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
           (normalize_operand ctx.lctx_dfg []) inst = k` >> simp[]) >>
       Cases_on `inst.inst_outputs` >> simp[] >>
       rename1 `inst.inst_outputs = z::zs` >> Cases_on `zs` >> simp[]) >>
@@ -208,7 +209,7 @@ Proof
       Cases_on `t` >- simp[] >>
       Cases_on `t'` >> simp[] >>
       simp[FLOOKUP_UPDATE] >>
-      Cases_on `load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+      Cases_on `load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
         (normalize_operand ctx.lctx_dfg []) inst = k` >- simp[] >>
       simp[] >> metis_tac[le_invalidate_uniform_lookup]) >>
   Cases_on `(case ctx.lctx_addr_space of
