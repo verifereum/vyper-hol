@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (( $# < 1 )); then
-    printf 'usage: %s REF [--d1] [--exports PATH]\n' "$0" >&2
+    printf 'usage: %s REF [--d1] [--exports DIR] [--source FILE]\n' "$0" >&2
     exit 2
 fi
 
@@ -10,6 +10,7 @@ ref=$1
 shift
 d1=()
 exports=()
+source_input=()
 while (( $# )); do
     case $1 in
         --d1)
@@ -18,6 +19,10 @@ while (( $# )); do
             ;;
         --exports)
             exports=(--exports "$(realpath "$2")")
+            shift 2
+            ;;
+        --source)
+            source_input=(--source "$(realpath "$2")")
             shift 2
             ;;
         *)
@@ -78,6 +83,10 @@ PYTHONHASHSEED=1 "$python" "$check/trace.py" "$out/native-seed1"
 compare "$out/native" --seed "$out/native-seed1"
 PYTHONHASHSEED=0 "$python" "$check/coverage_inputs.py" "$install/vyper-src" "$out/coverage"
 compare "$out/coverage"
+if (( ${#source_input[@]} )); then
+    PYTHONHASHSEED=0 "$python" "$check/trace.py" "$out/probe" "${source_input[@]}"
+    compare "$out/probe"
+fi
 if (( ${#exports[@]} )); then
     PYTHONHASHSEED=0 "$python" "$check/trace.py" "$out/export" "${exports[@]}"
     PYTHONHASHSEED=1 "$python" "$check/trace.py" "$out/export-seed1" "${exports[@]}"

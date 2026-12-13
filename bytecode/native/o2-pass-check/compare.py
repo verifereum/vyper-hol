@@ -11,7 +11,7 @@ from difflib import SequenceMatcher
 from itertools import groupby
 from pathlib import Path
 
-from passes import D1_ONLY, NOT_SERVED, OWNERS
+from passes import D1_ONLY, NOP_CLEANUP_OWNERS, NOT_SERVED, OWNERS
 
 
 @dataclass(frozen=True)
@@ -243,7 +243,11 @@ def _compare(path: Path, d1: bool) -> None:
             ):
                 result = "alpha-equivalent"
             elif py == hol:
-                result = "NOP-only"
+                if key.pass_name in NOP_CLEANUP_OWNERS:
+                    result = "NOP-only"
+                    owner = NOP_CLEANUP_OWNERS[key.pass_name]
+                else:
+                    result = "NOP-only-other"
             elif alt.rows and hol == _normalize(alt.rows, source, skip_nops=True):
                 result, owner = ("D3", "D3a") if key.pass_name == "AssertCombinerPass" else (
                     "D12", "D12",

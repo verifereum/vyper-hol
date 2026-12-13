@@ -1,5 +1,5 @@
 """O2 pass ownership and the executable coverage of the baseline."""
-__all__ = ["D1_ONLY", "NOT_SERVED", "OWNERS"]
+__all__ = ["D1_ONLY", "NOT_SERVED", "OWNERS", "NOP_CLEANUP_OWNERS"]
 
 OWNERS = {
     "AffineFoldingPass": "plan",
@@ -28,4 +28,15 @@ NOT_SERVED = {
     "ReadonlyInvokeArgCopyForwardingPass": "D9/D8",
     "DeadStoreElimination": "D17/D18",
     **D1_ONLY,
+}
+
+NOP_CLEANUP_OWNERS = {
+    "AssignElimination": "AssignElimination follow-up",
+    "ConcretizeMemLocPass": "ConcretizeMemLoc, open",
+    "CSE": "D19",
+    "DeadStoreElimination": "D17",
+    "InternalReturnCopyForwardingPass": "D9",
+    "LoadElimination": "D15",
+    "ReadonlyInvokeArgCopyForwardingPass": "D9",
+    "SCCP": "D13",
 }

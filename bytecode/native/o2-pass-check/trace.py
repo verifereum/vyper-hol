@@ -245,12 +245,15 @@ def _run(contract: Contract, outputs: tuple[TextIO, TextIO, TextIO]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--exports", type=Path)
+    corpus = parser.add_mutually_exclusive_group()
+    corpus.add_argument("--exports", type=Path)
+    corpus.add_argument("--source", type=Path)
     args = parser.parse_args()
     if args.exports:
         contracts, _ = collect(args.exports)
     else:
-        sources = sorted((ROOT / "bytecode/python-o1-no-asm-opt-sources").glob("*.vy"))
+        native = ROOT / "bytecode/python-o1-no-asm-opt-sources"
+        sources = [args.source] if args.source else sorted(native.glob("*.vy"))
         contracts = [Contract(source.stem, str(source), source.read_text()) for source in sources]
 
     args.out.mkdir(parents=True, exist_ok=True)
