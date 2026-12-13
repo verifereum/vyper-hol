@@ -396,6 +396,7 @@ Resume ec_arith_vv_from_tail_full[apply_tail]:
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon cx st0 H fin.storage_trace ==> expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
+  simp[exprLoweringTheory.as_stack_val_def, contextTheory.vv_location_def] >>
   irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
   qexists_tac `expr_accesses cenv.ce_modules e1 ++ expr_accesses cenv.ce_modules e2` >>
   reverse conj_tac

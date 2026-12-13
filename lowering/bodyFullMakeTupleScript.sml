@@ -212,7 +212,7 @@ Resume make_tuple_vv_sim_full_conditional[package]:
   rewrite_tac[make_array_packaging_ok_def] >>
   disch_then drule >>
   simp[post_value_type_def,vyperASTTheory.expr_type_def] >>
-  asm_rewrite_tac[]
+  simp[contextTheory.vv_location_def, contextTheory.mk_ptr_def]
 QED
 
 Finalise make_tuple_vv_sim_full_conditional

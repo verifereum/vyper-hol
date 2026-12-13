@@ -509,7 +509,7 @@ Resume extract32_vv_full[suffix_conditions]:
     (asm "offset_post" (mp_tac o MATCH_MP exprSimWordArgsTheory.expr_post_state) >>
      disch_then (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >> simp[]) >>
   reverse conj_tac >-
-    (simp[vyperASTTheory.expr_type_def] >> rpt strip_tac >>
+    (simp[vyperASTTheory.expr_type_def,contextTheory.vv_location_def] >> rpt strip_tac >>
      qexists_tac `tv` >> simp[] >>
      conj_tac
      >- (qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
