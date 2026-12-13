@@ -10,6 +10,7 @@ Ancestors
   exprSimAttributeProps exprSimFieldLayout stmtSimForced
   exprSimMemDefs exprSimHyps exprSimHypsDefs exprSimSource exprSimUnwrap
   exprSimDefs loweringPosts gasOutcome gasSummary gasContext fragGasMode
+  exprSimVVFrame[qualified]
   exprLowering exprLoweringProps compileEnv context
   vyperAST vyperInterpreter vyperState vyperTypeExprSoundness fragExec
   exprSimProps valueTypingMemoryProps valueEncoding valueEncodingDefs vyperTyping
@@ -299,8 +300,8 @@ Theorem attr_step[local]:
     gas_path_mem ctx func t 0 (OK u) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv'
-         (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u) /\
-    vv_store_bound cx ann ann ee tv' (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u /\
+         (LocatedValue ann ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) u) /\
+    vv_store_bound cx ann ann ee tv' (LocatedValue ann ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) u /\
     u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next
@@ -331,8 +332,10 @@ Proof
          (qspec_then `ee.gas_obs` (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv'
-       (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u` by
-    (rpt strip_tac >>
+       (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u /\
+     vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv'
+       (LocatedValue ann ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) u` by
+    (gen_tac >> disch_tac >>
      qpat_x_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `H` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
@@ -353,18 +356,28 @@ Proof
         simp[]) >>
      qpat_assum `!tail. select_result _ _ _ _ _ = _`
        (qspec_then `[]` (assume_tac o MATCH_MP select_result_memory_place)) >>
-     irule attr_vv_post >> simp[] >> qexists_tac `tv` >> gvs[] >>
-     strip_tac >>
-     `immutable_holds cenv cx (StructT sid) tv w ee u` by
-       (qpat_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ _ u` mp_tac >>
-        Cases_on `bvv` >>
-        gvs[vv_post_def, vv_holds_def, vv_loc_def, vv_location_def, vv_operand_def]) >>
-     drule_all attr_ctor_value_field >> simp[]) >>
+     `vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv'
+        (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u` by
+       (irule attr_vv_post >> simp[] >> qexists_tac `tv` >> gvs[] >>
+        strip_tac >>
+        `immutable_holds cenv cx (StructT sid) tv w ee u` by
+          (qpat_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ _ u` mp_tac >>
+           Cases_on `bvv` >>
+           gvs[vv_post_def, vv_holds_def, vv_loc_def, vv_location_def, vv_operand_def]) >>
+        drule_all attr_ctor_value_field >> simp[]) >>
+     simp[] >> irule exprSimVVFrameTheory.vv_post_mk_ptr_refs >> simp[] >>
+     Cases_on `bvv` >>
+     fs[vv_post_def, vv_at_def, vv_loc_def, vv_location_def, vv_refs_def]) >>
   qexistsl_tac [`tv'`, `u`] >>
   first_assum (qspec_then `H0` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-  drule_all attr_field_store_bound >> strip_tac >>
-  simp[]
+  drule_all attr_field_store_bound >>
+  simp[NoAsms, vv_store_bound_def, mk_ptr_def] >>
+  simp[] >> disch_tac >> gen_tac >> disch_tac >>
+  qpat_assum `!K. valid_horizon _ _ K _ ==> _ /\ _`
+    (qspec_then `H` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (ACCEPT_TAC o SIMP_RULE (srw_ss()) [mk_ptr_def] o CONJUNCT2)
 QED
 
 Theorem compile_attribute_vv_sim_mem:

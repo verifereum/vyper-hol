@@ -147,6 +147,7 @@ Definition log_topic_state_def:
     wb_frame ce es es front s u /\ ghost_kept_at lo ce es front G tn s Gu tu /\
     (!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = mem_bytes_at j 1 s.vs_memory /\
         (j IN tu.t_mem ==> j IN tn.t_mem)) /\
+    u.vs_labels = s.vs_labels /\
     alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
     front.cs_next_var <= a.cs_next_var /\ front.cs_next_id <= a.cs_next_id /\
     u.vs_current_bb = a.cs_current_bb /\ u.vs_inst_idx = LENGTH a.cs_current_insts
@@ -162,6 +163,7 @@ Theorem log_topic_state_step:
   wb_frame ce es es a u v /\ ghost_kept_at lo ce es a Gu tu u Gv tv /\
   (!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 u.vs_memory /\
       (j IN tv.t_mem ==> j IN tu.t_mem)) /\
+  v.vs_labels = u.vs_labels /\
   alloca_history func v /\ u.vs_alloca_next <= v.vs_alloca_next /\
   v.vs_current_bb = b.cs_current_bb /\ v.vs_inst_idx = LENGTH b.cs_current_insts ==>
   log_topic_state ctx func ce cx st0 es DF lo d front s G tn b v Gv tv

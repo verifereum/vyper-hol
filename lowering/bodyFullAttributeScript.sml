@@ -172,7 +172,14 @@ Resume attribute_vv_sim_full[endpoint_posts]:
     suspend "pointer_posts" >>
   `pv = tv'` by gvs[vyperASTTheory.type_11] >>
   qpat_x_assum `pv = tv'` SUBST_ALL_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (irule exprSimVVFrameTheory.vv_post_mk_ptr_refs >> conj_tac
+      >- (qpat_assum `vv_post H _ _ _ _ obj _ _ sb _ _ _ bvv t` mp_tac >>
+          rpt (pop_assum kall_tac) >> Cases_on `bvv` >>
+          simp[vv_post_def, vv_at_def, exprSimAttributePropsTheory.vv_loc_def,
+               contextTheory.vv_location_def, contextTheory.vv_refs_def] >>
+          metis_tac[]) >>
+      first_assum ACCEPT_TAC) >>
   conj_tac >- suspend "store_bound" >>
   conj_tac >- suspend "current_bb" >>
   conj_tac >- suspend "inst_idx" >>
@@ -242,7 +249,8 @@ Resume attribute_vv_sim_full[store_bound]:
          (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
   `eval_operand p t = SOME (w + n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld))` by simp[] >>
   drule_all attr_field_store_bound >>
-  simp[expr_type_def, exprLoweringTheory.lowered_value_type_def]
+  simp[expr_type_def, exprLoweringTheory.lowered_value_type_def,
+       exprSimMemDefsTheory.vv_store_bound_def, contextTheory.mk_ptr_def]
 QED
 
 Resume attribute_vv_sim_full[ghost_inv]:
@@ -334,6 +342,12 @@ Resume attribute_vv_sim_full[owned_value]:
   qpat_assum `vv_loc bvv = LocMemory`
     (fn th => rewrite_tac[th, vyperASTTheory.expr_type_def]) >>
   reverse conj_tac >- simp[contextTheory.mk_ptr_def] >>
+  `!refs. vv_own cenv cx ann sa sb mid (Value child)
+            (LocatedValue ann ((mk_ptr p LocMemory) with ptr_refs := refs)) t <=>
+          vv_own cenv cx ann sa sb mid (Value child)
+            (LocatedValue ann (mk_ptr p LocMemory)) t` by
+    simp[vv_own_def, contextTheory.mk_ptr_def] >>
+  pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
   irule exprSimVVFrameTheory.vv_own_memory_slice >>
   qexistsl_tac [`StructT sid`, `ftv`, `fv`,
                 `w + n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld)`,
@@ -441,7 +455,8 @@ Resume attribute_vv_sim_full[alloca_history]:
 QED
 
 Resume attribute_vv_sim_full[selected_ptr]:
-  gvs[vyperASTTheory.expr_type_def]
+  gvs[vyperASTTheory.expr_type_def, bodyPtrDefsTheory.ptr_vv_ok_def,
+      contextTheory.mk_ptr_def]
 QED
 
 Resume attribute_vv_sim_full[ptr_buf]:

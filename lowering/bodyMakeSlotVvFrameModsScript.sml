@@ -11,7 +11,8 @@ Theorem make_slot_vv_readonly_post_mods:
   local_ptrs_reserved ce sa /\ sm.cs_next_id <= sn.cs_next_id /\
   t = s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|> /\
   (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
-  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s ==>
+  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) ==>
   vv_post_mods H ctx func ce cx e es sa sn s0 ee raw vv t
 Proof
   strip_tac >>

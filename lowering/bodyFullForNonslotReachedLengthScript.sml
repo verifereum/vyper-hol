@@ -2,6 +2,7 @@
 Theory bodyFullForNonslotReachedLength
 Ancestors
   forArraySnapshotLengthMods bodyFullForExprCut bodyFullForArray
+  exprOperandRefs[qualified]
   bodyFullTargetArrayLoad bodyFullShared reasonEndpointResourcesPtr
   exprSimCopy exprSimOperands exprSimProps exprLoweringProps exprSimHypsDefs
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState vyperAST
@@ -207,6 +208,8 @@ Resume nonslot_length_frame_kept[at_horizon]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
     (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   length_ctor_read_tac >>
+  `!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at se x` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >> simp[EVERY_MEM]) >>
   drule_at_then (Pat `array_length_frame _ _ _ _ _ _ _`)
     (drule_at_then (Pat `stmt_state_rel _ _ _ _ _ _ _`)
       (drule_at_then (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`) drule_all))

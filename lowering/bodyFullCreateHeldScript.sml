@@ -10,6 +10,7 @@
  *)
 Theory bodyFullCreateHeld
 Ancestors
+  exprSimCapturedIndexRefs[qualified]
   bodySingletonCallSupport
   blueprintLiteralOffsetProps[qualified,ignore_grammar]
   bodyFullForArrayRound[qualified,ignore_grammar]
@@ -4233,6 +4234,8 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!x. vv_operand sv = Var x ==> not_fresh_at ss x` by
     metis_tac[bodyFullExtCallSavedOperandTheory.extcall_saved_operand_not_fresh] >>
+  `!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at ss x` by
+    metis_tac[bodyFullExtCallSavedOperandTheory.extcall_saved_refs_not_fresh] >>
   `alloca_inv u` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
        (mp_then Any mp_tac stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >> simp[]) >>
@@ -4246,6 +4249,8 @@ Proof
   >- suspend "stack" >>
   `tag = lowered_value_type cenv e /\ ~is_word_type (lowered_value_type cenv e)` by simp[] >>
   qpat_x_assum `tag = _` SUBST_ALL_TAC >>
+  qpat_x_assum `!x. MEM (Var x) (vv_refs _) ==> _`
+    (assume_tac o SIMP_RULE (srw_ss()) [vv_refs_def]) >>
   Cases_on `p.ptr_location = LocMemory`
   >- (Cases_on `copy` >- suspend "copied" >> suspend "memory") >>
   `~copy` by (Cases_on `copy` >> fs[vv_location_def]) >>
@@ -4302,6 +4307,13 @@ Resume create_ctor_saved_row_suffix[copied_apply]:
 QED
 
 Resume create_ctor_saved_row_suffix[memory]:
+  `EVERY (\op. IS_SOME (eval_operand op t)) p.ptr_refs` by
+    (qpat_assum `?raw. read_result _ _ _ = _ /\ _`
+       (qx_choose_then `raw` strip_assume_tac) >>
+     fs[loweringPostsTheory.vv_at_def]) >>
+  `EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs` by
+    (irule exprSimCapturedIndexRefsTheory.refs_eval_operand_frame >>
+     simp[] >> qexists_tac `ss` >> simp[]) >>
   rule_assum_tac (SIMP_RULE (srw_ss()) [vv_operand_def]) >>
   simp[vv_operand_def] >>
   irule bodyFullExtCallPosTransportTheory.extcall_request_saved_memory_endpoint >>
@@ -10707,6 +10719,9 @@ Proof
   `sm.cs_next_var <= sn.cs_next_var /\ sm.cs_next_id < sn.cs_next_id` by
     (drule abiBuiltinAllocationTheory.abi_builtin_alloc_buffer_shape >>
      simp[loweringShapeRulesTheory.emit_op_eq] >> strip_tac >> gvs[]) >>
+  `!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[listTheory.EVERY_MEM]) >>
   drule_all bodyFullExtCallDefaultAllocTheory.extcall_default_alloc_cut >>
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choosel_then [`q`,`dw`,`u`,`Ga`,`ta`] (map_every assume_tac o CONJUNCTS))) >>

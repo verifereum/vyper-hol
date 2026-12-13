@@ -73,7 +73,7 @@ Theorem compile_expr_attribute:
       emit_op ADD [vv_operand bvv;
                    Lit (n2w (attr_offset cenv (expr_type obj) (vv_loc bvv)
                                fld))] st1 = (p, st') /\
-      vv = LocatedValue ann (mk_ptr p (vv_loc bvv))
+      vv = LocatedValue ann ((mk_ptr p (vv_loc bvv)) with ptr_refs := vv_refs bvv)
 Proof
   rpt gen_tac >>
   simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
@@ -139,7 +139,7 @@ Proof
   qexists_tac `update_var (STRING #"%" (toString sm.cs_next_var))
                  (w + n2w off) s` >>
   simp[] >> rpt conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
+  >- (irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >>
       simp[not_fresh_at_def, ASCIInumbersTheory.toString_11])
   >- (qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
       irule exprSimVVFrameTheory.literal_operand_frame >>
@@ -824,7 +824,7 @@ Theorem attr_summary_ok[local]:
       (\res ee t. !H. valid_horizon cx st0 H ee.storage_trace ==>
          ?tv. res = INL tv /\
          vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv
-           (LocatedValue ann (mk_ptr p (vv_loc bvv))) t /\
+           (LocatedValue ann ((mk_ptr p (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t /\
          t.vs_current_bb = sb.cs_current_bb /\
          t.vs_inst_idx = LENGTH sb.cs_current_insts) R
 Proof
@@ -925,6 +925,10 @@ Proof
      fs[immutable_base_zero_def] >>
      metis_tac[immutable_holds_memory_cong]) >>
   drule select_result_memory_place >> strip_tac >> gvs[] >>
+  irule vv_post_mk_ptr_refs >> conj_tac
+  >- (qpat_x_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ bvv t1` mp_tac >>
+      Cases_on `bvv` >>
+      simp[vv_post_def, vv_at_def, vv_loc_def, vv_location_def, vv_refs_def]) >>
   irule attr_vv_post >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> gvs[] >>

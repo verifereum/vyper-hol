@@ -18,7 +18,34 @@ Ancestors option[qualified,ignore_grammar] vyperTypeValues[qualified,ignore_gram
   bodyFullSubscriptBindSource bodyFullSubscriptSlotSource exprBodyPreProps
   bodyFullExprModsProjection exprVvLinkedProjection bodyFullPostsMods[qualified]
   bodyCreateOperandReplay exprSimAbiDecodeCompose[qualified]
-  bodyFullBopRestWordSource[qualified]
+  bodyFullBopRestWordSource[qualified] gasOutcomeFullPostPathMods
+  exprSimCapturedIndexRefs exprOperandRefs gasOriginPtrLabels exprSimMemDefs venomState
+
+Theorem subscript_base_live_refs[local]:
+  vv_post H ctx func cenv cx e es sa sm s0 mid raw bvv s /\
+  (case vv_location bvv of SOME l => l | NONE => LocMemory) = LocMemory ==>
+  EVERY (\op. IS_SOME (eval_operand op s)) (vv_refs bvv)
+Proof
+  Cases_on `bvv` >>
+  simp[contextTheory.vv_location_def, contextTheory.vv_refs_def] >>
+  metis_tac[vv_post_erase_refs]
+QED
+
+Theorem subscript_base_operand_defined[local]:
+  vv_post H ctx func cenv cx e es sa sm s0 mid raw bvv s ==>
+  IS_SOME (eval_operand (vv_operand bvv) s)
+Proof
+  strip_tac >>
+  drule abiEncodeMaterializeTheory.materialize_vv_post_operand >>
+  simp[optionTheory.IS_SOME_EXISTS]
+QED
+
+Theorem subscript_index_operand_defined[local]:
+  expr_post H ctx func cenv cx e mid sm st2 s fin v iop it ==>
+  IS_SOME (eval_operand iop it)
+Proof
+  rw[expr_post_def, expr_val_rel_def] >> simp[]
+QED
 
 Theorem subscript_nocopy_bind_full:
   !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es et bd.
@@ -336,7 +363,7 @@ Resume subscript_nocopy_bind_full[after_base]:
        (drule_then strip_assume_tac) >> fs[vv_post_def])) >>
   strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` >>
-  irule gas_outcome_full_mods_bind_all >> simp[] >> rpt conj_tac
+  irule gas_outcome_full_mods_bind_all_path >> simp[] >> rpt conj_tac
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[storage_trace_frame_bind_all, (cj 5 evaluate_storage_trace_frame), storage_trace_frame_read_result]
   >~ [`storage_trace_frame (select_result _ _ _ _)`]
@@ -389,6 +416,10 @@ Resume subscript_nocopy_bind_full[selection]:
        expr_post H ctx func cenv cx e2 mid sm st2 s fin v iop it /\
        ghost_inv_at (DF H) lo d cenv cx fin Gi tni it` by
     suspend "horizon" >>
+  qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then strip_assume_tac)) >>
+  qpat_x_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then assume_tac)) >>
   Cases_on `?n id path. bd = Fixed n /\ tv = PlaceR (MemoryPlace id path) /\ base_from_pop e1`
   >- suspend "fixed_pop" >>
   suspend "other_selection"
@@ -415,11 +446,45 @@ Resume subscript_nocopy_bind_full[other_selection]:
   `local_ptrs_reserved cenv sm /\ local_ptrs_reserved cenv st2` by
     metis_tac[local_ptrs_reserved_next_var] >>
   `fn_has_code st2 sb func` by metis_tac[fn_has_code_split] >>
-  first_x_assum irule >> simp[] >>
-  conj_tac >- metis_tac[] >>
-  qexistsl_tac [`G1`, `gas_explicit marks s0.vs_gas_readings`,
-    `gas_explicit imarks s.vs_gas_readings`, `mid`, `s`, `tn1`] >>
-  simp[] >> rpt strip_tac >> metis_tac[]
+  (* Instantiate the frozen continuation at its plain pointer post, then
+     refine that post along the same selector run. *)
+  irule gas_outcome_full_mods_post_path >>
+  qpat_assum `!st0' sa' sm' st2' sb' bvv' iop' dst' s0' G0' tn0' mid' raw s' G1' tn1' gs1 fin' key it' Gi' tni' gs2.
+      _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qexistsl_tac [`tn1`, `tn0`, `st2`, `sm`, `sb`, `sa`, `s0`, `s`, `mid`, `iop`,
+    `gas_explicit imarks s.vs_gas_readings`, `gas_explicit marks s0.vs_gas_readings`,
+    `dst`, `bvv`, `G1`, `G0`] >>
+  simp[] >> conj_tac >- metis_tac[] >>
+  qx_genl_tac [`smarks`, `H`, `res`, `ee`, `Gout`, `tnout`, `out`] >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `mk_ptr dst loc with ptr_refs := refs` >>
+  `loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op it)) refs` by
+    (strip_tac >>
+     `EVERY (\op. IS_SOME (eval_operand op s)) (vv_refs bvv)` by
+       (qpat_assum `vv_post _ _ _ _ _ e1 _ _ _ _ _ _ _ s`
+          (mp_then Any mp_tac subscript_base_live_refs) >>
+        qpat_assum `loc = LocMemory` mp_tac >> simp[Abbr `loc`]) >>
+     `EVERY (\op. IS_SOME (eval_operand op it)) (vv_refs bvv)` by
+       (irule gas_origin_ptr_path_defined_operands >>
+        qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
+        simp[]) >>
+     Cases_on `bd` >> simp[Abbr `refs`, listTheory.EVERY_APPEND, eval_operand_def] >>
+     conj_tac
+     >- (`EVERY (\op. IS_SOME (eval_operand op it)) [vv_operand bvv]` suffices_by simp[] >>
+         irule gas_origin_ptr_path_defined_operands >>
+         qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
+         simp[] >>
+         qpat_assum `vv_post _ _ _ _ _ e1 _ _ _ _ _ _ _ s`
+           (mp_then Any ACCEPT_TAC subscript_base_operand_defined)) >>
+     qpat_assum `expr_post (storage_trace_horizon fin.storage_trace) _ _ _ _ e2 _ _ _ _ _ _ iop it`
+       (mp_then Any ACCEPT_TAC subscript_index_operand_defined)) >>
+  `loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op out)) refs` by
+    (strip_tac >> irule gas_origin_ptr_path_defined_operands >>
+     qpat_assum `gas_origin_ptr_path _ (it,Gi,tni) smarks _` (irule_at Any) >> simp[]) >>
+  rename1 `res = INL selected` >> qexists_tac `selected` >>
+  simp[subscript_select_ptr_refs, contextTheory.vv_location_def, contextTheory.vv_operand_def] >>
+  conj_tac >- (irule vv_post_mk_ptr_refs >> simp[]) >>
+  qpat_assum `cenv.ce_is_ctor /\ vv_location (LocatedValue ann (mk_ptr dst loc)) = SOME LocCode ==> _`
+    (ACCEPT_TAC o SRULE [contextTheory.vv_location_def, contextTheory.vv_operand_def])
 QED
 
 Resume subscript_nocopy_bind_full[fixed_pop]:
@@ -439,7 +504,10 @@ Resume subscript_nocopy_bind_full[fixed_pop]:
      Cases_on `bvv`
      >- gvs[vv_at_def, is_word_type_def] >>
      gvs[vv_place_ptr_def]) >>
-  gvs[contextTheory.vv_location_def, contextTheory.vv_operand_def] >>
+  gvs[contextTheory.vv_location_def, contextTheory.vv_operand_def, contextTheory.vv_refs_def] >>
+  `EVERY (\op. eval_operand op it = eval_operand op s /\
+      (!x. op = Var x ==> not_fresh_at st2 x)) p.ptr_refs` by
+    suspend "fixed_pop_refs" >>
   `!x. p.ptr_operand = Var x ==> not_fresh_at sm x` by
     (qpat_assum `compile_expr cenv ty e1 sa = _`
        (mp_then Any mp_tac (cj 1 exprOperandVarTheory.compiler_compile_var)) >>
@@ -483,6 +551,24 @@ Resume subscript_nocopy_bind_full[fixed_pop]:
     (qpat_assum `ghost_kept_at lo cenv (es with gas_obs := _) sa G0 tn0 s0 G' tn'` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[ghost_kept_at_def] >> metis_tac[]) >>
   qexists_tac `r` >> simp[]
+QED
+
+Resume subscript_nocopy_bind_full[fixed_pop_refs]:
+  (* Fixed-pop selection needs reference values, not just definedness.
+     The trace has been normalized to the concatenated prefix traces. *)
+  qpat_assum `!H. valid_horizon _ _ H (es.storage_trace ++ X ++ Y) ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    (qspec_then `storage_trace_horizon (es.storage_trace ++ X ++ Y)` (drule_then strip_assume_tac)) >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs` by
+    (qpat_assum `vv_post (storage_trace_horizon (es.storage_trace ++ X ++ Y)) _ _ _ _ e1 _ _ _ _ _ _ _ s`
+       (mp_tac o PURE_ONCE_REWRITE_RULE [vv_post_erase_refs]) >> simp[]) >>
+  `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) p.ptr_refs` by
+    (drule_all compiler_compile_refs_not_fresh >> simp[contextTheory.vv_refs_def]) >>
+  simp[listTheory.EVERY_CONJ] >> conj_tac
+  >- drule_all_then ACCEPT_TAC captured_index_live_refs_frame >>
+  qpat_assum `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) p.ptr_refs` mp_tac >>
+  qpat_assum `sm.cs_next_var <= st2.cs_next_var` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  simp[listTheory.EVERY_MEM] >> metis_tac[freshWritesTheory.not_fresh_at_mono]
 QED
 
 Finalise subscript_nocopy_bind_full

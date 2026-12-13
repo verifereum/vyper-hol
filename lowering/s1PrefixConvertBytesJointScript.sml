@@ -3,7 +3,28 @@ Theory s1PrefixConvertBytesJoint
 Ancestors
   s1PrefixPreds s1PrefixDefs s1PrefixOfVV
   exprSimConvertBytes externalEntryShape gasShadowCompileStmtHelpers
-  gasShadowState exprLoweringProps exprLowering vyperState
+  gasShadowState exprLoweringProps exprLowering compileEnv vyperState
+
+Theorem convert_bytes_operand_cs_extends[local]:
+  !cenv ty ann dst e sa.
+    is_bytestring_type dst /\ is_bytestring_type (expr_type e) ==>
+    cs_extends (SND (lower_value compile_expr cenv (expr_type e) e sa))
+      (SND (compile_expr cenv ty (TypeBuiltin ann Convert dst [e]) sa))
+Proof
+  rpt strip_tac >>
+  Cases_on `compile_expr cenv (expr_type e) e sa` >>
+  rename1 `compile_expr _ _ _ _ = (src,s0)` >>
+  Cases_on `unwrap_value cenv src s0` >>
+  rename1 `unwrap_value _ _ _ = (x,sm)` >>
+  simp[compile_convert_bytestring_shape, lower_value_def, comp_bind_def] >>
+  Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv dst`
+  >- (Cases_on `compile_bytestring_widen_copy (type_memory_bytes cenv dst) x
+          (type_memory_bytes cenv (lowered_value_type cenv e)) sm` >>
+      simp[oneline as_ptr_val_def] >>
+      metis_tac[cj 1 compile_bytestring_widen_copy_labels, pairTheory.SND]) >>
+  Cases_on `compile_type_convert x (mk_convert_op (expr_type e) dst) sm` >>
+  simp[] >> metis_tac[cj 1 compile_type_convert_labels, pairTheory.SND]
+QED
 
 Theorem convert_bytes_vv_sim_prefix:
   body_inv tops ctx cenv cx /\
@@ -40,15 +61,12 @@ Proof
   `cs_extends sa sm /\ cs_extends shadow_sa shadow_sm` by
     metis_tac[compile_expr_grows] >>
   `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
-    (qpat_x_assum `compile_expr _ _ (TypeBuiltin _ _ _ _) _ = _` mp_tac >>
-     qpat_x_assum `compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
-     simp[gasShadowTheory.gas_shadow_expr_def, gasShadowTheory.gas_shadow_expr_type,
-          exprSimConvertBytesTheory.compile_convert_bytestring_shape] >>
-     rpt strip_tac >>
-     Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv dst` >>
-     gvs[oneline as_ptr_val_def, AllCaseEqs()] >>
-     metis_tac[cj 1 externalEntryShapeTheory.compile_type_convert_labels,
-       cj 1 externalEntryShapeTheory.compile_bytestring_widen_copy_labels, pairTheory.SND]) >>
+    (qpat_assum `compile_expr _ _ (gas_shadow_expr (TypeBuiltin _ Convert _ [_])) _ = _`
+       (assume_tac o REWRITE_RULE [gasShadowTheory.gas_shadow_expr_def, listTheory.MAP]) >>
+     mp_tac (Q.SPECL [`cenv`,`ty`,`ann`,`ann`,`e`,`sa`] convert_bytes_operand_cs_extends) >>
+     mp_tac (Q.SPECL [`gas_shadow_env T cenv`,`ty`,`ann`,`ann`,
+       `gas_shadow_expr e`,`shadow_sa`] convert_bytes_operand_cs_extends) >>
+     simp[gasShadowTheory.gas_shadow_expr_type]) >>
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by

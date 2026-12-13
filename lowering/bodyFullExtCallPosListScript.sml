@@ -3,6 +3,7 @@ Theory bodyFullExtCallPosList
 Ancestors
   bodyFullShadowBodyInv
   bodyFullExtCallPosWord bodyFullExtCallPosAggregate bodyFullExtCallPosTransport
+  bodyFullExtCallSavedOperand[qualified] exprSimCapturedIndexRefs[qualified]
   bodyFullPreds bodySimFull gasOutcomeFullCompose gasExemptCert fragGasOriginPtr bodyFullIfExpReach
   exprLowering exprLoweringProps compileEnv context gasShadowCompile
   gasShadowCompileHelpers gasShadowState gasShadowCompileContext fragExec
@@ -304,6 +305,9 @@ Proof
      >- (pairarg_tac >> strip_tac >> gvs[vv_operand_def, mk_ptr_def] >>
          drule compiler_materialize_vv_var >> simp[]) >>
      strip_tac >> gvs[]) >>
+  `!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at sm x` by
+    (qunabbrev_tac `snap` >>
+     metis_tac[bodyFullExtCallSavedOperandTheory.extcall_saved_refs_not_fresh]) >>
   `!x. vv_operand sv = Var x ==> not_fresh_at sb x` by
     metis_tac[ci_mono_def, freshWritesTheory.not_fresh_at_mono] >>
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
@@ -782,6 +786,13 @@ Proof
                    (drule_then (mp_tac o REWRITE_RULE [loweringStateRelDefsTheory.regions_disjoint_def])) >>
                  simp[arithmeticTheory.ADD_COMM]) >>
              strip_tac >> simp[] >> qexists_tac `Value hv` >> simp[]) >>
+         `EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs` by
+           (`EVERY (\op. IS_SOME (eval_operand op t)) p.ptr_refs` by
+              (qpat_assum `?raw. read_result cx raw mid = (INL hv,mid) /\ _`
+                 (qx_choose_then `raw` strip_assume_tac) >>
+               fs[vv_at_def]) >>
+            irule exprSimCapturedIndexRefsTheory.refs_eval_operand_frame >>
+            simp[] >> qexists_tac `sm` >> fs[vv_refs_def]) >>
          simp[] >> irule extcall_request_saved_memory_endpoint >> simp[] >>
          qexistsl_tac [`G1`,`func`,`lo`,`mid`,`mods`,`sm`,`t`,`tn1`] >>
          simp[ci_mono_refl, vv_operand_def] >>

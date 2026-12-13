@@ -701,6 +701,8 @@ Theorem abi_image_type_builtin_convert_label:
        sb.cs_blocks = sm.cs_blocks
 Proof
   simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
+  pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[lower_value_def, comp_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   gvs[oneline as_stack_val_def, oneline as_ptr_val_def, AllCaseEqs(),
       vv_operand_def, mk_ptr_def] >>

@@ -4,6 +4,7 @@ Ancestors
   bodyFullShadowBodyInv bodyInvCodeProps exprBodyPreProps
   whitelistForIterImmCopy whitelistForIterImmLoop stmtSimForArrayLoop
   bodyFullUnwrapCodeCtorRun bodyFullUnwrapCodeRuntimeRun fragGasOriginPtr
+  exprOperandRefs[qualified]
   ptrDiscipline allocationPtr context arithmetic pred_set
   assignTuplePtrCopyLen bodyPtrDefs stmtSimDeclCompose exprSimCopy exprLoweringProps
   stmtLowering loweringPosts loweringStateRelDefs venomMemDefs venomState
@@ -1122,7 +1123,8 @@ Theorem for_nonslot_array_length_frame_transport:
     ci_mono sa0 saL /\ local_ptrs_reserved c sa0 /\ local_ptrs_reserved c saL /\
     (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x) /\
     (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x) /\
-    (!x. vv_operand vv = Var x ==> not_fresh_at saL x) ==>
+    (!x. vv_operand vv = Var x ==> not_fresh_at saL x) /\
+    (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at saL x) ==>
     stmt_state_rel H ctx func c cx ee t /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d c cx ee G' tn' t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
@@ -1186,6 +1188,9 @@ Proof
    op_prov G' (vv_operand vv) = op_prov G (vv_operand vv) /\
    op_taint tn' (vv_operand vv) = op_taint tn (vv_operand vv)` by
     (Cases_on `vv_operand vv` >> gvs[eval_operand_def, op_prov_def, op_taint_def]) >>
+  `EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv)` by
+    (simp[EVERY_MEM] >> Cases >> simp[eval_operand_def] >>
+     rpt strip_tac >> res_tac >> simp[]) >>
   `stmt_state_rel H ctx func c cx ee t` by
     (irule stmt_state_rel_readonly_vars_pc >> qexistsl_tac [`s`,`saL`] >>
      fs[vv_post_def]) >>
@@ -2627,6 +2632,8 @@ Resume for_nonslot_array_prefix_full[anchor]:
         (fn th =>
           map_every assume_tac (CONJUNCTS (CONJUNCT2 th)) >>
           SUBST_ALL_TAC (SYM (REWRITE_RULE [sumTheory.INL_11] (CONJUNCT1 th))))))))) >>
+  `!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sb x` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >> simp[EVERY_MEM]) >>
   drule_then (drule_at_then (Pat `stmt_state_rel _ _ _ _ _ _ _`)
     (drule_at_then (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
       (drule_at_then (Pat `ghost_inv_at _ _ _ _ _ _ _ _ _`)

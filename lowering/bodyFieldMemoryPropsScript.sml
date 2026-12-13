@@ -77,7 +77,7 @@ Proof
   qexists_tac `update_var (STRING #"%" (toString sm.cs_next_var))
                  (w + n2w off) s` >>
   simp[] >> rpt conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
+  >- (irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >>
       simp[not_fresh_at_def, ASCIInumbersTheory.toString_11])
   >- (qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
       irule exprSimVVFrameTheory.literal_operand_frame >>
@@ -306,11 +306,21 @@ Theorem body_attribute_name_compile:
       vv = LocatedValue ann (mk_ptr p (vv_loc bvv))
 Proof
   rpt gen_tac >>
+  `!base_vv st1. compile_expr cenv ty (Name (StructT sid) id) st =
+      (base_vv,st1) ==> vv_refs base_vv = []` by
+    (rpt gen_tac >>
+     simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
+          compile_name_vv_def] >>
+     rpt BasicProvers.TOP_CASE_TAC >>
+     Cases_on `emit_inst INVALID [] [] st` >>
+     simp[comp_ignore_bind_def, comp_bind_def, comp_return_def, vv_refs_def,
+          mk_ptr_def, pairTheory.PAIR_EQ] >>
+     strip_tac >> gvs[vv_refs_def]) >>
   simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
        compile_attribute_def, comp_bind_def, comp_return_def,
        expr_size_def, expr_type_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  gvs[comp_return_def, vv_loc_def, attr_offset_def]
+  res_tac >> gvs[comp_return_def, vv_loc_def, attr_offset_def, mk_ptr_def]
 QED
 
 Theorem body_attribute_name_eval:

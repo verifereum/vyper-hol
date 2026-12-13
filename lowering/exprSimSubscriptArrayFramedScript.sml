@@ -219,7 +219,11 @@ Theorem compile_expr_array_subscript:
       (is_signed_type (expr_type idx))
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc)
       st2 = (dst, st') /\
-    vv = LocatedValue ann (mk_ptr dst loc)
+    vv = LocatedValue ann
+      ((mk_ptr dst loc) with ptr_refs :=
+         vv_refs bvv ++
+         (if (case bd of Fixed _ => F | Dynamic _ => T)
+          then [vv_operand bvv; iop; Lit 1w] else []))
 Proof
   strip_tac >>
   qpat_x_assum `~copies_subscript_base _ _ _` (fn th =>

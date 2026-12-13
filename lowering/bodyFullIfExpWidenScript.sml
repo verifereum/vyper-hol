@@ -356,6 +356,7 @@ Theorem ifexp_widen_vv_post_alloc_frame:
   contract_storage u = contract_storage s /\
   contract_transient u = contract_transient s /\
   eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op u = eval_operand op s) (vv_refs vv) /\
   (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
   (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
     FLOOKUP u.vs_allocas aid = SOME entry) /\
@@ -365,36 +366,6 @@ Theorem ifexp_widen_vv_post_alloc_frame:
   vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
 Proof
   strip_tac >>
-  `!cenv cx ty sa sm es tv vv s t sn.
-    vv_at cenv cx ty sa sm es tv vv s /\
-    (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-      FLOOKUP t.vs_allocas aid = SOME entry) /\
-    eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-    (!n b sz. local_region cenv es.scopes t n b sz <=>
-              local_region cenv es.scopes s n b sz) /\
-    sm.cs_next_id <= sn.cs_next_id ==>
-    vv_at cenv cx ty sa sn es tv vv t` by
-    (POP_ASSUM_LIST (K all_tac) >> rpt gen_tac >> Cases_on `vv` >>
-     simp[vv_at_def, contextTheory.vv_operand_def, expr_val_at_def] >>
-     rpt strip_tac >> gvs[]
-     >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-           disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
-  `!cenv cx ty sa sm es tv vv s t sn.
-    vv_own cenv cx ty sa sm es tv vv s /\
-    (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-      FLOOKUP t.vs_allocas aid = SOME entry) /\
-    eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-    (!n b sz. local_region cenv es.scopes t n b sz <=>
-              local_region cenv es.scopes s n b sz) /\
-    sm.cs_next_id <= sn.cs_next_id ==>
-    vv_own cenv cx ty sa sn es tv vv t` by
-    (POP_ASSUM_LIST (K all_tac) >> rpt gen_tac >> Cases_on `vv` >>
-     simp[vv_own_def, contextTheory.vv_operand_def, expr_val_own_def] >>
-     rpt strip_tac >> gvs[]
-     >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-           disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
@@ -405,12 +376,12 @@ Proof
        (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
      fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
   `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
-    (qpat_assum `!cenv cx ty sa sm es tv vv s t sn. vv_at _ _ _ _ _ _ _ _ _ /\ _ ==> _` irule >>
+    (irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
      qexistsl [`s`, `sm`] >> simp[]) >>
   `post_value_type ce e <> expr_type e ==>
     vv_own ce cx (post_value_type ce e) sa sn ee tv vv u` by
     (strip_tac >>
-     qpat_assum `!cenv cx ty sa sm es tv vv s t sn. vv_own _ _ _ _ _ _ _ _ _ /\ _ ==> _` irule >>
+     irule exprSimVVFrameTheory.vv_own_alloc_mono_frame >>
      qexistsl [`s`, `sm`] >> simp[]) >>
   `locals_kept ce es ee s0 u` by
     (irule locals_kept_mem_tail >> goal_assum (drule_at Any) >> simp[]) >>
@@ -1006,6 +977,10 @@ Proof
          qexistsl [`sm`, `ee.scopes`, `az`] >> simp[]) >>
      strip_tac >> irule local_region_frame_fwd >>
      qexistsl [`z`, `sm`, `ee.scopes`] >> simp[]) >>
+  `EVERY (\r. eval_operand r az = eval_operand r z) (vv_refs vv)` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[listTheory.EVERY_MEM] >> strip_tac >>
+     Cases >> simp[eval_operand_def] >> rpt strip_tac >> res_tac) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        vv_post H ctx func cenv cx e es1 sa sm u ee tva vv az` by
     (gen_tac >> strip_tac >> irule ifexp_widen_vv_post_alloc_frame >>

@@ -226,6 +226,9 @@ Resume compile_rest_word_membership_full[after_array]:
          POP_ASSUM_LIST (K all_tac) >>
          Cases_on `needle` >> simp[ghost_kept_at_def,
            ptrDisciplineTheory.op_prov_def, ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
+      `!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z` by
+        (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+         simp[listTheory.EVERY_MEM]) >>
       `?q Gt Tt. !H. valid_horizon cx st0 H mid'.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t',G1',tn1') [] (OK q,Gt,Tt) /\
