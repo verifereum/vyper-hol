@@ -52,6 +52,7 @@ Theorem mapping_slot_full_run:
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\
     s.vs_alloca_next <= t.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx s tn t tm /\
     (!H. P H ==>
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK t,HG,tm) /\
@@ -185,6 +186,11 @@ Resume mapping_slot_full_run[frames]:
     (rpt gen_tac >> irule local_region_lookup_cong >>
      rpt strip_tac >>
      `not_fresh_at sa p` by metis_tac[local_ptrs_reserved_def] >> metis_tac[]) >>
+  `!i. i IN tm.t_mem /\ i < s.vs_alloca_next ==> i IN tn.t_mem` by
+    (qpat_assum `tm = _` (fn th => rewrite_tac[th]) >>
+     simp_tac (srw_ss()) [IN_DIFF] >>
+     qpat_assum `!i. i IN tn'.t_mem <=> _` (fn th => rewrite_tac[th]) >>
+     rpt strip_tac >> decide_tac) >>
   conj_tac >- suspend "wb" >>
   conj_tac >- suspend "pure" >>
   conj_tac >- suspend "kept" >>
@@ -222,11 +228,6 @@ Resume mapping_slot_full_run[pure]:
   simp_tac (srw_ss()) [] >> metis_tac[]
 QED
 Resume mapping_slot_full_run[kept]:
-  `!i. i IN tm.t_mem /\ i < s.vs_alloca_next ==> i IN tn.t_mem` by
-    (qpat_assum `tm = _` (fn th => rewrite_tac[th]) >>
-     simp_tac (srw_ss()) [IN_DIFF] >>
-     qpat_assum `!i. i IN tn'.t_mem <=> _` (fn th => rewrite_tac[th]) >>
-     rpt strip_tac >> decide_tac) >>
   `!aid off sz. FLOOKUP s.vs_allocas aid = SOME (off,sz) ==>
       off+sz <= s.vs_alloca_next` by
     (qpat_assum `stmt_state_rel H0 _ _ _ _ _ _` mp_tac >>
@@ -256,6 +257,7 @@ Resume mapping_slot_full_run[runtime]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- (simp[allocas_from_def] >> metis_tac[allocas_from_def]) >>
   conj_tac >- simp[] >>
+  conj_tac >- suspend "immutable_frame" >>
   gen_tac >> disch_tac >>
   qpat_assum `!H. P H ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
   strip_tac >>
@@ -263,5 +265,8 @@ Resume mapping_slot_full_run[runtime]:
     (irule gas_origin_ptr_path_trans >>
      metis_tac[]) >>
   metis_tac[]
+QED
+Resume mapping_slot_full_run[immutable_frame]:
+  simp[ctor_immutable_kept_def]
 QED
 Finalise mapping_slot_full_run

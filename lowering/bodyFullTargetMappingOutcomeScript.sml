@@ -19,6 +19,7 @@ Theorem mapping_extension_full_outcome:
   alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
   wb_frame cenv es mid2 sa s0 t /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+  ctor_immutable_kept lo accesses cenv cx s0 tn0 t tn /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func cenv cx mid2 t /\
     storage_well_formed_on cx mid2 (FST H) /\
@@ -37,7 +38,8 @@ Theorem mapping_extension_full_outcome:
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv pv'
         (slot,SOME (slot_loc tr),SOME (value_type_place vt)) G tn t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo accesses cenv cx s0 tn0 t tn)
     (\H res ee gt q. expr_exit res q)
 Proof
   strip_tac >>
