@@ -9,7 +9,8 @@ Definition static_abort_safe_at_def:
     case EL s.as_pc prog of
       AsmOp name => IS_SOME (evm_opcode_byte name) /\
         ~MEM name ["CALL"; "CALLCODE"; "STATICCALL"; "DELEGATECALL";
-                   "CREATE"; "CREATE2"; "SELFDESTRUCT"]
+                   "SELFDESTRUCT"] /\
+        (MEM name ["CREATE"; "CREATE2"] ==> s.as_call_ctx.cc_static)
     | AsmDataHeader _ => F
     | AsmDataItem _ => F
     | AsmDataLabel _ => F

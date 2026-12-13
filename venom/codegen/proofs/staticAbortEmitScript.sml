@@ -73,9 +73,11 @@ QED
 
 Theorem static_abort_emit_terminal_progress:
   generate_emit_ops inst topics ps = (ops,ps1) /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2] /\
   (inst.inst_opcode = LOG ==> topics <= 4) /\
-  (if inst.inst_opcode = LOG then 2 + topics else 2) <= LENGTH s.as_stack /\
+  (if inst.inst_opcode = LOG then 2 + topics
+      else if inst.inst_opcode = CREATE then 3
+      else if inst.inst_opcode = CREATE2 then 4 else 2) <= LENGTH s.as_stack /\
   s.as_call_ctx.cc_static /\
   asm_block_at prog s.as_pc (execute_plan fmp ops) ==>
   ?t. static_abort_exception lo o2pc prog 1 s t
@@ -84,8 +86,14 @@ Proof
   fs[generate_emit_ops_def, venom_to_evm_name_def] >>
   gvs[execute_plan_def, exec_stack_op_def] >>
   irule static_abort_terminal_step >> simp[]
+  >~ [`asm_block_at _ _ [AsmOp "SSTORE"]`]
   >- (qexists `"SSTORE"` >> simp[] >> EVAL_TAC >> simp[])
-  >- (qexists `"TSTORE"` >> simp[] >> EVAL_TAC >> simp[]) >>
+  >~ [`asm_block_at _ _ [AsmOp "TSTORE"]`]
+  >- (qexists `"TSTORE"` >> simp[] >> EVAL_TAC >> simp[])
+  >~ [`asm_block_at _ _ [AsmOp "CREATE"]`]
+  >- (qexists `"CREATE"` >> simp[] >> EVAL_TAC >> simp[])
+  >~ [`asm_block_at _ _ [AsmOp "CREATE2"]`]
+  >- (qexists `"CREATE2"` >> simp[] >> EVAL_TAC >> simp[]) >>
   `topics = 0 \/ topics = 1 \/ topics = 2 \/ topics = 3 \/ topics = 4` by decide_tac >>
   gvs[] >>
   qmatch_asmsub_abbrev_tac `AsmOp name` >>

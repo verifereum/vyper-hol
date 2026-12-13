@@ -6,7 +6,7 @@ Ancestors
 Definition static_abort_pair_def:
   static_abort_pair (bb : basic_block) (i : num) (j : num) <=>
     i <= j /\ j < LENGTH bb.bb_instructions /\
-    MEM (EL j bb.bb_instructions).inst_opcode [SSTORE; TSTORE; LOG] /\
+    MEM (EL j bb.bb_instructions).inst_opcode [SSTORE; TSTORE; LOG; CREATE; CREATE2] /\
     !k inst.
       i <= k /\ k < j /\ get_instruction bb k = SOME inst ==>
       ~is_terminator inst.inst_opcode /\
