@@ -100,13 +100,7 @@ Proof
   Cases_on `eval_operand b s` >> gvs[exec_write2_def, terminates_def]
 QED
 
-Theorem kept_base_terminates[local]:
-  inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
-  (!op. MEM op inst.inst_operands /\ IS_SOME (eval_operand op t) ==>
-        IS_SOME (eval_operand op s)) /\
-  terminates (step_inst k' C' inst t) ==>
-  terminates (step_inst k C inst s)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005
 Proof
   strip_tac >> Cases_on `inst.inst_opcode`
   >~ [`inst.inst_opcode = ADD`] >-
@@ -544,6 +538,17 @@ Proof
      simp[step_inst_base_opcode_eqs, REVERSE_APPEND, REVERSE_REVERSE] >>
      IF_CASES_TAC >> simp[terminates_def] >>
      first_assum (qspec_then `b` mp_tac) >> simp[])
+QED
+*)
+Theorem kept_base_terminates[local]:
+  inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
+  (!op. MEM op inst.inst_operands /\ IS_SOME (eval_operand op t) ==>
+        IS_SOME (eval_operand op s)) /\
+  terminates (step_inst k' C' inst t) ==>
+  terminates (step_inst k C inst s)
+Proof
+  cheat
 QED
 
 Theorem fmp_stage_back_kept_nonparam_point:

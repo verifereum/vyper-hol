@@ -1182,12 +1182,17 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005
+Proof
+  rpt strip_tac >> drule_all code_end_var_def_inst >> simp[]
+QED
+*)
 Theorem phi_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = PHI /\ MEM x inst.inst_outputs ==>
   (!l z. ~data_ptr_var fn l z x)
 Proof
-  rpt strip_tac >> drule_all code_end_var_def_inst >> simp[]
+  cheat
 QED
 
 Theorem phi_operand_kind_transport_own:

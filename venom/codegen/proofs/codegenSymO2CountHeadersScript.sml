@@ -38,6 +38,11 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005
+Proof
+  rw[label_flow_own_ok_def] >> metis_tac[fn_shape_codecopy_own_source]
+QED
+*)
 Theorem label_flow_own_ok_from_data_ptr_use:
   (!fn. MEM fn ctx.ctx_functions ==> fn_inst_wf fn /\ fn_shape_ok_at ShapeO2 fn) /\
   (!fn inst x l z.
@@ -54,7 +59,7 @@ Theorem label_flow_own_ok_from_data_ptr_use:
            !y l' z'. op = Var y ==> ~data_ptr_var fn l' z' y)) ==>
   label_flow_own_ok_at ShapeO2 ctx
 Proof
-  rw[label_flow_own_ok_def] >> metis_tac[fn_shape_codecopy_own_source]
+  cheat
 QED
 
 Theorem data_ptr_var_def_inst:

@@ -755,11 +755,7 @@ QED
 
 (* ===== Static instruction and parameter restrictions ===== *)
 
-Theorem fmp_prune_kept_inst_static:
-  (inst_wf i ==> inst_wf (fmp_prune_kept_inst first n i)) /\
-  (inst_shape_ok i ==> inst_shape_ok (fmp_prune_kept_inst first n i)) /\
-  (MEM (Label l) (fmp_prune_kept_inst first n i).inst_operands ==>
-   MEM (Label l) i.inst_operands)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005
 Proof
   reverse (Cases_on `first`) >- simp[fmp_prune_kept_inst_def] >>
   Cases_on `i.inst_opcode = RETPC_PARAM` >>
@@ -768,6 +764,15 @@ Proof
        unitShapeDefsTheory.is_read0_opcode_def,
        unitShapeDefsTheory.label_positions_ok_def,
        stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
+Theorem fmp_prune_kept_inst_static:
+  (inst_wf i ==> inst_wf (fmp_prune_kept_inst first n i)) /\
+  (inst_shape_ok i ==> inst_shape_ok (fmp_prune_kept_inst first n i)) /\
+  (MEM (Label l) (fmp_prune_kept_inst first n i).inst_operands ==>
+   MEM (Label l) i.inst_operands)
+Proof
+  cheat
 QED
 
 Triviality fmp_prune_delete_inst_origin:

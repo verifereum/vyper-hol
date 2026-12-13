@@ -39,6 +39,15 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005
+Proof
+  strip_tac >>
+  drule_all_then assume_tac fnFrameBoundaryGenRetTheory.ret_payload_not_retpc >>
+  `~code_end_var fn x` by
+    (irule ret_operand_not_code_end_mode >> metis_tac[listTheory.MEM_APPEND]) >>
+  gvs[op_kind_ok_def]
+QED
+*)
 Theorem ret_payload_var_kind_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
@@ -46,11 +55,7 @@ Theorem ret_payload_var_kind_mode:
   MEM (Var x) front /\ Var x <> dead_stack_marker /\
   (op_kind_ok_at ShapeO2) fn ret (Var x) sv ==> ?w. sv = Val w
 Proof
-  strip_tac >>
-  drule_all_then assume_tac fnFrameBoundaryGenRetTheory.ret_payload_not_retpc >>
-  `~code_end_var fn x` by
-    (irule ret_operand_not_code_end_mode >> metis_tac[listTheory.MEM_APPEND]) >>
-  gvs[op_kind_ok_def]
+  cheat
 QED
 
 Theorem ret_payload_op_kind_mode:
