@@ -778,11 +778,14 @@ Proof
   `call_evaluation_safe cx (int_calls_stmt s) /\
    call_evaluation_safe cx (int_calls_stmts ss)` by
     metis_tac[call_evaluation_safe_append_left, call_evaluation_safe_append_right] >>
+  drule body_inv_contract >>
+  disch_then (assume_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
   match_mp_tac (REWRITE_RULE [MAP] stmt_frag_prefix_cons_env) >>
   conj_tac
   >- (strip_tac >> metis_tac[body_inv_no_phi]) >>
   conj_tac
-  >- (drule_then irule body_stmt_full_ok_apply >> metis_tac[]) >>
+  >- (qpat_assum `cenv.ce_modules = [(NONE,tops)]` (pure_rewrite_tac o single) >>
+      drule_then irule body_stmt_full_ok_apply >> metis_tac[]) >>
   conj_tac
   >- (qpat_x_assum `body_stmt_prefix_ok _ _`
         (irule o REWRITE_RULE [body_stmt_prefix_ok_def]) >> metis_tac[]) >>
@@ -820,7 +823,10 @@ Proof
      rewrite_tac[frame_ret_ok_full_def] >> rpt strip_tac >>
      first_x_assum irule >> simp[] >> metis_tac[same_frame_trans]) >>
   conj_tac
-  >- (qpat_x_assum `!st t. _ ==> body_stmts_full_ok _ _` drule >>
+  >- (qpat_assum `body_inv tops ctx c cx`
+        (pure_rewrite_tac o single o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules
+          o MATCH_MP body_inv_contract) >>
+      qpat_x_assum `!st t. _ ==> body_stmts_full_ok _ _` drule >>
       disch_then (irule o MATCH_MP body_stmts_full_ok_apply) >> metis_tac[]) >>
   qpat_x_assum `!st t. _ ==> body_stmts_prefix_ok _ _` drule >>
   disch_then (irule o REWRITE_RULE [body_stmts_prefix_ok_def]) >> metis_tac[]
