@@ -483,8 +483,10 @@ Proof
   Cases_on `MEM x seen` >> Cases_on `bp_get_ptrs bp x = []` >> gvs[] >>
   Cases_on `dfg_get_def dfg x` >> gvs[] >>
   rename1 `dfg_get_def dfg x = SOME inst` >>
-  Cases_on `inst.inst_opcode` >> gvs[] >>
-  TRY (simp[listTheory.EXISTS_MEM] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode` >> gvs[]
+  >- (simp[listTheory.EXISTS_MEM] >> metis_tac[])
+  >- (simp[listTheory.EXISTS_MEM] >> metis_tac[])
+  >- (simp[listTheory.EXISTS_MEM] >> metis_tac[]) >>
   Cases_on `inst.inst_operands` >> gvs[] >>
   BasicProvers.FULL_CASE_TAC >> gvs[] >>
   BasicProvers.FULL_CASE_TAC >> gvs[]
@@ -1732,28 +1734,23 @@ Proof
        may_overlap_def, ml_undefined_def]
 QED
 
-(* The graph used by alias analysis need not be the graph used for
-   evaluation: a nonempty source disjoint from a literal write is literal. *)
-Triviality ce_lit_write_source_disjoint[local]:
-  !loc_dfg eval_dfg bp op sz s len src_val (n:bytes32).
-    ~may_overlap (ce_memloc_from_ops loc_dfg bp op sz)
-      <|ml_offset := SOME (w2n n); ml_size := SOME 32;
-        ml_alloca := NONE; ml_volatile := F|> /\
-    (ce_memloc_from_ops loc_dfg bp op sz).ml_size = SOME len /\
-    eval_operand (normalize_operand eval_dfg [] op) s = SOME src_val ==>
-    regions_disjoint (w2n src_val, len) (w2n n, 32)
+Triviality ce_lit_write_overlap_graph[local]:
+  wloc.ml_alloca = NONE /\ IS_SOME wloc.ml_offset /\
+  wloc.ml_size <> SOME 0 ==>
+  (may_overlap (ce_memloc_from_ops dfg bp op sz) wloc <=>
+   may_overlap (ce_memloc_from_ops dfg' bp op sz) wloc)
 Proof
-  rpt strip_tac >> Cases_on `len = 0` >- simp[regions_disjoint_def] >>
-  Cases_on `op`
-  >- (Cases_on `sz` >>
-      gvs[normalize_operand_def, eval_operand_def, ce_memloc_from_ops_def,
-          bp_segment_from_ops_def, may_overlap_def, regions_disjoint_def])
+  strip_tac >> Cases_on `op`
+  >- simp[ce_memloc_from_ops_def, bp_segment_from_ops_def]
   >- (rename1 `Var v` >>
-      `may_overlap (ce_memloc_from_ops loc_dfg bp (Var v) sz)
-        <|ml_offset := SOME (w2n n); ml_size := SOME 32;
-          ml_alloca := NONE; ml_volatile := F|>` by
-        (irule ce_memloc_var_overlaps >> simp[]) >> gvs[])
-  >> fs[ce_memloc_size_projection]
+      Cases_on `(ce_memloc_from_ops dfg bp (Var v) sz).ml_size = SOME 0`
+      >- fs[may_overlap_def, ce_memloc_size_projection] >>
+      fs[ce_memloc_size_projection] >>
+      `!g. may_overlap (ce_memloc_from_ops g bp (Var v) sz) wloc` by
+        (gen_tac >> irule ce_memloc_var_overlaps >>
+         simp[ce_memloc_size_projection]) >>
+      simp[])
+  >> simp[ce_memloc_label_overlaps]
 QED
 
 (* Lit-case MCOPY source disjointness in a single graph. *)
@@ -1779,7 +1776,18 @@ Proof
   rename1 `memloc_runtime_region ml s = SOME (addr_ml, sz_ml)` >>
   `ml.ml_size = SOME sz_ml` by
     (fs[memloc_runtime_region_def] >> BasicProvers.every_case_tac >> gvs[]) >>
-  metis_tac[ce_lit_write_source_disjoint]
+  Cases_on `sz_ml = 0` >- simp[regions_disjoint_def] >>
+  Cases_on `cf.cf_source`
+  >- (Cases_on `cf.cf_size` >>
+      gvs[normalize_operand_def, eval_operand_def, ce_memloc_from_ops_def,
+          bp_segment_from_ops_def, may_overlap_def, regions_disjoint_def])
+  >- (rename1 `cf.cf_source = Var v` >>
+      `may_overlap (ce_memloc_from_ops dfg bp (Var v) cf.cf_size)
+         <|ml_offset := SOME (w2n n); ml_size := SOME 32;
+           ml_alloca := NONE; ml_volatile := F|>` by
+        (irule ce_memloc_var_overlaps >> gvs[]) >>
+      gvs[])
+  >> fs[ce_memloc_size_projection]
 QED
 
 (* MSTORE Lit case: surviving entries after alias-based invalidation. *)
@@ -1826,15 +1834,18 @@ Proof
   >>
   (* MCOPY source disjointness *)
   rpt strip_tac >>
-  rename1 `memloc_runtime_region ml s = SOME (addr_ml, sz_ml)` >>
   `cf_keys_ok ctx.ce_dfg bp (unwrap_copy_facts v)` by
     (irule cf_keys_ok_opt_unwrap >> simp[]) >>
   `cf_key_size_ok ctx.ce_dfg bp ml cf` by
     (fs[cf_keys_ok_def, unwrap_copy_facts_def] >> res_tac) >>
-  `ml.ml_size = SOME sz_ml` by
-    (fs[memloc_runtime_region_def] >> BasicProvers.every_case_tac >> gvs[]) >>
-  fs[cf_key_size_ok_def, Abbr `wl_lit`] >>
-  metis_tac[ce_lit_write_source_disjoint]
+  `~may_overlap (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) wl_lit` by
+    (mp_tac (Q.INST [`dfg` |-> `ctx.ce_dfg`, `dfg'` |-> `dfg`,
+                     `wloc` |-> `wl_lit`, `op` |-> `cf.cf_source`,
+                     `sz` |-> `cf.cf_size`] ce_lit_write_overlap_graph) >>
+     simp[Abbr `wl_lit`]) >>
+  mp_tac (Q.SPECL [`bp`, `dfg`, `ml`, `cf`, `s`, `n`]
+            mcopy_src_not_overlap_disjoint_lit) >>
+  fs[cf_key_size_ok_def, ce_memloc_size_projection, Abbr `wl_lit`]
 QED
 
 Triviality ce_memloc_var_ml_size[local,simp]:
