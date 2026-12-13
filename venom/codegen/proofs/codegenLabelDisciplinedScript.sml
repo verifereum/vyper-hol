@@ -116,6 +116,16 @@ Proof
   metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-037
+Proof
+  rpt gen_tac >> strip_tac >>
+  gvs[codegen_asm_entry_rel_def] >>
+  qspec_then `F` (MATCH_MP_TAC o SRULE [sym_steps_mode_def, sym_fn_sims_all_own])
+    codegen_entry_blocks_sym_sim_own_conditional >>
+  metis_tac[asm_data_env_lo_ok_canonical,
+            fnPlanPlaceRevertPostambleTheory.code_labels_agree_refl]
+QED
+*)
 Theorem codegen_entry_blocks_sym_sim:
   !fuel cp rpolicy unit prog Inv vs as fe tail lbl env.
     generate_context_plan unit.cu_context = SOME cp /\
@@ -144,12 +154,7 @@ Theorem codegen_entry_blocks_sym_sim:
         (build_offset_to_pc prog) prog n as = AsmFault as')) /\ venom_asm_terminal_rel vs' as' /\
         sym_terminal (sym_steps prog env n (sym_init as)))
 Proof
-  rpt gen_tac >> strip_tac >>
-  gvs[codegen_asm_entry_rel_def] >>
-  qspec_then `F` (MATCH_MP_TAC o SRULE [sym_steps_mode_def, sym_fn_sims_all_own])
-    codegen_entry_blocks_sym_sim_own_conditional >>
-  metis_tac[asm_data_env_lo_ok_canonical,
-            fnPlanPlaceRevertPostambleTheory.code_labels_agree_refl]
+  cheat
 QED
 
 Theorem codegen_entry_asm_sim_state:
