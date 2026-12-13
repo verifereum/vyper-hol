@@ -224,6 +224,15 @@ Definition compile_abi_encode_dyn_static_loop_def:
     od
 End
 
+(* Finished blocks are stored in reverse order. *)
+Definition reserve_abi_exit_def:
+  reserve_abi_exit body exit [] = [] /\
+  reserve_abi_exit body exit (bb::bbs) =
+    if bb.bb_label = body then
+      <| bb_label := exit; bb_instructions := [] |> :: bb :: bbs
+    else bb :: reserve_abi_exit body exit bbs
+End
+
 (* ===== Recursive ABI Encode Dispatcher ===== *)
 (* Mutual recursion: child/to_buf/complex_elems/dyn_loop.
    Mirrors Python: abi/abi_encoder.py *)
@@ -257,10 +266,10 @@ Definition compile_abi_encode_child_def:
         (* Pinned Vyper pre-zeros the final payload word, then copies only the
            length word and live data.  The copy overwrites the meaningful
            prefix while leaving the trailing ABI padding zeroed. *)
-        ceil_arg <- emit_op ADD [Lit 31w; len_op];
+        ceil_arg <- emit_op ADD [len_op; Lit 31w];
         last_word_offset <- emit_op AND
-          [Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w;
-           ceil_arg];
+          [ceil_arg;
+           Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w];
         last_word_ptr <- emit_op ADD [dst; last_word_offset];
         emit_void MSTORE [last_word_ptr; Lit 0w];
         copy_len <- emit_op ADD [Lit 32w; len_op];
@@ -374,6 +383,9 @@ Definition compile_abi_encode_child_def:
              emit_void MSTORE [i_ptr; new_i];
              emit_inst JMP [Label hdr_lbl] [];
              new_block exit_lbl;
+             st <- comp_get;
+             comp_set (st with cs_blocks :=
+               reserve_abi_exit body_lbl exit_lbl st.cs_blocks);
              emit_op MLOAD [src];
              final_dyn <- emit_op MLOAD [dyn_ptr];
              emit_op ADD [Lit 32w; final_dyn]

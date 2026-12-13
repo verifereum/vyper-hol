@@ -46,6 +46,19 @@ End
 
 (* ===== Context Extraction ===== *)
 
+(* A reserved ABI exit has an empty slot followed by its completed block. *)
+Definition finish_reserved_blocks_def:
+  finish_reserved_blocks placed [] = [] /\
+  finish_reserved_blocks placed (bb::bbs) =
+    if MEM bb.bb_label placed then finish_reserved_blocks placed bbs
+    else if NULL bb.bb_instructions then
+      (case FIND (\b. b.bb_label = bb.bb_label) bbs of
+         NONE => bb :: finish_reserved_blocks placed bbs
+       | SOME filled =>
+           filled :: finish_reserved_blocks (bb.bb_label::placed) bbs)
+    else bb :: finish_reserved_blocks placed bbs
+End
+
 (* Extract a venom_context from the final compile state.
    Collects all finalized blocks plus the current (open) block
    into a single function. The entry function is the one whose
@@ -57,7 +70,7 @@ Definition extract_context_def:
     let current_bb = <| bb_label := st.cs_current_bb;
                         bb_instructions := st.cs_current_insts |> in
     let finalized = REVERSE st.cs_blocks in
-    let all_blocks = finalized ++ [current_bb] in
+    let all_blocks = finish_reserved_blocks [] (finalized ++ [current_bb]) in
     (mk_venom_context
        [mk_raw_function entry_label all_blocks]
        (SOME entry_label),
@@ -141,7 +154,7 @@ Definition extract_context_with_internals_def:
   extract_context_with_internals entry_label internal_fns (st : compile_state) =
     let current_bb = <| bb_label := st.cs_current_bb;
                         bb_instructions := st.cs_current_insts |> in
-    let all_blocks = REVERSE st.cs_blocks ++ [current_bb] in
+    let all_blocks = finish_reserved_blocks [] (REVERSE st.cs_blocks ++ [current_bb]) in
     case package_internal_blocks (internal_fn_descriptors internal_fns) all_blocks of
       NONE => NONE
     | SOME (entry_blocks, functions) =>
