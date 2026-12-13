@@ -1706,8 +1706,8 @@ QED
 
 Theorem inline_pruned_nonalloca_roots[local]:
   fn_ptr_ok P fn ==>
-  ptr_roots P (reachable_fn fn) DIFF alloca_roots (reachable_fn fn)
-    SUBSET ptr_roots P fn DIFF alloca_roots fn
+  ((ptr_roots P (reachable_fn fn) DIFF alloca_roots (reachable_fn fn)) INTER
+   fn_obs fn) SUBSET ptr_roots P fn DIFF alloca_roots fn
 Proof
   strip_tac >> simp[SUBSET_DEF] >> gen_tac >> strip_tac >>
   `x IN ptr_roots P fn` by metis_tac[inline_pruned_root_subsets, SUBSET_DEF] >>
@@ -1866,7 +1866,8 @@ Theorem inline_pruned_pointer_output[local]:
   (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands ==>
        (v IN fn_pv P (reachable_fn fn) <=> v IN fn_pv P fn)) /\
   MEM inst (fn_insts (reachable_fn fn)) /\
-  MEM v inst.inst_outputs /\ v IN fn_pv P (reachable_fn fn) ==>
+  MEM v inst.inst_outputs /\ v IN fn_pv P (reachable_fn fn) /\
+  v IN fn_obs (reachable_fn fn) ==>
   inst.inst_opcode = ALLOCA \/
   ((inst.inst_opcode = DALLOCA \/
     (inst.inst_opcode = PARAM /\

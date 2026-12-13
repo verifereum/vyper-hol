@@ -394,7 +394,8 @@ QED
 Theorem mssa_nonalloca_roots_origin:
   fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
-  v IN ptr_roots P fn' DIFF alloca_roots fn' ==>
+  v IN ptr_roots P fn' DIFF alloca_roots fn' /\
+  orig v IN fn_obs fn ==>
   orig v IN ptr_roots P fn DIFF alloca_roots fn
 Proof
   strip_tac >>
