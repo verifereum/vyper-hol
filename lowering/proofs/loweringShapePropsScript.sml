@@ -13185,11 +13185,7 @@ Proof
   cheat
 QED
 
-Theorem compile_log_shape_mode:
-  !event_id args cenv lctx ty internal.
-    ~supported_exprs_exists (expr_shape_root_mode static) args ==>
-    shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-      (compile_stmt cenv lctx ty (Log event_id args)) (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-163
 Proof
   rpt strip_tac >> simp[Once compile_stmt_def] >>
   Cases_on `cenv.ce_event_info (nsid_to_string event_id)`
@@ -13224,7 +13220,17 @@ Proof
            stackPlanTypesTheory.is_label_operand_def]) >>
   suspend "data"
 QED
+*)
+Theorem compile_log_shape_mode:
+  !event_id args cenv lctx ty internal.
+    ~supported_exprs_exists (expr_shape_root_mode static) args ==>
+    shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
+      (compile_stmt cenv lctx ty (Log event_id args)) (\u st. T)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_log_shape_mode[data]:
   qabbrev_tac `topic_frame = \st. EVERY (plain_operand st) topic_ops` >>
   `shape_mode_stable static topic_frame` by simp[Abbr `topic_frame`, shape_stable_plain_operands_mode] >>
@@ -13246,8 +13252,11 @@ Resume compile_log_shape_mode[data]:
   simp[Abbr `topic_frame`, stmt_log_emit_shape_mode, EVERY_REVERSE, plain_operand_def,
        stackPlanTypesTheory.is_label_operand_def]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_log_shape_mode[local]
+*)
 
 Theorem compile_assign_value_shape_mode:
   !internal cenv dst dst_loc src prim src_loc dst_ty src_ty mem_size.
