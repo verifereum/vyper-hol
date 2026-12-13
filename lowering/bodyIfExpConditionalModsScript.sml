@@ -73,7 +73,8 @@ Theorem ifexp_arm_conditional_from_step:
         !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
           eval_operand op z' = SOME w ==>
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-      ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf) /\
+      ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+      ctor_immutable_kept lo [] cenv cx z tn z' tf) /\
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
   expr_type e = t /\
   compile_expr cenv ty e sa = (vv,sm) /\
@@ -131,7 +132,8 @@ Theorem ifexp_arm_conditional_from_step:
         !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
           eval_operand op z = SOME w ==>
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z.vs_alloca_next) /\
-      ghost_kept_at lo cenv es1 sa G1 tn1 u G tn)
+      ghost_kept_at lo cenv es1 sa G1 tn1 u G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tn1 z tn)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -245,6 +247,12 @@ Resume ifexp_arm_conditional_from_step[post]:
      drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
   `~zf.vs_halted` by
     (drule gas_origin_ptr_path_exec >> simp[exit_result_def] >> strip_tac) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tn1 zf tf` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tn1 z tn`
+       (fn prefix =>
+         qpat_assum `ctor_immutable_kept lo [] cenv cx z tn zf tf`
+           (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL] o
+            MATCH_MP ctor_immutable_kept_append o CONJ prefix))) >>
   simp[] >>
   conj_tac
   >- (strip_tac >> irule ifexp_vv_at_conditional >>

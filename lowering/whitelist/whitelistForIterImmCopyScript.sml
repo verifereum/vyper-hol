@@ -316,21 +316,6 @@ Proof
   simp[vyperArrayTheory.valid_index_def] >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> gvs[] >>
-  `well_formed_type_value etv` by
-    (Cases_on `bd` >> gvs[vyperTypingTheory.well_formed_type_value_def]) >>
-  drule_all immutable_array_elements_index >> strip_tac >>
-  `value_has_type etv (EL i (array_elements (ArrayTV etv bd) av))` by
-    (drule vyperAssignPreservesTypeTheory.array_index_has_type >> simp[]) >>
-  reverse conj_tac >- (simp[] >> metis_tac[immutable_array_element_size_positive]) >>
-  drule_at (Pos (el 6)) exprSimSubscriptArrayFramedTheory.immutable_holds_array_element >>
-  simp[vyperStateTheory.read_result_def] >>
-  disch_then irule >> simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
-  metis_tac[]
-QED
-*)
 Theorem immutable_iter_element_ready:
   immutable_holds cenv cx (ArrayT et bd) r w es s /\
   read_result cx r es = (INL (ArrayV av),es) /\
@@ -352,7 +337,17 @@ Theorem immutable_iter_element_ready:
               i * type_memory_size etv)) es s /\
   value_has_type etv (EL i vs) /\ 0 < type_memory_size etv
 Proof
-  cheat
+  strip_tac >> gvs[] >>
+  `well_formed_type_value etv` by
+    (Cases_on `bd` >> gvs[vyperTypingTheory.well_formed_type_value_def]) >>
+  drule_all immutable_array_elements_index >> strip_tac >>
+  `value_has_type etv (EL i (array_elements (ArrayTV etv bd) av))` by
+    (drule vyperAssignPreservesTypeTheory.array_index_has_type >> simp[]) >>
+  reverse conj_tac >- (simp[] >> metis_tac[immutable_array_element_size_positive]) >>
+  drule_at (Pos (el 6)) exprSimSubscriptArrayFramedTheory.immutable_holds_array_element >>
+  simp[vyperStateTheory.read_result_def] >>
+  disch_then irule >> simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
+  metis_tac[]
 QED
 
 Theorem immutable_iter_copy_declare_rel:

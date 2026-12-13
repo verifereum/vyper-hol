@@ -15,7 +15,50 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] bodyAnnAssignRhsTypingMods[qualified] bodyMemBopRestWordPath[qualified] bodyFullPostsMods[qualified] bodyFullWordNotSource exprBodyPreProps gasOutcomeFullBindMods gasExemptCertMods
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem abs_continuation_full:
+  expr_type e = BaseT (IntT 256) /\
+  expr_body_pre_mods mods cenv cx env e es /\
+  compile_builtin_abs x s1 = (op,sb) /\
+  (!z. x = Var z ==> not_fresh_at s1 z) /\
+  cs_extends sa s1 /\ sa.cs_next_var <= s1.cs_next_var /\
+  fn_has_code s1 sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\
+  (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
+  (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
+  (!tail. bind (eval_expr cx e) (read_result cx)
+     (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
+     (res,mid with gas_obs := tail)) /\
+  storage_trace_domain cx st0 mid.storage_trace /\
+  (!H. valid_horizon cx st0 H mid.storage_trace ==>
+    ?v. res = INL v /\ expr_post H ctx func cenv cx e es sa s1 s0 mid v x t /\
+      expr_store_bound cx (expr_type e) v x t /\
+      t.vs_current_bb = s1.cs_current_bb /\
+      t.vs_inst_idx = LENGTH s1.cs_current_insts /\ alloca_history func t /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
+      ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1 /\
+      ~t.vs_halted) ==>
+  ?v. res = INL v /\
+    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+      (\es. (unop_result cx (BaseT (IntT 256)) Abs [expr_type e] v es,es))
+      (mid,t,G1,tn1)
+      (\H res ee G tn t.
+        ?v. res = INL v /\
+          expr_post H ctx func cenv cx (Builtin (BaseT (IntT 256)) Abs [e])
+            es sa sb s0 ee v op t /\
+          expr_store_bound cx (BaseT (IntT 256)) v op t /\
+          t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          s0.vs_alloca_next <= t.vs_alloca_next /\
+          ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+          ptr_val_ok cx (BaseT (IntT 256)) v op G tn t /\
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn)
+      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
   strip_tac >>
   `is_word_type (expr_type e)` by simp[is_word_type_def] >>
@@ -148,63 +191,20 @@ Proof
     (qpat_assum `u = t with vs_vars := _`
        (fn th => once_rewrite_tac[th]) >>
      fs[ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
+    (qpat_assum `z.vs_memory = t.vs_memory` (fn mem =>
+       qpat_assum `tn'.t_mem = tn1.t_mem` (fn taint =>
+         PURE_REWRITE_TAC [bodyPtrDefsTheory.ctor_immutable_kept_def, mem, taint])) >>
+     first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [bodyPtrDefsTheory.ctor_immutable_kept_def])) >>
   qpat_assum `z = _` (fn th =>
     qpat_assum `t.vs_inst_idx = _`
       (fn idx => SUBST_ALL_TAC (REWRITE_RULE [idx] th))) >>
-  simp[is_word_type_def, exprSimMemDefsTheory.expr_store_bound_word,
-    bodyPtrDefsTheory.ptr_val_ok_def] >>
+  simp[NoAsms, is_word_type_def, exprSimMemDefsTheory.expr_store_bound_word,
+    bodyPtrDefsTheory.ptr_val_ok_def] >> asm_rewrite_tac[] >>
   `!n. not_fresh_at sa n ==> not_fresh_at s1 n` by
     metis_tac[not_fresh_at_mono] >>
   qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ G1 tn1` mp_tac >>
   simp[bodyPtrDefsTheory.ghost_kept_at_def] >> metis_tac[]
-QED
-*)
-Theorem abs_continuation_full:
-  expr_type e = BaseT (IntT 256) /\
-  expr_body_pre_mods mods cenv cx env e es /\
-  compile_builtin_abs x s1 = (op,sb) /\
-  (!z. x = Var z ==> not_fresh_at s1 z) /\
-  cs_extends sa s1 /\ sa.cs_next_var <= s1.cs_next_var /\
-  fn_has_code s1 sb func /\ fn_inst_ids_distinct func /\
-  local_ptrs_reserved cenv sa /\
-  (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
-  (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
-  (!tail. bind (eval_expr cx e) (read_result cx)
-     (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
-     (res,mid with gas_obs := tail)) /\
-  storage_trace_domain cx st0 mid.storage_trace /\
-  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-    ?v. res = INL v /\ expr_post H ctx func cenv cx e es sa s1 s0 mid v x t /\
-      expr_store_bound cx (expr_type e) v x t /\
-      t.vs_current_bb = s1.cs_current_bb /\
-      t.vs_inst_idx = LENGTH s1.cs_current_insts /\ alloca_history func t /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-      s0.vs_alloca_next <= t.vs_alloca_next /\
-      ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
-      ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
-      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1 /\
-      ~t.vs_halted) ==>
-  ?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
-      (\es. (unop_result cx (BaseT (IntT 256)) Abs [expr_type e] v es,es))
-      (mid,t,G1,tn1)
-      (\H res ee G tn t.
-        ?v. res = INL v /\
-          expr_post H ctx func cenv cx (Builtin (BaseT (IntT 256)) Abs [e])
-            es sa sb s0 ee v op t /\
-          expr_store_bound cx (BaseT (IntT 256)) v op t /\
-          t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-          alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-          s0.vs_alloca_next <= t.vs_alloca_next /\
-          ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-          ptr_val_ok cx (BaseT (IntT 256)) v op G tn t /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-          ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn)
-      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
-Proof
-  cheat
 QED
 
 Theorem word_abs_sim_full:
@@ -308,7 +308,6 @@ Resume word_abs_sim_full[forced]:
   suspend "bind"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume word_abs_sim_full[bind]:
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   simp[eval_expr_unop_action, vyperASTTheory.expr_type_def,
@@ -333,6 +332,14 @@ Resume word_abs_sim_full[bind]:
       rpt strip_tac >> Cases_on `res` >> gvs[exprSimDefsTheory.expr_exit_def]) >>
   rpt gen_tac >> BETA_TAC >> strip_tac >> disj1_tac >>
   qunabbrev_tac `childR` >>
+  `expr_accesses cenv.ce_modules (Builtin (BaseT (IntT 256)) Abs [e]) =
+   expr_accesses cenv.ce_modules e` by
+    simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def,
+         vyperSubscriptOverlapTheory.risky_builtin_def,
+         vyperTypeCallGraphTheory.int_calls_expr_def] >>
+  pop_assum (rewrite_tac o single) >>
   qpat_assum `expr_type e = BaseT (IntT 256)`
     (fn ty_eq => irule (SIMP_RULE (srw_ss())
        [ty_eq, vyperASTTheory.expr_type_def, is_word_type_def]
@@ -343,10 +350,6 @@ Resume word_abs_sim_full[bind]:
   >- (qexistsl_tac [`s1`, `x`] >>
       gvs[loweringPostsTheory.post_value_type_word] >> metis_tac[]) >>
   qexistsl_tac [`env`, `mods`] >> asm_rewrite_tac[]
-QED
-*)
-Resume word_abs_sim_full[bind]:
-  cheat
 QED
 
 Finalise word_abs_sim_full

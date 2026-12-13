@@ -200,6 +200,7 @@ Theorem ecadd_staging_full_from_transfers:
         (t2,G2,tn2) [] (OK u,Gu,tnu) /\
       ghost_kept_at lo cenv es2 s2 G2 tn2 t2 Gu tnu /\
       wb_frame cenv es2 es2 s2 t2 u /\
+      ctor_immutable_kept lo [] cenv cx t2 tn2 u tnu /\
       ghost_inv_at (DF H) lo d cenv cx es2 Gu tnu u /\
       stmt_state_rel H ctx func cenv cx es2 u /\
       local_ptrs_rel func cenv es2.scopes u /\
@@ -1012,6 +1013,15 @@ Resume ecadd_staging_full_from_transfers[after_output_ghost]:
      qpat_assum `!i. i IN tna.t_mem <=> _`
        (qspec_then `i` (fn eq => pure_rewrite_tac[eq])) >>
      rpt strip_tac >> decide_tac) >>
+  `ctor_immutable_kept lo [] cenv cx t2 tn2 u tnu` by
+    (simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+     rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `u.vs_memory = tp.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
+         qpat_assum `ta.vs_memory = t2.vs_memory` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+         qpat_assum `!off len. regions_disjoint (w2n wi) 128 off len ==> _` irule >>
+         simp[NoAsms, loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+     rpt strip_tac >> qpat_assum `!i. i < t2.vs_alloca_next /\ i IN tnu.t_mem ==> _` irule >>
+     simp[] >> decide_tac) >>
   suspend "before_ghost_kept"
 QED
 

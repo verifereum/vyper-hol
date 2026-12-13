@@ -187,7 +187,7 @@ Proof
   qexistsl [`env`,`rty`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  irule ifexp_selected_arm_step_full >>
+  irule ifexp_selected_arm_step_full_kept >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qexistsl [`e`,`env`,`rty`,`sm`,`ty`,`av`] >>
   simp[] >>

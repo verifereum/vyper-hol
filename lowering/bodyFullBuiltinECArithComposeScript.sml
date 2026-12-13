@@ -369,10 +369,10 @@ Resume ec_arith_vv_from_tail_full[tail_bind]:
   rpt strip_tac >> irule exprSimHashTheory.expr_exit_INR_cast >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume ec_arith_vv_from_tail_full[apply_tail]:
   qpat_x_assum `a = ArrayT _ _` SUBST_ALL_TAC >>
-  asm "tail" irule >> asm_x "tail" kall_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  asm "tail" (irule_at Any) >> asm_x "tail" kall_tac >>
   qpat_assum `compile_expr cenv ty (Builtin _ _ _) sa = _` (irule_at Any) >>
   qpat_assum `compile_expr _ _ _ shadow_sa = _` (irule_at Any) >>
   qpat_assum `lower_value _ _ _ e1 sa = _` (irule_at Any) >>
@@ -380,21 +380,52 @@ Resume ec_arith_vv_from_tail_full[apply_tail]:
   qpat_assum `lower_value _ _ _ (gas_shadow_expr e1) shadow_sa = _` (irule_at Any) >>
   qpat_assum `lower_value _ _ _ (gas_shadow_expr e2) shadow_s1 = _` (irule_at Any) >>
   simp[] >>
-  qexistsl_tac [`tops`, `tn1`, `t`, `shadow_func`,
-                `marks2`, `marks`, `mid`, `env`, `G1`] >>
-  simp[] >>
-  rpt strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
-    (drule_then strip_assume_tac) >> simp[]
-QED
-*)
-Resume ec_arith_vv_from_tail_full[apply_tail]:
-  cheat
+  qexistsl_tac [`tops`, `tn1`, `tn0`, `t`, `shadow_func`, `s0`,
+                `marks2`, `marks`, `mid`, `es`, `env`, `d`, `G1`, `G0`] >>
+  simp[] >> rpt conj_tac
+  >~ [`!H. valid_horizon _ _ H fin.storage_trace ==> _`]
+  >- (rpt strip_tac >>
+      qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
+        (drule_then strip_assume_tac) >> simp[]) >>
+  rpt gen_tac >> strip_tac >> qexists_tac `tv` >> asm_rewrite_tac[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!v. tv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
+        (qspec_then `v` mp_tac) >> simp[]) >>
+  `valid_horizon cx st0 (storage_trace_horizon fin.storage_trace) fin.storage_trace` by
+    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon cx st0 H fin.storage_trace ==> expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  simp[exprLoweringTheory.as_stack_val_def, contextTheory.vv_location_def] >>
+  irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+  qexists_tac `expr_accesses cenv.ce_modules e1 ++ expr_accesses cenv.ce_modules e2` >>
+  reverse conj_tac
+  >- (qpat_assum `ctor_immutable_kept lo [] cenv cx u tn2 _ _` (fn suffix =>
+        qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e1) cenv cx s0 tn0 t tn1` (fn head =>
+          qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e2) cenv cx t tn1 u tn2` (fn mid =>
+            ACCEPT_TAC (REWRITE_RULE [APPEND_NIL] (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append
+              (CONJ (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append (CONJ head mid)) suffix))))))) >>
+  simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       MEM_nub, MEM_FLAT, MEM_MAP, MAP_APPEND, FLAT_APPEND] >>
+  metis_tac[]
 QED
 
 Finalise ec_arith_vv_from_tail_full
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem ec_arith_builtin_vv_sim_full:
+  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
+    (bt = ECAdd \/ bt = ECMul) /\
+    (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
+    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Builtin a bt args) es
 Proof
   match_mp_tac ec_arith_vv_from_tail_full >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -486,22 +517,21 @@ Proof
     qpat_assum `!H. valid_horizon _ _ H _ ==>
       expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `H` mp_tac) >> simp[] >> strip_tac >> simp[])) >>
-  disch_then ACCEPT_TAC
-QED
-*)
-Theorem ec_arith_builtin_vv_sim_full:
-  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
-    (bt = ECAdd \/ bt = ECMul) /\
-    (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Builtin a bt args) es
-Proof
-  cheat
+  strip_tac >>
+  `valid_horizon cx st0 (storage_trace_horizon es2.storage_trace) es2.storage_trace` by
+    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon cx st0 H es2.storage_trace ==>
+       gas_origin_ptr_path _ (t2,G2,tn2) [] (OK u,Gu,tnu) /\ _`
+    (drule_then strip_assume_tac) >>
+  irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  conj_tac
+  >- (rpt gen_tac >> BETA_TAC >> strip_tac >> qexists_tac `tv` >> asm_rewrite_tac[] >>
+      qpat_assum `ctor_immutable_kept lo [] cenv cx t2 tn2 u tnu` (fn prefix =>
+        qpat_assum `ctor_immutable_kept lo [] cenv cx u tnu _ _` (fn suffix =>
+          ACCEPT_TAC (REWRITE_RULE [APPEND_NIL] (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append
+            (CONJ prefix suffix)))))) >>
+  simp[]
 QED
 
 Theorem ec_arith_builtin_sim_full:

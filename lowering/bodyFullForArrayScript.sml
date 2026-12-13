@@ -395,7 +395,73 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >> simp[CONJ_COMM]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem for_array_expr_prefix_full_root:
+  body_iterator_full_ok_mods mods exps cx (Array e) /\
+  body_const_cells_agree mods cx env es /\
+  (contract_inv mods exps ctx c cx /\
+     module_body_inv mods c.ce_module tops c cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_body_pre_mods mods c cx env e es /\
+  compile_expr c (expr_type e) e sa = (vv,sb) /\
+  compile_expr (gas_shadow_env T c) (expr_type e) (gas_shadow_expr e) shadow_sa = (vv,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
+  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
+  gas_shadow_function func shadow_func /\
+  MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved c sa /\
+  (!H. dead_lo_ok H (DF H) lo c cx) /\
+  (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
+  return_buf_frame d c sa s /\ alloca_history func s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func c cx es s /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d c cx es G tn s) /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  gas_outcome_full_mods
+    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    c.ce_modules cx st0 (eval_expr cx e) (es,s,G,tn)
+    (\H res ee G1 tn1 t. ?tv. res = INL tv /\
+      vv_post H ctx func c cx e es sa sb s ee tv vv t /\
+      vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv t /\
+      t.vs_current_bb = sb.cs_current_bb /\
+      t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
+      (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
+        ~is_bytestring_type (post_value_type c e) ==>
+        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
+        (!t' p. vv = LocatedValue t' p ==>
+          p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
+      (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+        ?v. read_result cx tv ee = (INL v,ee) /\
+          !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
+            eval_operand (vv_operand vv) t = SOME w ==>
+            w2n w + type_memory_size rt <= lo /\
+            (!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
+              val_in_memory rt v (w2n w) mem) /\
+            ((?x. tv = Value x) ==>
+             ?src id off root_ty root_rt.
+               MEM (StateRef (src,id))
+                 (nonconstant_reads c.ce_modules (expr_accesses c.ce_modules e)) /\
+               FLOOKUP c.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+               c.ce_module_var_type (src,id) = SOME root_ty /\
+               evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+               off <= w2n w /\
+               w2n w + type_memory_size rt <= off + type_memory_size root_rt)) /\
+      (!t' op. vv = StackValue t' op /\ ~is_word_type (post_value_type c e) ==>
+        ptr_buf_ok c e op G1 t) /\
+      (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
+        ptr_buf_ok c e p.ptr_operand G1 t) /\
+      ghost_kept_at lo c es sa G tn s G1 tn1 /\
+      ctor_immutable_kept lo (expr_accesses c.ce_modules e) c cx s tn t tn1)
+    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+      (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))
 Proof
   strip_tac >>
   `body_expr_full_ok_mods mods exps cx e` by
@@ -421,7 +487,7 @@ Proof
   conj_tac >- metis_tac[] >>
   qexistsl_tac [`shadow_sa`, `shadow_sb`] >> simp[]
 QED
-*)
+
 Theorem for_array_expr_prefix_full:
   body_iterator_full_ok_mods mods exps cx (Array e) /\
   body_const_cells_agree mods cx env es /\
@@ -481,7 +547,20 @@ Theorem for_array_expr_prefix_full:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))
 Proof
-  cheat
+  strip_tac >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  drule_all for_array_expr_prefix_full_root >>
+  disch_then (qspec_then `PG` (irule_at Any)) >>
+  BETA_TAC >> reverse conj_tac >- simp[] >>
+  rpt gen_tac >> strip_tac >>
+  qexists `tv` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  qpat_assum `c.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?v. _`
+    (drule_all_then (qx_choose_then `v` strip_assume_tac)) >>
+  qexists `v` >> conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!rt w. _ ==> w2n w + type_memory_size rt <= lo /\ _`
+    (drule_all_then strip_assume_tac) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* A non-slot iterator materializes exactly the elements of its source read. *)
@@ -1027,7 +1106,8 @@ Theorem for_nonslot_array_length_frame_transport:
     (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
       vv_own c cx (post_value_type c e) sa0 saL ee tv vv s /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+      (!ty p. vv = LocatedValue ty p ==>
+        p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       ?v. read_result cx tv ee = (INL v,ee) /\
         !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -1061,7 +1141,8 @@ Theorem for_nonslot_array_length_frame_transport:
     (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
       vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+      (!ty p. vv = LocatedValue ty p ==>
+        p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       ?v. read_result cx tv ee = (INL v,ee) /\
         !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -1165,7 +1246,8 @@ Resume for_nonslot_array_length_frame_transport[post]:
   `!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
       vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
+      (!ty p. vv = LocatedValue ty p ==>
+        p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))` by
     (rpt strip_tac >~ [`vv_own _ _ _ _ _ _ _ _ _`] >-
        (irule vv_own_vars_frame >> qexistsl_tac [`s`,`saL`] >> simp[] >> metis_tac[]) >>
      metis_tac[]) >>
@@ -2017,54 +2099,6 @@ Proof
   rename1 `StoragePlace _ _ tyv` >> Cases_on `tyv` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> rewrite_tac[Once evaluate_def] >>
-  qpat_assum `expr_type e = _` (ONCE_REWRITE_TAC o single o SYM) >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> BETA_TAC >>
-  conj_tac >- (gen_tac >> irule storage_trace_frame_bind_all >>
-    simp[storage_trace_frame_array_iterator_results, storage_trace_frame_return]) >>
-  conj_tac >- (rpt gen_tac >> strip_tac >>
-    irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >>
-    goal_assum (drule_at (Pat `gas_marked_exec _ _ _ _ _ _ _ _`)) >>
-    qpat_assum `expr_type e = _` (SUBST1_TAC o SYM) >> BETA_TAC >> first_assum ACCEPT_TAC) >>
-  conj_tac >- (rpt gen_tac >> strip_tac >>
-    irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> simp[]) >>
-  conj_tac >- simp[cj 5 evaluate_storage_trace_frame] >>
-  qexists_tac `\H res ee G1 tn1 t. ee.gas_obs = [] /\ ~t.vs_halted /\
-    ?tv. res = INL tv /\
-      vv_post H ctx func c cx e es sa sb s ee tv vv t /\
-      vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv t /\
-      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-      s.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
-      ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
-      (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
-        ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
-        (!t' p. vv = LocatedValue t' p ==> p.ptr_location = LocMemory)) /\
-      (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-        ?v. read_result cx tv ee = (INL v,ee) /\
-          !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
-            eval_operand (vv_operand vv) t = SOME w ==>
-            w2n w + type_memory_size rt <= lo /\
-            (!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
-              val_in_memory rt v (w2n w) mem)) /\
-      (!t' op. vv = StackValue t' op /\ ~is_word_type (post_value_type c e) ==>
-        ptr_buf_ok c e op G1 t) /\
-      (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
-        ptr_buf_ok c e p.ptr_operand G1 t) /\
-      ghost_kept_at lo c es sa G tn s G1 tn1` >> BETA_TAC >>
-  reverse conj_tac
-  >- (drule_all for_array_expr_prefix_full >>
-      disch_then (qspec_then `PG` assume_tac) >>
-      irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      goal_assum (drule_at Any) >>
-      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[] >>
-      strip_tac >> metis_tac[expr_exit_INR_type, halt_exit_INR_type]) >>
-  suspend "normal"
-QED
-*)
 Theorem for_nonslot_array_prefix_full:
   body_iterator_full_ok_mods mods exps cx (Array e) /\
   body_const_cells_agree mods cx env es /\
@@ -2155,10 +2189,56 @@ Theorem for_nonslot_array_prefix_full:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))
 Proof
-  cheat
+  strip_tac >> rewrite_tac[Once evaluate_def] >>
+  qpat_assum `expr_type e = _` (ONCE_REWRITE_TAC o single o SYM) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> BETA_TAC >>
+  conj_tac >- (gen_tac >> irule storage_trace_frame_bind_all >>
+    simp[storage_trace_frame_array_iterator_results, storage_trace_frame_return]) >>
+  conj_tac >- (rpt gen_tac >> strip_tac >>
+    irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >>
+    goal_assum (drule_at (Pat `gas_marked_exec _ _ _ _ _ _ _ _`)) >>
+    qpat_assum `expr_type e = _` (SUBST1_TAC o SYM) >> BETA_TAC >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (rpt gen_tac >> strip_tac >>
+    irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> simp[]) >>
+  conj_tac >- simp[cj 5 evaluate_storage_trace_frame] >>
+  qexists_tac `\H res ee G1 tn1 t. ee.gas_obs = [] /\ ~t.vs_halted /\
+    ?tv. res = INL tv /\
+      vv_post H ctx func c cx e es sa sb s ee tv vv t /\
+      vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv t /\
+      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
+      (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
+        ~is_bytestring_type (post_value_type c e) ==>
+        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
+        (!t' p. vv = LocatedValue t' p ==>
+          p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
+      (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+        ?v. read_result cx tv ee = (INL v,ee) /\
+          !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
+            eval_operand (vv_operand vv) t = SOME w ==>
+            w2n w + type_memory_size rt <= lo /\
+            (!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
+              val_in_memory rt v (w2n w) mem)) /\
+      (!t' op. vv = StackValue t' op /\ ~is_word_type (post_value_type c e) ==>
+        ptr_buf_ok c e op G1 t) /\
+      (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
+        ptr_buf_ok c e p.ptr_operand G1 t) /\
+      ghost_kept_at lo c es sa G tn s G1 tn1` >> BETA_TAC >>
+  reverse conj_tac
+  >- (drule_all for_array_expr_prefix_full >>
+      disch_then (qspec_then `PG` assume_tac) >>
+      irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      goal_assum (drule_at Any) >>
+      simp[] >> conj_tac
+      >- (rpt strip_tac >> qexists_tac `tv` >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt gen_tac >> Cases_on `res` >> simp[] >>
+      strip_tac >> metis_tac[expr_exit_INR_type, halt_exit_INR_type]) >>
+  suspend "normal"
 QED
 
-(*
 Resume for_nonslot_array_prefix_full[normal]:
   markerLib.RESUME_TAC >>
   map_every qx_gen_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`u`] >>
@@ -2219,11 +2299,29 @@ Resume for_nonslot_array_prefix_full[normal]:
     (loc = LocMemory \/ loc = LocCode) /\
     (loc = LocMemory ==> rv = Value (ArrayV av) \/ ?id path. rv = PlaceR (MemoryPlace id path))`
     (map_every assume_tac o CONJUNCTS)
-  >- (qpat_assum `vv_post H0 ctx func c cx e es sa sb s mid rv vv u`
+  >- (Cases_on `c.ce_is_ctor /\ vv_location vv = SOME LocCode`
+      >- (conj_tac
+          >- (qpat_assum `(?src id. rv = PlaceR (ImmutablePlace src id [])) \/ _`
+                (DISJ_CASES_THEN2 strip_assume_tac
+                   (DISJ_CASES_THEN strip_assume_tac)) >> gvs[]) >>
+          qpat_assum `loc = case vv_location vv of NONE => LocMemory | SOME l => l`
+            (fn eq => PURE_REWRITE_TAC [eq]) >>
+          simp[]) >>
+      qpat_assum `vv_post H0 ctx func c cx e es sa sb s mid rv vv u`
         (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
       irule for_array_iterator_location >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[]) >>
+      goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
+      rpt strip_tac >>
+      qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
+        (qspec_then `v` mp_tac) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      disch_then (qspecl_then [`t'`,`p`] mp_tac o CONJUNCT2) >>
+      (impl_tac >- first_assum ACCEPT_TAC) >>
+      qpat_assum `~(c.ce_is_ctor /\ vv_location vv = SOME LocCode)` mp_tac >>
+      qpat_assum `vv = LocatedValue t' p` (fn eq =>
+        simp[NoAsms, eq, contextTheory.vv_location_def]) >>
+      metis_tac[]) >>
   Q.SUBGOAL_THEN
     `!a ctx0 en zs name path ze.
       well_typed_expr en a /\
@@ -2269,9 +2367,7 @@ Resume for_nonslot_array_prefix_full[normal]:
           (map_every assume_tac o CONJUNCTS)))))))) >>
   suspend "length"
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[iterator_live_induction]:
   POP_ASSUM_LIST (K all_tac) >>
   completeInduct_on `expr_size a` >>
@@ -2296,9 +2392,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_induction]:
   drule_at (Pat `eval_expr _ _ _ = _`) eval_iterator_memory_place_access >>
   simp[vyperTypeSystemTheory.expr_places_def]
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[iterator_live_subscript]:
   rename1 `eval_expr ctx0 (Subscript ann obj key) zs = _` >>
   Cases_on `subscript_reads_base ctx0 obj key` >>
@@ -2309,9 +2403,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_subscript]:
   strip_tac >> gvs[] >>
   suspend "iterator_live_subscript_frame"
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[iterator_live_subscript_frame]:
   rename1 `eval_expr ctx0 obj zs = (INL (PlaceR (MemoryPlace name path0)),zm)` >>
   rename1 `eval_expr ctx0 key zm = (INL idx,zk)` >>
@@ -2352,9 +2444,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_subscript_frame]:
   drule_all targetSubscriptMemoryTheory.extend_place_memory_live >>
   strip_tac >> gvs[] >> metis_tac[]
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[iterator_live_attribute]:
   rename1 `eval_expr ctx0 (Attribute ann obj attrId) zs = _` >>
   qpat_x_assum `eval_expr ctx0 (Attribute ann obj attrId) zs = _` mp_tac >>
@@ -2364,9 +2454,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_attribute]:
   strip_tac >> gvs[] >>
   suspend "iterator_live_attribute_base"
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[iterator_live_attribute_base]:
   rename1 `eval_expr ctx0 obj zs = (INL (PlaceR (MemoryPlace name path0)),zm)` >>
   `well_typed_expr en obj` by
@@ -2386,9 +2474,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_attribute_base]:
   drule_all targetSubscriptMemoryTheory.extend_place_memory_live >>
   strip_tac >> gvs[] >> metis_tac[]
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[iterator_live_read]:
   rpt strip_tac >>
   `eval_expr cx e esx = (INL (PlaceR (MemoryPlace name path)),mid)` by
@@ -2408,9 +2494,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_read]:
        lift_option_type_def, lift_sum_def, return_def, raise_def] >>
   metis_tac[]
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[iterator_live_conditional]:
   rename1 `eval_expr ctx0 (IfExp ann cond yes no) zs = _` >>
   `well_typed_expr en yes /\ well_typed_expr en no` by
@@ -2429,9 +2513,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_conditional]:
   disch_then (qspec_then `arm` mp_tac) >> simp[NoAsms] >>
   disch_then (qspecl_then [`ctx0`,`en`,`ms`,`name`,`path`,`ze`] mp_tac) >> simp[]
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[length]:
   `(if dynamic then compile_ptr_load c.ce_is_ctor c.ce_imm_alloca loc (vv_operand vv)
     else comp_return (Lit (n2w cnt))) sb = (len_op,sc)` by
@@ -2487,9 +2569,7 @@ Resume for_nonslot_array_prefix_full[length]:
   qexistsl_tac [`rv`,`av`,`xs`,`et`] >>
   suspend "frame"
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[frame]:
   `ci_mono sb sc /\ sc.cs_current_bb = sb.cs_current_bb /\
    sc.cs_current_insts = sb.cs_current_insts ++ emitted_insts sb sc /\
@@ -2514,9 +2594,7 @@ Resume for_nonslot_array_prefix_full[frame]:
      qpat_assum `compile_expr c (expr_type e) e sa = _` (fn th => simp[NoAsms, th])) >>
   suspend "anchor"
 QED
-*)
 
-(*
 Resume for_nonslot_array_prefix_full[anchor]:
   `sa.cs_next_var <= sb.cs_next_var /\ sb.cs_next_var <= sc.cs_next_var` by
     (qpat_assum `ci_mono sa sb` mp_tac >> qpat_assum `ci_mono sb sc` mp_tac >>
@@ -2604,6 +2682,5 @@ Resume for_nonslot_array_prefix_full[anchor]:
      disch_then ACCEPT_TAC)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* Finalise for_nonslot_array_prefix_full *)
+Finalise for_nonslot_array_prefix_full

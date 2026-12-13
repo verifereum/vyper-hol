@@ -4,11 +4,48 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullExtCallCallStage exprSimExtCallCase exprSimHypsDefs loweringPosts
   exprLowering compileEnv context venomState venomInst vyperInterpreter vyperState
-  bodyPtrDefs loweringStateRelDefs[qualified,ignore_grammar] fragGasOriginPtr
+  bodyPtrDefs valueEncodingProps valueEncodingProofs[qualified] loweringStateRelDefs[qualified,ignore_grammar] fragGasOriginPtr
   gasOutcomeFullCompose vyperABI vyperAST words finite_map pred_set list
   gasOutcomeFullMods[qualified] bodyFullTargetDefs[qualified,ignore_grammar]
 
-Theorem extcall_ready_return_outcome:
+Theorem extcall_below_lo_bytes[local]:
+  (!j. j < lo ==> mem_bytes_at j 1 m' = mem_bytes_at j 1 m) /\ p+n <= lo ==>
+  mem_bytes_at p n m' = mem_bytes_at p n m
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  irule listTheory.LIST_EQ >>
+  simp[valueEncodingPropsTheory.LENGTH_mem_bytes_at] >>
+  qx_gen_tac `i` >> disch_tac >>
+  `p+i < lo` by decide_tac >>
+  qpat_assum `!j. j < lo ==> _`
+    (drule_then (mp_tac o Q.AP_TERM `EL 0`)) >>
+  simp[valueEncodingProofsTheory.EL_mem_bytes_at]
+QED
+
+Theorem extcall_ctor_immutable_kept_lo_frame[local]:
+  ctor_immutable_kept lo accesses cenv cx s0 tn0 s tn /\
+  (!p n. p+n <= lo ==>
+    mem_bytes_at p n z.vs_memory = mem_bytes_at p n s.vs_memory) /\
+  (!i. i < lo /\ i IN tz.t_mem ==> i IN tn.t_mem) ==>
+  ctor_immutable_kept lo accesses cenv cx s0 tn0 z tz
+Proof
+  PURE_REWRITE_TAC [ctor_immutable_kept_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `!src id off ty itv. _ ==> _` (drule_all_then strip_assume_tac) >>
+  conj_tac
+  >- (qpat_assum `!p n. _ ==> mem_bytes_at p n z.vs_memory = _`
+        (drule_then (SUBST1_TAC)) >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_assum `!j. _ ==> j IN tn0.t_mem` (qspec_then `i` MATCH_MP_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `!j. _ ==> j IN tn.t_mem` (qspec_then `i` MATCH_MP_TAC) >>
+  conj_tac >- decide_tac >>
+  first_assum ACCEPT_TAC
+QED
+
+Theorem extcall_ready_return_outcome_if_kept[local]:
   (!DF lo d explicit ctx PG func cenv cx env es ann is_static skip fname
    arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sr result_op vv
    addr_op buf_op cap target has_default default_op default_ty default_opt
@@ -143,7 +180,10 @@ Theorem extcall_ready_return_outcome:
            (post_value_type cenv
               (Call ann (ExtCall is_static skip (fname,arg_types,ret_type)
                  opts) args dflt)) sa sb (ee with gas_obs := []) tv vv t' /\
-         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') \/
+         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+         (keep ==> !i. i < lo ==>
+           mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
+           (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
   !DF lo d explicit ctx PG func cenv cx env es ann stat skip fname
    arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sp sr u result_op vv
@@ -189,6 +229,9 @@ Theorem extcall_ready_return_outcome:
   alloca_history func s /\ allocas_from lo s /\
   lo <= s.vs_alloca_next /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+  (keep ==> ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt))
+    cenv cx s0 tn0 s tn) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
@@ -276,7 +319,10 @@ Theorem extcall_ready_return_outcome:
       (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
         ptr_buf_ok cenv
           (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt) p.ptr_operand G t) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      (keep ==> ctor_immutable_kept lo
+        (expr_accesses cenv.ce_modules (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt))
+        cenv cx s0 tn0 t tn))
     (\H res ee gt r. expr_exit res r)
 Proof
   disch_then (mk_asm "counted") >> rpt gen_tac >>
@@ -292,7 +338,7 @@ Proof
   irule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
   qexists_tac `[(NONE,cx_tops cx)]` >>
   rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
-  ho_match_mp_tac extcall_call_stage_full >>
+  ho_match_mp_tac extcall_call_stage_full_lo_frame >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   asm_x "counted"
@@ -320,7 +366,35 @@ Proof
         (rpt gen_tac >> disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
          qpat_assum `vv = _` SUBST1_TAC >> POP_ASSUM_LIST kall_tac >>
          Cases_on `ret_type = NoneT` >> simp[mk_ptr_def]) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      strip_tac >>
+      qpat_assum `keep ==> ctor_immutable_kept _ _ _ _ _ _ _ _`
+        (drule_then assume_tac) >>
+      qpat_assum `keep ==> !i. i < lo ==> mem_bytes_at i 1 t'.vs_memory = _ /\ _`
+        (drule_then assume_tac) >>
+      `!p n. p+n <= lo ==>
+        mem_bytes_at p n t'.vs_memory = mem_bytes_at p n z.vs_memory` by
+        (rpt strip_tac >> irule extcall_below_lo_bytes >>
+         qexists_tac `lo` >> asm_rewrite_tac[] >> rpt strip_tac >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t'.vs_memory = _ /\ _`
+           (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+      `!i. i < lo /\ i IN tf.t_mem ==> i IN tu.t_mem` by
+        (rpt strip_tac >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t'.vs_memory = _ /\ _`
+           (drule_then (irule o CONJUNCT2)) >> first_assum ACCEPT_TAC) >>
+      irule extcall_ctor_immutable_kept_lo_frame >>
+      qexistsl_tac [`z`,`tu`] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      irule extcall_ctor_immutable_kept_lo_frame >>
+      qexistsl_tac [`s`,`tn`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+
+Theorem extcall_ready_return_outcome_kept =
+  PURE_REWRITE_RULE [cj 1 IMP_CLAUSES]
+    (Q.INST [`keep` |-> `T`] extcall_ready_return_outcome_if_kept)
+
+Theorem extcall_ready_return_outcome =
+  PURE_REWRITE_RULE [cj 3 IMP_CLAUSES, AND_CLAUSES]
+    (Q.INST [`keep` |-> `F`] extcall_ready_return_outcome_if_kept)

@@ -8,30 +8,6 @@ Ancestors
   allocaHistory fragExec gasShadow list ptrDiscipline vyperStorageFootprint vyperStorageTrace
   vyperInterpreter vyperState venomExecSemantics venomInst venomState finite_map
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp_tac bool_ss [LET_THM] >> strip_tac >>
-  qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
-  `valid_horizon cx st0 H0 mid.storage_trace` by fs[storage_trace_domain_def, Abbr `H0`] >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
-    (drule_then strip_assume_tac) >>
-  `eval_operand op t = SOME (if b then 1w else 0w)` by
-    (fs[expr_post_mods_def] >> drule_all if_condition_operand >>
-     simp[valueEncodingTheory.val_to_w256_def]) >>
-  `op_taint tn1 op = {} /\ allocas_from lo t` by
-    fs[ptr_val_ok_def, ghost_inv_at_mods_def] >>
-  `!H. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)` by
-    (gen_tac >> irule emit_jnz_origin_ptr >> simp[] >>
-     qexistsl_tac [`op`, `pre`, `post`] >> simp[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[stmt_frag_full_mods_def] >>
-  disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
-    `jump_to (if b then tl else el) t`, `G1`, `tn1`, `cenvb`] mp_tac) >>
-  (impl_tac >- suspend "inputs") >> simp[]
-QED
-*)
 Theorem if_arm_entry_run_mods:
   expr_type e = BaseT BoolT /\
   gas_admissible (eval_stmt cx (If e yes no)) (stmt_res_ok lctx) es /\
@@ -110,7 +86,27 @@ Theorem if_arm_entry_run_mods:
         (ctx_has_dalloca ctx ==>
           !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)))
 Proof
-  cheat
+  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
+  `valid_horizon cx st0 H0 mid.storage_trace` by fs[storage_trace_domain_def, Abbr `H0`] >>
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+    (drule_then strip_assume_tac) >>
+  `eval_operand op t = SOME (if b then 1w else 0w)` by
+    (fs[expr_post_mods_def] >> drule_all if_condition_operand >>
+     simp[valueEncodingTheory.val_to_w256_def]) >>
+  `op_taint tn1 op = {} /\ allocas_from lo t` by
+    fs[ptr_val_ok_def, ghost_inv_at_mods_def] >>
+  `!H. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)` by
+    (gen_tac >> irule emit_jnz_origin_ptr >> simp[] >>
+     qexistsl_tac [`op`, `pre`, `post`] >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[stmt_frag_full_mods_def] >>
+  disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
+    `jump_to (if b then tl else el) t`, `G1`, `tn1`, `cenvb`] mp_tac) >>
+  (impl_tac >- suspend "inputs") >>
+  simp[] >> simp_tac bool_ss [AC CONJ_ASSOC CONJ_COMM]
 QED
 
 Theorem if_entry_headroom:
@@ -160,7 +156,6 @@ Proof
        lookup_var_def]
 QED
 
-(*
 Resume if_arm_entry_run_mods[inputs]:
   `bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) =
        (INL (BoolV b),mid)` by
@@ -215,6 +210,5 @@ Resume if_arm_entry_run_mods[inputs]:
         (drule_then strip_assume_tac) >> fs[expr_post_mods_def, expr_post_def]) >>
   simp[jump_to_def]
 QED
-*)
 
-(* Finalise if_arm_entry_run_mods *)
+Finalise if_arm_entry_run_mods

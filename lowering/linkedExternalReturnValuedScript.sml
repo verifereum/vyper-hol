@@ -2923,14 +2923,12 @@ Proof
       Cases_on `err` >> simp[expr_exit_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume return_valued_frag_full_mods[valued_midpoint]:
+  `!accs s tn t tt. ctor_immutable_kept lo accs ce cx s tn t tt` by
+    (qpat_assum `~ce.ce_is_ctor` (fn runtime => simp[ctor_immutable_kept_def,runtime])) >>
+  pop_assum (fn kept => RULE_ASSUM_TAC (REWRITE_RULE [kept]) >> REWRITE_TAC [kept]) >>
   rpt (pop_assum mp_tac) >>
   MATCH_ACCEPT_TAC return_valued_frag_full_mods_valued_midpoint_lifted
-QED
-*)
-Resume return_valued_frag_full_mods[valued_midpoint]:
-  cheat
 QED
 
 Finalise return_valued_frag_full_mods

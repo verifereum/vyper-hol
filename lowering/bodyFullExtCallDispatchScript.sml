@@ -886,6 +886,9 @@ Theorem extcall_dispatch_selected:
       (!tail. eval_ext_call_effects cx target calldata framed_value source_gas ee.accounts
         (ee with gas_obs := tail) = (INL oc.co_returnData,ee' with gas_obs := tail)) /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu /\
+      (!p n. p+n <= lo ==>
+        mem_bytes_at p n z.vs_memory = mem_bytes_at p n s.vs_memory) /\
+      (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) /\
       alloca_history func z /\ allocas_from lo z /\
       lo <= z.vs_alloca_next /\ s0.vs_alloca_next <= z.vs_alloca_next /\
       EVERY (\p. op_taint tu p = {}) [addr;buf;default_op] /\
@@ -1035,6 +1038,23 @@ Proof
        (qpat_assum `!p. safe_operand sp p ==> eval_operand p z = _`
           (drule_then ACCEPT_TAC)) >>
      qexistsl_tac [`w`,`aid`,`tv`] >> simp[] >> decide_tac) >>
+  `lo <= w2n ro` by
+    (`ro' = ro` by
+       (qpat_assum `eval_operand buf s = SOME ro'` mp_tac >>
+        qpat_assum `eval_operand buf s = SOME ro` (fn th => simp[NoAsms,th])) >>
+     qpat_assum `ro' = ro` (fn eq =>
+       qpat_assum `FLOOKUP s.vs_allocas live = _` (mp_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `allocas_from lo s` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[allocas_from_def]) >>
+  `!p n. p+n <= lo ==>
+    mem_bytes_at p n z.vs_memory = mem_bytes_at p n s.vs_memory` by
+    (rpt strip_tac >>
+     simp_tac (srw_ss()) [Abbr `z`, next_inst_def, jump_to_def] >>
+     qpat_assum `u.vs_memory = _` (PURE_REWRITE_TAC o single) >>
+     irule write_memory_mem_bytes_at_disjoint >> disj1_tac >> decide_tac) >>
+  `!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem` by
+    (qpat_assum `tu.t_mem = _ DIFF _` (PURE_REWRITE_TAC o single) >>
+     simp[DIFF_DEF]) >>
   qexistsl_tac [`ea`,`z`,`Gu`,`tu`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (qx_gen_tac `h` >> disch_tac >>
@@ -1054,5 +1074,8 @@ Proof
         (irule o cj 1) >>
       first_assum ACCEPT_TAC) >>
   qpat_assum `cap <> 0 ==> ?p b sz w. _` mp_tac >>
-  SIMP_TAC bool_ss [arithmeticTheory.ADD_COMM]
+  SIMP_TAC bool_ss [arithmeticTheory.ADD_COMM] >>
+  rpt strip_tac >>
+  qpat_assum `!p n. p+n <= lo ==> mem_bytes_at p n z.vs_memory = _` irule >>
+  decide_tac
 QED

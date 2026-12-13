@@ -17,6 +17,25 @@ Ancestors exprSimDefs[qualified,ignore_grammar] stmtSimProps[qualified,ignore_gr
   gasOutcomeInitialDomainMods gasOutcomeFullBindMods gasOutcomeFullZeroPrefixMods
   gasExemptCertMods bodySimStmtFacts[qualified] exprBodyPreProps[qualified]
 
+Theorem concat_argument_accesses[local]:
+  MEM acc (FLAT (MAP (expr_accesses mods) args)) ==>
+  MEM acc (expr_accesses mods (Builtin a (Concat n) args))
+Proof
+  `accesses_exprs args = FLAT (MAP accesses_expr args)` by
+    (Induct_on `args` >> simp[vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+  simp[MEM_FLAT,MEM_MAP,PULL_EXISTS] >>
+  qx_gen_tac `e` >> strip_tac >>
+  qpat_x_assum `MEM acc (expr_accesses mods e)` mp_tac >>
+  simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.risky_builtin_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP] >>
+  qpat_assum `accesses_exprs args = _` (rewrite_tac o single) >>
+  simp[MEM_nub,MEM_FLAT,MEM_MAP,PULL_EXISTS] >> metis_tac[]
+QED
+
 Theorem concat_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a n args es.
     (builtin_args_length_ok (Concat n) (LENGTH args) ==>
@@ -42,7 +61,6 @@ Proof
   simp[] >> suspend "lower_value"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume concat_sim_full[lower_value]:
   disch_tac >> rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
   first_x_assum (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -59,10 +77,6 @@ Resume concat_sim_full[lower_value]:
   strip_tac >>
   irule gas_outcome_full_mods_post_mono >> goal_assum (drule_at Any) >>
   simp[] >> rpt strip_tac >> qexists `v` >> simp[]
-QED
-*)
-Resume concat_sim_full[lower_value]:
-  cheat
 QED
 
 Resume concat_sim_full[read_type]:
@@ -367,7 +381,24 @@ Resume concat_sim_full[frames]:
   >- (qpat_assum `a = BaseT (BytesT (Dynamic n)) \/ a = BaseT (StringT n)` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >>
       strip_tac >> simp[compileEnvTheory.is_bytestring_type_def])
-  >> suspend "kept"
+  >~ [`ghost_kept_at lo cenv es sa G0 tn0 s0 G6 tn6`]
+  >- suspend "kept" >>
+  `ctor_immutable_kept lo [] cenv cx t5 tn5 t6 tn6` by
+    (simp[NoAsms,bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!p n. _ ==> mem_bytes_at p n t6.vs_memory = _`
+           (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+         `off + type_memory_size itv <= B` by decide_tac >> simp[]) >>
+     rpt strip_tac >> qpat_assum `tn6.t_mem SUBSET tn5.t_mem`
+       (irule o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >> first_assum ACCEPT_TAC) >>
+  irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+  qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) args)` >> reverse conj_tac
+  >- (qpat_assum `ctor_immutable_kept lo [] cenv cx s0 tn0 t4 tn4` (fn prefix =>
+        qpat_assum `ctor_immutable_kept lo (FLAT _) cenv cx t4 tn4 t5 tn5` (fn operands =>
+          qpat_assum `ctor_immutable_kept lo [] cenv cx t5 tn5 t6 tn6` (fn suffix =>
+            ACCEPT_TAC (REWRITE_RULE [APPEND_NIL,APPEND] (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append
+              (CONJ (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append (CONJ prefix operands)) suffix))))))) >>
+  simp[concat_argument_accesses]
 QED
 
 Resume concat_sim_full[vvpost]:
@@ -643,7 +674,6 @@ Resume concat_sim_full[storebound]:
     vyperValueTheory.evaluate_type_def,valueEncodingTheory.type_memory_size_def,
     vfmConstantsTheory.word_size_def] >> decide_tac
 QED
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume concat_sim_full[kept]:
   `!name lb lsz. local_region cenv es.scopes t4 name lb lsz <=>
     local_region cenv es.scopes s0 name lb lsz` by
@@ -674,10 +704,6 @@ Resume concat_sim_full[kept]:
       qpat_assum `!x. not_fresh_at s5 x ==> _ /\ _ /\ _`
         (qspec_then `x` mp_tac) >> simp[]) >>
   first_assum ACCEPT_TAC
-QED
-*)
-Resume concat_sim_full[kept]:
-  cheat
 QED
 
 Finalise concat_sim_full

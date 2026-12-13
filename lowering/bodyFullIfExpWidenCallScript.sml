@@ -247,14 +247,33 @@ QED
 
 Finalise ifexp_widened_call_copy_semantic_frame
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem ifexp_widened_call_alloc_vv_post_frame:
+  compile_ifexp_arm cenv t (lowered_value_type cenv e) vv sm = (op,sb) /\
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+  stmt_state_rel H ctx func cenv cx ee u /\
+  u.vs_memory = s.vs_memory /\
+  contract_storage u = contract_storage s /\
+  contract_transient u = contract_transient s /\
+  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP u.vs_allocas aid = SOME entry) /\
+  (!n b sz. local_region cenv ee.scopes u n b sz <=>
+            local_region cenv ee.scopes s n b sz) /\
+  sm.cs_next_id <= sn.cs_next_id ==>
+  vv_post H ctx func cenv cx e es sa sn s0 ee tv vv u
 Proof
   strip_tac >>
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv ee u` by
     (irule exprSimVVFrameTheory.vv_holds_vars_frame >>
-     goal_assum (drule_at Any) >> simp[]) >>
+     goal_assum (drule_at Any) >> simp[] >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx ee s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sn ee tv vv u` by
     (Cases_on `vv` >>
      fs[vv_at_def, vv_operand_def, expr_val_at_def] >>
@@ -289,25 +308,6 @@ Proof
      >- (qexists_tac `v` >> asm_rewrite_tac[]) >>
      qexists_tac `s` >> asm_rewrite_tac[]) >>
   simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
-QED
-*)
-Theorem ifexp_widened_call_alloc_vv_post_frame:
-  compile_ifexp_arm cenv t (lowered_value_type cenv e) vv sm = (op,sb) /\
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
-  stmt_state_rel H ctx func cenv cx ee u /\
-  u.vs_memory = s.vs_memory /\
-  contract_storage u = contract_storage s /\
-  contract_transient u = contract_transient s /\
-  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
-  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-    FLOOKUP u.vs_allocas aid = SOME entry) /\
-  (!n b sz. local_region cenv ee.scopes u n b sz <=>
-            local_region cenv ee.scopes s n b sz) /\
-  sm.cs_next_id <= sn.cs_next_id ==>
-  vv_post H ctx func cenv cx e es sa sn s0 ee tv vv u
-Proof
-  cheat
 QED
 
 Theorem ifexp_widened_call_alloc_resources_frame:
@@ -488,6 +488,9 @@ Theorem ifexp_widened_call_arm_step_full:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
     ?v z G' tn'.
+      ((!off len. off + len <= lo ==>
+         mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+       (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
       read_result cx tv ee = (INL v, ee) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
          gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -680,7 +683,8 @@ Theorem ifexp_widened_call_arm_step_full:
             eval_operand op z' = SOME w ==>
             type_memory_size rt = 0 \/
             w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf
+    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+    ctor_immutable_kept lo [] cenv cx z tn z' tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `!ty e sa vv sm sb op sc es ee s0 s tv rty G tn Gi ti st0.
@@ -1269,6 +1273,39 @@ Proof
      qpat_x_assum `type_memory_bytes cenv t = _` mp_tac >>
      qunabbrev_tac `zk` >>
      POP_ASSUM_LIST (K all_tac) >> simp[wb_frame_def] >> metis_tac[]) >>
+  `ctor_immutable_kept lo [] cenv cx z tn t' tnf` by
+    (`lo <= w2n w` by
+       (qpat_assum `allocas_from lo z'` mp_tac >>
+        qpat_assum `FLOOKUP z'.vs_allocas sm.cs_next_id = _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> simp[allocas_from_def] >> metis_tac[]) >>
+     simp[NoAsms,ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac >-
+       (qpat_assum `typed_copy_state_frame sl (w2n w) _ z' t'`
+          (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def,typed_copy_frame_def]) >>
+        `off + type_memory_size itv <= w2n w` by decide_tac >>
+        `mem_bytes_at off (type_memory_size itv) t'.vs_memory =
+          mem_bytes_at off (type_memory_size itv) z'.vs_memory` by
+          (first_assum irule >> simp[]) >>
+        asm_rewrite_tac [] >>
+        qpat_assum `!a len. a + len <= lo ==>
+          mem_bytes_at a len z'.vs_memory = mem_bytes_at a len zk.vs_memory`
+          (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+        simp[Abbr `zk`]) >>
+     rpt strip_tac >>
+     `i < lo /\ i < z.vs_alloca_next /\ ~(w2n w <= i)` by decide_tac >>
+     `i IN tn'.t_mem` by
+       (qpat_assum `!i. ~(_ <= i /\ i < _) ==> (i IN tnf.t_mem <=> _)`
+          (qspec_then `i` mp_tac) >>
+        impl_tac >- (first_assum ACCEPT_TAC ORELSE decide_tac) >>
+        disch_then (fn th => pure_once_rewrite_tac [GSYM th]) >>
+        first_assum ACCEPT_TAC) >>
+     `i IN (step_taint ai z za tn).t_mem` by
+       (qpat_assum `!i. i < lo /\ i IN tn'.t_mem ==> _` irule >> simp[]) >>
+     qpat_assum `!i. i < z.vs_alloca_next ==> (i IN (step_taint ai z za tn).t_mem <=> _)`
+       (qspec_then `i` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (fn th => pure_once_rewrite_tac [GSYM th]) >>
+     first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v (Var p) t' /\
     vv_at cenv cx t sa sb ee tva (LocatedValue t (mk_ptr (Var p) LocMemory)) t' /\

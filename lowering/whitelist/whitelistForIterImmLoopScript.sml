@@ -797,14 +797,6 @@ Proof
   simp[run_inst_seq_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[cenv_top_ext_def] >> strip_tac >>
-  qpat_x_assum `_ = cenv` (SUBST_ALL_TAC o SYM) >>
-  qpat_x_assum `immutable_holds _ _ _ _ _ _ _` mp_tac >>
-  simp[immutable_holds_def, read_result_def, return_def]
-QED
-*)
 Theorem immutable_value_holds_transport:
   cenv_top_ext cenv bc scopes /\
   es'.immutables = es.immutables /\ t.vs_memory = s.vs_memory /\
@@ -812,7 +804,10 @@ Theorem immutable_value_holds_transport:
   immutable_holds cenv cx ty (Value v) a es s ==>
   immutable_holds bc cx ty (Value v) a es' t
 Proof
-  cheat
+  simp[cenv_top_ext_def] >> strip_tac >>
+  qpat_x_assum `_ = cenv` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _` mp_tac >>
+  Cases_on `bc.ce_imm_alloca` >> fs[immutable_holds_def, read_result_def, return_def]
 QED
 
 Theorem immutable_iter_copy_top_ext:
@@ -827,59 +822,6 @@ QED
 
 (* The straight-line execution cut retains the copy's allocation/static frame;
    the later path wrapper accounts for instruction indices. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  qabbrev_tac `rhs = update_var ep
-    (n2w off + n2w ((if dyn then 32 else 0) + k * stride))
-    (if dyn then update_var tot (n2w (32 + k * stride))
-       (update_var ov (n2w (k * stride)) s)
-     else update_var ov (n2w (k * stride)) s)` >>
-  qexists_tac `rhs` >> simp[] >>
-  `run_inst_seq
-      ([mk_inst j3 MUL [Var idx; Lit (n2w stride)] [ov]] ++
-       (if dyn then [mk_inst j4 ADD [Lit 32w; Var ov] [tot]] else []) ++
-       [mk_inst j5 ADD [Lit (n2w off); Var (if dyn then tot else ov)] [ep]]) s = OK rhs` by
-    (qunabbrev_tac `rhs` >> irule immutable_address_prefix_run >> simp[]) >>
-  `stmt_state_rel H ctx func cenv cx es rhs` by
-    (Cases_on `dyn` >> simp[Abbr `rhs`] >>
-     rpt (irule stmt_state_rel_update_var >> simp[])) >>
-  `stmt_state_rel H ctx func bc cx (es with scopes := FEMPTY :: es.scopes) rhs` by
-    (irule array_empty_scope_rel_transport >> qexists_tac `cenv` >> simp[]) >>
-  `immutable_holds bc cx et (Value v)
-     (n2w off + n2w ((if dyn then 32 else 0) + k * stride))
-     (es with scopes := FEMPTY :: es.scopes) rhs` by
-    (irule immutable_value_holds_transport >>
-     goal_assum (drule_at Any) >> simp[] >>
-     qexists_tac `FEMPTY :: es.scopes` >> simp[] >>
-     Cases_on `dyn` >> simp[Abbr `rhs`, update_var_def]) >>
-  `compile_iter_elem_copy bc (Var ep) (Var p) stride LocCode F et et sa = ((),sb0)` by
-    (drule immutable_iter_copy_top_ext >> disch_then (fn th => fs[GSYM th])) >>
-  `lookup_var p rhs = SOME dst /\
-   FLOOKUP rhs.vs_allocas ainst.inst_id = SOME (w2n dst,sz) /\
-   eval_operand (Var ep) rhs =
-     SOME (n2w off + n2w ((if dyn then 32 else 0) + k * stride))` by
-    (Cases_on `dyn` >>
-     simp[Abbr `rhs`, lookup_var_update_var, eval_operand_def] >>
-     simp[update_var_def]) >>
-  `copy_old_operand sa (Var ep)` by simp[exprSimCopyTheory.copy_old_operand_def] >>
-  `!q. q = p \/ ~not_local_ptr bc
-      (es with scopes := FEMPTY :: es.scopes).scopes q ==> not_fresh_at sa q` by
-    (simp[] >> metis_tac[array_copy_live_ptrs_reserved]) >>
-  `(es with scopes := FEMPTY :: es.scopes).scopes = FEMPTY :: es.scopes /\
-   lookup_scopes id (es with scopes := FEMPTY :: es.scopes).scopes = NONE /\
-   not_local_ptr bc (es with scopes := FEMPTY :: es.scopes).scopes p` by
-    simp[lookup_scopes_def] >>
-  drule_all immutable_iter_copy_declare_rel >>
-  disch_then (qspec_then `F` strip_assume_tac) >>
-  qexists_tac `z` >> simp[] >> conj_tac
-  >- (qpat_assum `run_inst_seq _ s = OK rhs`
-        (mp_then Any (qspec_then `emitted_insts sa sb0` mp_tac) run_inst_seq_append) >>
-      fs[exprSimCopyTheory.copy_runtime_frame_def]) >>
-  conj_tac >- fs[exprSimCopyTheory.copy_runtime_frame_def] >>
-  gen_tac >> strip_tac >> suspend "entry_frame"
-QED
-*)
 Theorem immutable_array_entry_seq_framed[local]:
   compile_iter_elem_copy cenv (Var ep) (Var p) stride LocCode F et et sa = ((),sb0) /\
   stride = type_memory_size tv /\ 0 < stride /\
@@ -919,10 +861,64 @@ Theorem immutable_array_entry_seq_framed[local]:
         (es with scopes := (FEMPTY |+ (id,
           <|assignable := F; type := tv; value := v; popped := []|>)) :: es.scopes) t)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `rhs = update_var ep
+    (n2w off + n2w ((if dyn then 32 else 0) + k * stride))
+    (if dyn then update_var tot (n2w (32 + k * stride))
+       (update_var ov (n2w (k * stride)) s)
+     else update_var ov (n2w (k * stride)) s)` >>
+  qexists_tac `rhs` >> simp[] >>
+  `run_inst_seq
+      ([mk_inst j3 MUL [Var idx; Lit (n2w stride)] [ov]] ++
+       (if dyn then [mk_inst j4 ADD [Lit 32w; Var ov] [tot]] else []) ++
+       [mk_inst j5 ADD [Lit (n2w off); Var (if dyn then tot else ov)] [ep]]) s = OK rhs` by
+    (qunabbrev_tac `rhs` >> irule immutable_address_prefix_run >> simp[]) >>
+  `stmt_state_rel H ctx func cenv cx es rhs` by
+    (Cases_on `dyn` >> simp[Abbr `rhs`] >>
+     rpt (irule stmt_state_rel_update_var >> simp[])) >>
+  `stmt_state_rel H ctx func bc cx (es with scopes := FEMPTY :: es.scopes) rhs` by
+    (irule array_empty_scope_rel_transport >> qexists_tac `cenv` >> simp[]) >>
+  `immutable_holds bc cx et (Value v)
+     (n2w off + n2w ((if dyn then 32 else 0) + k * stride))
+     (es with scopes := FEMPTY :: es.scopes) rhs` by
+    (irule immutable_value_holds_transport >>
+     goal_assum (drule_at Any) >> simp[] >>
+     qexists_tac `FEMPTY :: es.scopes` >>
+     simp[] >>
+     conj_tac >-
+       (qpat_assum `stmt_state_rel H ctx func cenv cx es s`
+          (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+        qpat_assum `stmt_state_rel H ctx func cenv cx es rhs`
+          (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+        fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
+     Cases_on `dyn` >> simp[Abbr `rhs`, update_var_def]) >>
+  `compile_iter_elem_copy bc (Var ep) (Var p) stride LocCode F et et sa = ((),sb0)` by
+    (drule immutable_iter_copy_top_ext >> disch_then (fn th => fs[GSYM th])) >>
+  `lookup_var p rhs = SOME dst /\
+   FLOOKUP rhs.vs_allocas ainst.inst_id = SOME (w2n dst,sz) /\
+   eval_operand (Var ep) rhs =
+     SOME (n2w off + n2w ((if dyn then 32 else 0) + k * stride))` by
+    (Cases_on `dyn` >>
+     simp[Abbr `rhs`, lookup_var_update_var, eval_operand_def] >>
+     simp[update_var_def]) >>
+  `copy_old_operand sa (Var ep)` by simp[exprSimCopyTheory.copy_old_operand_def] >>
+  `!q. q = p \/ ~not_local_ptr bc
+      (es with scopes := FEMPTY :: es.scopes).scopes q ==> not_fresh_at sa q` by
+    (simp[] >> metis_tac[array_copy_live_ptrs_reserved]) >>
+  `(es with scopes := FEMPTY :: es.scopes).scopes = FEMPTY :: es.scopes /\
+   lookup_scopes id (es with scopes := FEMPTY :: es.scopes).scopes = NONE /\
+   not_local_ptr bc (es with scopes := FEMPTY :: es.scopes).scopes p` by
+    simp[lookup_scopes_def] >>
+  drule_all immutable_iter_copy_declare_rel >>
+  disch_then (qspec_then `F` strip_assume_tac) >>
+  qexists_tac `z` >> simp[] >> conj_tac
+  >- (qpat_assum `run_inst_seq _ s = OK rhs`
+        (mp_then Any (qspec_then `emitted_insts sa sb0` mp_tac) run_inst_seq_append) >>
+      fs[exprSimCopyTheory.copy_runtime_frame_def]) >>
+  conj_tac >- fs[exprSimCopyTheory.copy_runtime_frame_def] >>
+  gen_tac >> strip_tac >> suspend "entry_frame"
 QED
 
-(*
 Resume immutable_array_entry_seq_framed[entry_frame]:
   `(!x. not_fresh_at sa x ==> lookup_var x z = lookup_var x rhs) /\
    z.vs_allocas = rhs.vs_allocas` by
@@ -971,8 +967,7 @@ Resume immutable_array_entry_seq_framed[entry_frame]:
   rpt (irule alloca_frame_update_var >> simp[]) >>
   simp[alloca_frame_same]
 QED
-*)
-(* Finalise immutable_array_entry_seq_framed[local] *)
+Finalise immutable_array_entry_seq_framed[local]
 
 Theorem immutable_array_entry_seq:
   compile_iter_elem_copy cenv (Var ep) (Var p) stride LocCode F et et sa = ((),sb0) /\

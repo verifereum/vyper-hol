@@ -4,53 +4,6 @@ Ancestors
   bodyIfArmEntryMods bodyIfArmFinishMods gasOutcomeIfScopeMods gasOutcomeIfSuffixMods
   gasOutcomeFullZeroPrefixMods bodyPtrDefs exprSimDefs venomState vyperState
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
-    (mk_asm "condition") >>
-  `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
-    t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
-    alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-    s0.vs_alloca_next <= t.vs_alloca_next /\
-    ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
-    ptr_val_ok cx (post_value_type cenv e) (BoolV b) op G1 tn1 t` by
-    (gen_tac >> disch_tac >> asm "condition" (qspec_then `H` mp_tac) >> simp[]) >>
-  drule_all if_arm_entry_run_mods >> simp_tac bool_ss [LET_THM] >> strip_tac >>
-  `~(jump_to (if b then tl else el) t).vs_halted` by simp[jump_to_def] >>
-  drule_all_then assume_tac gas_outcome_full_mods_scope_cleanup >>
-  irule gas_outcome_full_mods_zero_prefix >>
-  qexistsl_tac [`G1`, `jump_to (if b then tl else el) t`, `tn1`] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (ignore_bind _ _) _ _ _`
-    (mp_then Any irule gas_outcome_full_mods_zero_suffix_mono) >>
-  conj_tac >-
-    (rpt gen_tac >> BETA_TAC >> strip_tac >> conj_tac
-     >- (qx_gen_tac `tail` >> first_x_assum (qspec_then `tail` mp_tac) >>
-         `(ee with scopes := sc :: ee.scopes) with gas_obs := tail =
-          (ee with gas_obs := tail) with scopes := sc :: ee.scopes` by
-           simp[evaluation_state_component_equality] >>
-         pop_assum SUBST1_TAC >> simp[stmt_exit_ptr_def]) >>
-     conj_tac
-     >- fs[halt_exit_def, loweringStateRelDefsTheory.halt_rel_def,
-           loweringStateRelDefsTheory.accounts_rel_def] >>
-     first_assum ACCEPT_TAC) >>
-  `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
-  `bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) = (INL (BoolV b), mid)` by
-    (qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
-     qpat_assum `mid with gas_obs := [] = mid`
-       (fn th => pure_rewrite_tac[listTheory.APPEND_NIL, th]) >> simp[]) >>
-  `!H. valid_horizon cx st0 H mid.storage_trace ==>
-       expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
-       s0.vs_alloca_next <= t.vs_alloca_next /\
-       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` by
-    (gen_tac >> disch_tac >> asm_x "condition" (qspec_then `H` mp_tac) >> simp[]) >>
-  BETA_TAC >> rpt gen_tac >> strip_tac >>
-  drule_all (CONV_RULE (DEPTH_CONV BETA_CONV) if_arm_finish_mods) >>
-  disch_then MATCH_ACCEPT_TAC
-QED
-*)
 Theorem if_selected_outcome_mods:
   expr_type e = BaseT BoolT /\
   gas_admissible (eval_stmt cx (If e yes no)) (stmt_res_ok lctx) es /\
@@ -118,11 +71,78 @@ Theorem if_selected_outcome_mods:
           FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
           (!n ba sz'. local_region cenv es.scopes s0 n ba sz' ==>
                        off + sz <= ba \/ ba + sz' <= off) /\
-          off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem))
+          off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+       ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (if b then yes else no))
+         cenv cx t tn1 v tn)
     (\H res ee gt r.
        (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+       (!ir u. r = IntRet ir u ==>
+         ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (if b then yes else no))
+           cenv cx t tn1 u (SND gt)) /\
        halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+    (mk_asm "condition") >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+    expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
+    t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    s0.vs_alloca_next <= t.vs_alloca_next /\
+    ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
+    ptr_val_ok cx (post_value_type cenv e) (BoolV b) op G1 tn1 t` by
+    (gen_tac >> disch_tac >> asm "condition" (qspec_then `H` mp_tac) >> simp[]) >>
+  drule_all if_arm_entry_run_mods >> simp_tac bool_ss [LET_THM] >> strip_tac >>
+  `~(jump_to (if b then tl else el) t).vs_halted` by simp[jump_to_def] >>
+  drule_all_then assume_tac gas_outcome_full_mods_scope_cleanup >>
+  irule gas_outcome_full_mods_zero_prefix >>
+  qexistsl_tac [`G1`, `jump_to (if b then tl else el) t`, `tn1`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (ignore_bind _ _) _ _ _`
+    (mp_then Any irule gas_outcome_full_mods_zero_suffix_mono) >>
+  conj_tac >-
+    (rpt gen_tac >> BETA_TAC >> strip_tac >> conj_tac
+     >- (qx_gen_tac `tail` >> first_x_assum (qspec_then `tail` mp_tac) >>
+         `(ee with scopes := sc :: ee.scopes) with gas_obs := tail =
+          (ee with gas_obs := tail) with scopes := sc :: ee.scopes` by
+           simp[evaluation_state_component_equality] >>
+         pop_assum SUBST1_TAC >> simp[stmt_exit_ptr_def]) >>
+     conj_tac >- (fs[ctor_immutable_kept_def, jump_to_def] >> first_assum ACCEPT_TAC) >>
+     conj_tac
+     >- fs[halt_exit_def, loweringStateRelDefsTheory.halt_rel_def,
+           loweringStateRelDefsTheory.accounts_rel_def] >>
+     first_assum ACCEPT_TAC) >>
+  `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
+  `bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) = (INL (BoolV b), mid)` by
+    (qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
+     qpat_assum `mid with gas_obs := [] = mid`
+       (fn th => pure_rewrite_tac[listTheory.APPEND_NIL, th]) >> simp[]) >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+       expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
+       s0.vs_alloca_next <= t.vs_alloca_next /\
+       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` by
+    (gen_tac >> disch_tac >> asm_x "condition" (qspec_then `H` mp_tac) >> simp[]) >>
+  BETA_TAC >> qx_genl_tac [`res`, `ee`, `G`, `tn`, `u`] >> strip_tac >>
+  mp_tac (Q.INST [`lbl` |-> `if b then tl else el`] (BETA_RULE if_arm_finish_mods)) >>
+  (impl_tac >-
+    (simp[] >> gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> simp[])) >>
+  disch_then (qspecl_then [`res`, `ee`, `G`, `tn`, `u`] mp_tac) >>
+  (impl_tac >-
+    (simp[] >> rpt strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> ?sc. _`
+       (drule_then (qx_choose_then `sc` strip_assume_tac)) >>
+     qexists `sc` >> simp[] >> qexists `cb` >> fs[] >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`v`,`G'`,`tn'`] strip_assume_tac) >>
+  qpat_x_assum `tn' = tn` SUBST_ALL_TAC >>
+  `v.vs_memory = u.vs_memory` by (Cases_on `res = INL ()` >> fs[jump_to_def]) >>
+  qexistsl [`v`,`G'`,`tn`] >> qx_gen_tac `H` >> disch_tac >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ ?cf. _`
+    (drule_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `cf` strip_assume_tac))) >>
+  conj_tac >- first_assum ACCEPT_TAC >> qexists `cf` >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> ?sc. _`
+    (drule_then (qx_choose_then `sc` strip_assume_tac)) >>
+  fs[ctor_immutable_kept_def, jump_to_def] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

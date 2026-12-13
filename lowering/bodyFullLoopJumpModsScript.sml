@@ -9,7 +9,13 @@ Ancestors
   compileEnv allocaHistory vyperStorageFootprint gasContext
   vyperInterpreter vyperState venomState ptrDiscipline
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem compile_loop_jump_frag_full_action_mods:
+  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty st es shadow_action.
+    (st = Break \/ st = Continue) ==>
+    stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [st]) (stmt_env cenv lctx ty st) shadow_action
+      (eval_stmt cx st) es
 Proof
   rpt gen_tac >> disch_tac >>
   pure_rewrite_tac[stmt_frag_full_mods_def] >> rpt gen_tac >> strip_tac >>
@@ -61,17 +67,7 @@ Proof
   >- fs[allocas_below_fmp_def]
   >- (irule ghost_inv_at_mods_exterior_frame >>
       qexistsl_tac [`G0`, `es`, `s0`, `sa`, `tn0`] >>
-      fs[ret_pc_ok_def, lookup_var_def]) >>
-  irule alloca_frame_same >> simp[]
-QED
-*)
-Theorem compile_loop_jump_frag_full_action_mods:
-  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty st es shadow_action.
-    (st = Break \/ st = Continue) ==>
-    stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [st]) (stmt_env cenv lctx ty st) shadow_action
-      (eval_stmt cx st) es
-Proof
-  cheat
+      fs[ret_pc_ok_def, lookup_var_def])
+  >- (irule alloca_frame_same >> simp[]) >>
+  simp[bodyPtrDefsTheory.ctor_immutable_kept_def]
 QED

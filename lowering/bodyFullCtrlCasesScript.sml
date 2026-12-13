@@ -33,45 +33,34 @@ val _ = Parse.hide "body";
 
 (* ===== Exits ===== *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
-  irule compile_loop_jump_frag_full_action_mods >> simp[]
-QED
-*)
 Theorem break_stmt_full_ok:
   !cx. body_stmt_full_ok_mods mods exps cx Break
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  irule compile_loop_jump_frag_full_action_mods >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-     bodyFullPostsModsTheory.stmt_frag_full_mods_widened,
-     gas_shadow_stmt_def] >>
-  irule compile_loop_jump_frag_full_action >> simp[]
-QED
-*)
 Theorem continue_stmt_full_ok:
   !cx. body_stmt_full_ok_mods mods exps cx Continue
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  irule compile_loop_jump_frag_full_action_mods >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem raise_bare_stmt_full_ok:
+  !cx. body_stmt_full_ok_mods mods exps cx (Raise RaiseBare)
 Proof
   rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
      gasShadowTheory.gas_shadow_stmt_def,
      gasShadowTheory.gas_shadow_raise_reason_def,
      bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule bodyFullExitActionsTheory.compile_raise_frag_full_action >> simp[]
-QED
-*)
-Theorem raise_bare_stmt_full_ok:
-  !cx. body_stmt_full_ok_mods mods exps cx (Raise RaiseBare)
-Proof
-  cheat
 QED
 
 Theorem raise_unreachable_stmt_full_ok:
@@ -109,7 +98,10 @@ QED
 
 (* An assertion with no reason: the condition's joint simulation at
    BaseT BoolT, by its case at the expr_body_pre its statement gives. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem body_assert_bare_full[local]:
+  !cx e ak.
+    (ak = AssertBare \/ ak = AssertUnreachable) /\ body_expr_full_ok_mods mods exps cx e ==>
+    body_stmt_full_ok_mods mods exps cx (Assert e ak)
 Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
@@ -127,6 +119,8 @@ Proof
     (match_mp_tac (Q.INST [`reason` |-> `ak`, `support_tops` |-> `main_module mods`]
        assert_condition_source_pre_mods) >>
      simp[]) >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule compile_assert_frag_full_mods >> simp[] >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE
@@ -136,14 +130,6 @@ Proof
     (qspecl_then [`DF`,`lo`,`d`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,
                   `func`,`shadow_func`,`cenv`,`env`,`BaseT BoolT`,`es`] mp_tac) >>
   simp[]
-QED
-*)
-Theorem body_assert_bare_full[local]:
-  !cx e ak.
-    (ak = AssertBare \/ ak = AssertUnreachable) /\ body_expr_full_ok_mods mods exps cx e ==>
-    body_stmt_full_ok_mods mods exps cx (Assert e ak)
-Proof
-  cheat
 QED
 
 Theorem assert_bare_stmt_full_ok:
@@ -161,11 +147,14 @@ QED
 
 (* ===== The expression statement ===== *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem expr_stmt_full_ok:
+  !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Expr e)
 Proof
   rpt gen_tac >> strip_tac >>
   rw[body_stmt_full_ok_mods_def, gas_shadow_stmt_def] >>
   drule_all_then assume_tac expr_stmt_source_pre_mods >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule (REWRITE_RULE [gas_shadow_stmt_def] compile_expr_stmt_frag_mods) >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
@@ -175,16 +164,18 @@ Proof
                   `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
   simp[]
 QED
-*)
-Theorem expr_stmt_full_ok:
-  !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Expr e)
-Proof
-  cheat
-QED
 
 (* ===== If ===== *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem if_stmt_full_ok:
+  !cx e ss1 ss2.
+    (!s'' tv t s'3' x t'.
+       eval_expr cx e s'' = (INL tv,t) /\ push_scope s'3' = (INL x,t') ==>
+       body_stmts_full_ok_mods mods exps cx ss1) /\
+    (!s'' tv t s'3' x t'.
+       eval_expr cx e s'' = (INL tv,t) /\ push_scope s'3' = (INL x,t') ==>
+       body_stmts_full_ok_mods mods exps cx ss2) /\ body_expr_full_ok_mods mods exps cx e ==>
+    body_stmt_full_ok_mods mods exps cx (If e ss1 ss2)
 Proof
   rpt gen_tac >> strip_tac >>
   simp[Once bodyFullPredsModsTheory.body_stmt_full_ok_mods_def, gas_shadow_stmt_def,
@@ -202,6 +193,8 @@ Proof
   `MEM func ctx.ctx_functions ==>
     !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (strip_tac >> metis_tac[body_inv_no_phi_mods]) >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule compile_if_stmt_frag_full >>
   simp[stmts_env_cs_mono, GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   rpt conj_tac
@@ -240,6 +233,7 @@ Proof
      rewrite_tac[int_calls_stmt_def] >>
      pure_once_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
      metis_tac[call_evaluation_safe_append_left, call_evaluation_safe_append_right]) >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   Cases_on `b` >> simp[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   first_x_assum irule >>
   gvs[stmts_exprs_ok_thm, stmt_exprs_ok_def, supported_stmt_def, type_stmt_def,
@@ -253,38 +247,33 @@ Proof
      qexists `env` >> simp[GSYM optionTheory.IS_SOME_EXISTS] >>
      rpt strip_tac >> first_x_assum irule >> simp[]]
 QED
-*)
-Theorem if_stmt_full_ok:
-  !cx e ss1 ss2.
-    (!s'' tv t s'3' x t'.
-       eval_expr cx e s'' = (INL tv,t) /\ push_scope s'3' = (INL x,t') ==>
-       body_stmts_full_ok_mods mods exps cx ss1) /\
-    (!s'' tv t s'3' x t'.
-       eval_expr cx e s'' = (INL tv,t) /\ push_scope s'3' = (INL x,t') ==>
-       body_stmts_full_ok_mods mods exps cx ss2) /\ body_expr_full_ok_mods mods exps cx e ==>
-    body_stmt_full_ok_mods mods exps cx (If e ss1 ss2)
-Proof
-  cheat
-QED
 
 (* ===== Statement lists ===== *)
 
 (* The head by its case; the tail by the IH at the environments the
    head's typing and declaration give. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem stmts_cons_full_ok:
+  !cx s ss.
+    (!s'' x t. eval_stmt cx s s'' = (INL x,t) ==> body_stmts_full_ok_mods mods exps cx ss) /\
+    body_stmt_full_ok_mods mods exps cx s ==>
+    body_stmts_full_ok_mods mods exps cx (s::ss)
 Proof
   rpt gen_tac >> strip_tac >> simp[Once bodyFullPredsModsTheory.body_stmts_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
   gvs[supported_stmt_def, type_stmt_def, AllCaseEqs(), int_calls_stmt_def,
       supported_stmt_expr_exists_def, vyperSubscriptOverlapTheory.accesses_stmt_def] >>
   rename1 `type_stmt env ret_ty s = SOME env1` >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule (REWRITE_RULE [GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened, MAP]
                       stmt_frag_full_cons_env) >>
   rpt conj_tac
   >~ [`ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==> _`]
   >- (strip_tac >> metis_tac[body_inv_no_phi_mods])
-  >~ [`stmt_frag_full_mods _ _ _ _ _ (stmt_env _ _ _ _) _ _ _`]
-  >- (qpat_assum `body_stmt_full_ok_mods _ _ _ _`
+  >~ [`stmt_frag_full_mods _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _`]
+  >- (drule_then (fn eq => ONCE_REWRITE_TAC [eq])
+        bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+      qpat_assum `body_stmt_full_ok_mods _ _ _ _`
         (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmt_full_ok_mods_def]) >>
       metis_tac[call_evaluation_safe_append_left]) >>
   rpt strip_tac >> rename1 `stmt_env cenv lctx ret_ty s sa = (c,sm)` >>
@@ -319,6 +308,8 @@ Proof
     fs[same_frame_def, compile_env_component_equality] >>
   `unallocated_bare_global_root c env1 = unallocated_bare_global_root cenv env` by
     (simp[FUN_EQ_THM] >> Cases >> simp[unallocated_bare_global_root_def]) >>
+  qpat_assum `contract_inv mods exps ctx c cx`
+    (fn th => ONCE_REWRITE_TAC [MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules th]) >>
   qpat_x_assum `!st t. _ ==> body_stmts_full_ok_mods _ _ _ _`
     (drule_then (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def])) >>
   simp[] >> rpt conj_tac
@@ -327,14 +318,5 @@ Proof
   >- (qexistsl [`env1`, `env'`] >> simp[] >>
       rpt strip_tac >> first_x_assum irule >> simp[])
   >- (qexistsl [`src`, `tops`] >> simp[])
-QED
-*)
-Theorem stmts_cons_full_ok:
-  !cx s ss.
-    (!s'' x t. eval_stmt cx s s'' = (INL x,t) ==> body_stmts_full_ok_mods mods exps cx ss) /\
-    body_stmt_full_ok_mods mods exps cx s ==>
-    body_stmts_full_ok_mods mods exps cx (s::ss)
-Proof
-  cheat
 QED
 
