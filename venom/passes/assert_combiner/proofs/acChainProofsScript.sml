@@ -289,29 +289,6 @@ QED
 
 (* ===== run_insts infrastructure ===== *)
 
-(* Appending a NOP instruction to a successful run_insts is still OK *)
-Theorem run_insts_snoc_nop[local]:
-  !insts nop fuel ctx s s'.
-    run_insts fuel ctx insts s = OK s' /\
-    nop.inst_opcode = NOP ==>
-    run_insts fuel ctx (insts ++ [nop]) s = OK s'
-Proof
-  rw[run_insts_append, run_insts_singleton, step_nop_identity]
-QED
-
-(* Specialized: appending NOP to a 2-element run_insts *)
-Theorem run_insts_two_snoc_nop:
-  !a b nop fuel ctx s s'.
-    run_insts fuel ctx [a; b] s = OK s' /\
-    nop.inst_opcode = NOP ==>
-    run_insts fuel ctx [a; b; nop] s = OK s'
-Proof
-  rpt strip_tac >>
-  `[a; b; nop] = [a; b] ++ [nop]` by simp[] >>
-  pop_assum (fn th => ONCE_REWRITE_TAC[th]) >>
-  irule run_insts_snoc_nop >> simp[]
-QED
-
 (* General: composing [a;b] with [c] when both succeed *)
 Theorem run_insts_two_snoc:
   !a b c fuel ctx s s' s''.

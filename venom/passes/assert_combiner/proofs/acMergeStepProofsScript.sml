@@ -72,21 +72,6 @@ Proof
   Cases_on `a = 0w /\ b = 0w` >> simp[bool_to_word_def]
 QED
 
-(* A middle member of a chain records its OR but does not assert yet. *)
-Theorem ac_or_iszero_nop:
-  !fuel ctx s p q a b oi ov zi zv ai.
-    eval_operand p s = SOME a /\ eval_operand q s = SOME b ==>
-    run_insts fuel ctx
-      [instruction oi OR [p;q] [ov];
-       instruction zi ISZERO [Var ov] [zv];
-       instruction ai NOP [] []] s =
-    OK (update_var zv (bool_to_word (a = 0w /\ b = 0w))
-          (update_var ov (word_or a b) s))
-Proof
-  rpt strip_tac >> irule run_insts_two_snoc_nop >>
-  simp[ac_or_iszero_prefix]
-QED
-
 (* Equal-predicate emissions retain the original assertion, whose condition
    is justified by a DFG certificate, rather than an invented OR. *)
 Theorem ac_assert_predicate:

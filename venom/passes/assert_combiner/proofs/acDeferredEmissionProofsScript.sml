@@ -64,7 +64,7 @@ Resume ac_deferred_emission_contract[equal]:
   Cases_on `more`
   >- (`cert (SUC n) g` by metis_tac[ac_merge_runtime_laws_skip_assert] >>
       disj2_tac >> qexistsl [`t`,`g`] >>
-      gvs[run_insts_def, step_inst_non_invoke, step_inst_base_def] >>
+      gvs[run_insts_def] >>
       metis_tac[]) >>
   `eval_operand p g = eval_operand p t` by
     (irule eval_operand_equiv >> metis_tac[]) >>
@@ -98,8 +98,8 @@ Resume ac_deferred_emission_contract[generated]:
       qexistsl [`update_var zv (bool_to_word (w = 0w /\ v = 0w))
                   (update_var ov (word_or w v) t)`,`g`] >>
       conj_tac
-      >- (qspecl_then [`fuel`,`ctx`,`t`,`q`,`p`,`w`,`v`,`oi`,`ov`,`zi`,`zv`,`n'`]
-            mp_tac ac_or_iszero_nop >> simp[]) >>
+      >- (qspecl_then [`fuel`,`ctx`,`t`,`q`,`p`,`w`,`v`,`oi`,`ov`,`zi`,`zv`]
+            mp_tac ac_or_iszero_prefix >> simp[]) >>
       simp[] >>
       conj_tac >- (qpat_assum `state_equiv X g t`
         (mp_then (Pos hd) mp_tac ac_or_iszero_frame) >>

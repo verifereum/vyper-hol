@@ -76,11 +76,9 @@ Resume ac_live_emission_contract[removed]:
       Abort Revert_abort (revert_state (set_returndata [] s))` by
     (irule ac_assert_predicate >> metis_tac[]) >>
   `cert (SUC n) s` by metis_tac[ac_merge_runtime_laws_skip_assert] >>
-  `run_insts fuel ctx
-    [EL n xs with <|inst_opcode := NOP; inst_operands := []; inst_outputs := []|>] t = OK t` by
-    simp[run_insts_def, step_inst_non_invoke, step_inst_base_def] >>
   Cases_on `w = 0w` >>
-  gvs[ac_merge_live_def, ac_merge_revert_deferred_def, ac_merge_deferred_def] >>
+  gvs[run_insts_def, ac_merge_live_def, ac_merge_revert_deferred_def,
+      ac_merge_deferred_def] >>
   metis_tac[ac_abort_equiv_refl]
 QED
 Resume ac_live_emission_contract[equal]:
@@ -95,11 +93,7 @@ Resume ac_live_emission_contract[equal]:
     (irule step_assert_ok >> simp[bool_to_word_def] >> metis_tac[]) >>
   `cert (SUC n) s` by metis_tac[ac_merge_runtime_laws_skip_assert] >>
   Cases_on `more` >>
-  gvs[run_insts_def, ac_merge_live_def] >>
-  `step_inst fuel ctx
-      (EL n xs with <|inst_opcode := NOP; inst_operands := []; inst_outputs := []|>) t = OK t` by
-    simp[step_inst_non_invoke, step_inst_base_def] >>
-  simp[run_insts_def, ac_merge_live_def]
+  gvs[run_insts_def, ac_merge_live_def]
 QED
 Resume ac_live_emission_contract[generated]:
   drule_all ac_merge_runtime_laws_query >> strip_tac >>
@@ -129,8 +123,7 @@ QED
 Resume ac_live_emission_contract[generated_more]:
   `run_insts fuel ctx out t =
     OK (update_var zv (bool_to_word (w = 0w)) (update_var ov (word_or 0w w) t))` by
-    (gvs[] >> pure_rewrite_tac[run_insts_three] >>
-     simp[run_insts_def, step_inst_non_invoke, step_inst_base_def]) >>
+    gvs[] >>
   Cases_on `w = 0w` >>
   gvs[ac_merge_live_def, ac_merge_revert_deferred_def, ac_merge_deferred_def,
       eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>

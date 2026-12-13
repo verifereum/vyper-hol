@@ -9,14 +9,13 @@
  *  - Inside a block the transform turns   ASSERT a; ...; ASSERT b
  *    (a = ISZERO p1, b = ISZERO p2, possibly through ASSIGN chains, and
  *    only ac_is_safe_between instructions in between) into
- *    NOP; ...; t = OR p1 p2; u = ISZERO t; ASSERT u.  t and u are fresh
+ *    ...; t = OR p2 p1; u = ISZERO t; ASSERT u.  t and u are fresh
  *    (outside the supply that covers fn), so on every path the original
  *    passes, the transformed run differs only in fresh variables.
  *  - When the original aborts at the first assert, the transformed run
  *    executes the instructions in between and aborts at the merged assert.
- *    Those instructions have no effects, so the abort states differ only
- *    in variables (execution_equiv UNIV) and in the GAS readings consumed
- *    by a GAS instruction in between (ac_abort_equiv).  The in-between
+ *    The abort relation erases variables, GAS readings and allocation
+ *    bookkeeping (ac_abort_equiv). The in-between
  *    instructions can't fail on an operand in the transformed run: a Var
  *    operand is defined (SSA dominance, below, or an earlier in-between
  *    instruction) and a Label operand is in vs_labels (the premise).

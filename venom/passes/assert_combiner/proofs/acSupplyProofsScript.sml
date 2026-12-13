@@ -1,9 +1,9 @@
 (*
  * Assert Combiner — structural properties of the supply-threaded transform.
  *
- * Each instruction becomes itself, a NOP (a first assert), or, when two
- * asserts merge, an OR and an ISZERO followed by the NOP or by the assert
- * rewritten to test the ISZERO output. The OR/ISZERO ids and outputs come
+ * A merged-away assert is omitted. Distinct predicates emit an OR and
+ * ISZERO, followed by a rewritten assert at the end of the chain.
+ * The OR/ISZERO ids and outputs come
  * fresh from the supply, so ids stay distinct and SSA form holds; the
  * OR's operands are the asserts' iszero sources, operands of the function,
  * so the new supply still covers the function.
@@ -24,10 +24,8 @@ Libs
 Theorem ac_merge_inst_cases:
   ac_merge_inst cands mp su inst = (mp',out,su') ==>
   (su' = su /\
-   out = [if EXISTS (\mc. mc.mc_first_id = inst.inst_id) cands then
-            inst with <| inst_opcode := NOP; inst_operands := [];
-                         inst_outputs := [] |>
-          else inst]) \/
+   out = (if EXISTS (\mc. mc.mc_first_id = inst.inst_id) cands then
+            [] else [inst])) \/
   (?mc p1 or_id s1 or_v s2 iz_id s3 iz_v.
      MEM mc cands /\ mc.mc_second_id = inst.inst_id /\
      (p1 = mc.mc_first_pred \/ ALOOKUP mp mc.mc_first_id = SOME p1) /\
@@ -37,11 +35,9 @@ Theorem ac_merge_inst_cases:
                inst_operands := [mc.mc_second_pred; p1];
                inst_outputs := [or_v] |>;
             <| inst_id := iz_id; inst_opcode := ISZERO;
-               inst_operands := [Var or_v]; inst_outputs := [iz_v] |>;
-            if EXISTS (\mc. mc.mc_first_id = inst.inst_id) cands then
-              inst with <| inst_opcode := NOP; inst_operands := [];
-                           inst_outputs := [] |>
-            else inst with inst_operands := [Var iz_v]])
+               inst_operands := [Var or_v]; inst_outputs := [iz_v] |>] ++
+           (if EXISTS (\mc. mc.mc_first_id = inst.inst_id) cands then
+              [] else [inst with inst_operands := [Var iz_v]]))
 Proof
   simp[ac_merge_inst_def, mk_inst_def] >>
   Cases_on `FIND (\mc. mc.mc_second_id = inst.inst_id) cands` >> simp[]
@@ -53,12 +49,6 @@ Proof
   pairarg_tac >> gvs[] >>
   BasicProvers.every_case_tac >> rpt strip_tac >> gvs[] >>
   TRY DISJ2_TAC >> qexists_tac `mc` >> simp[]
-QED
-
-Theorem ac_merge_inst_nonempty:
-  ac_merge_inst cands mp su inst = (mp',out,su') ==> out <> []
-Proof
-  strip_tac >> drule ac_merge_inst_cases >> strip_tac >> gvs[]
 QED
 
 Theorem ac_merge_inst_fresh:
@@ -153,19 +143,6 @@ Proof
   simp[MAP_APPEND]
 QED
 
-Theorem ac_merge_insts_nonempty:
-  !insts cands mp su out su'.
-    ac_merge_insts cands mp su insts = (out,su') ==>
-    (out = [] <=> insts = [])
-Proof
-  Induct >> simp[ac_merge_insts_def] >>
-  rpt gen_tac >> Cases_on `ac_merge_inst cands mp su h` >>
-  rename1 `_ = (mp1,r)` >> Cases_on `r` >> rename1 `_ = (mp1,o1,s1)` >>
-  Cases_on `ac_merge_insts cands mp1 s1 insts` >>
-  simp[] >> strip_tac >> gvs[] >>
-  drule ac_merge_inst_nonempty >> simp[]
-QED
-
 Theorem ac_merge_insts_shape:
   !insts cands mp su out su'.
     ac_merge_insts cands mp su insts = (out,su') /\
@@ -188,11 +165,12 @@ Proof
   rename1 `ac_merge_insts cands mp1 s1 insts = (outs,s2)` >>
   simp[] >> strip_tac >> gvs[] >>
   first_x_assum drule >> impl_tac >- metis_tac[] >> strip_tac >>
-  `outs = [] <=> insts = []` by metis_tac[ac_merge_insts_nonempty] >>
   drule ac_merge_inst_shape >> impl_tac >- metis_tac[] >> strip_tac >> gvs[]
-  >- (rw[list_prefix_def] >> gvs[] >>
-      Cases_on `insts = []` >> gvs[list_terminal_def, LAST_CONS_cond]) >>
-  `o1 <> []` by metis_tac[ac_merge_inst_nonempty] >>
+  >- (Cases_on `insts = []`
+      >- gvs[ac_merge_insts_def, list_prefix_def, list_terminal_def] >>
+      rw[list_prefix_def, list_terminal_def] >> gvs[] >>
+      `outs <> []` by (strip_tac >> gvs[list_terminal_def]) >>
+      gvs[list_terminal_def, LAST_CONS_cond]) >>
   `EVERY (\j. j.inst_opcode <> PHI) o1 /\
    EVERY (\j. ~is_terminator j.inst_opcode) o1` by gvs[EVERY_MEM] >>
   rpt conj_tac
@@ -200,6 +178,7 @@ Proof
   >- (strip_tac >> gvs[list_prefix_def, list_prefix_append, list_prefix_none])
   >- (strip_tac >>
       Cases_on `insts = []` >- gvs[list_terminal_def, is_terminator_def] >>
+      `outs <> []` by (strip_tac >> gvs[list_terminal_def]) >>
       gvs[list_terminal_def, list_terminal_append, LAST_CONS_cond,
           rich_listTheory.LAST_APPEND_NOT_NIL]) >>
   strip_tac >> gvs[EVERY_APPEND]
@@ -252,7 +231,7 @@ Proof
   strip_tac >> simp[] >> strip_tac >>
   gvs[bb_well_formed_list] >>
   `bb.bb_instructions <> []` by (strip_tac >> gvs[list_terminal_def]) >>
-  `q <> []` by metis_tac[ac_merge_insts_nonempty] >>
+  `q <> []` by (strip_tac >> gvs[list_terminal_def]) >>
   simp[bb_succs_def] >>
   Cases_on `q` >> Cases_on `bb.bb_instructions` >> gvs[]
 QED
