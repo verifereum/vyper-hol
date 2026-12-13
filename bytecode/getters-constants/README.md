@@ -79,20 +79,25 @@ emits a different instruction sequence after the inner bounds check.
 
 To reproduce the folding hex and annotated AST, run from the repository root
 with an unpatched Vyper install and the versions in `folding/provenance.json`.
+The annotated AST exporter adds the typed getter base from that compiler.
 
 ```sh
 STOCK_PYTHON=/path/to/stock-vyper/bin/python
 FOLDING_OUTPUT=$(mktemp -d)
-PYTHONHASHSEED=0 "$STOCK_PYTHON" - "$FOLDING_OUTPUT" <<'PY' || exit
+PYTHONPATH="$PWD/tools" PYTHONHASHSEED=0 "$STOCK_PYTHON" - "$FOLDING_OUTPUT" <<'PY' || exit
 import json
+import re
 import sys
 from pathlib import Path
 
 import vyper
 from vyper.compiler.settings import OptimizationLevel, Settings
 
+from vyper_annotated_ast import install_annotated_ast_export
+
 pin = Path("VYPER_PIN").read_text().strip()
 assert len(vyper.__commit__) >= 8 and pin.startswith(vyper.__commit__)
+install_annotated_ast_export()
 output = Path(sys.argv[1])
 settings = Settings(optimize=OptimizationLevel.O1, evm_version="prague",
                     experimental_codegen=True)
@@ -103,7 +108,17 @@ for source in sorted(Path("bytecode/getters-constants/folding").glob("*.vy")):
     deploy = result["bytecode"].removeprefix("0x")
     runtime = result["bytecode_runtime"].removeprefix("0x")
     (output / f"{source.stem}.hex").write_text(f"deploy={deploy}\nruntime={runtime}\n")
-    (output / f"{source.stem}.json").write_text(json.dumps(result["annotated_ast_dict"]))
+    annotated = result["annotated_ast_dict"]
+    normalized = False
+    for decl in annotated["ast"]["body"]:
+        if "getter_base" in decl:
+            # Store synthetic getter nodes with the fixture's local source ID.
+            getter = json.dumps(decl["getter_base"], sort_keys=True)
+            decl["getter_base"] = json.loads(re.sub(
+                r'("src": "[0-9]+:[0-9]+:)-1"', r'\g<1>0"', getter))
+            normalized = True
+    (output / f"{source.stem}.json").write_text(
+        json.dumps(annotated) + ("\n" if normalized else ""))
 PY
 for fixture in "$FOLDING_OUTPUT"/*; do
   cmp "$fixture" "bytecode/getters-constants/folding/${fixture##*/}" || exit

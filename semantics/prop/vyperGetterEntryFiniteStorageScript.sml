@@ -33,14 +33,17 @@ Theorem checked_getter_entry_storage_well_formed_on:
   storage_well_formed_on cx st' (FST H)
 Proof
   strip_tac >>
-  `dflts = []` by metis_tac[external_getter_defaults] >>
-  `mut = View` by
-    (Cases_on `decl` >> gvs[external_getter_tuple_def]
-     >- (rename1 `VariableDecl vis _ _ _ _` >> Cases_on `vis` >>
-         gvs[external_getter_tuple_def, getter_def, AllCaseEqs()] >>
-         pairarg_tac >> gvs[]) >>
+  `mut = View /\ dflts = []` by
+    (qpat_x_assum `external_getter_tuple _ _ = SOME _` mp_tac >>
+     Cases_on `decl` >> simp[external_getter_tuple_def]
+     >- (rename1 `VariableDecl vis vm id typ init` >> Cases_on `vis` >>
+         simp[external_getter_tuple_def, variable_getter_def] >>
+         Cases_on `is_ArrayT typ` >> simp[] >>
+         Cases_on `build_getter (TopLevelName typ (src,id)) (BaseT (UintT 256))
+                   (Type (ArrayT_type typ)) 0` >> Cases_on `r` >>
+         Cases_on `vm` >> gvs[getter_def, AllCaseEqs()] >> rpt strip_tac >> simp[]) >>
      rename1 `HashMapDecl vis _ _ _ _ _` >> Cases_on `vis` >>
-     gvs[external_getter_tuple_def, getter_def] >> pairarg_tac >> gvs[]) >>
+     simp[external_getter_tuple_def, getter_def, pairTheory.UNCURRY]) >>
   `nr ==> cx.nonreentrant_slot <> NONE` by
     (strip_tac >> drule_all checked_selected_getter_lock_slot >>
      simp[initial_evaluation_context_def]) >>
