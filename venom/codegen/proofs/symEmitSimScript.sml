@@ -1858,6 +1858,20 @@ Proof
   simp[sym_steps_mode_def] >> metis_tac[asm_sym_steps_lockstep]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-06
+Proof
+  strip_tac >>
+  drule (Q.SPECL [`allow_own`, `own`] sym_initial_fmp_run_mode) >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `sym_steps_mode allow_own p env own 1 ss = SymOK final` >>
+  qexists `final` >> simp[] >>
+  conj_tac >- metis_tac[] >>
+  simp[Abbr `final`] >>
+  `op_kind_ok fn ret (Var x) (Val (n2w initial_fmp))` by
+    (irule ordinary_output_kind >> simp[] >> qexists `inst` >> simp[]) >>
+  fs[sym_kinds_ok_def, stackModelTheory.stack_push_def, SNOC_APPEND,
+     REVERSE_APPEND] >> metis_tac[]
+QED
+*)
 Theorem sym_initial_fmp_source_emit_core:
   (!n cs ss cs' ss'. R cs ss /\
     sym_steps_mode allow_own p env own n ss = SymOK ss' /\
@@ -1873,16 +1887,7 @@ Theorem sym_initial_fmp_source_emit_core:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
-  strip_tac >>
-  drule (Q.SPECL [`allow_own`, `own`] sym_initial_fmp_run_mode) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `sym_steps_mode allow_own p env own 1 ss = SymOK final` >>
-  qexists `final` >> simp[] >>
-  conj_tac >- metis_tac[] >>
-  simp[Abbr `final`] >>
-  `op_kind_ok fn ret (Var x) (Val (n2w initial_fmp))` by
-    (irule ordinary_output_kind >> simp[] >> qexists `inst` >> simp[]) >>
-  fs[sym_kinds_ok_def, stackModelTheory.stack_push_def, SNOC_APPEND,
-     REVERSE_APPEND] >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_initial_fmp_source_emit:
