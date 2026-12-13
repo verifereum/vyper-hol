@@ -38,6 +38,13 @@ val checker_defs =
    constSubstTheory.fold_const_expr_def,
    constSubstTheory.fold_const_builtin_def,
    check_toplevel_decl_def,
+   (* Evaluate the body built for a public constant array getter. *)
+   is_ArrayT_def,
+   ArrayT_type_def,
+   vyperGetterTheory.variable_getter_def,
+   vyperGetterTheory.getter_def,
+   vyperGetterTheory.build_getter_def,
+   vyperGetterTheory.apply_getter_subscripts_def,
    callee_write_ok_def,
    immutable_place_def,
    is_immutable_decl_def,
@@ -271,6 +278,8 @@ val checker_defs =
    pairTheory.SND,
    pairTheory.UNCURRY_DEF,
    listTheory.LIST_REL_def,
+   listTheory.OPT_MMAP_def,
+   optionTheory.OPTION_BIND_def,
    numposrepTheory.l2n_def] @
   (* Constants fold (contract_constants_ok): the constant evaluator, the
      immutables load_contract installs, and the value operations the constant

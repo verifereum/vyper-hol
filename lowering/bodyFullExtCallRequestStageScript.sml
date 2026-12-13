@@ -67,7 +67,8 @@ Theorem request_stage_source_boundary:
   LENGTH args = 1 + LENGTH ats + LENGTH opts /\
   expr_type (HD args) = BaseT AddressT /\
   arg_types_fit (MAP expr_type (TAKE (LENGTH ats) (TL args))) ats /\
-  MAP expr_type (DROP (1 + LENGTH ats) args) = MAP (ext_call_kw_type rt) opts /\
+  arg_types_fit (MAP expr_type (DROP (1 + LENGTH ats) args))
+    (MAP (ext_call_kw_type rt) opts) /\
   (!e st. MEM e args /\ expr_sim_inv_mods mods cenv cx env st ==>
     expr_body_pre_mods mods cenv cx env e st)
 Proof
@@ -461,7 +462,7 @@ Resume extcall_request_full_kept[after_positionals]:
      rpt strip_tac >> irule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
      qpat_assum `!e st. MEM e xs /\ _ ==> _` (irule_at Any) >>
      qexists `mid` >> simp[]) >>
-  `MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts` by
+  `arg_types_fit (MAP expr_type kw_es) (MAP (ext_call_kw_type rt) opts)` by
     gvs[Abbr `kw_es`, GSYM arithmeticTheory.ADD1] >>
   `ci_mono sa s1 /\ ci_mono s1 s2` by
     (conj_tac

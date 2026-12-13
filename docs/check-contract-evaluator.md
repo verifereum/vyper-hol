@@ -262,9 +262,10 @@ libraries.
 
 A committed compiler fixture should be reproducible with the exact Vyper
 revision in `VYPER_PIN`. Keep the corresponding source and a provenance note.
-Compiler invocations that emit `annotated_ast` and `layout` produce two JSON
-objects; merge them into one object with the top-level keys expected by the
-frontend.
+Run the annotated AST adapter with Python from the pinned Vyper environment
+so public array constants include the compiler's typed getter bases. The
+`annotated_ast,layout` export produces two JSON objects. Merge them into
+one object with the top-level keys expected by the frontend.
 
 Before committing generated JSON, replace compiler `resolved_path` values with
 stable fixture-relative paths. For imports, preserve relative directory
@@ -278,8 +279,9 @@ output, applies recursive replacements, emits canonical JSON, and rejects
 remaining `/home/` or `/tmp/` strings. For example:
 
 ```sh
-vyper -f annotated_ast,layout contract.vy > compiler-output.jsonl
-python3 tests/sanitize_check_contract_json.py \
+VYPER_PYTHON=/path/to/pinned-vyper/bin/python
+"$VYPER_PYTHON" tools/vyper_annotated_ast.py -f annotated_ast,layout contract.vy > compiler-output.jsonl
+"$VYPER_PYTHON" tests/sanitize_check_contract_json.py \
   compiler-output.jsonl contract.json \
   --replace "$PWD/=my_fixture/" \
   --replace "/path/to/vyper/builtins/interfaces/=ethereum/ercs/" \

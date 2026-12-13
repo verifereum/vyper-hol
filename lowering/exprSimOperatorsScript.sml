@@ -287,8 +287,12 @@ Proof
   `expr_sim_inv cenv cx env es` by gvs[expr_body_pre_def] >>
   `expr_body_pre cenv cx env e2 es` by (first_assum irule >> simp[]) >>
   `expr_type e2 = expr_type e1 /\ ann = BaseT BoolT` by
-    (qpat_x_assum `bop = _ \/ _` strip_assume_tac >>
-     gvs[well_typed_binop_def]) >>
+    (qpat_assum `bop = Eq \/ bop = NotEq` strip_assume_tac >>
+     qpat_assum `expr_type e1 = BaseT AddressT \/ _` strip_assume_tac >>
+     Cases_on `expr_type e2` >> gvs[well_typed_binop_def, arg_type_fits_def] >>
+     rename1 `expr_type e2 = BaseT bt` >> Cases_on `bt` >>
+     gvs[arg_type_fits_def] >>
+     rename1 `BytesT bd` >> Cases_on `bd` >> gvs[arg_type_fits_def]) >>
   `?ot. evaluate_type (get_tenv cx) (expr_type e1) = SOME ot` by
     (qspecl_then [`cenv`, `cx`, `env`, `e1`, `es`] mp_tac
        expr_body_pre_type_evaluates >>

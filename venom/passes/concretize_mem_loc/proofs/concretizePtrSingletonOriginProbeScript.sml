@@ -766,7 +766,7 @@ Theorem sop_ptr_checks:
 Proof
   simp[ptrDisciplineTheory.fn_ptr_ok_def, sop_ptr_classification,
     pointerConfinedDefsTheory.affine_pointer_ops_def,
-    pointerConfinedDefsTheory.phi_pv_all_var_def, sop_roots, sop_no_derived] >>
+    ptrDisciplineTheory.phi_ptr_ok_def, sop_roots, sop_no_derived] >>
   simp[sop_caller_def, sop_callee_def, venomInstTheory.mk_raw_function_def,
     venomInstTheory.fn_insts_def, venomInstTheory.fn_insts_blocks_def,
     venomInstTheory.mk_inst_def, DISJ_IMP_THM, FORALL_AND_THM,

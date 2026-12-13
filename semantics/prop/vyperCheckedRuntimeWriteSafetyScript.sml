@@ -1,6 +1,7 @@
 (* Checker-side extraction of runtime mutation-root safety. *)
 Theory vyperCheckedRuntimeWriteSafety
 Ancestors
+  vyperTypeArgFits
   list pair option finite_map vyperAST vyperTypeSystem vyperRuntimeWriteSafety
   vyperTypeContract vyperTypeEnvExtension vyperTypeContractStaticMaps
   vyperTypeContractContext vyperContext vyperInterpreter vyperState alist
@@ -61,12 +62,8 @@ Theorem atarget_accepts_write_roots[local]:
     FLOOKUP env.bare_globals (sid,id) = NONE ==> R sid id) ==>
   atarget_writes_ok (runtime_write_root R) tgt
 Proof
-  Cases_on `tgt`
-  >- (simp[atarget_accepts_def, atarget_writes_ok_def] >>
-      rpt strip_tac >> Cases_on `type_place_target env b` >> gvs[] >>
-      rename1 `type_place_target env b = SOME vt` >> Cases_on `vt` >> gvs[] >>
-      metis_tac[cj 3 well_typed_write_roots]) >>
-  simp[atarget_accepts_def] >> metis_tac[well_typed_atarget_write_roots]
+  rw[atarget_accepts_iff] >>
+  metis_tac[well_typed_atarget_write_roots]
 QED
 
 Theorem type_stmt_write_roots[local]:
@@ -216,17 +213,30 @@ Proof
 QED
 
 Theorem external_getter_writes_ok[local]:
+  (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     expr_writes_ok P g) /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,bod) ==>
   EVERY (expr_writes_ok P) dflts /\ stmts_writes_ok P bod
 Proof
+  `!xs exp. expr_writes_ok P exp ==>
+            expr_writes_ok P (apply_getter_subscripts exp xs)` by
+    (Induct >> simp[apply_getter_subscripts_def] >>
+     gen_tac >> PairCases_on `h` >>
+     simp[apply_getter_subscripts_def, expr_writes_ok_def]) >>
   Cases_on `decl` >> simp[external_getter_tuple_def]
-  >- (rename1 `external_getter_tuple src (VariableDecl vis _ _ _ _)` >>
-      Cases_on `vis` >> simp[external_getter_tuple_def] >>
-      IF_CASES_TAC >> simp[] >> strip_tac >> gvs[stmt_writes_ok_def, expr_writes_ok_def] >>
-      metis_tac[getter_writes_ok, expr_writes_ok_def]) >>
+  >- (rename1 `external_getter_tuple src (VariableDecl vis vm id ty slot)` >>
+      Cases_on `vis` >> simp[external_getter_tuple_def, variable_getter_def] >>
+      Cases_on `is_ArrayT ty` >> simp[]
+      >- (pairarg_tac >> gvs[] >>
+          Cases_on `vm` >> simp[AllCaseEqs()] >>
+          rpt strip_tac >> gvs[stmt_writes_ok_def] >>
+          `expr_writes_ok P (TopLevelName ty (src,id))` by
+            simp[expr_writes_ok_def] >>
+          drule_all getter_writes_ok >> simp[]) >>
+      rpt strip_tac >> gvs[stmt_writes_ok_def, expr_writes_ok_def]) >>
   rename1 `external_getter_tuple src (HashMapDecl vis _ _ _ _ _)` >>
   Cases_on `vis` >> simp[external_getter_tuple_def] >>
-  metis_tac[getter_writes_ok, expr_writes_ok_def]
+  strip_tac >> dxrule getter_writes_ok >> simp[expr_writes_ok_def]
 QED
 
 Theorem checked_external_selected_writes:
@@ -249,7 +259,14 @@ Proof
       disch_then irule >> goal_assum (drule_at Any) >> simp[] >>
       goal_assum (drule_at Any) >> simp[] >>
       goal_assum (drule_at Any) >> simp[]) >>
-  metis_tac[external_getter_writes_ok]
+  irule external_getter_writes_ok >> goal_assum (drule_at Any) >>
+  rpt gen_tac >> strip_tac >>
+  drule_all check_contract_toplevel_decl_MEM >>
+  simp[check_toplevel_decl_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  `!mods exp. constant_expr mods exp ==> expr_writes_ok (runtime_write_root R) exp` by
+    (recInduct constant_expr_ind >>
+     rw[constant_expr_def, expr_writes_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  pop_assum (drule_then ACCEPT_TAC)
 QED
 
 (* A single source-level relation serves callable closure, selected entry safety,

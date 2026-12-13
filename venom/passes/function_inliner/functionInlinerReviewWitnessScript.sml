@@ -180,7 +180,7 @@ QED
 Theorem nonptr_copy_refutes_fn_ptr_ok:
   MEM inst (fn_insts fn) /\ inst.inst_opcode = ASSIGN /\
   inst.inst_operands = [Var u] /\ MEM v inst.inst_outputs /\
-  v IN fn_pv P fn /\ u NOTIN fn_pv P fn ==>
+  v IN fn_pv P fn /\ v IN fn_obs fn /\ u NOTIN fn_pv P fn ==>
   ~fn_ptr_ok P fn
 Proof
   rpt strip_tac >> fs[fn_ptr_ok_def] >>
@@ -322,6 +322,11 @@ Proof
     metis_tac[witness_closure_member] >>
   `"inl0_m" IN fn_pv P fn /\ "inl0_x" NOTIN fn_pv P fn` by
     asm_rewrite_tac[fn_pv_def] >>
+  `"inl0_m" IN fn_obs fn` by
+    (simp[IN_DEF] >>
+     irule (CONJUNCT1 fn_obs_rules) >>
+     qexists_tac `HD (FILTER (\i. i.inst_opcode = MLOAD) (fn_insts fn))` >>
+     unabbrev_all_tac >> EVAL_TAC) >>
   irule nonptr_copy_refutes_fn_ptr_ok >>
   qexistsl_tac [`EL 8 (fn_insts fn)`, `"inl0_x"`, `"inl0_m"`] >>
   asm_simp_tac std_ss [] >> unabbrev_all_tac >> EVAL_TAC

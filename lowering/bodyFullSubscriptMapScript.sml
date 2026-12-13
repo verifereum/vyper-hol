@@ -348,15 +348,17 @@ val mapping_selection_key_tac =
     (drule expr_sim_inv_mods_env >>
      simp[vyperTypeInvariantsTheory.env_consistent_def,
           vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-  `?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv v` by
+  `?tv. evaluate_type (get_tenv cx) (expr_type e2) = SOME tv /\ value_has_type tv v` by
     (`vyperTypeExprSoundness$value_runtime_typed env (expr_type e2) v` by metis_tac[] >>
      fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> metis_tac[]) >>
-  `post_value_type cenv e2 = kt` by
-    (`is_word_type kt \/ is_bytestring_type kt` by
-       (qpat_assum `hashmap_key_type kt` mp_tac >>
-        qpat_assum `evaluate_type _ kt = SOME _` mp_tac >>
+  `hashmap_key_type (expr_type e2)` by
+    (drule_all arg_type_fits_hashmap_key >> simp[]) >>
+  `post_value_type cenv e2 = expr_type e2` by
+    (`is_word_type (expr_type e2) \/ is_bytestring_type (expr_type e2)` by
+       (qpat_assum `hashmap_key_type (expr_type e2)` mp_tac >>
+        qpat_assum `evaluate_type _ (expr_type e2) = SOME _` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >>
-        Cases_on `kt` >> simp[vyperTypeSystemTheory.hashmap_key_type_def,
+        Cases_on `(expr_type e2)` >> simp[vyperTypeSystemTheory.hashmap_key_type_def,
           compileEnvTheory.is_word_type_def, compileEnvTheory.is_bytestring_type_def] >>
         rename1 `BaseT bt` >> Cases_on `bt` >>
         simp[vyperTypeSystemTheory.hashmap_key_type_def,
@@ -369,8 +371,8 @@ val mapping_selection_key_tac =
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> _`
      (qspec_then `storage_trace_horizon fin.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  `expr_store_bound cx kt v key it` by metis_tac[] >>
-  drule_all mapping_index_key_input >> strip_tac;
+  `expr_store_bound cx (expr_type e2) v key it` by metis_tac[] >>
+  drule_all mapping_fitted_index_key_input >> strip_tac;
 
 val mapping_base_operand_fresh_tac =
   `!z. p.ptr_operand = Var z ==> not_fresh_at sm z` by
@@ -551,7 +553,9 @@ val mapping_literal_compile_tac =
      strip_tac >> gvs[contextTheory.vv_operand_def]);
 
 val mapping_literal_key_tac =
-  `is_bytestring_type (expr_type e2)` by simp[] >>
+  `is_bytestring_type (expr_type e2)` by
+    (match_mp_tac (Q.SPECL [`expr_type e2`,`kt`]
+       compileEnvTheory.arg_type_fits_bytestring_source) >> simp[]) >>
   drule exprSimBopBytestringTheory.comparison_hash_literal >>
   disch_then (qspec_then `cx` (qx_choose_then `v`
     (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
@@ -712,7 +716,7 @@ Resume subscript_map_map_full[mapping_selection]:
   mapping_selection_intro_tac >>
   `kt' = kt /\ vt = HashMapT ikt ivt` by
     (drule_all mapping_base_endpoint_types >> simp[]) >>
-  `expr_type e2 = kt /\ hashmap_key_type kt` by
+  `arg_type_fits (expr_type e2) kt /\ hashmap_key_type kt` by
     (drule_all bodyFullMappingSourceTheory.mapping_subscript_nested_types >> simp[]) >>
   mapping_selection_key_tac >>
   mapping_suffix_tac >> mapping_ctor_selection_tac >>
@@ -728,15 +732,14 @@ QED
 Resume subscript_map_map_full[mapping_literal]:
   `kt' = kt /\ vt = HashMapT ikt ivt` by
     (drule_all mapping_base_endpoint_types >> simp[]) >>
-  `expr_type e2 = kt` by
+  `arg_type_fits (expr_type e2) kt /\ hashmap_key_type kt` by
     (drule_all bodyFullMappingSourceTheory.mapping_subscript_nested_types >> simp[]) >>
   mapping_literal_compile_tac >>
   mapping_literal_key_tac >>
   mapping_literal_run_tac >> mapping_ctor_literal_tac >>
   mapping_literal_frames_tac >>
   `h = encode_hashmap_key kt v` by
-    (qpat_assum `h = encode_hashmap_key (expr_type e2) v` mp_tac >>
-     qpat_assum `expr_type e2 = kt` (fn th => simp[NoAsms, th])) >>
+    (drule_all arg_type_fits_hashmap_key >> simp[]) >>
   pop_assum SUBST_ALL_TAC >>
   mapping_map_package_tac `mid`
     (gen_tac >> qpat_x_assum `kt' = kt` SUBST_ALL_TAC >>
@@ -751,7 +754,7 @@ Finalise subscript_map_map_full
 val mapping_leaf_types_tac =
   `kt' = kt /\ vt = declared_vt` by
     (drule_all mapping_base_endpoint_types >> simp[]) >>
-  `expr_type e2 = kt /\ hashmap_key_type kt /\ declared_vt = Type ann /\
+  `arg_type_fits (expr_type e2) kt /\ hashmap_key_type kt /\ declared_vt = Type ann /\
    IS_SOME (evaluate_type env.type_defs ann)` by
     (qpat_assum `expr_body_pre_mods _ _ _ _ (Subscript _ _ _) _`
        (assume_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
@@ -897,8 +900,7 @@ Resume subscript_map_full[leaf_literal]:
   mapping_literal_run_tac >> mapping_ctor_literal_tac >>
   mapping_literal_frames_tac >>
   `h = encode_hashmap_key kt v` by
-    (qpat_assum `h = encode_hashmap_key (expr_type e2) v` mp_tac >>
-     qpat_assum `expr_type e2 = kt` (fn th => simp[NoAsms, th])) >>
+    (drule_all arg_type_fits_hashmap_key >> simp[]) >>
   pop_assum SUBST_ALL_TAC >>
   `env.type_defs = get_tenv cx` by
     (drule expr_sim_inv_mods_env >>

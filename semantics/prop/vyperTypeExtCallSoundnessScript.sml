@@ -1297,6 +1297,30 @@ QED
 
 (* Typed ExtCall operands: the target, the positional arguments, then the
    keyword arguments, laid out as the ExtCall typing rule requires. *)
+Theorem ext_call_operands_split_typed[local]:
+  exprs_runtime_typed env es vs /\
+  MAP expr_type es =
+    BaseT AddressT :: arg_types ++ kw_types ==>
+  ?target_v rest target_addr arg_tvs kw_tvs.
+    vs = target_v :: rest /\ dest_AddressV target_v = SOME target_addr /\
+    LENGTH rest = LENGTH arg_types + LENGTH kw_types /\
+    LIST_REL (\ty tv. evaluate_type env.type_defs ty = SOME tv) arg_types arg_tvs /\
+    values_have_types arg_tvs (TAKE (LENGTH arg_types) rest) /\
+    LIST_REL (\ty tv. evaluate_type env.type_defs ty = SOME tv)
+      (kw_types) kw_tvs /\
+    LIST_REL value_has_type kw_tvs (DROP (LENGTH arg_types) rest)
+Proof
+  rw[exprs_runtime_typed_def] >>
+  drule LIST_REL_evaluate_expr_types >> simp[] >>
+  simp[listTheory.LIST_REL_CONS1, listTheory.LIST_REL_SPLIT1] >> strip_tac >>
+  gvs[listTheory.LIST_REL_CONS1, listTheory.LIST_REL_SPLIT1, evaluate_type_def] >>
+  drule_all value_has_type_Address_dest >> strip_tac >>
+  imp_res_tac listTheory.LIST_REL_LENGTH >>
+  simp[rich_listTheory.TAKE_APPEND, listTheory.DROP_APPEND,
+       vyperTypeDefaultsTheory.values_have_types_LIST_REL] >>
+  fs[listTheory.LENGTH_MAP] >> metis_tac[]
+QED
+
 Theorem ext_call_operands_typed:
   exprs_runtime_typed env es vs /\
   MAP expr_type es =
@@ -1310,15 +1334,7 @@ Theorem ext_call_operands_typed:
       (MAP (ext_call_kw_type ret_type) opts) kw_tvs /\
     LIST_REL value_has_type kw_tvs (DROP (LENGTH arg_types) rest)
 Proof
-  rw[exprs_runtime_typed_def] >>
-  drule LIST_REL_evaluate_expr_types >> simp[] >>
-  simp[listTheory.LIST_REL_CONS1, listTheory.LIST_REL_SPLIT1] >> strip_tac >>
-  gvs[listTheory.LIST_REL_CONS1, listTheory.LIST_REL_SPLIT1, evaluate_type_def] >>
-  drule_all value_has_type_Address_dest >> strip_tac >>
-  imp_res_tac listTheory.LIST_REL_LENGTH >>
-  simp[rich_listTheory.TAKE_APPEND, listTheory.DROP_APPEND,
-       vyperTypeDefaultsTheory.values_have_types_LIST_REL] >>
-  fs[listTheory.LENGTH_MAP] >> metis_tac[]
+  strip_tac >> drule_all ext_call_operands_split_typed >> simp[]
 QED
 
 (* The positional arguments may be narrower than the declared types; their
@@ -1343,6 +1359,44 @@ Proof
   drule well_formed_types_evaluate >> strip_tac >>
   gvs[] >> qexists_tac `tvs` >> simp[] >>
   metis_tac[arg_type_fits_value_has_type]
+QED
+
+Theorem ext_call_operands_all_fit_typed[local]:
+  exprs_runtime_typed env es vs /\
+  MAP expr_type es = BaseT AddressT :: call_types ++ kw_types /\
+  arg_types_fit call_types arg_types /\
+  arg_types_fit kw_types (MAP (ext_call_kw_type ret_type) opts) /\
+  EVERY (well_formed_type env.type_defs) arg_types /\
+  (MEM EKDefault opts ==> well_formed_type env.type_defs ret_type) ==>
+  ?target_v rest target_addr arg_tvs kw_tvs.
+    vs = target_v :: rest /\ dest_AddressV target_v = SOME target_addr /\
+    LENGTH rest = LENGTH arg_types + LENGTH opts /\
+    LIST_REL (\ty tv. evaluate_type env.type_defs ty = SOME tv) arg_types arg_tvs /\
+    values_have_types arg_tvs (TAKE (LENGTH arg_types) rest) /\
+    LIST_REL (\ty tv. evaluate_type env.type_defs ty = SOME tv)
+      (MAP (ext_call_kw_type ret_type) opts) kw_tvs /\
+    LIST_REL value_has_type kw_tvs (DROP (LENGTH arg_types) rest)
+Proof
+  strip_tac >> drule_all ext_call_operands_split_typed >> strip_tac >>
+  imp_res_tac arg_types_fit_LENGTH >>
+  `EVERY (well_formed_type env.type_defs) (MAP (ext_call_kw_type ret_type) opts)`
+    by (simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
+        Cases >>
+        fs[ext_call_kw_type_def, well_formed_type_def, evaluate_type_def]) >>
+  qpat_assum `EVERY _ arg_types`
+    (qx_choose_then `formal_args` assume_tac o MATCH_MP well_formed_types_evaluate) >>
+  qpat_assum `EVERY _ (MAP (ext_call_kw_type _) _)`
+    (qx_choose_then `formal_kws` assume_tac o MATCH_MP well_formed_types_evaluate) >>
+  qexistsl [`target_v`, `rest`, `target_addr`, `formal_args`, `formal_kws`] >>
+  qpat_assum `LENGTH call_types = LENGTH arg_types` SUBST_ALL_TAC >>
+  simp[] >>
+  conj_tac
+  >- (irule (cj 2 arg_type_fits_value_has_type) >>
+      qexistsl [`env.type_defs`, `call_types`, `arg_tvs`, `arg_types`] >> simp[]) >>
+  rewrite_tac[GSYM vyperTypeDefaultsTheory.values_have_types_LIST_REL] >>
+  irule (cj 2 arg_type_fits_value_has_type) >>
+  qexistsl [`env.type_defs`, `kw_types`, `kw_tvs`, `MAP (ext_call_kw_type ret_type) opts`] >>
+  simp[vyperTypeDefaultsTheory.values_have_types_LIST_REL]
 QED
 
 (* A keyword argument has the type its kind gives it. *)
@@ -1537,10 +1591,11 @@ QED
 Theorem eval_ext_call_result_sound:
   runtime_consistent env cx st /\
   exprs_runtime_typed env es vs /\
-  MAP expr_type es =
-    BaseT AddressT :: call_types ++ MAP (ext_call_kw_type ret_type) opts /\
+  MAP expr_type es = BaseT AddressT :: call_types ++ kw_types /\
   arg_types_fit call_types arg_types /\
+  arg_types_fit kw_types (MAP (ext_call_kw_type ret_type) opts) /\
   EVERY (well_formed_type env.type_defs) arg_types /\
+
   ext_call_opts_ok static opts /\
   evaluate_type env.type_defs ret_type = SOME ret_tv /\
   eval_ext_call cx static skip_check (func_name,arg_types,ret_type) opts vs st =
@@ -1556,7 +1611,9 @@ Proof
   strip_tac >>
   `state_well_typed st /\ env_consistent env cx st /\ accounts_well_typed st.accounts`
     by fs[runtime_consistent_def] >>
-  drule_all ext_call_operands_fit_typed >> strip_tac >> gvs[] >>
+  `MEM EKDefault opts ==> well_formed_type env.type_defs ret_type`
+    by simp[well_formed_type_def] >>
+  drule_all ext_call_operands_all_fit_typed >> strip_tac >> gvs[] >>
   `get_tenv cx = env.type_defs` by metis_tac[vyperTypeExtCallCoreTheory.runtime_consistent_get_tenv] >>
   drule_all build_ext_calldata_typed >>
   disch_then (qspec_then `func_name` strip_assume_tac) >>

@@ -24,7 +24,7 @@ Theorem ptr_pure_local_phi_input:
   L = pointer_derived_vars fn (alloca_roots fn) /\
   X = pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-  inst.inst_opcode = PHI /\ MEM out inst.inst_outputs /\
+  inst.inst_opcode = PHI /\ MEM out inst.inst_outputs /\ out IN fn_obs fn /\
   out IN L /\ out NOTIN X /\ MEM (Var v) inst.inst_operands ==>
   v IN L DIFF X
 Proof
@@ -45,11 +45,7 @@ Proof
     (simp[fn_pv_def] >> irule ptr_derived_mono >> simp[ptr_roots_finite]) >>
   `u IN fn_pv P fn` by metis_tac[SUBSET_DEF] >>
   `v IN fn_pv P fn` by
-    (`phi_pv_all_var fn (ptr_roots P fn)` by gvs[fn_ptr_ok_def] >>
-     qpat_x_assum `phi_pv_all_var _ _` mp_tac >>
-     simp[phi_pv_all_var_def] >>
-     disch_then (qspecl_then [`bb`,`inst`] mp_tac) >>
-     simp[GSYM fn_pv_def] >> metis_tac[]) >>
+    (fs[fn_ptr_ok_def, phi_ptr_ok_def] >> metis_tac[]) >>
   `v NOTIN X` by
     (strip_tac >>
      `out IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)` by

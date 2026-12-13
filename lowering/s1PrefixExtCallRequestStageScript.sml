@@ -338,7 +338,7 @@ Resume extcall_request_prefix[keywords]:
      rpt strip_tac >> irule expr_body_pre_mods_well_typed >>
      qpat_assum `!e st. MEM e xs /\ _ ==> expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
      qexists `mid` >> simp[]) >>
-  `MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts` by
+  `arg_types_fit (MAP expr_type kw_es) (MAP (ext_call_kw_type rt) opts)` by
     (simp[Abbr `kw_es`] >> fs[GSYM arithmeticTheory.SUC_ONE_ADD]) >>
   `ci_mono sa s1 /\ ci_mono s1 s2` by
     (conj_tac

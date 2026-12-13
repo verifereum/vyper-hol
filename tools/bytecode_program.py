@@ -6,14 +6,17 @@ import random
 import re
 
 import bytecode_program_bytes as byte_builtins
+import bytecode_program_control_flow as control_flow
+import bytecode_program_numeric as numeric
 import bytecode_program_sequence as sequence
 import bytecode_program_shapes as shapes
 import bytecode_program_stress as stress
 
 
 # (name, bits, signed) for the integer types the generator uses.
-INTS = [("uint256", 256, False), ("uint8", 8, False), ("uint128", 128, False),
-        ("int256", 256, True), ("int128", 128, True), ("int8", 8, True)]
+INTS = [("uint256", 256, False), ("uint8", 8, False), ("uint16", 16, False),
+        ("uint64", 64, False), ("uint128", 128, False), ("int256", 256, True),
+        ("int128", 128, True), ("int8", 8, True), ("int32", 32, True), ("int200", 200, True)]
 INT_TYPES = {name: (bits, signed) for name, bits, signed in INTS}
 SCALARS = list(INT_TYPES) + ["bool", "address", "bytes32"]
 SARRAY, DARRAY = "uint256[2]", "DynArray[uint256, 3]"
@@ -38,6 +41,13 @@ WITNESS_SHAPES = (
 def root_base(text: str) -> str:
     prefix, name = ("self.", text[5:]) if text.startswith("self.") else ("", text)
     return prefix + re.split(r"[.\[]", name, 1)[0]
+
+
+def shift_amount(op: str, amount: str) -> str:
+    if amount.isdigit():
+        return str(int(amount) % 257)
+    # Runners built before vyper-hol#2023 take time and memory linear in a left shift's amount.
+    return f"({amount} % 257)" if op.startswith("<<") else amount
 
 
 def is_dynarray(ty: str) -> bool:
@@ -400,21 +410,30 @@ class Program:
         return Index(index, False)
 
     def int_operator(self, ty: str) -> str:
-        _, signed = INT_TYPES[ty]
-        ops = ["+", "-", "*", "//", "%", "min", "max"]
-        ops += [] if signed else ["&", "|", "^"]
+        bits, signed = INT_TYPES[ty]
+        ops = ["+", "-", "*", "//", "%", "min", "max", "**"]
+        if not signed:
+            ops += ["&", "|", "^"]
+        if bits == 256:
+            ops += ["<<", ">>"]
+        if ty == "uint256":
+            ops += ["pow_mod256", "uint256_addmod", "uint256_mulmod"]
         return self.rng.choice(ops)
 
     def int_operation(self, ty: str, left: str, right: str,
                       divisor: str | None = None, *, op: str | None = None) -> str:
         op = self.int_operator(ty) if op is None else op
-        if op in ("min", "max"):
+        if op in ("min", "max", "pow_mod256"):
             return f"{op}({left}, {right})"
+        if op in ("uint256_addmod", "uint256_mulmod"):
+            return f"{op}({left}, {right}, {divisor})"
+        if op == "**":
+            return f"({right} ** {self.rng.randint(0, 3)})"
+        if op in ("+", "-", "*", "//") and self.rng.random() < 0.2:
+            fn = {"+": "unsafe_add", "-": "unsafe_sub", "*": "unsafe_mul", "//": "unsafe_div"}[op]
+            return f"{fn}({left}, {right})"
         if op in ("//", "%"):
             right = divisor if divisor is not None else right
-        elif op in ("+", "-", "*") and self.rng.random() < 0.2:
-            fn = {"+": "unsafe_add", "-": "unsafe_sub", "*": "unsafe_mul"}[op]
-            return f"{fn}({left}, {right})"
         return f"({left} {op} {right})"
 
     def comparison(self, ty: str, left: str, right: str) -> str:
@@ -481,10 +500,13 @@ class Program:
                 return self.literal(ty)
             anchor = rng.choice(names)
             if INT_TYPES[ty][1] and rng.random() < 0.1:
-                return f"-{anchor}"
+                return f"abs({anchor})" if ty == "int256" and rng.random() < 0.5 else f"-{anchor}"
             divisor = rng.choice(["1", "3", "7"] + names)
             op = self.int_operator(ty)
-            right = divisor if op in ("//", "%") else sub()
+            if op in ("<<", ">>"):
+                right = shift_amount(op, self.expr("uint256", env, depth - 1))
+            else:
+                right = divisor if op == "%" else sub()
             return self.int_operation(ty, anchor, right, divisor, op=op)
         if ty == "bool":
             choice = rng.randrange(4)
@@ -601,10 +623,13 @@ class Program:
                     _, signed = INT_TYPES[target.ty]
                     ops = ["+=", "-=", "*=", "//=", "%="]
                     ops += [] if signed else ["&=", "|=", "^="]
+                    ops += ["<<=", ">>="] if target.ty == "uint256" else []
                     op = rng.choice(ops)
                     rhs = self.target_rhs(target, env)
                     if op in ("//=", "%=") and rhs == "0":
                         rhs = "1"
+                    if op in ("<<=", ">>="):
+                        rhs = shift_amount(op, rhs)
                     out.append(f"{pad}{target.text} {op} {rhs}")
             elif choice == 3:
                 assignment = self.overlapping_assignment(env, 1)
@@ -865,7 +890,7 @@ class Program:
                 "state_witness_bytes" if result_type == "bytes32" else "state_witness_uint")
         self.witness_prefix = [f"    {base} = {initial}", f"    self.{slot} = {expression}"]
 
-    def generate(self, *, include_abi_decode: bool = True) -> str:
+    def generate(self, *, parity: bool = False) -> str:
         rng = self.rng
         self.declare_types()
         for index in range(rng.randint(2, 4)):
@@ -916,11 +941,12 @@ class Program:
             returns = [ret] if ret else None
             body = prefix + self.block(env, 1, 2, returns)
             self.lines += self.ended(body, returns, env) if returns else body
-        self.lines += byte_builtins.external(rng, self.name("f"), include_abi_decode=include_abi_decode)
+        self.lines += byte_builtins.external(rng, self.name("f"), include_abi_decode=not parity)
+        self.lines += numeric.external(rng, self.name("f"), parity=parity)
         return "\n".join(self.lines) + "\n"
 
 
-def generated_source(seed: str, *, include_abi_decode: bool = True) -> str:
+def generated_source(seed: str, *, parity: bool = False) -> str:
     return """state_initial: uint256
 state_creations: uint256
 state_witness_uint: uint256
@@ -934,7 +960,7 @@ def __init__(initial: uint256):
     assert msg.value <= 128
     self.state_initial = initial
 
-""" + Program(random.Random(seed)).generate(include_abi_decode=include_abi_decode) + """
+""" + Program(random.Random(seed)).generate(parity=parity) + """
 @external
 @payable
 def state_fund():
@@ -954,7 +980,7 @@ def state_create(amount: uint256) -> address:
     self.state_creations += 1
     return create_copy_of(self, value=amount)
 
-""" + family(seed).source(seed)
+""" + control_flow.source(seed) + family(seed).source(seed)
 
 
 def generated_deployment(seed: str) -> dict:

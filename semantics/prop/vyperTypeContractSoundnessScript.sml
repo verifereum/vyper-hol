@@ -256,9 +256,9 @@ Finalise constants_env_preserves_lookup_not_key[local]
 
 Theorem constants_env_head_constant_type[local]:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src)
-    ((VariableDecl vis (Constant e) id ty init)::ts))) /\
+    ((VariableDecl vis (Constant e gb) id ty init)::ts))) /\
   constants_env cx am addr src
-    ((VariableDecl vis (Constant e) id ty init)::ts) acc = SOME cenv ==>
+    ((VariableDecl vis (Constant e gb) id ty init)::ts) acc = SOME cenv ==>
   ?tv v. FLOOKUP cenv id = SOME (tv,v) /\
          evaluate_type (get_tenv cx) ty = SOME tv
 Proof
@@ -276,7 +276,7 @@ QED
 Theorem constants_env_contains_constant_type[local]:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) ts)) /\
   constants_env cx am addr src ts acc = SOME cenv /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
   ?tv v. FLOOKUP cenv id = SOME (tv,v) /\
          evaluate_type (get_tenv cx) ty = SOME tv
 Proof
@@ -285,9 +285,9 @@ Proof
   qid_spec_tac `cenv` >> qid_spec_tac `acc` >>
   Induct_on `ts` >- simp[] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `h = VariableDecl vis (Constant e) id ty init`
+  Cases_on `h = VariableDecl vis (Constant e gb) id ty init`
   >- (gvs[] >> metis_tac[SRULE [] constants_env_head_constant_type]) >>
-  `MEM (VariableDecl vis (Constant e) id ty init) ts` by gvs[] >>
+  `MEM (VariableDecl vis (Constant e gb) id ty init) ts` by gvs[] >>
   qpat_x_assum `MEM _ (h::ts)` kall_tac >>
   Cases_on `h` >>
   gvs[constants_env_def, constants_env_trace_def, toplevel_vtype_keys_toplevel_def] >>
@@ -366,7 +366,7 @@ Theorem evaluate_module_constants_contains_constant_type[local]:
   ALL_DISTINCT (MAP FST mods) /\
   ALL_DISTINCT (contract_keys toplevel_vtype_keys_toplevel mods) /\
   ALOOKUP mods src = SOME ts /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts /\
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
   evaluate_module_constants cx am addr mods = SOME am_c ==>
   ?tv v. FLOOKUP (get_source_immutables src
     (case ALOOKUP am_c.immutables addr of SOME m => m | NONE => []))
@@ -410,7 +410,7 @@ QED
 Theorem evaluate_all_constants_contains_constant_type[local]:
   contract_namespaces_ok F mods /\
   ALOOKUP mods src = SOME ts /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts /\
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
   evaluate_all_constants cx am addr mods = SOME am_c ==>
   ?tv v. FLOOKUP (get_source_immutables src
     (case ALOOKUP am_c.immutables addr of SOME m => m | NONE => []))
@@ -489,87 +489,37 @@ Theorem deploy_constants_setup_bare_globals_ready:
          (case ALOOKUP am_c.immutables target of SOME m => m | NONE => [])) id = SOME (tv,v) ==>
      evaluate_type (type_env_all_modules mods) ty = SOME tv)
 Proof
-  rw[check_contract_def] >>
-  gvs[]
-  >- (rw[] >>
-      drule build_contract_type_artifact_bare_globals_sound >>
-      disch_then drule >>
-      strip_tac >>
-      gvs[]
-      >- (`IS_SOME (FLOOKUP (get_source_immutables src imms) id)` by
-            (irule initial_immutables_contains_decl >>
-             qexists `mods` >> qexists `type_env_all_modules mods` >> qexists `ts` >>
-             simp[] >>
-             conj_tac
-             >- (irule find_var_decl_by_name_NONE_Immutable >>
-                 conj_tac
-                 >- (qexists `src` >>
-                     irule contract_namespaces_ok_module_toplevel_vtype_keys >>
-                     metis_tac[alistTheory.ALOOKUP_MEM]) >>
-                 metis_tac[]) >>
-             metis_tac[is_immutable_decl_MEM]) >>
-          gvs[IS_SOME_EXISTS] >>
-          qexists `x` >>
-          irule evaluate_all_constants_preserves_bare_global_lookup_type >>
-          qexistsl [`am with immutables updated_by CONS (tx.target,imms)`,
-                   `FEMPTY |+ ((src,id),ty)`,
-                   `cx`, `mods`, `ts`, `ty`] >>
-          gvs[FLOOKUP_UPDATE, initial_target_immutables_lookup] >>
-          gvs[] >>
-          metis_tac[constants_do_not_clobber_single_immutable]) >>
-      gvs[] >>
-      drule_all evaluate_all_constants_contains_constant_type >>
-      strip_tac >> simp[IS_SOME_EXISTS]) >>
-  rw[] >>
-  `(?ts vis id_str init.
-      ALOOKUP mods src = SOME ts /\
-      MEM (VariableDecl vis Immutable id_str ty init) ts /\
-      id = id_str) \/
-   (?ts vis e id_str init.
-      ALOOKUP mods src = SOME ts /\
-      MEM (VariableDecl vis (Constant e) id_str ty init) ts /\
-      id = id_str)` by
-    metis_tac[build_contract_type_artifact_bare_globals_sound] >>
-  gvs[]
-  >- (`IS_SOME (FLOOKUP (get_source_immutables src imms) id)` by
-        (irule initial_immutables_contains_decl >>
-         qexists `mods` >> qexists `type_env_all_modules mods` >> qexists `ts` >>
-         simp[] >>
-         conj_tac
-         >- (irule find_var_decl_by_name_NONE_Immutable >>
-             conj_tac
-             >- (qexists `src` >>
-                 irule contract_namespaces_ok_module_toplevel_vtype_keys >>
-                 metis_tac[alistTheory.ALOOKUP_MEM]) >>
-             metis_tac[]) >>
-         metis_tac[is_immutable_decl_MEM]) >>
-      gvs[IS_SOME_EXISTS] >>
-      `FLOOKUP
-         (get_source_immutables src
-            (case ALOOKUP am_c.immutables tx.target of NONE => [] | SOME m => m))
-         id = SOME x` by
-        (irule evaluate_all_constants_preserves_bare_global_lookup_type >>
-         qexistsl [`am with immutables updated_by CONS (tx.target,imms)`,
-                   `FEMPTY |+ ((src,id),ty)`,
-                   `cx`, `mods`, `ts`, `ty`] >>
-         gvs[FLOOKUP_UPDATE, initial_target_immutables_lookup] >>
-         metis_tac[constants_do_not_clobber_single_immutable]) >>
-      gvs[] >>
-      `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) ts))` by
-        (irule contract_namespaces_ok_module_toplevel_vtype_keys >>
-         metis_tac[alistTheory.ALOOKUP_MEM]) >>
-      `is_immutable_decl id ts` by
-        metis_tac[is_immutable_decl_MEM] >>
-      irule initial_immutables_all_bare_global_type >>
-      qexistsl [`id`, `imms`, `mods`, `src`, `ts`, `v`] >>
-      gvs[] >>
-      metis_tac[module_immutable_name_type_unique]) >>
-  drule evaluate_all_constants_contains_constant_type >>
-  disch_then drule >>
-  disch_then drule >>
-  disch_then drule >>
   strip_tac >>
-  gvs[]
+  qpat_x_assum `check_contract F layouts target mods = SOME call_art` mp_tac >>
+  simp[check_contract_def] >> strip_tac >> gvs[] >>
+  `!src id ty.
+     FLOOKUP (build_contract_type_artifact F mods).cta_bare_globals (src,id) = SOME ty ==>
+     ?tv v. FLOOKUP (get_source_immutables src
+       (case ALOOKUP am_c.immutables tx.target of SOME m => m | NONE => [])) id =
+       SOME (tv,v) /\ evaluate_type (type_env_all_modules mods) ty = SOME tv` by
+    (rpt strip_tac >>
+     drule_all build_contract_type_artifact_bare_globals_sound >>
+     strip_tac >> gvs[]
+     >- (`ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) ts))` by
+           (irule contract_namespaces_ok_module_toplevel_vtype_keys >>
+            metis_tac[alistTheory.ALOOKUP_MEM]) >>
+         `is_immutable_decl id ts` by metis_tac[is_immutable_decl_MEM] >>
+         `IS_SOME (FLOOKUP (get_source_immutables src imms) id)` by
+           (irule initial_immutables_contains_decl >>
+            qexistsl [`mods`,`type_env_all_modules mods`,`ts`] >> simp[] >>
+            metis_tac[find_var_decl_by_name_NONE_Immutable]) >>
+         gvs[IS_SOME_EXISTS] >> PairCases_on `x` >>
+         qexistsl [`x0`,`x1`] >> conj_tac
+         >- (irule evaluate_all_constants_preserves_bare_global_lookup_type >>
+             qexistsl [`am with immutables updated_by CONS (tx.target,imms)`,
+                       `FEMPTY |+ ((src,id),ty)`, `cx`, `mods`, `ts`, `ty`] >>
+             gvs[FLOOKUP_UPDATE, initial_target_immutables_lookup] >>
+             metis_tac[constants_do_not_clobber_single_immutable]) >>
+         irule initial_immutables_all_bare_global_type >>
+         qexistsl [`id`,`imms`,`mods`,`src`,`ts`,`x1`] >> simp[] >>
+         metis_tac[module_immutable_name_type_unique]) >>
+     drule_all evaluate_all_constants_contains_constant_type >> simp[]) >>
+  metis_tac[IS_SOME_EXISTS, optionTheory.SOME_11, pairTheory.PAIR_EQ]
 QED
 
 
@@ -629,7 +579,7 @@ Proof
   rw[deployment_constant_cells_typed_def]
   >- (gvs[deployment_constants_input_tags_agree_def] >>
       qpat_x_assum `!src ts vis mut id ty init tv v. _`
-        (qspecl_then [`src`,`ts`,`vis`,`Constant e`,`id`,`ty`,`init`,`tv`,`v`]
+        (qspecl_then [`src`,`ts`,`vis`,`Constant e gb`,`id`,`ty`,`init`,`tv`,`v`]
           mp_tac) >>
       simp[]) >>
   Cases_on `ALOOKUP am.immutables addr` >>
@@ -724,18 +674,18 @@ Proof
                       read_result (set_current_module cx src) result od)
           (initial_state (merge_constants cx.txn.target src acc am) [FEMPTY])` >>
          gvs[set_current_module_def]) >>
-      `machine_well_typed
-         (merge_constants cx.txn.target src acc am)` by
-        metis_tac[merge_constants_machine_well_typed] >>
       `deployment_constant_cells_typed
          (type_env_all_modules mods) cx.txn.target mods
          (merge_constants cx.txn.target src acc am)` by
         (irule merge_constants_preserves_constant_cells_typed >> simp[] >>
          metis_tac[]) >>
+      rename1 `MEM (VariableDecl vis (Constant e gb) id ty init) tls` >>
       `check_toplevel_decl mods artifact src
-         (VariableDecl v (Constant e) s t o')` by
-        metis_tac[check_contract_toplevel_decl_MEM] >>
-      gvs[check_toplevel_decl_def] >>
+         (VariableDecl vis (Constant e gb) id ty init)` by
+        (drule_all check_contract_toplevel_decl_MEM >> simp[]) >>
+      `well_typed_expr (artifact_env artifact mods src) e /\
+       expr_type e = ty /\ constant_expr mods e` by
+        (Cases_on `gb` >> fs[check_toplevel_decl_def, pairTheory.ELIM_UNCURRY]) >>
       `value_runtime_typed (artifact_env artifact mods src) (expr_type e) eval_v` by
         (irule constant_eval_expr_read_typed >> simp[] >>
          qexistsl [`merge_constants cx.txn.target src acc am`,
@@ -744,28 +694,20 @@ Proof
       `value_has_type eval_tv eval_v` by
         gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def, artifact_env_def] >>
       `well_formed_type_value eval_tv` by
-        metis_tac[vyperTypeValuesTheory.evaluate_type_well_formed_type_value] >>
+        (drule vyperTypeValuesTheory.evaluate_type_well_formed_type_value >> simp[]) >>
       first_x_assum (qspecl_then
-        [`acc |+ (s,(eval_tv,eval_v))`,`cenv`] mp_tac) >>
+        [`acc |+ (id,(eval_tv,eval_v))`,`cenv`] mp_tac) >>
       simp[] >> impl_tac
       >- (conj_tac
-          >- (rw[constant_fmap_well_typed_def, FLOOKUP_UPDATE] >>
-          Cases_on `id = s` >> gvs[] >>
-              metis_tac[constant_fmap_well_typed_def]) >>
-          rw[constant_fmap_declared_typed_def, FLOOKUP_UPDATE] >>
-          Cases_on `id = s` >> gvs[]
-          >- (qexistsl [`v`,`e`,`expr_type e`,`o'`] >> gvs[]) >>
-          metis_tac[constant_fmap_declared_typed_def]) >>
+          >- (gvs[constant_fmap_well_typed_def, FLOOKUP_UPDATE] >>
+              qx_gen_tac `key` >> rpt gen_tac >> Cases_on `id = key` >>
+              gvs[] >> strip_tac >> gvs[] >>
+              qpat_x_assum `!k tv v. FLOOKUP acc k = SOME (tv,v) ==> _`
+                (qspecl_then [`key`,`tv`,`v`] mp_tac) >> simp[]) >>
+          drule_all constant_fmap_declared_typed_update >> simp[]) >>
       simp[])
-      >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-      >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-      >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[]))
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
-  >- (first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
+      >> first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[])
+  >> first_x_assum (qspecl_then [`acc`,`cenv`] mp_tac) >> simp[]
 QED
 
 Theorem checked_evaluate_module_constants_preserves_invariants[local]:
@@ -874,9 +816,7 @@ Proof
           | SOME m => m | NONE => []))
        id = SOME (tv,v) /\
      evaluate_type (get_tenv cx) ty = SOME tv` by
-    (irule evaluate_all_constants_contains_constant_type >>
-     qexistsl [`am`,`e`,`init`,`mods`,`ts`,`vis`] >>
-     simp[] >> metis_tac[]) >>
+    (drule_all evaluate_all_constants_contains_constant_type >> simp[]) >>
   qexistsl [`tv`,`v`] >> simp[] >>
   Cases_on `ALOOKUP am_c.immutables cx.txn.target` >>
   gvs[get_source_immutables_def] >>
@@ -2687,56 +2627,207 @@ Proof
   simp[int_calls_expr_def]
 QED
 
+Theorem soundness_getter_tuple_shape[local]:
+  is_public_getter_decl fn decl /\
+  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
+  mut = View /\ dflts = [] /\
+  ?exp. body = [Return (SOME exp)] /\
+    ((?dm ty init. decl = VariableDecl (Public nr) dm fn ty init /\
+       (exp = TopLevelName ty (src,fn) \/
+        (?e g. dm = Constant e (SOME g) /\ exp = apply_getter_subscripts g args) \/
+        (?kt vt. build_getter (TopLevelName ty (src,fn)) kt vt 0 = (args,ret,exp)))) \/
+     (?tr kt vt init. decl = HashMapDecl (Public nr) tr fn kt vt init /\
+       build_getter (TopLevelName NoneT (src,fn)) kt vt 0 = (args,ret,exp)))
+Proof
+  Cases_on `decl` >> simp[is_public_getter_decl_def, external_getter_tuple_def]
+  >- (Cases_on `v` >> gvs[is_public_getter_decl_def, external_getter_tuple_def] >>
+      Cases_on `is_ArrayT t` >> simp[variable_getter_def, getter_def] >>
+      rpt (pairarg_tac >> gvs[]) >>
+      Cases_on `v0` >> gvs[] >>
+      strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]) >>
+  Cases_on `v` >> gvs[is_public_getter_decl_def, external_getter_tuple_def, getter_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[]
+QED
+
+Theorem soundness_apply_getter_int_calls_empty[local]:
+  !args exp. int_calls_expr exp = [] ==>
+    int_calls_expr (apply_getter_subscripts exp args) = []
+Proof
+  Induct >> simp[apply_getter_subscripts_def] >>
+  gen_tac >> PairCases_on `h` >> simp[apply_getter_subscripts_def, int_calls_expr_def]
+QED
+
 Theorem selected_public_getter_body_int_calls_empty:
+  (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     int_calls_expr g = []) /\
   is_public_getter_decl fn decl /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
   int_calls_stmts body = []
 Proof
-  rpt strip_tac >>
-  Cases_on `decl` >>
-  gvs[is_public_getter_decl_def, external_getter_tuple_def]
-  >- (Cases_on `v` >> gvs[] >>
-      Cases_on `is_ArrayT t` >> gvs[]
-      >- (drule_all array_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-          `int_calls_expr (TopLevelName t (src,s)) = []` by
-            simp[int_calls_expr_def] >>
-          `int_calls_expr exp = []` by
-            metis_tac[build_getter_int_calls_empty] >>
-          simp[int_calls_stmt_def, int_calls_expr_def]) >>
-      gvs[external_getter_tuple_def, getter_def] >>
-      simp[int_calls_expr_def, int_calls_stmt_def]) >>
-  Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-  drule_all hashmap_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-  `int_calls_expr (TopLevelName NoneT (src,fn)) = []` by
-    simp[int_calls_expr_def] >>
-  `int_calls_expr exp = []` by
-    metis_tac[build_getter_int_calls_empty] >>
-  simp[int_calls_expr_def, int_calls_stmt_def]
+  strip_tac >> drule_all soundness_getter_tuple_shape >>
+  strip_tac >> gvs[int_calls_stmt_def, int_calls_expr_def] >>
+  metis_tac[build_getter_int_calls_empty, int_calls_expr_def,
+            soundness_apply_getter_int_calls_empty]
+QED
+
+Theorem soundness_getter_result_array_length[local]:
+  getter_context_equiv cx1 cx2 ==>
+  result_array_length cx1 r = result_array_length cx2 r
+Proof
+  strip_tac >>
+  drule getter_context_equiv_read_result >> disch_then (qspec_then `r` assume_tac) >>
+  Cases_on `r` >> simp[result_array_length_def] >>
+  Cases_on `p` >> simp[result_array_length_def] >>
+  rename1 `result_array_length _ (PlaceR (StoragePlace tr slot tv))` >>
+  Cases_on `tv` >> simp[result_array_length_def] >>
+  rename1 `StoragePlace tr slot (ArrayTV tv bd)` >> Cases_on `bd` >>
+  drule getter_context_equiv_get_storage_backend >>
+  disch_then (qspec_then `tr` assume_tac) >> simp[result_array_length_def]
+QED
+
+Theorem soundness_getter_common_tenv[local]:
+  getter_context_equiv cx1 cx2 ==>
+  ?mods. get_tenv cx1 = type_env_all_modules mods /\
+         get_tenv cx2 = type_env_all_modules mods
+Proof
+  strip_tac >> `get_tenv cx1 = get_tenv cx2` by simp[getter_context_equiv_get_tenv] >>
+  Cases_on `ALOOKUP cx1.sources cx1.txn.target`
+  >- (qexists `[]` >> fs[get_tenv_def, type_env_all_modules_def]) >>
+  qexists `x` >> fs[get_tenv_def]
+QED
+
+Theorem soundness_getter_constant_builtin[local]:
+  getter_context_equiv cx1 cx2 /\ constant_builtin bt /\
+  eval_exprs cx1 es = eval_exprs cx2 es /\
+  (es <> [] ==> eval_expr cx1 (HD es) = eval_expr cx2 (HD es)) ==>
+  eval_expr cx1 (Builtin ty bt es) = eval_expr cx2 (Builtin ty bt es)
+Proof
+  strip_tac >>
+  `code_slice_source bt es = NONE` by
+    (Cases_on `code_slice_source bt es` >> gvs[] >>
+     PairCases_on `x` >> gvs[code_slice_source_SOME, constant_builtin_def]) >>
+  `~is_self_codesize bt es /\ bt <> Env MsgGas` by
+    (Cases_on `bt` >> fs[constant_builtin_def, is_self_codesize_def] >>
+     rename1 `constant_builtin (Acc op)` >> Cases_on `op` >>
+     fs[constant_builtin_def, is_self_codesize_def]) >>
+  drule soundness_getter_common_tenv >> strip_tac >>
+  `!acc vs. evaluate_builtin cx1 acc ty bt (MAP expr_type es) vs =
+            evaluate_builtin cx2 acc ty bt (MAP expr_type es) vs` by
+    (qspecl_then [`bt`,`cx1`,`mods`] mp_tac evaluate_builtin_constant_context >>
+     qspecl_then [`bt`,`cx2`,`mods`] mp_tac evaluate_builtin_constant_context >>
+     simp[]) >>
+  `!r. result_array_length cx1 r = result_array_length cx2 r` by
+    (drule soundness_getter_result_array_length >> simp[]) >>
+  (* Len's arity check rejects an empty list before evaluating HD. *)
+  Cases_on `es = []` >> Cases_on `bt = Len` >> gvs[] >>
+  simp[Ntimes evaluate_def 2, builtin_args_length_ok_def, type_check_def,
+       ignore_bind_def, bind_def, raise_def] >> simp[Once evaluate_def,
+       builtin_args_length_ok_def, type_check_def, ignore_bind_def, bind_def, raise_def] >>
+  simp[Once evaluate_def, assert_def, raise_def, bind_def, FUN_EQ_THM]
+QED
+
+Theorem soundness_getter_constant_type_builtin[local]:
+  getter_context_equiv cx1 cx2 /\ constant_type_builtin tb /\
+  eval_exprs cx1 es = eval_exprs cx2 es ==>
+  eval_expr cx1 (TypeBuiltin ty tb typ es) = eval_expr cx2 (TypeBuiltin ty tb typ es)
+Proof
+  strip_tac >>
+  drule soundness_getter_common_tenv >> strip_tac >>
+  `!vs. evaluate_type_builtin cx1 tb typ (MAP expr_type es) vs =
+        evaluate_type_builtin cx2 tb typ (MAP expr_type es) vs` by
+    (qspecl_then [`tb`,`cx1`,`mods`] mp_tac evaluate_type_builtin_constant_context >>
+     qspecl_then [`tb`,`cx2`,`mods`] mp_tac evaluate_type_builtin_constant_context >>
+     simp[]) >>
+  simp[Ntimes evaluate_def 2]
+QED
+
+Theorem soundness_int_calls_named_exprs_map[local]:
+  !fs. int_calls_named_exprs fs = int_calls_exprs (MAP SND fs)
+Proof
+  Induct >> simp[int_calls_expr_def] >> gen_tac >> PairCases_on `h` >>
+  simp[int_calls_expr_def]
+QED
+
+Theorem soundness_constant_list_context[local]:
+  !es. EVERY (\e. int_calls_expr e = [] /\ eval_expr cx1 e = eval_expr cx2 e) es /\
+       getter_context_equiv cx1 cx2 ==>
+       int_calls_exprs es = [] /\ eval_exprs cx1 es = eval_exprs cx2 es
+Proof
+  Induct >- simp[int_calls_expr_def, Ntimes evaluate_def 2] >>
+  simp[EVERY_DEF] >> rpt strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  `!r. read_result cx1 r = read_result cx2 r` by
+    (drule getter_context_equiv_read_result >> simp[]) >>
+  simp[int_calls_expr_def, Ntimes evaluate_def 2]
+QED
+
+Theorem soundness_constant_expr_context[local]:
+  getter_context_equiv cx1 cx2 ==>
+  !mods exp. constant_expr mods exp ==>
+    int_calls_expr exp = [] /\ eval_expr cx1 exp = eval_expr cx2 exp
+Proof
+  strip_tac >> recInduct constant_expr_ind >>
+  simp[constant_expr_def, int_calls_expr_def] >>
+  conj_tac >- simp[getter_context_equiv_eval_TopLevelName] >>
+  conj_tac >- simp[Ntimes evaluate_def 2] >>
+  conj_tac >- (rpt strip_tac >> gvs[] >>
+    `!r. read_result cx1 r = read_result cx2 r` by
+      (drule getter_context_equiv_read_result >> simp[]) >>
+    `!r. conditional_result cx1 r = conditional_result cx2 r` by
+      (Cases >> simp[conditional_result_def] >>
+       `!p. place_type_value cx1 p = place_type_value cx2 p` by
+         (drule getter_context_equiv_place_type_value >> simp[]) >>
+       `!p. read_place cx1 p = read_place cx2 p` by
+         (drule getter_context_equiv_read_place >> simp[]) >> simp[]) >>
+    simp[Ntimes evaluate_def 2, switch_BoolV_def]) >>
+  conj_tac >- (rpt gen_tac >> PairCases_on `v5` >>
+    rw[soundness_int_calls_named_exprs_map] >>
+    `int_calls_exprs (MAP SND kes) = [] /\
+     eval_exprs cx1 (MAP SND kes) = eval_exprs cx2 (MAP SND kes)` by
+      (irule soundness_constant_list_context >> simp[EVERY_MEM] >> fs[EVERY_MEM]) >>
+    simp[Ntimes evaluate_def 2]) >>
+  conj_tac >- (rpt strip_tac >> gvs[] >> irule getter_context_equiv_eval_Subscript >> simp[]) >>
+  conj_tac >- (rpt strip_tac >> gvs[] >>
+    `!ty r sb. select_result cx1 ty r sb = select_result cx2 ty r sb` by
+      (drule getter_context_equiv_select_result >> simp[]) >>
+    simp[Ntimes evaluate_def 2]) >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >>
+  `int_calls_exprs es = [] /\ eval_exprs cx1 es = eval_exprs cx2 es` by
+    (irule soundness_constant_list_context >> simp[EVERY_MEM] >> fs[EVERY_MEM]) >>
+  simp[] >- (irule soundness_getter_constant_builtin >> simp[] >>
+    strip_tac >> `MEM (HD es) es` by (Cases_on `es` >> gvs[]) >> fs[EVERY_MEM]) >>
+  irule soundness_getter_constant_type_builtin >> simp[]
+QED
+
+Theorem soundness_apply_getter_context_equiv[local]:
+  !args exp. getter_context_equiv cx1 cx2 /\
+    eval_expr cx1 exp = eval_expr cx2 exp ==>
+    eval_expr cx1 (apply_getter_subscripts exp args) =
+    eval_expr cx2 (apply_getter_subscripts exp args)
+Proof
+  Induct >> simp[apply_getter_subscripts_def] >>
+  gen_tac >> PairCases_on `h` >> rpt strip_tac >>
+  simp[apply_getter_subscripts_def] >> first_x_assum irule >> simp[] >>
+  irule getter_context_equiv_eval_Subscript >> simp[eval_Name_context_irrelevant]
 QED
 
 Theorem selected_public_getter_body_eval_context_equiv:
+  (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     constant_expr mods g) /\
   is_public_getter_decl fn decl /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) /\
   getter_context_equiv cx1 cx2 ==>
   ?exp. body = [Return (SOME exp)] /\
         eval_expr cx1 exp = eval_expr cx2 exp
 Proof
-  Cases_on `decl` >>
-  gvs[is_public_getter_decl_def, external_getter_tuple_def]
-  >- (Cases_on `v` >> gvs[] >>
-      Cases_on `is_ArrayT t` >> gvs[]
-      >- (rpt strip_tac >>
-          drule_all array_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-          irule build_getter_eval_context_equiv >> simp[] >>
-          metis_tac[getter_context_equiv_eval_TopLevelName]) >>
-      rpt strip_tac >>
-      gvs[external_getter_tuple_def] >>
-      metis_tac[getter_context_equiv_eval_TopLevelName]) >>
-  Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-  rpt strip_tac >>
-  drule_all hashmap_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-  irule build_getter_eval_context_equiv >> simp[] >>
-  metis_tac[getter_context_equiv_eval_TopLevelName]
+  strip_tac >>
+  `!ty key. eval_expr cx1 (TopLevelName ty key) = eval_expr cx2 (TopLevelName ty key)` by
+    (drule getter_context_equiv_eval_TopLevelName >> simp[]) >>
+  drule_all soundness_getter_tuple_shape >> strip_tac >> gvs[]
+  >~ [`eval_expr _ (apply_getter_subscripts _ _) = _`] >-
+    (irule soundness_apply_getter_context_equiv >> simp[] >>
+     drule soundness_constant_expr_context >> metis_tac[]) >>
+  metis_tac[build_getter_eval_context_equiv]
 QED
 
 
@@ -2925,6 +3016,16 @@ Proof
   gvs[env_consistent_def]
 QED
 
+Theorem soundness_checked_getter_constant_base[local]:
+  check_contract F layouts (addr:160 word) mods = SOME art /\
+  ALOOKUP mods src = SOME ts /\
+  MEM (VariableDecl vis (Constant e (SOME g)) id ty init) ts ==>
+  constant_expr mods g
+Proof
+  strip_tac >> drule_all check_contract_toplevel_decl_MEM >>
+  simp[check_toplevel_decl_def, pairTheory.ELIM_UNCURRY]
+QED
+
 Theorem checked_public_getter_post_prefix_body_setup_selected:
   check_contract F am.layouts tx.target mods = SOME art /\
   checked_contract_runtime_ready art mods am tx /\
@@ -2956,13 +3057,12 @@ Theorem checked_public_getter_post_prefix_body_setup_selected:
            (empty_call_txn with target := tx.target) src) body st0)
 Proof
   rpt strip_tac >>
+  `!vis e g id ty init. decl = VariableDecl vis (Constant e (SOME g)) id ty init ==>
+      constant_expr mods g` by
+    (rpt strip_tac >> gvs[] >> drule_all soundness_checked_getter_constant_base >> simp[]) >>
   drule checked_public_getter_body_typing_package >>
-  disch_then drule >>
-  disch_then drule >>
-  disch_then drule >>
-  disch_then drule >>
-  disch_then drule >>
-  strip_tac >>
+  disch_then drule >> disch_then drule >> disch_then drule >>
+  disch_then drule >> disch_then drule >> strip_tac >>
   gvs[checked_contract_runtime_ready_def] >>
   `immutables_ready art.cta_bare_globals art.cta_toplevel_vtypes
      (initial_evaluation_context am.sources am.layouts tx src) am.immutables` by
@@ -2983,46 +3083,62 @@ Proof
          irule bind_arguments_env_scopes_consistent >>
          qexistsl [`args`, `type_env_all_modules mods`, `vals`] >>
          gvs[function_entry_env_def, get_tenv_def,
-             initial_evaluation_context_def] >>
-         metis_tac[])
+             initial_evaluation_context_def] >> metis_tac[])
      >- (gvs[env_immutables_consistent_def, function_entry_env_def,
               artifact_env_def, FOLDL_extend_local_args_static] >> rw[] >>
-         qpat_x_assum
-           `immutables_ready _ _
-              (initial_evaluation_context am.sources am.layouts tx src) _`
-           mp_tac >>
-         simp[immutables_ready_def] >> strip_tac >>
-         metis_tac[])) >>
-  `getter_context_equiv
-     (initial_evaluation_context am.sources am.layouts tx src)
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src)` by
-    simp[getter_context_equiv_initial_empty_tx] >>
-  drule_all selected_public_getter_body_eval_context_equiv >> strip_tac >>
-  gvs[] >>
-  `!st0. eval_stmts
-      (initial_evaluation_context am.sources am.layouts tx src)
-      [Return (SOME exp)] st0 =
-    eval_stmts
-      (initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src)
-      [Return (SOME exp)] st0` by
-    (gen_tac >> AP_THM_TAC >>
-     metis_tac[getter_context_equiv_eval_single_Return]) >>
-  `context_well_typed
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src)` by
-    simp[context_well_typed_def, initial_evaluation_context_def,
+         qpat_x_assum `immutables_ready _ _ _ _` mp_tac >>
+         simp[immutables_ready_def] >> strip_tac >> metis_tac[])) >>
+  qabbrev_tac `empty_cx = initial_evaluation_context am.sources am.layouts
+       (empty_call_txn with target := tx.target) src` >>
+  `getter_context_equiv (initial_evaluation_context am.sources am.layouts tx src)
+       empty_cx` by simp[Abbr `empty_cx`, getter_context_equiv_initial_empty_tx] >>
+  drule_all selected_public_getter_body_eval_context_equiv >> strip_tac >> gvs[] >>
+  `eval_stmts (initial_evaluation_context am.sources am.layouts tx src)
+     [Return (SOME exp)] = eval_stmts empty_cx [Return (SOME exp)]` by
+    (drule_all getter_context_equiv_eval_single_Return >> simp[]) >>
+  `context_well_typed empty_cx` by
+    simp[Abbr `empty_cx`, context_well_typed_def, initial_evaluation_context_def,
          empty_call_txn_def] >>
-  `functions_well_typed
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src)` by
-    (irule check_contract_functions_well_typed_initial >> simp[]) >>
-  `env_consistent (function_entry_env art mods src External args)
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src) st` by
-    (drule initial_env_consistent_empty_tx >> simp[]) >>
+  `functions_well_typed empty_cx` by
+    (simp[Abbr `empty_cx`] >> irule check_contract_functions_well_typed_initial >> simp[]) >>
+  `env_consistent (function_entry_env art mods src External args) empty_cx st` by
+    (simp[Abbr `empty_cx`] >> drule initial_env_consistent_empty_tx >> simp[]) >>
   simp[]
+QED
+
+Theorem soundness_selected_getter_empty_context_safe[local]:
+  check_contract F am.layouts tx.target mods = SOME art /\
+  checked_contract_runtime_ready art mods am tx /\
+  ALOOKUP mods src = SOME ts /\ MEM decl ts /\
+  is_public_getter_decl tx.function_name decl /\
+  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
+  call_evaluation_safe
+    (initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src) (int_calls_stmts body)
+Proof
+  strip_tac >>
+  `!vis e g id ty init. decl = VariableDecl vis (Constant e (SOME g)) id ty init ==>
+      int_calls_expr g = []` by
+    (rpt strip_tac >> gvs[] >>
+     `getter_context_equiv empty_evaluation_context empty_evaluation_context`
+       by simp[getter_context_equiv_def] >>
+     drule soundness_constant_expr_context >>
+     disch_then (qspecl_then [`mods`,`g`] mp_tac) >>
+     drule_all soundness_checked_getter_constant_base >> simp[]) >>
+  drule_all selected_public_getter_body_int_calls_empty >> disch_then SUBST1_TAC >>
+  `ALOOKUP am.sources tx.target = SOME mods` by
+    gvs[checked_contract_runtime_ready_def] >>
+  `(initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src) =
+   ((initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src) with stk := [(src,"")])` by
+    simp[initial_evaluation_context_def, empty_call_txn_def] >>
+  pop_assum SUBST1_TAC >>
+  irule (INST_TYPE [``:'a`` |-> ``:num``]
+    checked_contract_call_evaluation_safe_singleton) >>
+  qexistsl [`art`,`am.layouts`,`mods`] >>
+  simp[initial_evaluation_context_def, empty_call_txn_def,
+       calls_follow_call_graph_def]
 QED
 
 Theorem checked_public_getter_post_prefix_body_execution_selected:
@@ -3043,58 +3159,23 @@ Theorem checked_public_getter_post_prefix_body_execution_selected:
               value_has_type ret_tv v)
 Proof
   strip_tac >>
-  drule_all checked_public_getter_post_prefix_body_setup_selected >>
-  strip_tac >>
-  `call_evaluation_safe
-     (initial_evaluation_context am.sources am.layouts
-       (empty_call_txn with target := tx.target) src)
-     (int_calls_stmts body)` by (
-    `int_calls_stmts body = []` by
-      metis_tac[selected_public_getter_body_int_calls_empty] >>
-    pop_assum SUBST1_TAC >>
-    `ALOOKUP am.sources tx.target = SOME mods` by
-      gvs[checked_contract_runtime_ready_def] >>
-    `(initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) =
-     ((initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) with
-       stk := [(src,"")])` by
-      simp[initial_evaluation_context_def, empty_call_txn_def] >>
-    pop_assum SUBST1_TAC >>
-    irule (INST_TYPE [``:'a`` |-> ``:num``]
-      checked_contract_call_evaluation_safe_singleton) >>
-    qexistsl [`art`, `am.layouts`, `mods`] >>
-    simp[initial_evaluation_context_def, empty_call_txn_def,
-         calls_follow_call_graph_def]) >>
-  `no_type_error_eval
-     (eval_stmts
-       (initial_evaluation_context am.sources am.layouts
-         (empty_call_txn with target := tx.target) src) body st)` by
-    metis_tac[eval_stmts_no_type_error] >>
-  `no_type_error_eval (eval_stmts cx body st)` by metis_tac[] >>
-  `!rv rst. eval_stmts cx body st = (INR (ReturnException rv),rst) ==>
-     ?ret_tv. evaluate_type (type_env_all_modules mods) ret = SOME ret_tv /\
-              value_has_type ret_tv rv` by
-    (qx_gen_tac `rv` >> qx_gen_tac `rst` >> strip_tac >>
-     `eval_stmts
-        (initial_evaluation_context am.sources am.layouts
-          (empty_call_txn with target := tx.target) src) body st =
-        (INR (ReturnException rv),rst)` by metis_tac[] >>
-     `state_well_typed rst /\
-      stmt_error_ok (function_entry_env art mods src External args) ret
-        (INR (ReturnException rv))` by
-       (irule eval_stmts_type_preservation_exception >>
-        qexistsl
-          [`initial_evaluation_context am.sources am.layouts
-              (empty_call_txn with target := tx.target) src`,
-           `env_after`, `body`, `st`] >>
-        simp[]) >>
-     gvs[vyperTypeStmtResultTheory.stmt_error_ok_def,
-         vyperTypeStmtResultTheory.return_exception_typed_def,
-         vyperTypeExprSoundnessTheory.value_runtime_typed_def,
-         function_entry_env_def, artifact_env_def,
-         FOLDL_extend_local_args_static]) >>
-  simp[]
+  drule_all soundness_selected_getter_empty_context_safe >> strip_tac >>
+  drule_all checked_public_getter_post_prefix_body_setup_selected >> strip_tac >>
+  qabbrev_tac `empty_cx = initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src` >>
+  `eval_stmts cx body st = eval_stmts empty_cx body st` by simp[] >>
+  pop_assum SUBST1_TAC >> conj_tac
+  >- (drule_all eval_stmts_no_type_error >> simp[]) >>
+  rpt strip_tac >>
+  `state_well_typed st' /\
+   stmt_error_ok (function_entry_env art mods src External args) ret
+     (INR (ReturnException v))` by
+    (irule eval_stmts_type_preservation_exception >>
+     qexistsl [`empty_cx`,`env_after`,`body`,`st`] >> simp[]) >>
+  gvs[vyperTypeStmtResultTheory.stmt_error_ok_def,
+      vyperTypeStmtResultTheory.return_exception_typed_def,
+      vyperTypeExprSoundnessTheory.value_runtime_typed_def,
+      function_entry_env_def, artifact_env_def, FOLDL_extend_local_args_static]
 QED
 
 Theorem checked_public_getter_body_preserves_machine_components:
@@ -3113,38 +3194,14 @@ Theorem checked_public_getter_body_preserves_machine_components:
   state_well_typed st' /\ accounts_well_typed st'.accounts
 Proof
   strip_tac >>
-  drule_all checked_public_getter_post_prefix_body_setup_selected >>
-  strip_tac >>
-  `int_calls_stmts body = []` by
-    metis_tac[selected_public_getter_body_int_calls_empty] >>
-  `eval_stmts
-      (initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) body st = (res,st')` by
-    metis_tac[] >>
-  `call_evaluation_safe
-      (initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) []` by (
-    `ALOOKUP am.sources tx.target = SOME mods` by
-      gvs[checked_contract_runtime_ready_def] >>
-    `(initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) =
-     ((initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src) with
-       stk := [(src,"")])` by
-      simp[initial_evaluation_context_def, empty_call_txn_def] >>
-    pop_assum SUBST1_TAC >>
-    irule (INST_TYPE [``:'a`` |-> ``:num``]
-      checked_contract_call_evaluation_safe_singleton) >>
-    qexistsl [`art`, `am.layouts`, `mods`] >>
-    simp[initial_evaluation_context_def, empty_call_txn_def,
-         calls_follow_call_graph_def]) >>
+  drule_all soundness_selected_getter_empty_context_safe >> strip_tac >>
+  drule_all checked_public_getter_post_prefix_body_setup_selected >> strip_tac >>
+  qabbrev_tac `empty_cx = initial_evaluation_context am.sources am.layouts
+      (empty_call_txn with target := tx.target) src` >>
+  `eval_stmts empty_cx body st = (res,st')` by metis_tac[] >>
   irule eval_stmts_preserves_state_and_accounts_well_typed >>
-  qexistsl
-    [`initial_evaluation_context am.sources am.layouts
-        (empty_call_txn with target := tx.target) src`,
-     `function_entry_env art mods src External args`, `env_after`, `res`, `ret`,
-     `body`, `st`] >>
-  simp[]
+  qexistsl [`empty_cx`, `function_entry_env art mods src External args`,
+            `env_after`, `res`, `ret`, `body`, `st`] >> simp[]
 QED
 
 
@@ -3191,16 +3248,9 @@ Theorem checked_selected_getter_lock_slot:
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) /\ nr ==>
   lookup_nonreentrant_slot layouts addr = SOME 0
 Proof
-  strip_tac >>
-  Cases_on `decl` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
-  >- (Cases_on `v` >> gvs[] >> Cases_on `is_ArrayT t` >> gvs[]
-      >- (drule_all array_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-          metis_tac[check_contract_public_variable_lock_slot]) >>
-      gvs[external_getter_tuple_def] >>
-      metis_tac[check_contract_public_variable_lock_slot]) >>
-  Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-  drule_all hashmap_public_getter_tuple_shape >> strip_tac >> gvs[] >>
-  metis_tac[check_contract_public_hashmap_lock_slot]
+  strip_tac >> drule_all soundness_getter_tuple_shape >> strip_tac >> gvs[] >>
+  metis_tac[check_contract_public_variable_lock_slot,
+            check_contract_public_hashmap_lock_slot]
 QED
 
 Theorem view_lock_prefix_execution:
@@ -3298,12 +3348,7 @@ Proof
        (drule_all checked_selected_getter_lock_slot >> simp[]) >>
      simp[initial_evaluation_context_def]) >>
   `mut = View /\ dflts = [] /\ ?exp. body = [Return (SOME exp)]` by
-    (Cases_on `decl` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
-     >- (Cases_on `v` >> gvs[] >> Cases_on `is_ArrayT t` >> gvs[]
-         >- (drule_all array_public_getter_tuple_shape >> metis_tac[]) >>
-         gvs[external_getter_tuple_def]) >>
-     Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-     drule_all hashmap_public_getter_tuple_shape >> metis_tac[]) >>
+    (drule_all soundness_getter_tuple_shape >> metis_tac[]) >>
   gvs[] >>
   drule call_external_function_exact_args_rewrites_c53 >> strip_tac >>
   qmatch_asmsub_abbrev_tac `no_type_error_eval (eval_stmts ctx _ st0)` >>
@@ -3373,14 +3418,8 @@ Theorem checked_public_getter_body_no_control_escape_selected:
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
   stmts_no_control_escape body
 Proof
-  rpt strip_tac >>
-  `getter_context_equiv
-     (initial_evaluation_context am.sources am.layouts tx src)
-     (initial_evaluation_context am.sources am.layouts tx src)` by
-    simp[getter_context_equiv_def] >>
-  drule_all selected_public_getter_body_eval_context_equiv >>
-  strip_tac >>
-  gvs[stmt_no_control_escape_def]
+  strip_tac >> drule_all soundness_getter_tuple_shape >>
+  strip_tac >> gvs[stmt_no_control_escape_def]
 QED
 
 
@@ -3520,13 +3559,7 @@ Theorem call_external_function_selected_getter_raw_args_no_type_error_c53[local]
   no_type_error_result res
 Proof
   strip_tac >>
-  `dflts = []` by
-    (Cases_on `decl` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
-     >- (Cases_on `v` >> gvs[] >> Cases_on `is_ArrayT t` >> gvs[]
-         >- (drule_all array_public_getter_tuple_shape >> metis_tac[]) >>
-         gvs[external_getter_tuple_def]) >>
-     Cases_on `v` >> gvs[is_public_getter_decl_def] >>
-     drule_all hashmap_public_getter_tuple_shape >> metis_tac[]) >>
+  `dflts = []` by (drule_all soundness_getter_tuple_shape >> simp[]) >>
   Cases_on `bind_arguments (type_env_all_modules mods) args tx.args`
   >- (qpat_x_assum `call_external_function _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
       simp[call_external_function_def, call_external_function_trace_def,
@@ -3548,7 +3581,7 @@ Proof
           vyperTypeExprSoundnessTheory.no_type_error_result_def] >>
       strip_tac >> drule external_entry_send_no_control >>
       strip_tac >> Cases_on `y` >> gvs[no_control_exc_def] >> rpt strip_tac >> gvs[]) >>
-  metis_tac[call_external_function_exact_selected_getter_no_type_error_c53]
+  drule_all call_external_function_exact_selected_getter_no_type_error_c53 >> simp[]
 QED
 
 

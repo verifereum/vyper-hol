@@ -13,7 +13,7 @@ Ancestors
   entryReachBodyFirstEmissionExprSupport exprSimDefs
   bodyFullBuiltinWordPowCompose stmtLoweringMono freshWrites stateRelProj
   bodyPtrBopRepresentationFrame vyperEvalExprPreservesScopesDom
-  bodyFullIfExpReach
+  bodyFullIfExpReach aggregateEvaluatedLayout abiEncodeArgsSim
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified]
 
@@ -31,7 +31,8 @@ QED
 (* Invert only the ExtCall typing clause. *)
 Theorem extcall_keyword_suffix_types:
   well_typed_expr env (Call ty (ExtCall stat skip (name,arg_types,rt) opts) args drv) ==>
-  MAP expr_type (DROP (1 + LENGTH arg_types) args) = MAP (ext_call_kw_type rt) opts
+  arg_types_fit (MAP expr_type (DROP (1 + LENGTH arg_types) args))
+    (MAP (ext_call_kw_type rt) opts)
 Proof
   simp[cj 13 well_typed_expr_def]
 QED
@@ -76,7 +77,7 @@ Theorem extcall_keyword_head_outcome:
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env e es /\
-  expr_type e = ext_call_kw_type rt k /\
+  arg_type_fits (expr_type e) (ext_call_kw_type rt k) /\
   compile_ext_call_kwarg compile_expr cenv rt k e sa = ((op,dt),sb) /\
   compile_ext_call_kwarg compile_expr (gas_shadow_env T cenv) rt k (gas_shadow_expr e)
     shadow_sa = ((op,dt),shadow_sb) /\
@@ -138,6 +139,8 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `k = EKDefault /\ ~is_word_type rt`
   >- (gvs[ext_call_kw_type_def] >>
+      `~is_word_type (expr_type e)` by
+        metis_tac[arg_type_fits_word_type] >>
       drule_all extcall_kwarg_default_owned_lookup_full >>
       disch_then (qspec_then `PG` assume_tac) >>
       first_x_assum (mp_tac o MATCH_MP extcall_keyword_outcome_allocations_mods) >>
@@ -148,6 +151,9 @@ Proof
          drule keyword_head_scope_domains >> simp[]) >>
       qexists_tac `v` >> gvs[] >> qexists_tac `aid` >> simp[] >>
       first_assum ACCEPT_TAC) >>
+  `expr_type e = ext_call_kw_type rt k` by
+    (irule abi_args_word_fits_eq >> Cases_on `k` >>
+     gvs[ext_call_kw_type_def, is_word_type_def]) >>
   `dt = rt /\
    lower_value compile_expr cenv (ext_call_kw_type rt k) e sa = (op,sb)` by
     (Cases_on `lower_value compile_expr cenv (ext_call_kw_type rt k) e sa` >>
@@ -186,7 +192,7 @@ Theorem extcall_request_keywords_owned_outcome:
   expr_sim_inv_mods mods cenv cx env es /\
   (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==>
     expr_body_pre_mods mods cenv cx env e st) /\
-  MAP expr_type xs = MAP (ext_call_kw_type rt) ks /\
+  arg_types_fit (MAP expr_type xs) (MAP (ext_call_kw_type rt) ks) /\
   compile_ext_call_kwargs compile_expr cenv rt ks xs sa = ((vo,go,dopt),sb) /\
   compile_ext_call_kwargs compile_expr (gas_shadow_env T cenv) rt ks (MAP gas_shadow_expr xs)
     shadow_sa = ((vo,go,dopt),shadow_sb) /\
@@ -261,7 +267,8 @@ Proof
     [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`dopt`,`go`,`vo`,`ks`] >>
   Induct_on `xs` >> rpt gen_tac >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS)
-  >- (gvs[compile_ext_call_kwargs_def, comp_return_def] >>
+  >- (Cases_on `ks` >>
+      gvs[arg_type_fits_def, compile_ext_call_kwargs_def, comp_return_def] >>
       irule (Q.INST [`res` |-> `INL ([] : value list)`, `ee` |-> `es`,
                     `t` |-> `s0`, `G'` |-> `G0`, `tn'` |-> `tn0`]
         (INST_TYPE [alpha |-> ``:value list``] gas_outcome_full_mods_pure)) >>
@@ -282,7 +289,7 @@ Proof
 QED
 
 Resume extcall_request_keywords_owned_outcome[cons]:
-  Cases_on `ks` >> fs[] >>
+  Cases_on `ks` >> fs[arg_type_fits_def] >>
   rename1 `compile_ext_call_kwargs _ _ rt (k::ks) (e::xs) sa = _` >>
   Cases_on `compile_ext_call_kwarg compile_expr cenv rt k e sa` >>
   PairCases_on `q` >>

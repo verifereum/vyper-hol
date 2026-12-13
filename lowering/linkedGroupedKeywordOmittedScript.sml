@@ -20,7 +20,7 @@ val gas_outcome_full_mods_zero_suffix = let
 in SIMP_RULE bool_ss [] (INST [var "R'" |-> var "R"] th) end;
 
 Theorem grouped_keyword_omitted_expression_mods:
-  runtime_constant_expr mods e /\ expr_type e = ty /\
+  runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
   expr_body_pre_mods mods (ce with ce_vars := FEMPTY) cx env e es /\
   lower_value compile_expr (ce with ce_vars := FEMPTY) ty e sa = (src,mid) /\
   local_ptrs_reserved (ce with ce_vars := FEMPTY) sa /\ fn_inst_ids_distinct fn /\

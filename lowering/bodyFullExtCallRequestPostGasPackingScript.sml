@@ -216,6 +216,7 @@ Theorem post_gas_call_signature[local]:
   expr_body_pre_mods mods cenv cx env
     (Call ann (ExtCall stat skip (fname,ats,rt) opts) (addr::tail) dr) es /\
   env.type_defs = get_tenv cx /\ xs = TAKE (LENGTH ats) tail ==>
+  well_formed_type (get_tenv cx) rt /\
   EVERY (assignable_type (get_tenv cx)) ats /\
   EVERY (abi_decode_bytes_widths (get_tenv cx)) ats /\
   EVERY (well_formed_type (get_tenv cx)) ats /\
@@ -353,27 +354,33 @@ QED
 
 Theorem post_gas_selected_default[local]:
   !ks xs vs.
-  MAP expr_type xs = MAP (ext_call_kw_type rt) ks /\
+  well_formed_type env.type_defs rt /\
+  arg_types_fit (MAP expr_type xs) (MAP (ext_call_kw_type rt) ks) /\
   LIST_REL (\e v. value_runtime_typed env (expr_type e) v /\
     value_runtime_typed env (lowered_value_type cenv e) v) xs vs /\
   ext_call_kwarg EKDefault ks vs = SOME v ==>
-  ?e. ext_call_kwarg EKDefault ks xs = SOME e /\ MEM e xs /\ expr_type e = rt /\
+  ?e. ext_call_kwarg EKDefault ks xs = SOME e /\ MEM e xs /\ arg_type_fits (expr_type e) rt /\
       value_runtime_typed env rt v /\
       value_runtime_typed env (lowered_value_type cenv e) v
 Proof
   Induct >- simp[vyperInterpreterTheory.ext_call_kwarg_def] >>
   Cases_on `xs` >> Cases_on `vs` >>
-  simp[vyperInterpreterTheory.ext_call_kwarg_def, vyperTypeSystemTheory.ext_call_kw_type_def] >>
+  simp[vyperInterpreterTheory.ext_call_kwarg_def, vyperTypeSystemTheory.ext_call_kw_type_def,
+       vyperTypeSystemTheory.arg_type_fits_def] >>
   rpt strip_tac >> gvs[] >>
-  rename1 `expr_type _ = ext_call_kw_type rt k` >>
-  Cases_on `k = EKDefault` >> gvs[vyperTypeSystemTheory.ext_call_kw_type_def] >> metis_tac[]
+  rename1 `arg_type_fits (expr_type _) (ext_call_kw_type rt k)` >>
+  Cases_on `k = EKDefault` >> gvs[vyperTypeSystemTheory.ext_call_kw_type_def]
+  >- metis_tac[vyperTypeExprSoundnessTheory.value_runtime_typed_widens,
+               vyperTypeSystemTheory.type_widens_to_def] >>
+  metis_tac[]
 QED
 
 Theorem post_gas_default_packet[local]:
-  env.type_defs = get_tenv cx /\ expr_sim_inv_mods mods cenv cx env kw_in /\
+  env.type_defs = get_tenv cx /\ well_formed_type (get_tenv cx) rt /\
+  expr_sim_inv_mods mods cenv cx env kw_in /\
   (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   eval_exprs cx kw_es kw_in = (INL kws,ke) /\
-  MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
+  arg_types_fit (MAP expr_type kw_es) (MAP (ext_call_kw_type rt) opts) /\
   (rt = NoneT ==> ext_call_kwarg EKDefault opts kws = NONE) /\
   (has_def <=> IS_SOME dopt) /\
   (case dopt of NONE => def_op = Lit 0w /\ def_ty = rt
@@ -415,14 +422,18 @@ Proof
   drule_all post_gas_replay_typed >> strip_tac >>
   Cases_on `ext_call_kwarg EKDefault opts kws`
   >- gvs[exprSimExtCallCaseTheory.extcall_default_ready_def, ptrDisciplineTheory.op_taint_def] >>
-  drule_all post_gas_selected_default >> strip_tac >> gvs[] >>
+  qpat_assum `env.type_defs = get_tenv cx` (fn th =>
+    drule_all (REWRITE_RULE [th] post_gas_selected_default)) >>
+  strip_tac >> gvs[] >>
   rename1 `ext_call_kwarg EKDefault opts kws = SOME dv` >>
   `eval_operand def_op zg = eval_operand def_op z /\
    op_taint tng def_op = op_taint tn3 def_op` by
     (Cases_on `def_op` >> fs[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_taint_def]) >>
+  `is_word_type (expr_type e) <=> is_word_type rt` by
+    metis_tac[arg_type_fits_word_type] >>
   `op_taint tng def_op = {}` by
-    (Cases_on `is_word_type (expr_type e)` >> fs[bodyPtrDefsTheory.ptr_val_ok_def]) >>
-  simp[] >> Cases_on `is_word_type (expr_type e)`
+    (Cases_on `is_word_type rt` >> fs[bodyPtrDefsTheory.ptr_val_ok_def]) >>
+  simp[] >> Cases_on `is_word_type rt`
   >- (gvs[exprSimExtCallCaseTheory.extcall_default_ready_def,
           vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
       gvs[loweringPostsTheory.expr_val_rel_def] >>
@@ -438,8 +449,9 @@ Proof
     metis_tac[bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods] >>
   `well_formed_type env.type_defs (expr_type e)` by
     metis_tac[logArgumentTypeEvalTheory.checked_expr_type_well_formed] >>
-  `type_widens_to (get_tenv cx) (lowered_value_type cenv e) (expr_type e)` by
-    metis_tac[vyperTypeSystemTheory.type_widens_to_def] >>
+  `type_widens_to (get_tenv cx) (lowered_value_type cenv e) rt` by
+    metis_tac[vyperTypeSystemTheory.type_widens_to_def,
+              typedCopyCompatibilityTheory.arg_type_fits_trans] >>
   qpat_assum `env.type_defs = get_tenv cx` (fn th =>
     rpt (qpat_x_assum `value_runtime_typed _ _ _`
       (strip_assume_tac o REWRITE_RULE [vyperTypeExprSoundnessTheory.value_runtime_typed_def, th]))) >>
@@ -543,7 +555,7 @@ QED
 (* Keyword selection returns either an unwrapped child operand or the
    buffer operand produced by materializing a nonword default. *)
 Theorem post_gas_kwarg_not_label[local]:
-  expr_body_pre_mods mods cenv cx env e es /\ expr_type e = ext_call_kw_type rt k /\
+  expr_body_pre_mods mods cenv cx env e es /\ arg_type_fits (expr_type e) (ext_call_kw_type rt k) /\
   compile_ext_call_kwarg compile_expr cenv rt k e sa = ((op,dt),sb) ==>
   !l. op <> Label l
 Proof
@@ -569,15 +581,15 @@ QED
 Theorem post_gas_kwargs_not_label[local]:
   !opts es sa vo go def sb.
     (!e. MEM e es ==> expr_body_pre_mods mods cenv cx env e pre) /\
-    MAP expr_type es = MAP (ext_call_kw_type rt) opts /\
+    arg_types_fit (MAP expr_type es) (MAP (ext_call_kw_type rt) opts) /\
     compile_ext_call_kwargs compile_expr cenv rt opts es sa = ((vo,go,def),sb) ==>
     (!op l. vo = SOME op ==> op <> Label l) /\
     (!op l. go = SOME op ==> op <> Label l) /\
     (!op ty l. def = SOME (op,ty) ==> op <> Label l)
 Proof
   Induct >- (Cases >> simp[compile_ext_call_kwargs_def, comp_return_def]) >>
-  qx_gen_tac `k` >> Cases >- simp[] >>
-  simp[] >> rpt gen_tac >> strip_tac >>
+  qx_gen_tac `k` >> Cases >> simp[vyperTypeSystemTheory.arg_type_fits_def] >>
+  rpt gen_tac >> strip_tac >>
   rename1 `compile_ext_call_kwargs _ _ rt (k::opts) (e::es) sa = _` >>
   Cases_on `compile_ext_call_kwarg compile_expr cenv rt k e sa` >>
   rename1 `compile_ext_call_kwarg _ _ _ _ _ _ = (kw,sm)` >> PairCases_on `kw` >>
@@ -683,7 +695,7 @@ Theorem extcall_request_post_gas_packing:
   compile_ext_call_kwargs compile_expr cenv rt opts kw_es s2 = ((vo,go,def),s3) /\
   (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   eval_exprs cx kw_es (ee with gas_obs := obs3) = (INL kws,ke) /\
-  MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
+  arg_types_fit (MAP expr_type kw_es) (MAP (ext_call_kw_type rt) opts) /\
   ext_call_opts_ok stat opts /\
   (rt = NoneT ==> ext_call_kwarg EKDefault opts kws = NONE) /\
   (case ext_call_kwarg EKGas opts kws of
@@ -781,8 +793,8 @@ Proof
   drule_all_then (map_every assume_tac o CONJUNCTS) post_gas_encoding_plans >>
   `LENGTH vs = LENGTH xs` by metis_tac[listTheory.LIST_REL_LENGTH] >>
   `LENGTH xs = LENGTH ats` by
-    (qpat_assum `arg_types_fit _ _` mp_tac >>
-     simp[NoAsms, vyperTypeArgFitsTheory.arg_types_fit_LIST_REL, listTheory.LIST_REL_EL_EQN]) >>
+    (qpat_assum `arg_types_fit (MAP expr_type xs) ats`
+       (mp_tac o MATCH_MP vyperTypeArgFitsTheory.arg_types_fit_LENGTH) >> simp[]) >>
   `sa.cs_next_var <= s5.cs_next_var /\ sa.cs_next_id <= s5.cs_next_id /\
    s1.cs_next_var <= s2.cs_next_var /\ s2.cs_next_var <= s5.cs_next_var /\
    s3.cs_next_var <= s5.cs_next_var /\ s3.cs_next_id <= s5.cs_next_id` by

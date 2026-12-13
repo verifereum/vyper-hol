@@ -225,8 +225,8 @@ QED
 Theorem runtime_sym_const_lookup_names:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops)) /\
   IS_SOME (ALOOKUP (module_consts_env tops []) id) ==>
-  ?vis c ty slot.
-    supported_variable_decl tops (NONE,id) = SOME (vis,Constant c,ty,slot)
+  ?vis c gb ty slot.
+    supported_variable_decl tops (NONE,id) = SOME (vis,Constant c gb,ty,slot)
 Proof
   strip_tac >> drule distinct_module_consts_env_names_constant >>
   disch_then irule >> spose_not_then assume_tac >> gvs[GSYM ALOOKUP_NONE]

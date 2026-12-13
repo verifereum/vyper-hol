@@ -1151,7 +1151,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (well_typed_expr (artifact_env art mods src) replacement) ⇒
   (ALOOKUP mods src = SOME tops) ⇒
   (MEM
-          (VariableDecl (Public getter_guard) (Constant initializer)
+          (VariableDecl (Public getter_guard) (Constant initializer gb)
              tx.function_name const_ty slot) tops) ⇒
   (expr_type replacement = const_ty) ⇒
   (constant_expr mods replacement) ⇒
@@ -1162,7 +1162,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (constant_value mods (account_immutables am tx.target) replacement =
         SOME const_value) ⇒
   (top =
-        VariableDecl (Public getter_guard) (Constant initializer)
+        VariableDecl (Public getter_guard) (Constant initializer gb)
           tx.function_name const_ty slot) ⇒
   (well_typed_expr entry_types replacement) ⇒
   (well_formed_type entry_types.type_defs const_ty) ⇒
@@ -2097,7 +2097,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (well_typed_expr (artifact_env art mods src) replacement) ⇒
   (ALOOKUP mods src = SOME tops) ⇒
   (MEM
-          (VariableDecl (Public getter_guard) (Constant initializer)
+          (VariableDecl (Public getter_guard) (Constant initializer gb)
              tx.function_name const_ty slot) tops) ⇒
   (expr_type replacement = const_ty) ⇒
   (constant_expr mods replacement) ⇒
@@ -2108,7 +2108,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (constant_value mods (account_immutables am tx.target) replacement =
         SOME const_value) ⇒
   (top =
-        VariableDecl (Public getter_guard) (Constant initializer)
+        VariableDecl (Public getter_guard) (Constant initializer gb)
           tx.function_name const_ty slot) ⇒
   (well_typed_expr entry_types replacement) ⇒
   (well_formed_type entry_types.type_defs const_ty) ⇒
@@ -2134,1851 +2134,6 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
           supported_stmts_bindings F body_code) body_code)
 Proof
   rpt disch_tac >> suspend "substituted_getter_guard"
-QED
-
-Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_default_lock_success_lifted[local]:
-  (supplied_alloc :-
-         compile_create_kwarg_allocas common.ec_env specs kwalloc_start =
-         (vars,kwalloc_end)) ⇒
-  (default_lock_replay :-
-         ∀defaults envb lock_err es_lock.
-           init_res = INL defaults ∧
-           bind_arguments (type_env_all_modules mods) args (tx.args ⧺ defaults) =
-           SOME envb ∧
-           lock_if_nr cx nr (is_view_mut mut) (seed with scopes := [envb]) =
-           (INR lock_err,es_lock) ∧
-           (lock_err = Error (RuntimeError "nonreentrant lock") ∨
-            lock_err = Error (RuntimeError "write in static context")) ⇒
-           ∀tail.
-             call_external_trace (SOME vs.vs_outcomes)
-               (gas_explicit init_marks vs.vs_gas_readings ⧺ tail) am tx =
-             (INR lock_err,am,es_lock.requests,es_lock.storage_trace)) ⇒
-  (registered_state :-
-         ∀H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 ∧
-             ghost_inv_at (cx_dead H cx) 0 NONE registered_env cx es0 G2 tn2 s0) ⇒
-  (group_fields :-
-         (common.ec_nonreentrant ⇔ nr) ∧
-         common.ec_nkey = global_nonreentrant_slot ∧ common.ec_transient ∧
-         (common.ec_view ⇔ mut = View) ∧ common.ec_body = body_code ∧
-         common.ec_return = if ret = NoneT then NONE else SOME ret) ⇒
-  (before_lock_stmtghost :-
-         ∀H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 ∧
-             ghost_inv H NONE registered_env cx es0 G2 tn2 s0) ⇒
-  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit) ⇒
-  (source_typing_ok_mods mods exps am tx) ⇒
-  (source_deployment_rel_mods mods exps am tx) ⇒
-  (classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors)) ⇒
-  (compute_immutables_len_unit
-         (get_struct_fields (make_struct_fields_map_mods mods)) mods < 24576) ⇒
-  (EVERY external_return_buffer_ok
-         (MAP
-            (set_external_package_target rpolicy.rpol_target ∘
-             package_external_fn_unit mods T (K global_nonreentrant_slot)) exts)) ⇒
-  (OPTION_ALL
-         (λ(cenv,pay,nr,nkey,ut,iv,body,ret_opt).
-            external_return_buffer_ok
-              ("",cenv,[],0,pay,nr,nkey,ut,iv,body,ret_opt)) fall) ⇒
-  (EVERY (fn_allocs_ok_unit mods) exts) ⇒
-  (EVERY (fn_allocs_ok_unit mods) ints) ⇒
-  (EVERY (fn_allocs_ok_unit mods) (case fb of NONE => [] | SOME sf => [sf])) ⇒
-  (EVERY (no_sha256_expr ∘ SND) (consts_env_mods mods)) ⇒
-  (EVERY (no_neg_exp_expr ∘ SND) (consts_env_mods mods)) ⇒
-  (EVERY (no_neg_exp_fn ∘ SND) exts) ⇒
-  (EVERY (no_neg_exp_fn ∘ SND) ints) ⇒
-  (EVERY (no_neg_exp_fn ∘ SND) (case fb of NONE => [] | SOME sf => [sf])) ⇒
-  (EXISTS (external_has_defaults ∘ SND) exts) ⇒
-  (EVERY (external_defaults_no_sha256 ∘ SND) exts) ⇒
-  (run_grouped_lowering groups ips fall rpolicy "__entry" = SOME unit) ⇒
-  (Abbrev
-         (ips =
-          MAP
-            (set_internal_package_target rpolicy.rpol_target ∘
-             package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0)
-            (order_internals_unit
-               (runtime_internal_order_unit (exported_runtime_fns mods exps)
-                  (main_module mods) ints) ints))) ⇒
-  (Abbrev
-         (groups =
-          MAP
-            (package_external_group_unit mods rpolicy.rpol_target T
-               (K global_nonreentrant_slot)) exts)) ⇒
-  (Abbrev
-         (fall =
-          set_fallback_package_target rpolicy.rpol_target
-            (package_fallback_fn_unit mods T (K global_nonreentrant_slot) fb))) ⇒
-  (run_grouped_lowering
-         (MAP
-            (λgroup.
-               case group of
-                 ExternalSingle selector package =>
-                   ExternalSingle selector
-                     (gas_shadow_external_package package)
-               | ExternalDefaults common entries specs head_offset =>
-                 ExternalDefaults
-                   (common with
-                    <|ec_env := gas_shadow_env T common.ec_env;
-                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
-                   (MAP (λ(name,ty,e). (name,ty,gas_shadow_expr e)) specs)
-                   head_offset) groups) (MAP gas_shadow_internal_package ips)
-         (OPTION_MAP gas_shadow_fallback_package fall) rpolicy "__entry" =
-       SOME shadow_unit) ⇒
-  (unit.cu_data_segment = shadow_unit.cu_data_segment) ⇒
-  (gas_shadow_context unit.cu_context shadow_unit.cu_context) ⇒
-  (calldata_dispatch_mods mods exps cd = SOME (tx.function_name,tx.args)) ⇒
-  (LENGTH cd < 18446744073709551616) ⇒
-  (initial_venom_state_rel_mods mods am tx vs) ⇒
-  (outcomes_accounts_typed (SOME vs.vs_outcomes)) ⇒
-  (LENGTH vs.vs_outcomes < 18446744073709551616) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒
-       ∀fn inst s.
-         raw_reachable vs unit.cu_context fn inst s ⇒
-         dalloca_fmp_headroom inst s) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒
-       unit_alloca_budget unit.cu_context ≤ w2n vs.vs_initial_fmp ∧
-       w2n vs.vs_initial_fmp <
-       28948022309329048855892746252171976963317496166410141009864396001978282409984) ⇒
-  (check_contract F am.layouts tx.target mods = SOME art) ⇒
-  (exports_ok am.layouts tx.target mods exps) ⇒
-  (global_cells_typed_mods mods art.cta_bare_globals
-         (account_immutables am tx.target)) ⇒
-  (∀src tops.
-         MEM (src,tops) mods ⇒
-         ∃cenv.
-           constants_fold_module mods (account_immutables am tx.target) src
-             tops FEMPTY = SOME cenv ∧
-           cenv ⊑ get_source_immutables src (account_immutables am tx.target)) ⇒
-  (machine_well_typed am) ⇒
-  (call_tx_well_typed tx) ⇒
-  (ALOOKUP am.sources tx.target = SOME mods) ⇒
-  (ALOOKUP mods NONE ≠ NONE) ⇒
-  (ALOOKUP am.exports tx.target = SOME exps ∨
-       exps = [] ∧ ALOOKUP am.exports tx.target = NONE) ⇒
-  (layouts_agree_mods mods exps am tx) ⇒
-  (o1_source_unit_ok unit) ⇒
-  (unit_entry_no_params unit) ⇒
-  (∀sid ts vis mut nr raw name args dflts ret body.
-         ALOOKUP mods sid = SOME ts ∧
-         MEM (FunctionDecl vis mut nr raw name args dflts ret body) ts ⇒
-         stmts_loop_calls_ok mods
-           (subst_consts_stmts_mods (consts_env_mods mods) body)) ⇒
-  (Abbrev (src = ALOOKUP exps tx.function_name)) ⇒
-  (Abbrev (cx = initial_evaluation_context am.sources am.layouts tx src)) ⇒
-  (∀mut args ret stmts.
-         contract_inv mods exps unit.cu_context
-           (build_compile_env_unit mods src External mut tx.function_name args
-              ret stmts T with ce_target := rpolicy.rpol_target) cx) ⇒
-  (EVERY group_entry_labels_ok groups) ⇒
-  (EVERY (λd. internal_label_ok (FST d)) (internal_fn_descriptors ips)) ⇒
-  (compile_generate_grouped_runtime groups [] fall
-         (initial_compile_state "__entry") = ((),compiled)) ⇒
-  (compile_internal_fn_bodies ips compiled = ((),final)) ⇒
-  (extract_context_with_internals "__entry" ips final =
-       SOME (unit.cu_context,data)) ⇒
-  (lowering_context_ok unit.cu_context) ⇒
-  (EVERY (λbb. ¬internal_label_ok bb.bb_label) (all_blocks compiled)) ⇒
-  (unit.cu_context.ctx_entry = SOME "__entry") ⇒
-  (lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn) ⇒
-  (fn_entry_label fn = SOME "__entry") ⇒
-  (run_grouped_lowering
-         (MAP
-            (λgroup.
-               case group of
-                 ExternalSingle selector package =>
-                   ExternalSingle selector
-                     (gas_shadow_external_package package)
-               | ExternalDefaults common entries specs off =>
-                 ExternalDefaults
-                   (common with
-                    <|ec_env := gas_shadow_env T common.ec_env;
-                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
-                   (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
-            groups) (MAP gas_shadow_internal_package ips)
-         (OPTION_MAP gas_shadow_fallback_package fall) rpolicy "__entry" =
-       SOME shadow_unit) ⇒
-  (gas_shadow_unit unit shadow_unit) ⇒
-  (lookup_function "__entry" shadow_unit.cu_context.ctx_functions =
-       SOME shfn) ⇒
-  (gas_shadow_function fn shfn) ⇒
-  (fresh_label "fallback" (initial_compile_state "__entry") = (fall_lbl,sf)) ⇒
-  (sf.cs_current_bb = "__entry") ⇒
-  (sf.cs_current_insts = []) ⇒
-  (sf.cs_next_var = 0) ⇒
-  (sf.cs_next_id = 0) ⇒
-  (compile_group_dispatch_linear groups fall_lbl sf = (jobs,sd)) ⇒
-  (fn_has_code sf sd fn) ⇒
-  (compile_group_dispatch_linear
-         (MAP
-            (λgroup.
-               case group of
-                 ExternalSingle selector package =>
-                   ExternalSingle selector
-                     (gas_shadow_external_package package)
-               | ExternalDefaults common entries specs off =>
-                 ExternalDefaults
-                   (common with
-                    <|ec_env := gas_shadow_env T common.ec_env;
-                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
-                   (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
-            groups) fall_lbl sf =
-       (MAP
-          (λjob.
-             case job of
-               ExternalLegacyJob package =>
-                 ExternalLegacyJob (gas_shadow_external_package package)
-             | ExternalCommonJob common kwvars =>
-               ExternalCommonJob
-                 (common with
-                  <|ec_env := gas_shadow_env T common.ec_env;
-                    ec_body := MAP gas_shadow_stmt common.ec_body|>)
-                 (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs,
-        shd)) ⇒
-  (fn_has_code sf shd shfn) ⇒
-  (gas_shadow_state sd shd) ⇒
-  (compile_external_jobs jobs sd = ((),sx)) ⇒
-  (compile_external_jobs
-         (MAP
-            (λjob.
-               case job of
-                 ExternalLegacyJob package =>
-                   ExternalLegacyJob (gas_shadow_external_package package)
-               | ExternalCommonJob common kwvars =>
-                 ExternalCommonJob
-                   (common with
-                    <|ec_env := gas_shadow_env T common.ec_env;
-                      ec_body := MAP gas_shadow_stmt common.ec_body|>)
-                   (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs)
-         shd = ((),shx)) ⇒
-  (EVERY group_job_label_ok jobs) ⇒
-  (EVERY group_job_label_ok
-         (MAP
-            (λjob.
-               case job of
-                 ExternalLegacyJob package =>
-                   ExternalLegacyJob (gas_shadow_external_package package)
-               | ExternalCommonJob common kwvars =>
-                 ExternalCommonJob
-                   (common with
-                    <|ec_env := gas_shadow_env T common.ec_env;
-                      ec_body := MAP gas_shadow_stmt common.ec_body|>)
-                   (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs)) ⇒
-  (cs_extends sx se) ⇒
-  (cs_extends shx she) ⇒
-  (∀bb.
-         MEM bb (all_blocks se) ⇒
-         lookup_block bb.bb_label fn.fn_blocks = SOME bb) ⇒
-  (∀bb.
-         MEM bb (all_blocks she) ⇒
-         lookup_block bb.bb_label shfn.fn_blocks = SOME bb) ⇒
-  (new_block fall_lbl sx = (sx.cs_current_bb,sn)) ⇒
-  (sn.cs_current_bb = fall_lbl) ⇒
-  (sn.cs_current_insts = []) ⇒
-  ((case fall of
-          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-        | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
-          compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se)) ⇒
-  (fn_has_code sn se fn) ⇒
-  (new_block fall_lbl shx = (shx.cs_current_bb,shn)) ⇒
-  (shn.cs_current_bb = fall_lbl) ⇒
-  (shn.cs_current_insts = []) ⇒
-  ((case OPTION_MAP gas_shadow_fallback_package fall of
-          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-        | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
-          compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she)) ⇒
-  (fn_has_code shn she shfn) ⇒
-  (gas_shadow_state sn shn) ⇒
-  (Abbrev (cd = vs.vs_call_ctx.cc_calldata)) ⇒
-  ((if LENGTH cd < 4 then NONE
-        else
-          FIND (λ(name,tys). abi_method_id tenv name tys = cd_selector cd)
-            (abi_deployed_signatures mods exps)) = SOME (tx.function_name,tys)) ⇒
-  (4 ≤ LENGTH cd) ⇒
-  (FIND (λ(name,tys). abi_method_id tenv name tys = cd_selector cd)
-         (abi_deployed_signatures mods exps) = SOME (tx.function_name,tys)) ⇒
-  (OPT_MMAP (evaluate_type tenv) tys = SOME decoded_tys) ⇒
-  (4 + SUM (MAP tv_abi_size decoded_tys) ≤ LENGTH cd) ⇒
-  (calldata_decode_args cd decoded_tys 0 = SOME tx.args) ⇒
-  (MEM (tx.function_name,tys) (abi_deployed_signatures mods exps)) ⇒
-  (ALOOKUP mods (ALOOKUP exps tx.function_name) = SOME selected_tops) ⇒
-  (MEM top selected_tops) ⇒
-  (tx.function_name ≠ "__default__" ∧
-        top =
-        FunctionDecl External mut nr selected_raw tx.function_name args dflts
-          ret selected_body ∨
-        public_getter_src (ALOOKUP exps tx.function_name) top =
-        SOME
-          (mut,nr,selected_raw,tx.function_name,args,dflts,ret,selected_body)) ⇒
-  (abi_decl_signatures top =
-        abi_function_signatures tx.function_name args dflts) ⇒
-  (MEM (prefix,k) (abi_entries args dflts)) ⇒
-  (tys = MAP SND prefix) ⇒
-  (MEM
-          (ALOOKUP exps tx.function_name,
-           subst_consts_fn_mods (consts_env_mods mods)
-             (mut,nr,selected_raw,tx.function_name,args,dflts,ret,selected_body))
-          exts) ⇒
-  (ALOOKUP mods src = SOME selected_tops) ⇒
-  (MEM (tx.function_name,tys) (abi_decl_signatures top)) ⇒
-  (ALL_DISTINCT
-          (FLAT (MAP (external_name_keys_toplevel src) selected_tops))) ⇒
-  (lookup_function src tx.function_name External selected_tops =
-        SOME (mut,nr,args,dflts,ret,selected_body)) ⇒
-  (external_return_type_mods mods exps tx.function_name = ret) ⇒
-  (params_ok tenv args) ⇒
-  (k ≤ LENGTH dflts) ⇒
-  (prefix = TAKE (LENGTH args − LENGTH dflts + k) args) ⇒
-  (abi_method_id tenv tx.function_name tys = cd_selector cd) ⇒
-  (Abbrev
-          (entry_key =
-           (src,
-            subst_consts_fn_mods (consts_env_mods mods)
-              (mut,nr,selected_raw,tx.function_name,args,dflts,ret,
-               selected_body)))) ⇒
-  (MEM entry_key exts) ⇒
-  (Abbrev
-          (group =
-           package_external_group_unit mods rpolicy.rpol_target T
-             (K global_nonreentrant_slot) entry_key)) ⇒
-  (exts = pkeys ⧺ entry_key::skeys) ⇒
-  (Abbrev
-          (pre =
-           MAP
-             (package_external_group_unit mods rpolicy.rpol_target T
-                (K global_nonreentrant_slot)) pkeys)) ⇒
-  (Abbrev
-          (post =
-           MAP
-             (package_external_group_unit mods rpolicy.rpol_target T
-                (K global_nonreentrant_slot)) skeys)) ⇒
-  (groups = pre ⧺ group::post) ⇒
-  (∀src mut nr rr name args ds ret code.
-          MAP FST
-            (external_group_selectors
-               (package_external_group_unit mods rpolicy.rpol_target T
-                  (K global_nonreentrant_slot)
-                  (src,mut,nr,rr,name,args,ds,ret,code))) =
-          MAP (λ(nm,tys). abi_method_id tenv nm tys)
-            (abi_function_signatures name args ds)) ⇒
-  (∀keys id.
-          MEM id
-            (MAP FST
-               (grouped_selectors
-                  (MAP
-                     (package_external_group_unit mods rpolicy.rpol_target T
-                        (K global_nonreentrant_slot)) keys))) ⇒
-          ∃key nm ts pref j.
-            MEM key keys ∧ fn_decl_name (SND key) = nm ∧ ts = MAP SND pref ∧
-            (∃sid m n r aa ds rt code.
-               key = (sid,m,n,r,nm,aa,ds,rt,code) ∧
-               MEM (pref,j) (abi_entries aa ds)) ∧
-            id = abi_method_id tenv nm ts) ⇒
-  (∀nm ts.
-          MEM (nm,ts) (abi_deployed_signatures mods exps) ∧
-          abi_method_id tenv nm ts = cd_selector cd ⇒
-          nm = tx.function_name ∧ ts = tys) ⇒
-  (ALL_DISTINCT (MAP (fn_decl_name ∘ SND) exts)) ⇒
-  (fn_decl_name (SND entry_key) = tx.function_name) ⇒
-  (∀x. MEM x pkeys ⇒ MEM x exts) ⇒
-  (¬MEM (cd_selector cd) (MAP FST (grouped_selectors pre))) ⇒
-  (cd_selector cd = w2n (calldata_method_id cd)) ⇒
-  (∀keys.
-          EVERY (λ(sel,_0,_1). sel < dimword (:256))
-            (grouped_selectors
-               (MAP
-                  (package_external_group_unit mods rpolicy.rpol_target T
-                     (K global_nonreentrant_slot)) keys))) ⇒
-  (EVERY
-          (λg.
-             case g of
-               ExternalSingle (v6,v7) v1 => calldata_method_id cd ≠ n2w v6
-             | ExternalDefaults v2 entries v4 v5 => FIND test entries = NONE)
-          pre) ⇒
-  (Abbrev
-          (start =
-           vs with
-           <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) ⇒
-  (∀label bb.
-          lookup_block label fn.fn_blocks = SOME bb ⇒
-          phi_prefix_length bb.bb_instructions = 0) ⇒
-  (start.vs_current_bb = "__entry") ⇒
-  (start.vs_inst_idx = 0) ⇒
-  (start.vs_allocas = FEMPTY) ⇒
-  (start.vs_alloca_next = 0) ⇒
-  (allocas_below_fmp start) ⇒
-  (allocas_from 0 start) ⇒
-  (¬start.vs_halted) ⇒
-  (fresh_vars_wrt sf start) ⇒
-  (start.vs_call_ctx = vs.vs_call_ctx) ⇒
-  (entry_prov fn start FEMPTY = FEMPTY) ⇒
-  (entry_taint_vars fn start entry_taint = entry_taint) ⇒
-  (alloca_frontier_inv unit.cu_context fn ARB start) ⇒
-  (unit_alloca_budget unit.cu_context < dimword (:256)) ⇒
-  (alloca_inv start) ⇒
-  (selected_registration_resources unit.cu_context fn ARB 0 sf start) ⇒
-  (fn_inst_ids_distinct fn) ⇒
-  (4 ≤ LENGTH start.vs_call_ctx.cc_calldata) ⇒
-  (LENGTH start.vs_call_ctx.cc_calldata < dimword (:256)) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒
-        allocas_below_fmp start ∧
-        start.vs_alloca_next + pending_alloca_size fn start ≤
-        w2n start.vs_initial_fmp) ⇒
-  (compile_external_groups (Var mid) groups prelude = (jobs,dispatch_end)) ⇒
-  (fn_has_code prelude dispatch_end fn) ⇒
-  (ci_mono dispatch_end sd) ⇒
-  (cs_extends dispatch_end sd) ⇒
-  (lookup_block dispatch_end.cs_current_bb fn.fn_blocks = SOME br) ⇒
-  (get_instruction br (LENGTH dispatch_end.cs_current_insts) =
-        SOME (mk_inst dispatch_end.cs_next_id JMP [Label fall_lbl] [])) ⇒
-  (∀other other_jobs other_end other_fn.
-          compile_group_dispatch_linear other fall_lbl sf =
-          (other_jobs,other_end) ∧ fn_has_code sf other_end other_fn ∧
-          EVERY group_entry_labels_ok other ⇒
-          ∃rr.
-            compile_external_groups (Var mid) other prelude = (other_jobs,rr) ∧
-            fn_has_code prelude rr other_fn) ⇒
-  (selected_registration_resources unit.cu_context fn ARB 0 prelude u) ⇒
-  (selected_registration_frame start entry_taint u tnu) ⇒
-  (u.vs_memory = start.vs_memory) ⇒
-  (not_fresh_at prelude mid) ⇒
-  (eval_operand (Var mid) u =
-        SOME (calldata_method_id start.vs_call_ctx.cc_calldata)) ⇒
-  (op_taint tnu (Var mid) = ∅) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒
-        allocas_below_fmp u ∧
-        u.vs_alloca_next + pending_alloca_size fn u ≤ w2n u.vs_initial_fmp) ⇒
-  (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
-            (start,FEMPTY,entry_taint) [] (OK u,Gu,tnu)) ⇒
-  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu u) ⇒
-            ∀fuel.
-              ptr_safe_run D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
-                start) ⇒
-  (∀common entries specs off.
-          MEM (ExternalDefaults common entries specs off) groups ⇒
-          EVERY
-            (λ(_0,ty,_1). type_memory_bytes common.ec_env ty < dimword (:256))
-            specs) ⇒
-  (EVERY
-          (λg.
-             case g of
-               ExternalSingle (v6,v7) v1 => calldata_method_id cd ≠ n2w v6
-             | ExternalDefaults common entries specs v5 =>
-               FIND test entries = NONE ∧
-               EVERY
-                 (λ(_3,ty,_4).
-                    type_memory_bytes common.ec_env ty < dimword (:256)) specs)
-          pre) ⇒
-  (Abbrev
-          (body_code =
-           subst_consts_stmts_mods (consts_env_mods mods) selected_body)) ⇒
-  (Abbrev (ds = subst_consts_exprs_mods (consts_env_mods mods) dflts)) ⇒
-  (entry_key =
-        (src,mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code)) ⇒
-  (LENGTH ds = LENGTH dflts) ⇒
-  (MEM (prefix,k) (abi_entries args ds)) ⇒
-  (abi_method_id tenv tx.function_name (MAP SND prefix) = cd_selector cd) ⇒
-  (calldata_method_id cd = n2w (cd_selector cd)) ⇒
-  (eval_operand (Var mid) u = SOME (calldata_method_id cd)) ⇒
-  (ds ≠ []) ⇒
-  (group = ExternalDefaults common entries specs off) ⇒
-  (package_external_group_unit mods rpolicy.rpol_target T
-          (K global_nonreentrant_slot)
-          (src,mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code) =
-        ExternalDefaults common entries specs off) ⇒
-  (MEM (src,mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code)
-          exts) ⇒
-  (ds ≠ []) ⇒
-  (specs = MAP (λ((n,ty),e). (n,ty,e)) (ZIP (kw,ds))) ⇒
-  (fn_allocs_ok_unit mods
-          (src,mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code)) ⇒
-  (no_sha256_exprs ds) ⇒
-  (alloc_limits_exprs default_env ds) ⇒
-  (MEM
-          (FunctionDecl External mut nr selected_raw tx.function_name args
-             dflts ret selected_body) selected_tops) ⇒
-  (module_allocated am.layouts tx.target src selected_tops) ⇒
-  (ds = subst_consts_exprs_mods (consts_env_mods mods) dflts) ⇒
-  (LENGTH ds ≤ LENGTH args) ⇒
-  (MAP expr_type ds = MAP SND kw) ⇒
-  (EVERY (runtime_constant_expr mods) ds) ⇒
-  (well_typed_exprs initializer_env ds) ⇒
-  (Abbrev (tenv = type_env_all_modules mods)) ⇒
-  (entries =
-        MAP
-          (λ(p,j).
-             (abi_method_id tenv tx.function_name (MAP SND p),
-              external_prefix_label tx.function_name j,
-              min_calldata_size common.ec_env p 0,j)) (abi_entries args ds)) ⇒
-  (Abbrev
-          (selected =
-           (cd_selector cd,external_prefix_label tx.function_name k,
-            min_calldata_size common.ec_env prefix 0,k))) ⇒
-  (MEM selected entries) ⇒
-  (∀p j.
-          MEM (p,j) (abi_entries args ds) ∧
-          calldata_method_id cd =
-          n2w (abi_method_id tenv tx.function_name (MAP SND p)) ⇒
-          p = prefix ∧ j = k) ⇒
-  (Abbrev (test = (λ(sel,_0,_1,_2). calldata_method_id cd = n2w sel))) ⇒
-  (test selected) ⇒
-  (∀e. MEM e entries ∧ test e ⇒ e = selected) ⇒
-  (FIND test entries = SOME selected) ⇒
-  (compile_external_groups (Var mid)
-          (pre ⧺ ExternalDefaults common entries specs off::post) prelude =
-        (jobs,dispatch_end)) ⇒
-  (EVERY group_entry_labels_ok
-          (pre ⧺ ExternalDefaults common entries specs off::post)) ⇒
-  (MEM (ExternalDefaults common entries specs off) groups) ⇒
-  (FIND (λ(sel,_0,_1,_2). calldata_method_id cd = n2w sel) entries =
-        SOME
-          (cd_selector cd,external_prefix_label tx.function_name k,
-           min_calldata_size common.ec_env prefix 0,k)) ⇒
-  (EVERY
-          (λ(_0,ty,_1). type_memory_bytes common.ec_env ty < dimword (:256))
-          specs) ⇒
-  (EVERY
-          (λg.
-             case g of
-               ExternalSingle (v6,v7) v1 => calldata_method_id cd ≠ n2w v6
-             | ExternalDefaults common entries specs v5 =>
-               FIND (λ(sel,_0,_1,_2). calldata_method_id cd = n2w sel) entries =
-               NONE ∧
-               EVERY
-                 (λ(_3,ty,_4).
-                    type_memory_bytes common.ec_env ty < dimword (:256)) specs)
-          pre) ⇒
-  (MEM (ExternalCommonJob common vars) jobs) ⇒
-  (∃alloc_start alloc_end.
-          compile_create_kwarg_allocas common.ec_env specs alloc_start =
-          (vars,alloc_end)) ⇒
-  (opened.cs_current_bb = external_prefix_label tx.function_name k) ⇒
-  (opened.cs_current_insts = []) ⇒
-  (compile_entry_checks (min_calldata_size common.ec_env prefix 0)
-          common.ec_payable opened = ((),init)) ⇒
-  (fn_has_code opened init fn) ⇒
-  (compile_entry_point_kwargs common.ec_env vars off k
-          common.ec_common_label init = ((),initialised)) ⇒
-  (fn_has_code init initialised fn) ⇒
-  (cs_extends initialised dispatch_end) ⇒
-  (ci_mono initialised dispatch_end) ⇒
-  (∀sha shb shfn shjobs.
-          gas_shadow_state prelude sha ∧
-          compile_external_groups (Var mid)
-            (MAP
-               (λgroup.
-                  case group of
-                    ExternalSingle selector package =>
-                      ExternalSingle selector
-                        (gas_shadow_external_package package)
-                  | ExternalDefaults common entries specs off =>
-                    ExternalDefaults
-                      (common with
-                       <|ec_env := gas_shadow_env T common.ec_env;
-                         ec_body := MAP gas_shadow_stmt common.ec_body|>)
-                      entries (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs)
-                      off)
-               (pre ⧺ ExternalDefaults common entries specs off::post)) sha =
-          (shjobs,shb) ∧ fn_has_code sha shb shfn ∧
-          EVERY group_entry_labels_ok
-            (MAP
-               (λgroup.
-                  case group of
-                    ExternalSingle selector package =>
-                      ExternalSingle selector
-                        (gas_shadow_external_package package)
-                  | ExternalDefaults common entries specs off =>
-                    ExternalDefaults
-                      (common with
-                       <|ec_env := gas_shadow_env T common.ec_env;
-                         ec_body := MAP gas_shadow_stmt common.ec_body|>)
-                      entries (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs)
-                      off)
-               (pre ⧺ ExternalDefaults common entries specs off::post)) ⇒
-          ∃shinit shdone.
-            compile_entry_point_kwargs (gas_shadow_env T common.ec_env)
-              (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) vars) off k
-              common.ec_common_label shinit = ((),shdone) ∧
-            fn_has_code shinit shdone shfn ∧ gas_shadow_state init shinit) ⇒
-  (selected_registration_resources unit.cu_context fn ARB 0 opened hit) ⇒
-  (selected_registration_frame u tnu hit tnh) ⇒
-  (hit.vs_memory = u.vs_memory) ⇒
-  (∀name op ty e.
-          MEM (name,op,ty,e) vars ⇒
-          ∃id q base.
-            op = Var q ∧ not_fresh_at opened q ∧
-            lookup_var q hit = SOME (n2w base) ∧
-            MEM
-              (mk_inst id ALLOCA
-                 [Lit (n2w (type_memory_bytes common.ec_env ty))] [q])
-              (fn_insts fn) ∧
-            FLOOKUP hit.vs_allocas id =
-            SOME (base,type_memory_bytes common.ec_env ty) ∧
-            id < opened.cs_next_id ∧
-            base + type_memory_bytes common.ec_env ty < dimword (:256) ∧
-            ptr_covers Gh tnh q hit (type_memory_bytes common.ec_env ty)) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒
-        allocas_below_fmp hit ∧
-        hit.vs_alloca_next + pending_alloca_size fn hit ≤
-        w2n hit.vs_initial_fmp) ⇒
-  (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u,Gu,tnu)
-            [] (OK hit,Gh,tnh)) ⇒
-  (∀D. (∀fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
-            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu u) ⇒
-  (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
-            (start,FEMPTY,entry_taint) [] (OK hit,Gh,tnh)) ⇒
-  (common.ec_payable ⇔ mut = Payable) ⇒
-  (hit.vs_call_ctx = vs.vs_call_ctx) ⇒
-  (hit.vs_call_ctx.cc_callvalue = n2w tx.value) ⇒
-  (tx.value < dimword (:256)) ⇒
-  (¬(mut ≠ Payable ∧ tx.value ≠ 0)) ⇒
-  (set_external_package_target rpolicy.rpol_target
-          (package_external_fn_unit mods T (K global_nonreentrant_slot)
-             (src,mut,nr,selected_raw,tx.function_name,args,[],ret,body_code)) =
-        (STRCAT "fn_" tx.function_name,common.ec_env,full_pos,full_min,
-         common.ec_payable,nr,common.ec_nkey,common.ec_transient,
-         common.ec_view,body_code,common.ec_return)) ⇒
-  (contract_namespaces_ok F mods) ⇒
-  (params_ok (type_env_all_modules mods) args) ⇒
-  (STRCAT "fn_" tx.function_name = STRCAT "fn_" tx.function_name) ⇒
-  (ALL_DISTINCT (MAP FST args)) ⇒
-  (full_pos = build_positional_args common.ec_env args) ⇒
-  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) (MAP SND args) =
-        SOME all_tvs) ⇒
-  (full_min = 4 + SUM (MAP tv_abi_size all_tvs)) ⇒
-  (full_min < dimword (:256)) ⇒
-  (LIST_REL
-          (λ(argname,ty) (ty',tv).
-             ty = ty' ∧
-             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
-               common.ec_env.ce_struct_fields ty tv ∧
-             (∃loc.
-                FLOOKUP common.ec_env.ce_vars argname = SOME loc ∧
-                var_location_memory_size loc = SOME (type_memory_size tv)) ∧
-             type_memory_size tv < dimword (:256)) args
-          (ZIP (MAP SND args,all_tvs))) ⇒
-  (LENGTH all_tvs = LENGTH args) ⇒
-  (LIST_REL
-          (λarg tv.
-             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
-               common.ec_env.ce_struct_fields (SND arg) tv) args all_tvs) ⇒
-  (k ≤ LENGTH ds) ⇒
-  (prefix = TAKE (LENGTH args − LENGTH ds + k) args) ⇒
-  (decoded_tys = TAKE (LENGTH args − LENGTH ds + k) all_tvs) ⇒
-  (min_calldata_size common.ec_env prefix 0 ≤ LENGTH cd) ⇒
-  (common.ec_payable ∨ hit.vs_call_ctx.cc_callvalue = 0w) ⇒
-  (hit.vs_call_ctx.cc_calldata = cd) ⇒
-  (LENGTH hit.vs_call_ctx.cc_calldata < dimword (:256)) ⇒
-  (selected_registration_resources unit.cu_context fn ARB 0 init
-          decode_start) ⇒
-  (selected_registration_frame hit tnh decode_start tndecode) ⇒
-  (decode_start.vs_memory = hit.vs_memory) ⇒
-  (decode_start.vs_allocas = hit.vs_allocas) ⇒
-  (tndecode.t_mem = tnh.t_mem) ⇒
-  (∀p. not_fresh_at opened p ⇒
-            not_fresh_at init p ∧
-            lookup_var p decode_start = lookup_var p hit ∧
-            FLOOKUP Gdecode p = FLOOKUP Gh p ∧
-            op_taint tndecode (Var p) = op_taint tnh (Var p)) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒
-        allocas_below_fmp decode_start ∧
-        decode_start.vs_alloca_next + pending_alloca_size fn decode_start ≤
-        w2n decode_start.vs_initial_fmp) ⇒
-  (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (hit,Gh,tnh)
-            [] (OK decode_start,Gdecode,tndecode)) ⇒
-  (∀D. (∀fuel.
-               ptr_safe_run D 0 fuel unit.cu_context fn [] Gdecode tndecode
-                 decode_start) ⇒
-            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
-  (off = min_calldata_size common.ec_env pos 0) ⇒
-  (off = 4 + SUM (MAP tv_abi_size ptvs)) ⇒
-  (compile_init_kwargs common.ec_env vars off k (Lit 0w) init =
-        ((),keyword_end)) ⇒
-  (fn_has_code init keyword_end fn) ⇒
-  (fn_has_code keyword_end initialised fn) ⇒
-  (emit_inst JMP [Label common.ec_common_label] [] keyword_end =
-        ((),initialised)) ⇒
-  (EVERY group_entry_labels_ok
-          (MAP
-             (λgroup.
-                case group of
-                  ExternalSingle selector package =>
-                    ExternalSingle selector
-                      (gas_shadow_external_package package)
-                | ExternalDefaults common entries specs off =>
-                  ExternalDefaults
-                    (common with
-                     <|ec_env := gas_shadow_env T common.ec_env;
-                       ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
-                    (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
-             groups)) ⇒
-  (compile_external_groups (Var mid)
-          (MAP
-             (λgroup.
-                case group of
-                  ExternalSingle selector package =>
-                    ExternalSingle selector
-                      (gas_shadow_external_package package)
-                | ExternalDefaults common entries specs off =>
-                  ExternalDefaults
-                    (common with
-                     <|ec_env := gas_shadow_env T common.ec_env;
-                       ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
-                    (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
-             groups) prelude =
-        (MAP
-           (λjob.
-              case job of
-                ExternalLegacyJob package =>
-                  ExternalLegacyJob (gas_shadow_external_package package)
-              | ExternalCommonJob common kwvars =>
-                ExternalCommonJob
-                  (common with
-                   <|ec_env := gas_shadow_env T common.ec_env;
-                     ec_body := MAP gas_shadow_stmt common.ec_body|>)
-                  (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs,
-         shadow_dispatch_end)) ⇒
-  (fn_has_code prelude shadow_dispatch_end shfn) ⇒
-  (compile_entry_point_kwargs (gas_shadow_env T common.ec_env)
-          (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) vars) off k
-          common.ec_common_label shadow_init = ((),shadow_initialised)) ⇒
-  (fn_has_code shadow_init shadow_initialised shfn) ⇒
-  (gas_shadow_state init shadow_init) ⇒
-  (compile_init_kwargs (gas_shadow_env T common.ec_env)
-          (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) vars) off k (Lit 0w)
-          shadow_init = ((),shadow_keyword_end)) ⇒
-  (fn_has_code shadow_init shadow_keyword_end shfn) ⇒
-  (fn_has_code shadow_keyword_end shadow_initialised shfn) ⇒
-  (emit_inst JMP [Label common.ec_common_label] [] shadow_keyword_end =
-        ((),shadow_initialised)) ⇒
-  (4 + SUM (MAP tv_abi_size all_tvs) < dimword (:256)) ⇒
-  (calldata_decode_args decode_start.vs_call_ctx.cc_calldata decoded_tys 0 =
-        SOME tx.args) ⇒
-  (opened.cs_next_id ≤ init.cs_next_id) ⇒
-  (∀name op ty e.
-          MEM (name,op,ty,e) vars ⇒
-          ∃id q base.
-            op = Var q ∧ not_fresh_at init q ∧
-            lookup_var q decode_start = SOME (n2w base) ∧
-            MEM
-              (mk_inst id ALLOCA
-                 [Lit (n2w (type_memory_bytes common.ec_env ty))] [q])
-              (fn_insts fn) ∧
-            FLOOKUP decode_start.vs_allocas id =
-            SOME (base,type_memory_bytes common.ec_env ty) ∧
-            base + type_memory_bytes common.ec_env ty < dimword (:256) ∧
-            id < init.cs_next_id ∧
-            ptr_covers Gdecode tndecode q decode_start
-              (type_memory_bytes common.ec_env ty)) ⇒
-  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) (MAP SND prefix) =
-        SOME decoded_tys) ⇒
-  (ALL_DISTINCT (MAP FST slots)) ⇒
-  (MAP (λ(_0,_1,_2,tv). tv) slots = kwtvs) ⇒
-  (LIST_REL
-          (λ(name,op,ty,e) (id,q,base,tv).
-             op = Var q ∧
-             type_memory_bytes common.ec_env ty = type_memory_size tv ∧
-             not_fresh_at init q ∧
-             lookup_var q decode_start = SOME (n2w base) ∧
-             MEM (mk_inst id ALLOCA [Lit (n2w (type_memory_size tv))] [q])
-               (fn_insts fn) ∧
-             FLOOKUP decode_start.vs_allocas id =
-             SOME (base,type_memory_size tv) ∧
-             base + type_memory_size tv < dimword (:256) ∧
-             id < init.cs_next_id ∧
-             ptr_covers Gdecode tndecode q decode_start (type_memory_size tv))
-          vars slots) ⇒
-  (MAP (λ(name,_3,ty,_4). (name,ty)) vars = kw) ⇒
-  (MAP (λ(_5,_6,_7,e). e) vars = ds) ⇒
-  (LENGTH tx.args = LENGTH args − LENGTH ds + k) ⇒
-  (calldata_decode_args decode_start.vs_call_ctx.cc_calldata ptvs 0 =
-        SOME pvals) ⇒
-  (compile_init_kwargs common.ec_env (DROP k vars)
-          (4 + SUM (MAP tv_abi_size ptvs) +
-           SUM (MAP tv_abi_size (TAKE k kwtvs))) 0 (Lit 0w) supplied_end =
-        ((),keyword_end)) ⇒
-  (compile_init_kwargs (gas_shadow_env T common.ec_env)
-          (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) (DROP k vars))
-          (4 + SUM (MAP tv_abi_size ptvs) +
-           SUM (MAP tv_abi_size (TAKE k kwtvs))) 0 (Lit 0w) shadow_supplied_end =
-        ((),shadow_keyword_end)) ⇒
-  (fn_has_code supplied_end keyword_end fn) ⇒
-  (fn_has_code shadow_supplied_end shadow_keyword_end shfn) ⇒
-  (gas_shadow_state supplied_end shadow_supplied_end) ⇒
-  (selected_registration_resources unit.cu_context fn ARB 0 supplied_end
-          supplied) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒
-        allocas_below_fmp supplied ∧
-        supplied.vs_alloca_next + pending_alloca_size fn supplied ≤
-        w2n supplied.vs_initial_fmp) ⇒
-  (EVERY
-          (λ(id,q,base,tv).
-             id < supplied_end.cs_next_id ∧ not_fresh_at supplied_end q ∧
-             base < dimword (:256) ∧
-             FLOOKUP supplied.vs_allocas id = SOME (base,type_memory_size tv) ∧
-             lookup_var q supplied = SOME (n2w base) ∧
-             ptr_covers Gsupplied tnsupplied q supplied (type_memory_size tv))
-          (DROP k slots)) ⇒
-  (LIST_REL
-          (λ(id,q,base,tv) v.
-             id < supplied_end.cs_next_id ∧ not_fresh_at supplied_end q ∧
-             base < dimword (:256) ∧
-             FLOOKUP supplied.vs_allocas id = SOME (base,type_memory_size tv) ∧
-             lookup_var q supplied = SOME (n2w base) ∧
-             ptr_covers Gsupplied tnsupplied q supplied (type_memory_size tv) ∧
-             value_has_type tv v ∧
-             ∀mem.
-               mem_agree_outside tnsupplied.t_mem supplied.vs_memory mem ⇒
-               val_in_memory tv v base mem) (TAKE k slots) values) ⇒
-  (selected_registration_frame decode_start tndecode supplied tnsupplied) ⇒
-  (tnsupplied.t_mem ⊆ tndecode.t_mem) ⇒
-  (∀D exp.
-          gas_origin_ptr_path (D,0,exp,unit.cu_context,fn,[])
-            (decode_start,Gdecode,tndecode) []
-            (OK supplied,Gsupplied,tnsupplied)) ⇒
-  (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
-            (start,FEMPTY,entry_taint) [] (OK supplied,Gsupplied,tnsupplied)) ⇒
-  (MAP (λ(_0,_1,_2,e). e) (DROP k vars) = DROP k ds) ⇒
-  (EVERY (runtime_constant_expr mods)
-          (MAP (λ(_0,_1,_2,e). e) (DROP k vars))) ⇒
-  (no_sha256_exprs (MAP (λ(_0,_1,_2,e). e) (DROP k vars))) ⇒
-  (well_typed_exprs initializer_env (MAP (λ(_0,_1,_2,e). e) (DROP k vars))) ⇒
-  (∀id entry.
-          FLOOKUP supplied.vs_allocas id = SOME entry ⇒
-          id < supplied_end.cs_next_id) ⇒
-  (∀inst w b n.
-          MEM inst (fn_insts fn) ∧ inst.inst_opcode = ALLOCA ∧
-          inst.inst_operands = [Lit w] ∧
-          FLOOKUP supplied.vs_allocas inst.inst_id = SOME (b,n) ⇒
-          n = w2n w) ⇒
-  (alloca_inv supplied) ⇒
-  (alloca_frontier_inv unit.cu_context fn ARB supplied) ⇒
-  (allocas_from 0 supplied) ⇒
-  (0 ≤ supplied.vs_alloca_next) ⇒
-  (fresh_vars_wrt supplied_end supplied) ⇒
-  (¬supplied.vs_halted) ⇒
-  (supplied.vs_current_bb = supplied_end.cs_current_bb) ⇒
-  (supplied.vs_inst_idx = LENGTH supplied_end.cs_current_insts) ⇒
-  (supplied.vs_call_ctx = decode_start.vs_call_ctx) ⇒
-  (supplied.vs_data_section = decode_start.vs_data_section) ⇒
-  (supplied.vs_code = decode_start.vs_code) ⇒
-  (supplied.vs_accounts = decode_start.vs_accounts) ⇒
-  (supplied.vs_transient = decode_start.vs_transient) ⇒
-  (supplied.vs_logs = decode_start.vs_logs) ⇒
-  (supplied.vs_outcomes = decode_start.vs_outcomes) ⇒
-  (supplied.vs_requests = decode_start.vs_requests) ⇒
-  (supplied.vs_pending_deletions = decode_start.vs_pending_deletions) ⇒
-  (supplied.vs_tx_ctx = decode_start.vs_tx_ctx) ⇒
-  (supplied.vs_block_ctx = decode_start.vs_block_ctx) ⇒
-  (supplied.vs_fmp = decode_start.vs_fmp) ⇒
-  (supplied.vs_gas_readings = decode_start.vs_gas_readings) ⇒
-  (tnsupplied.t_stor = tndecode.t_stor) ⇒
-  (tnsupplied.t_trans = tndecode.t_trans) ⇒
-  (tnsupplied.t_imm = tndecode.t_imm) ⇒
-  (alloca_history fn start) ⇒
-  (alloca_history fn supplied) ⇒
-  (Abbrev
-          (empty_entry =
-           initial_state am [FEMPTY] with
-           <|outcomes := SOME vs.vs_outcomes; requests := []|>)) ⇒
-  (value_transfer_ok cx.txn empty_entry.accounts) ⇒
-  (send_call_value mut cx empty_entry = (INL (),seed)) ⇒
-  (seed with accounts := am.accounts = empty_entry) ⇒
-  (seed.scopes = [FEMPTY]) ⇒
-  (seed.immutables = am.immutables) ⇒
-  (seed.outcomes = SOME vs.vs_outcomes) ⇒
-  (seed.requests = []) ⇒
-  (seed.gas_obs = []) ⇒
-  (seed.storage_trace = []) ⇒
-  (accounts_well_typed seed.accounts) ⇒
-  (state_well_typed seed) ⇒
-  (checked_contract_runtime_ready art mods am tx) ⇒
-  (context_well_typed cx) ⇒
-  (immutables_ready art.cta_bare_globals art.cta_toplevel_vtypes cx
-          seed.immutables) ⇒
-  (env_consistent initializer_env cx seed) ⇒
-  (functions_well_typed cx) ⇒
-  (Abbrev (default_env = common.ec_env with ce_vars := FEMPTY)) ⇒
-  (Abbrev
-          (grouped_base =
-           build_compile_env_unit mods src External mut tx.function_name args
-             ret body_code T)) ⇒
-  (contract_inv mods exps unit.cu_context
-          (grouped_base with ce_target := rpolicy.rpol_target) cx) ⇒
-  (common.ec_env =
-        update_cenv_nonreentrant
-          (if ret = NoneT then grouped_base with ce_raw_return := selected_raw
-           else
-             update_cenv_ret_abi
-               (grouped_base with ce_raw_return := selected_raw) ret) nr
-          global_nonreentrant_slot T (mut = View) with
-        ce_target := rpolicy.rpol_target) ⇒
-  (module_body_inv mods src selected_tops default_env cx) ⇒
-  (contract_inv mods exps unit.cu_context default_env cx) ⇒
-  (shadow_body_inv_mods mods exps unit.cu_context shadow_unit.cu_context) ⇒
-  (Abbrev (initializer_env = artifact_env art mods src)) ⇒
-  (get_tenv cx = type_env_all_modules mods) ⇒
-  (ALOOKUP cx.sources cx.txn.target = SOME mods) ⇒
-  (¬cx.in_deploy) ⇒
-  (check_contract F cx.layouts cx.txn.target mods = SOME art) ⇒
-  (frame_maps initializer_env art) ⇒
-  (initializer_env.toplevel_vtypes = art.cta_toplevel_vtypes) ⇒
-  (initializer_env.type_defs = get_tenv cx) ⇒
-  (initializer_env.current_src = src) ⇒
-  (imm_len_mods mods < 24576) ⇒
-  (popped_keys_indexed seed.scopes) ⇒
-  (IS_SOME seed.outcomes) ⇒
-  (outcomes_accounts_typed seed.outcomes) ⇒
-  (body_const_cells_agree mods cx initializer_env seed) ⇒
-  (art.cta_bare_global_assignable = FEMPTY) ⇒
-  (initializer_env.fn_sigs = art.cta_fn_sigs) ⇒
-  (initializer_env.bare_globals = art.cta_bare_globals) ⇒
-  (initializer_env.bare_global_assignable = FEMPTY) ⇒
-  (initializer_env.var_types = FEMPTY) ⇒
-  (∀id ty.
-          FLOOKUP initializer_env.var_types id = SOME ty ⇒
-          ∃p sz. FLOOKUP default_env.ce_vars id = SOME (PtrVar (Var p) sz)) ⇒
-  (∀id ty.
-          FLOOKUP initializer_env.var_types id = SOME ty ⇒
-          default_env.ce_var_type id = SOME ty) ⇒
-  (expr_sim_inv_mods mods default_env cx initializer_env seed) ⇒
-  (selected_registration_frame vs entry_taint supplied tnsupplied) ⇒
-  (supplied.vs_initial_fmp = start.vs_initial_fmp) ⇒
-  (supplied.vs_fmp = supplied.vs_initial_fmp) ⇒
-  (fmp_room unit.cu_context fn supplied) ⇒
-  (¬default_env.ce_is_ctor) ⇒
-  (default_env.ce_imm_alloca = NONE) ⇒
-  (default_env.ce_return_pc = NONE) ⇒
-  (default_env.ce_return_buf = NONE) ⇒
-  (default_env.ce_vars = FEMPTY) ⇒
-  (immutable_section_layout_mods mods default_env) ⇒
-  (ALL_DISTINCT (MAP FST mods)) ⇒
-  (ALL_DISTINCT (contract_keys toplevel_vtype_keys_toplevel mods)) ⇒
-  (storage_vars_rel default_env cx) ⇒
-  (transient_vars_rel default_env cx) ⇒
-  (abi_alloca_history (fn_insts fn) supplied) ⇒
-  (value_transfer_ok tx am.accounts) ⇒
-  (vs.vs_accounts = accounts_after_transfer tx am.accounts) ⇒
-  (vs.vs_transient = am.tStorage) ⇒
-  (am.logs = []) ⇒
-  (vs.vs_logs = []) ⇒
-  (tx_env_ok tx) ⇒
-  (venom_env_rel tx vs) ⇒
-  (vs.vs_vars = FEMPTY) ⇒
-  (¬vs.vs_halted) ⇒
-  (vs.vs_memory = []) ⇒
-  (vs.vs_allocas = FEMPTY) ⇒
-  (vs.vs_alloca_next = 0) ⇒
-  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
-  (vs.vs_returndata = []) ⇒
-  (vs.vs_requests = []) ⇒
-  (vs.vs_pending_deletions = am.pending_deletions) ⇒
-  (immutables_section_rel_mods mods (account_immutables am tx.target)
-          vs.vs_data_section) ⇒
-  (supplied.vs_call_ctx = vs.vs_call_ctx) ⇒
-  (supplied.vs_data_section = vs.vs_data_section) ⇒
-  (supplied.vs_code = vs.vs_code) ⇒
-  (supplied.vs_accounts = vs.vs_accounts) ⇒
-  (supplied.vs_transient = vs.vs_transient) ⇒
-  (supplied.vs_logs = vs.vs_logs) ⇒
-  (supplied.vs_outcomes = vs.vs_outcomes) ⇒
-  (supplied.vs_requests = vs.vs_requests) ⇒
-  (supplied.vs_pending_deletions = vs.vs_pending_deletions) ⇒
-  (supplied.vs_tx_ctx = vs.vs_tx_ctx) ⇒
-  (supplied.vs_block_ctx = vs.vs_block_ctx) ⇒
-  (supplied.vs_fmp = vs.vs_fmp) ⇒
-  (supplied.vs_gas_readings = vs.vs_gas_readings) ⇒
-  (tnsupplied.t_stor = ∅) ⇒
-  (tnsupplied.t_trans = ∅) ⇒
-  (tnsupplied.t_imm = ∅) ⇒
-  (local_ptrs_rel fn default_env [FEMPTY] supplied) ⇒
-  (send_call_value mut cx
-          (initial_state am [FEMPTY] with
-           <|outcomes := SOME vs.vs_outcomes; requests := []|>) = (INL (),seed)) ⇒
-  (∀H. stmt_state_rel H unit.cu_context fn default_env cx seed supplied) ⇒
-  (immutable_frame_mods fn default_env cx seed supplied) ⇒
-  (∀D. ghost_inv_at D 0 NONE default_env cx seed Gsupplied tnsupplied
-              supplied) ⇒
-  (∀regions.
-          storage_well_formed_on cx (initial_state am []) regions ⇒
-          storage_well_formed_on cx seed regions) ⇒
-  (∀key rhs.
-          ALOOKUP (consts_env_mods mods) key = SOME rhs ⇒
-          accesses_expr rhs = []) ⇒
-  (∀sid id vt.
-          FLOOKUP initializer_env.toplevel_vtypes (sid,id) = SOME vt ⇒
-          well_formed_vtype initializer_env.type_defs vt) ⇒
-  (LIST_REL
-          (λarg tv.
-             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
-               common.ec_env.ce_struct_fields (SND arg) tv) kw kwtvs) ⇒
-  (LIST_REL
-          (λ(_0,_1,ty,_2) tv.
-             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
-               common.ec_env.ce_struct_fields ty tv) vars
-          (MAP (λ(_3,_4,_5,tv). tv) slots)) ⇒
-  (check_linked_state_ownership am.layouts tx.target mods
-          (linked_live_functions mods exps)) ⇒
-  (src = ALOOKUP exps tx.function_name) ⇒
-  (MEM (src,tx.function_name)
-          (linked_main_roots mods ⧺ linked_export_roots exps)) ⇒
-  (MEM (src,tx.function_name) (linked_live_functions mods exps)) ⇒
-  (¬supported_exprs_exists
-          (unallocated_bare_global_root default_env initializer_env) ds) ⇒
-  (∀e. MEM e ds ⇒
-            ¬supported_expr_exists
-              (unallocated_bare_global_root default_env initializer_env) e) ⇒
-  (∀e. MEM e ds ⇒ ¬supported_expr_exists (const_name_root_mods mods) e) ⇒
-  (call_evaluation_safe cx []) ⇒
-  (∀e es'.
-          MEM e (DROP k ds) ⇒
-          expr_sim_inv_mods mods default_env cx initializer_env es' ⇒
-          expr_body_pre_mods mods default_env cx initializer_env e es') ⇒
-  (∀H. dead_lo_ok H (cx_dead H cx) 0 default_env cx) ⇒
-  (storage_trace_domain cx (initial_state am []) seed.storage_trace) ⇒
-  (∀H. valid_horizon cx (initial_state am []) H seed.storage_trace ⇒
-            stmt_state_rel H unit.cu_context fn default_env cx seed supplied ∧
-            immutable_frame_mods fn default_env cx seed supplied ∧
-            storage_well_formed_on cx seed (FST H) ∧
-            ghost_inv_at (cx_dead H cx) 0 NONE default_env cx seed Gsupplied
-              tnsupplied supplied) ⇒
-  (∀i. active_inst fn i supplied ⇒
-            raw_reachable vs unit.cu_context fn i supplied) ⇒
-  (∀callee inst w.
-          frag_reachable unit.cu_context fn supplied callee inst w ⇒
-          dalloca_fmp_headroom inst w) ⇒
-  (Abbrev
-          (allocation_env =
-           build_compile_env_unit mods src Internal mut tx.function_name args
-             ret body_code F)) ⇒
-  (type_memory_bytes common.ec_env = type_memory_bytes allocation_env) ⇒
-  (∀n ty. MEM (n,ty) args ⇒ type_memory_bytes common.ec_env ty < 2 ** 64) ⇒
-  (∀n dst ty e.
-          MEM (n,dst,ty,e) vars ⇒ MEM (n,ty) args ∧ MEM e ds ∧ expr_type e = ty) ⇒
-  (LIST_REL
-          (λ(_0,_1,ty,_2) tv.
-             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
-               common.ec_env.ce_struct_fields ty tv) (DROP k vars)
-          (DROP k (MAP (λ(_3,_4,_5,tv). tv) slots))) ⇒
-  (LIST_REL
-          (λ(n,dst,ty,e) (aid,p,base,tv).
-             dst = Var p ∧ runtime_constant_expr mods e ∧ expr_type e = ty ∧
-             (∀es'.
-                expr_sim_inv_mods mods default_env cx initializer_env es' ⇒
-                expr_body_pre_mods mods default_env cx initializer_env e es') ∧
-             lower_value compile_expr default_env ty e =
-             lower_value compile_expr common.ec_env ty e ∧
-             lower_value compile_expr (gas_shadow_env T default_env) ty
-               (gas_shadow_expr e) =
-             lower_value compile_expr (gas_shadow_env T common.ec_env) ty
-               (gas_shadow_expr e) ∧ evaluate_type (get_tenv cx) ty = SOME tv ∧
-             type_memory_bytes common.ec_env ty = type_memory_size tv ∧
-             type_memory_size tv + 64 < dimword (:256)) (DROP k vars)
-          (DROP k slots)) ⇒
-  (EVERY (struct_args_unique ∘ SND) mods) ⇒
-  (exports_ok cx.layouts cx.txn.target mods exps) ⇒
-  (IS_SOME (check_contract F cx.layouts cx.txn.target mods)) ⇒
-  (EVERY (body_expr_full_ok_mods mods exps cx)
-          (MAP (λ(_0,_1,_2,e). e) (DROP k vars))) ⇒
-  (ctx_inst_ids_distinct unit.cu_context) ⇒
-  (MEM fn unit.cu_context.ctx_functions) ⇒
-  (MEM shfn shadow_unit.cu_context.ctx_functions) ⇒
-  (∀bb. MEM bb fn.fn_blocks ⇒ phi_prefix_length bb.bb_instructions = 0) ⇒
-  (Abbrev (values = DROP (LENGTH args − LENGTH ds) tx.args)) ⇒
-  (Abbrev
-          (kept =
-           MAP (λ((aid,p,base,tv),v). (aid,p,base,tv,v))
-             (ZIP (TAKE k slots,values)))) ⇒
-  (LENGTH (TAKE k slots) = LENGTH values) ⇒
-  (MAP FST kept = MAP FST (TAKE k slots)) ⇒
-  (ALL_DISTINCT (MAP FST (DROP k slots) ⧺ MAP FST kept)) ⇒
-  (EVERY
-          (λ(aid,p,base,tv,v).
-             aid < supplied_end.cs_next_id ∧ not_fresh_at supplied_end p ∧
-             base < dimword (:256) ∧
-             FLOOKUP supplied.vs_allocas aid = SOME (base,type_memory_size tv) ∧
-             lookup_var p supplied = SOME (n2w base) ∧
-             ptr_covers Gsupplied tnsupplied p supplied (type_memory_size tv) ∧
-             value_has_type tv v ∧
-             ∀mem.
-               mem_agree_outside tnsupplied.t_mem supplied.vs_memory mem ⇒
-               val_in_memory tv v base mem) kept) ⇒
-  (¬common.ec_env.ce_is_ctor) ⇒
-  (common.ec_env.ce_imm_alloca = NONE) ⇒
-  (common.ec_env.ce_return_pc = NONE) ⇒
-  (common.ec_env.ce_return_buf = NONE) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒ allocas_below_fmp supplied) ⇒
-  (LENGTH tx.args = LENGTH args − LENGTH dflts + k) ⇒
-  (LENGTH tx.args ≤ LENGTH args) ⇒
-  (LENGTH args − LENGTH tx.args ≤ LENGTH dflts) ⇒
-  (LENGTH dflts − (LENGTH args − LENGTH tx.args) = k) ⇒
-  (EVERY (runtime_constant_expr mods) dflts) ⇒
-  (well_typed_exprs initializer_env dflts) ⇒
-  (MAP (λ(_0,_1,_2,e). e) (DROP k vars) =
-        subst_consts_exprs_mods (consts_env_mods mods) (DROP k dflts)) ⇒
-  (∀gs.
-          eval_external_defaults cx (DROP k dflts) (seed with gas_obs := gs) =
-          eval_exprs cx (MAP (λ(_0,_1,_2,e). e) (DROP k vars))
-            (seed with gas_obs := gs)) ⇒
-  (∀gs.
-          (SND
-             (eval_exprs cx (MAP (λ(_0,_1,_2,e). e) (DROP k vars))
-                (seed with gas_obs := gs))).storage_trace = seed.storage_trace) ⇒
-  (∀tail.
-          eval_exprs cx (MAP (λ(_6,_7,_8,e). e) (DROP k vars))
-            (seed with
-             gas_obs := gas_explicit init_marks supplied.vs_gas_readings ⧺ tail) =
-          (init_res,init_ee with gas_obs := tail)) ⇒
-  (storage_trace_domain cx (initial_state am []) init_ee.storage_trace) ⇒
-  (∀H. valid_horizon cx (initial_state am []) H init_ee.storage_trace ⇒
-            gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,fn,[])
-              (supplied,Gsupplied,tnsupplied) init_marks
-              (init_result,Ginit,tninit) ∧
-            ((∃t. init_result = OK t ∧
-                  ∃values.
-                    init_res = INL values ∧
-                    LIST_REL
-                      (λ(aid,p,base,tv) v.
-                         (λ(aid,p,base,tv,v).
-                            (λ(aid,p,base,tv).
-                               aid < keyword_end.cs_next_id ∧
-                               not_fresh_at keyword_end p ∧
-                               base < dimword (:256) ∧
-                               FLOOKUP t.vs_allocas aid =
-                               SOME (base,type_memory_size tv) ∧
-                               lookup_var p t = SOME (n2w base) ∧
-                               ptr_covers Ginit tninit p t
-                                 (type_memory_size tv)) (aid,p,base,tv) ∧
-                            value_has_type tv v ∧
-                            ∀mem.
-                              mem_agree_outside tninit.t_mem t.vs_memory mem ⇒
-                              val_in_memory tv v base mem) (aid,p,base,tv,v))
-                      (DROP k slots) values ∧
-                    EVERY
-                      (λ(aid,p,base,tv,v).
-                         (λ(aid,p,base,tv).
-                            aid < keyword_end.cs_next_id ∧
-                            not_fresh_at keyword_end p ∧
-                            base < dimword (:256) ∧
-                            FLOOKUP t.vs_allocas aid =
-                            SOME (base,type_memory_size tv) ∧
-                            lookup_var p t = SOME (n2w base) ∧
-                            ptr_covers Ginit tninit p t (type_memory_size tv))
-                           (aid,p,base,tv) ∧ value_has_type tv v ∧
-                         ∀mem.
-                           mem_agree_outside tninit.t_mem t.vs_memory mem ⇒
-                           val_in_memory tv v base mem) kept ∧
-                    stmt_state_rel H unit.cu_context fn default_env cx
-                      (init_ee with gas_obs := []) t ∧
-                    immutable_frame_mods fn default_env cx
-                      (init_ee with gas_obs := []) t ∧
-                    storage_well_formed_on cx (init_ee with gas_obs := [])
-                      (FST H) ∧
-                    ghost_inv_at (cx_dead H cx) 0 NONE default_env cx
-                      (init_ee with gas_obs := []) Ginit tninit t ∧
-                    (init_ee with gas_obs := []).scopes = seed.scopes ∧
-                    alloca_history fn t ∧
-                    (ctx_has_dalloca unit.cu_context ⇒ allocas_below_fmp t) ∧
-                    ¬t.vs_halted ∧
-                    t.vs_current_bb = keyword_end.cs_current_bb ∧
-                    t.vs_inst_idx = LENGTH keyword_end.cs_current_insts) ∨
-             exit_result init_result ∧
-             create_size_exit_ok unit.cu_context init_res init_result ∧
-             ∃ex.
-               init_res = INR ex ∧ expr_exit (INR ex) init_result ∧
-               halt_exit H cx (init_ee with gas_obs := []) (INR ex) init_result ∧
-               (ctx_has_dalloca unit.cu_context ⇒
-                ∀u. init_result = Halt u ⇒ allocas_below_fmp u))) ⇒
-  (cs_extends opened init) ⇒
-  (ci_mono keyword_end sd) ⇒
-  (state_insts sf = []) ⇒
-  (ALL_DISTINCT (fn_labels fn)) ⇒
-  (no_phi_fn fn) ⇒
-  (acyclic_struct_metadata common.ec_env.ce_struct_fields) ⇒
-  (cs_extends sd se) ⇒
-  (compiled = se) ⇒
-  (ALL_DISTINCT (MAP (λbb. bb.bb_label) (all_blocks se))) ⇒
-  (EVERY (external_group_shape_mode_ok F) groups) ⇒
-  (shape_state sd) ⇒
-  (Abbrev
-          (unknown_default_root =
-           (λz.
-              case z of
-                Name v35 v36 => F
-              | TopLevelName v37 (owner,id) =>
-                ¬(declared_constant mods owner id ∨
-                 declared_immutable mods owner id)
-              | FlagMember v39 v40 v41 => F
-              | IfExp v42 v43 v44 v45 => F
-              | Literal v46 v47 => F
-              | StructLit v48 v49 v50 => F
-              | Subscript v51 v52 v53 => F
-              | Attribute v54 v55 v56 => F
-              | Builtin v57 v58 v59 => F
-              | TypeBuiltin v60 v61 v62 v63 => F
-              | Pop v64 v65 => F
-              | Call v66 v67 v68 v69 => F))) ⇒
-  (∀e. runtime_constant_expr mods e ⇒
-            ¬supported_expr_exists unknown_default_root e) ⇒
-  (∀owner id.
-          declared_constant mods owner id ⇒ cx_const_name_mods mods (owner,id)) ⇒
-  (∀read_key.
-          MEM (ReadAcc (StateRef read_key)) (accesses_exprs dflts) ⇒
-          (∃ts. mods = [(NONE,ts)]) ∨
-          linked_state_ref_allocated am.layouts tx.target mods read_key) ⇒
-  (immutable_section_layout_mods mods common.ec_env) ⇒
-  (∀owner id.
-          declared_immutable mods owner id ∧
-          MEM (ReadAcc (StateRef (owner,id))) (accesses_exprs ds) ⇒
-          ∃i. FLOOKUP common.ec_env.ce_module_vars (owner,id) =
-              SOME (ImmutableLoc i)) ⇒
-  (Abbrev
-          (bad_immutable_root =
-           (λz.
-              case z of
-                Name v35 v36 => F
-              | TopLevelName v37 (owner,id) =>
-                declared_immutable mods owner id ∧
-                ¬∃i. FLOOKUP common.ec_env.ce_module_vars (owner,id) =
-                    SOME (ImmutableLoc i)
-              | FlagMember v39 v40 v41 => F
-              | IfExp v42 v43 v44 v45 => F
-              | Literal v46 v47 => F
-              | StructLit v48 v49 v50 => F
-              | Subscript v51 v52 v53 => F
-              | Attribute v54 v55 v56 => F
-              | Builtin v57 v58 v59 => F
-              | TypeBuiltin v60 v61 v62 v63 => F
-              | Pop v64 v65 => F
-              | Call v66 v67 v68 v69 => F))) ⇒
-  (∀p P.
-          (∀e. p e ⇒
-               ∃key. P key ∧ MEM (ReadAcc (StateRef key)) (accesses_expr e)) ⇒
-          ∀es.
-            supported_exprs_exists p es ⇒
-            ∃key. P key ∧ MEM (ReadAcc (StateRef key)) (accesses_exprs es)) ⇒
-  (∀z. bad_immutable_root z ⇒
-            ∃key.
-              (λ(owner,id).
-                 declared_immutable mods owner id ∧
-                 ¬∃i. FLOOKUP common.ec_env.ce_module_vars (owner,id) =
-                     SOME (ImmutableLoc i)) key ∧
-              MEM (ReadAcc (StateRef key)) (accesses_expr z)) ⇒
-  (¬supported_exprs_exists bad_immutable_root ds) ⇒
-  (∀e. MEM e ds ⇒ ¬supported_expr_exists bad_immutable_root e) ⇒
-  (Abbrev
-          (sha_root =
-           (λz.
-              case z of
-                Name v35 v36 => F
-              | TopLevelName v37 v38 => F
-              | FlagMember v39 v40 v41 => F
-              | IfExp v42 v43 v44 v45 => F
-              | Literal v46 v47 => F
-              | StructLit v48 v49 v50 => F
-              | Subscript v51 v52 v53 => F
-              | Attribute v54 v55 v56 => F
-              | Builtin v57 Len v59 => F
-              | Builtin v57 CalldataLen v59 => F
-              | Builtin v57 (CalldataSlice v82) v59 => F
-              | Builtin v57 Not v59 => F
-              | Builtin v57 Neg v59 => F
-              | Builtin v57 Abs v59 => F
-              | Builtin v57 Keccak256 v59 => F
-              | Builtin v57 Sha256 v59 => T
-              | Builtin v57 (AsWeiValue v83) v59 => F
-              | Builtin v57 (Concat v84) v59 => F
-              | Builtin v57 (Slice v85) v59 => F
-              | Builtin v57 (Uint2Str v86) v59 => F
-              | Builtin v57 (MakeArray v87 v88) v59 => F
-              | Builtin v57 Ceil v59 => F
-              | Builtin v57 Floor v59 => F
-              | Builtin v57 AddMod v59 => F
-              | Builtin v57 MulMod v59 => F
-              | Builtin v57 (Bop v89) v59 => F
-              | Builtin v57 BlockHash v59 => F
-              | Builtin v57 BlobHash v59 => F
-              | Builtin v57 (Env v90) v59 => F
-              | Builtin v57 (Acc v91) v59 => F
-              | Builtin v57 MethodId v59 => F
-              | Builtin v57 ECRecover v59 => F
-              | Builtin v57 ECAdd v59 => F
-              | Builtin v57 ECMul v59 => F
-              | Builtin v57 PowMod256 v59 => F
-              | Builtin v57 NamedConst v59 => F
-              | Builtin v57 (BoolChain v92 v93) v59 => F
-              | TypeBuiltin v60 v61 v62 v63 => F
-              | Pop v64 v65 => F
-              | Call v66 v67 v68 v69 => F))) ⇒
-  (∀e. MEM e ds ⇒ ¬supported_expr_exists sha_root e) ⇒
-  (Abbrev
-          (arity_root =
-           (λz.
-              case z of
-                Name v35 v36 => F
-              | TopLevelName v37 v38 => F
-              | FlagMember v39 v40 v41 => F
-              | IfExp v42 v43 v44 v45 => F
-              | Literal v46 v47 => F
-              | StructLit v48 v49 v50 => F
-              | Subscript v51 v52 v53 => F
-              | Attribute v54 v55 v56 => F
-              | Builtin v57 b xs => ¬builtin_args_length_ok b (LENGTH xs)
-              | TypeBuiltin v60 b' v62 xs' =>
-                ¬type_builtin_args_length_ok b' (LENGTH xs')
-              | Pop v64 v65 => F
-              | Call v66 v67 v68 v69 => F))) ⇒
-  (∀e. MEM e ds ⇒ ¬supported_expr_exists arity_root e) ⇒
-  (∀z. (λce e.
-               case e of
-                 Name v35 v36 => F
-               | TopLevelName v37 nsid =>
-                 ¬∃offset.
-                   FLOOKUP ce.ce_module_vars nsid = SOME (ImmutableLoc offset)
-               | FlagMember v39 v40 v41 => F
-               | IfExp v42 v43 v44 v45 => F
-               | Literal v46 v47 => F
-               | StructLit v48 v49 v50 => F
-               | Subscript v51 v52 v53 => F
-               | Attribute v54 v55 v56 => F
-               | Builtin v57 bi args =>
-                 bi = Sha256 ∨ ¬builtin_args_length_ok bi (LENGTH args)
-               | TypeBuiltin v60 tb v62 args' =>
-                 ¬type_builtin_args_length_ok tb (LENGTH args')
-               | Pop v64 v65 => F
-               | Call v66 v67 v68 v69 => F) common.ec_env z ⇒
-            unknown_default_root z ∨ bad_immutable_root z ∨
-            const_name_root_mods mods z ∨ sha_root z ∨ arity_root z) ⇒
-  (EVERY
-          (λ(_0,_1,_2,e).
-             runtime_constant_expr mods e ∧
-             ¬supported_expr_exists
-               ((λce e.
-                   case e of
-                     Name v35 v36 => F
-                   | TopLevelName v37 nsid =>
-                     ¬∃offset.
-                       FLOOKUP ce.ce_module_vars nsid =
-                       SOME (ImmutableLoc offset)
-                   | FlagMember v39 v40 v41 => F
-                   | IfExp v42 v43 v44 v45 => F
-                   | Literal v46 v47 => F
-                   | StructLit v48 v49 v50 => F
-                   | Subscript v51 v52 v53 => F
-                   | Attribute v54 v55 v56 => F
-                   | Builtin v57 bi args =>
-                     bi = Sha256 ∨ ¬builtin_args_length_ok bi (LENGTH args)
-                   | TypeBuiltin v60 tb v62 args' =>
-                     ¬type_builtin_args_length_ok tb (LENGTH args')
-                   | Pop v64 v65 => F
-                   | Call v66 v67 v68 v69 => F) common.ec_env) e) vars) ⇒
-  (∀common_entry.
-          ci_mono sd common_entry ⇒
-          ∀w. (λu v.
-                 ¬at_point keyword_end u ∧
-                 ∃j. gas_path_edge unit.cu_context fn u j (OK v))꙳ decode_start
-                w ∧ at_point keyword_end w ⇒
-              fresh_vars_wrt common_entry w ∧
-              w.vs_call_ctx = decode_start.vs_call_ctx ∧
-              ∀id e.
-                FLOOKUP w.vs_allocas id = SOME e ⇒ id < common_entry.cs_next_id) ⇒
-  (eval_exprs cx
-          (MAP
-             (λx.
-                (λ_6 x. (λ_7 x. (λ_8 e. e) (FST x) (SND x)) (FST x) (SND x))
-                  (FST x) (SND x)) (DROP k vars))
-          (seed with
-           gas_obs := gas_explicit init_marks supplied.vs_gas_readings ⧺ []) =
-        (init_res,init_ee with gas_obs := [])) ⇒
-  (init_ee with gas_obs := [] = seed) ⇒
-  (∀tail.
-          eval_external_defaults cx
-            (DROP (LENGTH dflts − (LENGTH args − LENGTH tx.args)) dflts)
-            (seed with
-             gas_obs := gas_explicit init_marks vs.vs_gas_readings ⧺ tail) =
-          (init_res,seed with gas_obs := tail)) ⇒
-  (∀H. valid_horizon cx (initial_state am []) H seed.storage_trace ⇒
-            gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,fn,[])
-              (start,FEMPTY,entry_taint) init_marks (init_result,Ginit,tninit)) ⇒
-  (∀P defaults.
-          EVERY (λ(aid,p,base,tv,v). P (aid,p,base,tv) v) kept ∧
-          LIST_REL P (DROP k slots) defaults ⇒
-          LIST_REL P slots (values ⧺ defaults)) ⇒
-  (find_function_module am tx.target tx.function_name = src) ⇒
-  (get_module_code cx src = SOME selected_tops) ⇒
-  (lookup_exported_function cx am tx.function_name =
-        SOME (mut,nr,args,dflts,ret,selected_body)) ⇒
-  (∀gs.
-          send_call_value mut cx
-            (initial_state am [FEMPTY] with
-             <|outcomes := SOME vs.vs_outcomes; requests := []; gas_obs := gs;
-               storage_trace := []|>) = (INL (),seed with gas_obs := gs)) ⇒
-  (tx.args = pvals ⧺ values) ⇒
-  (Abbrev (entry_types = function_entry_env art mods src External args)) ⇒
-  (check_function_body am.layouts tx.target mods art src External mut nr
-          args dflts ret selected_body) ⇒
-  (IS_SOME (type_stmts entry_types ret body_code)) ⇒
-  (stmts_no_control_escape selected_body) ⇒
-  (ret ≠ NoneT ⇒ stmts_no_fallthrough selected_body) ⇒
-  (custom_errors_stmts_ok mods body_code) ⇒
-  (init_ee.storage_trace = []) ⇒
-  (valid_horizon cx (initial_state am []) ([],[]) init_ee.storage_trace) ⇒
-  (gas_origin_ptr_path
-          (cx_dead ([],[]) cx,0,explicit,unit.cu_context,fn,[])
-          (supplied,Gsupplied,tnsupplied) init_marks (init_result,Ginit,tninit)) ⇒
-  (init_result = OK keyword_state) ⇒
-  (init_res = INL defaults) ⇒
-  (LIST_REL
-          (λ(aid,p,base,tv) v.
-             (λ(aid,p,base,tv,v).
-                (λ(aid,p,base,tv).
-                   aid < keyword_end.cs_next_id ∧ not_fresh_at keyword_end p ∧
-                   base < dimword (:256) ∧
-                   FLOOKUP keyword_state.vs_allocas aid =
-                   SOME (base,type_memory_size tv) ∧
-                   lookup_var p keyword_state = SOME (n2w base) ∧
-                   ptr_covers Ginit tninit p keyword_state
-                     (type_memory_size tv)) (aid,p,base,tv) ∧
-                value_has_type tv v ∧
-                ∀mem.
-                  mem_agree_outside tninit.t_mem keyword_state.vs_memory mem ⇒
-                  val_in_memory tv v base mem) (aid,p,base,tv,v))
-          (DROP k slots) defaults) ⇒
-  (EVERY
-          (λ(aid,p,base,tv,v).
-             (λ(aid,p,base,tv).
-                aid < keyword_end.cs_next_id ∧ not_fresh_at keyword_end p ∧
-                base < dimword (:256) ∧
-                FLOOKUP keyword_state.vs_allocas aid =
-                SOME (base,type_memory_size tv) ∧
-                lookup_var p keyword_state = SOME (n2w base) ∧
-                ptr_covers Ginit tninit p keyword_state (type_memory_size tv))
-               (aid,p,base,tv) ∧ value_has_type tv v ∧
-             ∀mem.
-               mem_agree_outside tninit.t_mem keyword_state.vs_memory mem ⇒
-               val_in_memory tv v base mem) kept) ⇒
-  (stmt_state_rel ([],[]) unit.cu_context fn default_env cx
-          (init_ee with gas_obs := []) keyword_state) ⇒
-  (immutable_frame_mods fn default_env cx (init_ee with gas_obs := [])
-          keyword_state) ⇒
-  (storage_well_formed_on cx (init_ee with gas_obs := []) (FST ([],[]))) ⇒
-  (ghost_inv_at (cx_dead ([],[]) cx) 0 NONE default_env cx
-          (init_ee with gas_obs := []) Ginit tninit keyword_state) ⇒
-  ((init_ee with gas_obs := []).scopes = seed.scopes) ⇒
-  (alloca_history fn keyword_state) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒ allocas_below_fmp keyword_state) ⇒
-  (¬keyword_state.vs_halted) ⇒
-  (keyword_state.vs_current_bb = keyword_end.cs_current_bb) ⇒
-  (keyword_state.vs_inst_idx = LENGTH keyword_end.cs_current_insts) ⇒
-  (jobs = before_common ⧺ ExternalCommonJob common vars::after_common) ⇒
-  (compile_external_jobs
-          (before_common ⧺ ExternalCommonJob common vars::after_common) sd =
-        ((),sx)) ⇒
-  (compile_external_jobs
-          (MAP
-             (λjob.
-                case job of
-                  ExternalLegacyJob package =>
-                    ExternalLegacyJob (gas_shadow_external_package package)
-                | ExternalCommonJob common kwvars =>
-                  ExternalCommonJob
-                    (common with
-                     <|ec_env := gas_shadow_env T common.ec_env;
-                       ec_body := MAP gas_shadow_stmt common.ec_body|>)
-                    (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars))
-             (before_common ⧺ ExternalCommonJob common vars::after_common)) shd =
-        ((),shx)) ⇒
-  (EVERY group_job_label_ok
-          (before_common ⧺ ExternalCommonJob common vars::after_common)) ⇒
-  (EVERY group_job_label_ok
-          (MAP
-             (λjob.
-                case job of
-                  ExternalLegacyJob package =>
-                    ExternalLegacyJob (gas_shadow_external_package package)
-                | ExternalCommonJob common kwvars =>
-                  ExternalCommonJob
-                    (common with
-                     <|ec_env := gas_shadow_env T common.ec_env;
-                       ec_body := MAP gas_shadow_stmt common.ec_body|>)
-                    (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars))
-             (before_common ⧺ ExternalCommonJob common vars::after_common))) ⇒
-  (compile_external_jobs before_common sd = ((),job_start)) ⇒
-  (new_block common.ec_common_label job_start =
-        (job_start.cs_current_bb,common_entry)) ⇒
-  (cs_extends sd common_entry) ⇒
-  (cs_extends common_entry body_end) ⇒
-  (common_entry.cs_current_bb = common.ec_common_label) ⇒
-  (common_entry.cs_current_insts = []) ⇒
-  (compile_register_positional_args cekw common.ec_pos_args 4 common_entry =
-        (registered_env,registered)) ⇒
-  (fn_has_code common_entry registered fn) ⇒
-  (compile_guarded_body registered_env common.ec_nonreentrant
-          common.ec_nkey common.ec_transient common.ec_view common.ec_body
-          common.ec_return registered = ((),body_end)) ⇒
-  (fn_has_code registered body_end fn) ⇒
-  (shadow_common_entry.cs_current_bb = common.ec_common_label) ⇒
-  (shadow_common_entry.cs_current_insts = []) ⇒
-  (compile_register_positional_args (gas_shadow_env T cekw)
-          common.ec_pos_args 4 shadow_common_entry =
-        (gas_shadow_env T registered_env,shadow_registered)) ⇒
-  (fn_has_code shadow_common_entry shadow_registered shfn) ⇒
-  (compile_guarded_body (gas_shadow_env T registered_env)
-          common.ec_nonreentrant common.ec_nkey common.ec_transient
-          common.ec_view (MAP gas_shadow_stmt common.ec_body) common.ec_return
-          shadow_registered = ((),shadow_body_end)) ⇒
-  (fn_has_code shadow_registered shadow_body_end shfn) ⇒
-  (gas_shadow_state common_entry shadow_common_entry) ⇒
-  (gas_shadow_state registered shadow_registered) ⇒
-  (Abbrev
-          (row_ok =
-           (λ(aid,p,base,tv) v.
-              aid < keyword_end.cs_next_id ∧ not_fresh_at keyword_end p ∧
-              base < dimword (:256) ∧
-              FLOOKUP keyword_state.vs_allocas aid =
-              SOME (base,type_memory_size tv) ∧
-              lookup_var p keyword_state = SOME (n2w base) ∧
-              ptr_covers Ginit tninit p keyword_state (type_memory_size tv) ∧
-              value_has_type tv v ∧
-              ∀mem.
-                mem_agree_outside tninit.t_mem keyword_state.vs_memory mem ⇒
-                val_in_memory tv v base mem))) ⇒
-  (LIST_REL row_ok slots kwvals) ⇒
-  (at_point keyword_end keyword_state) ⇒
-  (emit_inst JMP [Label common_entry.cs_current_bb] [] keyword_end =
-        ((),initialised)) ⇒
-  (at_point common_entry landed) ⇒
-  (∀D exp.
-          gas_origin_ptr_path (D,0,exp,unit.cu_context,fn,[])
-            (keyword_state,Ginit,tninit) [] (OK landed,Ginit,tninit)) ⇒
-  (Abbrev (landed = jump_to common_entry.cs_current_bb keyword_state)) ⇒
-  (ci_mono sd common_entry) ⇒
-  (ci_mono keyword_end common_entry) ⇒
-  (landed.vs_gas_readings = DROP (LENGTH init_marks) vs.vs_gas_readings) ⇒
-  (callees_stable callee_bound unit.cu_context fn) ⇒
-  (cenv_ptrs_below 0 common.ec_env) ⇒
-  (common.ec_env.ce_ctor_exit_label = NONE) ⇒
-  (ALL_DISTINCT (MAP (λbb. bb.bb_label) (all_blocks se))) ⇒
-  (cs_extends initialised common_entry) ⇒
-  (init.cs_next_var ≤ common_entry.cs_next_var) ⇒
-  (cs_extends body_end sx) ⇒
-  (cs_extends body_end se) ⇒
-  (fn_has_code common_entry body_end fn) ⇒
-  (ALL_DISTINCT (MAP (λbb. bb.bb_label) (all_blocks body_end))) ⇒
-  (cenv_ptrs_below common_entry.cs_next_var cekw) ⇒
-  (MEM keyword_state.vs_current_bb
-          (MAP (λbb. bb.bb_label) common_entry.cs_blocks)) ⇒
-  (∀v m.
-          v.vs_current_bb = common_entry.cs_current_bb ∧ v.vs_inst_idx = 0 ⇒
-          ¬gas_path unit.cu_context fn v m (OK keyword_state)) ⇒
-  (gas_origin_ptr_path
-          (cx_dead ([],[]) cx,0,explicit,unit.cu_context,fn,[])
-          (supplied,Gsupplied,tnsupplied) init_marks
-          (OK keyword_state,Ginit,tninit)) ⇒
-  (gas_path unit.cu_context fn decode_start (LENGTH init_marks)
-          (OK keyword_state)) ⇒
-  ((λu v.
-           ¬at_point keyword_end u ∧
-           ∃j. gas_path_edge unit.cu_context fn u j (OK v))꙳ decode_start
-          keyword_state) ⇒
-  (fresh_vars_wrt common_entry keyword_state) ⇒
-  (keyword_state.vs_call_ctx = decode_start.vs_call_ctx) ⇒
-  (∀id e.
-          FLOOKUP keyword_state.vs_allocas id = SOME e ⇒
-          id < common_entry.cs_next_id) ⇒
-  (selected_registration_resources unit.cu_context fn ARB 0 common_entry
-          landed) ⇒
-  (stmt_state_rel ([],[]) unit.cu_context fn default_env cx
-          (init_ee with gas_obs := []) landed) ⇒
-  (selected_registration_frame keyword_state tninit landed tninit) ⇒
-  (landed.vs_call_ctx = decode_start.vs_call_ctx) ⇒
-  (fresh_vars_wrt common_entry landed) ⇒
-  (fresh_vars_wrt registered landed) ⇒
-  (Abbrev (pos = TAKE (LENGTH args − LENGTH ds) args)) ⇒
-  (Abbrev (kw = DROP (LENGTH args − LENGTH ds) args)) ⇒
-  (Abbrev (ptvs = TAKE (LENGTH args − LENGTH ds) all_tvs)) ⇒
-  (Abbrev (kwtvs = DROP (LENGTH args − LENGTH ds) all_tvs)) ⇒
-  (Abbrev (pvals = TAKE (LENGTH args − LENGTH ds) tx.args)) ⇒
-  (Abbrev (kwvals = values ⧺ defaults)) ⇒
-  (Abbrev (cekw = compile_register_kwarg_vars common.ec_env vars)) ⇒
-  (pos = TAKE (LENGTH args − LENGTH ds) args) ⇒
-  (kw = DROP (LENGTH args − LENGTH ds) args) ⇒
-  (ptvs = TAKE (LENGTH args − LENGTH ds) all_tvs) ⇒
-  (kwtvs = DROP (LENGTH args − LENGTH ds) all_tvs) ⇒
-  (pvals = TAKE (LENGTH args − LENGTH ds) tx.args) ⇒
-  (kwvals = values ⧺ defaults) ⇒
-  (cekw = compile_register_kwarg_vars common.ec_env vars) ⇒
-  (landed = jump_to common_entry.cs_current_bb keyword_state) ⇒
-  (pos ⧺ kw = args) ⇒
-  (kwtvs = MAP (λ(_0,_1,_2,tv). tv) slots) ⇒
-  (LIST_REL
-          (λ(aid,p,base,tv) v.
-             aid < keyword_end.cs_next_id ∧ not_fresh_at keyword_end p ∧
-             base < dimword (:256) ∧
-             FLOOKUP keyword_state.vs_allocas aid =
-             SOME (base,type_memory_size tv) ∧
-             lookup_var p keyword_state = SOME (n2w base) ∧
-             ptr_covers Ginit tninit p keyword_state (type_memory_size tv) ∧
-             value_has_type tv v ∧
-             ∀mem.
-               mem_agree_outside tninit.t_mem keyword_state.vs_memory mem ⇒
-               val_in_memory tv v base mem) slots kwvals) ⇒
-  (OPT_MMAP (evaluate_type tenv) (MAP SND args) = SOME all_tvs) ⇒
-  (LIST_REL
-          (λarg tv.
-             abi_decoder_coherent common.ec_env tenv
-               common.ec_env.ce_struct_fields (SND arg) tv) args all_tvs) ⇒
-  (ptvs ⧺ kwtvs = all_tvs) ⇒
-  (LIST_REL (λty tv. evaluate_type tenv ty = SOME tv) (MAP SND (pos ⧺ kw))
-          (ptvs ⧺ kwtvs)) ⇒
-  (LENGTH pos = LENGTH ptvs) ⇒
-  (LENGTH kw = LENGTH kwtvs) ⇒
-  (ALL_DISTINCT (MAP FST (pos ⧺ kw))) ⇒
-  (calldata_decode_args landed.vs_call_ctx.cc_calldata ptvs 0 = SOME pvals) ⇒
-  (EVERY cd_cast_domain ptvs) ⇒
-  (LIST_REL value_has_type ptvs pvals) ⇒
-  (LENGTH pos = LENGTH pvals) ⇒
-  (LENGTH kw = LENGTH kwvals) ⇒
-  (EVERY (λtv. type_memory_size tv < dimword (:256)) (ptvs ⧺ kwtvs)) ⇒
-  (4 + SUM (MAP tv_abi_size ptvs) < dimword (:256)) ⇒
-  (cekw with ce_vars := common.ec_env.ce_vars = common.ec_env) ⇒
-  (cekw.ce_imm_alloca = NONE) ⇒
-  (MAP FST kw = MAP (λ(name,_0,_1,_2). name) vars) ⇒
-  (LENGTH kw = LENGTH vars) ⇒
-  (bind_arguments tenv (pos ⧺ kw) (pvals ⧺ kwvals) = SOME envb) ⇒
-  (∀c arg tv.
-          MEM (arg,tv) (ZIP (pos ⧺ kw,ptvs ⧺ kwtvs)) ∧
-          c = cekw with ce_vars := c.ce_vars ⇒
-          selected_slot_accepts c tenv c.ce_struct_fields (SND arg) tv ∧
-          abi_decoder_coherent c tenv c.ce_struct_fields (SND arg) tv) ⇒
-  (LIST_REL
-          (λ(name,dst,ty,e) (aid,q,p,tv).
-             dst = Var q ∧
-             type_memory_bytes common.ec_env ty = type_memory_size tv ∧
-             MEM (mk_inst aid ALLOCA [Lit (n2w (type_memory_size tv))] [q])
-               (fn_insts fn)) vars slots) ⇒
-  (keyword_end.cs_next_id ≤ common_entry.cs_next_id) ⇒
-  (selected_registration_owners fn (MAP FST kw) kwtvs kwvals (LENGTH kw)
-          cekw common_entry landed Ginit tninit) ⇒
-  (common.ec_pos_args = build_positional_args common.ec_env pos) ⇒
-  (∀arg. MEM arg pos ⇒ ¬MEM (FST arg) (MAP FST kw)) ⇒
-  (common.ec_env.ce_vars =
-        FST
-          (allocate_args (get_struct_fields (make_struct_fields_map_mods mods))
-             args 0 FEMPTY)) ⇒
-  (∀id.
-          ¬MEM id (MAP FST (pos ⧺ kw)) ⇒
-          FLOOKUP common.ec_env.ce_vars id = NONE) ⇒
-  (∀id.
-          FLOOKUP common.ec_env.ce_vars id = NONE ∨
-          ∃off sz. FLOOKUP common.ec_env.ce_vars id = SOME (MemLoc off sz)) ⇒
-  (LIST_REL
-          (λ(name,ty) tv.
-             ∃loc.
-               FLOOKUP common.ec_env.ce_vars name = SOME loc ∧
-               var_location_memory_size loc = SOME (type_memory_size tv)) args
-          all_tvs) ⇒
-  (LIST_REL
-          (λ(name,ty) tv.
-             ∃loc.
-               FLOOKUP common.ec_env.ce_vars name = SOME loc ∧
-               var_location_memory_size loc = SOME (type_memory_size tv)) pos
-          ptvs) ⇒
-  (Abbrev
-          (kwmap =
-           MAP
-             (λ(id,op,ty,e).
-                (id,PtrVar op (type_memory_bytes common.ec_env ty)))
-             (REVERSE vars))) ⇒
-  (MAP FST kwmap = REVERSE (MAP FST kw)) ⇒
-  (∀id.
-          FLOOKUP cekw.ce_vars id =
-          case ALOOKUP kwmap id of
-            NONE => FLOOKUP common.ec_env.ce_vars id
-          | SOME loc => SOME loc) ⇒
-  (∀id.
-          ¬MEM id (MAP FST kw) ⇒
-          FLOOKUP cekw.ce_vars id = FLOOKUP common.ec_env.ce_vars id) ⇒
-  (∀id. MEM id (MAP FST pos) ⇒ ¬MEM id (MAP FST kw)) ⇒
-  (LIST_REL
-          (λ(name,ty) tv.
-             ∃loc.
-               FLOOKUP cekw.ce_vars name = SOME loc ∧
-               var_location_memory_size loc = SOME (type_memory_size tv)) pos
-          ptvs) ⇒
-  (common.ec_pos_args = build_positional_args cekw pos) ⇒
-  (compile_register_positional_args cekw (build_positional_args cekw pos)
-          4 common_entry = (registered_env,registered)) ⇒
-  (∀id. ¬MEM id (MAP FST (pos ⧺ kw)) ⇒ FLOOKUP cekw.ce_vars id = NONE) ⇒
-  (∀id.
-          ¬MEM id (MAP FST (pos ⧺ kw)) ⇒
-          FLOOKUP registered_env.ce_vars id = NONE) ⇒
-  (ALL_DISTINCT (MAP (λ(_0,op,_1,_2). op) vars)) ⇒
-  (keyword_end.cs_next_var ≤ common_entry.cs_next_var) ⇒
-  (∀id op ty e.
-          MEM (id,op,ty,e) vars ⇒ ∃p. op = Var p ∧ not_fresh_at common_entry p) ⇒
-  (∀id loc.
-          ALOOKUP kwmap id = SOME loc ⇒
-          ∃op ty e.
-            MEM (id,op,ty,e) vars ∧
-            loc = PtrVar op (type_memory_bytes common.ec_env ty)) ⇒
-  (∀id p sz.
-          FLOOKUP cekw.ce_vars id = SOME (PtrVar (Var p) sz) ⇒
-          ∃ty e. MEM (id,Var p,ty,e) vars) ⇒
-  (∀id1 ty1 e1 id2 ty2 e2 p.
-          MEM (id1,Var p,ty1,e1) vars ∧ MEM (id2,Var p,ty2,e2) vars ⇒ id1 = id2) ⇒
-  (∀id z n.
-          FLOOKUP cekw.ce_vars id = SOME (MemLoc z n) ⇒ MEM id (MAP FST pos)) ⇒
-  (∀id1 id2 p sz1 sz2.
-          FLOOKUP cekw.ce_vars id1 = SOME (PtrVar (Var p) sz1) ⇒
-          not_fresh_at common_entry p ∧
-          (FLOOKUP cekw.ce_vars id2 = SOME (PtrVar (Var p) sz2) ⇒ id1 = id2)) ⇒
-  (local_ptrs_reserved registered_env registered) ⇒
-  (∀n. (∃off sz. FLOOKUP cekw.ce_vars n = SOME (MemLoc off sz)) ∨
-            (∃p sz. FLOOKUP cekw.ce_vars n = SOME (PtrVar (Var p) sz)) ⇒
-            ∃p sz. FLOOKUP registered_env.ce_vars n = SOME (PtrVar (Var p) sz)) ⇒
-  (registered_env = cekw with ce_vars := registered_env.ce_vars) ⇒
-  (registered_env = common.ec_env with ce_vars := registered_env.ce_vars) ⇒
-  (registered_env with ce_vars := FEMPTY = default_env) ⇒
-  (¬registered_env.ce_is_ctor) ⇒
-  (registered_env.ce_imm_alloca = NONE) ⇒
-  (registered_env.ce_return_pc = NONE) ⇒
-  (registered_env.ce_return_buf = NONE) ⇒
-  (stmt_state_rel ([],[]) unit.cu_context fn
-          (registered_env with ce_vars := FEMPTY) cx seed landed) ⇒
-  (ctx_has_dalloca unit.cu_context ⇒
-        allocas_below_fmp landed ∧
-        landed.vs_alloca_next + pending_alloca_size fn landed ≤
-        w2n landed.vs_initial_fmp) ⇒
-  (tninit.t_stor = ∅) ⇒
-  (tninit.t_trans = ∅) ⇒
-  (tninit.t_imm = ∅) ⇒
-  (at_point registered s0) ⇒
-  (fresh_vars_wrt registered s0) ⇒
-  (return_buf_frame NONE registered_env registered s0) ⇒
-  (∀H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 ∧
-            ghost_inv_at (cx_dead H cx) 0 NONE registered_env cx es0 G2 tn2 s0) ⇒
-  (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
-            (landed,Ginit,tninit) [] (OK s0,G2,tn2)) ⇒
-  (Abbrev (es0 = seed with scopes := [envb])) ⇒
-  (Abbrev
-          (explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context)) ⇒
-  (∀D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
-              (keyword_state,Ginit,tninit) [] (OK s0,G2,tn2)) ⇒
-  (∀H. valid_horizon cx (initial_state am []) H seed.storage_trace ⇒
-            gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,fn,[])
-              (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)) ⇒
-  (valid_horizon cx (initial_state am []) ([],[]) seed.storage_trace) ⇒
-  (∀D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
-              (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)) ⇒
-  (lookup_block "__entry" fn.fn_blocks = SOME entry_bb) ⇒
-  (phi_prefix_length entry_bb.bb_instructions = 0) ⇒
-  (gas_path unit.cu_context fn start (LENGTH init_marks) (OK s0)) ⇒
-  (gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s0)) ⇒
-  (alloca_history fn s0) ⇒
-  (¬s0.vs_halted) ⇒
-  (s0.vs_gas_readings = DROP (LENGTH init_marks) vs.vs_gas_readings) ⇒
-  (s0.vs_code = vs.vs_code) ⇒
-  (s0.vs_labels = vs.vs_labels) ⇒
-  ((∀fuel. ptr_safe_run ARB 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
-        ∀fuel.
-          ptr_safe_blocks ARB 0 fuel unit.cu_context fn [] FEMPTY entry_taint
-            start) ⇒
-  (∀fuel r.
-          run_from fuel unit.cu_context fn s0 = r ∧ (∀e. r ≠ Error e) ⇒
-          ∃fuel'. run_context fuel' unit.cu_context vs = r) ⇒
-  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
-            ∀fuel.
-              ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
-                start) ⇒
-  (bind_arguments tenv args (tx.args ⧺ defaults) = SOME envb) ⇒
-  (∀id.
-          MEM id (MAP FST args) ⇒
-          ∃p sz. FLOOKUP registered_env.ce_vars id = SOME (PtrVar (Var p) sz)) ⇒
-  (compile_guarded_body registered_env nr global_nonreentrant_slot T
-          (mut = View) body_code (if ret = NoneT then NONE else SOME ret)
-          registered = ((),body_end)) ⇒
-  ((if nr then
-           compile_nonreentrant_lock global_nonreentrant_slot T (mut = View)
-         else comp_return ()) registered = ((),locked)) ⇒
-  (compile_stmts registered_env NoLoop
-          (case if ret = NoneT then NONE else SOME ret of
-             NONE => BaseT BoolT
-           | SOME ty => ty) body_code locked = ((),guarded_body_end)) ⇒
-  (fn_has_code registered locked fn) ⇒
-  (fn_has_code locked guarded_body_end fn) ⇒
-  (fn_has_code guarded_body_end body_end fn) ⇒
-  (compile_guarded_body (gas_shadow_env T registered_env) nr
-          global_nonreentrant_slot T (mut = View)
-          (MAP gas_shadow_stmt body_code)
-          (if ret = NoneT then NONE else SOME ret) shadow_registered =
-        ((),shadow_body_end)) ⇒
-  ((if nr then
-           compile_nonreentrant_lock global_nonreentrant_slot T (mut = View)
-         else comp_return ()) shadow_registered = ((),shadow_locked)) ⇒
-  (compile_stmts (gas_shadow_env T registered_env) NoLoop
-          (case if ret = NoneT then NONE else SOME ret of
-             NONE => BaseT BoolT
-           | SOME ty => ty) (MAP gas_shadow_stmt body_code) shadow_locked =
-        ((),shadow_guarded_body_end)) ⇒
-  (fn_has_code shadow_registered shadow_locked shfn) ⇒
-  (fn_has_code shadow_locked shadow_guarded_body_end shfn) ⇒
-  (fn_has_code shadow_guarded_body_end shadow_body_end shfn) ⇒
-  (global_nonreentrant_slot < dimword (:256)) ⇒
-  (lock_if_nr cx nr (is_view_mut mut) es0 = (INL (),es_lock)) ⇒
-  (MEM (src,selected_tops) mods) ⇒
-  (nr ⇒
-        cx.nonreentrant_slot = SOME global_nonreentrant_slot ∧
-        (is_view_mut mut ⇔ mut = View)) ⇒
-  (¬block_is_terminated registered) ⇒
-  (gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s_b)) ⇒
-  (∀D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
-              (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)) ⇒
-  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ⇒
-            ∀fuel.
-              ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
-                start) ⇒
-  (alloca_history fn s_b) ⇒
-  (return_buf_frame NONE registered_env locked s_b) ⇒
-  (local_ptrs_reserved registered_env locked) ⇒
-  (fresh_vars_wrt locked s_b) ⇒
-  (¬block_is_terminated locked) ⇒
-  (¬s_b.vs_halted) ⇒
-  (s_b.vs_current_bb = locked.cs_current_bb) ⇒
-  (s_b.vs_inst_idx = LENGTH locked.cs_current_insts) ⇒
-  (s_b.vs_gas_readings = s0.vs_gas_readings) ⇒
-  (s_b.vs_code = s0.vs_code) ⇒
-  (s_b.vs_labels = s0.vs_labels) ⇒
-  (nr ∧ mut ≠ View ⇒ ¬cx.txn.is_static) ⇒
-  (∀st0 H.
-          valid_horizon cx st0 H es_lock.storage_trace ⇒
-          stmt_state_rel H unit.cu_context fn registered_env cx es_lock s_b ∧
-          ghost_inv H NONE registered_env cx es_lock G_b tn_b s_b) ⇒
-  (∀H. valid_horizon cx (initial_state am []) H es_lock.storage_trace ⇒
-            storage_well_formed_on cx es_lock (FST H)) ⇒
-  (es_lock.scopes = es0.scopes) ⇒
-  (es_lock.immutables = es0.immutables) ⇒
-  (es_lock.accounts = es0.accounts) ⇒
-  (es_lock.outcomes = es0.outcomes) ⇒
-  (es_lock.immutables = seed.immutables) ⇒
-  (entry_types.bare_globals = initializer_env.bare_globals) ⇒
-  (entry_types.bare_global_assignable =
-        initializer_env.bare_global_assignable) ⇒
-  (entry_types.fn_sigs = initializer_env.fn_sigs) ⇒
-  (entry_types.toplevel_vtypes = initializer_env.toplevel_vtypes) ⇒
-  (entry_types.type_defs = initializer_env.type_defs) ⇒
-  (body_const_cells_agree mods cx entry_types es_lock)
-Proof
-  rpt disch_tac >>
-  qpat_assum `es_lock.immutables = seed.immutables`
-    (PURE_ONCE_REWRITE_TAC o single o MATCH_MP body_const_cells_agree_immutables) >>
-  qpat_assum `body_const_cells_agree mods cx initializer_env seed` mp_tac >>
-  simp[NoAsms, Abbr `entry_types`, Abbr `initializer_env`,
-       body_const_cells_agree_def, checked_frame_context_def, frame_maps_def,
-       function_entry_env_def, FOLDL_extend_local_args_static]
 QED
 
 Theorem linked_runtime_dispatched_readings_certificate:
@@ -4647,6 +2802,29 @@ val linked_positional_checked_body_tac =
     (qpat_assum `params_ok _ args`
        (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [params_ok_def]));
 
+val linked_checked_getter_calls_empty_tac =
+  `check_toplevel_decl mods art src top` by
+    drule_all_then ACCEPT_TAC check_contract_toplevel_decl_MEM_checked >>
+  `!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+                       int_calls_expr g = []` by
+    (rpt gen_tac >> strip_tac >>
+     irule (cj 1 constSubstStmtsTheory.constant_expr_no_internal_calls) >>
+     qexists_tac `mods` >>
+     qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `check_toplevel_decl mods art src top`
+         (mp_tac o REWRITE_RULE [decl])) >>
+     simp[NoAsms, check_toplevel_decl_def, LET_THM]) >>
+  drule_all_then ACCEPT_TAC selected_public_getter_body_int_calls_empty;
+
+val linked_selected_getter_shape_tac =
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`external_getter_tuple src top = SOME _`,`is_public_getter_decl tx.function_name top`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  Cases_on `top` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+  Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+  simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[];
+
 val linked_positional_call_safe_tac =
   `call_evaluation_safe cx (int_calls_stmts body_code)` by
     (qpat_assum `int_calls_stmts body_code = int_calls_stmts fbody` SUBST1_TAC >>
@@ -4654,7 +2832,8 @@ val linked_positional_call_safe_tac =
        (fn cx_eq => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] cx_eq]) >>
      asm "selected_decl" (DISJ_CASES_THEN strip_assume_tac)
      >- drule_all_then ACCEPT_TAC checked_explicit_external_body_call_evaluation_safe >>
-     drule_all_then SUBST1_TAC selected_public_getter_body_int_calls_empty >>
+     `int_calls_stmts fbody = []` by linked_checked_getter_calls_empty_tac >>
+     qpat_assum `int_calls_stmts fbody = []` SUBST1_TAC >>
      mp_tac (Q.INST [`cx` |-> `initial_evaluation_context am.sources am.layouts tx src`,
                      `owner` |-> `(src,tx.function_name)`, `art` |-> `art`,
                      `mods` |-> `mods`, `layouts` |-> `am.layouts`, `calls` |-> `[]`]
@@ -4849,20 +3028,14 @@ val linked_positional_live_calls_tac =
          disch_then irule >> conj_tac >> first_assum ACCEPT_TAC) >>
      conj_tac
      >- (qpat_assum `int_calls_stmts body_code = int_calls_stmts fbody` SUBST1_TAC >>
-         `int_calls_stmts fbody = []` by
-           (drule_all_then ACCEPT_TAC selected_public_getter_body_int_calls_empty) >>
+         `int_calls_stmts fbody = []` by linked_checked_getter_calls_empty_tac >>
          qpat_assum `int_calls_stmts fbody = []`
            (fn empty => simp_tac bool_ss [empty, EVERY_DEF])) >>
      simp_tac bool_ss [Abbr `body_code`] >>
      drule_then MATCH_MP_TAC checked_subst_consts_loop_calls_ok_mods >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`external_getter_tuple src top = SOME (mut,nr,args,[],ret,fbody)`,
-        `is_public_getter_decl tx.function_name top`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `top` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
-     Cases_on `v` >> gvs[is_public_getter_decl_def, external_getter_tuple_def,
-       getter_def, AllCaseEqs(), stmt_loop_calls_ok_def] >>
-     pairarg_tac >> gvs[] >> rpt strip_tac >> gvs[stmt_loop_calls_ok_def]);
+     `?e. fbody = [Return (SOME e)]` by linked_selected_getter_shape_tac >>
+     qpat_assum `fbody = [Return (SOME _)]` (fn shape =>
+       simp[NoAsms, shape, stmt_loop_calls_ok_def]));
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_accepted_paired_intervals]:
   linked_positional_live_calls_tac >>
@@ -5099,17 +3272,10 @@ val linked_positional_locals_fresh_tac =
          disch_then (qspec_then `id` mp_tac) >>
          qpat_assum `MEM id (MAP FST args)` (fn param => simp[NoAsms, param])) >>
      `collect_locals body_code = []` by
-       (map_every (fn pat => qpat_assum pat mp_tac)
-          [`external_getter_tuple src top = SOME (mut,nr,args,[],ret,fbody)`,
-           `is_public_getter_decl tx.function_name top`] >>
-        qpat_assum `Abbrev (body_code = _)` (fn body =>
-          POP_ASSUM_LIST (K ALL_TAC) >>
-          PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] body]) >>
-        Cases_on `top` >> simp[is_public_getter_decl_def] >>
-        Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def,
-          getter_def, AllCaseEqs(), subst_consts_stmt_mods_def, collect_locals_def] >>
-        pairarg_tac >> gvs[] >> rpt strip_tac >>
-        gvs[subst_consts_stmt_mods_def, collect_locals_def]) >>
+       (`?e. fbody = [Return (SOME e)]` by linked_selected_getter_shape_tac >>
+        qpat_assum `fbody = [Return (SOME _)]` (fn shape =>
+          simp[NoAsms, Abbr `body_code`, shape, subst_consts_stmt_mods_def,
+               collect_locals_def])) >>
      pop_assum (fn empty => simp[NoAsms, empty]));
 
 val linked_positional_local_types_tac =
@@ -7247,15 +5413,7 @@ val linked_positional_getter_original_type_tac =
      disch_then (ACCEPT_TAC o cj 2));
 
 val linked_positional_getter_return_shape_tac =
-  `?e. fbody = [Return (SOME e)]` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`external_getter_tuple src top = SOME _`,`is_public_getter_decl tx.function_name top`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def,
-       getter_def, AllCaseEqs()] >>
-     rpt (pairarg_tac >> gvs[]) >>
-     rpt strip_tac >> gvs[]) >>
+  `?e. fbody = [Return (SOME e)]` by linked_selected_getter_shape_tac >>
   rename1 `fbody = [Return (SOME getter_value)]` >>
   `body_code = [Return (SOME
       (subst_consts_expr_mods (consts_env_mods mods) getter_value))]` by
@@ -7292,7 +5450,9 @@ fun linked_positional_getter_properties_tac continue_tac =
         (map_every assume_tac o CONJUNCTS)) >>
      continue_tac);
 
-fun linked_positional_getter_cases_tac absent_tac =
+fun linked_positional_getter_cases_tac explicit_tac absent_tac =
+  Cases_on `?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot`
+  >- explicit_tac >>
   Cases_on `ALOOKUP (consts_env_mods mods) (src,tx.function_name)`
   >- absent_tac >>
   rename1 `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = SOME replacement`;
@@ -7303,7 +5463,7 @@ val linked_positional_getter_replacement_owner_tac =
      disch_then (qspec_then `src` ACCEPT_TAC)) >>
   drule_all checked_linked_constant_replacement_value >>
   disch_then (qx_choosel_then [`owner_tops`,`const_visibility`,`initializer`,
-    `const_ty`,`slot`,`const_tv`,`const_value`]
+    `gb`,`const_ty`,`slot`,`const_tv`,`const_value`]
       (map_every assume_tac o CONJUNCTS)) >>
   `owner_tops = tops` by
     (qpat_assum `ALOOKUP mods src = SOME tops` (fn owner =>
@@ -7312,7 +5472,7 @@ val linked_positional_getter_replacement_owner_tac =
   qpat_x_assum `owner_tops = tops` SUBST_ALL_TAC;
 
 val linked_positional_getter_replacement_decl_tac =
-  `top = VariableDecl const_visibility (Constant initializer) tx.function_name const_ty slot` by
+  `top = VariableDecl const_visibility (Constant initializer gb) tx.function_name const_ty slot` by
     (`ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) tops))` by
        (qpat_assum `ALOOKUP mods src = SOME tops`
           (assume_tac o MATCH_MP ALOOKUP_MEM) >>
@@ -7366,36 +5526,51 @@ val linked_positional_getter_replacement_body_tac =
      qpat_assum `top = VariableDecl _ _ _ _ _` (fn decl =>
        qpat_assum `external_getter_tuple src top = SOME _`
          (assume_tac o PURE_REWRITE_RULE [decl])) >>
+     `gb = NONE` by
+       (Cases_on `gb` >> simp[] >>
+        qpat_assum `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)` mp_tac >>
+        qpat_assum `top = VariableDecl _ _ _ _ _` SUBST1_TAC >> simp[NoAsms]) >>
      qexists_tac `env_after` >>
      drule_all_then ACCEPT_TAC constant_public_getter_typing_mods);
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_value]:
   linked_positional_getter_properties_tac (suspend "linked_linear_getter_registered") >>
-  linked_positional_getter_cases_tac (suspend "linked_linear_getter_no_replacement") >>
+  linked_positional_getter_cases_tac (suspend "linked_linear_getter_explicit_base")
+    (suspend "linked_linear_getter_no_replacement") >>
   linked_positional_getter_replacement_owner_tac >>
   linked_positional_getter_replacement_decl_tac >>
   linked_positional_getter_replacement_type_tac >>
   linked_positional_getter_replacement_body_tac >>
+  qpat_x_assum `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)` kall_tac >>
   suspend "linked_linear_getter_substituted_typed"
 QED
+
+val linked_getter_spine_subst_tac =
+  `!e k v. subst_consts_expr_mods (consts_env_mods mods)
+       (SND (SND (build_getter e k v 0))) =
+     SND (SND (build_getter (subst_consts_expr_mods (consts_env_mods mods) e) k v 0))` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+     Cases_on `build_getter e k v 0` >>
+     rename1 `build_getter e k v 0 = (_,rest)` >> Cases_on `rest` >>
+     drule_then (qspec_then `consts_env_mods mods` mp_tac) build_getter_subst_mods >>
+     simp[pairTheory.SND]);
 
 val linked_positional_getter_no_replacement_tac =
   `body_code = fbody` by
     (qpat_assum `Abbrev (body_code = _)`
        (fn body => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] body]) >>
+     linked_getter_spine_subst_tac >>
      qpat_assum `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = NONE` (fn absent =>
        map_every (fn pat => qpat_assum pat mp_tac)
-         [`external_getter_tuple src top = SOME _`,`is_public_getter_decl tx.function_name top`] >>
-       POP_ASSUM_LIST (K ALL_TAC) >>
+         [`external_getter_tuple src top = SOME _`,`is_public_getter_decl tx.function_name top`,
+          `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)`,
+          `!e k v. subst_consts_expr_mods (consts_env_mods mods) _ = _`] >>
+       POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
        Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-       Cases_on `v` >>
-       simp[external_getter_tuple_def, is_public_getter_decl_def, getter_def,
-         AllCaseEqs(), subst_consts_stmt_mods_def, subst_consts_expr_mods_def, absent] >>
-       rpt (pairarg_tac >> gvs[]) >>
-       rpt strip_tac >> gvs[] >>
-       drule_then (qspec_then `consts_env_mods mods` mp_tac) build_getter_subst_mods >>
-       simp[subst_consts_expr_mods_def, subst_consts_stmt_mods_def, absent] >>
-       strip_tac >> gvs[])) >>
+       Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+       simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+       rpt strip_tac >>
+       gvs[subst_consts_stmt_mods_def, subst_consts_expr_mods_def, absent])) >>
   `?env_after. type_stmts entry_types ret body_code = SOME env_after` by
     (qpat_assum `body_code = fbody` SUBST1_TAC >>
      qexists_tac `env_after` >> first_assum ACCEPT_TAC);
@@ -7425,13 +5600,7 @@ val linked_positional_getter_type_tac =
     (qpat_assum `body_code = [Return (SOME _)]` (fn shape => simp[NoAsms, shape]));
 
 val linked_positional_getter_lock_tac =
-  `mut = View` by
-    (qpat_assum `external_getter_tuple src top = SOME _` mp_tac >>
-     qpat_assum `is_public_getter_decl tx.function_name top` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def,
-       getter_def, AllCaseEqs()] >> rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[]) >>
+  `mut = View` by linked_selected_getter_shape_tac >>
   `~raw` by
     (qspecl_then [`tops`,`src`,`tx.function_name`,`top`] mp_tac public_getter_raw_return_none >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -7456,18 +5625,24 @@ val linked_positional_getter_return_tac =
     (`check_toplevel_decl mods art src top` by
        drule_all_then ACCEPT_TAC check_contract_toplevel_decl_MEM_checked >>
      `check_value_type (type_env_all_modules mods) (Type ret)` by
-       (map_every (fn p => qpat_assum p mp_tac)
+       (`!e k v. check_value_type (type_env_all_modules mods) v ==>
+            check_value_type (type_env_all_modules mods)
+              (Type (FST (SND (build_getter e k v 0))))` by
+          (POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> Cases_on `build_getter e k v 0` >>
+           rename1 `build_getter e k v 0 = (_,rest)` >> Cases_on `rest` >>
+           simp[] >>
+           drule_all_then ACCEPT_TAC build_getter_ret_checked) >>
+        map_every (fn p => qpat_assum p mp_tac)
           [`check_toplevel_decl mods art src top`, `external_getter_tuple src top = SOME _`,
-           `is_public_getter_decl tx.function_name top`] >>
-        POP_ASSUM_LIST (K ALL_TAC) >>
+           `is_public_getter_decl tx.function_name top`,
+           `!e k v. check_value_type _ v ==> check_value_type _ _`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
         Cases_on `top` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
-        Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def,
-          getter_def, AllCaseEqs()] >>
-        rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[check_toplevel_decl_def] >>
-        TRY (rename1 `is_ArrayT ty` >> Cases_on `v0` >> fs[check_toplevel_decl_def, check_value_type_def]) >>
-        TRY (rename1 `check_toplevel_decl _ _ _ (VariableDecl _ var_kind _ _ _)` >>
-          Cases_on `var_kind` >> fs[check_toplevel_decl_def, check_value_type_def]) >>
-        metis_tac[check_value_type_ArrayT_type, build_getter_ret_checked, check_value_type_def]) >>
+        Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+        simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+        rpt strip_tac >> gvs[check_toplevel_decl_def, LET_THM, AllCaseEqs()] >>
+        fs[GSYM (cj 1 check_value_type_def), check_value_type_ArrayT_type] >>
+        Cases_on `v0` >> fs[AllCaseEqs()]) >>
      qpat_assum `get_tenv cx = type_env_all_modules mods` (fn tenv =>
        qpat_assum `check_value_type (type_env_all_modules mods) (Type ret)`
          (ACCEPT_TAC o REWRITE_RULE [GSYM tenv, check_value_type_def]))) >>
@@ -7651,20 +5826,19 @@ val linked_getter_import_original_shape_tac =
     [`external_getter_tuple src top = SOME _`,
      `is_public_getter_decl tx.function_name top`,
      `fbody = [Return (SOME getter_value)]`,
+     `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)`,
      `src <> NONE ==> imported_toplevel_refs_ok top`,
      `!e kt vt n. _ ==> imported_expr_refs_ok (SND (SND (build_getter e kt vt n)))`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
   Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-  Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def,
-    getter_def, AllCaseEqs()] >>
-  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
+  Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+  simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+  rpt strip_tac >>
   gvs[imported_toplevel_refs_ok_def, imported_expr_refs_ok_def];
 
 val linked_getter_import_path_finish_tac =
-  qpat_assum `build_getter _ _ _ _ = _`
-    (mp_tac o AP_TERM ``\x : (string # type) list # type # expr. SND (SND x)``) >>
-  simp[NoAsms] >> disch_then (SUBST1_TAC o SYM) >>
-  first_x_assum irule >>
+  qpat_assum `!e kt vt n. _ ==> imported_expr_refs_ok (SND (SND (build_getter e kt vt n)))`
+    irule >>
   simp[imported_expr_refs_ok_def, imported_type_refs_ok_def,
        imported_value_type_refs_ok_def] >>
   rename1 `imported_type_refs_ok (ArrayT_type arr)` >> Cases_on `arr` >>
@@ -7672,8 +5846,7 @@ val linked_getter_import_path_finish_tac =
 (* A getter can be checked with no function signatures: its expression has
    no internal calls before or after the checked constant substitution. *)
 val linked_positional_getter_restrict_tac =
-  `int_calls_stmts fbody = []` by
-    drule_all_then ACCEPT_TAC selected_public_getter_body_int_calls_empty >>
+  `int_calls_stmts fbody = []` by linked_checked_getter_calls_empty_tac >>
   `int_calls_stmts body_code = []` by
     (qpat_assum `Abbrev (body_code = _)`
        (fn body => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] body]) >>
@@ -7851,14 +6024,14 @@ val linked_getter_guard_owned_tac =
 val linked_getter_guard_const_keys_tac =
   `!src tops E key.
      MEM key (MAP FST E) \/
-     (?vis e id ty slot. key = (src,id) /\ MEM (VariableDecl vis (Constant e) id ty slot) tops) ==>
+     (?vis e gb id ty slot. key = (src,id) /\ MEM (VariableDecl vis (Constant e gb) id ty slot) tops) ==>
      MEM key (MAP FST (module_consts_env_mods src tops E))` by
     (POP_ASSUM_LIST (K ALL_TAC) >> ho_match_mp_tac module_consts_env_mods_ind >>
      simp[module_consts_env_mods_def, MEM_APPEND] >> metis_tac[]) >>
   `!ms E key.
      MEM key (MAP FST E) \/
-     (?s ts vis e id ty slot. key = (s,id) /\ MEM (s,ts) ms /\
-       MEM (VariableDecl vis (Constant e) id ty slot) ts) ==>
+     (?s ts vis e gb id ty slot. key = (s,id) /\ MEM (s,ts) ms /\
+       MEM (VariableDecl vis (Constant e gb) id ty slot) ts) ==>
      MEM key (MAP FST (consts_env_mods_acc ms E))` by
     (qpat_assum `!s ts E key. _ ==> MEM key (MAP FST (module_consts_env_mods s ts E))` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
@@ -7867,6 +6040,7 @@ val linked_getter_guard_const_keys_tac =
 
 val linked_getter_allocation_guards_tac =
   linked_getter_guard_path_tac >>
+  linked_getter_spine_subst_tac >>
   `~supported_stmts_expr_exists (unallocated_bare_global_root registered_env entry_types) body_code /\
    (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) /\
           IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ==>
@@ -7879,17 +6053,17 @@ val linked_getter_allocation_guards_tac =
           supportedExprTraverseTheory.supported_expr_exists_def] >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`external_getter_tuple src top = SOME _`, `is_public_getter_decl tx.function_name top`,
-        `fbody = [Return (SOME getter_value)]`] >>
-     qpat_assum `!ty. ~supportedExprTraverse$supported_expr_exists _ (subst_consts_expr_mods _ _)`
-       mp_tac >>
-     qpat_assum `!e kt vt n. _ ==> ~supportedExprTraverse$supported_expr_exists _ _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
+        `fbody = [Return (SOME getter_value)]`,
+        `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)`] >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`!ty. ~supportedExprTraverse$supported_expr_exists _ (subst_consts_expr_mods _ _)`,
+        `!e kt vt n. _ ==> ~supportedExprTraverse$supported_expr_exists _ _`,
+        `!e k v. subst_consts_expr_mods (consts_env_mods mods) _ = _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 strip_tac >>
      Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def,
-       getter_def, AllCaseEqs()] >>
-     rpt (pairarg_tac >> gvs[]) >>
-     rpt strip_tac >> gvs[] >>
-     metis_tac[build_getter_subst_mods, pairTheory.SND]);
+     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+     simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[]);
 
 val linked_positional_getter_original_import_tac =
   linked_getter_import_original_goal_tac
@@ -7932,7 +6106,193 @@ val linked_positional_getter_properties_finish_tac =
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     qexists_tac `after_body` >> first_assum ACCEPT_TAC];
 
+(* The checker validates the explicit base independently of the initializer
+   and of the constant environment's lookup at the public getter's own key. *)
+val linked_explicit_getter_checked_tac =
+  qpat_x_assum `?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot`
+    (qx_choosel_then [`base_vis`,`base_init`,`g`,`base_id`,`base_ty`,`base_slot`] assume_tac) >>
+  `check_toplevel_decl mods art src top` by
+    drule_all_then ACCEPT_TAC check_contract_toplevel_decl_MEM_checked >>
+  `base_vis = Public F /\ is_ArrayT base_ty /\ constant_expr mods g` by
+    (qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `check_toplevel_decl mods art src top`
+         (mp_tac o REWRITE_RULE [decl])) >>
+     simp[NoAsms, check_toplevel_decl_def, LET_THM]) >>
+  `?out. type_stmts entry_types ret body_code = SOME out` by
+    (qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `base_vis = Public F` (fn vis =>
+         qpat_assum `check_toplevel_decl mods art src top` (fn checked =>
+           qpat_assum `external_getter_tuple src top = SOME _` (fn selected =>
+             mp_tac (REWRITE_RULE [decl,vis] checked) >>
+             mp_tac (REWRITE_RULE [decl,vis] selected))))) >>
+     simp[NoAsms, Abbr `entry_types`, Abbr `body_code`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     drule_all_then ACCEPT_TAC constant_public_getter_base_typing_mods);
+
+val linked_explicit_getter_shape_tac =
+  `getter_value = apply_getter_subscripts g args` by
+    (qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `external_getter_tuple src top = SOME _`
+         (mp_tac o REWRITE_RULE [decl])) >>
+     map_every (fn p => qpat_assum p mp_tac)
+       [`fbody = [Return (SOME getter_value)]`,`base_vis = Public F`,`is_ArrayT base_ty`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     rpt strip_tac >>
+     gvs[external_getter_tuple_def, variable_getter_def, getter_def, pairTheory.UNCURRY]);
+
+val linked_explicit_getter_const_lookup_tac =
+  linked_getter_guard_const_keys_tac >>
+  `!owner id. declared_constant mods owner id ==>
+       ?rhs. ALOOKUP (consts_env_mods mods) (owner,id) = SOME rhs` by
+    (qpat_assum `!ms E key. _ ==> MEM key (MAP FST (consts_env_mods_acc ms E))` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
+     simp[declared_constant_def, PULL_EXISTS] >> rpt strip_tac >>
+     `MEM (owner,id) (MAP FST (consts_env_mods mods))` by
+       (simp[consts_env_mods_def, consts_env_modules_order_eq] >>
+        qpat_assum `!ms E key. _ ==> MEM key (MAP FST (consts_env_mods_acc ms E))` irule >>
+        simp[MEM_constants_order] >> metis_tac[]) >>
+     Cases_on `ALOOKUP (consts_env_mods mods) (owner,id)` >> fs[ALOOKUP_NONE]);
+
+val linked_explicit_getter_base_guard_tac =
+  `~supportedExprTraverse$supported_expr_exists
+       (unallocated_bare_global_root registered_env entry_types)
+       (subst_consts_expr_mods (consts_env_mods mods) g)` by
+    (`(!e. constant_expr mods e ==>
+          ~supportedExprTraverse$supported_expr_exists
+            (unallocated_bare_global_root registered_env entry_types)
+            (subst_consts_expr_mods (consts_env_mods mods) e)) /\
+      (!es. EVERY (constant_expr mods) es ==>
+          ~supportedExprTraverse$supported_exprs_exists
+            (unallocated_bare_global_root registered_env entry_types)
+            (subst_consts_exprs_mods (consts_env_mods mods) es)) /\
+      (!fs. EVERY (constant_expr mods) (MAP SND fs) ==>
+          ~supportedExprTraverse$supported_fields_exists
+            (unallocated_bare_global_root registered_env entry_types)
+            (subst_consts_fields_mods (consts_env_mods mods) fs))` suffices_by
+       (strip_tac >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
+     map_every (fn p => qpat_assum p mp_tac)
+       [`!owner id. declared_constant mods owner id ==> _`,
+        `!key rhs. ALOOKUP (consts_env_mods mods) key = SOME rhs ==> accesses_expr rhs = []`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> ntac 2 strip_tac >>
+     ho_match_mp_tac const_local_refs_ind >>
+     simp[constant_expr_def, subst_consts_expr_mods_def,
+          supportedExprTraverseTheory.supported_expr_exists_def,
+          unallocated_bare_global_root_def, SF ETA_ss] >>
+     rpt strip_tac >> gvs[SF ETA_ss] >>
+     qmatch_asmsub_rename_tac `constant_expr _ (TopLevelName _ key)` >>
+     PairCases_on `key` >> fs[constant_expr_def] >>
+     qpat_assum `!owner id. declared_constant mods owner id ==> _` drule >>
+     strip_tac >>
+     qpat_x_assum `supportedExprTraverse$supported_expr_exists _ _` mp_tac >>
+     simp[subst_consts_expr_mods_def] >>
+     irule access_free_expr_no_unallocated_root >>
+     qpat_assum `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []`
+       drule >> simp[]);
+
+val linked_explicit_getter_spine_guard_tac =
+  `!ps e. ~supportedExprTraverse$supported_expr_exists
+       (unallocated_bare_global_root registered_env entry_types)
+       (subst_consts_expr_mods (consts_env_mods mods) e) ==>
+     ~supportedExprTraverse$supported_expr_exists
+       (unallocated_bare_global_root registered_env entry_types)
+       (subst_consts_expr_mods (consts_env_mods mods) (apply_getter_subscripts e ps))` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> Induct >> simp[]
+     >- simp[apply_getter_subscripts_def] >>
+     Cases_on `h` >> simp[apply_getter_subscripts_def] >> gen_tac >> disch_tac >>
+     qpat_assum `!e. _ ==> ~supportedExprTraverse$supported_expr_exists _
+         (subst_consts_expr_mods _ (apply_getter_subscripts e _))` irule >>
+     simp[subst_consts_expr_mods_def, unallocated_bare_global_root_def,
+          supportedExprTraverseTheory.supported_expr_exists_def]) >>
+  `~supported_stmts_expr_exists (unallocated_bare_global_root registered_env entry_types) body_code /\
+   (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) /\
+          IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ==>
+          IS_SOME (FLOOKUP registered_env.ce_module_vars key))` by
+    (reverse conj_tac
+     >- (qpat_assum `entry_types.bare_global_assignable = FEMPTY`
+           (fn empty => simp[NoAsms, empty])) >>
+     qpat_assum `body_code = [Return (SOME _)]` SUBST1_TAC >>
+     qpat_assum `getter_value = apply_getter_subscripts g args` SUBST1_TAC >>
+     simp[NoAsms, supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+          supportedExprTraverseTheory.supported_expr_exists_def] >>
+     first_x_assum irule >> first_assum ACCEPT_TAC);
+
+val linked_explicit_getter_import_args_tac =
+  `!e kt vt n. imported_type_refs_ok kt /\ imported_value_type_refs_ok vt ==>
+       EVERY imported_type_refs_ok (MAP SND (FST (build_getter e kt vt n)))` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> ho_match_mp_tac build_getter_ind >>
+     rpt conj_tac >> rpt gen_tac >> disch_tac >> strip_tac >>
+     simp[Once build_getter_def] >>
+     TRY (Cases_on `is_ArrayT vt` >> fs[]) >>
+     simp[pairTheory.UNCURRY, imported_type_refs_ok_def, imported_value_type_refs_ok_def] >>
+     gvs[imported_value_type_refs_ok_def] >>
+     rename1 `is_ArrayT arr` >> Cases_on `arr` >>
+     gvs[is_ArrayT_def, ArrayT_type_def, imported_type_refs_ok_def]);
+
+val linked_explicit_getter_import_spine_tac =
+  `!ps e. EVERY imported_type_refs_ok (MAP SND ps) /\ imported_expr_refs_ok e ==>
+          imported_expr_refs_ok (apply_getter_subscripts e ps)` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> Induct >> simp[apply_getter_subscripts_def] >>
+     Cases_on `h` >> simp[apply_getter_subscripts_def] >> rpt strip_tac >>
+     first_x_assum irule >> simp[imported_expr_refs_ok_def] >>
+     drule whitelistLinkedExprFormPropsTheory.imported_expr_refs_type >>
+     Cases_on `expr_type e` >> simp[imported_type_refs_ok_def]);
+
+val linked_explicit_getter_original_import_tac =
+  `src <> NONE ==> imported_expr_refs_ok getter_value` by
+    (map_every (fn p => qpat_assum p mp_tac)
+       [`getter_value = apply_getter_subscripts g args`,
+        `!ps e. _ ==> imported_expr_refs_ok (apply_getter_subscripts e ps)`,
+        `!e kt vt n. _ ==> EVERY _ (MAP SND (FST (build_getter e kt vt n)))`,
+        `top = VariableDecl _ (Constant _ (SOME _)) _ _ _`,
+        `src <> NONE ==> imported_toplevel_refs_ok top`,
+        `external_getter_tuple src top = SOME _`,
+        `base_vis = Public F`, `is_ArrayT base_ty`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> ntac 9 strip_tac >>
+     qpat_assum `getter_value = apply_getter_subscripts g args` SUBST1_TAC >>
+     qpat_assum `!ps e. _ ==> imported_expr_refs_ok (apply_getter_subscripts e ps)` irule >>
+     `imported_type_refs_ok base_ty /\ imported_expr_refs_ok g` by
+       (qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+          qpat_assum `src <> NONE ==> imported_toplevel_refs_ok top`
+            (mp_tac o REWRITE_RULE [decl])) >>
+        simp[imported_toplevel_refs_ok_def, imported_expr_refs_ok_def]) >>
+     simp[] >>
+     qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `external_getter_tuple src top = SOME _`
+         (mp_tac o REWRITE_RULE [decl])) >>
+     simp[external_getter_tuple_def, variable_getter_def, getter_def, pairTheory.UNCURRY] >>
+     strip_tac >>
+     gvs[] >>
+     qpat_assum `!e kt vt n. _ ==> EVERY _ (MAP SND (FST (build_getter e kt vt n)))` irule >>
+     simp[imported_type_refs_ok_def, imported_value_type_refs_ok_def] >>
+     Cases_on `base_ty` >> gvs[is_ArrayT_def, ArrayT_type_def, imported_type_refs_ok_def]);
+
+val linked_explicit_getter_guards_tac =
+  linked_explicit_getter_shape_tac >> linked_explicit_getter_const_lookup_tac >>
+  linked_explicit_getter_base_guard_tac >> linked_explicit_getter_spine_guard_tac;
+
+val linked_explicit_getter_return_tac =
+  linked_positional_getter_type_tac >> linked_positional_getter_lock_tac >>
+  linked_positional_getter_return_tac >> linked_positional_getter_env_tac;
+
+val linked_explicit_getter_import_tac =
+  linked_getter_import_decl_tac >> linked_explicit_getter_import_args_tac >>
+  linked_explicit_getter_import_spine_tac >> linked_explicit_getter_original_import_tac;
+
+val linked_explicit_getter_replacement_import_tac =
+  linked_getter_import_fold_tac >> linked_getter_import_subst_tac >>
+  linked_getter_import_acc_tac >> linked_positional_getter_import_module_tac >>
+  linked_positional_getter_import_all_tac >> linked_getter_import_all_modules_tac;
+
+val linked_explicit_getter_finish_tac =
+  linked_positional_getter_replacement_refs_tac >> linked_positional_getter_support_tac >>
+  linked_positional_getter_properties_finish_tac;
+
+val linked_getter_explicit_base_split_tac =
+  Cases_on `?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot`;
+
 Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[linear_getter_properties]:
+  linked_getter_explicit_base_split_tac
+  >- suspend "linear_getter_properties_explicit_base" >>
   `~supportedExprTraverse$supported_expr_exists
       (unallocated_bare_global_root registered_env entry_types) replacement` by
     (irule (cj 1 linkedGetterReplacementGuardsTheory.risky_only_no_unallocated_bare_global_root) >>
@@ -7964,7 +6324,25 @@ Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_subst
   linked_positional_getter_properties_finish_tac
 QED
 
+Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[linear_getter_properties_explicit_base]:
+  linked_explicit_getter_checked_tac >>
+  linked_explicit_getter_guards_tac >>
+  linked_explicit_getter_return_tac >>
+  linked_explicit_getter_import_tac >>
+  linked_explicit_getter_replacement_import_tac >>
+  linked_explicit_getter_finish_tac
+QED
+
 Finalise linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[local]
+
+Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_explicit_base]:
+  linked_explicit_getter_checked_tac >>
+  linked_explicit_getter_guards_tac >>
+  linked_explicit_getter_return_tac >>
+  linked_explicit_getter_import_tac >>
+  linked_explicit_getter_replacement_import_tac >>
+  linked_explicit_getter_finish_tac
+QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_substituted_typed]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted)
@@ -7991,7 +6369,7 @@ val linked_positional_getter_unsubstituted_root_tac =
       drule_all_then (DISJ_CASES_THEN2
         (qx_choosel_then [`origin_tops`,`imm_vis`,`imm_id`,`imm_slot`]
           (map_every assume_tac o CONJUNCTS))
-        (qx_choosel_then [`origin_tops`,`const_vis`,`const_init`,`const_id`,`const_slot`]
+        (qx_choosel_then [`origin_tops`,`const_vis`,`const_init`,`const_base`,`const_id`,`const_slot`]
           (map_every assume_tac o CONJUNCTS))) build_contract_type_artifact_bare_globals_sound
       >- (`origin_tops = tops` by
             (qpat_assum `ALOOKUP mods src = SOME tops` (fn selected =>
@@ -8010,7 +6388,7 @@ val linked_positional_getter_unsubstituted_root_tac =
          simp[NoAsms, consts_env_mods_def, consts_env_modules_order_eq] >>
          qpat_assum `!ms E key. _ ==> MEM key (MAP FST (consts_env_mods_acc ms E))` irule >>
          simp[NoAsms, MEM_constants_order] >>
-         qexistsl_tac [`origin_tops`,`const_vis`,`const_init`,`bare_type`,`const_slot`] >>
+         qexistsl_tac [`origin_tops`,`const_vis`,`const_init`,`const_base`,`bare_type`,`const_slot`] >>
          conj_tac >- drule_then ACCEPT_TAC ALOOKUP_MEM >> first_assum ACCEPT_TAC) >>
       qpat_assum `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = NONE`
         (mp_tac o REWRITE_RULE [ALOOKUP_NONE]) >> simp[]);
@@ -11294,15 +9672,19 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
   linked_positional_getter_original_type_tac >>
   linked_positional_getter_return_shape_tac >>
   linked_positional_getter_properties_tac (suspend "linked_grouped_legacy_getter_registered") >>
-  linked_positional_getter_cases_tac (suspend "linked_grouped_legacy_getter_unsubstituted") >>
+  linked_positional_getter_cases_tac (suspend "linked_grouped_legacy_getter_explicit_base")
+    (suspend "linked_grouped_legacy_getter_unsubstituted") >>
   linked_positional_getter_replacement_owner_tac >>
   linked_positional_getter_replacement_decl_tac >>
   linked_positional_getter_replacement_type_tac >>
   linked_positional_getter_replacement_body_tac >>
+  qpat_x_assum `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)` kall_tac >>
   suspend "linked_grouped_legacy_getter_substituted"
 QED
 
 Resume linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[substituted_getter_guard]:
+  linked_getter_explicit_base_split_tac
+  >- suspend "substituted_getter_guard_explicit_base" >>
   `accesses_expr replacement = []` by
     (qpat_assum `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = SOME replacement`
        (fn found => qpat_assum `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> _`
@@ -11334,7 +9716,25 @@ Resume linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_gett
   linked_positional_getter_properties_finish_tac
 QED
 
+Resume linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[substituted_getter_guard_explicit_base]:
+  linked_explicit_getter_checked_tac >>
+  linked_explicit_getter_guards_tac >>
+  linked_explicit_getter_return_tac >>
+  linked_explicit_getter_import_tac >>
+  linked_explicit_getter_replacement_import_tac >>
+  linked_explicit_getter_finish_tac
+QED
+
 Finalise linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[local]
+
+Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_explicit_base]:
+  linked_explicit_getter_checked_tac >>
+  linked_explicit_getter_guards_tac >>
+  linked_explicit_getter_return_tac >>
+  linked_explicit_getter_import_tac >>
+  linked_explicit_getter_replacement_import_tac >>
+  linked_explicit_getter_finish_tac
+QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_substituted]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted)
@@ -12559,7 +10959,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
        (fn eq => PURE_REWRITE_TAC [eq]) >>
      simp[NoAsms, fn_allocs_ok_unit_def, Abbr `allocation_env`, EVERY_MEM, FORALL_PROD] >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ MEM e ds /\ expr_type e = ty` by
+  `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ MEM e ds /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))` by
     (rpt gen_tac >> PURE_REWRITE_TAC [MEM_EL] >>
      disch_then (qx_choose_then `j` strip_assume_tac) >>
      `LENGTH (DROP (LENGTH args - LENGTH ds) args) = LENGTH vars /\ LENGTH ds = LENGTH vars` by
@@ -12590,19 +10990,28 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
          >- (qpat_assum `LENGTH ds = LENGTH vars` SUBST1_TAC >>
              first_assum ACCEPT_TAC) >>
          sym_tac >> first_assum ACCEPT_TAC) >>
-     qpat_assum `MAP expr_type ds = MAP SND (DROP _ args)` (mp_tac o Q.AP_TERM `EL j`) >>
-     qpat_assum `LENGTH (DROP _ args) = LENGTH vars` (fn len_drop =>
-       qpat_assum `LENGTH ds = LENGTH vars` (fn len_ds =>
-         qpat_assum `j < LENGTH vars` (fn bound =>
-           qpat_assum `EL j (DROP _ args) = (n,ty)` (fn arg =>
-             qpat_assum `EL j ds = e` (fn expr =>
-               simp[NoAsms, len_drop, len_ds, bound, arg, expr, EL_MAP])))))) >>
+     `j < LENGTH ds /\ j < LENGTH (DROP (LENGTH args - LENGTH ds) args)` by
+       (conj_tac
+        >- (qpat_assum `LENGTH ds = LENGTH vars` (PURE_REWRITE_TAC o single) >>
+            first_assum ACCEPT_TAC) >>
+        qpat_assum `LENGTH (DROP _ args) = LENGTH vars` (PURE_REWRITE_TAC o single) >>
+        first_assum ACCEPT_TAC) >>
+     qpat_assum `LIST_REL _ (MAP expr_type ds) (MAP SND (DROP _ args))`
+       (qspec_then `j` mp_tac o cj 2 o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+     qpat_assum `get_tenv cx = type_env_all_modules mods` (PURE_REWRITE_TAC o single) >>
+     qpat_assum `Abbrev (tenv = type_env_all_modules mods)`
+       (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `j < LENGTH ds` (fn jd =>
+       qpat_assum `j < LENGTH (DROP _ args)` (fn ja =>
+         qpat_assum `EL j (DROP _ args) = (n,ty)` (fn arg =>
+           qpat_assum `EL j ds = e` (fn expr =>
+             simp[NoAsms, jd, ja, arg, expr, EL_MAP]))))) >>
   `LIST_REL (\(_,_,ty,_) tv. abi_decoder_coherent common.ec_env
     (type_env_all_modules mods) common.ec_env.ce_struct_fields ty tv)
       (DROP k vars) (DROP k (MAP (\(_,_,_,tv). tv) slots))` by
     (irule LIST_REL_DROP >> first_assum ACCEPT_TAC) >>
   `LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-    dst = Var p /\ runtime_constant_expr mods e /\ expr_type e = ty /\
+    dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
     (!es'. expr_sim_inv_mods mods default_env cx initializer_env es' ==>
       expr_body_pre_mods mods default_env cx initializer_env e es') /\
     lower_value compile_expr default_env ty e = lower_value compile_expr common.ec_env ty e /\
@@ -12631,8 +11040,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
            sym_tac >> first_assum ACCEPT_TAC) >>
         conj_tac >- first_assum ACCEPT_TAC >>
         drule_then ACCEPT_TAC rich_listTheory.MEM_DROP_IMP) >>
-     `MEM (nm,ty) args /\ MEM e ds /\ expr_type e = ty` by
-       (qpat_assum `!n dst ty e. MEM (n,dst,ty,e) vars ==> _` (drule_then ACCEPT_TAC)) >>
+     qpat_assum `!n dst ty e. MEM (n,dst,ty,e) vars ==> _`
+       (qspecl_then [`nm`,`dst`,`ty`,`e`]
+         (drule_then (map_every assume_tac o CONJUNCTS))) >>
      `MEM e (DROP k ds)` by
        (qpat_assum `MAP _ (DROP k vars) = DROP k ds` (SUBST1_TAC o SYM) >>
         PURE_REWRITE_TAC [MEM_MAP] >> qexists_tac `(nm,dst,ty,e)` >>
@@ -13097,7 +11507,7 @@ val linked_default_cut_names_tac =
      gen_tac >> disch_tac >>
      qpat_assum `!p e. p = unknown_default_root /\ runtime_constant_expr mods e ==> _` irule >> simp[]) >>
   `!owner id. declared_constant mods owner id ==> cx_const_name_mods mods (owner,id)` by
-    (`!ts acc id vis e ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+    (`!ts acc id vis e gb ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
         MEM id (MAP FST (module_consts_env ts acc))` by
        (POP_ASSUM_LIST (K ALL_TAC) >>
         recInduct constSubstTheory.module_consts_env_ind >> simp[constSubstTheory.module_consts_env_def] >>
@@ -13109,7 +11519,7 @@ val linked_default_cut_names_tac =
        (qpat_assum `contract_inv mods exps unit.cu_context default_env cx`
           (mp_tac o REWRITE_RULE [contract_inv_def]) >> strip_tac >> first_assum ACCEPT_TAC) >>
      map_every (fn pat => qpat_assum pat mp_tac)
-       [`ALL_DISTINCT (MAP FST mods)`, `!ts acc id vis e ty slot. _ ==> MEM id _`] >>
+       [`ALL_DISTINCT (MAP FST mods)`, `!ts acc id vis e gb ty slot. _ ==> MEM id _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[declared_constant_def, cx_const_name_mods_def] >> metis_tac[ALOOKUP_ALL_DISTINCT_MEM]);
 
@@ -14848,7 +13258,13 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
    entry_types.type_defs = initializer_env.type_defs` by
     simp[NoAsms, Abbr `entry_types`, Abbr `initializer_env`, function_entry_env_def,
       FOLDL_extend_local_args_static] >>
-  `body_const_cells_agree mods cx entry_types es_lock` by (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_grouped_default_lock_success_lifted) >>
+  `body_const_cells_agree mods cx entry_types es_lock` by
+    (qpat_assum `es_lock.immutables = seed.immutables`
+       (PURE_ONCE_REWRITE_TAC o single o MATCH_MP body_const_cells_agree_immutables) >>
+     qpat_assum `body_const_cells_agree mods cx initializer_env seed` mp_tac >>
+     simp[NoAsms, Abbr `entry_types`, Abbr `initializer_env`,
+          body_const_cells_agree_def, checked_frame_context_def, frame_maps_def,
+          function_entry_env_def, FOLDL_extend_local_args_static]) >>
   `IS_SOME (type_stmts entry_types ret selected_body)` by
     (qpat_assum `check_function_body am.layouts tx.target mods art src External mut nr args dflts ret selected_body`
        (mp_tac o SIMP_RULE bool_ss [check_function_body_def, LET_THM]) >>

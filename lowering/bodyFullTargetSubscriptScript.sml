@@ -203,7 +203,8 @@ Proof
         (Cases_on `bvt`
          >- (rename1 `Type bty` >> Cases_on `bty` >>
              gvs[subscript_vtype_def, expr_type_def, AllCaseEqs()]) >>
-         gvs[subscript_vtype_def, expr_type_def, AllCaseEqs()]) >>
+         gvs[subscript_vtype_def, expr_type_def, AllCaseEqs()] >>
+         metis_tac[exprSimMapKeyTheory.arg_type_fits_hashmap_key]) >>
       Cases_on `ity` >>
       gvs[is_int_type_def, hashmap_key_type_def, post_value_type_def,
           is_word_type_def, is_bytestring_type_def] >>
@@ -1509,10 +1510,11 @@ Proof
   simp[subscript_vtype_def] >> strip_tac >>
   qpat_x_assum `mvt = vt` SUBST_ALL_TAC >>
   MAP_EVERY (fn q => qpat_x_assum q SUBST_ALL_TAC) [`bvt = _`, `pv = _`, `r = _`] >>
-  qpat_x_assum `expr_type e = kt` (SUBST_ALL_TAC o SYM) >>
+  drule_all exprSimMapKeyTheory.arg_type_fits_hashmap_key >> strip_tac >>
+  `is_bytestring_type (expr_type e)` by simp[] >>
   `mid1 with gas_obs := [] = mid1` by simp[evaluation_state_component_equality] >>
   `eval_base_place cx bt (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
-     (INL (HashMapRef tr base_slot (expr_type e) vt),mid1)` by
+     (INL (HashMapRef tr base_slot kt vt),mid1)` by
     (qpat_assum `!tail. eval_base_place _ _ _ = _` (qspec_then `[]` mp_tac) >>
      REWRITE_TAC[APPEND_NIL] >>
      qpat_assum `mid1 with gas_obs := [] = mid1` (fn th => REWRITE_TAC[th])) >>
@@ -1523,10 +1525,11 @@ Proof
   `expr_body_pre_mods mods cenv cx env e mid1` by
     fs[target_pre_mods_def, target_indices_pre_mods_def] >>
   drule_all target_subscript_prehash_literal >> strip_tac >>
+  `h = encode_hashmap_key kt v` by metis_tac[] >>
   irule gas_outcome_full_mods_source_cong >>
-  qexists_tac `extend_place cx (HashMapRef tr base_slot (expr_type e) vt) (ValueSubscript v)` >>
+  qexists_tac `extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v)` >>
   conj_tac >- simp[Once bind_def] >>
-  `gas_admissible (extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
+  `gas_admissible (extend_place cx (HashMapRef tr base_slot kt vt)
      (ValueSubscript v)) target_res_ok mid1` by
     (simp[gas_admissible_def] >> rpt strip_tac >>
      qpat_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
@@ -1548,15 +1551,24 @@ Resume target_subscript_prehash_cont_full[slot]:
   `(!x. FST rb = Var x ==> not_fresh_at sm x) /\
    stmt_state_rel H0 ctx func cenv cx mid1 t1 /\
    op_taint tn1 (FST rb) = {} /\ allocas_from lo t1 /\ lo <= t1.vs_alloca_next` by
-    fs[target_post_def, target_ptr_ok_def, ghost_inv_at_def] >>
+    (qpat_assum `target_post H0 _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [target_post_def]) >>
+     qpat_assum `target_ptr_ok _ _ rb G1 tn1 t1`
+       (strip_assume_tac o PURE_REWRITE_RULE [target_ptr_ok_def]) >>
+     qpat_assum `ghost_inv_at (DF H0) lo d cenv cx mid1 G1 tn1 t1`
+       (strip_assume_tac o PURE_REWRITE_RULE [ghost_inv_at_def]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H mid1.storage_trace ==>
     stmt_state_rel H ctx func cenv cx mid1 t1 /\
     ghost_inv_at (DF H) lo d cenv cx mid1 G1 tn1 t1` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-       (drule_then strip_assume_tac) >> fs[target_post_def]) >>
+       (drule_then strip_assume_tac) >>
+     conj_tac >- (qpat_assum `target_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (ACCEPT_TAC o cj 1 o PURE_REWRITE_RULE [target_post_def])) >>
+     first_assum ACCEPT_TAC) >>
   `?t HG tm.
-    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key (expr_type e) v)) /\
+    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key kt v)) /\
     op_taint tm slot = {} /\ op_prov HG slot = NONE /\
     wb_frame cenv mid1 mid1 sm t1 t /\
     ghost_kept_at lo cenv mid1 sm G1 tn1 t1 HG tm /\
@@ -1568,7 +1580,7 @@ Resume target_subscript_prehash_cont_full[slot]:
         (t1,G1,tn1) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx mid1 t /\
       ghost_inv_at (DF H) lo d cenv cx mid1 HG tm t)` by
-    (qpat_assum `h = _` (SUBST1_TAC o SYM) >>
+    (qpat_assum `h = encode_hashmap_key kt v` (SUBST1_TAC o SYM) >>
      qspecl_then [`FST rb`, `H0`,
        `\H : (bool # 256 word # type_value) list # num list.
           valid_horizon cx st0 H mid1.storage_trace`]
@@ -1586,7 +1598,7 @@ Resume target_subscript_prehash_cont_full[frames]:
      >- simp[] >>
      irule (INST_TYPE [Type.alpha |-> ``:eval_result``] valid_horizon_frame) >>
      qexistsl_tac [`eval_base_place cx bt`,
-       `INL (HashMapRef tr base_slot (expr_type e) vt)`, `mid1`] >>
+       `INL (HashMapRef tr base_slot kt vt)`, `mid1`] >>
      simp[evaluate_storage_trace_frame]) >>
   `wb_frame cenv es mid1 sa s0 t1` by
     (qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -1602,7 +1614,7 @@ Resume target_subscript_prehash_cont_full[frames]:
 QED
 
 Resume target_subscript_prehash_cont_full[outcome]:
-  Cases_on `extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
+  Cases_on `extend_place cx (HashMapRef tr base_slot kt vt)
     (ValueSubscript v) mid1` >> rename1 `extend_place _ _ _ _ = (res,ee)` >>
   `!x. slot = Var x ==> not_fresh_at sb x` by
     metis_tac[target_subscript_prehash_dst] >>
@@ -1628,13 +1640,16 @@ Resume target_subscript_prehash_cont_full[extension_input]:
     (drule_then strip_assume_tac) >>
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
-  fs[target_post_def]
+  qpat_assum `target_post _ _ _ _ _ _ _ _ _ mid1 _ _ _ _`
+    (assume_tac o cj 2 o PURE_REWRITE_RULE [target_post_def]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume target_subscript_prehash_cont_full[success_post]:
   rpt gen_tac >> disch_then (qx_choose_then `p` strip_assume_tac) >>
   qexists_tac `p` >> simp[] >>
-  fs[target_post_def] >>
+  qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ p _ _ _`
+    (assume_tac o cj 1 o PURE_REWRITE_RULE [target_post_def]) >>
   drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp
 QED
 

@@ -2,7 +2,7 @@
 Theory loweringShapeSource
 Ancestors
   list alist option loweringShapeProps vyperTypeSystem vyperTypeContract
-  vyperTypeContractContext supportedProgram supportedExprTraverse
+  vyperTypeContractContext supportedProgram supportedExprTraverse vyperTypeArgFits
   supportedStmtTraverse compileVyper constSubst constSubstCorrect vyperAST supportedNames
 
 Definition expr_raw_shape_root_def:
@@ -71,21 +71,29 @@ Theorem checked_module_consts_env_constant_acc:
     !id r. ALOOKUP (module_consts_env ts E) id = SOME r ==> constant_expr mods r
 Proof
   Induct >- (simp[module_consts_env_def] >> metis_tac[]) >>
-  rpt gen_tac >> Cases_on `h` >> simp[module_consts_env_def] >> strip_tac
+  rpt gen_tac >> Cases_on `h` >> pure_rewrite_tac[module_consts_env_def] >>
+  strip_tac
   >~ [`module_consts_env (VariableDecl vis mut name ty slot :: ts) E`]
-  >- (Cases_on `mut` >> gvs[module_consts_env_def]
+  >- (Cases_on `mut` >> pure_rewrite_tac[module_consts_env_def]
       >~ [`module_consts_env ts (E ++ [(name,fold_const_expr (subst_consts_expr E e))])`]
       >- (`constant_expr mods e` by
-            (irule (cj 1 checked_const_initializer_prefix) >>
-             conj_tac >- metis_tac[] >>
-             qexistsl [`name`, `pre`, `ts`, `slot`] >> simp[] >> metis_tac[]) >>
+            (drule_all checked_const_initializer_prefix >> metis_tac[]) >>
           `constant_expr mods (fold_const_expr (subst_consts_expr E e))` by
             metis_tac[subst_consts_constant_expr, fold_const_expr_constant] >>
-          rpt strip_tac >> qpat_x_assum `!E'. _ ==> !id r. ALOOKUP (module_consts_env ts E') id = SOME r ==> _` irule >>
-          goal_assum (drule_at Any) >>
-          rpt strip_tac >> gvs[ALOOKUP_APPEND, AllCaseEqs()] >> metis_tac[]) >>
-      metis_tac[]) >>
-  metis_tac[]
+          qmatch_asmsub_abbrev_tac `tops = pre ++ hd::ts` >>
+          first_x_assum (qspec_then `pre ++ [hd]` mp_tac) >>
+          pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+          disch_then (qspec_then `E ++ [(name,fold_const_expr (subst_consts_expr E e))]` mp_tac) >>
+          (impl_tac >- (simp[] >> rpt strip_tac >>
+            gvs[ALOOKUP_APPEND, AllCaseEqs()] >> metis_tac[])) >> simp[]) >>
+      qmatch_asmsub_abbrev_tac `tops = pre ++ hd::ts` >>
+      first_x_assum (qspec_then `pre ++ [hd]` mp_tac) >>
+      pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+      disch_then (qspec_then `E` mp_tac) >> simp[] >> metis_tac[]) >>
+  qmatch_asmsub_abbrev_tac `tops = pre ++ hd::ts` >>
+  first_x_assum (qspec_then `pre ++ [hd]` mp_tac) >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+  disch_then (qspec_then `E` mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem checked_module_consts_env_replacement_constant:
@@ -202,7 +210,8 @@ Proof
           `~supported_expr_exists (expr_shape_root_mode static)
               (fold_const_expr (subst_consts_expr E e))` by
             metis_tac[subst_consts_expr_shape_mode, fold_const_shape_mode] >>
-          first_x_assum (qspec_then `pre ++ [VariableDecl vis (Constant e) name ty slot]` mp_tac) >>
+          qmatch_asmsub_abbrev_tac `tops = pre ++ hd::ts` >>
+          first_x_assum (qspec_then `pre ++ [hd]` mp_tac) >>
           pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
           disch_then (qspec_then `E ++ [(name,fold_const_expr (subst_consts_expr E e))]` mp_tac) >>
           (impl_tac >- (simp[] >> rpt strip_tac >>
@@ -250,13 +259,7 @@ Theorem atarget_accepts_raw_shape_mode[local]:
   ~supported_assignment_exists (expr_raw_shape_root_mode static) tgt ==>
   ~supported_assignment_exists (expr_shape_root_mode static) tgt
 Proof
-  Cases_on `tgt` >>
-  simp[atarget_accepts_def, supported_assignment_exists_def] >>
-  rpt strip_tac
-  >- (rename1 `type_place_target env b` >>
-      Cases_on `type_place_target env b` >> fs[] >>
-      metis_tac[well_typed_expr_raw_shape_mode]) >>
-  metis_tac[well_typed_atarget_raw_shape_mode, supported_assignment_exists_def]
+  rw[atarget_accepts_iff] >> metis_tac[cj 1 well_typed_atarget_raw_shape_mode]
 QED
 
 Theorem well_typed_iterator_raw_shape_mode[local]:
@@ -400,6 +403,25 @@ Definition runtime_extend_free_def:
       ~EXISTS stmt_has_extend body
 End
 
+(* Only explicit second trees need a separate source guard. The checker
+   certifies the base and the raw body built from it. *)
+Theorem checked_explicit_getter_guards:
+  !layouts addr tops art vis init g id ty slot mut nr rr name args dflts ret body static.
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (VariableDecl vis (Constant init (SOME g)) id ty slot) tops /\
+  public_getter (VariableDecl vis (Constant init (SOME g)) id ty slot) =
+    SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
+  ~supported_expr_exists (expr_raw_shape_root_mode static) g /\
+  IS_SOME (type_stmts (function_entry_env art [(NONE,tops)] NONE External args) ret body)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `ALOOKUP [(NONE:num option,tops)] NONE = SOME tops` by simp[] >>
+  drule_all vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked >>
+  simp[check_toplevel_decl_def] >> strip_tac >>
+  gvs[public_getter_def] >> pairarg_tac >> gvs[] >>
+  metis_tac[constant_expr_raw_shape_mode]
+QED
+
 Theorem check_contract_runtime_bodies_shape_ok_mode:
   check_contract F layouts addr [(NONE, tops)] = SOME art /\
   raw_shape_free_program_mode static tops /\
@@ -450,15 +472,19 @@ Resume check_contract_runtime_bodies_shape_ok_mode[external]:
           metis_tac[function_visibility_distinct]) >>
       conj_tac
       >- (irule (cj 2 subst_consts_stmt_shape_mode) >> simp[] >>
+          Cases_on `?vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot`
+          >- (gvs[] >> drule_all checked_explicit_getter_guards >>
+              disch_then (qspec_then `static` strip_assume_tac) >>
+              `~supported_stmts_expr_exists (expr_raw_shape_root_mode static) rawbody` by
+                (drule_at (Pat `public_getter _ = SOME _`) public_getter_excludes_expr_roots >>
+                 disch_then irule >>
+                 simp[expr_raw_shape_root_mode_def, expr_raw_shape_root_def]) >>
+              fs[IS_SOME_EXISTS] >> metis_tac[type_stmt_raw_shape_mode]) >>
           metis_tac[public_getter_body_shape_mode]) >>
       conj_tac
       >- (pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
           metis_tac[public_getter_has_no_extend]) >>
-      qpat_x_assum `public_getter _ = SOME _` mp_tac >>
-      Cases_on `top` >> simp[public_getter_def] >>
-      rpt gen_tac >> Cases_on `v` >> simp[public_getter_def, vyperGetterTheory.getter_def] >>
-      rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
-      strip_tac >> gvs[subst_consts_expr_def]
+      drule publicGetterPropsTheory.public_getter_defaults >> simp[subst_consts_expr_def]
 QED
 
 Resume check_contract_runtime_bodies_shape_ok_mode[internal]:

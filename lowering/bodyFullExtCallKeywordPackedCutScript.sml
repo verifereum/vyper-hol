@@ -21,7 +21,7 @@ Theorem extcall_request_keyword_packed_cut:
     (Call ann (ExtCall stat skip (fname,ats,rt) opts) (addr::tail) dr) es /\
   xs = TAKE (LENGTH ats) tail /\
   arg_types_fit (MAP expr_type xs) ats /\ ext_call_opts_ok stat opts /\
-  MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
+  arg_types_fit (MAP expr_type kw_es) (MAP (ext_call_kw_type rt) opts) /\
   (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   lower_value compile_expr cenv (BaseT AddressT) addr sa = (ao,s1) /\
@@ -548,8 +548,9 @@ Resume extcall_request_keyword_packed_cut[packed]:
   `LENGTH kws = LENGTH opts` by
     (qpat_assum `eval_exprs cx kw_es _ = (INL kws,ke)`
        (mp_tac o MATCH_MP vyperInterpreterTheory.eval_exprs_length) >>
-     qpat_assum `MAP expr_type kw_es = _`
-       (mp_tac o AP_TERM ``LENGTH : type list -> num``) >> simp[]) >>
+     qpat_assum `arg_types_fit (MAP expr_type kw_es) (MAP (ext_call_kw_type rt) opts)`
+       (mp_tac o MATCH_MP vyperTypeArgFitsTheory.arg_types_fit_LENGTH) >>
+     simp[]) >>
   mp_tac (BETA_RULE (PURE_REWRITE_RULE [LET_THM]
     (Q.INST [`H0` |-> `entry_h`, `H` |-> `pack_h`,
       `t0` |-> `t`, `target` |-> `w2w (aw:256 word) : 160 word`,
