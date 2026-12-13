@@ -12,11 +12,14 @@ from tests.evm_backends.revm_env import RevmEnv
 from tests.exports import TestExporter
 from vyper.evm.opcodes import EVM_VERSIONS
 
+from vyper_annotated_ast import install_annotated_ast_export
+
 # deployment_type values the replay decoder reads as raw deployments.
 RAW_DEPLOYMENT_TYPES = {"raw_bytecode", "ir"}
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    install_annotated_ast_export()
     latest = max(EVM_VERSIONS, key=EVM_VERSIONS.__getitem__)
     selected = config.getoption("evm_version")
     if selected != latest:

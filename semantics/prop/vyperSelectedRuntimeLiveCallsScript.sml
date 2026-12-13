@@ -41,6 +41,22 @@ Proof
       >- (irule (CONJUNCT1 deploy_live_functions_closed) >> metis_tac[]) >>
       irule contract_call_edges_function >> metis_tac[]) >>
   `ds = []` by metis_tac[external_getter_defaults] >>
-  `int_calls_stmts b = []` by metis_tac[selected_public_getter_body_int_calls_empty] >>
-  simp[function_int_calls_def, int_calls_expr_def]
+  `int_calls_stmts b = []` suffices_by simp[function_int_calls_def, int_calls_expr_def] >>
+  `!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     int_calls_expr g = []` suffices_by
+    metis_tac[selected_public_getter_body_int_calls_empty] >>
+  drule_all vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM >> strip_tac >>
+  rpt gen_tac >> disch_then SUBST_ALL_TAC >>
+  `constant_expr mods g` by fs[check_toplevel_decl_def] >>
+  `!ms exp. constant_expr ms exp ==> int_calls_expr exp = []` suffices_by metis_tac[] >>
+  `!es. (!exp. MEM exp es ==> int_calls_expr exp = []) ==> int_calls_exprs es = []` by
+    (Induct >> simp[int_calls_expr_def]) >>
+  `!fs. (!p. MEM p fs ==> int_calls_expr (SND p) = []) ==>
+     int_calls_named_exprs fs = []` by
+    (Induct >> simp[int_calls_expr_def] >> gen_tac >> PairCases_on `h` >>
+     simp[int_calls_expr_def] >> metis_tac[pairTheory.SND]) >>
+  recInduct constant_expr_ind >>
+  simp[constant_expr_def, int_calls_expr_def] >> rpt strip_tac >>
+  first_x_assum irule >> rpt strip_tac >>
+  fs[EVERY_MEM] >> metis_tac[MEM_MAP]
 QED

@@ -55,8 +55,7 @@ Proof
                            pairTheory.EXISTS_PROD] >>
       strip_tac >> gvs[] >> metis_tac[])
   >- (Cases_on `v` >> simp[abi_decl_signatures_def, public_getter_src_def] >>
-      rpt strip_tac >> gvs[] >> IF_CASES_TAC >> simp[] >>
-      pairarg_tac >> simp[]) >>
+      rpt strip_tac >> gvs[] >> pairarg_tac >> simp[]) >>
   Cases_on `v` >> simp[abi_decl_signatures_def, public_getter_src_def] >>
   rpt strip_tac >> gvs[] >> pairarg_tac >> simp[]
 QED

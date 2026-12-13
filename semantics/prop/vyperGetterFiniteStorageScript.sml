@@ -4,6 +4,7 @@ Ancestors
   vyperFiniteStoragePreservation vyperCallFiniteStorageSupport
   vyperTypeContractSoundness vyperInterpreter vyperContext
   vyperTypeCallStackSoundness vyperTypeCallGraph vyperTypeExprSoundness
+  constSubstStmts vyperTypeContract vyperTypeContractStaticMaps
 
 val _ = Parse.hide "body";
 
@@ -27,9 +28,15 @@ Theorem checked_public_getter_body_storage_well_formed_on:
   storage_well_formed_on cx st' (FST H)
 Proof
   strip_tac >>
-  drule_all checked_public_getter_post_prefix_body_setup_selected >> strip_tac >>
+  `check_toplevel_decl mods art src decl` by
+    drule_all_then ACCEPT_TAC check_contract_toplevel_decl_MEM_checked >>
+  `!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     int_calls_expr g = []` by
+    (rpt strip_tac >> irule (cj 1 constant_expr_no_internal_calls) >>
+     qexists `mods` >> fs[check_toplevel_decl_def, pairTheory.ELIM_UNCURRY]) >>
   `int_calls_stmts body = []` by
-    metis_tac[selected_public_getter_body_int_calls_empty] >>
+    drule_all_then ACCEPT_TAC selected_public_getter_body_int_calls_empty >>
+  drule_all checked_public_getter_post_prefix_body_setup_selected >> strip_tac >>
   qmatch_asmsub_abbrev_tac `context_well_typed ecx` >>
   `ecx.txn.target = cx.txn.target` by
     simp[Abbr `ecx`, initial_evaluation_context_def] >>

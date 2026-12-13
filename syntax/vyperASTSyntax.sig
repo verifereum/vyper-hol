@@ -556,8 +556,8 @@ signature vyperASTSyntax = sig
   val is_Public : term -> bool
   val Private_tm : term val is_Private : term -> bool
   val Constant_tm : term
-  val mk_Constant_tm : term -> term
-  val dest_Constant_tm : term -> term
+  val mk_Constant_tm : term * term -> term
+  val dest_Constant_tm : term -> term * term
   val is_Constant : term -> bool
   val Immutable_tm : term val is_Immutable : term -> bool
   val Transient_tm : term val is_Transient : term -> bool

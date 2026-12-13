@@ -1,5 +1,5 @@
 {
-  "bytecode_generator_sha256": "632db8b92e40bf9c67414e3b33354d44efeeded05af604e9f15c77af5ec597d1",
+  "bytecode_generator_sha256": "3dd0ea03e05ae57a173eca889cb4fdfd79501ac88a614e3cd4e7dc2a19f3ff41",
   "checker_import_sources": {
     "libp.vy": "5e24e958122a91bacd0df445c18612d4cdc5ce065bba87523af38af69e26b274"
   },
@@ -84,7 +84,7 @@
       "source_sha256": "280fc1758f7adc1af409620a8f2ea292ef5715081a60da5a9e9dae2058044a24"
     }
   },
-  "generator_sha256": "d9735966d2b4bb3596fe70eddb824f4dad7213a59ca578813cf5f145cea1abd0",
+  "generator_sha256": "0bd8d4a1caf1ca10be754e154facafa3e3ecde470fde3aa86f63c6f0e4531a30",
   "producer": "pinned Python Vyper",
   "python_version": "3.11.11",
   "sanitizer_sha256": "24586f71cde8d468229e73d945f9c5728ce8bcc93320300403c0105dd554f695",
