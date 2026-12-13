@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Iterator
 from dataclasses import astuple, dataclass, field
 from difflib import SequenceMatcher
+from itertools import groupby
 from pathlib import Path
 
 from passes import D1_ONLY, NOT_SERVED, OWNERS
@@ -39,6 +40,12 @@ class Totals:
     cuts: int = 0
     rewrites: int = 0
     results: Counter[str] = field(default_factory=Counter)
+
+
+@dataclass(frozen=True)
+class SeedCut:
+    before: list[str]
+    after: list[str]
 
 
 def _cuts(path: Path) -> Iterator[Cut]:
@@ -133,28 +140,39 @@ def _normalize(rows: list[str], source: dict[str, Names], *,
     return result
 
 
-def _read_seed(path: Path) -> dict[Key, tuple[list[str], list[str]]]:
-    result = {}
-    for before, after in zip(_cuts(path / "inputs.tsv.gz"), _cuts(path / "python.tsv.gz"),
-                             strict=True):
-        if before.key != after.key:
-            raise ValueError(f"cut order diverged at {before.key!r}")
-        result[before.key] = (
-            _normalize(before.rows, {}, skip_nops=False, keep_original=False),
-            _normalize(after.rows, {}, skip_nops=False, keep_original=False),
-        )
-    return result
+def _seed_fixtures(path: Path) -> Iterator[tuple[str, dict[Key, SeedCut]]]:
+    cuts = zip(_cuts(path / "inputs.tsv.gz"), _cuts(path / "python.tsv.gz"), strict=True)
+    groups = groupby(cuts, key=lambda pair: pair[0].key.fixture)
+    upcoming = next(groups, None)
+    with (path / "fixtures.tsv").open() as manifest:
+        for fixture, _, _ in csv.reader(manifest, delimiter="\t"):
+            result = {}
+            if upcoming is not None and upcoming[0] == fixture:
+                for before, after in upcoming[1]:
+                    if before.key != after.key:
+                        raise ValueError(f"cut order diverged at {before.key!r}")
+                    result[before.key] = SeedCut(
+                        _normalize(before.rows, {}, skip_nops=False, keep_original=False),
+                        _normalize(after.rows, {}, skip_nops=False, keep_original=False),
+                    )
+                upcoming = next(groups, None)
+            yield fixture, result
+    if upcoming is not None:
+        raise ValueError(f"fixture missing from manifest or out of order: {upcoming[0]}")
 
 
 def _seed_control(path: Path, seed: Path) -> None:
-    left, right = _read_seed(path), _read_seed(seed)
     with (path / "unstable.tsv").open("w") as stream:
         rows = csv.writer(stream, delimiter="\t", lineterminator="\n")
-        for key in sorted(left.keys() | right.keys(), key=astuple):
-            if key not in left or key not in right:
-                rows.writerow([*astuple(key), "cut present under one seed"])
-            elif left[key] != right[key]:
-                rows.writerow([*astuple(key), "normalized output differs"])
+        fixtures = zip(_seed_fixtures(path), _seed_fixtures(seed), strict=True)
+        for (fixture, left), (other, right) in fixtures:
+            if fixture != other:
+                raise ValueError(f"fixture selection diverged at {fixture!r}, {other!r}")
+            for key in sorted(left.keys() | right.keys(), key=astuple):
+                if key not in left or key not in right:
+                    rows.writerow([*astuple(key), "cut present under one seed"])
+                elif left[key] != right[key]:
+                    rows.writerow([*astuple(key), "normalized input or output differs"])
 
 
 def _new_opcodes(left: list[str], right: list[str]) -> set[str]:
@@ -251,10 +269,14 @@ def main() -> None:
     parser.add_argument("out", type=Path)
     parser.add_argument("--d1", action="store_true")
     parser.add_argument("--seed", type=Path)
+    parser.add_argument("--seed-only", action="store_true")
     args = parser.parse_args()
+    if args.seed_only and args.seed is None:
+        parser.error("--seed-only requires --seed")
     if args.seed:
         _seed_control(args.out, args.seed)
-    _compare(args.out, args.d1)
+    if not args.seed_only:
+        _compare(args.out, args.d1)
 
 
 if __name__ == "__main__":

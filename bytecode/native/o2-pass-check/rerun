@@ -80,7 +80,8 @@ PYTHONHASHSEED=0 "$python" "$check/coverage_inputs.py" "$install/vyper-src" "$ou
 compare "$out/coverage"
 if (( ${#exports[@]} )); then
     PYTHONHASHSEED=0 "$python" "$check/trace.py" "$out/export" "${exports[@]}"
-    compare "$out/export"
+    PYTHONHASHSEED=1 "$python" "$check/trace.py" "$out/export-seed1" "${exports[@]}"
+    compare "$out/export" --seed "$out/export-seed1"
 fi
 
 printf '%s\n' "$out"
