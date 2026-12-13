@@ -418,7 +418,7 @@ Proof
 QED
 
 (* Both the horizon post and the unrestricted path use the same exit. *)
-Theorem extcall_saved_slot_prepare_all_dead:
+Theorem extcall_saved_slot_prepare_all_dead_lo_frame:
   emit_op ADD [Var root; Lit (n2w off)] sa = (dst,su) /\
   unwrap_value ce saved su = (src,sb) /\
   fn_has_code sa su fn /\ fn_has_code su sb fn /\ fn_inst_ids_distinct fn /\
@@ -462,6 +462,9 @@ Theorem extcall_saved_slot_prepare_all_dead:
     stmt_state_rel H ctx fn ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     vv_storage_live H cx saved ee s /\ ghost_inv_at (DF H) lo d ce cx ee G tn s) ==>
   ?p z G2 tn2.
+    ((!a n. a + n <= lo ==>
+      mem_bytes_at a n z.vs_memory = mem_bytes_at a n s.vs_memory) /\
+     (!j. j < lo /\ j IN tn2.t_mem ==> j IN tn.t_mem)) /\
     dst = Var p /\ not_fresh_at sb p /\
     lookup_var p z = SOME (n2w (w2n bw + off)) /\ ptr_covers G2 tn2 p z n /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -531,7 +534,7 @@ Proof
   suspend "unwrap"
 QED
 
-Resume extcall_saved_slot_prepare_all_dead[unwrap]:
+Resume extcall_saved_slot_prepare_all_dead_lo_frame[unwrap]:
   qpat_x_assum `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`
     kall_tac >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -571,7 +574,7 @@ Resume extcall_saved_slot_prepare_all_dead[unwrap]:
         (!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
           val_in_memory rt v (w2n w) mem))` by
     (simp[] >> metis_tac[]) >>
-  drule_all extcall_slot_unwrap >>
+  drule_all extcall_slot_unwrap_pure_lo_frame >>
   disch_then (qspecl_then [`explicit`,`PG`] (qx_choose_then `z`
     (qx_choose_then `G2` (qx_choose_then `tn2`
       (REPEAT_TCL CONJUNCTS_THEN assume_tac))))) >>
@@ -600,12 +603,19 @@ Resume extcall_saved_slot_prepare_all_dead[unwrap]:
        (mp_then Any (irule o SRULE []) gas_origin_ptr_path_append) >>
      irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   qexistsl [`p`,`z`,`G2`,`tn2`] >> simp[] >>
+  conj_tac >-
+    (qpat_assum `tn1.t_mem = tn.t_mem` (fn mem_eq =>
+       qpat_assum `!j. j < lo /\ j IN tn2.t_mem ==> j IN tn1.t_mem`
+         (ACCEPT_TAC o REWRITE_RULE [mem_eq]))) >>
   qx_gen_tac `x` >> disch_tac >>
   `not_fresh_at su x` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   simp[]
 QED
 
-Finalise extcall_saved_slot_prepare_all_dead
+Finalise extcall_saved_slot_prepare_all_dead_lo_frame
+
+Theorem extcall_saved_slot_prepare_all_dead =
+  pureFrameLib.drop_frame extcall_saved_slot_prepare_all_dead_lo_frame
 
 Theorem extcall_saved_slot_prepare:
   emit_op ADD [Var root; Lit (n2w off)] sa = (dst,su) /\
