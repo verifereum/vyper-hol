@@ -192,7 +192,7 @@ Resume extcall_request_positional_packing_prefix[compose]:
      simp_tac bool_ss [] >>
      pure_asm_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
      qpat_assum `cenv.ce_modules = _` (fn th => rewrite_tac[GSYM th]) >>
-     irule (Q.SPEC `F` extcall_request_positional_packing_outcome_named) >>
+     irule (Q.SPEC `F` extcall_request_positional_packing_outcome_named_kept) >>
      simp[] >> rpt conj_tac
      >- (rpt strip_tac >> qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _`
            (drule_then ACCEPT_TAC))
