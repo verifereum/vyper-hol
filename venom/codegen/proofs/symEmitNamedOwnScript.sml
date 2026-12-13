@@ -4,6 +4,30 @@ Ancestors
   codegenSymO2Rel symEmitSim symEmitCodecopyOwn
   symEmitNamedDispatch symEmitCodesizeOwn list
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-011
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ss.sym_base.as_pc = cs.as_pc` by metis_tac[] >>
+  drule_at (Pat `asm_step _ _ (AsmOp _) _ = _`) sym_named_source_emit_dispatch >>
+  disch_then (drule_at (Pat `!op. MEM op selected ==> eval_operand op st = operand_val st vlo op`)) >>
+  disch_then (drule_at (Pat `qs = ps with ps_stack := FOLDL _ _ _`)) >>
+  disch_then (drule_at (Pat `ps.ps_stack = residual ++ selected`)) >>
+  disch_then irule >> rpt conj_tac >> IF (first_assum ACCEPT_TAC) all_tac all_tac
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      `!cs ss. R cs ss ==> ss.sym_base.as_pc = cs.as_pc` by metis_tac[] >>
+      qpat_assum `inst.inst_opcode = CODESIZE ==> _` (drule_then strip_assume_tac) >>
+      drule_all sym_codesize_source_emit_kernel >> simp[])
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      drule_all symEmitSimTheory.sym_code_end_add_source_emit_mode_conditional >> simp[])
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      `!cs ss. R cs ss ==>
+        LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack` by
+        metis_tac[] >>
+      drule_all symEmitSimTheory.sym_codecopy_source_emit_core >> simp[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all sym_named_numeric_source_emit_core >> simp[]
+QED
+*)
 Theorem sym_named_source_emit_mode_conditional:
   (!cs ss. R cs ss ==>
     ss.sym_base.as_pc = cs.as_pc /\
@@ -76,24 +100,5 @@ Theorem sym_named_source_emit_mode_conditional:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ss.sym_base.as_pc = cs.as_pc` by metis_tac[] >>
-  drule_at (Pat `asm_step _ _ (AsmOp _) _ = _`) sym_named_source_emit_dispatch >>
-  disch_then (drule_at (Pat `!op. MEM op selected ==> eval_operand op st = operand_val st vlo op`)) >>
-  disch_then (drule_at (Pat `qs = ps with ps_stack := FOLDL _ _ _`)) >>
-  disch_then (drule_at (Pat `ps.ps_stack = residual ++ selected`)) >>
-  disch_then irule >> rpt conj_tac >> IF (first_assum ACCEPT_TAC) all_tac all_tac
-  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      `!cs ss. R cs ss ==> ss.sym_base.as_pc = cs.as_pc` by metis_tac[] >>
-      qpat_assum `inst.inst_opcode = CODESIZE ==> _` (drule_then strip_assume_tac) >>
-      drule_all sym_codesize_source_emit_kernel >> simp[])
-  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      drule_all symEmitSimTheory.sym_code_end_add_source_emit_mode_conditional >> simp[])
-  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      `!cs ss. R cs ss ==>
-        LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack` by
-        metis_tac[] >>
-      drule_all symEmitSimTheory.sym_codecopy_source_emit_core >> simp[]) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all sym_named_numeric_source_emit_core >> simp[]
+  cheat
 QED

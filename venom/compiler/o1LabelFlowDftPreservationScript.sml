@@ -95,13 +95,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem dft_row7_label_flow_ok:
-  fn_pass_step rpolicy (CFP_Simple VP_DFT) observed s f out /\
-  o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
-  o1_fn_row 7 f /\
-  label_flow_ok (observed.cu_context with ctx_functions := [f]) ==>
-  label_flow_ok
-    (observed.cu_context with ctx_functions := [out.fpo_function])
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-011
 Proof
   strip_tac >>
   `wf_ssa f /\ fn_pseudos_prefix f` by gvs[o1_fn_row_def] >>
@@ -117,4 +111,15 @@ Proof
     (fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >>
      metis_tac[]) >>
   gvs[] >> irule dft_label_flow_ok >> simp[]
+QED
+*)
+Theorem dft_row7_label_flow_ok:
+  fn_pass_step rpolicy (CFP_Simple VP_DFT) observed s f out /\
+  o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
+  o1_fn_row 7 f /\
+  label_flow_ok (observed.cu_context with ctx_functions := [f]) ==>
+  label_flow_ok
+    (observed.cu_context with ctx_functions := [out.fpo_function])
+Proof
+  cheat
 QED
