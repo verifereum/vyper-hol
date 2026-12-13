@@ -76,7 +76,7 @@ Theorem le_fixed_segment_runtime_word:
     eval_operand ops.iao_ofst s = SOME w /\ memloc_within_alloca ml s ==>
     memloc_runtime_region ml s = SOME (w2n w, addr_space_word_scale space)
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   `addr_space_word_scale space < dimword (:256)` by
     (Cases_on `space` >> simp[addr_space_word_scale_def, dimword_def]) >>
   `IS_SOME (eval_operand ops.iao_ofst s)` by simp[] >>
@@ -87,6 +87,7 @@ Proof
       memloc_runtime_region_def, eval_operand_def] >>
   rename1 `bp_ptr_from_op bp (Var v)` >>
   Cases_on `bp_ptr_from_op bp (Var v)` >> gvs[] >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] v` >> gvs[] >>
   rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
   Cases_on `ptr` >> gvs[] >>
   rename1 `bp_ptr_from_op bp (Var v) = SOME (Ptr alloc off)` >> Cases_on `off` >> gvs[] >>
