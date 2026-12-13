@@ -117,14 +117,10 @@ Theorem view_atarget_direct_accesses[local]:
   (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget tgt)) /\
   EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget tgt)
 Proof
-  Cases_on `tgt`
-  >- (rename1 `BaseTarget bt` >>
-      Cases_on `type_place_target env bt` >> simp[atarget_accepts_def] >>
-      rename1 `type_place_target env bt = SOME vt` >> Cases_on `vt` >>
-      rw[atarget_accepts_def, atarget_mutability_ok_def, write_mutability_ok_def,
-         call_mutability_ok_def, accesses_atarget_def, int_calls_atarget_def] >>
-      drule_all (cj 3 view_expr_direct_accesses) >> simp[]) >>
-  simp[atarget_accepts_def] >> strip_tac >> drule_all_then ACCEPT_TAC view_typed_atarget_direct_accesses
+  strip_tac >>
+  qpat_x_assum `atarget_accepts env tgt ty`
+    (strip_assume_tac o REWRITE_RULE [vyperTypeArgFitsTheory.atarget_accepts_iff]) >>
+  drule_all_then ACCEPT_TAC view_typed_atarget_direct_accesses
 QED
 
 Theorem view_iterator_direct_accesses[local]:
