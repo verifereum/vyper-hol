@@ -12,6 +12,23 @@ Ancestors
   makeSsaDefs singleUseExpansionDefs cfgNormDefs
   simplifyCfgDefs dftDefs dretDesugarDefs
   concretizeMemLocDefs fmpLowerDefs fmpRestoreErase
+  affineFoldingDefs[qualified,ignore_grammar]
+  algebraicOptDefs[qualified,ignore_grammar]
+  assertCombinerDefs[qualified,ignore_grammar]
+  assertElimDefs[qualified,ignore_grammar]
+  assignElimDefs[qualified,ignore_grammar]
+  branchOptDefs[qualified,ignore_grammar]
+  fmpPruneDefs[qualified,ignore_grammar]
+  livenessDefs[qualified,ignore_grammar]
+  literalsCodesizeDefs[qualified,ignore_grammar]
+  memoryCopyElisionDefs[qualified,ignore_grammar]
+  mmTransformSupply[qualified,ignore_grammar]
+  overflowElimDefs[qualified,ignore_grammar]
+  phiTransform[qualified,ignore_grammar]
+  removeUnusedDefs[qualified,ignore_grammar]
+  rtaDefs[qualified,ignore_grammar]
+  sccpDefs[qualified,ignore_grammar]
+
 Datatype:
   fn_pass_output = <|
     fpo_function : ir_function;
@@ -45,6 +62,7 @@ Datatype:
   fn_abi_effect =
     FAE_PreserveFmpConvention
   | FAE_InstallFmpConvention
+  | FAE_PruneFmpConvention
 End
 
 Datatype:
@@ -65,6 +83,30 @@ Definition fn_pass_metadata_effect_def:
     | VP_MakeSSA => FME_PreserveStaticInput
     | VP_SimplifyCFG => FME_PreserveStaticInput
     | VP_SingleUseExpansion => FME_PreserveStaticInput
+    | VP_AffineFolding => FME_PreserveStaticInput
+    | VP_AlgebraicOptimization => FME_PreserveStaticInput
+    | VP_AssertCombiner => FME_PreserveStaticInput
+    | VP_AssertElimination => FME_PreserveStaticInput
+    | VP_AssignElimination => FME_PreserveStaticInput
+    | VP_BranchOptimization => FME_PreserveStaticInput
+    | VP_CSE => FME_PreserveStaticInput
+    | VP_DeadStoreElimination => FME_PreserveStaticInput
+    | VP_FmpPrune => FME_PreserveStaticInput
+    | VP_FunctionInliner => FME_PreserveStaticInput
+    | VP_InternalReturnCopyForwarding => FME_PreserveStaticInput
+    | VP_LoadElimination => FME_PreserveStaticInput
+    | VP_Mem2Var => FME_PreserveStaticInput
+    | VP_MemMerge => FME_PreserveStaticInput
+    | VP_MemoryCopyElision => FME_PreserveStaticInput
+    | VP_OverflowElimination => FME_PreserveStaticInput
+    | VP_PhiElimination => FME_PreserveStaticInput
+    | VP_ReadonlyInvokeArgCopyForwarding => FME_PreserveStaticInput
+    | VP_ReduceLiteralsCodesize => FME_PreserveStaticInput
+    | VP_RedundantMemoryCopyForwarding => FME_PreserveStaticInput
+    | VP_RemoveUnusedVariables => FME_PreserveStaticInput
+    | VP_RevertToAssert => FME_PreserveStaticInput
+    | VP_SCCP => FME_PreserveStaticInput
+    | VP_TailMerge => FME_PreserveStaticInput
 End
 
 Definition fn_pass_static_layout_effect_def:
@@ -79,6 +121,30 @@ Definition fn_pass_static_layout_effect_def:
     | VP_MakeSSA => FSLE_Preserve
     | VP_SimplifyCFG => FSLE_Preserve
     | VP_SingleUseExpansion => FSLE_Preserve
+    | VP_AffineFolding => FSLE_Preserve
+    | VP_AlgebraicOptimization => FSLE_Preserve
+    | VP_AssertCombiner => FSLE_Preserve
+    | VP_AssertElimination => FSLE_Preserve
+    | VP_AssignElimination => FSLE_Preserve
+    | VP_BranchOptimization => FSLE_Preserve
+    | VP_CSE => FSLE_Preserve
+    | VP_DeadStoreElimination => FSLE_Preserve
+    | VP_FmpPrune => FSLE_Preserve
+    | VP_FunctionInliner => FSLE_Preserve
+    | VP_InternalReturnCopyForwarding => FSLE_Preserve
+    | VP_LoadElimination => FSLE_Preserve
+    | VP_Mem2Var => FSLE_Preserve
+    | VP_MemMerge => FSLE_Preserve
+    | VP_MemoryCopyElision => FSLE_Preserve
+    | VP_OverflowElimination => FSLE_Preserve
+    | VP_PhiElimination => FSLE_Preserve
+    | VP_ReadonlyInvokeArgCopyForwarding => FSLE_Preserve
+    | VP_ReduceLiteralsCodesize => FSLE_Preserve
+    | VP_RedundantMemoryCopyForwarding => FSLE_Preserve
+    | VP_RemoveUnusedVariables => FSLE_Preserve
+    | VP_RevertToAssert => FSLE_Preserve
+    | VP_SCCP => FSLE_Preserve
+    | VP_TailMerge => FSLE_Preserve
 End
 
 Definition fn_pass_abi_effect_def:
@@ -93,6 +159,30 @@ Definition fn_pass_abi_effect_def:
     | VP_MakeSSA => FAE_PreserveFmpConvention
     | VP_SimplifyCFG => FAE_PreserveFmpConvention
     | VP_SingleUseExpansion => FAE_PreserveFmpConvention
+    | VP_AffineFolding => FAE_PreserveFmpConvention
+    | VP_AlgebraicOptimization => FAE_PreserveFmpConvention
+    | VP_AssertCombiner => FAE_PreserveFmpConvention
+    | VP_AssertElimination => FAE_PreserveFmpConvention
+    | VP_AssignElimination => FAE_PreserveFmpConvention
+    | VP_BranchOptimization => FAE_PreserveFmpConvention
+    | VP_CSE => FAE_PreserveFmpConvention
+    | VP_DeadStoreElimination => FAE_PreserveFmpConvention
+    | VP_FmpPrune => FAE_PruneFmpConvention
+    | VP_FunctionInliner => FAE_PreserveFmpConvention
+    | VP_InternalReturnCopyForwarding => FAE_PreserveFmpConvention
+    | VP_LoadElimination => FAE_PreserveFmpConvention
+    | VP_Mem2Var => FAE_PreserveFmpConvention
+    | VP_MemMerge => FAE_PreserveFmpConvention
+    | VP_MemoryCopyElision => FAE_PreserveFmpConvention
+    | VP_OverflowElimination => FAE_PreserveFmpConvention
+    | VP_PhiElimination => FAE_PreserveFmpConvention
+    | VP_ReadonlyInvokeArgCopyForwarding => FAE_PreserveFmpConvention
+    | VP_ReduceLiteralsCodesize => FAE_PreserveFmpConvention
+    | VP_RedundantMemoryCopyForwarding => FAE_PreserveFmpConvention
+    | VP_RemoveUnusedVariables => FAE_PreserveFmpConvention
+    | VP_RevertToAssert => FAE_PreserveFmpConvention
+    | VP_SCCP => FAE_PreserveFmpConvention
+    | VP_TailMerge => FAE_PreserveFmpConvention
 End
 
 Definition fn_pass_global_reservation_effect_def:
@@ -107,6 +197,30 @@ Definition fn_pass_global_reservation_effect_def:
     | VP_MakeSSA => GRE_Irrelevant
     | VP_SimplifyCFG => GRE_Irrelevant
     | VP_SingleUseExpansion => GRE_Irrelevant
+    | VP_AffineFolding => GRE_Irrelevant
+    | VP_AlgebraicOptimization => GRE_Irrelevant
+    | VP_AssertCombiner => GRE_Irrelevant
+    | VP_AssertElimination => GRE_Irrelevant
+    | VP_AssignElimination => GRE_Irrelevant
+    | VP_BranchOptimization => GRE_Irrelevant
+    | VP_CSE => GRE_Irrelevant
+    | VP_DeadStoreElimination => GRE_Irrelevant
+    | VP_FmpPrune => GRE_Irrelevant
+    | VP_FunctionInliner => GRE_Irrelevant
+    | VP_InternalReturnCopyForwarding => GRE_Irrelevant
+    | VP_LoadElimination => GRE_Irrelevant
+    | VP_Mem2Var => GRE_Irrelevant
+    | VP_MemMerge => GRE_Irrelevant
+    | VP_MemoryCopyElision => GRE_Irrelevant
+    | VP_OverflowElimination => GRE_Irrelevant
+    | VP_PhiElimination => GRE_Irrelevant
+    | VP_ReadonlyInvokeArgCopyForwarding => GRE_Irrelevant
+    | VP_ReduceLiteralsCodesize => GRE_Irrelevant
+    | VP_RedundantMemoryCopyForwarding => GRE_Irrelevant
+    | VP_RemoveUnusedVariables => GRE_Irrelevant
+    | VP_RevertToAssert => GRE_Irrelevant
+    | VP_SCCP => GRE_Irrelevant
+    | VP_TailMerge => GRE_Irrelevant
 End
 
 Definition fn_metadata_effect_holds_def:
@@ -134,6 +248,13 @@ Definition fn_abi_effect_holds_def:
     case fn_pass_abi_effect tag of
       FAE_PreserveFmpConvention => fn_fmp_convention_eq after before
     | FAE_InstallFmpConvention => IS_SOME after.fn_fmp_signature
+    | FAE_PruneFmpConvention =>
+        case after.fn_fmp_signature of
+          NONE => F
+        | SOME sig =>
+            before.fn_fmp_signature = SOME sig \/
+            (~sig.fms_has_fmp_param /\ ~sig.fms_publishes /\
+             before.fn_fmp_signature = SOME (sig with fms_has_fmp_param := T))
 End
 
 (* A function result cannot mutate its compilation unit.  This contract makes
@@ -185,78 +306,127 @@ Proof
   IF_CASES_TAC >> simp[]
 QED
 
+Definition fn_pass_output_def:
+  fn_pass_output fn s = <| fpo_function := fn; fpo_label_map := [];
+                           fpo_data_relabels := []; fpo_supply := s |>
+End
+
 Definition execute_configured_fn_pass_def:
-  execute_configured_fn_pass rpolicy (CFP_Simple tag) unit s fn =
-    case tag of
-      VP_ConcretizeMemLoc =>
-        (case concretize_function_fuel_in_context
-                (concretize_memloc_fuel fn) unit.cu_context
-                unit.cu_context.ctx_global_reserved fn of
-           NONE => NONE
-         | SOME fn' => SOME <| fpo_function := fn';
-                              fpo_label_map := [];
-                              fpo_data_relabels := [];
-                              fpo_supply := s |>)
-    | VP_CFGNormalization =>
-        (case cfg_norm_function_supply s fn of
-           NONE => NONE
-         | SOME (fn',relabels,s') =>
-             SOME <| fpo_function := fn';
-                     fpo_label_map := [];
-                     fpo_data_relabels := relabels;
-                     fpo_supply := s' |>)
-    | VP_DFT =>
-        SOME <| fpo_function := dft_fn fn;
-                fpo_label_map := [];
-                fpo_data_relabels := [];
-                fpo_supply := s |>
-    | VP_DretDesugar =>
-        (case dret_desugar_function rpolicy.rpol_target s fn of
-           NONE => NONE
-         | SOME (fn',s') => SOME <| fpo_function := fn';
+  execute_configured_fn_pass rpolicy pass unit s fn =
+    case pass of
+      CFP_Simple tag =>
+        (case tag of
+          VP_ConcretizeMemLoc =>
+            (case concretize_function_fuel_in_context
+                    (concretize_memloc_fuel fn) unit.cu_context
+                    unit.cu_context.ctx_global_reserved fn of
+               NONE => NONE
+             | SOME fn' => SOME <| fpo_function := fn';
                                   fpo_label_map := [];
-                                  fpo_data_relabels := [];
-                                  fpo_supply := s' |>)
-    | VP_FmpLowering =>
-        (case fmp_lower_function_with_restores unit.cu_context s fn of
-           NONE => NONE
-         | SOME (fn',s') => SOME <| fpo_function := fn';
-                                  fpo_label_map := [];
-                                  fpo_data_relabels := [];
-                                  fpo_supply := s' |>)
-    | VP_LowerDload =>
-        (case lower_dload_function_supply s fn of
-           (fn',s') =>
-             (* DLOAD lowering emits Python's canonical code_end symbol.  It
-                is an assembler-owned label rather than a unit data label, so
-                reserve it in the threaded supply at the pass boundary. *)
-             let s'' =
-               if MEM "code_end" s'.irs_used_labels then s'
-               else s' with irs_used_labels :=
-                      "code_end" :: s'.irs_used_labels
-             in
-               SOME <| fpo_function := fn';
-                       fpo_label_map := [];
-                       fpo_data_relabels := [];
-                       fpo_supply := s'' |>)
-    | VP_MakeSSA =>
-        (case make_ssa_current_fn s fn of
-           (fn',s') => SOME <| fpo_function := fn';
-                              fpo_label_map := [];
-                              fpo_data_relabels := [];
-                              fpo_supply := s' |>)
-    | VP_SimplifyCFG =>
-        (case simplify_cfg_fn_with_labels fn of
-           (fn',labels) => SOME <| fpo_function := fn';
-                                  fpo_label_map := labels;
                                   fpo_data_relabels := [];
                                   fpo_supply := s |>)
-    | VP_SingleUseExpansion =>
-        (case sue_expand_function_supply s fn of
-           (fn',s') => SOME <| fpo_function := fn';
-                              fpo_label_map := [];
-                              fpo_data_relabels := [];
-                              fpo_supply := s' |>)
+        | VP_CFGNormalization =>
+            (case cfg_norm_function_supply s fn of
+               NONE => NONE
+             | SOME (fn',relabels,s') =>
+                 SOME <| fpo_function := fn';
+                         fpo_label_map := [];
+                         fpo_data_relabels := relabels;
+                         fpo_supply := s' |>)
+        | VP_DFT =>
+            SOME <| fpo_function := dft_fn fn;
+                    fpo_label_map := [];
+                    fpo_data_relabels := [];
+                    fpo_supply := s |>
+        | VP_DretDesugar =>
+            (case dret_desugar_function rpolicy.rpol_target s fn of
+               NONE => NONE
+             | SOME (fn',s') => SOME <| fpo_function := fn';
+                                      fpo_label_map := [];
+                                      fpo_data_relabels := [];
+                                      fpo_supply := s' |>)
+        | VP_FmpLowering =>
+            (case fmp_lower_function_with_restores unit.cu_context s fn of
+               NONE => NONE
+             | SOME (fn',s') => SOME <| fpo_function := fn';
+                                      fpo_label_map := [];
+                                      fpo_data_relabels := [];
+                                      fpo_supply := s' |>)
+        | VP_LowerDload =>
+            (case lower_dload_function_supply s fn of
+               (fn',s') =>
+                 (* DLOAD lowering emits Python's canonical code_end symbol.  It
+                    is an assembler-owned label rather than a unit data label, so
+                    reserve it in the threaded supply at the pass boundary. *)
+                 let s'' =
+                   if MEM "code_end" s'.irs_used_labels then s'
+                   else s' with irs_used_labels :=
+                          "code_end" :: s'.irs_used_labels
+                 in
+                   SOME <| fpo_function := fn';
+                           fpo_label_map := [];
+                           fpo_data_relabels := [];
+                           fpo_supply := s'' |>)
+        | VP_MakeSSA =>
+            (case make_ssa_current_fn s fn of
+               (fn',s') => SOME <| fpo_function := fn';
+                                  fpo_label_map := [];
+                                  fpo_data_relabels := [];
+                                  fpo_supply := s' |>)
+        | VP_SimplifyCFG =>
+            (case simplify_cfg_fn_with_labels fn of
+               (fn',labels) => SOME <| fpo_function := fn';
+                                      fpo_label_map := labels;
+                                      fpo_data_relabels := [];
+                                      fpo_supply := s |>)
+        | VP_SingleUseExpansion =>
+            (case sue_expand_function_supply s fn of
+               (fn',s') => SOME <| fpo_function := fn';
+                                  fpo_label_map := [];
+                                  fpo_data_relabels := [];
+                                  fpo_supply := s' |>)
+        | VP_AffineFolding =>
+            SOME (fn_pass_output (affineFoldingDefs$af_transform_function fn) s)
+        | VP_AlgebraicOptimization =>
+            (case algebraicOptDefs$ao_transform_function_supply s fn of
+               (fn',s') => SOME (fn_pass_output fn' s'))
+        | VP_AssertCombiner =>
+            (case assertCombinerDefs$ac_transform_function s fn of
+               (fn',s') => SOME (fn_pass_output fn' s'))
+        | VP_AssertElimination =>
+            SOME (fn_pass_output (assertElimDefs$assert_elim_function fn) s)
+        | VP_AssignElimination =>
+            SOME (fn_pass_output (assignElimDefs$assign_elim_function fn) s)
+        | VP_BranchOptimization =>
+            (let live = livenessDefs$liveness_analyze fn in
+             case branchOptDefs$branch_opt_function_supply
+                (\l. LENGTH (livenessDefs$live_vars_at live l 0)) s fn of
+               (fn',s') => SOME (fn_pass_output fn' s'))
+        | VP_FmpPrune =>
+            OPTION_MAP (\fn'. fn_pass_output fn' s)
+              (fmpPruneDefs$fmp_prune_function fn)
+        | VP_MemoryCopyElision =>
+            SOME (fn_pass_output (memoryCopyElisionDefs$copy_elision_function fn) s)
+        | VP_OverflowElimination =>
+            SOME (fn_pass_output (overflowElimDefs$overflow_elim_function fn) s)
+        | VP_PhiElimination =>
+            SOME (fn_pass_output (phiTransform$transform_function fn) s)
+        | VP_ReduceLiteralsCodesize =>
+            SOME (fn_pass_output (literalsCodesizeDefs$lit_codesize_function fn) s)
+        | VP_RemoveUnusedVariables =>
+            SOME (fn_pass_output (removeUnusedDefs$remove_unused_function fn) s)
+        | VP_RevertToAssert =>
+            (case rtaDefs$rta_transform_function_supply s fn of
+               (fn',s') => SOME (fn_pass_output fn' s'))
+        | VP_SCCP =>
+            OPTION_MAP (\fn'. fn_pass_output fn' s) (sccpDefs$sccp_function fn)
+        | _ => NONE)
+    | CFP_MemMerge memory_abstract =>
+        if memory_abstract then NONE
+        else
+          (case mmTransformSupply$transform_function_supply s fn of
+             (fn',s') => SOME (fn_pass_output fn' s'))
+    | _ => NONE
 End
 
 Theorem execute_configured_fn_pass_concretize[simp]:

@@ -1,5 +1,5 @@
 (*
- * Generic configured-pass schedules and the exact Venom O1 schedule data.
+ * Generic configured-pass schedules and the exact Venom O1 and O2 schedule data.
  *
  * This theory contains configuration only.  Pass execution and pipeline
  * well-formedness belong to later layers.
@@ -7,7 +7,7 @@
 
 Theory venomPassSchedule
 Ancestors
-  venomCompilerTypes
+  venomCompilerTypes venomEffects
 
 Datatype:
   venom_pass_tag =
@@ -20,10 +20,38 @@ Datatype:
   | VP_MakeSSA
   | VP_SimplifyCFG
   | VP_SingleUseExpansion
+  | VP_AffineFolding
+  | VP_AlgebraicOptimization
+  | VP_AssertCombiner
+  | VP_AssertElimination
+  | VP_AssignElimination
+  | VP_BranchOptimization
+  | VP_CSE
+  | VP_DeadStoreElimination
+  | VP_FmpPrune
+  | VP_FunctionInliner
+  | VP_InternalReturnCopyForwarding
+  | VP_LoadElimination
+  | VP_Mem2Var
+  | VP_MemMerge
+  | VP_MemoryCopyElision
+  | VP_OverflowElimination
+  | VP_PhiElimination
+  | VP_ReadonlyInvokeArgCopyForwarding
+  | VP_ReduceLiteralsCodesize
+  | VP_RedundantMemoryCopyForwarding
+  | VP_RemoveUnusedVariables
+  | VP_RevertToAssert
+  | VP_SCCP
+  | VP_TailMerge
 End
 
 Datatype:
-  configured_fn_pass = CFP_Simple venom_pass_tag
+  configured_fn_pass =
+    CFP_Simple venom_pass_tag
+  | CFP_DeadStoreElimination addr_space
+  | CFP_CSE num
+  | CFP_MemMerge bool
 End
 
 Datatype:
@@ -37,11 +65,19 @@ Datatype:
 End
 
 Definition fn_pass_tag_def:
-  fn_pass_tag (CFP_Simple tag) = tag
+  fn_pass_tag (CFP_Simple tag) = tag /\
+  fn_pass_tag (CFP_DeadStoreElimination space) = VP_DeadStoreElimination /\
+  fn_pass_tag (CFP_CSE gas_heuristic) = VP_CSE /\
+  fn_pass_tag (CFP_MemMerge memory_abstract) = VP_MemMerge
 End
 
 Definition configured_fn_pass_wf_def:
-  configured_fn_pass_wf (CFP_Simple tag) = T
+  (configured_fn_pass_wf (CFP_Simple tag) <=>
+     ~MEM tag [VP_DeadStoreElimination; VP_CSE; VP_MemMerge; VP_FunctionInliner]) /\
+  (configured_fn_pass_wf (CFP_DeadStoreElimination space) <=>
+     MEM space [AddrSp_Memory; AddrSp_Storage; AddrSp_Transient]) /\
+  (configured_fn_pass_wf (CFP_CSE gas_heuristic) <=> T) /\
+  (configured_fn_pass_wf (CFP_MemMerge memory_abstract) <=> T)
 End
 
 (* Nonempty immediate lists denote the allowed tags at the adjacent slot.
@@ -78,11 +114,28 @@ Definition pass_constraints_for_def:
     | VP_FmpLowering =>
         no_pass_constraints with <|
           pc_predecessors := [VP_MakeSSA];
+          pc_successors := [VP_MakeSSA];
+          pc_immediate_predecessors := [VP_ConcretizeMemLoc]
+        |>
+    | VP_FmpPrune =>
+        no_pass_constraints with
+          pc_predecessors := [VP_FmpLowering]
+    | VP_Mem2Var =>
+        no_pass_constraints with <|
+          pc_predecessors := [VP_MakeSSA];
           pc_successors := [VP_MakeSSA]
         |>
-    | VP_SimplifyCFG =>
+    | VP_RedundantMemoryCopyForwarding =>
+        no_pass_constraints with <|
+          pc_predecessors := [VP_MemoryCopyElision];
+          pc_successors := [VP_ConcretizeMemLoc]
+        |>
+    | VP_RevertToAssert =>
         no_pass_constraints with
-          pc_predecessors := [VP_MakeSSA]
+          pc_immediate_successors := [VP_SimplifyCFG]
+    | VP_TailMerge =>
+        no_pass_constraints with
+          pc_immediate_successors := [VP_SimplifyCFG]
     | VP_DFT =>
         no_pass_constraints with <|
           pc_predecessors := [VP_SingleUseExpansion];
@@ -138,6 +191,70 @@ Definition o1_fn_passes_def:
      CFP_Simple VP_FmpLowering;
      CFP_Simple VP_MakeSSA;
      CFP_Simple VP_SimplifyCFG;
+     CFP_Simple VP_SingleUseExpansion;
+     CFP_Simple VP_DFT;
+     CFP_Simple VP_CFGNormalization]
+End
+
+Definition o2_fn_passes_def:
+  o2_fn_passes =
+    [CFP_Simple VP_SimplifyCFG;
+     CFP_Simple VP_MakeSSA;
+     CFP_Simple VP_PhiElimination;
+     CFP_Simple VP_AffineFolding;
+     CFP_Simple VP_AlgebraicOptimization;
+     CFP_Simple VP_SCCP;
+     CFP_Simple VP_SimplifyCFG;
+     CFP_Simple VP_AssignElimination;
+     CFP_Simple VP_Mem2Var;
+     CFP_Simple VP_MakeSSA;
+     CFP_Simple VP_PhiElimination;
+     CFP_Simple VP_SCCP;
+     CFP_Simple VP_SimplifyCFG;
+     CFP_Simple VP_AssignElimination;
+     CFP_Simple VP_AffineFolding;
+     CFP_Simple VP_AlgebraicOptimization;
+     CFP_Simple VP_LoadElimination;
+     CFP_Simple VP_PhiElimination;
+     CFP_Simple VP_AssignElimination;
+     CFP_Simple VP_SCCP;
+     CFP_Simple VP_AssignElimination;
+     CFP_Simple VP_RevertToAssert;
+     CFP_Simple VP_SimplifyCFG;
+     CFP_Simple VP_InternalReturnCopyForwarding;
+     CFP_Simple VP_ReadonlyInvokeArgCopyForwarding;
+     CFP_Simple VP_LoadElimination;
+     CFP_Simple VP_LowerDload;
+     CFP_Simple VP_RemoveUnusedVariables;
+     CFP_DeadStoreElimination AddrSp_Memory;
+     CFP_DeadStoreElimination AddrSp_Storage;
+     CFP_DeadStoreElimination AddrSp_Transient;
+     CFP_Simple VP_AssignElimination;
+     CFP_Simple VP_RemoveUnusedVariables;
+     CFP_CSE 6;
+     CFP_Simple VP_AssignElimination;
+     CFP_Simple VP_RemoveUnusedVariables;
+     CFP_Simple VP_ConcretizeMemLoc;
+     CFP_Simple VP_FmpLowering;
+     CFP_Simple VP_MakeSSA;
+     CFP_Simple VP_PhiElimination;
+     CFP_Simple VP_SCCP;
+     CFP_Simple VP_SimplifyCFG;
+     CFP_MemMerge F;
+     CFP_Simple VP_LoadElimination;
+     CFP_Simple VP_RemoveUnusedVariables;
+     CFP_Simple VP_BranchOptimization;
+     CFP_Simple VP_AffineFolding;
+     CFP_Simple VP_AlgebraicOptimization;
+     CFP_Simple VP_AssertCombiner;
+     CFP_Simple VP_RemoveUnusedVariables;
+     CFP_Simple VP_PhiElimination;
+     CFP_Simple VP_AssignElimination;
+     CFP_CSE 20;
+     CFP_Simple VP_AssignElimination;
+     CFP_Simple VP_RemoveUnusedVariables;
+     CFP_Simple VP_FmpPrune;
+     CFP_Simple VP_RemoveUnusedVariables;
      CFP_Simple VP_SingleUseExpansion;
      CFP_Simple VP_DFT;
      CFP_Simple VP_CFGNormalization]

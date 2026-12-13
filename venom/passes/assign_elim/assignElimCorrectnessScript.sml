@@ -385,7 +385,6 @@ QED
 (* Worklist result has label-free boundaries and empty ds_inst *)
 Triviality copy_prop_wl_boundary_no_label[local]:
   !fn.
-    wf_function fn /\ fn_inst_wf fn ==>
     let pv = phi_used_vars fn in
     let entry_val = OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) in
     let cfg = cfg_analyze fn in
@@ -401,7 +400,7 @@ Triviality copy_prop_wl_boundary_no_label[local]:
     let wl_result = SND (wl_iterate changed process (cfg_succs_of cfg) wl0 st0') in
       boundary_no_label wl_result /\ wl_result.ds_inst = FEMPTY
 Proof
-  rpt gen_tac >> strip_tac >> simp[LET_THM] >>
+  rpt gen_tac >> simp[LET_THM] >>
   qmatch_goalsub_abbrev_tac
     `boundary_no_label (SND (wl_iterate changed process deps wl0 st0'))` >>
   `copy_prop_measure_inv fn (SND (wl_iterate changed process deps wl0 st0')) /\
@@ -469,7 +468,6 @@ QED
 (* All ds_inst values of copy_prop_analyze are label-free *)
 Triviality copy_prop_analyze_inst_no_label[local]:
   !fn k' v'.
-    wf_function fn /\ fn_inst_wf fn /\
     FLOOKUP (copy_prop_analyze fn).ds_inst k' = SOME v' ==>
     !k0 w. FLOOKUP (unwrap_copies v') k0 = SOME w ==> !l. w <> Label l
 Proof
@@ -510,13 +508,11 @@ QED
 (* Main result: copy_prop_analyze never produces Label values *)
 Triviality copy_prop_no_label[local]:
   !fn lbl idx k v.
-    wf_function fn /\ fn_inst_wf fn ==>
     FLOOKUP (unwrap_copies (df_at NONE (copy_prop_analyze fn) lbl idx)) k =
       SOME v ==>
     !l. v <> Label l
 Proof
-  rpt gen_tac >> strip_tac >> rpt gen_tac >>
-  simp[dfAnalyzeDefsTheory.df_at_def] >>
+  rpt gen_tac >> simp[dfAnalyzeDefsTheory.df_at_def] >>
   CASE_TAC >- simp[unwrap_copies_def] >>
   strip_tac >> gen_tac >>
   metis_tac[copy_prop_analyze_inst_no_label]
@@ -531,6 +527,17 @@ Triviality map_get_label_subst[local]:
 Proof
   gen_tac >> Induct >> simp[] >> rpt strip_tac >>
   metis_tac[subst_op_map_preserves_get_label]
+QED
+
+Theorem assign_elim_inst_label_operands:
+  out = assign_elim_inst (phi_used_vars fn)
+    (df_at NONE (copy_prop_analyze fn) lbl idx) inst ==>
+  out.inst_operands = [] \/
+  MAP get_label out.inst_operands = MAP get_label inst.inst_operands
+Proof
+  strip_tac >> gvs[assign_elim_inst_def, LET_THM] >>
+  rpt (IF_CASES_TAC >> gvs[mk_nop_inst_def]) >>
+  disj2_tac >> irule map_get_label_subst >> metis_tac[copy_prop_no_label]
 QED
 
 Triviality aei_get_successors[local]:
