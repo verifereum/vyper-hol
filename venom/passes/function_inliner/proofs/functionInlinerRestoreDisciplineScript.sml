@@ -1,6 +1,7 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
+  functionInlinerOrigin functionInlinerSiteShape o1LowerDloadClosure
   functionInlinerDefs venomInst venomState list rich_list pred_set relation
 
 Definition inl_restore_interior_def:
@@ -223,4 +224,79 @@ Proof
   >- (fs[EVERY_MEM] >> rpt strip_tac >> metis_tac[])
   >- (fs[EVERY_MEM] >> rpt strip_tac >> metis_tac[MEM_TAKE])
   >- (rpt strip_tac >> gvs[EVERY_MAP, EVERY_MEM, MEM_MAP] >> metis_tac[])
+QED
+
+Theorem inl_restore_clone_derived_subset:
+  pointer_derived_vars (clone_function p fn) {STRCAT p v} SUBSET
+    IMAGE (STRCAT p) (pointer_derived_vars fn {v})
+Proof
+  irule pointer_derived_vars_least >> conj_tac
+  >- (rpt strip_tac >>
+      drule clone_function_inst_origin >> strip_tac >>
+      gvs[inline_da_clone_operand_var, clone_instruction_def, IN_IMAGE, MEM_MAP,
+          stringTheory.STRCAT_11] >>
+      metis_tac[pointer_derived_vars_forward, FINITE_INSERT, FINITE_EMPTY]) >>
+  simp[IN_IMAGE] >>
+  metis_tac[roots_in_pointer_derived_vars, FINITE_INSERT, FINITE_EMPTY, IN_SING]
+QED
+
+Theorem inl_restore_clone_interior[local]:
+  a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  ALL_DISTINCT (fn_labels fn) ==>
+  inl_restore_interior
+    (clone_basic_block p (fn_labels fn) opening) a
+    (MAP (clone_basic_block p (fn_labels fn)) mids)
+    (clone_basic_block p (fn_labels fn) closing) r =
+  MAP (clone_instruction p (fn_labels fn))
+    (inl_restore_interior opening a mids closing r)
+Proof
+  strip_tac >>
+  `(clone_basic_block p (fn_labels fn) opening =
+    clone_basic_block p (fn_labels fn) closing) <=> (opening = closing)` by
+    metis_tac[inl_restore_clone_block_inj, fn_labels_def] >>
+  qabbrev_tac `ci = clone_instruction p (fn_labels fn)` >>
+  qabbrev_tac `cb = clone_basic_block p (fn_labels fn)` >>
+  `!b. (cb b).bb_instructions = MAP ci b.bb_instructions` by
+    simp[Abbr `ci`, Abbr `cb`, inl_restore_clone_block_fields] >>
+  `FLAT (MAP (\bb. bb.bb_instructions) (MAP cb mids)) =
+    MAP ci (FLAT (MAP (\bb. bb.bb_instructions) mids))` by
+    simp[MAP_MAP_o, combinTheory.o_DEF, MAP_FLAT] >>
+  Cases_on `opening = closing` >>
+  asm_rewrite_tac[inl_restore_interior_def] >>
+  asm_simp_tac bool_ss [GSYM MAP_APPEND, GSYM MAP_TAKE, GSYM MAP_DROP]
+QED
+
+Theorem inl_restore_clone_confined:
+  inl_restore_confined fn opening a mids closing r /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  ALL_DISTINCT (fn_labels fn) ==>
+  inl_restore_confined (clone_function p fn)
+    (clone_basic_block p (fn_labels fn) opening) a
+    (MAP (clone_basic_block p (fn_labels fn)) mids)
+    (clone_basic_block p (fn_labels fn) closing) r
+Proof
+  strip_tac >>
+  `a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+   MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks` by
+    fs[extend_restore_ok_def] >>
+  `inl_restore_interior
+      (clone_basic_block p (fn_labels fn) opening) a
+      (MAP (clone_basic_block p (fn_labels fn)) mids)
+      (clone_basic_block p (fn_labels fn) closing) r =
+    MAP (clone_instruction p (fn_labels fn))
+      (inl_restore_interior opening a mids closing r)` by
+    (irule inl_restore_clone_interior >> simp[]) >>
+  qpat_x_assum `inl_restore_confined _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[inl_restore_confined_def]) >>
+  simp[inl_restore_confined_def, inl_restore_clone_block_fields, EL_MAP,
+       clone_instruction_def] >>
+  rpt strip_tac >>
+  drule clone_function_inst_origin >> strip_tac >>
+  `w IN IMAGE (STRCAT p) (pointer_derived_vars fn {v})` by
+    metis_tac[inl_restore_clone_derived_subset, SUBSET_DEF] >>
+  gvs[IN_IMAGE, inline_da_clone_operand_var, clone_instruction_def,
+      stringTheory.STRCAT_11] >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  simp[MEM_MAP, clone_instruction_def] >> metis_tac[]
 QED
