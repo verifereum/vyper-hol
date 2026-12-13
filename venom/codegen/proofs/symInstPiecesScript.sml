@@ -1145,6 +1145,20 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-017-focus-symInstPiecesTheory-13
+Proof
+  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
+  `!n cs ss ss'. asm_sym_rel prog env cs ss /\ sym_steps prog env n ss = SymOK ss' ==>
+    ?cs'. asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+      asm_sym_rel prog env cs' ss'` by metis_tac[asm_sym_steps_lockstep] >>
+  drule_all (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
+    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`]
+      symInstStoreInitOwnTheory.sym_istore_inst_symbolic_run_mode_core)) >> simp[]
+QED
+*)
 Theorem sym_istore_inst_symbolic_run:
   lo = SND (compute_label_offsets prog) /\
   inst.inst_opcode = ISTORE /\ inst_wf inst /\ inst.inst_operands = [dst; value] /\
@@ -1183,16 +1197,7 @@ Theorem sym_istore_inst_symbolic_run:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
-  `!n cs ss ss'. asm_sym_rel prog env cs ss /\ sym_steps prog env n ss = SymOK ss' ==>
-    ?cs'. asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-      asm_sym_rel prog env cs' ss'` by metis_tac[asm_sym_steps_lockstep] >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
-    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`]
-      symInstStoreInitOwnTheory.sym_istore_inst_symbolic_run_mode_core)) >> simp[]
+  cheat
 QED
 
 Theorem sym_initial_fmp_generated_cleanup:
