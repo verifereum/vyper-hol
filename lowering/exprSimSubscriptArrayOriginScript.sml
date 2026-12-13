@@ -5,6 +5,7 @@ Ancestors
   vyperAST vyperValue vyperMisc pair vyperTypeContract vyperTypeSystem
   compileEnv finite_map context exprSafeOperandBuiltins
   vyperStoragePlaceProvenance stmtSimForArrayFrame vyperLocalAccessFrame
+  vyperPlaceResultTyping
 
 Theorem select_result_memory_origin:
   select_result cx ty r sb s = (INL (PlaceR (MemoryPlace id path)),t) ==>
@@ -114,8 +115,9 @@ Proof
   rpt (pairarg_tac >> gvs[]) >> simp[vv_location_def, mk_ptr_def]
 QED
 
-Theorem compile_subscript_code_origin:
+Theorem compile_subscript_code_origin_uncopied:
   vv_location (FST (compile_subscript f cenv rt ty obj idx sa)) = SOME LocCode ==>
+  ~copies_subscript_base cenv obj idx /\
   vv_location (FST (f cenv ty obj sa)) = SOME LocCode
 Proof
   Cases_on `f cenv ty obj sa` >>
@@ -134,6 +136,9 @@ Proof
   simp[comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> simp[vv_location_def, mk_ptr_def]
 QED
+
+Theorem compile_subscript_code_origin =
+  DISCH_ALL (CONJUNCT2 (UNDISCH compile_subscript_code_origin_uncopied));
 
 Theorem compile_attribute_code_origin:
   vv_location (FST (compile_attribute f cenv rt ty obj fld sa)) = SOME LocCode ==>
@@ -486,4 +491,192 @@ Proof
     rpt (pairarg_tac >> gvs[]) >>
     gvs[AllCaseEqs(), mk_ptr_def] >>
     drule compile_external_call_not_label >> simp[])
+QED
+
+(* A code-backed write-free expression is rooted at a global place.
+   Pop is the code-backed case that does not preserve the place chain. *)
+Theorem write_free_code_expr_place:
+  !e cenv ty sa.
+    expr_writes_ok (\_. F) e /\
+    vv_location (FST (compile_expr cenv ty e sa)) = SOME LocCode ==>
+    ?bt. loop_iterator_place e = SOME bt /\ toplevel_target bt
+Proof
+  completeInduct_on `expr_size e` >> Cases_on `e` >> rpt gen_tac >>
+  simp[expr_writes_ok_def] >> rpt strip_tac
+  >~ [`loop_iterator_place (TopLevelName _ _) = _`] >-
+    simp[loop_iterator_place_def,toplevel_target_def]
+  >~ [`vv_location (FST (compile_expr _ _ (Subscript _ _ _) _)) = SOME LocCode`] >-
+    (rename1 `Subscript ann obj idx` >>
+     qpat_x_assum `vv_location _ = _` mp_tac >>
+     pure_once_rewrite_tac [cj 1 compile_expr_raw_def] >>
+     simp[compile_expr_body_def,expr_type_def] >>
+     disch_then (mp_tac o MATCH_MP compile_subscript_code_origin) >>
+     simp[exprCallBoundsTheory.expr_child_callback_def,expr_size_def] >>
+     strip_tac >>
+     first_x_assum (qspec_then `expr_size obj` mp_tac) >>
+     (impl_tac >- simp[]) >>
+     disch_then (qspec_then `obj` mp_tac) >>
+     simp[] >>
+     disch_then (qspecl_then [`cenv`,`ty`,`sa`] mp_tac) >>
+     simp[] >> disch_then (qx_choose_then `bt` strip_assume_tac) >>
+     qexists `SubscriptTarget bt idx` >> simp[loop_iterator_place_def,toplevel_target_def])
+  >~ [`vv_location (FST (compile_expr _ _ (Attribute _ _ _) _)) = SOME LocCode`] >-
+    (rename1 `Attribute ann obj fld` >>
+     qpat_x_assum `vv_location _ = _` mp_tac >>
+     pure_once_rewrite_tac [cj 1 compile_expr_raw_def] >>
+     simp[compile_expr_body_def,expr_type_def] >>
+     disch_then (mp_tac o MATCH_MP compile_attribute_code_origin) >>
+     simp[exprCallBoundsTheory.expr_child_callback_def,expr_size_def] >>
+     strip_tac >>
+     first_x_assum (qspec_then `expr_size obj` mp_tac) >>
+     (impl_tac >- simp[]) >>
+     disch_then (qspec_then `obj` mp_tac) >>
+     simp[] >>
+     disch_then (qspecl_then [`cenv`,`ty`,`sa`] mp_tac) >>
+     simp[] >> disch_then (qx_choose_then `bt` strip_assume_tac) >>
+     qexists `AttributeTarget bt fld` >> simp[loop_iterator_place_def,toplevel_target_def])
+  >~ [`vv_location (FST (compile_expr _ _ (IfExp _ _ _ _) _)) = SOME LocCode`] >-
+    (qpat_x_assum `vv_location _ = _` mp_tac >>
+     simp[Once (cj 1 compile_expr_raw_def),compile_ifexp_not_code])
+  >~ [`vv_location (FST (compile_expr _ _ (Call _ _ _ _) _)) = SOME LocCode`] >-
+    (qpat_x_assum `vv_location _ = _` mp_tac >>
+     simp[Once (cj 1 compile_expr_raw_def),compile_expr_body_def,compile_call_not_code])
+  >~ [`vv_location (FST (compile_expr _ _ (Builtin _ _ _) _)) = SOME LocCode`] >-
+    (rename1 `Builtin ann bi args` >>
+     qpat_x_assum `!m. m < _ ==> _` kall_tac >>
+     Cases_on `exprSimHypsDefs$names_builtin bi args`
+     >- (qpat_x_assum `exprSimHypsDefs$names_builtin bi args` mp_tac >>
+         qpat_x_assum `vv_location _ = _` mp_tac >>
+         Cases_on `args` >> simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         rename1 `exprSimHypsDefs$names_builtin bi (a::rest)` >>
+         Cases_on `a` >> simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         Cases_on `rest` >> simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         rename1 `exprSimHypsDefs$names_builtin bi (_::b::rest)` >>
+         Cases_on `b` >> simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         Cases_on `rest`
+         >- (Cases_on `bi` >> simp[exprSimHypsDefsTheory.names_builtin_def] >>
+             simp[Once (cj 1 compile_expr_raw_def),compile_expr_body_def,
+               compile_powmod256_names_def,as_stack_val_def,vv_location_def] >>
+             rpt (pairarg_tac >> gvs[vv_location_def]) >>
+             rename1 `compile_pow_mod256 va vb st4` >>
+             Cases_on `compile_pow_mod256 va vb st4` >>
+             simp[as_stack_val_def,vv_location_def]) >>
+         simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         rename1 `exprSimHypsDefs$names_builtin bi (_::_::c::rest)` >>
+         Cases_on `c` >> simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         Cases_on `rest` >> simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         Cases_on `bi` >> simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         simp[Once (cj 1 compile_expr_raw_def),compile_expr_body_def,
+           compile_addmod_names_def,compile_mulmod_names_def,
+           compile_powmod256_names_def,as_stack_val_def,vv_location_def] >>
+         rpt (pairarg_tac >> gvs[vv_location_def]) >>
+         qmatch_goalsub_abbrev_tac `as_stack_val _ res` >>
+         Cases_on `res` >> simp[as_stack_val_def,vv_location_def]) >>
+     qpat_x_assum `vv_location _ = _` mp_tac >>
+     simp[exprSimHypsDefsTheory.compile_expr_builtin_dispatch] >>
+     pure_once_rewrite_tac[cj 2 compile_expr_raw_def] >>
+     qmatch_goalsub_abbrev_tac `FST res` >>
+     Cases_on `res` >> fs[markerTheory.Abbrev_def] >>
+     qpat_assum `(_,_) = compile_builtin_dispatch_body _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP builtin_dispatch_not_code o SYM) >> simp[])
+  >~ [`vv_location (FST (compile_expr _ _ (TypeBuiltin _ _ _ _) _)) = SOME LocCode`] >-
+    (qpat_x_assum `vv_location _ = _` mp_tac >>
+     pure_once_rewrite_tac[cj 1 compile_expr_raw_def] >>
+     simp[compile_expr_body_def,expr_type_def] >>
+     pure_once_rewrite_tac[cj 3 compile_expr_raw_def] >>
+     qmatch_goalsub_abbrev_tac `FST res` >>
+     Cases_on `res` >> fs[markerTheory.Abbrev_def] >>
+     qpat_assum `(_,_) = compile_type_builtin_dispatch_body _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP type_builtin_dispatch_not_code o SYM) >> simp[]) >>
+  qpat_x_assum `!m. m < _ ==> _` kall_tac >>
+  gvs[Once (cj 1 compile_expr_raw_def),compile_expr_body_def,expr_type_def,
+      compile_name_vv_def,comp_bind_def,comp_ignore_bind_def,comp_return_def,vv_location_def,mk_ptr_def]
+  >~ [`loop_iterator_place (Name _ _) = _`] >-
+    (rename1 `Name ty nm` >> Cases_on `FLOOKUP cenv.ce_vars nm` >>
+     gvs[comp_bind_def,comp_ignore_bind_def,comp_return_def,vv_location_def] >>
+     rpt (pairarg_tac >> gvs[vv_location_def]) >>
+     Cases_on `x` >> gvs[comp_bind_def,comp_ignore_bind_def,comp_return_def,vv_location_def] >>
+     rpt (pairarg_tac >> gvs[vv_location_def]))
+  >~ [`loop_iterator_place (Literal _ _) = _`] >-
+    (rename1 `Literal ty lit` >> qpat_x_assum `vv_location _ = _` mp_tac >>
+     Cases_on `lit` >> simp[compile_literal_vv_def] >>
+     rpt BasicProvers.TOP_CASE_TAC >>
+     simp[compile_literal_vv_def,comp_bind_def,comp_ignore_bind_def,comp_return_def,vv_location_def,mk_ptr_def] >>
+     rpt (pairarg_tac >> gvs[vv_location_def,base_ptr_def]) >>
+     Cases_on `b` >> simp[compile_literal_vv_def,comp_return_def,vv_location_def]) >>
+  rpt (pairarg_tac >> gvs[vv_location_def,base_ptr_def])
+QED
+
+Theorem select_value_source[local]:
+  select_result cx ty raw sb s = (INL (Value v),t) ==> ?w. raw = Value w
+Proof
+  Cases_on `raw`
+  >- simp[]
+  >- (rename1 `PlaceR p` >> Cases_on `p` >>
+      simp[select_result_def,extend_place_def,bind_def,ignore_bind_def,lift_sum_def,
+           return_def,raise_def,AllCaseEqs()]) >>
+  Cases_on `sb` >>
+  simp[select_result_def,extend_place_def,bind_def,ignore_bind_def,
+       return_def,raise_def,lift_option_type_def,AllCaseEqs()] >>
+  Cases_on `v'` >> simp[bind_def,ignore_bind_def,return_def,raise_def,AllCaseEqs()]
+QED
+
+Theorem toplevel_name_not_value[local]:
+  eval_expr cx (TopLevelName ty nid) s <> (INL (Value v),t)
+Proof
+  PairCases_on `nid` >> simp[Once evaluate_def] >>
+  strip_tac >> drule vyperPlaceResultTypingTheory.lookup_global_result_shape >> simp[]
+QED
+
+(* The module invariant supplies the source/compiler overlap agreement. *)
+Theorem write_free_code_expr_not_value:
+  (!obj idx. copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx) ==>
+  !e ty sa s v t.
+    expr_writes_ok (\_. F) e /\
+    vv_location (FST (compile_expr cenv ty e sa)) = SOME LocCode ==>
+    eval_expr cx e s <> (INL (Value v),t)
+Proof
+  strip_tac >> completeInduct_on `expr_size e` >> rpt gen_tac >>
+  rpt strip_tac >>
+  drule_all write_free_code_expr_place >> strip_tac >>
+  Cases_on `e` >> gvs[loop_iterator_place_def,toplevel_target_def]
+  >~ [`eval_expr cx (TopLevelName _ _) _ = _`] >-
+    metis_tac[toplevel_name_not_value]
+  >~ [`eval_expr cx (Subscript _ _ _) _ = _`] >-
+    (rename1 `eval_expr cx (Subscript ann obj idx) s = _` >>
+     qpat_x_assum `vv_location _ = _` mp_tac >>
+     pure_once_rewrite_tac [cj 1 compile_expr_raw_def] >>
+     simp[compile_expr_body_def,expr_type_def] >>
+     disch_then (mp_tac o MATCH_MP compile_subscript_code_origin_uncopied) >>
+     disch_then (CONJUNCTS_THEN2 assume_tac
+       (assume_tac o SIMP_RULE (srw_ss())
+         [exprCallBoundsTheory.expr_child_callback_def,expr_size_def])) >>
+     `~subscript_reads_base cx obj idx` by metis_tac[] >>
+     qpat_x_assum `eval_expr cx (Subscript ann obj idx) s = _` mp_tac >>
+     Cases_on `eval_expr cx obj s` >>
+     rename1 `eval_expr cx obj s = (raw_result,mid)` >> Cases_on `raw_result` >>
+     Cases_on `bind (eval_expr cx idx) (read_result cx) mid` >>
+     rename1 `bind (eval_expr cx idx) (read_result cx) mid = (index_result,fin)` >>
+     Cases_on `index_result` >>
+     simp[eval_expr_subscript_bind,Once bind_def] >>
+     simp[Once bind_def] >> strip_tac >>
+     drule select_value_source >> strip_tac >> gvs[expr_writes_ok_def] >>
+     qpat_assum `!n. n < _ ==> _` (qspec_then `expr_size obj` mp_tac) >>
+     (impl_tac >- simp[expr_size_def]) >>
+     disch_then (qspec_then `obj` mp_tac) >> metis_tac[]) >>
+  rename1 `eval_expr cx (Attribute ann obj fld) s = _` >>
+  qpat_x_assum `vv_location _ = _` mp_tac >>
+  pure_once_rewrite_tac [cj 1 compile_expr_raw_def] >>
+  simp[compile_expr_body_def,expr_type_def] >>
+  disch_then (mp_tac o MATCH_MP compile_attribute_code_origin) >>
+  simp[exprCallBoundsTheory.expr_child_callback_def,expr_size_def] >>
+  strip_tac >>
+  qpat_x_assum `eval_expr cx (Attribute ann obj fld) s = _` mp_tac >>
+  Cases_on `eval_expr cx obj s` >>
+  rename1 `eval_expr cx obj s = (raw_result,mid)` >> Cases_on `raw_result` >>
+  simp[Once evaluate_def,bind_def] >> strip_tac >>
+  drule select_value_source >> strip_tac >> gvs[expr_writes_ok_def] >>
+  qpat_assum `!n. n < _ ==> _` (qspec_then `expr_size obj` mp_tac) >>
+  (impl_tac >- simp[expr_size_def]) >>
+  disch_then (qspec_then `obj` mp_tac) >> metis_tac[]
 QED

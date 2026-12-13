@@ -767,3 +767,20 @@ Proof
   first_x_assum (qspecl_then [`cenv'`, `env`, `lctx`, `eo`, `es`] mp_tac) >>
   fs[stmt_frag_ptr_cx_dead, expr_sim_ptr_cx_dead, expr_vv_sim_ptr_cx_dead]
 QED
+
+Theorem ctor_immutable_kept_append:
+  ctor_immutable_kept lo as1 cenv cx s tn t tt /\
+  ctor_immutable_kept lo as2 cenv cx t tt u tu ==>
+  ctor_immutable_kept lo (as1 ++ as2) cenv cx s tn u tu
+Proof
+  simp[ctor_immutable_kept_def, MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem ctor_immutable_kept_accesses_mono:
+  ctor_immutable_kept lo as1 cenv cx s tn t tt /\
+  (!src id. MEM (WriteAcc (StateRef (src,id))) as1 ==>
+    MEM (WriteAcc (StateRef (src,id))) as2) ==>
+  ctor_immutable_kept lo as2 cenv cx s tn t tt
+Proof
+  simp[ctor_immutable_kept_def] >> metis_tac[]
+QED
