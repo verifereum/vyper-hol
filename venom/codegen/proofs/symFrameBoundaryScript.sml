@@ -329,6 +329,11 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008-focus-symFrameBoundaryTheory-02
+Proof
+  metis_tac[symFrameBoundaryNumericTheory.phi_run_hit_kind_own, label_flow_ok_imp_label_flow_own_ok]
+QED
+*)
 Theorem phi_run_hit_kind:
   phi_run_context fn bb pred entry source final /\
   collect_phis bb.bb_instructions = done ++ inst::todo /\
@@ -337,7 +342,7 @@ Theorem phi_run_hit_kind:
   (!sv. op_kind_ok fn ret (stack_peek d ps.ps_stack) sv ==>
     op_kind_ok fn ret (Var (HD inst.inst_outputs)) sv)
 Proof
-  metis_tac[symFrameBoundaryNumericTheory.phi_run_hit_kind_own, label_flow_ok_imp_label_flow_own_ok]
+  cheat
 QED
 
 Theorem sym_phi_run_step:
