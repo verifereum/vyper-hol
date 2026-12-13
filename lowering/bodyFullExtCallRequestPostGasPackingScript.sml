@@ -68,35 +68,6 @@ Proof
   qexistsl [`tv`, `param_tv`] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  qx_gen_tac `i` >> disch_tac >>
-  qpat_assum `!i. i < LENGTH xs ==> ?e sv v raw si sm ss vv copy. _`
-    (qspec_then `i` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (qx_choosel_then [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`copy`]
-    (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  `expr_body_pre_mods mods cenv cx env e pos` by
-    (qpat_assum `!e st. MEM e xs /\ _ ==> _` irule >>
-     simp[listTheory.MEM_EL] >> qexists `i` >> simp[]) >>
-  `value_runtime_typed env (lowered_value_type cenv e) v` by
-    (qpat_assum `LIST_REL _ xs vs` (mp_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
-     disch_then (qspec_then `i` mp_tac o CONJUNCT2) >> simp[]) >>
-  `LENGTH xs = LENGTH ats /\ arg_type_fits (expr_type e) (EL i ats)` by
-    (qpat_assum `arg_types_fit _ ats` (mp_tac o REWRITE_RULE
-      [vyperTypeArgFitsTheory.arg_types_fit_LIST_REL, listTheory.LIST_REL_EL_EQN,
-       listTheory.LENGTH_MAP]) >>
-     disch_then (CONJUNCTS_THEN2 assume_tac (qspec_then `i` mp_tac)) >>
-     simp[listTheory.EL_MAP]) >>
-  `well_formed_type (get_tenv cx) (EL i ats)` by
-    (qpat_assum `EVERY _ ats` (mp_tac o REWRITE_RULE [listTheory.EVERY_EL]) >> simp[]) >>
-  drule_all post_gas_row_type_facts >>
-  disch_then (qx_choosel_then [`tv`,`param_tv`] (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  qexistsl [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`tv`,`param_tv`,`copy`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem post_gas_indexed_rows:
   env.type_defs = get_tenv cx /\ expr_sim_inv_mods mods cenv cx env pos /\
   (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
@@ -176,7 +147,38 @@ Theorem post_gas_indexed_rows:
         | LocatedValue tag p => p.ptr_location = LocMemory) ==>
         ptr_buf_ok cenv e (vv_operand sv) G t)
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qx_gen_tac `i` >> disch_tac >>
+  qpat_assum `!i. i < LENGTH xs ==> ?e sv v raw si sm ss vv copy. _`
+    (qspec_then `i` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`copy`]
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  `expr_body_pre_mods mods cenv cx env e pos` by
+    (qpat_assum `!e st. MEM e xs /\ _ ==> _` irule >>
+     simp[listTheory.MEM_EL] >> qexists `i` >> simp[]) >>
+  `value_runtime_typed env (lowered_value_type cenv e) v` by
+    (qpat_assum `LIST_REL _ xs vs` (mp_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
+     disch_then (qspec_then `i` mp_tac o CONJUNCT2) >> simp[]) >>
+  `LENGTH xs = LENGTH ats /\ arg_type_fits (expr_type e) (EL i ats)` by
+    (qpat_assum `arg_types_fit _ ats` (mp_tac o REWRITE_RULE
+      [vyperTypeArgFitsTheory.arg_types_fit_LIST_REL, listTheory.LIST_REL_EL_EQN,
+       listTheory.LENGTH_MAP]) >>
+     disch_then (CONJUNCTS_THEN2 assume_tac (qspec_then `i` mp_tac)) >>
+     simp[listTheory.EL_MAP]) >>
+  `well_formed_type (get_tenv cx) (EL i ats)` by
+    (qpat_assum `EVERY _ ats` (mp_tac o REWRITE_RULE [listTheory.EVERY_EL]) >> simp[]) >>
+  drule_all post_gas_row_type_facts >>
+  disch_then (qx_choosel_then [`tv`,`param_tv`] (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  qpat_x_assum `e = EL i xs` SUBST_ALL_TAC >>
+  qpat_x_assum `sv = EL i av` SUBST_ALL_TAC >>
+  qpat_x_assum `v = EL i vs` SUBST_ALL_TAC >>
+  qexistsl [`EL i xs`,`EL i av`,`EL i vs`,`raw`,`si`,`sm`,`ss`,`vv`,`tv`,`param_tv`,`copy`] >>
+  asm_rewrite_tac[] >>
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`evaluate_type (get_tenv cx) (lowered_value_type cenv (EL i xs)) = SOME tv`,
+     `cenv.ce_is_ctor /\ vv_location (EL i av) = SOME LocCode ==> !tv w. _`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
 (* Use the size-indexed encoder plan, which supports qualified structs. *)
@@ -589,7 +591,178 @@ Proof
 QED
 
 (* Assemble the request from the saved rows and the actual operand path. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem extcall_request_post_gas_packing:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  expr_body_pre_mods mods cenv cx env
+    (Call ann (ExtCall stat skip (fname,ats,rt) opts) (addr::tail) dr) es /\
+  xs = TAKE (LENGTH ats) tail /\
+  LENGTH av = LENGTH xs /\ arg_types_fit (MAP expr_type xs) ats /\
+  expr_sim_inv_mods mods cenv cx env mid /\ expr_sim_inv_mods mods cenv cx env ee /\
+  expr_sim_inv_mods mods cenv cx env ke /\
+  (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
+  eval_exprs cx xs (mid with gas_obs := obs2) = (INL vs,ee) /\
+  (!i. i < LENGTH xs ==>
+    ?e sv v raw si sm ss vv copy.
+      e = EL i xs /\ sv = EL i av /\ v = EL i vs /\
+      compile_expr cenv (expr_type e) e si = (vv,sm) /\
+      compile_snapshot_vv cenv copy
+        (ext_call_arg_value (lowered_value_type cenv e) vv) sm = (sv,ss) /\
+      ((?tag op0. sv = StackValue tag op0) \/
+       (?p. sv = LocatedValue (lowered_value_type cenv e) p /\
+            ~is_word_type (lowered_value_type cenv e) /\ p.ptr_location = LocMemory) \/
+       (?p. sv = LocatedValue (lowered_value_type cenv e) p /\
+            ~is_word_type (lowered_value_type cenv e) /\ p.ptr_location <> LocMemory /\
+            lowered_value_type cenv e = expr_type e /\ sv = vv)) /\
+      local_ptrs_reserved cenv si /\
+      sm.cs_next_var <= s5.cs_next_var /\ sm.cs_next_id <= s5.cs_next_id /\
+      ss.cs_next_var <= s5.cs_next_var /\ ss.cs_next_id <= s5.cs_next_id /\
+      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+      read_result cx raw ke = (INL v,ke) /\
+      vv_holds cenv cx (lowered_value_type cenv e) raw sv ke zg /\
+      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
+       !tv w.
+         evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\
+         eval_operand (vv_operand sv) zg = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tng.t_mem zg.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem)) /\
+      vv_at cenv cx (lowered_value_type cenv e) si ss ke raw sv zg /\
+      ptr_vv_ok cx (lowered_value_type cenv e) raw sv ke Gg tng zg /\
+      vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ke raw sv zg /\
+      (!H. valid_horizon cx st0 H ke.storage_trace ==> vv_storage_live H cx sv ke zg) /\
+      ((case sv of StackValue tag op0 => ~is_word_type (lowered_value_type cenv e)
+        | LocatedValue tag p => p.ptr_location = LocMemory) ==>
+        ptr_buf_ok cenv e (vv_operand sv) Gg zg)) /\
+  compile_alloc_buffer
+    ((if abi_size_bound cenv.ce_struct_fields (TupleT (MAP (lowered_value_type cenv) xs)) >
+         abi_size_bound cenv.ce_struct_fields
+           (if needs_external_call_wrap rt then TupleT [rt] else rt)
+      then abi_size_bound cenv.ce_struct_fields (TupleT (MAP (lowered_value_type cenv) xs))
+      else abi_size_bound cenv.ce_struct_fields
+        (if needs_external_call_wrap rt then TupleT [rt] else rt)) + 32) s5 = (ba,sb1) /\
+  emit_void MSTORE [ba.buf_operand;Lit (n2w (cenv.ce_method_id fname ats))] sb1 = ((),sb2) /\
+  (if av = [] then comp_return (Lit 4w) else
+     comp_bind (emit_op ADD [ba.buf_operand;Lit 32w]) (\dst.
+      comp_bind (compile_abi_encode_values_to_buf cenv dst
+        (ZIP (av,MAP (lowered_value_type cenv) xs))) (\alen.
+      emit_op ADD [alen;Lit 4w]))) sb2 = (len,sb3) /\
+  emit_op ADD [ba.buf_operand;Lit 28w] sb3 = (off,sp) /\
+  fn_has_code s5 sb1 func /\ fn_has_code sb1 sb2 func /\
+  fn_has_code sb2 sb3 func /\ fn_has_code sb3 sp func /\
+  fn_inst_ids_distinct func /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  valid_horizon cx st0 H ke.storage_trace /\
+  stmt_state_rel (H0 : (bool # bytes32 # type_value) list # num list) ctx func cenv cx es s0 /\
+  (!K. valid_horizon cx st0 K ke.storage_trace ==>
+       stmt_state_rel K ctx func cenv cx ke zg /\ storage_well_formed_on cx ke (FST K) /\
+       ghost_inv_at (DF K) lo d cenv cx ke Gg tng zg) /\
+  stmt_state_rel H ctx func cenv cx ee u /\
+  expr_post H ctx func cenv cx addr es sa s1 s0 mid v ao t0 /\
+  ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+  ghost_kept_at lo cenv mid s1 G1 tn1 t0 G2 tn2 /\
+  ghost_kept_at lo cenv ee s2 G2 tn2 u Gg tng /\
+  wb_frame cenv mid ee s1 t0 u /\ wb_frame cenv ee ke s2 u zg /\
+  (!x w. not_fresh_at s1 x /\ lookup_var x t0 = SOME w ==> lookup_var x u = SOME w) /\
+  (!aid row. FLOOKUP t0.vs_allocas aid = SOME row ==> FLOOKUP u.vs_allocas aid = SOME row) /\
+  (!x w. not_fresh_at s2 x /\ lookup_var x u = SOME w ==> lookup_var x zg = SOME w) /\
+  (!aid row. FLOOKUP u.vs_allocas aid = SOME row ==> FLOOKUP zg.vs_allocas aid = SOME row) /\
+  local_ptrs_reserved cenv sa /\ ci_mono sa s1 /\ ci_mono s1 s2 /\ ci_mono s2 s3 /\ ci_mono s3 s5 /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ~zg.vs_halted /\ zg.vs_current_bb = s5.cs_current_bb /\
+  zg.vs_inst_idx = LENGTH s5.cs_current_insts /\ ke.gas_obs = [] /\
+  alloca_history func zg /\ s0.vs_alloca_next <= u.vs_alloca_next /\
+  u.vs_alloca_next <= zg.vs_alloca_next /\ return_buf_frame d cenv s3 z /\
+  safe_operand s1 ao /\ ptr_val_ok cx (BaseT AddressT) v ao G1 tn1 t0 /\
+  eval_operand ao u = SOME aw /\ w2w aw = target /\ zg.vs_labels = u.vs_labels /\
+  eval_operand gas zg = SOME gw /\ op_taint tng gas = {} /\
+  (!g. OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
+  (case go of SOME g => (g,s3) | NONE => emit_op GAS [] s3) = (gas,s5) /\
+  compile_ext_call_kwargs compile_expr cenv rt opts kw_es s2 = ((vo,go,def),s3) /\
+  (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
+  eval_exprs cx kw_es (ee with gas_obs := obs3) = (INL kws,ke) /\
+  MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
+  ext_call_opts_ok stat opts /\
+  (rt = NoneT ==> ext_call_kwarg EKDefault opts kws = NONE) /\
+  (case ext_call_kwarg EKGas opts kws of
+     NONE => go = NONE
+   | SOME gv => ?op w. go = SOME op /\ eval_operand op z = SOME w /\
+       (!x. op = Var x ==> not_fresh_at s3 x) /\
+       dest_NumV gv = SOME (w2n w) /\ op_taint tn3 op = {}) /\
+  (case ext_call_kwarg EKValue opts kws of
+     NONE => vo = NONE
+   | SOME vi => ?op w. vo = SOME op /\ eval_operand op z = SOME w /\
+       (!x. op = Var x ==> not_fresh_at s3 x) /\
+       dest_NumV vi = SOME (w2n w) /\ op_taint tn3 op = {}) /\
+  (case ext_call_kwarg EKDefault opts kws of NONE => def = NONE
+   | SOME dv => ?e op dt. def = SOME (op,dt) /\
+       ext_call_kwarg EKDefault opts kw_es = SOME e /\
+       (!x. op = Var x ==> not_fresh_at s3 x) /\
+       if is_word_type rt then
+         dt = rt /\ expr_val_rel cx rt dv op z /\ ptr_val_ok cx rt dv op G3 tn3 z
+       else dt = lowered_value_type cenv e /\ ptr_val_ok cx dt dv op G3 tn3 z /\
+            ptr_mem_ok cx dt dv op G3 tn3 z /\ ptr_buf_ok cenv e op G3 z /\
+            (!w. eval_operand op z = SOME w /\ type_memory_bytes cenv dt <> 0 ==>
+              w2n w + type_memory_bytes cenv dt <= z.vs_alloca_next) /\
+            (?w aid tv. eval_operand op z = SOME w /\
+              evaluate_type (get_tenv cx) dt = SOME tv /\ val_wf tv dv /\
+              FLOOKUP z.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
+              aid < s3.cs_next_id)) /\
+  zg.vs_labels = z.vs_labels /\ zg.vs_memory = z.vs_memory /\
+  zg.vs_allocas = z.vs_allocas /\ zg.vs_alloca_next = z.vs_alloca_next /\
+  tng.t_mem = tn3.t_mem /\
+  (!x. not_fresh_at s3 x ==> lookup_var x zg = lookup_var x z /\
+       FLOOKUP Gg x = FLOOKUP G3 x /\ op_taint tng (Var x) = op_taint tn3 (Var x)) ==>
+  ?calldata t Gf tf.
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 zg.vs_memory /\
+      (i IN tf.t_mem ==> i IN tng.t_mem)) /\
+    build_ext_calldata (get_tenv cx) fname ats vs = SOME calldata /\
+    extcall_request_ready st0 ctx func cenv cx rt es sa s0 sp stat
+      ao (option_CASE vo (Lit 0w) I) gas ba.buf_operand off len
+      (abi_size_bound cenv.ce_struct_fields (if needs_external_call_wrap rt then TupleT [rt] else rt))
+      target (if stat then NONE else
+        option_CASE (ext_call_kwarg EKValue opts kws) (SOME 0) dest_NumV) calldata
+      (IS_SOME def) (case def of NONE => Lit 0w | SOME (op,dt) => op)
+      (case def of NONE => rt | SOME (op,dt) => dt) (ext_call_kwarg EKDefault opts kws) ke t /\
+    (IS_SOME (ext_call_kwarg EKDefault opts kws) /\
+      ~is_word_type (case def of NONE => rt | SOME (op,dt) => dt) ==>
+      ?w aid tv.
+        eval_operand (case def of NONE => Lit 0w | SOME (op,dt) => op) t = SOME w /\
+        evaluate_type (get_tenv cx) (case def of NONE => rt | SOME (op,dt) => dt) = SOME tv /\
+        FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
+        aid < sp.cs_next_id) /\
+    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (zg,Gg,tng) [] (OK t,Gf,tf)) /\
+    alloca_history func t /\ allocas_from lo t /\
+    lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+    (!K. valid_horizon cx st0 K ke.storage_trace ==>
+         ghost_inv_at (DF K) lo d cenv cx ke Gf tf t) /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 Gf tf /\
+    eval_operand gas t = SOME gw /\
+    (!g. OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
+    EVERY (\p. op_taint tf p = {})
+      [ao;option_CASE vo (Lit 0w) I;gas;ba.buf_operand;off;len;
+       (case def of NONE => Lit 0w | SOME (op,dt) => op)] /\
+    (!a n. eval_operand off t = SOME a /\ eval_operand len t = SOME n ==>
+      (n <> 0w ==> (?p. off = Var p /\ ptr_covers Gf tf p t (w2n n)) /\
+                    w2n a + w2n n <= t.vs_alloca_next) /\
+      (!j. w2n a <= j /\ j < w2n a + w2n n ==> j NOTIN tf.t_mem)) /\
+    (abi_size_bound cenv.ce_struct_fields (if needs_external_call_wrap rt then TupleT [rt] else rt) <> 0 ==>
+      ?p. ba.buf_operand = Var p /\
+          ptr_covers Gf tf p t
+            (abi_size_bound cenv.ce_struct_fields (if needs_external_call_wrap rt then TupleT [rt] else rt))) /\
+    (!dv. ext_call_kwarg EKDefault opts kws = SOME dv /\
+          ~is_word_type (case def of NONE => rt | SOME (op,dt) => dt) ==>
+      ptr_mem_ok cx (case def of NONE => rt | SOME (op,dt) => dt) dv
+        (case def of NONE => Lit 0w | SOME (op,dt) => op) Gf tf t /\
+      (type_memory_bytes cenv (case def of NONE => rt | SOME (op,dt) => dt) <> 0 ==>
+        (?p. (case def of NONE => Lit 0w | SOME (op,dt) => op) = Var p /\
+             ptr_covers Gf tf p t
+               (type_memory_bytes cenv (case def of NONE => rt | SOME (op,dt) => dt))) /\
+        (!w. eval_operand (case def of NONE => Lit 0w | SOME (op,dt) => op) t = SOME w ==>
+             w2n w + type_memory_bytes cenv (case def of NONE => rt | SOME (op,dt) => dt) <= t.vs_alloca_next)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `env.type_defs = get_tenv cx` by
@@ -737,178 +910,4 @@ Proof
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists `H0` >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC
-QED
-*)
-Theorem extcall_request_post_gas_packing:
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-  expr_body_pre_mods mods cenv cx env
-    (Call ann (ExtCall stat skip (fname,ats,rt) opts) (addr::tail) dr) es /\
-  xs = TAKE (LENGTH ats) tail /\
-  LENGTH av = LENGTH xs /\ arg_types_fit (MAP expr_type xs) ats /\
-  expr_sim_inv_mods mods cenv cx env mid /\ expr_sim_inv_mods mods cenv cx env ee /\
-  expr_sim_inv_mods mods cenv cx env ke /\
-  (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
-  eval_exprs cx xs (mid with gas_obs := obs2) = (INL vs,ee) /\
-  (!i. i < LENGTH xs ==>
-    ?e sv v raw si sm ss vv copy.
-      e = EL i xs /\ sv = EL i av /\ v = EL i vs /\
-      compile_expr cenv (expr_type e) e si = (vv,sm) /\
-      compile_snapshot_vv cenv copy
-        (ext_call_arg_value (lowered_value_type cenv e) vv) sm = (sv,ss) /\
-      ((?tag op0. sv = StackValue tag op0) \/
-       (?p. sv = LocatedValue (lowered_value_type cenv e) p /\
-            ~is_word_type (lowered_value_type cenv e) /\ p.ptr_location = LocMemory) \/
-       (?p. sv = LocatedValue (lowered_value_type cenv e) p /\
-            ~is_word_type (lowered_value_type cenv e) /\ p.ptr_location <> LocMemory /\
-            lowered_value_type cenv e = expr_type e /\ sv = vv)) /\
-      local_ptrs_reserved cenv si /\
-      sm.cs_next_var <= s5.cs_next_var /\ sm.cs_next_id <= s5.cs_next_id /\
-      ss.cs_next_var <= s5.cs_next_var /\ ss.cs_next_id <= s5.cs_next_id /\
-      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-      read_result cx raw ke = (INL v,ke) /\
-      vv_holds cenv cx (lowered_value_type cenv e) raw sv ke zg /\
-      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
-       !tv w.
-         evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\
-         eval_operand (vv_operand sv) zg = SOME w ==>
-         w2n w + type_memory_size tv <= lo /\
-         (!mem. mem_agree_outside tng.t_mem zg.vs_memory mem ==>
-           val_in_memory tv v (w2n w) mem)) /\
-      vv_at cenv cx (lowered_value_type cenv e) si ss ke raw sv zg /\
-      ptr_vv_ok cx (lowered_value_type cenv e) raw sv ke Gg tng zg /\
-      vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ke raw sv zg /\
-      (!H. valid_horizon cx st0 H ke.storage_trace ==> vv_storage_live H cx sv ke zg) /\
-      ((case sv of StackValue tag op0 => ~is_word_type (lowered_value_type cenv e)
-        | LocatedValue tag p => p.ptr_location = LocMemory) ==>
-        ptr_buf_ok cenv e (vv_operand sv) Gg zg)) /\
-  compile_alloc_buffer
-    ((if abi_size_bound cenv.ce_struct_fields (TupleT (MAP (lowered_value_type cenv) xs)) >
-         abi_size_bound cenv.ce_struct_fields
-           (if needs_external_call_wrap rt then TupleT [rt] else rt)
-      then abi_size_bound cenv.ce_struct_fields (TupleT (MAP (lowered_value_type cenv) xs))
-      else abi_size_bound cenv.ce_struct_fields
-        (if needs_external_call_wrap rt then TupleT [rt] else rt)) + 32) s5 = (ba,sb1) /\
-  emit_void MSTORE [ba.buf_operand;Lit (n2w (cenv.ce_method_id fname ats))] sb1 = ((),sb2) /\
-  (if av = [] then comp_return (Lit 4w) else
-     comp_bind (emit_op ADD [ba.buf_operand;Lit 32w]) (\dst.
-      comp_bind (compile_abi_encode_values_to_buf cenv dst
-        (ZIP (av,MAP (lowered_value_type cenv) xs))) (\alen.
-      emit_op ADD [alen;Lit 4w]))) sb2 = (len,sb3) /\
-  emit_op ADD [ba.buf_operand;Lit 28w] sb3 = (off,sp) /\
-  fn_has_code s5 sb1 func /\ fn_has_code sb1 sb2 func /\
-  fn_has_code sb2 sb3 func /\ fn_has_code sb3 sp func /\
-  fn_inst_ids_distinct func /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-  valid_horizon cx st0 H ke.storage_trace /\
-  stmt_state_rel (H0 : (bool # bytes32 # type_value) list # num list) ctx func cenv cx es s0 /\
-  (!K. valid_horizon cx st0 K ke.storage_trace ==>
-       stmt_state_rel K ctx func cenv cx ke zg /\ storage_well_formed_on cx ke (FST K) /\
-       ghost_inv_at (DF K) lo d cenv cx ke Gg tng zg) /\
-  stmt_state_rel H ctx func cenv cx ee u /\
-  expr_post H ctx func cenv cx addr es sa s1 s0 mid v ao t0 /\
-  ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
-  ghost_kept_at lo cenv mid s1 G1 tn1 t0 G2 tn2 /\
-  ghost_kept_at lo cenv ee s2 G2 tn2 u Gg tng /\
-  wb_frame cenv mid ee s1 t0 u /\ wb_frame cenv ee ke s2 u zg /\
-  (!x w. not_fresh_at s1 x /\ lookup_var x t0 = SOME w ==> lookup_var x u = SOME w) /\
-  (!aid row. FLOOKUP t0.vs_allocas aid = SOME row ==> FLOOKUP u.vs_allocas aid = SOME row) /\
-  (!x w. not_fresh_at s2 x /\ lookup_var x u = SOME w ==> lookup_var x zg = SOME w) /\
-  (!aid row. FLOOKUP u.vs_allocas aid = SOME row ==> FLOOKUP zg.vs_allocas aid = SOME row) /\
-  local_ptrs_reserved cenv sa /\ ci_mono sa s1 /\ ci_mono s1 s2 /\ ci_mono s2 s3 /\ ci_mono s3 s5 /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  ~zg.vs_halted /\ zg.vs_current_bb = s5.cs_current_bb /\
-  zg.vs_inst_idx = LENGTH s5.cs_current_insts /\ ke.gas_obs = [] /\
-  alloca_history func zg /\ s0.vs_alloca_next <= u.vs_alloca_next /\
-  u.vs_alloca_next <= zg.vs_alloca_next /\ return_buf_frame d cenv s3 z /\
-  safe_operand s1 ao /\ ptr_val_ok cx (BaseT AddressT) v ao G1 tn1 t0 /\
-  eval_operand ao u = SOME aw /\ w2w aw = target /\ zg.vs_labels = u.vs_labels /\
-  eval_operand gas zg = SOME gw /\ op_taint tng gas = {} /\
-  (!g. OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
-  (case go of SOME g => (g,s3) | NONE => emit_op GAS [] s3) = (gas,s5) /\
-  compile_ext_call_kwargs compile_expr cenv rt opts kw_es s2 = ((vo,go,def),s3) /\
-  (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
-  eval_exprs cx kw_es (ee with gas_obs := obs3) = (INL kws,ke) /\
-  MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
-  ext_call_opts_ok stat opts /\
-  (rt = NoneT ==> ext_call_kwarg EKDefault opts kws = NONE) /\
-  (case ext_call_kwarg EKGas opts kws of
-     NONE => go = NONE
-   | SOME gv => ?op w. go = SOME op /\ eval_operand op z = SOME w /\
-       (!x. op = Var x ==> not_fresh_at s3 x) /\
-       dest_NumV gv = SOME (w2n w) /\ op_taint tn3 op = {}) /\
-  (case ext_call_kwarg EKValue opts kws of
-     NONE => vo = NONE
-   | SOME vi => ?op w. vo = SOME op /\ eval_operand op z = SOME w /\
-       (!x. op = Var x ==> not_fresh_at s3 x) /\
-       dest_NumV vi = SOME (w2n w) /\ op_taint tn3 op = {}) /\
-  (case ext_call_kwarg EKDefault opts kws of NONE => def = NONE
-   | SOME dv => ?e op dt. def = SOME (op,dt) /\
-       ext_call_kwarg EKDefault opts kw_es = SOME e /\
-       (!x. op = Var x ==> not_fresh_at s3 x) /\
-       if is_word_type rt then
-         dt = rt /\ expr_val_rel cx rt dv op z /\ ptr_val_ok cx rt dv op G3 tn3 z
-       else dt = lowered_value_type cenv e /\ ptr_val_ok cx dt dv op G3 tn3 z /\
-            ptr_mem_ok cx dt dv op G3 tn3 z /\ ptr_buf_ok cenv e op G3 z /\
-            (!w. eval_operand op z = SOME w /\ type_memory_bytes cenv dt <> 0 ==>
-              w2n w + type_memory_bytes cenv dt <= z.vs_alloca_next) /\
-            (?w aid tv. eval_operand op z = SOME w /\
-              evaluate_type (get_tenv cx) dt = SOME tv /\ val_wf tv dv /\
-              FLOOKUP z.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
-              aid < s3.cs_next_id)) /\
-  zg.vs_labels = z.vs_labels /\ zg.vs_memory = z.vs_memory /\
-  zg.vs_allocas = z.vs_allocas /\ zg.vs_alloca_next = z.vs_alloca_next /\
-  tng.t_mem = tn3.t_mem /\
-  (!x. not_fresh_at s3 x ==> lookup_var x zg = lookup_var x z /\
-       FLOOKUP Gg x = FLOOKUP G3 x /\ op_taint tng (Var x) = op_taint tn3 (Var x)) ==>
-  ?calldata t Gf tf.
-    build_ext_calldata (get_tenv cx) fname ats vs = SOME calldata /\
-    extcall_request_ready st0 ctx func cenv cx rt es sa s0 sp stat
-      ao (option_CASE vo (Lit 0w) I) gas ba.buf_operand off len
-      (abi_size_bound cenv.ce_struct_fields (if needs_external_call_wrap rt then TupleT [rt] else rt))
-      target (if stat then NONE else
-        option_CASE (ext_call_kwarg EKValue opts kws) (SOME 0) dest_NumV) calldata
-      (IS_SOME def) (case def of NONE => Lit 0w | SOME (op,dt) => op)
-      (case def of NONE => rt | SOME (op,dt) => dt) (ext_call_kwarg EKDefault opts kws) ke t /\
-    (IS_SOME (ext_call_kwarg EKDefault opts kws) /\
-      ~is_word_type (case def of NONE => rt | SOME (op,dt) => dt) ==>
-      ?w aid tv.
-        eval_operand (case def of NONE => Lit 0w | SOME (op,dt) => op) t = SOME w /\
-        evaluate_type (get_tenv cx) (case def of NONE => rt | SOME (op,dt) => dt) = SOME tv /\
-        FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
-        aid < sp.cs_next_id) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (zg,Gg,tng) [] (OK t,Gf,tf)) /\
-    alloca_history func t /\ allocas_from lo t /\
-    lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\
-    (!K. valid_horizon cx st0 K ke.storage_trace ==>
-         ghost_inv_at (DF K) lo d cenv cx ke Gf tf t) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 Gf tf /\
-    eval_operand gas t = SOME gw /\
-    (!g. OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
-    EVERY (\p. op_taint tf p = {})
-      [ao;option_CASE vo (Lit 0w) I;gas;ba.buf_operand;off;len;
-       (case def of NONE => Lit 0w | SOME (op,dt) => op)] /\
-    (!a n. eval_operand off t = SOME a /\ eval_operand len t = SOME n ==>
-      (n <> 0w ==> (?p. off = Var p /\ ptr_covers Gf tf p t (w2n n)) /\
-                    w2n a + w2n n <= t.vs_alloca_next) /\
-      (!j. w2n a <= j /\ j < w2n a + w2n n ==> j NOTIN tf.t_mem)) /\
-    (abi_size_bound cenv.ce_struct_fields (if needs_external_call_wrap rt then TupleT [rt] else rt) <> 0 ==>
-      ?p. ba.buf_operand = Var p /\
-          ptr_covers Gf tf p t
-            (abi_size_bound cenv.ce_struct_fields (if needs_external_call_wrap rt then TupleT [rt] else rt))) /\
-    (!dv. ext_call_kwarg EKDefault opts kws = SOME dv /\
-          ~is_word_type (case def of NONE => rt | SOME (op,dt) => dt) ==>
-      ptr_mem_ok cx (case def of NONE => rt | SOME (op,dt) => dt) dv
-        (case def of NONE => Lit 0w | SOME (op,dt) => op) Gf tf t /\
-      (type_memory_bytes cenv (case def of NONE => rt | SOME (op,dt) => dt) <> 0 ==>
-        (?p. (case def of NONE => Lit 0w | SOME (op,dt) => op) = Var p /\
-             ptr_covers Gf tf p t
-               (type_memory_bytes cenv (case def of NONE => rt | SOME (op,dt) => dt))) /\
-        (!w. eval_operand (case def of NONE => Lit 0w | SOME (op,dt) => op) t = SOME w ==>
-             w2n w + type_memory_bytes cenv (case def of NONE => rt | SOME (op,dt) => dt) <= t.vs_alloca_next)))
-Proof
-  cheat
 QED

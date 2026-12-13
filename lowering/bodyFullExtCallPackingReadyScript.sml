@@ -115,16 +115,16 @@ Theorem extcall_request_packing_ready:
       (!l. vv_operand sv <> Label l) /\
       read_result cx raw ee = (INL v,ee) /\
       vv_holds cenv cx (lowered_value_type cenv e) raw sv ee s /\
-      vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv s /\
-      ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn s /\
-      vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv s /\
-      (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx sv ee s) /\
       (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
        !w.
          eval_operand (vv_operand sv) s = SOME w ==>
          w2n w + type_memory_size tv <= lo /\
          (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
            val_in_memory tv v (w2n w) mem)) /\
+      vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv s /\
+      ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn s /\
+      vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv s /\
+      (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx sv ee s) /\
       ((case sv of StackValue tag op0 => ~is_word_type (lowered_value_type cenv e)
         | LocatedValue tag p => p.ptr_location = LocMemory) ==>
         ptr_buf_ok cenv e (vv_operand sv) G s)) /\
