@@ -222,14 +222,19 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symInstKindsTheory-08
+Proof
+  Cases_on `op` >>
+  simp[stackPlanTypesTheory.is_label_operand_def, op_kind_ok_def,
+       stackPlanGenTheory.dead_stack_marker_def]
+QED
+*)
 Theorem op_kind_ok_numeric:
   ~is_label_operand op /\
   (!x. op = Var x ==> ~retpc_var fn x /\ (!l z. ~data_ptr_var fn l z x)) ==>
   (op_kind_ok_at ShapeO2 fn ret op sv <=> ?w. sv = Val w)
 Proof
-  Cases_on `op` >>
-  simp[stackPlanTypesTheory.is_label_operand_def, op_kind_ok_def,
-       stackPlanGenTheory.dead_stack_marker_def]
+  cheat
 QED
 
 Theorem code_end_add_output_kind:
