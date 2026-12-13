@@ -300,3 +300,112 @@ Proof
   first_x_assum (drule_all_then strip_assume_tac) >>
   simp[MEM_MAP, clone_instruction_def] >> metis_tac[]
 QED
+
+Theorem inl_restore_clone_lookup[local]:
+  lookup_block (STRCAT p l) (MAP (clone_basic_block p ls) bbs) =
+  OPTION_MAP (clone_basic_block p ls) (lookup_block l bbs)
+Proof
+  Induct_on `bbs` >>
+  fs[lookup_block_def, FIND_thm, inl_restore_clone_block_fields, stringTheory.STRCAT_11] >>
+  rw[]
+QED
+
+Theorem inl_restore_clone_get_instruction[local]:
+  get_instruction (clone_basic_block p ls bb) k =
+  OPTION_MAP (clone_instruction p ls) (get_instruction bb k)
+Proof
+  simp[get_instruction_def, EL_MAP, inl_restore_clone_block_fields] >> rw[]
+QED
+
+Theorem inl_restore_clone_unwritten_step[local]:
+  EVERY (\bb. EVERY (\i. EVERY (\l. MEM l (fn_labels fn))
+    (extend_window_targets i)) bb.bb_instructions) fn.fn_blocks /\
+  inl_restore_unwritten_edge (clone_function p fn) (STRCAT p v)
+    (STRCAT p l,k) next ==>
+  ?l' k'. next = (STRCAT p l',k') /\
+    inl_restore_unwritten_edge fn v (l,k) (l',k')
+Proof
+  simp[clone_function_def, LET_THM, inl_restore_unwritten_edge_def,
+       inl_restore_clone_lookup, AllCaseEqs(), inl_restore_clone_get_instruction] >>
+  rpt strip_tac >> gvs[] >>
+  gvs[inl_restore_clone_get_instruction, AllCaseEqs()] >>
+  rename1 `lookup_block l fn.fn_blocks = SOME bb` >>
+  rename1 `get_instruction bb k = SOME i` >>
+  `MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
+    (fs[get_instruction_def, AllCaseEqs()] >>
+     metis_tac[venomExecProofsTheory.lookup_block_MEM, EL_MEM]) >>
+  `extend_window_targets (clone_instruction p (fn_labels fn) i) =
+   MAP (STRCAT p) (extend_window_targets i)` by
+    (irule (GEN_ALL (SPEC_ALL inl_restore_clone_targets_closed)) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  gvs[clone_instruction_def, MEM_MAP, stringTheory.STRCAT_11, AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Theorem inl_restore_clone_unwritten_path[local]:
+  EVERY (\bb. EVERY (\i. EVERY (\l. MEM l (fn_labels fn))
+    (extend_window_targets i)) bb.bb_instructions) fn.fn_blocks ==>
+  !pos next. RTC (inl_restore_unwritten_edge (clone_function p fn) (STRCAT p v))
+    pos next ==>
+  !l k. pos = (STRCAT p l,k) ==>
+    ?l' k'. next = (STRCAT p l',k') /\
+      RTC (inl_restore_unwritten_edge fn v) (l,k) (l',k')
+Proof
+  strip_tac >> ho_match_mp_tac RTC_INDUCT_RIGHT1 >> simp[] >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`l`,`k`] mp_tac) >> simp[] >> strip_tac >>
+  gvs[] >> drule_all inl_restore_clone_unwritten_step >>
+  strip_tac >> metis_tac[RTC_RULES_RIGHT1]
+QED
+
+Theorem inl_restore_clone_redefined:
+  EVERY (\bb. EVERY (\i. EVERY (\l. MEM l (fn_labels fn))
+    (extend_window_targets i)) bb.bb_instructions) fn.fn_blocks /\
+  inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v}) ==>
+  inl_restore_redefined_before_use (clone_function p fn)
+    (clone_basic_block p (fn_labels fn) closing) r
+    (pointer_derived_vars (clone_function p fn) {STRCAT p v})
+Proof
+  simp[inl_restore_redefined_before_use_def, inl_restore_clone_block_fields] >>
+  rpt strip_tac >>
+  rename1 `w IN pointer_derived_vars (clone_function p fn) _` >>
+  `w IN IMAGE (STRCAT p) (pointer_derived_vars fn {v})` by
+    metis_tac[inl_restore_clone_derived_subset, SUBSET_DEF] >>
+  gvs[IN_IMAGE] >>
+  `?l'. lbl = STRCAT p l' /\
+    RTC (inl_restore_unwritten_edge fn x) (closing.bb_label,SUC r) (l',k)` by
+    (drule inl_restore_clone_unwritten_path >>
+     disch_then (qspecl_then [`x`,`p`,`(STRCAT p closing.bb_label,SUC r)`,
+        `(lbl,k)`,`closing.bb_label`,`SUC r`] mp_tac) >> simp[]) >>
+  gvs[] >>
+  fs[clone_function_def, inl_restore_clone_lookup, inl_restore_clone_get_instruction,
+    AllCaseEqs()] >>
+  gvs[inl_restore_clone_get_instruction, AllCaseEqs(), clone_instruction_def,
+      inline_da_clone_operand_var, stringTheory.STRCAT_11] >>
+  metis_tac[]
+QED
+
+Theorem inl_restore_discipline_clone:
+  inl_restore_discipline fn /\ ALL_DISTINCT (fn_labels fn) /\
+  EVERY (\bb. EVERY (\i. EVERY (\l. MEM l (fn_labels fn))
+    (extend_window_targets i)) bb.bb_instructions) fn.fn_blocks ==>
+  inl_restore_discipline (clone_function p fn)
+Proof
+  simp[inl_restore_discipline_def, clone_function_def, LET_THM,
+       MEM_MAP, inl_restore_clone_block_fields, EL_MAP, clone_instruction_def] >>
+  rpt strip_tac >> gvs[] >>
+  fs[inl_restore_clone_block_fields] >>
+  `EL r (MAP (clone_instruction p (fn_labels fn)) y.bb_instructions) =
+   clone_instruction p (fn_labels fn) (EL r y.bb_instructions)` by
+    metis_tac[EL_MAP] >>
+  fs[clone_instruction_def] >>
+  qpat_x_assum `!closing r. _ ==> ?opening a mids v. _`
+    (drule_all_then strip_assume_tac) >>
+  `a < LENGTH opening.bb_instructions` by fs[extend_restore_ok_def] >>
+  qexistsl_tac [`clone_basic_block p (fn_labels fn) opening`,`a`,
+               `MAP (clone_basic_block p (fn_labels fn)) mids`,`STRCAT p v`] >>
+  simp[inl_restore_clone_block_fields, EL_MAP, clone_instruction_def] >>
+  conj_tac >- metis_tac[inl_restore_clone_window, fn_labels_def] >>
+  conj_tac >- metis_tac[inl_restore_clone_confined, clone_function_def, LET_THM] >>
+  metis_tac[inl_restore_clone_redefined, clone_function_def, LET_THM]
+QED
