@@ -493,7 +493,6 @@ QED
 Finalise finite_prefix_AugAssign
 
 Theorem array_update_after_expr_trace[local]:
-  (!v r t. write v st = (r,t) ==> t.storage_trace = st.storage_trace) /\
   (case (rhs,st) of
      (INL tv,s) =>
        (case read_result cx tv s of
@@ -501,6 +500,7 @@ Theorem array_update_after_expr_trace[local]:
             (do recheck_target_indices cx ancestors; write v od) t
         | (INR err,t) => (INR err,t))
    | (INR err,s) => (INR err,s)) = (res,st') ==>
+  (!v r t. write v st = (r,t) ==> t.storage_trace = st.storage_trace) ==>
   st'.storage_trace = st.storage_trace
 Proof
   Cases_on `rhs` >> simp[] >> strip_tac >>
@@ -516,10 +516,6 @@ Proof
   Cases_on `checked` >> gvs[ignore_bind_def, bind_def] >>
   metis_tac[]
 QED
-
-val array_update_trace = array_update_after_expr_trace
-  |> CONV_RULE (LAND_CONV (REWR_CONV CONJ_COMM))
-  |> REWRITE_RULE [GSYM AND_IMP_INTRO];
 
 fun finite_prefix_array_update statement trace_unchanged =
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
@@ -569,10 +565,10 @@ fun finite_prefix_array_update statement trace_unchanged =
       `st'.storage_trace = st2.storage_trace` by
         (Cases_on `target_argument_rechecks cx bt e`
          >- (asm "update" mp_tac >> asm_rewrite_tac[] >>
-             disch_then (mp_tac o MATCH_MP array_update_trace) >>
+             disch_then (mp_tac o MATCH_MP array_update_after_expr_trace) >>
              metis_tac[trace_unchanged]) >>
          asm "update" mp_tac >> simp[ignore_bind_def, bind_def, return_def] >>
-         disch_then (mp_tac o MATCH_MP (array_update_trace
+         disch_then (mp_tac o MATCH_MP (array_update_after_expr_trace
            |> Q.INST [`ancestors` |-> `[]`]
            |> SIMP_RULE (srw_ss())
              [ignore_bind_def, bind_def, recheck_target_indices_def, return_def])) >>

@@ -5,26 +5,12 @@ pinned Python oracle (`decoder_divergent` in
 `native/compilerNativeParity.sml`). The runner fails if one of them starts to
 match, so an entry is removed once its difference is gone.
 
-Decoding a bounded type from memory (external-call return data, `abi_decode`,
-tuple and struct members read back from memory) differs from the pinned Python
-in two ways:
-
-- It reads the source at positions relative to the buffer base and checks each
-  range, including the head word, before loading from it. The pinned compiler
-  checks the payload end only after the load, and does not guard a wrapping
-  `src + 32 + length` for bounded types.
-- It copies a bytestring by its runtime length and zeroes the last data word
-  first (vyper#5333). The pinned compiler copies the destination's maximum
-  size; the oracles come from the pin patched with vyper#5333
-  (`patches/5333-memory-bytestring-payload.patch`), which also copies by
-  runtime length. The swapped-decoder check below swaps the whole decoder,
-  bytestring copy included: it shows that the decoder is the only difference,
-  not which of these two parts makes it.
-
-Vyper published the first difference as advisory
-[GHSA-mjxq-g4r3-cvjf](https://github.com/vyperlang/vyper/security/advisories/GHSA-mjxq-g4r3-cvjf)
-(low severity): loading a dynamic offset before the bounds check lets a
-gas-capped callee make the caller burn all its gas.
+HOL decodes bounded values from memory (external-call results, `abi_decode`,
+tuple members and struct members) using offsets from the buffer base. It checks
+each range before loading it. This produces a different instruction sequence
+from the pointer-based decoder at `VYPER_PIN`. Both compilers copy bytestring
+payloads by runtime length. Vyper v0.5.0b3 already includes that change
+(vyper#5333) and its upstream ABI offset bounds fix (vyper#5445).
 
 The guards keep the decoder's proofs sound when the source buffer sits in the
 spill region or is relocated, which a pointer-valued, load-first check does not.

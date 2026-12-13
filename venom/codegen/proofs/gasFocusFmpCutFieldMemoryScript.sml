@@ -1675,32 +1675,6 @@ Proof
   qpat_assum `gas_cut n root4 t` (fn th => simp[NoAsms, th])
 QED
 
-(*
-Resume cut_frame_coverage[next]:
-  cheat
-QED
-*)
-
-(*
-Resume cut_frame_coverage[block]:
-  cheat
-QED
-*)
-
-(*
-Resume cut_frame_coverage[call]:
-  cheat
-QED
-*)
-
-(*
-Resume cut_frame_coverage[ret]:
-  cheat
-QED
-*)
-
-(* Finalise cut_frame_coverage *)
-
 Theorem focus_fmp_cut_target_memory_fields:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   o1_pre 3 C3 C4 /\ o1_ctx_shape C3 /\ o1_ctx_shape C4 /\

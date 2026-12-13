@@ -174,13 +174,6 @@ Proof
   simp[] >> metis_tac[fmp_sites_out]
 QED
 
-Theorem fmp_sites_params[local]:
-  prov_sites P G ==> param_sites P (MAP (op_prov G) ops)
-Proof
-  simp[param_sites_def, MEM_MAP] >> rpt strip_tac >>
-  metis_tac[prov_sites_op]
-QED
-
 Theorem reclaim_transfer_support[local]:
   MEM inst (fn_insts fn) /\
   ~MEM inst.inst_opcode [ALLOCA; BUMP] /\
@@ -1677,22 +1670,6 @@ Theorem source_retained_dalloca[local]:
 Proof
   strip_tac >> drule_all fmp_source_dalloca >> strip_tac >>
   qexists_tac `out` >> simp[out_prov_def] >> decide_tac
-QED
-
-Theorem source_retained_bound_hits[local]:
-  (i.inst_opcode = DALLOCA ==>
-    ?out. i.inst_outputs = [out] /\ lookup_var out t = SOME s.vs_fmp /\
-          !b z. out_prov PG G i t = SOME (b,z) ==> b = w2n s.vs_fmp /\ b+z = w2n t.vs_fmp) /\
-  (!v b z. MEM v live' /\ FLOOKUP (step_prov PG G i t) v = SOME (b,z) ==>
-     (i.inst_opcode = DALLOCA /\ i.inst_outputs = [v] /\ out_prov PG G i t = SOME (b,z)) \/
-     MEM (SOME (b,z)) PG \/
-     ?u. MEM u live /\ FLOOKUP G u = SOME (b,z) /\
-         !id. MEM id (fmp_bases env u) ==> MEM id (fmp_bases env v)) ==>
-  !v b z. MEM v live' /\ FLOOKUP (step_prov PG G i t) v = SOME (b,z) /\ 0 < z ==>
-    b = w2n s.vs_fmp /\ b+z = w2n t.vs_fmp \/ MEM (SOME (b,z)) PG \/
-    ?u. MEM u live /\ FLOOKUP G u = SOME (b,z)
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >> first_x_assum drule_all >> metis_tac[]
 QED
 
 Theorem source_retained_sites[local]:
