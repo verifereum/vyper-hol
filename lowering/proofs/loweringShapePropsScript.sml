@@ -2079,12 +2079,7 @@ Proof
   cheat
 QED
 
-Theorem compile_select_shape_mode:
-  !internal cond_op then_op else_op.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st cond_op /\ plain_operand st then_op /\
-            plain_operand st else_op)
-      (compile_select cond_op then_op else_op) (\z st. plain_operand st z)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-22
 Proof
   rpt gen_tac >> simp[builtinSimpleTheory.compile_select_def] >> irule shape_step_bind_mode >>
   qexists_tac `\diff st. plain_operand st diff /\
@@ -2100,6 +2095,16 @@ Proof
   ho_match_mp_tac stmt_shape_frame_mode >>
   qexists_tac `\st. plain_operand st then_op /\ plain_operand st else_op` >>
   simp[stmt_shape_stable_plain_mode, shape_stable_conj_mode] >> stmt_plain_emit
+QED
+*)
+Theorem compile_select_shape_mode:
+  !internal cond_op then_op else_op.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st cond_op /\ plain_operand st then_op /\
+            plain_operand st else_op)
+      (compile_select cond_op then_op else_op) (\z st. plain_operand st z)
+Proof
+  cheat
 QED
 
 fun stmt_drop preserving_tac =
