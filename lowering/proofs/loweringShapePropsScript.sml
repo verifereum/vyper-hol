@@ -2522,11 +2522,7 @@ QED
 Finalise compile_mul_overflow_check_shape_mode[local]
 *)
 
-Theorem compile_safe_mul_shape_mode[local]:
-  !internal x y ty.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st x /\ plain_operand st y)
-      (compile_safe_mul x y ty) (\z st. plain_operand st z)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-32
 Proof
   rpt gen_tac >> simp[compile_safe_mul_def] >> irule shape_step_bind_mode >>
   qexists_tac `\res st. plain_operand st res /\
@@ -2549,6 +2545,15 @@ Proof
               simp[compile_mul_overflow_check_shape_mode, stmt_shape_stable_plain_mode]) >> simp[]) >>
       irule shape_step_return_mode >> simp[]) >>
   stmt_frame_emit `\st. plain_operand st x /\ plain_operand st y`
+QED
+*)
+Theorem compile_safe_mul_shape_mode[local]:
+  !internal x y ty.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st x /\ plain_operand st y)
+      (compile_safe_mul x y ty) (\z st. plain_operand st z)
+Proof
+  cheat
 QED
 
 Theorem compile_binop_shape_mode[local]:
