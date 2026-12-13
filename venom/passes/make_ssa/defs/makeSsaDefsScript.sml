@@ -984,6 +984,15 @@ Proof
   metis_tac[simplify_current_phis_vars_subset]
 QED
 
+Definition make_ssa_order_block_def:
+  make_ssa_order_block bb =
+    let (pseudos, rest) =
+      PARTITION (\i. is_pseudo i.inst_opcode) bb.bb_instructions in
+    let (terminators, ordinary) =
+      PARTITION (\i. is_terminator i.inst_opcode) rest in
+    bb with bb_instructions := pseudos ++ ordinary ++ terminators
+End
+
 (* This boundary intentionally binds every analysis from this very fn. *)
 Definition make_ssa_current_fn_def:
   make_ssa_current_fn s fn =
@@ -1008,7 +1017,7 @@ Definition make_ssa_current_fn_def:
         let rs0 = init_current_rename_state defs in
         let (_,s2,bbs2) = rename_current_blocks s1 rs0 bbs1 succ_map dtree in
         let bbs3 = simplify_current_phis_if had_phis bbs2 in
-          (fn with fn_blocks := bbs3,s2)
+          (fn with fn_blocks := MAP make_ssa_order_block bbs3,s2)
 End
 
 Definition make_ssa_functions_supply_def:
