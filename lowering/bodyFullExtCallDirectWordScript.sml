@@ -39,7 +39,7 @@ Proof
   metis_tac[op_taint_def]
 QED
 
-Theorem abi_encode_saved_word_row_pure:
+Theorem abi_encode_saved_word_row_pure_lo_frame:
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix a u Gu tu /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
@@ -64,6 +64,8 @@ Theorem abi_encode_saved_word_row_pure:
   eval_operand src u = SOME (typed_val_to_w256 tv v) /\ op_taint tu src = {} /\
   (!x. src = Var x ==> not_fresh_at a x) /\ fn_has_code a c func ==>
   ?z Gz tz.
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz /\
@@ -90,7 +92,7 @@ Proof
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (simp[]) >> decide_tac) >>
   disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
-  irule abi_encode_saved_state_phase_pure >>
+  irule abi_encode_saved_state_phase_pure_lo_frame >>
   qpat_assum `window_phase ctx func a c _ _ u z` (irule_at Any) >>
   qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qexistsl_tac [`explicit`,`PG`] >>
@@ -106,22 +108,12 @@ Proof
   qpat_assum `h = LENGTH _` (fn th => PURE_REWRITE_TAC [GSYM th]) >> decide_tac
 QED
 
+Theorem abi_encode_saved_word_row_pure =
+  pureFrameLib.drop_frame abi_encode_saved_word_row_pure_lo_frame
+
 Theorem abi_encode_saved_word_row =
   pureFrameLib.drop_frame abi_encode_saved_word_row_pure
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `32 <= capacity` (fn cap =>
-    drule_then (fn len =>
-      mp_tac (SIMP_RULE bool_ss [MATCH_MP abi_encode_saved_state_extcall len,cap]
-        (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`]
-          abi_encode_saved_word_row)))
-      extcall_direct_state_selector_length) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
-QED
-*)
 Theorem extcall_direct_word_row:
   extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst selector a u Gu tu /\
@@ -152,5 +144,38 @@ Theorem extcall_direct_word_row:
     abi_encode_values_prefix_at ats avs hl (pbase+32) cursor loc slot (SUC i) c z Gz tz /\
     !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all extcall_direct_state_resources >> strip_tac >>
+  qpat_assum `extcall_direct_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [extcall_direct_state_def]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
+    (qpat_assum `?H. valid_horizon cx st0 H ee.storage_trace`
+       (qx_choose_then `hz` assume_tac) >>
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H _ _ _ _ _ u /\ _`
+       (drule_then (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o CONJUNCT1))) >>
+  `abi_member_head_size at = 32` by
+    metis_tac[abi_encode_translated_head, entryDecodeStaticPropsTheory.word_type_dec_sizes] >>
+  `pbase + capacity <= u.vs_alloca_next` by
+    metis_tac[alloca_site_registered_below] >>
+  `ci_mono a c` by metis_tac[ci_mono_compile_abi_encode_value_rows, SND] >>
+  mp_tac (Q.INST [`env` |-> `get_tenv cx`, `st` |-> `a`, `en` |-> `c`,
+    `d` |-> `pbase+32`, `b` |-> `pbase`, `cap` |-> `capacity-32`, `owner` |-> `shared`,
+    `s` |-> `u`, `G` |-> `Gu`, `tn` |-> `tu`] abi_encode_values_word_prefix) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (simp[]) >> decide_tac) >>
+  disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
+  qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
+  irule extcall_direct_state_phase >>
+  qpat_assum `window_phase ctx func a c _ _ u z` (irule_at Any) >>
+  qpat_assum `extcall_direct_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qexistsl_tac [`explicit`,`PG`] >>
+  asm_simp_tac (srw_ss()) [] >>
+  qpat_assum `?H. valid_horizon cx st0 H ee.storage_trace`
+    (qx_choose_then `hz` assume_tac) >>
+  qexists_tac `hz` >> asm_rewrite_tac[] >>
+  conj_tac
+  >- (gen_tac >> strip_tac >>
+      qpat_assum `tz.t_mem SUBSET tu.t_mem` (mp_tac o REWRITE_RULE [SUBSET_DEF]) >>
+      disch_then (qspec_then `i'` irule) >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexistsl_tac [`inst`,`root`] >> asm_rewrite_tac[]) >>
+  qpat_assum `h = LENGTH _` (fn th => PURE_REWRITE_TAC [GSYM th]) >> decide_tac
 QED

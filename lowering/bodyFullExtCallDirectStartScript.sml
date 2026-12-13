@@ -8,10 +8,11 @@ Ancestors
   fragGasOriginPtr emitHelperProps venomState venomInst ptrDiscipline
   words finite_map pred_set list arithmetic pair
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
+Libs pureFrameLib
 
 (* Nonempty external-call requests use the space after the selector in
    the same allocation. This is the initial frame for every encoder row. *)
-Theorem extcall_direct_request_start:
+Theorem extcall_direct_request_start_lo_frame:
   compile_alloc_buffer capacity se = (ba,sb) /\
   emit_void MSTORE [ba.buf_operand;Lit (calldata_method_id selector)] sb = ((),sm) /\
   emit_op ADD [ba.buf_operand;Lit 32w] sm = (payload,st) /\
@@ -28,6 +29,8 @@ Theorem extcall_direct_request_start:
   ~s.vs_halted /\ s.vs_current_bb = se.cs_current_bb /\
   s.vs_inst_idx = LENGTH se.cs_current_insts ==>
   ?r p w t G' tn' inst.
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+      (i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     ba.buf_operand = Var r /\ payload = Var p /\ not_fresh_at st r /\ not_fresh_at st p /\
     lookup_var r t = SOME w /\ ptr_covers G' tn' r t capacity /\
     eval_operand payload t = SOME (n2w (w2n w+32)) /\ ptr_covers G' tn' p t (capacity-32) /\
@@ -129,6 +132,18 @@ Proof
     (qpat_assum `tn'.t_mem = tu.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
      first_assum ACCEPT_TAC) >>
   qexistsl_tac [`r`,`p`,`w`,`t`,`G'`,`tn'`,`inst`] >>
+  conj_tac
+  >- (gen_tac >> disch_tac >>
+      qpat_assum `!a k. _ \/ _ \/ _ ==> mem_bytes_at a k u.vs_memory = _ /\ _`
+        (qspecl_then [`i`,`1`] mp_tac) >>
+      impl_tac >- (disj1_tac >> decide_tac) >>
+      strip_tac >>
+      qpat_assum `t.vs_memory = u.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
+      qpat_assum `tn'.t_mem = tu.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
+      simp[]) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   TRY decide_tac >> POP_ASSUM_LIST (K ALL_TAC) >> NO_TAC
 QED
+
+Theorem extcall_direct_request_start =
+  pureFrameLib.drop_frame extcall_direct_request_start_lo_frame
