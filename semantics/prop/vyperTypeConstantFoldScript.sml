@@ -996,8 +996,7 @@ QED
 Theorem no_ifexp_fields_every[local,simp]:
   no_ifexp_fields fields = EVERY no_ifexp_expr (MAP SND fields)
 Proof
-  Induct_on `fields` >> simp[no_ifexp_expr_def] >>
-  gen_tac >> PairCases_on `h` >> simp[no_ifexp_expr_def]
+  Induct_on `fields` >> simp[no_ifexp_expr_def, FORALL_PROD]
 QED
 
 Theorem constant_eval_non_ifexp_fold_agreement[local]:
@@ -1018,8 +1017,7 @@ Proof
   >~ [`TopLevelName`] >-
     (strip_tac >> rpt gen_tac >> strip_tac >>
      fs[declared_constant_def] >>
-     `contract_namespaces_ok F mods` by
-       metis_tac[check_contract_runtime_namespaces] >>
+     drule check_contract_runtime_namespaces >> strip_tac >>
      `ALOOKUP mods src = SOME tls` by
        (irule ALOOKUP_ALL_DISTINCT_MEM >> gvs[contract_namespaces_ok_def]) >>
      `find_var_decl_by_name id tls = NONE` by
@@ -1103,10 +1101,8 @@ Proof
          qpat_x_assum `select_result _ _ (Value _) _ _ = _` mp_tac >>
          simp[select_result_def, bind_def, lift_option_type_def,
               lift_sum_def, return_def, raise_def] >> strip_tac >> gvs[] >>
-         qpat_x_assum `read_result cx (Value _) _ = _` mp_tac >>
-         simp[read_result_def, return_def] >> strip_tac >> gvs[] >>
-         qpat_x_assum `read_result cx (Value _) _ = _` mp_tac >>
-         simp[read_result_def, return_def] >> strip_tac >> gvs[] >>
+         ntac 2 (qpat_x_assum `read_result cx (Value _) _ = _` mp_tac >>
+                 simp[read_result_def, return_def] >> strip_tac >> gvs[]) >>
          gvs[constant_value_def, evaluate_subscripts_def, get_tenv_def, AllCaseEqs()]) >>
      gvs[return_def] >>
      first_x_assum drule_all >> strip_tac >> gvs[] >>
@@ -1133,8 +1129,8 @@ Proof
             assert_def, return_def] >> strip_tac >>
        gvs[sum_CASE_rator, AllCaseEqs()] >>
        `?e. es = [e]` by
-         (Cases_on `es` >> gvs[builtin_args_length_ok_def] >>
-          Cases_on `t` >> gvs[]) >> gvs[well_typed_expr_def] >>
+         gvs[builtin_args_length_ok_def, LENGTH_EQ_NUM_compute] >>
+       gvs[well_typed_expr_def] >>
        first_x_assum drule_all >> strip_tac >> gvs[] >>
        drule_all constant_result_length_inv >> strip_tac >> gvs[] >>
        gvs[constant_result_shape_def, read_result_def, return_def, constant_value_def]) >>
@@ -1156,9 +1152,8 @@ Proof
      drule_all constant_eval_exprs_fold_lift >> strip_tac >>
      gvs[return_def, raise_def, constant_result_shape_def, read_result_def,
          precompile_call_success_initial_state] >>
-     Cases_on `is_self_codesize bt es`
-     >- (gvs[] >> metis_tac[constant_builtin_not_self_codesize])
-     >- (gvs[return_def, raise_def] >>
+     `~is_self_codesize bt es` by simp[constant_builtin_not_self_codesize] >>
+     (gvs[return_def, raise_def] >>
      Cases_on `evaluate_builtin cx (initial_state am sc).accounts
                           ty bt (MAP expr_type es) vs` >>
      gvs[return_def, raise_def, AllCaseEqs()] >>

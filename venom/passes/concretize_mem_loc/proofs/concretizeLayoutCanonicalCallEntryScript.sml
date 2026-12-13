@@ -87,8 +87,7 @@ Proof
   strip_tac >>
   `joint_config_reachable vs0 C q` by
     (drule frameSelectedDecorationTheory.selected_segment_indices >> simp[] >> strip_tac >>
-     drule frameJointTraceTheory.joint_trace_prefix_reachable >>
-     pure_rewrite_tac[listTheory.EVERY_EL] >>
+     drule frameJointTraceTheory.joint_trace_reachable_at >>
      disch_then (qspec_then `n` mp_tac) >> simp[]) >>
   Cases_on `q` >> gvs[decoration_at_def, frameJointTransitionTheory.joint_config_reachable_def] >>
   drule frameOriginHistoryTheory.joint_origin_history_erasure >>

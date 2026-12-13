@@ -37,11 +37,8 @@ Proof
     (strip_tac >> metis_tac[step_inst_allocas_from, step_inst_non_invoke]) >>
   `h.inst_opcode <> ALLOCA ==> allocas_from lo u /\ u.vs_alloca_next = s.vs_alloca_next` by
     (strip_tac >>
-     `u.vs_allocas = s.vs_allocas` by
-       (mp_tac (Q.SPECL [`h`,`s`,`u`] venomMemPropsTheory.step_inst_base_preserves_allocas) >>
-        simp[]) >>
-     `u.vs_alloca_next = s.vs_alloca_next` by
-       (mp_tac (Q.SPECL [`h`,`s`,`u`] venomMemPropsTheory.step_inst_base_preserves_alloca_next) >>
+     `u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next` by
+       (mp_tac (Q.SPECL [`h`,`s`,`u`] venomMemProofsTheory.step_inst_base_preserves_alloca_fields) >>
         simp[]) >>
      qpat_x_assum `allocas_from lo s` mp_tac >> simp[allocas_from_def]) >>
   first_x_assum (qspecl_then [`u`,`t`] mp_tac) >> metis_tac[]
