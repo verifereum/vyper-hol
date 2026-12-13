@@ -186,28 +186,6 @@ Proof
   fs[fn_entry_state_def]
 QED
 
-Theorem o2_forward_assigns_no_invoke[local]:
-  !xs sr repls insts tr. build_forwarding_assigns_supply sr xs = (repls,insts,tr) ==>
-    EVERY (\i. i.inst_opcode <> INVOKE) insts
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule supply_forwarding_opcodes >> simp[EVERY_MEM] >>
-  disch_tac >> rpt strip_tac >> first_x_assum drule >> simp[]
-QED
-
-Theorem o2_forward_block_no_invoke[local]:
-  build_split_block_supply sr pred target = (bb,repls,tr) ==>
-    EVERY (\i. i.inst_opcode <> INVOKE) bb.bb_instructions
-Proof
-  Cases_on `fresh_ir_label sr` >>
-  rename1 `fresh_ir_label sr = (_,s1)` >>
-  Cases_on `build_forwarding_assigns_supply s1
-              (nub (phi_vars_needing_forward pred.bb_label pred target.bb_instructions))` >>
-  PairCases_on `r` >> rename1 `build_forwarding_assigns_supply _ _ = (_,_,s2)` >>
-  Cases_on `fresh_inst_id s2` >> simp[build_split_block_supply_def] >>
-  strip_tac >> gvs[] >> metis_tac[o2_forward_assigns_no_invoke]
-QED
-
 Theorem o2_lookup_cut[local]:
   lookup_block l f.fn_blocks = NONE <=> ~MEM l (fn_labels f)
 Proof
@@ -230,11 +208,8 @@ Proof
   Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
   >- (`s.vs_current_bb = e.ocs_forward.bb_label` by
         (drule o2_lookup_some_cut >> fs[o2_lookup_cut]) >>
-      fs[o2_cfg_split_shape_def] >>
-      `~MEM e.ocs_forward.bb_label (fn_labels f)` by fs[o2_lookup_cut] >>
-      `lookup_block e.ocs_forward.bb_label g.fn_blocks = SOME e.ocs_forward` by
-        (irule insert_split_supply_split_lookup >> fs[fn_labels_def] >> metis_tac[]) >>
-      gvs[] >> metis_tac[o2_forward_block_no_invoke]) >>
+      drule_then assume_tac o2_split_forward_lookup >>
+      drule_then assume_tac o2_split_forward_no_invoke >> gvs[]) >>
   drule_all o2_split_image_lookup >> strip_tac >> gvs[] >>
   `!xs. EVERY (\i. i.inst_opcode <> INVOKE) xs <=> ~MEM INVOKE (MAP (\i. i.inst_opcode) xs)` by
     (simp[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
@@ -346,12 +321,8 @@ Theorem o2_map_listed_target[local]:
   i.inst_opcode = DJMP /\ MEM (Label l) i.inst_operands ==>
   l IN o2_cfg_djmp_targets f
 Proof
-  strip_tac >> `bb_well_formed bb` by fs[wf_function_def, EVERY_MEM] >>
-  `is_terminator i.inst_opcode` by simp[is_terminator_def] >>
-  drule_all simplifyCfgStructTheory.bb_well_formed_terminator_last >> strip_tac >>
-  `bb_ends_in_djmp bb` by fs[bb_ends_in_djmp_def, bb_well_formed_def] >>
-  drule_all bb_terminator_label_successor >> strip_tac >>
-  simp[o2_cfg_djmp_targets_def, MEM_MAP, MEM_FILTER, block_preds_def] >> metis_tac[]
+  strip_tac >> drule_all o2_djmp_list_predecessor >>
+  simp[o2_cfg_djmp_targets_def] >> metis_tac[]
 QED
 
 Theorem o2_map_jump_operands[local]:
@@ -398,33 +369,6 @@ Proof
        supply_state_agree_inst_idx] >> metis_tac[]
 QED
 
-Theorem o2_map_plain_values[local]:
-  i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\
-  ~MEM i.inst_opcode [JMP; JNZ; DJMP] ==>
-  inst_value_operands i = i.inst_operands
-Proof
-  Cases_on `i.inst_opcode` >> simp[inst_value_operands_def]
-QED
-
-Theorem o2_map_plain_step[local]:
-  o2_map_cut f m n s t /\ i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\
-  ~MEM i.inst_opcode [JMP; JNZ; DJMP] /\
-  (!v. MEM (Var v) i.inst_operands ==> MEM v (irSupply$fn_ir_vars f)) /\
-  (!op. MEM op (inst_value_operands i) ==> eval_operand op s = eval_operand op t) /\
-  (terminates (o2_oracle_step K i s) \/ terminates (o2_oracle_step K i t)) ==>
-  o2_cut_result_rel
-    (\u v. o2_body_step_agree f s t u v /\ ~is_terminator i.inst_opcode)
-    (o2_oracle_step K i s) (o2_oracle_step K i t)
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inst_value_operands i = i.inst_operands` by metis_tac[o2_map_plain_values] >>
-  qpat_x_assum `terminates _ \/ _` mp_tac >>
-  gvs[o2_map_cut_def, o2_oracle_step_def, MEM] >> disch_tac >>
-  drule_all o2_relabel_base_step >> strip_tac >>
-  pop_assum (irule o MATCH_MP o2_cut_result_rel_mono) >>
-  simp[o2_body_step_agree_def, o2_same_body_control_def] >> metis_tac[]
-QED
-
 Theorem o2_map_aligned_step[local]:
   wf_function f /\ fn_inst_wf f /\ MEM bb f.fn_blocks /\
   o2_cfg_reads P sr f /\ o2_cfg_maps P (o2_cfg_djmp_targets f) I m n /\
@@ -461,7 +405,7 @@ Proof
       pop_assum (irule o MATCH_MP o2_cut_result_rel_mono) >> simp[o2_map_body_advance]) >>
   `o2_cut_result_rel (\u v. o2_body_step_agree f s t u v /\ ~is_terminator i.inst_opcode)
        (o2_oracle_step K i s) (o2_oracle_step K i t)` by
-    (irule o2_map_plain_step >> simp[] >> metis_tac[supply_operand_in_fn]) >>
+    (irule o2_plain_oracle_step >> fs[o2_map_cut_def] >> metis_tac[supply_operand_in_fn]) >>
   pop_assum (irule o MATCH_MP o2_cut_result_rel_mono) >> simp[o2_map_body_advance]
 QED
 

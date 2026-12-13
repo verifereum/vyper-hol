@@ -20,7 +20,7 @@ Proof
   drule_all supply_state_agree_lookup >> simp[lookup_var_def]
 QED
 
-Theorem o2_plain_value_operands[local]:
+Theorem o2_plain_value_operands:
   i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\
   i.inst_opcode <> JMP /\ i.inst_opcode <> JNZ /\ i.inst_opcode <> DJMP ==>
   inst_value_operands i = i.inst_operands
@@ -431,7 +431,7 @@ QED
 Overload o2_djmp_preds[local] = ``\fn l.
   set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l)))``
 
-Theorem o2_djmp_list_predecessor[local]:
+Theorem o2_djmp_list_predecessor:
   wf_function f /\ MEM bb f.fn_blocks /\ MEM i bb.bb_instructions /\
   i.inst_opcode = DJMP /\ MEM (Label l) i.inst_operands ==>
   bb_ends_in_djmp bb /\ bb.bb_label IN o2_djmp_preds f l

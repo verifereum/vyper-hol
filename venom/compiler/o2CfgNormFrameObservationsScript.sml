@@ -96,7 +96,7 @@ Proof
   `~MEM i.inst_opcode [PHI; JMP; JNZ; DJMP; ASSIGN; INVOKE]` by
     metis_tac[o2_frame_no_ranges] >>
   `inst_value_operands i = i.inst_operands` by
-    (Cases_on `i.inst_opcode` >> fs[inst_value_operands_def]) >>
+    (fs[MEM] >> metis_tac[o2_plain_value_operands]) >>
   `s.vs_call_entry_fmp = t.vs_call_entry_fmp /\
    s.vs_alloca_next = t.vs_alloca_next /\ s.vs_allocas = t.vs_allocas /\
    s.vs_initial_fmp = t.vs_initial_fmp /\ s.vs_gas_readings = t.vs_gas_readings /\
@@ -108,46 +108,15 @@ Proof
   metis_tac[MEM]
 QED
 
-Theorem o2_image_assign_rel[local]:
-  LIST_REL (\a b.
-    a.inst_opcode = b.inst_opcode /\ a.inst_outputs = b.inst_outputs /\
-    (b.inst_opcode = ASSIGN ==> a = b))
-    (o2_split_image e bb).bb_instructions bb.bb_instructions
-Proof
-  simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-  simp[o2_split_image_def, supply_block_image_index, supply_block_image_body_index,
-       is_terminator_def]
-QED
-
 Theorem o2_image_revert_forward_pair[local]:
   o2_cfg_split_edge P (sr,f) m e (tr,g) n /\ MEM bb f.fn_blocks /\
   revert_forward_pair bb i j ==> revert_forward_pair (o2_split_image e bb) i j
 Proof
-  strip_tac >>
-  qpat_x_assum `revert_forward_pair _ _ _` mp_tac >>
-  simp[revert_forward_pair_def] >> strip_tac >>
-  `get_instruction (o2_split_image e bb) i = SOME inst1 /\
-   get_instruction (o2_split_image e bb) j = SOME inst2` by
-    (conj_tac >> irule o2_edge_image_get_unchanged >> simp[] >> metis_tac[]) >>
-  conj_tac
-  >- (rpt strip_tac >> fs[get_instruction_def, AllCaseEqs()] >>
-      `k < LENGTH bb.bb_instructions` by
-        fs[o2_split_image_def, supply_block_image_length] >>
-      drule_then (qspec_then `e` strip_assume_tac) o2_image_index >> metis_tac[]) >>
-  qexistsl [`inst1`,`inst2`,`p`,`src`,`rds`,`p'`,`rds'`] >>
-  `!k m op.
-     resolve_block_assigns
-       (REVERSE (TAKE k (DROP m (o2_split_image e bb).bb_instructions))) op =
-     resolve_block_assigns (REVERSE (TAKE k (DROP m bb.bb_instructions))) op` by
-    (rpt gen_tac >> irule supply_resolve_block_assigns_cong >>
-     irule LIST_REL_REVERSE >> irule LIST_REL_TAKE >> irule LIST_REL_DROP >>
-     irule o2_image_assign_rel) >>
-  `!k op1 op2.
-     same_after_assigns (REVERSE (TAKE k (o2_split_image e bb).bb_instructions)) op1 op2 =
-     same_after_assigns (REVERSE (TAKE k bb.bb_instructions)) op1 op2` by
-    (rpt gen_tac >> irule supply_same_after_assigns_cong >>
-     irule LIST_REL_REVERSE >> irule LIST_REL_TAKE >> irule o2_image_assign_rel) >>
-  simp[]
+  strip_tac >> simp[o2_split_image_def] >>
+  irule supply_block_image_revert_forward_endpoints >> simp[] >>
+  rpt strip_tac >>
+  once_rewrite_tac[GSYM o2_split_image_def] >>
+  irule o2_edge_image_get_unchanged >> simp[] >> metis_tac[]
 QED
 
 Theorem o2_split_frame_revert_forward:

@@ -1,7 +1,7 @@
 Theory o2CfgNormShape
 Ancestors
   o2DataLayout o2DataLayoutProofs o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
-  cfgNormSupplyProofs cfgNormSupplyScan cfgNormDjump cfgTransform irSupply
+  cfgNormSupplyProofs cfgNormSupplyCritical cfgNormSupplyScan cfgNormDjump cfgTransform irSupply
   venomCompilerTypes venomCompilerWf venomInst venomWf venomExecProofs
   unitShapeDefs o1PartialSchedule venomFnInstsProofs venomState list rich_list string pred_set
   venomFnScheduleRunnerProps simplifyCfgStruct sorting finite_map
@@ -655,22 +655,6 @@ Proof
   DISCH_THEN ACCEPT_TAC
 QED
 
-Theorem cfg_norm_iter_supply_steps[local]:
-  !n s fn out rels t. wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-    cfg_norm_iter_supply n s fn = SOME (out,rels,t) ==> RTC cfg_norm_split_step (s,fn) (t,out)
-Proof
-  Induct >- simp[cfg_norm_iter_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >- gvs[cfg_norm_iter_supply_def] >>
-  PairCases_on `x` >>
-  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,rs,s1)` >>
-  drule_all cfg_norm_round_supply_cases >> strip_tac >>
-  drule_all cfg_norm_round_supply_djmp_trace >> strip_tac >>
-  reverse (Cases_on `changed`) >- gvs[cfg_norm_iter_supply_def] >>
-  gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >>
-  metis_tac[relationTheory.RTC_TRANSITIVE, relationTheory.transitive_def]
-QED
-
 Theorem cfg_norm_stage_step_preserves_label_reads:
   cfg_norm_stage_step unit relss ctx /\ unit_data_refs_ok unit /\
   EVERY wf_ssa unit.cu_context.ctx_functions /\
@@ -703,7 +687,7 @@ Proof
     (simp[supply_norm_inv_def, EL_MEM] >> fs[EVERY_EL] >>
      rpt strip_tac >> fs[Abbr `P`] >> gvs[] >> metis_tac[EL_MEM]) >>
   fs[cfg_norm_function_supply_def] >>
-  `wf_function (EL n unit.cu_context.ctx_functions)` by fs[EVERY_EL] >>
+  `supply_norm_inv s (EL n unit.cu_context.ctx_functions)` by fs[] >>
   drule_all cfg_norm_iter_supply_steps >> strip_tac >>
   `label_reads_supply P s' (EL n ctx.ctx_functions)` by
     (irule cfg_norm_split_steps_label_reads >>
@@ -1145,18 +1129,6 @@ Proof
   first_x_assum drule >> simp[] >> decide_tac
 QED
 
-Theorem o2_cfg_flookup_on[local]:
-  FINITE (keys : string set) ==>
-  ?p. !l. FLOOKUP p l = if l IN keys then FLOOKUP (m : (string,bytes32) fmap) (back l) else NONE
-Proof
-  strip_tac >>
-  qabbrev_tac `D = {l | back l IN FDOM m} INTER keys` >>
-  `FINITE D` by simp[Abbr `D`, FINITE_INTER] >>
-  qexists_tac `FUN_FMAP (\l. m ' (back l)) D` >>
-  simp[FLOOKUP_FUN_FMAP, Abbr `D`, FLOOKUP_DEF] >>
-  gen_tac >> Cases_on `l IN keys` >> simp[]
-QED
-
 Theorem o2_cfg_intermediate_lookup[local]:
   FINITE (P : string set) /\ FINITE B /\ DISJOINT P A /\ DISJOINT P B /\
   INJ move A B /\ B = IMAGE move A ==>
@@ -1166,8 +1138,9 @@ Theorem o2_cfg_intermediate_lookup[local]:
 Proof
   strip_tac >>
   `FINITE (P UNION B)` by simp[] >>
-  drule o2_cfg_flookup_on >>
-  disch_then (qspecl_then [`m`,`\l. if l IN P then l else LINV move A l`] strip_assume_tac) >>
+  drule_then (qspecl_then [`m : (string,bytes32) fmap`,
+    `\l. if l IN P then l else LINV move A l`] (qx_choose_then `p` assume_tac))
+    flookup_pullback_exists >>
   qexists_tac `p` >> simp[] >>
   drule LINV_DEF >>
   fs[INJ_DEF, DISJOINT_DEF, EXTENSION] >> metis_tac[]

@@ -398,7 +398,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem o2_plain_oracle_step[local]:
+Theorem o2_plain_oracle_step:
   i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\
   ~MEM i.inst_opcode [JMP; JNZ; DJMP] /\
   supply_state_agree f s (t with vs_labels := s.vs_labels) /\
@@ -411,7 +411,7 @@ Theorem o2_plain_oracle_step[local]:
 Proof
   strip_tac >>
   `inst_value_operands i = i.inst_operands` by
-    (Cases_on `i.inst_opcode` >> fs[inst_value_operands_def]) >>
+    (fs[MEM] >> metis_tac[o2_plain_value_operands]) >>
   gvs[MEM] >> simp[o2_oracle_step_def] >>
   mp_tac (Q.INST [`fn` |-> `f`, `i` |-> `i`, `s` |-> `s`, `t` |-> `t`]
     o2_relabel_base_step) >> simp[] >>
@@ -838,12 +838,7 @@ Theorem o2_split_target_labels[local]:
   fn_labels g = fn_labels f ++ [e.ocs_forward.bb_label]
 Proof
   simp[o2_cfg_split_shape_def] >> strip_tac >>
-  qpat_x_assum `insert_split_supply _ _ _ _ = _` mp_tac >>
-  simp[cfgNormDefsTheory.insert_split_supply_def] >> disch_then (SUBST1_TAC o SYM) >>
-  simp[fn_labels_def] >>
-  Cases_on `e.ocs_pred.bb_label = e.ocs_target.bb_label` >>
-  simp[cfgNormDefsTheory.update_phis_for_split_def,
-       cfgNormSimTheory.subst_label_terminator_bb_label]
+  drule_then strip_assume_tac insert_split_supply_labels >> gvs[]
 QED
 
 Theorem o2_split_offcut_label[local]:

@@ -34,7 +34,7 @@ Proof
 QED
 
 Theorem o2_chunk_offcut_iter[local]:
-  !K other f cuts s. o2_chunk_no_invoke f cuts /\ ~MEM s.vs_current_bb cuts ==>
+  !oracle other f cuts s. o2_chunk_no_invoke f cuts /\ ~MEM s.vs_current_bb cuts ==>
   o2_oracle_iter oracle f s = o2_oracle_iter other f s
 Proof
   simp[o2_chunk_no_invoke_def] >> rpt gen_tac >> strip_tac >>

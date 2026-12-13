@@ -187,7 +187,7 @@ Proof
   metis_tac[PERM_MEM_EQ]
 QED
 
-Theorem flookup_pullback_exists[local]:
+Theorem flookup_pullback_exists:
   FINITE keys ==>
   ?m. !l. FLOOKUP m l = if l IN keys then FLOOKUP offsets (move l) else NONE
 Proof
