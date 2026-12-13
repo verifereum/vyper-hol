@@ -29,7 +29,10 @@ Proof
   simp[ghost_inv_at_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem target_name_sim_full:
+  target_pre_mods mods cenv cx env (NameTarget id) es ==>
+  target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    cenv cx env (NameTarget id) es
 Proof
   rw[target_sim_full_def, target_pre_mods_def] >>
   qpat_x_assum `type_place_target _ _ = _` mp_tac >>
@@ -56,28 +59,21 @@ Proof
     (drule msg_gas_state_frame >>
      disch_then (qspecl_then [`s0.vs_gas_readings`, `s0.vs_inst_idx`, `[]`] mp_tac) >>
      simp[NoAsms]) >>
-  simp[gas_origin_ptr_path_rules, ghost_kept_at_def, ghost_inv_at_gas_obs] >>
-  rpt conj_tac >>
-  TRY (qmatch_goalsub_rename_tac `target_ptr_ok _ _ _ _ _ _` >>
-       qpat_x_assum `ghost_inv_at _ _ _ _ _ _ _ _ _` mp_tac >>
-       simp[ghost_inv_at_def, ptr_covers_def, target_ptr_ok_def, op_prov_def] >>
-       strip_tac >>
-       qpat_x_assum `!name entry p sz. lookup_scopes _ _ = _ /\ _ ==> _`
-         (qspecl_then [`id`, `entry`, `p`, `sz`] mp_tac) >>
-       simp[] >> NO_TAC) >>
+  simp[gas_origin_ptr_path_rules, ctor_immutable_kept_def, ghost_kept_at_def,
+       ghost_inv_at_gas_obs] >>
+  rpt conj_tac
+  >~ [`target_ptr_ok _ _ _ _ _ _`] >-
+    (qpat_x_assum `ghost_inv_at _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[ghost_inv_at_def, ptr_covers_def, target_ptr_ok_def, op_prov_def] >>
+     strip_tac >>
+     qpat_x_assum `!name entry p sz. lookup_scopes _ _ = _ /\ _ ==> _`
+       (qspecl_then [`id`, `entry`, `p`, `sz`] mp_tac) >>
+     simp[]) >>
   simp[target_post_def, value_type_place_def, stmt_state_rel_start_gas_obs] >>
   simp[eval_operand_def, place_ptr_rel_def, mem_path_offset_def,
        place_readable_def, read_place_def, bind_def, get_scopes_def,
        lift_option_type_def, return_def, lift_sum_def, read_memory_path_def,
        evaluate_subscripts_def, wordsTheory.WORD_ADD_0]
-QED
-*)
-Theorem target_name_sim_full:
-  target_pre_mods mods cenv cx env (NameTarget id) es ==>
-  target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-    cenv cx env (NameTarget id) es
-Proof
-  cheat
 QED
 
 Theorem target_toplevel_sim_full:
@@ -95,7 +91,6 @@ Proof
   suspend "mapping"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume target_toplevel_sim_full[storage]:
   `cenv.ce_hashmap_info (src,id) = NONE /\
    cenv.ce_module_var_type (src,id) = SOME ty` by
@@ -129,7 +124,7 @@ Resume target_toplevel_sim_full[storage]:
   simp[compile_get_target_ptr_def, compile_target_reference_def,
        comp_bind_def, comp_return_def, LET_THM] >>
   strip_tac >> gvs[] >>
-  simp[gas_origin_ptr_path_rules, ghost_kept_at_def, target_post_def,
+  simp[gas_origin_ptr_path_rules, ctor_immutable_kept_def, ghost_kept_at_def, target_post_def,
        stmt_state_rel_start_gas_obs, Abbr `es1`, eval_operand_def,
        place_ptr_rel_def, slot_loc_def, value_type_place_def,
        place_readable_def, target_ptr_ok_def, op_taint_def, op_prov_def] >>
@@ -137,12 +132,7 @@ Resume target_toplevel_sim_full[storage]:
     (qspec_then `H` mp_tac) >>
   simp[] >> strip_tac >> fs[ghost_inv_at_def] >> metis_tac[]
 QED
-*)
-Resume target_toplevel_sim_full[storage]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume target_toplevel_sim_full[mapping]:
   `?tr'. cenv.ce_hashmap_info (src,id) = SOME (tr',kt,vt')` by
     metis_tac[toplevel_target_env_mods] >>
@@ -170,17 +160,13 @@ Resume target_toplevel_sim_full[mapping]:
   simp[compile_get_target_ptr_def, compile_target_reference_def,
        comp_bind_def, comp_return_def, LET_THM] >>
   strip_tac >> gvs[] >>
-  simp[gas_origin_ptr_path_rules, ghost_kept_at_def, target_post_def,
+  simp[gas_origin_ptr_path_rules, ctor_immutable_kept_def, ghost_kept_at_def, target_post_def,
        stmt_state_rel_start_gas_obs, eval_operand_def,
        place_ptr_rel_def, slot_loc_def, value_type_place_def,
        place_readable_def, target_ptr_ok_def, op_taint_def, op_prov_def] >>
   qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
     (qspec_then `H` mp_tac) >>
   simp[] >> strip_tac >> fs[ghost_inv_at_def] >> metis_tac[]
-QED
-*)
-Resume target_toplevel_sim_full[mapping]:
-  cheat
 QED
 
 Finalise target_toplevel_sim_full
@@ -244,7 +230,13 @@ Proof
   POP_ASSUM_LIST kall_tac >> metis_tac[module_immutable_constant_names_distinct]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem immutable_toplevel_target_sim_full:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
+  immutable_root cx (TopLevelNameTarget (src,id)) /\ ~cx_const_name_mods mods (src,id) /\
+  IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)) ==>
+  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx env (TopLevelNameTarget (src,id)) es
 Proof
   strip_tac >> simp[imm_target_place_sim_full_def] >> rpt gen_tac >> strip_tac >>
   `IS_SOME (type_place_target env (TopLevelNameTarget (src,id)))` by simp[] >>
@@ -289,21 +281,10 @@ Proof
     (fs[vyperStorageFootprintTheory.storage_well_formed_on_def] >>
      rpt strip_tac >> res_tac >>
      Cases_on `b` >> fs[vyperStorageBackendTheory.get_storage_def]) >>
-  simp[imm_target_post_def, gas_origin_ptr_path_rules, ghost_kept_at_def,
+  simp[imm_target_post_def, gas_origin_ptr_path_rules, ctor_immutable_kept_def, ghost_kept_at_def,
        ghost_inv_at_gas_obs, target_ptr_ok_def, op_taint_def, op_prov_def,
        stmt_state_rel_start_gas_obs, eval_operand_def, target_root_def,
        mem_path_offset_def, evaluate_subscripts_def, fixed_shape_path_def]
-QED
-*)
-Theorem immutable_toplevel_target_sim_full:
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
-  immutable_root cx (TopLevelNameTarget (src,id)) /\ ~cx_const_name_mods mods (src,id) /\
-  IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)) ==>
-  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx env (TopLevelNameTarget (src,id)) es
-Proof
-  cheat
 QED
 
 Theorem immutable_target_place_type:
