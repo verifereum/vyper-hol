@@ -409,7 +409,7 @@ Triviality inl_decode_pure_prefix:
                       (EL i xs).inst_opcode = ASSERT) /\
       pure_decode_run (TAKE (SUC m) xs) s
 Proof
-  rpt strip_tac >> drule pure_decode_run_first_fault >> strip_tac >>
+  rpt strip_tac >> drule pure_decode_run_first_fault_prefix >> strip_tac >>
   qexists_tac `i` >> simp[] >> gen_tac >> strip_tac >>
   rename1 `j <= i` >> Cases_on `j = i`
   >- gvs[decode_fault_at_def] >>

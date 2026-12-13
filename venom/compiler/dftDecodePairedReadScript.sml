@@ -11,6 +11,20 @@ Ancestors
   venomExecSemantics venomState venomInst venomEffects dftDefs dftSsaPreserve
   list rich_list arithmetic
 
+Triviality pure_decode_run_first_fault:
+  !xs s. pure_decode_run xs s ==>
+  ?i states. i < LENGTH xs /\ states 0 = s /\
+    (!j. j < i ==>
+      ?u. step_inst_base (EL j xs) (states j) = OK u /\
+          states (SUC j) = (u with vs_inst_idx := SUC (states j).vs_inst_idx)) /\
+    decode_fault_at (EL i xs) (states i)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule decodeAbortDefsTheory.pure_decode_run_first_fault_prefix >>
+  disch_then (qx_choosel_then [`i`, `states`] strip_assume_tac) >>
+  qexistsl_tac [`i`, `states`] >> simp[] >> metis_tac[]
+QED
+
 Theorem read_window_first_fault:
   read_window_anchored bi k m /\
   pure_decode_run (TAKE (m - k) (DROP (SUC k) bi)) s ==>
@@ -23,7 +37,7 @@ Theorem read_window_first_fault:
     step_inst_base (EL p bi) (states (p - SUC k)) =
       Abort Revert_abort (revert_state (set_returndata [] (states (p - SUC k))))
 Proof
-  strip_tac >> drule decodeAbortDefsTheory.pure_decode_run_first_fault >> strip_tac >>
+  strip_tac >> drule pure_decode_run_first_fault >> strip_tac >>
   `i < m - k /\ i < LENGTH (DROP (SUC k) bi)` by
     fs[LENGTH_TAKE_EQ, MIN_DEF, AllCaseEqs()] >>
   qabbrev_tac `p = SUC k + i` >>

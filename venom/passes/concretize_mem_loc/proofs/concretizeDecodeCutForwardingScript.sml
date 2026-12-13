@@ -29,7 +29,7 @@ Proof
   `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
     (qpat_x_assum `MEM _ _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
      gvs[decode_abort_prefix_at_def]) >>
-  drule decodeAbortDefsTheory.pure_decode_run_first_fault >>
+  drule decodeAbortDefsTheory.pure_decode_run_first_fault_prefix >>
   disch_then (qx_choosel_then [`k`, `states`] strip_assume_tac) >>
   `(EL k (DROP s.vs_inst_idx bb.bb_instructions)).inst_opcode = ASSERT` by
     fs[decode_fault_at_def] >>

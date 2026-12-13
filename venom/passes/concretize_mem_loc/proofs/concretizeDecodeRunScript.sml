@@ -10,7 +10,7 @@ Theorem pure_decode_run_unchanged_prefix:
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
        pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix
 Proof
-  rpt strip_tac >> drule pure_decode_run_first_fault >> strip_tac >>
+  rpt strip_tac >> drule pure_decode_run_first_fault_prefix >> strip_tac >>
   qexistsl_tac [`TAKE (SUC i) code`, `DROP (SUC i) code`] >>
   simp[EVERY_EL, EL_TAKE] >>
   gen_tac >> strip_tac >>

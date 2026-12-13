@@ -70,7 +70,7 @@ Proof
   Induct >> simp[pure_decode_run_def, decode_fault_at_def] >> metis_tac[]
 QED
 
-Theorem pure_decode_run_first_fault:
+Theorem pure_decode_run_first_fault_prefix:
   !xs s. pure_decode_run xs s ==>
   ?i states. i < LENGTH xs /\ states 0 = s /\
     (!j. j < i ==>
