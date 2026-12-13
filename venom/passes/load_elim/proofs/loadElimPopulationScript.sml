@@ -1,22 +1,9 @@
 Theory loadElimPopulation
 Ancestors cfgCorrectnessProof
   loadElimConvergence loadElimSolverProvenance loadElimSolverHelpers
+  loadElimTransferProvenance
   loadElimDefs cfgDefs cfgAnalysisProps dfAnalyzeDefs venomWf venomInst venomExecProps
   finite_map list rich_list relation dfAnalyzeProofs
-
-Theorem le_transfer_some:
-  ?m. load_transfer ctx inst ll = SOME m
-Proof
-  simp[load_transfer_def]
-QED
-
-Theorem le_transfer_fold_some:
-  !xs ll. ll <> NONE ==>
-    FOLDL (\a i. load_transfer ctx i a) ll xs <> NONE
-Proof
-  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-  metis_tac[le_transfer_some, optionTheory.NOT_NONE_SOME]
-QED
 
 Theorem le_transfer_nonempty_fold_some:
   xs <> [] ==> FOLDL (\a i. load_transfer ctx i a) ll xs <> NONE
