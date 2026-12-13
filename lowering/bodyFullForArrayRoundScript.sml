@@ -920,14 +920,8 @@ QED
 fun nonslot_align_cut th =
   drule_all (MATCH_MP nonslot_shadow_cut (BETA_RULE (SPEC_ALL th))) >> strip_tac >> gvs[];
 
-Theorem nonslot_cut_mono[local]:
-  f a = (x,b) ==> ci_mono a (SND (f a)) ==> ci_mono a b
-Proof
-  simp[]
-QED
-
 fun nonslot_mono_cut eqn rws =
-  qpat_assum eqn (irule o MATCH_MP nonslot_cut_mono) >> simp rws;
+  qpat_assum eqn (irule o MATCH_MP ci_mono_result_state) >> simp rws;
 
 Theorem nonslot_length_mono[local]:
   ci_mono s (SND ((case bd of Fixed cnt => comp_return (Lit (n2w cnt))

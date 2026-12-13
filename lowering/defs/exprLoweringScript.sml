@@ -2433,7 +2433,8 @@ Definition compile_attribute_def:
          if is_storage_loc then struct_field_offset_slots fields field
          else struct_field_offset fields field in
        do p <- emit_op ADD [base_op; Lit (n2w field_offset)];
-          return (LocatedValue ret_ty (mk_ptr p base_loc))
+          return (LocatedValue ret_ty
+                    ((mk_ptr p base_loc) with ptr_refs := vv_refs base_vv))
        od
     od
 End
@@ -2519,6 +2520,53 @@ Definition compile_ifexp_arm_def:
          compile_store_memory cenv src tmp.buf_operand res_ty arm_ty;
          return tmp.buf_operand
       od
+End
+
+(* The references a ternary arm passes to the merge: none for a word result
+   or an arm compile_ifexp_arm copies.
+   Mirrors Python: expr.py lower_IfExp lower_arm (reference) *)
+Definition ifexp_arm_refs_def:
+  ifexp_arm_refs cenv res_ty arm_ty vv =
+    if is_word_type res_ty ∨ ¬same_memory_layout cenv arm_ty res_ty then []
+    else memory_refs vv
+End
+
+(* References padded to n with z, the missing subscripts' zero operands and
+   false flag.  Mirrors Python: reference.py merge_references (zip_longest) *)
+Definition pad_refs_def:
+  pad_refs z n refs = refs ++ REPLICATE (n - LENGTH refs) z
+End
+
+(* The else edge of Python's merge_references: where the arms' operands
+   differ, a fresh variable is assigned the else arm's operand; returns the
+   variables, NONE where they agree.
+   Mirrors Python: reference.py merge_references (merge) *)
+Definition merge_else_edge_def:
+  merge_else_edge (a::xs) (b::ys) =
+    do v <- (if a = b then return NONE
+             else do x <- fresh_var;
+                     emit_inst ASSIGN [b] [x];
+                     return (SOME x)
+                  od);
+       vs <- merge_else_edge xs ys;
+       return (v :: vs)
+    od ∧
+  merge_else_edge _ _ = return []
+End
+
+(* The then edge: each merge variable is assigned the then arm's operand. *)
+Definition merge_then_edge_def:
+  merge_then_edge (SOME x :: vs) (a::xs) =
+    do emit_inst ASSIGN [a] [x];
+       merge_then_edge vs xs
+    od ∧
+  merge_then_edge (NONE :: vs) (_::xs) = merge_then_edge vs xs ∧
+  merge_then_edge _ _ = return ()
+End
+
+(* The merged references: a merge variable, or the operand both arms share. *)
+Definition merged_refs_def:
+  merged_refs refs vs = MAP2 (λa v. case v of SOME x => Var x | NONE => a) refs vs
 End
 
 (* Match eval_order.py's mutation test for delayed ABI operands. *)
@@ -2628,7 +2676,8 @@ Definition compile_subscript_def:
            let idx = literal_int_index idx_e in
            do p <- compile_tuple_subscript base_op
                      (SUM (TAKE idx (MAP (elem_size_in_location cenv loc) tys)));
-              return (LocatedValue ret_ty (mk_ptr p loc))
+              return (LocatedValue ret_ty
+                        ((mk_ptr p loc) with ptr_refs := vv_refs base_vv))
            od
        | ValPT (StructT nsid) =>
            let idx = literal_int_index idx_e in
@@ -2638,7 +2687,8 @@ Definition compile_subscript_def:
                        (MAP (λ(name, fty, sz). if is_slot_addressed loc
                                               then (sz + 31) DIV 32 else sz)
                             fld_info)));
-              return (LocatedValue ret_ty (mk_ptr p loc))
+              return (LocatedValue ret_ty
+                        ((mk_ptr p loc) with ptr_refs := vv_refs base_vv))
            od
        | ValPT base_type =>
            let is_dynamic = (case base_type of ArrayT _ (Fixed _) => F | _ => T) in
@@ -2654,7 +2704,13 @@ Definition compile_subscript_def:
               elem_ptr <-
                 compile_array_subscript base_op idx_op is_dynamic static_count
                                          ws elem_size is_signed_idx loader;
-              return (LocatedValue ret_ty (mk_ptr elem_ptr loc))
+              (* Mirrors Python: expr.py _array_element_ptr
+                 (reference.project for a dynamic array) *)
+              return (LocatedValue ret_ty
+                        ((mk_ptr elem_ptr loc) with ptr_refs :=
+                           vv_refs base_vv ++
+                           (if is_dynamic then [base_op; idx_op; Lit 1w]
+                            else [])))
            od
     od
 End
@@ -3349,21 +3405,38 @@ Definition compile_expr_body_def:
         let (then_op, st8) = compile_ifexp_arm cenv ret_ty
                                (lowered_value_type cenv then_e) then_vv st7a in
         let (_, st9) = emit_inst ASSIGN [then_op] [result_var] st8 in
-        let (_, st10) = emit_inst JMP [Label exit_lbl] [] st9 in
+        (* Python merges the arms' references once both are lowered, adding
+           the then edge's assigns to the then arm's finished block.  Here
+           they go in a block of their own after the else arm, which the
+           first SimplifyCFG merges into the then arm's block. *)
+        let (then_exit, st9a) = (if is_word_type ret_ty then return exit_lbl
+                                 else fresh_label "then_merge") st9 in
+        let (_, st10) = emit_inst JMP [Label then_exit] [] st9a in
         let (_, st11) = new_block else_lbl st10 in
         let (else_vv, st11a) = compile_expr cenv ty else_e st11 in
         let (else_op, st12) = compile_ifexp_arm cenv ret_ty
                                 (lowered_value_type cenv else_e) else_vv st11a in
         let (_, st13) = emit_inst ASSIGN [else_op] [result_var] st12 in
-        let (_, st14) = emit_inst JMP [Label exit_lbl] [] st13 in
-        let (_, st15) = new_block exit_lbl st14 in
-        (* A non-word result is the PHI of two memory pointers, each laid
-           out at the result type (compile_ifexp_arm), so it is a memory
-           pointer value, as in Python's lower_IfExp
-           (vyper/codegen_venom/expr.py): an aggregate ternary assigned to a
-           local is then copied through a temporary like any memory value. *)
+        let then_refs = ifexp_arm_refs cenv ret_ty
+                          (lowered_value_type cenv then_e) then_vv in
+        let else_refs = ifexp_arm_refs cenv ret_ty
+                          (lowered_value_type cenv else_e) else_vv in
+        let n = MAX (LENGTH then_refs) (LENGTH else_refs) in
+        let (merge_vars, st13a) = merge_else_edge (pad_refs (Lit 0w) n then_refs)
+                                    (pad_refs (Lit 0w) n else_refs) st13 in
+        let (_, st14) = emit_inst JMP [Label exit_lbl] [] st13a in
+        let (_, st14a) =
+          (if is_word_type ret_ty then return ()
+           else do new_block then_exit;
+                   merge_then_edge merge_vars (pad_refs (Lit 0w) n then_refs);
+                   emit_void JMP [Label exit_lbl]
+                od) st14 in
+        let (_, st15) = new_block exit_lbl st14a in
         if is_word_type ret_ty then (StackValue ret_ty (Var result_var), st15)
-        else (LocatedValue ret_ty (mk_ptr (Var result_var) LocMemory), st15))
+        else (LocatedValue ret_ty
+                ((mk_ptr (Var result_var) LocMemory) with
+                   ptr_refs := merged_refs (pad_refs (Lit 0w) n then_refs) merge_vars),
+              st15))
    | Builtin _ AddMod [Name aty a; Name bty b; Name mty m] =>
        compile_addmod_names cenv ret_ty aty a bty b mty m st
    | Builtin _ MulMod [Name aty a; Name bty b; Name mty m] =>
@@ -3775,7 +3848,8 @@ Definition compile_type_builtin_dispatch_body_def:
        Convert =>
          (let e1 = HD args in
           let src_ty = expr_type e1 in
-          let (v, st1) = lower_value compile_expr cenv src_ty e1 st in
+          let (src_vv, st0) = compile_expr cenv src_ty e1 st in
+          let (v, st1) = unwrap_value cenv src_vv st0 in
           (* A zero-capacity bytestring's buffer is its length word alone, so
              loading its data word would read past it; its value is empty
              and converts to 0. *)
@@ -3794,9 +3868,13 @@ Definition compile_type_builtin_dispatch_body_def:
           then as_ptr_val vv_ty LocMemory (compile_bytestring_widen_copy
                  (type_memory_bytes cenv ret_ty) v
                  (type_memory_bytes cenv (lowered_value_type cenv e1)) st1)
+          (* The cast keeps the source's references.
+             Mirrors Python: convert.py _bytestring_convert_value *)
           else if is_bytestring_type src_ty ∧ is_bytestring_type ret_ty
-          then as_ptr_val vv_ty LocMemory
-                 (compile_type_convert v (mk_convert_op src_ty ret_ty) st1)
+          then (let (p, st2) = compile_type_convert v
+                                 (mk_convert_op src_ty ret_ty) st1 in
+                (LocatedValue vv_ty ((mk_ptr p LocMemory) with
+                                       ptr_refs := memory_refs src_vv), st2))
           else
           case ret_ty of
             FlagT flag_nsid =>

@@ -83,7 +83,8 @@ Definition runtime_sym_value_def:
   runtime_sym_value (StackValue ty op) = ~is_label_operand op /\
   runtime_sym_value (LocatedValue ty p) =
     (~is_label_operand p.ptr_operand /\
-     !b. p.ptr_buf = SOME b ==> ~is_label_operand b.buf_operand)
+     (!b. p.ptr_buf = SOME b ==> ~is_label_operand b.buf_operand) /\
+     EVERY (\op. ~is_label_operand op) p.ptr_refs)
 End
 
 Definition runtime_sym_loop_def:

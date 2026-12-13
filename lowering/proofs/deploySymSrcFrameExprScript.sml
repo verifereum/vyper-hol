@@ -60,7 +60,9 @@ Theorem deploy_blocks_frame_expr_body:
   (!a b c d f g. deploy_blocks_frame (compile_dynarray_pop a b c d f g)) ==>
   deploy_blocks_frame (compile_expr_body cfn bfn tfn cenv ty e)
 Proof
-  strip_tac >> Cases_on `e` >>
+  strip_tac >> Cases_on `e`
+  >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`]
+  >- (match_mp_tac (specialize_frame symbolic_frame_compile_ifexp_body) >> simp[]) >>
   simp[deploy_blocks_frame_def, oneline compile_expr_body_def] >>
   rpt strip_tac >> simp[deploy_blocks_frame_equation] >>
   all_tac
@@ -69,9 +71,6 @@ Proof
       TRY (rename1 `SOME loc` >> Cases_on `loc` >> gvs[]) >>
       rpt (pairarg_tac >> gvs[])) >>
   rpt (pairarg_tac >> gvs[deploy_blocks_frame_equation]) >>
-  all_tac
-  >~ [`is_word_type (expr_type (IfExp _ _ _ _))`]
-  >- (IF_CASES_TAC >> gvs[]) >>
   namedCases_on `l` ["", "e1 es1"] >> gvs[deploy_blocks_frame_equation] >>
   Cases_on `e1` >> gvs[deploy_blocks_frame_equation] >>
   namedCases_on `es1` ["", "e2 es2"] >> gvs[deploy_blocks_frame_equation] >>

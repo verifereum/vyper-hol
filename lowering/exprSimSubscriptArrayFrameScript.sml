@@ -109,6 +109,8 @@ Theorem vv_at_located_frame:
   (!w. eval_operand p.ptr_operand s = SOME w ==>
        eval_operand p.ptr_operand s' = SOME w) /\
   (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
+  EVERY (\op. !w. eval_operand op s = SOME w ==> eval_operand op s' = SOME w)
+    p.ptr_refs /\
   es'.scopes = es.scopes /\ es'.immutables = es.immutables /\
   wb_frame cenv es ee sb s s' /\ local_ptrs_reserved cenv sb /\
   local_ptrs_rel func cenv es.scopes s /\ sb.cs_next_id <= sc.cs_next_id ==>
@@ -120,7 +122,9 @@ Proof
   `!n b sz. local_region cenv es'.scopes s' n b sz <=>
              local_region cenv es.scopes s n b sz` by
     (rpt gen_tac >> simp[] >> irule local_region_wb_frame >> metis_tac[]) >>
-  gvs[vv_at_def] >> rpt strip_tac >>
+  gvs[vv_at_def] >> rpt strip_tac
+  >~ [`EVERY (\op. IS_SOME (eval_operand op s')) _`]
+  >- (fs[EVERY_MEM, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
   `read_result cx r es = (INL v,es)` by
     (Cases_on `read_result cx r es` >> gvs[] >> drule read_result_state >> simp[]) >>
   first_x_assum drule_all >> strip_tac >> simp[] >>
@@ -173,6 +177,8 @@ Theorem framed_array_base_transport:
     p.ptr_location = LocMemory)) /\
   (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
   (!l. p.ptr_operand <> Label l) /\
+  (!x. MEM (Var x) p.ptr_refs ==> not_fresh_at sb x) /\
+  (!l. ~MEM (Label l) p.ptr_refs) /\
   (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
   t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
   expr_sim_inv cenv cx env t /\ local_ptrs_reserved cenv sb /\
@@ -199,5 +205,11 @@ Proof
   >- (irule vv_holds_located_nonword_frame >>
       goal_assum (drule_at Any) >> simp[is_word_type_def] >>
       gvs[evaluate_type_def, AllCaseEqs()] >> metis_tac[dynarray_free_fixed]) >>
-  irule vv_at_located_frame >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+  irule vv_at_located_frame >> simp[] >>
+  qexistsl_tac [`t'`, `t`, `func`, `u`, `sb`] >>
+  simp[EVERY_MEM] >>
+  rpt strip_tac >> irule eval_operand_frame >>
+  conj_tac >- (rpt strip_tac >> gvs[]) >>
+  qexistsl_tac [`sb`, `u`] >> simp[wb_frame_def] >>
+  rpt strip_tac >> gvs[wb_frame_def]
 QED

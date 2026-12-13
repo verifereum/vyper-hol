@@ -238,6 +238,41 @@ Theorem getter_safe_ifexp_raw[local]:
   getter_safe runtime_sym_value (compile_expr_body cfn bfn tfn ce ty (IfExp rt c a b))
 Proof
   strip_tac >> CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
+  `!vv n aty. runtime_sym_value vv ==>
+    EVERY (\op. ~is_label_operand op)
+      (pad_refs (Lit 0w) n (ifexp_arm_refs ce rt aty vv))` by
+    (rpt gen_tac >> Cases_on `is_word_type rt \/ ~same_memory_layout ce aty rt` >>
+     Cases_on `vv` >>
+     simp[pad_refs_def, ifexp_arm_refs_def, runtime_sym_value_def,
+          memory_refs_def, vv_refs_def, vv_location_def, is_label_operand_def] >>
+     rpt IF_CASES_TAC >>
+     simp[EVERY_APPEND, rich_listTheory.EVERY_REPLICATE, is_label_operand_def]) >>
+  `!xs ys. EVERY (\op. ~is_label_operand op) ys ==>
+    getter_safe (\_. T) (merge_else_edge xs ys)` by
+    (Induct >> Cases_on `ys` >> simp[merge_else_edge_def,
+       SRULE [fragFuelTheory.comp_return_eta] (Q.INST [`P` |-> `\_. T`] getter_safe_return)] >>
+     rpt strip_tac >> irule getter_safe_bind >> qexists_tac `\_. T` >> conj_tac
+     >~ [`getter_safe _ (if _ then _ else _)`] >-
+      (IF_CASES_TAC >- simp[getter_safe_def, comp_return_def] >>
+       irule getter_safe_bind >> qexists_tac `\_. T` >> simp[getter_safe_fresh_var] >>
+       gen_tac >> simp[comp_ignore_bind_def] >>
+       irule getter_safe_bind >> qexists_tac `\_. T` >>
+       simp[getter_safe_assign, SRULE [fragFuelTheory.comp_return_eta]
+         (Q.INST [`P` |-> `\_. T`] getter_safe_return)]) >>
+     gen_tac >> BETA_TAC >> simp[] >> irule getter_safe_bind >> qexists_tac `\_. T` >>
+     simp[SRULE [fragFuelTheory.comp_return_eta]
+       (Q.INST [`P` |-> `\_. T`] getter_safe_return)]) >>
+  `!vs xs. EVERY (\op. ~is_label_operand op) xs ==>
+    getter_safe (\_. T) (merge_then_edge vs xs)` by
+    (Induct >> Cases_on `xs` >> simp[merge_then_edge_def,
+       SRULE [fragFuelTheory.comp_return_eta] (Q.INST [`P` |-> `\_. T`] getter_safe_return)] >>
+     rpt strip_tac >> rename1 `merge_then_edge (slot::vs) (op::xs)` >>
+     Cases_on `slot` >> simp[merge_then_edge_def, comp_ignore_bind_def] >>
+     irule getter_safe_bind >> qexists_tac `\_. T` >> simp[getter_safe_assign]) >>
+  `!xs vs. EVERY (\op. ~is_label_operand op) xs ==>
+    EVERY (\op. ~is_label_operand op) (merged_refs xs vs)` by
+    (Induct >> namedCases_on `vs` ["", "slot rest"] >> simp[merged_refs_def] >>
+     Cases_on `slot` >> gvs[merged_refs_def, is_label_operand_def]) >>
   simp[compile_expr_body_def, expr_type_def] >>
   getter_let_tac `\op. ~is_label_operand op`
     (irule getter_safe_lower_value >> metis_tac[]) >> rpt strip_tac >>
@@ -245,13 +280,33 @@ Proof
   ntac 3 (getter_let_tac `runtime_sym_label` (irule getter_safe_fresh_label) >>
           rpt strip_tac) >>
   getter_let_tac `\_. T` (irule getter_safe_jnz >> simp[]) >> rpt strip_tac >>
-  ntac 2 (
-    getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
-    getter_let_tac `runtime_sym_value` (first_assum ACCEPT_TAC) >> rpt strip_tac >>
-    getter_let_tac `\op. ~is_label_operand op`
-      (irule getter_safe_ifexp_arm >> metis_tac[]) >> rpt strip_tac >>
-    getter_let_tac `\_. T` (irule getter_safe_assign >> simp[]) >> rpt strip_tac >>
-    getter_let_tac `\_. T` (irule getter_safe_jump >> simp[]) >> rpt strip_tac) >>
+  let
+    val arm_tac =
+      getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
+      getter_let_tac `runtime_sym_value` (first_assum ACCEPT_TAC) >> rpt strip_tac >>
+      getter_let_tac `\op. ~is_label_operand op`
+        (irule getter_safe_ifexp_arm >> metis_tac[]) >> rpt strip_tac >>
+      getter_let_tac `\_. T` (irule getter_safe_assign >> simp[]) >> rpt strip_tac
+    val jump_tac =
+      getter_let_tac `\_. T` (irule getter_safe_jump >> simp[]) >> rpt strip_tac
+  in
+    arm_tac >>
+    getter_let_tac `runtime_sym_label`
+      (IF_CASES_TAC >- (irule (SRULE [fragFuelTheory.comp_return_eta] getter_safe_return) >>
+                        simp[]) >>
+       irule getter_safe_fresh_label) >>
+    rpt strip_tac >> jump_tac >> arm_tac >>
+    getter_let_tac `\_. T` (simp[]) >> rpt strip_tac >> jump_tac
+  end >>
+  getter_let_tac `\_. T`
+    (IF_CASES_TAC >- simp[getter_safe_def, comp_return_def] >>
+     simp[comp_ignore_bind_def] >>
+     irule getter_safe_bind >> qexists_tac `\_. T` >>
+     simp[getter_safe_new_block] >>
+     irule getter_safe_bind >> qexists_tac `\_. T` >>
+     simp[emitHelperTheory.emit_void_def,
+          SRULE [emitHelperTheory.emit_inst_def] getter_safe_jump]) >>
+  rpt strip_tac >>
   getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
   Cases_on `is_word_type rt` >> simp[] >>
   irule getter_safe_return >> simp[runtime_sym_value_def, mk_ptr_def, is_label_operand_def]
@@ -285,7 +340,9 @@ Proof
   qexists_tac `\op. ~is_label_operand op` >>
   simp[getter_safe_def, comp_return_def, runtime_sym_value_def, mk_ptr_def] >>
   drule runtime_sym_value_operand >> strip_tac >>
-  rpt strip_tac >> drule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
+  rpt strip_tac
+  >~ [`EVERY _ (vv_refs _)`] >- (Cases_on `x` >> fs[runtime_sym_value_def, vv_refs_def]) >>
+  drule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
   simp[is_label_operand_def]
 QED
 

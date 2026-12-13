@@ -10,7 +10,7 @@ Ancestors
   exprLowering compileEnv loweringPosts vyperAST vyperState context fragGasMode
   memoryLayoutDefs memoryLayoutSource exprSimIfExpWidenedAggregate
 
-Theorem compile_selected_ifexp_post_path_fields:
+Theorem compile_selected_ifexp_post_refs[local]:
   (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
   expr_body_pre ce cx env e es /\
   eval_expr cx e es = (INL tvv,ee) /\
@@ -46,13 +46,15 @@ Theorem compile_selected_ifexp_post_path_fields:
     ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
     q.vs_inst_idx = LENGTH sb.cs_current_insts /\
     q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient /\
-    q.vs_requests = s.vs_requests /\ q.vs_call_ctx = s.vs_call_ctx
+    q.vs_requests = s.vs_requests /\ q.vs_call_ctx = s.vs_call_ctx /\
+    EVERY (\r. IS_SOME (eval_operand r q))
+      (ifexp_arm_refs ce (expr_type e) (lowered_value_type ce e) vv)
 Proof
   strip_tac >>
   Cases_on `is_word_type (expr_type e) \/
     same_memory_layout ce (lowered_value_type ce e) (expr_type e)`
-  >- (irule compile_nocopy_ifexp_post_path_fields >> metis_tac[]) >>
-  fs[] >>
+  >- (irule compile_nocopy_ifexp_post_refs >> metis_tac[]) >>
+  fs[ifexp_arm_refs_def] >>
   `!id path. tvv <> PlaceR (MemoryPlace id path)` by
     metis_tac[exprSimIfExpTheory.ifexp_raw_place_layout] >>
   qpat_assum `!id path. tvv <> _` (fn th =>
@@ -103,6 +105,48 @@ Proof
   gvs[] >> irule changed_aggregate_post_path_fields >> metis_tac[expr_has_effect_thm]
 QED
 
+Theorem compile_selected_ifexp_post_path_fields:
+  (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
+  expr_body_pre ce cx env e es /\
+  eval_expr cx e es = (INL tvv,ee) /\
+  read_result cx tvv ee = (INL v,ee) /\
+  compile_expr ce ty e sc = (vv,sa) /\
+  compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv sa = (op,sb) /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved ce sc /\ local_ptrs_reserved ce origin /\
+  local_ptrs_reserved ce sa /\ local_ptrs_rel func ce es.scopes s0 /\
+  origin.cs_next_var <= sa.cs_next_var /\ origin.cs_next_id <= sa.cs_next_id /\
+  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  acyclic_struct_metadata ce.ce_struct_fields /\
+  vv_post H ctx func ce cx e es origin sa s0 ee tvv vv s /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
+  (!name fields. FLOOKUP ce.ce_struct_fields name = SOME fields ==>
+    ALL_DISTINCT (MAP FST fields) /\
+    EVERY (\(fname,fty,sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
+      sz = type_memory_size tv) fields) /\
+  (!tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv ==>
+    type_memory_bytes ce (expr_type e) = type_memory_size tv /\
+    type_memory_size tv < dimword (:256)) ==>
+  ?q. gas_marked_path F ctx func s 0 (OK q) /\
+    expr_post H ctx func ce cx (IfExp (expr_type e) c a b)
+      es origin sb s0 ee v op q /\
+    (~is_word_type (expr_type e) ==> vv_at ce cx (expr_type e) origin sb ee tvv
+      (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q) /\
+    (~is_word_type (expr_type e) ==>
+     !id path. tvv = PlaceR (MemoryPlace id path) ==>
+       vv_place_ptr ce cx ee q tvv
+         (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+    ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
+    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient /\
+    q.vs_requests = s.vs_requests /\ q.vs_call_ctx = s.vs_call_ctx
+Proof
+  disch_then (mp_tac o MATCH_MP compile_selected_ifexp_post_refs) >>
+  strip_tac >> qexists_tac `q` >> simp[]
+QED
+
 Theorem compile_selected_ifexp_post_path:
   (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
   expr_body_pre ce cx env e es /\
@@ -143,7 +187,7 @@ Proof
   strip_tac >> qexists_tac `q` >> simp[]
 QED
 
-Theorem selected_ifexp_arm_outcome:
+Theorem selected_ifexp_arm_outcome_refs:
   (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
   expr_body_pre ce cx env e es /\
   expr_vv_sim ctx func ce cx ty e es /\
@@ -171,12 +215,14 @@ Theorem selected_ifexp_arm_outcome:
     (\H res ee t. ?tv v. res = INL tv /\ read_result cx tv ee = (INL v,ee) /\
       expr_post H ctx func ce cx (IfExp (expr_type e) c a b)
         es sc sb s0 ee v op t /\
+      t.vs_current_bb = sb.cs_current_bb /\
+      t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       (~is_word_type (expr_type e) ==> vv_at ce cx (expr_type e) sc sb ee tv
         (LocatedValue (expr_type e) (mk_ptr op LocMemory)) t) /\
       (~is_word_type (expr_type e) ==> vv_place_ptr ce cx ee t tv
         (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
-      t.vs_current_bb = sb.cs_current_bb /\
-      t.vs_inst_idx = LENGTH sb.cs_current_insts)
+      EVERY (\r. IS_SOME (eval_operand r t))
+        (ifexp_arm_refs ce (expr_type e) (lowered_value_type ce e) vv))
     (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   strip_tac >>
@@ -239,7 +285,7 @@ Proof
     (drule eval_expr_preserves_scopes_dom >> simp[]) >>
   qpat_assum `vv_post H _ _ _ _ _ (_ with gas_obs := _) _ _ _ _ _ _ _`
     (mp_then (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`) mp_tac
-      compile_selected_ifexp_post_path_fields) >>
+      compile_selected_ifexp_post_refs) >>
   disch_then (drule_at (Pat `eval_expr _ _ _ = _`)) >>
   disch_then (drule_at (Pat `read_result _ _ _ = _`)) >>
   disch_then (drule_at (Pat `compile_expr _ _ _ _ = _`)) >>
@@ -271,4 +317,46 @@ Proof
       qexists_tac `t` >> simp[] >> fs[vv_post_def]) >>
   strip_tac >> irule exprSimIfExpWidenedProvenanceTheory.vv_at_conditional_result >>
   metis_tac[]
+QED
+
+Theorem selected_ifexp_arm_outcome:
+  (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
+  expr_body_pre ce cx env e es /\
+  expr_vv_sim ctx func ce cx ty e es /\
+  compile_expr ce ty e sc = (vv,sa) /\
+  compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv sa = (op,sb) /\
+  gas_admissible (bind (eval_expr cx e) (conditional_result cx)) expr_vv_res_ok es /\
+  fn_has_code sc sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved ce sc /\ local_ptrs_rel func ce es.scopes s0 /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func ce cx es s0 /\
+    storage_well_formed_on cx es (FST H)) /\ ~s0.vs_halted /\
+  s0.vs_current_bb = sc.cs_current_bb /\
+  s0.vs_inst_idx = LENGTH sc.cs_current_insts /\
+  acyclic_struct_metadata ce.ce_struct_fields /\
+  sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
+  (!name fields. FLOOKUP ce.ce_struct_fields name = SOME fields ==>
+    ALL_DISTINCT (MAP FST fields) /\
+    EVERY (\(fname,fty,sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
+      sz = type_memory_size tv) fields) /\
+  (!tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv ==>
+    type_memory_bytes ce (expr_type e) = type_memory_size tv /\
+    type_memory_size tv < dimword (:256)) ==>
+  gas_outcome F (cx_tops cx) (ctx,func) cx st0
+    (bind (eval_expr cx e) (conditional_result cx)) (es,s0)
+    (\H res ee t. ?tv v. res = INL tv /\ read_result cx tv ee = (INL v,ee) /\
+      expr_post H ctx func ce cx (IfExp (expr_type e) c a b)
+        es sc sb s0 ee v op t /\
+      (~is_word_type (expr_type e) ==> vv_at ce cx (expr_type e) sc sb ee tv
+        (LocatedValue (expr_type e) (mk_ptr op LocMemory)) t) /\
+      (~is_word_type (expr_type e) ==> vv_place_ptr ce cx ee t tv
+        (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+      t.vs_current_bb = sb.cs_current_bb /\
+      t.vs_inst_idx = LENGTH sb.cs_current_insts)
+    (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
+Proof
+  disch_then (assume_tac o MATCH_MP selected_ifexp_arm_outcome_refs) >>
+  irule exprSimMemDefsTheory.gas_outcome_post_mono >>
+  goal_assum (drule_at (Pat `gas_outcome _ _ _ _ _ _ _ _ _`)) >>
+  simp[] >> metis_tac[]
 QED
