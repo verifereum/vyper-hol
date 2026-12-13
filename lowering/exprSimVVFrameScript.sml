@@ -41,14 +41,6 @@ Proof
   Cases_on `op` >> simp[eval_operand_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  Cases_on `vv` >>
-  simp[vv_holds_def, vv_operand_def, expr_val_rel_def, storage_holds_def] >>
-  rpt strip_tac >> gvs[] >> BasicProvers.every_case_tac >> gvs[] >>
-  metis_tac[immutable_holds_memory_cong]
-QED
-*)
 Theorem vv_holds_vars_frame:
   vv_holds cenv cx ty tv vv es s /\ t.vs_memory = s.vs_memory /\
   contract_storage t = contract_storage s /\
@@ -58,7 +50,12 @@ Theorem vv_holds_vars_frame:
   eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s ==>
   vv_holds cenv cx ty tv vv es t
 Proof
-  cheat
+  Cases_on `vv` >>
+  simp[vv_holds_def, vv_operand_def, expr_val_rel_def, storage_holds_def] >>
+  rpt strip_tac >> gvs[] >> BasicProvers.every_case_tac >> gvs[] >>
+  Cases_on `cenv.ce_is_ctor` >> Cases_on `cenv.ce_imm_alloca` >>
+  fs[immutable_holds_def] >>
+  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> gvs[WORD_ADD_0]
 QED
 
 Theorem vv_at_vars_frame:
@@ -127,7 +124,15 @@ Proof
   disj2_tac >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem vv_post_vars_frame:
+  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
+  (t with vs_vars := s.vs_vars) = s /\
+  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+  (!x w. not_fresh_at sa x /\ lookup_var x s = SOME w ==>
+    lookup_var x t = SOME w) /\
+  local_ptrs_reserved cenv sa /\ sm.cs_next_id <= sn.cs_next_id /\
+  stmt_state_rel H ctx func cenv cx es' t ==>
+  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv t
 Proof
   strip_tac >>
   `t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas` by
@@ -139,6 +144,10 @@ Proof
      simp[contract_storage_def, contract_transient_def]) >>
   qpat_x_assum `vv_post H ctx _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+  `!op. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME op ==>
+        eval_operand op t = eval_operand op s` by
+    (imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def]) >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv es' t` by
     (drule_all vv_holds_vars_frame >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sn es' tv vv t` by
@@ -174,19 +183,6 @@ Proof
   qpat_x_assum `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> _`
     (irule_at Any) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem vv_post_vars_frame:
-  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
-  (t with vs_vars := s.vs_vars) = s /\
-  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-  (!x w. not_fresh_at sa x /\ lookup_var x s = SOME w ==>
-    lookup_var x t = SOME w) /\
-  local_ptrs_reserved cenv sa /\ sm.cs_next_id <= sn.cs_next_id /\
-  stmt_state_rel H ctx func cenv cx es' t ==>
-  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv t
-Proof
-  cheat
 QED
 
 Theorem vv_post_update_var:

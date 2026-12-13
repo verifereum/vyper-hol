@@ -116,86 +116,6 @@ Proof
 QED
 
 (* The captured Value may have come from a snapshot before the index. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `w2n a + 32 <= u.vs_alloca_next` by decide_tac >>
-  drule_all subscript_captured_dynamic_execution >>
-  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
-  qpat_x_assum `i = if _ then _ else _` kall_tac >>
-  `!s. select_result cx (ArrayT et (Dynamic cap)) (Value (ArrayV (DynArrayV vs)))
-           (ValueSubscript (IntV i)) s =
-       if idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs)) then
-         (INL (Value (EL (Num i) vs)),s)
-       else (INR (Error (RuntimeError "evaluate_subscripts array_index")),s)` by
-    (drule_then assume_tac (Q.INST [`ty` |-> `ArrayT et (Dynamic cap)`] select_value_result) >>
-     Cases_on `idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs))` >>
-     gvs[bind_def, return_def, lift_sum_def, raise_def]) >>
-  irule gas_outcome_full_intro >>
-  qexistsl [`H`,`fin`,`[]`,
-    `if idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs))
-     then OK q else Abort Revert_abort q`,
-    `FST (select_result cx (ArrayT et (Dynamic cap)) (Value (ArrayV (DynArrayV vs)))
-      (ValueSubscript (IntV i)) fin)`,`tm`] >>
-  simp[gasSummaryTheory.gas_explicit_def] >>
-  conj_tac
-  >- (gen_tac >>
-      Cases_on `idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs))` >> simp[]) >>
-  reverse (Cases_on `idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs))`)
-  >- gvs[fragExecTheory.exit_result_def, expr_exit_def, halt_exit_def] >>
-  fs[] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp q` by
-    (qpat_assum `array_length_frame _ u _ _ q _ _`
-       (strip_assume_tac o SRULE [] o
-        Q.AP_TERM `\st. (st.vs_allocas,st.vs_initial_fmp,st.vs_fmp)` o
-        cj 1 o REWRITE_RULE[array_length_frame_def]) >>
-     strip_tac >>
-     qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp u` drule >>
-     simp[allocas_below_fmp_def] >> metis_tac[]) >>
-  `read_result cx (Value (EL (Num i) vs)) fin = (INL (EL (Num i) vs),fin)` by
-    simp[read_result_def, return_def] >>
-  `fin with gas_obs := [] = fin` by simp[evaluation_state_component_equality] >>
-  `LENGTH vs <= cap` by gs[vyperTypingTheory.value_has_type_def] >>
-  `SUC (Num i) * type_memory_size tv <= cap * type_memory_size tv` by
-    (irule arithmeticTheory.LESS_MONO_MULT >> decide_tac) >>
-  `w2n a + 32 + Num i * type_memory_size tv + type_memory_size tv <= u.vs_alloca_next` by
-    (qpat_assum `SUC (Num i) * _ <= _` mp_tac >>
-     rewrite_tac[arithmeticTheory.MULT_CLAUSES] >> decide_tac) >>
-  `q.vs_alloca_next = u.vs_alloca_next` by
-    (qpat_assum `array_length_frame _ _ _ _ _ _ _`
-       (mp_tac o Q.AP_TERM `\s:venom_state. s.vs_alloca_next` o CONJUNCT1 o
-        REWRITE_RULE [array_length_frame_def]) >> simp[]) >>
-  `(!x id sz. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var x) sz) ==>
-     not_fresh_at sn x)` by
-    metis_tac[environment_var_not_fresh, local_ptrs_reserved_next_var] >>
-  `w2n (a + 32w + iw * n2w (type_memory_size tv)) =
-     w2n a + 32 + Num i * type_memory_size tv` by decide_tac >>
-  drule_all_then assume_tac dynamic_value_child_own >>
-  `b <= w2n (a + 32w + iw * n2w (type_memory_size tv)) /\
-   w2n (a + 32w + iw * n2w (type_memory_size tv)) + type_memory_size tv <= b + sz /\
-   w2n (a + 32w + iw * n2w (type_memory_size tv)) + type_memory_size tv <= q.vs_alloca_next`
-    by (rpt conj_tac >> decide_tac) >>
-  `!m. mem_agree_outside tm.t_mem q.vs_memory m ==>
-    val_in_memory tv (EL (Num i) vs) (w2n (a + 32w + iw * n2w (type_memory_size tv))) m`
-    by simp[] >>
-  drule_all_then strip_assume_tac dynamic_selected_memory_fields >>
-  `vv_at ce cx et sa sb fin (Value (EL (Num i) vs))
-     (LocatedValue et (mk_ptr dst LocMemory)) q` by
-    (irule exprSimIfExpWidenedOwnedProvenanceTheory.vv_own_memory_transport >>
-     qexistsl [`tv`, `tv`, `et`, `et`, `EL (Num i) vs`] >>
-     simp[valueEncodingTypingTheory.value_has_type_val_wf]) >>
-  simp[fragExecTheory.exit_result_def, lowered_value_type_def, expr_type_def,
-       vv_location_def, mk_ptr_def] >>
-  qx_gen_tac `hor` >> disch_tac >>
-  qpat_assum `!h. valid_horizon _ _ h _ ==> _`
-    (qspec_then `hor` (strip_assume_tac o UNDISCH)) >>
-  drule_all_then strip_assume_tac (SIMP_RULE (srw_ss()) [] dynamic_select_frame) >>
-  `vv_post hor ctx fn ce cx (Subscript et obj idx) es sa sb s0 fin
-     (Value (EL (Num i) vs)) (LocatedValue et (mk_ptr dst LocMemory)) q` by
-    (irule vv_post_frame_intro >> gvs[expr_type_def, vv_place_ptr_def, mk_ptr_def]) >>
-  gvs[lowered_value_type_def, expr_type_def, mk_ptr_def]
-QED
-*)
 Theorem subscript_dynamic_value_select_full:
   compile_array_subscript bop iop T cnt 32 (type_memory_size tv)
     (is_signed_type (expr_type idx)) (\op. emit_op MLOAD [op]) sn = (dst,sb) /\
@@ -274,7 +194,93 @@ Theorem subscript_dynamic_value_select_full:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
-  cheat
+  DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `w2n a + 32 <= u.vs_alloca_next` by decide_tac >>
+  drule_all subscript_captured_dynamic_execution >>
+  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  qpat_x_assum `i = if _ then _ else _` kall_tac >>
+  `!s. select_result cx (ArrayT et (Dynamic cap)) (Value (ArrayV (DynArrayV vs)))
+           (ValueSubscript (IntV i)) s =
+       if idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs)) then
+         (INL (Value (EL (Num i) vs)),s)
+       else (INR (Error (RuntimeError "evaluate_subscripts array_index")),s)` by
+    (drule_then assume_tac (Q.INST [`ty` |-> `ArrayT et (Dynamic cap)`] select_value_result) >>
+     Cases_on `idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs))` >>
+     gvs[bind_def, return_def, lift_sum_def, raise_def]) >>
+  irule gas_outcome_full_intro >>
+  qexistsl [`H`,`fin`,`[]`,
+    `if idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs))
+     then OK q else Abort Revert_abort q`,
+    `FST (select_result cx (ArrayT et (Dynamic cap)) (Value (ArrayV (DynArrayV vs)))
+      (ValueSubscript (IntV i)) fin)`,`tm`] >>
+  simp[gasSummaryTheory.gas_explicit_def] >>
+  conj_tac
+  >- (gen_tac >>
+      Cases_on `idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs))` >> simp[]) >>
+  reverse (Cases_on `idx_in_range (is_signed_type (expr_type idx)) iw (n2w (LENGTH vs))`)
+  >- gvs[fragExecTheory.exit_result_def, expr_exit_def, halt_exit_def] >>
+  fs[] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp q` by
+    (qpat_assum `array_length_frame _ u _ _ q _ _`
+       (strip_assume_tac o SRULE [] o
+        Q.AP_TERM `\st. (st.vs_allocas,st.vs_initial_fmp,st.vs_fmp)` o
+        cj 1 o REWRITE_RULE[array_length_frame_def]) >>
+     strip_tac >>
+     qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp u` drule >>
+     simp[allocas_below_fmp_def] >> metis_tac[]) >>
+  `read_result cx (Value (EL (Num i) vs)) fin = (INL (EL (Num i) vs),fin)` by
+    simp[read_result_def, return_def] >>
+  `fin with gas_obs := [] = fin` by simp[evaluation_state_component_equality] >>
+  `LENGTH vs <= cap` by gs[vyperTypingTheory.value_has_type_def] >>
+  `SUC (Num i) * type_memory_size tv <= cap * type_memory_size tv` by
+    (irule arithmeticTheory.LESS_MONO_MULT >> decide_tac) >>
+  `w2n a + 32 + Num i * type_memory_size tv + type_memory_size tv <= u.vs_alloca_next` by
+    (qpat_assum `SUC (Num i) * _ <= _` mp_tac >>
+     rewrite_tac[arithmeticTheory.MULT_CLAUSES] >> decide_tac) >>
+  `q.vs_alloca_next = u.vs_alloca_next` by
+    (qpat_assum `array_length_frame _ _ _ _ _ _ _`
+       (mp_tac o Q.AP_TERM `\s:venom_state. s.vs_alloca_next` o CONJUNCT1 o
+        REWRITE_RULE [array_length_frame_def]) >> simp[]) >>
+  `(!x id sz. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var x) sz) ==>
+     not_fresh_at sn x)` by
+    metis_tac[environment_var_not_fresh, local_ptrs_reserved_next_var] >>
+  `w2n (a + 32w + iw * n2w (type_memory_size tv)) =
+     w2n a + 32 + Num i * type_memory_size tv` by decide_tac >>
+  drule_all_then assume_tac dynamic_value_child_own >>
+  `b <= w2n (a + 32w + iw * n2w (type_memory_size tv)) /\
+   w2n (a + 32w + iw * n2w (type_memory_size tv)) + type_memory_size tv <= b + sz /\
+   w2n (a + 32w + iw * n2w (type_memory_size tv)) + type_memory_size tv <= q.vs_alloca_next`
+    by (rpt conj_tac >> decide_tac) >>
+  `!m. mem_agree_outside tm.t_mem q.vs_memory m ==>
+    val_in_memory tv (EL (Num i) vs) (w2n (a + 32w + iw * n2w (type_memory_size tv))) m`
+    by simp[] >>
+  drule_all_then strip_assume_tac dynamic_selected_memory_fields >>
+  `vv_at ce cx et sa sb fin (Value (EL (Num i) vs))
+     (LocatedValue et (mk_ptr dst LocMemory)) q` by
+    (irule exprSimIfExpWidenedOwnedProvenanceTheory.vv_own_memory_transport >>
+     qexistsl [`tv`, `tv`, `et`, `et`, `EL (Num i) vs`] >>
+     simp[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+  simp[fragExecTheory.exit_result_def, lowered_value_type_def, expr_type_def,
+       vv_location_def, mk_ptr_def] >>
+  qx_gen_tac `hor` >> disch_tac >>
+  qpat_assum `!h. valid_horizon _ _ h _ ==> _`
+    (qspec_then `hor` (strip_assume_tac o UNDISCH)) >>
+  drule_all_then strip_assume_tac (SIMP_RULE (srw_ss()) [] dynamic_select_frame) >>
+  `vv_post hor ctx fn ce cx (Subscript et obj idx) es sa sb s0 fin
+     (Value (EL (Num i) vs)) (LocatedValue et (mk_ptr dst LocMemory)) q` by
+    (irule vv_post_frame_intro >> gvs[expr_type_def, vv_place_ptr_def, mk_ptr_def]) >>
+  `q.vs_memory = u.vs_memory /\ tm.t_mem = tn.t_mem` by
+    (qpat_assum `array_length_frame _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [array_length_frame_def]) >>
+     qpat_assum `q with <|vs_vars := _; vs_inst_idx := _|> = u`
+       (SUBST1_TAC o SYM) >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx)) ce cx s0 tn0 q tm` by
+    (qpat_assum `q.vs_memory = _` (fn mem =>
+       qpat_assum `tm.t_mem = _` (fn taint =>
+         REWRITE_TAC[ctor_immutable_kept_def, mem, taint])) >>
+     qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 u tn`
+       (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])) >>
+  gvs[lowered_value_type_def, expr_type_def, mk_ptr_def]
 QED
 
 (* Use the actual in-range read of the extended place. Its history key
@@ -361,7 +367,8 @@ Theorem subscript_dynamic_memory_select_full:
        (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz /\
+       z.vs_memory = u.vs_memory /\ tnz.t_mem = tn.t_mem)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof

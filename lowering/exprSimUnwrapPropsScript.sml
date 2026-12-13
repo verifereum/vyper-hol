@@ -7,21 +7,38 @@ Ancestors
 
 (* A located result's post holds of the value it reads to: vv_at pins only
    memory places, and a value is not one. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >> Cases_on `vv` >>
-  gvs[vv_post_def, vv_holds_def, vv_at_def, vv_own_def, storage_holds_def,
-      immutable_holds_def, read_result_def, return_def] >>
-  rpt strip_tac >> first_x_assum drule_all >> metis_tac[]
-QED
-*)
 Theorem vv_post_read_result:
   !func cenv cx e es sa sb s0 es' tv v vv s ctx.
     read_result cx tv es' = (INL v, es') /\
     vv_post H ctx func cenv cx e es sa sb s0 es' tv vv s ==>
     vv_post H ctx func cenv cx e es sa sb s0 es' (Value v) vv s
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+  `vv_holds cenv cx (post_value_type cenv e) (Value v) vv es' s` by
+    (Cases_on `vv` >> fs[vv_holds_def, read_result_def, return_def] >>
+     Cases_on `p.ptr_location` >>
+     gvs[storage_holds_def, immutable_holds_def, read_result_def, return_def] >>
+     FIRST
+       [ qpat_assum `IS_SOME (ALOOKUP cenv.ce_modules src)` (K (qexists_tac `src`)),
+         qexists_tac `cenv.ce_module` ] >>
+     qexistsl_tac [`name`, `off`, `itv`, `iv`, `k`] >> simp[]) >>
+  `vv_at cenv cx (post_value_type cenv e) sa sb es' (Value v) vv s` by
+    (Cases_on `vv` >> fs[vv_at_def, read_result_def, return_def] >>
+     strip_tac >> rpt gen_tac >> strip_tac >>
+     qpat_assum `p.ptr_location = LocMemory ==> _`
+       (drule_then (drule_all_then strip_assume_tac)) >>
+     simp[] >> metis_tac[]) >>
+  `post_value_type cenv e <> expr_type e ==>
+    vv_own cenv cx (post_value_type cenv e) sa sb es' (Value v) vv s` by
+    (strip_tac >> Cases_on `vv` >> fs[vv_own_def, read_result_def, return_def] >>
+     strip_tac >> rpt gen_tac >> strip_tac >>
+     qpat_assum `p.ptr_location = LocMemory ==> _`
+       (drule_then (drule_all_then ACCEPT_TAC))) >>
+  `vv_place_ptr cenv cx es' s (Value v) vv` by
+    (Cases_on `vv` >> simp[vv_place_ptr_def]) >>
+  asm_rewrite_tac[vv_post_def]
 QED
 
 Theorem expr_post_of_vv_post_memory:

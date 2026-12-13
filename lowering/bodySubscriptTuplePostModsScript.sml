@@ -38,38 +38,6 @@ Proof
     drule >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-   t.vs_memory = s.vs_memory /\ t.vs_accounts = s.vs_accounts /\
-   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_transient = s.vs_transient` by
-    (qpat_assum `t = s with <|vs_vars := _; vs_inst_idx := _|>` (fn th => rpt conj_tac >> simp[SimpLHS,Once th])) >>
-  qpat_x_assum `t = s with <|vs_vars := _; vs_inst_idx := _|>` kall_tac >>
-  drule_then assume_tac tuple_linked_sizes >>
-  drule_all_then strip_assume_tac tuple_subscript_geometry_mods >>
-  qhdtm_assum `vv_post_mods` (strip_assume_tac o REWRITE_RULE [vv_post_mods_def]) >>
-  qpat_assum `post_value_type cenv obj = TupleT tys`
-    (fn th => rule_assum_tac (REWRITE_RULE [th])) >>
-  `!tag op. bvv = StackValue tag op ==> !pl. raw <> PlaceR pl` by
-    (rpt strip_tac >> fs[vv_at_def,is_word_type_def]) >>
-  `vv_place_ptr_mods cenv cx ee t raw' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv)))` by
-    (irule tuple_subscript_place_ptr_mods >>
-     conj_tac >- (qexists_tac `w` >> simp[]) >>
-     conj_tac >- (qexists_tac `tvs` >> simp[] >> metis_tac[]) >>
-     qexistsl_tac [`env`,`ee`,`mods`,`raw`] >> simp[]) >>
-  `!v. raw' = Value v ==> vv_loc bvv = LocMemory` by
-    (rpt strip_tac >> qpat_assum `raw' = Value v` (fn eq =>
-       qpat_assum `select_result _ _ _ _ _ = _`
-         (strip_assume_tac o MATCH_MP tuple_selected_value_base o REWRITE_RULE [eq])) >>
-     qpat_assum `!v. raw = Value v ==> _` (drule_then strip_assume_tac) >> simp[]) >>
-  simp[LET_THM, expr_type_def, lowered_value_type_def] >>
-  drule_then strip_assume_tac tuple_loc_cases
-  >- suspend "memory"
-  >- suspend "code" >>
-  suspend "slots"
-QED
-*)
 Theorem tuple_subscript_selected_post_mods:
   expr_sim_inv_mods mods cenv cx env ee /\
   eval_result_typed (env,cx,ee) raw (Type (TupleT tys)) /\
@@ -98,7 +66,15 @@ Theorem tuple_subscript_selected_post_mods:
               eval_operand (vv_operand bvv) s = SOME a ==>
               w2n a + type_memory_size rt <= lo /\
               (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-                     val_in_memory rt v (w2n a) mem)) /\
+                     val_in_memory rt v (w2n a) mem) /\
+              ((?x. raw = Value x) ==>
+               ?src id root_off root_ty root_rt.
+                 MEM (StateRef (src,id))
+                   (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules obj)) /\
+                 FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc root_off) /\
+                 cenv.ce_module_var_type (src,id) = SOME root_ty /\
+                 evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+                 root_off <= w2n a /\ w2n a + type_memory_size rt <= root_off + type_memory_size root_rt)) /\
   eval_operand (vv_operand bvv) s = SOME w /\ eval_operand (vv_operand bvv) t = SOME w /\
   eval_operand dst t = SOME (w + n2w (tuple_offset cenv tys (vv_loc bvv) k)) /\
   dst = Var out /\ FLOOKUP G' out = op_prov G (vv_operand bvv) /\ op_taint tn' dst = {} /\
@@ -138,7 +114,16 @@ Theorem tuple_subscript_selected_post_mods:
                 eval_operand (vv_operand (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv)))) t = SOME a ==>
                 w2n a + type_memory_size rt <= lo /\
                 (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
-                       val_in_memory rt v (w2n a) mem)) /\
+                       val_in_memory rt v (w2n a) mem) /\
+                ((?x. raw' = Value x) ==>
+                 ?src id root_off root_ty root_rt.
+                   MEM (StateRef (src,id))
+                     (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules
+                       (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))) /\
+                   FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc root_off) /\
+                   cenv.ce_module_var_type (src,id) = SOME root_ty /\
+                   evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+                   root_off <= w2n a /\ w2n a + type_memory_size rt <= root_off + type_memory_size root_rt)) /\
     (!t' op. LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv)) = StackValue t' op /\
              ~is_word_type (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k))))) ==>
              ptr_buf_ok cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) op G' t) /\
@@ -147,10 +132,37 @@ Theorem tuple_subscript_selected_post_mods:
             ptr_buf_ok cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) p.ptr_operand G' t) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
+   t.vs_memory = s.vs_memory /\ t.vs_accounts = s.vs_accounts /\
+   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_transient = s.vs_transient` by
+    (qpat_assum `t = s with <|vs_vars := _; vs_inst_idx := _|>` (fn th => rpt conj_tac >> simp[SimpLHS,Once th])) >>
+  qpat_x_assum `t = s with <|vs_vars := _; vs_inst_idx := _|>` kall_tac >>
+  drule_then assume_tac tuple_linked_sizes >>
+  drule_all_then strip_assume_tac tuple_subscript_geometry_mods >>
+  qhdtm_assum `vv_post_mods` (strip_assume_tac o REWRITE_RULE [vv_post_mods_def]) >>
+  qpat_assum `post_value_type cenv obj = TupleT tys`
+    (fn th => rule_assum_tac (REWRITE_RULE [th])) >>
+  `!tag op. bvv = StackValue tag op ==> !pl. raw <> PlaceR pl` by
+    (rpt strip_tac >> fs[vv_at_def,is_word_type_def]) >>
+  `vv_place_ptr_mods cenv cx ee t raw' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv)))` by
+    (irule tuple_subscript_place_ptr_mods >>
+     conj_tac >- (qexists_tac `w` >> simp[]) >>
+     conj_tac >- (qexists_tac `tvs` >> simp[] >> metis_tac[]) >>
+     qexistsl_tac [`env`,`ee`,`mods`,`raw`] >> simp[]) >>
+  `!v. raw' = Value v ==>
+     vv_loc bvv = LocMemory \/ cenv.ce_is_ctor /\ vv_loc bvv = LocCode` by
+    (rpt strip_tac >> qpat_assum `raw' = Value v` (fn eq =>
+       qpat_assum `select_result _ _ _ _ _ = _`
+         (strip_assume_tac o MATCH_MP tuple_selected_value_base o REWRITE_RULE [eq])) >>
+     qpat_assum `!v. raw = Value v ==> _` (drule_then strip_assume_tac) >> simp[]) >>
+  simp[LET_THM, expr_type_def, lowered_value_type_def] >>
+  drule_then strip_assume_tac tuple_loc_cases
+  >- suspend "memory"
+  >- suspend "code" >>
+  suspend "slots"
 QED
 
-(*
 Resume tuple_subscript_selected_post_mods[memory]:
   `!v. raw = Value v ==> vv_own cenv cx (TupleT tys) sa sb ee raw bvv t` by
     (rpt strip_tac >> qpat_assum `!v. raw = Value v ==> _` (drule_then strip_assume_tac) >>
@@ -183,7 +195,6 @@ Resume tuple_subscript_selected_post_mods[memory]:
   rpt conj_tac >> rpt strip_tac >>
   first_assum (drule_all_then ACCEPT_TAC)
 QED
-*)
 
 Theorem selected_nonmemory_at[local]:
   vv_loc bvv <> LocMemory /\ vv_at cenv cx (TupleT tys) sa sb ee raw bvv t /\
@@ -196,13 +207,68 @@ Proof
   Cases_on `bvv` >> fs[vv_at_def,vv_loc_def,vv_location_def,is_word_type_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-(*
 Resume tuple_subscript_selected_post_mods[code]:
   `eval_operand dst t = SOME (w + n2w (SUM (MAP type_memory_size (TAKE k tvs))))` by simp[] >>
   `vv_at cenv cx (EL k tys) sa sb ee raw' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) t` by
     (irule selected_nonmemory_at >> simp[] >> qexistsl_tac [`k`,`raw`,`tys`] >> simp[]) >>
   qabbrev_tac `vv = LocatedValue (EL k tys) (mk_ptr dst LocCode)` >>
+  `cenv.ce_is_ctor /\ (?x. raw' = Value x) ==>
+    ?src id root_off root_ty root_rt.
+      MEM (StateRef (src,id))
+        (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules
+          (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))) /\
+      FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc root_off) /\
+      cenv.ce_module_var_type (src,id) = SOME root_ty /\
+      evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+      root_off <= w2n (w + n2w (SUM (MAP type_memory_size (TAKE k tvs)))) /\
+      w2n (w + n2w (SUM (MAP type_memory_size (TAKE k tvs)))) + type_memory_size (EL k tvs) <=
+        root_off + type_memory_size root_rt` by
+    (strip_tac >>
+     `vv_location bvv = SOME LocCode` by (Cases_on `bvv` >> fs[vv_loc_def, vv_location_def]) >>
+     `?v. raw = Value v` by
+       (qpat_assum `raw' = Value _` (fn eq =>
+          qpat_assum `select_result _ _ _ _ _ = _`
+            (ACCEPT_TAC o MATCH_MP tuple_selected_value_base o REWRITE_RULE [eq]))) >>
+     `w2n w + type_memory_size (TupleTV tvs) < dimword (:256)` by
+       (`immutable_holds_mods cenv cx (TupleT tys) raw w ee t` by
+          (Cases_on `bvv` >> gvs[vv_loc_def, vv_location_def, vv_operand_def, vv_holds_mods_def]) >>
+        gvs[immutable_holds_mods_def] >>
+        drule_all_then (mp_tac o cj 2) immutable_holds_bounds >> simp[]) >>
+     `w2n (w + n2w (SUM (MAP type_memory_size (TAKE k tvs)))) =
+       w2n w + SUM (MAP type_memory_size (TAKE k tvs))` by
+       (irule field_ptr_w2n >>
+        qexistsl_tac [`type_memory_size (EL k tvs)`, `type_memory_size (TupleTV tvs)`] >> simp[]) >>
+     qpat_assum `cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+     impl_tac >- simp[] >> disch_then (qx_choose_then `base_val` strip_assume_tac) >>
+     qpat_x_assum `!rt a. evaluate_type _ (TupleT tys) = SOME rt /\ _ ==> _`
+       (qspecl_then [`TupleTV tvs`, `w`] mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >>
+     qpat_x_assum `(?v. raw = Value v) ==> ?src id root_off root_ty root_rt. _` mp_tac >>
+     impl_tac >- simp[] >>
+     disch_then (qx_choosel_then [`src`, `id`, `root_off`, `root_ty`, `root_rt`] strip_assume_tac) >>
+     irule bodySimFullTheory.ctor_immutable_value_root_mono >> qexists_tac `obj` >>
+     conj_tac
+     >- simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+             vyperSubscriptOverlapTheory.accesses_expr_def,
+             vyperSubscriptOverlapTheory.reached_functions_def,
+             vyperTypeCallGraphTheory.int_calls_expr_def] >>
+     qexistsl_tac [`src`, `id`, `root_off`, `root_ty`, `root_rt`] >> simp[] >>
+     decide_tac) >>
+  `cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==>
+    ?v. read_result cx raw ee = (INL v,ee) /\
+        !rt a. evaluate_type (get_tenv cx) (TupleT tys) = SOME rt /\
+               eval_operand (vv_operand bvv) s = SOME a ==>
+               w2n a + type_memory_size rt <= lo /\
+               (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+                      val_in_memory rt v (w2n a) mem)` by
+    (strip_tac >>
+     qpat_assum `cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?v. _` mp_tac >>
+     impl_tac >- simp[] >>
+     disch_then (qx_choose_then `base_v` strip_assume_tac) >>
+     qexists_tac `base_v` >> simp[] >>
+     qx_genl_tac [`rt`,`a`] >> strip_tac >>
+     qpat_x_assum `!rt a. evaluate_type _ (TupleT tys) = SOME rt /\ _ ==> _`
+       (qspecl_then [`rt`,`a`] mp_tac) >> simp[]) >>
   `vv_holds_mods cenv cx (EL k tys) raw' vv ee t /\
    ptr_vv_ok cx (EL k tys) raw' vv ee G' tn' t /\
    (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -216,24 +282,20 @@ Resume tuple_subscript_selected_post_mods[code]:
      simp[] >> goal_assum (drule_at (Pat `ptr_vv_ok _ _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `read_result cx raw ee = _`)) >>
      simp[] >> strip_tac >>
-     qpat_x_assum `cenv.ce_is_ctor /\ vv_location bvv = _ ==> _` mp_tac >> simp[]) >>
-  `!v. raw' <> Value v` by (rpt strip_tac >> qpat_assum `!v. raw' = Value v ==> _` drule >> simp[]) >>
+     qpat_x_assum `cenv.ce_is_ctor /\ vv_location bvv = _ ==> ?v. _` mp_tac >> gvs[]) >>
+  `!v. raw' = Value v ==> cenv.ce_is_ctor` by
+    (qx_gen_tac `selected` >> strip_tac >>
+     qpat_assum `!v. raw' = Value v ==> _` (qspec_then `selected` mp_tac) >>
+     fs[]) >>
   qpat_x_assum `dst = Var out` SUBST_ALL_TAC >>
   qpat_assum `vv_loc bvv = LocCode` SUBST_ALL_TAC >>
   fs[Abbr `vv`,mk_ptr_def,vv_location_def,vv_operand_def,vv_post_mods_def,
-     expr_type_def,vv_store_bound_nonmem] >>
+     expr_type_def,vv_store_bound_nonmem,vv_own_def] >>
   qpat_x_assum `cenv.ce_is_ctor ==> ?v. read_result cx raw' ee = _ /\ _` mp_tac >>
-  simp[] >> rpt strip_tac >> first_assum (drule_all_then ACCEPT_TAC)
+  simp[] >> rpt strip_tac >> gvs[] >>
+  first_assum (drule_all_then ACCEPT_TAC)
 QED
-*)
-*)
-(*
-Resume tuple_subscript_selected_post_mods[code]:
-  cheat
-QED
-*)
 
-(*
 Resume tuple_subscript_selected_post_mods[slots]:
   `eval_operand dst t = SOME (w + n2w (tuple_prefix_slot_size k tvs))` by simp[] >>
   `slot_loc tr <> LocMemory /\ slot_loc tr <> LocCode` by (Cases_on `tr` >> simp[slot_loc_def]) >>
@@ -249,6 +311,5 @@ Resume tuple_subscript_selected_post_mods[slots]:
   fs[mk_ptr_def,vv_location_def,vv_post_mods_def,expr_type_def,vv_store_bound_nonmem] >>
   rpt strip_tac >> first_assum (drule_all_then ACCEPT_TAC)
 QED
-*)
 
-(* Finalise tuple_subscript_selected_post_mods *)
+Finalise tuple_subscript_selected_post_mods

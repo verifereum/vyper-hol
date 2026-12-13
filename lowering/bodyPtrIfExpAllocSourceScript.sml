@@ -28,11 +28,27 @@ Proof
   >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem vv_post_alloc_map_frame:
+  post_value_type cenv e = expr_type e /\
+  vv_post H ctx fn cenv cx e es sa sb s0 es' raw vv s /\
+  stmt_state_rel H ctx fn cenv cx es' q /\
+  q.vs_memory = s.vs_memory /\
+  contract_storage q = contract_storage s /\
+  contract_transient q = contract_transient s /\
+  eval_operand (vv_operand vv) q = eval_operand (vv_operand vv) s /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+               FLOOKUP q.vs_allocas aid = SOME entry) /\
+  (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s) /\
+  (!n b sz. local_region cenv es'.scopes q n b sz <=>
+            local_region cenv es'.scopes s n b sz) /\
+  sb.cs_next_id <= sc.cs_next_id ==>
+  vv_post H ctx fn cenv cx e es sa sc s0 es' raw vv q
 Proof
   strip_tac >>
   `vv_holds cenv cx (expr_type e) raw vv es' q` by
-    (irule vv_holds_vars_frame >> simp[] >> qexists_tac `s` >> gvs[vv_post_def]) >>
+    (irule vv_holds_vars_frame >> simp[] >> qexists_tac `s` >> fs[vv_post_def] >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     gvs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
   `vv_at cenv cx (expr_type e) sa sc es' raw vv q` by
     (irule vv_at_alloc_map_frame >> simp[] >>
      qexistsl_tac [`s`, `sb`] >> gvs[vv_post_def]) >>
@@ -55,25 +71,6 @@ Proof
   conj_tac
   >- (Cases_on `vv` >> gvs[vv_storage_live_def, vv_operand_def]) >>
   rpt strip_tac >> metis_tac[]
-QED
-*)
-Theorem vv_post_alloc_map_frame:
-  post_value_type cenv e = expr_type e /\
-  vv_post H ctx fn cenv cx e es sa sb s0 es' raw vv s /\
-  stmt_state_rel H ctx fn cenv cx es' q /\
-  q.vs_memory = s.vs_memory /\
-  contract_storage q = contract_storage s /\
-  contract_transient q = contract_transient s /\
-  eval_operand (vv_operand vv) q = eval_operand (vv_operand vv) s /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-               FLOOKUP q.vs_allocas aid = SOME entry) /\
-  (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s) /\
-  (!n b sz. local_region cenv es'.scopes q n b sz <=>
-            local_region cenv es'.scopes s n b sz) /\
-  sb.cs_next_id <= sc.cs_next_id ==>
-  vv_post H ctx fn cenv cx e es sa sc s0 es' raw vv q
-Proof
-  cheat
 QED
 
 Theorem alloca_step_contracts:

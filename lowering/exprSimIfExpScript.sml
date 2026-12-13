@@ -510,7 +510,20 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem ifexp_alloc_preserves_post:
+  !ctx func cenv cx e es origin sa sm buf sz s0 es' raw vv s.
+    compile_alloc_buffer sz sa = (buf,sm) /\
+    vv_post H ctx func cenv cx e es origin sa s0 es' raw vv s /\
+    fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+    origin.cs_next_var <= sa.cs_next_var /\ sz < dimword (:256) /\
+    MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
+      [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
+    (!x. vv_operand vv = Var x ==> not_fresh_at sa x) ==>
+    ?q w. run_inst_seq (emitted_insts sa sm) s = OK q /\
+      vv_post H ctx func cenv cx e es origin sm s0 es' raw vv q /\
+      eval_operand buf.buf_operand q = SOME w /\
+      FLOOKUP q.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
+      q.vs_memory = s.vs_memory
 Proof
   rpt strip_tac >>
   `stmt_state_rel H ctx func cenv cx es' s` by fs[vv_post_def] >>
@@ -521,9 +534,10 @@ Proof
   `eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s` by
     (Cases_on `vv_operand vv` >> gvs[eval_operand_def]) >>
   `vv_holds cenv cx (post_value_type cenv e) raw vv es' t` by
-    (fs[vv_post_def] >> Cases_on `vv` >>
-     gvs[vv_holds_def, vv_operand_def, expr_val_rel_def, storage_holds_def] >>
-     BasicProvers.every_case_tac >> gvs[] >> metis_tac[immutable_holds_memory_cong]) >>
+    (irule exprSimVVFrameTheory.vv_holds_vars_frame >> qexists_tac `s` >>
+     fs[vv_post_def] >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def]) >>
   `!n b len. local_region cenv es'.scopes t n b len <=>
              local_region cenv es'.scopes s n b len` by
     (drule_all ifexp_alloc_local_regions >> simp[]) >>
@@ -546,24 +560,6 @@ Proof
   >- (irule locals_kept_mem_tail >> qexists_tac `s` >> simp[]) >>
   strip_tac >> irule exprSimPropsTheory.pure_frame_mem_tail >>
   qexists_tac `s` >> simp[]
-QED
-*)
-Theorem ifexp_alloc_preserves_post:
-  !ctx func cenv cx e es origin sa sm buf sz s0 es' raw vv s.
-    compile_alloc_buffer sz sa = (buf,sm) /\
-    vv_post H ctx func cenv cx e es origin sa s0 es' raw vv s /\
-    fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
-    origin.cs_next_var <= sa.cs_next_var /\ sz < dimword (:256) /\
-    MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
-      [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
-    (!x. vv_operand vv = Var x ==> not_fresh_at sa x) ==>
-    ?q w. run_inst_seq (emitted_insts sa sm) s = OK q /\
-      vv_post H ctx func cenv cx e es origin sm s0 es' raw vv q /\
-      eval_operand buf.buf_operand q = SOME w /\
-      FLOOKUP q.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
-      q.vs_memory = s.vs_memory
-Proof
-  cheat
 QED
 
 (* Rebase variables without changing allocation ownership. *)

@@ -74,13 +74,14 @@ Resume target_mapping_tail_full[execution]:
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\
     t2.vs_alloca_next <= t.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx t2 tn2 t tm /\
     (!H. valid_horizon cx st0 H mid2.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t2,G2,tn2) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx mid2 t /\
       ghost_inv_at (DF H) lo d cenv cx mid2 HG tm t)` by
     (qspecl_then [`iop`, `storage_trace_horizon mid2.storage_trace`]
-       ho_match_mp_tac (Q.GENL [`key`, `H0`] mapping_suffix_full_run) >>
+       ho_match_mp_tac (Q.GENL [`key`, `H0`] mapping_suffix_full_run_kept) >>
      simp[] >> first_assum ACCEPT_TAC) >>
   suspend "frames"
 QED
@@ -133,7 +134,6 @@ Resume target_mapping_tail_full[frames]:
   suspend "outcome"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume target_mapping_tail_full[outcome]:
   Cases_on `extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
     (ValueSubscript v) mid2` >> rename1 `extend_place _ _ _ _ = (res,ee)` >>
@@ -142,6 +142,10 @@ Resume target_mapping_tail_full[outcome]:
     metis_tac[valid_horizon_frame, storage_trace_frame_extend_place] >>
   `s0.vs_alloca_next <= t.vs_alloca_next` by decide_tac >>
   qpat_x_assum `r = _` SUBST_ALL_TAC >>
+  `ctor_immutable_kept lo
+      (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+      cenv cx s0 tn0 t tm` by
+    (drule_all_then (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL]) ctor_immutable_kept_append) >>
   irule mapping_extension_full_outcome >>
   simp[] >> qexistsl_tac [`HG`, `t`, `tm`] >>
   simp[] >> rpt strip_tac >>
@@ -150,10 +154,6 @@ Resume target_mapping_tail_full[outcome]:
   qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
   qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _` drule >>
   rpt strip_tac >> fs[expr_post_def]
-QED
-*)
-Resume target_mapping_tail_full[outcome]:
-  cheat
 QED
 
 Finalise target_mapping_tail_full

@@ -166,23 +166,6 @@ Proof
   gvs[expr_post_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `vv_holds cenv cx (ArrayT et bd) (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) ee q /\
-   vv_at cenv cx (ArrayT et bd) sa sb ee (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) q` by
-    fs[vv_post_def, vyperASTTheory.expr_type_def] >>
-  `read_result cx (Value (ArrayV av)) ee = (INL (ArrayV av),ee) /\
-   read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
-  `vv_holds cenv cx et (Value v) (LocatedValue et (mk_ptr dst LocMemory)) ee q` by
-    metis_tac[vv_holds_array_element] >>
-  `vv_at cenv cx et sa sb ee (Value v) (LocatedValue et (mk_ptr dst LocMemory)) q` by
-    (irule memory_array_value_element_at >> simp[] >> goal_assum (drule_at Any) >>
-     qexistsl_tac [`i`,`w`] >> gvs[]) >>
-  fs[vv_post_def, vyperASTTheory.expr_type_def, vv_place_ptr_def, vv_storage_live_def,
-     contextTheory.mk_ptr_def] >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem memory_value_array_element_post:
   vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sb s0 ee
     (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) q /\
@@ -196,7 +179,21 @@ Theorem memory_value_array_element_post:
   vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 ee (Value v)
     (LocatedValue et (mk_ptr dst LocMemory)) q
 Proof
-  cheat
+  strip_tac >>
+  `vv_holds cenv cx (ArrayT et bd) (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) ee q /\
+   vv_at cenv cx (ArrayT et bd) sa sb ee (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) q` by
+    fs[vv_post_def, vyperASTTheory.expr_type_def] >>
+  `read_result cx (Value (ArrayV av)) ee = (INL (ArrayV av),ee) /\
+   read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
+  `vv_holds cenv cx et (Value v) (LocatedValue et (mk_ptr dst LocMemory)) ee q` by
+    (mp_tac (Q.INST [`ann` |-> `ArrayT et bd`, `es` |-> `ee`,
+                     `s` |-> `q`, `r` |-> `Value (ArrayV av)`,
+                     `child` |-> `Value v`] vv_holds_array_element) >> gvs[]) >>
+  `vv_at cenv cx et sa sb ee (Value v) (LocatedValue et (mk_ptr dst LocMemory)) q` by
+    (irule memory_array_value_element_at >> simp[] >> goal_assum (drule_at Any) >>
+     qexistsl_tac [`i`,`w`] >> gvs[]) >>
+  fs[vv_post_def, vyperASTTheory.expr_type_def, vv_place_ptr_def, vv_storage_live_def,
+     contextTheory.mk_ptr_def] >> first_assum ACCEPT_TAC
 QED
 
 Theorem live_memory_value_array_suffix_summary_family:

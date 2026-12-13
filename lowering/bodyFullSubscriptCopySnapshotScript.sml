@@ -387,7 +387,6 @@ Resume subscript_array_copy_snapshot_caller_frame[caller_frame]:
   suspend "ghost"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_array_copy_snapshot_caller_frame[ghost]:
   `!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sl x` by
     (rpt strip_tac >> `not_fresh_at sa x` by metis_tac[] >> simp[]) >>
@@ -427,11 +426,22 @@ Resume subscript_array_copy_snapshot_caller_frame[ghost]:
       (drule_then (map_every assume_tac o CONJUNCTS))) >>
   `sl.cs_current_bb = sc.cs_current_bb` by
     (qpat_assum `u.vs_current_bb = sc.cs_current_bb` mp_tac >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses ce.ce_modules obj) ce cx s0 tn0 u tu` by
+    (rewrite_tac[ctor_immutable_kept_def] >> qx_genl_tac [`src_id`,`imm`,`off`,`imm_ty`,`itv`] >> strip_tac >>
+     qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 z tz`
+       (mp_tac o Q.SPECL [`src_id`,`imm`,`off`,`imm_ty`,`itv`] o
+        REWRITE_RULE [ctor_immutable_kept_def]) >>
+     impl_tac >- simp[] >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!a n. _ ==> mem_bytes_at a n u.vs_memory = _`
+          (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+         (impl_tac >- decide_tac) >> simp[]) >>
+     gen_tac >> strip_tac >>
+     `i IN tz.t_mem` by
+       (qpat_assum `!i. ~(_ <= i /\ _) ==> (i IN tu.t_mem <=> _)` (qspec_then `i` mp_tac) >>
+        (impl_tac >- decide_tac) >> simp[]) >>
+     qpat_assum `!i. _ ==> i IN tn0.t_mem` (drule_all_then ACCEPT_TAC)) >>
   qexistsl [`u`,`Gu`,`tu`,`dst`,`dw`] >> simp[]
-QED
-*)
-Resume subscript_array_copy_snapshot_caller_frame[ghost]:
-  cheat
 QED
 
 Finalise subscript_array_copy_snapshot_caller_frame

@@ -26,16 +26,6 @@ Ancestors
   tupleImmutableCursorSource[qualified] bodyFullSubscriptSlotSource
   exprSimSubscriptMap[qualified] gasOutcomeFullIntroMods externalReturnCopyRecursive[qualified]
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> qexists `v` >> simp[arithmeticTheory.ADD_COMM] >>
-  rpt gen_tac >> strip_tac >>
-  mp_tac (Q.INST [`entry` |-> `fin`, `ee` |-> `fin`, `u` |-> `q`]
-                  extcall_request_saved_ctor_read) >>
-  simp[arithmeticTheory.ADD_COMM] >>
-  (impl_tac >- (qexists `raw` >> simp[])) >> simp[]
-QED
-*)
 Theorem selected_constructor_code_read[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env fin /\
@@ -51,7 +41,23 @@ Theorem selected_constructor_code_read[local]:
       !mem. mem_agree_outside tn.t_mem q.vs_memory mem ==>
             val_in_memory rt val (w2n w) mem
 Proof
-  cheat
+  strip_tac >> qexists `v` >> simp[arithmeticTheory.ADD_COMM] >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`entry` |-> `fin`, `ee` |-> `fin`, `u` |-> `q`]
+                  extcall_request_saved_ctor_read) >>
+  simp[arithmeticTheory.ADD_COMM] >>
+  impl_tac
+  >- (conj_tac
+      >- (qexists_tac `PlaceR (ImmutablePlace src id path)` >> simp[]) >>
+      rpt strip_tac >>
+      qpat_x_assum `!raw. _ ==> ~immutable_holds _ _ _ _ _ _ _`
+        (qspec_then `PlaceR (ImmutablePlace src id path)` mp_tac) >>
+      simp[] >>
+      `immutable_holds cenv cx ty (PlaceR (ImmutablePlace src id path)) w fin q` by
+        gvs[vv_holds_def] >>
+      qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac >>
+      simp[immutable_holds_def]) >>
+  simp[]
 QED
 
 (* A fixed projection can be read from the current root even if the index
@@ -1096,27 +1102,6 @@ Proof
   fs[contextTheory.mk_ptr_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `evaluate_subscripts (ArrayTV etv bd) (ArrayV av) [ValueSubscript (IntV i)] = INL v` by
-    simp[evaluate_subscripts_def] >>
-  drule_all live_immutable_select >> disch_then (qspec_then `ArrayT et bd` strip_assume_tac) >>
-  simp[] >> conj_tac
-  >- (simp[vv_holds_def, contextTheory.mk_ptr_def] >>
-      `value_has_type etv v` by
-        (drule vyperAssignPreservesTypeTheory.array_index_has_type >>
-         disch_then (qspecl_then [`etv`,`bd`] mp_tac) >>
-         simp[] >> metis_tac[vyperTypeValuesTheory.evaluate_type_well_formed_type_value]) >>
-      drule_all exprSimSubscriptArrayFramedTheory.immutable_holds_array_element >>
-      simp[immutable_holds_def]) >>
-  drule_all exprSimSubscriptArraySuffixTheory.array_element_step_offset >> strip_tac >>
-  drule_all exprSimPropsTheory.mem_path_offset_snoc >> strip_tac >>
-  simp[vv_place_ptr_def, contextTheory.mk_ptr_def] >>
-  PURE_REWRITE_TAC[wordsTheory.word_add_n2w, arithmeticTheory.ADD_ASSOC] >>
-  REFL_TAC
-QED
-*)
 Theorem live_immutable_selected_facts:
   (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
   FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
@@ -1142,7 +1127,34 @@ Theorem live_immutable_selected_facts:
   vv_place_ptr cenv cx fin q (PlaceR (ImmutablePlace src id (path ++ [ValueSubscript (IntV i)])))
     (LocatedValue et (mk_ptr dst LocCode))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `evaluate_subscripts (ArrayTV etv bd) (ArrayV av) [ValueSubscript (IntV i)] = INL v` by
+    simp[evaluate_subscripts_def] >>
+  drule_all live_immutable_select >> disch_then (qspec_then `ArrayT et bd` strip_assume_tac) >>
+  simp[] >> conj_tac
+  >- (simp[vv_holds_def, contextTheory.mk_ptr_def] >>
+      `value_has_type etv v` by
+        (drule vyperAssignPreservesTypeTheory.array_index_has_type >>
+         disch_then (qspecl_then [`etv`,`bd`] mp_tac) >>
+         simp[] >> metis_tac[vyperTypeValuesTheory.evaluate_type_well_formed_type_value]) >>
+      `immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd)
+        (PlaceR (ImmutablePlace src id path)) (n2w (off+k)) fin s` by
+        (qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac >>
+         simp[immutable_holds_def]) >>
+      `immutable_holds cenv cx et (PlaceR (ImmutablePlace src id
+         (path ++ [ValueSubscript (IntV i)]))) (n2w (off+k) + n2w
+           ((case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv))
+           fin s` by
+        (irule exprSimSubscriptArrayFramedTheory.immutable_holds_array_element >> simp[] >>
+         qexistsl_tac [`av`, `PlaceR (ImmutablePlace src id path)`] >>
+         once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[]) >>
+      qpat_x_assum `immutable_holds cenv cx et _ _ fin s` mp_tac >>
+      simp[immutable_holds_def]) >>
+  drule_all exprSimSubscriptArraySuffixTheory.array_element_step_offset >> strip_tac >>
+  drule_all exprSimPropsTheory.mem_path_offset_snoc >> strip_tac >>
+  simp[vv_place_ptr_def, contextTheory.mk_ptr_def] >>
+  PURE_REWRITE_TAC[wordsTheory.word_add_n2w, arithmeticTheory.ADD_ASSOC] >>
+  REFL_TAC
 QED
 
 (* The successful index cut, before executing the immutable bounds suffix. *)
@@ -1216,7 +1228,8 @@ Theorem subscript_live_immutable_select_full:
        (!t' p'. LocatedValue et (mk_ptr dst LocCode) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok cenv (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tnz /\
+       z.vs_memory = s.vs_memory /\ tnz.t_mem = tni.t_mem)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof

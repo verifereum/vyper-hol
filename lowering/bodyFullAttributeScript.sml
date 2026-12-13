@@ -147,10 +147,13 @@ Resume attribute_vv_sim_full[selected]:
 QED
 
 Resume attribute_vv_sim_full[endpoint_posts]:
+  qpat_x_assum `vv_post (storage_trace_horizon mid.storage_trace) _ _ _ _ obj _ _ sm _ _ _ bvv s`
+    kall_tac >>
   `t = update_var (STRING #"%" (toString sm.cs_next_var))
       (w + n2w (attr_offset cenv (expr_type obj) (vv_loc bvv) fld)) s
       with vs_inst_idx := SUC s.vs_inst_idx` by simp[] >>
-  drule_all bodyPtrAttributeCaseTheory.attribute_add_vv_post >>
+  drule_all (Q.INST [`H` |-> `H`]
+    bodyPtrAttributeCaseTheory.attribute_add_vv_post) >>
   disch_then (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
   pop_assum (fn th => rewrite_tac[GSYM th]) >> strip_tac >>
   `eval_operand p t = SOME (w + n2w (attr_offset cenv (expr_type obj) (vv_loc bvv) fld))` by
@@ -199,18 +202,20 @@ Resume attribute_vv_sim_full[place_ptr]:
   simp[NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume attribute_vv_sim_full[selected_post]:
   `post_value_type cenv obj = expr_type obj` by simp[] >>
   `eval_operand p t = SOME (w + n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld))` by simp[] >>
   `!vl. read_result cx tv mid = (INL (StructV vl),mid) ==>
      ?v. ALOOKUP vl fld = SOME v /\ read_result cx tv' mid = (INL v,mid)` by simp[] >>
   drule_then assume_tac exprSimPropsTheory.select_result_memory_place >>
+  `vv_loc bvv = LocCode /\
+    ~immutable_holds (cenv with ce_is_ctor := F) cx (StructT sid) tv w mid t ==>
+    (!vl v. read_result cx tv mid = (INL (StructV vl),mid) /\
+      ALOOKUP vl fld = SOME v ==> tv' = Value v) /\
+    w2n w + attr_offset cenv (StructT sid) LocCode fld < dimword (:256)` by
+    (strip_tac >> drule_all_then strip_assume_tac attribute_code_selection_guard >>
+     simp[] >> rpt strip_tac >> gvs[]) >>
   drule_all attr_vv_post >> simp[]
-QED
-*)
-Resume attribute_vv_sim_full[selected_post]:
-  cheat
 QED
 
 Resume attribute_vv_sim_full[current_bb]:
@@ -246,19 +251,26 @@ Resume attribute_vv_sim_full[ghost_inv]:
   gvs[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume attribute_vv_sim_full[ghost_kept]:
-  qpat_x_assum `out = STRING _ _` SUBST_ALL_TAC >>
-  drule_all attribute_fresh_full_ghost_update >> strip_tac >>
-  qpat_x_assum `!w s'' n. _` (qspecl_then [`w`, `s`, `0`] mp_tac) >>
-  simp[]
-QED
-*)
-Resume attribute_vv_sim_full[ghost_kept]:
-  cheat
+  conj_tac
+  >- (qpat_x_assum `out = STRING _ _` SUBST_ALL_TAC >>
+      drule_all attribute_fresh_full_ghost_update >> strip_tac >>
+      qpat_x_assum `!w s'' n. _` (qspecl_then [`w`, `s`, `0`] mp_tac) >>
+      simp[]) >>
+  `t.vs_memory = s.vs_memory` by simp[venomStateTheory.update_var_def] >>
+  `expr_accesses cenv.ce_modules (Attribute ann obj fld) =
+   expr_accesses cenv.ce_modules obj` by
+    simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         vyperTypeCallGraphTheory.int_calls_expr_def] >>
+  qpat_assum `t.vs_memory = _` (fn mem =>
+    qpat_assum `tn2.t_mem = _` (fn taint =>
+      pop_assum (fn accesses => REWRITE_TAC[bodyPtrDefsTheory.ctor_immutable_kept_def, mem, taint, accesses]))) >>
+  qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 s tn1`
+    (ACCEPT_TAC o REWRITE_RULE [bodyPtrDefsTheory.ctor_immutable_kept_def])
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume attribute_vv_sim_full[owned_value]:
   qx_gen_tac `child` >> strip_tac >>
   `?sv. tv = Value sv` by
@@ -267,11 +279,14 @@ Resume attribute_vv_sim_full[owned_value]:
        (mp_tac o MATCH_MP vyperPlaceResultTypingTheory.extend_place_result_shape o
         REWRITE_RULE [select_result_def]) >> simp[]) >>
   `vv_own cenv cx (StructT sid) sa sm mid tv bvv s /\
-   vv_loc bvv = LocMemory` by
+   (vv_loc bvv <> LocMemory ==> cenv.ce_is_ctor /\ vv_loc bvv = LocCode)` by
     (qpat_x_assum `!v. tv = Value v /\ _ ==> _` mp_tac >>
      simp[compileEnvTheory.is_word_type_def, compileEnvTheory.is_bytestring_type_def] >>
      strip_tac >> Cases_on `bvv` >>
      gvs[exprSimAttributePropsTheory.vv_loc_def, contextTheory.vv_location_def]) >>
+  reverse (Cases_on `vv_loc bvv = LocMemory`)
+  >- (qpat_assum `vv_loc bvv <> LocMemory ==> _` (drule_then strip_assume_tac) >>
+      simp[vv_own_def, contextTheory.mk_ptr_def]) >>
   `!x. not_fresh_at sa x ==> x <> out` by
     (rpt strip_tac >> gvs[loweringStateRelDefsTheory.not_fresh_at_def] >>
      first_x_assum (qspec_then `sm.cs_next_var` mp_tac) >> simp[]) >>
@@ -331,33 +346,78 @@ Resume attribute_vv_sim_full[owned_value]:
     qpat_assum `read_result cx tv' mid = (INL fv,mid)`
       (ACCEPT_TAC o REWRITE_RULE [eq]))
 QED
-*)
-Resume attribute_vv_sim_full[owned_value]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - root conjunct, values
 Resume attribute_vv_sim_full[code_field]:
   `t.vs_memory = s.vs_memory` by simp[venomStateTheory.update_var_def] >>
-  qpat_assum `vv_post H ctx func cenv cx obj es sa sm s0 mid tv bvv s`
-    (mp_then (Pos (el 3)) mp_tac attribute_code_field_full) >>
-  disch_then assume_tac >>
   strip_tac >>
-  simp[NoAsms, arithmeticTheory.ADD_COMM, vyperASTTheory.expr_type_def] >>
-  qpat_assum `t.vs_memory = s.vs_memory` (fn th => rewrite_tac[th]) >>
-  qpat_assum `tn2.t_mem = tn1.t_mem` (fn th => rewrite_tac[th]) >>
-  qpat_assum `!w tv' tn' tn t lo fld es0 env dst ann. _`
-    (irule o SRULE [arithmeticTheory.ADD_COMM, vyperASTTheory.expr_type_def]) >>
-  simp[] >>
-  conj_tac >- (qexists_tac `tn1` >> simp[]) >>
-  qexistsl_tac [`env`, `es with gas_obs := gas_explicit marks s0.vs_gas_readings`, `fld`, `mods`] >>
-  simp[abi_decode_pre_mods_gas_obs]
+  `vv_loc bvv = LocCode /\ vv_location bvv = SOME LocCode` by
+    (Cases_on `bvv` >> fs[vv_loc_def, contextTheory.vv_location_def, contextTheory.mk_ptr_def]) >>
+  qpat_assum `vv_post H ctx func cenv cx obj es sa sm s0 mid tv bvv s`
+    (mp_then (Pos (el 3)) assume_tac attribute_code_field_full) >>
+  `?val. read_result cx tv' mid = (INL val,mid) /\
+      !rt a. evaluate_type (get_tenv cx) ann = SOME rt /\
+        eval_operand (vv_operand (LocatedValue ann (mk_ptr p (vv_loc bvv)))) t = SOME a ==>
+        w2n a + type_memory_size rt <= lo /\
+        (!mem. mem_agree_outside tn2.t_mem t.vs_memory mem ==>
+               val_in_memory rt val (w2n a) mem)` by
+    (qpat_assum `!w tv' tn' tn t mods lo fld es0 env dst ann. _`
+       (qspecl_then [`w`, `tv'`, `tn2`, `tn1`, `t`, `mods`, `lo`, `fld`,
+                    `es with gas_obs := gas_explicit marks s0.vs_gas_readings`, `env`, `p`, `ann`] mp_tac) >>
+     impl_tac
+     >- (simp[abi_decode_pre_mods_gas_obs] >>
+         qpat_x_assum `cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+         simp[] >> metis_tac[]) >>
+     simp[vyperASTTheory.expr_type_def]) >>
+  rename1 `read_result cx tv' mid = (INL field_val,mid)` >>
+  `field_val = fv` by fs[] >>
+  qpat_x_assum `field_val = fv` SUBST_ALL_TAC >>
+  qexists_tac `fv` >> conj_tac >- first_assum ACCEPT_TAC >>
+  simp[NoAsms, vyperASTTheory.expr_type_def] >>
+  qx_genl_tac [`rt`, `a`] >> strip_tac >>
+  qpat_x_assum `!rt a. evaluate_type _ ann = SOME rt /\ _ ==> _`
+    (qspecl_then [`rt`, `a`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  conj_tac >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >>
+  `?v. tv = Value v` by
+    (Cases_on `tv` >> gvs[select_result_def, raise_def] >>
+     drule_then strip_assume_tac vyperPlaceResultTypingTheory.extend_place_result_shape >> gvs[]) >>
+  `w2n w + type_memory_size (StructTV fs) < dimword (:256)` by
+    (`immutable_holds cenv cx (StructT sid) tv w mid s` by
+       (qpat_assum `vv_post _ _ _ _ _ obj _ sa sm s0 mid tv bvv s`
+          (mp_tac o cj 3 o REWRITE_RULE [vv_post_def]) >>
+        Cases_on `bvv` >> gvs[vv_holds_def, contextTheory.vv_location_def,
+                               contextTheory.vv_operand_def]) >>
+     qpat_assum `tv = Value _` SUBST_ALL_TAC >>
+     drule_all exprSimCopyTheory.immutable_holds_bounds >> simp[]) >>
+  `w2n a = w2n w + attr_offset cenv (StructT sid) LocCode fld /\
+    attr_offset cenv (StructT sid) LocCode fld + type_memory_size ftv <=
+      type_memory_size (StructTV fs)` by
+    (`attr_offset cenv (StructT sid) LocCode fld + type_memory_size ftv <=
+       type_memory_size (StructTV fs)` by
+       (drule_all exprSimFieldLayoutTheory.struct_field_offset_le >>
+        simp[attr_offset_def, valueEncodingTheory.type_memory_size_def]) >>
+     `a = w + n2w (attr_offset cenv (StructT sid) LocCode fld)` by
+       fs[contextTheory.vv_operand_def, contextTheory.mk_ptr_def] >>
+     simp[] >> irule field_ptr_w2n >>
+     qexistsl_tac [`type_memory_size ftv`, `type_memory_size (StructTV fs)`] >> simp[]) >>
+  qpat_assum `cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+  impl_tac >- simp[] >> disch_then (qx_choose_then `base_val` strip_assume_tac) >>
+  qpat_x_assum `!rt a. evaluate_type _ (post_value_type cenv obj) = SOME rt /\ _ ==> _`
+    (qspecl_then [`StructTV fs`, `w`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `(?v. tv = Value v) ==> ?src id off root_ty root_rt. _` mp_tac >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`src`, `id`, `off`, `root_ty`, `root_rt`] strip_assume_tac) >>
+  `rt = ftv` by fs[] >>
+  qexistsl_tac [`src`, `id`, `off`, `root_ty`, `root_rt`] >> simp[] >>
+  qpat_x_assum `MEM (StateRef (src,id)) _` mp_tac >>
+  simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def]
 QED
-*)
-Resume attribute_vv_sim_full[code_field]:
-  cheat
-QED
-
 Resume attribute_vv_sim_full[alloca_history]:
   drule emitted_insts_emit_op >> strip_tac >>
   `sb.cs_current_bb = sm.cs_current_bb` by

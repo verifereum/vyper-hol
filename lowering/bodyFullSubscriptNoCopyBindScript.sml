@@ -71,7 +71,16 @@ Theorem subscript_nocopy_bind_full:
                   eval_operand (vv_operand bvv) s = SOME w ==>
                   w2n w + type_memory_size rt <= lo /\
                   (!mem. mem_agree_outside tn1.t_mem s.vs_memory mem ==>
-                         val_in_memory rt v (w2n w) mem)) /\
+                         val_in_memory rt v (w2n w) mem) /\
+                  ((?x. raw = Value x) ==>
+                   ?src id off root_ty root_rt.
+                     MEM (StateRef (src,id))
+                       (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules e1)) /\
+                     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+                     cenv.ce_module_var_type (src,id) = SOME root_ty /\
+                     evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+                     off <= w2n w /\
+                     w2n w + type_memory_size rt <= off + type_memory_size root_rt)) /\
       (!t op. bvv = StackValue t op /\ ~is_word_type (post_value_type cenv e1) ==>
               ptr_buf_ok cenv e1 op G1 s) /\
       (!t p. bvv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
@@ -119,7 +128,17 @@ Theorem subscript_nocopy_bind_full:
                         SOME rt /\ eval_operand (vv_operand (LocatedValue ann (mk_ptr dst loc))) t = SOME w ==>
                         w2n w + type_memory_size rt <= lo /\
                         (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
-                               val_in_memory rt val (w2n w) mem)) /\
+                               val_in_memory rt val (w2n w) mem) /\
+                        ((?x. tv = Value x) ==>
+                         ?src id off root_ty root_rt.
+                           MEM (StateRef (src,id))
+                             (nonconstant_reads cenv.ce_modules
+                                (expr_accesses cenv.ce_modules (Subscript ann e1 e2))) /\
+                           FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+                           cenv.ce_module_var_type (src,id) = SOME root_ty /\
+                           evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+                           off <= w2n w /\
+                           w2n w + type_memory_size rt <= off + type_memory_size root_rt)) /\
           (!t' op. (LocatedValue ann (mk_ptr dst loc)) = StackValue t' op /\
                    ~is_word_type (post_value_type cenv (Subscript ann e1 e2)) ==>
                    ptr_buf_ok cenv (Subscript ann e1 e2) op G t) /\
@@ -392,7 +411,6 @@ Resume subscript_nocopy_bind_full[horizon]:
   metis_tac[Abbr `indexQ`]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_nocopy_bind_full[other_selection]:
   `local_ptrs_reserved cenv sm /\ local_ptrs_reserved cenv st2` by
     metis_tac[local_ptrs_reserved_next_var] >>
@@ -403,12 +421,7 @@ Resume subscript_nocopy_bind_full[other_selection]:
     `gas_explicit imarks s.vs_gas_readings`, `mid`, `s`, `tn1`] >>
   simp[] >> rpt strip_tac >> metis_tac[]
 QED
-*)
-Resume subscript_nocopy_bind_full[other_selection]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_nocopy_bind_full[fixed_pop]:
   qpat_x_assum `?n id path. _` strip_assume_tac >> gvs[] >>
   `expr_body_pre_mods mods cenv cx env e1 es` by
@@ -469,10 +482,6 @@ Resume subscript_nocopy_bind_full[fixed_pop]:
     (qpat_assum `ghost_kept_at lo cenv (es with gas_obs := _) sa G0 tn0 s0 G' tn'` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[ghost_kept_at_def] >> metis_tac[]) >>
   qexists_tac `r` >> simp[]
-QED
-*)
-Resume subscript_nocopy_bind_full[fixed_pop]:
-  cheat
 QED
 
 Finalise subscript_nocopy_bind_full
