@@ -348,7 +348,21 @@ Proof
   rpt (pairarg_tac >> gvs[]) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem ifexp_widen_vv_post_alloc_frame:
+  compile_ifexp_arm ce dty sty vv sm = (armop,armend) /\
+  vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
+  stmt_state_rel H ctx func ce cx ee u /\
+  u.vs_memory = s.vs_memory /\
+  contract_storage u = contract_storage s /\
+  contract_transient u = contract_transient s /\
+  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP u.vs_allocas aid = SOME entry) /\
+  (!n b sz. local_region ce ee.scopes u n b sz <=>
+            local_region ce ee.scopes s n b sz) /\
+  sm.cs_next_id <= sn.cs_next_id ==>
+  vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
 Proof
   strip_tac >>
   `!cenv cx ty sa sm es tv vv s t sn.
@@ -384,7 +398,12 @@ Proof
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
-    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[]) >>
+    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[] >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee u`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
   `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
     (qpat_assum `!cenv cx ty sa sm es tv vv s t sn. vv_at _ _ _ _ _ _ _ _ _ /\ _ ==> _` irule >>
      qexistsl [`s`, `sm`] >> simp[]) >>
@@ -406,25 +425,6 @@ Proof
          fs[storage_holds_def, immutable_holds_def] >> metis_tac[]) >>
      qexists_tac `s` >> simp[]) >>
   simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
-QED
-*)
-Theorem ifexp_widen_vv_post_alloc_frame:
-  compile_ifexp_arm ce dty sty vv sm = (armop,armend) /\
-  vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
-  stmt_state_rel H ctx func ce cx ee u /\
-  u.vs_memory = s.vs_memory /\
-  contract_storage u = contract_storage s /\
-  contract_transient u = contract_transient s /\
-  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
-  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-    FLOOKUP u.vs_allocas aid = SOME entry) /\
-  (!n b sz. local_region ce ee.scopes u n b sz <=>
-            local_region ce ee.scopes s n b sz) /\
-  sm.cs_next_id <= sn.cs_next_id ==>
-  vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
-Proof
-  cheat
 QED
 
 Theorem ifexp_widen_alloc_resources_frame:

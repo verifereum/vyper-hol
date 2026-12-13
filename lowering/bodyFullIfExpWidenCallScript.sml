@@ -247,14 +247,33 @@ QED
 
 Finalise ifexp_widened_call_copy_semantic_frame
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem ifexp_widened_call_alloc_vv_post_frame:
+  compile_ifexp_arm cenv t (lowered_value_type cenv e) vv sm = (op,sb) /\
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+  stmt_state_rel H ctx func cenv cx ee u /\
+  u.vs_memory = s.vs_memory /\
+  contract_storage u = contract_storage s /\
+  contract_transient u = contract_transient s /\
+  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP u.vs_allocas aid = SOME entry) /\
+  (!n b sz. local_region cenv ee.scopes u n b sz <=>
+            local_region cenv ee.scopes s n b sz) /\
+  sm.cs_next_id <= sn.cs_next_id ==>
+  vv_post H ctx func cenv cx e es sa sn s0 ee tv vv u
 Proof
   strip_tac >>
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv ee u` by
     (irule exprSimVVFrameTheory.vv_holds_vars_frame >>
-     goal_assum (drule_at Any) >> simp[]) >>
+     goal_assum (drule_at Any) >> simp[] >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx ee s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sn ee tv vv u` by
     (Cases_on `vv` >>
      fs[vv_at_def, vv_operand_def, expr_val_at_def] >>
@@ -289,25 +308,6 @@ Proof
      >- (qexists_tac `v` >> asm_rewrite_tac[]) >>
      qexists_tac `s` >> asm_rewrite_tac[]) >>
   simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
-QED
-*)
-Theorem ifexp_widened_call_alloc_vv_post_frame:
-  compile_ifexp_arm cenv t (lowered_value_type cenv e) vv sm = (op,sb) /\
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
-  stmt_state_rel H ctx func cenv cx ee u /\
-  u.vs_memory = s.vs_memory /\
-  contract_storage u = contract_storage s /\
-  contract_transient u = contract_transient s /\
-  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
-  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-    FLOOKUP u.vs_allocas aid = SOME entry) /\
-  (!n b sz. local_region cenv ee.scopes u n b sz <=>
-            local_region cenv ee.scopes s n b sz) /\
-  sm.cs_next_id <= sn.cs_next_id ==>
-  vv_post H ctx func cenv cx e es sa sn s0 ee tv vv u
-Proof
-  cheat
 QED
 
 Theorem ifexp_widened_call_alloc_resources_frame:
