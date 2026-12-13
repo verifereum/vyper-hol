@@ -1,5 +1,6 @@
 Theory requestCutClippedSafety
 Ancestors
+  loweringBudgetNonconsumingOracleTransport[qualified]
   loweringBudgetFrameOracleTransport
   requestCutOracleFrames requestCutOracleReplay e2eRequestCutDefs jointRequestCut
   concretizePtrCoverageStaticMemReachability frameRawProjection
@@ -47,62 +48,6 @@ Proof
   metis_tac[frame_reachable_raw]
 QED
 
-Triviality decode_step_outcome_update:
-  pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
-  step_inst_base i (s with vs_outcomes := os) =
-  exec_result_map (\t. t with vs_outcomes := os) (step_inst_base i s)
-Proof
-  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-       decodeAbortDefsTheory.operand_only_opcode_def] >>
-  strip_tac >>
-  simp[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
-       exec_read1_def, update_var_def, LET_THM] >>
-  TRY PURE_TOP_CASE_TAC >> simp[exec_result_map_def, update_var_def, revert_state_def, venom_state_fupdcanon] >>
-  TRY PURE_TOP_CASE_TAC >> simp[exec_result_map_def, update_var_def, revert_state_def, venom_state_fupdcanon] >>
-  TRY PURE_TOP_CASE_TAC >> simp[exec_result_map_def, update_var_def, revert_state_def, venom_state_fupdcanon] >>
-  TRY PURE_TOP_CASE_TAC >> simp[exec_result_map_def, update_var_def, revert_state_def, venom_state_fupdcanon] >>
-  TRY PURE_TOP_CASE_TAC >> simp[exec_result_map_def, update_var_def, revert_state_def, venom_state_fupdcanon] >>
-  TRY PURE_TOP_CASE_TAC >> simp[exec_result_map_def, update_var_def, revert_state_def, venom_state_fupdcanon] >>
-  rpt (PURE_TOP_CASE_TAC >> simp[exec_result_map_def, update_var_def, revert_state_def, venom_state_fupdcanon]) >>
-  simp[mload_def, read_memory_def, set_returndata_def, venom_state_fupdcanon]
-QED
-
-Triviality pure_decode_run_outcome_update:
-  !xs s os. pure_decode_run xs (s with vs_outcomes := os) <=> pure_decode_run xs s
-Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> simp[decodeAbortDefsTheory.decode_fault_at_def] >>
-  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >>
-  gvs[] >>
-  mp_tac (Q.INST [`i` |-> `h`] decode_step_outcome_update) >>
-  (impl_tac >- metis_tac[MEM]) >> disch_then assume_tac >>
-  Cases_on `step_inst_base h s` >> gvs[exec_result_map_def, venom_state_fupdcanon] >>
-  rename1 `step_inst_base h s = OK next` >>
-  qpat_x_assum `!u os. _`
-    (qspecl_then [`next with vs_inst_idx := SUC s.vs_inst_idx`, `os`] mp_tac) >>
-  simp[venom_state_fupdcanon]
-QED
-
-Triviality decode_abort_prefix_at_outcome_update:
-  decode_abort_prefix_at bb (s with vs_outcomes := os) <=> decode_abort_prefix_at bb s
-Proof
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
-  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` >>
-  fs[pure_decode_run_outcome_update] >>
-  qabbrev_tac `i = EL s.vs_inst_idx bb.bb_instructions` >>
-  mp_tac decode_step_outcome_update >>
-  (impl_tac >- fs[]) >> disch_then assume_tac >>
-  Cases_on `step_inst_base i s` >> gvs[exec_result_map_def] >>
-  rename1 `step_inst_base i s = OK next` >>
-  `!out value. update_var out value (next with vs_outcomes := os) =
-      update_var out value next with vs_outcomes := os` by
-    simp[update_var_def, venom_state_fupdcanon] >>
-  simp[venom_state_fupdcanon,
-       SRULE [venom_state_fupdcanon] (Q.INST [`s` |-> `st with vs_inst_idx := idx`]
-         (SPEC_ALL pure_decode_run_outcome_update))]
-QED
-
 Theorem request_cut_safety_outcome_update[local]:
   request_cut k (s with vs_outcomes := os) = request_cut k s /\
   raw_mem_ok C fn i (s with vs_outcomes := os) = raw_mem_ok C fn i s /\
@@ -119,7 +64,7 @@ Proof
        dload_offset_ok_def, inst_dload_in_section_def, access_ok_def,
        taint_ok_def, in_revert_forward_def, active_inst_def,
        allocas_from_def, allocas_below_fmp_def, ret_taint_def,
-       decodeAbortDefsTheory.decode_read_at_def, decode_abort_prefix_at_outcome_update] >>
+       decodeAbortDefsTheory.decode_read_at_def, loweringBudgetNonconsumingOracleTransportTheory.decode_abort_prefix_outcomes_update] >>
   rpt (PURE_TOP_CASE_TAC >> simp[])
 QED
 
@@ -133,13 +78,6 @@ Proof
   with_opcode_clause (fn clauses =>
     simp (clauses @ [halt_state_def, set_returndata_def, AllCaseEqs()])) >>
   rpt strip_tac >> gvs[halt_state_def, set_returndata_def]
-QED
-
-Triviality decode_stop_outcome_update:
-  decode_stop G tn fn (s with vs_outcomes := os) <=> decode_stop G tn fn s
-Proof
-  simp[decode_stop_def, decode_prefix_reloc_ok_def, lookup_var_def,
-       decodeAbortDefsTheory.in_decode_abort_prefix_def, decode_abort_prefix_at_outcome_update]
 QED
 
 Triviality guarded_frame_reachable_outcome_suffix:
@@ -243,7 +181,7 @@ Proof
     metis_tac[] >>
   drule_all frame_reachable_clipped_oracle >> strip_tac >> simp[] >>
   drule guarded_frame_reachable_outcome_suffix >>
-  disch_then (qspec_then `tail` mp_tac) >> simp[decode_stop_outcome_update] >>
+  disch_then (qspec_then `tail` mp_tac) >> simp[loweringBudgetNonconsumingOracleTransportTheory.decode_stop_outcomes_update] >>
   `vs with vs_outcomes := short ++ tail = vs` by
     simp[venom_state_component_equality] >>
   simp[]
@@ -271,7 +209,7 @@ Proof
       qpat_x_assum `!stk PG G tn fn i s.
         frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G tn fn i s /\ request_cut k s ==> _` drule_all >>
-      simp[request_cut_safety_outcome_update, ptr_state_ok_def, decode_stop_outcome_update])
+      simp[request_cut_safety_outcome_update, ptr_state_ok_def, loweringBudgetNonconsumingOracleTransportTheory.decode_stop_outcomes_update])
   >- (fs[taint_within_def, taint_within_rq_upto_def] >> conj_tac
       >- (rpt strip_tac >>
           drule_all frame_reachable_clipped_oracle >> strip_tac >>

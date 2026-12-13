@@ -53,7 +53,7 @@ Proof
      pure_rewrite_tac[decode_read_at_def] >> strip_tac >>
      gvs[get_instruction_def, AllCaseEqs()]) >>
   drule_all body_plan_inv_inst_reloc >> strip_tac >>
-  drule_all decodeReadSelectedOwnTheory.decode_read_selected_numeric >>
+  drule_all decodeReadSelectedOwnTheory.decode_read_selected_numeric_own >>
   disch_then (qx_choosel_then [`out`,`n`,`smid`,`off`,`read_size`,`stk`]
     (map_every assume_tac o CONJUNCTS)) >>
   `!w. pure_decode_run (DROP (SUC k) bb.bb_instructions)

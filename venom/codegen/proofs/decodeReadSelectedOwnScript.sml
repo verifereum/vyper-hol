@@ -82,7 +82,7 @@ Proof
   first_x_assum irule >> qexistsl_tac [`t`,`next`] >> simp[]
 QED
 
-Theorem decode_read_selected_numeric:
+Theorem decode_read_selected_numeric_own:
   (if allow_own then label_flow_own_ok unit.cu_context
    else label_flow_ok unit.cu_context) /\ sym_unit_static_ok unit /\
   asm_static_wf p /\ code_labels_agree p lo /\
@@ -223,7 +223,7 @@ Proof
   suspend "arguments"
 QED
 
-Resume decode_read_selected_numeric[arguments]:
+Resume decode_read_selected_numeric_own[arguments]:
   qabbrev_tac `pre_code = execute_plan cpl.cp_initial_fmp (iops ++ rops)` >>
   qabbrev_tac `post_code = execute_plan cpl.cp_initial_fmp (popops ++ optops)` >>
   `asm_block_at p mid.as_pc (AsmOp name :: post_code)` by
@@ -305,7 +305,7 @@ Resume decode_read_selected_numeric[arguments]:
   suspend "postfix"
 QED
 
-Resume decode_read_selected_numeric[postfix]:
+Resume decode_read_selected_numeric_own[postfix]:
   `!w. op_kind_ok fn ret (Var out) (Val w)` by
     (gen_tac >> irule ordinary_output_kind >> conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `i` >> fs[]) >>
@@ -372,13 +372,13 @@ Resume decode_read_selected_numeric[postfix]:
   `LENGTH (own_decode_read_args off read_size) <= LENGTH arranged.ps_stack` by
     (qpat_assum `LENGTH (own_decode_read_args off read_size) = argc`
        (pure_once_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
-  drule_all decode_read_emitted >> disch_then (qspec_then `w` strip_assume_tac) >>
+  drule_all decode_read_emitted_own >> disch_then (qspec_then `w` strip_assume_tac) >>
   `asm_block_at p patched.as_pc post_code` by
     (qpat_assum `patched.as_pc = _` (pure_once_rewrite_tac o single) >>
      first_assum ACCEPT_TAC) >>
   `post_code = execute_plan cpl.cp_initial_fmp (popops ++ optops)` by
     simp[Abbr `post_code`] >>
-  drule_all decode_read_postfix >>
+  drule_all decode_read_postfix_own >>
   disch_then (qx_choosel_then [`b`,`bs`] strip_assume_tac) >>
   qexistsl_tac [`LENGTH post_code`,`b`,`bs`] >> conj_tac >- first_assum ACCEPT_TAC >>
   `b.as_pc = a.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops)` by
@@ -419,4 +419,4 @@ Resume decode_read_selected_numeric[postfix]:
   IF_CASES_TAC >> simp[plan_admin_op_def] >> metis_tac[optimistic_swap_plan_admin]
 QED
 
-Finalise decode_read_selected_numeric
+Finalise decode_read_selected_numeric_own

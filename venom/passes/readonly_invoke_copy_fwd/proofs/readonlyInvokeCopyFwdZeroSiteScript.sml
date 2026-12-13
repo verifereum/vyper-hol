@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdZeroSite
 Ancestors
+  tailMergeStep[qualified]
   readonlyInvokeCopyFwdExecutionBoundary readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdOpaqueReturn
   readonlyInvokeCopyFwdRel readonlyInvokeCopyFwdValues
@@ -117,13 +118,6 @@ Proof
   simp[ricf_zero_site_frame_ok_def, lookup_var_def]
 QED
 
-Theorem ricf_zero_site_entry_phis[local]:
-  s.vs_prev_bb = NONE /\ eval_phis s xs = OK u ==> u = s
-Proof
-  Cases_on `xs` >> simp[eval_phis_def, eval_one_phi_def, AllCaseEqs()] >>
-  strip_tac >> gvs[]
-QED
-
 Theorem ricf_zero_site_call_boundary:
   setup_callee fn args s = SOME cs /\ setup_callee fn args' t = SOME ct /\
   (!j. j < LENGTH args /\ j < LENGTH args' /\ j < LENGTH PG ==>
@@ -134,18 +128,9 @@ Proof
   fs[enters_block_def] >> rpt strip_tac >>
   `cs.vs_prev_bb = NONE /\ ct.vs_prev_bb = NONE` by
     gvs[setup_callee_def, AllCaseEqs()] >>
-  imp_res_tac ricf_zero_site_entry_phis >>
+  imp_res_tac venomExecProofsTheory.eval_phis_no_prev >>
   gvs[ricf_zero_site_frame_ok_def, ricf_zero_site_val_ok_def,
       lookup_var_def, setup_callee_def, AllCaseEqs()]
-QED
-
-Theorem ricf_zero_site_bind_output_other[local]:
-  !outs vals s u v.
-    bind_outputs outs vals s = SOME u /\ ~MEM v outs ==>
-    lookup_var v u = lookup_var v s
-Proof
-  simp[bind_outputs_def] >> rpt strip_tac >> gvs[] >>
-  irule dload_fold_outputs_unwritten >> simp[MAP_ZIP]
 QED
 
 Theorem ricf_zero_site_resume:
@@ -168,7 +153,7 @@ Proof
   Cases_on `MEM name outs` >- simp[FLOOKUP_DRESTRICT, ricf_zero_site_val_ok_def] >>
   `lookup_var name u = lookup_var name s /\
    lookup_var name v = lookup_var name t` by
-    (imp_res_tac ricf_zero_site_bind_output_other >>
+    (imp_res_tac tailMergeStepTheory.bind_outputs_lookup_outside >>
      Cases_on `ret.iret_adopt_fmp` >>
      fs[lookup_var_def, adopt_return_fmp_def, merge_callee_state_def]) >>
   gvs[lookup_var_def, FLOOKUP_DRESTRICT] >> metis_tac[]
@@ -542,7 +527,7 @@ Proof
   strip_tac >>
   `s.vs_inst_idx = t.vs_inst_idx` by metis_tac[ricf_execution_point_control] >>
   fs[decode_stop_def, in_decode_abort_prefix_def] >>
-  drule_all decode_abort_prefix_exec_block >>
+  drule_all decode_abort_prefix_exec_block_empty >>
   disch_then (qspecl_then [`fuel`,`C`] (qx_choose_then `se` strip_assume_tac)) >>
   qexists_tac `se` >> simp[] >>
   qpat_x_assum `ricf_execution_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`

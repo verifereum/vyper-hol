@@ -1,5 +1,6 @@
 Theory requestCutSelectedReplay
 Ancestors
+  requestCutEventAbort[qualified]
   gasFocusWalkInventoryReplay gasFocusJointProgress gasFocusOptLabelFlow
   gasFocusStaticReplay requestCutStoppedAssert requestCutHistoricalRecording
   requestCutFrontierCases requestCutFrontierGuards requestCutFrontierObservation
@@ -961,15 +962,6 @@ val replay_endpoint_native_success =
       conj_tac >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC;
 
-Triviality selected_inv_ev_prefix_split:
-  !m n s v. inv_ev_prefix orc p d C bb (m + n) s v ==>
-    ?u. inv_ev_prefix orc p d C bb m s u /\ inv_ev_prefix orc p d C bb n u v
-Proof
-  Induct >- simp[] >>
-  pure_rewrite_tac[arithmeticTheory.ADD_CLAUSES, inv_ev_prefix_suc] >>
-  rpt strip_tac >> first_x_assum drule >> metis_tac[]
-QED
-
 Triviality selected_source_visit_prefix:
   EVERY wf_function C.ctx_functions /\
   ev_reachable orc initial C p d fn first start /\
@@ -1011,7 +1003,7 @@ Proof
       (fn prefix => SUBGOAL_THEN
         (subst [``n:num`` |-> lhs (concl eq)] (concl prefix)) mp_tac
         >- (pure_once_rewrite_tac[eq] >> ACCEPT_TAC prefix))) >>
-  disch_then (strip_assume_tac o MATCH_MP selected_inv_ev_prefix_split) >>
+  disch_then (strip_assume_tac o MATCH_MP requestCutEventAbortTheory.inv_ev_prefix_split_at) >>
   `u = start` by metis_tac[inv_ev_prefix_unique] >> gvs[]
 QED
 

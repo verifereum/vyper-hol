@@ -1,6 +1,7 @@
 (* Ghost boundary facts for SimplifyCFG source-frame transport. *)
 Theory o1ContractSimplifyCfgSrcFrame
 Ancestors
+  lowerDloadPtrRawReachable[qualified]
   o1PassContract ptrDiscipline simplifyCfgPhiSemantics simplifyCfgShape
   simplifyCfgDefs venomInst list contextCodegenRel codegenRel memLocDefs
   stateFrame venomState simplifyCfgBypassExec relation venomExecSemantics
@@ -1965,15 +1966,6 @@ Proof
   strip_tac >> gvs[] >> drule_all scfg_chain_segment_pure_decode >> simp[]
 QED
 
-Triviality scfg_active_lookup:
-  ALL_DISTINCT (fn_labels f) /\ active_inst f i s ==>
-  ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-       get_instruction bb s.vs_inst_idx = SOME i
-Proof
-  simp[active_inst_def, get_instruction_def, fn_labels_def] >>
-  metis_tac[venomExecPropsTheory.MEM_lookup_block]
-QED
-
 Triviality scfg_chain_segment_stop:
   scfg_chain_hyp f a b /\ scfg_chain_segment a b s t /\
   active_inst f i s /\ active_inst (scfg_chain f a b) i t /\
@@ -1984,9 +1976,9 @@ Proof
   `ALL_DISTINCT (fn_labels f) /\ ALL_DISTINCT (fn_labels (scfg_chain f a b))` by
     metis_tac[scfg_chain_old_wf, scfg_chain_labels_distinct, wf_function_def] >>
   `?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-        get_instruction bb s.vs_inst_idx = SOME i` by metis_tac[scfg_active_lookup] >>
+        get_instruction bb s.vs_inst_idx = SOME i` by metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
   `?bb'. lookup_block t.vs_current_bb (scfg_chain f a b).fn_blocks = SOME bb' /\
-        get_instruction bb' t.vs_inst_idx = SOME i` by metis_tac[scfg_active_lookup] >>
+        get_instruction bb' t.vs_inst_idx = SOME i` by metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
   `scfg_data_agree s t` by fs[scfg_chain_segment_def, scfg_data_agree_payload] >>
   irule scfg_decode_prefix_reloc_transport >> simp[] >>
   qexistsl_tac [`bb`, `f`, `s`] >> simp[] >>
@@ -2016,7 +2008,7 @@ Proof
   `ALL_DISTINCT (fn_labels f) /\ ALL_DISTINCT (fn_labels g)` by
     metis_tac[scfg_bypass_old_static, scfg_static_wf, wf_function_def,
               scfg_bypass_labels_distinct_new] >>
-  drule_all scfg_active_lookup >> strip_tac >>
+  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   `t.vs_current_bb = s.vs_current_bb /\ s.vs_current_bb <> b.bb_label /\
    scfg_payload s t` by fs[scfg_bypass_aligned_def, scfg_ctrl_def, scfg_payload_def] >>
   `lookup_block t.vs_current_bb g.fn_blocks = SOME (scfg_bypass_block a b bb)` by

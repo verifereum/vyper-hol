@@ -1,16 +1,7 @@
 Theory concretizePtrRevertHistory
-Ancestors concretizePtrLifetime concretizePtrChronologicalHistory
+Ancestors lowerDloadPtrRawReachable[qualified] concretizePtrLifetime concretizePtrChronologicalHistory
   contextCodegenRel venomExecSemantics venomState venomInst venomWf
   venomInstProps venomExecProofs ptrDiscipline o1PassContract list arithmetic
-
-Theorem ptr_revert_active_lookup[local]:
-  ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s ==>
-  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-       get_instruction bb s.vs_inst_idx = SOME inst
-Proof
-  rw[active_inst_def, fn_labels_def] >> qexists `bb` >>
-  simp[get_instruction_def] >> irule MEM_lookup_block >> simp[]
-QED
 
 Theorem ptr_revert_no_successor[local]:
   ptr_chrono_step ctx a b ==> a.po_inst.inst_opcode <> REVERT
@@ -78,7 +69,7 @@ Theorem ptr_revert_interval_step:
 Proof
   strip_tac >>
   drule ptr_revert_chrono_active >> strip_tac >>
-  drule_all ptr_revert_active_lookup >> strip_tac >> gvs[] >>
+  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >> gvs[] >>
   `a.po_state.vs_inst_idx <> q` by
     (strip_tac >> gvs[revert_forward_pair_def] >>
      metis_tac[ptr_revert_no_successor]) >>
@@ -152,7 +143,7 @@ Proof
   `active_inst (EL j h).po_fn (EL j h).po_inst (EL j h).po_state` by
     metis_tac[ptr_revert_history_active] >>
   `ALL_DISTINCT (fn_labels (EL j h).po_fn)` by metis_tac[] >>
-  drule_all ptr_revert_active_lookup >> strip_tac >> gvs[] >>
+  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >> gvs[] >>
   Cases_on `(EL j h).po_state.vs_inst_idx = q`
   >- (`in_revert_forward (EL j h).po_fn (EL j h).po_state` by
         metis_tac[in_revert_forward_def, revert_forward_at_def] >>

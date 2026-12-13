@@ -72,7 +72,7 @@ Proof
      disch_then strip_assume_tac >>
      `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
      qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
-     drule_all decodeAbortBlockTheory.decode_abort_prefix_exec_block >>
+     drule_all decodeAbortBlockTheory.decode_abort_prefix_exec_block_empty >>
      disch_then (qspecl_then [`k`,`C'`] strip_assume_tac) >>
      fs[Abbr `Guard0`]) >>
   drule_all ld_ordinary_endpoint >> strip_tac >>

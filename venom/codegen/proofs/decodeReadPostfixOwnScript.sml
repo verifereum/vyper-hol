@@ -5,7 +5,7 @@ Ancestors
   asmSem asmSymSem asmSpliceOwn frameRel frameViewFacts contextCodegenRel
   codegenRel planExec stackPlanGen stackModel venomState venomInst finite_map list
 
-Theorem decode_read_postfix:
+Theorem decode_read_postfix_own:
   asm_static_wf p /\ code_labels_agree p lo /\
   fn_frame_inv ctx cpl lo fn ra rest mem0 ps u a /\
   MEM r cpl.cp_regions /\ r.sr_fn_name = fn.fn_name /\

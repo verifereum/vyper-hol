@@ -299,7 +299,7 @@ Proof
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
      gvs[]) >>
   `bb_well_formed bb` by metis_tac[wf_function_def] >>
-  drule_all decode_abort_prefix_exec_block >>
+  drule_all decode_abort_prefix_exec_block_empty >>
   disch_then (qspecl_then [`fuel`, `ctx`] strip_assume_tac) >>
   qsuff_tac `?post'. exec_block fuel ctx (m2v_bt fn bb) t =
     Abort Revert_abort post' /\ post'.vs_returndata = []`

@@ -10,6 +10,7 @@
  *)
 Theory jointRequestCut
 Ancestors
+  decodeStopReach[qualified]
   frameJointRevert frameJointTrace frameJointTransition frameRawProjection
   decodeAbortDefs venomInstructionLookup
   contextCodegenRel
@@ -191,14 +192,6 @@ Proof
   gvs[get_instruction_def]
 QED
 
-Theorem pure_decode_run_take_prefix[local]:
-  !xs n s. pure_decode_run (TAKE n xs) s ==> pure_decode_run xs s
-Proof
-  Induct >> simp[pure_decode_run_def] >>
-  rpt gen_tac >> Cases_on `n` >>
-  simp[TAKE, pure_decode_run_def] >> metis_tac[]
-QED
-
 Theorem decode_request_prefix_opcode[local]:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   (decode_read_at fn inst s \/
@@ -224,7 +217,7 @@ Proof
     (gvs[step_inst_non_invoke] >> with_opcode_clause gvs >>
      gvs[exec_read1_def, AllCaseEqs(), update_var_def, finite_mapTheory.FUPDATE_EQ] >>
      metis_tac[]) >>
-  gvs[step_inst_non_invoke] >> metis_tac[pure_decode_run_take_prefix]
+  gvs[step_inst_non_invoke] >> metis_tac[decodeStopReachTheory.pure_decode_take_prefix]
 QED
 
 Theorem pure_decode_step_suffix[local]:
@@ -243,7 +236,7 @@ Proof
   gvs[pure_decode_opcode_def, operand_only_opcode_def, step_inst_non_invoke]
 QED
 
-Theorem joint_decode_suffix_step[local]:
+Theorem joint_decode_read_suffix_step[local]:
   ALL_DISTINCT (fn_labels fn) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (decode_read_at fn inst s \/
@@ -274,7 +267,7 @@ Proof
   drule step_inst_base_no_intret >> simp[]
 QED
 
-Theorem joint_trace_decode_suffix[local]:
+Theorem joint_trace_decode_read_suffix[local]:
   !j k. joint_trace vs0 C q0 es qs q /\ k <= j /\ j <= LENGTH es /\
   ALL_DISTINCT (fn_labels fn) /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -292,7 +285,7 @@ Proof
   last_x_assum (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
   drule joint_trace_edge_at >> disch_then (qspec_then `j` mp_tac) >>
   simp[] >> strip_tac >>
-  drule_at (Pat `joint_transition _ _ _ _`) joint_decode_suffix_step >>
+  drule_at (Pat `joint_transition _ _ _ _`) joint_decode_read_suffix_step >>
   simp[] >> metis_tac[]
 QED
 
@@ -313,7 +306,7 @@ Proof
     metis_tac[joint_trace_endpoint] >>
   `LENGTH es <= LENGTH es` by simp[] >>
   qspecl_then [`LENGTH es`, `k`] (fn th => drule_all (GEN_ALL th))
-    joint_trace_decode_suffix >> strip_tac >> gvs[] >>
+    joint_trace_decode_read_suffix >> strip_tac >> gvs[] >>
   drule_all forwarding_active_lookup >> strip_tac >>
   drule_at (Pat `get_instruction _ _ = SOME _`) decode_request_prefix_opcode >>
   simp[pure_decode_opcode_def, operand_only_opcode_def] >> qexists_tac `fn` >> simp[]

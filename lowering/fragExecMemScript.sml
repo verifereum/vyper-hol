@@ -39,6 +39,7 @@
 
 Theory fragExecMem
 Ancestors
+  decodeAbortProps[qualified]
   list rich_list compileEnv emitHelper emitHelperProps exprLoweringProps
   venomExecSemantics venomExecProofs venomInst venomInstProofs venomState
   venomMemDefs codegenRel contextCodegenRel unitTransformDefs fragExec memSafeRun
@@ -104,13 +105,6 @@ Proof
   strip_tac >> irule decode_abort_prefix_exec_block >> metis_tac[optionTheory.SOME_11]
 QED
 
-Triviality pure_decode_run_requires_assert:
-  !xs s. pure_decode_run xs s ==> ?i. MEM i xs /\ i.inst_opcode = ASSERT
-Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def,
-                 decodeAbortDefsTheory.decode_fault_at_def] >> metis_tac[]
-QED
-
 Theorem decode_abort_prefix_requires_assert:
   decode_abort_prefix_at bb s ==>
   ?i. MEM i (DROP s.vs_inst_idx bb.bb_instructions) /\ i.inst_opcode = ASSERT
@@ -122,7 +116,7 @@ Proof
       `m - s.vs_inst_idx < LENGTH bb.bb_instructions - s.vs_inst_idx` by decide_tac >>
       `(m - s.vs_inst_idx) + s.vs_inst_idx = m` by decide_tac >>
       simp[MEM_EL] >> qexists_tac `m - s.vs_inst_idx` >> simp[EL_DROP]) >>
-  metis_tac[pure_decode_run_requires_assert]
+  metis_tac[decodeAbortPropsTheory.pure_decode_run_requires_assert]
 QED
 
 Theorem decode_stop_head_opcode:

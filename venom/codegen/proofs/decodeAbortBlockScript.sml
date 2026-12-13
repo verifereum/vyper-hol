@@ -136,7 +136,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem decode_abort_prefix_exec_block:
+Theorem decode_abort_prefix_exec_block_empty:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   decode_abort_prefix_at bb s ==>
   ?post. exec_block fuel ctx bb s = Abort Revert_abort post /\

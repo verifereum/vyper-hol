@@ -252,7 +252,7 @@ Proof
   fs[update_var_def, venom_state_fupdcanon]
 QED
 
-Triviality decode_abort_prefix_outcomes_update:
+Theorem decode_abort_prefix_outcomes_update:
   decode_abort_prefix_at bb (s with vs_outcomes := os) <=> decode_abort_prefix_at bb s
 Proof
   eq_tac >- (
@@ -261,7 +261,7 @@ Proof
   metis_tac[decode_abort_prefix_overwrite_outcomes]
 QED
 
-Triviality decode_stop_outcomes_update:
+Theorem decode_stop_outcomes_update:
   decode_stop G tn fn (s with vs_outcomes := os) <=> decode_stop G tn fn s
 Proof
   simp[decode_stop_def, decode_prefix_reloc_ok_def,

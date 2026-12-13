@@ -6,7 +6,7 @@ Ancestors
   asmSymBridge asmSymSem asmSem asmOpSim asmIR codegenRel stackModel stackPlanGen
   finite_map list rich_list arithmetic
 
-Theorem decode_read_emitted:
+Theorem decode_read_emitted_own:
   sym_frame_inv_own lo p env own ctx cpl fn ret srest labs arranged
     (mid with as_stack := mid.as_stack ++ rest) smid /\
   mid.as_pc < LENGTH p /\ EL mid.as_pc p = own_decode_read_opcode read_size /\

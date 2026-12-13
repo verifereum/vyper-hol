@@ -8,6 +8,13 @@ Proof
   Induct >> simp[pure_decode_run_def] >> metis_tac[]
 QED
 
+Theorem pure_decode_run_requires_assert:
+  !xs s. pure_decode_run xs s ==> ?i. MEM i xs /\ i.inst_opcode = ASSERT
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def,
+                 decodeAbortDefsTheory.decode_fault_at_def] >> metis_tac[]
+QED
+
 Theorem decode_base_ok_gas_readings[local]:
   inst.inst_opcode <> GAS ==>
   (step_inst_base inst (s with vs_gas_readings := gs) = OK t <=>

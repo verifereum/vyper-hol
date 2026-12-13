@@ -449,6 +449,6 @@ Proof
   `X = [inst]` by (irule ld_envelope_ordinary >> metis_tac[]) >>
   `h = 0` by (drule ld_prefix_bound >> simp[]) >>
   gvs[ld_prefix_zero] >>
-  drule_all decodeAbortBlockTheory.decode_abort_prefix_exec_block >>
+  drule_all decodeAbortBlockTheory.decode_abort_prefix_exec_block_empty >>
   disch_then (qspecl_then [`k`,`C'`] strip_assume_tac) >> fs[]
 QED

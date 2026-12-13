@@ -75,7 +75,7 @@ Proof
   `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
   qpat_x_assum `t = t0` SUBST_ALL_TAC >>
   qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
-  drule_all decodeAbortBlockTheory.decode_abort_prefix_exec_block >> simp[] >> metis_tac[]
+  drule_all decodeAbortBlockTheory.decode_abort_prefix_exec_block_empty >> simp[] >> metis_tac[]
 QED
 
 val bounded_entry = ``\gn Point q.
