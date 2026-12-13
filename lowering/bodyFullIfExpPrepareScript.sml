@@ -1369,10 +1369,14 @@ Resume ifexp_vv_full_root_uniform[finish]:
   simp[NoAsms, Abbr `finalQ`] >>
   qpat_assum `res = INL tv` (fn th => rewrite_tac[th]) >>
   qpat_assum `vv = _` (fn th => rewrite_tac[th]) >>
-  simp[NoAsms, expr_type_def] >>
-  irule (CONV_RULE (RAND_CONV
-    (SIMP_CONV (srw_ss() ++ numSimps.ARITH_ss) [post_value_type_def, expr_type_def]))
-    ifexp_arm_finish_vv_family) >>
+  `vv_location (if is_word_type t then StackValue t (Var rv)
+      else LocatedValue t (mk_ptr (Var rv) LocMemory)) <> SOME LocCode` by
+    (Cases_on `is_word_type t` >> simp[contextTheory.vv_location_def, mk_ptr_def]) >>
+  qpat_assum `vv_location (if _ then _ else _) <> SOME LocCode` (fn loc =>
+    simp[NoAsms, expr_type_def,loc] >>
+    irule (CONV_RULE (RAND_CONV
+      (SIMP_CONV (srw_ss() ++ numSimps.ARITH_ss) [post_value_type_def,expr_type_def,loc]))
+      ifexp_arm_finish_vv_family)) >>
   simp[] >>
   conj_tac >- metis_tac[] >>
   qexistsl [`G1`,`cop`,`IfExp t c a b`,`mid`,`if sel then tl else el`,

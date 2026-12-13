@@ -155,7 +155,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule gas_outcome_full_mods_post_source >>
-  drule_all (Q.INST [`sb` |-> `se`,`PG` |-> `PG`] for_array_expr_prefix_full) >>
+  drule_all (Q.INST [`sb` |-> `se`,`PG` |-> `PG`] for_array_expr_prefix_full_root) >>
   disch_then (irule_at Any) >> simp[for_array_expr_endpoint_def] >>
   rpt gen_tac >> strip_tac >> qexists_tac `tv` >> simp[]
 QED

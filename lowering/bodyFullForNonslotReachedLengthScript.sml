@@ -9,6 +9,23 @@ Ancestors
   compileEnv context venomState list arithmetic vyperValue vyperValueOperation
   loweringPosts ptrDiscipline gasContext
 
+fun length_ctor_read_tac g =
+  (`c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+    ?v. read_result cx rv em = (INL v,em) /\
+      !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
+        eval_operand (vv_operand vv) u = SOME w ==>
+        w2n w + type_memory_size rt <= lo /\
+        (!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
+          val_in_memory rt v (w2n w) mem)` by
+    (strip_tac >>
+     qpat_assum `c.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?v. _`
+       (drule_all_then (qx_choose_then `v` strip_assume_tac)) >>
+     qexists `v` >> conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!rt w. _ ==> w2n w + type_memory_size rt <= lo /\ _`
+       (drule_all_then strip_assume_tac) >>
+     conj_tac >> first_assum ACCEPT_TAC)) g;
+
 Theorem nonslot_length_frame:
   expr_body_pre_mods mods c cx env e es /\
   compile_expr c (expr_type e) e sa = (vv,se) /\ ci_mono sa se /\
@@ -101,10 +118,10 @@ Proof
   suspend "resources"
 QED
 
-(* TEMPORARILY CHEATED - root conjunct, control
 Resume nonslot_length_frame[execute]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
     (qspec_then `H0` (drule_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
+  length_ctor_read_tac >>
   `expr_body_pre_mods mods c cx env e (es with gas_obs := obs)` by
     fs[expr_body_pre_mods_def,expr_sim_inv_mods_gas_obs] >>
   `vv_post H0 ctx func c cx e (es with gas_obs := obs) sa se s0 em rv vv u` by simp[vv_post_initial_gas] >>
@@ -112,10 +129,6 @@ Resume nonslot_length_frame[execute]:
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS))) >>
   qexistsl [`tL`,`GL`,`tnL`] >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Resume nonslot_length_frame[execute]:
-  cheat
 QED
 
 Resume nonslot_length_frame[separation]:
@@ -183,6 +196,7 @@ Resume nonslot_length_frame[at_horizon]:
   `stmt_state_rel H ctx func c cx es s0` by simp[] >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
     (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
+  length_ctor_read_tac >>
   drule_at_then (Pat `array_length_frame _ _ _ _ _ _ _`)
     (drule_at_then (Pat `stmt_state_rel _ _ _ _ _ _ _`)
       (drule_at_then (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`) drule_all))
