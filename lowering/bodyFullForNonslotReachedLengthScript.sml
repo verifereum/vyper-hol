@@ -131,7 +131,6 @@ Resume nonslot_length_frame[separation]:
   drule_all_then (fn th => simp[th]) (Q.SPECL [`c`,`se`,`u`,`tL`] copy_buffer_local_region_frame)
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume nonslot_length_frame[resources]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
     stmt_state_rel H ctx func c cx em tL /\ storage_well_formed_on cx em (FST H) /\
@@ -147,7 +146,8 @@ Resume nonslot_length_frame[resources]:
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
       vv_own c cx (post_value_type c e) sa se em rv vv tL /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+      (!ty p. vv = LocatedValue ty p ==>
+        p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       ?v. read_result cx rv em = (INL v,em) /\
         !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -168,12 +168,7 @@ Resume nonslot_length_frame[resources]:
        (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS))) >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
-Resume nonslot_length_frame[resources]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume nonslot_length_frame[at_horizon]:
   gen_tac >> disch_tac >>
   `valid_horizon cx st0 H es.storage_trace` by
@@ -189,10 +184,6 @@ Resume nonslot_length_frame[at_horizon]:
     for_nonslot_array_length_frame_transport >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Resume nonslot_length_frame[at_horizon]:
-  cheat
 QED
 
 Finalise nonslot_length_frame

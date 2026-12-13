@@ -1027,7 +1027,8 @@ Theorem for_nonslot_array_length_frame_transport:
     (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
       vv_own c cx (post_value_type c e) sa0 saL ee tv vv s /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+      (!ty p. vv = LocatedValue ty p ==>
+        p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       ?v. read_result cx tv ee = (INL v,ee) /\
         !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -1061,7 +1062,8 @@ Theorem for_nonslot_array_length_frame_transport:
     (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
       vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+      (!ty p. vv = LocatedValue ty p ==>
+        p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       ?v. read_result cx tv ee = (INL v,ee) /\
         !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -1165,7 +1167,8 @@ Resume for_nonslot_array_length_frame_transport[post]:
   `!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
       vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
+      (!ty p. vv = LocatedValue ty p ==>
+        p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))` by
     (rpt strip_tac >~ [`vv_own _ _ _ _ _ _ _ _ _`] >-
        (irule vv_own_vars_frame >> qexistsl_tac [`s`,`saL`] >> simp[] >> metis_tac[]) >>
      metis_tac[]) >>
