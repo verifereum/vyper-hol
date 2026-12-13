@@ -1,5 +1,5 @@
 {
-  "export_sha256": "19fc10b17d739949b83b9ddc17dc3666372b09e74b2b448231e1ce8bff4a0824",
+  "export_sha256": "552720640120f620a897366c1a9f6b7f1e777ee56d440cc945a7da9e2c6d0108",
   "fixture_sources": {
     "tests/fixtures/exports/in_static_array/test_in_static_array.py": "9c45365455d50dc2f7ac21e4d3981b82127ad9ca7ebfc5323a6ca423cbf22cee"
   },
