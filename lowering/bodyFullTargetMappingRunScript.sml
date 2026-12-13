@@ -48,6 +48,7 @@ Theorem mapping_suffix_full_run:
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\
     s.vs_alloca_next <= t.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx s tn t tm /\
     (!H. P H ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx es t /\
@@ -165,6 +166,11 @@ Resume mapping_suffix_full_run[frames]:
         conj_tac >- (qexistsl_tac [`aid`, `off`, `sz`] >> gvs[] >> first_assum ACCEPT_TAC) >> simp[])
     >- metis_tac[] >> metis_tac[]) >>
   conj_tac >- gvs[Abbr `a`] >>
+  conj_tac >-
+    (qpat_assum `ctor_immutable_kept _ _ _ _ a tm t tm'` mp_tac >>
+     simp_tac (srw_ss()) [ctor_immutable_kept_def, Abbr `a`] >>
+     qpat_assum `u.vs_memory = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `tm.t_mem = _` (fn th => PURE_REWRITE_TAC [th]) >> REWRITE_TAC []) >>
   rpt strip_tac >>
   qpat_x_assum `!H. P H ==> gas_origin_ptr_path _ (s,G,tn) _ _ /\ _` drule >>
   qpat_x_assum `!H. P H ==> gas_origin_ptr_path _ (a,HG,tm) _ _ /\ _` drule >>
