@@ -22,7 +22,10 @@ Proof
   fs[bare_globals_layout_def] >> metis_tac[IS_SOME_EXISTS]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem linked_immutable_holds[local]:
+  (!src id off. FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) ==>
+                IS_SOME (ALOOKUP cenv.ce_modules src)) ==>
+  (immutable_holds_mods cenv cx ty raw w ee s <=> immutable_holds cenv cx ty raw w ee s)
 Proof
   strip_tac >>
   simp[immutable_holds_mods_def, immutable_holds_def, IS_SOME_EXISTS] >>
@@ -33,15 +36,7 @@ Proof
   `?tops. ALOOKUP cenv.ce_modules src = SOME tops` by
     metis_tac[IS_SOME_EXISTS] >>
   qexistsl_tac [`src`, `tops`] >> simp[] >>
-  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> simp[]
-QED
-*)
-Theorem linked_immutable_holds[local]:
-  (!src id off. FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) ==>
-                IS_SOME (ALOOKUP cenv.ce_modules src)) ==>
-  (immutable_holds_mods cenv cx ty raw w ee s <=> immutable_holds cenv cx ty raw w ee s)
-Proof
-  cheat
+  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> gvs[]
 QED
 
 Theorem linked_vv_holds[local]:

@@ -45,24 +45,6 @@ Proof
   simp_tac bool_ss [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `evaluate_type (get_tenv cx) (ArrayT ty bd) = SOME (ArrayTV et bd)` by
-    (fs[immutable_holds_def, evaluate_type_def, AllCaseEqs()]) >>
-  irule immutable_holds_sub >>
-  `type_memory_size et = 32` by metis_tac[word_tv_memory_size] >>
-  `well_formed_type_value et` by metis_tac[evaluate_type_well_formed] >>
-  `value_has_type et v` by (irule array_index_has_type >> metis_tac[]) >>
-  `sub_layout (ArrayTV et bd) (ArrayV av)
-     ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) et v` by
-    (irule membership_array_sub_layout >> simp[]) >>
-  qpat_assum `immutable_holds _ _ _ _ _ _ _` (irule_at Any) >>
-  simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
-  qpat_x_assum `sub_layout _ _ _ _ _` mp_tac >>
-  simp_tac bool_ss [arithmeticTheory.MULT_COMM, arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem membership_array_immutable_index:
   immutable_holds cenv cx (ArrayT ty bd) (Value (ArrayV av)) w es s /\
   is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME et /\
@@ -79,15 +61,21 @@ Theorem membership_array_immutable_index:
   immutable_holds cenv cx ty (Value v)
     (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)) es s
 Proof
-  cheat
+  strip_tac >>
+  `evaluate_type (get_tenv cx) (ArrayT ty bd) = SOME (ArrayTV et bd)` by
+    gvs[immutable_holds_def, evaluate_type_def, AllCaseEqs()] >>
+  irule immutable_holds_sub >>
+  `type_memory_size et = 32` by metis_tac[word_tv_memory_size] >>
+  `well_formed_type_value et` by metis_tac[evaluate_type_well_formed] >>
+  `value_has_type et v` by (irule array_index_has_type >> metis_tac[]) >>
+  `sub_layout (ArrayTV et bd) (ArrayV av)
+     ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) et v` by
+    (irule membership_array_sub_layout >> simp[]) >>
+  qexistsl_tac [`et`, `v`, `ArrayTV et bd`, `ArrayV av`, `ArrayT ty bd`,
+                `Value (ArrayV av)`] >>
+  simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all membership_array_immutable_index >> strip_tac >>
-  drule_all immutable_holds_dload >> simp[]
-QED
-*)
 Theorem membership_array_immutable_dload:
   stmt_state_rel H ctx fn cenv cx es s /\ ~cenv.ce_is_ctor /\
   immutable_holds cenv cx (ArrayT ty bd) (Value (ArrayV av)) w es s /\
@@ -100,5 +88,13 @@ Theorem membership_array_immutable_dload:
       ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)))
       s.vs_data_section ++ REPLICATE 32 0w)) = typed_val_to_w256 et v
 Proof
-  cheat
+  strip_tac >>
+  `cenv with ce_is_ctor := F = cenv` by
+    simp[compileEnvTheory.compile_env_component_equality] >>
+  `immutable_holds cenv cx ty (Value v)
+     (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)) es s` by
+    (irule membership_array_immutable_index >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`av`, `et`] >> simp[]) >>
+  drule_all immutable_holds_dload >> simp[]
 QED
