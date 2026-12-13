@@ -1754,7 +1754,8 @@ Proof
   Cases_on `a = b` >>
   simp[Once merge_else_edge_def, LET_THM, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, emitHelperTheory.emit_inst_def,
-       emitHelperTheory.emit_op_def, fresh_var_def, fresh_id_def, emit_def]
+       emitHelperTheory.emit_op_def, fresh_var_def, fresh_id_def, emit_def,
+       pairTheory.pair_CASE_UNCURRY, combinTheory.C_THM]
 QED
 
 Theorem ifexp_else_merge_vars:
