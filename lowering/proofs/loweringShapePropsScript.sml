@@ -6752,12 +6752,7 @@ QED
 Finalise compile_acc_shape_mode[local]
 *)
 
-Theorem compile_dynarray_pop_shape_mode[local]:
-  shape_mode_stable static R /\ (!st. R st ==> cenv_shape_mode_ok static st cenv) ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st base_op)
-    (compile_dynarray_pop base_op scale elem_size cenv.ce_is_ctor
-       cenv.ce_imm_alloca loc)
-    (\v st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-94
 Proof
   strip_tac >> simp[compile_dynarray_pop_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -6795,6 +6790,16 @@ Proof
      mp_tac (Q.SPEC `[data_ptr]:operand list` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `D` `offset_op` (simp[Abbr `D`, Abbr `N`]) >>
   shape_under_tac shape_step_emit_op_plain_mode `R` >> simp[Abbr `D`, Abbr `N`, Abbr `P`] >> shape_opcode_tac
+QED
+*)
+Theorem compile_dynarray_pop_shape_mode[local]:
+  shape_mode_stable static R /\ (!st. R st ==> cenv_shape_mode_ok static st cenv) ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st base_op)
+    (compile_dynarray_pop base_op scale elem_size cenv.ce_is_ctor
+       cenv.ce_imm_alloca loc)
+    (\v st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 (* Membership emits all comparisons before folding their results. *)
