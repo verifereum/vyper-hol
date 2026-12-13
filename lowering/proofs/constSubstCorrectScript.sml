@@ -8,7 +8,7 @@ Ancestors
   vyperPlaceFrames vyperStatePreservation
   vyperImmutablesPreservation vyperScopePreservation vyperCallOutcomeFrame
   vyperCreate vyperCreateFrame vyperCallFrame vyperMachineFrame
-  vyperTypeContract vyperTypeContractStaticMaps vyperTypeSystem finite_map alist list
+  vyperTypeContract vyperTypeContractStaticMaps vyperTypeSystem finite_map alist list vyperTypeArgFits
 
 Definition const_local_refs_def:
   const_local_refs (TopLevelName ty ns) =
@@ -971,14 +971,6 @@ Proof
   Cases_on `type_place_target env bt` >> simp[atarget_accepts_def]
 QED
 
-Theorem typed_tuple_atarget_member:
-  atarget_accepts env (TupleTarget tgts) ty /\ MEM tgt tgts ==>
-  ?t. well_typed_atarget env tgt t
-Proof
-  simp[atarget_accepts_def, well_typed_atarget_def] >> rpt strip_tac >>
-  drule listTheory.LIST_REL_MEM_IMP >> metis_tac[]
-QED
-
 Theorem typed_atarget_base:
   well_typed_atarget env (BaseTarget bt) ty ==>
   IS_SOME (type_place_target env bt)
@@ -992,6 +984,13 @@ Theorem typed_atarget_tuple_member:
 Proof
   simp[well_typed_atarget_def] >> rpt strip_tac >>
   drule listTheory.LIST_REL_MEM_IMP >> metis_tac[]
+QED
+
+Theorem typed_tuple_atarget_member:
+  atarget_accepts env (TupleTarget tgts) ty /\ MEM tgt tgts ==>
+  ?t. well_typed_atarget env tgt t
+Proof
+  rw[atarget_accepts_iff] >> metis_tac[typed_atarget_tuple_member]
 QED
 
 Theorem checked_signature_callable_mode:
@@ -2130,12 +2129,7 @@ QED
 Theorem well_typed_atarget_writable:
   !g ty. well_typed_atarget env g ty ==> writable_atarget env g
 Proof
-  Cases
-  >- (rpt strip_tac >> simp[writable_atarget_def, atarget_accepts_def] >>
-      qexists `ty` >> gvs[well_typed_atarget_def, well_typed_target_def,
-        type_widens_to_def]) >>
-  rpt strip_tac >> simp[writable_atarget_def, atarget_accepts_def] >>
-  qexists `ty` >> simp[]
+  simp[writable_atarget_def, atarget_accepts_iff] >> metis_tac[type_widens_to_refl]
 QED
 
 Theorem writable_atarget_tuple:
