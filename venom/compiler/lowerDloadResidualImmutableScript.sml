@@ -134,6 +134,13 @@ QED
 
 Theorem ld_normal_iload_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
@@ -149,7 +156,7 @@ Theorem ld_normal_iload_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
@@ -160,7 +167,7 @@ Proof
   `ld_owned_vars {v | v IN V /\ ~retpc_var fn v} E AG BH tn un s t` by
     (drule ld_normal_data_frame >> simp[ld_frame_data_def]) >>
   drule_all ld_annotated_access_ok >> strip_tac >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `taint_ok fn tn i s` by (drule_all ld_annotated_taint_ok >> simp[]) >>
   `op_taint tn op = {}` by
     (drule ld_taint_operand_clean >> simp[]) >>
   `ld_op_prov AG op = NONE` by

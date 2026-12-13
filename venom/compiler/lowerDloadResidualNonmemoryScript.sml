@@ -55,6 +55,13 @@ QED
 
 Theorem ld_normal_guard_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   o1_ctx_shape CS /\ ptr_discipline lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
@@ -69,7 +76,7 @@ Theorem ld_normal_guard_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `inst_wf i` by metis_tac[ld_annotated_inst_wf] >>
   `i.inst_outputs = []` by
     (qpat_x_assum `inst_wf i` mp_tac >>
@@ -85,7 +92,7 @@ Proof
      strip_tac >> simp[]) >>
   `ld_owned_vars U E AG BH tn un s t` by
     (drule ld_normal_data_frame >> simp[ld_frame_data_def]) >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `taint_ok fn tn i s` by (drule_all ld_annotated_taint_ok >> simp[]) >>
   `eval_operands i.inst_operands s = eval_operands i.inst_operands t` by
     (irule ld_owned_operands_clean >>
      goal_assum (drule_at (Pat `ld_owned_vars _ _ _ _ _ _ _ _`)) >>
@@ -275,6 +282,13 @@ Theorem ld_annotated_residual_read_operands:
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
   ptr_discipline lo CS vs0 /\ opaque_use_ok fn /\
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
   MEM i.inst_opcode [BYTE; SIGNEXTEND; BUMP; DALLOCA;
     CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID; COINBASE;
@@ -285,13 +299,13 @@ Theorem ld_annotated_residual_read_operands:
     (!v. op = Var v ==> v IN V /\ ~retpc_var fn v) /\
     ld_op_prov AG op = NONE /\ op_taint tn op = {}
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
   `fn_ptr_ok P fn` by metis_tac[] >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `taint_ok fn tn i s` by (drule_all ld_annotated_taint_ok >> simp[]) >>
   `ptr_use_ok P (fn_pv P fn) i` by
     (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P fn` by
@@ -364,6 +378,13 @@ QED
 
 Theorem ld_normal_byte_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   o1_ctx_shape CS /\ ptr_discipline lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
@@ -378,7 +399,7 @@ Theorem ld_normal_byte_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `inst_wf i` by metis_tac[ld_annotated_inst_wf] >>
   `?out. i.inst_outputs = [out]` by
     (qpat_x_assum `inst_wf i` mp_tac >>
@@ -433,6 +454,10 @@ Theorem ld_normal_environment_read_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM]) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
   `!op. MEM op i.inst_operands ==>
     (!v. op = Var v ==> v IN U) /\
     ld_op_prov AG op = NONE /\ op_taint tn op = {}` by
@@ -480,6 +505,9 @@ Theorem ld_normal_bump_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
   `!op. MEM op i.inst_operands ==>
     (!v. op = Var v ==> v IN U) /\
     ld_op_prov AG op = NONE /\ op_taint tn op = {}` by
@@ -557,6 +585,10 @@ Theorem ld_normal_storage_read_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM]) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
   `!op. MEM op i.inst_operands ==>
     (!v. op = Var v ==> v IN U) /\
     ld_op_prov AG op = NONE /\ op_taint tn op = {}` by
@@ -669,6 +701,10 @@ Theorem ld_normal_account_read_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM]) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
   `!op. MEM op i.inst_operands ==>
     (!v. op = Var v ==> v IN U) /\
     ld_op_prov AG op = NONE /\ op_taint tn op = {}` by
