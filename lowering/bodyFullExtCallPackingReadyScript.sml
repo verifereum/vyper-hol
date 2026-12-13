@@ -30,55 +30,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem extcall_packing_saved_ctor_frame[local]:
-  immutable_base_zero ce s /\ immutable_base_zero ce u /\ value_has_type tv v /\
-  (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory /\
-    (i IN tu.t_mem ==> i IN tn.t_mem)) /\
-  (ce.ce_is_ctor /\ vv_location saved = SOME LocCode ==>
-   !w. eval_operand (vv_operand saved) s = SOME w ==>
-     w2n w + type_memory_size tv <= lo /\
-     (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-       val_in_memory tv v (w2n w) mem)) ==>
-  (ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\
-   ~vv_holds (ce with ce_is_ctor := F) cx ty raw saved ee s ==>
-   (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
-   (!base w.
-     (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) = SOME base /\
-     eval_operand (vv_operand saved) s = SOME w ==>
-     mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
-       mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory /\
-     w2n w + type_memory_size tv <= lo /\
-     (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
-       val_in_memory tv v (w2n (base + w)) mem)))
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  conj_tac
-  >- (rpt strip_tac >> fs[immutable_base_zero_def]) >>
-  qx_genl_tac [`ib`,`w`] >> strip_tac >>
-  `ib = 0w` by (Cases_on `ce.ce_imm_alloca` >> fs[immutable_base_zero_def]) >>
-  pop_assum SUBST_ALL_TAC >>
-  PURE_REWRITE_TAC [wordsTheory.WORD_ADD_0] >>
-  qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode ==> _`
-    (drule_all_then strip_assume_tac) >>
-  `!p n. p+n <= lo ==> mem_bytes_at p n u.vs_memory = mem_bytes_at p n s.vs_memory` by
-    (rpt gen_tac >> disch_tac >> irule mem_bytes_at_bytewise >> rpt strip_tac >>
-     `i < lo` by decide_tac >>
-     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
-       (drule_then (ACCEPT_TAC o cj 1))) >>
-  rpt conj_tac >> TRY (first_assum (drule_then ACCEPT_TAC)) >> TRY (first_assum ACCEPT_TAC) >>
-  qspecl_then [`tv`,`v`,`w2n (w:bytes32)`,`tn.t_mem`,`tu.t_mem`,`s.vs_memory`,`u.vs_memory`]
-    MATCH_MP_TAC bop_robust_representation_frame >>
-  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `val_footprint tv v <= type_memory_size tv` by
-    (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qpat_assum `!p n. p+n <= lo ==> _` irule >> decide_tac) >>
-  rpt strip_tac >> `i < lo` by decide_tac >>
-  qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
-    (drule_then (drule_then ACCEPT_TAC o cj 2))
-QED
-
 Theorem extcall_request_packing_ready:
   LENGTH xs = LENGTH vals /\ LENGTH vals = LENGTH argvs /\
   LENGTH argvs = LENGTH arg_types /\ tys = MAP (lowered_value_type cenv) xs /\
@@ -404,7 +355,7 @@ Resume extcall_request_packing_ready[nonempty]:
           >~ [`cenv.ce_is_ctor /\ vv_location sv = SOME LocCode /\ _ ==> _`]
           >- (mp_tac (Q.INST [`ce` |-> `cenv`,`saved` |-> `sv`,
                 `ty` |-> `lowered_value_type cenv e`,`u` |-> `vvstate`,
-                `tu` |-> `tvstate`] extcall_packing_saved_ctor_frame) >>
+                `tu` |-> `tvstate`] abi_encode_saved_row_ctor_frame) >>
               impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
               disch_then ACCEPT_TAC) >>
           asm_simp_tac bool_ss [Abbr `at`,Abbr `av`]) >>

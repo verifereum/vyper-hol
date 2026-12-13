@@ -339,6 +339,75 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
    abi = abi_size_bound cenv.ce_struct_fields (TupleT tys) /\ n = abi + 32 /\
    selector = function_selector (SND id) (vyper_to_abi_types (get_tenv cx) (MAP SND params))` by
     (rpt conj_tac >> first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [markerTheory.Abbrev_def])) >>
+  `EVERY (assignable_type (get_tenv cx)) (MAP SND params)` by
+    (`MEM (FST id,etops) mods` by
+       (irule alistTheory.ALOOKUP_MEM >>
+        qpat_assum `contract_inv mods exps ctx cenv cx`
+          (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_module_codes) >>
+        disch_then (qspec_then `FST id` (fn th => PURE_REWRITE_TAC [GSYM th])) >>
+        first_assum ACCEPT_TAC) >>
+     `MEM (ErrorDecl (SND id) params) etops` by
+       (irule bodyCustomErrorLookupTheory.lookup_custom_error_args_in_mem >>
+        first_assum ACCEPT_TAC) >>
+     drule bodyCallLivenessTheory.body_const_cells_agree_runtime_check >>
+     simp_tac bool_ss [optionTheory.IS_SOME_EXISTS] >>
+     disch_then (qx_choose_then `art` assume_tac) >>
+     `check_toplevel_decl mods art (FST id) (ErrorDecl (SND id) params)` by
+       (map_every (fn q => qpat_assum q mp_tac)
+          [`MEM (FST id,etops) mods`, `MEM (ErrorDecl (SND id) params) etops`,
+           `check_contract F cx.layouts cx.txn.target mods = SOME art`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        simp[vyperTypeContractTheory.check_contract_def, EVERY_MEM, AllCaseEqs()] >>
+        rpt strip_tac >>
+        qpat_assum `!e. MEM e mods ==> check_module _ _ _ _ _ _ e`
+          (qspec_then `(FST id,etops)` (drule_then
+            (strip_assume_tac o SIMP_RULE bool_ss
+              [vyperTypeContractTheory.check_module_def, EVERY_MEM, FST, SND]))) >>
+        qpat_assum `!e. MEM e etops ==> check_toplevel_decl _ _ _ e`
+          (qspec_then `ErrorDecl (SND id) params` (drule_then mp_tac)) >>
+        qpat_assum `live_artifact _ _ _ _ _ = art` (fn th => simp_tac bool_ss [th])) >>
+     drule_then (fn th => PURE_REWRITE_TAC [th]) bodyInvMetadataPropsTheory.contract_inv_type_env >>
+     qpat_x_assum `check_toplevel_decl mods art _ _` mp_tac >>
+     simp[vyperTypeContractTheory.check_toplevel_decl_def, vyperTypeContractTheory.params_ok_def,
+          EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >>
+     disch_then (ACCEPT_TAC o CONJUNCT2)) >>
+  `!ty. MEM ty tys ==> abi_enc_plan (get_tenv cx) ty
+    (type_to_abi_enc_info cenv.ce_struct_fields cenv ty)` by
+    (qx_gen_tac `ty` >> simp_tac bool_ss [MEM_EL] >>
+     disch_then (qx_choose_then `i` strip_assume_tac) >>
+     `i < LENGTH args` by
+       (qpat_assum `tys = MAP _ args` (fn th => qpat_assum `i < LENGTH tys`
+          (ACCEPT_TAC o REWRITE_RULE [th,LENGTH_MAP]))) >>
+     `i < LENGTH (MAP SND params)` by decide_tac >>
+     qpat_assum `!i. i < LENGTH (args:expr list) ==> ?e sv v raw si sm ss vv tv param_tv copy. _`
+       (drule_then (qx_choosel_then
+         [`e`,`sv`,`v`,`raw`,`row_start`,`row_mid`,`row_end`,`vv`,`tv`,`param_tv`,`copy`]
+         (map_every assume_tac o CONJUNCTS))) >>
+     `ty = lowered_value_type cenv e` by
+       (qpat_assum `ty = EL i tys` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `e = EL i args` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `tys = MAP _ args` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `i < LENGTH args` (fn th => simp_tac bool_ss [th,EL_MAP])) >>
+     `assignable_type (get_tenv cx) (EL i (MAP SND params))` by
+       (qpat_assum `EVERY _ (MAP SND params)` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+        disch_then (qspec_then `i` (drule_then ACCEPT_TAC))) >>
+     `assignable_type (get_tenv cx) ty` by
+       (irule (cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable) >>
+        qpat_assum `ty = lowered_value_type cenv e`
+          (fn th => PURE_REWRITE_TAC [th]) >>
+        conj_tac
+        >- (qexists_tac `EL i (MAP SND params)` >> conj_tac >> first_assum ACCEPT_TAC) >>
+        qpat_assum `evaluate_type _ (lowered_value_type cenv e) = SOME tv`
+          (fn th => simp_tac bool_ss [well_formed_type_def,th,optionTheory.IS_SOME_DEF])) >>
+     qpat_assum `ty = lowered_value_type cenv e` (SUBST_ALL_TAC) >>
+     irule exprSimAbiEncodePlanTranslationTheory.abi_encode_translated_plan >>
+     conj_tac >- (qexists_tac `tv` >> first_assum ACCEPT_TAC) >>
+     NTAC 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+     qexists_tac `get_tenv cx` >>
+     simp_tac bool_ss [finite_mapTheory.SUBMAP_REFL] >>
+     conj_tac
+     >- drule_then (ACCEPT_TAC o cj 3) internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+     first_assum ACCEPT_TAC) >>
   `emit_void MSTORE [buf.buf_operand;Lit (calldata_method_id selector)] sm = ((),ss)` by
     (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
        qpat_assum `emit_void MSTORE _ sm = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
@@ -353,7 +422,7 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
   impl_tac
   >- (NTAC 4 (conj_tac >- first_assum ACCEPT_TAC) >>
       conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-      NTAC 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      NTAC 3 (conj_tac >- first_assum ACCEPT_TAC) >>
       conj_tac
       >- (qx_gen_tac `i` >> strip_tac >>
           qpat_assum `!i. i < LENGTH (args:expr list) ==> ?e sv v raw si sm ss vv tv param_tv copy. _`
