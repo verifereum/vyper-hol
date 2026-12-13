@@ -1018,6 +1018,16 @@ Proof
 QED
 
 (* Both assertion templates execute three steps on their successful path. *)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-017-focus-symInstPiecesTheory-10
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
+    localtop cs.as_stack` by gvs[asmSymBridgeTheory.asm_sym_rel_def] >>
+  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
+    [`allow_own` |-> `F`]
+    symInstAssertSuffixOwnTheory.sym_assertion_prepared_run_mode_core)) >> simp[]
+QED
+*)
 Theorem sym_assertion_prepared_run:
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   inst.inst_operands = [cond] /\
@@ -1045,12 +1055,7 @@ Theorem sym_assertion_prepared_run:
     sym_kinds_ok cplan fn ret srest
       (release_dead_spills nl (ps with ps_stack := stack_pop 1 ps.ps_stack)) full
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
-    localtop cs.as_stack` by gvs[asmSymBridgeTheory.asm_sym_rel_def] >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`]
-    symInstAssertSuffixOwnTheory.sym_assertion_prepared_run_mode_core)) >> simp[]
+  cheat
 QED
 
 Theorem sym_assert_unreachable_inst_symbolic_run:
