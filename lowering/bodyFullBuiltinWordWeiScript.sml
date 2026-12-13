@@ -8,9 +8,33 @@ Ancestors
   exprLoweringProps exprSimUnopProps fragExec exprSimDefs gasExemptCert
   vyperStorageTrace vyperStorageFootprint gasStorage compileEnv vyperTypeSystem vyperContext vyperAST list
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullBindMods gasExemptCertMods
+  gasOutcomeFullBindMods gasExemptCertMods bodyPtrDefs vyperSubscriptOverlap
+  vyperTypeCallGraph
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem word_wei_sim_full:
+  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
+    (!DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty e es.
+       (~is_word_type (expr_type e) ==>
+        !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) =
+                SOME tvt ==>
+              type_memory_size tvt = 0) /\
+       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+         cenv cx ty e es /\
+       (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
+       (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
+       expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+         cenv cx ty e es) /\
+    (?dn. bt = AsWeiValue dn) /\
+    (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
+    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Builtin a bt args) es /\
+    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
   drule as_wei_value_argument_shape >> strip_tac >> gvs[] >>
@@ -85,16 +109,25 @@ Proof
           `post_value_type cenv e = BaseT (UintT k)` by
             (qspecl_then [`cenv`, `e`] mp_tac loweringPostsTheory.post_value_type_word >>
              asm_rewrite_tac[] >> simp[is_word_type_def]) >>
+          `expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) (AsWeiValue dn) [e]) =
+            expr_accesses cenv.ce_modules e` by
+            simp[expr_accesses_def, accesses_expr_def, reached_functions_def, int_calls_expr_def,
+                 risky_builtin_def] >>
           simp[expr_type_def, is_word_type_def, Abbr `childR`] >>
-          qpat_assum `expr_type e = BaseT (UintT k)`
-            (fn ety => irule (SRULE [ety, GSYM LEFT_EXISTS_AND_THM,
-              GSYM CONJ_ASSOC] as_wei_value_continuation_full)) >>
-          simp[NoAsms] >>
-          asm_rewrite_tac[] >>
-          rpt conj_tac
-          >- (qexists_tac `marks` >> asm_rewrite_tac[])
-          >- (qexistsl_tac [`s1`, `x`] >> simp[] >> gvs[]) >>
-          qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> simp[]) >>
+          irule gas_outcome_full_mods_post_source >>
+          irule_at Any (SRULE [GSYM LEFT_EXISTS_AND_THM, GSYM CONJ_ASSOC]
+            as_wei_value_continuation_full_kept) >>
+          simp[NoAsms] >> asm_rewrite_tac[] >>
+          qexistsl_tac [`x`,`tops`,`tn0`,`sb`,`sa`,`s0`,`s1`,`op`,
+            `mods`,`marks`,`exps`,`es`,`env`,`e`,`d`,`G0`] >>
+          simp[] >> rpt conj_tac
+          >- (rpt strip_tac >>
+              qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+                (drule_then strip_assume_tac) >> simp[] >>
+              qpat_assum `post_value_type cenv e = BaseT (UintT k)`
+                (fn ety => first_assum (ACCEPT_TAC o REWRITE_RULE [ety]))) >>
+          rpt strip_tac >> qexists_tac `w` >> simp[] >>
+          fs[ctor_immutable_kept_def] >> first_assum ACCEPT_TAC) >>
       irule gas_outcome_full_mods_post_source >>
       qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>
@@ -106,32 +139,4 @@ Proof
          (Builtin (BaseT (UintT 256)) (AsWeiValue dn) [e]) sa` >>
       drule_at Any compile_word_builtin_stack >> simp[] >> metis_tac[]) >>
   metis_tac[eval_expr_builtin_value]
-QED
-*)
-Theorem word_wei_sim_full:
-  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
-    (!DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty e es.
-       (~is_word_type (expr_type e) ==>
-        !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) =
-                SOME tvt ==>
-              type_memory_size tvt = 0) /\
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-         cenv cx ty e es /\
-       (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
-       (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
-       expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-         cenv cx ty e es) /\
-    (?dn. bt = AsWeiValue dn) /\
-    (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Builtin a bt args) es
-Proof
-  cheat
 QED
