@@ -262,7 +262,7 @@ Proof
   drule_all_then strip_assume_tac body_append_typed_pre >>
   rename1 `type_place_target env t = SOME (Type (ArrayT elem (Dynamic cap)))` >>
   Cases_on `immutable_root cx t` >- suspend "immutable_target" >>
-  `target_pre cenv cx env t es` by fs[target_pre_def] >>
+  `target_pre cenv cx env t es` by fs[targetPlaceSimTheory.target_pre_def] >>
   `(!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x)` by
     fs[ret_pc_ok_def] >>
   `gas_admissible (eval_target_place cx t) target_place_res_ok es` by
