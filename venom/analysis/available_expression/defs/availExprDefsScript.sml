@@ -220,7 +220,7 @@ Definition avail_self_conflict_def:
   avail_self_conflict ctx inst <=>
     let both = read_effects inst.inst_opcode INTER
                write_effects inst.inst_opcode in
-    ~(both SUBSET avail_loc_effects) \/
+    (both DIFF avail_loc_effects) <> empty_effects \/
     EXISTS (\(eff, sp).
       eff IN both /\
       may_overlap (bp_get_write_location ctx.ac_dfg ctx.ac_bp inst sp)
