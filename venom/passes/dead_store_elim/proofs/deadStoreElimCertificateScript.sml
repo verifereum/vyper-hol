@@ -169,10 +169,11 @@ Proof
         qexists_tac `v` >> fs[dfgDefsTheory.dfg_get_def_def, FLOOKUP_DEF]) >>
      `!u. ~bp_may_include_untracked_root d b (v::seen) u ==>
           ~bp_may_include_untracked_root e b (v::seen) u` by metis_tac[] >>
-     Cases_on `i.inst_opcode` >> simp[EXISTS_MEM] >>
-     (qpat_assum `i.inst_opcode = ASSIGN`
-        (K (Cases_on `i.inst_operands` >> simp[] >> Cases_on `h` >> simp[] >>
-            Cases_on `t` >> simp[])) ORELSE metis_tac[])) >>
+     Cases_on `i.inst_opcode` >> simp[EXISTS_MEM]
+     >~ [`i.inst_opcode = ASSIGN (* a *)`]
+     >- (Cases_on `i.inst_operands` >> simp[] >> Cases_on `h` >> simp[] >>
+         Cases_on `t` >> simp[]) >>
+     metis_tac[]) >>
   `!ops. IS_SOME (bp_segment_from_ops (dfg_build_function (dse_single_pass ids sp fn)) bp ops).ml_alloca ==>
      bp_segment_from_ops (dfg_build_function (dse_single_pass ids sp fn)) bp ops =
      bp_segment_from_ops (dfg_build_function fn) bp ops` by
@@ -558,10 +559,11 @@ Proof
            qexists_tac `v` >> fs[dfgDefsTheory.dfg_get_def_def, FLOOKUP_DEF]) >>
         `!u. ~bp_may_include_untracked_root d bp (v::seen) u ==>
              ~bp_may_include_untracked_root e bp (v::seen) u` by metis_tac[] >>
-        Cases_on `i.inst_opcode` >> simp[EXISTS_MEM] >>
-        (qpat_assum `i.inst_opcode = ASSIGN`
-           (K (Cases_on `i.inst_operands` >> simp[] >> Cases_on `h` >> simp[] >>
-               Cases_on `t` >> simp[])) ORELSE metis_tac[])) >>
+        Cases_on `i.inst_opcode` >> simp[EXISTS_MEM]
+        >~ [`i.inst_opcode = ASSIGN (* a *)`]
+        >- (Cases_on `i.inst_operands` >> simp[] >> Cases_on `h` >> simp[] >>
+            Cases_on `t` >> simp[]) >>
+        metis_tac[]) >>
      gen_tac >> Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def, ml_undefined_def] >>
      rename1 `ops.iao_ofst = Var v` >>
      Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
