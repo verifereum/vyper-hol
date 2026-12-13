@@ -4,7 +4,7 @@ Ancestors
   algebraicOptOffsetProofs algebraicOptMainRunProofs algebraicOptCmpRunProofs
   algebraicOptMainShapeProofs o1PassLift
   algebraicOptShapeProofs algebraicOptComposeProofs venomInst venomExecSemantics
-  venomExecProofs passTransform passSimulationProofs passSharedDefs list
+  venomExecProofs passTransform passTransformProofs passSimulationProofs passSharedDefs list
 
 Theorem ao_post_flip_cmp_control[local]:
   ((ao_post_flip_cmp_inst inst).inst_opcode = INVOKE <=> inst.inst_opcode = INVOKE) /\
@@ -24,21 +24,13 @@ Proof
   simp[ao_post_flip_cmp_control, step_inst_non_invoke, ao_post_flip_cmp_base]
 QED
 
-Theorem ao_post_flip_cmp_get_instruction[local]:
-  get_instruction (block_map_transform ao_post_flip_cmp_inst bb) idx =
-  OPTION_MAP ao_post_flip_cmp_inst (get_instruction bb idx)
-Proof
-  simp[block_map_transform_def, get_instruction_def] >>
-  IF_CASES_TAC >> simp[EL_MAP]
-QED
-
 Theorem ao_post_flip_cmp_exec_block[local]:
   !fuel ctx bb s. exec_block fuel ctx (block_map_transform ao_post_flip_cmp_inst bb) s =
     exec_block fuel ctx bb s
 Proof
   rpt gen_tac >> measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >> gvs[] >>
-  once_rewrite_tac[exec_block_def] >> simp[ao_post_flip_cmp_get_instruction] >>
+  once_rewrite_tac[exec_block_def] >> simp[get_instruction_block_map_transform] >>
   Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
   simp[ao_post_flip_cmp_step, ao_post_flip_cmp_inst_shape] >>
