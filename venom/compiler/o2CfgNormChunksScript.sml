@@ -7,6 +7,7 @@ Ancestors
   venomInst venomInstProps venomFnInstsProofs venomWf venomWfProps irSupply
   option finite_map list arithmetic passSimulationDefs stateFrame o2DataLayout
   cfgNormDefs cfgTransformProps cfgTransform simplifyCfgReferences simplifyCfgStruct
+  simplifyCfgFramePrefixes
   pred_set combin venomInstProofs1 venomFnScheduleRunner
 
 val _ = List.app (ignore o hide) ["S", "C", "K"]
@@ -571,15 +572,6 @@ Proof
   simp[o2_map_cut_def, active_inst_def]
 QED
 
-Theorem o2_map_active_instruction[local]:
-  wf_function f /\ active_inst f j t /\
-  lookup_block t.vs_current_bb f.fn_blocks = SOME bb ==>
-  get_instruction bb t.vs_inst_idx = SOME j
-Proof
-  rw[wf_function_def, fn_labels_def, active_inst_def] >>
-  drule_all_then assume_tac MEM_lookup_block >> gvs[get_instruction_def]
-QED
-
 Theorem o2_map_enters[local]:
   fn_inst_wf f /\ o2_map_cut f m n u v /\ enters_block f v t ==>
   ?s bb. enters_block f u s /\ o2_map_cut f m n s t /\
@@ -640,7 +632,7 @@ Proof
   ho_match_mp_tac o2_frame_prefix_ind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
   >- (drule_all_then strip_assume_tac o2_map_enters >>
-      drule_all_then assume_tac o2_map_active_instruction >>
+      drule_all_then assume_tac scfg_active_lookup >>
       metis_tac[o2_map_cut_active, o2_frame_prefix_start]) >>
   first_x_assum (drule_all_then strip_assume_tac) >>
   drule_all_then strip_assume_tac o2_map_aligned_ok
@@ -649,7 +641,7 @@ Proof
       `v.vs_current_bb = t.vs_current_bb` by metis_tac[o2_oracle_nonterm_keeps_bb] >>
       qmatch_asmsub_abbrev_tac `active_inst _ _ t'` >>
       `lookup_block t'.vs_current_bb f.fn_blocks = SOME bb` by simp[Abbr `t'`] >>
-      drule_all_then assume_tac o2_map_active_instruction >>
+      drule_all_then assume_tac scfg_active_lookup >>
       rename1 `o2_oracle_step K i s = OK u_src` >>
       qexistsl_tac [`bb`, `u_src with vs_inst_idx := SUC s.vs_inst_idx`] >>
       fs[Abbr `t'`] >> irule o2_frame_prefix_next >>
@@ -657,7 +649,7 @@ Proof
       metis_tac[o2_map_cut_active]) >>
   qpat_x_assum `if _ then _ else _` mp_tac >> simp[] >> strip_tac >>
   drule_all_then strip_assume_tac o2_map_enters >>
-  drule_all_then assume_tac o2_map_active_instruction >>
+  drule_all_then assume_tac scfg_active_lookup >>
   metis_tac[o2_map_cut_active, o2_map_cut_def, o2_frame_prefix_block]
 QED
 

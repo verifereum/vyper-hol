@@ -2,7 +2,7 @@
 Theory o2CfgNormOneSplit
 Ancestors
   o2CfgNormCut o2CfgNormPrimitive o2CfgNormCallOracle o2CfgNormShape o2DataLayout
-  o2CfgNormFramePrefix contextCodegenRel
+  o2CfgNormFramePrefix contextCodegenRel contextCodegenRelProps dftGasFromListLookup
   o1PassLift o1FrameLockstep cfgNormSupplySim cfgNormSupplyProofs
   venomExecSemantics venomExecProofs venomExecProps venomInstProps venomInstProofs1
   venomFnInstsProofs venomWf venomWfProps venomInst venomState stateFrame
@@ -679,24 +679,6 @@ Proof
   simp[o2_cfg_split_edge_def, o2_cfg_split_shape_def, supply_norm_inv_def]
 QED
 
-Theorem o2_active_lookup[local]:
-  wf_function f /\ active_inst f i s ==>
-  ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-       get_instruction bb s.vs_inst_idx = SOME i
-Proof
-  rw[wf_function_def, fn_labels_def, active_inst_def] >>
-  drule_all_then assume_tac MEM_lookup_block >>
-  qexists_tac `bb` >> simp[get_instruction_def]
-QED
-
-Theorem o2_lookup_active[local]:
-  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME i ==> active_inst f i s
-Proof
-  rw[active_inst_def, get_instruction_def, AllCaseEqs()] >>
-  metis_tac[lookup_block_label, lookup_block_MEM]
-QED
-
 Theorem o2_split_body_cursor[local]:
   o2_split_body f bb m n s t /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -707,7 +689,7 @@ Proof
   `s.vs_inst_idx < LENGTH bb.bb_instructions` by
     fs[o2_split_body_def, get_instruction_def, AllCaseEqs(), o2_split_image_def] >>
   qexists_tac `EL s.vs_inst_idx bb.bb_instructions` >>
-  simp[get_instruction_def] >> metis_tac[o2_lookup_active, get_instruction_def]
+  simp[get_instruction_def] >> metis_tac[lookup_instruction_active, get_instruction_def]
 QED
 
 Theorem o2_split_body_lookup[local]:
@@ -742,7 +724,7 @@ Proof
      metis_tac[supply_prefix_defined_eval_phis]) >>
   `t.vs_current_bb = v.vs_current_bb /\ s.vs_current_bb = v.vs_current_bb` by
     simp[Abbr `s`, Abbr `t`] >>
-  drule_all_then strip_assume_tac o2_active_lookup >>
+  drule_all_then strip_assume_tac wf_active_lookup >>
   `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` by simp[] >>
   `get_instruction (o2_split_image e bb) t.vs_inst_idx = SOME j` by metis_tac[SOME_11] >>
   drule_all_then strip_assume_tac o2_split_body_cursor >> metis_tac[]
@@ -776,7 +758,7 @@ Proof
   strip_tac >> drule_then strip_assume_tac o2_edge_wf >>
   drule_then assume_tac o2_edge_target_wf >>
   drule_all_then assume_tac o2_split_body_lookup >>
-  drule_all_then strip_assume_tac o2_active_lookup >>
+  drule_all_then strip_assume_tac wf_active_lookup >>
   gvs[o2_split_prefix_paired_def] >> metis_tac[]
 QED
 
@@ -815,7 +797,7 @@ Proof
   rw[o2_split_prefix_paired_def] >> drule_then strip_assume_tac o2_edge_wf >>
   `get_instruction bb s.vs_inst_idx = SOME i` by
     (drule_then assume_tac o2_frame_prefix_active >>
-     drule_all_then strip_assume_tac o2_active_lookup >> gvs[]) >>
+     drule_all_then strip_assume_tac wf_active_lookup >> gvs[]) >>
   `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
   drule_all o2_split_aligned_step >> disch_then (qspec_then `oracle` mp_tac) >>
   simp[terminates_def] >> strip_tac >>
@@ -839,7 +821,7 @@ Proof
   `lookup_block t'.vs_current_bb g.fn_blocks = SOME (o2_split_image e bb)` by
     (irule o2_split_body_lookup >> metis_tac[o2_edge_wf]) >>
   `wf_function g` by metis_tac[o2_edge_target_wf] >>
-  drule_all_then strip_assume_tac o2_active_lookup >>
+  drule_all_then strip_assume_tac wf_active_lookup >>
   `get_instruction (o2_split_image e bb) t'.vs_inst_idx = SOME j'` by metis_tac[SOME_11] >>
   drule_all_then strip_assume_tac o2_split_body_cursor >>
   rename1 `active_inst f i' s'` >>
@@ -905,7 +887,7 @@ Proof
   drule_all o2_iter_entered >> disch_then (qspec_then `oracle` strip_assume_tac) >>
   `o2_oracle_exec oracle e.ocs_forward t = OK w` by metis_tac[o2_iter_exit_OK] >>
   `wf_function g` by metis_tac[o2_edge_target_wf] >>
-  drule_all_then strip_assume_tac o2_active_lookup >>
+  drule_all_then strip_assume_tac wf_active_lookup >>
   gvs[o2_split_prefix_pending_def] >> metis_tac[]
 QED
 
@@ -938,7 +920,7 @@ Proof
   `lookup_block v.vs_current_bb g.fn_blocks = SOME e.ocs_forward` by
     metis_tac[o2_edge_wf, o2_split_forward_lookup] >>
   `wf_function g` by metis_tac[o2_edge_target_wf] >>
-  drule_all_then strip_assume_tac o2_active_lookup >> gvs[] >>
+  drule_all_then strip_assume_tac wf_active_lookup >> gvs[] >>
   metis_tac[]
 QED
 
@@ -1007,7 +989,7 @@ Proof
       `get_instruction bb s.vs_inst_idx = SOME i` by
         (qpat_assum `o2_frame_prefix _ f _ _ _`
            (assume_tac o MATCH_MP o2_frame_prefix_active) >>
-         drule_all_then strip_assume_tac o2_active_lookup >> gvs[]) >>
+         drule_all_then strip_assume_tac wf_active_lookup >> gvs[]) >>
       drule_all_then assume_tac o2_split_body_lookup >>
       qexistsl_tac [`bb`, `i`, `s`] >> simp[] >>
       conj_tac >- fs[o2_split_body_def] >>
