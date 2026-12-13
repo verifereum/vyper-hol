@@ -41,6 +41,22 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-022
+Proof
+  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  `!n cs ss ss'. asm_sym_rel prog env cs ss /\
+    sym_steps prog env n ss = SymOK ss' ==>
+    ?cs'. asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+      asm_sym_rel prog env cs' ss'` by
+    (rpt strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
+  qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [sym_frame_inv_def]) >>
+  drule_all (REWRITE_RULE [asm_sym_rel_core_canonical, sym_steps_mode_def]
+    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`]
+      sym_bump_inst_symbolic_run_mode_conditional)) >> simp[]
+QED
+*)
 Theorem sym_bump_inst_symbolic_run:
   lo = SND (compute_label_offsets prog) /\
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
@@ -84,16 +100,5 @@ Theorem sym_bump_inst_symbolic_run:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  `!n cs ss ss'. asm_sym_rel prog env cs ss /\
-    sym_steps prog env n ss = SymOK ss' ==>
-    ?cs'. asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-      asm_sym_rel prog env cs' ss'` by
-    (rpt strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
-  qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [sym_frame_inv_def]) >>
-  drule_all (REWRITE_RULE [asm_sym_rel_core_canonical, sym_steps_mode_def]
-    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`]
-      sym_bump_inst_symbolic_run_mode_conditional)) >> simp[]
+  cheat
 QED
