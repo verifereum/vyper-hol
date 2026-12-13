@@ -152,11 +152,7 @@ Theorem for_captured_storage_head_full_kept:
         body_stmts_full_ok_mods c0.ce_modules exps cx body /\
         gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb /\
         ctor_immutable_kept lo [] c0 cx s tn z tnf)
-    (\H res ee gt r. ?ex. res = INR ex /\
-      (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) (INR ex) gt r) /\
-      halt_exit H cx ee (INR ex) r /\
-      (ctx_has_dalloca ctx ==> !s. r = Halt s \/ (?ir. r = IntRet ir s) ==>
-                                  allocas_below_fmp s))
+    (\H res ee gt r. F)
 Proof
   gen_tac >> strip_tac >>
   qmatch_asmsub_rename_tac `body_for_full_ok_mods c0.ce_modules exps cx tyv id loop_body vs` >>

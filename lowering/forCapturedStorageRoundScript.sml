@@ -19,6 +19,42 @@ Ancestors
   forCapturedStorageStagesMods forStorageBodyLandMods forBodyLandOutcomeMods
   gasOutcomeFullBindMods gasOutcomeInitialDomainMods bodyInvCodeProps
 
+Theorem for_captured_storage_nil_full_frame:
+  local_ptrs_reserved c0 sa0 /\
+  (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  ~not_fresh_at sa0 dv /\ sa0.cs_next_var <= sb.cs_next_var /\
+  sb.cs_current_bb = exit /\ sb.cs_current_insts = [] /\ ~block_is_terminated sb /\
+  lookup_block cond func.fn_blocks = SOME bb /\
+  get_instruction bb 0 = SOME (mk_inst eid EQ [Var idx; lvo] [dv]) /\
+  get_instruction bb 1 = SOME (mk_inst (eid+1) JNZ [Var dv; Label exit; Label bod] []) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd) (H,k,[],es,G,tn,s)) ==>
+  ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+    for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
+      sb H (INL ()) (es with gas_obs := []) G1 tn1 t /\
+    t.vs_memory = s.vs_memory /\ tn1.t_mem = tn.t_mem
+Proof
+  strip_tac >>
+  simp[for_array_loop_post_def, AC CONJ_ASSOC CONJ_COMM] >>
+  irule (SIMP_RULE (srw_ss()) [AC CONJ_ASSOC CONJ_COMM]
+    (BETA_RULE for_storage_array_nil_core_frame)) >>
+  simp[] >> qexistsl [`bb`,`bod`,`cond`,`dv`,`eid`,`idx`,`len`,`lvo`] >> simp[] >>
+  qx_gen_tac `H` >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ _ _ ==> _` drule >>
+  rewrite_tac[for_captured_storage_live_def] >> strip_tac >>
+  `k = len` by
+    (qpat_assum `[] = DROP k vs` (mp_tac o SYM) >>
+     rewrite_tac[DROP_EQ_NIL] >> decide_tac) >>
+  qpat_x_assum `k = len` SUBST_ALL_TAC >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> _`
+    mp_tac >> simp[NoAsms, AC CONJ_ASSOC CONJ_COMM]
+QED
+
 Theorem for_captured_storage_nil_full:
   local_ptrs_reserved c0 sa0 /\
   (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
@@ -37,21 +73,11 @@ Theorem for_captured_storage_nil_full:
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
       sb H (INL ()) (es with gas_obs := []) G1 tn1 t
 Proof
-  strip_tac >>
-  simp[for_array_loop_post_def, AC CONJ_ASSOC CONJ_COMM] >>
-  irule (SIMP_RULE (srw_ss()) [AC CONJ_ASSOC CONJ_COMM]
-    (BETA_RULE for_storage_array_nil_core)) >>
-  simp[] >> qexistsl [`bb`,`bod`,`cond`,`dv`,`eid`,`idx`,`len`,`lvo`] >> simp[] >>
-  qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ _ _ ==> _` drule >>
-  rewrite_tac[for_captured_storage_live_def] >> strip_tac >>
-  `k = len` by
-    (qpat_assum `[] = DROP k vs` (mp_tac o SYM) >>
-     rewrite_tac[DROP_EQ_NIL] >> decide_tac) >>
-  qpat_x_assum `k = len` SUBST_ALL_TAC >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qpat_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> _`
-    mp_tac >> simp[NoAsms, AC CONJ_ASSOC CONJ_COMM]
+  strip_tac >> drule_all for_captured_storage_nil_full_frame >>
+  disch_then (qspecl_then [`lctx`,`explicit`,`PG`]
+    (qx_choosel_then [`t`,`G1`,`tn1`] assume_tac)) >>
+  qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> disch_tac >>
+  first_x_assum (drule_then strip_assume_tac) >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem for_captured_storage_stop_frame[local]:
@@ -125,6 +151,69 @@ QED
 
 Finalise for_captured_storage_stop_frame[local]
 
+Theorem for_captured_storage_checked_stop_frame:
+  local_ptrs_reserved c0 sa0 /\
+  (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  (!x. MEM x (MAP name [0;1;2;3;4]) ==> ~not_fresh_at sa0 x) /\
+  sa0.cs_next_var <= sb.cs_next_var /\ sb.cs_current_bb = exit /\
+  sb.cs_current_insts = [] /\ ~block_is_terminated sb /\ IS_SOME (lookup_block exit func.fn_blocks) /\
+  lookup_block cond func.fn_blocks = SOME cb /\
+  cb.bb_instructions = iter_checked_prefix tr iid name bop idx lvo ++
+    [mk_inst jid JNZ [Var (name 4); Label exit; Label bod] []] /\
+  ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\ ~MEM p (MAP name [0;1;2;3;4]) /\
+  (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) /\
+  (rs = [] \/ FST (for_index_in_bounds cx
+     (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv (Dynamic cap))),len))
+     (PRE (LENGTH rs)) es) = INL F) /\
+  storage_trace_domain cx st0 es.storage_trace /\
+  (!H. dead_lo_ok H (DF H) lo c0 cx) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,Dynamic cap,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,es,G,tn,s)) ==>
+  ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+    for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
+      sb H (INL ()) (es with gas_obs := []) G1 tn1 t /\
+    t.vs_memory = s.vs_memory /\ tn1.t_mem = tn.t_mem
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `H0 = storage_trace_horizon es.storage_trace` >>
+  `valid_horizon cx st0 H0 es.storage_trace` by simp[Abbr `H0`,GSYM storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> ?k. _`
+    (qspec_then `H0` (drule_then (qx_choose_then `k` assume_tac))) >>
+  `dead_lo_ok H0 (DF H0) lo c0 cx` by simp[] >>
+  `ALL_DISTINCT [idx;name 0;name 1;name 2;name 3;name 4] /\
+   ~MEM idx (MAP name [0;1;2;3;4])` by
+    (qpat_assum `ALL_DISTINCT (idx :: MAP name _)` mp_tac >> simp[NoAsms]) >>
+  drule_all for_captured_storage_checked_condition >>
+  disch_then (qspec_then `PG` (qx_choosel_then [`t`,`G1`,`tn1`] strip_assume_tac)) >>
+  `t = jump_to sb.cs_current_bb s with vs_vars := t.vs_vars` by
+    (qpat_assum `t with vs_vars := s.vs_vars = _`
+       (mp_tac o AP_TERM ``λst:venom_state. st with vs_vars := t.vs_vars``) >>
+     qpat_assum `sb.cs_current_bb = exit` (fn th => simp[NoAsms,th]) >>
+     qpat_assum `rs = [] \/ _` (fn th => simp[NoAsms,th])) >>
+  qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> strip_tac >>
+  conj_tac >- simp[] >>
+  reverse conj_tac >-
+    (qpat_assum `t = jump_to sb.cs_current_bb s with vs_vars := t.vs_vars`
+       (once_rewrite_tac o single) >> simp[jump_to_def]) >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> ?k. _`
+    (qspec_then `H` (drule_then (qx_choose_then `j` assume_tac))) >>
+  `?bb. lookup_block sb.cs_current_bb func.fn_blocks = SOME bb` by
+    (qpat_assum `sb.cs_current_bb = exit` (rewrite_tac o single) >>
+     qpat_assum `IS_SOME (lookup_block exit func.fn_blocks)` mp_tac >>
+     simp[NoAsms,optionTheory.IS_SOME_EXISTS]) >>
+  rename1 `lookup_block sb.cs_current_bb func.fn_blocks = SOME eb` >>
+  `!x. lvo = Var x ==> ~MEM x (MAP name [0;1;2;3;4])` by
+    (qpat_assum `!x. lvo = Var x \/ _ ==> _` mp_tac >> simp[NoAsms,DISJ_IMP_THM]) >>
+  mp_tac (Q.INST [`bd` |-> `Dynamic cap`, `k` |-> `j`, `bb` |-> `eb`,
+    `outs` |-> `MAP name [0;1;2;3;4]`] for_captured_storage_stop_frame) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
+QED
+
 Theorem for_captured_storage_checked_stop:
   local_ptrs_reserved c0 sa0 /\
   (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
@@ -151,37 +240,11 @@ Theorem for_captured_storage_checked_stop:
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
       sb H (INL ()) (es with gas_obs := []) G1 tn1 t
 Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `H0 = storage_trace_horizon es.storage_trace` >>
-  `valid_horizon cx st0 H0 es.storage_trace` by simp[Abbr `H0`,GSYM storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> ?k. _`
-    (qspec_then `H0` (drule_then (qx_choose_then `k` assume_tac))) >>
-  `dead_lo_ok H0 (DF H0) lo c0 cx` by simp[] >>
-  `ALL_DISTINCT [idx;name 0;name 1;name 2;name 3;name 4] /\
-   ~MEM idx (MAP name [0;1;2;3;4])` by
-    (qpat_assum `ALL_DISTINCT (idx :: MAP name _)` mp_tac >> simp[NoAsms]) >>
-  drule_all for_captured_storage_checked_condition >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`t`,`G1`,`tn1`] strip_assume_tac)) >>
-  `t = jump_to sb.cs_current_bb s with vs_vars := t.vs_vars` by
-    (qpat_assum `t with vs_vars := s.vs_vars = _`
-       (mp_tac o AP_TERM ``λst:venom_state. st with vs_vars := t.vs_vars``) >>
-     qpat_assum `sb.cs_current_bb = exit` (fn th => simp[NoAsms,th]) >>
-     qpat_assum `rs = [] \/ _` (fn th => simp[NoAsms,th])) >>
-  qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> strip_tac >>
-  conj_tac >- simp[] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> ?k. _`
-    (qspec_then `H` (drule_then (qx_choose_then `j` assume_tac))) >>
-  `?bb. lookup_block sb.cs_current_bb func.fn_blocks = SOME bb` by
-    (qpat_assum `sb.cs_current_bb = exit` (rewrite_tac o single) >>
-     qpat_assum `IS_SOME (lookup_block exit func.fn_blocks)` mp_tac >>
-     simp[NoAsms,optionTheory.IS_SOME_EXISTS]) >>
-  rename1 `lookup_block sb.cs_current_bb func.fn_blocks = SOME eb` >>
-  `!x. lvo = Var x ==> ~MEM x (MAP name [0;1;2;3;4])` by
-    (qpat_assum `!x. lvo = Var x \/ _ ==> _` mp_tac >> simp[NoAsms,DISJ_IMP_THM]) >>
-  mp_tac (Q.INST [`bd` |-> `Dynamic cap`, `k` |-> `j`, `bb` |-> `eb`,
-    `outs` |-> `MAP name [0;1;2;3;4]`] for_captured_storage_stop_frame) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
+  disch_tac >> mp_tac for_captured_storage_checked_stop_frame >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`t`,`G1`,`tn1`] assume_tac) >>
+  qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> disch_tac >>
+  first_x_assum (drule_then strip_assume_tac) >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* The increment has only two output registers. The body has already returned
