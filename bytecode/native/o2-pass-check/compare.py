@@ -245,8 +245,9 @@ def _compare(path: Path, d1: bool) -> None:
             elif py == hol:
                 result = "NOP-only"
             elif alt.rows and hol == _normalize(alt.rows, source, skip_nops=True):
-                owner = "D3" if key.pass_name == "AssertCombinerPass" else "D12"
-                result = owner
+                result, owner = ("D3", "D3a") if key.pass_name == "AssertCombinerPass" else (
+                    "D12", "D12",
+                )
             else:
                 result = "unexplained"
             rows.writerow([*astuple(key), result, int(changed), owner])
