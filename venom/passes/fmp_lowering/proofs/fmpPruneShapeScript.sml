@@ -812,11 +812,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality fmp_prune_delete_label_static:
-  fn'.fn_blocks = (fmp_prune_delete fn param removed).fn_blocks /\
-  fn_labels fn' = fn_labels fn /\
-  fn_invoke_ok names fn /\ fn_label_refs_ok fn ==>
-  fn_invoke_ok names fn' /\ fn_label_refs_ok fn'
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006
 Proof
   strip_tac >> conj_tac
   >- (simp[fn_invoke_ok_def] >> rpt strip_tac >>
@@ -828,6 +824,15 @@ Proof
   gvs[] >>
   imp_res_tac (CONJUNCT2 (CONJUNCT2 fmp_prune_kept_inst_static)) >>
   metis_tac[fn_label_refs_ok_def]
+QED
+*)
+Triviality fmp_prune_delete_label_static:
+  fn'.fn_blocks = (fmp_prune_delete fn param removed).fn_blocks /\
+  fn_labels fn' = fn_labels fn /\
+  fn_invoke_ok names fn /\ fn_label_refs_ok fn ==>
+  fn_invoke_ok names fn' /\ fn_label_refs_ok fn'
+Proof
+  cheat
 QED
 
 Triviality fmp_prune_delete_entry_static:

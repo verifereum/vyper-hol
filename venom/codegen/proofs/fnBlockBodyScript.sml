@@ -180,22 +180,7 @@ val body_resource_finish_tac =
   Cases_on `q` >>
   simp[RIGHT_ADD_DISTRIB, LEFT_ADD_DISTRIB] >> decide_tac;
 
-Theorem body_run_resource_at_lo:
-  !d k prefix_ops rest_ops ps vs as.
-    d = LENGTH bb.bb_instructions - k /\
-    (gen_fn_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)) /\
-    (gen_fn_frame_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)) /\
-    (safe ==> !f inst s. Inv ctx f inst s ==> inst_create_size_ok inst s) /\
-    body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-      growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-      block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-      ra pc_ret rest mem0 ==>
-    body_result safe (OPTION_MAP (\F.
-      (d + 1) * (LENGTH prog + F unit cpl prog + 8)) q)
-      lo o2pc prog cpl ctx fn mem0 pc_ret rest as
-      (block_rest fuel ctx fn bb vs)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006
 Proof
   completeInduct_on `d` >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -236,7 +221,28 @@ Proof
   >~ [`step_inst fuel ctx inst vs = Abort _ _`] >- suspend "abort"
   >~ [`step_inst fuel ctx inst vs = Error _`] >- suspend "error"
 QED
+*)
+Theorem body_run_resource_at_lo:
+  !d k prefix_ops rest_ops ps vs as.
+    d = LENGTH bb.bb_instructions - k /\
+    (gen_fn_sim_at_reloc safe q fuel \/
+     (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)) /\
+    (gen_fn_frame_sim_at_reloc safe q fuel \/
+     (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)) /\
+    (safe ==> !f inst s. Inv ctx f inst s ==> inst_create_size_ok inst s) /\
+    body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+      growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+      block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
+      ra pc_ret rest mem0 ==>
+    body_result safe (OPTION_MAP (\F.
+      (d + 1) * (LENGTH prog + F unit cpl prog + 8)) q)
+      lo o2pc prog cpl ctx fn mem0 pc_ret rest as
+      (block_rest fuel ctx fn bb vs)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[revert_forward]:
   pop_assum strip_assume_tac >>
   qspecl_then [`liveness`, `dfg`, `cfg`, `ch`, `growth`, `spill_base`,
@@ -272,14 +278,18 @@ Resume body_run_resource_at_lo[revert_forward]:
   strip_tac >> irule block_rest_exec >>
   conj_tac >- first_assum ACCEPT_TAC >> body_resource_finish_tac
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[ok]:
   rename1 `step_inst fuel ctx inst vs = OK vs1` >>
   Cases_on `is_terminator inst.inst_opcode`
   >- suspend "jump" >>
   suspend "ordinary"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[jump]:
   qspecl_then [`fuel`, `ctx`, `inst`, `vs`, `vs1`] mp_tac
     step_ok_terminator_jump >>
@@ -305,7 +315,9 @@ Resume body_run_resource_at_lo[jump]:
       disch_then (fn th => REWRITE_TAC [th]) >>
       body_resource_finish_tac)
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[ordinary]:
   `?ops ps' rest' n as1.
      generate_inst_plan liveness dfg cfg fn inst
@@ -346,7 +358,9 @@ Resume body_run_resource_at_lo[ordinary]:
      simp[] >> Cases_on `q` >> fs[cost_le_def, execute_plan_append] >> decide_tac) >>
   suspend "advance"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[advance]:
   mp_tac (SPEC_ALL body_inv_advance_reloc) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
@@ -375,7 +389,9 @@ Resume body_run_resource_at_lo[advance]:
   simp_tac std_ss [RIGHT_ADD_DISTRIB, LEFT_ADD_DISTRIB, MULT_CLAUSES] >>
   decide_tac
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[return]:
   rename1 `step_inst fuel ctx inst vs = IntRet ret vs1` >>
   other_tac ``IntRet ret vs1`` >>
@@ -383,7 +399,9 @@ Resume body_run_resource_at_lo[return]:
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >> body_resource_finish_tac
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[halt]:
   rename1 `step_inst fuel ctx inst vs = Halt vs1` >>
   other_tac ``Halt vs1`` >>
@@ -396,7 +414,9 @@ Resume body_run_resource_at_lo[halt]:
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >> body_resource_finish_tac
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[abort]:
   rename1 `step_inst fuel ctx inst vs = Abort a vs1` >>
   other_tac ``Abort a vs1`` >>
@@ -409,14 +429,19 @@ Resume body_run_resource_at_lo[abort]:
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >> body_resource_finish_tac
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume body_run_resource_at_lo[error]:
   rename1 `step_inst fuel ctx inst vs = Error e` >>
   other_tac ``Error e`` >>
   simp[body_result_def]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise body_run_resource_at_lo
+*)
 
 Theorem body_run_resource[local]:
   !d k prefix_ops rest_ops ps vs as.

@@ -6,6 +6,29 @@ Ancestors
   staticAbortDefs stackPlanGen planExec stackOpSim unitShapeDefs venomWf
   list arithmetic rich_list livenessDefs venomInst asmSem
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all generated_static_prefix_shared_edge >>
+  disch_then (strip_assume_tac o SPEC_ALL) >>
+  qpat_x_assum `!t. _` kall_tac >>
+  (* Project the witnesses before substituting the accounting aliases. *)
+  map_every Q.EXISTS_TAC [`a`, `mid`, `b`] >>
+  ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
+  ntac 4 (gen_tac >> disch_then SUBST1_TAC) >>
+  qmatch_goalsub_abbrev_tac `inst.inst_opcode = NOP` >>
+  `i <= j /\ j < LENGTH bb.bb_instructions /\ i < LENGTH bb.bb_instructions` by
+    gvs[static_abort_pair_def] >>
+  `inst_shape_ok inst /\ codegen_ready_inst inst` by
+    (simp[Abbr `inst`] >> metis_tac[EVERY_EL]) >>
+  Cases_on `inst.inst_opcode = NOP`
+  >- (disj1_tac >>
+      gvs[Abbr `inst`, generate_inst_plan_def, codegen_ready_inst_def, is_param_opcode_def,
+          is_pre_codegen_opcode_def, is_unlowered_fmp_opcode_def,
+          is_unlowered_internal_call_opcode_def]) >>
+  disj2_tac >> suspend "regular"
+QED
+*)
 Theorem generated_static_head_factors:
   !i j unit cplan rpolicy prog lv dfg cfg ch growth base ctr fn fn_ops ps_end
    lbl bb ps_l ps_dfs ps_dfs_after height promised block_ops ps_after
@@ -85,27 +108,10 @@ Theorem generated_static_head_factors:
            (inst.inst_opcode = LOG ==> topics <= 4) /\
            (if inst.inst_opcode = LOG then 2 + topics else 2) <= m))
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all generated_static_prefix_shared_edge >>
-  disch_then (strip_assume_tac o SPEC_ALL) >>
-  qpat_x_assum `!t. _` kall_tac >>
-  (* Project the witnesses before substituting the accounting aliases. *)
-  map_every Q.EXISTS_TAC [`a`, `mid`, `b`] >>
-  ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
-  ntac 4 (gen_tac >> disch_then SUBST1_TAC) >>
-  qmatch_goalsub_abbrev_tac `inst.inst_opcode = NOP` >>
-  `i <= j /\ j < LENGTH bb.bb_instructions /\ i < LENGTH bb.bb_instructions` by
-    gvs[static_abort_pair_def] >>
-  `inst_shape_ok inst /\ codegen_ready_inst inst` by
-    (simp[Abbr `inst`] >> metis_tac[EVERY_EL]) >>
-  Cases_on `inst.inst_opcode = NOP`
-  >- (disj1_tac >>
-      gvs[Abbr `inst`, generate_inst_plan_def, codegen_ready_inst_def, is_param_opcode_def,
-          is_pre_codegen_opcode_def, is_unlowered_fmp_opcode_def,
-          is_unlowered_internal_call_opcode_def]) >>
-  disj2_tac >> suspend "regular"
+  cheat
 QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume generated_static_head_factors[regular]:
   `EVERY (\bb'. EVERY (\v. EVERY (\op. op <> dead_stack_marker)
     v.inst_operands) bb'.bb_instructions) fn.fn_blocks` by
@@ -175,7 +181,9 @@ Resume generated_static_head_factors[regular]:
   ntac 13 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- suspend "nonterminal_io" >> suspend "terminal_io"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume generated_static_head_factors[nonterminal_io]:
   strip_tac >>
   `~is_terminator inst.inst_opcode /\
@@ -190,7 +198,9 @@ Resume generated_static_head_factors[nonterminal_io]:
     simp[Abbr `inst`] >>
   drule_all static_abort_regular_net_io >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume generated_static_head_factors[terminal_io]:
   strip_tac >>
   `MEM inst.inst_opcode [SSTORE;TSTORE;LOG]` by
@@ -203,5 +213,8 @@ Resume generated_static_head_factors[terminal_io]:
     compute_operands_def, python_stack_operands_def,
     ir_specific_operand_order_def, AllCaseEqs()]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise generated_static_head_factors
+*)

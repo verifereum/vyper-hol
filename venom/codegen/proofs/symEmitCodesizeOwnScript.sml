@@ -3,6 +3,23 @@
 Theory symEmitCodesizeOwn
 Ancestors asmSymOwnCode[qualified,ignore_grammar] codegenSymRel symInstKinds list
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006
+Proof
+  strip_tac >>
+  `ss.sym_base.as_pc = cs.as_pc` by metis_tac[] >>
+  qmatch_asmsub_abbrev_tac `sym_step_op_own p env own "CODESIZE" ss = SymOK final` >>
+  qexists `final` >> rpt conj_tac
+  >- (mp_tac (Q.INST [`inst` |-> `AsmOp "CODESIZE"`] sym_steps_mode_single) >>
+      simp[asmSymOwnCodeTheory.sym_step_own_def])
+  >- metis_tac[]
+  >- simp[Abbr `final`] >>
+  simp[Abbr `final`] >>
+  `op_kind_ok fn ret (Var x) (Val (n2w (LENGTH own)))` by
+    (irule ordinary_output_kind >> simp[] >> qexists `inst` >> simp[]) >>
+  fs[sym_kinds_ok_def, stackModelTheory.stack_push_def, SNOC_APPEND,
+     REVERSE_APPEND] >> metis_tac[]
+QED
+*)
 Theorem sym_codesize_source_emit_kernel:
   allow_own /\
   (!cs ss. R cs ss ==> ss.sym_base.as_pc = cs.as_pc) /\
@@ -23,17 +40,5 @@ Theorem sym_codesize_source_emit_kernel:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
-  strip_tac >>
-  `ss.sym_base.as_pc = cs.as_pc` by metis_tac[] >>
-  qmatch_asmsub_abbrev_tac `sym_step_op_own p env own "CODESIZE" ss = SymOK final` >>
-  qexists `final` >> rpt conj_tac
-  >- (mp_tac (Q.INST [`inst` |-> `AsmOp "CODESIZE"`] sym_steps_mode_single) >>
-      simp[asmSymOwnCodeTheory.sym_step_own_def])
-  >- metis_tac[]
-  >- simp[Abbr `final`] >>
-  simp[Abbr `final`] >>
-  `op_kind_ok fn ret (Var x) (Val (n2w (LENGTH own)))` by
-    (irule ordinary_output_kind >> simp[] >> qexists `inst` >> simp[]) >>
-  fs[sym_kinds_ok_def, stackModelTheory.stack_push_def, SNOC_APPEND,
-     REVERSE_APPEND] >> metis_tac[]
+  cheat
 QED

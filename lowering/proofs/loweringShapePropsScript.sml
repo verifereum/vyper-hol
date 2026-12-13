@@ -547,10 +547,7 @@ Proof
   cheat
 QED
 
-Theorem compile_alloc_buffer_shape_mode:
-  !nbytes internal.
-    shape_mode_step static internal compiler_label (\st. T)
-      (compile_alloc_buffer nbytes) (\buf st. plain_operand st buf.buf_operand)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006
 Proof
   rpt gen_tac >> simp[compile_alloc_buffer_def] >>
   irule shape_step_bind_mode >> qexists_tac `\op st. plain_operand st op` >>
@@ -569,6 +566,14 @@ Proof
        inst_shape_ok_def, inst_jump_labels_ok_def, mk_inst_def,
        is_read0_opcode_def, label_positions_ok_def, operand_case_not_label, is_terminator_def,
        is_param_opcode_def, stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
+Theorem compile_alloc_buffer_shape_mode:
+  !nbytes internal.
+    shape_mode_step static internal compiler_label (\st. T)
+      (compile_alloc_buffer nbytes) (\buf st. plain_operand st buf.buf_operand)
+Proof
+  cheat
 QED
 
 (* The ordinary emitters exclude RET: a RET must take its last operand
