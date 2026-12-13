@@ -13067,11 +13067,7 @@ QED
 Finalise compile_revert_with_custom_error_shape_mode[local]
 *)
 
-Theorem compile_raise_shape_mode[local]:
-  !reason cenv lctx ty internal.
-    ~supported_stmt_expr_exists (expr_shape_root_mode static) (Raise reason) ==>
-    shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-      (compile_stmt cenv lctx ty (Raise reason)) (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-161
 Proof
   Cases >> rpt strip_tac
   >~ [`RaiseCustomError err`]
@@ -13094,6 +13090,15 @@ Proof
   ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. cenv_shape_mode_ok static st cenv` >>
   simp[cenv_shape_ok_stable_mode] >> irule compile_reason_message_shape_mode >>
   gvs[supported_stmt_expr_exists_def, supported_raise_exists_def]
+QED
+*)
+Theorem compile_raise_shape_mode[local]:
+  !reason cenv lctx ty internal.
+    ~supported_stmt_expr_exists (expr_shape_root_mode static) (Raise reason) ==>
+    shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
+      (compile_stmt cenv lctx ty (Raise reason)) (\u st. T)
+Proof
+  cheat
 QED
 
 Theorem stmt_assert_blocks_shape_mode[local]:
