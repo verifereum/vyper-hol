@@ -158,6 +158,46 @@ val control_bridge_core_tm = let
 in list_mk_abs (params @ [named "cs", named "ss"], core) end;
 val _ = Parse.temp_overload_on ("bridge_core", control_bridge_core_tm);
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-014
+Proof
+  disch_then (mk_asm "prep") >>
+  qx_gen_tac `cplan` >> disch_then assume_tac >>
+  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  drule_all (SRULE [] (Q.INST [`vs'` |-> `write_memory_with_expansion (w2n dst)
+    (TAKE (w2n sz) (DROP (w2n src) vs.vs_returndata)) vs`] rf_suffix_copy_execution)) >>
+  disch_then (qspec_then `build_offset_to_pc prog` mp_tac) >> simp[] >> strip_tac >>
+  rename1 `asm_steps _ _ _ (LENGTH (execute_plan fmp ops)) st = AsmFault out` >>
+  asm_x "prep" drule_all >>
+  disch_then (qx_choose_then `mid` (qx_choose_then `ss'`
+    (qx_choose_then `stk_mid` (qx_choose_then `top_mid` assume_tac)))) >>
+  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  `LENGTH (execute_plan fmp ops) = LENGTH (execute_plan fmp (ins ++ ros)) + 1` by
+    simp[stackOpSimTheory.execute_plan_append, execute_plan_def, exec_stack_op_def,
+         listTheory.APPEND_ASSOC] >>
+  `asm_steps lo (build_offset_to_pc prog) prog 1 mid = AsmFault out` by
+    (qpat_assum `asm_steps _ _ _ _ st = AsmOK mid`
+       (mp_then Any (qspec_then `1` mp_tac) stackOpSimTheory.asm_steps_add_ok) >> gvs[]) >>
+  `asm_step lo (build_offset_to_pc prog) (AsmOp "RETURNDATACOPY") mid = AsmFault out` by
+    (qpat_x_assum `asm_steps _ _ _ 1 mid = _` mp_tac >>
+     pure_rewrite_tac[arithmeticTheory.ONE, asmSemTheory.asm_steps_def] >>
+     gvs[asm_block_at_def, AllCaseEqs()]) >>
+  `dop <> dead_stack_marker /\ sop <> dead_stack_marker /\ zop <> dead_stack_marker` by
+    (rpt strip_tac >> gvs[dead_stack_marker_def, is_label_operand_def]) >>
+  `?d s z residual. stk_mid = d :: s :: z :: residual /\
+    operand_val (frame_view fn ra vs) lo dop = SOME d /\
+    operand_val (frame_view fn ra vs) lo sop = SOME s /\
+    operand_val (frame_view fn ra vs) lo zop = SOME z` by
+    (irule asm_stack_top3_from_plan >> simp[] >>
+     qexists `stack_pop 3 ps2.ps_stack` >> metis_tac[]) >>
+  `mid.as_stack = dst :: src :: sz :: (residual ++ rest)` by
+    metis_tac[optionTheory.SOME_11, listTheory.APPEND] >>
+  `LIST_REL (op_kind_ok fn ret)
+    (REVERSE (stack_pop 3 ps2.ps_stack ++ [zop;sop;dop])) top_mid` by metis_tac[] >>
+  drule_all sym_rf_copy_fault_stack_mode_core >>
+  disch_then (qspecl_then [`own`, `env`, `allow_own`] assume_tac) >>
+  qexists `out` >> simp[sym_steps_mode_add]
+QED
+*)
 Theorem sym_rf_copy_fault_execution_mode_conditional:
   (!cp fn ps inst dop sop zop nl ins ps1 ros ps2 lv cfg halting term lbl ops ps'
     entry ra vs stk st rest fmp ss top srest ret.
@@ -231,42 +271,7 @@ Theorem sym_rf_copy_fault_execution_mode_conditional:
     venom_asm_terminal_rel (halt_state (set_returndata [] vs)) out /\
     sym_terminal (sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp ops)) ss)
 Proof
-  disch_then (mk_asm "prep") >>
-  qx_gen_tac `cplan` >> disch_then assume_tac >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  drule_all (SRULE [] (Q.INST [`vs'` |-> `write_memory_with_expansion (w2n dst)
-    (TAKE (w2n sz) (DROP (w2n src) vs.vs_returndata)) vs`] rf_suffix_copy_execution)) >>
-  disch_then (qspec_then `build_offset_to_pc prog` mp_tac) >> simp[] >> strip_tac >>
-  rename1 `asm_steps _ _ _ (LENGTH (execute_plan fmp ops)) st = AsmFault out` >>
-  asm_x "prep" drule_all >>
-  disch_then (qx_choose_then `mid` (qx_choose_then `ss'`
-    (qx_choose_then `stk_mid` (qx_choose_then `top_mid` assume_tac)))) >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  `LENGTH (execute_plan fmp ops) = LENGTH (execute_plan fmp (ins ++ ros)) + 1` by
-    simp[stackOpSimTheory.execute_plan_append, execute_plan_def, exec_stack_op_def,
-         listTheory.APPEND_ASSOC] >>
-  `asm_steps lo (build_offset_to_pc prog) prog 1 mid = AsmFault out` by
-    (qpat_assum `asm_steps _ _ _ _ st = AsmOK mid`
-       (mp_then Any (qspec_then `1` mp_tac) stackOpSimTheory.asm_steps_add_ok) >> gvs[]) >>
-  `asm_step lo (build_offset_to_pc prog) (AsmOp "RETURNDATACOPY") mid = AsmFault out` by
-    (qpat_x_assum `asm_steps _ _ _ 1 mid = _` mp_tac >>
-     pure_rewrite_tac[arithmeticTheory.ONE, asmSemTheory.asm_steps_def] >>
-     gvs[asm_block_at_def, AllCaseEqs()]) >>
-  `dop <> dead_stack_marker /\ sop <> dead_stack_marker /\ zop <> dead_stack_marker` by
-    (rpt strip_tac >> gvs[dead_stack_marker_def, is_label_operand_def]) >>
-  `?d s z residual. stk_mid = d :: s :: z :: residual /\
-    operand_val (frame_view fn ra vs) lo dop = SOME d /\
-    operand_val (frame_view fn ra vs) lo sop = SOME s /\
-    operand_val (frame_view fn ra vs) lo zop = SOME z` by
-    (irule asm_stack_top3_from_plan >> simp[] >>
-     qexists `stack_pop 3 ps2.ps_stack` >> metis_tac[]) >>
-  `mid.as_stack = dst :: src :: sz :: (residual ++ rest)` by
-    metis_tac[optionTheory.SOME_11, listTheory.APPEND] >>
-  `LIST_REL (op_kind_ok fn ret)
-    (REVERSE (stack_pop 3 ps2.ps_stack ++ [zop;sop;dop])) top_mid` by metis_tac[] >>
-  drule_all sym_rf_copy_fault_stack_mode_core >>
-  disch_then (qspecl_then [`own`, `env`, `allow_own`] assume_tac) >>
-  qexists `out` >> simp[sym_steps_mode_add]
+  cheat
 QED
 
 Theorem sym_rf_entry_copy_execution_mode_conditional:

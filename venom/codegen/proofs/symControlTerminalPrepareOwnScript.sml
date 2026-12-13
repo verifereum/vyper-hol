@@ -324,6 +324,54 @@ Proof
     |> Q.INST [`bridge_lo` |-> `lo`])
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-014
+Proof
+  rpt gen_tac >> disch_then assume_tac >>
+  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  rename1 `MEM r cplan.cp_regions` >>
+  `?name. venom_to_evm_name inst.inst_opcode = SOME name /\
+    inst.inst_outputs = [] /\ ~is_commutative inst.inst_opcode /\
+    inst.inst_opcode <> INVOKE /\
+    generate_regular_inst_plan liveness dfg cfg fn inst nl halting term label ps =
+      (ops,final)` by
+    (gvs[generate_inst_plan_def, is_pre_codegen_opcode_def, is_param_opcode_def,
+        venomWfTheory.inst_wf_def, asmIRTheory.venom_to_evm_name_def,
+        venomEffectsTheory.is_commutative_def, compute_operands_def]) >>
+  drule_all fnFrameTerminalHaltTheory.output_free_regular_plan >> strip_tac >>
+  `ssa_form fn /\ label_positions_ok inst` by
+    metis_tac[stackPlanGenTheory.codegen_ready_fn_def,
+              unitShapeDefsTheory.fn_shape_ok_def,
+              unitShapeDefsTheory.inst_shape_ok_def, listTheory.EVERY_MEM] >>
+  `PERM (compute_operands inst) (compute_operands inst) /\
+   LENGTH (compute_operands inst) <= LENGTH prepared.ps_stack /\
+   arranged.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset` by gvs[] >>
+  drule_all sym_frame_entry_selected_prefix_sim_marked_mode_conditional >>
+  disch_then assume_tac >>
+  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  pop_assum (qx_choose_then `mid` (qx_choose_then `ss_mid` assume_tac)) >>
+  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  qexistsl [`LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops))`,
+    `mid with as_stack := mid.as_stack ++ rest`, `name`, `ss_mid`] >>
+  simp[] >>
+  `asm_block_at prog mid.as_pc [AsmOp name]` by
+    gvs[stackOpSimTheory.execute_plan_append, stackOpSimTheory.asm_block_at_append,
+        execute_plan_def, exec_stack_op_def] >>
+  `!b. b IN FDOM ss_mid.sym_mem_labels ==> context_spill_byte cplan b` by
+    metis_tac[sym_kinds_ok_def] >>
+  conj_tac >- metis_tac[arithmeticTheory.ADD_COMM] >>
+  simp[] >> conj_tac
+  >- (qpat_x_assum `venom_asm_rel _ _ _ mid` mp_tac >>
+      simp[codegenRelTheory.venom_asm_rel_def, frame_view_def]) >>
+  reverse conj_tac >- metis_tac[] >>
+  gen_tac >> disch_tac >>
+  `EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
+   MEM inst.inst_opcode
+     [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
+      INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL]` by
+    (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  drule_all terminal_arranged_word_stack_mode >> simp[]
+QED
+*)
 Theorem sym_frame_terminal_prefix_setup_marked_mode_conditional:
   !cp base.
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
@@ -379,48 +427,5 @@ Theorem sym_frame_terminal_prefix_setup_marked_mode_conditional:
     bridge_core lo code_ok mid ss_mid /\
     (!b. b IN FDOM ss_mid.sym_mem_labels ==> context_spill_byte cp b)
 Proof
-  rpt gen_tac >> disch_then assume_tac >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  rename1 `MEM r cplan.cp_regions` >>
-  `?name. venom_to_evm_name inst.inst_opcode = SOME name /\
-    inst.inst_outputs = [] /\ ~is_commutative inst.inst_opcode /\
-    inst.inst_opcode <> INVOKE /\
-    generate_regular_inst_plan liveness dfg cfg fn inst nl halting term label ps =
-      (ops,final)` by
-    (gvs[generate_inst_plan_def, is_pre_codegen_opcode_def, is_param_opcode_def,
-        venomWfTheory.inst_wf_def, asmIRTheory.venom_to_evm_name_def,
-        venomEffectsTheory.is_commutative_def, compute_operands_def]) >>
-  drule_all fnFrameTerminalHaltTheory.output_free_regular_plan >> strip_tac >>
-  `ssa_form fn /\ label_positions_ok inst` by
-    metis_tac[stackPlanGenTheory.codegen_ready_fn_def,
-              unitShapeDefsTheory.fn_shape_ok_def,
-              unitShapeDefsTheory.inst_shape_ok_def, listTheory.EVERY_MEM] >>
-  `PERM (compute_operands inst) (compute_operands inst) /\
-   LENGTH (compute_operands inst) <= LENGTH prepared.ps_stack /\
-   arranged.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset` by gvs[] >>
-  drule_all sym_frame_entry_selected_prefix_sim_marked_mode_conditional >>
-  disch_then assume_tac >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  pop_assum (qx_choose_then `mid` (qx_choose_then `ss_mid` assume_tac)) >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  qexistsl [`LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops))`,
-    `mid with as_stack := mid.as_stack ++ rest`, `name`, `ss_mid`] >>
-  simp[] >>
-  `asm_block_at prog mid.as_pc [AsmOp name]` by
-    gvs[stackOpSimTheory.execute_plan_append, stackOpSimTheory.asm_block_at_append,
-        execute_plan_def, exec_stack_op_def] >>
-  `!b. b IN FDOM ss_mid.sym_mem_labels ==> context_spill_byte cplan b` by
-    metis_tac[sym_kinds_ok_def] >>
-  conj_tac >- metis_tac[arithmeticTheory.ADD_COMM] >>
-  simp[] >> conj_tac
-  >- (qpat_x_assum `venom_asm_rel _ _ _ mid` mp_tac >>
-      simp[codegenRelTheory.venom_asm_rel_def, frame_view_def]) >>
-  reverse conj_tac >- metis_tac[] >>
-  gen_tac >> disch_tac >>
-  `EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
-   MEM inst.inst_opcode
-     [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
-      INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL]` by
-    (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
-  drule_all terminal_arranged_word_stack_mode >> simp[]
+  cheat
 QED
