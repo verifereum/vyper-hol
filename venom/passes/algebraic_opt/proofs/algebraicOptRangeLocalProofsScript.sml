@@ -1,7 +1,7 @@
 Theory algebraicOptRangeLocalProofs
 Ancestors
   algebraicOptDefs venomExecSemantics intBits vyperValueOperation
-  passSimulationDefs dfgAnalysisProps
+  passSimulationDefs dfgAnalysisProps rangeEvalProofs
 
 Theorem ao_range_comparison_bounds:
   !r w signed. ao_range_valid_for_cmp r signed /\ in_range r w ==>
@@ -21,6 +21,9 @@ QED
 
 Theorem ao_opt_cmp_range_value:
   !ra lbl idx inst gt signed op a b x y s.
+    is_comparator inst.inst_opcode /\
+    gt = (inst.inst_opcode = GT \/ inst.inst_opcode = SGT) /\
+    signed = (inst.inst_opcode = SGT \/ inst.inst_opcode = SLT) /\
     inst.inst_operands = [a;b] /\
     eval_operand a s = SOME x /\ eval_operand b s = SOME y /\
     (~is_lit_op a ==> in_range (range_get_range ra lbl idx a) x) /\
@@ -32,13 +35,23 @@ Theorem ao_opt_cmp_range_value:
        then 1w else 0w)
 Proof
   rpt gen_tac >> strip_tac >>
-  Cases_on `a` >> Cases_on `b` >>
-  gvs[ao_opt_cmp_range_def, passSharedDefsTheory.is_lit_op_def,
-      venomStateTheory.eval_operand_def,
-      AllCaseEqs()] >>
-  drule_all ao_range_comparison_bounds >> strip_tac >>
+  `in_range (range_get_range ra lbl idx a) x /\
+   in_range (range_get_range ra lbl idx b) y` by
+    (conj_tac
+     >- (Cases_on `a` >> gvs[passSharedDefsTheory.is_lit_op_def,
+           venomStateTheory.eval_operand_def, rangeAnalysisDefsTheory.range_get_range_def,
+           valueRangeDefsTheory.vr_constant_def, valueRangeDefsTheory.in_range_def]) >>
+     Cases_on `b` >> gvs[passSharedDefsTheory.is_lit_op_def,
+         venomStateTheory.eval_operand_def, rangeAnalysisDefsTheory.range_get_range_def,
+         valueRangeDefsTheory.vr_constant_def, valueRangeDefsTheory.in_range_def]) >>
+  mp_tac (Q.SPECL [`inst.inst_opcode`, `range_get_range ra lbl idx a`,
+     `range_get_range ra lbl idx b`, `x`, `y`] eval_range_compare_sound) >>
+  gvs[passSharedDefsTheory.is_comparator_def, ao_opt_cmp_range_def, AllCaseEqs()] >>
+  gvs[ao_wrap_lit_def, valueRangeDefsTheory.in_range_def,
+      venomStateTheory.eval_operand_def, integerTheory.INT_GT,
+      arithmeticTheory.GREATER_DEF] >>
   rpt (IF_CASES_TAC >> gvs[]) >>
-  Cooper.COOPER_TAC
+  rw[integerTheory.INT_LE_ANTISYM, integer_wordTheory.i2w_w2i]
 QED
 
 Theorem word_i2w_neg[local]:

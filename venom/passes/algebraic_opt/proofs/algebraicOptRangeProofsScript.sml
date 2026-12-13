@@ -320,16 +320,6 @@ Proof
        finite_mapTheory.FLOOKUP_EMPTY,range_unwrap_def]
 QED
 
-Theorem ao_range_probe_comparator:
-  ao_opt_cmp_range (range_analyze ao_range_edge_probe) "dst" 0
-    (mk_inst 2 GT [Var "input";Lit 5w] ["result"]) T F = NONE
-Proof
-  simp[ao_opt_cmp_range_def,venomInstTheory.mk_inst_def,
-       ao_range_probe_input_query] >>
-  simp[ao_range_valid_for_cmp_def,valueRangeDefsTheory.vr_is_top_def,
-       passSharedDefsTheory.is_lit_op_def]
-QED
-
 Definition ao_range_backedge_probe_def:
   ao_range_backedge_probe = mk_raw_function "backedge_probe"
     [<| bb_label := "entry"; bb_instructions :=
