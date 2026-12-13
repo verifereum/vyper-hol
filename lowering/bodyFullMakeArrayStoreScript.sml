@@ -413,7 +413,8 @@ Resume make_array_slot_full_bundled[unwrap]:
            (mp_tac o MATCH_MP bodyFullAssignImmutableFrontierTheory.body_post_type_allocation_bound_mods) >>
          disch_then (qspec_then `ptv` mp_tac) >> simp[])
      >- (qpat_x_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> _` mp_tac >>
-         simp[update_var_def])
+         simp[update_var_def] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[])
      ) >>
   strip_tac >>
   `ctor_immutable_kept lo [] cenv cx t tn1 z tn'` by
