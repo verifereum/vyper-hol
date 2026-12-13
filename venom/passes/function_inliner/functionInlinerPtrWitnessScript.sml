@@ -198,7 +198,7 @@ Proof
   `"inl0_joined" IN fn_obs fn` by
     (simp[IN_DEF] >>
      irule (CONJUNCT1 fn_obs_rules) >>
-     qexists_tac `EL 12 (fn_insts fn)` >>
+     qexists_tac `HD (FILTER (\i. i.inst_opcode = MLOAD) (fn_insts fn))` >>
      unabbrev_all_tac >> EVAL_TAC) >>
   irule witness_mixed_phi_refutes_fn_ptr_ok >>
   qexistsl_tac [`LAST fn.fn_blocks`, `HD (LAST fn.fn_blocks).bb_instructions`,

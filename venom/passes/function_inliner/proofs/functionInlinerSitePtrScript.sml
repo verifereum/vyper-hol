@@ -2631,7 +2631,7 @@ Proof
   rpt strip_tac >> gvs[] >>
   `MEM (Var v) (MAP (clone_operand p labs) src.inst_operands)` by
     metis_tac[EL_MEM, MEM_FILTER, rich_listTheory.MEM_TAKE] >>
-  fs[MEM_MAP] >> Cases_on `y` >> gvs[clone_operand_def, AllCaseEqs()]
+  fs[functionInlinerSiteShapeTheory.inline_da_clone_operand_var]
 QED
 
 Theorem inline_ptr_binding_step_origin[local]:

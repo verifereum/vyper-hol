@@ -59,7 +59,7 @@ Theorem write_offset_observed:
   ops.iao_ofst = Var v ==> v IN fn_obs fn
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`inst` |-> `inst`, `ops` |-> `ops`] ld_descriptor_offset_operand) >>
+  mp_tac ld_descriptor_offset_operand >>
   simp[] >> strip_tac >>
   simp[IN_DEF] >> irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> simp[]
 QED

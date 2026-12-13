@@ -65,9 +65,7 @@ Proof
   qexists_tac `(L DIFF X) INTER fn_obs fn` >>
   simp[IN_INTER] >> rpt gen_tac >> strip_tac >> conj_tac
   >- (`u IN L DIFF X` suffices_by simp[] >>
-      mp_tac (Q.INST [`P` |-> `P`, `fn` |-> `fn`, `L` |-> `L`,
-                      `X` |-> `X`, `bb` |-> `bb`, `inst` |-> `i`,
-                      `out` |-> `out`, `v` |-> `u`] ptr_pure_local_phi_input) >>
+      mp_tac (Q.INST [`inst` |-> `i`, `v` |-> `u`] ptr_pure_local_phi_input) >>
       simp[]) >>
   irule fn_obs_output_operand >> qexistsl [`i`, `out`] >>
   simp[] >> metis_tac[mem_fn_insts_intro]

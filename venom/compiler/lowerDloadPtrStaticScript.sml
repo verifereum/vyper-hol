@@ -863,13 +863,11 @@ Theorem lower_dload_inst_supply_observation:
   !v. MEM (Var v) j.inst_operands /\ MEM v s.irs_used_vars ==>
       MEM (Var v) i.inst_operands
 Proof
-  Cases_on `i.inst_opcode = DLOAD`
-  >- (gvs[lower_dload_inst_supply_def, AllCaseEqs(), fresh_inst_id_def] >>
+  Cases_on `i.inst_opcode = DLOAD \/ i.inst_opcode = DLOADBYTES`
+  >- (pop_assum strip_assume_tac >>
+      gvs[lower_dload_inst_supply_def, AllCaseEqs(), fresh_inst_id_def] >>
       rpt strip_tac >> imp_res_tac fresh_ir_var_contract >> gvs[] >> metis_tac[]) >>
-  Cases_on `i.inst_opcode = DLOADBYTES`
-  >- (gvs[lower_dload_inst_supply_def, AllCaseEqs(), fresh_inst_id_def] >>
-      rpt strip_tac >> imp_res_tac fresh_ir_var_contract >> gvs[] >> metis_tac[]) >>
-  simp[lower_dload_inst_supply_def] >> strip_tac >> gvs[]
+  gvs[lower_dload_inst_supply_def] >> strip_tac >> gvs[]
 QED
 
 Theorem fn_ir_vars_output:

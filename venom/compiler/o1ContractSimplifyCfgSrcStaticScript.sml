@@ -826,9 +826,7 @@ Proof
               update_phi_bypass_var_subset] >>
   `!ps i. Q i ==> Q (fix_phi_inst ps i)` by
     (simp[Abbr `Q`] >> rpt strip_tac >>
-     drule terminator_opcode_cases >> strip_tac >>
-     fs[] >> metis_tac[fix_phi_inst_opcode_source, fix_phi_inst_var_subset,
-                        is_terminator_def]) >>
+     metis_tac[fix_phi_inst_nonterminator, fix_phi_inst_var_subset]) >>
   `!lm i. Q i ==> Q (subst_block_labels_inst lm i)` by
     (rpt gen_tac >> Cases_on `is_block_label_opcode i.inst_opcode` >>
      simp[Abbr `Q`, subst_block_labels_inst_def, subst_label_map_inst_def,
@@ -844,8 +842,8 @@ Proof
   `LENGTH f.fn_blocks <> 0` by
     (fs[wf_function_def, fn_has_entry_def, fn_entry_label_def, entry_block_def] >>
      Cases_on `f.fn_blocks` >> gvs[]) >>
-  Cases_on `LENGTH f.fn_blocks` >> gvs[] >>
-  Cases_on `simplify_cfg_round_with_labels f` >>
+  namedCases_on `LENGTH f.fn_blocks` ["", "n"] >> gvs[] >>
+  namedCases_on `simplify_cfg_round_with_labels f` ["q labels"] >>
   `EVERY Q (fn_insts q)` by
     (`EVERY Q (fn_insts (FST (simplify_cfg_round_with_labels f)))`
        suffices_by simp[] >>
