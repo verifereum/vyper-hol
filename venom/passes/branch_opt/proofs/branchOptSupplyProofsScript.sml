@@ -19,7 +19,7 @@ Ancestors
 
 (* ===== The three shapes of a transformed block ===== *)
 
-Theorem branch_opt_block_supply_cases[local]:
+Theorem branch_opt_block_supply_cases:
   branch_opt_block_supply dfg live_at s bb = (bb',s') ==>
   (bb' = bb /\ s' = s) \/
   (?front t v f g prev.
