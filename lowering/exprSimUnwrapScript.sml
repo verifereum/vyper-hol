@@ -479,18 +479,6 @@ QED
 
 (* In the constructor a word immutable is staged in memory at its offset, as
    immutables_rel says. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rw[immutable_holds_def, exprLoweringPropsTheory.stmt_state_rel_def,
-     state_rel_def, immutables_rel_def, read_result_def, return_def] >>
-  gvs[optionTheory.IS_SOME_EXISTS] >> first_x_assum drule_all >> strip_tac >>
-  gvs[sub_layout_def] >> first_x_assum drule >> strip_tac >>
-  `off + k < dimword (:256)` by DECIDE_TAC >>
-  `mem_word_at (off + k) s.vs_memory = typed_val_to_w256 tvt v` by
-    (irule val_in_memory_word_type >> metis_tac[]) >>
-  gvs[valueEncodingDefsTheory.mem_word_at_def, mload_def]
-QED
-*)
 Theorem immutable_holds_iload:
   !func cenv cx es s t v w ctx.
     stmt_state_rel H ctx func cenv cx es s /\ cenv.ce_is_ctor /\
@@ -498,7 +486,12 @@ Theorem immutable_holds_iload:
     ?tvt. evaluate_type (get_tenv cx) t = SOME tvt /\
           mload (w2n w) s = typed_val_to_w256 tvt v
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `?tvt. evaluate_type (get_tenv cx) t = SOME tvt` by fs[immutable_holds_def] >>
+  `value_has_type tvt v` by fs[immutable_holds_def, read_result_def, return_def] >>
+  drule_all exprSimCopyTheory.immutable_holds_memory >> strip_tac >>
+  drule_all val_in_memory_word_type >>
+  simp[valueEncodingDefsTheory.mem_word_at_def, mload_def]
 QED
 
 (* The ILOAD of a constructor immutable word reads memory. *)
@@ -1580,40 +1573,6 @@ Proof
   simp[DROP_APPEND]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `post_value_type cenv e = expr_type e` by
-    (qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[vv_post_def, vv_holds_def] >> rpt strip_tac >>
-     gvs[post_value_type_bytestring]) >>
-  `MEM (mk_inst sm.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes cenv t))]
-       [STRING #"%" (toString sm.cs_next_var)]) (fn_insts func)` by
-    metis_tac[buffer_alloc_code] >>
-  `immutable_holds cenv cx t (Value v) a es' u` by
-    metis_tac[immutable_holds_memory_cong] >>
-  `regions_disjoint (w2n a) (type_memory_size tv)
-      (w2n w) (type_memory_size tv)` by
-    (irule immutable_holds_alloca_disjoint >>
-     qexistsl_tac [`H`, `cenv`, `ctx`, `cx`, `es'`, `func`] >>
-     goal_assum (drule_at Any) >> simp[mk_inst_def] >>
-     qpat_assum `MEM (mk_inst _ _ _ _) _` (irule_at Any) >> gvs[mk_inst_def]) >>
-  `w2n w + type_memory_size tv < dimword (:256)` by metis_tac[] >>
-  drule_all copy_ctor_contents >> strip_tac >>
-  `eval_operand buf.buf_operand z = SOME w` by
-    (qsuff_tac `eval_operand buf.buf_operand z = eval_operand buf.buf_operand u`
-     >- gvs[] >>
-     irule exprSimStorageCopyTheory.storage_copy_operand_preserved >> simp[] >>
-     qexists_tac `mid` >> simp[]) >>
-  irule copy_buffer_post_transport >>
-  qpat_assum `t = expr_type e` (fn th => rewrite_tac[GSYM th]) >>
-  simp[] >> goal_assum (drule_at Any) >> simp[mk_inst_def, SF SFY_ss] >>
-  qexists_tac `mk_inst sm.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes cenv t))]
-       [STRING #"%" (toString sm.cs_next_var)]` >>
-  qexistsl_tac [`mid`, `s`, `sm`, `u`, `LocatedValue t p`] >>
-  simp[mk_inst_def] >> gnvs[] >> metis_tac[]
-QED
-*)
 Theorem ctor_copy_endpoint_post[local]:
   vv_post H ctx func cenv cx e es sa sm s0 es' (Value v) (LocatedValue t p) s /\
   local_ptrs_reserved cenv sa /\ cenv.ce_is_ctor /\ ~is_word_type t /\
@@ -1643,7 +1602,39 @@ Theorem ctor_copy_endpoint_post[local]:
   (!x. not_fresh_at mid x ==> lookup_var x z = lookup_var x u) ==>
   expr_post H ctx func cenv cx e es sa sb s0 es' v buf.buf_operand z
 Proof
-  cheat
+  strip_tac >>
+  `post_value_type cenv e = expr_type e` by
+    (qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[vv_post_def, vv_holds_def] >> rpt strip_tac >>
+     gvs[post_value_type_bytestring]) >>
+  `MEM (mk_inst sm.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes cenv t))]
+       [STRING #"%" (toString sm.cs_next_var)]) (fn_insts func)` by
+    metis_tac[buffer_alloc_code] >>
+  `immutable_holds cenv cx t (Value v) a es' u` by
+    (`stmt_state_rel H ctx func cenv cx es' s` by fs[vv_post_def] >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def] >>
+     metis_tac[immutable_holds_memory_cong]) >>
+  `regions_disjoint (w2n a) (type_memory_size tv)
+      (w2n w) (type_memory_size tv)` by
+    (irule immutable_holds_alloca_disjoint >>
+     qexistsl_tac [`H`, `cenv`, `ctx`, `cx`, `es'`, `func`] >>
+     goal_assum (drule_at Any) >> simp[mk_inst_def] >>
+     qpat_assum `MEM (mk_inst _ _ _ _) _` (irule_at Any) >> gvs[mk_inst_def]) >>
+  `w2n w + type_memory_size tv < dimword (:256)` by metis_tac[] >>
+  drule_all copy_ctor_contents >> strip_tac >>
+  `eval_operand buf.buf_operand z = SOME w` by
+    (qsuff_tac `eval_operand buf.buf_operand z = eval_operand buf.buf_operand u`
+     >- gvs[] >>
+     irule exprSimStorageCopyTheory.storage_copy_operand_preserved >> simp[] >>
+     qexists_tac `mid` >> simp[]) >>
+  irule copy_buffer_post_transport >>
+  qpat_assum `t = expr_type e` (fn th => rewrite_tac[GSYM th]) >>
+  simp[] >> goal_assum (drule_at Any) >> simp[mk_inst_def, SF SFY_ss] >>
+  qexists_tac `mk_inst sm.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes cenv t))]
+       [STRING #"%" (toString sm.cs_next_var)]` >>
+  qexistsl_tac [`mid`, `s`, `sm`, `u`, `LocatedValue t p`] >>
+  simp[mk_inst_def] >> gnvs[] >> metis_tac[]
 QED
 
 Theorem unwrap_ctor_code_copy_path:
