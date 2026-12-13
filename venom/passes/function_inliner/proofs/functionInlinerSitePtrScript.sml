@@ -1069,12 +1069,13 @@ Definition inline_ptr_instruction_def:
        ~(?u v. a = Var u /\ b = Var v /\ u IN pv /\ v IN pv) /\
        (i.inst_opcode = SUB ==> !v. b = Var v ==> v NOTIN pv)) /\
     (i.inst_opcode = PHI /\ (?v. MEM (Var v) i.inst_operands /\ v IN pv) ==>
-       (!v. MEM (Var v) i.inst_operands ==> v IN pv) /\
-       (!op. MEM op i.inst_operands ==> (?v. op = Var v) \/ (?l. op = Label l))) /\
+       (!op. MEM op i.inst_operands ==> (?v. op = Var v) \/ (?l. op = Label l)) /\
+       ((?w. MEM w i.inst_outputs /\ w IN fn_obs fn) ==>
+        !v. MEM (Var v) i.inst_operands ==> v IN pv)) /\
     (!ops v. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var v ==>
        ~(v IN pointer_derived_vars fn (alloca_roots fn) /\
          v IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn))) /\
-    (!v. MEM v i.inst_outputs /\ v IN pv ==>
+    (!v. MEM v i.inst_outputs /\ v IN pv /\ v IN fn_obs fn ==>
        i.inst_opcode = ALLOCA \/
        ((i.inst_opcode = DALLOCA \/
          (i.inst_opcode = PARAM /\
@@ -1090,7 +1091,7 @@ Theorem inline_fn_ptr_instruction:
     !i. MEM i (fn_insts fn) ==> inline_ptr_instruction P fn i
 Proof
   simp[fn_ptr_ok_def, inline_ptr_instruction_def, affine_pointer_ops_def,
-       phi_pv_all_var_def, GSYM fn_pv_def, mssa_mem_fn_insts, EVERY_MEM] >>
+       phi_ptr_ok_def, GSYM fn_pv_def, mssa_mem_fn_insts, EVERY_MEM] >>
   eq_tac >> strip_tac >> simp[]
   >- (rpt gen_tac >> strip_tac >>
       qpat_x_assum `!inst. _ ==> inst.inst_opcode = SETFMP /\ _ \/ _`
@@ -1116,7 +1117,7 @@ QED
 
 Theorem inline_ptr_instruction_assign[local]:
   i.inst_opcode = ASSIGN /\ i.inst_operands = [op] /\
-  (!v. MEM v i.inst_outputs /\ v IN fn_pv P fn ==>
+  (!v. MEM v i.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn ==>
     ?u. op = Var u /\ u IN fn_pv P fn) ==>
   inline_ptr_instruction P fn i
 Proof
@@ -1162,6 +1163,7 @@ Theorem inline_ptr_mapped_instruction[local]:
   (!l. ?l'. f (Label l) = Label l') /\ (!u v. r u = r v ==> u = v) /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
        (r v IN fn_pv P g <=> v IN fn_pv P fn)) /\
+  (!v. MEM v i.inst_outputs /\ r v IN fn_obs g ==> v IN fn_obs fn) /\
   (!v. MEM v i.inst_outputs /\ r v IN alloca_roots g ==> v IN alloca_roots fn) /\
   (i.inst_opcode = PARAM ==> g.fn_name = fn.fn_name) /\
   (i.inst_opcode = INVOKE ==>
@@ -1195,8 +1197,8 @@ Proof
   >- (rpt strip_tac >> drule_all_then strip_assume_tac inline_ptr_mapped_write >>
       metis_tac[])
   >> simp[MEM_MAP, PULL_EXISTS] >> gen_tac >> strip_tac >>
-  `y IN fn_pv P fn` by metis_tac[] >>
-  qpat_x_assum `!v. MEM v i.inst_outputs /\ v IN fn_pv P fn ==> _`
+  `y IN fn_pv P fn /\ y IN fn_obs fn` by metis_tac[] >>
+  qpat_x_assum `!v. MEM v i.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn ==> _`
     (drule_all_then strip_assume_tac) >> gvs[] >>
   metis_tac[]
 QED
@@ -1289,6 +1291,7 @@ Theorem inline_ptr_instruction_map_ok[local]:
   (!u v. r u = r v ==> u = v) /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
        (r v IN fn_pv P g <=> v IN fn_pv P fn)) /\
+  (!v. MEM v i.inst_outputs /\ r v IN fn_obs g ==> v IN fn_obs fn) /\
   (!v. MEM v i.inst_outputs /\ r v IN alloca_roots g ==> v IN alloca_roots fn) /\
   (i.inst_opcode = PARAM ==> g.fn_name = fn.fn_name) /\
   (!ops u. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var u ==>
@@ -1307,7 +1310,7 @@ Proof
 QED
 
 Theorem inline_ptr_parameter_def[local]:
-  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
+  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ v IN fn_obs fn /\
   v IN fn_pv P fn /\ i.inst_opcode = PARAM /\ i.inst_operands = [Lit idx] ==>
   w2n idx IN P fn.fn_name
 Proof
@@ -1316,7 +1319,7 @@ Proof
 QED
 
 Theorem inline_ptr_control_output[local]:
-  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\
+  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ MEM v i.inst_outputs /\ v IN fn_obs fn /\
   (i.inst_opcode = RETPC_PARAM \/ i.inst_opcode = INVOKE) ==>
   v NOTIN fn_pv P fn
 Proof
@@ -1329,6 +1332,7 @@ Theorem inline_ptr_parameter_binding[local]:
   fn_ptr_ok P callee /\ MEM i (fn_insts callee) /\
   j.inst_opcode = ASSIGN /\ j.inst_operands = [op] /\
   j.inst_outputs = MAP r i.inst_outputs /\
+  (!v. MEM v i.inst_outputs /\ r v IN fn_obs g ==> v IN fn_obs callee) /\
   (!v. MEM v i.inst_outputs ==> (r v IN fn_pv P g <=> v IN fn_pv P callee)) /\
   (i.inst_opcode = RETPC_PARAM \/
    i.inst_opcode = PARAM /\ ?idx. i.inst_operands = [Lit idx] /\
@@ -1344,6 +1348,7 @@ Theorem inline_ptr_return_copy[local]:
   fn_ptr_ok P caller /\ MEM siteinst (fn_insts caller) /\ siteinst.inst_opcode = INVOKE /\
   j.inst_opcode = ASSIGN /\ j.inst_operands = [op] /\
   (!v. MEM v j.inst_outputs ==> MEM v siteinst.inst_outputs) /\
+  (!v. MEM v j.inst_outputs /\ v IN fn_obs g ==> v IN fn_obs caller) /\
   (!v. MEM v siteinst.inst_outputs ==> (v IN fn_pv P g <=> v IN fn_pv P caller)) ==>
   inline_ptr_instruction P g j
 Proof
@@ -1357,6 +1362,7 @@ Theorem inline_ptr_caller_instruction[local]:
   inline_ptr_instruction_map I i j /\ g.fn_name = caller.fn_name /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
        (v IN fn_pv P g <=> v IN fn_pv P caller)) /\
+  (!v. MEM v i.inst_outputs /\ v IN fn_obs g ==> v IN fn_obs caller) /\
   (!v. MEM v i.inst_outputs /\ v IN alloca_roots g ==> v IN alloca_roots caller) /\
   (!v. MEM (Var v) i.inst_operands ==>
     (v IN pointer_derived_vars g (alloca_roots g) ==>
@@ -1404,6 +1410,10 @@ Theorem inline_splice_fn_ptr_from_closure:
        v IN pointer_derived_vars caller (alloca_roots caller)) /\
       (v IN pointer_derived_vars g (ptr_roots P g DIFF alloca_roots g) ==>
        v IN pointer_derived_vars caller (ptr_roots P caller DIFF alloca_roots caller))) /\
+  (!i v. MEM i (fn_insts caller) /\ MEM v i.inst_outputs /\
+      v IN fn_obs g ==> v IN fn_obs caller) /\
+  (!i v. MEM i (fn_insts callee) /\ MEM v i.inst_outputs /\
+      r v IN fn_obs g ==> v IN fn_obs callee) /\
   (!i v. MEM i (fn_insts callee) /\ (MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs) ==>
       (r v IN fn_pv P g <=> v IN fn_pv P callee) /\
       (r v IN alloca_roots g ==> v IN alloca_roots callee)) /\
@@ -1459,7 +1469,7 @@ Proof
     (gen_tac >> strip_tac >>
      `MEM (Var u) args` by metis_tac[EL_MEM] >>
      fs[decode_invoke_def, AllCaseEqs()] >>
-     qpat_x_assum `!i v. MEM i (fn_insts caller) /\ _ ==> _`
+     qpat_x_assum `!i v. MEM i (fn_insts caller) /\ _ ==> _ /\ _`
        (qspecl_then [`siteinst`,`u`] mp_tac) >> simp[]) >>
   metis_tac[]
 QED
@@ -1529,10 +1539,31 @@ Proof
   simp[ptr_roots_def, alloca_roots_def] >> metis_tac[]
 QED
 
+Theorem inline_pruned_observation[local]:
+  !g v. fn_obs g v ==> !fn. g = reachable_fn fn ==> fn_obs fn v
+Proof
+  ho_match_mp_tac fn_obs_ind >> rpt conj_tac >> rpt strip_tac >>
+  gvs[] >>
+  drule reachable_fn_insts_mem >> strip_tac >>
+  metis_tac[fn_obs_rules, reachable_inst_fields]
+QED
+
+Theorem inline_pruned_observed_operand[local]:
+  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+  MEM inst bb.bb_instructions /\
+  MEM (Var u) (reachable_inst fn bb.bb_label inst).inst_operands /\
+  MEM v inst.inst_outputs /\ v IN fn_obs (reachable_fn fn) ==>
+  u IN fn_obs (reachable_fn fn)
+Proof
+  strip_tac >> irule fn_obs_output_operand >>
+  qexistsl [`reachable_inst fn bb.bb_label inst`, `v`] >>
+  simp[reachable_inst_fields, MEM_reachable_fn_insts] >> metis_tac[]
+QED
+
 Theorem inline_pruned_output_cases[local]:
   fn_inst_wf fn /\ fn_ptr_ok P fn /\
   MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
-  MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs /\ v IN fn_pv P fn ==>
+  MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs /\ v IN fn_obs fn /\ v IN fn_pv P fn ==>
   v IN ptr_roots P (reachable_fn fn) \/
   (inst.inst_opcode <> PHI /\ is_pointer_preserving_op inst.inst_opcode /\
    ?u. MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn) \/
@@ -1589,16 +1620,22 @@ Theorem inline_pruned_output_on_path[local]:
     LENGTH path = n /\ is_fn_path fn path /\ path <> [] /\
     fn_entry_label fn = SOME (HD path) /\ LAST path = bb.bb_label /\
     MEM bb fn.fn_blocks /\ j < LENGTH bb.bb_instructions /\
-    MEM v (EL j bb.bb_instructions).inst_outputs /\ v IN fn_pv P fn ==>
+    MEM v (EL j bb.bb_instructions).inst_outputs /\
+    v IN fn_pv P fn /\ v IN fn_obs (reachable_fn fn) ==>
     v IN fn_pv P (reachable_fn fn)
 Proof
   strip_tac >> ho_match_mp_tac functionInlinerSiteShapeTheory.inline_path_writer_induct >>
   map_every qx_gen_tac [`n`, `j`] >> strip_tac >> rpt strip_tac >>
   `MEM (EL j bb.bb_instructions) bb.bb_instructions` by simp[EL_MEM] >>
   `fn_reachable fn bb.bb_label` by metis_tac[inline_pruned_path_endpoint] >>
+  `v IN fn_obs fn` by metis_tac[inline_pruned_observation, IN_DEF] >>
   drule_all inline_pruned_output_cases >> strip_tac
   >- metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF]
-  >- (`inline_da_entry_path fn path bb.bb_label` by
+  >- (`u IN fn_obs (reachable_fn fn)` by
+        (irule inline_pruned_observed_operand >>
+         qexistsl [`bb`, `EL j bb.bb_instructions`, `v`] >>
+         simp[reachable_inst_fields]) >>
+      `inline_da_entry_path fn path bb.bb_label` by
         simp[functionInlinerSiteShapeTheory.inline_da_entry_path_def] >>
       drule_all functionInlinerSiteShapeTheory.inline_da_source_use >> strip_tac
       >- (drule_all functionInlinerSiteShapeTheory.inline_retpc_past_writer >>
@@ -1624,15 +1661,18 @@ Proof
   gvs[SNOC_APPEND] >>
   drule_all mssa_phi_earlier_def >> strip_tac >>
   `u IN fn_pv P fn` by metis_tac[cfgNormBaseTheory.phi_pairs_mem_var] >>
-  `u IN fn_pv P (reachable_fn fn)` by
-    (asm "outer" (qspec_then `LENGTH pre` mp_tac) >>
-     impl_tac >- gvs[] >>
-     disch_then (qspecl_then [`di`, `pre`, `db`, `u`] mp_tac) >> simp[]) >>
   drule_all mssa_path_last_edge >> strip_tac >>
   `MEM (LAST prefix) (reachable_preds fn bb.bb_label)` by
     simp[inline_pruned_pred_membership, inline_pruned_path_endpoint] >>
   `phi_well_formed (EL j bb.bb_instructions).inst_operands` by
     (fs[fn_inst_wf_def] >> metis_tac[cfgNormBaseTheory.inst_wf_phi_well_formed]) >>
+  `MEM (Var u) (reachable_inst fn bb.bb_label (EL j bb.bb_instructions)).inst_operands` by
+    (simp[inline_pruned_phi_operand] >> metis_tac[]) >>
+  `u IN fn_obs (reachable_fn fn)` by metis_tac[inline_pruned_observed_operand] >>
+  `u IN fn_pv P (reachable_fn fn)` by
+    (asm "outer" (qspec_then `LENGTH pre` mp_tac) >>
+     impl_tac >- gvs[] >>
+     disch_then (qspecl_then [`di`, `pre`, `db`, `u`] mp_tac) >> simp[]) >>
   irule inline_pruned_propagate >> simp[] >>
   qexistsl_tac [`bb`, `EL j bb.bb_instructions`, `u`] >>
   simp[is_pointer_preserving_op_def, inline_pruned_phi_operand] >> metis_tac[]
@@ -1642,7 +1682,7 @@ Theorem inline_pruned_pv_available[local]:
   wf_function fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
   fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ first_block_no_phi fn /\
   MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
-  def_on_all_paths fn bb point v /\ v IN fn_pv P fn ==>
+  def_on_all_paths fn bb point v /\ v IN fn_pv P fn /\ v IN fn_obs (reachable_fn fn) ==>
   v IN fn_pv P (reachable_fn fn)
 Proof
   strip_tac >> qpat_x_assum `fn_reachable _ _` mp_tac >>
@@ -1660,7 +1700,7 @@ Theorem inline_pruned_operand_pv[local]:
   wf_function fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
   fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ first_block_no_phi fn /\
   MEM inst (fn_insts (reachable_fn fn)) /\
-  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn ==>
+  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn /\ v IN fn_obs (reachable_fn fn) ==>
   v IN fn_pv P (reachable_fn fn)
 Proof
   simp[MEM_reachable_fn_insts, PULL_EXISTS] >> rpt strip_tac >> gvs[] >>
@@ -1705,8 +1745,8 @@ QED
 
 Theorem inline_pruned_nonalloca_roots[local]:
   fn_ptr_ok P fn ==>
-  ptr_roots P (reachable_fn fn) DIFF alloca_roots (reachable_fn fn)
-    SUBSET ptr_roots P fn DIFF alloca_roots fn
+  ((ptr_roots P (reachable_fn fn) DIFF alloca_roots (reachable_fn fn)) INTER
+   fn_obs fn) SUBSET ptr_roots P fn DIFF alloca_roots fn
 Proof
   strip_tac >> simp[SUBSET_DEF] >> gen_tac >> strip_tac >>
   `x IN ptr_roots P fn` by metis_tac[inline_pruned_root_subsets, SUBSET_DEF] >>
@@ -1816,11 +1856,12 @@ QED
 
 Theorem inline_pruned_phi_rows[local]:
   fn_ptr_ok P fn /\
-  (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands ==>
+  (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands /\
+       v IN fn_obs (reachable_fn fn) ==>
        (v IN fn_pv P (reachable_fn fn) <=> v IN fn_pv P fn)) ==>
-  phi_pv_all_var (reachable_fn fn) (ptr_roots P (reachable_fn fn))
+  phi_ptr_ok P (reachable_fn fn)
 Proof
-  simp[phi_pv_all_var_def, GSYM fn_pv_def] >> strip_tac >>
+  simp[phi_ptr_ok_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   `MEM inst (fn_insts (reachable_fn fn))` by
     metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
@@ -1828,13 +1869,51 @@ Proof
   rename1 `MEM i (fn_insts fn)` >>
   `i.inst_opcode = PHI /\ MEM (Var v) i.inst_operands /\ v IN fn_pv P fn`
     by metis_tac[reachable_inst_fields, inline_pruned_pv_subset, SUBSET_DEF] >>
-  qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-  simp[fn_ptr_ok_def, phi_pv_all_var_def, GSYM fn_pv_def] >> strip_tac >>
+  `phi_ptr_ok P fn` by fs[fn_ptr_ok_def] >>
+  qpat_x_assum `phi_ptr_ok P fn` mp_tac >>
+  simp[phi_ptr_ok_def] >>
   `?src. MEM src fn.fn_blocks /\ MEM i src.bb_instructions` by
     metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
-  first_x_assum (qspecl_then [`src`, `i`] mp_tac) >> simp[] >>
-  impl_tac >- metis_tac[] >>
-  metis_tac[reachable_inst_fields]
+  disch_then (qspecl_then [`src`, `i`] mp_tac) >> simp[] >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  conj_tac >- metis_tac[reachable_inst_fields] >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `w IN fn_obs fn` by metis_tac[inline_pruned_observation, IN_DEF] >>
+  `MEM w i.inst_outputs` by metis_tac[reachable_inst_fields] >>
+  metis_tac[fn_obs_output_operand, reachable_inst_fields]
+QED
+
+Theorem inline_write_offset_operand[local]:
+  mem_write_ops i = SOME ops ==>
+  MEM ops.iao_ofst i.inst_operands /\ i.inst_opcode <> ASSIGN /\
+  i.inst_opcode <> JMP /\ i.inst_opcode <> PHI
+Proof
+  strip_tac >>
+  `OPTREL (\a b. a.iao_ofst = I b.iao_ofst /\ MEM b.iao_ofst i.inst_operands)
+          (mem_write_ops i) (mem_write_ops i)` by
+    (irule mssa_write_offset_map >> simp[MAP_ID]) >>
+  gvs[] >> CCONTR_TAC >> gvs[memLocDefsTheory.mem_write_ops_def]
+QED
+
+Theorem inline_pruned_nonalloca_derived[local]:
+  fn_ptr_ok P fn ==>
+  pointer_derived_vars (reachable_fn fn)
+      (ptr_roots P (reachable_fn fn) DIFF alloca_roots (reachable_fn fn)) SUBSET
+  {v | v IN fn_obs (reachable_fn fn) ==>
+       v IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)}
+Proof
+  strip_tac >> irule mssa_derived_least >>
+  simp[mssa_nonalloca_roots_finite, SUBSET_DEF] >> conj_tac
+  >- (rpt strip_tac >>
+      `u IN fn_obs (reachable_fn fn)` by metis_tac[fn_obs_output_operand] >>
+      drule reachable_fn_insts_mem >> strip_tac >>
+      irule pointer_derived_vars_forward >>
+      simp[mssa_nonalloca_roots_finite] >> metis_tac[reachable_inst_fields]) >>
+  rpt strip_tac >>
+  `x IN fn_obs fn` by metis_tac[inline_pruned_observation, IN_DEF] >>
+  `x IN ptr_roots P fn DIFF alloca_roots fn` by
+    metis_tac[inline_pruned_nonalloca_roots, SUBSET_DEF, IN_INTER, IN_DIFF] >>
+  irule mssa_derived_initial >> simp[mssa_nonalloca_roots_finite]
 QED
 
 Theorem inline_pruned_writes[local]:
@@ -1850,11 +1929,10 @@ Proof
   `pointer_derived_vars (reachable_fn fn) (alloca_roots (reachable_fn fn)) SUBSET
      pointer_derived_vars fn (alloca_roots fn)` by
     (irule inline_pruned_derived_subset >> simp[FINITE_alloca_roots, inline_pruned_root_subsets]) >>
-  `pointer_derived_vars (reachable_fn fn)
-       (ptr_roots P (reachable_fn fn) DIFF alloca_roots (reachable_fn fn)) SUBSET
-     pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)` by
-    (irule inline_pruned_derived_subset >>
-     simp[mssa_nonalloca_roots_finite, inline_pruned_nonalloca_roots]) >>
+  `v IN fn_obs (reachable_fn fn)` by
+    (drule inline_write_offset_operand >> simp[] >> strip_tac >>
+     simp[IN_DEF] >> irule (CONJUNCT1 fn_obs_rules) >> qexists `i` >> simp[]) >>
+  drule inline_pruned_nonalloca_derived >> strip_tac >>
   qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
   fs[SUBSET_DEF] >> metis_tac[]
 QED
@@ -1862,10 +1940,12 @@ QED
 Theorem inline_pruned_pointer_output[local]:
   wf_function fn /\ fn_inst_wf fn /\ fn_ptr_ok P fn /\
   fn_phis_cover_preds fn /\ first_block_no_phi fn /\
-  (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands ==>
+  (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands /\
+       v IN fn_obs (reachable_fn fn) ==>
        (v IN fn_pv P (reachable_fn fn) <=> v IN fn_pv P fn)) /\
   MEM inst (fn_insts (reachable_fn fn)) /\
-  MEM v inst.inst_outputs /\ v IN fn_pv P (reachable_fn fn) ==>
+  MEM v inst.inst_outputs /\ v IN fn_pv P (reachable_fn fn) /\
+  v IN fn_obs (reachable_fn fn) ==>
   inst.inst_opcode = ALLOCA \/
   ((inst.inst_opcode = DALLOCA \/
     (inst.inst_opcode = PARAM /\
@@ -1880,6 +1960,11 @@ Proof
   `MEM i (fn_insts fn)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
   `MEM v i.inst_outputs /\ v IN fn_pv P fn` by
     metis_tac[reachable_inst_fields, inline_pruned_pv_subset, SUBSET_DEF] >>
+  `v IN fn_obs fn` by metis_tac[inline_pruned_observation, IN_DEF] >>
+  `!u. MEM (Var u) (reachable_inst fn bb.bb_label i).inst_operands ==>
+       u IN fn_obs (reachable_fn fn)` by
+    (rpt strip_tac >> irule fn_obs_output_operand >>
+     qexistsl [`inst`, `v`] >> metis_tac[]) >>
   Cases_on `i.inst_opcode = PHI`
   >- (drule_all inline_pruned_phi_keeps_input >> strip_tac >>
       `MEM (Var u) i.inst_operands` by metis_tac[reachable_inst_fields] >>
@@ -1896,7 +1981,8 @@ Theorem inline_ptr_reachable_from_defs:
   fn_ptr_ok P (reachable_fn fn)
 Proof
   strip_tac >>
-  `!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands ==>
+  `!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands /\
+       v IN fn_obs (reachable_fn fn) ==>
        (v IN fn_pv P (reachable_fn fn) <=> v IN fn_pv P fn)` by
     metis_tac[inline_pruned_pv_subset, SUBSET_DEF, inline_pruned_operand_pv] >>
   simp[Once fn_ptr_ok_def] >>
@@ -1907,8 +1993,11 @@ Proof
           qpat_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
           `pre_fmp_syntax_ok fn` by metis_tac[] >>
           simp[] >> irule inline_pruned_pre_fmp_syntax_ok >> simp[]) >>
-      Cases_on `inst.inst_opcode = PHI`
-      >- simp[ptr_use_ok_def, is_pointer_preserving_op_def] >>
+      Cases_on `inst.inst_opcode = PHI \/ inst.inst_opcode = ASSIGN`
+      >- gvs[ptr_use_ok_def, is_pointer_preserving_op_def] >>
+      `!v. MEM (Var v) inst.inst_operands ==> v IN fn_obs (reachable_fn fn)` by
+        (rpt strip_tac >> SIMP_TAC bool_ss [IN_DEF] >>
+         irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> gvs[]) >>
       `MEM inst (fn_insts fn)` by metis_tac[reachable_fn_insts_nonphi] >>
       drule_all fn_ptr_ok_non_setfmp >> strip_tac >> asm_rewrite_tac[] >>
       conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
@@ -2040,18 +2129,6 @@ Theorem inline_splice_invoke_selected[local]:
        inline_param_reach_ok P ws caller (EL k args)))
 Proof
   simp[inline_ptr_ok_singleton_checks] >> metis_tac[pairTheory.PAIR_EQ, optionTheory.SOME_11]
-QED
-
-Theorem inline_write_offset_operand[local]:
-  mem_write_ops i = SOME ops ==>
-  MEM ops.iao_ofst i.inst_operands /\ i.inst_opcode <> ASSIGN /\
-  i.inst_opcode <> JMP /\ i.inst_opcode <> PHI
-Proof
-  strip_tac >>
-  `OPTREL (\a b. a.iao_ofst = I b.iao_ofst /\ MEM b.iao_ofst i.inst_operands)
-          (mem_write_ops i) (mem_write_ops i)` by
-    (irule mssa_write_offset_map >> simp[MAP_ID]) >>
-  gvs[] >> CCONTR_TAC >> gvs[memLocDefsTheory.mem_write_ops_def]
 QED
 
 Theorem inline_splice_checks_of_operands[local]:
@@ -2540,6 +2617,23 @@ Proof
   strip_tac >> gvs[] >> metis_tac[EL_MEM]
 QED
 
+Theorem inline_ptr_return_operand[local]:
+  (src.inst_opcode = RET \/ src.inst_opcode = RETFMP) /\
+  MEM ri (FST (rewrite_inline_inst args outs ret (clone_instruction p labs src) 0)) /\
+  inline_inst_fields raw = inline_inst_fields ri /\
+  MEM (Var v) raw.inst_operands ==>
+  ?u. v = STRCAT p u /\ MEM (Var u) src.inst_operands
+Proof
+  strip_tac >>
+  qpat_x_assum `MEM ri _` mp_tac >>
+  fs[inline_inst_fields_def, rewrite_inline_inst_def, clone_instruction_def,
+     is_param_opcode_iff, MEM_APPEND, indexedListsTheory.MEM_MAPi] >>
+  rpt strip_tac >> gvs[] >>
+  `MEM (Var v) (MAP (clone_operand p labs) src.inst_operands)` by
+    metis_tac[EL_MEM, MEM_FILTER, rich_listTheory.MEM_TAKE] >>
+  fs[functionInlinerSiteShapeTheory.inline_da_clone_operand_var]
+QED
+
 Theorem inline_ptr_binding_step_origin[local]:
   canonical_param_prefix callee /\ IS_SOME (fn_retpc_param callee) /\ fn_ptr_ok P callee /\
   LENGTH (fn_entry_insts callee) < dimword (:256) /\
@@ -2590,7 +2684,7 @@ Proof
   metis_tac[fix_inline_phis_nonphi_origin]
 QED
 
-Theorem inline_ptr_site_instruction_origins[local]:
+Theorem inline_ptr_site_origins_observed[local]:
   inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -2599,19 +2693,31 @@ Theorem inline_ptr_site_instruction_origins[local]:
   call.inst_operands = Label callee.fn_name::args /\
   canonical_param_prefix callee /\ IS_SOME (fn_retpc_param callee) /\
   fn_ptr_ok P callee /\ LENGTH (fn_entry_insts callee) < dimword (:256) /\
-  LENGTH args + 1 = LENGTH (get_params (fn_entry_insts callee)) ==>
+  LENGTH args + 1 = LENGTH (get_params (fn_entry_insts callee)) /\
+  p = inline_prefix ist.is_inline_count ==>
   !j. MEM j (fn_insts out) ==>
-      inline_ptr_site_origin caller callee (inline_prefix ist.is_inline_count) call args j
+      inline_ptr_site_origin caller callee p call args j /\
+      ((?i. MEM i (fn_insts caller) /\ inline_ptr_instruction_map I i j) \/
+       (?i. MEM i (fn_insts callee) /\ inline_ptr_instruction_map (STRCAT p) i j) \/
+       ((j.inst_opcode = JMP \/ j.inst_opcode = ASSIGN) /\
+        !v. MEM (Var v) j.inst_operands ==>
+          fn_obs caller v \/ ?u. v = STRCAT p u /\ fn_obs callee u))
 Proof
   strip_tac >> drule functionInlinerWfTheory.find_invoke_site_indices >> strip_tac >>
   qabbrev_tac `bb = EL b caller.fn_blocks` >>
-  qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
   qabbrev_tac `ret = return_block_label p ist.is_label_counter` >>
   qabbrev_tac `raw = SND (inline_call_site p ret ist.is_next_inst_id caller callee b i)` >>
   `oEL b caller.fn_blocks = SOME bb` by simp[oEL_THM, Abbr `bb`] >>
   `rotate_invoke_ops call.inst_operands = args ++ [Lit 0w]` by simp[rotate_invoke_ops_def] >>
   `LENGTH (args ++ [Lit 0w]) = LENGTH (get_params (fn_entry_insts callee))` by simp[] >>
-  `!j. MEM j (fn_insts raw) ==> inline_ptr_site_origin caller callee p call args j` by
+  `MEM call (fn_insts caller) /\ call.inst_opcode = INVOKE` by
+    (unabbrev_all_tac >> fs[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+  `!j. MEM j (fn_insts raw) ==> inline_ptr_site_origin caller callee p call args j /\
+      ((?i. MEM i (fn_insts caller) /\ inline_ptr_instruction_map I i j) \/
+       (?i. MEM i (fn_insts callee) /\ inline_ptr_instruction_map (STRCAT p) i j) \/
+       ((j.inst_opcode = JMP \/ j.inst_opcode = ASSIGN) /\
+        !v. MEM (Var v) j.inst_operands ==>
+          fn_obs caller v \/ ?u. v = STRCAT p u /\ fn_obs callee u))` by
     (gen_tac >> simp[Abbr `raw`] >> strip_tac >>
      drule_all inline_ptr_raw_origins >> strip_tac
      >- metis_tac[inline_ptr_site_origin_def, inline_ptr_caller_identity]
@@ -2632,19 +2738,130 @@ Proof
          Cases_on `src.inst_opcode = RET \/ src.inst_opcode = RETFMP`
          >- (`raw_return_user_arity src = SOME (LENGTH call.inst_outputs)` by
               (drule_all inline_da_selected_return_layout >> metis_tac[]) >>
-             drule_all inline_ptr_return_step_origin >> simp[inline_ptr_site_origin_def] >> metis_tac[]) >>
+             drule_all inline_ptr_return_step_origin >> strip_tac >>
+             simp[inline_ptr_site_origin_def] >> conj_tac
+             >- metis_tac[] >>
+             disj2_tac >> disj2_tac >> simp[] >>
+             rpt strip_tac >>
+             `MEM (Var v) j.inst_operands` by simp[] >>
+             drule_all inline_ptr_return_operand >>
+             strip_tac >> disj2_tac >> qexists `u` >> simp[] >>
+             irule (CONJUNCT1 fn_obs_rules) >> qexists `src` >> gvs[]) >>
          `inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) src)` by
            gvs[rewrite_inline_inst_def, clone_instruction_def, inline_inst_fields_def] >>
          `inline_ptr_instruction_map (STRCAT p) src j` by metis_tac[inline_ptr_clone_step_map] >>
          simp[inline_ptr_site_origin_def] >> metis_tac[is_param_opcode_iff]) >>
      qpat_x_assum `ri = inline_ptr_bind _ _ _ _ _` SUBST_ALL_TAC >>
-     drule_all inline_ptr_binding_step_origin >> simp[inline_ptr_site_origin_def] >> metis_tac[]) >>
+     drule_all inline_ptr_binding_step_origin >> strip_tac >>
+     (conj_tac >- (simp[inline_ptr_site_origin_def] >> metis_tac[]) >>
+      simp[] >> disj2_tac >> disj2_tac >> simp[] >> rpt strip_tac >>
+      disj1_tac >> irule (CONJUNCT1 fn_obs_rules) >> qexists `call` >>
+      gvs[] >> metis_tac[EL_MEM])) >>
   qpat_x_assum `inline_one_site _ _ _ _ = _` mp_tac >>
   asm_rewrite_tac[inline_one_site_def, pairTheory.UNCURRY] >>
   Cases_on `inline_call_site p ret ist.is_next_inst_id caller callee b i` >>
   fs[] >>
   Cases_on `lookup_block ret raw.fn_blocks` >> gvs[] >>
-  metis_tac[inline_ptr_fixup_origin]
+  strip_tac >> gvs[] >> gen_tac >> strip_tac >> conj_tac
+  >- metis_tac[inline_ptr_fixup_origin] >>
+  Cases_on `j.inst_opcode = PHI`
+  >- (`?i. MEM i (fn_insts r) /\ i.inst_opcode = PHI /\
+           (j = i \/ j = cfgTransform$subst_label_inst bb.bb_label ret i)` by
+       (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+        drule_all inline_cfg_fix_phi_origin >> metis_tac[]) >>
+      rename1 `MEM src (fn_insts r)` >>
+      `inline_ptr_instruction_map I src j` by metis_tac[inline_ptr_phi_map] >>
+      qpat_x_assum `!j. MEM j (fn_insts r) ==> _`
+        (qspec_then `src` mp_tac) >> simp[] >> strip_tac >>
+      gvs[] >> metis_tac[inline_ptr_map_compose_fixup]) >>
+  drule_all fix_inline_phis_nonphi_origin >>
+  qpat_x_assum `!j. MEM j (fn_insts r) ==> _`
+    (qspec_then `j` mp_tac) >> simp[]
+QED
+
+Theorem inline_ptr_site_instruction_origins[local]:
+  inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+  call = EL i (EL b caller.fn_blocks).bb_instructions /\
+  call.inst_operands = Label callee.fn_name::args /\
+  canonical_param_prefix callee /\ IS_SOME (fn_retpc_param callee) /\
+  fn_ptr_ok P callee /\ LENGTH (fn_entry_insts callee) < dimword (:256) /\
+  LENGTH args + 1 = LENGTH (get_params (fn_entry_insts callee)) ==>
+  !j. MEM j (fn_insts out) ==>
+      inline_ptr_site_origin caller callee (inline_prefix ist.is_inline_count) call args j
+Proof
+  rpt strip_tac >>
+  mp_tac (Q.INST [`p` |-> `inline_prefix ist.is_inline_count`] inline_ptr_site_origins_observed) >>
+  simp[]
+QED
+
+Theorem inline_ptr_observed_map[local]:
+  inline_ptr_instruction_map r i j /\ MEM i (fn_insts src) /\
+  (!v. MEM v i.inst_outputs \/ MEM (Var v) i.inst_operands ==>
+       (Q (r v) <=> fn_obs src v)) ==>
+  (!v. j.inst_opcode = DALLOCA /\ MEM v j.inst_outputs ==> Q v) /\
+  (!v. MEM (Var v) j.inst_operands /\
+       ((j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI) \/
+        (?w. MEM w j.inst_outputs /\ Q w)) ==> Q v)
+Proof
+  simp[inline_ptr_instruction_map_def] >> strip_tac >>
+  `!v. MEM (Var v) j.inst_operands <=> ?u. v = r u /\ MEM (Var u) i.inst_operands` by
+    (gen_tac >> asm_rewrite_tac[] >> irule inline_ptr_mapped_var_mem >> simp[] >>
+     mp_tac inline_ptr_operand_image >> simp[]) >>
+  simp[MEM_MAP, PULL_EXISTS] >>
+  conj_tac >- metis_tac[el 2 (CONJUNCTS fn_obs_rules)] >>
+  rpt strip_tac
+  >- metis_tac[CONJUNCT1 fn_obs_rules] >>
+  rename1 `MEM out i.inst_outputs` >>
+  `fn_obs src out` by metis_tac[] >>
+  metis_tac[fn_obs_output_operand, IN_DEF]
+QED
+
+Theorem inline_ptr_obs_induct[local]:
+  !g v. fn_obs g v ==>
+  (!j. MEM j (fn_insts g) ==>
+    (!w. j.inst_opcode = DALLOCA /\ MEM w j.inst_outputs ==> Q w) /\
+    (!w. MEM (Var w) j.inst_operands /\
+         ((j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI) \/
+          (?x. MEM x j.inst_outputs /\ Q x)) ==> Q w)) ==>
+  Q v
+Proof
+  ho_match_mp_tac fn_obs_ind >> rpt strip_tac >> metis_tac[]
+QED
+
+Theorem inline_ptr_splice_observation[local]:
+  (!j v. MEM j (fn_insts caller) /\ (MEM v j.inst_outputs \/ MEM (Var v) j.inst_operands) ==>
+         !s. v <> STRCAT p s) /\
+  (!j. MEM j (fn_insts out) ==>
+    (?i. MEM i (fn_insts caller) /\ inline_ptr_instruction_map I i j) \/
+    (?i. MEM i (fn_insts callee) /\ inline_ptr_instruction_map (STRCAT p) i j) \/
+    ((j.inst_opcode = JMP \/ j.inst_opcode = ASSIGN) /\
+     !v. MEM (Var v) j.inst_operands ==>
+       fn_obs caller v \/ ?u. v = STRCAT p u /\ fn_obs callee u)) ==>
+  (!i v. MEM i (fn_insts caller) /\ MEM v i.inst_outputs /\
+      v IN fn_obs out ==> v IN fn_obs caller) /\
+  (!i v. MEM i (fn_insts callee) /\ MEM v i.inst_outputs /\
+      STRCAT p v IN fn_obs out ==> v IN fn_obs callee)
+Proof
+  strip_tac >>
+  `!v s. fn_obs caller v ==> v <> STRCAT p s` by
+    (gen_tac >> gen_tac >> simp[Once fn_obs_cases] >> metis_tac[]) >>
+  qabbrev_tac `Q = \v. fn_obs caller v \/ ?u. v = STRCAT p u /\ fn_obs callee u` >>
+  `!v. fn_obs out v ==> Q v` by
+    (gen_tac >> strip_tac >>
+     drule (Q.INST [`Q` |-> `Q`] inline_ptr_obs_induct) >>
+     disch_then irule >> gen_tac >> strip_tac >>
+     qpat_x_assum `!j. MEM j (fn_insts out) ==> _` (drule_then strip_assume_tac)
+     >- (irule (Q.INST [`r` |-> `I`, `src` |-> `caller`] inline_ptr_observed_map) >>
+         qexistsl [`caller`, `i`] >> simp[Abbr `Q`] >> metis_tac[])
+     >- (irule (Q.INST [`r` |-> `STRCAT p`, `src` |-> `callee`] inline_ptr_observed_map) >>
+         qexistsl [`callee`, `i`, `p`] >>
+         simp[Abbr `Q`, stringTheory.STRCAT_11] >> metis_tac[]) >>
+     gvs[Abbr `Q`]) >>
+  fs[Abbr `Q`] >> rpt conj_tac >> rpt strip_tac >>
+  metis_tac[IN_DEF, stringTheory.STRCAT_11]
 QED
 
 Theorem inline_ptr_param_writer[local]:
@@ -2783,8 +3000,12 @@ Proof
   mp_tac inline_ptr_join_closures >> (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
   mp_tac inline_ptr_effective_param >> (impl_tac >- asm_rewrite_tac[]) >>
   simp_tac bool_ss [inline_ptr_spliced_root_def] >> strip_tac >>
+  mp_tac inline_ptr_site_origins_observed >> (impl_tac >- asm_rewrite_tac[]) >>
+  strip_tac >>
   mp_tac inline_ptr_site_instruction_origins >> (impl_tac >- asm_rewrite_tac[]) >>
   qpat_assum `p = inline_prefix _` (pure_once_rewrite_tac o single o SYM) >>
+  strip_tac >>
+  mp_tac inline_ptr_splice_observation >> (impl_tac >- metis_tac[]) >>
   strip_tac >>
   conj_tac
   >- (mp_tac (Q.SPEC `writes` (Q.INST [`g` |-> `out`, `siteinst` |-> `call`, `r` |-> `STRCAT p`]
