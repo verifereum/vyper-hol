@@ -584,11 +584,11 @@ QED
 Theorem inl_restore_caller_region_edges:
   inline_cfg_namespace caller callee cut ret p entry /\
   inline_cfg_edges caller callee out cut ret p entry exits /\
-  opening IN set (fn_labels caller) /\ mids SUBSET set (fn_labels caller) /\
-  targets SUBSET set (fn_labels caller) /\ cut NOTIN mids /\
-  (!a d. fn_cfg_edge caller a d ==> (d IN targets <=> a = opening \/ a IN mids)) ==>
+  opening_label IN set (fn_labels caller) /\ middle_set SUBSET set (fn_labels caller) /\
+  targets SUBSET set (fn_labels caller) /\ cut NOTIN middle_set /\
+  (!a d. fn_cfg_edge caller a d ==> (d IN targets <=> a = opening_label \/ a IN middle_set)) ==>
   !a d. fn_cfg_edge out a d ==>
-    (d IN targets <=> a = (if opening = cut then ret else opening) \/ a IN mids)
+    (d IN targets <=> a = (if opening_label = cut then ret else opening_label) \/ a IN middle_set)
 Proof
   rw[inline_cfg_edges_def, inline_cfg_namespace_def, SUBSET_DEF, AllCaseEqs()] >>
   metis_tac[inline_cfg_edge_labels]
@@ -1711,4 +1711,139 @@ Proof
   qpat_x_assum `out = fix_inline_phis _ _ _ _` kall_tac >>
   `i < LENGTH split.bb_instructions` by decide_tac >>
   drule_all inl_restore_caller_transfer_slice >> simp[]
+QED
+
+Theorem inl_restore_caller_multiblock_region:
+  inline_cfg_namespace caller callee cut ret p ce /\
+  inline_cfg_edges caller callee out cut ret p ce exits /\
+  wf_function caller /\ wf_function out /\ fn_entry_label out = fn_entry_label caller /\
+  MEM opening caller.fn_blocks /\ MEM closing caller.fn_blocks /\
+  EVERY (\bb. MEM bb caller.fn_blocks) mids /\
+  inl_restore_cfg_region caller.fn_blocks opening mids closing /\
+  cut NOTIN set (MAP (\bb. bb.bb_label) mids) /\
+  MEM topening out.fn_blocks /\ MEM tclosing out.fn_blocks /\
+  EVERY (\bb. MEM bb out.fn_blocks) tmids /\
+  topening.bb_label = (if opening.bb_label = cut then ret else opening.bb_label) /\
+  tclosing.bb_label = closing.bb_label /\
+  MAP (\bb. bb.bb_label) tmids = MAP (\bb. bb.bb_label) mids ==>
+  inl_restore_cfg_region out.fn_blocks topening tmids tclosing
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels caller) /\ ALL_DISTINCT (fn_labels out) /\
+    caller.fn_blocks <> [] /\ out.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+  `(HD out.fn_blocks).bb_label = (HD caller.fn_blocks).bb_label` by
+    (Cases_on `out.fn_blocks` >> Cases_on `caller.fn_blocks` >>
+     fs[fn_entry_label_def, entry_block_def]) >>
+  mp_tac (Q.INST [`fn` |-> `caller:ir_function`] inl_restore_cfg_region_by_label) >>
+  impl_tac >- simp[] >>
+  disch_then (fn th => qpat_x_assum `inl_restore_cfg_region caller.fn_blocks _ _ _`
+    (strip_assume_tac o REWRITE_RULE [th])) >>
+  qabbrev_tac `middle_labels = set (MAP (\bb. bb.bb_label) mids)` >>
+  qabbrev_tac `targets = closing.bb_label INSERT middle_labels` >>
+  `opening.bb_label IN set (fn_labels caller) /\ middle_labels SUBSET set (fn_labels caller) /\
+    targets SUBSET set (fn_labels caller)` by
+    (fs[Abbr `targets`, Abbr `middle_labels`, SUBSET_DEF, EVERY_MEM, MEM_MAP] >>
+     metis_tac[inline_da_block_label]) >>
+  `!s d. fn_cfg_edge out s d ==>
+      (d IN targets <=> s = (if opening.bb_label = cut then ret else opening.bb_label) \/ s IN middle_labels)` by
+    (mp_tac (Q.INST [`opening_label` |-> `opening.bb_label`,
+      `middle_set` |-> `middle_labels:string -> bool`, `entry` |-> `ce:string`]
+      inl_restore_caller_region_edges) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  `topening.bb_label NOTIN targets` by
+    (Cases_on `opening.bb_label = cut` >> gvs[inline_cfg_namespace_def, SUBSET_DEF] >> metis_tac[]) >>
+  mp_tac (Q.INST [`fn` |-> `out:ir_function`, `opening` |-> `topening:basic_block`,
+    `mids` |-> `tmids:basic_block list`, `closing` |-> `tclosing:basic_block`]
+    inl_restore_cfg_region_by_label) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (fn th => REWRITE_TAC[th]) >>
+  fs[Abbr `targets`] >> metis_tac[]
+QED
+
+Theorem inl_restore_window_same_code[local]:
+  extend_restore_ok bbs opening a mids closing r /\
+  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) tbs /\
+  MEM topening tbs /\ MEM tclosing tbs /\ EVERY (\bb. MEM bb tbs) tmids /\
+  ta < LENGTH topening.bb_instructions /\ tr < LENGTH tclosing.bb_instructions /\
+  EL ta topening.bb_instructions = EL a opening.bb_instructions /\
+  EL tr tclosing.bb_instructions = EL r closing.bb_instructions /\
+  inl_restore_interior topening ta tmids tclosing tr =
+    inl_restore_interior opening a mids closing r /\
+  (if topening = tclosing then tmids = [] /\ ta < tr
+   else inl_restore_cfg_region tbs topening tmids tclosing) ==>
+  extend_restore_ok tbs topening ta tmids tclosing tr
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`bbs` |-> `tbs:basic_block list`, `opening` |-> `topening:basic_block`,
+    `a` |-> `ta:num`, `mids` |-> `tmids:basic_block list`,
+    `closing` |-> `tclosing:basic_block`, `r` |-> `tr:num`] inl_restore_window_cfg) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (fn th => REWRITE_TAC[th]) >> asm_rewrite_tac[] >>
+  fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM] >> metis_tac[]
+QED
+
+Theorem inl_restore_list_window[local]:
+  a < r /\ r < LENGTH xs ==>
+  TAKE (SUC r - a) (DROP a xs) =
+    EL a xs :: (TAKE (r - SUC a) (DROP (SUC a) xs) ++ [EL r xs])
+Proof
+  strip_tac >>
+  `a < LENGTH xs /\ r - SUC a < LENGTH (DROP (SUC a) xs) /\
+    SUC r - a = SUC (SUC (r - SUC a)) /\ SUC a + (r - SUC a) = r` by
+    (simp[] >> decide_tac) >>
+  simp[Once DROP_BY_DROP_SUC, TAKE_def] >>
+  simp[Once rich_listTheory.TAKE_SUC_BY_TAKE, EL_DROP, SNOC_APPEND]
+QED
+
+Theorem inl_restore_caller_same_block:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  extend_restore_ok caller.fn_blocks bb a [] bb r ==>
+  ?tb ta tr. extend_restore_ok out.fn_blocks tb ta [] tb tr /\
+    EL ta tb.bb_instructions = EL a bb.bb_instructions /\
+    EL tr tb.bb_instructions = EL r bb.bb_instructions /\
+    inl_restore_interior tb ta [] tb tr = inl_restore_interior bb a [] bb r
+Proof
+  strip_tac >>
+  drule_all inl_restore_splice_cfg >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  `MEM bb caller.fn_blocks /\ a < r /\ r < LENGTH bb.bb_instructions /\
+     (EL a bb.bb_instructions).inst_opcode = DALLOCA /\
+     (EL r bb.bb_instructions).inst_opcode = SETFMP /\
+     EVERY (\i. i.inst_opcode <> PHI) (inl_restore_interior bb a [] bb r)` by
+    (fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM, EVERY_MEM] >> metis_tac[]) >>
+  `i < LENGTH (EL b caller.fn_blocks).bb_instructions` by decide_tac >>
+  `bb = EL b caller.fn_blocks ==> (SUC r <= i \/ i < a)` by
+    (mp_tac (Q.INST [`split` |-> `EL b caller.fn_blocks`,
+      `opening` |-> `bb:basic_block`, `closing` |-> `bb:basic_block`,
+      `mids` |-> `[]:basic_block list`, `bbs` |-> `caller.fn_blocks`]
+      inl_restore_invoke_outside_window) >> simp[] >> strip_tac >> strip_tac >> gvs[]) >>
+  `EVERY (\i. i.inst_opcode <> PHI) (TAKE (SUC r - a) (DROP a bb.bb_instructions))` by
+    fs[inl_restore_list_window, EVERY_APPEND, inl_restore_interior_def] >>
+  `a + (SUC r - a) <= LENGTH bb.bb_instructions` by decide_tac >>
+  qpat_x_assum `out = fix_inline_phis _ _ _ _` kall_tac >>
+  mp_tac (Q.INST [`lo` |-> `a:num`, `n` |-> `SUC r - a`]
+    inl_restore_splice_caller_slice) >>
+  impl_tac >- (simp[] >> decide_tac) >>
+  strip_tac >>
+  qabbrev_tac `tr = k + (r - a)` >>
+  `k < tr /\ tr < LENGTH tb.bb_instructions /\ SUC tr - k = SUC r - a` by
+    (simp[Abbr `tr`] >> decide_tac) >>
+  `TAKE (SUC tr - k) (DROP k tb.bb_instructions) =
+    TAKE (SUC r - a) (DROP a bb.bb_instructions)` by metis_tac[] >>
+  qpat_x_assum `TAKE (SUC tr - k) (DROP k _) = _` mp_tac >>
+  asm_simp_tac bool_ss[inl_restore_list_window] >>
+  simp[inl_restore_interior_def, GSYM SNOC_APPEND] >> strip_tac >>
+  `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) out.fn_blocks` by
+    metis_tac[inl_restore_window_block_shape] >>
+  qexistsl_tac [`tb`, `k`, `tr`] >>
+  `k < LENGTH tb.bb_instructions` by decide_tac >>
+  simp[inl_restore_interior_def] >>
+  irule inl_restore_window_same_code >> simp[] >>
+  qexistsl_tac [`a`, `caller.fn_blocks`, `bb`, `[]`, `bb`, `r`] >>
+  simp[inl_restore_interior_def]
 QED
