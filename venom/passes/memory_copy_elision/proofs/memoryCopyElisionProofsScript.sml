@@ -432,11 +432,10 @@ Resume stage1_correct[transfer_sound]:
                bp_ptrs_bounded bp fn s` >>
   conj_tac
   >- (rpt strip_tac >> gvs[alloca_inv_def]) >>
-  match_mp_tac (SIMP_RULE std_ss []
-    (Q.SPECL [`bp`, `dfg`,
-              `<| ce_aliases := aliases; ce_bp := bp; ce_dfg := dfg |>`,
-              `fn`] copy_fact_transfer_sound_thm)) >>
-  simp[Abbr `aliases`, memory_alias_analyze_def, ma_analyze_wf]
+  mp_tac (Q.SPECL [`bp`, `dfg`,
+                    `<| ce_aliases := aliases; ce_bp := bp; ce_dfg := dfg |>`,
+                    `fn`] copy_fact_transfer_sound_thm) >>
+  simp[Abbr `aliases`, Abbr `dfg`, memory_alias_analyze_def, ma_analyze_wf]
 QED
 
 (* ===== Block-level state invariant preservation ===== *)
@@ -1400,6 +1399,7 @@ Triviality cf_keys_ok_opt_transfer[local]:
 Proof
   rpt strip_tac
   >> drule cf_keys_ok_opt_unwrap >> strip_tac
+  >> gvs[]
   >> simp[copy_fact_transfer_def, LET_THM, cf_keys_ok_opt_def]
   >> IF_CASES_TAC >> simp[]
   >- (BasicProvers.TOP_CASE_TAC >> simp[cf_keys_ok_fempty] >>
@@ -1639,8 +1639,8 @@ Resume stage1_correct[cross_block]:
     (fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
   `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
   qabbrev_tac `sound_pred = \v s.
-    cf_sound_opt bp dfg v s /\ cf_keys_ok_opt bp v /\
-    cf_alloca_ok_opt bp v s` >>
+    cf_sound_opt bp dfg v s /\ cf_keys_ok_opt dfg bp v /\
+    cf_alloca_ok_opt dfg bp v s` >>
   `dfg_assigns_sound dfg v /\ bp_ptr_sound bp v /\
    allocas_non_overlapping v /\ allocas_in_word v /\ bp_ptrs_bounded bp fn v` by (
     drule venomExecProofsTheory.run_block_OK_decompose >> strip_tac >>
@@ -1889,7 +1889,7 @@ Triviality cf_sound_opt_boundary_from_idx[local]:
     cf_sound_opt bp dfg (df_boundary NONE result bb.bb_label) v
 Proof
   rpt strip_tac >> gvs[] >>
-  qabbrev_tac `result = df_analyze Forward NONE (copy_fact_join ce_ctx.ce_dfg)
+  qabbrev_tac `result = df_analyze Forward NONE (copy_fact_join (dfg_build_function fn))
     copy_fact_transfer copy_fact_edge_transfer ce_ctx
     (SOME (entry_lbl, SOME FEMPTY)) fn` >>
   `!idx. SUC idx <= LENGTH bb.bb_instructions ==>
@@ -1897,17 +1897,17 @@ Proof
     copy_fact_transfer ce_ctx (EL idx bb.bb_instructions)
       (df_at NONE result bb.bb_label idx)` by (
     rpt strip_tac >>
-    qspecl_then [`Forward`, `NONE`, `copy_fact_join ce_ctx.ce_dfg`,
+    qspecl_then [`Forward`, `NONE`, `copy_fact_join (dfg_build_function fn)`,
       `copy_fact_transfer`, `copy_fact_edge_transfer`, `ce_ctx`,
       `SOME (entry_lbl, SOME FEMPTY)`, `fn`, `bb.bb_label`, `bb`, `idx`]
       mp_tac (SIMP_RULE std_ss [LET_THM]
                 dfAnalyzeProofsTheory.df_at_intra_transfer_proof) >>
     simp[Abbr `result`]) >>
   qspecl_then [
-    `\v s. cf_sound_opt ce_ctx.ce_bp ce_ctx.ce_dfg v s /\
-           cf_keys_ok_opt ce_ctx.ce_bp v /\
-           cf_alloca_ok_opt ce_ctx.ce_bp v s`,
-    `\s. dfg_assigns_sound ce_ctx.ce_dfg s /\
+    `\v s. cf_sound_opt ce_ctx.ce_bp (dfg_build_function fn) v s /\
+           cf_keys_ok_opt (dfg_build_function fn) ce_ctx.ce_bp v /\
+           cf_alloca_ok_opt (dfg_build_function fn) ce_ctx.ce_bp v s`,
+    `\s. dfg_assigns_sound (dfg_build_function fn) s /\
          bp_ptr_sound ce_ctx.ce_bp s /\
          allocas_non_overlapping s /\ allocas_in_word s /\
          bp_ptrs_bounded ce_ctx.ce_bp fn s`,
@@ -1915,16 +1915,16 @@ Proof
     mp_tac transfer_sound_exit_block_inv_from_idx >>
   (impl_tac >- (
     simp[] >> rpt conj_tac
-    >- (irule copy_fact_transfer_sound_thm >> simp[])
+    >- (irule copy_fact_transfer_sound_thm >> fs[])
     >- (rpt strip_tac >>
         rename1 `step_inst fuel0 run_ctx0 inst0 s0 = OK s1` >>
         qpat_x_assum `!fuel' run_ctx bb0 inst s_pre s_post.
           MEM bb0 fn.fn_blocks /\ MEM inst bb0.bb_instructions /\
-          inst_wf inst /\ dfg_assigns_sound ce_ctx.ce_dfg s_pre /\
+          inst_wf inst /\ dfg_assigns_sound (dfg_build_function fn) s_pre /\
           bp_ptr_sound ce_ctx.ce_bp s_pre /\ allocas_non_overlapping s_pre /\
           allocas_in_word s_pre /\ bp_ptrs_bounded ce_ctx.ce_bp fn s_pre /\
           step_inst fuel' run_ctx inst s_pre = OK s_post ==>
-          dfg_assigns_sound ce_ctx.ce_dfg s_post /\
+          dfg_assigns_sound (dfg_build_function fn) s_post /\
           bp_ptr_sound ce_ctx.ce_bp s_post /\
           allocas_non_overlapping s_post /\
           allocas_in_word s_post /\ bp_ptrs_bounded ce_ctx.ce_bp fn s_post`
@@ -1934,7 +1934,7 @@ Proof
   disch_then (qspecl_then [`fuel`, `run_ctx`, `st`, `v`, `i`] mp_tac) >>
   simp[] >> strip_tac >>
   `df_at NONE result bb.bb_label 0 <> NONE` by (
-    qspecl_then [`NONE`, `copy_fact_join ce_ctx.ce_dfg`,
+    qspecl_then [`NONE`, `copy_fact_join (dfg_build_function fn)`,
       `copy_fact_transfer`, `copy_fact_edge_transfer`, `ce_ctx`,
       `SOME (entry_lbl, SOME FEMPTY)`, `fn`, `bb.bb_label`]
       mp_tac (SIMP_RULE std_ss [LET_THM]
@@ -1947,13 +1947,13 @@ Proof
       >> (qexistsl [`entry_lbl`, `SOME FEMPTY`] >> simp[]))) >>
     simp[]) >>
   `df_at NONE result bb.bb_label (LENGTH bb.bb_instructions) <> NONE` by (
-    qspecl_then [`NONE`, `copy_fact_join ce_ctx.ce_dfg`,
+    qspecl_then [`NONE`, `copy_fact_join (dfg_build_function fn)`,
       `copy_fact_transfer`, `copy_fact_edge_transfer`, `ce_ctx`,
       `SOME (entry_lbl, SOME FEMPTY)`, `fn`, `bb.bb_label`, `bb`]
       mp_tac (SIMP_RULE std_ss [LET_THM]
                 analysisSimPropsTheory.fwd_df_at_exit_not_none) >>
     simp[Abbr `result`, copy_fact_transfer_not_none]) >>
-  qspecl_then [`Forward`, `NONE`, `copy_fact_join ce_ctx.ce_dfg`,
+  qspecl_then [`Forward`, `NONE`, `copy_fact_join (dfg_build_function fn)`,
     `copy_fact_transfer`, `copy_fact_edge_transfer`, `ce_ctx`,
     `SOME (entry_lbl, SOME FEMPTY)`, `fn`, `bb.bb_label`, `bb`]
     mp_tac (SIMP_RULE std_ss [LET_THM]
@@ -2163,16 +2163,19 @@ Triviality cf_keys_ok_boundary[local]:
           ==> cf_keys_ok_opt ctx.ce_dfg bp v
 Proof
   rpt gen_tac >> strip_tac >>
-  `!a b. cf_keys_ok_opt bp a /\ cf_keys_ok_opt bp b ==>
-     cf_keys_ok_opt bp (copy_fact_join ctx.ce_dfg a b)` by
+  `!a b. cf_keys_ok_opt ctx.ce_dfg bp a /\ cf_keys_ok_opt ctx.ce_dfg bp b ==>
+     cf_keys_ok_opt ctx.ce_dfg bp (copy_fact_join ctx.ce_dfg a b)` by
     metis_tac[cf_keys_ok_opt_join] >>
-  `!inst a. cf_keys_ok_opt bp a ==>
-     cf_keys_ok_opt bp (copy_fact_transfer ctx inst a)` by
+  `!inst a. cf_keys_ok_opt ctx.ce_dfg bp a ==>
+     cf_keys_ok_opt ctx.ce_dfg bp (copy_fact_transfer ctx inst a)` by
     (rpt strip_tac >> irule cf_keys_ok_opt_transfer >>
      simp[Abbr `ctx`]) >>
-  mp_tac (Q.SPECL [`ctx`, `fn`, `bp`, `cf_keys_ok_opt bp`]
-    cf_boundary_invariant_general) >>
-  simp[cf_keys_ok_opt_def, cf_keys_ok_def, copy_fact_edge_transfer_def]
+  qspecl_then [`ctx`, `fn`, `bp`, `cf_keys_ok_opt ctx.ce_dfg bp`]
+    mp_tac cf_boundary_invariant_general >>
+  impl_tac
+  >- (simp[cf_keys_ok_opt_def, cf_keys_ok_def, copy_fact_edge_transfer_def] >>
+      metis_tac[]) >>
+  simp[]
 QED
 
 Theorem cf_alloca_ok_opt_join[local]:
@@ -2199,22 +2202,21 @@ Theorem cf_keys_alloca_ok_boundary[local]:
       cf_keys_ok_opt ctx.ce_dfg bp v /\ cf_alloca_ok_opt ctx.ce_dfg bp v s
 Proof
   rpt gen_tac >> strip_tac >>
-  `!a b. (cf_keys_ok_opt bp a /\ cf_alloca_ok_opt bp a s) /\
-           (cf_keys_ok_opt bp b /\ cf_alloca_ok_opt bp b s) ==>
-      cf_keys_ok_opt bp (copy_fact_join ctx.ce_dfg a b) /\
-      cf_alloca_ok_opt bp (copy_fact_join ctx.ce_dfg a b) s` by
+  `!a b. (cf_keys_ok_opt ctx.ce_dfg bp a /\ cf_alloca_ok_opt ctx.ce_dfg bp a s) /\
+           (cf_keys_ok_opt ctx.ce_dfg bp b /\ cf_alloca_ok_opt ctx.ce_dfg bp b s) ==>
+      cf_keys_ok_opt ctx.ce_dfg bp (copy_fact_join ctx.ce_dfg a b) /\
+      cf_alloca_ok_opt ctx.ce_dfg bp (copy_fact_join ctx.ce_dfg a b) s` by
     metis_tac[cf_keys_ok_opt_join, cf_alloca_ok_opt_join] >>
   `!bb inst a. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-      (cf_keys_ok_opt bp a /\ cf_alloca_ok_opt bp a s) ==>
-      cf_keys_ok_opt bp (copy_fact_transfer ctx inst a) /\
-      cf_alloca_ok_opt bp (copy_fact_transfer ctx inst a) s` by
+      (cf_keys_ok_opt ctx.ce_dfg bp a /\ cf_alloca_ok_opt ctx.ce_dfg bp a s) ==>
+      cf_keys_ok_opt ctx.ce_dfg bp (copy_fact_transfer ctx inst a) /\
+      cf_alloca_ok_opt ctx.ce_dfg bp (copy_fact_transfer ctx inst a) s` by
     (rpt strip_tac
      >- (irule cf_keys_ok_opt_transfer >> simp[Abbr `ctx`]) >>
      qspec_then `ctx` mp_tac cf_alloca_ok_opt_transfer >>
-     simp[Abbr `ctx`] >> disch_then irule >>
-     metis_tac[]) >>
+     gvs[Abbr `ctx`] >> metis_tac[]) >>
   qspecl_then [`ctx`, `fn`, `bp`,
-    `\a. cf_keys_ok_opt bp a /\ cf_alloca_ok_opt bp a s`]
+    `\a. cf_keys_ok_opt ctx.ce_dfg bp a /\ cf_alloca_ok_opt ctx.ce_dfg bp a s`]
     mp_tac cf_boundary_invariant_general >>
   impl_tac
   >- (simp[copy_fact_edge_transfer_def] >>
@@ -2233,11 +2235,11 @@ Resume stage1_correct[cf_keys_ok_joined]:
   simp[Abbr `joined`] >>
   irule dfAnalyzeProofsTheory.df_joined_val_P >>
   (* Prove the non-trivial conditions as separate facts *)
-  `!a b. cf_keys_ok_opt bp a /\ cf_keys_ok_opt bp b ==>
-     cf_keys_ok_opt bp (copy_fact_join dfg a b)` by
+  `!a b. cf_keys_ok_opt dfg bp a /\ cf_keys_ok_opt dfg bp b ==>
+     cf_keys_ok_opt dfg bp (copy_fact_join dfg a b)` by
     metis_tac[cf_keys_ok_opt_join] >>
   `!k v. FLOOKUP result.ds_boundary k = SOME v ==>
-     cf_keys_ok_opt bp v` by
+     cf_keys_ok_opt dfg bp v` by
     (qspecl_then [`ce_ctx`, `fn`, `bp`] mp_tac cf_keys_ok_boundary >>
      simp[Abbr `ce_ctx`, Abbr `result`]) >>
   simp[copy_fact_edge_transfer_def] >>
@@ -2247,7 +2249,7 @@ QED
 
 (* cf_alloca_ok_opt of joined value.
    Intuition (the prover may ignore it): prove a boundary-wide invariant
-   cf_keys_ok_opt bp v /\ cf_alloca_ok_opt bp v s for every ds_boundary entry,
+   cf_keys_ok_opt dfg bp v /\ cf_alloca_ok_opt dfg bp v s for every ds_boundary entry,
    shaped like cf_keys_ok_boundary, then close this with df_joined_val_P as
    cf_keys_ok_joined does.  The conjunction is needed because a forwarded
    MCOPY source is resized to the current copy's size, which cf_keys_ok
@@ -2261,14 +2263,14 @@ QED
    (copy_fact_join_raw = DRESTRICT f1 ...), see cf_alloca_ok_join_raw_mono. *)
 Resume stage1_correct[cf_alloca_ok_joined]:
   simp[Abbr `joined`] >>
-  qspec_then `\a. cf_alloca_ok_opt bp a v`
+  qspec_then `\a. cf_alloca_ok_opt dfg bp a v`
     (fn th => match_mp_tac (BETA_RULE th))
     (GEN_ALL dfAnalyzeProofsTheory.df_joined_val_P) >>
-  `!a b. cf_alloca_ok_opt bp a v /\ cf_alloca_ok_opt bp b v ==>
-     cf_alloca_ok_opt bp (copy_fact_join dfg a b) v` by
+  `!a b. cf_alloca_ok_opt dfg bp a v /\ cf_alloca_ok_opt dfg bp b v ==>
+     cf_alloca_ok_opt dfg bp (copy_fact_join dfg a b) v` by
     metis_tac[cf_alloca_ok_opt_join] >>
   `!k a. FLOOKUP result.ds_boundary k = SOME a ==>
-     cf_alloca_ok_opt bp a v` by
+     cf_alloca_ok_opt dfg bp a v` by
     (qspecl_then [`ce_ctx`, `fn`, `bp`, `v`] mp_tac cf_keys_alloca_ok_boundary >>
      simp[Abbr `ce_ctx`, Abbr `result`] >> metis_tac[]) >>
   simp[copy_fact_edge_transfer_def] >>
@@ -2445,12 +2447,10 @@ Proof
   Induct_on `k` >- simp[] >>
   rpt strip_tac >>
   `k < phi_prefix_length bb.bb_instructions` by decide_tac >>
-  `cf_keys_ok_opt bp (df_at NONE result bb.bb_label k)` by
+  `cf_keys_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label k)` by
     (qpat_x_assum `!s fn bb result ce_ctx bp dfg. _`
        (qspecl_then [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`] mp_tac) >>
      simp[] >> decide_tac) >>
-  `(EL k bb.bb_instructions).inst_opcode = PHI` by
-    metis_tac[venomExecProofsTheory.phi_prefix_length_el_phi] >>
   `SUC k <= LENGTH bb.bb_instructions` by
     metis_tac[venomExecProofsTheory.phi_prefix_length_le, arithmeticTheory.LESS_EQ_TRANS] >>
   `df_at NONE result bb.bb_label (SUC k) =
@@ -2484,7 +2484,7 @@ Proof
      irule (iffLR cf_alloca_ok_allocas_eq) >> qexists `s0` >> simp[]) >>
   rpt strip_tac >>
   `k < phi_prefix_length bb.bb_instructions` by decide_tac >>
-  `cf_alloca_ok_opt bp (df_at NONE result bb.bb_label k) s_phi` by
+  `cf_alloca_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label k) s_phi` by
     (qpat_x_assum `!s fn bb result ce_ctx bp dfg s0 s_phi. _`
        (qspecl_then [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`, `s0`, `s_phi`] mp_tac) >>
      simp[] >> decide_tac) >>
@@ -2646,11 +2646,11 @@ Resume stage1_correct[boundary]:
       (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`,
          `dfg`, `s''`, `s_phi`] cf_sound_opt_phi_prefix_eval_phis) >>
        simp[Abbr `p`, Abbr `ce_ctx`, Abbr `result`]) >>
-    `cf_keys_ok_opt bp (df_at NONE result bb.bb_label p)` by
+    `cf_keys_ok_opt dfg bp (df_at NONE result bb.bb_label p)` by
       (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`,
          `dfg`, `p`] cf_keys_ok_opt_phi_prefix_on_s) >>
        simp[Abbr `p`, Abbr `ce_ctx`, Abbr `result`]) >>
-    `cf_alloca_ok_opt bp (df_at NONE result bb.bb_label p)
+    `cf_alloca_ok_opt dfg bp (df_at NONE result bb.bb_label p)
        (s_phi with vs_inst_idx := 0)` by
       (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`,
          `dfg`, `s''`, `s_phi with vs_inst_idx := 0`, `p`]
@@ -2729,13 +2729,13 @@ Resume stage1_correct[eval_phis_sound]:
        cf_sound_opt_phi_prefix_eval_phis) >>
      simp[Abbr `ce_ctx`, Abbr `result`] >>
      impl_tac >> simp[] >> TRY (metis_tac[])) >>
-  `cf_keys_ok_opt bp
+  `cf_keys_ok_opt dfg bp
      (df_at NONE result bb.bb_label (phi_prefix_length bb.bb_instructions))` by
     (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`,
        `phi_prefix_length bb.bb_instructions`] cf_keys_ok_opt_phi_prefix_on_s) >>
      simp[Abbr `ce_ctx`, Abbr `result`] >>
      impl_tac >> simp[] >> TRY (metis_tac[])) >>
-  `cf_alloca_ok_opt bp
+  `cf_alloca_ok_opt dfg bp
      (df_at NONE result bb.bb_label (phi_prefix_length bb.bb_instructions))
      (s_phi with vs_inst_idx := 0)` by
     (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`,
@@ -2780,14 +2780,16 @@ Theorem bp_segment_absolute[local]:
     ops.iao_ofst = Lit (n2w k) /\ k < dimword (:256)
 Proof
   rpt gen_tac >>
-  Cases_on `ops.iao_ofst` >>
-  simp[bp_segment_from_ops_def, ml_undefined_def, LET_THM]
-  >- (rpt strip_tac >> gvs[] >> simp[wordsTheory.w2n_lt]) >>
-  rename1 `ops.iao_ofst = Var v` >>
-  Cases_on `bp_ptr_from_op bp (Var v)` >> gvs[] >>
-  rename1 `bp_ptr_from_op bp (Var v) = SOME p` >>
-  Cases_on `p` >>
-  Cases_on `bp_may_include_untracked_root dfg bp [] v` >> gvs[]
+  namedCases_on `ops.iao_ofst` ["w", "v", "lbl"]
+  >- (simp[bp_segment_from_ops_def] >> strip_tac >>
+      gvs[wordsTheory.w2n_lt])
+  >- (Cases_on `bp_ptr_from_op bp (Var v)`
+      >- simp[bp_segment_from_ops_def] >>
+      rename1 `bp_ptr_from_op bp (Var v) = SOME p` >>
+      Cases_on `p` >>
+      Cases_on `bp_may_include_untracked_root dfg bp [] v` >>
+      simp[bp_segment_from_ops_def]) >>
+  simp[bp_segment_from_ops_def, ml_undefined_def]
 QED
 
 Theorem bp_unit_segment_absolute[local]:
@@ -2884,12 +2886,8 @@ Triviality lse_foldl_length[local]:
       (lf', acc ++ [inst'])) (lf, acc) insts)) =
     LENGTH acc + LENGTH insts
 Proof
-  Induct >> simp[] >> rpt gen_tac >>
-  `?lf' inst'. load_store_step aliases bp uc (lf, h) = (lf', inst')` by
-    (Cases_on `load_store_step aliases bp uc (lf, h)` >> simp[]) >>
-  simp[] >>
-  first_x_assum (qspecl_then [`lf'`, `acc ++ [inst']`, `aliases`, `bp`, `uc`]
-    mp_tac) >> simp[]
+  gen_tac >> Induct >> simp[] >> rpt gen_tac >>
+  Cases_on `load_store_step dfg aliases bp uc (lf, h)` >> fs[LET_THM]
 QED
 
 (* load_store_elim_block preserves instruction count *)
@@ -2898,10 +2896,10 @@ Theorem lse_length:
     LENGTH (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     LENGTH bb.bb_instructions
 Proof
-  rw[load_store_elim_block_def, LET_THM] >>
+  rpt gen_tac >> simp[load_store_elim_block_def] >>
   pairarg_tac >> gvs[] >>
-  qspecl_then [`bb.bb_instructions`, `FEMPTY`, `[]`, `aliases`, `bp`, `uc`]
-    mp_tac lse_foldl_length >> simp[]
+  mp_tac (Q.SPECL [`dfg`, `bb.bb_instructions`, `FEMPTY`, `[]`, `aliases`, `bp`, `uc`]
+    lse_foldl_length) >> simp[]
 QED
 
 (* Each load_store_step either preserves the instruction or NOPs it *)
@@ -3030,18 +3028,19 @@ Triviality stage2_correct[local]:
       (run_blocks fuel ctx fn2 s)
 Proof
   rpt GEN_TAC >> simp_tac std_ss [LET_THM] >> strip_tac >>
+  qabbrev_tac `dfg = dfg_build_function fn` >>
   qabbrev_tac `bp = bp_analyze (cfg_analyze fn) fn` >>
   qabbrev_tac `aliases = memory_alias_analyze bp fn` >>
   qabbrev_tac `fn1 = analysis_function_transform NONE
     (copy_fact_analyze
        <|ce_aliases := aliases; ce_bp := bp;
-         ce_dfg := dfg_build_function fn|> fn)
+         ce_dfg := dfg|> fn)
     (\v inst.
-       [copy_elision_inst bp (dfg_build_function fn) v inst]) fn` >>
+       [copy_elision_inst bp dfg v inst]) fn` >>
   qabbrev_tac `uc = \v. count_var_uses v fn1` >>
   qabbrev_tac `P = \s:venom_state. ~s.vs_call_ctx.cc_static` >>
   mp_tac (Q.SPECL [`P`, `state_equiv {}`, `execution_equiv {}`,
-    `load_store_elim_block aliases bp uc`, `fn1`]
+    `load_store_elim_block dfg aliases bp uc`, `fn1`]
     block_sim_function_with_pred) >>
   simp_tac std_ss [] >>
   disch_then irule >>
@@ -3251,14 +3250,13 @@ Proof
   >- (strip_tac >> drule lse_lookup_origin >> strip_tac
       >- metis_tac[] >>
       gvs[] >>
-      `EL i insts IN set insts` by simp[EL_MEM] >>
-      `is_load_fact_opcode (EL i insts).inst_opcode` by simp[] >>
+      `MEM (EL i insts) insts` by simp[EL_MEM] >>
       `((EL i insts).inst_opcode = SLOAD \/
         (EL i insts).inst_opcode = TLOAD)` by
         (Cases_on `(EL i insts).inst_opcode` >>
          gvs[is_load_fact_opcode_def]) >>
-      ` (bp_get_read_location bp (EL i insts)
-           (load_opcode_addr_space (EL i insts).inst_opcode)).ml_alloca = NONE`
+      `(bp_get_read_location dfg bp (EL i insts)
+          (load_opcode_addr_space (EL i insts).inst_opcode)).ml_alloca = NONE`
         by (fs[load_opcode_addr_space_def] >> metis_tac[]) >>
       drule_all tracked_read_metadata >>
       gvs[] >> metis_tac[]) >>
@@ -3301,14 +3299,15 @@ Triviality lf_at_fdom_earlier_outputs[local]:
     v IN FDOM (lf_at dfg aliases bp uc insts i) ==>
     ?j. j < i /\ j < LENGTH insts /\ MEM v (EL j insts).inst_outputs
 Proof
-  Induct >- simp[lf_at_def] >> rpt strip_tac >> gvs[lf_at_def] >>
-  Cases_on `i < LENGTH insts` >> gvs[]
-  >- (qspecl_then [`aliases`, `bp`, `uc`, `lf_at aliases bp uc insts i`,
-                    `EL i insts`] mp_tac load_store_step_fdom_mono >>
-      simp[SUBSET_DEF] >> strip_tac >> first_x_assum drule >> strip_tac
-      >- (first_x_assum drule >> strip_tac >> qexists `j` >> simp[])
-      >> qexists `i` >> simp[]) >>
-  first_x_assum drule >> strip_tac >> qexists `j` >> simp[]
+  gen_tac >> Induct >- simp[lf_at_def] >> rpt strip_tac >>
+  Cases_on `i < LENGTH insts` >> gvs[lf_at_def]
+  >- (`v IN FDOM (lf_at dfg aliases bp uc insts i) \/
+       MEM v (EL i insts).inst_outputs` by
+        (mp_tac (Q.SPECL [`dfg`, `aliases`, `bp`, `uc`,
+          `lf_at dfg aliases bp uc insts i`, `EL i insts`] load_store_step_fdom_mono) >>
+         simp[SUBSET_DEF] >> metis_tac[]) >>
+      metis_tac[prim_recTheory.LESS_SUC_REFL, prim_recTheory.LESS_SUC]) >>
+  metis_tac[prim_recTheory.LESS_SUC]
 QED
 
 Triviality all_distinct_flat_map_el_disjoint[local]:
@@ -3503,9 +3502,9 @@ Theorem lse_step_equiv[local]:
 Proof
   rpt strip_tac >> fs[inst_at_def] >>
   qabbrev_tac `inst = EL i insts` >>
-  qabbrev_tac `lf = lf_at aliases bp uc insts i` >>
-  Cases_on `load_store_step aliases bp uc (lf, inst)` >> simp[] >>
-  rename1 `load_store_step _ _ _ _ = (lf', inst')` >>
+  qabbrev_tac `lf = lf_at dfg aliases bp uc insts i` >>
+  Cases_on `load_store_step dfg aliases bp uc (lf, inst)` >> simp[] >>
+  rename1 `load_store_step _ _ _ _ _ = (lf', inst')` >>
   Cases_on `inst' = inst` >- gvs[] >>
   drule_all load_store_step_nop_info >> strip_tac >> gvs[] >>
   rename1 `FLOOKUP lf val_name = SOME lfact` >>
@@ -3804,7 +3803,7 @@ Theorem lf_sound_copy_preserved[local]:
 Proof
   rpt strip_tac >>
   irule lf_sound_frame >> qexistsl [`lf`, `s`] >> simp[] >>
-  Cases_on `ml_is_fixed (bp_get_write_location bp inst AddrSp_Memory)` >> (
+  Cases_on `ml_is_fixed (bp_get_write_location dfg bp inst AddrSp_Memory)` >> (
   simp[invalidate_loads_def, FLOOKUP_DRESTRICT] >>
   rpt gen_tac >> strip_tac >> gen_tac >> disch_tac >>
   `lfact.lf_opcode = SLOAD \/ lfact.lf_opcode = TLOAD` by metis_tac[] >> (
@@ -3902,8 +3901,8 @@ Proof
         (Cases_on `inst.inst_opcode` >>
          gvs[is_store_opcode_def, store_opcode_addr_space_def, load_opcode_addr_space_def]) >> (
       fs[ml_is_fixed_def, optionTheory.IS_SOME_EXISTS] >>
-      qmatch_asmsub_rename_tac `(bp_get_write_location bp inst _).ml_offset = SOME keyoff` >>
-      qspecl_then [`bp`, `inst`, `keyoff`] mp_tac tracked_write_absolute >>
+      qmatch_asmsub_rename_tac `(bp_get_write_location dfg bp inst _).ml_offset = SOME keyoff` >>
+      qspecl_then [`dfg`, `bp`, `inst`, `keyoff`] mp_tac tracked_write_absolute >>
       impl_tac >- gvs[store_opcode_addr_space_def, load_opcode_addr_space_def] >>
       strip_tac >>
       irule tracked_read_store_distinct >>
@@ -3936,7 +3935,7 @@ Theorem lf_sound_store_preserved[local]:
       (store_opcode_addr_space inst.inst_opcode)) s'
 Proof
   rpt strip_tac >> irule lf_sound_frame >> qexistsl [`lf`, `s`] >> simp[] >>
-  Cases_on `ml_is_fixed (bp_get_write_location bp inst (store_opcode_addr_space inst.inst_opcode))` >> (
+  Cases_on `ml_is_fixed (bp_get_write_location dfg bp inst (store_opcode_addr_space inst.inst_opcode))` >> (
   simp[invalidate_loads_def, FLOOKUP_DRESTRICT] >>
   rpt gen_tac >> strip_tac >> gen_tac >> disch_tac >>
   qpat_assum `!v f. FLOOKUP lf v = SOME f ==> _` drule >> strip_tac >> (
@@ -3948,7 +3947,7 @@ Proof
   >- (qpat_assum `lfact.lf_opcode = _`
         (fn th => pure_once_rewrite_tac[GSYM th]) >>
       irule tracked_read_store_survivor >> simp[] >>
-      qexistsl [`aliases`, `bp`, `ctx`, `fuel`, `inst`] >> simp[] >>
+      qexistsl [`aliases`, `bp`, `ctx`, `dfg`, `fuel`, `inst`] >> simp[] >>
       gvs[load_opcode_addr_space_def] >> metis_tac[]) >>
   gvs[]))
 QED
@@ -3990,7 +3989,7 @@ Theorem lse_inv_preserved[local]:
 Proof
   rpt gen_tac >> strip_tac >> simp[lf_sound_inst_idx] >>
   qabbrev_tac `inst = EL i insts` >>
-  qabbrev_tac `lf = lf_at aliases bp uc insts i` >>
+  qabbrev_tac `lf = lf_at dfg aliases bp uc insts i` >>
   `MEM inst insts` by metis_tac[EL_MEM] >>
   `!v f. FLOOKUP lf v = SOME f ==>
      (f.lf_opcode = SLOAD \/ f.lf_opcode = TLOAD) /\
@@ -3998,10 +3997,10 @@ Proof
      ?k. f.lf_memloc.ml_offset = SOME k /\ k < dimword (:256)` by
     (fs[Abbr `lf`] >>
      `!inst sp. MEM inst insts /\ (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE` by metis_tac[] >>
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE` by metis_tac[] >>
      rpt gen_tac >> disch_tac >> drule_all lf_at_metadata >> simp[]) >>
-  `lf_at aliases bp uc insts (SUC i) =
-     FST (load_store_step aliases bp uc (lf,inst))` by
+  `lf_at dfg aliases bp uc insts (SUC i) =
+     FST (load_store_step dfg aliases bp uc (lf,inst))` by
     simp[lf_at_def, Abbr `lf`, Abbr `inst`] >>
   simp[] >>
   Cases_on `is_load_fact_opcode inst.inst_opcode`
@@ -4031,16 +4030,15 @@ Triviality lse_foldl_invariant[local]:
     (lf_at dfg aliases bp uc insts k,
      GENLIST (\j. inst_at dfg aliases bp uc insts j) k)
 Proof
-  Induct >> rpt strip_tac >- simp[lf_at_def] >>
-  `k <= LENGTH insts` by decide_tac >>
-  `k < LENGTH insts` by decide_tac >>
+  gen_tac >> Induct >> rpt strip_tac >- simp[lf_at_def] >>
+  `k <= LENGTH insts /\ k < LENGTH insts` by decide_tac >>
   first_x_assum (qspecl_then [`aliases`, `bp`, `uc`, `insts`] mp_tac) >>
   simp[] >> strip_tac >>
   `TAKE (SUC k) insts = SNOC (EL k insts) (TAKE k insts)`
     by simp[rich_listTheory.TAKE_EL_SNOC, ADD1] >>
   simp[FOLDL_SNOC] >>
-  Cases_on `load_store_step aliases bp uc
-    (lf_at aliases bp uc insts k, EL k insts)` >>
+  Cases_on `load_store_step dfg aliases bp uc
+    (lf_at dfg aliases bp uc insts k, EL k insts)` >>
   simp[lf_at_def, inst_at_def, GENLIST, SNOC_APPEND]
 QED
 
@@ -4053,13 +4051,10 @@ Triviality lse_inst_at_eq[local]:
     inst_at dfg aliases bp uc bb.bb_instructions i
 Proof
   rpt strip_tac >>
-  simp[load_store_elim_block_def, LET_THM] >>
-  pairarg_tac >> simp[] >>
-  `TAKE (LENGTH bb.bb_instructions) bb.bb_instructions = bb.bb_instructions`
-    by simp[TAKE_LENGTH_ID] >>
-  qspecl_then [`LENGTH bb.bb_instructions`, `aliases`, `bp`, `uc`,
-    `bb.bb_instructions`] mp_tac lse_foldl_invariant >>
-  simp[]
+  mp_tac (Q.SPECL [`dfg`, `LENGTH bb.bb_instructions`, `aliases`, `bp`, `uc`,
+                   `bb.bb_instructions`] lse_foldl_invariant) >>
+  simp[TAKE_LENGTH_ID] >> strip_tac >>
+  simp[load_store_elim_block_def]
 QED
 
 Triviality lse_el_inst_or_nop[local]:
@@ -4070,11 +4065,7 @@ Triviality lse_el_inst_or_nop[local]:
     EL i (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
       mk_nop_inst (EL i bb.bb_instructions)
 Proof
-  rpt strip_tac >> simp[lse_inst_at_eq, inst_at_def] >>
-  qspecl_then [`aliases`, `bp`, `uc`,
-    `lf_at aliases bp uc bb.bb_instructions i`,
-    `EL i bb.bb_instructions`] mp_tac lse_step_inst_or_nop >>
-  simp[]
+  rpt strip_tac >> simp[lse_inst_at_eq, inst_at_def, lse_step_inst_or_nop]
 QED
 
 Triviality lse_terminator_identity[local]:
@@ -4111,7 +4102,7 @@ Theorem lse_phi_reverse:
     (EL i bb.bb_instructions).inst_opcode = PHI
 Proof
   rpt strip_tac >>
-  mp_tac (Q.SPECL [`aliases`, `bp`, `uc`, `bb`, `i`] lse_el_inst_or_nop) >>
+  mp_tac (Q.SPECL [`dfg`, `aliases`, `bp`, `uc`, `bb`, `i`] lse_el_inst_or_nop) >>
   simp[] >> strip_tac >> gvs[mk_nop_inst_def]
 QED
 
@@ -4120,16 +4111,11 @@ Triviality lse_phi_prefix_length[local]:
     phi_prefix_length (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     phi_prefix_length bb.bb_instructions
 Proof
-  rpt strip_tac >>
-  irule phi_prefix_length_eq_by_el_phi >>
-  simp[lse_length] >>
-  rpt strip_tac >> eq_tac >> strip_tac
-  >- (mp_tac (Q.SPECL [`aliases`, `bp`, `uc`, `bb`, `i`] lse_phi_reverse) >>
+  rpt gen_tac >> irule phi_prefix_length_eq_by_el_phi >>
+  simp[lse_length] >> rpt strip_tac >> eq_tac >> strip_tac
+  >- (mp_tac (Q.SPECL [`dfg`, `aliases`, `bp`, `uc`, `bb`, `i`] lse_phi_reverse) >>
       simp[]) >>
-  `EL i (load_store_elim_block aliases bp uc bb).bb_instructions =
-   EL i bb.bb_instructions` by
-    (irule lse_phi_identity >> simp[]) >>
-  simp[]
+  simp[lse_phi_identity]
 QED
 
 Triviality lse_eval_phis[local]:
@@ -4156,7 +4142,7 @@ Theorem lse_block_wf:
     bb_well_formed (load_store_elim_block dfg aliases bp uc bb)
 Proof
   rpt strip_tac >>
-  qabbrev_tac `bb' = load_store_elim_block aliases bp uc bb` >>
+  qabbrev_tac `bb' = load_store_elim_block dfg aliases bp uc bb` >>
   `LENGTH bb'.bb_instructions = LENGTH bb.bb_instructions` by
     simp[Abbr `bb'`, lse_length] >>
   `bb.bb_instructions <> []` by gvs[bb_well_formed_def] >>
@@ -4175,20 +4161,16 @@ Proof
       gvs[bb_well_formed_def])
   >- (rpt strip_tac >>
       `i < LENGTH bb.bb_instructions` by gvs[] >>
-      mp_tac (Q.SPECL [`aliases`, `bp`, `uc`, `bb`, `i`] lse_el_inst_or_nop) >>
+      mp_tac (Q.SPECL [`dfg`, `aliases`, `bp`, `uc`, `bb`, `i`] lse_el_inst_or_nop) >>
       simp[] >> strip_tac >>
       gvs[Abbr `bb'`, bb_well_formed_def, mk_nop_inst_def, is_terminator_def])
   >> (rpt strip_tac >>
-      `i < LENGTH bb.bb_instructions /\ j < LENGTH bb.bb_instructions` by gvs[] >>
+      `i < LENGTH bb.bb_instructions /\ j < LENGTH bb.bb_instructions` by decide_tac >>
       `(EL j bb.bb_instructions).inst_opcode = PHI` by
-        (mp_tac (Q.SPECL [`aliases`, `bp`, `uc`, `bb`, `j`] lse_phi_reverse) >>
-         simp[Abbr `bb'`]) >>
-      `!x y. x < y /\ y < LENGTH bb.bb_instructions /\
-             (EL y bb.bb_instructions).inst_opcode = PHI ==>
-             (EL x bb.bb_instructions).inst_opcode = PHI` by
-        gvs[bb_well_formed_def] >>
+        (mp_tac (Q.SPECL [`dfg`, `aliases`, `bp`, `uc`, `bb`, `j`] lse_phi_reverse) >>
+         gvs[Abbr `bb'`]) >>
       `(EL i bb.bb_instructions).inst_opcode = PHI` by
-        (first_x_assum (qspecl_then [`i`, `j`] mp_tac) >> simp[]) >>
+        (fs[bb_well_formed_def] >> metis_tac[]) >>
       `EL i bb'.bb_instructions = EL i bb.bb_instructions` by
         (simp[Abbr `bb'`] >> irule lse_phi_identity >> simp[]) >>
       gvs[])
@@ -4201,7 +4183,7 @@ Theorem lse_block_succs:
 Proof
   rpt strip_tac >>
   `bb.bb_instructions <> []` by gvs[bb_well_formed_def] >>
-  qabbrev_tac `bb' = load_store_elim_block aliases bp uc bb` >>
+  qabbrev_tac `bb' = load_store_elim_block dfg aliases bp uc bb` >>
   `LENGTH bb'.bb_instructions = LENGTH bb.bb_instructions` by
     simp[Abbr `bb'`, lse_length] >>
   `PRE (LENGTH bb.bb_instructions) < LENGTH bb.bb_instructions` by
@@ -4225,7 +4207,7 @@ Triviality lse_map_inst_ids[local]:
 Proof
   rpt strip_tac >> irule LIST_EQ >> simp[lse_length] >>
   rpt strip_tac >> simp[EL_MAP, lse_length] >>
-  mp_tac (Q.SPECL [`aliases`, `bp`, `uc`, `bb`, `x`] lse_el_inst_or_nop) >>
+  mp_tac (Q.SPECL [`dfg`, `aliases`, `bp`, `uc`, `bb`, `x`] lse_el_inst_or_nop) >>
   simp[] >> strip_tac >> gvs[mk_nop_inst_def]
 QED
 
@@ -4238,7 +4220,7 @@ Proof
   rpt strip_tac >>
   gvs[fn_inst_ids_distinct_def, function_map_transform_def] >>
   `MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions)
-     (MAP (load_store_elim_block aliases bp uc) fn.fn_blocks) =
+     (MAP (load_store_elim_block dfg aliases bp uc) fn.fn_blocks) =
    MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions) fn.fn_blocks` by
     (simp[MAP_MAP_o, combinTheory.o_DEF] >>
      irule MAP_CONG >> simp[lse_map_inst_ids]) >>
@@ -4393,7 +4375,7 @@ Triviality lse_step_passthrough[local]:
     step_inst fuel ctx (inst_at dfg aliases bp uc insts i) s = r
 Proof
   rpt strip_tac >>
-  Cases_on `inst_at aliases bp uc insts i = EL i insts`
+  Cases_on `inst_at dfg aliases bp uc insts i = EL i insts`
   >- simp[]
   >> `is_store_opcode (EL i insts).inst_opcode` by (
        gvs[inst_at_def] >>
@@ -4409,15 +4391,13 @@ Triviality lf_at_phi_prefix_empty[local]:
     i <= phi_prefix_length insts ==>
     lf_at dfg aliases bp uc insts i = FEMPTY
 Proof
-  Induct >> simp[lf_at_def] >> rpt strip_tac >>
+  gen_tac >> Induct >- simp[lf_at_def] >> rpt strip_tac >>
   `i < phi_prefix_length insts` by decide_tac >>
   `i < LENGTH insts` by
-    (`phi_prefix_length insts <= LENGTH insts` by
-       simp[venomExecProofsTheory.phi_prefix_length_le] >> decide_tac) >>
-  `(EL i insts).inst_opcode = PHI` by metis_tac[venomExecProofsTheory.phi_prefix_length_el_phi] >>
-  simp[] >>
-  `lf_at aliases bp uc insts i = FEMPTY` by simp[] >>
-  simp[load_store_step_def, LET_THM, is_load_fact_opcode_def,
+    (mp_tac (Q.SPEC `insts` phi_prefix_length_le) >> decide_tac) >>
+  `(EL i insts).inst_opcode = PHI` by metis_tac[phi_prefix_length_el_phi] >>
+  `lf_at dfg aliases bp uc insts i = FEMPTY` by simp[] >>
+  simp[lf_at_def, load_store_step_def, LET_THM, is_load_fact_opcode_def,
        is_store_opcode_def, is_copy_opcode_def, write_effects_def,
        empty_effects_def]
 QED
@@ -4482,10 +4462,10 @@ Proof
       >- suspend "terminator_ok"
       >> (
         (* Non-terminator: use lse_inv_preserved *)
-        `!v. v IN FDOM (lf_at aliases bp uc bb.bb_instructions s_i.vs_inst_idx) ==>
+        `!v. v IN FDOM (lf_at dfg aliases bp uc bb.bb_instructions s_i.vs_inst_idx) ==>
              ~MEM v (EL s_i.vs_inst_idx bb.bb_instructions).inst_outputs` by
           (first_x_assum $ qspec_then `s_i.vs_inst_idx` mp_tac >> simp[]) >>
-        qspecl_then [`aliases`, `bp`, `uc`, `bb.bb_instructions`,
+        qspecl_then [`dfg`, `aliases`, `bp`, `uc`, `bb.bb_instructions`,
                      `s_i.vs_inst_idx`, `s_i`, `s_i'`]
           mp_tac lse_inv_preserved >>
         simp[] >> metis_tac[]
@@ -4527,7 +4507,7 @@ Proof
       `st.vs_inst_idx < LENGTH bb.bb_instructions` by
         simp[Abbr `st`, phi_prefix_length_lt_wf] >>
       `0 < LENGTH bb.bb_instructions` by decide_tac >>
-      `lf_at aliases bp uc bb.bb_instructions st.vs_inst_idx = FEMPTY` by
+      `lf_at dfg aliases bp uc bb.bb_instructions st.vs_inst_idx = FEMPTY` by
         simp[Abbr `st`, lf_at_phi_prefix_empty] >>
       `~st.vs_call_ctx.cc_static` by
         (drule venomExecProofsTheory.eval_phis_only_updates_vs_vars >>
@@ -4535,9 +4515,9 @@ Proof
          simp[Abbr `st`]) >>
       drule_all lse_pointwise_hyps >> strip_tac >>
       qspecl_then [`LENGTH bb.bb_instructions - st.vs_inst_idx`, `fuel`, `ctx`,
-        `bb`, `load_store_elim_block aliases bp uc bb`, `st`,
+        `bb`, `load_store_elim_block dfg aliases bp uc bb`, `st`,
         `\x. ~x.vs_call_ctx.cc_static /\
-             lf_sound (lf_at aliases bp uc bb.bb_instructions x.vs_inst_idx) x`]
+             lf_sound (lf_at dfg aliases bp uc bb.bb_instructions x.vs_inst_idx) x`]
         mp_tac exec_block_pointwise_inv >>
       simp[lse_length] >>
       (impl_tac >- (rpt conj_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
@@ -4557,22 +4537,22 @@ Resume stage2_correct[s2_block_sim]:
           memAliasProofsTheory.ma_analyze_wf]) >>
   `!bb inst sp. MEM bb fn1.fn_blocks /\ MEM inst bb.bb_instructions /\
        (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-       (bp_get_write_location bp inst sp).ml_alloca = NONE` by
-    (qspecl_then [`bp`, `dfg_build_function fn`,
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+       (bp_get_write_location dfg bp inst sp).ml_alloca = NONE` by
+    (qspecl_then [`bp`, `dfg`,
        `copy_fact_analyze <|ce_aliases := aliases; ce_bp := bp;
-         ce_dfg := dfg_build_function fn|> fn`, `fn`]
+         ce_dfg := dfg|> fn`, `fn`]
        mp_tac ce_function_tracked_alloca >>
      (impl_tac >- (rpt gen_tac >> strip_tac >>
        first_x_assum irule >> simp[] >> metis_tac[])) >>
      simp[Abbr `fn1`]) >>
   `!i. i < LENGTH bb.bb_instructions /\
        ~is_terminator (EL i bb.bb_instructions).inst_opcode ==>
-       !v. v IN FDOM (lf_at aliases bp uc bb.bb_instructions i) ==>
+       !v. v IN FDOM (lf_at dfg aliases bp uc bb.bb_instructions i) ==>
            ~MEM v (EL i bb.bb_instructions).inst_outputs` by
-    (qspecl_then [`aliases`, `bp`, `uc`, `fn`, `fn1`, `bb`]
-       mp_tac lf_at_non_clobber >> simp[Abbr `fn1`]) >>
-  qspecl_then [`aliases`, `bp`, `uc`, `bb`, `fuel`, `ctx`, `s1`]
+    (qspecl_then [`dfg`, `aliases`, `bp`, `uc`, `fn`, `fn1`, `bb`]
+       mp_tac lf_at_non_clobber >> simp[Abbr `fn1`, Abbr `dfg`]) >>
+  qspecl_then [`dfg`, `aliases`, `bp`, `uc`, `bb`, `fuel`, `ctx`, `s1`]
     mp_tac lse_run_block_eq >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   strip_tac >- (disj1_tac >> simp[]) >>
@@ -4668,7 +4648,7 @@ Proof
   qmatch_goalsub_abbrev_tac
     `run_blocks _ _ (clear_nops_function (function_map_transform _ fn1))` >>
   qabbrev_tac `fn2 = function_map_transform
-    (load_store_elim_block
+    (load_store_elim_block (dfg_build_function fn)
        (memory_alias_analyze (bp_analyze (cfg_analyze fn) fn) fn)
        (bp_analyze (cfg_analyze fn) fn)
        (\v. count_var_uses v fn1)) fn1` >>
