@@ -369,6 +369,7 @@ Theorem expr_sim_full_of_vv_with_unwrap_owner:
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
         (~is_word_type (post_value_type cenv e) ==>
          !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
                 eval_operand op t = SOME w ==>

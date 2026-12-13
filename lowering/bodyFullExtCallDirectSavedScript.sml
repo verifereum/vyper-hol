@@ -303,6 +303,10 @@ Proof
      mp_tac (Q.INST [`saved` |-> `ready`] extcall_saved_code_value) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then (qx_choose_then `code_p` strip_assume_tac) >>
+     `saved = LocatedValue ty code_p` by
+       (qpat_assum `ready = saved \/ _` strip_assume_tac
+        >- (qpat_assum `ready = saved` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+        fs[vv_location_def]) >>
      `vv_holds ce cx ty raw (LocatedValue ty code_p) ee u /\
       eval_operand code_p.ptr_operand u = SOME w` by
        metis_tac[vv_operand_def] >>
@@ -325,9 +329,9 @@ Proof
             qpat_assum `wb_frame ce ee ee front s u`
               (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [wb_frame_def])) >>
          `w0 = w1` by
-           (qpat_assum `code_p.ptr_operand = vv_operand saved` (fn operand =>
-              qpat_assum `eval_operand code_p.ptr_operand u = SOME w1`
-                (mp_tac o REWRITE_RULE [operand])) >> simp[]) >>
+           (qpat_assum `saved = LocatedValue ty code_p` (fn saved_eq =>
+              qpat_assum `eval_operand (vv_operand saved) u = SOME w0`
+                (mp_tac o REWRITE_RULE [saved_eq, vv_operand_def])) >> simp[]) >>
          pop_assum SUBST_ALL_TAC >>
          `rt = tv` by fs[] >>
          pop_assum SUBST_ALL_TAC >>

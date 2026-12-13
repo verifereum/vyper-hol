@@ -326,7 +326,11 @@ Resume tuple_subscript_selected_post_mods[code]:
        subscript_select_ptr_refs] >>
   fs[Abbr `vv`, mk_ptr_def, vv_location_def, vv_operand_def, vv_store_bound_nonmem] >>
   qpat_x_assum `cenv.ce_is_ctor ==> ?v. read_result cx raw' ee = _ /\ _` mp_tac >>
-  simp[] >> rpt strip_tac >> tuple_memory_bytes_tac >>
+  simp[] >> rpt strip_tac
+  >~ [`mem_bytes_at off sz s.vs_memory = mem_bytes_at off sz s0.vs_memory`]
+  >- (qpat_assum `!aid off sz. FLOOKUP s0.vs_allocas aid = _ /\ _ ==>
+        mem_bytes_at off sz t.vs_memory = _`
+        (qspecl_then [`aid`, `off`, `sz`] mp_tac) >> simp[]) >>
   first_assum (drule_all_then ACCEPT_TAC)
 QED
 

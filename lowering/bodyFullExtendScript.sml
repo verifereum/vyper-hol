@@ -73,8 +73,11 @@ val extend_tail_old_vars_tac =
   `!x. not_fresh_at after_unwrap x ==> lookup_var x finished = lookup_var x unwrapped /\
       FLOOKUP Gf x = FLOOKUP Gu x /\ op_taint tf (Var x) = op_taint tu (Var x)` by
     (qx_gen_tac `name` >> strip_tac >>
-     `not_fresh_at after_stage name` by metis_tac[compiler_ci_mono_not_fresh] >>
-     `not_fresh_at after_assert name` by metis_tac[] >>
+     `not_fresh_at after_stage name` by
+       (irule compiler_ci_mono_not_fresh >> qexists_tac `after_unwrap` >> simp[]) >>
+     `not_fresh_at after_assert name` by
+       (qpat_assum `!x. not_fresh_at after_stage x ==> not_fresh_at after_assert x` irule >>
+        first_assum ACCEPT_TAC) >>
      qpat_assum `!x. not_fresh_at after_assert x ==> lookup_var x finished = _ /\ _`
        (qspec_then `name` (drule_then (map_every assume_tac o CONJUNCTS))) >>
      qpat_assum `!x. not_fresh_at after_stage x ==> lookup_var x ready = _ /\ _`

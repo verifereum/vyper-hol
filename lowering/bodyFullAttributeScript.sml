@@ -380,7 +380,7 @@ Resume attribute_vv_sim_full[code_field]:
      impl_tac
      >- (simp[abi_decode_pre_mods_gas_obs] >>
          qpat_x_assum `cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
-         simp[] >> metis_tac[]) >>
+         simp[contextTheory.vv_location_def, contextTheory.mk_ptr_def] >> metis_tac[]) >>
      simp[vyperASTTheory.expr_type_def]) >>
   rename1 `read_result cx tv' mid = (INL field_val,mid)` >>
   `field_val = fv` by fs[] >>

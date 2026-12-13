@@ -13421,6 +13421,9 @@ Proof
   `read_result cx tv ee = (INL v,ee)` by
     (once_asm_rewrite_tac [] >> simp[target_saved_read_oracles]) >>
   `!bare. vv_operand bare = vv_operand vv /\ vv_refs bare = [] /\
+    vv_location bare = vv_location vv /\
+    (vv_holds (cenv with ce_is_ctor := F) cx (post_value_type cenv e) tv bare es1 s <=>
+     vv_holds (cenv with ce_is_ctor := F) cx (post_value_type cenv e) tv vv es1 s) /\
     vv_storage_live H cx bare es1 s /\
     vv_post H ctx func cenv cx e es sa sm s0 es1 tv bare s ==>
     vv_post H ctx func cenv cx e ee sa sm u ee tv bare u /\
@@ -13430,6 +13433,12 @@ Proof
       (!l. vv_operand bare <> Label l) /\
       (!x. MEM (Var x) (vv_refs bare) ==> not_fresh_at sm x) /\
       (!l. ~MEM (Label l) (vv_refs bare))` by simp[] >>
+     `cenv.ce_is_ctor /\ vv_location bare = SOME LocCode /\
+       ~vv_holds (cenv with ce_is_ctor := F) cx (post_value_type cenv e) tv bare es1 s ==>
+       !w rt k. eval_operand (vv_operand bare) s = SOME w /\
+         evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+         read_result cx tv es1 = (INL k,es1) ==>
+         val_in_memory rt k (w2n w) u.vs_memory` by simp[] >>
      drule_all (REWRITE_RULE [arithmeticTheory.LESS_EQ_REFL]
        (Q.INST [`sb` |-> `sm`, `vv` |-> `bare`] target_saved_post_transport_frame)) >>
      simp[]) >>
@@ -13446,7 +13455,8 @@ Proof
       wb_frame cenv es ee sa s0 u` by
        (qpat_assum `!bare. _ ==> _`
           (qspec_then `LocatedValue ann (p0 with ptr_refs := [])` mp_tac) >>
-        simp[NoAsms, vv_operand_def, vv_refs_def, Excl "vv_storage_live_def"] >>
+        simp[NoAsms, vv_operand_def, vv_refs_def, vv_location_def, vv_holds_def,
+             Excl "vv_storage_live_def"] >>
         disch_then irule >> conj_tac >> first_assum ACCEPT_TAC) >>
      simp[Once vv_post_erase_refs] >>
      strip_tac >>
