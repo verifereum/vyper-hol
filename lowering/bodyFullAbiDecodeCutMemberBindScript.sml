@@ -255,9 +255,18 @@ Resume abi_decode_member_marked_bind[head_success]:
   disj2_tac >> first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_member_marked_bind[tail_success]:
   disj1_tac >> qexists_tac `z` >>
+  `!i. i < lo ==> mem_bytes_at i 1 z.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tn'.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 z.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 h.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     simp[]) >>
   qpat_x_assum `EVERY _ ((d+vo,saved)::protected)`
     (strip_assume_tac o REWRITE_RULE [EVERY_DEF, pairTheory.UNCURRY_DEF]) >>
   (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, all_tac])
@@ -290,10 +299,6 @@ Resume abi_decode_member_marked_bind[tail_success]:
   qpat_assum `!k. k < LENGTH t' ==> _` (qspec_then `n` mp_tac) >>
   qpat_assum `type_memory_size tv = _` (fn eq =>
     rewrite_tac[eq, arithmeticTheory.ADD_ASSOC])
-QED
-*)
-Resume abi_decode_member_marked_bind[tail_success]:
-  cheat
 QED
 
 Resume abi_decode_member_marked_bind[saved_member_robust]:

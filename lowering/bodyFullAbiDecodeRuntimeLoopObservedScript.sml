@@ -106,7 +106,8 @@ Proof
     hi ei asz msz loop_body = ((Var iv,child_src,child_dst),child)` >>
   qabbrev_tac `Inv = \k s G tn. (^loop_inv) start hdr sin Gin tnin k s G tn /\
     (^input_origin) s /\ (^taint_decreases) tnin tn /\ j <= k /\
-    (^completed_robust_typed) j k s tn /\
+    (^completed_robust_typed) j k s tn /\ (!i. i < lo ==> mem_bytes_at i 1 s.vs_memory = mem_bytes_at i 1 sin.vs_memory /\
+      (i IN tn.t_mem ==> i IN tnin.t_mem)) /\
     (keep_word ==> mem_word_at d s.vs_memory = mem_word_at d sin.vs_memory)` >>
   `Inv j (jump_to hdr sin) Gin tnin` by
     (simp_tac bool_ss [Abbr `Inv`] >> conj_tac >- asm "initial_inv" (ACCEPT_TAC o SIMP_RULE bool_ss []) >>
@@ -141,6 +142,8 @@ Proof
       u.vs_current_bb = (if k = n then final_st.cs_current_bb else loop_body.cs_current_bb) /\
       (^frame) start s G tn u Gu tnu /\ (^input_origin) u /\
       (^taint_decreases) tnin tnu /\ (^completed_robust_typed) j k u tnu /\
+      (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 sin.vs_memory /\
+      (i IN tnu.t_mem ==> i IN tnin.t_mem)) /\
       (keep_word ==> mem_word_at d u.vs_memory = mem_word_at d sin.vs_memory)` by
     suspend "header" >>
   pop_assum (mk_asm "header") >>
@@ -192,6 +195,13 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[header]:
       SPEC_ALL |> Q.INST [`anchor` |-> `start`]) >>
      rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])) >>
   pop_assum (assume_tac o BETA_RULE) >>
+  `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 sin.vs_memory /\
+      (i IN tnu.t_mem ==> i IN tnin.t_mem)` by
+    (qpat_assum `!i. i < lo ==> mem_bytes_at i 1 s.vs_memory = mem_bytes_at i 1 sin.vs_memory /\
+      (i IN tn.t_mem ==> i IN tnin.t_mem)` mp_tac >>
+     qpat_assum `u.vs_memory = s.vs_memory` (fn mem =>
+     qpat_assum `tnu.t_mem = tn.t_mem` (fn taint =>
+       simp_tac bool_ss [mem,taint]))) >>
   qexistsl_tac [`u`,`Gu`,`tnu`] >> BETA_TAC >>
   qpat_assum `final_st.cs_current_bb = SND (SND labels)` SUBST1_TAC >>
   qpat_assum `loop_body.cs_current_bb = FST (SND labels)` SUBST1_TAC >>
@@ -261,6 +271,8 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[iterate]:
     (^frame) start sin Gin tnin t Gf tnf /\ ~t.vs_halted /\
     t.vs_current_bb = final_st.cs_current_bb /\ t.vs_inst_idx = 0 /\
     (^input_origin) t /\ (^taint_decreases) tnin tnf /\ (^completed_robust_typed) j n t tnf /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 sin.vs_memory /\
+      (i IN tnf.t_mem ==> i IN tnin.t_mem)) /\
     (keep_word ==> mem_word_at d t.vs_memory = mem_word_at d sin.vs_memory)` >>
   mp_tac (abi_decode_loop_iterate_observed |>
     INST_TYPE [Type.alpha |-> ``:(bool # 'a word # type_value) list # num list``] |>
@@ -386,6 +398,13 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[body_post]:
      irule gas_path_then >> qexists_tac `u` >>
      conj_tac >> first_assum (qspec_then `obs` MATCH_MP_TAC) >> first_assum ACCEPT_TAC) >>
   `j <= SUC k` by simp[] >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 sin.vs_memory /\
+      (i IN tnf.t_mem ==> i IN tnin.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >> simp[]) >>
   rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
   >- (qx_gen_tac `x` >> disch_tac >>
       asm "cumulative" (qspec_then `x` mp_tac) >>
@@ -407,7 +426,6 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[body_post]:
   rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_dyn_loop_word_frame_split_entry[composition]:
   asm_x "body" kall_tac >> asm_x "child'" kall_tac >> asm_x "header" kall_tac >>
   disch_then (qspecl_then [`j`,`jump_to hdr sin`,`Gin`,`tnin`] mp_tac) >>
@@ -442,6 +460,14 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[composition]:
   disj1_tac >> qexists_tac `t` >>
   qpat_assum `final_st.cs_current_insts = []` SUBST1_TAC >>
   rewrite_tac[listTheory.LENGTH] >>
+  `!x. not_fresh_at start x ==> lookup_var x t = lookup_var x sin` by
+    (qx_gen_tac `x` >> disch_tac >>
+     qpat_assum `!x. not_fresh_at start x ==> lookup_var x t = _ /\ _`
+       (qspec_then `x` (ACCEPT_TAC o CONJUNCT1 o UNDISCH))) >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 sin.vs_memory` by
+    (qx_gen_tac `i` >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+       (qspec_then `i` (ACCEPT_TAC o CONJUNCT1 o UNDISCH))) >>
   rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
   >- (qpat_assum `EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\ FLOOKUP t.vs_allocas aid = SOME (b,k) /\ _) live`
         (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM,pairTheory.FORALL_PROD]) >>
@@ -456,16 +482,7 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[composition]:
       qpat_assum `start.cs_next_var <= final_st.cs_next_var` mp_tac >>
       POP_ASSUM_LIST (K ALL_TAC) >> decide_tac)
   >- (irule bodyFullAbiDecodeAgeTheory.abi_decode_live_age_mono >>
-      qexists_tac `start` >> asm_rewrite_tac[]) >>
-  qx_gen_tac `x` >> disch_tac >>
-  qpat_assum `!y. not_fresh_at start y ==> lookup_var y t = lookup_var y sin /\ _`
-    (qspec_then `x` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (ACCEPT_TAC o CONJUNCT1)
-QED
-*)
-Resume abi_decode_dyn_loop_word_frame_split_entry[composition]:
-  cheat
+      qexists_tac `start` >> asm_rewrite_tac[])
 QED
 
 Finalise abi_decode_dyn_loop_word_frame_split_entry

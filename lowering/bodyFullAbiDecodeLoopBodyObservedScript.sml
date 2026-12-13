@@ -394,6 +394,29 @@ Proof
     (qpat_assum `back = jump_to hdr _` (fn th => rewrite_tac[th]) >>
      simp[jump_to_def, venomStateTheory.mstore_def, update_var_def]) >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  `!i. i < lo ==> mem_bytes_at i 1 back.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnb.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+       (qspec_then `i` (strip_assume_tac o UNDISCH)) >>
+     conj_tac >-
+       (MATCH_MP_TAC EQ_TRANS >> qexists_tac `mem_bytes_at i 1 t.vs_memory` >>
+        reverse conj_tac >-
+          (qpat_assum `u.vs_memory = s.vs_memory` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+           first_assum ACCEPT_TAC) >>
+        qpat_assum `back = jump_to hdr _` SUBST1_TAC >>
+        simp[NoAsms,jump_to_def] >>
+        MATCH_MP_TAC EQ_TRANS >>
+        qexists_tac `mem_bytes_at i 1 (update_var nv (n2w (SUC j)) t).vs_memory` >>
+        reverse conj_tac >- simp[NoAsms,update_var_def] >>
+        MATCH_MP_TAC valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >>
+        disj1_tac >>
+        qpat_assum `i < lo` mp_tac >> qpat_assum `lo <= cell` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+     qpat_assum `tnb.t_mem SUBSET tn'.t_mem` (mp_tac o REWRITE_RULE [SUBSET_DEF]) >>
+     qpat_assum `i IN tn'.t_mem ==> i IN tnu.t_mem` mp_tac >>
+     qpat_assum `tnu.t_mem = tn.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
+     disch_tac >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
   qpat_x_assum `back = jump_to hdr _` kall_tac >>
   conj_asm2_tac >- suspend "success_resource" >>
   conj_tac >- suspend "success_frame" >>
@@ -404,7 +427,8 @@ Proof
     (qpat_assum `EVERY (\(a,bytes). mem_bytes_at a (LENGTH bytes) back.vs_memory = bytes) snapshots` mp_tac >>
      qpat_assum `Abbrev (snapshots = _)` (fn th => rewrite_tac[REWRITE_RULE[markerTheory.Abbrev_def] th]) >>
      POP_ASSUM_LIST (K all_tac) >> simp[EVERY_DEF,LENGTH_mem_bytes_at]) >>
-  BETA_TAC >> conj_tac >- suspend "success_robust" >>
+  BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- suspend "success_robust" >>
   suspend "success_length"
 QED
 
@@ -493,7 +517,6 @@ Resume abi_decode_loop_body_length_observed_conditional[success_taint]:
   POP_ASSUM_LIST (K all_tac) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_loop_body_length_observed_conditional[success_robust]:
   BETA_TAC >> qx_gen_tac `i` >> strip_tac >>
   qx_gen_tac `v` >> strip_tac >> qx_gen_tac `mem` >> strip_tac >>
@@ -577,12 +600,7 @@ Resume abi_decode_loop_body_length_observed_conditional[success_robust]:
      disch_then ACCEPT_TAC)) >>
   disch_then (qspec_then `mem` match_mp_tac) >> first_assum ACCEPT_TAC
 QED
-*)
-Resume abi_decode_loop_body_length_observed_conditional[success_robust]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_loop_body_length_observed_conditional[success_length]:
   (* Both snapshots include the header, even for an empty completed suffix. *)
   `mem_word_at d back.vs_memory = mem_word_at d t.vs_memory` by
@@ -590,10 +608,6 @@ Resume abi_decode_loop_body_length_observed_conditional[success_length]:
   `mem_word_at d t.vs_memory = mem_word_at d s.vs_memory` by
     (irule loop_snapshot_word >> qexists_tac `j*msz` >> first_assum ACCEPT_TAC) >>
   asm_rewrite_tac[]
-QED
-*)
-Resume abi_decode_loop_body_length_observed_conditional[success_length]:
-  cheat
 QED
 
 Finalise abi_decode_loop_body_length_observed_conditional

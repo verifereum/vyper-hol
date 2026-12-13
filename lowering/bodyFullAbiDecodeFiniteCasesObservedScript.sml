@@ -126,7 +126,11 @@ fun owned_fmp_at state =
   qpat_assum `!H. V H ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
     (drule_then (ACCEPT_TAC o CONJUNCT1));
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem abi_decode_bytes_case_observed_conditional:
+  !dst src opc base_op hi n env sf ty tv live protected start finish s G tn d.
+    (^guarded_observed_pre) start finish dst src opc base_op hi (DecBytestring n)
+      env sf ty tv d s G tn ==>
+    (^guarded_observed_post) start finish s G tn tv d
 Proof
   rpt gen_tac >>
   qabbrev_tac `OS = (^owned_decoder_state)` >>
@@ -1089,17 +1093,38 @@ Proof
        i IN tn.t_mem` by
     (qpat_assum `Tf.t_mem SUBSET tn.t_mem` (mp_tac o REWRITE_RULE [SUBSET_DEF]) >>
      rpt (pop_assum kall_tac) >> metis_tac[]) >>
+  `z4.vs_memory = s.vs_memory` by
+    (map_every (fn p => qpat_assum p (fn th => PURE_REWRITE_TAC [th]))
+       [`z4.vs_memory = z3.vs_memory`,`z3.vs_memory = y.vs_memory`,
+        `y.vs_memory = w.vs_memory`,`w.vs_memory = v.vs_memory`,
+        `v.vs_memory = u.vs_memory`,`u.vs_memory = s.vs_memory`] >> REFL_TAC) >>
+  `lo <= output_base` by
+    (qpat_assum `Abbrev (OS = _)` (fn ab =>
+       qpat_assum `OS start s G tn`
+         (mp_tac o BETA_RULE o PURE_REWRITE_RULE [REWRITE_RULE[markerTheory.Abbrev_def] ab])) >>
+     disch_then (map_every assume_tac o CONJUNCTS) >> first_assum ACCEPT_TAC) >>
+  `!i. i < lo ==> mem_bytes_at i 1 zf.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN Tf.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >> conj_tac
+     >- (`i+1 <= d /\ i+1 <= w2n (n2w pad:256 word)` by
+           (map_every (fn p => qpat_assum p mp_tac)
+              [`i < lo`,`lo <= output_base`,`output_base <= d`,
+               `output_base <= w2n (n2w pad:256 word)`] >>
+            POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+         `mem_bytes_at i 1 zf.vs_memory = mem_bytes_at i 1 z6.vs_memory` by
+           (qpat_assum `zf = _` SUBST1_TAC >> simp[NoAsms] >>
+            MATCH_MP_TAC valueEncodingPropsTheory.mcopy_mem_bytes_at_disjoint >> simp[]) >>
+         qpat_assum `mem_bytes_at i 1 zf.vs_memory = _`
+           (fn th => PURE_REWRITE_TAC [th]) >>
+         qpat_assum `z6.vs_memory = z5.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
+         qpat_assum `z4.vs_memory = s.vs_memory` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+         qpat_assum `z5 = _` SUBST1_TAC >> simp[NoAsms] >>
+         MATCH_MP_TAC valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >> simp[]) >>
+     qpat_assum `Tf.t_mem SUBSET tn.t_mem`
+       (ACCEPT_TAC o Q.SPEC `i` o REWRITE_RULE [SUBSET_DEF])) >>
+  qpat_x_assum `zf = _` kall_tac >>
   qexistsl_tac [`OK zf`,`Gf`,`Tf`] >>
   conj_tac >- (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   disj1_tac >> qexists_tac `zf` >> asm_rewrite_tac[]
-QED
-*)
-Theorem abi_decode_bytes_case_observed_conditional:
-  !dst src opc base_op hi n env sf ty tv live protected start finish s G tn d.
-    (^guarded_observed_pre) start finish dst src opc base_op hi (DecBytestring n)
-      env sf ty tv d s G tn ==>
-    (^guarded_observed_post) start finish s G tn tv d
-Proof
-  cheat
 QED

@@ -118,7 +118,6 @@ Resume abi_decode_complex_prefix_observed_slice[reject]:
   qexistsl_tac [`e`, `sm`, `sb`] >> asm_rewrite_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_complex_prefix_observed_slice[success]:
   drule_all abi_decode_complex_header_shape >> strip_tac >>
   `?B. bop_scalar_seq {x | not_fresh_at start x}
@@ -128,7 +127,7 @@ Resume abi_decode_complex_prefix_observed_slice[success]:
      conj_tac >- simp[] >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   pop_assum strip_assume_tac >>
-  `t.vs_allocas = s.vs_allocas` by
+  `t.vs_allocas = s.vs_allocas /\ t.vs_memory = s.vs_memory` by
     (drule_all bop_scalar_seq_runtime_frame >> strip_tac >>
      simp[] >> qpat_x_assum `raw = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
   `!obs. fn_has_code start sb obs ==> gas_path ctx obs s 0 (OK t)` by
@@ -146,10 +145,6 @@ Resume abi_decode_complex_prefix_observed_slice[success]:
   disj2_tac >>
   qexistsl_tac [`env'`, `sf'`, `tys`, `tvs`, `e`, `sm`, `sb`, `t`, `Gf`, `tnf`] >>
   asm_rewrite_tac[]
-QED
-*)
-Resume abi_decode_complex_prefix_observed_slice[success]:
-  cheat
 QED
 
 Finalise abi_decode_complex_prefix_observed_slice

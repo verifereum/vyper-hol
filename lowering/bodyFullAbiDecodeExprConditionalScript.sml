@@ -69,7 +69,8 @@ Proof
   simp[lower_value_def, comp_bind_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem abi_decode_setup_producer_checked[local]:
+  ^decode_setup_producer
 Proof
   rpt gen_tac >> BETA_TAC >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -77,12 +78,6 @@ Proof
   simp[CONJ_ASSOC] >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
-QED
-*)
-Theorem abi_decode_setup_producer_checked[local]:
-  ^decode_setup_producer
-Proof
-  cheat
 QED
 
 Theorem abi_decode_endpoint_producer_checked[local]:
@@ -244,7 +239,6 @@ Proof
   metis_tac[halt_exit_INR_type]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_singleton_vv_full[continuation]:
   map_every qx_gen_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`s`] >>
   BETA_TAC >> strip_tac >>
@@ -354,7 +348,11 @@ Resume abi_decode_singleton_vv_full[continuation]:
      (impl_tac >-
        (conj_tac >-
          (conj_tac >- asm "setup_pre" ACCEPT_TAC >>
-           conj_tac >- asm "setup_success" ACCEPT_TAC >> simp[]) >>
+           conj_tac >-
+             (asm "setup_success" (qx_choose_then `output` (qx_choose_then `input`
+                (map_every assume_tac o CONJUNCTS))) >>
+              qexistsl_tac [`output`,`input`] >> asm_rewrite_tac[]) >>
+           simp[]) >>
         asm "ready_origin" ACCEPT_TAC)) >>
      let val rules = [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
      in
@@ -365,11 +363,19 @@ Resume abi_decode_singleton_vv_full[continuation]:
   disch_tac >> irule gas_outcome_full_mods_post_mono >>
   goal_assum (drule_at Any) >>
   simp[expr_type_def] >>
-  rpt strip_tac >> gvs[]
-QED
-*)
-Resume abi_decode_singleton_vv_full[continuation]:
-  cheat
+  rpt strip_tac >> gvs[] >>
+  `expr_accesses ce.ce_modules (TypeBuiltin ty (AbiDecode unwrap) ty [e]) =
+   expr_accesses ce.ce_modules e` by
+    simp[NoAsms,vyperSubscriptOverlapTheory.expr_accesses_def,
+      vyperSubscriptOverlapTheory.accesses_expr_def,
+      vyperSubscriptOverlapTheory.reached_functions_def,
+      vyperTypeCallGraphTheory.int_calls_expr_def] >>
+  pop_assum SUBST1_TAC >>
+  qpat_assum `ctor_immutable_kept lo (expr_accesses ce.ce_modules e) ce cx s0 tn0 s tn1`
+    (fn operand_kept =>
+       qpat_assum `ctor_immutable_kept lo [] ce cx s tn1 t tn'` (fn decoder_kept =>
+         ACCEPT_TAC (SIMP_RULE bool_ss [listTheory.APPEND_NIL]
+           (MATCH_MP ctor_immutable_kept_append (CONJ operand_kept decoder_kept)))))
 QED
 
 Finalise abi_decode_singleton_vv_full[local]

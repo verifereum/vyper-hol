@@ -158,11 +158,18 @@ Proof
         (qpat_assum `tnf.t_mem = tn.t_mem` (fn th =>
            qpat_assum `!i. _ /\ _ /\ i IN tn'.t_mem ==> i IN tnf.t_mem`
              (ACCEPT_TAC o REWRITE_RULE [th]))) >>
+      `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+           (i IN tn'.t_mem ==> i IN tn.t_mem)` by
+        (gen_tac >> disch_tac >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+           (qspec_then `i` (mp_tac o UNDISCH)) >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+           (qspec_then `i` (mp_tac o UNDISCH)) >>
+         simp[]) >>
       asm_rewrite_tac[] >> suspend "aggregate_robust") >>
   disj2_tac >> qexists `u` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume complex_marked_bind_on_slices[aggregate_robust]:
   rpt strip_tac >>
   asm_x "layout" (qspecl_then [`d`, `u.vs_memory`, `mem`] mp_tac) >>
@@ -173,10 +180,6 @@ Resume complex_marked_bind_on_slices[aggregate_robust]:
     qpat_assum `!k. k < LENGTH tvs1 ==> _`
       (qspec_then `k` (irule o REWRITE_RULE [arithmeticTheory.ADD_CLAUSES])) >> simp[])) >>
   disch_then irule >> simp[]
-QED
-*)
-Resume complex_marked_bind_on_slices[aggregate_robust]:
-  cheat
 QED
 
 Finalise complex_marked_bind_on_slices[local]
