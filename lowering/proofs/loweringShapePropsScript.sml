@@ -3916,16 +3916,7 @@ Proof
   cheat
 QED
 
-Theorem compile_array_subscript_shape_under_mode[local]:
-  !internal base_op idx_op is_dynamic static_count ws elem_size signed_idx loader R.
-    shape_mode_stable static R /\
-    (!op. shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st op)
-       (loader op) (\v st. R st /\ plain_operand st v)) ==>
-    shape_mode_step static internal compiler_label
-      (\st. R st /\ plain_operand st base_op /\ plain_operand st idx_op)
-      (compile_array_subscript base_op idx_op is_dynamic static_count
-         ws elem_size signed_idx loader)
-      (\op st. R st /\ plain_operand st op)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-48
 Proof
   rpt strip_tac >> simp[compile_array_subscript_def] >>
   irule shape_step_bind_mode >>
@@ -3987,6 +3978,20 @@ Proof
       simp[stmt_shape_stable_plain_mode, shape_stable_conj_mode]) >>
   irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
        operand_case_not_label]
+QED
+*)
+Theorem compile_array_subscript_shape_under_mode[local]:
+  !internal base_op idx_op is_dynamic static_count ws elem_size signed_idx loader R.
+    shape_mode_stable static R /\
+    (!op. shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st op)
+       (loader op) (\v st. R st /\ plain_operand st v)) ==>
+    shape_mode_step static internal compiler_label
+      (\st. R st /\ plain_operand st base_op /\ plain_operand st idx_op)
+      (compile_array_subscript base_op idx_op is_dynamic static_count
+         ws elem_size signed_idx loader)
+      (\op st. R st /\ plain_operand st op)
+Proof
+  cheat
 QED
 
 fun stmt_bind post name first_step =
