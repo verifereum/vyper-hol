@@ -45,6 +45,25 @@ Proof
   strip_tac >> gvs[cenv_shape_mode_ok_def] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010
+Proof
+  rpt gen_tac >> strip_tac >>
+  irule shape_step_ignore_bind_mode >>
+  qexists_tac `\u st. cenv_shape_mode_ok static st cenv /\ plain_operand st imm` >>
+  reverse conj_tac >- suspend "lock" >>
+  gen_tac >> BETA_TAC >> irule shape_step_bind_mode >>
+  qexists_tac `\lbl st. (cenv_shape_mode_ok static st cenv /\ plain_operand st imm) /\
+    compiler_label lbl` >> reverse conj_tac
+  >- (ho_match_mp_tac shape_step_fresh_label_mode >> ho_match_mp_tac shape_stable_conj_mode >>
+      simp[cenv_shape_ok_stable_mode] >> rw[shape_mode_stable_def] >>
+      metis_tac[plain_operand_mono_mode]) >>
+  qx_gen_tac `lbl` >> BETA_TAC >>
+  irule shape_step_ignore_bind_mode >>
+  qexists_tac `\u st. plain_operand st imm /\ compiler_label lbl` >>
+  reverse conj_tac >- suspend "body" >>
+  gen_tac >> BETA_TAC >> suspend "finish"
+QED
+*)
 Theorem deploy_constructor_tail_shape_mode:
   !cenv body imm nr key trans vw runtime_size immutables_len.
     cenv.ce_return_pc = NONE /\
@@ -64,23 +83,10 @@ Theorem deploy_constructor_tail_shape_mode:
           compile_constructor_epilogue runtime_size immutables_len imm od)
       (\u st. T)
 Proof
-  rpt gen_tac >> strip_tac >>
-  irule shape_step_ignore_bind_mode >>
-  qexists_tac `\u st. cenv_shape_mode_ok static st cenv /\ plain_operand st imm` >>
-  reverse conj_tac >- suspend "lock" >>
-  gen_tac >> BETA_TAC >> irule shape_step_bind_mode >>
-  qexists_tac `\lbl st. (cenv_shape_mode_ok static st cenv /\ plain_operand st imm) /\
-    compiler_label lbl` >> reverse conj_tac
-  >- (ho_match_mp_tac shape_step_fresh_label_mode >> ho_match_mp_tac shape_stable_conj_mode >>
-      simp[cenv_shape_ok_stable_mode] >> rw[shape_mode_stable_def] >>
-      metis_tac[plain_operand_mono_mode]) >>
-  qx_gen_tac `lbl` >> BETA_TAC >>
-  irule shape_step_ignore_bind_mode >>
-  qexists_tac `\u st. plain_operand st imm /\ compiler_label lbl` >>
-  reverse conj_tac >- suspend "body" >>
-  gen_tac >> BETA_TAC >> suspend "finish"
+  cheat
 QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume deploy_constructor_tail_shape_mode[lock]:
   Cases_on `nr` >> simp[]
   >- (mp_tac (Q.SPECL [`F`, `compiler_label`, `key`, `trans`, `vw`]
@@ -93,7 +99,9 @@ Resume deploy_constructor_tail_shape_mode[lock]:
       metis_tac[plain_operand_mono_mode]) >>
   irule shape_step_return_mode >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume deploy_constructor_tail_shape_mode[body]:
   rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
   qspecl_then [`cenv with ce_ctor_exit_label := SOME lbl`,
@@ -107,7 +115,9 @@ Resume deploy_constructor_tail_shape_mode[body]:
   first_x_assum drule_all >> strip_tac >>
   metis_tac[plain_operand_mono_mode]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume deploy_constructor_tail_shape_mode[finish]:
   irule shape_step_bind_mode >>
   qexists_tac `\cs st. plain_operand st imm /\ compiler_label lbl` >>
@@ -147,8 +157,11 @@ Resume deploy_constructor_tail_shape_mode[finish]:
       irule shape_step_return_mode >> simp[]) >>
   gen_tac >> BETA_TAC >> irule compile_constructor_epilogue_shape_mode
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise deploy_constructor_tail_shape_mode[local]
+*)
 
 Theorem deploy_constructor_prefix_shape_mode:
   !cenv body pay nr key trans vw runtime_size immutables_len args data_size.

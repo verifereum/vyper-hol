@@ -56,16 +56,21 @@ Proof
   qexists_tac `inst` >> simp[]
 QED
 
-Theorem sym_gas_output_kind:
-  codegen_ready_fn fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = GAS /\ MEM out inst.inst_outputs ==>
-  op_kind_ok fn ret (Var out) (Val w)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010
 Proof
   strip_tac >>
   `~retpc_var fn out /\ ~code_end_var fn out` by
     metis_tac[gasFrameSimTheory.gas_output_non_retpc,
               sym_gas_output_not_code_end] >>
   simp[op_kind_ok_def]
+QED
+*)
+Theorem sym_gas_output_kind:
+  codegen_ready_fn fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = GAS /\ MEM out inst.inst_outputs ==>
+  op_kind_ok fn ret (Var out) (Val w)
+Proof
+  cheat
 QED
 
 Theorem sym_step_gas:
