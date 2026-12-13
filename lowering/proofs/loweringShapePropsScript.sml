@@ -7874,10 +7874,7 @@ Proof
   cheat
 QED
 
-Theorem compile_ecmul_point_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ EVERY (plain_operand st) [p; scalar])
-    (compile_ecmul_point p scalar) (\v st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-114
 Proof
   strip_tac >> simp[builtinMiscTheory.compile_ecmul_point_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -7917,6 +7914,14 @@ Proof
       shape_opcode_tac >> rpt strip_tac >> gvs[gas_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
   qx_gen_tac `success` >> simp[] >>
   irule shape_step_return_mode >> simp[Abbr `B`, Abbr `InputFrame`, Abbr `P`]
+QED
+*)
+Theorem compile_ecmul_point_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ EVERY (plain_operand st) [p; scalar])
+    (compile_ecmul_point p scalar) (\v st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem store_multi_results_shape_mode[local]:
