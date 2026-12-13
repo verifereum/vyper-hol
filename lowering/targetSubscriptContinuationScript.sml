@@ -658,8 +658,8 @@ Theorem target_subscript_mapping_dynamic_normal_horizons[local]:
      target_post H ctx func cenv cx es0 sa sn s0 es (HashMapRef tr slot kt vt)
        (HashMapT kt vt) rb s) /\
   valid_horizon cx st0 H0 es'.storage_trace /\
-  expr_type e = kt /\ hashmap_key_type kt /\ is_bytestring_type kt /\
-  evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv key /\
+  arg_type_fits (expr_type e) kt /\ hashmap_key_type kt /\ is_bytestring_type kt /\
+  evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv key /\
   expr_post H0 ctx func cenv cx e ee sm sn t es key ix s /\
   target_subscript_suffix cenv e rb ix sn = (op,sb) /\
   fn_has_code sn sb func /\ fn_inst_ids_distinct func /\
@@ -677,18 +677,22 @@ Theorem target_subscript_mapping_dynamic_normal_horizons[local]:
     u.vs_inst_idx = LENGTH sb.cs_current_insts
 Proof
   strip_tac >> gvs[] >>
+  drule_all exprSimMapKeyTheory.arg_type_fits_hashmap_key >> strip_tac >>
+  `is_bytestring_type (expr_type e)` by simp[] >>
   drule_all target_subscript_dynamic_key_view >> strip_tac >>
+  `encode_hashmap_key kt key = word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)` by
+    metis_tac[] >>
   `!H. valid_horizon cx st0 H es'.storage_trace ==>
      stmt_state_rel H ctx func cenv cx es s /\
      storage_well_formed_on cx es (FST H)` by
     (rpt strip_tac >> first_x_assum drule >> simp[target_post_def]) >>
-  `target_post H0 ctx func cenv cx es0 sa sn s0 es (HashMapRef tr slot (expr_type e) vt)
-     (HashMapT (expr_type e) vt) rb s` by simp[] >>
+  `target_post H0 ctx func cenv cx es0 sa sn s0 es (HashMapRef tr slot kt vt)
+     (HashMapT kt vt) rb s` by simp[] >>
   `wb_frame cenv es0 es sa s0 s /\
    eval_operand (FST rb) s = SOME slot /\
    (!x. FST rb = Var x ==> not_fresh_at sn x) /\
    FST (SND rb) = SOME (slot_loc tr) /\
-   SND (SND rb) = SOME (MapPT (expr_type e) vt)` by
+   SND (SND rb) = SOME (MapPT kt vt)` by
     (qpat_x_assum `target_post H0 _ _ _ _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [target_post_def]) >>
      gvs[wb_frame_def, place_ptr_rel_def, value_type_place_def] >>
@@ -778,10 +782,14 @@ Proof
           simp[evaluate_type_def] >> disch_then drule_all >> simp[]) >>
       gvs[place_ptr_rel_def]) >>
   gvs[place_ptr_rel_def, subscript_vtype_def, AllCaseEqs()] >>
-  Cases_on `is_bytestring_type (expr_type e)`
+  rename1 `arg_type_fits (expr_type e) kt` >>
+  drule_all exprSimMapKeyTheory.arg_type_fits_hashmap_key >> strip_tac >>
+  Cases_on `is_bytestring_type kt`
   >- (drule target_subscript_mapping_dynamic_normal_horizons >> simp[] >>
       disch_then (drule_at (Pat `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
       simp[] >> disch_then drule_all >> simp[]) >>
+  `~is_bytestring_type (expr_type e)` by simp[] >>
   drule_all target_subscript_scalar_key_view >> strip_tac >>
+  `eval_operand ix s = SOME (encode_hashmap_key kt key)` by metis_tac[] >>
   drule_all target_subscript_mapping_scalar_normal_horizons >> simp[]
 QED

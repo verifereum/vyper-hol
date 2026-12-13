@@ -40,7 +40,7 @@ Ancestors
   supportedTypes supportedDecls supportedNames supportedExprForms
   supportedStmtTraverse compileVyper selectorDispatch contractABI
   entryDispatchProps vyperGetter constSubst sorting
-  whitelistCheckerSelectorProps
+  whitelistCheckerSelectorProps vyperTypeArgFits
 
 (* ===== The single-module namespace facts ===== *)
 
@@ -541,12 +541,8 @@ Theorem atarget_accepts_int_calls_fn_sigs[local]:
   atarget_accepts env tgt t ==>
   EVERY (\c. c IN FDOM env.fn_sigs) (int_calls_atarget tgt)
 Proof
-  Cases_on `tgt` >> simp[atarget_accepts_def, int_calls_atarget_def] >>
-  strip_tac
-  >- (Cases_on `type_place_target env b` >> gvs[] >>
-      imp_res_tac type_place_target_int_calls_fn_sigs)
-  >> drule (cj 1 well_typed_atarget_int_calls_fn_sigs) >>
-  simp[int_calls_atarget_def]
+  rw[atarget_accepts_iff] >> drule (cj 1 well_typed_atarget_int_calls_fn_sigs) >>
+  simp[]
 QED
 
 Theorem well_typed_iterator_int_calls_fn_sigs[local]:

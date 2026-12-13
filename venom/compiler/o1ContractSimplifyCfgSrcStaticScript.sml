@@ -9,6 +9,7 @@ Ancestors
   simplifyCfgLocalShape ctxLookupAgreeHelpers pointerConfinedProps
   simplifyCfgCorrectness cfgWf o1PassContract fmpRestoreCheck
   fmpRestoreEraseProps venomInstIdsProps simplifyCfgDataflow venomWfProps
+  simplifyCfgOpaque
 
 Theorem fix_phis_in_block_no_phi_identity:
   no_phis bb ==> fix_phis_in_block actual_preds bb = bb
@@ -779,6 +780,87 @@ Proof
   simp[pre_fmp_syntax_ok_def, EVERY_MEM]
 QED
 
+Theorem fn_obs_data_transport[local]:
+  !g v. fn_obs g v ==> !f.
+    (!i. MEM i (fn_insts g) /\ ~is_terminator i.inst_opcode ==>
+         MEM i (fn_insts f)) /\
+    EVERY (\i. is_terminator i.inst_opcode ==>
+         !w. MEM (Var w) i.inst_operands ==> w IN fn_obs f) (fn_insts g) ==>
+    fn_obs f v
+Proof
+  ho_match_mp_tac fn_obs_ind >> rpt conj_tac >>
+  rpt (FIRST [gen_tac, disch_then (map_every assume_tac o CONJUNCTS)])
+  >- (rename1 `MEM inst (fn_insts g)` >>
+      Cases_on `is_terminator inst.inst_opcode`
+      >- (fs[EVERY_MEM] >>
+          qpat_x_assum `!i. MEM i (fn_insts g) ==> is_terminator _ ==> _`
+            (qspec_then `inst` mp_tac) >> simp[] >>
+          metis_tac[IN_DEF]) >>
+      irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> simp[] >> metis_tac[])
+  >- (irule (el 2 (CONJUNCTS fn_obs_rules)) >> qexists `inst` >>
+      simp[] >> metis_tac[is_terminator_def]) >>
+  rename1 `MEM w inst.inst_outputs` >>
+  irule (List.last (CONJUNCTS fn_obs_rules)) >>
+  qexistsl [`inst`, `w`] >>
+  `~is_terminator inst.inst_opcode` by gvs[is_terminator_def] >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem simplify_cfg_control_observed[local]:
+  scfg_static f /\ EVERY no_phis f.fn_blocks ==>
+  EVERY (\i. is_terminator i.inst_opcode ==>
+       !v. MEM (Var v) i.inst_operands ==> v IN fn_obs (reachable_fn f))
+    (fn_insts (simplify_cfg_fn f))
+Proof
+  strip_tac >>
+  qabbrev_tac `Q = \i. is_terminator i.inst_opcode ==>
+       !v. MEM (Var v) i.inst_operands ==> v IN fn_obs (reachable_fn f)` >>
+  `!a b i. Q i ==> Q (subst_label_inst a b i)` by
+    (simp[Abbr `Q`, subst_label_inst_def, MEM_MAP, subst_label_op_var] >>
+     metis_tac[]) >>
+  `!i. Q i ==> Q (canon_jnz_inst i)` by
+    metis_tac[Abbr `Q`, BETA_THM, canon_jnz_inst_shape,
+              canon_jnz_inst_var_subset] >>
+  `!a b i. Q i ==> Q (update_phi_bypass a b i)` by
+    metis_tac[Abbr `Q`, BETA_THM, update_phi_bypass_opcode,
+              update_phi_bypass_var_subset] >>
+  `!ps i. Q i ==> Q (fix_phi_inst ps i)` by
+    (simp[Abbr `Q`] >> rpt strip_tac >>
+     metis_tac[fix_phi_inst_nonterminator, fix_phi_inst_var_subset]) >>
+  `!lm i. Q i ==> Q (subst_block_labels_inst lm i)` by
+    (rpt gen_tac >> Cases_on `is_block_label_opcode i.inst_opcode` >>
+     simp[Abbr `Q`, subst_block_labels_inst_def, subst_label_map_inst_def,
+          MEM_MAP] >> rpt strip_tac >>
+     `subst_label_map_op lm y = Var v` by metis_tac[] >>
+     fs[subst_label_map_op_var_iff]) >>
+  `EVERY Q (fn_insts (reachable_fn f))` by
+    (simp[Abbr `Q`, EVERY_MEM] >> rpt strip_tac >>
+     SIMP_TAC bool_ss [IN_DEF] >>
+     irule (CONJUNCT1 fn_obs_rules) >> qexists `i` >>
+     simp[] >> drule terminator_opcode_cases >> strip_tac >> simp[]) >>
+  `wf_function f` by metis_tac[scfg_static_wf] >>
+  `LENGTH f.fn_blocks <> 0` by
+    (fs[wf_function_def, fn_has_entry_def, fn_entry_label_def, entry_block_def] >>
+     Cases_on `f.fn_blocks` >> gvs[]) >>
+  namedCases_on `LENGTH f.fn_blocks` ["", "n"] >> gvs[] >>
+  namedCases_on `simplify_cfg_round_with_labels f` ["q labels"] >>
+  `EVERY Q (fn_insts q)` by
+    (`EVERY Q (fn_insts (FST (simplify_cfg_round_with_labels f)))`
+       suffices_by simp[] >>
+     irule simplify_cfg_round_every_from_collapse >>
+     simp[GSYM reachable_fn_no_phi_cleanup] >>
+     metis_tac[collapse_dfs_every]) >>
+  Cases_on `q.fn_blocks = f.fn_blocks`
+  >- gvs[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def,
+         simplify_cfg_iter_with_labels_def, fn_insts_def] >>
+  mp_tac (Q.INST [`P` |-> `Q`] simplify_cfg_iter_with_labels_every) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`n`, `q`] mp_tac) >>
+  Cases_on `simplify_cfg_iter_with_labels n q` >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def,
+       simplify_cfg_iter_with_labels_def]
+QED
+
 Theorem fn_ptr_ok_data_transfer:
   f.fn_name = g.fn_name /\
   g.fn_forced_alloc_positions = f.fn_forced_alloc_positions /\
@@ -788,6 +870,8 @@ Theorem fn_ptr_ok_data_transfer:
   EVERY (\i. is_terminator i.inst_opcode ==>
        i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP /\
        i.inst_outputs = [] /\ ptr_use_ok P (fn_pv P g) i) (fn_insts g) /\
+  EVERY (\i. is_terminator i.inst_opcode ==>
+       !v. MEM (Var v) i.inst_operands ==> v IN fn_obs f) (fn_insts g) /\
   (pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok g) /\
   fn_ptr_ok P f ==> fn_ptr_ok P g
 Proof
@@ -799,10 +883,12 @@ Proof
   `fn_pv P f = fn_pv P g` by metis_tac[fn_pv_data_eq] >>
   `!i. MEM i (fn_insts g) /\ ~is_terminator i.inst_opcode ==>
         MEM i (fn_insts f)` by (fs[EXTENSION, MEM_FILTER] >> metis_tac[]) >>
+  `fn_obs g SUBSET fn_obs f` by
+    (simp[SUBSET_DEF, IN_DEF] >> metis_tac[fn_obs_data_transport]) >>
   fs[fn_ptr_ok_def] >> conj_tac
   >- (gen_tac >> disch_tac >> Cases_on `is_terminator inst.inst_opcode`
       >- (fs[EVERY_MEM] >>
-          qpat_x_assum `!i. MEM i (fn_insts g) ==> is_terminator _ ==> _`
+          qpat_x_assum `!i. MEM i (fn_insts g) ==> is_terminator _ ==> _ /\ _`
             (qspec_then `inst` mp_tac) >> simp[] >> strip_tac >>
           drule_all terminator_ptr_static_rows >> simp[]) >>
       `MEM inst (fn_insts f)` by metis_tac[] >>
@@ -823,7 +909,7 @@ Proof
   conj_tac
   >- (qpat_x_assum `EVERY (\i. i.inst_opcode <> PHI) _` mp_tac >>
       simp[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff,
-           phi_pv_all_var_def] >> metis_tac[]) >>
+           phi_ptr_ok_def] >> metis_tac[]) >>
   conj_tac
   >- (rpt strip_tac >>
       `~is_terminator inst.inst_opcode` by
@@ -837,8 +923,10 @@ Proof
   `~is_terminator inst.inst_opcode` by
     (strip_tac >> `inst.inst_outputs = []` by (fs[EVERY_MEM] >> metis_tac[]) >>
      fs[]) >>
-  `MEM inst (fn_insts f)` by
-    (fs[EXTENSION, MEM_FILTER] >> metis_tac[]) >> metis_tac[]
+  `MEM inst (fn_insts f)` by metis_tac[] >>
+  `v IN fn_obs f` by fs[SUBSET_DEF] >>
+  qpat_x_assum `!i w. MEM i (fn_insts f) /\ MEM w i.inst_outputs /\ _ ==> _`
+    (qspecl_then [`inst`, `v`] mp_tac) >> simp[]
 QED
 
 Theorem simplify_cfg_fn_ptr_ok:
@@ -894,12 +982,15 @@ Proof
     (drule scfg_static_inst_wf >>
      simp[fn_inst_wf_def, EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
      metis_tac[venomExecProofsTheory.terminator_no_outputs]) >>
+  drule_all simplify_cfg_control_observed >> strip_tac >>
   irule fn_ptr_ok_data_transfer >> simp[EVERY_MEM] >> conj_tac
   >- (fs[EVERY_MEM] >> metis_tac[]) >>
   qexists_tac `reachable_fn f` >>
   `pre_fmp_syntax_ok (reachable_fn f) ==> pre_fmp_syntax_ok (simplify_cfg_fn f)` by
     metis_tac[simplify_cfg_pre_fmp_syntax_ok] >>
-  simp[reachable_fn_def]
+  fs[reachable_fn_def, EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `!i. MEM i (fn_insts (simplify_cfg_fn f)) ==> is_terminator _ ==> !v. _`
+    (qspec_then `i` mp_tac) >> simp[]
 QED
 
 Theorem reachable_fn_no_phi_all_reachable:

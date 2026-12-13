@@ -2504,6 +2504,63 @@ val () = List.app (fn in_deploy =>
 
 val () = print "tuple targets: nested rejected, flat controls accepted in both modes\n"
 
+local
+  val wide_bytes = ``BaseT (BytesT (Dynamic 100))``
+  val wide_string = ``BaseT (StringT 100)``
+  val map_layouts =
+    ``[(^zero_address, ([((NONE, "m"), 0)], []))]
+      : (address # (storage_layout # storage_layout)) list``
+  val map_read =
+    ``[(NONE,
+        [HashMapDecl Private F "m" ^b5 (Type ^u256) (SOME 0);
+         FunctionDecl External View F F "f" [("x", ^wide_bytes)] [] ^u256
+           [Return (SOME (Subscript ^u256 (TopLevelName NoneT (NONE, "m"))
+                                        (Name ^wide_bytes "x")))]])]
+      : (num option # toplevel list) list``
+  fun incompatible_comparison bop =
+    one_fn ``[("x", ^s5); ("y", ^wide_bytes)]`` bool_ty
+      ``[Return (SOME (Builtin ^bool_ty (Bop ^bop)
+          [Name ^s5 "x"; Name ^wide_bytes "y"]))]``
+  val tuple_target =
+    unpack_modules true ``TupleT [^u256; ^wide_bytes]``
+      ``TupleTarget [BaseTarget (NameTarget "a"); BaseTarget (NameTarget "b")]``
+      ``[AnnAssign "a" ^u256 ^(uint 0);
+         AnnAssign "b" ^b5 (Literal ^b5 (BytesL []))]``
+  val custom_error =
+    ``[(NONE,
+        [ErrorDecl "E" [("msg", ^s5)];
+         FunctionDecl External Pure F F "f" [("x", ^wide_string)] [] NoneT
+           [Raise (RaiseCustomError
+             (CustomError (NONE, "E") [] [("msg", Name ^wide_string "x")]))]])]
+      : (num option # toplevel list) list``
+  val extcall_default =
+    one_fn ``[("a", BaseT AddressT); ("x", ^wide_bytes)]`` b5
+      ``[Return (SOME (Call ^b5 (ExtCall T F ("g", [], ^b5) [EKDefault])
+                         [Name (BaseT AddressT) "a"; Name ^wide_bytes "x"] NONE))]``
+  val function_default =
+    ``[(NONE,
+        [VariableDecl Private
+          (Constant (Literal ^wide_string (StringL "hello")) NONE)
+          "A" ^wide_string NONE;
+         FunctionDecl External Pure F F "f" [("x", ^s5)]
+           [TopLevelName ^wide_string (NONE, "A")] ^s5
+           [Return (SOME (Name ^s5 "x"))]])]
+      : (num option # toplevel list) list``
+in
+  val () = app (fn (label, layouts, modules) =>
+      check_rejects layouts modules
+      handle e => raise Fail (label ^ ": " ^ General.exnMessage e))
+    [("wide map key", map_layouts, map_read),
+     ("incompatible equality", empty_layouts,
+      incompatible_comparison ``vyperAST$Eq``),
+     ("incompatible inequality", empty_layouts,
+      incompatible_comparison ``vyperAST$NotEq``),
+     ("wide tuple member", empty_layouts, tuple_target),
+     ("wide custom-error argument", empty_layouts, custom_error),
+     ("wide external-call default", empty_layouts, extcall_default),
+     ("wide function default", empty_layouts, function_default)]
+end
+
 (* Like Vyper (IteratorException "Cannot iterate over the result of a
    function call"), a loop doesn't iterate over a call's result: self.g(),
    xss.pop(), ecadd(xs, ys), empty(uint256[2]).  A list literal, a staticcall

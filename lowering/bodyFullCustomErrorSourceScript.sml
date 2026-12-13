@@ -36,7 +36,7 @@ Theorem custom_error_raise_source:
     lookup_custom_error_args_in (SND id) etops = SOME params /\
     order_custom_error_args params (CustomError id pos kw) = SOME args /\
     cenv.ce_error_info (nsid_to_string id) = SOME params /\
-    MAP expr_type args = MAP SND params /\
+    arg_types_fit (MAP expr_type args) (MAP SND params) /\
     custom_error_alloc_ok cenv (CustomError id pos kw) /\
     eval_stmt cx (Raise (RaiseCustomError (CustomError id pos kw))) =
       bind (eval_exprs cx args) (\vs. bind

@@ -112,6 +112,9 @@ UV_PYTHON_INSTALL_DIR="$stage/python" \
   SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b3 \
   uv pip install --quiet --python "$venv/bin/python" "$staged_vyper"
 if [ "$mode" = install ]; then
+  if [ -z "$stock" ]; then
+    "$venv/bin/python" -I "$repo_dir/tools/vyper_oracle_installation.py"
+  fi
   echo "installed the ${stock:+un}patched pinned Vyper in $venv"
   exit 0
 fi

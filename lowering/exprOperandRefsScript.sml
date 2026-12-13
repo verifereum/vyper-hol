@@ -456,7 +456,7 @@ Resume compiler_compile_refs_mutual[expr_builtin]:
   irule compiler_expr_builtin_refs >> simp[] >> metis_tac[]
 QED
 
-Finalise compiler_compile_refs_mutual
+Finalise compiler_compile_refs_mutual[local]
 
 Theorem compiler_compile_refs_not_fresh:
   compile_expr cenv ty e sa = (vv,sb) /\ local_ptrs_reserved cenv sa ==>

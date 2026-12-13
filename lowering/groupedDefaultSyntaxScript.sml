@@ -3,13 +3,14 @@ Ancestors
   constSubstCorrect constSubst constSubstMods loweringShapeSource whitelistCheckerConsts
   runtimeConstantSubstitutionProps
   whitelistCheckerDecls vyperTypeExternalDefaults vyperTypeContract
-  vyperTypeInvariants vyperAST list alist option
+  vyperTypeBindArguments vyperTypeContractFunction vyperTypeInvariants vyperAST list alist option
 
 Theorem grouped_checked_default_syntax:
   check_contract F layouts addr [(NONE,tops)] = SOME art /\
   MEM (FunctionDecl External mut nr rr name args dflts ret fbody) tops ==>
   LENGTH dflts <= LENGTH args /\
-  MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
+  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules [(NONE,tops)]) t u))
+    (MAP expr_type dflts) (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
   EVERY (runtime_constant_expr [(NONE,tops)]) dflts /\
   EVERY (runtime_constant_expr [(NONE,tops)])
     (subst_consts_exprs (module_consts_env tops []) dflts) /\
@@ -22,9 +23,8 @@ Proof
   drule_all check_contract_single_body >>
   simp[check_function_body_def, defaults_env_function_entry_env,
     subst_consts_mods_singleton, consts_env_mods_singleton] >> strip_tac >>
-  `LENGTH dflts <= LENGTH args` by
-    (qpat_assum `MAP expr_type dflts = _` (mp_tac o AP_TERM ``LENGTH : type list -> num``) >>
-     simp[LENGTH_DROP] >> decide_tac) >>
+  drule_then assume_tac defaults_relation_length_le >>
+  drule_all_then assume_tac params_ok_default_types >>
   `!id r. ALOOKUP (module_consts_env tops []) id = SOME r ==>
     constant_expr [(NONE,tops)] r` by
     (rpt gen_tac >> strip_tac >>
