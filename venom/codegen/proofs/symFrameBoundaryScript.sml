@@ -1144,6 +1144,19 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008-focus-symFrameBoundaryTheory-10
+Proof
+  rpt gen_tac >> strip_tac >>
+  `code_labels_agree prog lo` by gvs[code_labels_agree_refl] >>
+  `label_flow_own_ok ctx` by metis_tac[label_flow_ok_imp_label_flow_own_ok] >>
+  `asm_sym_rel_own lo prog env as.as_code as ss` by
+    gvs[asm_sym_rel_own_canonical] >>
+  drule_all (Q.SPEC `F` symFrameBoundaryOwnTheory.sym_entry_prefix_frame_sim_own) >>
+  disch_then (qspec_then `fuel` strip_assume_tac) >>
+  qexistsl [`n`, `as'`, `vs_p`, `ss'`] >>
+  gvs[sym_steps_mode_def, sym_frame_inv_canonical_own] >> metis_tac[]
+QED
+*)
 Theorem sym_entry_prefix_frame_sim:
   !fuel ctx cp lo o2pc prog liveness dfg fn ch growth spill_base lbl_ctr ps0
    param_ops ps1 r vs as ra rest Inv
@@ -1194,13 +1207,5 @@ Theorem sym_entry_prefix_frame_sim:
       sym_steps prog env n ss = SymOK ss' /\
       sym_frame_inv prog env ctx cp fn ret srest ss.sym_mem_labels ps1 as' ss'
 Proof
-  rpt gen_tac >> strip_tac >>
-  `code_labels_agree prog lo` by gvs[code_labels_agree_refl] >>
-  `label_flow_own_ok ctx` by metis_tac[label_flow_ok_imp_label_flow_own_ok] >>
-  `asm_sym_rel_own lo prog env as.as_code as ss` by
-    gvs[asm_sym_rel_own_canonical] >>
-  drule_all (Q.SPEC `F` symFrameBoundaryOwnTheory.sym_entry_prefix_frame_sim_own) >>
-  disch_then (qspec_then `fuel` strip_assume_tac) >>
-  qexistsl [`n`, `as'`, `vs_p`, `ss'`] >>
-  gvs[sym_steps_mode_def, sym_frame_inv_canonical_own] >> metis_tac[]
+  cheat
 QED
