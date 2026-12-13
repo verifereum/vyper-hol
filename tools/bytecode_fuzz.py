@@ -230,8 +230,7 @@ def main():
     sources = []
     for i in range(args.count):
         source = work / f"p{args.seed}_{i:05d}.vy"
-        # HOL's bounded-decode guards are a known bytecode parity difference.
-        source.write_text(generated_source(f"{args.seed}:{i}", include_abi_decode=False))
+        source.write_text(generated_source(f"{args.seed}:{i}", parity=True))
         sources.append(source)
     with ThreadPoolExecutor(args.jobs) as pool:
         rejected = dict(zip(sources, pool.map(lambda source: export(source, compiler), sources)))
