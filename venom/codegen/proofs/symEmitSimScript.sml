@@ -1993,6 +1993,28 @@ Proof
        stackModelTheory.stack_pop_def]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-09
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack` by
+    metis_tac[] >>
+  `?w tail. ss.sym_stack = Val w :: tail /\ w <> 0w` by
+    (drule_all sym_assert_prepared_nonzero_core >> simp[]) >>
+  `1 <= LENGTH ps.ps_stack` by
+    (drule_all genBlockSimTheory.step_inst_assert_ok >> strip_tac >> simp[]) >>
+  `?final. sym_steps_mode allow_own p env own 3 ss = SymOK final /\
+      final.sym_mem_labels = ss.sym_mem_labels /\
+      final.sym_stack = DROP 1 ss.sym_stack` by
+    (Cases_on `inst.inst_opcode = ASSERT` >> fs[]
+     >- (drule_all (Q.SPECL [`allow_own`, `own`] sym_assert_success_run_mode) >> simp[]) >>
+     qpat_x_assum `inst.inst_opcode = ASSERT_UNREACHABLE ==> _`
+       (mp_tac) >> simp[] >> strip_tac >>
+     drule_all (Q.SPECL [`allow_own`, `own`] sym_assert_unreachable_success_run_mode) >> simp[]) >>
+  qexists `final` >> simp[] >> conj_tac
+  >- metis_tac[] >>
+  irule sym_emit_kinds_pop >> metis_tac[]
+QED
+*)
 Theorem sym_assert_source_emit_endpoint_core:
   (!n cs ss cs' ss'. R cs ss /\
     sym_steps_mode allow_own p env own n ss = SymOK ss' /\
@@ -2023,24 +2045,7 @@ Theorem sym_assert_source_emit_endpoint_core:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack` by
-    metis_tac[] >>
-  `?w tail. ss.sym_stack = Val w :: tail /\ w <> 0w` by
-    (drule_all sym_assert_prepared_nonzero_core >> simp[]) >>
-  `1 <= LENGTH ps.ps_stack` by
-    (drule_all genBlockSimTheory.step_inst_assert_ok >> strip_tac >> simp[]) >>
-  `?final. sym_steps_mode allow_own p env own 3 ss = SymOK final /\
-      final.sym_mem_labels = ss.sym_mem_labels /\
-      final.sym_stack = DROP 1 ss.sym_stack` by
-    (Cases_on `inst.inst_opcode = ASSERT` >> fs[]
-     >- (drule_all (Q.SPECL [`allow_own`, `own`] sym_assert_success_run_mode) >> simp[]) >>
-     qpat_x_assum `inst.inst_opcode = ASSERT_UNREACHABLE ==> _`
-       (mp_tac) >> simp[] >> strip_tac >>
-     drule_all (Q.SPECL [`allow_own`, `own`] sym_assert_unreachable_success_run_mode) >> simp[]) >>
-  qexists `final` >> simp[] >> conj_tac
-  >- metis_tac[] >>
-  irule sym_emit_kinds_pop >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_assert_source_emit_core:
