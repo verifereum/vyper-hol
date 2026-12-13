@@ -648,13 +648,27 @@ Definition compile_fallback_body_def:
 End
 
 (* ===== Internal Function Generation ===== *)
+Definition compile_internal_prologue_args_def:
+  compile_internal_prologue_args cenv [] idx = return (cenv, idx) /\
+  compile_internal_prologue_args cenv ((name,is_stack)::rest) idx =
+    do arg <- emit_op PARAM [Lit (n2w idx)];
+       cenv' <- materialize_internal_params cenv [(name,is_stack,arg)];
+       compile_internal_prologue_args cenv' rest (idx + 1)
+    od
+End
+
 Definition compile_internal_function_def:
   compile_internal_function cenv params
                                  has_return_buf is_nonreentrant
                                  nkey use_transient is_view
                                  is_ctor_context immutables_len
                                  body ret_type =
-    do (* Declare the complete physical entry prefix before any materialization. *)
+    do imm_opt <-
+         (if is_ctor_context /\ immutables_len > 0 then
+            do alloc_result <- compile_fixed_region_with_id immutables_len;
+               return (SOME (SND alloc_result).buf_operand)
+            od
+          else return NONE);
        return_buf_var <-
          (if has_return_buf then
             do param_op <- emit_op PARAM [Lit 0w];
@@ -662,35 +676,23 @@ Definition compile_internal_function_def:
             od
           else return NONE);
        param_idx_start <- return (if has_return_buf then 1 else 0);
-       params_result <- compile_internal_param_decls params param_idx_start;
-       captured_params <- return (FST params_result);
+       params_result <- compile_internal_prologue_args cenv params param_idx_start;
        next_idx <- return (SND params_result);
        (* The return PC is a physical entry slot but not a user argument.
           Match VenomBuilder.retpc_param by naming it with the dedicated
           opcode while retaining HOL's explicit physical index. *)
        return_pc <- emit_op RETPC_PARAM [Lit (n2w next_idx)];
-       (* Keep physical entry pseudos a prefix, then establish the base before
-          any parameter allocation or store. *)
-       imm_opt <-
-         (if is_ctor_context /\ immutables_len > 0 then
-            do alloc_result <- compile_fixed_region_with_id immutables_len;
-               return (SOME (SND alloc_result).buf_operand)
-            od
-          else return NONE);
        (* Return-buffer and return-PC parameters are already stack operands;
           Python records them directly instead of round-tripping through the
           abstract memory slots used while constructing the compile env. *)
-       cenv1 <- return
-         (cenv with
+       cenv2 <- return
+         ((FST params_result) with
             <| ce_return_buf :=
                  (case (return_buf_var, cenv.ce_return_buf) of
                     (SOME param_op, SOME (MemLoc _ sz)) =>
                       SOME (PtrVar param_op sz)
                   | _ => cenv.ce_return_buf);
                ce_return_pc := SOME (PtrVar return_pc 0) |>);
-       (* Stack-passed user parameters are materialized before the temporary
-          stack-return region, matching Context.new_variable ordering. *)
-       cenv2 <- materialize_internal_params cenv1 captured_params;
        (* Python allocates a temporary return-value region even when stack
           returns make that region dead.  Keep the ALLOCA at this exact point;
           concretization and code generation preserve its observable shape. *)
