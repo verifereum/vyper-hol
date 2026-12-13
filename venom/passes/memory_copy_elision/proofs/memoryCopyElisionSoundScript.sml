@@ -335,7 +335,8 @@ Proof
   simp[ce_memloc_from_ops_def, bp_segment_from_ops_def, ml_undefined_def] >>
   rename1 `Var v` >>
   Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
-  rename1 `SOME p` >> Cases_on `p` >> simp[]
+  rename1 `SOME p` >> Cases_on `p` >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] v` >> simp[]
 QED
 
 val ce_memloc_size_projection = CONJUNCT1 (SPEC_ALL ce_memloc_projections);
@@ -405,17 +406,17 @@ Triviality cf_entry_addr_lt_dimword[local]:
 Proof
   rpt strip_tac >>
   (* derive memloc_within_alloca from cf_alloca_ok *)
-  `memloc_within_alloca (ce_memloc_from_ops bp op sz) s` by (
-    `cf_alloca_ok bp (unwrap_copy_facts v) s` by
+  `memloc_within_alloca (ce_memloc_from_ops dfg bp op sz) s` by (
+    `cf_alloca_ok dfg bp (unwrap_copy_facts v) s` by
       (irule cf_alloca_ok_opt_unwrap >> simp[]) >>
     gvs[cf_alloca_ok_def] >> res_tac) >>
   (* case split on alloca backing *)
-  Cases_on `IS_SOME (ce_memloc_from_ops bp op sz).ml_alloca`
+  Cases_on `IS_SOME (ce_memloc_from_ops dfg bp op sz).ml_alloca`
   >- (
-    mp_tac (Q.SPECL [`ce_memloc_from_ops bp op sz`, `s`, `addr`, `sz_num`]
+    mp_tac (Q.SPECL [`ce_memloc_from_ops dfg bp op sz`, `s`, `addr`, `sz_num`]
               runtime_region_in_word) >> simp[] >> decide_tac)
   >>
-  `(ce_memloc_from_ops bp op sz).ml_alloca = NONE` by
+  `(ce_memloc_from_ops dfg bp op sz).ml_alloca = NONE` by
     gvs[quantHeuristicsTheory.IS_SOME_EQ_NOT_NONE] >>
   drule_all ce_memloc_absolute_region >> strip_tac >>
   gvs[wordsTheory.w2n_lt]
@@ -528,7 +529,7 @@ Proof
   rw[bp_ptrs_bounded_def, ce_memloc_from_ops_def] >>
   qabbrev_tac `ops = <|iao_ofst := src; iao_size := SOME sz;
                         iao_max_size := SOME sz|>` >>
-  Cases_on `IS_SOME (bp_segment_from_ops bp ops).ml_alloca`
+  Cases_on `IS_SOME (bp_segment_from_ops (dfg_build_function fn) bp ops).ml_alloca`
   >- (first_x_assum (qspecl_then [`bb`,`inst`,`ops`] mp_tac) >>
       simp[Abbr `ops`, mem_read_ops_def])
   >> irule memloc_within_alloca_none >>
@@ -1746,7 +1747,8 @@ Triviality ce_memloc_var_has_alloca[local]:
 Proof
   simp[ml_is_fixed_def, ce_memloc_projections] >>
   Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
-  rename1 `SOME p` >> Cases_on `p` >> simp[]
+  rename1 `SOME p` >> Cases_on `p` >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] v` >> simp[]
 QED
 
 (* For Var write location with runtime region: addr < dimword *)
@@ -1760,10 +1762,10 @@ Triviality ce_memloc_var_addr_in_word[local]:
     addr < dimword(:256)
 Proof
   rpt strip_tac >>
-  `addr + THE (ce_memloc_from_ops bp (Var v) sz).ml_size < dimword(:256)`
+  `addr + THE (ce_memloc_from_ops dfg bp (Var v) sz).ml_size < dimword(:256)`
     suffices_by simp[] >>
   irule runtime_region_in_word >>
-  qexistsl [`ce_memloc_from_ops bp (Var v) sz`, `s`] >> simp[] >>
+  qexistsl [`ce_memloc_from_ops dfg bp (Var v) sz`, `s`] >> simp[] >>
   irule ce_memloc_var_has_alloca >> metis_tac[]
 QED
 
@@ -2010,7 +2012,7 @@ Proof
   Cases_on `mem_write_ops inst`
   >- simp[ml_undefined_def, memloc_within_alloca_def]
   >> simp[] >>
-     Cases_on `IS_SOME (bp_segment_from_ops bp x).ml_alloca`
+     Cases_on `IS_SOME (bp_segment_from_ops (dfg_build_function fn) bp x).ml_alloca`
      >- (first_x_assum irule >> metis_tac[])
      >> irule memloc_within_alloca_none >>
         gvs[quantHeuristicsTheory.IS_SOME_EQ_NOT_NONE]
