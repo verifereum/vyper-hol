@@ -10,6 +10,7 @@ Ancestors
   venomState list s1PrefixDefs bodySimFull freshWrites ptrDiscipline
   bodyFullTarget bodyFullTargetRoots bodyFullIfExpReach bodySimAugPlaceLoad
   targetSubscriptContinuation targetPlaceSimCasesBase tuplePlaceTargetGas
+  targetSubscriptSplit[qualified]
   tuplePlaceSourceHead exprSimSliceCompose exprSimSource
   vyperStorageTrace vyperInterpreter vyperState vyperTypeSystem
   bodyInvCodeProps contractInvContextProps bodyInvSplit bodyFullPredsMods
@@ -210,9 +211,6 @@ Resume immutable_target_place_prefix_ind[subscript]:
   qpat_assum `type_place_target env bt = SOME _`
     (mp_then Any drule_all immutable_target_place_type) >> strip_tac >> gvs[] >>
   qmatch_asmsub_rename_tac `type_place_target env bt = SOME (Type base_ty)` >>
-  `?bd. base_ty = ArrayT ty bd` by
-    (Cases_on `base_ty` >> fs[subscript_vtype_def]) >>
-  rename1 `base_ty = ArrayT ty bd` >>
   drule_then (qx_choose_then `rb` (qx_choose_then `sm`
     (CONJUNCTS_THEN2 assume_tac (mk_asm "realSubscript"))))
     target_subscript_compile_decompose >>
@@ -247,6 +245,11 @@ Resume immutable_target_place_prefix_ind[subscript]:
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)` by
     (asm "targetIH" drule_all >> simp[]) >>
+  Cases_on `?tys. base_ty = TupleT tys`
+  >- suspend "tuple" >>
+  `?bd. base_ty = ArrayT ty bd` by
+    (Cases_on `base_ty` >> fs[subscript_vtype_def]) >>
+  rename1 `base_ty = ArrayT ty bd` >>
   `imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx env bt es` by
     (`IS_SOME (type_place_target env bt)` by simp[] >>
@@ -316,6 +319,24 @@ Resume immutable_target_place_prefix_ind[subscript]:
       fs[imm_target_post_def]) >>
   simp[Abbr `baseR`] >> rpt strip_tac >>
   rename1 `ISR ans` >> Cases_on `ans` >> gvs[expr_exit_def]
+QED
+
+Resume immutable_target_place_prefix_ind[tuple]:
+  gvs[] >> drule targetSubscriptSplitTheory.target_subscript_tuple_literal >>
+  disch_then (qspec_then `cx` strip_assume_tac) >>
+  `!ee. SND (bind (eval_target_place cx bt)
+     (\p. bind (bind (eval_expr cx e) (read_result cx))
+       (\v. bind (extend_place cx (PlaceR p) (ValueSubscript v)) get_place)) ee) =
+       SND (eval_target_place cx bt ee)` by
+    (gen_tac >> Cases_on `eval_target_place cx bt ee` >>
+     rename1 `eval_target_place _ _ _ = (res,mid)` >> Cases_on `res` >>
+     simp[Once bind_def] >> simp[Once bind_def] >>
+     rename1 `eval_target_place cx bt ee = (INL p,mid)` >>
+     `?src root path. p = ImmutablePlace src root path` by
+       (drule_then assume_tac tuple_place_target_base_inversion >>
+        drule_all_then strip_assume_tac immutable_target_base_place_result >> gvs[]) >>
+     gvs[immutable_extend_get_place_state]) >>
+  drule gas_prefix_full_state_cong >> simp[]
 QED
 
 Resume immutable_target_place_prefix_ind[index_handoff]:

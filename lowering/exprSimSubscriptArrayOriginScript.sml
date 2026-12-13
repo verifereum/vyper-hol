@@ -481,7 +481,7 @@ Proof
     Cases_on `c` >>
     gvs[Once well_typed_expr_def, raw_call_return_type_def] >>
     gvs[Once compile_expr_def, compile_expr_body_def, expr_type_def]
-    >>~- ([`compile_call _ _ _ _ (IntCall _) _ _ _ = _`],
+    >>~- ([`compile_call _ _ _ _ (IntCall _ _) _ _ _ = _`],
       drule compile_internal_call_not_label >> simp[vv_operand_def]) >>
     all_tac
     >>~- ([`ArrayT _ _ = if _ then _ else _`],

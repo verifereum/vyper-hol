@@ -58,7 +58,7 @@ QED
 
 Theorem intcall_return_type_facts_mods:
  contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
  evaluate_type (get_tenv cx) ret = SOME rtv /\ safe_cast rtv v = SOME v ==>
  cenv.ce_func_return_type (nsid_to_string (src,name)) = ret /\
@@ -75,11 +75,11 @@ QED
 
 Theorem intcall_return_type_facts:
  !caller_src caller_tops src callee_tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
-  DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn v.
+  DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn v abstract.
  (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
  ALOOKUP mods src = SOME callee_tops /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
  intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
  safe_cast rtv v = SOME v ==>
@@ -105,11 +105,11 @@ QED
 (* Typed interpretation of the words in the selected return buffer. *)
 Theorem intcall_return_register_type_facts:
  !caller_src caller_tops src callee_tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
-  DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn rc rbs pvs v.
+  DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn rc rbs pvs v abstract.
  (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
  ALOOKUP mods src = SOME callee_tops /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
  intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
  cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\ 0 < rc /\
@@ -118,7 +118,7 @@ Theorem intcall_return_register_type_facts:
  evaluate_type (get_tenv cx) ret = SOME rtv /\ value_has_type rtv v /\
  type_memory_size rtv = 32 * rc /\ type_widens_to (get_tenv cx) ret ann /\
  ~is_bytestring_type ret /\
- post_value_type cenv (Call ann (IntCall (src,name)) es dflt) = ret /\
+ post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt) = ret /\
  0 < returns_stack_count
    (\n. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields n)) ret /\
  cenv.ce_struct_fields = make_struct_fields_map_mods mods
@@ -156,11 +156,11 @@ QED
 Theorem intcall_return_register_value_certificate:
  !caller_src caller_tops src callee_tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn
-  rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts.
+  rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts abstract.
  (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
  ALOOKUP mods src = SOME callee_tops /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
  intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
  cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\ 0 < rc /\
@@ -190,11 +190,11 @@ Theorem intcall_return_register_value_certificate:
  vv_holds cenv cx (cenv.ce_func_return_type (nsid_to_string (src,name)))
    (Value v) vv (out with scopes := prev)
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- vv_store_bound cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
-   (lowered_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+ vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
+   (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
    (out with scopes := prev) (Value v) vv
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+ ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
    (Value v) vv (out with scopes := prev) Gs ts
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts)
 Proof

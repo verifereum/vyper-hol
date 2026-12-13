@@ -88,6 +88,15 @@ Proof
   >> rw[]
 QED
 
+Theorem evaluate_type_tuple_member:
+  evaluate_type tenv (TupleT tys) = SOME tv /\ i < LENGTH tys ==>
+  ?tvs. tv = TupleTV tvs /\ i < LENGTH tvs /\
+        evaluate_type tenv (EL i tys) = SOME (EL i tvs)
+Proof
+  strip_tac >> drule evaluate_type_TupleT_cases >>
+  simp[LIST_REL_EL_EQN] >> metis_tac[]
+QED
+
 (* ===== Literal soundness ===== *)
 
 Theorem well_typed_literal_sound:

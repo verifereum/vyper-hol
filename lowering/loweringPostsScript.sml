@@ -235,11 +235,11 @@ End
 
 (* Code run from s0 to s, taking the source from es to es', leaves the
    live locals' memory alone, but for the length words of their dynamic
-   arrays reachable without stepping through a tuple
-   (dynarray_len_untupled). The only memory of a local an expression writes
+   arrays (dynarray_len_at). The only memory of a local an expression writes
    is the length word of the array a pop pops (exprSimPop for a local
-   x.pop(); a pop on a nested place, x.f.pop() or x[i].pop(), writes the
-   length word at its offset in x's declared type).  A pop records the
+   x.pop(); a pop on a nested place, x.f.pop(), x[i].pop() or x[0].pop()
+   on a tuple x, writes the length word at its offset in x's declared
+   type).  A pop records the
    popped element in the local's history, so the history only grows
    (scopes_progress), and a local whose entry is the same at es and es'
    was not popped: it keeps its whole region, length words included.  The
@@ -249,7 +249,7 @@ Definition locals_kept_def:
     (!n b sz off len.
        local_region cenv es.scopes s0 n b sz /\ b <= off /\
        off + len <= b + sz /\
-       (!k. dynarray_len_untupled cenv n k ==> off + len <= b + k \/ b + k + 32 <= off) ==>
+       (!k. dynarray_len_at cenv n k ==> off + len <= b + k \/ b + k + 32 <= off) ==>
        mem_bytes_at off len s.vs_memory = mem_bytes_at off len s0.vs_memory) /\
     MAP FDOM es'.scopes = MAP FDOM es.scopes /\
     scopes_progress es.scopes es'.scopes /\
@@ -424,16 +424,16 @@ End
    so those stay at the annotation; every other expression's value is laid
    out at its annotation. *)
 Definition post_value_type_def[simp]:
-  post_value_type cenv (Call ty (IntCall fid) args drv) =
+  post_value_type cenv (Call ty (IntCall abstract fid) args drv) =
     (if is_word_type ty \/ is_bytestring_type ty then ty
-     else lowered_value_type cenv (Call ty (IntCall fid) args drv)) /\
+     else lowered_value_type cenv (Call ty (IntCall abstract fid) args drv)) /\
   post_value_type cenv e = expr_type e
 End
 
 Theorem post_value_type_word[simp]:
   !cenv e. is_word_type (expr_type e) ==> post_value_type cenv e = expr_type e
 Proof
-  rpt gen_tac >> Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+  rpt gen_tac >> Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
   >- gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
   Cases_on `e` >> gvs[post_value_type_def] >>
   rename1 `Call _ tgt _ _` >> Cases_on `tgt` >> gvs[post_value_type_def]
@@ -443,14 +443,14 @@ Theorem post_value_type_bytestring[simp]:
   !cenv e. is_bytestring_type (expr_type e) ==>
            post_value_type cenv e = expr_type e
 Proof
-  rpt gen_tac >> Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+  rpt gen_tac >> Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
   >- gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
   Cases_on `e` >> gvs[post_value_type_def] >>
   rename1 `Call _ tgt _ _` >> Cases_on `tgt` >> gvs[post_value_type_def]
 QED
 
 Theorem post_value_type_not_int_call[simp]:
-  !cenv e. (!ty fid args drv. e <> Call ty (IntCall fid) args drv) ==>
+  !cenv e. (!ty abstract fid args drv. e <> Call ty (IntCall abstract fid) args drv) ==>
            post_value_type cenv e = expr_type e
 Proof
   rpt gen_tac >> Cases_on `e` >> simp[post_value_type_def] >>
@@ -462,7 +462,7 @@ Theorem post_value_type_lowered:
            post_value_type cenv e = expr_type e
 Proof
   rpt strip_tac >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
   >- gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
   irule post_value_type_not_int_call >> metis_tac[]
 QED

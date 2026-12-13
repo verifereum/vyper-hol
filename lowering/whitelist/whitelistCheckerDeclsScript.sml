@@ -25,7 +25,6 @@
      type_stmt_for_range_integer_type                (S56)
      type_stmt_for_range_bound_pos                   (S60)
      type_stmt_for_array_name_elem                   (S62)
-     type_place_target_attribute_subscript_base      (S69)
      well_typed_expr_int_calls_main, type_stmts_int_calls_main,
      check_contract_callable_main_calls              (L1: FST c = NONE)
      well_typed_expr_int_calls_internal,
@@ -153,7 +152,7 @@ QED
 
 Theorem well_typed_call_default_int_call:
   well_typed_expr env (Call ty target args (SOME d)) ==>
-  ?id. target = IntCall id
+  ?id abstract. target = IntCall abstract id
 Proof
   Cases_on `target` >> simp[well_typed_expr_def] >>
   rename1 `ExtCall _ _ sg _` >> PairCases_on `sg` >>
@@ -412,23 +411,6 @@ Proof
   gvs[power_exponent_ok_def, nonneg_int_literal_def, int_literal_value_def]
 QED
 
-Theorem type_place_target_attribute_subscript_base:
-  (type_place_target env (AttributeTarget b fld) = SOME vt ==>
-   ?id. type_place_target env b = SOME (Type (StructT id))) /\
-  (type_place_target env (SubscriptTarget b k) = SOME vt ==>
-   (?kt vt'. type_place_target env b = SOME (HashMapT kt vt')) \/
-   (?elem bd. type_place_target env b = SOME (Type (ArrayT elem bd))))
-Proof
-  conj_tac >> simp[well_typed_expr_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[]
-  >- (rename1 `attribute_type _ t0 _ = SOME _` >> Cases_on `t0` >>
-      gvs[attribute_type_def]) >>
-  rename1 `subscript_vtype vt0 _ = SOME _` >> Cases_on `vt0` >>
-  gvs[subscript_vtype_def] >>
-  rename1 `subscript_vtype (Type t0) _` >> Cases_on `t0` >>
-  gvs[subscript_vtype_def]
-QED
-
 (* ===== S48: logged events ===== *)
 
 Theorem add_module_static_maps_event_fields[local]:
@@ -538,7 +520,9 @@ Theorem well_typed_atarget_int_calls_fn_sigs[local]:
   (!tgts env tys. LIST_REL (\tgt ty. well_typed_atarget env tgt ty) tgts tys ==>
      EVERY (\c. c IN FDOM env.fn_sigs) (int_calls_atargets tgts))
 Proof
-  ho_match_mp_tac int_calls_atarget_ind >>
+  ho_match_mp_tac
+    (int_calls_atarget_when_ind |> Q.SPECL [`\_ x. P x`, `\_ x. Q x`] |>
+     SIMP_RULE bool_ss [] |> GEN_ALL) >>
   simp[well_typed_atarget_def, well_typed_target_def, int_calls_atarget_def,
        EVERY_APPEND] >>
   rpt strip_tac >> gvs[]

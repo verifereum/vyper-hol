@@ -42,7 +42,7 @@ Theorem well_typed_fn_sigs_restrict:
 Proof
   ho_match_mp_tac well_typed_expr_ind >> rpt conj_tac >> rpt gen_tac >>
   rpt strip_tac >> fs[int_calls_expr_def, UNION_SUBSET, INSERT_SUBSET] >>
-  TRY (rename1 `Call _ (IntCall _) _ drv` >> Cases_on `drv`) >>
+  TRY (rename1 `Call _ (IntCall _ _) _ drv` >> Cases_on `drv`) >>
   ONCE_REWRITE_TAC[well_typed_expr_def] >>
   fs[FLOOKUP_DRESTRICT, subscript_base_type_exact_fn_sigs_restrict,
      int_calls_expr_def]

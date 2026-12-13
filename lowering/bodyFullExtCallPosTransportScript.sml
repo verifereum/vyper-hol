@@ -234,7 +234,7 @@ Theorem singleton_view_callee[local]:
   functions_well_typed cx /\
   (NONE,fn) IN FDOM env.fn_sigs /\
   IS_SOME (supported_function_decl tops (NONE,fn) Internal) /\
-  call_target_mutability_ok [(NONE,tops)] View (IntCall (NONE,fn)) ==>
+  call_target_mutability_ok [(NONE,tops)] View (IntCall abstract (NONE,fn)) ==>
   (!key. ~MEM (WriteAcc (StateRef key))
                (function_accesses [(NONE:num option,tops)] (NONE,fn))) /\
   (!k. call_edge_rel (contract_call_edges [(NONE:num option,tops)]) (NONE,fn) k ==>
@@ -345,7 +345,7 @@ Theorem linked_view_callee[local]:
   contract_inv mods exps ctx cenv cx /\
   check_contract F cx.layouts cx.txn.target mods = SOME art /\
   (src,fn) IN FDOM art.cta_fn_sigs /\
-  call_target_mutability_ok mods View (IntCall (src,fn)) ==>
+  call_target_mutability_ok mods View (IntCall abstract (src,fn)) ==>
   (!key. ~MEM (WriteAcc (StateRef key)) (function_accesses mods (src,fn))) /\
   (!k. call_edge_rel (contract_call_edges mods) (src,fn) k ==>
      k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall k))

@@ -332,7 +332,12 @@ Proof
   `immutable_root cx bt` by fs[immutable_root_def,target_root_def] >>
   gvs[Once well_typed_expr_def,AllCaseEqs()] >>
   first_x_assum drule_all >> strip_tac >> gvs[]
-  >- (Cases_on `ty` >> gvs[subscript_vtype_def] >> simp[target_place_type_def]) >>
+  >- (rename1 `subscript_vtype (Type base_ty) e = SOME vt` >>
+      `target_place_type cenv bt = SOME (value_type_place (Type base_ty))` by
+        simp[value_type_place_def] >>
+      drule_all_then assume_tac allocLimitsPropsTheory.subscript_target_place_type >>
+      Cases_on `base_ty` >>
+      gvs[value_type_place_def, subscript_vtype_def, AllCaseEqs()]) >>
   `env.type_defs = get_tenv cx` by
     fs[expr_sim_inv_mods_def,env_consistent_def,env_context_consistent_def] >>
   Cases_on `tgt_ty` >> gvs[attribute_type_def] >>

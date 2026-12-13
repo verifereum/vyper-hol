@@ -184,6 +184,14 @@ Proof
   qexistsl [`src`,`name`,`path`] >> simp[NoAsms] >>
   map_every qx_gen_tac [`es`,`eb`,`obs`,`raw`,`ef`,`ep`,`dtv`,`v`,`H`,`z`,`bw`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `?off. FLOOKUP c.ce_module_vars (src,name) = SOME (ImmutableLoc off)` by
+    (Cases_on `vv` >> gvs[contextTheory.vv_location_def, loweringPostsTheory.vv_place_ptr_def]) >>
+  `?ty. FLOOKUP env.bare_globals (src,name) = SOME ty` by
+    (fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def,
+        exprSimHypsDefsTheory.bare_globals_layout_def] >> metis_tac[]) >>
+  `immutable_place mods tgt` by
+    (drule_all_then strip_assume_tac for_nonconstant_bare_global_immutable >>
+     simp[vyperTypeContractTheory.immutable_place_def]) >>
   qpat_assum `read_result _ _ es = _`
     (mp_then Any
        (qx_choosel_then [`imms`,`tv`,`root`] strip_assume_tac o CONJUNCT2)

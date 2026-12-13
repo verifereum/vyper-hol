@@ -122,7 +122,7 @@ Proof
     simp[deploy_evaluation_context_def, initial_evaluation_context_def,
          optionTheory.IS_SOME_EXISTS] >>
   `EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_stmts body)` by
+      (vyperTypeCallGraph$int_calls_stmts_when T body)` by
     (`body = subst_consts_stmts (module_consts_env tops []) source_body` by
        metis_tac[deploy_ctor_entry_selection_agrees] >>
      qpat_assum `body = subst_consts_stmts _ source_body` SUBST1_TAC >>

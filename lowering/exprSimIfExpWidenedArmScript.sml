@@ -5,13 +5,6 @@ Ancestors
   exprSimHyps exprSimHypsDefs exprSimProps exprLowering compileEnv
   loweringPosts vyperAST vyperState context fragExec exprSimUnwrap
 
-Theorem punnable_reflexive:
-  (!t. punnable ce t t) /\ (!ts. punnable_list ce ts ts)
-Proof
-  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops type_induction) >>
-  simp[punnable_def]
-QED
-
 Theorem aggregate_widen_source:
   type_widens_to tenv st dt /\ ~is_word_type dt /\ ~is_bytestring_type dt ==>
   ~is_word_type st /\ ~is_bytestring_type st
@@ -58,7 +51,7 @@ Proof
   >- (irule compile_bytes_ifexp_post_frag >> simp[] >> metis_tac[]) >>
   `lowered_value_type ce e <> expr_type e` by
     (strip_tac >> fs[same_memory_layout_def, punnable_reflexive]) >>
-  `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
+  `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv` by
     (drule exprSimSourceTheory.expr_body_pre_var_types_well_formed >> disch_then assume_tac >>
      qspecl_then [`ce`, `e`, `env`] mp_tac ifexp_lowered_type_classify >>
      (impl_tac >- (gvs[expr_body_pre_def, expr_sim_inv_def,

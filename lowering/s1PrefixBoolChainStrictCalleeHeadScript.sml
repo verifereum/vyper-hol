@@ -15,8 +15,8 @@ val _ = temp_overload_on ("bind", ``vyperState$bind``)
 val _ = temp_overload_on ("return", ``vyperState$return``)
 
 Theorem intcall_supplied_smaller[local]:
-  !ys e ann src name dr. MEM e ys ==>
-    expr_size e < expr_size (Call ann (IntCall (src,name)) ys dr)
+  !ys e ann src name dr abstract. MEM e ys ==>
+    expr_size e < expr_size (Call ann (IntCall abstract (src,name)) ys dr)
 Proof
   Induct >> simp[expr_size_def] >> rpt strip_tac >> gvs[] >>
   first_x_assum (qspecl_then [`e`,`ann`,`src`,`name`,`dr`] mp_tac) >>
@@ -24,27 +24,27 @@ Proof
 QED
 
 Theorem bool_chain_strict_callee_head_prefix:
-  !rank cx ann src name es dr.
+  !rank cx ann src name es dr abstract.
     LENGTH (remcode cx) <= rank /\
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr (Call ann (IntCall (src,name)) es dr))) /\
-    (!a. expr_size a < expr_size (Call ann (IntCall (src,name)) es dr) /\
+        (vyperTypeCallGraph$int_calls_expr_when T (Call ann (IntCall abstract (src,name)) es dr))) /\
+    (!a. expr_size a < expr_size (Call ann (IntCall abstract (src,name)) es dr) /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_expr a)) ==>
+           (vyperTypeCallGraph$int_calls_expr_when T a)) ==>
        body_expr_prefix_ok cx a) /\
     (!c a. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok c a) /\
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok c a) /\
     (!c ys. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_stmts ys) /\
+            (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
           stmts_loop_calls_ok [(NONE,ts)] ys) ==>
        body_stmts_prefix_ok c ys) ==>
-    body_expr_prefix_ok cx (Call ann (IntCall (src,name)) es dr)
+    body_expr_prefix_ok cx (Call ann (IntCall abstract (src,name)) es dr)
 Proof
   rpt gen_tac >> strip_tac >>
   once_rewrite_tac[body_expr_prefix_ok_def] >> simp[] >>
@@ -79,7 +79,7 @@ Proof
     (fs[optionTheory.IS_SOME_EXISTS] >>
      drule_all_then ACCEPT_TAC callable_compiled_calls_live) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty (Call ann (IntCall (NONE,name)) es dr) es0` by
+     cenv cx ty (Call ann (IntCall abstract (NONE,name)) es dr) es0` by
     suspend "raw" >>
   conj_tac >- (irule expr_sim_prefix_of_vv >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC

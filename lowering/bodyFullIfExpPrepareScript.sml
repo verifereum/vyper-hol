@@ -695,13 +695,6 @@ Proof
   qexistsl [`v`,`z'`,`Gz`,`tf`] >> asm_rewrite_tac []
 QED
 
-Theorem ifexp_body_punnable_refl[local]:
-  (!t. punnable ce t t) /\ (!ts. punnable_list ce ts ts)
-Proof
-  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops type_induction) >>
-  simp[punnable_def]
-QED
-
 Theorem ifexp_body_bytestring_evaluates[local]:
   !src dst tenv tv.
     is_bytestring_type src /\ is_bytestring_type dst /\
@@ -751,8 +744,8 @@ Proof
   drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
   `env.type_defs = get_tenv cx` by
     metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
-  Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-  >- (pop_assum (qx_choosel_then [`ann`,`fid`,`args`,`drv`] SUBST_ALL_TAC) >>
+  Cases_on `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+  >- (pop_assum (qx_choosel_then [`ann`,`abstract`,`fid`,`args`,`drv`] SUBST_ALL_TAC) >>
       PairCases_on `fid` >>
       qpat_assum `well_typed_expr _ _` mp_tac >>
       simp[NoAsms, Once well_typed_expr_def] >> strip_tac >>
@@ -775,7 +768,7 @@ Proof
   `post_value_type ce e = expr_type e` by metis_tac[post_value_type_not_int_call] >>
   drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
   simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >> strip_tac
-  >- gvs[same_memory_layout_def, ifexp_body_punnable_refl] >>
+  >- gvs[same_memory_layout_def, punnable_reflexive] >>
   Cases_on `same_memory_layout ce (lowered_value_type ce e) (expr_type e)` >>
   fs[] >> metis_tac[ifexp_body_bytestring_evaluates]
 QED

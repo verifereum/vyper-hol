@@ -46,14 +46,6 @@ Proof
   simp[compile_ifexp_arm_def]
 QED
 
-Theorem ifexp_layout_refl[local]:
-  (!t. punnable cenv t t) /\
-  (!ts. punnable_list cenv ts ts)
-Proof
-  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops type_induction) >>
-  simp[punnable_def]
-QED
-
 Theorem ifexp_copy_types:
   !cenv rt at.
     (at = rt \/
@@ -62,7 +54,7 @@ Theorem ifexp_copy_types:
     ~is_word_type rt /\ ~same_memory_layout cenv at rt ==>
     is_bytestring_type rt /\ is_bytestring_type at
 Proof
-  rpt strip_tac >> gvs[same_memory_layout_def, ifexp_layout_refl]
+  rpt strip_tac >> gvs[same_memory_layout_def, punnable_reflexive]
 QED
 
 (* Low-level bytestring copy interface, kept below the operator layer. *)
@@ -2052,12 +2044,12 @@ Theorem ifexp_raw_place_layout:
 Proof
   rpt strip_tac >>
   Cases_on `lowered_value_type ce e = expr_type e`
-  >- simp[same_memory_layout_def, ifexp_layout_refl] >>
+  >- simp[same_memory_layout_def, punnable_reflexive] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   Cases_on `e` >> gvs[lowered_value_type_def]
   >~ [`Call _ ct _ _`]
   >- (Cases_on `ct` >> gvs[lowered_value_type_def] >>
-      rename1 `IntCall fid` >> Cases_on `fid` >>
+      rename1 `IntCall _ fid` >> Cases_on `fid` >>
       simp[Once evaluate_def, bind_def, ignore_bind_def, return_def,
            raise_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, COND_RATOR] >>

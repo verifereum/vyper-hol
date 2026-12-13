@@ -219,10 +219,10 @@ Proof
      ?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz)` by
     (rpt strip_tac >> drule_all targetPlaceSimTheory.expr_sim_inv_local_mods >> simp[]) >>
   `post_value_type cenv e1 = expr_type e1` by
-    (Cases_on `?t fid args drv. e1 = Call t (IntCall fid) args drv`
+    (Cases_on `?t abstract fid args drv. e1 = Call t (IntCall abstract fid) args drv`
      >- (gvs[expr_type_def] >>
          drule_all (Q.SPECL [`cenv`,`Call (ArrayT (BaseT (UintT 256)) (Fixed 2))
-           (IntCall fid) args drv`] copy_lowered_fits_mods) >>
+           (IntCall abstract fid) args drv`] copy_lowered_fits_mods) >>
          simp[lowered_value_type_def, expr_type_def, is_word_type_def,
               compileEnvTheory.is_bytestring_type_def] >> strip_tac >>
          irule type_widens_to_ec_point >> qexists_tac `env.type_defs` >>

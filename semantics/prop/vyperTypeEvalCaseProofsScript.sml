@@ -128,12 +128,11 @@ Proof
   `env.type_defs = get_tenv cx` by
     gvs[env_consistent_def, env_context_consistent_def] >>
   Cases_on `ct` >>
-  gvs[subscript_type_ok_def, subscript_index_matches_def, AllCaseEqs()]
+  gvs[subscript_type_ok_def, subscript_vtype_def, subscript_index_matches_def,
+      AllCaseEqs()]
+  >~ [`eval_result_typed _ _ (Type (TupleT _))`]
   >- (gvs[eval_result_typed_def] >>
-      drule evaluate_type_TupleT_cases >> strip_tac >> gvs[] >>
-      `LENGTH tvs = LENGTH l` by metis_tac[LIST_REL_LENGTH] >>
-      `evaluate_type (get_tenv cx) (EL (Num n) l) = SOME (EL (Num n) tvs)` by
-        gvs[LIST_REL_EL_EQN] >>
+      drule_all evaluate_type_tuple_member >> strip_tac >> gvs[] >>
       `well_formed_type_value (TupleTV tvs)` by
         metis_tac[evaluate_type_well_formed_type_value] >>
       `subscript_type (TupleTV tvs) (ValueSubscript (IntV n)) = SOME (EL (Num n) tvs)` by
@@ -177,7 +176,7 @@ Theorem select_projection_subscript_sound:
   env_consistent env cx st /\ state_well_typed st /\
   eval_result_typed (env,cx,st) bp bvt /\ live_memory_result st bp /\
   well_formed_vtype env.type_defs bvt /\ vtype_annotation_ok bvt ct /\
-  subscript_vtype bvt (expr_type ie) = SOME out /\
+  subscript_vtype bvt ie = SOME out /\ subscript_index_matches ct ie idx /\
   value_runtime_typed env (expr_type ie) idx /\
   select_result cx ct bp (ValueSubscript idx) st = (res,st') ==>
   st' = st with storage_trace := st'.storage_trace /\ no_type_error_result res /\
@@ -185,10 +184,19 @@ Theorem select_projection_subscript_sound:
 Proof
   rpt gen_tac >> strip_tac >> Cases_on `bvt`
   >- (rename1 `Type input_ty` >> Cases_on `input_ty` >>
-      gvs[subscript_vtype_def, vtype_annotation_ok_def] >>
+      gvs[vtype_annotation_ok_def]
+      >~ [`subscript_index_matches (TupleT tys) ie idx`]
+      >- (gvs[subscript_index_matches_def, subscript_vtype_def, AllCaseEqs()] >>
+          rename1 `is_int_type ity` >>
+          rename1 `select_result cx (TupleT tys) bp (ValueSubscript (IntV n)) _ = _` >>
+          `subscript_type_ok (TupleT tys) (Literal ity (IntL n)) (EL (Num n) tys) /\
+           subscript_index_matches (TupleT tys) (Literal ity (IntL n)) (IntV n)` by
+            simp[subscript_type_ok_tuple, subscript_index_matches_def] >>
+          drule_all select_ordinary_subscript_sound >> strip_tac >> gvs[]) >>
+      gvs[subscript_vtype_def] >>
       `subscript_type_ok (ArrayT t b) ie t /\
        subscript_index_matches (ArrayT t b) ie idx` by
-        simp[subscript_type_ok_def, subscript_index_matches_def] >>
+        simp[subscript_type_ok_def, subscript_vtype_def, subscript_index_matches_def] >>
       drule_all select_ordinary_subscript_sound >> strip_tac >> gvs[]) >>
   gvs[eval_result_typed_def] >>
   gvs[select_result_def, vtype_annotation_ok_def] >>
@@ -283,6 +291,18 @@ Proof
   rpt strip_tac >>
   gvs[subscript_type_ok_tuple] >>
   gvs[Once evaluate_def, evaluate_literal_def, return_def, read_result_def]
+QED
+
+Theorem eval_expr_subscript_vtype_index_matches:
+  subscript_vtype bvt ie = SOME out /\
+  eval_expr cx ie st = (INL tv,st1) /\
+  read_result cx tv st1 = (INL idx,st2) ==>
+  (case bvt of Type ct => subscript_index_matches ct ie idx | _ => T)
+Proof
+  Cases_on `bvt` >> simp[] >>
+  Cases_on `out`
+  >- metis_tac[eval_expr_subscript_index_matches_stmt, subscript_type_ok_def] >>
+  Cases_on `t` >> simp[subscript_index_matches_def, subscript_vtype_def, AllCaseEqs()]
 QED
 
 (* ===== Attribute expression helpers ===== *)
@@ -1409,12 +1429,12 @@ QED
 
 Theorem intcall_safe_cast_expr_result_typed[local]:
   !env loc src_id_opt fn es extra ret_ty ret_tv rv crv.
-    well_typed_expr env (Call loc (IntCall (src_id_opt,fn)) es extra) /\
-    type_widens_to env.type_defs ret_ty (expr_type (Call loc (IntCall (src_id_opt,fn)) es extra)) /\
+    well_typed_expr env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) /\
+    type_widens_to env.type_defs ret_ty (expr_type (Call loc (IntCall abstract (src_id_opt,fn)) es extra)) /\
     evaluate_type env.type_defs ret_ty = SOME ret_tv /\
     value_has_type ret_tv rv /\
     safe_cast ret_tv rv = SOME crv ==>
-    expr_result_typed env (Call loc (IntCall (src_id_opt,fn)) es extra) (Value crv)
+    expr_result_typed env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) (Value crv)
 Proof
   rpt strip_tac >>
   `value_has_type ret_tv crv` by
@@ -1447,8 +1467,8 @@ Theorem intcall_default_success_post_push_sound[local]:
              env_extends env1 env_exn /\
              env_consistent env_exn (cx with stk updated_by CONS (env_body.current_src,fn)) st0' /\
              return_exception_typed env_exn ret_ty1 exn) /\
-    well_typed_expr env (Call loc (IntCall (src_id_opt,fn)) es extra) /\
-    type_widens_to env.type_defs ret (expr_type (Call loc (IntCall (src_id_opt,fn)) es extra)) /\
+    well_typed_expr env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) /\
+    type_widens_to env.type_defs ret (expr_type (Call loc (IntCall abstract (src_id_opt,fn)) es extra)) /\
     evaluate_type env_body.type_defs ret = SOME rtv /\
     type_stmts env_body ret body = SOME env_after /\
     (ret = NoneT \/ stmts_no_fallthrough body) /\
@@ -1494,7 +1514,7 @@ Theorem intcall_default_success_post_push_sound[local]:
     state_well_typed st' /\ env_consistent env cx st' /\
     accounts_well_typed st'.accounts /\ no_type_error_result res /\
     case res of
-    | INL tv => expr_result_typed env (Call loc (IntCall (src_id_opt,fn)) es extra) tv
+    | INL tv => expr_result_typed env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) tv
     | INR _ => T
 Proof
   rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
@@ -1790,8 +1810,8 @@ Theorem intcall_successful_defaults_lock_success_sound_from_body_ih[local]:
              env_extends env1 env_exn /\
              env_consistent env_exn (cx with stk updated_by CONS (env_body.current_src,fn_name)) st0' /\
              return_exception_typed env_exn ret_ty1 exn) /\
-    well_typed_expr env (Call loc (IntCall (src_id_opt,fn_name)) es extra) /\
-    type_widens_to env.type_defs ret (expr_type (Call loc (IntCall (src_id_opt,fn_name)) es extra)) /\
+    well_typed_expr env (Call loc (IntCall abstract (src_id_opt,fn_name)) es extra) /\
+    type_widens_to env.type_defs ret (expr_type (Call loc (IntCall abstract (src_id_opt,fn_name)) es extra)) /\
     evaluate_type (get_tenv cx) ret = SOME ret_tv /\
     type_stmts env_body ret body = SOME env_after /\
     (ret = NoneT \/ stmts_no_fallthrough body) /\
@@ -1833,7 +1853,7 @@ Theorem intcall_successful_defaults_lock_success_sound_from_body_ih[local]:
     state_well_typed st' /\ env_consistent env cx st' /\
     accounts_well_typed st'.accounts /\ no_type_error_result res /\
     case res of
-    | INL tv => expr_result_typed env (Call loc (IntCall (src_id_opt,fn_name)) es extra) tv
+    | INL tv => expr_result_typed env (Call loc (IntCall abstract (src_id_opt,fn_name)) es extra) tv
     | INR _ => T
 Proof
   rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
@@ -1900,8 +1920,8 @@ Theorem intcall_post_read_continuation_sound:
       | INR exn => ?env_exn. env_extends env1 env_exn /\
           env_consistent env_exn (cx with stk updated_by CONS (env_body.current_src,fn)) st0' /\
           return_exception_typed env_exn ret_ty1 exn)) /\
-  well_typed_expr env (Call loc (IntCall (src_id_opt,fn)) es extra) /\
-  type_widens_to env.type_defs ret (expr_type (Call loc (IntCall (src_id_opt,fn)) es extra)) /\
+  well_typed_expr env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) /\
+  type_widens_to env.type_defs ret (expr_type (Call loc (IntCall abstract (src_id_opt,fn)) es extra)) /\
   evaluate_type (get_tenv cx) ret = SOME ret_tv /\
   type_stmts env_body ret body = SOME env_after /\
   (ret = NoneT \/ stmts_no_fallthrough body) /\ stmts_no_control_escape body /\
@@ -1943,7 +1963,7 @@ Theorem intcall_post_read_continuation_sound:
    | INR exn => (INR exn,lock_st)) = (res,st') ==>
   state_well_typed st' /\ env_consistent env cx st' /\
   accounts_well_typed st'.accounts /\ no_type_error_result res /\
-  (case res of INL tv => expr_result_typed env (Call loc (IntCall (src_id_opt,fn)) es extra) tv
+  (case res of INL tv => expr_result_typed env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) tv
              | INR _ => T)
 Proof
   rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
@@ -1960,7 +1980,7 @@ QED
 
 Theorem type_place_expr_Call_IntCall_NONE:
   !env ty src_id_opt fn es drv.
-    type_place_expr env (Call ty (IntCall (src_id_opt,fn)) es drv) = NONE
+    type_place_expr env (Call ty (IntCall abstract (src_id_opt,fn)) es drv) = NONE
 Proof
   simp[Once well_typed_expr_def]
 QED
@@ -2028,12 +2048,15 @@ QED
 (* Assignability is an additional proved SCC conclusion. The original typing
    and public compatibility contracts keep their original preconditions. *)
 Theorem subscript_vtype_result_step_type:
-  subscript_vtype bvt (expr_type e) = SOME out /\
-  value_runtime_typed env (expr_type e) key ==>
+  subscript_vtype bvt e = SOME out /\
+  value_runtime_typed env (expr_type e) key /\
+  (case bvt of Type ty => subscript_index_matches ty e key | _ => T) ==>
   target_path_step_type env bvt (ValueSubscript key) out
 Proof
   strip_tac >> Cases_on `bvt` >> gvs[subscript_vtype_def]
-  >- (Cases_on `t` >> gvs[subscript_vtype_def] >>
+  >- (Cases_on `t` >>
+      gvs[subscript_vtype_def, subscript_index_matches_def,
+          target_path_step_type_def, AllCaseEqs()] >>
       Cases_on `expr_type e` >>
       gvs[is_int_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs()] >>
       Cases_on `key` >> gvs[value_has_type_def, target_path_step_type_def]) >>

@@ -77,7 +77,7 @@ Proof
   simp[Once compile_stmt_def, expr_type_def, LET_THM, vv_location_def,
        vv_operand_def, mk_ptr_def, is_slot_addressed_def,
        compile_ptr_load_def, word_scale_def, bound_length_def,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, punnable_reflexive] >>
   ntac 10 (pairarg_tac >> gvs[]) >>
   ntac 10 (pairarg_tac >> gvs[]) >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> metis_tac[]

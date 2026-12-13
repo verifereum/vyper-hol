@@ -138,12 +138,14 @@ Definition target_place_type_def:
     (case cenv.ce_hashmap_info nsid of
        SOME (_, kt, vt) => SOME (MapPT kt vt)
      | NONE => OPTION_MAP ValPT (cenv.ce_module_var_type nsid)) /\
-  target_place_type cenv (SubscriptTarget bt _) =
-    OPTION_MAP (\pt. case pt of
-                       MapPT _ vt => value_type_place vt
-                     | ValPT (ArrayT t _) => ValPT t
-                     | _ => ValPT (BaseT (UintT 256)))
-      (target_place_type cenv bt) /\
+  target_place_type cenv (SubscriptTarget bt idx_e) =
+    OPTION_BIND (target_place_type cenv bt)
+      (\pt. case pt of
+               MapPT _ vt => SOME (value_type_place vt)
+             | ValPT (ArrayT t _) => SOME (ValPT t)
+             | ValPT (TupleT tys) =>
+                 OPTION_MAP ValPT (oEL (literal_int_index idx_e) tys)
+             | _ => SOME (ValPT (BaseT (UintT 256)))) /\
   target_place_type cenv (AttributeTarget bt fld) =
     (case target_place_type cenv bt of
        SOME (ValPT (StructT sn)) =>
@@ -480,8 +482,8 @@ End
    and bounds-checked before e runs, so e could invalidate it.  A constant is
    neither written nor a state variable, so nonconstant_reads loses
    nothing.
-   Mirrors Python: stmt.py lower_AugAssign (GHSA-4w26-8p97-f4jp), lines
-   414-424 at VYPER_PIN 577d25343 *)
+   Mirrors `lower_AugAssign` in the pinned compiler's
+   vyper/codegen_venom/stmt.py *)
 Definition aug_assign_overlap_def:
   aug_assign_overlap cenv tgt e <=>
     let mods = cenv.ce_modules;

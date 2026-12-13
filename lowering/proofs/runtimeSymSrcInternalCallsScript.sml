@@ -50,16 +50,16 @@ Theorem runtime_sym_call_internal:
     ~is_label_operand buf /\ EVERY runtime_sym_inst (state_insts s) /\
     store_multi_results buf ops off s = (u,s') ==>
     EVERY runtime_sym_inst (state_insts s')) ==>
-  !cfn ce rt ty fid es default s v s'.
+  !cfn ce rt ty fid es default s v s' abstract.
     (!e t. MEM e es \/ default = SOME e ==>
       runtime_sym_expr_contract tops cfn ce t e) /\
     (!e t. MEM e (omitted_defaults ce (nsid_to_string fid) (LENGTH es)) ==>
       runtime_sym_expr_contract tops cfn
         (cenv_without_defaults ce (nsid_to_string fid)) t e) /\
-    runtime_sym_env tops ce /\ supported_expr tops (Call rt (IntCall fid) es default) /\
-    ~supported_expr_exists is_self_code (Call rt (IntCall fid) es default) /\
+    runtime_sym_env tops ce /\ supported_expr tops (Call rt (IntCall abstract fid) es default) /\
+    ~supported_expr_exists is_self_code (Call rt (IntCall abstract fid) es default) /\
     EVERY runtime_sym_inst (state_insts s) /\
-    compile_call cfn ce rt (ty : type) (IntCall fid) es default s = (v,s') ==>
+    compile_call cfn ce rt (ty : type) (IntCall abstract fid) es default s = (v,s') ==>
     EVERY runtime_sym_inst (state_insts s') /\ runtime_sym_value v
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>

@@ -254,7 +254,7 @@ Resume return_selected_valued_frag_full_core[joint_return_suffix]:
          value_has_type ptv v` by
     (Cases_on `post_value_type ce e = expr_type e`
      >- metis_tac[] >>
-     `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
+     `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv` by
        metis_tac[post_value_type_not_int_call] >>
      gvs[] >>
      `~is_word_type ann /\ ~is_bytestring_type ann` by
@@ -1945,14 +1945,13 @@ Resume return_selected_valued_frag_full_core[raw_typed_copy]:
     (Cases_on `?ann ctgt cargs drv. e = Call ann ctgt cargs drv`
      >- (gvs[] >> rename1 `well_typed_expr env (Call ann ctgt cargs drv)` >>
          Cases_on `ctgt`
-         >- (rename1 `well_typed_expr env (Call ann (IntCall fid) cargs drv)` >>
-             mp_tac (Q.INST [`ce` |-> `ce`,
+         >- (rename1 `well_typed_expr env (Call ann (IntCall abstract fid) cargs drv)` >>
+             mp_tac (Q.INST [
                `cx` |-> `initial_evaluation_context am.sources am.layouts tx NONE`,
-               `env` |-> `env`, `es` |-> `es`, `ty` |-> `ann`,
-               `fid` |-> `fid`, `args` |-> `cargs`, `drv` |-> `drv`]
+               `ty` |-> `ann`, `args` |-> `cargs`]
                return_intcall_lowered_widens) >>
              impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-             qpat_assum `is_bytestring_type (expr_type (Call ann (IntCall fid) cargs drv))`
+             qpat_assum `is_bytestring_type (expr_type (Call ann (IntCall abstract fid) cargs drv))`
                mp_tac >>
              POP_ASSUM_LIST (K ALL_TAC) >>
              simp[vyperASTTheory.expr_type_def, vyperTypeSystemTheory.type_widens_to_def] >>

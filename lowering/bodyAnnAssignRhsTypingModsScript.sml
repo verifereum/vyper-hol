@@ -25,7 +25,7 @@ Proof
     suspend "evaluates" >>
   qexists_tac `rt` >> simp[] >> strip_tac >>
   `arg_type_fits (post_value_type ce e) (expr_type e)` by
-    (Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+    (Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
      >- (gvs[] >> simp[post_value_type_def] >> IF_CASES_TAC
          >- simp[expr_type_def] >>
          irule copy_lowered_fits_mods >> simp[] >>
@@ -45,10 +45,10 @@ Proof
 QED
 
 Resume annassign_rhs_post_type_mods[evaluates]:
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
   >- (gvs[expr_type_def] >> simp[post_value_type_def] >> IF_CASES_TAC
       >- simp[] >>
-      rename1 `IntCall fid` >> PairCases_on `fid` >>
+      rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
       `?sg. FLOOKUP env.fn_sigs (fid0,fid1) = SOME sg` by
         fs[Once well_typed_expr_def] >>
       drule_all expr_sim_inv_mods_return_type >>
@@ -86,7 +86,7 @@ Proof
       drule_at (Pat `vyperState$bind _ _ _ = _`) (REWRITE_RULE [ETA_AX] eval_expr_read_type_sound) >>
       disch_then (qspec_then `env` mp_tac) >>
       fs[expr_body_pre_mods_def,expr_sim_inv_mods_def]) >>
-  `?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+  `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` by
     metis_tac[post_value_type_not_int_call] >>
   gvs[] >>
   `~(is_word_type ty \/ is_bytestring_type ty)` by

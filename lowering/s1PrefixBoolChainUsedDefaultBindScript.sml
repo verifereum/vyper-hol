@@ -61,9 +61,9 @@ Theorem bool_chain_used_default_bind_prefix:
   (!c a. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok c a) /\
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok c a) /\
   EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-    (vyperTypeCallGraph$int_calls_exprs ds0) /\
+    (vyperTypeCallGraph$int_calls_exprs_when T ds0) /\
   body_inv tops ctx ce pushed /\ shadow_body_inv tops ctx shadow_ctx /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ gas_shadow_state sf shf /\

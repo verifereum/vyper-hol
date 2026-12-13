@@ -27,7 +27,7 @@ Ancestors
   stmtLowering exprLowering compileEnv loweringStateRelDefs
   vyperInterpreter vyperState vyperValue vyperTypeSystem
   venomState valueEncoding valueEncodingDefs vyperTyping valueEncodingProps valueEncodingProofs
-  arithmetic list memoryValueEncoding
+  arithmetic list memoryValueEncoding placeMemoryIndexRebuild[qualified]
 
 Theorem place_store_default_typed[local]:
   (!tv. value_has_type tv (default_value tv)) /\
@@ -482,10 +482,15 @@ Proof
       asm_rewrite_tac [value_has_type_def] >> qexists_tac `mem` >>
       asm_rewrite_tac []) >>
   Cases_on `a` >> gvs[value_has_type_def] >>
-      rename1 `val_in_memory _ (ArrayV av) b mem` >> Cases_on `av` >>
+  rename1 `val_in_memory _ (ArrayV av) b mem` >> Cases_on `av` >>
   gvs[value_has_type_def, assign_subscripts_def,
       vyperValueOperationTheory.array_index_def,
-      vyperValueOperationTheory.array_set_index_def, AllCaseEqs()]
+      vyperValueOperationTheory.array_set_index_def, AllCaseEqs(), oEL_THM,
+      val_in_memory_tuple] >>
+  irule placeMemoryIndexRebuildTheory.tuple_update_bounded_frame >>
+  simp[] >> qexists_tac `mem` >> simp[] >> rpt strip_tac >>
+  irule EQ_SYM >> irule place_store_bytes_agree >>
+  rpt strip_tac >> first_x_assum irule >> decide_tac
 QED
 
 Theorem place_store_dynarray_prefix_frame:

@@ -14,8 +14,8 @@ Theorem attribute_struct_post_type_mods[local]:
   expr_type obj = StructT sid ==>
   post_value_type cenv obj = StructT sid
 Proof
-  strip_tac >> Cases_on `?ty fid args drv. obj = Call ty (IntCall fid) args drv`
-  >- (gvs[] >> rename1 `IntCall fid` >> PairCases_on `fid` >>
+  strip_tac >> Cases_on `?ty abstract fid args drv. obj = Call ty (IntCall abstract fid) args drv`
+  >- (gvs[] >> rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
       gvs[expr_sim_inv_mods_def, well_typed_expr_def, post_value_type_def,
           lowered_value_type_def, expr_type_def, is_word_type_def, is_bytestring_type_def] >>
       drule typed_memory_struct_widening >> metis_tac[]) >>

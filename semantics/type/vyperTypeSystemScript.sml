@@ -589,29 +589,25 @@ Definition vtype_annotation_ok_def:
 End
 
 (* Tuple selection is syntactic: only an in-range integer literal determines
-   the result type. Arrays retain ordinary integer expression indices. *)
-Definition subscript_type_ok_def:
-  subscript_type_ok (ArrayT elem_ty _) idx result_ty =
-    (result_ty = elem_ty /\ is_int_type (expr_type idx)) /\
-  subscript_type_ok (TupleT ts) idx result_ty =
+   the result type. Arrays and hashmaps take ordinary index expressions. *)
+Definition subscript_vtype_def:
+  subscript_vtype (Type (ArrayT elem_ty _)) idx =
+    (if is_int_type (expr_type idx) then SOME (Type elem_ty) else NONE) /\
+  subscript_vtype (Type (TupleT ts)) idx =
     (case idx of
      | Literal idx_ty (IntL n) =>
-         is_int_type idx_ty /\ 0 <= n /\ Num n < LENGTH ts /\
-         EL (Num n) ts = result_ty
-     | _ => F) /\
-  subscript_type_ok (BaseT _) _ _ = F /\
-  subscript_type_ok (StructT _) _ _ = F /\
-  subscript_type_ok (FlagT _) _ _ = F /\
-  subscript_type_ok NoneT _ _ = F
+         if is_int_type idx_ty /\ 0 <= n /\ Num n < LENGTH ts then
+           SOME (Type (EL (Num n) ts))
+         else NONE
+     | _ => NONE) /\
+  subscript_vtype (HashMapT kt vt) idx =
+    (if expr_type idx = kt /\ hashmap_key_type kt then SOME vt else NONE) /\
+  subscript_vtype _ _ = NONE
 End
 
-Definition subscript_vtype_def:
-  subscript_vtype (Type (ArrayT elem_ty _)) idx_ty =
-    (if is_int_type idx_ty then SOME (Type elem_ty) else NONE) /\
-  subscript_vtype (Type (TupleT ts)) idx_ty = NONE /\
-  subscript_vtype (HashMapT kt vt) idx_ty =
-    (if idx_ty = kt /\ hashmap_key_type kt then SOME vt else NONE) /\
-  subscript_vtype _ _ = NONE
+Definition subscript_type_ok_def:
+  subscript_type_ok ty idx result_ty <=>
+    subscript_vtype (Type ty) idx = SOME (Type result_ty)
 End
 
 Definition attribute_type_def:
@@ -873,7 +869,7 @@ Theorem create_arg_types_ok_compute =
    used as one is typed at its callee's exact return type, as Vyper's
    annotator types a Call under a Subscript (visit_Subscript). *)
 Definition subscript_base_type_exact_def:
-  subscript_base_type_exact env (Call ty (IntCall nsid) _ _) =
+  subscript_base_type_exact env (Call ty (IntCall _ nsid) _ _) =
     (case FLOOKUP env.fn_sigs nsid of SOME sig => sig.ret_ty = ty | NONE => F) /\
   subscript_base_type_exact env _ = T
 End
@@ -885,7 +881,7 @@ Theorem subscript_base_type_exact_transfer:
     subscript_base_type_exact env1 e ==> subscript_base_type_exact env2 e
 Proof
   rpt strip_tac >>
-  Cases_on `?ty nsid args drv. e = Call ty (IntCall nsid) args drv`
+  Cases_on `?ty abstract nsid args drv. e = Call ty (IntCall abstract nsid) args drv`
   >- (gvs[subscript_base_type_exact_def] >>
       Cases_on `FLOOKUP env1.fn_sigs nsid` >> gvs[] >>
       first_x_assum drule >> simp[]) >>
@@ -949,7 +945,7 @@ Definition well_typed_expr_def:
      ((well_typed_expr env e1 /\ subscript_type_ok (expr_type e1) e2 ty /\
        subscript_base_type_exact env e1) \/
       (?vt. type_place_expr env e1 = SOME vt /\
-            subscript_vtype vt (expr_type e2) = SOME (Type ty)))) /\
+            subscript_vtype vt e2 = SOME (Type ty)))) /\
   well_typed_expr env (Attribute ty e id) =
     (well_typed_expr env e /\ attribute_type_ok env.type_defs (expr_type e) id ty /\
      well_formed_type env.type_defs ty) /\
@@ -973,7 +969,7 @@ Definition well_typed_expr_def:
           | _ => T)) /\
   (* drv is always NONE; well_typed_opt stays so the definition (and its
      induction theorem) keeps well_typed_opt in the mutual recursion. *)
-  well_typed_expr env (Call ty (IntCall (src_id_opt, fn_name)) args drv) =
+  well_typed_expr env (Call ty (IntCall _ (src_id_opt, fn_name)) args drv) =
     (well_typed_exprs env args /\ drv = NONE /\ well_typed_opt env drv /\
      well_formed_type env.type_defs ty /\
      ?sig. FLOOKUP env.fn_sigs (src_id_opt, fn_name) = SOME sig /\
@@ -1052,7 +1048,7 @@ Definition well_typed_expr_def:
     (if well_typed_expr env e2 then
        case type_place_expr env e1 of
        | SOME vt =>
-           (case subscript_vtype vt (expr_type e2) of
+           (case subscript_vtype vt e2 of
             | SOME vt' => if vtype_annotation_ok vt' ty then SOME vt' else NONE
             | NONE => NONE)
        | NONE => NONE
@@ -1072,7 +1068,7 @@ Definition well_typed_expr_def:
   type_place_target env (SubscriptTarget tgt e) =
     (if well_typed_expr env e then
        case type_place_target env tgt of
-       | SOME vt => subscript_vtype vt (expr_type e)
+       | SOME vt => subscript_vtype vt e
        | NONE => NONE
      else NONE) /\
   type_place_target env (AttributeTarget tgt id) =
@@ -1303,7 +1299,7 @@ End
    and send, raw_log, raw_revert and selfdestruct are statements.  Internal
    calls count as static here only because fn_sig carries no mutability. *)
 Definition call_target_static_def:
-  call_target_static (IntCall _) = T /\
+  call_target_static (IntCall _ _) = T /\
   call_target_static (ExtCall static _ _ _) = static /\
   call_target_static (RawCallTarget flags) = flags.rcf_is_static /\
   call_target_static (RawCallCalldataTarget flags) = flags.rcf_is_static /\

@@ -369,7 +369,7 @@ Resume symbolic_frame_stmt_cond[iter]:
   rpt (BETA_TAC >> match_mp_tac symbolic_frame_bind >> conj_tac >- simp[] >> gen_tac) >> simp[] >>
   qpat_x_assum `!arr_ty isdyn count elem c ex inc. _` (assume_tac o SRULE []) >>
   irule symbolic_frame_bind >> reverse conj_tac
-  >- (BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  >- rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
   gen_tac >> BETA_TAC >>
   rpt (BETA_TAC >> match_mp_tac symbolic_frame_bind >> conj_tac >- simp[] >> gen_tac) >> simp[]
 QED

@@ -257,7 +257,7 @@ Proof
   Cases_on `well_typed_expr env e'` >> simp[] >>
   Cases_on `type_place_expr env e` >> simp[] >>
   rename1 `type_place_expr env e = SOME vt` >>
-  Cases_on `subscript_vtype vt (expr_type e')` >> simp[] >>
+  Cases_on `subscript_vtype vt e'` >> simp[] >>
   rename1 `subscript_vtype vt _ = SOME vt'` >>
   Cases_on `vtype_annotation_ok vt' ty` >> simp[] >>
   rpt (disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
@@ -369,7 +369,7 @@ Proof
            expr_type_def, place_type_def, supported_place_info_def] >>
       rpt (disch_then strip_assume_tac) >> res_tac >>
       fs[assignable_type_def] >> metis_tac[checker_agg_ok_def, linked_expr_place_type])
-  >~ [`supported_pure_expr _ (Call _ (IntCall _) _ _)`]
+  >~ [`supported_pure_expr _ (Call _ (IntCall _ _) _ _)`]
   >- (simp[well_typed_expr_def, imported_expr_refs_ok_def, imported_call_refs_ok_def,
            supported_pure_expr_def, supported_pure_exprs_every, expr_type_def,
            place_type_def, supported_place_info_def] >>

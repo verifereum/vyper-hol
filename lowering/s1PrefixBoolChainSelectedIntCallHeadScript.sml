@@ -7,7 +7,7 @@ Ancestors
   supportedExprTraverse supportedProgram finite_map list
 
 Theorem bool_chain_selected_intcall_head_prefix:
-  h = Call ann (IntCall (src,name)) es dr /\
+  h = Call ann (IntCall abstract (src,name)) es dr /\
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env ee /\
   expr_body_pre cenv cx env h ee /\
@@ -48,7 +48,7 @@ Proof
   qpat_x_assum `src = NONE` SUBST_ALL_TAC >>
   qpat_x_assum `!mut nr args dflts ret ss. _ ==> _` drule_all >> strip_tac >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (BaseT BoolT) (Call ann (IntCall (NONE,name)) es dr) ee` by
+     cenv cx (BaseT BoolT) (Call ann (IntCall abstract (NONE,name)) es dr) ee` by
     (irule intcall_sim_prefix >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
      >- (strip_tac >> first_x_assum drule >> simp[])

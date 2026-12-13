@@ -69,7 +69,7 @@ Proof
    ~is_bytestring_type (lowered_value_type ce e)` by
     metis_tac[return_source_word_widens_eq,type_widens_from_bytestring] >>
   `post_value_type ce e = lowered_value_type ce e` by
-    (`?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+    (`?ty fid args drv abstract. e = Call ty (IntCall abstract fid) args drv` by
        (qspecl_then [`ce`,`e`,`env`] mp_tac ifexp_lowered_type_classify >>
         impl_tac
         >- (simp[] >> conj_tac
@@ -330,7 +330,7 @@ Resume annassign_widened_full_execution[suffix_inputs]:
   `(vv_location vv = NONE \/ vv_location vv = SOME LocMemory) /\
     ~block_is_terminated sv`
   suffices_by (disch_then (map_every assume_tac o CONJUNCTS) >> suspend "open_suffix") >>
-  `?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+  `?ty fid args drv abstract. e = Call ty (IntCall abstract fid) args drv` by
     (drule_then assume_tac expr_sim_inv_mods_env >>
      drule_then assume_tac env_consistent_type_defs_get_tenv >>
      qspecl_then [`ce`,`e`,`env`] mp_tac ifexp_lowered_type_classify >>

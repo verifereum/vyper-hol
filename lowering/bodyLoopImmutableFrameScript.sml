@@ -12,6 +12,7 @@ Ancestors
 (* A loop's initial calls generate a set closed under callable bodies and
    defaults. The checker guards each member of this set against writes. *)
 Theorem loop_calls_reachable_writes:
+  immutable_place mods p /\
   EVERY (callee_writes_ok mods p) calls ==>
   ?reached.
     EVERY reached calls /\
@@ -152,6 +153,7 @@ val selected_relation = rhs (concl (DEPTH_CONV BETA_CONV
 Theorem guarded_immutable_body_observation_mods[local]:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   loop_iterator_place e = SOME p /\
+  immutable_place mods p /\
   FST (place_access p []) = TopLevelNameTarget nid /\
   iterator_unmodified (Array e) ss /\
   stmt_loop_calls_ok mods (For id et (Array e) bound ss) /\
@@ -170,7 +172,7 @@ Theorem guarded_immutable_body_observation_mods[local]:
 Proof
   simp[iterator_unmodified_def, stmt_loop_calls_ok_def] >> rpt strip_tac >>
   qpat_x_assum `case loop_iterator_place e of NONE => T | SOME _ => _` mp_tac >>
-  simp[] >> strip_tac >> drule loop_calls_reachable_writes >> strip_tac >>
+  simp[] >> strip_tac >> drule_all loop_calls_reachable_writes >> strip_tac >>
   `stmts_writes_ok (callee_write_ok p) ss` by
     (drule callee_write_ok_global >> disch_then SUBST1_TAC >>
      fs[EVERY_MEM] >> metis_tac[loop_iterator_place_in_expr_places]) >>
@@ -193,6 +195,7 @@ QED
 Theorem for_selected_immutable_body_frame_from_guard_mods:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   loop_iterator_place e = SOME p /\
+  immutable_place mods p /\
   FST (place_access p []) = TopLevelNameTarget (src,name) /\
   iterator_unmodified (Array e) ss /\
   stmt_loop_calls_ok mods (For id et (Array e) bound ss) /\
@@ -222,6 +225,7 @@ QED
 Theorem for_selected_immutable_body_frame_from_guard:
   ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] /\
   loop_iterator_place e = SOME p /\
+  immutable_place [(NONE,tops)] p /\
   FST (place_access p []) = TopLevelNameTarget (src,name) /\
   iterator_unmodified (Array e) ss /\
   stmt_loop_calls_ok [(NONE,tops)] (For id et (Array e) bound ss) /\

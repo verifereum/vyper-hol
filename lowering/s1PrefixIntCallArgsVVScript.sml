@@ -6,11 +6,11 @@ Ancestors
 
 Theorem intcall_args_vv_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv ty ann name
-   es dflt es0 mut nr args ret ss rr dflts.
+   es dflt es0 mut nr args ret ss rr dflts abstract.
   body_inv tops ctx cenv cx /\
   shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx tenv es0 /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops =
     SOME (mut,nr,args,dflts,ret,ss) /\
   MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
@@ -32,7 +32,7 @@ Theorem intcall_args_vv_prefix:
          (subst_consts_exprs (module_consts_env tops []) dflts))) ==>
   (!st0 sa sb shadow_sa shadow_sb vv s0 G0 tn0 prev penv rtv es1 t G tn.
      expr_vv_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-       cenv cx ty (Call ann (IntCall (NONE,name)) es dflt) es0
+       cenv cx ty (Call ann (IntCall abstract (NONE,name)) es dflt) es0
        (st0, sa, sb, shadow_sa, shadow_sb, vv, s0, G0, tn0) /\
      (!H. valid_horizon cx st0 H es1.storage_trace ==>
         intcall_entry_full (DF, lo, d) H tops ctx func cenv cx tenv name
@@ -49,7 +49,7 @@ Theorem intcall_args_vv_prefix:
        (\H res ee G' tn' z. T) (\H res ee gt r. T)) /\
   (!st0 sa sb shadow_sa shadow_sb vv s0 G0 tn0 prev penv rtv es1 t G tn.
      expr_vv_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-       cenv cx ty (Call ann (IntCall (NONE,name)) es dflt) es0
+       cenv cx ty (Call ann (IntCall abstract (NONE,name)) es dflt) es0
        (st0, sa, sb, shadow_sa, shadow_sb, vv, s0, G0, tn0) /\
      (!H. valid_horizon cx st0 H es1.storage_trace ==>
         intcall_entry_full (DF, lo, d) H tops ctx func cenv cx tenv name
@@ -62,7 +62,7 @@ Theorem intcall_args_vv_prefix:
      gas_prefix_full (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
        cx st0 (intcall_rest cx name mut nr ss prev rtv) (es1, t, G, tn)) ==>
   expr_vv_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-    cenv cx ty (Call ann (IntCall (NONE,name)) es dflt) es0
+    cenv cx ty (Call ann (IntCall abstract (NONE,name)) es dflt) es0
 Proof
   rpt gen_tac >>
   disch_then (fn static =>

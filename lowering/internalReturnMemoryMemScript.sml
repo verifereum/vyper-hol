@@ -687,15 +687,16 @@ Proof
   `~is_word_type (expr_type e) /\ ~is_word_type (lowered_value_type cenv e)` by
     metis_tac[return_source_word_widens_eq] >>
   `~is_word_type (post_value_type cenv e)` by
-    (Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-     >- (qpat_x_assum `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-           (qx_choosel_then [`ann0`,`fid0`,`args0`,`drv0`] SUBST_ALL_TAC) >>
+    (Cases_on `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+     >- (qpat_x_assum `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+           (qx_choosel_then [`ann0`,`abstract0`,`fid0`,`args0`,`drv0`]
+             SUBST_ALL_TAC) >>
          qpat_assum `~is_word_type (expr_type _)` mp_tac >>
          qpat_assum `~is_word_type (lowered_value_type cenv _)` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
          simp[post_value_type_def,vyperASTTheory.expr_type_def] >>
          Cases_on `is_bytestring_type ann0` >> simp[]) >>
-     qpat_assum `~(?ann fid args drv. e = Call ann (IntCall fid) args drv)` mp_tac >>
+     qpat_assum `~(?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv)` mp_tac >>
      qpat_assum `~is_word_type (expr_type e)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[post_value_type_not_int_call]) >>
@@ -1136,15 +1137,16 @@ Proof
   `~is_word_type (expr_type e) /\ ~is_word_type (lowered_value_type cenv e)` by
     metis_tac[return_source_word_widens_eq] >>
   `~is_word_type (post_value_type cenv e)` by
-    (Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-     >- (qpat_x_assum `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-           (qx_choosel_then [`ann0`,`fid0`,`args0`,`drv0`] SUBST_ALL_TAC) >>
+    (Cases_on `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+     >- (qpat_x_assum `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+           (qx_choosel_then [`ann0`,`abstract0`,`fid0`,`args0`,`drv0`]
+             SUBST_ALL_TAC) >>
          qpat_assum `~is_word_type (expr_type _)` mp_tac >>
          qpat_assum `~is_word_type (lowered_value_type cenv _)` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
          simp[post_value_type_def,vyperASTTheory.expr_type_def] >>
          Cases_on `is_bytestring_type ann0` >> simp[]) >>
-     qpat_assum `~(?ann fid args drv. e = Call ann (IntCall fid) args drv)` mp_tac >>
+     qpat_assum `~(?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv)` mp_tac >>
      qpat_assum `~is_word_type (expr_type e)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[post_value_type_not_int_call]) >>

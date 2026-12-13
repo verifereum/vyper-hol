@@ -320,7 +320,8 @@ Proof
     (qpat_x_assum `expr_body_pre _ _ _ _ _` mp_tac >>
      simp[exprSimHypsDefsTheory.expr_body_pre_def,
           Once vyperTypeSystemTheory.well_typed_expr_def] >>
-     strip_tac >> gvs[vyperTypeSystemTheory.subscript_type_ok_def] >>
+     strip_tac >> gvs[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def] >>
      drule vyperTypeSystemTheory.type_place_expr_vtype_annotation >>
      strip_tac >> Cases_on `vt` >>
      gvs[vyperTypeSystemTheory.vtype_annotation_ok_def,
@@ -507,7 +508,8 @@ Resume framed_array_represented_suffix_summary_family[valid]:
     (qpat_x_assum `expr_body_pre _ _ _ (Subscript _ _ _) _` mp_tac >>
      simp[exprSimHypsDefsTheory.expr_body_pre_def,
           Once vyperTypeSystemTheory.well_typed_expr_def] >>
-     strip_tac >> gvs[vyperTypeSystemTheory.subscript_type_ok_def] >>
+     strip_tac >> gvs[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def] >>
      drule vyperTypeSystemTheory.type_place_expr_vtype_annotation >>
      strip_tac >> Cases_on `vt` >>
      gvs[vyperTypeSystemTheory.vtype_annotation_ok_def] >>

@@ -58,11 +58,11 @@ Proof
 QED
 
 Theorem captured_storage_copy[local]:
-  compile_iter_elem_copy c addr (Var xd) stride (slot_loc tr) T fty sty
+  compile_iter_elem_copy c addr dst stride (slot_loc tr) T fty sty
     saCopy = ((),sbCopy) ==>
-  compile_slot_to_memory addr (Var xd) stride (slot_loc tr) saCopy =
+  compile_slot_to_memory addr dst stride (slot_loc tr) saCopy =
     (slot_copy_body saCopy,sbCopy) /\
-  sbCopy = slot_copy_final saCopy addr (Var xd) stride (if tr then TLOAD else SLOAD)
+  sbCopy = slot_copy_final saCopy addr dst stride (if tr then TLOAD else SLOAD)
 Proof
   Cases_on `tr` >>
   simp[slot_loc_def, compile_iter_elem_copy_def, compile_slot_to_memory_shape,
@@ -114,9 +114,17 @@ Theorem for_captured_storage_code:
                    else [done_var;ov;ep])) /\
       (!x. MEM x (if (case bd of Fixed _ => F | Dynamic _ => T) then [done_var;ov;tot;ep]
                   else [done_var;ov;ep]) ==> ~not_fresh_at sa0 x) /\
-      compile_slot_to_memory (Var ep) (Var xd) stride (slot_loc tr) saCopy =
-        (slot_copy_body saCopy,sbCopy) /\
-      sbCopy = slot_copy_final saCopy (Var ep) (Var xd) stride (if tr then TLOAD else SLOAD) /\
+      (case FST (nonslot_iter_stage c loc sty fty saA) of
+         NONE =>
+           compile_slot_to_memory (Var ep) (Var xd) stride (slot_loc tr) saCopy =
+             (slot_copy_body saCopy,sbCopy) /\
+           sbCopy = slot_copy_final saCopy (Var ep) (Var xd) stride (if tr then TLOAD else SLOAD)
+       | SOME p =>
+           ?stagedCopy.
+             compile_slot_to_memory (Var ep) p stride (slot_loc tr) saCopy =
+               (slot_copy_body saCopy,stagedCopy) /\
+             stagedCopy = slot_copy_final saCopy (Var ep) p stride (if tr then TLOAD else SLOAD) /\
+             compile_store_memory c p (Var xd) fty sty stagedCopy = ((),sbCopy)) /\
       slot_copy_external saCopy (Var ep)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -138,9 +146,28 @@ Proof
   qpat_assum `not_fresh_at sa done_var`
     (mp_then (Pat `not_fresh_at _ _`) (drule_all_then strip_assume_tac)
        captured_storage_address) >>
-  `compile_iter_elem_copy c (Var ep) (Var xd) stride (slot_loc tr) T fty sty
-     saCopy = ((),sbCopy)` by gvs[] >>
-  drule captured_storage_copy >> strip_tac >>
+  `(case FST (nonslot_iter_stage c (slot_loc tr) sty fty saA) of
+      NONE =>
+        compile_slot_to_memory (Var ep) (Var xd) stride (slot_loc tr) saCopy =
+          (slot_copy_body saCopy,sbCopy) /\
+        sbCopy = slot_copy_final saCopy (Var ep) (Var xd) stride (if tr then TLOAD else SLOAD)
+    | SOME p =>
+        ?sc. compile_slot_to_memory (Var ep) p stride (slot_loc tr) saCopy =
+               (slot_copy_body saCopy,sc) /\
+             sc = slot_copy_final saCopy (Var ep) p stride (if tr then TLOAD else SLOAD) /\
+             compile_store_memory c p (Var xd) fty sty sc = ((),sbCopy))` by
+    (qpat_assum `(case FST (nonslot_iter_stage _ _ _ _ _) of NONE => _ | SOME _ => _) _ = _`
+       mp_tac >>
+     qpat_assum `addr = Var ep` (once_rewrite_tac o single) >>
+     Cases_on `FST (nonslot_iter_stage c (slot_loc tr) sty fty saA)`
+     >- (qpat_assum `is_slot_addressed (slot_loc tr)` (fn th => simp[NoAsms,th]) >>
+         MATCH_ACCEPT_TAC captured_storage_copy) >>
+     qpat_assum `is_slot_addressed (slot_loc tr)`
+       (fn th => simp[NoAsms,th,comp_bind_def,comp_ignore_bind_def,LET_THM]) >>
+     pairarg_tac >> simp[] >> strip_tac >>
+     rename1 `compile_iter_elem_copy c (Var ep) _ stride (slot_loc tr) T sty sty saCopy = (ignored,sc)` >>
+     Cases_on `ignored:unit` >>
+     drule captured_storage_copy >> strip_tac >> gvs[]) >>
   qpat_assum `not_fresh_at saCopy ep`
     (mp_then Any assume_tac slot_copy_not_fresh_external) >>
   `(slot_loc tr = LocTransient) <=> tr` by (Cases_on `tr` >> simp[slot_loc_def]) >>

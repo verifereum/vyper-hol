@@ -524,7 +524,7 @@ Theorem well_typed_subscript_base:
   (?kt vt. type_place_expr env e1 = SOME (HashMapT kt vt))
 Proof
   rw[well_typed_expr_def]
-  >- (Cases_on `expr_type e1` >> gvs[subscript_type_ok_def])
+  >- (Cases_on `expr_type e1` >> gvs[subscript_type_ok_def, subscript_vtype_def])
   >> Cases_on `vt` >> gvs[subscript_vtype_def]
   >> rename1 `Type t` >> Cases_on `t` >> gvs[subscript_vtype_def] >>
   drule vyperTypeSystemTheory.type_place_expr_annotation >> simp[]
@@ -575,7 +575,7 @@ Theorem type_stmt_for_array_supported_iterator:
    ~supported_expr_exists (\x. ?t c l r. x = IfExp t c l r) e /\
    (!tgt nid. loop_iterator_place e = SOME tgt ==>
               FST (place_access tgt []) <> TopLevelNameTarget nid) /\
-   (!t fid args drv. e = Call t (IntCall fid) args drv ==>
+   (!t fid args drv abstract. e = Call t (IntCall abstract fid) args drv ==>
       ?m nr rr ps ds b.
         supported_function_decl tops fid Internal = SOME (m,nr,rr,ps,ds,t,b))) ==>
   supported_iterator tops typ (Array e) n

@@ -1063,7 +1063,7 @@ Proof
     (qpat_x_assum `vv_post _ _ _ _ _ _ _ _ sm _ _ _ _ z` mp_tac >>
      simp[NoAsms, vv_post_def] >> strip_tac >>
      first_x_assum irule >> simp[]) >>
-  `?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+  `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` by
     (spose_not_then assume_tac >>
      `post_value_type cenv e = expr_type e` by
        (irule post_value_type_not_int_call >> simp[]) >>
@@ -1077,7 +1077,7 @@ Proof
     (qpat_x_assum `type_memory_size ptv <> 0 ==> _` irule >> decide_tac) >>
   `?rt pp. vv = LocatedValue rt pp /\ pp.ptr_location = LocMemory /\
       src = pp.ptr_operand /\ sl = sk` by
-    (qpat_x_assum `e = Call _ (IntCall _) _ _` SUBST_ALL_TAC >>
+    (qpat_x_assum `e = Call _ (IntCall _ _) _ _` SUBST_ALL_TAC >>
      qpat_x_assum `compile_expr _ _ _ _ = _` mp_tac >>
      qpat_x_assum `unwrap_value cenv vv sk = _` mp_tac >>
      qpat_x_assum `src = Var xs` mp_tac >>

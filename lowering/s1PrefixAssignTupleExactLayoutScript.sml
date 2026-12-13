@@ -5,7 +5,7 @@ Ancestors
   s1PrefixDefs s1PrefixPreds s1PrefixCompose s1PrefixProps bodyFullAssignTuple
   loweringPosts bodyPtrDefs
   bodyFullPreds bodyFullTargetDefs bodyFullSimProjection bodyFullTupleTargetProjection
-  bodySimFull bodySimStmtFacts
+  bodySimFull bodySimStmtFacts bodyFullOfVV[qualified]
   exprSimSource exprSimDefs exprSimExtract32Post stmtSimAssignTuple
   tupleTargetStoreProps stmtSimForRounds vyperStatePreservation
   vyperStorageTrace vyperStorageFootprint vyperState vyperInterpreter
@@ -37,17 +37,6 @@ Theorem tuple_assign_exact_with_borrowed_frame_prefix:
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    (!bt. MEM (BaseTarget bt) gs /\ immutable_root cx bt /\
-          ~(?nsid. bt = TopLevelNameTarget nsid) ==>
-          !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb id path ty r obs name b cap p tvs.
-            eval_target_place cx bt (src with gas_obs := obs) =
-              (INL (ImmutablePlace NONE id path),mid) /\
-            bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid NONE id path ty r t /\
-            local_region cenv src.scopes u name b cap /\
-            b <= p /\ p + type_memory_size_list tvs <= b+cap /\
-            local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
-            mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
-              mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
     lowered_value_type cenv e = expr_type e /\
     ~(?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>
@@ -83,8 +72,10 @@ Proof
      conj_tac >- (qexists_tac `gs` >> first_assum ACCEPT_TAC) >>
      qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
   drule_then assume_tac expr_body_pre_gas_admissible >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (TupleT tys) e es` by metis_tac[body_expr_full_ok_simulations] >>
+  `lowered_value_type cenv e = TupleT tys` by simp[] >>
+  drule_all_then strip_assume_tac tuple_exact_rhs_unwrap_ready >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (TupleT tys) e es` by metis_tac[cj 1 body_expr_prefix_ok_def] >>
   qpat_x_assum `cx_tops cx = tops` kall_tac >>
@@ -101,9 +92,10 @@ Proof
     (mp_tac o REWRITE_RULE[expr_sim_prefix_def,expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
-  disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+    bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
+  disch_then (qspec_then `rty`
+    (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   rewrite_tac[eval_assign_tuple_action] >>
@@ -141,7 +133,22 @@ Resume tuple_assign_exact_with_borrowed_frame_prefix[stores]:
        (qpat_assum `ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t` mp_tac >>
         simp[NoAsms,ghost_inv_at_def] >> strip_tac >>
         rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     `post_value_type cenv e = TupleT tys` by metis_tac[post_value_type_lowered] >>
+     `(mid with gas_obs := []).scopes = mid.scopes` by simp[] >>
+     `vv_location vv <> SOME LocMemory ==>
+        expr_val_own cenv cx (TupleT tys) sa su mid source_v op t` by
+       (qpat_assum `post_value_type cenv e = TupleT tys` (fn ty_eq =>
+          qpat_assum `_ ==> expr_val_own cenv cx (post_value_type cenv e) sa su mid source_v op t`
+            (mp_tac o PURE_REWRITE_RULE [ty_eq])) >>
+        simp[compileEnvTheory.is_word_type_def, compileEnvTheory.is_bytestring_type_def]) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >-
+      (disch_then (fn guard =>
+         qpat_assum `vv_location vv <> SOME LocMemory ==>
+           expr_val_own cenv cx (TupleT tys) sa su mid source_v op t`
+           (fn own => mp_tac (MP own (CONJUNCT1 guard)))) >>
+       simp[expr_val_own_def]) >>
+     first_assum ACCEPT_TAC) >>
   qpat_x_assum `source_v = ArrayV (TupleV vs)` SUBST_ALL_TAC >>
   `assign_tuple_targets cx (TupleTarget gs) (ArrayV (TupleV vs)) =
      assign_tuple_target_list cx gs vs` by simp[Once evaluate_def] >>
@@ -170,7 +177,7 @@ Resume tuple_assign_exact_with_borrowed_frame_prefix[stores]:
       (assign_tuple_target_list cx gs vs) (mid with gas_obs := [],u,Gu,tu)` by
     (qhdtm_assum `tuple_exact_store_cursor`
        (mp_then Any irule tuple_assign_exact_residual_store_prefix) >>
-     simp[] >> (conj_tac >- first_assum ACCEPT_TAC) >>
+     simp[] >>
      qexists_tac `stmt_res_ok lctx` >> first_assum ACCEPT_TAC) >>
   (* Staging precedes the stores but consumes no marks. *)
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0

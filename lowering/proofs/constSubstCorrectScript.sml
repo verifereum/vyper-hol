@@ -1043,7 +1043,7 @@ QED
 Theorem checked_typed_intcall_body:
   check_contract F cx.layouts cx.txn.target mods = SOME art /\
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
-  well_typed_expr env (Call ty (IntCall (src,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (src,fn)) es drv) /\
   env.fn_sigs = art.cta_fn_sigs /\
   get_module_code cx src = SOME ts /\
   lookup_callable_function mode fn ts = SOME (mut,nr,args,dflts,ret,ss) ==>
@@ -1072,7 +1072,7 @@ Theorem checked_artifact_intcall_body:
   check_contract F cx.layouts cx.txn.target mods = SOME art /\
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   well_typed_expr (artifact_env art mods current_src)
-    (Call ty (IntCall (src,fn)) es drv) /\
+    (Call ty (IntCall abstract (src,fn)) es drv) /\
   get_module_code cx src = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) ==>
   IS_SOME (type_stmts (function_entry_env art mods src Internal args) ret ss) /\
@@ -2042,7 +2042,7 @@ QED
 Theorem checked_intcall_static:
   check_contract mode cx.layouts cx.txn.target mods = SOME art /\
   ALOOKUP cx.sources cx.txn.target = SOME mods /\ frame_maps env art /\
-  well_typed_expr env (Call ty (IntCall (call_src,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (call_src,fn)) es drv) /\
   get_module_code cx call_src = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) ==>
   ?vis.
@@ -2075,7 +2075,7 @@ QED
 
 Theorem checked_frame_intcall_static:
   checked_frame_context cx mods art src id env /\
-  well_typed_expr env (Call ty (IntCall (call_src,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (call_src,fn)) es drv) /\
   get_module_code cx call_src = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) ==>
   ?vis.
@@ -2618,7 +2618,7 @@ Proof
       Cases_on `kind` >>
       simp[vyperCreateTheory.eval_create_operands_def, protected_cell_frame_create,
            protected_cell_frame_bind, protected_cell_frame_blueprint])
-  >~ [`well_typed_expr env (Call ty (IntCall (call_src,call_fn)) es drv)`]
+  >~ [`well_typed_expr env (Call ty (IntCall abstract (call_src,call_fn)) es drv)`]
   >- (rule_assum_tac (SIMP_RULE bool_ss [vyperTypeEvalProofsTheory.lift_option_type_INL_eq]) >>
       rewrite_tac[ignore_bind_def] >>
       irule protected_cell_frame_bind >>
@@ -3765,9 +3765,11 @@ Theorem const_subst_subscript_form[local]:
   subscript_type_ok ty ix rt ==>
   subscript_type_ok ty (subst_consts_expr E ix) rt
 Proof
-  Cases_on `ty` >> simp[subscript_type_ok_def] >>
-  Cases_on `ix` >> simp[subscript_type_ok_def, subst_consts_expr_def] >>
-  Cases_on `l` >> simp[subst_consts_expr_def]
+  Cases_on `ty`
+  >~ [`subscript_type_ok (TupleT _) _ _`]
+  >- (simp[vyperTypeExprResultTheory.subscript_type_ok_tuple] >>
+      rpt strip_tac >> gvs[subst_consts_expr_def] >> metis_tac[]) >>
+  rw[subscript_type_ok_def, subscript_vtype_def]
 QED
 
 Theorem subst_consts_constant_expr:
@@ -3841,10 +3843,9 @@ Proof
   simp[Once well_typed_expr_def] >> strip_tac >> gvs[AllCaseEqs()] >>
   drule vyperTypeSystemTheory.type_place_expr_vtype_annotation >> strip_tac >>
   rename1 `vtype_annotation_ok base_vt (expr_type a)` >>
-  Cases_on `base_vt` >> gvs[vtype_annotation_ok_def, subscript_vtype_def] >>
+  Cases_on `base_vt` >> gvs[vtype_annotation_ok_def, subscript_type_ok_def] >>
   Cases_on `expr_type a` >>
-  gvs[subscript_vtype_def, subscript_type_ok_def, vtype_annotation_ok_def] >>
-  metis_tac[]
+  gvs[subscript_vtype_def, vtype_annotation_ok_def, AllCaseEqs()]
 QED
 
 Theorem const_subscript_hashmap_base:
@@ -3853,8 +3854,8 @@ Theorem const_subscript_hashmap_base:
 Proof
   simp[Once well_typed_expr_def, AllCaseEqs()] >> rpt strip_tac >>
   rename1 `subscript_vtype base_vt _ = SOME _` >>
-  Cases_on `base_vt` >> gvs[subscript_vtype_def] >>
-  Cases_on `t` >> gvs[subscript_vtype_def] >> metis_tac[]
+  Cases_on `base_vt` >> gvs[subscript_vtype_def, AllCaseEqs()] >>
+  Cases_on `t` >> gvs[subscript_vtype_def, AllCaseEqs()]
 QED
 
 Theorem fold_const_literal_forms[local]:
@@ -3866,13 +3867,22 @@ Proof
     fold_const_expr_def] >> Cases_on `l` >> simp[fold_const_expr_def]
 QED
 
+Theorem fold_const_subscript_vtype[local]:
+  subscript_vtype vt ix = SOME rt ==>
+  subscript_vtype vt (fold_const_expr ix) = SOME rt
+Proof
+  Cases_on `vt`
+  >- (rename1 `Type ty` >> Cases_on `ty` >>
+      simp[subscript_vtype_def, fold_const_expr_type] >>
+      strip_tac >> gvs[AllCaseEqs(), fold_const_expr_def]) >>
+  simp[subscript_vtype_def, fold_const_expr_type]
+QED
+
 Theorem fold_const_subscript_form[local]:
   subscript_type_ok ty ix rt ==>
   subscript_type_ok ty (fold_const_expr ix) rt
 Proof
-  Cases_on `ty` >> simp[subscript_type_ok_def] >>
-  Cases_on `ix` >> simp[subscript_type_ok_def, fold_const_expr_def] >>
-  Cases_on `l` >> simp[fold_const_expr_def]
+  simp[subscript_type_ok_def, fold_const_subscript_vtype]
 QED
 
 Theorem fold_const_subscript_base_exact[local]:
@@ -4014,14 +4024,14 @@ Proof
   >~ [`fold_const_expr (Call ty ct es d)`] >- suspend "call" >>
   simp[fold_const_expr_def, well_typed_expr_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[fold_const_collection_metadata] >>
-  metis_tac[fold_const_expr_type]
+  metis_tac[fold_const_expr_type, fold_const_subscript_vtype]
 QED
 
 Resume fold_const_typing_aux[subscript]:
   rpt strip_tac >>
   gvs[fold_const_expr_def, well_typed_expr_def, AllCaseEqs()] >>
   metis_tac[fold_const_subscript_form, fold_const_subscript_base_exact,
-            fold_const_expr_type]
+            fold_const_expr_type, fold_const_subscript_vtype]
 QED
 Resume fold_const_typing_aux[builtin]:
   strip_tac >> conj_tac
@@ -4040,7 +4050,7 @@ Resume fold_const_typing_aux[pop]:
 QED
 Resume fold_const_typing_aux[call]:
   strip_tac >> Cases_on `ct`
-  >~ [`Call ty (IntCall p) es d`] >-
+  >~ [`Call ty (IntCall abstract p) es d`] >-
     (PairCases_on `p` >>
      simp[well_typed_expr_def, fold_const_expr_def] >> rpt strip_tac >>
      gvs[well_typed_expr_def, fold_const_collection_metadata])
@@ -4698,7 +4708,7 @@ QED
 
 Theorem checked_intcall_defaults_protected_cell_frame:
   checked_frame_context cx mods art src id env /\
-  well_typed_expr env (Call ty (IntCall (call_src,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (call_src,fn)) es drv) /\
   get_module_code cx call_src = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) ==>
   state_rel_frame (protected_cell_frame addr src id)
@@ -4719,7 +4729,7 @@ Proof
 QED
 
 Theorem checked_intcall_defaults_const_cells_agree:
-  well_typed_expr env (Call ty (IntCall (call_src,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (call_src,fn)) es drv) /\
   get_module_code cx call_src = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) /\
   (!addr src id tv root. MEM (addr,src,id,tv,root) roots ==>
@@ -6243,7 +6253,7 @@ Proof
         gvs[frame_place_expr_other] >>
       `well_typed_exprs env es` by
         (Cases_on `ct` >> gvs[well_typed_expr_def]
-         >~ [`well_typed_expr env (Call ty (IntCall p) es d)`]
+         >~ [`well_typed_expr env (Call ty (IntCall abstract p) es d)`]
          >- (PairCases_on `p` >> gvs[well_typed_expr_def]) >>
          rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
          gvs[well_typed_expr_def]) >>
@@ -6252,7 +6262,7 @@ Proof
       simp[const_subst_exprs_ok_def] >> disch_tac >>
       simp[frame_place_expr_other, expr_type_def] >>
       Cases_on `ct`
-      >~ [`IntCall p`]
+      >~ [`IntCall abstract p`]
       >- suspend "intcall"
       >~ [`ExtCall _ _ _ _`]
       >- suspend "extcall"

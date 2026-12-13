@@ -18,6 +18,14 @@ Ancestors
 
 val _ = Parse.hide "body";
 
+Theorem expr_accesses_intcall_abstract:
+  expr_accesses mods (Call ty (IntCall abstract key) es dflt) =
+  expr_accesses mods (Call ty (IntCall F key) es dflt)
+Proof
+  simp[expr_accesses_def,reached_functions_def,accesses_expr_def,
+       risky_call_target_def,vyperTypeCallGraphTheory.int_calls_expr_def]
+QED
+
 (* Source, caller frame and two-phase argument staging at the INVOKE, plus:
    - Source: the storage the call reaches is well formed on H's domain.
    - Pointer: the caller's ghost invariant at t with its own scopes, the
@@ -182,7 +190,7 @@ Definition intcall_entry_full_mods_def:
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
     ctor_immutable_kept lo
-      (expr_accesses cenv.ce_modules (Call NoneT (IntCall (src,name)) es NONE))
+      (expr_accesses cenv.ce_modules (Call NoneT (IntCall F (src,name)) es NONE))
       cenv cx s0 tn0 t tn /\
     (!ty p buf. vv = LocatedValue ty p /\ p.ptr_buf = SOME buf ==>
        ?x off aid.
@@ -387,7 +395,7 @@ Definition intcall_entry_full_def:
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
     ctor_immutable_kept lo
-      (expr_accesses cenv.ce_modules (Call NoneT (IntCall (NONE,name)) es NONE))
+      (expr_accesses cenv.ce_modules (Call NoneT (IntCall F (NONE,name)) es NONE))
       cenv cx s0 tn0 t tn /\
     (!ty p buf. vv = LocatedValue ty p /\ p.ptr_buf = SOME buf ==>
        ?x off aid.

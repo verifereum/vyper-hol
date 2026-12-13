@@ -50,7 +50,7 @@ Proof
    (?n bs. e = Literal (BaseT (BytesT (Dynamic n))) (HexBytesL bs)) \/
    (?ann n args. e = Builtin ann (Concat n) args) \/
    (?ann en method tys args. e = TypeBuiltin ann (AbiEncode en method) tys args) \/
-   (?ann fid args dr. e = Call ann (IntCall fid) args dr)` by
+   (?ann abstract fid args dr. e = Call ann (IntCall abstract fid) args dr)` by
     (qpat_x_assum `lowered_value_type cenv e <> expr_type e` mp_tac >>
      Cases_on `e` >> simp[lowered_value_type_def]
      >~ [`Literal ty lit`]

@@ -16,16 +16,16 @@ val _ = temp_overload_on ("return", ``vyperState$return``)
 Theorem bool_chain_supplied_to_defaults:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx tenv es0 /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
   MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
   LENGTH args - LENGTH dflts <= LENGTH es /\ LENGTH es <= LENGTH args /\
   (~MEM (NONE,name) cx.stk ==> body_exprs_full_ok cx es /\ body_exprs_prefix_ok cx es) /\
   (!v. storage_trace_frame ((f : eval_result -> evaluation_state -> ('b + exception) # evaluation_state) v)) /\
   (!v. cs_appends (kc v)) /\
-  comp_bind (compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt)) kc sa = (out,sb) /\
+  comp_bind (compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt)) kc sa = (out,sb) /\
   comp_bind (compile_expr (gas_shadow_env T cenv) ty
-    (gas_shadow_expr (Call ann (IntCall (NONE,name)) es dflt))) kc sha = (out,shb) /\
+    (gas_shadow_expr (Call ann (IntCall abstract (NONE,name)) es dflt))) kc sha = (out,shb) /\
   gas_shadow_state sa sha /\ gas_shadow_context ctx shadow_ctx /\
   ctx_inst_ids_distinct ctx /\ gas_shadow_function func shadow_func /\
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
@@ -43,7 +43,7 @@ Theorem bool_chain_supplied_to_defaults:
     ghost_inv_at (DF H) lo d cenv cx es0 G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  gas_admissible (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f) P es0 /\
+  gas_admissible (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f) P es0 /\
   (!err. P (INR err) ==> expr_vv_res_ok (INR err)) /\
   after_args = (\prev vals.
     bind (bind (lift_option_type (bind_arguments (get_tenv cx) args vals)
@@ -67,7 +67,7 @@ Theorem bool_chain_supplied_to_defaults:
     ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es))
       (subst_consts_exprs (module_consts_env tops []) dflts) /\
     ds = omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es) /\
-    compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
+    compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa = (vv,sm) /\
     kc vv sm = (out,sb) /\
     cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\
     cenv.ce_func_param_types (nsid_to_string (NONE,name)) = MAP SND args /\
@@ -146,10 +146,10 @@ Theorem bool_chain_supplied_to_defaults:
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       pushed st0 (bind (eval_exprs pushed ds) (\dvs. next (svs ++ dvs))) (at_defaults,t,G,tn)) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    cx st0 (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f) (es0,s0,G0,tn0)
+    cx st0 (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f) (es0,s0,G0,tn0)
 Proof
   strip_tac >>
-  `storage_trace_frame (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f)` by
+  `storage_trace_frame (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f)` by
     (irule storage_trace_frame_bind_all >> simp[evaluate_storage_trace_frame]) >>
   reverse (Cases_on `storage_trace_domain cx st0 es0.storage_trace`)
   >- (irule gas_prefix_full_invalid_trace_domain >> simp[]) >>
@@ -174,7 +174,7 @@ Proof
   qexistsl_tac [`Ga`,`entry`,`tna`] >>
   conj_tac >- (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   drule_all intcall_args_supplied_source >>
-  disch_then (qspecl_then [`dflt`,`ann`] SUBST_ALL_TAC) >>
+  disch_then (qspecl_then [`dflt`,`ann`,`abstract`] SUBST_ALL_TAC) >>
   pure_rewrite_tac[bind_assoc] >>
   qpat_x_assum `gas_admissible _ P es0`
     (assume_tac o PURE_REWRITE_RULE [bind_assoc]) >>
@@ -370,7 +370,7 @@ Resume bool_chain_supplied_to_defaults[readiness]:
        simp_tac bool_ss [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
      qpat_assum `body_inv tops ctx dc cxd` (fn th =>
         simp_tac bool_ss [MATCH_MP body_inv_expr_body_pre_iff th])) >>
-  `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` by
+  `well_typed_expr tenv (Call ann (IntCall abstract (NONE,name)) es dflt)` by
     drule_then ACCEPT_TAC expr_body_pre_mods_well_typed >>
   `IS_SOME (FLOOKUP tenv.fn_sigs (NONE,name))` by
     (qpat_assum `well_typed_expr tenv (Call _ _ _ _)` mp_tac >>
@@ -395,7 +395,7 @@ Resume bool_chain_supplied_to_defaults[readiness]:
        TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs) (ee,t,G,tn)` by
     suspend "initial_fields" >>
   qpat_assum `!vv sm rc rbs. _` irule >>
-  qpat_assum `compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = _` (irule_at Any) >>
+  qpat_assum `compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa = _` (irule_at Any) >>
   qpat_assum `bool_chain_default_ready _ _ _ _ ds _ _` (irule_at Any) >>
   qexistsl [`tna`,`st2`,`rc'`,`rbs`,`marks`,`entry`,`def_ops`,`Ga`] >>
   suspend "callback_fields"
@@ -471,7 +471,7 @@ Resume bool_chain_supplied_to_defaults[rebase_post]:
     (qpat_assum `!path ty. type_path_offset dc ty path = _` (fn off =>
       qpat_assum `!sc s n b k. local_region dc sc s n b k = _` (fn loc =>
         simp_tac bool_ss [off,loc,wb_frame_def,locals_kept_def,
-          popped_kept_def,dynarray_len_untupled_def])) >>
+          popped_kept_def,dynarray_len_at_def])) >>
      simp[NoAsms,Abbr `dc`,exprLoweringTheory.cenv_without_defaults_def]) >>
   `!G tn. ghost_kept_at lo dc es0 sa G0 tn0 s0 G tn = ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn` by
     (qpat_assum `!sc s n b k. local_region dc sc s n b k = _` (fn th =>

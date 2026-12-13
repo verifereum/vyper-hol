@@ -194,12 +194,12 @@ Finalise intcall_return_caller_frame[local]
 Theorem intcall_return_register_frame_certificate:
  !mods exps caller_src caller_tops src callee_tops ctx func cenv cx tenv ty ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn
-  rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts.
+  rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts abstract.
  (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
  ALOOKUP mods src = SOME callee_tops /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
- compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
+ compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sm) /\
  local_ptrs_reserved cenv sa /\ dead_lo_ok H (DF H) lo cenv cx /\
  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -241,13 +241,13 @@ Theorem intcall_return_register_frame_certificate:
  stmt_state_rel H ctx func cenv cx (out with scopes := prev)
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
  storage_well_formed_on cx (out with scopes := prev) (FST H) /\
- vv_at cenv cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+ vv_at cenv cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
    sa sm (out with scopes := prev) (Value v) vv
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- vv_own cenv cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+ vv_own cenv cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
    sa sm (out with scopes := prev) (Value v) vv
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- (~expr_has_effect (Call ann (IntCall (src,name)) es dflt) ==>
+ (~expr_has_effect (Call ann (IntCall abstract (src,name)) es dflt) ==>
   vv_storage_live H cx vv (out with scopes := prev)
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts)) /\
  (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
@@ -260,7 +260,7 @@ Theorem intcall_return_register_frame_certificate:
    mem_bytes_at b sz stored.vs_memory = mem_bytes_at b sz s0.vs_memory) /\
  locals_kept cenv es0 (out with scopes := prev) s0
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- (~expr_has_effect (Call ann (IntCall (src,name)) es dflt) ==>
+ (~expr_has_effect (Call ann (IntCall abstract (src,name)) es dflt) ==>
   pure_frame cenv func es0 sa s0
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts)) /\
  ghost_inv_at (DF H) lo d cenv cx (out with scopes := prev) Gs ts
@@ -546,14 +546,14 @@ Theorem intcall_return_register_post:
   !mods exps caller_src caller_tops src callee_tops vis ctx func cenv cx
    tenv ty ann name es dflt es0 sa sm vv s0
    DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn
-   rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts bb inst dflts.
+   rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts bb inst dflts abstract.
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
   ALOOKUP mods src = SOME callee_tops /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops /\
-  compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+  compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sm) /\
   fn_has_code sa sm func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\ dead_lo_ok H (DF H) lo cenv cx /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -604,11 +604,11 @@ Theorem intcall_return_register_post:
      mem_word_at (off + 32 * i) mem = EL i ir.iret_values) /\
   (!a len. a + len <= off \/ off + 32 * rc <= a ==>
      mem_bytes_at a len stored.vs_memory = mem_bytes_at a len returned.vs_memory) ==>
-  vv_post_mods H ctx func cenv cx (Call ann (IntCall (src,name)) es dflt)
+  vv_post_mods H ctx func cenv cx (Call ann (IntCall abstract (src,name)) es dflt)
     es0 sa sm s0 (out with scopes := prev) (Value v) vv
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
-  vv_store_bound cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
-    (lowered_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+  vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
+    (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
     (out with scopes := prev) (Value v) vv
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
   (stored with vs_inst_idx := LENGTH sm.cs_current_insts).vs_current_bb = sm.cs_current_bb /\
@@ -616,25 +616,25 @@ Theorem intcall_return_register_post:
   s0.vs_alloca_next <= stored.vs_alloca_next /\
   ghost_inv_at (DF H) lo d cenv cx (out with scopes := prev) Gs ts
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
-  ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+  ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
     (Value v) vv (out with scopes := prev) Gs ts
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
-  vv_own cenv cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+  vv_own cenv cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
     sa sm (out with scopes := prev) (Value v) vv
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
   (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
    ?val. read_result cx (Value v) (out with scopes := prev) = (INL val,out with scopes := prev) /\
      !rt w. evaluate_type (get_tenv cx)
-       (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) = SOME rt /\
+       (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) = SOME rt /\
        eval_operand (vv_operand vv) (stored with vs_inst_idx := LENGTH sm.cs_current_insts) = SOME w ==>
        w2n w + type_memory_size rt <= lo /\
        (!mem. mem_agree_outside ts.t_mem stored.vs_memory mem ==> val_in_memory rt val (w2n w) mem)) /\
   (!ty' op. vv = StackValue ty' op /\
-    ~is_word_type (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ==>
-    ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) op Gs
+    ~is_word_type (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ==>
+    ptr_buf_ok cenv (Call ann (IntCall abstract (src,name)) es dflt) op Gs
       (stored with vs_inst_idx := LENGTH sm.cs_current_insts)) /\
   (!ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory ==>
-    ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) p.ptr_operand Gs
+    ptr_buf_ok cenv (Call ann (IntCall abstract (src,name)) es dflt) p.ptr_operand Gs
       (stored with vs_inst_idx := LENGTH sm.cs_current_insts)) /\
   ghost_kept_at lo cenv es0 sa G0 tn0 s0 Gs ts
 Proof
@@ -780,10 +780,10 @@ Theorem intcall_return_body_accesses_subset[local]:
   (find_function name tops = SOME (dflts,ss) \/ (dflts = [] /\ ss = [])) ==>
   !owner id. MEM (WriteAcc (StateRef (owner,id))) (stmts_accesses mods ss) ==>
     MEM (WriteAcc (StateRef (owner,id)))
-      (expr_accesses mods (Call ann (IntCall (src,name)) es dflt))
+      (expr_accesses mods (Call ann (IntCall abstract (src,name)) es dflt))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `call = Call ann (IntCall (src,name)) es dflt` >>
+  qabbrev_tac `call = Call ann (IntCall abstract (src,name)) es dflt` >>
   `MEM (src,name) (reached_functions mods call)` by
     (irule vyperStorageAccessFrameTheory.direct_function_reached >>
      simp[Abbr `call`, vyperTypeCallGraphTheory.int_calls_expr_def]) >>
@@ -837,17 +837,17 @@ Theorem intcall_return_normal_owned_kept:
   !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
    src callee_tops vis cenv cx tenv ty ann name
    es dflt es0 st0 sa sm shadow_sa shadow_sm vv s0 G0 tn0 mut nr args ret ss
-   rr prev penv rtv es1 t G tn rc rbs pvs callee entered bb inst lbl arg_ops argv dflts.
+   rr prev penv rtv es1 t G tn rc rbs pvs callee entered bb inst lbl arg_ops argv dflts abstract.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
     ALOOKUP mods src = SOME callee_tops /\
-    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
     lookup_callable_function cx.in_deploy name callee_tops = SOME (mut,nr,args,dflts,ret,ss) /\
     (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
     MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops /\
-    compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+    compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sm) /\
     compile_expr (gasShadowCompileBase$gas_shadow_env T cenv) ty
-      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa = (vv,shadow_sm) /\
+      (gas_shadow_expr (Call ann (IntCall abstract (src,name)) es dflt)) shadow_sa = (vv,shadow_sm) /\
     gas_shadow_state sa shadow_sa /\ gas_shadow_state sm shadow_sm /\
     gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
     gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
@@ -885,36 +885,36 @@ Theorem intcall_return_normal_owned_kept:
        mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
        (\H res ee G tn t'.
          ctor_immutable_kept lo (expr_accesses cenv.ce_modules
-           (Call ann (IntCall (src,name)) es dflt)) cenv cx s0 tn0 t' tn /\
+           (Call ann (IntCall abstract (src,name)) es dflt)) cenv cx s0 tn0 t' tn /\
          ?tv. res = INL tv /\
-         vv_post_mods H ctx func cenv cx (Call ann (IntCall (src,name)) es dflt)
+         vv_post_mods H ctx func cenv cx (Call ann (IntCall abstract (src,name)) es dflt)
            es0 sa sm s0 ee tv vv t' /\
-         vv_store_bound cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
-           (lowered_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ee tv vv t' /\
+         vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
+           (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
          alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
          ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
-         ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) tv vv ee G tn t' /\
+         ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) tv vv ee G tn t' /\
          (!v. tv = Value v /\
               ~is_word_type
-                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) /\
+                (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) /\
               ~is_bytestring_type
-                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ==>
+                (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ==>
               vv_own cenv cx
-                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+                (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
                 sa sm ee tv vv t' /\
               (!ty' p. vv = LocatedValue ty' p ==> p.ptr_location = LocMemory)) /\
          (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
           ?val. read_result cx tv ee = (INL val,ee) /\
-            !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) = SOME rt /\
+            !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) = SOME rt /\
               eval_operand (vv_operand vv) t' = SOME w ==>
               w2n w + type_memory_size rt <= lo /\
               (!mem. mem_agree_outside tn.t_mem t'.vs_memory mem ==> val_in_memory rt val (w2n w) mem)) /\
-         (!ty' op. vv = StackValue ty' op /\ ~is_word_type (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ==>
-            ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) op G t') /\
+         (!ty' op. vv = StackValue ty' op /\ ~is_word_type (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ==>
+            ptr_buf_ok cenv (Call ann (IntCall abstract (src,name)) es dflt) op G t') /\
          (!ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory ==>
-            ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) p.ptr_operand G t') /\
+            ptr_buf_ok cenv (Call ann (IntCall abstract (src,name)) es dflt) p.ptr_operand G t') /\
          ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn)
        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)))
@@ -1124,7 +1124,7 @@ Resume intcall_return_normal_owned_kept[intret]:
      `dead_lo_ok H' (DF H') lo cenv cx` by simp[] >>
      drule_all intcall_return_ghost_inv >> simp[]) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
-       (Call ann (IntCall (src,name)) es dflt)) cenv cx s0 tn0 cs tc` by
+       (Call ann (IntCall abstract (src,name)) es dflt)) cenv cx s0 tn0 cs tc` by
     (`cenv.ce_modules = mods` by
        (drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
      `get_module_code cx src = SOME callee_tops` by
@@ -1133,7 +1133,7 @@ Resume intcall_return_normal_owned_kept[intret]:
      drule_all bodyFullSubscriptLiveImmSelectTheory.immutable_index_callable_closed_mods >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
      `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
-          (Call NoneT (IntCall (src,name)) es NONE)) cenv cx s0 tn0 t tn` by
+          (Call NoneT (IntCall abstract (src,name)) es NONE)) cenv cx s0 tn0 t tn` by
        (qhdtm_assum `intcall_entry_full_mods`
           (strip_assume_tac o PURE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
         first_assum ACCEPT_TAC) >>
@@ -1142,7 +1142,7 @@ Resume intcall_return_normal_owned_kept[intret]:
           (strip_assume_tac o SIMP_RULE (srw_ss()) [intcall_callee_exit_full_mods_def]) >>
         first_assum (qspecl_then [`v`,`ir`,`cs`] mp_tac) >> simp[]) >>
      irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
-     qexists_tac `expr_accesses cenv.ce_modules (Call NoneT (IntCall (src,name)) es NONE) ++
+     qexists_tac `expr_accesses cenv.ce_modules (Call NoneT (IntCall abstract (src,name)) es NONE) ++
                    stmts_accesses mods ss` >>
      reverse conj_tac
      >- (irule bodyPtrDefsTheory.ctor_immutable_kept_append >>
@@ -2053,17 +2053,17 @@ Theorem intcall_return_normal_owned:
   !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
    src callee_tops vis cenv cx tenv ty ann name
    es dflt es0 st0 sa sm shadow_sa shadow_sm vv s0 G0 tn0 mut nr args ret ss
-   rr prev penv rtv es1 t G tn rc rbs pvs callee entered bb inst lbl arg_ops argv dflts.
+   rr prev penv rtv es1 t G tn rc rbs pvs callee entered bb inst lbl arg_ops argv dflts abstract.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
     ALOOKUP mods src = SOME callee_tops /\
-    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
     lookup_callable_function cx.in_deploy name callee_tops = SOME (mut,nr,args,dflts,ret,ss) /\
     (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
     MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops /\
-    compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+    compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sm) /\
     compile_expr (gasShadowCompileBase$gas_shadow_env T cenv) ty
-      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa = (vv,shadow_sm) /\
+      (gas_shadow_expr (Call ann (IntCall abstract (src,name)) es dflt)) shadow_sa = (vv,shadow_sm) /\
     gas_shadow_state sa shadow_sa /\ gas_shadow_state sm shadow_sm /\
     gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
     gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
@@ -2100,34 +2100,34 @@ Theorem intcall_return_normal_owned:
      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
        (\H res ee G tn t'. ?tv. res = INL tv /\
-         vv_post_mods H ctx func cenv cx (Call ann (IntCall (src,name)) es dflt)
+         vv_post_mods H ctx func cenv cx (Call ann (IntCall abstract (src,name)) es dflt)
            es0 sa sm s0 ee tv vv t' /\
-         vv_store_bound cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
-           (lowered_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ee tv vv t' /\
+         vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
+           (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
          alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
          ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
-         ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) tv vv ee G tn t' /\
+         ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) tv vv ee G tn t' /\
          (!v. tv = Value v /\
               ~is_word_type
-                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) /\
+                (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) /\
               ~is_bytestring_type
-                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ==>
+                (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ==>
               vv_own cenv cx
-                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+                (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
                 sa sm ee tv vv t' /\
               (!ty' p. vv = LocatedValue ty' p ==> p.ptr_location = LocMemory)) /\
          (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
           ?val. read_result cx tv ee = (INL val,ee) /\
-            !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) = SOME rt /\
+            !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) = SOME rt /\
               eval_operand (vv_operand vv) t' = SOME w ==>
               w2n w + type_memory_size rt <= lo /\
               (!mem. mem_agree_outside tn.t_mem t'.vs_memory mem ==> val_in_memory rt val (w2n w) mem)) /\
-         (!ty' op. vv = StackValue ty' op /\ ~is_word_type (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ==>
-            ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) op G t') /\
+         (!ty' op. vv = StackValue ty' op /\ ~is_word_type (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ==>
+            ptr_buf_ok cenv (Call ann (IntCall abstract (src,name)) es dflt) op G t') /\
          (!ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory ==>
-            ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) p.ptr_operand G t') /\
+            ptr_buf_ok cenv (Call ann (IntCall abstract (src,name)) es dflt) p.ptr_operand G t') /\
          ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn)
        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)))

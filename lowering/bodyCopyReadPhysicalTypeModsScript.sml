@@ -88,7 +88,7 @@ Proof
       Cases_on `LENGTH args = 1 /\ ~ensure` >> gvs[] >>
       gvs[LENGTH_EQ_NUM_compute] >> metis_tac[])
   >~ [`IntCall`]
-  >- (strip_tac >> rename1 `IntCall fid` >> PairCases_on `fid` >>
+  >- (strip_tac >> rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
       fs[Once well_typed_expr_def] >>
       drule_all expr_sim_inv_mods_return_type >>
       gvs[lowered_value_type_def, expr_type_def, type_widens_to_def,
@@ -255,7 +255,7 @@ Proof
       drule_all copy_arg_read_layouts_mods >> strip_tac >>
       irule copy_abiencode_lowered_from_args_mods >> simp[] >>
       qexistsl_tac [`cx`,`ptvs`,`stvs`,`vs`] >> simp[])
-  >~ [`Call _ (IntCall _) _ _`]
+  >~ [`Call _ (IntCall _ _) _ _`]
   >- (rpt gen_tac >> strip_tac >> irule copy_intcall_read_lowered_mods >>
       simp[ETA_AX] >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >>

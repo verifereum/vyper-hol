@@ -25,11 +25,147 @@ Ancestors
   vyperStorageTrace vyperTypeEnv vyperTypeSystem vyperInterpreter vyperState
   vyperAST pair list exprSimDefs exprSimHypsDefs vyperStorageFootprint
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] supportedExprs
+  targetSubscriptSplit targetSubscriptContinuation exprLowering valueEncoding
+  stmtLoweringMono exprSimProps bodyPtrDefs freshWrites wordArgsPtr
+  exprLoweringProps compileEnv loweringStateRelDefs ptrDiscipline
+  vyperTypeEvalProofs[qualified] vyperTypeExprResult[qualified]
+  vyperTypeInvariants[qualified] exprSimHypsDefs[qualified] vyperPlaceFrames[qualified]
 
 val _ = Parse.hide "body";
 
-(* The element suffix exists for both kinds of subscriptable base; any
-   other base has no subscript type. *)
+Theorem tuple_tail_shift_frames[local]:
+  target_post H ctx func cenv cx es sa sm s0 mid pv bvt rb t1 /\
+  expr_post H ctx func cenv cx e mid sm sm t1 mid v iop t2 /\
+  stmt_state_rel H ctx func cenv cx es s0 /\
+  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM mid.scopes /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  (!l. FST rb <> Label l) /\ target_ptr_ok cenv pv rb G1 tn1 t1 /\
+  ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+  ghost_kept_at lo cenv mid sm G1 tn1 t1 G2 tn2 ==>
+  target_post H ctx func cenv cx es sa sm s0 mid pv bvt rb t2 /\
+  target_ptr_ok cenv pv rb G2 tn2 t2 /\
+  ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2
+Proof
+  strip_tac >>
+  `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
+  `place_readable cx mid pv` by fs[target_post_def] >>
+  conj_tac
+  >- (irule target_post_index_frame >> simp[] >>
+      qexistsl_tac [`e`, `mid`, `iop`, `sm`, `t1`, `v`] >> simp[]) >>
+  conj_tac
+  >- (qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [target_post_def]) >>
+      qpat_assum `ghost_kept_at lo cenv mid sm _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
+      Cases_on `FST rb` >>
+      fs[target_ptr_ok_def, op_prov_def, op_taint_def, local_ptrs_reserved_def] >>
+      metis_tac[]) >>
+  `!n b sz. local_region cenv mid.scopes t1 n b sz <=>
+             local_region cenv es.scopes s0 n b sz` by
+    (rpt gen_tac >> eq_tac >> strip_tac
+     >- (irule local_region_frame >>
+         conj_tac >- (qexists_tac `func` >>
+           fs[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_def]) >>
+         qexistsl_tac [`sa`, `mid.scopes`, `t1`] >> fs[target_post_def]) >>
+     irule local_region_frame_fwd >> qexistsl_tac [`s0`, `sa`, `es.scopes`] >>
+     fs[target_post_def]) >>
+  irule ghost_kept_at_trans >> simp[] >>
+  qexistsl_tac [`G1`, `mid`, `t1`, `sm`, `tn1`] >> fs[target_post_def]
+QED
+
+Theorem target_tuple_tail_full[local]:
+  target_pre_mods mods cenv cx env (SubscriptTarget bt e) es /\
+  type_place_target env bt = SOME (Type (TupleT tys)) ==>
+  subscript_tail_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    cenv cx env bt e es
+Proof
+  strip_tac >> simp[subscript_tail_full_def, type_place_target_SubscriptTarget] >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  drule target_subscript_tuple_literal >>
+  disch_then (qspec_then `cx` strip_assume_tac) >>
+  `sn = sm` by
+    (qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
+     gvs[subscript_vtype_def, AllCaseEqs()] >>
+     simp[lower_value_def, compile_expr_def, compile_literal_vv_def, unwrap_value_def,
+          comp_bind_def, comp_return_def, expr_type_def]) >>
+  `mid2 = mid1 /\ v = IntV n` by gvs[evaluation_state_component_equality] >>
+  gvs[] >> rename1 `eval_base_place cx bt (es with gas_obs := base_gas) = (INL pv,mid)` >>
+  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `storage_trace_frame (eval_base_place cx bt)` by simp[evaluate_storage_trace_frame] >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==> valid_horizon cx st0 H es.storage_trace` by
+    (rpt strip_tac >> drule_all valid_horizon_frame >> simp[]) >>
+  `sa.cs_next_id <= sm.cs_next_id` by
+    (qspecl_then [`bt`, `cenv`, `sa`] mp_tac ci_mono_compile_get_target_ptr >>
+     simp[ci_mono_def]) >>
+  `!l. FST rb <> Label l` by
+    drule_all_then ACCEPT_TAC target_subscript_typed_base_not_label_mods >>
+  `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
+    (drule vyperEvalExprPreservesScopesDomTheory.eval_base_place_preserves_scopes_dom >> simp[]) >>
+  `well_formed_vtype (get_tenv cx) (Type (TupleT tys))` by
+    (drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     drule_then assume_tac vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >>
+     drule_all vyperTypeEvalProofsTheory.type_place_target_well_formed_vtype_stmt >>
+     simp[]) >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+    target_post H ctx func cenv cx es sa sm s0 mid pv (Type (TupleT tys)) rb t2 /\
+    ghost_inv_at (DF H) lo d cenv cx mid G2 tn2 t2 /\
+    target_ptr_ok cenv pv rb G2 tn2 t2 /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
+    (rpt strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >>
+     `stmt_state_rel H ctx func cenv cx es s0` by metis_tac[] >>
+     drule_all tuple_tail_shift_frames >> simp[]) >>
+  suspend "emit"
+QED
+
+Resume target_tuple_tail_full[emit]:
+  `target_post (storage_trace_horizon mid.storage_trace) ctx func cenv cx es sa sm s0
+     mid pv (Type (TupleT tys)) rb t2` by metis_tac[] >>
+  qpat_x_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [target_post_def]) >>
+  drule target_subscript_compile_decompose >> strip_tac >> gvs[value_type_place_def] >>
+  `!id path. pv = PlaceR (MemoryPlace id path) ==>
+     ?entry v. lookup_scopes id mid.scopes = SOME entry /\
+               evaluate_subscripts entry.type entry.value path = INL v` by
+    (rpt strip_tac >> gvs[] >>
+     drule stmtSimForArrayFrameTheory.eval_base_place_memory_root >>
+     rewrite_tac[exprSimPopNestedLocalHandoffTheory.place_access_target_root] >> strip_tac >>
+     `target_pre_mods mods cenv cx env bt (es with gas_obs := base_gas)` by
+       (`target_pre_mods mods cenv cx env bt es` by metis_tac[target_pre_mods_sub] >>
+        fs[target_pre_mods_def]) >>
+     drule_all local_base_place_live_mods >> simp[]) >>
+  drule_all tuple_target_place_step >> strip_tac >>
+  gvs[compile_tuple_subscript_def, oEL_THM, value_type_place_def] >>
+  suspend "outcome"
+QED
+
+Resume target_tuple_tail_full[outcome]:
+  qmatch_asmsub_abbrev_tac `emit_op ADD [FST rb; Lit (n2w off)] sm` >>
+  `s0.vs_alloca_next <= t2.vs_alloca_next` by decide_tac >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+     target_post H ctx func cenv cx es sa sm s0 mid pv (Type (TupleT tys)) rb t2 /\
+     ghost_inv_at (DF H) lo d cenv cx mid G2 tn2 t2 /\
+     target_ptr_ok cenv pv' rb G2 tn2 t2 /\
+     ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
+    (rpt strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> simp[]) >>
+  drule_all target_add_suffix_full >>
+  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+  qexistsl_tac [`G'`,`mid`,`INL pv'`,`u`,`tn'`] >>
+  conj_tac >- simp[target_subscript_extend_gas_obs] >>
+  rpt strip_tac >>
+  `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >> fs[value_type_place_def]
+QED
+
+Finalise target_tuple_tail_full[local]
+
+(* The element suffix follows the base descriptor. *)
 Theorem subscript_tail_full_ok:
   contract_inv mods exps ctx cenv cx /\
   module_body_inv mods cenv.ce_module tops cenv cx /\
@@ -42,6 +178,8 @@ Proof
   rename1 `SOME bvt` >> Cases_on `bvt`
   >- (rename1 `Type ty` >> Cases_on `?et bd. ty = ArrayT et bd`
       >- (gvs[] >> irule target_array_tail_full >> metis_tac[]) >>
+      Cases_on `?tys. ty = TupleT tys`
+      >- (gvs[] >> irule target_tuple_tail_full >> metis_tac[]) >>
       simp[subscript_tail_full_def, type_place_target_SubscriptTarget] >>
       rpt strip_tac >> gvs[] >> Cases_on `ty` >> gvs[subscript_vtype_def]) >>
   irule target_mapping_tail_full >> metis_tac[]

@@ -374,7 +374,7 @@ Proof
     (drule_then strip_assume_tac checker_env_place_info >>
      irule place_type_well_typed_on_defined >> simp[] >> metis_tac[]) >>
   simp[supported_subscript_place_def, supported_place_info_def] >>
-  Cases_on `expr_type be` >> gvs[subscript_type_ok_def, checker_agg_ok_def]
+  Cases_on `expr_type be` >> gvs[subscript_type_ok_def, subscript_vtype_def, checker_agg_ok_def]
   >~ [`ArrayT`] >- metis_tac[supported_place_array_element]
   >> Cases_on `key` >> gvs[] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
   metis_tac[supported_place_type_tuple_el]
@@ -441,7 +441,7 @@ Theorem checker_subscript_pure_place[local]:
   checker_env_ok tops env /\ supported_pure_expr tops e2 /\
   type_place_expr env e1 = SOME vt /\ supported_place_expr tops e1 /\
   check_value_type (type_env tops) vt /\
-  subscript_vtype vt (expr_type e2) = SOME (Type ty) ==>
+  subscript_vtype vt e2 = SOME (Type ty) ==>
   supported_pure_expr tops (Subscript ty e1 e2) /\ checker_agg_ok tops ty
 Proof
   strip_tac >> simp[supported_pure_expr_def] >>
@@ -669,7 +669,7 @@ Proof
   >- (rpt strip_tac >> gvs[well_typed_expr_def,
         expr_type_def, supported_pure_expr_def, every_pure_eta] >>
       res_tac >> fs[] >> drule_all checker_pop_agg >> simp[])
-  >~ [`supported_pure_expr _ (Call _ (IntCall _) _ _)`]
+  >~ [`supported_pure_expr _ (Call _ (IntCall _ _) _ _)`]
   >- (rpt strip_tac >> gvs[well_typed_expr_def,  expr_type_def, supported_pure_expr_def, every_pure_eta,
         supported_pure_exprs_every] >>
       res_tac >> fs[] >>

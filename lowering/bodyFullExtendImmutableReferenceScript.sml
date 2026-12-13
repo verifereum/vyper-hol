@@ -379,7 +379,7 @@ Resume immutable_reference_attribute_step[add]:
   fs[allocLimitsTheory.target_through_dynarray_def]
 QED
 
-Finalise immutable_reference_attribute_step
+Finalise immutable_reference_attribute_step[local]
 
 Triviality immutable_reference_horizon_gas_obs:
   storage_trace_frame f /\ f (es with gas_obs := gs) = (res,ee) /\
@@ -433,6 +433,16 @@ Triviality immutable_reference_extend_shape:
 Proof
   simp[extend_place_def, bind_def, ignore_bind_def, return_def, AllCaseEqs()] >>
   strip_tac >> gvs[]
+QED
+
+Triviality immutable_reference_extend_result:
+  bind (extend_place cx (PlaceR (ImmutablePlace src id path)) sub)
+       get_place st = (INL p,ee) ==>
+  extend_place cx (PlaceR (ImmutablePlace src id path)) sub st = (INL (PlaceR p),ee)
+Proof
+  Cases_on `extend_place cx (PlaceR (ImmutablePlace src id path)) sub st` >>
+  rename1 `extend_place _ _ _ _ = (res,st')` >> Cases_on `res` >> simp[bind_def] >>
+  drule_then strip_assume_tac immutable_reference_extend_shape >> simp[get_place_def,return_def]
 QED
 
 Triviality immutable_reference_extend_map:
@@ -532,6 +542,14 @@ Triviality immutable_reference_subscript_step:
           op_taint tn bop = {} /\ op_taint tn iop = {} /\
           op_prov G bop = NONE /\ op_prov G iop = NONE) ==>
      C b G tn t (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV i)) tag) /\
+  (!b G tn t path root_ty itv tvs i pre_capture post_capture child.
+     cenv.ce_module_var_type (src,id) = SOME root_ty /\
+     evaluate_type (get_tenv cx) root_ty = SOME itv /\
+     subscripts_type itv path = SOME (TupleTV tvs) /\
+     extend_place cx (PlaceR (ImmutablePlace src id path))
+       (ValueSubscript (IntV i)) pre_capture = (INL child,post_capture) /\
+     0 <= i /\ Num i < LENGTH tvs ==>
+     C b G tn t (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV i)) NONE) /\
   (contract_inv mods exps ctx cenv cx /\ module_body_inv mods cenv.ce_module tops cenv cx) /\
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_base_target_full_ok_mods mods exps cx (SubscriptTarget bt e) /\
@@ -616,7 +634,6 @@ Proof
   qpat_assum `type_place_target _ (SubscriptTarget _ _) = _`
     (strip_assume_tac o REWRITE_RULE [type_place_target_SubscriptTarget]) >>
   drule_all_then strip_assume_tac immutable_target_place_type >> gvs[] >>
-  `?et bd. ty' = ArrayT et bd` by (Cases_on `ty'` >> fs[subscript_vtype_def]) >> gvs[] >>
   Cases_on `compile_target_reference compile_expr cenv bt sa` >>
   rename1 `compile_target_reference _ _ _ _ = (res,sm)` >> Cases_on `res` >>
   rename1 `compile_target_reference _ _ bt sa = ((rb,anc),sm)` >>
@@ -682,6 +699,10 @@ Resume immutable_reference_subscript_step[child]:
 QED
 
 Resume immutable_reference_subscript_step[selected]:
+  Cases_on `?tys. ty' = TupleT tys`
+  >- (pop_assum (qx_choose_then `tys` SUBST_ALL_TAC) >> suspend "tuple_source") >>
+  `?et bd. ty' = ArrayT et bd` by (Cases_on `ty'` >> fs[subscript_vtype_def]) >>
+  qpat_x_assum `ty' = ArrayT et bd` SUBST_ALL_TAC >>
   qpat_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [imm_target_post_def]) >>
   `rb = (FST rb,SOME LocCode,SOME (ValPT (ArrayT et bd)))` by
@@ -818,7 +839,7 @@ Resume immutable_reference_subscript_step[index_ready]:
      simp[Abbr `ix`]) >>
   `expr_body_pre_mods mods cenv cx env e ix` by (simp[Abbr `ix`] >> metis_tac[]) >>
   `is_int_type (expr_type e) /\ ty = et` by
-    (qpat_assum `subscript_vtype (Type (ArrayT et bd)) (expr_type e) = SOME (Type ty)` mp_tac >>
+    (qpat_assum `subscript_vtype (Type (ArrayT et bd)) e = SOME (Type ty)` mp_tac >>
      simp_tac (srw_ss()) [subscript_vtype_def,AllCaseEqs()]) >>
   qpat_x_assum `ty = et` SUBST_ALL_TAC >>
   `is_word_type (expr_type e)` by
@@ -1212,12 +1233,106 @@ Resume immutable_reference_subscript_step[fixed_offset]:
   simp[]
 QED
 
-Finalise immutable_reference_subscript_step
+Resume immutable_reference_subscript_step[tuple_source]:
+  drule target_subscript_tuple_literal >>
+  disch_then (qspec_then `cx` strip_assume_tac) >> gvs[] >>
+  `mid1 with gas_obs := [] = mid1` by simp[evaluation_state_component_equality] >>
+  `eval_target_place cx bt (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
+     (INL (ImmutablePlace src id path),mid1)` by
+    (qpat_assum `!tail. eval_target_reference _ _ _ = _`
+       (qspec_then `[]` (mp_tac o REWRITE_RULE [APPEND_NIL])) >>
+     simp[immutable_reference_place_project]) >>
+  `expr_sim_inv_mods mods cenv cx env mid1` by
+    (irule aug_place_target_inv_mods >>
+     qexistsl_tac [`INL (ImmutablePlace src id path)`,
+       `es with gas_obs := gas_explicit marks s0.vs_gas_readings`,`bt`] >> simp[]) >>
+  qpat_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [imm_target_post_def]) >>
+  drule_all immutable_tuple_target_source >> strip_tac >>
+  qpat_x_assum `ptv = TupleTV tvs` SUBST_ALL_TAC >>
+  `LENGTH tvs = LENGTH tys` by
+    (drule vyperTypeValuesTheory.evaluate_type_TupleT_cases >>
+     simp[] >> metis_tac[LIST_REL_LENGTH]) >>
+  `subscripts_type itv path = SOME (TupleTV tvs)` by
+    (qpat_assum `mem_path_offset itv path = _`
+       (ACCEPT_TAC o CONJUNCT1 o MATCH_MP exprSimPropsTheory.mem_path_offset_sound)) >>
+  `IS_SOME (type_place_target env bt)` by simp[] >>
+  drule_all_then (qx_choosel_then [`src'`,`id'`,`root_ty`] strip_assume_tac)
+    typed_immutable_target_root >>
+  `src' = src /\ id' = id` by
+    (qpat_assum `target_root bt = TopLevelNameTarget (src',id')` mp_tac >>
+     qpat_assum `target_root bt = TopLevelNameTarget (src,id)` (fn th => simp[NoAsms,th])) >>
+  qpat_x_assum `src' = src` SUBST_ALL_TAC >> qpat_x_assum `id' = id` SUBST_ALL_TAC >>
+  `cenv.ce_module_var_type (src,id) = SOME root_ty /\
+     evaluate_type (get_tenv cx) root_ty = SOME itv` by
+    (drule_all_then strip_assume_tac immutable_target_write_root >> simp[]) >>
+  `!gs. extend_place cx (PlaceR (ImmutablePlace src id path))
+     (ValueSubscript (IntV n)) (mid1 with gas_obs := gs) =
+       (INL (PlaceR (ImmutablePlace src id (path ++ [ValueSubscript (IntV n)]))),
+        mid1 with gas_obs := gs)` by
+    (qx_gen_tac `gs` >> irule immutable_reference_extend_result >> simp[]) >>
+  qpat_x_assum `compile_target_reference _ _ (SubscriptTarget _ _) _ = _` mp_tac >>
+  simp[Once compile_target_reference_def,comp_bind_def,comp_return_def,
+       LET_THM,compile_tuple_subscript_def,oEL_THM] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
+  suspend "tuple_add"
+QED
+
+Resume immutable_reference_subscript_step[tuple_add]:
+  qmatch_asmsub_abbrev_tac `emit_op ADD [FST rb; Lit (n2w field_off)] sm` >>
+  `sa.cs_next_var <= sm.cs_next_var` by fs[ci_mono_def] >>
+  `op_taint tn1 (FST rb) = {}` by fs[target_ptr_ok_def] >>
+  rename1 `emit_op ADD _ sm = (dst,sb)` >>
+  mp_tac (Q.INST [`ee` |-> `mid1`, `t` |-> `t1`, `G` |-> `G1`, `tn` |-> `tn1`,
+     `bty` |-> `TupleT tys`, `fty` |-> `EL (Num n) tys`, `ftv` |-> `EL (Num n) tvs`,
+     `path'` |-> `path ++ [ValueSubscript (IntV n)]`,
+     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    bodyFullTargetAttributeTheory.immutable_target_field_add_frame) >>
+  (impl_tac >- (simp[Abbr `field_off`] >> gen_tac >> strip_tac >>
+    qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> ?tags'. _`
+      (drule_then strip_assume_tac) >> simp[])) >>
+  strip_tac >> suspend "tuple_finish"
+QED
+
+Resume immutable_reference_subscript_step[tuple_finish]:
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+  qabbrev_tac `site = (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV n))` >>
+  qexistsl_tac [`G'`,`mid1`,`INL (PlaceR (ImmutablePlace src id (path ++ [ValueSubscript (IntV n)])), sites ++ [site])`,`u`,`tn'`] >>
+  conj_tac
+  >- (pure_rewrite_tac[ETA_THM] >> simp[Once bind_def] >>
+      simp[bind_def,return_def,Abbr `site`]) >>
+  gen_tac >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
+      gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
+  simp[] >>
+  qexists_tac `tags ++ [NONE]` >>
+  simp[rich_listTheory.FILTER_APPEND,MAP_APPEND,LIST_REL_APPEND_suff] >>
+  `LIST_REL (C sb G' tn' u) sites tags` by
+    (irule LIST_REL_mono >> qexists_tac `C sm G1 tn1 t1` >> simp[] >>
+     rpt strip_tac >> qpat_assum `!a b G tn t J tj u site tag. _` irule >>
+     qexistsl_tac [`G1`,`sm`,`t1`,`tn1`] >> simp[]) >>
+  `C sb G' tn' u site NONE` by
+    (simp[Abbr `site`] >>
+     qpat_assum `!b G tn t p ts i before after q. _ ==> C _ _ _ _ _ NONE` irule >>
+     rpt conj_tac
+     >- (qexists_tac `tvs` >> simp[])
+     >- (qexistsl_tac [`PlaceR (ImmutablePlace src id (path ++ [ValueSubscript (IntV n)]))`,
+                         `mid1 with gas_obs := []`,`mid1 with gas_obs := []`] >>
+         qpat_assum `!gs. extend_place cx _ _ _ = _` (qspec_then `[]` ACCEPT_TAC)) >>
+     first_assum ACCEPT_TAC) >>
+  simp[] >> rpt strip_tac >> gvs[] >>
+  irule immutable_target_fixed_snoc >> rpt conj_tac
+  >- (qexistsl_tac [`k`,`TupleTV tvs`] >> simp[])
+  >- (qexistsl_tac [`k+field_off`,`EL (Num n) tvs`] >> simp[Abbr `field_off`]) >>
+  fs[allocLimitsTheory.target_through_dynarray_def]
+QED
+
+Finalise immutable_reference_subscript_step[local]
 
 Theorem body_imm_target_reference_sim_full:
   !cenv cx. ?C.
     C = (\sb G tn t site tag.
-      ?src id path root_ty itv etv bd i pre_capture post_capture child.
+      (?src id path root_ty itv etv bd i pre_capture post_capture child.
         site = (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV i)) /\
         cenv.ce_module_var_type (src,id) = SOME root_ty /\
         evaluate_type (get_tenv cx) root_ty = SOME itv /\
@@ -1236,7 +1351,15 @@ Theorem body_imm_target_reference_sim_full:
               copy_old_operand sb bop /\ copy_old_operand sb iop /\
               (!l. bop <> Label l /\ iop <> Label l) /\
               op_taint tn bop = {} /\ op_taint tn iop = {} /\
-              op_prov G bop = NONE /\ op_prov G iop = NONE) /\
+              op_prov G bop = NONE /\ op_prov G iop = NONE) \/
+      (?src id path root_ty itv tvs i pre_capture post_capture child.
+        site = (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV i)) /\
+        cenv.ce_module_var_type (src,id) = SOME root_ty /\
+        evaluate_type (get_tenv cx) root_ty = SOME itv /\
+        subscripts_type itv path = SOME (TupleTV tvs) /\
+        extend_place cx (PlaceR (ImmutablePlace src id path))
+          (ValueSubscript (IntV i)) pre_capture = (INL child,post_capture) /\
+        0 <= i /\ Num i < LENGTH tvs /\ tag = NONE)) /\
     (!sa sb G tn t J tj u site tag.
        ci_mono sa sb /\ C sa G tn t site tag /\
        (!x w. not_fresh_at sa x /\ lookup_var x t = SOME w ==>
@@ -1309,8 +1432,16 @@ Proof
   rpt gen_tac >> qmatch_goalsub_abbrev_tac `_ = Cap` >>
   simp_tac bool_ss [] >>
   conj_asm1_tac
-  >- (simp[Abbr `Cap`] >> rpt gen_tac >> strip_tac >>
-      qexistsl_tac [`src`,`id`,`path`,`root_ty`,`itv`,`etv`,`bd`,`i`,
+  >- (simp[Abbr `Cap`] >> rpt gen_tac >> strip_tac
+      >- (disj1_tac >> suspend "array_capture_frame") >>
+      disj2_tac >>
+      qexistsl_tac [`src`,`id`,`path`,`root_ty`,`itv`,`tvs`,`i`,
+                    `pre_capture`,`post_capture`,`child`] >> simp[]) >>
+  suspend "induction"
+QED
+
+Resume body_imm_target_reference_sim_full[array_capture_frame]:
+  qexistsl_tac [`src`,`id`,`path`,`root_ty`,`itv`,`etv`,`bd`,`i`,
                     `pre_capture`,`post_capture`,`child`] >>
       asm_rewrite_tac[] >> Cases_on `bd` >> fs[] >>
       qpat_assum `!l. bop <> Label l /\ iop <> Label l`
@@ -1319,7 +1450,10 @@ Proof
         immutable_reference_operand_frame) >>
       mp_tac (Q.INST [`op` |-> `iop`,`w` |-> `n2w (Num i)`]
         immutable_reference_operand_frame) >>
-      asm_rewrite_tac[] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
+      asm_rewrite_tac[] >> rpt strip_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume body_imm_target_reference_sim_full[induction]:
   recInduct base_assignment_target_induct >>
   simp[target_root_def, target_indices_pre_mods_def, target_indices_def,
        bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >>
@@ -1355,7 +1489,12 @@ Proof
       irule (Q.INST [`C` |-> `Cap`] immutable_reference_subscript_step) >>
       conj_tac >- (first_assum ACCEPT_TAC) >>
       conj_tac
-      >- (simp_tac bool_ss [Abbr `Cap`] >> rpt strip_tac >>
+      >- (simp_tac bool_ss [Abbr `Cap`] >> rpt strip_tac >> disj2_tac >>
+          qexistsl_tac [`src`,`id`,`path`,`root_ty`,`itv`,`tvs`,`i`,
+                        `pre_capture`,`post_capture`,`child`] >>
+          simp[]) >>
+      conj_tac
+      >- (simp_tac bool_ss [Abbr `Cap`] >> rpt strip_tac >> disj1_tac >>
           qexistsl_tac [`src`,`id`,`path`,`root_ty`,`itv`,`etv`,`bd`,`i`,
                         `pre_capture`,`post_capture`,`child`] >>
           asm_rewrite_tac[]) >>
@@ -1378,3 +1517,5 @@ Proof
   (conj_tac >- (qexists_tac `tops` >> simp[])) >>
   qexists_tac `env` >> simp[]
 QED
+
+Finalise body_imm_target_reference_sim_full

@@ -43,7 +43,7 @@ Proof
      >- (pure_rewrite_tac[arithmeticTheory.LT_ADD_RCANCEL] >>
          irule expr_call_arg_bound >> simp[])
      >> gvs[] >> simp[expr_call_default_bound]) >>
-  `!fid e t. target = IntCall fid /\
+  `!abstract fid e t. target = IntCall abstract fid /\
      MEM e (omitted_defaults ce (nsid_to_string fid) (LENGTH es)) ==>
      runtime_sym_expr_contract tops cfn
        (cenv_without_defaults ce (nsid_to_string fid)) t e` by
