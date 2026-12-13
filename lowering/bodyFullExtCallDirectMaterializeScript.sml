@@ -174,12 +174,10 @@ Proof
   qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
   `su.cs_next_id <= sb.cs_next_id` by fs[ci_mono_def] >>
   qpat_assum `~is_word_type ty ==> _ \/ _` (drule_then (DISJ_CASES_THEN assume_tac))
-  >- (qexistsl_tac [`si`,`ss`] >> rpt conj_tac >> TRY decide_tac >>
-      qpat_assum `ty = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
-      first_assum ACCEPT_TAC)
-  >> qexistsl_tac [`su`,`sb`] >> rpt conj_tac >> TRY decide_tac >>
-  qpat_assum `ty = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
-  first_assum ACCEPT_TAC
+  >- (qexistsl_tac [`si`,`ss`] >> rpt conj_tac
+      >~ [`~is_word_type _`] >- gvs[] >> decide_tac)
+  >> qexistsl_tac [`su`,`sb`] >> rpt conj_tac
+  >~ [`~is_word_type _`] >- gvs[] >> decide_tac
 QED
 
 Theorem abi_encode_saved_restore_row_pure =

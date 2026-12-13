@@ -4,7 +4,7 @@ Ancestors
   bodyFullPreds bodySimFull
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   exprSimAbiEncodeRuntimeInputs abiEncodeArgsCase abiEncodeEndpointMetadata abiEncodeSnapshotOperandProps
-  createCtorEncoderOperandMods createCtorEncoderLength exprBodyPreProps targetPlaceSim
+  createCtorEncoderOperandMods ghostObservationPtr[qualified] exprBodyPreProps targetPlaceSim
   stmtSimProps[qualified,ignore_grammar]
   abiBuiltinEncodeCode abiBuiltinEncodeMethod abiBuiltinEncodeAllocate bodyFullAbiEncodeSetupTail
   bodyFullAbiEncodeAllocOrigin bodyFullAbiEncodeFinish bodyFullAbiEncodeResultResources
@@ -39,6 +39,81 @@ Ancestors
   abiEncodeLinkedOperandPre gasOutcomeFullBindMods
   gasExemptCertMods bodyInvCodeProps
 Libs pairLib horizonTypeLib
+
+Triviality abi_encode_saved_ctor_row_frame:
+  extcall_positional_post keep DF lo d ctx func ce cx env [] args svs sa se es s0 G0 tn0
+    H (INL vs) ee G tn s /\
+  valid_horizon cx st0 H ee.storage_trace /\
+  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
+    shared pbase capacity root dst dst_offset prefix a u Gu tu /\
+  i < LENGTH args /\ e = EL i args /\ sv = EL i svs /\ v = EL i vs /\
+  ce.ce_is_ctor /\ vv_location sv = SOME LocCode /\
+  evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\ value_has_type tv v ==>
+  (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
+  (!base w.
+    (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) = SOME base /\
+    eval_operand (vv_operand sv) s = SOME w ==>
+    mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
+      mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory /\
+    w2n w + type_memory_size tv <= lo /\
+    (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+      val_in_memory tv v (w2n (base + w)) mem))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `extcall_positional_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def, sumTheory.INL_11]) >>
+  qpat_assum `LIST_REL _ (ZIP (args,svs)) vs`
+    (qspec_then `i` mp_tac o cj 2 o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  simp[LENGTH_ZIP, EL_ZIP] >>
+  disch_then (assume_tac o List.last o CONJUNCTS) >>
+  qpat_x_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
+  `immutable_base_zero ce s /\ immutable_base_zero ce u` by
+    (conj_tac
+     >- (qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+           (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero)) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ ce _ ee u /\ _`
+       (qspec_then `H` (drule_then
+         (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero o CONJUNCT1)))) >>
+  fs[immutable_base_zero_def] >>
+  qx_genl_tac [`imm_base`, `w`] >> strip_tac >>
+  `imm_base = 0w` by (Cases_on `ce.ce_imm_alloca` >> fs[]) >>
+  qpat_x_assum `imm_base = 0w` SUBST_ALL_TAC >>
+  `w2n w + type_memory_size tv <= lo /\
+    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+      val_in_memory tv v (w2n w) mem)` by
+    (qpat_assum `vv_location (EL i svs) = SOME LocCode ==> !rt w. _` (fn row =>
+       qpat_assum `sv = EL i svs` (fn eq =>
+         qpat_assum `vv_location sv = SOME LocCode`
+           (mp_tac o Q.SPECL [`tv`, `w`] o MATCH_MP row o REWRITE_RULE [eq]))) >>
+     qpat_assum `e = EL i args` (fn eq =>
+       qpat_assum `evaluate_type _ (lowered_value_type ce e) = SOME tv`
+         (fn ty => simp[REWRITE_RULE [eq] ty]))) >>
+  simp_tac (srw_ss()) [wordsTheory.WORD_ADD_0] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (irule logStoreDataOriginPtrTheory.mem_agree_outside_window >>
+      qexists_tac `{j | lo <= j}` >>
+      simp[mem_agree_outside_def] >> decide_tac)
+  >~ [`type_memory_size tv + w2n w <= lo`] >- decide_tac >>
+  qpat_x_assum `v = EL i vs` SUBST_ALL_TAC >>
+  `val_wf tv (EL i vs)` by
+    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_footprint tv (EL i vs) <= type_memory_size tv` by
+    (irule LESS_EQ_TRANS >> qexists_tac `val_store_size tv (EL i vs)` >>
+     simp[exprSimPropsTheory.val_footprint_le_store_size,
+          exprSimPropsTheory.val_store_size_le]) >>
+  match_mp_tac (Q.SPECL
+    [`tn.t_mem`, `tu.t_mem`, `s.vs_memory`, `u.vs_memory`, `{j | lo <= j}`, `tv`, `EL i vs`, `w2n w`]
+    ghostObservationPtrTheory.robust_val_in_memory_exterior_no_new_taint) >>
+  simp_tac (srw_ss()) [arithmeticTheory.NOT_LESS_EQUAL] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac >>
+  FIRST [decide_tac,
+    FIRST [rename1 `mem_bytes_at j 1 u.vs_memory = _`,
+           rename1 `j IN tn.t_mem`] >>
+    qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+      (qspec_then `j` mp_tac) >>
+    simp[]]
+QED
 
 Theorem abi_encode_argument_accesses[local]:
   !args acc.
@@ -795,7 +870,7 @@ Resume abi_encode_vv_full_from_packaging[wrapped_row_execute]:
          (Q.INST [`shared` |-> `st.cs_next_id`, `pbase` |-> `p`, `capacity` |-> `N`,
            `dst` |-> `dp`, `dst_offset` |-> `32+k`, `u` |-> `vstate`,
            `Gu` |-> `Gv`, `tu` |-> `tvstate`]
-           createCtorEncoderLengthTheory.abi_encode_saved_ctor_row_frame) o concl) >>
+           abi_encode_saved_ctor_row_frame) o concl) >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
        simp[Abbr `e`, Abbr `sv`, Abbr `v`]) >>
      disch_then ACCEPT_TAC) >>
@@ -1294,7 +1369,7 @@ Resume abi_encode_vv_full_from_packaging[standalone_restore_premises]:
          (Q.INST [`shared` |-> `st.cs_next_id`, `pbase` |-> `p`, `capacity` |-> `N`,
            `dst` |-> `dp`, `dst_offset` |-> `32+k`, `u` |-> `pre`,
            `Gu` |-> `Gpre`, `tu` |-> `tnpre`, `a` |-> `ready`, `i` |-> `0`]
-           createCtorEncoderLengthTheory.abi_encode_saved_ctor_row_frame) o concl) >>
+           abi_encode_saved_ctor_row_frame) o concl) >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[Abbr `ty`]) >>
      disch_then ACCEPT_TAC) >>
   namedCases_on `sv` ["tag op0", "tag pp"] >>

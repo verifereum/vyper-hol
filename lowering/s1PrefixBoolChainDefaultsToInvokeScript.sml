@@ -312,7 +312,7 @@ QED
 
 Theorem supplied_arg_write_in_call[local]:
   MEM e es /\ MEM (WriteAcc ref) (expr_accesses mods e) ==>
-  MEM (WriteAcc ref) (expr_accesses mods (Call ann (IntCall key) es NONE))
+  MEM (WriteAcc ref) (expr_accesses mods (Call ann (IntCall abstract key) es NONE))
 Proof
   strip_tac >>
   `!a. MEM a (accesses_expr e) ==> MEM a (accesses_exprs es)` by
@@ -324,7 +324,7 @@ Proof
   qpat_x_assum `MEM (WriteAcc ref) _` mp_tac >>
   simp[expr_accesses_def, accesses_expr_def, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
   `!fnid. MEM fnid (reached_functions mods e) ==>
-     MEM fnid (reached_functions mods (Call ann (IntCall key) es NONE))` by
+     MEM fnid (reached_functions mods (Call ann (IntCall abstract key) es NONE))` by
     (simp[reached_functions_def, int_calls_expr_def, MEM_APPEND,
           MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
   metis_tac[]

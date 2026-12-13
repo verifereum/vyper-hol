@@ -39,13 +39,13 @@ QED
 
 Theorem nonmutating_expr_read_only_calls:
   (!c e. ~expr_can_mutate c e ==>
-     EVERY (\id. ~call_can_mutate c (IntCall id)) (int_calls_expr e)) /\
+     EVERY (\id. ~call_can_mutate c (IntCall F id)) (int_calls_expr e)) /\
   (!c es. ~exprs_can_mutate c es ==>
-     EVERY (\id. ~call_can_mutate c (IntCall id)) (int_calls_exprs es)) /\
+     EVERY (\id. ~call_can_mutate c (IntCall F id)) (int_calls_exprs es)) /\
   (!c oe. ~opt_expr_can_mutate c oe ==>
-     EVERY (\id. ~call_can_mutate c (IntCall id)) (int_calls_opt oe)) /\
+     EVERY (\id. ~call_can_mutate c (IntCall F id)) (int_calls_opt oe)) /\
   (!c kes. ~named_exprs_can_mutate c kes ==>
-     EVERY (\id. ~call_can_mutate c (IntCall id)) (int_calls_named_exprs kes))
+     EVERY (\id. ~call_can_mutate c (IntCall F id)) (int_calls_named_exprs kes))
 Proof
   ho_match_mp_tac expr_can_mutate_ind >>
   rw[expr_can_mutate_def,int_calls_expr_def,listTheory.EVERY_APPEND] >>
@@ -55,21 +55,21 @@ QED
 Theorem view_expr_direct_accesses[local]:
   (!env e mods. well_typed_expr env e /\ expr_mutability_ok mods View e ==>
     (!key. ~MEM (WriteAcc (StateRef key)) (accesses_expr e)) /\
-    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_expr e)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_expr e)) /\
   (!env e. !vt mods. type_place_expr env e = SOME vt /\ expr_mutability_ok mods View e ==>
     (!key. ~MEM (WriteAcc (StateRef key)) (accesses_expr e)) /\
-    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_expr e)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_expr e)) /\
   (!env tgt. !vt mods. type_place_target env tgt = SOME vt /\ target_mutability_ok mods View tgt ==>
     (~toplevel_target tgt ==> !key. ~MEM (WriteAcc (StateRef key)) (accesses_target tgt)) /\
-    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_target tgt)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_target tgt)) /\
   (!env es mods. well_typed_exprs env es /\ EVERY (expr_mutability_ok mods View) es ==>
     (!key. ~MEM (WriteAcc (StateRef key)) (accesses_exprs es)) /\
-    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_exprs es)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_exprs es)) /\
   (!env opt. well_typed_opt env opt ==> T) /\
   (!env kes mods. well_typed_named_exprs env kes /\
     EVERY (expr_mutability_ok mods View) (MAP SND kes) ==>
     (!key. ~MEM (WriteAcc (StateRef key)) (accesses_named_exprs kes)) /\
-    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_named_exprs kes))
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_named_exprs kes))
 Proof
   ho_match_mp_tac well_typed_expr_ind >>
   rw[well_typed_expr_def, expr_mutability_ok_def, accesses_expr_def, int_calls_expr_def,
@@ -81,7 +81,7 @@ Theorem view_typed_atarget_direct_accesses[local]:
   !env tgt ty mods.
     well_typed_atarget env tgt ty /\ atarget_mutability_ok mods View tgt ==>
     (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget tgt)) /\
-    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atarget tgt)
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget tgt)
 Proof
   recInduct well_typed_atarget_ind >> conj_tac
   >- (simp[well_typed_atarget_def, well_typed_target_def, atarget_mutability_ok_def,
@@ -91,13 +91,13 @@ Proof
   simp[well_typed_atarget_def, atarget_mutability_ok_def] >>
   rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
   `EVERY (\t. (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget t)) /\
-             EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atarget t)) tgts` by
+             EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget t)) tgts` by
     (gvs[LIST_REL_EL_EQN, EVERY_EL, MEM_EL] >> rpt strip_tac >>
      metis_tac[]) >>
   `!ts. EVERY (\t. (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget t)) /\
-                    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atarget t)) ts ==>
+                    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget t)) ts ==>
         (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atargets ts)) /\
-        EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atargets ts)` suffices_by
+        EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atargets ts)` suffices_by
     (disch_then drule >> simp[accesses_atarget_def, int_calls_atarget_def]) >>
   POP_ASSUM_LIST (K ALL_TAC) >>
   Induct >> simp[accesses_atarget_def, int_calls_atarget_def, MEM_APPEND, EVERY_APPEND]
@@ -106,7 +106,7 @@ QED
 Theorem view_atarget_direct_accesses[local]:
   atarget_accepts env tgt ty /\ atarget_mutability_ok mods View tgt ==>
   (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget tgt)) /\
-  EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atarget tgt)
+  EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget tgt)
 Proof
   Cases_on `tgt`
   >- (rename1 `BaseTarget bt` >>
@@ -121,10 +121,10 @@ QED
 Theorem view_stmt_direct_accesses[local]:
   (!env ret st env' mods. type_stmt env ret st = SOME env' /\ stmts_mutability_ok mods View [st] ==>
     (!key. ~MEM (WriteAcc (StateRef key)) (accesses_stmt st)) /\
-    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_stmt st)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_stmt st)) /\
   (!env ret ss env' mods. type_stmts env ret ss = SOME env' /\ stmts_mutability_ok mods View ss ==>
     (!key. ~MEM (WriteAcc (StateRef key)) (accesses_stmts ss)) /\
-    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_stmts ss))
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_stmts ss))
 Proof
   ho_match_mp_tac type_stmt_ind >>
   rw[type_stmt_def, stmt_mutability_ok_def, AllCaseEqs(), accesses_stmt_def, int_calls_stmt_def,
@@ -240,7 +240,7 @@ Theorem singleton_view_callee[local]:
   (!k. call_edge_rel (contract_call_edges [(NONE:num option,tops)]) (NONE,fn) k ==>
      FST k = NONE /\ k IN FDOM env.fn_sigs /\
      IS_SOME (supported_function_decl tops k Internal) /\
-     call_target_mutability_ok [(NONE,tops)] View (IntCall k))
+     call_target_mutability_ok [(NONE,tops)] View (IntCall F k))
 Proof
   strip_tac >>
   drule supported_internal_runtime_lookup >> disch_then
@@ -304,12 +304,12 @@ Proof
   `!k. MEM k (reached_functions cenv.ce_modules e) ==>
     FST k = NONE /\ k IN FDOM env.fn_sigs /\
     IS_SOME (supported_function_decl tops k Internal) /\
-    call_target_mutability_ok [(NONE,tops)] View (IntCall k)` by
+    call_target_mutability_ok [(NONE,tops)] View (IntCall F k)` by
     (mp_tac (BETA_RULE (Q.INST
        [`mods` |-> `[(NONE,tops)]`, `e` |-> `e`,
         `P` |-> `\k. FST k = NONE /\ k IN FDOM env.fn_sigs /\
          IS_SOME (supported_function_decl tops k Internal) /\
-         call_target_mutability_ok [(NONE,tops)] View (IntCall k)`]
+         call_target_mutability_ok [(NONE,tops)] View (IntCall F k)`]
        (SPEC_ALL reached_functions_closed))) >>
      impl_tac >- (conj_tac
      >- (qx_gen_tac `first` >> strip_tac >>
@@ -320,7 +320,7 @@ Proof
          fs[EVERY_MEM] >>
          `FST first = NONE /\ first IN FDOM env.fn_sigs /\
           IS_SOME (supported_function_decl tops first Internal) /\
-          ~call_can_mutate cenv (IntCall first)` by metis_tac[] >>
+          ~call_can_mutate cenv (IntCall F first)` by metis_tac[] >>
          PairCases_on `first` >> gvs[] >>
          mp_tac (Q.INST [`tops` |-> `cx_tops cx`,
            `fn` |-> `first1`, `in_deploy` |-> `cx.in_deploy`]
@@ -348,7 +348,7 @@ Theorem linked_view_callee[local]:
   call_target_mutability_ok mods View (IntCall abstract (src,fn)) ==>
   (!key. ~MEM (WriteAcc (StateRef key)) (function_accesses mods (src,fn))) /\
   (!k. call_edge_rel (contract_call_edges mods) (src,fn) k ==>
-     k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall k))
+     k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall F k))
 Proof
   strip_tac >>
   drule check_contract_artifact_fields >> strip_tac >>
@@ -409,10 +409,10 @@ Proof
   drule_then assume_tac contract_inv_cenv_modules >> simp[] >>
   rpt strip_tac >>
   `!k. MEM k (reached_functions mods e) ==>
-    k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall k)` by
+    k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall F k)` by
     (mp_tac (BETA_RULE (Q.INST
        [`mods` |-> `mods`, `e` |-> `e`,
-        `P` |-> `\k. k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall k)`]
+        `P` |-> `\k. k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall F k)`]
        (SPEC_ALL reached_functions_closed))) >>
      impl_tac >- (conj_tac
      >- (qx_gen_tac `first` >> strip_tac >>
@@ -422,7 +422,7 @@ Proof
          drule (cj 2 nonmutating_expr_read_only_calls) >> strip_tac >>
          fs[EVERY_MEM] >>
          `source_body_call_supported cx first /\ context_function_live cx first /\
-          ~call_can_mutate cenv (IntCall first)` by metis_tac[] >>
+          ~call_can_mutate cenv (IntCall F first)` by metis_tac[] >>
          PairCases_on `first` >>
          `?ts mut nr args dflts ret ss.
            ALOOKUP mods first0 = SOME ts /\
