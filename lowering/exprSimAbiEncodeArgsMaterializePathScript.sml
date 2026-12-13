@@ -1513,6 +1513,7 @@ Theorem compile_materialize_vv_owned_path:
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
   fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
   (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
   read_result cx tvv es' = (INL v,es') /\
   ~is_word_type (expr_type e) /\
   evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\
@@ -1561,6 +1562,8 @@ Proof
   `eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) r` by
     (drule materialize_vv_post_operand >> strip_tac >>
      Cases_on `vv_operand vv` >> gvs[venomStateTheory.eval_operand_def]) >>
+  `EVERY (\op. eval_operand op u = eval_operand op r) (vv_refs vv)` by
+    (simp[EVERY_MEM] >> Cases >> simp[venomStateTheory.eval_operand_def]) >>
   `!H. HP H ==> vv_post H ctx func ce cx e es sa mid s0 es' tvv vv u` by
     (rpt strip_tac >>
      `vv_post H ctx func ce cx e es sa sm s0 es' tvv vv r /\

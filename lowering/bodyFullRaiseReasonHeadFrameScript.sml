@@ -53,6 +53,55 @@ Proof
   simp[reason_head_def, mk_inst_def, is_terminator_def]
 QED
 
+Triviality reason_head_operand_defined:
+  run_inst_seq (reason_head id vn M) s = OK t /\ IS_SOME (eval_operand op s) ==>
+  IS_SOME (eval_operand op t)
+Proof
+  strip_tac >>
+  `run_inst_seq (revert_reason_prefix id vn M) s = OK t` by
+    fs[reason_head_def, revert_reason_prefix_def] >>
+  drule revertReasonPrefixFramePtrTheory.revert_reason_prefix_labels_frame >>
+  strip_tac >> Cases_on `op` >> fs[eval_operand_def] >>
+  fs[reason_head_def] >> drule run_inst_seq_four_endpoint >>
+  strip_tac >>
+  gvs[step_alloca_eq, step_add_eq, step_mstore_eq, AllCaseEqs(),
+      eval_operand_def, update_var_def, mstore_def, lookup_var_def,
+      finite_mapTheory.FLOOKUP_UPDATE] >> rw[]
+QED
+
+Triviality reason_head_unwrap_vv_post:
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+  fn_inst_ids_distinct func /\
+  MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
+    [STRING #"%" (toString vn)]) (fn_insts func) /\
+  MEM (mk_inst (id+3) ALLOCA [Lit (n2w M)]
+    [STRING #"%" (toString (vn+2))]) (fn_insts func) /\
+  (!k. k < 3 ==> not_local_ptr cenv ee.scopes (STRING #"%" (toString (vn+k)))) /\
+  (!x k. vv_operand vv = Var x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  (!x k. not_fresh_at sa x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  64+M < dimword (:256) /\ sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= id /\
+  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+    read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
+  run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
+  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
+Proof
+  strip_tac >> Cases_on `vv`
+  >- (irule reason_head_vv_post >> simp[contextTheory.vv_refs_def] >>
+      qexistsl_tac [`D`, `G`, `Gf`, `M`, `PG`, `id`, `lo`, `s`, `tn`, `tnf`, `vn`] >> gvs[ADD_COMM] >> metis_tac[]) >>
+  qhdtm_x_assum `vv_post`
+    (strip_assume_tac o ONCE_REWRITE_RULE [vv_post_erase_refs]) >>
+  once_rewrite_tac[vv_post_erase_refs] >> conj_tac
+  >- (irule reason_head_vv_post >> fs[contextTheory.vv_refs_def, contextTheory.vv_operand_def] >>
+      qexistsl_tac [`D`, `G`, `Gf`, `M`, `PG`, `id`, `lo`, `s`, `tn`, `tnf`, `vn`] >> gvs[ADD_COMM] >> metis_tac[]) >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  irule reason_head_operand_defined >> qexistsl_tac [`M`, `id`, `s`, `vn`] >>
+  fs[EVERY_MEM]
+QED
+
 Theorem reason_head_unwrap_inputs:
   compile_expr cenv ty e sa = (vv,sm) /\
   (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
@@ -241,7 +290,7 @@ Resume reason_head_unwrap_inputs[family]:
     (qspec_then `H` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx ee s` by fs[vv_post_def] >>
   conj_tac
-  >- (irule reason_head_vv_post >>
+  >- (irule reason_head_unwrap_vv_post >>
       conj_tac >- (rpt strip_tac >> gvs[]) >>
       simp[] >>
       qexistsl_tac [`ARB`, `G`, `Gf`, `M`, `PG`, `sm.cs_next_id`, `lo`, `s`, `tn`, `tnf`, `sm.cs_next_var`] >>
