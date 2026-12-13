@@ -29,7 +29,7 @@ Definition le_input_map_def:
       | first::rest => FOLDL load_join_raw first rest
 End
 
-Theorem le_fold_join_some[local]:
+Theorem le_fold_join_some:
   !xs m. FOLDL load_join (SOME m) (MAP (\p. SOME (get p)) xs) =
          SOME (FOLDL load_join_raw m (MAP get xs))
 Proof

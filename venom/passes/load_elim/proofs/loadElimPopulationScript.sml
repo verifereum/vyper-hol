@@ -1,7 +1,7 @@
 Theory loadElimPopulation
 Ancestors cfgCorrectnessProof
   loadElimConvergence loadElimSolverProvenance loadElimSolverHelpers
-  loadElimTransferProvenance
+  loadElimTransferProvenance loadElimOverwriteProofs
   loadElimDefs cfgDefs cfgAnalysisProps dfAnalyzeDefs venomWf venomInst venomExecProps
   finite_map list rich_list relation dfAnalyzeProofs
 
@@ -29,11 +29,6 @@ Proof
     metis_tac[lookup_block_def, venomExecPropsTheory.FIND_MEM] >>
   `bb.bb_instructions <> []` by
     fs[wf_function_def, bb_well_formed_def] >>
-  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
-    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
-    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
-    (load_analyze ctx fn)` by
-    metis_tac[le_load_analyze_fixpoint, le_solver_process_def] >>
   mp_tac (Q.SPEC `LENGTH bb.bb_instructions` le_analyze_prefix_fold) >>
   simp[] >>
   metis_tac[le_transfer_nonempty_fold_some]
@@ -50,10 +45,9 @@ Proof
      simp[pred_setTheory.EXTENSION] >> metis_tac[]) >>
   fs[fn_labels_def] >> drule lookup_block_exists >> strip_tac >>
   drule_all le_analyze_exit_some >> strip_tac >>
-  drule_all le_analyze_boundary_absorbs >> strip_tac >>
-  Cases_on `df_boundary NONE (load_analyze ctx fn) lbl` >>
-  gvs[load_join_def] >>
-  qpat_x_assum `!ctx'. _` (qspec_then `ctx` mp_tac) >> simp[] >> metis_tac[]
+  drule_all le_analyze_boundary_at_exit >>
+  disch_then (qspec_then `ctx` assume_tac) >>
+  Cases_on `df_at NONE (load_analyze ctx fn) lbl (LENGTH bb.bb_instructions)` >> gvs[]
 QED
 
 Theorem le_join_fold_some:
@@ -92,27 +86,8 @@ Theorem le_analyze_entry_some:
   lookup_block lbl fn.fn_blocks = SOME bb ==>
   df_at NONE (load_analyze ctx fn) lbl 0 <> NONE
 Proof
-  rpt gen_tac >> strip_tac >>
-  `?entry. entry_block fn = SOME entry` by
-    (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def,
-      entry_block_def]) >>
-  `fn_entry_label fn = SOME entry.bb_label` by simp[fn_entry_label_def] >>
-  `df_at NONE (load_analyze ctx fn) lbl 0 =
-    df_joined_val Forward NONE load_join load_edge_transfer ctx
-      (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
-      (cfg_analyze fn) (load_analyze ctx fn) lbl` by
-    (irule le_analyze_entry_join >> simp[]) >>
-  simp[df_joined_val_def, load_edge_transfer_def] >>
-  Cases_on `lbl = entry.bb_label`
-  >- (simp[] >> irule le_join_some >> simp[]) >>
-  simp[] >>
-  drule_all le_reached_predecessor >> strip_tac >>
-  `?m. df_boundary NONE (load_analyze ctx fn) pred = SOME m` by
-    (irule le_analyze_boundary_some >> simp[]) >>
-  Cases_on `cfg_preds_of (cfg_analyze fn) lbl` >- gvs[] >>
-  simp[] >> irule le_join_fold_some >>
-  Cases_on `pred = h` >- (gvs[] >> simp[load_join_def]) >>
-  disj2_tac >> qexists `m` >> simp[MEM_MAP] >> qexists `pred` >> gvs[]
+  strip_tac >> drule_all le_analyze_entry_join >>
+  disch_then (qspec_then `ctx` mp_tac) >> simp[]
 QED
 
 Theorem le_analyze_at_some:
@@ -123,11 +98,6 @@ Proof
   strip_tac >>
   `df_at NONE (load_analyze ctx fn) lbl 0 <> NONE` by
     (irule le_analyze_entry_some >> simp[]) >>
-  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
-    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
-    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
-    (load_analyze ctx fn)` by
-    metis_tac[le_load_analyze_fixpoint, le_solver_process_def] >>
   `df_at NONE (load_analyze ctx fn) lbl n =
    FOLDL (\a i. load_transfer ctx i a)
      (df_at NONE (load_analyze ctx fn) lbl 0) (TAKE n bb.bb_instructions)` by
