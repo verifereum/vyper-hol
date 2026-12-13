@@ -1,5 +1,6 @@
 Theory staticAbortOptStack
 Ancestors rat[qualified,ignore_grammar]
+  staticAbortTrace
   asmOptPeephole asmDataEnv codegenSymRel asmSymBridge asmSplice asmSymSem asmSem
   asmIR asmOptimizer staticAbortStraight list words finite_map alist pred_set option pair
   staticAbortProtectedActualPrefix staticAbortOptTerminalTransfer asmOptOwnPeephole asmSymOwnCode
@@ -1832,13 +1833,16 @@ Proof
     in first_assum (ACCEPT_TAC o (fn rule => MP rule (CONJ (CONJ entry pending) opts))) end)
 QED
 
+val name_terminal_opcode = rhs o concl o PURE_REWRITE_CONV [GSYM static_abort_terminal_asm_opcode_def];
+
 Theorem stack_peephole_abort_certificate_mode:
   !orig s data req_bound.
   !M_R. M_R = (\p. ^Entry orig s data p /\
                     (^ModeTerminal allow_own orig s data req_bound p \/
-                     ^ModePending allow_own orig s data req_bound p)) ==>
+                     ^(name_terminal_opcode ModePending) allow_own orig s data req_bound p)) ==>
   !p q ch. M_R p /\ stack_peephole_opts p = SOME(q,ch) ==> M_R q
 Proof
+  PURE_REWRITE_TAC [static_abort_terminal_asm_opcode_def] >>
   map_every qx_gen_tac [`orig`,`s`,`data`,`req_bound`] >>
   CONV_TAC stack_inline_alias >>
   rpt gen_tac >> BETA_TAC >>
@@ -1899,7 +1903,7 @@ Theorem stack_peephole_abort_certificate:
   !orig s data req_bound.
   !M_R. M_R = (\p. ^Entry orig s data p /\
                     (^Terminal orig s data req_bound p \/
-                     ^Pending orig s data req_bound p)) ==>
+                     ^(name_terminal_opcode Pending) orig s data req_bound p)) ==>
   !p q ch. M_R p /\ stack_peephole_opts p = SOME(q,ch) ==> M_R q
 Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >>

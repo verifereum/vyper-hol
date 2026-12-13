@@ -193,7 +193,7 @@ Theorem mixed_certificate_exception_mode:
            | AsmOp name =>
                if name="INVALID" then stop 0
                else if name="REVERT" then stop 2
-               else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+               else if static_abort_terminal_asm_opcode name
                     then cc.cc_static /\ stop (asm_op_arity name)
                else
                  (case ALOOKUP dup_table name of
@@ -239,6 +239,7 @@ Theorem mixed_certificate_exception_mode:
     (run n start = AsmRevert ast \/ run n start = AsmFault ast) /\
     ast.as_requests <<= req_bound
 Proof
+  PURE_REWRITE_TAC [static_abort_terminal_asm_opcode_def] >>
   rpt gen_tac >> disch_then (mk_asm "shape_eq") >>
   ntac 2 (gen_tac >> disch_then kall_tac) >>
   ntac 3 (gen_tac >> disch_then SUBST1_TAC) >>
@@ -423,7 +424,7 @@ Theorem mixed_certificate_exception:
            | AsmOp name =>
                if name="INVALID" then stop 0
                else if name="REVERT" then stop 2
-               else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+               else if static_abort_terminal_asm_opcode name
                     then cc.cc_static /\ stop (asm_op_arity name)
                else
                  (case ALOOKUP dup_table name of

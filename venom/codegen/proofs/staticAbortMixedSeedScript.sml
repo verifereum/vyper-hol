@@ -1,6 +1,7 @@
 (* Seed the mixed certificate using the stopped execution at the real entry. *)
 Theory staticAbortMixedSeed
 Ancestors
+  staticAbortTrace
   codegenStaticAbortCutSim staticAbortGeneratedStaticRows staticAbortGeneratedRevertRows
   codegenAsmOpt[qualified] codegenAsmStaticWf codegenEntrySim codegenSymRel
   contextStaticAbortRel asmDataEnv asmSymBridge asmSymSem asmOptimizer
@@ -153,7 +154,7 @@ Theorem codegen_entry_abort_mixed_seed:
            | AsmOp name =>
                if name="INVALID" then stop 0
                else if name="REVERT" then stop 2
-               else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+               else if static_abort_terminal_asm_opcode name
                     then cc.cc_static /\ stop (asm_op_arity name)
                else
                  (case ALOOKUP dup_table name of
@@ -191,6 +192,7 @@ Theorem codegen_entry_abort_mixed_seed:
       (!k. boolean e k ==>
          k < LENGTH u.sym_stack /\ (EL k u.sym_stack = Val 0w \/ EL k u.sym_stack = Val 1w))))
 Proof
+  PURE_REWRITE_TAC [static_abort_terminal_asm_opcode_def] >>
   rpt gen_tac >> strip_tac >>
   `s.as_pc = 0` by fs[codegen_asm_entry_rel_def] >>
   `codegen_ready unit.cu_context` by fs[codegen_context_obligations_abort_def] >>
@@ -351,7 +353,7 @@ Theorem codegen_entry_abort_mixed_seed_own:
            | AsmOp name =>
                if name="INVALID" then stop 0
                else if name="REVERT" then stop 2
-               else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+               else if static_abort_terminal_asm_opcode name
                     then cc.cc_static /\ stop (asm_op_arity name)
                else
                  (case ALOOKUP dup_table name of
@@ -389,6 +391,7 @@ Theorem codegen_entry_abort_mixed_seed_own:
       (!k. boolean e k ==>
          k < LENGTH u.sym_stack /\ (EL k u.sym_stack = Val 0w \/ EL k u.sym_stack = Val 1w))))
 Proof
+  PURE_REWRITE_TAC [static_abort_terminal_asm_opcode_def] >>
   rpt gen_tac >> strip_tac >>
   `s.as_pc = 0 /\ s.as_code = vs.vs_code` by
     fs[codegenLabelDisciplinedTheory.codegen_asm_entry_rel_reloc_def, frameRelTheory.shared_state_rel_def] >>

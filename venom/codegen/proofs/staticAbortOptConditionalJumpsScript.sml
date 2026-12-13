@@ -1,5 +1,6 @@
 Theory staticAbortOptConditionalJumps
 Ancestors
+  staticAbortTrace
   staticAbortOptConditionalJumpsWalk staticAbortOptConditionalJumpsLayout
   staticAbortOptConditionalJumpsEndpoint staticAbortOptConditionalJumpsIngress
   staticAbortOptConditionalJumpsTable staticAbortOptConditionalJumpsRetained
@@ -118,7 +119,7 @@ Theorem optimize_inefficient_jumps_abort_certificate_mode:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else
              (case ALOOKUP dup_table name of
@@ -190,6 +191,7 @@ Theorem optimize_inefficient_jumps_abort_certificate_mode:
            k < LENGTH u.sym_stack /\ (EL k u.sym_stack = Val 0w \/ EL k u.sym_stack = Val 1w))))) ==>
   !p. M_R p ==> M_R (FST (optimize_inefficient_jumps p))
 Proof
+  PURE_REWRITE_TAC [static_abort_terminal_asm_opcode_def] >>
   ntac 4 gen_tac >> ntac 9 (gen_tac >> disch_tac) >>
   match_mp_tac (Q.INST [`P` |-> `M_R`] conditional_jumps_walk_preserves_contextual) >>
   rpt gen_tac >> disch_then (CONJUNCTS_THEN2 mp_tac assume_tac) >>
@@ -873,7 +875,7 @@ Theorem optimize_inefficient_jumps_abort_certificate:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else
              (case ALOOKUP dup_table name of

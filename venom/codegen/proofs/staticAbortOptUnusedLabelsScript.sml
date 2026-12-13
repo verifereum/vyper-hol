@@ -1,5 +1,6 @@
 Theory staticAbortOptUnusedLabels
 Ancestors
+  staticAbortTrace
   staticAbortOptUnusedLabelsWalk staticAbortOptUnusedLabelsSelect
   staticAbortOptUnusedLabelsRoot staticAbortProtectedActualPrefix
   asmOwnPruneWalk asmSpliceOwn asmSymOwnCode
@@ -124,7 +125,7 @@ Theorem prune_unused_jumpdests_abort_certificate_mode:
             | AsmOp name =>
                 if name="INVALID" then stop 0
                 else if name="REVERT" then stop 2
-                else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+                else if static_abort_terminal_asm_opcode name
                      then cc.cc_static /\ stop (asm_op_arity name)
                 else
                   (case ALOOKUP dup_table name of
@@ -165,6 +166,7 @@ Theorem prune_unused_jumpdests_abort_certificate_mode:
            k < LENGTH u.sym_stack /\ (EL k u.sym_stack = Val 0w \/ EL k u.sym_stack = Val 1w))))) ==>
   !p. M_R p ==> M_R (FST (prune_unused_jumpdests p))
 Proof
+  PURE_REWRITE_TAC [static_abort_terminal_asm_opcode_def] >>
   map_every qx_gen_tac [`orig`,`s`,`data`,`req_bound`] >>
   map_every (fn name => qx_gen_tac name >>
     disch_then (assume_tac o CONV_RULE (REWR_CONV (GSYM markerTheory.Abbrev_def))))
@@ -860,7 +862,7 @@ Theorem prune_unused_jumpdests_abort_certificate:
             | AsmOp name =>
                 if name="INVALID" then stop 0
                 else if name="REVERT" then stop 2
-                else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+                else if static_abort_terminal_asm_opcode name
                      then cc.cc_static /\ stop (asm_op_arity name)
                 else
                   (case ALOOKUP dup_table name of
