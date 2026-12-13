@@ -298,7 +298,7 @@ Theorem ld_annotated_reader_guard_nonwindow:
   ptr_discipline lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
   ~(pure_decode_opcode i.inst_opcode \/
-    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
@@ -309,7 +309,7 @@ Theorem ld_annotated_reader_guard_nonwindow:
 Proof
   strip_tac >> drule ld_annotated_ghosts >> disch_then drule >> strip_tac >>
   `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by fs[] >>
+   ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT /\ i.inst_opcode <> NOP` by fs[] >>
   drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
   metis_tac[]
 QED
@@ -318,7 +318,7 @@ Theorem ld_annotated_taint_ok_nonwindow:
   ptr_discipline lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
   ~(pure_decode_opcode i.inst_opcode \/
-    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   taint_ok fn tn i s
 Proof
   strip_tac >> drule_all ld_annotated_reader_guard_nonwindow >> disch_tac >>
@@ -329,7 +329,7 @@ Theorem ld_annotated_access_ok_nonwindow:
   ptr_discipline lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
   ~(pure_decode_opcode i.inst_opcode \/
-    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   ?G. access_ok lo G fn i s /\
       (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
       (!v b z. FLOOKUP AG v = NONE /\ FLOOKUP G v = SOME (b,z) ==>

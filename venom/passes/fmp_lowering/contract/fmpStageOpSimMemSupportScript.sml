@@ -69,7 +69,7 @@ Theorem fmp_mem_read_operand_range:
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
   strip_tac >>
-  `~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+  `~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
     (Cases_on `inst.inst_opcode` >>
      gvs[mem_read_ops_def, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def]) >>

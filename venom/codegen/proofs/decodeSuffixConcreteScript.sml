@@ -9,7 +9,8 @@ Libs
   stepInstBaseLib
 
 Theorem decode_suffix_opcode_facts:
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) /\
   inst_wf inst ==>
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   inst.inst_opcode <> PHI /\ inst.inst_opcode <> GAS /\
@@ -35,7 +36,8 @@ Theorem decode_suffix_frame_step_reloc[local]:
     block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
     u a ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) /\
   (!e. step_inst fuel ctx inst u <> Error e) ==>
   ((!v. step_inst fuel ctx inst u = OK v ==>
     ?prefix' rest' final n b.

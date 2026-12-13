@@ -355,8 +355,7 @@ QED
 
 Theorem ptr_structural_trace_source_while:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   n < LENGTH h ==>
   frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
     vs C (EL n h).po_stack (EL n h).po_params (EL n h).po_prov (EL n h).po_taint
@@ -372,24 +371,16 @@ Proof
   simp[FRONT_BY_TAKE, TAKE_TAKE_T, EVERY_EL, EL_TAKE] >>
   qx_gen_tac `m` >> strip_tac >>
   `m < n /\ m < LENGTH h - 1` by decide_tac >>
-  Cases_on `MEM m done` >- fs[EVERY_MEM] >>
-  drule_all ptr_structural_trace_unmatched_nop >> strip_tac >>
-  `m < LENGTH h` by decide_tac >>
-  qpat_assum `ptr_chrono_history vs C h a`
-    (mp_tac o MATCH_MP ptr_chrono_history_prefix) >>
-  disch_then (qspec_then `m` mp_tac) >> simp[] >>
-  disch_then (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
-  simp[ptr_observation_reachable_def] >> strip_tac >>
-  drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-       decodeAbortDefsTheory.operand_only_opcode_def]
+  `~NULL h` by (Cases_on `h` >> gvs[]) >>
+  qpat_assum `EVERY _ (FRONT h)`
+    (qspec_then `m` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  simp[listTheory.LENGTH_FRONT, rich_listTheory.EL_FRONT]
 QED
 
 Theorem ptr_structural_trace_source_access_ok:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
   ptr_discipline lo C vs /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
   !obs. MEM obs h ==> access_ok lo obs.po_prov obs.po_fn obs.po_inst obs.po_state
 Proof
@@ -401,23 +392,17 @@ Proof
      >- (drule ptr_structural_trace_source >> strip_tac >>
          drule ptr_chrono_history_end >> strip_tac >>
          `EL i h = a` by metis_tac[LAST_EL, PRE_SUB1] >> simp[]) >>
-     Cases_on `MEM i done` >- fs[EVERY_MEM] >>
-     `i < LENGTH h - 1` by decide_tac >>
-     drule_all ptr_structural_trace_unmatched_nop >> strip_tac >>
-     `frame_reachable vs C (EL i h).po_stack (EL i h).po_params
-        (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn
-        (EL i h).po_inst (EL i h).po_state` by
-       metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
-     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     `i < LENGTH h - 1 /\ LENGTH h - 1 <= LENGTH h` by decide_tac >>
+     `~NULL h` by (Cases_on `h` >> gvs[]) >>
+     qpat_assum `EVERY _ (FRONT h)`
+       (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+     simp[listTheory.LENGTH_FRONT, rich_listTheory.EL_FRONT]) >>
   metis_tac[ptrDisciplineTheory.ptr_discipline_def, ptrDisciplineTheory.ptr_state_ok_def]
 QED
 
 Theorem ptr_structural_trace_done_while:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   q < LENGTH done ==>
   frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
     vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
@@ -430,7 +415,16 @@ Proof
   >- (drule ptr_structural_trace_embedding >> strip_tac >>
       `EL q done < LENGTH h` by fs[ptr_event_embedding_def, EVERY_EL, EL_APPEND_EQN] >>
       drule_all ptr_structural_trace_source_while >> simp[]) >>
-  fs[EVERY_EL]
+  drule ptr_structural_trace_embedding >> strip_tac >>
+  `EL q (done ++ [LENGTH h - 1]) < EL (LENGTH done) (done ++ [LENGTH h - 1])` by
+    (fs[ptr_event_embedding_def] >>
+     qpat_assum `!i j. i < j /\ _ ==> EL i (done ++ _) < EL j _`
+       (MATCH_MP_TAC o Q.SPECL [`q`, `LENGTH done`]) >> simp[]) >>
+  `EL q done < LENGTH h - 1` by fs[EL_APPEND_EQN, EL_CONS] >>
+  `~NULL h` by (Cases_on `h` >> gvs[]) >>
+  qpat_assum `EVERY _ (FRONT h)`
+    (qspec_then `EL q done` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  simp[listTheory.LENGTH_FRONT, rich_listTheory.EL_FRONT]
 QED
 
 Theorem ptr_chrono_nop_memory_fields[local]:

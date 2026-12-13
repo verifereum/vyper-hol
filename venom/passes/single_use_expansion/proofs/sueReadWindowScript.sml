@@ -469,18 +469,35 @@ Proof
   unabbrev_all_tac >> metis_tac[]
 QED
 
+Triviality sue_expand_no_operands:
+  i.inst_operands = [] ==> sue_expand_inst_supply dfg s i = ([i],s)
+Proof
+  Cases_on `i` >>
+  simp[sue_expand_inst_supply_def, sue_expand_ops_supply_def] >>
+  rpt strip_tac >> Cases_on `sue_should_skip o'` >>
+  simp[instruction_component_equality]
+QED
+
 Triviality sue_segment_opcode:
   sue_segments_supply dfg s xs = (segs,s') /\
   ir_supply_inst_ok s /\ i < LENGTH xs /\ h < LENGTH (EL i segs) ==>
   (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_opcode = ASSIGN \/
-  (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_opcode = (EL i xs).inst_opcode
+  (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_opcode = (EL i xs).inst_opcode /\
+  ((EL i xs).inst_operands = [] ==>
+    (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_operands = []) /\
+  (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_outputs = (EL i xs).inst_outputs
 Proof
   strip_tac >> drule sue_segments_supply_length >> strip_tac >>
   drule_all sue_segments_supply_index >> strip_tac >>
   `ir_supply_inst_ok si` by metis_tac[sue_supply_extends_def] >>
-  drule_all sue_expand_inst_supply_segment >> strip_tac >>
   `i < LENGTH segs` by simp[] >>
   drule_all sue_segment_offset_el >> strip_tac >>
+  Cases_on `(EL i xs).inst_operands = []`
+  >- (`sue_expand_inst_supply dfg si (EL i xs) = ([EL i xs],si)` by
+        (irule sue_expand_no_operands >> simp[]) >>
+      `EL i segs = [EL i xs]` by metis_tac[pairTheory.PAIR_EQ] >>
+      qpat_assum `EL i segs = [EL i xs]` (fn th => fs[th, EL_CONS]) >> gvs[]) >>
+  drule_all sue_expand_inst_supply_segment >> strip_tac >>
   Cases_on `h < LENGTH assigns` >- fs[EL_APPEND1, EVERY_EL] >>
   `h = LENGTH assigns` by (fs[] >> decide_tac) >>
   fs[EL_APPEND2]
@@ -630,7 +647,8 @@ Triviality sue_decode_segment:
   ir_supply_inst_ok s /\ P SUBSET set s.irs_used_vars /\
   sue_expand_inst_supply dfg s inst = (segment,s') /\
   (!v. MEM (Var v) inst.inst_operands ==> v IN P) /\ inst_wf inst /\
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+      inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) /\
   (decode_fault_at inst u \/ ?u1. step_inst_base inst u = OK u1) /\
   sue_state_rel P u t ==>
   ?copies i' w.
@@ -639,12 +657,20 @@ Triviality sue_decode_segment:
      (decode_fault_at inst u ==> decode_fault_at i' w) /\
      (!u1. step_inst_base inst u = OK u1 ==>
        ?w1. step_inst_base i' w = OK w1 /\ sue_state_rel P u1 w1) /\
-     (pure_decode_opcode i'.inst_opcode \/ i'.inst_opcode = ASSERT)
+     (pure_decode_opcode i'.inst_opcode \/ i'.inst_opcode = ASSERT \/
+      i'.inst_opcode = NOP /\ i'.inst_operands = [] /\ i'.inst_outputs = [])
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~is_alloca_op inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (Cases_on `inst.inst_opcode` >>
      gvs[pure_decode_opcode_def, operand_only_opcode_def, is_alloca_op_def]) >>
+  Cases_on `inst.inst_opcode = NOP`
+  >- (fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+      `sue_expand_inst_supply dfg s inst = ([inst],s)` by
+        (irule sue_expand_no_operands >> simp[]) >>
+      `segment = [inst]` by metis_tac[pairTheory.PAIR_EQ] >>
+      qexistsl_tac [`[]`, `inst`, `t`] >>
+      gvs[run_insts_def, decode_fault_at_def, step_inst_base_opcode_eqs]) >>
   Cases_on `sue_should_skip inst.inst_opcode`
   >- (`decode_fault_at inst u ==> decode_fault_at inst t` by
         metis_tac[sue_decode_operand_agreement, read_window_paired_fault] >>
@@ -696,7 +722,8 @@ Proof
       (decode_fault_at h u ==> decode_fault_at i' w) /\
       (!u1. step_inst_base h u = OK u1 ==>
         ?w1. step_inst_base i' w = OK w1 /\ sue_state_rel P u1 w1) /\
-      (pure_decode_opcode i'.inst_opcode \/ i'.inst_opcode = ASSERT)` by
+      (pure_decode_opcode i'.inst_opcode \/ i'.inst_opcode = ASSERT \/
+      i'.inst_opcode = NOP /\ i'.inst_operands = [] /\ i'.inst_outputs = [])` by
     (irule sue_decode_segment >> simp[] >> conj_tac
      >- (qexistsl_tac [`dfg`, `s`, `r`] >> simp[]) >>
      fs[pure_decode_run_def, decode_fault_at_def] >> metis_tac[]) >>
