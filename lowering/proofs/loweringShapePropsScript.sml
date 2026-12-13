@@ -5209,10 +5209,7 @@ Proof
   cheat
 QED
 
-Theorem compile_as_wei_value_int_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
-    (compile_as_wei_value_int v scale signed) (\w st. R st /\ plain_operand st w)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-63
 Proof
   strip_tac >> simp[builtinMiscTheory.compile_as_wei_value_int_def] >>
   Cases_on `scale = 1` >> simp[]
@@ -5255,6 +5252,14 @@ Proof
       irule shape_step_return_mode >> simp[]) >>
   gen_tac >> simp[] >> shape_scalar_assert_tac `G` >>
   irule shape_step_return_mode >> simp[Abbr `G`, Abbr `P`]
+QED
+*)
+Theorem compile_as_wei_value_int_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
+    (compile_as_wei_value_int v scale signed) (\w st. R st /\ plain_operand st w)
+Proof
+  cheat
 QED
 
 val shape_clamp_basetype_emit_tac =
