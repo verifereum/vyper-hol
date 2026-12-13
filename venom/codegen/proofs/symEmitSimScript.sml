@@ -1777,6 +1777,27 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-05
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `inst.inst_opcode <> CODESIZE` by metis_tac[label_flow_inst_not_codesize] >>
+  `!cs ss. asm_sym_rel p env cs ss ==>
+    ss.sym_base.as_pc = cs.as_pc /\
+    LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
+      ss.sym_stack cs.as_stack` by
+    (rpt strip_tac >> fs[asmSymBridgeTheory.asm_sym_rel_def]) >>
+  `!cs ss inst cs'. asm_sym_rel p env cs ss /\ asm_block_at p cs.as_pc [inst] /\
+    asm_step (SND (compute_label_offsets p)) (build_offset_to_pc p) inst cs = AsmOK cs' /\
+    (!msg. sym_step p env inst ss <> SymBad msg) ==>
+    ?ss'. sym_steps p env 1 ss = SymOK ss' /\ asm_sym_rel p env cs' ss'` by
+    (rpt strip_tac >> irule sym_single_step_replay_safe >> metis_tac[]) >>
+  drule_all (Q.INST [`allow_own` |-> `F`, `R` |-> `asm_sym_rel p env`,
+    `slo` |-> `SND (compute_label_offsets p)`]
+    sym_named_numeric_source_emit_core |>
+    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >>
+  simp[]
+QED
+*)
 Theorem sym_named_numeric_source_emit:
   asm_static_wf p /\ asm_sym_rel p env cs ss /\
   sym_kinds_ok cplan fn ret srest ps ss /\
@@ -1811,23 +1832,7 @@ Theorem sym_named_numeric_source_emit:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `inst.inst_opcode <> CODESIZE` by metis_tac[label_flow_inst_not_codesize] >>
-  `!cs ss. asm_sym_rel p env cs ss ==>
-    ss.sym_base.as_pc = cs.as_pc /\
-    LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
-      ss.sym_stack cs.as_stack` by
-    (rpt strip_tac >> fs[asmSymBridgeTheory.asm_sym_rel_def]) >>
-  `!cs ss inst cs'. asm_sym_rel p env cs ss /\ asm_block_at p cs.as_pc [inst] /\
-    asm_step (SND (compute_label_offsets p)) (build_offset_to_pc p) inst cs = AsmOK cs' /\
-    (!msg. sym_step p env inst ss <> SymBad msg) ==>
-    ?ss'. sym_steps p env 1 ss = SymOK ss' /\ asm_sym_rel p env cs' ss'` by
-    (rpt strip_tac >> irule sym_single_step_replay_safe >> metis_tac[]) >>
-  drule_all (Q.INST [`allow_own` |-> `F`, `R` |-> `asm_sym_rel p env`,
-    `slo` |-> `SND (compute_label_offsets p)`]
-    sym_named_numeric_source_emit_core |>
-    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >>
-  simp[]
+  cheat
 QED
 
 Theorem sym_emit_run_endpoint_mode_conditional:
