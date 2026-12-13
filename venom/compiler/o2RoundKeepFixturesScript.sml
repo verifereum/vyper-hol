@@ -41,8 +41,8 @@ Definition ae_window_fn_def:
         mk_inst 5 STOP [] []]|>]
 End
 
-Definition ae_window_xblock_fn_def:
-  ae_window_xblock_fn = mk_raw_function "entry"
+Definition ae_window_xblock_entry_fn_def:
+  ae_window_xblock_entry_fn = mk_raw_function "entry"
     [<|bb_label := "entry"; bb_instructions :=
        [mk_inst 0 CALLDATALOAD [Lit 4w] ["x"];
         mk_inst 1 ASSIGN [Var "x"] ["y"];
@@ -52,4 +52,15 @@ Definition ae_window_xblock_fn_def:
         mk_inst 4 LT [Var "m"; Var "y"] ["z"];
         mk_inst 5 ASSERT [Var "z"] [];
         mk_inst 6 STOP [] []]|>]
+End
+
+Definition ae_window_xblock_fn_def:
+  ae_window_xblock_fn = mk_raw_function "entry"
+    [<|bb_label := "entry"; bb_instructions :=
+       [mk_inst 0 CALLDATALOAD [Lit 4w] ["x"]; mk_inst 1 JMP [Label "a"] []]|>;
+     <|bb_label := "a"; bb_instructions :=
+       [mk_inst 2 ASSIGN [Var "x"] ["y"]; mk_inst 3 JMP [Label "b"] []]|>;
+     <|bb_label := "b"; bb_instructions :=
+       [mk_inst 4 MLOAD [Var "y"] ["m"]; mk_inst 5 LT [Var "m"; Var "y"] ["z"];
+        mk_inst 6 ASSERT [Var "z"] []; mk_inst 7 STOP [] []]|>]
 End

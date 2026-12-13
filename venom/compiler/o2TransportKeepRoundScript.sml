@@ -6,6 +6,7 @@ Ancestors
   ptrDiscipline contextCodegenRel stateFrame venomState venomExecSemantics venomInst
   frameAllocationOwnership contextRawReachable concretizePtrCoverageStaticMemReachability
   ptrDisciplineEmptyTaint unitTransformDefs contextActiveInstProps o1PassContract passSimulationDefs venomWf venomInstProps finite_map list rich_list words relation While
+  passTransform dfAnalyzeDefs worklistStepCompute worklistDefs cfgDefs passSharedDefs
 Libs
   finite_mapLib
 
@@ -249,6 +250,107 @@ Proof
       simp[writes_between_def] >> gen_tac >> CCONTR_TAC >> gvs[] >>
       `i = 1` by decide_tac >> gvs[]) >>
   disj1_tac >> qexists_tac `2` >> simp[]
+QED
+
+Triviality ae_window_xblock_cfg:
+  (cfg_analyze ae_window_xblock_fn).cfg_dfs_pre = ["entry"; "a"; "b"] /\
+  cfg_preds_of (cfg_analyze ae_window_xblock_fn) "entry" = [] /\
+  cfg_preds_of (cfg_analyze ae_window_xblock_fn) "a" = ["entry"] /\
+  cfg_preds_of (cfg_analyze ae_window_xblock_fn) "b" = ["a"] /\
+  cfg_succs_of (cfg_analyze ae_window_xblock_fn) "entry" = ["a"] /\
+  cfg_succs_of (cfg_analyze ae_window_xblock_fn) "a" = ["b"] /\
+  cfg_succs_of (cfg_analyze ae_window_xblock_fn) "b" = [] /\
+  fn_entry_label ae_window_xblock_fn = SOME "entry" /\
+  MAP (\bb. bb.bb_label) ae_window_xblock_fn.fn_blocks = ["entry"; "a"; "b"] /\
+  phi_used_vars ae_window_xblock_fn = {}
+Proof
+  EVAL_TAC >> simp[]
+QED
+
+Triviality ae_window_xblock_lookup_code:
+  (case lookup_block lbl ae_window_xblock_fn.fn_blocks of NONE => [] | SOME bb => bb.bb_instructions) =
+  if lbl = "entry" then [mk_inst 0 CALLDATALOAD [Lit 4w] ["x"]; mk_inst 1 JMP [Label "a"] []]
+  else if lbl = "a" then [mk_inst 2 ASSIGN [Var "x"] ["y"]; mk_inst 3 JMP [Label "b"] []]
+  else if lbl = "b" then [mk_inst 4 MLOAD [Var "y"] ["m"]; mk_inst 5 LT [Var "m"; Var "y"] ["z"];
+        mk_inst 6 ASSERT [Var "z"] []; mk_inst 7 STOP [] []]
+  else []
+Proof
+  rw[ae_window_xblock_fn_def, mk_raw_function_def, lookup_block_def, FIND_thm]
+QED
+
+val ae_worklist_step =
+  simp[Once WHILE, wl_step_cons, df_process_block_def,
+    df_joined_val_def, df_boundary_def, df_fold_block_def, df_fold_forward_def,
+    copy_prop_join_def, copy_prop_join_raw_def, copy_agree_def, copy_prop_transfer_def,
+    copy_prop_edge_transfer_def, inst_defs_def, is_forwardable_assign_def,
+    FLOOKUP_UPDATE, mk_inst_def, ae_window_xblock_cfg, ae_window_xblock_lookup_code,
+    pred_setTheory.IN_APP];
+
+Triviality ae_window_xblock_analysis:
+  df_at NONE (copy_prop_analyze ae_window_xblock_fn) "a" 1 =
+    SOME (FEMPTY |+ ("y", Var "x")) /\
+  df_at NONE (copy_prop_analyze ae_window_xblock_fn) "b" 0 =
+    SOME (FEMPTY |+ ("y", Var "x")) /\
+  df_at NONE (copy_prop_analyze ae_window_xblock_fn) "b" 1 =
+    SOME (FEMPTY |+ ("y", Var "x")) /\
+  df_at NONE (copy_prop_analyze ae_window_xblock_fn) "b" 2 =
+    SOME (FEMPTY |+ ("y", Var "x")) /\
+  df_at NONE (copy_prop_analyze ae_window_xblock_fn) "b" 3 =
+    SOME (FEMPTY |+ ("y", Var "x"))
+Proof
+  simp[copy_prop_analyze_def, df_analyze_def, wl_iterate_def, ae_window_xblock_cfg] >>
+  simp[init_df_state_def] >>
+  qmatch_goalsub_abbrev_tac `df_populate_inst Forward NONE copy_prop_join copy_prop_transfer
+    copy_prop_edge_transfer {} (SOME ("entry",SOME FEMPTY)) (cfg_analyze ae_window_xblock_fn)
+    ae_window_xblock_fn.fn_blocks ["entry"; "a"; "b"] boundary` >>
+  `boundary = <|ds_inst := FEMPTY;
+    ds_boundary := FEMPTY |+ ("entry", NONE) |+ ("a", NONE) |+ ("b", NONE) |+
+      ("entry", SOME FEMPTY) |+ ("a", SOME (FEMPTY |+ ("y", Var "x"))) |+
+      ("b", SOME (FEMPTY |+ ("y", Var "x")))|>` by
+    (simp[Abbr `boundary`] >>
+     ae_worklist_step >> ae_worklist_step >> ae_worklist_step >> ae_worklist_step >>
+     ae_worklist_step) >>
+  simp[df_populate_inst_def] >>
+  simp[df_joined_val_def, df_boundary_def, df_fold_block_def,
+    df_fold_forward_def, copy_prop_join_def, copy_prop_transfer_def, copy_prop_edge_transfer_def,
+    inst_defs_def, is_forwardable_assign_def, ae_window_xblock_lookup_code, mk_inst_def,
+    df_at_def, FLOOKUP_UPDATE, df_flookup_funion, ae_window_xblock_cfg, pred_setTheory.IN_APP]
+QED
+
+Triviality ae_window_xblock_code:
+  (EL 1 (assign_elim_function ae_window_xblock_fn).fn_blocks).bb_instructions =
+    [mk_inst 3 JMP [Label "b"] []] /\
+  (EL 2 (assign_elim_function ae_window_xblock_fn).fn_blocks).bb_instructions =
+    [mk_inst 4 MLOAD [Var "x"] ["m"];
+     mk_inst 5 LT [Var "m"; Var "x"] ["z"];
+     mk_inst 6 ASSERT [Var "z"] []; mk_inst 7 STOP [] []]
+Proof
+  simp[assign_elim_function_def, analysis_function_transform_def, function_map_transform_def,
+       clear_nops_function_def, ae_window_xblock_cfg] >>
+  qabbrev_tac `copies = copy_prop_analyze ae_window_xblock_fn` >>
+  `df_at NONE copies "a" 1 = SOME (FEMPTY |+ ("y", Var "x")) /\
+   df_at NONE copies "b" 0 = SOME (FEMPTY |+ ("y", Var "x")) /\
+   df_at NONE copies "b" 1 = SOME (FEMPTY |+ ("y", Var "x")) /\
+   df_at NONE copies "b" 2 = SOME (FEMPTY |+ ("y", Var "x")) /\
+   df_at NONE copies "b" 3 = SOME (FEMPTY |+ ("y", Var "x"))` by
+     simp[Abbr `copies`, ae_window_xblock_analysis] >>
+  simp[analysis_block_transform_def, ae_window_xblock_fn_def,
+       mk_raw_function_def, assign_elim_inst_def, is_forwardable_assign_def, clear_nops_block_def,
+       unwrap_copies_def, subst_op_map_def, mk_nop_inst_def, mk_inst_def, FLOOKUP_UPDATE]
+QED
+
+Theorem ae_window_xblock_anchor:
+  read_window_anchored (EL 2 ae_window_xblock_fn.fn_blocks).bb_instructions 0 2 /\
+  read_window_anchored (EL 2 (assign_elim_function ae_window_xblock_fn).fn_blocks).bb_instructions 0 2
+Proof
+  simp[ae_window_xblock_code, ae_window_xblock_fn_def, mk_raw_function_def] >>
+  window_check_tac
+  >- (irule anchored_at_read_operand >> simp[writes_between_def] >>
+      gen_tac >> CCONTR_TAC >> gvs[] >> `i = 0` by decide_tac >> gvs[])
+  >- (disj1_tac >> qexists_tac `1` >> simp[])
+  >- (irule anchored_at_read_operand >> simp[writes_between_def] >>
+      gen_tac >> CCONTR_TAC >> gvs[] >> `i = 0` by decide_tac >> gvs[]) >>
+  disj1_tac >> qexists_tac `1` >> simp[]
 QED
 
 Triviality kp_prefix_abort_window:
