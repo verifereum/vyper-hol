@@ -19,6 +19,7 @@ Ancestors
   whitelistCheckerDecls[qualified] bodyCallSupport
   externalBodyFrame[qualified] supportedProgram[qualified] supportedNames[qualified]
   bodyIntCallSource[qualified] abiEncodeArgsScopes vyperReadOnlyEval[qualified]
+  bodyCallLiveness alist vyperTypeContractContext vyperReadOnlySyntax
 
 Theorem nonmutating_expr_no_direct_state_write:
   (!c e key. ~expr_can_mutate c e ==>
@@ -183,7 +184,7 @@ Proof
 QED
 
 Theorem call_edge_decl[local]:
-  call_edge_rel (contract_call_edges mods) (src,fn) callee ==>
+  call_edge_rel (contract_call_edges mods) (src:num option,fn) callee ==>
   ?tops vis mut nr rr args ds rt ss.
     MEM (src,tops) mods /\
     MEM (FunctionDecl vis mut nr rr fn args ds rt ss) tops /\
@@ -336,6 +337,118 @@ Proof
     (qspec_then `k` mp_tac) >> impl_tac >- fs[] >> strip_tac >>
   PairCases_on `k` >> gvs[] >>
   drule_all singleton_view_callee >>
+  disch_then (qspec_then `key` mp_tac o CONJUNCT1) >> fs[]
+QED
+
+Theorem linked_view_callee[local]:
+  contract_inv mods exps ctx cenv cx /\
+  check_contract F cx.layouts cx.txn.target mods = SOME art /\
+  (src,fn) IN FDOM art.cta_fn_sigs /\
+  call_target_mutability_ok mods View (IntCall (src,fn)) ==>
+  (!key. ~MEM (WriteAcc (StateRef key)) (function_accesses mods (src,fn))) /\
+  (!k. call_edge_rel (contract_call_edges mods) (src,fn) k ==>
+     k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall k))
+Proof
+  strip_tac >>
+  drule check_contract_artifact_fields >> strip_tac >>
+  `?sg. FLOOKUP art.cta_fn_sigs (src,fn) = SOME sg` by simp[FLOOKUP_DEF] >>
+  pop_assum strip_assume_tac >> gvs[FLOOKUP_DRESTRICT_SOME] >>
+  drule_all build_contract_type_artifact_fn_sigs_sound >> strip_tac >>
+  rename1 `lookup_callable_function F fn ts = SOME (fm,nr,params,dflts,sg.ret_ty,callee_stmts)` >>
+  drule lookup_callable_function_F_SOME_MEM >> strip_tac >>
+  `check_function_body cx.layouts cx.txn.target mods art src Internal
+    fm nr params dflts sg.ret_ty callee_stmts` by
+    (irule check_contract_function_body_MEM >>
+     simp[check_function_body_in_mode_def] >> metis_tac[]) >>
+  `EVERY (expr_mutability_ok mods View) dflts /\ stmts_mutability_ok mods View callee_stmts` by
+    (`fm = Pure \/ fm = View` by
+       fs[call_target_mutability_ok_def, call_mutability_ok_def] >>
+     metis_tac[checked_internal_read_only]) >>
+  qpat_x_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE (srw_ss())
+      [check_function_body_def, LET_THM]) >>
+  qpat_x_assum `IS_SOME (type_stmts _ _ callee_stmts)`
+    (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
+  drule_all (cj 4 view_expr_direct_accesses) >> strip_tac >>
+  drule_all (cj 2 view_stmt_direct_accesses) >> strip_tac >>
+  `ALL_DISTINCT (supported_function_names ts)` by
+    (qpat_x_assum `contract_inv _ _ _ _ _` mp_tac >>
+     simp[bodyInvSplitTheory.contract_inv_def, supported_module_headers_def] >>
+     metis_tac[supportedNamesTheory.supported_declaration_names_unique]) >>
+  drule_all find_function_decl >> strip_tac >>
+  conj_tac >- simp[function_accesses_def, callee_accesses_write, MEM_APPEND] >>
+  gen_tac >> strip_tac >> drule call_edge_decl >> strip_tac >>
+  `ALL_DISTINCT (MAP FST mods)` by fs[contract_namespaces_ok_def] >>
+  `ALOOKUP mods src = SOME tops` by (irule ALOOKUP_ALL_DISTINCT_MEM >> simp[]) >>
+  `tops = ts` by fs[] >>
+  qpat_x_assum `tops = ts` SUBST_ALL_TAC >>
+  qpat_assum `MEM (FunctionDecl _ _ _ _ fn _ ds _ ss) ts`
+    (mp_then (Pos last) mp_tac find_function_decl) >>
+  simp[] >> strip_tac >> gvs[] >>
+  qpat_assum `well_typed_exprs _ dflts`
+    (mp_tac o MATCH_MP (cj 4 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs)) >>
+  qpat_assum `type_stmts _ _ callee_stmts = SOME _`
+    (mp_tac o MATCH_MP (cj 2 whitelistCheckerDeclsTheory.type_stmt_int_calls_fn_sigs)) >>
+  simp[defaults_env_def, whitelistCheckerDeclsTheory.function_entry_env_fn_sigs] >>
+  fs[function_int_calls_def, MEM_APPEND, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem nonmutating_exprs_ctor_frame_mods:
+  contract_inv mods exps ctx cenv cx /\
+  body_const_cells_agree mods cx env es /\
+  EVERY (\k. source_body_call_supported cx k /\ context_function_live cx k) (int_calls_exprs xs) /\
+  ~exprs_can_mutate cenv xs ==>
+  !key. ~MEM (WriteAcc (StateRef key)) (FLAT (MAP (expr_accesses cenv.ce_modules) xs))
+Proof
+  strip_tac >>
+  drule body_const_cells_agree_runtime_check >> simp[optionTheory.IS_SOME_EXISTS] >>
+  disch_then (qx_choose_then `art` assume_tac) >>
+  `ALOOKUP cx.sources cx.txn.target = SOME mods` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  gen_tac >> irule nonmutating_exprs_no_write_from_callees >>
+  drule_then assume_tac contract_inv_cenv_modules >> simp[] >>
+  rpt strip_tac >>
+  `!k. MEM k (reached_functions mods e) ==>
+    k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall k)` by
+    (mp_tac (BETA_RULE (Q.INST
+       [`mods` |-> `mods`, `e` |-> `e`,
+        `P` |-> `\k. k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall k)`]
+       (SPEC_ALL reached_functions_closed))) >>
+     impl_tac >- (conj_tac
+     >- (qx_gen_tac `first` >> strip_tac >>
+         `MEM first (int_calls_exprs xs)` by
+           (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP,
+                 MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+         drule (cj 2 nonmutating_expr_read_only_calls) >> strip_tac >>
+         fs[EVERY_MEM] >>
+         `source_body_call_supported cx first /\ context_function_live cx first /\
+          ~call_can_mutate cenv (IntCall first)` by metis_tac[] >>
+         PairCases_on `first` >>
+         `?ts mut nr args dflts ret ss.
+           ALOOKUP mods first0 = SOME ts /\
+           lookup_callable_function F first1 ts = SOME (mut,nr,args,dflts,ret,ss) /\
+           (mut = View \/ mut = Pure)` by
+           (drule_all target_walk_callee_lookup_mods >> metis_tac[]) >>
+         (conj_tac
+          >- (drule check_contract_artifact_fields >> strip_tac >>
+              drule_all build_contract_type_artifact_fn_sigs_complete >> strip_tac >>
+              qpat_assum `context_function_live cx (first0,first1)`
+                (mp_tac o REWRITE_RULE [context_function_live_def]) >>
+              qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME mods`
+                (fn eq => PURE_REWRITE_TAC [eq, optionTheory.option_case_def]) >>
+              qpat_assum `art.cta_fn_sigs = _`
+                (fn eq => PURE_REWRITE_TAC [eq, FDOM_DRESTRICT]) >>
+              simp_tac std_ss [pred_setTheory.IN_INTER, pred_setTheory.IN_APP] >>
+              fs[FLOOKUP_DEF, pred_setTheory.IN_APP]) >>
+          simp[call_target_mutability_ok_def, call_mutability_ok_def])) >>
+     qx_genl_tac [`caller`,`callee`] >> strip_tac >>
+     PairCases_on `caller` >> gvs[] >>
+     drule_all linked_view_callee >>
+     disch_then (qspec_then `callee` mp_tac o CONJUNCT2) >> simp[]) >>
+     simp[]) >>
+  qpat_x_assum `!c. MEM c (reached_functions _ _) ==> _`
+    (qspec_then `k` mp_tac) >> impl_tac >- fs[] >> strip_tac >>
+  PairCases_on `k` >> gvs[] >>
+  drule_all linked_view_callee >>
   disch_then (qspec_then `key` mp_tac o CONJUNCT1) >> fs[]
 QED
 
