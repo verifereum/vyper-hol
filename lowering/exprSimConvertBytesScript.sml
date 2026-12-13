@@ -134,7 +134,8 @@ Proof
        compile_type_builtin_dispatch_body_def] >>
   simp[vyperASTTheory.expr_size_def,
        listTheory.list_size_def, vyperASTTheory.expr_type_def] >>
-  Cases_on `t` >> gvs[is_bytestring_type_def]
+  Cases_on `t` >>
+  gvs[is_bytestring_type_def, pairTheory.pair_CASE_UNCURRY, combinTheory.C_THM]
 QED
 
 Theorem lower_value_convert_bytestring:
@@ -154,7 +155,8 @@ Proof
   rpt strip_tac >> drule is_bytestring_word_type >> strip_tac >>
   qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
   simp[Once lower_value_def, comp_bind_def] >>
-  simp[compile_convert_bytestring_shape, lower_value_def, comp_bind_def] >>
+  simp[compile_convert_bytestring_shape, lower_value_def, comp_bind_def,
+       pairTheory.pair_CASE_UNCURRY, combinTheory.C_THM] >>
   rpt (pairarg_tac >> gvs[]) >>
   Cases_on `is_bytestring_type (expr_type e1) /\
     type_memory_bytes cenv (lowered_value_type cenv e1) < type_memory_bytes cenv t` >>
