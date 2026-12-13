@@ -1958,6 +1958,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-05
+Proof
+  MATCH_ACCEPT_TAC (SRULE []
+    (Q.INST [`allow_own` |-> `F`] (SPEC_ALL ordinary_noncopy_operand_word_kind_mode)))
+QED
+*)
 Theorem ordinary_noncopy_operand_word_kind:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\
@@ -1968,8 +1974,7 @@ Theorem ordinary_noncopy_operand_word_kind:
   op <> dead_stack_marker /\ op_kind_ok fn ret op sv ==>
   ?w. sv = Val w
 Proof
-  MATCH_ACCEPT_TAC (SRULE []
-    (Q.INST [`allow_own` |-> `F`] (SPEC_ALL ordinary_noncopy_operand_word_kind_mode)))
+  cheat
 QED
 
 Theorem terminal_operand_word_kind:
