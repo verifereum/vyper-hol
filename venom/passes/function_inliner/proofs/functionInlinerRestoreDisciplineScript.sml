@@ -2538,3 +2538,108 @@ Proof
   fs[inl_restore_confined_def, EXTENSION, MEM_FILTER, SUBSET_DEF, IN_IMAGE] >>
   metis_tac[]
 QED
+
+Theorem inl_restore_same_position[local]:
+  wf_function fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
+  i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
+  EL i bb.bb_instructions = EL j cb.bb_instructions ==>
+  bb = cb /\ i = j
+Proof
+  strip_tac >>
+  Cases_on `bb = cb`
+  >- (`ALL_DISTINCT (fn_insts_blocks [cb])` by
+        (irule inl_restore_source_blocks_distinct >> simp[] >> metis_tac[]) >>
+      fs[fn_insts_blocks_def] >> metis_tac[ALL_DISTINCT_EL_IMP]) >>
+  `ALL_DISTINCT (fn_insts_blocks [bb;cb])` by
+    (irule inl_restore_source_blocks_distinct >> simp[] >> metis_tac[]) >>
+  fs[fn_insts_blocks_def, ALL_DISTINCT_APPEND] >>
+  metis_tac[EL_MEM]
+QED
+
+Theorem inl_restore_unique_confined_restore[local]:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  inl_restore_confined fn opening a mids closing r /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = SETFMP /\
+  i.inst_operands = (EL r closing.bb_instructions).inst_operands ==>
+  i = EL r closing.bb_instructions
+Proof
+  strip_tac >>
+  `?v. (EL a opening.bb_instructions).inst_outputs = [v] /\
+    (EL r closing.bb_instructions).inst_operands = [Var v] /\
+    EVERY (\j. j.inst_opcode <> SETFMP) (inl_restore_interior opening a mids closing r)` by
+    (fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def, EVERY_MEM] >> metis_tac[]) >>
+  `v IN pointer_derived_vars fn {v}` by simp[roots_in_pointer_derived_vars] >>
+  fs[inl_restore_confined_def, EVERY_MEM] >> metis_tac[MEM]
+QED
+
+Theorem inl_restore_instruction_position[local]:
+  MEM inst (fn_insts fn) ==>
+  ?bb k. MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+    EL k bb.bb_instructions = inst
+Proof
+  simp[unitLabelMapIdentityTheory.fn_insts_MEM, MEM_EL, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
+Theorem inl_restore_splice_window_confined:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inl_restore_discipline caller /\ inl_restore_discipline callee /\
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  !closing r. MEM closing out.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening a mids. extend_restore_ok out.fn_blocks opening a mids closing r /\
+      inl_restore_confined out opening a mids closing r
+Proof
+  strip_tac >>
+  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  `?b i. find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i)` by
+    (drule inline_one_site_cases >> metis_tac[]) >>
+  rpt strip_tac >>
+  qabbrev_tac `inst = EL r closing.bb_instructions` >>
+  `MEM inst (fn_insts out)` by
+    (simp[Abbr `inst`, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+  drule_all inl_restore_splice_setfmp_origin >> strip_tac
+  >- ( `?sc sr. MEM sc caller.fn_blocks /\ sr < LENGTH sc.bb_instructions /\
+         EL sr sc.bb_instructions = inst` by
+         metis_tac[inl_restore_instruction_position] >>
+       qpat_x_assum `inl_restore_discipline caller` (strip_assume_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
+       `?so sa sm v. extend_restore_ok caller.fn_blocks so sa sm sc sr /\
+        inl_restore_confined caller so sa sm sc sr /\ (EL sa so.bb_instructions).inst_outputs = [v] /\
+        inl_restore_redefined_before_use caller sc sr (pointer_derived_vars caller {v})` by metis_tac[] >>
+       drule_all inl_restore_splice_caller_window >> strip_tac >>
+       drule_all inl_restore_splice_caller_confined >> strip_tac >>
+       `MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions` by
+         fs[extend_restore_ok_def, LET_THM] >>
+       `tclosing = closing /\ tr = r` by metis_tac[inl_restore_same_position] >>
+       metis_tac[]) >>
+  `?sc sr. MEM sc callee.fn_blocks /\ sr < LENGTH sc.bb_instructions /\
+      EL sr sc.bb_instructions = src` by
+    metis_tac[inl_restore_instruction_position] >>
+  qpat_x_assum `inl_restore_discipline callee` (strip_assume_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
+  `?so sa sm v. extend_restore_ok callee.fn_blocks so sa sm sc sr /\
+    inl_restore_confined callee so sa sm sc sr /\ (EL sa so.bb_instructions).inst_outputs = [v] /\
+    inl_restore_redefined_before_use callee sc sr (pointer_derived_vars callee {v})` by metis_tac[] >>
+  drule_all inl_restore_nub_window >> strip_tac >>
+  `ALL_DISTINCT (MAP (\bb. STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) (nub sm))` by
+    (`ALL_DISTINCT (fn_labels callee) /\ EVERY (\bb. MEM bb callee.fn_blocks) (nub sm)` by
+       (fs[extend_restore_ok_def, LET_THM] >>
+        `o1_fn_shape (reachable_ctx C) callee` by
+          (fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
+        fs[o1_fn_shape_def, fn_shape_ok_def, wf_function_def]) >>
+     irule ALL_DISTINCT_MAP_INJ >> fs[EVERY_MEM, stringTheory.STRCAT_11] >>
+     metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block]) >>
+  qpat_x_assum `extend_restore_ok callee.fn_blocks so sa sm sc sr` kall_tac >>
+  qpat_x_assum `inl_restore_confined callee so sa sm sc sr` kall_tac >>
+  drule_all inl_restore_splice_callee_window >> strip_tac >>
+  `ALL_DISTINCT tmids` by metis_tac[ALL_DISTINCT_MAP] >>
+  `ALL_DISTINCT (nub sm)` by simp[] >>
+  drule_all inl_restore_splice_callee_confined >> strip_tac >>
+  `inst.inst_operands = (EL tr tclosing.bb_instructions).inst_operands` by fs[inline_inst_fields_def] >>
+  `inst = EL tr tclosing.bb_instructions` by metis_tac[inl_restore_unique_confined_restore] >>
+  `MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `tclosing = closing /\ tr = r` by metis_tac[inl_restore_same_position] >>
+  metis_tac[]
+QED
