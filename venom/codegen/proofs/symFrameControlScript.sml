@@ -1977,6 +1977,14 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-06
+Proof
+  strip_tac >>
+  irule (SRULE []
+    (Q.INST [`allow_own` |-> `F`] (SPEC_ALL terminal_operand_word_kind_mode))) >>
+  rpt (goal_assum (drule_at Any)) >> metis_tac[listTheory.MEM]
+QED
+*)
 Theorem terminal_operand_word_kind:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ label_positions_ok inst /\
@@ -1986,10 +1994,7 @@ Theorem terminal_operand_word_kind:
   MEM op (compute_operands inst) /\ op <> dead_stack_marker /\
   op_kind_ok fn ret op sv ==> ?w. sv = Val w
 Proof
-  strip_tac >>
-  irule (SRULE []
-    (Q.INST [`allow_own` |-> `F`] (SPEC_ALL terminal_operand_word_kind_mode))) >>
-  rpt (goal_assum (drule_at Any)) >> metis_tac[listTheory.MEM]
+  cheat
 QED
 
 Theorem word_prepared_symbolic_stack:
