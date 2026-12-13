@@ -1,0 +1,1839 @@
+{
+ "annotated_ast": {
+  "ast": {
+   "ast_type": "Module",
+   "body": [
+    {
+     "ast_type": "StructDef",
+     "body": [
+      {
+       "annotation": {
+        "ast_type": "Name",
+        "col_offset": 7,
+        "end_col_offset": 14,
+        "end_lineno": 3,
+        "id": "uint256",
+        "lineno": 3,
+        "node_id": 5,
+        "src": "60:7:-1"
+       },
+       "ast_type": "AnnAssign",
+       "col_offset": 4,
+       "end_col_offset": 14,
+       "end_lineno": 3,
+       "lineno": 3,
+       "node_id": 2,
+       "src": "57:10:-1",
+       "target": {
+        "ast_type": "Name",
+        "col_offset": 4,
+        "end_col_offset": 5,
+        "end_lineno": 3,
+        "id": "a",
+        "lineno": 3,
+        "node_id": 3,
+        "src": "57:1:-1",
+        "type": {
+         "bits": 256,
+         "is_signed": false,
+         "name": "uint256",
+         "typeclass": "integer"
+        }
+       },
+       "value": null
+      },
+      {
+       "annotation": {
+        "ast_type": "Name",
+        "col_offset": 7,
+        "end_col_offset": 13,
+        "end_lineno": 4,
+        "id": "int128",
+        "lineno": 4,
+        "node_id": 10,
+        "src": "75:6:-1"
+       },
+       "ast_type": "AnnAssign",
+       "col_offset": 4,
+       "end_col_offset": 13,
+       "end_lineno": 4,
+       "lineno": 4,
+       "node_id": 7,
+       "src": "72:9:-1",
+       "target": {
+        "ast_type": "Name",
+        "col_offset": 4,
+        "end_col_offset": 5,
+        "end_lineno": 4,
+        "id": "b",
+        "lineno": 4,
+        "node_id": 8,
+        "src": "72:1:-1",
+        "type": {
+         "bits": 128,
+         "is_signed": true,
+         "name": "int128",
+         "typeclass": "integer"
+        }
+       },
+       "value": null
+      }
+     ],
+     "col_offset": 0,
+     "doc_string": null,
+     "end_col_offset": 13,
+     "end_lineno": 4,
+     "lineno": 2,
+     "name": "Pair",
+     "node_id": 1,
+     "src": "40:41:-1"
+    },
+    {
+     "annotation": {
+      "ast_type": "Name",
+      "col_offset": 14,
+      "end_col_offset": 21,
+      "end_lineno": 6,
+      "id": "uint256",
+      "lineno": 6,
+      "node_id": 18,
+      "src": "97:7:-1"
+     },
+     "ast_type": "VariableDecl",
+     "col_offset": 0,
+     "end_col_offset": 22,
+     "end_lineno": 6,
+     "is_constant": false,
+     "is_immutable": false,
+     "is_public": true,
+     "is_reentrant": false,
+     "is_transient": false,
+     "lineno": 6,
+     "node_id": 12,
+     "src": "83:22:-1",
+     "target": {
+      "ast_type": "Name",
+      "col_offset": 0,
+      "end_col_offset": 5,
+      "end_lineno": 6,
+      "id": "total",
+      "lineno": 6,
+      "node_id": 13,
+      "src": "83:5:-1",
+      "type": {
+       "bits": 256,
+       "is_signed": false,
+       "name": "uint256",
+       "typeclass": "integer"
+      }
+     },
+     "type": {
+      "bits": 256,
+      "is_signed": false,
+      "name": "uint256",
+      "typeclass": "integer"
+     },
+     "value": null
+    },
+    {
+     "annotation": {
+      "ast_type": "Name",
+      "col_offset": 16,
+      "end_col_offset": 23,
+      "end_lineno": 7,
+      "id": "uint256",
+      "lineno": 7,
+      "node_id": 26,
+      "src": "122:7:-1"
+     },
+     "ast_type": "VariableDecl",
+     "col_offset": 0,
+     "end_col_offset": 32,
+     "end_lineno": 7,
+     "is_constant": true,
+     "is_immutable": false,
+     "is_public": false,
+     "is_reentrant": false,
+     "is_transient": false,
+     "lineno": 7,
+     "node_id": 20,
+     "src": "106:32:-1",
+     "target": {
+      "ast_type": "Name",
+      "col_offset": 0,
+      "end_col_offset": 5,
+      "end_lineno": 7,
+      "folded_value": {
+       "ast_type": "Int",
+       "col_offset": 27,
+       "end_col_offset": 32,
+       "end_lineno": 7,
+       "lineno": 7,
+       "node_id": 28,
+       "src": "133:5:-1",
+       "value": 5
+      },
+      "id": "LIMIT",
+      "lineno": 7,
+      "node_id": 21,
+      "src": "106:5:-1",
+      "type": {
+       "bits": 256,
+       "is_signed": false,
+       "name": "uint256",
+       "typeclass": "integer"
+      }
+     },
+     "type": {
+      "bits": 256,
+      "is_signed": false,
+      "name": "uint256",
+      "typeclass": "integer"
+     },
+     "value": {
+      "ast_type": "BinOp",
+      "col_offset": 27,
+      "end_col_offset": 32,
+      "end_lineno": 7,
+      "folded_value": {
+       "ast_type": "Int",
+       "col_offset": 27,
+       "end_col_offset": 32,
+       "end_lineno": 7,
+       "lineno": 7,
+       "node_id": 28,
+       "src": "133:5:-1",
+       "type": {
+        "bits": 256,
+        "is_signed": false,
+        "name": "uint256",
+        "typeclass": "integer"
+       },
+       "value": 5
+      },
+      "left": {
+       "ast_type": "Int",
+       "col_offset": 27,
+       "end_col_offset": 28,
+       "end_lineno": 7,
+       "folded_value": {
+        "ast_type": "Int",
+        "col_offset": 27,
+        "end_col_offset": 28,
+        "end_lineno": 7,
+        "lineno": 7,
+        "node_id": 29,
+        "src": "133:1:-1",
+        "type": {
+         "bits": 256,
+         "is_signed": false,
+         "name": "uint256",
+         "typeclass": "integer"
+        },
+        "value": 2
+       },
+       "lineno": 7,
+       "node_id": 29,
+       "src": "133:1:-1",
+       "type": {
+        "bits": 256,
+        "is_signed": false,
+        "name": "uint256",
+        "typeclass": "integer"
+       },
+       "value": 2
+      },
+      "lineno": 7,
+      "node_id": 28,
+      "op": {
+       "ast_type": "Add",
+       "col_offset": 27,
+       "end_col_offset": 32,
+       "end_lineno": 7,
+       "lineno": 7,
+       "node_id": 30,
+       "src": "133:5:-1"
+      },
+      "right": {
+       "ast_type": "Int",
+       "col_offset": 31,
+       "end_col_offset": 32,
+       "end_lineno": 7,
+       "folded_value": {
+        "ast_type": "Int",
+        "col_offset": 31,
+        "end_col_offset": 32,
+        "end_lineno": 7,
+        "lineno": 7,
+        "node_id": 31,
+        "src": "137:1:-1",
+        "type": {
+         "bits": 256,
+         "is_signed": false,
+         "name": "uint256",
+         "typeclass": "integer"
+        },
+        "value": 3
+       },
+       "lineno": 7,
+       "node_id": 31,
+       "src": "137:1:-1",
+       "type": {
+        "bits": 256,
+        "is_signed": false,
+        "name": "uint256",
+        "typeclass": "integer"
+       },
+       "value": 3
+      },
+      "src": "133:5:-1",
+      "type": {
+       "bits": 256,
+       "is_signed": false,
+       "name": "uint256",
+       "typeclass": "integer"
+      }
+     }
+    },
+    {
+     "args": {
+      "args": [
+       {
+        "annotation": {
+         "ast_type": "Name",
+         "col_offset": 11,
+         "end_col_offset": 18,
+         "end_lineno": 10,
+         "id": "uint256",
+         "lineno": 10,
+         "node_id": 35,
+         "src": "161:7:-1"
+        },
+        "arg": "x",
+        "ast_type": "arg",
+        "col_offset": 8,
+        "end_col_offset": 18,
+        "end_lineno": 10,
+        "lineno": 10,
+        "node_id": 34,
+        "src": "158:10:-1"
+       },
+       {
+        "annotation": {
+         "ast_type": "Name",
+         "col_offset": 26,
+         "end_col_offset": 30,
+         "end_lineno": 10,
+         "id": "bool",
+         "lineno": 10,
+         "node_id": 38,
+         "src": "176:4:-1"
+        },
+        "arg": "flag",
+        "ast_type": "arg",
+        "col_offset": 20,
+        "end_col_offset": 30,
+        "end_lineno": 10,
+        "lineno": 10,
+        "node_id": 37,
+        "src": "170:10:-1"
+       }
+      ],
+      "ast_type": "arguments",
+      "col_offset": 0,
+      "default": null,
+      "defaults": [],
+      "end_col_offset": 14,
+      "end_lineno": 23,
+      "lineno": 10,
+      "node_id": 33,
+      "src": "150:376:-1"
+     },
+     "ast_type": "FunctionDef",
+     "body": [
+      {
+       "annotation": {
+        "ast_type": "Name",
+        "col_offset": 9,
+        "end_col_offset": 16,
+        "end_lineno": 11,
+        "id": "uint256",
+        "lineno": 11,
+        "node_id": 43,
+        "src": "203:7:-1"
+       },
+       "ast_type": "AnnAssign",
+       "col_offset": 4,
+       "end_col_offset": 20,
+       "end_lineno": 11,
+       "lineno": 11,
+       "node_id": 40,
+       "src": "198:16:-1",
+       "target": {
+        "ast_type": "Name",
+        "col_offset": 4,
+        "end_col_offset": 7,
+        "end_lineno": 11,
+        "id": "acc",
+        "lineno": 11,
+        "node_id": 41,
+        "src": "198:3:-1",
+        "type": {
+         "bits": 256,
+         "is_signed": false,
+         "name": "uint256",
+         "typeclass": "integer"
+        },
+        "variable_reads": [
+         {
+          "access_path": [],
+          "decl_node": {
+           "node_id": 40,
+           "source_id": -1
+          },
+          "name": "acc"
+         }
+        ]
+       },
+       "value": {
+        "ast_type": "Name",
+        "col_offset": 19,
+        "end_col_offset": 20,
+        "end_lineno": 11,
+        "id": "x",
+        "lineno": 11,
+        "node_id": 45,
+        "src": "213:1:-1",
+        "type": {
+         "bits": 256,
+         "is_signed": false,
+         "name": "uint256",
+         "typeclass": "integer"
+        },
+        "variable_reads": [
+         {
+          "access_path": [],
+          "decl_node": {
+           "node_id": 34,
+           "source_id": -1
+          },
+          "name": "x"
+         }
+        ]
+       }
+      },
+      {
+       "ast_type": "If",
+       "body": [
+        {
+         "ast_type": "AugAssign",
+         "col_offset": 8,
+         "end_col_offset": 20,
+         "end_lineno": 13,
+         "lineno": 13,
+         "node_id": 58,
+         "op": {
+          "ast_type": "Add",
+          "col_offset": 8,
+          "end_col_offset": 20,
+          "end_lineno": 13,
+          "lineno": 13,
+          "node_id": 61,
+          "src": "250:12:-1"
+         },
+         "src": "250:12:-1",
+         "target": {
+          "ast_type": "Name",
+          "col_offset": 8,
+          "end_col_offset": 11,
+          "end_lineno": 13,
+          "id": "acc",
+          "lineno": 13,
+          "node_id": 59,
+          "src": "250:3:-1",
+          "type": {
+           "bits": 256,
+           "is_signed": false,
+           "name": "uint256",
+           "typeclass": "integer"
+          },
+          "variable_reads": [
+           {
+            "access_path": [],
+            "decl_node": {
+             "node_id": 40,
+             "source_id": -1
+            },
+            "name": "acc"
+           }
+          ],
+          "variable_writes": [
+           {
+            "access_path": [],
+            "decl_node": {
+             "node_id": 40,
+             "source_id": -1
+            },
+            "name": "acc"
+           }
+          ]
+         },
+         "value": {
+          "ast_type": "BinOp",
+          "col_offset": 15,
+          "end_col_offset": 20,
+          "end_lineno": 13,
+          "left": {
+           "ast_type": "Name",
+           "col_offset": 15,
+           "end_col_offset": 16,
+           "end_lineno": 13,
+           "id": "x",
+           "lineno": 13,
+           "node_id": 63,
+           "src": "257:1:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 34,
+              "source_id": -1
+             },
+             "name": "x"
+            }
+           ]
+          },
+          "lineno": 13,
+          "node_id": 62,
+          "op": {
+           "ast_type": "Mult",
+           "col_offset": 15,
+           "end_col_offset": 20,
+           "end_lineno": 13,
+           "lineno": 13,
+           "node_id": 65,
+           "src": "257:5:-1"
+          },
+          "right": {
+           "ast_type": "Int",
+           "col_offset": 19,
+           "end_col_offset": 20,
+           "end_lineno": 13,
+           "folded_value": {
+            "ast_type": "Int",
+            "col_offset": 19,
+            "end_col_offset": 20,
+            "end_lineno": 13,
+            "lineno": 13,
+            "node_id": 66,
+            "src": "261:1:-1",
+            "type": {
+             "bits": 256,
+             "is_signed": false,
+             "name": "uint256",
+             "typeclass": "integer"
+            },
+            "value": 2
+           },
+           "lineno": 13,
+           "node_id": 66,
+           "src": "261:1:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "value": 2
+          },
+          "src": "257:5:-1",
+          "type": {
+           "bits": 256,
+           "is_signed": false,
+           "name": "uint256",
+           "typeclass": "integer"
+          }
+         }
+        }
+       ],
+       "col_offset": 4,
+       "end_col_offset": 12,
+       "end_lineno": 17,
+       "lineno": 12,
+       "node_id": 47,
+       "orelse": [
+        {
+         "ast_type": "If",
+         "body": [
+          {
+           "ast_type": "Assign",
+           "col_offset": 8,
+           "end_col_offset": 36,
+           "end_lineno": 15,
+           "lineno": 15,
+           "node_id": 73,
+           "src": "288:28:-1",
+           "target": {
+            "ast_type": "Name",
+            "col_offset": 8,
+            "end_col_offset": 11,
+            "end_lineno": 15,
+            "id": "acc",
+            "lineno": 15,
+            "node_id": 74,
+            "src": "288:3:-1",
+            "type": {
+             "bits": 256,
+             "is_signed": false,
+             "name": "uint256",
+             "typeclass": "integer"
+            },
+            "variable_reads": [
+             {
+              "access_path": [],
+              "decl_node": {
+               "node_id": 40,
+               "source_id": -1
+              },
+              "name": "acc"
+             }
+            ],
+            "variable_writes": [
+             {
+              "access_path": [],
+              "decl_node": {
+               "node_id": 40,
+               "source_id": -1
+              },
+              "name": "acc"
+             }
+            ]
+           },
+           "value": {
+            "args": [
+             {
+              "ast_type": "Name",
+              "col_offset": 22,
+              "end_col_offset": 26,
+              "end_lineno": 15,
+              "id": "flag",
+              "lineno": 15,
+              "node_id": 79,
+              "src": "302:4:-1",
+              "type": {
+               "name": "bool"
+              },
+              "variable_reads": [
+               {
+                "access_path": [],
+                "decl_node": {
+                 "node_id": 37,
+                 "source_id": -1
+                },
+                "name": "flag"
+               }
+              ]
+             },
+             {
+              "ast_type": "Name",
+              "col_offset": 28,
+              "end_col_offset": 35,
+              "end_lineno": 15,
+              "id": "uint256",
+              "lineno": 15,
+              "node_id": 81,
+              "src": "308:7:-1",
+              "type": {
+               "type_t": {
+                "bits": 256,
+                "is_signed": false,
+                "name": "uint256",
+                "typeclass": "integer"
+               }
+              }
+             }
+            ],
+            "ast_type": "Call",
+            "col_offset": 14,
+            "end_col_offset": 36,
+            "end_lineno": 15,
+            "func": {
+             "ast_type": "Name",
+             "col_offset": 14,
+             "end_col_offset": 21,
+             "end_lineno": 15,
+             "id": "convert",
+             "lineno": 15,
+             "node_id": 77,
+             "src": "294:7:-1",
+             "type": {
+              "name": "convert",
+              "typeclass": "builtin_function"
+             }
+            },
+            "keywords": [],
+            "lineno": 15,
+            "node_id": 76,
+            "src": "294:22:-1",
+            "type": {
+             "bits": 256,
+             "is_signed": false,
+             "name": "uint256",
+             "typeclass": "integer"
+            }
+           }
+          }
+         ],
+         "col_offset": 4,
+         "end_col_offset": 12,
+         "end_lineno": 17,
+         "lineno": 14,
+         "node_id": 67,
+         "orelse": [
+          {
+           "ast_type": "Pass",
+           "col_offset": 8,
+           "end_col_offset": 12,
+           "end_lineno": 17,
+           "lineno": 17,
+           "node_id": 83,
+           "src": "335:4:-1"
+          }
+         ],
+         "src": "267:72:-1",
+         "test": {
+          "ast_type": "Compare",
+          "col_offset": 9,
+          "end_col_offset": 15,
+          "end_lineno": 14,
+          "left": {
+           "ast_type": "Name",
+           "col_offset": 9,
+           "end_col_offset": 10,
+           "end_lineno": 14,
+           "id": "x",
+           "lineno": 14,
+           "node_id": 69,
+           "src": "272:1:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 34,
+              "source_id": -1
+             },
+             "name": "x"
+            }
+           ]
+          },
+          "lineno": 14,
+          "node_id": 68,
+          "op": {
+           "ast_type": "Eq",
+           "col_offset": 9,
+           "end_col_offset": 15,
+           "end_lineno": 14,
+           "lineno": 14,
+           "node_id": 71,
+           "src": "272:6:-1"
+          },
+          "right": {
+           "ast_type": "Int",
+           "col_offset": 14,
+           "end_col_offset": 15,
+           "end_lineno": 14,
+           "folded_value": {
+            "ast_type": "Int",
+            "col_offset": 14,
+            "end_col_offset": 15,
+            "end_lineno": 14,
+            "lineno": 14,
+            "node_id": 72,
+            "src": "277:1:-1",
+            "type": {
+             "bits": 256,
+             "is_signed": false,
+             "name": "uint256",
+             "typeclass": "integer"
+            },
+            "value": 0
+           },
+           "lineno": 14,
+           "node_id": 72,
+           "src": "277:1:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "value": 0
+          },
+          "src": "272:6:-1",
+          "type": {
+           "name": "bool"
+          }
+         }
+        }
+       ],
+       "src": "219:120:-1",
+       "test": {
+        "ast_type": "BoolOp",
+        "col_offset": 7,
+        "end_col_offset": 25,
+        "end_lineno": 12,
+        "lineno": 12,
+        "node_id": 48,
+        "op": {
+         "ast_type": "And",
+         "col_offset": 7,
+         "end_col_offset": 25,
+         "end_lineno": 12,
+         "lineno": 12,
+         "node_id": 49,
+         "src": "222:18:-1"
+        },
+        "src": "222:18:-1",
+        "type": {
+         "name": "bool"
+        },
+        "values": [
+         {
+          "ast_type": "Compare",
+          "col_offset": 7,
+          "end_col_offset": 16,
+          "end_lineno": 12,
+          "left": {
+           "ast_type": "Name",
+           "col_offset": 7,
+           "end_col_offset": 8,
+           "end_lineno": 12,
+           "id": "x",
+           "lineno": 12,
+           "node_id": 51,
+           "src": "222:1:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 34,
+              "source_id": -1
+             },
+             "name": "x"
+            }
+           ]
+          },
+          "lineno": 12,
+          "node_id": 50,
+          "op": {
+           "ast_type": "Gt",
+           "col_offset": 7,
+           "end_col_offset": 16,
+           "end_lineno": 12,
+           "lineno": 12,
+           "node_id": 53,
+           "src": "222:9:-1"
+          },
+          "right": {
+           "ast_type": "Name",
+           "col_offset": 11,
+           "end_col_offset": 16,
+           "end_lineno": 12,
+           "folded_value": {
+            "ast_type": "Int",
+            "col_offset": 27,
+            "end_col_offset": 32,
+            "end_lineno": 7,
+            "lineno": 7,
+            "node_id": 28,
+            "src": "133:5:-1",
+            "type": {
+             "bits": 256,
+             "is_signed": false,
+             "name": "uint256",
+             "typeclass": "integer"
+            },
+            "value": 5
+           },
+           "id": "LIMIT",
+           "lineno": 12,
+           "node_id": 54,
+           "src": "226:5:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 20,
+              "source_id": -1
+             },
+             "name": "LIMIT"
+            }
+           ]
+          },
+          "src": "222:9:-1",
+          "type": {
+           "name": "bool"
+          }
+         },
+         {
+          "ast_type": "Name",
+          "col_offset": 21,
+          "end_col_offset": 25,
+          "end_lineno": 12,
+          "id": "flag",
+          "lineno": 12,
+          "node_id": 56,
+          "src": "236:4:-1",
+          "type": {
+           "name": "bool"
+          },
+          "variable_reads": [
+           {
+            "access_path": [],
+            "decl_node": {
+             "node_id": 37,
+             "source_id": -1
+            },
+            "name": "flag"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "ast_type": "For",
+       "body": [
+        {
+         "ast_type": "Assign",
+         "col_offset": 8,
+         "end_col_offset": 21,
+         "end_lineno": 19,
+         "lineno": 19,
+         "node_id": 97,
+         "src": "389:13:-1",
+         "target": {
+          "ast_type": "Name",
+          "col_offset": 8,
+          "end_col_offset": 11,
+          "end_lineno": 19,
+          "id": "acc",
+          "lineno": 19,
+          "node_id": 98,
+          "src": "389:3:-1",
+          "type": {
+           "bits": 256,
+           "is_signed": false,
+           "name": "uint256",
+           "typeclass": "integer"
+          },
+          "variable_reads": [
+           {
+            "access_path": [],
+            "decl_node": {
+             "node_id": 40,
+             "source_id": -1
+            },
+            "name": "acc"
+           }
+          ],
+          "variable_writes": [
+           {
+            "access_path": [],
+            "decl_node": {
+             "node_id": 40,
+             "source_id": -1
+            },
+            "name": "acc"
+           }
+          ]
+         },
+         "value": {
+          "ast_type": "BinOp",
+          "col_offset": 14,
+          "end_col_offset": 21,
+          "end_lineno": 19,
+          "left": {
+           "ast_type": "Name",
+           "col_offset": 14,
+           "end_col_offset": 17,
+           "end_lineno": 19,
+           "id": "acc",
+           "lineno": 19,
+           "node_id": 101,
+           "src": "395:3:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 40,
+              "source_id": -1
+             },
+             "name": "acc"
+            }
+           ]
+          },
+          "lineno": 19,
+          "node_id": 100,
+          "op": {
+           "ast_type": "BitOr",
+           "col_offset": 14,
+           "end_col_offset": 21,
+           "end_lineno": 19,
+           "lineno": 19,
+           "node_id": 103,
+           "src": "395:7:-1"
+          },
+          "right": {
+           "ast_type": "Name",
+           "col_offset": 20,
+           "end_col_offset": 21,
+           "end_lineno": 19,
+           "id": "i",
+           "lineno": 19,
+           "node_id": 104,
+           "src": "401:1:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 85,
+              "source_id": -1
+             },
+             "name": "i"
+            }
+           ]
+          },
+          "src": "395:7:-1",
+          "type": {
+           "bits": 256,
+           "is_signed": false,
+           "name": "uint256",
+           "typeclass": "integer"
+          }
+         }
+        }
+       ],
+       "col_offset": 4,
+       "end_col_offset": 21,
+       "end_lineno": 19,
+       "iter": {
+        "args": [
+         {
+          "ast_type": "Name",
+          "col_offset": 28,
+          "end_col_offset": 29,
+          "end_lineno": 18,
+          "id": "x",
+          "lineno": 18,
+          "node_id": 93,
+          "src": "368:1:-1",
+          "type": {
+           "bits": 256,
+           "is_signed": false,
+           "name": "uint256",
+           "typeclass": "integer"
+          },
+          "variable_reads": [
+           {
+            "access_path": [],
+            "decl_node": {
+             "node_id": 34,
+             "source_id": -1
+            },
+            "name": "x"
+           }
+          ]
+         }
+        ],
+        "ast_type": "Call",
+        "col_offset": 22,
+        "end_col_offset": 39,
+        "end_lineno": 18,
+        "func": {
+         "ast_type": "Name",
+         "col_offset": 22,
+         "end_col_offset": 27,
+         "end_lineno": 18,
+         "id": "range",
+         "lineno": 18,
+         "node_id": 91,
+         "src": "362:5:-1"
+        },
+        "keywords": [
+         {
+          "arg": "bound",
+          "ast_type": "keyword",
+          "col_offset": 31,
+          "end_col_offset": 38,
+          "end_lineno": 18,
+          "lineno": 18,
+          "node_id": 95,
+          "src": "371:7:-1",
+          "value": {
+           "ast_type": "Int",
+           "col_offset": 37,
+           "end_col_offset": 38,
+           "end_lineno": 18,
+           "folded_value": {
+            "ast_type": "Int",
+            "col_offset": 37,
+            "end_col_offset": 38,
+            "end_lineno": 18,
+            "lineno": 18,
+            "node_id": 96,
+            "src": "377:1:-1",
+            "type": {
+             "bits": 256,
+             "is_signed": false,
+             "name": "uint256",
+             "typeclass": "integer"
+            },
+            "value": 4
+           },
+           "lineno": 18,
+           "node_id": 96,
+           "src": "377:1:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "value": 4
+          }
+         }
+        ],
+        "lineno": 18,
+        "node_id": 90,
+        "src": "362:17:-1"
+       },
+       "lineno": 18,
+       "node_id": 84,
+       "src": "344:58:-1",
+       "target": {
+        "annotation": {
+         "ast_type": "Name",
+         "col_offset": 11,
+         "end_col_offset": 18,
+         "end_lineno": 18,
+         "id": "uint256",
+         "lineno": 18,
+         "node_id": 88,
+         "src": "351:7:-1"
+        },
+        "ast_type": "AnnAssign",
+        "col_offset": 0,
+        "end_col_offset": 18,
+        "end_lineno": 18,
+        "lineno": 1,
+        "node_id": 85,
+        "src": "0:358:-1",
+        "target": {
+         "ast_type": "Name",
+         "col_offset": 8,
+         "end_col_offset": 9,
+         "end_lineno": 18,
+         "id": "i",
+         "lineno": 18,
+         "node_id": 86,
+         "src": "348:1:-1",
+         "type": {
+          "bits": 256,
+          "is_signed": false,
+          "name": "uint256",
+          "typeclass": "integer"
+         },
+         "variable_reads": [
+          {
+           "access_path": [],
+           "decl_node": {
+            "node_id": 85,
+            "source_id": -1
+           },
+           "name": "i"
+          }
+         ]
+        },
+        "value": null
+       }
+      },
+      {
+       "ast_type": "Assert",
+       "col_offset": 4,
+       "end_col_offset": 38,
+       "end_lineno": 20,
+       "lineno": 20,
+       "msg": {
+        "ast_type": "Str",
+        "col_offset": 33,
+        "end_col_offset": 38,
+        "end_lineno": 20,
+        "folded_value": {
+         "ast_type": "Str",
+         "col_offset": 33,
+         "end_col_offset": 38,
+         "end_lineno": 20,
+         "lineno": 20,
+         "node_id": 119,
+         "src": "436:5:-1",
+         "type": {
+          "length": 3,
+          "name": "String",
+          "typeclass": "string"
+         },
+         "value": "low"
+        },
+        "lineno": 20,
+        "node_id": 119,
+        "src": "436:5:-1",
+        "type": {
+         "length": 3,
+         "name": "String",
+         "typeclass": "string"
+        },
+        "value": "low"
+       },
+       "node_id": 106,
+       "src": "407:34:-1",
+       "test": {
+        "ast_type": "BoolOp",
+        "col_offset": 11,
+        "end_col_offset": 31,
+        "end_lineno": 20,
+        "lineno": 20,
+        "node_id": 107,
+        "op": {
+         "ast_type": "Or",
+         "col_offset": 11,
+         "end_col_offset": 31,
+         "end_lineno": 20,
+         "lineno": 20,
+         "node_id": 108,
+         "src": "414:20:-1"
+        },
+        "src": "414:20:-1",
+        "type": {
+         "name": "bool"
+        },
+        "values": [
+         {
+          "ast_type": "Compare",
+          "col_offset": 11,
+          "end_col_offset": 19,
+          "end_lineno": 20,
+          "left": {
+           "ast_type": "Name",
+           "col_offset": 11,
+           "end_col_offset": 14,
+           "end_lineno": 20,
+           "id": "acc",
+           "lineno": 20,
+           "node_id": 110,
+           "src": "414:3:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 40,
+              "source_id": -1
+             },
+             "name": "acc"
+            }
+           ]
+          },
+          "lineno": 20,
+          "node_id": 109,
+          "op": {
+           "ast_type": "GtE",
+           "col_offset": 11,
+           "end_col_offset": 19,
+           "end_lineno": 20,
+           "lineno": 20,
+           "node_id": 112,
+           "src": "414:8:-1"
+          },
+          "right": {
+           "ast_type": "Name",
+           "col_offset": 18,
+           "end_col_offset": 19,
+           "end_lineno": 20,
+           "id": "x",
+           "lineno": 20,
+           "node_id": 113,
+           "src": "421:1:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 34,
+              "source_id": -1
+             },
+             "name": "x"
+            }
+           ]
+          },
+          "src": "414:8:-1",
+          "type": {
+           "name": "bool"
+          }
+         },
+         {
+          "ast_type": "UnaryOp",
+          "col_offset": 23,
+          "end_col_offset": 31,
+          "end_lineno": 20,
+          "lineno": 20,
+          "node_id": 115,
+          "op": {
+           "ast_type": "Not",
+           "col_offset": 23,
+           "end_col_offset": 31,
+           "end_lineno": 20,
+           "lineno": 20,
+           "node_id": 116,
+           "src": "426:8:-1"
+          },
+          "operand": {
+           "ast_type": "Name",
+           "col_offset": 27,
+           "end_col_offset": 31,
+           "end_lineno": 20,
+           "id": "flag",
+           "lineno": 20,
+           "node_id": 117,
+           "src": "430:4:-1",
+           "type": {
+            "name": "bool"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 37,
+              "source_id": -1
+             },
+             "name": "flag"
+            }
+           ]
+          },
+          "src": "426:8:-1",
+          "type": {
+           "name": "bool"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "annotation": {
+        "ast_type": "Name",
+        "col_offset": 7,
+        "end_col_offset": 11,
+        "end_lineno": 21,
+        "id": "Pair",
+        "lineno": 21,
+        "node_id": 123,
+        "src": "449:4:-1"
+       },
+       "ast_type": "AnnAssign",
+       "col_offset": 4,
+       "end_col_offset": 31,
+       "end_lineno": 21,
+       "lineno": 21,
+       "node_id": 120,
+       "src": "446:27:-1",
+       "target": {
+        "ast_type": "Name",
+        "col_offset": 4,
+        "end_col_offset": 5,
+        "end_lineno": 21,
+        "id": "p",
+        "lineno": 21,
+        "node_id": 121,
+        "src": "446:1:-1",
+        "type": {
+         "name": "Pair",
+         "type_decl_node": {
+          "node_id": 1,
+          "source_id": -1
+         },
+         "typeclass": "struct"
+        },
+        "variable_reads": [
+         {
+          "access_path": [],
+          "decl_node": {
+           "node_id": 120,
+           "source_id": -1
+          },
+          "name": "p"
+         }
+        ]
+       },
+       "value": {
+        "args": [],
+        "ast_type": "Call",
+        "col_offset": 14,
+        "end_col_offset": 31,
+        "end_lineno": 21,
+        "func": {
+         "ast_type": "Name",
+         "col_offset": 14,
+         "end_col_offset": 18,
+         "end_lineno": 21,
+         "id": "Pair",
+         "lineno": 21,
+         "node_id": 126,
+         "src": "456:4:-1",
+         "type": {
+          "type_t": {
+           "name": "Pair",
+           "type_decl_node": {
+            "node_id": 1,
+            "source_id": -1
+           },
+           "typeclass": "struct"
+          }
+         }
+        },
+        "keywords": [
+         {
+          "arg": "a",
+          "ast_type": "keyword",
+          "col_offset": 19,
+          "end_col_offset": 24,
+          "end_lineno": 21,
+          "lineno": 21,
+          "node_id": 128,
+          "src": "461:5:-1",
+          "value": {
+           "ast_type": "Name",
+           "col_offset": 21,
+           "end_col_offset": 24,
+           "end_lineno": 21,
+           "id": "acc",
+           "lineno": 21,
+           "node_id": 129,
+           "src": "463:3:-1",
+           "type": {
+            "bits": 256,
+            "is_signed": false,
+            "name": "uint256",
+            "typeclass": "integer"
+           },
+           "variable_reads": [
+            {
+             "access_path": [],
+             "decl_node": {
+              "node_id": 40,
+              "source_id": -1
+             },
+             "name": "acc"
+            }
+           ]
+          }
+         },
+         {
+          "arg": "b",
+          "ast_type": "keyword",
+          "col_offset": 26,
+          "end_col_offset": 30,
+          "end_lineno": 21,
+          "lineno": 21,
+          "node_id": 131,
+          "src": "468:4:-1",
+          "value": {
+           "ast_type": "Int",
+           "col_offset": 28,
+           "end_col_offset": 30,
+           "end_lineno": 21,
+           "folded_value": {
+            "ast_type": "Int",
+            "col_offset": 28,
+            "end_col_offset": 30,
+            "end_lineno": 21,
+            "lineno": 21,
+            "node_id": 134,
+            "src": "471:1:-1",
+            "type": {
+             "bits": 128,
+             "is_signed": true,
+             "name": "int128",
+             "typeclass": "integer"
+            },
+            "value": -1
+           },
+           "lineno": 21,
+           "node_id": 134,
+           "src": "471:1:-1",
+           "type": {
+            "bits": 128,
+            "is_signed": true,
+            "name": "int128",
+            "typeclass": "integer"
+           },
+           "value": -1
+          }
+         }
+        ],
+        "lineno": 21,
+        "node_id": 125,
+        "src": "456:17:-1",
+        "type": {
+         "name": "Pair",
+         "type_decl_node": {
+          "node_id": 1,
+          "source_id": -1
+         },
+         "typeclass": "struct"
+        }
+       }
+      },
+      {
+       "ast_type": "Assign",
+       "col_offset": 4,
+       "end_col_offset": 37,
+       "end_lineno": 22,
+       "lineno": 22,
+       "node_id": 135,
+       "src": "478:33:-1",
+       "target": {
+        "ast_type": "Attribute",
+        "attr": "total",
+        "col_offset": 4,
+        "end_col_offset": 14,
+        "end_lineno": 22,
+        "lineno": 22,
+        "node_id": 136,
+        "src": "478:10:-1",
+        "type": {
+         "bits": 256,
+         "is_signed": false,
+         "name": "uint256",
+         "typeclass": "integer"
+        },
+        "value": {
+         "ast_type": "Name",
+         "col_offset": 4,
+         "end_col_offset": 8,
+         "end_lineno": 22,
+         "id": "self",
+         "lineno": 22,
+         "node_id": 137,
+         "src": "478:4:-1",
+         "type": {
+          "name": "self"
+         }
+        },
+        "variable_reads": [
+         {
+          "access_path": [],
+          "decl_node": {
+           "node_id": 12,
+           "source_id": -1
+          },
+          "name": "total"
+         }
+        ],
+        "variable_writes": [
+         {
+          "access_path": [],
+          "decl_node": {
+           "node_id": 12,
+           "source_id": -1
+          },
+          "name": "total"
+         }
+        ]
+       },
+       "value": {
+        "ast_type": "IfExp",
+        "body": {
+         "ast_type": "Attribute",
+         "attr": "a",
+         "col_offset": 17,
+         "end_col_offset": 20,
+         "end_lineno": 22,
+         "lineno": 22,
+         "node_id": 143,
+         "src": "491:3:-1",
+         "type": {
+          "bits": 256,
+          "is_signed": false,
+          "name": "uint256",
+          "typeclass": "integer"
+         },
+         "value": {
+          "ast_type": "Name",
+          "col_offset": 17,
+          "end_col_offset": 18,
+          "end_lineno": 22,
+          "id": "p",
+          "lineno": 22,
+          "node_id": 144,
+          "src": "491:1:-1",
+          "type": {
+           "name": "Pair",
+           "type_decl_node": {
+            "node_id": 1,
+            "source_id": -1
+           },
+           "typeclass": "struct"
+          },
+          "variable_reads": [
+           {
+            "access_path": [],
+            "decl_node": {
+             "node_id": 120,
+             "source_id": -1
+            },
+            "name": "p"
+           }
+          ]
+         },
+         "variable_reads": [
+          {
+           "access_path": [
+            "a"
+           ],
+           "decl_node": {
+            "node_id": 120,
+            "source_id": -1
+           },
+           "name": "p"
+          }
+         ]
+        },
+        "col_offset": 17,
+        "end_col_offset": 37,
+        "end_lineno": 22,
+        "lineno": 22,
+        "node_id": 140,
+        "orelse": {
+         "ast_type": "Name",
+         "col_offset": 34,
+         "end_col_offset": 37,
+         "end_lineno": 22,
+         "id": "acc",
+         "lineno": 22,
+         "node_id": 147,
+         "src": "508:3:-1",
+         "type": {
+          "bits": 256,
+          "is_signed": false,
+          "name": "uint256",
+          "typeclass": "integer"
+         },
+         "variable_reads": [
+          {
+           "access_path": [],
+           "decl_node": {
+            "node_id": 40,
+            "source_id": -1
+           },
+           "name": "acc"
+          }
+         ]
+        },
+        "src": "491:20:-1",
+        "test": {
+         "ast_type": "Name",
+         "col_offset": 24,
+         "end_col_offset": 28,
+         "end_lineno": 22,
+         "id": "flag",
+         "lineno": 22,
+         "node_id": 141,
+         "src": "498:4:-1",
+         "type": {
+          "name": "bool"
+         },
+         "variable_reads": [
+          {
+           "access_path": [],
+           "decl_node": {
+            "node_id": 37,
+            "source_id": -1
+           },
+           "name": "flag"
+          }
+         ]
+        },
+        "type": {
+         "bits": 256,
+         "is_signed": false,
+         "name": "uint256",
+         "typeclass": "integer"
+        }
+       }
+      },
+      {
+       "ast_type": "Return",
+       "col_offset": 4,
+       "end_col_offset": 14,
+       "end_lineno": 23,
+       "lineno": 23,
+       "node_id": 149,
+       "src": "516:10:-1",
+       "value": {
+        "ast_type": "Name",
+        "col_offset": 11,
+        "end_col_offset": 14,
+        "end_lineno": 23,
+        "id": "acc",
+        "lineno": 23,
+        "node_id": 150,
+        "src": "523:3:-1",
+        "type": {
+         "bits": 256,
+         "is_signed": false,
+         "name": "uint256",
+         "typeclass": "integer"
+        },
+        "variable_reads": [
+         {
+          "access_path": [],
+          "decl_node": {
+           "node_id": 40,
+           "source_id": -1
+          },
+          "name": "acc"
+         }
+        ]
+       }
+      }
+     ],
+     "col_offset": 0,
+     "decorator_list": [
+      {
+       "ast_type": "Name",
+       "col_offset": 1,
+       "end_col_offset": 9,
+       "end_lineno": 9,
+       "id": "external",
+       "lineno": 9,
+       "node_id": 152,
+       "src": "141:8:-1"
+      }
+     ],
+     "doc_string": null,
+     "end_col_offset": 14,
+     "end_lineno": 23,
+     "func_type": {
+      "argument_types": [
+       {
+        "bits": 256,
+        "is_signed": false,
+        "name": "uint256",
+        "typeclass": "integer"
+       },
+       {
+        "name": "bool"
+       }
+      ],
+      "name": "run",
+      "return_type": {
+       "bits": 256,
+       "is_signed": false,
+       "name": "uint256",
+       "typeclass": "integer"
+      },
+      "type_decl_node": {
+       "node_id": 32,
+       "source_id": -1
+      },
+      "typeclass": "contract_function"
+     },
+     "lineno": 10,
+     "name": "run",
+     "node_id": 32,
+     "returns": {
+      "ast_type": "Name",
+      "col_offset": 35,
+      "end_col_offset": 42,
+      "end_lineno": 10,
+      "id": "uint256",
+      "lineno": 10,
+      "node_id": 154,
+      "src": "185:7:-1"
+     },
+     "src": "150:376:-1"
+    }
+   ],
+   "col_offset": 0,
+   "doc_string": null,
+   "end_col_offset": 15,
+   "end_lineno": 23,
+   "is_interface": false,
+   "lineno": 1,
+   "name": null,
+   "node_id": 0,
+   "path": "/home/claude/tasks/opus-state-fuzz-mutator/fixture/unknown_0.vy",
+   "resolved_path": "/home/claude/tasks/opus-state-fuzz-mutator/fixture/unknown_0.vy",
+   "settings": {},
+   "source_id": -1,
+   "source_sha256sum": "0af69f945aef0c0764c09d4c99130c6f5c8594178d6db8db6b6ef895b37115f2",
+   "src": "0:527:-1",
+   "type": {
+    "name": "/home/claude/tasks/opus-state-fuzz-mutator/fixture/unknown_0.vy",
+    "type_decl_node": {
+     "node_id": 0,
+     "source_id": -1
+    },
+    "typeclass": "module"
+   }
+  },
+  "contract_name": "/home/claude/tasks/opus-state-fuzz-mutator/fixture/unknown_0.vy",
+  "imports": []
+ },
+ "source": "# Sites after a multibyte comment: caf\u00e9\nstruct Pair:\n    a: uint256\n    b: int128\n\ntotal: public(uint256)\nLIMIT: constant(uint256) = 2 + 3\n\n@external\ndef run(x: uint256, flag: bool) -> uint256:\n    acc: uint256 = x\n    if x > LIMIT and flag:\n        acc += x * 2\n    elif x == 0:\n        acc = convert(flag, uint256)\n    else:\n        pass\n    for i: uint256 in range(x, bound=4):\n        acc = acc | i\n    assert acc >= x or not flag, \"low\"\n    p: Pair = Pair(a=acc, b=-1)\n    self.total = p.a if flag else acc\n    return acc\n"
+}

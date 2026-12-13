@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
-"""Report MLton count profiles using the HOL name table from the same build."""
+"""Report MLton count profiles using the HOL name table from the same build.
+
+ProfileIndex and CoverageCorpus give coverage-guided tools the same site
+mapping without language-specific logic: the caller says which theories count.
+"""
 
 from __future__ import annotations
 
 import argparse
 from collections import defaultdict
 import csv
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
+from random import Random
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from typing import Generic, TypeVar
 
-__all__ = ["main"]
+__all__ = ["CoverageCorpus", "ProfileIndex", "main"]
 
 _NAME_COLUMNS = ("sml_symbol", "cv_constant", "hol_constant")
 _SITE_ROW = re.compile(
@@ -71,6 +79,73 @@ def _profile_sites(profile: str, names: set[str]) -> dict[str, list[_Site]]:
     return sites
 
 
+def _mlprof(runner: Path, profiles: Iterable[Path], *, profile_list: Path | None = None) -> str:
+    listing = ["-mlmon", str(profile_list)] if profile_list else []
+    return subprocess.run(
+        ["mlprof", "-raw", "true", "-show-line", "true", *listing,
+         str(runner), *(str(path.resolve()) for path in profiles)],
+        check=True, stdout=subprocess.PIPE, text=True,
+    ).stdout
+
+
+class ProfileIndex:
+    """Map one count-profiled runner's master counters to named HOL sites.
+
+    The counter vector closes every mlmon.out, so reading which counted sites a
+    run reached needs no mlprof call after the one-off mapping.
+    """
+
+    def __init__(self, master: int, sites: dict[int, str]) -> None:
+        self.master = master
+        self.sites = sites
+
+    @classmethod
+    def from_runner(cls, runner: Path, names: Path, theories: frozenset[str]) -> ProfileIndex:
+        runner = runner.resolve()
+        symbols = {entry.sml_symbol: entry.hol_constant for entry in _read_translations(names, runner)
+                   if entry.hol_constant.partition(".")[0] in theories}
+        sources = subprocess.run([str(runner), "@MLton", "show-sources"], check=True,
+                                 stdout=subprocess.PIPE).stdout.split(b"\n")
+        master = int(sources[1])
+        split = int(sources[master + 2])
+        with TemporaryDirectory() as directory:
+            indices = Path(directory) / "mlmon.out"
+            indices.write_bytes(b"".join((
+                b"MLton prof\ncount\ncurrent\n", sources[0], b"\n",
+                f"{master * (master + 1) // 2} 0\n{split}\n".encode(), b"0\n" * split,
+                f"{master}\n".encode(), "".join(f"{index}\n" for index in range(1, master + 1)).encode(),
+            )))
+            report = _mlprof(runner, [indices])
+        sites = {site.hits - 1: f"{symbols[symbol]} {site.name} {site.file}:{site.line}"
+                 for symbol, rows in _profile_sites(report, set(symbols)).items() for site in rows}
+        return cls(master, sites)
+
+    def reached(self, profile: Path) -> frozenset[int]:
+        lines = profile.read_bytes().split(b"\n")
+        counts = lines[len(lines) - 1 - self.master:-1]
+        return frozenset(index for index in self.sites if counts[index] != b"0")
+
+
+Entry = TypeVar("Entry")
+
+
+@dataclass
+class CoverageCorpus(Generic[Entry]):
+    """Entries kept because each reached a counted site no earlier entry had."""
+    entries: list[Entry] = field(default_factory=list)
+    covered: frozenset[int] = frozenset()
+
+    def offer(self, entry: Entry, reached: frozenset[int]) -> bool:
+        if reached <= self.covered:
+            return False
+        self.entries.append(entry)
+        self.covered |= reached
+        return True
+
+    def pick(self, rng: Random) -> Entry:
+        return rng.choice(self.entries)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -94,14 +169,9 @@ def main() -> None:
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
-    profile_list = ["-mlmon", str(args.profile_list)] if args.profile_list else []
-    result = subprocess.run(
-        ["mlprof", "-raw", "true", "-show-line", "true", *profile_list,
-         str(runner), *(str(path.resolve()) for path in args.profiles)],
-        check=True, stdout=subprocess.PIPE, text=True,
-    )
+    report = _mlprof(runner, args.profiles, profile_list=args.profile_list)
     try:
-        sites = _profile_sites(result.stdout, {entry.sml_symbol for entry in translations})
+        sites = _profile_sites(report, {entry.sml_symbol for entry in translations})
     except ValueError as error:
         parser.error(str(error))
 

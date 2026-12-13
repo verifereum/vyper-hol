@@ -14,41 +14,60 @@ unchanged; traces.json remains the canonical exact native replay input.
 Public runs launch the compiler worker with PYTHONHASHSEED=0 and retain
 python_hash_seed in case.json and reference provenance. Saved-case replay honors
 that seed, defaulting to 0 for older artifacts without the metadata.
+
+--mutate SEED_DIR... runs a coverage-guided campaign: every direct child folder
+holding source.vy and calls.json is a seed, and mutants edit function bodies
+only. Each candidate runs Venom/none on the profiled --runner and legacy/gas on
+--plain-runner. Sequence 0 replays the parent's recorded calls and later
+sequences plan random ABI calls. A candidate that passes both modes and reaches
+a semantics branch site no corpus entry reached joins the corpus.
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import cache
 import hashlib
 import json
 import os
 from pathlib import Path
 from queue import SimpleQueue
+from random import Random
+import re
 import selectors
-from shutil import copyfile
+from shutil import copyfile, rmtree
 import subprocess
 import sys
 import traceback
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 import warnings
 
 from bytecode_program import generated_deployment, generated_source, plan_calls
+from bytecode_program_mutate import ContractSites, mutate
+from hol_coverage import CoverageCorpus, ProfileIndex
 
 if TYPE_CHECKING:
     from bytecode_state_oracle import ReferenceProgram
 
+Item = TypeVar("Item")
+Result = TypeVar("Result")
+
 __all__ = [
-    "ROOT", "RUNNER", "Reference", "ReferenceClient", "main", "native_outcome", "replay",
-    "run_program",
+    "PROFILED_RUNNER", "ROOT", "RUNNER", "Reference", "ReferenceClient", "main", "native_outcome",
+    "replay", "run_program",
 ]
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tests/.emit/run-test"
+PROFILED_RUNNER = RUNNER.with_name("run-test-profiled")
+# The runner's per-trace decoder prefixes AST, ABI and frontend refusals so.
+DECODE_REFUSAL = re.compile(r"Fail: trace \d+: ")
+# A runaway replay fails fast instead of exhausting the shared host's memory.
+NATIVE_HEAP = ["@MLton", "max-heap", "4g", "--"]
 SMOKE_SOURCE = """event Changed:
     value: uint256
 
@@ -133,8 +152,9 @@ class _CaptureRequest:
     def config(self, program: dict, index: int) -> dict:
         if not index:
             return program
+        planned = {"calls": None} if program.get("mixed_sequences", False) else {}
         return dict(program, name=f"{program['name']}_sequence_{index:03d}",
-                    seed=f"{program['seed']}:calls:{index}")
+                    seed=f"{program['seed']}:calls:{index}", **planned)
 
 
 class ReferenceWorker:
@@ -207,7 +227,8 @@ class ReferenceWorker:
             run = program().deploy(config["name"])
             calls = config["calls"]
             if calls is None:
-                calls = ([] if run.contract is None else
+                functions = any(item["type"] == "function" for item in run.abi)
+                calls = ([] if run.contract is None or not functions else
                          plan_calls(run.abi, program_seed, config["calls_per_case"],
                                     run.addresses, generated=config.get("generated", False),
                                     call_seed=config["seed"]))
@@ -282,8 +303,13 @@ class ReferenceClient:
             raise
 
 
-def native_outcome(returncode: int, stdout: str, stderr: str) -> str:
-    """Reject process/protocol failures rather than reporting semantic mismatches."""
+def native_outcome(returncode: int, stdout: str, stderr: str, *, unsupported: bool = False) -> str:
+    """Reject process/protocol failures rather than reporting semantic mismatches.
+
+    With unsupported, a decoder refusal of the input program is "unsupported".
+    """
+    if unsupported and returncode == 1 and not stdout and DECODE_REFUSAL.match(stderr):
+        return "unsupported"
     try:
         rows = [json.loads(line) for line in stdout.splitlines()]
         if len(rows) == 1 and isinstance(rows[0], dict) and rows[0].get("name") == "case":
@@ -302,7 +328,8 @@ def captured_text(value) -> str:
     return value.decode(errors="replace") if isinstance(value, bytes) else value or ""
 
 
-def replay(binary: Path, traces: Path, timeout: float, *, save_profile: bool = False) -> dict:
+def replay(binary: Path, traces: Path, timeout: float, *, save_profile: bool = False,
+           unsupported: bool = False) -> dict:
     try:
         profile = traces.parent / "mlmon.out" if save_profile else None
         if profile is not None:
@@ -310,10 +337,12 @@ def replay(binary: Path, traces: Path, timeout: float, *, save_profile: bool = F
         with traces.open() as stream:
             if profile is not None:
                 profile.unlink(missing_ok=True)
-            result = subprocess.run([str(binary), "--live-storage"], stdin=stream, capture_output=True,
+            result = subprocess.run([str(binary), *NATIVE_HEAP, "--live-storage"], stdin=stream,
+                                    capture_output=True,
                                     cwd=profile.parent if profile is not None else None,
                                     text=True, timeout=timeout)
-        status = native_outcome(result.returncode, result.stdout, result.stderr)
+        status = native_outcome(result.returncode, result.stdout, result.stderr,
+                                unsupported=unsupported)
         stderr = result.stderr
         if profile is not None and status in {"passed", "mismatch"} and not profile.is_file():
             status = "native-error"
@@ -328,14 +357,14 @@ def replay(binary: Path, traces: Path, timeout: float, *, save_profile: bool = F
 
 
 def _case_report(directory: Path, config: dict, args: argparse.Namespace, binary_digest: str,
-                 response: dict, *, save_profile: bool) -> dict:
+                 response: dict, *, save_profile: bool, unsupported: bool) -> dict:
     report = {"schema_version": 1, "name": config["name"], "seed": config["seed"],
               "settings": {key: config[key] for key in ("optimize", "experimental_codegen")},
               "native_sha256": binary_digest, "status": "reference-error", "checkpoints": 0}
     report.update(response)
     if response["status"] == "passed":
         report["native"] = replay(args.runner, directory / "traces.json", args.timeout,
-                                  save_profile=save_profile)
+                                  save_profile=save_profile, unsupported=unsupported)
         report["status"] = report["native"]["status"]
     return report
 
@@ -356,7 +385,8 @@ class ProgramResult:
 
 def run_program(directory: Path, config: dict, args: argparse.Namespace, binary_digest: str, *,
                 sequences: int = 1, client: ReferenceClient | None = None,
-                reference: Reference | None = None, save_profiles: bool = False) -> ProgramResult:
+                reference: Reference | None = None, save_profiles: bool = False,
+                unsupported: bool = False) -> ProgramResult:
     config = dict(config, python_hash_seed=config.get("python_hash_seed", "0"))
     write_json(directory / "case.json", config)
     reference = reference or Reference.stock(config)
@@ -381,7 +411,7 @@ def run_program(directory: Path, config: dict, args: argparse.Namespace, binary_
     for index, response in enumerate(responses):
         case_dir = request.directory(index)
         report = _case_report(case_dir, request.config(config, index), args, binary_digest,
-                              response, save_profile=save_profiles)
+                              response, save_profile=save_profiles, unsupported=unsupported)
         reference_failed = response["status"] != "passed"
         report_path = (directory / "reference-failure.json" if index and reference_failed
                        else case_dir / "report.json")
@@ -425,32 +455,265 @@ class Campaign:
         return exitcode
 
     def _results(self) -> Iterator[ProgramResult]:
-        indices = range(self.count)
-        jobs = min(self.jobs, self.count)
         with ExitStack() as stack:
-            if jobs == 1:
-                client = ReferenceClient()
-                stack.callback(client.close)
-                for index in indices:
-                    yield self.run_program(index, client)
-                return
+            yield from ClientPool(stack, min(self.jobs, self.count)).map(
+                self.run_program, range(self.count))
 
-            clients: SimpleQueue[ReferenceClient] = SimpleQueue()
-            for _ in range(jobs):
-                client = ReferenceClient()
-                stack.callback(client.close)
-                clients.put(client)
 
-            def execute(index: int) -> ProgramResult:
-                client = clients.get_nowait()
-                try:
-                    return self.run_program(index, client)
-                finally:
-                    clients.put(client)
+class ClientPool:
+    """Threads that each hold one reference worker for the life of the stack."""
 
-            pool = ThreadPoolExecutor(max_workers=jobs)
-            stack.callback(pool.shutdown, cancel_futures=True)
-            yield from pool.map(execute, indices)
+    def __init__(self, stack: ExitStack, jobs: int) -> None:
+        self._clients: SimpleQueue[ReferenceClient] = SimpleQueue()
+        for _ in range(jobs):
+            client = ReferenceClient()
+            stack.callback(client.close)
+            self._clients.put(client)
+        self._pool = ThreadPoolExecutor(max_workers=jobs)
+        stack.callback(self._pool.shutdown, cancel_futures=True)
+
+    def map(self, function: Callable[[Item, ReferenceClient], Result],
+            items: Iterable[Item]) -> Iterator[Result]:
+        def execute(item: Item) -> Result:
+            client = self._clients.get_nowait()
+            try:
+                return function(item, client)
+            finally:
+                self._clients.put(client)
+
+        return self._pool.map(execute, items)
+
+
+@dataclass(frozen=True)
+class Candidate:
+    name: str
+    origin: str
+    source: str
+    scenario: dict
+
+
+@dataclass(frozen=True)
+class CandidateResult:
+    candidate: Candidate
+    venom: ProgramResult
+    legacy: ProgramResult | None
+    reached: frozenset[int]
+    unsupported: str | None
+
+    @property
+    def statuses(self) -> list[str]:
+        return [status for result in (self.venom, self.legacy) if result is not None
+                for status in _statuses(result)]
+
+    @property
+    def status(self) -> str:
+        return next((status for status in self.statuses if status != "passed"), "passed")
+
+
+def _statuses(result: ProgramResult) -> list[str]:
+    failure = [result.reference_failure] if result.reference_failure is not None else []
+    return [outcome.status for outcome in (*result.sequences, *failure)]
+
+
+@dataclass(frozen=True)
+class CorpusEntry:
+    candidate: Candidate
+    sites: ContractSites
+
+
+@dataclass(frozen=True)
+class CandidateRecord:
+    candidate: str
+    origin: str
+    venom: ProgramResult
+    legacy: ProgramResult | None
+    new_sites: int
+    kept: bool
+
+
+@dataclass(frozen=True)
+class KeptEntry:
+    name: str
+    origin: str
+    new_sites: int
+
+
+@dataclass
+class _Tally:
+    statuses: Counter[str] = field(default_factory=Counter)
+    unsupported: Counter[str] = field(default_factory=Counter)
+    corpus: list[KeptEntry] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class MutationReport:
+    runner_sha256: str
+    seeds: int
+    mutants: int
+    statuses: dict[str, int]
+    unsupported: dict[str, int]
+    corpus: list[KeptEntry]
+    covered: list[int]
+    exitcode: int
+    schema_version: int = 1
+
+
+@dataclass(frozen=True)
+class Mode:
+    name: str
+    optimize: str
+    experimental_codegen: bool
+    settings: argparse.Namespace
+    digest: str
+    profile: bool
+
+
+@dataclass(frozen=True)
+class CandidateRunner:
+    """Run one candidate in both modes; the Venom mode's profiles give coverage."""
+    out: Path
+    venom: Mode
+    legacy: Mode
+    index: ProfileIndex
+    config: dict
+    sequences: int
+    reference: Reference | None
+
+    def run(self, candidate: Candidate, client: ReferenceClient) -> CandidateResult:
+        venom = self._program(candidate, self.venom, client)
+        compiled = not {"compiler-rejected", "unsupported"} & set(_statuses(venom))
+        legacy = self._program(candidate, self.legacy, client) if compiled else None
+        reached = frozenset().union(*(self.index.reached(profile) for profile
+                                      in self._directory(candidate, self.venom).rglob("mlmon.out")))
+        refusal = next((outcome.case for outcome in venom.sequences if outcome.status == "unsupported"),
+                       None)
+        if refusal is not None:
+            report = json.loads((self.out / refusal / "report.json").read_text())
+            refusal = report["native"]["stderr"].splitlines()[0]
+        return CandidateResult(candidate, venom, legacy, reached, refusal)
+
+    def sites(self, result: CandidateResult) -> ContractSites:
+        traces = json.loads((self._directory(result.candidate, self.venom) / "traces.json").read_text())
+        deployment = next(trace for trace in traces if trace["trace_type"] == "deployment")
+        return ContractSites.parse(result.candidate.source, deployment["annotated_ast"])
+
+    def discard(self, result: CandidateResult) -> None:
+        for mode in (self.venom, self.legacy):
+            directory = self._directory(result.candidate, mode)
+            if directory.exists():
+                rmtree(directory)
+
+    def _directory(self, candidate: Candidate, mode: Mode) -> Path:
+        return self.out / f"{candidate.name}_{mode.name}"
+
+    def _program(self, candidate: Candidate, mode: Mode, client: ReferenceClient) -> ProgramResult:
+        directory = self._directory(candidate, mode)
+        directory.mkdir()
+        (directory / "source.vy").write_text(candidate.source)
+        config = dict(
+            self.config, name=directory.name, seed=f"{self.config['seed']}:{candidate.name}",
+            origin=candidate.origin, optimize=mode.optimize,
+            experimental_codegen=mode.experimental_codegen, mixed_sequences=True,
+            calls=candidate.scenario["calls"],
+            constructor_args=candidate.scenario.get("constructor_args", []),
+            deployment_value=candidate.scenario.get("deployment_value", 0),
+        )
+        return run_program(directory, config, mode.settings, mode.digest, client=client,
+                           reference=self.reference, save_profiles=mode.profile,
+                           sequences=self.sequences, unsupported=True)
+
+
+@dataclass(frozen=True)
+class MutationCampaign:
+    """Seeds first, then mutants of corpus entries in reproducible batches of jobs."""
+    seeds: list[Candidate]
+    mutants: int
+    jobs: int
+    seed: int
+    runner: CandidateRunner
+
+    def run(self, out: Path, runner_sha256: str) -> int:
+        corpus: CoverageCorpus[CorpusEntry] = CoverageCorpus()
+        tally = _Tally()
+        with ExitStack() as stack:
+            pool = ClientPool(stack, self.jobs)
+            for batch in self._batches(corpus):
+                for result in pool.map(self.runner.run, batch):
+                    self._record(result, corpus, tally)
+        statuses = tally.statuses
+        compared = statuses["passed"] + statuses["mismatch"]
+        operational = set(statuses) - {"passed", "mismatch", "compiler-rejected", "unsupported"}
+        exitcode = 2 if operational or not compared else 1 if statuses["mismatch"] else 0
+        report = MutationReport(runner_sha256, len(self.seeds), self.mutants, dict(statuses),
+                                dict(tally.unsupported), tally.corpus, sorted(corpus.covered), exitcode)
+        write_json(out / "report.json", asdict(report))
+        print(json.dumps({"statuses": report.statuses, "corpus": len(report.corpus),
+                          "covered": len(report.covered), "exitcode": exitcode, "out": str(out)}))
+        return exitcode
+
+    def _batches(self, corpus: CoverageCorpus[CorpusEntry]) -> Iterator[list[Candidate]]:
+        for start in range(0, len(self.seeds), self.jobs):
+            yield self.seeds[start:start + self.jobs]
+        if not corpus.entries:
+            return
+        rng = Random(self.seed)
+        for start in range(0, self.mutants, self.jobs):
+            batch = []
+            for index in range(start, min(start + self.jobs, self.mutants)):
+                parent = corpus.pick(rng)
+                source = mutate(parent.candidate.source, parent.sites, Random(rng.getrandbits(64)))
+                batch.append(Candidate(f"candidate_{len(self.seeds) + index:06d}", parent.candidate.name,
+                                       source, parent.candidate.scenario))
+            yield batch
+
+    def _record(self, result: CandidateResult, corpus: CoverageCorpus[CorpusEntry],
+                tally: _Tally) -> None:
+        tally.statuses.update(result.statuses)
+        if result.unsupported is not None:
+            tally.unsupported[result.unsupported] += 1
+        new_sites = len(result.reached - corpus.covered)
+        kept = (result.status == "passed"
+                and corpus.offer(CorpusEntry(result.candidate, self.runner.sites(result)), result.reached))
+        if kept:
+            tally.corpus.append(KeptEntry(result.candidate.name, result.candidate.origin, new_sites))
+        elif result.status in {"passed", "compiler-rejected", "unsupported"}:
+            self.runner.discard(result)
+        print(json.dumps(asdict(CandidateRecord(result.candidate.name, result.candidate.origin,
+                                                result.venom, result.legacy, new_sites, kept))),
+              flush=True)
+
+
+def _seeds(directories: list[Path]) -> list[Candidate]:
+    folders = [folder for directory in directories for folder in sorted(directory.iterdir())
+               if (folder / "source.vy").is_file() and (folder / "calls.json").is_file()]
+    if not folders:
+        raise ValueError("no seed folder with source.vy and calls.json in --mutate")
+    return [Candidate(f"candidate_{index:06d}", f"{folder.parent.name}/{folder.name}",
+                      (folder / "source.vy").read_text(), load_scenario(folder / "calls.json"))
+            for index, folder in enumerate(folders)]
+
+
+def _candidate_runner(args: argparse.Namespace, binary_digest: str,
+                      reference: Reference | None) -> CandidateRunner:
+    theories = frozenset(path.name.removesuffix("Script.sml")
+                         for directory in ("semantics", "semantics/cv")
+                         for path in (ROOT / directory).glob("*Script.sml"))
+    index = ProfileIndex.from_runner(args.runner, args.runner.with_suffix(".names.tsv"), theories)
+    with args.plain_runner.open("rb") as stream:
+        plain_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    timeouts = {"reference_timeout": args.reference_timeout, "timeout": args.timeout}
+    return CandidateRunner(
+        args.out,
+        Mode("venom", "none", True, argparse.Namespace(**timeouts, runner=args.runner),
+             binary_digest, profile=True),
+        Mode("legacy", "gas", False, argparse.Namespace(**timeouts, runner=args.plain_runner),
+             plain_digest, profile=False),
+        index,
+        {"vyper": str(args.vyper), "source_dir": str(ROOT), "seed": str(args.seed),
+         "calls_per_case": args.calls_per_case, "generated": False,
+         **({"patched_tree": reference.tree} if reference is not None else {})},
+        args.sequences_per_program, reference,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -461,10 +724,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pin-patches", action="store_true",
                         help="compare against VYPER_PIN with bytecode/patches, staged from --vyper")
     parser.add_argument("--runner", type=Path)
+    parser.add_argument("--plain-runner", type=Path, default=RUNNER,
+                        help="unprofiled runner for the legacy/gas half of --mutate")
     parser.add_argument("--save-profiles", action="store_true",
                         help="use run-test-profiled by default and save mlmon.out beside each trace")
     parser.add_argument("--out", type=Path, help="new output directory (never overwrites a run)")
-    parser.add_argument("--count", type=int, default=100)
+    parser.add_argument("--count", type=int, default=100,
+                        help="programs, or with --mutate mutants after the seeds (default: 100)")
     parser.add_argument("--jobs", type=int, default=1,
                         help="run up to N programs in parallel (default: 1)", metavar="N")
     parser.add_argument("--sequences-per-program", type=int, default=4, metavar="N",
@@ -474,13 +740,15 @@ def main(argv: list[str] | None = None) -> int:
                         help="truncate the planned prefix, then fill with ABI calls (default: 15)")
     parser.add_argument("--timeout", type=float, default=30, help="native timeout per case in seconds")
     parser.add_argument("--reference-timeout", type=float, default=60)
-    parser.add_argument("--optimize", choices=("none", "gas", "codesize"), default="none")
-    parser.add_argument("--codegen", choices=("venom", "legacy"), default="venom")
+    parser.add_argument("--optimize", choices=("none", "gas", "codesize"))
+    parser.add_argument("--codegen", choices=("venom", "legacy"))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--smoke", action="store_true", help="exercise storage, transient state, logs and rollback")
     mode.add_argument("--source", type=Path, help="explicit Vyper source instead of generated programs")
     mode.add_argument("--replay-case", type=Path,
                       help="rerun saved case.json with sibling source.vy/calls.json and recorded settings")
+    mode.add_argument("--mutate", type=Path, nargs="+", metavar="SEED_DIR",
+                      help="coverage-guided mutation of the seed folders in each SEED_DIR")
     parser.add_argument("--calls", type=Path, help="JSON scenario for --source")
     args = parser.parse_args(argv)
     if args._reference_worker:
@@ -492,19 +760,26 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("counts and timeouts must be positive")
     if bool(args.source) != bool(args.calls):
         parser.error("--source and --calls must be supplied together")
-    if args.runner is None:
-        args.runner = RUNNER.with_name("run-test-profiled") if args.save_profiles else RUNNER
-    args.runner = args.runner.resolve()
+    if args.mutate and (args.optimize or args.codegen):
+        parser.error("--mutate runs Venom/none and legacy/gas; drop --optimize and --codegen")
+    args.optimize = args.optimize or "none"
+    args.codegen = args.codegen or "venom"
+    profiled = args.save_profiles or bool(args.mutate)
+    args.runner = (args.runner or (PROFILED_RUNNER if profiled else RUNNER)).resolve()
+    args.plain_runner = args.plain_runner.resolve()
     saved = None
-    if not args.runner.is_file():
-        build = "tools/emit_run_test.py --profile" if args.save_profiles else "tools/emit_run_test.py"
-        parser.error(f"native runner missing: {args.runner}. Run {build} first.")
+    for runner, flags in ((args.runner, " --profile" if profiled else ""),
+                          *(((args.plain_runner, ""),) if args.mutate else ())):
+        if not runner.is_file():
+            parser.error(f"native runner missing: {runner}. Run tools/emit_run_test.py{flags} first.")
     try:
         if args.replay_case:
             case_path = args.replay_case.resolve()
             saved = json.loads(case_path.read_text())
             scenario = load_scenario(case_path.parent / "calls.json")
             source = (case_path.parent / "source.vy").read_text()
+        elif args.mutate:
+            seeds = _seeds(args.mutate)
         else:
             scenario = load_scenario(args.calls) if args.calls else {}
             source = args.source.read_text() if args.source else SMOKE_SOURCE if args.smoke else None
@@ -522,8 +797,14 @@ def main(argv: list[str] | None = None) -> int:
             if saved_tree and reference.tree != saved_tree:
                 parser.error(f"patched reference tree {reference.tree} differs from "
                              f"the case's {saved_tree}")
+        if args.mutate:
+            runner = _candidate_runner(args, binary_digest, reference)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
+
+    if args.mutate:
+        return MutationCampaign(seeds, args.count, args.jobs, args.seed, runner).run(
+            args.out, binary_digest)
 
     def execute_program(index: int, client: ReferenceClient) -> ProgramResult:
         seed = f"{args.seed}:{index}"

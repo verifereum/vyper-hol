@@ -75,6 +75,11 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: python3 tools/emit_run_test.py --smoke
 
+      - name: Emit and compile the profiled test runner
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: python3 tools/emit_run_test.py --profile
+
       - name: Runner and pinned-compiler tools tests
         env:
           VYPER_STATE_VYPER: ${{ runner.temp }}/vyper-src

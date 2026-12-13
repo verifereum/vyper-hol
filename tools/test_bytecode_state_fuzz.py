@@ -35,6 +35,15 @@ class NativeProtocolTests(unittest.TestCase):
             with self.subTest(output=output):
                 self.assertEqual(native_outcome(1, output, ""), "native-error")
 
+    def test_decoder_refusals_are_unsupported_only_when_asked(self):
+        refusal = "Fail: trace 0: Failure: toplevel\n"
+        self.assertEqual(native_outcome(1, "", refusal, unsupported=True), "unsupported")
+        self.assertEqual(native_outcome(1, "", refusal), "native-error")
+        for code, stdout, stderr in ((2, "", refusal), (1, "{}", refusal),
+                                     (1, "", "Fail: run_test: x\n"), (1, "", "x Fail: trace 0: y")):
+            with self.subTest(code=code, stdout=stdout, stderr=stderr):
+                self.assertEqual(native_outcome(code, stdout, stderr, unsupported=True), "native-error")
+
 
 @unittest.skipUnless(os.environ.get("VYPER_STATE_VYPER"),
                      "set VYPER_STATE_VYPER to a clean VYPER_PIN checkout for real integration")
