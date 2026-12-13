@@ -7,13 +7,6 @@ Ancestors
   finite_map freshWrites exprSimPtrProps ptrSafetyTransport exprSimMemorySource
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> gvs[vv_post_def, vv_holds_def, immutable_holds_def,
-    read_result_def, return_def] >>
-  metis_tac[]
-QED
-*)
 Theorem vv_post_code_source:
   vv_post H ctx func cenv cx e es sa sm s0 ee tv (LocatedValue t p) s /\
   p.ptr_location = LocCode ==>
@@ -22,7 +15,20 @@ Theorem vv_post_code_source:
     eval_operand p.ptr_operand s = SOME a /\
     immutable_holds cenv cx t (Value v) a ee s
 Proof
-  cheat
+  strip_tac >> gvs[vv_post_def, vv_holds_def] >>
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[immutable_holds_def] >> strip_tac >>
+  rename1 `read_result cx tv ee = (INL v,ee)` >>
+  qexists_tac `v` >> simp[read_result_def, return_def] >>
+  rename1 `FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off)` >>
+  rename1 `w = n2w (off + k)` >>
+  rename1 `FLOOKUP _ name = SOME (itv,iv)` >>
+  rename1 `evaluate_type _ (post_value_type cenv e) = SOME tvt` >>
+  qpat_x_assum `w = n2w (off + k)` SUBST_ALL_TAC >>
+  qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >>
+  simp[] >> disj2_tac >>
+  PURE_ONCE_REWRITE_TAC [arithmeticTheory.ADD_COMM] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem unwrap_code_word_post:
