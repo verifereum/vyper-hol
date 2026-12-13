@@ -64,10 +64,10 @@ Proof
 QED
 
 Theorem dse_reach_mem[local]:
-  !n lbls. MEM x lbls ==>
-    MEM x (FUNPOW (dse_reach_step (dfg_build_function fn) cfg bp space loc fn) n lbls)
+  !dfg n lbls. MEM x lbls ==>
+    MEM x (FUNPOW (dse_reach_step dfg cfg bp space loc fn) n lbls)
 Proof
-  Induct >> simp[FUNPOW_SUC, dse_reach_step_def]
+  gen_tac >> Induct >> simp[FUNPOW_SUC, dse_reach_step_def]
 QED
 
 Theorem dse_reach_closed[local]:

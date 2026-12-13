@@ -186,7 +186,8 @@ Proof
      gen_tac >> Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def, ml_undefined_def] >>
      rename1 `ops.iao_ofst = Var v` >>
      Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
-     Cases_on `x` >> Cases_on `bp_may_include_untracked_root d bp [] v` >> simp[]) >>
+     rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
+     Cases_on `ptr` >> Cases_on `bp_may_include_untracked_root d bp [] v` >> simp[]) >>
   fs[bp_ptrs_bounded_def] >> rpt gen_tac >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   qpat_x_assum `MEM bb (dse_single_pass _ _ _).fn_blocks`
@@ -538,7 +539,8 @@ Proof
      gen_tac >> Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def, ml_undefined_def] >>
      rename1 `ops.iao_ofst = Var v` >>
      Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
-     Cases_on `x` >> Cases_on `bp_may_include_untracked_root d bp [] v` >> simp[]) >>
+     rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
+     Cases_on `ptr` >> Cases_on `bp_may_include_untracked_root d bp [] v` >> simp[]) >>
   fs[bp_ptrs_bounded_def] >> rpt gen_tac >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   qpat_x_assum `MEM bb (clear_nops_function _).fn_blocks`
