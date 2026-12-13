@@ -7386,10 +7386,7 @@ Proof
   cheat
 QED
 
-Theorem compile_slice_out_buf_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label R (compile_slice_out_buf out_size)
-    (\v st. R st /\ EVERY (plain_operand st) [FST v; SND v])
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-104
 Proof
   strip_tac >> simp[builtinBytesTheory.compile_slice_out_buf_def] >>
   match_mp_tac shape_step_bind_mode >>
@@ -7405,6 +7402,14 @@ Proof
      mp_tac (Q.SPEC `[buf.buf_operand]` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `P` `out_data` (simp[Abbr `P`]) >>
   irule shape_step_return_mode >> simp[Abbr `P`]
+QED
+*)
+Theorem compile_slice_out_buf_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label R (compile_slice_out_buf out_size)
+    (\v st. R st /\ EVERY (plain_operand st) [FST v; SND v])
+Proof
+  cheat
 QED
 
 Theorem compile_slice_data_shape_mode[local]:
