@@ -1696,7 +1696,7 @@ Resume create_dispatch_outcome_full[consume]:
     ghost_inv_at (DF H) lo d cenv cx ef Gu tu u /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu /\
     lookup_var out u = SOME (w2w addr) /\ FLOOKUP Gu out = NONE /\
-    op_taint tu (Var out) = {}` by
+    op_taint tu (Var out) = {} /\ tu.t_mem = tn.t_mem` by
     (gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _ /\ _`
        (drule_then strip_assume_tac) >>
@@ -1798,7 +1798,6 @@ Resume create_dispatch_outcome_full[forward]:
   goal_assum (drule_at Any) >> first_assum MATCH_ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_dispatch_outcome_full[land]:
   qmatch_goalsub_abbrev_tac `eval_operand result z = _` >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1844,12 +1843,14 @@ Resume create_dispatch_outcome_full[land]:
   >- simp[Abbr `z`,jump_to_def,COND_RAND,COND_RATOR]
   >- (Cases_on `rof` >> simp[Abbr `z`,fragGasEmitCtrlTheory.ghost_inv_at_jump_to] >>
       qpat_assum `ghost_inv_at (DF H) lo d cenv cx ef Gu tu u` mp_tac >>
-      POP_ASSUM_LIST (K ALL_TAC) >> simp[ghost_inv_at_def] >> metis_tac[]) >>
-  irule ptr_val_ok_word >> simp[is_word_type_def,op_prov_def]
-QED
-*)
-Resume create_dispatch_outcome_full[land]:
-  cheat
+      POP_ASSUM_LIST (K ALL_TAC) >> simp[ghost_inv_at_def] >> metis_tac[])
+  >- (irule ptr_val_ok_word >> simp[is_word_type_def,op_prov_def]) >>
+  `z.vs_memory = s.vs_memory` by (Cases_on `rof` >> simp[Abbr `z`,jump_to_def]) >>
+  simp_tac bool_ss [bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+  qpat_assum `z.vs_memory = s.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `tu.t_mem = tn.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 s tn`
+    (ACCEPT_TAC o REWRITE_RULE [bodyPtrDefsTheory.ctor_immutable_kept_def])
 QED
 
 Resume create_dispatch_outcome_full[expr_post]:
@@ -4575,7 +4576,6 @@ Proof
   suspend "cons"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_ctor_rows_outcome[nil]:
   gvs[compile_create_ctor_args_def,comp_return_def] >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
@@ -4589,12 +4589,9 @@ Resume create_ctor_rows_outcome[nil]:
     (irule storage_well_formed_on_backends >> simp[]) >>
   qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
     (drule_then strip_assume_tac) >>
-  fs[bodyPtrDefsTheory.ghost_inv_at_def,exprSimWordArgsTheory.wb_frame_refl] >>
+  fs[bodyPtrDefsTheory.ghost_inv_at_def,exprSimWordArgsTheory.wb_frame_refl,
+     bodyPtrDefsTheory.ctor_immutable_kept_def] >>
   first_assum ACCEPT_TAC
-QED
-*)
-Resume create_ctor_rows_outcome[nil]:
-  cheat
 QED
 
 Resume create_ctor_rows_outcome[cons]:
