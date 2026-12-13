@@ -29,5 +29,6 @@ Proof
      simp[expr_ifexp_child_bounds]) >>
   simp[compile_expr_body_def, lower_value_def, comp_bind_def,
        unwrap_value_module_pin, lowered_value_type_module_pin,
-       compile_ifexp_arm_module_pin]
+       compile_ifexp_arm_module_pin, ifexp_arm_refs_def,
+       same_memory_layout_module_pin]
 QED
