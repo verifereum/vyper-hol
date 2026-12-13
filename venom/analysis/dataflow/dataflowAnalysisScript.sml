@@ -2,4 +2,4 @@
 Theory dataflowAnalysis
 Ancestors
   dfIterateProps latticeProps worklistProofs
-  dfHelperProofs dfAnalyzeProps dfAnalyzeWidenProofs
+  dfHelperProofs dfAnalyzeProps

@@ -8,7 +8,7 @@ Theory rangeAnalysisProofs
 Ancestors
   rangeAnalysisDefs rangeEvalDefs rangeEvalProofs valueRangeDefs valueRangeProofs
   venomExecSemantics venomExecProofs venomExecProps venomState venomInst venomInstProps venomWf dfAnalyzeWidenDefs
-  dfAnalyzeWidenProofs cfgAnalysisProps
+  cfgAnalysisProps
   dfgAnalysisProps dfgCorrectnessProof dfgSoundDefs cfgHelpers
 
 (* ===== rs_write helper ===== *)
@@ -291,48 +291,6 @@ QED
 
 (* ===== Edge transfer ===== *)
 
-(* PHI renaming is sound when the concrete values of PHI outputs match
-   the ranges of the predecessor operands. This holds when execution
-   came from pred: PHI assigns out := v, so env(out) = env(v) ∈ range(v). *)
-Theorem range_phi_edge_rename_sound:
-  ∀bbs pred succ rs env.
-    in_range_state rs env ∧
-    (∀bb inst out v.
-      lookup_block succ bbs = SOME bb ∧
-      MEM inst bb.bb_instructions ∧
-      inst.inst_opcode = PHI ∧
-      inst.inst_outputs = [out] ∧
-      ALOOKUP (phi_pairs inst.inst_operands) pred = SOME v ⇒
-        ∀w. FLOOKUP env out = SOME w ⇒ in_range (rs_lookup rs v) w) ⇒
-    in_range_state (range_phi_edge_rename bbs pred succ rs) env
-Proof
-  rpt strip_tac >>
-  simp[range_phi_edge_rename_def] >>
-  CASE_TAC >> simp[] >>
-  qsuff_tac `∀instrs st.
-     in_range_state st env ∧
-     (∀inst. MEM inst instrs ⇒ MEM inst x.bb_instructions) ⇒
-     in_range_state (FOLDL (λst inst.
-       if inst.inst_opcode ≠ PHI then st
-       else case inst.inst_outputs of
-         [] => st | [out] =>
-           (case ALOOKUP (phi_pairs inst.inst_operands) pred of
-              NONE => st | SOME v => rs_write st out (rs_lookup rs v))
-         | _ => st) st instrs) env`
-  >- (disch_then (qspecl_then [`x.bb_instructions`, `rs`] mp_tac) >>
-      simp[]) >>
-  Induct >> simp[] >>
-  rpt strip_tac >>
-  first_x_assum irule >> conj_tac >- simp[] >>
-  Cases_on `h.inst_opcode = PHI` >> simp[] >>
-  CASE_TAC >> simp[] >> CASE_TAC >> simp[] >>
-  CASE_TAC >> simp[] >>
-  irule rs_write_preserves_in_range_state >> simp[] >>
-  rpt strip_tac >>
-  first_x_assum (qspecl_then [`x`, `h`, `h'`, `x'`] mp_tac) >>
-  simp[]
-QED
-
 (* ===== Transfer function soundness ===== *)
 
 (* rs_write is sound when env changes: non-output vars preserved,
@@ -428,7 +386,7 @@ QED
 Triviality rei_sound_identity[local]:
   ∀dfg inst rs env env'.
     in_range_state rs env ∧
-    (inst.inst_outputs = [] ∨ (∃a b c. inst.inst_outputs = a::b::c)) ∧
+    inst.inst_outputs = [] ∧
     (∀v. ¬MEM v inst.inst_outputs ⇒ FLOOKUP env' v = FLOOKUP env v) ⇒
     in_range_state (range_evaluate_inst dfg inst rs) env'
 Proof
@@ -452,7 +410,8 @@ Theorem range_evaluate_inst_sound[local]:
   ∀dfg inst rs env env'.
     in_range_state rs env ∧
     (∀v. ¬MEM v inst.inst_outputs ⇒ FLOOKUP env' v = FLOOKUP env v) ∧
-    (∀out. inst.inst_opcode ≠ PHI ∧ inst.inst_outputs = [out] ⇒
+    (inst.inst_opcode = PHI ⇒ ∀v. MEM v inst.inst_outputs ⇒ v ∉ FDOM rs) ∧
+    (inst.inst_opcode ≠ PHI ⇒ ∀out. MEM out inst.inst_outputs ⇒
       ∀w. FLOOKUP env' out = SOME w ⇒
         in_range (eval_range inst.inst_opcode
                    (MAP (operand_range rs) inst.inst_operands)
@@ -572,80 +531,8 @@ Proof
   simp[range_normalize_idem]
 QED
 
-(* range_join_opt absorption *)
-Triviality range_join_opt_absorb:
-  ∀a b. range_join_opt (range_join_opt a b) b = range_join_opt a b
-Proof
-  Cases_on `a` >> Cases_on `b` >>
-  simp[range_join_opt_def, range_normalize_idem] >>
-  irule normalize_join_stable >>
-  (* Both goals (SOME/NONE and SOME/SOME) need FDOM subset + absorption.
-     After irule, we have a conjunction: values absorb ∧ FDOM subset *)
-  TRY (
-    (* SOME/NONE case: A = x, B = x *)
-    simp[range_normalize_fdom] >>
-    rpt strip_tac >>
-    `(range_normalize x) ' k = x ' k` by
-      (irule range_normalize_value >> simp[]) >>
-    `k ∈ FDOM x` by
-      metis_tac[range_normalize_fdom, pred_setTheory.SUBSET_DEF] >>
-    simp[rs_lookup_def, finite_mapTheory.FLOOKUP_DEF, vr_union_idem] >>
-    NO_TAC) >>
-  (* SOME/SOME case: A = join_two x x', B = x' *)
-  conj_tac
-  >- (rpt strip_tac >>
-      `(range_normalize (range_join_two x x')) ' k =
-       (range_join_two x x') ' k` by
-        (irule range_normalize_value >> simp[]) >>
-      `k ∈ FDOM (range_join_two x x')` by
-        metis_tac[range_normalize_fdom, pred_setTheory.SUBSET_DEF] >>
-      fs[range_join_two_fdom, pred_setTheory.IN_INTER] >>
-      `FINITE (FDOM x ∩ FDOM x')` by
-        simp[pred_setTheory.FINITE_INTER, finite_mapTheory.FDOM_FINITE] >>
-      fs[range_join_two_def, finite_mapTheory.FUN_FMAP_DEF,
-         pred_setTheory.IN_INTER] >>
-      simp[rs_lookup_def, finite_mapTheory.FLOOKUP_DEF, vr_union_absorb])
-  >> irule pred_setTheory.SUBSET_TRANS >>
-  qexists_tac `FDOM (range_join_two x x')` >>
-  simp[range_normalize_fdom, range_join_two_fdom,
-       pred_setTheory.INTER_SUBSET]
-QED
-
 (* normalize(widen_states(normalize(widen_states(a,b)), b)) =
    normalize(widen_states(a,b)) — absorption via normalize_widen_stable *)
-
-(* range_widen_opt idempotent — with the equality guard, trivially true *)
-Triviality range_widen_opt_idem:
-  ∀a. range_widen_opt a a = a
-Proof
-  Cases_on `a` >> simp[range_widen_opt_def]
-QED
-
-(* range_widen_opt absorption *)
-Triviality range_widen_opt_absorb:
-  ∀a b. range_widen_opt (range_widen_opt a b) b = range_widen_opt a b
-Proof
-  Cases_on `a` >> Cases_on `b` >>
-  simp[range_widen_opt_def] >>
-  rpt (COND_CASES_TAC >> simp[range_widen_opt_def])
-QED
-
-(* ===== Fixpoint ===== *)
-
-Triviality widen_opt_fempty_stable:
-  ∀x. range_widen_opt (SOME FEMPTY) x = SOME FEMPTY
-Proof
-  Cases_on `x` >> simp[range_widen_opt_def]
-QED
-
-(* Widen dichotomy: result is either SOME FEMPTY or identity *)
-Triviality widen_opt_dichotomy[local]:
-  ∀a b. range_widen_opt a b = SOME FEMPTY ∨ range_widen_opt a b = a
-Proof
-  Cases_on `a` >> Cases_on `b` >>
-  simp[range_widen_opt_def] >>
-  rpt (COND_CASES_TAC >> simp[])
-QED
 
 (* === Fixpoint infrastructure ===
    Named invariant P for the by_visits convergence proof.
@@ -676,160 +563,6 @@ Definition range_fixpoint_P_def:
 End
 
 (* --- P_preserved decomposed into helpers to avoid huge unfolded goals --- *)
-
-(* Helper: at fixpoint, boundary absorption holds *)
-Triviality range_process_identity[local]:
-  ∀fn lbl st final_val inst_map.
-    range_fixpoint_P fn st ⇒
-    df_widen_visits st lbl > 0 ⇒
-    df_fold_block Forward (range_transfer_opt (dfg_build_function fn, fn.fn_blocks))
-      lbl (case lookup_block lbl fn.fn_blocks of NONE => [] | SOME bb => bb.bb_instructions)
-      (df_widen_entry NONE st lbl) = (final_val, inst_map) ⇒
-    range_join_opt (df_widen_boundary NONE st lbl) final_val =
-      df_widen_boundary NONE st lbl
-Proof
-  rpt strip_tac >>
-  fs[range_fixpoint_P_def, range_fold_result_def] >>
-  first_x_assum (qspec_then `lbl` mp_tac) >> simp[]
-QED
-
-(* P is preserved by processing any block *)
-Triviality range_fixpoint_P_preserved[local]:
-  ∀fn lbl st.
-    range_fixpoint_P fn st ⇒
-    range_fixpoint_P fn
-      (df_process_block_widen Forward NONE range_join_opt range_widen_opt
-         WIDEN_THRESHOLD range_transfer_opt range_edge_transfer_opt
-         (dfg_build_function fn, fn.fn_blocks)
-         (OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
-         (cfg_analyze fn) fn.fn_blocks lbl st)
-Proof
-  rpt gen_tac >> strip_tac >>
-  simp_tac std_ss [dfAnalyzeWidenDefsTheory.df_process_block_widen_def,
-                   LET_THM,
-                   dfAnalyzeDefsTheory.direction_case_def] >>
-  pairarg_tac >> simp_tac std_ss [] >>
-  CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
-  IF_CASES_TAC >- simp[] >>
-  simp[] >>
-  qmatch_goalsub_abbrev_tac `st.dws_entry |+ (lbl, entry_val)` >>
-  simp[range_fixpoint_P_def, range_fold_result_def,
-       df_widen_visits_def, df_widen_entry_def, df_widen_boundary_def,
-       finite_mapTheory.FLOOKUP_UPDATE] >>
-  gen_tac >>
-  qpat_x_assum `range_fixpoint_P _ _`
-    (fn th => assume_tac th >>
-      assume_tac (SIMP_RULE std_ss
-        [range_fixpoint_P_def, range_fold_result_def] th)) >>
-  reverse (Cases_on `lbl' = lbl`)
-  (* -- lbl' ≠ lbl -- *)
-  >- suspend "neq_case"
-  >> (* -- lbl' = lbl -- *)
-  pop_assum SUBST_ALL_TAC >> simp[] >>
-  suspend "eq_case"
-QED
-
-Resume range_fixpoint_P_preserved[neq_case]:
-  simp[] >>
-  first_x_assum (qspec_then `lbl'` mp_tac) >>
-  simp[df_widen_visits_def, df_widen_boundary_def, df_widen_entry_def]
-QED
-
-Resume range_fixpoint_P_preserved[eq_case]:
-  conj_tac >- simp[range_join_opt_absorb] >>
-  strip_tac >>
-  (* old_visits + 1 > WT means old_visits >= WT *)
-  Cases_on `FLOOKUP st.dws_visits lbl`
-  >- fs[WIDEN_THRESHOLD_def] >>
-  `df_widen_visits st lbl >= WIDEN_THRESHOLD` by
-    fs[df_widen_visits_def, WIDEN_THRESHOLD_def] >>
-  `df_widen_visits st lbl > WIDEN_THRESHOLD \/
-   df_widen_visits st lbl = WIDEN_THRESHOLD` by DECIDE_TAC
-  >- ((* visits > WT: old entry FEMPTY, widen of FEMPTY = FEMPTY *)
-    first_x_assum (qspec_then `lbl` mp_tac) >> simp[] >> strip_tac >>
-    qunabbrev_tac `entry_val` >> simp[widen_opt_fempty_stable])
-  >> (* visits = WT: threshold crossing, use dichotomy *)
-  qunabbrev_tac `entry_val` >> simp[] >>
-  qmatch_goalsub_abbrev_tac `range_widen_opt _ joined` >>
-  DISJ_CASES_TAC (Q.SPECL [`df_widen_entry NONE st lbl`, `joined`]
-    (INST_TYPE [alpha |-> ``:string``, beta |-> ``:value_range``]
-      widen_opt_dichotomy))
-  >- first_x_assum ACCEPT_TAC
-  >> (* Identity case: widen = old_entry. Show boundary absorbs → contradiction *)
-  `F` suffices_by simp[] >>
-  `df_widen_visits st lbl > 0` by
-    (fs[df_widen_visits_def, WIDEN_THRESHOLD_def] >> DECIDE_TAC) >>
-  (* entry_val = old_entry, so fold with old_entry gives absorption (from P) *)
-  `df_fold_block Forward
-     (range_transfer_opt (dfg_build_function fn, fn.fn_blocks)) lbl
-     (case lookup_block lbl fn.fn_blocks of NONE => [] | SOME bb => bb.bb_instructions)
-     (df_widen_entry NONE st lbl) = (final_val, inst_map)` by
-    (qpat_x_assum `df_fold_block _ _ _ _ _ = _` mp_tac >> simp[]) >>
-  `range_join_opt (df_widen_boundary NONE st lbl) final_val =
-     df_widen_boundary NONE st lbl` by
-    (mp_tac range_process_identity >>
-     disch_then (qspecl_then [`fn`, `lbl`, `st`, `final_val`, `inst_map`] mp_tac) >>
-     simp[]) >>
-  qpat_x_assum `~(_ /\ _)` mp_tac >> simp[]
-QED
-
-Finalise range_fixpoint_P_preserved[local]
-
-(* P holds for the initial state *)
-Triviality range_fixpoint_P_initial[local]:
-  ∀fn.
-    case OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) of
-      NONE =>
-        range_fixpoint_P fn
-          (init_df_widen_state NONE (MAP (λbb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl, v) =>
-        range_fixpoint_P fn
-          (init_df_widen_state NONE (MAP (λbb. bb.bb_label) fn.fn_blocks)
-           with dws_boundary :=
-             (init_df_widen_state NONE
-                (MAP (λbb. bb.bb_label) fn.fn_blocks)).dws_boundary |+ (lbl, v))
-Proof
-  rpt gen_tac >>
-  Cases_on `fn_entry_label fn` >>
-  simp[range_fixpoint_P_def, init_df_widen_state_def, df_widen_visits_def,
-       finite_mapTheory.FLOOKUP_EMPTY, finite_mapTheory.FLOOKUP_UPDATE]
-QED
-
-(* P ∧ visits ≥ K ⇒ process is identity *)
-Triviality range_fixpoint_P_stabilization[local]:
-  ∀fn lbl st.
-    range_fixpoint_P fn st ∧
-    df_widen_visits st lbl ≥ WIDEN_THRESHOLD + 1 ⇒
-    df_process_block_widen Forward NONE range_join_opt range_widen_opt
-      WIDEN_THRESHOLD range_transfer_opt range_edge_transfer_opt
-      (dfg_build_function fn, fn.fn_blocks)
-      (OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
-      (cfg_analyze fn) fn.fn_blocks lbl st = st
-Proof
-  rpt gen_tac >> strip_tac >>
-  `df_widen_visits st lbl > WIDEN_THRESHOLD` by DECIDE_TAC >>
-  `df_widen_visits st lbl > 0` by DECIDE_TAC >>
-  (* Unfold process_block_widen *)
-  simp_tac std_ss [dfAnalyzeWidenDefsTheory.df_process_block_widen_def,
-    LET_THM, dfAnalyzeDefsTheory.direction_case_def] >>
-  pairarg_tac >> simp_tac std_ss [] >>
-  CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
-  (* Show computed entry = SOME FEMPTY via P *)
-  `df_widen_entry NONE st lbl = SOME FEMPTY` by
-    (fs[range_fixpoint_P_def] >> res_tac) >>
-  `df_widen_visits st lbl >= WIDEN_THRESHOLD` by DECIDE_TAC >>
-  simp[] >>
-  qmatch_goalsub_abbrev_tac `range_widen_opt (SOME FEMPTY) joined_val` >>
-  `range_widen_opt (SOME FEMPTY) joined_val = SOME FEMPTY` by
-    (Cases_on `joined_val` >> simp[range_widen_opt_def]) >>
-  simp[] >>
-  (* Resolve IF in fold assumption, then boundary absorption *)
-  fs[] >>
-  mp_tac range_process_identity >>
-  disch_then (qspecl_then [`fn`, `lbl`, `st`, `final_val`, `inst_map`]
-    mp_tac) >>
-  simp[]
-QED
 
 (* The range analysis computes a fixpoint.
    Uses by_visits with K = WIDEN_THRESHOLD + 1 and range_fixpoint_P. *)
@@ -869,7 +602,9 @@ Theorem range_intra_transfer:
     wf_function fn /\
     MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
     lookup_block lbl fn.fn_blocks = SOME bb /\
-    SUC idx <= LENGTH bb.bb_instructions ==>
+    SUC idx <= LENGTH bb.bb_instructions /\
+    (EL idx bb.bb_instructions).inst_opcode <> PHI ==>
+    df_widen_at NONE (range_analyze fn) lbl (SUC idx) = SOME FEMPTY \/
     df_widen_at NONE (range_analyze fn) lbl (SUC idx) =
     range_transfer_opt (dfg_build_function fn, fn.fn_blocks)
       (EL idx bb.bb_instructions)
@@ -982,40 +717,6 @@ Proof
   irule range_transfer_phi_sound_same_state >> simp[]
 QED
 
-Theorem df_at_phi_prefix_no_range_output:
-  !fn bb k rs x r.
-    wf_function fn /\
-    MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-    lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
-    k <= phi_prefix_length bb.bb_instructions /\
-    df_widen_at NONE (range_analyze fn) bb.bb_label k = SOME rs /\
-    FLOOKUP rs x = SOME r ==>
-    !i. i < k ==> ~MEM x (EL i bb.bb_instructions).inst_outputs
-Proof
-  Induct_on `k` >- simp[] >>
-  rpt gen_tac >> strip_tac >>
-  `k < phi_prefix_length bb.bb_instructions` by decide_tac >>
-  `(EL k bb.bb_instructions).inst_opcode = PHI` by
-    metis_tac[phi_prefix_length_el_phi] >>
-  `SUC k <= LENGTH bb.bb_instructions` by
-    metis_tac[venomExecProofsTheory.phi_prefix_length_le,
-              arithmeticTheory.LESS_EQ_TRANS] >>
-  `df_widen_at NONE (range_analyze fn) bb.bb_label (SUC k) =
-   range_transfer_opt (dfg_build_function fn, fn.fn_blocks)
-     (EL k bb.bb_instructions)
-     (df_widen_at NONE (range_analyze fn) bb.bb_label k)` by
-    (irule range_intra_transfer >> simp[]) >>
-  `~MEM x (EL k bb.bb_instructions).inst_outputs /\
-   ?rs0. df_widen_at NONE (range_analyze fn) bb.bb_label k = SOME rs0 /\
-         FLOOKUP rs0 x = SOME r` by
-    metis_tac[range_transfer_phi_flookup] >>
-  rpt strip_tac >>
-  Cases_on `i = k` >> gvs[] >>
-  `i < k` by decide_tac >>
-  first_x_assum (qspecl_then [`fn`, `bb`, `rs0`, `x`, `r`] mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-
 Theorem eval_phis_range_sound:
   !fn bb s s_phi.
     wf_function fn /\
@@ -1074,24 +775,6 @@ Proof
   rw[in_range_state_def, range_normalize_def,
      finite_mapTheory.FLOOKUP_DRESTRICT] >>
   res_tac
-QED
-
-(* Boundary absorption: if join(a, SOME x) = a and x is sound,
-   then range_unwrap a is sound. Used for exit_state soundness. *)
-Triviality range_join_absorb_sound[local]:
-  ∀a x env.
-    range_join_opt a (SOME x) = a ∧ in_range_state x env ⇒
-    in_range_state (range_unwrap a) env
-Proof
-  Cases_on `a` >> simp[range_join_opt_def, range_unwrap_def] >>
-  rpt strip_tac >>
-  (* SOME case: normalize(join_two x' x) = x', in_range_state x env *)
-  (* Chain: x sound → join_two x' x sound → normalize sound = x' sound *)
-  `in_range_state (range_join_two x x') env` by
-    metis_tac[range_join_two_sound_r] >>
-  `in_range_state (range_normalize (range_join_two x x')) env` by
-    metis_tac[range_normalize_sound] >>
-  gvs[]
 QED
 
 (*
@@ -1355,131 +1038,6 @@ Proof
   BasicProvers.every_case_tac >> fs[]
 QED
 
-(* Specialize visits_inc to range analysis parameters *)
-Triviality range_visits_inc[local]:
-  ∀fn lbl st.
-    let process = df_process_block_widen Forward NONE
-          range_join_opt range_widen_opt WIDEN_THRESHOLD
-          range_transfer_opt range_edge_transfer_opt
-          (dfg_build_function fn, fn.fn_blocks)
-          (OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
-          (cfg_analyze fn) fn.fn_blocks in
-    let st' = process lbl st in
-    st' = st ∨
-    (df_widen_visits st' lbl = df_widen_visits st lbl + 1 ∧
-     ∀l. l ≠ lbl ⇒ df_widen_visits st' l = df_widen_visits st l)
-Proof
-  rpt gen_tac >> simp_tac std_ss [LET_THM] >>
-  mp_tac (INST_TYPE [alpha |-> ``:(string |-> value_range) option``,
-                     beta |-> ``:dfg_analysis # basic_block list``]
-    (SIMP_RULE std_ss [LET_THM]
-      dfAnalyzeWidenProofsTheory.df_widen_process_visits_inc)) >>
-  disch_then (qspecl_then [`Forward`, `NONE`,
-    `range_join_opt`, `range_widen_opt`, `WIDEN_THRESHOLD`,
-    `range_transfer_opt`, `range_edge_transfer_opt`,
-    `(dfg_build_function fn, fn.fn_blocks)`,
-    `OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn)`,
-    `cfg_analyze fn`, `fn.fn_blocks`, `lbl`, `st`] mp_tac) >>
-  simp[]
-QED
-
-(* Specialize boundary_other to range analysis parameters *)
-Triviality range_boundary_other[local]:
-  ∀fn lbl st l.
-    l ≠ lbl ⇒
-    df_widen_boundary NONE
-      (df_process_block_widen Forward NONE
-        range_join_opt range_widen_opt WIDEN_THRESHOLD
-        range_transfer_opt range_edge_transfer_opt
-        (dfg_build_function fn, fn.fn_blocks)
-        (OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
-        (cfg_analyze fn) fn.fn_blocks lbl st) l =
-    df_widen_boundary NONE st l
-Proof
-  rpt strip_tac >>
-  mp_tac (INST_TYPE [alpha |-> ``:(string |-> value_range) option``,
-                     beta |-> ``:dfg_analysis # basic_block list``]
-    (SIMP_RULE std_ss [LET_THM]
-      dfAnalyzeWidenProofsTheory.df_widen_process_boundary)) >>
-  disch_then (qspecl_then [`Forward`, `NONE`,
-    `range_join_opt`, `range_widen_opt`, `WIDEN_THRESHOLD`,
-    `range_transfer_opt`, `range_edge_transfer_opt`,
-    `(dfg_build_function fn, fn.fn_blocks)`,
-    `OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn)`,
-    `cfg_analyze fn`, `fn.fn_blocks`, `lbl`, `st`, `l`] mp_tac) >>
-  simp[]
-QED
-
-(* P-preserved under process for the range worklist invariant *)
-Triviality range_invariant_preserved[local]:
-  ∀fn lbl st.
-    let process = df_process_block_widen Forward NONE
-          range_join_opt range_widen_opt WIDEN_THRESHOLD
-          range_transfer_opt range_edge_transfer_opt
-          (dfg_build_function fn, fn.fn_blocks)
-          (OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
-          (cfg_analyze fn) fn.fn_blocks in
-    range_fixpoint_P fn st ∧
-    (∀l. df_widen_visits st l ≤ WIDEN_THRESHOLD + 1) ∧
-    (∀l. df_widen_visits st l = 0 ⇒
-         df_widen_boundary NONE st l = NONE ∨
-         df_widen_boundary NONE st l = SOME FEMPTY) ⇒
-    range_fixpoint_P fn (process lbl st) ∧
-    (∀l. df_widen_visits (process lbl st) l ≤ WIDEN_THRESHOLD + 1) ∧
-    (∀l. df_widen_visits (process lbl st) l = 0 ⇒
-         df_widen_boundary NONE (process lbl st) l = NONE ∨
-         df_widen_boundary NONE (process lbl st) l = SOME FEMPTY)
-Proof
-  rpt gen_tac >> simp_tac std_ss [LET_THM] >> strip_tac >>
-  mp_tac (SIMP_RULE std_ss [LET_THM] (Q.SPECL [`fn`, `lbl`, `st`]
-    range_visits_inc)) >> strip_tac
-  (* Case 1: process = identity *)
-  >- (gvs[])
-  (* Case 2: visits changed *)
-  >> rpt conj_tac
-  (* 2a. range_fixpoint_P *)
-  >- (irule (SIMP_RULE std_ss [LET_THM] range_fixpoint_P_preserved) >>
-      simp[])
-  (* 2b. visits bound *)
-  >- (rpt strip_tac >> Cases_on `l = lbl` >> fs[] >>
-      CCONTR_TAC >> fs[arithmeticTheory.NOT_LESS_EQUAL] >>
-      `df_widen_visits st lbl ≥ WIDEN_THRESHOLD + 1` by DECIDE_TAC >>
-      mp_tac (SIMP_RULE std_ss [LET_THM]
-        range_fixpoint_P_stabilization) >>
-      disch_then (qspecl_then [`fn`, `lbl`, `st`] mp_tac) >>
-      simp[] >> disch_then SUBST_ALL_TAC >> fs[])
-  (* 2c. unvisited boundary preserved *)
-  >- (rpt strip_tac >>
-      `l ≠ lbl` by (strip_tac >> fs[]) >>
-      mp_tac (Q.SPECL [`fn`, `lbl`, `st`, `l`] range_boundary_other) >>
-      simp[] >> disch_then (fn th => rewrite_tac [th]) >>
-      res_tac >> simp[])
-QED
-
-(* The worklist's convergence invariant is independent of consumer invariants. *)
-Theorem range_worklist_initial[local]:
-  !fn st. (case fn_entry_label fn of
-     NONE => init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)
-   | SOME lbl => (init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
-       with dws_boundary :=
-         (init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)).dws_boundary
-           |+ (lbl,SOME FEMPTY)) = st ==>
-  range_fixpoint_P fn st /\
-  (!l. df_widen_visits st l <= WIDEN_THRESHOLD + 1) /\
-  (!l. df_widen_visits st l = 0 ==>
-       df_widen_boundary NONE st l = NONE \/
-       df_widen_boundary NONE st l = SOME FEMPTY)
-Proof
-  rpt gen_tac >> strip_tac >> qpat_x_assum `_ = st` (SUBST1_TAC o SYM) >>
-  Cases_on `fn_entry_label fn` >>
-  simp[range_fixpoint_P_def, init_df_widen_state_def,
-       df_widen_visits_def, finite_mapTheory.FLOOKUP_EMPTY] >>
-  rpt strip_tac >> Cases_on `l = x` >>
-  simp[df_widen_boundary_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-  CASE_TAC >> simp[] >> imp_res_tac foldl_update_all_same >>
-  fs[finite_mapTheory.FLOOKUP_EMPTY]
-QED
-
 Theorem range_worklist_invariant:
   !fn P.
   P (case fn_entry_label fn of
@@ -1576,44 +1134,6 @@ Resume range_worklist_invariant[changed]:
 QED
 
 Finalise range_worklist_invariant
-
-Triviality range_analyze_invariant[local]:
-  !fn.
-    let ra = range_analyze fn in
-    range_fixpoint_P fn ra /\
-    (!lbl. df_widen_visits ra lbl <= WIDEN_THRESHOLD + 1) /\
-    (!lbl. df_widen_visits ra lbl = 0 ==>
-           df_widen_boundary NONE ra lbl = NONE \/
-           df_widen_boundary NONE ra lbl = SOME FEMPTY)
-Proof
-  gen_tac >> simp_tac std_ss [LET_THM, range_analyze_def,
-    df_analyze_widen_def, dfAnalyzeDefsTheory.direction_case_def] >>
-  qmatch_goalsub_abbrev_tac
-    `df_populate_widen_inst _ _ _ _ _ _ _ _ _ _ _ _ swli` >>
-  `(\st. range_fixpoint_P fn st /\
-         (!l. df_widen_visits st l <= WIDEN_THRESHOLD + 1) /\
-         (!l. df_widen_visits st l = 0 ==>
-              df_widen_boundary NONE st l = NONE \/
-              df_widen_boundary NONE st l = SOME FEMPTY)) swli`
-    suffices_by
-      simp[range_fixpoint_P_def, df_widen_visits_def, df_widen_boundary_def,
-           df_widen_entry_def, range_fold_result_def, populate_widen_inst_preserves_fields] >>
-  qunabbrev_tac `swli` >>
-  qspec_then `fn` (qspec_then
-    `\st. range_fixpoint_P fn st /\
-      (!l. df_widen_visits st l <= WIDEN_THRESHOLD + 1) /\
-      (!l. df_widen_visits st l = 0 ==>
-        df_widen_boundary NONE st l = NONE \/
-        df_widen_boundary NONE st l = SOME FEMPTY)` mp_tac)
-    range_worklist_invariant >>
-  impl_tac
-  >- (CONV_TAC (DEPTH_CONV BETA_CONV) >> conj_tac
-      >- (irule range_worklist_initial >> simp[]) >>
-      rpt strip_tac >>
-      mp_tac (SIMP_RULE std_ss [LET_THM] (Q.SPECL [`fn`,`lbl`,`st`]
-        range_invariant_preserved)) >> simp[]) >>
-  Cases_on `fn_entry_label fn` >> simp[]
-QED
 
 (* operand_range is sound for any successfully-evaluated operand *)
 Theorem operand_range_sound:
@@ -1863,76 +1383,6 @@ Proof
   qexistsl_tac [`fuel`, `ctx`, `s_pre`] >> simp[] >>
   rpt strip_tac >>
   drule_all step_eval_range_sound >> simp[]
-QED
-
-Theorem range_analyze_block_sound:
-  ∀fn lbl bb fuel ctx s s'.
-    let ra = range_analyze fn in
-    lookup_block lbl fn.fn_blocks = SOME bb ∧
-    bb_well_formed bb ∧
-    s.vs_inst_idx = 0 ∧
-    in_range_state (range_entry_state ra lbl) s.vs_vars ∧
-    exec_block fuel ctx bb s = OK s' ⇒
-    in_range_state (range_exit_state ra lbl) s'.vs_vars
-Proof
-  rpt gen_tac >> simp_tac std_ss [LET_THM] >> strip_tac >>
-  qabbrev_tac `ra = range_analyze fn` >>
-  mp_tac (SIMP_RULE std_ss [LET_THM] (Q.SPEC `fn` range_analyze_invariant)) >>
-  strip_tac >>
-  (* Case split on visits *)
-  Cases_on `df_widen_visits ra lbl = 0`
-  >- (
-    (* visits = 0: boundary is NONE or SOME FEMPTY → exit = FEMPTY *)
-    `df_widen_boundary NONE ra lbl = NONE ∨
-     df_widen_boundary NONE ra lbl = SOME FEMPTY` by
-      (qpat_x_assum `Abbrev _` (SUBST_ALL_TAC o
-         REWRITE_RULE [markerTheory.Abbrev_def]) >>
-       res_tac >> fs[]) >>
-    simp[range_exit_state_def, range_unwrap_def] >>
-    fs[] >> simp[range_unwrap_def] >>
-    irule in_range_state_fempty_early
-  )
-  >>
-  (* visits > 0: use fixpoint absorption *)
-  `df_widen_visits ra lbl > 0` by DECIDE_TAC >>
-  (* Get fixpoint_P facts *)
-  `range_fixpoint_P fn ra` by fs[markerTheory.Abbrev_def] >>
-  fs[range_fixpoint_P_def, markerTheory.Abbrev_def] >>
-  pop_assum (qspec_then `lbl` mp_tac) >> simp[] >> strip_tac >>
-  (* fold_result is SOME because bb_well_formed → instrs ≠ [] *)
-  `bb.bb_instructions ≠ []` by fs[bb_well_formed_def] >>
-  mp_tac (Q.SPECL [`bb.bb_instructions`,
-    `(dfg_build_function fn, fn.fn_blocks)`,
-    `lbl`, `0`, `df_widen_entry NONE ra lbl`, `FEMPTY`]
-    fold_forward_range_some) >>
-  simp[] >> strip_tac >>
-  (* fold_exec_block_sound gives fold result sound *)
-  mp_tac (Q.SPECL [`0`, `fuel`, `ctx`, `bb`, `fn.fn_blocks`,
-    `s`, `s'`, `df_widen_entry NONE ra lbl`,
-    `dfg_build_function fn`, `lbl`, `FEMPTY`]
-    fold_exec_block_sound) >>
-  simp[listTheory.DROP_0] >>
-  impl_tac
-  >- (
-    conj_tac
-    \\ TRY (fs[range_entry_state_def] \\ NO_TAC)
-    \\ rpt gen_tac \\ strip_tac
-    \\ match_mp_tac per_inst_range_sound
-    \\ qexistsl_tac [`fuel`, `ctx`, `s_pre`]
-    \\ fs[]
-  )
-  >>
-  (* fold result → exit state via fixpoint absorption *)
-  strip_tac >>
-  simp[range_exit_state_def] >>
-  match_mp_tac range_join_absorb_sound >>
-  qexists_tac `rs` >>
-  conj_tac >- (
-    qpat_x_assum `range_join_opt _ (FST _) = _` mp_tac >>
-    simp[range_fold_result_def, dfAnalyzeDefsTheory.df_fold_block_def] >>
-    FULL_SIMP_TAC (srw_ss() ++ boolSimps.ETA_ss) []
-  ) >>
-  fs[range_unwrap_def]
 QED
 
 Theorem range_get_range_sound:

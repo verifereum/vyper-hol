@@ -4,11 +4,12 @@
  * Ports vyper/venom/analysis/variable_range/analysis.py to HOL4.
  * Upstream: vyperlang/vyper@8092fe67f (algebraic representation for range analysis)
  *
- * Forward dataflow with widening, expressed as an instance of
- * df_analyze_widen from the generic dataflow framework.
+ * The worklist iteration follows the pinned Vyper compiler. The stored
+ * block entry and leading PHI slots hold the widened join before PHIs.
+ * In HOL an unfinished worklist yields an all-unknown analysis.
  *
  * TOP-LEVEL:
- *   range_analyze            — top-level analysis (via df_analyze_widen)
+ *   range_analyze            — top-level analysis
  *   range_get_range          — query: range of operand before instruction
  *   range_at_inst             — query: range state before instruction
  *   range_entry_state        — entry state at block start
@@ -19,10 +20,6 @@
  *   range_widen_states       — per-variable widening
  *   range_evaluate_inst      — evaluate one instruction (per-inst transfer)
  *   range_branch_refine      — branch refinement on JNZ edges
- *   range_phi_edge_rename    — PHI renaming per CFG edge
- *   range_edge_transfer_opt  — combined edge transfer (branch + PHI + option)
- *   range_join_opt           — option-wrapped join (NONE = identity)
- *   range_widen_opt          — option-wrapped widening
  *   range_transfer_opt       — option-wrapped per-instruction transfer
  *   range_apply_condition    — narrow state based on branch condition
  *   range_apply_iszero/eq/compare — specific branch refinement
@@ -33,7 +30,8 @@
 
 Theory rangeAnalysisDefs
 Ancestors
-  rangeEvalDefs cfgDefs dfgDefs dfAnalyzeWidenDefs venomInst
+  rangeEvalDefs cfgDefs dfgDefs dfAnalyzeWidenDefs dfAnalyzeDefs
+  venomInst venomExecSemantics While
 
 (* ===== Constants ===== *)
 
@@ -219,60 +217,19 @@ End
 
 (* ===== Transfer Function ===== *)
 
-(* Evaluate one instruction in the current state.
-   Matches Python _evaluate_inst. PHIs delete their output variable;
-   PHI output ranges are re-established by subsequent instructions, not by edge transfer. *)
 Definition range_evaluate_inst_def:
   range_evaluate_inst dfg inst (rs : range_state) =
-    if inst.inst_opcode = PHI then
-      (case inst.inst_outputs of
-         [out] => rs \\ out
-       | _ => FEMPTY)
-    else if inst.inst_outputs = [] then rs
+    if inst.inst_opcode = PHI ∨ inst.inst_outputs = [] then rs
     else
-      let ranges = MAP (operand_range rs) inst.inst_operands in
-      let lits = MAP operand_lit inst.inst_operands in
-      let result_range = eval_range inst.inst_opcode ranges lits in
-      case inst.inst_outputs of
-        [out] => rs_write rs out result_range
-      | _ => FEMPTY
+      let r = eval_range inst.inst_opcode (MAP (operand_range rs) inst.inst_operands)
+                         (MAP operand_lit inst.inst_operands) in
+      FOLDL (λacc out. rs_write acc out r) rs inst.inst_outputs
 End
-
-(* ===== Option-wrapped lattice for df_analyze_widen ===== *)
-
-(* NONE = unprocessed / identity for join.
-   SOME rs = processed range state. *)
 
 (* Unwrap option state, returning FEMPTY for NONE *)
 Definition range_unwrap_def:
   range_unwrap NONE = (FEMPTY : range_state) ∧
   range_unwrap (SOME rs) = rs
-End
-
-(* Option-wrapped join: NONE is bottom (unprocessed blocks don't
-   contribute to join). Always normalizes the result to strip VR_Top entries,
-   ensuring absorption: join(join(a,b),b) = join(a,b). *)
-Definition range_join_opt_def:
-  range_join_opt NONE NONE = NONE ∧
-  range_join_opt NONE (SOME x) = SOME (range_normalize x) ∧
-  range_join_opt (SOME x) NONE = SOME (range_normalize x) ∧
-  range_join_opt (SOME a) (SOME b) =
-    SOME (range_normalize (range_join_two a b))
-End
-
-(* Option-wrapped widening.
-   Any disagreement → SOME FEMPTY (no variable constraints).
-   Agreement → identity (fixpoint reached).
-   This is sound because FEMPTY is trivially satisfiable by any environment.
-   Convergence: FEMPTY is absorbing under widen_opt, so once entry reaches
-   FEMPTY it stays FEMPTY, guaranteeing fixpoint after O(threshold) visits. *)
-Definition range_widen_opt_def:
-  range_widen_opt NONE NONE = NONE ∧
-  range_widen_opt NONE (SOME x) = SOME FEMPTY ∧
-  range_widen_opt (SOME x) NONE = SOME FEMPTY ∧
-  range_widen_opt (SOME old_st) (SOME new_st) =
-    if old_st = new_st then SOME old_st
-    else SOME FEMPTY
 End
 
 (* Option-wrapped per-instruction transfer.
@@ -314,62 +271,101 @@ Definition range_branch_refine_def:
             | _ => pred_exit
 End
 
-(* PHI renaming on a CFG edge pred→succ.
-   For each PHI instruction in succ's block, find the operand associated
-   with pred's label and assign its range to the PHI output variable.
-   This replaces range_handle_phis: instead of post-join PHI handling,
-   we rename per-edge so that join correctly combines per-predecessor
-   PHI contributions. *)
-Definition range_phi_edge_rename_def:
-  range_phi_edge_rename bbs pred succ (rs : range_state) =
-    case lookup_block succ bbs of
-      NONE => rs
-    | SOME bb =>
-        FOLDL (λst inst.
-          if inst.inst_opcode ≠ PHI then st
-          else
-            case inst.inst_outputs of
-              [out] =>
-                let pairs = phi_pairs inst.inst_operands in
-                (case ALOOKUP pairs pred of
-                  NONE => st
-                | SOME v => rs_write st out (rs_lookup rs v))
-            | _ => st
-        ) rs bb.bb_instructions
+(* ===== Worklist iteration ===== *)
+
+Definition range_edge_state_def:
+  range_edge_state dfg bbs (st : range_state option df_widen_state) pred succ =
+    case df_widen_boundary NONE st pred of
+      NONE => FEMPTY
+    | SOME rs => range_branch_refine dfg bbs pred succ rs
 End
 
-(* Edge transfer: branch refinement, wrapped for the option lattice.
-   Context = (dfg, fn.fn_blocks).
-   Note: PHI output ranges are handled by intra-block transfer
-   (range_evaluate_inst deletes PHI outputs, subsequent instructions
-   re-establish ranges). Putting PHI renaming here would be unsound
-   because the entry value at position 0 is checked against the
-   predecessor exit state, before PHIs have executed. *)
-Definition range_edge_transfer_opt_def:
-  range_edge_transfer_opt (ctx : dfg_analysis # basic_block list)
-                          pred succ (rs_opt : range_state option) =
-    case rs_opt of
-      NONE => NONE
-    | SOME rs =>
-        let (dfg, bbs) = ctx in
-        SOME (range_branch_refine dfg bbs pred succ rs)
+Definition range_join_states_def:
+  range_join_states [] = (FEMPTY : range_state) ∧
+  range_join_states (s :: ss) = range_normalize (FOLDL range_join_two s ss)
 End
 
-(* ===== Top-level analysis via df_analyze_widen ===== *)
+Definition range_phi_range_def:
+  range_phi_range dfg bbs st succ inst =
+    let r = FOLDL (λacc (l, v). vr_union acc (rs_lookup (range_edge_state dfg bbs st l succ) v))
+                  VR_Bottom (phi_pairs inst.inst_operands) in
+    if vr_is_bottom r then VR_Top else r
+End
 
-(* Variable range analysis via the generic widening dataflow framework.
-   Forward direction, option-wrapped range_state lattice.
-   Context = (dfg, fn.fn_blocks).
-   Entry block: SOME FEMPTY (no ranges known at entry). *)
+Definition range_phi_writes_def:
+  range_phi_writes dfg bbs st succ [] rs = rs ∧
+  range_phi_writes dfg bbs st succ (inst :: insts) rs =
+    if inst.inst_opcode = PHI then
+      range_phi_writes dfg bbs st succ insts
+        (case inst.inst_outputs of
+           [out] => rs_write rs out (range_phi_range dfg bbs st succ inst)
+         | _ => rs)
+    else rs
+End
+
+Definition range_block_entry_def:
+  range_block_entry cfg dfg bbs st lbl count =
+    case cfg_preds_of cfg lbl of
+      [] => FEMPTY
+    | incoming =>
+        let j = range_join_states (MAP (λp. range_edge_state dfg bbs st p lbl) incoming) in
+        case df_widen_entry NONE st lbl of
+          SOME old => if WIDEN_THRESHOLD < count then range_widen_states old j else j
+        | NONE => j
+End
+
+Definition range_visit_def:
+  range_visit cfg dfg bbs lbl (st : range_state option df_widen_state) =
+    let n = df_widen_visits st lbl + 1 in
+    let insts = (case lookup_block lbl bbs of NONE => [] | SOME bb => bb.bb_instructions) in
+    let j = range_block_entry cfg dfg bbs st lbl n in
+    let e = range_phi_writes dfg bbs st lbl insts j in
+    let k = phi_prefix_length insts in
+    let (fv, im) = df_fold_forward (range_transfer_opt (dfg, bbs)) lbl insts 0 (SOME e) st.dws_inst in
+    let im' = FOLDL (λm i. m |+ ((lbl, i), SOME j)) im (COUNT_LIST k) in
+      st with <| dws_visits := st.dws_visits |+ (lbl, n);
+                 dws_entry := st.dws_entry |+ (lbl, SOME j);
+                 dws_inst := im';
+                 dws_boundary := st.dws_boundary |+ (lbl, fv) |>
+End
+
+Definition range_enqueue_def:
+  range_enqueue q succs = FOLDL (λq s. if MEM s q then q else q ++ [s]) q succs
+End
+
+Definition range_step_def:
+  range_step cfg dfg bbs (wl, st) =
+    case wl of
+      [] => (wl, st)
+    | lbl :: rest =>
+        let st' = range_visit cfg dfg bbs lbl st in
+        if df_widen_boundary NONE st' lbl = df_widen_boundary NONE st lbl then (rest, st')
+        else (range_enqueue rest (cfg_succs_of cfg lbl), st')
+End
+
+Definition range_unknown_def:
+  range_unknown fn =
+    FOLDL (λst bb.
+      st with <| dws_inst := FOLDL (λm i. m |+ ((bb.bb_label, i), SOME FEMPTY)) st.dws_inst
+                                  (COUNT_LIST (LENGTH bb.bb_instructions + 1));
+                 dws_entry := st.dws_entry |+ (bb.bb_label, SOME FEMPTY);
+                 dws_boundary := st.dws_boundary |+ (bb.bb_label, SOME FEMPTY) |>)
+      <| dws_inst := FEMPTY; dws_boundary := FEMPTY; dws_entry := FEMPTY; dws_visits := FEMPTY |>
+      fn.fn_blocks
+End
+
 Definition range_analyze_def:
   range_analyze fn =
+    let cfg = cfg_analyze fn in
     let dfg = dfg_build_function fn in
-    let entry_val =
-      OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) in
-    df_analyze_widen Forward NONE range_join_opt range_widen_opt
-                     WIDEN_THRESHOLD range_transfer_opt
-                     range_edge_transfer_opt (dfg, fn.fn_blocks)
-                     entry_val fn
+    let st0 = <| dws_inst := FEMPTY; dws_boundary := FEMPTY;
+                 dws_entry := FEMPTY; dws_visits := FEMPTY |> in
+    case fn_entry_label fn of
+      NONE => st0
+    | SOME e =>
+        case OWHILE (λ(wl, st). wl ≠ []) (range_step cfg dfg fn.fn_blocks) ([e], st0) of
+          SOME (_, st) => st
+        | NONE => range_unknown fn
 End
 
 (* ===== Query API ===== *)

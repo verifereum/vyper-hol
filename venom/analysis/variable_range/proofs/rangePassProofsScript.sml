@@ -40,7 +40,7 @@ Ancestors
   venomInstProps
   venomState
   venomWf
-  worklistDefs cfgCorrectnessProof dfAnalyzeWidenProofs
+  worklistDefs cfgCorrectnessProof
 Libs
   pairLib
 
@@ -405,18 +405,6 @@ Proof
   metis_tac[range_transfer_opt_some]
 QED
 
-(* Helper: range_widen_opt at fixpoint produces NONE, SOME FEMPTY, or the joined value.
-   In all cases either trivially sound or reduces to showing joined is sound. *)
-Theorem range_widen_opt_fixpoint_cases:
-  !old joined.
-    range_widen_opt old joined = old ==>
-    old = NONE \/ old = SOME FEMPTY \/ old = joined
-Proof
-  Cases_on `old` >> Cases_on `joined` >>
-  simp[range_widen_opt_def] >>
-  rpt strip_tac >> BasicProvers.every_case_tac >> fs[]
-QED
-
 (* Helper: JNZ branch condition for range_branch_refine_sound.
    When JNZ always has distinct labels, we can derive the branch condition
    from run_block_jnz_condition. *)
@@ -502,14 +490,6 @@ Proof
     strip_tac >> first_assum ACCEPT_TAC)
   \\ impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)
   \\ strip_tac
-QED
-
-Theorem range_edge_transfer_opt_some:
-  !dfg bbs pred succ rs.
-    range_edge_transfer_opt (dfg, bbs) pred succ (SOME rs) =
-    SOME (range_branch_refine dfg bbs pred succ rs)
-Proof
-  simp[range_edge_transfer_opt_def]
 QED
 
 (* Successor soundness: after running a block at a fixpoint,
@@ -806,6 +786,7 @@ Theorem range_pass_correct:
                (EL idx bb.bb_instructions)) t)) ==>
     !fuel ctx s.
       s.vs_inst_idx = 0 /\ fn_entry_label fn = SOME s.vs_current_bb /\
+      s.vs_prev_bb = NONE /\
       dfg_sound (dfg_build_function fn) s.vs_vars /\
       (!vv dinst u. dfg_get_def (dfg_build_function fn) vv = SOME dinst /\
          vv IN FDOM s.vs_vars /\ dfg_tracked_opcode dinst.inst_opcode /\

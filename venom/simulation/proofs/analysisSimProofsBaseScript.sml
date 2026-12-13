@@ -18,7 +18,7 @@
 Theory analysisSimProofsBase
 Ancestors
   runInstsProps venomExecProofs analysisSimDefs execEquivParamDefs dfAnalyzeProofs dfAnalyzeDefs
-  dfAnalyzeWidenProofs dfAnalyzeWidenDefs
+  dfAnalyzeWidenDefs
   passSimulationDefs passSimulationProofs execEquivParamProofs
   execEquivParamBase stateEquiv venomExecSemantics venomInst instIdxIndep
   venomState list finite_map pred_set

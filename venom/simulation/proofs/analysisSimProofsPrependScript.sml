@@ -9,7 +9,7 @@ Theory analysisSimProofsPrepend
 Ancestors
   venomExecProofs analysisSimProofsWiden analysisSimProofsSound analysisSimProofs analysisSimProofsBase analysisSimProofsCompare
   analysisSimDefs execEquivParamDefs dfAnalyzeProofs dfAnalyzeDefs
-  dfAnalyzeWidenProofs dfAnalyzeWidenDefs
+  dfAnalyzeWidenDefs
   passSimulationDefs passSimulationProofs execEquivParamProofs
   execEquivParamBase stateEquiv venomExecSemantics venomInst instIdxIndep
   venomState venomWf cfgAnalysisProps execEquivProofs

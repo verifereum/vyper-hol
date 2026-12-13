@@ -17,19 +17,6 @@ Proof
   strip_tac >> simp[range_branch_refine_def]
 QED
 
-Theorem ao_range_coincident_edge:
-  lookup_block pred bbs = SOME bb /\
-  ~NULL bb.bb_instructions /\
-  LAST bb.bb_instructions = term /\
-  term.inst_opcode = JNZ /\
-  term.inst_operands = [cond; Label dst; Label dst] ==>
-  range_edge_transfer_opt (dfg,bbs) pred dst (SOME rs) =
-    SOME (range_apply_condition dfg ASSIGN_CHAIN_FUEL cond T rs)
-Proof
-  strip_tac >> simp[range_edge_transfer_opt_def] >>
-  drule_all ao_range_coincident_targets >> simp[]
-QED
-
 Definition ao_range_edge_probe_def:
   ao_range_edge_probe = mk_raw_function "edge_probe"
     [<| bb_label := "entry"; bb_instructions :=
@@ -97,14 +84,6 @@ Definition ao_range_probe_first_def:
       dws_visits := FEMPTY |+ ("entry",1) |>
 End
 
-Theorem ao_range_probe_process_entry:
-  ao_range_probe_process "entry" ao_range_probe_initial = ao_range_probe_first
-Proof
-  rewrite_tac[ao_range_probe_first_def] >>
-  rewrite_tac[ao_range_probe_process_def,ao_range_probe_cfg,ao_range_probe_dfg] >>
-  EVAL_TAC >> simp[finite_mapTheory.FUN_FMAP_EMPTY,finite_mapTheory.DRESTRICT_FEMPTY]
-QED
-
 Definition ao_range_probe_boundary_def:
   ao_range_probe_boundary = <|
     dws_inst := FEMPTY;
@@ -114,38 +93,6 @@ Definition ao_range_probe_boundary_def:
     dws_entry := FEMPTY |+ ("entry",SOME FEMPTY) |+ ("dst",SOME FEMPTY);
     dws_visits := FEMPTY |+ ("entry",1) |+ ("dst",1) |>
 End
-
-Theorem ao_range_probe_process_dst:
-  ao_range_probe_process "dst" ao_range_probe_first = ao_range_probe_boundary
-Proof
-  rewrite_tac[ao_range_probe_process_def,ao_range_probe_cfg,ao_range_probe_dfg] >>
-  EVAL_TAC >> simp[finite_mapTheory.FUN_FMAP_EMPTY,finite_mapTheory.DRESTRICT_FEMPTY] >>
-  simp[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
-  EVAL_TAC >>
-  simp[finite_mapTheory.DRESTRICT_FUPDATE,finite_mapTheory.DRESTRICT_FEMPTY,
-       pred_setTheory.IN_GSPEC,valueRangeDefsTheory.vr_is_top_def]
-QED
-
-Theorem ao_range_probe_process_dst_stable:
-  ao_range_probe_process "dst" ao_range_probe_boundary = ao_range_probe_boundary
-Proof
-  rewrite_tac[ao_range_probe_process_def,ao_range_probe_cfg,ao_range_probe_dfg] >>
-  EVAL_TAC >> simp[finite_mapTheory.FUN_FMAP_EMPTY,finite_mapTheory.DRESTRICT_FEMPTY] >>
-  simp[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
-  EVAL_TAC >>
-  simp[finite_mapTheory.DRESTRICT_FUPDATE,finite_mapTheory.DRESTRICT_FEMPTY,
-       pred_setTheory.IN_GSPEC,valueRangeDefsTheory.vr_is_top_def] >>
-  qmatch_goalsub_abbrev_tac `FUN_FMAP f {key}` >>
-  `FUN_FMAP f {key} = FEMPTY |+ (key,f key)` by
-    (simp[finite_mapTheory.fmap_eq_flookup,finite_mapTheory.FLOOKUP_FUN_FMAP] >>
-     gen_tac >> simp[finite_mapTheory.FLOOKUP_UPDATE,finite_mapTheory.FLOOKUP_EMPTY] >>
-     IF_CASES_TAC >> simp[]) >>
-  simp[] >>
-  simp[Abbr `f`,Abbr `key`,valueRangeDefsTheory.vr_union_def,
-       finite_mapTheory.DRESTRICT_FUPDATE,finite_mapTheory.DRESTRICT_FEMPTY,
-       valueRangeDefsTheory.vr_is_top_def,
-       finite_mapTheory.FLOOKUP_UPDATE,finite_mapTheory.FLOOKUP_EMPTY]
-QED
 
 Definition ao_range_probe_changed_def:
   ao_range_probe_changed lbl old new =
@@ -230,16 +177,6 @@ Proof
   EVAL_TAC
 QED
 
-Theorem ao_range_probe_edge:
-  range_edge_transfer_opt
-    (dfg_build_function ao_range_edge_probe,ao_range_edge_probe.fn_blocks)
-    "entry" "dst" (SOME FEMPTY) = SOME FEMPTY
-Proof
-  rewrite_tac[ao_range_probe_dfg] >> EVAL_TAC >>
-  simp[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
-  EVAL_TAC
-QED
-
 Theorem ao_range_probe_population_inputs:
   cfg_preds_of (cfg_analyze ao_range_edge_probe) "entry" = [] /\
   cfg_preds_of (cfg_analyze ao_range_edge_probe) "dst" = ["entry"] /\
@@ -270,31 +207,6 @@ Definition ao_range_probe_result_def:
           |+ (("entry",2),SOME (FEMPTY |+ ("cond",VR_Range 0 1))))
         ao_range_probe_boundary.dws_inst)
 End
-
-Theorem ao_range_probe_population:
-  df_populate_widen_inst Forward NONE range_join_opt range_widen_opt
-    WIDEN_THRESHOLD range_transfer_opt range_edge_transfer_opt
-    (dfg_build_function ao_range_edge_probe,ao_range_edge_probe.fn_blocks)
-    (SOME ("entry",SOME FEMPTY)) (cfg_analyze ao_range_edge_probe)
-    ao_range_edge_probe.fn_blocks ["entry";"dst"] ao_range_probe_boundary = ao_range_probe_result
-Proof
-  rewrite_tac[dfAnalyzeWidenDefsTheory.df_populate_widen_inst_def] >>
-  simp[ao_range_probe_population_inputs,ao_range_probe_edge,
-       range_join_opt_def,range_normalize_def,finite_mapTheory.DRESTRICT_FEMPTY,
-       ao_range_probe_fold_entry,ao_range_probe_fold_dst] >>
-  simp[ao_range_probe_result_def]
-QED
-
-Theorem ao_range_probe_setup:
-  fn_entry_label ao_range_edge_probe = SOME "entry" /\
-  MAP (\bb. bb.bb_label) ao_range_edge_probe.fn_blocks = ["entry";"dst"] /\
-  (cfg_analyze ao_range_edge_probe).cfg_dfs_pre = ["entry";"dst"] /\
-  (init_df_widen_state NONE ["entry";"dst"] with
-    dws_boundary := (init_df_widen_state NONE ["entry";"dst"]).dws_boundary
-       |+ ("entry",SOME FEMPTY)) = ao_range_probe_initial
-Proof
-  rewrite_tac[ao_range_probe_cfg] >> EVAL_TAC
-QED
 
 Theorem ao_range_probe_analysis:
   range_analyze ao_range_edge_probe = ao_range_probe_result
@@ -396,27 +308,12 @@ Definition ao_range_backedge_initial_def:
        dws_entry := FEMPTY; dws_visits := FEMPTY |>
 End
 
-Theorem ao_range_backedge_first:
-  ao_range_backedge_process "entry" ao_range_backedge_initial = ao_range_backedge_initial
-Proof
-  rewrite_tac[ao_range_backedge_process_def,ao_range_backedge_cfg,ao_range_backedge_dfg] >>
-  EVAL_TAC >>
-  simp[finite_mapTheory.FUN_FMAP_EMPTY,finite_mapTheory.DRESTRICT_FEMPTY]
-QED
-
 Definition ao_range_backedge_boundary_def:
   ao_range_backedge_boundary = ao_range_backedge_initial with <|
     dws_boundary := ao_range_backedge_initial.dws_boundary |+ ("tail",SOME FEMPTY);
     dws_entry := FEMPTY |+ ("tail",SOME FEMPTY);
     dws_visits := FEMPTY |+ ("tail",1) |>
 End
-
-Theorem ao_range_backedge_tail:
-  ao_range_backedge_process "tail" ao_range_backedge_initial = ao_range_backedge_boundary
-Proof
-  rewrite_tac[ao_range_backedge_process_def,ao_range_backedge_cfg,ao_range_backedge_dfg] >>
-  EVAL_TAC >> simp[finite_mapTheory.FUN_FMAP_EMPTY,finite_mapTheory.DRESTRICT_FEMPTY]
-QED
 
 Definition ao_range_backedge_final_def:
   ao_range_backedge_final = <|
@@ -426,23 +323,6 @@ Definition ao_range_backedge_final_def:
     dws_entry := FEMPTY |+ ("tail",SOME FEMPTY) |+ ("entry",SOME FEMPTY);
     dws_visits := FEMPTY |+ ("tail",1) |+ ("entry",1) |>
 End
-
-Theorem ao_range_backedge_reentry:
-  ao_range_backedge_process "entry" ao_range_backedge_boundary = ao_range_backedge_final
-Proof
-  rewrite_tac[ao_range_backedge_process_def,ao_range_backedge_cfg,ao_range_backedge_dfg] >>
-  EVAL_TAC >> simp[finite_mapTheory.FUN_FMAP_EMPTY,finite_mapTheory.DRESTRICT_FEMPTY] >>
-  simp[finite_mapTheory.fmap_eq_flookup,finite_mapTheory.FLOOKUP_UPDATE,
-       finite_mapTheory.FLOOKUP_EMPTY] >> gen_tac >>
-  Cases_on `x = "entry"` >> simp[]
-QED
-
-Theorem ao_range_backedge_tail_stable:
-  ao_range_backedge_process "tail" ao_range_backedge_final = ao_range_backedge_final
-Proof
-  rewrite_tac[ao_range_backedge_process_def,ao_range_backedge_cfg,ao_range_backedge_dfg] >>
-  EVAL_TAC >> simp[finite_mapTheory.FUN_FMAP_EMPTY,finite_mapTheory.DRESTRICT_FEMPTY]
-QED
 
 Theorem ao_range_backedge_steps:
   wl_step ao_range_probe_changed ao_range_backedge_process
@@ -506,55 +386,6 @@ Definition ao_range_backedge_result_def:
         |+ (("entry",2),SOME (FEMPTY |+ ("x",VR_Range 7 7)))) FEMPTY)
 End
 
-Theorem ao_range_backedge_population_inputs:
-  cfg_preds_of (cfg_analyze ao_range_backedge_probe) "entry" = ["tail"] /\
-  cfg_preds_of (cfg_analyze ao_range_backedge_probe) "tail" = ["entry"] /\
-  range_edge_transfer_opt
-    (dfg_build_function ao_range_backedge_probe,ao_range_backedge_probe.fn_blocks)
-    "entry" "tail" (SOME FEMPTY) = SOME FEMPTY /\
-  range_edge_transfer_opt
-    (dfg_build_function ao_range_backedge_probe,ao_range_backedge_probe.fn_blocks)
-    "tail" "entry" (SOME FEMPTY) = SOME FEMPTY /\
-  df_widen_boundary NONE ao_range_backedge_final "entry" = SOME FEMPTY /\
-  df_widen_boundary NONE ao_range_backedge_final "tail" = SOME FEMPTY /\
-  df_widen_visits ao_range_backedge_final "entry" = 1 /\
-  df_widen_visits ao_range_backedge_final "tail" = 1 /\
-  1 < WIDEN_THRESHOLD
-Proof
-  rewrite_tac[ao_range_backedge_cfg,ao_range_backedge_dfg] >> EVAL_TAC
-QED
-
-Theorem ao_range_backedge_population:
-  df_populate_widen_inst Forward NONE range_join_opt range_widen_opt
-    WIDEN_THRESHOLD range_transfer_opt range_edge_transfer_opt
-    (dfg_build_function ao_range_backedge_probe,ao_range_backedge_probe.fn_blocks)
-    (SOME ("entry",SOME FEMPTY)) (cfg_analyze ao_range_backedge_probe)
-    ao_range_backedge_probe.fn_blocks ["entry";"tail"] ao_range_backedge_final =
-    ao_range_backedge_result
-Proof
-  `lookup_block "entry" ao_range_backedge_probe.fn_blocks =
-    SOME <| bb_label := "entry"; bb_instructions :=
-      [mk_inst 0 ASSIGN [Lit 7w] ["x"];mk_inst 1 JMP [Label "tail"] []] |>` by EVAL_TAC >>
-  `lookup_block "tail" ao_range_backedge_probe.fn_blocks =
-    SOME <| bb_label := "tail"; bb_instructions :=
-      [mk_inst 2 JMP [Label "entry"] []] |>` by EVAL_TAC >>
-  rewrite_tac[dfAnalyzeWidenDefsTheory.df_populate_widen_inst_def] >>
-  simp[ao_range_backedge_population_inputs,range_join_opt_def,range_normalize_def,
-       finite_mapTheory.DRESTRICT_FEMPTY,ao_range_backedge_folds] >>
-  simp[ao_range_backedge_result_def,ao_range_backedge_final_def]
-QED
-
-Theorem ao_range_backedge_setup:
-  fn_entry_label ao_range_backedge_probe = SOME "entry" /\
-  MAP (\bb. bb.bb_label) ao_range_backedge_probe.fn_blocks = ["entry";"tail"] /\
-  (cfg_analyze ao_range_backedge_probe).cfg_dfs_pre = ["entry";"tail"] /\
-  (init_df_widen_state NONE ["entry";"tail"] with
-    dws_boundary := (init_df_widen_state NONE ["entry";"tail"]).dws_boundary
-      |+ ("entry",SOME FEMPTY)) = ao_range_backedge_initial
-Proof
-  rewrite_tac[ao_range_backedge_cfg] >> EVAL_TAC
-QED
-
 Theorem ao_range_backedge_analysis:
   range_analyze ao_range_backedge_probe = ao_range_backedge_result
 Proof
@@ -570,22 +401,11 @@ Proof
 QED
 
 Theorem ao_range_backedge_initial_cache:
-  range_at_inst (range_analyze ao_range_backedge_probe) "entry" 0 = FEMPTY
+  range_at_inst (range_analyze ao_range_backedge_probe) "entry" 0 = FEMPTY |+ ("x", VR_Range 7 7)
 Proof
   rewrite_tac[ao_range_backedge_analysis] >> EVAL_TAC >>
   simp[finite_mapTheory.FLOOKUP_FUNION,finite_mapTheory.FLOOKUP_UPDATE,
        finite_mapTheory.FLOOKUP_EMPTY,range_unwrap_def]
-QED
-
-(* The entry-backedge fixture has no constrained initial cache keys.
-   Thus both arbitrary values (including x = 8) and absent outputs are
-   sound here; this fixture does not distinguish those interfaces. *)
-Theorem ao_range_backedge_initial_sound:
-  !env. in_range_state
-    (range_at_inst (range_analyze ao_range_backedge_probe) "entry" 0) env
-Proof
-  simp[ao_range_backedge_initial_cache,rangeEvalDefsTheory.in_range_state_def,
-       finite_mapTheory.FLOOKUP_EMPTY]
 QED
 
 Theorem ao_range_join_sound[local]:
@@ -686,14 +506,6 @@ Proof
   rpt conj_tac >> EVAL_TAC
 QED
 
-Theorem ao_range_external_edge:
-  range_edge_transfer_opt
-    (dfg_build_function ao_range_external_probe,ao_range_external_probe.fn_blocks)
-    "tail" "entry" (SOME FEMPTY) = SOME FEMPTY
-Proof
-  EVAL_TAC
-QED
-
 Theorem ao_range_external_not_ssa:
   ~wf_ssa ao_range_external_probe
 Proof
@@ -756,25 +568,6 @@ Theorem ao_range_normalize_support:
   FDOM rs SUBSET outputs ==> FDOM (range_normalize rs) SUBSET outputs
 Proof
   simp[range_normalize_def,finite_mapTheory.FDOM_DRESTRICT] >> SET_TAC[]
-QED
-
-Theorem ao_range_join_support:
-  ao_range_opt_support outputs a /\ ao_range_opt_support outputs b ==>
-  ao_range_opt_support outputs (range_join_opt a b)
-Proof
-  Cases_on `a` >> Cases_on `b` >>
-  simp[ao_range_opt_support_def,range_join_opt_def] >>
-  rpt strip_tac >> irule ao_range_normalize_support >>
-  simp[range_join_two_def,finite_mapTheory.FDOM_FMAP] >> ASM_SET_TAC[]
-QED
-
-Theorem ao_range_widen_support:
-  ao_range_opt_support outputs a /\ ao_range_opt_support outputs b ==>
-  ao_range_opt_support outputs (range_widen_opt a b)
-Proof
-  Cases_on `a` >> Cases_on `b` >>
-  simp[ao_range_opt_support_def,range_widen_opt_def] >>
-  rpt strip_tac >> IF_CASES_TAC >> simp[ao_range_opt_support_def]
 QED
 
 Theorem ao_range_evaluate_support:
@@ -894,230 +687,12 @@ Proof
   rpt IF_CASES_TAC >> metis_tac[ao_range_condition_support]
 QED
 
-Theorem ao_range_edge_support:
-  wf_ssa fn /\ ao_range_opt_support (ao_range_outputs fn) a ==>
-  ao_range_opt_support (ao_range_outputs fn)
-    (range_edge_transfer_opt (dfg_build_function fn,bbs) pred succ a)
-Proof
-  Cases_on `a` >> simp[range_edge_transfer_opt_def,ao_range_opt_support_def] >>
-  metis_tac[ao_range_branch_support]
-QED
-
-(* One worklist step only needs transfer closure for this function's instructions. *)
-Theorem ao_range_process_support:
-  wf_ssa fn /\
-  (case ev of NONE => T | SOME (l,v) => ao_range_opt_support (ao_range_outputs fn) v) /\
-  (!k v. FLOOKUP st.dws_inst k = SOME v ==>
-     ao_range_opt_support (ao_range_outputs fn) v) /\
-  (!k v. FLOOKUP st.dws_boundary k = SOME v ==>
-     ao_range_opt_support (ao_range_outputs fn) v) /\
-  (!k v. FLOOKUP st.dws_entry k = SOME v ==>
-     ao_range_opt_support (ao_range_outputs fn) v) /\
-  df_process_block_widen Forward NONE range_join_opt range_widen_opt
-    WIDEN_THRESHOLD range_transfer_opt range_edge_transfer_opt
-    (dfg_build_function fn,fn.fn_blocks) ev cfg fn.fn_blocks lbl st = result ==>
-  (!k v. FLOOKUP result.dws_boundary k = SOME v ==>
-     ao_range_opt_support (ao_range_outputs fn) v) /\
-  (!k v. FLOOKUP result.dws_entry k = SOME v ==>
-     ao_range_opt_support (ao_range_outputs fn) v) /\
-  (!k v. FLOOKUP result.dws_inst k = SOME v ==>
-     ao_range_opt_support (ao_range_outputs fn) v)
-Proof
-  strip_tac >> qpat_x_assum `_ = result` (SUBST1_TAC o SYM) >>
-  simp[dfAnalyzeWidenDefsTheory.df_process_block_widen_def,LET_THM] >>
-  pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[]
-  >- metis_tac[] >>
-  pop_assum kall_tac >>
-  qmatch_asmsub_abbrev_tac `df_fold_block Forward _ lbl instrs entry = _` >>
-  `!l. ao_range_opt_support (ao_range_outputs fn) (df_widen_boundary NONE st l)` by
-    (rw[dfAnalyzeWidenDefsTheory.df_widen_boundary_def] >>
-     Cases_on `FLOOKUP st.dws_boundary l` >> simp[ao_range_opt_support_def] >>
-     metis_tac[]) >>
-  `!l. ao_range_opt_support (ao_range_outputs fn) (df_widen_entry NONE st l)` by
-    (rw[dfAnalyzeWidenDefsTheory.df_widen_entry_def] >>
-     Cases_on `FLOOKUP st.dws_entry l` >> simp[ao_range_opt_support_def] >>
-     metis_tac[]) >>
-  `ao_range_opt_support (ao_range_outputs fn) entry` by
-    (qunabbrev_tac `entry` >>
-     qmatch_goalsub_abbrev_tac `if _ then range_widen_opt _ joined else _` >>
-     `ao_range_opt_support (ao_range_outputs fn) joined` by
-       (qunabbrev_tac `joined` >>
-        qpat_abbrev_tac `edges = MAP _ (cfg_preds_of cfg lbl)` >>
-        `EVERY (ao_range_opt_support (ao_range_outputs fn)) edges` by
-          (simp[Abbr `edges`,listTheory.EVERY_MEM,listTheory.MEM_MAP,PULL_EXISTS] >>
-           metis_tac[ao_range_edge_support]) >>
-        `!xs a. EVERY (ao_range_opt_support (ao_range_outputs fn)) xs /\
-           ao_range_opt_support (ao_range_outputs fn) a ==>
-           ao_range_opt_support (ao_range_outputs fn) (FOLDL range_join_opt a xs)` by
-          (Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-           simp[ao_range_join_support]) >>
-        Cases_on `edges`
-        >- (Cases_on `ev` >> gvs[ao_range_opt_support_def] >>
-            PairCases_on `x` >> gvs[] >> IF_CASES_TAC >> simp[ao_range_opt_support_def]) >>
-        simp[] >>
-        qpat_x_assum `!xs a. EVERY _ xs /\ _ ==> _` irule >>
-        gvs[] >> metis_tac[ao_range_join_support,ao_range_opt_support_def]) >>
-     IF_CASES_TAC >> simp[ao_range_widen_support]) >>
-  `!inst. MEM inst instrs ==> MEM inst (fn_insts fn)` by
-    (simp[Abbr `instrs`] >> Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >>
-     rpt strip_tac >>
-     drule venomExecPropsTheory.lookup_block_MEM >> strip_tac >>
-     simp[venomInstTheory.fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
-     metis_tac[]) >>
-  drule dfAnalyzeProofsTheory.df_fold_block_forward_invariant >>
-  disch_then (qspec_then `ao_range_opt_support (ao_range_outputs fn)` mp_tac) >>
-  impl_tac
-  >- (simp[] >> metis_tac[ao_range_transfer_support]) >>
-  strip_tac >> rpt conj_tac >> rpt strip_tac >>
-  gvs[finite_mapTheory.FLOOKUP_UPDATE,AllCaseEqs()] >>
-  metis_tac[ao_range_join_support]
-QED
-
 Definition ao_range_cache_support_def:
   ao_range_cache_support outputs st <=>
     (!k v. FLOOKUP st.dws_boundary k = SOME v ==> ao_range_opt_support outputs v) /\
     (!k v. FLOOKUP st.dws_entry k = SOME v ==> ao_range_opt_support outputs v) /\
     (!k v. FLOOKUP st.dws_inst k = SOME v ==> ao_range_opt_support outputs v)
 End
-
-Theorem ao_range_initial_support:
-  ao_range_cache_support outputs
-    (case fn_entry_label fn of
-       NONE => init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)
-     | SOME lbl => (init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
-         with dws_boundary :=
-           (init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)).dws_boundary
-             |+ (lbl,SOME FEMPTY))
-Proof
-  `!lbls:string list. !m. (!k v. FLOOKUP m k = SOME v ==> ao_range_opt_support outputs v) ==>
-     !k v. FLOOKUP (FOLDL (\m lbl. m |+ (lbl,NONE)) m lbls) k = SOME v ==>
-       ao_range_opt_support outputs v` by
-    (Induct >> simp[] >> rpt strip_tac >>
-     qpat_x_assum `!m. _ ==> _` (qspec_then `m |+ (h,NONE)` mp_tac) >>
-     simp[finite_mapTheory.FLOOKUP_UPDATE,ao_range_opt_support_def] >>
-     disch_then irule >> conj_tac
-     >- (rpt strip_tac >> Cases_on `h = k'` >>
-         gvs[ao_range_opt_support_def] >> metis_tac[]) >>
-     metis_tac[]) >>
-  first_x_assum (qspec_then `MAP (\bb. bb.bb_label) fn.fn_blocks` mp_tac) >>
-  disch_then (qspec_then `FEMPTY` mp_tac) >>
-  simp[finite_mapTheory.FLOOKUP_EMPTY] >> strip_tac >>
-  Cases_on `fn_entry_label fn` >>
-  simp[ao_range_cache_support_def,dfAnalyzeWidenDefsTheory.init_df_widen_state_def,
-       finite_mapTheory.FLOOKUP_UPDATE,ao_range_opt_support_def] >>
-  rpt strip_tac >> Cases_on `x = k` >> gvs[ao_range_opt_support_def] >> metis_tac[]
-QED
-
-Theorem ao_range_worklist_support:
-  wf_ssa fn ==>
-  ao_range_cache_support (ao_range_outputs fn)
-    (SND (wl_iterate
-      (\lbl old new.
-        df_widen_boundary NONE new lbl <> df_widen_boundary NONE old lbl \/
-        df_widen_entry NONE new lbl <> df_widen_entry NONE old lbl)
-      (df_process_block_widen Forward NONE range_join_opt range_widen_opt
-        WIDEN_THRESHOLD range_transfer_opt range_edge_transfer_opt
-        (dfg_build_function fn,fn.fn_blocks)
-        (OPTION_MAP (\lbl. (lbl,SOME FEMPTY)) (fn_entry_label fn))
-        (cfg_analyze fn) fn.fn_blocks)
-      (cfg_succs_of (cfg_analyze fn)) (cfg_analyze fn).cfg_dfs_pre
-      (case fn_entry_label fn of
-         NONE => init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)
-       | SOME lbl => (init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
-           with dws_boundary :=
-             (init_df_widen_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)).dws_boundary
-               |+ (lbl,SOME FEMPTY))))
-Proof
-  strip_tac >> irule rangeAnalysisProofsTheory.range_worklist_invariant >>
-  simp[ao_range_initial_support] >> rpt strip_tac >>
-  pure_rewrite_tac[ao_range_cache_support_def] >>
-  irule ao_range_process_support >> simp[] >>
-  qexistsl_tac [`cfg_analyze fn`,`OPTION_MAP (\lbl. (lbl,SOME FEMPTY)) (fn_entry_label fn)`,`lbl`,`st`] >>
-  gvs[ao_range_cache_support_def] >>
-  Cases_on `fn_entry_label fn` >> simp[ao_range_opt_support_def] >> metis_tac[]
-QED
-
-Theorem ao_range_population_fold_support[local]:
-  wf_ssa fn /\ ao_range_cache_support (ao_range_outputs fn) st /\
-  (case ev of NONE => T | SOME (l,v) => ao_range_opt_support (ao_range_outputs fn) v) /\
-  df_fold_block Forward (range_transfer_opt (dfg_build_function fn,fn.fn_blocks)) lbl
-    (case lookup_block lbl fn.fn_blocks of NONE => [] | SOME bb => bb.bb_instructions)
-    (if df_widen_visits st lbl >= WIDEN_THRESHOLD then
-       range_widen_opt (df_widen_entry NONE st lbl)
-         (case MAP (\nbr. range_edge_transfer_opt (dfg_build_function fn,fn.fn_blocks)
-                  nbr lbl (df_widen_boundary NONE st nbr)) (cfg_preds_of cfg lbl) of
-            [] => (case ev of NONE => NONE | SOME (l,v) => if lbl = l then v else NONE)
-          | xs => FOLDL range_join_opt NONE
-              (MAP (\nbr. range_edge_transfer_opt (dfg_build_function fn,fn.fn_blocks)
-                 nbr lbl (df_widen_boundary NONE st nbr)) (cfg_preds_of cfg lbl)))
-     else (case MAP (\nbr. range_edge_transfer_opt (dfg_build_function fn,fn.fn_blocks)
-                  nbr lbl (df_widen_boundary NONE st nbr)) (cfg_preds_of cfg lbl) of
-            [] => (case ev of NONE => NONE | SOME (l,v) => if lbl = l then v else NONE)
-          | xs => FOLDL range_join_opt NONE
-              (MAP (\nbr. range_edge_transfer_opt (dfg_build_function fn,fn.fn_blocks)
-                 nbr lbl (df_widen_boundary NONE st nbr)) (cfg_preds_of cfg lbl)))) = (fv,im) ==>
-  ao_range_opt_support (ao_range_outputs fn) fv /\
-  (!k v. FLOOKUP im k = SOME v ==> ao_range_opt_support (ao_range_outputs fn) v)
-Proof
-  strip_tac >> gvs[ao_range_cache_support_def] >>
-  qmatch_asmsub_abbrev_tac `df_fold_block Forward _ lbl instrs entry = _` >>
-  `!l. ao_range_opt_support (ao_range_outputs fn) (df_widen_boundary NONE st l)` by
-    (rw[dfAnalyzeWidenDefsTheory.df_widen_boundary_def] >>
-     Cases_on `FLOOKUP st.dws_boundary l` >> simp[ao_range_opt_support_def] >> metis_tac[]) >>
-  `!l. ao_range_opt_support (ao_range_outputs fn) (df_widen_entry NONE st l)` by
-    (rw[dfAnalyzeWidenDefsTheory.df_widen_entry_def] >>
-     Cases_on `FLOOKUP st.dws_entry l` >> simp[ao_range_opt_support_def] >> metis_tac[]) >>
-  `ao_range_opt_support (ao_range_outputs fn) entry` by
-    (qunabbrev_tac `entry` >>
-     qmatch_goalsub_abbrev_tac `if _ then range_widen_opt _ joined else _` >>
-     `ao_range_opt_support (ao_range_outputs fn) joined` by
-       (qunabbrev_tac `joined` >>
-        qpat_abbrev_tac `edges = MAP _ (cfg_preds_of cfg lbl)` >>
-        `EVERY (ao_range_opt_support (ao_range_outputs fn)) edges` by
-          (simp[Abbr `edges`,listTheory.EVERY_MEM,listTheory.MEM_MAP,PULL_EXISTS] >>
-           metis_tac[ao_range_edge_support]) >>
-        `!xs a. EVERY (ao_range_opt_support (ao_range_outputs fn)) xs /\
-           ao_range_opt_support (ao_range_outputs fn) a ==>
-           ao_range_opt_support (ao_range_outputs fn) (FOLDL range_join_opt a xs)` by
-          (Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-           simp[ao_range_join_support]) >>
-        Cases_on `edges`
-        >- (Cases_on `ev` >> gvs[ao_range_opt_support_def] >>
-            PairCases_on `x` >> gvs[] >> IF_CASES_TAC >> simp[ao_range_opt_support_def]) >>
-        simp[] >>
-        qpat_x_assum `!xs a. EVERY _ xs /\ _ ==> _` irule >>
-        gvs[] >> metis_tac[ao_range_join_support,ao_range_opt_support_def]) >>
-     IF_CASES_TAC >> simp[ao_range_widen_support]) >>
-  `!inst. MEM inst instrs ==> MEM inst (fn_insts fn)` by
-    (simp[Abbr `instrs`] >> Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >>
-     rpt strip_tac >> drule venomExecPropsTheory.lookup_block_MEM >> strip_tac >>
-     simp[venomInstTheory.fn_insts_def,unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  drule dfAnalyzeProofsTheory.df_fold_block_forward_invariant >>
-  disch_then (qspec_then `ao_range_opt_support (ao_range_outputs fn)` mp_tac) >>
-  impl_tac >- (simp[] >> metis_tac[ao_range_transfer_support]) >> metis_tac[]
-QED
-
-Theorem ao_range_population_support:
-  wf_ssa fn /\ ao_range_cache_support (ao_range_outputs fn) st /\
-  (case ev of NONE => T | SOME (l,v) => ao_range_opt_support (ao_range_outputs fn) v) ==>
-  ao_range_cache_support (ao_range_outputs fn)
-    (df_populate_widen_inst Forward NONE range_join_opt range_widen_opt
-      WIDEN_THRESHOLD range_transfer_opt range_edge_transfer_opt
-      (dfg_build_function fn,fn.fn_blocks) ev cfg fn.fn_blocks lbls st)
-Proof
-  strip_tac >> simp[dfAnalyzeWidenDefsTheory.df_populate_widen_inst_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL pop_step st lbls` >>
-  `!acc lbl. ao_range_cache_support (ao_range_outputs fn) acc ==>
-      ao_range_cache_support (ao_range_outputs fn) (pop_step acc lbl)` by
-    (rpt strip_tac >> simp[Abbr `pop_step`] >> pairarg_tac >> simp[] >>
-     drule_at (Pat `df_fold_block _ _ _ _ _ = _`) ao_range_population_fold_support >>
-     simp[] >> strip_tac >>
-     gvs[ao_range_cache_support_def,finite_mapTheory.FLOOKUP_FUNION,AllCaseEqs()] >>
-     metis_tac[]) >>
-  `!xs acc. ao_range_cache_support (ao_range_outputs fn) acc ==>
-      ao_range_cache_support (ao_range_outputs fn) (FOLDL pop_step acc xs)` by
-    (Induct >> simp[] >> metis_tac[]) >> metis_tac[]
-QED
 
 Theorem ao_range_analyze_support:
   wf_ssa fn ==> ao_range_cache_support (ao_range_outputs fn) (range_analyze fn)
