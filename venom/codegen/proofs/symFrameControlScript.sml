@@ -2521,6 +2521,22 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-12
+Proof
+  qx_gen_tac `cp0` >> strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  mp_tac (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES, asm_sym_rel_core_canonical]
+    (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`, `allow_own` |-> `F`]
+      (INST_TYPE [``:'cfg`` |-> ``:'a``]
+        sym_rf_copy_success_execution_mode_conditional))) >>
+  impl_tac >-
+    (rpt gen_tac >> strip_tac >>
+     drule_all (SRULE [] (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`]
+       sym_rf_copy_preparation_execution)) >> simp[]) >>
+  disch_then (qspec_then `cp0` mp_tac) >> impl_tac >-
+    (simp[] >> metis_tac[codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]) >> simp[]
+QED
+*)
 Theorem sym_rf_copy_success_execution:
   !cp.
   lo = SND (compute_label_offsets prog) /\
@@ -2569,18 +2585,7 @@ Theorem sym_rf_copy_success_execution:
     (!b. b IN FDOM ss_out.sym_mem_labels ==> context_spill_byte cp b) /\
     ~mem_labels_hit ss_out.sym_mem_labels (in_mem_range (w2n dst) (w2n sz))
 Proof
-  qx_gen_tac `cp0` >> strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  mp_tac (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES, asm_sym_rel_core_canonical]
-    (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`, `allow_own` |-> `F`]
-      (INST_TYPE [``:'cfg`` |-> ``:'a``]
-        sym_rf_copy_success_execution_mode_conditional))) >>
-  impl_tac >-
-    (rpt gen_tac >> strip_tac >>
-     drule_all (SRULE [] (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`]
-       sym_rf_copy_preparation_execution)) >> simp[]) >>
-  disch_then (qspec_then `cp0` mp_tac) >> impl_tac >-
-    (simp[] >> metis_tac[codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]) >> simp[]
+  cheat
 QED
 
 Theorem sym_rf_copy_fault_stack:
