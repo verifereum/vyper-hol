@@ -3,8 +3,8 @@
  *
  * Exports, through EmitML's printer, the equations that EVAL uses for
  * compile_vyper and the parity fixture programs, so the same equations run as
- * compiled Standard ML.  Nothing here produces a theorem: the generated code is
- * trusted, not kernel-checked.  See README.md in this directory.
+ * compiled Standard ML. The O1 specialization is proved in HOL. The generated
+ * code is trusted, not kernel-checked. See README.md in this directory.
  *)
 Theory compilerNativeEmit
 Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins evalCompilerSubsetAbiEvents
@@ -13,6 +13,94 @@ Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins ev
   integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer dispatchForTesting
   decodePinOrder
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
+
+val o1_passes = let
+  val schedule = ``o1_pipeline_spec.ps_fn_passes ++
+    FLAT (MAP (\stage. case stage of PS_MapFunctions pass => [pass]
+                                   | PS_DiscardAnalyses => [])
+      (o1_pipeline_spec.ps_pre_walk_stages ++
+       o1_pipeline_spec.ps_post_walk_stages))``
+  val (passes, _) = listSyntax.dest_list (rhs (concl (EVAL schedule)))
+in Lib.op_mk_set aconv passes end;
+val o1_pass_list = listSyntax.mk_list (o1_passes, ``:configured_fn_pass``);
+
+(* The native fixture runner exports only O1. Specialize the dispatcher to
+   the pipeline's passes and leave its checked runners in place. *)
+val execute_native_o1_pass_def = let
+  val rpolicy = mk_var ("rpolicy", ``:resolved_compiler_policy``)
+  val pass = mk_var ("pass", ``:configured_fn_pass``)
+  val unit = mk_var ("unit", ``:compilation_unit``)
+  val supply = mk_var ("s", ``:ir_supply``)
+  val ir_fn = mk_var ("fn", ``:ir_function``)
+  val dispatcher = ``execute_configured_fn_pass``
+  val native = mk_var ("execute_native_o1_pass", type_of dispatcher)
+  fun arm (configured, otherwise) = let
+    val call = list_mk_comb (dispatcher, [rpolicy, configured, unit, supply, ir_fn])
+    val result = rhs (concl (SIMP_CONV (srw_ss())
+      [venomPassDispatcherTheory.execute_configured_fn_pass_def] call))
+  in boolSyntax.mk_cond (mk_eq (pass, configured), result, otherwise) end
+  val body = List.foldr arm ``NONE:fn_pass_output option`` o1_passes
+in new_definition ("execute_native_o1_pass_def",
+     mk_eq (list_mk_comb (native, [rpolicy, pass, unit, supply, ir_fn]), body)) end;
+
+Theorem execute_native_o1_pass_correct[local]:
+  MEM pass ^o1_pass_list ==>
+  execute_configured_fn_pass rpolicy pass = execute_native_o1_pass rpolicy pass
+Proof
+  simp[listTheory.MEM] >> strip_tac >>
+  gvs[FUN_EQ_THM, execute_native_o1_pass_def,
+      venomPassDispatcherTheory.execute_configured_fn_pass_def]
+QED
+
+Theorem run_native_o1_fold_correct[local]:
+  !passes unit s fn labels data.
+    EVERY (\pass. execute_configured_fn_pass rpolicy pass =
+                  execute_native_o1_pass rpolicy pass) passes ==>
+    run_configured_fn_pass_fold execute_configured_fn_pass rpolicy passes
+      unit s fn labels data =
+    run_configured_fn_pass_fold execute_native_o1_pass rpolicy passes
+      unit s fn labels data
+Proof
+  Induct >> simp[venomFnScheduleRunnerTheory.run_configured_fn_pass_fold_def] >>
+  rw[] >> simp[]
+QED
+
+Theorem run_native_o1_schedules_correct[local]:
+  !names unit s.
+    EVERY (\pass. execute_configured_fn_pass rpolicy pass =
+                  execute_native_o1_pass rpolicy pass) passes ==>
+    run_named_fn_schedules execute_configured_fn_pass rpolicy passes names unit s =
+    run_named_fn_schedules execute_native_o1_pass rpolicy passes names unit s
+Proof
+  Induct >> simp[venomPipelineRunnerTheory.run_named_fn_schedules_def] >>
+  rpt strip_tac >>
+  simp[venomFnScheduleRunnerTheory.run_configured_fn_passes_def,
+       run_native_o1_fold_correct]
+QED
+
+val (native_o1_pipeline_def, native_o1_pipeline_equation) = let
+  val pipeline = ``run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit``
+  val equation = SIMP_CONV (srw_ss())
+    [venomPipelineDriverTheory.run_venom_pipeline_def,
+     venomPassScheduleTheory.o1_pipeline_spec_def,
+     venomPassScheduleTheory.o1_fn_passes_def,
+     venomPipelineRunnerTheory.run_pipeline_stages_def,
+     venomPipelineRunnerTheory.run_pipeline_stage_def,
+     venomPipelineRunnerTheory.run_mapped_functions_def,
+     venomPipelineRunnerTheory.run_callee_first_def,
+     run_native_o1_schedules_correct, execute_native_o1_pass_correct,
+     listTheory.MEM] pipeline
+  val body = rhs (concl equation)
+  val native = ``native_o1_pipeline : resolved_compiler_policy -> compilation_unit ->
+                  pipeline_output option``
+  val def = new_definition ("native_o1_pipeline_def",
+    mk_eq (list_mk_comb (native, [``rpolicy:resolved_compiler_policy``,
+                                ``unit:compilation_unit``]), body))
+  val correct = save_thm ("native_o1_pipeline_equation",
+    TRANS equation (GSYM (SPEC_ALL def)))
+in (def, correct) end;
+
+val () = computeLib.add_funs [execute_native_o1_pass_def, native_o1_pipeline_def];
 
 val () = computeLib.upd_compset finite_mapLib.add_finite_map_compset;
 val () = computeLib.upd_compset (computeLib.add_thms [alistTheory.fmap_to_alist_FEMPTY]);
@@ -475,7 +563,7 @@ val code_equations = map (fn th => (key (fst (strip_comb (lhs (hd (code_eqs th))
 (* Proved rewrites applied to every right-hand side: they turn set
    inclusions over finite collections and bounded quantifiers into the list
    and finite-map functions that native code computes. *)
-val code_rewrites = [
+val code_rewrites = [native_o1_pipeline_equation,
   prove (``FDOM m SUBSET s <=> FEVERY (\kv. FST kv IN s) m``,
     rw[finite_mapTheory.FEVERY_DEF, pred_setTheory.SUBSET_DEF]),
   prove (``set l SUBSET s <=> EVERY (\x. x IN s) l``,
