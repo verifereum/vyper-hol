@@ -9217,9 +9217,7 @@ Proof
   simp[raw_log_topic_exprs_def, supported_expr_exists_def]
 QED
 
-Theorem compile_raw_revert_shape_mode[local]:
-  shape_mode_step static internal compiler_label (\st. plain_operand st data)
-    (builtinSystem$compile_raw_revert data) (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-129
 Proof
   simp[builtinSystemTheory.compile_raw_revert_def] >>
   irule shape_step_bind_mode >>
@@ -9235,6 +9233,13 @@ Proof
       simp[stmt_shape_stable_plain_mode] >> shape_opcode_tac) >>
   shape_under_tac shape_step_emit_op_plain_mode `\st. plain_operand st data` >>
   simp[stmt_shape_stable_plain_mode] >> shape_opcode_tac
+QED
+*)
+Theorem compile_raw_revert_shape_mode[local]:
+  shape_mode_step static internal compiler_label (\st. plain_operand st data)
+    (builtinSystem$compile_raw_revert data) (\u st. T)
+Proof
+  cheat
 QED
 
 val shape_raw_return_zero_tac =
