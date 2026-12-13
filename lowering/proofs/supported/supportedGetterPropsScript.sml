@@ -314,12 +314,12 @@ Proof
   Cases_on `type_place_expr env (subst_consts_expr E e)` >> simp[]
 QED
 
-Theorem constant_getter_entry_base_judgments[local]:
+Theorem constant_getter_entry_typing:
   constant_expr mods e ==>
   (well_typed_expr (function_entry_env art mods src vis args) e <=>
    well_typed_expr (artifact_env art mods src) e) /\
   type_place_expr (function_entry_env art mods src vis args) e =
-  type_place_expr (artifact_env art mods src) e
+    type_place_expr (artifact_env art mods src) e
 Proof
   strip_tac >>
   `(!env x. constant_expr mods x ==> !id ty wr.
@@ -434,7 +434,7 @@ Proof
      `?cx. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
        (qexists_tac `empty_evaluation_context with sources :=
           [(empty_evaluation_context.txn.target,[(NONE,tops)])]` >> simp[]) >>
-     metis_tac[constant_getter_entry_base_judgments, optionTheory.IS_SOME_EXISTS,
+     metis_tac[constant_getter_entry_typing, optionTheory.IS_SOME_EXISTS,
        constant_place_expr_well_typed]) >>
   drule_all supported_substitution_of_getter_base >> strip_tac >>
   `!id r. ALOOKUP (module_consts_env tops []) id = SOME r ==>

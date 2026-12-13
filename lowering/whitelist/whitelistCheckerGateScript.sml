@@ -564,41 +564,6 @@ Proof
   Cases_on `type_place_expr env e` >> simp[]
 QED
 
-Triviality constant_getter_entry_typing:
-  constant_expr mods e ==>
-  (well_typed_expr (function_entry_env art mods src vis args) e <=>
-   well_typed_expr (artifact_env art mods src) e) /\
-  type_place_expr (function_entry_env art mods src vis args) e =
-    type_place_expr (artifact_env art mods src) e
-Proof
-  strip_tac >>
-  `(!env x. constant_expr mods x ==> !id ty wr.
-      (well_typed_expr (extend_local env id ty wr) x <=> well_typed_expr env x)) /\
-    (!env x. constant_expr mods x ==> !id ty wr.
-      type_place_expr (extend_local env id ty wr) x = type_place_expr env x) /\
-    (!env:typing_env tgt:base_assignment_target. T) /\
-    (!env xs. EVERY (constant_expr mods) xs ==> !id ty wr.
-      (well_typed_exprs (extend_local env id ty wr) xs <=> well_typed_exprs env xs)) /\
-    (!env:typing_env x:expr option. T) /\
-    (!env xs. EVERY (constant_expr mods) (MAP SND xs) ==> !id ty wr.
-      (well_typed_named_exprs (extend_local env id ty wr) xs <=>
-       well_typed_named_exprs env xs))` by
-    (ho_match_mp_tac well_typed_expr_ind >>
-     simp[constant_expr_def, well_typed_expr_def, extend_local_def, SF ETA_ss] >>
-     rpt strip_tac >> gs[] >>
-     Cases_on `x` >> gs[constant_expr_def, subscript_base_type_exact_def, extend_local_def]) >>
-  `!params env.
-    (well_typed_expr
-       (FOLDL (\en (id,ty). extend_local en id ty (vis = Internal)) env params) e <=>
-     well_typed_expr env e) /\
-    type_place_expr
-      (FOLDL (\en (id,ty). extend_local en id ty (vis = Internal)) env params) e =
-      type_place_expr env e` by
-    (Induct >> simp[] >> Cases >> simp[] >>
-     rpt gen_tac >> first_x_assum (fn ih => simp[ih]) >> metis_tac[]) >>
-  simp[function_entry_env_def]
-QED
-
 Triviality checked_public_constant_getter_base_typing:
   check_contract F layouts addr mods = SOME art /\
   ALOOKUP mods NONE = SOME tops /\
