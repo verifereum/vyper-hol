@@ -179,7 +179,8 @@ Definition for_nonslot_live_def:
       OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
         (lookup_scopes name em.scopes)) /\
     (loc = LocCode ==>
-      immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw es s) /\
+      immutable_holds (c with ce_is_ctor := F) cx
+        (post_value_type c e) (Value (ArrayV av)) bw es s) /\
     (loc = LocCode ==> !src name path.
       rv = PlaceR (ImmutablePlace src name path) ==>
       ?tv root. lookup_immutable cx es src name = SOME (tv,root) /\
@@ -3142,7 +3143,8 @@ Definition for_nonslot_code_frame_def:
         eval_operand (vv_operand vv) u = SOME bw /\
         eval_operand (vv_operand vv) z = SOME bw ==>
         read_result cx rv ep = (INL (ArrayV av),ep) /\
-        immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw ep z)
+        immutable_holds (c with ce_is_ctor := F) cx
+          (post_value_type c e) (Value (ArrayV av)) bw ep z)
 End
 
 Theorem for_nonslot_bare_immutable_lookup[local]:
