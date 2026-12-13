@@ -495,7 +495,10 @@ Resume subscript_unframed_array_vv_full[value_fixed_select]:
       simp[val_footprint_def, exprSimPropsTheory.val_store_size_def,
            valueEncodingTheory.type_memory_size_def] >>
       strip_tac >> rename1 `FLOOKUP Gi x = SOME (b,len)` >>
-      qexistsl [`b`,`len`] >> gvs[ptrDisciplineTheory.op_prov_def])
+      qexistsl [`b`,`len`] >>
+      qpat_assum `vv_operand bvv = Var x`
+        (fn th => simp[NoAsms, th, ptrDisciplineTheory.op_prov_def]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC)
   >- (gen_tac >> strip_tac >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> _`
         (drule_then (map_every assume_tac o CONJUNCTS)) >>
