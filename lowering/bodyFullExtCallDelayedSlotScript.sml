@@ -106,15 +106,6 @@ QED
 
 (* A retained nonmemory VV still reads the saved value.  Rebase its VV
    post at the current endpoint, without re-evaluating the expression. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> simp[vv_post_def, vv_at_def] >>
-  Cases_on `p.ptr_location` >>
-  gvs[vv_holds_def, storage_holds_def, immutable_holds_def,
-      vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
-  metis_tac[]
-QED
-*)
 Theorem extcall_slot_nonmemory_rebase[local]:
   p.ptr_location <> LocMemory /\
   post_value_type ce e = expr_type e /\
@@ -126,7 +117,18 @@ Theorem extcall_slot_nonmemory_rebase[local]:
   vv_post H ctx fn ce cx e ee si sm t ee (Value v)
     (LocatedValue (expr_type e) p) t
 Proof
-  cheat
+  strip_tac >> simp[vv_post_def, vv_at_def] >>
+  Cases_on `p.ptr_location = LocCode`
+  >- (gvs[vv_holds_def] >>
+      qpat_x_assum `immutable_holds _ _ _ raw _ _ _`
+        (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v'`]
+           (MAP_EVERY assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+      simp[immutable_holds_def, vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
+      qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> gvs[]) >>
+  Cases_on `p.ptr_location` >>
+  gvs[vv_holds_def, storage_holds_def,
+      vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
+  metis_tac[]
 QED
 
 Theorem extcall_slot_nonmemory_unwrap_pure[local]:
@@ -269,18 +271,6 @@ QED
 
 (* A saved operand's read and pointer facts depend on its own operand,
    not on the fresh destination computed by the ADD. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> conj_tac
-  >- metis_tac[vv_holds_vars_frame] >>
-  reverse conj_tac
-  >- (conj_tac >- (irule vv_store_bound_frame_mem_src >> qexists_tac `s` >> simp[]) >>
-      Cases_on `saved` >> gvs[contextTheory.vv_operand_def]) >>
-  Cases_on `saved` >>
-  gvs[contextTheory.vv_operand_def, ptr_vv_ok_def, ptr_val_ok_def, ptr_mem_ok_def] >>
-  metis_tac[]
-QED
-*)
 Theorem extcall_slot_vv_transport[local]:
   vv_holds ce cx ty raw saved ee s /\ ptr_vv_ok cx ty raw saved ee G tn s /\
   vv_store_bound cx et ty ee raw saved s /\
@@ -299,7 +289,14 @@ Theorem extcall_slot_vv_transport[local]:
   vv_store_bound cx et ty ee raw saved t /\
   (!H. vv_storage_live H cx saved ee s ==> vv_storage_live H cx saved ee t)
 Proof
-  cheat
+  strip_tac >> conj_tac
+  >- (irule vv_holds_vars_frame >> qexists_tac `s` >> simp[]) >>
+  reverse conj_tac
+  >- (conj_tac >- (irule vv_store_bound_frame_mem_src >> qexists_tac `s` >> simp[]) >>
+      Cases_on `saved` >> gvs[contextTheory.vv_operand_def]) >>
+  Cases_on `saved` >>
+  gvs[contextTheory.vv_operand_def, ptr_vv_ok_def, ptr_val_ok_def, ptr_mem_ok_def] >>
+  metis_tac[]
 QED
 
 (* The unwrap returns a store input at a single physical endpoint.  The
@@ -412,53 +409,6 @@ Proof
 QED
 
 (* Both the horizon post and the unrestricted path use the same exit. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `si.cs_next_var <= sm.cs_next_var` by
-    (drule exprSimUnwrapTheory.compile_expr_extends >> simp[]) >>
-  `sa.cs_next_var <= su.cs_next_var /\ sa.cs_next_id <= su.cs_next_id` by
-    (drule emitHelperPropsTheory.emitted_insts_emit_op >> simp[]) >>
-  `su.cs_next_var <= sb.cs_next_var` by
-    (qspecl_then [`ce`,`saved`,`su`] mp_tac ci_mono_unwrap_value >>
-     simp[ci_mono_def]) >>
-  `si.cs_next_var <= sa.cs_next_var` by decide_tac >>
-  `local_ptrs_reserved ce sa` by metis_tac[local_ptrs_reserved_next_var] >>
-  `!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
-    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  `!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
-    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  `!x. vv_operand saved = Var x ==> not_fresh_at sa x` by
-    (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
-     qexists_tac `ss` >> simp[] >>
-     irule extcall_saved_operand_not_fresh >>
-     qexistsl [`ce`,`copy`,`e`,`expr_type e`,`saved`,`si`,`sm`,`ty`,`vv`] >> simp[]) >>
-  `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
-    fs[storage_trace_domain_def] >>
-  `stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx fn ce cx ee s` by
-    (first_x_assum (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-  `venomMemDefs$alloca_inv s` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
-  drule_all extcall_slot_address >>
-  disch_then (qspec_then `PG` (qx_choose_then `p` (qx_choose_then `t`
-    (qx_choose_then `G1` (qx_choose_then `tn1`
-      (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))) >>
-  `t = (update_var (STRING #"%" (toString sa.cs_next_var)) (bw + n2w off) s with
-         vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
-  `!x. x <> STRING #"%" (toString sa.cs_next_var) ==>
-       lookup_var x t = lookup_var x s /\ FLOOKUP G1 x = FLOOKUP G x /\
-       op_taint tn1 (Var x) = op_taint tn (Var x)` by metis_tac[] >>
-  drule_all (Q.INST_TYPE [`:'a` |-> `:256`] extcall_slot_add_transport) >>
-  disch_then (qspecl_then [`lo`,`fn`,`ee`,`d`,`cx`,`ctx`]
-    (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  `eval_operand (vv_operand saved) t = eval_operand (vv_operand saved) s /\
-   op_prov G1 (vv_operand saved) = op_prov G (vv_operand saved) /\
-   op_taint tn1 (vv_operand saved) = op_taint tn (vv_operand saved)` by metis_tac[] >>
-  `!x. vv_operand saved = Var x ==> FLOOKUP G1 x = FLOOKUP G x` by metis_tac[] >>
-  drule_all (Q.INST_TYPE [`:'a` |-> `:256`] extcall_slot_vv_transport) >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  suspend "unwrap"
-QED
-*)
 Theorem extcall_saved_slot_prepare_all_dead:
   emit_op ADD [Var root; Lit (n2w off)] sa = (dst,su) /\
   unwrap_value ce saved su = (src,sb) /\
@@ -522,10 +472,56 @@ Theorem extcall_saved_slot_prepare_all_dead:
     wb_frame ce ee ee sa s z /\ ghost_kept_at lo ce ee sa G tn s G2 tn2 /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G2,tn2))
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `si.cs_next_var <= sm.cs_next_var` by
+    (drule exprSimUnwrapTheory.compile_expr_extends >> simp[]) >>
+  `sa.cs_next_var <= su.cs_next_var /\ sa.cs_next_id <= su.cs_next_id` by
+    (drule emitHelperPropsTheory.emitted_insts_emit_op >> simp[]) >>
+  `su.cs_next_var <= sb.cs_next_var` by
+    (qspecl_then [`ce`,`saved`,`su`] mp_tac ci_mono_unwrap_value >>
+     simp[ci_mono_def]) >>
+  `si.cs_next_var <= sa.cs_next_var` by decide_tac >>
+  `local_ptrs_reserved ce sa` by metis_tac[local_ptrs_reserved_next_var] >>
+  `!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  `!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  `!x. vv_operand saved = Var x ==> not_fresh_at sa x` by
+    (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+     qexists_tac `ss` >> simp[] >>
+     irule extcall_saved_operand_not_fresh >>
+     qexistsl [`ce`,`copy`,`e`,`expr_type e`,`saved`,`si`,`sm`,`ty`,`vv`] >> simp[]) >>
+  `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx fn ce cx ee s` by
+    (first_x_assum (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  `venomMemDefs$alloca_inv s` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
+  drule_all extcall_slot_address >>
+  disch_then (qspec_then `PG` (qx_choose_then `p` (qx_choose_then `t`
+    (qx_choose_then `G1` (qx_choose_then `tn1`
+      (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))) >>
+  `t = (update_var (STRING #"%" (toString sa.cs_next_var)) (bw + n2w off) s with
+         vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
+  `!x. x <> STRING #"%" (toString sa.cs_next_var) ==>
+       lookup_var x t = lookup_var x s /\ FLOOKUP G1 x = FLOOKUP G x /\
+       op_taint tn1 (Var x) = op_taint tn (Var x)` by metis_tac[] >>
+  drule_all (Q.INST_TYPE [`:'a` |-> `:256`] extcall_slot_add_transport) >>
+  disch_then (qspecl_then [`lo`,`fn`,`ee`,`d`,`cx`,`ctx`]
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  `eval_operand (vv_operand saved) t = eval_operand (vv_operand saved) s /\
+   op_prov G1 (vv_operand saved) = op_prov G (vv_operand saved) /\
+   op_taint tn1 (vv_operand saved) = op_taint tn (vv_operand saved)` by metis_tac[] >>
+  `!x. vv_operand saved = Var x ==> FLOOKUP G1 x = FLOOKUP G x` by metis_tac[] >>
+  `!op. ce.ce_imm_alloca = SOME op ==> eval_operand op t = eval_operand op s` by
+    (rpt strip_tac >>
+     qpat_assum `!op. (!x. op = Var x ==> _) ==> eval_operand op t = _ /\ _`
+       (qspec_then `op` mp_tac) >>
+     impl_tac >- fs[local_ptrs_reserved_def] >> simp[]) >>
+  drule_all (Q.INST_TYPE [`:'a` |-> `:256`] extcall_slot_vv_transport) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  suspend "unwrap"
 QED
 
-(*
 Resume extcall_saved_slot_prepare_all_dead[unwrap]:
   qpat_x_assum `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`
     kall_tac >>
@@ -599,9 +595,8 @@ Resume extcall_saved_slot_prepare_all_dead[unwrap]:
   `not_fresh_at su x` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   simp[]
 QED
-*)
 
-(* Finalise extcall_saved_slot_prepare_all_dead *)
+Finalise extcall_saved_slot_prepare_all_dead
 
 Theorem extcall_saved_slot_prepare:
   emit_op ADD [Var root; Lit (n2w off)] sa = (dst,su) /\
