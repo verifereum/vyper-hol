@@ -130,7 +130,7 @@ Proof
   drule_all dse_external_copy_ok_shape >> strip_tac >>
   `s.vs_inst_idx = t.vs_inst_idx` by
     fs[dse_local_agrees_def, dse_operational_agrees_def] >>
-  qexists_tac `(bp_get_write_location bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
+  qexists_tac `(bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
     FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P` >>
   conj_tac
   >- (qpat_x_assum `s1 = _` SUBST1_TAC >>
