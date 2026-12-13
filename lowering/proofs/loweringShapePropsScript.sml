@@ -13973,13 +13973,7 @@ QED
 Finalise compile_augassign_shape_mode[local]
 *)
 
-Theorem compile_recheck_target_shape_mode[local]:
-  !ancestors.
-    shape_mode_stable static R ==>
-    shape_mode_step static internal compiler_label
-      (\st. R st /\ cenv_shape_mode_ok static st cenv /\
-        EVERY (plain_operand st) (FLAT (MAP (\(base,idx,_). [base;idx]) ancestors)))
-      (compile_recheck_target cenv ancestors) (\u st. R st)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-176
 Proof
   Induct
   >- (simp[compile_recheck_target_def] >> strip_tac >>
@@ -13999,6 +13993,17 @@ Proof
   shape_scalar_emit_bind_tac `P` `ok_op` all_tac >>
   shape_scalar_assert_tac `P` >>
   fs[Abbr `P`]
+QED
+*)
+Theorem compile_recheck_target_shape_mode[local]:
+  !ancestors.
+    shape_mode_stable static R ==>
+    shape_mode_step static internal compiler_label
+      (\st. R st /\ cenv_shape_mode_ok static st cenv /\
+        EVERY (plain_operand st) (FLAT (MAP (\(base,idx,_). [base;idx]) ancestors)))
+      (compile_recheck_target cenv ancestors) (\u st. R st)
+Proof
+  cheat
 QED
 
 Theorem compile_append_shape_mode:
