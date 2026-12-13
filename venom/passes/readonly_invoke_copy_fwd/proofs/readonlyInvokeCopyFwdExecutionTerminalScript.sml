@@ -14,7 +14,26 @@ Ancestors
   venomExecSemantics venomExecProofs venomExecProps venomInstProofs
   venomWf venomState venomInst finite_map list pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, job 2006802 proof
+Theorem ricf_execution_noninvoke_terminal:
+  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
+    stk PG G tn fn inst s t /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\ ~ctx_has_dalloca C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
+  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
+  ricf_function_edit fn (mid_of fn) /\ ricf_inst_edit inst ti /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  inst.inst_opcode <> INVOKE /\
+  terminates (step_inst fuel C inst s) /\
+  (!u. step_inst fuel C inst s = OK u ==> is_terminator inst.inst_opcode) ==>
+  ?m. block_step_rel D vs C
+    (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+    (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+    stk PG fn (step_inst fuel C inst s) (step_inst m Ct ti t)
 Proof
   strip_tac >>
   qpat_assum `ricf_execution_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -36,8 +55,11 @@ Proof
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET /\
    inst.inst_opcode <> DJMP` by
-    (fs[EVERY_MEM, fn_ptr_ok_def, o1_fn_shape_def, fn_shape_ok_def,
-       inst_shape_ok_def] >> metis_tac[]) >>
+    (drule_all_then assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_inst_opcode_exclusions >>
+     `EVERY inst_shape_ok (fn_insts fn)` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+     `inst_shape_ok inst` by metis_tac[EVERY_MEM] >>
+     fs[MEM, inst_shape_ok_def]) >>
   `inst.inst_opcode <> MCOPY` by
     (strip_tac >>
      qpat_x_assum `terminates (step_inst fuel C inst s)` mp_tac >>
@@ -113,24 +135,3 @@ Resume ricf_execution_noninvoke_terminal[return]:
 QED
 
 Finalise ricf_execution_noninvoke_terminal
-*)
-Theorem ricf_execution_noninvoke_terminal:
-  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
-    stk PG G tn fn inst s t /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
-  ricf_function_edit fn (mid_of fn) /\ ricf_inst_edit inst ti /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  inst.inst_opcode <> INVOKE /\
-  terminates (step_inst fuel C inst s) /\
-  (!u. step_inst fuel C inst s = OK u ==> is_terminator inst.inst_opcode) ==>
-  ?m. block_step_rel D vs C
-    (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
-    (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
-    stk PG fn (step_inst fuel C inst s) (step_inst m Ct ti t)
-Proof
-  cheat
-QED

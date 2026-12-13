@@ -83,9 +83,19 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2006363 proof
+Theorem inl_fit_cloned_param_effect:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\ fs <> [] /\
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  is_param_opcode i.inst_opcode /\ step_inst_base i s = OK post ==>
+  a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i
+    (OK post) (step_inst_base a.ia_inst a.ia_state)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
   `?g. fs = [g]` by
     (Cases_on `fs` >> fs[inl_site_boundary_def, inl_site_frame_position_def]) >>
   gvs[] >>
@@ -105,7 +115,9 @@ Proof
   `i.inst_opcode <> FMP_PARAM` by
     (qpat_assum `EVERY (fn_ptr_ok _) _`
        (qspec_then `fn` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
-     simp[fn_ptr_ok_def] >> disch_then (drule_at (Pat `MEM i _`) o CONJUNCT1 o CONJUNCT2) >> simp[]) >>
+     simp[fn_ptr_ok_def] >>
+     disch_then (drule_at (Pat `MEM i _`) o CONJUNCT1 o CONJUNCT2) >>
+     strip_tac >> gvs[]) >>
   `MEM i.inst_opcode [PARAM;RETPC_PARAM]` by fs[is_param_opcode_iff] >>
   `active_inst site.site_caller cf.cf_inst cf.cf_state /\
    cf.cf_state.vs_current_bb = site.site_block.bb_label /\
@@ -145,12 +157,21 @@ Resume inl_fit_cloned_param_effect[parameter]:
   `~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var g.if_fn u) /\
    op_taint (entry_taint with t_var := g.if_tvar) op = {}` by
     (qpat_assum `!u. op = Var u ==> _` mp_tac >> simp[]) >>
-  drule_all inl_call_argument_value >> strip_tac >>
+  `?y. eval_operand op a.ia_state = SOME y /\
+       inl_value_agree_bounded sites dyn (w2n a.ia_state.vs_fmp)
+         (op_prov g.if_occ op) (op_prov g.if_prov op) {} (EL s.vs_inst_idx s.vs_params) y` by
+    (qpat_x_assum `Abbrev (op = _)` kall_tac >>
+     Cases_on `op` >> fs[is_label_operand_def, eval_operand_def, op_prov_def]
+     >- simp[inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def] >>
+     rename1 `lookup_var var g.if_state = SOME _` >>
+     qpat_x_assum `inl_vars_agree sites dyn g a.ia_state`
+       (mp_tac o REWRITE_RULE[inl_vars_agree_def]) >>
+     disch_then (qspecl_then [`var`, `EL s.vs_inst_idx s.vs_params`] mp_tac) >> simp[]) >>
   irule inl_fit_cloned_param_write >> simp[] >>
   simp[EL_MAP] >>
   qpat_assum `g.if_occ = _` (pure_once_rewrite_tac o single o SYM) >>
   qpat_assum `g.if_prov = _` (pure_once_rewrite_tac o single o SYM) >>
-  qpat_x_assum `inl_value_agree _ _ _ _ _ _ _` mp_tac >> simp[Abbr`op`]
+  qpat_x_assum `inl_value_agree_bounded _ _ _ _ _ _ _ _` mp_tac >> simp[Abbr`op`]
 QED
 
 Resume inl_fit_cloned_param_effect[return_pc]:
@@ -164,17 +185,3 @@ Resume inl_fit_cloned_param_effect[return_pc]:
 QED
 
 Finalise inl_fit_cloned_param_effect
-*)
-Theorem inl_fit_cloned_param_effect:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\ fs <> [] /\
-  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
-  inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
-  guarded_frame_reachable vs C stk PG G tn fn i s /\
-  is_param_opcode i.inst_opcode /\ step_inst_base i s = OK post ==>
-  a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
-  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i
-    (OK post) (step_inst_base a.ia_inst a.ia_state)
-Proof
-  cheat
-QED

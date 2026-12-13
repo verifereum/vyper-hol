@@ -12,13 +12,31 @@ Ancestors
   ptrDiscipline taintAgree venomExecSemantics venomState venomInst
   codegenRel contextCodegenRel finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_return_halt:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ricf_mapped_support a B E PG G sites /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline lo C vs /\ taint_within D C vs /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sizeop] /\
+  eval_operand addr s = SOME p /\ eval_operand sizeop s = SOME len /\
+  step_inst fuel C inst s = Halt sh ==>
+  ?th. step_inst fuel Ct inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)
 Proof
   strip_tac >> rename1 `eval_operand sizeop s = SOME size_word` >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `op_taint tn addr = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
   `op_taint tn sizeop = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
   `eval_operand sizeop t = SOME size_word` by
@@ -85,24 +103,6 @@ Proof
     ld_shared_agree_def] >>
   rpt strip_tac >> simp[ld_read_memory_element] >>
   fs[] >> metis_tac[])) >> simp[halt_state_def, set_returndata_def]
-QED
-*)
-Theorem ricf_execution_return_halt:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ricf_mapped_support a B E PG G sites /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sizeop] /\
-  eval_operand addr s = SOME p /\ eval_operand sizeop s = SOME len /\
-  step_inst fuel C inst s = Halt sh ==>
-  ?th. step_inst fuel Ct inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)
-Proof
-  cheat
 QED
 
 Theorem ricf_execution_return_result:
