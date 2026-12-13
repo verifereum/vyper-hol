@@ -393,7 +393,7 @@ Resume attribute_vv_sim_full[code_field]:
   impl_tac >-
     fs[contextTheory.vv_operand_def, contextTheory.mk_ptr_def,
        venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def,
-       venomStateTheory.update_var_def] >>
+       venomStateTheory.update_var_def, finite_mapTheory.FLOOKUP_UPDATE_SAME] >>
   strip_tac >>
   conj_tac >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
