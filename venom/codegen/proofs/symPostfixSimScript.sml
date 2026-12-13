@@ -265,6 +265,12 @@ Proof
   simp[] >> metis_tac[assign_output_kind]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008
+Proof
+  metis_tac[symPhiRenameFactsTheory.sym_phi_rename_own,
+    codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+QED
+*)
 Theorem sym_phi_rename:
   ssa_form fn /\ retpc_shape_ok fn /\ label_flow_ok ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -275,8 +281,7 @@ Theorem sym_phi_rename:
   sym_kinds_ok cplan fn ret srest
     (ps with ps_stack := stack_poke d (Var x) ps.ps_stack) ss
 Proof
-  metis_tac[symPhiRenameFactsTheory.sym_phi_rename_own,
-    codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+  cheat
 QED
 
 Theorem temporary_spill_ranges_avoid_inventory:

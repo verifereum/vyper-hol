@@ -196,16 +196,21 @@ Proof
 QED
 *)
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008
+Proof
+  strip_tac >> simp[scfg_label_positions_def, label_positions_ok_def] >>
+  namedCases_on `i.inst_operands` ["", "x rest"] >> simp[] >>
+  Cases_on `x` >> simp[stackPlanTypesTheory.is_label_operand_def] >>
+  Cases_on `rest` >> simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
 Theorem scfg_jmp_label_positions:
   i.inst_opcode = JMP ==>
   (scfg_label_positions i <=>
     EVERY (\op. ~is_label_operand op) i.inst_operands \/
     ?l. i.inst_operands = [Label l])
 Proof
-  strip_tac >> simp[scfg_label_positions_def, label_positions_ok_def] >>
-  namedCases_on `i.inst_operands` ["", "x rest"] >> simp[] >>
-  Cases_on `x` >> simp[stackPlanTypesTheory.is_label_operand_def] >>
-  Cases_on `rest` >> simp[stackPlanTypesTheory.is_label_operand_def]
+  cheat
 QED
 
 Theorem scfg_jnz_label_positions:

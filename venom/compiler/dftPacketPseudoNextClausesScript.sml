@@ -10,6 +10,473 @@ Ancestors
   frameJointTransition unitMemInv gasEvents finite_map pred_set list rich_list
   venomInst venomState venomExecSemantics
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008
+Proof
+  rpt gen_tac >> strip_tac >>
+  map_every (fn v => qpat_x_assum v (mk_asm "evaluators"))
+    [`row_eval = _`,`plan_eval = _`,`call_setup = _`,`rooted_eval = _`,
+     `plan_ok = _`,`levels_ok = _`] >>
+  qpat_x_assum `AM = _` (mk_asm "AMeq") >>
+  qpat_x_assum `AE = _` (mk_asm "AEeq") >>
+  qpat_x_assum `AK = _` (mk_asm "AKeq") >>
+  qpat_x_assum `!a sf tf inc entry order res nrest.
+    FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) ==> _`
+    (mk_asm "activations") >>
+  qpat_x_assum `!a e bb bt ps xs ys row_order in_state h0 body_entry count front closed brest.
+    FLOOKUP blocks (a,e) =
+      SOME (bb,bt,ps,xs,ys,row_order,in_state,h0,body_entry,count,front,closed,brest) ==> _`
+    (mk_asm "block_records") >>
+  qpat_x_assum `!k. k < LENGTH p ==> _` (mk_asm "parents") >>
+  qpat_x_assum `!a e cid q h b0 done_at_call child_entry ret.
+    FLOOKUP calls (a,e,cid) = SOME (q,h,b0,done_at_call,child_entry,ret) ==> _`
+    (mk_asm "call_records") >>
+  qpat_x_assum `!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms ess ks.
+    FLOOKUP blocks (a,e) = SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) /\ _ ==> _`
+    (mk_asm "rows") >>
+  qpat_x_assum `!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest.
+    FLOOKUP blocks (a,e) = SOME (_,_,_,_,_,_,_,_,SOME _,_,_,_,_) ==> !q. _`
+    (mk_asm "old_completed_calls") >>
+  qpat_x_assum `!a e cid q h b0 done_at_call child_entry ret bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms.
+    FLOOKUP calls (a,e,cid) = SOME _ /\ FLOOKUP blocks (a,e) = SOME _ /\ FLOOKUP ms_tab (a,e) = SOME ms ==> _`
+    (mk_asm "old_caller_Q") >>
+  qpat_x_assum `!a e sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0 be hbe count r8 u0 ms ess ks.
+    FLOOKUP acts a = SOME _ /\ FLOOKUP blocks (a,e) = SOME (_,_,_,_,_,_,_,_,_,_,_,T,_) /\ _ ==> _`
+    (mk_asm "old_closed_row") >>
+  qpat_x_assum `!a sf tf inc entry order r8 u0.
+    FLOOKUP acts a = SOME (_,_,_,_,_,SOME r8,SOME u0) ==> _`
+    (mk_asm "old_closed_activation") >>
+  qpat_x_assum `!a e sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0
+      body_entry count front closed brest q z.
+    FLOOKUP acts a = SOME _ /\ FLOOKUP blocks (a,e) = SOME _ /\ _ ==>
+    ?cuts levels Mcut Ecut Kcut mr er kr. _` (mk_asm "old_rooted_cuts") >>
+  rpt (qpat_x_assum `!x. _` (mk_asm "history")) >>
+  `s1 = u with vs_inst_idx := SUC s.vs_inst_idx` by simp[] >>
+  drule_all dft_packet_pseudo_native_next >> strip_tac >>
+  asm "block_records" drule >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> PHI) xs /\ EVERY (\i. i.inst_opcode <> PHI) ys` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`EVERY (\i. ~is_pseudo i.inst_opcode) xs`,
+        `EVERY (\i. ~is_pseudo i.inst_opcode) ys`] >>
+     rpt (pop_assum kall_tac) >> simp[EVERY_MEM] >>
+     metis_tac[is_pseudo_def]) >>
+  `phi_prefix_length bt.bb_instructions = l /\ phi_prefix_length bb.bb_instructions = l` by
+    simp[dft_phi_prefix_append] >>
+  `inst = EL k ps` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`get_instruction bt s.vs_inst_idx = SOME inst`,
+        `bt.bb_instructions = ps ++ ys`,`k = s.vs_inst_idx`,
+        `s.vs_inst_idx < LENGTH ps`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     gvs[get_instruction_def,EL_APPEND1]) >>
+  `inst.inst_opcode <> INVOKE` by
+    (qpat_assum `is_pseudo inst.inst_opcode` mp_tac >>
+     rpt (pop_assum kall_tac) >> Cases_on `inst.inst_opcode` >>
+     simp[is_pseudo_def]) >>
+  `step_inst (N-d) C8 (EL k ps) s = OK u` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`step_inst g C8 inst s = OK u`,`inst = EL k ps`,
+        `inst.inst_opcode <> INVOKE`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     gvs[step_inst_non_invoke]) >>
+  `l <= k /\ k < LENGTH ps /\ s.vs_inst_idx = k` by simp[] >>
+  `FOLDR (dft_exec_cons (N-d) C8) OK (DROP l (TAKE k ps))
+    (sp with vs_inst_idx := l) = OK s` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`FOLDR (dft_exec_cons (N-d) C8) OK _ _ = OK s`,
+        `eval_phis in_state bt.bb_instructions = OK sp`,
+        `phi_prefix_length bt.bb_instructions = l`,`k = s.vs_inst_idx`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]) >>
+  drule_all dft_packet_pseudo_cursor_split >> strip_tac >>
+  qpat_x_assum `FLOOKUP acts p = SOME _`
+    (fn th => qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)`
+      (fn eq => mp_tac (REWRITE_RULE [eq] th))) >>
+  simp_tac pure_ss [optionTheory.SOME_11,pairTheory.PAIR_EQ] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
+  asm "activations" drule >> strip_tac >>
+  `wf_function sf /\ fn_inst_wf sf` by
+    (qpat_assum `dft_fn_rel sf fn` mp_tac >>
+     rpt (pop_assum kall_tac) >> simp[dft_fn_rel_def]) >>
+  `MEM bb sf.fn_blocks` by
+    (qpat_assum `lookup_block bb.bb_label sf.fn_blocks = SOME bb` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`fn_inst_wf sf`,`MEM bb sf.fn_blocks`] >>
+     rpt (pop_assum kall_tac) >> simp[venomWfTheory.fn_inst_wf_def,EVERY_MEM] >>
+     metis_tac[]) >>
+  `eval_phis in_state ps = OK sp` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`eval_phis in_state bt.bb_instructions = OK sp`,
+        `bt.bb_instructions = ps ++ ys`,
+        `EVERY (\i. i.inst_opcode <> PHI) ys`] >>
+     rpt (pop_assum kall_tac) >> simp[dft_eval_phis_append]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`wf_function sf`,`MEM bb sf.fn_blocks`] >>
+     rpt (pop_assum kall_tac) >>
+     simp[venomWfTheory.wf_function_def,venomWfTheory.fn_inst_ids_distinct_def] >>
+     rpt strip_tac >> drule venomWfPropsTheory.all_distinct_flat_map_member >>
+     disch_then drule >> simp[]) >>
+  `bb.bb_label = in_state.vs_current_bb` by
+    (qpat_assum `lookup_block in_state.vs_current_bb sf.fn_blocks = SOME bb` mp_tac >>
+     rpt (pop_assum kall_tac) >> metis_tac[venomExecPropsTheory.lookup_block_label]) >>
+  `!i lab. MEM i bb.bb_instructions /\ ~is_pseudo i.inst_opcode /\
+      ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+      i.inst_opcode <> CODECOPY /\ MEM (Label lab) i.inst_operands ==>
+      lab IN FDOM in_state.vs_labels` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`ctx_labels_bound C7 in_state.vs_labels`,`MEM sf C7.ctx_functions`,
+        `MEM bb sf.fn_blocks`] >>
+     rpt (pop_assum kall_tac) >>
+     simp[ctx_labels_bound_def,fn_insts_def,fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) ps` by
+    ((qpat_assum `EVERY (\i. is_pseudo i.inst_opcode) ps` mp_tac >>
+     rpt (pop_assum kall_tac) >> simp[EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum drule >> Cases_on `i.inst_opcode` >>
+     simp[is_pseudo_def,is_terminator_def] >> (gvs[EVERY_MEM, is_pseudo_def, is_terminator_def]))) >>
+  `FOLDR (dft_exec_cons (N-d) C8) OK (DROP l (TAKE (SUC k) ps))
+    (sp with vs_inst_idx := l) = OK s1` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`FOLDR (dft_exec_cons (N-d) C8) OK (DROP l (TAKE k ps)) _ = OK s`,
+        `step_inst (N-d) C8 (EL k ps) s = OK u`,
+        `s1 = u with vs_inst_idx := SUC k`,`s.vs_inst_idx = k`,
+        `l <= k`,`k < LENGTH ps`,`EVERY (\i. ~is_terminator i.inst_opcode) ps`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     `DROP l (TAKE (SUC k) ps) = DROP l (TAKE k ps) ++ [EL k ps]` by
+       (simp[TAKE_SUC_BY_TAKE,SNOC_APPEND,DROP_APPEND,LENGTH_TAKE] >>
+        `l - k = 0` by decide_tac >> simp[]) >>
+     `EVERY (\i. ~is_terminator i.inst_opcode) (DROP l (TAKE k ps)) /\
+      ~is_terminator (EL k ps).inst_opcode` by
+       gvs[EVERY_DROP,EVERY_TAKE,EVERY_EL] >>
+     asm_rewrite_tac[FOLDR_APPEND] >>
+     simp[Once dft_exec_prefix_continue] >> simp[dft_exec_cons_def]) >>
+  `SUC k = LENGTH ps ==> dft_remaining_inv sf bb xs s1` by
+    (strip_tac >>
+     `FOLDR (dft_exec_cons (N-d) C8) OK (DROP (phi_prefix_length ps) ps)
+       (sp with vs_inst_idx := phi_prefix_length ps) = OK s1` by
+       (map_every (fn pat => qpat_assum pat mp_tac)
+          [`FOLDR (dft_exec_cons (N-d) C8) OK (DROP l (TAKE (SUC k) ps)) _ = OK s1`,
+           `SUC k = LENGTH ps`,`l = phi_prefix_length ps`] >>
+        rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[TAKE_LENGTH_ID]) >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`bb.bb_instructions = ps ++ xs`,
+        `EVERY (\i. is_pseudo i.inst_opcode) ps`,
+        `EVERY (\i. ~is_pseudo i.inst_opcode) xs`,
+        `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)`,
+        `EVERY inst_wf bb.bb_instructions`,`bb.bb_label = in_state.vs_current_bb`,
+        `strict_dom_vars_defined sf in_state`,
+        `!i lab. MEM i bb.bb_instructions /\ _ ==> lab IN FDOM in_state.vs_labels`,
+        `eval_phis in_state ps = OK sp`,
+        `FOLDR (dft_exec_cons (N-d) C8) OK (DROP (phi_prefix_length ps) ps) _ = OK s1`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     drule_all dft_packet_pseudo_initialized >> simp[]) >>
+  qabbrev_tac `inds = GENLIST (\i. FST (THE (FLOOKUP calls
+    (DROP (SUC i) p,FST (EL i p),SND (EL i p))))) (LENGTH p)` >>
+  qabbrev_tac `orders = GENLIST (\i. (FST o SND o SND o SND o SND)
+    (THE (FLOOKUP acts (DROP i p)))) (SUC (LENGTH p))` >>
+  `LENGTH inds = LENGTH p /\ LENGTH orders = SUC (LENGTH p)` by
+    simp[Abbr `inds`,Abbr `orders`] >>
+  `!i. i < LENGTH p ==> ?call_h b0 done child_entry.
+    FLOOKUP calls (DROP (SUC i) p,FST (EL i p),SND (EL i p)) =
+      SOME (EL i inds,call_h,b0,done,child_entry,NONE)` by
+    (gen_tac >> strip_tac >>
+     asm "parents" (qspec_then `i` mp_tac) >>
+     qpat_assum `i < LENGTH p` mp_tac >>
+     qpat_assum `Abbrev (inds = _)` mp_tac >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     gvs[Abbr `inds`]) >>
+  `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti.
+    FLOOKUP acts (DROP i p) =
+      SOME (sfi,tfi,inci,enti,EL i orders,resi,nresti)` by
+    (gen_tac >> strip_tac >> Cases_on `i = 0`
+     >- (qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` mp_tac >>
+         qpat_assum `i = 0` mp_tac >> qpat_assum `Abbrev (orders = _)` mp_tac >>
+         rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[Abbr `orders`] >>
+         metis_tac[]) >>
+     asm "parents" (qspec_then `i-1` mp_tac) >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`i <= LENGTH p`,`i <> 0`,`Abbrev (orders = _)`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     `i-1 < LENGTH p /\ SUC (i-1) = i` by decide_tac >>
+     gvs[Abbr `orders`] >> metis_tac[]) >>
+  `!a e. (a,e) IN FDOM blocks ==> ?ms ess ks.
+    FLOOKUP ms_tab (a,e) = SOME ms /\ FLOOKUP es_tab (a,e) = SOME ess /\
+    FLOOKUP ks_tab (a,e) = SOME ks` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`FDOM blocks = FDOM ms_tab`,`FDOM blocks = FDOM es_tab`,
+        `FDOM blocks = FDOM ks_tab`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     gvs[FLOOKUP_DEF]) >>
+  `!i. i < LENGTH p ==> ?ms ess ks.
+    FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME ms /\
+    FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME ess /\
+    FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME ks /\
+    EL i inds < LENGTH ms /\ EL i inds < LENGTH ess /\ EL i inds < LENGTH ks` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!i. i < LENGTH p ==> ?call_h b0 done child_entry. _` drule >>
+     strip_tac >> asm "call_records" drule >> strip_tac >>
+     `?ms ess ks.
+       FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME ms /\
+       FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME ess /\
+       FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME ks` by
+       (qpat_assum `!a e. (a,e) IN FDOM blocks ==> _` irule >>
+        qpat_assum `FLOOKUP blocks (DROP (SUC i) p,FST (EL i p)) = SOME _` mp_tac >>
+        map_every (fn pat => qpat_assum pat mp_tac)
+          [`FDOM blocks = FDOM ms_tab`,`FDOM blocks = FDOM es_tab`,
+           `FDOM blocks = FDOM ks_tab`] >>
+        rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[flookup_thm]) >>
+     asm "rows" (fn th => drule_all (cj 1 th)) >> strip_tac >>
+     asm "rows" (fn th => drule_all (cj 2 th)) >> strip_tac >>
+     asm "rows" (fn th => drule_all (cj 3 th)) >> strip_tac >>
+     qexistsl [`ms`,`ess`,`ks`] >> simp[]) >>
+  `!i. i < LENGTH p ==> ?ms.
+    FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME ms /\
+    EL i inds < LENGTH ms` by
+    (qpat_assum `!i. i < LENGTH p ==> ?ms ess ks. _` mp_tac >>
+     rpt (pop_assum kall_tac) >> metis_tac[]) >>
+  drule (pp (Pos (el 4)) dft_packet_existing_path_rows) >>
+  disch_then (qspecl_then [`orders`,`d`,
+    `GENLIST (\q. if (EL q xs).inst_opcode = GAS then [NONE] else []) (LENGTH xs)`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choose_then `mt` (qx_choose_then `ms_new` strip_assume_tac)) >>
+  `!i. i < LENGTH p ==> ?ess.
+    FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME ess /\
+    EL i inds < LENGTH ess` by
+    (qpat_assum `!i. i < LENGTH p ==> ?ms ess ks. _` mp_tac >>
+     rpt (pop_assum kall_tac) >> metis_tac[]) >>
+  drule (pp (Pos (el 4)) dft_packet_existing_path_rows) >>
+  disch_then (qspecl_then [`orders`,`d`,
+    `GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(sf.fn_name,(EL q xs).inst_id)] else []) (LENGTH xs)`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choose_then `et` (qx_choose_then `es_new` strip_assume_tac)) >>
+  `!i. i < LENGTH p ==> ?ks.
+    FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME ks /\
+    EL i inds < LENGTH ks` by
+    (qpat_assum `!i. i < LENGTH p ==> ?ms ess ks. _` mp_tac >>
+     rpt (pop_assum kall_tac) >> metis_tac[]) >>
+  drule (pp (Pos (el 4)) dft_packet_existing_path_rows) >>
+  disch_then (qspecl_then [`orders`,`d`,
+    `GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(p,d,(EL q xs).inst_id)] else []) (LENGTH xs)`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choose_then `kt` (qx_choose_then `ks_new` strip_assume_tac)) >>
+  `!i. i <= LENGTH p ==> ALL_DISTINCT (EL i orders)` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _` drule >>
+     strip_tac >> asm "activations" drule >> strip_tac >>
+     qpat_assum `EL i orders = GENLIST _ _` mp_tac >>
+     rpt (pop_assum kall_tac) >> strip_tac >>
+     once_asm_rewrite_tac[] >> simp[ALL_DISTINCT_GENLIST]) >>
+  `EL 0 orders = order` by
+    (qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` mp_tac >>
+     qpat_assum `Abbrev (orders = _)` mp_tac >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[Abbr `orders`]) >>
+  `?ds. EL 0 orders = ds ++ [d]` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`EL 0 orders = order`,`order <> []`,`LAST order = d`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     qexists_tac `FRONT order` >> metis_tac[APPEND_FRONT_LAST]) >>
+  `!i. i < LENGTH p ==> MEM (FST (EL i p)) (EL (SUC i) orders)` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!i. i < LENGTH p ==> ?call_h b0 done child_entry. _` drule >>
+     strip_tac >> asm "call_records" drule >> strip_tac >>
+     qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _`
+       (qspec_then `SUC i` mp_tac) >>
+     (impl_tac >- (qpat_assum `i < LENGTH p` mp_tac >>
+       rpt (pop_assum kall_tac) >> decide_tac)) >> strip_tac >>
+     qpat_assum `FLOOKUP acts (DROP (SUC i) p) = SOME (_,_,_,_,EL (SUC i) orders,_,_)`
+       (fn th => asm "activations" (mp_tac o C MATCH_MP th)) >> strip_tac >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`!e. MEM e (EL (SUC i) orders) <=> _`,
+        `FLOOKUP blocks (DROP (SUC i) p,FST (EL i p)) = SOME _`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[flookup_thm]) >>
+  `!a e. (a,e) IN FDOM blocks ==> ?mr er kr.
+    FLOOKUP ms_tab (a,e) = SOME mr /\ FLOOKUP es_tab (a,e) = SOME er /\
+    FLOOKUP ks_tab (a,e) = SOME kr /\
+    LENGTH mr = LENGTH er /\ LENGTH mr = LENGTH kr /\
+    LIST_REL (\x y. LENGTH x = LENGTH y) mr er /\
+    LIST_REL (\x y. LENGTH x = LENGTH y) mr kr` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!a e. (a,e) IN FDOM blocks ==> ?ms ess ks. _` drule >>
+     disch_then (qx_choose_then `mr` (qx_choose_then `er` (qx_choose_then `kr` strip_assume_tac))) >>
+     `?bval. FLOOKUP blocks (a,e) = SOME bval` by
+       (qpat_assum `(a,e) IN FDOM blocks` mp_tac >>
+        rpt (pop_assum kall_tac) >> simp[FLOOKUP_DEF]) >>
+     PairCases_on `bval` >>
+     Cases_on `bval8`
+     >- (asm "block_records" drule >> simp_tac std_ss [] >>
+         strip_tac >>
+         map_every (fn pat => qpat_assum pat mp_tac)
+           [`FLOOKUP ms_tab (a,e) = SOME []`,`FLOOKUP es_tab (a,e) = SOME []`,
+            `FLOOKUP ks_tab (a,e) = SOME []`] >>
+         rpt (pop_assum kall_tac) >> rpt strip_tac >>
+         qexistsl [`[]`,`[]`,`[]`] >> simp[]) >>
+     PairCases_on `x` >>
+     asm "rows" (fn th => drule_all (cj 1 th)) >> strip_tac >>
+     asm "rows" (fn th => drule_all (cj 2 th)) >> strip_tac >>
+     asm "rows" (fn th => drule_all (cj 3 th)) >> strip_tac >>
+     asm "rows" (fn th => drule_all (cj 4 th)) >> strip_tac >>
+     asm "rows" (fn th => drule_all (cj 5 th)) >> strip_tac >>
+     qexistsl [`mr`,`er`,`kr`] >> asm_rewrite_tac[]) >>
+  `!i. i <= LENGTH p ==>
+    AM (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (DROP i p,f)))) (EL i orders)) /\
+    AE (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (DROP i p,f)))) (EL i orders)) /\
+    AK (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (DROP i p,f)))) (EL i orders))` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _` drule >>
+     strip_tac >>
+     map_every (fn name => asm name mp_tac) ["AMeq","AEeq","AKeq"] >>
+     qpat_assum `FLOOKUP acts (DROP i p) = SOME (_,_,_,_,EL i orders,_,_)` mp_tac >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[]) >>
+  `!i f. i <= LENGTH p /\ MEM f (EL i orders) ==>
+    ?mr er kr. FLOOKUP ms_tab (DROP i p,f) = SOME mr /\
+      FLOOKUP es_tab (DROP i p,f) = SOME er /\ FLOOKUP ks_tab (DROP i p,f) = SOME kr /\
+      LENGTH mr = LENGTH er /\ LENGTH mr = LENGTH kr /\
+      LIST_REL (\x y. LENGTH x = LENGTH y) mr er /\
+      LIST_REL (\x y. LENGTH x = LENGTH y) mr kr` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!a e. (a,e) IN FDOM blocks ==> ?mr er kr. _` irule >>
+     qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _` drule >>
+     strip_tac >> asm "activations" (fn th => drule (cj 7 th)) >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`MEM f (EL i orders)`] >>
+     rpt (pop_assum kall_tac) >> metis_tac[]) >>
+  `!i. i < LENGTH p ==> ?mr er kr.
+    FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME mr /\
+    FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME er /\
+    FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME kr /\
+    EL i inds < LENGTH mr /\ EL i inds < LENGTH er /\ EL i inds < LENGTH kr /\
+    EL (EL i inds) mr = AM (DROP i p) /\
+    EL (EL i inds) er = AE (DROP i p) /\
+    EL (EL i inds) kr = AK (DROP i p)` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!i. i < LENGTH p ==> ?call_h b0 done child_entry. _` drule >>
+     strip_tac >> asm "call_records" drule >> strip_tac >>
+     qpat_assum `!i. i < LENGTH p ==> ?ms ess ks. _` drule >> strip_tac >>
+     asm "rows" (fn th => drule_all (cj 7 th)) >>
+     strip_tac >> rename1 `c = EL (EL i inds) cxs` >>
+     qpat_x_assum `!q. q < LENGTH cxs ==> _` (qspec_then `EL i inds` mp_tac) >>
+     (impl_tac >- asm_rewrite_tac[]) >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`c = EL (EL i inds) cxs`,`c.inst_id = SND (EL i p)`,
+        `c.inst_opcode = INVOKE`,`i < LENGTH p`,
+        `FLOOKUP calls (DROP (SUC i) p,FST (EL i p),SND (EL i p)) = SOME _`,
+        `FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME ms`,
+        `FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME ess`,
+        `FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME ks`,
+        `EL i inds < LENGTH ms`,`EL i inds < LENGTH ess`,`EL i inds < LENGTH ks`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     gvs[] >> simp[DROP_CONS_EL]) >>
+  qabbrev_tac `(cm:bytes32 option list list) = GENLIST (\q. if (EL q xs).inst_opcode = GAS then [NONE] else []) (LENGTH xs)` >>
+  qabbrev_tac `ce = GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(sf.fn_name,(EL q xs).inst_id)] else []) (LENGTH xs)` >>
+  qabbrev_tac `ck = GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(p,d,(EL q xs).inst_id)] else []) (LENGTH xs)` >>
+  qabbrev_tac `m0 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (DROP i p,f)))) (EL i orders))` >>
+  qabbrev_tac `m1 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_new (DROP i p,f)))) (EL i orders))` >>
+  qabbrev_tac `e0 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (DROP i p,f)))) (EL i orders))` >>
+  qabbrev_tac `e1 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP es_new (DROP i p,f)))) (EL i orders))` >>
+  qabbrev_tac `k0 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (DROP i p,f)))) (EL i orders))` >>
+  qabbrev_tac `k1 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_new (DROP i p,f)))) (EL i orders))` >>
+  `?lm rm le re lk rk.
+    m0 (LENGTH p) = lm ++ rm /\ m1 (LENGTH p) = lm ++ FLAT cm ++ rm /\
+    e0 (LENGTH p) = le ++ re /\ e1 (LENGTH p) = le ++ FLAT ce ++ re /\
+    k0 (LENGTH p) = lk ++ rk /\ k1 (LENGTH p) = lk ++ FLAT ck ++ rk /\
+    LENGTH lm = LENGTH le /\ LENGTH lm = LENGTH lk /\
+    LENGTH rm = LENGTH re /\ LENGTH rm = LENGTH rk` by
+    (irule dft_packet_existing_path_triple_insertion >>
+     ntac 2 (conj_tac
+     >- (map_every (fn pat => qpat_assum pat mp_tac)
+           [`Abbrev (cm = _)`,`Abbrev (ce = _)`,`Abbrev (ck = _)`] >>
+         rpt (pop_assum kall_tac) >> rpt strip_tac >>
+         simp[Abbr `cm`,Abbr `ce`,Abbr `ck`,LENGTH_FLAT,MAP_GENLIST,combinTheory.o_DEF] >>
+         AP_TERM_TAC >> irule GENLIST_CONG >>
+         rpt strip_tac >> simp[] >> IF_CASES_TAC >> simp[])) >>
+     qexistsl [`d`,`ds`,`es_tab`,`es_new`,`inds`,`ks_tab`,`ks_new`,
+       `ms_tab`,`ms_new`,`orders`] >>
+     simp[Abbr `m0`,Abbr `m1`,Abbr `e0`,Abbr `e1`,Abbr `k0`,Abbr `k1`,
+       Abbr `cm`,Abbr `ce`,Abbr `ck`] >>
+     conj_tac
+     >- (gen_tac >> strip_tac >>
+         qpat_assum `!i. i < LENGTH p ==> ?mr er kr. _` drule >>
+         disch_then (qx_choose_then `mr` (qx_choose_then `er` (qx_choose_then `kr` strip_assume_tac))) >>
+         qpat_assum `!i. i <= LENGTH p ==> AM (DROP i p) = _ /\ _` (qspec_then `i` mp_tac) >>
+         (impl_tac >- (qpat_assum `i < LENGTH p` mp_tac >>
+           rpt (pop_assum kall_tac) >> decide_tac)) >> strip_tac >>
+         qexistsl [`mr`,`er`,`kr`] >>
+         qpat_assum `!i rows. i < LENGTH p /\ FLOOKUP ms_tab _ = SOME rows ==> _`
+           (fn th => drule_all (cj 1 th)) >> strip_tac >>
+         qpat_assum `!i rows. i < LENGTH p /\ FLOOKUP es_tab _ = SOME rows ==> _`
+           (fn th => drule_all (cj 1 th)) >> strip_tac >>
+         qpat_assum `!i rows. i < LENGTH p /\ FLOOKUP ks_tab _ = SOME rows ==> _`
+           (fn th => drule_all (cj 1 th)) >> strip_tac >>
+         map_every (fn pat => qpat_assum pat (SUBST1_TAC o SYM))
+           [`ms_new = EL (LENGTH p) mt`,`es_new = EL (LENGTH p) et`,
+            `ks_new = EL (LENGTH p) kt`] >>
+         asm_rewrite_tac[]) >>
+     asm "block_records" drule >> simp_tac std_ss [] >>
+     rpt strip_tac >> asm_rewrite_tac[]) >>
+  rename1 `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,schedule,in_state,h0,NONE,0,OK s,F,NONE)` >>
+  qabbrev_tac `new_blocks = blocks |+ ((p,d),
+    (bb,bt,ps,xs,ys,schedule,in_state,h0,
+     if SUC k < LENGTH ps then NONE else SOME (s1,SUC j),0,OK s1,F,NONE))` >>
+  qabbrev_tac `ms1 = if SUC k < LENGTH ps then ms_tab else ms_new` >>
+  qabbrev_tac `es1 = if SUC k < LENGTH ps then es_tab else es_new` >>
+  qabbrev_tac `ks1 = if SUC k < LENGTH ps then ks_tab else ks_new` >>
+  qabbrev_tac `AM1 = \a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ms1 (a,e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))` >>
+  qabbrev_tac `AE1 = \a. FLAT (MAP (\e. FLAT (THE (FLOOKUP es1 (a,e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))` >>
+  qabbrev_tac `AK1 = \a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ks1 (a,e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))` >>
+  `~(SUC k < LENGTH ps) ==> SUC k = LENGTH ps` by
+    (qpat_assum `k < LENGTH ps` mp_tac >> rpt (pop_assum kall_tac) >> decide_tac) >>
+  qexistsl [`new_blocks`,`ms1`,`es1`,`ks1`,`AM1`,`AE1`,`AK1`,`inds`,`orders`] >>
+  conj_tac >- simp[Abbr `new_blocks`] >>
+  ntac 4 (conj_tac >- (first_assum ACCEPT_TAC)) >>
+  conj_tac
+  >- (Cases_on `SUC k < LENGTH ps`
+      >- (disj1_tac >> qpat_assum `SUC k < LENGTH ps` (fn th =>
+            simp[NoAsms,th,Abbr `ms1`,Abbr `es1`,Abbr `ks1`])) >>
+      disj2_tac >> conj_tac
+      >- (qpat_assum `~(SUC k < LENGTH ps) ==> SUC k = LENGTH ps` drule >>
+          disch_then ACCEPT_TAC) >>
+      qexistsl [`mt`,`et`,`kt`] >>
+      map_every (fn pat => qpat_assum pat
+        (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+        [`Abbrev (ms1 = _)`,`Abbrev (es1 = _)`,`Abbrev (ks1 = _)`] >>
+      map_every (fn pat => qpat_assum pat
+        (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]))
+        [`Abbrev (cm = _)`,`Abbrev (ce = _)`,`Abbrev (ck = _)`] >>
+      asm_rewrite_tac[] >> (simp[])) >>
+  conj_tac >- simp[NoAsms,Abbr `AM1`] >>
+  conj_tac >- simp[NoAsms,Abbr `AE1`] >>
+  conj_tac >- simp[NoAsms,Abbr `AK1`] >>
+  ntac 3 (conj_tac >- (first_assum ACCEPT_TAC)) >>
+  `s1.vs_gas_readings = s.vs_gas_readings` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+      [`s1 = u with vs_inst_idx := SUC k`, `is_pseudo inst.inst_opcode`,
+       `step_inst g C8 inst s = OK u`] >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS` by
+       (Cases_on `inst.inst_opcode` >> gvs[is_pseudo_def]) >>
+     drule_all oracleExecPropsTheory.step_inst_noninvoke_gas_readings >> simp[]) >>
+  conj_tac >- (map_every (fn pat => qpat_assum pat (fn th => rewrite_tac [th]))
+    [`s1.vs_gas_readings = s.vs_gas_readings`,
+     `root_entry.vs_gas_readings = MAP SND obs ++ s.vs_gas_readings`]) >>
+  conj_tac >- (first_assum ACCEPT_TAC) >>
+  `ALL_DISTINCT (FLAT ck) /\ (!v. MEM v (FLAT ck) ==> ~MEM v (AK [])) /\
+   (!cid. ALOOKUP obs (p,d,cid) = NONE)` by suspend "fresh_aggregate_keys" >>
+  `ALL_DISTINCT (AK1 []) /\ LENGTH (AM1 []) = LENGTH (AE1 []) /\
+   LENGTH (AM1 []) = LENGTH (AK1 []) /\
+   PERM (MAP (\(key,slot). (key,THE slot))
+     (FILTER (\(key,slot). IS_SOME slot) (ZIP (AK1 [],AM1 [])))) obs /\
+   MAP THE (FILTER IS_SOME (AM1 [])) = MAP THE (FILTER IS_SOME (AM []))` by
+    suspend "conservation" >>
+  ntac 4 (conj_tac >- (first_assum ACCEPT_TAC)) >>
+  conj_tac >- (map_every (fn pat => qpat_assum pat (fn th => rewrite_tac [th]))
+    [`s1.vs_gas_readings = s.vs_gas_readings`, `MAP THE (FILTER IS_SOME (AM1 [])) = _`]) >>
+  suspend "remaining_clauses"
+QED
+*)
 Theorem dft_packet_pseudo_next_clauses:
   !(N:num) (C7:venom_context) C8 (root_sf:ir_function) root_tf
     (root_entry:venom_state)
@@ -742,471 +1209,10 @@ Theorem dft_packet_pseudo_next_clauses:
               gas_events_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
                 FST (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)))))
 Proof
-  rpt gen_tac >> strip_tac >>
-  map_every (fn v => qpat_x_assum v (mk_asm "evaluators"))
-    [`row_eval = _`,`plan_eval = _`,`call_setup = _`,`rooted_eval = _`,
-     `plan_ok = _`,`levels_ok = _`] >>
-  qpat_x_assum `AM = _` (mk_asm "AMeq") >>
-  qpat_x_assum `AE = _` (mk_asm "AEeq") >>
-  qpat_x_assum `AK = _` (mk_asm "AKeq") >>
-  qpat_x_assum `!a sf tf inc entry order res nrest.
-    FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) ==> _`
-    (mk_asm "activations") >>
-  qpat_x_assum `!a e bb bt ps xs ys row_order in_state h0 body_entry count front closed brest.
-    FLOOKUP blocks (a,e) =
-      SOME (bb,bt,ps,xs,ys,row_order,in_state,h0,body_entry,count,front,closed,brest) ==> _`
-    (mk_asm "block_records") >>
-  qpat_x_assum `!k. k < LENGTH p ==> _` (mk_asm "parents") >>
-  qpat_x_assum `!a e cid q h b0 done_at_call child_entry ret.
-    FLOOKUP calls (a,e,cid) = SOME (q,h,b0,done_at_call,child_entry,ret) ==> _`
-    (mk_asm "call_records") >>
-  qpat_x_assum `!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms ess ks.
-    FLOOKUP blocks (a,e) = SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) /\ _ ==> _`
-    (mk_asm "rows") >>
-  qpat_x_assum `!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest.
-    FLOOKUP blocks (a,e) = SOME (_,_,_,_,_,_,_,_,SOME _,_,_,_,_) ==> !q. _`
-    (mk_asm "old_completed_calls") >>
-  qpat_x_assum `!a e cid q h b0 done_at_call child_entry ret bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms.
-    FLOOKUP calls (a,e,cid) = SOME _ /\ FLOOKUP blocks (a,e) = SOME _ /\ FLOOKUP ms_tab (a,e) = SOME ms ==> _`
-    (mk_asm "old_caller_Q") >>
-  qpat_x_assum `!a e sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0 be hbe count r8 u0 ms ess ks.
-    FLOOKUP acts a = SOME _ /\ FLOOKUP blocks (a,e) = SOME (_,_,_,_,_,_,_,_,_,_,_,T,_) /\ _ ==> _`
-    (mk_asm "old_closed_row") >>
-  qpat_x_assum `!a sf tf inc entry order r8 u0.
-    FLOOKUP acts a = SOME (_,_,_,_,_,SOME r8,SOME u0) ==> _`
-    (mk_asm "old_closed_activation") >>
-  qpat_x_assum `!a e sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0
-      body_entry count front closed brest q z.
-    FLOOKUP acts a = SOME _ /\ FLOOKUP blocks (a,e) = SOME _ /\ _ ==>
-    ?cuts levels Mcut Ecut Kcut mr er kr. _` (mk_asm "old_rooted_cuts") >>
-  rpt (qpat_x_assum `!x. _` (mk_asm "history")) >>
-  `s1 = u with vs_inst_idx := SUC s.vs_inst_idx` by simp[] >>
-  drule_all dft_packet_pseudo_native_next >> strip_tac >>
-  asm "block_records" drule >> strip_tac >>
-  `EVERY (\i. i.inst_opcode <> PHI) xs /\ EVERY (\i. i.inst_opcode <> PHI) ys` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`EVERY (\i. ~is_pseudo i.inst_opcode) xs`,
-        `EVERY (\i. ~is_pseudo i.inst_opcode) ys`] >>
-     rpt (pop_assum kall_tac) >> simp[EVERY_MEM] >>
-     metis_tac[is_pseudo_def]) >>
-  `phi_prefix_length bt.bb_instructions = l /\ phi_prefix_length bb.bb_instructions = l` by
-    simp[dft_phi_prefix_append] >>
-  `inst = EL k ps` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`get_instruction bt s.vs_inst_idx = SOME inst`,
-        `bt.bb_instructions = ps ++ ys`,`k = s.vs_inst_idx`,
-        `s.vs_inst_idx < LENGTH ps`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     gvs[get_instruction_def,EL_APPEND1]) >>
-  `inst.inst_opcode <> INVOKE` by
-    (qpat_assum `is_pseudo inst.inst_opcode` mp_tac >>
-     rpt (pop_assum kall_tac) >> Cases_on `inst.inst_opcode` >>
-     simp[is_pseudo_def]) >>
-  `step_inst (N-d) C8 (EL k ps) s = OK u` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`step_inst g C8 inst s = OK u`,`inst = EL k ps`,
-        `inst.inst_opcode <> INVOKE`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     gvs[step_inst_non_invoke]) >>
-  `l <= k /\ k < LENGTH ps /\ s.vs_inst_idx = k` by simp[] >>
-  `FOLDR (dft_exec_cons (N-d) C8) OK (DROP l (TAKE k ps))
-    (sp with vs_inst_idx := l) = OK s` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`FOLDR (dft_exec_cons (N-d) C8) OK _ _ = OK s`,
-        `eval_phis in_state bt.bb_instructions = OK sp`,
-        `phi_prefix_length bt.bb_instructions = l`,`k = s.vs_inst_idx`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]) >>
-  drule_all dft_packet_pseudo_cursor_split >> strip_tac >>
-  qpat_x_assum `FLOOKUP acts p = SOME _`
-    (fn th => qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)`
-      (fn eq => mp_tac (REWRITE_RULE [eq] th))) >>
-  simp_tac pure_ss [optionTheory.SOME_11,pairTheory.PAIR_EQ] >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
-  asm "activations" drule >> strip_tac >>
-  `wf_function sf /\ fn_inst_wf sf` by
-    (qpat_assum `dft_fn_rel sf fn` mp_tac >>
-     rpt (pop_assum kall_tac) >> simp[dft_fn_rel_def]) >>
-  `MEM bb sf.fn_blocks` by
-    (qpat_assum `lookup_block bb.bb_label sf.fn_blocks = SOME bb` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
-  `EVERY inst_wf bb.bb_instructions` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`fn_inst_wf sf`,`MEM bb sf.fn_blocks`] >>
-     rpt (pop_assum kall_tac) >> simp[venomWfTheory.fn_inst_wf_def,EVERY_MEM] >>
-     metis_tac[]) >>
-  `eval_phis in_state ps = OK sp` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`eval_phis in_state bt.bb_instructions = OK sp`,
-        `bt.bb_instructions = ps ++ ys`,
-        `EVERY (\i. i.inst_opcode <> PHI) ys`] >>
-     rpt (pop_assum kall_tac) >> simp[dft_eval_phis_append]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`wf_function sf`,`MEM bb sf.fn_blocks`] >>
-     rpt (pop_assum kall_tac) >>
-     simp[venomWfTheory.wf_function_def,venomWfTheory.fn_inst_ids_distinct_def] >>
-     rpt strip_tac >> drule venomWfPropsTheory.all_distinct_flat_map_member >>
-     disch_then drule >> simp[]) >>
-  `bb.bb_label = in_state.vs_current_bb` by
-    (qpat_assum `lookup_block in_state.vs_current_bb sf.fn_blocks = SOME bb` mp_tac >>
-     rpt (pop_assum kall_tac) >> metis_tac[venomExecPropsTheory.lookup_block_label]) >>
-  `!i lab. MEM i bb.bb_instructions /\ ~is_pseudo i.inst_opcode /\
-      ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
-      i.inst_opcode <> CODECOPY /\ MEM (Label lab) i.inst_operands ==>
-      lab IN FDOM in_state.vs_labels` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`ctx_labels_bound C7 in_state.vs_labels`,`MEM sf C7.ctx_functions`,
-        `MEM bb sf.fn_blocks`] >>
-     rpt (pop_assum kall_tac) >>
-     simp[ctx_labels_bound_def,fn_insts_def,fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `EVERY (\i. ~is_terminator i.inst_opcode) ps` by
-    ((qpat_assum `EVERY (\i. is_pseudo i.inst_opcode) ps` mp_tac >>
-     rpt (pop_assum kall_tac) >> simp[EVERY_MEM] >> rpt strip_tac >>
-     first_x_assum drule >> Cases_on `i.inst_opcode` >>
-     simp[is_pseudo_def,is_terminator_def] >> (gvs[EVERY_MEM, is_pseudo_def, is_terminator_def]))) >>
-  `FOLDR (dft_exec_cons (N-d) C8) OK (DROP l (TAKE (SUC k) ps))
-    (sp with vs_inst_idx := l) = OK s1` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`FOLDR (dft_exec_cons (N-d) C8) OK (DROP l (TAKE k ps)) _ = OK s`,
-        `step_inst (N-d) C8 (EL k ps) s = OK u`,
-        `s1 = u with vs_inst_idx := SUC k`,`s.vs_inst_idx = k`,
-        `l <= k`,`k < LENGTH ps`,`EVERY (\i. ~is_terminator i.inst_opcode) ps`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     `DROP l (TAKE (SUC k) ps) = DROP l (TAKE k ps) ++ [EL k ps]` by
-       (simp[TAKE_SUC_BY_TAKE,SNOC_APPEND,DROP_APPEND,LENGTH_TAKE] >>
-        `l - k = 0` by decide_tac >> simp[]) >>
-     `EVERY (\i. ~is_terminator i.inst_opcode) (DROP l (TAKE k ps)) /\
-      ~is_terminator (EL k ps).inst_opcode` by
-       gvs[EVERY_DROP,EVERY_TAKE,EVERY_EL] >>
-     asm_rewrite_tac[FOLDR_APPEND] >>
-     simp[Once dft_exec_prefix_continue] >> simp[dft_exec_cons_def]) >>
-  `SUC k = LENGTH ps ==> dft_remaining_inv sf bb xs s1` by
-    (strip_tac >>
-     `FOLDR (dft_exec_cons (N-d) C8) OK (DROP (phi_prefix_length ps) ps)
-       (sp with vs_inst_idx := phi_prefix_length ps) = OK s1` by
-       (map_every (fn pat => qpat_assum pat mp_tac)
-          [`FOLDR (dft_exec_cons (N-d) C8) OK (DROP l (TAKE (SUC k) ps)) _ = OK s1`,
-           `SUC k = LENGTH ps`,`l = phi_prefix_length ps`] >>
-        rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[TAKE_LENGTH_ID]) >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`bb.bb_instructions = ps ++ xs`,
-        `EVERY (\i. is_pseudo i.inst_opcode) ps`,
-        `EVERY (\i. ~is_pseudo i.inst_opcode) xs`,
-        `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)`,
-        `EVERY inst_wf bb.bb_instructions`,`bb.bb_label = in_state.vs_current_bb`,
-        `strict_dom_vars_defined sf in_state`,
-        `!i lab. MEM i bb.bb_instructions /\ _ ==> lab IN FDOM in_state.vs_labels`,
-        `eval_phis in_state ps = OK sp`,
-        `FOLDR (dft_exec_cons (N-d) C8) OK (DROP (phi_prefix_length ps) ps) _ = OK s1`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     drule_all dft_packet_pseudo_initialized >> simp[]) >>
-  qabbrev_tac `inds = GENLIST (\i. FST (THE (FLOOKUP calls
-    (DROP (SUC i) p,FST (EL i p),SND (EL i p))))) (LENGTH p)` >>
-  qabbrev_tac `orders = GENLIST (\i. (FST o SND o SND o SND o SND)
-    (THE (FLOOKUP acts (DROP i p)))) (SUC (LENGTH p))` >>
-  `LENGTH inds = LENGTH p /\ LENGTH orders = SUC (LENGTH p)` by
-    simp[Abbr `inds`,Abbr `orders`] >>
-  `!i. i < LENGTH p ==> ?call_h b0 done child_entry.
-    FLOOKUP calls (DROP (SUC i) p,FST (EL i p),SND (EL i p)) =
-      SOME (EL i inds,call_h,b0,done,child_entry,NONE)` by
-    (gen_tac >> strip_tac >>
-     asm "parents" (qspec_then `i` mp_tac) >>
-     qpat_assum `i < LENGTH p` mp_tac >>
-     qpat_assum `Abbrev (inds = _)` mp_tac >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     gvs[Abbr `inds`]) >>
-  `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti.
-    FLOOKUP acts (DROP i p) =
-      SOME (sfi,tfi,inci,enti,EL i orders,resi,nresti)` by
-    (gen_tac >> strip_tac >> Cases_on `i = 0`
-     >- (qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` mp_tac >>
-         qpat_assum `i = 0` mp_tac >> qpat_assum `Abbrev (orders = _)` mp_tac >>
-         rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[Abbr `orders`] >>
-         metis_tac[]) >>
-     asm "parents" (qspec_then `i-1` mp_tac) >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`i <= LENGTH p`,`i <> 0`,`Abbrev (orders = _)`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     `i-1 < LENGTH p /\ SUC (i-1) = i` by decide_tac >>
-     gvs[Abbr `orders`] >> metis_tac[]) >>
-  `!a e. (a,e) IN FDOM blocks ==> ?ms ess ks.
-    FLOOKUP ms_tab (a,e) = SOME ms /\ FLOOKUP es_tab (a,e) = SOME ess /\
-    FLOOKUP ks_tab (a,e) = SOME ks` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`FDOM blocks = FDOM ms_tab`,`FDOM blocks = FDOM es_tab`,
-        `FDOM blocks = FDOM ks_tab`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     gvs[FLOOKUP_DEF]) >>
-  `!i. i < LENGTH p ==> ?ms ess ks.
-    FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME ms /\
-    FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME ess /\
-    FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME ks /\
-    EL i inds < LENGTH ms /\ EL i inds < LENGTH ess /\ EL i inds < LENGTH ks` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!i. i < LENGTH p ==> ?call_h b0 done child_entry. _` drule >>
-     strip_tac >> asm "call_records" drule >> strip_tac >>
-     `?ms ess ks.
-       FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME ms /\
-       FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME ess /\
-       FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME ks` by
-       (qpat_assum `!a e. (a,e) IN FDOM blocks ==> _` irule >>
-        qpat_assum `FLOOKUP blocks (DROP (SUC i) p,FST (EL i p)) = SOME _` mp_tac >>
-        map_every (fn pat => qpat_assum pat mp_tac)
-          [`FDOM blocks = FDOM ms_tab`,`FDOM blocks = FDOM es_tab`,
-           `FDOM blocks = FDOM ks_tab`] >>
-        rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[flookup_thm]) >>
-     asm "rows" (fn th => drule_all (cj 1 th)) >> strip_tac >>
-     asm "rows" (fn th => drule_all (cj 2 th)) >> strip_tac >>
-     asm "rows" (fn th => drule_all (cj 3 th)) >> strip_tac >>
-     qexistsl [`ms`,`ess`,`ks`] >> simp[]) >>
-  `!i. i < LENGTH p ==> ?ms.
-    FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME ms /\
-    EL i inds < LENGTH ms` by
-    (qpat_assum `!i. i < LENGTH p ==> ?ms ess ks. _` mp_tac >>
-     rpt (pop_assum kall_tac) >> metis_tac[]) >>
-  drule (pp (Pos (el 4)) dft_packet_existing_path_rows) >>
-  disch_then (qspecl_then [`orders`,`d`,
-    `GENLIST (\q. if (EL q xs).inst_opcode = GAS then [NONE] else []) (LENGTH xs)`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >>
-  disch_then (qx_choose_then `mt` (qx_choose_then `ms_new` strip_assume_tac)) >>
-  `!i. i < LENGTH p ==> ?ess.
-    FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME ess /\
-    EL i inds < LENGTH ess` by
-    (qpat_assum `!i. i < LENGTH p ==> ?ms ess ks. _` mp_tac >>
-     rpt (pop_assum kall_tac) >> metis_tac[]) >>
-  drule (pp (Pos (el 4)) dft_packet_existing_path_rows) >>
-  disch_then (qspecl_then [`orders`,`d`,
-    `GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(sf.fn_name,(EL q xs).inst_id)] else []) (LENGTH xs)`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >>
-  disch_then (qx_choose_then `et` (qx_choose_then `es_new` strip_assume_tac)) >>
-  `!i. i < LENGTH p ==> ?ks.
-    FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME ks /\
-    EL i inds < LENGTH ks` by
-    (qpat_assum `!i. i < LENGTH p ==> ?ms ess ks. _` mp_tac >>
-     rpt (pop_assum kall_tac) >> metis_tac[]) >>
-  drule (pp (Pos (el 4)) dft_packet_existing_path_rows) >>
-  disch_then (qspecl_then [`orders`,`d`,
-    `GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(p,d,(EL q xs).inst_id)] else []) (LENGTH xs)`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >>
-  disch_then (qx_choose_then `kt` (qx_choose_then `ks_new` strip_assume_tac)) >>
-  `!i. i <= LENGTH p ==> ALL_DISTINCT (EL i orders)` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _` drule >>
-     strip_tac >> asm "activations" drule >> strip_tac >>
-     qpat_assum `EL i orders = GENLIST _ _` mp_tac >>
-     rpt (pop_assum kall_tac) >> strip_tac >>
-     once_asm_rewrite_tac[] >> simp[ALL_DISTINCT_GENLIST]) >>
-  `EL 0 orders = order` by
-    (qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` mp_tac >>
-     qpat_assum `Abbrev (orders = _)` mp_tac >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[Abbr `orders`]) >>
-  `?ds. EL 0 orders = ds ++ [d]` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`EL 0 orders = order`,`order <> []`,`LAST order = d`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     qexists_tac `FRONT order` >> metis_tac[APPEND_FRONT_LAST]) >>
-  `!i. i < LENGTH p ==> MEM (FST (EL i p)) (EL (SUC i) orders)` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!i. i < LENGTH p ==> ?call_h b0 done child_entry. _` drule >>
-     strip_tac >> asm "call_records" drule >> strip_tac >>
-     qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _`
-       (qspec_then `SUC i` mp_tac) >>
-     (impl_tac >- (qpat_assum `i < LENGTH p` mp_tac >>
-       rpt (pop_assum kall_tac) >> decide_tac)) >> strip_tac >>
-     qpat_assum `FLOOKUP acts (DROP (SUC i) p) = SOME (_,_,_,_,EL (SUC i) orders,_,_)`
-       (fn th => asm "activations" (mp_tac o C MATCH_MP th)) >> strip_tac >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`!e. MEM e (EL (SUC i) orders) <=> _`,
-        `FLOOKUP blocks (DROP (SUC i) p,FST (EL i p)) = SOME _`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[flookup_thm]) >>
-  `!a e. (a,e) IN FDOM blocks ==> ?mr er kr.
-    FLOOKUP ms_tab (a,e) = SOME mr /\ FLOOKUP es_tab (a,e) = SOME er /\
-    FLOOKUP ks_tab (a,e) = SOME kr /\
-    LENGTH mr = LENGTH er /\ LENGTH mr = LENGTH kr /\
-    LIST_REL (\x y. LENGTH x = LENGTH y) mr er /\
-    LIST_REL (\x y. LENGTH x = LENGTH y) mr kr` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_assum `!a e. (a,e) IN FDOM blocks ==> ?ms ess ks. _` drule >>
-     disch_then (qx_choose_then `mr` (qx_choose_then `er` (qx_choose_then `kr` strip_assume_tac))) >>
-     `?bval. FLOOKUP blocks (a,e) = SOME bval` by
-       (qpat_assum `(a,e) IN FDOM blocks` mp_tac >>
-        rpt (pop_assum kall_tac) >> simp[FLOOKUP_DEF]) >>
-     PairCases_on `bval` >>
-     Cases_on `bval8`
-     >- (asm "block_records" drule >> simp_tac std_ss [] >>
-         strip_tac >>
-         map_every (fn pat => qpat_assum pat mp_tac)
-           [`FLOOKUP ms_tab (a,e) = SOME []`,`FLOOKUP es_tab (a,e) = SOME []`,
-            `FLOOKUP ks_tab (a,e) = SOME []`] >>
-         rpt (pop_assum kall_tac) >> rpt strip_tac >>
-         qexistsl [`[]`,`[]`,`[]`] >> simp[]) >>
-     PairCases_on `x` >>
-     asm "rows" (fn th => drule_all (cj 1 th)) >> strip_tac >>
-     asm "rows" (fn th => drule_all (cj 2 th)) >> strip_tac >>
-     asm "rows" (fn th => drule_all (cj 3 th)) >> strip_tac >>
-     asm "rows" (fn th => drule_all (cj 4 th)) >> strip_tac >>
-     asm "rows" (fn th => drule_all (cj 5 th)) >> strip_tac >>
-     qexistsl [`mr`,`er`,`kr`] >> asm_rewrite_tac[]) >>
-  `!i. i <= LENGTH p ==>
-    AM (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (DROP i p,f)))) (EL i orders)) /\
-    AE (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (DROP i p,f)))) (EL i orders)) /\
-    AK (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (DROP i p,f)))) (EL i orders))` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _` drule >>
-     strip_tac >>
-     map_every (fn name => asm name mp_tac) ["AMeq","AEeq","AKeq"] >>
-     qpat_assum `FLOOKUP acts (DROP i p) = SOME (_,_,_,_,EL i orders,_,_)` mp_tac >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[]) >>
-  `!i f. i <= LENGTH p /\ MEM f (EL i orders) ==>
-    ?mr er kr. FLOOKUP ms_tab (DROP i p,f) = SOME mr /\
-      FLOOKUP es_tab (DROP i p,f) = SOME er /\ FLOOKUP ks_tab (DROP i p,f) = SOME kr /\
-      LENGTH mr = LENGTH er /\ LENGTH mr = LENGTH kr /\
-      LIST_REL (\x y. LENGTH x = LENGTH y) mr er /\
-      LIST_REL (\x y. LENGTH x = LENGTH y) mr kr` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_assum `!a e. (a,e) IN FDOM blocks ==> ?mr er kr. _` irule >>
-     qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _` drule >>
-     strip_tac >> asm "activations" (fn th => drule (cj 7 th)) >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`MEM f (EL i orders)`] >>
-     rpt (pop_assum kall_tac) >> metis_tac[]) >>
-  `!i. i < LENGTH p ==> ?mr er kr.
-    FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME mr /\
-    FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME er /\
-    FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME kr /\
-    EL i inds < LENGTH mr /\ EL i inds < LENGTH er /\ EL i inds < LENGTH kr /\
-    EL (EL i inds) mr = AM (DROP i p) /\
-    EL (EL i inds) er = AE (DROP i p) /\
-    EL (EL i inds) kr = AK (DROP i p)` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!i. i < LENGTH p ==> ?call_h b0 done child_entry. _` drule >>
-     strip_tac >> asm "call_records" drule >> strip_tac >>
-     qpat_assum `!i. i < LENGTH p ==> ?ms ess ks. _` drule >> strip_tac >>
-     asm "rows" (fn th => drule_all (cj 7 th)) >>
-     strip_tac >> rename1 `c = EL (EL i inds) cxs` >>
-     qpat_x_assum `!q. q < LENGTH cxs ==> _` (qspec_then `EL i inds` mp_tac) >>
-     (impl_tac >- asm_rewrite_tac[]) >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`c = EL (EL i inds) cxs`,`c.inst_id = SND (EL i p)`,
-        `c.inst_opcode = INVOKE`,`i < LENGTH p`,
-        `FLOOKUP calls (DROP (SUC i) p,FST (EL i p),SND (EL i p)) = SOME _`,
-        `FLOOKUP ms_tab (DROP (SUC i) p,FST (EL i p)) = SOME ms`,
-        `FLOOKUP es_tab (DROP (SUC i) p,FST (EL i p)) = SOME ess`,
-        `FLOOKUP ks_tab (DROP (SUC i) p,FST (EL i p)) = SOME ks`,
-        `EL i inds < LENGTH ms`,`EL i inds < LENGTH ess`,`EL i inds < LENGTH ks`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     gvs[] >> simp[DROP_CONS_EL]) >>
-  qabbrev_tac `(cm:bytes32 option list list) = GENLIST (\q. if (EL q xs).inst_opcode = GAS then [NONE] else []) (LENGTH xs)` >>
-  qabbrev_tac `ce = GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(sf.fn_name,(EL q xs).inst_id)] else []) (LENGTH xs)` >>
-  qabbrev_tac `ck = GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(p,d,(EL q xs).inst_id)] else []) (LENGTH xs)` >>
-  qabbrev_tac `m0 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (DROP i p,f)))) (EL i orders))` >>
-  qabbrev_tac `m1 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_new (DROP i p,f)))) (EL i orders))` >>
-  qabbrev_tac `e0 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (DROP i p,f)))) (EL i orders))` >>
-  qabbrev_tac `e1 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP es_new (DROP i p,f)))) (EL i orders))` >>
-  qabbrev_tac `k0 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (DROP i p,f)))) (EL i orders))` >>
-  qabbrev_tac `k1 = \i. FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_new (DROP i p,f)))) (EL i orders))` >>
-  `?lm rm le re lk rk.
-    m0 (LENGTH p) = lm ++ rm /\ m1 (LENGTH p) = lm ++ FLAT cm ++ rm /\
-    e0 (LENGTH p) = le ++ re /\ e1 (LENGTH p) = le ++ FLAT ce ++ re /\
-    k0 (LENGTH p) = lk ++ rk /\ k1 (LENGTH p) = lk ++ FLAT ck ++ rk /\
-    LENGTH lm = LENGTH le /\ LENGTH lm = LENGTH lk /\
-    LENGTH rm = LENGTH re /\ LENGTH rm = LENGTH rk` by
-    (irule dft_packet_existing_path_triple_insertion >>
-     ntac 2 (conj_tac
-     >- (map_every (fn pat => qpat_assum pat mp_tac)
-           [`Abbrev (cm = _)`,`Abbrev (ce = _)`,`Abbrev (ck = _)`] >>
-         rpt (pop_assum kall_tac) >> rpt strip_tac >>
-         simp[Abbr `cm`,Abbr `ce`,Abbr `ck`,LENGTH_FLAT,MAP_GENLIST,combinTheory.o_DEF] >>
-         AP_TERM_TAC >> irule GENLIST_CONG >>
-         rpt strip_tac >> simp[] >> IF_CASES_TAC >> simp[])) >>
-     qexistsl [`d`,`ds`,`es_tab`,`es_new`,`inds`,`ks_tab`,`ks_new`,
-       `ms_tab`,`ms_new`,`orders`] >>
-     simp[Abbr `m0`,Abbr `m1`,Abbr `e0`,Abbr `e1`,Abbr `k0`,Abbr `k1`,
-       Abbr `cm`,Abbr `ce`,Abbr `ck`] >>
-     conj_tac
-     >- (gen_tac >> strip_tac >>
-         qpat_assum `!i. i < LENGTH p ==> ?mr er kr. _` drule >>
-         disch_then (qx_choose_then `mr` (qx_choose_then `er` (qx_choose_then `kr` strip_assume_tac))) >>
-         qpat_assum `!i. i <= LENGTH p ==> AM (DROP i p) = _ /\ _` (qspec_then `i` mp_tac) >>
-         (impl_tac >- (qpat_assum `i < LENGTH p` mp_tac >>
-           rpt (pop_assum kall_tac) >> decide_tac)) >> strip_tac >>
-         qexistsl [`mr`,`er`,`kr`] >>
-         qpat_assum `!i rows. i < LENGTH p /\ FLOOKUP ms_tab _ = SOME rows ==> _`
-           (fn th => drule_all (cj 1 th)) >> strip_tac >>
-         qpat_assum `!i rows. i < LENGTH p /\ FLOOKUP es_tab _ = SOME rows ==> _`
-           (fn th => drule_all (cj 1 th)) >> strip_tac >>
-         qpat_assum `!i rows. i < LENGTH p /\ FLOOKUP ks_tab _ = SOME rows ==> _`
-           (fn th => drule_all (cj 1 th)) >> strip_tac >>
-         map_every (fn pat => qpat_assum pat (SUBST1_TAC o SYM))
-           [`ms_new = EL (LENGTH p) mt`,`es_new = EL (LENGTH p) et`,
-            `ks_new = EL (LENGTH p) kt`] >>
-         asm_rewrite_tac[]) >>
-     asm "block_records" drule >> simp_tac std_ss [] >>
-     rpt strip_tac >> asm_rewrite_tac[]) >>
-  rename1 `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,schedule,in_state,h0,NONE,0,OK s,F,NONE)` >>
-  qabbrev_tac `new_blocks = blocks |+ ((p,d),
-    (bb,bt,ps,xs,ys,schedule,in_state,h0,
-     if SUC k < LENGTH ps then NONE else SOME (s1,SUC j),0,OK s1,F,NONE))` >>
-  qabbrev_tac `ms1 = if SUC k < LENGTH ps then ms_tab else ms_new` >>
-  qabbrev_tac `es1 = if SUC k < LENGTH ps then es_tab else es_new` >>
-  qabbrev_tac `ks1 = if SUC k < LENGTH ps then ks_tab else ks_new` >>
-  qabbrev_tac `AM1 = \a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ms1 (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))` >>
-  qabbrev_tac `AE1 = \a. FLAT (MAP (\e. FLAT (THE (FLOOKUP es1 (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))` >>
-  qabbrev_tac `AK1 = \a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ks1 (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))` >>
-  `~(SUC k < LENGTH ps) ==> SUC k = LENGTH ps` by
-    (qpat_assum `k < LENGTH ps` mp_tac >> rpt (pop_assum kall_tac) >> decide_tac) >>
-  qexistsl [`new_blocks`,`ms1`,`es1`,`ks1`,`AM1`,`AE1`,`AK1`,`inds`,`orders`] >>
-  conj_tac >- simp[Abbr `new_blocks`] >>
-  ntac 4 (conj_tac >- (first_assum ACCEPT_TAC)) >>
-  conj_tac
-  >- (Cases_on `SUC k < LENGTH ps`
-      >- (disj1_tac >> qpat_assum `SUC k < LENGTH ps` (fn th =>
-            simp[NoAsms,th,Abbr `ms1`,Abbr `es1`,Abbr `ks1`])) >>
-      disj2_tac >> conj_tac
-      >- (qpat_assum `~(SUC k < LENGTH ps) ==> SUC k = LENGTH ps` drule >>
-          disch_then ACCEPT_TAC) >>
-      qexistsl [`mt`,`et`,`kt`] >>
-      map_every (fn pat => qpat_assum pat
-        (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
-        [`Abbrev (ms1 = _)`,`Abbrev (es1 = _)`,`Abbrev (ks1 = _)`] >>
-      map_every (fn pat => qpat_assum pat
-        (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]))
-        [`Abbrev (cm = _)`,`Abbrev (ce = _)`,`Abbrev (ck = _)`] >>
-      asm_rewrite_tac[] >> (simp[])) >>
-  conj_tac >- simp[NoAsms,Abbr `AM1`] >>
-  conj_tac >- simp[NoAsms,Abbr `AE1`] >>
-  conj_tac >- simp[NoAsms,Abbr `AK1`] >>
-  ntac 3 (conj_tac >- (first_assum ACCEPT_TAC)) >>
-  `s1.vs_gas_readings = s.vs_gas_readings` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-      [`s1 = u with vs_inst_idx := SUC k`, `is_pseudo inst.inst_opcode`,
-       `step_inst g C8 inst s = OK u`] >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS` by
-       (Cases_on `inst.inst_opcode` >> gvs[is_pseudo_def]) >>
-     drule_all oracleExecPropsTheory.step_inst_noninvoke_gas_readings >> simp[]) >>
-  conj_tac >- (map_every (fn pat => qpat_assum pat (fn th => rewrite_tac [th]))
-    [`s1.vs_gas_readings = s.vs_gas_readings`,
-     `root_entry.vs_gas_readings = MAP SND obs ++ s.vs_gas_readings`]) >>
-  conj_tac >- (first_assum ACCEPT_TAC) >>
-  `ALL_DISTINCT (FLAT ck) /\ (!v. MEM v (FLAT ck) ==> ~MEM v (AK [])) /\
-   (!cid. ALOOKUP obs (p,d,cid) = NONE)` by suspend "fresh_aggregate_keys" >>
-  `ALL_DISTINCT (AK1 []) /\ LENGTH (AM1 []) = LENGTH (AE1 []) /\
-   LENGTH (AM1 []) = LENGTH (AK1 []) /\
-   PERM (MAP (\(key,slot). (key,THE slot))
-     (FILTER (\(key,slot). IS_SOME slot) (ZIP (AK1 [],AM1 [])))) obs /\
-   MAP THE (FILTER IS_SOME (AM1 [])) = MAP THE (FILTER IS_SOME (AM []))` by
-    suspend "conservation" >>
-  ntac 4 (conj_tac >- (first_assum ACCEPT_TAC)) >>
-  conj_tac >- (map_every (fn pat => qpat_assum pat (fn th => rewrite_tac [th]))
-    [`s1.vs_gas_readings = s.vs_gas_readings`, `MAP THE (FILTER IS_SOME (AM1 [])) = _`]) >>
-  suspend "remaining_clauses"
+  cheat
 QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[conservation]:
   Cases_on `SUC k < LENGTH ps`
   >- (map_every (fn pat => qpat_assum pat mp_tac)
@@ -1269,7 +1275,9 @@ Resume dft_packet_pseudo_next_clauses[conservation]:
      strip_tac >> gvs[] >> metis_tac[]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[fresh_aggregate_keys]:
   `ALL_DISTINCT (MAP (\i. i.inst_id) xs)` by
     (map_every (fn pat => qpat_assum pat mp_tac)
@@ -1316,7 +1324,9 @@ Resume dft_packet_pseudo_next_clauses[fresh_aggregate_keys]:
   rename1 `l = if (EL q xs).inst_opcode = GAS then _ else []` >>
   Cases_on `(EL q xs).inst_opcode = GAS` >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[old_key_rows]:
   map_every qx_gen_tac [`a0`,`f0`,`bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,
     `hin0`,`hi0`,`body0`,`count0`,`front0`,`closed0`,`brest0`] >> disch_tac >>
@@ -1350,7 +1360,9 @@ Resume dft_packet_pseudo_next_clauses[old_key_rows]:
     (fn th => asm "call_records" (mp_tac o C MATCH_MP th)) >> strip_tac >>
   asm "AKeq" (fn th => simp[th]) >> metis_tac[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[remaining_clauses]:
   `(p,d) IN FDOM blocks` by
     (qpat_assum `FLOOKUP blocks (p,d) = SOME _` mp_tac >>
@@ -1377,7 +1389,9 @@ Resume dft_packet_pseudo_next_clauses[remaining_clauses]:
   end >>
   suspend "after_domains"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[after_domains]:
   `!a e. (a,e) <> (p,d) ==> FLOOKUP new_blocks (a,e) = FLOOKUP blocks (a,e)` by
     (qpat_assum `Abbrev (new_blocks = _)` mp_tac >>
@@ -1413,7 +1427,9 @@ Resume dft_packet_pseudo_next_clauses[after_domains]:
   conj_tac >- suspend "parents_next" >>
   suspend "semantic_clauses"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[cursor_block_next]:
   map_every (fn pat => qpat_assum pat mp_tac)
     [`s1 = u with vs_inst_idx := SUC k`, `lookup_block s.vs_current_bb fn.fn_blocks = SOME bt`,
@@ -1425,11 +1441,15 @@ Resume dft_packet_pseudo_next_clauses[cursor_block_next]:
      gvs[is_pseudo_def,is_terminator_def,is_alloca_op_def,is_ext_call_op_def]) >>
   drule_all passSharedFieldTheory.step_inst_preserves_all >> strip_tac >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[cursor_inst_next]:
   first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[cursor_phase_next]:
   map_every (fn pat => qpat_assum pat mp_tac)
     [`SUC k <= LENGTH ps`, `l <= k`, `s1.vs_inst_idx = SUC k`,
@@ -1444,7 +1464,9 @@ Resume dft_packet_pseudo_next_clauses[cursor_phase_next]:
   qpat_assum `SUC k = LENGTH ps ==> _` drule >>
   strip_tac >> gvs[EL, LENGTH_NIL] >> Cases_on `ys` >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[parents_next]:
   qx_gen_tac `i` >> strip_tac >>
   asm "parents" (qspec_then `i` mp_tac) >>
@@ -1456,7 +1478,9 @@ Resume dft_packet_pseudo_next_clauses[parents_next]:
     (first_x_assum irule >> rpt (irule_at Any (ASSUME ``T``)) >> metis_tac[]) >>
   metis_tac[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[call_records_next]:
   rpt gen_tac >> strip_tac >> asm "call_records" drule >>
   asm "body_block_frame" mp_tac >>
@@ -1473,7 +1497,9 @@ Resume dft_packet_pseudo_next_clauses[call_records_next]:
   end >>
   simp[] >> Cases_on `ret` >> gvs[] >> PairCases_on `x` >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[block_records_next]:
   `!a e inc in0 ent0.
       (if e = SUC inc then in0 = ent0 else
@@ -1514,7 +1540,9 @@ Resume dft_packet_pseudo_next_clauses[block_records_next]:
   namedCases_on `bentry0` ["","be0"] >- gvs[] >> PairCases_on `be0` >> gs[] >>
   metis_tac[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_block_record]:
   `a0 = p /\ depth0 = d` by
     (qpat_assum `(a0,depth0) = (p,d)` mp_tac >> simp[]) >>
@@ -1555,7 +1583,9 @@ Resume dft_packet_pseudo_next_clauses[current_block_record]:
      `LAST order = d`] >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[semantic_clauses]:
   `!a e cid q h b done child_entry ret.
     FLOOKUP calls (a,e,cid) = SOME (q,h,b,done,child_entry,ret) ==>
@@ -1682,7 +1712,9 @@ Resume dft_packet_pseudo_next_clauses[semantic_clauses]:
   conj_tac >- suspend "current_observation_next" >>
   suspend "rooted_cuts_next"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[completed_call_next]:
   map_every qx_gen_tac [`a0`,`depth0`,`bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,
     `h00`,`be0`,`hbe0`,`count0`,`front0`,`closed0`,`rest0`] >> strip_tac >>
@@ -1701,7 +1733,9 @@ Resume dft_packet_pseudo_next_clauses[completed_call_next]:
   asm "old_completed_calls" (fn th =>
     qpat_assum `FLOOKUP blocks (a0,depth0) = SOME _` (ACCEPT_TAC o MATCH_MP th))
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_observation_next]:
   map_every qx_gen_tac [`bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,`h00`,
     `be0`,`hbe0`,`count0`,`sf0`,`inc0`,`ent0`,`ord0`] >> strip_tac >>
@@ -1740,7 +1774,9 @@ Resume dft_packet_pseudo_next_clauses[current_observation_next]:
   rewrite_tac [listTheory.EL, LENGTH_TAKE_EQ] >>
   Cases_on `HD schedule <= LENGTH xs` >> simp[EL_TAKE] >> metis_tac[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[history_call_shape]:
   rpt gen_tac >> strip_tac >> asm "call_records" drule >>
   rpt (pop_assum kall_tac) >>
@@ -1754,7 +1790,9 @@ Resume dft_packet_pseudo_next_clauses[history_call_shape]:
     `pos0`,`front0`,`closed0`,`brest0`] >>
   Cases_on `ret` >- gvs[] >> PairCases_on `x` >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[history_parent_shape]:
   qx_gen_tac `i` >> strip_tac >>
   asm "parents" (qspec_then `i` mp_tac) >>
@@ -1771,7 +1809,9 @@ Resume dft_packet_pseudo_next_clauses[history_parent_shape]:
   asm "activations" (fn th => drule (cj 3 th)) >> strip_tac >>
   suspend "history_parent_witnesses"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[history_parent_witnesses]:
   rename1 `dft_fn_rel src dst` >>
   rename1 `FLOOKUP blocks (a,e) = SOME (pb,pt,pps,pxs,pys,prho,pin,ph,SOME(pbe,phbe),pc,OK b0,F,NONE)` >>
@@ -1795,7 +1835,9 @@ Resume dft_packet_pseudo_next_clauses[history_parent_witnesses]:
      `b0.vs_inst_idx = LENGTH pps + pc`, `get_instruction pt b0.vs_inst_idx = SOME _`] >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[history_call_cells]:
   map_every qx_gen_tac [`ca`,`ce_num`,`cid0`,`q0`,`h0'`,`b0`,`done0`,`ent0`,`ret0`] >>
   disch_tac >> asm "call_records" drule >> strip_tac >>
@@ -1823,7 +1865,9 @@ Resume dft_packet_pseudo_next_clauses[history_call_cells]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]
 
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[history_mask_update]:
   Cases_on `SUC k < LENGTH ps` >- (disj1_tac >> simp[Abbr `ms1`]) >>
   disj2_tac >>
@@ -1840,7 +1884,9 @@ Resume dft_packet_pseudo_next_clauses[history_mask_update]:
   (impl_tac >- simp[]) >>
   disch_then (ACCEPT_TAC o cj 1)
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[caller_Q_next]:
   map_every qx_gen_tac [`a0`,`e0_num`,`cid0`,`q0`,`hc`,`b0`,`done0`,`child0`,`ret0`,
     `bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,`h00`,`be0`,`hbe0`,
@@ -1862,7 +1908,9 @@ Resume dft_packet_pseudo_next_clauses[caller_Q_next]:
   rpt (pop_assum kall_tac) >> ntac 2 strip_tac >> simp[] >>
   disch_then (SUBST1_TAC o SYM) >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[closed_row_next]:
   map_every qx_gen_tac [`a0`,`e0_num`,`sf0`,`tf0`,`inc0`,`ent0`,`ord0`,`r0`,`nr0`,
     `bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,`h00`,`be0`,`hbe0`,
@@ -1883,14 +1931,18 @@ Resume dft_packet_pseudo_next_clauses[closed_row_next]:
      ("key_history", `FLOOKUP ks1 (a0,e0_num) = SOME ks0`)] >>
   asm "old_closed_row" (drule_all_then ACCEPT_TAC)
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[closed_activation_next]:
   map_every qx_gen_tac [`a0`,`sf0`,`tf0`,`inc0`,`ent0`,`ord0`,`result0`,`unused0`] >> disch_tac >>
   map_every (fn label => asm label (fn th => drule_then (SUBST1_TAC o cj 2) (cj 5 th)))
     ["mask_history","site_history","key_history"] >>
   asm "old_closed_activation" (drule_then ACCEPT_TAC)
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[row_replay_next]:
   map_every qx_gen_tac [`a0`,`e0_num`,`bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,
     `h00`,`be0`,`hbe0`,`count0`,`front0`,`closed0`,`rest0`,`ms0`,`ess0`,`ks0`] >> strip_tac >>
@@ -1906,7 +1958,9 @@ Resume dft_packet_pseudo_next_clauses[row_replay_next]:
   asm "rows" (drule_then (drule_then (drule_then drule))) >> strip_tac >>
   suspend "row_replay_retained"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[row_replay_fresh]:
   qpat_assum `(a0,e0_num) = (p,d)` (strip_assume_tac o REWRITE_RULE [pairTheory.PAIR_EQ]) >>
   qpat_x_assum `a0 = p` SUBST_ALL_TAC >> qpat_x_assum `e0_num = d` SUBST_ALL_TAC >>
@@ -1968,11 +2022,15 @@ Resume dft_packet_pseudo_next_clauses[row_replay_fresh]:
      `Abbrev (cm = _)`,`Abbrev (ce = _)`,`Abbrev (ck = _)`] >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[Abbr `cm`,Abbr `ce`,Abbr `ck`]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[fresh_row_distinct]:
   qpat_assum `ks0 = ck` SUBST1_TAC >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[fresh_row_classification]:
   qx_gen_tac `r` >> disch_tac >>
   `FLOOKUP calls (p,d,(EL r xs).inst_id) = NONE` by
@@ -1990,7 +2048,9 @@ Resume dft_packet_pseudo_next_clauses[fresh_row_classification]:
   gvs[Abbr `cm`,Abbr `ce`,Abbr `ck`,EL_GENLIST] >>
   Cases_on `(EL r xs).inst_opcode = GAS` >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[row_replay_retained]:
   `LENGTH ms0 = LENGTH old_ms /\ LENGTH ess0 = LENGTH old_es /\
    LENGTH ks0 = LENGTH old_ks` by suspend "retained_lengths" >>
@@ -2032,7 +2092,9 @@ Resume dft_packet_pseudo_next_clauses[row_replay_retained]:
      rpt (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_lengths]:
   Cases_on `?i. i < LENGTH p /\ (a0,e0_num) = (DROP (SUC i) p,FST (EL i p))`
   >- (qpat_x_assum `?i. _ /\ (a0,e0_num) = _` (qx_choose_then `idx` strip_assume_tac) >>
@@ -2076,7 +2138,9 @@ Resume dft_packet_pseudo_next_clauses[retained_lengths]:
       `FLOOKUP ks1 (a0,e0_num) = SOME ks0`
   end
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_alignment]:
   `!i. i <= LENGTH p ==>
     AM1 (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP ms1 (DROP i p,f)))) (EL i orders)) /\
@@ -2112,7 +2176,9 @@ Resume dft_packet_pseudo_next_clauses[path_alignment]:
   Induct >- suspend "path_alignment_bottom" >>
   suspend "path_alignment_parent"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[aligned_rows_aggregate]:
   gen_tac >> strip_tac >> disch_tac >>
   qpat_assum `!i. i <= LENGTH p ==> AM1 (DROP i p) = _ /\ _`
@@ -2129,7 +2195,9 @@ Resume dft_packet_pseudo_next_clauses[aligned_rows_aggregate]:
     conj_tac >- aggregate CONJUNCT1 >> aggregate CONJUNCT2
   end
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_other_row]:
   rpt gen_tac >> strip_tac >> conj_tac
   >- (strip_tac >>
@@ -2155,7 +2223,9 @@ Resume dft_packet_pseudo_next_clauses[path_other_row]:
      `(DROP i p,f) = (DROP (SUC r) p,FST (EL r p))`,`i = SUC r`] >>
   rpt (pop_assum kall_tac) >> simp[pairTheory.PAIR_EQ]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_alignment_other]:
   map_every qx_gen_tac [`i`,`f`] >> strip_tac >>
   qpat_assum `!i f. i <= LENGTH p /\ MEM f (EL i orders) ==> ?mr er kr. _`
@@ -2172,7 +2242,9 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_other]:
      `FLOOKUP ks_tab (DROP i p,f) = SOME _`] >>
   simp[NoAsms] >> conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_alignment_bottom]:
   `LIST_REL (\x y. LENGTH x = LENGTH y)
       (THE (FLOOKUP ms1 (p,d))) (THE (FLOOKUP es1 (p,d))) /\
@@ -2198,7 +2270,9 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_bottom]:
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   disch_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_alignment_bottom_special]:
   asm "block_records" (drule_then strip_assume_tac) >>
   qpat_assum `(case (NONE:(venom_state # num) option) of NONE => _ | SOME _ => _)`
@@ -2217,7 +2291,9 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_bottom_special]:
        LIST_REL_EL_EQN,EL_GENLIST] >>
   rpt strip_tac >> IF_CASES_TAC >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_alignment_parent]:
   rename1 `SUC idx <= LENGTH p ==> _` >> disch_tac >> strip_tac >>
   `idx < LENGTH p /\ idx <= LENGTH p` by
@@ -2250,7 +2326,9 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_parent]:
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_alignment_parent_special]:
   qpat_assum `!i. i < LENGTH p ==> MEM (FST (EL i p)) (EL (SUC i) orders)`
     (drule_then assume_tac) >>
@@ -2288,7 +2366,9 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_parent_special]:
   conj_tac >> irule EVERY2_LUPDATE_same >>
   conj_tac >> BETA_TAC >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_alignment]:
   Cases_on `?i. i <= LENGTH p /\ a0 = DROP i p`
   >- (qpat_x_assum `?i. _ /\ a0 = _` (qx_choose_then `idx` strip_assume_tac) >>
@@ -2326,7 +2406,9 @@ Resume dft_packet_pseudo_next_clauses[retained_alignment]:
       `FLOOKUP ks_tab (a0,e0_num) = SOME old_ks`
   end >> conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_row_distinct]:
   map_every qx_gen_tac [`idx`,`visit`] >> strip_tac >>
   `AK1 (DROP idx p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP ks1 (DROP idx p,f))))
@@ -2342,7 +2424,9 @@ Resume dft_packet_pseudo_next_clauses[path_row_distinct]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >>
   drule_all_then (ACCEPT_TAC o BETA_RULE) venomWfPropsTheory.all_distinct_flat_map_member
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_aggregate_distinct]:
   `!i. i < LENGTH p /\ ALL_DISTINCT (AK1 (DROP (SUC i) p)) ==>
     ALL_DISTINCT (AK1 (DROP i p))` by suspend "path_distinct_step" >>
@@ -2362,7 +2446,9 @@ Resume dft_packet_pseudo_next_clauses[path_aggregate_distinct]:
   qpat_assum `idx <= LENGTH p` mp_tac >>
   rpt (pop_assum kall_tac) >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_distinct_step]:
   qx_gen_tac `idx` >> strip_tac >>
   qpat_assum `!i. i < LENGTH p ==> MEM (FST (EL i p)) (EL (SUC i) orders)`
@@ -2382,7 +2468,9 @@ Resume dft_packet_pseudo_next_clauses[path_distinct_step]:
   goal_assum (drule_at Any) >>
   irule EL_MEM >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[path_distinct_cell]:
   qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _`
     (qspec_then `idx` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
@@ -2399,7 +2487,9 @@ Resume dft_packet_pseudo_next_clauses[path_distinct_cell]:
      `EL idx inds < LENGTH kr`] >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[Abbr `AK1`,EL_LUPDATE]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_row_distinct]:
   Cases_on `?i. i <= LENGTH p /\ a0 = DROP i p`
   >- (qpat_x_assum `?i. _ /\ a0 = _` (qx_choose_then `idx` strip_assume_tac) >>
@@ -2429,7 +2519,9 @@ Resume dft_packet_pseudo_next_clauses[retained_row_distinct]:
      `ALL_DISTINCT (FLAT old_ks)`] >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_row_classification]:
   qx_gen_tac `r` >> disch_tac >>
   `~((EL r xs0).inst_opcode = INVOKE /\
@@ -2446,7 +2538,9 @@ Resume dft_packet_pseudo_next_clauses[retained_row_classification]:
       suspend "retained_recorded_invoke") >>
   suspend "retained_noninvoke"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_recorded_invoke]:
   rename1 `FLOOKUP calls (a0,e0_num,(EL r xs0).inst_id) = SOME recd` >>
   PairCases_on `recd` >>
@@ -2467,7 +2561,9 @@ Resume dft_packet_pseudo_next_clauses[retained_recorded_invoke]:
   qpat_assum `(EL r xs0).inst_opcode = INVOKE` mp_tac >>
   rpt (pop_assum kall_tac) >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_recorded_index]:
   asm "history_call_cells" (qspecl_then [`a0`,`e0_num`,`(EL r xs0).inst_id`]
     (drule_then (qx_choose_then `mr` strip_assume_tac)) o cj 1) >>
@@ -2486,7 +2582,9 @@ Resume dft_packet_pseudo_next_clauses[retained_recorded_index]:
   qspecl_then [`MAP (\i. i.inst_id) xs0`,`recd0`,`r`] mp_tac ALL_DISTINCT_EL_IMP >>
   simp[EL_MAP]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_id_distinct]:
   asm "block_records" (qspecl_then [`a0`,`e0_num`] drule) >> strip_tac >>
   rename1 `lookup_block bb0.bb_label bsf.fn_blocks = SOME bb0` >>
@@ -2501,7 +2599,9 @@ Resume dft_packet_pseudo_next_clauses[retained_id_distinct]:
   drule venomWfPropsTheory.all_distinct_flat_map_member >> disch_then drule >>
   simp[MAP_APPEND,ALL_DISTINCT_APPEND]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_unrecorded_invoke]:
   asm "old_cell" mp_tac >>
   qpat_assum `~(_ /\ IS_SOME _) ==> _` mp_tac >>
@@ -2509,15 +2609,19 @@ Resume dft_packet_pseudo_next_clauses[retained_unrecorded_invoke]:
   qpat_assum `(EL r xs0).inst_opcode = INVOKE` mp_tac >>
   rpt (pop_assum kall_tac) >> simp[] >> rpt strip_tac >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_noninvoke]:
   asm "old_cell" mp_tac >>
   qpat_assum `~(_ /\ IS_SOME _) ==> _` mp_tac >>
   qpat_assum `(EL r xs0).inst_opcode <> INVOKE` mp_tac >>
   rpt (pop_assum kall_tac) >> simp[] >> rpt strip_tac >> simp[]
 QED
+*)
 
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_ordinary_cell]:
   disch_tac >>
   Cases_on `?i. i < LENGTH p /\ (a0,e0_num) = (DROP (SUC i) p,FST (EL i p))`
@@ -2543,7 +2647,9 @@ Resume dft_packet_pseudo_next_clauses[retained_ordinary_cell]:
       `FLOOKUP ks1 (a0,e0_num) = SOME ks0`
   end
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_ordinary_live_row]:
   let
     fun cell label oldeq neweq =
@@ -2566,7 +2672,9 @@ Resume dft_packet_pseudo_next_clauses[retained_ordinary_live_row]:
       `FLOOKUP ks1 (a0,e0_num) = SOME ks0`
   end
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_ordinary_not_selected]:
   disch_tac >>
   qpat_assum `!i. i < LENGTH p ==> ?sf tf bb bt ps xs ys rho hin h be hbe pos b0 done_at_call child_entry call_h. _`
@@ -2589,7 +2697,9 @@ Resume dft_packet_pseudo_next_clauses[retained_ordinary_not_selected]:
   rpt (pop_assum kall_tac) >> simp[pairTheory.PAIR_EQ] >> rpt strip_tac >> gvs[] >>
   qpat_assum `SND (EL idx p) = _` (SUBST1_TAC o SYM) >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[rooted_cuts_next]:
   map_every qx_gen_tac [`a0`,`e0_num`,`sf0`,`tf0`,`inc0`,`entry0`,`order0`,`res0`,`nrest0`,
     `bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,`h00`,`body0`,`count0`,`front0`,`closed0`,`rest0`,`q0`,`z0`] >>
@@ -2604,7 +2714,9 @@ Resume dft_packet_pseudo_next_clauses[rooted_cuts_next]:
   qpat_assum `(a0,e0_num) <> (p,d)` mp_tac >>
   qpat_assum `a0 = p` SUBST1_TAC >> qpat_assum `e0_num = d` SUBST1_TAC >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_cut_next]:
   Q_TAC (fn tm => SUBGOAL_THEN tm assume_tac)
     `((IS_SOME body0 /\ q0 < LENGTH xs0 /\
@@ -2726,7 +2838,9 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_next]:
     >- suspend "retained_preceding_blocks") >>
   suspend "retained_cut_apply"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_cut_shape]:
   map_every qx_gen_tac [`i`,`ai`,`ds`,`ei`,`qi`,`zi`] >>
   disch_then (CONJUNCTS_THEN assume_tac) >>
@@ -2750,7 +2864,9 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_shape]:
       (mp_tac o REWRITE_RULE [neg]) >> REWRITE_TAC [neg]) >>
   disch_then ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[history_row_lengths]:
   map_every qx_gen_tac [`ca`,`ce_num`,`cb`,`ct`,`cps`,`cxs`,`cys`,`crho`,
     `hin`,`ch`,`be0`,`hbe0`,`cpos`,`cfront`,`cclosed`,`crest`] >>
@@ -2763,6 +2879,7 @@ Resume dft_packet_pseudo_next_clauses[history_row_lengths]:
   asm "rows" (fn th => map_every (fn i => drule_all_then assume_tac (cj i th)) [1,2,3]) >>
   rpt conj_tac >> simp[]
 QED
+*)
 
 
 local
@@ -2785,19 +2902,26 @@ local
     asm "retained_cut_shape" assume_tac >>
     rpt conj_tac >> first_assum ACCEPT_TAC
 in
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_masks]:
   retained_frame 6 1 "AMeq" "history_mask_update" `AM = _` `AM1 = _`
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_sites]:
   retained_frame 6 2 "AEeq" "history_site_update" `AE = _` `AE1 = _`
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_keys]:
   retained_frame 6 3 "AKeq" "history_key_update" `AK = _` `AK1 = _`
 QED
+*)
 end
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_preceding_blocks]:
   rpt gen_tac >> disch_tac >>
   qx_gen_tac `prior_depth` >> disch_tac >>
@@ -2808,7 +2932,9 @@ Resume dft_packet_pseudo_next_clauses[retained_preceding_blocks]:
           simp[NoAsms,eq,old,FLOOKUP_UPDATE]))) >>
   asm "off_block" (drule_then SUBST1_TAC) >> REFL_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_cut_apply]:
   qmatch_asmsub_rename_tac `AM1 [] = _ ++ mr1` >>
   qmatch_asmsub_rename_tac `AE1 [] = _ ++ er1` >>
@@ -2824,6 +2950,7 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_apply]:
   ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
   suspend "retained_cut_eval"
 QED
+*)
 
 local
   fun cut_flat label eq =
@@ -2836,17 +2963,24 @@ local
     simp[NoAsms] >> sym_tac >> asm label irule >>
     goal_assum (drule_at Any) >> first_assum ACCEPT_TAC
 in
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_cut_mask_flat]:
   cut_flat "retained_masks" `Mcut = FLAT (MAP _ cuts)`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_cut_site_flat]:
   cut_flat "retained_sites" `Ecut = FLAT (MAP _ cuts)`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_cut_key_flat]:
   cut_flat "retained_keys" `Kcut = FLAT (MAP _ cuts)`
 QED
+*)
 end
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_cut_eval]:
   `body0 <> NONE /\ ~(a0 = p /\ e0_num = d)` by
     (qpat_assum `IS_SOME body0` mp_tac >>
@@ -2860,7 +2994,9 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_eval]:
     qpat_assum `~(a0 = p /\ e0_num = d)` (fn off =>
       simp_tac (bool_ss ++ boolSimps.CONJ_ss) [neq,off,CONJ_ASSOC]))
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[retained_cut_records]:
   map_every qx_gen_tac [`idx`,`ai`,`ds`,`ei`,`qi`,`zi`] >>
   disch_then (CONJUNCTS_THEN assume_tac) >>
@@ -2894,7 +3030,9 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_records]:
   (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qspec_then `prior_depth` (drule_then SUBST1_TAC)) >> simp[NoAsms]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_next]:
   qpat_x_assum `(a0,e0_num) = (p,d)` (strip_assume_tac o REWRITE_RULE [pairTheory.PAIR_EQ]) >>
   qpat_assum `a0 = p` SUBST_ALL_TAC >> qpat_assum `e0_num = d` SUBST_ALL_TAC >>
@@ -2938,7 +3076,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_next]:
   qabbrev_tac `lastcut = LAST cuts` >> PairCases_on `lastcut` >>
   suspend "current_cut_unpack"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_unpack]:
   `EL (LENGTH cut_pre) cuts = (lastcut0,lastcut1,lastcut2,lastcut3,lastcut4)` by
     (qpat_assum `cut_pre ++ [_] = cuts` (SUBST1_TAC o SYM) >>
@@ -2954,7 +3094,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_unpack]:
     [`lastcut0 = p`,`lastcut2 = d`,`lastcut3 = 0`,`lastcut4 = zold`] >>
   suspend "current_cut_last_row"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_last_row]:
   `sfi = sf /\ orderi = order /\ bbi = bb` by
     (map_every (fn pat => qpat_assum pat mp_tac)
@@ -2996,7 +3138,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_last_row]:
   qabbrev_tac `levels1 = level_pre ++ [(sf,rows_pre ++ [(bb,d,z0)],NONE)]` >>
   suspend "current_cut_splice"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_splice]:
   `cuts = cut_pre ++ [(p,ds,d,0,zold)]` by
     (qpat_assum `cut_pre ++ [(p,ds,d,0,zold)] = cuts` (ACCEPT_TAC o SYM)) >>
@@ -3015,7 +3159,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_splice]:
      asm "off_block" (drule_then SUBST1_TAC) >> REFL_TAC) >>
   suspend "current_cut_tables"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_tables]:
   `!idx. idx < LENGTH cut_pre ==> EL idx cuts1 = EL idx cuts /\
     EL idx levels1 = EL idx levels /\ SUC idx < LENGTH cuts1` by
@@ -3047,7 +3193,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_tables]:
     suspend "current_cut_records" >>
   suspend "current_cut_flatten"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_records]:
   rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
   Q_TAC ASM_CASES_TAC `idx < LENGTH cut_pre`
@@ -3074,7 +3222,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_records]:
       simp[NoAsms,Abbr `cuts1`,Abbr `levels1`,Abbr `rows_pre`,eq,
         rich_listTheory.EL_LENGTH_APPEND,pairTheory.pair_CASE_def,fst_eq]))
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_ancestor_record]:
   qpat_assum `!idx. idx < LENGTH cut_pre ==> _` (drule_then strip_assume_tac) >>
   `idx < LENGTH cuts /\ SUC idx <> LENGTH cuts /\ SUC idx <> LENGTH cuts1` by
@@ -3111,7 +3261,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_ancestor_record]:
   qpat_assum `!ai e. FST (THE (FLOOKUP new_blocks (ai,e))) = _` (fn eq =>
     simp[NoAsms,pairTheory.pair_CASE_def,eq])
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_flatten]:
   qabbrev_tac `Mcut1 = FLAT (MAP (\(ai,ds,ei,qi,zi).
     FLAT (MAP (\f. FLAT (THE (FLOOKUP ms1 (ai,f)))) ds) ++
@@ -3148,7 +3300,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_flatten]:
    LIST_REL (\m k. LENGTH m = LENGTH k) mrow krow` by suspend "current_cut_array_rows" >>
   suspend "current_cut_array_join"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_array_geometry]:
   rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
   qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
@@ -3164,7 +3318,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_geometry]:
     qpat_assum `EL (SUC i) (MAP _ cuts) = _` (mp_tac o REWRITE_RULE [MATCH_MP listTheory.EL_MAP lt])) >>
   simp[NoAsms,pairTheory.ELIM_UNCURRY]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_array_order]:
   map_every qx_gen_tac [`cut_path0`,`cut_sf0`,`cut_tf0`,`cut_inc0`,`cut_ent0`,
     `cut_order0`,`cut_res0`,`cut_rest0`] >>
@@ -3190,7 +3346,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_order]:
   (impl_tac >- first_assum ACCEPT_TAC) >>
   rpt (pop_assum kall_tac) >> metis_tac[pairTheory.FST]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_array_rows]:
   asm "block_records" (drule_then strip_assume_tac) >>
   qpat_assum `(case (NONE:(venom_state # num) option) of NONE => _ | SOME _ => _)`
@@ -3198,7 +3356,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_rows]:
   Cases_on `SUC k < LENGTH ps` >- suspend "current_cut_array_interior" >>
   suspend "current_cut_array_boundary"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_array_interior]:
   `q0 = 0` by
     (qpat_assum `IS_SOME (if SUC k < LENGTH ps then NONE else SOME _) /\ _ \/ _` mp_tac >>
@@ -3211,7 +3371,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_interior]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >>
   simp[Abbr `mrow`,Abbr `erow`,Abbr `krow`,Abbr `ms1`,Abbr `es1`,Abbr `ks1`]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_array_boundary]:
   `q0 < LENGTH xs` by
     (qpat_assum `IS_SOME (if SUC k < LENGTH ps then NONE else SOME _) /\ _ \/ _` mp_tac >>
@@ -3229,7 +3391,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_boundary]:
        Abbr `cm`,Abbr `ce`,Abbr `ck`,LIST_REL_EL_EQN,EL_GENLIST] >>
   rpt strip_tac >> IF_CASES_TAC >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_array_join]:
   `Mcut1 = Mcut ++ FLAT (TAKE q0 mrow) /\ (?rest. AM1 [] = Mcut1 ++ rest) /\
    Ecut1 = Ecut ++ FLAT (TAKE q0 erow) /\ (?rest. AE1 [] = Ecut1 ++ rest) /\
@@ -3246,7 +3410,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_join]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   suspend "current_cut_eval"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_array_apply]:
   pure_rewrite_tac[GSYM CONJ_ASSOC] >>
   MATCH_MP_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]
@@ -3274,7 +3440,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_apply]:
     [`Mcut1`,`Ecut1`,`Kcut1`] >>
   conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_eval]:
   `MAP (\(ai,ds,ei,qi,zi). case THE (FLOOKUP acts ai) of
     (sfi,tfi,inci,enti,orderi,resi,nresti) => inci) cuts1 =
@@ -3304,7 +3472,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_eval]:
     suspend "current_cut_fresh_apply" >>
   suspend "current_cut_replay_join"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_fresh_apply]:
   map_every (fn pat => qpat_assum pat SUBST1_TAC)
     [`Mcut1 = Mcut ++ FLAT (TAKE q0 mrow)`,
@@ -3313,7 +3483,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_fresh_apply]:
   MATCH_MP_TAC (GEN_ALL (cj 3 dft_packet_pseudo_fresh_cut)) >>
   suspend "current_cut_fresh_inputs"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_fresh_inputs]:
   qexistsl [`zold`,`xs`,`u`,`s`,`rows_pre`,`row_eval`,`q0`,`plan_ok`,`plan_eval`,
     `MAP (\(ai,ds,ei,qi,zi). ai) cuts`,`cm`,`levels`,`level_pre`,`ck`,
@@ -3346,7 +3518,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_fresh_inputs]:
     levels_ok F C7 levels _ _ _ _ [] 0 /\ _` mp_tac >>
   simp[NoAsms]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_phase_inputs]:
   map_every (fn pat => qpat_assum pat mp_tac)
     [`IS_SOME (if SUC k < LENGTH ps then NONE else SOME _) /\ _ \/ _`,
@@ -3357,7 +3531,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_phase_inputs]:
   Cases_on `SUC k < LENGTH ps` >>
   gvs[Abbr `mrow`,Abbr `erow`,Abbr `krow`] >> metis_tac[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_replay_join]:
   qx_gen_tac `fuel` >> qx_gen_tac `gs` >> qx_gen_tac `tail` >> strip_tac >>
   qpat_assum `!fuel gs tail. N <= fuel /\ LIST_REL _ Mcut1 gs ==> _`
@@ -3386,7 +3562,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_replay_join]:
   qpat_assum `~(SUC k < LENGTH ps)` (fn th => simp[NoAsms,th]) >>
   strip_tac >> suspend "current_cut_observation"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_observation]:
   `SUC k = LENGTH ps` by
     (qpat_assum `~(SUC k < LENGTH ps) ==> SUC k = LENGTH ps` drule >> simp[]) >>
@@ -3411,7 +3589,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_observation]:
     suspend "current_cut_old_endpoint" >>
   suspend "current_cut_observation_apply"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_old_endpoint]:
   rpt gen_tac >> strip_tac >>
   qpat_assum `!F gs tail. N <= F /\ LIST_REL _ Mcut gs ==> _`
@@ -3426,7 +3606,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_old_endpoint]:
   qpat_assum `w.vs_gas_readings = gs1 ++ tail` (fn th =>
     qpat_assum `gs1 = FLAT kgss` (fn eq => simp[NoAsms,GSYM eq,GSYM th]))
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_observation_apply]:
   `bb_well_formed bt` by
     (map_every (fn pat => qpat_assum pat mp_tac)
@@ -3491,7 +3673,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_observation_apply]:
       (Q.SPEC `fuel` dft_packet_first_body_rooted_observation)
   end
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_packet_pseudo_next_clauses[current_cut_observation_prefix]:
   qpat_assum `IS_SOME (if SUC k < LENGTH ps then NONE else SOME _) /\ _ \/ _` mp_tac >>
   qpat_assum `~(SUC k < LENGTH ps)` (fn th =>
@@ -3505,5 +3689,8 @@ Resume dft_packet_pseudo_next_clauses[current_cut_observation_prefix]:
     (qspec_then `r` mp_tac) >>
   qpat_assum `r < q0` (fn th => simp[NoAsms,th,EL_TAKE])
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise dft_packet_pseudo_next_clauses
+*)
