@@ -40,7 +40,7 @@ Ancestors
    of their outputs are dead. *)
 Definition remove_unused_must_preserve_op_def:
   remove_unused_must_preserve_op op <=>
-    op = ALLOCA \/ op = DALLOCA \/ op = SETFMP
+    op = DALLOCA \/ op = SETFMP
 End
 
 (* Transform given the set of live variables after this instruction.
