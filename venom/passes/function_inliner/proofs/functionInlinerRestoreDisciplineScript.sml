@@ -1,5 +1,6 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
+  extendRestoreGeometry
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
   functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape
   functionInlinerContract functionInlinerSiteInv o1PassContract
@@ -14,16 +15,6 @@ Ancestors
   functionInlinerSiteReplayExit functionInlinerSiteReachSync
   unitShapeDefs stackPlanTypes decodeAbortDefs functionInlinerDecodeHeadroom
   functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
-
-Definition inl_restore_interior_def:
-  inl_restore_interior opening a mids closing r =
-    if opening = closing then
-      TAKE (r - SUC a) (DROP (SUC a) opening.bb_instructions)
-    else
-      DROP (SUC a) opening.bb_instructions ++
-      FLAT (MAP (\bb. bb.bb_instructions) mids) ++
-      TAKE r closing.bb_instructions
-End
 
 Definition inl_restore_confined_def:
   inl_restore_confined fn opening a mids closing r <=>
@@ -699,16 +690,6 @@ Proof
   CONV_TAC (RAND_CONV (RAND_CONV (REWR_CONV (GSYM (Q.SPEC `SUC a` TAKE_DROP))))) >>
   simp[EVERY_APPEND]
 QED
-
-Definition inl_restore_cfg_region_def:
-  inl_restore_cfg_region bbs opening mids closing <=>
-    let targets = closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) in
-    opening.bb_label NOTIN targets /\ ~MEM (HD bbs) (closing::mids) /\
-    EVERY (\l. l IN targets) (bb_succs opening) /\
-    EVERY (\bb. EVERY (\l. l IN targets) (bb_succs bb)) mids /\
-    (!bb. MEM bb bbs /\ ~MEM bb (opening::mids) ==>
-      EVERY (\l. l NOTIN targets) (bb_succs bb))
-End
 
 Theorem inl_restore_no_branch_before_restore[local]:
   bb_well_formed closing /\ r < LENGTH closing.bb_instructions ==>
@@ -4639,12 +4620,6 @@ Proof
 QED
 
 
-Definition inl_restore_inside_def:
-  inl_restore_inside opening a mids closing r bb k <=>
-    if opening = closing then bb = opening /\ a < k /\ k < r
-    else (bb = opening /\ a < k) \/ MEM bb mids \/ (bb = closing /\ k < r)
-End
-
 Theorem inl_extend_window_decode_walk:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   extend_decode_window_ok fn opening a mids closing r /\
@@ -5134,10 +5109,6 @@ Proof
   first_x_assum (qspec_then `h.bb_label` mp_tac) >> simp[]
 QED
 
-Definition inl_restore_chain_label_def:
-  inl_restore_chain_label a b l = if l = b then a else l
-End
-
 Theorem inl_restore_chain_region_labels[local]:
   scfg_chain_hyp fn a b /\ open_lbl <> close_lbl /\ open_lbl NOTIN mid_labels /\ close_lbl NOTIN mid_labels /\
   entry_lbl NOTIN close_lbl INSERT mid_labels /\ fn_entry_label fn = SOME entry_lbl /\
@@ -5222,16 +5193,6 @@ Proof
 QED
 
 
-Definition inl_restore_chain_block_def:
-  inl_restore_chain_block a b bb =
-    scfg_chain_block a b (if bb.bb_label = b.bb_label then a else bb)
-End
-
-Definition inl_restore_chain_index_def:
-  inl_restore_chain_index a b bb k =
-    if bb.bb_label = b.bb_label then LENGTH (FRONT a.bb_instructions) + k else k
-End
-
 Theorem inl_restore_chain_block_label[local,simp]:
   (inl_restore_chain_block a b bb).bb_label =
   inl_restore_chain_label a.bb_label b.bb_label bb.bb_label
@@ -5301,13 +5262,6 @@ Proof
      EL_MAP, EL_APPEND_EQN]
 QED
 
-
-Definition inl_restore_chain_mids_def:
-  inl_restore_chain_mids a b opening mids closing =
-    FILTER (\bb. bb.bb_label <> (inl_restore_chain_block a b opening).bb_label /\
-                 bb.bb_label <> (inl_restore_chain_block a b closing).bb_label)
-      (MAP (inl_restore_chain_block a b) mids)
-End
 
 Theorem inl_restore_chain_mid_labels[local]:
   set (MAP (\bb. bb.bb_label) (inl_restore_chain_mids a b opening mids closing)) =
