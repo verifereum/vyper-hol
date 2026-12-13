@@ -1,6 +1,6 @@
 Theory concretizeDecodeRun
 Ancestors
-  ptrDiscipline decodeAbortDefs venomInst venomState venomExecSemantics
+  dftDecodePairedRead ptrDiscipline decodeAbortDefs venomInst venomState venomExecSemantics
   finite_map pred_set words list rich_list arithmetic
 
 Theorem pure_decode_run_append[local]:
@@ -78,18 +78,6 @@ Proof
   simp[Excl "EXP"]
 QED
 
-Theorem decode_read_window_pure[local]:
-  read_window_anchored insts k m ==>
-  EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
-    (TAKE (m - k) (DROP (SUC k) insts))
-Proof
-  rw[read_window_anchored_def, EVERY_EL] >>
-  `m - k <= LENGTH (DROP (SUC k) insts)` by (simp[] >> decide_tac) >>
-  `n < m - k` by fs[] >>
-  `k < n + SUC k /\ n + SUC k <= m /\ n + SUC k < LENGTH insts` by decide_tac >>
-  simp[EL_TAKE, EL_DROP]
-QED
-
 Theorem decode_stop_relocated_read_window:
   decode_stop G tn fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -132,7 +120,7 @@ Proof
   `EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
        pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
     (EL s.vs_inst_idx bb.bb_instructions::win)` by
-    (simp[] >> drule decode_read_window_pure >> fs[Abbr `win`, EVERY_MEM] >> metis_tac[]) >>
+    (simp[] >> drule anchored_window_opcodes >> fs[Abbr `win`, EVERY_MEM] >> metis_tac[]) >>
   qpat_x_assum `!prefix tail. _ ==> ?tail'. _`
     (qspecl_then [`EL s.vs_inst_idx bb.bb_instructions::win`,
       `DROP (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions)`]

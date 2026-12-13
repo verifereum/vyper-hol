@@ -39,10 +39,11 @@ Theorem o1_code_end_walk_stages_sim:
 Proof
   strip_tac >>
   `LENGTH o1_fn_passes = 9` by EVAL_TAC >>
-  `max_live_eom (stage 4) = max_live_eom (stage 9)` by
+  `max_live_eom (stage 3) = max_live_eom (stage 9) /\
+   max_live_eom (stage 4) = max_live_eom (stage 9)` by
     (drule o1_walk_stages_max_live_eom >> strip_tac >>
      qpat_assum `!j. _` (qspec_then `1` mp_tac) >>
-     qpat_x_assum `!j. _` (qspec_then `6` mp_tac) >> simp[]) >>
+     qpat_x_assum `!j. _` (qspec_then `6` mp_tac) >> simp[] >> metis_tac[]) >>
   `!k. k < 9 ==> o1_pre k (stage k) (stage (SUC k))` by
     simp[o1_pre_def] >>
   map_every (fn q =>
@@ -83,7 +84,6 @@ Proof
   suspend "forward"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume o1_code_end_walk_stages_sim[forward]:
   gvs[] >>
   mp_tac (Q.INST [`v` |-> `vi`] lower_dload_code_end_stage_contract) >>
@@ -93,6 +93,8 @@ Resume o1_code_end_walk_stages_sim[forward]:
   drule_all lower_dload_stage_protected_lifetime >> strip_tac >>
   `EVERY no_raw_fmp_ops (stage 2).ctx_functions` by simp[] >>
   `EVERY no_raw_fmp_ops (stage 3).ctx_functions` by simp[] >>
+  `!eom. max_live_eom (stage 3) = SOME eom ==> eom < 2 ** 254` by
+    (fs[fmp_variant_room_def] >> metis_tac[]) >>
   drule_all ((PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND] (SRULE [o1_fn_passes_def] code_end_middle_stage_contracts))) >>
   strip_tac >>
   drule_all concretize_stage_protected_lifetime >> strip_tac >>
@@ -147,10 +149,6 @@ Resume o1_code_end_walk_stages_sim[forward]:
   `ctx_sim_fuel I D (stage 0) (stage 8) vi vs_out` by
     metis_tac[SRULE [] (Q.INST [`f` |-> `I`, `g` |-> `I`] ctx_sim_fuel_trans)] >>
   metis_tac[SRULE [] (Q.INST [`f` |-> `I`] ctx_sim_fuel_trans)]
-QED
-*)
-Resume o1_code_end_walk_stages_sim[forward]:
-  cheat
 QED
 Finalise o1_code_end_walk_stages_sim
 

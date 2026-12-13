@@ -497,7 +497,7 @@ Proof
   metis_tac[all_distinct_map_mem_inj]
 QED
 
-Triviality anchored_window_opcodes:
+Theorem anchored_window_opcodes:
   read_window_anchored bi k j ==>
   EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
     (TAKE (j - k) (DROP (SUC k) bi))

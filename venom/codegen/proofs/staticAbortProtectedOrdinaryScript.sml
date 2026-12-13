@@ -21,7 +21,7 @@ Theorem sym_body_abort_protected_ordinary_ok_reloc:
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
@@ -137,7 +137,7 @@ Theorem sym_body_abort_protected_ordinary_ok:
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\

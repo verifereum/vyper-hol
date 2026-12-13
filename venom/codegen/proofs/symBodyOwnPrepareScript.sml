@@ -139,7 +139,7 @@ Theorem own_nonterm_advance:
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   LENGTH (compute_operands inst) <= 16 /\
   (inst.inst_opcode = LOG ==>
@@ -190,7 +190,7 @@ Theorem own_nonterm_successor[local]:
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   LENGTH (compute_operands inst) <= 16 /\
   (inst.inst_opcode = LOG ==> ?tc args. inst.inst_operands = Lit tc::args /\ w2n tc <= 4) /\
@@ -316,7 +316,7 @@ Proof
   pop_assum (assume_tac o REWRITE_RULE [NOT_EXISTS_THM]) >>
   reverse (Cases_on `decode_read_at fn (EL k bb.bb_instructions) vs ==>
     EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-      (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+      w2n vs.vs_initial_fmp <= off)
       (inst_mem_ranges (EL k bb.bb_instructions) vs)`)
   >- (disj1_tac >> suspend "decode") >>
   Cases_on `?vs1. step_inst fuel ctx (EL k bb.bb_instructions) vs = OK vs1`

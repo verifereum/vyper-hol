@@ -88,7 +88,7 @@ Theorem stopped_body_sequential_case_mode:
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode ==>
@@ -276,7 +276,7 @@ Theorem stopped_body_sequential_case:
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode ==>

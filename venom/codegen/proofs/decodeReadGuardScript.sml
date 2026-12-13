@@ -6,7 +6,7 @@ Theorem generated_plan_decode_reads_disjoint:
   generate_context_plan ctx = SOME cpl /\
   n2w cpl.cp_initial_fmp = vs.vs_initial_fmp /\
   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
     (inst_mem_ranges inst vs) ==>
   source_memory_reads_disjoint cpl inst vs
 Proof
@@ -32,7 +32,7 @@ Theorem decode_read_guard_disjoint:
   n2w cpl.cp_initial_fmp = vs.vs_initial_fmp /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   (decode_read_at fn inst vs \/ source_memory_reads_disjoint cpl inst vs) ==>
   source_memory_reads_disjoint cpl inst vs

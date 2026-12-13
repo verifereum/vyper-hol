@@ -452,7 +452,7 @@ Theorem active_frame_static_step_reloc:
   active_inst fn inst vs /\ ~in_revert_forward fn vs /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   static_mem_ok cpl.cp_max_static_eom unit.cu_context fn inst vs /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
@@ -490,7 +490,7 @@ Theorem active_frame_static_step:
   active_inst fn inst vs /\ ~in_revert_forward fn vs /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   static_mem_ok cpl.cp_max_static_eom unit.cu_context fn inst vs /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\

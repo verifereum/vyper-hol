@@ -19,7 +19,7 @@ Theorem sym_body_nonterm_prefix_selected_own:
   step_inst fuel ctx inst vs = OK vs1 /\
   (decode_read_at fn inst vs ==>
    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+                     w2n vs.vs_initial_fmp <= off)
      (inst_mem_ranges inst vs)) /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
   code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\

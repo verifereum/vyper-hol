@@ -255,7 +255,7 @@ Proof
   fs[]
 QED
 
-Theorem ptr_paired_decode_cursor_abort_prefix_upto:
+Theorem ptr_paired_decode_cursor_abort_prefix_upto[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\

@@ -211,7 +211,25 @@ Proof
          o1_initial_state_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem o1_run_contracts_revert_payload_all_dead[local]:
+  k < LENGTH o1_fn_passes /\
+  ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
+  o1_ctx_shape C /\ o1_pre k C C' /\ o1_run_state_ok vo ==>
+  ?vi. fmp_variant (if k = 3 then SOME fmp else NONE) vi vo /\
+    !D. dead_wf D ==>
+      (o1_inv D k C vi /\
+       (k = 3 ==>
+         !g i bound.
+           MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
+           i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+           venomLayout$initial_fmp_value (w2n vo.vs_initial_fmp) (w2n bound)
+             <= w2n fmp) /\
+       (k = 2 \/ k = 3 ==>
+        fmp_variant_room (if k = 3 then SOME fmp else NONE) C' vo) ==>
+       ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) C') D C C' vi vo /\ o1_inv D (SUC k) C' vo /\
+       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+         ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vo = Abort Revert_abort t /\
+               t.vs_returndata = s.vs_returndata))
 Proof
   strip_tac >> Cases_on `k = 3`
   >- (gvs[fmp_variant_def] >>
@@ -249,6 +267,8 @@ Proof
     (Cases_on `k = 2`
      >- (gvs[o1_run_state_ok_def] >>
          `ctx_has_dalloca C ==> fmp_variant_room NONE C' vo` by simp[] >>
+         `!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254` by
+           (fs[fmp_variant_room_def] >> metis_tac[]) >>
          drule_all o1ContractConcretizeTheory.o1_static_stage_concretize_mem_loc_headroom >>
          simp[]) >>
      `o1_run_contract rp D k` by
@@ -264,29 +284,6 @@ Proof
   simp[] >> rpt strip_tac >>
   fs[o1_pre_def, o1_run_state_ok_def] >>
   drule_all o1_deterministic_row_revert_payload >> simp[]
-QED
-*)
-Theorem o1_run_contracts_revert_payload_all_dead[local]:
-  k < LENGTH o1_fn_passes /\
-  ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
-  o1_ctx_shape C /\ o1_pre k C C' /\ o1_run_state_ok vo ==>
-  ?vi. fmp_variant (if k = 3 then SOME fmp else NONE) vi vo /\
-    !D. dead_wf D ==>
-      (o1_inv D k C vi /\
-       (k = 3 ==>
-         !g i bound.
-           MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
-           i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
-           venomLayout$initial_fmp_value (w2n vo.vs_initial_fmp) (w2n bound)
-             <= w2n fmp) /\
-       (k = 2 \/ k = 3 ==>
-        fmp_variant_room (if k = 3 then SOME fmp else NONE) C' vo) ==>
-       ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) C') D C C' vi vo /\ o1_inv D (SUC k) C' vo /\
-       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
-         ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vo = Abort Revert_abort t /\
-               t.vs_returndata = s.vs_returndata))
-Proof
-  cheat
 QED
 
 (* ===== Source shape ===== *)
