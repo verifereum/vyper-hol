@@ -462,17 +462,15 @@ Theorem runtime_selected_body_frag_full[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all runtime_selected_body_loop_calls_ok >> strip_tac >>
+  drule source_typing_ok_consts_ready >> strip_tac >>
   `IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)])` by
-    gvs[source_typing_ok_def, initial_evaluation_context_def,
-        optionTheory.IS_SOME_EXISTS] >>
+    simp[initial_evaluation_context_def] >>
   `EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
       (vyperTypeCallGraph$int_calls_stmts_when T ss)` by
     (qpat_assum `ss = subst_consts_stmts _ _` SUBST1_TAC >>
-     qpat_assum `source_typing_ok tops am tx`
-       (strip_assume_tac o REWRITE_RULE [source_typing_ok_def]) >>
      drule_then (rewrite_tac o single o CONJUNCT2)
        checked_singleton_subst_int_calls >>
-     drule_then ACCEPT_TAC singleton_external_body_calls_live) >>
+     drule_all_then ACCEPT_TAC singleton_external_body_calls_live) >>
   qspecl_then [`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,`shadow_ctx`,
     `func`,`shadow_func`,`cenv`,`cx`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,
     `ss`,`es`] mp_tac body_stmts_sim_full >>
@@ -816,7 +814,30 @@ Theorem runtime_body_endpoint_prepare:
   ^(runtimeBodyEndpointPrepareLib.prepare_tm ())
 Proof
   runtimeBodyEndpointPrepareLib.prepare_entry_tac () >>
-  runtimeBodyEndpointPrepareLib.prepare_bound_tac runtime_package_source_body >>
+  `external_entry_bound tops am tx vs.vs_outcomes (prefix ++ es0.gas_obs)
+     mut args dflts es0` by
+    (`es0 with gas_obs := es0.gas_obs = es0` by (Cases_on `es0` >> simp[]) >>
+     pop_assum (fn same =>
+       qpat_assum `!gx. external_entry_bound _ _ _ _ _ _ _ _ _`
+         (qspec_then `es0.gas_obs` (ACCEPT_TAC o PURE_REWRITE_RULE [same])))) >>
+  `!tgt. supported_stmts_expr_exists (expr_abi_decode_target_root tgt)
+       (subst_consts_stmts (module_consts_env tops []) fbody) ==>
+       occurs_abi_decode_target tgt tops` by
+    (rpt strip_tac >>
+     drule source_typing_ok_consts_ready >> strip_tac >>
+     `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
+     drule_all_then assume_tac checked_const_substitution_abi_decode_target >>
+     drule_all_then ACCEPT_TAC lookup_function_abi_decode_target_occurs) >>
+  rename1 `set_external_package_target _ _ =
+    (lbl,cenv0,pos_args,min_cds,is_payable,nr,nkey,ut',iv,compiled_body,rt)` >>
+  `nkey = global_nonreentrant_slot /\ ut' = T /\ iv = (mut = View) /\
+   rt = (if ret = NoneT then NONE else SOME ret)` by
+    (drule return_package_target_inversion >> strip_tac >>
+     drule return_package_metadata >> simp[]) >>
+  qpat_assum `Abbrev (compiled_body = _)` (fn eq =>
+    qpat_assum `set_external_package_target _ _ = _`
+      (assume_tac o MATCH_MP runtime_package_source_body o
+       PURE_REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] eq])) >>
   runtimeBodyEndpointPrepareLib.prepare_registration_tac () >>
   runtimeBodyEndpointPrepareLib.prepare_env_tac () >>
   runtimeBodyEndpointPrepareLib.prepare_reach_tac () >>

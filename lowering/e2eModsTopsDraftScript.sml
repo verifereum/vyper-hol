@@ -3068,18 +3068,18 @@ val linked_ctor_formal_pointers_tac =
 val linked_ctor_const_key_tac =
   `!ts acc id. MEM id (MAP FST (module_consts_env ts acc)) ==>
     MEM id (MAP FST acc) \/
-    ?vis e ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts` by
+    ?vis e gb ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts` by
     (POP_ASSUM_LIST (K ALL_TAC) >> ho_match_mp_tac constSubstTheory.module_consts_env_ind >>
      simp[constSubstTheory.module_consts_env_def, MEM_APPEND] >> metis_tac[]) >>
   `!src ts acc key. MEM key (MAP FST acc) \/
-    (?vis e id ty slot. key = (src,id) /\
-      MEM (VariableDecl vis (Constant e) id ty slot) ts) ==>
+    (?vis e gb id ty slot. key = (src,id) /\
+      MEM (VariableDecl vis (Constant e gb) id ty slot) ts) ==>
     MEM key (MAP FST (module_consts_env_mods src ts acc))` by
     (POP_ASSUM_LIST (K ALL_TAC) >> ho_match_mp_tac constSubstModsTheory.module_consts_env_mods_ind >>
      simp[constSubstModsTheory.module_consts_env_mods_def, MEM_APPEND] >> metis_tac[]) >>
   `!ms acc key. MEM key (MAP FST acc) \/
-    (?src ts vis e id ty slot. key = (src,id) /\ MEM (src,ts) ms /\
-      MEM (VariableDecl vis (Constant e) id ty slot) ts) ==>
+    (?src ts vis e gb id ty slot. key = (src,id) /\ MEM (src,ts) ms /\
+      MEM (VariableDecl vis (Constant e gb) id ty slot) ts) ==>
     MEM key (MAP FST (consts_env_mods_acc ms acc))` by
     (qpat_assum `!src ts acc key. _ ==> MEM key (MAP FST (module_consts_env_mods _ _ _))` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >> Induct >>
@@ -3097,7 +3097,7 @@ val linked_ctor_const_key_member_tac =
     (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
   qpat_assum `!ms acc key. _ ==> MEM key (MAP FST (consts_env_mods_acc ms acc))` irule >>
   simp[MEM_constants_order] >>
-  qpat_assum `MEM (VariableDecl _ (Constant _) _ _ _) decls` mp_tac >>
+  qpat_assum `MEM (VariableDecl _ (Constant _ _) _ _ _) decls` mp_tac >>
   qpat_assum `MEM (key0,decls) mods` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[];
 
@@ -5927,15 +5927,15 @@ val linked_ctor_constant_folds_tac =
    with the replacement at a qualified constant root. *)
 val linked_ctor_error_annotation_tac =
   `!src id replacement. ALOOKUP (consts_env_mods mods) (src,id) = SOME replacement ==>
-    ?ts vis init slot. MEM (src,ts) mods /\
-      MEM (VariableDecl vis (Constant init) id (expr_type replacement) slot) ts` by
+    ?ts vis init gb slot. MEM (src,ts) mods /\
+      MEM (VariableDecl vis (Constant init gb) id (expr_type replacement) slot) ts` by
     (qpat_assum `check_contract T am.layouts tx.target mods = SOME deploy_art` mp_tac >>
      qpat_assum `!src ts. MEM (src,ts) mods ==> ?A. constants_fold_module mods cells src ts FEMPTY = SOME A /\ _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> ntac 2 disch_tac >> rpt gen_tac >> disch_tac >>
      drule_all linkedConstantReplacementValueTheory.checked_linked_constant_replacement_value >>
-     disch_then (qx_choosel_then [`decls`,`vis`,`init`,`ty`,`slot`,`tv`,`v`]
+     disch_then (qx_choosel_then [`decls`,`vis`,`init`,`gb`,`ty`,`slot`,`tv`,`v`]
        (map_every assume_tac o CONJUNCTS)) >>
-     qexistsl_tac [`decls`,`vis`,`init`,`slot`] >>
+     qexistsl_tac [`decls`,`vis`,`init`,`gb`,`slot`] >>
      conj_tac >- (irule alistTheory.ALOOKUP_MEM >> FIRST_ASSUM ACCEPT_TAC) >> simp[]) >>
   `!env e.
     env.bare_globals = deploy_art.cta_bare_globals /\
@@ -5953,7 +5953,7 @@ val linked_ctor_error_annotation_tac =
        (qpat_x_assum `well_typed_expr env (TopLevelName ann (key0,key1))` mp_tac >>
         simp[artifact_env_def, vyperTypeSystemTheory.well_typed_expr_def]) >>
      qpat_assum `well_typed_expr (artifact_env deploy_art mods NONE) _` mp_tac >>
-     qpat_assum `MEM (VariableDecl _ (Constant _) key1 (expr_type replacement) _) _` mp_tac >>
+     qpat_assum `MEM (VariableDecl _ (Constant _ _) key1 (expr_type replacement) _) _` mp_tac >>
      qpat_assum `MEM (key0,_) mods` mp_tac >>
      qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME mods` mp_tac >>
      qpat_assum `check_contract T am.layouts tx.target mods = SOME deploy_art` mp_tac >>
@@ -7783,9 +7783,9 @@ val linked_ctor_constant_replacement_tac =
     EVERY (no_sha256_expr o SND) (consts_env_mods mods) /\
     EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) ==>
     !src id r. ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
-    ?ts vis init ty slot tv v.
+    ?ts vis init gb ty slot tv v.
       ALOOKUP mods src = SOME ts /\
-      MEM (VariableDecl vis (Constant init) id ty slot) ts /\
+      MEM (VariableDecl vis (Constant init gb) id ty slot) ts /\
       expr_type r = ty /\ constant_expr mods r /\
       vyperSubscriptOverlap$accesses_expr r = [] /\
       evaluate_type (get_tenv cx) ty = SOME tv /\
@@ -7800,7 +7800,7 @@ val linked_ctor_constant_replacement_tac =
      qx_gen_tac `fold_cells` >> disch_then (map_every assume_tac o CONJUNCTS) >>
      map_every qx_gen_tac [`cell_src`,`cell_id`,`replacement`] >> disch_tac >>
      drule_all linkedConstantReplacementValueTheory.checked_linked_constant_replacement_value >>
-     disch_then (qx_choosel_then [`decls`,`decl_vis`,`decl_init`,`decl_ty`,
+     disch_then (qx_choosel_then [`decls`,`decl_vis`,`decl_init`,`decl_gb`,`decl_ty`,
                                   `decl_slot`,`value_ty`,`cell_value`]
        (map_every assume_tac o CONJUNCTS)) >>
      `no_sha256_expr replacement` by
@@ -7819,7 +7819,7 @@ val linked_ctor_constant_replacement_tac =
        simp[NoAsms, artifact_env_def] >>
      `!st. eval_expr cx replacement st = (INL (Value cell_value),st)` by
        drule_all_then ACCEPT_TAC linkedConstantReplacementEvalTheory.eval_closed_constant_expr >>
-     qexistsl_tac [`decls`,`decl_vis`,`decl_init`,`decl_ty`,`decl_slot`,`value_ty`,`cell_value`] >>
+     qexistsl_tac [`decls`,`decl_vis`,`decl_init`,`decl_gb`,`decl_ty`,`decl_slot`,`value_ty`,`cell_value`] >>
      asm_rewrite_tac[]);
 
 val linked_positive_epilogue_alloc_producers_tac =
@@ -7921,9 +7921,9 @@ val linked_ctor_constant_roots_tac =
         ?A. constants_fold_module mods root_cells src ts FEMPTY = SOME A /\
             A SUBMAP get_source_immutables src root_cells) /\
       (!src id r. ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
-        ?ts vis init ty slot tv v.
+        ?ts vis init gb ty slot tv v.
           ALOOKUP mods src = SOME ts /\
-          MEM (VariableDecl vis (Constant init) id ty slot) ts /\
+          MEM (VariableDecl vis (Constant init gb) id ty slot) ts /\
           expr_type r = ty /\ constant_expr mods r /\
           vyperSubscriptOverlap$accesses_expr r = [] /\
           evaluate_type (get_tenv cx) ty = SOME tv /\
@@ -7968,7 +7968,7 @@ val linked_ctor_constant_roots_tac =
          simp[constSubstCorrectTheory.checked_frame_context_def] >>
          qexists_tac `cx.in_deploy` >> first_assum ACCEPT_TAC)
      >- (map_every qx_gen_tac [`src`,`id`,`r`] >> disch_tac >>
-         hit (qx_choosel_then [`ts`,`vis`,`init`,`ty`,`slot`,`tv`,`v`]
+         hit (qx_choosel_then [`ts`,`vis`,`init`,`gb`,`ty`,`slot`,`tv`,`v`]
                 (map_every assume_tac o CONJUNCTS)) >>
          `MEM (cx.txn.target,src,id,tv,v) roots` by
            (simp[NoAsms, Abbr `roots`, MEM_MAP, pairTheory.EXISTS_PROD] >>
@@ -7978,7 +7978,7 @@ val linked_ctor_constant_roots_tac =
            drule_all_then (ACCEPT_TAC o CONJUNCT1) vyperTypeEnvTheory.imms_well_typed_get_source_immutables >>
          `declared_constant mods src id` by
            (simp[declared_constant_def] >>
-            qexistsl_tac [`ts`,`vis`,`init`,`ty`,`slot`] >> simp[alistTheory.ALOOKUP_MEM]) >>
+            qexistsl_tac [`ts`,`vis`,`init`,`gb`,`ty`,`slot`] >> simp[alistTheory.ALOOKUP_MEM]) >>
          `FLOOKUP env.bare_globals (src,id) = SOME ty` by
            (qpat_assum `constSubstCorrect$frame_maps env deploy_art`
               (assume_tac o CONJUNCT1 o REWRITE_RULE [constSubstCorrectTheory.frame_maps_def]) >>
@@ -7988,7 +7988,7 @@ val linked_ctor_constant_roots_tac =
          `FLOOKUP deploy_art.cta_toplevel_vtypes (src,id) = SOME (Type ty)` by
            (qpat_assum `check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME deploy_art`
               (mp_then Any mp_tac vyperTypeContractStaticMapsTheory.check_contract_bare_global_toplevel_vtype) >>
-            disch_then (qspecl_then [`vis`,`ty`,`ts`,`src`,`Constant init`,`slot`,`id`] mp_tac) >>
+            disch_then (qspecl_then [`vis`,`ty`,`ts`,`src`,`Constant init gb`,`slot`,`id`] mp_tac) >>
             simp[]) >>
          asm_rewrite_tac[] >> qexistsl_tac [`Value v`,`v`] >>
          conj_tac

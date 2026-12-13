@@ -12,9 +12,9 @@ Theorem checked_ordered_const_inputs_mods:
   (?ini last. constants_fold mods ini (constants_order mods) = SOME last /\
               (!s n. declared_constant mods s n ==>
                      FLOOKUP (get_source_immutables s ini) n = NONE)) /\
-  (!s ts vis e id ty slot.
+  (!s ts vis e gb id ty slot.
      MEM (s,ts) (constants_order mods) /\
-     MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+     MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
      constant_expr mods e)
 Proof
   strip_tac >> conj_tac
@@ -38,8 +38,8 @@ QED
 Theorem consts_env_mods_acc_range:
   (!base src ts out prefix.
      constants_fold_module mods base src ts FEMPTY = SOME out /\
-     (!vis e id ty slot.
-        MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+     (!vis e gb id ty slot.
+        MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
         constant_expr mods e) /\
      (!s n. declared_constant mods s n /\
             IS_SOME (FLOOKUP (get_source_immutables s base) n) ==>
@@ -53,8 +53,8 @@ Theorem consts_env_mods_acc_range:
             constant_expr [] r)) ==>
   !rest base last prefix.
     constants_fold mods base rest = SOME last /\
-    (!src ts vis e id ty slot.
-       MEM (src,ts) rest /\ MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+    (!src ts vis e gb id ty slot.
+       MEM (src,ts) rest /\ MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
        constant_expr mods e) /\
     (!s n. declared_constant mods s n /\
            IS_SOME (FLOOKUP (get_source_immutables s base) n) ==>
@@ -71,17 +71,17 @@ Proof
   map_every qx_gen_tac [`imms`,`last`,`prefix`] >> strip_tac >>
   Cases_on `constants_fold_module mods imms src ts FEMPTY` >>
   gvs[constants_fold_def, consts_env_mods_acc_def] >>
-  `!vis e id ty slot.
-     MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+  `!vis e gb id ty slot.
+     MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
      constant_expr mods e` by
-    (qpat_assum `!u tops vis e id ty slot. _`
+    (qpat_assum `!u tops vis e gb id ty slot. _`
        (qspecl_then [`src`,`ts`] mp_tac) >> simp[]) >>
-  `!u tops vis e id ty slot.
-     MEM (u,tops) rest /\ MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
+  `!u tops vis e gb id ty slot.
+     MEM (u,tops) rest /\ MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
      constant_expr mods e` by
     (map_every qx_gen_tac [`u`,`tops`] >>
      Cases_on `MEM (u,tops) rest` >> simp[] >>
-     qpat_assum `!a b vis e id ty slot. _`
+     qpat_assum `!a b vis e gb id ty slot. _`
        (qspecl_then [`u`,`tops`] mp_tac) >> simp[]) >>
   asm "step" (drule_all_then strip_assume_tac) >>
   rename1 `constants_fold_module mods imms src ts FEMPTY = SOME out` >>
@@ -104,7 +104,7 @@ Theorem module_consts_env_mods_prefix:
       constant_expr [] (fold_const_expr (subst_consts_expr_mods prefix e))) ==>
     !out prefix.
       constants_fold_module mods base src ts m = SOME out /\
-      (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+      (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
          constant_expr mods e) /\
       (!s n. declared_constant mods s n /\
              IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src m base)) n) ==>
@@ -122,10 +122,10 @@ Proof
   >- (simp[] >> rpt strip_tac >> first_x_assum irule >> goal_assum ACCEPT_TAC)
   >- (rpt (gen_tac ORELSE disch_tac) >>
       pop_assum strip_assume_tac >>
+      qpat_x_assum `!vis e gb id ty slot. MEM _ (_::_) ==> _`
+        (strip_assume_tac o SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM]) >>
       qpat_x_assum `(case _ of NONE => _ | SOME _ => _) = SOME _`
         (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
-      qpat_x_assum `!vis e id ty slot. MEM _ (_::_) ==> _`
-        (strip_assume_tac o SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM]) >>
       qmatch_assum_rename_tac
         `constant_value ms (merge_constant_imms sid acc ini) init = SOME value` >>
       rename1 `evaluate_type (type_env_all_modules ms) _ = SOME tv` >>
@@ -153,7 +153,7 @@ Proof
       rpt gen_tac >> Cases_on `ALOOKUP prefix k` >>
       rw[ALOOKUP_APPEND] >> gvs[] >> metis_tac[]) >>
   rpt (gen_tac ORELSE disch_tac) >> pop_assum strip_assume_tac >>
-  qpat_x_assum `!vis e id ty slot. MEM _ (_::_) ==> _`
+  qpat_x_assum `!vis e gb id ty slot. MEM _ (_::_) ==> _`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
   last_x_assum mp_tac >> (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then match_mp_tac >> rpt conj_tac >> first_assum ACCEPT_TAC

@@ -12,8 +12,12 @@ import hashlib
 import json
 import platform
 import subprocess
+import sys
 from importlib.metadata import version
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from pinned_vyper import PinnedVyper
 
 
 def run(arguments: list[str], *, cwd: Path | None = None) -> str:
@@ -35,10 +39,7 @@ def first_difference(left: bytes, right: bytes) -> int | None:
 
 def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
     """Export independent pinned-Vyper AST, layout and bytecode inputs."""
-    pin = (repo / "VYPER_PIN").read_text().strip()
-    compiler = run(["vyper", "--version"]).strip()
-    if not compiler.endswith("commit." + pin[:8]):
-        raise ValueError(f"Vyper {compiler} does not match VYPER_PIN {pin}")
+    compiler = PinnedVyper.from_current_python(repo)
     output.mkdir(parents=True, exist_ok=True)
     # Sources the pinned compiler rejects keep oracles from another version.
     rejects_file = corpus / "compiler-rejects.txt"
@@ -46,23 +47,23 @@ def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
     for source in sorted((corpus / "sources").glob("*.vy")):
         stem = source.stem
         if stem in rejects:
-            if subprocess.run([
-                    "vyper", "--experimental-codegen", "--evm-version",
-                    "prague", "-O", "none", str(source)],
+            if subprocess.run(compiler.command(
+                    "--experimental-codegen", "--evm-version",
+                    "prague", "-O", "none", str(source)),
                     capture_output=True).returncode == 0:
                 raise ValueError(f"{source.name} now compiles: regenerate it "
                                  f"and remove it from {rejects_file.name}")
             continue
         raw = output / (stem + ".raw.json")
-        raw.write_text(run(["vyper", "-f", "annotated_ast,layout", str(source)]))
-        run(["python3", str(repo / "tests/sanitize_check_contract_json.py"),
+        raw.write_text(run(compiler.annotated_ast_command(source)))
+        run([sys.executable, str(repo / "tests/sanitize_check_contract_json.py"),
              str(raw), str(output / (stem + ".json")), "--replace",
              str(source.parent) + "/="])
         raw.unlink()
-        deploy, runtime = run([
-            "vyper", "--experimental-codegen", "--evm-version", "prague",
+        deploy, runtime = run(compiler.command(
+            "--experimental-codegen", "--evm-version", "prague",
             "-O", "none", "--disable-bytecode-metadata", "-f",
-            "bytecode,bytecode_runtime", str(source)]).splitlines()
+            "bytecode,bytecode_runtime", str(source))).splitlines()
         (output / (stem + ".hex")).write_text(
             f"deploy={deploy.removeprefix('0x')}\n"
             f"runtime={runtime.removeprefix('0x')}\n")
@@ -74,8 +75,8 @@ def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
                     raise ValueError(f"independent oracle changed: {expected.name}")
     provenance = {
         "producer": "pinned Python Vyper",
-        "vyper_commit": pin,
-        "vyper_version": compiler,
+        "vyper_commit": compiler.commit,
+        "vyper_version": compiler.version,
         "python_version": platform.python_version(),
         "dependencies": {
             package: version(package)

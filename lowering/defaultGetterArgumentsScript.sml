@@ -52,17 +52,25 @@ Theorem supported_public_getter_argument_types[local]:
 Proof
   Cases_on `decl` >> simp[public_getter_def] >>
   Cases_on `v` >> simp[public_getter_def] >>
-  rpt strip_tac >>
-  gvs[supported_declaration_header_def, AllCaseEqs(), getter_def]
-  >- (pairarg_tac >> gvs[] >> Cases_on `t` >>
-      gvs[is_ArrayT_def, ArrayT_type_def] >>
-      pairarg_tac >> gvs[] >>
-      irule supported_build_getter_argument_types >>
-      goal_assum (drule_at Any) >>
-      simp[supported_hashmap_key_type_def, supported_scalar_type_def, supported_word_type_def,
-           supported_int_width_def]) >>
-  Cases_on `o'` >> gvs[] >> pairarg_tac >> gvs[] >>
-  pairarg_tac >> gvs[] >>
+  rpt strip_tac
+  >- (rename1 `VariableDecl (Public nr0) vm id typ slot` >>
+      Cases_on `is_ArrayT typ` >> gvs[variable_getter_def, getter_def] >>
+      `?as0 rt e.
+         build_getter (TopLevelName typ (NONE,id)) (BaseT (UintT 256))
+           (Type (ArrayT_type typ)) 0 = (as0,rt,e)` by metis_tac[pair_CASES] >>
+      `supported_hashmap_key_type (BaseT (UintT 256))` by
+        simp[supported_hashmap_key_type_def, supported_scalar_type_def,
+             supported_word_type_def, supported_int_width_def] >>
+      `EVERY (\arg. is_word_type (SND arg) \/
+                    is_bytestring_type (SND arg)) as0` by
+        metis_tac[supported_build_getter_argument_types] >>
+      Cases_on `vm` >> gvs[] >>
+      rename1 `supported_declaration_header _
+                 (VariableDecl _ (Constant cin obase) _ _ _)` >>
+      Cases_on `obase` >> gvs[]) >>
+  rename1 `HashMapDecl (Public nr0) tr id kt vt slot` >>
+  Cases_on `slot` >> gvs[supported_declaration_header_def, getter_def] >>
+  rpt (pairarg_tac >> gvs[]) >>
   metis_tac[supported_build_getter_argument_types]
 QED
 

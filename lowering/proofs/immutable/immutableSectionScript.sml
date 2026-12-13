@@ -152,7 +152,7 @@ QED
 Theorem immutable_section_capacity_probe:
   LENGTH (immutables_section
     [VariableDecl Private Immutable "X" (BaseT (UintT 256)) NONE;
-     VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 7))) "C" (BaseT (UintT 256)) NONE;
+     VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 7)) NONE) "C" (BaseT (UintT 256)) NONE;
      VariableDecl Private Immutable "X" (BaseT (StringT 40)) NONE] []) = 128
 Proof
   simp[immutables_section_length] >> EVAL_TAC
