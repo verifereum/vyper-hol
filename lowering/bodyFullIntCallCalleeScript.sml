@@ -2763,51 +2763,6 @@ fun intcall_plain_retq c =
 
 val intcall_frame_plain_retq = intcall_plain_retq ``ce:compile_env``;
 val intcall_site_plain_retq = intcall_plain_retq ``site:compile_env``;
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `is_word_type ty ==> ce.ce_returns_count = 1` by
-    simp[intcall_return_word_count] >>
-  Cases_on `has_rb`
-  >- (simp[NoAsms] >> irule intcall_callee_buffered_frame_ret >>
-      `~is_word_type ty` by (strip_tac >> res_tac >> fs[]) >>
-      simp[] >> metis_tac[intCallReturnMemTheory.intret_mem_q_def]) >>
-  simp[NoAsms] >>
-  pure_rewrite_tac[frame_ret_ok_full_mods_def] >>
-  rpt gen_tac >> rename1 `same_frame ce site` >> strip_tac >>
-  drule_then strip_assume_tac intcall_return_frame_metadata >>
-  Cases_on `eo`
-  >- (`ty = NoneT` by fs[vyperTypeSystemTheory.type_stmt_def, AllCaseEqs()] >>
-      `ce.ce_returns_count = 0` by fs[returns_stack_count_def] >>
-      gvs[] >>
-      irule intcall_return_retq_weaken >> qexists `^intcall_frame_plain_retq` >>
-      simp[] >> irule selected_void_return_frag_mods >> simp[] >>
-      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      `FST site.ce_nonreentrant /\ ~SND (SND (SND site.ce_nonreentrant)) ==>
-         FST (SND (SND site.ce_nonreentrant))` by simp[] >>
-      drule_all selected_unlock_exit_taint_mods >> simp[]) >>
-  rename1 `Return (SOME e)` >>
-  `ty <> NoneT` by fs[typedCopyPtrTheory.type_stmt_return_some_iff] >>
-  `evaluate_type (get_tenv cx) ty = SOME tv` by simp[] >>
-  Cases_on `is_word_type ty`
-  >- (`ce.ce_returns_count = 1 /\ ce.ce_return_buf = NONE` by simp[] >>
-      gvs[] >>
-      irule intcall_return_retq_weaken >> qexists `^intcall_site_plain_retq` >>
-      conj_tac
-      >- (rpt gen_tac >> BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-          drule_all_then strip_assume_tac intcall_return_word_rebase >> simp[]) >>
-      irule selected_word_return_frag_mods >> simp[] >> conj_tac
-      >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-          drule_all selected_unlock_exit_taint_mods >> simp[]) >>
-      qexists `env` >> simp[]) >>
-  `0 < ce.ce_returns_count /\ ce.ce_return_buf = NONE` by
-    (conj_tac >- (CCONTR_TAC >> gvs[]) >> simp[]) >>
-  gvs[] >>
-  irule intcall_return_retq_weaken >> qexists `^intcall_frame_plain_retq` >>
-  simp[] >> irule selected_stack_return_frag_mods >>
-  simp[] >> qexistsl [`env`, `mods`] >> simp[]
-QED
-*)
 Theorem intcall_callee_frame_return[local]:
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\
@@ -2834,7 +2789,52 @@ Theorem intcall_callee_frame_return[local]:
            imm_section_dead_mods ce (mem_bytes_at 0 lo u.vs_memory) i))
     ce ty
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `is_word_type ty ==> ce.ce_returns_count = 1` by
+    simp[intcall_return_word_count] >>
+  Cases_on `has_rb`
+  >- (simp[NoAsms] >> irule intcall_callee_buffered_frame_ret >>
+      `~is_word_type ty` by (strip_tac >> res_tac >> fs[]) >>
+      simp[] >> metis_tac[intCallReturnMemTheory.intret_mem_q_def]) >>
+  simp[NoAsms] >>
+  pure_rewrite_tac[frame_ret_ok_full_mods_def] >>
+  rpt gen_tac >> rename1 `same_frame ce site` >> strip_tac >>
+  drule_then strip_assume_tac intcall_return_frame_metadata >>
+  Cases_on `eo`
+  >- (`ty = NoneT` by fs[vyperTypeSystemTheory.type_stmt_def, AllCaseEqs()] >>
+      `ce.ce_returns_count = 0` by fs[returns_stack_count_def] >>
+      gvs[] >>
+      irule intcall_return_retq_weaken >> qexists `^intcall_frame_plain_retq` >>
+      simp[] >>
+      qpat_assum `site.ce_modules = ce.ce_modules` (once_rewrite_tac o single o SYM) >>
+      irule selected_void_return_frag_mods >> simp[] >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      `FST site.ce_nonreentrant /\ ~SND (SND (SND site.ce_nonreentrant)) ==>
+         FST (SND (SND site.ce_nonreentrant))` by simp[] >>
+      drule_all selected_unlock_exit_taint_mods >> simp[]) >>
+  rename1 `Return (SOME e)` >>
+  `ty <> NoneT` by fs[typedCopyPtrTheory.type_stmt_return_some_iff] >>
+  `evaluate_type (get_tenv cx) ty = SOME tv` by simp[] >>
+  Cases_on `is_word_type ty`
+  >- (`ce.ce_returns_count = 1 /\ ce.ce_return_buf = NONE` by simp[] >>
+      gvs[] >>
+      irule intcall_return_retq_weaken >> qexists `^intcall_site_plain_retq` >>
+      conj_tac
+      >- (rpt gen_tac >> BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+          drule_all_then strip_assume_tac intcall_return_word_rebase >> simp[]) >>
+      qpat_assum `site.ce_modules = ce.ce_modules` (once_rewrite_tac o single o SYM) >>
+      irule selected_word_return_frag_mods >> simp[] >> conj_tac
+      >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+          drule_all selected_unlock_exit_taint_mods >> simp[]) >>
+      qexists `env` >> simp[]) >>
+  `0 < ce.ce_returns_count /\ ce.ce_return_buf = NONE` by
+    (conj_tac >- (CCONTR_TAC >> gvs[]) >> simp[]) >>
+  gvs[] >>
+  irule intcall_return_retq_weaken >> qexists `^intcall_frame_plain_retq` >>
+  simp[] >>
+  qpat_assum `site.ce_modules = ce.ce_modules` (once_rewrite_tac o single o SYM) >>
+  irule selected_stack_return_frag_mods >>
+  simp[] >> qexistsl [`env`, `mods`] >> simp[]
 QED
 
 (* Newly materialized locals lie above the entry frontier. Borrowed
@@ -3763,17 +3763,6 @@ Proof
        loweringStateRelDefsTheory.log_entry_equiv_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  rewrite_tac[intcall_callee_exit_full_mods_def, bodyIntCallSeamsTheory.intcall_callee_exit_mods_def] >>
-  conj_tac
-  >- (disj2_tac >> qexistsl_tac [`v`,`ir`,`s`,`out`] >>
-      simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-      rpt strip_tac >> first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
-  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem intcall_callee_exit_assemble_mods[local]:
   unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),out) /\
   storage_well_formed_on cx out (FST H) /\
@@ -3798,7 +3787,13 @@ Theorem intcall_callee_exit_assemble_mods[local]:
   intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count accs rb n m t tn
     (INL v) ee (G',tn') (IntRet ir s)
 Proof
-  cheat
+  strip_tac >>
+  rewrite_tac[intcall_callee_exit_full_mods_def, bodyIntCallSeamsTheory.intcall_callee_exit_mods_def] >>
+  conj_tac
+  >- (disj2_tac >> qexistsl_tac [`v`,`ir`,`s`,`out`] >>
+      simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+      rpt strip_tac >> first_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
+  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem intcall_callee_return_to_caller_mods[local]:

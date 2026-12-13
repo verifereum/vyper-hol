@@ -960,7 +960,6 @@ QED
 Resume intcall_return_normal_owned[abort_domain]:
   metis_tac[]
 QED
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume intcall_return_normal_owned[intret]:
   `?out. unlock_if_nr cx nr (is_view_mut mut) (ee with gas_obs := []) =
            (INL (),out)` by
@@ -1035,7 +1034,7 @@ Resume intcall_return_normal_owned[intret]:
      disch_then (qspec_then `PG` strip_assume_tac) >> gvs[]) >>
   qhdtm_assum `intcall_entry_full_mods` (fn entry =>
     let val th = PURE_REWRITE_RULE [intcall_entry_full_mods_def] entry
-    in map_every (assume_tac o (fn i => cj i th)) [17, 18, 20, 22] end) >>
+    in map_every (assume_tac o (fn i => cj i th)) [17, 18, 20, 23] end) >>
   `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
     ghost_kept_at lo cenv es0 sa G0 tn0 s0
       (DRESTRICT G (COMPL (set inst.inst_outputs)))
@@ -1209,10 +1208,6 @@ Resume intcall_return_normal_owned[intret]:
   qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _` irule >>
   gvs[vyperStorageFootprintTheory.storage_trace_domain_def]
 QED
-*)
-Resume intcall_return_normal_owned[intret]:
-  cheat
-QED
 Resume intcall_return_normal_owned[register_post]:
   rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >> qexists `marks` >> disj2_tac >>
   disj1_tac >>
@@ -1250,7 +1245,7 @@ Resume intcall_return_normal_owned[register_post]:
     (fn th => qpat_assum `run_inst_seq _ _ = OK stored`
       (assume_tac o REWRITE_RULE [th])) >>
   qpat_assum `nret <> 0` (fn nz =>
-    qpat_assum `intcall_callee_exit_full_mods mods (DF,lo) H' func cenv cx mut nr rtv nret _ _ _ _ _ _ _ _ _`
+    qpat_assum `intcall_callee_exit_full_mods mods (DF,lo) H' func cenv cx mut nr rtv nret _ _ _ _ _ _ _ _ _ _`
       (assume_tac o REWRITE_RULE [nz])) >>
   qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> ghost_inv_at _ _ _ _ _ _ _ _ _`
     (qspec_then `H'` mp_tac) >>
@@ -1278,7 +1273,7 @@ Resume intcall_return_normal_owned[register_post]:
       mp_tac intcall_return_register_post) >>
   disch_then (fn th =>
     qhdtm_assum `intcall_callee_exit_full_mods`
-      (mp_then (Pat `intcall_callee_exit_full_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+      (mp_then (Pat `intcall_callee_exit_full_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
         mp_tac th)) >>
   disch_then (fn th =>
     qpat_assum `bind_outputs inst.inst_outputs _ _ = SOME returned`
@@ -1675,7 +1670,7 @@ Resume intcall_return_normal_owned[void_buffer]:
     metis_tac[]) >>
  `!mem. mem_agree_outside tc.t_mem returned.vs_memory mem ==>
     val_in_memory rtv v (w2n (HD argv)) mem` by
-   (qpat_assum `intcall_callee_exit_full_mods mods _ H' _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+   (qpat_assum `intcall_callee_exit_full_mods mods _ H' _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
     qpat_assum `rbs <> 0` mp_tac >>
     qpat_assum `returned.vs_memory = cs.vs_memory` mp_tac >>
     rpt (pop_assum kall_tac) >>
