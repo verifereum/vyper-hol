@@ -118,7 +118,31 @@ QED
 
 (* Only writes into the payload and the designated private allocations
    are allowed between the compiler's two cuts. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem abi_encode_saved_state_phase_pure:
+  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
+    shared pbase capacity root dst dst_offset prefix a u Gu tu /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
+  (?H. valid_horizon cx st0 H ee.storage_trace) /\
+  local_ptrs_reserved ce se /\ fn_inst_ids_distinct func /\
+  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
+  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
+  ci_mono a c /\ window_phase ctx func a c ids outs u v /\
+  abi_encode_exec_frame func u v /\
+  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
+  (!x. not_fresh_at a x ==>
+    FLOOKUP Gv x = FLOOKUP Gu x /\ op_taint tv (Var x) = op_taint tu (Var x)) /\
+  tv.t_stor = tu.t_stor /\ tv.t_trans = tu.t_trans /\ tv.t_imm = tu.t_imm /\
+  shared NOTIN ids /\ (!aid. aid IN ids ==> se.cs_next_id <= aid) /\
+  EVERY (\(p,n). pbase+dst_offset <= p /\ p+n <= pbase+capacity) outs /\
+  (!aid. aid IN shared INSERT ids ==>
+    ?inst x. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
+      inst.inst_id = aid /\ inst.inst_outputs = [x] /\ not_local_ptr ce ee.scopes x) /\
+  (!i. EVERY (\(p,n). i < p \/ p+n <= i) outs /\
+    (!aid p n. aid IN ids /\ FLOOKUP v.vs_allocas aid = SOME (p,n) ==>
+      i < p \/ p+n <= i) /\ i IN tv.t_mem ==> i IN tu.t_mem) ==>
+  (pure_frame ce func ee se u v /\ wb_frame ce ee ee se u v) /\
+  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
+    shared pbase capacity root dst dst_offset prefix c v Gv tv
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_encode_saved_state_resources >> strip_tac >>
@@ -153,6 +177,38 @@ Proof
     (qx_choose_then `hz` assume_tac) >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s`
     (drule_then assume_tac) >>
+  `lo <= pbase` by
+    (qpat_assum `allocas_from lo u` (drule_then ACCEPT_TAC o REWRITE_RULE [allocas_from_def])) >>
+  `allocas_from lo v` by
+    (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee v /\ _`
+       (qspec_then `hz` (drule_then
+          (ACCEPT_TAC o cj 7 o REWRITE_RULE [ghost_inv_at_def] o cj 3)))) >>
+  `!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 s.vs_memory /\
+      (j IN tv.t_mem ==> j IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     `EVERY (\(p,n). j < p \/ p+n <= j) outs` by
+       (simp_tac (srw_ss()) [EVERY_MEM, FORALL_PROD] >>
+        qx_genl_tac [`p`,`n`] >> disch_tac >>
+        qpat_assum `EVERY (\(p,n). pbase+dst_offset <= p) outs`
+          (qspecl_then [`p`,`n`] (drule_then mp_tac) o
+           SIMP_RULE (srw_ss()) [EVERY_MEM, FORALL_PROD]) >> decide_tac) >>
+     `!aid p n. aid IN ids /\ FLOOKUP v.vs_allocas aid = SOME (p,n) ==>
+        j < p \/ p+n <= j` by
+       (rpt strip_tac >> disj1_tac >>
+        qpat_assum `allocas_from lo v` (drule_then mp_tac o REWRITE_RULE [allocas_from_def]) >>
+        decide_tac) >>
+     qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+       (drule_then strip_assume_tac) >>
+     conj_tac
+     >- (qpat_assum `mem_bytes_at j 1 u.vs_memory = _` (SUBST1_TAC o SYM) >>
+         qpat_assum `window_phase ctx func a c ids outs u v`
+           (qspec_then `j` MATCH_MP_TAC o cj 3 o
+            REWRITE_RULE [abiEncoderRegisteredEffectTheory.abi_encoder_registered_effect_def] o
+            MATCH_MP window_phase_effect) >> conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_tac >>
+     qpat_assum `j IN tu.t_mem ==> j IN tn.t_mem` MATCH_MP_TAC >>
+     qpat_assum `!i. EVERY _ outs /\ _ ==> i IN tu.t_mem`
+       (qspec_then `j` MATCH_MP_TAC) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `wb_frame ce ee ee se s v /\ ghost_kept_at lo ce ee se G tn s Gv tv` by
     (conj_tac
      >- (irule (horizonTypeLib.at_horizon_named "H" exprSimWordArgsTheory.wb_frame_trans) >>
@@ -171,48 +227,11 @@ Proof
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   asm_rewrite_tac[] >> decide_tac
 QED
-*)
-Theorem abi_encode_saved_state_phase_pure:
-  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
-    shared pbase capacity root dst dst_offset prefix a u Gu tu /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
-  (?H. valid_horizon cx st0 H ee.storage_trace) /\
-  local_ptrs_reserved ce se /\ fn_inst_ids_distinct func /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  ci_mono a c /\ window_phase ctx func a c ids outs u v /\
-  abi_encode_exec_frame func u v /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
-  (!x. not_fresh_at a x ==>
-    FLOOKUP Gv x = FLOOKUP Gu x /\ op_taint tv (Var x) = op_taint tu (Var x)) /\
-  tv.t_stor = tu.t_stor /\ tv.t_trans = tu.t_trans /\ tv.t_imm = tu.t_imm /\
-  shared NOTIN ids /\ (!aid. aid IN ids ==> se.cs_next_id <= aid) /\
-  EVERY (\(p,n). pbase+dst_offset <= p /\ p+n <= pbase+capacity) outs /\
-  (!aid. aid IN shared INSERT ids ==>
-    ?inst x. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
-      inst.inst_id = aid /\ inst.inst_outputs = [x] /\ not_local_ptr ce ee.scopes x) /\
-  (!i. EVERY (\(p,n). i < p \/ p+n <= i) outs /\
-    (!aid p n. aid IN ids /\ FLOOKUP v.vs_allocas aid = SOME (p,n) ==>
-      i < p \/ p+n <= i) /\ i IN tv.t_mem ==> i IN tu.t_mem) ==>
-  (pure_frame ce func ee se u v /\ wb_frame ce ee ee se u v) /\
-  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
-    shared pbase capacity root dst dst_offset prefix c v Gv tv
-Proof
-  cheat
-QED
 
 Theorem abi_encode_saved_state_phase =
   let val premise = fst (dest_imp (concl abi_encode_saved_state_phase_pure))
   in DISCH premise (CONJUNCT2 (UNDISCH abi_encode_saved_state_phase_pure)) end
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`] abi_encode_saved_state_phase) >>
-  drule_then (fn th => asm_rewrite_tac[MATCH_MP abi_encode_saved_state_extcall th])
-    extcall_direct_state_selector_length
-QED
-*)
 Theorem extcall_direct_state_phase:
   extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst selector a u Gu tu /\
@@ -241,7 +260,28 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem abi_encode_saved_state_unwrap:
+  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
+    shared pbase capacity root dst dst_offset prefix a u Gu tu /\
+  (?H. valid_horizon cx st0 H ee.storage_trace) /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
+  local_ptrs_reserved ce se /\ ci_mono a c /\
+  (!name p n. local_region ce ee.scopes u name p n ==>
+    pbase+capacity <= p \/ p+n <= pbase) /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    stmt_state_rel H ctx func ce cx ee v /\ storage_well_formed_on cx ee (FST H) /\
+    ghost_inv_at (DF H) lo d ce cx ee Gv tv v) /\
+  wb_frame ce ee ee a u v /\ ghost_kept_at lo ce ee a Gu tu u Gv tv /\
+  (!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+    (j IN tv.t_mem ==> j IN tu.t_mem)) /\
+  (!x. not_fresh_at a x ==>
+    lookup_var x v = lookup_var x u /\ FLOOKUP Gv x = FLOOKUP Gu x /\
+    op_taint tv (Var x) = op_taint tu (Var x)) /\
+  alloca_history func v /\ u.vs_alloca_next <= v.vs_alloca_next /\
+  ~v.vs_halted /\ v.vs_current_bb = c.cs_current_bb /\
+  v.vs_inst_idx = LENGTH c.cs_current_insts ==>
+  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
+    shared pbase capacity root dst dst_offset prefix c v Gv tv
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -279,6 +319,14 @@ Proof
     (qx_choose_then `hz` assume_tac) >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s`
     (drule_then assume_tac) >>
+  `!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 s.vs_memory /\
+      (j IN tv.t_mem ==> j IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+       (drule_then strip_assume_tac) >>
+     qpat_assum `!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = _ /\ _`
+       (drule_then strip_assume_tac) >>
+     simp[]) >>
   `wb_frame ce ee ee se s v /\ ghost_kept_at lo ce ee se G tn s Gv tv` by
     (conj_tac
      >- (irule (horizonTypeLib.at_horizon_named "H" exprSimWordArgsTheory.wb_frame_trans) >>
@@ -296,41 +344,7 @@ Proof
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   asm_rewrite_tac[] >> decide_tac
 QED
-*)
-Theorem abi_encode_saved_state_unwrap:
-  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
-    shared pbase capacity root dst dst_offset prefix a u Gu tu /\
-  (?H. valid_horizon cx st0 H ee.storage_trace) /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
-  local_ptrs_reserved ce se /\ ci_mono a c /\
-  (!name p n. local_region ce ee.scopes u name p n ==>
-    pbase+capacity <= p \/ p+n <= pbase) /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx func ce cx ee v /\ storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d ce cx ee Gv tv v) /\
-  wb_frame ce ee ee a u v /\ ghost_kept_at lo ce ee a Gu tu u Gv tv /\
-  (!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 u.vs_memory /\
-    (j IN tv.t_mem ==> j IN tu.t_mem)) /\
-  (!x. not_fresh_at a x ==>
-    lookup_var x v = lookup_var x u /\ FLOOKUP Gv x = FLOOKUP Gu x /\
-    op_taint tv (Var x) = op_taint tu (Var x)) /\
-  alloca_history func v /\ u.vs_alloca_next <= v.vs_alloca_next /\
-  ~v.vs_halted /\ v.vs_current_bb = c.cs_current_bb /\
-  v.vs_inst_idx = LENGTH c.cs_current_insts ==>
-  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
-    shared pbase capacity root dst dst_offset prefix c v Gv tv
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`] abi_encode_saved_state_unwrap) >>
-  drule_then (fn th => asm_rewrite_tac[MATCH_MP abi_encode_saved_state_extcall th])
-    extcall_direct_state_selector_length
-QED
-*)
 Theorem extcall_direct_state_unwrap:
   extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst selector a u Gu tu /\
@@ -387,14 +401,6 @@ Theorem abi_encode_saved_state_arith =
   let val premise = fst (dest_imp (concl abi_encode_saved_state_arith_pure))
   in DISCH premise (CONJUNCT2 (UNDISCH abi_encode_saved_state_arith_pure)) end
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`] abi_encode_saved_state_arith) >>
-  drule_then (fn th => asm_rewrite_tac[MATCH_MP abi_encode_saved_state_extcall th])
-    extcall_direct_state_selector_length
-QED
-*)
 Theorem extcall_direct_state_arith:
   extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst selector a u Gu tu /\
