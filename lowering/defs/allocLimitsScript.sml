@@ -509,8 +509,8 @@ End
    and bounds-checked before e runs, so e could invalidate it.  A constant is
    neither written nor a state variable, so nonconstant_reads loses
    nothing.
-   Mirrors Python: stmt.py lower_AugAssign (GHSA-4w26-8p97-f4jp), lines
-   414-424 at VYPER_PIN 577d25343 *)
+   Mirrors `lower_AugAssign` in the pinned compiler's
+   vyper/codegen_venom/stmt.py *)
 Definition aug_assign_overlap_def:
   aug_assign_overlap cenv tgt e <=>
     let mods = cenv.ce_modules;

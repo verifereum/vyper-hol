@@ -1378,15 +1378,6 @@ Proof
   metis_tac[projection_length]
 QED
 
-Theorem extend_storage_array_scopes[local]:
-  !vs slot s r t. extend_storage_array cx tr slot tv vs s = (r,t) ==>
-    t.scopes = s.scopes
-Proof
-  Induct >> simp[extend_storage_array_def, return_def] >>
-  rw[extend_storage_array_def, AllCaseEqs()] >>
-  imp_res_tac write_storage_slot_scopes >> gvs[] >> metis_tac[]
-QED
-
 Theorem extend_array_place_name_projection[local]:
   (!root path. p = MemoryPlace root path ==> root <> name) /\
   extend_array_place cx p v es = (res,es') ==>
@@ -1401,7 +1392,7 @@ Proof
      return_def, raise_def, COND_RATOR, vyperValueTheory.type_value_CASE_rator, vyperValueTheory.value_CASE_rator,
      vyperValueTheory.array_value_CASE_rator, vyperASTTheory.bound_CASE_rator, AllCaseEqs()] >>
   map_every imp_res_tac
-    [vyperStorageBackendTheory.get_storage_backend_scopes, extend_storage_array_scopes,
+    [vyperStorageBackendTheory.get_storage_backend_scopes, vyperEvalPreservesScopesTheory.extend_storage_array_scopes,
      write_storage_slot_scopes, read_place_state, place_type_value_state] >>
   trace_scopes_tac >> gvs[] >>
   drule_at (Pat `write_place _ _ _ _ = _`) write_guarded_place_projection >> simp[]

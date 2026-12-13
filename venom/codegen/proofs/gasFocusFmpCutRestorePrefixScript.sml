@@ -352,7 +352,7 @@ Proof
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
   `fmp_saved_rel C' sm' fmp0 raw0 stk ts` by
-    (simp[NoAsms, Abbr `sm'`] >> irule fmp_saved_rel_with_marks_drestrict >>
+    (simp[NoAsms, Abbr `sm'`] >> irule fmp_saved_rel_drestrict >>
      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
        (rpt strip_tac >>
         qpat_assum `!b z. 0 < z /\ b + z <= eb ==> _`
@@ -687,12 +687,6 @@ Resume focus_fmp_cut_restore_prefix[idle]:
 QED
 *)
 *)
-(*
-Resume focus_fmp_cut_restore_prefix[idle]:
-  cheat
-QED
-*)
-
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 (*
 Resume focus_fmp_cut_restore_prefix[planned]:
@@ -724,12 +718,6 @@ Resume focus_fmp_cut_restore_prefix[planned]:
 QED
 *)
 *)
-(*
-Resume focus_fmp_cut_restore_prefix[planned]:
-  cheat
-QED
-*)
-
 (*
 Resume focus_fmp_cut_restore_prefix[execute]:
   drule_all fmp_restore_planned_needs >> strip_tac >>
@@ -925,5 +913,3 @@ Resume focus_fmp_cut_restore_prefix[joint]:
   first_assum ACCEPT_TAC
 QED
 *)
-
-(* Finalise focus_fmp_cut_restore_prefix *)

@@ -367,8 +367,8 @@ Proof
 QED
 
 (* Each positional argument is read as it is evaluated, before later
-   positional and keyword arguments pop the array (Vyper 0.5.0b1
-   snapshot_value_for_delayed_use). The value keyword is evaluated before ABI
+   positional and keyword arguments pop the array
+   (snapshot_value_for_delayed_use). The value keyword is evaluated before ABI
    encoding. *)
 Definition extcall_argument_state_def:
   extcall_argument_state = empty_state with

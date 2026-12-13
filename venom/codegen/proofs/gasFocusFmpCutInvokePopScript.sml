@@ -77,7 +77,7 @@ Theorem pop_saved_restrict[local]:
     fmp0 raw0 (f::stk) ts
 Proof
   strip_tac >> drule_all pop_saved_cut_bounds >> strip_tac >>
-  irule fmp_saved_rel_with_marks_drestrict >> simp[] >>
+  irule fmp_saved_rel_drestrict >> simp[] >>
   fs[EVERY_MEM] >> conj_tac >> rpt strip_tac >>
   `b < w2n f.cf_state.vs_fmp` suffices_by simp[FLOOKUP_DRESTRICT] >>
   metis_tac[LESS_LESS_EQ_TRANS]

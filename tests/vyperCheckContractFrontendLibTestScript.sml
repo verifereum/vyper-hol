@@ -977,6 +977,37 @@ val _ =
      if String.isSubstring "check_contract returned NONE" message then ()
      else raise Fail message);
 
+local
+  val arg = "{\"ast_type\":\"Name\",\"id\":\"arg\"}"
+  val target_receiver = "{\"ast_type\":\"Name\",\"id\":\"xs\"}"
+  val list_receiver = "{\"ast_type\":\"List\",\"elements\":[]}"
+  fun decode method receiver args keywords =
+    JSONDecode.decodeString jsonASTLib.annotated_ast
+      ("{\"ast\":{\"body\":[{\"ast_type\":\"FunctionDef\",\"name\":\"test\",\"decorator_list\":[]," ^
+       "\"args\":{\"ast_type\":\"arguments\",\"args\":[]},\"func_type\":{\"argument_types\":[],\"return_type\":null}," ^
+       "\"body\":[{\"ast_type\":\"Expr\",\"value\":{\"ast_type\":\"Call\",\"func\":{\"ast_type\":\"Attribute\"," ^
+       "\"attr\":\"" ^ method ^ "\",\"type\":{\"name\":\"" ^ method ^ "\",\"typeclass\":\"member_function\"}," ^
+       "\"value\":" ^ receiver ^ "},\"args\":[" ^ args ^ "],\"keywords\":[" ^ keywords ^
+       "]}}]}]}}")
+  fun rejected method receiver (args, keywords) =
+    (decode method receiver args keywords; false) handle JSONDecode.JSONError _ => true
+  fun check (method, constructor) =
+    if not (rejected method list_receiver (arg, "")) then
+      raise Fail ("array member receiver: " ^ method)
+    else if not (null (find_terms (aconv constructor)
+                        (decode method target_receiver arg ""))) andalso
+            List.all (rejected method target_receiver)
+              [("", ""), (arg ^ "," ^ arg, ""),
+               (arg, "{\"arg\":\"value\",\"value\":" ^ arg ^ "}")]
+    then () else raise Fail ("array member arguments: " ^ method)
+in
+  val () =
+    if null (find_terms (aconv ``JS_Expr``) (decode "pop" list_receiver "" ""))
+    then raise Fail "pop on a list should decode as an expression statement"
+    else ()
+  val () = List.app check [("append", ``JS_Append``), ("extend", ``JS_Extend``)]
+end;
+
 (* An ordinary slice keeps the Slice node and folds its closed start and
    length operands. The length determines the result capacity. *)
 val slice_uint_json =
