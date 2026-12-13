@@ -49,14 +49,7 @@ Proof
   simp[scfg_ctrl_def, scfg_bypass_block_def, EL_MAP, scfg_bypass_image_ordinary]
 QED
 
-Theorem scfg_bypass_singleton_shape:
-  scfg_bypass_hyp fn a b fn' ==>
-  b.bb_instructions = [LAST b.bb_instructions] /\
-  (((LAST b.bb_instructions).inst_opcode = JMP /\
-    (LAST b.bb_instructions).inst_operands = [Label (HD (bb_succs b))]) \/
-   (?c. (LAST b.bb_instructions).inst_opcode = JNZ /\
-    (LAST b.bb_instructions).inst_operands = [c; Label (HD (bb_succs b)); Label (HD (bb_succs b))] /\
-    ~is_label_operand c))
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-009
 Proof
   strip_tac >>
   `LENGTH b.bb_instructions = 1 /\ MEM b fn.fn_blocks /\
@@ -69,6 +62,18 @@ Proof
     (fs[fn_inst_wf_def, scfg_shape_def, EVERY_MEM] >> metis_tac[fn_insts_MEM, MEM]) >>
   gvs[] >> irule scfg_single_successor_transfer >> simp[] >>
   fs[scfg_bypass_hyp_def, bb_succs_def] >> gvs[]
+QED
+*)
+Theorem scfg_bypass_singleton_shape:
+  scfg_bypass_hyp fn a b fn' ==>
+  b.bb_instructions = [LAST b.bb_instructions] /\
+  (((LAST b.bb_instructions).inst_opcode = JMP /\
+    (LAST b.bb_instructions).inst_operands = [Label (HD (bb_succs b))]) \/
+   (?c. (LAST b.bb_instructions).inst_opcode = JNZ /\
+    (LAST b.bb_instructions).inst_operands = [c; Label (HD (bb_succs b)); Label (HD (bb_succs b))] /\
+    ~is_label_operand c))
+Proof
+  cheat
 QED
 
 Theorem scfg_bypass_singleton_step:

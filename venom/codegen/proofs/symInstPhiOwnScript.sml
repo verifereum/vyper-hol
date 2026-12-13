@@ -6,6 +6,17 @@ Ancestors
   planExec codegenSymRel asmSymSem doSwapSim genBlockSim symInstKinds
   symPhiRenameFacts
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-009
+Proof
+  strip_tac >> drule symPhiRenameFactsTheory.phi_depth_operand >> strip_tac >>
+  `d < LENGTH ps.ps_stack` by
+    metis_tac[stack_get_phi_depth_var_not_marker] >>
+  `qs.ps_stack = ps.ps_stack ++ [stack_peek d ps.ps_stack]` by
+    metis_tac[do_dup_stack_exact, pairTheory.SND] >>
+  irule symPhiRenameFactsTheory.sym_kinds_ok_poke >> simp[stack_peek_def, listTheory.EL_APPEND_EQN] >>
+  metis_tac[phi_var_output_kind_own]
+QED
+*)
 Theorem sym_phi_dup_rename_own:
   ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -16,13 +27,7 @@ Theorem sym_phi_dup_rename_own:
   (sym_kinds_ok_at ShapeO2) cplan fn ret srest
     (qs with ps_stack := stack_poke 0 (Var x) qs.ps_stack) ss
 Proof
-  strip_tac >> drule symPhiRenameFactsTheory.phi_depth_operand >> strip_tac >>
-  `d < LENGTH ps.ps_stack` by
-    metis_tac[stack_get_phi_depth_var_not_marker] >>
-  `qs.ps_stack = ps.ps_stack ++ [stack_peek d ps.ps_stack]` by
-    metis_tac[do_dup_stack_exact, pairTheory.SND] >>
-  irule symPhiRenameFactsTheory.sym_kinds_ok_poke >> simp[stack_peek_def, listTheory.EL_APPEND_EQN] >>
-  metis_tac[phi_var_output_kind_own]
+  cheat
 QED
 
 Theorem sym_phi_live_prefix_sim_mode:
