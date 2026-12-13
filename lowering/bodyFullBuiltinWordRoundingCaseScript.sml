@@ -178,7 +178,6 @@ Proof
   suspend "rounding_post"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume rounding_continuation_full[rounding_post]:
   `stmt_state_rel H ctx func cenv cx mid t` by metis_tac[exprSimWordArgsTheory.expr_post_state] >>
   `stmt_state_rel H ctx func cenv cx mid (t with vs_vars := u.vs_vars)` by
@@ -222,17 +221,18 @@ Resume rounding_continuation_full[rounding_post]:
      qpat_assum `u = t with vs_vars := _` (fn th => once_rewrite_tac[th]) >>
      simp[ptrDisciplineTheory.allocas_below_fmp_def] >>
      strip_tac >> fs[ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]) >>
+  `ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'` by
+    (irule bodyFullUnwrapRunTheory.ghost_kept_at_clean_suffix >>
+     qexistsl_tac [`G1`, `tn1`] >> simp[] >>
+     rpt strip_tac >>
+     `not_fresh_at s1 x'` by
+       metis_tac[not_fresh_at_mono] >>
+     metis_tac[]) >>
   qpat_x_assum `z = _` SUBST_ALL_TAC >>
   simp[is_word_type_def, exprSimMemDefsTheory.expr_store_bound_word,
     bodyPtrDefsTheory.ptr_val_ok_def] >>
-  `!n. not_fresh_at sa n ==> not_fresh_at s1 n` by
-    metis_tac[not_fresh_at_mono] >>
-  qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ G1 tn1` mp_tac >>
-  simp[bodyPtrDefsTheory.ghost_kept_at_def] >> metis_tac[]
-QED
-*)
-Resume rounding_continuation_full[rounding_post]:
-  cheat
+  gvs[arithmeticTheory.ADD_COMM, bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise rounding_continuation_full
@@ -377,7 +377,6 @@ Resume word_rounding_sim_full[child]:
   suspend "bind"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume word_rounding_sim_full[bind]:
   qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ ChildPost ChildExit` >>
   simp[eval_expr_unop_action_general] >>
@@ -408,6 +407,14 @@ Resume word_rounding_sim_full[bind]:
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[Abbr `ChildPost`] >> metis_tac[]) >>
   qunabbrev_tac `ChildExit` >>
+  `expr_accesses cenv.ce_modules (Builtin (BaseT (IntT 256)) bt [e]) =
+   expr_accesses cenv.ce_modules e` by
+    (Cases_on `bt = Ceil` >>
+     gvs[vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def,
+         vyperSubscriptOverlapTheory.risky_builtin_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         vyperTypeCallGraphTheory.int_calls_expr_def]) >>
   simp[simpLib.AC CONJ_ASSOC CONJ_COMM] >>
   qpat_assum `expr_type e = BaseT DecimalT`
     (fn ty_eq => irule (SIMP_RULE (srw_ss())
@@ -424,10 +431,6 @@ Resume word_rounding_sim_full[bind]:
       simp[loweringPostsTheory.post_value_type_word, is_word_type_def] >>
       strip_tac >> qexists_tac `v` >> simp[]) >>
   qexistsl_tac [`env`, `mods`] >> asm_rewrite_tac[]
-QED
-*)
-Resume word_rounding_sim_full[bind]:
-  cheat
 QED
 
 Finalise word_rounding_sim_full
