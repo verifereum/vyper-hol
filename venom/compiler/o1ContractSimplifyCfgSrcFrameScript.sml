@@ -1769,7 +1769,7 @@ QED
 Triviality scfg_pure_decode_map_append:
   !xs u. pure_decode_run xs u ==>
     !image ys.
-      (!i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT ==>
+      (!i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/ i.inst_opcode = NOP ==>
            image i = i) ==>
       pure_decode_run (MAP image xs ++ ys) u
 Proof
@@ -1912,7 +1912,7 @@ Proof
               venomExecProofsTheory.lookup_block_MEM,
               venomExecProofsTheory.wf_function_bb_well_formed, can_merge_blocks_distinct] >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
-  `!l i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT ==>
+  `!l i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/ i.inst_opcode = NOP ==>
     scfg_phi_image a b l i = i` by
     (rpt strip_tac >> irule scfg_phi_image_nonphi >>
      gvs[decodeAbortDefsTheory.pure_decode_opcode_def,

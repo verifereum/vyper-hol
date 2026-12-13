@@ -124,11 +124,7 @@ Resume ptr_dalloca_scalar_read_context[instruction]:
   qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
   simp[ptr_paired_cursor_def] >> strip_tac >>
   `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (spose_not_then assume_tac >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
-       (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[] >>
-     qpat_x_assum `a.po_inst = _` SUBST_ALL_TAC >> fs[MEM]) >>
+    (drule_all ptr_ledger_alignment_prefix_count >> simp[]) >>
   drule ptr_ledger_alignment_cursor >> strip_tac >>
   first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
   strip_tac >> fs[MEM] >> gvs[concretize_positions_unchanged]

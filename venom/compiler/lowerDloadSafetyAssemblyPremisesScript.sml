@@ -28,7 +28,7 @@ Theorem ld_sync_access_ok_nonwindow:
   ptr_discipline lo C vs0 /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N /\
   ~(pure_decode_opcode inst.inst_opcode \/
-    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
   access_ok lo G fn inst s
 Proof
   strip_tac >> drule ld_sync_source >> strip_tac >>
@@ -39,7 +39,7 @@ Theorem ld_sync_taint_ok_nonwindow:
   ptr_discipline lo C vs0 /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N /\
   ~(pure_decode_opcode inst.inst_opcode \/
-    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
   taint_ok fn tn inst s
 Proof
   strip_tac >> drule ld_sync_source >> strip_tac >>

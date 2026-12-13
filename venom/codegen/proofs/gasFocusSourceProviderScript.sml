@@ -1205,7 +1205,7 @@ Theorem focus_concretize_cut_read[local]:
         EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
         EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                                  (EL i h).po_fn (EL i h).po_state) done /\
-        a.po_inst.inst_opcode <> NOP /\
+        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
         revert_forward_pair bb i j /\

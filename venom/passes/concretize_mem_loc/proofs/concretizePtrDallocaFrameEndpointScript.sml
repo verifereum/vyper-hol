@@ -37,7 +37,6 @@ Theorem ptr_dalloca_paired_frame_block_static:
   frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
-  a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
   taint_ok at.po_fn at.po_taint at.po_inst at.po_state /\
@@ -438,9 +437,7 @@ Resume ptr_dalloca_paired_frame_block_static[window_history]:
     (drule_then (drule_then (qspecl_then [`bb`,`opener`,`a.po_state.vs_inst_idx`] mp_tac))) >>
   simp[] >> strip_tac >>
   `MEM k done` by
-    (spose_not_then assume_tac >>
-     drule ptr_structural_trace_unmatched_nop >>
-     disch_then (qspec_then `k` mp_tac) >> simp[]) >>
+    (drule ptr_structural_trace_departures >> simp[rich_listTheory.MEM_COUNT_LIST]) >>
   qpat_assum `EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done`
     (mp_tac o REWRITE_RULE[EVERY_MEM]) >>
   disch_then (qspec_then `k` mp_tac) >> simp[]
@@ -467,7 +464,6 @@ Theorem ptr_dalloca_paired_frame_ptr_static:
   frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
-  a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
   taint_ok at.po_fn at.po_taint at.po_inst at.po_state

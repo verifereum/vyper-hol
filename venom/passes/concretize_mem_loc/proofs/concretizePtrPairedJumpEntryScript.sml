@@ -130,7 +130,7 @@ Theorem ptr_history_mixed_enters_block[local]:
 Proof
   rpt strip_tac >>
   `lookup_block t.vs_current_bb g.fn_blocks = SOME
-    (clear_nops_block (block_map_transform (concretize_inst_with_positions p) bb))` by
+    (block_map_transform (concretize_inst_with_positions p) bb)` by
     (qpat_x_assum `g.fn_blocks = _` SUBST1_TAC >>
      simp[concretize_positions_blocks, lookup_block_map,
           concretize_positions_block_label] >> metis_tac[]) >>

@@ -16,16 +16,7 @@ Theorem ptr_dalloca_transcript_departure_cut:
       (TAKE q done) ts rw bw PTw TGw sw ew (TAKE (SUC (EL q done)) H)
 Proof
   ho_match_mp_tac ptr_structural_transcript_strongind >> rpt conj_tac
-  >- simp[]
-  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >> strip_tac >>
-      drule ptr_structural_transcript_endpoint >> strip_tac >>
-      drule ptr_structural_transcript_erasure >> strip_tac >>
-      drule ptr_structural_trace_embedding >> strip_tac >>
-      `EL q done < LENGTH h` by
-        (gvs[ptr_event_embedding_def, EVERY_EL] >>
-         first_x_assum drule >> simp[EL_APPEND_EQN]) >>
-      `SUC (EL q done) - LENGTH h = 0` by decide_tac >>
-      simp[TAKE_APPEND, EL_APPEND_EQN] >> fs[EL_APPEND_EQN] >> first_x_assum irule >> simp[]) >>
+  >- simp[] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >> strip_tac >>
   drule ptr_structural_transcript_endpoint >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

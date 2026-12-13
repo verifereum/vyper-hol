@@ -169,8 +169,8 @@ Proof
         (EL (EL (SUC q) (done ++ [LENGTH h - 1])) h).po_state.vs_current_bb /\
       (EL (SUC n0) h).po_state.vs_prev_bb =
         (EL (EL (SUC q) (done ++ [LENGTH h - 1])) h).po_state.vs_prev_bb` by
-       (irule ptr_structural_trace_gap_control >>
-        rpt (goal_assum (drule_at Any)) >> simp[]) >>
+       (drule_then (qspec_then `q` mp_tac) ptr_structural_trace_departure_successor >>
+        simp[]) >>
      fs[ptr_paired_cursor_def] >> metis_tac[]) >>
   irule (Q.INST [`p` |-> `lp (EL n0 h).po_fn`]
     (SPEC_ALL ptr_dalloca_runtime_chrono_block)) >>

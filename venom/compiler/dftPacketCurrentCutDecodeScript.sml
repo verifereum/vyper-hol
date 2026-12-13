@@ -239,10 +239,11 @@ Proof
 QED
 
 Triviality decode_opcode_silent:
-  pure_decode_opcode op \/ op = ASSERT ==>
-  ~is_terminator op /\ op <> INVOKE /\ op <> GAS
+  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+  i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [] ==>
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS
 Proof
-  Cases_on `op` >>
+  Cases_on `i.inst_opcode` >>
   simp[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def]
 QED
 

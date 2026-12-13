@@ -82,7 +82,6 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
   EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                            (EL i h).po_fn (EL i h).po_state) done /\
-  a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\

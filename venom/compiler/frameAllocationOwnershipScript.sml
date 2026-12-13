@@ -287,7 +287,7 @@ Proof
          qexistsl_tac [`ctx`, `fuel`, `inst`] >> simp[] >>
          mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
                          `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
-         impl_tac >- metis_tac[] >> simp[]) >>
+         impl_tac >- metis_tac[] >> simp[] >> metis_tac[]) >>
       fs[gas_cut_def, allocas_below_fmp_def] >> metis_tac[])
   >- (rpt strip_tac >>
       rename1 `enters_block fn s' entered` >>

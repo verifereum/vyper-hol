@@ -31,8 +31,7 @@ End
 
 Theorem layout_paired_ordinary_initialize:
   MEM bb fn.fn_blocks /\ bb_well_formed bb /\
-  bb' = clear_nops_block
-    (block_map_transform (concretize_inst_with_positions positions) bb) /\
+  bb' = block_map_transform (concretize_inst_with_positions positions) bb /\
   s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
   t.vs_inst_idx = phi_prefix_length bb'.bb_instructions /\
   ~a.lop_pending /\ a.lop_config = q /\ a.lop_cursor = n /\
@@ -120,39 +119,6 @@ Theorem layout_selected_virtual_nop:
 Proof
   strip_tac >> simp[selected_step_match_def] >> qexists `OK t` >> simp[] >>
   irule finite_step_base >> simp[step_inst_base_def]
-QED
-
-Theorem layout_paired_nop_next:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C qe /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  layout_paired_ordinary D lo vs0 C C' q0 es qs qe
-    positions q n bb s bb' t a /\
-  q = JointConfig stk PG G tn fn inst s oms om hs h /\
-  a.lop_ids = birth::ids /\ a.lop_anns = (rp,rv)::anns /\
-  n < LENGTH es /\ EL n es = SOME (OriginOrdinary fuel post) /\
-  inst.inst_opcode = NOP /\ o1_fn_shape C fn /\ fn_ptr_ok P fn /\
-  MEM inst (fn_insts fn) /\ get_instruction bb s.vs_inst_idx = SOME inst /\
-  step_inst_base inst s = OK post ==>
-  ?k. k.lop_cursor = SUC n /\ ~k.lop_pending /\
-    k.lop_origin = a.lop_origin /\
-    layout_aligned_entry D lo vs0 C C' q0 es qs qe k
-      (post with vs_inst_idx := SUC s.vs_inst_idx) t /\
-    layout_block_pair positions bb bb' (SUC s.vs_inst_idx) t.vs_inst_idx
-Proof
-  strip_tac >>
-  `post = s` by gvs[step_inst_base_def] >>
-  qpat_x_assum `post = s` SUBST_ALL_TAC >>
-  `layout_block_pair positions bb bb' (SUC s.vs_inst_idx) t.vs_inst_idx` by
-    (fs[layout_paired_ordinary_def] >>
-     drule_all layout_block_pair_advance >> simp[concretize_positions_nop]) >>
-  gvs[layout_paired_ordinary_def, layout_aligned_entry_def] >>
-  drule_all layout_nop_trace_step >> strip_tac >>
-  fs[layout_phase_ok_abort_def, layout_phase_entry_def, layout_phase_origin_def] >>
-  `layout_aligned_entry D lo vs0 C C' q0 es qs qe k s t` by
-    simp[layout_aligned_entry_def] >>
-  drule_all layout_ordinary_stutter_administrative >> strip_tac >>
-  qexists `k with lop_pending := F` >> fs[layout_aligned_entry_def]
 QED
 
 Theorem layout_paired_unchanged_step:
