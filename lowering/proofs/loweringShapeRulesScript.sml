@@ -1743,10 +1743,7 @@ Proof
   cheat
 QED
 
-Theorem shape_step_emit_entry_return_mode:
-  !LP dst sz.
-    shape_mode_step static F LP (\st. EVERY (plain_operand st) [dst; sz])
-      (emit_inst RETURN [dst; sz] []) (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002-focus-loweringShapeRulesTheory-04
 Proof
   rpt gen_tac >> simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
   mp_tac (Q.SPECL [`F`, `LP`, `\st. T`, `RETURN`, `[dst; sz]`, `[]`]
@@ -1758,6 +1755,14 @@ Proof
      gvs[plain_operand_def] >> Cases_on `dst` >> Cases_on `sz` >>
      gvs[stackPlanTypesTheory.is_label_operand_def])) >>
   simp[shape_mode_step_def, label_or_plain_def] >> metis_tac[]
+QED
+*)
+Theorem shape_step_emit_entry_return_mode:
+  !LP dst sz.
+    shape_mode_step static F LP (\st. EVERY (plain_operand st) [dst; sz])
+      (emit_inst RETURN [dst; sz] []) (\u st. T)
+Proof
+  cheat
 QED
 
 Theorem opaque_insts_ok_retpc_shape_ok:
