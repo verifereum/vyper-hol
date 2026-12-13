@@ -4100,7 +4100,8 @@ Proof
   qexists_tac `H` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem intcall_callee_full_with_prefix:
+  ^intcall_callee_full_with_prefix_statement
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -5626,6 +5627,7 @@ Proof
    at_body.vs_current_bb = a.cs_current_bb /\
    at_body.vs_inst_idx = LENGTH a.cs_current_insts /\
    at_body.vs_allocas = at_pro.vs_allocas /\
+   at_body.vs_memory = at_pro.vs_memory /\
    (!x. not_fresh_at prologue x ==> lookup_var x at_body = lookup_var x at_pro) /\
    (!H. valid_horizon cx st0 H locked.storage_trace ==>
      stmt_state_rel H ctx callee body_ce cx locked at_body)` by
@@ -5718,6 +5720,7 @@ Proof
         simp[NoAsms]) >>
      simp[]) >>
   `!H. valid_horizon cx st0 H locked.storage_trace ==>
+     tnl.t_mem = tnpro.t_mem /\
      ghost_inv_at (DF H) lo ret_dest body_ce cx locked Gl tnl at_body` by
     (gen_tac >> disch_tac >>
      Cases_on `nr`
@@ -5745,6 +5748,7 @@ Proof
               (pure_rewrite_tac o single o cj 3 o SIMP_RULE bool_ss []) >>
             qpat_assum `~view ==> ~cx.txn.is_static` irule >> first_assum ACCEPT_TAC) >>
          drule_all intcall_callee_lock_success_ghost_fields >> strip_tac >>
+         conj_tac >- first_assum ACCEPT_TAC >>
          `at_pro.vs_call_ctx.cc_address = cx.txn.target` by
            (qpat_assum `!H. valid_horizon cx st0 H es1.storage_trace ==> state_rel H callee body_ce cx es1 at_pro`
               (qspec_then `H` mp_tac) >>
@@ -5785,10 +5789,32 @@ Proof
          qpat_assum `at_body = at_pro` (pure_rewrite_tac o single) >>
          qpat_assum `Gl = Gpro` (pure_rewrite_tac o single) >>
          qpat_assum `tnl = tnpro` (pure_rewrite_tac o single) >>
+         conj_tac >- REFL_TAC >>
          qpat_assum `!H. valid_horizon cx st0 H es1.storage_trace ==>
               ghost_inv_at (DF H) lo ret_dest body_ce cx es1 Gpro tnpro at_pro` irule >>
          qpat_assum `locked = es1` (pure_rewrite_tac o single o SYM) >>
          first_assum ACCEPT_TAC)) >>
+  `ctor_immutable_kept lo [] cenv cx t tn at_body tnl` by
+    (`tnl.t_mem = tnpro.t_mem` by
+       (qpat_assum `!H. valid_horizon cx st0 H locked.storage_trace ==>
+          tnl.t_mem = tnpro.t_mem /\ _`
+          (qspec_then `Hlock` mp_tac) >> simp[]) >>
+     map_every (fn p => qpat_assum p mp_tac)
+       [`!off n. off + n <= t.vs_alloca_next ==> _`, `lo <= t.vs_alloca_next`,
+        `at_body.vs_memory = at_pro.vs_memory`, `tnl.t_mem = tnpro.t_mem`,
+        `!i. i IN tnpro.t_mem <=> _`, `lo <= at_mat.vs_alloca_next`,
+        `!i. i < lo ==> (_ IN tnmat.t_mem <=> _ IN tnres.t_mem)`,
+        `tnres.t_mem = tn.t_mem`] >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt strip_tac >>
+     `i < lo` by decide_tac >>
+     `~(at_mat.vs_alloca_next <= i)` by decide_tac >>
+     metis_tac[]) >>
+  `!H. valid_horizon cx st0 H locked.storage_trace ==>
+     ghost_inv_at (DF H) lo ret_dest body_ce cx locked Gl tnl at_body` by
+    (rpt strip_tac >>
+     qpat_assum `!H. valid_horizon cx st0 H locked.storage_trace ==>
+        tnl.t_mem = tnpro.t_mem /\ _` (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   `MEM callee ctx.ctx_functions` by
     (qpat_assum `lookup_function lbl ctx.ctx_functions = SOME callee`
        (ACCEPT_TAC o MATCH_MP venomInstTheory.lookup_function_MEM)) >>
@@ -6205,6 +6231,45 @@ Proof
      qhdtm_assum `intcall_entry_full_mods`
        (mp_tac o ONCE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
      disch_then (ACCEPT_TAC o cj 4)) >>
+  `!u tu. ctor_immutable_kept lo (stmts_accesses mods compiled_ss)
+      body_ce pushed at_body tnl u tu ==>
+    ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn u tu` by
+    (`!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []` by
+       (qpat_assum `body_const_cells_agree mods pushed env locked`
+          (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
+        qpat_assum `frame_maps _ _`
+          (strip_assume_tac o REWRITE_RULE [constSubstCorrectTheory.frame_maps_def]) >>
+        PairCases >> rpt strip_tac >>
+        qpat_assum `!sid id r. ALOOKUP (consts_env_mods _) (sid,id) = SOME r ==> _`
+          (drule_then strip_assume_tac) >>
+        first_assum ACCEPT_TAC) >>
+     `!a. MEM a (stmts_accesses mods compiled_ss) ==> MEM a (stmts_accesses mods ss)` by
+       (qpat_assum `compiled_ss = subst_consts_stmts_mods _ _` (pure_rewrite_tac o single) >>
+        qpat_assum `check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art`
+          (fn checked => PURE_REWRITE_TAC
+            [bodyPtrDefsTheory.stmts_accesses_def, LET_THM,
+             cj 2 (MATCH_MP linkedBodyLoopCallsTheory.checked_subst_consts_int_calls_mods checked)]) >>
+        qpat_assum `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> _`
+          (mp_tac o cj 2 o MATCH_MP linkedConstAccessSubsetTheory.linked_subst_accesses_subset) >>
+        simp[NoAsms, listTheory.MEM_APPEND] >>
+        strip_tac >> gen_tac >> disch_then DISJ_CASES_TAC
+        >- (disj1_tac >> first_assum irule >> first_assum ACCEPT_TAC)
+        >> disj2_tac >> first_assum ACCEPT_TAC) >>
+     rpt gen_tac >> disch_tac >>
+     irule (SIMP_RULE bool_ss [listTheory.APPEND] (Q.INST [`as1` |-> `[]`]
+       bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
+     qexistsl_tac [`at_body`,`tnl`] >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+     qexists_tac `stmts_accesses mods compiled_ss` >>
+     conj_tac >- (rpt strip_tac >> first_assum irule >> first_assum ACCEPT_TAC) >>
+     qpat_assum `ctor_immutable_kept lo (stmts_accesses mods compiled_ss) body_ce _ _ _ _ _` mp_tac >>
+     simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def, Abbr `pushed`,
+          get_tenv_stk_irrelevant] >>
+     map_every (fn p => qpat_assum p (PURE_ONCE_REWRITE_TAC o single))
+       [`body_ce.ce_is_ctor <=> cenv.ce_is_ctor`, `body_ce.ce_module_vars = cenv.ce_module_vars`,
+        `body_ce.ce_module_var_type = cenv.ce_module_var_type`] >>
+     simp[NoAsms]) >>
   `body_ce.ce_is_ctor = cenv.ce_is_ctor /\
    body_ce.ce_struct_fields = cenv.ce_struct_fields` by
     (`pushed.in_deploy = cx.in_deploy` by simp[Abbr `pushed`] >>
@@ -6668,6 +6733,12 @@ Proof
       qpat_assum `!ir u. r = IntRet ir u ==> _`
         (qspecl_then [`ir`,`sret`] mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+      `ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn sret tn'` by
+        (first_assum irule >>
+         qpat_assum `!ir u. r = IntRet ir u ==>
+            ctor_immutable_kept lo (stmts_accesses mods compiled_ss) _ _ _ _ _ _`
+           (qspecl_then [`ir`, `sret`] mp_tac) >>
+         qpat_assum `r = IntRet ir sret` (fn eq => simp[NoAsms, eq])) >>
       `intret_q Hfinal callee body_ce pushed rtv v (ee with scopes := []) (IntRet ir sret)` by
         (`ee with <|scopes := []; gas_obs := []|> =
           (ee with scopes := []) with gas_obs := []` by
@@ -6880,6 +6951,13 @@ Proof
          gas_origin_ptr_path _ (entered,_,_) marks (OK body_state,G',tn') /\ _`
         (qspec_then `Hfinal` mp_tac) >>
       impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+      `ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn ret_state tnend` by
+        (`ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn body_state tn'` by
+           (first_assum irule >> first_assum ACCEPT_TAC) >>
+         qpat_assum `ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn body_state tn'` mp_tac >>
+         qpat_assum `tnend.t_mem = tn'.t_mem` (fn taint =>
+           simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def, Abbr `ret_state`,
+                stmtSimReturnTheory.return_unlock_frames, taint])) >>
       `gas_origin_ptr_path (DF Hfinal,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
         MAP (op_prov G) arg_ops) (entered,FEMPTY,tn with t_var := FEMPTY) marks
         (IntRet iret ret_state,Gend,tnend)` by
@@ -6915,12 +6993,6 @@ Proof
       disch_then (mp_tac o MATCH_MP (Q.INST [`obs` |-> `[]`]
           intcall_callee_exit_intret_gas_obs_mods)) >>
       simp[NoAsms])
-QED
-*)
-Theorem intcall_callee_full_with_prefix:
-  ^intcall_callee_full_with_prefix_statement
-Proof
-  cheat
 QED
 
 Theorem intcall_callee_full:
