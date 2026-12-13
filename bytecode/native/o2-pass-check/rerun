@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( $# < 1 )); then
+    printf 'usage: %s REF [--d1] [--exports PATH]\n' "$0" >&2
+    exit 2
+fi
+
+ref=$1
+shift
+d1=()
+exports=()
+while (( $# )); do
+    case $1 in
+        --d1)
+            d1=(--d1)
+            shift
+            ;;
+        --exports)
+            exports=(--exports "$(realpath "$2")")
+            shift 2
+            ;;
+        *)
+            printf 'unknown option %s\n' "$1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+harness=$(dirname "$(realpath "$0")")
+repo=$(git -C "$harness" rev-parse --show-toplevel)
+task_dir=${O2_PASS_OUTPUT_DIR:-"$HOME/tasks/sol-o2-pass-equal-input"}
+mkdir -p "$task_dir"
+out=$(mktemp -d "$task_dir/run.XXXXXXXX")
+tree="$out/tree"
+
+git -C "$repo" worktree add --detach "$tree" "$ref"
+trap 'git -C "$repo" worktree remove --force "$tree"' EXIT
+git -C "$tree" rev-parse HEAD > "$out/head"
+cp "$tree/VYPER_PIN" "$out/VYPER_PIN"
+
+cd "$tree"
+sha256sum bytecode/patches/*.patch > "$out/patches.sha256"
+check=bytecode/native/o2-pass-check
+if [[ ! -f "$check/run.sml" ]]; then
+    mkdir -p "$check"
+    cp "$harness/"{emit_source.py,entries.sml.in,rewrites.sml.in,runtime.sml,run.sml,runner.mlb,trace.py,passes.py,compare.py,coverage_inputs.py} "$check/"
+fi
+install=${O2_PASS_VYPER_INSTALL:-"$out/patched"}
+if [[ ! -x "$install/venv/bin/python" ]]; then
+    sh bytecode/python-o1-bytecode-fixtures --install "$install" \
+        --vyper-repo "${VYPER_REPO:-$HOME/workspace/vyper}"
+fi
+test "$(git -C "$install/vyper-src" rev-parse HEAD)" = "$(cat VYPER_PIN)"
+python="$install/venv/bin/python"
+
+python3 "$check/emit_source.py" bytecode/native "${d1[@]}"
+holbuild -j4 build o2PassEmitTheory > "$out/emit.log" 2>&1
+if rg -q 'hn_(exists1?|forall|select|badeq)\b' bytecode/native/o2PassML.sml; then
+    printf 'unsupported primitive in native emission\n' >&2
+    exit 1
+fi
+sha256sum bytecode/native/o2PassML.sml > "$out/emission.sha256"
+runner="$out/o2-pass-check"
+mlton -output "$runner" "$check/runner.mlb" > "$out/mlton.log" 2>&1
+
+compare() {
+    local result=$1
+    shift
+    gzip -dc "$result/inputs.tsv.gz" | "$runner" --identity \
+        | cmp - <(gzip -dc "$result/inputs.tsv.gz")
+    gzip -dc "$result/inputs.tsv.gz" | "$runner" | gzip -1 > "$result/hol.tsv.gz"
+    python3 "$check/compare.py" "$result" "${d1[@]}" "$@"
+}
+
+PYTHONHASHSEED=0 "$python" "$check/trace.py" "$out/native"
+PYTHONHASHSEED=1 "$python" "$check/trace.py" "$out/native-seed1"
+compare "$out/native" --seed "$out/native-seed1"
+PYTHONHASHSEED=0 "$python" "$check/coverage_inputs.py" "$install/vyper-src" "$out/coverage"
+compare "$out/coverage"
+if (( ${#exports[@]} )); then
+    PYTHONHASHSEED=0 "$python" "$check/trace.py" "$out/export" "${exports[@]}"
+    compare "$out/export"
+fi
+
+printf '%s\n' "$out"
