@@ -36,13 +36,18 @@ Theorem tagged_getter_decl_signature:
     public_getter_src src top = SOME (m,n,r,name,a,ds,ret,b) ==>
     abi_decl_signatures top = [(name,MAP SND a)]
 Proof
-  rpt gen_tac >> Cases_on `top` >> simp[public_getter_src_def] >> Cases_on `v` >>
-  simp[public_getter_src_def] >> rpt CASE_TAC >> simp[getter_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[]
-  >- (Cases_on `ret` >> gvs[abi_decl_signatures_def, abi_array_getter_args_def,
-                            vyperASTTheory.is_ArrayT_def]) >>
-  irule public_getter_signature >>
-  simp[public_getter_def, getter_def] >>
+  rpt gen_tac >> strip_tac >>
+  `?m' n' r' ds' ret' b'. public_getter top = SOME (m',n',r',name,a,ds',ret',b')`
+    suffices_by metis_tac[public_getter_signature] >>
+  Cases_on `top` >> gvs[public_getter_src_def, public_getter_def]
+  >- (rename1 `VariableDecl vis vm id ty slot` >> Cases_on `vis` >>
+      gvs[public_getter_src_def, public_getter_def, variable_getter_def] >>
+      Cases_on `vyperAST$is_ArrayT ty` >> gvs[getter_def] >>
+      rpt (pairarg_tac >> gvs[]) >>
+      Cases_on `vm` >> gvs[] >> rpt FULL_CASE_TAC >> gvs[] >>
+      metis_tac[build_getter_args_root_irrelevant, FST]) >>
+  rename1 `HashMapDecl vis tr id kt vt slot` >> Cases_on `vis` >>
+  gvs[public_getter_src_def, public_getter_def, getter_def] >>
   rpt (pairarg_tac >> gvs[]) >>
   metis_tac[build_getter_args_root_irrelevant, FST]
 QED

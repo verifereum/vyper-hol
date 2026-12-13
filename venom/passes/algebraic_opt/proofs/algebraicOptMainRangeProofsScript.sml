@@ -10,7 +10,7 @@ Proof
   rpt gen_tac >> simp[ao_pre_flip_inst_def] >>
   Cases_on `i.inst_operands` >> simp[] >>
   Cases_on `t` >> simp[] >> Cases_on `t'` >> simp[] >>
-  IF_CASES_TAC >> simp[] >> metis_tac[]
+  rpt (IF_CASES_TAC >> simp[]) >> metis_tac[]
 QED
 
 Theorem ao_main_resolved_operand_range:

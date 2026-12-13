@@ -53,20 +53,51 @@ Termination
   WF_REL_TAC `measure (json_value_type_size o SND)` >> simp[]
 End
 
+Definition getter_base_type_def:
+  getter_base_type (JE_Name _ _ _ ty) = ty /\
+  getter_base_type (JE_Attribute _ _ _ _ _ _ ty) = ty /\
+  getter_base_type (JE_Subscript _ _ ty) = ty /\
+  getter_base_type (JE_List _ ty) = ty /\
+  getter_base_type (JE_IfExp _ _ _ ty) = ty /\
+  getter_base_type (JE_Call _ _ _ ty _) = ty /\
+  getter_base_type _ = JT_None
+End
+
+Definition getter_base_bottom_leaf_def:
+  getter_base_bottom_leaf (JT_StaticArray ty _) = getter_base_bottom_leaf ty /\
+  getter_base_bottom_leaf (JT_DynArray ty _) = getter_base_bottom_leaf ty /\
+  getter_base_bottom_leaf ty = (ty = JT_Named NONE "Never")
+End
+
+Definition fold_constant_initializer_def:
+  fold_constant_initializer ctx ty e raw fallback =
+    let candidate = origin_retype ty (origin_fold_value raw) in
+    if IS_SOME (resolved_origin_expr T ctx e candidate) /\
+       pin_literal_tree candidate /\ expr_type candidate = ty
+    then candidate else fallback
+End
+
+Definition translate_getter_base_def:
+  translate_getter_base ctx NONE = NONE /\
+  translate_getter_base ctx (SOME gb) =
+    let exported_ty = getter_base_type gb in
+    if getter_base_bottom_leaf exported_ty then NONE
+    else
+      let base_ty = translate_type (expr_type_ctx ctx) exported_ty in
+      let raw = translate_expr_with_policy T ctx gb in
+      SOME (fold_constant_initializer ctx base_ty gb raw raw)
+End
+
 Definition translate_var_mutability_def:
-  translate_var_mutability ctx declared_ty is_immutable is_transient is_constant const_val =
+  translate_var_mutability ctx declared_ty is_immutable is_transient is_constant
+      const_val getter_base =
     if is_immutable then Immutable
     else if is_transient then Transient
     else if is_constant then
       (case const_val of
-         SOME e =>
-           let original = translate_expr ctx e in
-           let candidate = origin_retype declared_ty
-             (origin_fold_value (translate_expr_with_policy T ctx e)) in
-           Constant (if IS_SOME (resolved_origin_expr T ctx e candidate) /\
-                        pin_literal_tree candidate /\ expr_type candidate = declared_ty then
-                       candidate
-                     else original)
+         SOME e => Constant (fold_constant_initializer ctx declared_ty e
+           (translate_expr_with_policy T ctx e) (translate_expr ctx e))
+           (translate_getter_base ctx getter_base)
        | NONE => Storage)
     else Storage
 End
@@ -117,13 +148,13 @@ Definition translate_toplevel_def:
       (canonical_decl_type nominal_index all_import_maps expr_ctx ret_ty ret_ann)
       (translate_stmts nominal_index all_import_maps body_ctx body))) /\
 
-  (translate_toplevel nominal_index all_import_maps expr_ctx type_ctx nr_default (JTL_VariableDecl name ty ann_ty is_public is_immutable is_transient is_reentrant const_val) =
+  (translate_toplevel nominal_index all_import_maps expr_ctx type_ctx nr_default (JTL_VariableDecl name ty ann_ty is_public is_immutable is_transient is_reentrant const_val getter_base) =
     let declared_ty = canonical_decl_type nominal_index all_import_maps expr_ctx ty ann_ty in
     SOME (VariableDecl
       (if is_public then Public (nr_default /\ ~is_reentrant /\
         ~is_immutable /\ const_val = NONE) else Private)
       (translate_var_mutability expr_ctx declared_ty is_immutable is_transient
-        (case const_val of SOME _ => T | NONE => F) const_val)
+        (case const_val of SOME _ => T | NONE => F) const_val getter_base)
       name declared_ty NONE)) /\
 
   (translate_toplevel nominal_index all_import_maps expr_ctx type_ctx nr_default (JTL_HashMapDecl name key_ty val_ty is_public is_transient is_reentrant) =

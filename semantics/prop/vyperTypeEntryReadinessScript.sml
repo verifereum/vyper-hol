@@ -33,7 +33,7 @@ Definition deployment_constants_input_tags_agree_def:
     !src ts vis mut id ty init tv v.
       MEM (src,ts) mods /\
       MEM (VariableDecl vis mut id ty init) ts /\
-      (mut = Immutable \/ ?e. mut = Constant e) /\
+      (mut = Immutable \/ ?e gb. mut = Constant e gb) /\
       FLOOKUP
         (get_source_immutables src
           (case ALOOKUP am.immutables addr of
@@ -48,9 +48,9 @@ End
 Definition deployment_constants_output_typed_def:
   deployment_constants_output_typed tenv addr mods (am:abstract_machine) <=>
     EVERY (\(stored_addr, imms). imms_well_typed imms) am.immutables /\
-    !src ts vis e id ty init.
+    !src ts vis e gb id ty init.
       MEM (src,ts) mods /\
-      MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+      MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
       ?tv v.
         FLOOKUP
           (get_source_immutables src

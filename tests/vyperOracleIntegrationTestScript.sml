@@ -139,7 +139,7 @@ Definition integration_defaults_constants_observe_def:
       (SOME [send_outcome T [] 17; send_outcome T [] 23]) []
       integration_machine (integration_tx "defaults") in
     let mods = [(NONE,
-      [VariableDecl Private (Constant (send_call 0x99w 0)) "c" NoneT NONE;
+      [VariableDecl Private (Constant (send_call 0x99w 0) NONE) "c" NoneT NONE;
        FunctionDecl Deploy Payable F F "__init__" [] [] NoneT [Expr (send_call 10w 7)]])] in
     let loaded = load_contract (SOME [send_outcome T [] 17]) []
       integration_machine (integration_tx "__init__") mods [] in

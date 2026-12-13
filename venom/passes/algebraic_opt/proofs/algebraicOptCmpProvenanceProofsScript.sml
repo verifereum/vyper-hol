@@ -91,12 +91,14 @@ Proof
   simp[ao_transform_inst_def, ao_resolve_iszero_inst_fields] >>
   rpt (IF_CASES_TAC >> simp[ao_resolve_iszero_inst_fields]) >>
   Cases_on `ao_opt_producer dfg (ao_resolve_iszero_inst targets inst)`
-  >- (simp[EVERY_MAP, ao_post_flip_inst_shape] >>
+  >- (simp[EVERY_MEM] >> rpt strip_tac >>
+      drule ao_post_flip_result_mem >> strip_tac >>
       mp_tac (Q.SPEC `ao_pre_flip_inst (ao_resolve_iszero_inst targets inst)`
         (Q.GEN `inst` ao_peephole_comparator_outputs)) >>
-      simp[ao_pre_flip_inst_shape, ao_resolve_iszero_inst_fields]) >>
+      gvs[EVERY_MEM, ao_post_flip_inst_shape, ao_pre_flip_inst_shape,
+          ao_resolve_iszero_inst_fields] >> metis_tac[]) >>
   drule ao_opt_producer_shape >> strip_tac >>
-  gvs[ao_post_flip_inst_shape, ao_resolve_iszero_inst_fields]
+  gvs[ao_post_flip_result_def, ao_post_flip_inst_shape, ao_resolve_iszero_inst_fields]
 QED
 
 Theorem ao_transform_insts_supply_comparator_outputs:

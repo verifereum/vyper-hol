@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import platform
+import sys
 from pathlib import Path
 
 import vyper
@@ -139,6 +140,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--emit-json", action="store_true")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+    from vyper_annotated_ast import install_annotated_ast_export
+
+    install_annotated_ast_export()
     args = parser.parse_args()
     here, files = artifacts()
     if args.emit_json:
