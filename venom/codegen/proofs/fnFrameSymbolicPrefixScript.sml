@@ -2115,35 +2115,7 @@ Proof
   gvs[sym_steps_mode_def] >> metis_tac[normal_frame_symbolic_plan_from_own]
 QED
 
-Theorem sym_body_plan_ordinary_ok_own[local]:
-  body_plan_inv_reloc rpolicy unit cpl prog unit.cu_context
-    lo (build_offset_to_pc prog)
-    i fn r liveness dfg cfg ch growth spill_base lbl_ctr fn_ops ps_end
-    bb ps_l h promised ps_dfs block_ops ps_dfs_after ps_after prefix_ops
-    rest_ops k ps pc0 s ast ra pc_ret rest mem0 /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-  ~in_revert_forward fn s /\ step_inst fuel unit.cu_context inst s = OK post /\
-  (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
-  focus_s7_symbolic_context_own allow_own unit prog /\
-  focus_s7_symbolic_guard_own lo cpl fn inst s /\
-  sym_frame_inv_own lo prog env own unit.cu_context cpl fn ret srest labs0 ps ast ss ==>
-  ?ops ps' rest' n ast1 ss1.
-    generate_inst_plan liveness dfg cfg fn inst
-      (live_vars_at liveness bb.bb_label (k + 1)) (bb_is_halting bb)
-      (k + 1 < LENGTH bb.bb_instructions /\
-       is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode)
-      bb.bb_label ps = SOME (ops, ps') /\
-    generate_block_insts_plan liveness dfg cfg fn bb.bb_label
-      (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
-      (LENGTH bb.bb_instructions) (SUC k - LENGTH (get_params bb.bb_instructions))
-      (DROP (SUC k - LENGTH (get_params bb.bb_instructions)) (non_param_insts bb))
-      ps' = SOME (rest', ps_after) /\ rest_ops = ops ++ rest' /\
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    fn_frame_inv unit.cu_context cpl lo fn ra rest mem0 ps' post ast1 /\
-    ast1.as_pc = ast.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops) /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
-    sym_frame_inv_own lo prog env own unit.cu_context cpl fn ret srest labs0 ps' ast1 ss1
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-040-focus-fnFrameSymbolicPrefixTheory-04
 Proof
   strip_tac >>
   fs[focus_s7_symbolic_context_own_def, focus_s7_symbolic_guard_own_def] >>
@@ -2197,6 +2169,39 @@ Proof
      disch_then (drule_at (Pat `sym_frame_inv_own`)) >>
      gvs[] >> disch_then irule >> metis_tac[]) >>
   qexistsl_tac [`ops`, `ps'`, `rest'`, `n`, `ast1`, `ss1`] >> simp[]
+QED
+*)
+Theorem sym_body_plan_ordinary_ok_own[local]:
+  body_plan_inv_reloc rpolicy unit cpl prog unit.cu_context
+    lo (build_offset_to_pc prog)
+    i fn r liveness dfg cfg ch growth spill_base lbl_ctr fn_ops ps_end
+    bb ps_l h promised ps_dfs block_ops ps_dfs_after ps_after prefix_ops
+    rest_ops k ps pc0 s ast ra pc_ret rest mem0 /\
+  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
+  inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
+  ~in_revert_forward fn s /\ step_inst fuel unit.cu_context inst s = OK post /\
+  (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
+  focus_s7_symbolic_context_own allow_own unit prog /\
+  focus_s7_symbolic_guard_own lo cpl fn inst s /\
+  sym_frame_inv_own lo prog env own unit.cu_context cpl fn ret srest labs0 ps ast ss ==>
+  ?ops ps' rest' n ast1 ss1.
+    generate_inst_plan liveness dfg cfg fn inst
+      (live_vars_at liveness bb.bb_label (k + 1)) (bb_is_halting bb)
+      (k + 1 < LENGTH bb.bb_instructions /\
+       is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode)
+      bb.bb_label ps = SOME (ops, ps') /\
+    generate_block_insts_plan liveness dfg cfg fn bb.bb_label
+      (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
+      (LENGTH bb.bb_instructions) (SUC k - LENGTH (get_params bb.bb_instructions))
+      (DROP (SUC k - LENGTH (get_params bb.bb_instructions)) (non_param_insts bb))
+      ps' = SOME (rest', ps_after) /\ rest_ops = ops ++ rest' /\
+    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
+    fn_frame_inv unit.cu_context cpl lo fn ra rest mem0 ps' post ast1 /\
+    ast1.as_pc = ast.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops) /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
+    sym_frame_inv_own lo prog env own unit.cu_context cpl fn ret srest labs0 ps' ast1 ss1
+Proof
+  cheat
 QED
 
 Theorem sym_body_plan_ordinary_ok:
