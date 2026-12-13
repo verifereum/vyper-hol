@@ -539,7 +539,6 @@ Resume abi_decode_array_prepare_width_joint[suffix_call]:
   suspend "finish"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_array_prepare_width_joint[finish]:
   `!mem. mem_bytes_at (w2n input_word) (LENGTH input_bytes) mem = input_bytes ==>
      mem_bytes_at (w2n input_word + off) 32 mem = TAKE 32 (DROP off input_bytes)` by
@@ -601,16 +600,21 @@ Resume abi_decode_array_prepare_width_joint[finish]:
     (fn th => qpat_assum `w2n (n2w d : 256 word) = d`
       (fn addr_eq => assume_tac (REWRITE_RULE [addr_eq] th))) >>
   `tnu.t_mem = tn.t_mem` by simp[] >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnp.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 u.vs_memory /\ _` (qspec_then `i` (mp_tac o UNDISCH)) >>
+     map_every (fn p => qpat_assum p (fn th => PURE_REWRITE_TAC [th]))
+       [`u.vs_memory = sl.vs_memory`,`sl.vs_memory = sh.vs_memory`,
+        `sh.vs_memory = s.vs_memory`,`tnu.t_mem = tn.t_mem`] >>
+     disch_then ACCEPT_TAC) >>
   `!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnp.t_mem ==>
        i IN tn.t_mem` by
     (qpat_assum `!i. _ /\ _ /\ i IN tnp.t_mem ==> i IN tnu.t_mem`
       (fn th => qpat_assum `tnu.t_mem = tn.t_mem`
         (fn mem_eq => ACCEPT_TAC (REWRITE_RULE [mem_eq] th)))) >>
   simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Resume abi_decode_array_prepare_width_joint[finish]:
-  cheat
 QED
 
 Finalise abi_decode_array_prepare_width_joint

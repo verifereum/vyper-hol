@@ -205,7 +205,6 @@ Resume abi_decode_caller_allocation_joint[observer]:
   metis_tac[fragGasPathTheory.gas_path_rules, arithmeticTheory.ADD_CLAUSES]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_caller_allocation_joint[owned]:
   markerLib.RESUME_TAC >> rpt strip_tac >>
   `abi_builtin_decode_output_site st min_size max_size = header_st.cs_next_id` by
@@ -271,6 +270,15 @@ Resume abi_decode_caller_allocation_joint[owned]:
      pure_rewrite_tac[bodyPtrDefsTheory.ghost_inv_at_def] >> strip_tac >>
      asm_rewrite_tac[]) >>
   `lo <= d` by metis_tac[ptrDisciplineTheory.allocas_from_def] >>
+  `v.vs_memory = s.vs_memory` by
+    (drule revertReasonPrefixPtrTheory.alloca_step_data_frame >> simp[]) >>
+  `!i. i < lo ==> mem_bytes_at i 1 v.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tn1.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >> asm_rewrite_tac[] >>
+     `i < u.vs_alloca_next` by decide_tac >>
+     qspecl_then [`u`,`header_st.cs_next_id`,`outsz`,`out`,`v`,`tnh`,`i`]
+       mp_tac bodyPtrIfExpAllocKeptTheory.alloca_step_taint_below_frontier >>
+     simp[]) >>
   `not_local_ptr ce es.scopes out` by metis_tac[exprSimOperandsTheory.fresh_not_local_ptr] >>
   `!k name lb n. local_region ce es.scopes (v with vs_inst_idx := k) name lb n <=>
                  local_region ce es.scopes v name lb n` by
@@ -350,6 +358,7 @@ Resume abi_decode_caller_allocation_joint[owned]:
     (fn th => pure_rewrite_tac[th]) >>
   simp[NoAsms, blockPrefixEquivTheory.lookup_var_set_inst_idx,
        ghostPcTransportPtrTheory.eval_operand_inst_idx,
+       venomStateTheory.venom_state_accfupds,
        exprLoweringPropsTheory.stmt_state_rel_inst_idx,
        ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
   asm_rewrite_tac[] >>
@@ -357,10 +366,6 @@ Resume abi_decode_caller_allocation_joint[owned]:
     d + outsz <= a \/ a + k <= d` mp_tac >>
   simp[SF SFY_ss, AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
   >> (gvs[])
-QED
-*)
-Resume abi_decode_caller_allocation_joint[owned]:
-  cheat
 QED
 
 Finalise abi_decode_caller_allocation_joint

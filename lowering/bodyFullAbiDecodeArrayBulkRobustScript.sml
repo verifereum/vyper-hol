@@ -91,7 +91,20 @@ val length_certificate = ``\s tn.
   (!i. d <= i /\ i < d+32 ==> i NOTIN tn.t_mem)``;
 
 (* The same execution triple witnesses the frame and typed robustness. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem abi_decode_array_bulk_robust_conditional:
+  ^bulk_entry /\ msz = type_memory_size tv /\ ^protected_containment /\
+  (^input_origin) s /\ (^length_certificate) s tn ==>
+  ?t Gf tnf. (^bulk_post) t Gf tnf /\ ^protected_containment /\
+    (^input_origin) t /\ (^length_certificate) t tnf /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
+    (!i. output_base <= i /\ i < output_base+output_cap /\
+         i IN tnf.t_mem ==> i IN tn.t_mem) /\
+    (!k. k < n ==> !v.
+      val_wf tv v /\ val_in_memory tv v (d+32+k*msz) t.vs_memory ==>
+      !mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
+            val_in_memory tv v (d+32+k*msz) mem)
 Proof
   BETA_TAC >>
   disch_then (CONJUNCTS_THEN2
@@ -111,6 +124,18 @@ Proof
        (assume_tac o REWRITE_RULE[mem_word_at_bytes]) >>
      asm_rewrite_tac[mem_word_at_bytes]) >>
   `!i. i IN tnf.t_mem ==> i IN tn.t_mem` by simp[IN_DIFF] >>
+  qpat_assum `abi_decode_bulk_payload _ _ _ _ _ _ _ = _ /\ _`
+    (map_every assume_tac o CONJUNCTS) >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >> conj_tac
+     >- (qpat_assum `!a k. _ ==> mem_bytes_at a k t.vs_memory = _`
+           (qspecl_then [`i`,`1`] mp_tac) >>
+         `i+1 <= d+32` by
+           (map_every (fn p => qpat_assum p mp_tac)
+              [`i < lo`,`lo <= output_base`,`output_base <= d`] >>
+            POP_ASSUM_LIST (K all_tac) >> decide_tac) >> simp[]) >>
+     simp[]) >>
   `!i. d <= i /\ i < d+32 ==> i NOTIN tnf.t_mem` by metis_tac[] >>
   `!i. d+32 <= i /\ i < d+32+n*msz ==> i NOTIN tnf.t_mem` by
     simp[IN_DIFF] >>
@@ -123,22 +148,4 @@ Proof
     (rpt strip_tac >> irule abi_decode_bulk_clean_elements >>
      metis_tac[]) >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >> asm_rewrite_tac[]
-QED
-*)
-Theorem abi_decode_array_bulk_robust_conditional:
-  ^bulk_entry /\ msz = type_memory_size tv /\ ^protected_containment /\
-  (^input_origin) s /\ (^length_certificate) s tn ==>
-  ?t Gf tnf. (^bulk_post) t Gf tnf /\ ^protected_containment /\
-    (^input_origin) t /\ (^length_certificate) t tnf /\
-    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
-       mem_bytes_at i 1 s.vs_memory /\
-       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
-    (!i. output_base <= i /\ i < output_base+output_cap /\
-         i IN tnf.t_mem ==> i IN tn.t_mem) /\
-    (!k. k < n ==> !v.
-      val_wf tv v /\ val_in_memory tv v (d+32+k*msz) t.vs_memory ==>
-      !mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
-            val_in_memory tv v (d+32+k*msz) mem)
-Proof
-  cheat
 QED
