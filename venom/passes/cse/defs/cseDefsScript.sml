@@ -314,7 +314,6 @@ End
 Definition cse_expr_cost_def:
   (cse_expr_cost (ExprOp op args) =
     cse_opcode_cost op args + SUM (MAP cse_expr_cost args)) /\
-  (cse_expr_cost (ExprOrigin _ e) = cse_expr_cost e) /\
   (cse_expr_cost _ = 0)
 Termination
   WF_REL_TAC `measure avail_expr_size` >>
