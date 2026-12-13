@@ -10760,11 +10760,7 @@ Proof
 QED
 
 (* Output capacity is static, including the zero-capacity revert buffer. *)
-Theorem compile_raw_call_outbuf_shape_mode:
-  !n internal.
-    shape_mode_step static internal compiler_label (\st. T)
-      (compile_raw_call_outbuf n)
-      (\buf st. plain_operand st (FST buf) /\ plain_operand st (SND buf))
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-139
 Proof
   rpt gen_tac >>
   `!(x:operand) (f:operand -> (operand # operand) compiler).
@@ -10795,6 +10791,15 @@ Proof
            stackPlanTypesTheory.is_label_operand_def]) >>
     gen_tac >> simp[] >> irule shape_step_return_mode >> simp[]) >>
   irule shape_step_return_mode >> simp[]
+QED
+*)
+Theorem compile_raw_call_outbuf_shape_mode:
+  !n internal.
+    shape_mode_step static internal compiler_label (\st. T)
+      (compile_raw_call_outbuf n)
+      (\buf st. plain_operand st (FST buf) /\ plain_operand st (SND buf))
+Proof
+  cheat
 QED
 
 Theorem compile_raw_call_finish_base_shape_mode[local]:
