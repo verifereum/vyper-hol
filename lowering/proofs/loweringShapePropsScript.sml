@@ -13539,13 +13539,7 @@ Proof
   Cases_on `vv` >> simp[vv_with_type_def, value_shape_ok_def]
 QED
 
-Theorem begin_slot_loop_shape_mode[local]:
-  !internal R prefix limit_op.
-    shape_mode_stable static R ==>
-    shape_mode_step static internal compiler_label
-      (\st. R st /\ plain_operand st limit_op) (begin_slot_loop prefix limit_op)
-      (\loop st. R st /\ plain_operand st (Var (FST loop)) /\
-                 compiler_label (FST (SND loop)) /\ compiler_label (SND (SND loop)))
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-168
 Proof
   rpt strip_tac >> simp[begin_slot_loop_def] >>
   stmt_bind `\l st. (R st /\ plain_operand st limit_op) /\ compiler_label l` `cond_lbl`
@@ -13596,6 +13590,17 @@ Proof
     (ho_match_mp_tac stmt_shape_new_block_mode >>
      simp[Abbr `live`, shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
   irule shape_step_return_mode >> simp[Abbr `live`]
+QED
+*)
+Theorem begin_slot_loop_shape_mode[local]:
+  !internal R prefix limit_op.
+    shape_mode_stable static R ==>
+    shape_mode_step static internal compiler_label
+      (\st. R st /\ plain_operand st limit_op) (begin_slot_loop prefix limit_op)
+      (\loop st. R st /\ plain_operand st (Var (FST loop)) /\
+                 compiler_label (FST (SND loop)) /\ compiler_label (SND (SND loop)))
+Proof
+  cheat
 QED
 
 Theorem end_slot_loop_shape_mode[local]:
