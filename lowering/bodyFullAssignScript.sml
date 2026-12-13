@@ -368,12 +368,13 @@ Proof
        listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]
 QED
 
-Theorem assign_immutable_mstore_kept[local]:
+Theorem assign_immutable_region_kept[local]:
   contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env es /\
   immutable_region_mods mods src id off bytes /\
   MEM (WriteAcc (StateRef (src,id))) accs /\
-  off <= addr /\ addr + 32 <= off + bytes /\
-  fin.vs_memory = (mstore addr w s).vs_memory /\ tf.t_mem SUBSET tn.t_mem /\
+  (!p len. regions_disjoint off bytes p len ==>
+    mem_bytes_at p len fin.vs_memory = mem_bytes_at p len s.vs_memory) /\
+  (!i. ~(off <= i /\ i < off+bytes) /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 tn0 s tn ==>
   ctor_immutable_kept lo accs cenv cx s0 tn0 fin tf
 Proof
@@ -400,11 +401,64 @@ Proof
   qpat_assum `ctor_immutable_kept _ _ _ _ _ _ s tn`
     (qspecl_then [`src'`,`id'`,`off'`,`ty'`,`tv'`] mp_tac o
      REWRITE_RULE [ctor_immutable_kept_def]) >>
-  simp[] >> strip_tac >> conj_tac
-  >- (qpat_assum `mem_bytes_at off' _ s.vs_memory = _`
-        (PURE_REWRITE_TAC o single o SYM) >>
-      irule mstore_mem_bytes_at_disjoint >> fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-  fs[SUBSET_DEF] >> rpt strip_tac >> res_tac
+  simp[] >> strip_tac >> rpt strip_tac >>
+  `i IN tn.t_mem` by
+    (qpat_assum `!i. _ ==> i IN tn.t_mem` irule >>
+     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  first_assum (drule_all_then ACCEPT_TAC)
+QED
+
+Theorem assign_immutable_mstore_kept[local]:
+  contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env es /\
+  immutable_region_mods mods src id off bytes /\
+  MEM (WriteAcc (StateRef (src,id))) accs /\
+  off <= addr /\ addr + 32 <= off + bytes /\
+  fin.vs_memory = (mstore addr w s).vs_memory /\ tf.t_mem SUBSET tn.t_mem /\
+  ctor_immutable_kept lo accs cenv cx s0 tn0 s tn ==>
+  ctor_immutable_kept lo accs cenv cx s0 tn0 fin tf
+Proof
+  strip_tac >>
+  match_mp_tac (Q.INST [`mods` |-> `mods`,`exps` |-> `exps`,`ctx` |-> `ctx`,
+    `env` |-> `env`,`es` |-> `es`,`src` |-> `src`,`id` |-> `id`,
+    `off` |-> `off`,`bytes` |-> `bytes`,`s` |-> `s`,`tn` |-> `tn`]
+    assign_immutable_region_kept) >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >> irule mstore_mem_bytes_at_disjoint >>
+      fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  fs[pred_setTheory.SUBSET_DEF] >> rpt strip_tac >> res_tac
+QED
+
+Theorem assign_immutable_decl_region[local]:
+  contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env es /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  FLOOKUP env.bare_globals (owner,id) = SOME ty /\
+  evaluate_type (get_tenv cx) ty = SOME tv ==>
+  immutable_region_mods mods owner id off (type_memory_size tv)
+Proof
+  strip_tac >> drule_then assume_tac contract_inv_immutable_section_layout >>
+  qpat_assum `immutable_section_layout_mods mods ce`
+    (qspecl_then [`owner`,`id`,`off`] mp_tac o CONJUNCT1 o
+     REWRITE_RULE [immutable_section_layout_mods_def]) >>
+  simp[] >> strip_tac >>
+  drule_all_then strip_assume_tac immutable_region_mods_type >> gvs[]
+QED
+
+Theorem assign_immutable_rhs_store_kept[local]:
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn /\
+  ctor_immutable_kept lo [WriteAcc (StateRef (src,id))] cenv cx z tn u tf ==>
+  ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
+    [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) cenv cx s0 tn0 u tf
+Proof
+  strip_tac >> drule_all_then assume_tac ctor_immutable_kept_append >>
+  irule ctor_immutable_kept_accesses_mono >> goal_assum (drule_at Any) >>
+  simp[bodyPtrDefsTheory.stmts_accesses_def,
+       vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_stmt_def,
+       vyperSubscriptOverlapTheory.accesses_atarget_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       int_calls_stmt_def,int_calls_atarget_def,int_calls_expr_def,
+       listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]
 QED
 
 Theorem assign_mstore_immutable_kept[local]:
@@ -5199,7 +5253,8 @@ Theorem body_assign_immutable_normalize_joint[local]:
       FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
       (!name a len. local_region cenv es.scopes s name a len ==>
         off+sz <= a \/ a+len <= off) /\
-      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem)
+      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
+    ctor_immutable_kept lo [] cenv cx s tn t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all body_full_alloc_buffer_path >>
@@ -5281,6 +5336,7 @@ Proof
   `!D d. ghost_inv_at D lo d cenv cx es G tn s ==>
     ghost_inv_at D lo d cenv cx es Gf tnf t` by suspend "ghost" >>
   `ghost_kept_at lo cenv es sa G tn s Gf tnf` by suspend "kept" >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tnf` by suspend "immutable_frame" >>
   qexistsl_tac [`t`,`root`,`b`,`Gf`,`tnf`] >> simp[] >>
   rpt conj_tac >> first_assum MATCH_ACCEPT_TAC
 QED
@@ -5439,6 +5495,26 @@ Resume body_assign_immutable_normalize_joint[kept]:
    `regions_disjoint b (type_memory_size dtv) a len` by metis_tac[] >>
    `~(b <= i /\ i < b+type_memory_size dtv)` by
      (fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >> metis_tac[])
+QED
+
+Resume body_assign_immutable_normalize_joint[immutable_frame]:
+  markerLib.RESUME_TAC >>
+  (simp[ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+   `off + type_memory_size itv <= b` by
+     (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>
+   conj_tac
+   >- (qpat_assum `typed_copy_state_frame sm _ _ u t`
+         (mp_tac o REWRITE_RULE [typed_copy_state_frame_def,typed_copy_frame_def]) >>
+       simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+   qx_gen_tac `i` >> strip_tac >>
+   `~(b <= i /\ i < b + type_memory_size dtv)` by
+     (qpat_assum `off + type_memory_size itv <= b` mp_tac >>
+      qpat_assum `i < off + type_memory_size itv` mp_tac >>
+      POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+   qpat_assum `!i. _ ==> (i IN tnf.t_mem <=> i IN tn1.t_mem)`
+     (qspec_then `i` mp_tac) >>
+   qpat_assum `!i. _ ==> (i IN tn1.t_mem <=> i IN tn.t_mem)`
+     (qspec_then `i` mp_tac) >> simp[])
 QED
 
 Finalise body_assign_immutable_normalize_joint[local]
@@ -10841,7 +10917,8 @@ Theorem body_assign_other_immutable_frontier_bind[local]:
          ghost_inv_at (DF H) lo d cenv cx ee G tn z /\
          ptr_val_ok cx (post_value_type cenv e) v op G tn z /\
          (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G z) /\
-         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) /\
+         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+         ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn) /\
       (~is_word_type (post_value_type cenv e) ==>
          !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
                 eval_operand op z = SOME w ==>
@@ -10870,9 +10947,14 @@ Theorem body_assign_other_immutable_frontier_bind[local]:
              FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
              (!n b sz'. local_region cenv es.scopes s0 n b sz' ==>
                         off + sz <= b \/ b + sz' <= off) /\
-             off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn0.t_mem))
+             off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn0.t_mem) /\
+          ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
+            [Assign (BaseTarget t) e]) cenv cx s0 tn0 u tf)
         (\H res ff gt r.
            (!tail. stmt_exit_ptr (RetQ H) (ff with gas_obs := tail) res gt r) /\
+           (!ir u. r = IntRet ir u ==>
+             ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
+               [Assign (BaseTarget t) e]) cenv cx s0 tn0 u (SND gt)) /\
            halt_exit H cx ff res r /\
            (ctx_has_dalloca ctx ==>
             !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))) ==>
@@ -10942,12 +11024,13 @@ Proof
     alloca_frame cenv es sa s0 ce ee z /\
     (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
        (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
-       off <= i /\ i < off + sz /\ i IN tn'.t_mem ==> i IN tn0.t_mem)` >>
+       off <= i /\ i < off + sz /\ i IN tn'.t_mem ==> i IN tn0.t_mem) /\
+    ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
+      [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) cenv cx s0 tn0 z tn'` >>
   BETA_TAC >> conj_tac >- suspend "return_sep" >>
   suspend "bind"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume body_assign_other_immutable_frontier_bind[return_sep]:
   rpt gen_tac >> strip_tac >>
   `ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
@@ -10976,12 +11059,7 @@ Resume body_assign_other_immutable_frontier_bind[return_sep]:
   (conj_tac >- simp[arithmeticTheory.ADD_COMM]) >>
   qexistsl_tac [`H`,`ctx`,`cx`,`es`,`func`,`s0`,`sa`] >> simp[]
 QED
-*)
-Resume body_assign_other_immutable_frontier_bind[return_sep]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume body_assign_other_immutable_frontier_bind[bind]:
   `eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) =
    bind (bind (eval_expr cx e) (read_result cx))
@@ -11005,12 +11083,13 @@ Resume body_assign_other_immutable_frontier_bind[bind]:
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
       qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
-      simp[Abbr `rhsR`,assign_rhs_value_abort_post]) >>
+      simp[Abbr `rhsR`] >> rpt gen_tac >> strip_tac >>
+      Cases_on `res` >> fs[expr_exit_def] >>
+      fs[stmt_exit_ptr_def,
+         INST_TYPE [alpha |-> ``:unit``, beta |-> ``:value``] expr_exit_INR_type,
+         INST_TYPE [alpha |-> ``:unit``, beta |-> ``:value``] halt_exit_INR_type] >>
+      rpt strip_tac >> gvs[assign_expr_exit_not_intret]) >>
   suspend "store"
-QED
-*)
-Resume body_assign_other_immutable_frontier_bind[bind]:
-  cheat
 QED
 
 Resume body_assign_other_immutable_frontier_bind[store]:
@@ -12809,7 +12888,8 @@ Theorem body_assign_immutable_direct_joint[local]:
     q.vs_requests = s.vs_requests /\ q.vs_call_ctx = s.vs_call_ctx /\
     q.vs_alloca_next = s.vs_alloca_next /\
     ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
-    q.vs_inst_idx = LENGTH sb.cs_current_insts
+    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn q tnf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all body_assign_immutable_direct_prefix >>
@@ -12963,6 +13043,8 @@ Proof
      qpat_assum `allocas_from lo s` (drule_then assume_tac o REWRITE_RULE[allocas_from_def]) >>
      `lo <= i` by decide_tac >>
      qpat_assum `!i. lo <= i /\ i IN ts.t_mem ==> _` irule >> simp[]) >>
+  `ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn q ts` by
+    suspend "immutable_frame" >>
   qexistsl [`q`,`Gs`,`ts`] >>
   rpt conj_tac >> every_assum CHECK_ASSUME_TAC
   >- suspend "horizon"
@@ -13121,6 +13203,27 @@ Resume body_assign_immutable_direct_joint[immghost]:
     (drule_then strip_assume_tac) >>
   qpat_assum `!x. lo <> 0 /\ ce.ce_imm_alloca = _ ==> FLOOKUP G x = _ /\ _`
     (drule_all_then strip_assume_tac) >> simp[]
+QED
+
+Resume body_assign_immutable_direct_joint[immutable_frame]:
+  `immutable_region_mods mods owner id off k` by
+    (qpat_assum `k = 32 * n` (SUBST1_TAC) >>
+     qpat_assum `32*n = type_memory_size itv` SUBST1_TAC >>
+     drule_all_then ACCEPT_TAC assign_immutable_decl_region) >>
+  `ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn s tn` by
+    simp[NoAsms,ctor_immutable_kept_def] >>
+  match_mp_tac (Q.INST [`mods` |-> `mods`,`exps` |-> `exps`,`ctx` |-> `ctx`,
+    `env` |-> `env`,`es` |-> `ee`,`src` |-> `owner`,`id` |-> `id`,
+    `off` |-> `off`,`bytes` |-> `k`,`s` |-> `s`,`tn` |-> `tn`]
+    assign_immutable_region_kept) >>
+  asm_rewrite_tac[listTheory.MEM,boolTheory.AND_CLAUSES] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!p len. _ ==> mem_bytes_at p len q.vs_memory = _` irule >>
+      fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  rpt strip_tac >>
+  qpat_assum `if _ then _ else i IN tn.t_mem` mp_tac >>
+  qpat_assum `~(off <= i /\ i < off + type_memory_size stv)`
+    (fn th => simp[NoAsms,th])
 QED
 
 Finalise body_assign_immutable_direct_joint[local]
@@ -13824,7 +13927,8 @@ Theorem body_assign_other_immutable_word_write_full[local]:
          ghost_inv_at (DF H) lo d cenv cx ee G tn z /\
          ptr_val_ok cx (post_value_type cenv e) v op G tn z /\
          (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G z) /\
-         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) ==>
+         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+         ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn) ==>
       gas_outcome_full_mods
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
         (write_place cx (ImmutablePlace src id []) v) (ee,z,G,tn)
@@ -13849,9 +13953,14 @@ Theorem body_assign_other_immutable_word_write_full[local]:
              FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
              (!n b sz'. local_region cenv es.scopes s0 n b sz' ==>
                         off + sz <= b \/ b + sz' <= off) /\
-             off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn0.t_mem))
+             off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn0.t_mem) /\
+          ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
+            [Assign (BaseTarget t) e]) cenv cx s0 tn0 u tf)
         (\H res ff gt r.
            (!tail. stmt_exit_ptr (RetQ H) (ff with gas_obs := tail) res gt r) /\
+           (!ir u. r = IntRet ir u ==>
+             ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
+               [Assign (BaseTarget t) e]) cenv cx s0 tn0 u (SND gt)) /\
            halt_exit H cx ff res r /\
            (ctx_has_dalloca ctx ==>
             !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
@@ -14072,7 +14181,13 @@ Resume body_assign_other_immutable_word_write_full[entry_post]:
        (drule_then strip_assume_tac) >> simp[]) >>
   `!i. i IN tf.t_mem ==> i IN tn.t_mem` by
     (qpat_assum `tf.t_mem = _` (fn th => simp[NoAsms,th,pred_setTheory.IN_DIFF])) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e])
+    cenv cx s0 tn0 q tf` by suspend "immutable_frame" >>
   qpat_assum `lo = imm_len_mods mods` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 q tf`
+    (fn th => qpat_assum `cenv.ce_modules = mods` (fn hm =>
+      qpat_assum `t = TopLevelNameTarget (src,id)` (fn ht =>
+        simp[NoAsms, REWRITE_RULE [hm,ht] th]))) >>
   rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
@@ -14080,6 +14195,26 @@ Resume body_assign_other_immutable_word_write_full[entry_post]:
   qpat_assum `!i. i IN tf.t_mem ==> _` (drule_then assume_tac) >>
   qpat_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ _ ==> i IN tn0.t_mem`
     (drule_all_then ACCEPT_TAC)
+QED
+
+Resume body_assign_other_immutable_word_write_full[immutable_frame]:
+  `immutable_region_mods mods src id off 32` by
+    (drule_all_then (mp_tac o SPEC_ALL) assign_immutable_decl_region >> simp[]) >>
+  `MEM (WriteAcc (StateRef (src,id)))
+      (stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e])` by
+    simp[stmts_accesses_def,vyperSubscriptOverlapTheory.accesses_stmt_def,
+         vyperSubscriptOverlapTheory.accesses_atarget_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def] >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e])
+     cenv cx s0 tn0 z tn` by
+    (irule (Q.INST [`at` |-> `BaseTarget t`] assign_rhs_immutable_kept) >>
+     first_assum ACCEPT_TAC) >>
+  match_mp_tac (Q.INST [`mods` |-> `mods`,`exps` |-> `exps`,`ctx` |-> `ctx`,
+    `env` |-> `env`,`es` |-> `ee`,`src` |-> `src`,`id` |-> `id`,
+    `off` |-> `off`,`addr` |-> `off`,`bytes` |-> `32`,
+    `s` |-> `z`,`tn` |-> `tn`,`w` |-> `typed_val_to_w256 itv v`]
+    assign_immutable_mstore_kept) >>
+  simp[Abbr `q`,pred_setTheory.SUBSET_DEF]
 QED
 
 Finalise body_assign_other_immutable_word_write_full[local]
@@ -15099,7 +15234,8 @@ Theorem body_assign_immutable_bytes_joint_frame[local]:
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     (!x. not_fresh_at sa x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
-      op_taint tnf (Var x) = op_taint tn (Var x))
+      op_taint tnf (Var x) = op_taint tn (Var x)) /\
+    ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn t tnf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `allocas_from lo s` by
@@ -15176,6 +15312,8 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
        (drule_then (strip_assume_tac o REWRITE_RULE [allocas_below_fmp_def])) >>
      rewrite_tac[allocas_below_fmp_def] >> asm_rewrite_tac[]) >>
+  `ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn t_exit tn_exit`
+    by suspend "immutable_frame" >>
   qexistsl_tac [`t_exit`,`G_exit`,`tn_exit`] >>
   conj_tac
   >- (gen_tac >> disch_tac >> conj_tac
@@ -15184,6 +15322,42 @@ Proof
         (drule_then ACCEPT_TAC)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+
+Resume body_assign_immutable_bytes_joint_frame[immutable_frame]:
+  `immutable_region_mods mods owner id off (type_memory_size dtv)` by
+    drule_all_then ACCEPT_TAC assign_immutable_decl_region >>
+  `off + 32 * (1 + word_size len) < dimword (:256)` by
+    (qpat_assum `32 * (1 + word_size len) <= type_memory_size dtv` mp_tac >>
+     qpat_assum `off + type_memory_size dtv <= lo` mp_tac >>
+     qpat_assum `lo < dimword (:256)` mp_tac >> decide_tac) >>
+  `ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn s tn` by
+    simp[NoAsms,ctor_immutable_kept_def] >>
+  match_mp_tac (Q.INST [`mods` |-> `mods`,`exps` |-> `exps`,`ctx` |-> `ctx`,
+    `env` |-> `env`,`es` |-> `es`,`src` |-> `owner`,`id` |-> `id`,
+    `off` |-> `off`,`bytes` |-> `type_memory_size dtv`,
+    `s` |-> `s`,`tn` |-> `tn`] assign_immutable_region_kept) >>
+  asm_rewrite_tac[listTheory.MEM,boolTheory.AND_CLAUSES] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `(t_exit with <|vs_vars := _; vs_current_bb := _;
+        vs_prev_bb := _; vs_inst_idx := _|>) = _`
+        (mp_tac o AP_TERM ``\z:venom_state. z.vs_memory``) >>
+      simp[NoAsms] >> disch_then (PURE_REWRITE_TAC o single) >>
+      irule immutable_transfers_memory_frame >> conj_tac
+      >- (qpat_assum `off + 32 * (1 + word_size len) < dimword (:256)`
+            mp_tac >> decide_tac) >>
+      qpat_assum `regions_disjoint off (type_memory_size dtv) _ _`
+        (mp_tac o REWRITE_RULE [loweringStateRelDefsTheory.regions_disjoint_def]) >>
+      qpat_assum `32 * (1 + word_size len) <= type_memory_size dtv` mp_tac >>
+      decide_tac) >>
+  rpt strip_tac >>
+  qpat_assum `!i. ~(off <= i /\ _) /\ i IN tn_exit.t_mem ==> _`
+    (qspec_then `i` irule) >>
+  conj_tac >- (qpat_assum `32 * (1 + word_size len) <= type_memory_size dtv`
+    mp_tac >> decide_tac) >>
+  first_assum ACCEPT_TAC
+QED
+
+Finalise body_assign_immutable_bytes_joint_frame[local]
 
 Theorem body_assign_immutable_memory_dispatch[local]:
   compile_assign_value ce dst LocCode src F loc dty sty bytes sa = ((),sb) /\
@@ -15326,7 +15500,8 @@ Theorem body_assign_immutable_memory_joint[local]:
     (!aid b sz i. FLOOKUP s.vs_allocas aid = SOME (b,sz) /\ aid < sa.cs_next_id /\
       (!name a len. local_region ce ee.scopes s name a len ==>
         b+sz <= a \/ a+len <= b) /\ b <= i /\ i < b+sz /\ i IN tf.t_mem ==>
-      i IN tn.t_mem)
+      i IN tn.t_mem) /\
+    ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn q tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
@@ -15618,6 +15793,9 @@ Resume body_assign_immutable_memory_joint[normalize]:
      qpat_assum `!aid ent. FLOOKUP s.vs_allocas aid = SOME ent ==> _`
        (drule_then assume_tac) >>
      first_assum irule >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn q tf` by
+    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as1` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`t`,`tm`] >> simp[]) >>
   qexistsl [`q`,`Gf`,`tf`] >>
   rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >-
     (qx_gen_tac `H` >> strip_tac >>
@@ -15767,7 +15945,8 @@ Theorem body_assign_other_immutable_nonword_write_full[local]:
          ghost_inv_at (DF H) lo d cenv cx ee G tn z /\
          ptr_val_ok cx (post_value_type cenv e) v op G tn z /\
          (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G z) /\
-         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) /\
+         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+         ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn) /\
       ~is_word_type ity /\
       (~is_word_type (post_value_type cenv e) ==> !rt w.
         evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
@@ -15797,9 +15976,14 @@ Theorem body_assign_other_immutable_nonword_write_full[local]:
              FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
              (!n b sz'. local_region cenv es.scopes s0 n b sz' ==>
                         off + sz <= b \/ b + sz' <= off) /\
-             off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn0.t_mem))
+             off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn0.t_mem) /\
+          ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
+            [Assign (BaseTarget t) e]) cenv cx s0 tn0 u tf)
         (\H res ff gt r.
            (!tail. stmt_exit_ptr (RetQ H) (ff with gas_obs := tail) res gt r) /\
+           (!ir u. r = IntRet ir u ==>
+             ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
+               [Assign (BaseTarget t) e]) cenv cx s0 tn0 u (SND gt)) /\
            halt_exit H cx ff res r /\
            (ctx_has_dalloca ctx ==>
             !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
@@ -15991,6 +16175,11 @@ Proof
      qpat_assum `!aid b. FLOOKUP z.vs_allocas aid = SOME b ==> _`
        (drule_then ACCEPT_TAC)) >>
   `s0.vs_alloca_next <= q.vs_alloca_next` by decide_tac >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e])
+     cenv cx s0 tn0 q tf` by
+    (qpat_x_assum `t = TopLevelNameTarget (src,id)` SUBST_ALL_TAC >>
+     irule assign_immutable_rhs_store_kept >>
+     qexistsl_tac [`tn`,`z`] >> conj_tac >> first_assum ACCEPT_TAC) >>
   `fin with gas_obs := [] = fin` by simp[evaluation_state_component_equality] >>
   irule gas_outcome_full_mods_pure >>
   (reverse conj_tac >- first_assum ACCEPT_TAC) >>
@@ -16003,7 +16192,10 @@ Proof
     (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS))) >>
   qpat_x_assum `stmt_post H _ _ _ _ _ _ _ _ _ _ _ fin q`
     (mp_tac o REWRITE_RULE[stmt_post_def]) >>
-  simp[SF CONJ_ss,IgnAsm `lo = _`] >> disch_tac >> first_assum ACCEPT_TAC
+  simp[SF CONJ_ss,IgnAsm `lo = _`] >> disch_tac >> conj_tac
+  >- first_assum ACCEPT_TAC >>
+  qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 q tf` mp_tac >>
+  qpat_assum `t = TopLevelNameTarget (src,id)` (fn th => simp[NoAsms,th])
 QED
 
 (* The saved buffer already has the destination's layout. Replay identifies
