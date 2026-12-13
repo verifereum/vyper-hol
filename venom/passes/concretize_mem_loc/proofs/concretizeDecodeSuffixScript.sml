@@ -190,14 +190,6 @@ Proof
   metis_tac[step_inst_base_no_halt, step_inst_base_oracle]
 QED
 
-Theorem pure_decode_run_of_take[local]:
-  !xs n s. pure_decode_run (TAKE n xs) s ==> pure_decode_run xs s
-Proof
-  Induct >> simp[pure_decode_run_def] >>
-  rpt gen_tac >> Cases_on `n` >>
-  simp[pure_decode_run_def] >> metis_tac[]
-QED
-
 Theorem ptr_chrono_decode_abort_successor_fields:
   ptr_chrono_step C a b /\ ALL_DISTINCT (fn_labels a.po_fn) /\
   lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
@@ -228,7 +220,7 @@ Proof
          is_alloca_op_def, is_ext_call_op_def, is_terminator_def]) >>
   `s'.vs_initial_fmp = s.vs_initial_fmp` by
     metis_tac[ctxLookupAgreeHelpersTheory.step_inst_base_initial_fmp] >>
-  simp[] >> metis_tac[pure_decode_run_of_take]
+  simp[] >> metis_tac[decodeStopReachTheory.pure_decode_take_prefix]
 QED
 
 Theorem ptr_chrono_decode_abort_successor:

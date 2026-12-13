@@ -43,9 +43,9 @@ Proof
     (qpat_x_assum `ctx_pass_stage _ (EL 3 _) _ _ _` mp_tac >>
      simp[ctx_pass_stage_def] >> strip_tac >> simp[] >>
      irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  mp_tac concretize_code_end_run_contract >>
-  simp[o1_stage_contract_def] >> strip_tac >>
-  first_x_assum drule_all >> strip_tac >>
+  mp_tac (Q.SPECL [`C2`, `C3`, `s`]
+    (SIMP_RULE bool_ss [o1_stage_contract_def] concretize_code_end_run_contract)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   mp_tac fmp_lowering_code_end_run_contract >>
   simp[o1_stage_contract_def] >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>

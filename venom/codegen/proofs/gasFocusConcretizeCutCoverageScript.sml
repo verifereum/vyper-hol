@@ -852,7 +852,7 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
   disj1_tac >>
       `(?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
         (drule ptr_discipline_upto_fn_ptr_ok >> metis_tac[]) >>
-      drule_all ptr_paired_endpoint_while >> strip_tac >>
+      drule_all concretizePtrHistoryCoverageTheory.ptr_paired_prefix_source_while >> strip_tac >>
       drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
       `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
        taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
@@ -1414,7 +1414,7 @@ Resume focus_concretize_cut_fields_cut_headroom[historical]:
      >- (disj1_tac >>
          Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
          >- suspend "decode_mem" >>
-         drule_all ptr_paired_endpoint_while >> strip_tac >>
+         drule_all concretizePtrHistoryCoverageTheory.ptr_paired_prefix_source_while >> strip_tac >>
          drule_all ptr_cut_paired_static_mem_cut_headroom >> simp[]) >>
      disj2_tac >> metis_tac[]) >>
   `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state ==>
@@ -1510,7 +1510,7 @@ Resume focus_concretize_cut_fields_cut_headroom[point]:
   qpat_assum `!ht at. ptr_chrono_history _ _ ht at ==> _`
     (drule_then (drule_then strip_assume_tac))
   >- (disj1_tac >>
-      drule_all ptr_paired_endpoint_while >> strip_tac >>
+      drule_all concretizePtrHistoryCoverageTheory.ptr_paired_prefix_source_while >> strip_tac >>
       drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
       qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
         (irule_at Any) >> simp[]) >>

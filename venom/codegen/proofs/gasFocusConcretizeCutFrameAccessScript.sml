@@ -510,7 +510,7 @@ Proof
      qpat_assum `!ht at. ptr_chrono_history _ _ ht at ==> gas_cut n vs at.po_state ==> _`
        (qspecl_then [`ht`,`at`] mp_tac) >>
      (impl_tac >- simp[]) >> (impl_tac >- simp[]) >> strip_tac
-     >- (drule_all gasFocusConcretizeEndpointCutTheory.ptr_paired_endpoint_while >>
+     >- (drule_all concretizePtrHistoryCoverageTheory.ptr_paired_prefix_source_while >>
          strip_tac >>
          `ptr_discipline_upto lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
          drule_all gasFocusConcretizeEndpointCutTheory.ptr_paired_endpoint_cut_safety >>
