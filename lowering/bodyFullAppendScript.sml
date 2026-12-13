@@ -10423,7 +10423,7 @@ Proof
        MEM_MAP,MEM_FLAT] >> metis_tac[]
 QED
 
-Triviality append_immutable_recheck_index_gas:
+Theorem immutable_recheck_index_gas:
   recheck_target_index cx (PlaceR (ImmutablePlace owner id path)) sel (ee with gas_obs := tail) =
   (FST (recheck_target_index cx (PlaceR (ImmutablePlace owner id path)) sel ee),
    ee with gas_obs := tail)
@@ -11075,7 +11075,7 @@ Resume body_append_nested_frag_full[immutable_recheck_source]:
      qpat_assum `(\sb G tn t site tag. _) = C`
        (fn th => PURE_REWRITE_TAC[GSYM th]) >> BETA_TAC >>
      POP_ASSUM_LIST kall_tac >>
-     strip_tac >> gvs[append_immutable_recheck_index_gas]) >>
+     strip_tac >> gvs[immutable_recheck_index_gas]) >>
   suspend "immutable_recheck_result"
 QED
 

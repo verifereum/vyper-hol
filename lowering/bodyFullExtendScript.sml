@@ -48,27 +48,6 @@ Proof
   qpat_assum `emit_void SETFMP _ _ = _` (mp_tac o MATCH_MP emit_void_terminated) >> simp[is_terminator_def]
 QED
 
-Triviality immutable_recheck_index_gas:
-  recheck_target_index cx (PlaceR (ImmutablePlace owner id path)) sel (ee with gas_obs := tail) =
-  (FST (recheck_target_index cx (PlaceR (ImmutablePlace owner id path)) sel ee),
-   ee with gas_obs := tail)
-Proof
-  simp[recheck_target_index_def,extend_place_def,place_type_value_def,read_place_def,
-       get_immutables_def,get_address_immutables_def,ignore_bind_def,bind_def,
-       return_def,lift_option_type_def,lift_sum_def] >>
-  Cases_on `ALOOKUP ee.immutables cx.txn.target` >> simp[bind_def,return_def,raise_def] >>
-  rename1 `ALOOKUP ee.immutables cx.txn.target = SOME imms` >>
-  Cases_on `FLOOKUP (get_source_immutables owner imms) id` >>
-  simp[bind_def,return_def,raise_def] >>
-  rename1 `FLOOKUP (get_source_immutables owner imms) id = SOME entry` >>
-  Cases_on `subscripts_type (FST entry) path` >> simp[bind_def,return_def,raise_def] >>
-  Cases_on `evaluate_subscripts (FST entry) (SND entry) path` >>
-  simp[bind_def,return_def,raise_def] >>
-  rename1 `subscripts_type (FST entry) path = SOME ty` >>
-  rename1 `evaluate_subscripts (FST entry) (SND entry) path = INL v` >>
-  Cases_on `evaluate_subscripts ty v [sel]` >> simp[bind_def,return_def,raise_def]
-QED
-
 val extend_tail_old_vars_tac =
   `!x. not_fresh_at after_unwrap x ==> lookup_var x finished = lookup_var x unwrapped /\
       FLOOKUP Gf x = FLOOKUP Gu x /\ op_taint tf (Var x) = op_taint tu (Var x)` by
@@ -976,7 +955,7 @@ Resume body_extend_case_full[immutable_recheck_source]:
      qpat_assum `(\sb G tn t site tag. _) = C`
        (fn th => PURE_REWRITE_TAC[GSYM th]) >> BETA_TAC >>
      POP_ASSUM_LIST kall_tac >>
-     strip_tac >> gvs[immutable_recheck_index_gas]) >>
+     strip_tac >> gvs[bodyFullAppendTheory.immutable_recheck_index_gas]) >>
   extend_recheck_result_tac (suspend "immutable_recheck_pass")
 QED
 
