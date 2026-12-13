@@ -1,6 +1,6 @@
 Theory jsonToVyperTopLevel
 Ancestors
-  integer alist jsonAST vyperAST jsonToVyperType jsonToVyperExpr
+  integer alist jsonAST vyperAST jsonToVyperType jsonToVyperExpr vyperTypeSystem
 Libs
   intLib
 
@@ -102,6 +102,26 @@ Definition translate_var_mutability_def:
     else Storage
 End
 
+Definition translate_default_def:
+  translate_default ctx e =
+    let original = translate_expr ctx e in
+    case original of
+    | TopLevelName ty _ =>
+        if is_ArrayT ty \/ is_TupleT ty then
+          let folded = translate_expr_with_policy T ctx e in
+          if pin_literal_tree folded /\ expr_type folded <> ty /\
+             arg_type_fits ty (expr_type folded)
+          then folded else original
+        else original
+    | _ => original
+End
+
+Definition translate_defaults_def:
+  translate_defaults ctx [] = [] /\
+  translate_defaults ctx (e::es) =
+    translate_default ctx e :: translate_defaults ctx es
+End
+
 (* Vyper's #pragma nonreentrancy makes external functions nonreentrant by
    default, except pure ones (vyper/semantics/types/function.py). *)
 Definition effective_decorators_def:
@@ -144,7 +164,7 @@ Definition translate_toplevel_def:
       (MEM "raw_return" decs)
       name
       args'
-      (MAP (translate_expr body_ctx) defaults)
+      (translate_defaults body_ctx defaults)
       (canonical_decl_type nominal_index all_import_maps expr_ctx ret_ty ret_ann)
       (translate_stmts nominal_index all_import_maps body_ctx body))) /\
 
