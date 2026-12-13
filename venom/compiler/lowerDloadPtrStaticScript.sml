@@ -4,7 +4,6 @@ Ancestors
   venomPassSchedule list lowerDloadPtrClosure pointerConfinedDefs pointerConfinedProps memLocDefs
   pred_set venomInst mem2varBlockSimHelpers irSupply venomFnScheduleRunner
   venomExecSemantics venomFnScheduleRunnerProps fmpRestoreCheck fmpRestoreEraseProps
-  lowerDloadSourceInterface
 
 (* A stage-level lifting boundary, also retaining the source membership
    required by consumers whose property depends on the input context. *)

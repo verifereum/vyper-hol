@@ -509,7 +509,7 @@ Proof
           disch_then (qspecl_then [`lbl`, `f`] assume_tac) >>
           qexistsl_tac [`reachable_inst f lbl i`, `u`, `MAP (reachable_inst f lbl) ys`, `w`] >>
           fs[EVERY_MEM]) >>
-      metis_tac[lowerDloadSourceInterfaceTheory.ld_original_output_support,
+      metis_tac[ld_original_output_support,
                 reachable_fn_ir_vars_subset, SUBSET_DEF]) >>
   simp[]
 QED
@@ -531,7 +531,7 @@ Proof
   asm_rewrite_tac[] >> conj_tac
   >- (rpt strip_tac >> irule lower_dload_reachable_observed >>
       simp[] >>
-      metis_tac[lowerDloadSourceInterfaceTheory.ld_original_output_support,
+      metis_tac[ld_original_output_support,
                 reachable_fn_ir_vars_subset, SUBSET_DEF]) >>
   rpt gen_tac >> strip_tac >>
   `is_pointer_preserving_op i.inst_opcode` by simp[is_pointer_preserving_op_def] >>
