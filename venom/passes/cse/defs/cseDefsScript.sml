@@ -28,7 +28,7 @@
  *   cse_lookup            — find ae match with operand identity check
  *   cse_lookup_same_bb    — same-block variant
  *   cse_skip_opcode       — opcodes excluded from CSE
- *   expr_depth            — expression depth for cross-block heuristic
+ *   cse_expr_cost         — expression gas estimate for cross-block CSE
  *)
 
 Theory cseDefs
@@ -63,28 +63,6 @@ Definition cse_skip_opcode_def:
   cse_skip_opcode ALLOCA = T /\
   cse_skip_opcode DALLOCA = T /\
   cse_skip_opcode _ = F
-End
-
-(* ===== Expression depth ===== *)
-
-(* Python: SMALL_EXPRESSION = 1.
-   Only eliminate cross-block if expr.depth > SMALL_EXPRESSION.
-   depth(Var/Lit/Label) = 0, depth(Op _ args) = 1 + max(map depth args) *)
-Definition expr_depth_def:
-  (expr_depth (ExprVar _) = 0n) /\
-  (expr_depth (ExprLit _) = 0n) /\
-  (expr_depth (ExprLabel _) = 0n) /\
-  (expr_depth (ExprOp _ args) = 1 + expr_depth_list args) /\
-  (expr_depth_list [] = 0n) /\
-  (expr_depth_list (e :: es) =
-    let d = expr_depth e in
-    let ds = expr_depth_list es in
-    if d > ds then d else ds)
-Termination
-  WF_REL_TAC `measure (\x. case x of
-    INL e => avail_expr_size e
-  | INR es => list_size avail_expr_size es)` >>
-  simp[avail_expr_size_def, listTheory.list_size_def]
 End
 
 (* ===== Canon Map: Operand Identity ===== *)
@@ -236,12 +214,116 @@ End
 
 (* ===== Per-instruction transform ===== *)
 
-(* Python: SMALL_EXPRESSION = 1.
-   Cross-block: only if expr.depth > 1.
-   Same-block: always.
-   bb_inst_ids is the set of inst_ids in the current basic block. *)
+(* IRInstruction.gas_cost at VYPER_PIN. Fork overrides add opcodes
+   without repricing them. BYTE and MSTORE8 use the base EVM costs. *)
+Definition cse_opcode_cost_def:
+  cse_opcode_cost op args =
+    case op of
+      ADDRESS => 2
+    | ORIGIN => 2
+    | CALLER => 2
+    | CALLVALUE => 2
+    | CALLDATASIZE => 2
+    | CODESIZE => 2
+    | GASPRICE => 2
+    | RETURNDATASIZE => 2
+    | COINBASE => 2
+    | TIMESTAMP => 2
+    | NUMBER => 2
+    | PREVRANDAO => 2
+    | GASLIMIT => 2
+    | CHAINID => 2
+    | BASEFEE => 2
+    | BLOBBASEFEE => 2
+    | GAS => 2
+    | ADD => 3
+    | SUB => 3
+    | LT => 3
+    | GT => 3
+    | SLT => 3
+    | SGT => 3
+    | EQ => 3
+    | ISZERO => 3
+    | AND => 3
+    | OR => 3
+    | XOR => 3
+    | NOT => 3
+    | BYTE => 3
+    | SHL => 3
+    | SHR => 3
+    | SAR => 3
+    | CALLDATALOAD => 3
+    | CALLDATACOPY => 3
+    | CODECOPY => 3
+    | RETURNDATACOPY => 3
+    | MLOAD => 3
+    | MSTORE => 3
+    | MSTORE8 => 3
+    | MCOPY => 3
+    | BLOBHASH => 3
+    | ALLOCA => 3
+    | INITIAL_FMP => 3
+    | ASSIGN => 3
+    | OFFSET => 3
+    | ILOAD => 3
+    | MUL => 5
+    | Div => 5
+    | SDIV => 5
+    | Mod => 5
+    | SMOD => 5
+    | SIGNEXTEND => 5
+    | SELFBALANCE => 5
+    | BUMP => 6
+    | ISTORE => 6
+    | DLOADBYTES => 6
+    | ADDMOD => 8
+    | MULMOD => 8
+    | DRET => 8
+    | DJMP => 8
+    | RET => 8
+    | RETFMP => 8
+    | DLOAD => 9
+    | Exp => 10
+    | JMP => 11
+    | ASSERT_UNREACHABLE => 14
+    | INVOKE => 15
+    | ASSERT => 16
+    | BLOCKHASH => 20
+    | DALLOCA => 21
+    | JNZ => 24
+    | SHA3 => 30
+    | TLOAD => 100
+    | TSTORE => 100
+    | BALANCE => 700
+    | SLOAD => 2100
+    | CALL => 2100
+    | DELEGATECALL => 2100
+    | STATICCALL => 2100
+    | EXTCODESIZE => 2600
+    | EXTCODECOPY => 2600
+    | EXTCODEHASH => 2600
+    | SSTORE => 20000
+    | SELFDESTRUCT => 25000
+    | CREATE => 32000
+    | CREATE2 => 32000
+    | LOG =>
+        (case args of ExprLit topics :: _ => 375 * (w2n topics + 1) | _ => 0)
+    | _ => 0n
+End
+
+Definition cse_expr_cost_def:
+  (cse_expr_cost (ExprOp op args) =
+    cse_opcode_cost op args + SUM (MAP cse_expr_cost args)) /\
+  (cse_expr_cost _ = 0)
+Termination
+  WF_REL_TAC `measure avail_expr_size` >>
+  rpt strip_tac >>
+  Induct_on `args` >> rw[avail_expr_size_def] >>
+  res_tac >> simp[]
+End
+
 Definition cse_inst_def:
-  cse_inst (bb_inst_ids : num set) (canon : canon_map)
+  cse_inst cutoff (bb_inst_ids : num set) (canon : canon_map)
            (dav : dfg_analysis # avail_exprs option) inst =
     case dav of (dfg, av_opt) =>
     let av = avail_unwrap av_opt in
@@ -254,11 +336,8 @@ Definition cse_inst_def:
       case cse_lookup canon dfg av inst of
         NONE => inst
       | SOME (src_inst, expr) =>
-          if expr_depth expr > 1 then make_replacement src_inst
-          else if src_inst.inst_id IN bb_inst_ids then
-            make_replacement src_inst
+          if cutoff < cse_expr_cost expr then make_replacement src_inst
           else
-            (* Fallback: search for same-block source *)
             case cse_lookup_same_bb canon dfg av bb_inst_ids inst of
               SOME (bb_src, _) => make_replacement bb_src
             | NONE => inst
@@ -279,23 +358,23 @@ End
 (* CSE block transform: MAPi + df_at with per-block bb_inst_ids context
    and the canon map for operand identity checks. *)
 Definition cse_block_transform_def:
-  cse_block_transform (canon : canon_map) (dfg : dfg_analysis)
+  cse_block_transform cutoff (canon : canon_map) (dfg : dfg_analysis)
                       (result : avail_exprs option df_state) bb =
     let bb_ids = set (MAP (\inst. inst.inst_id) bb.bb_instructions) in
     bb with bb_instructions :=
       MAPi (\idx inst.
-        cse_inst bb_ids canon
+        cse_inst cutoff bb_ids canon
           (dfg, df_at NONE result bb.bb_label idx) inst)
         bb.bb_instructions
 End
 
 (* Single CSE pass: analyze, compute canon, transform. *)
 Definition cse_single_pass_def:
-  cse_single_pass fn =
+  cse_single_pass cutoff fn =
     let dfg = dfg_build_function fn in
     let result = avail_analyze fn in
     let canon = compute_canon dfg result fn in
-    function_map_transform (cse_block_transform canon dfg result) fn
+    function_map_transform (cse_block_transform cutoff canon dfg result) fn
 End
 
 (* Python runs CSE in a loop until fixpoint.
@@ -303,14 +382,14 @@ End
    Termination holds because each changed pass replaces at least one
    non-ASSIGN instruction with ASSIGN, strictly decreasing the count. *)
 Definition cse_iterate_def:
-  cse_iterate fn =
-    OWHILE (\fn. (cse_single_pass fn).fn_blocks <> fn.fn_blocks)
-           cse_single_pass fn
+  cse_iterate cutoff fn =
+    OWHILE (\fn. (cse_single_pass cutoff fn).fn_blocks <> fn.fn_blocks)
+           (cse_single_pass cutoff) fn
 End
 
 Definition cse_function_def:
-  cse_function fn =
-    case cse_iterate fn of
+  cse_function cutoff fn =
+    case cse_iterate cutoff fn of
       SOME fn' => clear_nops_function fn'
     | NONE => clear_nops_function fn
 End
