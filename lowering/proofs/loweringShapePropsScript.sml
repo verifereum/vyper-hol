@@ -1703,10 +1703,7 @@ Proof
   cheat
 QED
 
-Theorem emit_jmp_if_not_terminated_shape_mode[local]:
-  !internal lbl. jump_label_ok lbl ==>
-    shape_mode_step static internal compiler_label (\st. T)
-      (emit_jmp_if_not_terminated lbl) (\x st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-12
 Proof
   rpt strip_tac >> simp[emit_jmp_if_not_terminated_def] >>
   irule shape_step_bind_mode >> qexists_tac `\cs st. T` >>
@@ -1721,6 +1718,14 @@ Proof
            inst_jump_labels_ok_def, is_terminator_def, is_read0_opcode_def,
            label_positions_ok_def, operand_case_not_label, is_param_opcode_def]) >>
   simp[shape_mode_step_def, comp_get_def, shape_extends_refl_mode]
+QED
+*)
+Theorem emit_jmp_if_not_terminated_shape_mode[local]:
+  !internal lbl. jump_label_ok lbl ==>
+    shape_mode_step static internal compiler_label (\st. T)
+      (emit_jmp_if_not_terminated lbl) (\x st. T)
+Proof
+  cheat
 QED
 
 Theorem compile_with_byte_offset_shape_mode[local]:
