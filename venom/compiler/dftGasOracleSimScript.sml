@@ -9,7 +9,8 @@
 Theory dftGasOracleSim
 Ancestors
   dftGasOracleDefs dftRunRel dftScheduleOrder dftDefs o1PassContract
-  unitShapeDefs venomExecSemantics dftGasSimFuel passSimulationDefs ptrDiscipline
+  unitShapeDefs venomExecSemantics dftGasSimFuel dftGasRequestRel
+  passSimulationDefs ptrDiscipline
   venomInst list rich_list
 
 (* The hypotheses are dft_ctx_sim_gas_oracle's (dftContractGas).  o1_ctx_shape C
@@ -52,4 +53,21 @@ Proof
   strip_tac >>
   `terminates (ev_context orc fuel C s)` by simp[terminates_def] >>
   drule_all dft_ev_context_sim >> simp[dft_res_rel_def, dead_result_rel_def]
+QED
+
+Theorem dft_run_context_exceptional_abort:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' /\
+  gas_res_rel (run_context fuel C vs) (ev_context orc fuel C vs') /\
+  gas_res_rel (run_context fuel C' vs') (ev_context orc fuel C' vs') /\
+  run_context fuel C vs = Abort ExHalt_abort source ==>
+  ?reason target. run_context fuel C' vs' = Abort reason target /\
+    dead_result_rel D (Abort ExHalt_abort source) (Abort reason target)
+Proof
+  strip_tac >> fs[gas_res_rel_abort] >>
+  drule_all dft_ev_context_exceptional_abort >>
+  simp[dead_result_rel_def] >> strip_tac >>
+  gvs[gas_res_rel_abort] >> metis_tac[]
 QED
