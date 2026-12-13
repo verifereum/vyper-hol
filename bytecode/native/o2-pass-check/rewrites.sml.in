@@ -1,0 +1,25 @@
+  prove (
+    ``(s : effects) = {} <=>
+      EVERY (\e. e NOTIN s)
+        [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_FMP; Eff_IMMUTABLES;
+         Eff_RETURNDATA; Eff_LOG; Eff_BALANCE; Eff_EXTCODE]``,
+    rw[pred_setTheory.EXTENSION] >> eq_tac >> rw[] >> Cases_on `x` >> rw[]),
+  prove (
+    ``DISJOINT (s : effects) t <=>
+      EVERY (\e. e NOTIN s \/ e NOTIN t)
+        [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_FMP; Eff_IMMUTABLES;
+         Eff_RETURNDATA; Eff_LOG; Eff_BALANCE; Eff_EXTCODE]``,
+    rw[pred_setTheory.DISJOINT_DEF, pred_setTheory.EXTENSION] >>
+    eq_tac >> rw[] >> Cases_on `x` >> rw[]),
+  integer_wordTheory.UINT_MAX_def, integer_wordTheory.INT_MIN_def,
+  integer_wordTheory.INT_MAX_def, wordsTheory.INT_MIN_def, wordsTheory.UINT_MAX_def,
+  prove (
+    ``{x | P x} = P``,
+    rw[pred_setTheory.EXTENSION, pred_setTheory.GSPECIFICATION, pred_setTheory.SPECIFICATION]),
+  prove (
+    ``FUN_FMAP f (FDOM m) = FMAP_MAP2 (\(k,v). f k) m``,
+    simp[ETA_THM, finite_mapTheory.FMAP_MAP2_def]),
+  prove (
+    ``FUN_FMAP f (FDOM m INTER p) =
+       FMAP_MAP2 (\(k,v). f k) (DRESTRICT m p)``,
+    simp[ETA_THM, finite_mapTheory.FMAP_MAP2_def, finite_mapTheory.FDOM_DRESTRICT]),

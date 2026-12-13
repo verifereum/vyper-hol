@@ -1,0 +1,55 @@
+val opcode_ty = ``:opcode``;
+val opcode_pair = pairSyntax.mk_pair o
+  (fn con => (stringSyntax.fromMLstring (String.map Char.toLower (#Name (dest_thy_const con))), con));
+val opcodes = listSyntax.mk_list
+  (map opcode_pair (TypeBase.constructors_of opcode_ty), ``:string # opcode``);
+
+val entries = [
+  ("opcodes", opcodes),
+  ("make_inst", ``\id op ops outs pin.
+      mk_inst id op ops outs with inst_alloc_pin := pin``),
+  ("make_func", ``\name noinline has_buffer returns fmp bbs.
+    mk_raw_function name
+      (MAP (\(label, insts). <| bb_label := label; bb_instructions := insts |>) bbs)
+    with <| fn_noinline := noinline;
+            fn_call_abi := <| ica_has_memory_return_buffer := has_buffer;
+                              ica_user_return_count := returns |>;
+            fn_fmp_signature := OPTION_MAP
+              (\(param, publishes). <| fms_has_fmp_param := param;
+                                        fms_publishes := publishes |>) fmp |>``),
+  ("read_func", ``\func.
+    (func.fn_name, func.fn_noinline, func.fn_call_abi.ica_has_memory_return_buffer,
+     func.fn_call_abi.ica_user_return_count,
+     OPTION_MAP (\sig. (sig.fms_has_fmp_param, sig.fms_publishes)) func.fn_fmp_signature,
+     MAP (\bb. (bb.bb_label,
+       MAP (\i. (i.inst_opcode, i.inst_operands, i.inst_outputs,
+                    if i.inst_opcode = ALLOCA then i.inst_alloc_pin else NONE)) bb.bb_instructions))
+       func.fn_blocks)``),
+  ("make_ctx", ``mk_venom_context``),
+  ("read_ctx", ``\ctx. (ctx.ctx_entry, ctx.ctx_functions)``),
+  ("is_param", ``\op. op = PARAM \/ op = FMP_PARAM \/ op = RETPC_PARAM``),
+  ("stack_operands", ``python_stack_operands``),
+  ("mk_v", ``Var``), ("mk_l", ``Label``), ("mk_n", ``\n. Lit (n2w n)``),
+  ("read_operand", ``\op. case op of Var v => ("v",v,0) | Label l => ("l",l,0)
+                                  | Lit w => ("n","",w2n w)``),
+  ("affine_pass", ``af_transform_function``),
+  ("algebraic_pass", ``ao_transform_function_supply``),
+  ("mem2var_pass", ``m2v_transform_function_supply_checked``),
+  ("load_pass", ``load_elim_function``),
+  ("rta_pass", ``rta_transform_function_supply``),
+  ("unused_pass", ``remove_unused_function``),
+  ("cse_pass", ``cse_function``),
+  ("branch_python_pass", ``branch_opt_function_supply``),
+  ("branch_hol_pass", ``\supply func.
+    let live = liveness_analyze func in
+    branch_opt_function_supply
+      (\label. LENGTH (live_vars_at live label 0)) supply func``),
+  ("assert_pass", ``ac_transform_function``),
+  ("fmp_pass", ``fmp_prune_function``),
+  ("inline_pass", ``function_inliner_ctx 15``),
+  ("make_supply", ``\func.
+    <| irs_next_inst := LENGTH (fn_insts func);
+       irs_next_var := 0; irs_next_label := 0;
+       irs_used_inst_ids := fn_ir_inst_ids func;
+       irs_used_vars := fn_ir_vars func;
+       irs_used_labels := fn_ir_labels func |>``)];
