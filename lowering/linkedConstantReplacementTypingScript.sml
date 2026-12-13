@@ -156,8 +156,8 @@ Proof
      rename1 `fold_const_builtin bty bb (fold_const_exprs bes)` >>
      asm "fold_builtin" (qspecl_then [`bty`,`bb`,`fold_const_exprs bes`] strip_assume_tac) >>
      simp[]) >>
-  `!ns tops vis init name ty slot E.
-    ALOOKUP mods ns = SOME tops /\ MEM (VariableDecl vis (Constant init) name ty slot) tops /\
+  `!ns tops vis init gb name ty slot E.
+    ALOOKUP mods ns = SOME tops /\ MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\
     EVERY good E /\ no_neg_exp_expr (fold_const_expr (subst_consts_expr_mods E init)) ==>
     good ((ns,name),fold_const_expr (subst_consts_expr_mods E init))` by
     (rpt gen_tac >> strip_tac >> drule_all checked_const_decl_typed >> strip_tac >>

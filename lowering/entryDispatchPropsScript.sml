@@ -559,27 +559,11 @@ Theorem public_getter_lookup_singleton:
     lookup_function NONE name External [top] =
       SOME (mut,nr,args,dflts,ret,body)
 Proof
-  Cases >> simp[public_getter_def] >> rpt gen_tac
-  >>~- ([`VariableDecl vis _ id typ _`],
-    Cases_on `vis` >> simp[public_getter_def] >>
-    Cases_on `is_ArrayT typ`
-    >- (qmatch_goalsub_abbrev_tac `getter flag ne kt vt` >>
-        qabbrev_tac `g = (getter flag ne kt vt : function_mutability # bool # (string # type) list # expr list # type # stmt list)` >> PairCases_on `g` >>
-        gvs[markerTheory.Abbrev_def] >>
-        qpat_x_assum `(_,_,_,_,_,_) = getter _ _ _ _` (assume_tac o SYM) >>
-        qpat_assum `getter _ _ _ _ = _` (fn th => rewrite_tac[th]) >>
-        strip_tac >>
-        gvs[external_name_keys_toplevel_def, lookup_function_def]) >>
-    simp[] >> strip_tac >> gvs[external_name_keys_toplevel_def, lookup_function_def])
-  >>~- ([`HashMapDecl vis _ id kt vt _`],
-    Cases_on `vis` >> simp[public_getter_def] >>
-    qmatch_goalsub_abbrev_tac `getter flag ne key value` >>
-    qabbrev_tac `g = (getter flag ne key value : function_mutability # bool # (string # type) list # expr list # type # stmt list)` >> PairCases_on `g` >>
-    gvs[markerTheory.Abbrev_def] >>
-        qpat_x_assum `(_,_,_,_,_,_) = getter _ _ _ _` (assume_tac o SYM) >>
-        qpat_assum `getter _ _ _ _ = _` (fn th => rewrite_tac[th]) >>
-        strip_tac >>
-    gvs[external_name_keys_toplevel_def, lookup_function_def])
+  simp[public_getter_source_tuple] >> rpt strip_tac
+  >- metis_tac[public_getter_external_key] >>
+  Cases_on `top` >> gvs[is_public_getter_decl_def] >>
+  Cases_on `v` >>
+  gvs[is_public_getter_decl_def, external_getter_tuple_def, lookup_function_def]
 QED
 
 Theorem public_getter_lookup_agrees:

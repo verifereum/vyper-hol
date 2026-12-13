@@ -344,8 +344,8 @@ QED
 
 Theorem body_inv_const_name_decl:
   body_inv tops ctx cenv cx /\ cx_const_name cx nsid ==>
-  ?vis c ty slot.
-    supported_variable_decl tops nsid = SOME (vis,Constant c,ty,slot)
+  ?vis c gb ty slot.
+    supported_variable_decl tops nsid = SOME (vis,Constant c gb,ty,slot)
 Proof
   Cases_on `nsid` >> metis_tac[body_inv_contract, body_inv_module,
     body_inv_main_module, cx_const_name_split_def, cx_const_name_def,

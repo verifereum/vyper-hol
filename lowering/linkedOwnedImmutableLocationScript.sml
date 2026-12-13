@@ -28,16 +28,17 @@ Proof
      simp[ALL_DISTINCT_APPEND, self_member_keys_toplevel_def] >>
      simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
   `!ts name. constant_decl name ts ==>
-      ?vis init ty slot. MEM (VariableDecl vis (Constant init) name ty slot) ts` by
+      ?vis init gb ty slot. MEM (VariableDecl vis (Constant init gb) name ty slot) ts` by
     (Induct >> simp[constant_decl_def] >>
      Cases_on `h` >> simp[constant_decl_def] >>
-     Cases_on `v0` >> simp[constant_decl_def] >> metis_tac[]) >>
+     rename1 `VariableDecl visibility mut nm dtype initial` >>
+     Cases_on `mut` >> simp[constant_decl_def] >> metis_tac[]) >>
   `~constant_decl id tops` by
     (strip_tac >>
      qpat_assum `!ts name. constant_decl name ts ==> _`
-       (drule_then (qx_choosel_then [`const_vis`,`init`,`const_ty`,`const_slot`] assume_tac)) >>
+       (drule_then (qx_choosel_then [`const_vis`,`init`,`gb`,`const_ty`,`const_slot`] assume_tac)) >>
      qpat_assum `!tl. MEM tl tops /\ _ ==> _`
-       (qspec_then `VariableDecl const_vis (Constant init) id const_ty const_slot` mp_tac) >>
+       (qspec_then `VariableDecl const_vis (Constant init gb) id const_ty const_slot` mp_tac) >>
      simp[self_member_keys_toplevel_def]) >>
   `?off size. immutable_region_mods mods src id off size` by
     (Cases_on `mods = [(NONE,tops)]`

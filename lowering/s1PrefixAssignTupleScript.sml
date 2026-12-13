@@ -230,7 +230,7 @@ Theorem body_assign_tuple_other_prefix:
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule tuple_assign_exact_with_borrowed_frame_prefix >> simp[] >>
+  irule tuple_assign_exact_owned_rhs_prefix >> simp[] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   map_every qexists_tac [`bindings`,`env`,`env'`,`tops`] >> gvs[]
 QED
@@ -317,7 +317,7 @@ Theorem body_assign_tuple_nested_immutable_prefix:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `lowered_value_type cenv e = expr_type e`
-  >- (irule tuple_assign_exact_with_borrowed_frame_prefix >>
+  >- (irule tuple_assign_exact_owned_rhs_prefix >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
