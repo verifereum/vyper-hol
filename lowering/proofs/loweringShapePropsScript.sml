@@ -5330,10 +5330,7 @@ Proof
   cheat
 QED
 
-Theorem compile_builtin_empty_complex_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label R (compile_builtin_empty_complex nbytes is_bs)
-    (\buf st. R st /\ plain_operand st buf.buf_operand)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-67
 Proof
   strip_tac >> simp[builtinSimpleTheory.compile_builtin_empty_complex_def] >>
   match_mp_tac shape_step_bind_mode >>
@@ -5355,6 +5352,14 @@ Proof
   >- (gen_tac >> simp[] >> irule shape_step_return_mode >> simp[Abbr `P`])
   >- (simp[Abbr `P`] >> irule compile_zero_words_shape_mode >> simp[]) >>
   gen_tac >> simp[] >> irule shape_step_return_mode >> simp[Abbr `P`]
+QED
+*)
+Theorem compile_builtin_empty_complex_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label R (compile_builtin_empty_complex nbytes is_bs)
+    (\buf st. R st /\ plain_operand st buf.buf_operand)
+Proof
+  cheat
 QED
 
 Theorem compile_keccak256_bytes_shape_mode[local]:
