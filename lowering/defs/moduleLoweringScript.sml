@@ -803,7 +803,7 @@ Definition compile_generate_runtime_def:
        (* Fallback block *)
        new_block fallback_lbl;
        (case fallback_fn of
-          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+          NONE => compile_empty_revert
         | SOME (fb_cenv, fb_payable, fb_nonreentrant, fb_nkey,
                 fb_transient, fb_view, fb_body, fb_ret_type) =>
             compile_fallback_body fb_cenv fb_payable fb_nonreentrant fb_nkey
@@ -1006,7 +1006,7 @@ Definition compile_generate_grouped_runtime_def:
        compile_external_jobs jobs;
        new_block fallback_lbl;
        (case fallback_fn of
-          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+          NONE => compile_empty_revert
         | SOME (fb_cenv, fb_payable, fb_nr, fb_nkey, fb_trans, fb_view,
                 fb_body, fb_ret) =>
             compile_fallback_body fb_cenv fb_payable fb_nr fb_nkey fb_trans
