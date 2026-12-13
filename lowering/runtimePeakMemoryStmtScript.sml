@@ -229,7 +229,7 @@ Theorem peak_replay_call[local]:
   symbolic_frame peak_replay (compile_call cfn ce rt ty target args d)
 Proof
   strip_tac >> Cases_on `target` >>
-  all_tac >~ [`compile_call _ _ _ _ (IntCall _) _ _`] >-
+  all_tac >~ [`compile_call _ _ _ _ (IntCall _ _) _ _`] >-
     (CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
      pure_rewrite_tac[compile_call_def] >>
      peak_frame_tac [peak_replay_intcall_args, oneline as_stack_val_def,

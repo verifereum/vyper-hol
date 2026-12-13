@@ -80,7 +80,7 @@ Theorem default_selected_omitted:
   ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt)) ==>
+  call_evaluation_safe cx (int_calls_expr (Call ann (IntCall abstract (src,name)) es dflt)) ==>
   omitted_defaults ce (nsid_to_string (src,name)) (LENGTH es) =
   DROP (LENGTH dflts - (LENGTH args - LENGTH es))
     (subst_consts_exprs_mods (consts_env_mods mods) dflts)

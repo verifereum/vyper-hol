@@ -9,7 +9,7 @@ Ancestors bodyFullPreds linkedExprListReplay constSubstCorrect constSubstStmts
 Triviality checked_selected_function_body:
   check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
   frame_maps env art /\
-  well_typed_expr env (Call ty (IntCall (src,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (src,fn)) es drv) /\
   ALOOKUP mods src = SOME tops /\
   lookup_callable_function cx.in_deploy fn tops = SOME (mut,nr,args,dflts,ret,ss) ==>
   ?vis. check_function_body cx.layouts cx.txn.target mods art src vis mut nr args dflts ret ss
@@ -82,7 +82,7 @@ QED
 Theorem body_intcall_defaults_replay_mods:
   ALOOKUP mods src = SOME tops /\
   body_const_cells_agree mods cx env st /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
+  well_typed_expr env (Call ann (IntCall abstract (src,name)) es dflt) /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) ==>
   !gs. eval_exprs (cx with stk updated_by CONS (src,name))
           (DROP k (constSubstMods$subst_consts_exprs_mods (constSubstMods$consts_env_mods mods) dflts))

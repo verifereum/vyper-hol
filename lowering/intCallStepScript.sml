@@ -249,8 +249,8 @@ QED
 (* ===== The call site: compile_call's IntCall case ===== *)
 
 Theorem compile_call_intcall_shape:
-  !cfn cenv ret_ty ty func_id args dret st v st' ret_count rbs pvs.
-    compile_call cfn cenv ret_ty ty (IntCall func_id) args dret st =
+  !cfn cenv ret_ty ty func_id args dret st v st' ret_count rbs pvs abstract.
+    compile_call cfn cenv ret_ty ty (IntCall abstract func_id) args dret st =
       (v, st') /\
     cenv.ce_func_info (nsid_to_string func_id) = (ret_count, rbs, pvs) ==>
     ?st2 sup_ops st2a dflt_ops st3.

@@ -9,11 +9,11 @@ Theorem bool_chain_head_extcall_prefix_ok:
   !cx ann stat skip fname ats rt opts args dr.
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr))) /\
+        (vyperTypeCallGraph$int_calls_expr_when T (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr))) /\
     (!a. expr_size a < expr_size (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr) /\
          (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
            EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-             (vyperTypeCallGraph$int_calls_expr a)) ==>
+             (vyperTypeCallGraph$int_calls_expr_when T a)) ==>
          body_expr_prefix_ok cx a) ==>
     body_expr_prefix_ok cx (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr)
 Proof

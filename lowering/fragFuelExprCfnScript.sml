@@ -937,8 +937,8 @@ QED
 
 Theorem fuel_ok_compile_call_int[local]:
   !cfn. (!c t e Wv E. fuel_ok Wv {} E (cfn c t e)) ==>
-    !cenv ret_ty ty fid args dflt Wv E.
-      fuel_ok Wv {} E (compile_call cfn cenv ret_ty ty (IntCall fid) args dflt)
+    !cenv ret_ty ty fid args dflt Wv E abstract.
+      fuel_ok Wv {} E (compile_call cfn cenv ret_ty ty (IntCall abstract fid) args dflt)
 Proof
   rpt strip_tac >>
   `?a b c. cenv.ce_func_info (nsid_to_string fid) = (a,b,c)` by
