@@ -34,7 +34,7 @@ Theorem le_empty_segment_key_shape:
          else LK_Op (norm addr)
        else LK_Op (norm addr))
 Proof
-  strip_tac >> Cases_on `use_loc` >> simp[le_absolute_key_def]
+  gen_tac >> strip_tac >> Cases_on `use_loc` >> simp[le_absolute_key_def]
   >> `bp_ptr_from_op bp addr = NONE` by metis_tac[le_bp_empty_ptr_from_op]
   >> Cases_on `addr`
   >> gvs[bp_segment_from_ops_def, ml_is_fixed_def, ml_undefined_def,
@@ -51,7 +51,7 @@ Theorem le_empty_read_key_shape:
     inst.inst_operands = [addr] ==>
     le_absolute_key space (load_get_read_key dfg bp space norm inst)
 Proof
-  strip_tac >> drule_all le_configured_read_location >> strip_tac
+  gen_tac >> strip_tac >> drule_all le_configured_read_location >> strip_tac
   >> simp[load_get_read_key_def]
   >> irule le_empty_segment_key_shape >> simp[]
 QED
@@ -64,7 +64,7 @@ Theorem le_empty_write_key_shape:
     inst.inst_operands = [addr;value] ==>
     le_absolute_key space (load_get_write_key dfg bp space norm inst)
 Proof
-  strip_tac >> drule_all le_configured_write_location >> strip_tac
+  gen_tac >> strip_tac >> drule_all le_configured_write_location >> strip_tac
   >> simp[load_get_write_key_def]
   >> irule le_empty_segment_key_shape >> simp[]
 QED
@@ -93,7 +93,7 @@ Theorem le_empty_segment_key_address:
          else LK_Op (norm addr)
        else LK_Op (norm addr)) s = SOME (w2n w)
 Proof
-  strip_tac >> Cases_on `use_loc` >> simp[le_key_address_def]
+  gen_tac >> strip_tac >> Cases_on `use_loc` >> simp[le_key_address_def]
   >> `bp_ptr_from_op bp addr = NONE` by metis_tac[le_bp_empty_ptr_from_op]
   >> Cases_on `addr`
   >> gvs[bp_segment_from_ops_def, ml_is_fixed_def, ml_undefined_def,
@@ -112,7 +112,7 @@ Theorem le_empty_read_key_address:
     eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w ==>
     le_key_address space (load_get_read_key dfg bp space norm inst) s = SOME (w2n w)
 Proof
-  strip_tac >> drule_all le_configured_read_location >> strip_tac
+  gen_tac >> strip_tac >> drule_all le_configured_read_location >> strip_tac
   >> simp[load_get_read_key_def]
   >> irule le_empty_segment_key_address >> simp[]
 QED
@@ -126,7 +126,7 @@ Theorem le_empty_write_key_address:
     eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w ==>
     le_key_address space (load_get_write_key dfg bp space norm inst) s = SOME (w2n w)
 Proof
-  strip_tac >> drule_all le_configured_write_location >> strip_tac
+  gen_tac >> strip_tac >> drule_all le_configured_write_location >> strip_tac
   >> simp[load_get_write_key_def]
   >> irule le_empty_segment_key_address >> simp[]
 QED
