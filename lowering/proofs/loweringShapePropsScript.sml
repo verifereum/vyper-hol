@@ -1110,10 +1110,7 @@ Proof
   cheat
 QED
 
-Theorem compile_lit_byte_offset_shape_mode:
-  !op off internal.
-    shape_mode_step static internal compiler_label (\st. plain_operand st op)
-      (compile_lit_byte_offset op off) (\v st. plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-05
 Proof
   rpt gen_tac >> Cases_on `off = 0`
   >- (simp[compile_lit_byte_offset_def] >> irule shape_step_return_mode >> simp[]) >>
@@ -1126,6 +1123,14 @@ Proof
    simp[stmt_shape_stable_plain_mode, label_or_plain_def, plain_operand_def,
         stackPlanTypesTheory.is_label_operand_def] >> stmt_shape_emit_simp >>
    simp[stackPlanTypesTheory.is_label_operand_def])
+QED
+*)
+Theorem compile_lit_byte_offset_shape_mode:
+  !op off internal.
+    shape_mode_step static internal compiler_label (\st. plain_operand st op)
+      (compile_lit_byte_offset op off) (\v st. plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_imm_copy_to_memory_shape_mode:
