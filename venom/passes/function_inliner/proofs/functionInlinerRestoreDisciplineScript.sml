@@ -2,7 +2,8 @@ Theory functionInlinerRestoreDiscipline
 Ancestors
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
   functionInlinerOrigin functionInlinerSiteShape o1LowerDloadClosure
-  functionInlinerDefs venomInst venomState list rich_list pred_set relation
+  simplifyCfgMergeExec simplifyCfgShapeCore unitShapeDefs stackPlanTypes
+  functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
 
 Definition inl_restore_interior_def:
   inl_restore_interior opening a mids closing r =
@@ -408,4 +409,167 @@ Proof
   conj_tac >- metis_tac[inl_restore_clone_window, fn_labels_def] >>
   conj_tac >- metis_tac[inl_restore_clone_confined, clone_function_def, LET_THM] >>
   metis_tac[inl_restore_clone_redefined, clone_function_def, LET_THM]
+QED
+
+Theorem inl_restore_nonterm_targets:
+  ~is_terminator i.inst_opcode ==> extend_window_targets i = []
+Proof
+  Cases_on `i.inst_opcode` >> simp[extend_window_targets_def, is_terminator_def]
+QED
+
+Theorem inl_restore_prefix_nonterm:
+  bb_well_formed bb /\ k < LENGTH bb.bb_instructions ==>
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k bb.bb_instructions)
+Proof
+  simp[bb_well_formed_def, EVERY_EL, LENGTH_TAKE_EQ, EL_TAKE, MIN_DEF] >>
+  rpt strip_tac >>
+  `n < LENGTH bb.bb_instructions` by decide_tac >>
+  res_tac >> decide_tac
+QED
+
+Theorem inl_restore_nontail_no_targets:
+  bb_well_formed bb /\ MEM i bb.bb_instructions /\
+  i <> LAST bb.bb_instructions ==> extend_window_targets i = []
+Proof
+  strip_tac >> irule inl_restore_nonterm_targets >>
+  qpat_x_assum `MEM i _` (mp_tac o REWRITE_RULE [MEM_EL]) >>
+  rpt strip_tac >>
+  fs[bb_well_formed_def] >> metis_tac[LAST_EL]
+QED
+
+Theorem inl_restore_targets_through_bb_succs:
+  bb_well_formed bb /\
+  extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions) ==>
+  (EVERY (\i. EVERY P (extend_window_targets i)) bb.bb_instructions =
+   EVERY P (bb_succs bb))
+Proof
+  strip_tac >>
+  `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
+  `MEM (LAST bb.bb_instructions) bb.bb_instructions` by simp[LAST_MEM] >>
+  Cases_on `bb.bb_instructions` >>
+  fs[bb_succs_def, EVERY_MEM, MEM_nub] >>
+  rw[EQ_IMP_THM] >>
+  Cases_on `i = LAST (h::t)` >>
+  metis_tac[inl_restore_nontail_no_targets, MEM]
+QED
+
+Theorem inl_restore_targets_label_positions:
+  inst_wf i /\ scfg_label_positions i ==>
+  extend_window_targets i = get_successors i
+Proof
+  Cases_on `i.inst_opcode` >>
+  asm_simp_tac bool_ss [extend_window_targets_def, get_successors_def, is_terminator_def,
+    instruction_accessors] >>
+  simp[] >>
+  simp[inst_wf_def, scfg_label_positions_def, label_positions_ok_def, scfg_nonlabel_successors] >>
+  rw[] >>
+  gvs[is_terminator_def, get_label_def, scfg_nonlabel_get_label, scfg_nonlabel_successors] >>
+  metis_tac[EVERY_DROP]
+QED
+
+Theorem inl_restore_prefix_no_targets:
+  bb_well_formed bb /\ k < LENGTH bb.bb_instructions ==>
+  EVERY (\i. extend_window_targets i = []) (TAKE k bb.bb_instructions)
+Proof
+  strip_tac >> drule_all inl_restore_prefix_nonterm >>
+  simp[EVERY_MEM] >> metis_tac[inl_restore_nonterm_targets]
+QED
+
+Theorem inl_restore_targets_tail:
+  bb_well_formed bb /\ a < LENGTH bb.bb_instructions /\
+  ~is_terminator (EL a bb.bb_instructions).inst_opcode /\
+  extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions) ==>
+  (EVERY (\i. EVERY P (extend_window_targets i)) (DROP (SUC a) bb.bb_instructions) =
+   EVERY P (bb_succs bb))
+Proof
+  strip_tac >>
+  `SUC a < LENGTH bb.bb_instructions` by
+    (CCONTR_TAC >> `a = PRE (LENGTH bb.bb_instructions)` by decide_tac >>
+     fs[bb_well_formed_def] >> metis_tac[LAST_EL]) >>
+  `EVERY (\i. EVERY P (extend_window_targets i)) (TAKE (SUC a) bb.bb_instructions)` by
+    (drule_all inl_restore_prefix_no_targets >> simp[EVERY_MEM] >> metis_tac[EVERY_DEF]) >>
+  drule_all inl_restore_targets_through_bb_succs >>
+  disch_then (qspec_then `P` (SUBST1_TAC o SYM)) >>
+  CONV_TAC (RAND_CONV (RAND_CONV (REWR_CONV (GSYM (Q.SPEC `SUC a` TAKE_DROP))))) >>
+  simp[EVERY_APPEND]
+QED
+
+Definition inl_restore_cfg_region_def:
+  inl_restore_cfg_region bbs opening mids closing <=>
+    let targets = closing.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) in
+    opening.bb_label NOTIN targets /\ ~MEM (HD bbs) (closing::mids) /\
+    EVERY (\l. l IN targets) (bb_succs opening) /\
+    EVERY (\bb. EVERY (\l. l IN targets) (bb_succs bb)) mids /\
+    (!bb. MEM bb bbs /\ ~MEM bb (opening::mids) ==>
+      EVERY (\l. l NOTIN targets) (bb_succs bb))
+End
+
+Theorem inl_restore_no_branch_before_restore[local]:
+  bb_well_formed closing /\ r < LENGTH closing.bb_instructions ==>
+  EVERY (\i. ~MEM i.inst_opcode [JMP;JNZ;DJMP])
+    (if opening = closing
+     then TAKE (r - SUC a) (DROP (SUC a) opening.bb_instructions)
+     else TAKE r closing.bb_instructions)
+Proof
+  strip_tac >>
+  imp_res_tac inl_restore_prefix_nonterm >>
+  Cases_on `opening = closing` >> gvs[]
+  >- (Cases_on `SUC a <= r`
+      >- (`r - SUC a + SUC a = r` by decide_tac >>
+          simp[TAKE_DROP_SWAP, EVERY_MEM] >>
+          fs[EVERY_MEM] >> metis_tac[is_terminator_def, MEM_DROP_IMP]) >>
+      `r - SUC a = 0` by decide_tac >> simp[]) >>
+  fs[EVERY_MEM] >> metis_tac[is_terminator_def]
+QED
+
+Theorem inl_restore_window_cfg:
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) bbs /\
+  MEM opening bbs /\ MEM closing bbs /\ EVERY (\bb. MEM bb bbs) mids /\
+  a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions ==>
+  (extend_restore_ok bbs opening a mids closing r <=>
+   (?v. (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+        (EL a opening.bb_instructions).inst_outputs = [v] /\
+        (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+        (EL r closing.bb_instructions).inst_operands = [Var v] /\
+        EVERY (\i. ~MEM v i.inst_outputs /\
+          ~MEM i.inst_opcode
+            [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+             INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI])
+          (inl_restore_interior opening a mids closing r) /\
+        if opening = closing then mids = [] /\ a < r
+        else inl_restore_cfg_region bbs opening mids closing))
+Proof
+  strip_tac >>
+  `!bb. MEM bb bbs ==> bb_well_formed bb /\
+     extend_window_targets (LAST bb.bb_instructions) =
+     get_successors (LAST bb.bb_instructions)` by fs[EVERY_MEM] >>
+  `!P bb. MEM bb bbs ==>
+      (EVERY (\i. EVERY P (extend_window_targets i)) bb.bb_instructions =
+       EVERY P (bb_succs bb))` by
+    metis_tac[inl_restore_targets_through_bb_succs] >>
+  `EVERY (\i. ~MEM i.inst_opcode [JMP;JNZ;DJMP])
+    (if opening = closing
+     then TAKE (r - SUC a) (DROP (SUC a) opening.bb_instructions)
+     else TAKE r closing.bb_instructions)` by
+    (irule inl_restore_no_branch_before_restore >> fs[EVERY_MEM]) >>
+  `!P. EVERY (\i. EVERY P (extend_window_targets i)) (TAKE a opening.bb_instructions)` by
+    (gen_tac >>
+     `EVERY (\i. extend_window_targets i = []) (TAKE a opening.bb_instructions)` by
+       metis_tac[inl_restore_prefix_no_targets] >>
+     fs[EVERY_MEM] >> metis_tac[EVERY_DEF]) >>
+  `(EL a opening.bb_instructions).inst_opcode = DALLOCA ==>
+    !P. EVERY (\i. EVERY P (extend_window_targets i)) (DROP (SUC a) opening.bb_instructions) =
+        EVERY P (bb_succs opening)` by
+    (rpt strip_tac >> irule inl_restore_targets_tail >> metis_tac[is_terminator_def]) >>
+  `!P. EVERY (\bb. EVERY (\i. EVERY P (extend_window_targets i)) bb.bb_instructions) mids =
+       EVERY (\bb. EVERY P (bb_succs bb)) mids` by
+    (gen_tac >> irule EVERY_CONG >> fs[EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `(EL a opening.bb_instructions).inst_opcode = DALLOCA` >>
+  fs[] >> simp[extend_restore_ok_def, inl_restore_interior_def, inl_restore_cfg_region_def, LET_THM,
+               GSYM CONJ_ASSOC, LEFT_EXISTS_AND_THM] >>
+  metis_tac[]
 QED
