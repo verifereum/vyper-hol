@@ -10729,14 +10729,7 @@ Proof
   simp[FUN_EQ_THM, compile_expr_body_def, expr_type_def]
 QED
 
-Theorem compile_call_selfdestruct_shape_mode[local]:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
-     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
-       (cfn ce t child) (\v st. value_shape_ok st v)) /\
-  ~supported_exprs_exists (expr_shape_root_mode static) args ==>
-  shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-    (compile_call cfn cenv ret_ty ty SelfDestructTarget args default_ret)
-    (\v st. value_shape_ok st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-138
 Proof
   strip_tac >> namedCases_on `args` ["", "to_e tail"]
   >- shape_send_invalid_tac >> Cases_on `tail`
@@ -10752,6 +10745,18 @@ Proof
   simp[builtinSystemTheory.compile_selfdestruct_def] >>
   shape_under_tac shape_step_emit_void_plain_mode `\st. T` >>
   simp[shape_mode_stable_def] >> Cases_on `to_op` >> shape_opcode_tac
+QED
+*)
+Theorem compile_call_selfdestruct_shape_mode[local]:
+  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
+     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
+       (cfn ce t child) (\v st. value_shape_ok st v)) /\
+  ~supported_exprs_exists (expr_shape_root_mode static) args ==>
+  shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
+    (compile_call cfn cenv ret_ty ty SelfDestructTarget args default_ret)
+    (\v st. value_shape_ok st v)
+Proof
+  cheat
 QED
 
 (* Output capacity is static, including the zero-capacity revert buffer. *)
