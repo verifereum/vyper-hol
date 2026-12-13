@@ -7,41 +7,6 @@ Ancestors
   compileVyper moduleLowering compileEnv loweringShapeDefs list
   vyperTypeContract constSubstCorrect runtimeSymSrcClassifiedSource
 
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in runtime_sym_public_getter_stmts
-Proof
-  strip_tac >>
-  drule runtime_sym_external_package_fields >> strip_tac >> gvs[] >>
-  drule_all runtime_sym_external_environment >> strip_tac >>
-  `!ce args off s ce' s'. runtime_sym_env tops ce /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_register_positional_args ce args off s = (ce',s') ==>
-    runtime_sym_env tops ce' /\ EVERY runtime_sym_inst (state_insts s')` by
-    (mp_tac runtime_sym_register_positional_args >>
-     (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
-       rpt gen_tac >> Cases_on `u` >> first_assum MATCH_ACCEPT_TAC)) >> metis_tac[]) >>
-  drule_all runtime_sym_external_source >> strip_tac
-  >- (drule_at (Pat `compile_external_function_body _ _ _ _ _ _ _ _ _ = _`)
-        runtime_sym_external_function_body >>
-      disch_then (qspecl_then [`tops`,
-        `args ++ supported_stmts_bindings T fbody ++ supported_stmts_bindings F fbody`] mp_tac) >> simp[] >>
-      (impl_tac >- (rpt gen_tac >> first_assum MATCH_ACCEPT_TAC)) >> simp[]) >>
-  `!id e. ALOOKUP (module_consts_env tops []) id = SOME e ==>
-     ~supported_expr_exists is_self_code e` by
-    metis_tac[runtime_sym_checked_constant_replacements] >>
-  drule_at (Pat `compile_external_function_body _ _ _ _ _ _ _ _ _ = _`)
-    runtime_sym_external_body_raw >>
-  simp[] >> disch_then irule >> qexists_tac `tops` >>
-  conj_tac >- (rpt gen_tac >> first_assum MATCH_ACCEPT_TAC) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      drule_at (Pat `public_getter _ = _`) runtime_sym_public_getter_stmts >>
-      disch_then (drule_at (Pat `compile_stmts _ _ _ _ _ = _`)) >>
-      simp[] >> disch_then irule >>
-      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      rpt gen_tac >> MATCH_ACCEPT_TAC runtime_sym_abi_encode_to_buf) >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem runtime_sym_external_package_body:
   check_contract mode layouts addr [(NONE,tops)] = SOME art /\
   constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
@@ -62,7 +27,46 @@ Theorem runtime_sym_external_package_body:
   compile_external_function_body ce params nr' key tr view stmts rt s = (u,s') ==>
   EVERY runtime_sym_inst (state_insts s')
 Proof
-  cheat
+  strip_tac >>
+  drule runtime_sym_external_package_fields >> strip_tac >> gvs[] >>
+  drule_all runtime_sym_external_environment >> strip_tac >>
+  `!ce args off s ce' s'. runtime_sym_env tops ce /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_register_positional_args ce args off s = (ce',s') ==>
+    runtime_sym_env tops ce' /\ EVERY runtime_sym_inst (state_insts s')` by
+    (mp_tac runtime_sym_register_positional_args >>
+     (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+       rpt gen_tac >> Cases_on `u` >> first_assum MATCH_ACCEPT_TAC)) >> metis_tac[]) >>
+  drule_all runtime_sym_external_source >> strip_tac
+  >- (drule_at (Pat `compile_external_function_body _ _ _ _ _ _ _ _ _ = _`)
+        runtime_sym_external_function_body >>
+      disch_then (qspecl_then [`tops`,
+        `args ++ supported_stmts_bindings T fbody ++ supported_stmts_bindings F fbody`] mp_tac) >> simp[] >>
+      (impl_tac >- (rpt gen_tac >> first_assum MATCH_ACCEPT_TAC)) >> simp[]) >>
+  `!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     MEM top tops /\ constant_expr [(NONE,tops)] g` by
+    (rpt gen_tac >> disch_then SUBST_ALL_TAC >> simp[] >>
+     `check_toplevel_decl [(NONE,tops)] art NONE
+        (VariableDecl vis (Constant e (SOME g)) id ty slot)` by
+       (irule vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked >>
+        conj_tac >- (qexistsl_tac [`addr`, `layouts`, `mode`] >> simp[]) >>
+        simp[]) >>
+     fs[check_toplevel_decl_def, LET_THM]) >>
+  `!id e. ALOOKUP (module_consts_env tops []) id = SOME e ==>
+     ~supported_expr_exists is_self_code e` by
+    metis_tac[runtime_sym_checked_constant_replacements] >>
+  drule_at (Pat `compile_external_function_body _ _ _ _ _ _ _ _ _ = _`)
+    runtime_sym_external_body_raw >>
+  simp[] >> disch_then irule >> qexists_tac `tops` >>
+  conj_tac >- (rpt gen_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule_at (Pat `public_getter _ = _`) runtime_sym_public_getter_stmts >>
+      disch_then (drule_at (Pat `compile_stmts _ _ _ _ _ = _`)) >>
+      simp[] >> disch_then irule >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      rpt gen_tac >> MATCH_ACCEPT_TAC runtime_sym_abi_encode_to_buf) >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem runtime_sym_internal_package_body:
