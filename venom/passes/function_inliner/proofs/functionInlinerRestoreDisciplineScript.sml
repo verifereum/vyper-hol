@@ -2,6 +2,7 @@ Theory functionInlinerRestoreDiscipline
 Ancestors
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
   functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape
+  functionInlinerContract functionInlinerSiteInv o1PassContract
   functionInlinerSitePtr functionInlinerWf o1LowerDloadClosure
   simplifyCfgMergeExec simplifyCfgShapeCore unitShapeDefs stackPlanTypes
   functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
@@ -1272,4 +1273,158 @@ Proof
   simp[MAP_MAP_o, combinTheory.o_DEF, GSYM IMAGE_INSERT] >>
   fs[Abbr `targets`, IN_IMAGE, stringTheory.STRCAT_11] >>
   metis_tac[]
+QED
+
+Theorem inl_restore_window_block_shape[local]:
+  wf_function fn /\ fn_inst_wf fn /\ EVERY inst_shape_ok (fn_insts fn) ==>
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) fn.fn_blocks
+Proof
+  rw[wf_function_def, EVERY_MEM, fn_inst_wf_def] >>
+  `bb_well_formed bb` by metis_tac[] >> simp[] >>
+  `MEM (LAST bb.bb_instructions) bb.bb_instructions` by
+    metis_tac[bb_well_formed_def, LAST_MEM] >>
+  `MEM (LAST bb.bb_instructions) (fn_insts fn)` by
+    metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM] >>
+  irule inl_restore_targets_label_positions >>
+  fs[inst_shape_ok_def] >> metis_tac[label_positions_ok_scfg_label_positions]
+QED
+
+Theorem inl_restore_clone_splice_layout[local]:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  ?dest b i.
+    find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+    inline_cfg_namespace caller callee (EL b caller.fn_blocks).bb_label
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      (inline_prefix ist.is_inline_count) (HD callee.fn_blocks).bb_label /\
+    inline_cfg_edges caller callee out (EL b caller.fn_blocks).bb_label
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      (inline_prefix ist.is_inline_count) (HD callee.fn_blocks).bb_label
+      (\l. ?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb) /\
+    fn_entry_label out = fn_entry_label caller /\
+    !bb. MEM bb callee.fn_blocks ==>
+      MEM (dest bb) out.fn_blocks /\
+      inline_da_clone_layout (inline_prefix ist.is_inline_count) (fn_labels callee)
+        (rotate_invoke_ops (EL i (EL b caller.fn_blocks).bb_instructions).inst_operands)
+        (EL i (EL b caller.fn_blocks).bb_instructions).inst_outputs
+        (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+        bb (dest bb)
+Proof
+  strip_tac >>
+  drule_all inline_one_site_cfg_transport >> strip_tac >>
+  `wf_function caller /\ wf_function callee` by
+    (fs[inliner_shape_ok_def, reachable_ctx_def, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+  `!fn. MEM fn (reachable_ctx C).ctx_functions ==>
+    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) fn.fn_blocks` by
+    (fs[inliner_site_fresh_def, fn_labels_def, EVERY_MAP, combinTheory.o_DEF,
+      EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
+  `EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
+    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
+    metis_tac[] >>
+  drule_all inline_cfg_find_site >> strip_tac >>
+  qabbrev_tac `prefix = inline_prefix ist.is_inline_count` >>
+  qabbrev_tac `ret_label = return_block_label prefix ist.is_label_counter` >>
+  mp_tac (Q.INST [
+    `split` |-> `EL b caller.fn_blocks`,
+    `p` |-> `prefix:string`, `r` |-> `ret_label:string`,
+    `ce` |-> `(HD callee.fn_blocks).bb_label`, `n` |-> `ist.is_next_inst_id`,
+    `raw` |-> `SND (inline_call_site prefix ret_label ist.is_next_inst_id caller callee b i)`]
+    inline_da_layout_indexed) >>
+  impl_tac >- (qunabbrev_tac `ret_label` >> qunabbrev_tac `prefix` >> simp[]) >>
+  strip_tac >>
+  qunabbrev_tac `ret_label` >> qunabbrev_tac `prefix` >>
+  qpat_x_assum `out = fix_inline_phis _ _ _ _` kall_tac >>
+  qexistsl_tac [
+    `\bb. THE (lookup_block (STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) out.fn_blocks)`,
+    `b`, `i`] >> asm_rewrite_tac[] >> rpt strip_tac >>
+  qpat_x_assum `!bb. MEM bb callee.fn_blocks ==> _` drule >> strip_tac >>
+  `tb.bb_label = STRCAT (inline_prefix ist.is_inline_count) bb.bb_label` by
+    fs[inline_da_clone_layout_def] >>
+  `lookup_block (STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) out.fn_blocks = SOME tb` by
+    metis_tac[venomExecProofsTheory.MEM_lookup_block, fn_labels_def] >>
+  simp[]
+QED
+
+Theorem inl_restore_splice_callee_window:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  extend_restore_ok callee.fn_blocks opening a mids closing r ==>
+  ?topening ta tmids tclosing tr.
+    extend_restore_ok out.fn_blocks topening ta tmids tclosing tr /\
+    topening.bb_label = STRCAT (inline_prefix ist.is_inline_count) opening.bb_label /\
+    tclosing.bb_label = STRCAT (inline_prefix ist.is_inline_count) closing.bb_label /\
+    MAP (\bb. bb.bb_label) tmids =
+      MAP (\bb. STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) mids
+Proof
+  strip_tac >>
+  drule_all inl_restore_clone_splice_layout >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  `o1_fn_shape (reachable_ctx C) callee /\ canonical_param_prefix callee /\
+    wf_function caller` by
+    (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
+  `wf_function callee /\ fn_inst_wf callee /\ EVERY inst_shape_ok (fn_insts callee)` by
+    fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  `MEM opening callee.fn_blocks /\ MEM closing callee.fn_blocks /\
+    EVERY (\bb. MEM bb callee.fn_blocks) mids /\
+    a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `!bb. MEM bb callee.fn_blocks ==>
+    MEM (dest bb) out.fn_blocks /\
+    (dest bb).bb_label = STRCAT (inline_prefix ist.is_inline_count) bb.bb_label` by
+    (rpt strip_tac >> first_x_assum drule >> simp[inline_da_clone_layout_def]) >>
+  `MEM (dest opening) out.fn_blocks /\ MEM (dest closing) out.fn_blocks /\
+    (dest opening).bb_label = STRCAT (inline_prefix ist.is_inline_count) opening.bb_label /\
+    (dest closing).bb_label = STRCAT (inline_prefix ist.is_inline_count) closing.bb_label` by
+    metis_tac[] >>
+  `MAP (\bb. bb.bb_label) (MAP dest mids) =
+    MAP (\bb. STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) mids` by
+    (simp[MAP_MAP_o, combinTheory.o_DEF] >> irule MAP_CONG >> fs[EVERY_MEM]) >>
+  Cases_on `opening = closing`
+  >- (`mids = []` by fs[extend_restore_ok_def, LET_THM] >> gvs[] >>
+      mp_tac (Q.INST [
+        `fn` |-> `callee:ir_function`, `bb` |-> `closing:basic_block`,
+        `tb` |-> `(dest : basic_block -> basic_block) closing`, `tbs` |-> `out.fn_blocks`,
+        `p` |-> `inline_prefix ist.is_inline_count`, `labs` |-> `fn_labels callee`,
+        `args` |-> `rotate_invoke_ops (EL i (EL b caller.fn_blocks).bb_instructions).inst_operands`,
+        `outs` |-> `(EL i (EL b caller.fn_blocks).bb_instructions).inst_outputs`,
+        `ret` |-> `return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter`]
+        inl_restore_clone_same_block_window) >>
+      impl_tac >- simp[] >> strip_tac >>
+      qexistsl_tac [`dest closing`, `ta`, `dest closing`, `tr`] >> simp[]) >>
+  `inl_restore_cfg_region callee.fn_blocks opening mids closing` by
+    (`EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+      get_successors (LAST bb.bb_instructions)) callee.fn_blocks` by
+       metis_tac[inl_restore_window_block_shape] >>
+     mp_tac (Q.INST [`bbs` |-> `callee.fn_blocks`, `a` |-> `a:num`,
+       `r` |-> `r:num`, `opening` |-> `opening:basic_block`,
+       `closing` |-> `closing:basic_block`, `mids` |-> `mids:basic_block list`]
+       inl_restore_window_cfg) >> fs[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  `inl_restore_cfg_region out.fn_blocks (dest opening) (MAP dest mids) (dest closing)` by
+    (mp_tac (Q.INST [`cut` |-> `(EL b caller.fn_blocks).bb_label`,
+      `ret` |-> `return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter`,
+      `p` |-> `inline_prefix ist.is_inline_count`] inl_restore_clone_multiblock_region) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) out.fn_blocks` by
+    metis_tac[inl_restore_window_block_shape] >>
+  `opening.bb_label <> closing.bb_label` by
+    (fs[wf_function_def] >> metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block]) >>
+  `dest opening <> dest closing` by metis_tac[stringTheory.STRCAT_11] >>
+  `!bb. MEM bb callee.fn_blocks ==> MEM (dest bb) out.fn_blocks /\
+    inline_da_clone_layout (inline_prefix ist.is_inline_count) (fn_labels callee)
+      (rotate_invoke_ops (EL i (EL b caller.fn_blocks).bb_instructions).inst_operands)
+      (EL i (EL b caller.fn_blocks).bb_instructions).inst_outputs
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      bb (dest bb)` by metis_tac[] >>
+  drule_all inl_restore_clone_multiblock_window >> strip_tac >>
+  qexistsl_tac [`dest opening`, `ta`, `MAP dest mids`, `dest closing`, `r`] >> simp[]
 QED
