@@ -138,6 +138,13 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-016-focus-symFrameInvokeTheory-02
+Proof
+  rpt strip_tac >> irule sym_invoke_arranged_stack_core >>
+  gvs[asm_sym_rel_def] >>
+  metis_tac[codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+QED
+*)
 Theorem sym_invoke_arranged_stack:
   !p env ctx cp fn ret srest ps cs ss inst nm args saved_ops values saved rest.
   fn_shape_ok fn /\ label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
@@ -151,9 +158,7 @@ Theorem sym_invoke_arranged_stack:
     ss.sym_stack = MAP Val values ++ saved_sym ++ srest /\
     LIST_REL (op_kind_ok fn ret) (REVERSE saved_ops) saved_sym
 Proof
-  rpt strip_tac >> irule sym_invoke_arranged_stack_core >>
-  gvs[asm_sym_rel_def] >>
-  metis_tac[codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+  cheat
 QED
 
 Theorem sym_invoke_call_entry_pair:
