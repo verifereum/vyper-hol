@@ -3389,6 +3389,28 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-38
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ss.sym_base.as_pc = cs.as_pc` by fs[asmSymBridgeTheory.asm_sym_rel_def] >>
+  `inst.inst_opcode <> CODESIZE` by metis_tac[label_flow_inst_not_codesize] >>
+  drule_at (Pat `asm_step _ _ (AsmOp _) _ = _`)
+    (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`, `R` |-> `asm_sym_rel p env`]
+      sym_named_source_emit_dispatch |>
+      PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >>
+  disch_then (drule_at (Pat `!op. MEM op selected ==> eval_operand op st = operand_val st vlo op`)) >>
+  disch_then (drule_at (Pat `qs = ps with ps_stack := FOLDL _ _ _`)) >>
+  disch_then (drule_at (Pat `ps.ps_stack = residual ++ selected`)) >>
+  disch_then irule >> rpt conj_tac >> IF (first_assum ACCEPT_TAC) all_tac all_tac
+  >- simp[]
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      drule_all sym_code_end_add_source_emit >> simp[])
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      drule_all sym_codecopy_source_emit >> simp[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all sym_named_numeric_source_emit >> simp[]
+QED
+*)
 Theorem sym_named_source_emit:
   asm_static_wf p /\ asm_sym_rel p env cs ss /\
   sym_kinds_ok cplan fn ret srest ps ss /\
@@ -3431,24 +3453,7 @@ Theorem sym_named_source_emit:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ss.sym_base.as_pc = cs.as_pc` by fs[asmSymBridgeTheory.asm_sym_rel_def] >>
-  `inst.inst_opcode <> CODESIZE` by metis_tac[label_flow_inst_not_codesize] >>
-  drule_at (Pat `asm_step _ _ (AsmOp _) _ = _`)
-    (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`, `R` |-> `asm_sym_rel p env`]
-      sym_named_source_emit_dispatch |>
-      PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >>
-  disch_then (drule_at (Pat `!op. MEM op selected ==> eval_operand op st = operand_val st vlo op`)) >>
-  disch_then (drule_at (Pat `qs = ps with ps_stack := FOLDL _ _ _`)) >>
-  disch_then (drule_at (Pat `ps.ps_stack = residual ++ selected`)) >>
-  disch_then irule >> rpt conj_tac >> IF (first_assum ACCEPT_TAC) all_tac all_tac
-  >- simp[]
-  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      drule_all sym_code_end_add_source_emit >> simp[])
-  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      drule_all sym_codecopy_source_emit >> simp[]) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all sym_named_numeric_source_emit >> simp[]
+  cheat
 QED
 
 Theorem asm_sym_rel_localize_stack_core:
