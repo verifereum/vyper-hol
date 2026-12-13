@@ -1,11 +1,12 @@
 (* Parse the dynamic peak-memory headers without asserting them.
  * Revised from 070ae52753:lowering/peakMemoryHeadersScript.sml:
- *   - H1..H4 and H6 are byte-for-byte unchanged.
+ *   - H1..H4 are byte-for-byte unchanged.
  *   - H5 (lower_vyper_runtime_unit_dynamic_peak_memory_bound) drops the
  *     circular memory-erased gas_origin_path F / marks / tail premise and
  *     uses the Extend-free and blueprint-free gates covering the two
  *     Venom-bounded DALLOCA forms (raw_call forwarding msg.data and
  *     create_copy_of).
+ *   - H6 uses the shared raw-memory invariant.
  *)
 Theory peakMemoryHeaders
 Ancestors
@@ -312,9 +313,7 @@ val lower_vyper_runtime_unit_memory_ptr_dynamic_companion_quote : term = “
     raw_variant fmp vs0 vs /\
     (!f i s.
        raw_reachable vs0 unit.cu_context f i s ==>
-       (inst_mem_below_frontiers i s \/
-        ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-             revert_forward_at bb s.vs_inst_idx) /\
+       inst_mem_ok_in_fn f i s /\
        w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
        (i.inst_opcode = DALLOCA ==>
         !sz_op sz.
@@ -368,7 +367,7 @@ val expected_constant_owners =
    ("vfmState", ["lookup_account"]),
    ("ptrDiscipline", ["ctx_has_dalloca", "entry_taint",
                      "fixed_region_reserved", "ptr_discipline", "taint_within"]),
-   ("venomInst", ["fn_insts", "lookup_function", "lookup_block", "fn_entry_label",
+   ("venomInst", ["fn_insts", "lookup_function", "fn_entry_label",
                   "DALLOCA", "EXTCODESIZE", "ASSERT", "SHL", "OR", "ADD",
                   "MSTORE", "EXTCODECOPY"]),
    ("exprLoweringProps", ["fmp_room", "stmt_state_rel", "run_inst_seq",
@@ -397,8 +396,7 @@ val expected_constant_owners =
    ("exprSimHypsDefs", ["outcomes_accounts_typed"]),
    ("contextRawReachable", ["raw_reachable"]),
    ("ptrSafeRun", ["ptr_safe_blocks"]),
-   ("unitTransformDefs", ["inst_mem_below_frontiers", "raw_unit_memory_ok"]),
-   ("contextCodegenRel", ["revert_forward_at"])];
+   ("unitTransformDefs", ["inst_mem_ok_in_fn", "raw_unit_memory_ok"])];
 
 fun constant_owner tm =
   let val {Thy, Name, ...} = dest_thy_const tm in (Name, Thy) end;
