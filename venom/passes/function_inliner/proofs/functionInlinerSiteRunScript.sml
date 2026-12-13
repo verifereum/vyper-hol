@@ -1,5 +1,6 @@
 Theory functionInlinerSiteRun
 Ancestors
+  fcgReachableContext
   venomInstructionLookup contextActiveInstProps
   pointerConfinedDefs[qualified,ignore_grammar] memLocDefs[qualified,ignore_grammar]
   functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall

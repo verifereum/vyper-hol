@@ -1,5 +1,6 @@
 Theory functionInlinerSnapshotGraph
 Ancestors
+  fcgReachableContext
   functionInlinerCandidateReach
   functionInlinerSiteShape functionInlinerOrigin functionInlinerContract
   concretizeAnalysisOwnership

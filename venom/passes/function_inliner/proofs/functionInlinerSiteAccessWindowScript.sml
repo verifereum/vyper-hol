@@ -1,5 +1,6 @@
 Theory functionInlinerSiteAccessWindow
 Ancestors
+  fcgReachableContext
   functionInlinerSiteReachSync contextActiveInstProps
   functionInlinerSiteReach functionInlinerSiteGuard functionInlinerSiteInv
   functionInlinerSiteShape

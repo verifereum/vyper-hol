@@ -1,5 +1,6 @@
 Theory functionInlinerSiteInvStatic
 Ancestors
+  fcgReachableContext
   functionInlinerSitePtr functionInlinerSiteShape functionInlinerWf
   functionInlinerDefs functionInlinerContract o1PassContract ptrDiscipline
   unitShapeDefs fmpLowerProps fmpRestoreEraseProps fmpRestoreCheck

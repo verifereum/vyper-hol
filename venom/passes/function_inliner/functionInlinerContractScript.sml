@@ -1,16 +1,10 @@
 Theory functionInlinerContract
 Ancestors
   functionInlinerDefs functionInlinerPtrCheck o1PassContract ptrDiscipline
+  fcgReachableContext
   contextRawReachable unitTransformDefs lowerDloadDefs vyperCompiler
   decodeAbortDefs unitMemInv callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
   venomExecSemantics venomWf venomInst venomState list string words
-
-Definition reachable_ctx_def:
-  reachable_ctx C =
-    C with ctx_functions :=
-      FILTER (\fn. fcg_is_reachable (fcg_analyze C) fn.fn_name)
-        C.ctx_functions
-End
 
 (* A round can remove a callee still named by an unvisited caller. Keep
    function-local well-formedness and uniqueness on the full context. *)

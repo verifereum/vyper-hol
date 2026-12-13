@@ -1,5 +1,6 @@
 Theory functionInlinerSitePtr
 Ancestors
+  fcgReachableContext
   functionInlinerSiteFitFreshVars
   lowerDloadPtrStatic
   functionInlinerSiteShape functionInlinerSiteInv functionInlinerContract

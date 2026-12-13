@@ -1,5 +1,6 @@
 Theory functionInlinerCandidateFold
 Ancestors
+  fcgReachableContext
   functionInlinerCandidateMask functionInlinerCandidateReach
   functionInlinerSiteDiscipline functionInlinerSiteGuard
   functionInlinerContract functionInlinerDefs o1PassContract fcgDefs

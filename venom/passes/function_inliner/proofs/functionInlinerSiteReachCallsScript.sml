@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachCalls
 Ancestors
+  fcgReachableContext
   functionInlinerSiteReplayReturnBind contextActiveInstProps
   functionInlinerSiteShape
   functionInlinerSiteReachSync functionInlinerSiteReachOperands

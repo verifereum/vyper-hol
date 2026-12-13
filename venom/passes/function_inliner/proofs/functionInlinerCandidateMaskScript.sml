@@ -1,5 +1,6 @@
 Theory functionInlinerCandidateMask
 Ancestors
+  fcgReachableContext
   functionInlinerSiteRun functionInlinerSiteShape functionInlinerOrigin
   functionInlinerContract functionInlinerDefs fmpLowerProps fcgDefs
   venomInst list arithmetic option pair

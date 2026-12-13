@@ -1,5 +1,6 @@
 Theory functionInlinerPassEntry
 Ancestors
+  fcgReachableContext
   functionInlinerDefs functionInlinerContract functionInlinerSiteInv
   fcgPostorder fcgCorrectnessProof cfgHelpers fcgDefs ctxLookupAgreeHelpers
   o1PassContract ctxLookupAgree venomWf venomInst relation list
