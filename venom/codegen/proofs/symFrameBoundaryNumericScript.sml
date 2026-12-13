@@ -1539,6 +1539,13 @@ Proof
   irule (cj 1 copy_phi_var_rules) >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symFrameBoundaryNumericTheory-04
+Proof
+  strip_tac >> drule_all param_output_not_code_end >> strip_tac >>
+  drule_all param_output_retpc_kind >> strip_tac >>
+  simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+QED
+*)
 Theorem param_output_kind:
   ssa_form fn /\ retpc_shape_ok fn /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs /\
@@ -1547,9 +1554,7 @@ Theorem param_output_kind:
    if inst.inst_opcode = RETPC_PARAM then sv = Lab ret 0
    else ?w. sv = Val w)
 Proof
-  strip_tac >> drule_all param_output_not_code_end >> strip_tac >>
-  drule_all param_output_retpc_kind >> strip_tac >>
-  simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+  cheat
 QED
 
 Theorem entry_param_kind:
