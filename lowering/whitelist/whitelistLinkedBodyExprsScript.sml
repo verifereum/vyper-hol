@@ -400,7 +400,8 @@ Proof
   >~ [`supported_pure_expr _ (IfExp _ _ _ _)`]
   >- (simp[well_typed_expr_def, supported_pure_expr_def, imported_expr_refs_ok_def,
            supported_place_info_def, place_type_def, expr_type_def] >>
-      rpt (disch_then strip_assume_tac) >> res_tac >> gvs[])
+      rpt (disch_then strip_assume_tac) >> res_tac >> gvs[] >>
+      fs[type_widens_to_def] >> metis_tac[checker_agg_ok_fits])
   >~ [`supported_pure_expr _ (Literal _ _)`]
   >- (simp[well_typed_expr_def, supported_pure_expr_def, checker_agg_ok_def,
            supported_place_info_def, place_type_def, expr_type_def] >>

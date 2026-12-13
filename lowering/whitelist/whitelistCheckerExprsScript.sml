@@ -222,7 +222,7 @@ Proof
   simp[checker_agg_ok_def]
 QED
 
-Theorem checker_agg_ok_fits[local]:
+Theorem checker_agg_ok_fits:
   checker_agg_ok tops t /\ arg_type_fits t u ==> checker_agg_ok tops u
 Proof
   simp[checker_agg_ok_def] >> strip_tac >>
