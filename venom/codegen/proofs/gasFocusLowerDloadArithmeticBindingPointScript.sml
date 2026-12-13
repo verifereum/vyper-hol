@@ -14,6 +14,8 @@ Theorem ld_focus_arithmetic_binding_point_next:
   !q. q = u with vs_inst_idx := SUC t.vs_inst_idx ==>
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
   lookup_block t.vs_current_bb (ld_image f).fn_blocks = SOME bb /\
@@ -79,7 +81,6 @@ Proof
   suspend "advance"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_focus_arithmetic_binding_point_next[effect]:
   qpat_x_assum `MEM inst.inst_opcode _ \/ MEM inst.inst_opcode _` strip_assume_tac
   >- (`gas_cut n vs s` by
@@ -88,7 +89,7 @@ Resume ld_focus_arithmetic_binding_point_next[effect]:
          simp[gas_cut_def, Abbr `q`] >> decide_tac) >>
       `taint_ok fn tn inst s` by
         (qpat_x_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
-         simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
+         simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def, ptr_state_ok_def] >>
          metis_tac[]) >>
       drule_all ld_sync_arithmetic_effect_at >> disch_then ACCEPT_TAC) >>
   `step_inst_base inst t = OK u` by metis_tac[step_inst_non_invoke] >>
@@ -111,10 +112,6 @@ Resume ld_focus_arithmetic_binding_point_next[effect]:
   simp[step_inst_non_invoke] >>
   gen_tac >> strip_tac >> irule ld_set_prov_selected >>
   qexistsl_tac [`f.lf_H`,`inst.inst_outputs`,`NONE`] >> simp[]
-QED
-*)
-Resume ld_focus_arithmetic_binding_point_next[effect]:
-  cheat
 QED
 
 Resume ld_focus_arithmetic_binding_point_next[advance]:
