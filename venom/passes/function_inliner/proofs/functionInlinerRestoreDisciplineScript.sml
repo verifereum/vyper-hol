@@ -2008,3 +2008,131 @@ Proof
     inl_restore_window_same_code) >>
   simp[inl_restore_interior_def]
 QED
+
+Theorem inl_restore_rewrite_use_origin[local]:
+  MEM j (FST (rewrite_inline_inst args outs ret (clone_instruction p labs i) k)) /\
+  MEM (Var u) j.inst_operands ==>
+  MEM (Var u) args \/ (?x. u = STRCAT p x /\ MEM (Var x) i.inst_operands)
+Proof
+  Cases_on `is_param_opcode i.inst_opcode`
+  >- (Cases_on `k < LENGTH args` >>
+      simp[rewrite_inline_inst_def, clone_instruction_def, inline_da_clone_operand_var] >>
+      strip_tac >> gvs[inline_da_clone_operand_var] >> metis_tac[EL_MEM]) >>
+  Cases_on `i.inst_opcode = RET \/ i.inst_opcode = RETFMP`
+  >- (simp[rewrite_inline_inst_def, clone_instruction_def, MEM_APPEND, indexedListsTheory.MEM_MAPi] >>
+      strip_tac >> gvs[] >>
+      `MEM (Var u) (MAP (clone_operand p labs) i.inst_operands)` by
+        (dxrule_then assume_tac EL_MEM >> fs[MEM_FILTER] >>
+         metis_tac[rich_listTheory.MEM_TAKE]) >>
+      gvs[inline_da_clone_operand_var]) >>
+  simp[rewrite_inline_inst_def, clone_instruction_def, inline_da_clone_operand_var] >> strip_tac >> gvs[inline_da_clone_operand_var]
+QED
+
+Theorem inl_restore_raw_use_origin[local]:
+  MEM i (fn_insts (SND (inline_call_site p ret n caller callee b k))) /\
+  MEM (Var u) i.inst_operands ==>
+  MEM i (fn_insts caller) \/
+  MEM (Var u) (rotate_invoke_ops (EL k (EL b caller.fn_blocks).bb_instructions).inst_operands) \/
+  (?x src. u = STRCAT p x /\ MEM src (fn_insts callee) /\ MEM (Var x) src.inst_operands)
+Proof
+  strip_tac >> drule inline_call_site_fields_origin >> strip_tac >> gvs[oEL_THM] >>
+  qabbrev_tac `args = rotate_invoke_ops (EL k (EL b caller.fn_blocks).bb_instructions).inst_operands` >>
+  qabbrev_tac `outs = (EL k (EL b caller.fn_blocks).bb_instructions).inst_outputs` >>
+  `?ci idx. MEM ci (fn_insts (clone_function p callee)) /\
+       MEM ri (FST (rewrite_inline_inst args outs ret ci idx))` by
+    (fs[MEM_fn_insts_blocks_iff, unitLabelMapIdentityTheory.fn_insts_MEM] >>
+     metis_tac[rewrite_inline_blocks_mem]) >>
+  drule clone_function_inst_origin >> strip_tac >>
+  fs[inline_inst_fields_def] >>
+  metis_tac[inl_restore_rewrite_use_origin]
+QED
+
+Theorem inl_restore_splice_use_origin:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,k) /\
+  MEM i (fn_insts out) /\ MEM (Var u) i.inst_operands ==>
+  MEM i (fn_insts caller) \/
+  (i.inst_opcode = PHI /\ ?src. MEM src (fn_insts caller) /\ src.inst_opcode = PHI /\
+      MEM (Var u) src.inst_operands) \/
+  MEM (Var u) (rotate_invoke_ops (EL k (EL b caller.fn_blocks).bb_instructions).inst_operands) \/
+  (?x src. u = STRCAT (inline_prefix ist.is_inline_count) x /\
+     MEM src (fn_insts callee) /\ MEM (Var x) src.inst_operands)
+Proof
+  strip_tac >> drule inline_one_site_cases >> strip_tac >> gvs[]
+  >- (rename1 `find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (block_index,call_index)` >>
+      mp_tac (Q.INST [`b` |-> `block_index:num`, `k` |-> `call_index:num`,
+        `p` |-> `inline_prefix ist.is_inline_count`, `n` |-> `ist.is_next_inst_id`,
+        `ret` |-> `return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter`]
+        inl_restore_raw_use_origin) >> simp[] >> metis_tac[]) >>
+  rename1 `find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (block_index,call_index)` >>
+  `!j. MEM j (fn_insts raw) /\ MEM (Var u) j.inst_operands ==>
+    MEM j (fn_insts caller) \/
+    MEM (Var u) (rotate_invoke_ops (EL call_index (EL block_index caller.fn_blocks).bb_instructions).inst_operands) \/
+    (?x src. u = STRCAT (inline_prefix ist.is_inline_count) x /\
+       MEM src (fn_insts callee) /\ MEM (Var x) src.inst_operands)` by
+    (gen_tac >>
+     mp_tac (Q.INST [`b` |-> `block_index:num`, `k` |-> `call_index:num`,
+       `p` |-> `inline_prefix ist.is_inline_count`, `n` |-> `ist.is_next_inst_id`,
+       `ret` |-> `return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter`,
+       `i` |-> `j:instruction`] inl_restore_raw_use_origin) >> simp[]) >>
+  Cases_on `i.inst_opcode = PHI`
+  >- (qpat_x_assum `MEM i (fn_insts _)` mp_tac >>
+      pure_rewrite_tac [unitLabelMapIdentityTheory.fn_insts_MEM] >> strip_tac >>
+      drule_all inline_cfg_fix_phi_origin >> strip_tac >>
+      `MEM src (fn_insts raw)` by
+        (simp[unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
+      `MEM (Var u) src.inst_operands` by
+        (qpat_x_assum `i = _` (fn th => fs[th, COND_RAND, cfgTransformTheory.subst_label_inst_def,
+          AllCaseEqs(), MEM_MAP]) >>
+         rename1 `MEM rbb raw.fn_blocks` >>
+         Cases_on `MEM rbb.bb_label (bb_succs rb)` >> gvs[] >>
+         rename1 `Var u = cfgTransform$subst_label_op _ _ op` >>
+         Cases_on `op` >> gvs[cfgTransformTheory.subst_label_op_def, AllCaseEqs()]) >>
+      pure_rewrite_tac [GSYM unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
+  drule_all fix_inline_phis_nonphi_origin >> strip_tac >> metis_tac[]
+QED
+
+Theorem inl_restore_splice_caller_confined:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,k) /\
+  inliner_site_fresh C ist /\ MEM caller (reachable_ctx C).ctx_functions /\
+  extend_restore_ok caller.fn_blocks opening a mids closing r /\
+  inl_restore_confined caller opening a mids closing r /\
+  EL ta topening.bb_instructions = EL a opening.bb_instructions /\
+  EL tr tclosing.bb_instructions = EL r closing.bb_instructions /\
+  inl_restore_interior topening ta tmids tclosing tr =
+    inl_restore_interior opening a mids closing r ==>
+  inl_restore_confined out topening ta tmids tclosing tr
+Proof
+  strip_tac >>
+  qpat_assum `inl_restore_confined caller _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_restore_confined_def]) >>
+  drule_all inl_restore_splice_caller_derived >> strip_tac >>
+  `MEM v (cfgTransform$fn_all_vars caller)` by
+    (fs[extend_restore_ok_def, LET_THM] >>
+     metis_tac[cfgTransformProofsTheory.inst_output_in_fn_all_vars, EL_MEM, MEM]) >>
+  `!u x. u IN pointer_derived_vars caller {v} ==>
+     u <> STRCAT (inline_prefix ist.is_inline_count) x` by
+    (drule inl_restore_derived_in_fn_all_vars >>
+     simp[SUBSET_DEF] >>
+     metis_tac[functionInlinerSiteFitFreshVarsTheory.inl_fit_reachable_var_fresh]) >>
+  drule find_invoke_site_indices >> simp[] >> strip_tac >>
+  qabbrev_tac `call = EL k (EL b caller.fn_blocks).bb_instructions` >>
+  `MEM call (fn_insts caller)` by
+    (simp[Abbr `call`, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+  `!u. MEM (Var u) (rotate_invoke_ops call.inst_operands) ==>
+     u NOTIN pointer_derived_vars caller {v}` by
+    (rpt strip_tac >>
+     `MEM (Var u) call.inst_operands` by
+       (Cases_on `call.inst_operands` >> fs[rotate_invoke_ops_def, MEM_APPEND]) >>
+     metis_tac[inl_restore_call_use_excluded, MEM]) >>
+  `!j. j.inst_opcode = PHI ==>
+     j <> EL r closing.bb_instructions /\ ~MEM j (inl_restore_interior opening a mids closing r)` by
+    (fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def, EVERY_MEM] >>
+     rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  simp[inl_restore_confined_def] >>
+  rpt strip_tac >>
+  `w IN pointer_derived_vars caller {v}` by fs[SUBSET_DEF] >>
+  drule_all inl_restore_splice_use_origin >> strip_tac >>
+  fs[GSYM markerTheory.Abbrev_def] >> metis_tac[]
+QED
