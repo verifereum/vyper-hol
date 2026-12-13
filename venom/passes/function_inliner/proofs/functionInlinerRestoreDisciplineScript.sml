@@ -567,14 +567,14 @@ Proof
 QED
 
 Theorem inl_restore_callee_region_edges:
-  inline_cfg_namespace caller callee cut ret p entry /\
-  inline_cfg_edges caller callee out cut ret p entry exits /\
-  opening IN set (fn_labels callee) /\ mids SUBSET set (fn_labels callee) /\
-  targets SUBSET set (fn_labels callee) /\ entry NOTIN targets /\
-  (!l. l = opening \/ l IN mids ==> ~exits l) /\
-  (!a d. fn_cfg_edge callee a d ==> (d IN targets <=> a = opening \/ a IN mids)) ==>
+  inline_cfg_namespace caller callee cut ret p callee_entry /\
+  inline_cfg_edges caller callee out cut ret p callee_entry exit_pred /\
+  opening_label IN set (fn_labels callee) /\ middle_set SUBSET set (fn_labels callee) /\
+  targets SUBSET set (fn_labels callee) /\ callee_entry NOTIN targets /\
+  (!l. l = opening_label \/ l IN middle_set ==> ~exit_pred l) /\
+  (!a d. fn_cfg_edge callee a d ==> (d IN targets <=> a = opening_label \/ a IN middle_set)) ==>
   !a d. fn_cfg_edge out a d ==>
-    (d IN IMAGE (STRCAT p) targets <=> a = STRCAT p opening \/ a IN IMAGE (STRCAT p) mids)
+    (d IN IMAGE (STRCAT p) targets <=> a = STRCAT p opening_label \/ a IN IMAGE (STRCAT p) middle_set)
 Proof
   rw[inline_cfg_edges_def, inline_cfg_namespace_def, IN_IMAGE, SUBSET_DEF, AllCaseEqs()] >>
   metis_tac[inline_cfg_edge_labels, stringTheory.STRCAT_11]
@@ -1027,4 +1027,249 @@ Proof
   qpat_x_assum `EVERY (\i. i.inst_opcode <> JMP /\ _) _`
     (qspec_then `j` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
   fs[inline_inst_fields_def, clone_instruction_def]
+QED
+
+Theorem inl_restore_clone_multiblock_layout:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\ opening <> closing /\
+  canonical_param_prefix fn /\ dest opening <> dest closing /\
+  (!bb. MEM bb fn.fn_blocks ==> inline_da_clone_layout p labs args outs ret bb (dest bb)) ==>
+  ?ta.
+    ta < LENGTH (dest opening).bb_instructions /\
+    r < LENGTH (dest closing).bb_instructions /\
+    inline_inst_fields (EL ta (dest opening).bb_instructions) =
+      inline_inst_fields (clone_instruction p labs (EL a opening.bb_instructions)) /\
+    inline_inst_fields (EL r (dest closing).bb_instructions) =
+      inline_inst_fields (clone_instruction p labs (EL r closing.bb_instructions)) /\
+    MAP inline_inst_fields (inl_restore_interior (dest opening) ta (MAP dest mids) (dest closing) r) =
+      MAP inline_inst_fields (MAP (clone_instruction p labs)
+        (inl_restore_interior opening a mids closing r))
+Proof
+  strip_tac >>
+  drule_all inl_restore_window_interior_ordinary >>
+  simp[inl_restore_interior_def, EVERY_APPEND, EVERY_FLAT, EVERY_MAP] >> strip_tac >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+   EVERY (\bb. MEM bb fn.fn_blocks) mids /\
+   a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+   (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+   (EL r closing.bb_instructions).inst_opcode = SETFMP` by
+     fs[extend_restore_ok_def, LET_THM] >>
+  `EVERY (\i. ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP)
+      (EL a opening.bb_instructions :: DROP (SUC a) opening.bb_instructions)` by
+    simp[is_param_opcode_def] >>
+  `EVERY (\i. ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP)
+      (TAKE r closing.bb_instructions ++ [EL r closing.bb_instructions])` by
+    simp[is_param_opcode_def, EVERY_APPEND] >>
+  `opening.bb_instructions = TAKE a opening.bb_instructions ++
+     (EL a opening.bb_instructions :: DROP (SUC a) opening.bb_instructions) ++ []` by
+    metis_tac[rich_listTheory.TAKE_DROP_SUC, APPEND, APPEND_NIL, APPEND_ASSOC] >>
+  `closing.bb_instructions = [] ++
+     (TAKE r closing.bb_instructions ++ [EL r closing.bb_instructions]) ++ DROP (SUC r) closing.bb_instructions` by
+    metis_tac[rich_listTheory.TAKE_DROP_SUC, APPEND, APPEND_ASSOC] >>
+  `inline_da_clone_layout p labs args outs ret opening (dest opening) /\
+   inline_da_clone_layout p labs args outs ret closing (dest closing)` by metis_tac[] >>
+  mp_tac (Q.INST [`bb` |-> `opening`, `tb` |-> `(dest : basic_block -> basic_block) opening`,
+    `pre` |-> `TAKE a opening.bb_instructions`,
+    `seg` |-> `EL a opening.bb_instructions :: DROP (SUC a) opening.bb_instructions`,
+    `post` |-> `[]:instruction list`] inl_restore_clone_segment_split) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qpat_x_assum `opening.bb_instructions = _` kall_tac >>
+  rename1 `(dest opening).bb_instructions = opre ++ oseg ++ opost` >>
+  mp_tac (Q.INST [`bb` |-> `closing`, `tb` |-> `(dest : basic_block -> basic_block) closing`,
+    `pre` |-> `[]:instruction list`,
+    `seg` |-> `TAKE r closing.bb_instructions ++ [EL r closing.bb_instructions]`,
+    `post` |-> `DROP (SUC r) closing.bb_instructions`] inl_restore_clone_segment_split) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qpat_x_assum `closing.bb_instructions = _` kall_tac >>
+  rename1 `(dest closing).bb_instructions = cpre ++ cseg ++ cpost` >>
+  `!bb. MEM bb mids ==> MAP inline_inst_fields (dest bb).bb_instructions =
+      MAP inline_inst_fields (MAP (clone_instruction p labs) bb.bb_instructions)` by
+    (rpt strip_tac >>
+     `inline_da_clone_layout p labs args outs ret bb (dest bb)` by
+       (fs[EVERY_MEM] >> metis_tac[]) >>
+     `rewrite_inline_insts args outs ret (MAP (clone_instruction p labs) bb.bb_instructions) 0 =
+        (MAP (clone_instruction p labs) bb.bb_instructions,0)` by
+       (irule inl_restore_interior_rewrite >> fs[EVERY_MEM, EVERY_MAP, clone_instruction_def] >> metis_tac[]) >>
+     fs[inline_da_clone_layout_def]) >>
+  Cases_on `oseg` >> fs[rewrite_inline_insts_def] >>
+  rename1 `(dest opening).bb_instructions = opre ++ [h] ++ osuffix` >>
+  `LENGTH cseg = SUC r` by
+    (qpat_x_assum `MAP inline_inst_fields cseg = _`
+      (mp_tac o Q.AP_TERM `LENGTH`) >> simp[LENGTH_TAKE_EQ]) >>
+  `MAP inline_inst_fields (TAKE r cseg) =
+    MAP inline_inst_fields (MAP (clone_instruction p labs) (TAKE r closing.bb_instructions))` by
+    (qpat_assum `MAP inline_inst_fields cseg = _`
+      (mp_tac o Q.AP_TERM `TAKE r`) >>
+     simp[GSYM MAP_TAKE, MAP_APPEND, LENGTH_TAKE_EQ, TAKE_APPEND1, TAKE_TAKE]) >>
+  `inline_inst_fields (EL r cseg) =
+     inline_inst_fields (clone_instruction p labs (EL r closing.bb_instructions))` by
+    (qpat_assum `MAP inline_inst_fields cseg = _`
+      (mp_tac o Q.AP_TERM `EL r`) >> simp[EL_MAP, EL_APPEND_EQN, LENGTH_TAKE_EQ]) >>
+  qexists_tac `LENGTH opre` >>
+  simp[inl_restore_interior_def, MAP_APPEND, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF,
+       EL_APPEND_EQN, TAKE_APPEND1, DROP_APPEND, ADD1, DROP_LENGTH_TOO_LONG, LESS_EQ_ADD] >>
+  AP_TERM_TAC >> irule MAP_CONG >> simp[MAP_MAP_o, combinTheory.o_DEF]
+QED
+
+Theorem inl_restore_clone_fields_origin[local]:
+  MAP inline_inst_fields dst = MAP inline_inst_fields (MAP (clone_instruction p labs) src) /\ MEM i dst ==>
+  ?j. MEM j src /\ i.inst_opcode = j.inst_opcode /\
+      i.inst_operands = MAP (clone_operand p labs) j.inst_operands /\
+      i.inst_outputs = MAP (STRCAT p) j.inst_outputs
+Proof
+  strip_tac >>
+  `MEM (inline_inst_fields i) (MAP inline_inst_fields dst)` by
+    (simp[MEM_MAP] >> metis_tac[]) >>
+  qpat_x_assum `MAP inline_inst_fields dst = _` (fn th =>
+    qpat_x_assum `MEM (inline_inst_fields i) (MAP inline_inst_fields dst)`
+      (mp_tac o REWRITE_RULE [th])) >>
+  simp[MEM_MAP, MAP_MAP_o, combinTheory.o_DEF, inline_inst_fields_def, clone_instruction_def] >>
+  strip_tac >> gvs[ETA_THM] >> metis_tac[]
+QED
+
+Theorem inl_restore_clone_multiblock_window:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\ opening <> closing /\
+  canonical_param_prefix fn /\ dest opening <> dest closing /\
+  (!bb. MEM bb fn.fn_blocks ==> MEM (dest bb) out.fn_blocks /\
+       inline_da_clone_layout p labs args outs ret bb (dest bb)) /\
+  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) out.fn_blocks /\
+  inl_restore_cfg_region out.fn_blocks (dest opening) (MAP dest mids) (dest closing) ==>
+  ?ta. extend_restore_ok out.fn_blocks (dest opening) ta (MAP dest mids) (dest closing) r
+Proof
+  strip_tac >>
+  `!bb. MEM bb fn.fn_blocks ==> inline_da_clone_layout p labs args outs ret bb (dest bb)` by metis_tac[] >>
+  drule_all inl_restore_clone_multiblock_layout >> strip_tac >>
+  `MEM (dest opening) out.fn_blocks /\ MEM (dest closing) out.fn_blocks /\
+   EVERY (\bb. MEM bb out.fn_blocks) (MAP dest mids)` by
+    (fs[extend_restore_ok_def, EVERY_MEM, EVERY_MAP] >> metis_tac[]) >>
+  qexists_tac `ta` >>
+  mp_tac (Q.INST [`bbs` |-> `out.fn_blocks`,
+    `opening` |-> `(dest : basic_block -> basic_block) opening`,
+    `closing` |-> `(dest : basic_block -> basic_block) closing`,
+    `mids` |-> `MAP (dest : basic_block -> basic_block) mids`, `a` |-> `ta:num`]
+    inl_restore_window_cfg) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (fn th => REWRITE_TAC[th]) >>
+  ASM_REWRITE_TAC [] >>
+  `?v. (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+    (EL a opening.bb_instructions).inst_outputs = [v] /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+    (EL r closing.bb_instructions).inst_operands = [Var v] /\
+    EVERY (\i. ~MEM v i.inst_outputs /\ ~MEM i.inst_opcode
+      [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+       INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI])
+      (inl_restore_interior opening a mids closing r)` by
+    (fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def] >> metis_tac[]) >>
+  qexists_tac `STRCAT p v` >>
+  fs[inline_inst_fields_def, clone_instruction_def, clone_operand_def] >>
+  simp[EVERY_MEM] >> gen_tac >> disch_tac >>
+  drule_all inl_restore_clone_fields_origin >> strip_tac >>
+  qpat_x_assum `EVERY (\i. ~MEM v i.inst_outputs /\ _) _`
+    (qspec_then `j` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  simp[MEM_MAP, stringTheory.STRCAT_11]
+QED
+
+Theorem inl_restore_window_no_clone_returns[local]:
+  wf_function fn /\ canonical_param_prefix fn /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\ opening <> closing ==>
+  !bb. bb = opening \/ MEM bb mids ==> ~inline_cfg_returns bb
+Proof
+  strip_tac >>
+  drule_all inl_restore_window_interior_ordinary >>
+  simp[inl_restore_interior_def, EVERY_APPEND, EVERY_MAP, EVERY_FLAT, EVERY_MEM] >> strip_tac >>
+  `MEM opening fn.fn_blocks /\ a < LENGTH opening.bb_instructions /\
+     (EL a opening.bb_instructions).inst_opcode = DALLOCA` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `bb_well_formed opening` by fs[wf_function_def, EVERY_MEM] >>
+  `SUC a < LENGTH opening.bb_instructions` by
+    (fs[bb_well_formed_def] >>
+     CCONTR_TAC >>
+     `a = PRE (LENGTH opening.bb_instructions)` by decide_tac >>
+     gvs[GSYM LAST_EL, is_terminator_def]) >>
+  `opening.bb_instructions <> []` by fs[bb_well_formed_def] >>
+  `MEM (LAST opening.bb_instructions) (DROP (SUC a) opening.bb_instructions)` by
+    (simp[MEM_EL] >>
+     qexists_tac `PRE (LENGTH opening.bb_instructions) - SUC a` >>
+     simp[EL_DROP, LAST_EL] >>
+     decide_tac) >>
+  rw[inline_cfg_returns_def]
+  >- (qpat_x_assum `!i. _ ==> ~is_param_opcode i.inst_opcode /\ _`
+        (qspec_then `LAST bb.bb_instructions` mp_tac) >> simp[]) >>
+  Cases_on `bb.bb_instructions = []` >> simp[] >>
+  `MEM (LAST bb.bb_instructions) (FLAT (MAP (\bb. bb.bb_instructions) mids))` by
+    (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[LAST_MEM]) >>
+  qpat_x_assum `!i. _ ==> ~is_param_opcode i.inst_opcode /\ _`
+    (qspec_then `LAST bb.bb_instructions` mp_tac) >> simp[]
+QED
+
+Theorem inl_restore_clone_multiblock_region:
+  inline_cfg_namespace caller callee cut ret p (HD callee.fn_blocks).bb_label /\
+  inline_cfg_edges caller callee out cut ret p (HD callee.fn_blocks).bb_label
+    (\l. ?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb) /\
+  wf_function callee /\ wf_function caller /\ wf_function out /\
+  fn_entry_label out = fn_entry_label caller /\
+  canonical_param_prefix callee /\
+  extend_restore_ok callee.fn_blocks opening a mids closing r /\ opening <> closing /\
+  inl_restore_cfg_region callee.fn_blocks opening mids closing /\
+  (!bb. MEM bb callee.fn_blocks ==>
+    MEM (dest bb) out.fn_blocks /\ (dest bb).bb_label = STRCAT p bb.bb_label) ==>
+  inl_restore_cfg_region out.fn_blocks (dest opening) (MAP dest mids) (dest closing)
+Proof
+  strip_tac >>
+  `MEM opening callee.fn_blocks /\ MEM closing callee.fn_blocks /\
+    EVERY (\bb. MEM bb callee.fn_blocks) mids` by fs[extend_restore_ok_def] >>
+  `ALL_DISTINCT (fn_labels callee) /\ ALL_DISTINCT (fn_labels out) /\
+    out.fn_blocks <> [] /\ caller.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+  `(HD out.fn_blocks).bb_label = (HD caller.fn_blocks).bb_label` by
+    (Cases_on `out.fn_blocks` >> Cases_on `caller.fn_blocks` >>
+     fs[fn_entry_label_def, entry_block_def]) >>
+  `MEM ((HD caller.fn_blocks).bb_label) (fn_labels caller)` by
+    (irule inline_da_block_label >> Cases_on `caller.fn_blocks` >> fs[]) >>
+  `MEM (dest opening) out.fn_blocks /\ MEM (dest closing) out.fn_blocks /\
+    EVERY (\bb. MEM bb out.fn_blocks) (MAP dest mids)` by
+    (fs[EVERY_MAP, EVERY_MEM] >> metis_tac[]) >>
+  `!bb. bb = opening \/ MEM bb mids ==> ~inline_cfg_returns bb` by
+    metis_tac[inl_restore_window_no_clone_returns] >>
+  mp_tac (Q.INST [`fn` |-> `callee:ir_function`] inl_restore_cfg_region_by_label) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (fn th => qpat_x_assum `inl_restore_cfg_region callee.fn_blocks _ _ _`
+    (strip_assume_tac o REWRITE_RULE [th])) >>
+  `MAP (\bb. (dest bb).bb_label) mids = MAP (\bb. STRCAT p bb.bb_label) mids` by
+    (irule MAP_CONG >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `(dest opening).bb_label = STRCAT p opening.bb_label /\
+    (dest closing).bb_label = STRCAT p closing.bb_label` by metis_tac[] >>
+  qabbrev_tac `middle_labels = set (MAP (\bb. bb.bb_label) mids)` >>
+  qabbrev_tac `targets = closing.bb_label INSERT middle_labels` >>
+  `opening.bb_label IN set (fn_labels callee) /\ middle_labels SUBSET set (fn_labels callee) /\
+    targets SUBSET set (fn_labels callee)` by
+    (fs[Abbr `targets`, Abbr `middle_labels`, SUBSET_DEF, EVERY_MEM, MEM_MAP] >>
+     metis_tac[inline_da_block_label]) >>
+  `!l. l = opening.bb_label \/ l IN middle_labels ==>
+     ~(?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb)` by
+    (simp[Abbr `middle_labels`, MEM_MAP] >> rpt strip_tac >>
+     drule simplifyCfgDefsTheory.lookup_block_member_label >>
+     strip_tac >> fs[EVERY_MEM] >> metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block]) >>
+  `!u d. fn_cfg_edge out u d ==>
+     (d IN IMAGE (STRCAT p) targets <=> u = STRCAT p opening.bb_label \/ u IN IMAGE (STRCAT p) middle_labels)` by
+    (mp_tac (Q.INST [`opening_label` |-> `opening.bb_label`, `middle_set` |-> `middle_labels:string -> bool`,
+       `callee_entry` |-> `(HD callee.fn_blocks).bb_label`,
+       `exit_pred` |-> `\l. ?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb`]
+       inl_restore_callee_region_edges) >>
+     impl_tac >- (simp[] >> metis_tac[]) >> simp[]) >>
+  `set (MAP (\bb. STRCAT p bb.bb_label) mids) = IMAGE (STRCAT p) middle_labels` by
+    simp[Abbr `middle_labels`, EXTENSION, IN_IMAGE, MEM_MAP, PULL_EXISTS] >>
+  `(dest closing).bb_label INSERT set (MAP (\b. b.bb_label) (MAP dest mids)) =
+    IMAGE (STRCAT p) targets` by
+    simp[MAP_MAP_o, combinTheory.o_DEF, Abbr `targets`] >>
+  `(HD out.fn_blocks).bb_label NOTIN IMAGE (STRCAT p) targets` by
+    (fs[inline_cfg_namespace_def, IN_IMAGE, SUBSET_DEF] >> metis_tac[]) >>
+  mp_tac (Q.INST [`fn` |-> `out:ir_function`,
+    `opening` |-> `(dest : basic_block -> basic_block) opening`,
+    `closing` |-> `(dest : basic_block -> basic_block) closing`,
+    `mids` |-> `MAP (dest : basic_block -> basic_block) mids`] inl_restore_cfg_region_by_label) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (fn th => REWRITE_TAC[th]) >>
+  simp[MAP_MAP_o, combinTheory.o_DEF, GSYM IMAGE_INSERT] >>
+  fs[Abbr `targets`, IN_IMAGE, stringTheory.STRCAT_11] >>
+  metis_tac[]
 QED
