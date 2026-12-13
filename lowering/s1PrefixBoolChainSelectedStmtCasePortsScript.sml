@@ -729,8 +729,11 @@ Proof
   qmatch_goalsub_rename_tac `stmts_env cenv lctx ret_ty branch` >>
   `body_stmts_full_ok cx branch /\ body_stmts_prefix_ok cx branch` by
     metis_tac[] >>
-  ((irule body_stmts_full_ok_apply >> conj_tac >- first_assum ACCEPT_TAC) ORELSE
-   first_assum (irule o MATCH_MP (iffLR body_stmts_prefix_ok_def))) >>
+  FIRST
+    [qpat_assum `body_stmts_full_ok cx branch`
+       (irule o MATCH_MP body_stmts_full_ok_apply),
+     qpat_assum `body_stmts_prefix_ok cx branch`
+       (irule o MATCH_MP (iffLR body_stmts_prefix_ok_def))] >>
   gvs[stmts_exprs_ok_thm, stmt_exprs_ok_def,
       allocLimitsTheory.alloc_limits_stmt_def,
       compileVyperTheory.stmt_valued_return_def,
