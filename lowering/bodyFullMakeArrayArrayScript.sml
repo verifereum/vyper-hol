@@ -303,6 +303,7 @@ Resume make_array_vv_sim_full_conditional[package]:
   rewrite_tac[make_array_packaging_ok_def] >> disch_then drule >>
   simp[loweringPostsTheory.post_value_type_def,vyperASTTheory.expr_type_def] >>
   strip_tac >>
+  simp[NoAsms,contextTheory.vv_location_def,contextTheory.mk_ptr_def] >>
   `lo <= w2n w` by
     (qpat_assum `allocas_from lo si` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
      disch_then drule >> simp[]) >>
