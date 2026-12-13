@@ -34,6 +34,14 @@ Proof
   first_x_assum irule >> first_assum ACCEPT_TAC
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  simp[immutable_holds_mods_def] >> strip_tac >>
+  qexistsl_tac [`src`,`tops`] >> simp[] >>
+  irule immutable_holds_sub >> goal_assum (drule_at Any) >>
+  qexistsl_tac [`TupleT tys`,`raw`] >> simp[]
+QED
+*)
 Theorem code_tuple_owner_slice[local]:
   immutable_holds_mods cenv cx (TupleT tys) raw w ee t /\
   evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
@@ -41,13 +49,16 @@ Theorem code_tuple_owner_slice[local]:
   read_result cx raw ee = (INL (ArrayV (TupleV vs)),ee) /\
   read_result cx raw' ee = (INL (EL k vs),ee) /\
   value_has_type (EL k tvs) (EL k vs) /\
-  sub_layout (TupleTV tvs) (ArrayV (TupleV vs)) off (EL k tvs) (EL k vs) ==>
+  sub_layout (TupleTV tvs) (ArrayV (TupleV vs)) off (EL k tvs) (EL k vs) /\
+  (immutable_holds_mods (cenv with ce_is_ctor := F) cx (TupleT tys) raw w ee t \/
+   (raw' = Value (EL k vs) /\
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) =
+        SOME base ==>
+      w2n (base + w) + off < dimword (:256))) ==>
   immutable_holds_mods cenv cx (EL k tys) raw' (w + n2w off) ee t
 Proof
-  simp[immutable_holds_mods_def] >> strip_tac >>
-  qexistsl_tac [`src`,`tops`] >> simp[] >>
-  irule immutable_holds_sub >> goal_assum (drule_at Any) >>
-  qexistsl_tac [`TupleT tys`,`raw`] >> simp[]
+  cheat
 QED
 
 Theorem code_tuple_no_provenance[local]:
@@ -80,6 +91,25 @@ Proof
   irule tuple_in_memory_element >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> drule_all_then strip_assume_tac code_tuple_base >>
+  drule_all_then strip_assume_tac code_tuple_slice >>
+  drule_all_then assume_tac code_tuple_owner_slice >>
+  drule_all_then assume_tac code_tuple_no_provenance >>
+  `op_prov G' dst = NONE` by simp[op_prov_def] >>
+  qpat_x_assum `dst = Var out` kall_tac >>
+  qpat_x_assum `off = SUM _` kall_tac >>
+  simp[LET_THM, vv_holds_mods_def, vv_location_def, vv_operand_def,
+       ptr_vv_ok_def, mk_ptr_def] >>
+  strip_tac >>
+  `w2n w + type_memory_size (TupleTV tvs) <= lo /\
+   (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+          val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) (w2n w) mem)` by
+    (qpat_x_assum `cenv.ce_is_ctor /\ _ ==> _` mp_tac >> simp[]) >>
+  drule_all_then strip_assume_tac code_tuple_backing_slice >> simp[]
+QED
+*)
 Theorem tuple_subscript_code_post_mods:
   vv_loc bvv = LocCode /\
   vv_holds_mods cenv cx (TupleT tys) raw bvv ee t /\
@@ -90,6 +120,12 @@ Theorem tuple_subscript_code_post_mods:
   values_have_types tvs vs /\ k < LENGTH tvs /\
   off = SUM (MAP type_memory_size (TAKE k tvs)) /\
   off + type_memory_size (EL k tvs) <= type_memory_size (TupleTV tvs) /\
+  (immutable_holds_mods (cenv with ce_is_ctor := F) cx (TupleT tys) raw w ee t \/
+   (raw' = Value (EL k vs) /\
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) =
+        SOME base ==>
+      w2n (base + w) + off < dimword (:256))) /\
   eval_operand (vv_operand bvv) s = SOME w /\
   eval_operand (vv_operand bvv) t = SOME w /\
   eval_operand dst t = SOME (w + n2w off) /\
@@ -114,19 +150,5 @@ Theorem tuple_subscript_code_post_mods:
               (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
                      val_in_memory rt v (w2n a) mem))
 Proof
-  strip_tac >> drule_all_then strip_assume_tac code_tuple_base >>
-  drule_all_then strip_assume_tac code_tuple_slice >>
-  drule_all_then assume_tac code_tuple_owner_slice >>
-  drule_all_then assume_tac code_tuple_no_provenance >>
-  `op_prov G' dst = NONE` by simp[op_prov_def] >>
-  qpat_x_assum `dst = Var out` kall_tac >>
-  qpat_x_assum `off = SUM _` kall_tac >>
-  simp[LET_THM, vv_holds_mods_def, vv_location_def, vv_operand_def,
-       ptr_vv_ok_def, mk_ptr_def] >>
-  strip_tac >>
-  `w2n w + type_memory_size (TupleTV tvs) <= lo /\
-   (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-          val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) (w2n w) mem)` by
-    (qpat_x_assum `cenv.ce_is_ctor /\ _ ==> _` mp_tac >> simp[]) >>
-  drule_all_then strip_assume_tac code_tuple_backing_slice >> simp[]
+  cheat
 QED

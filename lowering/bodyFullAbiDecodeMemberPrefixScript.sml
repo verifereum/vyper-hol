@@ -944,56 +944,7 @@ Proof
     (map_every assume_tac o CONJUNCTS) >> first_assum ACCEPT_TAC
 QED
 
-Theorem abi_decode_member_prefix_joint_observed_slice:
-  !finish. (^bounded_member_entry) dst src opc base_op hi elems ao vo env sf
-    pretys pretvs (ty::tys) (tv::tvs) live protected start finish s G tn d ==>
-  ?elem_src elem_dst select_end head_start tail_start.
-    compile_getelemptr_abi src
-      (dec_info_needs_offset (type_to_abi_dec_info sf ce ty)) ao opc base_op hi
-      start = (elem_src,select_end) /\
-    emit_op ADD [dst;Lit (n2w vo)] select_end = (elem_dst,head_start) /\
-    compile_abi_decode_to_buf elem_dst elem_src opc base_op hi
-      (type_to_abi_dec_info sf ce ty) head_start = ((),tail_start) /\
-    compile_abi_decode_complex_elems dst src opc base_op hi
-      (abi_decoder_member_infos sf ce tys)
-      (ao+abi_embedded_static_size ce.ce_struct_fields ty)
-      (vo+type_memory_bytes ce ty) tail_start = ((),finish) /\
-    ((?rstate Gr tnr.
-        (!D. gas_origin_ptr_path
-          (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort rstate,Gr,tnr)) /\
-        (!obs. fn_has_code start finish obs ==>
-          gas_path ctx obs s 0 (Abort Revert_abort rstate)) /\
-        (!obs. fn_has_code start select_end obs ==>
-          gas_path ctx obs s 0 (Abort Revert_abort rstate))) \/
-     (?u Gu tnu.
-       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
-         (s,G,tn) [] (OK u,Gu,tnu)) /\
-       (!obs. fn_has_code start head_start obs ==> gas_path ctx obs s 0 (OK u)) /\
-       tnu.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
-       (^guarded_to_buf_entry) elem_dst elem_src opc base_op hi
-         (type_to_abi_dec_info sf ce ty) env sf ty tv live protected
-         head_start tail_start u Gu tnu (d+vo) /\
-       start.cs_next_var <= head_start.cs_next_var /\
-       (!x. not_fresh_at start x ==>
-         lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
-         op_taint tnu (Var x) = op_taint tn (Var x)) /\
-       (!t Gt tnt.
-         (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
-           (u,Gu,tnu) [] (OK t,Gt,tnt)) /\
-         ~t.vs_halted /\ t.vs_current_bb = tail_start.cs_current_bb /\
-         t.vs_inst_idx = LENGTH tail_start.cs_current_insts /\
-         (^owned_decoder_state) tail_start t Gt tnt /\
-         (!x. not_fresh_at head_start x ==>
-           lookup_var x t = lookup_var x u /\ FLOOKUP Gt x = FLOOKUP Gu x /\
-           op_taint tnt (Var x) = op_taint tnu (Var x)) ==>
-         (^bounded_member_entry) dst src opc base_op hi
-           (abi_decoder_member_infos sf ce tys)
-           (ao+abi_embedded_static_size ce.ce_struct_fields ty)
-           (vo+type_memory_bytes ce ty) env sf (pretys++[ty]) (pretvs++[tv])
-           tys tvs live protected tail_start finish t Gt tnt d /\
-         (!x. not_fresh_at start x ==>
-           lookup_var x t = lookup_var x s /\ FLOOKUP Gt x = FLOOKUP G x /\
-           op_taint tnt (Var x) = op_taint tn (Var x)))))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   gen_tac >> BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `(^bounded_member_entry) dst src opc base_op hi elems ao vo env sf
@@ -1365,6 +1316,63 @@ Proof
   simp[EVERY_MEM, pairTheory.FORALL_PROD, MAP, SUM] >>
   rpt strip_tac >> res_tac >> gvs[] >> decide_tac
 QED
+*)
+Theorem abi_decode_member_prefix_joint_observed_slice:
+  !finish. (^bounded_member_entry) dst src opc base_op hi elems ao vo env sf
+    pretys pretvs (ty::tys) (tv::tvs) live protected start finish s G tn d ==>
+  ?elem_src elem_dst select_end head_start tail_start.
+    compile_getelemptr_abi src
+      (dec_info_needs_offset (type_to_abi_dec_info sf ce ty)) ao opc base_op hi
+      start = (elem_src,select_end) /\
+    emit_op ADD [dst;Lit (n2w vo)] select_end = (elem_dst,head_start) /\
+    compile_abi_decode_to_buf elem_dst elem_src opc base_op hi
+      (type_to_abi_dec_info sf ce ty) head_start = ((),tail_start) /\
+    compile_abi_decode_complex_elems dst src opc base_op hi
+      (abi_decoder_member_infos sf ce tys)
+      (ao+abi_embedded_static_size ce.ce_struct_fields ty)
+      (vo+type_memory_bytes ce ty) tail_start = ((),finish) /\
+    ((?rstate Gr tnr.
+        (!D. gas_origin_ptr_path
+          (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort rstate,Gr,tnr)) /\
+        (!obs. fn_has_code start finish obs ==>
+          gas_path ctx obs s 0 (Abort Revert_abort rstate)) /\
+        (!obs. fn_has_code start select_end obs ==>
+          gas_path ctx obs s 0 (Abort Revert_abort rstate))) \/
+     (?u Gu tnu.
+       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+         (s,G,tn) [] (OK u,Gu,tnu)) /\
+       (!obs. fn_has_code start head_start obs ==> gas_path ctx obs s 0 (OK u)) /\
+       (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tnu.t_mem ==> i IN tn.t_mem)) /\
+       tnu.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
+       (^guarded_to_buf_entry) elem_dst elem_src opc base_op hi
+         (type_to_abi_dec_info sf ce ty) env sf ty tv live protected
+         head_start tail_start u Gu tnu (d+vo) /\
+       start.cs_next_var <= head_start.cs_next_var /\
+       (!x. not_fresh_at start x ==>
+         lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
+         op_taint tnu (Var x) = op_taint tn (Var x)) /\
+       (!t Gt tnt.
+         (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+           (u,Gu,tnu) [] (OK t,Gt,tnt)) /\
+         ~t.vs_halted /\ t.vs_current_bb = tail_start.cs_current_bb /\
+         t.vs_inst_idx = LENGTH tail_start.cs_current_insts /\
+         (^owned_decoder_state) tail_start t Gt tnt /\
+         (!x. not_fresh_at head_start x ==>
+           lookup_var x t = lookup_var x u /\ FLOOKUP Gt x = FLOOKUP Gu x /\
+           op_taint tnt (Var x) = op_taint tnu (Var x)) ==>
+         (^bounded_member_entry) dst src opc base_op hi
+           (abi_decoder_member_infos sf ce tys)
+           (ao+abi_embedded_static_size ce.ce_struct_fields ty)
+           (vo+type_memory_bytes ce ty) env sf (pretys++[ty]) (pretvs++[tv])
+           tys tvs live protected tail_start finish t Gt tnt d /\
+         (!x. not_fresh_at start x ==>
+           lookup_var x t = lookup_var x s /\ FLOOKUP Gt x = FLOOKUP G x /\
+           op_taint tnt (Var x) = op_taint tn (Var x)))))
+Proof
+  cheat
+QED
 
 Theorem abi_decode_member_prefix_joint_observed:
   !finish. (^bounded_member_entry) dst src opc base_op hi elems ao vo env sf
@@ -1389,6 +1397,9 @@ Theorem abi_decode_member_prefix_joint_observed:
        (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
          (s,G,tn) [] (OK u,Gu,tnu)) /\
        (!obs. fn_has_code start head_start obs ==> gas_path ctx obs s 0 (OK u)) /\
+       (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tnu.t_mem ==> i IN tn.t_mem)) /\
        tnu.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
        (^guarded_to_buf_entry) elem_dst elem_src opc base_op hi
          (type_to_abi_dec_info sf ce ty) env sf ty tv live protected

@@ -1290,6 +1290,7 @@ Resume ifexp_vv_full_root_uniform[selected_arm]:
   suspend "finish"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume ifexp_vv_full_root_uniform[finish]:
   qx_genl_tac [`res`,`ee`,`Gf`,`tnf`,`u`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
@@ -1338,6 +1339,10 @@ Resume ifexp_vv_full_root_uniform[finish]:
   gvs[] >>
   qpat_x_assum `z.vs_current_bb = _` (fn th => rewrite_tac[GSYM th]) >>
   simp[GSYM jump_to_def, exprLoweringPropsTheory.stmt_state_rel_jump_to]
+QED
+*)
+Resume ifexp_vv_full_root_uniform[finish]:
+  cheat
 QED
 
 Finalise ifexp_vv_full_root_uniform

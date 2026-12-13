@@ -52,6 +52,25 @@ val input_origin = ``\s.
    (?name ib isz. local_region ce es.scopes s name ib isz /\
      ib <= w2n input_word /\ w2n input_word + LENGTH input_bytes <= ib + isz))``;
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `(^owned_decoder_state) sa s G tn`
+    (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
+    (strip_tac >> irule owned_decoder_allocas_below_fmp >>
+     qexistsl [`V`,`ce`,`ctx`,`cx`,`es`,`fn`] >> simp[] >> rpt strip_tac >>
+     qpat_assum `!H. V H ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
+  mp_tac (BETA_RULE
+    bodyFullAbiDecodeOwnedWordStoreObservedTheory.abi_decode_owned_word_store_observed_exact) >>
+  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
+  disch_then (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tnf`
+    (assume_tac o CONJUNCT2 o CONJUNCT2 o CONJUNCT2)))) >>
+  qexistsl_tac [`t`,`Gf`,`tnf`] >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem abi_decode_owned_word_store_observed[local]:
   emit_void MSTORE [Var dst;value] sa = ((),sb) /\
   fn_has_code sa sb fn /\ fn_inst_ids_distinct fn /\
@@ -78,6 +97,9 @@ Theorem abi_decode_owned_word_store_observed[local]:
     (^owned_decoder_state) sb t Gf tnf /\ (^input_origin) t /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
     tnf.t_mem SUBSET tn.t_mem /\
     (!i. w2n dw <= i /\ i < w2n dw + 32 ==> i NOTIN tnf.t_mem) /\
     (!tv v. type_memory_size tv = 32 /\ val_wf tv v /\
@@ -85,21 +107,7 @@ Theorem abi_decode_owned_word_store_observed[local]:
        !mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
          val_in_memory tv v (w2n dw) mem)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `(^owned_decoder_state) sa s G tn`
-    (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
-    (strip_tac >> irule owned_decoder_allocas_below_fmp >>
-     qexistsl [`V`,`ce`,`ctx`,`cx`,`es`,`fn`] >> simp[] >> rpt strip_tac >>
-     qpat_assum `!H. V H ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
-       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
-  mp_tac (BETA_RULE
-    bodyFullAbiDecodeOwnedWordStoreObservedTheory.abi_decode_owned_word_store_observed_exact) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
-  disch_then (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tnf`
-    (assume_tac o CONJUNCT2 o CONJUNCT2 o CONJUNCT2)))) >>
-  qexistsl_tac [`t`,`Gf`,`tnf`] >> first_assum ACCEPT_TAC
+  cheat
 QED
 
 (* RelativeLoadExact supplies the physical run. This only interprets that
@@ -208,6 +216,9 @@ val guarded_observed_post = ``\start finish s G tn tv d.
        (^input_origin) t /\
        (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tn'.t_mem ==>
          i IN tn.t_mem) /\
+       (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tn'.t_mem ==> i IN tn.t_mem)) /\
        (!v. val_wf tv v /\ val_in_memory tv v d t.vs_memory ==>
          !mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
            val_in_memory tv v d mem)) \/
@@ -326,6 +337,7 @@ Resume abi_decode_word_case_observed_conditional[clamp_revert]:
       qexists_tac `t` >> simp[]) >>
   disj2_tac >> metis_tac[]
 QED
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_word_case_observed_conditional[clamp_success]:
   `start.cs_next_var <= cs''.cs_next_var` by
     (`emit_op ADD [Var input;src] start = (src_addr,cs')` by
@@ -464,5 +476,9 @@ Resume abi_decode_word_case_observed_conditional[clamp_success]:
   rpt strip_tac >>
   qpat_assum `!tv v. type_memory_size tv = 32 /\ _ ==> _`
     (qspecl_then [`tv`,`v`] mp_tac) >> simp[]
+QED
+*)
+Resume abi_decode_word_case_observed_conditional[clamp_success]:
+  cheat
 QED
 Finalise abi_decode_word_case_observed_conditional

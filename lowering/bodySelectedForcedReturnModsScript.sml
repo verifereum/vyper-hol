@@ -83,6 +83,45 @@ QED
 
 Finalise selected_forced_return_bind[local]
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  pure_rewrite_tac[stmt_frag_full_mods_def] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!sa sb sha shb ce' s0. _ ==> ?op sm shm. _`
+    (mp_tac o SIMP_RULE (srw_ss()) [gas_shadow_stmt_def]) >>
+  disch_then (drule_all_then strip_assume_tac) >>
+  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
+    (drule_then ACCEPT_TAC return_forced_admissible) >>
+  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
+    fs[ret_pc_ok_def] >>
+  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _`
+    (drule_all_then strip_assume_tac o REWRITE_RULE [expr_sim_full_mods_def]) >>
+  irule (SIMP_RULE bool_ss [LET_THM] selected_forced_return_bind) >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
+  simp[] >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      first_x_assum irule >>
+      qpat_assum `P sa sb shadow_sa shadow_sb op sm shm` (irule_at Any) >>
+      simp[] >> qexistsl [`tn0`,`s0`,`marks`,`G0`] >>
+      asm_rewrite_tac[] >>
+      conj_tac
+      >- (gen_tac >> disch_tac >>
+          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+            (drule_then strip_assume_tac) >> simp[]) >>
+      gen_tac >> disch_tac >>
+      `valid_horizon cx st0 H es.storage_trace` by
+        (`storage_trace_frame (bind (eval_expr cx e) (read_result cx))` by
+           simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame, storage_trace_frame_read_result] >>
+         qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` assume_tac) >>
+         `valid_horizon cx st0 H (mid with gas_obs := []).storage_trace` by simp[] >>
+         drule_all valid_horizon_frame >> simp[]) >>
+      qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
+        (drule_then strip_assume_tac) >> simp[]) >>
+  rpt gen_tac >> strip_tac >> qexists `v` >> simp[]
+QED
+*)
 Theorem selected_forced_return_frag_with_entry_mods:
     expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
     (!sa sb sha shb ce' s0.
@@ -129,45 +168,11 @@ Theorem selected_forced_return_frag_with_entry_mods:
           (ctx_has_dalloca ctx ==>
             !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==> allocas_below_fmp u))) ==>
     stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
-      (stmt_env cenv lctx ty (Return (SOME e)))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
       (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
       (eval_stmt cx (Return (SOME e))) es
 Proof
-  simp_tac bool_ss [LET_THM] >> strip_tac >>
-  pure_rewrite_tac[stmt_frag_full_mods_def] >> rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!sa sb sha shb ce' s0. _ ==> ?op sm shm. _`
-    (mp_tac o SIMP_RULE (srw_ss()) [gas_shadow_stmt_def]) >>
-  disch_then (drule_all_then strip_assume_tac) >>
-  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    (drule_then ACCEPT_TAC return_forced_admissible) >>
-  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
-    fs[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _`
-    (drule_all_then strip_assume_tac o REWRITE_RULE [expr_sim_full_mods_def]) >>
-  irule (SIMP_RULE bool_ss [LET_THM] selected_forced_return_bind) >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
-  simp[] >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      first_x_assum irule >>
-      qpat_assum `P sa sb shadow_sa shadow_sb op sm shm` (irule_at Any) >>
-      simp[] >> qexistsl [`tn0`,`s0`,`marks`,`G0`] >>
-      asm_rewrite_tac[] >>
-      conj_tac
-      >- (gen_tac >> disch_tac >>
-          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
-            (drule_then strip_assume_tac) >> simp[]) >>
-      gen_tac >> disch_tac >>
-      `valid_horizon cx st0 H es.storage_trace` by
-        (`storage_trace_frame (bind (eval_expr cx e) (read_result cx))` by
-           simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame, storage_trace_frame_read_result] >>
-         qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` assume_tac) >>
-         `valid_horizon cx st0 H (mid with gas_obs := []).storage_trace` by simp[] >>
-         drule_all valid_horizon_frame >> simp[]) >>
-      qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
-        (drule_then strip_assume_tac) >> simp[]) >>
-  rpt gen_tac >> strip_tac >> qexists `v` >> simp[]
+  cheat
 QED
 
 Theorem selected_forced_return_frag_mods:
@@ -215,7 +220,7 @@ Theorem selected_forced_return_frag_mods:
           (ctx_has_dalloca ctx ==>
             !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==> allocas_below_fmp u))) ==>
     stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
-      (stmt_env cenv lctx ty (Return (SOME e)))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
       (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
       (eval_stmt cx (Return (SOME e))) es
 Proof

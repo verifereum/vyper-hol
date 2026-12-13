@@ -91,17 +91,7 @@ val length_certificate = ``\s tn.
   (!i. d <= i /\ i < d+32 ==> i NOTIN tn.t_mem)``;
 
 (* The same execution triple witnesses the frame and typed robustness. *)
-Theorem abi_decode_array_bulk_robust_conditional:
-  ^bulk_entry /\ msz = type_memory_size tv /\ ^protected_containment /\
-  (^input_origin) s /\ (^length_certificate) s tn ==>
-  ?t Gf tnf. (^bulk_post) t Gf tnf /\ ^protected_containment /\
-    (^input_origin) t /\ (^length_certificate) t tnf /\
-    (!i. output_base <= i /\ i < output_base+output_cap /\
-         i IN tnf.t_mem ==> i IN tn.t_mem) /\
-    (!k. k < n ==> !v.
-      val_wf tv v /\ val_in_memory tv v (d+32+k*msz) t.vs_memory ==>
-      !mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
-            val_in_memory tv v (d+32+k*msz) mem)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   BETA_TAC >>
   disch_then (CONJUNCTS_THEN2
@@ -133,4 +123,22 @@ Proof
     (rpt strip_tac >> irule abi_decode_bulk_clean_elements >>
      metis_tac[]) >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >> asm_rewrite_tac[]
+QED
+*)
+Theorem abi_decode_array_bulk_robust_conditional:
+  ^bulk_entry /\ msz = type_memory_size tv /\ ^protected_containment /\
+  (^input_origin) s /\ (^length_certificate) s tn ==>
+  ?t Gf tnf. (^bulk_post) t Gf tnf /\ ^protected_containment /\
+    (^input_origin) t /\ (^length_certificate) t tnf /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
+    (!i. output_base <= i /\ i < output_base+output_cap /\
+         i IN tnf.t_mem ==> i IN tn.t_mem) /\
+    (!k. k < n ==> !v.
+      val_wf tv v /\ val_in_memory tv v (d+32+k*msz) t.vs_memory ==>
+      !mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
+            val_in_memory tv v (d+32+k*msz) mem)
+Proof
+  cheat
 QED

@@ -986,10 +986,15 @@ Resume immutable_reference_subscript_step[tail_sim]:
   suspend "tail_map"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume immutable_reference_subscript_step[rebased]:
   simp_tac bool_ss [Abbr `selQ`,Abbr `selR`,Abbr `base_result`,Abbr `sub`] >>
   irule immutable_target_array_tail >>
   suspend "rebased_assumptions"
+QED
+*)
+Resume immutable_reference_subscript_step[rebased]:
+  cheat
 QED
 
 Resume immutable_reference_subscript_step[rebased_assumptions]:

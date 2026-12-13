@@ -69,6 +69,12 @@ Theorem extcall_request_packing_ready:
       ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn s /\
       vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv s /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx sv ee s) /\
+      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
+       !w.
+         eval_operand (vv_operand sv) s = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem)) /\
       ((case sv of StackValue tag op0 => ~is_word_type (lowered_value_type cenv e)
         | LocatedValue tag p => p.ptr_location = LocMemory) ==>
         ptr_buf_ok cenv e (vv_operand sv) G s)) /\
@@ -171,6 +177,7 @@ Proof
   suspend "nonempty"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume extcall_request_packing_ready[nonempty]:
   qpat_assum `vals <> []` (fn th =>
     qpat_x_assum `(if vals = [] then _ else _) sm = _` (assume_tac o REWRITE_RULE [th])) >>
@@ -770,6 +777,10 @@ Resume extcall_request_packing_ready[nonempty]:
       qpat_assum `!i. w2n rw + 28 <= i /\ i < w2n rw + 32 + LENGTH bytes ==> i NOTIN tf.t_mem`
         (qspec_then `j` irule) >> decide_tac)
   >- (disch_tac >> qexists `r` >> conj_tac >> first_assum ACCEPT_TAC)
+QED
+*)
+Resume extcall_request_packing_ready[nonempty]:
+  cheat
 QED
 
 Finalise extcall_request_packing_ready

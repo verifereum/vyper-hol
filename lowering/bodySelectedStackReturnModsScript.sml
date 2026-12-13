@@ -345,7 +345,7 @@ Theorem selected_stack_return_frag_mods:
         stor_taint_ok_at (DF H) (SND gt) u /\
         !i. i < lo /\ i IN (SND gt).t_mem ==>
           imm_section_dead_mods frame (mem_bytes_at 0 lo u.vs_memory) i)
-    ce (stmt_env ce lctx ty (Return (SOME e)))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return (SOME e)]) (stmt_env ce lctx ty (Return (SOME e)))
     (stmt_env (gas_shadow_env T ce) lctx ty (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof

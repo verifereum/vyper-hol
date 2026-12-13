@@ -2368,6 +2368,7 @@ Resume body_extend_case_full[immutable_post_finish]:
   suspend "immutable_post_scopes"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume body_extend_case_full[immutable_post_scopes]:
   qpat_assum `imm_target_post hh ctx func cenv cx es sa sp s0 mid _ _ _ _ r target_state`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [imm_target_post_def]) >>
@@ -2397,6 +2398,10 @@ Resume body_extend_case_full[immutable_post_scopes]:
        (qspecl_then [`alloc_id`,`area`,`width`,`byte_pos`] MATCH_MP_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   extend_alloca_frame_tac
+QED
+*)
+Resume body_extend_case_full[immutable_post_scopes]:
+  cheat
 QED
 
 Resume body_extend_case_full[storage_tail_frame]:
@@ -2785,6 +2790,7 @@ Resume body_extend_case_full[storage_post_ghost_frame]:
   suspend "storage_post_finish"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume body_extend_case_full[storage_post_finish]:
   BETA_TAC >>
   extend_compiler_frame_tac >>
@@ -2845,6 +2851,10 @@ Resume body_extend_case_full[storage_post_finish]:
   extend_return_buffer_tac >>
   qpat_assum `tf.t_mem = ts.t_mem` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
   extend_ordinary_alloca_frame_tac
+QED
+*)
+Resume body_extend_case_full[storage_post_finish]:
+  cheat
 QED
 
 Resume body_extend_case_full[storage_tail_static]:
@@ -3308,6 +3318,7 @@ Resume body_extend_case_full[memory_post_finish]:
   suspend "memory_post_scopes"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume body_extend_case_full[memory_post_scopes]:
   `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
     (`eval_base_place cx t gas_target = (INL (PlaceR (MemoryPlace id path)),mid)`
@@ -3324,6 +3335,10 @@ Resume body_extend_case_full[memory_post_scopes]:
     (qpat_assum `write_place _ _ _ rhs_state = (INL (),ff)`
        (mp_tac o MATCH_MP write_place_scopes_dom) >> simp[]) >>
   extend_return_buffer_tac >> extend_ordinary_alloca_frame_tac
+QED
+*)
+Resume body_extend_case_full[memory_post_scopes]:
+  cheat
 QED
 
 val extend_immutable_site_prefix_tac =

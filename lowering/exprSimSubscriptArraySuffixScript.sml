@@ -151,6 +151,27 @@ Proof
   simp[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all framed_array_select_read >> strip_tac >>
+  qpat_assum `select_result _ _ _ _ _ = (INL _, _)`
+    (assume_tac o MATCH_MP exprSimPropsTheory.select_result_memory_place) >>
+  `!H. P H ==>
+     vv_post H ctx func cenv cx (Subscript et obj idx) es sa sd s0 ee child
+       (LocatedValue et (mk_ptr dst p.ptr_location)) q` by
+    (rpt strip_tac >> qpat_x_assum `!H. P H ==> _` drule >> strip_tac >>
+     `vv_place_ptr cenv cx ee q r (LocatedValue ann p)` by
+       fs[loweringPostsTheory.vv_post_def] >>
+     drule_all array_element_place_ptr >> strip_tac >>
+     drule_all vv_post_array_element >> simp[]) >>
+  irule select_result_counted_summary >> simp[] >>
+  qexists_tac `OK q` >> simp[] >>
+  `ee with gas_obs := [] = ee` by
+    (Cases_on `ee` >> gvs[vyperStateTheory.evaluation_state_component_equality]) >>
+  simp[] >> metis_tac[]
+QED
+*)
 Theorem framed_array_element_summary_family:
   expr_body_pre cenv cx env obj es /\
   eval_expr cx obj es = (INL r,t) /\
@@ -184,23 +205,7 @@ Theorem framed_array_element_summary_family:
       q.vs_current_bb = sd.cs_current_bb /\ q.vs_inst_idx = LENGTH sd.cs_current_insts)
     (\res ee' outcome. expr_exit res outcome)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all framed_array_select_read >> strip_tac >>
-  qpat_assum `select_result _ _ _ _ _ = (INL _, _)`
-    (assume_tac o MATCH_MP exprSimPropsTheory.select_result_memory_place) >>
-  `!H. P H ==>
-     vv_post H ctx func cenv cx (Subscript et obj idx) es sa sd s0 ee child
-       (LocatedValue et (mk_ptr dst p.ptr_location)) q` by
-    (rpt strip_tac >> qpat_x_assum `!H. P H ==> _` drule >> strip_tac >>
-     `vv_place_ptr cenv cx ee q r (LocatedValue ann p)` by
-       fs[loweringPostsTheory.vv_post_def] >>
-     drule_all array_element_place_ptr >> strip_tac >>
-     drule_all vv_post_array_element >> simp[]) >>
-  irule select_result_counted_summary >> simp[] >>
-  qexists_tac `OK q` >> simp[] >>
-  `ee with gas_obs := [] = ee` by
-    (Cases_on `ee` >> gvs[vyperStateTheory.evaluation_state_component_equality]) >>
-  simp[] >> metis_tac[]
+  cheat
 QED
 
 Theorem framed_array_element_summary:

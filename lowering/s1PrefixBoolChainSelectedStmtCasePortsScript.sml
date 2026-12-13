@@ -781,6 +781,7 @@ Proof
       stmt_env cenv lctx ret_ty s sa = (c,sm) /\
       cenv_top_ext cenv c es1.scopes ==>
       stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ c
+        (bodyPtrDefs$stmts_accesses c.ce_modules ss)
         (stmts_env c lctx ret_ty ss)
         (stmts_env (gas_shadow_env T c) lctx ret_ty (MAP gas_shadow_stmt ss))
         (eval_stmts cx ss) es1 /\

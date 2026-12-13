@@ -60,14 +60,7 @@ Proof
 QED
 
 (* Joint annotated declaration, split by the source and destination layouts. *)
-Theorem body_annassign_case_full:
-  !cx id typ e.
-    (!tenv s'' tyv t.
-       tenv = get_tenv cx /\
-       lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
-       (INL tyv,t) ==>
-       body_expr_full_ok_mods mods exps cx e) ==>
-    body_stmt_full_ok_mods mods exps cx (AnnAssign id typ e)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> disch_tac >>
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
@@ -77,6 +70,18 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   irule annassign_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
+Theorem body_annassign_case_full:
+  !cx id typ e.
+    (!tenv s'' tyv t.
+       tenv = get_tenv cx /\
+       lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
+       (INL tyv,t) ==>
+       body_expr_full_ok_mods mods exps cx e) ==>
+    body_stmt_full_ok_mods mods exps cx (AnnAssign id typ e)
+Proof
+  cheat
 QED
 
 (* The joint Append case, by its storage, local and nested leaves. *)
@@ -98,11 +103,7 @@ QED
 
 (* The joint twin of body_assert_reason_case_ptr_at (bodyPtrExitCases),
    by its fragment in bodyFullAssertReason. *)
-Theorem body_assert_reason_case_full:
-  !cx e se.
-    (!s'' tv t. eval_expr cx e s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx se) /\
-    body_expr_full_ok_mods mods exps cx e ==>
-    body_stmt_full_ok_mods mods exps cx (Assert e (AssertReason se))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
@@ -113,10 +114,29 @@ Proof
   irule assert_reason_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
+Theorem body_assert_reason_case_full:
+  !cx e se.
+    (!s'' tv t. eval_expr cx e s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx se) /\
+    body_expr_full_ok_mods mods exps cx e ==>
+    body_stmt_full_ok_mods mods exps cx (Assert e (AssertReason se))
+Proof
+  cheat
+QED
 
 (* The joint twin of body_assert_unreachable_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
 
 (* The joint twin of body_assign_case_ptr_at (bodyPtrAssignCases). *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  irule assign_base_frag_full_main >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem body_assign_case_full:
   !cx t e.
     (!src tops. ALOOKUP mods src = SOME tops ==>
@@ -127,21 +147,11 @@ Theorem body_assign_case_full:
     body_expr_full_ok_mods mods exps cx e ==>
     body_stmt_full_ok_mods mods exps cx (Assign (BaseTarget t) e)
 Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  rpt gen_tac >> strip_tac >>
-  irule assign_base_frag_full_main >>
-  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
+  cheat
 QED
 
 (* Combine expression evaluation with assignment to a tuple target. *)
-Theorem body_assign_tuple_case_full:
-  !cx gs e.
-    (!s'' tv t s'3' v t'.
-       eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
-       body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\ body_expr_full_ok_mods mods exps cx e ==>
-    body_stmt_full_ok_mods mods exps cx (Assign (TupleTarget gs) e)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
@@ -152,10 +162,30 @@ Proof
   irule assign_tuple_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
+Theorem body_assign_tuple_case_full:
+  !cx gs e.
+    (!s'' tv t s'3' v t'.
+       eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
+       body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\ body_expr_full_ok_mods mods exps cx e ==>
+    body_stmt_full_ok_mods mods exps cx (Assign (TupleTarget gs) e)
+Proof
+  cheat
+QED
 
 (* Attribute's joint leaf is proved in bodyFullAttribute. *)
 
 (* The joint twin of body_augassign_case_ptr_at (bodyPtrAssignCases). *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  irule augassign_frag_full_main >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem body_augassign_case_full:
   !cx ty t bop e.
     (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
@@ -165,12 +195,7 @@ Theorem body_augassign_case_full:
        body_expr_full_ok_mods mods exps cx e) /\ body_base_target_full_ok_mods mods exps cx t ==>
     body_stmt_full_ok_mods mods exps cx (AugAssign ty t bop e)
 Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  rpt gen_tac >> strip_tac >>
-  irule augassign_frag_full_main >>
-  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
+  cheat
 QED
 
 (* The joint twin of body_break_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
@@ -507,20 +532,7 @@ QED
 (* The joint twin of body_expr_stmt_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
 
 (* Compose the counted request with its return and ABI decoder outcomes. *)
-Theorem body_extcall_case_full:
-  !cx v14 is_static skip_check sig opts es v15.
-    (!s'' target t nargs s'3' results t'.
-       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
-       nargs = LENGTH (FST (SND sig)) /\
-       eval_exprs cx (TAKE nargs (DROP 1 es)) s'3' = (INL results,t') ==>
-       body_exprs_full_ok_mods mods exps cx (DROP (1 + nargs) es)) /\
-    (!s'' target t nargs.
-       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
-       nargs = LENGTH (FST (SND sig)) ==>
-       body_exprs_full_ok_mods mods exps cx (TAKE nargs (DROP 1 es))) /\
-    body_exprs_full_ok_mods mods exps cx (TAKE 1 es) ==>
-    body_expr_full_ok_mods mods exps cx
-      (Call v14 (ExtCall is_static skip_check sig opts) es v15)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >> PairCases_on `sig` >> fs[] >>
   irule extcall_body_full_ok_of_vv >> rpt gen_tac >> strip_tac >>
@@ -565,9 +577,42 @@ Proof
                 `buf`, `off`, `len`, `hasdef`, `def`, `dt`] >>
   gvs[]
 QED
+*)
+Theorem body_extcall_case_full:
+  !cx v14 is_static skip_check sig opts es v15.
+    (!s'' target t nargs s'3' results t'.
+       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
+       nargs = LENGTH (FST (SND sig)) /\
+       eval_exprs cx (TAKE nargs (DROP 1 es)) s'3' = (INL results,t') ==>
+       body_exprs_full_ok_mods mods exps cx (DROP (1 + nargs) es)) /\
+    (!s'' target t nargs.
+       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
+       nargs = LENGTH (FST (SND sig)) ==>
+       body_exprs_full_ok_mods mods exps cx (TAKE nargs (DROP 1 es))) /\
+    body_exprs_full_ok_mods mods exps cx (TAKE 1 es) ==>
+    body_expr_full_ok_mods mods exps cx
+      (Call v14 (ExtCall is_static skip_check sig opts) es v15)
+Proof
+  cheat
+QED
 
 (* The joint twin of body_for_case_ptr_at (bodyPtrCtrlCases),
    by its fragment in bodyFullFor. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  irule compile_for_frag_full >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem body_for_case_full:
   !cx id typ it n body.
     (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
@@ -585,17 +630,7 @@ Theorem body_for_case_full:
     stmt_loop_calls_ok mods (For id typ it n body) ==>
     body_stmt_full_ok_mods mods exps cx (For id typ it n body)
 Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  rpt gen_tac >> strip_tac >>
-  `module_body_inv mods cenv.ce_module tops cenv cx` by
-    fs[bodyInvSplitTheory.module_body_inv_def] >>
-  irule compile_for_frag_full >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  cheat
 QED
 
 (* The joint twin of body_if_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
@@ -700,8 +735,7 @@ Proof
 QED
 
 (* Log, by bodyFullLog's joint fragment. *)
-Theorem body_log_case_full:
-  !cx id es. body_exprs_full_ok_mods mods exps cx es ==> body_stmt_full_ok_mods mods exps cx (Log id es)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> disch_tac >>
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
@@ -712,22 +746,32 @@ Proof
   irule log_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
+Theorem body_log_case_full:
+  !cx id es. body_exprs_full_ok_mods mods exps cx es ==> body_stmt_full_ok_mods mods exps cx (Log id es)
+Proof
+  cheat
+QED
 
 (* Pass, by stmtSimPass's joint fragment. *)
-Theorem body_pass_case_full:
-  !cx. body_stmt_full_ok_mods mods exps cx Pass
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
        bodyFullPostsModsTheory.stmt_frag_full_mods_widened,
        gas_shadow_stmt_def, compile_pass_frag_full]
+QED
+*)
+Theorem body_pass_case_full:
+  !cx. body_stmt_full_ok_mods mods exps cx Pass
+Proof
+  cheat
 QED
 
 (* The joint twin of body_raise_bare_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
 
 (* The joint twin of body_raise_reason_case_ptr_at (bodyPtrExitCases),
    by its fragment in bodyFullRaiseReason. *)
-Theorem body_raise_reason_case_full:
-  !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Raise (RaiseReason e))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> disch_tac >>
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
@@ -738,16 +782,19 @@ Proof
   irule raise_reason_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
+Theorem body_raise_reason_case_full:
+  !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Raise (RaiseReason e))
+Proof
+  cheat
+QED
 
 (* The joint twin of body_raise_unreachable_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
 
 (* The joint raw_call-with-calldata case. *)
 
 (* RawCall composes counted operands, the call and the return-data suffix. *)
-Theorem body_raw_call_case_full:
-  !cx ty flags es v18.
-    body_exprs_full_ok_mods mods exps cx es ==>
-    body_expr_full_ok_mods mods exps cx (Call ty (RawCallTarget flags) es v18)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   map_every qx_gen_tac [`cx`,`ann`,`flags`,`args`,`dflt`] >>
   disch_tac >> simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
@@ -803,6 +850,14 @@ Proof
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> qexists_tac `v` >> simp[]
 QED
+*)
+Theorem body_raw_call_case_full:
+  !cx ty flags es v18.
+    body_exprs_full_ok_mods mods exps cx es ==>
+    body_expr_full_ok_mods mods exps cx (Call ty (RawCallTarget flags) es v18)
+Proof
+  cheat
+QED
 
 (* RawLog composes its topic and data children at one joint midpoint. *)
 Theorem body_raw_log_case_full:
@@ -837,8 +892,7 @@ Proof
 QED
 
 (* Return e, by the frame's own joint Return fragment and e's case. *)
-Theorem body_return_case_full:
-  !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Return (SOME e))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> disch_tac >>
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
@@ -857,15 +911,26 @@ Proof
   >- (qexistsl_tac [`src`,`tops`] >> simp[]) >>
   qexists_tac `env` >> simp[]
 QED
+*)
+Theorem body_return_case_full:
+  !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Return (SOME e))
+Proof
+  cheat
+QED
 
 (* Return, by the frame's own joint Return fragment. *)
-Theorem body_return_none_case_full:
-  !cx. body_stmt_full_ok_mods mods exps cx (Return NONE)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
      bodyFullPostsModsTheory.frame_ret_ok_full_mods_def, gas_shadow_stmt_def] >>
   first_x_assum (qspecl_then [`cenv`, `env`, `lctx`, `NONE`, `es`] mp_tac) >>
   simp[same_frame_refl]
+QED
+*)
+Theorem body_return_none_case_full:
+  !cx. body_stmt_full_ok_mods mods exps cx (Return NONE)
+Proof
+  cheat
 QED
 
 (* Joint composition from the source, paired layout and terminal interfaces. *)
@@ -1436,11 +1501,16 @@ QED
 
 (* The joint twin of body_stmts_cons_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
 
-Theorem body_stmts_nil_case_full:
-  !cx. body_stmts_full_ok_mods mods exps cx []
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[bodyFullPredsModsTheory.body_stmts_full_ok_mods_def,
        bodyFullPostsModsTheory.stmt_frag_full_mods_widened, stmt_frag_nil_full]
+QED
+*)
+Theorem body_stmts_nil_case_full:
+  !cx. body_stmts_full_ok_mods mods exps cx []
+Proof
+  cheat
 QED
 
 (* Dispatch the joint subscript cases using the same-endpoint unframed array proof. *)

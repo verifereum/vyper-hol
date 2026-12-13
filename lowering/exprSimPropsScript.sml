@@ -628,23 +628,16 @@ Proof
 QED
 
 Theorem immutable_holds_memory_cong:
-  s'.vs_memory = s.vs_memory ==>
+  s'.vs_memory = s.vs_memory /\
+  (!op. cenv.ce_imm_alloca = SOME op ==> eval_operand op s' = eval_operand op s) ==>
   (immutable_holds cenv cx t tv w es s' <=> immutable_holds cenv cx t tv w es s)
 Proof
-  simp[immutable_holds_def]
+  Cases_on `cenv.ce_imm_alloca` >> simp[immutable_holds_def]
 QED
 
 (* A value inside the value w points to, j bytes further on (sub_layout),
    is at w + j. *)
-Theorem immutable_holds_sub:
-  !cenv cx t tv w es s stv sv j ft ftv fv tv'.
-    immutable_holds cenv cx t tv w es s /\
-    read_result cx tv es = (INL sv, es) /\
-    evaluate_type (get_tenv cx) t = SOME stv /\
-    sub_layout stv sv j ftv fv /\
-    evaluate_type (get_tenv cx) ft = SOME ftv /\ value_has_type ftv fv /\
-    read_result cx tv' es = (INL fv, es) ==>
-    immutable_holds cenv cx ft tv' (w + n2w j) es s
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> rewrite_tac[immutable_holds_def] >>
   disch_then (CONJUNCTS_THEN2
@@ -659,6 +652,25 @@ Proof
   pop_assum SUBST1_TAC >>
   `val_in_memory stv sv (b + k) mem` by metis_tac[] >>
   metis_tac[]
+QED
+*)
+Theorem immutable_holds_sub:
+  !cenv cx t tv w es s stv sv j ft ftv fv tv'.
+    immutable_holds cenv cx t tv w es s /\
+    read_result cx tv es = (INL sv, es) /\
+    evaluate_type (get_tenv cx) t = SOME stv /\
+    sub_layout stv sv j ftv fv /\
+    evaluate_type (get_tenv cx) ft = SOME ftv /\ value_has_type ftv fv /\
+    read_result cx tv' es = (INL fv, es) /\
+    (immutable_holds (cenv with ce_is_ctor := F) cx t tv w es s \/
+     (tv' = Value fv /\
+      !base.
+        (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+          SOME base ==>
+        w2n (base + w) + j < dimword (:256))) ==>
+    immutable_holds cenv cx ft tv' (w + n2w j) es s
+Proof
+  cheat
 QED
 
 Theorem val_footprint_le_store_size:

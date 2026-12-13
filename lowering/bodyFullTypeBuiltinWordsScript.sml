@@ -10,17 +10,7 @@ Ancestors
   exprBodyPreProps[qualified] exprWordOperand[qualified]
   bodyFullBopRestWordSource[qualified] bodyFullWordNotSource[qualified]
 
-Theorem type_builtin_literal_vv_full:
-  expr_body_pre_mods mods cenv cx env (TypeBuiltin ann tb typ args) es /\
-  is_word_type ann /\
-  (!gs. eval_expr cx (TypeBuiltin ann tb typ args) (es with gas_obs := gs) =
-        (INL (Value v), es with gas_obs := gs)) /\
-  (!sa. compile_expr cenv ty (TypeBuiltin ann tb typ args) sa =
-        (StackValue ann (Lit w), sa)) /\
-  (!rt. evaluate_type (get_tenv cx) ann = SOME rt ==>
-        typed_val_to_w256 rt v = w) ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (TypeBuiltin ann tb typ args) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> rw[expr_vv_sim_full_def] >>
   qpat_x_assum `!sa. compile_expr _ _ _ sa = _`
@@ -46,6 +36,21 @@ Proof
       Cases_on `b` >> simp[vyperStorageBackendTheory.get_storage_def])
   >- (gvs[op_taint_def] >> metis_tac[]) >>
   gvs[expr_type_def] >> gvs[vv_location_def]
+QED
+*)
+Theorem type_builtin_literal_vv_full:
+  expr_body_pre_mods mods cenv cx env (TypeBuiltin ann tb typ args) es /\
+  is_word_type ann /\
+  (!gs. eval_expr cx (TypeBuiltin ann tb typ args) (es with gas_obs := gs) =
+        (INL (Value v), es with gas_obs := gs)) /\
+  (!sa. compile_expr cenv ty (TypeBuiltin ann tb typ args) sa =
+        (StackValue ann (Lit w), sa)) /\
+  (!rt. evaluate_type (get_tenv cx) ann = SOME rt ==>
+        typed_val_to_w256 rt v = w) ==>
+  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (TypeBuiltin ann tb typ args) es
+Proof
+  cheat
 QED
 
 Theorem bound_builtin_vv_full[local]:

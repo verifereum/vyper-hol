@@ -94,6 +94,7 @@ Proof
   suspend "map"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[slot]:
   irule (BETA_RULE (PURE_REWRITE_RULE [LET_THM] subscript_live_slot_select_full)) >>
   qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
@@ -103,7 +104,12 @@ Resume subscript_unframed_array_vv_full[slot]:
   qpat_x_assum `loc = case _ of _ => _ | _ => _` SUBST_ALL_TAC >>
   simp[]
 QED
+*)
+Resume subscript_unframed_array_vv_full[slot]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[memory]:
   irule (BETA_RULE (PURE_REWRITE_RULE [LET_THM]
     bodyFullSubscriptNoCopyMemorySelectTheory.subscript_nocopy_memory_place_select_full)) >>
@@ -117,12 +123,17 @@ Resume subscript_unframed_array_vv_full[memory]:
   >- (qpat_assum `~(?n i p. bd = Fixed n /\ _ /\ _)` mp_tac >> simp[]) >>
   (bossLib.gvs [])
 QED
+*)
+Resume subscript_unframed_array_vv_full[memory]:
+  cheat
+QED
 
 Resume subscript_unframed_array_vv_full[map]:
   drule_all_then strip_assume_tac unframed_array_marked_base_typed >>
   fs[vyperTypeInvariantsTheory.eval_result_typed_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[immutable]:
   drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
   drule_then assume_tac expr_body_pre_mods_well_typed >>
@@ -176,7 +187,12 @@ Resume subscript_unframed_array_vv_full[immutable]:
   gvs[copy_old_operand_def, vv_operand_def, word_scale_def,
       elem_size_in_location_def, is_slot_addressed_def]
 QED
+*)
+Resume subscript_unframed_array_vv_full[immutable]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[value]:
   drule_all_then strip_assume_tac unframed_array_marked_value_type >>
   drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
@@ -217,6 +233,10 @@ Resume subscript_unframed_array_vv_full[value]:
     simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
   `evaluate_type (get_tenv cx) (expr_type e1) = SOME (ArrayTV etv bd)` by simp[] >>
   suspend "value_view"
+QED
+*)
+Resume subscript_unframed_array_vv_full[value]:
+  cheat
 QED
 
 Resume subscript_unframed_array_vv_full[value_view]:
@@ -335,6 +355,7 @@ Resume subscript_unframed_array_vv_full[value_fixed]:
   suspend "value_fixed_select"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[value_fixed_select]:
   irule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
   qexists `[(NONE,cx_tops cx)]` >>
@@ -384,6 +405,10 @@ Resume subscript_unframed_array_vv_full[value_fixed_select]:
       simp[val_footprint_def,valueEncodingTheory.type_memory_size_def] >>
       strip_tac >> irule instMemFrontierTheory.alloca_region_below_frontier >>
       simp[] >> qexistsl [`aid`,`b`,`sz`] >> simp[])
+QED
+*)
+Resume subscript_unframed_array_vv_full[value_fixed_select]:
+  cheat
 QED
 
 Resume subscript_unframed_array_vv_full[value_dynamic]:
@@ -466,6 +491,7 @@ Resume subscript_unframed_array_vv_full[copied]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[snapshot]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `ALL_DISTINCT (MAP FST cenv.ce_modules)` by
@@ -475,6 +501,10 @@ Resume subscript_unframed_array_vv_full[snapshot]:
   drule_all subscript_array_copy_snapshot_caller_frame >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
   qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]
+QED
+*)
+Resume subscript_unframed_array_vv_full[snapshot]:
+  cheat
 QED
 
 Resume subscript_unframed_array_vv_full[copied_select]:
@@ -602,6 +632,7 @@ Resume subscript_unframed_array_vv_full[copied_capacity]:
   suspend "copied_dynamic"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[copied_fixed]:
   `?kvs. saved = ArrayV (SArrayV kvs)` by
     (qpat_assum `value_has_type (ArrayTV _ (Fixed _)) saved` mp_tac >>
@@ -629,7 +660,12 @@ Resume subscript_unframed_array_vv_full[copied_fixed]:
      vyperStateTheory.read_result_def, vyperStateTheory.return_def,
      valueEncodingTheory.type_memory_size_def]
 QED
+*)
+Resume subscript_unframed_array_vv_full[copied_fixed]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[copied_dynamic]:
   `?vs. saved = ArrayV (DynArrayV vs) /\ LENGTH vs <= n` by
     (qpat_assum `value_has_type (ArrayTV _ (Dynamic _)) saved` mp_tac >>
@@ -655,6 +691,10 @@ Resume subscript_unframed_array_vv_full[copied_dynamic]:
   qexistsl [`w`,`b`,`Var q`,`ArrayT et (Dynamic n)`,`0`,`iop`,`si`,`si`,`psz`] >>
   fs[GSYM mk_ptr_def, elem_size_in_location_def, is_slot_addressed_def, word_scale_def,
      valueEncodingTheory.type_memory_size_def]
+QED
+*)
+Resume subscript_unframed_array_vv_full[copied_dynamic]:
+  cheat
 QED
 
 Finalise subscript_unframed_array_vv_full

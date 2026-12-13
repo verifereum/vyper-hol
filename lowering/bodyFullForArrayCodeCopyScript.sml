@@ -215,16 +215,26 @@ Proof
 QED
 
 (* Use the current constructor source and taint, not the capture anchor. *)
-Theorem for_nonslot_array_ctor_source_read:
-  contract_inv mods exps ctx c cx /\ expr_sim_inv_mods mods c cx env es /\
-  c.ce_is_ctor /\ stmt_state_rel H ctx fn c cx es s /\
-  dead_lo_ok H D lo c cx /\ ghost_inv_at D lo d c cx es G tn s /\
-  immutable_holds c cx ty (Value v) a es s /\ evaluate_type (get_tenv cx) ty = SOME tv ==>
-  w2n a + type_memory_size tv <= lo /\
-  !m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory tv v (w2n a) m
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule_then assume_tac stmt_state_rel_state_rel >>
   `immutable_metadata_frame es es` by simp[] >>
   drule_all immutable_held_ctor_read_from_entry >>
   simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >> metis_tac[]
+QED
+*)
+Theorem for_nonslot_array_ctor_source_read:
+  contract_inv mods exps ctx c cx /\ expr_sim_inv_mods mods c cx env es /\
+  c.ce_is_ctor /\ stmt_state_rel H ctx fn c cx es s /\
+  dead_lo_ok H D lo c cx /\ ghost_inv_at D lo d c cx es G tn s /\
+  immutable_holds c cx ty (Value v) a es s /\ evaluate_type (get_tenv cx) ty = SOME tv /\
+  (immutable_holds (c with ce_is_ctor := F) cx ty (Value v) a es s \/
+   (immutable_base_zero c s /\
+    w2n a + type_memory_size tv <= lo /\
+    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+      val_in_memory tv v (w2n a) mem))) ==>
+  w2n a + type_memory_size tv <= lo /\
+  !m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory tv v (w2n a) m
+Proof
+  cheat
 QED

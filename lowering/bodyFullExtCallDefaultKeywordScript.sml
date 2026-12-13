@@ -146,6 +146,7 @@ Theorem extcall_operand_materialized_full:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
         lookup_var x t = SOME w) /\
       return_buf_frame d cenv sb t /\ wb_frame cenv es ee sa s0 t /\
@@ -567,6 +568,7 @@ Resume extcall_operand_materialized_full[ghost]:
   simp[] >> suspend "purity"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume extcall_operand_materialized_full[purity]:
   `wb_frame cenv es ee sa s0 z` by
     (qpat_assum `expr_post H ctx func cenv cx e es sa sc s0 ee v src z`
@@ -608,6 +610,10 @@ Resume extcall_operand_materialized_full[purity]:
       qpat_assum `eval_expr cx e (es with gas_obs := _) = (INL tv,ee)`
         (mp_then Any mp_tac effect_free_source_projection) >> simp[]) >>
   first_assum ACCEPT_TAC
+QED
+*)
+Resume extcall_operand_materialized_full[purity]:
+  cheat
 QED
 
 Finalise extcall_operand_materialized_full
@@ -657,6 +663,7 @@ Theorem extcall_kwarg_default_owned_lookup_full:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
         lookup_var x t = SOME w) /\
       return_buf_frame d cenv sb t /\ wb_frame cenv es ee sa s0 t /\

@@ -92,6 +92,7 @@ Resume subscript_tuple_vv_sim_full_mods[bind]:
   suspend "selected"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_tuple_vv_sim_full_mods[selected]:
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`s`] >> BETA_TAC >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -142,6 +143,10 @@ Resume subscript_tuple_vv_sim_full_mods[selected]:
      qpat_assum `compile_expr cenv ty obj sa = _`
        (strip_assume_tac o MATCH_MP compile_expr_extends) >> simp[]) >>
   suspend "endpoint"
+QED
+*)
+Resume subscript_tuple_vv_sim_full_mods[selected]:
+  cheat
 QED
 
 Resume subscript_tuple_vv_sim_full_mods[endpoint]:

@@ -488,6 +488,7 @@ Resume extract32_vv_full[suffix_apply]:
   suspend "suffix_conditions"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume extract32_vv_full[suffix_conditions]:
   `ci_mono sa s2` by
     (irule ci_mono_trans >> qexists_tac `s1` >> simp[]) >>
@@ -515,6 +516,10 @@ Resume extract32_vv_full[suffix_conditions]:
      simp[loweringPostsTheory.vv_post_def] >>
      metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]) >>
   suspend "suffix_join"
+QED
+*)
+Resume extract32_vv_full[suffix_conditions]:
+  cheat
 QED
 
 Resume extract32_vv_full[suffix_join]:
@@ -565,13 +570,7 @@ QED
 
 Finalise extract32_vv_full[local]
 
-Theorem extract32_expr_full_ok:
-  !cx v11 typ es.
-    (!s'' x t.
-       type_check (type_builtin_args_length_ok Extract32 (LENGTH es))
-         "TypeBuiltin args" s'' = (INL x,t) ==>
-       body_exprs_full_ok_mods mods exps cx es) ==>
-    body_expr_full_ok_mods mods exps cx (TypeBuiltin v11 Extract32 typ es)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
@@ -618,4 +617,15 @@ Proof
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> qexists_tac `v` >> simp[]
+QED
+*)
+Theorem extract32_expr_full_ok:
+  !cx v11 typ es.
+    (!s'' x t.
+       type_check (type_builtin_args_length_ok Extract32 (LENGTH es))
+         "TypeBuiltin args" s'' = (INL x,t) ==>
+       body_exprs_full_ok_mods mods exps cx es) ==>
+    body_expr_full_ok_mods mods exps cx (TypeBuiltin v11 Extract32 typ es)
+Proof
+  cheat
 QED

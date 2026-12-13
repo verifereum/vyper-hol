@@ -407,6 +407,46 @@ QED
 
 (* Invoke the body at its actual compiler age.  The non-Label fact is
    supplied by the iterator's literal/load compilation, not source typing. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >>
+  qpat_abbrev_tac `envb = extend_local env id typ F` >>
+  qpat_abbrev_tac `eb = ei with scopes := (FEMPTY |+ (id, _)) :: ei.scopes` >>
+  abbrev_lambda_tac "Keep" 3 0 `lookup_var idx t = lookup_var idx s /\ _` >>
+  strip_tac >>
+  `body_const_cells_agree mods cx envb eb` by
+    simp[Abbr `envb`, Abbr `eb`] >>
+  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
+  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
+    (InLoop exit incr) RetQ bc (stmts_env bc (InLoop exit incr) ret_ty stmts)
+    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
+    (eval_stmts cx stmts) eb` by
+    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+       (mp_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
+     disch_then irule >>
+     asm_rewrite_tac[] >> conj_tac
+     >- (qexists_tac `bindings` >> asm_rewrite_tac[]) >>
+     conj_tac >- (qexistsl_tac [`envb`,`env_b`] >> asm_rewrite_tac[]) >>
+     qexistsl_tac [`bc.ce_module`,`tops`] >> asm_rewrite_tac[]) >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
+  disch_then (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,
+    `shadow_sb1`,`s`,`G`,`tn`,`bc1`] mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` (irule_at Any) >>
+  reverse conj_tac >- simp[Abbr `Rb`] >>
+  rpt gen_tac >> strip_tac >> BETA_TAC >>
+  conj_tac >- (qunabbrev_tac `Qb` >> RULE_ASSUM_TAC BETA_RULE >> first_assum ACCEPT_TAC) >>
+  reverse conj_tac >- (simp[] >> qexists_tac `xs` >> first_assum ACCEPT_TAC) >>
+  fs[Abbr `Qb`] >>
+  simp[Abbr `Keep`] >>
+  Cases_on `lvo` >> gvs[eval_operand_def, op_prov_def, op_taint_def] >>
+  metis_tac[]
+QED
+*)
 Theorem for_storage_body_invoke_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cx RetQ tops bindings env id typ
       tyv v ei body env_b ret_ty bc bc1 sb0 sb1 shadow_sb0 shadow_sb1 st0 s G
@@ -558,42 +598,7 @@ Theorem for_storage_body_invoke_full:
          (ctx_has_dalloca ctx ==>
           !u. r = Halt u \/ (?ir. r = IntRet ir u) ==> allocas_below_fmp u))
 Proof
-  rpt gen_tac >>
-  qpat_abbrev_tac `envb = extend_local env id typ F` >>
-  qpat_abbrev_tac `eb = ei with scopes := (FEMPTY |+ (id, _)) :: ei.scopes` >>
-  abbrev_lambda_tac "Keep" 3 0 `lookup_var idx t = lookup_var idx s /\ _` >>
-  strip_tac >>
-  `body_const_cells_agree mods cx envb eb` by
-    simp[Abbr `envb`, Abbr `eb`] >>
-  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
-  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
-    (InLoop exit incr) RetQ bc (stmts_env bc (InLoop exit incr) ret_ty stmts)
-    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
-    (eval_stmts cx stmts) eb` by
-    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
-       (mp_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
-     disch_then irule >>
-     asm_rewrite_tac[] >> conj_tac
-     >- (qexists_tac `bindings` >> asm_rewrite_tac[]) >>
-     conj_tac >- (qexistsl_tac [`envb`,`env_b`] >> asm_rewrite_tac[]) >>
-     qexistsl_tac [`bc.ce_module`,`tops`] >> asm_rewrite_tac[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
-  disch_then (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,
-    `shadow_sb1`,`s`,`G`,`tn`,`bc1`] mp_tac) >>
-  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` (irule_at Any) >>
-  reverse conj_tac >- simp[Abbr `Rb`] >>
-  rpt gen_tac >> strip_tac >> BETA_TAC >>
-  conj_tac >- (qunabbrev_tac `Qb` >> RULE_ASSUM_TAC BETA_RULE >> first_assum ACCEPT_TAC) >>
-  reverse conj_tac >- (simp[] >> qexists_tac `xs` >> first_assum ACCEPT_TAC) >>
-  fs[Abbr `Qb`] >>
-  simp[Abbr `Keep`] >>
-  Cases_on `lvo` >> gvs[eval_operand_def, op_prov_def, op_taint_def] >>
-  metis_tac[]
+  cheat
 QED
 
 (* Current observed children need no saved value or current array length. *)

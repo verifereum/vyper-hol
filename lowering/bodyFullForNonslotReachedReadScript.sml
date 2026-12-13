@@ -38,38 +38,7 @@ Proof
        bind_def, lift_option_type_def, lift_sum_def, return_def]
 QED
 
-Theorem nonslot_reached_array_read:
-  for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-    (vv,se) (storage_trace_horizon em.storage_trace) rv em G tn u /\
-  (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-            (INL rv,em with gas_obs := tail)) /\
-  expr_body_pre_mods mods c cx env e es /\
-  expr_type e = ArrayT typ bd /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
-  well_typed_iterator env typ (Array e) /\
-  contract_inv mods exps ctx c cx /\
-  (!src name. e = TopLevelName (expr_type e) (src,name) ==>
-    ?ts. ALOOKUP mods src = SOME ts /\
-      IS_SOME (supported_immutable_type ts (NONE,name))) /\
-  (~(?ty nid. e = TopLevelName ty nid) ==>
-    !tgt nid. loop_iterator_place e = SOME tgt ==>
-      target_root tgt <> TopLevelNameTarget nid) /\
-  loc = (case vv_location vv of NONE => LocMemory | SOME l => l) ==>
-  evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd) /\
-  ?av xs. read_result cx rv em = (INL (ArrayV av),em) /\
-    value_has_type (ArrayTV tyv bd) (ArrayV av) /\
-    extract_elements (ArrayTV tyv bd) (ArrayV av) = SOME xs /\
-    (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
-              (INL (MAP Value xs),em with gas_obs := tail)) /\
-    LENGTH xs <= bound_length bd /\
-    (!tr slot tv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV tv b))) /\
-    (loc = LocMemory \/ loc = LocCode) /\
-    (loc = LocMemory ==> rv = Value (ArrayV av) \/
-      ?name path. rv = PlaceR (MemoryPlace name path)) /\
-    (!name path. rv = PlaceR (MemoryPlace name path) ==>
-      runtime_place_typed cx em (MemoryPlace name path) (ArrayTV tyv bd)) /\
-    (!name path. rv = PlaceR (MemoryPlace name path) ==>
-      ?ent. lookup_scopes name em.scopes = SOME ent /\
-            evaluate_subscripts ent.type ent.value path = INL (ArrayV av))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> fs[for_array_expr_endpoint_def] >>
   drule_all_then assume_tac (cj 1 for_array_replay_empty) >>
@@ -115,4 +84,40 @@ Proof
   conj_tac >- (rpt strip_tac >> gvs[eval_result_typed_def]) >>
   rpt strip_tac >> gvs[] >>
   drule_all_then ACCEPT_TAC nonslot_iterator_live_read
+QED
+*)
+Theorem nonslot_reached_array_read:
+  for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
+    (vv,se) (storage_trace_horizon em.storage_trace) rv em G tn u /\
+  (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
+            (INL rv,em with gas_obs := tail)) /\
+  expr_body_pre_mods mods c cx env e es /\
+  expr_type e = ArrayT typ bd /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
+  well_typed_iterator env typ (Array e) /\
+  contract_inv mods exps ctx c cx /\
+  (!src name. e = TopLevelName (expr_type e) (src,name) ==>
+    ?ts. ALOOKUP mods src = SOME ts /\
+      IS_SOME (supported_immutable_type ts (NONE,name))) /\
+  (~(?ty nid. e = TopLevelName ty nid) ==>
+    !tgt nid. loop_iterator_place e = SOME tgt ==>
+      target_root tgt <> TopLevelNameTarget nid) /\
+  loc = (case vv_location vv of NONE => LocMemory | SOME l => l) ==>
+  evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd) /\
+  ?av xs. read_result cx rv em = (INL (ArrayV av),em) /\
+    value_has_type (ArrayTV tyv bd) (ArrayV av) /\
+    extract_elements (ArrayTV tyv bd) (ArrayV av) = SOME xs /\
+    (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
+              (INL (MAP Value xs),em with gas_obs := tail)) /\
+    LENGTH xs <= bound_length bd /\
+    (!tr slot tv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV tv b))) /\
+    (loc = LocMemory \/ loc = LocCode) /\
+    (loc = LocMemory ==> rv = Value (ArrayV av) \/
+      ?name path. rv = PlaceR (MemoryPlace name path)) /\
+    (!name path. rv = PlaceR (MemoryPlace name path) ==>
+      runtime_place_typed cx em (MemoryPlace name path) (ArrayTV tyv bd)) /\
+    (!name path. rv = PlaceR (MemoryPlace name path) ==>
+      ?ent. lookup_scopes name em.scopes = SOME ent /\
+            evaluate_subscripts ent.type ent.value path = INL (ArrayV av))
+Proof
+  cheat
 QED

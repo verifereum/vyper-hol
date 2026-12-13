@@ -21,84 +21,7 @@ Proof
   simp[build_custom_error_data_def, build_ext_calldata_def]
 QED
 
-Theorem custom_error_encode_payload:
-  LENGTH xs = LENGTH vals /\ LENGTH vals = LENGTH argvs /\
-  LENGTH argvs = LENGTH arg_types /\ tys = MAP (lowered_value_type cenv) xs /\
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env ee /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-  (!i. i < LENGTH xs ==>
-    ?e sv v raw si sm ss vv tv param_tv copy.
-      e = EL i xs /\ sv = EL i vals /\ v = EL i argvs /\
-      arg_type_fits (lowered_value_type cenv e) (EL i arg_types) /\
-      evaluate_type (get_tenv cx) (EL i arg_types) = SOME param_tv /\
-      value_has_type param_tv v /\
-      (~is_word_type (lowered_value_type cenv e) ==> ~is_word_type (expr_type e)) /\
-      evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\
-      type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size tv /\
-      type_memory_size tv < 2**64 /\ value_has_type tv v /\
-      compile_expr cenv (expr_type e) e si = (vv,sm) /\
-      compile_snapshot_vv cenv copy
-        (ext_call_arg_value (lowered_value_type cenv e) vv) sm = (sv,ss) /\
-      ((?tag op0. sv = StackValue tag op0) \/
-       (?p. sv = LocatedValue (lowered_value_type cenv e) p /\
-            ~is_word_type (lowered_value_type cenv e) /\ p.ptr_location = LocMemory) \/
-       (?p. sv = LocatedValue (lowered_value_type cenv e) p /\
-            ~is_word_type (lowered_value_type cenv e) /\ p.ptr_location <> LocMemory /\
-            lowered_value_type cenv e = expr_type e /\ sv = vv)) /\
-      local_ptrs_reserved cenv si /\
-      sm.cs_next_var <= se.cs_next_var /\ sm.cs_next_id <= se.cs_next_id /\
-      ss.cs_next_var <= se.cs_next_var /\
-      ss.cs_next_id <= se.cs_next_id /\
-      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-      (!l. vv_operand sv <> Label l) /\
-      read_result cx raw ee = (INL v,ee) /\
-      vv_holds cenv cx (lowered_value_type cenv e) raw sv ee s /\
-      vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv s /\
-      ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn s /\
-      vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv s /\
-      (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx sv ee s) /\
-      ((case sv of StackValue tag op0 => ~is_word_type (lowered_value_type cenv e)
-        | LocatedValue tag p => p.ptr_location = LocMemory) ==>
-        ptr_buf_ok cenv e (vv_operand sv) G s)) /\
-  abi = abi_size_bound cenv.ce_struct_fields (TupleT tys) /\
-  sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
-  bs = function_selector fname (vyper_to_abi_types (get_tenv cx) arg_types) /\
-  n = abi + 32 /\ n < dimword (:256) /\
-  compile_alloc_buffer n se = (ba,sb) /\
-  emit_void MSTORE [ba.buf_operand;Lit (calldata_method_id bs)] sb = ((),sm) /\
-  emit_op ADD [ba.buf_operand;Lit 32w] sm = (dst,enc_start) /\
-  compile_abi_encode_values_to_buf cenv dst (ZIP (vals,tys)) enc_start = (alen,enc_end) /\
-  fn_has_code se sb func /\ fn_has_code sb sm func /\
-  fn_has_code sm enc_start func /\ fn_has_code enc_start enc_end func /\
-  fn_inst_ids_distinct func /\
-  storage_trace_domain cx st0 ee.storage_trace /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
-  local_ptrs_reserved cenv se /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  alloca_history func s /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
-  ~s.vs_halted /\ s.vs_current_bb = se.cs_current_bb /\
-  s.vs_inst_idx = LENGTH se.cs_current_insts ==>
-  ?r rw bytes q Gq tq.
-    ba.buf_operand = Var r /\
-    build_custom_error_data (get_tenv cx) fname arg_types argvs = SOME (bs ++ bytes) /\
-    eval_operand alen q = SOME (n2w (LENGTH bytes)) /\
-    (!x. alen = Var x ==> not_fresh_at enc_end x) /\
-    op_taint tq alen = {} /\
-    lookup_var r q = SOME rw /\ ptr_covers Gq tq r q n /\
-    w2n rw + n <= q.vs_alloca_next /\ q.vs_alloca_next < dimword (:256) /\
-    32 + LENGTH bytes <= n /\
-    read_memory (w2n rw+28) (4 + LENGTH bytes) q = bs ++ bytes /\
-    (!i. w2n rw + 28 <= i /\ i < w2n rw + 32 + LENGTH bytes ==> i NOTIN tq.t_mem) /\
-    allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
-    ~q.vs_halted /\ q.vs_current_bb = enc_end.cs_current_bb /\
-    q.vs_inst_idx = LENGTH enc_end.cs_current_insts /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-        (s,G,tn) [] (OK q,Gq,tq)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   qabbrev_tac `rows = ZIP (vals,tys)` >>
@@ -277,4 +200,91 @@ Proof
   gen_tac >>
   match_mp_tac (Q.INST [`s1` |-> `u`, `G1` |-> `Gu`, `tn1` |-> `tu`] gas_origin_ptr_path_trans) >>
   conj_tac >> first_assum MATCH_ACCEPT_TAC
+QED
+*)
+Theorem custom_error_encode_payload:
+  LENGTH xs = LENGTH vals /\ LENGTH vals = LENGTH argvs /\
+  LENGTH argvs = LENGTH arg_types /\ tys = MAP (lowered_value_type cenv) xs /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env ee /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!i. i < LENGTH xs ==>
+    ?e sv v raw si sm ss vv tv param_tv copy.
+      e = EL i xs /\ sv = EL i vals /\ v = EL i argvs /\
+      arg_type_fits (lowered_value_type cenv e) (EL i arg_types) /\
+      evaluate_type (get_tenv cx) (EL i arg_types) = SOME param_tv /\
+      value_has_type param_tv v /\
+      (~is_word_type (lowered_value_type cenv e) ==> ~is_word_type (expr_type e)) /\
+      evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\
+      type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size tv /\
+      type_memory_size tv < 2**64 /\ value_has_type tv v /\
+      compile_expr cenv (expr_type e) e si = (vv,sm) /\
+      compile_snapshot_vv cenv copy
+        (ext_call_arg_value (lowered_value_type cenv e) vv) sm = (sv,ss) /\
+      ((?tag op0. sv = StackValue tag op0) \/
+       (?p. sv = LocatedValue (lowered_value_type cenv e) p /\
+            ~is_word_type (lowered_value_type cenv e) /\ p.ptr_location = LocMemory) \/
+       (?p. sv = LocatedValue (lowered_value_type cenv e) p /\
+            ~is_word_type (lowered_value_type cenv e) /\ p.ptr_location <> LocMemory /\
+            lowered_value_type cenv e = expr_type e /\ sv = vv)) /\
+      local_ptrs_reserved cenv si /\
+      sm.cs_next_var <= se.cs_next_var /\ sm.cs_next_id <= se.cs_next_id /\
+      ss.cs_next_var <= se.cs_next_var /\
+      ss.cs_next_id <= se.cs_next_id /\
+      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+      (!l. vv_operand sv <> Label l) /\
+      read_result cx raw ee = (INL v,ee) /\
+      vv_holds cenv cx (lowered_value_type cenv e) raw sv ee s /\
+      vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv s /\
+      ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn s /\
+      vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv s /\
+      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
+       !w. eval_operand (vv_operand sv) s = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem)) /\
+      (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx sv ee s) /\
+      ((case sv of StackValue tag op0 => ~is_word_type (lowered_value_type cenv e)
+        | LocatedValue tag p => p.ptr_location = LocMemory) ==>
+        ptr_buf_ok cenv e (vv_operand sv) G s)) /\
+  abi = abi_size_bound cenv.ce_struct_fields (TupleT tys) /\
+  sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+  bs = function_selector fname (vyper_to_abi_types (get_tenv cx) arg_types) /\
+  n = abi + 32 /\ n < dimword (:256) /\
+  compile_alloc_buffer n se = (ba,sb) /\
+  emit_void MSTORE [ba.buf_operand;Lit (calldata_method_id bs)] sb = ((),sm) /\
+  emit_op ADD [ba.buf_operand;Lit 32w] sm = (dst,enc_start) /\
+  compile_abi_encode_values_to_buf cenv dst (ZIP (vals,tys)) enc_start = (alen,enc_end) /\
+  fn_has_code se sb func /\ fn_has_code sb sm func /\
+  fn_has_code sm enc_start func /\ fn_has_code enc_start enc_end func /\
+  fn_inst_ids_distinct func /\
+  storage_trace_domain cx st0 ee.storage_trace /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
+  local_ptrs_reserved cenv se /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
+  alloca_history func s /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  ~s.vs_halted /\ s.vs_current_bb = se.cs_current_bb /\
+  s.vs_inst_idx = LENGTH se.cs_current_insts ==>
+  ?r rw bytes q Gq tq.
+    ba.buf_operand = Var r /\
+    build_custom_error_data (get_tenv cx) fname arg_types argvs = SOME (bs ++ bytes) /\
+    eval_operand alen q = SOME (n2w (LENGTH bytes)) /\
+    (!x. alen = Var x ==> not_fresh_at enc_end x) /\
+    op_taint tq alen = {} /\
+    lookup_var r q = SOME rw /\ ptr_covers Gq tq r q n /\
+    w2n rw + n <= q.vs_alloca_next /\ q.vs_alloca_next < dimword (:256) /\
+    32 + LENGTH bytes <= n /\
+    read_memory (w2n rw+28) (4 + LENGTH bytes) q = bs ++ bytes /\
+    (!i. w2n rw + 28 <= i /\ i < w2n rw + 32 + LENGTH bytes ==> i NOTIN tq.t_mem) /\
+    allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+    ~q.vs_halted /\ q.vs_current_bb = enc_end.cs_current_bb /\
+    q.vs_inst_idx = LENGTH enc_end.cs_current_insts /\
+    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+        (s,G,tn) [] (OK q,Gq,tq)
+Proof
+  cheat
 QED

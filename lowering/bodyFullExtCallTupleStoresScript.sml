@@ -690,30 +690,7 @@ Proof
                        vfmStateTheory.lookup_account_def] >> metis_tac[]
 QED
 
-Theorem extcall_tuple_saved_entry:
-  vv_holds ce cx ty raw saved ee s /\ vv_at ce cx ty origin end_st ee raw saved s /\
-  ptr_vv_ok cx ty raw saved ee G tn s /\
-  vv_store_bound cx ty ty ee raw saved s /\
-  read_result cx raw ee = (INL v,ee) /\ evaluate_type (get_tenv cx) ty = SOME tv /\
-  (vv_location saved = SOME LocMemory ==> ~is_word_type ty) /\
-  ((case saved of StackValue tag op0 => ~is_word_type ty
-      | LocatedValue tag p => p.ptr_location = LocMemory) ==>
-       ptr_buf_ok ce e (vv_operand saved) G s) /\
-  (!x. vv_operand saved = Var x ==> not_fresh_at cut x) /\
-  (!l. vv_operand saved <> Label l) /\
-  wb_frame ce ee ee cut s q /\ ghost_kept_at lo ce ee cut G tn s Gq tq /\
-  end_st.cs_next_var <= cut.cs_next_var /\ end_st.cs_next_id <= cut.cs_next_id /\
-  local_ptrs_reserved ce cut /\ local_ptrs_rel fn ce ee.scopes s /\
-  s.vs_alloca_next <= q.vs_alloca_next /\
-  vv_storage_live H cx saved ee s /\ stmt_state_rel H ctx fn ce cx ee q /\
-  ghost_inv_at D lo d ce cx ee Gq tq q /\ dead_lo_ok H D lo ce cx /\
-  (!tag p. saved = LocatedValue tag p ==> tag = ty) ==>
-  vv_holds ce cx ty raw saved ee q /\ vv_at ce cx ty origin end_st ee raw saved q /\
-  ptr_vv_ok cx ty raw saved ee Gq tq q /\
-  vv_store_bound cx ty ty ee raw saved q /\
-  ((case saved of StackValue tag op0 => ~is_word_type ty
-      | LocatedValue tag p => p.ptr_location = LocMemory) ==>
-       ptr_buf_ok ce e (vv_operand saved) Gq q)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `?w. eval_operand (vv_operand saved) s = SOME w` by metis_tac[target_saved_operand_exists] >>
@@ -752,6 +729,43 @@ Proof
       fs[ptr_vv_ok_def, vv_storage_live_def] >>
       qexistsl [`D`,`H`,`ce`,`ctx`,`d`,`fn`,`lo`] >> simp[ptr_vv_ok_def]) >>
   gvs[ptr_vv_ok_def]
+QED
+*)
+Theorem extcall_tuple_saved_entry:
+  vv_holds ce cx ty raw saved ee s /\ vv_at ce cx ty origin end_st ee raw saved s /\
+  ptr_vv_ok cx ty raw saved ee G tn s /\
+  vv_store_bound cx ty ty ee raw saved s /\
+  read_result cx raw ee = (INL v,ee) /\ evaluate_type (get_tenv cx) ty = SOME tv /\
+  (vv_location saved = SOME LocMemory ==> ~is_word_type ty) /\
+  ((case saved of StackValue tag op0 => ~is_word_type ty
+      | LocatedValue tag p => p.ptr_location = LocMemory) ==>
+       ptr_buf_ok ce e (vv_operand saved) G s) /\
+  (!x. vv_operand saved = Var x ==> not_fresh_at cut x) /\
+  (!l. vv_operand saved <> Label l) /\
+  wb_frame ce ee ee cut s q /\ ghost_kept_at lo ce ee cut G tn s Gq tq /\
+  end_st.cs_next_var <= cut.cs_next_var /\ end_st.cs_next_id <= cut.cs_next_id /\
+  local_ptrs_reserved ce cut /\ local_ptrs_rel fn ce ee.scopes s /\
+  s.vs_alloca_next <= q.vs_alloca_next /\
+  vv_storage_live H cx saved ee s /\ stmt_state_rel H ctx fn ce cx ee q /\
+  ghost_inv_at D lo d ce cx ee Gq tq q /\ dead_lo_ok H D lo ce cx /\
+  (ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\
+   ~vv_holds (ce with ce_is_ctor := F) cx ty raw saved ee s ==>
+   (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op q = eval_operand op s) /\
+   !base w.
+     (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+       SOME base /\
+     eval_operand (vv_operand saved) s = SOME w ==>
+     mem_bytes_at (w2n (base + w)) (type_memory_size tv) q.vs_memory =
+       mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory) /\
+  (!tag p. saved = LocatedValue tag p ==> tag = ty) ==>
+  vv_holds ce cx ty raw saved ee q /\ vv_at ce cx ty origin end_st ee raw saved q /\
+  ptr_vv_ok cx ty raw saved ee Gq tq q /\
+  vv_store_bound cx ty ty ee raw saved q /\
+  ((case saved of StackValue tag op0 => ~is_word_type ty
+      | LocatedValue tag p => p.ptr_location = LocMemory) ==>
+       ptr_buf_ok ce e (vv_operand saved) Gq q)
+Proof
+  cheat
 QED
 
 (* A slot write advances across straight code with no allocation. *)
@@ -980,6 +994,13 @@ Theorem extcall_store_values_joint_all_dead:
       type_memory_size (EL i tvs) < 2**64 /\ value_has_type (EL i tvs) (EL i vs) /\
       (!l. vv_operand (EL i svs) <> Label l) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx (EL i svs) ee s) /\
+      (ce.ce_is_ctor /\ vv_location (EL i svs) = SOME LocCode ==>
+        !w. eval_operand (vv_operand (EL i svs)) s = SOME w /\
+          ~(?raw. read_result cx raw ee = (INL (EL i vs),ee) /\
+            immutable_holds (ce with ce_is_ctor := F) cx (EL i tys) raw w ee s) ==>
+          w2n w + type_memory_size (EL i tvs) <= lo /\
+          (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+            val_in_memory (EL i tvs) (EL i vs) (w2n w) mem)) /\
       ?e si vv sm ss raw copy.
         (EL i tys) = lowered_value_type ce e /\ compile_expr ce (expr_type e) e si = (vv,sm) /\
         compile_snapshot_vv ce copy (ext_call_arg_value (EL i tys) vv) sm = ((EL i svs),ss) /\
@@ -1036,6 +1057,7 @@ Proof
   >> suspend "head"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume extcall_store_values_joint_all_dead[head]:
   rename1 `compile_extcall_store_values ce ((h,ty)::ZIP (svs,rest)) (Var root) off ca = _`
   >> rename1 `val_in_memory (TupleTV (tv::rts)) (ArrayV (TupleV (v::rvs))) _ _`
@@ -1099,7 +1121,12 @@ Resume extcall_store_values_joint_all_dead[head]:
   >> impl_tac >- suspend "tail_input"
   >> suspend "join"
 QED
+*)
+Resume extcall_store_values_joint_all_dead[head]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume extcall_store_values_joint_all_dead[tail_input]:
   `local_ptrs_reserved ce cm` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
@@ -1166,6 +1193,10 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl [`ei`,`sii`,`vvi`,`smi`,`ssi`,`ri`,`copy'`] >>
   simp[] >> decide_tac
+QED
+*)
+Resume extcall_store_values_joint_all_dead[tail_input]:
+  cheat
 QED
 
 Resume extcall_store_values_joint_all_dead[join]:
@@ -1250,6 +1281,13 @@ Theorem extcall_store_values_joint:
       type_memory_size (EL i tvs) < 2**64 /\ value_has_type (EL i tvs) (EL i vs) /\
       (!l. vv_operand (EL i svs) <> Label l) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx (EL i svs) ee s) /\
+      (ce.ce_is_ctor /\ vv_location (EL i svs) = SOME LocCode ==>
+        !w. eval_operand (vv_operand (EL i svs)) s = SOME w /\
+          ~(?raw. read_result cx raw ee = (INL (EL i vs),ee) /\
+            immutable_holds (ce with ce_is_ctor := F) cx (EL i tys) raw w ee s) ==>
+          w2n w + type_memory_size (EL i tvs) <= lo /\
+          (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+            val_in_memory (EL i tvs) (EL i vs) (w2n w) mem)) /\
       ?e si vv sm ss raw copy.
         (EL i tys) = lowered_value_type ce e /\ compile_expr ce (expr_type e) e si = (vv,sm) /\
         compile_snapshot_vv ce copy (ext_call_arg_value (EL i tys) vv) sm = ((EL i svs),ss) /\

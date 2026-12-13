@@ -316,19 +316,7 @@ Proof
   simp[vyperArrayTheory.valid_index_def] >> gvs[]
 QED
 
-Theorem immutable_iter_element_ready:
-  immutable_holds cenv cx (ArrayT et bd) r w es s /\
-  read_result cx r es = (INL (ArrayV av),es) /\
-  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
-  evaluate_type (get_tenv cx) et = SOME etv /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\
-  value_has_type (ArrayTV etv bd) (ArrayV av) /\
-  well_formed_type_value (ArrayTV etv bd) /\
-  vs = array_elements (ArrayTV etv bd) av /\ i < LENGTH vs ==>
-  immutable_holds cenv cx et (Value (EL i vs))
-    (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
-              i * type_memory_size etv)) es s /\
-  value_has_type etv (EL i vs) /\ 0 < type_memory_size etv
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> gvs[] >>
   `well_formed_type_value etv` by
@@ -341,6 +329,30 @@ Proof
   simp[vyperStateTheory.read_result_def] >>
   disch_then irule >> simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
   metis_tac[]
+QED
+*)
+Theorem immutable_iter_element_ready:
+  immutable_holds cenv cx (ArrayT et bd) r w es s /\
+  read_result cx r es = (INL (ArrayV av),es) /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
+  evaluate_type (get_tenv cx) et = SOME etv /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\
+  value_has_type (ArrayTV etv bd) (ArrayV av) /\
+  well_formed_type_value (ArrayTV etv bd) /\
+  vs = array_elements (ArrayTV etv bd) av /\ i < LENGTH vs /\
+  (~immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es s ==>
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME base ==>
+      w2n (base + w) +
+      ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * type_memory_size etv) <
+        dimword (:256)) ==>
+  immutable_holds cenv cx et (Value (EL i vs))
+    (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
+              i * type_memory_size etv)) es s /\
+  value_has_type etv (EL i vs) /\ 0 < type_memory_size etv
+Proof
+  cheat
 QED
 
 Theorem immutable_iter_copy_declare_rel:

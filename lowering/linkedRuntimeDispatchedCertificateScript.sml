@@ -6085,6 +6085,7 @@ val linked_registered_fragment_tac =
   `stmt_frag_full_mods
       ((\H. cx_dead H cx),0,NONE,unit.cu_context,shadow_unit.cu_context,[],fn,shadow_fn)
       cx NoLoop RetQ registered_env
+      (bodyPtrDefs$stmts_accesses registered_env.ce_modules body_code)
       (stmts_env registered_env NoLoop ret body_code)
       (stmts_env (gas_shadow_env T registered_env) NoLoop ret (MAP gas_shadow_stmt body_code))
       (eval_stmts cx body_code) es_lock` by
@@ -6314,7 +6315,7 @@ val linked_registered_storage_prefix_tac =
   linked_registered_storage_lock_tac;
 
 fun linked_registered_run_with_tac stmt_end shadow_stmt_end =
-  qpat_assum `stmt_frag_full_mods _ cx NoLoop RetQ registered_env _ _ _ es_lock`
+  qpat_assum `stmt_frag_full_mods _ cx NoLoop RetQ registered_env _ _ _ _ es_lock`
     (mp_tac o REWRITE_RULE [stmt_frag_full_mods_def]) >>
   disch_then (qspecl_then [`initial_state am []`,`locked`,stmt_end,
     `shadow_locked`,shadow_stmt_end,`s_b`,`G_b`,`tn_b`,`body_env`] mp_tac) >>
@@ -15369,6 +15370,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
   `stmt_frag_full_mods
       ((\H. cx_dead H cx),0,NONE,unit.cu_context,shadow_unit.cu_context,[],fn,shfn)
       cx NoLoop RetQ registered_env
+      (bodyPtrDefs$stmts_accesses registered_env.ce_modules body_code)
       (stmts_env registered_env NoLoop ret body_code)
       (stmts_env shadow_registered_env NoLoop ret (MAP gas_shadow_stmt body_code))
       (eval_stmts cx body_code) es_lock` by

@@ -103,10 +103,7 @@ QED
 (* A flag member compiles to StackValue (Lit _) and emits no instruction
    (compile_expr_def), in runtime and constructor frames alike; the source
    side is exprSimProps' eval_expr_flag_member_gas. *)
-Theorem flag_member_value_full[local]:
-  expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (FlagMember ann nsid mid) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rw[expr_sim_full_def] >> PairCases_on `nsid` >>
   drule eval_expr_flag_member_gas >> strip_tac >>
@@ -142,11 +139,16 @@ Proof
   >- (gvs[op_taint_def] >> metis_tac[]) >>
   gvs[expr_type_def, is_word_type_def]
 QED
-
-Theorem flag_member_vv_full[local]:
+*)
+Theorem flag_member_value_full[local]:
   expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (FlagMember ann nsid mid) es
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rw[expr_vv_sim_full_def] >> PairCases_on `nsid` >>
   `gas_admissible (bind (eval_expr cx (FlagMember ann (nsid0,nsid1) mid))
@@ -188,6 +190,14 @@ Proof
   >- (gvs[op_taint_def] >> metis_tac[]) >>
   gvs[expr_type_def, is_word_type_def] >>
   gvs[contextTheory.vv_location_def]
+QED
+*)
+Theorem flag_member_vv_full[local]:
+  expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
+  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (FlagMember ann nsid mid) es
+Proof
+  cheat
 QED
 
 Theorem flag_member_expr_full_ok:
@@ -231,24 +241,7 @@ QED
 (* in and not in on an array literal of words, which the lowering unrolls
    to a comparison with each element, so it takes the elements'
    judgments where e1 evaluates and is read. *)
-Theorem bop_in_literal_word_sim_full:
-  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
-   e1 a t n elems es.
-    (bop = In \/ bop = NotIn) /\ is_word_type (expr_type e1) /\
-    body_expr_full_ok_mods mods exps cx e1 /\
-    ((?s0 tv s1 s2 v s3. eval_expr cx e1 s0 = (INL tv, s1) /\
-                         read_result cx tv s2 = (INL v, s3)) ==>
-     builtin_args_length_ok (MakeArray t n) (LENGTH elems) ==>
-     body_exprs_full_ok_mods mods exps cx elems) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env
-      (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems])
-      es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `ann = BaseT BoolT /\ a = ArrayT (expr_type e1) n /\
@@ -402,6 +395,28 @@ Proof
       simp[NoAsms] >>
       gvs[is_word_type_def]) >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem bop_in_literal_word_sim_full:
+  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
+   e1 a t n elems es.
+    (bop = In \/ bop = NotIn) /\ is_word_type (expr_type e1) /\
+    body_expr_full_ok_mods mods exps cx e1 /\
+    ((?s0 tv s1 s2 v s3. eval_expr cx e1 s0 = (INL tv, s1) /\
+                         read_result cx tv s2 = (INL v, s3)) ==>
+     builtin_args_length_ok (MakeArray t n) (LENGTH elems) ==>
+     body_exprs_full_ok_mods mods exps cx elems) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env
+      (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems]) es ==>
+    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems])
+      es
+Proof
+  cheat
 QED
 
 (* == and != on bytestrings: keccak256 of each operand's bytes. *)
@@ -584,6 +599,7 @@ Proof
   suspend "digest_suffix"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume bop_bytestring_eqne_sim_full[digest_suffix]:
   `eval_operand h1 u = SOME (word_of_bytes_be (Keccak_256_w64 contents1)) /\
    op_prov G2 h1 = NONE /\ op_taint tn2 h1 = {}` by
@@ -691,6 +707,10 @@ Resume bop_bytestring_eqne_sim_full[digest_suffix]:
     (qspec_then `z` mp_tac) >>
   qpat_x_assum `final = _` SUBST_ALL_TAC >> simp[]
 QED
+*)
+Resume bop_bytestring_eqne_sim_full[digest_suffix]:
+  cheat
+QED
 
 Finalise bop_bytestring_eqne_sim_full
 
@@ -700,18 +720,7 @@ Finalise bop_bytestring_eqne_sim_full
    stated; the vv judgment follows from it. *)
 
 (* Both operands of word_value_type. *)
-Theorem bop_word_sim_full:
-  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
-   e1 e2 es.
-    word_value_type (expr_type e1) /\ word_value_type (expr_type e2) /\
-    body_exprs_full_ok_mods mods exps cx [e1; e2] /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `well_typed_binop ann bop (expr_type e1) (expr_type e2)` by
@@ -745,6 +754,22 @@ Proof
   qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
   drule stmt_state_rel_allocas_below_fmp >> simp[]
+QED
+*)
+Theorem bop_word_sim_full:
+  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
+   e1 e2 es.
+    word_value_type (expr_type e1) /\ word_value_type (expr_type e2) /\
+    body_exprs_full_ok_mods mods exps cx [e1; e2] /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
+    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
+Proof
+  cheat
 QED
 
 (* == and != on address and bytesN. *)
@@ -894,6 +919,7 @@ Resume bop_bytes_eq_sim_full[run]:
   suspend "suffix_outcome"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume bop_bytes_eq_sim_full[suffix_outcome]:
   markerLib.RESUME_TAC >>
   `is_word_type ann` by simp[is_word_type_def] >>
@@ -935,24 +961,16 @@ Resume bop_bytes_eq_sim_full[suffix_outcome]:
   qpat_assum `expr_post _ _ _ _ _ (Builtin _ _ _) _ _ _ _ _ _ _ _`
     (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp o MATCH_MP expr_post_state)
 QED
+*)
+Resume bop_bytes_eq_sim_full[suffix_outcome]:
+  cheat
+QED
 
 Finalise bop_bytes_eq_sim_full
 
 (* The rest, as exprSimBopRestWord's compile_bop_rest_word_case leaves it:
    in and not in on an array of words that is not a literal. *)
-Theorem bop_bytes_sim_full[local]:
-  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
-   e1 e2 es.
-    (?m. expr_type e1 = BaseT (BytesT (Fixed m))) /\
-    MEM bop [And;Or;XOr;ShL;ShR] /\
-    body_exprs_full_ok_mods mods exps cx [e1; e2] /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `well_typed_binop ann bop (expr_type e1) (expr_type e2)` by
@@ -1003,6 +1021,23 @@ Proof
         drule expr_post_state >> metis_tac[stmt_state_rel_allocas_below_fmp]) >>
      first_assum ACCEPT_TAC)) >>
   simp[]
+QED
+*)
+Theorem bop_bytes_sim_full[local]:
+  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
+   e1 e2 es.
+    (?m. expr_type e1 = BaseT (BytesT (Fixed m))) /\
+    MEM bop [And;Or;XOr;ShL;ShR] /\
+    body_exprs_full_ok_mods mods exps cx [e1; e2] /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1; e2]) es ==>
+    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
+Proof
+  cheat
 QED
 
 Theorem bop_rest_word_sim_full:

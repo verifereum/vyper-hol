@@ -93,7 +93,7 @@ Theorem intcall_return_full_owned:
          (\H res ee G' tn' t'. F)
          (\H res ee gt r.
             intcall_callee_exit_full_mods mods (DF, lo) H func cenv cx mut nr rtv rc
-              (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
+              (bodyPtrDefs$stmts_accesses mods ss) (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
               sa.cs_next_id sm.cs_next_id t tn res ee gt r)) ==>
     (fn_has_code sa sm func /\
      fn_has_code shadow_sa shadow_sm shadow_func ==>
@@ -301,7 +301,7 @@ Theorem intcall_return_full:
          (\H res ee G' tn' t'. F)
          (\H res ee gt r.
             intcall_callee_exit_full_mods mods (DF, lo) H func cenv cx mut nr rtv rc
-              (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
+              (bodyPtrDefs$stmts_accesses mods ss) (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
               sa.cs_next_id sm.cs_next_id t tn res ee gt r)) ==>
     (fn_has_code sa sm func /\
      fn_has_code shadow_sa shadow_sm shadow_func ==>

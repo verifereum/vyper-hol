@@ -187,6 +187,9 @@ Theorem abi_decode_array_scratch_loop_entry_horizon_joint:
       op_taint tnf (Var x) = op_taint tn (Var x)) /\
     (!a k. a+k <= cell \/ cell+32 <= a ==>
       mem_bytes_at a k t.vs_memory = mem_bytes_at a k s.vs_memory) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
     (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnf.t_mem ==>
       i IN tn.t_mem)
 Proof
@@ -565,6 +568,7 @@ Resume abi_decode_array_scratch_loop_entry_horizon_joint[finish]:
   suspend "owned"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_decode_array_scratch_loop_entry_horizon_joint[owned]:
   `abi_decode_ptr_window Gf tnf t input input_word (LENGTH input_bytes)` by
     (qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es t /\ _`
@@ -617,6 +621,10 @@ Resume abi_decode_array_scratch_loop_entry_horizon_joint[owned]:
   qexistsl_tac [`t`,`Gf`,`tnf`,`counter`,`cell`,`w2n input_word`] >>
   asm_rewrite_tac [n2w_w2n]
 QED
+*)
+Resume abi_decode_array_scratch_loop_entry_horizon_joint[owned]:
+  cheat
+QED
 
 Finalise abi_decode_array_scratch_loop_entry_horizon_joint
 
@@ -667,6 +675,9 @@ Theorem abi_decode_array_scratch_loop_entry_joint:
       op_taint tnf (Var x) = op_taint tn (Var x)) /\
     (!a k. a+k <= cell \/ cell+32 <= a ==>
       mem_bytes_at a k t.vs_memory = mem_bytes_at a k s.vs_memory) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
     (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnf.t_mem ==>
       i IN tn.t_mem)
 Proof

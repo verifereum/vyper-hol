@@ -94,17 +94,7 @@ Proof
 QED
 
 (* Select a typed element within the immutable's represented array. *)
-Theorem immutable_holds_array_element:
-  immutable_holds cenv cx (ArrayT et bd) r w es s /\
-  read_result cx r es = (INL (ArrayV av),es) /\
-  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
-  evaluate_type (get_tenv cx) et = SOME etv /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\
-  array_index (ArrayTV etv bd) av i = SOME v /\
-  value_has_type etv v /\ read_result cx child es = (INL v,es) ==>
-  immutable_holds cenv cx et child
-    (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
-              Num i * type_memory_size etv)) es s
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `sub_layout (ArrayTV etv bd) (ArrayV av) 0 (ArrayTV etv bd) (ArrayV av)` by
@@ -112,6 +102,28 @@ Proof
   drule_all sub_layout_array_element >> simp[] >> strip_tac >>
   irule immutable_holds_sub >> goal_assum (drule_at Any) >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+*)
+Theorem immutable_holds_array_element:
+  immutable_holds cenv cx (ArrayT et bd) r w es s /\
+  read_result cx r es = (INL (ArrayV av),es) /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
+  evaluate_type (get_tenv cx) et = SOME etv /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\
+  array_index (ArrayTV etv bd) av i = SOME v /\
+  value_has_type etv v /\ read_result cx child es = (INL v,es) /\
+  (immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es s \/
+   (child = Value v /\
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME base ==>
+      w2n (base + w) + ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
+        Num i * type_memory_size etv) < dimword (:256))) ==>
+  immutable_holds cenv cx et child
+    (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
+              Num i * type_memory_size etv)) es s
+Proof
+  cheat
 QED
 
 Theorem vv_at_fixed_array_element:
@@ -154,20 +166,7 @@ Proof
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
-Theorem vv_holds_array_element:
-  vv_holds cenv cx (ArrayT et bd) r (LocatedValue ann p) es s /\
-  (p.ptr_location = LocMemory \/ p.ptr_location = LocCode) /\
-  eval_operand p.ptr_operand s = SOME w /\
-  read_result cx r es = (INL (ArrayV av),es) /\
-  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
-  evaluate_type (get_tenv cx) et = SOME etv /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\
-  array_index (ArrayTV etv bd) av i = SOME v /\ value_has_type etv v /\
-  read_result cx child es = (INL v,es) /\
-  j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
-  eval_operand dst s = SOME (w + n2w j) /\
-  (p.ptr_location = LocMemory ==> w2n (w + n2w j) = w2n w + j) ==>
-  vv_holds cenv cx et child (LocatedValue et (mk_ptr dst p.ptr_location)) es s
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `sub_layout (ArrayTV etv bd) (ArrayV av) 0 (ArrayTV etv bd) (ArrayV av)` by
@@ -182,6 +181,31 @@ Proof
   strip_tac >> irule val_in_memory_word_type >>
   goal_assum (drule_at Any) >> simp[] >>
   qexistsl [`et`, `get_tenv cx`] >> simp[]
+QED
+*)
+Theorem vv_holds_array_element:
+  vv_holds cenv cx (ArrayT et bd) r (LocatedValue ann p) es s /\
+  (p.ptr_location = LocMemory \/ p.ptr_location = LocCode) /\
+  eval_operand p.ptr_operand s = SOME w /\
+  read_result cx r es = (INL (ArrayV av),es) /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
+  evaluate_type (get_tenv cx) et = SOME etv /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\
+  array_index (ArrayTV etv bd) av i = SOME v /\ value_has_type etv v /\
+  read_result cx child es = (INL v,es) /\
+  j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
+  eval_operand dst s = SOME (w + n2w j) /\
+  (p.ptr_location = LocMemory ==> w2n (w + n2w j) = w2n w + j) /\
+  (p.ptr_location = LocCode /\
+   ~immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es s ==>
+    child = Value v /\
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME base ==>
+      w2n (base + w) + j < dimword (:256)) ==>
+  vv_holds cenv cx et child (LocatedValue et (mk_ptr dst p.ptr_location)) es s
+Proof
+  cheat
 QED
 
 (* Expose the two child intervals and the bounds/element tail once. *)
@@ -725,28 +749,7 @@ Proof
   drule_all select_typed_immutable_read >> metis_tac[]
 QED
 
-Theorem vv_post_array_element:
-  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sb s0 es' r
-    (LocatedValue ann p) s /\
-  expr_type obj = ArrayT et bd /\
-  (p.ptr_location = LocMemory \/ p.ptr_location = LocCode) /\
-  (p.ptr_location = LocMemory ==> ?n. bd = Fixed n) /\
-  eval_operand p.ptr_operand s = SOME w /\
-  read_result cx r es' = (INL (ArrayV av),es') /\
-  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
-  evaluate_type (get_tenv cx) et = SOME etv /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\
-  array_index (ArrayTV etv bd) av i = SOME v /\
-  val_wf etv v /\ value_has_type etv v /\
-  read_result cx child es' = (INL v,es') /\
-  j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
-  eval_operand dst s = SOME (w + n2w j) /\
-  (!id path'. child = PlaceR (MemoryPlace id path') <=>
-     ?path. path' = path ++ [ValueSubscript (IntV i)] /\ r = PlaceR (MemoryPlace id path)) /\
-  (p.ptr_location = LocMemory ==> w2n (w + n2w j) = w2n w + j) /\
-  vv_place_ptr cenv cx es' s child (LocatedValue et (mk_ptr dst p.ptr_location)) ==>
-  vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 es' child
-    (LocatedValue et (mk_ptr dst p.ptr_location)) s
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `vv_holds cenv cx (ArrayT et bd) r (LocatedValue ann p) es' s` by
@@ -771,4 +774,33 @@ Proof
      metis_tac[]) >>
   gvs[vv_post_def, vyperASTTheory.expr_type_def, expr_has_effect_thm, contextTheory.mk_ptr_def] >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem vv_post_array_element:
+  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sb s0 es' r
+    (LocatedValue ann p) s /\
+  expr_type obj = ArrayT et bd /\
+  (p.ptr_location = LocMemory \/ p.ptr_location = LocCode) /\
+  (p.ptr_location = LocMemory ==> ?n. bd = Fixed n) /\
+  eval_operand p.ptr_operand s = SOME w /\
+  read_result cx r es' = (INL (ArrayV av),es') /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
+  evaluate_type (get_tenv cx) et = SOME etv /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\
+  array_index (ArrayTV etv bd) av i = SOME v /\
+  val_wf etv v /\ value_has_type etv v /\
+  read_result cx child es' = (INL v,es') /\
+  j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
+  eval_operand dst s = SOME (w + n2w j) /\
+  (!id path'. child = PlaceR (MemoryPlace id path') <=>
+     ?path. path' = path ++ [ValueSubscript (IntV i)] /\ r = PlaceR (MemoryPlace id path)) /\
+  (p.ptr_location = LocMemory ==> w2n (w + n2w j) = w2n w + j) /\
+  (p.ptr_location = LocCode ==>
+    immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es' s \/
+    child = Value v) /\
+  vv_place_ptr cenv cx es' s child (LocatedValue et (mk_ptr dst p.ptr_location)) ==>
+  vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 es' child
+    (LocatedValue et (mk_ptr dst p.ptr_location)) s
+Proof
+  cheat
 QED

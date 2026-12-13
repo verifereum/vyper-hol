@@ -121,6 +121,8 @@ Theorem log_topic_state_step:
     stmt_state_rel H ctx func ce cx es v /\ storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d ce cx es Gv tv v) /\
   wb_frame ce es es a u v /\ ghost_kept_at lo ce es a Gu tu u Gv tv /\
+  (!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tv.t_mem ==> j IN tu.t_mem)) /\
   alloca_history func v /\ u.vs_alloca_next <= v.vs_alloca_next /\
   v.vs_current_bb = b.cs_current_bb /\ v.vs_inst_idx = LENGTH b.cs_current_insts ==>
   log_topic_state ctx func ce cx st0 es DF lo d front s G tn b v Gv tv

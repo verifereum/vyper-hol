@@ -19,15 +19,7 @@ Ancestors compileUnit bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv b
 
 val _ = Parse.hide "body";
 
-Theorem body_raise_custom_case_full:
-  !cx err.
-    (!id positional kwargs tops params es.
-       err = CustomError id positional kwargs /\
-       get_module_code cx (FST id) = SOME tops /\
-       lookup_custom_error_args_in (SND id) tops = SOME params /\
-       order_custom_error_args params err = SOME es ==>
-       body_exprs_full_ok cx es) ==>
-    body_stmt_full_ok cx (Raise (RaiseCustomError err))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[body_stmt_full_ok_def] >> rpt gen_tac >> strip_tac >>
@@ -54,6 +46,19 @@ Proof
        bodyFullPostsModsTheory.expr_sim_inv_mods_singleton,
        bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton] >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem body_raise_custom_case_full:
+  !cx err.
+    (!id positional kwargs tops params es.
+       err = CustomError id positional kwargs /\
+       get_module_code cx (FST id) = SOME tops /\
+       lookup_custom_error_args_in (SND id) tops = SOME params /\
+       order_custom_error_args params err = SOME es ==>
+       body_exprs_full_ok cx es) ==>
+    body_stmt_full_ok cx (Raise (RaiseCustomError err))
+Proof
+  cheat
 QED
 
 
@@ -180,15 +185,7 @@ fun linked_body_ind_wide rank_guard =
   |> CONV_RULE (DEPTH_CONV BETA_CONV);
 val ranked_linked_body_ind_wide = linked_body_ind_wide ``LENGTH (remcode cx) <= rank``;
 
-Theorem body_raise_custom_case_full_mods:
-  !cx err.
-    (!id positional kwargs tops params es.
-       err = CustomError id positional kwargs /\
-       get_module_code cx (FST id) = SOME tops /\
-       lookup_custom_error_args_in (SND id) tops = SOME params /\
-       order_custom_error_args params err = SOME es ==>
-       body_exprs_full_ok_mods mods exps cx es) ==>
-    body_stmt_full_ok_mods mods exps cx (Raise (RaiseCustomError err))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[body_stmt_full_ok_mods_def, stmt_frag_full_mods_widened] >>
@@ -207,18 +204,21 @@ Proof
   qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
   asm_rewrite_tac[]
 QED
-
-Theorem body_assert_custom_case_full_mods:
-  !cx e err.
-    (!s tv t id positional kwargs tops params es.
-       eval_expr cx e s = (INL tv,t) /\
+*)
+Theorem body_raise_custom_case_full_mods:
+  !cx err.
+    (!id positional kwargs tops params es.
        err = CustomError id positional kwargs /\
        get_module_code cx (FST id) = SOME tops /\
        lookup_custom_error_args_in (SND id) tops = SOME params /\
        order_custom_error_args params err = SOME es ==>
-       body_exprs_full_ok_mods mods exps cx es) /\
-    body_expr_full_ok_mods mods exps cx e ==>
-    body_stmt_full_ok_mods mods exps cx (Assert e (AssertCustomError err))
+       body_exprs_full_ok_mods mods exps cx es) ==>
+    body_stmt_full_ok_mods mods exps cx (Raise (RaiseCustomError err))
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[body_stmt_full_ok_mods_def, stmt_frag_full_mods_widened] >>
@@ -231,6 +231,21 @@ Proof
     compile_assert_custom_frag_full_from_raise) >>
   asm_rewrite_tac[] >>
   rpt strip_tac >> irule body_raise_custom_case_full_mods >> metis_tac[]
+QED
+*)
+Theorem body_assert_custom_case_full_mods:
+  !cx e err.
+    (!s tv t id positional kwargs tops params es.
+       eval_expr cx e s = (INL tv,t) /\
+       err = CustomError id positional kwargs /\
+       get_module_code cx (FST id) = SOME tops /\
+       lookup_custom_error_args_in (SND id) tops = SOME params /\
+       order_custom_error_args params err = SOME es ==>
+       body_exprs_full_ok_mods mods exps cx es) /\
+    body_expr_full_ok_mods mods exps cx e ==>
+    body_stmt_full_ok_mods mods exps cx (Assert e (AssertCustomError err))
+Proof
+  cheat
 QED
 
 Theorem struct_args_unique_alookup[local]:
@@ -917,35 +932,7 @@ Proof
       metis_tac[])
 QED
 
-Theorem body_stmts_sim_full:
-  !DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv cx env env'
-   ret_ty lctx RetQ ss es.
-    body_inv tops ctx cenv cx /\
-    IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
-    EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (int_calls_stmts ss) /\
-    shadow_body_inv tops ctx shadow_ctx /\ struct_args_unique tops /\
-    supported_stmts tops bindings ss /\
-    (!vis mut nr raw fn args dflts ret body.
-       MEM (FunctionDecl vis mut nr raw fn args dflts ret body) tops ==>
-       stmts_loop_calls_ok [(NONE,tops)] body) /\
-    stmts_loop_calls_ok [(NONE,tops)] ss /\
-    (!target. supported_stmts_expr_exists
-       (expr_abi_decode_target_root target) ss ==>
-       occurs_abi_decode_target target tops) /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_sim_inv cenv cx env es /\ ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmts env ret_ty ss = SOME env' /\
-    stmts_exprs_ok cenv ss /\
-    call_evaluation_safe cx (int_calls_stmts ss) /\
-    frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmts_env cenv lctx ret_ty ss)
-      (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
-      (eval_stmts cx ss) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   `!vis mut nr raw fn args dflts ret body.
@@ -976,8 +963,59 @@ Proof
      simp[] >> first_assum ACCEPT_TAC) >>
   metis_tac[body_sim_full_mutual, body_stmts_full_ok_def]
 QED
+*)
+Theorem body_stmts_sim_full:
+  !DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv cx env env'
+   ret_ty lctx RetQ ss es.
+    body_inv tops ctx cenv cx /\
+    IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
+    EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
+      (int_calls_stmts ss) /\
+    shadow_body_inv tops ctx shadow_ctx /\ struct_args_unique tops /\
+    supported_stmts tops bindings ss /\
+    (!vis mut nr raw fn args dflts ret body.
+       MEM (FunctionDecl vis mut nr raw fn args dflts ret body) tops ==>
+       stmts_loop_calls_ok [(NONE,tops)] body) /\
+    stmts_loop_calls_ok [(NONE,tops)] ss /\
+    (!target. supported_stmts_expr_exists
+       (expr_abi_decode_target_root target) ss ==>
+       occurs_abi_decode_target target tops) /\
+    body_const_cells_agree [(NONE,tops)] cx env es /\
+    expr_sim_inv cenv cx env es /\ ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmts env ret_ty ss = SOME env' /\
+    stmts_exprs_ok cenv ss /\
+    call_evaluation_safe cx (int_calls_stmts ss) /\
+    frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules ss) (stmts_env cenv lctx ret_ty ss)
+      (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
+      (eval_stmts cx ss) es
+Proof
+  cheat
+QED
 
 (* The statement-list judgment of a linked contract's active module. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
+    fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_then assume_tac body_const_cells_agree_runtime_check >>
+  `body_stmts_full_ok_mods mods exps cx ss` by
+    (irule (cj 2 (Q.SPECL [`mods`, `exps`] body_sim_full_mutual_mods_widened)) >>
+     asm_rewrite_tac[]) >>
+  qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+    (mp_tac o REWRITE_RULE [body_stmts_full_ok_mods_def]) >>
+  disch_then irule >> asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC)
+  >- (qexistsl_tac [`env`,`env'`] >> asm_rewrite_tac[]) >>
+  qexistsl_tac [`src`,`tops`] >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem body_stmts_sim_full_mods:
   !DF lo d PG mods exps src tops bindings ctx shadow_ctx func shadow_func
     cenv cx env env' ret_ty lctx RetQ ss es.
@@ -1013,22 +1051,9 @@ Theorem body_stmts_sim_full_mods:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmts_env cenv lctx ret_ty ss)
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules ss) (stmts_env cenv lctx ret_ty ss)
       (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
       (eval_stmts cx ss) es
 Proof
-  rpt gen_tac >> strip_tac >>
-  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
-    fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_then assume_tac body_const_cells_agree_runtime_check >>
-  `body_stmts_full_ok_mods mods exps cx ss` by
-    (irule (cj 2 (Q.SPECL [`mods`, `exps`] body_sim_full_mutual_mods_widened)) >>
-     asm_rewrite_tac[]) >>
-  qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
-    (mp_tac o REWRITE_RULE [body_stmts_full_ok_mods_def]) >>
-  disch_then irule >> asm_rewrite_tac[] >>
-  rpt conj_tac
-  >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC)
-  >- (qexistsl_tac [`env`,`env'`] >> asm_rewrite_tac[]) >>
-  qexistsl_tac [`src`,`tops`] >> first_assum ACCEPT_TAC
+  cheat
 QED

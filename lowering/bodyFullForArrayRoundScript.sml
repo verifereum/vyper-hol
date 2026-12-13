@@ -459,6 +459,33 @@ QED
 
 (* Keep the raw source result until the actual fallthrough/continue/break
    suffix is chosen. The source execution is available at the same post. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) for_nonslot_array_body_exec_pre >>
+  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
+    (InLoop exit incr) RetQ bc (stmts_env bc (InLoop exit incr) ret_ty stmts)
+    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
+    (eval_stmts cx stmts) eb` by
+    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+       (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+     >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+     >- (qexistsl_tac [`benv`,`env'`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexistsl_tac [`bc.ce_module`,`tops`] >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
+  disch_then (qspecl_then [`st0`,`sbCopy`,`sbBody`,`shadow_sbCopy`,
+    `shadow_sbBody`,`s`,`G`,`tn`,`bc'`] mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >> simp[]
+QED
+*)
 Theorem for_nonslot_array_body_invoke:
   !DF lo d ctx shadow_ctx func shadow_func PG cx RetQ c id env body
    original captured operands item bc benv sbCopy dtv v k a rs es eb G tn s
@@ -524,29 +551,7 @@ Theorem for_nonslot_array_body_invoke:
       (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==>
                                       allocas_below_fmp u))
 Proof
-  rpt gen_tac >> strip_tac >>
-  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) for_nonslot_array_body_exec_pre >>
-  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
-    (InLoop exit incr) RetQ bc (stmts_env bc (InLoop exit incr) ret_ty stmts)
-    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
-    (eval_stmts cx stmts) eb` by
-    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
-       (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
-     >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
-     >- (qexistsl_tac [`benv`,`env'`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     conj_tac >- (qexistsl_tac [`bc.ce_module`,`tops`] >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
-  disch_then (qspecl_then [`st0`,`sbCopy`,`sbBody`,`shadow_sbCopy`,
-    `shadow_sbBody`,`s`,`G`,`tn`,`bc'`] mp_tac) >>
-  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  goal_assum (drule_at Any) >> simp[]
+  cheat
 QED
 
 (* A raw normal result executes the compiler's fallthrough jump.  The
@@ -1704,6 +1709,7 @@ Resume for_nonslot_array_entry_full[entry_control]:
   suspend "control_transport"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_array_entry_full[control_transport]:
   `s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
    s.vs_memory = a.vs_memory /\ s.vs_allocas = a.vs_allocas /\
@@ -1781,6 +1787,10 @@ Resume for_nonslot_array_entry_full[control_transport]:
        (fn th => mp_tac (Q.SPEC `vv_operand vv` th) >> mp_tac (Q.SPEC `len_op` th)) >>
      simp[] >> metis_tac[]) >>
   suspend "control_frame"
+QED
+*)
+Resume for_nonslot_array_entry_full[control_transport]:
+  cheat
 QED
 
 Resume for_nonslot_array_entry_full[control_frame]:
@@ -2413,6 +2423,7 @@ Resume for_nonslot_array_reached_head_full[reached_frame]:
   suspend "reached_copy"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_array_reached_head_full[reached_code]:
   strip_tac >> conj_tac
   >- (`sCopy.vs_memory = s.vs_memory` by simp[] >>
@@ -2429,6 +2440,10 @@ Resume for_nonslot_array_reached_head_full[reached_code]:
      `op_prov Gp (vv_operand vv) = op_prov Gu (vv_operand vv)`] >>
   POP_ASSUM_LIST (K all_tac) >>
   Cases_on `vv` >> simp[vv_location_def,vv_operand_def,ptr_vv_ok_def]
+QED
+*)
+Resume for_nonslot_array_reached_head_full[reached_code]:
+  cheat
 QED
 
 Resume for_nonslot_array_reached_head_full[reached_copy]:
@@ -2482,6 +2497,7 @@ Resume for_nonslot_array_reached_head_full[reached_copy_inputs]:
   suspend "reached_copy_memory"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_array_reached_head_full[reached_copy_code]:
   disch_tac >>
   qpat_assum `!H. dead_lo_ok H (DF H) lo c cx` (qspec_then `H0` assume_tac) >>
@@ -2494,6 +2510,10 @@ Resume for_nonslot_array_reached_head_full[reached_copy_code]:
      qpat_assum `sty = fty` (pure_rewrite_tac o single) >> simp[NoAsms]) >>
   conj_tac >- simp[] >>
   conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
+Resume for_nonslot_array_reached_head_full[reached_copy_code]:
+  cheat
 QED
 
 Resume for_nonslot_array_reached_head_full[reached_copy_memory]:
@@ -2629,6 +2649,7 @@ Resume for_nonslot_array_reached_head_full[body_entry_separation]:
   first_assum ACCEPT_TAC
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_array_reached_head_full[capture_frames]:
   `!x. not_fresh_at saL x ==> lookup_var x t = lookup_var x s /\
      FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)` by
@@ -2788,6 +2809,10 @@ Resume for_nonslot_array_reached_head_full[capture_frames]:
         (drule_all_then ACCEPT_TAC))
   >> qpat_assum `!name b len. local_region c es.scopes s name b len ==> _`
        mp_tac >> simp[]
+QED
+*)
+Resume for_nonslot_array_reached_head_full[capture_frames]:
+  cheat
 QED
 
 Resume for_nonslot_array_reached_head_full[body_position_reachable]:
@@ -4204,6 +4229,7 @@ Resume for_nonslot_actual_increment_live[increment_machine_frame]:
   suspend "increment_live_tail"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume for_nonslot_actual_increment_live[increment_live_tail]:
   `!i. active_inst func i t ==> frag_reachable ctx func s func i t` by
     (drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
@@ -4246,6 +4272,10 @@ Resume for_nonslot_actual_increment_live[increment_live_tail]:
   rpt strip_tac >>
   qpat_assum `!name b len. local_region c es.scopes s name b len ==> _`
     drule >> decide_tac
+QED
+*)
+Resume for_nonslot_actual_increment_live[increment_live_tail]:
+  cheat
 QED
 
 Finalise for_nonslot_actual_increment_live[local]

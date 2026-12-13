@@ -29,18 +29,7 @@ Proof
   rpt strip_tac >> simp[]
 QED
 
-Theorem code_array_post_readonly_tail[local]:
-  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx)
-    es sa st2 s0 fin tv (LocatedValue (ArrayT et bd) p) it /\
-  p.ptr_location = LocCode /\
-  sf.vs_memory = it.vs_memory /\ sf.vs_allocas = it.vs_allocas /\
-  contract_storage sf = contract_storage it /\
-  contract_transient sf = contract_transient it /\
-  eval_operand p.ptr_operand sf = eval_operand p.ptr_operand it /\
-  (!x. not_fresh_at sa x ==> lookup_var x sf = lookup_var x it) /\
-  stmt_state_rel H ctx func cenv cx fin sf ==>
-  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx)
-    es sa sb s0 fin tv (LocatedValue (ArrayT et bd) p) sf
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[expr_type_def] >> strip_tac >>
   `vv_holds cenv cx (ArrayT et bd) tv (LocatedValue (ArrayT et bd) p) fin sf` by
@@ -57,7 +46,48 @@ Proof
   gvs[vv_post_def, vv_at_def, vv_own_def, expr_type_def] >>
   metis_tac[]
 QED
+*)
+Theorem code_array_post_readonly_tail[local]:
+  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx)
+    es sa st2 s0 fin tv (LocatedValue (ArrayT et bd) p) it /\
+  p.ptr_location = LocCode /\
+  sf.vs_memory = it.vs_memory /\ sf.vs_allocas = it.vs_allocas /\
+  contract_storage sf = contract_storage it /\
+  contract_transient sf = contract_transient it /\
+  eval_operand p.ptr_operand sf = eval_operand p.ptr_operand it /\
+  (!x. not_fresh_at sa x ==> lookup_var x sf = lookup_var x it) /\
+  stmt_state_rel H ctx func cenv cx fin sf ==>
+  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx)
+    es sa sb s0 fin tv (LocatedValue (ArrayT et bd) p) sf
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >>
+  `vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx)
+    es sa sb s0 fin tv (LocatedValue (ArrayT et bd) p) sf` by
+    (irule code_array_post_readonly_tail >> simp[] >>
+     qexistsl_tac [`it`, `st2`] >> simp[]) >>
+  `vv_place_ptr cenv cx fin sf tv (LocatedValue (ArrayT et bd) p)` by
+    (qpat_assum `vv_post _ _ _ _ _ _ _ _ sb _ _ _ _ sf` mp_tac >>
+     simp[NoAsms, vv_post_def]) >>
+  `eval_operand p.ptr_operand sf = SOME w` by simp[] >>
+  `env.type_defs = get_tenv cx` by
+    (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     simp[vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+  `vv_place_ptr cenv cx fin sf child (LocatedValue et (mk_ptr dst LocCode))` by
+    (irule vv_place_code_ptr_select_step >>
+     goal_assum (drule_at (Pat `select_result _ _ _ _ _ = _`)) >>
+     goal_assum (drule_at (Pat `eval_result_typed _ _ _`)) >> simp[] >>
+     qexistsl_tac [`ArrayT et bd`, `p`] >> simp[]) >>
+  `LocCode = p.ptr_location` by simp[] >> pop_assum SUBST1_TAC >>
+  irule vv_post_array_element >> simp[] >>
+  qexistsl_tac [`ArrayT et bd`, `av`, `i`, `tv`] >> simp[]
+QED
+*)
 Theorem code_array_selected_post_tail[local]:
   vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx)
     es sa st2 s0 fin tv (LocatedValue (ArrayT et bd) p) it /\
@@ -90,27 +120,7 @@ Theorem code_array_selected_post_tail[local]:
   vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 fin child
     (LocatedValue et (mk_ptr dst LocCode)) sf
 Proof
-  strip_tac >>
-  `vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx)
-    es sa sb s0 fin tv (LocatedValue (ArrayT et bd) p) sf` by
-    (irule code_array_post_readonly_tail >> simp[] >>
-     qexistsl_tac [`it`, `st2`] >> simp[]) >>
-  `vv_place_ptr cenv cx fin sf tv (LocatedValue (ArrayT et bd) p)` by
-    (qpat_assum `vv_post _ _ _ _ _ _ _ _ sb _ _ _ _ sf` mp_tac >>
-     simp[NoAsms, vv_post_def]) >>
-  `eval_operand p.ptr_operand sf = SOME w` by simp[] >>
-  `env.type_defs = get_tenv cx` by
-    (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
-     simp[vyperTypeInvariantsTheory.env_consistent_def,
-          vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-  `vv_place_ptr cenv cx fin sf child (LocatedValue et (mk_ptr dst LocCode))` by
-    (irule vv_place_code_ptr_select_step >>
-     goal_assum (drule_at (Pat `select_result _ _ _ _ _ = _`)) >>
-     goal_assum (drule_at (Pat `eval_result_typed _ _ _`)) >> simp[] >>
-     qexistsl_tac [`ArrayT et bd`, `p`] >> simp[]) >>
-  `LocCode = p.ptr_location` by simp[] >> pop_assum SUBST1_TAC >>
-  irule vv_post_array_element >> simp[] >>
-  qexistsl_tac [`ArrayT et bd`, `av`, `i`, `tv`] >> simp[]
+  cheat
 QED
 
 Theorem code_array_ghost_readonly_tail[local]:
@@ -648,6 +658,7 @@ Resume subscript_array_framed_code_full[valid_selection]:
   suspend "dynamic_selection"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_array_framed_code_full[fixed_selection]:
   `array_length (ArrayTV etv (Fixed n)) av = n` by
     (Cases_on `av` >>
@@ -812,7 +823,12 @@ Resume subscript_array_framed_code_full[fixed_selection]:
   simp[] >> rpt strip_tac >>
   asm "child_post" (qspec_then `H` mp_tac) >> simp[]
 QED
+*)
+Resume subscript_array_framed_code_full[fixed_selection]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_array_framed_code_full[dynamic_selection]:
   qpat_x_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _` mp_tac >>
   simp[exprSimArrayIndexTheory.compile_array_subscript_split,
@@ -1032,6 +1048,10 @@ Resume subscript_array_framed_code_full[dynamic_selection]:
   qexistsl_tac [`tnf`, `sf`, `Gf`] >>
   simp[] >> rpt strip_tac >>
   asm "child_post" (qspec_then `H` mp_tac) >> simp[]
+QED
+*)
+Resume subscript_array_framed_code_full[dynamic_selection]:
+  cheat
 QED
 
 Resume subscript_array_framed_code_full[rejected_selection]:

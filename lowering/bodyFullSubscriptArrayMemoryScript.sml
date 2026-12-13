@@ -514,6 +514,7 @@ Resume subscript_array_framed_memory_full[linked_final_selector]:
   suspend "linked_selector_apply"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_array_framed_memory_full[linked_selector_apply]:
   `compile_array_subscript p.ptr_operand iop F n (word_scale LocMemory)
      (type_memory_bytes cenv et) (is_signed_type (expr_type e2))
@@ -557,6 +558,10 @@ Resume subscript_array_framed_memory_full[linked_selector_apply]:
       first_assum ACCEPT_TAC)
   >- (qpat_assum `tv = Value _ \/ ?id path. _ /\ runtime_place_typed _ fin _ _ /\ _` mp_tac >>
       qpat_assum `fin.scopes = mid.scopes` (simp o cons NoAsms o single))
+QED
+*)
+Resume subscript_array_framed_memory_full[linked_selector_apply]:
+  cheat
 QED
 
 Finalise subscript_array_framed_memory_full

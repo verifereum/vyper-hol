@@ -7,6 +7,7 @@ Ancestors
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld bodyFullForFacts
   bodyFullForArray bodyFullForArrayRound bodyFullForExprCut
   forNestedArrayCapture[qualified,ignore_grammar]
+  exprSimSubscriptArrayOrigin[qualified]
   vyperTypeContract[qualified,ignore_grammar]
   vyperTypeSystem vyperState vyperInterpreter vyperStorageFootprint vyperAST
   bodyFullShadowBodyInv bodySimFull bodySim
@@ -249,6 +250,7 @@ Proof
   >> suspend "storage"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[snapshot]:
   `post_value_type cenv e = ArrayT typ bd` by
     (`post_value_type cenv e = expr_type e` suffices_by simp[] >>
@@ -275,6 +277,42 @@ Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[snapshot]:
   rewrite_tac[for_nonslot_code_frame_def] >>
   qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `ArrayV av` mp_tac) >>
   Cases_on `vv` >> simp[vv_location_def,is_word_type_def,is_bytestring_type_def]
+QED
+*)
+Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[snapshot]:
+  `post_value_type cenv e = ArrayT typ bd` by
+    (`post_value_type cenv e = expr_type e` suffices_by simp[] >>
+     irule loweringPostsTheory.post_value_type_not_int_call >> rpt strip_tac >>
+     gvs[vyperTypeContractTheory.loop_iterator_place_def]) >>
+  `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
+    (drule_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_array_expr_endpoint_def])) >>
+  `storage_dynarray_source rv = NONE` by fs[storage_dynarray_source_def] >>
+  qpat_assum `storage_dynarray_source rv = NONE` (fn th =>
+    qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _`
+      (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
+    simp[NoAsms,th]) >>
+  asm "snapshot" irule >>
+  rpt conj_tac >> asm_rewrite_tac[]
+  >- (qexists `obs` >> simp[Abbr `obs`])
+  >- (qexists `bd` >> simp[])
+  >- (disj1_tac >> qexists `av` >> REFL_TAC) >>
+  qexistsl [`G0`,`s0`,`sa`,`sb`,`se`,`sha`,`shb`,`she`,`tn0`,`vv`] >>
+  fs[] >>
+  `expr_writes_ok (\_. F) e` by
+    (drule_then strip_assume_tac type_stmt_for_projection >>
+     fs[vyperTypeSystemTheory.well_typed_iterator_def]) >>
+  `!obj idx. copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx` by
+    metis_tac[bodySimTheory.body_inv_copies_subscript_base] >>
+  `vv_location vv <> SOME LocCode` by
+    (qpat_assum `!obj idx. copies_subscript_base cenv obj idx = _`
+      (mp_tac o MATCH_MP exprSimSubscriptArrayOriginTheory.write_free_code_expr_not_value) >>
+     disch_then (qspecl_then [`e`,`expr_type e`,`sa`,`es with gas_obs := obs`,`ArrayV av`,`em`] mp_tac) >>
+     simp[]) >>
+  Cases_on `vv_location vv` >> fs[for_nonslot_code_frame_def]
 QED
 
 Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[storage]:

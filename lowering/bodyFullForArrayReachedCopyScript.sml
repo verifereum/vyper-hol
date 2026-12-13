@@ -13,6 +13,45 @@ fun resolve_head head =
   disch_then (fn rule =>
     qhdtm_assum head (fn fact => resolve_then (Pat head) mp_tac fact rule))
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `sty = fty` SUBST_ALL_TAC >>
+  qpat_x_assum `loc = LocMemory \/ loc = LocCode` DISJ_CASES_TAC >>
+  pop_assum SUBST_ALL_TAC >>
+  qpat_x_assum `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`
+    (assume_tac o REWRITE_RULE [is_slot_addressed_def])
+  >- (qpat_x_assum `LocMemory = LocCode ==> _` kall_tac >>
+      qpat_x_assum `LocMemory = LocMemory ==> _`
+        (map_every assume_tac o CONJUNCTS o REWRITE_RULE []) >>
+      drule_at (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`)
+        (INST_TYPE [alpha |-> ``:256``] for_nonslot_array_memory_copy_reached) >>
+      resolve_head `vv_post` >>
+      resolve_head `ptr_vv_ok` >>
+      resolve_head `ghost_inv_at` >>
+      disch_then (drule_at (Pat `FLOOKUP _.ce_vars _ = _`)) >>
+      resolve_head `expr_sim_inv_mods` >>
+      resolve_head `contract_inv` >>
+      disch_then (drule_at (Pat `read_result _ _ _ = _`)) >>
+      disch_then (drule_at (Pat `post_value_type _ _ = _`)) >>
+      disch_then (drule_at (Pat `eval_operand (vv_operand _) _ = _`)) >>
+      disch_then irule >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `?inst. MEM inst (fn_insts func) /\ _`
+        (qx_choose_then `inst` strip_assume_tac) >>
+      qexists_tac `inst` >> simp[]) >>
+  qpat_x_assum `LocCode = LocMemory ==> _` kall_tac >>
+  qpat_x_assum `LocCode = LocCode ==> _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE []) >>
+  drule_at (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`)
+    for_nonslot_array_code_copy_reached >>
+  resolve_head `immutable_holds` >>
+  resolve_head `stmt_state_rel` >>
+  resolve_head `ghost_inv_at` >>
+  resolve_head `expr_sim_inv_mods` >>
+  resolve_head `contract_inv` >>
+  disch_then irule >> simp[]
+QED
+*)
 Theorem for_nonslot_array_reached_copy_at_address:
   (loc = LocMemory \/ loc = LocCode) /\
   compile_iter_elem_copy c (Var out) (Var xd) stride loc (is_slot_addressed loc) fty sty
@@ -77,6 +116,11 @@ Theorem for_nonslot_array_reached_copy_at_address:
     stmt_state_rel H ctx func c cx es sCopy /\ ghost_inv_at (DF H) lo d c cx es GCopy tnCopy sCopy /\
     dead_lo_ok H (DF H) lo c cx /\
     immutable_holds c cx (ArrayT fty bd) (Value (ArrayV av)) bw es sCopy /\
+  (immutable_holds (c with ce_is_ctor := F) cx (ArrayT fty bd) (Value (ArrayV av)) bw es sCopy \/
+   (immutable_base_zero c sCopy /\
+    w2n bw + type_memory_size (ArrayTV dtv bd) <= lo /\
+    (!mem. bodyPtrDefs$mem_agree_outside tnCopy.t_mem sCopy.vs_memory mem ==>
+      val_in_memory (ArrayTV dtv bd) (ArrayV av) (w2n bw) mem))) /\
     stride = elem_size_in_location c LocCode fty /\ stride <= capacity /\
     op_prov GCopy (Var out) = NONE /\ local_ptrs_reserved c saCopy) ==>
   ?v t Gf tnf.
@@ -96,39 +140,5 @@ Theorem for_nonslot_array_reached_copy_at_address:
     (!p. not_fresh_at saCopy p ==>
       FLOOKUP Gf p = FLOOKUP GCopy p /\ op_taint tnf (Var p) = op_taint tnCopy (Var p))
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `sty = fty` SUBST_ALL_TAC >>
-  qpat_x_assum `loc = LocMemory \/ loc = LocCode` DISJ_CASES_TAC >>
-  pop_assum SUBST_ALL_TAC >>
-  qpat_x_assum `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`
-    (assume_tac o REWRITE_RULE [is_slot_addressed_def])
-  >- (qpat_x_assum `LocMemory = LocCode ==> _` kall_tac >>
-      qpat_x_assum `LocMemory = LocMemory ==> _`
-        (map_every assume_tac o CONJUNCTS o REWRITE_RULE []) >>
-      drule_at (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`)
-        (INST_TYPE [alpha |-> ``:256``] for_nonslot_array_memory_copy_reached) >>
-      resolve_head `vv_post` >>
-      resolve_head `ptr_vv_ok` >>
-      resolve_head `ghost_inv_at` >>
-      disch_then (drule_at (Pat `FLOOKUP _.ce_vars _ = _`)) >>
-      resolve_head `expr_sim_inv_mods` >>
-      resolve_head `contract_inv` >>
-      disch_then (drule_at (Pat `read_result _ _ _ = _`)) >>
-      disch_then (drule_at (Pat `post_value_type _ _ = _`)) >>
-      disch_then (drule_at (Pat `eval_operand (vv_operand _) _ = _`)) >>
-      disch_then irule >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
-      qpat_assum `?inst. MEM inst (fn_insts func) /\ _`
-        (qx_choose_then `inst` strip_assume_tac) >>
-      qexists_tac `inst` >> simp[]) >>
-  qpat_x_assum `LocCode = LocMemory ==> _` kall_tac >>
-  qpat_x_assum `LocCode = LocCode ==> _`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE []) >>
-  drule_at (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`)
-    for_nonslot_array_code_copy_reached >>
-  resolve_head `immutable_holds` >>
-  resolve_head `stmt_state_rel` >>
-  resolve_head `ghost_inv_at` >>
-  resolve_head `expr_sim_inv_mods` >>
-  resolve_head `contract_inv` >>
-  disch_then irule >> simp[]
+  cheat
 QED

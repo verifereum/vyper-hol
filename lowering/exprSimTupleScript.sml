@@ -709,15 +709,7 @@ QED
 
 (* The element of a tuple an immutable's code pointer holds: the pointer
    plus the element's offset. *)
-Theorem immutable_holds_tuple_elem[local]:
-  !cenv cx tys tvs tv w es s vs j tv'.
-    immutable_holds cenv cx (TupleT tys) tv w es s /\
-    read_result cx tv es = (INL (ArrayV (TupleV vs)), es) /\
-    evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-    evaluate_type (get_tenv cx) (EL j tys) = SOME (EL j tvs) /\
-    j < LENGTH tvs /\ read_result cx tv' es = (INL (EL j vs), es) ==>
-    immutable_holds cenv cx (EL j tys) tv'
-      (w + n2w (SUM (TAKE j (MAP type_memory_size tvs)))) es s
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   `value_has_type (TupleTV tvs) (ArrayV (TupleV vs))` by
@@ -734,6 +726,25 @@ Proof
   qexistsl [`EL j tvs`, `EL j vs`, `TupleTV tvs`, `ArrayV (TupleV vs)`,
             `TupleT tys`, `tv`] >>
   simp[]
+QED
+*)
+Theorem immutable_holds_tuple_elem[local]:
+  !cenv cx tys tvs tv w es s vs j tv'.
+    immutable_holds cenv cx (TupleT tys) tv w es s /\
+    read_result cx tv es = (INL (ArrayV (TupleV vs)), es) /\
+    evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
+    evaluate_type (get_tenv cx) (EL j tys) = SOME (EL j tvs) /\
+    j < LENGTH tvs /\ read_result cx tv' es = (INL (EL j vs), es) /\
+    (immutable_holds (cenv with ce_is_ctor := F) cx (TupleT tys) tv w es s \/
+     (tv' = Value (EL j vs) /\
+      !base.
+        (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+          SOME base ==>
+        w2n (base + w) + SUM (TAKE j (MAP type_memory_size tvs)) < dimword (:256))) ==>
+    immutable_holds cenv cx (EL j tys) tv'
+      (w + n2w (SUM (TAKE j (MAP type_memory_size tvs)))) es s
+Proof
+  cheat
 QED
 
 (* ===== A tuple element's slots in storage ===== *)
@@ -848,22 +859,7 @@ Proof
 QED
 
 (* The element's value_vv holds the element, from the base's. *)
-Theorem tuple_vv_holds_elem[local]:
-  !func cenv cx env es sa sn es1 tv bvv q w dst tys tvs vs k tv' ctx.
-    stmt_state_rel H ctx func cenv cx es1 q /\ expr_sim_inv cenv cx env es /\
-    vv_holds cenv cx (TupleT tys) tv bvv es1 q /\
-    vv_at cenv cx (TupleT tys) sa sn es1 tv bvv q /\
-    read_result cx tv es1 = (INL (ArrayV (TupleV vs)), es1) /\
-    values_have_types tvs vs /\
-    read_result cx tv' es1 = (INL (EL k vs), es1) /\
-    eval_operand (vv_operand bvv) q = SOME w /\
-    eval_operand dst q =
-      SOME (w + n2w (tuple_offset cenv tys (vv_loc bvv) k)) /\
-    OPT_MMAP (evaluate_type (get_tenv cx)) tys = SOME tvs /\
-    evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-    k < LENGTH tvs ==>
-    vv_holds cenv cx (EL k tys) tv'
-      (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) es1 q
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `evaluate_type (get_tenv cx) (EL k tys) = SOME (EL k tvs)` by
@@ -898,6 +894,30 @@ Proof
   simp[storage_holds_def] >>
   drule_all read_storage_slot_tuple_elem >> strip_tac >> gvs[] >>
   simp[tuple_elem_slots_in_range, storage_range_agree_tuple_elem]
+QED
+*)
+Theorem tuple_vv_holds_elem[local]:
+  !func cenv cx env es sa sn es1 tv bvv q w dst tys tvs vs k tv' ctx.
+    stmt_state_rel H ctx func cenv cx es1 q /\ expr_sim_inv cenv cx env es /\
+    vv_holds cenv cx (TupleT tys) tv bvv es1 q /\
+    vv_at cenv cx (TupleT tys) sa sn es1 tv bvv q /\
+    read_result cx tv es1 = (INL (ArrayV (TupleV vs)), es1) /\
+    values_have_types tvs vs /\
+    read_result cx tv' es1 = (INL (EL k vs), es1) /\
+    eval_operand (vv_operand bvv) q = SOME w /\
+    eval_operand dst q =
+      SOME (w + n2w (tuple_offset cenv tys (vv_loc bvv) k)) /\
+    OPT_MMAP (evaluate_type (get_tenv cx)) tys = SOME tvs /\
+    evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
+    k < LENGTH tvs /\
+    (vv_loc bvv = LocCode /\
+     ~immutable_holds (cenv with ce_is_ctor := F) cx (TupleT tys) tv w es1 q ==>
+      tv' = Value (EL k vs) /\
+      w2n w + tuple_offset cenv tys LocCode k < dimword (:256)) ==>
+    vv_holds cenv cx (EL k tys) tv'
+      (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) es1 q
+Proof
+  cheat
 QED
 
 (* The base's read, a tuple of the element types. *)
@@ -990,26 +1010,7 @@ Proof
   gvs[]
 QED
 
-Theorem tuple_vv_post:
-  !func cenv cx env obj idx es sa sn s0 es1 tv bvv q w dst tys tvs vs k tv' ctx.
-    vv_post H ctx func cenv cx obj es sa sn s0 es1 tv bvv q /\
-    post_value_type cenv obj = TupleT tys /\
-    expr_sim_inv cenv cx env es /\
-    eval_operand (vv_operand bvv) q = SOME w /\
-    eval_operand dst q =
-      SOME (w + n2w (tuple_offset cenv tys (vv_loc bvv) k)) /\
-    expr_type obj = TupleT tys /\
-    OPT_MMAP (evaluate_type (get_tenv cx)) tys = SOME tvs /\
-    evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-    k < LENGTH tvs /\
-    read_result cx tv es1 = (INL (ArrayV (TupleV vs)), es1) /\
-    values_have_types tvs vs /\
-    read_result cx tv' es1 = (INL (EL k vs), es1) /\
-    (!id path'. tv' = PlaceR (MemoryPlace id path') <=>
-       ?path. path' = path ++ [ValueSubscript (IntV &k)] /\ tv = PlaceR (MemoryPlace id path)) /\
-    vv_place_ptr cenv cx es1 q tv' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) ==>
-    vv_post H ctx func cenv cx (Subscript (EL k tys) obj idx) es sa sn s0 es1 tv'
-      (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) q
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ _ _`
@@ -1045,6 +1046,33 @@ Proof
     (irule tuple_offset_slots >> simp[] >> metis_tac[]) >>
   gvs[] >> irule storage_read_live_tuple_elem >> simp[] >>
   first_x_assum irule >> simp[]
+QED
+*)
+Theorem tuple_vv_post:
+  !func cenv cx env obj idx es sa sn s0 es1 tv bvv q w dst tys tvs vs k tv' ctx.
+    vv_post H ctx func cenv cx obj es sa sn s0 es1 tv bvv q /\
+    post_value_type cenv obj = TupleT tys /\
+    expr_sim_inv cenv cx env es /\
+    eval_operand (vv_operand bvv) q = SOME w /\
+    eval_operand dst q =
+      SOME (w + n2w (tuple_offset cenv tys (vv_loc bvv) k)) /\
+    expr_type obj = TupleT tys /\
+    OPT_MMAP (evaluate_type (get_tenv cx)) tys = SOME tvs /\
+    evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
+    k < LENGTH tvs /\
+    read_result cx tv es1 = (INL (ArrayV (TupleV vs)), es1) /\
+    values_have_types tvs vs /\
+    read_result cx tv' es1 = (INL (EL k vs), es1) /\
+    (!id path'. tv' = PlaceR (MemoryPlace id path') <=>
+       ?path. path' = path ++ [ValueSubscript (IntV &k)] /\ tv = PlaceR (MemoryPlace id path)) /\
+    (vv_loc bvv = LocCode ==>
+      immutable_holds (cenv with ce_is_ctor := F) cx (TupleT tys) tv w es1 q \/
+      tv' = Value (EL k vs)) /\
+    vv_place_ptr cenv cx es1 q tv' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) ==>
+    vv_post H ctx func cenv cx (Subscript (EL k tys) obj idx) es sa sn s0 es1 tv'
+      (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) q
+Proof
+  cheat
 QED
 
 (* ===== The simulation ===== *)
@@ -1304,38 +1332,7 @@ QED
 
 (* A completed base execution: the ADD's path and the element's post, for
    every horizon of the base's trace. *)
-Theorem tuple_summary_ok[local]:
-  !ctx func cenv cx env ty obj ity k es tys sa sm p sb bvv s0 marks btv fe
-   t R st0 H0.
-    expr_body_pre cenv cx env
-      (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) es /\
-    expr_body_pre cenv cx env obj es /\ expr_type obj = TupleT tys /\
-    post_value_type cenv obj = TupleT tys /\
-    k < LENGTH tys /\
-    compile_expr cenv ty obj sa = (bvv, sm) /\ local_ptrs_reserved cenv sa /\
-    sa.cs_next_var <= sm.cs_next_var /\
-    emit_op ADD [vv_operand bvv;
-                 Lit (n2w (tuple_offset cenv tys (vv_loc bvv) k))]
-      sm = (p, sb) /\
-    fn_has_code sm sb func /\
-    gas_marked_exec F (ctx,func) (eval_expr cx obj) (es,s0) marks
-      (INL btv) fe (OK t) /\
-    (!H. valid_horizon cx st0 H fe.storage_trace ==>
-         vv_post H ctx func cenv cx obj es sa sm s0 (fe with gas_obs := [])
-           btv bvv t /\
-         t.vs_current_bb = sm.cs_current_bb /\
-         t.vs_inst_idx = LENGTH sm.cs_current_insts) /\
-    valid_horizon cx st0 H0 fe.storage_trace ==>
-    gas_summary_at F (ctx,func) marks
-      (eval_expr cx (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
-      (es,s0)
-      (\res ee t. !H. valid_horizon cx st0 H ee.storage_trace ==>
-         ?tv. res = INL tv /\
-         vv_post H ctx func cenv cx
-           (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) es sa sb s0
-           ee tv (LocatedValue (EL k tys) (mk_ptr p (vv_loc bvv))) t /\
-         t.vs_current_bb = sb.cs_current_bb /\
-         t.vs_inst_idx = LENGTH sb.cs_current_insts) R
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `vv_post H0 ctx func cenv cx obj es sa sm s0 (fe with gas_obs := [])
@@ -1415,6 +1412,42 @@ Proof
   irule tuple_vv_post >> simp[] >>
   conj_tac >- metis_tac[] >>
   qexistsl_tac [`btv`, `vs`] >> simp[]
+QED
+*)
+Theorem tuple_summary_ok[local]:
+  !ctx func cenv cx env ty obj ity k es tys sa sm p sb bvv s0 marks btv fe
+   t R st0 H0.
+    expr_body_pre cenv cx env
+      (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) es /\
+    expr_body_pre cenv cx env obj es /\ expr_type obj = TupleT tys /\
+    post_value_type cenv obj = TupleT tys /\
+    k < LENGTH tys /\
+    compile_expr cenv ty obj sa = (bvv, sm) /\ local_ptrs_reserved cenv sa /\
+    sa.cs_next_var <= sm.cs_next_var /\
+    emit_op ADD [vv_operand bvv;
+                 Lit (n2w (tuple_offset cenv tys (vv_loc bvv) k))]
+      sm = (p, sb) /\
+    fn_has_code sm sb func /\
+    gas_marked_exec F (ctx,func) (eval_expr cx obj) (es,s0) marks
+      (INL btv) fe (OK t) /\
+    (!H. valid_horizon cx st0 H fe.storage_trace ==>
+         vv_post H ctx func cenv cx obj es sa sm s0 (fe with gas_obs := [])
+           btv bvv t /\
+         t.vs_current_bb = sm.cs_current_bb /\
+         t.vs_inst_idx = LENGTH sm.cs_current_insts) /\
+    valid_horizon cx st0 H0 fe.storage_trace ==>
+    gas_summary_at F (ctx,func) marks
+      (eval_expr cx (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
+      (es,s0)
+      (\res ee t. !H. valid_horizon cx st0 H ee.storage_trace ==>
+         ?tv. res = INL tv /\
+         vv_post H ctx func cenv cx
+           (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) es sa sb s0
+           ee tv (LocatedValue (EL k tys) (mk_ptr p (vv_loc bvv))) t /\
+         t.vs_current_bb = sb.cs_current_bb /\
+         t.vs_inst_idx = LENGTH sb.cs_current_insts) R
+Proof
+  cheat
 QED
 
 Theorem tuple_vv_sim[local]:

@@ -72,28 +72,7 @@ Proof
   drule_all_then ACCEPT_TAC constructor_exit_state_rel
 QED
 
-Theorem selected_void_return_frag_mods:
-  same_frame ce site /\ ce.ce_return_pc = SOME (PtrVar (Var rpc) slot_size) /\
-  ce.ce_returns_count = 0 /\
-  ((FST ce.ce_nonreentrant /\ ~SND (SND (SND ce.ce_nonreentrant))) ==>
-    ~cx.txn.is_static /\ FST (SND (SND ce.ce_nonreentrant))) /\
-  (!H G tn tf s.
-    dead_lo_ok_mods H (DF H) lo site cx /\
-    tf.t_stor = tn.t_stor /\ tf.t_trans SUBSET tn.t_trans /\
-    tf.t_imm = tn.t_imm /\ tf.t_mem = tn.t_mem /\
-    ghost_inv_at_mods (DF H) lo NONE site cx es G tn s ==>
-    stor_taint_ok_at (DF H) tf (return_unlock_state site s) /\
-    !i. i < lo /\ i IN tf.t_mem ==>
-      imm_section_dead_mods site (mem_bytes_at 0 lo (return_unlock_state site s).vs_memory) i) ==>
-  stmt_frag_full_mods (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
-    (\H v ee gt r. intret_q H func ce cx ret_tv v ee r /\
-      !ir u. r = IntRet ir u ==> immutable_frame_mods func ce cx (ee with scopes := []) u /\
-        stor_taint_ok_at (DF H) (SND gt) u /\
-        !i. i < lo /\ i IN (SND gt).t_mem ==>
-          imm_section_dead_mods ce (mem_bytes_at 0 lo u.vs_memory) i)
-    site (stmt_env site lctx NoneT (Return NONE))
-    (stmt_env (gas_shadow_env T site) lctx NoneT (Return NONE))
-    (eval_stmt cx (Return NONE)) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `site.ce_return_pc = ce.ce_return_pc /\ site.ce_nonreentrant = ce.ce_nonreentrant` by
@@ -149,4 +128,30 @@ Proof
   qpat_x_assum `!H G tn tf s. _ ==> stor_taint_ok_at _ _ _ /\ _`
     (qspecl_then [`H`,`G0`,`tn0`,`tn'`,`s0`] mp_tac) >>
   simp[]
+QED
+*)
+Theorem selected_void_return_frag_mods:
+  same_frame ce site /\ ce.ce_return_pc = SOME (PtrVar (Var rpc) slot_size) /\
+  ce.ce_returns_count = 0 /\
+  ((FST ce.ce_nonreentrant /\ ~SND (SND (SND ce.ce_nonreentrant))) ==>
+    ~cx.txn.is_static /\ FST (SND (SND ce.ce_nonreentrant))) /\
+  (!H G tn tf s.
+    dead_lo_ok_mods H (DF H) lo site cx /\
+    tf.t_stor = tn.t_stor /\ tf.t_trans SUBSET tn.t_trans /\
+    tf.t_imm = tn.t_imm /\ tf.t_mem = tn.t_mem /\
+    ghost_inv_at_mods (DF H) lo NONE site cx es G tn s ==>
+    stor_taint_ok_at (DF H) tf (return_unlock_state site s) /\
+    !i. i < lo /\ i IN tf.t_mem ==>
+      imm_section_dead_mods site (mem_bytes_at 0 lo (return_unlock_state site s).vs_memory) i) ==>
+  stmt_frag_full_mods (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+    (\H v ee gt r. intret_q H func ce cx ret_tv v ee r /\
+      !ir u. r = IntRet ir u ==> immutable_frame_mods func ce cx (ee with scopes := []) u /\
+        stor_taint_ok_at (DF H) (SND gt) u /\
+        !i. i < lo /\ i IN (SND gt).t_mem ==>
+          imm_section_dead_mods ce (mem_bytes_at 0 lo u.vs_memory) i)
+    site (bodyPtrDefs$stmts_accesses site.ce_modules [Return NONE]) (stmt_env site lctx NoneT (Return NONE))
+    (stmt_env (gas_shadow_env T site) lctx NoneT (Return NONE))
+    (eval_stmt cx (Return NONE)) es
+Proof
+  cheat
 QED

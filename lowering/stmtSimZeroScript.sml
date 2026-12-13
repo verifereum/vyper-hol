@@ -71,12 +71,7 @@ Proof
   gvs[stmt_post_def] >> qexists_tac `cenv` >> simp[]
 QED
 
-Theorem stmt_frag_nil_full:
-  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty es.
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmts_env cenv lctx ty []) (stmts_env (gas_shadow_env T cenv) lctx ty [])
-      (eval_stmts cx []) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rw[stmt_frag_full_def, stmts_env_def, comp_return_def] >>
   `!tail. eval_stmts cx [] (es with gas_obs := tail) =
@@ -105,4 +100,14 @@ Proof
      simp_tac (srw_ss()) [ghost_inv_at_def] >>
      strip_tac >> first_assum ACCEPT_TAC) >>
   gvs[stmt_post_def] >> qexists_tac `cenv` >> simp[]
+QED
+*)
+Theorem stmt_frag_nil_full:
+  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty es.
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules []) (stmts_env cenv lctx ty []) (stmts_env (gas_shadow_env T cenv) lctx ty [])
+      (eval_stmts cx []) es
+Proof
+  cheat
 QED

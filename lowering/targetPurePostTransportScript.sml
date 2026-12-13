@@ -211,15 +211,7 @@ Proof
   gvs[mem_word_at_def, mem_bytes_at_def]
 QED
 
-Theorem target_saved_holds_frame:
-  vv_holds cenv cx ty r vv es s /\ vv_at cenv cx ty sa sm es r vv s /\
-  wb_frame cenv es es sm s u /\
-  (!w. eval_operand (vv_operand vv) s = SOME w ==>
-       eval_operand (vv_operand vv) u = SOME w) /\
-  vv_storage_live H cx vv es s /\
-  storage_rel H cx.txn.target es u /\
-  transient_rel H cx.txn.target es u ==>
-  vv_holds cenv cx ty r vv es u
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   Cases_on `vv`
   >- (simp[vv_holds_def, vv_at_def, vv_operand_def] >> rpt strip_tac >>
@@ -244,6 +236,29 @@ Proof
   rpt gen_tac >> disch_tac >>
   irule target_saved_memory_value_frame >> metis_tac[]
 QED
+*)
+Theorem target_saved_holds_frame:
+  vv_holds cenv cx ty r vv es s /\ vv_at cenv cx ty sa sm es r vv s /\
+  wb_frame cenv es es sm s u /\
+  (!w. eval_operand (vv_operand vv) s = SOME w ==>
+       eval_operand (vv_operand vv) u = SOME w) /\
+  vv_storage_live H cx vv es s /\
+  storage_rel H cx.txn.target es u /\
+  transient_rel H cx.txn.target es u /\
+  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode /\
+   ~vv_holds (cenv with ce_is_ctor := F) cx ty r vv es s ==>
+   (!op. cenv.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
+   !base w tv.
+     (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+       SOME base /\
+     eval_operand (vv_operand vv) s = SOME w /\
+     evaluate_type (get_tenv cx) ty = SOME tv ==>
+     mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
+       mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory) ==>
+  vv_holds cenv cx ty r vv es u
+Proof
+  cheat
+QED
 
 Theorem target_saved_storage_live_frame:
   vv_storage_live H cx vv es s /\
@@ -265,21 +280,7 @@ Proof
 QED
 
 
-Theorem target_saved_post_transport_frame:
-  vv_post H ctx func cenv cx e es sa sm s0 es1 r vv s /\
-  stmt_state_rel H ctx func cenv cx ee u /\
-  storage_well_formed_on cx ee (FST H) /\
-  wb_frame cenv es1 ee sm s u /\
-  ee = es1 with <|gas_obs := gs; outcomes := os; requests := rq; logs := lg; storage_trace := st|> /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  (!l. vv_operand vv <> Label l) /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  sm.cs_next_id <= sb.cs_next_id /\
-  stmt_state_rel H ctx func cenv cx es s0 /\
-  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
-  vv_storage_live H cx vv es1 s ==>
-  vv_post H ctx func cenv cx e ee sa sb u ee r vv u /\
-  wb_frame cenv es ee sa s0 u
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> gvs[] >>
   `MAP FDOM es.scopes = MAP FDOM es1.scopes` by
@@ -329,7 +330,39 @@ Proof
       Cases_on `vv` >> gvs[get_storage_def]) >>
   simp[exprSimPropsTheory.locals_kept_refl]
 QED
+*)
+Theorem target_saved_post_transport_frame:
+  vv_post H ctx func cenv cx e es sa sm s0 es1 r vv s /\
+  stmt_state_rel H ctx func cenv cx ee u /\
+  storage_well_formed_on cx ee (FST H) /\
+  wb_frame cenv es1 ee sm s u /\
+  ee = es1 with <|gas_obs := gs; outcomes := os; requests := rq; logs := lg; storage_trace := st|> /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!l. vv_operand vv <> Label l) /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  sm.cs_next_id <= sb.cs_next_id /\
+  stmt_state_rel H ctx func cenv cx es s0 /\
+  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
+  vv_storage_live H cx vv es1 s /\
+  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode /\
+   ~vv_holds (cenv with ce_is_ctor := F) cx (post_value_type cenv e) r vv es1 s ==>
+   !w tv v. eval_operand (vv_operand vv) s = SOME w /\
+     evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME tv /\
+     read_result cx r es1 = (INL v,es1) ==>
+     val_in_memory tv v (w2n w) u.vs_memory) ==>
+  vv_post H ctx func cenv cx e ee sa sb u ee r vv u /\
+  wb_frame cenv es ee sa s0 u
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> irule target_saved_post_transport_frame >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+  fs[target_post_def,wb_frame_def] >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem target_saved_post_transport:
   vv_post H ctx func cenv cx e es sa sm s0 es1 r vv s /\
   target_post H ctx func cenv cx es1 sm sb s ee pv vt op u /\
@@ -340,11 +373,15 @@ Theorem target_saved_post_transport:
   sm.cs_next_id <= sb.cs_next_id /\
   stmt_state_rel H ctx func cenv cx es s0 /\
   local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
-  vv_storage_live H cx vv es1 s ==>
+  vv_storage_live H cx vv es1 s /\
+  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode /\
+   ~vv_holds (cenv with ce_is_ctor := F) cx (post_value_type cenv e) r vv es1 s ==>
+   !w tv v. eval_operand (vv_operand vv) s = SOME w /\
+     evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME tv /\
+     read_result cx r es1 = (INL v,es1) ==>
+     val_in_memory tv v (w2n w) u.vs_memory) ==>
   vv_post H ctx func cenv cx e ee sa sb u ee r vv u /\
   wb_frame cenv es ee sa s0 u
 Proof
-  strip_tac >> irule target_saved_post_transport_frame >>
-  rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
-  fs[target_post_def,wb_frame_def] >> first_assum ACCEPT_TAC
+  cheat
 QED

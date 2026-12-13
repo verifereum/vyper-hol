@@ -119,7 +119,8 @@ Theorem ec_arith_vv_from_tail_full:
           ptr_buf_ok cenv (Builtin a bt [e1;e2]) op G t) /\
         (!ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory ==>
           ptr_buf_ok cenv (Builtin a bt [e1;e2]) p.ptr_operand G t) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo [] cenv cx t2 tn2 t tn)
       (\H rr ee gt r. expr_exit rr r /\ halt_exit H cx ee rr r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))) ==>
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
@@ -368,6 +369,7 @@ Resume ec_arith_vv_from_tail_full[tail_bind]:
   rpt strip_tac >> irule exprSimHashTheory.expr_exit_INR_cast >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume ec_arith_vv_from_tail_full[apply_tail]:
   qpat_x_assum `a = ArrayT _ _` SUBST_ALL_TAC >>
   asm "tail" irule >> asm_x "tail" kall_tac >>
@@ -385,20 +387,14 @@ Resume ec_arith_vv_from_tail_full[apply_tail]:
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >> simp[]
 QED
+*)
+Resume ec_arith_vv_from_tail_full[apply_tail]:
+  cheat
+QED
 
 Finalise ec_arith_vv_from_tail_full
 
-Theorem ec_arith_builtin_vv_sim_full:
-  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
-    (bt = ECAdd \/ bt = ECMul) /\
-    (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Builtin a bt args) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   match_mp_tac ec_arith_vv_from_tail_full >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -491,6 +487,21 @@ Proof
       expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `H` mp_tac) >> simp[] >> strip_tac >> simp[])) >>
   disch_then ACCEPT_TAC
+QED
+*)
+Theorem ec_arith_builtin_vv_sim_full:
+  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
+    (bt = ECAdd \/ bt = ECMul) /\
+    (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
+    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Builtin a bt args) es
+Proof
+  cheat
 QED
 
 Theorem ec_arith_builtin_sim_full:

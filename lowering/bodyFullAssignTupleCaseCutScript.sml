@@ -34,7 +34,7 @@ Theorem assign_tuple_frag_full_main:
   frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx RetQ cenv
-    (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
     (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof

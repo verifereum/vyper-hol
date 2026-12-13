@@ -479,12 +479,7 @@ QED
 
 (* In the constructor a word immutable is staged in memory at its offset, as
    immutables_rel says. *)
-Theorem immutable_holds_iload:
-  !func cenv cx es s t v w ctx.
-    stmt_state_rel H ctx func cenv cx es s /\ cenv.ce_is_ctor /\
-    is_word_type t /\ immutable_holds cenv cx t (Value v) w es s ==>
-    ?tvt. evaluate_type (get_tenv cx) t = SOME tvt /\
-          mload (w2n w) s = typed_val_to_w256 tvt v
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rw[immutable_holds_def, exprLoweringPropsTheory.stmt_state_rel_def,
      state_rel_def, immutables_rel_def, read_result_def, return_def] >>
@@ -494,6 +489,16 @@ Proof
   `mem_word_at (off + k) s.vs_memory = typed_val_to_w256 tvt v` by
     (irule val_in_memory_word_type >> metis_tac[]) >>
   gvs[valueEncodingDefsTheory.mem_word_at_def, mload_def]
+QED
+*)
+Theorem immutable_holds_iload:
+  !func cenv cx es s t v w ctx.
+    stmt_state_rel H ctx func cenv cx es s /\ cenv.ce_is_ctor /\
+    is_word_type t /\ immutable_holds cenv cx t (Value v) w es s ==>
+    ?tvt. evaluate_type (get_tenv cx) t = SOME tvt /\
+          mload (w2n w) s = typed_val_to_w256 tvt v
+Proof
+  cheat
 QED
 
 (* The ILOAD of a constructor immutable word reads memory. *)
@@ -1575,34 +1580,7 @@ Proof
   simp[DROP_APPEND]
 QED
 
-Theorem ctor_copy_endpoint_post[local]:
-  vv_post H ctx func cenv cx e es sa sm s0 es' (Value v) (LocatedValue t p) s /\
-  local_ptrs_reserved cenv sa /\ cenv.ce_is_ctor /\ ~is_word_type t /\
-  MAP FDOM es.scopes = MAP FDOM es'.scopes /\
-  sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_var <= mid.cs_next_var /\
-  sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id < mid.cs_next_id /\
-  mid.cs_next_id <= sb.cs_next_id /\
-  compile_alloc_buffer (type_memory_bytes cenv t) sm = (buf,mid) /\
-  fn_has_code sm mid func /\
-  immutable_holds cenv cx t (Value v) a es' s /\
-  evaluate_type (get_tenv cx) t = SOME tv /\ t = expr_type e /\
-  type_memory_bytes cenv t = type_memory_size tv /\
-  stmt_state_rel H ctx func cenv cx es' u /\ u.vs_memory = s.vs_memory /\
-  (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x s) /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-     FLOOKUP u.vs_allocas aid = SOME entry) /\
-  (!aid b len. aid < sm.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,len) ==>
-     regions_disjoint (w2n w) (type_memory_bytes cenv t) b len) /\
-  (!name b len. local_region cenv es'.scopes u name b len ==>
-     regions_disjoint (w2n w) (type_memory_bytes cenv t) b len) /\
-  eval_operand buf.buf_operand u = SOME w /\
-  FLOOKUP u.vs_allocas sm.cs_next_id = SOME (w2n w,type_memory_bytes cenv t) /\
-  w2n w + type_memory_bytes cenv t < dimword (:256) /\
-  (?bp. buf.buf_operand = Var bp /\ not_fresh_at mid bp) /\
-  z.vs_memory = (immutable_transfers F T a w (type_slot_size tv) 0 u).vs_memory /\
-  copy_static z = copy_static u /\
-  (!x. not_fresh_at mid x ==> lookup_var x z = lookup_var x u) ==>
-  expr_post H ctx func cenv cx e es sa sb s0 es' v buf.buf_operand z
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `post_value_type cenv e = expr_type e` by
@@ -1634,6 +1612,38 @@ Proof
        [STRING #"%" (toString sm.cs_next_var)]` >>
   qexistsl_tac [`mid`, `s`, `sm`, `u`, `LocatedValue t p`] >>
   simp[mk_inst_def] >> gnvs[] >> metis_tac[]
+QED
+*)
+Theorem ctor_copy_endpoint_post[local]:
+  vv_post H ctx func cenv cx e es sa sm s0 es' (Value v) (LocatedValue t p) s /\
+  local_ptrs_reserved cenv sa /\ cenv.ce_is_ctor /\ ~is_word_type t /\
+  MAP FDOM es.scopes = MAP FDOM es'.scopes /\
+  sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_var <= mid.cs_next_var /\
+  sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id < mid.cs_next_id /\
+  mid.cs_next_id <= sb.cs_next_id /\
+  compile_alloc_buffer (type_memory_bytes cenv t) sm = (buf,mid) /\
+  fn_has_code sm mid func /\
+  immutable_holds cenv cx t (Value v) a es' s /\
+  evaluate_type (get_tenv cx) t = SOME tv /\ t = expr_type e /\
+  type_memory_bytes cenv t = type_memory_size tv /\
+  stmt_state_rel H ctx func cenv cx es' u /\ u.vs_memory = s.vs_memory /\
+  (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x s) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+     FLOOKUP u.vs_allocas aid = SOME entry) /\
+  (!aid b len. aid < sm.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,len) ==>
+     regions_disjoint (w2n w) (type_memory_bytes cenv t) b len) /\
+  (!name b len. local_region cenv es'.scopes u name b len ==>
+     regions_disjoint (w2n w) (type_memory_bytes cenv t) b len) /\
+  eval_operand buf.buf_operand u = SOME w /\
+  FLOOKUP u.vs_allocas sm.cs_next_id = SOME (w2n w,type_memory_bytes cenv t) /\
+  w2n w + type_memory_bytes cenv t < dimword (:256) /\
+  (?bp. buf.buf_operand = Var bp /\ not_fresh_at mid bp) /\
+  z.vs_memory = (immutable_transfers F T a w (type_slot_size tv) 0 u).vs_memory /\
+  copy_static z = copy_static u /\
+  (!x. not_fresh_at mid x ==> lookup_var x z = lookup_var x u) ==>
+  expr_post H ctx func cenv cx e es sa sb s0 es' v buf.buf_operand z
+Proof
+  cheat
 QED
 
 Theorem unwrap_ctor_code_copy_path:

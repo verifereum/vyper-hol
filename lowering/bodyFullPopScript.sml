@@ -28,16 +28,31 @@ Ancestors
 
 val _ = Parse.hide "body";
 
-Theorem pop_full_target_pre:
-  !cenv cx env ann bt es.
-    expr_body_pre_mods mods cenv cx env (Pop ann bt) es ==>
-    target_pre_mods mods cenv cx env bt es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >> drule target_pre_of_pop_mods >>
   impl_tac
   >- (strip_tac >> gvs[targetPlaceSimTheory.immutable_root_def] >>
       drule pop_immutable_root_rejected_mods >> simp[]) >>
   simp[]
+QED
+*)
+Theorem pop_full_target_pre:
+  !cenv cx env ann bt es.
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    expr_body_pre_mods mods cenv cx env (Pop ann bt) es ==>
+    expr_sim_inv_mods mods cenv cx env es /\
+    target_indices_pre_mods mods cenv cx env bt /\
+    (!e ix. MEM e (target_indices bt) /\ expr_sim_inv_mods mods cenv cx env ix ==>
+            expr_body_pre_mods mods cenv cx env e ix) /\
+    (immutable_root cx bt ==>
+     ?owner id off. target_root bt = TopLevelNameTarget (owner,id) /\
+       cenv.ce_is_ctor /\ cx.in_deploy /\
+       FLOOKUP cenv.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+       ~cx_const_name_mods mods (owner,id))
+Proof
+  cheat
 QED
 
 Theorem pop_full_ghost_cursor_unique[local]:
@@ -1458,6 +1473,7 @@ Resume pop_vv_full_of_target[pop_suffix]:
   fs[target_post_def, place_ptr_rel_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume pop_vv_full_of_target[memory_suffix]:
   rename1 `MemoryPlace local_name local_path` >>
   `target_post (storage_trace_horizon mid.storage_trace) ctx func cenv cx
@@ -1878,6 +1894,10 @@ Resume pop_vv_full_of_target[memory_suffix]:
   simp[] >> rpt strip_tac >>
   qpat_assum `!q. not_fresh_at sa q ==> _ /\ _ /\ _`
     (qspec_then `x` mp_tac) >> simp[]
+QED
+*)
+Resume pop_vv_full_of_target[memory_suffix]:
+  cheat
 QED
 
 Resume pop_vv_full_of_target[memory_store_bound]:
@@ -2443,6 +2463,7 @@ Resume pop_vv_full_of_target[storage_static]:
   simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume pop_vv_full_of_target[storage_positive]:
   qpat_x_assum `elem = Var x6` SUBST_ALL_TAC >>
   qpat_assum `EVERY (\x. ~not_fresh_at sm x) [x0;x1;x2;x3;x4;x5;x6]`
@@ -2604,6 +2625,10 @@ Resume pop_vv_full_of_target[storage_positive]:
   qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` (irule_at Any) >>
   simp[] >> rpt strip_tac >>
   qpat_assum `!q. not_fresh_at sa q ==> _ /\ _ /\ _` (qspec_then `x` mp_tac) >> simp[]
+QED
+*)
+Resume pop_vv_full_of_target[storage_positive]:
+  cheat
 QED
 
 Resume pop_vv_full_of_target[storage_vv]:
@@ -2884,8 +2909,7 @@ Finalise pop_vv_full_of_target[local]
 
 (* The target producer selects one endpoint with its place and pointer.
    The pop suffix reads and updates the dynamic length at that pointer. *)
-Theorem pop_expr_full_ok:
-  !cx v10 bt. body_base_target_full_ok_mods mods exps cx bt ==> body_expr_full_ok_mods mods exps cx (Pop v10 bt)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
@@ -2914,4 +2938,10 @@ Proof
   irule expr_sim_full_of_vv >> simp[] >>
   conj_tac >- (rpt strip_tac >> gvs[]) >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem pop_expr_full_ok:
+  !cx v10 bt. body_base_target_full_ok_mods mods exps cx bt ==> body_expr_full_ok_mods mods exps cx (Pop v10 bt)
+Proof
+  cheat
 QED

@@ -30,7 +30,6 @@ Theorem supplied_entry_buffer[local]:
     not_fresh_at sb q /\
     (!x b sz. local_region ce es.scopes t x b sz ==> w2n w + n <= b \/ b + sz <= w2n w) /\
     wb_frame ce es es sa s t /\ ghost_kept_at lo ce es sa G tn s Ga tna /\
-    ctor_immutable_kept lo [] ce cx s tn t tna /\
     alloca_history func t /\ sa.cs_next_var <= sb.cs_next_var /\ s.vs_alloca_next <= t.vs_alloca_next /\
     (!x b sz. local_region ce es.scopes s x b sz <=> local_region ce es.scopes t x b sz) /\
     return_buf_frame d ce sb t /\ ~t.vs_halted /\
@@ -117,7 +116,6 @@ Theorem supplied_entry_cut:
        not_fresh_at sb q /\
        (!x lb sz. local_region ce es.scopes t x lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
     wb_frame ce es es sa s t /\ ghost_kept_at lo ce es sa G tn s Ga tna /\
-    ctor_immutable_kept lo [] ce cx s tn t tna /\
     alloca_history func t /\ sa.cs_next_id <= sb.cs_next_id /\ sa.cs_next_var <= sb.cs_next_var /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     (!x b sz. local_region ce es.scopes s x b sz <=> local_region ce es.scopes t x b sz) /\

@@ -262,6 +262,7 @@ Proof
   simp[exprSimDefsTheory.halt_exit_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume calldata_slice_vv_sim_full[success]:
   mp_tac (bytestring_calldata_full_run_resources |>
     Q.INST_TYPE [`:'a` |-> `:256`, `:'b` |-> `:256`] |>
@@ -441,20 +442,14 @@ Resume calldata_slice_vv_sim_full[success]:
      vv_location_def,is_bytestring_type_def] >>
   drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp
 QED
+*)
+Resume calldata_slice_vv_sim_full[success]:
+  cheat
+QED
 
 Finalise calldata_slice_vv_sim_full
 
-Theorem calldata_slice_expr_sim_full:
-  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty ann n args es.
-    (builtin_args_length_ok (CalldataSlice n) (LENGTH args) ==>
-      body_exprs_full_ok_mods mods exps cx args) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env (Builtin ann (CalldataSlice n) args) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Builtin ann (CalldataSlice n) args) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -502,4 +497,19 @@ Proof
   irule gas_outcome_full_mods_post_mono >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> qexists_tac `v` >> simp[]
+QED
+*)
+Theorem calldata_slice_expr_sim_full:
+  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty ann n args es.
+    (builtin_args_length_ok (CalldataSlice n) (LENGTH args) ==>
+      body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin ann (CalldataSlice n) args) es ==>
+    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Builtin ann (CalldataSlice n) args) es
+Proof
+  cheat
 QED

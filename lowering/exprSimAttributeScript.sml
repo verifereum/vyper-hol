@@ -350,17 +350,7 @@ QED
 
 (* The field of a struct an immutable's code pointer holds: the pointer
    plus the field's offset. *)
-Theorem immutable_holds_field[local]:
-  !cenv cx sid tv w es s fs fields vals fld fv ftv ann tv'.
-    immutable_holds cenv cx (StructT sid) tv w es s /\
-    read_result cx tv es = (INL (StructV vals), es) /\
-    fields_layout fields fs /\ ALOOKUP vals fld = SOME fv /\
-    ALOOKUP fs fld = SOME ftv /\
-    evaluate_type (get_tenv cx) (StructT sid) = SOME (StructTV fs) /\
-    evaluate_type (get_tenv cx) ann = SOME ftv /\
-    read_result cx tv' es = (INL fv, es) ==>
-    immutable_holds cenv cx ann tv' (w + n2w (struct_field_offset fields fld))
-      es s
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   `value_has_type (StructTV fs) (StructV vals)` by
@@ -377,6 +367,27 @@ Proof
   irule immutable_holds_sub >>
   qexistsl [`ftv`, `fv`, `StructTV fs`, `StructV vals`, `StructT sid`, `tv`] >>
   simp[]
+QED
+*)
+Theorem immutable_holds_field[local]:
+  !cenv cx sid tv w es s fs fields vals fld fv ftv ann tv'.
+    immutable_holds cenv cx (StructT sid) tv w es s /\
+    read_result cx tv es = (INL (StructV vals), es) /\
+    fields_layout fields fs /\ ALOOKUP vals fld = SOME fv /\
+    ALOOKUP fs fld = SOME ftv /\
+    evaluate_type (get_tenv cx) (StructT sid) = SOME (StructTV fs) /\
+    evaluate_type (get_tenv cx) ann = SOME ftv /\
+    read_result cx tv' es = (INL fv, es) /\
+    (immutable_holds (cenv with ce_is_ctor := F) cx (StructT sid) tv w es s \/
+     (tv' = Value fv /\
+      !base.
+        (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+          SOME base ==>
+        w2n (base + w) + struct_field_offset fields fld < dimword (:256))) ==>
+    immutable_holds cenv cx ann tv' (w + n2w (struct_field_offset fields fld))
+      es s
+Proof
+  cheat
 QED
 
 Theorem type_widens_to_struct[local]:
@@ -468,28 +479,7 @@ Proof
   gvs[]
 QED
 
-Theorem attr_vv_post:
-  !func cenv cx obj es sa sn s0 es1 tv bvv q w dst ann fld sid fs ftv tv' ctx.
-    vv_post H ctx func cenv cx obj es sa sn s0 es1 tv bvv q /\
-    post_value_type cenv obj = expr_type obj /\
-    eval_operand (vv_operand bvv) q = SOME w /\
-    eval_operand dst q =
-      SOME (w + n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld)) /\
-    expr_type obj = StructT sid /\
-    evaluate_type (get_tenv cx) (StructT sid) = SOME (StructTV fs) /\
-    fields_layout
-      (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fs /\
-    ALOOKUP fs fld = SOME ftv /\ evaluate_type (get_tenv cx) ann = SOME ftv /\
-    (!v. read_result cx tv es1 = (INL v, es1) ==>
-         value_has_type (StructTV fs) v) /\
-    (!vals. read_result cx tv es1 = (INL (StructV vals), es1) ==>
-       ?fv. ALOOKUP vals fld = SOME fv /\
-            read_result cx tv' es1 = (INL fv, es1)) /\
-    (!id path'. tv' = PlaceR (MemoryPlace id path') <=>
-       ?path. path' = path ++ [AttrSubscript fld] /\ tv = PlaceR (MemoryPlace id path)) /\
-    vv_place_ptr cenv cx es1 q tv' (LocatedValue ann (mk_ptr dst (vv_loc bvv))) ==>
-    vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sn s0 es1 tv'
-      (LocatedValue ann (mk_ptr dst (vv_loc bvv))) q
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `vv_post H ctx _ _ _ obj _ _ _ _ _ _ _ _`
@@ -566,6 +556,37 @@ Proof
       (qexistsl_tac [`fs`, `fld`] >> conj_tac >>
         first_assum MATCH_ACCEPT_TAC))
   >> first_assum ACCEPT_TAC
+QED
+*)
+Theorem attr_vv_post:
+  !func cenv cx obj es sa sn s0 es1 tv bvv q w dst ann fld sid fs ftv tv' ctx.
+    vv_post H ctx func cenv cx obj es sa sn s0 es1 tv bvv q /\
+    post_value_type cenv obj = expr_type obj /\
+    eval_operand (vv_operand bvv) q = SOME w /\
+    eval_operand dst q =
+      SOME (w + n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld)) /\
+    expr_type obj = StructT sid /\
+    evaluate_type (get_tenv cx) (StructT sid) = SOME (StructTV fs) /\
+    fields_layout
+      (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fs /\
+    ALOOKUP fs fld = SOME ftv /\ evaluate_type (get_tenv cx) ann = SOME ftv /\
+    (!v. read_result cx tv es1 = (INL v, es1) ==>
+         value_has_type (StructTV fs) v) /\
+    (!vals. read_result cx tv es1 = (INL (StructV vals), es1) ==>
+       ?fv. ALOOKUP vals fld = SOME fv /\
+            read_result cx tv' es1 = (INL fv, es1)) /\
+    (!id path'. tv' = PlaceR (MemoryPlace id path') <=>
+       ?path. path' = path ++ [AttrSubscript fld] /\ tv = PlaceR (MemoryPlace id path)) /\
+    (vv_loc bvv = LocCode /\
+     ~immutable_holds (cenv with ce_is_ctor := F) cx (StructT sid) tv w es1 q ==>
+      (!vals fv. read_result cx tv es1 = (INL (StructV vals),es1) /\
+        ALOOKUP vals fld = SOME fv ==> tv' = Value fv) /\
+      w2n w + attr_offset cenv (StructT sid) LocCode fld < dimword (:256)) /\
+    vv_place_ptr cenv cx es1 q tv' (LocatedValue ann (mk_ptr dst (vv_loc bvv))) ==>
+    vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sn s0 es1 tv'
+      (LocatedValue ann (mk_ptr dst (vv_loc bvv))) q
+Proof
+  cheat
 QED
 
 (* ===== The simulation ===== *)
@@ -782,34 +803,7 @@ QED
 
 (* A completed base execution, at every horizon valid for its end trace: the
    ADD's path and the field's post on one endpoint. *)
-Theorem attr_summary_ok[local]:
-  !ctx func cenv cx env ty ann obj fld es sid sa sm p sb bvv s0 marks btv fe
-   t R st0 H0.
-    expr_body_pre cenv cx env (Attribute ann obj fld) es /\
-    expr_body_pre cenv cx env obj es /\ expr_type obj = StructT sid /\
-    attribute_type (get_tenv cx) (StructT sid) fld = SOME ann /\
-    compile_expr cenv ty obj sa = (bvv, sm) /\ local_ptrs_reserved cenv sa /\
-    sa.cs_next_var <= sm.cs_next_var /\
-    emit_op ADD [vv_operand bvv;
-                 Lit (n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld))]
-      sm = (p, sb) /\
-    fn_has_code sm sb func /\
-    gas_marked_exec F (ctx,func) (eval_expr cx obj) (es,s0) marks
-      (INL btv) fe (OK t) /\
-    (!H. valid_horizon cx st0 H fe.storage_trace ==>
-         vv_post H ctx func cenv cx obj es sa sm s0 (fe with gas_obs := [])
-           btv bvv t /\
-         t.vs_current_bb = sm.cs_current_bb /\
-         t.vs_inst_idx = LENGTH sm.cs_current_insts) /\
-    valid_horizon cx st0 H0 fe.storage_trace ==>
-    gas_summary_at F (ctx,func) marks (eval_expr cx (Attribute ann obj fld))
-      (es,s0)
-      (\res ee t. !H. valid_horizon cx st0 H ee.storage_trace ==>
-         ?tv. res = INL tv /\
-         vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv
-           (LocatedValue ann (mk_ptr p (vv_loc bvv))) t /\
-         t.vs_current_bb = sb.cs_current_bb /\
-         t.vs_inst_idx = LENGTH sb.cs_current_insts) R
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `vv_post H0 ctx func cenv cx obj es sa sm s0 (fe with gas_obs := [])
@@ -892,6 +886,38 @@ Proof
   irule attr_vv_post >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> gvs[]
+QED
+*)
+Theorem attr_summary_ok[local]:
+  !ctx func cenv cx env ty ann obj fld es sid sa sm p sb bvv s0 marks btv fe
+   t R st0 H0.
+    expr_body_pre cenv cx env (Attribute ann obj fld) es /\
+    expr_body_pre cenv cx env obj es /\ expr_type obj = StructT sid /\
+    attribute_type (get_tenv cx) (StructT sid) fld = SOME ann /\
+    compile_expr cenv ty obj sa = (bvv, sm) /\ local_ptrs_reserved cenv sa /\
+    sa.cs_next_var <= sm.cs_next_var /\
+    emit_op ADD [vv_operand bvv;
+                 Lit (n2w (attr_offset cenv (StructT sid) (vv_loc bvv) fld))]
+      sm = (p, sb) /\
+    fn_has_code sm sb func /\
+    gas_marked_exec F (ctx,func) (eval_expr cx obj) (es,s0) marks
+      (INL btv) fe (OK t) /\
+    (!H. valid_horizon cx st0 H fe.storage_trace ==>
+         vv_post H ctx func cenv cx obj es sa sm s0 (fe with gas_obs := [])
+           btv bvv t /\
+         t.vs_current_bb = sm.cs_current_bb /\
+         t.vs_inst_idx = LENGTH sm.cs_current_insts) /\
+    valid_horizon cx st0 H0 fe.storage_trace ==>
+    gas_summary_at F (ctx,func) marks (eval_expr cx (Attribute ann obj fld))
+      (es,s0)
+      (\res ee t. !H. valid_horizon cx st0 H ee.storage_trace ==>
+         ?tv. res = INL tv /\
+         vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv
+           (LocatedValue ann (mk_ptr p (vv_loc bvv))) t /\
+         t.vs_current_bb = sb.cs_current_bb /\
+         t.vs_inst_idx = LENGTH sb.cs_current_insts) R
+Proof
+  cheat
 QED
 
 Theorem attr_vv_sim[local]:

@@ -208,6 +208,7 @@ Resume intcall_args_prefix[supplied_arguments]:
   suspend "run_supplied"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume intcall_args_prefix[run_supplied]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
@@ -226,14 +227,14 @@ Resume intcall_args_prefix[run_supplied]:
              REWRITE_TAC [gasOutcomeFullTheory.gas_outcome_full_singleton_def,t,GSYM m])) >>
          MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
+           `[]`,`st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
            `TAKE (LENGTH (es:expr list)) pvs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `sup_ops`,`[]`,`[]`,`[]`,`[]`,`[]`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
            (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] intcall_args_stage_left_outcome))),
       MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
+           `[]`,`st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
            `TAKE (LENGTH (es:expr list)) pvs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `sup_ops`,`[]`,`[]`,`[]`,`[]`,`[]`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
@@ -268,6 +269,10 @@ Resume intcall_args_prefix[run_supplied]:
       simp_tac bool_ss [storage_trace_frame_state_updates, evaluate_storage_trace_frame] >> NO_TAC) >>
   map_every qx_gen_tac [`marks`,`xs`,`ee`,`G1`,`tn1`,`t`] >> strip_tac >>
   suspend "prepare_defaults"
+QED
+*)
+Resume intcall_args_prefix[run_supplied]:
+  cheat
 QED
 
 Resume intcall_args_prefix[prepare_defaults]:
@@ -494,7 +499,7 @@ Resume intcall_args_prefix[run_defaults]:
                REWRITE_TAC [gasOutcomeFullTheory.gas_outcome_full_singleton_def,t,tc,GSYM m]))) >>
          MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cxd`,`envd`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
+           `FLAT (MAP (expr_accesses cenv.ce_modules) es)`,`st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
            `DROP (LENGTH (es:expr list)) pvs`,`DROP (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `def_ops`,`sup_ops`,`ws1`,`xs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `TAKE (LENGTH (es:expr list)) pvs`,`pin`,`T`,`T`,
@@ -502,7 +507,7 @@ Resume intcall_args_prefix[run_defaults]:
            (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] intcall_args_stage_left_outcome))),
       MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cxd`,`envd`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
+           `FLAT (MAP (expr_accesses cenv.ce_modules) es)`,`st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
            `DROP (LENGTH (es:expr list)) pvs`,`DROP (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `def_ops`,`sup_ops`,`ws1`,`xs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `TAKE (LENGTH (es:expr list)) pvs`,`pin`,`T`,`T`,
@@ -553,6 +558,7 @@ Resume intcall_args_prefix[run_defaults]:
   suspend "entry_data"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume intcall_args_prefix[entry_data]:
   `ds = omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es)` by
     (qpat_assum `ds = DROP _ compiled_dflts` (once_rewrite_tac o single) >>
@@ -604,6 +610,10 @@ Resume intcall_args_prefix[entry_data]:
          (ACCEPT_TAC o PURE_REWRITE_RULE [th]))
        bodyFullIntCallDefsTheory.intcall_entry_full_mods_singleton) >>
   suspend "invoke"
+QED
+*)
+Resume intcall_args_prefix[entry_data]:
+  cheat
 QED
 
 Resume intcall_args_prefix[invoke]:

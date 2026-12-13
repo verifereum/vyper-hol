@@ -55,7 +55,7 @@ Theorem deploy_ctor_body_frag_full_base[local]:
       (\H v ee gt r. constructor_return_q H func cenv
         (deploy_evaluation_context tops am tx) (LENGTH runtime_bc)
         (imm_len tops) nr nkey v ee r)
-      cenv (stmts_env cenv NoLoop NoneT body)
+      cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules body) (stmts_env cenv NoLoop NoneT body)
       (stmts_env (gas_shadow_env T cenv) NoLoop NoneT (MAP gas_shadow_stmt body))
       (eval_stmts (deploy_evaluation_context tops am tx) body)
       (es0 with outcomes := SOME vs.vs_outcomes)
@@ -165,7 +165,7 @@ Theorem deploy_ctor_body_internal_constant_defaults:
       (\H v ee gt r. constructor_return_q H func cenv
         (deploy_evaluation_context tops am tx) (LENGTH runtime_bc)
         (imm_len tops) nr nkey v ee r)
-      cenv (stmts_env cenv NoLoop NoneT body)
+      cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules body) (stmts_env cenv NoLoop NoneT body)
       (stmts_env (gas_shadow_env T cenv) NoLoop NoneT (MAP gas_shadow_stmt body))
       (eval_stmts (deploy_evaluation_context tops am tx) body)
       (es0 with outcomes := SOME vs.vs_outcomes)
@@ -195,7 +195,7 @@ Theorem deploy_ctor_body_frag_full:
       (\H v ee gt r. constructor_return_q H func cenv
         (deploy_evaluation_context tops am tx) (LENGTH runtime_bc)
         (imm_len tops) nr nkey v ee r)
-      cenv (stmts_env cenv NoLoop NoneT body)
+      cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules body) (stmts_env cenv NoLoop NoneT body)
       (stmts_env (gas_shadow_env T cenv) NoLoop NoneT (MAP gas_shadow_stmt body))
       (eval_stmts (deploy_evaluation_context tops am tx) body)
       (es0 with outcomes := SOME vs.vs_outcomes)
