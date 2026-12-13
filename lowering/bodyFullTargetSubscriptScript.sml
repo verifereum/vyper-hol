@@ -1885,7 +1885,9 @@ Resume target_subscript_sim_full[tuple_add]:
     (qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ u`
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp o CONJUNCT1 o
         REWRITE_RULE [target_post_def])) >>
-  fs[value_type_place_def]
+  fs[value_type_place_def] >>
+  irule target_subscript_ctor_immutable_kept >>
+  qexistsl [`t1`,`tn1`] >> simp[ctor_immutable_kept_def]
 QED
 
 
@@ -2576,11 +2578,16 @@ Resume immutable_target_subscript_sim_full[tuple_add]:
     `u`,`tn'`] >> simp[target_root_def] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
       gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
-  simp[allocLimitsTheory.target_through_dynarray_def] >> rpt strip_tac >> gvs[] >>
-  irule immutable_target_fixed_snoc >> rpt conj_tac
-  >- (qexistsl [`k`,`TupleTV tvs`] >> simp[])
-  >- (qexistsl [`k+field_off`,`EL (Num n) tvs`] >> simp[]) >>
-  fs[allocLimitsTheory.target_through_dynarray_def]
+  simp[allocLimitsTheory.target_through_dynarray_def] >> rpt strip_tac >> gvs[]
+  >~ [`fixed_shape_path itv _`]
+  >- (match_mp_tac (Q.INST [`k` |-> `k`,`k'` |-> `field_off+k`,
+        `tv` |-> `TupleTV tvs`,`tv'` |-> `EL (Num n) tvs`]
+        immutable_target_fixed_snoc) >>
+      qpat_assum `~target_through_dynarray cenv (SubscriptTarget bt e)`
+        (mp_tac o ONCE_REWRITE_RULE [allocLimitsTheory.target_through_dynarray_def]) >>
+      simp[] >> strip_tac >> first_assum (drule_then ACCEPT_TAC)) >>
+  irule target_subscript_ctor_immutable_kept >>
+  qexistsl [`t1`,`tn1`] >> simp[ctor_immutable_kept_def]
 QED
 
 Finalise immutable_target_subscript_sim_full
