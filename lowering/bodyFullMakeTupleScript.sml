@@ -12,11 +12,29 @@ Ancestors exprSimDefs[qualified,ignore_grammar]
   gasShadowCompileContext gasShadowState gasShadow
   exprSimCopy abiBuiltinAllocation emitHelperProps valueEncoding
   loweringPosts bodyPtrDefs vyperStorageTrace vyperStorageFootprint
-  vyperInterpreter vyperState venomState venomInst
+  vyperInterpreter vyperState venomState venomInst list
   bodyFullIfExpReach
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
 
 val _ = Parse.hide "base";
+
+Theorem make_tuple_argument_accesses[local]:
+  MEM acc (FLAT (MAP (expr_accesses mods) args)) ==>
+  MEM acc (expr_accesses mods (Builtin a (MakeArray NONE n) args))
+Proof
+  `accesses_exprs args = FLAT (MAP accesses_expr args)` by
+    (Induct_on `args` >> simp[vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+  simp[MEM_FLAT,MEM_MAP,PULL_EXISTS] >> qx_gen_tac `e` >> strip_tac >>
+  qpat_x_assum `MEM acc (expr_accesses mods e)` mp_tac >>
+  simp[NoAsms,vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.risky_builtin_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP] >>
+  qpat_assum `accesses_exprs args = _` (rewrite_tac o single) >>
+  simp[MEM_nub,MEM_FLAT,MEM_MAP,PULL_EXISTS] >> metis_tac[]
+QED
 
 Theorem make_tuple_vv_sim_full_conditional:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty ann n args es.
@@ -137,7 +155,6 @@ Resume make_tuple_vv_sim_full_conditional[loop]:
       AllCaseEqs()]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume make_tuple_vv_sim_full_conditional[package]:
   BETA_TAC >> rpt strip_tac >> gvs[] >>
   rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
@@ -155,6 +172,31 @@ Resume make_tuple_vv_sim_full_conditional[package]:
     (rpt gen_tac >> irule copy_buffer_local_region_frame >>
      qexists `sa` >> simp[]) >>
   `cenv.ce_modules = mods` by (drule contract_inv_cenv_modules >> simp[]) >>
+  `lo <= s0.vs_alloca_next` by
+    (`valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
+       fs[storage_trace_domain_def] >>
+     qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
+       _ /\ ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0`
+       (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (ACCEPT_TAC o cj 8 o REWRITE_RULE [ghost_inv_at_def] o CONJUNCT2)) >>
+  `ctor_immutable_kept lo [] cenv cx s0 tn0 si tni` by
+    (simp[NoAsms,ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac >- asm_rewrite_tac[] >> rpt strip_tac >>
+     `~(s0.vs_alloca_next <= i)` by decide_tac >>
+     qpat_assum `!i. i IN tni.t_mem <=> _` (qspec_then `i` (fn membership =>
+       qpat_assum `~(s0.vs_alloca_next <= i)` (fn below =>
+         qpat_assum `i IN tni.t_mem`
+           (ACCEPT_TAC o EQ_MP (SIMP_RULE bool_ss [below] membership)))))) >>
+  `ctor_immutable_kept lo (expr_accesses mods (Builtin (TupleT tys) (MakeArray NONE n) args))
+     cenv cx s0 tn0 t tn'` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `FLAT (MAP (expr_accesses mods) args)` >> reverse conj_tac
+     >- (qpat_assum `ctor_immutable_kept lo [] cenv cx s0 tn0 si tni` (fn alloc =>
+           qpat_assum `ctor_immutable_kept lo (FLAT _) cenv cx si tni t tn'`
+             (mp_tac o MATCH_MP ctor_immutable_kept_append o CONJ alloc)) >>
+         simp[]) >>
+     simp[make_tuple_argument_accesses]) >>
   `make_array_completed H (DF H) lo d ctx func cenv cx env
     (Builtin (TupleT tys) (MakeArray NONE n) args) es sa sm sb s0 si
     G0 tn0 ee (ArrayV (TupleV vs)) (TupleTV tvs) (w2n (w:256 word))
@@ -169,11 +211,8 @@ Resume make_tuple_vv_sim_full_conditional[package]:
   qpat_x_assum `make_array_packaging_ok` mp_tac >>
   rewrite_tac[make_array_packaging_ok_def] >>
   disch_then drule >>
-  simp[post_value_type_def,vyperASTTheory.expr_type_def]
-QED
-*)
-Resume make_tuple_vv_sim_full_conditional[package]:
-  cheat
+  simp[post_value_type_def,vyperASTTheory.expr_type_def] >>
+  asm_rewrite_tac[]
 QED
 
 Finalise make_tuple_vv_sim_full_conditional
