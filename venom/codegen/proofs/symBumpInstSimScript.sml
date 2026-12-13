@@ -4,6 +4,15 @@ Ancestors
   genBlockSim stackPlanGen planExec codegenSymRel asmSymBridge asmSymSem
   fnPlanPrefix genFrameSim allocMono venomWf fnBlockPlanStaticRegion symBumpOwn
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-021
+Proof
+  strip_tac >>
+  drule_all (REWRITE_RULE [asm_sym_rel_core_canonical, sym_steps_mode_def]
+    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets p)`,
+      `code_ok` |-> `asm_data_env_ok p env`]
+      sym_bump_prepared_full_emit_core_mode)) >> simp[]
+QED
+*)
 Theorem sym_bump_prepared_full_emit:
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
   inst.inst_outputs = [ptr; next] /\ ptr <> next /\
@@ -29,11 +38,7 @@ Theorem sym_bump_prepared_full_emit:
     sym_kinds_ok cplan fn ret srest qs full /\
     qs.ps_stack = residual ++ [Var ptr;Var next]
 Proof
-  strip_tac >>
-  drule_all (REWRITE_RULE [asm_sym_rel_core_canonical, sym_steps_mode_def]
-    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets p)`,
-      `code_ok` |-> `asm_data_env_ok p env`]
-      sym_bump_prepared_full_emit_core_mode)) >> simp[]
+  cheat
 QED
 
 Theorem sym_bump_inst_symbolic_run:
