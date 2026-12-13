@@ -1,6 +1,7 @@
 (* Symbolic S7 own-code proofs. New companion theories are rooted here. *)
 Theory symS7OwnHol
 Ancestors
+  codegenSymO2Rel
   asmOwnCodeInvariant asmSymExceptionalOwn asmSymForwardOwn
   asmSymModeInterfaceOwn asmSymModeOwn asmSymOwnStep asmSymRelocLabelsOwn
   codegenEntrySymbolicOwn codegenSymbolicTerminalOwn fnFramePairedPrefixOwn
