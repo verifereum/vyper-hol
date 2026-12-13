@@ -365,12 +365,16 @@ Proof
                 gas_shadow_compiles_emit_local_alloca, gas_shadow_compiles_fresh_label,
                 gas_shadow_compiles_fresh_var, gas_shadow_compiles_emit_inst,
                 gas_shadow_compiles_emit_op, gas_shadow_compiles_emit_void,
-                gas_shadow_compiles_new_block, gas_shadow_compiles_bind]) >> gen_tac)) >>
+                gas_shadow_compiles_new_block, gas_shadow_compiles_alloc_buffer,
+                gas_shadow_compiles_bind]) >> gen_tac)) >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (Cases_on `FLOOKUP body_cenv.ce_vars id` >>
       simp[gas_shadow_compiles_emit_void] >> rename1 `SOME binding` >>
       Cases_on `binding` >> simp[gas_shadow_compiles_emit_void,
-                                gas_shadow_compiles_iter_elem_copy]) >> gen_tac >>
+                                gas_shadow_compiles_iter_elem_copy] >>
+      Cases_on `staged` >>
+      simp[gas_shadow_compiles_iter_elem_copy, gas_shadow_compiles_bind,
+           gas_shadow_compiles_store_memory]) >> gen_tac >>
   rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
        >- simp[gas_shadow_compiles_emit_jmp_if_not_terminated,
                gas_shadow_compiles_new_block, gas_shadow_compiles_emit_op,

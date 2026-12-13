@@ -30,7 +30,8 @@ Proof
      supported_iterator_exists_def] >>
   drule runtime_sym_array_iterator_type >> strip_tac >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
-  simp[Once compile_stmt_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  simp[Once compile_stmt_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       punnable_reflexive] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
   drule_at (Pat `supported_iterator _ _ _ _`) runtime_sym_array_iterator_eval >> simp[] >>
   disch_then (drule_at (Pat `compile_expr _ _ _ _ = _`)) >> simp[] >> strip_tac >>
