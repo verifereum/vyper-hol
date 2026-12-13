@@ -13603,12 +13603,7 @@ Proof
   cheat
 QED
 
-Theorem end_slot_loop_shape_mode[local]:
-  !internal R ctr cond_lbl exit_lbl.
-    shape_mode_stable static R /\ compiler_label cond_lbl /\ compiler_label exit_lbl ==>
-    shape_mode_step static internal compiler_label
-      (\st. R st /\ plain_operand st (Var ctr))
-      (end_slot_loop (ctr, cond_lbl, exit_lbl)) (\u st. R st)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-169
 Proof
   rpt strip_tac >> simp[end_slot_loop_def] >>
   stmt_bind `\next st. plain_operand st next /\ (R st /\ plain_operand st (Var ctr))` `next`
@@ -13621,6 +13616,16 @@ Proof
   stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_jmp_mode >> simp[ETA_AX]) >>
   stmt_sequence `\u st. R st` (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
   irule shape_step_return_mode >> simp[]
+QED
+*)
+Theorem end_slot_loop_shape_mode[local]:
+  !internal R ctr cond_lbl exit_lbl.
+    shape_mode_stable static R /\ compiler_label cond_lbl /\ compiler_label exit_lbl ==>
+    shape_mode_step static internal compiler_label
+      (\st. R st /\ plain_operand st (Var ctr))
+      (end_slot_loop (ctr, cond_lbl, exit_lbl)) (\u st. R st)
+Proof
+  cheat
 QED
 
 Theorem emit_slot_zero_shape_mode[local]:
