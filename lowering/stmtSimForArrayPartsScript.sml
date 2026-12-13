@@ -57,7 +57,8 @@ Theorem compile_for_fixed_array:
 Proof
   rpt gen_tac >>
   simp[Once compile_stmt_def, expr_type_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def, FUN_EQ_THM]
+       comp_ignore_bind_def, comp_return_def, punnable_reflexive, FUN_EQ_THM]
+  >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])
 QED
 
 (* Fixed arrays need only initialize the index before the condition block. *)
