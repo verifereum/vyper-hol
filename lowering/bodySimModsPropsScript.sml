@@ -80,9 +80,9 @@ QED
 Theorem body_inv_const_name_decl_mods:
   contract_inv mods exps ctx cenv cx /\ module_body_inv mods src tops cenv cx /\
   cx_const_name_mods mods (NONE,id) ==>
-  ?vis c ty slot.
+  ?vis c gb ty slot.
     supported_variable_decl (main_module mods) (NONE,id) =
-      SOME (vis,Constant c,ty,slot)
+      SOME (vis,Constant c gb,ty,slot)
 Proof
   rw[cx_const_name_mods_def, main_module_def] >>
   irule distinct_module_consts_env_names_constant >>

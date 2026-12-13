@@ -225,7 +225,7 @@ Proof
   gvs[] >>
   qpat_assum `ALL_DISTINCT _` mp_tac >>
   qpat_assum `MEM (VariableDecl _ Immutable id _ _) ts` mp_tac >>
-  qpat_assum `MEM (VariableDecl _ (Constant _) id _ _) ts` mp_tac >>
+  qpat_assum `MEM (VariableDecl _ (Constant _ _) id _ _) ts` mp_tac >>
   POP_ASSUM_LIST kall_tac >> metis_tac[module_immutable_constant_names_distinct]
 QED
 

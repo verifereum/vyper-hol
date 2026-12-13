@@ -50,31 +50,6 @@ Proof
   simp[clear_nops_block_def, remove_unused_block_label]
 QED
 
-Theorem rusp_preserves_inst_property[local]:
-  !P fn.
-    (!inst. P inst ==> P (mk_nop_inst inst)) /\
-    (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
-               P inst) ==>
-    (!bb inst. MEM bb (remove_unused_single_pass_with preserve fn).fn_blocks /\
-               MEM inst bb.bb_instructions ==> P inst)
-Proof
-  rpt strip_tac >>
-  gvs[remove_unused_single_pass_with_def, LET_THM,
-      clear_nops_function_def, function_map_transform_def,
-      MEM_MAP, clear_nops_block_def, remove_unused_block_with_def,
-      MEM_FILTER, MEM_MAPi] >>
-  metis_tac[remove_unused_inst_cases, EL_MEM]
-QED
-
-Theorem rusp_preserves_fn_inst_wf:
-  !fn. fn_inst_wf fn ==> fn_inst_wf (remove_unused_single_pass_with preserve fn)
-Proof
-  rw[fn_inst_wf_def] >>
-  irule rusp_preserves_inst_property >>
-  conj_tac >- simp[mk_nop_inst_def, inst_wf_def] >>
-  metis_tac[]
-QED
-
 Theorem rui_preserves_inst_id[local]:
   !live inst. (remove_unused_inst_with preserve live inst).inst_id = inst.inst_id
 Proof
@@ -876,6 +851,26 @@ Proof
   >- metis_tac[rusp_preserves_def_dominates_uses]
 QED
 
+Theorem remove_unused_single_pass_with_every:
+  !preserve property fn.
+    EVERY property (fn_insts fn) ==>
+    EVERY property (fn_insts (remove_unused_single_pass_with preserve fn))
+Proof
+  simp[EVERY_MEM] >>
+  metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block,
+            rusp_mem_inst_original, venomFnInstsProofsTheory.MEM_fn_insts]
+QED
+
+Theorem rusp_preserves_fn_inst_wf:
+  !fn. fn_inst_wf fn ==> fn_inst_wf (remove_unused_single_pass_with preserve fn)
+Proof
+  `!func. fn_inst_wf func <=> EVERY inst_wf (fn_insts func)` by
+    (simp[fn_inst_wf_def, EVERY_MEM] >>
+     metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block,
+               venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  pop_assum (fn th => simp[th, remove_unused_single_pass_with_every])
+QED
+
 (* Forward preservation: all structural + SSA properties are preserved
    by remove_unused_single_pass_with preserve in one step *)
 Theorem rusp_preserves_all:
@@ -913,14 +908,4 @@ Proof
   rename1 `MEM inst bb.bb_instructions` >>
   `p1 inst.inst_opcode = p2 inst.inst_opcode` by metis_tac[] >>
   simp[remove_unused_inst_with_def]
-QED
-
-Theorem remove_unused_single_pass_with_every:
-  !preserve property fn.
-    EVERY property (fn_insts fn) ==>
-    EVERY property (fn_insts (remove_unused_single_pass_with preserve fn))
-Proof
-  simp[EVERY_MEM] >>
-  metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block,
-            rusp_mem_inst_original, venomFnInstsProofsTheory.MEM_fn_insts]
 QED

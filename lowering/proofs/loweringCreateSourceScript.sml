@@ -4,7 +4,8 @@ Ancestors
   list alist option loweringShapeProps loweringShapeSource ctorCallFreeExpr
   vyperTypeSystem vyperTypeContract vyperTypeContractContext supportedExprTraverse
   supportedStmtTraverse compileVyper constSubst constSubstCorrect vyperAST
-  vyperGetter vyperTypeArgFits vyperTypeBindArguments[qualified]
+  vyperGetter vyperTypeContractStaticMaps vyperTypeArgFits
+  vyperTypeBindArguments[qualified]
 
 val _ = Parse.hide "body";
 val _ = Parse.hide "tops";
@@ -284,29 +285,60 @@ Proof
     (qspec_then `e` mp_tac) >> simp[]
 QED
 
+Theorem apply_getter_subscripts_create_or_short[local]:
+  !args e.
+    (supported_expr_exists create_or_short_builtin_root (apply_getter_subscripts e args) <=>
+     supported_expr_exists create_or_short_builtin_root e) /\
+    (supported_expr_exists expr_short_builtin_root (apply_getter_subscripts e args) <=>
+     supported_expr_exists expr_short_builtin_root e)
+Proof
+  Induct >> simp[apply_getter_subscripts_def] >>
+  Cases >> simp[apply_getter_subscripts_def] >>
+  rpt gen_tac >> first_x_assum (fn ih => simp[ih]) >>
+  simp[supported_expr_exists_def, create_or_short_builtin_root_def,
+       expr_create_root_def, expr_short_builtin_root_def]
+QED
+
 Theorem public_getter_body_avoids_create:
   !top mut nr rr name args dflts ret body.
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists create_or_short_builtin_root g) /\
   public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
   ~supported_stmts_expr_exists create_or_short_builtin_root body
 Proof
-  Cases_on `top` >> simp[public_getter_def] >>
-  rpt gen_tac >>
-  Cases_on `v` >> simp[public_getter_def] >>
-  rpt CASE_TAC >> gvs[] >> strip_tac >> gvs[] >>
-  simp[supported_stmt_expr_exists_def, supported_expr_exists_def,
-       create_or_short_builtin_root_def, expr_create_root_def, expr_short_builtin_root_def] >>
-  pairarg_tac >> gvs[] >>
-  drule getter_body_avoids_create >>
-  simp[supported_expr_exists_def, create_or_short_builtin_root_def, expr_create_root_def,
-       expr_short_builtin_root_def]
+  Cases_on `top` >> simp[public_getter_def]
+  >- (rename1 `VariableDecl vis vm id ty slot` >> Cases_on `vis` >>
+      simp[public_getter_def, variable_getter_def] >>
+      Cases_on `is_ArrayT ty` >> simp[]
+      >- (simp[getter_def] >> rpt (pairarg_tac >> gvs[]) >>
+          Cases_on `vm` >> gvs[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+          fs[supported_stmt_expr_exists_def, supported_expr_exists_def,
+             apply_getter_subscripts_create_or_short] >>
+          qspecl_then [`TopLevelName ty (NONE,id)`, `BaseT (UintT 256)`,
+            `Type (ArrayT_type ty)`, `0`] mp_tac build_getter_avoids_create >>
+          simp[supported_expr_exists_def, create_or_short_builtin_root_def,
+               expr_create_root_def, expr_short_builtin_root_def]) >>
+      simp[supported_stmt_expr_exists_def, supported_expr_exists_def,
+           create_or_short_builtin_root_def, expr_create_root_def,
+           expr_short_builtin_root_def]) >>
+  rename1 `HashMapDecl vis tr id kt vt slot` >> Cases_on `vis` >>
+  simp[public_getter_def] >> rpt (pairarg_tac >> gvs[]) >>
+  rpt strip_tac >> gvs[] >> drule getter_body_avoids_create >>
+  simp[supported_expr_exists_def, create_or_short_builtin_root_def,
+       expr_create_root_def, expr_short_builtin_root_def]
 QED
 
 Theorem public_getter_defaults_nil[local]:
   public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==> dflts = []
 Proof
-  Cases_on `top` >> simp[public_getter_def] >>
-  Cases_on `v` >> simp[public_getter_def, getter_def] >>
-  rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[])
+  Cases_on `top` >> simp[public_getter_def]
+  >- (rename1 `VariableDecl vis vm id ty slot` >> Cases_on `vis` >>
+      simp[public_getter_def, variable_getter_def] >>
+      Cases_on `is_ArrayT ty` >> simp[getter_def] >>
+      rpt (pairarg_tac >> gvs[]) >>
+      Cases_on `vm` >> gvs[AllCaseEqs()]) >>
+  rename1 `HashMapDecl vis tr id kt vt slot` >> Cases_on `vis` >>
+  simp[public_getter_def, getter_def] >> rpt (pairarg_tac >> gvs[])
 QED
 
 
@@ -348,6 +380,23 @@ Theorem check_contract_runtime_bodies_avoid_create:
   runtime_bodies_avoid_create tops
 Proof
   strip_tac >>
+  (* Constantness rules out creation; typing the original getter return
+     rules out short builtin applications in its base. *)
+  `!vis e g id ty slot. MEM (VariableDecl vis (Constant e (SOME g)) id ty slot) tops ==>
+     ~supported_expr_exists create_or_short_builtin_root g` by
+    (rpt gen_tac >> disch_tac >>
+     `check_toplevel_decl [(NONE,tops)] art NONE
+        (VariableDecl vis (Constant e (SOME g)) id ty slot)` by
+       (irule check_contract_toplevel_decl_MEM_checked >> simp[] >> metis_tac[]) >>
+     pop_assum (strip_assume_tac o SIMP_RULE (srw_ss()) [check_toplevel_decl_def]) >>
+     `~supported_expr_exists expr_create_root g` by metis_tac[constant_expr_no_create] >>
+     simp[create_or_short_builtin_root_split, supported_expr_exists_disj] >>
+     fs[variable_getter_def, getter_def] >> rpt (pairarg_tac >> gvs[]) >>
+     fs[IS_SOME_EXISTS] >>
+     qpat_assum `type_stmts _ _ [Return (SOME _)] = SOME _`
+       (mp_tac o MATCH_MP (SPEC_ALL (cj 2 type_stmt_no_short_builtin))) >>
+     simp[supported_stmt_expr_exists_def, supported_expr_exists_def,
+          apply_getter_subscripts_create_or_short]) >>
   `!id r. ALOOKUP (module_consts_env tops []) id = SOME r ==>
      ~supported_expr_exists create_or_short_builtin_root r` by
     metis_tac[checked_const_replacements_avoid_create, ALOOKUP_def] >>
@@ -363,7 +412,7 @@ Proof
       disch_then (qx_choosel_then [`rawdefaults`, `rawbody`] strip_assume_tac) >>
       fs[subst_consts_fn_def]
       >- metis_tac[function_visibility_distinct] >>
-      imp_res_tac public_getter_defaults_nil >> fs[]) >>
+      drule public_getter_defaults_nil >> simp[]) >>
   rpt gen_tac >> strip_tac
   >- (drule classify_functions_external_source >> strip_tac >>
       fs[subst_consts_fn_def] >>

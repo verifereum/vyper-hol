@@ -231,7 +231,7 @@ Theorem body_assign_tuple_other_prefix:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)`
-  >- (irule tuple_assign_exact_with_borrowed_frame_prefix >> simp[] >>
+  >- (irule tuple_assign_exact_owned_rhs_prefix >> simp[] >>
       rpt (conj_tac >- first_assum ACCEPT_TAC) >>
       map_every qexists_tac [`bindings`,`env`,`env'`,`tops`] >> gvs[]) >>
   irule tuple_assign_widened_prefix_from_heads >> simp[] >>
@@ -330,7 +330,7 @@ Proof
             well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)`
   >- (qpat_x_assum `lowered_value_type cenv e = _ /\ _`
         (map_every assume_tac o CONJUNCTS) >>
-      irule tuple_assign_exact_with_borrowed_frame_prefix >>
+      irule tuple_assign_exact_owned_rhs_prefix >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>

@@ -74,6 +74,67 @@ Proof
   simp[SET_TO_LIST_INV] >> strip_tac >> simp[]
 QED
 
+Theorem obs_var_list_mem[local]:
+  !ops v. MEM v (FLAT (MAP (\op. case op of Var u => [u] | _ => []) ops)) <=>
+          MEM (Var v) ops
+Proof
+  Induct >> simp[] >> Cases >> simp[] >> metis_tac[]
+QED
+
+Theorem obs_vars_fuel_extends[local]:
+  !n fn obs. set obs SUBSET set (obs_vars_fuel n fn obs)
+Proof
+  Induct >> simp[obs_vars_fuel_def] >> rpt gen_tac >>
+  Cases_on `obs_step_step fn obs` >> simp[] >>
+  qpat_x_assum `obs_step_step fn obs = _` mp_tac >>
+  simp[obs_step_step_def, LET_THM, AllCaseEqs()] >> strip_tac >>
+  first_x_assum (qspecl_then [`fn`, `obs ++ FILTER (\v. ~MEM v obs) (obs_step fn obs)`]
+    mp_tac) >> simp[SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem obs_closure_seed[local]:
+  obs_closure fn = SOME obs /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> PHI /\
+  (MEM (Var v) inst.inst_operands \/ inst.inst_opcode = DALLOCA /\ MEM v inst.inst_outputs) ==>
+  MEM v obs
+Proof
+  strip_tac >>
+  `MEM v (obs_seeds fn)` by
+    (simp[obs_seeds_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     qexists `inst` >> gvs[obs_var_list_mem]) >>
+  gvs[obs_closure_def, LET_THM, AllCaseEqs()] >>
+  mp_tac (Q.SPECL [`LENGTH (fn_insts fn) + 1`, `fn`, `obs_seeds fn`]
+    obs_vars_fuel_extends) >> simp[SUBSET_DEF]
+QED
+
+Theorem obs_closure_copy[local]:
+  obs_closure fn = SOME obs /\ MEM inst (fn_insts fn) /\
+  (inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI) /\
+  MEM (Var v) inst.inst_operands /\ MEM w inst.inst_outputs /\ MEM w obs ==>
+  MEM v obs
+Proof
+  strip_tac >>
+  `EXISTS (\w. MEM w obs) inst.inst_outputs` by (simp[EXISTS_MEM] >> qexists `w` >> simp[]) >>
+  `MEM v (obs_step fn obs)` by
+    (simp[obs_step_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+     qexists `inst` >> simp[obs_var_list_mem]) >>
+  `obs_step_step fn obs = NONE` by gvs[obs_closure_def, LET_THM, AllCaseEqs()] >>
+  gvs[obs_step_step_def, LET_THM, AllCaseEqs(), FILTER_EQ_NIL, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem obs_closure_contains[local]:
+  obs_closure fn = SOME obs ==> fn_obs fn SUBSET set obs
+Proof
+  `!fn v. fn_obs fn v ==> !obs. obs_closure fn = SOME obs ==> MEM v obs` by
+    (ho_match_mp_tac fn_obs_ind >> rpt strip_tac
+     >- (irule obs_closure_seed >> qexistsl_tac [`fn`, `inst`] >> simp[])
+     >- (irule obs_closure_seed >> qexistsl_tac [`fn`, `inst`] >> simp[]) >>
+     metis_tac[obs_closure_copy]) >>
+  simp[SUBSET_DEF] >> rpt strip_tac >>
+  qpat_x_assum `_ IN fn_obs _` (assume_tac o REWRITE_RULE [IN_DEF]) >> metis_tac[]
+QED
+
 (* ===== The roots ===== *)
 
 Theorem MEM_opcode_root_list[local]:
@@ -190,8 +251,9 @@ Proof
 QED
 
 Theorem pv_def_check_sound[local]:
-  !pl ar pv inst v.
-    pv_def_check pl ar pv inst /\ MEM v inst.inst_outputs /\ MEM v pv ==>
+  !pl ar pv obs inst v.
+    pv_def_check pl ar pv obs inst /\
+    MEM v inst.inst_outputs /\ MEM v pv /\ MEM v obs ==>
     inst.inst_opcode = ALLOCA \/
     ((inst.inst_opcode = DALLOCA \/
       (inst.inst_opcode = PARAM /\
@@ -207,26 +269,26 @@ Proof
 QED
 
 Theorem fn_ptr_ok_check_sound_aux[local]:
-  !PL fn pv pva pvo ar.
+  !PL fn pv pva pvo ar obs.
     pointer_derived_vars fn (ptr_roots (\nm. set (PL nm)) fn) = set pv /\
     pointer_derived_vars fn (alloca_roots fn) = set pva /\
     pointer_derived_vars fn
       (ptr_roots (\nm. set (PL nm)) fn DIFF alloca_roots fn) = set pvo /\
     set ar = alloca_roots fn /\
+    fn_obs fn SUBSET set obs /\
     fn.fn_forced_alloc_positions = FEMPTY /\
     (!inst. MEM inst (fn_insts fn) ==>
             (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn \/
              inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
-            phi_check pv inst /\ write_excl_check pva pvo inst /\
-            pv_def_check (PL fn.fn_name) ar pv inst) ==>
+            phi_check pv obs inst /\ write_excl_check pva pvo inst /\
+            pv_def_check (PL fn.fn_name) ar pv obs inst) ==>
     fn_ptr_ok (\nm. set (PL nm)) fn
 Proof
   rpt gen_tac >> strip_tac >>
   `!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
              MEM inst (fn_insts fn)` by
     (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  simp[fn_ptr_ok_def, fn_pv_def, affine_pointer_ops_def,
-       phi_pv_all_var_def] >>
+  simp[fn_ptr_ok_def, phi_ptr_ok_def, fn_pv_def, affine_pointer_ops_def] >>
   rpt conj_tac
   >- (rpt gen_tac >> strip_tac >>
       Cases_on `inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn` >> simp[] >>
@@ -246,16 +308,22 @@ Proof
       `affine_check pv inst` by metis_tac[] >>
       gvs[affine_check_def] >> rpt strip_tac >> gvs[])
   >- (rpt gen_tac >> strip_tac >>
-      `phi_check pv inst` by metis_tac[] >>
-      gvs[phi_check_def, EXISTS_MEM, EVERY_MEM, PULL_EXISTS] >>
-      first_x_assum drule >> simp[] >> strip_tac >> rpt strip_tac
-      >- (first_x_assum drule >> simp[]) >>
-      first_x_assum drule >> Cases_on `op` >> simp[])
+      `phi_check pv obs inst` by metis_tac[] >>
+      `EXISTS (\op. case op of Var v => MEM v pv | _ => F)
+          inst.inst_operands` by (simp[EXISTS_MEM] >> qexists `Var v` >> simp[]) >>
+      qpat_x_assum `phi_check pv obs inst` mp_tac >>
+      simp[phi_check_def, EVERY_MEM] >> strip_tac >> conj_tac
+      >- (rpt strip_tac >> first_x_assum drule >> Cases_on `op` >> simp[]) >>
+      strip_tac >> qx_gen_tac `u` >> strip_tac >>
+      `EXISTS (\w. MEM w obs) inst.inst_outputs` by
+        (simp[EXISTS_MEM] >> fs[SUBSET_DEF] >> metis_tac[]) >>
+      first_x_assum (qspec_then `Var u` mp_tac) >> simp[])
   >- (rpt gen_tac >> strip_tac >>
       `write_excl_check pva pvo inst` by metis_tac[] >>
       gvs[write_excl_check_def]) >>
   rpt gen_tac >> strip_tac >>
-  `pv_def_check (PL fn.fn_name) ar pv inst` by metis_tac[] >>
+  `pv_def_check (PL fn.fn_name) ar pv obs inst` by metis_tac[] >>
+  `MEM v obs` by fs[SUBSET_DEF] >>
   drule_all pv_def_check_sound >> qpat_x_assum `set ar = _` (SUBST1_TAC o SYM) >>
   simp[]
 QED
@@ -273,6 +341,7 @@ Proof
   Cases_on `pv_closure fn (FILTER (\v. ~MEM v (opcode_root_list ALLOCA fn))
               (opcode_root_list DALLOCA fn ++
                param_root_list (PL fn.fn_name) fn))` >>
+  simp_tac std_ss [] >> Cases_on `obs_closure fn` >>
   simp[] >> strip_tac >>
   qspecl_then [`PL`, `fn`] mp_tac ptr_roots_lists >>
   simp_tac std_ss [LET_THM] >> strip_tac >>
@@ -281,10 +350,11 @@ Proof
   rename1 `pv_closure fn (opcode_root_list ALLOCA fn ++ _) = SOME pv_all` >>
   rename1 `pv_closure fn (opcode_root_list ALLOCA fn) = SOME pv_a` >>
   rename1 `pv_closure fn (FILTER _ _) = SOME pv_o` >>
-  qexistsl_tac [`opcode_root_list ALLOCA fn`, `pv_all`, `pv_a`, `pv_o`] >>
+  rename1 `obs_closure fn = SOME obs` >>
+  qexistsl_tac [`opcode_root_list ALLOCA fn`, `obs`, `pv_all`, `pv_a`, `pv_o`] >>
   imp_res_tac pv_closure_set >>
   conj_tac >- fs[EVERY_MEM] >>
-  rpt conj_tac >> metis_tac[]
+  rpt conj_tac >> metis_tac[obs_closure_contains]
 QED
 
 (* With no PHIs, reachable_inst is the identity, and for a well-formed
