@@ -154,35 +154,35 @@ End
    Python: get_memloc uses InstAccessOps(ofst=op, size=IRLiteral(word_scale))
    to produce a MemoryLocation with proper size. *)
 Definition operand_to_memloc_def:
-  operand_to_memloc (bp : bp_result) (addr_sp : addr_space) (Var v) =
-    bp_segment_from_ops bp
+  operand_to_memloc dfg (bp : bp_result) (addr_sp : addr_space) (Var v) =
+    bp_segment_from_ops dfg bp
       <| iao_ofst := Var v;
          iao_size := SOME (Lit (n2w (addr_space_word_scale addr_sp)));
          iao_max_size := SOME (Lit (n2w (addr_space_word_scale addr_sp))) |> /\
-  operand_to_memloc bp addr_sp (Lit w) =
+  operand_to_memloc dfg bp addr_sp (Lit w) =
     <| ml_offset := SOME (w2n w);
        ml_size := SOME (addr_space_word_scale addr_sp);
        ml_alloca := NONE;
        ml_volatile := F |> /\
-  operand_to_memloc bp addr_sp _ = ml_undefined
+  operand_to_memloc dfg bp addr_sp _ = ml_undefined
 End
 
 (* Convert load_key to mem_loc for alias checking.
    Matches Python get_memloc: MemoryLocation keys are already memlocs;
    operand keys are converted via base pointer analysis. *)
 Definition load_key_to_memloc_def:
-  load_key_to_memloc bp addr_sp (LK_Loc loc) = loc /\
-  load_key_to_memloc bp addr_sp (LK_Op op) = operand_to_memloc bp addr_sp op
+  load_key_to_memloc dfg bp addr_sp (LK_Loc loc) = loc /\
+  load_key_to_memloc dfg bp addr_sp (LK_Op op) = operand_to_memloc dfg bp addr_sp op
 End
 
 Definition load_invalidate_def:
-  load_invalidate (aliases : alias_sets) (bp : bp_result)
+  load_invalidate dfg (aliases : alias_sets) (bp : bp_result)
                   (addr_sp : addr_space)
                   (ll : load_lattice_raw) write_key =
-    let write_loc = load_key_to_memloc bp addr_sp write_key in
+    let write_loc = load_key_to_memloc dfg bp addr_sp write_key in
     if write_loc = ml_undefined then FEMPTY
     else DRESTRICT ll
-      { k | let kl = load_key_to_memloc bp addr_sp k in
+      { k | let kl = load_key_to_memloc dfg bp addr_sp k in
             kl <> ml_undefined /\ ~ma_may_alias aliases kl write_loc }
 End
 
@@ -204,9 +204,9 @@ End
    Matches Python get_read: try MemoryLocation if address space supports
    it and result is fixed; otherwise use normalized operand. *)
 Definition load_get_read_key_def:
-  load_get_read_key (bp : bp_result) addr_sp norm inst =
+  load_get_read_key dfg (bp : bp_result) addr_sp norm inst =
     if use_memloc_for_read addr_sp then
-      let loc = bp_get_read_location bp inst addr_sp in
+      let loc = bp_get_read_location dfg bp inst addr_sp in
       if ml_is_fixed loc then LK_Loc loc
       else LK_Op (norm (HD inst.inst_operands))
     else LK_Op (norm (HD inst.inst_operands))
@@ -217,9 +217,9 @@ End
    otherwise use normalized operand (address = first operand in EVM order,
    Python operands[1] after reversal). *)
 Definition load_get_write_key_def:
-  load_get_write_key (bp : bp_result) addr_sp norm inst =
+  load_get_write_key dfg (bp : bp_result) addr_sp norm inst =
     if use_memloc_for_write addr_sp then
-      let loc = bp_get_write_location bp inst addr_sp in
+      let loc = bp_get_write_location dfg bp inst addr_sp in
       if ml_is_fixed loc then LK_Loc loc
       else LK_Op (norm (HD inst.inst_operands))
     else LK_Op (norm (HD inst.inst_operands))
@@ -245,7 +245,7 @@ Definition load_transfer_def:
     if op = cfg.lc_load then
       (case (inst.inst_operands, inst.inst_outputs) of
          ([addr], [out]) =>
-           let key = load_get_read_key bp addr_sp norm inst in
+           let key = load_get_read_key ctx.lctx_dfg bp addr_sp norm inst in
            ll |+ (key, [Var out])
        | _ => ll)
     else
@@ -254,8 +254,8 @@ Definition load_transfer_def:
            if op = st then
              (case inst.inst_operands of
                 [addr; val_op] =>
-                  let key = load_get_write_key bp addr_sp norm inst in
-                  let ll' = load_invalidate ctx.lctx_aliases bp addr_sp ll key in
+                  let key = load_get_write_key ctx.lctx_dfg bp addr_sp norm inst in
+                  let ll' = load_invalidate ctx.lctx_dfg ctx.lctx_aliases bp addr_sp ll key in
                   (* Store RAW value, not normalized — matching Python.
                      Normalization happens at comparison time in transform. *)
                   ll' |+ (key, [val_op])
@@ -396,7 +396,7 @@ Definition collect_phi_actions_def:
         if inst.inst_opcode = ctx.lctx_config.lc_load then
           (case (inst.inst_operands, inst.inst_outputs) of
              ([addr], [_]) =>
-               let key = load_get_read_key bp addr_sp norm inst in
+               let key = load_get_read_key ctx.lctx_dfg bp addr_sp norm inst in
                (case FLOOKUP (unwrap_load_lattice
                                (df_at NONE result bb.bb_label idx))
                              key of
@@ -461,7 +461,7 @@ Definition load_elim_inst_def:
     else if inst.inst_opcode = cfg.lc_load then
       (case (inst.inst_operands, inst.inst_outputs) of
          ([addr], [out]) =>
-           let key = load_get_read_key bp addr_sp norm inst in
+           let key = load_get_read_key ctx.lctx_dfg bp addr_sp norm inst in
            (case FLOOKUP ll key of
               SOME [v] => mk_assign_inst inst v
             | SOME vs =>
@@ -478,7 +478,7 @@ Definition load_elim_inst_def:
            if inst.inst_opcode = st then
              (case inst.inst_operands of
                 [addr; val_op] =>
-                  let key = load_get_write_key bp addr_sp norm inst in
+                  let key = load_get_write_key ctx.lctx_dfg bp addr_sp norm inst in
                   (* Python's dfg.are_equivalent only normalizes when BOTH
                      operands are IRVariable. Match that behavior. *)
                   let are_equiv = \v1 v2.
