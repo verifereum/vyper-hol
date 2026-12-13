@@ -15,7 +15,7 @@ Theorem opcode_every_intcall:
     EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
   !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty (IntCall id) args d st)))
+      (state_insts (SND (compile_call cfn ce rt ty (IntCall abstract id) args d st)))
 Proof
   strip_tac >>
   qabbrev_tac `info = ce.ce_func_info (nsid_to_string id)` >>
@@ -302,7 +302,7 @@ Theorem opcode_every_call:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\
   P INVOKE /\ P RETURNDATACOPY /\
   ~expr_create_root (Call ann target args d) /\
-  (!id. target = IntCall id ==>
+  (!id abstract. target = IntCall abstract id ==>
     !e ty st. MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH args)) ==>
     EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode)

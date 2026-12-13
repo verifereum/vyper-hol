@@ -39,7 +39,7 @@ Theorem checked_selected_defaults_domain:
   ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) ==>
+  well_typed_expr env (Call ann (IntCall abstract (src,name)) es dflt) ==>
   MAP expr_type (subst_consts_exprs_mods (consts_env_mods mods) dflts) = MAP expr_type dflts /\
   EVERY (runtime_constant_expr mods) dflts /\
   EVERY (runtime_constant_expr mods) (subst_consts_exprs_mods (consts_env_mods mods) dflts) /\

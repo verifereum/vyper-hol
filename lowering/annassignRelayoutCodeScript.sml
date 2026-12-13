@@ -30,8 +30,8 @@ QED
 (* Even an absent return buffer is representable: the non-staging branch
    must remain available until call metadata proves a buffer was allocated. *)
 Theorem internal_call_location_cases:
-  !cfn cenv ret_ty ty fid args drv sa vv sb.
-    compile_call cfn cenv ret_ty ty (IntCall fid) args drv sa = (vv,sb) ==>
+  !cfn cenv ret_ty ty fid args drv sa vv sb abstract.
+    compile_call cfn cenv ret_ty ty (IntCall abstract fid) args drv sa = (vv,sb) ==>
     vv_location vv = NONE \/ vv_location vv = SOME LocMemory
 Proof
   rpt gen_tac >>

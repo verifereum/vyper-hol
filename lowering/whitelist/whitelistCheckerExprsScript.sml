@@ -669,7 +669,7 @@ Proof
   >- (rpt strip_tac >> gvs[well_typed_expr_def,
         expr_type_def, supported_pure_expr_def, every_pure_eta] >>
       res_tac >> fs[] >> drule_all checker_pop_agg >> simp[])
-  >~ [`supported_pure_expr _ (Call _ (IntCall _) _ _)`]
+  >~ [`supported_pure_expr _ (Call _ (IntCall _ _) _ _)`]
   >- (rpt strip_tac >> gvs[well_typed_expr_def,  expr_type_def, supported_pure_expr_def, every_pure_eta,
         supported_pure_exprs_every] >>
       res_tac >> fs[] >>

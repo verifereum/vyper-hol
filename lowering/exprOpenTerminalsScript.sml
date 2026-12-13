@@ -342,8 +342,8 @@ Proof
 QED
 
 Theorem compile_intcall_open:
-  !cfn cenv ret_ty ty fid args default_ret sa vv sb.
-    compile_call cfn cenv ret_ty ty (IntCall fid) args default_ret sa = (vv,sb) ==>
+  !cfn cenv ret_ty ty fid args default_ret sa vv sb abstract.
+    compile_call cfn cenv ret_ty ty (IntCall abstract fid) args default_ret sa = (vv,sb) ==>
     ~block_is_terminated sb
 Proof
   rpt gen_tac >> simp[compile_call_def] >>

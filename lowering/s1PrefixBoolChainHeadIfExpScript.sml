@@ -7,11 +7,11 @@ Theorem bool_chain_head_ifexp_prefix_ok:
   !cx ty c a b.
   (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_expr (IfExp ty c a b))) /\
+      (vyperTypeCallGraph$int_calls_expr_when T (IfExp ty c a b))) /\
   (!x. expr_size x < expr_size (IfExp ty c a b) /\
         (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr x)) ==> body_expr_prefix_ok cx x) ==>
+            (vyperTypeCallGraph$int_calls_expr_when T x)) ==> body_expr_prefix_ok cx x) ==>
   body_expr_prefix_ok cx (IfExp ty c a b)
 Proof
   rpt gen_tac >> strip_tac >>
