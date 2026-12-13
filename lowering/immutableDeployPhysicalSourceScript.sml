@@ -16,8 +16,8 @@ Theorem immutable_rhs_physical_typed:
 Proof
   strip_tac >>
   `expr_sim_inv ce cx env es` by fs[expr_body_pre_def] >>
-  Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-  >- (qpat_x_assum `?ann fid args drv. _` strip_assume_tac >> gvs[] >>
+  Cases_on `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+  >- (qpat_x_assum `?ann abstract fid args drv. _` strip_assume_tac >> gvs[] >>
       drule_all ifexp_intcall_read_physical_typed >> strip_tac >>
       qexists_tac `stv` >> simp[value_has_type_memory_wf] >>
       metis_tac[expr_sim_inv_memory_size]) >>
@@ -65,8 +65,8 @@ Proof
   strip_tac >>
   `type_widens_to (get_tenv cx) (lowered_value_type ce e) (expr_type e)` by
     (irule immutable_rhs_physical_widens >> qexistsl_tac [`env`,`es`] >> simp[]) >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
-  >- (qpat_x_assum `?ty fid args drv. _` strip_assume_tac >> gvs[] >>
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
+  >- (qpat_x_assum `?ty abstract fid args drv. _` strip_assume_tac >> gvs[] >>
       simp[post_value_type_def] >>
       Cases_on `is_word_type ty`
       >- metis_tac[compileEnvTheory.type_widens_to_word, vyperASTTheory.expr_type_def] >>

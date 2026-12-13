@@ -291,7 +291,6 @@ f28546364e2a3f4b bytes decode-guards  # functional/codegen/storage_variables/tes
 b80faa595bb9f7b9 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append_complex
 ba8711660c718a96 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_append_one_word_element
 ccdc9fbbbd81708f none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append
-2f008b900f3b2617 bytes vyper-5346  # functional/codegen/features/iteration/test_for_in_list::test_iterator_modified_by_abstract_override
 035898f783d1e463 bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_log[DynArray[P, 2][1]-2-[[P(a=1), P(a=2)]]-value8]
 0897ff3d5d2d4ecf bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_variable[DynArray[uint256, 2][2]-2-[[[1, 2], [3, 4]]][0]-value5]
 100b02823d49ecdc bytes vyper-5449-getter-layout  # functional/codegen/storage_variables/test_getters::test_public_list_constant_return[DynArray[P, 2]-1-[P(a=1), P(a=2)]-value6]

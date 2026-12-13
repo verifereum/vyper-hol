@@ -32,7 +32,7 @@ Theorem outcomes_free_stmt_stmts_size[local]:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -42,7 +42,7 @@ Theorem outcomes_free_stmt_stmts_size[local]:
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !n.
   (!s. 2 * stmt_size s + 2 <= n ==> !ce lc ty st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_stmt_expr_exists R s /\
@@ -51,7 +51,7 @@ Theorem outcomes_free_stmt_stmts_size[local]:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_stmt ce lc ty s st)))) /\
   (!ss. 2 * list_size stmt_size ss + 1 <= n ==> !ce lc ty st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_stmts_expr_exists R ss /\
@@ -136,7 +136,7 @@ Resume outcomes_free_stmt_stmts_size[if]:
   `2 * list_size stmt_size b2 + 1 <= n-1` by gvs[vyperASTTheory.stmt_size_def] >>
   rpt strip_tac >>
   use_expr (UNDISCH outcomes_free_stmt_if) >> simp[]
-  >>~- ([`!ann id args d. ~R (Call ann (IntCall id) args d) ==> _ (* g *)`],
+  >>~- ([`!ann id args d. ~R (Call ann (IntCall abstract id) args d) ==> _ (* g *)`],
          metis_tac[]) >>
   gvs[supported_stmt_expr_exists_def] >> conj_tac >>
   rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[]
@@ -150,12 +150,12 @@ Resume outcomes_free_stmt_stmts_size[for]:
   `2 * list_size stmt_size loop_body + 1 <= n-1` by gvs[vyperASTTheory.stmt_size_def] >>
   Cases_on `loop_iterator`
   >- (rpt strip_tac >> use_expr (UNDISCH outcomes_free_stmt_for_array) >> simp[]
-    >>~- ([`!ann id args d. ~R (Call ann (IntCall id) args d) ==> _ (* g *)`],
+    >>~- ([`!ann id args d. ~R (Call ann (IntCall abstract id) args d) ==> _ (* g *)`],
            metis_tac[]) >>
     gvs[supported_stmt_expr_exists_def] >>
     rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[]) >>
   rpt strip_tac >> use_expr (UNDISCH outcomes_free_stmt_for_range) >> simp[]
-  >>~- ([`!ann id args d. ~R (Call ann (IntCall id) args d) ==> _ (* g *)`],
+  >>~- ([`!ann id args d. ~R (Call ann (IntCall abstract id) args d) ==> _ (* g *)`],
          metis_tac[]) >>
   gvs[supported_stmt_expr_exists_def] >>
   rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[]
@@ -169,7 +169,7 @@ Theorem outcomes_free_compile_stmt_stmts_from_expr:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -178,7 +178,7 @@ Theorem outcomes_free_compile_stmt_stmts_from_expr:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   (!ce lc ty s st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_stmt_expr_exists R s /\
@@ -187,7 +187,7 @@ Theorem outcomes_free_compile_stmt_stmts_from_expr:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_stmt ce lc ty s st)))) /\
   (!ce lc ty ss st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_stmts_expr_exists R ss /\
@@ -210,7 +210,7 @@ Theorem compile_stmt_stmts_opcode_every_from_expr:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -219,7 +219,7 @@ Theorem compile_stmt_stmts_opcode_every_from_expr:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   (!ce lc ty s st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_stmt_expr_exists R s /\
@@ -228,7 +228,7 @@ Theorem compile_stmt_stmts_opcode_every_from_expr:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_stmt ce lc ty s st)))) /\
   (!ce lc ty ss st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_stmts_expr_exists R ss /\
@@ -269,7 +269,7 @@ Theorem compile_stmt_opcode_every_from_expr:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -278,7 +278,7 @@ Theorem compile_stmt_opcode_every_from_expr:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty s st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_stmt_expr_exists R s /\
@@ -315,7 +315,7 @@ Theorem compile_stmts_opcode_every_from_expr:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -324,7 +324,7 @@ Theorem compile_stmts_opcode_every_from_expr:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty ss st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_stmts_expr_exists R ss /\

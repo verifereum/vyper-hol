@@ -6,7 +6,7 @@ Ancestors
   exprLowering compileEnv
 
 Theorem internal_call_delayed_read:
-  eval_expr cx (Call ty (IntCall fid) args drv) es = (INL pv,ee) ==>
+  eval_expr cx (Call ty (IntCall abstract fid) args drv) es = (INL pv,ee) ==>
   ?v. pv = Value v /\ !ff. read_result cx pv ff = (INL v,ff)
 Proof
   Cases_on `fid` >>

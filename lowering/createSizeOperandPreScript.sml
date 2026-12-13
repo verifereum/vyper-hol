@@ -16,7 +16,7 @@ Proof
   `well_typed_exprs env args` by
     (qpat_x_assum `well_typed_expr _ (Call _ _ _ _)` mp_tac >>
      Cases_on `target`
-     >- (rename1 `IntCall nsid` >> PairCases_on `nsid` >>
+     >- (rename1 `IntCall _ nsid` >> PairCases_on `nsid` >>
          simp[Once well_typed_expr_def])
      >- (rename1 `ExtCall static skip sg opts` >> PairCases_on `sg` >>
          simp[Once well_typed_expr_def]) >>

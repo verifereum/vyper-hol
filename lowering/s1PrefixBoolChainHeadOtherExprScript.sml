@@ -11,7 +11,7 @@ Theorem bool_chain_head_other_expr_prefix_ok:
   !cx h.
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr h)) /\
+        (vyperTypeCallGraph$int_calls_expr_when T h)) /\
     (!ann bt xs. h <> Builtin ann bt xs) /\
     (!ann ct xs dr. h <> Call ann ct xs dr) /\
     (!ty c a b. h <> IfExp ty c a b) /\
@@ -19,7 +19,7 @@ Theorem bool_chain_head_other_expr_prefix_ok:
     (!x. expr_size x < expr_size h /\
         (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr x)) ==> body_expr_prefix_ok cx x) ==>
+            (vyperTypeCallGraph$int_calls_expr_when T x)) ==> body_expr_prefix_ok cx x) ==>
     body_expr_prefix_ok cx h
 Proof
   rpt gen_tac >> Cases_on `h` >> simp[] >> strip_tac >>

@@ -480,8 +480,8 @@ Theorem first_emission_intcall:
      (!fn. fn_has_code a b fn ==> ?bb i.
        lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))) ==>
-  !ce rt ty fid args dr a x b.
-  compile_call cfn ce rt ty (IntCall fid) args dr a = (x,b) ==>
+  !ce rt ty fid args dr a x b abstract.
+  compile_call cfn ce rt ty (IntCall abstract fid) args dr a = (x,b) ==>
   cs_extends a b /\
   ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
     a.cs_current_insts = b.cs_current_insts) \/
