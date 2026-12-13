@@ -2544,7 +2544,7 @@ Theorem append_return_buf_sep[local]:
                     off + sz <= b \/ b + sz' <= off) /\
          off <= i /\ i < off + sz /\ i IN tn.t_mem ==>
          i IN tn0.t_mem) /\
-      ctor_immutable_kept lo accs cenv cx s0 tn0 t tn) R ==>
+      post t tn) R ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_stmt cx (Append bt e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?cenv''.
@@ -2572,7 +2572,7 @@ Theorem append_return_buf_sep[local]:
                     off + sz <= b \/ b + sz' <= off) /\
          off <= i /\ i < off + sz /\ i IN tn.t_mem ==>
          i IN tn0.t_mem) /\
-      ctor_immutable_kept lo accs cenv cx s0 tn0 t tn) R
+      post t tn) R
 Proof
   strip_tac >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (fn outcome =>
@@ -11514,12 +11514,20 @@ Resume body_append_nested_frag_full[immutable_append_write]:
     (ready,Js,ts) [] (OK checked,Jc,tc)` >>
   rename1 `lenop = Var lx` >>
   `checked.vs_labels = ready.vs_labels /\ checked.vs_alloca_next = ready.vs_alloca_next` by
-    (qpat_assum `typed_copy_state_frame ast 0 0 ready checked`
-      (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
-     fs[venomStateTheory.venom_state_component_equality]) >>
+    (qpat_assum `typed_copy_state_frame ast 0 0 ready checked` mp_tac >>
+     simp[NoAsms,typed_copy_state_frame_def,venomStateTheory.venom_state_component_equality]) >>
   `eval_operand (Var x) checked = SOME (n2w (capture_off+capture_offset)) /\
     op_taint tc (Var x) = {} /\ op_prov Jc (Var x) = NONE /\ not_fresh_at a3 x` by
-    fs[exprSimCopyTheory.copy_old_operand_def,venomStateTheory.eval_operand_def,ptrDisciplineTheory.op_prov_def] >>
+    (`not_fresh_at ast x` by
+       (qpat_assum `copy_old_operand ast (Var x)`
+          (ACCEPT_TAC o SIMP_RULE (srw_ss()) [exprSimCopyTheory.copy_old_operand_def])) >>
+     qpat_assum `!x. not_fresh_at ast x ==> not_fresh_at a3 x /\ _`
+       (qspec_then `x` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+     qpat_assum `eval_operand (Var x) ready = _`
+       (assume_tac o PURE_REWRITE_RULE [venomStateTheory.eval_operand_def]) >>
+     qpat_assum `op_prov Js (Var x) = NONE`
+       (assume_tac o SIMP_RULE (srw_ss()) [ptrDisciplineTheory.op_prov_def]) >>
+     simp[venomStateTheory.eval_operand_def,ptrDisciplineTheory.op_prov_def]) >>
   `eval_operand lenop checked = SOME (n2w (LENGTH xs))` by simp[venomStateTheory.eval_operand_def] >>
   `capture_off+capture_offset + (32 + cap * type_memory_size tv) < dimword (:256)` by
     (qpat_assum `capture_off+capture_offset+type_memory_size (ArrayTV tv (Dynamic cap)) <= lo` mp_tac >>
@@ -11561,9 +11569,9 @@ Resume body_append_nested_frag_full[immutable_append_write]:
      qpat_assum `op_prov Jc (Var x) = NONE /\ op_prov Jc lenop = NONE ==> _` MATCH_MP_TAC >>
      simp[]) >>
   `located.vs_labels = ready.vs_labels /\ located.vs_alloca_next = ready.vs_alloca_next` by
-    (qpat_assum `typed_copy_state_frame a3 0 0 checked located`
-      (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
-     fs[venomStateTheory.venom_state_component_equality]) >>
+    (qpat_assum `typed_copy_state_frame a3 0 0 checked located` mp_tac >>
+     simp[NoAsms,typed_copy_state_frame_def,venomStateTheory.venom_state_component_equality] >>
+     simp[]) >>
   `!src. copy_old_operand ast src ==> eval_operand src located = eval_operand src ready /\
     op_taint td src = op_taint ts src /\ op_prov Jd src = op_prov Js src` by
     (qx_gen_tac `src'` >> strip_tac >>
@@ -11612,11 +11620,16 @@ Resume body_append_nested_frag_full[immutable_append_store_word]:
     (!x. sv = Var x ==> not_fresh_at a6 x)` by
     (`copy_old_operand a6 sv` by
        (match_mp_tac (Q.INST [`st` |-> `ast`] exprSimCopyTheory.copy_old_operand_mono) >>
-        simp[] >> fs[ci_mono_def]) >>
+        qpat_assum `ci_mono ast a3` mp_tac >> qpat_assum `ci_mono a3 a6` mp_tac >>
+        qpat_assum `copy_old_operand ast sv` mp_tac >> POP_ASSUM_LIST kall_tac >>
+        simp[ci_mono_def] >> decide_tac) >>
      qpat_assum `!src. copy_old_operand ast src ==> eval_operand src located = _ /\ _`
        (qspec_then `sv` (drule_then (map_every assume_tac o CONJUNCTS))) >>
      simp[GSYM exprSimCopyTheory.copy_old_operand_def]) >>
-  `compile_imm_store_word cenv.ce_imm_alloca dst sv a6 = ((),a7)` by fs[] >>
+  `compile_imm_store_word cenv.ce_imm_alloca dst sv a6 = ((),a7)` by
+    (qpat_assum `is_word_type elem` (fn word =>
+       qpat_assum `(if is_word_type elem then _ else _) a6 = ((),a7)`
+         (ACCEPT_TAC o REWRITE_RULE [word]))) >>
   `w2n (n2w cell:bytes32)+32 <= lo` by simp[] >>
   mp_tac (Q.INST [`imm` |-> `cenv.ce_imm_alloca`,`dst` |-> `dst`,`operand` |-> `sv`,
     `sa` |-> `a6`,`sb` |-> `a7`,`s` |-> `located`,`G` |-> `Jd`,`tn` |-> `td`,
@@ -11647,7 +11660,10 @@ Resume body_append_nested_frag_full[immutable_append_store_copy]:
       (qx_choosel_then [`scratch`,`b`] (map_every assume_tac o CONJUNCTS) o REWRITE_RULE [nonword])) >>
   qpat_x_assum `sv = Var scratch` SUBST_ALL_TAC >>
   `compile_imm_store_words cenv.ce_imm_alloca (Var scratch) dst
-     (type_memory_size tv DIV 32) 0 a6 = ((),a7)` by fs[] >>
+     (type_memory_size tv DIV 32) 0 a6 = ((),a7)` by
+    (qpat_assum `~is_word_type elem` (fn nonword =>
+       qpat_assum `(if is_word_type elem then _ else _) a6 = ((),a7)`
+         (ACCEPT_TAC o REWRITE_RULE [nonword]))) >>
   `32 * (type_memory_size tv DIV 32) = type_memory_size tv` by
     simp[valueEncodingPropsTheory.type_memory_size_slots] >>
   `copy_old_operand a6 dst /\ not_fresh_at a6 scratch` by
@@ -11658,15 +11674,21 @@ Resume body_append_nested_frag_full[immutable_append_store_copy]:
   `lookup_var scratch located = SOME (n2w b) /\ ptr_covers Jd td scratch located (type_memory_size tv)` by
     (`copy_old_operand ast (Var scratch)` by simp[exprSimCopyTheory.copy_old_operand_def] >>
      qpat_assum `!src. copy_old_operand ast src ==> eval_operand src located = _ /\ _`
-       (qspec_then `Var scratch` (drule_then (map_every assume_tac o CONJUNCTS))) >>
-     fs[venomStateTheory.eval_operand_def,ptrDisciplineTheory.op_prov_def] >>
+       (qspec_then `Var scratch` (drule_then (map_every
+         (assume_tac o SIMP_RULE (srw_ss())
+           [venomStateTheory.eval_operand_def,ptrDisciplineTheory.op_prov_def]) o CONJUNCTS))) >>
+     simp[] >>
      irule assignTuplePtrCopyLenTheory.ptr_covers_lookup_frame >>
      qpat_assum `ptr_covers Js ts scratch ready (type_memory_size tv)` (irule_at Any) >> simp[]) >>
   `(!base. cenv.ce_imm_alloca = SOME base ==> eval_operand base located = SOME 0w /\
     copy_old_operand a6 base /\ op_taint td base = {} /\ op_prov Jd base = NONE)` by
-    (rpt strip_tac >> simp[] >>
+    (qx_gen_tac `region_op` >> strip_tac >> simp[] >>
      irule exprSimCopyTheory.copy_old_operand_mono >> qexists_tac `ast` >>
-     `ast.cs_next_var <= a6.cs_next_var` by fs[ci_mono_def] >> simp[]) >>
+     conj_tac >-
+       (qpat_assum `ci_mono ast a3` mp_tac >> qpat_assum `ci_mono a3 a6` mp_tac >>
+        POP_ASSUM_LIST kall_tac >> simp[ci_mono_def] >> decide_tac) >>
+     qpat_assum `!region. cenv.ce_imm_alloca = SOME region ==> eval_operand region ready = _ /\ _`
+       (qspec_then `region_op` (drule_then (ACCEPT_TAC o cj 2)))) >>
   mp_tac (Q.INST [`imm` |-> `cenv.ce_imm_alloca`,`root` |-> `scratch`,`dst` |-> `dst`,
     `k` |-> `type_memory_size tv`,`capacity` |-> `type_memory_size tv`,
     `n` |-> `type_memory_size tv DIV 32`,`off` |-> `cell`,`a` |-> `b`,
@@ -11754,9 +11776,9 @@ Resume body_append_nested_frag_full[immutable_append_header]:
     (qpat_assum `eval_operand next at_store = SOME _` mp_tac >>
      SIMP_TAC bool_ss [wordsTheory.word_add_n2w]) >>
   `lo <= at_store.vs_alloca_next` by
-    (qpat_assum `typed_copy_state_frame a7 0 0 stored_end at_store`
-      (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
-     fs[venomStateTheory.venom_state_component_equality]) >>
+    (qpat_assum `typed_copy_state_frame a7 0 0 stored_end at_store` mp_tac >>
+     simp[NoAsms,typed_copy_state_frame_def,venomStateTheory.venom_state_component_equality] >>
+     simp[]) >>
   `!src. copy_old_operand ast src ==> eval_operand src at_store = eval_operand src ready /\
     op_taint th src = op_taint ts src /\ op_prov Jh src = op_prov Js src` by
     (qx_gen_tac `src'` >> strip_tac >>
@@ -11966,8 +11988,10 @@ Resume body_append_nested_frag_full[immutable_append_runtime_frame]:
        (qspec_then `var'` (drule_then (map_every assume_tac o CONJUNCTS))) >>
      qpat_assum `!p. not_fresh_at a8 p ==> lookup_var p finished = _`
        (qspec_then `var'` (drule_then assume_tac)) >>
-     fs[Abbr `q`,venomStateTheory.eval_operand_def,ptrDisciplineTheory.op_prov_def,
-        blockPrefixEquivTheory.lookup_var_set_inst_idx]) >>
+     map_every (fn (term, def) => qpat_assum term (assume_tac o SIMP_RULE (srw_ss()) [def]))
+       [(`eval_operand (Var var') at_store = _`,venomStateTheory.eval_operand_def),
+        (`op_prov Jh (Var var') = _`,ptrDisciplineTheory.op_prov_def)] >>
+     simp[Abbr `q`,blockPrefixEquivTheory.lookup_var_set_inst_idx]) >>
   suspend "immutable_append_source"
 QED
 
@@ -14345,7 +14369,9 @@ QED
 Resume body_append_storage_aggregate_frag_full[compose]:
   `cenv' = cenv` by
     (drule_all_then (assume_tac o cj 1) stmtSimAppendResolvedTheory.append_resolved_target_prefix >> simp[]) >>
-  irule append_return_buf_sep >> asm_simp_tac bool_ss [] >>
+  irule (BETA_RULE (Q.INST [`post` |->
+    `\t tn. ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Append (TopLevelNameTarget (nid0,nid1)) e])
+       cenv cx s0 tn0 t tn`] append_return_buf_sep)) >> asm_simp_tac bool_ss [] >>
   irule gas_outcome_full_initial_domain >>
   conj_tac >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   simp[] >> strip_tac >>
