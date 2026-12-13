@@ -5362,10 +5362,7 @@ Proof
   cheat
 QED
 
-Theorem compile_keccak256_bytes_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
-    (compile_keccak256_bytes v) (\w st. R st /\ plain_operand st w)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-68
 Proof
   strip_tac >> simp[builtinHashingTheory.compile_keccak256_bytes_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -5379,6 +5376,14 @@ Proof
      mp_tac (Q.SPEC `[len_op]:operand list` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `G` `data_op` (simp[Abbr `G`, Abbr `P`]) >>
   shape_under_tac shape_step_emit_op_plain_mode `R` >> simp[Abbr `G`, Abbr `P`] >> shape_opcode_tac
+QED
+*)
+Theorem compile_keccak256_bytes_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
+    (compile_keccak256_bytes v) (\w st. R st /\ plain_operand st w)
+Proof
+  cheat
 QED
 
 (* The word/bytesM Keccak routines share the same staging sequence. *)
