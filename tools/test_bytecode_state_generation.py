@@ -33,17 +33,11 @@ UNARY_INTERACTIONS = {"len", "keccak256", "convert"}
 def python_tree(source: str) -> ast.Module:
     lines = source.splitlines()
     kept = []
-    in_struct = False
+    in_declaration = False
     for line in lines:
-        if re.match(r"^struct Struct\d+:", line):
-            in_struct = True
-            kept.append("")
-            continue
-        if in_struct and line.startswith(" "):
-            kept.append("")
-            continue
-        in_struct = False
-        kept.append(line)
+        if not line.startswith(" "):
+            in_declaration = line.startswith(("struct ", "error "))
+        kept.append("" if in_declaration else line)
     normalized = "\n".join(kept)
     normalized = re.sub(r"(?m)^(\s*for\s+[a-z]\d+):\s*.*?(\s+in\s+)", r"\1\2", normalized)
     return ast.parse(normalized)
@@ -130,6 +124,11 @@ def function_variables(function: ast.FunctionDef) -> dict[str, str]:
 
 
 class FamilyRotationTests(unittest.TestCase):
+    def test_bytecode_parity_skips_explicit_abi_decode(self) -> None:
+        seed = "20261202:108"
+        self.assertIn("abi_decode(", generated_source(seed))
+        self.assertNotIn("abi_decode(", generated_source(seed, include_abi_decode=False))
+
     def test_each_program_has_one_family_and_seeds_rotate_all_three(self):
         abi = [{"type": "function", "name": "f1", "inputs": []}]
         for base in (0, 20261202):
@@ -157,6 +156,56 @@ class FamilyRotationTests(unittest.TestCase):
         self.assertEqual([call["function"] for call in plan],
                          ["state_fund", "state_send", "state_create",
                           "state_sequence_seed", "state_sequence_update"])
+
+    def test_seeded_programs_include_control_flow_and_failure_entries(self) -> None:
+        required = {
+            "cf_loop": {("continue", None), ("break", None), ("elif", None)},
+            "cf_reason": {("indexed raise", "reason")},
+            "cf_assert": {("assert", "reason")},
+            "cf_raise": {("raise", None)},
+            "cf_unreachable": {("raise", "UNREACHABLE"), ("assert", "UNREACHABLE")},
+            "cf_custom": {("raise", "FlowError(item=item)"), ("assert", "FlowError(item=item)")},
+            "cf_store": {("decorator", "nonreentrant"), ("return", None)},
+            "cf_read": {("decorator", "nonreentrant"), ("decorator", "view")},
+        }
+        entry_names = set()
+        range_forms = set()
+        for index in range(64):
+            tree = python_tree(generated_source(f"20261202:{index}"))
+            functions = [node for node in tree.body
+                         if type(node) is ast.FunctionDef and node.name.startswith("cf_")]
+            external, = (node for node in functions
+                         if any(type(decorator) is ast.Name and decorator.id == "external"
+                                for decorator in node.decorator_list))
+            entry_names.add(external.name)
+            shapes = {("decorator", decorator.id) for decorator in external.decorator_list}
+            for node in (child for function in functions for child in ast.walk(function)):
+                match node:
+                    case ast.Raise(exc=exc):
+                        shapes.add(("raise", exc and ast.unparse(exc)))
+                    case ast.Assert(msg=msg):
+                        shapes.add(("assert", msg and ast.unparse(msg)))
+                    case ast.Return(value=None):
+                        shapes.add(("return", None))
+                    case ast.Break() | ast.Continue():
+                        shapes.add((type(node).__name__.lower(), None))
+                    case ast.If(orelse=[ast.If()]):
+                        shapes.add(("elif", None))
+            helpers = {function.name: function for function in functions}
+            for loop in (node for node in ast.walk(external) if type(node) is ast.For):
+                for node in ast.walk(loop):
+                    match node:
+                        case ast.Subscript(value=ast.Name(),
+                                           slice=ast.Call(func=ast.Attribute(attr=name))):
+                            shapes.update(("indexed raise", ast.unparse(child.exc))
+                                          for child in ast.walk(helpers[name])
+                                          if type(child) is ast.Raise and child.exc)
+            self.assertLessEqual(required[external.name], shapes, external.name)
+            if external.name == "cf_loop":
+                loop, = (node for node in external.body if type(node) is ast.For)
+                range_forms.add((len(loop.iter.args), tuple(arg.arg for arg in loop.iter.keywords)))
+        self.assertEqual(range_forms, {(2, ()), (1, ("bound",)), (2, ("bound",))})
+        self.assertEqual(entry_names, set(required))
 
 
 class RandomProgramShapeTests(unittest.TestCase):
@@ -834,6 +883,43 @@ def g6(a0: uint256, a1: uint256) -> uint256:
                 self.assertIsInstance(nested[0], bool)
                 self.assertIn(nested[1], addresses)
 
+    def test_dynamic_abi_arguments_include_empty_and_boundary_lengths(self) -> None:
+        rng = random.Random(0)
+        for abi_type, decode in (("bytes", lambda value: bytes.fromhex(value[2:])),
+                                 ("string", lambda value: value.encode("ascii"))):
+            with self.subTest(abi_type=abi_type):
+                lengths = {len(decode(abi_value({"type": abi_type}, rng, ())))
+                           for _ in range(100)}
+                self.assertTrue({0, 31, 32, 33, 64} <= lengths)
+                self.assertLessEqual(max(lengths), 64)
+
+    def test_seeded_bytes_and_string_builtins_use_call_arguments(self) -> None:
+        builtins = {"concat", "slice", "keccak256", "sha256", "convert", "abi_encode"}
+        reached: set[tuple[str, str]] = set()
+        for tree in self.trees[:256]:
+            function = tree.body[-1]
+            parameters = function_variables(function)
+            for call in ast.walk(function):
+                if type(call) is not ast.Call or type(call.func) is not ast.Name:
+                    continue
+                if call.func.id not in builtins or not call.args or type(call.args[0]) is not ast.Name:
+                    continue
+                argument = parameters[call.args[0].id].split("[")[0]
+                reached.add((call.func.id, argument))
+        self.assertLessEqual({(builtin, argument) for builtin in builtins
+                              for argument in ("Bytes", "String")}, reached)
+
+    def test_generated_aggregate_types_bound_literal_expansion(self) -> None:
+        def leaves(ty: str, program: Program) -> int:
+            if ty in program.structs:
+                return sum(leaves(field.ty, program) for field in program.structs[ty])
+            info = array_info(ty)
+            return info.length * leaves(info.element, program) if info else 1
+
+        largest = max(leaves(ty, program)
+                      for program in self.programs for ty in program.types)
+        self.assertLessEqual(largest, 32)
+
     def test_array_literal_indices_are_in_bounds(self):
         for source, tree in zip(self.sources, self.trees):
             arrays = {name: 2 if ty == SARRAY else 3
@@ -1149,6 +1235,43 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
             actual = decode(types, bytes.fromhex(call["output"]))
             self.assertEqual(actual[:3], (expected, bytes.fromhex(blob[2:]), text))
         self.assertEqual(calls[-1]["output"], calls[-2]["output"])
+
+    @unittest.skipUnless(NATIVE_RUNNER.is_file(), "requires the emitted native runner")
+    def test_seeded_explicit_abi_roundtrip_replays_byte_and_string_values(self) -> None:
+        seed = "20261202:108"
+        source = generated_source(seed)
+        match = re.search(r"def (f\d+)\(a0: String\[64\], a1: Bytes\[64\], a2: address\)", source)
+        self.assertIsNotNone(match)
+        address = "0x" + "11" * 20
+        calls = [{"function": match[1], "args": [text, "0x" + "ab" * length, address]}
+                 for text, length in (("", 0), ("a" * 33, 64), ("b" * 64, 31))]
+        actual = self.replay_calls(source, seed, calls)
+        self.assertEqual([call["call_succeeded"] for call in actual], [True] * len(calls))
+
+    def replay_calls(self, source: str, seed: str, calls: list[dict]) -> list[dict]:
+        directory, config = self.make_case(source, calls=calls, **generated_deployment(seed))
+        runner = Namespace(reference_timeout=120, timeout=30, runner=NATIVE_RUNNER)
+        with NATIVE_RUNNER.open("rb") as stream:
+            digest = file_digest(stream, "sha256").hexdigest()
+        result = run_program(directory, config, runner, digest, client=self.client)
+        self.assertIsNone(result.reference_failure)
+        self.assertEqual([sequence.status for sequence in result.sequences], ["passed"])
+        _, _, actual = self.execution(directory)
+        return actual
+
+    @unittest.skipUnless(NATIVE_RUNNER.is_file(), "requires the emitted native runner")
+    def test_seeded_bounded_range_replays_loop_control_and_reverts(self) -> None:
+        seed = "20261202:0"
+        calls = json.loads('''[
+            {"function": "cf_loop", "args": [1, 5]},
+            {"function": "cf_loop", "args": [0, 6]},
+            {"function": "cf_loop", "args": [2, 1]},
+            {"function": "cf_loop", "args": [2, 2]}
+        ]''')
+        actual = self.replay_calls(generated_source(seed), seed, calls)
+        self.assertEqual([call["call_succeeded"] for call in actual], [True, False, False, True])
+        self.assertEqual([int(call["output"], 16) for call in actual if call["call_succeeded"]],
+                         [5, 0])
 
 
 if __name__ == "__main__":
