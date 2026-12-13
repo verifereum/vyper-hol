@@ -1,7 +1,8 @@
 Theory cfgNormDjump
 Ancestors
   cfgNormSupplySim cfgNormSupplyProofs cfgNormDefs cfgTransform cfgTransformProps
-  venomExecSemantics venomExecProofs venomState venomInst venomWf list pred_set
+  venomExecSemantics venomExecProofs venomLabelOperands venomState venomInst
+  venomWf list pred_set
 Libs
   stepInstBaseLib
 

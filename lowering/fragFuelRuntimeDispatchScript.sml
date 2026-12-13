@@ -15,7 +15,8 @@
 Theory fragFuelRuntimeDispatch
 Ancestors
   fragFuel fragExec moduleLowering compileEnv emitHelper venomInst
-  venomExecSemantics venomExecProofs venomState list alist pred_set pair
+  venomExecSemantics venomExecProofs venomLabelOperands venomState
+  list alist pred_set pair
 Libs
   fragFuelLib
 
