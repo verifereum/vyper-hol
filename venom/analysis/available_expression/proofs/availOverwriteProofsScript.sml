@@ -2,7 +2,8 @@ Theory availOverwriteProofs
 Ancestors
   availExprProofs availExprDefs worklistWfProofs dfOverwriteProofs dfAnalyzeDefs
   worklistDefs cfgAnalysisProps cfgHelpers cfgDefs venomWf venomInst
-  venomFnInstsProofs venomExecProofs finite_map list rich_list pred_set arithmetic
+  venomFnInstsProofs venomExecProofs venomWfProps
+  finite_map list rich_list pred_set arithmetic
 
 Overload "avail_iteration"[local] = ``
   <| di_missing_neighbor := SOME (SOME avail_empty);
