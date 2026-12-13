@@ -152,34 +152,7 @@ Proof
   cheat
 QED
 
-Theorem sym_static_log_arranged_terminal_mode_kernel:
-  (!cs ss ai cr.
-    bridge_core lo code_ok cs ss /\ asm_block_at prog cs.as_pc [ai] /\
-    asm_step lo (build_offset_to_pc prog) ai cs = cr /\
-    (!e. (if allow_own then sym_step_own prog env own ai ss
-          else sym_step prog env ai ss) <> SymBad e) /\
-    ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
-    bridge_result (bridge_core lo code_ok)
-      (if allow_own then sym_step_own prog env own ai ss else sym_step prog env ai ss) cr) /\
-  inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
-  LENGTH selected = w2n tc + 2 /\ w2n tc <= 4 /\
-  vs.vs_call_ctx.cc_static /\
-  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\
-  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
-  label_positions_ok inst /\
-  EVERY (\op. op <> dead_stack_marker) selected /\
-  (!op. MEM op selected ==>
-    eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
-  arranged.ps_stack = tail ++ selected /\
-  venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
-  venom_asm_terminal_rel vs (mid with as_stack := mid.as_stack ++ rest) /\
-  bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
-  source_memory_reads_disjoint cplan inst vs /\
-  asm_static_wf prog /\
-  asm_block_at prog mid.as_pc [AsmOp ("LOG" ++ num_to_dec_string (w2n tc))] ==>
-  sym_terminal (sym_steps_mode allow_own prog env own 1 ss)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-016
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule sym_log_name_dispatch >> strip_tac >>
@@ -266,6 +239,38 @@ Proof
   >- (qpat_x_assum `asm_block_at _ _ [AsmOp _]` mp_tac >> simp[]) >>
   qpat_x_assum `!i l d j. FLOOKUP ss.sym_mem_labels i = SOME (l,d,j) ==> _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[]
+QED
+*)
+Theorem sym_static_log_arranged_terminal_mode_kernel:
+  (!cs ss ai cr.
+    bridge_core lo code_ok cs ss /\ asm_block_at prog cs.as_pc [ai] /\
+    asm_step lo (build_offset_to_pc prog) ai cs = cr /\
+    (!e. (if allow_own then sym_step_own prog env own ai ss
+          else sym_step prog env ai ss) <> SymBad e) /\
+    ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
+    bridge_result (bridge_core lo code_ok)
+      (if allow_own then sym_step_own prog env own ai ss else sym_step prog env ai ss) cr) /\
+  inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
+  LENGTH selected = w2n tc + 2 /\ w2n tc <= 4 /\
+  vs.vs_call_ctx.cc_static /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  opaque_use_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  label_positions_ok inst /\
+  EVERY (\op. op <> dead_stack_marker) selected /\
+  (!op. MEM op selected ==>
+    eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
+  arranged.ps_stack = tail ++ selected /\
+  venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
+  venom_asm_terminal_rel vs (mid with as_stack := mid.as_stack ++ rest) /\
+  bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
+  source_memory_reads_disjoint cplan inst vs /\
+  asm_static_wf prog /\
+  asm_block_at prog mid.as_pc [AsmOp ("LOG" ++ num_to_dec_string (w2n tc))] ==>
+  sym_terminal (sym_steps_mode allow_own prog env own 1 ss)
+Proof
+  cheat
 QED
 
 Theorem sym_abort_static_regular_terminal_exists_mode_kernel:

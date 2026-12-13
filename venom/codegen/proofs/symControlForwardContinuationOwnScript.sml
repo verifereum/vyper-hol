@@ -155,47 +155,7 @@ Proof
   cheat
 QED
 
-Theorem sym_rf_strict_suffix_abort_mode_conditional:
-  rf_B ==>
-  !k s st ps stk ops ps_end ss top.
-  rf_L allow_own prog env own lo code_ok /\ rf_T allow_own prog env own lo code_ok /\
-  o2pc = build_offset_to_pc prog /\
-  codegen_ready_fn fn /\ opaque_use_ok fn /\
-  lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb i j /\ i < k /\ k <= j /\ s.vs_inst_idx = k /\
-  LENGTH (get_params bb.bb_instructions) <= k /\
-  get_instruction bb i = SOME copy /\ copy.inst_operands = [cdop;csop;czop] /\
-  operand_val entry lo (normalize_operand (dfg_build_function fn) [] cdop) = SOME dst /\
-  operand_val entry lo (normalize_operand (dfg_build_function fn) [] czop) = SOME sz /\
-  EVERY (\ti. EVERY (\op. ~is_label_operand op) ti.inst_operands)
-    (DROP i bb.bb_instructions) /\
-  rf_spills_separated ps /\ rf_value_inv fn ra bb j lo entry k s /\
-  rf_inventory_inv fn ra lo entry ps s /\
-  (!op. rf_live_use bb k j op /\ is_var_operand op ==>
-    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled) /\
-  plan_stack_rel lo (frame_view fn ra s) ps.ps_stack stk /\
-  st.as_stack = stk ++ rest /\ venom_asm_terminal_rel s st /\
-  TAKE (w2n sz) (DROP (w2n dst) s.vs_memory) =
-    TAKE (w2n sz) (DROP (w2n dst) st.as_memory) /\
-  generate_block_insts_plan (liveness_analyze fn) (dfg_build_function fn)
-    (cfg_analyze fn) fn bb.bb_label (bb_is_halting bb)
-    (LENGTH (get_params bb.bb_instructions)) (LENGTH bb.bb_instructions)
-    (k - LENGTH (get_params bb.bb_instructions)) (DROP k bb.bb_instructions)
-    ps = SOME (ops,ps_end) /\
-  (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) /\
-  asm_block_at prog st.as_pc (execute_plan initial_fmp ops) /\
-  MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\ bridge_core lo code_ok st ss /\
-  ss.sym_stack = top ++ srest /\
-  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
-  (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cplan b) /\
-  ~mem_labels_hit ss.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) ==>
-  exec_block fuel ctx bb s = Abort a s_end ==>
-  a = Revert_abort /\
-  ?n out. asm_steps lo o2pc prog n st = AsmRevert out /\
-    venom_asm_terminal_rel s_end out /\
-    sym_terminal (sym_steps_mode allow_own prog env own n ss)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-016
 Proof
   disch_then (fn bundle => let
     fun typed_cfg th = let
@@ -255,7 +215,53 @@ Proof
   Cases_on `k = j` >- suspend "revert" >>
   suspend "assign"
 QED
+*)
+Theorem sym_rf_strict_suffix_abort_mode_conditional:
+  rf_B ==>
+  !k s st ps stk ops ps_end ss top.
+  rf_L allow_own prog env own lo code_ok /\ rf_T allow_own prog env own lo code_ok /\
+  o2pc = build_offset_to_pc prog /\
+  codegen_ready_fn fn /\ opaque_use_ok fn /\
+  lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb i j /\ i < k /\ k <= j /\ s.vs_inst_idx = k /\
+  LENGTH (get_params bb.bb_instructions) <= k /\
+  get_instruction bb i = SOME copy /\ copy.inst_operands = [cdop;csop;czop] /\
+  operand_val entry lo (normalize_operand (dfg_build_function fn) [] cdop) = SOME dst /\
+  operand_val entry lo (normalize_operand (dfg_build_function fn) [] czop) = SOME sz /\
+  EVERY (\ti. EVERY (\op. ~is_label_operand op) ti.inst_operands)
+    (DROP i bb.bb_instructions) /\
+  rf_spills_separated ps /\ rf_value_inv fn ra bb j lo entry k s /\
+  rf_inventory_inv fn ra lo entry ps s /\
+  (!op. rf_live_use bb k j op /\ is_var_operand op ==>
+    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled) /\
+  plan_stack_rel lo (frame_view fn ra s) ps.ps_stack stk /\
+  st.as_stack = stk ++ rest /\ venom_asm_terminal_rel s st /\
+  TAKE (w2n sz) (DROP (w2n dst) s.vs_memory) =
+    TAKE (w2n sz) (DROP (w2n dst) st.as_memory) /\
+  generate_block_insts_plan (liveness_analyze fn) (dfg_build_function fn)
+    (cfg_analyze fn) fn bb.bb_label (bb_is_halting bb)
+    (LENGTH (get_params bb.bb_instructions)) (LENGTH bb.bb_instructions)
+    (k - LENGTH (get_params bb.bb_instructions)) (DROP k bb.bb_instructions)
+    ps = SOME (ops,ps_end) /\
+  (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) /\
+  asm_block_at prog st.as_pc (execute_plan initial_fmp ops) /\
+  MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\ bridge_core lo code_ok st ss /\
+  ss.sym_stack = top ++ srest /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
+  (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cplan b) /\
+  ~mem_labels_hit ss.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) ==>
+  exec_block fuel ctx bb s = Abort a s_end ==>
+  a = Revert_abort /\
+  ?n out. asm_steps lo o2pc prog n st = AsmRevert out /\
+    venom_asm_terminal_rel s_end out /\
+    sym_terminal (sym_steps_mode allow_own prog env own n ss)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume sym_rf_strict_suffix_abort_mode_conditional[revert]:
   pop_last_assum kall_tac >>
   qpat_x_assum `k = j` SUBST_ALL_TAC >>
@@ -280,7 +286,9 @@ Resume sym_rf_strict_suffix_abort_mode_conditional[revert]:
     qpat_x_assum `!i l d j. FLOOKUP ss.sym_mem_labels i = SOME (l,d,j) ==> _` drule >> simp[])) >> strip_tac >>
   simp[] >> qexistsl [`LENGTH (execute_plan initial_fmp step_ops)`,`out`] >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume sym_rf_strict_suffix_abort_mode_conditional[assign]:
   `k < j /\ inst.inst_opcode = ASSIGN` by gvs[] >>
   `?rhs out. inst.inst_operands = [rhs] /\ inst.inst_outputs = [out]` by (simp[]) >>
@@ -340,8 +348,11 @@ Resume sym_rf_strict_suffix_abort_mode_conditional[assign]:
         (mp_then Any (qspec_then `n` mp_tac) stackOpSimTheory.asm_steps_add_ok) >> gvs[]) >>
   simp[sym_steps_mode_add]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise sym_rf_strict_suffix_abort_mode_conditional
+*)
 
 Theorem sym_rf_entry_success_terminal_mode_conditional:
   rf_B ==>

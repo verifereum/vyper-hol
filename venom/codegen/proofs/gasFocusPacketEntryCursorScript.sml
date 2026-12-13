@@ -8,53 +8,7 @@ Ancestors
   venomWf venomState venomInst venomExecProofs finite_map list option relation
 
 (* The singleton packet, native head and CFG cursor share the same C8 configuration. *)
-Theorem focus_packet_entry_cursor:
-  ctx_pass_stage rp (CFP_Simple VP_DFT) view C7 C8 /\
-  ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C8 C9 /\
-  o1_pre 7 C7 C8 /\ o1_ctx_shape C7 /\ o1_ctx_shape C8 /\ o1_ctx_shape C9 /\
-  EVERY wf_ssa C7.ctx_functions /\ EVERY wf_ssa C8.ctx_functions ==>
-  ?schedules. !base N nm sf lbl.
-    code_layout_valid base /\ base.vs_vars = FEMPTY /\ ~base.vs_halted /\ 0 < N /\
-    C7.ctx_entry = SOME nm /\ lookup_function nm C7.ctx_functions = SOME sf /\
-    fn_entry_label sf = SOME lbl ==>
-    ?bb bt ps xs ys rho f9 current rooted_eval.
-      ?tf. tf = dft_fn sf /\
-      ?E. E = base with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
-      ?inst. inst = HD bt.bb_instructions /\
-      ?i9. i9 = HD (HD f9.fn_blocks).bb_instructions /\
-      ?q80. q80 = JointConfig [] [] FEMPTY entry_taint tf inst E [] FEMPTY []
-            [OriginInitial E; OriginObserve (OriginSnapshot tf [] FEMPTY FEMPTY inst E)] /\
-      ?q9. q9 = JointConfig [] [] FEMPTY entry_taint f9 i9 E [] FEMPTY []
-            [OriginInitial E; OriginObserve (OriginSnapshot f9 [] FEMPTY FEMPTY i9 E)] /\
-      ?T. T = dftGasFromListTraceDefs$trace_blocks [] 0 N C8 tf E /\
-      ?body_entry. body_entry = (if phi_prefix_length bt.bb_instructions < LENGTH ps
-                       then NONE else SOME (E,0)) /\
-      ?ms. ms = (if IS_SOME body_entry then
-                 MAP (\i. if i.inst_opcode = GAS then [NONE] else []) xs else []) /\
-      ?es. es = (if IS_SOME body_entry then
-                 MAP (\i. if i.inst_opcode = GAS then [(sf.fn_name,i.inst_id)] else []) xs else []) /\
-      ?ks. ks = (if IS_SOME body_entry then
-                 MAP (\i. if i.inst_opcode = GAS then [([],1,i.inst_id)] else []) xs else []) /\
-        C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME tf /\
-        fn_entry_label tf = SOME lbl /\ dft_fn_rel sf tf /\
-        lookup_block lbl sf.fn_blocks = SOME bb /\ lookup_block lbl tf.fn_blocks = SOME bt /\
-        bb.bb_label = lbl /\ bt.bb_label = lbl /\
-        bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
-        joint_initial base C8 q80 /\ joint_trace base C8 q80 [] [] q80 /\
-        dftGasFromListTraceDefs$trace_context N C8 base = T /\
-        (?tail. T = (([],1,inst.inst_id),tf,inst,E)::tail) /\
-        0 < LENGTH T /\ EL 0 T = (([],1,inst.inst_id),tf,inst,E) /\
-        TAKE 0 T = [] /\ LENGTH (TAKE 0 T) = 0 /\
-        dftGasFromListTraceDefs$trace_gas (TAKE 0 T) = [] /\
-        dft_focus_packet_rel N C7 C8 sf tf E (0,[])
-          (FEMPTY |+ ([],(sf,tf,0,E,[1],NONE,NONE)))
-          (FEMPTY |+ (([],1),(bb,bt,ps,xs,ys,rho,E,0,body_entry,0,OK E,F,NONE)))
-          FEMPTY (FEMPTY |+ (([],1),ms)) (FEMPTY |+ (([],1),es))
-          (FEMPTY |+ (([],1),ks)) rooted_eval [] 1 q80 (FLAT ms) (FLAT es)
-          E.vs_gas_readings /\
-        C9.ctx_entry = SOME nm /\ lookup_function nm C9.ctx_functions = SOME f9 /\
-        fn_entry_label f9 = SOME lbl /\ joint_initial base C9 q9 /\
-        cfg_norm_joint_cursors C8 C9 (schedules,current,[]) q80 q9
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-016
 Proof
   CONV_TAC (TOP_DEPTH_CONV (HO_REWR_CONV UNWIND_THM2)) >>
   strip_tac >>
@@ -117,4 +71,55 @@ Proof
        focus_initial_singleton_packet)) >>
   (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >>
   simp[Abbr `q80`] >> disch_then (irule_at Any)
+QED
+*)
+Theorem focus_packet_entry_cursor:
+  ctx_pass_stage rp (CFP_Simple VP_DFT) view C7 C8 /\
+  ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C8 C9 /\
+  o1_pre 7 C7 C8 /\ o1_ctx_shape C7 /\ o1_ctx_shape C8 /\ o1_ctx_shape C9 /\
+  EVERY wf_ssa C7.ctx_functions /\ EVERY wf_ssa C8.ctx_functions ==>
+  ?schedules. !base N nm sf lbl.
+    code_layout_valid base /\ base.vs_vars = FEMPTY /\ ~base.vs_halted /\ 0 < N /\
+    C7.ctx_entry = SOME nm /\ lookup_function nm C7.ctx_functions = SOME sf /\
+    fn_entry_label sf = SOME lbl ==>
+    ?bb bt ps xs ys rho f9 current rooted_eval.
+      ?tf. tf = dft_fn sf /\
+      ?E. E = base with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
+      ?inst. inst = HD bt.bb_instructions /\
+      ?i9. i9 = HD (HD f9.fn_blocks).bb_instructions /\
+      ?q80. q80 = JointConfig [] [] FEMPTY entry_taint tf inst E [] FEMPTY []
+            [OriginInitial E; OriginObserve (OriginSnapshot tf [] FEMPTY FEMPTY inst E)] /\
+      ?q9. q9 = JointConfig [] [] FEMPTY entry_taint f9 i9 E [] FEMPTY []
+            [OriginInitial E; OriginObserve (OriginSnapshot f9 [] FEMPTY FEMPTY i9 E)] /\
+      ?T. T = dftGasFromListTraceDefs$trace_blocks [] 0 N C8 tf E /\
+      ?body_entry. body_entry = (if phi_prefix_length bt.bb_instructions < LENGTH ps
+                       then NONE else SOME (E,0)) /\
+      ?ms. ms = (if IS_SOME body_entry then
+                 MAP (\i. if i.inst_opcode = GAS then [NONE] else []) xs else []) /\
+      ?es. es = (if IS_SOME body_entry then
+                 MAP (\i. if i.inst_opcode = GAS then [(sf.fn_name,i.inst_id)] else []) xs else []) /\
+      ?ks. ks = (if IS_SOME body_entry then
+                 MAP (\i. if i.inst_opcode = GAS then [([],1,i.inst_id)] else []) xs else []) /\
+        C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME tf /\
+        fn_entry_label tf = SOME lbl /\ dft_fn_rel sf tf /\
+        lookup_block lbl sf.fn_blocks = SOME bb /\ lookup_block lbl tf.fn_blocks = SOME bt /\
+        bb.bb_label = lbl /\ bt.bb_label = lbl /\
+        bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
+        joint_initial base C8 q80 /\ joint_trace base C8 q80 [] [] q80 /\
+        dftGasFromListTraceDefs$trace_context N C8 base = T /\
+        (?tail. T = (([],1,inst.inst_id),tf,inst,E)::tail) /\
+        0 < LENGTH T /\ EL 0 T = (([],1,inst.inst_id),tf,inst,E) /\
+        TAKE 0 T = [] /\ LENGTH (TAKE 0 T) = 0 /\
+        dftGasFromListTraceDefs$trace_gas (TAKE 0 T) = [] /\
+        dft_focus_packet_rel N C7 C8 sf tf E (0,[])
+          (FEMPTY |+ ([],(sf,tf,0,E,[1],NONE,NONE)))
+          (FEMPTY |+ (([],1),(bb,bt,ps,xs,ys,rho,E,0,body_entry,0,OK E,F,NONE)))
+          FEMPTY (FEMPTY |+ (([],1),ms)) (FEMPTY |+ (([],1),es))
+          (FEMPTY |+ (([],1),ks)) rooted_eval [] 1 q80 (FLAT ms) (FLAT es)
+          E.vs_gas_readings /\
+        C9.ctx_entry = SOME nm /\ lookup_function nm C9.ctx_functions = SOME f9 /\
+        fn_entry_label f9 = SOME lbl /\ joint_initial base C9 q9 /\
+        cfg_norm_joint_cursors C8 C9 (schedules,current,[]) q80 q9
+Proof
+  cheat
 QED

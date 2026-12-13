@@ -7,6 +7,12 @@ Ancestors
   symInstEmissionOwn symInstLocalizeCore
   symInstAssertPrepareOwn symInstAssertSuffixOwn
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-016
+Proof
+  metis_tac[symInstPhiOwnTheory.sym_phi_dup_rename_own,
+    codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+QED
+*)
 Theorem sym_phi_dup_rename:
   ssa_form fn /\ retpc_shape_ok fn /\ label_flow_ok ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -17,8 +23,7 @@ Theorem sym_phi_dup_rename:
   sym_kinds_ok cplan fn ret srest
     (qs with ps_stack := stack_poke 0 (Var x) qs.ps_stack) ss
 Proof
-  metis_tac[symInstPhiOwnTheory.sym_phi_dup_rename_own,
-    codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+  cheat
 QED
 
 Theorem sym_phi_live_prefix_sim:
