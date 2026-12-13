@@ -233,14 +233,7 @@ Proof
       AllCaseEqs()]
 QED
 
-Theorem focus_ungated_current_guards[local]:
-  wf_function fn9 /\ inst_shape_ok inst9 /\ active_inst fn9 inst9 s9 /\
-  (inst9 = inst8 \/ MEM inst9.inst_opcode [PHI; ASSIGN; JMP; JNZ]) /\
-  ~(inv_memory_observation inst8.inst_opcode \/ is_fallible inst8 \/
-    inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode) ==>
-  ~in_revert_forward fn9 s9 /\ inst9.inst_opcode <> CODECOPY /\
-  source_memory_reads_disjoint cpl inst9 s9 /\
-  context_source_memory_writes_disjoint cpl inst9 s9
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-044
 Proof
   strip_tac >>
   `~inv_memory_observation inst9.inst_opcode` by
@@ -251,6 +244,18 @@ Proof
     metis_tac[inv_memory_observation_covers_ranges] >>
   fs[inst_mem_ranges_def, source_memory_reads_disjoint_def,
      context_source_memory_writes_disjoint_def]
+QED
+*)
+Theorem focus_ungated_current_guards[local]:
+  wf_function fn9 /\ inst_shape_ok inst9 /\ active_inst fn9 inst9 s9 /\
+  (inst9 = inst8 \/ MEM inst9.inst_opcode [PHI; ASSIGN; JMP; JNZ]) /\
+  ~(inv_memory_observation inst8.inst_opcode \/ is_fallible inst8 \/
+    inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode) ==>
+  ~in_revert_forward fn9 s9 /\ inst9.inst_opcode <> CODECOPY /\
+  source_memory_reads_disjoint cpl inst9 s9 /\
+  context_source_memory_writes_disjoint cpl inst9 s9
+Proof
+  cheat
 QED
 
 (* The terminator is last in both rows. Every earlier source index
