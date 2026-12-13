@@ -2185,7 +2185,8 @@ Proof
         qpat_x_assum `!s. memory_refs _ = []` (qspec_then `sa` assume_tac) >>
         simp[compile_convert_bytestring_shape, vyperASTTheory.expr_type_def] >>
         Cases_on `compile_expr cenv ann (Call ann (IntCall fid) args drv) sa` >>
-        gvs[] >> rpt (pairarg_tac >> gvs[]) >> IF_CASES_TAC >>
+        gvs[pairTheory.pair_CASE_UNCURRY, combinTheory.C_THM] >>
+        rpt (pairarg_tac >> gvs[]) >> IF_CASES_TAC >>
         simp[exprBopLoweringTheory.as_ptr_val_pair, contextTheory.mk_ptr_def]) >>
       first_assum ACCEPT_TAC) >>
   `expr_sim ctx func cenv cx (expr_type e) e es` by
