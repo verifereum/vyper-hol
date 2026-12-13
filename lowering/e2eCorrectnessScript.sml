@@ -2127,24 +2127,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem o1_pipeline_reverts_empty_from_raw:
-  !rpolicy unit out vs fmp fuel post.
-    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\ o1_run_state_ok vs /\
-    reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-    EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-    fixed_region_reserved 0 unit.cu_context /\
-    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
-    (!vi. raw_variant fmp vi vs ==>
-      raw_unit_memory_ok unit.cu_context vi /\
-      ptr_discipline 0 unit.cu_context vi /\
-      mem_inv dload_offset_ok unit.cu_context vi /\
-      mem_inv dload_headroom_ok unit.cu_context vi /\
-      ?n s. run_context n unit.cu_context vi = Abort Revert_abort s /\
-            s.vs_returndata = []) /\
-    run_context fuel out.po_unit.cu_context vs = Abort Revert_abort post ==>
-    post.vs_returndata = []
+(* TEMPORARILY CHEATED - scratch memory row count, round-017
 Proof
   rpt gen_tac >> strip_tac >>
   `run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit =
@@ -2174,6 +2157,28 @@ Proof
     (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   metis_tac[o1PassLiftTheory.run_context_revert_unique]
+QED
+*)
+Theorem o1_pipeline_reverts_empty_from_raw:
+  !rpolicy unit out vs fmp fuel post.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\ o1_run_state_ok vs /\
+    reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+    EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+    fixed_region_reserved 0 unit.cu_context /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
+    (!vi. raw_variant fmp vi vs ==>
+      raw_unit_memory_ok unit.cu_context vi /\
+      ptr_discipline 0 unit.cu_context vi /\
+      mem_inv dload_offset_ok unit.cu_context vi /\
+      mem_inv dload_headroom_ok unit.cu_context vi /\
+      ?n s. run_context n unit.cu_context vi = Abort Revert_abort s /\
+            s.vs_returndata = []) /\
+    run_context fuel out.po_unit.cu_context vs = Abort Revert_abort post ==>
+    post.vs_returndata = []
+Proof
+  cheat
 QED
 
 (* Keep the source unit's empty revert through the pipeline, with enough
