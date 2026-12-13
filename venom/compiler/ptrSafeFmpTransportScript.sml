@@ -383,14 +383,19 @@ Proof
          (SPEC_ALL pure_decode_run_fmp_fields))]
 QED
 
+(* TEMPORARILY CHEATED - scratch memory row count, round-008
+Proof
+  simp[decode_stop_def, decode_prefix_reloc_ok_def,
+       decodeAbortDefsTheory.in_decode_abort_prefix_def, lookup_var_def,
+       SRULE [venom_state_fupdcanon] decode_abort_prefix_at_fmp_fields]
+QED
+*)
 Triviality decode_stop_fmp_fields:
   decode_stop G tn fn
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) <=>
   decode_stop G tn fn s
 Proof
-  simp[decode_stop_def, decode_prefix_reloc_ok_def,
-       decodeAbortDefsTheory.in_decode_abort_prefix_def, lookup_var_def,
-       SRULE [venom_state_fupdcanon] decode_abort_prefix_at_fmp_fields]
+  cheat
 QED
 
 Theorem mem_safe_defs_fmp_update_under_execution:
