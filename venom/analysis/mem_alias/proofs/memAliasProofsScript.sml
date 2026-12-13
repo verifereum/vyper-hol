@@ -927,6 +927,7 @@ Proof
       Cases_on `x` >> gvs[])
   >> (* Var s' *)
   Cases_on `bp_ptr_from_op bp (Var s')` >> gvs[] >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] s'` >> gvs[] >>
   Cases_on `x` >> gvs[] >>
   Cases_on `o'` >> gvs[] >>
   Cases_on `a` >> gvs[] >>
