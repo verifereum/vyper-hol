@@ -15,6 +15,18 @@ def main() -> None:
 
     source = (args.native / "compilerNativeEmitScript.sml").read_text()
     template = Path(__file__).with_name("entries.sml.in").read_text()
+    venom = args.native.parents[1] / "venom"
+    cse_defs = venom / "passes/cse/defs/cseDefsScript.sml"
+    if "Definition cse_expr_cost_def:" not in cse_defs.read_text():
+        template = template.replace(
+            '("cse_pass", ``cse_function``)',
+            r'("cse_pass", ``\(cutoff : num) func. cse_function func``)',
+        )
+    base_ptr_defs = venom / "analysis/base_ptr/defs/basePtrDefsScript.sml"
+    if "bp_get_read_location dfg result inst addr_sp =" not in base_ptr_defs.read_text():
+        template = template.replace("    let dfg = dfg_build_function func in\n", "")
+        template = template.replace("bp_get_read_location dfg bp", "bp_get_read_location bp")
+        template = template.replace("bp_get_write_location dfg bp", "bp_get_write_location bp")
     if not args.pinned_alloca:
         template = template.replace(
             "mk_inst id op ops outs with inst_alloc_pin := pin",
@@ -27,7 +39,7 @@ def main() -> None:
   affineFoldingDefs algebraicOptDefs branchOptDefs cseDefs fmpPruneDefs
   functionInlinerDefs irSupply livenessDefs loadElimDefs mem2varDefs
   rtaDefs removeUnusedDefs assertCombinerDefs deadStoreElimCheckerDefs
-  concretizeMemLocDefs
+  concretizeMemLocDefs dfgDefs
 """
     if args.d1:
         ancestors += "  assignElimDefs phiTransform\n"

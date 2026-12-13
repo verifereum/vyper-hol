@@ -70,7 +70,7 @@ end = struct
     | functions [] _ acc = rev acc
     | functions _ _ _ = raise Fail "malformed function"
 
-  fun applyPass pass live func =
+  fun applyPass pass position live func =
     case pass of
       "AffineFoldingPass" => SOME (affine_pass func)
     | "AlgebraicOptimizationPass" => SOME (#1 (algebraic_pass (make_supply func) func))
@@ -78,7 +78,7 @@ end = struct
     | "LoadElimination" => SOME (load_pass func)
     | "RevertToAssert" => SOME (#1 (rta_pass (make_supply func) func))
     | "RemoveUnusedVariablesPass" => SOME (unused_pass func)
-    | "CSE" => SOME (cse_pass func)
+    | "CSE" => SOME (cse_pass (if position = "34" then 6 else 20) func)
     | "BranchOptimizationPass" => SOME (#1 (branch_python_pass live (make_supply func) func))
     | "BranchOptimizationHOL" => SOME (#1 (branch_hol_pass (make_supply func) func))
     | "AssertCombinerPass" => SOME (#1 (assert_pass (make_supply func) func))
@@ -158,7 +158,7 @@ end = struct
                         pass = "MemoryStoreSurvivors" then
                   (entryName, map memory_store_pass funcs)
                 else case funcs of
-                       [func] => (entryName, [valOf (applyPass pass live func)
+                       [func] => (entryName, [valOf (applyPass pass position live func)
                                                handle Option => raise Fail "pass returned NONE"])
                      | _ => raise Fail "expected a single function"
             in
