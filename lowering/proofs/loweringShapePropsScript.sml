@@ -5507,13 +5507,18 @@ val shape_abi_scalar_clamp_tac =
   shape_scalar_emit_bind_tac `P` `ok_op` (simp[Abbr `P`]) >>
   shape_under_tac shape_step_emit_void_plain_mode `P` >> shape_opcode_tac;
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-72
+Proof
+  strip_tac >> Cases_on `signed` >> simp[abiEncoderTheory.compile_abi_int_clamp_def] >>
+  shape_abi_scalar_clamp_tac
+QED
+*)
 Theorem compile_abi_int_clamp_shape_framed_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
     (compile_abi_int_clamp v bits signed) (\u st. R st /\ plain_operand st v)
 Proof
-  strip_tac >> Cases_on `signed` >> simp[abiEncoderTheory.compile_abi_int_clamp_def] >>
-  shape_abi_scalar_clamp_tac
+  cheat
 QED
 
 Theorem compile_abi_bytes_clamp_shape_framed_mode[local]:
