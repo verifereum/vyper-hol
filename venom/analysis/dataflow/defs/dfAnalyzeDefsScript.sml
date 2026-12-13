@@ -209,20 +209,14 @@ End
 
 (* Generic dataflow analysis: initialize, worklist iterate to boundary
    fixpoint, then populate inst from stable boundaries.
-   entry_val: optional (label, value) to override one block's initial boundary.
-     Forward analyses use this for the entry block (e.g. dom[entry]={entry}).
-     Backward analyses typically pass NONE (exit block's bottom is correct). *)
+   entry_val seeds a block's input through df_joined_val. The boundary
+   stores the result after folding the block's transfers. *)
 Definition df_analyze_def:
   df_analyze dir bottom join transfer edge_transfer ctx entry_val fn =
     let cfg = cfg_analyze fn in
     let bbs = fn.fn_blocks in
     let lbls = MAP (λbb. bb.bb_label) bbs in
     let st0 = init_df_state bottom lbls in
-    let st0' =
-      (case entry_val of
-         NONE => st0
-       | SOME (lbl, v) =>
-           st0 with ds_boundary := st0.ds_boundary |+ (lbl, v)) in
     let process =
       df_process_block dir bottom join transfer edge_transfer
                        ctx entry_val cfg bbs in
@@ -236,7 +230,7 @@ Definition df_analyze_def:
       (case dir of
          Forward => cfg.cfg_dfs_pre
        | Backward => cfg.cfg_dfs_post) in
-    let boundary_result = SND (wl_iterate changed process deps wl0 st0') in
+    let boundary_result = SND (wl_iterate changed process deps wl0 st0) in
     df_populate_inst dir bottom join transfer edge_transfer
                      ctx entry_val cfg bbs lbls boundary_result
 End
@@ -248,11 +242,6 @@ Definition df_analyze_fuel_def:
     let bbs = fn.fn_blocks in
     let lbls = MAP (λbb. bb.bb_label) bbs in
     let st0 = init_df_state bottom lbls in
-    let st0' =
-      (case entry_val of
-         NONE => st0
-       | SOME (lbl, v) =>
-           st0 with ds_boundary := st0.ds_boundary |+ (lbl, v)) in
     let process =
       df_process_block dir bottom join transfer edge_transfer
                        ctx entry_val cfg bbs in
@@ -267,7 +256,7 @@ Definition df_analyze_fuel_def:
          Forward => cfg.cfg_dfs_pre
        | Backward => cfg.cfg_dfs_post) in
     let boundary_result =
-      SND (wl_iterate_fuel fuel changed process deps wl0 st0') in
+      SND (wl_iterate_fuel fuel changed process deps wl0 st0) in
     df_populate_inst dir bottom join transfer edge_transfer
                      ctx entry_val cfg bbs lbls boundary_result
 End
