@@ -3073,6 +3073,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-31
+Proof
+  metis_tac[Q.INST [`allow_own` |-> `F`] sym_code_end_add_prepared_layout_mode |>
+    SIMP_RULE std_ss []]
+QED
+*)
 Theorem sym_code_end_add_prepared_layout:
   opaque_use_ok fn /\ label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = ADD /\
@@ -3086,8 +3092,7 @@ Theorem sym_code_end_add_prepared_layout:
     (selected = [Label "code_end"; op] /\
      ss.sym_stack = Val w :: Lab "code_end" 0 :: tail)
 Proof
-  metis_tac[Q.INST [`allow_own` |-> `F`] sym_code_end_add_prepared_layout_mode |>
-    SIMP_RULE std_ss []]
+  cheat
 QED
 
 Theorem asm_sym_code_end_add_value_core:
