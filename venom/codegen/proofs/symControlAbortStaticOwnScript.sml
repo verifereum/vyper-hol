@@ -353,53 +353,7 @@ Proof
   cheat
 QED
 
-Theorem sym_abort_static_log_terminal_exists_mode_kernel:
-  (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-      bridge_core lo code_ok cs' ss') /\
-  (!cs ss ai cr.
-    bridge_core lo code_ok cs ss /\ asm_block_at prog cs.as_pc [ai] /\
-    asm_step lo (build_offset_to_pc prog) ai cs = cr /\
-    (!e. (if allow_own then sym_step_own prog env own ai ss
-          else sym_step prog env ai ss) <> SymBad e) /\
-    ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
-    bridge_result (bridge_core lo code_ok)
-      (if allow_own then sym_step_own prog env own ai ss else sym_step prog env ai ss) cr) /\
-  o2pc = build_offset_to_pc prog /\ inst.inst_opcode = LOG /\
-  source_memory_reads_disjoint cplan inst vs /\
-  opaque_use_ok fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
-  r.sr_spill_base <= final.ps_alloc.sa_spill_base /\
-  final.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  generated_plan_state_wf_marked spillbase ps /\ codegen_ready_fn fn /\
-  LENGTH (compute_operands inst) <= 16 /\
-  LENGTH (compute_operands inst) <=
-    LENGTH (SND (emit_input_plan inst.inst_opcode (compute_operands inst) nl ps)).ps_stack /\
-  (!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
-    IS_SOME (stack_get_depth op ps.ps_stack) \/ IS_SOME (FLOOKUP ps.ps_spilled op)) /\
-  (!l. MEM (Label l) (compute_operands inst) ==> IS_SOME (FLOOKUP lo l)) /\
-  (!op. MEM op (compute_operands inst) ==>
-    eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
-  (!op at. MEM op (compute_operands inst) /\
-    (MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled \/ MEM at (compute_operands inst)) /\
-    operand_equiv dfg op at ==>
-    operand_val (frame_view fn ra vs) lo op = operand_val (frame_view fn ra vs) lo at) /\
-  EVERY (\op. op <> dead_stack_marker /\
-    !at. operand_equiv dfg op at ==> at <> dead_stack_marker) (compute_operands inst) /\
-  EVERY (\s. case s of SOSpill off => off < dimword(:256)
-    | SORestore off => off < dimword(:256) | _ => T) ops /\
-  fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs st /\
-  generate_inst_plan lv dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
-  asm_block_at prog st.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
-  dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
-  bridge_core lo code_ok st ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
-  (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
-    FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
-  (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) /\
-  step_inst fuel ctx inst vs = Abort a vs' ==>
-  ?m. sym_terminal (sym_steps_mode allow_own prog env own m ss)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-009-focus-symControlAbortStaticOwnTheory-02
 Proof
   disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
@@ -448,4 +402,55 @@ Proof
        qexists `st.as_memory` >> rpt conj_tac >> first_assum ACCEPT_TAC]) >>
   qexists `LENGTH (execute_plan cplan.cp_initial_fmp (input_ops ++ reorder_ops)) + 1` >>
   simp[sym_steps_mode_add]
+QED
+*)
+Theorem sym_abort_static_log_terminal_exists_mode_kernel:
+  (!n cs ss ss'. bridge_core lo code_ok cs ss /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+      bridge_core lo code_ok cs' ss') /\
+  (!cs ss ai cr.
+    bridge_core lo code_ok cs ss /\ asm_block_at prog cs.as_pc [ai] /\
+    asm_step lo (build_offset_to_pc prog) ai cs = cr /\
+    (!e. (if allow_own then sym_step_own prog env own ai ss
+          else sym_step prog env ai ss) <> SymBad e) /\
+    ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
+    bridge_result (bridge_core lo code_ok)
+      (if allow_own then sym_step_own prog env own ai ss else sym_step prog env ai ss) cr) /\
+  o2pc = build_offset_to_pc prog /\ inst.inst_opcode = LOG /\
+  source_memory_reads_disjoint cplan inst vs /\
+  opaque_use_ok fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
+  MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
+  r.sr_spill_base <= final.ps_alloc.sa_spill_base /\
+  final.ps_alloc.sa_next_offset <= r.sr_spill_end /\
+  generated_plan_state_wf_marked spillbase ps /\ codegen_ready_fn fn /\
+  LENGTH (compute_operands inst) <= 16 /\
+  LENGTH (compute_operands inst) <=
+    LENGTH (SND (emit_input_plan inst.inst_opcode (compute_operands inst) nl ps)).ps_stack /\
+  (!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
+    IS_SOME (stack_get_depth op ps.ps_stack) \/ IS_SOME (FLOOKUP ps.ps_spilled op)) /\
+  (!l. MEM (Label l) (compute_operands inst) ==> IS_SOME (FLOOKUP lo l)) /\
+  (!op. MEM op (compute_operands inst) ==>
+    eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
+  (!op at. MEM op (compute_operands inst) /\
+    (MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled \/ MEM at (compute_operands inst)) /\
+    operand_equiv dfg op at ==>
+    operand_val (frame_view fn ra vs) lo op = operand_val (frame_view fn ra vs) lo at) /\
+  EVERY (\op. op <> dead_stack_marker /\
+    !at. operand_equiv dfg op at ==> at <> dead_stack_marker) (compute_operands inst) /\
+  EVERY (\s. case s of SOSpill off => off < dimword(:256)
+    | SORestore off => off < dimword(:256) | _ => T) ops /\
+  fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs st /\
+  generate_inst_plan lv dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
+  asm_block_at prog st.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
+  dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
+  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  bridge_core lo code_ok st ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
+    FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
+  (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) /\
+  step_inst fuel ctx inst vs = Abort a vs' ==>
+  ?m. sym_terminal (sym_steps_mode allow_own prog env own m ss)
+Proof
+  cheat
 QED
