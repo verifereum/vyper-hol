@@ -1,5 +1,6 @@
 Theory dftPacketBlockEdgeClauses
 Ancestors
+  o2UnitShapeDefs
   dftPacketBlockNativePrefix dftPacketBlockEntryDischarge dftPacketEntryReplay
   dftPacketBlockReplayFrame dftPacketBlockHistoricalCuts
   dftPacketBlockRootedCertificate dftPacketBlockTerminatorCoverage
@@ -251,7 +252,7 @@ Theorem block_edge_initialized_visit[local]:
     EVERY (\i. is_pseudo i.inst_opcode) ps1 /\
     EVERY (\i. ~is_pseudo i.inst_opcode) xs1 /\
     EVERY (\i. ~is_pseudo i.inst_opcode) ys1 /\
-    EVERY inst_shape_ok bb1.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb1.bb_instructions /\
     EVERY inst_wf bb1.bb_instructions /\
     ALL_DISTINCT (MAP (\i. i.inst_id) xs1) /\
     LENGTH xs1 = LENGTH ys1 /\ PERM rho1 (COUNT_LIST (LENGTH xs1)) /\
@@ -753,7 +754,7 @@ Theorem dft_packet_block_edge_clauses:
       lookup_block hin.vs_current_bb sf.fn_blocks = SOME bb /\ bt.bb_label = bb.bb_label /\
       bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
       EVERY (\i. is_pseudo i.inst_opcode) ps /\ EVERY (\i. ~is_pseudo i.inst_opcode) xs /\ EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM sched (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\ from_block [EL q xs] y) sched ys /\
       strict_dom_vars_defined sf hin /\ fn_reachable sf hin.vs_current_bb /\
@@ -1192,7 +1193,7 @@ Theorem dft_packet_block_edge_clauses:
       lookup_block hin.vs_current_bb sf.fn_blocks = SOME bb /\ bt.bb_label = bb.bb_label /\
       bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
       EVERY (\i. is_pseudo i.inst_opcode) ps /\ EVERY (\i. ~is_pseudo i.inst_opcode) xs /\ EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM sched (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\ from_block [EL q xs] y) sched ys /\
       strict_dom_vars_defined sf hin /\ fn_reachable sf hin.vs_current_bb /\

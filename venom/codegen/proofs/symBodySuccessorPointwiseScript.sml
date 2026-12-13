@@ -1,6 +1,7 @@
 (* Reached-successor continuation, independent of global frame simulations. *)
 Theory symBodySuccessorPointwise
 Ancestors
+  codegenSymO2Rel
   symBodyAlgebra fnBlockBodySteps fnPlanLineage codegenSymOwnRel
   frameRel contextCodegenRel codegenRel venomExecSemantics
 
@@ -71,8 +72,8 @@ Theorem sym_body_jump_continue_pointwise:
     operand_val (frame_view fn ra vs1) lo at =
     operand_val (frame_view fn ra vs1) lo (normalize_operand dfg [] at)) /\
   FLOOKUP lo t = SOME off /\ FLOOKUP o2pc off = SOME as1.as_pc /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\

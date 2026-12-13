@@ -1,6 +1,7 @@
 (* Relocated body branches: fold the checked branch outcomes into the body API. *)
 Theory symBlockBodyBranchOwn
 Ancestors
+  codegenSymO2Rel
   symBlockBodyResultOwn symBodyJumpContinueOwn symBodyAdvanceOwn
   symBodyResultBranchesOwn symBodyInvokeOwn symBodyOwnClient
   symBlockBody symBodyStaticFacts fnBlockBodySteps fnBlockBody fnBlockBodyHelpers
@@ -21,8 +22,8 @@ Theorem sym_body_jump_continue_own:
     operand_val (frame_view fn ra vs1) lo at =
     operand_val (frame_view fn ra vs1) lo (normalize_operand dfg [] at)) /\
   FLOOKUP lo t = SOME off /\ FLOOKUP o2pc off = SOME as1.as_pc /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
@@ -43,8 +44,8 @@ Theorem sym_body_jmp_step_own:
     ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode = JMP /\ step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
@@ -64,8 +65,8 @@ Theorem sym_body_jnz_step_own:
     ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode = JNZ /\ step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
@@ -98,8 +99,8 @@ Theorem sym_body_nonterm_prefix_own:
   (inst.inst_opcode = LOG ==>
     ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
@@ -139,8 +140,8 @@ Theorem sym_body_terminator_own:
     ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   is_terminator inst.inst_opcode /\ step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
@@ -160,8 +161,8 @@ Theorem sym_body_nonok_own:
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   (!j. ~revert_forward_pair bb k j) /\ LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = res /\ (!s. res <> OK s) /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
@@ -181,7 +182,7 @@ Theorem sym_body_revert_result_own:
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
     block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
     ra pc_ret rest mem0 /\ revert_forward_pair bb k j /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
@@ -201,8 +202,8 @@ Theorem sym_body_nonterm_result_own:
         growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
         block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
         ra pc_ret rest mem0 /\
-      (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-      code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+      (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+      (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
       (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
       asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
       sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
@@ -221,8 +222,8 @@ Theorem sym_body_nonterm_result_own:
   (inst.inst_opcode = LOG ==>
     ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>

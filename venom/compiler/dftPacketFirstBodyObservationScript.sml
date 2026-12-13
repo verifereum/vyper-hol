@@ -1,5 +1,6 @@
 Theory dftPacketFirstBodyObservation
 Ancestors
+  o2UnitShapeDefs
   dftPacketSuccessorObservation dftPacketPseudoSegment dftPacketLiteralRowExtend
   dftPacketSameLevelCompose dftGasFromListReplayBoundary dftGasInvMemoryObservation
   dftRunRel dftScheduleOrder dftWf dftGasInvForwardActive
@@ -149,7 +150,7 @@ Theorem dft_packet_first_body_rooted_observation:
   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\ bb_well_formed bt /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ bb_well_formed bt /\
   ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\
   l = phi_prefix_length bb.bb_instructions /\ l <= k /\ k < LENGTH ps /\
   SUC k = LENGTH ps /\ s.vs_inst_idx = k /\

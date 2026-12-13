@@ -1,5 +1,6 @@
 Theory dftStaticAbortExtension
 Ancestors
+  o2UnitShapeDefs
   dftGasInvResidualTrace dftGasInvFlexibleTrace dftGasInvOracleFrame
   dftGasInvCrossingProbe dftGasInvSSAProbe passSharedFrame
   venomExecSemantics venomInst venomState dftRunRel dftGasOracleDefs
@@ -37,7 +38,7 @@ Theorem inv_remaining_trace_prefix_no_static_writes:
   dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
   EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
   inv_memory_observation y.inst_opcode /\
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  EVERY (\x. (inst_shape_ok_at ShapeO2) x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x y) pre ==>
   ?t. inv_ev_trace orc p d fuel ctx pre s t /\
     dft_remaining_inv fn bb (rest ++ y::post) t /\
@@ -76,7 +77,7 @@ Theorem inv_remaining_trace_extension_no_static_writes:
   dft_remaining_inv fn bb (pre ++ y::post) s /\
   EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
   inv_memory_observation y.inst_opcode /\
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  EVERY (\x. (inst_shape_ok_at ShapeO2) x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x y) pre ==>
   ?t. inv_ev_trace orc p d fuel ctx pre s t /\
     dft_remaining_inv fn bb (y::post) t /\

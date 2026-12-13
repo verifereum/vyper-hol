@@ -1,5 +1,6 @@
 Theory gasFocusSourceProvider
-Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
+Ancestors
+  o2UnitShapeDefs venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
   gasFocusFmpCutFieldMemory[qualified,ignore_grammar] contextActiveInstProps
   gasFocusLowerDloadControlEntryExact[qualified,ignore_grammar]
   o1CodeEndFmpTransport[qualified,ignore_grammar]
@@ -4559,7 +4560,7 @@ Theorem focus_history_observation_agreement[local]:
   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
   q < LENGTH xs /\ EL q xs = inst /\ inv_memory_observation inst.inst_opcode /\
   EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
@@ -5431,7 +5432,7 @@ QED
 
 Theorem focus_history_body_facts[local]:
   !sched j obs a e be hbe nprocessed.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+  (dft_focus_packet_rel_at ShapeO2) N C7 C8 root_sf root_tf root_entry (j,obs)
     acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
   FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
   FLOOKUP blocks (a,e) =
@@ -5439,7 +5440,7 @@ Theorem focus_history_body_facts[local]:
   LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
   o1_ctx_shape C7 /\ o1_ctx_shape C8 /\ MEM root_tf C8.ctx_functions /\
   MEM sf C7.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf /\
-  MEM bb sf.fn_blocks /\ EVERY inst_shape_ok bb.bb_instructions /\
+  MEM bb sf.fn_blocks /\ EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
   lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
   bt.bb_label = bb.bb_label /\

@@ -1,5 +1,6 @@
 Theory dftPacketPseudoNextClauses
 Ancestors
+  o2UnitShapeDefs
   dftPacketPseudoCursor dftPacketPseudoNativeNext dftPacketPseudoFreshCut
   dftPacketPseudoKeyFreshness dftPacketExistingPathRows dftPacketExistingPathInsertion
   dftPacketPseudoHistoryFrame dftPacketPseudoHistoryCuts
@@ -79,7 +80,7 @@ Theorem dft_packet_pseudo_next_clauses:
       EVERY (\x. is_pseudo x.inst_opcode) ps /\
       EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
       EVERY (\x. ~is_pseudo x.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM row_order (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
         from_block [EL q xs] y) row_order ys /\
@@ -472,7 +473,7 @@ Theorem dft_packet_pseudo_next_clauses:
         bt.bb_label = bb.bb_label /\
         bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
         EVERY (\x. is_pseudo x.inst_opcode) ps /\ EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
-        EVERY (\x. ~is_pseudo x.inst_opcode) ys /\ EVERY inst_shape_ok bb.bb_instructions /\
+        EVERY (\x. ~is_pseudo x.inst_opcode) ys /\ EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
         LENGTH xs = LENGTH ys /\ PERM row_order (COUNT_LIST (LENGTH xs)) /\
         LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
           from_block [EL q xs] y) row_order ys /\

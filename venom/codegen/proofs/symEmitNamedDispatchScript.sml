@@ -1,7 +1,8 @@
 (* Normalize named instruction layouts before invoking the selected emitter.
    slo is the execution/concretization map; vlo is the source-value map. *)
 Theory symEmitNamedDispatch
-Ancestors symInstKinds codegenSymRel asmSem finite_map list
+Ancestors
+  codegenSymO2Rel symInstKinds codegenSymRel asmSem finite_map list
 
 Theorem named_codecopy_selection_shape:
   inst_wf inst /\ inst.inst_opcode = CODECOPY /\
@@ -54,9 +55,9 @@ Theorem sym_named_source_emit_dispatch:
     operand_val (frame_view fn ra vs with vs_memory := m) vlo op) /\
   qs = ps with ps_stack := FOLDL (\stk out. stack_push (Var out) stk)
     (stack_pop (LENGTH selected) ps.ps_stack) inst.inst_outputs /\
-  (!dst x sz w off. inst.inst_opcode = CODECOPY /\
-    inst.inst_operands = [dst; Var x; sz] /\ code_end_var fn x /\
-    eval_operand (Var x) vs = SOME w /\ FLOOKUP slo "code_end" = SOME off ==>
+  (!dst x sz w off data_label zero_delta. inst.inst_opcode = CODECOPY /\
+    inst.inst_operands = [dst; Var x; sz] /\ data_ptr_var fn data_label zero_delta x /\
+    eval_operand (Var x) vs = SOME w /\ FLOOKUP slo data_label = SOME off ==>
     w2n (w - n2w off) < dimword (:256) DIV 2) /\
   (!dst src sz. inst.inst_opcode = CODECOPY /\
     inst.inst_operands = [dst;src;sz] /\ inst.inst_outputs = [] /\
@@ -65,34 +66,34 @@ Theorem sym_named_source_emit_dispatch:
     (!op. MEM op inst.inst_operands ==>
       eval_operand op (frame_view fn ra vs with vs_memory := m) =
       operand_val (frame_view fn ra vs with vs_memory := m) vlo op) /\
-    (!x w off. src = Var x /\ code_end_var fn x /\
-      eval_operand src vs = SOME w /\ FLOOKUP slo "code_end" = SOME off ==>
+    (!x w off data_label zero_delta. src = Var x /\ data_ptr_var fn data_label zero_delta x /\
+      eval_operand src vs = SOME w /\ FLOOKUP slo data_label = SOME off ==>
       w2n (w - n2w off) < dimword (:256) DIV 2) /\
     qs = ps with ps_stack := stack_pop 3 ps.ps_stack /\
     asm_block_at p cs.as_pc [AsmOp "CODECOPY"] /\
     asm_step slo (build_offset_to_pc p) (AsmOp "CODECOPY") cs = AsmOK cs' ==>
     ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
-      ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret srest qs ss') /\
-  (!op x. inst.inst_opcode = ADD /\ inst.inst_operands = [op;Label "code_end"] /\
+      ss'.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss') /\
+  (!op x l. inst.inst_opcode = ADD /\ (inst.inst_operands = [op; Label l] \/ inst.inst_operands = [Label l; op]) /\
     inst.inst_outputs = [x] /\
-    (selected = [op;Label "code_end"] \/ selected = [Label "code_end";op]) /\
+    (selected = [op; Label l] \/ selected = [Label l; op]) /\
     name = "ADD" /\ asm_block_at p ss.sym_base.as_pc [AsmOp "ADD"] /\
     qs = ps with ps_stack := stack_push (Var x) (stack_pop 2 ps.ps_stack) ==>
     ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
-      ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret srest qs ss') /\
+      ss'.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss') /\
   (!x. inst.inst_opcode = CODESIZE /\ inst.inst_operands = [] /\
     inst.inst_outputs = [x] /\
     qs = ps with ps_stack := stack_push (Var x) ps.ps_stack /\
     asm_block_at p cs.as_pc [AsmOp "CODESIZE"] /\
     asm_step slo (build_offset_to_pc p) (AsmOp "CODESIZE") cs = AsmOK cs' ==>
     ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
-      ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret srest qs ss') /\
+      ss'.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss') /\
   (inst.inst_opcode <> CODECOPY /\ inst.inst_opcode <> CODESIZE /\
-    ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op;Label "code_end"]) ==>
+    ~(?op l. inst.inst_opcode = ADD /\ (inst.inst_operands = [op; Label l] \/ inst.inst_operands = [Label l; op])) ==>
     ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
-      ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret srest qs ss') ==>
+      ss'.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss') ==>
   ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
-    ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret srest qs ss'
+    ss'.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `inst.inst_opcode = CODECOPY`

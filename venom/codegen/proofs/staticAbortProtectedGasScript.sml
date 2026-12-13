@@ -1,5 +1,6 @@
 Theory staticAbortProtectedGas
 Ancestors
+  codegenSymO2Rel
   fnStaticAbortBodyFacts symBlockBody symFrameControl fnBlockBodySteps
   unitShapeDefs venomInst symFrameControlDischargeOwn symFrameBoundaryPairing
   fnStaticAbortBoundary codegenSymRel
@@ -16,7 +17,7 @@ Theorem sym_body_abort_protected_gas_ok_reloc:
   inst.inst_opcode = GAS /\ (!j. ~revert_forward_pair bb k j) /\
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   ?ops ps' rest' n as1 ss1.

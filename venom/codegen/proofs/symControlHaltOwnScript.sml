@@ -1,6 +1,7 @@
 (* Halt suffixes at supplied offsets, shared by both symbolic modes. *)
 Theory symControlHaltOwn
 Ancestors
+  codegenSymO2Rel
   symControlTerminalSafetyOwn asmSymBridge[qualified,ignore_grammar]
   codegenSymRel codegenSymOwnRel fnFrameTerminalHalt fnFrameTerminalPrep
   genBlockSim asmSymOwnCode asmSplice frameRel contextCodegenRel
@@ -224,9 +225,9 @@ Theorem sym_halt_frame_sim_deep_mode_conditional:
       bb_label ps = SOME (ops, ps') /\
     asm_block_at prog st.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
     asm_static_wf prog /\ bridge_core lo code_ok st ss /\
-    sym_kinds_ok cp fn ret srest ps ss /\
+    (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\
     (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
       FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) ==>

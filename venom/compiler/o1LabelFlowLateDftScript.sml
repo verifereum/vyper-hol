@@ -1,10 +1,11 @@
 Theory o1LabelFlowLateDft
 Ancestors
+  o2UnitShapeDefs
   o1DftStep o1LabelFlowRetention dftShape dftStructural dftDefs
   unitShapeDefs codegenSymRel passSharedDefs venomEffects list
 
 Theorem flip_operands_label_seed:
-  label_positions_ok j /\ is_flippable j.inst_opcode /\
+  o2_label_positions_ok j /\ is_flippable j.inst_opcode /\
   (flip_operands j).inst_opcode = ADD /\
   (flip_operands j).inst_operands = [op; Label "code_end"] ==> F
 Proof

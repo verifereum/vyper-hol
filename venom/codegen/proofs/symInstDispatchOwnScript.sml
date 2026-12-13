@@ -1,6 +1,7 @@
 (* Shared finite instruction-family assembly, over either symbolic machine. *)
 Theory symInstDispatchOwn
 Ancestors
+  codegenSymO2Rel
   symInstPieces symZeroInstSim symInstEmissionOwn symGeneratedAssignOwn
   symGeneratedZeroOwn symEmitSim codegenSymRel stackPlanGen
   fnPlanLineageInventory venomWf asmIR venomInst
@@ -128,10 +129,10 @@ Theorem sym_non_bump_inst_symbolic_run:
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
     label_flow_ok ctx /\
-    (!dst x sz w off. inst.inst_opcode = CODECOPY /\
-      inst.inst_operands = [dst; Var x; sz] /\ code_end_var fn x /\
+    (!dst x sz w off data_label zero_delta. inst.inst_opcode = CODECOPY /\
+      inst.inst_operands = [dst; Var x; sz] /\ data_ptr_var fn data_label zero_delta x /\
       eval_operand (Var x) vs = SOME w /\
-      FLOOKUP (SND (compute_label_offsets prog)) "code_end" = SOME off ==>
+      FLOOKUP (SND (compute_label_offsets prog)) data_label = SOME off ==>
       w2n (w - n2w off) < dimword (:256) DIV 2) /\
     sym_data_label prog env "code_end" /\
     (MEM (Label "runtime_begin") inst.inst_operands ==>
@@ -142,7 +143,7 @@ Theorem sym_non_bump_inst_symbolic_run:
       ?ss'. sym_steps prog env
         (LENGTH (execute_plan cp.cp_initial_fmp ops) -
           (if inst.inst_opcode = ASSERT_UNREACHABLE then 1 else 0)) ss = SymOK ss' /\
-        sym_kinds_ok cp fn ret srest ps' ss' /\
+        (sym_kinds_ok_at ShapeO2) cp fn ret srest ps' ss' /\
         (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
           FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
@@ -418,10 +419,10 @@ Theorem sym_non_bump_inst_symbolic_run_own:
       next_liveness is_halting next_is_term bb_label ps = SOME (ops, ps') /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    (!dst x sz w off. inst.inst_opcode = CODECOPY /\
-      inst.inst_operands = [dst; Var x; sz] /\ code_end_var fn x /\
-      eval_operand (Var x) vs = SOME w /\ FLOOKUP lo "code_end" = SOME off ==>
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (!dst x sz w off data_label zero_delta. inst.inst_opcode = CODECOPY /\
+      inst.inst_operands = [dst; Var x; sz] /\ data_ptr_var fn data_label zero_delta x /\
+      eval_operand (Var x) vs = SOME w /\ FLOOKUP lo data_label = SOME off ==>
       w2n (w - n2w off) < dimword (:256) DIV 2) /\
     sym_data_label prog env "code_end" /\
     (MEM (Label "runtime_begin") inst.inst_operands ==>
@@ -432,7 +433,7 @@ Theorem sym_non_bump_inst_symbolic_run_own:
       ?ss'. sym_steps_mode allow_own prog env own
         (LENGTH (execute_plan cp.cp_initial_fmp ops) -
           (if inst.inst_opcode = ASSERT_UNREACHABLE then 1 else 0)) ss = SymOK ss' /\
-        sym_kinds_ok cp fn ret srest ps' ss' /\
+        (sym_kinds_ok_at ShapeO2) cp fn ret srest ps' ss' /\
         (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
           FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b)
 Proof

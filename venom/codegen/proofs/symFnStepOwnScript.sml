@@ -1,6 +1,7 @@
 (* Relocated function-level composition of the symbolic prefixes and body. *)
 Theory symFnStepOwn
 Ancestors
+  codegenSymO2Rel
   symFnPrefixOwn symFrameBoundaryOwn symBlockBodyBranchOwn symBlockBody symFnSimSpec codegenSymRel
   codegenSymOwnRel fnEntryStep fnEntryPlan fnBlockStep fnBlockStepHelpers
   fnBlockBody fnBlockBodySteps fnSimSpec asmSymBridge asmSymSem frameRel
@@ -386,7 +387,7 @@ Theorem sym_block_step_prefix_own:
        operand_val (frame_view fn ra vs) lo at =
        operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
     eval_phis vs bb.bb_instructions = OK s_phi /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\ asm_static_wf prog /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ asm_static_wf prog /\
     sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
     ?h promised ps_after prefix_ops rest_ops ps1 n as1 ss1.
       (?prefixL prefixD core.

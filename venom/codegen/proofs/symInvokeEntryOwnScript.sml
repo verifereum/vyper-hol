@@ -1,6 +1,7 @@
 (* Relocated paired INVOKE entry, using the shared numeric entry seeds. *)
 Theory symInvokeEntryOwn
 Ancestors
+  codegenSymO2Rel
   symInvokeEntryFacts codegenSymRel asmSymOwnStep codegenSymOwnRel asmSymBridge
   asmOwnCodeInvariant symFrameBoundaryPairing[qualified,ignore_grammar]
 
@@ -127,7 +128,7 @@ Theorem sym_invoke_entry_symbolic_boundary_own:
     ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
       asm_sym_rel_own lo p env own cs' ss') /\
   o2pc = build_offset_to_pc p /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = INVOKE /\ inst.inst_operands = Label nm :: args /\
   EVERY (\op. op <> dead_stack_marker) args /\
@@ -143,7 +144,7 @@ Theorem sym_invoke_entry_symbolic_boundary_own:
     sym_steps_mode allow_own p env own 3 sms = SymOK scas /\
     asm_sym_rel_own lo p env own cas scas /\
     scas.sym_stack = [Lab ret_lbl 0] ++ MAP Val values ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE saved_ops) saved_sym /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE saved_ops) saved_sym /\
     scas.sym_mem_labels = sms.sym_mem_labels /\
     (!b. b IN FDOM scas.sym_mem_labels ==> context_spill_byte cp b) /\
     MEM (AsmLabel ret_lbl) p
@@ -170,7 +171,7 @@ Theorem sym_invoke_selected_entry_pair_own:
     ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
       asm_sym_rel_own lo p env own cs' ss') /\
   o2pc = build_offset_to_pc p /\ fn_shape_ok fn /\ ssa_form fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = INVOKE /\ inst.inst_operands = Label nm :: arg_ops /\
   compute_operands inst = arg_ops /\
@@ -205,7 +206,7 @@ Theorem sym_invoke_selected_entry_pair_own:
       (LENGTH (execute_plan cp.cp_initial_fmp (iops ++ rops)) + 3) ss = SymOK scas /\
     asm_sym_rel_own lo p env own cas scas /\
     scas.sym_stack = [Lab ret_lbl 0] ++ MAP Val (REVERSE args) ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret)
       (REVERSE (stack_pop (LENGTH arg_ops) arranged.ps_stack)) saved_sym /\
     scas.sym_mem_labels = sms.sym_mem_labels /\
     (!b. b IN FDOM scas.sym_mem_labels ==> context_spill_byte cp b) /\

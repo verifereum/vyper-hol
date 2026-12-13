@@ -1,5 +1,6 @@
 Theory dftPacketReturnObservation
 Ancestors
+  o2UnitShapeDefs
   dftPacketCallFreshCaller dftPacketCommonOracle dftPacketSuccessorObservation
   dftGasFromListTraceDefs dftRunRel dftWf venomWf venomExecSemantics
   arithmetic rich_list list
@@ -22,7 +23,7 @@ Theorem dft_packet_return_observation:
   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
   EVERY (\x. is_pseudo x.inst_opcode) ps /\
   EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\ bb_well_formed bt /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ bb_well_formed bt /\
   dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
   q < LENGTH xs /\ SUC pn < LENGTH ys /\ EL q xs = next /\
   next = EL (SUC pn) ys /\ inv_memory_observation next.inst_opcode /\

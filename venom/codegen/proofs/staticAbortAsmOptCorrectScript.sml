@@ -1,5 +1,6 @@
 Theory staticAbortAsmOptCorrect
 Ancestors
+  codegenSymO2Rel
   codegenStaticAbortAsmOpt staticAbortFrameException asmFinalizerPrefixStatic
   codegenAsmStaticWf codegenEntryRel contextStaticAbortRel asmOptimizer
   codegenLabelDisciplined codegenSymOwnRel fnPlanPlaceRevertPostamble
@@ -55,8 +56,8 @@ Theorem codegen_correct_static_abort_asm_opt_own:
       MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
       inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
       IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
-    label_flow_own_ok unit.cu_context /\
-    code_end_offset_ok
+    (label_flow_own_ok_at ShapeO2) unit.cu_context /\
+    (code_end_offset_ok_at ShapeO2)
       (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       unit.cu_context /\ sym_unit_static_ok unit /\
     vs.vs_code = assemble prog' ++ vs.vs_data_section /\

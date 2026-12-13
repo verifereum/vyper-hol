@@ -2,6 +2,7 @@
    The final control join discharges the preparation and run interfaces. *)
 Theory symControlRetOwn
 Ancestors
+  codegenSymO2Rel
   asmSymBridge[qualified,ignore_grammar] codegenSymRel codegenSymOwnRel
   symFrameControlFacts symControlPrefixOwn fnFrameDeepRet fnFrameBoundaryGenRet
   asmSymRelocLabelsOwn symPlannerSim symShuffleSim stackPlanGen stackPlanTypes
@@ -25,8 +26,8 @@ val _ = Parse.temp_overload_on ("ret_frame", ``\lo code_ok p ctx cp fn ret srest
 
 Theorem ret_operand_not_code_end_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  inst.inst_opcode = RET /\ MEM (Var x) inst.inst_operands ==> ~code_end_var fn x
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  inst.inst_opcode = RET /\ MEM (Var x) inst.inst_operands ==> (!l z. ~data_ptr_var fn l z x)
 Proof
   Cases_on `allow_own` >> simp[] >> strip_tac >>
   fs[label_flow_ok_def, label_flow_own_ok_def] >>
@@ -35,10 +36,10 @@ QED
 
 Theorem ret_payload_var_kind_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = RET /\ inst.inst_operands = front ++ [Var pc] /\
   MEM (Var x) front /\ Var x <> dead_stack_marker /\
-  op_kind_ok fn ret (Var x) sv ==> ?w. sv = Val w
+  (op_kind_ok_at ShapeO2) fn ret (Var x) sv ==> ?w. sv = Val w
 Proof
   strip_tac >>
   drule_all_then assume_tac fnFrameBoundaryGenRetTheory.ret_payload_not_retpc >>
@@ -49,10 +50,10 @@ QED
 
 Theorem ret_payload_op_kind_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   label_positions_ok inst /\ inst.inst_opcode = RET /\
   inst.inst_operands = front ++ [Var pc] /\ MEM op front /\
-  op <> dead_stack_marker /\ op_kind_ok fn ret op sv ==> ?w. sv = Val w
+  op <> dead_stack_marker /\ (op_kind_ok_at ShapeO2) fn ret op sv ==> ?w. sv = Val w
 Proof
   strip_tac >> Cases_on `op`
   >- gvs[op_kind_ok_def]
@@ -75,11 +76,11 @@ Theorem ret_source_op_kinds_mode:
   MEM inst (fn_insts (reachable_fn fn)) /\ codegen_ready_fn fn /\
   opaque_use_ok fn /\ retpc_shape_ok fn /\ inst_wf inst /\
   MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = RET /\
   EVERY (\op. op <> dead_stack_marker) (compute_operands inst) ==>
   ?front x. compute_operands inst = front ++ [Var x] /\ retpc_var fn x /\
-    (!op sv. MEM op front /\ op_kind_ok fn ret op sv ==> ?w. sv = Val w)
+    (!op sv. MEM op front /\ (op_kind_ok_at ShapeO2) fn ret op sv ==> ?w. sv = Val w)
 Proof
   strip_tac >> drule_all_then strip_assume_tac ret_compute_operands_last_retpc >>
   `MEM inst (fn_insts fn)` by
@@ -336,7 +337,7 @@ Theorem sym_ret_ready_frame_sim_mode_conditional:
   generate_inst_plan liveness dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
   final.ps_stack = [] /\ asm_block_at prog cs.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   ret_frame lo code_ok prog ctx cp fn ret srest labs0 ps cs ss /\
   step_inst fuel ctx inst vs = IntRet rv vs' ==>
   ?mid smid arranged.
@@ -438,7 +439,7 @@ Theorem sym_ret_symbolic_exact_mode_conditional:
   generate_inst_plan liveness dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
   final.ps_stack = [] /\ asm_block_at prog cs.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   ret_frame lo code_ok prog ctx cp fn ret srest labs0 ps cs ss /\
   step_inst fuel ctx inst vs = IntRet rv vs' /\
   asm_steps lo (build_offset_to_pc prog) prog (LENGTH (execute_plan cp.cp_initial_fmp ops)) cs =
@@ -528,7 +529,7 @@ Theorem sym_ret_frame_sim_deep_mode_conditional:
     SOME (ops,final) /\ final.ps_stack = [] /\
   asm_block_at prog cs.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   ret_frame lo code_ok prog ctx cp fn ret srest labs0 ps cs ss ==>
   !rv vs'. step_inst fuel ctx inst vs = IntRet rv vs' ==>
     ?n out sout.

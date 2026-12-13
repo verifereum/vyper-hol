@@ -1,13 +1,14 @@
 (* Generated PHI and empty NOP plans in either symbolic execution mode. *)
 Theory symGeneratedZeroOwn
 Ancestors
+  codegenSymO2Rel
   symInstPieces symInstPhiOwn genFrameSim venomWf stackPlanGen planExec
   codegenSymRel asmSymSem venomInst genBlockSim stackModel stackPlanOps
   fnPlanLineageInventory deepResidualSim fnPlanPrefix
 
 Theorem sym_generated_phi_sim_mode:
   inst.inst_opcode = PHI /\ inst_wf inst /\
-  codegen_ready_fn fn /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\
+  codegen_ready_fn fn /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   generated_plan_state_wf_marked sb ps /\
   MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
@@ -17,10 +18,10 @@ Theorem sym_generated_phi_sim_mode:
     | SORestore off => off < dimword (:256) | _ => T) ops /\
   generate_inst_plan lv dfg cfg fn inst nl halt term lbl ps = SOME (ops,qs) /\
   asm_block_at prog as.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_base.as_pc = as.as_pc ==>
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\ ss.sym_base.as_pc = as.as_pc ==>
   ?ss'. sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan cplan.cp_initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = as.as_pc + LENGTH (execute_plan cplan.cp_initial_fmp ops) /\
     (!b. ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)

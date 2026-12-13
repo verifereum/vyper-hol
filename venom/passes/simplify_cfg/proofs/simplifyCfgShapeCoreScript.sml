@@ -15,10 +15,11 @@ Definition scfg_label_positions_def:
       (case inst.inst_operands of
          [c; Label t; Label f] => ~is_label_operand c
        | ops => EVERY (\op. ~is_label_operand op) ops)
-    else label_positions_ok inst
+    else count_o2_label_positions_ok inst
 End
 
 Theorem label_positions_ok_scfg_label_positions:
+  inst.inst_opcode <> DJMP /\ inst.inst_opcode <> OFFSET /\
   label_positions_ok inst ==> scfg_label_positions inst
 Proof
   strip_tac >> simp[scfg_label_positions_def] >> strip_tac >>
@@ -33,7 +34,6 @@ QED
 
 Definition scfg_inst_shape_def:
   scfg_inst_shape inst <=>
-    ~MEM inst.inst_opcode [DJMP; OFFSET] /\
     (is_read0_opcode inst.inst_opcode ==> inst.inst_operands = []) /\
     scfg_label_positions inst
 End

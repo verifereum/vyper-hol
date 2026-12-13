@@ -310,14 +310,38 @@ Definition entry_fn_first_def:
                    ctx.ctx_functions = fn :: rest /\ fn.fn_name = name
 End
 
-Definition inst_shape_ok_def:
-  inst_shape_ok inst <=>
+Definition count_o2_label_positions_ok_def:
+  count_o2_label_positions_ok inst <=>
+    case (inst.inst_opcode, inst.inst_operands) of
+      (DJMP, sel :: ls) =>
+        ~is_label_operand sel /\ ls <> [] /\ EVERY is_label_operand ls
+    | (DJMP, _) => F
+    | (OFFSET, [Lit d; Label l]) => l = "code_end" \/ ~reserved_label l
+    | (OFFSET, _) => F
+    | (CODECOPY, [dst; Label l; sz]) =>
+        (l = "runtime_begin" \/ ~reserved_label l) /\
+        ~is_label_operand dst /\ ~is_label_operand sz
+    | (ADD, [Label l; op]) => l = "code_end" /\ ~is_label_operand op
+    | _ => label_positions_ok inst
+End
+
+Definition count_o1_inst_shape_ok_def:
+  count_o1_inst_shape_ok inst <=>
     ~MEM inst.inst_opcode [DJMP; OFFSET] /\
     (is_read0_opcode inst.inst_opcode ==> inst.inst_operands = []) /\
     (inst.inst_opcode = PHI ==>
        2 <= LENGTH (phi_pairs inst.inst_operands) /\
        ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands))) /\
     label_positions_ok inst
+End
+
+Definition inst_shape_ok_def:
+  inst_shape_ok inst <=>
+    (is_read0_opcode inst.inst_opcode ==> inst.inst_operands = []) /\
+     (inst.inst_opcode = PHI ==>
+        2 <= LENGTH (phi_pairs inst.inst_operands) /\
+        ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands))) /\
+     count_o2_label_positions_ok inst
 End
 
 (* ===== Call success checks ===== *)
@@ -394,11 +418,26 @@ Proof
 QED
 
 
+Definition count_o1_fn_shape_ok_def:
+  count_o1_fn_shape_ok fn <=>
+    fn_entry_label fn = SOME fn.fn_name /\ opaque_use_ok fn /\
+    retpc_shape_ok fn /\ EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks /\
+    EVERY count_o1_inst_shape_ok (fn_insts fn)
+End
+
 Definition fn_shape_ok_def:
   fn_shape_ok fn <=>
     fn_entry_label fn = SOME fn.fn_name /\ opaque_use_ok fn /\
     retpc_shape_ok fn /\ EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks /\
     EVERY inst_shape_ok (fn_insts fn)
+End
+
+Definition count_o1_unit_shape_ok_def:
+  count_o1_unit_shape_ok unit <=>
+    entry_fn_first unit.cu_context /\
+    entry_fn_no_ret (HD unit.cu_context.ctx_functions) /\
+    get_params (HD (HD unit.cu_context.ctx_functions).fn_blocks).bb_instructions = [] /\
+    EVERY count_o1_fn_shape_ok unit.cu_context.ctx_functions
 End
 
 Definition unit_shape_ok_def:
@@ -428,6 +467,21 @@ End
 Definition first_block_no_preds_def:
   first_block_no_preds fn <=>
     EVERY (\bb. ~MEM (HD fn.fn_blocks).bb_label (bb_succs bb)) fn.fn_blocks
+End
+
+Definition count_o1_o1_source_unit_ok_def:
+  count_o1_o1_source_unit_ok unit <=>
+    count_o1_unit_shape_ok unit /\
+    EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode \/
+                            (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
+                      (fn_insts fn))
+          unit.cu_context.ctx_functions /\
+    internal_termination_ok unit.cu_context /\
+    EVERY first_block_no_preds unit.cu_context.ctx_functions /\
+    EVERY (\fn. !inst x. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
+                         MEM x inst.inst_outputs ==>
+                         ~gas_var fn x /\ ~retpc_var fn x)
+          unit.cu_context.ctx_functions
 End
 
 Definition o1_source_unit_ok_def:

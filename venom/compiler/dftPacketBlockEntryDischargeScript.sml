@@ -1,5 +1,6 @@
 Theory dftPacketBlockEntryDischarge
 Ancestors
+  o2UnitShapeDefs
   dftPacketBlockFreshEntry dftPacketCalleeInitialization dftPacketCallRowStructure dftCorrectness
   dftPacketClosedRowNative dftGasFromListRestore dftGasFromListLookup
   dftAvailability dftRunRel dftIndexedExec o1PassContract unitShapeDefs
@@ -40,7 +41,7 @@ Theorem dft_packet_block_entry_discharge:
     EVERY (\i. is_pseudo i.inst_opcode) ps1 /\
     EVERY (\i. ~is_pseudo i.inst_opcode) xs1 /\
     EVERY (\i. ~is_pseudo i.inst_opcode) ys1 /\
-    EVERY inst_shape_ok bb1.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb1.bb_instructions /\
     EVERY inst_wf bb1.bb_instructions /\
     ALL_DISTINCT (MAP (\i. i.inst_id) xs1) /\
     LENGTH xs1 = LENGTH ys1 /\ PERM rho1 (COUNT_LIST (LENGTH xs1)) /\

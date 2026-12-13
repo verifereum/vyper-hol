@@ -1,6 +1,7 @@
 (* Shared terminal safety at supplied offsets, for either symbolic mode. *)
 Theory symControlTerminalSafetyOwn
 Ancestors
+  codegenSymO2Rel
   asmSymBridge[qualified,ignore_grammar] codegenSymRel codegenSymOwnRel
   symControlWordStackOwn symFrameControlFacts asmSymOwnCode asmSplice frameRel contextCodegenRel
   unitShapeDefs stackPlanGen stackPlanTypes planExec asmSem asmSymSem
@@ -219,9 +220,9 @@ QED
 
 Theorem label_flow_noncopy_operand_not_code_end_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> CODECOPY /\
-  MEM (Var x) inst.inst_operands ==> ~code_end_var fn x
+  MEM (Var x) inst.inst_operands ==> (!l z. ~data_ptr_var fn l z x)
 Proof
   Cases_on `allow_own` >> simp[] >> strip_tac >>
   fs[label_flow_ok_def, label_flow_own_ok_def] >>
@@ -230,12 +231,12 @@ QED
 
 Theorem ordinary_noncopy_operand_word_kind_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> PHI /\
   inst.inst_opcode <> RET /\ inst.inst_opcode <> RETFMP /\
   inst.inst_opcode <> DRET /\ inst.inst_opcode <> CODECOPY /\
   MEM op inst.inst_operands /\ ~is_label_operand op /\
-  op <> dead_stack_marker /\ op_kind_ok fn ret op sv ==> ?w. sv = Val w
+  op <> dead_stack_marker /\ (op_kind_ok_at ShapeO2) fn ret op sv ==> ?w. sv = Val w
 Proof
   strip_tac >> Cases_on `op` >>
   gvs[op_kind_ok_def, is_label_operand_def] >>
@@ -245,13 +246,13 @@ QED
 
 Theorem terminal_operand_word_kind_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   label_positions_ok inst /\
   MEM inst.inst_opcode
     [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
      INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL] /\
   MEM op (compute_operands inst) /\ op <> dead_stack_marker /\
-  op_kind_ok fn ret op sv ==> ?w. sv = Val w
+  (op_kind_ok_at ShapeO2) fn ret op sv ==> ?w. sv = Val w
 Proof
   strip_tac >>
   `MEM op inst.inst_operands /\ ~is_label_operand op /\

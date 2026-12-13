@@ -1,5 +1,6 @@
 Theory staticAbortStoppedInvokeEntry
 Ancestors
+  codegenSymO2Rel
   fnStaticAbortBodyFacts fnBlockBodyClasses fnBlockBodySteps symFrameInvoke
   codegenSymRel fnStaticAbortBoundary unitShapeDefs genBlockSim
   fnFrameBoundaryInvoke fnFrameDeepInvoke contextStaticAbortRel
@@ -26,7 +27,7 @@ Theorem stopped_invoke_paired_entry_mode:
   LENGTH (compute_operands inst) <= 16 /\
   lookup_function nm ctx.ctx_functions = SOME callee /\
   eval_operands arg_ops vs = SOME args /\ setup_callee callee args vs = SOME cvs /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fn ret srest labs0 ps ast ss ==>
   ?ops ps' rest' j iops prepared rops arranged ret_lbl ret_off post mid saved cas pc
    sms scas saved_sym.
@@ -72,7 +73,7 @@ Theorem stopped_invoke_paired_entry_mode:
       ss = SymOK scas /\
     (if allow_own then asm_sym_rel_own lo prog env own else asm_sym_rel prog env) cas scas /\
     scas.sym_stack = [Lab ret_lbl 0] ++ MAP Val (REVERSE args) ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret)
       (REVERSE (stack_pop (LENGTH arg_ops) arranged.ps_stack)) saved_sym /\
     scas.sym_mem_labels = sms.sym_mem_labels /\
     (!b. b IN FDOM scas.sym_mem_labels ==> context_spill_byte cpl b) /\

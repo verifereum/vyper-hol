@@ -1,7 +1,8 @@
 (* Own-code stack framing and initial-source emission adapters.
    Shared kernels and canonical APIs remain in symEmitSim. *)
 Theory symEmitFrameOwn
-Ancestors symEmitSim
+Ancestors
+  codegenSymO2Rel symEmitSim
 
 Theorem asm_sym_rel_localize_stack_own:
   asm_sym_rel_own lo p env own cs ss /\ ss.sym_stack = top ++ stail /\
@@ -51,10 +52,10 @@ Theorem sym_assert_source_emit_mode_conditional:
     ?cs'. asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' /\ R cs' ss') /\
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   step_inst fuel ctx inst vs = OK vs' /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   R cs ss /\ LIST_REL (\sv w. sval_conc slo sv = SOME w) ss.sym_stack cs.as_stack /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -72,7 +73,7 @@ Theorem sym_assert_source_emit_mode_conditional:
   asm_steps slo (build_offset_to_pc p) p 3 cs = AsmOK cs' ==>
   ?ss'. sym_steps_mode allow_own p env own 3 ss = SymOK ss' /\ R cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!n cs ss cs' ss'. R cs ss /\

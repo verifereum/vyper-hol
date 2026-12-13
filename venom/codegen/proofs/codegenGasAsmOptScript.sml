@@ -17,6 +17,7 @@
 
 Theory codegenGasAsmOpt
 Ancestors
+  codegenSymO2Rel
   asmOptFinalizerWithin asmOptFinalizerWithinOwn asmSymSemWithin
   codegenAsmOpt codegenEntryBounded asmFrameSurplus asmSymWithin asmOptNoRdc
   asmDataEnv contextCodegenRel
@@ -246,7 +247,7 @@ Theorem codegen_opt_run_bounded_own[local]:
     ?N H. !Inv vs as.
       codegen_context_obligations Inv unit.cu_context cplan /\
       codegen_reachability_package Inv unit.cu_context vs /\
-      label_flow_own_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
+      (label_flow_own_ok_at ShapeO2) unit.cu_context /\ (code_end_offset_ok_at ShapeO2) Inv unit.cu_context /\
       sym_unit_static_ok unit /\
       vs.vs_code = assemble prog' ++ vs.vs_data_section /\
       as.as_code = vs.vs_code /\
@@ -320,7 +321,7 @@ Theorem codegen_gas_surplus_asm_opt_own:
       g' <= frame_gas_left (add_frame_gas g' es) /\
       codegen_context_obligations Inv unit.cu_context cplan /\
       codegen_reachability_package Inv unit.cu_context vs /\
-      label_flow_own_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
+      (label_flow_own_ok_at ShapeO2) unit.cu_context /\ (code_end_offset_ok_at ShapeO2) Inv unit.cu_context /\
       sym_unit_static_ok unit /\
       vs.vs_code = assemble prog' ++ vs.vs_data_section /\
       codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
@@ -368,7 +369,7 @@ Theorem codegen_gas_sufficient_asm_opt_own:
       g <= g' /\ wf_state es /\
       codegen_context_obligations Inv unit.cu_context cplan /\
       codegen_reachability_package Inv unit.cu_context vs /\
-      label_flow_own_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
+      (label_flow_own_ok_at ShapeO2) unit.cu_context /\ (code_end_offset_ok_at ShapeO2) Inv unit.cu_context /\
       sym_unit_static_ok unit /\
       vs.vs_code = assemble prog' ++ vs.vs_data_section /\
       codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs

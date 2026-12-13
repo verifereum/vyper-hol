@@ -1,5 +1,6 @@
 Theory requestCutStaticTerminal
 Ancestors
+  codegenSymO2Rel
   requestCutAbortBound requestCutTerminalPrefix codegenStaticAbortEntrySim
   staticAbortAsmOptCorrect staticAbortFrameException contextStaticAbortRel
   asmFrameRel asmOptimizer codegenEntrySim codegenEntryRel codegenLabelDisciplined
@@ -77,8 +78,8 @@ Theorem request_cut_static_terminal_crossed_own:
     MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
     inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
     IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
-  (fin = asm_opt_finalizer ==> label_flow_own_ok unit.cu_context /\ sym_unit_static_ok unit /\
-    code_end_offset_ok (\ctx fn i t. raw_reachable vs0 ctx fn i t /\
+  (fin = asm_opt_finalizer ==> (label_flow_own_ok_at ShapeO2) unit.cu_context /\ sym_unit_static_ok unit /\
+    (code_end_offset_ok_at ShapeO2) (\ctx fn i t. raw_reachable vs0 ctx fn i t /\
        ~in_static_abort_prefix fn t) unit.cu_context) /\
   EVERY wf_function unit.cu_context.ctx_functions /\
   raw_reachable vs0 unit.cu_context fn9 inst9 s9 /\ inst9.inst_opcode <> INVOKE /\

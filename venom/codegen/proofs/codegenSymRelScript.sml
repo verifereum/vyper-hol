@@ -233,6 +233,23 @@ Definition sym_kinds_ok_def:
     (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b)
 End
 
+Definition sym_kinds_ok_for_def:
+  sym_kinds_ok_for kind cp srest ps ss <=>
+    (?top. ss.sym_stack = top ++ srest /\
+           LIST_REL kind (REVERSE ps.ps_stack) top) /\
+    (!op off. FLOOKUP ps.ps_spilled op = SOME off ==>
+       ?sv. kind op sv /\ mem_sval_at ss.sym_mem_labels off sv) /\
+    (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b)
+End
+
+Theorem sym_kinds_ok_for_relevant_fields:
+  !ps' ps cp srest ss kind.
+  ps'.ps_stack = ps.ps_stack /\ ps'.ps_spilled = ps.ps_spilled /\
+  sym_kinds_ok_for kind cp srest ps ss ==> sym_kinds_ok_for kind cp srest ps' ss
+Proof
+  simp[sym_kinds_ok_for_def]
+QED
+
 Theorem sym_kinds_relevant_fields:
   !ps' ps cp fn ret srest ss.
   ps'.ps_stack = ps.ps_stack /\ ps'.ps_spilled = ps.ps_spilled /\

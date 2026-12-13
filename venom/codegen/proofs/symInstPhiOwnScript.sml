@@ -1,18 +1,19 @@
 (* PHI planning in either symbolic execution mode. *)
 Theory symInstPhiOwn
 Ancestors
+  codegenSymO2Rel
   symPostfixSim symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice
   planExec codegenSymRel asmSymSem doSwapSim genBlockSim symInstKinds
   symPhiRenameFacts
 
 Theorem sym_phi_dup_rename_own:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+  ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\
   stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
     ps.ps_stack = SOME d /\ do_dup d ps = (ops,qs) /\
-  sym_kinds_ok cplan fn ret srest qs ss ==>
-  sym_kinds_ok cplan fn ret srest
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss ==>
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest
     (qs with ps_stack := stack_poke 0 (Var x) qs.ps_stack) ss
 Proof
   strip_tac >> drule symPhiRenameFactsTheory.phi_depth_operand >> strip_tac >>
@@ -25,7 +26,7 @@ Proof
 QED
 
 Theorem sym_phi_live_prefix_sim_mode:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+  ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\
   stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
@@ -34,12 +35,12 @@ Theorem sym_phi_live_prefix_sim_mode:
   (!off. MEM (SOSpill off) ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp (ops ++ [SOPoke 0 (Var x)])) ==>
   ?ss'. sym_steps_mode allow_own p env own
       (LENGTH (execute_plan initial_fmp (ops ++ [SOPoke 0 (Var x)]))) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest
       (qs with ps_stack := stack_poke 0 (Var x) qs.ps_stack) ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp (ops ++ [SOPoke 0 (Var x)])) /\
@@ -56,14 +57,14 @@ Proof
 QED
 
 Theorem sym_phi_dead_prefix_sim_mode:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+  ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\
   stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
-    ps.ps_stack = SOME d /\ sym_kinds_ok cplan fn ret srest ps ss ==>
+    ps.ps_stack = SOME d /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss ==>
   sym_steps_mode allow_own p env own
     (LENGTH (execute_plan initial_fmp [SOPoke d (Var x)])) ss = SymOK ss /\
-  sym_kinds_ok cplan fn ret srest
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest
     (ps with ps_stack := stack_poke d (Var x) ps.ps_stack) ss
 Proof
   simp[execute_plan_def, exec_stack_op_def, sym_steps_mode_def,
@@ -96,7 +97,7 @@ Proof
 QED
 
 Theorem sym_phi_dead_cleanup_sim_mode:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+  ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\
   stack_get_phi_depth (FILTER is_var_operand inst.inst_operands) ps.ps_stack = SOME d /\
@@ -105,10 +106,10 @@ Theorem sym_phi_dead_cleanup_sim_mode:
   (!off. MEM (SOSpill off) ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (SOPoke d (Var x) :: ops)) ==>
   ?ss'. sym_steps_mode allow_own p env own (LENGTH (execute_plan initial_fmp (SOPoke d (Var x) :: ops))) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (SOPoke d (Var x) :: ops)) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -126,7 +127,7 @@ Proof
 QED
 
 Theorem sym_phi_live_cleanup_sim_mode:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+  ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\
   stack_get_phi_depth (FILTER is_var_operand inst.inst_operands) ps.ps_stack = SOME d /\
@@ -137,12 +138,12 @@ Theorem sym_phi_live_cleanup_sim_mode:
   (!off. MEM (SOSpill off) (dup_ops ++ [SOPoke 0 (Var x)] ++ pop_ops) ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) (dup_ops ++ [SOPoke 0 (Var x)] ++ pop_ops) /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp ((dup_ops ++ [SOPoke 0 (Var x)]) ++ pop_ops)) ==>
   ?ss'. sym_steps_mode allow_own p env own
       (LENGTH (execute_plan initial_fmp ((dup_ops ++ [SOPoke 0 (Var x)]) ++ pop_ops))) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp ((dup_ops ++ [SOPoke 0 (Var x)]) ++ pop_ops)) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -175,7 +176,7 @@ Proof
 QED
 
 Theorem sym_phi_plan_sim_mode:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+  ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   inst.inst_outputs = [x] /\ inst.inst_opcode = PHI /\
   generate_phi_plan inst nl halt ps = (ops,qs) /\
@@ -183,10 +184,10 @@ Theorem sym_phi_plan_sim_mode:
   (!off. MEM (SOSpill off) ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps_mode allow_own p env own (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof

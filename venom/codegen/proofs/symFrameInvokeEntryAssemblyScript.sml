@@ -1,6 +1,7 @@
 (* Selection and local callee specialization share no global old/own implication. *)
 Theory symFrameInvokeEntryAssembly
 Ancestors
+  codegenSymO2Rel
   symFrameInvokeSupport symFrameInvokePrefixOwn
   symInvokeEntryFacts symInvokeEntryOwn asmSymOwnStep
   symFnSimSpec codegenSymRel fnFrameDeepInvoke asmSymBridge asmSymSem
@@ -204,8 +205,8 @@ Theorem sym_invoke_enter_callee_paired_own:
   eval_operands arg_ops vs = SOME args /\ setup_callee callee args vs = SOME cvs /\
   (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
   dfg = dfg_build_function fn /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\ (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_fn_sim_at_own allow_own fuel /\
@@ -244,7 +245,7 @@ Theorem sym_invoke_enter_callee_paired_own:
     sym_steps_mode allow_own prog env own (LENGTH (execute_plan cp.cp_initial_fmp (iops ++ rops)) + 3) ss = SymOK scas /\
     asm_sym_rel_own lo prog env own cas scas /\
     scas.sym_stack = [Lab ret_lbl 0] ++ MAP Val (REVERSE args) ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret)
       (REVERSE (stack_pop (LENGTH arg_ops) arranged.ps_stack)) saved_sym /\
     scas.sym_mem_labels = sms.sym_mem_labels /\
     (!b. b IN FDOM scas.sym_mem_labels ==> context_spill_byte cp b) /\

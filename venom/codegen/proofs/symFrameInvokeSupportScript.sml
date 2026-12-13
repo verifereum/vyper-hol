@@ -2,6 +2,7 @@
    symFrameInvoke. The canonical owner retains exact-statement aliases. *)
 Theory symFrameInvokeSupport
 Ancestors
+  codegenSymO2Rel
   fcgAnalysisProps
   asmSplice[qualified]
   symInvokeEntryFacts symInvokeEntryOwn asmSymOwnStep
@@ -15,7 +16,7 @@ Ancestors
 Theorem sym_invoke_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = INVOKE /\ MEM x inst.inst_outputs ==>
-  ~code_end_var fn x
+  (!l z. ~data_ptr_var fn l z x)
 Proof
   strip_tac >> strip_tac >> drule_all code_end_var_def_inst >> simp[]
 QED
@@ -1450,8 +1451,8 @@ Theorem sym_invoke_callee_sim_own:
   LENGTH (get_params (HD callee.fn_blocks).bb_instructions) < dimword (:256) /\
   fn_entry_state_rel cp callee cvs cas cra crest /\
   FLOOKUP o2pc (w2n cra) = SOME cpc /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\
   sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\

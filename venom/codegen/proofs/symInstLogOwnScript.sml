@@ -1,6 +1,7 @@
 (* LOG planner/emission composition shared by canonical and relocated machines. *)
 Theory symInstLogOwn
-Ancestors asmSymBridge symInstPiecesFacts symInstPrefixOwn symEmitOwn asmSymModeOwn
+Ancestors
+  codegenSymO2Rel asmSymBridge symInstPiecesFacts symInstPrefixOwn symEmitOwn asmSymModeOwn
   symPostfixSim symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice
   planExec codegenSymRel asmSymSem doSwapSim genBlockSim symEmitSim fnFrameDeepInst
 
@@ -34,10 +35,10 @@ Theorem sym_log_prepared_suffix_mode_core:
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
   LENGTH selected = w2n tc + 2 /\ REVERSE selected = off :: len :: topics /\
   w2n tc <= 4 /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_static_wf p /\ bridge_core slo code_ok cs ss /\
-  sym_kinds_ok cplan fn ret [] ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps ss /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   venom_asm_rel lo qs vsout cs' /\ ps.ps_stack = residual ++ selected /\
   EVERY (\op. op <> dead_stack_marker) selected /\
@@ -55,7 +56,7 @@ Theorem sym_log_prepared_suffix_mode_core:
       SymOK full /\
     bridge_core slo code_ok (cs' with as_stack := cs'.as_stack ++ wtail) full /\
     full.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret stail (release_dead_spills nl qs) full
+    (sym_kinds_ok_at ShapeO2) cplan fn ret stail (release_dead_spills nl qs) full
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all sym_log_name_dispatch >> strip_tac >>
@@ -93,10 +94,10 @@ Theorem sym_log_prepared_run_mode_core:
   REVERSE selected = offop :: lenop :: topicops /\ w2n tc <= 4 /\
   step_inst fuel ctx inst (frame_view fn ra vs with vs_memory := m) = OK vsout /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_static_wf p /\ bridge_core slo code_ok cs ss /\
-  sym_kinds_ok cplan fn ret [] ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps ss /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = stack_pop (LENGTH selected) ps.ps_stack ++ selected /\
   EVERY (\op. op <> dead_stack_marker /\
@@ -116,7 +117,7 @@ Theorem sym_log_prepared_run_mode_core:
   LIST_REL (\sv w. sval_conc slo sv = SOME w) stail wtail ==>
   ?full. sym_steps_mode allow_own p env own 1 (ss with sym_stack := ss.sym_stack ++ stail) =
       SymOK full /\
-    full.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret stail qs full
+    full.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret stail qs full
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all step_inst_log_ok >> strip_tac >> gvs[] >>
@@ -211,14 +212,14 @@ Theorem sym_log_inst_symbolic_run_mode_core:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
-  bridge_core lo code_ok cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  bridge_core lo code_ok cs ss /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan cplan.cp_initial_fmp ops)) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
@@ -295,10 +296,10 @@ Theorem sym_log_prepared_suffix_own:
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
   LENGTH selected = w2n tc + 2 /\ REVERSE selected = off :: len :: topics /\
   w2n tc <= 4 /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_static_wf p /\ code_labels_agree p slo /\ asm_sym_rel_own slo p env own cs ss /\
-  sym_kinds_ok cplan fn ret [] ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps ss /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   venom_asm_rel lo qs vsout cs' /\ ps.ps_stack = residual ++ selected /\
   EVERY (\op. op <> dead_stack_marker) selected /\
@@ -316,7 +317,7 @@ Theorem sym_log_prepared_suffix_own:
       SymOK full /\
     asm_sym_rel_own slo p env own (cs' with as_stack := cs'.as_stack ++ wtail) full /\
     full.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret stail (release_dead_spills nl qs) full
+    (sym_kinds_ok_at ShapeO2) cplan fn ret stail (release_dead_spills nl qs) full
 Proof
   strip_tac >>
   mp_tac (SRULE [asm_sym_rel_core_own]
@@ -335,10 +336,10 @@ Theorem sym_log_prepared_run_own:
   REVERSE selected = offop :: lenop :: topicops /\ w2n tc <= 4 /\
   step_inst fuel ctx inst (frame_view fn ra vs with vs_memory := m) = OK vsout /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_static_wf p /\ code_labels_agree p slo /\ asm_sym_rel_own slo p env own cs ss /\
-  sym_kinds_ok cplan fn ret [] ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps ss /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = stack_pop (LENGTH selected) ps.ps_stack ++ selected /\
   EVERY (\op. op <> dead_stack_marker /\
@@ -358,7 +359,7 @@ Theorem sym_log_prepared_run_own:
   LIST_REL (\sv w. sval_conc slo sv = SOME w) stail wtail ==>
   ?full. sym_steps_mode allow_own p env own 1 (ss with sym_stack := ss.sym_stack ++ stail) =
       SymOK full /\
-    full.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret stail qs full
+    full.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret stail qs full
 Proof
   strip_tac >>
   mp_tac (SRULE [asm_sym_rel_core_own]
@@ -404,12 +405,12 @@ Theorem sym_log_inst_symbolic_run_own:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cplan fn ret srest labs0 ps cs ss /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan cplan.cp_initial_fmp ops)) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof

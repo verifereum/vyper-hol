@@ -1,6 +1,7 @@
 (* Fixed store, initial-FMP and BUMP instruction composition. *)
 Theory symInstStoreInitOwn
-Ancestors symInstPiecesFacts symInstPrefixOwn symInstPhiOwn symEmitOwn
+Ancestors
+  codegenSymO2Rel symInstPiecesFacts symInstPrefixOwn symInstPhiOwn symEmitOwn
   symEmitStoreOwn symEmitSim asmSymModeOwn symPostfixSim fnFrameDeepInst
   symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice planExec
   codegenSymRel asmSymSem doSwapSim genBlockSim
@@ -8,11 +9,11 @@ Ancestors symInstPiecesFacts symInstPrefixOwn symInstPhiOwn symEmitOwn
 Theorem sym_istore_prepared_run_mode_core:
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst; value] /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   LIST_REL (\sv w. sval_conc slo sv = SOME w) localtop cs.as_stack /\
-  sym_kinds_ok cplan fn ret [] ps (ss with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps (ss with sym_stack := localtop) /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -23,7 +24,7 @@ Theorem sym_istore_prepared_run_mode_core:
   asm_block_at p ss.sym_base.as_pc [AsmOp "SWAP1"; AsmOp "MSTORE"] ==>
   ?full. sym_steps_mode allow_own p env own 2 ss = SymOK full /\
     full.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest
       (release_dead_spills nl (ps with ps_stack := stack_pop 2 ps.ps_stack)) full
 Proof
   strip_tac >>
@@ -239,14 +240,14 @@ Theorem sym_istore_inst_symbolic_run_mode_core:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
-  bridge_core lo code_ok cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  bridge_core lo code_ok cs ss /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own (LENGTH (execute_plan cplan.cp_initial_fmp ops)) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
@@ -346,12 +347,12 @@ Theorem sym_istore_inst_symbolic_run_own:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   code_labels_agree prog lo /\
   sym_frame_inv_own lo prog env own ctx cplan fn ret srest labs0 ps cs ss /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own (LENGTH (execute_plan cplan.cp_initial_fmp ops)) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
@@ -389,11 +390,11 @@ QED
 Theorem sym_istore_prepared_run_own:
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst; value] /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_sym_rel_own lo p env own cs (ss with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret [] ps (ss with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps (ss with sym_stack := localtop) /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -404,7 +405,7 @@ Theorem sym_istore_prepared_run_own:
   asm_block_at p ss.sym_base.as_pc [AsmOp "SWAP1"; AsmOp "MSTORE"] ==>
   ?full. sym_steps_mode allow_own p env own 2 ss = SymOK full /\
     full.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest
       (release_dead_spills nl (ps with ps_stack := stack_pop 2 ps.ps_stack)) full
 Proof
   strip_tac >>
@@ -420,9 +421,9 @@ Theorem sym_bump_prepared_local_emit_mode_core:
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
   inst.inst_outputs = [ptr; next] /\ ptr <> next /\
   ssa_form fn /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  R cs ss /\ sym_kinds_ok cplan fn ret [] ps ss /\
+  R cs ss /\ (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps ss /\
   venom_asm_rel lo ps vs cs /\ ps.ps_stack = residual ++ [base_op; size_op] /\
   base_op <> dead_stack_marker /\ size_op <> dead_stack_marker /\
   operand_val vs lo base_op = SOME base_val /\ operand_val vs lo size_op = SOME sz /\
@@ -436,7 +437,7 @@ Theorem sym_bump_prepared_local_emit_mode_core:
     venom_asm_rel lo qs (update_var next (base_val + sz) (update_var ptr base_val vs)) cs' /\
     cs'.as_pc = cs.as_pc + 2 /\
     sym_steps_mode allow_own p env own 2 ss = SymOK ss' /\ R cs' ss' /\
-    ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret [] qs ss' /\
+    ss'.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret [] qs ss' /\
     qs.ps_stack = residual ++ [Var ptr; Var next]
 Proof
   strip_tac >>
@@ -462,10 +463,10 @@ Theorem sym_bump_prepared_local_emit_own:
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
   inst.inst_outputs = [ptr; next] /\ ptr <> next /\
   ssa_form fn /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_static_wf p /\ code_labels_agree p lo /\ asm_sym_rel_own lo p env own cs ss /\
-  sym_kinds_ok cplan fn ret [] ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps ss /\
   venom_asm_rel lo ps vs cs /\ ps.ps_stack = residual ++ [base_op; size_op] /\
   base_op <> dead_stack_marker /\ size_op <> dead_stack_marker /\
   operand_val vs lo base_op = SOME base_val /\ operand_val vs lo size_op = SOME sz /\
@@ -480,7 +481,7 @@ Theorem sym_bump_prepared_local_emit_own:
     cs'.as_pc = cs.as_pc + 2 /\
     sym_steps_mode allow_own p env own 2 ss = SymOK ss' /\
     asm_sym_rel_own lo p env own cs' ss' /\
-    ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret [] qs ss' /\
+    ss'.sym_mem_labels = ss.sym_mem_labels /\ (sym_kinds_ok_at ShapeO2) cplan fn ret [] qs ss' /\
     qs.ps_stack = residual ++ [Var ptr; Var next]
 Proof
   strip_tac >> irule sym_bump_prepared_local_emit_mode_core >>

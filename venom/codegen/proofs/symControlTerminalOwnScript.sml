@@ -1,6 +1,7 @@
 (* Terminal/GAS assembly: the single subject kernels supply the real proofs. *)
 Theory symControlTerminalOwn
 Ancestors
+  codegenSymO2Rel
   symControlTerminalSafetyOwn symControlTerminalPrepareOwn symControlHaltOwn
   symControlAbortRegularOwn symControlAbortStaticOwn symControlAbortConditionalOwn
   symControlGasOwn symControlJumpOwn asmSymBridge[qualified,ignore_grammar]
@@ -173,7 +174,7 @@ Theorem sym_abort_frame_sim_deep_mode_conditional:
       bb_label ps = SOME (ops, ps') /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
     asm_static_wf prog /\
     (inst.inst_opcode = ASSERT ==> MEM (AsmLabel "revert") prog) /\
     control_frame lo code_ok prog ctx cp fn ret srest labs0 ps as ss ==>

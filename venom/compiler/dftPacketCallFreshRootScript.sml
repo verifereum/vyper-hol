@@ -1,5 +1,6 @@
 Theory dftPacketCallFreshRoot
 Ancestors
+  o2UnitShapeDefs
   dftPacketCallFreshEntry dftPacketFreshRootGeometry dftPacketCutExtension
   dftPacketFreshSingletonNative
   dftPacketFreshSingletonStop dftPacketFreshSingletonObservation
@@ -69,7 +70,7 @@ Theorem dft_packet_call_fresh_root_cut:
     lookup_block cb.bb_label csf.fn_blocks = SOME cb /\
     lookup_block cb.bb_label ctf.fn_blocks = SOME cbt /\
     cbt.bb_instructions = cps ++ cys /\
-    EVERY inst_shape_ok cb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) cb.bb_instructions /\
     dft_remaining_inv csf cb cxs be /\ cys <> [] /\ ci = HD cys /\ s1 = be) \/
    (q = 0 /\ m <= l /\ l < LENGTH cps /\
     FOLDR (dft_exec_cons g C8) OK

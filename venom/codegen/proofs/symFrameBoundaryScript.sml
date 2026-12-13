@@ -15,6 +15,7 @@
  *)
 Theory symFrameBoundary
 Ancestors
+  codegenSymO2Rel
   codegenSymRel fnFrameSteps fnFrameSinglePred fnEntryParams fnFrameBoundary asmSymBridge asmSymSem
   frameRel contextCodegenRel codegenRel unitShapeDefs stackPlanGen
   stackPlanTypes planExec asmSem venomExecSemantics venomState venomInst
@@ -469,17 +470,17 @@ Theorem paired_phi_run_prefix_own:
     halt 0 block_len (LENGTH done) (LENGTH todo) (todo ++ body) ps = SOME (ops,last) /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   (!b. last.ps_alloc.sa_spill_base <= b /\ b < last.ps_alloc.sa_next_offset ==>
     context_spill_byte cp b /\ R b) /\
-  sym_kinds_ok cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
+  (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
   asm_block_at prog st.as_pc (execute_plan initial_fmp ops) ==>
   ?st' out.
     asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp ops)) st = AsmOK st' /\
     st'.as_pc = st.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     phi_run_config fn ra lo base pred entry source m (done ++ todo) [] last st' /\
     sym_steps_mode allow_own prog env own (LENGTH (execute_plan initial_fmp ops)) ss = SymOK out /\
-    sym_kinds_ok cp fn ret srest last out /\ out.sym_base.as_pc = st'.as_pc /\
+    (sym_kinds_ok_at ShapeO2) cp fn ret srest last out /\ out.sym_base.as_pc = st'.as_pc /\
     (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   rpt gen_tac >> strip_tac >>

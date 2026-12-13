@@ -1,6 +1,7 @@
 (* Unconditional relocated own-mode forwarded-revert interfaces. *)
 Theory symControlForwardDischargeOwn
 Ancestors
+  codegenSymO2Rel
   symControlForwardContinuationOwn symControlForwardPrepareOwn
   symControlForwardCopyExecutionOwn symControlReplayOwn symControlReorderOwn symFrameControlFacts
   symControlTerminalDischargeOwn asmSymModeOwn asmSymBridge codegenSymRel codegenSymOwnRel
@@ -75,7 +76,7 @@ Theorem sym_revert_forward_frame_sim_deep_own:
             IS_SOME (evm_opcode_byte name)) /\
     asm_block_at prog ast.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
     asm_static_wf prog /\
     sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps ast ss ==>
     !a vs_end. exec_block fuel ctx bb vs = Abort a vs_end ==>

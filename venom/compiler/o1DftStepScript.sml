@@ -216,26 +216,6 @@ QED
 (* Each block keeps its pseudo-instructions and the flips of the others
    are not parameters, so a block with no parameter instruction keeps
    none. *)
-Theorem dft_shape_no_param_tl:
-  o1_fn_shape ctx fn /\
-  EVERY (\bb. no_param_insts bb.bb_instructions) (TL fn.fn_blocks) ==>
-  EVERY (\bb. no_param_insts bb.bb_instructions) (TL (dft_fn fn).fn_blocks)
-Proof
-  strip_tac >>
-  `LIST_REL dftLifting$dft_block_rel fn.fn_blocks (dft_fn fn).fn_blocks` by
-    (irule dftLiftingTheory.dft_fn_block_rel >> gvs[o1_fn_shape_def, fn_shape_ok_def]) >>
-  `LIST_REL dftLifting$dft_block_rel (TL fn.fn_blocks) (TL (dft_fn fn).fn_blocks)` by
-    (Cases_on `fn.fn_blocks` >> Cases_on `(dft_fn fn).fn_blocks` >> gvs[]) >>
-  simp[EVERY_MEM, callLayoutDefsTheory.no_param_insts_def] >> rpt strip_tac >>
-  rename1 `MEM b' (TL (dft_fn fn).fn_blocks)` >>
-  rename1 `MEM i b'.bb_instructions` >>
-  `?b. MEM b (TL fn.fn_blocks) /\ dftLifting$dft_block_rel b b'` by
-    (gvs[LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
-  drule_all dftLiftingTheory.dft_block_rel_source >> strip_tac >> gvs[]
-  >- (gvs[EVERY_MEM, callLayoutDefsTheory.no_param_insts_def] >> metis_tac[]) >>
-  drule flip_operands_special_opcode >> gvs[is_param_opcode_iff]
-QED
-
 Theorem flip_operands_not_alloca:
   is_flippable i.inst_opcode ==> (flip_operands i).inst_opcode <> ALLOCA
 Proof

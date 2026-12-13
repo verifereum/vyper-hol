@@ -1,6 +1,7 @@
 (* Relocated symbolic entry composition, conditional on function simulation. *)
 Theory codegenEntrySymbolicOwn
 Ancestors
+  codegenSymO2Rel
   codegenEntryFacts codegenEntrySim symFnSimSpec codegenSymRel
   codegenAsmStaticWf asmSymBridge asmSymSem fnSimSpec frameRel
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomState
@@ -67,8 +68,8 @@ Theorem codegen_entry_blocks_sym_sim_own_conditional:
     fn_entry_label fe = SOME lbl /\ reachability_closed Inv unit.cu_context /\
     fn_entry_inv Inv unit.cu_context fe
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
-    (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\
-    code_end_offset_ok Inv unit.cu_context /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) unit.cu_context else label_flow_ok unit.cu_context) /\
+    (code_end_offset_ok_at ShapeO2) Inv unit.cu_context /\
     sym_unit_static_ok unit /\ asm_static_wf prog /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own ==>
@@ -124,8 +125,8 @@ Theorem codegen_entry_terminal_own_conditional:
     n2w cp.cp_initial_fmp = vs.vs_initial_fmp /\
     (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
     context_memory_rel cp vs.vs_memory as.as_memory /\ shared_state_rel vs as /\
-    (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\
-    code_end_offset_ok Inv unit.cu_context /\ sym_unit_static_ok unit /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) unit.cu_context else label_flow_ok unit.cu_context) /\
+    (code_end_offset_ok_at ShapeO2) Inv unit.cu_context /\ sym_unit_static_ok unit /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
     ((?vs'. run_context fuel unit.cu_context vs = Halt vs') \/

@@ -1,6 +1,7 @@
 (* Numeric GAS and POP kernels, shared across relocated execution modes. *)
 Theory symControlGasOwn
 Ancestors
+  codegenSymO2Rel
   asmSymBridge[qualified,ignore_grammar] codegenSymRel symPlannerMoves symPostfixSim
   symShuffleSim gasFrameSim fnFrameDeepGas fnFrameStepsRevertForward
   asmSplice asmSymSem asmSem frameRel contextCodegenRel unitShapeDefs
@@ -35,7 +36,7 @@ QED
 Theorem noncopy_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM out inst.inst_outputs /\
   inst.inst_opcode <> ADD /\ inst.inst_opcode <> ASSIGN ==>
-  ~code_end_var fn out
+  (!l z. ~data_ptr_var fn l z out)
 Proof
   rpt strip_tac >> drule_all code_end_var_def_inst >> simp[]
 QED
@@ -43,7 +44,7 @@ QED
 Theorem sym_gas_output_not_code_end:
   codegen_ready_fn fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = GAS /\ MEM out inst.inst_outputs ==>
-  ~code_end_var fn out
+  (!l z. ~data_ptr_var fn l z out)
 Proof
   strip_tac >> irule noncopy_output_not_code_end >>
   conj_tac >- fs[codegen_ready_fn_def] >>

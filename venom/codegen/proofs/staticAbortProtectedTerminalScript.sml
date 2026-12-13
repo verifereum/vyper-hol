@@ -1,6 +1,7 @@
 (* Protected terminal boundaries: never enter either relaxed-memory cut. *)
 Theory staticAbortProtectedTerminal
 Ancestors
+  codegenSymO2Rel
   fnStaticAbortBodyFacts symBlockBody symFrameControl codegenSymRel
   fnBlockBodySteps fnStaticAbortBoundary unitShapeDefs
   symBodyStaticFacts symControlTerminalDischargeOwn symControlRetDischargeOwn
@@ -16,7 +17,7 @@ Theorem sym_abort_protected_halt_step_reloc:
   inst.inst_opcode <> INVOKE /\ (!j. ~revert_forward_pair bb k j) /\
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = Halt vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
@@ -79,7 +80,7 @@ Theorem sym_abort_protected_abort_step_reloc:
   inst.inst_opcode <> INVOKE /\ (!j. ~revert_forward_pair bb k j) /\
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = Abort a vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
@@ -150,7 +151,7 @@ Theorem sym_abort_protected_ret_step_reloc:
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = IntRet rv vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0

@@ -1,6 +1,7 @@
 (* INVOKE outcome join over relocated labels and fixed own-code bytes. *)
 Theory symFrameInvokeSourceOwn
 Ancestors
+  codegenSymO2Rel
   symFrameInvokeEntryAssembly symFrameInvokeTerminalSource symFrameInvokeReturnSource symFrameInvokeCalleePointwise
 
 Theorem sym_invoke_frame_sim_deep_own:
@@ -96,8 +97,8 @@ Theorem sym_invoke_frame_sim_deep_own:
       next_liveness is_halting next_is_term bb_label ps = SOME (ops, ps') /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    asm_static_wf prog /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    asm_static_wf prog /\ (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
     sym_fn_sim_at_own allow_own fuel /\

@@ -1,6 +1,7 @@
 (* Terminal operand word prefixes, with independent source and bridge maps. *)
 Theory symControlTerminalWordStackOwn
 Ancestors
+  codegenSymO2Rel
   asmSymBridge[qualified,ignore_grammar] symControlWordStackOwn
   symControlTerminalSafetyOwn codegenSymRel frameViewFacts genFrameSim
   fnFrameBoundaryInvoke stackPlanGen
@@ -29,7 +30,7 @@ QED
 Theorem terminal_arranged_word_stack_mode_split_maps:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   label_positions_ok inst /\
   MEM inst.inst_opcode
     [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
@@ -40,7 +41,7 @@ Theorem terminal_arranged_word_stack_mode_split_maps:
   arranged.ps_stack = tail ++ compute_operands inst /\
   venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
   bridge_core bridge_lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  sym_kinds_ok cplan fn ret srest arranged ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
   eval_operands (REVERSE (compute_operands inst)) vs = SOME values ==>
   (mid.as_stack ++ rest = values ++
      DROP (LENGTH (compute_operands inst)) (mid.as_stack ++ rest)) /\

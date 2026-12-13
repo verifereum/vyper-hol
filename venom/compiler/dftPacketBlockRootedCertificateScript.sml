@@ -1,5 +1,6 @@
 Theory dftPacketBlockRootedCertificate
 Ancestors
+  o2UnitShapeDefs
   dftPacketSameLevelCompose dftPacketClosedRows[qualified] dftPacketBlockAppendShape
   dftPacketBlockAppendSemantics dftPacketBlockAppendNative
   dftPacketLiteralFullRowExtend dftPacketClosedBodyBoundary
@@ -189,7 +190,7 @@ Theorem dft_packet_block_rooted_append:
   EVERY (\i. is_pseudo i.inst_opcode) ps1 /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs1 /\
   EVERY (\i. ~is_pseudo i.inst_opcode) ys1 /\
-  LENGTH xs1 = LENGTH ys1 /\ EVERY inst_shape_ok bb1.bb_instructions /\
+  LENGTH xs1 = LENGTH ys1 /\ EVERY (inst_shape_ok_at ShapeO2) bb1.bb_instructions /\
   eval_phis post bt1.bb_instructions = OK sp1 /\
   s1 = sp1 with vs_inst_idx := phi_prefix_length bt1.bb_instructions /\
   get_instruction bt1 s1.vs_inst_idx = SOME next1 /\

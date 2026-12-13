@@ -1,5 +1,6 @@
 Theory codegenStaticAbortCutSim
 Ancestors
+  codegenSymO2Rel
   staticAbortStoppedBody staticAbortStoppedEntryLift staticAbortStoppedNonentryLift
   codegenLabelDisciplined codegenEntrySim codegenEntryFacts contextStaticAbortRel
   fnStaticAbortBoundary symFnSimSpec venomExecSemantics list
@@ -72,8 +73,8 @@ Theorem stopped_fn_simulations_mode:
     LENGTH (get_params (HD fn.fn_blocks).bb_instructions) < dimword (:256) /\
     fn_entry_state_rel cpl fn vs ast ra rest /\
     (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret) /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (code_end_offset_ok_at ShapeO2) (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       ctx /\ sym_unit_static_ok unit /\
     asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     (if allow_own then asm_sym_rel_own lo prog env own else asm_sym_rel prog env) ast ss /\
@@ -136,8 +137,8 @@ Theorem stopped_fn_simulations_mode:
        operand_val (frame_view fn ra vs) lo at =
        operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
     (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret) /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (code_end_offset_ok_at ShapeO2) (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       ctx /\ sym_unit_static_ok unit /\
     asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fn ret srest labs0 ps ast ss ==>
@@ -394,8 +395,8 @@ Theorem codegen_entry_abort_stopped_own:
       MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
       inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
       IS_SOME (FLOOKUP lo l)) /\
-    label_flow_own_ok unit.cu_context /\
-    code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+    (label_flow_own_ok_at ShapeO2) unit.cu_context /\
+    (code_end_offset_ok_at ShapeO2) (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       unit.cu_context /\ sym_unit_static_ok unit /\
     codegen_asm_entry_rel_reloc lo cp prog vs s /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\

@@ -1,17 +1,18 @@
 (* Lower assertion suffix boundaries. Operand and concretization maps are independent. *)
 Theory symInstAssertSuffixOwn
-Ancestors symInstPiecesFacts symEmitOwn symEmitSim
+Ancestors
+  codegenSymO2Rel symInstPiecesFacts symEmitOwn symEmitSim
   symPostfixSim symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice
   planExec codegenSymRel asmSymSem doSwapSim genBlockSim fnFrameDeepInst
 
 Theorem sym_assertion_prepared_run_mode_core:
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   inst.inst_operands = [cond] /\ step_inst fuel ctx inst vs = OK vsout /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   fn_shape_ok fn /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   LIST_REL (\sv w. sval_conc slo sv = SOME w) localtop cs.as_stack /\
-  sym_kinds_ok cplan fn ret [] ps (ss with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps (ss with sym_stack := localtop) /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -27,7 +28,7 @@ Theorem sym_assertion_prepared_run_mode_core:
     INDEX_OF (AsmLabel lbl) p = SOME (ss.sym_base.as_pc + 3)) ==>
   ?full. sym_steps_mode allow_own p env own 3 ss = SymOK full /\
     full.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest
       (release_dead_spills nl (ps with ps_stack := stack_pop 1 ps.ps_stack)) full
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
@@ -65,11 +66,11 @@ QED
 Theorem sym_assert_unreachable_prepared_suffix_mode_core:
   inst.inst_opcode = ASSERT_UNREACHABLE /\ inst.inst_operands = [cond] /\
   step_inst fuel ctx inst vs = OK vsout /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   fn_shape_ok fn /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   LIST_REL (\sv w. sval_conc slo sv = SOME w) localtop mid.as_stack /\
-  sym_kinds_ok cplan fn ret [] arranged (ready with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret srest arranged ready /\ ready.sym_stack = localtop ++ srest /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] arranged (ready with sym_stack := localtop) /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ready /\ ready.sym_stack = localtop ++ srest /\
   venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
   arranged.ps_stack = stack_pop 1 arranged.ps_stack ++ [cond] /\
   EVERY (\op. op <> dead_stack_marker) [cond] /\
@@ -80,7 +81,7 @@ Theorem sym_assert_unreachable_prepared_suffix_mode_core:
   fresh_label "reachable" (arranged with ps_stack := stack_pop 1 arranged.ps_stack) = (lbl,p3) ==>
   ?full. sym_steps_mode allow_own prog env own 3 ready = SymOK full /\
     full.sym_mem_labels = ready.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest (release_dead_spills nl p3) full
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest (release_dead_spills nl p3) full
 Proof
   strip_tac >>
   `INDEX_OF (AsmLabel lbl) prog = SOME (ready.sym_base.as_pc + 3)` by

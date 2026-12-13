@@ -1,5 +1,6 @@
 Theory dftPacketBlockInitializedStructure
 Ancestors
+  o2UnitShapeDefs
   dftPacketFirstBodyObservation dftGasFromListTracePrefix dftPacketEntryReplay
   dftPacketBlockTerminatorCoverage
   dftIndexedExec dftRunRel venomExecProofs venomExecProps venomInst
@@ -428,7 +429,7 @@ Theorem initialized_block_rows[local]:
   bt1.bb_instructions = ps1 ++ ys1 /\ bb1.bb_instructions = ps1 ++ xs1 /\
   EVERY (\i. is_pseudo i.inst_opcode) ps1 /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs1 /\ EVERY (\i. ~is_pseudo i.inst_opcode) ys1 /\
-  EVERY inst_shape_ok bb1.bb_instructions /\ LENGTH xs1 = LENGTH ys1 /\
+  EVERY (inst_shape_ok_at ShapeO2) bb1.bb_instructions /\ LENGTH xs1 = LENGTH ys1 /\
   PERM sch1 (COUNT_LIST (LENGTH xs1)) /\
   LIST_REL (\q y. q < LENGTH xs1 /\ y.inst_id = (EL q xs1).inst_id /\ from_block [EL q xs1] y) sch1 ys1 /\
   strict_dom_vars_defined sf0 post /\ fn_reachable sf0 post.vs_current_bb /\
@@ -450,7 +451,7 @@ Theorem initialized_block_rows[local]:
       bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
       EVERY (\i. is_pseudo i.inst_opcode) ps /\
       EVERY (\i. ~is_pseudo i.inst_opcode) xs /\ EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM sched (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\ from_block [EL q xs] y) sched ys /\
       strict_dom_vars_defined sf hin /\ fn_reachable sf hin.vs_current_bb /\
@@ -483,7 +484,7 @@ Theorem initialized_block_rows[local]:
       bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
       EVERY (\i. is_pseudo i.inst_opcode) ps /\
       EVERY (\i. ~is_pseudo i.inst_opcode) xs /\ EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM sched (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\ from_block [EL q xs] y) sched ys /\
       strict_dom_vars_defined sf hin /\ fn_reachable sf hin.vs_current_bb /\
@@ -703,7 +704,7 @@ Theorem block_initialized_structure:
   bt1.bb_instructions = ps1 ++ ys1 /\ bb1.bb_instructions = ps1 ++ xs1 /\
   EVERY (\i. is_pseudo i.inst_opcode) ps1 /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs1 /\ EVERY (\i. ~is_pseudo i.inst_opcode) ys1 /\
-  EVERY inst_shape_ok bb1.bb_instructions /\ LENGTH xs1 = LENGTH ys1 /\
+  EVERY (inst_shape_ok_at ShapeO2) bb1.bb_instructions /\ LENGTH xs1 = LENGTH ys1 /\
   PERM sch1 (COUNT_LIST (LENGTH xs1)) /\
   LIST_REL (\q y. q < LENGTH xs1 /\ y.inst_id = (EL q xs1).inst_id /\ from_block [EL q xs1] y) sch1 ys1 /\
   strict_dom_vars_defined sf0 post /\ fn_reachable sf0 post.vs_current_bb /\
@@ -733,7 +734,7 @@ Theorem block_initialized_structure:
       bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
       EVERY (\i. is_pseudo i.inst_opcode) ps /\
       EVERY (\i. ~is_pseudo i.inst_opcode) xs /\ EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM sched (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\ from_block [EL q xs] y) sched ys /\
       strict_dom_vars_defined sf hin /\ fn_reachable sf hin.vs_current_bb /\
@@ -828,7 +829,7 @@ Theorem block_initialized_structure:
       bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
       EVERY (\i. is_pseudo i.inst_opcode) ps /\
       EVERY (\i. ~is_pseudo i.inst_opcode) xs /\ EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM sched (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\ from_block [EL q xs] y) sched ys /\
       strict_dom_vars_defined sf hin /\ fn_reachable sf hin.vs_current_bb /\

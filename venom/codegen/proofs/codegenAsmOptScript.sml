@@ -16,6 +16,7 @@
 
 Theory codegenAsmOpt
 Ancestors
+  codegenSymO2Rel
   codegenCorrectness codegenAsmRunCall codegenLabelDisciplined
   asmOptFinalizerCorrect finalizerContract asmSymBridge asmDataEnv
   asmFrameRun asmFrameRel codegenEntrySim codegenEntryRel codegenAsmProgOk
@@ -223,7 +224,7 @@ Theorem codegen_entry_own_terminals[local]:
   codegen_context_obligations Inv unit.cu_context cplan /\
   codegen_reachability_package Inv unit.cu_context vs /\
   codegen_asm_entry_rel_reloc lo cplan prog vs s /\
-  label_flow_own_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
+  (label_flow_own_ok_at ShapeO2) unit.cu_context /\ (code_end_offset_ok_at ShapeO2) Inv unit.cu_context /\
   sym_unit_static_ok unit /\ asm_static_wf prog /\ code_labels_agree prog lo /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env s.as_code /\ vs.vs_code = s.as_code ==>
@@ -292,7 +293,7 @@ Theorem codegen_correct_asm_opt_own:
     unit_shape_ok unit /\
     codegen_context_obligations Inv unit.cu_context cplan /\
     codegen_reachability_package Inv unit.cu_context vs /\
-    label_flow_own_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
+    (label_flow_own_ok_at ShapeO2) unit.cu_context /\ (code_end_offset_ok_at ShapeO2) Inv unit.cu_context /\
     sym_unit_static_ok unit /\
     vs.vs_code = assemble prog' ++ vs.vs_data_section /\
     codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs

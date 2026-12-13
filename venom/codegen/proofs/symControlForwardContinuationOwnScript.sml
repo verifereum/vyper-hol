@@ -1,6 +1,7 @@
 (* Forwarded-revert continuations, shared by both symbolic execution modes. *)
 Theory symControlForwardContinuationOwn
 Ancestors
+  codegenSymO2Rel
   symControlForwardSourceFacts symControlPreparedTerminalOwn symControlForwardStackOwn symControlForwardPrepareOwn symControlForwardCopyExecutionOwn symControlTerminalSafetyOwn
   symFrameControlFacts codegenSymRel codegenSymOwnRel asmSymBridge[qualified,ignore_grammar]
   fnFrameStepsRevertForwardDeep asmSplice asmSpliceOwn asmSymOwnCode
@@ -69,10 +70,10 @@ Theorem sym_rf_suffix_revert_abort_mode_conditional:
   asm_block_at prog st.as_pc (execute_plan initial_fmp ops) /\
   step_inst fuel ctx inst vs = Abort a vs' /\
   MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   ~mem_labels_hit ss.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) ==>
   a = Revert_abort /\
@@ -179,10 +180,10 @@ Theorem sym_rf_strict_suffix_abort_mode_conditional:
   (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) /\
   asm_block_at prog st.as_pc (execute_plan initial_fmp ops) /\
   MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cplan b) /\
   ~mem_labels_hit ss.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) ==>
   exec_block fuel ctx bb s = Abort a s_end ==>
@@ -381,11 +382,11 @@ Theorem sym_rf_entry_success_terminal_mode_conditional:
   asm_block_at prog (ast.as_pc + LENGTH (execute_plan fmp step_ops))
     (execute_plan fmp rest_ops) /\
   MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\
   sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp step_ops)) ss = SymOK ss_out /\
   bridge_core lo code_ok out ss_out /\ ss_out.sym_stack = top_out ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps1.ps_stack) top_out /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps1.ps_stack) top_out /\
   (!b. b IN FDOM ss_out.sym_mem_labels ==> context_spill_byte cp b) /\
   ~mem_labels_hit ss_out.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) ==>
   ?n ast_end.
@@ -467,10 +468,10 @@ Theorem sym_rf_entry_forward_abort_mode_conditional:
             IS_SOME (evm_opcode_byte name)) /\
     asm_block_at prog ast.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
     asm_static_wf prog /\ bridge_core lo code_ok ast ss /\
     ss.sym_stack = top ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
     (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
     exec_block fuel ctx bb vs = Abort a vs_end ==>
     ?n ast_end.
@@ -579,9 +580,9 @@ Theorem sym_revert_forward_frame_sim_deep_mode_conditional:
             IS_SOME (evm_opcode_byte name)) /\
     asm_block_at prog ast.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
     asm_static_wf prog /\ bridge_core lo code_ok ast ss /\
-    sym_kinds_ok cp fn ret srest ps ss /\
+    (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\
     (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
       FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) ==>

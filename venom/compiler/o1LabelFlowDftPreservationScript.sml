@@ -1,5 +1,6 @@
 Theory o1LabelFlowDftPreservation
 Ancestors
+  o2UnitShapeDefs
   o1LabelFlowDftSeed o1LabelFlowLateDft codegenSymRel dftWf
   unitLabelMapIdentity list o1DftStep o1PassContract unitShapeDefs
   venomPassDispatcher venomFnScheduleRunnerProps
@@ -22,7 +23,7 @@ QED
 
 Theorem dft_fn_seed_retained:
   wf_ssa f /\ wf_function f /\ fn_pseudos_prefix f /\
-  EVERY label_positions_ok (fn_insts (dft_fn f)) /\
+  EVERY o2_label_positions_ok (fn_insts (dft_fn f)) /\
   MEM i (fn_insts f) /\ i.inst_opcode = ADD /\
   i.inst_operands = [op; Label "code_end"] ==>
   MEM i (fn_insts (dft_fn f))

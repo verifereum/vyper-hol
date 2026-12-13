@@ -6,6 +6,7 @@
  *)
 Theory fnFrameRequestPrefixOpt
 Ancestors
+  codegenSymO2Rel
   fnFrameRequestPrefix fnFrameSymbolicPrefix asmFinalizerPrefix
   asmFinalizerPrefixStatic asmFrameLocalStep asmFrameRel codegenSymRel
   asmSymBridge asmSymPc asmSplice asmDataEnv codegenAsmStaticWf
@@ -504,7 +505,7 @@ Theorem codegen_request_step_alignment_opt_own:
   generate_context_plan unit.cu_context = SOME cpl /\
   codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
   codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl /\
-  label_flow_own_ok unit.cu_context /\ sym_unit_static_ok unit /\
+  (label_flow_own_ok_at ShapeO2) unit.cu_context /\ sym_unit_static_ok unit /\
   codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog vs0 (entry_asm_state vs0 es0) /\
   vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
   asm_frame_rel prog' vs0.vs_data_section es0

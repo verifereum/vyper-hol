@@ -1,5 +1,6 @@
 Theory dftGasInvTerminalPrefix
 Ancestors
+  o2UnitShapeDefs
   dftGasInvMemoryObservation dftGasInvExtraction dftGasInvFlexibleTrace
   dftGasInvPrefixRun dftGasInvCrossingProbe dftRunRel dftScheduleOrder
   dftStructural dftCorrectness dftSsaPreserve dftWf venomWf venomInst
@@ -25,7 +26,7 @@ Theorem inv_lookup_dret_prefix:
   bb.bb_instructions = pseudos ++ sourcebody /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) sourcebody /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ inst::targetpost) /\
   inst.inst_opcode = DRET /\ s0.vs_inst_idx = LENGTH pseudos /\
   inv_ev_ftrace orc p d ctx scheduled s0 t ==>

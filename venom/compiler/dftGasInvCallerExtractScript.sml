@@ -1,5 +1,6 @@
 Theory dftGasInvCallerExtract
 Ancestors
+  o2UnitShapeDefs
   dftGasFromListReplayBoundary alist
   dftGasNativePrefixReplay
   dftGasInvReachSlice dftGasInvPrefixRun
@@ -54,7 +55,7 @@ Theorem inv_lookup_normalized_invoke_static:
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) pseudos ++
@@ -128,30 +129,6 @@ QED
 
 Finalise inv_lookup_normalized_invoke_static
 
-Theorem inv_lookup_normalized_invoke:
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block name fn.fn_blocks = SOME bb /\
-  lookup_block name fn'.fn_blocks = SOME bb' /\
-  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  MAP (\i. i.inst_id) bb'.bb_instructions =
-    MAP (\i. i.inst_id) pseudos ++
-    MAP (\i. i.inst_id) (consumed ++ obs::later) /\
-  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
-  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
-  dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
-  s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
-  inv_ev_ftrace orc p d ctx consumed s0 sT /\ obs.inst_opcode = INVOKE ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
-    sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    (!callee args. setup_callee callee args sS = setup_callee callee args sT)
-Proof
-  rpt strip_tac >>
-  drule_all inv_lookup_normalized_invoke_static >> simp[]
-QED
-
 Theorem inv_lookup_scheduled_invoke_static:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
@@ -159,7 +136,7 @@ Theorem inv_lookup_scheduled_invoke_static:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
@@ -216,28 +193,6 @@ QED
 
 Finalise inv_lookup_scheduled_invoke_static
 
-Theorem inv_lookup_scheduled_invoke:
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block name fn.fn_blocks = SOME bb /\
-  lookup_block name fn'.fn_blocks = SOME bb' /\
-  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
-  targetobs.inst_id = obs.inst_id /\
-  dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
-  s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
-  inv_ev_ftrace orc p d ctx scheduled s0 sT /\ obs.inst_opcode = INVOKE ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
-    sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    (!callee args. setup_callee callee args sS = setup_callee callee args sT)
-Proof
-  rpt strip_tac >>
-  drule_all inv_lookup_scheduled_invoke_static >> simp[]
-QED
-
 Theorem inv_reachable_active[local]:
   !orc initial C p d fn inst s. ev_reachable orc initial C p d fn inst s ==>
     active_inst fn inst s
@@ -255,7 +210,7 @@ Theorem inv_source_reachable_invoke_static_any:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   s0.vs_inst_idx = LENGTH pseudos /\
@@ -310,7 +265,7 @@ Theorem inv_source_reachable_invoke_static:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   s0.vs_inst_idx = LENGTH pseudos /\
@@ -322,31 +277,6 @@ Proof
   metis_tac[inv_source_reachable_invoke_static_any]
 QED
 
-
-Theorem inv_source_reachable_invoke:
-  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ ctx_labels_bound C initial.vs_labels /\ o1_run_state_ok initial /\
-  ev_reachable orc initial C p d fn startinst s0 /\
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
-  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
-  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
-  targetobs.inst_id = obs.inst_id /\
-  s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
-  inv_ev_ftrace orc p d C scheduled s0 sT /\ obs.inst_opcode = INVOKE ==>
-  ?sS. ev_reachable orc initial C p d fn obs sS /\
-    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    (!callee args. setup_callee callee args sS = setup_callee callee args sT)
-Proof
-  rpt strip_tac >>
-  qpat_x_assum `o1_run_state_ok initial`
-    (strip_assume_tac o PURE_REWRITE_RULE [o1_run_state_ok_def]) >>
-  drule_all inv_source_reachable_invoke_static >> simp[]
-QED
 
 Theorem inv_invoke_observation_decode:
   ev_reachable orc initial C p d fn obs sS /\
@@ -379,7 +309,7 @@ Theorem native_invoke_caller:
     bb.bb_instructions = ps ++ (pre ++ i::post) /\
     EVERY (\x. is_pseudo x.inst_opcode) ps /\
     EVERY (\x. ~is_pseudo x.inst_opcode) (pre ++ i::post) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
     bb'.bb_instructions = ps ++ (scheduled ++ yi::later) /\
     yi.inst_id = i.inst_id /\
     dft_remaining_inv func bb (pre ++ i::post) be /\
@@ -450,7 +380,7 @@ Theorem native_invoke_caller_observations:
     bb.bb_instructions = ps ++ (pre ++ i::post) /\
     EVERY (\x. is_pseudo x.inst_opcode) ps /\
     EVERY (\x. ~is_pseudo x.inst_opcode) (pre ++ i::post) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
     bb'.bb_instructions = ps ++ (scheduled ++ yi::later) /\
     yi.inst_id = i.inst_id /\
     dft_remaining_inv func bb (pre ++ i::post) be /\

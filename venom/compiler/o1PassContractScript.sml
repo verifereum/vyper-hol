@@ -391,11 +391,26 @@ End
 (* Every other label operand names a block of its own function or a
    reserved label: INVOKE targets are the only cross-function references,
    so one function's label map never touches another function's code. *)
+Definition count_o2_fn_data_label_operand_def:
+  count_o2_fn_data_label_operand inst l <=>
+    ~reserved_label l /\
+    ((inst.inst_opcode = OFFSET /\ ?d. inst.inst_operands = [Lit d; Label l]) \/
+     (inst.inst_opcode = CODECOPY /\
+      ?dst sz. inst.inst_operands = [dst; Label l; sz]))
+End
+
+Definition count_o1_fn_label_refs_ok_def:
+  count_o1_fn_label_refs_ok fn <=>
+    !inst l. MEM inst (fn_insts fn) /\ MEM (Label l) inst.inst_operands /\
+             inst.inst_opcode <> INVOKE ==>
+      MEM l (fn_labels fn) \/ reserved_label l
+End
+
 Definition fn_label_refs_ok_def:
   fn_label_refs_ok fn <=>
     !inst l. MEM inst (fn_insts fn) /\ MEM (Label l) inst.inst_operands /\
              inst.inst_opcode <> INVOKE ==>
-      MEM l (fn_labels fn) \/ reserved_label l
+      MEM l (fn_labels fn) \/ reserved_label l \/ count_o2_fn_data_label_operand inst l
 End
 
 Definition unit_label_refs_ok_def:
@@ -448,6 +463,20 @@ End
    the other opcodes it excludes.  No DALLOCA result is a gas or return-pc
    value: FmpLowering copies a DALLOCA result into its pointer variable,
    which opaque_use_ok would then forbid it to use. *)
+Definition count_o1_o1_fn_shape_def:
+  count_o1_o1_fn_shape ctx fn <=>
+    wf_function fn /\ fn_inst_wf fn /\
+    count_o1_fn_shape_ok fn /\ first_block_no_preds fn /\ first_block_no_phi fn /\
+    fn_invoke_ok (ctx_fn_names ctx) fn /\ count_o1_fn_label_refs_ok fn /\
+    no_dret fn /\
+    (!inst x. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
+              MEM x inst.inst_outputs ==> ~gas_var fn x /\ ~retpc_var fn x) /\
+    (ctx.ctx_entry = SOME fn.fn_name ==>
+       entry_fn_no_return fn /\ entry_fn_no_params fn) /\
+    (ctx.ctx_entry <> SOME fn.fn_name ==>
+       EVERY (\inst. ~MEM inst.inst_opcode [STOP; RETURN]) (fn_insts fn))
+End
+
 Definition o1_fn_shape_def:
   o1_fn_shape ctx fn <=>
     wf_function fn /\ fn_inst_wf fn /\
@@ -503,6 +532,12 @@ QED
    counter makes them: ConcretizeMemLoc keys imported callee allocations
    by ALLOCA id.  A pass keeps ids distinct within its function
    (wf_function); across functions the IR supply keeps them apart. *)
+Definition count_o1_o1_ctx_shape_def:
+  count_o1_o1_ctx_shape ctx <=>
+    ctx_wf ctx /\ ctx_inst_ids_distinct ctx /\
+    EVERY (count_o1_o1_fn_shape ctx) ctx.ctx_functions
+End
+
 Definition o1_ctx_shape_def:
   o1_ctx_shape ctx <=>
     ctx_wf ctx /\ ctx_inst_ids_distinct ctx /\

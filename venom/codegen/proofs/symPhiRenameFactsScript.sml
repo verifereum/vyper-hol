@@ -1,6 +1,7 @@
 (* Shared stack-kind facts for postfix and own-mode PHI renaming. *)
 Theory symPhiRenameFacts
 Ancestors
+  codegenSymO2Rel
   symInstKinds codegenSymRel stackPlanTypes stackPlanGen stackModel
   planWf genBlockSim rich_list list
 
@@ -44,13 +45,13 @@ Proof
 QED
 
 Theorem sym_phi_rename_own:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+  ssa_form fn /\ retpc_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\
   stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
     ps.ps_stack = SOME d /\
-  sym_kinds_ok cplan fn ret srest ps ss ==>
-  sym_kinds_ok cplan fn ret srest
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss ==>
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest
     (ps with ps_stack := stack_poke d (Var x) ps.ps_stack) ss
 Proof
   strip_tac >> drule phi_depth_operand >> strip_tac >>

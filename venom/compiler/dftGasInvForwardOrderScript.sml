@@ -1,5 +1,6 @@
 Theory dftGasInvForwardOrder
 Ancestors
+  o2UnitShapeDefs
   dftDefs contextCodegenRel cfgHelpers venomWf list unitShapeDefs
   stackPlanTypes o1PassContract venomInst venomState rich_list
 
@@ -19,7 +20,7 @@ Proof
 QED
 
 Theorem inv_order_revert_successors:
-  inst.inst_opcode = REVERT /\ label_positions_ok inst ==>
+  inst.inst_opcode = REVERT /\ o2_label_positions_ok inst ==>
   get_successors inst = []
 Proof
   strip_tac >>
@@ -32,7 +33,7 @@ QED
 
 Theorem inv_order_forward_block_successors:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  EVERY inst_shape_ok bb.bb_instructions /\ revert_forward_pair bb i j ==>
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ revert_forward_pair bb i j ==>
   cfg_succs_of (cfg_analyze fn) bb.bb_label = []
 Proof
   strip_tac >>
@@ -76,22 +77,4 @@ Proof
   strip_tac >> drule_all inv_order_forward_source_successors >>
   simp[stackOrderDefsTheory.so_get_stack_def,
        stackOrderInternalDefsTheory.so_merge_def]
-QED
-
-Theorem inv_order_forward_process_blocks:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\
-  revert_forward_pair bb i j /\
-  lookup_block bb.bb_label st.dls_blocks = SOME current_bb /\
-  dft_process_one (cfg_analyze fn) lr fn st bb.bb_label = (st',converged,out_labels) ==>
-  st'.dls_blocks = st.dls_blocks \/
-  st'.dls_blocks = MAP (\b. if b.bb_label = bb.bb_label then
-    dft_block [] current_bb else b) st.dls_blocks
-Proof
-  strip_tac >>
-  `!lr cur ft. so_get_stack (cfg_analyze fn) lr cur ft bb.bb_label = ([],ft)` by
-    (rpt gen_tac >> irule inv_order_forward_source_stack >> metis_tac[]) >>
-  qpat_x_assum `dft_process_one _ _ _ _ _ = _` mp_tac >>
-  simp[dft_process_one_def] >> pairarg_tac >> simp[] >>
-  Cases_on `FLOOKUP st.dls_last_order bb.bb_label` >> simp[] >>
-  rpt strip_tac >> gvs[AllCaseEqs()]
 QED

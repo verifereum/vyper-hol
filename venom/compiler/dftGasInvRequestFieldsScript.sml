@@ -2,6 +2,7 @@
    when DFT completes a scheduled prefix. *)
 Theory dftGasInvRequestFields
 Ancestors
+  o2UnitShapeDefs
   dftGasInvObservationOracle
   dftGasInvExtraction dftGasInvFlexibleTrace dftGasInvCrossingProbe
   dftGasOracleDefs dftSsaPreserve
@@ -157,7 +158,7 @@ Theorem inv_completed_external_request_fields:
   ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions) /\
   is_ext_call_op obs.inst_opcode /\
   EVERY (\i. i.inst_opcode <> ALLOCA) bb.bb_instructions /\
-  EVERY (\i. inst_shape_ok i /\ ~is_terminator i.inst_opcode /\ ~dft_must_order i obs)
+  EVERY (\i. (inst_shape_ok_at ShapeO2) i /\ ~is_terminator i.inst_opcode /\ ~dft_must_order i obs)
     (FILTER (\i. ~MEM i consumed) srcpre) /\
   s0.vs_inst_idx = LENGTH pseudos /\
   inv_ev_trace orc p d 0 ctx (FILTER (\i. ~MEM i consumed) srcpre) sT u /\
@@ -223,7 +224,7 @@ Theorem inv_lookup_normalized_external_request_fields:
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ obs::later) /\

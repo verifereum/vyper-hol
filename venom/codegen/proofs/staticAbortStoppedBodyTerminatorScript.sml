@@ -1,5 +1,6 @@
 Theory staticAbortStoppedBodyTerminator
 Ancestors
+  codegenSymO2Rel
   staticAbortProtectedTerminal fnFrameSymbolicPrefix fnStaticAbortBodyFacts
   fnBlockBodyClasses fnBlockBody fnBlockBodySteps fnStaticAbortBoundary symBlockBody
   stackPlanGen stepWriteFootprintForward
@@ -98,8 +99,8 @@ Theorem stopped_body_terminator_case_mode:
        operand_val (frame_view fn ra vs) lo at =
        operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
     (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret) /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (code_end_offset_ok_at ShapeO2) (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       ctx /\ sym_unit_static_ok unit /\
     asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     (if allow_own then sym_frame_inv_own lo prog env own
@@ -114,8 +115,8 @@ Theorem stopped_body_terminator_case_mode:
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
       block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast Inv
       ra pc_ret rest mem0 /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (code_end_offset_ok_at ShapeO2) (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       ctx /\ sym_unit_static_ok unit /\
     asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     (if allow_own then sym_frame_inv_own lo prog env own

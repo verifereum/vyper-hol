@@ -1,6 +1,7 @@
 (* Relocated own-mode read-only preparation and return discharge. *)
 Theory symControlRetDischargeOwn
-Ancestors symFrameControlOwn symControlRetOwn symControlReplayOwn asmSymModeOwn
+Ancestors
+  codegenSymO2Rel symFrameControlOwn symControlRetOwn symControlReplayOwn asmSymModeOwn
   asmSymBridge codegenSymRel codegenSymOwnRel fnFrameDeepRet
 
 Theorem sym_read_only_selected_prefix_frame_sim_own:
@@ -78,7 +79,7 @@ Theorem sym_ret_frame_sim_deep_own:
     SOME (ops,final) /\ final.ps_stack = [] /\
   asm_block_at prog cs.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps cs ss ==>
   !rv vs'. step_inst fuel ctx inst vs = IntRet rv vs' ==>
     ?n out sout.

@@ -1,5 +1,6 @@
 Theory dftPacketObservationSuccess
 Ancestors
+  o2UnitShapeDefs
   dftGasInvCallerExtract dftGasInvExtraction dftGasNativePrefixReplay
   dftRunRel dftStructural dftCorrectness dftGasInvPrefixRun dftGasInvReachSlice
   gasOracleReplay dftScheduleOrder dftWf venomWf list rich_list sorting
@@ -11,7 +12,7 @@ Theorem packet_scheduled_observation_success[local]:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ targetobs::targetpost) /\
   targetobs.inst_id = obs.inst_id /\
   dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
@@ -47,7 +48,7 @@ Theorem dft_packet_native_observation_success:
     bb.bb_instructions = ps ++ (pre ++ i::post) /\
     EVERY (\x. is_pseudo x.inst_opcode) ps /\
     EVERY (\x. ~is_pseudo x.inst_opcode) (pre ++ i::post) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
     bb'.bb_instructions = ps ++ (scheduled ++ yi::later) /\
     yi.inst_id = i.inst_id /\
     dft_remaining_inv func bb (pre ++ i::post) be /\

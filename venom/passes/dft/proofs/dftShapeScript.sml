@@ -1,6 +1,7 @@
 (* Shape-sensitive scheduler boundaries, including the exceptional code_end ADD. *)
 Theory dftShape
 Ancestors
+  o2UnitShapeDefs
   dftNonSsa dftStructural dftDefs unitShapeDefs venomWf venomInst
   venomEffects passSharedDefs stackPlanTypes list
 Libs
@@ -29,10 +30,10 @@ Proof
 QED
 
 Theorem flip_operands_inst_shape:
-  is_flippable inst.inst_opcode /\ inst_shape_ok inst /\
+  is_flippable inst.inst_opcode /\ (inst_shape_ok_at ShapeO2) inst /\
   (inst.inst_opcode <> ADD \/
    EVERY (\op. ~is_label_operand op) inst.inst_operands) ==>
-  inst_shape_ok (flip_operands inst)
+  (inst_shape_ok_at ShapeO2) (flip_operands inst)
 Proof
   Cases_on `inst.inst_opcode` >>
   simp[is_flippable_def, is_commutative_def, is_comparator_def] >>
@@ -46,7 +47,7 @@ Proof
 QED
 
 Theorem flippable_shape_label_cases:
-  is_flippable inst.inst_opcode /\ inst_shape_ok inst ==>
+  is_flippable inst.inst_opcode /\ (inst_shape_ok_at ShapeO2) inst ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands \/
   (inst.inst_opcode = ADD /\
    ?op. inst.inst_operands = [op; Label "code_end"])
@@ -61,9 +62,9 @@ Proof
 QED
 
 Theorem dft_block_inst_shape:
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) ==>
-  EVERY inst_shape_ok (dft_block order bb).bb_instructions
+  EVERY (inst_shape_ok_at ShapeO2) (dft_block order bb).bb_instructions
 Proof
   strip_tac >> irule dft_block_pred >> simp[] >>
   rpt gen_tac >> strip_tac >>

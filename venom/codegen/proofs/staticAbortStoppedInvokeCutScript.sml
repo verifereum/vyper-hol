@@ -1,5 +1,6 @@
 Theory staticAbortStoppedInvokeCut
 Ancestors
+  codegenSymO2Rel
   staticAbortStoppedInvokeEntry symFnSimSpec fnStaticAbortInvoke
   symFrameInvoke fnFrameBoundaryInvoke fnFrameDeepInvoke
   contextStaticAbortRel fnStaticAbortBodyFacts fnBlockBodySteps
@@ -36,8 +37,8 @@ Theorem stopped_invoke_abort_boundary_mode:
     LENGTH (get_params (HD fn.fn_blocks).bb_instructions) < dimword (:256) /\
     fn_entry_state_rel cpl fn vs ast ra rest /\
     (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret) /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (code_end_offset_ok_at ShapeO2) (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       ctx /\
     sym_unit_static_ok unit /\ asm_static_wf prog /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
@@ -83,8 +84,8 @@ Theorem stopped_invoke_abort_boundary_mode:
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = Abort a vs1 /\
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
     ctx /\ sym_unit_static_ok unit /\
   asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fn ret srest labs0 ps ast ss ==>

@@ -182,24 +182,6 @@ Proof
   gvs[EVERY_MEM]
 QED
 
-Theorem inv_ev_reachable_source_available:
-  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  o1_ctx_shape C /\ ctx_labels_bound C initial.vs_labels /\ o1_run_state_ok initial /\
-  ev_reachable orc initial C p d fn inst t ==>
-  fn_reachable fn t.vs_current_bb /\ strict_dom_vars_defined fn t
-Proof
-  strip_tac >> drule inv_source_structural >> strip_tac >>
-  drule inv_ev_available_history >> (impl_tac >- metis_tac[]) >> strip_tac >>
-  `fn_inst_wf fn` by metis_tac[inv_ev_reachable_function_mem] >>
-  `EVERY inst_wf bb.bb_instructions` by
-    (gvs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
-  `fn_reachable fn (u with vs_inst_idx := phi_prefix_length bb.bb_instructions).vs_current_bb /\
-   strict_dom_vars_defined fn (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
-    (irule inv_enters_available >> qexists_tac `before` >>
-     simp[enters_block_def] >> metis_tac[]) >>
-  drule_all inv_ev_prefix_available >> simp[]
-QED
-
 Theorem inv_ev_prefix_labels[local]:
   !n s t. inv_ev_prefix orc p d ctx bb n s t ==> t.vs_labels = s.vs_labels
 Proof

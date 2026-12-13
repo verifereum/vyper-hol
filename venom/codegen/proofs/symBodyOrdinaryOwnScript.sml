@@ -1,6 +1,7 @@
 (* Ordinary and GAS body prefixes at supplied offsets and fixed own code. *)
 Theory symBodyOrdinaryOwn
 Ancestors
+  codegenSymO2Rel
   symFrameInstOwn symFrameControlDischargeOwn fnBlockBodySteps codegenSymRel
   codegenSymOwnRel unitShapeDefs stackPlanGen planExec venomInst
 
@@ -20,8 +21,8 @@ Theorem sym_body_ordinary_ok_own_kernel:
   (inst.inst_opcode = LOG ==>
      ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
   asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_data_label prog env "code_end" /\
@@ -94,7 +95,7 @@ Theorem sym_body_gas_ok_own_kernel:
   inst.inst_opcode = GAS /\ (!j. ~revert_forward_pair bb k j) /\
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\ asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   ?ops ps' rest' n as1 ss1.

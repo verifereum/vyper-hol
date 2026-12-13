@@ -1,6 +1,7 @@
 (* Ordinary symbolic progress before either relaxed-memory abort cut. *)
 Theory staticAbortProtectedOrdinary
 Ancestors
+  codegenSymO2Rel
   fnStaticAbortBodyFacts symBlockBody symFrameInst codegenSymRel
   fnBlockBodySteps fnStaticAbortBoundary unitShapeDefs
   symBodyStaticFacts symFrameInstOwn symFrameBoundaryPairing fnPlanPlace
@@ -25,8 +26,8 @@ Theorem sym_body_abort_protected_ordinary_ok_reloc:
   (inst.inst_opcode = LOG ==>
      ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
     ctx /\ sym_unit_static_ok unit /\
   asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>

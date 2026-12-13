@@ -1,6 +1,7 @@
 (* Assertion instruction composition, shared by canonical and own-code runs. *)
 Theory symInstAssertOwn
-Ancestors symInstPiecesFacts symInstPrefixOwn symEmitOwn symEmitSim
+Ancestors
+  codegenSymO2Rel symInstPiecesFacts symInstPrefixOwn symEmitOwn symEmitSim
   symPostfixSim symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice
   planExec codegenSymRel asmSymSem doSwapSim genBlockSim fnFrameDeepInst
   asmSymModeOwn symInstAssertPrepareOwn symInstAssertSuffixOwn
@@ -16,11 +17,11 @@ val _ = Parse.temp_overload_on ("bridge_core", assert_bridge_core_tm);
 Theorem sym_assertion_prepared_run_own:
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   inst.inst_operands = [cond] /\ step_inst fuel ctx inst vs = OK vsout /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   fn_shape_ok fn /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_sym_rel_own lo p env own cs (ss with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret [] ps (ss with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps (ss with sym_stack := localtop) /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -36,7 +37,7 @@ Theorem sym_assertion_prepared_run_own:
     INDEX_OF (AsmLabel lbl) p = SOME (ss.sym_base.as_pc + 3)) ==>
   ?full. sym_steps_mode allow_own p env own 3 ss = SymOK full /\
     full.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest
       (release_dead_spills nl (ps with ps_stack := stack_pop 1 ps.ps_stack)) full
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -48,11 +49,11 @@ QED
 Theorem sym_assert_prepared_run_own:
   inst.inst_opcode = ASSERT /\ inst.inst_operands = [cond] /\
   step_inst fuel ctx inst vs = OK vsout /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   fn_shape_ok fn /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_sym_rel_own lo p env own cs (ss with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret [] ps (ss with sym_stack := localtop) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps (ss with sym_stack := localtop) /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\ ss.sym_stack = localtop ++ srest /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -63,7 +64,7 @@ Theorem sym_assert_prepared_run_own:
     [AsmOp "ISZERO"; AsmPushLabel "revert"; AsmOp "JUMPI"] ==>
   ?full. sym_steps_mode allow_own p env own 3 ss = SymOK full /\
     full.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest
       (release_dead_spills nl (ps with ps_stack := stack_pop 1 ps.ps_stack)) full
 Proof
   strip_tac >>
@@ -105,16 +106,16 @@ Theorem sym_assert_inst_symbolic_run_mode_core:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\ bridge_core lo code_ok cs ss /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan cplan.cp_initial_fmp ops)) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
@@ -211,13 +212,13 @@ Theorem sym_assert_inst_symbolic_run_own:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cplan fn ret srest labs0 ps cs ss /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan cplan.cp_initial_fmp ops)) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
@@ -273,16 +274,16 @@ Theorem sym_assert_unreachable_inst_symbolic_run_mode_core:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\ bridge_core lo code_ok cs ss /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan cplan.cp_initial_fmp ops) - 1) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
@@ -366,13 +367,13 @@ Theorem sym_assert_unreachable_inst_symbolic_run_own:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cplan fn ret srest labs0 ps cs ss /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan cplan.cp_initial_fmp ops) - 1) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof

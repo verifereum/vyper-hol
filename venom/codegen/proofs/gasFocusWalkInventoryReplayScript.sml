@@ -1,5 +1,6 @@
 Theory gasFocusWalkInventoryReplay
 Ancestors
+  o2UnitShapeDefs
   gasFocusUniformStop gasFocusPacketCoverage gasFocusJointProgress
   gasFocusOwnSetup gasFocusFalseCodegenContext gasFocusPlainFrameInitialStatic[qualified]
   fnPlanPlaceRevertPostamble asmSpliceOwn codegenLabelDisciplined asmSymOwnStep
@@ -5443,7 +5444,7 @@ QED
 
 Theorem focus_terminal_invoke_order_cases:
   i.inst_opcode <> INVOKE /\ dftStructural$from_block [x] i /\
-  inst_shape_ok x /\ y.inst_opcode = INVOKE /\ step_inst f C i s = r /\
+  (inst_shape_ok_at ShapeO2) x /\ y.inst_opcode = INVOKE /\ step_inst f C i s = r /\
   ((?u. r = Halt u) \/ (?ex u. r = Abort ex u)) ==>
   x.inst_opcode = INVOKE \/ is_terminator x.inst_opcode \/
   ~dftDefs$dft_abort_compatible x.inst_opcode y.inst_opcode \/

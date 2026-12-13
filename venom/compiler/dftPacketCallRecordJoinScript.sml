@@ -1,5 +1,6 @@
 Theory dftPacketCallRecordJoin
 Ancestors
+  o2UnitShapeDefs
   dftPacketCallRecordFrame dftPacketCalleeInitialization
   dftPacketCallRecords dftPacketCalleeAlignment dftPacketCalleeStructure
   dftPacketCallLocalPreservation dftRunRel frameJointTransition
@@ -104,7 +105,7 @@ Theorem dft_packet_call_record_preservation:
     EVERY (\i. is_pseudo i.inst_opcode) cps /\
     EVERY (\i. ~is_pseudo i.inst_opcode) cxs /\
     EVERY (\i. ~is_pseudo i.inst_opcode) cys /\
-    EVERY inst_shape_ok cbb.bb_instructions /\ EVERY inst_wf cbb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) cbb.bb_instructions /\ EVERY inst_wf cbb.bb_instructions /\
     ALL_DISTINCT (MAP (\i. i.inst_id) cxs) /\ LENGTH cxs = LENGTH cys /\
     PERM crho (COUNT_LIST (LENGTH cxs)) /\
     LIST_REL (\q y. q < LENGTH cxs /\

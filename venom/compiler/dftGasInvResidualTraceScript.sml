@@ -1,5 +1,6 @@
 Theory dftGasInvResidualTrace
 Ancestors
+  o2UnitShapeDefs
   dftGasInvPseudoPrefix dftGasInvSSAProbe dftGasInvCrossingProbe
   dftGasInvOracleFrame dftGasOracleDefs dftScheduleOrder
   venomInstProofs venomExecSemantics venomInst venomState
@@ -65,7 +66,7 @@ Theorem inv_remaining_trace_extension:
   EVERY inst_wf bb.bb_instructions /\
   dft_remaining_inv fn bb (pre ++ y::post) s /\
   ~s.vs_call_ctx.cc_static /\ inv_memory_observation y.inst_opcode /\
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  EVERY (\x. (inst_shape_ok_at ShapeO2) x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x y) pre ==>
   ?t. inv_ev_trace orc p d fuel ctx pre s t /\
     dft_remaining_inv fn bb (y::post) t /\
@@ -91,42 +92,4 @@ Proof
   first_x_assum (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
   simp[] >> strip_tac >> qexists_tac `t` >> simp[] >>
   metis_tac[inv_crossing_operand_frame]
-QED
-
-Theorem inv_entry_trace_extension:
-  wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-  EVERY inst_wf bb.bb_instructions /\
-  bb.bb_instructions = pseudos ++ (pre ++ y::post) /\
-  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (pre ++ y::post) /\
-  fn_entry_label fn = SOME s.vs_current_bb /\ bb.bb_label = s.vs_current_bb /\
-  ~s.vs_call_ctx.cc_static /\
-  (!i l. MEM i bb.bb_instructions /\ ~is_pseudo i.inst_opcode /\
-     ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
-     i.inst_opcode <> CODECOPY /\ MEM (Label l) i.inst_operands ==>
-     l IN FDOM s.vs_labels) /\
-  eval_phis s bb.bb_instructions = OK u /\
-  inv_ev_prefix orc p d ctx bb (LENGTH pseudos - phi_prefix_length pseudos)
-    (u with vs_inst_idx := phi_prefix_length pseudos) t /\
-  inv_memory_observation y.inst_opcode /\
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
-    ~dft_must_order x y) pre ==>
-  ?v. inv_ev_trace orc p d fuel ctx pre t v /\
-    dft_remaining_inv fn bb (y::post) v /\
-    (!op. MEM op y.inst_operands ==> eval_operand op v = eval_operand op t)
-Proof
-  strip_tac >>
-  `FOLDR (dft_exec_cons fuel ctx) OK (DROP (phi_prefix_length pseudos) pseudos)
-    (u with vs_inst_idx := phi_prefix_length pseudos) = OK t` by
-    (irule inv_pseudo_prefix_drop >>
-     simp[venomExecProofsTheory.phi_prefix_length_le] >>
-     goal_assum (drule_at Any) >> simp[]) >>
-  `dft_remaining_inv fn bb (pre ++ y::post) t` by
-    (drule_all inv_entry_pseudo_initialized >> simp[]) >>
-  `t.vs_call_ctx = s.vs_call_ctx` by
-    (drule inv_ev_prefix_call_ctx >> simp[] >>
-     drule dftRunRelTheory.dft_eval_phis_call_ctx >> simp[]) >>
-  irule inv_remaining_trace_extension >> simp[] >>
-  goal_assum (drule_at Any) >> simp[]
 QED

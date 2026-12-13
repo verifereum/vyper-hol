@@ -1,6 +1,7 @@
 (* Discharged relocated/own source emission boundaries. *)
 Theory symEmitDischargeOwn
-Ancestors symEmitSourceOwn symEmitCodecopyOwn asmSymModeOwn
+Ancestors
+  codegenSymO2Rel symEmitSourceOwn symEmitCodecopyOwn asmSymModeOwn
   asmSymBridge asmSymForwardOwn asmSymOwnStep asmSymOwnCode asmSymSem asmSem
   codegenSymRel symEmitSim
   symEmitStoreOwn
@@ -77,10 +78,10 @@ Theorem sym_assert_source_emit_mode:
   asm_static_wf p /\ code_labels_agree p slo /\
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   step_inst fuel ctx inst vs = OK vs' /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_sym_rel_own slo p env own cs ss /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -99,7 +100,7 @@ Theorem sym_assert_source_emit_mode:
   ?ss'. sym_steps_mode allow_own p env own 3 ss = SymOK ss' /\
     asm_sym_rel_own slo p env own cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!n cs ss ss'. asm_sym_rel_own slo p env own cs ss /\
@@ -115,9 +116,9 @@ Theorem sym_bump_source_emit_mode:
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
   inst.inst_outputs = [ptr; next] /\ ssa_form fn /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  asm_sym_rel_own slo p env own cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  asm_sym_rel_own slo p env own cs ss /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   qs = ps with ps_stack := stack_push (Var next)
     (stack_push (Var ptr) (stack_pop 2 ps.ps_stack)) /\
@@ -126,7 +127,7 @@ Theorem sym_bump_source_emit_mode:
   ?ss'. sym_steps_mode allow_own p env own 2 ss = SymOK ss' /\
     asm_sym_rel_own slo p env own cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!n cs ss ss'. asm_sym_rel_own slo p env own cs ss /\
@@ -141,10 +142,10 @@ Theorem sym_istore_source_emit_mode:
   asm_static_wf p /\ code_labels_agree p slo /\
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst; value] /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_sym_rel_own slo p env own cs ss /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   ps.ps_stack = residual ++ inst.inst_operands /\
   EVERY (\op. op <> dead_stack_marker) inst.inst_operands /\
@@ -158,7 +159,7 @@ Theorem sym_istore_source_emit_mode:
   ?ss'. sym_steps_mode allow_own p env own 2 ss = SymOK ss' /\
     asm_sym_rel_own slo p env own cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!n cs ss ss'. asm_sym_rel_own slo p env own cs ss /\
@@ -175,10 +176,10 @@ Theorem sym_log_source_emit_mode:
   LENGTH selected = w2n tc + 2 /\ REVERSE selected = off :: len :: topics /\
   ALOOKUP log_table name = SOME (w2n tc) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_sym_rel_own slo p env own cs ss /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   venom_asm_rel lo ps (frame_view fn ra vs with vs_memory := m) cs /\
   venom_asm_rel lo qs vsout cs' /\
   ps.ps_stack = residual ++ selected /\
@@ -194,7 +195,7 @@ Theorem sym_log_source_emit_mode:
   ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\
     asm_sym_rel_own slo p env own cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!cs ss ai cs'. asm_sym_rel_own slo p env own cs ss /\
@@ -211,7 +212,7 @@ QED
 Theorem sym_named_source_emit_mode:
   asm_static_wf p /\ code_labels_agree p slo /\
   (inst.inst_opcode = CODESIZE ==> allow_own) /\
-  asm_sym_rel_own slo p env own cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  asm_sym_rel_own slo p env own cs ss /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   asm_block_at p cs.as_pc [AsmOp name] /\
   asm_step slo (build_offset_to_pc p) (AsmOp name) cs = AsmOK cs' /\
   asm_steps slo (build_offset_to_pc p) p 1 cs = AsmOK cs' /\
@@ -220,7 +221,7 @@ Theorem sym_named_source_emit_mode:
   ~is_pre_codegen_opcode inst.inst_opcode /\ inst.inst_opcode <> GAS /\
   (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
   (selected = compute_operands inst \/
    (is_commutative inst.inst_opcode /\ 2 <= LENGTH (compute_operands inst) /\
@@ -241,14 +242,14 @@ Theorem sym_named_source_emit_mode:
   sym_data_label p env "code_end" /\
   (MEM (Label "runtime_begin") inst.inst_operands ==>
     sym_data_label p env "runtime_begin") /\
-  (!dst x sz w off. inst.inst_opcode = CODECOPY /\
-    inst.inst_operands = [dst; Var x; sz] /\ code_end_var fn x /\
-    eval_operand (Var x) vs = SOME w /\ FLOOKUP slo "code_end" = SOME off ==>
+  (!dst x sz w off data_label zero_delta. inst.inst_opcode = CODECOPY /\
+    inst.inst_operands = [dst; Var x; sz] /\ data_ptr_var fn data_label zero_delta x /\
+    eval_operand (Var x) vs = SOME w /\ FLOOKUP slo data_label = SOME off ==>
     w2n (w - n2w off) < dimword (:256) DIV 2) ==>
   ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\
     asm_sym_rel_own slo p env own cs' ss' /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs ss'
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!cs ss ai cs'. asm_sym_rel_own slo p env own cs ss /\

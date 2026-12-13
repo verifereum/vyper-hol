@@ -19,6 +19,7 @@
  *)
 Theory dftContractGas
 Ancestors
+  o2UnitShapeDefs
   o1CtxShapeProps dftGasRequestRel
   dftGasOracleFromList dftGasOracleToList dftGasOracleSim dftGasOracleInv
   dftGasOracleDefs venomRetProps contextRawReachable ptrDiscipline passSimulationDefs
@@ -43,7 +44,7 @@ QED
    PHIs, INVOKE and CODECOPY: LowerDload's ADD [_; Label "code_end"],
    which code_layout_valid binds. *)
 Triviality label_positions_value_label:
-  label_positions_ok inst /\ MEM (Label l) inst.inst_operands /\
+  o2_label_positions_ok inst /\ MEM (Label l) inst.inst_operands /\
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> CODECOPY /\
   ~is_terminator inst.inst_opcode /\ ~is_pseudo inst.inst_opcode ==>
   l = "code_end"

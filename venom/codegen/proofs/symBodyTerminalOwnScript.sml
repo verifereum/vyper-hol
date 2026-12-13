@@ -1,6 +1,7 @@
 (* Terminal body branches, below the body-result owner. *)
 Theory symBodyTerminalOwn
 Ancestors
+  codegenSymO2Rel
   symControlTerminalDischargeOwn symControlRetDischargeOwn
   symControlForwardDischargeOwn fnBlockBodySteps fnBlockBodyClasses
   codegenSymRel codegenSymOwnRel unitShapeDefs
@@ -44,7 +45,7 @@ Theorem sym_body_halt_step_own_kernel:
   inst.inst_opcode <> INVOKE /\ (!j. ~revert_forward_pair bb k j) /\
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = Halt vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   terminal_body_clauses allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
@@ -80,7 +81,7 @@ Theorem sym_body_abort_step_own_kernel:
   inst.inst_opcode <> INVOKE /\ (!j. ~revert_forward_pair bb k j) /\
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = Abort a vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   (inst.inst_opcode = ASSERT ==> MEM (AsmLabel "revert") prog) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
@@ -116,7 +117,7 @@ Theorem sym_body_ret_step_own_kernel:
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = IntRet rv vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   terminal_body_clauses allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
@@ -163,7 +164,7 @@ Theorem sym_body_revert_abort_own_kernel:
     block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
     ra pc_ret rest mem0 /\
   revert_forward_pair bb k j /\ exec_block fuel ctx bb vs = Abort a vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   MEM (AsmLabel "revert") prog /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
@@ -209,7 +210,7 @@ Theorem sym_body_revert_step_own_kernel:
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
     block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
     ra pc_ret rest mem0 /\ revert_forward_pair bb k j /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   MEM (AsmLabel "revert") prog /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>

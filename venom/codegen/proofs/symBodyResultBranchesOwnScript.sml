@@ -1,6 +1,7 @@
 (* Expanded body-result interfaces for non-OK and revert-forward branches. *)
 Theory symBodyResultBranchesOwn
 Ancestors
+  codegenSymO2Rel
   symBodyTerminalOwn symBodyStaticFacts fnBlockBody fnBlockBodySteps
 
 (* Parse-time abbreviation for the three expanded result clauses. *)
@@ -40,8 +41,8 @@ Theorem sym_body_nonok_selected_own:
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   (!j. ~revert_forward_pair bb k j) /\ LENGTH (compute_operands inst) <= 16 /\
   step_inst fuel ctx inst vs = res /\ (!s. res <> OK s) /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss /\
@@ -102,7 +103,7 @@ Theorem sym_body_revert_result_minimal_own:
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
     block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
     ra pc_ret rest mem0 /\ revert_forward_pair bb k j /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
   result_body_clauses allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0

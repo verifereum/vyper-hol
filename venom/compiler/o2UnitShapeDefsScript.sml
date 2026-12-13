@@ -97,12 +97,8 @@ QED
 Theorem inst_shape_ok_o2_label_positions_ok:
   inst_shape_ok i ==> o2_label_positions_ok i
 Proof
-  simp[inst_shape_ok_def] >> strip_tac >>
-  qpat_x_assum `label_positions_ok i` mp_tac >>
-  Cases_on `i.inst_opcode` >> gvs[] >>
-  simp[Once o2_label_positions_ok_def] >>
-  simp[Once label_positions_ok_def] >>
-  rpt (CASE_TAC >> gvs[is_label_operand_def])
+  simp[inst_shape_ok_def, count_o2_label_positions_ok_def,
+       o2_label_positions_ok_def]
 QED
 
 Theorem inst_shape_ok_at_o2_from_o1:

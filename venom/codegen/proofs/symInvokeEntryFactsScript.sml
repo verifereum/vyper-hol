@@ -1,6 +1,7 @@
 (* Shared INVOKE argument facts and successful numeric entry seeds. *)
 Theory symInvokeEntryFacts
 Ancestors
+  codegenSymO2Rel
   symPostfixSim symFnSimSpec codegenSymRel codegenSymOwnRel fnFrameDeepInvoke
   asmSymBridge asmSymSem frameRel contextCodegenRel codegenRel unitShapeDefs
   stackPlanGen stackPlanTypes planExec asmSem venomExecSemantics venomState
@@ -8,9 +9,9 @@ Ancestors
   gasFrameSim fnFrameStepsRevertForward
 
 Theorem sym_invoke_argument_not_code_end_own:
-  label_flow_own_ok ctx /\ MEM fn ctx.ctx_functions /\
+  (label_flow_own_ok_at ShapeO2) ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-  MEM (Var x) inst.inst_operands ==> ~code_end_var fn x
+  MEM (Var x) inst.inst_operands ==> (!l z. ~data_ptr_var fn l z x)
 Proof
   rw[label_flow_own_ok_def] >>
   first_x_assum drule_all >> simp[] >> metis_tac[]
@@ -28,10 +29,10 @@ Proof
 QED
 
 Theorem sym_invoke_argument_word_kind_own:
-  fn_shape_ok fn /\ label_flow_own_ok ctx /\ MEM fn ctx.ctx_functions /\
+  fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label nm :: args /\ MEM op args /\
-  op <> dead_stack_marker /\ op_kind_ok fn ret op sv ==>
+  op <> dead_stack_marker /\ (op_kind_ok_at ShapeO2) fn ret op sv ==>
   ?w. sv = Val w
 Proof
   strip_tac >>
@@ -43,11 +44,11 @@ Proof
 QED
 
 Theorem sym_invoke_argument_list_words_own:
-  fn_shape_ok fn /\ label_flow_own_ok ctx /\ MEM fn ctx.ctx_functions /\
+  fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label nm :: args /\
   EVERY (\op. op <> dead_stack_marker) args /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE args) svs ==>
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE args) svs ==>
   EVERY (\sv. ?w. sv = Val w) svs
 Proof
   rw[EVERY_MEM] >>
@@ -69,17 +70,17 @@ QED
 
 Theorem sym_invoke_arranged_stack_core:
   !lo ctx cp fn ret srest ps cs ss inst nm args saved_ops values saved rest.
-  fn_shape_ok fn /\ label_flow_own_ok ctx /\ MEM fn ctx.ctx_functions /\
+  fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label nm :: args /\
   EVERY (\op. op <> dead_stack_marker) args /\
-  sym_kinds_ok cp fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\
   LIST_REL (\sv w. sval_conc lo sv = SOME w) ss.sym_stack cs.as_stack /\
   ps.ps_stack = saved_ops ++ args /\
   cs.as_stack = values ++ saved ++ rest /\ LENGTH values = LENGTH args ==>
   ?saved_sym.
     ss.sym_stack = MAP Val values ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE saved_ops) saved_sym
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE saved_ops) saved_sym
 Proof
   rpt strip_tac >>
   gvs[sym_kinds_ok_def, REVERSE_APPEND, LIST_REL_SPLIT1] >>
@@ -102,16 +103,16 @@ QED
 
 Theorem sym_invoke_arranged_stack_own:
   !lo p env own ctx cp fn ret srest ps cs ss inst nm args saved_ops values saved rest.
-  fn_shape_ok fn /\ label_flow_own_ok ctx /\ MEM fn ctx.ctx_functions /\
+  fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label nm :: args /\
   EVERY (\op. op <> dead_stack_marker) args /\
-  sym_kinds_ok cp fn ret srest ps ss /\ asm_sym_rel_own lo p env own cs ss /\
+  (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\ asm_sym_rel_own lo p env own cs ss /\
   ps.ps_stack = saved_ops ++ args /\
   cs.as_stack = values ++ saved ++ rest /\ LENGTH values = LENGTH args ==>
   ?saved_sym.
     ss.sym_stack = MAP Val values ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE saved_ops) saved_sym
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE saved_ops) saved_sym
 Proof
   rpt strip_tac >> irule sym_invoke_arranged_stack_core >>
   gvs[asm_sym_rel_own_def] >> metis_tac[]

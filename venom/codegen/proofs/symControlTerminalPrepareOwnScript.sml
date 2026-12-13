@@ -1,6 +1,7 @@
 (* Selected terminal prefixes at supplied offsets, shared by both modes. *)
 Theory symControlTerminalPrepareOwn
 Ancestors
+  codegenSymO2Rel
   asmSymBridge[qualified,ignore_grammar] symControlPrefixOwn
   codegenSymRel fnFrameDeepAbort fnFrameTerminalHalt generatedPrefixSim
   symControlTerminalSafetyOwn symControlTerminalWordStackOwn
@@ -302,7 +303,7 @@ QED
 Theorem terminal_arranged_word_stack_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   label_positions_ok inst /\
   MEM inst.inst_opcode
     [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
@@ -313,7 +314,7 @@ Theorem terminal_arranged_word_stack_mode:
   arranged.ps_stack = tail ++ compute_operands inst /\
   venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
   bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  sym_kinds_ok cplan fn ret srest arranged ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
   eval_operands (REVERSE (compute_operands inst)) vs = SOME values ==>
   (mid.as_stack ++ rest = values ++
      DROP (LENGTH (compute_operands inst)) (mid.as_stack ++ rest)) /\
@@ -359,9 +360,9 @@ Theorem sym_frame_terminal_prefix_setup_marked_mode_conditional:
   o2pc = build_offset_to_pc prog /\
   dfg = dfg_build_function fn /\ codegen_ready_fn fn /\
   MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf prog /\
-  bridge_core lo code_ok st ss /\ sym_kinds_ok cp fn ret srest ps ss /\
+  bridge_core lo code_ok st ss /\ (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\
   (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) ==>

@@ -9,6 +9,7 @@
  *)
 Theory o1DftRetpc
 Ancestors
+  o2UnitShapeDefs
   dftCorrectness dftLifting unitShapeDefs dftDefs venomWf
   dftSsaPreserve dftShape venomEffects passSharedDefs venomInst dftStructural list
 
@@ -167,7 +168,7 @@ QED
 
 Theorem dft_fn_retpc_shape_ok:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_pseudos_prefix fn /\
-  EVERY inst_shape_ok (fn_insts fn) /\ retpc_shape_ok fn ==>
+  EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn) /\ retpc_shape_ok fn ==>
   retpc_shape_ok (dft_fn fn)
 Proof
   strip_tac >>

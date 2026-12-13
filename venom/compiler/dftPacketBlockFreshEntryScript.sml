@@ -1,5 +1,6 @@
 Theory dftPacketBlockFreshEntry
 Ancestors
+  o2UnitShapeDefs
   dftPacketFreshCut dftPacketFreshRow dftRunRel dftIndexedExec
   dftGasFromListTraceDefs gasEvents venomExecSemantics venomInst venomState
   list rich_list arithmetic venomExecProofs
@@ -10,7 +11,7 @@ Theorem dft_packet_block_fresh_entry:
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
   EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-  LENGTH xs = LENGTH ys /\ EVERY inst_shape_ok bb.bb_instructions /\
+  LENGTH xs = LENGTH ys /\ EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   PERM row_order (COUNT_LIST (LENGTH xs)) /\
   LIST_REL (\q y. q < LENGTH xs /\
     y.inst_id = (EL q xs).inst_id /\ from_block [EL q xs] y) row_order ys /\

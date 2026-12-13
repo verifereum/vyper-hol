@@ -1,6 +1,7 @@
 (* Failing assertions: prepared word stack and terminal suffixes in either mode. *)
 Theory symControlAbortConditionalOwn
 Ancestors
+  codegenSymO2Rel
   symControlTerminalSafetyOwn symControlJumpOwn symFrameControlFacts
   asmSymBridge[qualified,ignore_grammar] codegenSymRel codegenSymOwnRel
   asmSplice asmSymSem frameRel contextCodegenRel unitShapeDefs stackPlanGen
@@ -97,7 +98,7 @@ Theorem sym_conditional_abort_zero_stack_mode:
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   inst.inst_operands = [cond] /\ eval_operand cond vs = SOME 0w /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   label_positions_ok inst /\
   EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
   (!op. MEM op (compute_operands inst) ==>
@@ -244,7 +245,7 @@ Theorem sym_abort_conditional_terminal_exists_mode_kernel:
     next_liveness is_halting next_is_term bb_label ps = SOME (ops, ps') /\
   asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   (inst.inst_opcode = ASSERT ==> MEM (AsmLabel "revert") prog) /\
   control_frame lo code_ok prog ctx cp fn ret srest labs0 ps as ss /\
   step_inst fuel ctx inst vs = Abort a vs' /\

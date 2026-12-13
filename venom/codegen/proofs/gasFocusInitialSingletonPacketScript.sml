@@ -1,5 +1,6 @@
 Theory gasFocusInitialSingletonPacket
 Ancestors
+  o2UnitShapeDefs
   gasFocusInitialSingletonCut gasFocusInitialRowReplay dftFinitePacket
   dftPacketEntryReplay dftPacketObservationSuccess dftGasFromListTraceDefs
   dftGasFromListRestore dftGasPrefixProvider dftIndexedExec dftRunRel
@@ -33,7 +34,7 @@ Theorem focus_initial_singleton_packet:
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
   EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   LENGTH xs = LENGTH ys /\ PERM rho (COUNT_LIST (LENGTH xs)) /\
   LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
     from_block [EL q xs] y) rho ys /\
@@ -88,7 +89,7 @@ Theorem focus_initial_singleton_packet:
                   (case call of NONE => OK caller | SOME c => call_setup C c caller)
               | other => other)
           | other => (prior,other)) ([],OK entry) levels) ==>
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (0,[])
+  (dft_focus_packet_rel_at ShapeO2) N C7 C8 root_sf root_tf root_entry (0,[])
     (FEMPTY |+ ([],(root_sf,root_tf,0,root_entry,[1],NONE,NONE)))
     (FEMPTY |+ (([],1),(bb,bt,ps,xs,ys,rho,root_entry,0,body_entry,0,OK st,F,NONE)))
     FEMPTY (FEMPTY |+ (([],1),ms)) (FEMPTY |+ (([],1),es))

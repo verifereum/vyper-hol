@@ -1,6 +1,7 @@
 (* JMP/JNZ kernels at supplied label offsets, shared by both modes. *)
 Theory symControlJumpOwn
 Ancestors
+  codegenSymO2Rel
   codegenSymRel codegenSymOwnRel symFrameControlFacts symControlPrefixOwn
   fnFrameDeepJmp fnFrameDeepJnz asmSymBridge asmSymSem asmSplice
   frameRel contextCodegenRel unitShapeDefs stackPlanGen stackPlanTypes
@@ -24,11 +25,11 @@ val _ = Parse.temp_overload_on ("control_frame", ``\lo code_ok p ctx cp fn ret s
 Theorem sym_jnz_condition_kind_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = JNZ /\
   inst.inst_operands = [cond_op; Label if_nz; Label if_z] /\
   ~is_label_operand cond_op /\ cond_op <> dead_stack_marker /\
-  op_kind_ok fn ret cond_op sv ==>
+  (op_kind_ok_at ShapeO2) fn ret cond_op sv ==>
   ?w. sv = Val w
 Proof
   strip_tac >> Cases_on `cond_op` >>
@@ -322,13 +323,13 @@ QED
 
 Theorem sym_jnz_arranged_word_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  fn_shape_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  fn_shape_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = JNZ /\ inst.inst_operands = [cond; Label ln; Label lz] /\
   ~is_label_operand cond /\ cond <> dead_stack_marker /\
   venom_asm_rel lo ps v mid /\ ps.ps_stack = tail ++ [cond] /\
   operand_val v lo cond = SOME w /\
   bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  sym_kinds_ok cplan fn ret srest ps ss ==>
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss ==>
   ?stk. ss.sym_stack = Val w :: stk
 Proof
   disch_then assume_tac >>
@@ -372,7 +373,7 @@ Theorem sym_jnz_prepare_frame_sim_mode_conditional:
   asm_block_at p cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ ssa_form fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  fn_shape_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  fn_shape_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = JNZ /\
   inst.inst_operands = [cond; Label ln; Label lz] /\ ~is_label_operand cond /\
   operand_val (frame_view fn ra vs) lo cond = SOME w /\
@@ -478,7 +479,7 @@ Theorem sym_jnz_plan_frame_sim_mode_conditional:
   asm_block_at p cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ ssa_form fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  fn_shape_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  fn_shape_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = JNZ /\ inst.inst_operands = [cond; Label ln; Label lz] /\
   ~is_label_operand cond /\ operand_val (frame_view fn ra vs) lo cond = SOME w /\
   MEM (AsmLabel ln) p /\ MEM (AsmLabel lz) p /\
@@ -581,7 +582,7 @@ Theorem sym_jmp_frame_sim_deep_mode_conditional:
     next_is_term bb_label ps = SOME (ops, ps') /\
   asm_block_at p cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf p /\ codegen_ready_fn fn /\ MEM (AsmLabel target) p /\
   control_frame lo code_ok p ctx cplan fn ret srest labs0 ps cs ss ==>
   !vs'. step_inst fuel ctx inst vs = OK vs' ==>
@@ -644,7 +645,7 @@ Theorem sym_jnz_frame_sim_deep_mode_conditional:
     next_is_term bb_label ps = SOME (ops, ps') /\
   asm_block_at p cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf p /\ codegen_ready_fn fn /\ MEM inst (fn_insts fn) /\
   MEM (AsmLabel if_nz) p /\ MEM (AsmLabel if_z) p /\
   control_frame lo code_ok p ctx cplan fn ret srest labs0 ps cs ss ==>

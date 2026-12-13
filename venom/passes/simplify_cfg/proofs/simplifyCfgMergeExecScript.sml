@@ -72,7 +72,11 @@ Theorem scfg_single_successor_transfer:
   REVERSE (nub (get_successors i)) = [l] ==>
   (i.inst_opcode = JMP /\ i.inst_operands = [Label l]) \/
   (?c. i.inst_opcode = JNZ /\ i.inst_operands = [c; Label l; Label l] /\
-       ~is_label_operand c)
+       ~is_label_operand c) \/
+  (?c ls. i.inst_opcode = DJMP /\
+          i.inst_operands = c :: ls /\
+          ~is_label_operand c /\ ls <> [] /\
+          EVERY (\op. op = Label l) ls)
 Proof
   strip_tac >>
   `!x. MEM x (get_successors i) <=> x = l` by
@@ -90,7 +94,11 @@ Theorem scfg_chain_transfer_shape:
    (LAST a.bb_instructions).inst_operands = [Label b.bb_label]) \/
   (?c. (LAST a.bb_instructions).inst_opcode = JNZ /\
        (LAST a.bb_instructions).inst_operands = [c; Label b.bb_label; Label b.bb_label] /\
-       ~is_label_operand c)
+       ~is_label_operand c) \/
+  (?c ls. (LAST a.bb_instructions).inst_opcode = DJMP /\
+          (LAST a.bb_instructions).inst_operands = c :: ls /\
+          ~is_label_operand c /\ ls <> [] /\
+          EVERY (\op. op = Label b.bb_label) ls)
 Proof
   strip_tac >>
   `MEM a fn.fn_blocks` by
@@ -120,6 +128,10 @@ QED
 
 Theorem scfg_chain_transfer_step:
   scfg_chain_hyp fn a b /\ fn_entry_state fn s0 /\
+  ((LAST a.bb_instructions).inst_opcode = DJMP ==>
+   ?sel ops addr. (LAST a.bb_instructions).inst_operands = sel :: ops /\
+                 eval_operand sel s = SOME addr /\
+                 resolve_label_addr s.vs_labels addr = SOME b.bb_label) /\
   frame_reach C fn s0 (LAST a.bb_instructions) s ==>
   step_inst k C (LAST a.bb_instructions) s = OK (jump_to b.bb_label s)
 Proof

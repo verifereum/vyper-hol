@@ -1,6 +1,7 @@
 (* Numerical boundary algorithms, independent of the frame relation. *)
 Theory symFrameBoundaryNumeric
 Ancestors
+  codegenSymO2Rel
   asmSplice[qualified]
   codegenSymRel fnFrameSteps fnFrameSinglePred fnEntryParams fnFrameBoundary
   asmSymBridge asmSymSem frameRel contextCodegenRel codegenRel unitShapeDefs
@@ -1167,10 +1168,10 @@ Proof
 QED
 
 Theorem phi_input_not_code_end_own:
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = PHI /\
   MEM (Var x) inst.inst_operands ==>
-  ~code_end_var fn x
+  (!l z. ~data_ptr_var fn l z x)
 Proof
   rw[label_flow_own_ok_def] >>
   first_x_assum drule_all >> simp[] >> metis_tac[]
@@ -1179,18 +1180,18 @@ QED
 Theorem phi_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = PHI /\ MEM x inst.inst_outputs ==>
-  ~code_end_var fn x
+  (!l z. ~data_ptr_var fn l z x)
 Proof
   rpt strip_tac >> drule_all code_end_var_def_inst >> simp[]
 QED
 
 Theorem phi_operand_kind_transport_own:
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   ssa_form fn /\ retpc_shape_ok fn /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = PHI /\
   MEM x inst.inst_outputs /\ MEM (Var y) inst.inst_operands /\
-  op_kind_ok fn ret (Var y) sv ==>
-  op_kind_ok fn ret (Var x) sv
+  (op_kind_ok_at ShapeO2) fn ret (Var y) sv ==>
+  (op_kind_ok_at ShapeO2) fn ret (Var x) sv
 Proof
   strip_tac >>
   drule_all phi_input_not_code_end_own >> strip_tac >>
@@ -1202,9 +1203,9 @@ QED
 Theorem phi_run_inst_kind_own:
   phi_run_context fn bb pred entry source final /\
   MEM inst (collect_phis bb.bb_instructions) /\
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
-  MEM (Var y) inst.inst_operands /\ op_kind_ok fn ret (Var y) sv ==>
-  op_kind_ok fn ret (Var (HD inst.inst_outputs)) sv
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
+  MEM (Var y) inst.inst_operands /\ (op_kind_ok_at ShapeO2) fn ret (Var y) sv ==>
+  (op_kind_ok_at ShapeO2) fn ret (Var (HD inst.inst_outputs)) sv
 Proof
   rewrite_tac[fnFrameStepsPhiTheory.phi_run_context_def] >> strip_tac >>
   drule_all fnPlanPrefixTheory.phi_codegen_inst_shape >> strip_tac >>
@@ -1234,10 +1235,10 @@ QED
 Theorem phi_run_hit_kind_own:
   phi_run_context fn bb pred entry source final /\
   collect_phis bb.bb_instructions = done ++ inst::todo /\
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   stack_get_phi_depth (FILTER is_var_operand inst.inst_operands) ps.ps_stack = SOME d ==>
-  (!sv. op_kind_ok fn ret (stack_peek d ps.ps_stack) sv ==>
-    op_kind_ok fn ret (Var (HD inst.inst_outputs)) sv)
+  (!sv. (op_kind_ok_at ShapeO2) fn ret (stack_peek d ps.ps_stack) sv ==>
+    (op_kind_ok_at ShapeO2) fn ret (Var (HD inst.inst_outputs)) sv)
 Proof
   strip_tac >> drule fnFrameStepsPhiTheory.phi_stack_hit_operand >> strip_tac >>
   Cases_on `stack_peek d ps.ps_stack` >> gvs[is_var_operand_def] >>
@@ -1249,7 +1250,7 @@ Theorem sym_phi_run_step_own:
     prog initial_fmp cp ctx ret srest R env ss.
   phi_run_context fn bb pred entry source final /\
   collect_phis bb.bb_instructions = done ++ inst::todo /\
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   generate_phi_plan inst
     (live_vars_at (liveness_analyze fn) bb.bb_label (SUC (LENGTH done))) halt ps =
     (ops,next) /\
@@ -1257,10 +1258,10 @@ Theorem sym_phi_run_step_own:
   (!off. MEM (SOSpill off) ops \/ MEM (SORestore off) ops ==> off < dimword(:256)) /\
   (!b. next.ps_alloc.sa_spill_base <= b /\ b < next.ps_alloc.sa_next_offset ==>
     context_spill_byte cp b /\ R b) /\
-  sym_kinds_ok cp fn ret srest ps ss /\
+  (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\
   asm_block_at prog ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?out. sym_steps prog env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK out /\
-    sym_kinds_ok cp fn ret srest next out /\
+    (sym_kinds_ok_at ShapeO2) cp fn ret srest next out /\
     out.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1276,7 +1277,7 @@ Theorem paired_phi_run_step_own:
   phi_run_context fn bb pred entry source final /\
   collect_phis bb.bb_instructions = done ++ inst::todo /\
   phi_run_config fn ra lo base pred entry source m done (inst::todo) ps st /\
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   generate_phi_plan inst
     (live_vars_at (liveness_analyze fn) bb.bb_label (SUC (LENGTH done))) halt ps =
     (ops,next) /\
@@ -1284,14 +1285,14 @@ Theorem paired_phi_run_step_own:
     | SORestore off => off < dimword(:256) | _ => T) ops /\
   (!b. next.ps_alloc.sa_spill_base <= b /\ b < next.ps_alloc.sa_next_offset ==>
     context_spill_byte cp b /\ R b) /\
-  sym_kinds_ok cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
+  (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
   asm_block_at prog st.as_pc (execute_plan initial_fmp ops) ==>
   ?st' out.
     asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp ops)) st = AsmOK st' /\
     st'.as_pc = st.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     phi_run_config fn ra lo base pred entry source m (done ++ [inst]) todo next st' /\
     sym_steps prog env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK out /\
-    sym_kinds_ok cp fn ret srest next out /\ out.sym_base.as_pc = st'.as_pc /\
+    (sym_kinds_ok_at ShapeO2) cp fn ret srest next out /\ out.sym_base.as_pc = st'.as_pc /\
     (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -1399,17 +1400,17 @@ Theorem paired_phi_run_prefix_cons_own:
       halt 0 block_len (LENGTH done) (LENGTH todo) (todo ++ body) ps = SOME (ops,last) /\
     EVERY (\s. case s of SOSpill off => off < dimword(:256)
       | SORestore off => off < dimword(:256) | _ => T) ops /\
-    MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+    MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
     (!b. last.ps_alloc.sa_spill_base <= b /\ b < last.ps_alloc.sa_next_offset ==>
       context_spill_byte cp b /\ R b) /\
-    sym_kinds_ok cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
+    (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
     asm_block_at prog st.as_pc (execute_plan initial_fmp ops) ==>
     ?st' out.
       asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp ops)) st = AsmOK st' /\
       st'.as_pc = st.as_pc + LENGTH (execute_plan initial_fmp ops) /\
       phi_run_config fn ra lo base pred entry source m (done ++ todo) [] last st' /\
       sym_steps prog env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK out /\
-      sym_kinds_ok cp fn ret srest last out /\ out.sym_base.as_pc = st'.as_pc /\
+      (sym_kinds_ok_at ShapeO2) cp fn ret srest last out /\ out.sym_base.as_pc = st'.as_pc /\
       (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)) ==>
   !inst done base fn bb pred entry source final ra lo m ps st body block_len
     dfg (cfg:'cfg) halt ops last prog initial_fmp o2pc cp ctx ret srest R env ss.
@@ -1421,17 +1422,17 @@ Theorem paired_phi_run_prefix_cons_own:
     halt 0 block_len (LENGTH done) (LENGTH (inst::todo)) (inst::todo ++ body) ps = SOME (ops,last) /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   (!b. last.ps_alloc.sa_spill_base <= b /\ b < last.ps_alloc.sa_next_offset ==>
     context_spill_byte cp b /\ R b) /\
-  sym_kinds_ok cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
+  (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
   asm_block_at prog st.as_pc (execute_plan initial_fmp ops) ==>
   ?st' out.
     asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp ops)) st = AsmOK st' /\
     st'.as_pc = st.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     phi_run_config fn ra lo base pred entry source m (done ++ inst::todo) [] last st' /\
     sym_steps prog env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK out /\
-    sym_kinds_ok cp fn ret srest last out /\ out.sym_base.as_pc = st'.as_pc /\
+    (sym_kinds_ok_at ShapeO2) cp fn ret srest last out /\ out.sym_base.as_pc = st'.as_pc /\
     (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
@@ -1474,17 +1475,17 @@ Theorem paired_phi_run_prefix_legacy_own:
     halt 0 block_len (LENGTH done) (LENGTH todo) (todo ++ body) ps = SOME (ops,last) /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   (!b. last.ps_alloc.sa_spill_base <= b /\ b < last.ps_alloc.sa_next_offset ==>
     context_spill_byte cp b /\ R b) /\
-  sym_kinds_ok cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
+  (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\ ss.sym_base.as_pc = st.as_pc /\
   asm_block_at prog st.as_pc (execute_plan initial_fmp ops) ==>
   ?st' out.
     asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp ops)) st = AsmOK st' /\
     st'.as_pc = st.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     phi_run_config fn ra lo base pred entry source m (done ++ todo) [] last st' /\
     sym_steps prog env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK out /\
-    sym_kinds_ok cp fn ret srest last out /\ out.sym_base.as_pc = st'.as_pc /\
+    (sym_kinds_ok_at ShapeO2) cp fn ret srest last out /\ out.sym_base.as_pc = st'.as_pc /\
     (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   Induct >- (rpt gen_tac >> simp[fnPlanPrefixTheory.generate_block_insts_prefix_def] >>
@@ -1496,7 +1497,7 @@ QED
 Theorem param_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   MEM inst.inst_opcode [PARAM; FMP_PARAM; RETPC_PARAM] ==>
-  ~code_end_var fn x
+  (!l z. ~data_ptr_var fn l z x)
 Proof
   rpt strip_tac >> drule_all code_end_var_def_inst >> gvs[]
 QED

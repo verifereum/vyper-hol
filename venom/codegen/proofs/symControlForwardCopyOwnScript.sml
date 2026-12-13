@@ -2,6 +2,7 @@
    The preparation run is supplied by the independent preparation subject. *)
 Theory symControlForwardCopyOwn
 Ancestors
+  codegenSymO2Rel
   asmSymBridge codegenSymRel codegenSymOwnRel symEmitSim
   fnFrameStepsRevertForward emitSim frameViewFacts
   stackPlanGen stackPlanTypes planExec asmSem asmSymSem frameRel
@@ -158,9 +159,9 @@ QED
 
 Theorem sym_rf_copy_operand_kind_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   MEM op inst.inst_operands /\ ~is_label_operand op /\
-  op_kind_ok fn ret op sv ==> ?w. sv = Val w
+  (op_kind_ok_at ShapeO2) fn ret op sv ==> ?w. sv = Val w
 Proof
   strip_tac >>
   `op <> dead_stack_marker` by
@@ -177,12 +178,12 @@ QED
 
 Theorem sym_rf_copy_prepared_stack_core:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dop;sop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   bridge_core lo code_ok cs ss /\ cs.as_stack = dst :: src :: sz :: rest /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top ==>
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;sop;dop])) top ==>
   ?suffix. ss.sym_stack = MAP Val [dst;src;sz] ++ suffix
 Proof
   strip_tac >>
@@ -198,19 +199,19 @@ QED
 Theorem sym_rf_copy_success_stack_core:
   !cp.
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dop;sop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   bridge_core lo code_ok cs ss /\ cs.as_stack = dst :: src :: sz :: rest /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   asm_block_at prog cs.as_pc [AsmOp "RETURNDATACOPY"] /\
   asm_step lo (build_offset_to_pc prog) (AsmOp "RETURNDATACOPY") cs = AsmOK cs' ==>
   ?ss' top'.
     sym_step prog env (AsmOp "RETURNDATACOPY") ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE tail) top' /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE tail) top' /\
     (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cp b) /\
     ~mem_labels_hit ss'.sym_mem_labels (in_mem_range (w2n dst) (w2n sz))
 Proof
@@ -236,7 +237,7 @@ val _ = Parse.temp_overload_on ("bridge_core", control_bridge_core_tm);
 Theorem sym_rf_copy_prepared_success_mode_core:
   !cp.
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dop;sop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   plan_stack_rel lo current (tail ++ [zop;sop;dop]) stk /\
@@ -245,14 +246,14 @@ Theorem sym_rf_copy_prepared_success_mode_core:
   operand_val current lo zop = SOME sz /\
   cs.as_stack = stk ++ rest /\ bridge_core lo code_ok cs ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   asm_block_at prog cs.as_pc [AsmOp "RETURNDATACOPY"] /\
   asm_step lo (build_offset_to_pc prog) (AsmOp "RETURNDATACOPY") cs = AsmOK cs' ==>
   ?ss' top'.
     sym_steps_mode allow_own prog env own 1 ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE tail) top' /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE tail) top' /\
     (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cp b) /\
     ~mem_labels_hit ss'.sym_mem_labels (in_mem_range (w2n dst) (w2n sz))
 Proof
@@ -279,12 +280,12 @@ QED
 
 Theorem sym_rf_copy_fault_stack_mode_core:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dop;sop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   bridge_core lo code_ok cs ss /\
   cs.as_stack = dst :: src :: sz :: rest /\ ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
   asm_block_at prog cs.as_pc [AsmOp "RETURNDATACOPY"] /\
   asm_step lo (build_offset_to_pc prog) (AsmOp "RETURNDATACOPY") cs = AsmFault cs' ==>
   sym_terminal (sym_steps_mode allow_own prog env own 1 ss)

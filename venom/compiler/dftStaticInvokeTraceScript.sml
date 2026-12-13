@@ -1,6 +1,7 @@
 (* INVOKE barriers exclude the static-write predecessors of memory reads. *)
 Theory dftStaticInvokeTrace
 Ancestors
+  o2UnitShapeDefs
   dftGasInvResidualTrace dftGasInvCrossingProbe dftGasInvSSAProbe
   dftGasInvOracleFrame dftGasOracleDefs dftRunRel dftScheduleOrder
   dftAvailability venomExecSemantics venomInst venomState list option
@@ -11,7 +12,7 @@ Theorem inv_remaining_trace_extension_invoke:
   EVERY inst_wf bb.bb_instructions /\
   dft_remaining_inv fn bb (pre ++ y::post) s /\
   y.inst_opcode = INVOKE /\
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  EVERY (\x. (inst_shape_ok_at ShapeO2) x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x y) pre ==>
   ?t. inv_ev_trace orc p d fuel ctx pre s t /\
     dft_remaining_inv fn bb (y::post) t /\

@@ -1,5 +1,6 @@
 Theory gasFocusOptLabelFlow
-Ancestors o1LabelFlowCompose[qualified]
+Ancestors
+  codegenSymO2Rel o1LabelFlowCompose[qualified]
   o1LabelFlowMiddle o1LabelFlowLateContracts
   fmpLowerDefs fmpStepBridge fmpStepLayout fmpStepOpaque fmpStepRewriteOrigin
   fmpStepRewriteSupply fmpLowerIndexedProps fmpStepRetpcShape
@@ -975,7 +976,7 @@ Theorem focus_label_flow_fmp_step_own[local]:
     fn_pass_step rp (CFP_Simple VP_FmpLowering) observed s f out /\
     o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
     o1_fn_row 3 f /\ middle_code_end_lifetime f ==>
-    label_flow_own_ok (ctx with ctx_functions := [out.fpo_function]) /\
+    (label_flow_own_ok_at ShapeO2) (ctx with ctx_functions := [out.fpo_function]) /\
     middle_code_end_lifetime out.fpo_function
 Proof
   rpt gen_tac >> strip_tac >>

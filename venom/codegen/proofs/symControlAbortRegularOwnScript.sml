@@ -1,6 +1,7 @@
 (* Regular terminal aborts, parameterized by the bridge code predicate. *)
 Theory symControlAbortRegularOwn
 Ancestors
+  codegenSymO2Rel
   symControlTerminalPrepareOwn symControlTerminalSafetyOwn symFrameControlFacts codegenSymRel codegenSymOwnRel
   asmSymBridge[qualified,ignore_grammar] asmSymOwnCode asmSplice asmSem asmSymSem
   frameRel codegenRel contextCodegenRel unitShapeDefs stackPlanGen stackPlanTypes planExec
@@ -213,7 +214,7 @@ Theorem sym_regular_abort_arranged_terminal_mode_conditional:
   MEM inst.inst_opcode [REVERT; INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL] /\
   inst_wf inst /\ step_inst fuel ctx inst vs = Abort a vs' /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   label_positions_ok inst /\
   EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
   (!op. MEM op (compute_operands inst) ==>
@@ -222,7 +223,7 @@ Theorem sym_regular_abort_arranged_terminal_mode_conditional:
   venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
   venom_asm_terminal_rel vs (mid with as_stack := mid.as_stack ++ rest) /\
   bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  sym_kinds_ok cp fn ret srest arranged ss /\
+  (sym_kinds_ok_at ShapeO2) cp fn ret srest arranged ss /\
   source_memory_reads_disjoint cp inst vs /\
   context_source_memory_writes_disjoint cp inst vs /\ asm_static_wf prog /\
   venom_to_evm_name inst.inst_opcode = SOME name /\
@@ -302,8 +303,8 @@ Theorem sym_abort_regular_terminal_exists_mode_kernel:
   generate_inst_plan lv dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
   asm_block_at prog st.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
-  bridge_core lo code_ok st ss /\ sym_kinds_ok cp fn ret srest ps ss /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  bridge_core lo code_ok st ss /\ (sym_kinds_ok_at ShapeO2) cp fn ret srest ps ss /\
   (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) /\

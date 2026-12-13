@@ -1,6 +1,7 @@
 (* Whole forwarded return-data copies, conditional only on preparation. *)
 Theory symControlForwardCopyExecutionOwn
 Ancestors
+  codegenSymO2Rel
   symControlForwardCopyOwn asmSymBridge codegenSymRel codegenSymOwnRel symEmitSim
   fnFrameStepsRevertForward emitSim frameViewFacts
   stackPlanGen stackPlanTypes planExec asmSem asmSymSem frameRel
@@ -36,7 +37,7 @@ Theorem sym_rf_copy_success_execution_mode_conditional:
   st.as_stack = stk ++ rest /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
   bridge_core lo code_ok st ss /\ ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?mid ss' stk' top'.
     asm_steps lo (build_offset_to_pc prog) prog
@@ -48,7 +49,7 @@ Theorem sym_rf_copy_success_execution_mode_conditional:
     sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan fmp (ins ++ ros))) ss = SymOK ss' /\
     bridge_core lo code_ok mid ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps2.ps_stack) top' /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps2.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
     asm_block_at prog mid.as_pc [AsmOp "RETURNDATACOPY"] /\
     ops = ins ++ ros ++ [SOEmit "RETURNDATACOPY"] /\
@@ -79,9 +80,9 @@ Theorem sym_rf_copy_success_execution_mode_conditional:
   st.as_stack = stk ++ rest /\ venom_asm_terminal_rel vs st /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ bridge_core lo code_ok st ss /\
+  opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?out ss_out stk_out top_out.
     asm_steps lo (build_offset_to_pc prog) prog
@@ -94,7 +95,7 @@ Theorem sym_rf_copy_success_execution_mode_conditional:
       TAKE (w2n sz) (DROP (w2n dst) out.as_memory) /\
     sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp ops)) ss = SymOK ss_out /\
     bridge_core lo code_ok out ss_out /\ ss_out.sym_stack = top_out ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps'.ps_stack) top_out /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps'.ps_stack) top_out /\
     (!b. b IN FDOM ss_out.sym_mem_labels ==> context_spill_byte cp b) /\
     ~mem_labels_hit ss_out.sym_mem_labels (in_mem_range (w2n dst) (w2n sz))
 Proof
@@ -174,7 +175,7 @@ Theorem sym_rf_copy_fault_execution_mode_conditional:
   st.as_stack = stk ++ rest /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
   bridge_core lo code_ok st ss /\ ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?mid ss' stk' top'.
     asm_steps lo (build_offset_to_pc prog) prog
@@ -186,7 +187,7 @@ Theorem sym_rf_copy_fault_execution_mode_conditional:
     sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan fmp (ins ++ ros))) ss = SymOK ss' /\
     bridge_core lo code_ok mid ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps2.ps_stack) top' /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps2.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
     asm_block_at prog mid.as_pc [AsmOp "RETURNDATACOPY"] /\
     ops = ins ++ ros ++ [SOEmit "RETURNDATACOPY"] /\
@@ -215,9 +216,9 @@ Theorem sym_rf_copy_fault_execution_mode_conditional:
   st.as_stack = stk ++ rest /\ venom_asm_terminal_rel vs st /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ bridge_core lo code_ok st ss /\
+  opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?out.
     asm_steps lo (build_offset_to_pc prog) prog
@@ -285,7 +286,7 @@ Theorem sym_rf_entry_copy_execution_mode_conditional:
   st.as_stack = stk ++ rest /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
   bridge_core lo code_ok st ss /\ ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?mid ss' stk' top'.
     asm_steps lo (build_offset_to_pc prog) prog
@@ -297,7 +298,7 @@ Theorem sym_rf_entry_copy_execution_mode_conditional:
     sym_steps_mode allow_own prog env own
       (LENGTH (execute_plan fmp (ins ++ ros))) ss = SymOK ss' /\
     bridge_core lo code_ok mid ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps2.ps_stack) top' /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps2.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
     asm_block_at prog mid.as_pc [AsmOp "RETURNDATACOPY"] /\
     ops = ins ++ ros ++ [SOEmit "RETURNDATACOPY"] /\
@@ -327,9 +328,9 @@ Theorem sym_rf_entry_copy_execution_mode_conditional:
   st.as_stack = stk ++ rest /\ venom_asm_terminal_rel vs st /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ bridge_core lo code_ok st ss /\
+  opaque_use_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   if w2n src + w2n sz <= LENGTH vs.vs_returndata then
   (?out ss_out stk_out top_out.
@@ -343,7 +344,7 @@ Theorem sym_rf_entry_copy_execution_mode_conditional:
       TAKE (w2n sz) (DROP (w2n dst) out.as_memory) /\
     sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp ops)) ss = SymOK ss_out /\
     bridge_core lo code_ok out ss_out /\ ss_out.sym_stack = top_out ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps'.ps_stack) top_out /\
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps'.ps_stack) top_out /\
     (!b. b IN FDOM ss_out.sym_mem_labels ==> context_spill_byte cp b) /\
     ~mem_labels_hit ss_out.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)))
   else

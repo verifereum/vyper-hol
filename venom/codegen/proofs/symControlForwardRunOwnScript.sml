@@ -1,6 +1,7 @@
 (* Forwarded-revert continuations, shared by both symbolic execution modes. *)
 Theory symControlForwardRunOwn
 Ancestors
+  codegenSymO2Rel
   symControlForwardStackOwn symControlForwardPrepareOwn symControlForwardCopyExecutionOwn symControlTerminalSafetyOwn
   symFrameControlFacts codegenSymRel codegenSymOwnRel asmSymBridge[qualified,ignore_grammar]
   fnFrameStepsRevertForwardDeep asmSplice asmSpliceOwn asmSymOwnCode
@@ -44,12 +45,12 @@ val _ = Parse.temp_overload_on ("rf_T", ``\allow_own prog env own lo code_ok.
 
 Theorem sym_revert_prepared_stack_core:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = REVERT /\ inst.inst_operands = [dop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   bridge_core lo code_ok cs ss /\ cs.as_stack = dst :: sz :: rest /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
   ?suffix. ss.sym_stack = MAP Val [dst;sz] ++ suffix
 Proof
   strip_tac >>
@@ -60,14 +61,14 @@ QED
 Theorem sym_revert_prepared_terminal_mode_conditional:
   rf_T allow_own prog env own lo code_ok /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = REVERT /\ inst.inst_operands = [dop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   plan_stack_rel lo current (tail ++ [zop;dop]) stk /\
   operand_val current lo dop = SOME dst /\ operand_val current lo zop = SOME sz /\
   cs.as_stack = stk ++ rest /\ bridge_core lo code_ok cs ss /\ asm_static_wf prog /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;dop])) top /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;dop])) top /\
   ~mem_labels_hit ss.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) /\
   asm_block_at prog cs.as_pc [AsmOp "REVERT"] /\
   asm_step lo (build_offset_to_pc prog) (AsmOp "REVERT") cs = AsmRevert out ==>

@@ -1,6 +1,7 @@
 (* Seed the mixed certificate using the stopped execution at the real entry. *)
 Theory staticAbortMixedSeed
 Ancestors
+  codegenSymO2Rel
   codegenStaticAbortCutSim staticAbortGeneratedStaticRows staticAbortGeneratedRevertRows
   codegenAsmOpt[qualified] codegenAsmStaticWf codegenEntrySim codegenSymRel
   contextStaticAbortRel asmDataEnv asmSymBridge asmSymSem asmOptimizer
@@ -236,8 +237,8 @@ Theorem codegen_entry_abort_mixed_seed_own:
       MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
       inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
       IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
-    label_flow_own_ok unit.cu_context /\
-    code_end_offset_ok
+    (label_flow_own_ok_at ShapeO2) unit.cu_context /\
+    (code_end_offset_ok_at ShapeO2)
       (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
       unit.cu_context /\ sym_unit_static_ok unit /\
     codegen_asm_entry_rel_reloc lo cp prog vs s /\

@@ -1,6 +1,7 @@
 (* Paired symbolic jump prefixes, independent of global function simulation. *)
 Theory symBodyJumpPointwise
 Ancestors
+  codegenSymO2Rel
   symFrameControlOwn symFnSimSpec fnBlockBodyClasses fnBlockBodySteps
   fnBlockBodyHelpers contextCodegenRelProps fnBlockPlanStaticRegion
   fnPlanLineageEntryProduction codegenSymRel codegenSymOwnRel fnAliasStep
@@ -14,8 +15,8 @@ Theorem sym_body_jmp_prefix_pointwise:
     ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode = JMP /\ step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\
   sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
@@ -93,8 +94,8 @@ Theorem sym_body_jnz_prefix_pointwise:
     ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode = JNZ /\ step_inst fuel ctx inst vs = OK vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\
   sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\

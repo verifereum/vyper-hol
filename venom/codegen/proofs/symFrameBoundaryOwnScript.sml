@@ -1,6 +1,7 @@
 (* Relocated, fixed-own-code symbolic boundary assembly. *)
 Theory symFrameBoundaryOwn
 Ancestors
+  codegenSymO2Rel
   symFrameBoundaryNumeric symFrameBoundaryPhiPackaging symFrameBoundaryEntryPackaging
   symFrameBoundaryPairing
   fnFrameSteps fnFrameSinglePred fnEntryParams fnFrameBoundary
@@ -23,7 +24,7 @@ Theorem sym_phi_run_prefix_frame_own:
     halt 0 block_len (LENGTH done) (LENGTH todo) (todo ++ body) ps = SOME (ops,last) /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  MEM fn ctx.ctx_functions /\ label_flow_own_ok ctx /\
+  MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   (!b. last.ps_alloc.sa_spill_base <= b /\ b < last.ps_alloc.sa_next_offset ==>
     context_spill_byte cp b /\ closure_spill_byte ctx cp fn.fn_name b) /\
   sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps cs ss /\
@@ -301,7 +302,7 @@ Theorem sym_phi_prefix_hits_frame_sim_exact_own:
       (LENGTH (get_params bb.bb_instructions)) (LENGTH bb.bb_instructions) 0
       (phis ++ body) ps = SOME (ops,ps3) /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
     asm_static_wf prog /\ sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps as ss ==>
     ?phi_ops ps1 body_ops n as' ss'.
       ops = phi_ops ++ body_ops /\
@@ -411,7 +412,7 @@ Theorem sym_phi_prefix_hits_frame_sim_own:
       (LENGTH (get_params bb.bb_instructions)) (LENGTH bb.bb_instructions) 0
       (phis ++ body) ps = SOME (ops,ps3) /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
     asm_static_wf prog /\ sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps as ss ==>
     ?phi_ops ps1 body_ops n as' ss'.
       ops = phi_ops ++ body_ops /\
@@ -468,7 +469,7 @@ Theorem sym_phi_prefix_frame_sim_exact_own:
       (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
       (LENGTH bb.bb_instructions) 0 (phis ++ body) ps = SOME (ops, ps3) /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
     asm_static_wf prog /\ sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps as ss ==>
     ?phi_ops ps1 body_ops n as' ss'.
       ops = phi_ops ++ body_ops /\
@@ -534,7 +535,7 @@ Theorem sym_phi_prefix_frame_sim_own:
       (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
       (LENGTH bb.bb_instructions) 0 (phis ++ body) ps = SOME (ops, ps3) /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
     asm_static_wf prog /\ sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps as ss ==>
     ?phi_ops ps1 body_ops n as' ss'.
       ops = phi_ops ++ body_ops /\
@@ -590,7 +591,7 @@ Theorem sym_single_pred_prefix_frame_sim_exact_own:
       (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
       (LENGTH bb.bb_instructions) 0 (phis ++ body) ps2 = SOME (ops, ps3) /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp (clean_ops ++ ops)) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\ asm_static_wf prog /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ asm_static_wf prog /\
     sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps as ss ==>
     ?phi_ops ps1 body_ops n as' ss'.
       ops = phi_ops ++ body_ops /\
@@ -708,7 +709,7 @@ Theorem sym_single_pred_prefix_frame_sim_own:
       (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
       (LENGTH bb.bb_instructions) 0 (phis ++ body) ps2 = SOME (ops, ps3) /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp (clean_ops ++ ops)) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\ asm_static_wf prog /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\ asm_static_wf prog /\
     sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps as ss ==>
     ?phi_ops ps1 body_ops n as' ss'.
       ops = phi_ops ++ body_ops /\
@@ -749,7 +750,7 @@ Theorem sym_entry_prefix_frame_sim_own:
     fn_entry_inv Inv ctx fn vs /\ reachability_closed Inv ctx /\
     asm_block_at prog as.as_pc
       (execute_plan cp.cp_initial_fmp (SOLabel (HD fn.fn_blocks).bb_label :: param_ops)) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
     asm_static_wf prog /\ asm_sym_rel_own lo prog env own as ss /\
     ss.sym_stack = (if fn_has_retpc fn then [Lab ret 0] else []) ++
       MAP Val (REVERSE vs.vs_params) ++ srest /\

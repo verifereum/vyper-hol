@@ -1,5 +1,6 @@
 Theory gasFocusJointProgress
-Ancestors passSharedFrame[qualified,ignore_grammar] blast[qualified,ignore_grammar] sat[qualified,ignore_grammar] normalizer[qualified,ignore_grammar] bool[qualified,ignore_grammar] Canon_Port_Context[qualified,ignore_grammar]
+Ancestors
+  o2UnitShapeDefs passSharedFrame[qualified,ignore_grammar] blast[qualified,ignore_grammar] sat[qualified,ignore_grammar] normalizer[qualified,ignore_grammar] bool[qualified,ignore_grammar] Canon_Port_Context[qualified,ignore_grammar]
   gasFocusSourceProvider[qualified,ignore_grammar]
   dftFinitePacket dftGasFromListTraceDefs dftPacketNativeSlice
   dftFinitePacketReachability dftGasInvForwardActive dftRunRel dftDefs stepWriteFootprintBase
@@ -393,7 +394,7 @@ Theorem focus_historical_row_observation[local]:
   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   dftRunRel$dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
   q < LENGTH xs /\ k < LENGTH ys /\ EL q xs = inst /\ EL k ys = inst /\
   inv_memory_observation inst.inst_opcode /\

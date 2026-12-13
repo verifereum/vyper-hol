@@ -1,5 +1,6 @@
 Theory dftPacketBlockInitializedFreshCut
 Ancestors
+  o2UnitShapeDefs
   dftPacketBlockRootedCertificate dftPacketReturnAnchorState
   dftPacketBlockHistoryRootPrefix dftPacketBlockHistoryFrame[qualified]
   dftPacketFreshBodyObservation dftPacketFillingBoundary
@@ -27,7 +28,7 @@ Theorem block_initialized_observation[local]:
   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   dft_remaining_inv sf bb xs s /\ s.vs_inst_idx = LENGTH ps /\
   get_instruction bt s.vs_inst_idx = SOME next /\
   q < LENGTH xs /\ EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
@@ -72,7 +73,7 @@ Theorem block_initialized_append_observation[local]:
   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   get_instruction bt s.vs_inst_idx = SOME next /\
   mcut = FLAT (TAKE q cm) /\
   (s.vs_inst_idx < LENGTH ps \/
@@ -868,7 +869,7 @@ Theorem block_initialized_fresh_cut:
   bb1.bb_instructions = ps1 ++ xs1 /\ bt1.bb_instructions = ps1 ++ ys1 /\ bt1.bb_label = bb1.bb_label /\
   EVERY (\i. is_pseudo i.inst_opcode) ps1 /\ EVERY (\i. ~is_pseudo i.inst_opcode) xs1 /\
   EVERY (\i. ~is_pseudo i.inst_opcode) ys1 /\ LENGTH xs1 = LENGTH ys1 /\
-  EVERY inst_shape_ok bb1.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb1.bb_instructions /\
   eval_phis post bt1.bb_instructions = OK sp1 /\
   s1 = sp1 with vs_inst_idx := phi_prefix_length bt1.bb_instructions /\
   get_instruction bt1 s1.vs_inst_idx = SOME next /\

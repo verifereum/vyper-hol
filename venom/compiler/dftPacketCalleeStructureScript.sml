@@ -1,5 +1,6 @@
 Theory dftPacketCalleeStructure
 Ancestors
+  o2UnitShapeDefs
   dftPacketCallRowStructure dftPacketCalleeAlignment dftGasFromListLookup
   dftGasInvBlockInit dftGasSimInvariant dftRunRel dftCorrectness
   o1PassContract unitShapeDefs venomWf venomWfProps venomExecSemantics
@@ -36,7 +37,7 @@ Theorem dft_packet_callee_entered_structure:
     EVERY (\i. is_pseudo i.inst_opcode) ps /\
     EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
     EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
     EVERY inst_wf bb.bb_instructions /\
     ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\
     LENGTH xs = LENGTH ys /\ PERM schedule (COUNT_LIST (LENGTH xs)) /\

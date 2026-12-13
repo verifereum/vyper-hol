@@ -1,5 +1,6 @@
 Theory requestCutFrontierCases
 Ancestors
+  codegenSymO2Rel
   requestCutCfgTerminal requestCutForwardTerminal
   requestCutFrameReady requestCutInvokeReady o1ContractCfgNormJointCursors
   fnFramePrefixDriver fnFrameSymbolicPrefix frameJointTransition codegenEntryRel
@@ -85,10 +86,10 @@ Theorem request_cut_frontier_cases_own:
     (~source_memory_reads_disjoint cpl inst9 s9 \/
      ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
    (fin = asm_opt_finalizer /\
-    ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
-      inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
+    ?dst x sz src off data_label zero_delta. inst9.inst_opcode = CODECOPY /\
+      inst9.inst_operands = [dst; Var x; sz] /\ data_ptr_var fn9 data_label zero_delta x /\
       eval_operand (Var x) s9 = SOME src /\
-      FLOOKUP (lo_reloc prog prog') "code_end" = SOME off /\
+      FLOOKUP (lo_reloc prog prog') data_label = SOME off /\
       ~(w2n (src - n2w off) < dimword (:256) DIV 2)) \/
    (inst8.inst_opcode = GAS /\ inst9.inst_opcode = GAS /\ s8.vs_gas_readings = []) \/
    (inst9.inst_opcode = INVOKE /\
@@ -105,10 +106,10 @@ Theorem request_cut_frontier_cases_own:
      (~source_memory_reads_disjoint cpl inst9 s9 \/
       ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
     (fin = asm_opt_finalizer /\
-     ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
-       inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
+     ?dst x sz src off data_label zero_delta. inst9.inst_opcode = CODECOPY /\
+       inst9.inst_operands = [dst; Var x; sz] /\ data_ptr_var fn9 data_label zero_delta x /\
        eval_operand (Var x) s9 = SOME src /\
-       FLOOKUP (lo_reloc prog prog') "code_end" = SOME off /\
+       FLOOKUP (lo_reloc prog prog') data_label = SOME off /\
        ~(w2n (src - n2w off) < dimword (:256) DIV 2))))
 Proof
   prove_request_cut_frontier_cases

@@ -1,6 +1,7 @@
 (* Body-independent relocated symbolic function-prefix boundaries. *)
 Theory symFnPrefixOwn
 Ancestors
+  codegenSymO2Rel
   symFrameBoundaryOwn symFrameBoundary codegenSymRel fnBlockStepHelpers
   fnPlanLineageEntryProduction asmSymBridge asmSymSem frameRel
   contextCodegenRel codegenRel venomExecSemantics venomState planExec stackOpSim
@@ -90,7 +91,7 @@ Theorem sym_block_prefix_step_exact_own:
       (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
       (LENGTH bb.bb_instructions) 0 (non_param_insts bb) ps2 = SOME (ops, ps3) /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp (clean_ops ++ ops)) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
     asm_static_wf prog /\
     sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps_l as ss ==>
     ?phi_ops ps1 body_ops n as' ss'.
@@ -207,7 +208,7 @@ Theorem sym_block_prefix_step_own:
       (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
       (LENGTH bb.bb_instructions) 0 (non_param_insts bb) ps2 = SOME (ops, ps3) /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp (clean_ops ++ ops)) /\
-    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ label_flow_own_ok ctx /\
+    MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\ (label_flow_own_ok_at ShapeO2) ctx /\
     asm_static_wf prog /\
     sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps_l as ss ==>
     ?phi_ops ps1 body_ops n as' ss'.

@@ -1,5 +1,6 @@
 Theory dftGasInvCrossingProbe
 Ancestors
+  o2UnitShapeDefs
   dftRunRel dftScheduleOrder venomEffects venomInst dftGasInvCallBoundary
   unitShapeDefs unitMemInv venomWf dftGasOracleDefs venomExecSemantics
   contextCodegenRel codegenRel venomExecProofs venomState list pred_set
@@ -80,7 +81,7 @@ QED
 (* Memory writers (DELEGATECALL, CREATE and CREATE2 among them) don't cross a
    memory observation; SELFDESTRUCT is a terminator. *)
 Theorem inv_fallible_crossing_classification:
-  inst_wf x /\ inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  inst_wf x /\ (inst_shape_ok_at ShapeO2) x /\ ~is_terminator x.inst_opcode /\
   inv_memory_observation obs /\
   inv_crossing_candidate x.inst_opcode obs (x.inst_outputs = []) ==>
   opcode_fail_class x.inst_opcode = NoFail /\
@@ -162,7 +163,7 @@ Proof
 QED
 
 Theorem inv_memory_observation_covers_ranges:
-  inst_shape_ok inst /\ ~inv_memory_observation inst.inst_opcode ==>
+  (inst_shape_ok_at ShapeO2) inst /\ ~inv_memory_observation inst.inst_opcode ==>
   inst_mem_ranges inst s = []
 Proof
   strip_tac >> Cases_on `inst.inst_opcode` >>
@@ -172,7 +173,7 @@ Proof
 QED
 
 Theorem inv_crossed_predecessor_total:
-  inst_wf x /\ inst_shape_ok x /\
+  inst_wf x /\ (inst_shape_ok_at ShapeO2) x /\
   ~is_pseudo x.inst_opcode /\ ~is_terminator x.inst_opcode /\
   inv_memory_observation y.inst_opcode /\ ~dft_must_order x y /\
   ~s.vs_call_ctx.cc_static /\

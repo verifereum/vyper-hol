@@ -1,5 +1,6 @@
 Theory dftPacketCallReplayJoin
 Ancestors
+  o2UnitShapeDefs
   dftPacketCallOldReplay dftPacketCallFreshReplay dftPacketCallFreshCaller
   list rich_list finite_map arithmetic
 
@@ -166,7 +167,7 @@ Theorem dft_packet_call_replay_preservation:
   lookup_block bb.bb_label fn.fn_blocks = SOME bt /\
   bb.bb_instructions = ps ++ xs /\ EVERY (\x. is_pseudo x.inst_opcode) ps /\
   EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\ dft_remaining_inv sf bb xs be /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ dft_remaining_inv sf bb xs be /\
   LIST_REL (\r y. r < LENGTH xs /\
     y.inst_id = (EL r xs).inst_id /\ from_block [EL r xs] y) sched ys /\
   (inv_memory_observation inst.inst_opcode ==>

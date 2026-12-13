@@ -1,6 +1,7 @@
 (* Relocated INVOKE entry prefix, shared by the source outcome companions. *)
 Theory symFrameInvokePrefixOwn
 Ancestors
+  codegenSymO2Rel
   symFrameInvokeSupport symInvokeEntryFacts symInvokeEntryOwn asmSymOwnStep
   symFnSimSpec codegenSymRel fnFrameDeepInvoke asmSymBridge asmSymSem
   frameRel contextCodegenRel codegenRel unitShapeDefs stackPlanGen
@@ -61,7 +62,7 @@ Theorem sym_invoke_enter_callee_prefix_own:
   lookup_function nm ctx.ctx_functions = SOME callee /\
   eval_operands arg_ops vs = SOME args /\ setup_callee callee args vs = SOME cvs /\
   dfg = dfg_build_function fn /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   generate_context_plan ctx = SOME cp /\
   sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps st ss ==>
   ?j iops prepared rops arranged ret_lbl ret_off post mid saved cas pc sms scas saved_sym.
@@ -98,7 +99,7 @@ Theorem sym_invoke_enter_callee_prefix_own:
     sym_steps_mode allow_own prog env own (LENGTH (execute_plan cp.cp_initial_fmp (iops ++ rops)) + 3) ss = SymOK scas /\
     asm_sym_rel_own lo prog env own cas scas /\
     scas.sym_stack = [Lab ret_lbl 0] ++ MAP Val (REVERSE args) ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL ((op_kind_ok_at ShapeO2) fn ret)
       (REVERSE (stack_pop (LENGTH arg_ops) arranged.ps_stack)) saved_sym /\
     scas.sym_mem_labels = sms.sym_mem_labels /\
     (!b. b IN FDOM scas.sym_mem_labels ==> context_spill_byte cp b) /\

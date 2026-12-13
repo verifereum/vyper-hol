@@ -1,14 +1,15 @@
 (* Source-kind boundary for a forwarded-revert's prepared stack. *)
 Theory symControlForwardStackOwn
 Ancestors
+  codegenSymO2Rel
   symControlTerminalSafetyOwn codegenSymRel codegenSymOwnRel asmSymBridge
   asmSymSem frameRel contextCodegenRel codegenRel venomInst stackPlanGen stackPlanTypes
 
 Theorem sym_revert_operand_kind_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = REVERT /\ MEM op inst.inst_operands /\ ~is_label_operand op /\
-  op_kind_ok fn ret op sv ==> ?w. sv = Val w
+  (op_kind_ok_at ShapeO2) fn ret op sv ==> ?w. sv = Val w
 Proof
   strip_tac >>
   `op <> dead_stack_marker` by
@@ -21,10 +22,10 @@ QED
 
 Theorem sym_revert_source_stack_words_mode:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   inst.inst_opcode = REVERT /\ inst.inst_operands = [dop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
   ?d z ts. top = Val d :: Val z :: ts
 Proof
   strip_tac >>

@@ -1,5 +1,6 @@
 Theory symFrameInvokeReturnSource
 Ancestors
+  codegenSymO2Rel
   symFrameInvokeSupport symFrameInvokePrefixOwn frameRel list planExec symFrameInvokeCalleePointwise
 
 (* Only the installed callee's internal-return contract is used here. *)
@@ -60,8 +61,8 @@ Theorem sym_invoke_source_ok_own:
   asm_block_at prog st.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
   dfg = dfg_build_function fn /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\ (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_fn_sim_at_own allow_own fuel /\

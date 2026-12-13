@@ -1,5 +1,6 @@
 Theory dftPacketCallFreshCaller
 Ancestors
+  o2UnitShapeDefs
   dftPacketPreterminalAgreement dftPacketPreterminalRows dftPacketRetainedOracle
   dftGasFromListTraceNames dftContractGas dftWf dftGasInvCallerExtract
   dftRunRel venomWf list rich_list finite_map arithmetic
@@ -71,7 +72,7 @@ Theorem dft_packet_call_fresh_Q:
   bb.bb_instructions = ps ++ xs /\
   EVERY (\x. is_pseudo x.inst_opcode) ps /\
   EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   dft_remaining_inv sf bb xs be /\
   LIST_REL (\r y. r < LENGTH xs /\
     y.inst_id = (EL r xs).inst_id /\ from_block [EL r xs] y) sched ys /\

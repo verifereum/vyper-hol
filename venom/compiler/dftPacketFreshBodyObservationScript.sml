@@ -1,5 +1,6 @@
 Theory dftPacketFreshBodyObservation
 Ancestors
+  o2UnitShapeDefs
   dftPacketObservationSuccess dftGasFromListReplayBoundary dftGasFromListTraceDefs
   dftRunRel dftIndexedExec dftStructural dftWf venomWf venomExecSemantics venomInst
   list rich_list arithmetic
@@ -35,7 +36,7 @@ Theorem dft_packet_fresh_body_observation:
   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
   ys <> [] /\ ci = HD ys /\ q < LENGTH xs /\ EL q xs = ci /\
   inv_memory_observation ci.inst_opcode /\

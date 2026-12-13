@@ -1,6 +1,7 @@
 (* Body-level INVOKE planning and synchronized own-mode outcomes. *)
 Theory symBodyInvokeOwn
 Ancestors
+  codegenSymO2Rel
   symFrameInvokeSourceOwn asmSymModeOwn fnBlockBodyClasses fnBlockBodySteps
   symFnSimSpec codegenSymRel unitShapeDefs stackPlanCfgIrrelevance symBodyInvokePointwise
 
@@ -13,8 +14,8 @@ Theorem sym_body_invoke_step_own_kernel:
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode = INVOKE /\ LENGTH (compute_operands inst) <= 16 /\
   (?nm arg_ops. inst.inst_operands = Label nm :: arg_ops) /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
   asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>

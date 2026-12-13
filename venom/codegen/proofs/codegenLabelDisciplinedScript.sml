@@ -25,6 +25,7 @@
  *)
 Theory codegenLabelDisciplined
 Ancestors
+  codegenSymO2Rel
   codegenSymbolicTerminalOwn codegenEntryFacts codegenEntrySymbolicOwn
   symFnStep symFnSimSpec codegenAsmStaticWf codegenSymRel codegenEntrySim
   codegenEntryRel asmSymBridge asmSymSem asmSymOwnStep fnSimSpec frameRel
@@ -199,7 +200,7 @@ Theorem codegen_label_disciplined_mode:
     codegen_context_obligations Inv unit.cu_context cp /\
     codegen_reachability_package Inv unit.cu_context vs /\
     codegen_asm_entry_rel_reloc lo cp prog vs as /\
-    (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\ code_end_offset_ok Inv unit.cu_context /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) unit.cu_context else label_flow_ok unit.cu_context) /\ (code_end_offset_ok_at ShapeO2) Inv unit.cu_context /\
     sym_unit_static_ok unit /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\

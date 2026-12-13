@@ -1,6 +1,7 @@
 (* Static-context aborts at supplied offsets, shared by symbolic modes. *)
 Theory symControlAbortStaticOwn
 Ancestors
+  codegenSymO2Rel
   asmSymBridge[qualified,ignore_grammar] symControlTerminalSafetyOwn
   codegenSymRel codegenSymOwnRel symEmitSim symInstLogOwn
   fnFrameDeepAbort fnFrameTerminalAbort fnFrameTerminalPrep
@@ -40,7 +41,7 @@ Theorem sym_static_regular_arranged_terminal_mode_kernel:
   step_inst fuel ctx inst vs = Abort a vs' /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   label_positions_ok inst /\
   EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
   (!op. MEM op (compute_operands inst) ==>
@@ -49,7 +50,7 @@ Theorem sym_static_regular_arranged_terminal_mode_kernel:
   venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
   venom_asm_terminal_rel vs (mid with as_stack := mid.as_stack ++ rest) /\
   bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  sym_kinds_ok cplan fn ret srest arranged ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
   source_memory_reads_disjoint cplan inst vs /\
   context_source_memory_writes_disjoint cplan inst vs /\
   asm_static_wf prog /\ venom_to_evm_name inst.inst_opcode = SOME name /\
@@ -160,7 +161,7 @@ Theorem sym_static_log_arranged_terminal_mode_kernel:
   vs.vs_call_ctx.cc_static /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   label_positions_ok inst /\
   EVERY (\op. op <> dead_stack_marker) selected /\
   (!op. MEM op selected ==>
@@ -169,7 +170,7 @@ Theorem sym_static_log_arranged_terminal_mode_kernel:
   venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
   venom_asm_terminal_rel vs (mid with as_stack := mid.as_stack ++ rest) /\
   bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  sym_kinds_ok cplan fn ret srest arranged ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
   source_memory_reads_disjoint cplan inst vs /\
   asm_static_wf prog /\
   asm_block_at prog mid.as_pc [AsmOp ("LOG" ++ num_to_dec_string (w2n tc))] ==>
@@ -304,8 +305,8 @@ Theorem sym_abort_static_regular_terminal_exists_mode_kernel:
   generate_inst_plan lv dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
   asm_block_at prog st.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
-  bridge_core lo code_ok st ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  bridge_core lo code_ok st ss /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) /\
@@ -388,8 +389,8 @@ Theorem sym_abort_static_log_terminal_exists_mode_kernel:
   generate_inst_plan lv dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
   asm_block_at prog st.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
-  bridge_core lo code_ok st ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  bridge_core lo code_ok st ss /\ (sym_kinds_ok_at ShapeO2) cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog) /\

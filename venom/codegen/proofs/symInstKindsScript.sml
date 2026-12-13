@@ -1,33 +1,38 @@
 (* Kind boundaries shared by symbolic instruction and control-flow proofs. *)
 Theory symInstKinds
 Ancestors
+  codegenSymO2Rel
   codegenSymRel codegenSymOwnRel genFrameSim frameViewFacts unitShapeDefs
   contextCodegenRel frameRel asmSymSem list
 
 Theorem op_kind_ok_word:
-  ~retpc_var fn x /\ ~code_end_var fn x ==>
-  op_kind_ok fn ret (Var x) (Val w)
+  ~retpc_var fn x /\ (!l z. ~data_ptr_var fn l z x) ==>
+  op_kind_ok_at ShapeO2 fn ret (Var x) (Val w)
 Proof
   simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
 QED
 
 Theorem ordinary_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
-  inst.inst_opcode <> ASSIGN /\
-  (~?op. inst.inst_opcode = ADD /\
-         inst.inst_operands = [op; Label "code_end"]) ==>
-  ~code_end_var fn x
+  inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> OFFSET /\
+  (inst.inst_opcode = ADD ==>
+   EVERY (\op. ~is_label_operand op /\
+               !y l. op = Var y ==> ~data_ptr_var fn l T y)
+         inst.inst_operands) ==>
+  !l z. ~data_ptr_var fn l z x
 Proof
   metis_tac[code_end_var_def_inst]
 QED
 
 Theorem ordinary_output_kind:
-  ssa_form fn /\ MEM inst (fn_insts fn) /\
-  MEM x inst.inst_outputs /\ inst.inst_opcode <> RETPC_PARAM /\
-  inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> PHI /\
-  (~?op. inst.inst_opcode = ADD /\
-         inst.inst_operands = [op; Label "code_end"]) ==>
-  op_kind_ok fn ret (Var x) (Val w)
+  ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
+  inst.inst_opcode <> RETPC_PARAM /\ inst.inst_opcode <> ASSIGN /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> OFFSET /\
+  (inst.inst_opcode = ADD ==>
+   EVERY (\op. ~is_label_operand op /\
+               !y l. op = Var y ==> ~data_ptr_var fn l T y)
+         inst.inst_operands) ==>
+  op_kind_ok_at ShapeO2 fn ret (Var x) (Val w)
 Proof
   metis_tac[op_kind_ok_word, noncopy_output_not_retpc,
             ordinary_output_not_code_end]
@@ -92,7 +97,7 @@ QED
 Theorem assign_output_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [Var y] ==>
-  (code_end_var fn x <=> code_end_var fn y)
+  (!l z. data_ptr_var fn l z x <=> data_ptr_var fn l z y)
 Proof
   strip_tac >> eq_tac
   >- (strip_tac >> drule_all code_end_var_def_inst >> simp[]) >>
@@ -102,7 +107,7 @@ QED
 Theorem assign_var_output_kind:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [Var y] ==>
-  (op_kind_ok fn ret (Var x) sv <=> op_kind_ok fn ret (Var y) sv)
+  (op_kind_ok_at ShapeO2 fn ret (Var x) sv <=> op_kind_ok_at ShapeO2 fn ret (Var y) sv)
 Proof
   strip_tac >> drule_all assign_output_retpc >>
   drule_all assign_output_code_end >>
@@ -112,7 +117,7 @@ QED
 Theorem assign_lit_output_kind:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [Lit v] ==>
-  (op_kind_ok fn ret (Var x) sv <=> op_kind_ok fn ret (Lit v) sv)
+  (op_kind_ok_at ShapeO2 fn ret (Var x) sv <=> op_kind_ok_at ShapeO2 fn ret (Lit v) sv)
 Proof
   strip_tac >>
   `~retpc_var fn x /\ ~code_end_var fn x` by
@@ -123,10 +128,11 @@ Proof
 QED
 
 Theorem ordinary_input_not_code_end_own:
-  label_flow_own_ok ctx /\ MEM fn ctx.ctx_functions /\
+  label_flow_own_ok_at ShapeO2 ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ MEM (Var x) inst.inst_operands /\
-  inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> CODECOPY ==>
-  ~code_end_var fn x
+  inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> CODECOPY /\
+  inst.inst_opcode <> ADD ==>
+  !l z. ~data_ptr_var fn l z x
 Proof
   strip_tac >> strip_tac >>
   qpat_x_assum `label_flow_own_ok ctx`
@@ -145,11 +151,10 @@ Proof
 QED
 
 Theorem phi_var_output_kind_own:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok_at ShapeO2 ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\
-  MEM (Var y) inst.inst_operands ==>
-  (op_kind_ok fn ret (Var x) sv <=> op_kind_ok fn ret (Var y) sv)
+  MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\ MEM (Var y) inst.inst_operands ==>
+  (op_kind_ok_at ShapeO2 fn ret (Var x) sv <=> op_kind_ok_at ShapeO2 fn ret (Var y) sv)
 Proof
   strip_tac >>
   `~code_end_var fn x` by
@@ -174,8 +179,8 @@ QED
 
 Theorem op_kind_ok_numeric:
   ~is_label_operand op /\
-  (!x. op = Var x ==> ~retpc_var fn x /\ ~code_end_var fn x) ==>
-  (op_kind_ok fn ret op sv <=> ?w. sv = Val w)
+  (!x. op = Var x ==> ~retpc_var fn x /\ (!l z. ~data_ptr_var fn l z x)) ==>
+  (op_kind_ok_at ShapeO2 fn ret op sv <=> ?w. sv = Val w)
 Proof
   Cases_on `op` >>
   simp[stackPlanTypesTheory.is_label_operand_def, op_kind_ok_def,
@@ -183,11 +188,13 @@ Proof
 QED
 
 Theorem code_end_add_output_kind:
-  retpc_shape_ok fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  ssa_form fn /\ retpc_shape_ok fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = ADD /\
+  (inst.inst_operands = [Label l; op] \/ inst.inst_operands = [op; Label l]) /\
+  ~is_label_operand op /\ (!y l' z. op = Var y ==> ~data_ptr_var fn l' z y) /\
   MEM x inst.inst_outputs ==>
-  (op_kind_ok fn ret (Var x) sv <=>
-   ?d. d < dimword (:256) /\ sv = Lab "code_end" d)
+  (op_kind_ok_at ShapeO2 fn ret (Var x) sv <=>
+   ?d. d < dimword (:256) /\ sv = Lab l d)
 Proof
   strip_tac >>
   `code_end_var fn x /\ ~retpc_var fn x` by

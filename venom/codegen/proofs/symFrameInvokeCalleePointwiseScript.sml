@@ -2,6 +2,7 @@
  * This lower companion does not depend on the global source wrappers. *)
 Theory symFrameInvokeCalleePointwise
 Ancestors
+  codegenSymO2Rel
   symFrameInvokeSupport symFrameInvokePrefixOwn frameRel list planExec
 
 (* The return restoration argument lives here once; the public local API
@@ -175,8 +176,8 @@ Theorem sym_invoke_source_ok_pointwise:
   asm_block_at prog st.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
   dfg = dfg_build_function fn /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\ (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   (!j callee rj cvs args cas cra crest cpc scas ret_lbl csrest.
@@ -201,8 +202,8 @@ Theorem sym_invoke_source_ok_pointwise:
     LENGTH (get_params (HD callee.fn_blocks).bb_instructions) < dimword (:256) /\
     fn_entry_state_rel cp callee cvs cas cra crest /\
     FLOOKUP o2pc (w2n cra) = SOME cpc /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
     asm_sym_rel_own lo prog env own cas scas /\
@@ -350,8 +351,8 @@ Theorem sym_invoke_source_halt_pointwise:
   asm_block_at prog st.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
   dfg = dfg_build_function fn /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\ (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   (!j callee rj cvs args cas cra crest cpc scas ret_lbl csrest.
@@ -376,8 +377,8 @@ Theorem sym_invoke_source_halt_pointwise:
     LENGTH (get_params (HD callee.fn_blocks).bb_instructions) < dimword (:256) /\
     fn_entry_state_rel cp callee cvs cas cra crest /\
     FLOOKUP o2pc (w2n cra) = SOME cpc /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
     asm_sym_rel_own lo prog env own cas scas /\
@@ -481,8 +482,8 @@ Theorem sym_invoke_source_abort_pointwise:
   asm_block_at prog st.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
   dfg = dfg_build_function fn /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\ (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
   (!j callee rj cvs args cas cra crest cpc scas ret_lbl csrest.
@@ -507,8 +508,8 @@ Theorem sym_invoke_source_abort_pointwise:
     LENGTH (get_params (HD callee.fn_blocks).bb_instructions) < dimword (:256) /\
     fn_entry_state_rel cp callee cvs cas cra crest /\
     FLOOKUP o2pc (w2n cra) = SOME cpc /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
     asm_sym_rel_own lo prog env own cas scas /\
@@ -653,8 +654,8 @@ Theorem sym_invoke_frame_sim_deep_pointwise:
       next_liveness is_halting next_is_term bb_label ps = SOME (ops, ps') /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    asm_static_wf prog /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    asm_static_wf prog /\ (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\
     (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
     (!j callee rj cvs args cas cra crest cpc scas ret_lbl csrest.
@@ -679,8 +680,8 @@ Theorem sym_invoke_frame_sim_deep_pointwise:
       LENGTH (get_params (HD callee.fn_blocks).bb_instructions) < dimword (:256) /\
       fn_entry_state_rel cp callee cvs cas cra crest /\
       FLOOKUP o2pc (w2n cra) = SOME cpc /\
-      (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-      code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
+      (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+      (code_end_offset_ok_at ShapeO2) Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
       (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
       asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
       asm_sym_rel_own lo prog env own cas scas /\

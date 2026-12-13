@@ -1,5 +1,6 @@
 Theory dftPacketFreshSingletonObservation
 Ancestors
+  o2UnitShapeDefs
   dftPacketCallKeyFreshness
   dftPacketRowAlignment dftPacketFreshCut dftPacketFreshRow
   dftPacketFillingBoundary dftPacketObservationSuccess dftPacketSuccessorObservation
@@ -33,7 +34,7 @@ Theorem dft_packet_fresh_singleton_observation:
   MEM cb csf.fn_blocks /\
   lookup_block child_entry.vs_current_bb csf.fn_blocks = SOME cb /\
   lookup_block child_entry.vs_current_bb ctf.fn_blocks = SOME cbt /\
-  EVERY inst_shape_ok cb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) cb.bb_instructions /\
   eval_phis child_entry (cps ++ cys) = OK csp /\
   FOLDR (dft_exec_cons g C8) OK
     (DROP (phi_prefix_length (cps ++ cys)) cps)

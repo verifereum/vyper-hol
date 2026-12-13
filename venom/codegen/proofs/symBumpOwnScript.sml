@@ -1,15 +1,16 @@
 (* Discharged BUMP execution over supplied labels and fixed own code. *)
 Theory symBumpOwn
-Ancestors symBumpRunOwn symEmitOwn asmSymModeOwn codegenSymRel asmSymBridge
+Ancestors
+  codegenSymO2Rel symBumpRunOwn symEmitOwn asmSymModeOwn codegenSymRel asmSymBridge
 
 Theorem sym_bump_prepared_full_emit_own:
   inst.inst_opcode = BUMP /\ inst.inst_operands = [base_op; size_op] /\
   inst.inst_outputs = [ptr; next] /\ ptr <> next /\
   ssa_form fn /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_static_wf p /\ asm_sym_rel_own lo p env own cs (ss with sym_stack := top) /\
-  sym_kinds_ok cplan fn ret [] ps (ss with sym_stack := top) /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret [] ps (ss with sym_stack := top) /\
   venom_asm_rel lo ps vs cs /\
   ps.ps_stack = residual ++ [base_op; size_op] /\
   base_op <> dead_stack_marker /\ size_op <> dead_stack_marker /\
@@ -25,7 +26,7 @@ Theorem sym_bump_prepared_full_emit_own:
   ?full. sym_steps_mode allow_own p env own 2 ss = SymOK full /\
     full.sym_base.as_pc = ss.sym_base.as_pc + 2 /\
     full.sym_mem_labels = ss.sym_mem_labels /\
-    sym_kinds_ok cplan fn ret srest qs full /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs full /\
     qs.ps_stack = residual ++ [Var ptr;Var next]
 Proof
   strip_tac >>
@@ -69,11 +70,11 @@ Theorem sym_bump_inst_symbolic_run_own:
   generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) /\
   asm_block_at prog cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
   sym_frame_inv_own lo prog env own ctx cplan fn ret srest labs0 ps cs ss /\
   step_inst fuel ctx inst vs = OK vsout ==>
   ?final. sym_steps_mode allow_own prog env own (LENGTH (execute_plan cplan.cp_initial_fmp ops)) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
+    (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs final /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof

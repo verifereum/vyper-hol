@@ -1,5 +1,6 @@
 Theory dftPacketReturnEdgeClauses
 Ancestors
+  o2UnitShapeDefs
   dftRunRel dftIndexedExec dftGasFromListLookup frameInvokeReturn
   intCallStep venomWf venomInst list rich_list arithmetic
   dftPacketReturnChildClosure dftPacketReturnRootSuccessor
@@ -170,7 +171,7 @@ Theorem dft_packet_return_block_visits:
       EVERY (\i. is_pseudo i.inst_opcode) ps /\
       EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
       EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM rho (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
         from_block [EL q xs] y) rho ys /\
@@ -213,7 +214,7 @@ Theorem dft_packet_return_block_visits:
       EVERY (\i. is_pseudo i.inst_opcode) ps /\
       EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
       EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM rho (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
         from_block [EL q xs] y) rho ys /\

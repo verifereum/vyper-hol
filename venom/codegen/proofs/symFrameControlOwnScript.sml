@@ -1,6 +1,7 @@
 (* Unconditional control interfaces at relocated offsets and fixed own code. *)
 Theory symFrameControlOwn
 Ancestors
+  codegenSymO2Rel
   symControlPrefixOwn symControlScratchOwn symControlReorderOwn
   symControlReplayOwn symControlJumpOwn symControlRetOwn symControlTerminalOwn
   symControlForwardPrepareOwn symControlForwardCopyExecutionOwn
@@ -97,7 +98,7 @@ Theorem sym_jnz_frame_sim_deep_own:
     next_is_term bb_label ps = SOME (ops, ps') /\
   asm_block_at p cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf p /\ codegen_ready_fn fn /\ MEM inst (fn_insts fn) /\
   MEM (AsmLabel if_nz) p /\ MEM (AsmLabel if_z) p /\
   sym_frame_inv_own lo p env own ctx cplan fn ret srest labs0 ps cs ss ==>
@@ -335,7 +336,7 @@ Theorem sym_jmp_frame_sim_deep_own:
     next_is_term bb_label ps = SOME (ops, ps') /\
   asm_block_at p cs.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
   dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
   asm_static_wf p /\ codegen_ready_fn fn /\ MEM (AsmLabel target) p /\
   sym_frame_inv_own lo p env own ctx cplan fn ret srest labs0 ps cs ss ==>
   !vs'. step_inst fuel ctx inst vs = OK vs' ==>

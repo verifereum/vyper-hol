@@ -1,5 +1,6 @@
 Theory dftStaticAbortCompletion
 Ancestors
+  o2UnitShapeDefs
   dftGasInvObservationOracle
   dftStaticAbortInterval dftGasInvExtraction dftGasInvPairedHistory
   dftGasInvPairedPrefix staticAbortDefs
@@ -27,7 +28,7 @@ Theorem inv_missing_write_static_abort_prefix:
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) pseudos ++
@@ -74,7 +75,7 @@ Theorem inv_observation_normalized_setup:
     s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
     MEM bb fn.fn_blocks /\
     bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
     EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
     EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
     MAP (\i. i.inst_id) bb'.bb_instructions =
@@ -170,7 +171,7 @@ Theorem inv_static_observation_normalized_setup:
     s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
     s0.vs_call_ctx.cc_static /\ MEM bb fn.fn_blocks /\
     bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
     EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
     EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
     MAP (\i. i.inst_id) bb'.bb_instructions =
@@ -194,7 +195,7 @@ Theorem inv_static_normalized_source_completion_oracle:
     dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
     EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
     inv_memory_observation y.inst_opcode /\
-    EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+    EVERY (\x. (inst_shape_ok_at ShapeO2) x /\ ~is_terminator x.inst_opcode /\
       ~dft_must_order x y) pre ==>
     ?t. inv_ev_trace orc p d fuel ctx pre s t /\
       dft_remaining_inv fn bb (rest ++ y::post) t /\
@@ -203,7 +204,7 @@ Theorem inv_static_normalized_source_completion_oracle:
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
   EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
   MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ obs::later) /\
@@ -405,7 +406,7 @@ Theorem inv_static_observation_source_completion_oracle:
     dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
     EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
     inv_memory_observation y.inst_opcode /\
-    EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+    EVERY (\x. (inst_shape_ok_at ShapeO2) x /\ ~is_terminator x.inst_opcode /\
       ~dft_must_order x y) pre ==>
     ?t. inv_ev_trace orc p d fuel ctx pre s t /\
       dft_remaining_inv fn bb (rest ++ y::post) t /\
@@ -429,7 +430,7 @@ Theorem inv_static_observation_source_completion_oracle:
     s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
     s0.vs_call_ctx.cc_static /\ MEM bb fn.fn_blocks /\
     bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
+    EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
     EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
     EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
     MAP (\i. i.inst_id) bb'.bb_instructions =
@@ -511,105 +512,3 @@ Resume inv_static_observation_source_completion_oracle[write_reach]:
 QED
 
 Finalise inv_static_observation_source_completion_oracle
-
-Theorem inv_static_normalized_source_completion:
-  (!pre s fn bb rest y post orc p d fuel ctx.
-    wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
-    EVERY inst_wf bb.bb_instructions /\
-    dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
-    inv_memory_observation y.inst_opcode /\
-    EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
-      ~dft_must_order x y) pre ==>
-    ?t. inv_ev_trace orc p d fuel ctx pre s t /\
-      dft_remaining_inv fn bb (rest ++ y::post) t /\
-      (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)) /\
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block name fn.fn_blocks = SOME bb /\
-  lookup_block name fn'.fn_blocks = SOME bb' /\
-  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  MAP (\i. i.inst_id) bb'.bb_instructions =
-    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ obs::later) /\
-  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
-  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
-  fn' = dft_fn fn /\ EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
-  inv_memory_observation obs.inst_opcode /\
-  s0.vs_inst_idx = LENGTH pseudos /\ s0.vs_call_ctx.cc_static /\
-  dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
-  inv_ev_ftrace orc p d ctx consumed s0 t ==>
-  (?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
-    sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op t) /\
-    sS.vs_initial_fmp = t.vs_initial_fmp) \/
-  (?a x0 b sX. srcpre = a ++ x0::b /\ ~MEM x0 consumed /\
-    MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\
-    inv_ev_prefix orc p d ctx bb (LENGTH a) s0 sX /\
-    sX.vs_inst_idx = LENGTH pseudos + LENGTH a /\ sX.vs_call_ctx.cc_static /\
-    dft_remaining_inv fn bb (x0::b ++ obs::srcpost) sX /\
-    IS_SOME (eval_operands x0.inst_operands sX))
-Proof
-  strip_tac >> drule_all inv_static_normalized_source_completion_oracle >> metis_tac[]
-QED
-
-Theorem inv_static_observation_source_completion:
-  (!pre s fn bb rest y post orc p d fuel ctx.
-    wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
-    EVERY inst_wf bb.bb_instructions /\
-    dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
-    inv_memory_observation y.inst_opcode /\
-    EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
-      ~dft_must_order x y) pre ==>
-    ?t. inv_ev_trace orc p d fuel ctx pre s t /\
-      dft_remaining_inv fn bb (rest ++ y::post) t /\
-      (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)) /\
-  (!xs s t orc p d ctx. s.vs_call_ctx.cc_static /\
-    inv_ev_ftrace orc p d ctx xs s t ==>
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) xs) /\
-  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
-  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
-  ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
-  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
-  initial.vs_call_ctx.cc_static /\
-  ev_reachable orc initial C' p d fn' inst t /\
-  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
-  ?fn s0 startinst bb bb' pseudos srcpre srcpost consumed later.
-    MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
-    ev_reachable orc initial C p d fn startinst s0 /\
-    lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
-    lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
-    s0.vs_call_ctx.cc_static /\ MEM bb fn.fn_blocks /\
-    bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
-    EVERY inst_shape_ok bb.bb_instructions /\
-    EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-    EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
-    MAP (\i. i.inst_id) bb'.bb_instructions =
-      MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
-    ALL_DISTINCT (srcpre ++ inst::srcpost) /\
-    PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
-    dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
-    inv_ev_ftrace orc p d C consumed s0 t /\
-    t.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
-    ((?sS. inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS /\
-      sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-      (!op. MEM op inst.inst_operands ==> eval_operand op sS = eval_operand op t) /\
-      sS.vs_initial_fmp = t.vs_initial_fmp /\
-      ev_reachable orc initial C p d fn inst sS /\ active_inst fn inst sS) \/
-     (?a x0 b sX. srcpre = a ++ x0::b /\ ~MEM x0 consumed /\
-      MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\
-      inv_ev_prefix orc p d C bb (LENGTH a) s0 sX /\
-      sX.vs_inst_idx = LENGTH pseudos + LENGTH a /\ sX.vs_call_ctx.cc_static /\
-      dft_remaining_inv fn bb (x0::b ++ inst::srcpost) sX /\
-      IS_SOME (eval_operands x0.inst_operands sX) /\
-      ev_reachable orc initial C p d fn x0 sX /\ active_inst fn x0 sX /\
-      (!fuel. ev_step orc p d fuel C x0 sX =
-        Abort ExHalt_abort (halt_state (set_returndata [] sX)))))
-Proof
-  strip_tac >> drule_all inv_static_observation_source_completion_oracle >> metis_tac[]
-QED

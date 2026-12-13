@@ -1,5 +1,6 @@
 Theory dftPacketSuccessorObservation
 Ancestors
+  o2UnitShapeDefs
   dftPacketObservationSuccess dftGasFromListTraceDefs
   dftRunRel dftStructural venomWf venomInst venomState list rich_list
 
@@ -16,7 +17,7 @@ Theorem dft_packet_successor_observation_agreement:
     bt.bb_instructions = ps ++ ys /\
     EVERY (\x. is_pseudo x.inst_opcode) ps /\
     EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
-    EVERY inst_shape_ok bb.bb_instructions /\ bb_well_formed bt /\
+    EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ bb_well_formed bt /\
     dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
     q < LENGTH xs /\ k < LENGTH ys /\ EL q xs = inst /\
     (EL k ys).inst_id = inst.inst_id /\

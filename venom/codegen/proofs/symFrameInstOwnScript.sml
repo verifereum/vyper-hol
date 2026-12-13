@@ -1,6 +1,7 @@
 (* Ordinary instruction frames at supplied label offsets and fixed own code. *)
 Theory symFrameInstOwn
 Ancestors
+  codegenSymO2Rel
   symBumpInstSim symInstDispatch symShuffleSim codegenSymRel fnFrameDeepInst
   asmSymModeOwn asmSymBridge asmSymSem fnPlanPrefix frameRel
   contextCodegenRel codegenRel unitShapeDefs stackPlanGen stackPlanTypes
@@ -80,10 +81,10 @@ Theorem sym_inst_frame_sim_deep_own:
       next_liveness is_halting next_is_term bb_label ps = SOME (ops, ps') /\
     asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
     dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-    (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-    (!dst x sz w off. inst.inst_opcode = CODECOPY /\
-      inst.inst_operands = [dst; Var x; sz] /\ code_end_var fn x /\
-      eval_operand (Var x) vs = SOME w /\ FLOOKUP lo "code_end" = SOME off ==>
+    (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+    (!dst x sz w off data_label zero_delta. inst.inst_opcode = CODECOPY /\
+      inst.inst_operands = [dst; Var x; sz] /\ data_ptr_var fn data_label zero_delta x /\
+      eval_operand (Var x) vs = SOME w /\ FLOOKUP lo data_label = SOME off ==>
       w2n (w - n2w off) < dimword (:256) DIV 2) /\
     sym_data_label prog env "code_end" /\
     (MEM (Label "runtime_begin") inst.inst_operands ==>
