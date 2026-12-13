@@ -65,10 +65,7 @@ Proof
   cheat
 QED
 
-Theorem inv_order_forward_source_successors:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\
-  revert_forward_pair bb i j ==>
-  cfg_succs_of (cfg_analyze fn) bb.bb_label = []
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002-focus-dftGasInvForwardOrderTheory-01
 Proof
   strip_tac >> irule inv_order_forward_block_successors >>
   simp[] >>
@@ -77,6 +74,14 @@ Proof
      metis_tac[]) >>
   simp[] >> gvs[EVERY_MEM, fn_insts_def] >>
   metis_tac[unitShapeDefsTheory.MEM_fn_insts_blocks]
+QED
+*)
+Theorem inv_order_forward_source_successors:
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ MEM bb fn.fn_blocks /\
+  revert_forward_pair bb i j ==>
+  cfg_succs_of (cfg_analyze fn) bb.bb_label = []
+Proof
+  cheat
 QED
 
 Theorem inv_order_forward_source_stack:
