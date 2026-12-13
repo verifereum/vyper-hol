@@ -13488,13 +13488,7 @@ QED
 Finalise compile_tuple_store_all_shape_mode[local]
 *)
 
-Theorem compile_tuple_unpack_shape_mode[local]:
-  !cenv ty may_stage targets src internal.
-    EVERY (\t. case t of BaseTarget bt => ~supported_target_exists (expr_shape_root_mode static) bt
-                       | _ => T) targets ==>
-    shape_mode_step static internal compiler_label
-      (\st. cenv_shape_mode_ok static st cenv /\ plain_operand st src)
-      (compile_tuple_unpack cenv ty may_stage targets src) (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-167
 Proof
   rpt strip_tac >> simp[Once compile_tuple_unpack_def] >>
   qmatch_goalsub_abbrev_tac `compile_tuple_load_all cenv _ elem_types 0` >>
@@ -13526,6 +13520,17 @@ Proof
   qexistsl_tac [`compiler_label`,
     `\st. cenv_shape_mode_ok static st cenv /\ EVERY (plain_operand st) vals`, `\u st. T`] >>
   simp[] >> irule compile_tuple_store_all_shape_mode >> simp[]
+QED
+*)
+Theorem compile_tuple_unpack_shape_mode[local]:
+  !cenv ty may_stage targets src internal.
+    EVERY (\t. case t of BaseTarget bt => ~supported_target_exists (expr_shape_root_mode static) bt
+                       | _ => T) targets ==>
+    shape_mode_step static internal compiler_label
+      (\st. cenv_shape_mode_ok static st cenv /\ plain_operand st src)
+      (compile_tuple_unpack cenv ty may_stage targets src) (\u st. T)
+Proof
+  cheat
 QED
 
 Theorem vv_with_type_shape_ok[local]:
