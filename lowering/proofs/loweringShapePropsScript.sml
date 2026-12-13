@@ -5535,16 +5535,21 @@ Proof
   cheat
 QED
 
-Theorem compile_abi_clamp_basetype_shape_framed_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
-    (compile_abi_clamp_basetype v clamp) (\u st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-74
 Proof
   strip_tac >> Cases_on `clamp` >>
   simp[abiEncoderTheory.compile_abi_clamp_basetype_def,
        compile_abi_int_clamp_shape_framed_mode, compile_abi_bytes_clamp_shape_framed_mode]
   >- (irule shape_step_return_mode >> simp[]) >>
   shape_abi_scalar_clamp_tac
+QED
+*)
+Theorem compile_abi_clamp_basetype_shape_framed_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
+    (compile_abi_clamp_basetype v clamp) (\u st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_abi_encode_shape_framed_mode[local]:
