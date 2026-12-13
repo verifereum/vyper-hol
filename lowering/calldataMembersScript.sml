@@ -391,6 +391,9 @@ Proof
           abi_decoder_operand_live c2.cs_next_var op` by
           (conj_tac >> irule abi_decoder_operand_live_mono >>
            qexists_tac `st.cs_next_var` >> simp[]) >> metis_tac[]) >>
+      `t.vs_halted = s.vs_halted` by
+        (qpat_assum `run_inst_seq (emitted_insts st mid) s = OK t`
+          (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
       qexists_tac `t` >>
       gvs[abi_decode_load_def, abi_decode_source_def, update_var_def]) >>
   simp[compile_getelemptr_abi_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_return_def] >>
@@ -447,6 +450,9 @@ Proof
        (irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >>
         simp[]) >> metis_tac[]) >>
   imp_res_tac emitted_insts_emit_op >>
+  `t.vs_halted = s.vs_halted` by
+    (qpat_assum `run_inst_seq (emitted_insts st mid) s = OK t`
+      (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
   qexists_tac `t` >> simp[]
 QED
 
