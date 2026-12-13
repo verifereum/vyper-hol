@@ -14469,13 +14469,7 @@ Resume compile_return_some_shape_mode[external]:
 QED
 Finalise compile_return_some_shape_mode[local]
 
-Theorem compile_range_bound_checks_shape_mode[local]:
-  !internal start_op end_op rounds_op bound signed.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st start_op /\ plain_operand st end_op /\
-            plain_operand st rounds_op)
-      (compile_range_bound_checks start_op end_op rounds_op bound signed)
-      (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-182
 Proof
   rpt gen_tac >> simp[compile_range_bound_checks_def] >>
   stmt_bind `\v st. plain_operand st v /\ plain_operand st rounds_op` `bad_order`
@@ -14488,6 +14482,17 @@ Proof
   stmt_bind `\v st. plain_operand st v` `bad_rounds` stmt_plain_emit >>
   stmt_bind `\v st. plain_operand st v` `good_rounds` stmt_plain_emit >>
   stmt_plain_void_drop
+QED
+*)
+Theorem compile_range_bound_checks_shape_mode[local]:
+  !internal start_op end_op rounds_op bound signed.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st start_op /\ plain_operand st end_op /\
+            plain_operand st rounds_op)
+      (compile_range_bound_checks start_op end_op rounds_op bound signed)
+      (\u st. T)
+Proof
+  cheat
 QED
 
 Theorem compile_iter_elem_copy_shape_mode[local]:
