@@ -314,7 +314,8 @@ Proof
        case EL mid.as_pc prog of
          AsmOp name => IS_SOME (evm_opcode_byte name) /\
            ~MEM name ["CALL"; "CALLCODE"; "STATICCALL"; "DELEGATECALL";
-                      "CREATE"; "CREATE2"; "SELFDESTRUCT"]
+                      "SELFDESTRUCT"] /\
+           (MEM name ["CREATE"; "CREATE2"] ==> mid.as_call_ctx.cc_static)
        | AsmDataHeader _ => F | AsmDataItem _ => F | AsmDataLabel _ => F
        | _ => T` suffices_by metis_tac[] >>
   irule generated_lineage_static_abort_prefix_reloc >>
