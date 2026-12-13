@@ -109,13 +109,14 @@ Proof
   first_assum (irule_at Any) >> decide_tac
 QED
 
-Theorem create_window_array_element_range:
+Theorem create_window_array_element_address:
   val_wf (ArrayTV et (Dynamic n)) (ArrayV (DynArrayV xs)) /\
   memory_value_rel (ArrayTV et (Dynamic n)) (ArrayV (DynArrayV xs))
     (w2n srcAddr) s.vs_memory /\
   w2n idx < w2n (mem_word_at (w2n srcAddr) s.vs_memory) /\
   w2n srcAddr + 32 + 32 * n <= limit /\ limit < dimword (:256) ==>
-  w2n (srcAddr + 32w + idx * 32w : 256 word) + 32 <= limit
+  w2n (srcAddr + 32w + idx * 32w : 256 word) = w2n srcAddr + 32 + 32 * w2n idx /\
+  w2n idx < n
 Proof
   strip_tac >>
   fs[memory_value_rel_def, val_wf_def] >>
@@ -125,6 +126,17 @@ Proof
      asm_rewrite_tac[] >> simp[w2n_n2w, LESS_MOD]) >>
   `w2n srcAddr + (32 + 32 * w2n idx) < dimword (:256)` by decide_tac >>
   simp[word_add_def, word_mul_def, w2n_n2w, LESS_MOD] >> decide_tac
+QED
+
+Theorem create_window_array_element_range:
+  val_wf (ArrayTV et (Dynamic n)) (ArrayV (DynArrayV xs)) /\
+  memory_value_rel (ArrayTV et (Dynamic n)) (ArrayV (DynArrayV xs))
+    (w2n srcAddr) s.vs_memory /\
+  w2n idx < w2n (mem_word_at (w2n srcAddr) s.vs_memory) /\
+  w2n srcAddr + 32 + 32 * n <= limit /\ limit < dimword (:256) ==>
+  w2n (srcAddr + 32w + idx * 32w : 256 word) + 32 <= limit
+Proof
+  strip_tac >> drule_all create_window_array_element_address >> decide_tac
 QED
 
 Theorem create_window_scalar_decode_range:
@@ -141,4 +153,20 @@ Proof
   fs[LESS_MOD] >>
   `w2n srcAddr + 32 < dimword (:256)` by decide_tac >>
   simp[word_add_def, w2n_n2w, LESS_MOD] >> decide_tac
+QED
+
+Theorem create_window_local_resources:
+  local_ptrs_rel func cenv es.scopes s /\ ghost_inv_at D lo d cenv cx es G tn s /\
+  lookup_scopes name es.scopes = SOME entry /\
+  FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var p) cap) ==>
+  ?a. lookup_var p s = SOME a /\ ptr_covers G tn p s cap /\
+      w2n a + cap <= s.vs_alloca_next /\ type_memory_size entry.type <= cap /\
+      val_wf entry.type entry.value /\
+      memory_value_rel entry.type entry.value (w2n a) s.vs_memory /\
+      !m. mem_agree_outside tn.t_mem s.vs_memory m ==>
+          val_in_memory entry.type entry.value (w2n a) m
+Proof
+  strip_tac >>
+  fs[local_ptrs_rel_def, ghost_inv_at_def] >>
+  res_tac >> metis_tac[]
 QED
