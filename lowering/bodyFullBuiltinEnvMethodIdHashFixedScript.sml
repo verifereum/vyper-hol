@@ -62,7 +62,8 @@ Theorem method_id_hash_fixed_full_run:
    stmt_state_rel H ctx func cenv cx mid u /\
    storage_well_formed_on cx mid (FST H) /\
    ghost_inv_at (DF H) lo d cenv cx mid Gh tnh u /\
-   ghost_kept_at lo cenv mid sm G tn s Gh tnh)
+   ghost_kept_at lo cenv mid sm G tn s Gh tnh) /\
+ ctor_immutable_kept lo [] cenv cx s tn u tnh
 Proof
  rpt gen_tac >> strip_tac >>
  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
@@ -143,6 +144,9 @@ Resume method_id_hash_fixed_full_run[finish]:
  `local_ptrs_reserved cenv sh` by
    (irule local_ptrs_reserved_next_var >> qexists_tac `sm` >> simp[]) >>
  qabbrev_tac `fin = typed_end with vs_inst_idx := LENGTH sh.cs_current_insts` >>
+ `ctor_immutable_kept lo [] cenv cx s tn fin tnf` by
+   (simp[ctor_immutable_kept_def, Abbr `fin`] >>
+    rpt strip_tac >> first_x_assum irule >> decide_tac) >>
  `alloca_history func fin` by suspend "history" >>
  `return_buf_frame d cenv sh fin` by suspend "return" >>
  `locals_kept cenv mid mid s fin /\ pure_frame cenv func mid sm s fin` by
