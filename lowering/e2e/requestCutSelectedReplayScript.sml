@@ -29,6 +29,7 @@ fun choose_named [] use th = use th
       let val (bound,_) = dest_exists (concl th)
       in X_CHOOSE_THEN (mk_var (name,type_of bound)) (choose_named names use) th end
 
+(* Original local tactic of the retained scratch proof.
 fun fixed_native_tape path block =
   `!cut_fuel. N <= cut_fuel ==>
     ?extra. keys = MAP FST (trace_gas (trace_blocks [] 0 cut_fuel (stage 7) root_sf
@@ -81,6 +82,7 @@ fun fixed_native_tape path block =
   qpat_assum `Abbrev (orc = _)` (fn th =>
     PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   simp_tac bool_ss [] >> strip_tac
+*)
 
 fun finish_recording source_fn =
   `LENGTH s7.vs_requests = k /\ k < LENGTH u.vs_requests /\
@@ -432,6 +434,7 @@ val replay_stopped =
      first_assum ACCEPT_TAC) >>
   suspend "historical_root";
 
+(* Original local tactic of the retained scratch proof.
 val replay_historical_root =
   qpat_x_assum `(inv_memory_observation visit_inst.inst_opcode \/ _) /\
     ~in_revert_forward tf visit_state ==> _` mp_tac >>
@@ -497,6 +500,7 @@ val replay_historical_root =
         (CONJUNCTS_THEN2 (qx_choose_then `u` (map_every assume_tac o CONJUNCTS)) assume_tac)) >>
       suspend "join_recording") >>
   suspend "earlier_native_stop";
+*)
 
 val replay_join_recording =
   `raw_reachable v7 (stage 7) sf i8 s7` by
@@ -508,6 +512,7 @@ val replay_join_recording =
      first_assum ACCEPT_TAC) >>
   finish_recording `sf`;
 
+(* Original local tactic of the retained scratch proof.
 val replay_earlier_native_stop =
   `IS_SOME body_entry /\ LENGTH ps <= visit_state.vs_inst_idx /\
    visit_state.vs_inst_idx - LENGTH ps < LENGTH (retained_order:num list) /\
@@ -590,6 +595,7 @@ val replay_earlier_native_stop =
      qpat_assum `!p d fn i t. ev_reachable orc vs0 (stage 7) p d fn i t ==> _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
   finish_recording `record_fn`;
+*)
 
 val replay_other_stop =
   `raw_reachable vs0 (stage 8) fn8 inst8 s8 /\
@@ -786,6 +792,7 @@ val replay_static_crossing =
     first_assum ACCEPT_TAC)) >>
   qpat_assum `~(k < LENGTH s9.vs_requests)` (fn no_cross => simp_tac bool_ss [no_cross]);
 
+(* Original local tactic of the retained scratch proof.
 val replay_endpoint_visit =
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `?sf inc entry order res nrest bb bt ps xs ys (retained_order:num list) in_state h0
@@ -824,7 +831,9 @@ val replay_endpoint_visit =
     rooted_eval native_fuel (stage 7) levels (root_entry with vs_gas_readings := raw ++ [0w]) = (Ecut,OK u)`
   >- suspend "endpoint_native_success" >>
   suspend "endpoint_native_stop";
+*)
 
+(* Original local tactic of the retained scratch proof.
 val replay_endpoint_native_stop =
   `~is_pseudo inst8.inst_opcode` by
     (irule inv_memory_observation_nonpseudo >> first_assum ACCEPT_TAC) >>
@@ -869,7 +878,9 @@ val replay_endpoint_native_stop =
       disj2_tac >> simp_tac bool_ss [Abbr `v7`] >> first_assum ACCEPT_TAC)) >>
     disch_then ACCEPT_TAC) >>
   first_assum ACCEPT_TAC;
+*)
 
+(* Original local tactic of the retained scratch proof.
 val replay_endpoint_native_success =
   qpat_x_assum `?native_fuel u. N <= native_fuel /\ rooted_eval native_fuel _ _ _ = _`
     (qx_choosel_then [`native_fuel`, `u7`] strip_assume_tac) >>
@@ -982,6 +993,7 @@ Proof
   disch_then (qx_choosel_then [`Ds`, `source_fuel`, `extra`] strip_assume_tac) >>
   suspend "clipped"
 QED
+*)
 *)
 Theorem focus_finalizer_selected_request_replay_own:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
