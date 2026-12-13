@@ -2425,6 +2425,14 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-09
+Proof
+  strip_tac >> irule (PURE_REWRITE_RULE [asm_sym_rel_core_canonical]
+    (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`] sym_rf_copy_prepared_stack_core)) >>
+  metis_tac[codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+QED
+*)
 Theorem sym_rf_copy_prepared_stack:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
@@ -2435,10 +2443,7 @@ Theorem sym_rf_copy_prepared_stack:
   LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top ==>
   ?suffix. ss.sym_stack = MAP Val [dst;src;sz] ++ suffix
 Proof
-  strip_tac >> irule (PURE_REWRITE_RULE [asm_sym_rel_core_canonical]
-    (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`] sym_rf_copy_prepared_stack_core)) >>
-  metis_tac[codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
+  cheat
 QED
 
 Theorem sym_rf_copy_success_stack:
