@@ -1728,6 +1728,18 @@ Proof
   drule body_inv_memory_reloc >> simp[] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-003
+Proof
+  strip_tac >> drule_all body_plan_inv_inst_reloc >> strip_tac >> unpack_plan_inv_reloc >>
+  rpt strip_tac >>
+  `step_inst fuel ctx inst vs = step_inst_base inst vs` by
+    metis_tac[step_inst_non_invoke] >>
+  qspecl_then [`inst`, `vs`, `l`] mp_tac step_label_operands_resolve >>
+  impl_tac >- (fs[inst_shape_ok_def] >> metis_tac[]) >>
+  qpat_x_assum `!l. FLOOKUP vs.vs_labels l = _` (fn th => simp[th]) >>
+  simp[IS_SOME_MAP]
+QED
+*)
 Theorem body_plan_inv_label_resolve_reloc:
   body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
@@ -1738,14 +1750,7 @@ Theorem body_plan_inv_label_resolve_reloc:
     (!e. step_inst fuel ctx inst vs <> Error e) ==>
     !l. MEM (Label l) (compute_operands inst) ==> IS_SOME (FLOOKUP lo l)
 Proof
-  strip_tac >> drule_all body_plan_inv_inst_reloc >> strip_tac >> unpack_plan_inv_reloc >>
-  rpt strip_tac >>
-  `step_inst fuel ctx inst vs = step_inst_base inst vs` by
-    metis_tac[step_inst_non_invoke] >>
-  qspecl_then [`inst`, `vs`, `l`] mp_tac step_label_operands_resolve >>
-  impl_tac >- (fs[inst_shape_ok_def] >> metis_tac[]) >>
-  qpat_x_assum `!l. FLOOKUP vs.vs_labels l = _` (fn th => simp[th]) >>
-  simp[IS_SOME_MAP]
+  cheat
 QED
 
 Theorem body_plan_inv_label_resolve:

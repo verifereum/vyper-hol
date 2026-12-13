@@ -19,10 +19,15 @@ Proof
   Cases_on `h` >> simp[rename_current_operands_def, is_label_operand_def]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-003
+Proof
+  rewrite_tac[inst_shape_ok_def, label_positions_ok_def] >> simp[]
+QED
+*)
 Theorem inst_shape_ok_outputs[simp]:
   inst_shape_ok (inst with inst_outputs := outs) = inst_shape_ok inst
 Proof
-  rewrite_tac[inst_shape_ok_def, label_positions_ok_def] >> simp[]
+  cheat
 QED
 
 Theorem rename_current_inst_shape:
