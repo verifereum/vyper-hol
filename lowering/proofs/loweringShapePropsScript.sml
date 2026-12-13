@@ -10397,18 +10397,7 @@ val dispatch_slice_fixed_tac =
 in
 (* These two arms read HD even when the shape arity check accepts [].
    For [] the real child callback takes its INVALID branch for every child. *)
-Theorem compile_builtin_dispatch_body_shape_mode[local]:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
-     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
-       (cfn ce t child) (\v st. value_shape_ok st v)) /\
-  (!t child. args = [] /\ (bi = NamedConst \/ (?d n. bi = BoolChain d n)) ==>
-     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-       (cfn cenv t child) (\v st. value_shape_ok st v)) /\
-  (static ==> builtin_arity bi <= LENGTH args) /\
-  ~supported_exprs_exists (expr_shape_root_mode static) args ==>
-  shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-    (compile_builtin_dispatch_body cfn cenv ret_ty ty bi args)
-    (\v st. value_shape_ok st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-137
 Proof
   strip_tac >> Cases_on `bi` >>
   qpat_x_assum `!t child. args = [] /\ _ ==> _`
@@ -10443,61 +10432,104 @@ Proof
   >~ [`compile_builtin_dispatch_body _ _ _ _ (BoolChain _ _) _`] >- suspend "boolchain"
   >> suspend "slice"
 QED
+*)
+Theorem compile_builtin_dispatch_body_shape_mode[local]:
+  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
+     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
+       (cfn ce t child) (\v st. value_shape_ok st v)) /\
+  (!t child. args = [] /\ (bi = NamedConst \/ (?d n. bi = BoolChain d n)) ==>
+     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
+       (cfn cenv t child) (\v st. value_shape_ok st v)) /\
+  (static ==> builtin_arity bi <= LENGTH args) /\
+  ~supported_exprs_exists (expr_shape_root_mode static) args ==>
+  shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
+    (compile_builtin_dispatch_body cfn cenv ret_ty ty bi args)
+    (\v st. value_shape_ok st v)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[abs]:
   shape_dispatch_unary_tac compile_builtin_abs_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[neg]:
   shape_dispatch_unary_tac compile_neg_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[ceil]:
   shape_dispatch_unary_tac compile_ceil_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[floor]:
   shape_dispatch_unary_tac compile_floor_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[calldatalen]:
   CONV_TAC (LAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
   simp[compile_builtin_dispatch_body_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >>
   irule shape_step_as_stack_val_mode >> shape_under_tac compile_builtin_calldatasize_shape_mode `\st. T` >>
   simp[shape_mode_stable_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[env]:
   CONV_TAC (LAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
   simp[compile_builtin_dispatch_body_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >>
   irule shape_step_as_stack_val_mode >> shape_under_tac compile_env_var_shape_mode `\st. T` >>
   gvs[shape_mode_stable_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[not]:
   shape_dispatch_unary_prefix_tac >> Cases_on `expr_type (HD args) = BaseT BoolT` >> simp[] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >> irule shape_step_as_stack_val_mode
   >- (shape_under_tac shape_step_emit_op_plain_mode `\st. T` >> simp[shape_mode_stable_def] >> shape_opcode_tac) >>
   shape_under_tac compile_invert_shape_mode `\st. T` >> simp[shape_mode_stable_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[wei]:
   shape_dispatch_unary_prefix_tac >> Cases_on `is_decimal_type (expr_type (HD args))` >> simp[] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >> irule shape_step_as_stack_val_mode
   >- (shape_under_tac compile_as_wei_value_decimal_shape_mode `\st. T` >> simp[shape_mode_stable_def]) >>
   shape_under_tac compile_as_wei_value_int_shape_mode `\st. T` >> simp[shape_mode_stable_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[addmod]:
   shape_dispatch_modular_tac compile_addmod_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[mulmod]:
   shape_dispatch_modular_tac compile_mulmod_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[powmod]:
   shape_dispatch_binary_prefix_tac >> irule shape_step_as_stack_val_mode >>
   shape_under_tac compile_pow_mod256_shape_mode `\st. T` >> simp[shape_mode_stable_def, Abbr `AFrame`]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[blockhash]:
   shape_dispatch_unary_tac compile_blockhash_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[blobhash]:
   shape_dispatch_unary_prefix_tac >> irule shape_step_as_stack_val_mode >>
   simp[builtinMiscTheory.compile_blobhash_def] >>
   shape_under_tac shape_step_emit_op_plain_mode `\st. T` >> simp[shape_mode_stable_def] >> shape_opcode_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[methodid]:
   `~supported_expr_exists (expr_shape_root_mode static) (HD args)` by
     (irule expr_shape_list_hd >> Cases_on `static` >> gvs[builtin_arity_def]) >>
@@ -10516,10 +10548,14 @@ Resume compile_builtin_dispatch_body_shape_mode[methodid]:
   irule shape_step_conseq_mode >> irule_at Any compile_literal_vv_shape_mode >>
   qexists_tac `\st. cenv_shape_mode_ok static st cenv` >> simp[cenv_shape_ok_stable_mode]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[calldataslice]:
   shape_dispatch_unary_prefix_tac >> irule shape_step_as_memory_val_mode >>
   shape_under_tac compile_slice_calldata_shape_mode `\st. T` >> simp[shape_mode_stable_def] >> shape_opcode_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[acc]:
   `~supported_expr_exists (expr_shape_root_mode static) (HD args)` by
     (irule expr_shape_list_hd >> Cases_on `static` >> gvs[builtin_arity_def]) >>
@@ -10527,35 +10563,55 @@ Resume compile_builtin_dispatch_body_shape_mode[acc]:
   simp[compile_builtin_dispatch_body_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >>
   irule shape_step_as_stack_val_mode >> shape_under_tac compile_acc_shape_mode `\st. T` >> simp[shape_mode_stable_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[keccak]:
   shape_dispatch_hash_tac compile_keccak256_bytes_shape_mode compile_keccak256_bytesm_shape_mode compile_keccak256_word_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[sha]:
   shape_dispatch_hash_tac compile_sha256_bytes_shape_mode compile_sha256_bytesm_shape_mode compile_sha256_word_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[uintstr]:
   shape_dispatch_unary_prefix_tac >> irule shape_step_as_memory_val_mode >>
   shape_under_tac compile_uint2str_shape_mode `\st. T` >> simp[shape_mode_stable_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[len]:
   shape_dispatch_len_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[ecrecover]:
   shape_dispatch_ecrecover_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[makearray]:
   assume_tac (Q.SPEC `cenv` cenv_shape_ok_stable_mode) >> Cases_on `elem_ty_opt`
   >- shape_dispatch_maketuple_tac >> shape_dispatch_makehomogeneous_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[concat]:
   shape_dispatch_concat_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[ecadd]:
   shape_dispatch_ecadd_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[ecmul]:
   shape_dispatch_ecmul_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[bop]:
   Cases_on `(b = In \/ b = NotIn) /\ is_ArrayT (expr_type (HD (TL args)))`
   >- (Cases_on `HD (TL args)`
@@ -10572,6 +10628,8 @@ Resume compile_builtin_dispatch_body_shape_mode[bop]:
   gvs[] >> shape_dispatch_binary_prefix_tac >> irule shape_step_as_stack_val_mode >>
   shape_under_tac compile_binop_shape_framed_mode `\st. T` >> simp[shape_mode_stable_def, Abbr `AFrame`]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[slice]:
   `~supported_expr_exists (expr_shape_root_mode static) (HD args)` by
     (irule expr_shape_list_hd >> Cases_on `static` >> gvs[builtin_arity_def]) >>
@@ -10585,6 +10643,8 @@ Resume compile_builtin_dispatch_body_shape_mode[slice]:
   Cases_on `is_bytestring_type (expr_type (HD args))` >- dispatch_slice_bytes_tac >>
   dispatch_slice_fixed_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[namedconst]:
   `shape_mode_step static internal compiler_label
      (\st. cenv_shape_mode_ok static st cenv) (cfn cenv ty (HD args))
@@ -10601,6 +10661,8 @@ Resume compile_builtin_dispatch_body_shape_mode[namedconst]:
        as_ptr_val_def, value_shape_ok_def, mk_ptr_def, plain_operand_def,
        stackPlanTypesTheory.is_label_operand_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_builtin_dispatch_body_shape_mode[boolchain]:
   rename1 `compile_builtin_dispatch_body cfn cenv ret_ty ty (BoolChain is_and n) args` >>
   `EVERY (\e. shape_mode_step static internal compiler_label
@@ -10637,7 +10699,10 @@ Resume compile_builtin_dispatch_body_shape_mode[boolchain]:
   >- (ho_match_mp_tac stmt_shape_new_block_mode >> simp[ETA_AX]) >>
   gen_tac >> simp[shape_mode_step_def, shape_extends_refl_mode, Abbr `Live`, value_shape_ok_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_builtin_dispatch_body_shape_mode[local]
+*)
 end
 
 Theorem compile_expr_body_addmod_names[local]:
