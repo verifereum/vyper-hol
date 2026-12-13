@@ -8,6 +8,8 @@ Ancestors
   simplifyCfgDefs simplifyCfgDataflow simplifyCfgPhiProps simplifyCfgStruct
   simplifyCfgBypassClosure simplifyCfgBypassDataflow simplifyCfgBypassPrecondition
   simplifyCfgShape simplifyCfgMergePaths simplifyCfgMergeAvailability simplifyCfgMergeClosure
+  simplifyCfgCollapseSemantics simplifyCfgBypassWrapper simplifyCfgGeneratedSubst
+  simplifyCfgRoundSemantics o1ContractSimplifyCfgSrcStatic
   unitShapeDefs stackPlanTypes
   functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
 
@@ -5555,4 +5557,75 @@ Proof
       mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `k` |-> `alloc_idx:num`] inl_restore_chain_point) >>
       simp[]) >>
   metis_tac[inl_restore_chain_redefined, inl_restore_chain_derived]
+QED
+
+Theorem inl_restore_collapse_dfs[local]:
+  scfg_normalized fn /\ inl_restore_discipline fn ==>
+  inl_restore_discipline (FST (collapse_dfs fn lm visited lbl))
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`R` |-> `\f g. scfg_normalized g /\
+    (inl_restore_discipline f ==> inl_restore_discipline g)`] scfg_collapse_joint_relation) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> conj_tac
+      >- metis_tac[scfg_chain_normalized, inl_restore_discipline_chain] >>
+      rpt strip_tac >> drule_all scfg_try_bypass_choice >> strip_tac >>
+      metis_tac[scfg_bypass_normalized, inl_restore_discipline_bypass]) >>
+  disch_then (mp_tac o CONJUNCT1) >>
+  disch_then (qspecl_then [`fn`, `lm`, `visited`, `lbl`] mp_tac) >> simp[]
+QED
+
+Theorem inl_restore_discipline_round_no_phis[local]:
+  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ inl_restore_discipline fn ==>
+  inl_restore_discipline (FST (simplify_cfg_round_with_labels fn))
+Proof
+  strip_tac >> Cases_on `fn_entry_label fn`
+  >- simp[simplify_cfg_round_with_labels_def] >>
+  qabbrev_tac `clean = remove_unreachable_blocks fn` >>
+  `EVERY no_phis clean.fn_blocks` by
+    (simp[Abbr `clean`, remove_unreachable_blocks_def] >> fs[EVERY_MEM, MEM_FILTER]) >>
+  `fix_all_phis clean = clean` by simp[fix_all_phis_no_phi_identity] >>
+  `scfg_normalized clean /\ inl_restore_discipline clean` by
+    (`wf_function fn` by metis_tac[scfg_static_wf] >>
+     `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+       get_successors (LAST bb.bb_instructions)) fn.fn_blocks` by simp[inl_restore_scfg_block_shape] >>
+     metis_tac[Abbr `clean`, scfg_normalized_cleanup, inl_restore_discipline_remove_unreachable]) >>
+  Cases_on `collapse_dfs clean [] [] x` >> PairCases_on `r` >>
+  `scfg_normalized q /\ inl_restore_discipline q` by
+    metis_tac[scfg_collapse_normalized, inl_restore_collapse_dfs, pairTheory.FST] >>
+  `EVERY no_phis q.fn_blocks` by metis_tac[collapse_dfs_no_phi, pairTheory.FST] >>
+  `ALL_DISTINCT (fn_labels clean)` by metis_tac[scfg_normalized_static, scfg_static_wf, wf_function_def] >>
+  `subst_block_labels_fn r0 q = q` by metis_tac[scfg_collapse_subst_identity] >>
+  Cases_on `r0 = []` >>
+  simp[simplify_cfg_round_with_labels_def, GSYM (Abbr `clean`),
+       fix_all_phis_no_phi_identity, remove_unreachable_blocks_normalized_identity]
+QED
+
+Theorem inl_restore_iter_from_round[local]:
+  (!fn. scfg_static fn /\ P fn ==> P (FST (simplify_cfg_round_with_labels fn))) ==>
+  !n fn. scfg_static fn /\ P fn ==> P (FST (simplify_cfg_iter_with_labels n fn))
+Proof
+  strip_tac >> Induct >- simp[simplify_cfg_iter_with_labels_def] >>
+  gen_tac >> strip_tac >>
+  Cases_on `simplify_cfg_round_with_labels fn` >>
+  `scfg_static q` by
+    metis_tac[scfg_round_contract, scfg_collapse_contract_def, scfg_normalized_static, pairTheory.FST] >>
+  `P q` by metis_tac[pairTheory.FST] >>
+  Cases_on `q.fn_blocks = fn.fn_blocks` >- simp[simplify_cfg_iter_with_labels_def] >>
+  Cases_on `simplify_cfg_iter_with_labels n q` >>
+  simp[simplify_cfg_iter_with_labels_def] >>
+  metis_tac[pairTheory.FST]
+QED
+
+Theorem inl_restore_discipline_simplify_cfg_no_phis:
+  scfg_static fn /\ EVERY no_phis fn.fn_blocks /\ inl_restore_discipline fn ==>
+  inl_restore_discipline (simplify_cfg_fn fn)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`P` |-> `\f. EVERY no_phis f.fn_blocks /\ inl_restore_discipline f`]
+    inl_restore_iter_from_round) >>
+  BETA_TAC >> impl_tac
+  >- metis_tac[inl_restore_discipline_round_no_phis, simplify_cfg_round_no_phi] >>
+  disch_then (qspecl_then [`LENGTH fn.fn_blocks`, `fn`] mp_tac) >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
 QED
