@@ -49,14 +49,17 @@ Proof
          Cases_on `(bop = Eq \/ bop = NotEq) /\
                    (expr_type e1 = BaseT AddressT \/
                     ?m. expr_type e1 = BaseT (BytesT (Fixed m)))`
-         >- (qpat_assum `(bop = Eq \/ bop = NotEq) /\ _` strip_assume_tac >>
+         >- (qpat_x_assum `(bop = Eq \/ bop = NotEq) /\ _` strip_assume_tac >>
              `is_word_type (expr_type e1)` by
-               (qpat_assum `expr_type e1 = BaseT AddressT \/ _` strip_assume_tac >>
-                gvs[is_word_type_def, vyperValueTheory.evaluate_type_def,
-                    optionTheory.IF_EQUALS_OPTION]) >>
-             qpat_assum `bop = Eq \/ bop = NotEq` strip_assume_tac >>
-             gvs[well_typed_binop_def] >> simp[is_word_type_def] >>
-             metis_tac[aggregateEvaluatedLayoutTheory.arg_type_fits_word_type]) >>
+               gvs[is_word_type_def, vyperValueTheory.evaluate_type_def,
+                   optionTheory.IF_EQUALS_OPTION] >>
+             `ty = BaseT BoolT /\
+              (arg_type_fits (expr_type e1) (expr_type e2) \/
+               arg_type_fits (expr_type e2) (expr_type e1))` by
+               fs[well_typed_binop_def] >>
+             `is_word_type (expr_type e2)` by
+               metis_tac[aggregateEvaluatedLayoutTheory.arg_type_fits_word_type] >>
+             simp[is_word_type_def]) >>
          `?m. expr_type e1 = BaseT (BytesT (Fixed m)) /\
               MEM bop [And;Or;XOr;ShL;ShR]` by
            metis_tac[rest_word_typed_membership] >>
