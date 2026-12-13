@@ -125,35 +125,7 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
-  `sm.cs_next_var <= su.cs_next_var /\ sm.cs_next_id <= su.cs_next_id` by decide_tac >>
-  mp_tac (Q.INST [`front` |-> `se`] extcall_direct_restore_saved_pure) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
-  `abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
-      shared pbase capacity root dst dst_offset prefix sb z Gz tz /\
-    abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) cursor loc slot i sb z Gz tz` by
-    (mp_tac (Q.INST [`a` |-> `su`,`c` |-> `sb`,
-       `v` |-> `z`,`Gv` |-> `Gz`,`tv` |-> `tz`] abi_encode_saved_materialized_frame) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
-     disch_then ACCEPT_TAC) >>
-  `z.vs_labels = u.vs_labels` by metis_tac[gas_origin_ptr_path_preserves_labels] >>
-  qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
-  `su.cs_next_id <= sb.cs_next_id` by fs[ci_mono_def] >>
-  qpat_assum `~is_word_type ty ==> _ \/ _` (drule_then (DISJ_CASES_THEN assume_tac))
-  >- (qexistsl_tac [`si`,`ss`] >> rpt conj_tac >> TRY decide_tac >>
-      qpat_assum `ty = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
-      first_assum ACCEPT_TAC)
-  >> qexistsl_tac [`su`,`sb`] >> rpt conj_tac >> TRY decide_tac >>
-  qpat_assum `ty = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
-  first_assum ACCEPT_TAC
-QED
-*)
-Theorem abi_encode_saved_restore_row_pure:
+Theorem abi_encode_saved_restore_row_pure_lo_frame:
   ty = lowered_value_type ce e /\
   compile_expr ce (expr_type e) e si = (vv,sm) /\
   compile_snapshot_vv ce copy (ext_call_arg_value ty vv) sm = (saved,ss) /\
@@ -207,6 +179,8 @@ Theorem abi_encode_saved_restore_row_pure:
   pbase+dst_offset+LENGTH (FLAT (abi_tuple_heads hl 0 (TAKE i ats) (TAKE i avs))) <= pbase+capacity /\
   pbase+dst_offset+hl+LENGTH (FLAT (abi_tuple_tails (TAKE i ats) (TAKE i avs))) <= pbase+capacity ==>
   ?z Gz tz.
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     (pure_frame ce func ee su u z /\ wb_frame ce ee ee su u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix sb z Gz tz /\
@@ -222,8 +196,34 @@ Theorem abi_encode_saved_restore_row_pure:
        (shared < first.cs_next_id \/ last.cs_next_id <= shared)) /\
     !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
+  `sm.cs_next_var <= su.cs_next_var /\ sm.cs_next_id <= su.cs_next_id` by decide_tac >>
+  mp_tac (Q.INST [`front` |-> `se`] extcall_direct_restore_saved_pure_lo_frame) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
+  `abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
+      shared pbase capacity root dst dst_offset prefix sb z Gz tz /\
+    abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) cursor loc slot i sb z Gz tz` by
+    (mp_tac (Q.INST [`a` |-> `su`,`c` |-> `sb`,
+       `v` |-> `z`,`Gv` |-> `Gz`,`tv` |-> `tz`] abi_encode_saved_materialized_frame) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
+     disch_then ACCEPT_TAC) >>
+  `z.vs_labels = u.vs_labels` by metis_tac[gas_origin_ptr_path_preserves_labels] >>
+  qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
+  `su.cs_next_id <= sb.cs_next_id` by fs[ci_mono_def] >>
+  qpat_assum `~is_word_type ty ==> _ \/ _` (drule_then (DISJ_CASES_THEN assume_tac))
+  >- (qexistsl_tac [`si`,`ss`] >> rpt conj_tac >> TRY decide_tac >>
+      qpat_assum `ty = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+      first_assum ACCEPT_TAC)
+  >> qexistsl_tac [`su`,`sb`] >> rpt conj_tac >> TRY decide_tac >>
+  qpat_assum `ty = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+  first_assum ACCEPT_TAC
 QED
+
+Theorem abi_encode_saved_restore_row_pure =
+  pureFrameLib.drop_frame abi_encode_saved_restore_row_pure_lo_frame
 
 Theorem abi_encode_saved_restore_row =
   pureFrameLib.drop_frame abi_encode_saved_restore_row_pure

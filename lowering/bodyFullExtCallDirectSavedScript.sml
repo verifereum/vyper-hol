@@ -96,7 +96,7 @@ QED
 
 (* Keep Stage 1's saved value and provenance through the encoder's own
    cursor and address arithmetic, then materialize at the actual unwrap. *)
-Theorem extcall_direct_restore_saved_pure:
+Theorem extcall_direct_restore_saved_pure_lo_frame:
   ty = lowered_value_type ce e /\
   compile_expr ce (expr_type e) e si = (vv,sm) /\
   compile_snapshot_vv ce copy (ext_call_arg_value ty vv) sm = (saved,ss) /\
@@ -147,6 +147,8 @@ Theorem extcall_direct_restore_saved_pure:
   alloca_history func u /\ ~u.vs_halted /\ u.vs_current_bb = su.cs_current_bb /\
   u.vs_inst_idx = LENGTH su.cs_current_insts ==>
   ?z Gz tz.
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     pure_frame ce func ee su u z /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
@@ -284,9 +286,17 @@ Proof
   impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`z`,`Gz`,`tz`] >>
+  conj_tac
+  >- (gen_tac >> disch_tac >> conj_tac
+      >- (qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory = _`
+            irule >> decide_tac) >>
+      disch_tac >> first_assum (drule_all_then ACCEPT_TAC)) >>
   asm_rewrite_tac[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   metis_tac[]
 QED
+
+Theorem extcall_direct_restore_saved_pure =
+  pureFrameLib.drop_frame extcall_direct_restore_saved_pure_lo_frame
 
 Theorem extcall_direct_restore_saved =
   pureFrameLib.drop_frame extcall_direct_restore_saved_pure
