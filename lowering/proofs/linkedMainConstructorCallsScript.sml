@@ -25,7 +25,7 @@ Triviality imported_atarget_main_constructor_calls:
   (!t. imported_target_refs_ok t ==> ~MEM (NONE,"__init__") (int_calls_atarget t)) /\
   (!ts. imported_targets_refs_ok ts ==> ~MEM (NONE,"__init__") (int_calls_atargets ts))
 Proof
-  ho_match_mp_tac (int_calls_atarget_when_ind |> Q.SPECL [`\_ x. P0 x`, `\_ x. P1 x`] |> SIMP_RULE bool_ss [] |> GEN_ALL) >>
+  ho_match_mp_tac imported_target_refs_ok_ind >>
   simp[int_calls_atarget_def, imported_target_refs_ok_def,
        imported_expr_main_constructor_calls]
 QED
@@ -59,7 +59,7 @@ Proof
   `!r. imported_raise_refs_ok r ==> ~MEM (NONE,"__init__") (int_calls_raise_reason r)` by
     (Cases >> simp[imported_raise_refs_ok_def, int_calls_raise_reason_def,
                    imported_expr_main_constructor_calls, imported_custom_error_main_constructor_calls]) >>
-  ho_match_mp_tac (int_calls_stmt_when_ind |> Q.SPECL [`\_ x. P0 x`, `\_ x. P1 x`] |> SIMP_RULE bool_ss [] |> GEN_ALL) >>
+  ho_match_mp_tac imported_stmt_refs_ok_ind >>
   simp[int_calls_stmt_def, imported_stmt_refs_ok_def,
        imported_expr_main_constructor_calls, imported_atarget_main_constructor_calls]
 QED

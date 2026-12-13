@@ -1946,11 +1946,9 @@ Resume return_selected_valued_frag_full_core[raw_typed_copy]:
      >- (gvs[] >> rename1 `well_typed_expr env (Call ann ctgt cargs drv)` >>
          Cases_on `ctgt`
          >- (rename1 `well_typed_expr env (Call ann (IntCall abstract fid) cargs drv)` >>
-             mp_tac (Q.INST [`ce` |-> `ce`,
+             mp_tac (Q.INST [
                `cx` |-> `initial_evaluation_context am.sources am.layouts tx NONE`,
-               `env` |-> `env`, `es` |-> `es`, `ty` |-> `ann`,
-               `abstract` |-> `abstract`, `fid` |-> `fid`,
-               `args` |-> `cargs`, `drv` |-> `drv`]
+               `ty` |-> `ann`, `args` |-> `cargs`]
                return_intcall_lowered_widens) >>
              impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
              qpat_assum `is_bytestring_type (expr_type (Call ann (IntCall abstract fid) cargs drv))`

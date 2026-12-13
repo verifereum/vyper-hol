@@ -60,9 +60,7 @@ Proof
   TRY (qpat_x_assum `e = Call _ _ _ _` SUBST_ALL_TAC) >>
   `expr_sim_inv cenv cx env (es with gas_obs := g)` by simp[] >>
   mp_tac (Q.INST [`es` |-> `es with gas_obs := g`, `ce` |-> `cenv`,
-    `ty` |-> `ann`, `fid` |-> `fid`, `abstract` |-> `abstract`,
-    `args` |-> `args`, `drv` |-> `drv`,
-    `env` |-> `env`, `cx` |-> `cx`, `v` |-> `v`, `es'` |-> `ee`]
+    `ty` |-> `ann`, `es'` |-> `ee`]
     (CONV_RULE (DEPTH_CONV ETA_CONV) return_intcall_physical_typed)) >>
   simp[] >> strip_tac >>
   `type_widens_to (get_tenv cx) (lowered_value_type cenv

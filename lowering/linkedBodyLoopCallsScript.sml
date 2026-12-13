@@ -234,31 +234,30 @@ Proof
   `(!E s. no_calls E ==> int_calls_stmt_when u (subst_consts_stmt_mods E s) = int_calls_stmt_when u s) /\
    (!E ss. no_calls E ==> int_calls_stmts_when u (subst_consts_stmts_mods E ss) = int_calls_stmts_when u ss)`
     suffices_by (strip_tac >> simp[]) >>
-  ho_match_mp_tac subst_consts_stmt_mods_ind >>
-  simp[subst_consts_stmt_mods_def, int_calls_stmt_when_def] >>
-  rpt strip_tac >> gvs[] >>
-  `!key r. ALOOKUP E' key = SOME r ==> int_calls_expr_when u r = []` by
-    (fs[Abbr `no_calls`] >> first_assum ACCEPT_TAC) >>
-  drule qualified_const_subst_expr_int_calls_when >> strip_tac >> simp[]
-  >~ [`subst_consts_iter_mods`]
-  >- (Cases_on `it` >> simp[subst_consts_iter_mods_def, int_calls_iterator_when_def])
-  >~ [`subst_consts_areason_mods`]
-  >- (Cases_on `r` >>
-      simp[subst_consts_areason_mods_def, int_calls_assert_reason_when_def] >>
-      Cases_on `c` >> simp[subst_consts_error_mods_def, custom_error_exprs_def] >>
+  let
+    fun mapped_calls rules =
       qpat_assum `!E es. subst_consts_exprs_mods E es = _` (fn mapped =>
         qpat_assum `!es. int_calls_exprs_when u (subst_consts_exprs_mods _ es) = _`
-          (fn preserved => simp_tac (srw_ss()) [GSYM MAP_APPEND, GSYM mapped, preserved])))
-  >~ [`subst_consts_rreason_mods`]
-  >- (Cases_on `r` >>
-      simp[subst_consts_rreason_mods_def, int_calls_raise_reason_when_def] >>
+          (fn preserved => simp_tac (srw_ss()) (rules @ [GSYM mapped, preserved])))
+    fun reason_tac defs =
+      Cases_on `r` >> simp defs >>
       Cases_on `c` >> simp[subst_consts_error_mods_def, custom_error_exprs_def] >>
-      qpat_assum `!E es. subst_consts_exprs_mods E es = _` (fn mapped =>
-        qpat_assum `!es. int_calls_exprs_when u (subst_consts_exprs_mods _ es) = _`
-          (fn preserved => simp_tac (srw_ss()) [GSYM MAP_APPEND, GSYM mapped, preserved]))) >>
-  qpat_assum `!E es. subst_consts_exprs_mods E es = _` (fn mapped =>
-    qpat_assum `!es. int_calls_exprs_when u (subst_consts_exprs_mods _ es) = _`
-      (fn preserved => simp_tac (srw_ss()) [GSYM mapped, preserved]))
+      mapped_calls [GSYM MAP_APPEND]
+  in
+    ho_match_mp_tac subst_consts_stmt_mods_ind >>
+    simp[subst_consts_stmt_mods_def, int_calls_stmt_when_def] >>
+    rpt strip_tac >> gvs[] >>
+    `!key r. ALOOKUP E' key = SOME r ==> int_calls_expr_when u r = []` by
+      (fs[Abbr `no_calls`] >> first_assum ACCEPT_TAC) >>
+    drule qualified_const_subst_expr_int_calls_when >> strip_tac >> simp[]
+    >~ [`subst_consts_iter_mods`]
+    >- (Cases_on `it` >> simp[subst_consts_iter_mods_def, int_calls_iterator_when_def])
+    >~ [`subst_consts_areason_mods`]
+    >- reason_tac [subst_consts_areason_mods_def, int_calls_assert_reason_when_def]
+    >~ [`subst_consts_rreason_mods`]
+    >- reason_tac [subst_consts_rreason_mods_def, int_calls_raise_reason_when_def] >>
+    mapped_calls []
+  end
 QED
 
 

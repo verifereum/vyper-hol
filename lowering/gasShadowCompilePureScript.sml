@@ -269,7 +269,7 @@ Theorem gas_shadow_assignment_int_calls[local]:
   (!t. int_calls_atarget (gas_shadow_assignment t) = int_calls_atarget t) /\
   (!ts. int_calls_atargets (MAP gas_shadow_assignment ts) = int_calls_atargets ts)
 Proof
-  ho_match_mp_tac (int_calls_atarget_when_ind |> Q.SPECL [`\_ x. P0 x`, `\_ x. P1 x`] |> SIMP_RULE bool_ss [] |> GEN_ALL) >>
+  ho_match_mp_tac accesses_atarget_ind >>
   rw[int_calls_atarget_def, gas_shadow_assignment_def, gas_shadow_int_calls_expr]
 QED
 
@@ -304,7 +304,7 @@ Theorem gas_shadow_int_calls_stmt[local]:
   (!s. int_calls_stmt (gas_shadow_stmt s) = int_calls_stmt s) /\
   (!ss. int_calls_stmts (MAP gas_shadow_stmt ss) = int_calls_stmts ss)
 Proof
-  ho_match_mp_tac (int_calls_stmt_when_ind |> Q.SPECL [`\_ x. P0 x`, `\_ x. P1 x`] |> SIMP_RULE bool_ss [] |> GEN_ALL) >>
+  ho_match_mp_tac accesses_stmt_ind >>
   rw[int_calls_stmt_def, gas_shadow_stmt_def, gas_shadow_int_calls_expr,
      gas_shadow_assignment_int_calls, gas_shadow_for_and_error_calls]
 QED

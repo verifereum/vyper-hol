@@ -295,10 +295,7 @@ Resume return_valued_frag_full_mods_valued_midpoint_lifted[valued_midpoint]:
          Cases_on `is_word_type ty \/ is_bytestring_type ty`
          >- simp[post_value_type_def, vyperASTTheory.expr_type_def, type_widens_to_def] >>
          simp[post_value_type_def, vyperASTTheory.expr_type_def] >>
-         mp_tac (Q.INST [`mods` |-> `ce.ce_modules`, `ce` |-> `ce`,
-           `cx` |-> `cx`, `env` |-> `env`, `es` |-> `es`, `ty` |-> `ty`,
-           `abstract` |-> `abstract`, `fid` |-> `fid`,
-           `args` |-> `params`, `drv` |-> `drv`]
+         mp_tac (Q.INST [`mods` |-> `ce.ce_modules`, `args` |-> `params`]
            return_intcall_lowered_widens_mods) >>
          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
      `post_value_type ce e = expr_type e` by
