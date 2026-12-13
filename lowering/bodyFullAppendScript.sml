@@ -11384,6 +11384,68 @@ Resume body_append_nested_frag_full[immutable_append_compile]:
     else (INR (Error (RuntimeError "append overflow")),rhs_state with gas_obs := tail)` by
     (qpat_assum `Abbrev (p = _) ` (PURE_ONCE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      drule_all_then ACCEPT_TAC append_immutable_source) >>
+  `val_wf tv v` by drule_then ACCEPT_TAC (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+  `assignable_type (get_tenv cx) elem` by
+    (qpat_assum `type_stmt env ret_ty (Append t e) = SOME env'`
+       (mp_tac o ONCE_REWRITE_RULE [type_stmt_def]) >> fs[]) >>
+  `0 < type_memory_size tv` by
+    (`0 < type_slot_size tv` by drule_all_then ACCEPT_TAC vyperTypeSystemTheory.assignable_type_slot_size_pos >>
+     simp[valueEncodingPropsTheory.type_memory_size_slots]) >>
+  `?ast sv sty ready Js ts.
+    compile_dynarray_append cenv (Var x) sv 32 (type_memory_size tv)
+      elem sty cap (is_word_type elem) LocCode ast = ((),sb) /\
+    fn_has_code ast sb func /\ ci_mono ast sb /\
+    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       (gu,Gg,tg) [] (OK ready,Js,ts)) /\
+    ~ready.vs_halted /\ ready.vs_current_bb = ast.cs_current_bb /\
+    ready.vs_inst_idx = LENGTH ast.cs_current_insts /\
+    allocas_from lo ready /\ lo <= ready.vs_alloca_next /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp ready) /\
+    eval_operand (Var x) ready = SOME (n2w (capture_off+capture_offset)) /\
+    op_taint ts (Var x) = {} /\ op_prov Js (Var x) = NONE /\ copy_old_operand ast (Var x) /\
+    (!region. cenv.ce_imm_alloca = SOME region ==> eval_operand region ready = SOME 0w /\
+      copy_old_operand ast region /\ op_taint ts region = {} /\ op_prov Js region = NONE) /\
+    mload (capture_off+capture_offset) ready = n2w (LENGTH xs) /\
+    mem_word_taint ts.t_mem (capture_off+capture_offset) = {} /\
+    (!m. mem_agree_outside ts.t_mem ready.vs_memory m ==>
+       val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV xs)) (capture_off+capture_offset) m) /\
+    local_ptrs_reserved cenv ast /\
+    (!q sz. cenv.ce_return_buf = SOME (PtrVar (Var q) sz) ==> not_fresh_at ast q) /\
+    (!q sz. cenv.ce_return_pc = SOME (PtrVar (Var q) sz) ==> not_fresh_at ast q) /\
+    sa.cs_next_var <= ast.cs_next_var /\ sa.cs_next_id <= ast.cs_next_id /\
+    alloca_history func ready /\ return_buf_frame d cenv ast ready /\
+    (!hh. valid_horizon cx st0 hh rhs_state.storage_trace ==>
+       stmt_state_rel hh ctx func cenv cx rhs_state ready /\
+       storage_well_formed_on cx rhs_state (FST hh) /\
+       ghost_inv_at (DF hh) lo d cenv cx rhs_state Js ts ready) /\
+    s0.vs_alloca_next <= ready.vs_alloca_next /\
+    (!q w. not_fresh_at sa q /\ lookup_var q s0 = SOME w ==> lookup_var q ready = SOME w) /\
+    (!aid ent. FLOOKUP s0.vs_allocas aid = SOME ent ==> FLOOKUP ready.vs_allocas aid = SOME ent) /\
+    (!q. not_fresh_at sa q ==> FLOOKUP Js q = FLOOKUP G0 q /\
+       op_taint ts (Var q) = op_taint tn0 (Var q)) /\
+    alloca_frame cenv es sa s0 cenv rhs_state ready /\
+    (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
+       (!n a len. local_region cenv es.scopes s0 n a len ==> off+sz <= a \/ a+len <= off) /\
+       off <= i /\ i < off+sz /\ i IN ts.t_mem ==> i IN tn0.t_mem) /\
+    ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Append t e]) cenv cx s0 tn0 ready ts /\
+    (if is_word_type elem then type_memory_size tv = 32 /\
+       eval_operand sv ready = SOME (typed_val_to_w256 tv v) /\
+       op_taint ts sv = {} /\ copy_old_operand ast sv
+     else ?scratch b. sv = Var scratch /\ not_fresh_at ast scratch /\
+       lookup_var scratch ready = SOME (n2w b) /\ ptr_covers Js ts scratch ready (type_memory_size tv) /\
+       lo <= b /\ b+type_memory_size tv < dimword (:256) /\ b+type_memory_size tv <= ready.vs_alloca_next /\
+       !m. mem_agree_outside ts.t_mem ready.vs_memory m ==> val_in_memory tv v b m)`
+  by suspend "immutable_append_prepare" >>
+  irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
+  qexistsl_tac [`Js`,`ready`,`ts`] >>
+  conj_tac >-
+    (qx_gen_tac `hf` >>
+     qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (gu,Gg,tg) [] (OK ready,Js,ts)`
+       (qspec_then `DF hf` ACCEPT_TAC)) >>
+  suspend "immutable_append_guard"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_prepare]:
   Cases_on `is_word_type elem`
   >- suspend "immutable_append_word" >>
   suspend "immutable_append_stage"
@@ -11407,26 +11469,37 @@ Resume body_append_nested_frag_full[immutable_append_word]:
      qpat_assum `if is_word_type elem then
        compile_dynarray_append cenv (Var x) vop _ _ _ _ _ T LocCode sr = _ else _` mp_tac >>
      qpat_assum `is_word_type elem` (fn word => simp[NoAsms,word])) >>
+  qexistsl_tac [`sr`,`vop`,`lowered_value_type cenv e`,`gu`,`Gg`,`tg`] >>
+  simp[Once (ASSUME ``is_word_type elem``)] >>
+  conj_tac >-
+    (qpat_assum `type_memory_size tv = 32` (fn size =>
+       qpat_assum `compile_dynarray_append cenv (Var x) vop 32 (type_memory_size tv) _ _ _ T LocCode sr = _`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [size]))) >>
+  asm_rewrite_tac[] >> simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules,
+     exprSimCopyTheory.copy_old_operand_def] >>
+  qpat_assum `tg.t_mem = trhs.t_mem` (fn eq =>
+    qpat_assum `!aid off sz i. _ ==> i IN tn0.t_mem` (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))
+QED
+
+Resume body_append_nested_frag_full[immutable_append_guard]:
   drule_all append_immutable_code_parts >>
   disch_then (qx_choosel_then [`lenop`,`valid`,`data`,`delta`,`dst`,`next`,
       `a1`,`a2`,`a3`,`a4`,`a5`,`a6`,`a7`,`a8`]
     (map_every assume_tac o CONJUNCTS)) >>
-  `!lop. copy_old_operand sr lop ==> copy_old_operand a3 lop` by
+  `!lop. copy_old_operand ast lop ==> copy_old_operand a3 lop` by
     (Cases >> simp[exprSimCopyTheory.copy_old_operand_def] >>
      metis_tac[exprOperandVarTheory.compiler_ci_mono_not_fresh]) >>
   mp_tac (Q.INST [`ctor` |-> `T`,`imm` |-> `cenv.ce_imm_alloca`,`loc` |-> `LocCode`,
-     `a` |-> `sr`,`b` |-> `a1`,`c` |-> `a2`,`d` |-> `a3`,
+     `a` |-> `ast`,`b` |-> `a1`,`c` |-> `a2`,`d` |-> `a3`,
      `bop` |-> `Var x`,`lop` |-> `lenop`,`valid` |-> `valid`,
      `bp` |-> `n2w (capture_off+capture_offset):bytes32`,`len` |-> `LENGTH (xs:value list)`,
-     `s` |-> `gu`,`G` |-> `Gg`,`tn` |-> `tg`,`cap` |-> `cap`,
+     `s` |-> `ready`,`G` |-> `Js`,`tn` |-> `ts`,`cap` |-> `cap`,
      `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,`ctx` |-> `ctx`,`func` |-> `func`,
      `PG` |-> `PG`,`lo` |-> `lo`] append_memory_guard_path) >>
-  (impl_tac >- (simp[] >> qpat_assum `tg.t_mem = trhs.t_mem` (fn eq =>
-     qpat_assum `mem_word_taint tg.t_mem (capture_off+capture_offset) = {}`
-       (ACCEPT_TAC o PURE_REWRITE_RULE [eq])))) >>
+  (impl_tac >- (asm_rewrite_tac[])) >>
   Cases_on `LENGTH xs < cap` >> simp[] >>
   disch_then strip_assume_tac
-  >- suspend "immutable_append_write_word" >>
+  >- suspend "immutable_append_write" >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
   conj_tac
   >- (qexistsl_tac [`Gf`,`rhs_state`,`Abort Revert_abort r`,
@@ -11436,12 +11509,12 @@ Resume body_append_nested_frag_full[immutable_append_word]:
   simp[]
 QED
 
-Resume body_append_nested_frag_full[immutable_append_write_word]:
+Resume body_append_nested_frag_full[immutable_append_write]:
   rename1 `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (gu,Gg,tg) [] (OK checked,Jc,tc)` >>
+    (ready,Js,ts) [] (OK checked,Jc,tc)` >>
   rename1 `lenop = Var lx` >>
-  `checked.vs_labels = gu.vs_labels /\ checked.vs_alloca_next = gu.vs_alloca_next` by
-    (qpat_assum `typed_copy_state_frame sr 0 0 gu checked`
+  `checked.vs_labels = ready.vs_labels /\ checked.vs_alloca_next = ready.vs_alloca_next` by
+    (qpat_assum `typed_copy_state_frame ast 0 0 ready checked`
       (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
      fs[venomStateTheory.venom_state_component_equality]) >>
   `eval_operand (Var x) checked = SOME (n2w (capture_off+capture_offset)) /\
@@ -11452,12 +11525,12 @@ Resume body_append_nested_frag_full[immutable_append_write_word]:
     (qpat_assum `capture_off+capture_offset+type_memory_size (ArrayTV tv (Dynamic cap)) <= lo` mp_tac >>
      qpat_assum `lo < dimword (:256)` mp_tac >> POP_ASSUM_LIST kall_tac >>
      simp[valueEncodingTheory.type_memory_size_def] >> decide_tac) >>
-  `!src. copy_old_operand sr src ==> eval_operand src checked = eval_operand src gu /\
-     op_taint tc src = op_taint tg src /\ op_prov Jc src = op_prov Gg src` by
+  `!src. copy_old_operand ast src ==> eval_operand src checked = eval_operand src ready /\
+     op_taint tc src = op_taint ts src /\ op_prov Jc src = op_prov Js src` by
     (qx_gen_tac `src'` >> strip_tac >>
      irule decoderArraySetupPtrTheory.old_operand_ghost_frame >>
      simp[GSYM exprSimCopyTheory.copy_old_operand_def] >>
-     qexists_tac `sr` >> simp[] >> metis_tac[]) >>
+     qexists_tac `ast` >> simp[] >> metis_tac[]) >>
   rename1 `emit_op ADD [Var x; Lit 32w] a3 = (data,a4)` >>
   rename1 `emit_op MUL [lenop; Lit (n2w (type_memory_size tv))] a4 = (delta,a5)` >>
   rename1 `emit_op ADD [data;delta] a5 = (dst,a6)` >>
@@ -11478,10 +11551,7 @@ Resume body_append_nested_frag_full[immutable_append_write_word]:
     `PG` |-> `PG`,`explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     append_storage_aggregate_address_ready) >>
   (impl_tac >-
-    (asm_rewrite_tac[] >> simp[] >> conj_tac >- metis_tac[] >>
-     qpat_assum `head + (32 + cap * type_memory_size tv) < dimword (:256)` mp_tac >>
-     qpat_assum `type_memory_size tv = 32` (PURE_ONCE_REWRITE_TAC o single) >>
-     POP_ASSUM_LIST kall_tac >> decide_tac)) >>
+    (asm_rewrite_tac[] >> simp[] >> metis_tac[])) >>
   disch_then (qx_choosel_then [`cellx`,`located`,`Jd`,`td`] (map_every assume_tac o CONJUNCTS)) >>
   `eval_operand dst located = SOME (n2w cell) /\ op_taint td dst = {} /\ op_prov Jd dst = NONE` by
     (conj_tac >-
@@ -11490,12 +11560,12 @@ Resume body_append_nested_frag_full[immutable_append_write_word]:
      conj_tac >- first_assum ACCEPT_TAC >>
      qpat_assum `op_prov Jc (Var x) = NONE /\ op_prov Jc lenop = NONE ==> _` MATCH_MP_TAC >>
      simp[]) >>
-  `located.vs_labels = gu.vs_labels /\ located.vs_alloca_next = gu.vs_alloca_next` by
+  `located.vs_labels = ready.vs_labels /\ located.vs_alloca_next = ready.vs_alloca_next` by
     (qpat_assum `typed_copy_state_frame a3 0 0 checked located`
       (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
      fs[venomStateTheory.venom_state_component_equality]) >>
-  `!src. copy_old_operand sr src ==> eval_operand src located = eval_operand src gu /\
-    op_taint td src = op_taint tg src /\ op_prov Jd src = op_prov Gg src` by
+  `!src. copy_old_operand ast src ==> eval_operand src located = eval_operand src ready /\
+    op_taint td src = op_taint ts src /\ op_prov Jd src = op_prov Js src` by
     (qx_gen_tac `src'` >> strip_tac >>
      `eval_operand src' located = eval_operand src' checked /\
        op_taint td src' = op_taint tc src' /\ op_prov Jd src' = op_prov Jc src'` by
@@ -11509,17 +11579,46 @@ Resume body_append_nested_frag_full[immutable_append_write_word]:
      qpat_assum `lo < dimword (:256)` mp_tac >> POP_ASSUM_LIST kall_tac >> decide_tac) >>
   `!base. cenv.ce_imm_alloca = SOME base ==> eval_operand base located = SOME 0w /\
     op_taint td base = {} /\ op_prov Jd base = NONE` by metis_tac[] >>
-  `eval_operand vop located = SOME (typed_val_to_w256 tv v) /\ op_taint td vop = {} /\
-    (!x. vop = Var x ==> not_fresh_at a6 x)` by
-    (`copy_old_operand sr vop` by simp[exprSimCopyTheory.copy_old_operand_def] >>
-     `copy_old_operand a6 vop` by
-       (rw[exprSimCopyTheory.copy_old_operand_def] >>
-        match_mp_tac (Q.INST [`sa` |-> `a3`] exprOperandVarTheory.compiler_ci_mono_not_fresh) >>
-        simp[]) >>
-     metis_tac[exprSimCopyTheory.copy_old_operand_def]) >>
-  `compile_imm_store_word cenv.ce_imm_alloca dst vop a6 = ((),a7)` by fs[] >>
+  `located.vs_memory = ready.vs_memory /\ td.t_mem = ts.t_mem` by simp[] >>
+  `?stored Je te.
+    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (located,Jd,td) [] (OK (stored with vs_inst_idx := LENGTH a7.cs_current_insts),Je,te)) /\
+    a7.cs_current_bb = a6.cs_current_bb /\
+    (stored with <|vs_vars := located.vs_vars; vs_memory := located.vs_memory;
+      vs_immutables := located.vs_immutables|>) = located /\
+    LENGTH located.vs_memory <= LENGTH stored.vs_memory /\
+    te.t_stor = td.t_stor /\ te.t_trans = td.t_trans /\
+    (!p. not_fresh_at a6 p ==> lookup_var p stored = lookup_var p located /\
+      FLOOKUP Je p = FLOOKUP Jd p /\ op_taint te (Var p) = op_taint td (Var p)) /\
+    (!m. mem_agree_outside te.t_mem stored.vs_memory m ==> val_in_memory tv v cell m) /\
+    (!a n. a+n <= cell \/ cell+type_memory_size tv <= a ==>
+      mem_bytes_at a n stored.vs_memory = mem_bytes_at a n located.vs_memory) /\
+    (!i. ~(cell <= i /\ i < cell+type_memory_size tv) ==> (i IN te.t_mem <=> i IN td.t_mem))`
+    by suspend "immutable_append_element" >>
+  suspend "immutable_append_header"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_element]:
+  Cases_on `is_word_type elem`
+  >- suspend "immutable_append_store_word" >>
+  suspend "immutable_append_store_copy"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_store_word]:
+  qpat_assum `is_word_type elem` (fn word =>
+    qpat_x_assum `if is_word_type elem then type_memory_size tv = 32 /\ _ else _`
+      (map_every assume_tac o CONJUNCTS o REWRITE_RULE [word])) >>
+  `eval_operand sv located = SOME (typed_val_to_w256 tv v) /\ op_taint td sv = {} /\
+    (!x. sv = Var x ==> not_fresh_at a6 x)` by
+    (`copy_old_operand a6 sv` by
+       (match_mp_tac (Q.INST [`st` |-> `ast`] exprSimCopyTheory.copy_old_operand_mono) >>
+        simp[] >> fs[ci_mono_def]) >>
+     qpat_assum `!src. copy_old_operand ast src ==> eval_operand src located = _ /\ _`
+       (qspec_then `sv` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+     simp[GSYM exprSimCopyTheory.copy_old_operand_def]) >>
+  `compile_imm_store_word cenv.ce_imm_alloca dst sv a6 = ((),a7)` by fs[] >>
   `w2n (n2w cell:bytes32)+32 <= lo` by simp[] >>
-  mp_tac (Q.INST [`imm` |-> `cenv.ce_imm_alloca`,`dst` |-> `dst`,`operand` |-> `vop`,
+  mp_tac (Q.INST [`imm` |-> `cenv.ce_imm_alloca`,`dst` |-> `dst`,`operand` |-> `sv`,
     `sa` |-> `a6`,`sb` |-> `a7`,`s` |-> `located`,`G` |-> `Jd`,`tn` |-> `td`,
     `value` |-> `typed_val_to_w256 tv v`,`a` |-> `n2w cell:bytes32`,`lo` |-> `lo`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,`ctx` |-> `ctx`,
@@ -11529,12 +11628,76 @@ Resume body_append_nested_frag_full[immutable_append_write_word]:
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
       (qx_choosel_then [`Je`,`te`,`stored`] (map_every assume_tac o CONJUNCTS)))))) >>
-  suspend "immutable_append_header_word"
+  qexistsl_tac [`stored`,`Je`,`te`] >>
+  asm_rewrite_tac[] >> rpt conj_tac
+  >- (qpat_assum `stored.vs_memory = _` (PURE_ONCE_REWRITE_TAC o single) >>
+      qpat_assum `located.vs_memory = ready.vs_memory` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+      MATCH_ACCEPT_TAC venomMemPropsTheory.mstore_memory_nondecreasing)
+  >- (rpt strip_tac >> simp[])
+  >- (mp_tac (Q.INST [`ty` |-> `elem`,`tenv` |-> `get_tenv cx`,
+       `tv` |-> `tv`,`v` |-> `v`,`dirty` |-> `td.t_mem`,`off` |-> `cell`,`s` |-> `located`]
+       assignTuplePtrStoreWordTheory.typed_word_store_robust_ptr) >> asm_rewrite_tac[])
+  >- (rpt strip_tac >> simp[valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint]) >>
+  simp[]
 QED
 
-Resume body_append_nested_frag_full[immutable_append_header_word]:
+Resume body_append_nested_frag_full[immutable_append_store_copy]:
+  qpat_assum `~is_word_type elem` (fn nonword =>
+    qpat_assum `if is_word_type elem then _ else ?scratch b. _`
+      (qx_choosel_then [`scratch`,`b`] (map_every assume_tac o CONJUNCTS) o REWRITE_RULE [nonword])) >>
+  qpat_x_assum `sv = Var scratch` SUBST_ALL_TAC >>
+  `compile_imm_store_words cenv.ce_imm_alloca (Var scratch) dst
+     (type_memory_size tv DIV 32) 0 a6 = ((),a7)` by fs[] >>
+  `32 * (type_memory_size tv DIV 32) = type_memory_size tv` by
+    simp[valueEncodingPropsTheory.type_memory_size_slots] >>
+  `copy_old_operand a6 dst /\ not_fresh_at a6 scratch` by
+    (simp[exprSimCopyTheory.copy_old_operand_def] >>
+     irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `a3` >> simp[] >>
+     qpat_assum `ci_mono ast a3` (mp_tac o REWRITE_RULE [ci_mono_def]) >>
+     metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
+  `lookup_var scratch located = SOME (n2w b) /\ ptr_covers Jd td scratch located (type_memory_size tv)` by
+    (`copy_old_operand ast (Var scratch)` by simp[exprSimCopyTheory.copy_old_operand_def] >>
+     qpat_assum `!src. copy_old_operand ast src ==> eval_operand src located = _ /\ _`
+       (qspec_then `Var scratch` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+     fs[venomStateTheory.eval_operand_def,ptrDisciplineTheory.op_prov_def] >>
+     irule assignTuplePtrCopyLenTheory.ptr_covers_lookup_frame >>
+     qpat_assum `ptr_covers Js ts scratch ready (type_memory_size tv)` (irule_at Any) >> simp[]) >>
+  `(!base. cenv.ce_imm_alloca = SOME base ==> eval_operand base located = SOME 0w /\
+    copy_old_operand a6 base /\ op_taint td base = {} /\ op_prov Jd base = NONE)` by
+    (rpt strip_tac >> simp[] >>
+     irule exprSimCopyTheory.copy_old_operand_mono >> qexists_tac `ast` >>
+     `ast.cs_next_var <= a6.cs_next_var` by fs[ci_mono_def] >> simp[]) >>
+  mp_tac (Q.INST [`imm` |-> `cenv.ce_imm_alloca`,`root` |-> `scratch`,`dst` |-> `dst`,
+    `k` |-> `type_memory_size tv`,`capacity` |-> `type_memory_size tv`,
+    `n` |-> `type_memory_size tv DIV 32`,`off` |-> `cell`,`a` |-> `b`,
+    `sa` |-> `a6`,`sb` |-> `a7`,`s` |-> `located`,`G` |-> `Jd`,`tn` |-> `td`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,`ctx` |-> `ctx`,`func` |-> `func`,
+    `PG` |-> `PG`,`lo` |-> `lo`] immutableCopyWordsPathTheory.immutable_copy_words_path) >>
+  (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
+  disch_then (qx_choosel_then [`stored`,`Je`,`te`] (map_every assume_tac o CONJUNCTS)) >>
+  `!i. i < type_memory_size tv ==> (cell+i IN te.t_mem <=> b+i IN td.t_mem)` by
+    (rpt strip_tac >>
+     qpat_assum `!x. x IN te.t_mem <=> _` (qspec_then `cell+i` mp_tac) >>
+     `cell+i-cell = i` by decide_tac >> simp[]) >>
+  `!m. mem_agree_outside te.t_mem stored.vs_memory m ==> val_in_memory tv v cell m` by
+    (qspecl_then [`tv`,`v`,`b`,`cell`,`type_memory_size tv`,`td.t_mem`,`te.t_mem`,
+       `located.vs_memory`,`stored.vs_memory`] match_mp_tac
+       robustCopyTransportPtrTheory.robust_val_in_memory_copy_transport >>
+     asm_rewrite_tac[] >>
+     qpat_assum `val_wf tv v` (mp_tac o MATCH_MP (SPEC_ALL exprSimPropsTheory.val_footprint_le)) >> simp[]) >>
+  qexistsl_tac [`stored`,`Je`,`te`] >>
+  `a7.cs_current_bb = a6.cs_current_bb` by
+    (qpat_assum `same_blocks a6 a7` mp_tac >> simp[NoAsms,same_blocks_def]) >>
+  asm_rewrite_tac[] >> simp[] >>
+  qpat_assum `32 * (type_memory_size tv DIV 32) = type_memory_size tv` (fn size =>
+    qpat_assum `located.vs_memory = ready.vs_memory` (fn eq =>
+      qpat_assum `!a n. _ ==> mem_bytes_at a n stored.vs_memory = _`
+        (ACCEPT_TAC o PURE_REWRITE_RULE [size,eq])))
+QED
+
+Resume body_append_nested_frag_full[immutable_append_header]:
   qabbrev_tac `stored_end = stored with vs_inst_idx := LENGTH a7.cs_current_insts` >>
-  `stored_end.vs_labels = gu.vs_labels /\ stored_end.vs_alloca_next = gu.vs_alloca_next /\
+  `stored_end.vs_labels = ready.vs_labels /\ stored_end.vs_alloca_next = ready.vs_alloca_next /\
    stored_end.vs_allocas = located.vs_allocas /\ stored_end.vs_fmp = located.vs_fmp /\
    stored_end.vs_initial_fmp = located.vs_initial_fmp /\ ~stored_end.vs_halted /\
    stored_end.vs_current_bb = a7.cs_current_bb /\
@@ -11548,14 +11711,20 @@ Resume body_append_nested_frag_full[immutable_append_header_word]:
           PURE_REWRITE_TAC [ptrDisciplineTheory.allocas_from_def,eq]) >>
         qpat_assum `allocas_from lo located`
           (ACCEPT_TAC o PURE_REWRITE_RULE [ptrDisciplineTheory.allocas_from_def])) >>
-     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp stored` mp_tac >>
-     simp[Abbr `stored_end`,ptrDisciplineTheory.allocas_below_fmp_def]) >>
+     PURE_REWRITE_TAC [ptrDisciplineTheory.allocas_below_fmp_def] >>
+     map_every (fn fact => qpat_assum fact (PURE_ONCE_REWRITE_TAC o single))
+       [`stored_end.vs_initial_fmp = located.vs_initial_fmp`,
+        `stored_end.vs_fmp = located.vs_fmp`, `stored_end.vs_allocas = located.vs_allocas`] >>
+     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp located`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [ptrDisciplineTheory.allocas_below_fmp_def])) >>
   `!src. copy_old_operand a3 src ==> eval_operand src stored_end = eval_operand src checked /\
     op_taint te src = op_taint tc src /\ op_prov Je src = op_prov Jc src` by
     (qx_gen_tac `src'` >> strip_tac >>
      `copy_old_operand a6 src'` by
        (match_mp_tac (Q.INST [`st` |-> `a3`] exprSimCopyTheory.copy_old_operand_mono) >>
-        fs[ci_mono_def]) >>
+        conj_tac >-
+          (qpat_assum `ci_mono a3 a6` (ACCEPT_TAC o cj 2 o REWRITE_RULE [ci_mono_def])) >>
+        first_assum ACCEPT_TAC) >>
      `eval_operand src' located = eval_operand src' checked /\
        op_taint td src' = op_taint tc src' /\ op_prov Jd src' = op_prov Jc src'` by
        (irule decoderArraySetupPtrTheory.old_operand_ghost_frame >>
@@ -11588,14 +11757,14 @@ Resume body_append_nested_frag_full[immutable_append_header_word]:
     (qpat_assum `typed_copy_state_frame a7 0 0 stored_end at_store`
       (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
      fs[venomStateTheory.venom_state_component_equality]) >>
-  `!src. copy_old_operand sr src ==> eval_operand src at_store = eval_operand src gu /\
-    op_taint th src = op_taint tg src /\ op_prov Jh src = op_prov Gg src` by
+  `!src. copy_old_operand ast src ==> eval_operand src at_store = eval_operand src ready /\
+    op_taint th src = op_taint ts src /\ op_prov Jh src = op_prov Js src` by
     (qx_gen_tac `src'` >> strip_tac >>
      `copy_old_operand a7 src'` by
-       (match_mp_tac (Q.INST [`st` |-> `sr`] exprSimCopyTheory.copy_old_operand_mono) >>
+       (match_mp_tac (Q.INST [`st` |-> `ast`] exprSimCopyTheory.copy_old_operand_mono) >>
         conj_tac >-
           (map_every (fn fact => qpat_assum fact mp_tac)
-             [`ci_mono sr a3`,`ci_mono a3 a6`,`ci_mono a6 a7`] >>
+             [`ci_mono ast a3`,`ci_mono a3 a6`,`ci_mono a6 a7`] >>
            POP_ASSUM_LIST kall_tac >> simp[ci_mono_def] >> decide_tac) >>
         first_assum ACCEPT_TAC) >>
      `eval_operand src' at_store = eval_operand src' stored_end /\
@@ -11617,18 +11786,14 @@ Resume body_append_nested_frag_full[immutable_append_header_word]:
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
       (qx_choosel_then [`Jf`,`tf`,`finished`] (map_every assume_tac o CONJUNCTS)))))) >>
-  suspend "immutable_append_memory_word"
+  suspend "immutable_append_memory"
 QED
 
-Resume body_append_nested_frag_full[immutable_append_memory_word]:
+Resume body_append_nested_frag_full[immutable_append_memory]:
   `head+32 <= cell` by simp[Abbr `cell`] >>
-  `at_store.vs_memory = stored.vs_memory /\ located.vs_memory = gu.vs_memory /\
-   td.t_mem = tg.t_mem /\ th.t_mem = te.t_mem` by
+  `at_store.vs_memory = stored.vs_memory /\ located.vs_memory = ready.vs_memory /\
+   td.t_mem = ts.t_mem /\ th.t_mem = te.t_mem` by
     (simp[Abbr `stored_end`] >> metis_tac[]) >>
-  `!m. mem_agree_outside te.t_mem stored.vs_memory m ==> val_in_memory tv v cell m` by
-    (mp_tac (Q.INST [`ty` |-> `elem`,`tenv` |-> `get_tenv cx`,
-       `tv` |-> `tv`,`v` |-> `v`,`dirty` |-> `td.t_mem`,`off` |-> `cell`,`s` |-> `located`]
-       assignTuplePtrStoreWordTheory.typed_word_store_robust_ptr) >> asm_rewrite_tac[]) >>
   `mem_bytes_at cell (type_memory_size tv) finished.vs_memory =
     mem_bytes_at cell (type_memory_size tv) stored.vs_memory` by
     (map_every (fn fact => qpat_assum fact (PURE_ONCE_REWRITE_TAC o single))
@@ -11656,29 +11821,27 @@ Resume body_append_nested_frag_full[immutable_append_memory_word]:
     (qpat_assum `tf.t_mem = _` (PURE_ONCE_REWRITE_TAC o single) >>
      qpat_assum `w2n (n2w head:bytes32) = head` (PURE_ONCE_REWRITE_TAC o single) >>
      simp[pred_setTheory.DISJOINT_DEF,pred_setTheory.EXTENSION] >> metis_tac[]) >>
-  `!a n. (a+n <= head \/ head+32 <= a) /\ (a+n <= cell \/ cell+32 <= a) ==>
-    mem_bytes_at a n finished.vs_memory = mem_bytes_at a n gu.vs_memory` by
+  `!a n. (a+n <= head \/ head+32 <= a) /\ (a+n <= cell \/ cell+type_memory_size tv <= a) ==>
+    mem_bytes_at a n finished.vs_memory = mem_bytes_at a n ready.vs_memory` by
     (qx_genl_tac [`probe_pos`,`probe_count`] >> disch_then (map_every assume_tac o CONJUNCTS) >>
      map_every (fn fact => qpat_assum fact (PURE_ONCE_REWRITE_TAC o single))
        [`finished.vs_memory = _`,`w2n (n2w head:bytes32) = head`] >>
      qpat_assum `probe_pos+probe_count <= head \/ head+32 <= probe_pos`
        (fn bound => REWRITE_TAC [MATCH_MP (SPEC_ALL valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint) bound]) >>
+     simp[] >>
+     qpat_assum `!a n. _ ==> mem_bytes_at a n stored.vs_memory = _`
+       (qspecl_then [`probe_pos`,`probe_count`] (drule_then (fn th => simp[th])))) >>
+  `!i. ~(head <= i /\ i < head+32) /\ ~(cell <= i /\ i < cell+type_memory_size tv) ==>
+    (i IN tf.t_mem <=> i IN ts.t_mem)` by
+    (qx_gen_tac `i` >> disch_then (map_every assume_tac o CONJUNCTS) >>
      map_every (fn fact => qpat_assum fact (PURE_ONCE_REWRITE_TAC o single))
-       [`at_store.vs_memory = stored.vs_memory`,`stored.vs_memory = _`,`w2n (n2w cell:bytes32) = cell`] >>
-     qpat_assum `probe_pos+probe_count <= cell \/ cell+32 <= probe_pos`
-       (fn bound => REWRITE_TAC [MATCH_MP (SPEC_ALL valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint) bound]) >>
-     simp[]) >>
-  `!i. ~(head <= i /\ i < head+32) /\ ~(cell <= i /\ i < cell+32) ==>
-    (i IN tf.t_mem <=> i IN tg.t_mem)` by
-    (rpt strip_tac >>
-     map_every (fn fact => qpat_assum fact (PURE_ONCE_REWRITE_TAC o single))
-       [`tf.t_mem = _`,`w2n (n2w head:bytes32) = head`,`th.t_mem = te.t_mem`,
-        `te.t_mem = _`,`w2n (n2w cell:bytes32) = cell`,`td.t_mem = tg.t_mem`] >>
-     simp[]) >>
+       [`tf.t_mem = _`,`w2n (n2w head:bytes32) = head`,`th.t_mem = te.t_mem`] >>
+     qpat_assum `!i. ~(cell <= i /\ i < _) ==> _`
+       (qspec_then `i` (drule_then (fn th => simp[th])))) >>
   `!m. mem_agree_outside tf.t_mem finished.vs_memory m ==>
     val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV (xs ++ [v]))) head m` by
     (mp_tac (Q.INST [`tv` |-> `tv`,`v` |-> `v`,`off` |-> `head`,`vs` |-> `xs`,`cap` |-> `cap`,
-       `old_taint` |-> `tg.t_mem`,`old_memory` |-> `gu.vs_memory`,
+       `old_taint` |-> `ts.t_mem`,`old_memory` |-> `ready.vs_memory`,
        `new_taint` |-> `tf.t_mem`,`new_memory` |-> `finished.vs_memory`] append_memory_robust_array) >>
      impl_tac >-
        (qpat_assum `Abbrev (cell = _)` (fn eq =>
@@ -11690,30 +11853,30 @@ Resume body_append_nested_frag_full[immutable_append_memory_word]:
         >- first_assum ACCEPT_TAC
         >- first_assum ACCEPT_TAC >>
         qx_gen_tac `i` >> disch_then (map_every assume_tac o CONJUNCTS) >>
-        `head + 32 + (LENGTH xs+1)*type_memory_size tv = cell+32` by
+        `head + 32 + (LENGTH xs+1)*type_memory_size tv = cell+type_memory_size tv` by
           simp[Abbr `cell`,arithmeticTheory.RIGHT_ADD_DISTRIB] >>
-        `~(cell <= i /\ i < cell+32)` by
-          (qpat_assum `head+32+(LENGTH xs+1)*type_memory_size tv = cell+32` (fn eq =>
+        `~(cell <= i /\ i < cell+type_memory_size tv)` by
+          (qpat_assum `head+32+(LENGTH xs+1)*type_memory_size tv = cell+type_memory_size tv` (fn eq =>
              qpat_assum `~(cell <= i /\ i < head+32+(LENGTH xs+1)*type_memory_size tv)`
                (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
         conj_tac
         >- (qpat_assum `!a n. _ ==> mem_bytes_at a n finished.vs_memory = _`
                (qspecl_then [`i`,`1`] MATCH_MP_TAC) >>
             qpat_assum `~(head <= i /\ i < head+32)` mp_tac >>
-            qpat_assum `~(cell <= i /\ i < cell+32)` mp_tac >>
+            qpat_assum `~(cell <= i /\ i < cell+type_memory_size tv)` mp_tac >>
             POP_ASSUM_LIST kall_tac >> decide_tac) >>
-        qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tg.t_mem)`
+        qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN ts.t_mem)`
           (qspec_then `i` MATCH_MP_TAC) >>
         asm_rewrite_tac[]) >> simp[]) >>
-  suspend "immutable_append_finish_word"
+  suspend "immutable_append_finish"
 QED
 
-Resume body_append_nested_frag_full[immutable_append_finish_word]:
+Resume body_append_nested_frag_full[immutable_append_finish]:
   qabbrev_tac `q = finished with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (gu,Gg,tg) [] (OK q,Jf,tf)` by
+  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (ready,Js,ts) [] (OK q,Jf,tf)` by
     (gen_tac >>
      map_every (fn fact => qpat_assum fact (qspec_then `D` mp_tac))
-      [`!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (gu,Gg,tg) [] (OK checked,Jc,tc)`,
+      [`!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (ready,Js,ts) [] (OK checked,Jc,tc)`,
        `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (checked,Jc,tc) [] (OK located,Jd,td)`,
        `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (located,Jd,td) [] (OK _,Je,te)`,
        `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (stored_end,Je,te) [] (OK at_store,Jh,th)`,
@@ -11724,19 +11887,19 @@ Resume body_append_nested_frag_full[immutable_append_finish_word]:
        PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
      POP_ASSUM_LIST kall_tac >>
      metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
-  `(q with <|vs_vars := gu.vs_vars; vs_memory := gu.vs_memory;
-     vs_immutables := gu.vs_immutables; vs_prev_bb := gu.vs_prev_bb;
-     vs_current_bb := gu.vs_current_bb; vs_inst_idx := gu.vs_inst_idx|>) = gu /\
+  `(q with <|vs_vars := ready.vs_vars; vs_memory := ready.vs_memory;
+     vs_immutables := ready.vs_immutables; vs_prev_bb := ready.vs_prev_bb;
+     vs_current_bb := ready.vs_current_bb; vs_inst_idx := ready.vs_inst_idx|>) = ready /\
    ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
    q.vs_inst_idx = LENGTH sb.cs_current_insts` by
     (map_every (fn fact => qpat_assum fact mp_tac)
-       [`typed_copy_state_frame sr 0 0 gu checked`,
+       [`typed_copy_state_frame ast 0 0 ready checked`,
         `typed_copy_state_frame a3 0 0 checked located`,
         `(stored with <|vs_vars := _; vs_memory := _; vs_immutables := _|>) = located`,
         `typed_copy_state_frame a7 0 0 stored_end at_store`,
         `(finished with <|vs_vars := _; vs_memory := _; vs_immutables := _|>) = at_store`,
         `sb.cs_current_bb = a8.cs_current_bb`,`at_store.vs_current_bb = a8.cs_current_bb`,
-        `~gu.vs_halted`] >>
+        `~ready.vs_halted`] >>
      PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def]
        (ASSUME ``Abbrev (q = finished with vs_inst_idx := LENGTH sb.cs_current_insts)``),
        REWRITE_RULE [markerTheory.Abbrev_def]
@@ -11744,65 +11907,60 @@ Resume body_append_nested_frag_full[immutable_append_finish_word]:
      POP_ASSUM_LIST kall_tac >>
      simp[typed_copy_state_frame_def,venomStateTheory.venom_state_component_equality] >>
      rpt strip_tac >> simp[]) >>
-  `LENGTH gu.vs_memory <= LENGTH q.vs_memory` by
-    (`LENGTH located.vs_memory <= LENGTH stored.vs_memory` by
-       (qpat_assum `stored.vs_memory = _` (PURE_ONCE_REWRITE_TAC o single) >>
-        ACCEPT_TAC (Q.SPECL [`w2n (n2w cell:bytes32)`,`typed_val_to_w256 tv v`,`located`]
-          venomMemPropsTheory.mstore_memory_nondecreasing)) >>
-     `LENGTH at_store.vs_memory <= LENGTH finished.vs_memory` by
+  `LENGTH ready.vs_memory <= LENGTH q.vs_memory` by
+    (`LENGTH at_store.vs_memory <= LENGTH finished.vs_memory` by
        (qpat_assum `finished.vs_memory = _` (PURE_ONCE_REWRITE_TAC o single) >>
         ACCEPT_TAC (Q.SPECL [`w2n (n2w head:bytes32)`,`n2w (LENGTH (xs:value list)+1)`,`at_store`]
           venomMemPropsTheory.mstore_memory_nondecreasing)) >>
      map_every (fn fact => qpat_assum fact mp_tac)
        [`LENGTH located.vs_memory <= LENGTH stored.vs_memory`,
         `LENGTH at_store.vs_memory <= LENGTH finished.vs_memory`,
-        `at_store.vs_memory = stored.vs_memory`,`located.vs_memory = gu.vs_memory`] >>
+        `at_store.vs_memory = stored.vs_memory`,`located.vs_memory = ready.vs_memory`] >>
      qunabbrev_tac `q` >> POP_ASSUM_LIST kall_tac >> simp[] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   `!a n. regions_disjoint a n head (type_memory_size (ArrayTV tv (Dynamic cap))) ==>
-    mem_bytes_at a n q.vs_memory = mem_bytes_at a n gu.vs_memory` by
+    mem_bytes_at a n q.vs_memory = mem_bytes_at a n ready.vs_memory` by
     (qx_genl_tac [`start'`,`width'`] >> strip_tac >>
      simp[NoAsms,Abbr `q`] >>
      qpat_assum `!a n. _ ==> mem_bytes_at a n finished.vs_memory = _`
        (qspecl_then [`start'`,`width'`] MATCH_MP_TAC) >>
      map_every (fn fact => qpat_assum fact mp_tac)
        [`regions_disjoint start' width' head _`,`cell + type_memory_size tv <= lo`,
-        `head+32 <= cell`,`LENGTH xs < cap`,`type_memory_size tv = 32`] >>
+        `head+32 <= cell`,`LENGTH xs < cap`] >>
      `LENGTH xs * type_memory_size tv + type_memory_size tv <= cap * type_memory_size tv` by
        (irule vyperLookupStorageTheory.array_index_element_end_bound >> first_assum ACCEPT_TAC) >>
      qpat_assum `LENGTH xs * type_memory_size tv + type_memory_size tv <= cap * type_memory_size tv` mp_tac >>
      qunabbrev_tac `cell` >> POP_ASSUM_LIST kall_tac >>
      simp[regions_disjoint_def,valueEncodingTheory.type_memory_size_def] >> decide_tac) >>
   `!i. ~(head <= i /\ i < head+type_memory_size (ArrayTV tv (Dynamic cap))) /\
-      i IN tf.t_mem ==> i IN tg.t_mem` by
+      i IN tf.t_mem ==> i IN ts.t_mem` by
     (qx_gen_tac `i` >> disch_then (map_every assume_tac o CONJUNCTS) >>
      `LENGTH xs * type_memory_size tv + type_memory_size tv <= cap * type_memory_size tv` by
        (irule vyperLookupStorageTheory.array_index_element_end_bound >> first_assum ACCEPT_TAC) >>
-     `~(head <= i /\ i < head+32) /\ ~(cell <= i /\ i < cell+32)` by
+     `~(head <= i /\ i < head+32) /\ ~(cell <= i /\ i < cell+type_memory_size tv)` by
        (map_every (fn fact => qpat_assum fact mp_tac)
-          [`~(head <= i /\ i < _)`,`LENGTH xs * type_memory_size tv + type_memory_size tv <= cap * type_memory_size tv`,
-           `type_memory_size tv = 32`] >>
+          [`~(head <= i /\ i < _)`,`LENGTH xs * type_memory_size tv + type_memory_size tv <= cap * type_memory_size tv`] >>
         qunabbrev_tac `cell` >> POP_ASSUM_LIST kall_tac >>
         simp[valueEncodingTheory.type_memory_size_def] >> decide_tac) >>
-     qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tg.t_mem)`
+     qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN ts.t_mem)`
        (qspec_then `i` mp_tac) >>
      (impl_tac >- asm_rewrite_tac[]) >>
      disch_then (PURE_ONCE_REWRITE_TAC o single o SYM) >>
      first_assum ACCEPT_TAC) >>
-  suspend "immutable_append_word_frame"
+  suspend "immutable_append_runtime_frame"
 QED
 
-Resume body_append_nested_frag_full[immutable_append_word_frame]:
-  `sr.cs_next_var <= a8.cs_next_var` by
+Resume body_append_nested_frag_full[immutable_append_runtime_frame]:
+  `ast.cs_next_var <= a8.cs_next_var` by
     (map_every (fn fact => qpat_assum fact mp_tac)
-       [`ci_mono sr a3`,`ci_mono a3 a6`,`ci_mono a6 a7`,`ci_mono a7 a8`] >>
+       [`ci_mono ast a3`,`ci_mono a3 a6`,`ci_mono a6 a7`,`ci_mono a7 a8`] >>
      POP_ASSUM_LIST kall_tac >> simp[ci_mono_def] >> decide_tac) >>
-  `!var. not_fresh_at sr var ==> lookup_var var q = lookup_var var gu /\
-      FLOOKUP Jf var = FLOOKUP Gg var /\ op_taint tf (Var var) = op_taint tg (Var var)` by
+  `!var. not_fresh_at ast var ==> lookup_var var q = lookup_var var ready /\
+      FLOOKUP Jf var = FLOOKUP Js var /\ op_taint tf (Var var) = op_taint ts (Var var)` by
     (qx_gen_tac `var'` >> strip_tac >>
      `not_fresh_at a8 var'` by
-       (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sr` >> simp[]) >>
-     `copy_old_operand sr (Var var')` by simp[exprSimCopyTheory.copy_old_operand_def] >>
-     qpat_assum `!src. copy_old_operand sr src ==> eval_operand src at_store = _ /\ _`
+       (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `ast` >> simp[]) >>
+     `copy_old_operand ast (Var var')` by simp[exprSimCopyTheory.copy_old_operand_def] >>
+     qpat_assum `!src. copy_old_operand ast src ==> eval_operand src at_store = _ /\ _`
        (qspec_then `Var var'` (drule_then (map_every assume_tac o CONJUNCTS))) >>
      qpat_assum `!p. not_fresh_at a8 p ==> FLOOKUP Jf p = _ /\ _`
        (qspec_then `var'` (drule_then (map_every assume_tac o CONJUNCTS))) >>
@@ -11810,10 +11968,10 @@ Resume body_append_nested_frag_full[immutable_append_word_frame]:
        (qspec_then `var'` (drule_then assume_tac)) >>
      fs[Abbr `q`,venomStateTheory.eval_operand_def,ptrDisciplineTheory.op_prov_def,
         blockPrefixEquivTheory.lookup_var_set_inst_idx]) >>
-  suspend "immutable_append_source_word"
+  suspend "immutable_append_source"
 QED
 
-Resume body_append_nested_frag_full[immutable_append_source_word]:
+Resume body_append_nested_frag_full[immutable_append_source]:
   `allocas_from lo s0` by
     (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
@@ -11857,28 +12015,28 @@ Resume body_append_nested_frag_full[immutable_append_source_word]:
   qpat_assum `mem_path_offset capture_tv path = SOME (capture_offset,ArrayTV tv (Dynamic cap))` (irule_at Any) >>
   qpat_assum `FLOOKUP cenv.ce_module_vars (place_src,place_id) = SOME (ImmutableLoc capture_off)` (irule_at Any) >>
   qpat_assum `expr_sim_inv_mods cenv.ce_modules cenv cx env rhs_state` (irule_at Any) >>
-  qexistsl_tac [`tops`,`tn0`,`tf`,`sr`,`sb`,`sa`,`s0`,`q`,`lctx`,`root_ty`,`exps`,`es`,`d`,
+  qexistsl_tac [`tops`,`tn0`,`tf`,`ast`,`sb`,`sa`,`s0`,`q`,`lctx`,`root_ty`,`exps`,`es`,`d`,
                `\H res ee gt r. F`,`Jf`,`G0`] >>
-  suspend "immutable_append_outcome_word"
+  suspend "immutable_append_outcome"
 QED
 
-Resume body_append_nested_frag_full[immutable_append_outcome_word]:
-  `tf.t_stor = tg.t_stor /\ tf.t_trans = tg.t_trans` by metis_tac[] >>
-  `sr.cs_next_var <= sb.cs_next_var` by
-    (qpat_assum `ci_mono sr sb` (ACCEPT_TAC o cj 2 o REWRITE_RULE [ci_mono_def])) >>
+Resume body_append_nested_frag_full[immutable_append_outcome]:
+  `tf.t_stor = ts.t_stor /\ tf.t_trans = ts.t_trans` by metis_tac[] >>
+  `ast.cs_next_var <= sb.cs_next_var` by
+    (qpat_assum `ci_mono ast sb` (ACCEPT_TAC o cj 2 o REWRITE_RULE [ci_mono_def])) >>
   qpat_assum `Abbrev (head = _)` (fn eq =>
     PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
   `!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory (ArrayTV tv (Dynamic cap)) arr head m` by
     (simp[NoAsms,Abbr `q`,Abbr `arr`] >> first_assum ACCEPT_TAC) >>
   BETA_TAC >> asm_rewrite_tac[] >> reverse conj_tac
-  >- suspend "immutable_append_keep_word" >>
+  >- suspend "immutable_append_keep" >>
   qx_gen_tac `hh` >> strip_tac >>
   qpat_assum `!hh. valid_horizon cx st0 hh rhs_state.storage_trace ==> _ /\ _`
     (qspec_then `hh` (drule_then (map_every assume_tac o CONJUNCTS))) >>
   simp[]
 QED
 
-Resume body_append_nested_frag_full[immutable_append_keep_word]:
+Resume body_append_nested_frag_full[immutable_append_keep]:
   qx_genl_tac [`hh`,`res'`,`ef`,`J`,`tt`,`after`] >>
   disch_then (qx_choose_then `cf` (map_every assume_tac o CONJUNCTS)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -11887,7 +12045,7 @@ Resume body_append_nested_frag_full[immutable_append_keep_word]:
   irule ctor_immutable_kept_accesses_mono >>
   qexists_tac `stmts_accesses cenv.ce_modules [Append t e] ++ [WriteAcc (StateRef (place_src,place_id))]` >>
   reverse conj_tac
-  >- (irule ctor_immutable_kept_append >> qexistsl_tac [`gu`,`tg`] >> asm_rewrite_tac[]) >>
+  >- (irule ctor_immutable_kept_append >> qexistsl_tac [`ready`,`ts`] >> asm_rewrite_tac[]) >>
   `MEM (WriteAcc (StateRef (place_src,place_id))) (stmts_accesses cenv.ce_modules [Append t e])` by
     (mp_tac (Q.INST [`writes` |-> `[WriteAcc (StateRef (place_src,place_id))]`,
        `mods` |-> `cenv.ce_modules`,`t` |-> `t`,`e` |-> `e`]
@@ -11896,7 +12054,180 @@ Resume body_append_nested_frag_full[immutable_append_keep_word]:
 QED
 
 Resume body_append_nested_frag_full[immutable_append_stage]:
-  cheat
+  qpat_assum `~is_word_type elem` (fn nonword =>
+    qpat_assum `if is_word_type elem then
+       compile_dynarray_append cenv (Var x) vop _ _ _ _ _ T LocCode sr = _ else _`
+      (qx_choosel_then [`tmp`,`sc`,`sd`] strip_assume_tac o SRULE [nonword])) >>
+  drule_all_then (qx_choosel_then [`stv`,`source_var`,`sw`] (map_every assume_tac o CONJUNCTS))
+    (INST_TYPE [alpha |-> ``:256``] append_aggregate_input) >>
+  qpat_x_assum `vop = Var source_var` SUBST_ALL_TAC >>
+  `expr_val_at cenv cx (lowered_value_type cenv e) sp sr rhs_state v (Var source_var) gu` by
+    (irule append_expr_val_at_recheck_frame >> simp[] >>
+     qexistsl_tac [`sm`,`u`] >> simp[]) >>
+  `not_fresh_at sr source_var` by
+    (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sm` >> fs[ci_mono_def]) >>
+  `lookup_var source_var gu = SOME sw /\ ptr_covers Gg tg source_var gu (type_memory_size stv)` by
+    (conj_tac >- simp[] >>
+     qpat_assum `ptr_covers Gr trhs source_var u _` mp_tac >>
+     simp[NoAsms,ptr_covers_def] >> simp[]) >>
+  `ci_mono sr sc /\ ci_mono sc sd /\ ci_mono sd sb` by
+    (conj_tac >-
+       (qpat_assum `compile_alloc_buffer _ sr = _` (fn eq =>
+          mp_tac (Q.SPECL [`type_memory_bytes cenv elem`,`sr`] ci_mono_compile_alloc_buffer) >> simp[eq])) >>
+     conj_tac >-
+       (qpat_assum `compile_store_memory _ _ _ _ _ sc = _` mp_tac >>
+        POP_ASSUM_LIST kall_tac >> metis_tac[ci_mono_compile_store_memory,pairTheory.SND]) >>
+     qpat_assum `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ sd = ((),sb)` mp_tac >>
+     POP_ASSUM_LIST kall_tac >> metis_tac[ci_mono_compile_dynarray_append,pairTheory.SND]) >>
+  `ci_mono sr sd` by (irule exprLoweringPropsTheory.ci_mono_trans >> qexists_tac `sc` >> simp[]) >>
+  `cs_extends sr sc /\ cs_extends sc sd /\ cs_extends sd sb` by fs[ci_mono_def] >>
+  `fn_has_code sr sc func /\ fn_has_code sc sd func /\ fn_has_code sd sb func` by
+    (qpat_assum `fn_has_code sr sb func` mp_tac >>
+     qpat_assum `cs_extends sr sc` mp_tac >> qpat_assum `cs_extends sc sd` mp_tac >>
+     qpat_assum `cs_extends sd sb` mp_tac >> POP_ASSUM_LIST kall_tac >>
+     metis_tac[fragExecTheory.fn_has_code_split,compileEnvTheory.cs_extends_trans]) >>
+  `target_place_type cenv t = SOME (ValPT (ArrayT elem (Dynamic cap)))` by
+    (drule_all_then strip_assume_tac (SPEC_ALL bodyFullTargetRootsTheory.immutable_target_place_type) >> fs[]) >>
+  `type_memory_size tv + 64 < dimword (:256)` by
+    (`type_memory_bytes cenv elem < 2**64` by
+       (qpat_assum `target_place_type cenv t = _` (fn ty =>
+          qpat_assum `stmt_exprs_ok cenv (Append t e)`
+            (mp_tac o SRULE [stmt_exprs_ok_def,allocLimitsTheory.alloc_limits_stmt_def,ty])) >> simp[]) >>
+     qpat_assum `type_memory_bytes cenv elem = type_memory_size tv` (fn size =>
+       qpat_assum `type_memory_bytes cenv elem < 2**64` (mp_tac o PURE_REWRITE_RULE [size])) >>
+     simp[NoAsms,wordsTheory.dimword_def] >> decide_tac) >>
+  drule bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata >> strip_tac >>
+  qpat_assum `expr_sim_inv_mods _ cenv cx env rhs_state`
+    (strip_assume_tac o MATCH_MP internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>
+  `compile_alloc_buffer (type_memory_size tv) sr = (tmp,sc)` by
+    (qpat_assum `type_memory_bytes cenv elem = type_memory_size tv` (fn size =>
+       qpat_assum `compile_alloc_buffer (type_memory_bytes cenv elem) sr = _`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [size]))) >>
+  `compile_dynarray_append cenv (Var x) tmp.buf_operand 32 (type_memory_size tv)
+    elem elem cap F LocCode sd = ((),sb)` by
+    (qpat_assum `word_scale LocCode = 32` (fn scale =>
+      qpat_assum `elem_size_in_location cenv LocCode elem = type_memory_size tv` (fn size =>
+        qpat_assum `compile_dynarray_append cenv (Var x) _ (word_scale LocCode) _ _ _ _ F LocCode sd = _`
+          (ACCEPT_TAC o PURE_REWRITE_RULE [scale,size])))) >>
+  suspend "immutable_append_stage_run"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_stage_run]:
+  qpat_assum `stmt_state_rel H ctx func cenv cx rhs_state gu`
+    (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`)
+      (drule_at_then (Pat `compile_store_memory _ _ _ _ _ _ = _`)
+        (drule_at_then (Pat `expr_val_at _ _ _ _ _ _ _ _ _`)
+          (drule_at_then (Pat `ptr_covers _ _ _ _ _`) mp_tac)))
+      (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``] append_storage_aggregate_stage_ready)) >>
+  disch_then (qspecl_then [`sw`,`type_memory_size tv`,`lo`,
+    `gas_explicit_sites ctx shadow_ctx`,`tv`,`PG`] mp_tac) >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`staged`,`root`,`b`,`Gs`,`stage_tn`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `tmp.buf_operand = Var root` SUBST_ALL_TAC >>
+  suspend "immutable_append_stage_frame"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_stage_frame]:
+  `!hf. valid_horizon cx st0 hf rhs_state.storage_trace ==>
+    stmt_state_rel hf ctx func cenv cx rhs_state staged /\
+    storage_well_formed_on cx rhs_state (FST hf) /\
+    ghost_inv_at (DF hf) lo d cenv cx rhs_state Gs stage_tn staged` by
+    (qx_gen_tac `hf` >> strip_tac >>
+     qpat_assum `!hf. valid_horizon _ _ hf rhs_state.storage_trace ==>
+       stmt_state_rel hf ctx func cenv cx rhs_state gu /\ _`
+       (qspec_then `hf` (drule_then strip_assume_tac)) >> simp[]) >>
+  `stmt_state_rel H ctx func cenv cx rhs_state staged /\
+   ghost_inv_at (DF H) lo d cenv cx rhs_state Gs stage_tn staged` by simp[] >>
+  `sr.cs_next_var <= sd.cs_next_var /\ sr.cs_next_id <= sd.cs_next_id` by
+    (qpat_assum `ci_mono sr sd` (mp_tac o REWRITE_RULE [ci_mono_def]) >> simp[]) >>
+  `sa.cs_next_var <= sd.cs_next_var /\ sa.cs_next_id <= sd.cs_next_id` by decide_tac >>
+  `local_ptrs_reserved cenv sd` by
+    (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >> qexists_tac `sr` >> simp[]) >>
+  `(!q sz. cenv.ce_return_buf = SOME (PtrVar (Var q) sz) ==> not_fresh_at sd q) /\
+   (!q sz. cenv.ce_return_pc = SOME (PtrVar (Var q) sz) ==> not_fresh_at sd q)` by
+    (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+     qexists_tac `sr` >> simp[] >> goal_assum (drule_at Any)) >>
+  `return_buf_frame d cenv sd staged` by
+    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
+     qexistsl_tac [`cenv`,`gu`,`sr`] >> simp[] >>
+     rpt strip_tac >> qpat_assum `!x. not_fresh_at sr x ==> not_fresh_at sd x /\ _`
+       (drule_then strip_assume_tac) >> simp[]) >>
+  `eval_operand (Var x) staged = SOME (n2w (capture_off+capture_offset)) /\
+    op_taint stage_tn (Var x) = {} /\ op_prov Gs (Var x) = NONE /\ copy_old_operand sd (Var x)` by
+    (`not_fresh_at sr x` by
+       (qpat_assum `copy_old_operand sr (Var x)` mp_tac >> simp[exprSimCopyTheory.copy_old_operand_def]) >>
+     qpat_assum `!x. not_fresh_at sr x ==> not_fresh_at sd x /\ _`
+       (qspec_then `x` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+     PURE_REWRITE_TAC [exprSimCopyTheory.copy_old_operand_def,venomStateTheory.eval_operand_def,
+       ptrDisciplineTheory.op_prov_def] >>
+     map_every (fn fact => qpat_assum fact (PURE_ONCE_REWRITE_TAC o single))
+       [`lookup_var x staged = lookup_var x gu`,`FLOOKUP Gs x = FLOOKUP Gg x`,
+        `op_taint stage_tn (Var x) = op_taint tg (Var x)`] >>
+     qpat_assum `eval_operand (Var x) gu = _`
+       (assume_tac o PURE_REWRITE_RULE [venomStateTheory.eval_operand_def]) >>
+     qpat_assum `op_prov Gg (Var x) = NONE`
+       (assume_tac o SIMP_RULE (srw_ss()) [ptrDisciplineTheory.op_prov_def]) >>
+     SIMP_TAC (srw_ss()) [] >> asm_rewrite_tac[] >> simp[]) >>
+  `!region. cenv.ce_imm_alloca = SOME region ==> eval_operand region staged = SOME 0w /\
+    copy_old_operand sd region /\ op_taint stage_tn region = {} /\ op_prov Gs region = NONE` by
+    (match_mp_tac (Q.INST [`ce` |-> `cenv`,`sa` |-> `sd`,`s` |-> `staged`,
+      `ee` |-> `rhs_state`,`G` |-> `Gs`,`tn` |-> `stage_tn`,`lo` |-> `lo`,`d` |-> `d`,
+      `H` |-> `H`,`D` |-> `DF H`,`ctx` |-> `ctx`,`func` |-> `func`,`cx` |-> `cx`]
+      (INST_TYPE [alpha |-> ``:256``] bodyFullImmutablePathStoreTheory.immutable_path_store_base_operand)) >>
+     asm_rewrite_tac[] >> decide_tac) >>
+  drule_all_then (qx_choose_then `live_xs` (map_every assume_tac o CONJUNCTS))
+    (Q.INST [`s` |-> `staged`, `G` |-> `Gs`, `tn` |-> `stage_tn`, `ee` |-> `rhs_state`,
+       `path` |-> `path`, `id` |-> `place_id`, `v` |-> `ArrayV (DynArrayV xs)`, `off` |-> `capture_off`,
+       `lo` |-> `lo`] extend_immutable_array_view) >>
+  `live_xs = xs` by fs[] >>
+  qpat_x_assum `live_xs = xs` SUBST_ALL_TAC >>
+  suspend "immutable_append_stage_kept"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_stage_kept]:
+  `alloca_frame cenv es sa s0 cenv rhs_state staged` by
+    (irule stmtSimDefsTheory.alloca_frame_trans >>
+     qexistsl_tac [`cenv`,`rhs_state`,`gu`,`sr`] >> simp[]) >>
+  `!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
+    (!n a len. local_region cenv es.scopes s0 n a len ==> off+sz <= a \/ a+len <= off) /\
+    off <= i /\ i < off+sz /\ i IN stage_tn.t_mem ==> i IN tn0.t_mem` by
+    (qx_genl_tac [`aid`,`off`,`sz`,`i`] >> strip_tac >>
+     `FLOOKUP gu.vs_allocas aid = SOME (off,sz) /\ aid < sr.cs_next_id` by (simp[] >> decide_tac) >>
+     `i IN tg.t_mem` by
+       (qpat_assum `!aid off sz. aid < sr.cs_next_id /\ FLOOKUP gu.vs_allocas aid = SOME (off,sz) ==> _`
+          (qspecl_then [`aid`,`off`,`sz`] mp_tac) >>
+        simp[] >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
+     qpat_assum `!aid off sz i. _ ==> i IN tn0.t_mem`
+       (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >> simp[] >>
+     disch_then irule >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Append t e]) cenv cx s0 tn0 staged stage_tn` by
+    (irule ctor_immutable_kept_extend_frame >>
+     qexistsl_tac [`gu`,`tg`] >>
+     conj_tac
+     >- (rpt strip_tac >> irule abiDecodeStaticPropsTheory.mem_bytes_at_bytewise >>
+         qx_gen_tac `byte` >> strip_tac >>
+         qpat_assum `!i. _ ==> mem_bytes_at i 1 staged.vs_memory = _ /\ _`
+           (qspec_then `byte` mp_tac) >>
+         impl_tac >-
+           (qpat_assum `byte < off'+len` mp_tac >> qpat_assum `off'+len <= lo` mp_tac >>
+            qpat_assum `lo <= b` mp_tac >> POP_ASSUM_LIST kall_tac >> decide_tac) >> simp[]) >>
+     conj_tac
+     >- (qx_gen_tac `byte` >> strip_tac >>
+         qpat_assum `!i. _ ==> mem_bytes_at i 1 staged.vs_memory = _ /\ _`
+           (qspec_then `byte` mp_tac) >>
+         impl_tac >-
+           (qpat_assum `byte < lo` mp_tac >> qpat_assum `lo <= b` mp_tac >>
+            POP_ASSUM_LIST kall_tac >> decide_tac) >> simp[]) >>
+     first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`sd`,`Var root`,`elem`,`staged`,`Gs`,`stage_tn`] >>
+  asm_rewrite_tac[] >> rpt conj_tac
+  >- (qpat_assum `s0.vs_alloca_next <= gu.vs_alloca_next` mp_tac >>
+      qpat_assum `gu.vs_alloca_next <= staged.vs_alloca_next` mp_tac >>
+      POP_ASSUM_LIST kall_tac >> decide_tac)
+  >- simp[]
+  >- simp[]
+  >- simp[] >>
+  qexistsl_tac [`root`,`b`] >> simp[]
 QED
 
 Resume body_append_nested_frag_full[immutable_guard_callbacks]:
