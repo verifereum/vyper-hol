@@ -34,15 +34,16 @@ Proof
 QED
 
 Theorem le_empty_configured_load_address:
+  !dfg.
   le_configured_context ctx /\ i.inst_opcode = ctx.lctx_config.lc_load /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
   dfg_assigns_sound ctx.lctx_dfg s /\ i.inst_operands = [addr] /\
   eval_operand addr s = SOME a ==>
   le_key_address ctx.lctx_addr_space
-    (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_read_key dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s = SOME (w2n a)
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   `eval_operand (normalize_operand ctx.lctx_dfg [] addr) s = SOME a` by
     metis_tac[normalize_operand_eval_proof] >>
   Cases_on `i.inst_opcode = DLOAD`

@@ -283,6 +283,7 @@ Proof
 QED
 
 Theorem ricf_history_origin_read_size[local]:
+  !dfg.
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   ricf_history_origin vs C ctx0 log p stk PG G tn /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
@@ -293,11 +294,11 @@ Theorem ricf_history_origin_read_size[local]:
   ?round b es prefix current.
     ricf_located_event ctx0 p.rpe_fn log round b es prefix p.rpe_event current /\
     p.rpe_block = EL b p.rpe_fn.fn_blocks /\
-    (bp_get_read_location p.rpe_event.rfe_ctx.icf_dfg p.rpe_event.rfe_ctx.icf_bp
+    (bp_get_read_location dfg p.rpe_event.rfe_ctx.icf_bp
       (ricf_event_copy p.rpe_event current) AddrSp_Memory).ml_size =
       SOME p.rpe_size
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   `p.rpe_size < dimword (:256)` by metis_tac[ricf_history_origin_size_bound] >>
   drule_all ricf_history_origin_original_allocas >> strip_tac >>
   fs[ricf_history_origin_def] >>
@@ -306,7 +307,7 @@ Proof
        AllCaseEqs()] >>
   qpat_assum `p.rpe_block = _`
     (fn th => rule_assum_tac (PURE_REWRITE_RULE [th])) >>
-  drule_all ricf_located_event_read_size >>
+  drule_all (Q.SPEC `dfg` ricf_located_event_read_size) >>
   simp[wordsTheory.w2n_n2w] >> strip_tac >> metis_tac[]
 QED
 
@@ -352,7 +353,8 @@ Proof
      (icf_assign_root (dfg_build_function p.rpe_fn) {} dst) = SOME da /\
    dfg_get_def (dfg_build_function p.rpe_fn) sv = SOME sa` by
     (conj_tac >> irule dfg_build_function_ssa_def >> simp[]) >>
-  drule_all ricf_history_origin_read_size >> strip_tac >>
+  drule_all (Q.SPEC `p.rpe_event.rfe_ctx.icf_dfg` ricf_history_origin_read_size) >>
+  strip_tac >>
   `(bp_get_read_location p.rpe_event.rfe_ctx.icf_dfg p.rpe_event.rfe_ctx.icf_bp
       (ricf_event_copy p.rpe_event current) AddrSp_Memory).ml_size <> SOME 0` by
     (strip_tac >> gvs[]) >>

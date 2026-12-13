@@ -120,8 +120,8 @@ Theorem bp_ptrs_bounded_dse:
 Proof
   strip_tac >>
   `!vs d i. (dfg_add_uses d vs i).dfg_defs = d.dfg_defs` by
-    (Induct >> simp[dfgDefsTheory.dfg_add_uses_def] >>
-     simp[dfgDefsTheory.dfg_add_use_def] >> rpt gen_tac >> IF_CASES_TAC >> simp[]) >>
+    simp[fmap_eq_flookup, GSYM dfgDefsTheory.dfg_get_def_def,
+         dfgCorrectnessProofTheory.dfg_add_uses_get_def] >>
   `!vs d e i. d.dfg_defs = e.dfg_defs ==>
      (dfg_add_defs d vs i).dfg_defs =
      (dfg_add_defs e vs i).dfg_defs` by
