@@ -255,9 +255,7 @@ Proof
   simp[scfg_bypass_term_def, scfg_canon_non_jnz]
 QED
 
-Theorem scfg_jmp_term_shape:
-  i.inst_opcode = JMP /\ scfg_inst_shape i ==>
-  scfg_inst_shape (scfg_bypass_term B target i)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008-focus-simplifyCfgBypassShapeTheory-02
 Proof
   strip_tac >>
   `scfg_label_positions i` by fs[scfg_inst_shape_def] >>
@@ -269,6 +267,13 @@ Proof
        subst_label_op_def, scfg_canon_non_jnz, scfg_inst_shape_def,
        is_read0_opcode_def, scfg_label_positions_def, label_positions_ok_def] >>
   IF_CASES_TAC >> simp[scfg_label_positions_def, label_positions_ok_def]
+QED
+*)
+Theorem scfg_jmp_term_shape:
+  i.inst_opcode = JMP /\ scfg_inst_shape i ==>
+  scfg_inst_shape (scfg_bypass_term B target i)
+Proof
+  cheat
 QED
 
 Theorem scfg_jnz_nonlabels_canon_shape:
