@@ -958,7 +958,9 @@ val fe_array_suffix =
   all_tac >>~- ([`cs_appends (compile_ptr_load _ _ _ _)`],
     rw[cs_appends_def] >> metis_tac[compile_ptr_load_labels, pairTheory.SND]) >>
   pop_assum kall_tac >> Cases_on `FLOOKUP body_cenv.ce_vars id` >>
-  simp[cs_appends_emit_helpers] >> Cases_on `x` >> simp[cs_appends_emit_helpers] >>
+  simp[cs_appends_emit_helpers] >>
+  rename1 `SOME binding` >> Cases_on `binding` >> simp[cs_appends_emit_helpers] >>
+  Cases_on `staged` >> simp[] >>
   pure_rewrite_tac[compile_iter_elem_copy_def, contextTheory.compile_slot_to_memory_def] >>
   rpt (FIRST [irule cs_appends_bind >> conj_tac,
               irule cs_appends_ignore_bind >> conj_tac, gen_tac, IF_CASES_TAC] >> BETA_TAC >>
@@ -1490,6 +1492,12 @@ Resume first_emission_compile_stmt[array_stmt]:
   >- metis_tac[first_emission_declare_local] >>
   gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_ignore_bind >> conj_tac
   >- metis_tac[first_emission_local_alloca] >>
+  ho_match_mp_tac first_emission_bind >> conj_tac
+  >- (IF_CASES_TAC >- (ho_match_mp_tac first_emission_bind >> conj_tac
+      >- metis_tac[first_emission_alloc_buffer] >>
+      gen_tac >> BETA_TAC >> metis_tac[first_emission_return]) >>
+      metis_tac[first_emission_return]) >>
+  qx_gen_tac `staged` >> BETA_TAC >>
   ntac 5 (ho_match_mp_tac first_emission_bind >> conj_tac
     >- metis_tac[first_emission_counters] >> gen_tac >> BETA_TAC) >>
   ho_match_mp_tac first_emission_strong >>

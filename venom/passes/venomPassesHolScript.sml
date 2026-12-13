@@ -45,6 +45,8 @@ Ancestors
   o1ContractCfgNormJointCursors
   (* O2 data-section layout and the split-DJMP CFGNormalization stage *)
   o2DataLayout
+  (* O2 instruction shape, pass contracts and data-reference obligation *)
+  o2FunctionInlinerContract o2PassDataRefs
   (* memory passes *)
   loadElim
   deadStoreElim

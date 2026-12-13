@@ -697,6 +697,12 @@ Resume compile_stmts_label_checks[iter]:
   irule rb_step_bind_for >> qexists_tac `(rb_env_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_declare_local_for] >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_local_alloca_for] >>
+  irule rb_step_bind_for >>
+  qexists_tac `\p. case p of NONE => T | SOME dst => rb_operand_ok_for source_checks dst` >>
+  BETA_TAC >> reverse conj_tac
+  >- (IF_CASES_TAC >> simp[rb_step_return_for] >>
+      irule rb_bind_alloc_buffer_for >> simp[rb_buffer_ok_for_def, rb_step_return_for]) >>
+  qx_gen_tac `staged` >> strip_tac >>
   ntac 5 (irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
@@ -739,7 +745,10 @@ Resume compile_stmts_label_checks[iter_tail]:
       rename1 `_ = SOME loc` >>
       `(rb_location_ok_for source_checks) loc` by metis_tac[rb_env_ok_for_def] >>
       Cases_on `loc` >> gvs[rb_location_ok_for_def, rb_emit_void_for,
-        rb_compile_iter_elem_copy_for]) >>
+        rb_compile_iter_elem_copy_for] >>
+      Cases_on `staged` >> gvs[rb_compile_iter_elem_copy_for] >>
+      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+      simp[rb_compile_iter_elem_copy_for, rb_compile_store_memory_for]) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (first_x_assum irule >> simp[rb_loop_ok_for_def, rb_operand_ok_for_def]) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_jmp_if_not_terminated_for] >>
