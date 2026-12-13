@@ -22,7 +22,7 @@ Ancestors
   functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
   ptrPhiUpdate simplifyCfgFragments functionInlinerOrigin functionInlinerDefs
   functionInlinerWf arithmetic string indexedLists stackPlanTypes unitShapeDefs codegenRel
-  decodeAbortDefs
+  decodeAbortDefs functionInlinerDecodeHeadroom
 
 Theorem inl_site_context_lookup:
   !fns fns' ist'.
@@ -2748,11 +2748,40 @@ Definition inl_site_frame_position_def:
     inl_clone_pc site.site_prefix f.if_state a.ia_state)
 End
 
-Definition inl_saved_frame_def:
+Definition inl_frame_projection_def:
+  inl_frame_projection discarded (f:inl_frame) s G H tv <=>
+    f.if_state = inl_decode_project_state discarded s /\
+    f.if_prov = DRESTRICT G (COMPL discarded) /\
+    f.if_occ = DRESTRICT H (COMPL discarded) /\
+    f.if_tvar = DRESTRICT tv (COMPL discarded)
+End
+
+Definition inl_saved_frame_projected_def:
+  inl_saved_frame_projected discarded f cf ofr <=>
+    f.if_fn = cf.cf_fn /\ f.if_owner = ofr.of_owner /\
+    inl_frame_projection (discarded ofr.of_owner)
+      f cf.cf_state cf.cf_prov ofr.of_prov cf.cf_tvar
+End
+
+Definition inl_saved_frame_unprojected_def:
+  inl_saved_frame f cf ofr <=>
+    inl_saved_frame_projected (\_. {}) f cf ofr
+End
+
+Theorem inl_saved_frame_def:
   inl_saved_frame f cf ofr <=>
     f.if_fn = cf.cf_fn /\ f.if_state = cf.cf_state /\ f.if_owner = ofr.of_owner /\
     f.if_occ = ofr.of_prov /\ f.if_prov = cf.cf_prov /\ f.if_tvar = cf.cf_tvar
-End
+Proof
+  simp[inl_saved_frame_unprojected_def, inl_saved_frame_projected_def,
+       inl_frame_projection_def, inl_decode_project_state_def, DRESTRICT_UNIV, AC CONJ_ASSOC CONJ_COMM]
+QED
+
+Theorem inl_saved_frame_projected_empty[simp]:
+  inl_saved_frame_projected (\_. {}) f cf ofr <=> inl_saved_frame f cf ofr
+Proof
+  simp[inl_saved_frame_unprojected_def]
+QED
 
 Definition inl_target_call_def:
   inl_target_call C a b <=>
@@ -2763,7 +2792,30 @@ Definition inl_target_call_def:
       setup_callee b.ia_fn args a.ia_state = SOME b.ia_entry
 End
 
-Definition inl_saved_activations_def:
+Definition inl_saved_activations_projected_def:
+  (inl_saved_activations_projected discarded vs C lo D site sites dyn child stk U [] <=> stk = [] /\ U = []) /\
+  (inl_saved_activations_projected discarded vs C lo D site sites dyn child stk U ((f,fs,a)::rest) <=>
+    ?cf stk' ofr U' tn sites0 dyn0.
+      stk = cf::stk' /\ U = ofr::U' /\ inl_saved_frame_projected discarded f cf ofr /\
+      inl_at_activation vs C a /\ inl_target_call C a child /\
+      inl_site_frame_position site f fs a /\
+      inl_R lo D tn sites0 dyn0 (inl_site_clone_ids site) (f::fs) a.ia_state /\
+      sites0 SUBMAP sites /\ dyn0 SUBMAP dyn /\
+      EVERY (\p. inl_available p.if_var p.if_state a.ia_state) (f::fs) /\
+      case fs of
+        [] => inl_saved_activations_projected discarded vs C lo D site sites dyn a stk' U' rest
+      | [g] => ?cf' stk'' ofr' U''.
+          stk' = cf'::stk'' /\ U' = ofr'::U'' /\ inl_saved_frame_projected discarded g cf' ofr' /\
+          inl_saved_activations_projected discarded vs C lo D site sites dyn a stk'' U'' rest
+      | _ => F)
+End
+
+Definition inl_saved_activations_unprojected_def:
+  inl_saved_activations vs C lo D site sites dyn child stk U suspended <=>
+    inl_saved_activations_projected (\_. {}) vs C lo D site sites dyn child stk U suspended
+End
+
+Theorem inl_saved_activations_def:
   (inl_saved_activations vs C lo D site sites dyn child stk U [] <=> stk = [] /\ U = []) /\
   (inl_saved_activations vs C lo D site sites dyn child stk U ((f,fs,a)::rest) <=>
     ?cf stk' ofr U' tn sites0 dyn0.
@@ -2779,7 +2831,16 @@ Definition inl_saved_activations_def:
           stk' = cf'::stk'' /\ U' = ofr'::U'' /\ inl_saved_frame g cf' ofr' /\
           inl_saved_activations vs C lo D site sites dyn a stk'' U'' rest
       | _ => F)
-End
+Proof
+  simp[inl_saved_activations_unprojected_def, inl_saved_activations_projected_def]
+QED
+
+Theorem inl_saved_activations_projected_empty[simp]:
+  inl_saved_activations_projected (\_. {}) vs C lo D site sites dyn child stk U suspended <=>
+  inl_saved_activations vs C lo D site sites dyn child stk U suspended
+Proof
+  simp[inl_saved_activations_unprojected_def]
+QED
 
 Theorem inl_saved_activations_update:
   inl_saved_activations vs C lo D site sites dyn a stk U suspended /\
@@ -2953,7 +3014,40 @@ Proof
   metis_tac[]
 QED
 
-Definition inl_site_boundary_def:
+Definition inl_site_boundary_projected_def:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
+    (f:inl_frame) fs active suspended sites dyn <=>
+    occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+    f.if_fn = fn /\ f.if_owner = owner /\
+    inl_frame_projection (discarded owner) f s G H tn.t_var /\
+    inl_at_activation vs C' active /\
+    inl_site_frame_position site f fs active /\
+    inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) active.ia_state /\
+    EVERY (\p. inl_available p.if_var p.if_state active.ia_state) (f::fs) /\
+    (fs = [] ==> inl_param_values sites dyn (w2n active.ia_state.vs_fmp) HP PG s.vs_params active.ia_state.vs_params) /\
+    ld_joint_erasure sites B /\
+    ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo (owner::MAP (\u. u.of_owner) U) /\
+    (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))) /\
+    inl_dynamic_geometry (dyn_floor C vs) dyn s active.ia_state /\
+    (case fs of
+       [] => inl_saved_activations_projected discarded vs C' lo D site sites dyn active stk U suspended
+     | [g] => ?cf stk' ofr U'.
+          stk = cf::stk' /\ U = ofr::U' /\ inl_saved_frame_projected discarded g cf ofr /\
+          inl_param_values sites dyn (w2n active.ia_state.vs_fmp) ofr.of_params cf.cf_params
+            g.if_state.vs_params
+            active.ia_state.vs_params /\
+          inl_saved_activations_projected discarded vs C' lo D site sites dyn active stk' U' suspended
+     | _ => F)
+End
+
+Definition inl_site_boundary_unprojected_def:
+  inl_site_boundary vs C C' lo D site q n owner U B HP H f fs active suspended sites dyn <=>
+    inl_site_boundary_projected (\_. {}) vs C C' lo D site q n owner U B HP H
+      f fs active suspended sites dyn
+End
+
+Theorem inl_site_boundary_def:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
     (f:inl_frame) fs active suspended sites dyn <=>
@@ -2978,7 +3072,12 @@ Definition inl_site_boundary_def:
             active.ia_state.vs_params /\
           inl_saved_activations vs C' lo D site sites dyn active stk' U' suspended
      | _ => F)
-End
+Proof
+  simp[inl_site_boundary_unprojected_def, inl_site_boundary_projected_def,
+       inl_frame_projection_def, inl_decode_project_state_def, DRESTRICT_UNIV,
+       AC CONJ_ASSOC CONJ_COMM] >>
+  Cases_on `fs` >> simp[] >> BasicProvers.EVERY_CASE_TAC >> simp[]
+QED
 
 Definition inl_target_result_def:
   inl_target_result D C' vs r <=>
