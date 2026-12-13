@@ -1,7 +1,7 @@
 Theory algebraicOptShapeProofs
 Ancestors
   algebraicOptDefs venomInst algebraicOptSupplyProofs irSupply
-  venomWf venomState stackPlanTypes list pred_set
+  venomWf venomState stackPlanTypes list pred_set passSharedDefs
 
 Theorem ao_handle_offset_inst_shape:
   (ao_handle_offset_inst inst).inst_id = inst.inst_id /\
@@ -36,7 +36,10 @@ QED
 Theorem ao_pre_flip_inst_shape:
   (ao_pre_flip_inst inst).inst_id = inst.inst_id /\
   (ao_pre_flip_inst inst).inst_outputs = inst.inst_outputs /\
-  (ao_pre_flip_inst inst).inst_opcode = inst.inst_opcode /\
+  (~is_comparator inst.inst_opcode ==>
+     (ao_pre_flip_inst inst).inst_opcode = inst.inst_opcode) /\
+  (is_comparator (ao_pre_flip_inst inst).inst_opcode <=>
+     is_comparator inst.inst_opcode) /\
   set (inst_uses (ao_pre_flip_inst inst)) = set (inst_uses inst) /\
   LENGTH (ao_pre_flip_inst inst).inst_operands = LENGTH inst.inst_operands /\
   ((is_terminator inst.inst_opcode \/ inst.inst_opcode = PHI) ==>
@@ -45,9 +48,11 @@ Proof
   Cases_on `inst.inst_operands` >> simp[ao_pre_flip_inst_def] >>
   Cases_on `t` >> simp[ao_pre_flip_inst_def] >>
   Cases_on `t'` >> simp[ao_pre_flip_inst_def] >>
-  IF_CASES_TAC >> gvs[inst_uses_def, is_terminator_def] >>
+  rpt (IF_CASES_TAC >> gvs[]) >>
   Cases_on `h` >> Cases_on `h'` >>
-  gvs[operand_vars_def, operand_var_def, EXTENSION, DISJ_COMM]
+  gvs[is_lit_op_def, inst_uses_def, operand_vars_def, operand_var_def,
+      EXTENSION, DISJ_COMM, is_comparator_def, is_terminator_def] >>
+  gvs[flip_comparison_opcode_def, is_terminator_def]
 QED
 
 Theorem ao_post_flip_inst_shape:
@@ -65,6 +70,37 @@ Proof
   IF_CASES_TAC >> gvs[inst_uses_def, is_terminator_def] >>
   Cases_on `h` >> Cases_on `h'` >>
   gvs[operand_vars_def, operand_var_def, EXTENSION, DISJ_COMM]
+QED
+
+Theorem ao_post_flip_result_mem:
+  MEM out (ao_post_flip_result xs) ==>
+  ?i. MEM i xs /\ (out = i \/ out = ao_post_flip_inst i)
+Proof
+  qid_spec_tac `xs` >> ho_match_mp_tac ao_post_flip_result_ind >>
+  rw[ao_post_flip_result_def] >> metis_tac[]
+QED
+
+Theorem ao_post_flip_result_layout[local]:
+  MAP (\i. (i.inst_id,i.inst_outputs)) (ao_post_flip_result xs) =
+  MAP (\i. (i.inst_id,i.inst_outputs)) xs
+Proof
+  qid_spec_tac `xs` >> ho_match_mp_tac ao_post_flip_result_ind >>
+  simp[ao_post_flip_result_def, ao_post_flip_inst_shape]
+QED
+
+Theorem ao_post_flip_cmp_inst_shape:
+  (ao_post_flip_cmp_inst inst).inst_id = inst.inst_id /\
+  (ao_post_flip_cmp_inst inst).inst_outputs = inst.inst_outputs /\
+  is_terminator (ao_post_flip_cmp_inst inst).inst_opcode =
+    is_terminator inst.inst_opcode /\
+  ((ao_post_flip_cmp_inst inst).inst_opcode = PHI <=> inst.inst_opcode = PHI) /\
+  get_successors (ao_post_flip_cmp_inst inst) = get_successors inst
+Proof
+  Cases_on `inst.inst_operands` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t'` >> simp[ao_post_flip_cmp_inst_def] >>
+  IF_CASES_TAC >> gvs[is_comparator_def] >>
+  gvs[flip_comparison_opcode_def, is_terminator_def, get_successors_def]
 QED
 
 Theorem ao_opt_producer_shape:
