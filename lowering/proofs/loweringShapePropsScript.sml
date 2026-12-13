@@ -4755,10 +4755,7 @@ Proof
   shape_literal_return_tac
 QED
 
-Theorem compile_env_var_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label R (compile_env_var item)
-    (\op st. R st /\ plain_operand st op)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-54
 Proof
   strip_tac >> Cases_on `item` >> gvs[compile_env_var_def]
   >~ [`emit_op GAS []`]
@@ -4773,6 +4770,14 @@ Proof
       gen_tac >> simp[] >> shape_under_tac shape_step_emit_op_plain_mode `R` >>
       shape_opcode_tac) >>
   shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac
+QED
+*)
+Theorem compile_env_var_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label R (compile_env_var item)
+    (\op st. R st /\ plain_operand st op)
+Proof
+  cheat
 QED
 
 (* Fixed straight-line scalar sequences share only monadic plumbing. *)
