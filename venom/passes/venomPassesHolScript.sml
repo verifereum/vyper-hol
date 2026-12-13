@@ -44,6 +44,8 @@ Ancestors
   o1ContractCfgNormCursorReturns
   o1ContractCfgNormCursorProjection
   o1ContractCfgNormJointCursors
+  (* O2 data-section layout and the split-DJMP CFGNormalization stage *)
+  o2DataLayout
   (* memory passes *)
   loadElim
   deadStoreElim
