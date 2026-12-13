@@ -55,6 +55,22 @@ Proof
   first_x_assum irule >> qexists `n` >> simp[AC ADD_ASSOC ADD_COMM]
 QED
 
+Triviality layout_tuple_observe:
+  !vs tvs a i.
+    LENGTH vs = LENGTH tvs ==>
+    (subscript_layout_tuple_byte vs tvs a i <=>
+     ?j. j < LENGTH vs /\ j < LENGTH tvs /\
+         subscript_layout_byte (EL j tvs) (EL j vs)
+           (a + type_memory_size_list (TAKE j tvs)) i)
+Proof
+  Induct >> Cases_on `tvs` >> simp[subscript_layout_byte_cases] >>
+  rpt gen_tac >> strip_tac >> fs[] >> eq_tac >> strip_tac
+  >- (qexists `0` >> simp[type_memory_size_def])
+  >- (qexists `SUC j` >> simp[type_memory_size_def, AC ADD_ASSOC ADD_COMM]) >>
+  Cases_on `j` >> gvs[type_memory_size_def, AC ADD_ASSOC ADD_COMM] >>
+  metis_tac[]
+QED
+
 Theorem layout_kvs_observe[local]:
   !kvs a tv i.
     subscript_layout_kvs_byte kvs a tv i <=>
@@ -181,7 +197,17 @@ Proof
   `!j. j <> k ==> array_index tv av' j = array_index tv av j` by
     metis_tac[array_index_after_set_other] >>
   Cases_on `tv` >> Cases_on `av` >> Cases_on `av'` >>
-  gvs[value_has_type_def, subscript_type_def] >>
+  gvs[value_has_type_def, subscript_type_def]
+  >~ [`subscript_layout_byte (TupleTV tvs) (ArrayV (TupleV vs)) a i`]
+  >- (rename1 `array_set_index (TupleTV tvs) (TupleV vs) k new =
+              INL (ArrayV (TupleV ws))` >>
+      `LENGTH vs = LENGTH tvs /\ LENGTH ws = LENGTH tvs` by
+        metis_tac[values_have_types_length] >>
+      gvs[array_set_index_def, array_index_def, oEL_THM, AllCaseEqs(),
+          subscript_layout_byte_cases, layout_tuple_observe] >>
+      qexists `j` >> simp[] >>
+      Cases_on `j = Num k` >> gvs[EL_LUPDATE] >>
+      metis_tac[]) >>
   TRY (rename1 `ArrayTV _ bd` >> Cases_on `bd` >> gvs[value_has_type_def]) >>
   TRY (gvs[layout_dyn_observe] >> disj2_tac) >>
   TRY (qpat_assum `sparse_has_type _ _ _` (mp_tac o REWRITE_RULE [GSYM CONJ_ASSOC]) >>

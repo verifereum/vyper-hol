@@ -19,8 +19,8 @@ Theorem check_value_type_subscript_child:
 Proof
   Cases_on `vt` >> simp[check_value_type_def] >> rpt strip_tac
   >- (rename1 `subscript_vtype (Type ty)` >> Cases_on `ty` >>
-      gvs[subscript_vtype_def, check_value_type_def, assignable_type_def,
-          AllCaseEqs()])
+      gvs[subscript_vtype_def, AllCaseEqs()] >>
+      gvs[check_value_type_def, Once assignable_type_def, EVERY_EL])
   >> gvs[subscript_vtype_def, AllCaseEqs()]
 QED
 
