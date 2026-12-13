@@ -61,6 +61,23 @@ Proof
   metis_tac[]
 QED
 
+Theorem raw_log_argument_accesses[local]:
+  MEM acc (FLAT (MAP (expr_accesses mods) topics) ++ expr_accesses mods data) ==>
+  MEM acc (expr_accesses mods (Call ann RawLog [Builtin a (MakeArray elem bd) topics;
+                                               data] NONE))
+Proof
+  `accesses_exprs topics = FLAT (MAP accesses_expr topics)` by
+    (Induct_on `topics` >> simp[vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+  simp[MEM_FLAT,MEM_MAP,PULL_EXISTS] >>
+  simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.risky_builtin_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP,
+       MEM_nub,MEM_FLAT,MEM_MAP,PULL_EXISTS] >> metis_tac[]
+QED
+
 Theorem raw_log_expr_sim_full:
   (!ce ty e. gas_shadow_compiles (lower_value compile_expr ce ty e)
     (lower_value compile_expr (gas_shadow_env T ce) ty (gas_shadow_expr e))) /\
@@ -117,7 +134,7 @@ Proof
                 push_log (encode_raw_event_values cx.txn.target vs bs);
                 return NoneV od))` by
     simp[Abbr `source`, raw_log_eval, compatible_bound_def, bind_assoc, SF ETA_ss] >>
-  mp_tac raw_log_topics_full >>
+  mp_tac raw_log_topics_full_kept >>
   (impl_tac >- MATCH_ACCEPT_TAC raw_log_full_data_reached_ready) >>
   disch_then drule_all >> disch_then (qspec_then `PG` assume_tac) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ topicQ topicR` >>
@@ -253,7 +270,8 @@ Resume raw_log_expr_sim_full[data_cut]:
       ptr_val_ok cx (post_value_type cenv rawlog) v (Lit 0w) G tn u /\
       (~is_word_type (post_value_type cenv rawlog) ==>
        ptr_buf_ok cenv rawlog (Lit 0w) G u) /\
-      ghost_kept_at lo cenv mid sm G1 tn1 t G tn` >>
+      ghost_kept_at lo cenv mid sm G1 tn1 t G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx t tn1 u tn` >>
   irule gas_outcome_full_mods_post_source >>
   qexistsl [`tailQ`,`\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`] >>
   simp[] >> conj_tac >- suspend "join_post" >>
@@ -261,7 +279,6 @@ Resume raw_log_expr_sim_full[data_cut]:
   >- suspend "fixed_data" >> suspend "dynamic_data"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume raw_log_expr_sim_full[join_post]:
   qx_genl_tac [`H`,`out_res`,`end_es`,`endG`,`endtn`,`endst`] >> strip_tac >>
   `storage_trace_frame tail_source` by
@@ -294,16 +311,20 @@ Resume raw_log_expr_sim_full[join_post]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp endst` by
     (drule exprSimWordArgsTheory.expr_post_state >>
      disch_then (mp_tac o MATCH_MP stmt_state_rel_allocas_below_fmp) >> simp[]) >>
+  `ctor_immutable_kept lo
+     (FLAT (MAP (expr_accesses cenv.ce_modules) topics) ++ expr_accesses cenv.ce_modules data)
+     cenv cx s0 tn0 endst endtn` by
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_append >>
+     qexistsl_tac [`t`,`tn1`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules rawlog) cenv cx s0 tn0 endst endtn` by
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+     goal_assum (drule_at Any) >> simp[Abbr `rawlog`,raw_log_argument_accesses]) >>
   simp[Abbr `Q`] >> qunabbrev_tac `rawlog` >>
   qpat_x_assum `(_ /\ _) \/ (_ /\ _)` kall_tac >>
   fs[expr_type_def, loweringPostsTheory.post_value_type_def] >>
   drule_all (SRULE [expr_type_def, loweringPostsTheory.post_value_type_def,
     loweringPostsTheory.expr_has_effect_thm] raw_log_topics_continuation_post) >>
   simp[expr_type_def, loweringPostsTheory.post_value_type_def]
-QED
-*)
-Resume raw_log_expr_sim_full[join_post]:
-  cheat
 QED
 
 Resume raw_log_expr_sim_full[fixed_data]:
