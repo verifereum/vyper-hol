@@ -383,21 +383,19 @@ Proof
   simp[update_var_def] >>
   conj_tac
   >- (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >>
-      gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-          fresh_var_def, fresh_id_def, emit_def]) >>
+      drule emitted_insts_emit_op >> simp[]) >>
   conj_tac
   >- (rpt strip_tac >>
-      gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-          fresh_var_def, fresh_id_def, emit_def, lookup_var_def,
-          FLOOKUP_UPDATE, not_fresh_at_def]) >>
-  gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      fresh_var_def, fresh_id_def, emit_def, not_fresh_at_def]
+      `rp <> STRING #"%" (toString sa.cs_next_var)` by
+        (qpat_x_assum `not_fresh_at sa rp` mp_tac >>
+         simp[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
+      simp[lookup_var_def, FLOOKUP_UPDATE]) >>
+  drule emitted_insts_emit_op >> simp[not_fresh_at_def]
 QED
 
 Resume augassign_local_load_typed[post]:
   `op = Var (STRING #"%" (toString sa.cs_next_var))` by
-    gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-        fresh_var_def, fresh_id_def, emit_def] >>
+    (drule emitted_insts_emit_op >> simp[]) >>
   `expr_post H ctx func cenv cx (Name ty id) es sa sb s0
     (es with gas_obs := []) entry.value op
     (update_var (STRING #"%" (toString sa.cs_next_var))
