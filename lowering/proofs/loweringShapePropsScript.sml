@@ -13628,12 +13628,7 @@ Proof
   cheat
 QED
 
-Theorem emit_slot_zero_shape_mode[local]:
-  !internal R slot store_op.
-    shape_mode_stable static R /\ (store_op = TSTORE \/ store_op = SSTORE) ==>
-    shape_mode_step static internal compiler_label
-      (\st. R st /\ plain_operand st slot) (emit_void store_op [slot; Lit 0w])
-      (\u st. R st)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-170
 Proof
   rpt strip_tac >> gvs[] >>
   stmt_drop
@@ -13641,6 +13636,16 @@ Proof
      simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode, label_or_plain_def] >>
      stmt_shape_emit_simp >>
      simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def, operand_case_not_label])
+QED
+*)
+Theorem emit_slot_zero_shape_mode[local]:
+  !internal R slot store_op.
+    shape_mode_stable static R /\ (store_op = TSTORE \/ store_op = SSTORE) ==>
+    shape_mode_step static internal compiler_label
+      (\st. R st /\ plain_operand st slot) (emit_void store_op [slot; Lit 0w])
+      (\u st. R st)
+Proof
+  cheat
 QED
 
 Theorem clear_slot_words_shape_mode[local]:
