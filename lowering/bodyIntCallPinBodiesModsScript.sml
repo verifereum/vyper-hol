@@ -1,7 +1,7 @@
 Theory bodyIntCallPinBodiesMods
 Ancestors
   exprLowering compileEnv vyperAST list pair
-  boolChainOpsCong exprLoweringEquations
+  boolChainOpsCong exprLoweringEquations bodyIntCallPinSupportMods
 Libs dep_rewrite
 
 Theorem compile_concat_module_pin_cong:
@@ -177,5 +177,6 @@ Proof
   FIRST [
     rename1 `compile_expr_body _ _ _ _ _ (Builtin _ _ _) _ = _` >>
       irule compile_expr_body_builtin_pin >> simp[],
-    simp[compile_expr_body_def]]
+    simp[compile_expr_body_def, ifexp_arm_refs_def,
+         same_memory_layout_module_pin]]
 QED

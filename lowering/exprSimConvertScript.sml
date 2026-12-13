@@ -75,17 +75,41 @@ Theorem lower_value_convert:
                  | _ => mk_convert_op (expr_type e1) t) s1 = (op, sb)
 Proof
   rpt strip_tac >>
+  Cases_on `compile_expr cenv (expr_type e1) e1 sa` >>
+  rename1 `compile_expr _ _ _ _ = (src,st0)` >>
+  Cases_on `unwrap_value cenv src st0` >>
+  rename1 `unwrap_value _ _ _ = (x,s1)` >>
   qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
   simp[Once lower_value_def, comp_bind_def] >>
   simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
   simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
        compile_type_builtin_dispatch_body_def] >>
-  CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  simp[lower_value_child_call, vyperASTTheory.expr_size_def,
-       listTheory.list_size_def] >>
-  Cases_on `t` >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  rw[] >> gvs[as_stack_val_pair, unwrap_value_def, comp_return_def]
+  simp[vyperASTTheory.expr_size_def, listTheory.list_size_def] >>
+  simp[lower_value_def, comp_bind_def] >>
+  Cases_on `t` >> simp[] >>
+  simp[exprBopLoweringTheory.as_stack_val_pair, unwrap_value_def, comp_return_def] >>
+  pairarg_tac >> simp[]
+QED
+
+Theorem compile_convert_nonbytestring_shape:
+  ~is_bytestring_type dst ==>
+  compile_expr cenv ty (TypeBuiltin ann Convert dst [e]) sa =
+    case lower_value compile_expr cenv (expr_type e) e sa of (x,sm) =>
+      if is_bytestring_type (expr_type e) /\ is_word_type dst /\
+         (lowered_value_type cenv e = BaseT (BytesT (Dynamic 0)) \/
+          lowered_value_type cenv e = BaseT (StringT 0))
+      then (StackValue ann (Lit 0w),sm)
+      else as_stack_val ann (compile_type_convert x
+        (case dst of FlagT name => ConvToFlag (cenv.ce_flag_n_members (nsid_to_string name))
+         | _ => mk_convert_op (expr_type e) dst) sm)
+Proof
+  strip_tac >>
+  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
+  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
+       compile_type_builtin_dispatch_body_def] >>
+  simp[vyperASTTheory.expr_size_def, listTheory.list_size_def] >>
+  simp[lower_value_def, comp_bind_def] >> rpt (pairarg_tac >> gvs[]) >>
+  CASE_TAC >> simp[vyperASTTheory.expr_type_def]
 QED
 
 (* ===== Evaluating convert ===== *)

@@ -6,6 +6,7 @@ Ancestors abiArgsLabelBoundary[qualified,ignore_grammar] calldataReconstruction[
   exprLowering context compileEnv
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  gasOriginPtrLabels[qualified,ignore_grammar]
 
 (* The preparation cut may allocate. Only an old, registered and
    local-disjoint window is protected by the preparation frames. *)
@@ -615,15 +616,36 @@ QED
 Theorem extcall_tuple_saved_region[local]:
   vv_at ce cx ty origin end_st ee raw saved s /\
   eval_operand (vv_operand saved) q = eval_operand (vv_operand saved) s /\
+  (!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at cut x) /\
+  (!l. MEM (Label l) (vv_refs saved) ==> FLOOKUP q.vs_labels l = FLOOKUP s.vs_labels l) /\
   wb_frame ce ee ee cut s q /\ local_ptrs_reserved ce cut /\
   local_ptrs_rel fn ce ee.scopes s /\ end_st.cs_next_id <= end_st'.cs_next_id ==>
   vv_at ce cx ty origin end_st' ee raw saved q
 Proof
   strip_tac >>
-  irule bodyPtrIfExpAllocSourceTheory.vv_at_alloc_map_frame >>
-  goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
-  conj_tac >- (rpt strip_tac >> metis_tac[exprSimSubscriptArrayFrameTheory.local_region_wb_frame]) >>
-  fs[wb_frame_def]
+  `!n b sz. local_region ce ee.scopes q n b sz <=>
+             local_region ce ee.scopes s n b sz` by
+    metis_tac[exprSimSubscriptArrayFrameTheory.local_region_wb_frame] >>
+  Cases_on `saved`
+  >- (irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
+      qexistsl_tac [`s`,`end_st`] >> fs[vv_refs_def, wb_frame_def]) >>
+  rename1 `vv_at _ _ _ _ _ _ _ (LocatedValue tag p) s` >>
+  reverse (Cases_on `p.ptr_location = LocMemory`) >- fs[vv_at_def] >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs` by fs[vv_at_def] >>
+  `EVERY (\op. eval_operand op q = eval_operand op s) p.ptr_refs` by
+    (rw[listTheory.EVERY_MEM] >>
+     qpat_assum `EVERY _ p.ptr_refs` (assume_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+     Cases_on `op` >> fs[eval_operand_def, vv_refs_def]
+     >- (rename1 `MEM (Var x) p.ptr_refs` >>
+         `not_fresh_at cut x` by metis_tac[] >>
+         `IS_SOME (lookup_var x s)` by
+           (qpat_assum `!e. MEM e p.ptr_refs ==> IS_SOME (eval_operand e s)`
+              (fn th => qpat_assum `MEM (Var x) p.ptr_refs`
+                (ACCEPT_TAC o REWRITE_RULE [eval_operand_def] o MATCH_MP th))) >>
+         Cases_on `lookup_var x s` >> gvs[wb_frame_def] >> metis_tac[]) >>
+     metis_tac[]) >>
+  irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
+  qexistsl_tac [`s`,`end_st`] >> fs[vv_refs_def, wb_frame_def]
 QED
 
 (* For footprint transport we can lower the protected row cutoff further
@@ -701,6 +723,8 @@ Theorem extcall_tuple_saved_entry:
        ptr_buf_ok ce e (vv_operand saved) G s) /\
   (!x. vv_operand saved = Var x ==> not_fresh_at cut x) /\
   (!l. vv_operand saved <> Label l) /\
+  (!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at cut x) /\
+  (!l. MEM (Label l) (vv_refs saved) ==> FLOOKUP q.vs_labels l = FLOOKUP s.vs_labels l) /\
   wb_frame ce ee ee cut s q /\ ghost_kept_at lo ce ee cut G tn s Gq tq /\
   end_st.cs_next_var <= cut.cs_next_var /\ end_st.cs_next_id <= cut.cs_next_id /\
   local_ptrs_reserved ce cut /\ local_ptrs_rel fn ce ee.scopes s /\
@@ -1106,6 +1130,11 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
   `!x. not_fresh_at ca x ==> not_fresh_at cm x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `cw.cs_current_bb = cm.cs_current_bb` by metis_tac[] >>
+  `m.vs_labels = s.vs_labels` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK m,Gm,tm)`
+       (qspec_then `DF H0` assume_tac) >>
+     drule gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels >>
+     disch_then ACCEPT_TAC) >>
   simp[] >>
   rpt (conj_tac >- (simp[] >> rpt strip_tac >> decide_tac)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -1134,6 +1163,16 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
   `!x. vv_operand saved = Var x ==> not_fresh_at cut x` by
     (gen_tac >> disch_tac >> irule freshWritesTheory.not_fresh_at_mono >>
      qexists `ssi` >> simp[]) >>
+  `!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at ssi x` by
+    (gen_tac >> disch_tac >>
+     irule bodyFullExtCallSavedOperandTheory.extcall_saved_refs_not_fresh >>
+     goal_assum (drule_at (Pat `compile_snapshot_vv _ _ _ _ = (saved,ssi)`)) >>
+     goal_assum (drule_at (Pat `compile_expr _ _ _ sii = _`)) >> simp[]) >>
+  `!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at cut x` by
+    (gen_tac >> disch_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+     qexists `ssi` >> simp[]) >>
+  `!l. MEM (Label l) (vv_refs saved) ==>
+       FLOOKUP m.vs_labels l = FLOOKUP s.vs_labels l` by simp[] >>
   `?w. eval_operand (vv_operand saved) s = SOME w` by
     (irule target_saved_operand_exists >> goal_assum (drule_at Any)) >>
   `eval_operand (vv_operand saved) m = eval_operand (vv_operand saved) s` by

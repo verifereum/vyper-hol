@@ -154,7 +154,7 @@ Proof
         fmp_retpc_successor_tidx) >> simp[])) >>
   `?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
     get_instruction bb t.vs_inst_idx = SOME ti` by
-    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
+    (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
   `!i. SUC t.vs_inst_idx <= i /\ i < u.vs_inst_idx ==>
        i < LENGTH bb.bb_instructions /\
        fmp_inserted_op (EL i bb.bb_instructions).inst_opcode` by

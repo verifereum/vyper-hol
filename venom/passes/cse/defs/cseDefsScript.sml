@@ -37,9 +37,7 @@ Ancestors
 
 (* ===== Opcodes excluded from CSE ===== *)
 
-(* Matches Python NO_SUBSTITUTE_OPCODES: instructions that are
-   uninteresting for CSE (trivial, pseudo, or environment-reads
-   that shouldn't be deduplicated). *)
+(* Allocation instructions are excluded from substitution as in Python. *)
 Definition cse_skip_opcode_def:
   cse_skip_opcode ASSIGN = T /\
   cse_skip_opcode PHI = T /\
@@ -62,6 +60,8 @@ Definition cse_skip_opcode_def:
   cse_skip_opcode BASEFEE = T /\
   cse_skip_opcode BLOBBASEFEE = T /\
   cse_skip_opcode OFFSET = T /\
+  cse_skip_opcode ALLOCA = T /\
+  cse_skip_opcode DALLOCA = T /\
   cse_skip_opcode _ = F
 End
 

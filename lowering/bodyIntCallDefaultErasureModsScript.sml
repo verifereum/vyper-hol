@@ -284,7 +284,8 @@ val erasure_ifexp_tac =
      qpat_assum `!e' ce' ty st. _ ==> _ ==> compile_expr _ _ _ _ = _` irule >>
      simp[expr_size_def]) >>
   once_rewrite_tac[compile_expr_body_def] >>
-  fs[expr_type_def, expr_size_def, lower_value_def, comp_bind_def, LET_THM];
+  fs[expr_type_def, expr_size_def, lower_value_def, comp_bind_def, LET_THM,
+     ifexp_arm_refs_def, same_memory_layout_def];
 
 Resume erasure_default_fields[ifexp]:
   erasure_ifexp_tac
