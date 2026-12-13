@@ -219,7 +219,13 @@ Proof
 QED
 
 (* Source lookup covers both explicit functions and generated getters. *)
-(* TEMPORARILY CHEATED - scratch break count, the selected getter branch still projects View directly through external_getter_tuple without unfolding variable_getter
+Theorem selected_nonreentrant_lock_metadata:
+  source_deployment_rel tops am tx /\ source_typing_ok tops am tx /\
+  vyperInterpreter$lookup_function NONE tx.function_name External tops =
+    SOME (mut,T,args,dflts,ret,fbody) ==>
+  (initial_evaluation_context am.sources am.layouts tx NONE).nonreentrant_slot =
+    SOME global_nonreentrant_slot /\
+  is_view_mut mut = (mut = View)
 Proof
   strip_tac >> drule lookup_function_External_cases >> strip_tac
   >- (conj_tac
@@ -243,19 +249,11 @@ Proof
   qpat_x_assum `is_public_getter_decl _ _` mp_tac >>
   Cases_on `decl` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
   Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
-  TRY (Cases_on `is_ArrayT t` >> simp[]) >>
-  simp[vyperGetterTheory.getter_def] >> rpt (pairarg_tac >> simp[])
-QED
-*)
-Theorem selected_nonreentrant_lock_metadata:
-  source_deployment_rel tops am tx /\ source_typing_ok tops am tx /\
-  vyperInterpreter$lookup_function NONE tx.function_name External tops =
-    SOME (mut,T,args,dflts,ret,fbody) ==>
-  (initial_evaluation_context am.sources am.layouts tx NONE).nonreentrant_slot =
-    SOME global_nonreentrant_slot /\
-  is_view_mut mut = (mut = View)
-Proof
-  cheat
+  simp[vyperGetterTheory.variable_getter_def, vyperGetterTheory.getter_def] >>
+  TRY (COND_CASES_TAC >> simp[]) >>
+  simp[pairTheory.ELIM_UNCURRY] >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >>
+  BasicProvers.TOP_CASE_TAC >> simp[]
 QED
 
 (* An empty path's mark list is independent of which GAS sites are explicit. *)
