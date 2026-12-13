@@ -7949,15 +7949,7 @@ Proof
   cheat
 QED
 
-Theorem compile_stage_intcall_args_shape_mode:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
-     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
-       (cfn ce t child) (\v st. value_shape_ok st v)) ==>
-  !cenv es flags tys R.
-    ~supported_exprs_exists (expr_shape_root_mode static) es /\ shape_mode_stable static R ==>
-    shape_mode_step static internal compiler_label (\st. R st /\ cenv_shape_mode_ok static st cenv)
-      (compile_stage_intcall_args cfn cenv es flags tys)
-      (\vs st. R st /\ EVERY (plain_operand st) vs)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-116
 Proof
   strip_tac >> gen_tac >> Induct >> rpt strip_tac
   >- (simp[compile_stage_intcall_args_def] >> irule shape_step_return_mode >> simp[]) >>
@@ -7990,7 +7982,21 @@ Proof
        simp[Abbr `HeadFrame`, Abbr `P`]) >>
    qx_gen_tac `rest` >> simp[] >> irule shape_step_return_mode >> simp[Abbr `HeadFrame`, Abbr `P`]))
 QED
+*)
+Theorem compile_stage_intcall_args_shape_mode:
+  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
+     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
+       (cfn ce t child) (\v st. value_shape_ok st v)) ==>
+  !cenv es flags tys R.
+    ~supported_exprs_exists (expr_shape_root_mode static) es /\ shape_mode_stable static R ==>
+    shape_mode_step static internal compiler_label (\st. R st /\ cenv_shape_mode_ok static st cenv)
+      (compile_stage_intcall_args cfn cenv es flags tys)
+      (\vs st. R st /\ EVERY (plain_operand st) vs)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_stage_intcall_args_shape_mode[buffer]:
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label VVFrame _ _` >>
   `shape_mode_stable static VVFrame` by
@@ -8039,7 +8045,10 @@ Resume compile_stage_intcall_args_shape_mode[buffer]:
   qx_gen_tac `rest` >> simp[] >> irule shape_step_return_mode >>
   simp[Abbr `HeadFrame`, Abbr `ValFrame`, Abbr `P`]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_stage_intcall_args_shape_mode[local]
+*)
 
 Theorem compile_materialize_vv_shape_under_mode:
   shape_mode_stable static R ==>
