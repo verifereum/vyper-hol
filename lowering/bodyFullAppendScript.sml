@@ -2908,12 +2908,18 @@ Proof
 QED
 
 Theorem append_memory_guard_path[local]:
-  emit_op MLOAD [Var p] a = (lop,b) /\
+  compile_ptr_load ctor imm loc bop a = (lop,b) /\
   emit_op LT [lop; Lit (n2w cap)] b = (valid,c) /\
   emit_void ASSERT [valid] c = ((),d) /\ fn_has_code a d func /\
-  lookup_var p s = SOME bp /\ ptr_covers G tn p s 32 /\
-  (!i. w2n bp <= i /\ i < w2n bp+32 ==> i NOTIN tn.t_mem) /\
-  w2n bp+32 <= s.vs_alloca_next /\ mload (w2n bp) s = n2w len /\
+  eval_operand bop s = SOME bp /\ mload (w2n bp) s = n2w len /\
+  ((loc = LocMemory /\ (?p. bop = Var p /\ ptr_covers G tn p s 32) /\
+    (!i. w2n bp <= i /\ i < w2n bp+32 ==> i NOTIN tn.t_mem) /\
+    w2n bp+32 <= s.vs_alloca_next) \/
+   (loc = LocCode /\ ctor /\ copy_old_operand a bop /\
+    op_taint tn bop = {} /\ op_prov G bop = NONE /\
+    w2n bp+32 <= lo /\ lo <= s.vs_alloca_next /\ mem_word_taint tn.t_mem (w2n bp) = {} /\
+    (!region. imm = SOME region ==> eval_operand region s = SOME 0w /\
+      copy_old_operand a region /\ op_taint tn region = {} /\ op_prov G region = NONE))) /\
   len <= cap /\ cap < dimword (:256) /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
@@ -2936,9 +2942,10 @@ Theorem append_memory_guard_path[local]:
     ?r Gf tf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort r,Gf,tf))
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `ci_mono a b /\ ci_mono b c /\ ci_mono c d` by
-    metis_tac[typed_copy_emit_op_mono, exprLoweringPropsTheory.ci_mono_emit_void, pairTheory.SND] >>
+    metis_tac[exprLoweringPropsTheory.ci_mono_compile_ptr_load,typed_copy_emit_op_mono,
+       exprLoweringPropsTheory.ci_mono_emit_void,pairTheory.SND] >>
   `cs_extends a b /\ cs_extends b c /\ cs_extends c d` by fs[ci_mono_def] >>
   `fn_has_code a b func /\ fn_has_code b c func /\ fn_has_code c d func` by
     metis_tac[fragExecTheory.fn_has_code_split, compileEnvTheory.cs_extends_trans] >>
@@ -2946,10 +2953,17 @@ Proof
        (not_fresh_at b x ==> not_fresh_at c x) /\
        (not_fresh_at c x ==> not_fresh_at d x)` by
     metis_tac[freshWritesTheory.not_fresh_at_mono, ci_mono_def] >>
-  drule_all append_memory_load_ready >>
-  disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
-  rename1 `lop = Var x` >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t1,G1,tn1)` >>
+  `?x t1 G1 tn1. lop = Var x /\ not_fresh_at b x /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t1,G1,tn1)) /\
+    lookup_var x t1 = SOME (n2w len) /\ op_taint tn1 lop = {} /\ op_prov G1 lop = NONE /\
+    typed_copy_state_frame a 0 0 s t1 /\ t1.vs_memory = s.vs_memory /\ allocas_from lo t1 /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp t1) /\
+    ~t1.vs_halted /\ t1.vs_current_bb = b.cs_current_bb /\
+    t1.vs_inst_idx = LENGTH b.cs_current_insts /\
+    tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\ tn1.t_trans = tn.t_trans /\ tn1.t_imm = tn.t_imm /\
+    (!x. not_fresh_at a x ==> lookup_var x t1 = lookup_var x s /\
+      FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x))`
+    by suspend "load" >>
   `eval_operand lop t1 = SOME (n2w len)` by simp[venomStateTheory.eval_operand_def] >>
   drule_all append_memory_test_ready >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
@@ -2959,6 +2973,32 @@ Proof
     metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
   Cases_on `len < cap` >> simp[]
   >- suspend "success" >> suspend "capacity"
+QED
+
+Resume append_memory_guard_path[load]:
+  qpat_x_assum `(loc = LocMemory /\ _) \/ _` strip_assume_tac
+  >- (gvs[contextTheory.compile_ptr_load_def,venomStateTheory.eval_operand_def] >>
+      drule_all append_memory_load_ready >>
+      disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+      qexistsl_tac [`x`,`t`,`Gf`,`tf`] >> simp[venomStateTheory.eval_operand_def]) >>
+  gvs[] >>
+  drule_all bodyFullExtendBoundsTheory.extend_guard_code_length >>
+  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  `?x. lop = Var x` by
+    (qpat_assum `compile_ptr_load T imm LocCode bop a = _` mp_tac >>
+     POP_ASSUM_LIST kall_tac >>
+     simp[contextTheory.compile_ptr_load_def] >> Cases_on `imm`
+     >- (simp[contextTheory.compile_imm_load_word_def] >> strip_tac >>
+         drule emitHelperPropsTheory.emitted_insts_emit_op >> simp[]) >>
+     strip_tac >> drule contextTheory.compile_imm_load_word_ctor_result >> simp[]) >>
+  qpat_x_assum `lop = Var x` SUBST_ALL_TAC >>
+  qexistsl_tac [`x`,`t`,`Gf`,`tf`] >> fs[venomStateTheory.eval_operand_def] >>
+  conj_tac
+  >- (drule fragFuelExprHelpersTheory.compile_ptr_load_var >> simp[not_fresh_at_def,fragFuelTheory.var_below_def]) >>
+  qpat_assum `typed_copy_state_frame a 0 0 s t`
+    (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
+  fs[venomStateTheory.venom_state_component_equality,ptrDisciplineTheory.allocas_from_def,
+    ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]
 QED
 
 Resume append_memory_guard_path[success]:
@@ -2995,8 +3035,7 @@ Resume append_memory_guard_path[capacity]:
     (drule exprLoweringPropsTheory.emit_void_same_blocks >> simp[exprLoweringPropsTheory.same_blocks_def]) >>
   mp_tac (Q.SPECL [`c`,`d`,`func`,`[mk_inst c.cs_next_id ASSERT [valid] []]`]
     fragExecTheory.fn_has_code_same_block) >> simp[] >> strip_tac >>
-  `get_instruction bb t2.vs_inst_idx = SOME (mk_inst c.cs_next_id ASSERT [valid] [])` by
-    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `get_instruction bb t2.vs_inst_idx = SOME (mk_inst c.cs_next_id ASSERT [valid] [])` by simp[] >>
   `eval_operand valid t2 = SOME 0w` by fs[venomExecSemanticsTheory.bool_to_word_def] >>
   `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t2,G2,tn2) []
     (Abort Revert_abort (revert_state (set_returndata [] t2)),G2,tn2)` by
@@ -3543,7 +3582,11 @@ Proof
   `ci_mono sa a3 /\ ci_mono a3 sb` by suspend "code" >>
   `fn_has_code sa a3 func /\ fn_has_code a3 sb func` by
     metis_tac[fragExecTheory.fn_has_code_split, ci_mono_def] >>
-  drule_all append_memory_guard_path >>
+  `compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory (Var p) sa = (lop,a1)` by
+    simp[contextTheory.compile_ptr_load_def] >>
+  `eval_operand (Var p) s = SOME bp` by simp[venomStateTheory.eval_operand_def] >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`loc` |-> `LocMemory`, `bop` |-> `Var p`] append_memory_guard_path)) >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac) >>
   Cases_on `LENGTH vs < cap` >> simp[] >> strip_tac
   >- suspend "success" >> suspend "capacity"
