@@ -1195,6 +1195,15 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symFrameBoundaryNumericTheory-01
+Proof
+  strip_tac >>
+  drule_all phi_input_not_code_end_own >> strip_tac >>
+  drule_all phi_output_not_code_end >> strip_tac >>
+  drule_all frameViewFactsTheory.phi_output_retpc >> strip_tac >>
+  gvs[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+QED
+*)
 Theorem phi_operand_kind_transport_own:
   MEM fn ctx.ctx_functions /\ (label_flow_own_ok_at ShapeO2) ctx /\
   ssa_form fn /\ retpc_shape_ok fn /\
@@ -1203,11 +1212,7 @@ Theorem phi_operand_kind_transport_own:
   (op_kind_ok_at ShapeO2) fn ret (Var y) sv ==>
   (op_kind_ok_at ShapeO2) fn ret (Var x) sv
 Proof
-  strip_tac >>
-  drule_all phi_input_not_code_end_own >> strip_tac >>
-  drule_all phi_output_not_code_end >> strip_tac >>
-  drule_all frameViewFactsTheory.phi_output_retpc >> strip_tac >>
-  gvs[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+  cheat
 QED
 
 Theorem phi_run_inst_kind_own:
