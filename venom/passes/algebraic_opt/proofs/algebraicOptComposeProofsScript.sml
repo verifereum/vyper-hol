@@ -3,7 +3,7 @@ Ancestors
   algebraicOptSequenceLocalProofs algebraicOptRelationProofs
   venomExecSemantics venomState list algebraicOptDefs instIdxIndep
   algebraicOptCmpChunkProofs venomInst algebraicOptLocalProofs
-  algebraicOptShapeProofs algebraicOptCmpBlockProofs passSharedDefs
+  algebraicOptShapeProofs algebraicOptCmpBlockProofs passSharedDefs passTransformProofs
 
 Theorem ao_scalar_exact_input_transport:
   !inst s t r.
@@ -38,25 +38,13 @@ Proof
        wordsTheory.WORD_XOR_COMM, EQ_SYM_EQ]
 QED
 
-Theorem ao_comparator_swap_base[local]:
-  is_comparator i.inst_opcode /\ i.inst_operands = [a;b] ==>
-  step_inst_base
-    (i with <| inst_opcode := flip_comparison_opcode i.inst_opcode;
-              inst_operands := [b;a] |>) s = step_inst_base i s
-Proof
-  strip_tac >> gvs[is_comparator_def] >>
-  gvs[flip_comparison_opcode_def, step_inst_base_opcode_eqs, exec_pure2_def] >>
-  Cases_on `eval_operand a s` >> Cases_on `eval_operand b s` >>
-  simp[arithmeticTheory.GREATER_DEF, wordsTheory.WORD_GREATER]
-QED
-
 Theorem ao_post_flip_cmp_base:
   step_inst_base (ao_post_flip_cmp_inst i) s = step_inst_base i s
 Proof
   Cases_on `i.inst_operands` >> simp[ao_post_flip_cmp_inst_def] >>
   Cases_on `t` >> simp[ao_post_flip_cmp_inst_def] >>
   Cases_on `t'` >> simp[ao_post_flip_cmp_inst_def] >>
-  IF_CASES_TAC >> simp[ao_comparator_swap_base]
+  IF_CASES_TAC >> simp[step_inst_base_comparator_swap]
 QED
 
 Theorem ao_pre_flip_base_ok:
@@ -71,7 +59,7 @@ Proof
   Cases_on `tail` >> simp[ao_pre_flip_inst_def] >>
   IF_CASES_TAC
   >- (irule ao_commutative_swap_base >> metis_tac[]) >>
-  IF_CASES_TAC >> simp[ao_comparator_swap_base]
+  IF_CASES_TAC >> simp[step_inst_base_comparator_swap]
 QED
 
 Theorem ao_post_flip_base_ok:
