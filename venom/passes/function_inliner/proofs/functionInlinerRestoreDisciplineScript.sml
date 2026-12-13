@@ -1,7 +1,7 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
-  functionInlinerOrigin functionInlinerSiteShape o1LowerDloadClosure
+  functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape o1LowerDloadClosure
   simplifyCfgMergeExec simplifyCfgShapeCore unitShapeDefs stackPlanTypes
   functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
 
@@ -572,4 +572,80 @@ Proof
   fs[] >> simp[extend_restore_ok_def, inl_restore_interior_def, inl_restore_cfg_region_def, LET_THM,
                GSYM CONJ_ASSOC, LEFT_EXISTS_AND_THM] >>
   metis_tac[]
+QED
+
+Theorem inl_restore_callee_region_edges:
+  inline_cfg_namespace caller callee cut ret p entry /\
+  inline_cfg_edges caller callee out cut ret p entry exits /\
+  opening IN set (fn_labels callee) /\ mids SUBSET set (fn_labels callee) /\
+  targets SUBSET set (fn_labels callee) /\ entry NOTIN targets /\
+  (!l. l = opening \/ l IN mids ==> ~exits l) /\
+  (!a d. fn_cfg_edge callee a d ==> (d IN targets <=> a = opening \/ a IN mids)) ==>
+  !a d. fn_cfg_edge out a d ==>
+    (d IN IMAGE (STRCAT p) targets <=> a = STRCAT p opening \/ a IN IMAGE (STRCAT p) mids)
+Proof
+  rw[inline_cfg_edges_def, inline_cfg_namespace_def, IN_IMAGE, SUBSET_DEF, AllCaseEqs()] >>
+  metis_tac[inline_cfg_edge_labels, stringTheory.STRCAT_11]
+QED
+
+Theorem inl_restore_caller_region_edges:
+  inline_cfg_namespace caller callee cut ret p entry /\
+  inline_cfg_edges caller callee out cut ret p entry exits /\
+  opening IN set (fn_labels caller) /\ mids SUBSET set (fn_labels caller) /\
+  targets SUBSET set (fn_labels caller) /\ cut NOTIN mids /\
+  (!a d. fn_cfg_edge caller a d ==> (d IN targets <=> a = opening \/ a IN mids)) ==>
+  !a d. fn_cfg_edge out a d ==>
+    (d IN targets <=> a = (if opening = cut then ret else opening) \/ a IN mids)
+Proof
+  rw[inline_cfg_edges_def, inline_cfg_namespace_def, SUBSET_DEF, AllCaseEqs()] >>
+  metis_tac[inline_cfg_edge_labels]
+QED
+
+Theorem inl_restore_cfg_region_by_label:
+  ALL_DISTINCT (fn_labels fn) /\
+  MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\bb. MEM bb fn.fn_blocks) mids ==>
+  (inl_restore_cfg_region fn.fn_blocks opening mids closing <=>
+   opening.bb_label NOTIN (closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)) /\
+   (HD fn.fn_blocks).bb_label NOTIN (closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)) /\
+   !a d. fn_cfg_edge fn a d ==>
+     (d IN (closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)) <=>
+        a = opening.bb_label \/ a IN set (MAP (\b. b.bb_label) mids)))
+Proof
+  strip_tac >>
+  `MEM (HD fn.fn_blocks) fn.fn_blocks` by
+    (Cases_on `fn.fn_blocks` >> fs[]) >>
+  `!b b'. MEM b fn.fn_blocks /\ MEM b' fn.fn_blocks ==>
+     (b.bb_label = b'.bb_label <=> b = b')` by
+    metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block] >>
+  `!b. MEM b fn.fn_blocks ==>
+    (MEM b.bb_label (MAP (\bb. bb.bb_label) mids) <=> MEM b mids)` by
+    (simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `!b d. MEM b fn.fn_blocks ==>
+      (fn_cfg_edge fn b.bb_label d <=> MEM d (bb_succs b))` by
+    metis_tac[cfgNormSupplySimTheory.fn_cfg_edge_member_label] >>
+  simp[inl_restore_cfg_region_def, LET_THM, EVERY_MEM] >>
+  simp_tac bool_ss[fn_cfg_edge_def, GSYM PULL_EXISTS] >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem inl_restore_clone_segment:
+  inline_da_clone_layout p labs args outs ret bb tb /\
+  bb.bb_instructions = pre ++ seg ++ post /\
+  EVERY (\i. ~is_param_opcode i.inst_opcode /\
+             i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) seg ==>
+  TAKE (LENGTH seg)
+    (DROP (LENGTH (FST (rewrite_inline_insts args outs ret
+         (MAP (clone_instruction p labs) pre) 0)))
+       (MAP inline_inst_fields tb.bb_instructions)) =
+  MAP inline_inst_fields (MAP (clone_instruction p labs) seg)
+Proof
+  strip_tac >>
+  `!k. rewrite_inline_insts args outs ret (MAP (clone_instruction p labs) seg) k =
+        (MAP (clone_instruction p labs) seg,k)` by
+    (gen_tac >> irule inl_restore_interior_rewrite >>
+     fs[EVERY_MAP, clone_instruction_def]) >>
+  fs[inline_da_clone_layout_def, rewrite_inline_insts_append,
+     MAP_APPEND, DROP_APPEND, TAKE_APPEND1] >>
+  simp_tac bool_ss [GSYM MAP_DROP] >> simp[DROP_EQ_NIL, TAKE_APPEND1]
 QED
