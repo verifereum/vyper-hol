@@ -4141,7 +4141,6 @@ Resume create_ctor_borrowed_head_outcome[retag]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_ctor_borrowed_head_outcome[representation]:
   rpt conj_tac
   >~ [`vv_storage_live H cx sv ee t`]
@@ -4174,10 +4173,6 @@ Resume create_ctor_borrowed_head_outcome[representation]:
         (assume_tac o MATCH_MP (SPEC_ALL loweringPostsTheory.post_value_type_lowered)) >>
       fs[]) >>
   first_assum ACCEPT_TAC
-QED
-*)
-Resume create_ctor_borrowed_head_outcome[representation]:
-  cheat
 QED
 
 Finalise create_ctor_borrowed_head_outcome
@@ -4573,7 +4568,6 @@ Proof
   suspend "borrowed"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_ctor_head_outcome[word]:
   `is_word_type (vv_type (ext_call_arg_value (lowered_value_type cenv e) vv))` by fs[] >>
   `compile_snapshot_vv cenv copy (ext_call_arg_value (lowered_value_type cenv e) vv) =
@@ -4600,15 +4594,10 @@ Resume create_ctor_head_outcome[word]:
     (qpat_assum `!tail. monad_bind (eval_expr cx e) (read_result cx) _ = _`
        (qspec_then `[]` (mp_then Any mp_tac stmtSimDefsTheory.eval_read_preserves_scopes_dom)) >>
      simp[]) >>
-  gvs[loweringPostsTheory.vv_storage_live_def] >>
+  gvs[loweringPostsTheory.vv_storage_live_def,vv_location_def] >>
   qexists `raw` >> simp[exprSimMemDefsTheory.vv_store_bound_def]
 QED
-*)
-Resume create_ctor_head_outcome[word]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_ctor_head_outcome[materialized]:
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
   irule_at Any create_ctor_materialized_head_outcome >>
@@ -4624,12 +4613,7 @@ Resume create_ctor_head_outcome[materialized]:
   rpt gen_tac >> disch_then (qx_choose_then `v` (map_every assume_tac o CONJUNCTS)) >>
   qexists `v` >> simp[] >> Cases_on `sv` >> gvs[]
 QED
-*)
-Resume create_ctor_head_outcome[materialized]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_ctor_head_outcome[borrowed]:
   `sm = ss /\ shm = shs` by fs[compile_snapshot_vv_def, comp_return_def] >>
   gvs[] >>
@@ -4657,10 +4641,6 @@ Resume create_ctor_head_outcome[borrowed]:
      qexistsl [`post_value_type cenv e`, `lowered_value_type cenv e`, `get_tenv cx`] >>
      simp[]) >>
   gvs[vv_operand_def] >> qexists `raw` >> simp[]
-QED
-*)
-Resume create_ctor_head_outcome[borrowed]:
-  cheat
 QED
 
 Finalise create_ctor_head_outcome
