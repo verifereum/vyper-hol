@@ -2,6 +2,7 @@ Theory ctorDeployLoweringFrameStmtWidths
 Ancestors
   ctorDeployLoweringFrameWidthsTyped vyperTypeSystem exprSimHypsDefs
   supportedStmtTraverse supportedExprTraverse vyperAST finite_map
+  vyperTypeArgFits[qualified]
 
 Theorem deploy_frame_extend_local_well_formed:
   (!id ty. FLOOKUP env.var_types id = SOME ty ==>
@@ -84,14 +85,8 @@ Theorem deploy_frame_typed_traversal_adapters:
      ~supported_exprs_exists (\e. ~byte_widths_expr e) es)
 Proof
   gen_tac >> strip_tac >> rpt conj_tac
-  >- (Cases >> simp[atarget_accepts_def]
-      >- (simp[supported_assignment_exists_def] >>
-          rename1 `type_place_target env bt` >>
-          Cases_on `type_place_target env bt` >> simp[] >>
-          Cases_on `x` >> simp[] >>
-          metis_tac[deploy_frame_typed_target_no_bad_widths]) >>
-      metis_tac[SRULE [supported_assignment_exists_def]
-        deploy_frame_typed_atarget_no_bad_widths])
+  >- (rw[vyperTypeArgFitsTheory.atarget_accepts_iff] >>
+      metis_tac[deploy_frame_typed_atarget_no_bad_widths])
   >- (simp[well_typed_target_def] >>
       metis_tac[deploy_frame_typed_target_no_bad_widths])
   >- (gen_tac >> Cases >> simp[well_typed_iterator_def, supported_iterator_exists_def] >>

@@ -21,7 +21,7 @@ Theorem bop_bytestring_hash_post_view:
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-  lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
+  lower_value compile_expr cenv ty e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\
@@ -126,7 +126,7 @@ Theorem bop_bytestring_hash_operational_certificate:
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-  lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
+  lower_value compile_expr cenv ty e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\
@@ -301,7 +301,7 @@ Theorem bop_bytestring_hash_suffix_frame_from_certificate:
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-  lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
+  lower_value compile_expr cenv ty e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\
@@ -427,7 +427,7 @@ Theorem bop_bytestring_hash_suffix_from_view:
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-  lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
+  lower_value compile_expr cenv ty e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\
@@ -480,7 +480,7 @@ Proof
       (MATCH_MP bop_bytestring_hash_operational_certificate th)) >>
   qexistsl_tac [`u`, `HG'`, `un'`] >>
   qpat_x_assum `~t.vs_halted /\ _` (map_every assume_tac o CONJUNCTS) >>
-  MATCH_MP_TAC bop_bytestring_hash_suffix_frame_from_certificate >>
+  MATCH_MP_TAC (Q.INST [`ty` |-> `ty`] bop_bytestring_hash_suffix_frame_from_certificate) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
@@ -489,7 +489,7 @@ Theorem bop_bytestring_hash_suffix_full:
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-  lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
+  lower_value compile_expr cenv ty e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\
@@ -525,17 +525,17 @@ Theorem bop_bytestring_hash_suffix_full:
       (~expr_has_effect e ==> pure_frame cenv func es sa s u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  MATCH_MP_TAC bop_bytestring_hash_suffix_from_view >>
+  MATCH_MP_TAC (Q.INST [`ty` |-> `ty`] bop_bytestring_hash_suffix_from_view) >>
   reverse (rpt conj_tac)
-  >- (MATCH_MP_TAC bop_bytestring_hash_post_view >>
+  >- (MATCH_MP_TAC (Q.INST [`ty` |-> `ty`] bop_bytestring_hash_post_view) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC
 QED
 
 Theorem bop_bytestring_selected_hash_full_exit:
   (case bytestring_literal_hash e of
-     NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv (expr_type e) e sa))
-       (SND (lower_value compile_expr cenv (expr_type e) e sa))
+     NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv ty e sa))
+       (SND (lower_value compile_expr cenv ty e sa))
    | SOME digest => (Lit digest,sa)) = (h,sz) /\
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
@@ -550,7 +550,7 @@ Theorem bop_bytestring_selected_hash_full_exit:
     storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   (!m cb. bytestring_literal_hash e = NONE /\
-    lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
+    lower_value compile_expr cenv ty e sa = (m,cb) ==>
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee HG un t. ?v. res = INL v /\
@@ -581,8 +581,8 @@ Theorem bop_bytestring_selected_hash_full_exit:
     R
 Proof
   strip_tac >> Cases_on `bytestring_literal_hash e`
-  >- (Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
-      rename1 `lower_value compile_expr cenv (expr_type e) e sa = (m,cb)` >> gvs[] >>
+  >- (Cases_on `lower_value compile_expr cenv ty e sa` >>
+      rename1 `lower_value compile_expr cenv ty e sa = (m,cb)` >> gvs[] >>
       qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ J R` >>
       qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PostHash R` >>
       `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
@@ -608,7 +608,7 @@ Proof
          qpat_x_assum `!tail. _` (qspec_then `[]` mp_tac) >>
          simp[vyperStateTheory.evaluation_state_component_equality]) >>
       simp[Abbr `PostHash`] >>
-      MATCH_MP_TAC bop_bytestring_hash_suffix_full >>
+      MATCH_MP_TAC (Q.INST [`ty` |-> `ty`] bop_bytestring_hash_suffix_full) >>
       rpt conj_tac >> simp[post_value_type_bytestring, Abbr `J`] >>
       metis_tac[]) >>
   gvs[] >>
@@ -676,5 +676,7 @@ Theorem bop_bytestring_selected_hash_full:
       (~expr_has_effect e ==> pure_frame cenv func es sa s t))
     (\H res ee gt r. expr_exit res r)
 Proof
-  strip_tac >> irule bop_bytestring_selected_hash_full_exit >> simp[] >> metis_tac[]
+  strip_tac >>
+  irule (Q.INST [`ty` |-> `expr_type e`] bop_bytestring_selected_hash_full_exit) >>
+  fs[post_value_type_bytestring] >> metis_tac[]
 QED

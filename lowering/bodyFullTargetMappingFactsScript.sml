@@ -4,7 +4,8 @@ Ancestors
   bodyFullTargetSubscript exprSimIfExp exprSimSource
   vyperTypeEnv vyperTypeSystem vyperInterpreter vyperState loweringPosts
   exprLowering compileEnv targetPlaceSim targetSubscriptSplit venomState
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] vyperTypeEvalProofs[qualified]
+  vyperTypeInvariants[qualified] vyperTypeArgFits[qualified] vyperTypeEvalCaseProofs[qualified]
 
 Theorem target_mapping_source_cut:
   target_pre cenv cx env (SubscriptTarget bt e) es /\
@@ -17,7 +18,7 @@ Theorem target_mapping_source_cut:
   target_post H ctx func cenv cx es sa sm s0 mid1 pv
     (HashMapT kt vt) rb t1 /\
   expr_post H ctx func cenv cx e mid1 sm sn t1 mid2 v iop t2 ==>
-  et = vt /\ expr_type e = kt /\ hashmap_key_type kt /\
+  et = vt /\ arg_type_fits (expr_type e) kt /\ hashmap_key_type kt /\
   (?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv v) /\
   ?tr base_slot bop loc.
     pv = HashMapRef tr base_slot kt vt /\
@@ -26,8 +27,17 @@ Theorem target_mapping_source_cut:
     eval_operand bop t2 = SOME base_slot
 Proof
   strip_tac >>
-  `et = vt /\ expr_type e = kt /\ hashmap_key_type kt` by
+  `et = vt /\ arg_type_fits (expr_type e) kt /\ hashmap_key_type kt` by
     gvs[type_place_target_SubscriptTarget, subscript_vtype_def, AllCaseEqs()] >>
+  `env_consistent env cx mid1` by fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >>
+  `env.type_defs = get_tenv cx` by
+    (match_mp_tac (Q.SPECL [`env`,`cx`,`mid1`]
+       vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv) >>
+     first_assum ACCEPT_TAC) >>
+  `?key_tv. evaluate_type (get_tenv cx) kt = SOME key_tv` by
+    (mp_tac (Q.SPECL [`bt`,`env`,`cx`,`mid1`,`HashMapT kt vt`]
+       vyperTypeEvalProofsTheory.type_place_target_well_formed_vtype_stmt) >>
+     simp[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
   simp[] >> conj_tac
   >- ((* The entry guard supplies static typing and call safety; the
           linked invariant supplies runtime typing at the reached cut. *)
@@ -42,7 +52,8 @@ Proof
         (REWRITE_RULE [ETA_AX] vyperTypeEvalSoundnessTheory.eval_expr_read_type_sound) >>
       disch_then (qspec_then `env` mp_tac) >>
       gvs[exprSimHypsDefsTheory.expr_sim_inv_mods_def,
-          vyperTypeExprSoundnessTheory.value_runtime_typed_def]) >>
+          vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
+      metis_tac[cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type]) >>
   `!l. FST rb <> Label l` by
     metis_tac[target_subscript_typed_base_not_label_mods] >>
   PairCases_on `rb` >> Cases_on `pv` >>

@@ -2,7 +2,7 @@
 Theory loweringShapeSource
 Ancestors
   list alist option loweringShapeProps vyperTypeSystem vyperTypeContract
-  vyperTypeContractContext supportedProgram supportedExprTraverse
+  vyperTypeContractContext supportedProgram supportedExprTraverse vyperTypeArgFits
   supportedStmtTraverse compileVyper constSubst constSubstCorrect vyperAST supportedNames
 
 Definition expr_raw_shape_root_def:
@@ -259,13 +259,7 @@ Theorem atarget_accepts_raw_shape_mode[local]:
   ~supported_assignment_exists (expr_raw_shape_root_mode static) tgt ==>
   ~supported_assignment_exists (expr_shape_root_mode static) tgt
 Proof
-  Cases_on `tgt` >>
-  simp[atarget_accepts_def, supported_assignment_exists_def] >>
-  rpt strip_tac
-  >- (rename1 `type_place_target env b` >>
-      Cases_on `type_place_target env b` >> fs[] >>
-      metis_tac[well_typed_expr_raw_shape_mode]) >>
-  metis_tac[well_typed_atarget_raw_shape_mode, supported_assignment_exists_def]
+  rw[atarget_accepts_iff] >> metis_tac[cj 1 well_typed_atarget_raw_shape_mode]
 QED
 
 Theorem well_typed_iterator_raw_shape_mode[local]:

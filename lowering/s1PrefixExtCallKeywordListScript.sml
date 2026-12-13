@@ -16,7 +16,7 @@ Theorem extcall_request_keywords_prefix_from_head:
     body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
     body_const_cells_agree [(NONE,tops)] cx env es /\
     expr_body_pre cenv cx env e es /\
-    expr_type e = ext_call_kw_type rt k /\
+    arg_type_fits (expr_type e) (ext_call_kw_type rt k) /\
     compile_ext_call_kwarg compile_expr cenv rt k e sa = ((op,dt),sb) /\
     compile_ext_call_kwarg compile_expr (gas_shadow_env T cenv) rt k (gas_shadow_expr e)
       shadow_sa = ((op,dt),shadow_sb) /\
@@ -46,7 +46,7 @@ Theorem extcall_request_keywords_prefix_from_head:
   expr_sim_inv cenv cx env es /\
   (!e st. MEM e xs /\ expr_sim_inv cenv cx env st ==>
     expr_body_pre cenv cx env e st) /\
-  MAP expr_type xs = MAP (ext_call_kw_type rt) ks /\
+  arg_types_fit (MAP expr_type xs) (MAP (ext_call_kw_type rt) ks) /\
   compile_ext_call_kwargs compile_expr cenv rt ks xs sa = ((vo,go,dopt),sb) /\
   compile_ext_call_kwargs compile_expr (gas_shadow_env T cenv) rt ks (MAP gas_shadow_expr xs)
     shadow_sa = ((vo,go,dopt),shadow_sb) /\
@@ -81,7 +81,7 @@ Proof
 QED
 
 Resume extcall_request_keywords_prefix_from_head[cuts]:
-  Cases_on `ks` >> fs[] >>
+  Cases_on `ks` >> fs[vyperTypeSystemTheory.arg_type_fits_def] >>
   rename1 `compile_ext_call_kwargs _ _ rt (k::ks) (e::xs) sa = _` >>
   Cases_on `compile_ext_call_kwarg compile_expr cenv rt k e sa` >>
   PairCases_on `q` >>
