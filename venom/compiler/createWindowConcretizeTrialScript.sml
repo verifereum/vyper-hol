@@ -47,7 +47,7 @@ Proof
        empty_effects_def, pred_setTheory.DISJOINT_DEF, pred_setTheory.EXTENSION]
 QED
 
-Triviality window_mload_target_point:
+Theorem window_mload_target_point:
   i.inst_opcode = MLOAD /\ i.inst_operands = [Var v] /\
   eval_operand (Var v) t = SOME y /\
   p <= w2n y /\ w2n y + 32 <= p + sz /\ p + sz <= eom /\
