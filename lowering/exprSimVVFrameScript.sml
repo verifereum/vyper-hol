@@ -325,7 +325,12 @@ Proof
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
-    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[]) >>
+    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[] >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee u`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[immutable_base_zero_def]) >>
   `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
     (irule vv_at_alloc_mono_frame >> qexistsl [`s`, `sm`] >> simp[]) >>
   `post_value_type ce e <> expr_type e ==>
