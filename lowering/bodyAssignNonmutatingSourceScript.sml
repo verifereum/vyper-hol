@@ -43,7 +43,7 @@ Proof
   strip_tac >> Cases_on `post_value_type ce e = expr_type e`
   >- (drule_all_then mp_tac (CONV_RULE (DEPTH_CONV ETA_CONV) expr_body_pre_eval_mods) >> simp[]) >>
   `post_value_type ce e = lowered_value_type ce e` by
-    (`?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+    (`?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` by
        metis_tac[post_value_type_not_int_call] >>
      gvs[] >> Cases_on `is_word_type ty \/ is_bytestring_type ty` >> gvs[vyperASTTheory.expr_type_def]) >>
   simp[] >> irule copy_read_lowered_type_mods >>

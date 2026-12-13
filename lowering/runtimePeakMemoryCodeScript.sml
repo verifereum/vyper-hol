@@ -146,21 +146,6 @@ Definition peak_copy_step_def:
        else st'.cs_current_insts)
 End
 
-Theorem peak_added_insts_append:
-  cs_extends a b /\ cs_extends b c ==>
-  added_insts a c = added_insts a b ++ added_insts b c
-Proof
-  strip_tac >>
-  `cs_extends a c` by metis_tac[cs_extends_trans] >>
-  `state_insts c = state_insts b ++ added_insts b c` by
-    simp[state_insts_cs_extends] >>
-  `state_insts b = state_insts a ++ added_insts a b` by
-    simp[state_insts_cs_extends] >>
-  `state_insts c = state_insts a ++ added_insts a c` by
-    simp[state_insts_cs_extends] >>
-  gvs[APPEND_ASSOC]
-QED
-
 Theorem peak_added_labels_append:
   cs_extends a b /\ cs_extends b c ==>
   added_labels a c = added_labels a b ++ added_labels b c
@@ -195,7 +180,7 @@ Theorem peak_emit_step_compose[local]:
   peak_emit_step allowed a b /\ peak_emit_step allowed b c ==> peak_emit_step allowed a c
 Proof
   simp[peak_emit_step_def] >> strip_tac >>
-  drule_all peak_added_insts_append >> disch_then SUBST1_TAC >>
+  drule_all compilerInstructionSuffixTheory.added_insts_append >> disch_then SUBST1_TAC >>
   drule_all peak_added_labels_append >> disch_then SUBST1_TAC >>
   `cs_extends a c` by metis_tac[cs_extends_trans] >>
   `a.cs_next_label <= c.cs_next_label` by decide_tac >>
@@ -1021,7 +1006,7 @@ Proof
   `a.cs_next_var <= c.cs_next_var` by decide_tac >> simp[] >>
   `cs_extends a b /\ cs_extends b c` by fs[peak_emit_step_def] >>
   drule_all peak_added_labels_append >> disch_then SUBST1_TAC >>
-  drule_all peak_added_insts_append >> disch_then SUBST1_TAC >>
+  drule_all compilerInstructionSuffixTheory.added_insts_append >> disch_then SUBST1_TAC >>
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
@@ -1615,7 +1600,7 @@ Resume peak_typed_copy_family[struct]:
        simp[] >> rpt gen_tac) >> simp[]
 QED
 
-Finalise peak_typed_copy_family
+Finalise peak_typed_copy_family[local]
 
 Theorem peak_typed_copy_step:
   compile_state_ok st /\
@@ -3292,7 +3277,7 @@ Theorem peak_target_emit_compose[local]:
   peak_target_emit_step allowed a c
 Proof
   simp[peak_target_emit_step_def] >> strip_tac >>
-  drule_all peak_added_insts_append >> disch_then SUBST1_TAC >>
+  drule_all compilerInstructionSuffixTheory.added_insts_append >> disch_then SUBST1_TAC >>
   drule_all peak_added_labels_append >> disch_then SUBST1_TAC >>
   `cs_extends a c` by metis_tac[cs_extends_trans] >>
   `a.cs_next_label <= c.cs_next_label` by decide_tac >>

@@ -403,107 +403,137 @@ QED
 
 (* ===== Internal calls ===== *)
 
-Theorem subst_consts_expr_int_calls:
+Theorem int_calls_expr_when_empty:
+  (!u e. int_calls_expr e = [] ==> int_calls_expr_when u e = []) /\
+  (!u t. int_calls_target t = [] ==> int_calls_target_when u t = []) /\
+  (!u es. int_calls_exprs es = [] ==> int_calls_exprs_when u es = []) /\
+  (!u opt. int_calls_opt opt = [] ==> int_calls_opt_when u opt = []) /\
+  (!u fs. int_calls_named_exprs fs = [] ==>
+          int_calls_named_exprs_when u fs = [])
+Proof
+  ho_match_mp_tac int_calls_expr_when_ind >>
+  simp[int_calls_expr_def, int_calls_expr_when_def] >> rpt strip_tac >>
+  rename1 `Call _ ct _ _` >> Cases_on `ct` >>
+  gvs[int_calls_expr_def, int_calls_expr_when_def]
+QED
+
+Theorem subst_consts_expr_int_calls_when:
   (!env e.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_expr (subst_consts_expr env e) = int_calls_expr e) /\
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_expr_when u (subst_consts_expr env e) = int_calls_expr_when u e) /\
   (!env t.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_target (subst_consts_btarget env t) = int_calls_target t) /\
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_target_when u (subst_consts_btarget env t) = int_calls_target_when u t) /\
   (!env es.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_exprs (subst_consts_exprs env es) = int_calls_exprs es) /\
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_exprs_when u (subst_consts_exprs env es) = int_calls_exprs_when u es) /\
   (!env opt.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_opt (subst_consts_opt env opt) = int_calls_opt opt) /\
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_opt_when u (subst_consts_opt env opt) = int_calls_opt_when u opt) /\
   (!env fs.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_named_exprs (subst_consts_fields env fs) =
-    int_calls_named_exprs fs)
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_named_exprs_when u (subst_consts_fields env fs) =
+    int_calls_named_exprs_when u fs)
 Proof
   ho_match_mp_tac subst_consts_expr_ind >>
   rpt strip_tac >> res_tac >>
-  gvs[subst_consts_expr_def, int_calls_expr_def]
-  >~ [`Call`] >- (Cases_on `ct` >> gvs[int_calls_expr_def])
-  >> rpt CASE_TAC >> gvs[int_calls_expr_def] >> res_tac
+  gvs[subst_consts_expr_def, int_calls_expr_when_def]
+  >~ [`Call`] >- (Cases_on `ct` >> gvs[int_calls_expr_when_def])
+  >> rpt CASE_TAC >> gvs[int_calls_expr_when_def] >> res_tac
 QED
 
-Theorem subst_consts_int_calls_all[local]:
-  (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-  (!e. int_calls_expr (subst_consts_expr env e) = int_calls_expr e) /\
-  (!t. int_calls_target (subst_consts_btarget env t) = int_calls_target t) /\
-  (!es. int_calls_exprs (subst_consts_exprs env es) = int_calls_exprs es) /\
-  (!opt. int_calls_opt (subst_consts_opt env opt) = int_calls_opt opt)
+Theorem subst_consts_expr_int_calls =
+  INST [``u:bool`` |-> ``T``] subst_consts_expr_int_calls_when
+
+
+Theorem subst_consts_int_calls_when_all[local]:
+  (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+  (!e. int_calls_expr_when u (subst_consts_expr env e) = int_calls_expr_when u e) /\
+  (!t. int_calls_target_when u (subst_consts_btarget env t) = int_calls_target_when u t) /\
+  (!es. int_calls_exprs_when u (subst_consts_exprs env es) = int_calls_exprs_when u es) /\
+  (!opt. int_calls_opt_when u (subst_consts_opt env opt) = int_calls_opt_when u opt)
 Proof
-  metis_tac[subst_consts_expr_int_calls]
+  metis_tac[subst_consts_expr_int_calls_when]
 QED
 
-Theorem subst_consts_target_int_calls:
+Theorem subst_consts_target_int_calls_when:
   (!env t.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_atarget (subst_consts_target env t) = int_calls_atarget t) /\
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_atarget_when u (subst_consts_target env t) = int_calls_atarget_when u t) /\
   (!env ts.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_atargets (subst_consts_targets env ts) = int_calls_atargets ts)
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_atargets_when u (subst_consts_targets env ts) = int_calls_atargets_when u ts)
 Proof
   ho_match_mp_tac subst_consts_target_ind >>
   rpt strip_tac >> res_tac >>
-  drule_then strip_assume_tac subst_consts_int_calls_all >>
-  gvs[subst_consts_target_def, int_calls_atarget_def]
+  drule_then strip_assume_tac subst_consts_int_calls_when_all >>
+  gvs[subst_consts_target_def, int_calls_atarget_when_def]
 QED
 
-Theorem subst_consts_stmt_int_calls:
+Theorem subst_consts_target_int_calls =
+  INST [``u:bool`` |-> ``T``] subst_consts_target_int_calls_when
+
+
+Theorem subst_consts_stmt_int_calls_when:
   (!env s.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_stmt (subst_consts_stmt env s) = int_calls_stmt s) /\
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_stmt_when u (subst_consts_stmt env s) = int_calls_stmt_when u s) /\
   (!env ss.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_stmts (subst_consts_stmts env ss) = int_calls_stmts ss)
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr_when u r = []) ==>
+    int_calls_stmts_when u (subst_consts_stmts env ss) = int_calls_stmts_when u ss)
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   rpt strip_tac >> res_tac >>
-  drule_then strip_assume_tac subst_consts_int_calls_all >>
-  drule_then assume_tac (cj 1 subst_consts_target_int_calls) >>
-  gvs[subst_consts_stmt_def, int_calls_stmt_def]
+  drule_then strip_assume_tac subst_consts_int_calls_when_all >>
+  drule_then assume_tac (cj 1 subst_consts_target_int_calls_when) >>
+  gvs[subst_consts_stmt_def, int_calls_stmt_when_def]
   >~ [`subst_consts_iter`]
-  >- (Cases_on `it` >> gvs[subst_consts_iter_def, int_calls_iterator_def])
+  >- (Cases_on `it` >> gvs[subst_consts_iter_def, int_calls_iterator_when_def])
   >~ [`subst_consts_areason`]
   >- (Cases_on `r` >>
-      gvs[subst_consts_areason_def, int_calls_assert_reason_def,
+      gvs[subst_consts_areason_def, int_calls_assert_reason_when_def,
           subst_consts_error_exprs, GSYM subst_consts_exprs_map])
   >~ [`subst_consts_rreason`]
   >- (Cases_on `r` >>
-      gvs[subst_consts_rreason_def, int_calls_raise_reason_def,
+      gvs[subst_consts_rreason_def, int_calls_raise_reason_when_def,
           subst_consts_error_exprs, GSYM subst_consts_exprs_map])
 QED
 
-Theorem constant_expr_no_internal_calls:
-  (!e. constant_expr mods e ==> int_calls_expr e = []) /\
-  (!es. EVERY (constant_expr mods) es ==> int_calls_exprs es = []) /\
-  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> int_calls_named_exprs fs = [])
+Theorem subst_consts_stmt_int_calls =
+  INST [``u:bool`` |-> ``T``] subst_consts_stmt_int_calls_when
+
+
+Theorem constant_expr_no_internal_calls_when:
+  (!e. constant_expr mods e ==> int_calls_expr_when u e = []) /\
+  (!es. EVERY (constant_expr mods) es ==> int_calls_exprs_when u es = []) /\
+  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> int_calls_named_exprs_when u fs = [])
 Proof
   ho_match_mp_tac const_local_refs_ind >>
-  simp[constant_expr_def, int_calls_expr_def, SF ETA_ss] >>
+  simp[constant_expr_def, int_calls_expr_when_def, SF ETA_ss] >>
   rpt strip_tac >> gvs[SF ETA_ss]
 QED
 
+Theorem constant_expr_no_internal_calls =
+  INST [``u:bool`` |-> ``T``] constant_expr_no_internal_calls_when
+
+
 Theorem subst_consts_expr_writeable_calls[local]:
   (!env e.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_call (subst_consts_expr env e) = emits_writeable_call e) /\
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_call T (subst_consts_expr env e) = emits_writeable_call T e) /\
   (!env t.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_call_target (subst_consts_btarget env t) = emits_writeable_call_target t) /\
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_call_target T (subst_consts_btarget env t) = emits_writeable_call_target T t) /\
   (!env es.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_calls (subst_consts_exprs env es) = emits_writeable_calls es) /\
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_calls T (subst_consts_exprs env es) = emits_writeable_calls T es) /\
   (!env opt.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_call_opt (subst_consts_opt env opt) = emits_writeable_call_opt opt) /\
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_call_opt T (subst_consts_opt env opt) = emits_writeable_call_opt T opt) /\
   (!env fs.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_call_named (subst_consts_fields env fs) =
-    emits_writeable_call_named fs)
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_call_named T (subst_consts_fields env fs) =
+    emits_writeable_call_named T fs)
 Proof
   ho_match_mp_tac subst_consts_expr_ind >>
   rpt strip_tac >> res_tac >>
@@ -512,22 +542,22 @@ Proof
 QED
 
 Theorem subst_consts_writeable_calls_all[local]:
-  (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-  (!e. emits_writeable_call (subst_consts_expr env e) = emits_writeable_call e) /\
-  (!t. emits_writeable_call_target (subst_consts_btarget env t) = emits_writeable_call_target t) /\
-  (!es. emits_writeable_calls (subst_consts_exprs env es) = emits_writeable_calls es) /\
-  (!opt. emits_writeable_call_opt (subst_consts_opt env opt) = emits_writeable_call_opt opt)
+  (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+  (!e. emits_writeable_call T (subst_consts_expr env e) = emits_writeable_call T e) /\
+  (!t. emits_writeable_call_target T (subst_consts_btarget env t) = emits_writeable_call_target T t) /\
+  (!es. emits_writeable_calls T (subst_consts_exprs env es) = emits_writeable_calls T es) /\
+  (!opt. emits_writeable_call_opt T (subst_consts_opt env opt) = emits_writeable_call_opt T opt)
 Proof
   metis_tac[subst_consts_expr_writeable_calls]
 QED
 
 Theorem subst_consts_target_writeable_calls[local]:
   (!env t.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    atarget_emits_writeable_call (subst_consts_target env t) = atarget_emits_writeable_call t) /\
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    atarget_emits_writeable_call T (subst_consts_target env t) = atarget_emits_writeable_call T t) /\
   (!env ts.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    atargets_emit_writeable_call (subst_consts_targets env ts) = atargets_emit_writeable_call ts)
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    atargets_emit_writeable_call T (subst_consts_targets env ts) = atargets_emit_writeable_call T ts)
 Proof
   ho_match_mp_tac subst_consts_target_ind >>
   rpt strip_tac >> res_tac >>
@@ -537,11 +567,11 @@ QED
 
 Theorem subst_consts_stmt_writeable_calls[local]:
   (!env s.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    stmt_emits_writeable_call (subst_consts_stmt env s) = stmt_emits_writeable_call s) /\
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    stmt_emits_writeable_call T (subst_consts_stmt env s) = stmt_emits_writeable_call T s) /\
   (!env ss.
-    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
-    stmts_emit_writeable_call (subst_consts_stmts env ss) = stmts_emit_writeable_call ss)
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call T r) ==>
+    stmts_emit_writeable_call T (subst_consts_stmts env ss) = stmts_emit_writeable_call T ss)
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   rpt strip_tac >> res_tac >>
@@ -561,9 +591,9 @@ Proof
 QED
 
 Theorem constant_expr_no_writeable_calls:
-  (!e. constant_expr mods e ==> ~emits_writeable_call e) /\
-  (!es. EVERY (constant_expr mods) es ==> ~emits_writeable_calls es) /\
-  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> ~emits_writeable_call_named fs)
+  (!e. constant_expr mods e ==> ~emits_writeable_call T e) /\
+  (!es. EVERY (constant_expr mods) es ==> ~emits_writeable_calls T es) /\
+  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> ~emits_writeable_call_named T fs)
 Proof
   ho_match_mp_tac const_local_refs_ind >>
   simp[constant_expr_def, emits_writeable_call_def, SF ETA_ss] >>
@@ -578,7 +608,7 @@ Proof
   simp[const_subst_context_def] >> strip_tac >>
   `!id r. ALOOKUP E id = SOME r ==> int_calls_expr r = []` by
     metis_tac[constant_expr_no_internal_calls] >>
-  `!id r. ALOOKUP E id = SOME r ==> ~emits_writeable_call r` by
+  `!id r. ALOOKUP E id = SOME r ==> ~emits_writeable_call T r` by
     metis_tac[constant_expr_no_writeable_calls] >>
   rewrite_tac[stmts_contain_writeable_call_def] >>
   drule_then (fn eq => rewrite_tac[eq]) (cj 2 subst_consts_stmt_int_calls) >>
@@ -1121,7 +1151,7 @@ Theorem module_consts_intcall_body:
   ALOOKUP mods NONE = SOME tops /\
   constants_fold_module mods imms NONE tops FEMPTY = SOME A /\
   frame_maps env art /\
-  well_typed_expr env (Call ty (IntCall (NONE,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (NONE,fn)) es drv) /\
   get_module_code cx NONE = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) /\
   const_cells_agree roots st ==>
@@ -1144,7 +1174,7 @@ Theorem module_consts_intcall_defaults:
   ALOOKUP mods NONE = SOME tops /\
   constants_fold_module mods imms NONE tops FEMPTY = SOME A /\
   frame_maps env art /\
-  well_typed_expr env (Call ty (IntCall (NONE,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (NONE,fn)) es drv) /\
   get_module_code cx NONE = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) /\
   const_cells_agree roots st ==>

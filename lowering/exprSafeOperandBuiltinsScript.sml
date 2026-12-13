@@ -854,7 +854,7 @@ Proof
 QED
 
 Theorem compile_internal_call_not_label:
-  compile_call cfn cenv rt ty (IntCall fid) args drv sa = (vv,sb) ==>
+  compile_call cfn cenv rt ty (IntCall abstract fid) args drv sa = (vv,sb) ==>
   !l. vv_operand vv <> Label l
 Proof
   simp[compile_call_def] >>

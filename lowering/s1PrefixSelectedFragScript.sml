@@ -31,7 +31,7 @@ Proof
   strip_tac >>
   drule_all runtime_selected_body_loop_calls_ok >> strip_tac >>
   `EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_stmts ss)` by
+      (vyperTypeCallGraph$int_calls_stmts_when T ss)` by
     (qpat_assum `ss = subst_consts_stmts _ _` SUBST1_TAC >>
      qpat_assum `source_typing_ok tops am tx`
        (strip_assume_tac o REWRITE_RULE [e2eDefsTheory.source_typing_ok_def]) >>

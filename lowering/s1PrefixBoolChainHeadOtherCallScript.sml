@@ -11,27 +11,27 @@ Theorem bool_chain_head_other_call_prefix_ok:
   !cx ann target args dr.
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr (Call ann target args dr))) /\
-    (!fid. target <> IntCall fid) /\
+        (vyperTypeCallGraph$int_calls_expr_when T (Call ann target args dr))) /\
+    (!fid abstract. target <> IntCall abstract fid) /\
     (!stat skip fsig opts. target <> ExtCall stat skip fsig opts) /\
     (!a. expr_size a < expr_size (Call ann target args dr) /\
          (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
            EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-             (vyperTypeCallGraph$int_calls_expr a)) ==>
+             (vyperTypeCallGraph$int_calls_expr_when T a)) ==>
          body_expr_prefix_ok cx a) ==>
     body_expr_prefix_ok cx (Call ann target args dr)
 Proof
   rpt gen_tac >> strip_tac >>
   `!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
      EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-       (vyperTypeCallGraph$int_calls_exprs args)` by
+       (vyperTypeCallGraph$int_calls_exprs_when T args)` by
     (Cases_on `target` >> gvs[vyperTypeCallGraphTheory.int_calls_expr_def]) >>
   `!a. MEM a args ==> body_expr_prefix_ok cx a` by
     (gen_tac >> strip_tac >>
      qpat_assum `!a. expr_size a < _ /\ _ ==> body_expr_prefix_ok cx a` irule >>
      conj_tac
      >- (gen_tac >> strip_tac >>
-         qpat_assum `!tops. _ ==> EVERY _ (vyperTypeCallGraph$int_calls_exprs _)`
+         qpat_assum `!tops. _ ==> EVERY _ (vyperTypeCallGraph$int_calls_exprs_when T _)`
            (drule_then assume_tac) >>
          metis_tac[exprSimSourceTheory.int_calls_exprs_every_mem]) >>
      irule expr_call_arg_bound >> first_assum ACCEPT_TAC) >>
