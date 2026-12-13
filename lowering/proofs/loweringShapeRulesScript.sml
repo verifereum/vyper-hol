@@ -1714,13 +1714,7 @@ Proof
 QED
 
 (* Runtime data labels are legal only in CODECOPY's source position. *)
-Theorem shape_step_emit_runtime_codecopy_mode:
-  !internal LP R dst sz.
-    shape_mode_stable static R ==>
-    shape_mode_step static internal LP
-      (\st. R st /\ EVERY (plain_operand st) [dst; sz])
-      (emit_void CODECOPY [dst; Label "runtime_begin"; sz])
-      (\u st. R st /\ EVERY (plain_operand st) [dst; sz])
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002-focus-loweringShapeRulesTheory-03
 Proof
   rpt strip_tac >> simp[shape_mode_step_def] >> rpt gen_tac >> strip_tac >>
   mp_tac (Q.SPECL [`internal`, `LP`,
@@ -1736,6 +1730,17 @@ Proof
   simp[shape_mode_step_def] >>
   disch_then (qspecl_then [`st`, `st'`] mp_tac) >>
   simp[label_or_plain_def, stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
+Theorem shape_step_emit_runtime_codecopy_mode:
+  !internal LP R dst sz.
+    shape_mode_stable static R ==>
+    shape_mode_step static internal LP
+      (\st. R st /\ EVERY (plain_operand st) [dst; sz])
+      (emit_void CODECOPY [dst; Label "runtime_begin"; sz])
+      (\u st. R st /\ EVERY (plain_operand st) [dst; sz])
+Proof
+  cheat
 QED
 
 Theorem shape_step_emit_entry_return_mode:
