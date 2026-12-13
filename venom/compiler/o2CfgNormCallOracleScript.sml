@@ -554,7 +554,7 @@ Theorem o2_cut_result_rel_OK[simp]:
   (o2_cut_result_rel R (OK s) t <=> ?u. t = OK u /\ R s u) /\
   (o2_cut_result_rel R r (OK z) <=> ?u. r = OK u /\ R u z)
 Proof
-  Cases_on `r` >> Cases_on `t` >>
+  conj_tac >| [Cases_on `t`, Cases_on `r`] >>
   simp[o2_cut_result_rel_def, result_with_labels_def, frame_result_rel_def]
 QED
 

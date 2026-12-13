@@ -35,9 +35,7 @@ Theorem o2_chunk_OK_membership[local]:
   ((!u. a = OK u ==> MEM u.vs_current_bb cuts) <=>
    (!v. b = OK v ==> MEM v.vs_current_bb cuts))
 Proof
-  Cases_on `a` >> Cases_on `b` >>
-  simp[o2_cut_result_rel_def, frame_result_rel_def, result_with_labels_def] >>
-  metis_tac[]
+  strip_tac >> eq_tac >> rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem o2_chunk_iter_success[local]:
@@ -192,12 +190,9 @@ Theorem o2_forward_assigns_no_invoke[local]:
   !xs sr repls insts tr. build_forwarding_assigns_supply sr xs = (repls,insts,tr) ==>
     EVERY (\i. i.inst_opcode <> INVOKE) insts
 Proof
-  Induct >> simp[build_forwarding_assigns_supply_def] >> rpt gen_tac >>
-  Cases_on `fresh_ir_var sr` >> rename1 `fresh_ir_var sr = (_,s1)` >>
-  Cases_on `fresh_inst_id s1` >> rename1 `fresh_inst_id s1 = (_,s2)` >>
-  Cases_on `build_forwarding_assigns_supply s2 xs` >>
-  rename1 `build_forwarding_assigns_supply s2 xs = (pairs,rest)` >> PairCases_on `rest` >>
-  strip_tac >> gvs[] >> metis_tac[]
+  rpt gen_tac >> strip_tac >>
+  drule supply_forwarding_opcodes >> simp[EVERY_MEM] >>
+  disch_tac >> rpt strip_tac >> first_x_assum drule >> simp[]
 QED
 
 Theorem o2_forward_block_no_invoke[local]:

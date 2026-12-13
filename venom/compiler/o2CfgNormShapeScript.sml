@@ -461,10 +461,8 @@ Theorem last_label_successor[local]:
   bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode ==>
   (MEM l (bb_succs bb) <=> MEM (Label l) (LAST bb.bb_instructions).inst_operands)
 Proof
-  Cases_on `bb.bb_instructions` >> simp[bb_succs_def, get_successors_def, MEM_MAP, MEM_FILTER] >>
-  `!op. IS_SOME (get_label op) /\ THE (get_label op) = l <=> op = Label l` by
-    (Cases >> simp[get_label_def]) >>
-  simp[PULL_EXISTS] >> metis_tac[]
+  Cases_on `bb.bb_instructions` >>
+  simp[bb_succs_def, simplifyCfgStructTheory.get_successors_mem_label]
 QED
 
 Theorem fn_terminator_value_labels[local]:

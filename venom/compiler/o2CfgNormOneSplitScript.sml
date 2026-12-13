@@ -42,8 +42,9 @@ Theorem o2_bind_outputs_label_update[local]:
 Proof
   simp[bind_outputs_def] >> Cases_on `LENGTH outs = LENGTH vals` >> simp[] >>
   qspec_tac (`ZIP (outs,vals)`, `kvs`) >> qid_spec_tac `s` >>
-  Induct_on `kvs` >> simp[] >> gen_tac >> PairCases_on `h` >> simp[] >>
-  strip_tac >> first_x_assum (qspec_then `update_var h0 h1 s` mp_tac) >>
+  Induct_on `kvs` >> simp[] >> qx_gen_tac `binding` >>
+  namedCases_on `binding` ["name value"] >> simp[] >>
+  strip_tac >> first_x_assum (qspec_then `update_var name value s` mp_tac) >>
   simp[update_var_def]
 QED
 

@@ -45,19 +45,21 @@ Theorem o2_frame_reach_to_prefix:
     ?k. !h. k <= h ==>
       o2_frame_prefix (o2_real_oracle C s0.vs_labels h) f s0 i s
 Proof
-  ho_match_mp_tac frame_reach_ind >> rpt conj_tac >> rpt strip_tac
-  >- metis_tac[enters_block_labels]
-  >- (qexists_tac `0` >> metis_tac[o2_frame_prefix_start])
-  >- (simp[] >> metis_tac[step_inst_preserves_labels_always])
-  >- (rename1 `step_inst fuel C i s = OK u` >>
+  let
+    fun extend_prefix rule =
+      rename1 `step_inst fuel C i s = OK u` >>
       qexists_tac `MAX k fuel` >> simp[MAX_LE] >> rpt strip_tac >>
       drule_all o2_real_oracle_step_extend >> strip_tac >>
-      irule o2_frame_prefix_next >> metis_tac[])
-  >- metis_tac[enters_block_labels, step_inst_preserves_labels_always]
-  >> rename1 `step_inst fuel C i s = OK u` >>
-  qexists_tac `MAX k fuel` >> simp[MAX_LE] >> rpt strip_tac >>
-  drule_all o2_real_oracle_step_extend >> strip_tac >>
-  irule o2_frame_prefix_block >> metis_tac[]
+      irule rule >> metis_tac[]
+  in
+    ho_match_mp_tac frame_reach_ind >> rpt conj_tac >> rpt strip_tac
+    >- metis_tac[enters_block_labels]
+    >- (qexists_tac `0` >> metis_tac[o2_frame_prefix_start])
+    >- (simp[] >> metis_tac[step_inst_preserves_labels_always])
+    >- extend_prefix o2_frame_prefix_next
+    >- metis_tac[enters_block_labels, step_inst_preserves_labels_always]
+    >> extend_prefix o2_frame_prefix_block
+  end
 QED
 
 Theorem o2_oracle_step_ok_replay:

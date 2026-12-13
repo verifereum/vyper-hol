@@ -191,43 +191,26 @@ Proof
     (fn eq => PURE_ONCE_REWRITE_TAC
       [MATCH_MP (stepInstBaseLib.opcode_clause (rhs (concl eq))) eq]) >>
   o2_exec_tac >> asm_simp_tac o2_case_ss []
-  >- o2_effect_case (* MCOPY *)
-  >- (o2_static_case >> o2_exec_tac) (* SSTORE *)
-  >- (o2_static_case >> o2_exec_tac) (* TSTORE *)
-  >- o2_effect_case (* ISTORE *)
-  >- o2_effect_case (* RET *)
-  >- o2_effect_case (* RETURN *)
-  >- o2_effect_case (* REVERT *)
-  >- asm_simp_tac o2_effect_ss [] (* STOP *)
-  >- asm_simp_tac o2_effect_ss [] (* SINK *)
-  >- o2_effect_case (* PARAM *)
-  >- o2_effect_case (* ASSIGN *)
-  >- o2_cases_tac o2_simple_ss (* ALLOCA *)
-  >- o2_effect_case (* DALLOCA *)
+  >~ [`i.inst_opcode = SSTORE`] >- (o2_static_case >> o2_exec_tac)
+  >~ [`i.inst_opcode = TSTORE`] >- (o2_static_case >> o2_exec_tac)
+  >~ [`i.inst_opcode = STOP`] >- asm_simp_tac o2_effect_ss []
+  >~ [`i.inst_opcode = SINK`] >- asm_simp_tac o2_effect_ss []
+  >~ [`i.inst_opcode = INVALID`] >- asm_simp_tac o2_effect_ss []
+  >~ [`i.inst_opcode = ALLOCA`] >- o2_cases_tac o2_simple_ss
+  >~ [`i.inst_opcode = GAS`] >- o2_cases_tac o2_simple_ss
+  >~ [`i.inst_opcode = DRET`]
   >- (o2_cases_tac o2_case_ss >>
       rename1 `pair_dret_words _ = SOME pairs` >>
       simp[o2_pack_dret_labels, result_with_labels_def] >>
       Cases_on `pack_dret_dynamic s.vs_call_entry_fmp pairs s` >>
       rename1 `pack_dret_dynamic _ _ _ = (_,post)` >>
-      PairCases_on `post` >> simp[]) (* DRET *)
-  >- o2_effect_case (* GETFMP *)
-  >- o2_effect_case (* SETFMP *)
-  >- o2_effect_case (* RETFMP *)
-  >- o2_effect_case (* INITIAL_FMP *)
-  >- o2_effect_case (* BUMP *)
-  >- o2_effect_case (* FMP_PARAM *)
-  >- o2_effect_case (* RETPC_PARAM *)
-  >- o2_effect_case (* CALLDATACOPY *)
-  >- o2_cases_tac o2_simple_ss (* GAS *)
-  >- o2_effect_case (* CODECOPY *)
-  >- o2_effect_case (* EXTCODECOPY *)
-  >- o2_effect_case (* RETURNDATACOPY *)
-  >- o2_effect_case (* SHA3 *)
-  >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss) (* CALL *)
-  >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss) (* STATICCALL *)
-  >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss) (* DELEGATECALL *)
-  >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss) (* CREATE *)
-  >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss) (* CREATE2 *)
+      PairCases_on `post` >> simp[])
+  >~ [`i.inst_opcode = CALL`] >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss)
+  >~ [`i.inst_opcode = STATICCALL`] >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss)
+  >~ [`i.inst_opcode = DELEGATECALL`] >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss)
+  >~ [`i.inst_opcode = CREATE`] >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss)
+  >~ [`i.inst_opcode = CREATE2`] >- (o2_cases_tac o2_case_ss >> o2_cases_tac o2_external_ss)
+  >~ [`i.inst_opcode = LOG`]
   >- (o2_static_case >>
       namedCases_on `i.inst_operands` ["", "head rest"] >>
       asm_simp_tac o2_case_ss [] >>
@@ -237,12 +220,8 @@ Proof
       `2 <= LENGTH rest` by decide_tac >>
       `!op. MEM op rest ==>
          eval_operand op (s with vs_labels := m) = eval_operand op s` by simp[] >>
-      drule_all o2_log_eval_labels >> strip_tac >> o2_effect_case) (* LOG *)
-  >- o2_effect_case (* SELFDESTRUCT *)
-  >- asm_simp_tac o2_effect_ss [] (* INVALID *)
-  >- o2_effect_case (* ASSERT *)
-  >- o2_effect_case (* ASSERT_UNREACHABLE *) >>
-  o2_effect_case (* DLOADBYTES *)
+      drule_all o2_log_eval_labels >> strip_tac >> o2_effect_case) >>
+  o2_effect_case
 QED
 
 Theorem o2_step_base_same_map[local]:
@@ -253,13 +232,8 @@ Theorem o2_step_base_same_map[local]:
   lift_result (supply_state_agree fn) (supply_state_agree fn) (supply_state_agree fn)
     (step_inst_base i s) (step_inst_base i t)
 Proof
-  strip_tac >> Cases_on `is_terminator i.inst_opcode`
-  >- (drule_all supply_step_terminator >>
-      disch_then (qspecl_then [`0`,`ARB`] mp_tac) >>
-      simp[step_inst_non_invoke] >>
-      Cases_on `step_inst_base i s` >> Cases_on `step_inst_base i t` >>
-      simp[lift_result_def]) >>
-  drule_all supply_step_nonterm >>
+  strip_tac >> Cases_on `is_terminator i.inst_opcode` >>
+  FIRST [drule_all supply_step_terminator, drule_all supply_step_nonterm] >>
   disch_then (qspecl_then [`0`,`ARB`] mp_tac) >>
   simp[step_inst_non_invoke] >>
   Cases_on `step_inst_base i s` >> Cases_on `step_inst_base i t` >>
@@ -414,9 +388,10 @@ QED
 Theorem o2_labels_operand_list:
   !ops. EVERY (\op. IS_SOME (get_label op)) ops ==> ?ls. ops = MAP Label ls
 Proof
-  Induct >> simp[] >> gen_tac >> Cases_on `h` >> simp[get_label_def] >>
+  Induct >> simp[] >> qx_gen_tac `operand` >>
+  namedCases_on `operand` ["literal", "variable", "label"] >> simp[get_label_def] >>
   strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
-  rename1 `ops = MAP Label ls` >> qexists_tac `s::ls` >> simp[]
+  rename1 `ops = MAP Label ls` >> qexists_tac `label::ls` >> simp[]
 QED
 
 Theorem o2_subst_label_lbl[local]:
