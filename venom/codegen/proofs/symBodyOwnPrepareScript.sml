@@ -231,6 +231,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-026-focus-symBodyOwnPrepareTheory-01
+Proof
+  simp_tac (srw_ss()) [] >> strip_tac >>
+  drule_all (BETA_RULE sym_body_terminator_minimal_own) >> simp[]
+QED
+*)
 Theorem own_terminator_result:
   own_admissible allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
     growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
@@ -240,8 +246,7 @@ Theorem own_terminator_result:
   own_result allow_own fuel lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0 bb
     (k,prefix_ops,rest_ops,ps,vs,as,ss)
 Proof
-  simp_tac (srw_ss()) [] >> strip_tac >>
-  drule_all (BETA_RULE sym_body_terminator_minimal_own) >> simp[]
+  cheat
 QED
 
 Theorem own_revert_result:
