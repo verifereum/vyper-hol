@@ -4326,17 +4326,37 @@ Resume create_ctor_saved_row_suffix[slot]:
   qexists `raw` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_ctor_saved_row_suffix[code]:
+  qpat_assum `?raw. read_result cx raw mid = _ /\ _`
+    (qx_choose_then `raw0` (map_every assume_tac o CONJUNCTS)) >>
+  `cenv.ce_is_ctor ==> !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
+    eval_operand p.ptr_operand t = SOME w ==>
+    w2n w + type_memory_size rt <= lo /\
+    !mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==> val_in_memory rt v (w2n w) mem` by
+    (disch_tac >> rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`es` |-> `mid`,`s` |-> `t`,`t` |-> `u`,`tn` |-> `tn1`,`tt` |-> `tn2`,
+       `ty` |-> `lowered_value_type cenv e`,`tv` |-> `rt`,`raw` |-> `raw0`]
+       bodyFullExtCallPosTransportTheory.extcall_saved_ctor_kept_read) >>
+     impl_tac
+     >- (simp[] >>
+         qpat_assum `cenv.ce_is_ctor /\ vv_location (LocatedValue _ p) = SOME LocCode ==> _`
+           (mp_tac o REWRITE_RULE [vv_location_def,vv_operand_def]) >>
+         simp[arithmeticTheory.ADD_COMM]) >>
+     disch_then ACCEPT_TAC) >>
   simp[] >>
   irule (cj 1 bodyFullExtCallPosTransportTheory.extcall_request_saved_code_endpoint) >>
   simp[] >> qexistsl [`G1`,`lo`,`mid`,`ss`,`t`,`tn1`] >> simp[vv_operand_def] >>
-  qpat_assum `?raw. read_result cx raw mid = _ /\ _` (qx_choose_then `raw` strip_assume_tac) >>
-  qexists `raw` >> simp[]
-QED
-*)
-Resume create_ctor_saved_row_suffix[code]:
-  cheat
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `immutable_base_zero cenv u` by
+        (qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
+          (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero)) >>
+      qexists `0w` >> simp[wordsTheory.WORD_ADD_0] >> conj_tac
+      >- (Cases_on `cenv.ce_imm_alloca` >> fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
+      qpat_assum `cenv.ce_is_ctor ==> !rt w. _ ==> _`
+        (drule_then (qspecl_then [`rt`,`w`] mp_tac)) >>
+      simp[arithmeticTheory.ADD_COMM,mem_agree_outside_def]) >>
+  qexists `raw0` >> simp[]
 QED
 
 Resume create_ctor_saved_row_suffix[calldata]:
@@ -5005,35 +5025,42 @@ Resume create_ctor_rows_outcome[rows_frame]:
     (irule (INST_TYPE [alpha |-> ``:256``] wordArgsPtrTheory.wb_frame_local_regions) >>
      qpat_assum `stmt_state_rel H ctx func cenv cx mid t` (irule_at Any) >>
      qpat_assum `wb_frame cenv mid ee ss t u` (irule_at Any) >> simp[]) >>
+  `EVERY (\c. source_body_call_supported cx c /\ context_function_live cx c)
+     (int_calls_exprs xs)` by
+    (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP, EVERY_MEM, MEM_FLAT,
+          MEM_MAP, PULL_EXISTS] >>
+     qx_genl_tac [`c`, `e'`] >> strip_tac >>
+     `expr_body_pre_mods mods cenv cx env e' mid` by
+       (qpat_assum `!arg st. MEM arg (e::xs) /\ _ ==> _`
+          (qspecl_then [`e'`, `mid`] mp_tac) >> simp[]) >>
+     conj_tac
+     >- (qpat_assum `expr_body_pre_mods mods cenv cx env e' mid`
+           (mp_tac o MATCH_MP expr_body_pre_mods_int_calls) >>
+         simp[EVERY_MEM]) >>
+     `fn_sigs_live env.fn_sigs cx` by
+       (qpat_assum `expr_sim_inv_mods mods cenv cx env mid`
+          (mp_tac o MATCH_MP expr_sim_inv_mods_env) >>
+        simp[vyperTypeInvariantsTheory.env_consistent_def,
+             vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env e' mid`
+       (mp_tac o MATCH_MP (cj 1 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) o
+        MATCH_MP expr_body_pre_mods_well_typed) >>
+     simp[EVERY_MEM] >> strip_tac >>
+     qpat_assum `!c. MEM c (int_calls_expr e') ==> _` (drule_then assume_tac) >>
+     qpat_assum `fn_sigs_live env.fn_sigs cx`
+       (irule o REWRITE_RULE [vyperTypeInvariantsTheory.fn_sigs_live_def]) >>
+     qexists_tac `env.fn_sigs ' c` >> simp[finite_mapTheory.FLOOKUP_DEF]) >>
+  `~copy ==> ctor_immutable_kept lo [] cenv cx t tn1 u tn2` by
+    (strip_tac >>
+     `~exprs_can_mutate cenv xs` by fs[Abbr `copy`] >>
+     drule_all bodyFullExtCallPosTransportTheory.nonmutating_exprs_ctor_frame_mods >>
+     strip_tac >>
+     irule bodyFullExtCallPosTransportTheory.ctor_immutable_kept_remove_nonwrites >>
+     qexists `FLAT (MAP (expr_accesses cenv.ce_modules) xs)` >> simp[]) >>
   (* Only a borrowed row needs the source contents at the original backing. *)
   `~copy ==> ee.scopes = mid.scopes /\ ee.immutables = mid.immutables /\
      !tr. get_storage cx ee tr = get_storage cx mid tr` by
     (strip_tac >>
-     `EVERY (\c. source_body_call_supported cx c /\ context_function_live cx c)
-        (int_calls_exprs xs)` by
-       (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP, EVERY_MEM, MEM_FLAT,
-             MEM_MAP, PULL_EXISTS] >>
-        qx_genl_tac [`c`, `e'`] >> strip_tac >>
-        `expr_body_pre_mods mods cenv cx env e' mid` by
-          (qpat_assum `!arg st. MEM arg (e::xs) /\ _ ==> _`
-             (qspecl_then [`e'`, `mid`] mp_tac) >> simp[]) >>
-        conj_tac
-        >- (qpat_assum `expr_body_pre_mods mods cenv cx env e' mid`
-              (mp_tac o MATCH_MP expr_body_pre_mods_int_calls) >>
-            simp[EVERY_MEM]) >>
-        `fn_sigs_live env.fn_sigs cx` by
-          (qpat_assum `expr_sim_inv_mods mods cenv cx env mid`
-             (mp_tac o MATCH_MP expr_sim_inv_mods_env) >>
-           simp[vyperTypeInvariantsTheory.env_consistent_def,
-                vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-        qpat_assum `expr_body_pre_mods mods cenv cx env e' mid`
-          (mp_tac o MATCH_MP (cj 1 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) o
-           MATCH_MP expr_body_pre_mods_well_typed) >>
-        simp[EVERY_MEM] >> strip_tac >>
-        qpat_assum `!c. MEM c (int_calls_expr e') ==> _` (drule_then assume_tac) >>
-        qpat_assum `fn_sigs_live env.fn_sigs cx`
-          (irule o REWRITE_RULE [vyperTypeInvariantsTheory.fn_sigs_live_def]) >>
-        qexists_tac `env.fn_sigs ' c` >> simp[finite_mapTheory.FLOOKUP_DEF]) >>
      `~exprs_can_mutate cenv xs` by fs[Abbr `copy`] >>
      `body_const_cells_agree mods cx env (mid with gas_obs := obs)` by simp[] >>
      drule_all targetPureWalkSourceTheory.nonmutating_exprs_source_frame_mods >>
@@ -5042,7 +5069,6 @@ Resume create_ctor_rows_outcome[rows_frame]:
   suspend "rows_head"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_ctor_rows_outcome[rows_head]:
   `!tag p. sv = LocatedValue tag p ==> tag = lowered_value_type cenv e /\
       ~is_word_type (lowered_value_type cenv e)` by
@@ -5074,12 +5100,7 @@ Resume create_ctor_rows_outcome[rows_head]:
      fs[]) >>
   suspend "rows_pack"
 QED
-*)
-Resume create_ctor_rows_outcome[rows_head]:
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_ctor_rows_outcome[rows_pack]:
   `(copy /\ ~is_word_type (lowered_value_type cenv e) ==>
     ?p w tv. vv_location sv = SOME LocMemory /\ vv_operand sv = Var p /\
@@ -5118,42 +5139,54 @@ Resume create_ctor_rows_outcome[rows_pack]:
      qpat_x_assum `tag = _` SUBST_ALL_TAC >>
      `~copy` by
        (strip_tac >> qpat_assum `copy /\ _ ==> ?x w tv. _` mp_tac >> simp[vv_location_def]) >>
-     `ee.immutables = mid.immutables` by simp[] >>
-     `!rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
-       eval_operand p.ptr_operand u = SOME w ==>
-       w2n w + type_memory_size rt <= lo /\
-       !mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
-         val_in_memory rt v (w2n w) mem` suffices_by simp[arithmeticTheory.ADD_COMM] >>
      rpt gen_tac >> strip_tac >>
-     irule (INST_TYPE [alpha |-> ``:256``] bodyFullExtCallPosTransportTheory.extcall_request_saved_ctor_read) >>
-     qpat_assum `expr_sim_inv_mods mods cenv cx env mid` (irule_at Any) >>
-     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
-     qpat_assum `ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 u` (irule_at Any) >>
-     qpat_assum `stmt_state_rel H ctx func cenv cx ee u` (irule_at Any) >>
-     simp[] >> qexistsl [`lowered_value_type cenv e`,`tops`,`raw`,`p`] >> simp[]) >>
+     qpat_assum `?raw. read_result cx raw mid = _ /\ _`
+       (qx_choose_then `raw0` (map_every assume_tac o CONJUNCTS)) >>
+     `eval_operand p.ptr_operand t = SOME w` by
+       (`?old. eval_operand p.ptr_operand t = SOME old` by
+          (qpat_assum `vv_holds _ _ _ raw0 _ mid t`
+             (mp_tac o REWRITE_RULE [loweringPostsTheory.vv_holds_def]) >> simp[] >> metis_tac[]) >>
+        qpat_assum `eval_operand p.ptr_operand u = SOME w` mp_tac >>
+        qpat_assum `eval_operand p.ptr_operand t = SOME old` mp_tac >>
+        qpat_assum `u.vs_labels = t.vs_labels` mp_tac >>
+        qpat_assum `!x. vv_operand (LocatedValue _ p) = Var x ==> not_fresh_at ss x`
+          (mp_tac o REWRITE_RULE [vv_operand_def]) >>
+        qpat_assum `!x z. not_fresh_at ss x /\ lookup_var x t = SOME z ==> _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        Cases_on `p.ptr_operand` >> simp[venomStateTheory.eval_operand_def] >>
+        rpt strip_tac >>
+        qpat_assum `!x z. not_fresh_at ss x /\ lookup_var x t = SOME z ==> _`
+          (qspecl_then [`s`,`old`] mp_tac) >>
+        impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+        qpat_assum `lookup_var s u = SOME w` (PURE_ONCE_REWRITE_TAC o single) >>
+        simp[]) >>
+     mp_tac (Q.INST [`es` |-> `mid`,`s` |-> `t`,`t` |-> `u`,`tn` |-> `tn1`,`tt` |-> `tn2`,
+       `D` |-> `DF H`,`ty` |-> `lowered_value_type cenv e`,`tv` |-> `rt`,`raw` |-> `raw0`]
+       bodyFullExtCallPosTransportTheory.extcall_saved_ctor_kept_read) >>
+     impl_tac
+     >- (simp[] >>
+         qpat_assum `cenv.ce_is_ctor /\ vv_location (LocatedValue _ p) = SOME LocCode ==> _`
+           (mp_tac o REWRITE_RULE [vv_location_def,vv_operand_def]) >>
+         simp[arithmeticTheory.ADD_COMM]) >>
+     simp[arithmeticTheory.ADD_COMM]) >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules e ++ FLAT (MAP (expr_accesses cenv.ce_modules) xs))
+    cenv cx s0 tn0 u tn2` by
+    (irule ctor_immutable_kept_append >> qexistsl [`t`,`tn1`] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   simp[Abbr `rowsQ`,sumTheory.SUM_MAP_def,listTheory.ZIP] >>
-  conj_tac
+  rpt conj_tac >> rpt (first_assum ACCEPT_TAC)
   >- (qexistsl [`sa`,`sm`,`ss`,`vv`,`raw`,`copy`] >> simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >>
+  TRY (rpt strip_tac >>
       qpat_assum `sv = _` (fn th =>
         qpat_assum `_ ==> ptr_buf_ok cenv e (vv_operand sv) G2 u`
           (mp_tac o REWRITE_RULE [th,vv_operand_def])) >> simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >>
-      qpat_assum `sv = _` (fn th =>
-        qpat_assum `_ ==> ptr_buf_ok cenv e (vv_operand sv) G2 u`
-          (mp_tac o REWRITE_RULE [th,vv_operand_def])) >> simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >>
+  TRY (rpt strip_tac >>
       qpat_assum `cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==> _`
         (mp_tac o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]) >>
       simp[] >> disch_then (qspecl_then [`rt`,`w`] mp_tac) >> simp[]) >>
+  rpt (first_assum ACCEPT_TAC) >>
   suspend "rows_list"
-QED
-*)
-Resume create_ctor_rows_outcome[rows_pack]:
-  cheat
 QED
 
 Resume create_ctor_rows_outcome[rows_list]:
