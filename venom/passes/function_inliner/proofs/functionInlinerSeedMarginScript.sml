@@ -12,7 +12,7 @@ Proof
   res_tac >> fs[] >> decide_tac
 QED
 
-Theorem inl_static_budget_count_margin:
+Theorem inl_static_budget_count_bound:
   (!i. MEM i (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions)) /\
        i.inst_opcode = ALLOCA ==> alloca_size i < 2 ** 64) /\
   LENGTH (FILTER (\i. i.inst_opcode = ALLOCA)
@@ -20,8 +20,8 @@ Theorem inl_static_budget_count_margin:
   LENGTH (FILTER (\i. i.inst_opcode = INVOKE)
                 (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions))) < 2 ** 90 /\
   ctx_dload_count (reachable_ctx C) < 2 ** 90 ==>
-  unit_alloca_budget (reachable_ctx C) + 32 * ctx_dload_count (reachable_ctx C) +
-    (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254
+  unit_alloca_budget (reachable_ctx C) + 32 * ctx_dload_count (reachable_ctx C) <=
+    2 ** 244 + 2 ** 95
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qabbrev_tac `insts = FLAT (MAP fn_insts (reachable_ctx C).ctx_functions)` >>
@@ -41,6 +41,21 @@ Proof
     (1 + LENGTH calls) * SUM (MAP alloca_size allocs)` by
     simp[unit_alloca_budget_def, LET_THM, Abbr `calls`, Abbr `allocs`, Abbr `insts`] >>
   `loads < 2 ** 90` by fs[Abbr `loads`] >>
+  fs[] >> decide_tac
+QED
+
+Theorem inl_static_budget_count_margin:
+  (!i. MEM i (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions)) /\
+       i.inst_opcode = ALLOCA ==> alloca_size i < 2 ** 64) /\
+  LENGTH (FILTER (\i. i.inst_opcode = ALLOCA)
+                (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions))) < 2 ** 90 /\
+  LENGTH (FILTER (\i. i.inst_opcode = INVOKE)
+                (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions))) < 2 ** 90 /\
+  ctx_dload_count (reachable_ctx C) < 2 ** 90 ==>
+  unit_alloca_budget (reachable_ctx C) + 32 * ctx_dload_count (reachable_ctx C) +
+    (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254
+Proof
+  strip_tac >> drule_all inl_static_budget_count_bound >> strip_tac >>
   fs[] >> decide_tac
 QED
 

@@ -2,7 +2,7 @@ Theory o2FmpRoomChecks
 Ancestors
   vyperCompiler lowerDloadDefs functionInlinerContract stackPlanTypes
   venomLayout dallocaBounds fmpAlignment functionInlinerSeedMargin
-  arithmetic words
+  arithmetic words list
 
 Definition o2_dynamic_fmp_reserve_def:
   o2_dynamic_fmp_reserve = (2 ** 64 * 2 ** 64 + 2 ** 128 : num)
@@ -15,11 +15,36 @@ Definition o2_inliner_fmp_room_check_def:
      o2_dynamic_fmp_reserve < 2 ** 254)
 End
 
+Definition o2_deploy_inliner_fmp_room_check_def:
+  o2_deploy_inliner_fmp_room_check (runtime_bc : byte list) immutables_len C =
+    (LENGTH runtime_bc + immutables_len +
+     unit_alloca_budget (reachable_ctx C) +
+     32 * ctx_dload_count (reachable_ctx C) +
+     o2_dynamic_fmp_reserve < 2 ** 254)
+End
+
 Definition o2_plan_fmp_room_check_def:
   o2_plan_fmp_room_check (cp : context_plan) =
     (initial_fmp_value cp.cp_initial_fmp cp.cp_max_static_eom +
      o2_dynamic_fmp_reserve < 2 ** 254)
 End
+
+Theorem o2_deploy_inliner_fmp_room_check_exclusion:
+  LENGTH runtime_bc + immutables_len < 2 ** 65 /\
+  (!i. MEM i (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions)) /\
+       i.inst_opcode = ALLOCA ==> alloca_size i < 2 ** 64) /\
+  LENGTH (FILTER (\i. i.inst_opcode = ALLOCA)
+                (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions))) < 2 ** 90 /\
+  LENGTH (FILTER (\i. i.inst_opcode = INVOKE)
+                (FLAT (MAP fn_insts (reachable_ctx C).ctx_functions))) < 2 ** 90 /\
+  ctx_dload_count (reachable_ctx C) < 2 ** 90 ==>
+  o2_deploy_inliner_fmp_room_check runtime_bc immutables_len C
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_static_budget_count_bound >> strip_tac >>
+  fs[o2_deploy_inliner_fmp_room_check_def, o2_dynamic_fmp_reserve_def] >>
+  decide_tac
+QED
 
 Triviality o2_fmp_reserve_rounded_bound:
   venomLayout$ceil32 n + o2_dynamic_fmp_reserve < 2 ** 254 <=>
