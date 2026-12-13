@@ -324,7 +324,10 @@ Proof
             rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
             qpat_assum `wb_frame ce ee ee front s u`
               (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [wb_frame_def])) >>
-         `w0 = w1` by fs[vv_operand_def] >>
+         `w0 = w1` by
+           (qpat_assum `code_p.ptr_operand = vv_operand saved` (fn operand =>
+              qpat_assum `eval_operand code_p.ptr_operand u = SOME w1`
+                (mp_tac o REWRITE_RULE [operand])) >> simp[]) >>
          pop_assum SUBST_ALL_TAC >>
          `rt = tv` by fs[] >>
          pop_assum SUBST_ALL_TAC >>

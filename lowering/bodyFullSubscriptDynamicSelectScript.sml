@@ -336,6 +336,7 @@ Theorem subscript_dynamic_value_select_full:
   s0.vs_alloca_next <= u.vs_alloca_next /\
   storage_trace_domain cx st0 fin.storage_trace /\ fin.gas_obs = [] /\
   wb_frame ce es fin sa s0 u /\ ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
+  ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx)) ce cx s0 tn0 u tn /\
   (~expr_has_effect (Subscript et obj idx) ==> pure_frame ce fn es sa s0 u) /\
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
     stmt_state_rel H ctx fn ce cx fin u /\ storage_well_formed_on cx fin (FST H) /\
@@ -375,7 +376,9 @@ Theorem subscript_dynamic_value_select_full:
        (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz /\
+       ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx))
+         ce cx s0 tn0 z tnz)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
