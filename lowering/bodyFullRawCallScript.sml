@@ -1050,7 +1050,7 @@ Proof
      qexists_tac `s6.cs_next_id` >> goal_assum (drule_at Any)) >>
   `lo <= ro` by (simp[NoAsms, Abbr `ro`] >> IF_CASES_TAC >> decide_tac) >>
   `ctor_immutable_kept lo [] cenv cx t7 tn7 q tnq` by
-    (irule raw_call_below_lo_frame >> gen_tac >> disch_tac >> conj_tac
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> gen_tac >> disch_tac >> conj_tac
      >- (qpat_assum `u.vs_memory = _` (fn eq => simp[NoAsms, Abbr `q`, eq]) >>
          irule exprSimHashTheory.hash_write_memory_disjoint >> decide_tac) >>
      qpat_assum `tnq.t_mem = _` (fn eq => simp[NoAsms, eq])) >>

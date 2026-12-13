@@ -124,38 +124,6 @@ Proof
 QED
 
 (* Transport both immutable representation alternatives through an array index. *)
-Theorem rest_word_array_immutable_index:
-  immutable_holds cenv cx (ArrayT ty bd) (Value (ArrayV av)) w es s /\
-  is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME et /\
-  value_has_type (ArrayTV et bd) (ArrayV av) /\
-  i < array_length (ArrayTV et bd) av /\
-  array_index (ArrayTV et bd) av (&i) = SOME v /\
-  (immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT ty bd)
-      (Value (ArrayV av)) w es s \/
-   !base.
-     (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
-       SOME base ==>
-     w2n (base + w) + ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) <
-       dimword (:256)) ==>
-  immutable_holds cenv cx ty (Value v)
-    (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)) es s
-Proof
-  strip_tac >>
-  `evaluate_type (get_tenv cx) (ArrayT ty bd) = SOME (ArrayTV et bd)` by
-    gvs[immutable_holds_def, evaluate_type_def, AllCaseEqs()] >>
-  irule exprSimPropsTheory.immutable_holds_sub >>
-  `type_memory_size et = 32` by metis_tac[exprSimPropsTheory.word_tv_memory_size] >>
-  `well_formed_type_value et` by metis_tac[evaluate_type_well_formed] >>
-  `value_has_type et v` by
-    (irule vyperAssignPreservesTypeTheory.array_index_has_type >> metis_tac[]) >>
-  `sub_layout (ArrayTV et bd) (ArrayV av)
-     ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) et v` by
-    (irule rest_word_array_sub_layout >> simp[]) >>
-  qexistsl [`et`, `v`, `ArrayTV et bd`, `ArrayV av`, `ArrayT ty bd`,
-            `Value (ArrayV av)`] >>
-  simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def]
-QED
-
 Theorem rest_word_vv_memory_rep:
   vv_holds cenv cx (ArrayT ty bd) (Value (ArrayV av)) vv es s /\
   (vv_location vv = NONE \/ vv_location vv = SOME LocMemory) /\
@@ -239,7 +207,7 @@ Proof
      rpt strip_tac >> gvs[wordsTheory.WORD_ADD_0] >> decide_tac) >>
   `immutable_holds cenv cx ty (Value v)
     (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)) es s` by
-    (irule rest_word_array_immutable_index >>
+    (irule bodyPtrBopInCodeContentsTheory.membership_array_immutable_index >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`av`, `et`] >> simp[]) >>
   Cases_on `cenv.ce_is_ctor`

@@ -369,15 +369,6 @@ Proof
        listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]
 QED
 
-Theorem assign_immutable_lo_frame[local]:
-  (!p n. p+n <= lo ==> mem_bytes_at p n u.vs_memory = mem_bytes_at p n s.vs_memory) /\
-  (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) ==>
-  ctor_immutable_kept lo [] cenv cx s tn u tu
-Proof
-  rw[ctor_immutable_kept_def] >>
-  first_assum irule >> simp[] >> decide_tac
-QED
-
 Theorem ctor_immutable_kept_compose_same[local]:
   ctor_immutable_kept lo accs cenv cx init ti u tu /\
   ctor_immutable_kept lo accs cenv cx u tu final tf ==>
@@ -4521,7 +4512,7 @@ Proof
   `v0 = v` by fs[] >>
   qpat_x_assum `v0 = v` SUBST_ALL_TAC >>
   `ctor_immutable_kept lo [] ce cx s tn z tn'` by
-    (irule assign_immutable_lo_frame >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`z`,`G'`,`tn'`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
@@ -5649,7 +5640,7 @@ Proof
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   gnvs[] >>
   `ctor_immutable_kept lo [] ce cx s tn z tn'` by
-    (irule assign_immutable_lo_frame >> simp[arithmeticTheory.ADD_COMM]) >>
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> simp[arithmeticTheory.ADD_COMM]) >>
   `expr_post (storage_trace_horizon ee.storage_trace) ctx func ce cx e
      es sa sk s0 ee v op z` by metis_tac[] >>
   `?w. eval_operand op z = SOME w` by
@@ -6345,7 +6336,7 @@ Proof
     (rpt strip_tac >> drule_all body_local_region_frontier >> simp[]) >>
   `s0.vs_alloca_next <= a.vs_alloca_next` by metis_tac[LESS_EQ_TRANS] >>
   `ctor_immutable_kept lo [] ce cx s tn a tna` by
-    (irule assign_immutable_lo_frame >> simp[] >> rpt strip_tac >>
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> simp[] >> rpt strip_tac >>
      qpat_assum `!i. i < s.vs_alloca_next /\ _ ==> _` irule >> simp[] >> decide_tac) >>
   qexistsl_tac [`a`,`Ga`,`tna`,`xd`,`w2n w`] >> simp[n2w_w2n] >>
   conj_tac >- (rpt strip_tac >> metis_tac[]) >>
@@ -11811,7 +11802,7 @@ Proof
      (impl_tac >- first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
   `ctor_immutable_kept lo [] ce cx s tn u tf` by
     (match_mp_tac (Q.INST [`u` |-> `q`, `tu` |-> `tnq`] ctor_immutable_kept_compose_same) >> simp[] >>
-     irule assign_immutable_lo_frame >> conj_tac
+     irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> conj_tac
      >- (fs[typed_copy_state_frame_def,typed_copy_frame_def] >>
          rpt strip_tac >> first_assum irule >> disj1_tac >> decide_tac) >>
      rpt strip_tac >>
@@ -13938,7 +13929,7 @@ Proof
   qpat_assum `ghost_kept_at lo cenv es sa Gi ti s0 G' tn'`
     (STRIP_ASSUME_TAC o REWRITE_RULE [ghost_kept_at_def]) >>
   `ctor_immutable_kept lo [] cenv cx u tnu z tn'` by
-    (irule assign_immutable_lo_frame >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl [`z`,`G'`,`tn'`] >>
   rpt conj_tac >> asm_rewrite_tac [] >> simp[] >>
   once_rewrite_tac [arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC
@@ -17789,7 +17780,7 @@ Resume body_assign_other_snapshot_memory_write_full[zero_width]:
      drule gas_origin_path_erase >> strip_tac >>
      drule_all rest_word_marked_allocation_posts >> simp[]) >>
   `ctor_immutable_kept lo [] cenv cx z tnz za ta` by
-    (irule assign_immutable_lo_frame >> simp[]) >>
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> simp[]) >>
   qexistsl [`za`,`Ga`,`ta`] >> simp[] >>
   reverse conj_tac
   >- (conj_tac
@@ -18714,7 +18705,7 @@ Resume body_assign_other_saved_unstaged_memory_write_full[effect_land]:
   disch_then (qx_choosel_then [`t`,`Gf`,`tf`] (map_every assume_tac o CONJUNCTS)) >>
   drule_then strip_assume_tac typed_copy_effect_endpoint >>
   `ctor_immutable_kept lo [] cenv cx z tnz t tf` by
-    (irule assign_immutable_lo_frame >> conj_tac
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> conj_tac
      >- (rpt strip_tac >> irule typed_copy_effect_bytes >>
          goal_assum (drule_at Any) >> disj1_tac >>
          irule LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>

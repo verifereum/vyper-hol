@@ -280,7 +280,7 @@ QED
 
 (* The ordinary branch actually emits both index intervals.  Start from
    the successful base boundary, retaining replay for arbitrary gas tails. *)
-Triviality subscript_ctor_immutable_kept:
+Theorem target_subscript_ctor_immutable_kept:
   ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
     cenv cx s tn t tt /\
   ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx t tt u tu ==>
@@ -568,7 +568,7 @@ Resume target_subscript_ordinary_cont_full[pack_tail]:
       qpat_x_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
         drule >> strip_tac >> strip_tac >>
       qpat_x_assum `INL v = INL _` (SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
-      simp[] >> irule subscript_ctor_immutable_kept >>
+      simp[] >> irule target_subscript_ctor_immutable_kept >>
       qexistsl_tac [`t1`,`tn1`] >> simp[])
   >- (rpt gen_tac >> disch_then (qx_choose_then `p` strip_assume_tac) >>
       qexists_tac `p` >> simp[] >>
@@ -1608,7 +1608,7 @@ Resume target_subscript_prehash_cont_full[outcome]:
     metis_tac[target_subscript_prehash_dst] >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
      cenv cx s0 tn0 t tm` by
-    (irule subscript_ctor_immutable_kept >> qexistsl_tac [`t1`,`tn1`] >>
+    (irule target_subscript_ctor_immutable_kept >> qexistsl_tac [`t1`,`tn1`] >>
      simp[] >> irule ctor_immutable_kept_accesses_mono >> qexists_tac `[]` >> simp[]) >>
   irule gas_outcome_full_mods_post_source_exit >>
   irule_at Any (Q.INST [`accesses` |->
@@ -2474,7 +2474,7 @@ Resume immutable_target_subscript_sim_full[tail_post]:
   reverse conj_tac >- (
     `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
        cenv cx s0 tn0 t2 tn2` by
-      (irule subscript_ctor_immutable_kept >>
+      (irule target_subscript_ctor_immutable_kept >>
        qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
     fs[ctor_immutable_kept_def] >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >>

@@ -265,24 +265,6 @@ QED
 
 Finalise annassign_full_prefix_parts
 
-Triviality immutable_kept_typed_copy:
-  typed_copy_state_frame sa dst len s t /\ lo <= dst /\
-  (!i. ~(dst <= i /\ i < dst + len) ==> (i IN tf.t_mem <=> i IN tn.t_mem)) ==>
-  ctor_immutable_kept lo [] ce cx s tn t tf
-Proof
-  simp[bodyPtrDefsTheory.ctor_immutable_kept_def,
-       typedMemoryCopyTheory.typed_copy_state_frame_def, typedMemoryCopyTheory.typed_copy_frame_def] >>
-  strip_tac >> qx_genl_tac [`src`, `id`, `off`, `imm_ty`, `itv`] >> strip_tac >>
-  `off + type_memory_size itv <= dst` by
-    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>
-  qx_gen_tac `i` >> strip_tac >>
-  `~(dst <= i /\ i < dst+len)` by
-    (irule (DECIDE ``!i top dst len:num. i < top /\ top <= dst ==> ~(dst <= i /\ i < dst+len)``) >>
-     qexists_tac `off + type_memory_size itv` >> simp[]) >>
-  qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tn.t_mem)`
-    (qspec_then `i` mp_tac) >> gvs[]
-QED
-
 Theorem annassign_memory_full_assign_path:
   !H0 ctx func ce cx mid s sa sf xs p sw dw src_loc dty sty stv dtv v
    n sz aid0 start lo explicit PG G tn.
@@ -389,7 +371,7 @@ Proof
     (qpat_assum `allocas_from _ s` (mp_tac o REWRITE_RULE [ptrDisciplineTheory.allocas_from_def]) >>
      disch_then (qspecl_then [`aid0`, `w2n dw`, `sz`] mp_tac) >> simp[]) >>
   `ctor_immutable_kept lo [] ce cx s tn t tf` by
-    (irule immutable_kept_typed_copy >>
+    (irule bodyFullAssignMemoryValueTheory.local_copy_immutable_kept >>
      qexistsl_tac [`w2n dw`, `type_memory_size dtv`, `sa`] >> simp[]) >>
   qexistsl_tac [`s`,`sa`,`G`,`tn`,`t`,`Gf`,`tf`] >>
   simp[alloca_frame_def] >> metis_tac[]
@@ -488,7 +470,7 @@ Resume annassign_memory_full_assign_path[staged]:
     (qpat_assum `allocas_from _ u` (mp_tac o REWRITE_RULE [ptrDisciplineTheory.allocas_from_def]) >>
      disch_then (qspecl_then [`aid0`, `w2n dw`, `sz`] mp_tac) >> simp[]) >>
   `ctor_immutable_kept lo [] ce cx u tnu t tf` by
-    (irule immutable_kept_typed_copy >>
+    (irule bodyFullAssignMemoryValueTheory.local_copy_immutable_kept >>
      qexistsl_tac [`w2n dw`, `type_memory_size dtv`, `sm`] >> simp[]) >>
   `ctor_immutable_kept lo [] ce cx s tn t tf` by
     (drule_all_then (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL])
@@ -1905,7 +1887,7 @@ Proof
     (metis_tac[body_full_path_alloca_history]) >>
   `lo <= w2n dw` by metis_tac[ptrDisciplineTheory.allocas_from_def] >>
   `ctor_immutable_kept lo [] ce cx s tn t tf` by
-    (irule immutable_kept_typed_copy >>
+    (irule bodyFullAssignMemoryValueTheory.local_copy_immutable_kept >>
      qexistsl_tac [`w2n dw`,`type_memory_size dtv`,`b`] >> simp[]) >>
   `return_buf_frame d ce sf t` by suspend "return_frame" >>
   qexistsl_tac [`t`,`Gf`,`tf`] >>

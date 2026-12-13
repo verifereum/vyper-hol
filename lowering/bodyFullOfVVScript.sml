@@ -17,15 +17,6 @@ Ancestors
 
 val _ = Parse.hide "body";
 
-Theorem unwrap_ctor_immutable_kept[local]:
-  (!off len. off + len <= lo ==>
-    mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
-  (!i. i < lo /\ i IN tz.t_mem ==> i IN ts.t_mem) ==>
-  ctor_immutable_kept lo [] cenv cx s ts z tz
-Proof
-  simp[ctor_immutable_kept_def] >> rpt strip_tac
-QED
-
 (* Keep the buffer bound and the dynamic allocation frame from the same read. *)
 Theorem expr_sim_full_of_vv_with_unwrap_owner:
   (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
@@ -191,7 +182,7 @@ QED
 Resume expr_sim_full_of_vv_with_unwrap_owner[unwrap]:
   strip_tac >>
   `ctor_immutable_kept lo [] cenv cx s tn1 z tn'` by
-    (irule unwrap_ctor_immutable_kept >> simp[]) >>
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> simp[]) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
     (qpat_assum `ctor_immutable_kept _ [] _ _ s tn1 z tn'` (fn unwrap =>
        qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 s tn1` (fn child =>

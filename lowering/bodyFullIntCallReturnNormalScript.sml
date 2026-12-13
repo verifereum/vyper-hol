@@ -814,25 +814,6 @@ Proof
   metis_tac[relationTheory.TC_TRANSITIVE, relationTheory.transitive_def]
 QED
 
-Theorem intcall_return_keep_state:
-  ctor_immutable_kept lo accs cenv cx s0 tn0 s tn /\
-  (!off len. off + len <= lo ==>
-     mem_bytes_at off len u.vs_memory = mem_bytes_at off len s.vs_memory) /\
-  (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) ==>
-  ctor_immutable_kept lo accs cenv cx s0 tn0 u tu
-Proof
-  pure_rewrite_tac[bodyPtrDefsTheory.ctor_immutable_kept_def] >>
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  qpat_assum `!src id off ty itv. _ ==> _` (drule_all_then strip_assume_tac) >>
-  conj_tac
-  >- (qpat_assum `mem_bytes_at off (type_memory_size itv) s.vs_memory =
-                    mem_bytes_at _ _ s0.vs_memory` (SUBST1_TAC o SYM) >>
-      first_assum irule >> first_assum ACCEPT_TAC) >>
-  rpt strip_tac >>
-  qpat_assum `!i. off <= i /\ _ ==> i IN tn0.t_mem` irule >> simp[] >>
-  first_assum irule >> simp[] >> decide_tac
-QED
-
 Theorem intcall_return_normal_owned_kept:
   !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
    src callee_tops vis cenv cx tenv ty ann name
@@ -1136,6 +1117,7 @@ Resume intcall_return_normal_owned_kept[intret]:
           (Call NoneT (IntCall abstract (src,name)) es NONE)) cenv cx s0 tn0 t tn` by
        (qhdtm_assum `intcall_entry_full_mods`
           (strip_assume_tac o PURE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
+        PURE_ONCE_REWRITE_TAC [expr_accesses_intcall_abstract] >>
         first_assum ACCEPT_TAC) >>
      `ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn cs tc` by
        (qhdtm_assum `intcall_callee_exit_full_mods`
@@ -1329,7 +1311,7 @@ Resume intcall_return_normal_owned_kept[register_post]:
   conj_tac
   >- (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _` irule >> simp[]) >>
   conj_tac >-
-    (irule intcall_return_keep_state >> qexistsl_tac [`cs`,`tc`] >>
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >> qexistsl_tac [`cs`,`tc`] >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
      >- (rpt strip_tac >> simp[venomStateTheory.venom_state_accfupds] >>
          qpat_assum `returned.vs_memory = cs.vs_memory`

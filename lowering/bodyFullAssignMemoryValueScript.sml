@@ -9,7 +9,7 @@ Ancestors
   venomState venomMemDefs venomInst ptrDiscipline memSafeRun fragExec arithmetic
   bodyFullHashKeccakFixed stateRelProj stmtSimDefs tupleTargetStoreProps
 
-Triviality local_copy_immutable_kept:
+Theorem local_copy_immutable_kept:
   typed_copy_state_frame sa dst len s t /\ lo <= dst /\
   (!i. ~(dst <= i /\ i < dst + len) ==> (i IN tf.t_mem <=> i IN tn.t_mem)) ==>
   ctor_immutable_kept lo [] cenv cx s tn t tf

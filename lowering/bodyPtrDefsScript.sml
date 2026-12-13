@@ -768,6 +768,34 @@ Proof
   fs[stmt_frag_ptr_cx_dead, expr_sim_ptr_cx_dead, expr_vv_sim_ptr_cx_dead]
 QED
 
+Theorem ctor_immutable_kept_from_frame:
+  (!p n. p+n <= lo ==> mem_bytes_at p n u.vs_memory = mem_bytes_at p n s.vs_memory) /\
+  (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) ==>
+  ctor_immutable_kept lo [] cenv cx s tn u tu
+Proof
+  rw[ctor_immutable_kept_def] >>
+  first_assum irule >> simp[] >> decide_tac
+QED
+
+Theorem ctor_immutable_kept_extend_frame:
+  ctor_immutable_kept lo accs cenv cx s0 tn0 s tn /\
+  (!off len. off + len <= lo ==>
+     mem_bytes_at off len u.vs_memory = mem_bytes_at off len s.vs_memory) /\
+  (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) ==>
+  ctor_immutable_kept lo accs cenv cx s0 tn0 u tu
+Proof
+  pure_rewrite_tac[ctor_immutable_kept_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!src id off ty itv. _ ==> _` (drule_all_then strip_assume_tac) >>
+  conj_tac
+  >- (qpat_assum `mem_bytes_at off (type_memory_size itv) s.vs_memory =
+                    mem_bytes_at _ _ s0.vs_memory` (SUBST1_TAC o SYM) >>
+      first_assum irule >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_assum `!i. off <= i /\ _ ==> i IN tn0.t_mem` irule >> simp[] >>
+  first_assum irule >> simp[] >> decide_tac
+QED
+
 Theorem ctor_immutable_kept_append:
   ctor_immutable_kept lo as1 cenv cx s tn t tt /\
   ctor_immutable_kept lo as2 cenv cx t tt u tu ==>

@@ -8048,23 +8048,6 @@ Proof
 QED
 
 (* One reference induction for any relation with the three site rules. *)
-Triviality append_reference_subscript_kept:
-  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
-    cenv cx s0 tn0 t1 tn1 /\
-  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx t1 tn1 t2 tn2 ==>
-  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
-    cenv cx s0 tn0 t2 tn2
-Proof
-  strip_tac >> irule ctor_immutable_kept_accesses_mono >>
-  qexists_tac `expr_accesses cenv.ce_modules (target_to_expr bt) ++ expr_accesses cenv.ce_modules e` >>
-  reverse conj_tac
-  >- (irule ctor_immutable_kept_append >> qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
-  POP_ASSUM_LIST kall_tac >>
-  simp[target_to_expr_def,expr_accesses_def,accesses_expr_def,reached_functions_def,
-       vyperTypeCallGraphTheory.int_calls_expr_def,MAP_APPEND,FLAT_APPEND,MEM_FLAT,MEM_MAP] >>
-  metis_tac[]
-QED
-
 Triviality append_reference_suffix_kept:
   ctor_immutable_kept lo accs cenv cx s0 tn0 t1 tn1 /\
   ctor_immutable_kept lo [] cenv cx t1 tn1 t2 tn2 ==>
@@ -8285,7 +8268,7 @@ Resume append_nested_target_reference_core_kept[array]:
              >- (qexists_tac `anc` >> first_assum ACCEPT_TAC) >> qexists_tac `ir` >> simp[]) >>
           `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
               cenv cx s0 tn0 t2 tn2` by
-            (irule append_reference_subscript_kept >> qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
+            (irule bodyFullTargetSubscriptTheory.target_subscript_ctor_immutable_kept >> qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
           irule append_reference_array_join_with_declared >>
           rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
           qhdtm_assum `array_tail_packet` (irule_at Any) >>
@@ -8330,7 +8313,7 @@ Resume append_nested_target_reference_core_kept[mapping]:
          qexistsl_tac [`src`,`mid1`,`[]`,`bs`] >> simp[]) >>
       `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
          cenv cx s0 tn0 t1 tn1` by
-        (irule append_reference_subscript_kept >> qexistsl_tac [`t1`,`tn1`] >> simp[ctor_immutable_kept_def]) >>
+        (irule bodyFullTargetSubscriptTheory.target_subscript_ctor_immutable_kept >> qexistsl_tac [`t1`,`tn1`] >> simp[ctor_immutable_kept_def]) >>
       `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
          cenv cx s0 tn0 t tn` by
         (irule append_reference_suffix_kept >> qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
@@ -8401,7 +8384,7 @@ Resume append_nested_target_reference_core_kept[mapping]:
          qexistsl_tac [`src`,`mid1`,`igs`,`bs`] >> simp[]) >>
       `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
               cenv cx s0 tn0 t2 tn2` by
-            (irule append_reference_subscript_kept >> qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
+            (irule bodyFullTargetSubscriptTheory.target_subscript_ctor_immutable_kept >> qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
       `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
         cenv cx s0 tn0 t tn` by
         (irule append_reference_suffix_kept >> qexistsl_tac [`t2`,`tn2`] >> simp[]) >>
@@ -8515,7 +8498,7 @@ Resume append_nested_target_reference_core_kept[tuple_finish]:
   `ctor_immutable_kept lo
       (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
       cenv cx s0 tn0 u tj` by
-    (irule append_reference_subscript_kept >>
+    (irule bodyFullTargetSubscriptTheory.target_subscript_ctor_immutable_kept >>
      qexistsl_tac [`t1`,`tn1`] >> conj_tac >- first_assum ACCEPT_TAC >>
      simp[ctor_immutable_kept_def]) >>
   qexists_tac `tags ++ [NONE]` >>

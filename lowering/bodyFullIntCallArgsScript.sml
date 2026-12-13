@@ -10265,6 +10265,7 @@ Proof
          qpat_assum `w2n (HD (bws ++ wd)) = b` SUBST1_TAC >>
          qpat_assum `type_memory_size rtv = rb.buf_size` SUBST1_TAC >>
          simp[arithmeticTheory.ADD_COMM]) >>
+     RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [expr_accesses_intcall_abstract]) >>
      rewrite_tac[intcall_entry_full_mods_def] >>
      qpat_assum `((ed with scopes := [penv]) with scopes := ed.scopes) = ed`
        (fn th => rewrite_tac[th]) >>

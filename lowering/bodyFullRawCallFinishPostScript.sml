@@ -14,20 +14,6 @@ Libs
   monadsyntax
 
 
-Theorem raw_call_below_lo_frame:
-  (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
-                  (i IN tt.t_mem ==> i IN tn.t_mem)) ==>
-  ctor_immutable_kept lo [] cenv cx s tn t tt
-Proof
-  strip_tac >> simp[ctor_immutable_kept_def] >> rpt strip_tac
-  >- (irule logStoreDataOriginPtrTheory.mem_agree_outside_window >>
-      qexists_tac `{i | lo <= i}` >>
-      simp[mem_agree_outside_def] >> decide_tac) >>
-  `i < lo` by decide_tac >>
-  qpat_assum `!i. i < lo ==> _` (qspec_then `i` (drule_then strip_assume_tac)) >>
-  first_assum ACCEPT_TAC
-QED
-
 (* Both ownership and the store bound come from the row of this very run. *)
 Theorem raw_call_tuple_live_row_post[local]:
   storage_well_formed_on cx es (FST H) /\ expr_has_effect e /\
@@ -324,7 +310,7 @@ Proof
   `!name a m i. local_region cenv es0.scopes s0 name a m /\
       a <= i /\ i < a+m ==> i NOTIN R` by (simp[Abbr `R`] >> metis_tac[]) >>
   `ctor_immutable_kept lo [] cenv cx s tn u tn1` by
-    (irule raw_call_below_lo_frame >> rpt strip_tac >>
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> rpt strip_tac >>
      `i NOTIN R` by (qpat_assum `!i. i < lo ==> i NOTIN R` drule >> simp[]) >>
      metis_tac[]) >>
   drule bodyFullRawCallTupleWriteFrameTheory.raw_call_tuple_write_frame >>
@@ -515,7 +501,7 @@ Proof
       a <= i /\ i < a+m ==> i NOTIN R` by
     (asm "in_R" (fn th => pure_rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
   `ctor_immutable_kept lo [] cenv cx s tn t tnf` by
-    (irule raw_call_below_lo_frame >> rpt strip_tac >>
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> rpt strip_tac >>
      `i NOTIN R` by (qpat_assum `!i. i < lo ==> i NOTIN R` drule >> simp[]) >>
      metis_tac[]) >>
   drule bodyFullRawCallTupleWriteFrameTheory.raw_call_tuple_write_frame >>
@@ -808,7 +794,7 @@ Proof
      qpat_assum `emitted_insts s4 s5 = [i]` SUBST1_TAC >>
      qpat_assum `!D j. inst_seq_ptr D _ _ _ _ _ _ [i] _ _ _` irule) >>
   `ctor_immutable_kept lo [] cenv cx u tn1 u2 tn2` by
-    (irule raw_call_below_lo_frame >>
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >>
      `u2.vs_memory = u.vs_memory` by
        (qpat_assum `step_inst_base i u = OK u2` mp_tac >>
         simp_tac (srw_ss()) [Abbr `i`, venomExecSemanticsTheory.step_inst_base_opcode_eqs,
@@ -1486,7 +1472,7 @@ Proof
     metis_tac[val_footprint_le] >>
   `lo <= w2n w` by metis_tac[ptrDisciplineTheory.allocas_from_def] >>
   `ctor_immutable_kept lo [] cenv cx s tn u tnf` by
-    (irule raw_call_below_lo_frame >> rpt strip_tac
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> rpt strip_tac
      >- (qpat_assum `!i. i < w2n w \/ _ ==> _` irule >> decide_tac) >>
      qpat_assum `tnf.t_mem = _` (fn eq =>
        qpat_assum `i IN tnf.t_mem` mp_tac >> simp[NoAsms, eq])) >>

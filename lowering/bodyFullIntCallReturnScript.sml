@@ -250,7 +250,7 @@ Proof
   conj_tac
   >- (rpt strip_tac >>
       qhdtm_assum `ctor_immutable_kept`
-        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] intcall_return_keep_state)) >>
+        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] bodyPtrDefsTheory.ctor_immutable_kept_extend_frame)) >>
       simp[]) >>
   strip_tac >>
   qpat_assum `fn_has_code sa sm func /\ _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`

@@ -10628,29 +10628,6 @@ QED
 
 (* The destination ALLOCA uses the returned tag. The source unwrap
    still uses the child's checked post/physical type pair. *)
-Theorem create_ctor_frame_bytewise[local]:
-  (!i. i < lo ==> mem_bytes_at i 1 z.vs_memory = mem_bytes_at i 1 rs.vs_memory /\
-    (i IN tz.t_mem ==> i IN tr.t_mem)) ==>
-  ctor_immutable_kept lo [] cenv cx rs tr z tz
-Proof
-  disch_tac >>
-  PURE_REWRITE_TAC [ctor_immutable_kept_def] >> rpt gen_tac >>
-  disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
-  >- (irule abiDecodeStaticPropsTheory.mem_bytes_at_bytewise >> rpt strip_tac >>
-      `i < lo` by
-        (irule arithmeticTheory.LESS_LESS_EQ_TRANS >>
-         qexists `off + type_memory_size itv` >>
-         conj_tac >> first_assum ACCEPT_TAC) >>
-      qpat_assum `!i. i < lo ==> mem_bytes_at i 1 z.vs_memory = _ /\ _`
-        (drule_then (ACCEPT_TAC o cj 1))) >>
-  rpt strip_tac >> `i < lo` by
-    (irule arithmeticTheory.LESS_LESS_EQ_TRANS >>
-     qexists `off + type_memory_size itv` >>
-     conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!i. i < lo ==> mem_bytes_at i 1 z.vs_memory = _ /\ _`
-    (drule_then (drule_then ACCEPT_TAC o cj 2))
-QED
-
 Theorem blueprint_raw_copy_store_entry[local]:
   compile_expr ce ty e sa = (vv,sm) /\
   compile_alloc_buffer (type_memory_bytes ce (vv_type vv)) sm = (buf,sn) /\
@@ -10761,7 +10738,7 @@ Proof
     (qpat_assum `allocas_from lo z` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
      disch_then (drule_then ACCEPT_TAC)) >>
   `ctor_immutable_kept lo [] ce cx s tn z tz` by
-    (irule create_ctor_frame_bytewise >> gen_tac >> disch_tac >> conj_tac
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> gen_tac >> disch_tac >> conj_tac
      >- (`u.vs_memory = s.vs_memory` by
            (qpat_assum `u with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = s`
               (mp_tac o Q.AP_TERM `\r:venom_state. r.vs_memory`) >> simp[]) >>
@@ -10903,7 +10880,7 @@ Proof
     suspend "ghost" >>
   `ghost_kept_at lo ce es sa Gi ti s0 Gf tm` by suspend "kept" >>
   `ctor_immutable_kept lo [] ce cx s tn u tm` by
-    (irule create_ctor_frame_bytewise >> gen_tac >> disch_tac >> conj_tac
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> gen_tac >> disch_tac >> conj_tac
      >- (qpat_assum `!off k. _ ==> mem_bytes_at off k u.vs_memory = _` irule >>
          disj1_tac >> decide_tac) >>
      disch_tac >>
@@ -12620,7 +12597,7 @@ Resume blueprint_encoded_args_pack_from_rows_kept[transport]:
   qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ sb z _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [bodyFullExtCallDirectStateTheory.abi_encode_saved_state_def]) >>
   `ctor_immutable_kept lo [] cenv cx rs tr z tz` by
-    (irule create_ctor_frame_bytewise >> first_assum ACCEPT_TAC) >>
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> first_assum ACCEPT_TAC) >>
   `data = Var root` by simp[] >>
   `op_prov Gz cnt = NONE` by
     (irule create_encoded_length_no_prov >>
@@ -15462,7 +15439,7 @@ Resume raw_create_total_path_kept[total_finish]:
      qpat_assum `read_memory pbase (LENGTH (bs ++ args_bytes)) z = _`
        (ACCEPT_TAC o REWRITE_RULE [read_memory_def])) >>
   `ctor_immutable_kept lo [] ce cx s tn t tt` by
-    (irule create_ctor_frame_bytewise >>
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >>
      qpat_assum `t.vs_memory = z.vs_memory` SUBST1_TAC >>
      qpat_assum `tt.t_mem = tz.t_mem` SUBST1_TAC >>
      first_assum ACCEPT_TAC) >>

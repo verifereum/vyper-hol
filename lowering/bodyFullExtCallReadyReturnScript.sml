@@ -22,29 +22,6 @@ Proof
   simp[valueEncodingProofsTheory.EL_mem_bytes_at]
 QED
 
-Theorem extcall_ctor_immutable_kept_lo_frame[local]:
-  ctor_immutable_kept lo accesses cenv cx s0 tn0 s tn /\
-  (!p n. p+n <= lo ==>
-    mem_bytes_at p n z.vs_memory = mem_bytes_at p n s.vs_memory) /\
-  (!i. i < lo /\ i IN tz.t_mem ==> i IN tn.t_mem) ==>
-  ctor_immutable_kept lo accesses cenv cx s0 tn0 z tz
-Proof
-  PURE_REWRITE_TAC [ctor_immutable_kept_def] >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `!src id off ty itv. _ ==> _` (drule_all_then strip_assume_tac) >>
-  conj_tac
-  >- (qpat_assum `!p n. _ ==> mem_bytes_at p n z.vs_memory = _`
-        (drule_then (SUBST1_TAC)) >> first_assum ACCEPT_TAC) >>
-  rpt strip_tac >>
-  qpat_assum `!j. _ ==> j IN tn0.t_mem` (qspec_then `i` MATCH_MP_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_assum `!j. _ ==> j IN tn.t_mem` (qspec_then `i` MATCH_MP_TAC) >>
-  conj_tac >- decide_tac >>
-  first_assum ACCEPT_TAC
-QED
-
 Theorem extcall_ready_return_outcome_if_kept[local]:
   (!DF lo d explicit ctx PG func cenv cx env es ann is_static skip fname
    arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sr result_op vv
@@ -382,10 +359,10 @@ Proof
         (rpt strip_tac >>
          qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t'.vs_memory = _ /\ _`
            (drule_then (irule o CONJUNCT2)) >> first_assum ACCEPT_TAC) >>
-      irule extcall_ctor_immutable_kept_lo_frame >>
+      irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >>
       qexistsl_tac [`z`,`tu`] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      irule extcall_ctor_immutable_kept_lo_frame >>
+      irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >>
       qexistsl_tac [`s`,`tn`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC

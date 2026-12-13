@@ -118,6 +118,17 @@ Proof
   simp[atarget_accepts_def] >> strip_tac >> drule_all_then ACCEPT_TAC view_typed_atarget_direct_accesses
 QED
 
+Theorem view_iterator_direct_accesses[local]:
+  well_typed_iterator env ty it /\ iterator_mutability_ok mods View it ==>
+  (!key. ~MEM (WriteAcc (StateRef key)) (accesses_iterator it)) /\
+  EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_iterator it)
+Proof
+  Cases_on `it` >>
+  rw[well_typed_iterator_def, iterator_mutability_ok_def, accesses_iterator_def,
+     int_calls_iterator_def, MEM_APPEND, EVERY_APPEND] >>
+  metis_tac[cj 1 view_expr_direct_accesses]
+QED
+
 Theorem view_stmt_direct_accesses[local]:
   (!env ret st env' mods. type_stmt env ret st = SOME env' /\ stmts_mutability_ok mods View [st] ==>
     (!key. ~MEM (WriteAcc (StateRef key)) (accesses_stmt st)) /\
@@ -133,10 +144,8 @@ Proof
      accesses_assert_reason_def, accesses_raise_reason_def, int_calls_assert_reason_def,
      int_calls_raise_reason_def, assert_reason_mutability_ok_def, raise_reason_mutability_ok_def,
      well_typed_custom_error_def] >>
-  TRY (qmatch_asmsub_rename_tac `well_typed_iterator _ _ it` >> Cases_on `it` >>
-       gvs[well_typed_iterator_def, iterator_mutability_ok_def, accesses_iterator_def,
-           int_calls_iterator_def, MEM_APPEND, EVERY_APPEND]) >>
-  metis_tac[cj 1 view_expr_direct_accesses, cj 3 view_expr_direct_accesses,
+  metis_tac[view_iterator_direct_accesses,
+            cj 1 view_expr_direct_accesses, cj 3 view_expr_direct_accesses,
             cj 4 view_expr_direct_accesses, view_atarget_direct_accesses]
 QED
 
@@ -173,13 +182,14 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem find_function_decl[local]:
-  !tops vis mut nr rr fn args ds rt ss.
+Theorem find_function_distinct_decl:
+  !tops vis mut nr rr fn args dflts ret body.
     ALL_DISTINCT (supported_function_names tops) /\
-    MEM (FunctionDecl vis mut nr rr fn args ds rt ss) tops ==>
-    find_function fn tops = SOME (ds,ss)
+    MEM (FunctionDecl vis mut nr rr fn args dflts ret body) tops ==>
+    find_function fn tops = SOME (dflts,body)
 Proof
-  Induct_on `tops` >> simp[] >> Cases_on `h` >>
+  Induct_on `tops` >> simp[] >>
+  Cases_on `h` >>
   simp[supportedNamesTheory.supported_function_names_def, find_function_def] >>
   metis_tac[externalBodyFrameTheory.supported_function_names_mem]
 QED
@@ -195,17 +205,6 @@ Proof
        MEM_FLAT, MEM_MAP, EXISTS_PROD, PULL_EXISTS] >>
   rpt gen_tac >> strip_tac >> rename1 `MEM (tl:toplevel) tops` >>
   Cases_on `tl` >> gvs[toplevel_call_edges_def, MEM_MAP] >> metis_tac[]
-QED
-
-Theorem supported_internal_runtime_lookup[local]:
-  IS_SOME (supported_function_decl tops (NONE,fn) Internal) ==>
-  ?info. lookup_callable_function F fn tops = SOME info /\
-         lookup_callable_function in_deploy fn tops = SOME info
-Proof
-  simp[optionTheory.IS_SOME_EXISTS] >>
-  disch_then (qx_choose_then `decl` assume_tac) >> PairCases_on `decl` >>
-  drule supportedProgramTheory.supported_internal_lookup >> strip_tac >>
-  simp[lookup_callable_function_def]
 QED
 
 Theorem nonmutating_exprs_no_write_from_callees[local]:
@@ -227,118 +226,6 @@ Proof
   `?sg. FLOOKUP env.fn_sigs (src,fn) = SOME sg` by simp[finite_mapTheory.FLOOKUP_DEF] >>
   fs[env_context_consistent_def, fn_sigs_consistent_def, fn_sigs_live_def] >>
   metis_tac[optionTheory.IS_SOME_EXISTS]
-QED
-
-Theorem singleton_view_callee[local]:
-  body_inv tops ctx cenv cx /\ env_context_consistent env cx /\
-  functions_well_typed cx /\
-  (NONE,fn) IN FDOM env.fn_sigs /\
-  IS_SOME (supported_function_decl tops (NONE,fn) Internal) /\
-  call_target_mutability_ok [(NONE,tops)] View (IntCall abstract (NONE,fn)) ==>
-  (!key. ~MEM (WriteAcc (StateRef key))
-               (function_accesses [(NONE:num option,tops)] (NONE,fn))) /\
-  (!k. call_edge_rel (contract_call_edges [(NONE:num option,tops)]) (NONE,fn) k ==>
-     FST k = NONE /\ k IN FDOM env.fn_sigs /\
-     IS_SOME (supported_function_decl tops k Internal) /\
-     call_target_mutability_ok [(NONE,tops)] View (IntCall F k))
-Proof
-  strip_tac >>
-  drule supported_internal_runtime_lookup >> disch_then
-    (qspec_then `cx.in_deploy` strip_assume_tac) >>
-  PairCases_on `info` >>
-  `supported_program tops /\ get_module_code cx NONE = SOME tops` by
-    fs[body_inv_def] >>
-  `context_function_live cx (NONE,fn)` by
-    (drule_all typed_call_live >> simp[]) >>
-  drule_all callable_typed_syntax >> strip_tac >>
-  `EVERY (expr_mutability_ok [(NONE,tops)] View) info3 /\
-   stmts_mutability_ok [(NONE,tops)] View info5 /\
-   EVERY (\c. FST c = NONE ==> IS_SOME (supported_function_decl tops c Internal))
-     (int_calls_exprs info3) /\
-   EVERY (\c. FST c = NONE ==> IS_SOME (supported_function_decl tops c Internal))
-     (int_calls_stmts info5)` by
-    (irule target_walk_read_only_syntax >>
-     conj_tac >- fs[body_inv_def] >> simp[] >>
-     qexistsl [`info2`,`cx.in_deploy`,`info0`,`fn`,`info1`,`info4`] >>
-     fs[call_target_mutability_ok_def, call_mutability_ok_def]) >>
-  drule_all (cj 4 view_expr_direct_accesses) >> strip_tac >>
-  drule_all (cj 2 view_stmt_direct_accesses) >> strip_tac >>
-  `ALL_DISTINCT (supported_function_names tops)` by
-    metis_tac[supportedProgramTheory.supported_program_names,
-              supportedNamesTheory.supported_declaration_names_unique] >>
-  drule_all bodyIntCallSourceTheory.supported_internal_callable >> strip_tac >>
-  drule_all find_function_decl >> strip_tac >>
-  conj_tac
-  >- simp[function_accesses_def, callee_accesses_write, MEM_APPEND] >>
-  gen_tac >> strip_tac >> drule call_edge_decl >> strip_tac >> gvs[] >>
-  qpat_assum `MEM (FunctionDecl _ _ _ _ fn _ ds _ ss) tops`
-    (mp_then (Pos last) mp_tac find_function_decl) >>
-  simp[] >> strip_tac >> gvs[] >>
-  `k IN FDOM env.fn_sigs` by
-    (imp_res_tac (cj 4 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) >>
-     imp_res_tac (cj 2 whitelistCheckerDeclsTheory.type_stmt_int_calls_fn_sigs) >>
-     fs[function_int_calls_def, MEM_APPEND, EVERY_MEM, defaults_env_def] >>
-     metis_tac[]) >>
-  `FST k = NONE` by
-    (PairCases_on `k` >> drule_all typed_call_live >> strip_tac >>
-     fs[body_inv_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
-  fs[function_int_calls_def, MEM_APPEND, EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem nonmutating_exprs_ctor_frame:
-  body_inv tops ctx cenv cx /\ expr_sim_inv cenv cx env es /\
-  EVERY (\k. FST k = NONE /\ k IN FDOM env.fn_sigs /\
-             IS_SOME (supported_function_decl tops k Internal)) (int_calls_exprs xs) /\
-  ~exprs_can_mutate cenv xs ==>
-  !key. ~MEM (WriteAcc (StateRef key)) (FLAT (MAP (expr_accesses cenv.ce_modules) xs))
-Proof
-  strip_tac >>
-  `env_context_consistent env cx /\ functions_well_typed cx` by
-    fs[expr_sim_inv_def, env_consistent_def] >>
-  `cenv.ce_modules = [(NONE,tops)] /\
-   cenv.ce_func_mutability = build_func_mutability tops /\
-   cx_tops cx = tops /\ supported_program tops` by
-    fs[body_inv_def, cenv_module_pins_def, cx_tops_module] >>
-  gen_tac >> irule nonmutating_exprs_no_write_from_callees >> simp[] >>
-  rpt strip_tac >>
-  `!k. MEM k (reached_functions cenv.ce_modules e) ==>
-    FST k = NONE /\ k IN FDOM env.fn_sigs /\
-    IS_SOME (supported_function_decl tops k Internal) /\
-    call_target_mutability_ok [(NONE,tops)] View (IntCall F k)` by
-    (mp_tac (BETA_RULE (Q.INST
-       [`mods` |-> `[(NONE,tops)]`, `e` |-> `e`,
-        `P` |-> `\k. FST k = NONE /\ k IN FDOM env.fn_sigs /\
-         IS_SOME (supported_function_decl tops k Internal) /\
-         call_target_mutability_ok [(NONE,tops)] View (IntCall F k)`]
-       (SPEC_ALL reached_functions_closed))) >>
-     impl_tac >- (conj_tac
-     >- (qx_gen_tac `first` >> strip_tac >>
-         `MEM first (int_calls_exprs xs)` by
-           (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP,
-                 MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
-         drule (cj 2 nonmutating_expr_read_only_calls) >> strip_tac >>
-         fs[EVERY_MEM] >>
-         `FST first = NONE /\ first IN FDOM env.fn_sigs /\
-          IS_SOME (supported_function_decl tops first Internal) /\
-          ~call_can_mutate cenv (IntCall F first)` by metis_tac[] >>
-         PairCases_on `first` >> gvs[] >>
-         mp_tac (Q.INST [`tops` |-> `cx_tops cx`,
-           `fn` |-> `first1`, `in_deploy` |-> `cx.in_deploy`]
-           (SPEC_ALL supported_internal_runtime_lookup)) >>
-         impl_tac >- metis_tac[] >> strip_tac >>
-         PairCases_on `info` >>
-         `info0 = View \/ info0 = Pure` by metis_tac[target_walk_callee_mutability] >>
-         simp[call_target_mutability_ok_def, call_mutability_ok_def]) >>
-     qx_genl_tac [`caller`,`callee`] >> strip_tac >>
-     PairCases_on `caller` >> gvs[] >>
-     drule_all singleton_view_callee >>
-     disch_then (qspec_then `callee` mp_tac o CONJUNCT2) >> simp[]) >>
-     fs[]) >>
-  qpat_x_assum `!c. MEM c (reached_functions _ _) ==> _`
-    (qspec_then `k` mp_tac) >> impl_tac >- fs[] >> strip_tac >>
-  PairCases_on `k` >> gvs[] >>
-  drule_all singleton_view_callee >>
-  disch_then (qspec_then `key` mp_tac o CONJUNCT1) >> fs[]
 QED
 
 Theorem linked_view_callee[local]:
@@ -376,7 +263,7 @@ Proof
     (qpat_x_assum `contract_inv _ _ _ _ _` mp_tac >>
      simp[bodyInvSplitTheory.contract_inv_def, supported_module_headers_def] >>
      metis_tac[supportedNamesTheory.supported_declaration_names_unique]) >>
-  drule_all find_function_decl >> strip_tac >>
+  drule_all find_function_distinct_decl >> strip_tac >>
   conj_tac >- simp[function_accesses_def, callee_accesses_write, MEM_APPEND] >>
   gen_tac >> strip_tac >> drule call_edge_decl >> strip_tac >>
   `ALL_DISTINCT (MAP FST mods)` by fs[contract_namespaces_ok_def] >>
@@ -384,7 +271,7 @@ Proof
   `tops = ts` by fs[] >>
   qpat_x_assum `tops = ts` SUBST_ALL_TAC >>
   qpat_assum `MEM (FunctionDecl _ _ _ _ fn _ ds _ ss) ts`
-    (mp_then (Pos last) mp_tac find_function_decl) >>
+    (mp_then (Pos last) mp_tac find_function_distinct_decl) >>
   simp[] >> strip_tac >> gvs[] >>
   qpat_assum `well_typed_exprs _ dflts`
     (mp_tac o MATCH_MP (cj 4 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs)) >>

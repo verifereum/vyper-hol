@@ -247,18 +247,6 @@ Proof
   metis_tac[listTheory.MEM]
 QED
 
-Theorem find_function_distinct_decl[local]:
-  !tops vis mut nr rr fn args dflts ret body.
-    ALL_DISTINCT (supported_function_names tops) /\
-    MEM (FunctionDecl vis mut nr rr fn args dflts ret body) tops ==>
-    find_function fn tops = SOME (dflts,body)
-Proof
-  Induct_on `tops` >> simp[] >>
-  Cases_on `h` >>
-  simp[supported_function_names_def, find_function_def] >>
-  metis_tac[externalBodyFrameTheory.supported_function_names_mem]
-QED
-
 Theorem immutable_index_callable_closed_mods:
   !mods exps ctx cenv cx src ts fn mut nr args dflts ret body.
   contract_inv mods exps ctx cenv cx /\ get_module_code cx src = SOME ts /\
