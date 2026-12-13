@@ -228,7 +228,7 @@ Proof
   simp[checker_agg_ok_def] >> strip_tac >>
   `((?elem bd. u = ArrayT elem bd) \/ (?tys. u = TupleT tys)) ==>
    ((?elem bd. t = ArrayT elem bd) \/ (?tys. t = TupleT tys))` by
-    (Cases_on `t` >> Cases_on `u` >> simp[arg_type_fits_def]) >>
+    (Cases_on `t` >> Cases_on `u` >> gvs[arg_type_fits_def]) >>
   metis_tac[supported_place_type_fits]
 QED
 

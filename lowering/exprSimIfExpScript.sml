@@ -358,7 +358,7 @@ Theorem ifexp_typed_adapter_parts[local]:
 Proof
   strip_tac >>
   `~tuple_memory_layout_eq t arm_ty` by metis_tac[tuple_memory_layout_eq_same_layout] >>
-  `t <> arm_ty` by (strip_tac >> gvs[same_memory_layout_def, cj 1 ifexp_layout_refl]) >>
+  `t <> arm_ty` by (strip_tac >> gvs[same_memory_layout_def, punnable_reflexive]) >>
   gvs[compile_ifexp_arm_def, compile_store_memory_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[])
@@ -2892,10 +2892,17 @@ Proof
   simp[evaluate_storage_trace_frame, ifexp_eval_arm_frame]
 QED
 
-val ifexp_bad_storage_bind_tac =
+fun ifexp_bad_storage_bind_tac eval_ifexp =
   rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj1_tac >>
-  rewrite_tac[ifexp_root_eval_forced] >>
+  rewrite_tac[eval_ifexp] >>
   irule gas_bad_storage_at_bind_left >> simp[SF ETA_ss, ifexp_eval_cont_frame];
+
+fun ifexp_condition_horizon_tac eval_ifexp =
+  reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
+  >- (ifexp_bad_storage_bind_tac eval_ifexp >>
+      irule gas_bad_storage_at_counted_prefix >> metis_tac[]) >>
+  `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
+     es_end.storage_trace` by fs[storage_trace_domain_def];
 
 Theorem compile_ifexp_from_arm:
   expr_type c = BaseT BoolT /\
@@ -2949,14 +2956,10 @@ Proof
   disch_then drule_all >> strip_tac >>
   qpat_x_assum `gas_outcome _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [gas_outcome_def, gas_summary_at_def])
-  >- ifexp_bad_storage_bind_tac
+  >- ifexp_bad_storage_bind_tac ifexp_root_eval_forced
   >- (qpat_x_assum `r = OK _` SUBST_ALL_TAC >>
       qpat_x_assum `(\res ee t. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
-      reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
-      >- (ifexp_bad_storage_bind_tac >>
-          irule gas_bad_storage_at_counted_prefix >> metis_tac[]) >>
-      `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
-         es_end.storage_trace` by fs[storage_trace_domain_def] >>
+      ifexp_condition_horizon_tac ifexp_root_eval_forced >>
       `?v. res = INL v` by metis_tac[] >>
       qpat_x_assum `res = INL v` SUBST_ALL_TAC >>
       qpat_x_assum `!H. valid_horizon _ _ H es_end.storage_trace ==> ?v. _`
@@ -2969,11 +2972,7 @@ Proof
       qpat_x_assum `v = BoolV sel` SUBST_ALL_TAC >>
       suspend "selected")
   >- (qpat_x_assum `(\res ee r. _) _ _ _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
-      reverse (Cases_on `storage_trace_domain cx st0 es_end.storage_trace`)
-      >- (ifexp_bad_storage_bind_tac >>
-          irule gas_bad_storage_at_counted_prefix >> metis_tac[]) >>
-      `valid_horizon cx st0 (storage_trace_horizon es_end.storage_trace)
-         es_end.storage_trace` by fs[storage_trace_domain_def] >>
+      ifexp_condition_horizon_tac ifexp_root_eval_forced >>
       `expr_exit res r` by metis_tac[] >>
       irule ifexp_root_condition_exit >> metis_tac[]) >>
   rewrite_tac[gas_outcome_def] >> qexists_tac `marks` >> disj2_tac >> disj2_tac >>

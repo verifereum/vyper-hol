@@ -2016,6 +2016,13 @@ QED
 
 (* The selected branch equation is exposed by each constructor case. *)
 val finite_ifexp_branch_finish =
+  strip_tac >>
+  `st' = st3` by
+    (ntac 2 (qpat_x_assum `!env st res st'. _` kall_tac) >>
+     Cases_on `er2` >> gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
+     imp_res_tac vyperStatePreservationTheory.conditional_result_state >>
+     imp_res_tac read_result_state >> gvs[]) >>
+  qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
   `storage_observations_ok cx H st1.storage_trace` by
     (drule_all eval_expr_storage_observations_ok_input >> simp_tac(srw_ss())[]) >>
   `storage_well_formed_on cx st1 (FST H)` by
@@ -2065,25 +2072,11 @@ Resume eval_storage_well_formed_on_mutual[Expr_IfExp]:
   pop_assum (fn th => rewrite_tac[th])
   >- (qpat_x_assum `!env st res st'. _ ==> (well_typed_expr env e'' ==> _) /\ _` kall_tac >>
       Cases_on `eval_expr cx e' st1` >> rename1 `eval_expr cx e' st1 = (er2,st3)` >>
-      strip_tac >>
-      `st' = st3` by
-        (ntac 2 (qpat_x_assum `!env st res st'. _` kall_tac) >>
-         Cases_on `er2` >> gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
-         imp_res_tac vyperStatePreservationTheory.conditional_result_state >>
-         imp_res_tac read_result_state >> gvs[]) >>
-      qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
       finite_ifexp_branch_finish) >>
   Cases_on `x' = BoolV F` >>
   pop_assum (fn th => rewrite_tac[th])
   >- (qpat_x_assum `!env st res st'. _ ==> (well_typed_expr env e' ==> _) /\ _` kall_tac >>
       Cases_on `eval_expr cx e'' st1` >> rename1 `eval_expr cx e'' st1 = (er2,st3)` >>
-      strip_tac >>
-      `st' = st3` by
-        (ntac 2 (qpat_x_assum `!env st res st'. _` kall_tac) >>
-         Cases_on `er2` >> gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
-         imp_res_tac vyperStatePreservationTheory.conditional_result_state >>
-         imp_res_tac read_result_state >> gvs[]) >>
-      qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
       finite_ifexp_branch_finish) >>
   simp_tac(srw_ss())[raise_def] >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
   first_x_assum drule_all >> disch_then (mp_tac o CONJUNCT1) >>
