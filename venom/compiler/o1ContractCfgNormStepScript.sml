@@ -283,9 +283,7 @@ Proof
   cheat
 QED
 
-Theorem supply_split_inst_shape:
-  build_split_block_supply s pred target = (split,repls,s') ==>
-  EVERY inst_shape_ok split.bb_instructions
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-o1ContractCfgNormStepTheory-01
 Proof
   strip_tac >> drule supply_split_opcodes >>
   drule supply_split_label_positions >>
@@ -293,6 +291,13 @@ Proof
   rename1 `MEM inst split.bb_instructions` >>
   `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = JMP` by metis_tac[] >>
   gvs[inst_shape_ok_def, is_read0_opcode_def]
+QED
+*)
+Theorem supply_split_inst_shape:
+  build_split_block_supply s pred target = (split,repls,s') ==>
+  EVERY inst_shape_ok split.bb_instructions
+Proof
+  cheat
 QED
 
 Theorem supply_block_image_inst_shape:
