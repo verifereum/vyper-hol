@@ -839,17 +839,12 @@ Proof
   qabbrev_tac `ret = return_block_label p ist.is_label_counter` >>
   qabbrev_tac `args = rotate_invoke_ops (EL i bb.bb_instructions).inst_operands` >>
   qabbrev_tac `outs = (EL i bb.bb_instructions).inst_outputs` >>
-  `?bb ci k. MEM bb (clone_function p callee).fn_blocks /\
-    MEM ci bb.bb_instructions /\ MEM ri (FST (rewrite_inline_inst args outs ret ci k))` by
-    (fs[MEM_fn_insts_blocks_iff] >> metis_tac[rewrite_inline_blocks_mem]) >>
-  `MEM ci (fn_insts (clone_function p callee))` by
-    metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM] >>
-  drule clone_function_inst_origin >> strip_tac >>
   `ri.inst_opcode = SETFMP` by fs[inline_inst_fields_def] >>
-  `ri = ci` by
-    (qpat_x_assum `MEM ri (FST (rewrite_inline_inst _ _ _ _ _))` mp_tac >>
-     simp[rewrite_inline_inst_def, LET_THM, MEM_APPEND, indexedListsTheory.MEM_MAPi] >>
-     BasicProvers.EVERY_CASE_TAC >> strip_tac >> gvs[clone_instruction_def, is_param_opcode_def, indexedListsTheory.MEM_MAPi]) >>
+  `ri.inst_opcode <> ASSIGN /\ ri.inst_opcode <> JMP` by simp[] >>
+  `MEM ri (fn_insts (clone_function p callee))` by
+    (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     metis_tac[rewrite_inline_blocks_survivor]) >>
+  drule clone_function_inst_origin >> strip_tac >>
   fs[inline_inst_fields_def, clone_instruction_def] >>
   metis_tac[]
 QED
@@ -948,4 +943,88 @@ Proof
       (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list) list -> num`)) >>
      simp[]) >>
   strip_tac >> fs[rewrite_inline_insts_def]
+QED
+
+Theorem inl_restore_list_cut[local]:
+  a < r /\ r < LENGTH xs ==>
+  xs = TAKE a xs ++ [EL a xs] ++ TAKE (r - SUC a) (DROP (SUC a) xs) ++
+    [EL r xs] ++ DROP (SUC r) xs
+Proof
+  strip_tac >>
+  `a < LENGTH xs /\ r - SUC a < LENGTH (DROP (SUC a) xs) /\
+    SUC a + (r - SUC a) = r /\ SUC (r - SUC a) + SUC a = SUC r` by
+    (simp[] >> decide_tac) >>
+  qspecl_then [`a`, `xs`] mp_tac rich_listTheory.TAKE_DROP_SUC >> simp[] >>
+  qspecl_then [`r - SUC a`, `DROP (SUC a) xs`] mp_tac rich_listTheory.TAKE_DROP_SUC >>
+  simp[rich_listTheory.DROP_DROP_T, EL_DROP, ADD_COMM, APPEND_ASSOC] >> metis_tac[APPEND_ASSOC]
+QED
+
+Theorem inl_restore_clone_same_block_window:
+  extend_restore_ok fn.fn_blocks bb a [] bb r /\
+  canonical_param_prefix fn /\
+  inline_da_clone_layout p labs args outs ret bb tb /\ MEM tb tbs ==>
+  ?ta tr. extend_restore_ok tbs tb ta [] tb tr
+Proof
+  strip_tac >>
+  drule_all inl_restore_window_interior_ordinary >>
+  simp[inl_restore_interior_def] >> strip_tac >>
+  `a < r /\ r < LENGTH bb.bb_instructions /\
+    (EL a bb.bb_instructions).inst_opcode = DALLOCA /\
+    (EL r bb.bb_instructions).inst_opcode = SETFMP` by
+      fs[extend_restore_ok_def, LET_THM] >>
+  qabbrev_tac `middle_code = TAKE (r - SUC a) (DROP (SUC a) bb.bb_instructions)` >>
+  qabbrev_tac `window_code = [EL a bb.bb_instructions] ++ middle_code ++ [EL r bb.bb_instructions]` >>
+  `bb.bb_instructions = TAKE a bb.bb_instructions ++ window_code ++ DROP (SUC r) bb.bb_instructions` by
+    (simp[Abbr `window_code`, Abbr `middle_code`, APPEND_ASSOC] >> metis_tac[inl_restore_list_cut, APPEND_ASSOC]) >>
+  `EVERY (\i. ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) window_code` by
+     simp[Abbr `window_code`, EVERY_APPEND, is_param_opcode_def] >>
+  drule_all inl_restore_clone_segment_split >> strip_tac >>
+  qpat_x_assum `bb.bb_instructions = _` kall_tac >>
+  Cases_on `middle` >> fs[Abbr `window_code`, MAP_APPEND, MAP_EQ_CONS] >>
+  fs[MAP_EQ_APPEND] >>
+  rename1 `MAP inline_inst_fields (MAP (clone_instruction p labs) middle_code) = MAP inline_inst_fields zs` >>
+  rename1 `inline_inst_fields alloc_inst = inline_inst_fields (clone_instruction _ _ (EL a bb.bb_instructions))` >>
+  rename1 `inline_inst_fields (clone_instruction _ _ (EL r bb.bb_instructions)) = inline_inst_fields restore_inst` >>
+  `tb.bb_instructions = left ++ [alloc_inst] ++ zs ++ [restore_inst] ++ right` by
+    simp[APPEND_ASSOC] >>
+  qpat_x_assum `LENGTH left = _` kall_tac >>
+  `EL (LENGTH left) tb.bb_instructions = alloc_inst /\
+    EL (SUC (LENGTH left + LENGTH zs)) tb.bb_instructions = restore_inst /\
+    TAKE (LENGTH zs) (DROP (SUC (LENGTH left)) tb.bb_instructions) = zs` by
+    (qpat_x_assum `tb.bb_instructions = left ++ [alloc_inst] ++ zs ++ [restore_inst] ++ right` SUBST1_TAC >>
+     simp[EL_APPEND_EQN, DROP_APPEND, TAKE_APPEND1, APPEND_ASSOC, ADD1, LESS_EQ_ADD, DROP_LENGTH_TOO_LONG]) >>
+  qexistsl_tac [`LENGTH left`, `SUC (LENGTH left + LENGTH zs)`] >>
+  `LENGTH left < LENGTH tb.bb_instructions /\
+    SUC (LENGTH left + LENGTH zs) < LENGTH tb.bb_instructions` by simp[] >>
+  `SUC (LENGTH left + LENGTH zs) - SUC (LENGTH left) = LENGTH zs` by decide_tac >>
+  `!i. MEM i zs ==> ?j. MEM j middle_code /\
+      inline_inst_fields i = inline_inst_fields (clone_instruction p labs j)` by
+    (rpt strip_tac >>
+     `MEM (inline_inst_fields i) (MAP inline_inst_fields zs)` by (simp[MEM_MAP] >> metis_tac[]) >>
+     qpat_x_assum `_ = MAP inline_inst_fields zs` (fn th =>
+       qpat_x_assum `MEM (inline_inst_fields i) (MAP inline_inst_fields zs)`
+         (mp_tac o REWRITE_RULE [GSYM th])) >>
+     simp[MEM_MAP, MAP_MAP_o, combinTheory.o_DEF] >>
+     metis_tac[]) >>
+  rpt (qpat_x_assum `tb.bb_instructions = _` kall_tac) >>
+  qpat_x_assum `t = _` kall_tac >>
+  qpat_x_assum `l20 = _` kall_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _` mp_tac >>
+  simp[extend_restore_ok_def, LET_THM] >> strip_tac >>
+  `middle_code = TAKE (r - SUC a) (DROP (SUC a) bb.bb_instructions)` by
+    metis_tac[markerTheory.Abbrev_def] >>
+  simp[extend_restore_ok_def, LET_THM] >>
+  conj_tac >-
+    (qexists_tac `STRCAT p v` >>
+     fs[inline_inst_fields_def, clone_instruction_def, clone_operand_def] >>
+     simp[EVERY_MEM] >> gen_tac >> disch_tac >>
+     qpat_x_assum `!i. MEM i zs ==> _` drule >> strip_tac >>
+     qpat_x_assum `EVERY (\i. ~MEM v i.inst_outputs /\ _) _`
+       (qspec_then `j` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     simp[MEM_MAP, stringTheory.STRCAT_11]) >>
+  simp[EVERY_MEM] >> gen_tac >> disch_tac >>
+  qpat_x_assum `!i. MEM i zs ==> _` drule >> strip_tac >>
+  qpat_x_assum `EVERY (\i. i.inst_opcode <> JMP /\ _) _`
+    (qspec_then `j` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  fs[inline_inst_fields_def, clone_instruction_def]
 QED
