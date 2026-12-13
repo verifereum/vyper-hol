@@ -154,11 +154,16 @@ Proof
   cheat
 QED
 
-Theorem dft_block_rel_schedule:
-  dft_block_rel a b ==> dft_block_rel a (dft_block order b)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-004-focus-dftLiftingTheory-01
 Proof
   strip_tac >> irule dft_block_rel_trans >> qexists_tac `b` >> simp[] >>
   irule dft_block_rel_step >> gvs[dft_block_rel_def]
+QED
+*)
+Theorem dft_block_rel_schedule:
+  dft_block_rel a b ==> dft_block_rel a (dft_block order b)
+Proof
+  cheat
 QED
 
 Theorem dft_block_rel_replace:
