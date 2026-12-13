@@ -3,7 +3,7 @@ Ancestors
   list algebraicOptComposeProofs algebraicOptDemandProofs
   algebraicOptChainAvailabilityProofs algebraicOptChainObservationProofs
   algebraicOptDefs algebraicOptShapeProofs venomWf venomInst venomState
-  venomExecSemantics algebraicOptRelationProofs
+  venomExecSemantics algebraicOptRelationProofs passSharedDefs
 
 Theorem ao_source_resolved_operand_exact:
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ trace <> [] /\
@@ -86,6 +86,23 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
+Theorem ao_post_flip_result_length[local]:
+  LENGTH (ao_post_flip_result xs) = LENGTH xs
+Proof
+  qid_spec_tac `xs` >> ho_match_mp_tac ao_post_flip_result_ind >>
+  simp[ao_post_flip_result_def]
+QED
+
+Theorem ao_pre_flip_or_opcode[local]:
+  (ao_pre_flip_inst inst).inst_opcode = OR ==> inst.inst_opcode = OR
+Proof
+  Cases_on `is_comparator inst.inst_opcode`
+  >- (`is_comparator (ao_pre_flip_inst inst).inst_opcode` by
+        simp[ao_pre_flip_inst_shape] >>
+      strip_tac >> fs[is_comparator_def]) >>
+  simp[ao_pre_flip_inst_shape]
+QED
+
 Theorem ao_main_scalar_transform_chunk:
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\ trace <> [] /\
   ao_source_trace ctx fn trace /\ LAST trace = (h,F,s) /\
@@ -126,26 +143,35 @@ Proof
   `MEM p.inst_opcode
     [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
      Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT] /\
-   p.inst_outputs = [x] /\ inst0.inst_outputs = [x] /\
-   p.inst_opcode = inst.inst_opcode` by
-    metis_tac[ao_pre_flip_inst_shape, ao_resolve_iszero_inst_fields] >>
+   p.inst_outputs = [x] /\ inst0.inst_outputs = [x]` by
+    gvs[ao_pre_flip_scalar_opcode, ao_pre_flip_inst_shape, ao_resolve_iszero_inst_fields] >>
   drule_all ao_peephole_scalar_write_chunk >>
   disch_then (qspecl_then [`dfg_build_function fn`, `fuel`, `ctx`] strip_assume_tac) >>
-  drule ao_post_flip_chunk_ok >> strip_tac >>
+  drule ao_post_flip_result_chunk_ok >> strip_tac >>
   `ao_transform_inst (dfg_build_function fn) ra lbl idx
      (ao_compute_fn_iszero_targets fn) fr inst =
-   MAP ao_post_flip_inst (ao_peephole_inst (dfg_build_function fn) ra lbl idx fr p)` by
-    (simp[ao_transform_inst_def] >>
-     gvs[MEM, ao_resolve_iszero_inst_fields]) >>
+   ao_post_flip_result (ao_peephole_inst (dfg_build_function fn) ra lbl idx fr p)` by
+    (`inst0.inst_opcode <> ASSIGN /\ inst0.inst_opcode <> PHI /\
+      inst0.inst_opcode <> PARAM` by
+       (simp[ao_resolve_iszero_inst_fields] >>
+        qpat_x_assum `MEM inst.inst_opcode _` mp_tac >> simp[MEM, DISJ_IMP_THM]) >>
+     pure_once_rewrite_tac[ao_transform_inst_def] >>
+     qpat_x_assum `inst0 = _` (SUBST1_TAC o SYM) >>
+     simp[]) >>
   `p.inst_opcode = OR /\ ao_all_truthy (dfg_build_function fn) p ==>
      !y. MEM y p.inst_outputs ==> ~ao_main_exact fn y` by
-    (strip_tac >> gen_tac >> disch_tac >> irule ao_all_truthy_output_inexact >>
+    (strip_tac >>
+     `inst.inst_opcode = OR` by
+       (`(ao_pre_flip_inst inst0).inst_opcode = OR` by
+          (qpat_x_assum `p = _` (SUBST1_TAC o SYM) >> simp[]) >>
+        drule ao_pre_flip_or_opcode >> simp[ao_resolve_iszero_inst_fields]) >>
+     gen_tac >> disch_tac >> irule ao_all_truthy_output_inexact >>
      conj_tac >- gvs[wf_ssa_def] >>
      qexists_tac `inst` >>
-     gvs[ao_all_truthy_def, MEM]) >>
+     gvs[ao_all_truthy_def]) >>
   qpat_x_assum `inst0 = _` kall_tac >>
   qpat_x_assum `p = _` kall_tac >>
-  qexists_tac `u` >> asm_rewrite_tac[LENGTH_MAP] >>
+  qexists_tac `u` >> asm_rewrite_tac[ao_post_flip_result_length] >>
   irule (INST_TYPE [alpha |-> ``:num``] ao_scalar_chunk_observations) >>
   goal_assum (drule_at Any) >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >>
