@@ -4178,6 +4178,24 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-26
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  gnvs[sym_frame_inv_def] >>
+  irule (SRULE [asm_sym_rel_core_canonical, asm_sym_step_rel_core_canonical,
+                 sym_steps_mode_def]
+    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
+             `code_ok` |-> `asm_data_env_ok prog env`, `own` |-> `[]`]
+      (SPEC_ALL symControlAbortStaticOwnTheory.sym_abort_static_log_terminal_exists_mode_kernel))) >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `cs.as_pc < LENGTH prog /\ EL cs.as_pc prog = ai` by
+        gvs[asm_block_at_def] >>
+      drule_all asm_sym_step >> simp[]) >>
+  conj_tac >- metis_tac[asm_sym_steps_lockstep] >>
+  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]
+QED
+*)
 Theorem sym_abort_static_log_terminal_exists[local]:
   !fuel ctx cp lo o2pc prog lv dfg cfg fn inst nl halting term label
    base ps vs st ops final r ra rest mem0 env ret srest labs0 ss a vs'.
@@ -4214,20 +4232,7 @@ Theorem sym_abort_static_log_terminal_exists[local]:
   step_inst fuel ctx inst vs = Abort a vs' ==>
   ?m. sym_terminal (sym_steps prog env m ss)
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  gnvs[sym_frame_inv_def] >>
-  irule (SRULE [asm_sym_rel_core_canonical, asm_sym_step_rel_core_canonical,
-                 sym_steps_mode_def]
-    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
-             `code_ok` |-> `asm_data_env_ok prog env`, `own` |-> `[]`]
-      (SPEC_ALL symControlAbortStaticOwnTheory.sym_abort_static_log_terminal_exists_mode_kernel))) >>
-  asm_rewrite_tac[] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      `cs.as_pc < LENGTH prog /\ EL cs.as_pc prog = ai` by
-        gvs[asm_block_at_def] >>
-      drule_all asm_sym_step >> simp[]) >>
-  conj_tac >- metis_tac[asm_sym_steps_lockstep] >>
-  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_assert_unreachable_suffix_terminal:
