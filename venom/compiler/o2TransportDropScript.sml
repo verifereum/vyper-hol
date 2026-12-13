@@ -2,8 +2,9 @@ Theory o2TransportDrop
 Ancestors
   o2TransportDriver o2RemoveUnusedDropRelation o1LowerDloadOccurrence o1LowerDloadRelocationKernel
   o1LowerDloadJointRelation irSupply contextCodegenRel codegenRel ptrDiscipline venomState
-  venomInst venomWf venomFnInstsProofs removeUnusedProofs o1PassContract lowerDloadPtrOrdinary
-  finite_map list pred_set
+  venomInst venomExecSemantics venomWf venomFnInstsProofs removeUnusedProofs o1PassContract lowerDloadPtrOrdinary
+  o2RemoveUnusedDropAlloca ptrDisciplineEmptyTaint o1LowerDloadShared o1LowerDloadEnvironment
+  contextActiveInstProps finite_map list pred_set
 
 Definition drop_site_reloc_def:
   drop_site_reloc (sites : (num # num) |-> (num # num # num)) h p =
@@ -193,4 +194,112 @@ Proof
   gen_tac >> strip_tac >>
   mp_tac (Q.INST [`k` |-> `t.vs_inst_idx`] (SPEC_ALL drop_copy_input_not_written)) >>
   gvs[]
+QED
+
+Triviality drop_copy_effects:
+  inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [p; src; rds] /\
+  inst.inst_outputs = [] /\ step_inst fuel C inst s = OK s1 ==>
+  (?m. s1 = s with vs_memory := m) /\
+  step_prov PG G inst s1 = G /\ occurrence_step owner HP H inst s1 = H /\
+  step_taint inst s s1 tn =
+    tn with t_mem := tn.t_mem DIFF range_bytes (memory_range_of_operands p rds s)
+Proof
+  strip_tac >>
+  qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  strip_tac >>
+  qpat_x_assum `write_memory_with_expansion _ _ _ = s1`
+    (SUBST1_TAC o SYM) >>
+  Cases_on `tn` >>
+  simp[write_memory_with_expansion_def, step_prov_def, occurrence_step_def, set_prov_def,
+       DRESTRICT_UNIV, step_taint_def, set_var_taint_def, store_taint_def, imm_taint_def,
+       adopt_reset_def, mem_taint_def, written_taint_def, step_writes_def,
+       new_site_bytes_unchanged, source_memory_write_ranges_def, sized_source_write_range_def,
+       memory_range_of_operands_def, taint_component_equality] >>
+  metis_tac[]
+QED
+
+Triviality drop_copy_core_image:
+  ld_joint_core fl lo D owners B H G sites target tn s t ==>
+  ?tm tmask.
+    ld_joint_core fl lo D owners B H G sites target
+      (tn with t_mem := smask) (s with <|vs_memory := sm; vs_inst_idx := si|>)
+      (t with <|vs_memory := tm; vs_inst_idx := ti|>) /\
+    (!i. i < lo \/ fl <= i ==> (i IN tmask <=> i IN smask)) /\
+    (!id b c z k. FLOOKUP sites id = SOME (b,c,z) /\ k < z ==>
+       (c+k IN tmask <=> b+k IN smask))
+Proof
+  simp[ld_joint_core_def] >> strip_tac >>
+  drule_all drop_memory_image >>
+  disch_then (qspecl_then [`sm`, `smask`] strip_assume_tac) >>
+  qexistsl_tac [`tm`, `tmask`] >>
+  simp[ld_env_agree_def, ld_shared_agree_def, ld_joint_local_fields_def] >>
+  fs[ld_env_agree_def, ld_shared_agree_def, ld_joint_local_fields_def, op_taint_def] >>
+  rpt strip_tac >> res_tac
+QED
+
+Theorem drop_copy_tail:
+  drop_pair vs C C' lo D stk PG G tn func i s stk' PG' G' tn' target i t /\
+  lookup_block t.vs_current_bb target.fn_blocks = SOME bb /\
+  revert_forward_pair bb t.vs_inst_idx e /\ EL t.vs_inst_idx bb.bb_instructions = i /\
+  i.inst_opcode = RETURNDATACOPY /\ i.inst_operands = [p; src; rds] /\ i.inst_outputs = [] /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME sb /\
+  i = EL s.vs_inst_idx sb.bb_instructions /\ SUC s.vs_inst_idx < LENGTH sb.bb_instructions /\
+  active_inst func i s /\
+  step_inst fuel C i s = OK s1 /\ step_inst fuel' C' i t = OK t1 /\
+  active_inst func next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+  active_inst target next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  drop_revert_tail vs C C' lo D stk PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    func next (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+    stk' PG' (step_prov PG' G' i t1) (step_taint i t t1 tn') target next
+    (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >>
+  qpat_x_assum `drop_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [drop_pair_def]) >>
+  qpat_x_assum `drop_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [drop_boundary_def]) >>
+  `target' = target` by
+    (qpat_x_assum `lookup_function _ _ = SOME target'` mp_tac >> simp[]) >>
+  pop_assum SUBST_ALL_TAC >>
+  `MEM i (fn_insts target)` by metis_tac[active_inst_mem_fn_insts] >>
+  `drop_control func target (s with vs_inst_idx := SUC s.vs_inst_idx)
+     (t with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (fs[drop_frame_def] >> drule_all drop_control_next >> simp[]) >>
+  `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by simp[is_terminator_def] >>
+  drule_all occ_frame_reachable_next >> strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `i`, `owner` |-> `a`] (SPEC_ALL drop_copy_effects)) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `i`, `fuel` |-> `fuel'`, `C` |-> `C'`,
+     `s` |-> `t`, `s1` |-> `t1`, `PG` |-> `PG'`, `G` |-> `G'`, `tn` |-> `tn'`]
+    (SPEC_ALL drop_copy_effects)) >>
+  simp[] >> strip_tac >>
+  gvs[occurrence_sites_step_def] >>
+  rename1 `active_inst func next (s with <|vs_memory := sm; vs_inst_idx := SUC s.vs_inst_idx|>)` >>
+  qpat_assum `ld_joint_core _ _ _ _ _ _ _ _ _ _ s t`
+    (strip_assume_tac o MATCH_MP (Q.INST [
+      `smask` |-> `tn.t_mem DIFF range_bytes (memory_range_of_operands p rds s)`,
+      `si` |-> `SUC s.vs_inst_idx`, `ti` |-> `SUC t.vs_inst_idx`]
+      (SPEC_ALL drop_copy_core_image))) >>
+  simp[drop_revert_tail_def] >>
+  qexistsl_tac [`t.vs_inst_idx`, `e`, `p`, `src`, `rds`, `tm`, `tmask`] >>
+  `SUC t.vs_inst_idx <= e` by fs[revert_forward_pair_def] >>
+  `memory_range_of_operands p rds
+     (t with <|vs_memory := m'; vs_inst_idx := SUC t.vs_inst_idx|>) =
+   memory_range_of_operands p rds t` by
+    (Cases_on `p` >> Cases_on `rds` >>
+     simp[memory_range_of_operands_def, eval_operand_def, lookup_var_def]) >>
+  `active_inst target next (t with <|vs_memory := tm; vs_inst_idx := SUC t.vs_inst_idx|>)` by
+    (qpat_x_assum `active_inst target next _` mp_tac >> simp[active_inst_def]) >>
+  `drop_control func target (s with <|vs_memory := sm; vs_inst_idx := SUC s.vs_inst_idx|>)
+      (t with <|vs_memory := tm; vs_inst_idx := SUC t.vs_inst_idx|>)` by
+    (qpat_x_assum `drop_control _ _ (s with vs_inst_idx := _) _` mp_tac >>
+     simp[drop_control_def] >> strip_tac >> qexists_tac `sb` >> fs[]) >>
+  simp[DISJOINT_DIFF, drop_pair_def] >>
+  qexistsl_tac [`n`, `a`, `U`, `B`, `HP`, `H`, `sites`] >>
+  simp[drop_boundary_def, drop_ghosts_def] >>
+  fs[occurrence_annotation_ok_def, occurrence_allocas_ok_def, drop_frame_def,
+     ld_params_agree_def, ld_joint_allocas_def, drop_ghosts_def] >>
+  Cases_on `stk'` >> fs[sortingTheory.SORTED_DEF] >>
+  rpt strip_tac >> res_tac
 QED
