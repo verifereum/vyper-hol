@@ -92,5 +92,6 @@ QED
 Theorem function_inliner_pass_correct_stmt_at_o1[simp]:
   function_inliner_pass_correct_stmt_at ShapeO1 = function_inliner_pass_correct_stmt
 Proof
-  simp[function_inliner_pass_correct_stmt_at_def, function_inliner_pass_correct_stmt_def]
+  simp[function_inliner_pass_correct_stmt_at_def, function_inliner_pass_correct_stmt_def,
+       AC CONJ_ASSOC CONJ_COMM]
 QED

@@ -1420,7 +1420,9 @@ Resume focus_finalizer_selected_request_replay_own[decode_read_crossing]:
   `inv_memory_observation inst8.inst_opcode` by
     (qpat_assum `decode_read_at fn7 inst8 u`
        (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [decode_read_at_def]) >>
-     Cases_on `inst8.inst_opcode` >> simp[inv_memory_observation_def]) >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp_tac bool_ss [inv_memory_observation_def, listTheory.MEM] >>
+     metis_tac[]) >>
   `inst_mem_ranges inst9 s9 <> []` by
     (qpat_assum `~source_memory_reads_disjoint cpl inst9 s9` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
