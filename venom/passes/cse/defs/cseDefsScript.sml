@@ -127,8 +127,10 @@ End
    producing instructions. *)
 Definition operand_ids_match_def:
   operand_ids_match canon dfg inst src =
-    (canonical_operand_ids canon dfg inst =
-     canonical_operand_ids canon dfg src)
+    let ids = canonical_operand_ids canon dfg inst in
+    let src_ids = canonical_operand_ids canon dfg src in
+    ids = src_ids \/
+    (is_commutative inst.inst_opcode /\ ids = REVERSE src_ids)
 End
 
 (* ===== Compute Canon Map ===== *)
