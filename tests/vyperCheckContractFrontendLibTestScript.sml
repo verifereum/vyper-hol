@@ -820,6 +820,11 @@ val _ = assert_fixture_has "convert_type_argument.json" "convert not at its type
 val _ = assert_fixture_has "convert_type_argument.json" "abi_decode not at its type argument"
   ``TypeBuiltin (ArrayT (BaseT (UintT 256)) (Dynamic 3)) (AbiDecode T)
       (ArrayT (BaseT (UintT 256)) (Dynamic 3))``;
+val _ = check_fixture false "empty_type_argument.json";
+val _ = assert_fixture_has "empty_type_argument.json" "empty not at its type argument"
+  ``TypeBuiltin (ArrayT (BaseT (UintT 256)) (Dynamic 2)) Empty
+      (ArrayT (BaseT (UintT 256)) (Dynamic 2)) []``;
+val _ = check_fixture false "hashmap_value_type.json";
 
 (* A field, element or popped value read into a wider context keeps its own
    type; each of these was rejected while typed at the context's. *)

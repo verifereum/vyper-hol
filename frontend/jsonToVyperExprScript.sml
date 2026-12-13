@@ -975,9 +975,16 @@ Definition translate_attribute_def:
       case extract_module_flag ctx e of
         SOME nsid => make_flag_member nsid attr
       | NONE => Attribute ty translated_base attr
-    (* Nested module access: mod3.mod2.mod1.X — use variable_reads source_id *)
+    (* Nested module access mod3.mod2.mod1.X names the module through each
+       module's import map, as expr_origin_key does; variable_reads metadata
+       only when that path does not resolve. *)
     else if is_module_expr e then
-      top_level_ref ctx ty (resolve_source_ref ctx attr_src_id_opt, attr)
+      top_level_ref ctx ty
+        ((case resolve_module_expr (expr_all_import_maps ctx)
+                 (expr_import_map ctx) e of
+          | SOME src_id => SOME src_id
+          | NONE => resolve_source_ref ctx attr_src_id_opt),
+         attr)
     (* Annotation nodes carry no typeclass: resolve an alias path instead. *)
     else if base_typeclass = NONE ∧
             IS_SOME (resolve_module_expr (expr_all_import_maps ctx)
@@ -1188,9 +1195,8 @@ Proof
   simp[is_raw_call_calldata_call_def]
 QED
 
-(* convert(x, T) and abi_decode(x, T) produce a T: Vyper annotates the call
-   with the type its context expects, which may be wider, and annotates the
-   type argument with T itself. *)
+(* These builtins produce the type of their type argument. Vyper annotates
+   the call with the type its context expects, which may be wider. *)
 Definition json_expr_annotation_def:
   json_expr_annotation (JE_Name _ _ _ jt) = jt /\
   json_expr_annotation (JE_Attribute _ _ _ _ _ _ jt) = jt /\
@@ -1203,6 +1209,9 @@ Definition type_argument_def:
   type_argument (JE_Name name tc _ _) [_; type_arg] =
     (if tc <> SOME "interface" /\
         MEM name ["convert"; "abi_decode"; "_abi_decode"]
+     then SOME (json_expr_annotation type_arg) else NONE) /\
+  type_argument (JE_Name name tc _ _) [type_arg] =
+    (if tc <> SOME "interface" /\ name = "empty"
      then SOME (json_expr_annotation type_arg) else NONE) /\
   type_argument _ _ = NONE
 End
@@ -1411,8 +1420,7 @@ Definition membership_operand_def:
 End
 
 (* A subscript or attribute is typed at the element's or field's own type:
-   Vyper annotates it with the type its context expects, which may be wider.
-   A HashMap value (no array base) keeps the annotation. *)
+   Vyper annotates it with the type its context expects, which may be wider. *)
 Definition element_type_def:
   element_type (ArrayT elem_ty _) idx ann_ty = elem_ty /\
   element_type (TupleT tys) (Literal _ (IntL n)) ann_ty =
@@ -1483,7 +1491,12 @@ Definition translate_expr_with_policy_def:
     let idx' = translate_expr_with_policy resolve ctx idx in
     let idx'' = (case expr_type arr' of TupleT _ => fold_pin_constant idx' | _ => idx') in
     let ann_ty = translate_type (expr_type_ctx ctx) jt in
-    let ty = element_type (expr_type arr') idx'' ann_ty in
+    let elem_ty = element_type (expr_type arr') idx'' ann_ty in
+    let ty =
+      case json_expr_annotation arr of
+      | JT_HashMap _ vt =>
+          if vt = JT_None then elem_ty else translate_type (expr_type_ctx ctx) vt
+      | _ => elem_ty in
     let original = Subscript ty arr' idx'' in
     let arr_value = origin_fold_value
       (translate_expr_with_policy T ctx arr) in

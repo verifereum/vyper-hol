@@ -687,7 +687,8 @@ Definition module_origin_constants_def:
       (JTL_VariableDecl name jt ann pub imm trans flag (SOME init)::rest) =
     (let ctx = expr_with_constants ctx
        (scalar_origin_constants (expr_origins ctx)) in
-     if IS_SOME (ALOOKUP (expr_origins ctx) (expr_current_nsid ctx,name)) then
+     if imm \/ trans \/
+        IS_SOME (ALOOKUP (expr_origins ctx) (expr_current_nsid ctx,name)) then
        module_origin_constants ctx rest
      else
        let declared_ty = translate_type (expr_type_ctx ctx) jt in
