@@ -306,7 +306,8 @@ Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[snapshot]:
     (drule_then strip_assume_tac type_stmt_for_projection >>
      fs[vyperTypeSystemTheory.well_typed_iterator_def]) >>
   `!obj idx. copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx` by
-    metis_tac[bodySimTheory.body_inv_copies_subscript_base] >>
+    (qpat_assum `body_inv tops ctx cenv cx`
+       (ACCEPT_TAC o MATCH_MP bodySimTheory.body_inv_copies_subscript_base)) >>
   `vv_location vv <> SOME LocCode` by
     (qpat_assum `!obj idx. copies_subscript_base cenv obj idx = _`
       (mp_tac o MATCH_MP exprSimSubscriptArrayOriginTheory.write_free_code_expr_not_value) >>

@@ -122,7 +122,16 @@ Resume bool_chain_strict_callee_head_prefix[raw]:
   irule (bool_chain_used_default_bind_prefix |> SPEC_ALL |> Q.GEN `P`
     |> Q.ISPEC `expr_vv_res_ok`) >>
   qpat_x_assum `envd = _` SUBST_ALL_TAC >>
-  qhdtm_assum `bool_chain_default_ready` (irule_at Any) >>
+  `bool_chain_default_ready
+     (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,dc,pushed,env with current_src := NONE,st0)
+     (sa,s0,es0,G0,tn0,sf,sh_sf,pin,T,T,
+      FLAT (MAP (expr_accesses cenv.ce_modules) es) ++
+      FLAT (MAP (expr_accesses dc.ce_modules) ([]:expr list)))
+     next expr_vv_res_ok ds
+     (si,sh_si,DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),sup_ops,svs,
+      TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs)
+     (at_defaults,t,G,tn)` by simp[] >>
+  pop_assum (irule_at Any) >>
   qexistsl [`DROP (LENGTH es) (MAP SND args)`,`[]`,`svs`,`TAKE (LENGTH es) (MAP SND args)`,
     `t`,`at_defaults`,`sup_ops`,`sh_si`,`TAKE (LENGTH es) pvs`,`rank`,`[]`,`[]`,
     `DROP (LENGTH es) pvs`,`[]`,`ds`,`[]`,`[]`,`si`] >>
@@ -170,7 +179,9 @@ Resume bool_chain_strict_callee_head_prefix[invoke]:
     FORALL_SIMP,AND_CLAUSES,IMP_CLAUSES,TAKE_DROP] >>
   qexistsl [`tna`,`tn0`,`t`,`svs`,`sup_ops`,`st2`,`si`,`sf`,`sb`,`s0`,`rr`,`rank`,
     `pin`,`vv'`,`marks`,`entry`,`at_defaults`,`dvs`,`dm`,`def_ops`,`d`,`Ga`,`G0`] >>
+  `dc.ce_modules = cenv.ce_modules` by simp[cenv_without_defaults_def] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  TRY (simp[MAP_APPEND, FLAT_APPEND] >> first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (simp[Abbr `after_args`,bodyFullIntCallTheory.bind_return_right,nsid_to_string_def] >> NO_TAC) >>
   TRY (gvs[nsid_to_string_def] >> NO_TAC) >>
   `TAKE (LENGTH args) (MAP SND args) = MAP SND args` by simp[] >>
