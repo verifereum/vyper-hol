@@ -271,12 +271,7 @@ Proof
     (rpt strip_tac >> irule ld_joint_log_scalar >> metis_tac[]) >>
   `eval_operand sz t = SOME l` by metis_tac[MEM] >>
   `eval_operands tops s = eval_operands tops t` by
-    (qpat_x_assum `!op. MEM op (sz::tops) ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> Induct_on `tops` >>
-     simp[eval_operands_def] >> rpt strip_tac >>
-     `eval_operand h s = eval_operand h t` by metis_tac[] >>
-     `eval_operands tops s = eval_operands tops t` by
-       (first_x_assum irule >> gvs[] >> metis_tac[]) >> simp[]) >>
+    (irule eval_operands_agree >> metis_tac[MEM]) >>
   `eval_operands tops t = SOME topics` by metis_tac[] >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>

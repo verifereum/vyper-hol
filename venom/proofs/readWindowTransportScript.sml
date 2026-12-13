@@ -22,7 +22,7 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Triviality map_pure_dda_path:
+Theorem map_pure_dda_path:
   (!p d. pure_dda_step xs p d /\ ready p ==>
          pure_dda_step ys (pos p) (pos d) /\ ready d) ==>
   !p d. RTC (pure_dda_step xs) p d ==> ready p ==>
@@ -297,8 +297,12 @@ Triviality appended_pure_dda_steps:
     RTC (pure_dda_step is) i j ==>
     RTC (pure_dda_step (pre ++ is)) (LENGTH pre + i) (LENGTH pre + j)
 Proof
-  gen_tac >> gen_tac >> ho_match_mp_tac RTC_INDUCT >>
-  metis_tac[RTC_REFL, RTC_RULES, appended_pure_dda_step]
+  rpt gen_tac >>
+  mp_tac (Q.INST [`xs` |-> `is`, `ys` |-> `pre ++ is`,
+    `pos` |-> `\i. LENGTH (pre:instruction list) + i`,
+    `ready` |-> `\i. T`] map_pure_dda_path) >>
+  impl_tac >- (simp[] >> metis_tac[appended_pure_dda_step, ADD_COMM]) >>
+  simp[]
 QED
 
 Triviality appended_min_max:

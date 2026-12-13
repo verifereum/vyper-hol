@@ -317,61 +317,6 @@ Proof
   (impl_tac >- simp[]) >> simp[]
 QED
 
-Theorem ptr_dalloca_memory_steps_ordinary:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  q < LENGTH done /\ n0 = EL q done /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  (!j r op. j < n0 /\ r < LENGTH done /\ EL r done = j ==>
-    op_taint (EL r ht).po_taint op SUBSET op_taint (EL j h).po_taint op) /\
-  (!j r a. j < n0 /\ r < LENGTH done /\ EL r done = j /\ a < lo ==>
-    a IN (EL r ht).po_taint.t_mem ==> a IN (EL j h).po_taint.t_mem) /\
-  (!j r a. j < n0 /\ r < LENGTH done /\ EL r done = j /\ dyn_floor C vs <= a ==>
-    a IN (EL r ht).po_taint.t_mem ==> a IN (EL j h).po_taint.t_mem) /\
-  (!j r u tok id base size pos ix ts rw bw PTw TGw sw ew.
-    j < n0 /\ r < LENGTH done /\ EL r done = j /\
-    ~in_revert_forward (EL j h).po_fn (EL j h).po_state /\
-    (EL j h).po_inst.inst_opcode <> ASSIGN /\
-    MEM (Var u) (EL j h).po_inst.inst_operands /\
-    (inst_read_op (EL j h).po_inst = SOME (Var u) \/ (EL j h).po_inst.inst_opcode = INVOKE) /\
-    EL j H = (ts,rw,bw,PTw,TGw,sw,ew) /\ FLOOKUP TGw u = SOME (tok,id) /\
-    FLOOKUP (EL j h).po_prov u = SOME (base,size) /\
-    FLOOKUP bw (tok,id) = SOME (base,size) /\
-    FLOOKUP positions (Allocation id) = SOME (pos,size) /\ ix < size ==>
-    pos+ix IN (EL r ht).po_taint.t_mem ==> base+ix IN (EL j h).po_taint.t_mem) /\
-  (!a. a < lo ==> a IN (EL q ht).po_taint.t_mem ==> a IN (EL n0 h).po_taint.t_mem) /\
-  (!a. dyn_floor C vs <= a ==> a IN (EL q ht).po_taint.t_mem ==> a IN (EL n0 h).po_taint.t_mem) /\
-  ~in_revert_forward (EL n0 h).po_fn (EL n0 h).po_state /\
-  (!op. op_taint (EL q ht).po_taint op SUBSET op_taint (EL n0 h).po_taint op) /\
-  (EL q ht).po_taint.t_stor SUBSET (EL n0 h).po_taint.t_stor /\
-  (EL q ht).po_taint.t_trans SUBSET (EL n0 h).po_taint.t_trans /\
-  (EL q ht).po_taint.t_imm SUBSET (EL n0 h).po_taint.t_imm /\
-  ~is_terminator (EL n0 h).po_inst.inst_opcode /\
-  (EL n0 h).po_inst.inst_opcode <> INVOKE /\
-  ~is_terminator (EL q ht).po_inst.inst_opcode /\
-  (EL q ht).po_inst.inst_opcode <> INVOKE ==>
-  (!i. (i < lo \/ dyn_floor C vs <= i) ==>
-    i IN (EL (SUC q) ht).po_taint.t_mem ==>
-    i IN (EL (SUC n0) h).po_taint.t_mem) /\
-  (EL (SUC q) ht).po_taint.t_stor SUBSET (EL (SUC n0) h).po_taint.t_stor /\
-  (EL (SUC q) ht).po_taint.t_trans SUBSET (EL (SUC n0) h).po_taint.t_trans /\
-  (EL (SUC q) ht).po_taint.t_imm SUBSET (EL (SUC n0) h).po_taint.t_imm
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_dalloca_memory_steps_ordinary_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
 Theorem ptr_dalloca_memory_steps_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -452,55 +397,4 @@ Proof
   mp_tac (Q.SPECL [`C'`,`EL q ht`,`EL (SUC q) ht`]
     ptr_chrono_control_taint_fields) >> simp[] >> strip_tac >>
   simp[] >> metis_tac[]
-QED
-
-Theorem ptr_dalloca_memory_steps:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  q < LENGTH done /\ n0 = EL q done /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  (!j r op. j < n0 /\ r < LENGTH done /\ EL r done = j ==>
-    op_taint (EL r ht).po_taint op SUBSET op_taint (EL j h).po_taint op) /\
-  (!j r a. j < n0 /\ r < LENGTH done /\ EL r done = j /\ a < lo ==>
-    a IN (EL r ht).po_taint.t_mem ==> a IN (EL j h).po_taint.t_mem) /\
-  (!j r a. j < n0 /\ r < LENGTH done /\ EL r done = j /\ dyn_floor C vs <= a ==>
-    a IN (EL r ht).po_taint.t_mem ==> a IN (EL j h).po_taint.t_mem) /\
-  (!j r u tok id base size pos ix ts rw bw PTw TGw sw ew.
-    j < n0 /\ r < LENGTH done /\ EL r done = j /\
-    ~in_revert_forward (EL j h).po_fn (EL j h).po_state /\
-    (EL j h).po_inst.inst_opcode <> ASSIGN /\
-    MEM (Var u) (EL j h).po_inst.inst_operands /\
-    (inst_read_op (EL j h).po_inst = SOME (Var u) \/ (EL j h).po_inst.inst_opcode = INVOKE) /\
-    EL j H = (ts,rw,bw,PTw,TGw,sw,ew) /\ FLOOKUP TGw u = SOME (tok,id) /\
-    FLOOKUP (EL j h).po_prov u = SOME (base,size) /\
-    FLOOKUP bw (tok,id) = SOME (base,size) /\
-    FLOOKUP positions (Allocation id) = SOME (pos,size) /\ ix < size ==>
-    pos+ix IN (EL r ht).po_taint.t_mem ==> base+ix IN (EL j h).po_taint.t_mem) /\
-  (!a. a < lo ==> a IN (EL q ht).po_taint.t_mem ==> a IN (EL n0 h).po_taint.t_mem) /\
-  (!a. dyn_floor C vs <= a ==> a IN (EL q ht).po_taint.t_mem ==> a IN (EL n0 h).po_taint.t_mem) /\
-  ~in_revert_forward (EL n0 h).po_fn (EL n0 h).po_state /\
-  (!op. op_taint (EL q ht).po_taint op SUBSET op_taint (EL n0 h).po_taint op) /\
-  (EL q ht).po_taint.t_stor SUBSET (EL n0 h).po_taint.t_stor /\
-  (EL q ht).po_taint.t_trans SUBSET (EL n0 h).po_taint.t_trans /\
-  (EL q ht).po_taint.t_imm SUBSET (EL n0 h).po_taint.t_imm ==>
-  (!i. (i < lo \/ dyn_floor C vs <= i) ==>
-    i IN (EL (SUC q) ht).po_taint.t_mem ==>
-    i IN (EL (SUC n0) h).po_taint.t_mem) /\
-  (EL (SUC q) ht).po_taint.t_stor SUBSET (EL (SUC n0) h).po_taint.t_stor /\
-  (EL (SUC q) ht).po_taint.t_trans SUBSET (EL (SUC n0) h).po_taint.t_trans /\
-  (EL (SUC q) ht).po_taint.t_imm SUBSET (EL (SUC n0) h).po_taint.t_imm
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_dalloca_memory_steps_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED

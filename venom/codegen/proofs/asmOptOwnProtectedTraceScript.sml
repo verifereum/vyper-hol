@@ -123,21 +123,3 @@ Proof
      simp[protected_program_rel_def]) >>
   fs[protected_program_rel_def]
 QED
-
-Triviality sym_steps_own_within_protected_cut:
-  !n ss.
-    ((?out. sym_steps_own p env own n ss = SymRevert out) \/
-     (?at. sym_steps_own p env own n ss = SymOK at /\
-          at.sym_base.as_pc < LENGTH p /\
-          (EL at.sym_base.as_pc p = AsmOp "MLOAD" \/
-         EL at.sym_base.as_pc p = AsmOp "MCOPY" \/
-         EL at.sym_base.as_pc p = AsmOp "SHA3"))) ==>
-    sym_run_within_for (sym_step_own p env own) (\i stk. T)
-      (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3") p (SUC n) ss
-Proof
-  Induct >- simp[sym_steps_own_def, sym_run_within_for_def] >>
-  gen_tac >> simp[Once sym_run_within_for_def, sym_steps_own_def] >>
-  Cases_on `ss.sym_base.as_pc < LENGTH p` >> simp[] >>
-  Cases_on `sym_step_own p env own (EL ss.sym_base.as_pc p) ss` >>
-  simp[] >> metis_tac[]
-QED

@@ -260,8 +260,11 @@ Triviality sue_segments_dda_path:
     RTC (pure_dda_step (FLAT segs))
       (sue_segment_offset segs (SUC p) - 1) (sue_segment_offset segs (SUC d) - 1)
 Proof
-  strip_tac >> ho_match_mp_tac RTC_INDUCT >> simp[] >>
-  metis_tac[RTC_TRANS, sue_segments_dda_step]
+  strip_tac >>
+  mp_tac (Q.INST [`ys` |-> `FLAT (segs:instruction list list)`, `ready` |-> `\i. T`,
+    `pos` |-> `\i. sue_segment_offset (segs:instruction list list) (SUC i) - 1`]
+    map_pure_dda_path) >>
+  simp[] >> metis_tac[sue_segments_dda_step]
 QED
 
 Triviality sue_segment_use_or_copy:

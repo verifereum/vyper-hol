@@ -59,15 +59,8 @@ QED
 Theorem pure_decode_take_prefix:
   !xs n s. pure_decode_run (TAKE n xs) s ==> pure_decode_run xs s
 Proof
-  Induct >> simp[pure_decode_run_def] >>
-  rpt gen_tac >> Cases_on `n` >>
-  simp[pure_decode_run_def] >> metis_tac[]
-QED
-
-Theorem pure_decode_run_requires_assert:
-  !xs s. pure_decode_run xs s ==> ?i. MEM i xs /\ i.inst_opcode = ASSERT
-Proof
-  Induct >> simp[pure_decode_run_def, decode_fault_at_def] >> metis_tac[]
+  rpt gen_tac >> strip_tac >> drule pure_decode_run_append >>
+  disch_then (qspec_then `DROP n xs` mp_tac) >> simp[TAKE_DROP]
 QED
 
 Theorem pure_decode_run_first_fault_prefix:
@@ -87,6 +80,13 @@ Proof
   qexistsl_tac [`SUC i`, `\j. if j = 0 then s else states (PRE j)`] >>
   simp[pure_decode_run_def] >> gen_tac >> Cases_on `j` >> simp[] >>
   metis_tac[]
+QED
+
+Theorem pure_decode_run_requires_assert:
+  !xs s. pure_decode_run xs s ==> ?i. MEM i xs /\ i.inst_opcode = ASSERT
+Proof
+  rpt strip_tac >> drule_then strip_assume_tac pure_decode_run_first_fault_prefix >>
+  qexists_tac `EL i xs` >> simp[decode_fault_at_def] >> metis_tac[MEM_EL, decode_fault_at_def]
 QED
 
 Theorem pure_decode_run_state_transport:

@@ -89,28 +89,6 @@ Proof
   metis_tac[ld_frame_reachable_raw]
 QED
 
-Theorem concretize_paired_codecopy_reflect:
-  o1_ctx_shape C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  ptr_paired_prefix R lp positions lo vs C Ct h a ht
-    (ptr_observe stk PG G tn ft j t) done tokens registry births PT TG saved entries H calls ws /\
-  a.po_inst.inst_opcode <> NOP /\
-  j = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
-  code_end_var ft x /\ eval_operand (Var x) t = SOME w /\
-  ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
-  (!stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s /\
-    LENGTH s.vs_requests = LENGTH t.vs_requests ==> taint_ok fn tn inst s) ==>
-  raw_reachable vs C a.po_fn a.po_inst a.po_state /\ a.po_inst = j /\
-  code_end_var a.po_fn x /\ eval_operand (Var x) a.po_state = SOME w /\
-  a.po_state.vs_labels = t.vs_labels /\
-  LENGTH a.po_state.vs_requests = LENGTH t.vs_requests
-Proof
-  rpt gen_tac >> strip_tac >>
-  mp_tac (SPEC_ALL concretize_paired_codecopy_reflect_at_copy) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
-QED
-
 Theorem concretize_codecopy_reflect_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C Ct /\

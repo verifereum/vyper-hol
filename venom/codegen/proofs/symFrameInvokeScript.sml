@@ -11,7 +11,7 @@
 Theory symFrameInvoke
 Ancestors
   symFrameInvokeSupport symFrameInvokePrefixOwn symFrameInvokeEntryAssembly
-  symFrameInvokeTerminalSource symFrameInvokeReturnSource symFrameInvokeSourceOwn
+  symFrameInvokeTerminalSource symFrameInvokeReturnSource
   symInvokeEntryFacts symInvokeEntryOwn
   symFrameBoundaryPairing[qualified,ignore_grammar] asmSymOwnStep
   symPostfixSim

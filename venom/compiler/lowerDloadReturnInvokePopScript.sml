@@ -929,35 +929,6 @@ Proof
 QED
 
 
-Theorem ld_invoke_pop_core:
-  ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
-  fn' = ld_image f /\ ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\
-  t.vs_inst_idx = p /\ lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
-  inst.inst_opcode = INVOKE /\
-  decode_invoke inst = SOME (nm,ops) /\
-  lookup_function nm C.ctx_functions = SOME callee /\
-  eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
-  ^ld_probe_terminal lo P C C' vs0
-    (<|cf_fn := fn; cf_inst := inst; cf_state := s; cf_params := PG;
-       cf_prov := G; cf_tvar := tn.t_var|> :: stk)
-    callee cs (f::fs) fc A Sigma names rt u /\
-  bind_outputs inst.inst_outputs rt.iret_values
-    (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
-  active_inst fn' nexti (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_transfer_point lo P C C' vs0 stk fn fn' s fs0 f0 A0 Sigma names bb
-    (q with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  disch_then (map_every assume_tac o CONJUNCTS o
-    BETA_RULE o REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
-  mp_tac (BETA_RULE ld_invoke_pop_core_static) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >> strip_tac >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
 Theorem ld_invoke_active_pop:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\

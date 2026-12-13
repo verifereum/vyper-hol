@@ -117,35 +117,4 @@ Proof
   >> simp[layout_canonical_prefix_end_certificate]
 QED
 
-Theorem layout_canonical_prefix_certificates:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
-  EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  dead_wf D /\ es = MAP FST path /\ qs = MAP SND path /\
-  (!k. k < LENGTH path ==>
-    resolved_annotation_edge C k (EL k (q0::MAP SND path)) (FST (EL k path))
-      (EL (SUC k) (q0::MAP SND path))
-      (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
-      (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
-  joint_trace vs0 C q0 es qs qend ==>
-  selected_prefix_certificates C C' q0 path
-    (layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend)
-    (layout_canonical_EB D lo vs0 C C' q0 es qs ass qend)
-    (layout_canonical_run D lo vs0 C C' q0 es qs ass qend)
-    (events_OS C C' (layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend))
-    (events_OB C C' (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend))
-Proof
-  fs[o1PassContractTheory.o1_run_state_ok_def] >> strip_tac >>
-  irule layout_canonical_prefix_certificates_bounded >> simp[] >> metis_tac[]
-QED
-
 val _ = export_theory();

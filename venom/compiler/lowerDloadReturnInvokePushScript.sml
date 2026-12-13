@@ -627,32 +627,3 @@ Proof
   goal_assum (drule_at (Pat `ld_sync`)) >> simp[] >>
   qexistsl_tac [`X`, `p`, `h`] >> simp[] >> metis_tac[]
 QED
-
-Theorem ld_invoke_guarded_push:
-  ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
-  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
-  lookup_function nm C'.ctx_functions = SOME calleeT /\
-  eval_operands ops t = SOME argsT /\
-  setup_callee calleeT argsT t = SOME ct ==>
-  ?callee argsS cs fc.
-    lookup_function nm C.ctx_functions = SOME callee /\
-    eval_operands ops s = SOME argsS /\ setup_callee callee argsS s = SOME cs /\
-    ^ld_covered_ambient lo C C' vs0 Sigma names callee calleeT /\
-    fc = <|lf_serial := N; lf_supply := Sigma nm; lf_fn := callee;
-      lf_src := cs; lf_tgt := ct; lf_H := FEMPTY;
-      lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
-    ^ld_probe_entry C' calleeT
-      (^ld_stopped_probe_point lo P C C' vs0
-        (<|cf_fn := fn; cf_inst := inst; cf_state := s;
-           cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
-        callee calleeT cs (f::fs) fc A Sigma names) ct
-Proof
-  strip_tac >>
-  `^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn'` by
-    gvs[o1PassContractTheory.o1_run_state_ok_def] >>
-  drule_all ld_invoke_guarded_push_static >> simp[NoAsms] >> strip_tac >>
-  qexistsl_tac [`callee`, `argsS`, `cs`] >>
-  gvs[o1PassContractTheory.o1_run_state_ok_def] >> first_assum ACCEPT_TAC
-QED

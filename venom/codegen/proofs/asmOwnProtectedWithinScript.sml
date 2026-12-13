@@ -1,7 +1,7 @@
 Theory asmOwnProtectedWithin
 Ancestors
   asmOwnDecodeReadValue asmRefinesWithin asmSymOwnCode asmSymSemWithin
-  asmSpliceOwn asmSymSem asmSem list arithmetic
+  asmSpliceOwn asmSpliceWithin asmSymSem asmSem list arithmetic
 
 Definition sym_protected_within_def:
   sym_protected_within P p env own 0 k s =
@@ -62,28 +62,13 @@ Theorem sym_run_within_own_prepend[local]:
     sym_run_within_for (sym_step_own p env own) P (\i. F) p k t ==>
     sym_run_within_for (sym_step_own p env own) P (\i. F) p (n + k) s
 Proof
-  Induct >- simp[sym_steps_own_def] >>
-  rpt gen_tac >> strip_tac >>
-  qpat_assum `!j m. _ ==> _`
-    (qspecl_then [`0`,`s`] mp_tac) >>
-  simp[sym_steps_own_def] >> strip_tac >>
-  qpat_x_assum `sym_steps_own p env own (SUC n) s = SymOK t` mp_tac >>
-  simp[Once sym_steps_own_def] >>
-  Cases_on `sym_step_own p env own (EL s.sym_base.as_pc p) s` >> simp[] >>
-  disch_tac >>
-  `k + SUC n = SUC (n + k)` by decide_tac >>
-  pop_assum (pure_once_rewrite_tac o single) >>
-  pure_once_rewrite_tac[CONJUNCT2 sym_run_within_for_def] >>
-  simp[] >>
-  rename1 `sym_step_own p env own _ s = SymOK next` >>
-  qpat_assum `!u. _ ==> sym_run_within_for _ _ _ _ (n + k) u`
-    (qspec_then `next` mp_tac) >>
-  simp[] >>
-  impl_tac >-
-    (rpt strip_tac >>
-     qpat_assum `!j m. _ ==> _` (qspecl_then [`SUC j`,`m`] mp_tac) >>
-     simp[Once sym_steps_own_def]) >>
-  simp[]
+  rpt strip_tac >>
+  mp_tac (Q.INST [`stepf` |-> `sym_step_own p env own`,
+    `runf` |-> `sym_steps_own p env own`, `p` |-> `p`, `Q` |-> `\i. F`]
+    (INST_TYPE [alpha |-> ``:asm_inst``] sym_prefix_all_append_within)) >>
+  impl_tac >- simp[sym_steps_own_def] >>
+  disch_then (qspecl_then [`n`, `s`, `t`, `k`] mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem sym_protected_within_prepend:

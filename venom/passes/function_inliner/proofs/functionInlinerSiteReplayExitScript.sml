@@ -123,18 +123,18 @@ Triviality inl_decode_mapped_dda_path:
      MEM (EL j xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
     RTC (pure_dda_step ys) (off + i) (off + j)
 Proof
-  strip_tac >> ho_match_mp_tac RTC_INDUCT >> simp_tac bool_ss [RTC_REFL] >>
-  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  rename1 `pure_dda_step xs i h` >>
-  `h <= m /\ pure_decode_opcode (EL h xs).inst_opcode` by fs[pure_dda_step_def] >>
-  qpat_x_assum `_ /\ _ ==> _ /\ _ /\ RTC _ _ _`
-    (fn th => mp_tac th >> impl_tac >- simp[] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  qpat_x_assum `!i j. pure_dda_step xs i j /\ _ ==> _`
-    (qspecl_then [`i`, `h`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
-  irule (CONJUNCT2 (SPEC_ALL RTC_RULES)) >> qexists_tac `off + h` >> simp[]
+  strip_tac >> rpt gen_tac >> strip_tac >> disch_then assume_tac >>
+  mp_tac (BETA_RULE (Q.INST [`pos` |-> `\i. off + i`, `ready` |->
+    `\i. i <= m /\ (pure_decode_opcode (EL i xs).inst_opcode \/
+      MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`] map_pure_dda_path)) >>
+  impl_tac >-
+    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     conj_tac >- metis_tac[ADD_COMM] >>
+     qpat_assum `pure_dda_step xs p d`
+       (strip_assume_tac o REWRITE_RULE [pure_dda_step_def]) >>
+     simp[] >> decide_tac) >>
+  disch_then (qspecl_then [`i`, `j`] mp_tac) >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Triviality inl_decode_mapped_anchors:
@@ -515,10 +515,7 @@ Proof
        >- first_assum ACCEPT_TAC >>
        fs[Abbr `n`]) >>
      asm_rewrite_tac[]) >>
-  mp_tac (Q.SPECL [`TAKE n (DROP t.vs_inst_idx tb.bb_instructions)`, `t`]
-    decodeAbortDefsTheory.pure_decode_run_append) >> asm_rewrite_tac[] >>
-  disch_then (qspec_then `DROP n (DROP t.vs_inst_idx tb.bb_instructions)` mp_tac) >>
-  simp[TAKE_DROP]
+  metis_tac[decodeAbortDefsTheory.pure_decode_take_prefix]
 QED
 
 Theorem inl_site_decode_renamed_cut:

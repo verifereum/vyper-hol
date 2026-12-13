@@ -119,39 +119,6 @@ Proof
   rpt IF_CASES_TAC >> simp[]
 QED
 
-Theorem fmp_dalloca_env_updates:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn)
-    s.vs_current_bb s.vs_inst_idx) G tn.t_var s t /\
-  EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned] /\
-  ~MEM runner (fn_ir_vars fn) /\
-  ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
-  w2n s.vs_fmp + z < dimword (:256) /\ lo <= w2n s.vs_fmp /\
-  s1 = update_var out s.vs_fmp
-    (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
-  t1 = (update_var runner (n2w (lo+z))
-    (update_var out (n2w lo) (update_var aligned a
-      (update_var mask m (update_var plus31 p t))))) with vs_inst_idx := idx /\
-  sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) /\
-  (!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm1 k = SOME v) ==>
-  fmp_env_rel sm1 fn (live_vars_at (liveness_analyze fn)
-    s.vs_current_bb (SUC s.vs_inst_idx)) (step_prov PG G inst s1)
-    (step_taint inst s s1 tn).t_var
-    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
-Proof
-  strip_tac >>
-  drule_all fmp_dalloca_live_transport >> strip_tac >>
-  irule (Q.INST [`inst` |-> `inst`,
-      `live` |-> `live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx`]
-    fmp_dalloca_env_updates_at) >>
-  simp[] >>
-  conj_tac >- (rpt strip_tac >> drule fmp_live_ir_vars >> simp[]) >>
-  qexistsl_tac [`a`, `aligned`, `idx`, `lo`, `m`, `mask`, `p`, `plus31`,
-    `runner`, `sm`, `t`, `z`] >> gvs[]
-QED
-
 Theorem fmp_dalloca_params_updates:
   fmp_params_rel sm PG s t /\
   (!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm1 k = SOME v) /\

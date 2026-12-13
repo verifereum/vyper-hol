@@ -17,7 +17,7 @@ Ancestors
   concretizeLayoutStagePairing concretizeLayoutCanonicalDriver
   concretizePtrParamShape unitTransformDefs venomExecSemantics
   concretizeStepStructure list frameDecorationComplete venomWf
-  frameFiniteJointDecoration
+  frameFiniteJointDecoration simplifyCfgDataflow[qualified]
 
 (* The scheduled row retains the source entry label. *)
 Theorem layout_driver_row_entry_label:
@@ -469,8 +469,7 @@ Proof
        simp[all_reachable_def, venomWfTheory.fn_reachable_def] >>
      simp[EVERY_MAP, combinTheory.o_DEF, ETA_AX]) >>
   `!path g. is_fn_path (lift g) path <=> is_fn_path g path` by
-    (Induct >- simp[venomWfTheory.is_fn_path_def] >>
-     Cases_on `path` >> simp[venomWfTheory.is_fn_path_def]) >>
+    metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono] >>
   `EVERY fn_defs_reach_uses B.ctx_functions` by
     (`!g. fn_defs_reach_uses (lift g) <=> fn_defs_reach_uses g` by
        simp[venomWfTheory.fn_defs_reach_uses_def, venomWfTheory.def_on_all_paths_def] >>
@@ -479,9 +478,8 @@ Proof
     fs[ctx_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF] >>
   `!origin g x. copy_phi_var origin g x ==>
        !h. fn_insts g = fn_insts h ==> copy_phi_var origin h x` by
-    (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-     rpt conj_tac >> rpt gen_tac >> strip_tac >> gen_tac >> disch_tac >>
-     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
+    (rpt strip_tac >> drule unitShapeDefsTheory.copy_phi_var_mono >>
+     disch_then irule >> simp[]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
          !op x. copy_phi_var op g x <=> copy_phi_var op h x` by
     (rpt strip_tac >> `fn_insts g = fn_insts h` by simp[venomInstTheory.fn_insts_def] >>
@@ -574,34 +572,6 @@ Proof
   qexistsl [`out`, `b`, `post'`] >> fs[]
 QED
 
-Theorem layout_stage_request_finite_abort:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
-  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
-  (ctx_has_dalloca C ==> ?eom.
-    max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  C.ctx_entry = SOME name /\
-  lookup_function name C.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\
-  s = vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |> /\
-  finite_run C fn s (Abort a post) ==>
-  ?fn' b post'. lookup_function name C'.ctx_functions = SOME fn' /\
-    fn_entry_label fn' = SOME lbl /\ finite_run C' fn' s (Abort b post') /\
-    LIST_REL (request_agree_except D) post.vs_requests post'.vs_requests
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_stage_request_finite_abort_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
 Theorem concretize_stage_abort_rq_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
@@ -640,25 +610,4 @@ Proof
   conj_tac
   >- (first_x_assum (qspec_then `n` mp_tac) >> simp[Abbr `s`]) >>
   irule LIST_REL_imp_request_prefix_rel >> simp[]
-QED
-
-Theorem concretize_stage_abort_rq:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
-  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
-  (ctx_has_dalloca C ==> ?eom.
-    max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions ==>
-  ctx_abort_rq D C C' vs vs
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_stage_abort_rq_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED

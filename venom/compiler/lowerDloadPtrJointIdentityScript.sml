@@ -146,14 +146,3 @@ Resume dload_joint_tracked_identity_next_static[semantic]:
 QED
 
 Finalise dload_joint_tracked_identity_next_static
-
-Theorem dload_joint_tracked_identity_next:
-  ^dload_joint_tracked_identity_next_header
-Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  disch_tac >> match_mp_tac dload_joint_tracked_identity_next_static >>
-  rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def, IMP_CLAUSES, AND_CLAUSES] o
-    CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
-  asm_simp_tac bool_ss [IMP_CLAUSES, AND_CLAUSES]
-QED

@@ -139,10 +139,11 @@ Triviality rf_rename_dda_path:
   !i d. RTC (pure_dda_step xs) i d ==> (EL i xs).inst_opcode <> PHI ==>
     RTC (pure_dda_step ys) i d /\ (EL d xs).inst_opcode <> PHI
 Proof
-  strip_tac >> ho_match_mp_tac RTC_INDUCT >> simp[] >>
-  rpt strip_tac
-  >- metis_tac[pure_dda_step_def, pure_decode_nonphi, RTC_RULES]
-  >> metis_tac[pure_dda_step_def, pure_decode_nonphi]
+  strip_tac >>
+  mp_tac (Q.INST [`pos` |-> `\i. i`,
+    `ready` |-> `\i. (EL i xs).inst_opcode <> PHI`] map_pure_dda_path) >>
+  impl_tac >- (simp[] >> metis_tac[pure_dda_step_def, pure_decode_nonphi]) >>
+  disch_then (ACCEPT_TAC o BETA_RULE)
 QED
 
 Triviality rf_read_window_rename_anchors:

@@ -169,30 +169,6 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
-Theorem ld_owned_endpoint_next:
-  ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
-  fn' = ld_image f /\
-  ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
-  ld_prefix C' fn' X p h t0 t /\ SUC h = LENGTH X /\
-  ~in_revert_forward fn s /\
-  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-  step_inst fuel C' (EL h X) t = OK u /\
-  active_inst fn' ti (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_owned lo P C C' vs0 Sigma names fn' ti
-    (u with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE o
-    REWRITE_RULE [o1_run_state_ok_def]) >>
-  mp_tac (SPEC_ALL (BETA_RULE ld_owned_endpoint_next_static)) >>
-  (impl_tac >- (gvs[] >> metis_tac[])) >>
-  disch_then ACCEPT_TAC
-QED
-
 Theorem ld_owned_control_entry:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\

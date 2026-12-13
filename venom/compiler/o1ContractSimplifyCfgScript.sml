@@ -392,23 +392,6 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Theorem simplify_cfg_stage_src_frame:
-  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
-  o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
-    C.ctx_functions /\
-  o1_run_state_ok vs /\ o1_src_inv D C vs /\ ptr_discipline lo C vs ==>
-  (!stk PG G tn fn inst s.
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-       vs C' stk PG G tn fn inst s ==>
-     (access_ok lo G fn inst s /\ taint_ok fn tn inst s \/ decode_stop G tn fn s) /\
-     allocas_from lo s /\ (ctx_has_dalloca C' ==> allocas_below_fmp s)) /\
-  taint_within D C' vs /\ mem_inv dload_offset_ok C' vs
-Proof
-  simp[o1_run_state_ok_def] >>
-  metis_tac[simplify_cfg_stage_src_frame_initial]
-QED
-
 (* LowerDload's alloca headroom: the pass drops jumps and dead blocks, so
    the output has no more DLOADs than the input, and its frames reach no
    alloca frontier the input's don't.  Admitted for now. *)

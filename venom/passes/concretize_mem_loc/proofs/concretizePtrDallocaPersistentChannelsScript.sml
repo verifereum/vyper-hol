@@ -248,22 +248,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem ptr_dalloca_paired_call_adoption:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
-  a.po_inst.inst_opcode = CALL /\
-  step_inst fuel C a.po_inst a.po_state = OK post /\
-  step_inst fuelT C' a.po_inst at.po_state = OK postT ==>
-  (ptr_call_adopted a.po_state post = ptr_call_adopted at.po_state postT)
-Proof
-  strip_tac >>
-  `MEM a.po_inst.inst_opcode [SSTORE;TSTORE;ISTORE;CALL;DELEGATECALL;CREATE;CREATE2]` by simp[] >>
-  drule_all ptr_dalloca_persistent_nonwindow >> strip_tac >>
-  drule_all ptr_dalloca_persistent_context >> strip_tac >>
-  drule_all ptr_dalloca_call_adoption >> simp[]
-QED
-
 (* Actual executions, rather than independent guessed poststates, determine
    the reset guard.  Incoming variable-mask inclusion supplies only store
    data inclusion; selector equality above comes from clean scalar values. *)

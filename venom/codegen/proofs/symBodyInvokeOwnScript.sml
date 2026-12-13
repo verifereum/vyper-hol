@@ -1,7 +1,8 @@
 (* Body-level INVOKE planning and synchronized own-mode outcomes. *)
 Theory symBodyInvokeOwn
 Ancestors
-  symFrameInvokeSourceOwn asmSymModeOwn fnBlockBodyClasses fnBlockBodySteps
+  symFrameInvokeEntryAssembly symFrameInvokeTerminalSource symFrameInvokeReturnSource
+  symFrameInvokeCalleePointwise asmSymModeOwn fnBlockBodyClasses fnBlockBodySteps
   symFnSimSpec codegenSymRel unitShapeDefs stackPlanCfgIrrelevance symBodyInvokePointwise
 
 Theorem sym_body_invoke_step_own_kernel:

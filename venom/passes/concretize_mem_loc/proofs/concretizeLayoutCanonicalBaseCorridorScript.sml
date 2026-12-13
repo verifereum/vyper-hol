@@ -177,8 +177,12 @@ Theorem layout_filter_rank_drop[local]:
   DROP (LENGTH (FILTER P (MAP R (TAKE k xs))))
     (FILTER P (MAP R xs)) = FILTER P (MAP R (DROP k xs))
 Proof
-  rpt gen_tac >> qid_spec_tac `k` >> Induct_on `xs` >> simp[] >>
-  Cases_on `k` >> simp[] >> Cases_on `P (R h)` >> simp[]
+  rpt gen_tac >>
+  `FILTER P (MAP R xs) =
+     FILTER P (MAP R (TAKE k xs)) ++ FILTER P (MAP R (DROP k xs))` by
+    rewrite_tac[GSYM FILTER_APPEND_DISTRIB, GSYM MAP_APPEND, TAKE_DROP] >>
+  pop_assum (fn th => PURE_ONCE_REWRITE_TAC[th]) >>
+  simp[DROP_APPEND2]
 QED
 
 Theorem layout_block_pair_drop:

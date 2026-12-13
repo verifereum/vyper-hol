@@ -329,19 +329,6 @@ Proof
   rpt strip_tac >> gvs[vv_location_def]
 QED
 
-Theorem type_builtin_dispatch_not_code:
-  compile_type_builtin_dispatch_body f cenv vt ty tb rt args sa = (vv,sb) ==>
-  vv_location vv <> SOME LocCode
-Proof
-  Cases_on `tb` >>
-  simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  gvs[AllCaseEqs(), oneline as_stack_val_def, oneline as_ptr_val_def,
-      vv_location_def, mk_ptr_def, base_ptr_def] >>
-  rpt strip_tac >>
-  gvs[vv_location_def, mk_ptr_def, base_ptr_def]
-QED
-
 Theorem builtin_array_not_label:
   well_typed_expr env (Builtin (ArrayT et bd) bi args) /\
   compile_builtin_dispatch_body f cenv rt ty bi args sa = (vv,sb) ==>

@@ -85,37 +85,6 @@ QED
 
 
 
-Theorem ricf_execution_current_support_read_exclusion:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-  ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  id IN E /\ FST id = a /\ FLOOKUP B id = SOME (db,sz) /\
-  MEM (off,len) (source_memory_read_ranges inst s) /\ k < sz ==>
-  ~(off <= db+k /\ db+k < off+len)
-Proof
-  strip_tac >>
-  `0 < sz` by decide_tac >>
-  `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
-    fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-  `occurrence_natural_geometry lo a U B stk s /\
-   occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G /\ access_ok lo G fn inst s` by
-    (drule occ_frame_reachable_annotation_static >>
-     simp[occurrence_annotation_ok_def] >> strip_tac >>
-     metis_tac[occ_frame_reachable_geometry, ptr_discipline_def, ptr_state_ok_def,
-       occ_frame_reachable_projection]) >>
-  `!ops. mem_read_ops inst = SOME ops ==> op_prov G ops.iao_ofst <> SOME (db,sz)` by
-    (rpt gen_tac >> strip_tac >> irule ricf_execution_current_support_read_provenance >>
-     simp[] >> metis_tac[]) >>
-  metis_tac[occurrence_access_read_exclusion]
-QED
-
 Theorem ricf_execution_unmapped_support_read_exclusion:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\

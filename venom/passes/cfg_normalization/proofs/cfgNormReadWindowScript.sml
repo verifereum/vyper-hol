@@ -48,27 +48,6 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Triviality cfg_norm_split_read_window:
-  supply_norm_inv s fn /\ MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
-  insert_split_supply s fn pred target = (fn',s') /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ read_window_anchored bb.bb_instructions k m ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-        read_window_anchored bb'.bb_instructions k m
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule supply_norm_inv_projections >> strip_tac >>
-  Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
-  rename1 `build_split_block_supply s pred target = (split,repls,sp)` >>
-  `sp = s'` by gvs[insert_split_supply_def] >> gvs[] >>
-  drule_all supply_split_label_not_old >> strip_tac >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `split.bb_label <> bb.bb_label` by
-    (fs[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
-  drule_all insert_split_supply_image_lookup >> strip_tac >>
-  metis_tac[cfg_norm_image_read_window]
-QED
-
 Theorem cfg_norm_image_decode_read:
   lookup_block a.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block v.vs_current_bb fn'.fn_blocks =

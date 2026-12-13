@@ -3397,9 +3397,9 @@ Resume ld_frame_actual_occurrence[dload]:
   qpat_x_assum `gn = ld_image f` SUBST_ALL_TAC >>
   `set (fn_ir_inst_ids fn) = {id | ?i. MEM i (fn_insts fn) /\ i.inst_id = id}` by
     (`fn_ir_inst_ids fn = MAP (\i. i.inst_id) (fn_insts fn)` by
-       (pure_rewrite_tac[fn_ir_inst_ids_def,fn_insts_def] >>
-        qspec_tac (`fn.fn_blocks`,`bs`) >> Induct >>
-        simp[fn_insts_blocks_def,block_ir_inst_ids_def]) >>
+       simp[fn_ir_inst_ids_def, fn_insts_def, block_ir_inst_ids_def,
+         venomWfPropsTheory.fn_insts_blocks_flat, listTheory.MAP_FLAT,
+         MAP_MAP_o, combinTheory.o_DEF] >>
      simp[EXTENSION,MEM_MAP] >> metis_tac[]) >>
   `r.dr_scratch = FDOM t0.vs_allocas DIFF set (fn_ir_inst_ids fn)` by
     (qpat_x_assum `!k. _ ==> (EL k (r::rs)).dr_scratch = _` (qspec_then `0` mp_tac) >>

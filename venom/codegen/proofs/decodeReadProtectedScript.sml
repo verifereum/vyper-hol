@@ -15,7 +15,8 @@ QED
 Theorem decode_block_length[local]:
   !bbs. MEM bb bbs ==> LENGTH bb.bb_instructions <= LENGTH (fn_insts_blocks bbs)
 Proof
-  Induct >> simp[fn_insts_blocks_def] >> rpt strip_tac >> gvs[] >> decide_tac
+  simp[venomWfPropsTheory.fn_insts_blocks_flat] >> rpt strip_tac >>
+  irule decode_flat_length >> simp[MEM_MAP] >> metis_tac[]
 QED
 
 Theorem decode_remaining_budget[local]:

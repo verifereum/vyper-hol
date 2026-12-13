@@ -115,43 +115,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem codegen_entry_blocks_sym_sim:
-  !fuel cp rpolicy unit prog Inv vs as fe tail lbl env.
-    generate_context_plan unit.cu_context = SOME cp /\
-    codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
-    codegen_context_obligations Inv unit.cu_context cp /\
-    codegen_asm_entry_rel cp prog vs as /\
-    unit.cu_context.ctx_functions = fe :: tail /\
-    get_params (HD fe.fn_blocks).bb_instructions = [] /\
-    fn_entry_label fe = SOME lbl /\ reachability_closed Inv unit.cu_context /\
-    fn_entry_inv Inv unit.cu_context fe
-      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
-    label_flow_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
-    sym_unit_static_ok unit /\ asm_static_wf prog /\
-    (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
-    asm_data_env_ok prog env vs.vs_code ==>
-    (!vs'. run_blocks fuel unit.cu_context fe
-      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) = Halt vs' ==>
-      ?n as'. asm_steps (SND (compute_label_offsets prog))
-        (build_offset_to_pc prog) prog n as = AsmHalt as' /\ venom_asm_terminal_rel vs' as' /\
-        sym_terminal (sym_steps prog env n (sym_init as))) /\
-    (!a vs'. run_blocks fuel unit.cu_context fe
-      (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) = Abort a vs' ==>
-      ?n as'. ((a = Revert_abort /\ asm_steps (SND (compute_label_offsets prog))
-        (build_offset_to_pc prog) prog n as = AsmRevert as') \/
-        (a = ExHalt_abort /\ asm_steps (SND (compute_label_offsets prog))
-        (build_offset_to_pc prog) prog n as = AsmFault as')) /\ venom_asm_terminal_rel vs' as' /\
-        (sym_terminal (sym_steps prog env n (sym_init as)) \/
-         sym_decode_abort F (SND (compute_label_offsets prog)) (build_offset_to_pc prog) prog env [] unit.cu_context as (sym_init as) a vs'))
-Proof
-  rpt gen_tac >> strip_tac >>
-  gvs[codegen_asm_entry_rel_def] >>
-  qspec_then `F` (MATCH_MP_TAC o SRULE [sym_steps_mode_def, sym_fn_sims_all_own])
-    codegen_entry_blocks_sym_sim_own_conditional >>
-  metis_tac[asm_data_env_lo_ok_canonical,
-            fnPlanPlaceRevertPostambleTheory.code_labels_agree_refl]
-QED
-
 Theorem codegen_entry_asm_sim_state:
   !fuel rpolicy unit cp prog Inv vs as.
     generate_context_plan unit.cu_context = SOME cp /\

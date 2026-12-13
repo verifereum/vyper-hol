@@ -11,21 +11,24 @@ Ancestors
   passSharedFrame passSharedDefs concretizeLayoutCanonicalCallEntry concretizeLayoutSelectedBaseInterface concretizeLayoutCanonicalBlock
   concretizeLayoutCanonicalDeferred concretizeLayoutCanonicalRunNext
   concretizeLayoutCanonicalBaseCorridor
-  decodeAbortBlock[qualified]
+  decodeAbortBlock[qualified] simplifyCfgDataflow[qualified]
+
+Triviality layout_copy_phi_var_same_insts:
+  !op f x. copy_phi_var op f x ==> !g. fn_insts f = fn_insts g ==>
+    copy_phi_var op g x
+Proof
+  rpt strip_tac >> drule unitShapeDefsTheory.copy_phi_var_mono >>
+  disch_then irule >> simp[]
+QED
 
 Theorem layout_decode_stop_same_blocks:
   g.fn_blocks = h.fn_blocks ==>
   decode_stop G tn g s = decode_stop G tn h s
 Proof
   strip_tac >>
-  `!op f x. copy_phi_var op f x ==> !f'. fn_insts f = fn_insts f' ==>
-             copy_phi_var op f' x` by
-    (pop_assum kall_tac >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-     rpt conj_tac >> rpt strip_tac >>
-     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
   `fn_insts g = fn_insts h` by simp[venomInstTheory.fn_insts_def] >>
   `!v. retpc_var g v = retpc_var h v` by
-    (simp[unitShapeDefsTheory.retpc_var_def] >> metis_tac[]) >>
+    (simp[unitShapeDefsTheory.retpc_var_def] >> metis_tac[layout_copy_phi_var_same_insts]) >>
   simp[decode_stop_def, decode_prefix_reloc_ok_def,
        decodeAbortDefsTheory.in_decode_abort_prefix_def]
 QED
@@ -660,16 +663,11 @@ Proof
      drule_all_then strip_assume_tac
         (Q.INST [`back` |-> `unlift`] layout_metadata_stopped_reach) >>
      first_x_assum drule >> simp[ptr_state_ok_def]) >>
-  `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
-            copy_phi_var op h x` by
-    (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-     rpt conj_tac >> rpt strip_tac >>
-     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
     (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
      simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
-     metis_tac[]) >>
+     metis_tac[layout_copy_phi_var_same_insts]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
     (rpt strip_tac >>
@@ -705,8 +703,8 @@ Proof
      `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
      simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
-    (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
-     Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+    (rpt strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+     metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
     (rpt strip_tac >>
@@ -1314,16 +1312,11 @@ Proof
         drule_all_then strip_assume_tac
            (Q.INST [`back` |-> `unlift`] layout_metadata_stopped_reach) >>
      first_x_assum drule >> simp[ptr_state_ok_def]) >>
-     `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
-               copy_phi_var op h x` by
-       (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-        rpt conj_tac >> rpt strip_tac >>
-        metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
      `!g h. g.fn_blocks = h.fn_blocks ==>
           gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
        (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
         simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
-        metis_tac[]) >>
+        metis_tac[layout_copy_phi_var_same_insts]) >>
      `!g h. g.fn_blocks = h.fn_blocks ==>
           retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
        (rpt strip_tac >>
@@ -1359,8 +1352,8 @@ Proof
         `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
         simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
      `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
-       (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
-        Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+       (rpt strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+     metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono]) >>
      `!g h. g.fn_blocks = h.fn_blocks ==>
           (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
        (rpt strip_tac >>
@@ -1503,36 +1496,6 @@ Proof
   `finite_run_prefix C fn s es0` by
     (simp[Abbr `es0`] >> irule gas_events_blocks_prefix >> gvs[]) >>
   irule layout_stage_prefix_simulation >> metis_tac[]
-QED
-
-(* Root entry, prefix form: the target run has the source's first n GAS
-   events whenever the source has n and is pointer-safe up to its n-th
-   gas reading, whether or not it terminates. *)
-Theorem layout_stage_prefix_events:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\ dead_wf D /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\
-  s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
-  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
-  (ctx_has_dalloca C ==>
-     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
-  n <= LENGTH (gas_events_blocks fuel C fn s) ==>
-  ?fuel' fn'. C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME fn' /\
-    fn_entry_label fn' = SOME lbl /\
-    n <= LENGTH (gas_events_blocks fuel' C' fn' s) /\
-    TAKE n (gas_events_blocks fuel' C' fn' s) = TAKE n (gas_events_blocks fuel C fn s)
-Proof
-  simp[o1_run_state_ok_def] >> strip_tac >>
-  mp_tac layout_stage_prefix_events_eventually >>
-  impl_tac >- (simp[] >> qexists_tac `names` >> simp[]) >>
-  disch_then (qx_choosel_then [`k`, `out`] strip_assume_tac) >>
-  qexistsl [`k`, `out`] >>
-  first_x_assum (qspec_then `k` mp_tac) >> simp[]
 QED
 
 (* Ordinary REVERT observes an untainted relocated range. *)
@@ -2411,16 +2374,11 @@ Proof
      drule_all_then strip_assume_tac
         (Q.INST [`back` |-> `unlift`] layout_metadata_stopped_reach) >>
      first_x_assum drule >> simp[ptr_state_ok_def]) >>
-  `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
-            copy_phi_var op h x` by
-    (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-     rpt conj_tac >> rpt strip_tac >>
-     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
     (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
      simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
-     metis_tac[]) >>
+     metis_tac[layout_copy_phi_var_same_insts]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
     (rpt strip_tac >>
@@ -2456,8 +2414,8 @@ Proof
      `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
      simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
-    (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
-     Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+    (rpt strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+     metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
     (rpt strip_tac >>

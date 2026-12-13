@@ -544,37 +544,6 @@ QED
 
 Finalise focus_cut_paired_read_bytes_ptr_safe
 
-Theorem focus_cut_paired_read_bytes:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
-  EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  o1_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ ptr_stage_placements C' positions /\
-  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  gas_cut n vs at.po_state /\ ~in_revert_forward a.po_fn a.po_state /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
-  mem_read_ops a.po_inst = SOME ops /\
-  eval_operand ops.iao_ofst a.po_state = SOME x /\
-  eval_operand ops.iao_ofst at.po_state = SOME y /\
-  MEM (w2n x,len) (source_memory_read_ranges a.po_inst a.po_state) /\
-  ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {}
-    (SOME x) (SOME y) ==>
-  !j. j < len /\ w2n x+j NOTIN a.po_taint.t_mem ==>
-    read_byte (w2n x+j) a.po_state.vs_memory =
-    read_byte (w2n y+j) at.po_state.vs_memory
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  fs[o1_safe_upto_def] >>
-  mp_tac focus_cut_paired_read_bytes_ptr_safe >> simp[]
-QED
-
 (* Positive read and write ranges at a kept fetch. The descriptor branch
    retains the actual evaluations and the current allocation owner. *)
 Theorem focus_cut_paired_access_ranges:

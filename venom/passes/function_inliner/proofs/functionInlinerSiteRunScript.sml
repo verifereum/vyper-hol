@@ -2165,22 +2165,6 @@ Proof
   irule inl_eval_mapped_operand >> simp[] >> metis_tac[ld_active_operand_non_retpc]
 QED
 
-Theorem inl_call_argument_value:
-  inl_vars_agree sites dyn g t /\ g.if_var = I /\ ~is_label_operand op /\
-  (!u. op = Var u ==> ~retpc_var g.if_fn u) /\
-  op_taint (entry_taint with t_var := g.if_tvar) op = {} /\
-  eval_operand op g.if_state = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      inl_value_agree sites dyn (op_prov g.if_occ op) (op_prov g.if_prov op) {} x y
-Proof
-  Cases_on `op` >> simp[eval_operand_def, is_label_operand_def, op_prov_def]
-  >- simp[inl_value_agree_def, word_agree_except_def] >>
-  strip_tac >> qpat_x_assum `inl_vars_agree _ _ _ _`
-    (mp_tac o REWRITE_RULE[inl_vars_agree_def]) >>
-  rename1 `lookup_var u g.if_state = SOME x` >>
-  disch_then (qspecl_then [`u`,`x`] mp_tac) >> fs[op_taint_def, inl_value_agree_bounded_def] >> metis_tac[]
-QED
-
 Definition inl_operands_mapped_def:
   inl_operands_mapped f i j <=>
     j.inst_operands = MAP (inl_map_operand f) i.inst_operands

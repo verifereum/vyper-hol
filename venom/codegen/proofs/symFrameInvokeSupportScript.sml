@@ -1619,23 +1619,6 @@ Proof
   simp[sym_steps_mode_def]
 QED
 
-Theorem sym_invoke_abort_compose:
-  asm_steps lo o2pc prog k cs = AsmOK cas /\
-  sym_steps prog env k ss = SymOK scas /\
-  ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert fin) \/
-   (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault fin)) /\
-  venom_asm_terminal_rel vs' fin /\ (sym_terminal (sym_steps prog env n scas) \/
-        sym_decode_abort F lo o2pc prog env [] ctx cas scas a vs') ==>
-  ?m as'. ((a = Revert_abort /\ asm_steps lo o2pc prog m cs = AsmRevert as') \/
-           (a = ExHalt_abort /\ asm_steps lo o2pc prog m cs = AsmFault as')) /\
-    venom_asm_terminal_rel vs' as' /\ (sym_terminal (sym_steps prog env m ss) \/
-        sym_decode_abort F lo o2pc prog env [] ctx cs ss a vs')
-Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`]
-    sym_invoke_abort_compose_mode) >>
-  simp[sym_steps_mode_def]
-QED
-
 Theorem sym_invoke_ok_compose:
   asm_steps lo o2pc prog k cs = AsmOK cas /\
   sym_steps prog env k ss = SymOK scas /\

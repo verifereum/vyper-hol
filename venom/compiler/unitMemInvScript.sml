@@ -256,18 +256,6 @@ Proof
   Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
 QED
 
-Theorem generated_plan_lowered_memory_disjoint:
-  generate_context_plan ctx = SOME cp /\
-  eom = cp.cp_max_static_eom /\ cp.cp_initial_fmp = w2n s.vs_initial_fmp /\
-  lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s /\
-  ~in_revert_forward fn s ==>
-  (decode_read_at fn inst s \/ source_memory_reads_disjoint cp inst s) /\
-  context_source_memory_writes_disjoint cp inst s
-Proof
-  strip_tac >> drule generate_context_plan_spill_gap >> strip_tac >>
-  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
-QED
-
 Theorem generated_plan_spill_disjoint_unfilter:
   generate_context_plan ctx = SOME cp /\
   source_memory_reads_disjoint
@@ -336,14 +324,4 @@ Proof
   rw[codegen_memory_obligations_def] >>
   metis_tac[lowered_reads_disjoint, lowered_writes_disjoint,
             lowered_spill_step_safe]
-QED
-
-Theorem static_mem_ok_codegen_disjoint:
-  static_mem_ok eom ctx fn inst s /\ fmp <= w2n s.vs_initial_fmp /\
-  ~in_revert_forward fn s /\
-  (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
-  (decode_read_at fn inst s \/ source_memory_reads_disjoint cp inst s) /\
-  context_source_memory_writes_disjoint cp inst s
-Proof
-  metis_tac[static_mem_ok_lowered, lowered_reads_disjoint, lowered_writes_disjoint]
 QED

@@ -1,5 +1,5 @@
 Theory dftReadWindowReanchor
-Ancestors decodeAbortDefs venomInst list rich_list relation arithmetic
+Ancestors decodeAbortDefs readWindowTransport venomInst list rich_list relation arithmetic
 
 Triviality operand_writes_before_both:
   (!i. i < LENGTH dst /\ MEM v (EL i dst).inst_outputs ==> i < u /\ i < p) ==>
@@ -64,12 +64,11 @@ Triviality mapped_pure_dda_rtc:
     RTC (pure_dda_step dst) (f i) (f d) /\
     ~is_pseudo (EL d src).inst_opcode
 Proof
-  strip_tac >> ho_match_mp_tac RTC_INDUCT >> simp[] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> strip_tac >>
-  `pure_dda_step dst (f i) (f i')` by metis_tac[] >>
-  `~is_pseudo (EL i' src).inst_opcode` by
-    metis_tac[pure_dda_step_def, pure_decode_non_pseudo] >>
-  metis_tac[RTC_RULES]
+  strip_tac >>
+  mp_tac (Q.INST [`xs` |-> `src`, `ys` |-> `dst`, `pos` |-> `f`,
+    `ready` |-> `\i. ~is_pseudo (EL i src).inst_opcode`] map_pure_dda_path) >>
+  impl_tac >- (simp[] >> metis_tac[pure_dda_step_def, pure_decode_non_pseudo]) >>
+  disch_then (ACCEPT_TAC o BETA_RULE)
 QED
 
 Theorem read_window_anchor_use_transport:

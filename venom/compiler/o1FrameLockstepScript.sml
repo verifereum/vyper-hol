@@ -866,27 +866,27 @@ Proof
   simp[adopt_return_fmp_def, merge_callee_state_def] >> CASE_TAC >> simp[]
 QED
 
-Triviality frame_reachable_while_labels:
-  !guard vs ctx stk PG G tn fn inst s.
-    frame_reachable_while guard vs ctx stk PG G tn fn inst s ==>
-    s.vs_labels = vs.vs_labels /\
-    EVERY (\f. f.cf_state.vs_labels = vs.vs_labels) stk
-Proof
-  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac >> rpt gen_tac >>
-  strip_tac >> imp_res_tac enters_block_labels >>
-  imp_res_tac step_inst_preserves_labels_always >>
-  imp_res_tac bind_outputs_labels >>
-  gvs[setup_callee_def, return_state_labels, AllCaseEqs()]
-QED
-
 Theorem frame_reachable_labels:
   !vs ctx stk PG G tn fn inst s.
     frame_reachable vs ctx stk PG G tn fn inst s ==>
     s.vs_labels = vs.vs_labels /\
     EVERY (\f. f.cf_state.vs_labels = vs.vs_labels) stk
 Proof
-  simp[GSYM decodeStopReachTheory.frame_reachable_unguarded] >> rpt strip_tac >>
-  drule frame_reachable_while_labels >> simp[]
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt gen_tac >>
+  strip_tac >> imp_res_tac enters_block_labels >>
+  imp_res_tac step_inst_preserves_labels_always >>
+  imp_res_tac bind_outputs_labels >>
+  gvs[setup_callee_def, return_state_labels, AllCaseEqs()]
+QED
+
+Triviality frame_reachable_while_labels:
+  !guard vs ctx stk PG G tn fn inst s.
+    frame_reachable_while guard vs ctx stk PG G tn fn inst s ==>
+    s.vs_labels = vs.vs_labels /\
+    EVERY (\f. f.cf_state.vs_labels = vs.vs_labels) stk
+Proof
+  metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted,
+            frame_reachable_labels]
 QED
 
 (* ===== The ghost transport ===== *)

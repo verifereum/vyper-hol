@@ -164,9 +164,7 @@ Proof
   `eval_operand opn t = SOME sz` by metis_tac[listTheory.MEM] >>
   `eval_operands tops t = SOME topics` by
     (qsuff_tac `eval_operands tops s = eval_operands tops t` >- metis_tac[] >>
-     qpat_x_assum `!op. MEM op _ ==> _` mp_tac >>
-     qid_spec_tac `tops` >> Induct >> simp[eval_operands_def] >>
-     rpt strip_tac >> fs[] >> metis_tac[]) >>
+     irule eval_operands_agree >> metis_tac[MEM]) >>
   `?offT. eval_operand opd t = SOME offT /\
      (!i. i < w2n sz /\ w2n off+i NOTIN tn.t_mem ==>
        joint_relocation_demand lo (concretize_positions C') q0 es qs c

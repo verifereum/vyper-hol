@@ -277,13 +277,14 @@ Proof
     (rpt strip_tac >> irule fmp_mem_log_scalar >> metis_tac[]) >>
   `eval_operand sz t = SOME l` by metis_tac[MEM] >>
   `eval_operands tops t = SOME topics` by
-    (qpat_x_assum `!op x. _` mp_tac >>
-     qpat_x_assum `eval_operands tops s = _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> qid_spec_tac `topics` >> Induct_on `tops` >>
-     simp[eval_operands_def, AllCaseEqs()] >> rpt strip_tac >>
-     rename1 `eval_operand h s = SOME a` >>
-     `eval_operand h t = SOME a` by metis_tac[MEM] >> simp[] >>
-     gvs[] >> metis_tac[]) >>
+    (`IS_SOME (eval_operands tops s)` by simp[] >>
+     `!op. MEM op tops ==> IS_SOME (eval_operand op s)` by
+       fs[eval_operands_IS_SOME_EVERY, EVERY_MEM] >>
+     `eval_operands tops s = eval_operands tops t` by
+       (irule eval_operands_agree >> rpt strip_tac >>
+        `IS_SOME (eval_operand op s)` by metis_tac[] >>
+        Cases_on `eval_operand op s` >> gvs[] >> metis_tac[MEM]) >>
+     metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn p = {}` by (fs[taint_ok_def, MEM_REVERSE] >> gvs[] >> metis_tac[MEM, MEM_APPEND]) >>
   `MEM p inst.inst_operands` by simp[MEM_REVERSE] >>

@@ -126,8 +126,12 @@ Theorem layout_filter_rank_take[local]:
   TAKE (LENGTH (FILTER P (MAP R (TAKE k xs))))
     (FILTER P (MAP R xs)) = FILTER P (MAP R (TAKE k xs))
 Proof
-  rpt gen_tac >> qid_spec_tac `k` >> Induct_on `xs` >> simp[] >>
-  Cases_on `k` >> simp[] >> Cases_on `P (R h)` >> simp[]
+  rpt gen_tac >>
+  `FILTER P (MAP R xs) =
+     FILTER P (MAP R (TAKE k xs)) ++ FILTER P (MAP R (DROP k xs))` by
+    rewrite_tac[GSYM FILTER_APPEND_DISTRIB, GSYM MAP_APPEND, TAKE_DROP] >>
+  pop_assum (fn th => PURE_ONCE_REWRITE_TAC[th]) >>
+  simp[TAKE_APPEND1]
 QED
 
 Theorem layout_paired_prefix_alias_source_demand:
@@ -295,98 +299,6 @@ Theorem layout_canonical_run_fn_name:
 Proof
   simp[layout_canonical_run_def, layout_driver_row_def] >>
   metis_tac[fmpAnalysisPropsTheory.lookup_function_name]
-QED
-
-Theorem layout_canonical_block_exit_execution:
-  decoration_at fn i s q /\ get_instruction bb s.vs_inst_idx = SOME i /\
-  decorated_step C i s r q n w qe ds /\ (!post. r <> OK post) /\
-  selected_segment C q0 path n q w qe /\
-  layout_canonical_EB_ready D lo vs0 C C' q0 es qs ass qend q n bb s bb' t ==>
-  ?j. layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend q n i s j t /\
-    (!rs'. finite_step C' j t rs' /\
-      layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend
-        q n qe (n+LENGTH w) i s j t r rs' ==>
-      selected_block_match C'
-        (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend)
-        q n w qe bb s bb' t r /\
-      (!k. step_inst k C' j t = rs' ==> exec_block k C' bb' t = rs'))
-Proof
-  strip_tac >>
-  `layout_base_lookahead C q0 path q n i s` by
-    (drule_all concretizeLayoutSelectedBaseInterfaceTheory.layout_base_lookahead_exit >>
-     simp[]) >>
-  drule_all layout_canonical_block_step_choice >> strip_tac >>
-  qexists `j` >> simp[] >> gen_tac >> strip_tac >>
-  `i.inst_opcode <> NOP` by
-    (strip_tac >> qpat_x_assum `decorated_step _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[Once frameFiniteJointDecorationTheory.decorated_step_cases,
-       step_inst_base_def] >> metis_tac[]) >>
-  `layout_canonical_result D lo vs0 C C' q0 es qs ass qend qe
-    (n + LENGTH w) r rs'` by
-    (Cases_on `i.inst_opcode = INVOKE` >>
-     Cases_on `r` >> Cases_on `rs'` >>
-     gvs[layout_deferred_OS_def, layout_canonical_OS_def]) >>
-  `!p. rs' <> OK p` by
-    (Cases_on `r` >> Cases_on `rs'` >>
-     gvs[layout_canonical_result_def]) >>
-
-  conj_tac
-  >- (simp[selected_block_match_def] >> qexists `rs'` >> conj_tac
-      >- (irule finite_step_block_exit >> goal_assum (drule_at Any) >> simp[]) >>
-      Cases_on `r` >> Cases_on `rs'` >>
-      gvs[layout_canonical_OB_def, layout_canonical_result_def]) >>
-  rpt strip_tac >> simp[Once exec_block_def] >> Cases_on `rs'` >> gvs[]
-QED
-
-Theorem layout_canonical_term_execution:
-  decoration_at fn i s q /\ get_instruction bb s.vs_inst_idx = SOME i /\
-  decorated_step C i s (OK post) q n w qe ds /\ is_terminator i.inst_opcode /\
-  selected_segment C q0 path n q w qe /\
-  layout_canonical_EB D lo vs0 C C' q0 es qs ass qend q n bb s bb' t ==>
-  ?j. layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend q n i s j t /\
-    (!rs'. finite_step C' j t rs' /\
-      layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend
-        q n qe (n+LENGTH w) i s j t (OK post) rs' ==>
-      selected_block_match C'
-        (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend)
-        q n w qe bb s bb' t (if post.vs_halted then Halt post else OK post) /\
-      (!k. step_inst k C' j t = rs' ==> exec_block k C' bb' t = rs'))
-Proof
-  strip_tac >>
-  `i.inst_opcode <> NOP /\ i.inst_opcode <> INVOKE` by
-    (Cases_on `i.inst_opcode` >> gvs[is_terminator_def]) >>
-  `layout_base_lookahead C q0 path q n i s` by
-    simp[concretizeLayoutSelectedBaseInterfaceTheory.layout_base_lookahead_term] >>
-  drule_all layout_canonical_terminator_entry >> strip_tac >>
-  `layout_canonical_EB_ready D lo vs0 C C' q0 es qs ass qend q n bb s bb' t` by
-    (simp[layout_canonical_EB_ready_def] >> metis_tac[]) >>
-  drule_all layout_canonical_block_step_choice >> strip_tac >>
-  qexists `j` >> simp[] >> gen_tac >> strip_tac >>
-  `w = [] /\ qe = q` by
-    (qpat_x_assum `decorated_step _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[Once frameFiniteJointDecorationTheory.decorated_step_cases] >> metis_tac[]) >>
-  gvs[layout_deferred_OS_def, layout_canonical_OS_def] >>
-  Cases_on `rs'` >> gvs[layout_canonical_result_def] >>
-  rename1 `finite_step C' j t (OK tp)` >>
-  `?a. layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
-    q n bb s bb' t a` by (fs[layout_canonical_EB_ready_def] >> metis_tac[]) >>
-  `layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
-    q n i s j t a` by
-    (irule layout_canonical_block_witness_retained >> simp[] >> metis_tac[]) >>
-  first_assum (drule_then strip_assume_tac) >>
-  `~post.vs_halted /\ ~tp.vs_halted /\ is_terminator j.inst_opcode` by
-    fs[concretizeLayoutCompletedJumpTheory.layout_completed_jump_def] >>
-  conj_tac
-  >- (simp[selected_block_match_def] >> qexists `OK tp` >> conj_tac
-      >- (drule_all finite_step_block_term >> simp[]) >>
-      simp[layout_canonical_OB_def] >> qx_gen_tac `witness` >> strip_tac >>
-      `layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
-        q n i s j t witness` by
-        (irule layout_canonical_block_witness_retained >> simp[] >> metis_tac[]) >>
-      first_assum (drule_then strip_assume_tac) >>
-      gvs[] >> qexistsl [`g'`, `i`, `j`, `s`, `t`] >>
-      fs[layout_canonical_block_witness_def, layout_paired_ordinary_def]) >>
-  rpt strip_tac >> simp[Once exec_block_def]
 QED
 
 
@@ -886,92 +798,6 @@ Proof
   fs[] >> metis_tac[layout_canonical_block_witness_retained]
 QED
 
-Theorem layout_canonical_retained_next_execution:
-  qs = MAP SND path /\ i.inst_opcode <> NOP /\
-  decoration_at fn i s q /\ get_instruction bb s.vs_inst_idx = SOME i /\
-  decorated_step C i s (OK post) q n ws qm ds /\
-  ~is_terminator i.inst_opcode /\ decoration_consumes C i q post qm ev qn /\
-  decoration_entry fn (post with vs_inst_idx := SUC s.vs_inst_idx) qn /\
-  decorated_block C bb (post with vs_inst_idx := SUC s.vs_inst_idx)
-    r qn (n+LENGTH ws+1) wb qe db /\
-  selected_segment C q0 path n q (ws++[(ev,qn)]++wb) qe /\
-  layout_canonical_EB_ready D lo vs0 C C' q0 es qs ass qend q n bb s bb' t ==>
-  ?j. layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend q n i s j t /\
-    (!rs'. finite_step C' j t rs' /\
-      layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend
-        q n qm (n+LENGTH ws) i s j t (OK post) rs' ==>
-      ?tb. layout_canonical_EB D lo vs0 C C' q0 es qs ass qend qn
-          (n+LENGTH ws+1) bb (post with vs_inst_idx := SUC s.vs_inst_idx) bb' tb /\
-        (!rb'. finite_block C' bb' tb rb' /\
-          layout_canonical_OB D lo vs0 C C' q0 es qs ass qend qn
-            (n+LENGTH ws+1) qe (n+LENGTH ws+1+LENGTH wb) bb
-            (post with vs_inst_idx := SUC s.vs_inst_idx) bb' tb r rb' ==>
-          selected_block_match C'
-            (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend)
-            q n (ws++[(ev,qn)]++wb) qe bb s bb' t r /\
-          (!k. step_inst k C' j t = rs' /\ exec_block k C' bb' tb = rb' ==>
-            exec_block k C' bb' t = rb')))
-Proof
-  strip_tac >>
-  `layout_base_lookahead C q0 path q n i s` by
-    (irule concretizeLayoutSelectedBaseInterfaceTheory.layout_base_lookahead_next >>
-     goal_assum (drule_at Any) >> metis_tac[]) >>
-  drule_all layout_canonical_block_step_choice >> strip_tac >>
-  qexists `j` >> simp[] >> rpt strip_tac >>
-  Cases_on `rs'` >>
-  gvs[layout_deferred_OS_def, layout_canonical_OS_def, layout_canonical_result_def] >>
-  `joint_segment C q ws qm /\ joint_segment C qn wb qe /\
-   joint_transition C qm ev qn` by
-    metis_tac[frameFiniteJointDecorationTheory.decorated_execution_segment,
-      frameFiniteJointDecorationTheory.decoration_consumes_def] >>
-  `qn = EL (SUC (n + LENGTH ws)) (q0::MAP SND path)` by
-    (fs[APPEND_ASSOC] >>
-     drule_all (SRULE[APPEND_ASSOC] frameSelectedDecorationTheory.selected_segment_edge) >>
-     strip_tac >> gvs[GSYM ADD_ASSOC, GSYM ADD1, ADD_CLAUSES]) >>
-  `selected_segment C q0 path (n+LENGTH ws) qm [(ev,qn)] qn` by
-    (irule (cj 1 frameSelectedDecorationTheory.selected_segment_parts) >>
-     simp[frameFiniteJointDecorationTheory.joint_segment_def] >>
-     qexistsl [`qe`, `wb`] >> conj_tac >- fs[] >>
-     irule (cj 2 frameSelectedDecorationTheory.selected_segment_parts) >>
-     fs[frameFiniteJointDecorationTheory.joint_segment_def] >>
-     qexists `q` >> simp[] >>
-     qpat_x_assum `selected_segment _ _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
-  `!a. layout_canonical_step_witness D lo vs0 C C' q0 es (MAP SND path) ass qend
-      q n i s j t a ==>
-    layout_canonical_success D lo vs0 C C' q0 es (MAP SND path) ass qend
-      (n+LENGTH ws) (i.inst_opcode = INVOKE) a post v` by
-    (Cases_on `i.inst_opcode = INVOKE` >> gvs[] >> metis_tac[]) >>
-  `finite_step C i s (OK post)` by
-    metis_tac[frameFiniteJointDecorationTheory.decorated_execution_erases] >>
-  `selected_segment C q0 path n q (ws++[(ev,qn)]) qn` by
-    (drule_all layout_block_step_prefix >> simp[]) >>
-  `~is_terminator j.inst_opcode` by metis_tac[layout_block_ready_retained_nonterm] >>
-  `!a. layout_canonical_block_witness D lo vs0 C C' q0 es (MAP SND path) ass qend
-      q n bb s bb' t a ==>
-    ?b. layout_phase_origin b = layout_phase_origin a /\ (ISL b ==> ISL a) /\
-      layout_canonical_block_witness D lo vs0 C C' q0 es (MAP SND path) ass qend
-        qn (SUC (n+LENGTH ws)) bb (post with vs_inst_idx := SUC s.vs_inst_idx)
-        bb' (v with vs_inst_idx := SUC t.vs_inst_idx) b` by
-    (qx_gen_tac `witness` >> strip_tac >>
-  `ISL witness ==> ~layout_decode_stop_config q` by metis_tac[layout_block_ready_guard] >>
-  `ISL witness ==> !k. k < SUC (n+LENGTH ws) ==>
-    ~layout_decode_stop_config (EL k (q0::MAP SND path))` by
-    metis_tac[layout_block_ready_history] >>
-  irule layout_canonical_retained_successor >>
-     simp[] >> goal_assum (drule_at Any) >> simp[] >>
-     fs[] >> metis_tac[layout_canonical_block_witness_retained]) >>
-  qexists `v with vs_inst_idx := SUC t.vs_inst_idx` >> conj_tac
-  >- (simp[layout_canonical_EB_def, ADD1] >>
-      fs[layout_canonical_EB_ready_def, layout_canonical_EB_def, ADD1] >> metis_tac[]) >>
-  gen_tac >> strip_tac >> conj_tac
-  >- (simp[selected_block_match_def] >> qexists `rb'` >> conj_tac
-      >- (irule finite_step_block_next >> goal_assum (drule_at Any) >> metis_tac[]) >>
-      irule layout_canonical_block_outcome_transport >>
-      goal_assum (drule_at Any) >> fs[ADD1] >> metis_tac[]) >>
-  rpt strip_tac >> simp[Once exec_block_def]
-QED
-
 Theorem layout_canonical_nop_reenter:
   layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
     q n bb s bb' t (INL a) /\
@@ -1107,49 +933,6 @@ Proof
   rpt strip_tac >>
   irule layout_canonical_block_outcome_transport >>
   goal_assum (drule_at Any) >> fs[ADD1] >> metis_tac[]
-QED
-
-Theorem layout_canonical_nop_next_execution:
-  o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C qend /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  es = MAP FST path /\ qs = MAP SND path /\
-  (!k. k < LENGTH path ==>
-    resolved_annotation_edge C k (EL k (q0::MAP SND path)) (FST (EL k path))
-      (EL (SUC k) (q0::MAP SND path))
-      (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
-      (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  i.inst_opcode = NOP /\ decoration_at fn i s q /\
-  get_instruction bb s.vs_inst_idx = SOME i /\
-  decorated_step C i s (OK post) q n ws qm ds /\
-  ~is_terminator i.inst_opcode /\ decoration_consumes C i q post qm ev qn /\
-  decoration_entry fn (post with vs_inst_idx := SUC s.vs_inst_idx) qn /\
-  decorated_block C bb (post with vs_inst_idx := SUC s.vs_inst_idx)
-    r qn (n+LENGTH ws+1) wb qe db /\
-  selected_segment C q0 path n q (ws++[(ev,qn)]++wb) qe /\
-  layout_canonical_EB_ready D lo vs0 C C' q0 es qs ass qend q n bb s bb' t ==>
-  ?j. layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend q n i s j t /\
-    (!rs'. finite_step C' j t rs' /\
-      layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend
-        q n qm (n+LENGTH ws) i s j t (OK post) rs' ==>
-      ?tb. layout_canonical_EB D lo vs0 C C' q0 es qs ass qend qn
-          (n+LENGTH ws+1) bb (post with vs_inst_idx := SUC s.vs_inst_idx) bb' tb /\
-        (!rb'. finite_block C' bb' tb rb' /\
-          layout_canonical_OB D lo vs0 C C' q0 es qs ass qend qn
-            (n+LENGTH ws+1) qe (n+LENGTH ws+1+LENGTH wb) bb
-            (post with vs_inst_idx := SUC s.vs_inst_idx) bb' tb r rb' ==>
-          selected_block_match C'
-            (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend)
-            q n (ws++[(ev,qn)]++wb) qe bb s bb' t r /\
-          (!k. step_inst k C' j t = rs' /\ exec_block k C' bb' tb = rb' ==>
-            exec_block k C' bb' t = rb')))
-Proof
-  strip_tac >>
-  drule_all layout_canonical_nop_next_witness >> strip_tac >>
-  qexists `j` >> gvs[] >> rpt strip_tac >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  qexists `t` >> simp[] >> rpt strip_tac >>
-  simp[selected_block_match_def] >> qexists `rb'` >> simp[]
 QED
 
 Theorem layout_canonical_retained_next:
@@ -1512,31 +1295,6 @@ Proof
       goal_assum (drule_at Any) >> simp[] >>
       irule layout_paired_ordinary_initialize >> metis_tac[]) >>
   irule layout_paired_prefix_alias_initialize >> simp[]
-QED
-
-Theorem layout_canonical_prefix_retained_successor:
-  layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
-    q n bb s bb' t a /\ layout_paired_prefix_alias bb s bb' t /\
-  (ISL a ==> ~layout_decode_stop_config q) /\
-  (ISL a ==> !k. k < SUC m ==> ~layout_decode_stop_config (EL k (q0::qs))) /\
-  get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode <> NOP /\
-  ~is_terminator i.inst_opcode /\ ~is_terminator j.inst_opcode /\
-  decoration_at fn i s q /\
-  decoration_entry fn (p with vs_inst_idx := SUC s.vs_inst_idx) qn /\
-  finite_step C i s (OK p) /\ finite_step C' j t (OK tp) /\
-  get_instruction bb' t.vs_inst_idx = SOME j /\
-  layout_canonical_success D lo vs0 C C' q0 es qs ass qend m
-    (i.inst_opcode = INVOKE) a p tp /\ qn = EL (SUC m) (q0::qs) ==>
-  ?b. layout_phase_origin b = layout_phase_origin a /\ (ISL b ==> ISL a) /\
-    layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
-      qn (SUC m) bb (p with vs_inst_idx := SUC s.vs_inst_idx) bb'
-      (tp with vs_inst_idx := SUC t.vs_inst_idx) b /\
-    layout_paired_prefix_alias bb (p with vs_inst_idx := SUC s.vs_inst_idx)
-      bb' (tp with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  strip_tac >> drule_all layout_canonical_retained_successor >> strip_tac >>
-  qexists `b` >> simp[] >>
-  irule layout_paired_prefix_alias_retained >> metis_tac[]
 QED
 
 Theorem layout_canonical_prefix_nop_successor:

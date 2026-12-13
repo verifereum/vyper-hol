@@ -1709,34 +1709,6 @@ Proof
   first_x_assum irule >> asm_rewrite_tac[]
 QED
 
-Theorem ld_recursive_external_next_witness[local]:
-  !R Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
-  mem_inv dload_headroom_ok CS vs0 /\
-  callee_first names CS.ctx_functions /\
-  (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\
-  (^ld_recursive_external_witness_zero) vs0 CT stk un gn j t /\
-  ~is_terminator j.inst_opcode /\ step_inst fuel CT j t = OK z /\
-  active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) /\
-  Q (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^ld_recursive_ordinary_witness_post) vs0 CT stk (step_taint j t z un) gn j'
-    (z with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  qspec_then `^ld_external_opcodes` mp_tac ld_recursive_singleton_next_witness >>
-  (impl_tac >-
-    (conj_tac >- ACCEPT_TAC ld_external_next_callback >>
-     simp[MEM] >> rpt strip_tac >> gvs[])) >>
-  disch_tac >> rpt gen_tac >> strip_tac >>
-  irule ld_singleton_witness_forget >>
-  first_x_assum irule >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qpat_x_assum `(^ld_recursive_external_witness_zero) _ _ _ _ _ _ _` mp_tac >>
-  BETA_TAC >> rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  asm_rewrite_tac [] >>
-  drule ld_external_opcode_nonwindow >> strip_tac >>
-  drule_all ld_source_guard_nonwindow >>
-  disch_then ACCEPT_TAC
-QED
-
 Theorem ld_recursive_ordinary_next_anchor[local]:
   !Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
