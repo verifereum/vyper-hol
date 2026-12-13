@@ -174,7 +174,10 @@ Resume expr_sim_full_of_vv_with_buffer[read]:
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `evaluate_type _ (post_value_type cenv e) = SOME _`)) >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac) >>
-  (impl_tac >- simp[]) >>
+  impl_tac >-
+    (simp[] >>
+     qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?val. _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   suspend "unwrap"
 QED
 
