@@ -4,7 +4,8 @@ Ancestors
   o1LowerDloadJointRelation irSupply contextCodegenRel codegenRel ptrDiscipline venomState
   venomInst venomExecSemantics venomWf venomFnInstsProofs removeUnusedProofs o1PassContract lowerDloadPtrOrdinary
   o2RemoveUnusedDropAlloca ptrDisciplineEmptyTaint o1LowerDloadShared o1LowerDloadEnvironment
-  contextActiveInstProps finite_map list pred_set
+  contextActiveInstProps contextCodegenRelProps frameReachableAssignAlias
+  lowerDloadPtrForward venomExecProps finite_map list rich_list pred_set
 
 Definition drop_site_reloc_def:
   drop_site_reloc (sites : (num # num) |-> (num # num # num)) h p =
@@ -236,6 +237,100 @@ Proof
   simp[ld_env_agree_def, ld_shared_agree_def, ld_joint_local_fields_def] >>
   fs[ld_env_agree_def, ld_shared_agree_def, ld_joint_local_fields_def, op_taint_def] >>
   rpt strip_tac >> res_tac
+QED
+
+Triviality drop_take_copy_prefix:
+  !b e (ins : instruction list). b < e /\ e < LENGTH ins ==>
+    TAKE e ins = TAKE b ins ++ EL b ins :: TAKE (e - SUC b) (DROP (SUC b) ins)
+Proof
+  Induct >> Cases_on `e` >> Cases_on `ins` >> simp[] >>
+  rpt strip_tac >> first_x_assum irule >> simp[]
+QED
+
+Triviality drop_revert_alias:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
+  revert_forward_pair bb b e /\ e < LENGTH bb.bb_instructions /\
+  MEM p (EL b bb.bb_instructions).inst_operands /\
+  same_after_assigns (REVERSE (TAKE b bb.bb_instructions)) p
+    (resolve_block_assigns
+       (REVERSE (TAKE (e - SUC b) (DROP (SUC b) bb.bb_instructions))) q) ==>
+  same_after_assigns (REVERSE (TAKE e bb.bb_instructions)) p q
+Proof
+  strip_tac >>
+  `b < e /\ (EL b bb.bb_instructions).inst_opcode = RETURNDATACOPY` by
+    fs[revert_forward_pair_def, get_instruction_def, AllCaseEqs()] >>
+  `!ins. MEM ins bb.bb_instructions ==> inst_wf ins` by
+    (fs[fn_inst_wf_def] >> res_tac) >>
+  `!r. step_back_assign (EL b bb.bb_instructions) r = SOME r` by
+    (`(EL b bb.bb_instructions).inst_outputs = []` by
+       (`inst_wf (EL b bb.bb_instructions)` by
+         (first_x_assum irule >> simp[EL_MEM] >> decide_tac) >>
+        qpat_x_assum `inst_wf (EL _ _)` mp_tac >> simp[inst_wf_def]) >>
+     Cases >> simp[step_back_assign_def]) >>
+  `TAKE e bb.bb_instructions = TAKE b bb.bb_instructions ++ EL b bb.bb_instructions ::
+       TAKE (e - SUC b) (DROP (SUC b) bb.bb_instructions)` by
+    (irule drop_take_copy_prefix >> simp[]) >>
+  pop_assum SUBST1_TAC >>
+  REWRITE_TAC [REVERSE_APPEND, REVERSE_DEF, SNOC_APPEND, GSYM APPEND_ASSOC, APPEND] >>
+  irule same_after_assigns_copy_prefix >>
+  qabbrev_tac `mid = TAKE (e - SUC b) (DROP (SUC b) bb.bb_instructions)` >>
+  `!ins. MEM ins mid ==> ?k. b < k /\ k < e /\ ins = EL k bb.bb_instructions` by
+    (simp[Abbr `mid`, MEM_EL, LENGTH_TAKE, LENGTH_DROP] >>
+     rpt strip_tac >> rename1 `n < e - SUC b` >>
+     qexists_tac `n + SUC b` >>
+     fs[EL_TAKE, EL_DROP] >> decide_tac) >>
+  `EVERY (\ins. ins.inst_opcode = ASSIGN) mid` by
+    simp[Abbr `mid`, revert_forward_pair_middle_assigns] >>
+  `resolve_block_assigns (REVERSE mid) p = p` by
+    (irule resolve_block_assigns_no_write >>
+     simp[EVERY_MEM, MEM_REVERSE] >> rpt strip_tac >>
+     Cases_on `p` >> simp[] >>
+     qpat_assum `!ins. MEM ins mid ==> _` drule >> strip_tac >> gvs[] >>
+     irule drop_copy_input_not_written >>
+     `k < LENGTH bb.bb_instructions` by decide_tac >> simp[] >>
+     conj_tac >- (qexists_tac `fn` >> simp[]) >>
+     qexists_tac `b` >> simp[]) >>
+  conj_tac
+  >- (simp[EVERY_REVERSE, EVERY_MEM] >> gen_tac >> strip_tac >>
+      rename1 `MEM ins mid` >>
+      `ins.inst_opcode = ASSIGN` by (fs[EVERY_MEM] >> res_tac) >>
+      `inst_wf ins` by
+        (qpat_assum `!ins. MEM ins mid ==> _` drule >> strip_tac >> gvs[] >>
+         `k < LENGTH bb.bb_instructions` by decide_tac >>
+         first_x_assum irule >> simp[EL_MEM]) >>
+      qpat_x_assum `inst_wf ins` mp_tac >> simp[inst_wf_def]) >>
+  simp[same_after_assigns_def]
+QED
+
+Theorem drop_revert_operands:
+  frame_reachable vs C stk PG G tn fn j t /\ venom_wf C /\
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb b t.vs_inst_idx /\
+  (EL b bb.bb_instructions).inst_operands = [p; src; rds] /\
+  get_instruction bb t.vs_inst_idx = SOME j /\ j.inst_operands = [q; len] ==>
+  eval_operand p t = eval_operand q t /\ eval_operand rds t = eval_operand len t /\
+  memory_range_of_operands p rds t = memory_range_of_operands q len t
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = t.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions` by
+    fs[venom_wf_def, wf_function_def, EVERY_MEM] >>
+  `t.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  `same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb.bb_instructions)) p q /\
+   same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb.bb_instructions)) rds len` by
+    (conj_tac >>
+     (irule drop_revert_alias >> simp[] >>
+      conj_tac >- (qexists_tac `fn` >> simp[]) >>
+      qexists_tac `b` >> simp[] >>
+      qpat_x_assum `revert_forward_pair _ _ _`
+        (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
+      gvs[get_instruction_def, AllCaseEqs()])) >>
+  `eval_operand p t = eval_operand q t /\ eval_operand rds t = eval_operand len t` by
+    (conj_tac >> irule frame_reachable_same_after_assigns_eval >>
+     qexistsl_tac [`C`, `G`, `PG`, `bb`, `fn`, `j`, `stk`, `tn`, `vs`] >> simp[]) >>
+  simp[memory_range_of_operands_def]
 QED
 
 Theorem drop_copy_tail:
