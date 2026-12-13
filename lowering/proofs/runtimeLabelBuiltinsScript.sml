@@ -143,7 +143,7 @@ Theorem rb_compile_call_internal_for[local]:
     (rb_step_for source_checks) (rb_value_ok_for source_checks)
       (cfn (cenv_without_defaults ce (nsid_to_string id)) (expr_type e) e)) /\
   (!e. MEM e args ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce (expr_type e) e)) ==>
-  (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_call cfn ce ret_ty ty (IntCall id) args default_ret)
+  (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_call cfn ce ret_ty ty (IntCall abstract id) args default_ret)
 Proof
   strip_tac >>
   Cases_on `ce.ce_func_info (nsid_to_string id)` >>
@@ -648,7 +648,7 @@ Theorem rb_compile_call_for:
      (opc = CODECOPY ==> ~SND source_checks) ==>
      (rb_step_for source_checks) (K T) (compile_abi_decode_to_buf dst src opc bop hi info)) /\
   (rb_env_ok_for source_checks) ce /\
-  (!id. target = IntCall id ==>
+  (!id abstract. target = IntCall abstract id ==>
     !e ty. MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH args)) ==>
       (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn (cenv_without_defaults ce (nsid_to_string id)) ty e)) /\
   (!e ty. expr_size e < list_size expr_size args ==>

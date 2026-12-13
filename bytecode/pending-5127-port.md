@@ -1,9 +1,9 @@
 # Fixtures pending the vyperlang/vyper#5127 port
 
-Vyper `v0.5.0b1` (`VYPER_PIN`) changed the bytecode of the fixtures below,
-mostly through vyperlang/vyper#5127, which rewrote ABI encoding and
-allocation. Their oracles are regenerated at the pin, but the HOL compiler
-still differs for the reasons below. These fixtures are excluded from the
+Vyper v0.5.0b1 changed the bytecode of these fixtures, mostly through
+vyperlang/vyper#5127, which rewrote ABI encoding and allocation. Their oracles
+now come from `VYPER_PIN` (v0.5.0b3). The HOL compiler still differs for the
+reasons below. These fixtures are excluded from the
 bytecode-parity checks until their remaining difference is resolved.
 
 P1 (ceil32: `and(add(x, 31), not 31)`), P2 (dynamic external arguments
@@ -34,12 +34,11 @@ P2 is ported. These still differ from the oracle with it:
   contract. This bytecode fixture remains pending its parity port.
 - `builtin-forms/concat_wide_local`
 
-## Pop receiver copy (vyperlang/vyper#5280), not #5127
+## Historical pop receiver copy (vyperlang/vyper#5280)
 
-- `load_timing/nested_retained_pop`: the pinned compiler's
-  `_lower_dynarray_pop` copies a receiver whose index can resize it and pops
-  the copy, so the pop is lost; the source semantics pops the array itself.
-  Since vyperlang/vyper#5280, after the pin, the compiler rejects such a pop.
+Before #5280, `_lower_dynarray_pop` copied a receiver whose index could
+resize it and then popped the copy. Vyper rejects that expression at the
+current pin.
 
 ## Bounded memory ABI decoding
 

@@ -329,8 +329,8 @@ signature vyperASTSyntax = sig
   val dest_AnnAssign : term -> string * term * term
 
   val IntCall_tm : term
-  val mk_IntCall_tm : term -> term
-  val dest_IntCall_tm : term -> term
+  val mk_IntCall_tm : term * term -> term
+  val dest_IntCall_tm : term -> term * term
   val is_IntCall : term -> bool
 
   val ExtCall_tm : term
@@ -668,7 +668,7 @@ signature vyperASTSyntax = sig
   val view_stmt : term -> stmt_view
 
   datatype call_target_view =
-      VIntCall of term
+      VIntCall of term * term
     | VExtCall of term * term * term * term
     | VSend of term
     | VRawCallTarget of term

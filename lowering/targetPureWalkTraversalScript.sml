@@ -66,32 +66,32 @@ Theorem walk_outer_mutual_mods[local]:
     (body:stmt list)
      (cur:(eval_result # num) option) (vs:eval_result list). T) /\
   (!cx e cenv admissible.
-    (!ty src name actuals fallback.
+    (!ty src name actuals fallback abstract.
       admissible (src,name) /\
-      ~call_can_mutate cenv (IntCall (src,name)) /\
+      ~call_can_mutate cenv (IntCall abstract (src,name)) /\
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_exprs cx actuals) ==>
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-        (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))) /\
+        (eval_expr cx (Call ty (IntCall abstract (src,name)) actuals fallback))) /\
     ~expr_can_mutate cenv e /\
     EVERY admissible (int_calls_expr e) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_expr cx e)) /\
   (!cx es cenv admissible.
-    (!ty src name actuals fallback.
+    (!ty src name actuals fallback abstract.
       admissible (src,name) /\
-      ~call_can_mutate cenv (IntCall (src,name)) /\
+      ~call_can_mutate cenv (IntCall abstract (src,name)) /\
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_exprs cx actuals) ==>
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-        (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))) /\
+        (eval_expr cx (Call ty (IntCall abstract (src,name)) actuals fallback))) /\
     ~exprs_can_mutate cenv es /\
     EVERY admissible (int_calls_exprs es) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_exprs cx es)) /\
   (!cx bt cenv admissible.
-    (!ty src name actuals fallback.
+    (!ty src name actuals fallback abstract.
       admissible (src,name) /\
-      ~call_can_mutate cenv (IntCall (src,name)) /\
+      ~call_can_mutate cenv (IntCall abstract (src,name)) /\
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_exprs cx actuals) ==>
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-        (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))) /\
+        (eval_expr cx (Call ty (IntCall abstract (src,name)) actuals fallback))) /\
     ~expr_can_mutate cenv (target_to_expr bt) /\
     EVERY admissible (int_calls_target bt) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_base_place cx bt)) /\
@@ -363,37 +363,37 @@ Theorem walk_outer_mutual[local]:
     (body:stmt list)
      (cur:(eval_result # num) option) (vs:eval_result list). T) /\
   (!cx e cenv.
-    (!ty name actuals fallback.
+    (!ty name actuals fallback abstract.
       supported_program (cx_tops cx) /\
       IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-      ~call_can_mutate cenv (IntCall (NONE,name)) /\
+      ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_exprs cx actuals) ==>
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-        (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))) /\
+        (eval_expr cx (Call ty (IntCall abstract (NONE,name)) actuals fallback))) /\
     ~expr_can_mutate cenv e /\
     EVERY (\c. FST c = NONE /\ supported_program (cx_tops cx) /\
       IS_SOME (supported_function_decl (cx_tops cx) c Internal)) (int_calls_expr e) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_expr cx e)) /\
   (!cx es cenv.
-    (!ty name actuals fallback.
+    (!ty name actuals fallback abstract.
       supported_program (cx_tops cx) /\
       IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-      ~call_can_mutate cenv (IntCall (NONE,name)) /\
+      ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_exprs cx actuals) ==>
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-        (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))) /\
+        (eval_expr cx (Call ty (IntCall abstract (NONE,name)) actuals fallback))) /\
     ~exprs_can_mutate cenv es /\
     EVERY (\c. FST c = NONE /\ supported_program (cx_tops cx) /\
       IS_SOME (supported_function_decl (cx_tops cx) c Internal)) (int_calls_exprs es) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_exprs cx es)) /\
   (!cx bt cenv.
-    (!ty name actuals fallback.
+    (!ty name actuals fallback abstract.
       supported_program (cx_tops cx) /\
       IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-      ~call_can_mutate cenv (IntCall (NONE,name)) /\
+      ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t) (eval_exprs cx actuals) ==>
       state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-        (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))) /\
+        (eval_expr cx (Call ty (IntCall abstract (NONE,name)) actuals fallback))) /\
     ~expr_can_mutate cenv (target_to_expr bt) /\
     EVERY (\c. FST c = NONE /\ supported_program (cx_tops cx) /\
       IS_SOME (supported_function_decl (cx_tops cx) c Internal)) (int_calls_target bt) ==>
@@ -418,14 +418,14 @@ Finalise walk_outer_mutual[local]
 
 
 Theorem exprs_source_frame_from_internal:
-  (!ty name actuals fallback.
+  (!ty name actuals fallback abstract.
     supported_program (cx_tops cx) /\
     IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-    ~call_can_mutate cenv (IntCall (NONE,name)) /\
+    ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
       (eval_exprs cx actuals) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-      (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))) /\
+      (eval_expr cx (Call ty (IntCall abstract (NONE,name)) actuals fallback))) /\
   ~exprs_can_mutate cenv es /\
   EVERY (\c. FST c = NONE /\ supported_program (cx_tops cx) /\
     IS_SOME (supported_function_decl (cx_tops cx) c Internal)) (int_calls_exprs es) ==>
@@ -436,14 +436,14 @@ Proof
 QED
 
 Theorem target_walk_source_frame_from_internal:
-  (!ty name actuals fallback.
+  (!ty name actuals fallback abstract.
     supported_program (cx_tops cx) /\
     IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-    ~call_can_mutate cenv (IntCall (NONE,name)) /\
+    ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
       (eval_exprs cx actuals) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-      (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))) /\
+      (eval_expr cx (Call ty (IntCall abstract (NONE,name)) actuals fallback))) /\
   ~expr_can_mutate cenv (target_to_expr bt) /\
   EVERY (\c. FST c = NONE /\ supported_program (cx_tops cx) /\
     IS_SOME (supported_function_decl (cx_tops cx) c Internal)) (int_calls_target bt) ==>
@@ -454,13 +454,13 @@ Proof
 QED
 
 Theorem exprs_source_frame_from_internal_mods:
-  (!ty src name actuals fallback.
+  (!ty src name actuals fallback abstract.
     admissible (src,name) /\
-    ~call_can_mutate cenv (IntCall (src,name)) /\
+    ~call_can_mutate cenv (IntCall abstract (src,name)) /\
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
       (eval_exprs cx actuals) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-      (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))) /\
+      (eval_expr cx (Call ty (IntCall abstract (src,name)) actuals fallback))) /\
   ~exprs_can_mutate cenv es /\
   EVERY admissible (int_calls_exprs es) ==>
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
@@ -480,13 +480,13 @@ QED
 Finalise exprs_source_frame_from_internal
 
 Theorem target_walk_source_frame_from_internal_mods:
-  (!ty src name actuals fallback.
+  (!ty src name actuals fallback abstract.
     admissible (src,name) /\
-    ~call_can_mutate cenv (IntCall (src,name)) /\
+    ~call_can_mutate cenv (IntCall abstract (src,name)) /\
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
       (eval_exprs cx actuals) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-      (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))) /\
+      (eval_expr cx (Call ty (IntCall abstract (src,name)) actuals fallback))) /\
   ~expr_can_mutate cenv (target_to_expr bt) /\
   EVERY admissible (int_calls_target bt) ==>
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)

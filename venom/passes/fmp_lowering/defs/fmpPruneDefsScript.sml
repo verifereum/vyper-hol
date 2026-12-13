@@ -1,7 +1,7 @@
 (*
  * FmpPrune: the deletion-only second FMP pass - definitions.
  *
- * Upstream: vyperlang/vyper@577d2534, vyper/venom/passes/fmp_lowering.py
+ * Originally ported from vyperlang/vyper@577d2534, vyper/venom/passes/fmp_lowering.py
  * (FmpPrunePass).
  *
  * FmpLowering gives every FMP-needing non-entry function a hidden FMP_PARAM.

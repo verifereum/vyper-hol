@@ -5,7 +5,7 @@ Theorem supported_non_name_array_iterator:
   (!t name. e <> Name t name) /\ (!t id. e <> TopLevelName t id) ==>
   (supported_iterator tops ty (Array e) n <=>
    supported_expr tops e /\
-   (!t fid args drv. e = Call t (IntCall fid) args drv /\ FST fid = NONE ==>
+   (!t abstract fid args drv. e = Call t (IntCall abstract fid) args drv /\ FST fid = NONE ==>
       ?m nr rr ps ds b.
         supported_function_decl tops fid Internal = SOME (m,nr,rr,ps,ds,t,b)) /\
    ?bd. expr_type e = ArrayT ty bd /\ bound_length bd <= n)
