@@ -553,7 +553,8 @@ Resume subscript_unframed_array_vv_full[value]:
   qpat_x_assum `v = ArrayV av` SUBST_ALL_TAC >>
   `v8 = et` by
     (drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   qpat_x_assum `v8 = et` SUBST_ALL_TAC >>
   `loc = LocCode` by fs[vv_location_def] >>
   qpat_x_assum `loc = LocCode` SUBST_ALL_TAC >>

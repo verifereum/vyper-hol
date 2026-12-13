@@ -160,7 +160,7 @@ Proof
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible] >>
   mp_tac (Q.INST [`ty` |-> `expr_type e`]
-    (SPEC_ALL bodyFullOfVVTheory.expr_sim_full_of_vv_with_buffer)) >>
+    (SPEC_ALL bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner)) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>

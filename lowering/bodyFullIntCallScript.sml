@@ -12,6 +12,7 @@ Ancestors bodyFullShadowBodyInv
   gasOutcomeFullBindMods[qualified]
   bodyFullIntCallCallee[qualified] bodyPtrDefs[qualified]
   bodyInvCodeProps[qualified] contractInvContextProps[qualified]
+  exprSimAggregateChildren[qualified]
 Libs
   pairLib
 
@@ -394,6 +395,14 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rewrite_tac[expr_vv_sim_full_mods_def, ghost_inv_at_mods_eq, dead_lo_ok_mods_eq] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `vv_location vv <> SOME LocCode` by
+    (qpat_assum `compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sb)`
+       mp_tac >>
+     simp[Once compile_expr_def, NoAsms] >>
+     disch_then (mp_tac o MATCH_MP exprSimAggregateChildrenTheory.aggregate_intcall_result_location) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `vv` >> simp[contextTheory.vv_location_def] >>
+     metis_tac[compileEnvTheory.data_location_distinct]) >>
   `?nrc nrbs npvs. cenv.ce_func_info (nsid_to_string (src,name)) =
                   (nrc,nrbs,npvs)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
   `!v : eval_result. storage_trace_frame (return v)` by

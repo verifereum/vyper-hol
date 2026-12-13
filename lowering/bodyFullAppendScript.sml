@@ -8499,9 +8499,10 @@ Resume append_nested_target_reference_core_kept[tuple_finish]:
       (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
       cenv cx s0 tn0 u tj` by
     (irule bodyFullTargetSubscriptTheory.target_subscript_ctor_immutable_kept >>
-     qexistsl_tac [`t1`,`tn1`] >> conj_tac >- first_assum ACCEPT_TAC >>
-     simp[ctor_immutable_kept_def]) >>
-  qexists_tac `tags ++ [NONE]` >>
+     qexistsl_tac [`t1`,`tn1`] >> conj_tac
+     >- simp[ctor_immutable_kept_def] >>
+     first_assum ACCEPT_TAC) >>
+  simp[] >> qexists_tac `tags ++ [NONE]` >>
   gvs[rich_listTheory.FILTER_APPEND,listTheory.MAP_APPEND,listTheory.LIST_REL_APPEND_suff]
 QED
 

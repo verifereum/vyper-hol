@@ -515,7 +515,7 @@ Proof
   `evaluate_type (get_tenv cx) (post_value_type cenv slice) =
        SOME (BaseTV (BytesT (Dynamic m)))` by simp[] >>
   rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) expr_sim_full_of_vv_with_buffer >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `BaseTV (BytesT (Dynamic m))`
     (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>

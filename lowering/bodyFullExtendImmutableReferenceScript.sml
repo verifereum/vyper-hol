@@ -1320,11 +1320,16 @@ Resume immutable_reference_subscript_step[tuple_finish]:
                          `mid1 with gas_obs := []`,`mid1 with gas_obs := []`] >>
          qpat_assum `!gs. extend_place cx _ _ _ = _` (qspec_then `[]` ACCEPT_TAC)) >>
      first_assum ACCEPT_TAC) >>
-  simp[] >> rpt strip_tac >> gvs[] >>
-  irule immutable_target_fixed_snoc >> rpt conj_tac
-  >- (qexistsl_tac [`k`,`TupleTV tvs`] >> simp[])
-  >- (qexistsl_tac [`k+field_off`,`EL (Num n) tvs`] >> simp[Abbr `field_off`]) >>
-  fs[allocLimitsTheory.target_through_dynarray_def]
+  simp[] >> rpt strip_tac >> gvs[]
+  >~ [`fixed_shape_path itv _`]
+  >- (match_mp_tac (Q.INST [`k` |-> `k`,`k'` |-> `field_off+k`,
+        `tv` |-> `TupleTV tvs`,`tv'` |-> `EL (Num n) tvs`]
+        immutable_target_fixed_snoc) >>
+      qpat_assum `~target_through_dynarray cenv (SubscriptTarget bt e)`
+        (mp_tac o ONCE_REWRITE_RULE [allocLimitsTheory.target_through_dynarray_def]) >>
+      simp[] >> strip_tac >> first_assum (drule_then ACCEPT_TAC)) >>
+  irule target_subscript_ctor_immutable_kept >>
+  qexistsl [`t1`,`tn1`] >> simp[ctor_immutable_kept_def]
 QED
 
 Finalise immutable_reference_subscript_step[local]

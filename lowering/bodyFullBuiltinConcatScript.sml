@@ -57,7 +57,7 @@ Proof
   drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
   simp[optionTheory.IS_SOME_EXISTS] >> disch_then (qx_choose_then `rty` assume_tac) >>
   drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
-    (Q.INST [`rty` |-> `rty`] bodyFullOfVVTheory.expr_sim_full_of_vv_with_buffer) >>
+    (Q.INST [`rty` |-> `rty`] bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner) >>
   simp[] >> suspend "lower_value"
 QED
 

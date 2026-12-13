@@ -631,7 +631,7 @@ Proof
   rewrite_tac[bodySimFullTheory.expr_sim_full_def] >> rpt strip_tac >>
   qpat_assum `expr_vv_sim_full _ _ _ _ _ _`
     (mp_then (Pat `expr_vv_sim_full _ _ _ _ _ _`) mp_tac
-      (Q.INST [`rty` |-> `BaseTV bt`] (SPEC_ALL expr_sim_full_of_vv_with_buffer))) >>
+      (Q.INST [`rty` |-> `BaseTV bt`] (SPEC_ALL expr_sim_full_of_vv_with_unwrap_owner))) >>
   disch_then (qspecl_then
     [`bt`,`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>

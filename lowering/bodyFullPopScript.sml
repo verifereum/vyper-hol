@@ -1397,7 +1397,8 @@ QED
 
 Triviality pop_target_accesses:
   !bt.
-    vyperTypeCallGraph$int_calls_expr (target_to_expr bt) = vyperTypeCallGraph$int_calls_target bt /\
+    vyperTypeCallGraph$int_calls_expr_when T (target_to_expr bt) =
+      vyperTypeCallGraph$int_calls_target_when T bt /\
     (!a. MEM a (vyperSubscriptOverlap$accesses_expr (target_to_expr bt)) ==>
          MEM a (vyperSubscriptOverlap$accesses_target bt))
 Proof

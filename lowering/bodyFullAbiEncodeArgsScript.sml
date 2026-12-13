@@ -194,7 +194,7 @@ Proof
     (assume_tac o REWRITE_RULE [compile_abi_encode_args_def, gasShadowCompileBaseTheory.lowered_value_type_gas_shadow_env]) >>
   mp_tac (Q.INST [`cenv` |-> `ce`, `kw_es` |-> `[]:expr list`, `xs` |-> `args`,
     `sb` |-> `st`, `shadow_sb` |-> `shadow_st`]
-    (Q.SPEC `T` extcall_request_positional_packing_outcome_named)) >>
+    (Q.SPEC `T` extcall_request_positional_packing_outcome_named_kept)) >>
   simp[NoAsms] >> impl_tac >- asm_rewrite_tac[] >>
   qpat_assum `ce.ce_modules = mods` (fn eq =>
     disch_then (assume_tac o REWRITE_RULE [eq])) >>

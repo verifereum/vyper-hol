@@ -1185,7 +1185,7 @@ Proof
   drule_all_then strip_assume_tac log_full_snapshot_cuts >>
   mp_tac (Q.INST [`xs` |-> `args`,`kw_es` |-> `[]`,`svs` |-> `saved`,
     `sb` |-> `sm`,`shadow_sb` |-> `shadow_sm`]
-    (SPEC_ALL extcall_request_positional_packing_outcome)) >>
+    (SPEC_ALL extcall_request_positional_packing_outcome_kept)) >>
   impl_tac >- asm_rewrite_tac [MAP] >>
   disch_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ captureQ captureR` >>

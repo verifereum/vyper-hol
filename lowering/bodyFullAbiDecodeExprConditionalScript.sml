@@ -362,7 +362,7 @@ Resume abi_decode_singleton_vv_full[continuation]:
   qpat_assum `expr_type e = BaseT _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
   disch_tac >> irule gas_outcome_full_mods_post_mono >>
   goal_assum (drule_at Any) >>
-  simp[expr_type_def] >>
+  simp[expr_type_def,contextTheory.vv_location_def,contextTheory.mk_ptr_def] >>
   rpt strip_tac >> gvs[] >>
   `expr_accesses ce.ce_modules (TypeBuiltin ty (AbiDecode unwrap) ty [e]) =
    expr_accesses ce.ce_modules e` by
