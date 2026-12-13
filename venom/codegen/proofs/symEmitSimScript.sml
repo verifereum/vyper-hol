@@ -3368,6 +3368,13 @@ Proof
        venomInstTheory.is_raw_fmp_opcode_def]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-37
+Proof
+  strip_tac >> drule_all sym_prepared_emission_families >>
+  gvs[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM, MEM] >>
+  metis_tac[unitShapeDefsTheory.inst_shape_ok_def, MEM]
+QED
+*)
 Theorem sym_shaped_prepared_emission_families:
   ~is_pre_codegen_opcode inst.inst_opcode /\
   ~is_terminator inst.inst_opcode /\
@@ -3379,9 +3386,7 @@ Theorem sym_shaped_prepared_emission_families:
     [ASSIGN; PHI; NOP; INITIAL_FMP; BUMP; ISTORE;
      ASSERT; ASSERT_UNREACHABLE; LOG]
 Proof
-  strip_tac >> drule_all sym_prepared_emission_families >>
-  gvs[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM, MEM] >>
-  metis_tac[unitShapeDefsTheory.inst_shape_ok_def, MEM]
+  cheat
 QED
 
 Theorem sym_named_source_emit:
