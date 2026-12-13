@@ -829,14 +829,13 @@ Proof
      simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def, vyperASTTheory.expr_type_def]) >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened, expr_sim_full_def] >>
   rpt strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) bodyFullOfVVTheory.expr_sim_full_of_vv_with_buffer >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rty`
     (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >-
-    (conj_tac
-     >- (simp[loweringPostsTheory.post_value_type_def, vyperASTTheory.expr_type_def] >>
-         first_assum ACCEPT_TAC) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+    (rpt conj_tac >>
+     pure_rewrite_tac[loweringPostsTheory.post_value_type_def, vyperASTTheory.expr_type_def] >>
+     first_assum ACCEPT_TAC)) >> strip_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> qexists_tac `v` >> simp[]
