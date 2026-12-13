@@ -1811,7 +1811,7 @@ Definition evaluate_def:
     target <- eval_exprs cx (TAKE 1 es);
     nargs <<- LENGTH (FST (SND sig));
     (* Each argument is read as it is evaluated, before later arguments and
-       the keyword operands run (Vyper 0.5.0b1 snapshot_value_for_delayed_use). *)
+       the keyword operands run (snapshot_value_for_delayed_use in the pinned compiler). *)
     vs <- eval_exprs cx (TAKE nargs (DROP 1 es));
     kwargs <- eval_exprs cx (DROP (1 + nargs) es);
     eval_ext_call cx is_static skip_check sig opts (target ++ vs ++ kwargs)
@@ -1828,7 +1828,7 @@ Definition evaluate_def:
     type_check (LENGTH es ≤ LENGTH args ∧
            LENGTH args - LENGTH es ≤ LENGTH dflts) "IntCall args length";
     (* Each argument is read as it is evaluated, before later arguments run
-       (Vyper 0.5.0b1 snapshot_value_for_delayed_use). *)
+       (snapshot_value_for_delayed_use in the pinned compiler). *)
     vs <- eval_exprs cx es;
     needed_dflts <<- DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts;
     cxd <<- cx with stk updated_by CONS (src_id_opt, fn);

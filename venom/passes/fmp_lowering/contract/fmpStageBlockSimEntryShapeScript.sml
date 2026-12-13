@@ -486,7 +486,7 @@ Proof
      conj_tac >- metis_tac[] >>
      gen_tac >> strip_tac >>
      `RTC (\a b. MEM b (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) a)) lbl l` by
-       (irule RTC_MONOTONE >> goal_assum (drule_at Any) >> simp[fmp_strip_cfg_edge]) >>
+       (irule fmp_strip_cfg_path >> first_assum ACCEPT_TAC) >>
      first_x_assum drule >> simp[]) >>
   `root = mk_inst root.inst_id INITIAL_FMP [Lit (n2w bound)] [runner]` by
     simp[mk_inst_def, instruction_component_equality] >>
