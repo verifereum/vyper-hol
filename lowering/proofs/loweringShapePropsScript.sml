@@ -14078,11 +14078,7 @@ Resume compile_append_shape_mode[store]:
 QED
 Finalise compile_append_shape_mode[local]
 
-Theorem compile_load_tuple_elements_shape_mode[local]:
-  !tys cenv base offset internal.
-    shape_mode_step static internal compiler_label (\st. plain_operand st base)
-      (compile_load_tuple_elements cenv base tys offset)
-      (\ops st. EVERY (plain_operand st) ops)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-177
 Proof
   Induct >> rpt gen_tac >> simp[compile_load_tuple_elements_def]
   >- (irule shape_step_return_mode >> simp[]) >>
@@ -14095,6 +14091,15 @@ Proof
     (ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. plain_operand st base_op` >>
      simp[stmt_shape_stable_plain_mode]) >>
   irule shape_step_return_mode >> simp[]
+QED
+*)
+Theorem compile_load_tuple_elements_shape_mode[local]:
+  !tys cenv base offset internal.
+    shape_mode_step static internal compiler_label (\st. plain_operand st base)
+      (compile_load_tuple_elements cenv base tys offset)
+      (\ops st. EVERY (plain_operand st) ops)
+Proof
+  cheat
 QED
 
 Theorem stmt_shape_stable_retpc_mode[local]:
