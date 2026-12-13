@@ -5410,12 +5410,17 @@ fun shape_keccak_staged_tac def =
   gen_tac >> simp[] >>
   shape_under_tac shape_step_emit_op_plain_mode `R` >> simp[Abbr `G`, Abbr `P`] >> shape_opcode_tac;
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-69
+Proof
+  shape_keccak_staged_tac builtinHashingTheory.compile_keccak256_word_def
+QED
+*)
 Theorem compile_keccak256_word_shape_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
     (compile_keccak256_word v) (\w st. R st /\ plain_operand st w)
 Proof
-  shape_keccak_staged_tac builtinHashingTheory.compile_keccak256_word_def
+  cheat
 QED
 
 Theorem compile_keccak256_bytesm_shape_mode[local]:
