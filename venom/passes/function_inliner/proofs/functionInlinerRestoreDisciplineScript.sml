@@ -2772,3 +2772,512 @@ Proof
   ho_match_mp_tac RTC_INDUCT >>
   metis_tac[inl_restore_unwritten_jump_path, RTC_TRANSITIVE, transitive_def, RTC_REFL]
 QED
+
+Theorem inl_restore_jump_cfg[local]:
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+    fn.fn_blocks /\ inl_restore_unwritten_jump fn v (lbl,k) (dst,j) ==>
+  fn_cfg_edge fn lbl dst /\
+  ?bb. lookup_block lbl fn.fn_blocks = SOME bb /\
+    inl_restore_unwritten_interval bb v k (LENGTH bb.bb_instructions)
+Proof
+  strip_tac >> fs[inl_restore_unwritten_jump_def] >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM, venomExecProofsTheory.lookup_block_label] >>
+  fs[EVERY_MEM, fn_cfg_edge_def, bb_succs_def] >>
+  qexists_tac `bb` >> res_tac >> Cases_on `bb.bb_instructions` >> fs[MEM_nub]
+QED
+
+Theorem inl_restore_unwritten_jump_trace:
+  ALL_DISTINCT (fn_labels fn) /\
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      fn.fn_blocks /\
+  RTC (inl_restore_unwritten_jump fn v) (entry,0) stop ==>
+  case stop of (lbl,k) =>
+    k = 0 /\ ?path. is_fn_path fn path /\ path <> [] /\
+      HD path = entry /\ LAST path = lbl /\ ~inline_da_past fn path v
+Proof
+  strip_tac >> pop_assum mp_tac >> qid_spec_tac `stop` >>
+  ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >>
+  conj_tac
+  >- (simp[inline_da_past_def] >> qexists_tac `[entry]` >> simp[is_fn_path_def, FRONT_DEF]) >>
+  rpt gen_tac >> PairCases_on `stop` >> PairCases_on `stop'` >>
+  simp[] >> rpt strip_tac >> gvs[] >>
+  rename1 `inl_restore_unwritten_jump fn v (LAST path,0) (final_label,idx)` >>
+  `idx = 0` by fs[inl_restore_unwritten_jump_def] >>
+  drule_all inl_restore_jump_cfg >> strip_tac >>
+  qexists_tac `path ++ [final_label]` >>
+  simp[LAST_APPEND, HD_APPEND_NOT_NIL,
+       SIMP_RULE bool_ss [SNOC_APPEND] cfgNormSupplySimTheory.supply_path_snoc,
+       SIMP_RULE bool_ss [SNOC_APPEND] FRONT_SNOC] >>
+  CCONTR_TAC >>
+  qpat_x_assum `~~inline_da_past fn _ v`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inline_da_past_def, inline_da_local_def,
+      SIMP_RULE bool_ss [SNOC_APPEND] FRONT_SNOC]) >>
+  rename1 `MEM pred.bb_label path` >>
+  `pred.bb_label = LAST path \/ MEM pred.bb_label (FRONT path)` by
+    (qpat_assum `MEM pred.bb_label path` mp_tac >>
+     metis_tac[APPEND_FRONT_LAST, MEM_APPEND, MEM])
+  >~ [`MEM pred.bb_label (FRONT path)`]
+  >- (qpat_x_assum `~inline_da_past fn path v` mp_tac >>
+      simp[inline_da_past_def, inline_da_local_def] >> metis_tac[]) >>
+  `pred = bb` by
+    metis_tac[venomExecProofsTheory.MEM_lookup_block, fn_labels_def, optionTheory.SOME_11] >>
+  gvs[inl_restore_unwritten_interval_def]
+QED
+
+Theorem inl_restore_entry_unwritten_no_read:
+  wf_function fn /\ fn_defs_reach_uses fn /\
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      fn.fn_blocks /\
+  fn_entry_label fn = SOME entry /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME inst /\ inst.inst_opcode <> PHI /\
+  RTC (inl_restore_unwritten_edge fn v) (entry,0) (lbl,k) ==>
+  ~MEM (Var v) inst.inst_operands
+Proof
+  strip_tac >>
+  `EVERY bb_well_formed fn.fn_blocks` by fs[EVERY_MEM] >>
+  drule_all inl_restore_unwritten_path_to_jumps >> simp[] >>
+  disch_then (Q.X_CHOOSE_THEN `lo` (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all inl_restore_unwritten_jump_trace >> simp[] >> strip_tac >>
+  `~inline_da_local bb k v` by
+    (Cases_on `lo = k` >> fs[inline_da_local_def, inl_restore_unwritten_interval_def] >>
+     metis_tac[]) >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM, venomExecProofsTheory.lookup_block_label] >>
+  `inline_da_entry_path fn path bb.bb_label` by simp[inline_da_entry_path_def] >>
+  fs[get_instruction_def, AllCaseEqs()] >>
+  metis_tac[inline_da_source_use]
+QED
+
+Theorem inl_restore_rewrite_nonreturn_positions[local]:
+  !xs k.
+    EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) xs ==>
+    LENGTH (FST (rewrite_inline_insts args outs ret xs k)) = LENGTH xs /\
+    MAP (\i. i.inst_outputs) (FST (rewrite_inline_insts args outs ret xs k)) =
+      MAP (\i. i.inst_outputs) xs /\
+    !j. j < LENGTH xs /\ ~is_param_opcode (EL j xs).inst_opcode ==>
+      EL j (FST (rewrite_inline_insts args outs ret xs k)) = EL j xs
+Proof
+  Induct >> simp[rewrite_inline_insts_def, pairTheory.UNCURRY] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `is_param_opcode h.inst_opcode` >>
+  Cases_on `k < LENGTH args` >>
+  simp[rewrite_inline_inst_def] >>
+  rpt strip_tac >> Cases_on `j` >> fs[] >> metis_tac[]
+QED
+
+Theorem inl_restore_clone_prefix_positions:
+  inline_da_clone_layout p labs args outs ret bb tb /\
+  n <= LENGTH bb.bb_instructions /\
+  EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) (TAKE n bb.bb_instructions) ==>
+  n <= LENGTH tb.bb_instructions /\
+  (n = LENGTH bb.bb_instructions ==> LENGTH tb.bb_instructions = n) /\
+  !j. j < n ==>
+      (EL j tb.bb_instructions).inst_outputs = MAP (\v. STRCAT p v) (EL j bb.bb_instructions).inst_outputs /\
+      (~is_param_opcode (EL j bb.bb_instructions).inst_opcode ==>
+       inline_inst_fields (EL j tb.bb_instructions) =
+       inline_inst_fields (clone_instruction p labs (EL j bb.bb_instructions)))
+Proof
+  strip_tac >>
+  qabbrev_tac `xs = MAP (clone_instruction p labs) (TAKE n bb.bb_instructions)` >>
+  `EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) xs /\ LENGTH xs = n` by
+    fs[Abbr `xs`, EVERY_MAP, clone_instruction_def, combinTheory.o_DEF] >>
+  drule inl_restore_rewrite_nonreturn_positions >>
+  disch_then (qspecl_then [`ret`, `outs`, `args`, `0`] strip_assume_tac) >>
+  `MAP (clone_instruction p labs) bb.bb_instructions =
+    xs ++ MAP (clone_instruction p labs) (DROP n bb.bb_instructions)` by
+    (simp[Abbr `xs`] >> PURE_REWRITE_TAC [GSYM MAP_APPEND, TAKE_DROP] >> REFL_TAC) >>
+  fs[inline_da_clone_layout_def, rewrite_inline_insts_append, MAP_APPEND] >>
+  `n <= LENGTH tb.bb_instructions` by
+    (qpat_x_assum `MAP _ tb.bb_instructions = _` (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list) list -> num`)) >>
+     simp[]) >>
+  simp[] >> conj_tac
+  >- (strip_tac >>
+      qpat_assum `MAP _ tb.bb_instructions = _`
+        (mp_tac o AP_TERM (Term `LENGTH : (opcode # operand list # string list) list -> num`)) >>
+      simp[DROP_LENGTH_NIL, rewrite_inline_insts_def]) >>
+  rpt strip_tac >>
+  `inline_inst_fields (EL j tb.bb_instructions) =
+   inline_inst_fields (EL j (FST (rewrite_inline_insts args outs ret xs 0)))` by
+    (qpat_x_assum `MAP _ tb.bb_instructions = _` (mp_tac o REWRITE_RULE [LIST_EQ_REWRITE]) >>
+     simp[EL_MAP, EL_APPEND1]) >>
+  `EL j xs = clone_instruction p labs (EL j bb.bb_instructions)` by
+    simp[Abbr `xs`, EL_MAP, EL_TAKE] >>
+  rpt conj_tac
+  >- (qpat_x_assum `MAP (\i. i.inst_outputs) _ = _` (mp_tac o AP_TERM (Term `EL j : string list list -> string list`)) >>
+      fs[EL_MAP, inline_inst_fields_def, clone_instruction_def, ETA_AX]) >>
+  rpt strip_tac >> fs[clone_instruction_def] >> metis_tac[]
+QED
+
+Theorem inl_restore_nonreturn_prefix[local]:
+  bb_well_formed bb ==>
+  EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP)
+    (TAKE (PRE (LENGTH bb.bb_instructions)) bb.bb_instructions) /\
+  (~inline_cfg_returns bb ==>
+   EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) bb.bb_instructions)
+Proof
+  simp[bb_well_formed_def, EVERY_MEM, MEM_EL, LENGTH_TAKE, EL_TAKE,
+       inline_cfg_returns_def, LAST_EL] >>
+  rpt strip_tac >>
+  rename1 `idx < _` >>
+  `idx < LENGTH bb.bb_instructions` by decide_tac >>
+  `is_terminator (EL idx bb.bb_instructions).inst_opcode` by gvs[is_terminator_def, EL_TAKE] >>
+  `idx = PRE (LENGTH bb.bb_instructions)` by metis_tac[] >>
+  gvs[GSYM LAST_EL]
+QED
+
+Theorem inl_restore_clone_interval_to_source:
+  inline_da_clone_layout p labs args outs ret bb tb /\
+  bb_well_formed bb /\ hi <= LENGTH bb.bb_instructions /\
+  (inline_cfg_returns bb ==> hi < LENGTH bb.bb_instructions) /\
+  inl_restore_unwritten_interval tb (STRCAT p x) lo hi ==>
+  inl_restore_unwritten_interval bb x lo hi
+Proof
+  strip_tac >>
+  `EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) (TAKE hi bb.bb_instructions)` by
+    (drule inl_restore_nonreturn_prefix >> strip_tac >>
+     Cases_on `inline_cfg_returns bb`
+     >- (`hi <= PRE (LENGTH bb.bb_instructions)` by (fs[] >> decide_tac) >>
+         simp[EVERY_MEM] >> rpt strip_tac >>
+         `MEM i (TAKE (PRE (LENGTH bb.bb_instructions)) bb.bb_instructions)` by
+           metis_tac[rich_listTheory.TAKE_TAKE_T, MEM_TAKE] >>
+         fs[EVERY_MEM] >> metis_tac[]) >>
+     fs[EVERY_MEM] >> metis_tac[MEM_TAKE]) >>
+  drule_all inl_restore_clone_prefix_positions >> strip_tac >>
+  fs[inl_restore_unwritten_interval_def] >>
+  rpt strip_tac >> res_tac >>
+  fs[MEM_MAP] >> metis_tac[]
+QED
+
+Theorem inl_restore_callee_jump_projection[local]:
+  inline_cfg_namespace caller callee cut ret p entry /\
+  inline_cfg_edges caller callee out cut ret p entry
+      (\l. ?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb) /\
+  wf_function callee /\ ALL_DISTINCT (fn_labels out) /\
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      callee.fn_blocks /\
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      out.fn_blocks /\
+  (!bb. MEM bb callee.fn_blocks ==> ?tb. MEM tb out.fn_blocks /\
+    inline_da_clone_layout p (fn_labels callee) args outs ret bb tb) /\
+  MEM lbl (fn_labels callee) /\
+  inl_restore_unwritten_jump out (STRCAT p x) (STRCAT p lbl,k) (dst,j) ==>
+  dst = ret \/ ?dest. MEM dest (fn_labels callee) /\ dst = STRCAT p dest /\
+    inl_restore_unwritten_jump callee x (lbl,k) (dest,j)
+Proof
+  strip_tac >>
+  drule_all inl_restore_jump_cfg >> strip_tac >>
+  rename1 `lookup_block (STRCAT p lbl) out.fn_blocks = SOME tb` >>
+  `?bb. lookup_block lbl callee.fn_blocks = SOME bb` by
+    metis_tac[venomExecProofsTheory.MEM_lookup_block, fn_labels_def, MEM_MAP, wf_function_def] >>
+  `MEM bb callee.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM, venomExecProofsTheory.lookup_block_label] >>
+  `inline_da_clone_layout p (fn_labels callee) args outs ret bb tb` by
+    (qpat_x_assum `!bb. MEM bb callee.fn_blocks ==> _` drule >> strip_tac >>
+     fs[inline_da_clone_layout_def] >>
+     metis_tac[venomExecProofsTheory.MEM_lookup_block, fn_labels_def, optionTheory.SOME_11]) >>
+  `bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+      get_successors (LAST bb.bb_instructions)` by fs[EVERY_MEM] >>
+  `~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> ret` by
+    fs[inline_cfg_namespace_def] >>
+  qpat_x_assum `inline_cfg_edges _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [inline_cfg_edges_def]) >>
+  disch_then (qspecl_then [`STRCAT p lbl`, `dst`] mp_tac) >>
+  simp[stringTheory.STRCAT_11] >>
+  `cut <> STRCAT p lbl /\ STRCAT p lbl <> cut` by
+    (fs[inline_cfg_namespace_def] >> metis_tac[]) >>
+  `!d. ~fn_cfg_edge caller (STRCAT p lbl) d` by
+    metis_tac[inline_cfg_edge_labels, inline_cfg_namespace_def] >>
+  simp[] >> Cases_on `inline_cfg_returns bb` >> simp[] >>
+  rpt strip_tac >>
+  rename1 `fn_cfg_edge callee lbl dest` >>
+  disj2_tac >> qexists_tac `dest` >>
+  `MEM dest (fn_labels callee)` by
+    metis_tac[inline_cfg_edge_labels, wf_function_def] >>
+  `EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP)
+      (TAKE (LENGTH bb.bb_instructions) bb.bb_instructions)` by
+    fs[inl_restore_nonreturn_prefix, TAKE_LENGTH_ID] >>
+  mp_tac (Q.INST [`n` |-> `LENGTH bb.bb_instructions`, `labs` |-> `fn_labels callee`]
+    inl_restore_clone_prefix_positions) >>
+  simp[] >> strip_tac >>
+  `inl_restore_unwritten_interval bb x k (LENGTH bb.bb_instructions)` by
+    (irule inl_restore_clone_interval_to_source >> simp[] >> metis_tac[]) >>
+  `k < LENGTH bb.bb_instructions /\ j = 0` by
+    fs[inl_restore_unwritten_jump_def] >>
+  `MEM dest (bb_succs bb)` by
+    metis_tac[cfgNormSupplySimTheory.fn_cfg_edge_member_label, wf_function_def] >>
+  fs[inl_restore_unwritten_jump_def, bb_succs_def, bb_well_formed_def] >>
+  Cases_on `bb.bb_instructions` >> fs[MEM_nub]
+QED
+
+Theorem inl_restore_into_callee[local]:
+  inline_cfg_namespace caller callee cut ret p entry /\
+  inline_cfg_edges caller callee out cut ret p entry exits /\
+  MEM dest (fn_labels callee) /\ fn_cfg_edge out start (STRCAT p dest) /\
+  (!lbl. MEM lbl (fn_labels callee) ==> start <> STRCAT p lbl) ==>
+  dest = entry
+Proof
+  strip_tac >>
+  qpat_x_assum `inline_cfg_edges _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [inline_cfg_edges_def]) >>
+  disch_then (qspecl_then [`start`, `STRCAT p dest`] mp_tac) >>
+  fs[inline_cfg_namespace_def, stringTheory.STRCAT_11] >>
+  metis_tac[inline_cfg_edge_labels]
+QED
+
+Theorem inl_restore_callee_jumps_projection:
+  inline_cfg_namespace caller callee cut ret p entry /\
+  inline_cfg_edges caller callee out cut ret p entry
+    (\l. ?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb) /\
+  wf_function callee /\ ALL_DISTINCT (fn_labels out) /\
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      callee.fn_blocks /\
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      out.fn_blocks /\
+  (!bb. MEM bb callee.fn_blocks ==> ?tb. MEM tb out.fn_blocks /\
+    inline_da_clone_layout p (fn_labels callee) args outs ret bb tb) /\
+  RTC (inl_restore_unwritten_jump out (STRCAT p x)) (STRCAT p start,lo) pos ==>
+  !lbl k. MEM lbl (fn_labels callee) /\ pos = (STRCAT p lbl,k) ==>
+    RTC (inl_restore_unwritten_jump callee x) (start,lo) (lbl,k) \/
+    RTC (inl_restore_unwritten_jump callee x) (entry,0) (lbl,k)
+Proof
+  strip_tac >> pop_assum mp_tac >> qid_spec_tac `pos` >>
+  ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> conj_tac
+  >- simp[stringTheory.STRCAT_11] >>
+  rpt gen_tac >>
+  PairCases_on `pos` >> PairCases_on `pos'` >>
+  rpt strip_tac >> gvs[] >>
+  rename1 `inl_restore_unwritten_jump out (STRCAT p x) (old_label,old_index) (STRCAT p lbl,k)` >>
+  Cases_on `?src. MEM src (fn_labels callee) /\ old_label = STRCAT p src`
+  >- (gvs[] >>
+      drule_all inl_restore_callee_jump_projection >> simp[] >>
+      fs[inline_cfg_namespace_def, stringTheory.STRCAT_11] >>
+      metis_tac[RTC_RULES_RIGHT1]) >>
+  drule_all inl_restore_jump_cfg >> strip_tac >>
+  `lbl = entry` by metis_tac[inl_restore_into_callee] >>
+  `k = 0` by fs[inl_restore_unwritten_jump_def] >>
+  simp[]
+QED
+
+Theorem inl_restore_rewrite_read_position[local]:
+  !xs k j.
+    ~MEM (Var v) args /\
+    EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+      ~MEM (Var v) i.inst_operands) xs /\
+    EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) (FRONT xs) /\
+    j < LENGTH (FST (rewrite_inline_insts args outs ret xs k)) /\
+    MEM (Var v) (EL j (FST (rewrite_inline_insts args outs ret xs k))).inst_operands ==>
+    j < LENGTH xs /\ EL j (FST (rewrite_inline_insts args outs ret xs k)) = EL j xs /\
+    MEM (Var v) (EL j xs).inst_operands /\
+    ~is_param_opcode (EL j xs).inst_opcode /\
+    (EL j xs).inst_opcode <> RET /\ (EL j xs).inst_opcode <> RETFMP
+Proof
+  Induct >> simp[rewrite_inline_insts_def, pairTheory.UNCURRY] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `h.inst_opcode = RET \/ h.inst_opcode = RETFMP`
+  >- (`xs = []` by (Cases_on `xs` >> fs[FRONT_DEF] >> metis_tac[]) >>
+      `FILTER (\i. MEM (Var v) i.inst_operands)
+          (FST (rewrite_inline_insts args outs ret [h] k)) = []` by
+        (irule EQ_TRANS >>
+         qexists_tac `FILTER (\i. MEM (Var v) i.inst_operands) [h]` >>
+         conj_tac >- (irule inl_restore_rewrite_reads >> simp[] >> metis_tac[]) >>
+         fs[] >> metis_tac[]) >>
+      `MEM (EL j (FST (rewrite_inline_insts args outs ret [h] k)))
+          (FILTER (\i. MEM (Var v) i.inst_operands) (FST (rewrite_inline_insts args outs ret [h] k)))` by
+        (simp[MEM_FILTER] >> fs[rewrite_inline_insts_def, pairTheory.UNCURRY] >>
+         metis_tac[EL_MEM]) >>
+      gvs[]) >>
+  `EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) (FRONT xs)` by
+    (Cases_on `xs` >> fs[FRONT_DEF]) >>
+  Cases_on `is_param_opcode h.inst_opcode` >>
+  Cases_on `k < LENGTH args` >>
+  fs[rewrite_inline_inst_def] >>
+  Cases_on `j` >> gvs[EL_MEM, ADD1, LESS_MONO_EQ] >> metis_tac[]
+QED
+
+Theorem inl_restore_clone_read_position:
+  inline_da_clone_layout p labs args outs ret bb tb /\
+  bb_well_formed bb /\ ~MEM (Var (STRCAT p x)) args /\
+  EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+    ~MEM (Var x) i.inst_operands) bb.bb_instructions /\
+  j < LENGTH tb.bb_instructions /\
+  MEM (Var (STRCAT p x)) (EL j tb.bb_instructions).inst_operands ==>
+  j < LENGTH bb.bb_instructions /\ MEM (Var x) (EL j bb.bb_instructions).inst_operands /\
+  ~(inline_cfg_returns bb /\ j = PRE (LENGTH bb.bb_instructions)) /\
+  inline_inst_fields (EL j tb.bb_instructions) =
+    inline_inst_fields (clone_instruction p labs (EL j bb.bb_instructions))
+Proof
+  strip_tac >>
+  `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
+  drule inl_restore_nonreturn_prefix >> strip_tac >>
+  qabbrev_tac `xs = MAP (clone_instruction p labs) bb.bb_instructions` >>
+  qabbrev_tac `ys = FST (rewrite_inline_insts args outs ret xs 0)` >>
+  `EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+    ~MEM (Var (STRCAT p x)) i.inst_operands) xs` by
+    fs[Abbr `xs`, EVERY_MAP, combinTheory.o_DEF, clone_instruction_def,
+       inline_da_clone_operand_var, stringTheory.STRCAT_11] >>
+  `EVERY (\i. i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP) (FRONT xs)` by
+    (Cases_on `bb.bb_instructions` >>
+     fs[Abbr `xs`, Abbr `ys`, FRONT_DEF, EVERY_MAP, GSYM MAP_TAKE, combinTheory.o_DEF,
+        clone_instruction_def, rich_listTheory.FRONT_BY_TAKE]) >>
+  `MAP inline_inst_fields tb.bb_instructions = MAP inline_inst_fields ys` by
+    fs[inline_da_clone_layout_def, GSYM markerTheory.Abbrev_def] >>
+  `j < LENGTH ys` by metis_tac[LENGTH_MAP] >>
+  `inline_inst_fields (EL j tb.bb_instructions) = inline_inst_fields (EL j ys)` by
+    (
+     qpat_x_assum `MAP _ tb.bb_instructions = _`
+       (mp_tac o AP_TERM (Term `EL j : (opcode # operand list # string list) list ->
+         (opcode # operand list # string list)`)) >>
+     simp[EL_MAP]) >>
+  `MEM (Var (STRCAT p x)) (EL j ys).inst_operands` by fs[inline_inst_fields_def] >>
+  mp_tac (Q.INST [`v` |-> `STRCAT p x`] inl_restore_rewrite_read_position) >>
+  disch_then (qspecl_then [`xs`, `0`, `j`] mp_tac) >>
+  simp[GSYM markerTheory.Abbrev_def] >> strip_tac >>
+  fs[Abbr `xs`, EL_MAP, clone_instruction_def, inline_da_clone_operand_var,
+     stringTheory.STRCAT_11, inline_cfg_returns_def] >>
+  strip_tac >> gvs[EL_MAP, clone_instruction_def, GSYM LAST_EL]
+QED
+
+Theorem inl_restore_callee_read_after_restore:
+  inline_cfg_namespace caller callee cut ret p entry /\
+  inline_cfg_edges caller callee out cut ret p entry
+    (\l. ?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb) /\
+  wf_function callee /\ fn_defs_reach_uses callee /\ ALL_DISTINCT (fn_labels out) /\
+  fn_entry_label callee = SOME entry /\
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      callee.fn_blocks /\
+  EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      out.fn_blocks /\
+  (!bb. MEM bb callee.fn_blocks ==> ?tb. MEM tb out.fn_blocks /\
+    inline_da_clone_layout p (fn_labels callee) args outs ret bb tb) /\
+  ~MEM (Var (STRCAT p x)) args /\
+  EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+    ~MEM (Var x) i.inst_operands) (fn_insts callee) /\
+  inl_restore_redefined_before_use callee closing r roots /\ x IN roots /\
+  MEM lbl (fn_labels callee) /\
+  RTC (inl_restore_unwritten_edge out (STRCAT p x))
+    (STRCAT p closing.bb_label,SUC r) (STRCAT p lbl,k) /\
+  lookup_block (STRCAT p lbl) out.fn_blocks = SOME tb /\ get_instruction tb k = SOME inst /\
+  inst.inst_opcode <> PHI ==>
+  ~MEM (Var (STRCAT p x)) inst.inst_operands
+Proof
+  strip_tac >>
+  `EVERY bb_well_formed out.fn_blocks /\ EVERY bb_well_formed callee.fn_blocks` by fs[EVERY_MEM] >>
+  drule_all inl_restore_unwritten_path_to_jumps >> simp[] >>
+  disch_then (Q.X_CHOOSE_THEN `lo` (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  `?bb. lookup_block lbl callee.fn_blocks = SOME bb` by
+    metis_tac[venomExecProofsTheory.MEM_lookup_block, fn_labels_def, MEM_MAP, wf_function_def] >>
+  `MEM bb callee.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM, venomExecProofsTheory.lookup_block_label] >>
+  `inline_da_clone_layout p (fn_labels callee) args outs ret bb tb` by
+    (qpat_x_assum `!bb. MEM bb callee.fn_blocks ==> _` drule >> strip_tac >>
+     fs[inline_da_clone_layout_def] >>
+     metis_tac[venomExecProofsTheory.MEM_lookup_block, fn_labels_def, optionTheory.SOME_11]) >>
+  `EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+    ~MEM (Var x) i.inst_operands) bb.bb_instructions` by
+    (fs[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >> metis_tac[]) >>
+  CCONTR_TAC >>
+  `k < LENGTH tb.bb_instructions /\ EL k tb.bb_instructions = inst` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  `MEM (Var (STRCAT p x)) (EL k tb.bb_instructions).inst_operands` by fs[] >>
+  `bb_well_formed bb` by fs[EVERY_MEM] >>
+  mp_tac (Q.INST [`j` |-> `k:num`, `labs` |-> `fn_labels callee`] inl_restore_clone_read_position) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  `RTC (inl_restore_unwritten_edge callee x) (lbl,lo) (lbl,k)` by
+    (Cases_on `lo = k` >> simp[] >>
+     `inl_restore_unwritten_interval tb (STRCAT p x) lo k` by fs[] >>
+     `inl_restore_unwritten_interval bb x lo k` by
+       (irule inl_restore_clone_interval_to_source >> simp[] >> metis_tac[LESS_IMP_LESS_OR_EQ]) >>
+     metis_tac[inl_restore_unwritten_interval_path]) >>
+  `get_instruction bb k = SOME (EL k bb.bb_instructions)` by simp[get_instruction_def] >>
+  ` (EL k bb.bb_instructions).inst_opcode <> PHI` by
+    (fs[inline_inst_fields_def, clone_instruction_def] >> metis_tac[]) >>
+  Q.SUBGOAL_THEN `RTC (inl_restore_unwritten_jump callee x) (closing.bb_label,SUC r) (lbl,lo) \/
+    RTC (inl_restore_unwritten_jump callee x) (entry,0) (lbl,lo)` ASSUME_TAC
+  >- (mp_tac (Q.INST [`start` |-> `closing.bb_label`, `lo` |-> `SUC r`,
+       `pos` |-> `(STRCAT p lbl,lo)`] inl_restore_callee_jumps_projection) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qspecl_then [`lbl`, `lo`] mp_tac) >> simp[]) >>
+  qpat_x_assum `RTC (inl_restore_unwritten_jump callee x) _ _ \/ _` strip_assume_tac
+  >- (`RTC (inl_restore_unwritten_edge callee x) (closing.bb_label,SUC r) (lbl,k)` by
+        metis_tac[inl_restore_unwritten_jumps_path, RTC_TRANSITIVE, transitive_def] >>
+      fs[inl_restore_redefined_before_use_def] >> metis_tac[]) >>
+  `RTC (inl_restore_unwritten_edge callee x) (entry,0) (lbl,k)` by
+    metis_tac[inl_restore_unwritten_jumps_path, RTC_TRANSITIVE, transitive_def] >>
+  metis_tac[inl_restore_entry_unwritten_no_read]
+QED
+
+Theorem inl_restore_confined_positions[local]:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  inl_restore_confined fn opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst /\
+  x IN pointer_derived_vars fn {v} /\ MEM (Var x) inst.inst_operands ==>
+  inst.inst_opcode <> PHI /\ MEM bb (opening::closing::mids)
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by
+    (fs[get_instruction_def, AllCaseEqs()] >>
+     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+  `MEM inst (fn_insts fn)` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+  `inst = EL r closing.bb_instructions \/ MEM inst (inl_restore_interior opening a mids closing r)` by
+    (fs[inl_restore_confined_def] >> metis_tac[]) >>
+  `inst.inst_opcode <> PHI` by
+    (fs[extend_restore_ok_def, LET_THM, GSYM inl_restore_interior_def, EVERY_MEM] >> metis_tac[]) >>
+  simp[] >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+    EVERY (\bb. MEM bb fn.fn_blocks) mids /\ r < LENGTH closing.bb_instructions` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `?src. MEM src (opening::closing::mids) /\ MEM inst src.bb_instructions` by
+    (Cases_on `opening = closing` >>
+     fs[inl_restore_interior_def, MEM_APPEND, MEM_FLAT, MEM_MAP] >>
+     metis_tac[EL_MEM, MEM_TAKE, MEM_DROP_IMP, MEM]) >>
+  `MEM src fn.fn_blocks` by fs[EVERY_MEM] >>
+  `?idx. idx < LENGTH src.bb_instructions /\ EL idx src.bb_instructions = inst` by
+    metis_tac[MEM_EL] >>
+  `bb = src` by metis_tac[inl_restore_same_position] >>
+  fs[]
+QED
+
+Theorem inl_restore_callee_special_reads[local]:
+  canonical_param_prefix callee /\
+  extend_restore_ok callee.fn_blocks opening a mids closing r /\
+  inl_restore_confined callee opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  x IN pointer_derived_vars callee {v} ==>
+  EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+    ~MEM (Var x) i.inst_operands) (fn_insts callee)
+Proof
+  strip_tac >>
+  drule_all inl_restore_window_interior_ordinary >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  `(EL r closing.bb_instructions).inst_opcode = SETFMP` by fs[extend_restore_ok_def, LET_THM] >>
+  `i <> EL r closing.bb_instructions` by (CCONTR_TAC >> gvs[is_param_opcode_def]) >>
+  fs[inl_restore_confined_def] >> metis_tac[]
+QED
+
+Theorem inl_restore_fresh_invoke_args[local]:
+  inliner_site_fresh C ist /\ MEM caller (reachable_ctx C).ctx_functions /\
+  MEM call (fn_insts caller) ==>
+  ~MEM (Var (STRCAT (inline_prefix ist.is_inline_count) x))
+    (rotate_invoke_ops call.inst_operands)
+Proof
+  strip_tac >>
+  `!v. MEM (Var v) call.inst_operands ==> MEM v (cfgTransform$fn_all_vars caller)` by
+    (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     metis_tac[cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars]) >>
+  Cases_on `call.inst_operands` >> fs[rotate_invoke_ops_def, MEM_APPEND] >>
+  metis_tac[functionInlinerSiteFitFreshVarsTheory.inl_fit_reachable_var_fresh, MEM]
+QED
