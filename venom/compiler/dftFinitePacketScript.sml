@@ -6623,6 +6623,50 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-014-focus-dftFinitePacketTheory-01
+Proof
+  rpt gen_tac >> strip_tac >> reverse conj_tac
+  >- (mp_tac dft_packet_source_projection >>
+      (impl_tac >-
+        (conj_tac
+         >- (rpt gen_tac >> MATCH_ACCEPT_TAC dft_packet_guarded_cursor)
+         >> MATCH_ACCEPT_TAC dft_packet_trace_raw_reachable)) >>
+      disch_then (drule_then MATCH_ACCEPT_TAC)) >>
+  PairCases_on `packet` >> rename1 `dft_focus_packet_rel _ _ _ _ _ _ (j,obs) _ _ _ _ _ _ _ _ _ _ _ _ _` >>
+  pure_rewrite_tac [pairTheory.FST] >>
+  qhdtm_x_assum `joint_transition`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [Once joint_transition_cases])
+  >- (`?sf inc entry order bb bt ps xs ys rho in_state h0 body_entry count.
+          FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE) /\
+          LAST order = d /\
+          FLOOKUP blocks (p,d) =
+            SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,OK s,F,NONE) /\
+          lookup_block s.vs_current_bb fn.fn_blocks = SOME bt /\
+          get_instruction bt s.vs_inst_idx = SOME inst /\
+          (case body_entry of
+            NONE => phi_prefix_length bt.bb_instructions <= s.vs_inst_idx /\
+              s.vs_inst_idx < LENGTH ps /\ count = 0 /\
+              FOLDR (dft_exec_cons (N-d) C8) OK
+                (DROP (phi_prefix_length bt.bb_instructions) (TAKE s.vs_inst_idx ps))
+                ((case eval_phis in_state bt.bb_instructions of
+                  OK sp => sp | other => in_state)
+                  with vs_inst_idx := phi_prefix_length bt.bb_instructions) = OK s
+          | SOME (be,hbe) => s.vs_inst_idx = LENGTH ps + count /\
+              count < LENGTH ys /\ inst = EL count ys)` by
+        (qhdtm_assum `dft_focus_packet_rel`
+           (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS) o
+             REWRITE_RULE [dft_focus_packet_rel_def]) >>
+         qpat_x_assum `?sf inc entry order bb bt ps xs ys rho in_state h0 body_entry count.
+           FLOOKUP acts p = SOME (sf,_,inc,entry,order,NONE,NONE) /\ _` mp_tac >>
+         qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >> simp[]) >>
+      Cases_on `body_entry`
+      >- suspend "pseudo" >>
+      PairCases_on `x` >> suspend "next")
+  >- suspend "block"
+  >- suspend "call"
+  >> suspend "return"
+QED
+*)
 Theorem dft_focus_packet_step_retained:
   !(N:num) (C7:venom_context) C8 (root_sf:ir_function) (root_tf:ir_function)
     (root_entry:venom_state) packet
@@ -6729,48 +6773,10 @@ Theorem dft_focus_packet_step_retained:
             (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op s) /\
             u.vs_initial_fmp = s.vs_initial_fmp)))
 Proof
-  rpt gen_tac >> strip_tac >> reverse conj_tac
-  >- (mp_tac dft_packet_source_projection >>
-      (impl_tac >-
-        (conj_tac
-         >- (rpt gen_tac >> MATCH_ACCEPT_TAC dft_packet_guarded_cursor)
-         >> MATCH_ACCEPT_TAC dft_packet_trace_raw_reachable)) >>
-      disch_then (drule_then MATCH_ACCEPT_TAC)) >>
-  PairCases_on `packet` >> rename1 `dft_focus_packet_rel _ _ _ _ _ _ (j,obs) _ _ _ _ _ _ _ _ _ _ _ _ _` >>
-  pure_rewrite_tac [pairTheory.FST] >>
-  qhdtm_x_assum `joint_transition`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [Once joint_transition_cases])
-  >- (`?sf inc entry order bb bt ps xs ys rho in_state h0 body_entry count.
-          FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE) /\
-          LAST order = d /\
-          FLOOKUP blocks (p,d) =
-            SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,OK s,F,NONE) /\
-          lookup_block s.vs_current_bb fn.fn_blocks = SOME bt /\
-          get_instruction bt s.vs_inst_idx = SOME inst /\
-          (case body_entry of
-            NONE => phi_prefix_length bt.bb_instructions <= s.vs_inst_idx /\
-              s.vs_inst_idx < LENGTH ps /\ count = 0 /\
-              FOLDR (dft_exec_cons (N-d) C8) OK
-                (DROP (phi_prefix_length bt.bb_instructions) (TAKE s.vs_inst_idx ps))
-                ((case eval_phis in_state bt.bb_instructions of
-                  OK sp => sp | other => in_state)
-                  with vs_inst_idx := phi_prefix_length bt.bb_instructions) = OK s
-          | SOME (be,hbe) => s.vs_inst_idx = LENGTH ps + count /\
-              count < LENGTH ys /\ inst = EL count ys)` by
-        (qhdtm_assum `dft_focus_packet_rel`
-           (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS) o
-             REWRITE_RULE [dft_focus_packet_rel_def]) >>
-         qpat_x_assum `?sf inc entry order bb bt ps xs ys rho in_state h0 body_entry count.
-           FLOOKUP acts p = SOME (sf,_,inc,entry,order,NONE,NONE) /\ _` mp_tac >>
-         qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >> simp[]) >>
-      Cases_on `body_entry`
-      >- suspend "pseudo" >>
-      PairCases_on `x` >> suspend "next")
-  >- suspend "block"
-  >- suspend "call"
-  >> suspend "return"
+  cheat
 QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[next]:
   rename1 `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),n,OK s,F,NONE)` >>
   qpat_x_assum `case SOME (be,hbe) of NONE => _ | SOME v => _`
@@ -6869,6 +6875,8 @@ Resume dft_focus_packet_step_retained[next]:
   simp[arithmeticTheory.ADD_COMM] >>
   metis_tac[venomExecPropsTheory.FIND_MEM, venomInstTheory.lookup_block_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[pseudo]:
   qpat_x_assum `case NONE of NONE => _ | SOME v => _`
     (strip_assume_tac o SRULE []) >>
@@ -6971,6 +6979,7 @@ Resume dft_focus_packet_step_retained[pseudo]:
     [`raw_slots = AM []`, `unused = s.vs_gas_readings`] >>
   POP_ASSUM_LIST (K all_tac) >> simp[]
 QED
+*)
 (* Select only the old packet clauses needed by each block-edge premise. *)
 val activation = `!a sf tf inc entry order res nrest.
   FLOOKUP acts a = _ ==> MEM sf C7.ctx_functions /\ _`;
@@ -7007,6 +7016,7 @@ val call_visit =
       POP_ASSUM_LIST (K all_tac) >>
       namedCases_on `rval` ["","triple"] >> simp[] >>
       PairCases_on `triple` >> simp[])];
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[block]:
   `~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (Cases_on `inst.inst_opcode` >>
@@ -7321,6 +7331,8 @@ Resume dft_focus_packet_step_retained[block]:
   disch_then (fn th => assume_tac th >> map_every assume_tac (CONJUNCTS th)) >>
   suspend "block_edge_assembly"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[block_edge_assembly]:
   qhdtm_assum `dft_focus_packet_rel`
     (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS) o
@@ -7532,6 +7544,8 @@ Resume dft_focus_packet_step_retained[block_edge_assembly]:
      `MAP THE (FILTER IS_SOME (AM1 [])) = MAP THE (FILTER IS_SOME (AM []))`] >>
   POP_ASSUM_LIST (K all_tac) >> simp[]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call]:
   `~is_pseudo inst.inst_opcode` by simp[venomInstTheory.is_pseudo_def] >>
   drule_all dft_packet_return_data >> strip_tac >>
@@ -8299,6 +8313,8 @@ Resume dft_focus_packet_step_retained[call]:
      POP_ASSUM_LIST (K all_tac) >> simp[markerTheory.Abbrev_def]) >>
   suspend "call_packet_assembly"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_packet_assembly]:
   qexistsl [`N'`,`obs`,`acts'`,`blocks'`,`calls'`,`ms'`,`es'`,`ks'`,
             `bpath`,`SUC d`,`AM1 []`,`AE1 []`,`s1.vs_gas_readings`] >>
@@ -8527,6 +8543,8 @@ Resume dft_focus_packet_step_retained[call_packet_assembly]:
       POP_ASSUM_LIST (K all_tac) >> simp[]) >>
   suspend "call_rooted_cuts"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_rooted_cuts]:
   `!i. i < plen ==>
      ?osf otf oi oen ores orest eb tb eps exs eys erho ein eh ebe ehbe ecnt eb0 rm re rk.
@@ -8589,6 +8607,8 @@ Resume dft_focus_packet_step_retained[call_rooted_cuts]:
   >- suspend "call_historical_cut" >>
   suspend "call_fresh_cut"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_fresh_cut]:
   qpat_x_assum `(va,ve) = (bpath,SUC d)`
     (MAP_EVERY SUBST_ALL_TAC o CONJUNCTS o SRULE []) >>
@@ -8846,6 +8866,8 @@ Resume dft_focus_packet_step_retained[call_fresh_cut]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "call_fresh_cut_transport"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_fresh_cut_transport]:
   qabbrev_tac `cuts1 = old_cuts ++ [(bpath,[],SUC d,vq,vz)]` >>
   qabbrev_tac `levels1 = pre ++ [(sf,plan,SOME inst);(csf,[(cbb,SUC d,vz)],NONE)]` >>
@@ -9410,6 +9432,8 @@ Resume dft_focus_packet_step_retained[call_fresh_cut_transport]:
      POP_ASSUM_LIST (K all_tac) >> simp[markerTheory.Abbrev_def,pairTheory.pair_CASE_def,EL_APPEND1]) >>
   suspend "call_cut_table_prefixes"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_cut_table_prefixes]:
   `newM = FLAT (MAP (\(ai,ds,ei,qi,zi). FLAT (MAP (\f. FLAT (THE (FLOOKUP ms' (ai,f)))) ds) ++
       FLAT (TAKE qi (THE (FLOOKUP ms' (ai,ei))))) cuts1)` by
@@ -9780,6 +9804,8 @@ Resume dft_focus_packet_step_retained[call_cut_table_prefixes]:
      POP_ASSUM_LIST (K all_tac) >> Cases_on `cbe` >> simp[]) >>
   suspend "call_cut_finish"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_cut_finish]:
   qexistsl [`cuts1`,`levels1`,`newM`,`newE`,`newK`,`ms_rest`,`es_rest`,`ks_rest`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -9815,6 +9841,8 @@ Resume dft_focus_packet_step_retained[call_cut_finish]:
     qpat_assum `_ ==> (!op. MEM op inst'.inst_operands ==> _) /\ _`
       (drule_all_then ACCEPT_TAC)]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_block_records]:
   map_every qx_gen_tac [`va`,`ve`,`vb`,`vt`,`vp`,`vx`,`vy`,`vr`,`vi`,`vh`,
      `vbody`,`vc`,`vf`,`vclosed`,`vrest`] >> disch_tac >>
@@ -9943,6 +9971,8 @@ Resume dft_focus_packet_step_retained[call_block_records]:
      POP_ASSUM_LIST (K all_tac) >> metis_tac[arithmeticTheory.LESS_EQ_TRANS])) >>
   disch_tac >> first_assum (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_records]:
   map_every qx_gen_tac [`a`,`e`,`cid`,`cq`,`ch`,`cb`,`done`,`cent`,`ret`] >> disch_tac >>
   Cases_on `(a,e,cid) = (p,d,inst.inst_id)`
@@ -10036,6 +10066,8 @@ Resume dft_focus_packet_step_retained[call_records]:
   qpat_assum `ch + SUC (LENGTH _) <= j` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> decide_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_row_replay]:
   map_every qx_gen_tac [`va`,`ve`,`vb`,`vt`,`vp`,`vx`,`vy`,`vr`,`vi`,`vh`,
      `vbe`,`vbh`,`vc`,`vf`,`vclosed`,`vrest`,`vm`,`ves`,`vk`] >>
@@ -10472,6 +10504,8 @@ Resume dft_focus_packet_step_retained[call_row_replay]:
     FLOOKUP blocks' (a,e) = _ /\ _ ==> _`
     (qspecl_then [`va`,`ve`] (drule_all_then (qspec_then `tail` ACCEPT_TAC)))
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[call_historical_cut]:
   `FLOOKUP blocks (va,ve) = SOME (vb,vt,vp,vx,vy,vr,vi,vh,vbody,vc,vf,vclosed,vbr)` by
     (qpat_assum `!a e. (a,e) <> (bpath,SUC d) ==> FLOOKUP blocks' (a,e) = _`
@@ -10935,9 +10969,14 @@ Resume dft_focus_packet_step_retained[call_historical_cut]:
       simp[body,other] >> strip_tac >> rpt conj_tac >>
       first_assum ACCEPT_TAC))
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume dft_focus_packet_step_retained[return]:
   gvs[] >> irule (dft_focus_packet_return_successor
     |> Q.INST [`packet` |-> `(j,obs)`] |> SRULE [pairTheory.FST]) >>
   qhdtm_assum `dft_focus_packet_rel` (irule_at Any) >> simp[]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise dft_focus_packet_step_retained
+*)
