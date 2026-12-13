@@ -48,7 +48,6 @@ Theorem concretize_positions_preserves_wf:
   wf_function fn ==> wf_function (concretize_function_with_positions p fn)
 Proof
   strip_tac >> simp[concretize_function_with_positions_def] >>
-  irule clear_nops_function_preserves_wf >>
   irule map_transform_preserves_wf >>
   simp[concretize_positions_inst_id, concretize_positions_terminator,
        concretize_positions_nonterminator, concretize_positions_phi]
@@ -92,8 +91,8 @@ QED
 Theorem concretize_positions_labels:
   fn_labels (concretize_function_with_positions p fn) = fn_labels fn
 Proof
-  simp[concretize_function_with_positions_def, clear_nops_function_def,
-       function_map_transform_def, block_map_transform_def, clear_nops_block_def,
+  simp[concretize_function_with_positions_def,
+       function_map_transform_def, block_map_transform_def,
        fn_labels_def, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
@@ -101,12 +100,10 @@ Theorem concretize_positions_inst_preimage:
   MEM bb (concretize_function_with_positions p fn).fn_blocks /\
   MEM i bb.bb_instructions ==>
   ?oldbb oldi. MEM oldbb fn.fn_blocks /\ MEM oldi oldbb.bb_instructions /\
-    i = concretize_inst_with_positions p oldi /\ i.inst_opcode <> NOP
+    i = concretize_inst_with_positions p oldi
 Proof
-  simp[concretize_function_with_positions_def, clear_nops_function_def,
-       function_map_transform_def, block_map_transform_def, clear_nops_block_def,
-       MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
-  rpt strip_tac >> gvs[MEM_FILTER, MEM_MAP] >> metis_tac[]
+  rw[concretize_function_with_positions_def, function_map_transform_def, MEM_MAP] >>
+  gvs[block_map_transform_def, MEM_MAP] >> metis_tac[]
 QED
 
 Theorem concretize_positions_fn_inst_wf:
@@ -141,11 +138,9 @@ QED
 
 Theorem concretize_positions_blocks:
   (concretize_function_with_positions p fn).fn_blocks =
-  MAP (\bb. clear_nops_block
-    (block_map_transform (concretize_inst_with_positions p) bb)) fn.fn_blocks
+  MAP (block_map_transform (concretize_inst_with_positions p)) fn.fn_blocks
 Proof
-  simp[concretize_function_with_positions_def, clear_nops_function_def,
-       function_map_transform_def, MAP_MAP_o, combinTheory.o_DEF]
+  simp[concretize_function_with_positions_def, function_map_transform_def]
 QED
 
 Theorem concretize_positions_unchanged:
@@ -155,11 +150,9 @@ Proof
 QED
 
 Theorem concretize_positions_block_label:
-  (clear_nops_block
-    (block_map_transform (concretize_inst_with_positions p) bb)).bb_label =
-  bb.bb_label
+  (block_map_transform (concretize_inst_with_positions p) bb).bb_label = bb.bb_label
 Proof
-  simp[clear_nops_block_def, block_map_transform_def]
+  simp[block_map_transform_def]
 QED
 
 Theorem concretize_positions_block_count:
@@ -249,8 +242,8 @@ Theorem concretize_positions_entry_label:
 Proof
   Cases_on `fn.fn_blocks` >>
   simp[fn_entry_label_def, entry_block_def,
-       concretize_function_with_positions_def, clear_nops_function_def,
-       function_map_transform_def, clear_nops_block_def, block_map_transform_def]
+       concretize_function_with_positions_def,
+       function_map_transform_def, block_map_transform_def]
 QED
 
 Theorem concretize_positions_cfg_edge:
@@ -258,28 +251,9 @@ Theorem concretize_positions_cfg_edge:
   (fn_cfg_edge (concretize_function_with_positions positions fn) a b <=>
    fn_cfg_edge fn a b)
 Proof
-  strip_tac >>
-  simp[fn_cfg_edge_def, concretize_function_with_positions_def,
-       clear_nops_function_def, function_map_transform_def, MEM_MAP] >>
-  eq_tac
-  >- (rpt strip_tac >> gvs[] >>
-      rename1 `MEM source fn.fn_blocks` >>
-      `bb_well_formed source` by metis_tac[EVERY_MEM] >>
-      drule concretize_positions_block_succs >>
-      disch_then (qspec_then `positions` assume_tac) >>
-      qexists `source` >>
-      gvs[clear_nops_block_def, block_map_transform_def]) >>
-  rpt strip_tac >>
-  rename1 `MEM source fn.fn_blocks` >>
-  `bb_well_formed source` by metis_tac[EVERY_MEM] >>
-  drule concretize_positions_block_succs >>
-  disch_then (qspec_then `positions` assume_tac) >>
-  qexists `clear_nops_block (block_map_transform
-    (concretize_inst_with_positions positions) source)` >>
-  conj_tac
-  >- (qexists `block_map_transform (concretize_inst_with_positions positions) source` >>
-      simp[] >> qexists `source` >> simp[]) >>
-  gvs[clear_nops_block_def, block_map_transform_def]
+  simp[fn_cfg_edge_def, concretize_positions_blocks, MEM_MAP, PULL_EXISTS,
+       GSYM CONJ_ASSOC, concretize_positions_map_succs] >>
+  simp[block_map_transform_def]
 QED
 
 Theorem concretize_positions_reachable:
