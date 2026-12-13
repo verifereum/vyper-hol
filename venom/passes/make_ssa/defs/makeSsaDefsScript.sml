@@ -1062,33 +1062,7 @@ Proof
   simp[make_ssa_configured_def]
 QED
 
-Theorem make_ssa_current_fn_current_analysis_eq:
-  make_ssa_current_fn s fn =
-    case fn_entry_label fn of
-      NONE => (fn,s)
-    | SOME entry =>
-        let cfg = cfg_analyze fn in
-        let dom = dom_analyze cfg fn in
-        let live = liveness_analyze fn in
-        let had_phis = blocks_have_leading_phi fn.fn_blocks in
-        let pred_map = current_query_map (fn_labels fn) (cfg_preds_of cfg) in
-        let succ_map = current_query_map (fn_labels fn) (cfg_succs_of cfg) in
-        let frontiers = current_query_map (fn_labels fn) (frontier_of dom) in
-        let live_in = select_current_live_in had_phis live fn in
-        let dtree = current_dom_tree_aux dom (LENGTH (fn_labels fn)) entry in
-        let postorder = dom_tree_postorder dtree in
-        let ordered_bbs = MAP THE (FILTER IS_SOME
-          (MAP (\lbl. lookup_block lbl fn.fn_blocks) postorder)) in
-        let defs = compute_defs ordered_bbs in
-        let (bbs1,s1) = add_phi_nodes_supply s frontiers pred_map live_in
-                                             fn.fn_blocks defs in
-        let rs0 = init_current_rename_state defs in
-        let (_,s2,bbs2) = rename_current_blocks s1 rs0 bbs1 succ_map dtree in
-        let bbs3 = simplify_current_phis_if had_phis bbs2 in
-          (fn with fn_blocks := bbs3,s2)
-Proof
-  simp[make_ssa_current_fn_def]
-QED
+Theorem make_ssa_current_fn_current_analysis_eq = make_ssa_current_fn_def
 
 Theorem ALOOKUP_current_query_map:
   !labels query l.
