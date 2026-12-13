@@ -2119,7 +2119,10 @@ Resume for_nonslot_array_entry_full_kept[control_transport]:
      conj_tac >- simp[] >>
      rpt strip_tac >>
      `i < u.vs_alloca_next` by decide_tac >>
-     fs[]) >>
+     qpat_assum `!k. k < u.vs_alloca_next ==> (k IN tb.t_mem <=> k IN tu.t_mem)`
+       (qspec_then `i` (drule_then (irule o iffLR))) >>
+     qpat_assum `tn.t_mem = tb.t_mem` (once_rewrite_tac o single o SYM) >>
+     first_assum ACCEPT_TAC) >>
   gen_tac >> disch_tac >>
   `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK s,G,tn)` by
     (irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
