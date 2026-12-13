@@ -3281,3 +3281,110 @@ Proof
   Cases_on `call.inst_operands` >> fs[rotate_invoke_ops_def, MEM_APPEND] >>
   metis_tac[functionInlinerSiteFitFreshVarsTheory.inl_fit_reachable_var_fresh, MEM]
 QED
+
+Theorem inl_restore_splice_callee_redefined:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  extend_restore_ok callee.fn_blocks opening a mids closing r /\
+  inl_restore_confined callee opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  inl_restore_redefined_before_use callee closing r (pointer_derived_vars callee {v}) /\
+  extend_restore_ok out.fn_blocks topening ta tmids tclosing tr /\
+  inl_restore_confined out topening ta tmids tclosing tr /\
+  (EL ta topening.bb_instructions).inst_outputs =
+    [STRCAT (inline_prefix ist.is_inline_count) v] /\
+  topening.bb_label = STRCAT (inline_prefix ist.is_inline_count) opening.bb_label /\
+  tclosing.bb_label = STRCAT (inline_prefix ist.is_inline_count) closing.bb_label /\
+  MAP (\bb. bb.bb_label) tmids =
+    MAP (\bb. STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) mids ==>
+  inl_restore_redefined_before_use out tclosing tr
+    (pointer_derived_vars out {STRCAT (inline_prefix ist.is_inline_count) v})
+Proof
+  strip_tac >>
+  drule_all inl_restore_clone_splice_layout >> strip_tac >>
+  drule_all find_invoke_site_indices >> simp[] >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  `o1_fn_shape (reachable_ctx C) callee /\ canonical_param_prefix callee /\
+    fn_defs_reach_uses callee` by
+    (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
+  `wf_function callee /\ fn_inst_wf callee /\ EVERY inst_shape_ok (fn_insts callee) /\
+    fn_entry_label callee = SOME (HD callee.fn_blocks).bb_label` by
+    fs[o1_fn_shape_def, fn_shape_ok_def, wf_function_def, fn_has_entry_def,
+       fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
+  `EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      callee.fn_blocks /\
+   EVERY (\bb. bb_well_formed bb /\
+    extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
+      out.fn_blocks` by metis_tac[inl_restore_window_block_shape] >>
+  `ALL_DISTINCT (fn_labels out) /\ ALL_DISTINCT (fn_labels callee)` by fs[wf_function_def] >>
+  drule_all inl_restore_splice_callee_derived >> strip_tac >>
+  qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
+  qabbrev_tac `ret = return_block_label p ist.is_label_counter` >>
+  qabbrev_tac `call = EL i (EL b caller.fn_blocks).bb_instructions` >>
+  qabbrev_tac `call_args = rotate_invoke_ops call.inst_operands` >>
+  `MEM call (fn_insts caller)` by
+    (simp[Abbr `call`, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+  `!x. ~MEM (Var (STRCAT p x)) call_args` by
+    (simp[Abbr `call_args`, Abbr `p`] >> metis_tac[inl_restore_fresh_invoke_args]) >>
+  `MEM closing callee.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+   MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions /\
+   (EL tr tclosing.bb_instructions).inst_opcode = SETFMP /\
+   (EL tr tclosing.bb_instructions).inst_operands = [Var (STRCAT p v)] /\
+   (EL r closing.bb_instructions).inst_operands = [Var v]` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `tclosing = dest closing` by
+    (qpat_x_assum `!bb. MEM bb callee.fn_blocks ==> _` drule >> strip_tac >>
+     fs[inline_da_clone_layout_def] >> metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block]) >>
+  `tr = r` by
+    (`v IN pointer_derived_vars callee {v}` by simp[roots_in_pointer_derived_vars] >>
+     `EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+        ~MEM (Var v) i.inst_operands) (fn_insts callee)` by metis_tac[inl_restore_callee_special_reads] >>
+     `EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+        ~MEM (Var v) i.inst_operands) closing.bb_instructions` by
+       (fs[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >> metis_tac[]) >>
+     `inline_da_clone_layout p (fn_labels callee) call_args call.inst_outputs ret closing tclosing` by
+       metis_tac[] >>
+     `bb_well_formed closing` by fs[EVERY_MEM] >>
+     `MEM (Var (STRCAT p v)) (EL tr tclosing.bb_instructions).inst_operands` by simp[] >>
+     mp_tac (Q.INST [`j` |-> `tr:num`, `labs` |-> `fn_labels callee`,
+       `x` |-> `v:string`, `bb` |-> `closing:basic_block`, `tb` |-> `tclosing:basic_block`,
+       `args` |-> `call_args:operand list`, `outs` |-> `call.inst_outputs`] inl_restore_clone_read_position) >>
+     impl_tac >- simp[] >> strip_tac >>
+     ` (EL tr closing.bb_instructions).inst_opcode = SETFMP /\
+        (EL tr closing.bb_instructions).inst_operands = [Var v]` by
+       (fs[inline_inst_fields_def, clone_instruction_def] >>
+        rename1 `Var (STRCAT p v) = clone_operand p _ op` >>
+        Cases_on `op` >> gvs[clone_operand_def, AllCaseEqs(), stringTheory.STRCAT_11]) >>
+     `MEM (EL tr closing.bb_instructions) (fn_insts callee)` by
+       (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+     `EL tr closing.bb_instructions = EL r closing.bb_instructions` by
+       metis_tac[inl_restore_unique_confined_restore] >>
+     metis_tac[inl_restore_same_position]) >>
+  simp[inl_restore_redefined_before_use_def] >> rpt strip_tac >>
+  rename1 `w IN pointer_derived_vars out {STRCAT p v}` >>
+  `?x. w = STRCAT p x /\ x IN pointer_derived_vars callee {v}` by
+    fs[SUBSET_DEF, IN_IMAGE] >>
+  `inst.inst_opcode <> PHI /\ MEM bb (topening::tclosing::tmids)` by
+    metis_tac[inl_restore_confined_positions] >>
+  `MEM bb.bb_label (MAP (\bb. bb.bb_label) (topening::tclosing::tmids))` by
+    (irule (iffRL MEM_MAP) >> qexists_tac `bb` >> simp[]) >>
+  `MEM bb.bb_label (MAP (STRCAT p) (opening.bb_label::closing.bb_label::MAP (\bb. bb.bb_label) mids))` by
+    (qpat_x_assum `MEM bb.bb_label (MAP _ _)` mp_tac >>
+     simp[MAP_MAP_o, combinTheory.o_DEF]) >>
+  `?src. MEM src (fn_labels callee) /\ lbl = STRCAT p src` by
+    (`bb.bb_label = lbl` by metis_tac[venomExecProofsTheory.lookup_block_label] >>
+     fs[MEM_MAP, fn_labels_def, PULL_EXISTS, extend_restore_ok_def, LET_THM, EVERY_MEM] >>
+     metis_tac[]) >>
+  `EVERY (\i. (is_param_opcode i.inst_opcode \/ i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
+      ~MEM (Var x) i.inst_operands) (fn_insts callee)` by metis_tac[inl_restore_callee_special_reads] >>
+  `!b. MEM b callee.fn_blocks ==> ?tb. MEM tb out.fn_blocks /\
+      inline_da_clone_layout p (fn_labels callee) call_args call.inst_outputs ret b tb` by metis_tac[] >>
+  mp_tac (Q.INST [`cut` |-> `(EL b caller.fn_blocks).bb_label`,
+    `entry` |-> `(HD callee.fn_blocks).bb_label`, `outs` |-> `call.inst_outputs`,
+    `roots` |-> `pointer_derived_vars callee {v}`, `lbl` |-> `src:string`,
+    `tb` |-> `bb:basic_block`, `args` |-> `call_args:operand list`] inl_restore_callee_read_after_restore) >>
+  simp[] >> metis_tac[]
+QED
