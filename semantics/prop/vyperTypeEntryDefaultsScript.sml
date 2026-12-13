@@ -53,13 +53,14 @@ Proof
   Cases_on `decl` >> gvs[external_getter_tuple_def]
   >~ [`VariableDecl vis vmut id typ init`]
   >- (Cases_on `vis` >> gvs[external_getter_tuple_def] >>
-      Cases_on `is_ArrayT typ` >> gvs[getter_def] >>
-      pairarg_tac >> gvs[] >>
-      rpt strip_tac >>
+      Cases_on `is_ArrayT typ` >> gvs[variable_getter_def, getter_def] >>
+      pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
+      `assignable_type (type_env_all_modules mods) typ` by
+        (Cases_on `vmut` >> gvs[check_toplevel_decl_def, AllCaseEqs()]) >>
+      Cases_on `vmut` >> gvs[AllCaseEqs()] >>
+      rpt strip_tac >> gvs[] >>
       drule_then irule build_getter_args_well_formed >>
       simp[well_formed_type_def, evaluate_type_def] >>
-      `assignable_type (type_env_all_modules mods) typ` by
-        (Cases_on `vmut` >> gvs[check_toplevel_decl_def]) >>
       Cases_on `typ` >>
       gvs[is_ArrayT_def, ArrayT_type_def, check_value_type_def,
           assignable_type_def, well_formed_type_def]) >>
@@ -82,7 +83,8 @@ Theorem eval_external_defaults_typed_cases:
   call_evaluation_safe cx (int_calls_exprs
     (DROP (LENGTH dflts - (LENGTH args - LENGTH vals)) dflts)) /\
   (!arg. MEM arg args ==> ?tv. evaluate_type env.type_defs (SND arg) = SOME tv) /\
-  MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
+  LIST_REL (type_widens_to env.type_defs) (MAP expr_type dflts)
+    (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
   eval_external_defaults cx
     (DROP (LENGTH dflts - (LENGTH args - LENGTH vals)) dflts) st = (res,rt) ==>
   state_well_typed rt /\ accounts_well_typed rt.accounts /\

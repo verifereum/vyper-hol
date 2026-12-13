@@ -17,7 +17,7 @@
     },
     "nested_empty": {
       "deploy_sha256": "5c499e5fbd0684277a6c0ae41018cb41f9f47fe0f21aa1b993fd1aa8e558915e",
-      "frontend_sha256": "20830fb6ae5fcb3da681f28f841ae2aaf11924df96a187f06215ca9552cfa300",
+      "frontend_sha256": "7b99e1a4eea6e0ce3978ec214f836572a22da45c4985cb66c7c8db711c1be7f9",
       "runtime_sha256": "71df41416bc07ac65f28f9a926cdfa88b385dbf68c2336708f0c14ab82fda485",
       "source": "folding/nested_empty.vy",
       "source_sha256": "3dc72253cd69dd238afce4854cfd739c1c4ee15b86974d53b1cd04ea072d91fd"

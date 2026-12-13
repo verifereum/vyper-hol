@@ -5,7 +5,8 @@ Ancestors
   concretizePtrProductionCoverage concretizeAnalysisScanCoverage
   concretizePtrBPOrigins concretizePtrClosure concretizePtrFrameOrigins
   concretizePtrRuntimeOrigins
-  concretizeMemLocDefs concretizeAnalysisRoots pointerConfinedDefs pointerClosure
+  concretizeMemLocDefs concretizeAnalysisRoots concretizeAnalysisExclusiveSources
+  pointerConfinedDefs pointerClosure
   ptrDiscipline o1PassContract venomWf cfgWf cfgAnalysisProps basePtrDefs
   venomExecSemantics venomState venomInst memLocDefs finite_map pred_set list enumeral
 
@@ -98,7 +99,7 @@ Proof
          pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn))` by
     metis_tac[ptr_base_write_pure_local] >>
   `?site. FLOOKUP G v = SOME site` by
-    metis_tac[ptr_reachable_pure_local_totality_static] >>
+    metis_tac[ptr_reachable_pure_local_totality_static, write_offset_observed] >>
   qexists `site` >> simp[] >>
   `ptr_site_supported
     (pointer_derived_vars fn

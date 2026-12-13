@@ -121,7 +121,7 @@ QED
 Triviality module_const_key_mem:
   !src tops E key.
     MEM key (MAP FST E) \/
-    (?vis e id ty slot. key = (src,id) /\ MEM (VariableDecl vis (Constant e) id ty slot) tops) ==>
+    (?vis e gb id ty slot. key = (src,id) /\ MEM (VariableDecl vis (Constant e gb) id ty slot) tops) ==>
     MEM key (MAP FST (module_consts_env_mods src tops E))
 Proof
   ho_match_mp_tac module_consts_env_mods_ind >>
@@ -131,8 +131,8 @@ QED
 Triviality ordered_const_key_mem:
   !mods E key.
     MEM key (MAP FST E) \/
-    (?src tops vis e id ty slot. key = (src,id) /\ MEM (src,tops) mods /\
-      MEM (VariableDecl vis (Constant e) id ty slot) tops) ==>
+    (?src tops vis e gb id ty slot. key = (src,id) /\ MEM (src,tops) mods /\
+      MEM (VariableDecl vis (Constant e gb) id ty slot) tops) ==>
     MEM key (MAP FST (consts_env_mods_acc mods E))
 Proof
   Induct >> simp[consts_env_mods_acc_def, FORALL_PROD] >>

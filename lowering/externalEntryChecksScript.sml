@@ -842,35 +842,27 @@ Theorem raw_external_names_distinct[local]:
       (FST (FOLDR classify_function ([],[],NONE,NONE) tops) ++ public_getters tops))
 Proof
   Induct >- simp[public_getters_def] >>
-  gen_tac >>
+  gen_tac >> simp[ALL_DISTINCT_APPEND] >> strip_tac >>
+  `!name. MEM (NONE:num option,name) (external_name_keys_toplevel NONE h) ==>
+    ~MEM name (MAP (\p. FST (SND (SND (SND p))))
+      (FST (FOLDR classify_function ([],[],NONE,NONE) tops) ++ public_getters tops))` by
+    (gen_tac >> disch_tac >> metis_tac[raw_external_name_key]) >>
   Cases_on `FOLDR classify_function ([],[],NONE,NONE) tops` >>
   PairCases_on `r` >>
-  Cases_on `h` >>
-  gvs[classify_function_def, public_getters_def,
-      vyperTypeContractTheory.external_name_keys_toplevel_def]
-  >~ [`FunctionDecl vis`] >- (
-    Cases_on `vis` >>
-    simp[public_getter_def, vyperTypeContractTheory.external_name_keys_toplevel_def] >>
-    rpt strip_tac >> gvs[] >>
-    Cases_on `s = "__default__"` >> gvs[] >>
-    metis_tac[raw_external_name_key, MAP_APPEND, MEM_APPEND, FST])
-  >~ [`VariableDecl kind`] >- (
-    Cases_on `kind` >>
-    gvs[public_getter_def, vyperTypeContractTheory.external_name_keys_toplevel_def] >>
-    Cases_on `is_ArrayT t` >> gvs[]
-    >- (pairarg_tac >> gvs[] >> rpt strip_tac >>
-        qspecl_then [`tops`, `s`] mp_tac raw_external_name_key >>
-        gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-    rpt strip_tac >>
-    qspecl_then [`tops`, `s`] mp_tac raw_external_name_key >>
-    gvs[ALL_DISTINCT_APPEND] >> metis_tac[])
-  >~ [`HashMapDecl kind`] >- (
-    Cases_on `kind` >>
-    gvs[public_getter_def, vyperTypeContractTheory.external_name_keys_toplevel_def] >>
-    pairarg_tac >> gvs[] >> rpt strip_tac >>
-    qspecl_then [`tops`, `s`] mp_tac raw_external_name_key >>
-    gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-  simp[public_getter_def]
+  rename1 `FOLDR _ _ tops = (exts,ints,fb,ctor)` >> gvs[] >>
+  (* A head getter contributes its external key independently of its body. *)
+  Cases_on `public_getter h`
+  >- (Cases_on `h` >> gvs[classify_function_def, public_getters_def] >>
+      TRY (fs[ALL_DISTINCT_APPEND] >> NO_TAC) >>
+      rename1 `FunctionDecl vis` >> Cases_on `vis` >> fs[ALL_DISTINCT_APPEND] >>
+      IF_CASES_TAC >>
+      fs[vyperTypeContractTheory.external_name_keys_toplevel_def,
+         ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  PairCases_on `x` >>
+  drule public_getter_lookup_singleton >> strip_tac >>
+  `FST (classify_function h (exts,ints,fb,ctor)) = exts` by
+    (Cases_on `h` >> gvs[classify_function_def, public_getter_def]) >>
+  fs[public_getters_def, MAP_APPEND, ALL_DISTINCT_APPEND] >> metis_tac[]
 QED
 
 Theorem classified_external_labels_distinct:

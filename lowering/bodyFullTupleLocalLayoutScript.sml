@@ -1,6 +1,7 @@
 (* Positive physical sizes of the typed locals in a tuple assignment. *)
 Theory bodyFullTupleLocalLayout
 Ancestors
+  vyperTypeArgFits[qualified]
   bodyFullAssignLocalLayout[qualified] exprSimHypsDefs
   vyperTypeSystem vyperTypeEnv list finite_map
 
@@ -15,9 +16,9 @@ Proof
   `?tys. LIST_REL (\tgt ty. well_typed_atarget env tgt ty)
            (MAP (BaseTarget o NameTarget) ids) tys /\
          assignable_type env.type_defs (TupleT tys)` by
-    (qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-     simp[Once type_stmt_def, atarget_accepts_def, well_typed_atarget_def,
-          AllCaseEqs()] >> metis_tac[]) >>
+    (gvs[Once type_stmt_def, AllCaseEqs()] >>
+     drule_all vyperTypeArgFitsTheory.atarget_accepts_well_typed_atarget >>
+     simp[well_typed_atarget_def] >> metis_tac[]) >>
   `EVERY (assignable_type env.type_defs) tys` by fs[assignable_type_def] >>
   rw[EVERY_EL] >>
   `n < LENGTH tys /\

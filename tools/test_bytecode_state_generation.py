@@ -33,17 +33,11 @@ UNARY_INTERACTIONS = {"len", "keccak256", "convert"}
 def python_tree(source: str) -> ast.Module:
     lines = source.splitlines()
     kept = []
-    in_struct = False
+    in_declaration = False
     for line in lines:
-        if re.match(r"^struct Struct\d+:", line):
-            in_struct = True
-            kept.append("")
-            continue
-        if in_struct and line.startswith(" "):
-            kept.append("")
-            continue
-        in_struct = False
-        kept.append(line)
+        if not line.startswith(" "):
+            in_declaration = line.startswith(("struct ", "error "))
+        kept.append("" if in_declaration else line)
     normalized = "\n".join(kept)
     normalized = re.sub(r"(?m)^(\s*for\s+[a-z]\d+):\s*.*?(\s+in\s+)", r"\1\2", normalized)
     return ast.parse(normalized)
@@ -162,6 +156,56 @@ class FamilyRotationTests(unittest.TestCase):
         self.assertEqual([call["function"] for call in plan],
                          ["state_fund", "state_send", "state_create",
                           "state_sequence_seed", "state_sequence_update"])
+
+    def test_seeded_programs_include_control_flow_and_failure_entries(self) -> None:
+        required = {
+            "cf_loop": {("continue", None), ("break", None), ("elif", None)},
+            "cf_reason": {("indexed raise", "reason")},
+            "cf_assert": {("assert", "reason")},
+            "cf_raise": {("raise", None)},
+            "cf_unreachable": {("raise", "UNREACHABLE"), ("assert", "UNREACHABLE")},
+            "cf_custom": {("raise", "FlowError(item=item)"), ("assert", "FlowError(item=item)")},
+            "cf_store": {("decorator", "nonreentrant"), ("return", None)},
+            "cf_read": {("decorator", "nonreentrant"), ("decorator", "view")},
+        }
+        entry_names = set()
+        range_forms = set()
+        for index in range(64):
+            tree = python_tree(generated_source(f"20261202:{index}"))
+            functions = [node for node in tree.body
+                         if type(node) is ast.FunctionDef and node.name.startswith("cf_")]
+            external, = (node for node in functions
+                         if any(type(decorator) is ast.Name and decorator.id == "external"
+                                for decorator in node.decorator_list))
+            entry_names.add(external.name)
+            shapes = {("decorator", decorator.id) for decorator in external.decorator_list}
+            for node in (child for function in functions for child in ast.walk(function)):
+                match node:
+                    case ast.Raise(exc=exc):
+                        shapes.add(("raise", exc and ast.unparse(exc)))
+                    case ast.Assert(msg=msg):
+                        shapes.add(("assert", msg and ast.unparse(msg)))
+                    case ast.Return(value=None):
+                        shapes.add(("return", None))
+                    case ast.Break() | ast.Continue():
+                        shapes.add((type(node).__name__.lower(), None))
+                    case ast.If(orelse=[ast.If()]):
+                        shapes.add(("elif", None))
+            helpers = {function.name: function for function in functions}
+            for loop in (node for node in ast.walk(external) if type(node) is ast.For):
+                for node in ast.walk(loop):
+                    match node:
+                        case ast.Subscript(value=ast.Name(),
+                                           slice=ast.Call(func=ast.Attribute(attr=name))):
+                            shapes.update(("indexed raise", ast.unparse(child.exc))
+                                          for child in ast.walk(helpers[name])
+                                          if type(child) is ast.Raise and child.exc)
+            self.assertLessEqual(required[external.name], shapes, external.name)
+            if external.name == "cf_loop":
+                loop, = (node for node in external.body if type(node) is ast.For)
+                range_forms.add((len(loop.iter.args), tuple(arg.arg for arg in loop.iter.keywords)))
+        self.assertEqual(range_forms, {(2, ()), (1, ("bound",)), (2, ("bound",))})
+        self.assertEqual(entry_names, set(required))
 
 
 class RandomProgramShapeTests(unittest.TestCase):
@@ -1201,6 +1245,10 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         address = "0x" + "11" * 20
         calls = [{"function": match[1], "args": [text, "0x" + "ab" * length, address]}
                  for text, length in (("", 0), ("a" * 33, 64), ("b" * 64, 31))]
+        actual = self.replay_calls(source, seed, calls)
+        self.assertEqual([call["call_succeeded"] for call in actual], [True] * len(calls))
+
+    def replay_calls(self, source: str, seed: str, calls: list[dict]) -> list[dict]:
         directory, config = self.make_case(source, calls=calls, **generated_deployment(seed))
         runner = Namespace(reference_timeout=120, timeout=30, runner=NATIVE_RUNNER)
         with NATIVE_RUNNER.open("rb") as stream:
@@ -1209,7 +1257,21 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         self.assertIsNone(result.reference_failure)
         self.assertEqual([sequence.status for sequence in result.sequences], ["passed"])
         _, _, actual = self.execution(directory)
-        self.assertEqual([call["call_succeeded"] for call in actual], [True] * len(calls))
+        return actual
+
+    @unittest.skipUnless(NATIVE_RUNNER.is_file(), "requires the emitted native runner")
+    def test_seeded_bounded_range_replays_loop_control_and_reverts(self) -> None:
+        seed = "20261202:0"
+        calls = json.loads('''[
+            {"function": "cf_loop", "args": [1, 5]},
+            {"function": "cf_loop", "args": [0, 6]},
+            {"function": "cf_loop", "args": [2, 1]},
+            {"function": "cf_loop", "args": [2, 2]}
+        ]''')
+        actual = self.replay_calls(generated_source(seed), seed, calls)
+        self.assertEqual([call["call_succeeded"] for call in actual], [True, False, False, True])
+        self.assertEqual([int(call["output"], 16) for call in actual if call["call_succeeded"]],
+                         [5, 0])
 
 
 if __name__ == "__main__":

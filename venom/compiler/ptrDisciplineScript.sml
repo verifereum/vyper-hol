@@ -122,6 +122,44 @@ Proof
   gvs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]
 QED
 
+(* The observed variables: those an instruction other than ASSIGN or PHI
+   reads, DALLOCA outputs, and the operands of an ASSIGN or PHI with an
+   observed output.  An unobserved variable's value reaches nothing but
+   other unobserved variables. *)
+Inductive fn_obs:
+[~operand:]
+  (!fn inst v.
+     MEM inst (fn_insts fn) /\ inst.inst_opcode <> ASSIGN /\
+     inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+     fn_obs fn v)
+[~dalloca:]
+  (!fn inst v.
+     MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
+     MEM v inst.inst_outputs ==>
+     fn_obs fn v)
+[~copy:]
+  (!fn inst v w.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI) /\
+     MEM (Var v) inst.inst_operands /\ MEM w inst.inst_outputs /\
+     fn_obs fn w ==>
+     fn_obs fn v)
+End
+
+(* A PHI with a pointer operand has only variable and label operands, and
+   when it has an observed output, only pointer variables. *)
+Definition phi_ptr_ok_def:
+  phi_ptr_ok P fn <=>
+    !bb inst.
+      MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+      inst.inst_opcode = PHI /\
+      (?v. MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn) ==>
+      (!op. MEM op inst.inst_operands ==>
+            (?v. op = Var v) \/ (?l. op = Label l)) /\
+      ((?w. MEM w inst.inst_outputs /\ w IN fn_obs fn) ==>
+       !v. MEM (Var v) inst.inst_operands ==> v IN fn_pv P fn)
+End
+
 (* MEMTOP observes the memory size, which the static layout changes, and
    GETFMP/SETFMP/RETFMP the free memory pointer, which FmpLowering changes.
    FMP_PARAM reads a parameter like PARAM but is no pointer root, so a
@@ -143,8 +181,12 @@ QED
    pointer.  Likewise a DALLOCA or pointer PARAM output is no ALLOCA
    output, so renaming cannot separate an alloca root from a parameter
    root that shares its name.
-   A PHI that merges a pointer merges only pointers.  A value may derive
-   from both an ALLOCA and a PARAM or DALLOCA (an aggregate IfExp whose
+   Both rules bind only observed variables (fn_obs): Vyper's merge of a
+   ternary's array references (vyperlang/vyper#5282) assigns a pointer on
+   one edge and 0 on the other to a variable that only flows, through
+   ASSIGN and PHI, into variables nothing reads.
+   A PHI with an observed output that merges a pointer merges only
+   pointers.  A value may derive from both an ALLOCA and a PARAM or DALLOCA (an aggregate IfExp whose
    arms are a memory-passed argument and a literal), but it is never a
    store address: the pass's points-to analysis ignores PARAM and DALLOCA,
    so a store through it would count as a must-kill of the ALLOCA. *)
@@ -163,7 +205,7 @@ Definition fn_ptr_ok_def:
              !l. ~MEM (Label l) inst.inst_operands) /\
             ptr_use_ok P (fn_pv P fn) inst) /\
     affine_pointer_ops fn (ptr_roots P fn) /\
-    phi_pv_all_var fn (ptr_roots P fn) /\
+    phi_ptr_ok P fn /\
     (!inst ops v.
        MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
        ops.iao_ofst = Var v ==>
@@ -171,7 +213,7 @@ Definition fn_ptr_ok_def:
          v IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn))) /\
     (!inst v.
        MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs /\
-       v IN fn_pv P fn ==>
+       v IN fn_pv P fn /\ v IN fn_obs fn ==>
        inst.inst_opcode = ALLOCA \/
        ((inst.inst_opcode = DALLOCA \/
          (inst.inst_opcode = PARAM /\
@@ -198,6 +240,26 @@ Proof
   simp[fn_ptr_ok_def] >> strip_tac >>
   qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
     (qspec_then `inst` mp_tac) >> simp[] >> strip_tac >> asm_rewrite_tac[]
+QED
+
+Theorem fn_obs_insts_cong:
+  fn_insts f = fn_insts g ==> fn_obs f = fn_obs g
+Proof
+  `!f v. fn_obs f v ==> !g. fn_insts f = fn_insts g ==> fn_obs g v` by
+    (ho_match_mp_tac fn_obs_ind >> rpt strip_tac >> gvs[] >>
+     metis_tac[fn_obs_rules]) >>
+  simp[FUN_EQ_THM] >> metis_tac[]
+QED
+
+Theorem fn_obs_output_operand:
+  MEM inst (fn_insts fn) /\ MEM (Var v) inst.inst_operands /\
+  MEM w inst.inst_outputs /\ w IN fn_obs fn ==> v IN fn_obs fn
+Proof
+  strip_tac >> `fn_obs fn w` by fs[IN_DEF] >>
+  `fn_obs fn v` suffices_by simp[IN_DEF] >>
+  Cases_on `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI`
+  >- (irule (List.last (CONJUNCTS fn_obs_rules)) >> qexistsl_tac [`inst`, `w`] >> simp[]) >>
+  irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> gvs[]
 QED
 
 (* ===== Ghost provenance ===== *)

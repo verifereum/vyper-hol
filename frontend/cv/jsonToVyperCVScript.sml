@@ -5,6 +5,10 @@ Ancestors
 Libs
   cv_transLib jsonToVyperCVLib
 
+val () = cv_auto_trans getter_base_type_def;
+val () = cv_auto_trans getter_base_bottom_leaf_def;
+val () = cv_auto_trans fold_constant_initializer_def;
+val () = cv_auto_trans translate_getter_base_def;
 val () = cv_auto_trans translate_var_mutability_def;
 
 val translate_toplevel_compute = save_thm ("translate_toplevel_compute",

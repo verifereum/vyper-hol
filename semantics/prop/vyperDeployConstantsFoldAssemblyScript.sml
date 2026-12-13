@@ -209,10 +209,10 @@ Proof
 QED
 
 Resume load_contract_constants_fold_from_frames[constructor_frames]:
-  qabbrev_tac `R = \(sid:num option) id. sid = NONE ==> ~(?vis e ty slot.
-    MEM (VariableDecl vis (Constant e) id ty slot) tops)` >>
-  qabbrev_tac `protected = \(sid:num option) id. sid = NONE /\ (?vis e ty slot.
-    MEM (VariableDecl vis (Constant e) id ty slot) tops)` >>
+  qabbrev_tac `R = \(sid:num option) id. sid = NONE ==> ~(?vis e gb ty slot.
+    MEM (VariableDecl vis (Constant e gb) id ty slot) tops)` >>
+  qabbrev_tac `protected = \(sid:num option) id. sid = NONE /\ (?vis e gb ty slot.
+    MEM (VariableDecl vis (Constant e gb) id ty slot) tops)` >>
   `!sid nm. R sid nm ==> ~protected sid nm` by simp[Abbr `R`, Abbr `protected`] >>
   `!sid fn ts mut nr args dflts ret bdy.
      get_module_code cx sid = SOME ts /\
