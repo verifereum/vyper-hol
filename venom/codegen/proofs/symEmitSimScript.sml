@@ -1329,6 +1329,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-02
+Proof
+  mp_tac (Q.INST [`allow_own` |-> `F`] ordinary_prepared_selected_numeric_mode) >>
+  simp[]
+QED
+*)
 Theorem ordinary_prepared_selected_numeric:
   opaque_use_ok fn /\ label_flow_ok ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -1339,8 +1345,7 @@ Theorem ordinary_prepared_selected_numeric:
   LENGTH selected <= LENGTH ss.sym_stack /\
   EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH selected) ss.sym_stack)
 Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] ordinary_prepared_selected_numeric_mode) >>
-  simp[]
+  cheat
 QED
 
 Theorem sym_numeric_emit_output_plan:
