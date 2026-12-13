@@ -734,6 +734,9 @@ Theorem ifexp_widen_arm_step_full:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
     ?v z G' tn'.
+      ((!off len. off + len <= lo ==>
+         mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+       (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
       read_result cx tv ee = (INL v, ee) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
          gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -895,7 +898,8 @@ Theorem ifexp_widen_arm_step_full:
             eval_operand op z' = SOME w ==>
             type_memory_size rt = 0 \/
             w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf
+    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+    ctor_immutable_kept lo [] cenv cx z tn z' tf
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "unwrap")
     (CONJUNCTS_THEN2 (mk_asm "edge")
@@ -1435,6 +1439,30 @@ Proof
      simp[Abbr `final`] >>
      qexistsl [`cenv`, `lowered_value_type cenv e`, `op`, `sb`, `sm`, `t`, `vv`] >>
      simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx z tn final tnf` by
+    (simp[NoAsms,ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac >-
+       (qpat_assum `!H. valid_horizon _ _ H _ ==>
+         expr_post _ _ _ _ _ (IfExp _ _ _ _) _ _ _ _ _ _ _ _ /\ _`
+         (drule_then strip_assume_tac) >>
+        `mem_bytes_at off (type_memory_size itv) final.vs_memory =
+         mem_bytes_at off (type_memory_size itv) su.vs_memory` by
+          (qpat_assum `!a len. _ ==> mem_bytes_at a len final.vs_memory = _` irule >>
+           disj1_tac >> decide_tac) >>
+        qpat_assum `mem_bytes_at off (type_memory_size itv) final.vs_memory = _`
+          (fn th => pure_once_rewrite_tac [th]) >>
+        qpat_assum `!a len. _ ==> mem_bytes_at a len su.vs_memory = _` irule >>
+        decide_tac) >>
+     rpt strip_tac >>
+     `i < lo` by decide_tac >>
+     qpat_assum `!i. i NOTIN _ ==> mem_bytes_at i 1 final.vs_memory = _ /\ _`
+       (qspec_then `i` mp_tac) >>
+     impl_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
+     strip_tac >>
+     `i IN tu.t_mem` by
+       (qpat_assum `i IN tnf.t_mem <=> i IN tu.t_mem`
+          (fn th => pure_once_rewrite_tac [GSYM th]) >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem` irule >> simp[]) >>
   `sf with <|vs_vars := su.vs_vars; vs_memory := su.vs_memory|> = su` by
     (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ (IfExp _ _ _ _) _ _ _ _ _ _ _ _ /\ _` drule >> simp[]) >>
   `final.vs_allocas = su.vs_allocas /\ final.vs_alloca_next = su.vs_alloca_next /\
