@@ -183,7 +183,13 @@ Resume subscript_copied_children_prefix[snapshot]:
   qpat_assum `!st sa sm sc bvv cvv shm s0 G0 tn0 gs raw ee saved s G1 tn1. _ ==> ?u. _`
     (qspecl_then [`st0`,`sa`,`sm`,`sc`,`bvv`,`cvv`,`shm`,`s0`,`G0`,`tn0`,
                   `gas_explicit marks s0.vs_gas_readings`,`raw`,`mid`,`saved`,`t`,`G1`,`tn1`] mp_tac) >>
-  (impl_tac >- simp[is_word_type_def]) >> strip_tac >>
+  impl_tac >-
+   (simp[is_word_type_def] >>
+    qpat_assum `ce.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+    qpat_assum `read_result cx raw mid = (INL saved,mid)` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >>
+    metis_tac[sumTheory.INL_11,pairTheory.PAIR_EQ]) >>
+  strip_tac >>
   suspend "index"
 QED
 
