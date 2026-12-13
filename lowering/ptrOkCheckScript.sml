@@ -190,8 +190,9 @@ Proof
 QED
 
 Theorem pv_def_check_sound[local]:
-  !pl ar pv inst v.
-    pv_def_check pl ar pv inst /\ MEM v inst.inst_outputs /\ MEM v pv ==>
+  !pl ar pv obs inst v.
+    pv_def_check pl ar pv obs inst /\
+    MEM v inst.inst_outputs /\ MEM v pv /\ MEM v obs ==>
     inst.inst_opcode = ALLOCA \/
     ((inst.inst_opcode = DALLOCA \/
       (inst.inst_opcode = PARAM /\
@@ -207,18 +208,19 @@ Proof
 QED
 
 Theorem fn_ptr_ok_check_sound_aux[local]:
-  !PL fn pv pva pvo ar.
+  !PL fn pv pva pvo ar obs.
     pointer_derived_vars fn (ptr_roots (\nm. set (PL nm)) fn) = set pv /\
     pointer_derived_vars fn (alloca_roots fn) = set pva /\
     pointer_derived_vars fn
       (ptr_roots (\nm. set (PL nm)) fn DIFF alloca_roots fn) = set pvo /\
     set ar = alloca_roots fn /\
+    fn_obs fn SUBSET set obs /\
     fn.fn_forced_alloc_positions = FEMPTY /\
     (!inst. MEM inst (fn_insts fn) ==>
             (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn \/
              inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
-            phi_check pv inst /\ write_excl_check pva pvo inst /\
-            pv_def_check (PL fn.fn_name) ar pv inst) ==>
+            phi_check pv obs inst /\ write_excl_check pva pvo inst /\
+            pv_def_check (PL fn.fn_name) ar pv obs inst) ==>
     fn_ptr_ok (\nm. set (PL nm)) fn
 Proof
   rpt gen_tac >> strip_tac >>

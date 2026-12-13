@@ -24,7 +24,7 @@ Theorem ptr_pure_local_phi_input:
   L = pointer_derived_vars fn (alloca_roots fn) /\
   X = pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-  inst.inst_opcode = PHI /\ MEM out inst.inst_outputs /\
+  inst.inst_opcode = PHI /\ MEM out inst.inst_outputs /\ out IN fn_obs fn /\
   out IN L /\ out NOTIN X /\ MEM (Var v) inst.inst_operands ==>
   v IN L DIFF X
 Proof

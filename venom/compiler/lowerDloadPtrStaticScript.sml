@@ -881,7 +881,8 @@ QED
 Theorem lower_dload_function_supply_definition_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   fn_ptr_ok P f ==>
-  !j v. MEM j (fn_insts g) /\ MEM v j.inst_outputs /\ v IN fn_pv P g ==>
+  !j v. MEM j (fn_insts g) /\ MEM v j.inst_outputs /\ v IN fn_pv P g /\
+    v IN fn_obs g ==>
     j.inst_opcode = ALLOCA \/
     ((j.inst_opcode = DALLOCA \/
       (j.inst_opcode = PARAM /\

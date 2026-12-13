@@ -554,7 +554,7 @@ Theorem lower_dload_reachable_definition_closure:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   fn_ptr_ok P (reachable_fn f) ==>
   !j v. MEM j (fn_insts (reachable_fn g)) /\ MEM v j.inst_outputs /\
-    v IN fn_pv P (reachable_fn g) ==>
+    v IN fn_pv P (reachable_fn g) /\ v IN fn_obs (reachable_fn g) ==>
     j.inst_opcode = ALLOCA \/
     ((j.inst_opcode = DALLOCA \/
       (j.inst_opcode = PARAM /\

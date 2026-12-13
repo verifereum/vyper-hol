@@ -291,9 +291,9 @@ Theorem gas_shadow_inst_ptr_checks:
     (ptr_use_ok_check PL pv i <=> ptr_use_ok_check PL pv j) /\
     (inst_ptr_ok_check PL pv i <=> inst_ptr_ok_check PL pv j) /\
     (affine_check pv i <=> affine_check pv j) /\
-    (phi_check pv i <=> phi_check pv j) /\
+    (phi_check pv obs i <=> phi_check pv obs j) /\
     (write_excl_check pva pvo i <=> write_excl_check pva pvo j) /\
-    (pv_def_check pl ar pv i <=> pv_def_check pl ar pv j)
+    (pv_def_check pl ar pv obs i <=> pv_def_check pl ar pv obs j)
 Proof
   gas_shadow_inst_tac
     [inst_ptr_ok_check_def, ptr_use_ok_check_def, ptr_cmp_exempt_def,

@@ -788,6 +788,8 @@ Theorem fn_ptr_ok_data_transfer:
   EVERY (\i. is_terminator i.inst_opcode ==>
        i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP /\
        i.inst_outputs = [] /\ ptr_use_ok P (fn_pv P g) i) (fn_insts g) /\
+  EVERY (\i. is_terminator i.inst_opcode ==>
+       !v. MEM (Var v) i.inst_operands ==> v IN fn_obs f) (fn_insts g) /\
   (pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok g) /\
   fn_ptr_ok P f ==> fn_ptr_ok P g
 Proof

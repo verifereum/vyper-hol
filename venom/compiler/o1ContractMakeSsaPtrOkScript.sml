@@ -378,7 +378,7 @@ QED
 
 Theorem mssa_nonalloca_definition:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM v inst.inst_outputs /\ v IN ptr_roots P fn /\
+  MEM v inst.inst_outputs /\ v IN ptr_roots P fn /\ v IN fn_obs fn /\
   (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = PARAM) ==>
   v NOTIN alloca_roots fn
 Proof
@@ -450,7 +450,7 @@ QED
 
 Theorem mssa_input_pointer_definition:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM v inst.inst_outputs /\ v IN fn_pv P fn ==>
+  MEM v inst.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn ==>
   inst.inst_opcode = ALLOCA \/
   ((inst.inst_opcode = DALLOCA \/
     (inst.inst_opcode = PARAM /\
@@ -464,7 +464,7 @@ QED
 
 Theorem mssa_input_phi_pointer_operand:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM v inst.inst_outputs /\ v IN fn_pv P fn /\
+  MEM v inst.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn /\
   inst.inst_opcode = PHI /\ MEM (Var u) inst.inst_operands ==>
   u IN fn_pv P fn
 Proof

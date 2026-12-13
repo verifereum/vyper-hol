@@ -17142,7 +17142,7 @@ QED
 
 Theorem pointer_copy_phi_var_excluded[local]:
   !origin fn x. copy_phi_var origin fn x ==>
-    MEM origin [GAS; RETPC_PARAM] /\ fn_ptr_ok P fn /\
+    MEM origin [GAS; RETPC_PARAM] /\ fn_ptr_ok P fn /\ x IN fn_obs fn /\
     EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) ==>
     x NOTIN fn_pv P fn
 Proof

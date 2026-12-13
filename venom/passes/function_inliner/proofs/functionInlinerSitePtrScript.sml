@@ -1069,12 +1069,13 @@ Definition inline_ptr_instruction_def:
        ~(?u v. a = Var u /\ b = Var v /\ u IN pv /\ v IN pv) /\
        (i.inst_opcode = SUB ==> !v. b = Var v ==> v NOTIN pv)) /\
     (i.inst_opcode = PHI /\ (?v. MEM (Var v) i.inst_operands /\ v IN pv) ==>
-       (!v. MEM (Var v) i.inst_operands ==> v IN pv) /\
-       (!op. MEM op i.inst_operands ==> (?v. op = Var v) \/ (?l. op = Label l))) /\
+       (!op. MEM op i.inst_operands ==> (?v. op = Var v) \/ (?l. op = Label l)) /\
+       ((?w. MEM w i.inst_outputs /\ w IN fn_obs fn) ==>
+        !v. MEM (Var v) i.inst_operands ==> v IN pv)) /\
     (!ops v. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var v ==>
        ~(v IN pointer_derived_vars fn (alloca_roots fn) /\
          v IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn))) /\
-    (!v. MEM v i.inst_outputs /\ v IN pv ==>
+    (!v. MEM v i.inst_outputs /\ v IN pv /\ v IN fn_obs fn ==>
        i.inst_opcode = ALLOCA \/
        ((i.inst_opcode = DALLOCA \/
          (i.inst_opcode = PARAM /\
@@ -1818,7 +1819,7 @@ Theorem inline_pruned_phi_rows[local]:
   fn_ptr_ok P fn /\
   (!i v. MEM i (fn_insts (reachable_fn fn)) /\ MEM (Var v) i.inst_operands ==>
        (v IN fn_pv P (reachable_fn fn) <=> v IN fn_pv P fn)) ==>
-  phi_pv_all_var (reachable_fn fn) (ptr_roots P (reachable_fn fn))
+  phi_ptr_ok P (reachable_fn fn)
 Proof
   simp[phi_pv_all_var_def, GSYM fn_pv_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >>

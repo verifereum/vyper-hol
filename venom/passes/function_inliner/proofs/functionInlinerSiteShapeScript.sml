@@ -183,7 +183,7 @@ QED
 Theorem copy_phi_var_not_pointer[local]:
   !origin fn x.
     copy_phi_var origin fn x ==>
-    (origin = GAS \/ origin = RETPC_PARAM) /\ fn_ptr_ok P fn ==>
+    (origin = GAS \/ origin = RETPC_PARAM) /\ fn_ptr_ok P fn /\ x IN fn_obs fn ==>
     x NOTIN fn_pv P fn
 Proof
   Induct_on `copy_phi_var` >> rw[] >> CCONTR_TAC >> gvs[] >>

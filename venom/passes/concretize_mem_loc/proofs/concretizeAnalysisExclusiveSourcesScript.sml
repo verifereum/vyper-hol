@@ -26,7 +26,7 @@ QED
 
 Theorem phi_allocation_exclusive_inputs:
   fn_ptr_ok P fn /\ MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-  inst.inst_opcode = PHI /\ MEM out inst.inst_outputs /\
+  inst.inst_opcode = PHI /\ MEM out inst.inst_outputs /\ out IN fn_obs fn /\
   out NOTIN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   (?u. MEM (Var u) inst.inst_operands /\
        u IN pointer_derived_vars fn (alloca_roots fn)) /\
