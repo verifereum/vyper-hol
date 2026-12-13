@@ -1,6 +1,6 @@
 Theory dfOverwriteProofs
 Ancestors
-  dfAnalyzeDefs finite_map list
+  dfAnalyzeDefs finite_map list pred_set
 Libs
   pairLib
 
@@ -61,4 +61,38 @@ Theorem df_process_block_with_other:
 Proof
   strip_tac >> simp[df_process_block_with_def] >>
   pairarg_tac >> simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> simp[FLOOKUP_UPDATE]
+QED
+
+Theorem df_process_block_with_changed:
+  (df_boundary bottom
+    (df_process_block_with iteration dir bottom join transfer edge_transfer
+      ctx entry cfg bbs lbl st) lbl <> df_boundary bottom st lbl) <=>
+  df_process_block_with iteration dir bottom join transfer edge_transfer
+    ctx entry cfg bbs lbl st <> st
+Proof
+  simp[df_process_block_with_def] >> pairarg_tac >> simp[] >>
+  IF_CASES_TAC >> simp[] >>
+  qabbrev_tac `new = if iteration.di_overwrite then final_val
+                     else join (df_boundary bottom st lbl) final_val` >>
+  `df_boundary bottom (st with ds_boundary := st.ds_boundary |+ (lbl,new)) lbl =
+    new` by simp[df_boundary_def, FLOOKUP_UPDATE] >>
+  metis_tac[]
+QED
+
+Theorem df_process_block_with_domain:
+  lbl IN FDOM st.ds_boundary ==>
+  FDOM (df_process_block_with iteration dir bottom join transfer edge_transfer
+    ctx entry cfg bbs lbl st).ds_boundary = FDOM st.ds_boundary
+Proof
+  strip_tac >> simp[df_process_block_with_def] >>
+  pairarg_tac >> simp[] >> IF_CASES_TAC >> gvs[EXTENSION] >> metis_tac[]
+QED
+
+Theorem df_init_boundary_domain:
+  FDOM (init_df_state bottom lbls).ds_boundary = set lbls
+Proof
+  `!ls:string list. !m. FDOM (FOLDL (\m lbl. m |+ (lbl, bottom:'a)) m ls) =
+    FDOM m UNION set ls` by
+    (Induct >> simp[pred_setTheory.EXTENSION] >> metis_tac[]) >>
+  simp[init_df_state_def]
 QED

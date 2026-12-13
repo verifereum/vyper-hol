@@ -1940,6 +1940,37 @@ Proof
   rpt strip_tac >> Cases_on `path` >> gvs[is_fn_path_def]
 QED
 
+(* Helper: is_fn_path init (drop last element) *)
+Theorem is_fn_path_init:
+  !fn path x. is_fn_path fn (SNOC x path) ==> is_fn_path fn path
+Proof
+  Induct_on `path` >> simp[is_fn_path_def, SNOC] >> rpt strip_tac >>
+  Cases_on `path` >> gvs[SNOC, is_fn_path_def] >>
+  metis_tac[]
+QED
+
+(* Helper: is_fn_path last edge *)
+Theorem is_fn_path_last_edge:
+  !fn path x. is_fn_path fn (SNOC x path) /\ path <> [] ==>
+    fn_cfg_edge fn (LAST path) x
+Proof
+  Induct_on `path` >> simp[SNOC] >> rpt strip_tac >>
+  Cases_on `path` >> gvs[SNOC, is_fn_path_def, listTheory.LAST_DEF]
+QED
+
+Theorem is_fn_path_first_arrival:
+  !path. path <> [] /\ is_fn_path fn path /\ LAST path = b ==>
+  ?pre. is_fn_path fn (pre ++ [b]) /\ HD (pre ++ [b]) = HD path /\
+        ~MEM b pre
+Proof
+  Induct >> simp[] >> qx_gen_tac `a` >> strip_tac >>
+  Cases_on `a = b`
+  >- (qexists `[]` >> simp[is_fn_path_def]) >>
+  Cases_on `path` >- gvs[] >>
+  fs[is_fn_path_def] >>
+  qexists `a::pre` >> Cases_on `pre` >> gvs[is_fn_path_def]
+QED
+
 Theorem fn_dominates_predecessor:
   !fn d n p.
     fn_dominates fn d n /\ d <> n /\
