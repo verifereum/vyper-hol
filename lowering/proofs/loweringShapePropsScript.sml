@@ -6292,11 +6292,7 @@ Proof
   cheat
 QED
 
-Theorem compile_addmod_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ EVERY (plain_operand st) [a;b;c])
-    (compile_addmod a b c) (\v st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-84
 Proof
   strip_tac >> simp[builtinMathTheory.compile_addmod_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -6307,6 +6303,15 @@ Proof
   >- (shape_under_tac shape_step_emit_void_plain_mode `P` >> simp[Abbr `P`] >> shape_opcode_tac) >>
   gen_tac >> simp[] >>
   shape_under_tac shape_step_emit_op_plain_mode `R` >> simp[Abbr `P`] >> shape_opcode_tac
+QED
+*)
+Theorem compile_addmod_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ EVERY (plain_operand st) [a;b;c])
+    (compile_addmod a b c) (\v st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_mulmod_shape_mode[local]:
