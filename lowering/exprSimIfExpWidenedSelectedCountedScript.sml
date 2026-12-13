@@ -62,7 +62,7 @@ Proof
   Cases_on `is_bytestring_type (expr_type e)`
   >- (irule compile_bytes_ifexp_post_path_fields >> metis_tac[expr_has_effect_thm]) >>
   `lowered_value_type ce e <> expr_type e` by
-    (strip_tac >> fs[same_memory_layout_def, punnable_reflexive]) >>
+    (strip_tac >> fs[same_memory_layout_def, contextTheory.punnable_reflexive]) >>
   `~tuple_memory_layout_eq (expr_type e) (lowered_value_type ce e)` by
     metis_tac[tuple_memory_layout_eq_same_layout] >>
   `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
