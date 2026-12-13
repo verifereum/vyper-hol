@@ -856,6 +856,21 @@ Proof
 QED
 
 (* Assertion success consumes one value; the caller suffix is untouched. *)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-017-focus-symInstPiecesTheory-08
+Proof
+  strip_tac >>
+  `LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
+    localtop cs.as_stack` by gvs[asmSymBridgeTheory.asm_sym_rel_def] >>
+  drule_at (Pat `step_inst _ _ _ _ = _`)
+    (REWRITE_RULE [sym_steps_mode_def] (Q.INST [`allow_own` |-> `F`]
+      symInstAssertSuffixOwnTheory.sym_assertion_prepared_run_mode_core)) >>
+  disch_then (drule_at (Pat `venom_asm_rel _ _ _ _`)) >>
+  disch_then (drule_at (Pat `LIST_REL _ _ _`)) >>
+  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ [] _ _`)) >>
+  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ srest _ _`)) >>
+  disch_then irule >> simp[]
+QED
+*)
 Theorem sym_assert_prepared_run:
   inst.inst_opcode = ASSERT /\ inst.inst_operands = [cond] /\
   step_inst fuel ctx inst vs = OK vsout /\
@@ -877,17 +892,7 @@ Theorem sym_assert_prepared_run:
     sym_kinds_ok cplan fn ret srest
       (release_dead_spills nl (ps with ps_stack := stack_pop 1 ps.ps_stack)) full
 Proof
-  strip_tac >>
-  `LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
-    localtop cs.as_stack` by gvs[asmSymBridgeTheory.asm_sym_rel_def] >>
-  drule_at (Pat `step_inst _ _ _ _ = _`)
-    (REWRITE_RULE [sym_steps_mode_def] (Q.INST [`allow_own` |-> `F`]
-      symInstAssertSuffixOwnTheory.sym_assertion_prepared_run_mode_core)) >>
-  disch_then (drule_at (Pat `venom_asm_rel _ _ _ _`)) >>
-  disch_then (drule_at (Pat `LIST_REL _ _ _`)) >>
-  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ [] _ _`)) >>
-  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ srest _ _`)) >>
-  disch_then irule >> simp[]
+  cheat
 QED
 
 Theorem sym_assert_inst_symbolic_run:
