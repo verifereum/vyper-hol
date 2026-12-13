@@ -9,9 +9,23 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint supportedStmts list
   compileEnv fragGasMode exprSimDefs
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem compile_expr_stmt_frag_mods:
+  expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx (expr_type e) e es ==>
+  stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cx lctx RetQ cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules [Expr e]) (stmt_env cenv lctx ty (Expr e))
+    (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt (Expr e)))
+    (eval_stmt cx (Expr e)) es
 Proof
-  strip_tac >> rewrite_tac[stmt_frag_full_mods_def, gas_shadow_stmt_def] >>
+  strip_tac >>
+  `bodyPtrDefs$stmts_accesses cenv.ce_modules [Expr e] =
+   expr_accesses cenv.ce_modules e` by
+    simp[stmts_accesses_def, vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         vyperSubscriptOverlapTheory.accesses_stmt_def,
+         vyperTypeCallGraphTheory.int_calls_stmt_def] >>
+  pop_assum SUBST1_TAC >>
+  rewrite_tac[stmt_frag_full_mods_def, gas_shadow_stmt_def] >>
   rpt gen_tac >> strip_tac >>
   irule gas_outcome_full_mods_initial_domain >>
   conj_tac >- simp[evaluate_storage_trace_frame] >> simp[] >> strip_tac >>
@@ -72,15 +86,4 @@ Proof
   rename1 `expr_exit (INR exc) r` >> simp[stmt_exit_ptr_def] >>
   Cases_on `r` >> Cases_on `exc` >> gvs[expr_exit_def, halt_exit_def] >>
   rename1 `Error err` >> Cases_on `err` >> gvs[expr_exit_def]
-QED
-*)
-Theorem compile_expr_stmt_frag_mods:
-  expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx (expr_type e) e es ==>
-  stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cx lctx RetQ cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules [Expr e]) (stmt_env cenv lctx ty (Expr e))
-    (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt (Expr e)))
-    (eval_stmt cx (Expr e)) es
-Proof
-  cheat
 QED
