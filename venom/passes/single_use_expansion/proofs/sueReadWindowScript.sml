@@ -261,10 +261,14 @@ Triviality sue_segments_dda_path:
       (sue_segment_offset segs (SUC p) - 1) (sue_segment_offset segs (SUC d) - 1)
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`ys` |-> `FLAT (segs:instruction list list)`, `ready` |-> `\i. T`,
-    `pos` |-> `\i. sue_segment_offset (segs:instruction list list) (SUC i) - 1`]
-    map_pure_dda_path) >>
-  simp[] >> metis_tac[sue_segments_dda_step]
+  mp_tac (BETA_RULE (Q.INST [
+    `R` |-> `pure_dda_step xs`,
+    `Q` |-> `RTC (pure_dda_step (FLAT (segs:instruction list list)))`,
+    `f` |-> `\i. sue_segment_offset (segs:instruction list list) (SUC i) - 1`]
+    (INST_TYPE [alpha |-> ``:num``, beta |-> ``:num``]
+      RTC_lifts_reflexive_transitive_relations))) >>
+  impl_tac >- (simp[] >> metis_tac[sue_segments_dda_step]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Triviality sue_segment_use_or_copy:
