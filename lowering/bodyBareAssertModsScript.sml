@@ -97,7 +97,6 @@ Proof
   Cases_on `r` >> gvs[expr_exit_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume compile_assert_frag_full_mods[selected]:
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -140,12 +139,17 @@ Resume compile_assert_frag_full_mods[selected]:
       qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
-      first_assum ACCEPT_TAC) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) _ _ _ _ _ _`
+        mp_tac >>
+      simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def, bodyPtrDefsTheory.stmts_accesses_def,
+         vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         vyperSubscriptOverlapTheory.accesses_stmt_def,
+         vyperSubscriptOverlapTheory.accesses_assert_reason_def,
+         vyperTypeCallGraphTheory.int_calls_stmt_def,
+         vyperTypeCallGraphTheory.int_calls_assert_reason_def, jump_to_def]) >>
   suspend "selected_abort"
-QED
-*)
-Resume compile_assert_frag_full_mods[selected]:
-  cheat
 QED
 
 Resume compile_assert_frag_full_mods[selected_abort]:

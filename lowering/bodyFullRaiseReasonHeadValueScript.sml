@@ -11,6 +11,7 @@ Ancestors
   allocaSiteResource venomMemDefs abiEncoderZeroFrame pred_set
   bodyPtrBopRepresentationFrame logValueFramePtr ptrDiscipline
   revertReasonPrefixPtr venomExecSemantics venomInst venomMemProps
+  placeMemoryProtectedFrame valueEncodingProps valueEncodingTyping
 
 Theorem reason_head_operand_frame:
   (!x k. op = Var x /\ k < 3 ==>
@@ -202,35 +203,6 @@ Proof
         disj2_tac >> qexistsl_tac [`n`, `b`, `sz`] >> simp[])
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  drule_all reason_head_operand_frame >> strip_tac >>
-  `run_inst_seq (revert_reason_prefix id vn M) s = OK t` by
-    fs[reason_head_def, revert_reason_prefix_def] >>
-  drule revert_reason_prefix_data_frame >> strip_tac >>
-  `!op rt val w.
-    ((?ty'. vv = StackValue ty' op /\ ~is_word_type ty) \/
-     (?ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory /\ p.ptr_operand = op)) /\
-    read_result cx raw es = (INL val,es) /\
-    evaluate_type (get_tenv cx) ty = SOME rt /\ eval_operand op s = SOME w /\
-    val_in_memory rt val (w2n w) s.vs_memory ==>
-    val_in_memory rt val (w2n w) t.vs_memory` by
-    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     `val_wf rt val /\
-      mem_bytes_at (w2n w) (val_footprint rt val) t.vs_memory =
-      mem_bytes_at (w2n w) (val_footprint rt val) s.vs_memory` by
-       (drule_all reason_head_value_bytes >> simp[]) >>
-     irule exprSimPropsTheory.val_in_memory_footprint_agree >>
-     simp[] >> qexists_tac `s.vs_memory` >> simp[]) >>
-  Cases_on `vv` >> fs[vv_operand_def, vv_holds_def, expr_val_rel_def]
-  >- (Cases_on `is_word_type ty` >> simp[] >> metis_tac[]) >>
-  Cases_on `p.ptr_location` >>
-  fs[storage_holds_def, immutable_holds_def,
-     contract_storage_def, contract_transient_def] >>
-  rpt strip_tac >> metis_tac[exprSimPropsTheory.val_in_memory_word_type]
-QED
-*)
 Theorem reason_head_vv_holds:
   stmt_state_rel H ctx func cenv cx es s /\ fn_inst_ids_distinct func /\
   MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
@@ -251,7 +223,102 @@ Theorem reason_head_vv_holds:
     read_result cx raw es = (INL val,es) ==> value_has_type rt val) ==>
   vv_holds cenv cx ty raw vv es t
 Proof
-  cheat
+  strip_tac >>
+  drule_all reason_head_operand_frame >> strip_tac >>
+  `run_inst_seq (revert_reason_prefix id vn M) s = OK t` by
+    fs[reason_head_def, revert_reason_prefix_def] >>
+  drule revert_reason_prefix_data_frame >> strip_tac >>
+  `!op rt val w.
+    ((?ty'. vv = StackValue ty' op /\ ~is_word_type ty) \/
+     (?ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory /\ p.ptr_operand = op)) /\
+    read_result cx raw es = (INL val,es) /\
+    evaluate_type (get_tenv cx) ty = SOME rt /\ eval_operand op s = SOME w /\
+    val_in_memory rt val (w2n w) s.vs_memory ==>
+    val_in_memory rt val (w2n w) t.vs_memory /\
+    (is_word_type ty ==> mem_word_at (w2n w) t.vs_memory = typed_val_to_w256 rt val)` by
+    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     `val_wf rt val /\
+      mem_bytes_at (w2n w) (val_footprint rt val) t.vs_memory =
+      mem_bytes_at (w2n w) (val_footprint rt val) s.vs_memory` by
+       (drule_all reason_head_value_bytes >> simp[]) >>
+     `val_in_memory rt val (w2n w) t.vs_memory` by
+       (irule exprSimPropsTheory.val_in_memory_footprint_agree >>
+        simp[] >> qexists_tac `s.vs_memory` >> simp[]) >>
+     simp[] >> strip_tac >>
+     mp_tac (Q.SPECL [`get_tenv cx`,`ty`,`rt`,`val`,`w2n (w:bytes32)`,`t.vs_memory`]
+       exprSimPropsTheory.val_in_memory_word_type) >> simp[]) >>
+  `stmt_state_rel H ctx func cenv cx es t` by
+    (irule revert_reason_prefix_state_rel >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`id`,`M`,`s`,`vn`] >> simp[ADD_COMM]) >>
+  `(case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) = SOME 0w /\
+   (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) = SOME 0w` by
+    (qpat_assum `stmt_state_rel H ctx func cenv cx es s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx es t`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     Cases_on `cenv.ce_imm_alloca` >> fs[immutable_base_zero_def]) >>
+  `!src name off itv iv k tvt v.
+    cenv.ce_is_ctor /\ (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
+    FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
+      | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) /\
+    k + type_memory_size tvt <= type_memory_size itv /\ value_has_type tvt v /\
+    val_in_memory tvt v (off+k) s.vs_memory ==>
+    val_in_memory tvt v (off+k) t.vs_memory` by
+    (rpt gen_tac >> strip_tac >>
+     `inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id vn M) s Gf tnf` by
+       fs[reason_head_def, revert_reason_prefix_def] >>
+     `!j. j < 2 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (vn+j)))` by
+       (rpt strip_tac >> first_assum irule >> decide_tac) >>
+     mp_tac (Q.INST [`H` |-> `H`, `ctx` |-> `ctx`, `func` |-> `func`,
+       `cenv` |-> `cenv`, `cx` |-> `cx`, `es` |-> `es`, `s` |-> `s`, `t` |-> `t`,
+       `id` |-> `id`, `ms` |-> `M`, `v` |-> `vn`, `D` |-> `D`, `lo` |-> `lo`,
+       `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`, `Gf` |-> `Gf`, `tnf` |-> `tnf`]
+       revert_reason_prefix_memory_effects) >>
+     (impl_tac >- simp[]) >>
+     disch_then (qx_choosel_then [`b`,`c`] (map_every assume_tac o CONJUNCTS)) >>
+     `!inst b sz. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
+       FLOOKUP t.vs_allocas inst.inst_id = SOME (b,sz) ==>
+       regions_disjoint off (type_memory_size itv) b sz` by
+       (qx_genl_tac [`inst`,`b`,`sz`] >> strip_tac >>
+        mp_tac (Q.INST [`H` |-> `H`, `ctx` |-> `ctx`, `func` |-> `func`,
+          `cenv` |-> `cenv`, `cx` |-> `cx`, `es` |-> `es`, `s` |-> `t`,
+          `src` |-> `src`, `name` |-> `name`, `v` |-> `iv`, `inst` |-> `inst`,
+          `b` |-> `b`, `sz` |-> `sz`, `off` |-> `off`, `tv` |-> `itv`]
+          stmt_state_rel_immutable_alloca_disjoint) >> simp[]) >>
+     `regions_disjoint off (type_memory_size itv) b (64+M) /\
+      regions_disjoint off (type_memory_size itv) c M` by
+       (qpat_assum `!inst b sz. MEM inst _ /\ _ ==> regions_disjoint _ _ _ _` (fn th =>
+          mp_tac (Q.SPECL [`mk_inst id ALLOCA [Lit (n2w (64+M))]
+            [STRING #"%" (toString (vn:num))]`, `b`, `64+M`] th) >>
+          mp_tac (Q.SPECL [`mk_inst (id+3) ALLOCA [Lit (n2w M)]
+            [STRING #"%" (toString ((vn:num)+2))]`, `c`, `M`] th)) >> simp[mk_inst_def]) >>
+     `mem_bytes_at (off + k) (type_memory_size tvt) t.vs_memory =
+      mem_bytes_at (off + k) (type_memory_size tvt) s.vs_memory` by
+       (irule abi_encoder_mem_bytes_singletons >> rpt strip_tac >>
+        qpat_assum `!i. _ ==> mem_bytes_at i 1 t.vs_memory = _` irule >>
+        fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+     mp_tac (Q.SPECL [`tvt`,`v`,`off+k`,`s.vs_memory`,`t.vs_memory`]
+       (cj 1 val_in_memory_mem_agree_proof)) >>
+     simp[EQ_SYM_EQ] >> metis_tac[cj 1 value_has_type_val_wf]) >>
+  Cases_on `vv` >> fs[vv_operand_def, vv_holds_def, expr_val_rel_def]
+  >- (Cases_on `is_word_type ty` >> simp[] >> metis_tac[]) >>
+  Cases_on `p.ptr_location` >>
+  fs[storage_holds_def, immutable_holds_def,
+     contract_storage_def, contract_transient_def] >>
+  rpt strip_tac
+  >>~- ([`p.ptr_location = LocMemory`], metis_tac[]) >>
+  qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> simp[] >>
+  `k + off < dimword (:256)` by decide_tac >>
+  `w2n (w:bytes32) = k + off` by
+    (qpat_assum `w = n2w (k + off)` (once_rewrite_tac o single) >>
+     simp[wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD]) >>
+  fs[wordsTheory.WORD_ADD_0, wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
+  disj2_tac >>
+  qpat_assum `!src name off itv iv k tvt v. _ ==> _`
+    (qspecl_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v`] mp_tac) >>
+  simp[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem reason_head_pure_frame:
@@ -291,7 +358,25 @@ Proof
   fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem reason_head_vv_post:
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+  fn_inst_ids_distinct func /\
+  MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
+    [STRING #"%" (toString vn)]) (fn_insts func) /\
+  MEM (mk_inst (id+3) ALLOCA [Lit (n2w M)]
+    [STRING #"%" (toString (vn+2))]) (fn_insts func) /\
+  (!k. k < 3 ==> not_local_ptr cenv ee.scopes (STRING #"%" (toString (vn+k)))) /\
+  (!x k. vv_operand vv = Var x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  (!x k. not_fresh_at sa x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  64+M < dimword (:256) /\ sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= id /\
+  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+    read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
+  run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
+  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >>
   `run_inst_seq (revert_reason_prefix id vn M) s = OK t` by
@@ -309,6 +394,13 @@ Proof
      disch_then (qspec_then `vv_operand vv` mp_tac) >>
      impl_tac >- (qpat_x_assum `!x k. vv_operand vv = Var x /\ _ ==> _` mp_tac >>
                   simp[ADD_COMM]) >> simp[]) >>
+  `!x k. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME (Var x) /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))` by
+    (rpt gen_tac >> strip_tac >>
+     `not_fresh_at sa x` by (irule local_ptrs_reserved_imm_base >>
+       qexists_tac `cenv` >> simp[]) >>
+     qpat_assum `!x k. not_fresh_at sa x /\ _ ==> _`
+       (qspecl_then [`x`,`k`] MATCH_MP_TAC) >> simp[]) >>
   fs[vv_post_def] >>
   rpt conj_tac
   >- (irule revertReasonPrefixPtrTheory.revert_reason_prefix_state_rel >>
@@ -333,38 +425,12 @@ Proof
   drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) reason_head_pure_frame >>
   disch_then drule >> disch_then (qspecl_then [`t`, `sm`] mp_tac) >> simp[ADD_COMM]
 QED
-*)
-Theorem reason_head_vv_post:
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
-  fn_inst_ids_distinct func /\
-  MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
-    [STRING #"%" (toString vn)]) (fn_insts func) /\
-  MEM (mk_inst (id+3) ALLOCA [Lit (n2w M)]
-    [STRING #"%" (toString (vn+2))]) (fn_insts func) /\
-  (!k. k < 3 ==> not_local_ptr cenv ee.scopes (STRING #"%" (toString (vn+k)))) /\
-  (!x k. vv_operand vv = Var x /\ k < 3 ==>
-    x <> STRING #"%" (toString (vn+k))) /\
-  (!x k. not_fresh_at sa x /\ k < 3 ==>
-    x <> STRING #"%" (toString (vn+k))) /\
-  64+M < dimword (:256) /\ sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= id /\
-  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
-  (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
-    read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
-  run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
-Proof
-  cheat
-QED
 
-(*
 Resume reason_head_vv_post[at]:
   irule vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sm`] >>
   simp[]
 QED
-*)
 
-(*
 Resume reason_head_vv_post[old_memory]:
   rpt strip_tac >>
   `FLOOKUP s.vs_allocas aid = SOME (off,sz)` by metis_tac[] >>
@@ -377,9 +443,7 @@ Resume reason_head_vv_post[old_memory]:
   simp[] >> qpat_x_assum `!aid off sz. _` irule >>
   conj_tac >- (first_assum ACCEPT_TAC) >> qexists_tac `aid` >> simp[]
 QED
-*)
 
-(*
 Resume reason_head_vv_post[locals]:
   irule exprSimPropsTheory.locals_kept_regions_tail >>
   qexists_tac `s` >> simp[] >> rpt strip_tac >>
@@ -392,9 +456,8 @@ Resume reason_head_vv_post[locals]:
   impl_tac >- (simp[ADD_COMM] >> disj2_tac >>
     qexistsl_tac [`n`, `b`, `sz`] >> simp[]) >> simp[]
 QED
-*)
 
-(* Finalise reason_head_vv_post *)
+Finalise reason_head_vv_post
 
 Theorem reason_head_ptr_vv_ok:
   stmt_state_rel H ctx func cenv cx es s /\ fn_inst_ids_distinct func /\

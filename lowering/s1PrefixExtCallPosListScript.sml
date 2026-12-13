@@ -146,7 +146,6 @@ Resume extcall_request_positional_packing_prefix[compile_frames]:
   suspend "compose"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume extcall_request_positional_packing_prefix[compose]:
   `contract_inv [(NONE,tops)] [] ctx cenv cx /\
    module_body_inv [(NONE,tops)] NONE tops cenv cx` by
@@ -178,7 +177,20 @@ Resume extcall_request_positional_packing_prefix[compose]:
        (xs ++ kw_es) [e] [sv] sa sm es s0 G0 tn0)
      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))` by
-    (pure_asm_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+    (irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+     qexistsl_tac [
+       `\H res ee G tn t.
+         extcall_positional_post F DF lo d ctx func cenv cx env
+           (xs ++ kw_es) [e] [sv] sa sm es s0 G0 tn0 H res ee G tn t /\
+         bodyPtrDefs$ctor_immutable_kept lo
+           (FLAT (MAP (vyperSubscriptOverlap$expr_accesses cenv.ce_modules) [e]))
+           cenv cx s0 tn0 t tn /\
+         (~exprs_can_mutate cenv [e] ==>
+           bodyPtrDefs$ctor_immutable_kept lo [] cenv cx s0 tn0 t tn)`,
+       `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+          (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)`] >>
+     simp_tac bool_ss [] >>
+     pure_asm_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
      qpat_assum `cenv.ce_modules = _` (fn th => rewrite_tac[GSYM th]) >>
      irule (Q.SPEC `F` extcall_request_positional_packing_outcome_named) >>
      simp[] >> rpt conj_tac
@@ -192,10 +204,6 @@ Resume extcall_request_positional_packing_prefix[compose]:
      qpat_assum `!st. expr_sim_inv_mods _ _ _ _ st <=> _`
        (qspec_then `es` (fn th => simp[th]))) >>
   suspend "head_prefix"
-QED
-*)
-Resume extcall_request_positional_packing_prefix[compose]:
-  cheat
 QED
 
 Resume extcall_request_positional_packing_prefix[head_prefix]:

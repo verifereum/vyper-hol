@@ -6,7 +6,13 @@ Ancestors
   bodyPtrBopInLoopContract loweringPosts freshWrites compileEnv venomState
   exprLowering bodyPtrBopInLoopLayout bodyPtrBopInBoundedLayout venomInst
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem rest_word_membership_tail_vv_frame[local]:
+  compile_var_array_membership cenv needleop vv aty is_in sm = (out,ct) /\
+  vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv u /\
+  membership_loop_frame sm (gu:(string, num # num) fmap) tu u gt tt t /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) ==>
+  vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >>
   `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
@@ -27,7 +33,12 @@ Proof
      simp[contract_storage_def, contract_transient_def]) >>
   `stmt_state_rel H ctx fn cenv cx ee t` by suspend "state" >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv ee t` by
-    (irule vv_holds_vars_frame >> qexists_tac `u` >> fs[vv_post_def]) >>
+    (irule vv_holds_vars_frame >> qexists_tac `u` >> fs[vv_post_def] >>
+     rpt strip_tac >>
+     drule_at (Pat `membership_loop_frame _ _ _ _ _ _ _`)
+       (cj 1 membership_loop_frame_operand) >>
+     disch_then irule >>
+     metis_tac[local_ptrs_reserved_imm_base]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sm ee tv vv t` by
     (irule vv_at_vars_frame >> qexistsl_tac [`u`,`sm`] >> fs[vv_post_def]) >>
   `vv_place_ptr cenv cx ee t tv vv` by
@@ -47,19 +58,7 @@ Proof
   fs[vv_post_def] >> rpt strip_tac >>
   fs[membership_loop_frame_def] >> metis_tac[]
 QED
-*)
-Theorem rest_word_membership_tail_vv_frame[local]:
-  compile_var_array_membership cenv needleop vv aty is_in sm = (out,ct) /\
-  vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv u /\
-  membership_loop_frame sm (gu:(string, num # num) fmap) tu u gt tt t /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) ==>
-  vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv t
-Proof
-  cheat
-QED
 
-(*
 Resume rest_word_membership_tail_vv_frame[state]:
   `stmt_state_rel H ctx fn cenv cx ee (u with vs_vars := t.vs_vars)` by
     (irule stmt_state_rel_vars_frame >>
@@ -73,13 +72,10 @@ Resume rest_word_membership_tail_vv_frame[state]:
       vs_current_bb := t.vs_current_bb; vs_inst_idx := t.vs_inst_idx|>` by simp[] >>
   asm_rewrite_tac[literal_stmt_state_rel_cursor]
 QED
-*)
-(*
 Resume rest_word_membership_tail_vv_frame[storage]:
   Cases_on `vv` >> fs[contextTheory.vv_operand_def]
 QED
-*)
-(* Finalise rest_word_membership_tail_vv_frame[local] *)
+Finalise rest_word_membership_tail_vv_frame[local]
 
 Theorem rest_word_membership_tail_ptr_frame[local]:
   compile_var_array_membership cenv needleop vv aty is_in sm = (out,ct) /\
