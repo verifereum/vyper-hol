@@ -387,3 +387,49 @@ Proof
        init_venom_state_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
        dimword_def, fcpLib.INDEX_CONV ``dimindex (:256)``]
 QED
+
+Triviality not_anchored_before_unseen:
+  k < p /\
+  (!i. i <= k ==> ~MEM (Var v) (EL i insts).inst_operands /\
+                  ~MEM v (EL i insts).inst_outputs) ==>
+  ~anchored_before insts k p v
+Proof
+  strip_tac >> ONCE_REWRITE_TAC[anchored_before_cases] >> rpt strip_tac >>
+  fs[MIN_DEF] >> metis_tac[LESS_EQ_TRANS, LESS_IMP_LESS_OR_EQ]
+QED
+
+Triviality o1_window_needs_seen_operand:
+  MEM (Var v) (EL (SUC k) insts).inst_operands /\
+  (!i. i <= k ==> ~MEM (Var v) (EL i insts).inst_operands /\
+                  ~MEM v (EL i insts).inst_outputs) ==>
+  ~read_window_anchored insts k m
+Proof
+  rpt strip_tac >> fs[read_window_anchored_def] >>
+  `SUC k <= m` by decide_tac >>
+  `~anchored_before insts k (SUC k) v` by
+    (irule not_anchored_before_unseen >> simp[]) >>
+  first_x_assum (qspec_then `SUC k` mp_tac) >> simp[] >>
+  disj2_tac >> qexists_tac `v` >> simp[] >> qx_gen_tac `i` >>
+  `i = k \/ ~(k <= i) \/ ~(i < SUC k)` by decide_tac >> gvs[] >>
+  metis_tac[LESS_EQ_REFL]
+QED
+
+(* The per-block O1 anchor rejects both read windows, in both forms. *)
+Theorem e1_e2_o1_anchor_fails:
+  lookup_block "b" (e1_fn phase).fn_blocks = SOME bb1 /\
+  lookup_block "b" (e2_fn phase).fn_blocks = SOME bb2 ==>
+  ~read_window_anchored bb1.bb_instructions 1 m /\
+  ~read_window_anchored bb2.bb_instructions (if phase then 1 else 0) m
+Proof
+  Cases_on `phase` >>
+  simp[e1_fn_def, e2_fn_def, mk_raw_function_def, lookup_block_def,
+       FIND_def, INDEX_FIND_def] >>
+  strip_tac >> gvs[] >> rpt conj_tac >>
+  irule o1_window_needs_seen_operand
+  >~ [`XOR`] >- (qexists_tac `"f"` >> simp[mk_inst_def] >> rpt strip_tac >>
+                 `i = 0 \/ i = 1` by decide_tac >> gvs[mk_inst_def])
+  >~ [`XOR`] >- (qexists_tac `"f"` >> simp[mk_inst_def] >> rpt strip_tac >>
+                 `i = 0` by decide_tac >> gvs[mk_inst_def]) >>
+  qexists_tac `"s"` >> simp[mk_inst_def] >> rpt strip_tac >>
+  `i = 0 \/ i = 1` by decide_tac >> gvs[mk_inst_def]
+QED
