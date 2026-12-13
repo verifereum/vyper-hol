@@ -28,6 +28,22 @@ Datatype:
   direction = Forward | Backward
 End
 
+Datatype:
+  df_iteration = <|
+    di_missing_neighbor : 'a option;
+    di_overwrite : bool;
+    di_entry_only : bool
+  |>
+End
+
+Definition df_accumulating_iteration_def:
+  df_accumulating_iteration = <|
+    di_missing_neighbor := NONE;
+    di_overwrite := F;
+    di_entry_only := F
+  |>
+End
+
 (* ===== Analysis state ===== *)
 
 (* Per-instruction lattice values + per-block boundary values.
@@ -128,42 +144,45 @@ End
 
 (* ===== Per-block processing ===== *)
 
-(* Process one block: gather neighbor boundaries, apply edge_transfer per
-   neighbor, join, fold transfer through instructions, update state.
-   - Forward: read predecessors' boundaries (their exits), fold 0→n,
-     store fold output as this block's boundary (exit value)
-   - Backward: read successors' boundaries (their entries), fold n→0,
-     store fold output as this block's boundary (entry value)
-   entry_val: when block has no predecessors (forward) or no successors
-   (backward), use this value instead of bottom. For forward analyses,
-   the entry block has no predecessors and needs a different initial value
-   (e.g. [] for var_def, {entry} for dominators). *)
-(* Compute the joined input value for a block from its neighbors'
-   boundaries plus the entry_val at the entry block.
-   Factored out so theorem statements can reference it by name. *)
-Definition df_joined_val_def:
-  df_joined_val dir bottom join edge_transfer ctx entry_val cfg
-               (st : 'a df_state) lbl =
+(* Clients with unvisited boundaries marked by bottom can supply a
+   different input for those edges and for blocks without neighbors. *)
+Definition df_joined_val_with_def:
+  df_joined_val_with iteration dir bottom join edge_transfer ctx entry_val
+                     cfg (st : 'a df_state) lbl =
     let neighbors =
       (case dir of
          Forward => cfg_preds_of cfg lbl
        | Backward => cfg_succs_of cfg lbl) in
     let edge_vals = MAP (λnbr.
-          edge_transfer ctx nbr lbl
-            (df_boundary bottom st nbr)) neighbors in
+          let value = df_boundary bottom st nbr in
+          case iteration.di_missing_neighbor of
+            NONE => edge_transfer ctx nbr lbl value
+          | SOME missing =>
+              if value = bottom then missing
+              else edge_transfer ctx nbr lbl value) neighbors in
     let base =
       (case edge_vals of [] => bottom | _ => FOLDL join bottom edge_vals) in
     case entry_val of
-      NONE => base
-    | SOME (ev_lbl, v) =>
-        if lbl = ev_lbl then join v base else base
+      NONE =>
+        if NULL neighbors then
+          (case iteration.di_missing_neighbor of
+             NONE => base
+           | SOME missing => missing)
+        else base
+    | SOME (ev_lbl, v) => if lbl = ev_lbl then join v base else base
 End
 
-Definition df_process_block_def:
-  df_process_block dir bottom join transfer edge_transfer
-                   ctx entry_val cfg bbs lbl (st : 'a df_state) =
-    let joined = df_joined_val dir bottom join edge_transfer ctx
-                               entry_val cfg st lbl in
+Definition df_joined_val_def:
+  df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl =
+    df_joined_val_with df_accumulating_iteration dir bottom join
+      edge_transfer ctx entry_val cfg st lbl
+End
+
+Definition df_process_block_with_def:
+  df_process_block_with iteration dir bottom join transfer edge_transfer
+                        ctx entry_val cfg bbs lbl (st : 'a df_state) =
+    let joined = df_joined_val_with iteration dir bottom join edge_transfer
+                                   ctx entry_val cfg st lbl in
     let instrs =
       (case lookup_block lbl bbs of
          NONE => []
@@ -171,9 +190,17 @@ Definition df_process_block_def:
     let (final_val, inst_map) =
       df_fold_block dir (transfer ctx) lbl instrs joined in
     let old_boundary = df_boundary bottom st lbl in
-    let new_boundary = join old_boundary final_val in
+    let new_boundary =
+      if iteration.di_overwrite then final_val else join old_boundary final_val in
     if new_boundary = old_boundary then st
     else st with ds_boundary := st.ds_boundary |+ (lbl, new_boundary)
+End
+
+Definition df_process_block_def:
+  df_process_block dir bottom join transfer edge_transfer
+                   ctx entry_val cfg bbs lbl st =
+    df_process_block_with df_accumulating_iteration dir bottom join transfer
+      edge_transfer ctx entry_val cfg bbs lbl st
 End
 
 (* ===== Initialization ===== *)
@@ -189,12 +216,12 @@ End
 
 (* After boundary fixpoint, populate ds_inst by folding each block once.
    The fold uses the stable boundaries, producing deterministic inst_maps. *)
-Definition df_populate_inst_def:
-  df_populate_inst dir bottom join transfer edge_transfer
-                   ctx entry_val cfg bbs lbls (st : 'a df_state) =
+Definition df_populate_inst_with_def:
+  df_populate_inst_with iteration dir bottom join transfer edge_transfer
+                        ctx entry_val cfg bbs lbls (st : 'a df_state) =
     FOLDL (λst' lbl.
-      let joined = df_joined_val dir bottom join edge_transfer ctx
-                                 entry_val cfg st lbl in
+      let joined = df_joined_val_with iteration dir bottom join edge_transfer
+                                     ctx entry_val cfg st lbl in
       let instrs =
         (case lookup_block lbl bbs of
            NONE => []
@@ -205,27 +232,27 @@ Definition df_populate_inst_def:
     ) st lbls
 End
 
+Definition df_populate_inst_def:
+  df_populate_inst dir bottom join transfer edge_transfer
+                   ctx entry_val cfg bbs lbls st =
+    df_populate_inst_with df_accumulating_iteration dir bottom join transfer
+      edge_transfer ctx entry_val cfg bbs lbls st
+End
+
 (* ===== Top-level analysis ===== *)
 
-(* Generic dataflow analysis: initialize, worklist iterate to boundary
-   fixpoint, then populate inst from stable boundaries.
-   entry_val: optional (label, value) to override one block's initial boundary.
-     Forward analyses use this for the entry block (e.g. dom[entry]={entry}).
-     Backward analyses typically pass NONE (exit block's bottom is correct). *)
-Definition df_analyze_def:
-  df_analyze dir bottom join transfer edge_transfer ctx entry_val fn =
+(* The entry seed goes through df_joined_val_with, independent of the
+   worklist start and the initial block outputs. *)
+Definition df_analyze_with_def:
+  df_analyze_with iteration dir bottom join transfer edge_transfer
+                  ctx entry_val fn =
     let cfg = cfg_analyze fn in
     let bbs = fn.fn_blocks in
     let lbls = MAP (λbb. bb.bb_label) bbs in
     let st0 = init_df_state bottom lbls in
-    let st0' =
-      (case entry_val of
-         NONE => st0
-       | SOME (lbl, v) =>
-           st0 with ds_boundary := st0.ds_boundary |+ (lbl, v)) in
     let process =
-      df_process_block dir bottom join transfer edge_transfer
-                       ctx entry_val cfg bbs in
+      df_process_block_with iteration dir bottom join transfer edge_transfer
+                            ctx entry_val cfg bbs in
     let changed =
       (λlbl old new. df_boundary bottom new lbl <> df_boundary bottom old lbl) in
     let deps =
@@ -233,12 +260,21 @@ Definition df_analyze_def:
          Forward => cfg_succs_of cfg
        | Backward => cfg_preds_of cfg) in
     let wl0 =
-      (case dir of
-         Forward => cfg.cfg_dfs_pre
-       | Backward => cfg.cfg_dfs_post) in
-    let boundary_result = SND (wl_iterate changed process deps wl0 st0') in
-    df_populate_inst dir bottom join transfer edge_transfer
-                     ctx entry_val cfg bbs lbls boundary_result
+      if iteration.di_entry_only then
+        (case fn_entry_label fn of NONE => [] | SOME lbl => [lbl])
+      else
+        (case dir of
+           Forward => cfg.cfg_dfs_pre
+         | Backward => cfg.cfg_dfs_post) in
+    let boundary_result = SND (wl_iterate changed process deps wl0 st0) in
+    df_populate_inst_with iteration dir bottom join transfer edge_transfer
+                          ctx entry_val cfg bbs lbls boundary_result
+End
+
+Definition df_analyze_def:
+  df_analyze dir bottom join transfer edge_transfer ctx entry_val fn =
+    df_analyze_with df_accumulating_iteration dir bottom join transfer
+      edge_transfer ctx entry_val fn
 End
 
 Definition df_analyze_fuel_def:
@@ -248,11 +284,6 @@ Definition df_analyze_fuel_def:
     let bbs = fn.fn_blocks in
     let lbls = MAP (λbb. bb.bb_label) bbs in
     let st0 = init_df_state bottom lbls in
-    let st0' =
-      (case entry_val of
-         NONE => st0
-       | SOME (lbl, v) =>
-           st0 with ds_boundary := st0.ds_boundary |+ (lbl, v)) in
     let process =
       df_process_block dir bottom join transfer edge_transfer
                        ctx entry_val cfg bbs in
@@ -267,7 +298,7 @@ Definition df_analyze_fuel_def:
          Forward => cfg.cfg_dfs_pre
        | Backward => cfg.cfg_dfs_post) in
     let boundary_result =
-      SND (wl_iterate_fuel fuel changed process deps wl0 st0') in
+      SND (wl_iterate_fuel fuel changed process deps wl0 st0) in
     df_populate_inst dir bottom join transfer edge_transfer
                      ctx entry_val cfg bbs lbls boundary_result
 End

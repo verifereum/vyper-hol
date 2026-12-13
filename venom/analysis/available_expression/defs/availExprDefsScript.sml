@@ -252,17 +252,16 @@ End
 
 (* ===== Top-level analysis via df_analyze ===== *)
 
-(* Available expression analysis via the generic dataflow framework.
-   Forward direction, avail_meet_opt join, NONE bottom (= top of lattice).
-   Context = dfg (needed by avail_transfer_inst for expression lookup).
-   Entry block: SOME avail_empty (no expressions available at entry). *)
+(* The Python worklist starts at entry and allows repeats.
+   A missing predecessor contributes the empty expression table. *)
 Definition avail_analyze_def:
   avail_analyze fn =
     let dfg = dfg_build_function fn in
-    let entry_val =
-      OPTION_MAP (λlbl. (lbl, SOME avail_empty)) (fn_entry_label fn) in
-    df_analyze Forward NONE avail_meet_opt avail_transfer_opt
-              avail_edge_transfer dfg entry_val fn
+    let iteration = <| di_missing_neighbor := SOME (SOME avail_empty);
+                       di_overwrite := T;
+                       di_entry_only := T |> in
+    df_analyze_with iteration Forward NONE avail_meet_opt avail_transfer_opt
+      avail_edge_transfer dfg NONE fn
 End
 
 (* ===== Query API ===== *)

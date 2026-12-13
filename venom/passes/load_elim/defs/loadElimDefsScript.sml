@@ -276,16 +276,15 @@ Definition load_edge_transfer_def:
                      (ll : load_lattice) = ll
 End
 
-(* Top-level analysis.
-   bottom = NONE (⊤, identity for meet). Unreached blocks get NONE.
-   entry_val = SOME (entry_lbl, SOME FEMPTY): the entry block starts
-   with no known facts (SOME FEMPTY), not ⊤. *)
+(* NONE marks an unvisited block. A predecessor in that state contributes
+   SOME FEMPTY to the input meet, as in Python. *)
 Definition load_analyze_def:
   load_analyze ctx fn =
-    let entry_val = OPTION_MAP (\lbl. (lbl, SOME FEMPTY))
-                      (fn_entry_label fn) in
-    df_analyze Forward NONE load_join load_transfer
-      load_edge_transfer ctx entry_val fn
+    let iteration = <| di_missing_neighbor := SOME (SOME FEMPTY);
+                       di_overwrite := T;
+                       di_entry_only := F |> in
+    df_analyze_with iteration Forward NONE load_join load_transfer
+      load_edge_transfer ctx NONE fn
 End
 
 (* ===== PHI action computation ===== *)
