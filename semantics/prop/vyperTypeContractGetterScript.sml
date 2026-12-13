@@ -660,7 +660,7 @@ Proof
   Cases_on `vt` >> simp[getter_vtype_annotation_def, vtype_annotation_ok_def]
 QED
 
-Theorem check_value_type_subscript[local]:
+Theorem check_value_type_subscript:
   !tenv vt kt child.
     check_value_type tenv vt /\
     subscript_vtype vt kt = SOME child ==>
