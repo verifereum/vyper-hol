@@ -12,7 +12,341 @@ Ancestors
   gasContext valueEncodingProps abiCanonicalHeadSize bodyFullOperandSnapshot
   bodyFullAbiEncodeBorrowed bodyFullMaterializedOperandEndpointProps context
   bodyInvCodeProps bodyFullShadowBodyInv immutableRegionFrameProps
-  bodyInvSplit[qualified]
+  bodyInvSplit[qualified] vyperSubscriptOverlap vyperTypeCallGraph exprLowering
+  vyperTypeContract vyperTypeSystem list relation pair finite_map vyperTypeCallGraphSoundness
+  vyperStorageAccessFrame vyperTypeInitialState
+  vyperTypeContractStaticMaps targetPureWalkCallees
+  whitelistCheckerDecls[qualified] bodyCallSupport
+  externalBodyFrame[qualified] supportedProgram[qualified] supportedNames[qualified]
+  bodyIntCallSource[qualified] abiEncodeArgsScopes vyperReadOnlyEval[qualified]
+
+Theorem nonmutating_expr_no_direct_state_write:
+  (!c e key. ~expr_can_mutate c e ==>
+     ~MEM (WriteAcc (StateRef key)) (accesses_expr e)) /\
+  (!c es key. ~exprs_can_mutate c es ==>
+     ~MEM (WriteAcc (StateRef key)) (accesses_exprs es)) /\
+  (!c oe key. ~opt_expr_can_mutate c oe ==>
+     ~MEM (WriteAcc (StateRef key)) (accesses_opt oe)) /\
+  (!c kes key. ~named_exprs_can_mutate c kes ==>
+     ~MEM (WriteAcc (StateRef key)) (accesses_named_exprs kes))
+Proof
+  ho_match_mp_tac expr_can_mutate_ind >>
+  rw[expr_can_mutate_def,accesses_expr_def,listTheory.MEM_APPEND] >>
+  simp[AllCaseEqs()]
+QED
+
+Theorem nonmutating_expr_read_only_calls:
+  (!c e. ~expr_can_mutate c e ==>
+     EVERY (\id. ~call_can_mutate c (IntCall id)) (int_calls_expr e)) /\
+  (!c es. ~exprs_can_mutate c es ==>
+     EVERY (\id. ~call_can_mutate c (IntCall id)) (int_calls_exprs es)) /\
+  (!c oe. ~opt_expr_can_mutate c oe ==>
+     EVERY (\id. ~call_can_mutate c (IntCall id)) (int_calls_opt oe)) /\
+  (!c kes. ~named_exprs_can_mutate c kes ==>
+     EVERY (\id. ~call_can_mutate c (IntCall id)) (int_calls_named_exprs kes))
+Proof
+  ho_match_mp_tac expr_can_mutate_ind >>
+  rw[expr_can_mutate_def,int_calls_expr_def,listTheory.EVERY_APPEND] >>
+  Cases_on `ct` >> simp[int_calls_expr_def,listTheory.EVERY_APPEND]
+QED
+
+Theorem view_expr_direct_accesses[local]:
+  (!env e mods. well_typed_expr env e /\ expr_mutability_ok mods View e ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_expr e)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_expr e)) /\
+  (!env e. !vt mods. type_place_expr env e = SOME vt /\ expr_mutability_ok mods View e ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_expr e)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_expr e)) /\
+  (!env tgt. !vt mods. type_place_target env tgt = SOME vt /\ target_mutability_ok mods View tgt ==>
+    (~toplevel_target tgt ==> !key. ~MEM (WriteAcc (StateRef key)) (accesses_target tgt)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_target tgt)) /\
+  (!env es mods. well_typed_exprs env es /\ EVERY (expr_mutability_ok mods View) es ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_exprs es)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_exprs es)) /\
+  (!env opt. well_typed_opt env opt ==> T) /\
+  (!env kes mods. well_typed_named_exprs env kes /\
+    EVERY (expr_mutability_ok mods View) (MAP SND kes) ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_named_exprs kes)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_named_exprs kes))
+Proof
+  ho_match_mp_tac well_typed_expr_ind >>
+  rw[well_typed_expr_def, expr_mutability_ok_def, accesses_expr_def, int_calls_expr_def,
+     toplevel_target_def, call_mutability_ok_def, EVERY_APPEND, MEM_APPEND, AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Theorem view_typed_atarget_direct_accesses[local]:
+  !env tgt ty mods.
+    well_typed_atarget env tgt ty /\ atarget_mutability_ok mods View tgt ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget tgt)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atarget tgt)
+Proof
+  recInduct well_typed_atarget_ind >> conj_tac
+  >- (simp[well_typed_atarget_def, well_typed_target_def, atarget_mutability_ok_def,
+           write_mutability_ok_def, call_mutability_ok_def, accesses_atarget_def,
+           int_calls_atarget_def] >>
+      metis_tac[cj 3 view_expr_direct_accesses]) >>
+  simp[well_typed_atarget_def, atarget_mutability_ok_def] >>
+  rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
+  `EVERY (\t. (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget t)) /\
+             EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atarget t)) tgts` by
+    (gvs[LIST_REL_EL_EQN, EVERY_EL, MEM_EL] >> rpt strip_tac >>
+     metis_tac[]) >>
+  `!ts. EVERY (\t. (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget t)) /\
+                    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atarget t)) ts ==>
+        (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atargets ts)) /\
+        EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atargets ts)` suffices_by
+    (disch_then drule >> simp[accesses_atarget_def, int_calls_atarget_def]) >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  Induct >> simp[accesses_atarget_def, int_calls_atarget_def, MEM_APPEND, EVERY_APPEND]
+QED
+
+Theorem view_atarget_direct_accesses[local]:
+  atarget_accepts env tgt ty /\ atarget_mutability_ok mods View tgt ==>
+  (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget tgt)) /\
+  EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_atarget tgt)
+Proof
+  Cases_on `tgt`
+  >- (rename1 `BaseTarget bt` >>
+      Cases_on `type_place_target env bt` >> simp[atarget_accepts_def] >>
+      rename1 `type_place_target env bt = SOME vt` >> Cases_on `vt` >>
+      rw[atarget_accepts_def, atarget_mutability_ok_def, write_mutability_ok_def,
+         call_mutability_ok_def, accesses_atarget_def, int_calls_atarget_def] >>
+      drule_all (cj 3 view_expr_direct_accesses) >> simp[]) >>
+  simp[atarget_accepts_def] >> strip_tac >> drule_all_then ACCEPT_TAC view_typed_atarget_direct_accesses
+QED
+
+Theorem view_stmt_direct_accesses[local]:
+  (!env ret st env' mods. type_stmt env ret st = SOME env' /\ stmts_mutability_ok mods View [st] ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_stmt st)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_stmt st)) /\
+  (!env ret ss env' mods. type_stmts env ret ss = SOME env' /\ stmts_mutability_ok mods View ss ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_stmts ss)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall c)) (int_calls_stmts ss))
+Proof
+  ho_match_mp_tac type_stmt_ind >>
+  rw[type_stmt_def, stmt_mutability_ok_def, AllCaseEqs(), accesses_stmt_def, int_calls_stmt_def,
+     accesses_expr_def, int_calls_expr_def, MEM_APPEND, EVERY_APPEND, optionTheory.IS_SOME_EXISTS,
+     well_typed_target_def, write_mutability_ok_def, call_mutability_ok_def,
+     accesses_assert_reason_def, accesses_raise_reason_def, int_calls_assert_reason_def,
+     int_calls_raise_reason_def, assert_reason_mutability_ok_def, raise_reason_mutability_ok_def,
+     well_typed_custom_error_def] >>
+  TRY (qmatch_asmsub_rename_tac `well_typed_iterator _ _ it` >> Cases_on `it` >>
+       gvs[well_typed_iterator_def, iterator_mutability_ok_def, accesses_iterator_def,
+           int_calls_iterator_def, MEM_APPEND, EVERY_APPEND]) >>
+  metis_tac[cj 1 view_expr_direct_accesses, cj 3 view_expr_direct_accesses,
+            cj 4 view_expr_direct_accesses, view_atarget_direct_accesses]
+QED
+
+Theorem reached_functions_closed[local]:
+  (!k. MEM k (int_calls_expr e) ==> P k) /\
+  (!k k'. call_edge_rel (contract_call_edges mods) k k' /\ P k ==> P k') ==>
+  !k. MEM k (reached_functions mods e) ==> P k
+Proof
+  strip_tac >>
+  `!k k'. TC (call_edge_rel (contract_call_edges mods)) k k' ==>
+          P k ==> P k'` by
+    (ho_match_mp_tac TC_INDUCT >> metis_tac[]) >>
+  simp[reached_functions_def, MEM_FLAT, MEM_MAP, PULL_EXISTS, contract_reachable_TC] >>
+  metis_tac[]
+QED
+
+Theorem callable_typed_syntax[local]:
+  functions_well_typed cx /\ env_context_consistent env cx /\
+  get_module_code cx src = SOME ts /\ context_function_live cx (src,fn) /\
+  lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,ds,rt,ss) ==>
+  ?env_body after.
+    env_body.fn_sigs = env.fn_sigs /\ type_stmts env_body rt ss = SOME after /\
+    well_typed_exprs (defaults_env env_body) ds
+Proof
+  strip_tac >>
+  qpat_x_assum `functions_well_typed cx` (mp_tac o REWRITE_RULE [functions_well_typed_def]) >>
+  disch_then (qspecl_then [`env.fn_sigs`,`env.bare_globals`,`env.bare_global_assignable`,
+                           `env.toplevel_vtypes`,`env.flag_members`] mp_tac) >>
+  impl_tac
+  >- (drule env_context_consistent_static_maps_function_side_condition >>
+      strip_tac >> gvs[env_context_consistent_def] >>
+      rw[] >> first_x_assum drule_all >> simp[]) >>
+  disch_then (qspecl_then [`src`,`fn`,`ts`,`mut`,`nr`,`args`,`ds`,`rt`,`ss`] mp_tac) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem find_function_decl[local]:
+  !tops vis mut nr rr fn args ds rt ss.
+    ALL_DISTINCT (supported_function_names tops) /\
+    MEM (FunctionDecl vis mut nr rr fn args ds rt ss) tops ==>
+    find_function fn tops = SOME (ds,ss)
+Proof
+  Induct_on `tops` >> simp[] >> Cases_on `h` >>
+  simp[supportedNamesTheory.supported_function_names_def, find_function_def] >>
+  metis_tac[externalBodyFrameTheory.supported_function_names_mem]
+QED
+
+Theorem call_edge_decl[local]:
+  call_edge_rel (contract_call_edges mods) (src,fn) callee ==>
+  ?tops vis mut nr rr args ds rt ss.
+    MEM (src,tops) mods /\
+    MEM (FunctionDecl vis mut nr rr fn args ds rt ss) tops /\
+    MEM callee (function_int_calls ds ss)
+Proof
+  simp[call_edge_rel_def, contract_call_edges_def, module_call_edges_def,
+       MEM_FLAT, MEM_MAP, EXISTS_PROD, PULL_EXISTS] >>
+  rpt gen_tac >> strip_tac >> rename1 `MEM (tl:toplevel) tops` >>
+  Cases_on `tl` >> gvs[toplevel_call_edges_def, MEM_MAP] >> metis_tac[]
+QED
+
+Theorem supported_internal_runtime_lookup[local]:
+  IS_SOME (supported_function_decl tops (NONE,fn) Internal) ==>
+  ?info. lookup_callable_function F fn tops = SOME info /\
+         lookup_callable_function in_deploy fn tops = SOME info
+Proof
+  simp[optionTheory.IS_SOME_EXISTS] >>
+  disch_then (qx_choose_then `decl` assume_tac) >> PairCases_on `decl` >>
+  drule supportedProgramTheory.supported_internal_lookup >> strip_tac >>
+  simp[lookup_callable_function_def]
+QED
+
+Theorem nonmutating_exprs_no_write_from_callees[local]:
+  ~exprs_can_mutate cenv xs /\
+  (!e k. MEM e xs /\ MEM k (reached_functions cenv.ce_modules e) ==>
+     ~MEM (WriteAcc (StateRef key)) (function_accesses cenv.ce_modules k)) ==>
+  ~MEM (WriteAcc (StateRef key)) (FLAT (MAP (expr_accesses cenv.ce_modules) xs))
+Proof
+  simp[MEM_FLAT, MEM_MAP, PULL_EXISTS, expr_accesses_def, MEM_APPEND,
+       exprs_can_mutate_exists, EXISTS_MEM] >>
+  metis_tac[cj 1 nonmutating_expr_no_direct_state_write]
+QED
+
+Theorem typed_call_live[local]:
+  env_context_consistent env cx /\ (src,fn) IN FDOM env.fn_sigs ==>
+  context_function_live cx (src,fn) /\ IS_SOME (get_module_code cx src)
+Proof
+  strip_tac >>
+  `?sg. FLOOKUP env.fn_sigs (src,fn) = SOME sg` by simp[finite_mapTheory.FLOOKUP_DEF] >>
+  fs[env_context_consistent_def, fn_sigs_consistent_def, fn_sigs_live_def] >>
+  metis_tac[optionTheory.IS_SOME_EXISTS]
+QED
+
+Theorem singleton_view_callee[local]:
+  body_inv tops ctx cenv cx /\ env_context_consistent env cx /\
+  functions_well_typed cx /\
+  (NONE,fn) IN FDOM env.fn_sigs /\
+  IS_SOME (supported_function_decl tops (NONE,fn) Internal) /\
+  call_target_mutability_ok [(NONE,tops)] View (IntCall (NONE,fn)) ==>
+  (!key. ~MEM (WriteAcc (StateRef key))
+               (function_accesses [(NONE:num option,tops)] (NONE,fn))) /\
+  (!k. call_edge_rel (contract_call_edges [(NONE:num option,tops)]) (NONE,fn) k ==>
+     FST k = NONE /\ k IN FDOM env.fn_sigs /\
+     IS_SOME (supported_function_decl tops k Internal) /\
+     call_target_mutability_ok [(NONE,tops)] View (IntCall k))
+Proof
+  strip_tac >>
+  drule supported_internal_runtime_lookup >> disch_then
+    (qspec_then `cx.in_deploy` strip_assume_tac) >>
+  PairCases_on `info` >>
+  `supported_program tops /\ get_module_code cx NONE = SOME tops` by
+    fs[body_inv_def] >>
+  `context_function_live cx (NONE,fn)` by
+    (drule_all typed_call_live >> simp[]) >>
+  drule_all callable_typed_syntax >> strip_tac >>
+  `EVERY (expr_mutability_ok [(NONE,tops)] View) info3 /\
+   stmts_mutability_ok [(NONE,tops)] View info5 /\
+   EVERY (\c. FST c = NONE ==> IS_SOME (supported_function_decl tops c Internal))
+     (int_calls_exprs info3) /\
+   EVERY (\c. FST c = NONE ==> IS_SOME (supported_function_decl tops c Internal))
+     (int_calls_stmts info5)` by
+    (irule target_walk_read_only_syntax >>
+     conj_tac >- fs[body_inv_def] >> simp[] >>
+     qexistsl [`info2`,`cx.in_deploy`,`info0`,`fn`,`info1`,`info4`] >>
+     fs[call_target_mutability_ok_def, call_mutability_ok_def]) >>
+  drule_all (cj 4 view_expr_direct_accesses) >> strip_tac >>
+  drule_all (cj 2 view_stmt_direct_accesses) >> strip_tac >>
+  `ALL_DISTINCT (supported_function_names tops)` by
+    metis_tac[supportedProgramTheory.supported_program_names,
+              supportedNamesTheory.supported_declaration_names_unique] >>
+  drule_all bodyIntCallSourceTheory.supported_internal_callable >> strip_tac >>
+  drule_all find_function_decl >> strip_tac >>
+  conj_tac
+  >- simp[function_accesses_def, callee_accesses_write, MEM_APPEND] >>
+  gen_tac >> strip_tac >> drule call_edge_decl >> strip_tac >> gvs[] >>
+  qpat_assum `MEM (FunctionDecl _ _ _ _ fn _ ds _ ss) tops`
+    (mp_then (Pos last) mp_tac find_function_decl) >>
+  simp[] >> strip_tac >> gvs[] >>
+  `k IN FDOM env.fn_sigs` by
+    (imp_res_tac (cj 4 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) >>
+     imp_res_tac (cj 2 whitelistCheckerDeclsTheory.type_stmt_int_calls_fn_sigs) >>
+     fs[function_int_calls_def, MEM_APPEND, EVERY_MEM, defaults_env_def] >>
+     metis_tac[]) >>
+  `FST k = NONE` by
+    (PairCases_on `k` >> drule_all typed_call_live >> strip_tac >>
+     fs[body_inv_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  fs[function_int_calls_def, MEM_APPEND, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem nonmutating_exprs_ctor_frame:
+  body_inv tops ctx cenv cx /\ expr_sim_inv cenv cx env es /\
+  EVERY (\k. FST k = NONE /\ k IN FDOM env.fn_sigs /\
+             IS_SOME (supported_function_decl tops k Internal)) (int_calls_exprs xs) /\
+  ~exprs_can_mutate cenv xs ==>
+  !key. ~MEM (WriteAcc (StateRef key)) (FLAT (MAP (expr_accesses cenv.ce_modules) xs))
+Proof
+  strip_tac >>
+  `env_context_consistent env cx /\ functions_well_typed cx` by
+    fs[expr_sim_inv_def, env_consistent_def] >>
+  `cenv.ce_modules = [(NONE,tops)] /\
+   cenv.ce_func_mutability = build_func_mutability tops /\
+   cx_tops cx = tops /\ supported_program tops` by
+    fs[body_inv_def, cenv_module_pins_def, cx_tops_module] >>
+  gen_tac >> irule nonmutating_exprs_no_write_from_callees >> simp[] >>
+  rpt strip_tac >>
+  `!k. MEM k (reached_functions cenv.ce_modules e) ==>
+    FST k = NONE /\ k IN FDOM env.fn_sigs /\
+    IS_SOME (supported_function_decl tops k Internal) /\
+    call_target_mutability_ok [(NONE,tops)] View (IntCall k)` by
+    (mp_tac (BETA_RULE (Q.INST
+       [`mods` |-> `[(NONE,tops)]`, `e` |-> `e`,
+        `P` |-> `\k. FST k = NONE /\ k IN FDOM env.fn_sigs /\
+         IS_SOME (supported_function_decl tops k Internal) /\
+         call_target_mutability_ok [(NONE,tops)] View (IntCall k)`]
+       (SPEC_ALL reached_functions_closed))) >>
+     impl_tac >- (conj_tac
+     >- (qx_gen_tac `first` >> strip_tac >>
+         `MEM first (int_calls_exprs xs)` by
+           (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP,
+                 MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+         drule (cj 2 nonmutating_expr_read_only_calls) >> strip_tac >>
+         fs[EVERY_MEM] >>
+         `FST first = NONE /\ first IN FDOM env.fn_sigs /\
+          IS_SOME (supported_function_decl tops first Internal) /\
+          ~call_can_mutate cenv (IntCall first)` by metis_tac[] >>
+         PairCases_on `first` >> gvs[] >>
+         mp_tac (Q.INST [`tops` |-> `cx_tops cx`,
+           `fn` |-> `first1`, `in_deploy` |-> `cx.in_deploy`]
+           (SPEC_ALL supported_internal_runtime_lookup)) >>
+         impl_tac >- metis_tac[] >> strip_tac >>
+         PairCases_on `info` >>
+         `info0 = View \/ info0 = Pure` by metis_tac[target_walk_callee_mutability] >>
+         simp[call_target_mutability_ok_def, call_mutability_ok_def]) >>
+     qx_genl_tac [`caller`,`callee`] >> strip_tac >>
+     PairCases_on `caller` >> gvs[] >>
+     drule_all singleton_view_callee >>
+     disch_then (qspec_then `callee` mp_tac o CONJUNCT2) >> simp[]) >>
+     fs[]) >>
+  qpat_x_assum `!c. MEM c (reached_functions _ _) ==> _`
+    (qspec_then `k` mp_tac) >> impl_tac >- fs[] >> strip_tac >>
+  PairCases_on `k` >> gvs[] >>
+  drule_all singleton_view_callee >>
+  disch_then (qspec_then `key` mp_tac o CONJUNCT1) >> fs[]
+QED
+
+Theorem ctor_immutable_kept_remove_nonwrites:
+  ctor_immutable_kept lo acc cenv cx s tn t tt /\
+  (!k off. FLOOKUP cenv.ce_module_vars k = SOME (ImmutableLoc off) ==>
+    ~MEM (WriteAcc (StateRef k)) acc) ==>
+  ctor_immutable_kept lo [] cenv cx s tn t tt
+Proof
+  simp[ctor_immutable_kept_def] >> metis_tac[]
+QED
 
 Theorem extcall_saved_physical_store_bound:
   read_result cx raw ee = (INL v,ee) /\
