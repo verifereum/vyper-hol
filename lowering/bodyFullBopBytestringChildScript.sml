@@ -6,8 +6,8 @@ Ancestors bodyFullBopBytestringHash bodySimFull gasShadow gasShadowState
 
 Theorem bop_bytestring_selected_child_full_halt:
   (case bytestring_literal_hash e of
-     NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv (expr_type e) e sa))
-       (SND (lower_value compile_expr cenv (expr_type e) e sa))
+     NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv ty e sa))
+       (SND (lower_value compile_expr cenv ty e sa))
    | SOME digest => (Lit digest,sa)) = (h,sz) /\
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
@@ -24,13 +24,13 @@ Theorem bop_bytestring_selected_child_full_halt:
     storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx (expr_type e) e es /\
+    cenv cx ty e es /\
   explicit = gas_explicit_sites ctx shadow_ctx /\
   (!m cb. bytestring_literal_hash e = NONE /\
-    lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
+    lower_value compile_expr cenv ty e sa = (m,cb) ==>
     ?shadow_sa shadow_cb.
-      lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
-      lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+      lower_value compile_expr cenv ty e sa = (m,cb) /\
+      lower_value compile_expr (gas_shadow_env T cenv) ty
         (gas_shadow_expr e) shadow_sa = (m,shadow_cb) /\
       gas_shadow_state sa shadow_sa /\ gas_shadow_state cb shadow_cb /\
       gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -67,6 +67,7 @@ Proof
   strip_tac >> irule bop_bytestring_selected_hash_full_exit >>
   simp[] >>
   (reverse conj_tac >- metis_tac[]) >>
+  qexists_tac `ty` >> simp[] >>
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!m cb. _` drule_all >> strip_tac >>
   `!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u` by

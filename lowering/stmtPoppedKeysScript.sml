@@ -21,7 +21,7 @@ Ancestors
   vyperTypeInvariants vyperPlaceInvariants vyperTypeEvalSoundness
   vyperTypeExprSoundness vyperTypeSystem vyperTypeCallGraph vyperTypeValues
   vyperTypeCallStackSoundness vyperTypeEnvPreservation vyperTypeStatePreservation
-  vyperTypeEvalCaseProofs vyperTypeEvalProofs
+  vyperTypeEvalCaseProofs vyperTypeEvalProofs vyperTypeArgFits
   vyperPlaceFrames vyperEvalFrame vyperStorageBackend vyperValue vyperAST
 Libs
   pairLib
@@ -512,7 +512,7 @@ Theorem stmt_assign_tuple_popped_keys_indexed:
     popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes
 Proof
   rpt strip_tac >>
-  gvs[Once type_stmt_def, atarget_accepts_def, int_calls_stmt_def] >>
+  gvs[Once type_stmt_def, atarget_accepts_iff, int_calls_stmt_def] >>
   imp_res_tac call_evaluation_safe_append_left >>
   imp_res_tac call_evaluation_safe_append_right >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -525,9 +525,10 @@ Proof
     simp[bind_def] >>
   drule_all eval_expr_read_type_sound >> strip_tac >> gvs[] >>
   drule_all (cj 1 (cj 5 eval_scc_type_sound_mutual)) >> strip_tac >> gvs[] >>
+  `value_runtime_typed env ty v` by metis_tac[value_runtime_typed_widens] >>
   irule (cj 1 assign_tuple_popped_keys_indexed) >>
   goal_assum (drule_at (Pat `assign_tuple_targets _ _ _ _ = _`)) >>
-  simp[runtime_consistent_def] >> metis_tac[]
+  qexistsl_tac [`env`, `ty`] >> simp[runtime_consistent_def]
 QED
 
 

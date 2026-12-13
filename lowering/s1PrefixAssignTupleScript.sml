@@ -53,7 +53,7 @@ Theorem body_assign_tuple_targets_word_prefix:
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule tuple_targets_typing >> disch_then (qx_choose_then `tys` strip_assume_tac) >>
+  drule_then (qx_choose_then `tys` assume_tac) tuple_targets_rhs_type >>
   drule_then assume_tac body_inv_mcopy >>
   qpat_assum `body_inv _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [body_inv_split_def]) >>
@@ -230,9 +230,13 @@ Theorem body_assign_tuple_other_prefix:
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule tuple_assign_exact_owned_rhs_prefix >> simp[] >>
+  Cases_on `well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)`
+  >- (irule tuple_assign_exact_owned_rhs_prefix >> simp[] >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      map_every qexists_tac [`bindings`,`env`,`env'`,`tops`] >> gvs[]) >>
+  irule tuple_assign_widened_prefix_from_heads >> simp[] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  map_every qexists_tac [`bindings`,`env`,`env'`,`tops`] >> gvs[]
+  qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >> gvs[]
 QED
 
 Theorem body_assign_tuple_widened_prefix:
@@ -263,22 +267,28 @@ Theorem body_assign_tuple_widened_prefix:
       cx RetQ cenv ret_ty /\
   ~EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                      ~(?nsid. t = TopLevelNameTarget nsid)) gs /\
-  lowered_value_type cenv e <> expr_type e ==>
+  (lowered_value_type cenv e <> expr_type e \/
+     ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) ==>
   stmt_frag_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   irule tuple_widened_prefix_from_nested_heads >> simp[] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  map_every qexists_tac [`bindings`,`env`,`env'`,`tops`] >> simp[] >>
-  rpt gen_tac >> strip_tac >>
+  qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >> asm_rewrite_tac[] >>
+  (reverse conj_tac >-
+    (disch_then (fn eq =>
+       qpat_assum `lowered_value_type cenv e <> expr_type e \/ _`
+         (mp_tac o PURE_REWRITE_RULE [eq])) >> simp[NoAsms])) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM (BaseTarget head) gs` by
+    (qpat_assum `EL j gs = BaseTarget head` (SUBST1_TAC o SYM) >> simp[EL_MEM]) >>
   `F` suffices_by simp[] >>
   qpat_x_assum `~EXISTS _ gs` (irule o NOT_ELIM) >>
-  pure_once_rewrite_tac[EXISTS_MEM] >> qexists_tac `BaseTarget head` >> simp[] >>
-  pure_once_rewrite_tac[MEM_EL] >> qexists_tac `j` >> simp[]
+  pure_once_rewrite_tac[EXISTS_MEM] >> qexists_tac `BaseTarget head` >> simp[]
 QED
 
 Theorem body_assign_tuple_nested_immutable_prefix:
@@ -316,14 +326,19 @@ Theorem body_assign_tuple_nested_immutable_prefix:
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `lowered_value_type cenv e = expr_type e`
-  >- (irule tuple_assign_exact_owned_rhs_prefix >>
+  Cases_on `lowered_value_type cenv e = expr_type e /\
+            well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)`
+  >- (qpat_x_assum `lowered_value_type cenv e = _ /\ _`
+        (map_every assume_tac o CONJUNCTS) >>
+      irule tuple_assign_exact_owned_rhs_prefix >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       strip_tac >> qpat_x_assum `gs = MAP _ _` SUBST_ALL_TAC >>
       qpat_x_assum `EXISTS _ _` (mp_tac o PURE_REWRITE_RULE [EXISTS_MAP]) >>
       simp[EVERY_MEM,immutable_root_def,target_root_def]) >>
+  qpat_assum `~(lowered_value_type cenv e = expr_type e /\ _)`
+    (assume_tac o REWRITE_RULE [DE_MORGAN_THM]) >>
   irule tuple_assign_widened_prefix_from_heads >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
   qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
