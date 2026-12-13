@@ -891,7 +891,7 @@ Proof
   conj_tac >- metis_tac[MEM] >>
   conj_tac >- fs[] >>
   conj_tac >- (qexistsl_tac [`es`, `env`] >> simp[] >> metis_tac[MEM]) >>
-  qexistsl_tac [`sea`, `ty`, `av`] >> simp[]
+  qexistsl_tac [`sea`, `ty`] >> simp[]
 QED
 
 (* x if c else y, from its operands' judgments, the branches' where the

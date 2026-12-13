@@ -82,6 +82,9 @@ Proof
      simp[expr_val_rel_def] >> metis_tac[bytestring_val_in_memory_transfer]) >>
   `val_store_size a v = val_store_size b v` by metis_tac[bytestring_val_store_size_eq] >>
   `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
+  `!tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
+     EVERY (\op. IS_SOME (eval_operand op t)) p.ptr_refs` by
+    (rpt strip_tac >> gvs[vv_at_def]) >>
   gvs[ext_call_arg_value_def, vv_operand_def] >>
   (conj_tac >-
      (simp[vv_holds_mods_def, vv_holds_def] >> fs[expr_val_rel_def] >> metis_tac[])) >>

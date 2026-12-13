@@ -91,7 +91,7 @@ Resume body_ifexp_widened_call_arm[equal_arm]:
      simp[wordsTheory.dimword_def]) >>
   mp_tac (Q.INST [`ce` |-> `cenv`, `e` |-> `arm`, `es` |-> `es1`,
     `c` |-> `e1`, `a` |-> `e2`, `b` |-> `e3`, `sc` |-> `se`, `sa` |-> `sea`,
-    `sb` |-> `sx`, `vv` |-> `av`, `s0` |-> `u`] selected_ifexp_arm_outcome) >>
+    `sb` |-> `sx`, `vv` |-> `av`, `s0` |-> `u`] selected_ifexp_arm_outcome_refs) >>
   impl_tac
   >- (simp[expr_has_effect_thm] >>
       fs[expr_sim_inv_def] >>

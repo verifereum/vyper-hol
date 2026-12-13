@@ -93,7 +93,7 @@ Proof
   rpt conj_tac
   >~ [`!v. storage_trace_frame _`]
   >- (gen_tac >> BETA_TAC >>
-      MATCH_ACCEPT_TAC exprSimIfExpTheory.ifexp_eval_cont_frame) >>
+      MATCH_ACCEPT_TAC exprSimIfExpTheory.ifexp_eval_cont_frame)
   >~ [`!H res ee gt r. condR H res ee gt r ==> ISR res`]
   >- (simp[Abbr `condR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   suspend "condition"
