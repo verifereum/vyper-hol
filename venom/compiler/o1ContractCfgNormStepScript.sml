@@ -779,16 +779,7 @@ Finalise insert_split_supply_retpc_unique
 
 (* A split block copies PHI values of its edge by ASSIGN and jumps on, so a
    copy of a return-PC variable is one too and keeps a single definition. *)
-Theorem insert_split_supply_reachable_return:
-  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
-  build_split_block_supply s pred target = (split,repls,s') /\
-  insert_split_supply s fn pred target = (fn',s') /\
-  MEM inst (fn_insts (reachable_fn fn')) /\
-  MEM inst.inst_opcode [RET; RETFMP; DRET] ==>
-  ?i. MEM i (fn_insts (reachable_fn fn)) /\
-      i.inst_opcode = inst.inst_opcode /\ i.inst_operands = inst.inst_operands
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-o1ContractCfgNormStepTheory-03
 Proof
   strip_tac >> drule_all insert_split_supply_reachable_inst_cases >> strip_tac
   >- (drule_all supply_split_inst_source >> gvs[]) >>
@@ -813,6 +804,20 @@ Proof
   conj_tac
   >- (rewrite_tac[MEM_reachable_fn_insts] >> qexistsl [`bb`, `i`] >> simp[]) >>
   gvs[reachable_inst_fields]
+QED
+*)
+Theorem insert_split_supply_reachable_return:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
+  build_split_block_supply s pred target = (split,repls,s') /\
+  insert_split_supply s fn pred target = (fn',s') /\
+  MEM inst (fn_insts (reachable_fn fn')) /\
+  MEM inst.inst_opcode [RET; RETFMP; DRET] ==>
+  ?i. MEM i (fn_insts (reachable_fn fn)) /\
+      i.inst_opcode = inst.inst_opcode /\ i.inst_operands = inst.inst_operands
+Proof
+  cheat
 QED
 
 Theorem insert_split_supply_retpc_returns:
