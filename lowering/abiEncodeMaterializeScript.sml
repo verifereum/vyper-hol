@@ -95,7 +95,20 @@ QED
 
 (* Transport the incoming captured value over allocation, before unwrap.
    The allocation may extend the map; it does not change existing bytes. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem materialize_vv_post_alloc_storage_frame:
+  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
+  stmt_state_rel H ctx func cenv cx es' t /\
+  t.vs_memory = s.vs_memory /\
+  contract_storage t = contract_storage s /\
+  contract_transient t = contract_transient s /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+     FLOOKUP t.vs_allocas aid = SOME entry) /\
+  (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s) /\
+  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+  local_ptrs_reserved cenv sm /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  sm.cs_next_id <= sn.cs_next_id ==>
+  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv t
 Proof
   strip_tac >>
   `!n b sz. local_region cenv es'.scopes s n b sz <=>
@@ -107,6 +120,14 @@ Proof
      metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
   qpat_x_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[vv_post_def] >> strip_tac >>
+  `!op. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME op ==>
+       eval_operand op t = eval_operand op s` by
+    (rpt strip_tac >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx es' s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx es' t`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[immutable_base_zero_def] >> res_tac >> simp[]) >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv es' t` by
     (irule exprSimVVFrameTheory.vv_holds_vars_frame >> qexists_tac `s` >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sn es' tv vv t` by
@@ -132,24 +153,6 @@ Proof
     (strip_tac >> irule pure_frame_mem_tail >> qexists_tac `s` >>
      simp[]) >>
   simp[vv_post_def] >> gvs[]
-QED
-*)
-Theorem materialize_vv_post_alloc_storage_frame:
-  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
-  stmt_state_rel H ctx func cenv cx es' t /\
-  t.vs_memory = s.vs_memory /\
-  contract_storage t = contract_storage s /\
-  contract_transient t = contract_transient s /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-     FLOOKUP t.vs_allocas aid = SOME entry) /\
-  (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s) /\
-  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-  local_ptrs_reserved cenv sm /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  sm.cs_next_id <= sn.cs_next_id ==>
-  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv t
-Proof
-  cheat
 QED
 
 (* Rebase the variable watermark, not the allocation watermark: the
