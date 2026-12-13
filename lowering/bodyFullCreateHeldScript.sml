@@ -6286,7 +6286,6 @@ Resume create_copy_prepared_path_no_phi[materialize]:
   suspend "pack"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_copy_prepared_path_no_phi[pack]:
   `t.vs_allocas = s.vs_allocas /\ t.vs_current_bb = s.vs_current_bb` by
     (qpat_assum `t with <|vs_vars := _; vs_inst_idx := _; vs_memory := _; vs_fmp := _|> = s`
@@ -6342,14 +6341,26 @@ Resume create_copy_prepared_path_no_phi[pack]:
   `!i. B+21 <= i /\ i < B+21+(LENGTH code+11) ==> i NOTIN tt.t_mem` by
     (qpat_assum `tt.t_mem = _` SUBST1_TAC >> simp[NoAsms,pred_setTheory.IN_DIFF] >>
      rpt strip_tac >> decide_tac) >>
+  `lo <= B` by
+    (qpat_assum `stmt_state_rel (storage_trace_horizon _) _ _ _ _ _ s`
+       (mp_tac o REWRITE_RULE [exprLoweringPropsTheory.fmp_room_def] o
+        MATCH_MP stateRelProjTheory.stmt_state_rel_fmp_room) >>
+     impl_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `ghost_inv_at _ lo d cenv cx ee G tn s`
+       (assume_tac o cj 8 o REWRITE_RULE [ghost_inv_at_def]) >>
+     decide_tac) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tt` by
+    (PURE_REWRITE_TAC [ctor_immutable_kept_def] >> rpt gen_tac >>
+     disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
+     >- (qpat_assum `!b k. b+k <= B ==> mem_bytes_at b k t.vs_memory = _` irule >>
+         decide_tac) >>
+     rpt strip_tac >>
+     qpat_assum `!i. i < B /\ i IN tt.t_mem ==> i IN tn.t_mem` irule >>
+     conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`sc`,`buf`,`len`,`q`,`t`,`Gwrite`,`tt`,`n2w (B+21)`,`n2w (LENGTH code+11)`] >>
   map_every (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
     [`w2n (n2w (B+21):bytes32) = _`,`w2n (n2w (LENGTH code+11):bytes32) = _`] >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC)
-QED
-*)
-Resume create_copy_prepared_path_no_phi[pack]:
-  cheat
 QED
 
 Finalise create_copy_prepared_path_no_phi[local]
@@ -8055,7 +8066,6 @@ Proof
   suspend "dispatch"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_copy_finish_no_phi[dispatch]:
   `LENGTH (lookup_account (word_of_bytes_be bs) ee.accounts).code <= 24576` by
     fs[accounts_well_typed_def,account_well_typed_def] >>
@@ -8070,6 +8080,9 @@ Resume create_copy_finish_no_phi[dispatch]:
   `(!x n. cenv.ce_return_buf = SOME (PtrVar (Var x) n) ==> not_fresh_at sc x) /\
    (!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==> not_fresh_at sc x)` by
     metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tt` by
+    (irule (REWRITE_RULE [APPEND_NIL] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl [`s`,`tn`] >> conj_tac >> first_assum ACCEPT_TAC) >>
   irule create_dispatch_outcome_full >>
   qpat_assum `compile_create_dispatch _ _ _ _ _ _ = _` (irule_at Any) >>
   qpat_assum `eval_operand buf t = SOME _` (irule_at Any) >>
@@ -8077,10 +8090,6 @@ Resume create_copy_finish_no_phi[dispatch]:
   qpat_assum `eval_operand amount t = SOME _` (irule_at Any) >>
   qexistsl [`sw`,`create_copy_initcode (lookup_account (word_of_bytes_be bs) ee.accounts).code`] >>
   simp[] >> qpat_x_assum `ptr_covers Gmat tt p t (w2n sz)` mp_tac >> simp[]
-QED
-*)
-Resume create_copy_finish_no_phi[dispatch]:
-  cheat
 QED
 Finalise create_copy_finish_no_phi[local]
 
@@ -8265,9 +8274,20 @@ Resume create_copy_expr_full_ok[salt_cut]:
   suspend "salt_frames"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_copy_expr_full_ok[no_salt]:
   simp[NoAsms,Once vyperInterpreterTheory.evaluate_def,bind_return] >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules target ++ expr_accesses cenv.ce_modules amount)
+    cenv cx s0 tn0 samt tna` by
+    (irule ctor_immutable_kept_append >> qexistsl [`st`,`tnt`] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules
+      (Call (BaseT AddressT) (CreateTarget CreateCopyOf F r ks) [target;amount] d))
+    cenv cx s0 tn0 samt tna` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qpat_assum `ctor_immutable_kept lo (_ ++ _) _ _ _ _ samt tna` (irule_at Any) >>
+     simp_tac bool_ss [MEM_APPEND] >> metis_tac[create_arg_accesses,MEM]) >>
   `valid_horizon cx st0 (storage_trace_horizon ea.storage_trace) et.storage_trace`
     by first_assum (drule_then ACCEPT_TAC) >>
   `valid_horizon cx st0 (storage_trace_horizon ea.storage_trace) es'.storage_trace`
@@ -8288,7 +8308,7 @@ Resume create_copy_expr_full_ok[no_salt]:
   qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK samt,Gamt,tna)` (irule_at Any) >>
   qpat_assum `eval_operand x samt = SOME _` (irule_at Any) >>
   qpat_assum `eval_operand y samt = SOME _` (irule_at Any) >>
-  simp[vyperASTTheory.expr_type_def,is_word_type_def,
+  simp[vyperASTTheory.expr_type_def,is_word_type_def,DISJ_IMP_THM,FORALL_AND_THM,
        supportedExprTraverseTheory.expr_has_effect_def,
        supportedExprTraverseTheory.supported_expr_exists_def,
        supportedExprTraverseTheory.expr_effect_root_def] >>
@@ -8303,10 +8323,6 @@ Resume create_copy_expr_full_ok[no_salt]:
             copy_read_prepared)] >>
       simp[vyperValueTheory.dest_AddressV_def]) >>
   rpt strip_tac >> first_assum (drule_then ACCEPT_TAC)
-QED
-*)
-Resume create_copy_expr_full_ok[no_salt]:
-  cheat
 QED
 
 Resume create_copy_expr_full_ok[salt_frames]:
@@ -8352,8 +8368,24 @@ Resume create_copy_expr_full_ok[salt_frames]:
   suspend "salt_finish"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume create_copy_expr_full_ok[salt_finish]:
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules target ++ expr_accesses cenv.ce_modules amount)
+    cenv cx s0 tn0 samt tna` by
+    (irule ctor_immutable_kept_append >> qexistsl [`st`,`tnt`] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo
+    ((expr_accesses cenv.ce_modules target ++ expr_accesses cenv.ce_modules amount) ++
+      expr_accesses cenv.ce_modules salt) cenv cx s0 tn0 ssalt tns` by
+    (irule ctor_immutable_kept_append >> qexistsl [`samt`,`tna`] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules
+      (Call (BaseT AddressT) (CreateTarget CreateCopyOf T r ks) [target;amount;salt] d))
+    cenv cx s0 tn0 ssalt tns` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qpat_assum `ctor_immutable_kept lo (_ ++ _) _ _ _ _ ssalt tns` (irule_at Any) >>
+     simp_tac bool_ss [MEM_APPEND] >> metis_tac[create_arg_accesses,MEM]) >>
   qpat_x_assum `?marks. !H. _ ==> gas_origin_ptr_path _ _ marks (OK ssalt,_,_)`
     (qx_choose_then `ms` assume_tac) >>
   `gas_origin_ptr_path (DF (storage_trace_horizon ew.storage_trace),lo,
@@ -8388,7 +8420,7 @@ Resume create_copy_expr_full_ok[salt_finish]:
   qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK ssalt,Gsalt,tns)` (irule_at Any) >>
   qpat_assum `eval_operand x ssalt = SOME _` (irule_at Any) >>
   qpat_assum `eval_operand y ssalt = SOME _` (irule_at Any) >>
-  simp[vyperASTTheory.expr_type_def,is_word_type_def,
+  simp[vyperASTTheory.expr_type_def,is_word_type_def,DISJ_IMP_THM,FORALL_AND_THM,
        supportedExprTraverseTheory.expr_has_effect_def,
        supportedExprTraverseTheory.supported_expr_exists_def,
        supportedExprTraverseTheory.expr_effect_root_def] >>
@@ -8403,10 +8435,6 @@ Resume create_copy_expr_full_ok[salt_finish]:
             copy_read_prepared)] >>
       simp[vyperValueTheory.dest_AddressV_def]) >>
   rpt strip_tac >> first_assum (drule_then ACCEPT_TAC)
-QED
-*)
-Resume create_copy_expr_full_ok[salt_finish]:
-  cheat
 QED
 Finalise create_copy_expr_full_ok
 
