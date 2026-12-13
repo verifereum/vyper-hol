@@ -1348,15 +1348,6 @@ Proof
   metis_tac[exprOperandVarTheory.compiler_subscript_ops_var]
 QED
 
-Theorem target_subscript_vtype_well_formed:
-  !tenv base_vt idx_ty result_vt.
-    well_formed_vtype tenv base_vt /\
-    subscript_vtype base_vt idx_ty = SOME result_vt ==>
-    well_formed_vtype tenv result_vt
-Proof
-  ACCEPT_TAC vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt
-QED
-
 Theorem target_subscript_target_well_formed[local]:
   !bt env cx st vt. env_consistent env cx st /\
     type_place_target env bt = SOME vt ==> well_formed_vtype env.type_defs vt
@@ -1375,7 +1366,7 @@ Proof
       metis_tac[])
   >- (simp[type_place_target_SubscriptTarget] >> rpt strip_tac >>
       first_x_assum drule_all >> strip_tac >>
-      metis_tac[target_subscript_vtype_well_formed]) >>
+      metis_tac[vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt]) >>
   simp[type_place_target_AttributeTarget] >> rpt strip_tac >> gvs[] >>
   first_x_assum drule_all >> strip_tac >>
   gvs[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
@@ -1584,7 +1575,7 @@ Proof
   `well_formed_vtype (get_tenv cx) vt` by
     (`well_formed_vtype (get_tenv cx) bvt` by
        metis_tac[target_subscript_pre_result_well_formed] >>
-     metis_tac[target_subscript_vtype_well_formed]) >>
+     metis_tac[vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt]) >>
   simp[] >> reverse conj_tac >- metis_tac[] >>
   irule lower_compile_expr_not_label >>
   goal_assum (drule_at (Pat `lower_value`)) >>
