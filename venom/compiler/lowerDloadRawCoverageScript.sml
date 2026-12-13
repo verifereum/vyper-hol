@@ -14,7 +14,8 @@ Libs
 Theorem ld_pure_decode_head:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
-  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT
+  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+  (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])
 Proof
   simp[get_instruction_def] >> strip_tac >>
   gvs[rich_listTheory.DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,

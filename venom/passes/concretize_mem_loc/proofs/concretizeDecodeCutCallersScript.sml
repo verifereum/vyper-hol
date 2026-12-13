@@ -88,19 +88,7 @@ Proof
   drule ptr_structural_trace_target >> strip_tac >>
   drule ptr_structural_trace_embedding >> strip_tac >>
   fs[ptr_event_embedding_def, EVERY_APPEND] >>
-  `LENGTH done < LENGTH ht` by decide_tac
-  >~ [`a.po_inst.inst_opcode = NOP`] >-
-    (rename1 `ptr_tagged_chrono_step _ _ _ b _ _ _ _ _ _` >>
-     `b.po_stack = a.po_stack /\ saved' = saved` by
-       (qpat_x_assum `ptr_tagged_chrono_step _ _ _ _ _ _ _ _ _ _` mp_tac >>
-        simp[Once ptr_tagged_chrono_step_cases] >> strip_tac >>
-        gvs[ptr_observe_def, is_terminator_def, venomExecSemanticsTheory.step_inst_non_invoke,
-            venomExecSemanticsTheory.step_inst_base_def]) >>
-     qexists_tac `calls` >>
-     irule (SIMP_RULE (srw_ss()) []
-       (Q.INST [`ts` |-> `[]:ptr_observation list`, `ds` |-> `[]:num list`]
-         ptr_paired_callers_retained)) >>
-     simp[] >> qexistsl_tac [`a`,`at`] >> simp[]) >>
+  `LENGTH done < LENGTH ht` by decide_tac >>
   rename1 `ptr_tagged_chrono_step _ _ _ b _ _ _ _ _ _` >>
   rename1 `ptr_chrono_step Ct at bt` >>
   drule ptr_tagged_stack_action >> strip_tac >>

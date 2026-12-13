@@ -77,11 +77,7 @@ Proof
     (qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
      simp[ptr_paired_cursor_def] >> strip_tac >>
      `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-       (spose_not_then assume_tac >>
-        `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-        qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
-          (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[] >>
-        qpat_x_assum `a.po_inst = _` SUBST_ALL_TAC >> gvs[]) >>
+       (drule_all ptr_ledger_alignment_prefix_count >> simp[]) >>
      drule ptr_ledger_alignment_cursor >> strip_tac >>
      first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
      strip_tac >> gvs[concretize_positions_unchanged]) >>
@@ -239,7 +235,7 @@ Theorem ptr_paired_comparison_prefix_normalize_static:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_inst.inst_opcode <> NOP /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -295,7 +291,7 @@ Theorem ptr_paired_comparison_prefix_normalize:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_inst.inst_opcode <> NOP /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_comparison_prefix_normalize_static) >>

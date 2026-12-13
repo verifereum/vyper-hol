@@ -27,7 +27,7 @@ Theorem concretize_stage_taint_source_not_stop[local]:
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   inst = concretize_inst_with_positions p a.po_inst /\
   ~(pure_decode_opcode inst.inst_opcode \/
-    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state
 Proof
   strip_tac >> strip_tac >>
@@ -82,7 +82,7 @@ Proof
                              (EL n h).po_fn (EL n h).po_state) done /\
       frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-      a.po_inst.inst_opcode <> NOP /\
+      a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
       at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
     (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
       revert_forward_pair bb i j /\ i < at.po_state.vs_inst_idx /\
@@ -120,6 +120,9 @@ Proof
              impl_tac >- gvs[ptr_observe_def, decodeAbortDefsTheory.pure_decode_opcode_def,
                              decodeAbortDefsTheory.operand_only_opcode_def] >>
              simp[]) >>
+          `a.po_inst.inst_opcode <> NOP` by
+            (strip_tac >>
+             fs[ptr_observe_def, concretizeStepStructureTheory.concretize_positions_unchanged]) >>
           mp_tac (Q.INST [`at` |-> `ptr_observe stk PG G tn fn inst s`]
             ptr_dalloca_paired_observation_taint_static) >>
           (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -150,7 +153,7 @@ Proof
     (qpat_assum `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
   `~(pure_decode_opcode inst.inst_opcode \/
-      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
     (drule opcodeClassTheory.step_inst_halt_opcodes >>
      strip_tac >>
      gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -165,6 +168,9 @@ Proof
            (SPEC_ALL concretize_stage_taint_source_not_stop)) >>
          impl_tac >- fs[ptr_observe_def] >>
          simp[]) >>
+      `a.po_inst.inst_opcode <> NOP` by
+        (strip_tac >>
+         fs[ptr_observe_def, concretizeStepStructureTheory.concretize_positions_unchanged]) >>
       mp_tac (Q.INST [`at` |-> `ptr_observe stk PG G tn fn inst s`]
         ptr_dalloca_paired_observation_taint_static) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>

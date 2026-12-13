@@ -50,7 +50,7 @@ QED
 
 Triviality decode_window_outputs_distinct:
   inst_wf i /\ (pure_decode_opcode i.inst_opcode \/
-    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==> ALL_DISTINCT i.inst_outputs
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==> ALL_DISTINCT i.inst_outputs
 Proof
   simp[pure_decode_opcode_def, operand_only_opcode_def] >> strip_tac >>
   gvs[inst_wf_def, LENGTH_EQ_NUM_compute]
@@ -220,11 +220,18 @@ Proof
   simp[read_window_anchored_def] >> conj_tac >- fs[] >>
   rpt gen_tac >> strip_tac >>
   `a <= p /\ p < LENGTH xs` by decide_tac >>
-  `pure_decode_opcode (EL p xs).inst_opcode \/ (EL p xs).inst_opcode = ASSERT`
-    by metis_tac[] >>
-  gen_tac >> strip_tac >>
-  `(EL p xs).inst_opcode <> PHI` by (fs[] >> metis_tac[pure_decode_nonphi]) >>
   `rf_local_step V (names p) (names (SUC p)) (EL p xs) (EL p ys)` by metis_tac[] >>
+  qpat_assum `!q. k < q /\ q <= m ==> _` (qspec_then `p` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (qpat_assum `rf_local_step _ _ _ (EL p xs) (EL p ys)`
+        (mp_tac o REWRITE_RULE [rf_local_step_def]) >>
+      qpat_assum `pure_decode_opcode (EL p xs).inst_opcode \/ _` mp_tac >>
+      rpt strip_tac >> gvs[]) >>
+  gen_tac >> strip_tac >>
+  `(EL p xs).inst_opcode <> PHI` by
+    (strip_tac >> fs[pure_decode_opcode_def, operand_only_opcode_def]) >>
   drule_all rf_rename_operand >>
   disch_then (mp_tac o Q.SPEC `v`) >> simp[] >>
   disch_then (qx_choose_then `source_var` strip_assume_tac) >>
@@ -364,7 +371,7 @@ QED
 
 Triviality rf_decode_step_effect:
   inst_wf i /\
-  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   i'.inst_opcode = i.inst_opcode /\ i'.inst_outputs = MAP rename i.inst_outputs /\
   LIST_REL (\op op'. eval_operand op u = eval_operand op' t)
     i.inst_operands i'.inst_operands /\ u.vs_memory = t.vs_memory /\
@@ -472,7 +479,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `?s'. step_inst_base i u = OK s' /\ _` strip_assume_tac >>
   SUBGOAL_THEN ``pure_decode_opcode i.inst_opcode \/
-    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`` assume_tac
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]`` assume_tac
   >- (simp[] >> metis_tac[]) >>
   `ALL_DISTINCT i.inst_outputs` by (irule decode_window_outputs_distinct >> simp[]) >>
   `i'.inst_outputs = MAP (names (SUC k)) i.inst_outputs`
@@ -490,7 +497,11 @@ Proof
                           t1 = update_var (names (SUC k) out) result t)``
     (Q.X_CHOOSE_THEN `t1` (map_every assume_tac o CONJUNCTS))
   >- metis_tac[] >>
-  disj2_tac >> qexists_tac `t1` >> simp[] >>
+  disj2_tac >> conj_tac
+  >- (qpat_assum `pure_decode_opcode i.inst_opcode \/ _`
+        (DISJ_CASES_THEN2 assume_tac strip_assume_tac) >>
+      fs[LIST_REL_EL_EQN] >> gvs[]) >>
+  qexists_tac `t1` >> simp[] >>
   qpat_assum `!k u t. _ ==> pure_decode_run _ t`
     (qspecl_then [`SUC k`, `u1 with vs_inst_idx := SUC u.vs_inst_idx`,
       `t1 with vs_inst_idx := SUC t.vs_inst_idx`] mp_tac) >>
@@ -634,7 +645,7 @@ Triviality rf_decode_step:
   ctx_bisim C C' /\
   current_lockstep_rel fn fn' A renamed H events T (inst,u) sg (inst',t) /\
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   step_inst_base inst u = OK u1 ==>
   ?t1. step_inst_base inst' t = OK t1 /\
     u1.vs_current_bb = u.vs_current_bb /\ t1.vs_current_bb = u.vs_current_bb /\
@@ -739,7 +750,10 @@ Proof
   mp_tac rf_decode_step >> impl_tac
   >- (simp[] >> metis_tac[MEM]) >>
   strip_tac >>
-  disj2_tac >> conj_tac >- metis_tac[] >>
+  disj2_tac >> conj_tac
+  >- (Cases_on `inst.inst_opcode = NOP` >>
+      gvs[pure_decode_opcode_def, operand_only_opcode_def, LIST_REL_EL_EQN] >>
+      metis_tac[]) >>
   qexists_tac `t1` >> conj_tac >- metis_tac[] >>
   Cases_on `n = 0` >> fs[pure_decode_run_def] >>
   `SUC u.vs_inst_idx < LENGTH bb.bb_instructions /\

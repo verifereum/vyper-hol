@@ -173,7 +173,7 @@ QED
 
 Triviality frame_decode_step_allocation_fields:
   (decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   step_inst_base inst s = OK t ==>
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_gas_readings = s.vs_gas_readings
@@ -212,7 +212,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >> strip_tac >>
       rename1 `step_inst fuel C inst s = OK t` >>
       Cases_on `decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/
-                MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`
+                MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]`
       >- (`step_inst_base inst s = OK t` by metis_tac[step_inst_non_invoke] >>
           drule_all_then strip_assume_tac frame_decode_step_allocation_fields >>
           gvs[gas_cut_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
@@ -288,7 +288,8 @@ QED
 Theorem layout_active_nonwindow_not_decode_stop:
   active_inst fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+  inst.inst_opcode <> NOP ==>
   ~decode_stop G tn fn s
 Proof
   strip_tac >> strip_tac >>
@@ -306,7 +307,7 @@ Theorem frame_reachable_access_while:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~decodeAbortDefs$pure_decode_opcode inst.inst_opcode /\
-   inst.inst_opcode <> ASSERT` by
+   inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
     (qpat_assum `source_memory_write_ranges _ _ <> [] \/ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      Cases_on `inst.inst_opcode` >>
@@ -449,7 +450,8 @@ Theorem layout_joint_nonwindow_history:
   joint_trace vs0 C q0 es qs qend /\ n < LENGTH (q0::qs) /\
   EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   active_inst fn inst s /\ ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+  inst.inst_opcode <> NOP ==>
   !m. m < SUC n ==> ~layout_decode_stop_config (EL m (q0::qs))
 Proof
   rpt strip_tac >>

@@ -11,7 +11,7 @@ Ancestors
   concretizePtrPairedPrefix concretizePtrChronologicalHistory concretizePtrLifetime
   concretizePtrDallocaGhostInterface concretizePtrDallocaChronologyProbe
   concretizePtrHistoricalWriteExclusion concretizePtrDallocaActualFresh concretizeStepStructure
-  ptrDiscipline venomState venomInst
+  ptrDiscipline venomState venomInst passSharedDefs[qualified]
   frameAllocationOwnership venomExecSemantics venomWf o1PassContract contextCodegenRel
   list rich_list finite_map pred_set arithmetic
 
@@ -261,76 +261,15 @@ Proof
          `q < LENGTH done /\ i < EL q done` by decide_tac >>
          Cases_on `r = q` >- gvs[] >>
          `EL q done < EL r done` by (first_x_assum irule >> decide_tac) >> decide_tac) >>
-      `(EL i h).po_inst.inst_opcode = NOP` by
-        (drule_then (qspec_then `i` mp_tac) ptr_structural_trace_unmatched_nop >>
-         simp[] >> decide_tac) >>
-      `active_inst (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by
-        (qpat_assum `ptr_chrono_step C (EL i h) (EL (SUC i) h)` mp_tac >>
-         POP_ASSUM_LIST (K ALL_TAC) >>
-         simp[Once ptr_chrono_step_cases] >> rpt strip_tac >> gvs[ptr_observe_def]) >>
-      `MEM (EL i h).po_fn C.ctx_functions /\
-       MEM (EL i h).po_inst (fn_insts (EL i h).po_fn)` by
-        (conj_tac
-         >- (qpat_assum `ptr_chrono_history vs C h endpoint`
-               (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
-             simp[EVERY_EL] >> strip_tac >>
-             `ptr_observation_reachable vs C (EL i h)` by
-               (first_x_assum irule >> decide_tac) >>
-             fs[ptr_observation_reachable_def] >>
-             drule frame_reachable_functions_member >> simp[]) >>
-         metis_tac[active_inst_mem_fn_insts]) >>
-      `(EL i h).po_inst.inst_outputs = []` by
-        (drule o1_ctx_shape_instructions_wf >>
-         simp[EVERY_MEM] >> strip_tac >>
-         `inst_wf (EL i h).po_inst` by metis_tac[] >>
-         qpat_x_assum `inst_wf (EL i h).po_inst` mp_tac >>
-         qpat_assum `(EL i h).po_inst.inst_opcode = NOP`
-           (fn th => simp[inst_wf_def, th])) >>
-      drule_all ptr_tagged_chrono_step_nop >> strip_tac >>
-      drule_all ptr_dalloca_nop_observation >> strip_tac >>
-      `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY before_row2
-         (\token aid. F) (EL (SUC i) h) (EL q ht)` by
-        (drule_all ptr_dalloca_nop_ghost_sample >>
-         disch_then (irule o iffLR) >> first_assum ACCEPT_TAC) >>
-      `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY after_row2
-         (\token aid. F) (EL (SUC i) h) (EL q ht)` by
-        (qpat_assum `ptr_dalloca_ghost_sample _ _ _ before_row2 _ (EL (SUC i) h) _` mp_tac >>
-         POP_ASSUM_LIST (K ALL_TAC) >>
-         simp[ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
-         strip_tac >> first_assum ACCEPT_TAC) >>
-      `q = 0 \/ EL (q-1) done < SUC i` by decide_tac >>
-      `SUC i <= EL q (done ++ [LENGTH h-1])` by
-        (qpat_assum `SUC i < LENGTH h` mp_tac >>
-         qpat_assum `q <= LENGTH done` mp_tac >>
-         qpat_assum `q = LENGTH done \/ i < EL q done` mp_tac >>
-         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-         Cases_on `q = LENGTH done` >> fs[EL_APPEND_EQN] >> decide_tac) >>
-      qpat_assum `!r. r <= LENGTH done /\ _ ==> _`
-        (qspec_then `q` mp_tac) >>
-      (impl_tac >- asm_rewrite_tac[]) >>
-      disch_then (qspecl_then [`after_row0`,`after_row1`,`after_row2`,
-        `after_row3`,`after_row4`,`after_row5`,`after_row6`] mp_tac) >>
-      (impl_tac >- simp[]) >>
-      disch_then (mk_asm "nop_demand") >>
-      pure_rewrite_tac[pairTheory.PAIR_EQ] >> rpt gen_tac >>
-      disch_then (map_every (SUBST1_TAC o SYM) o CONJUNCTS) >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      `((EL (SUC i) h).po_state).vs_params = ((EL i h).po_state).vs_params` by simp[] >>
-      asm_x "nop_demand" assume_tac >>
-      rpt conj_tac >>
-      map_every (fn pat => qpat_assum pat (SUBST_ALL_TAC))
-        [`((EL (SUC i) h).po_state).vs_params = _`,
-         `after_row3 = before_row3`, `after_row4 = before_row4`,
-         `after_row5 = before_row5`, `(EL (SUC i) h).po_params = _`,
-         `(EL (SUC i) h).po_prov = _`, `(EL (SUC i) h).po_stack = _`] >>
-      first_assum ACCEPT_TAC) >>
+      `i < LENGTH h - 1` by decide_tac >>
+      drule ptr_structural_trace_departures >> strip_tac >> fs[rich_listTheory.MEM_COUNT_LIST]) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `SUC q < LENGTH ht` by decide_tac >>
   `ptr_chrono_step C' (EL q ht) (EL (SUC q) ht)` by
     (qpat_assum `ptr_chrono_history vs C' ht at`
        (qspec_then `q` mp_tac o MATCH_MP ptr_chrono_history_adjacent) >> simp[]) >>
   `SUC i <= EL (SUC q) (done ++ [LENGTH h-1])` by
-    (drule_then (qspec_then `q` mp_tac) ptr_structural_trace_nop_interval >> simp[]) >>
+    (drule_then (qspec_then `q` mp_tac) ptr_structural_trace_departure_successor >> simp[]) >>
   qpat_assum `!r. r <= LENGTH done /\ _ ==> _`
     (qspec_then `SUC q` mp_tac) >>
   (impl_tac >- (simp[] >> decide_tac)) >>
@@ -341,6 +280,10 @@ Proof
   drule_all focus_concretize_ghost_cut_points_ptr_safe >>
   disch_then (qspec_then `i` mp_tac o cj 2) >>
   (impl_tac >- decide_tac) >> strip_tac >>
+  `EVERY (\obs. ~decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state) (FRONT h)` by
+    (drule ptr_paired_prefix_memory >> strip_tac >>
+     drule ptr_paired_memory_departures >> strip_tac >>
+     qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
   `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C (EL i h).po_stack (EL i h).po_params (EL i h).po_prov (EL i h).po_taint
      (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by
@@ -531,16 +474,16 @@ Proof
        (before_row0,before_row1,before_row2,before_row3,before_row4,before_row5,before_row6)
        (after_row0,after_row1,after_row2,after_row3,after_row4,after_row5,after_row6)` by
       simp[ptr_snapshot_step_def] >>
-    `(EL q ht).po_inst.inst_opcode <> NOP` by
-      (`ptr_paired_code R lp positions (EL i h).po_fn (EL q ht).po_fn` by
+    `(EL i h).po_inst.inst_opcode = ALLOCA ==> (EL q ht).po_inst.inst_opcode <> NOP` by
+      (strip_tac >>
+       `ptr_paired_code R lp positions (EL i h).po_fn (EL q ht).po_fn` by
          (drule (cj 1 ptr_paired_prefix_alignment) >>
           disch_then (qspec_then `q` mp_tac) >> simp[EL_APPEND_EQN]) >>
-       `active_inst (EL q ht).po_fn (EL q ht).po_inst (EL q ht).po_state` by
-         (qpat_assum `ptr_chrono_step C' (EL q ht) _` mp_tac >>
-          POP_ASSUM_LIST (K ALL_TAC) >>
-          simp[Once ptr_chrono_step_cases, ptr_observe_def] >> rpt strip_tac >> gvs[]) >>
-       fs[active_inst_def, ptr_paired_code_def] >>
-       metis_tac[concretize_positions_inst_preimage, MEM_EL]) >>
+       `?out. (EL i h).po_inst.inst_outputs = [out]` by
+         fs[venomWfTheory.inst_wf_def, listTheory.LENGTH_EQ_NUM_compute] >>
+       drule ptr_paired_prefix_placements >> strip_tac >>
+       drule_all concretizePtrDallocaRuntimeHistoryTheory.ptr_paired_stage_alloca_position >>
+       strip_tac >> gvs[concretize_inst_with_positions_def, passSharedDefsTheory.mk_assign_inst_def]) >>
     `!v tag. FLOOKUP before_row4 v = SOME tag ==> v IN fn_pv P (EL i h).po_fn` by
       fs[concretizePtrParamSupportTheory.ptr_static_support_def] >>
     `!j. j < lo ==> j IN (EL q ht).po_taint.t_mem ==> j IN (EL i h).po_taint.t_mem` by
@@ -587,7 +530,7 @@ Proof
        drule lowerDloadPtrSupportTheory.frame_reachable_prov_supported >>
        disch_then (qspec_then `P` (mp_tac o cj 2)) >>
        simp[GSYM EVERY_MEM] >> metis_tac[]) >>
-    drule_all focus_cut_ghost_runtime_next >>
+    drule_all focus_cut_ghost_runtime_next_with_positions >>
     disch_then (map_every assume_tac o CONJUNCTS) >>
     simp[NoAsms, ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
     asm_rewrite_tac[] >>

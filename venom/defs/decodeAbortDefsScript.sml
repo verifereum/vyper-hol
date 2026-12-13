@@ -33,7 +33,8 @@ Definition pure_decode_run_def:
   (pure_decode_run [] s <=> F) /\
   (pure_decode_run (inst::rest) s <=>
      decode_fault_at inst s \/
-     (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+     (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+      (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) /\
      ?s'. step_inst_base inst s = OK s' /\
           pure_decode_run rest (s' with vs_inst_idx := SUC s.vs_inst_idx))
 End
@@ -79,7 +80,9 @@ Definition read_window_anchored_def:
     (EL m insts).inst_opcode = ASSERT /\
     !p. k < p /\ p <= m ==>
         (pure_decode_opcode (EL p insts).inst_opcode \/
-         (EL p insts).inst_opcode = ASSERT) /\
+         (EL p insts).inst_opcode = ASSERT \/
+         ((EL p insts).inst_opcode = NOP /\
+          (EL p insts).inst_operands = [] /\ (EL p insts).inst_outputs = [])) /\
         !v. MEM (Var v) (EL p insts).inst_operands ==>
             (?i. k <= i /\ i < p /\ MEM v (EL i insts).inst_outputs) \/
             anchored_before insts k p v

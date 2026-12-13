@@ -16,11 +16,12 @@ Ancestors
 
 Theorem ptr_decode_cursor_opcode:
   active_inst fn inst s /\ decode_stop G tn fn s ==>
-  inst.inst_opcode <> NOP /\ inst.inst_opcode <> ALLOCA
+  inst.inst_opcode <> ALLOCA
 Proof
   strip_tac >>
   `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])` by
     metis_tac[decode_frame_window] >>
   gvs[pure_decode_opcode_def, operand_only_opcode_def]
 QED
@@ -33,52 +34,23 @@ Theorem ptr_decode_cursor_prefix:
     get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst /\
     !prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+                  i.inst_opcode = NOP) prefix ==>
       ?tail'. DROP at.po_state.vs_inst_idx bbt.bb_instructions = prefix ++ tail'
 Proof
-  strip_tac >>
-  `a.po_inst.inst_opcode <> NOP` by
-    metis_tac[ptr_decode_cursor_opcode] >>
-  fs[ptr_paired_cursor_def] >>
-  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (CCONTR_TAC >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
-  `a.po_state.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (drule ptr_ledger_alignment_cursor >> strip_tac >>
-     first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[]) >>
-  simp[get_instruction_def] >>
-  rpt strip_tac >>
-  drule_all ptr_ledger_alignment_prefix_count >> strip_tac >>
+  strip_tac >> fs[ptr_paired_cursor_def] >>
   drule ptr_ledger_alignment_image >> strip_tac >>
-  qabbrev_tac `earlier = TAKE (EL at.po_state.vs_inst_idx indices) bb.bb_instructions` >>
-  `LENGTH (FILTER (\i. i.inst_opcode <> NOP)
-    (MAP (concretize_inst_with_positions (lp a.po_fn)) earlier)) = at.po_state.vs_inst_idx` by
-    fs[Abbr `earlier`] >>
-  `bb.bb_instructions = earlier ++ prefix ++ tail` by
-    (`earlier ++ DROP (EL at.po_state.vs_inst_idx indices) bb.bb_instructions =
-      bb.bb_instructions` by
-       simp[NoAsms, Abbr `earlier`, TAKE_DROP] >>
-     qpat_x_assum `earlier ++ DROP _ _ = _` mp_tac >> simp[]) >>
-  `EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> NOP) prefix` by
-    (qpat_x_assum `EVERY _ prefix`
-      (assume_tac o REWRITE_RULE [EVERY_MEM]) >>
-     simp[EVERY_MEM] >> rpt strip_tac >>
+  `at.po_state.vs_inst_idx < LENGTH bb.bb_instructions` by
+    gvs[ptr_ledger_block_alignment_def, LENGTH_COUNT_LIST] >>
+  simp[get_instruction_def] >> rpt strip_tac >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) prefix` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
      qpat_x_assum `!i. MEM i prefix ==> _` drule >>
      simp[pure_decode_opcode_def, operand_only_opcode_def]) >>
   `MAP (concretize_inst_with_positions (lp a.po_fn)) prefix = prefix` by
     (irule LIST_EQ >> simp[EL_MAP] >> rpt strip_tac >>
      irule concretize_positions_unchanged >> fs[EVERY_EL]) >>
-  `FILTER (\i. i.inst_opcode <> NOP) prefix = prefix` by
-    fs[FILTER_EQ_ID, EVERY_MEM] >>
-  qpat_assum `bb.bb_instructions = earlier ++ prefix ++ tail`
-    (fn th => qpat_x_assum `bbt.bb_instructions = _`
-      (SUBST1_TAC o ONCE_REWRITE_RULE [th])) >>
-  simp[MAP_APPEND, FILTER_APPEND] >>
-  qpat_x_assum `LENGTH (FILTER _ (MAP _ earlier)) = _`
-    (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
-  pure_once_rewrite_tac[GSYM APPEND_ASSOC] >>
-  pure_rewrite_tac[DROP_LENGTH_APPEND] >> metis_tac[]
+  simp[GSYM MAP_DROP, MAP_APPEND]
 QED
 
 Theorem ptr_decode_tagged_below_floor[local]:
@@ -348,20 +320,13 @@ Proof
         `reloc` |-> `move`, `tn` |-> `a.po_taint`]
         decode_stop_relocated_read_window) >>
      simp[Excl "EXP"] >> metis_tac[]) >>
-  `a.po_inst.inst_opcode <> NOP` by fs[] >>
-  fs[ptr_paired_cursor_def, get_instruction_def] >>
-  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (CCONTR_TAC >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[LESS_EQ_REFL]) >>
-  simp[decode_read_at_def, get_instruction_def, decode_abort_prefix_at_def] >>
-  qexists_tac `at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx)` >>
-  simp[] >>
-  mp_tac (Q.INST [`positions` |-> `lp a.po_fn`, `src` |-> `bb.bb_instructions`,
-                  `tgt` |-> `bbt.bb_instructions`, `indices` |-> `indices`,
-                  `k` |-> `a.po_state.vs_inst_idx`, `kt` |-> `at.po_state.vs_inst_idx`,
-                  `m` |-> `m`] concretize_read_window_anchored_offset) >>
-  fs[]
+  gvs[ptr_paired_cursor_def] >>
+  `read_window_anchored bbt.bb_instructions at.po_state.vs_inst_idx m` by
+    (irule concretize_read_window_anchored_offset >>
+     qexistsl_tac [`indices`, `lp a.po_fn`, `bb.bb_instructions`] >> simp[]) >>
+  `at.po_state.vs_inst_idx <= m` by fs[read_window_anchored_def] >>
+  gvs[decode_read_at_def, get_instruction_def, decode_abort_prefix_at_def] >>
+  qexists_tac `m` >> simp[]
 QED
 
 Theorem ptr_decode_cursor_inst[local]:
@@ -379,18 +344,8 @@ Proof
     (qpat_assum `ptr_observation_reachable _ _ _`
        (mp_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  `a.po_inst.inst_opcode <> NOP /\ a.po_inst.inst_opcode <> ALLOCA` by
-    metis_tac[ptr_decode_cursor_opcode] >>
-  fs[ptr_paired_cursor_def] >>
-  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (CCONTR_TAC >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[LESS_EQ_REFL]) >>
-  `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions` by
-    metis_tac[ptr_ledger_alignment_cursor] >>
-  `at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst` by
-    metis_tac[ptr_ledger_alignment_cursor] >>
-  metis_tac[concretize_positions_unchanged]
+  drule_all ptr_decode_cursor_opcode >> strip_tac >>
+  drule ptr_paired_cursor_image >> simp[concretize_positions_unchanged]
 QED
 
 Theorem ptr_paired_decode_cursor_abort_prefix:

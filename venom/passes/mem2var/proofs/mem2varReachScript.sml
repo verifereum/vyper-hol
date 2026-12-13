@@ -496,7 +496,8 @@ Proof
         (drule venomInstTheory.lookup_function_MEM >>
          simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
       `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+       inst.inst_opcode <> NOP` by
         fs[decodeAbortDefsTheory.pure_decode_opcode_def,
            decodeAbortDefsTheory.operand_only_opcode_def] >>
       drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>

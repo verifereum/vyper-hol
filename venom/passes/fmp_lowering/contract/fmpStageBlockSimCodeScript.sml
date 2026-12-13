@@ -257,7 +257,7 @@ QED
 
 Triviality fmp_decode_step_values:
   inst_wf i /\
-  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   (!op x. MEM op i.inst_operands /\ eval_operand op u = SOME x ==>
      eval_operand op t = SOME x) /\
   u.vs_memory = t.vs_memory /\ step_inst_base i u = OK u1 ==>
@@ -291,7 +291,8 @@ Triviality fmp_decode_pure_suffix:
     n <= target_count /\ k + n <= LENGTH xs /\
     (!i. k <= i /\ i < k + n ==>
       inst_wf (EL i xs) /\
-      ((pure_decode_opcode (EL i xs).inst_opcode \/ (EL i xs).inst_opcode = ASSERT) ==>
+      ((pure_decode_opcode (EL i xs).inst_opcode \/ (EL i xs).inst_opcode = ASSERT \/
+        (EL i xs).inst_opcode = NOP) ==>
         pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\ pos (SUC i) = SUC (pos i) /\
         (!v. MEM (Var v) (EL i xs).inst_operands ==> live i v) /\
         (!v. live (SUC i) v /\ ~MEM v (EL i xs).inst_outputs ==> live i v))) /\
@@ -300,7 +301,7 @@ Triviality fmp_decode_pure_suffix:
     pure_decode_run (TAKE n (DROP k xs)) u ==>
     pure_decode_run (TAKE target_count (DROP (pos k) ys)) t
 Proof
-  Induct >- simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  Induct >- simp[Once decodeAbortDefsTheory.pure_decode_run_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `?m. target_count = SUC m /\ n <= m` by
     (qexists_tac `PRE target_count` >> decide_tac) >>
@@ -308,8 +309,12 @@ Proof
   `k < LENGTH xs /\ k < k + SUC n` by decide_tac >>
   `DROP k xs = EL k xs :: DROP (SUC k) xs` by
     simp[Once rich_listTheory.DROP_CONS_EL] >>
+  `TAKE (SUC n) (DROP k xs) = EL k xs :: TAKE n (DROP (SUC k) xs)` by
+    (qpat_assum `DROP k xs = _` (pure_once_rewrite_tac o single) >> simp[]) >>
   qpat_x_assum `pure_decode_run _ u` mp_tac >>
-  simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  qpat_assum `TAKE (SUC n) (DROP k xs) = _`
+    (pure_once_rewrite_tac o single) >>
+  once_rewrite_tac[decodeAbortDefsTheory.pure_decode_run_def] >>
   disch_then (DISJ_CASES_THEN assume_tac)
   >- (`(EL k xs).inst_opcode = ASSERT` by
         fs[decodeAbortDefsTheory.decode_fault_at_def] >>
@@ -320,7 +325,8 @@ Proof
         eval_operand op t = SOME x` by metis_tac[fmp_decode_operand_values] >>
       `DROP (pos k) ys = EL k xs :: DROP (SUC (pos k)) ys` by
         simp[Once rich_listTheory.DROP_CONS_EL] >>
-      simp[decodeAbortDefsTheory.pure_decode_run_def] >> disj1_tac >>
+      qpat_assum `DROP (pos k) ys = _` (pure_once_rewrite_tac o single) >>
+      simp[NoAsms, Once decodeAbortDefsTheory.pure_decode_run_def] >> disj1_tac >>
       fs[decodeAbortDefsTheory.decode_fault_at_def] >> metis_tac[MEM]) >>
   qpat_x_assum `_ /\ ?s'. step_inst_base _ _ = OK s' /\ _`
     (CONJUNCTS_THEN2 assume_tac
@@ -349,7 +355,8 @@ Proof
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)`
   >- (qpat_x_assum `!k u t target_count. _ ==> pure_decode_run _ t` kall_tac >>
       qpat_x_assum `!i. k <= i /\ _ ==> _` kall_tac >>
-      simp[decodeAbortDefsTheory.pure_decode_run_def] >> metis_tac[]) >>
+      qpat_assum `DROP (pos k) ys = _` (pure_once_rewrite_tac o single) >>
+      simp[NoAsms, Once decodeAbortDefsTheory.pure_decode_run_def] >> metis_tac[]) >>
   qpat_assum `!k u t target_count. _ ==> pure_decode_run _ t`
     (MATCH_MP_TAC o Q.SPECL [`SUC k`, `u1 with vs_inst_idx := SUC u.vs_inst_idx`,
                   `t1 with vs_inst_idx := SUC t.vs_inst_idx`, `m`]) >>
@@ -400,7 +407,7 @@ Triviality fmp_decode_code_position:
   lookup_block lbl fn'.fn_blocks = SOME bb' /\ bb_well_formed bb /\
   i < LENGTH bb.bb_instructions /\
   (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-   MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   pos = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
     (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions ==>
   ~((lbl,i) IN FDOM (fmp_stage_plan infos ctx fn)) /\
@@ -881,7 +888,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `ready = \i. i < LENGTH bb.bb_instructions /\
     (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-     MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` >>
+     MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` >>
   `!i. ready i ==> pos i < LENGTH bb'.bb_instructions /\
     EL (pos i) bb'.bb_instructions = EL i bb.bb_instructions /\ pos (SUC i) = SUC (pos i)` by
     (rpt gen_tac >> simp[Abbr `ready`, MEM] >> strip_tac >>
@@ -1020,7 +1027,7 @@ Proof
   `bb_well_formed bb` by
     (drule venomExecProofsTheory.lookup_block_MEM >> fs[wf_function_def, EVERY_MEM]) >>
   Q.SUBGOAL_THEN `pure_decode_opcode inst.inst_opcode \/
-                  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
+                  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]` assume_tac
   >- (drule decodeStopReachTheory.decode_frame_window >> simp[MEM] >> metis_tac[]) >>
   qpat_x_assum `fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
@@ -1038,7 +1045,7 @@ Proof
   `lookup_block lbl fn'.fn_blocks = SOME bb'` by fs[Abbr `lbl`] >>
   `inst = EL k bb.bb_instructions` by simp[Abbr `k`] >>
   Q.SUBGOAL_THEN `pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
-                  MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
+                  MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]` assume_tac
   >- (qpat_assum `inst = EL k bb.bb_instructions` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      FIRST_ASSUM ACCEPT_TAC) >>
   `pos = fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)

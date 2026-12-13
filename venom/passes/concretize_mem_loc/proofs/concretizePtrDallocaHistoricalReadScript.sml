@@ -297,11 +297,7 @@ Proof
      Cases_on `r = q` >- gvs[] >>
      `q < r` by decide_tac >>
      `EL q done < EL r done` by metis_tac[] >> decide_tac) >>
-  `(EL i h).po_inst.inst_opcode = NOP` by
-    (drule ptr_structural_trace_unmatched_nop >>
-     disch_then (qspec_then `i` mp_tac) >> simp[]) >>
-  gvs[concretizeMemLocDefsTheory.inst_read_op_def,
-      memLocDefsTheory.mem_read_ops_def]
+  drule ptr_structural_trace_departures >> strip_tac >> fs[rich_listTheory.MEM_COUNT_LIST]
 QED
 
 Theorem ptr_dalloca_frontier_demanded_reflection:
@@ -372,6 +368,9 @@ Theorem ptr_dalloca_historical_scalar_read_masks:
     out_taint (EL n0 h).po_taint (EL n0 h).po_inst (EL n0 h).po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `EVERY (\obs. ~decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state) (FRONT h)` by
+    (drule ptr_paired_memory_departures >> strip_tac >>
+     qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
   `EL (EL q done) H = (ts0,rw0,bw0,PT0,TG0,sv0,en0)` by metis_tac[] >>
   drule_all ptr_dalloca_departure_cut_guard >> strip_tac >>
   drule_all ptr_dalloca_memory_departure_cut >> strip_tac >>

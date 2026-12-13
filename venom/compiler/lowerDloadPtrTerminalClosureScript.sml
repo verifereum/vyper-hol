@@ -5,7 +5,7 @@ Ancestors
 
 Triviality decode_window_preserves_fmp:
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   step_inst fuel C inst s = OK t ==>
   t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp
 Proof
@@ -32,11 +32,11 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       rename1 `step_inst fuel C inst s = OK post` >>
       Cases_on `pure_decode_opcode inst.inst_opcode \/
-                MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`
+                MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]`
       >- (drule_all_then strip_assume_tac decode_window_preserves_fmp >>
           simp[] >> metis_tac[]) >>
       `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT`
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP`
         by fs[] >>
       drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
       strip_tac >>
@@ -46,7 +46,7 @@ Proof
       metis_tac[])
   >- (rpt gen_tac >> strip_tac >>
       `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
         (Cases_on `inst.inst_opcode` >>
          gvs[is_terminator_def, decodeAbortDefsTheory.pure_decode_opcode_def,
              decodeAbortDefsTheory.operand_only_opcode_def]) >>
@@ -58,7 +58,7 @@ Proof
       metis_tac[])
   >- (rpt gen_tac >> strip_tac >>
       `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
         fs[decodeAbortDefsTheory.pure_decode_opcode_def,
            decodeAbortDefsTheory.operand_only_opcode_def] >>
       drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -70,7 +70,7 @@ Proof
   >> rpt gen_tac >> strip_tac >>
   rename1 `step_inst fuel C inst s = IntRet r post` >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
     (Cases_on `inst.inst_opcode = INVOKE`
      >- simp[decodeAbortDefsTheory.pure_decode_opcode_def,
              decodeAbortDefsTheory.operand_only_opcode_def] >>

@@ -84,7 +84,7 @@ QED
 Triviality ld_decode_kept_index:
   lower_dload_insts_supply u ins = (xs,w) /\ i < LENGTH ins /\
   (pure_decode_opcode (EL i ins).inst_opcode \/
-   MEM (EL i ins).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+   MEM (EL i ins).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   LENGTH (FST (lower_dload_insts_supply u (TAKE i ins))) < LENGTH xs /\
   EL (LENGTH (FST (lower_dload_insts_supply u (TAKE i ins)))) xs = EL i ins /\
   LENGTH (FST (lower_dload_insts_supply u (TAKE (SUC i) ins))) =
@@ -122,7 +122,7 @@ Proof
     `pos` |-> `\i. LENGTH (FST (lower_dload_insts_supply u (TAKE i ins)))`,
     `ready` |-> `\i. i < LENGTH ins /\
       (pure_decode_opcode (EL i ins).inst_opcode \/
-        MEM (EL i ins).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`]
+        MEM (EL i ins).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`]
     readWindowTransportTheory.read_window_kept_positions)) >>
   impl_tac
   >- (asm_rewrite_tac[] >> rpt conj_tac

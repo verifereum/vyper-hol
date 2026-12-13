@@ -159,7 +159,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
      `~MEM (EL k h).po_inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
       ~decodeAbortDefs$pure_decode_opcode (EL k h).po_inst.inst_opcode /\
-      (EL k h).po_inst.inst_opcode <> ASSERT` by
+      (EL k h).po_inst.inst_opcode <> ASSERT /\ (EL k h).po_inst.inst_opcode <> NOP` by
        (qpat_assum `mem_write_ops _ = SOME _` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >>
         Cases_on `(EL k h).po_inst.inst_opcode` >>

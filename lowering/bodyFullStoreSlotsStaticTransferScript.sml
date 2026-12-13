@@ -145,7 +145,7 @@ QED
 
 Triviality decode_base_static_ok:
   (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\
+   inst.inst_opcode = NOP \/ MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\
   step_inst_base inst s = OK t ==>
   step_inst_base inst (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
   OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T))
@@ -163,13 +163,14 @@ Triviality pure_decode_run_static:
   !xs s. pure_decode_run xs s ==>
     pure_decode_run xs (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))
 Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def,
-                 decodeAbortDefsTheory.decode_fault_at_def] >>
-  rpt gen_tac >> strip_tac >> simp[] >>
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac
+  >- (disj1_tac >> gvs[decodeAbortDefsTheory.decode_fault_at_def] >>
+      Cases_on `c` >> simp[eval_operand_def, lookup_var_def]) >>
   `step_inst_base h (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
    OK (s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T))` by
-    metis_tac[decode_base_static_ok] >>
-  disj2_tac >> qexists_tac `s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T)` >>
+    (irule decode_base_static_ok >> simp[]) >>
+  disj2_tac >> simp[] >>
   first_x_assum (qspec_then `s' with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
   simp[venom_state_fupdcanon]
 QED

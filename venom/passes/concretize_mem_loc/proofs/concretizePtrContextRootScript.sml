@@ -19,7 +19,7 @@ Theorem ptr_paired_context_root:
   ?h a tokens registry births PT TG saved entries H.
     ptr_paired_prefix R lp positions lo vs C Ct
       h a [at] at [] tokens registry births PT TG saved entries H [] [] /\
-    a.po_inst.inst_opcode <> NOP /\
+    a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
     at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst
 Proof
   strip_tac >> drule ptr_chrono_root_inversion >> strip_tac >>
