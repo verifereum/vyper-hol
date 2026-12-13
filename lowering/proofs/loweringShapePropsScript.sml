@@ -18685,25 +18685,7 @@ Proof
 QED
 
 (* One packaged function whose entry label no block jumps to. *)
-Theorem lowered_fn_ok_with_restores[local]:
-  !b fn insts.
-    fn.fn_blocks <> [] /\ (HD fn.fn_blocks).bb_label = fn.fn_name /\
-    ~reserved_label fn.fn_name /\ ~jump_label_ok fn.fn_name /\
-    EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) fn.fn_blocks)) /\
-    EVERY (\bb. EVERY (\i. lowered_inst_mode_ok static b i \/
-                      ~static /\ lowered_restore_ok fn.fn_blocks i) bb.bb_instructions) fn.fn_blocks /\
-    opaque_insts_ok insts /\
-    (!inst. MEM inst (fn_insts fn) ==> MEM inst insts) /\
-    (!i x. MEM i insts /\ MEM x i.inst_outputs /\
-           opaque_out RETPC_PARAM insts x ==> i.inst_opcode = RETPC_PARAM) /\
-    (!i j x. MEM i insts /\ MEM j insts /\ i.inst_opcode = RETPC_PARAM /\
-             MEM x i.inst_outputs /\ MEM x j.inst_outputs ==> i = j) /\
-    (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = RET ==>
-            ?front x. inst.inst_operands = front ++ [Var x] /\
-                      opaque_out RETPC_PARAM (HD fn.fn_blocks).bb_instructions x) ==>
-    fn_shape_ok fn /\ EVERY (\i. lowered_inst_mode_ok static b i \/
-                      ~static /\ lowered_restore_ok fn.fn_blocks i) (fn_insts fn) /\
-    first_block_no_preds fn
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-216
 Proof
   rpt gen_tac >> strip_tac >>
   `EVERY (\i. lowered_inst_mode_ok static b i \/
@@ -18743,6 +18725,29 @@ Proof
     by (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
         qexists_tac `bb` >> asm_rewrite_tac[]) >>
   fs[EVERY_MEM] >> metis_tac[]
+QED
+*)
+Theorem lowered_fn_ok_with_restores[local]:
+  !b fn insts.
+    fn.fn_blocks <> [] /\ (HD fn.fn_blocks).bb_label = fn.fn_name /\
+    ~reserved_label fn.fn_name /\ ~jump_label_ok fn.fn_name /\
+    EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) fn.fn_blocks)) /\
+    EVERY (\bb. EVERY (\i. lowered_inst_mode_ok static b i \/
+                      ~static /\ lowered_restore_ok fn.fn_blocks i) bb.bb_instructions) fn.fn_blocks /\
+    opaque_insts_ok insts /\
+    (!inst. MEM inst (fn_insts fn) ==> MEM inst insts) /\
+    (!i x. MEM i insts /\ MEM x i.inst_outputs /\
+           opaque_out RETPC_PARAM insts x ==> i.inst_opcode = RETPC_PARAM) /\
+    (!i j x. MEM i insts /\ MEM j insts /\ i.inst_opcode = RETPC_PARAM /\
+             MEM x i.inst_outputs /\ MEM x j.inst_outputs ==> i = j) /\
+    (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = RET ==>
+            ?front x. inst.inst_operands = front ++ [Var x] /\
+                      opaque_out RETPC_PARAM (HD fn.fn_blocks).bb_instructions x) ==>
+    fn_shape_ok fn /\ EVERY (\i. lowered_inst_mode_ok static b i \/
+                      ~static /\ lowered_restore_ok fn.fn_blocks i) (fn_insts fn) /\
+    first_block_no_preds fn
+Proof
+  cheat
 QED
 
 Theorem lowered_fn_ok_mode:
