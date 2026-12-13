@@ -34,10 +34,10 @@ Ancestors
 (* ===== NOP output liveness helpers ===== *)
 
 Theorem remove_unused_inst_nop_outputs_not_live[local]:
-  !live inst. remove_unused_inst live inst = mk_nop_inst inst ==>
+  !live inst. remove_unused_inst_with preserve live inst = mk_nop_inst inst ==>
     EVERY (\v. ~MEM v live) inst.inst_outputs
 Proof
-  rpt gen_tac >> simp[remove_unused_inst_def] >>
+  rpt gen_tac >> simp[remove_unused_inst_with_def] >>
   rpt (IF_CASES_TAC >> gvs[]) >>
   simp[mk_nop_inst_def, instruction_component_equality] >>
   rpt strip_tac >> gvs[]
@@ -52,7 +52,7 @@ Theorem nop_output_not_live_at_exit:
     lookup_block lbl fn.fn_blocks = SOME bb /\
     idx < LENGTH bb.bb_instructions /\
     EL idx bb.bb_instructions = inst /\
-    remove_unused_inst
+    remove_unused_inst_with preserve
       (live_after_at lr lbl idx (LENGTH bb.bb_instructions))
       inst = mk_nop_inst inst /\
     MEM v inst.inst_outputs ==>
@@ -239,7 +239,7 @@ QED
 Theorem nop_output_not_used_as_operand:
   !fn v bb inst.
     wf_ssa fn /\ ssa_form fn /\ wf_function fn /\
-    v IN single_pass_nop_outputs fn /\
+    v IN single_pass_nop_outputs preserve fn /\
     MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
     MEM (Var v) inst.inst_operands ==> F
 Proof
@@ -249,7 +249,7 @@ Proof
   gvs[single_pass_nop_outputs_def, LET_THM,
       pred_setTheory.IN_BIGUNION, PULL_EXISTS,
       listTheory.MEM_MAP] >>
-  rename1 `v IN block_nop_outputs _ def_bb` >>
+  rename1 `v IN block_nop_outputs preserve _ def_bb` >>
   gvs[block_nop_outputs_def, LET_THM,
       listTheory.MEM_FLAT, MEM_MAPi, PULL_EXISTS] >>
   rename1 `idx_b < LENGTH def_bb.bb_instructions` >>
@@ -386,12 +386,12 @@ Proof
        Unfold abbreviations first (safe: last branch, no leak risk) *)
     gvs[markerTheory.Abbrev_def] >>
     (* Derive: pass NOP'd this instruction *)
-    `remove_unused_inst
+    `remove_unused_inst_with preserve
        (live_after_at (liveness_analyze func) def_bb.bb_label idx_b
           (LENGTH def_bb.bb_instructions))
        def_bb.bb_instructions❲idx_b❳ =
      mk_nop_inst def_bb.bb_instructions❲idx_b❳` by (
-      simp[remove_unused_inst_def] >>
+      simp[remove_unused_inst_with_def] >>
       rpt (IF_CASES_TAC >> gvs[])) >>
     (* v not live at block exit *)
     `~MEM v (live_vars_at (liveness_analyze func) def_bb.bb_label
