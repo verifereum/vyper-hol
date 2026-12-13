@@ -2079,6 +2079,83 @@ QED
 
 (* General: ANY property Q satisfying bilateral conditions holds on all
    boundary entries of df_analyze. Reusable for cf_keys_ok, cf_sound, etc. *)
+Triviality cf_worklist_invariant[local]:
+  !ctx fn bp (Q : copy_fact_lattice -> bool).
+    fn_inst_wf fn /\ wf_function fn /\
+    Abbrev (ctx = <| ce_aliases := memory_alias_analyze bp fn;
+                     ce_bp := bp;
+                     ce_dfg := dfg_build_function fn |>) /\
+    Q NONE /\ Q (SOME FEMPTY) /\
+    (!a b. Q a /\ Q b ==> Q (copy_fact_join ctx.ce_dfg a b)) /\
+    (!bb inst a. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+       Q a ==> Q (copy_fact_transfer ctx inst a)) /\
+    (!(src:string) (dst:string) a. Q a ==>
+       Q (copy_fact_edge_transfer ctx src dst a))
+    ==>
+    let cfg = cfg_analyze fn in
+    let entry = OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) in
+    let initial = init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) in
+    let st = case entry of NONE => initial
+             | SOME (lbl,v) => initial with ds_boundary := initial.ds_boundary |+ (lbl,v) in
+    let process = df_process_block Forward NONE (copy_fact_join ctx.ce_dfg)
+      copy_fact_transfer copy_fact_edge_transfer ctx entry cfg fn.fn_blocks in
+    let changed = \lbl (old : copy_fact_lattice df_state) new.
+      df_boundary NONE new lbl <> df_boundary NONE old lbl in
+    let result = SND (wl_iterate changed process (cfg_succs_of cfg) cfg.cfg_dfs_pre st) in
+    result.ds_inst = FEMPTY /\
+    !k v. FLOOKUP result.ds_boundary k = SOME v ==> Q v
+Proof
+  rpt gen_tac >> strip_tac >> simp[LET_THM] >>
+  qmatch_goalsub_abbrev_tac `SND (wl_iterate changed process deps wl0 st0')` >>
+  qspecl_then [
+      `cf_measure ctx fn`, `cf_measure_bound ctx fn`, `changed`,
+      `process`, `deps`, `wl0`, `st0'`,
+      `\st:copy_fact_lattice df_state.
+         cf_measure_inv ctx fn st /\ st.ds_inst = FEMPTY /\
+         !k v. FLOOKUP st.ds_boundary k = SOME v ==> Q v`,
+      `\lbl. MEM lbl (cfg_analyze fn).cfg_dfs_pre`]
+    mp_tac
+    (INST_TYPE [alpha |-> ``:copy_fact_lattice df_state``,
+                beta |-> ``:string``]
+      worklistProofsTheory.wl_iterate_invariant_process_restricted) >>
+  simp[] >>
+  (* Prove each wl_iterate condition as a separate fact *)
+  `!lbl st. changed lbl st (process lbl st) <=> process lbl st <> st` by
+    (simp[Abbr `changed`, Abbr `process`,
+          SRULE [LET_THM] cf_process_changed]) >>
+  `!lbl st.
+     MEM lbl wl0 /\ cf_measure_inv ctx fn st /\ process lbl st <> st ==>
+     cf_measure ctx fn st < cf_measure ctx fn (process lbl st)` by
+    (rpt strip_tac >> simp[Abbr `process`] >>
+     irule cf_measure_monotone >> fs[Abbr `wl0`]) >>
+  `!lbl st. MEM lbl wl0 /\ cf_measure_inv ctx fn st /\ st.ds_inst = FEMPTY /\
+     (!k v. FLOOKUP st.ds_boundary k = SOME v ==> Q v) ==>
+     cf_measure_inv ctx fn (process lbl st) /\ (process lbl st).ds_inst = FEMPTY /\
+     !k v. FLOOKUP (process lbl st).ds_boundary k = SOME v ==> Q v` by
+    (rpt strip_tac >> simp[Abbr `process`, df_process_block_inst_unchanged]
+     >- (irule cf_inv_preserved >> fs[Abbr `wl0`])
+     >> irule cf_process_boundary_bilateral >> simp[] >> metis_tac[]) >>
+  `st0'.ds_inst = FEMPTY` by
+    (Cases_on `fn_entry_label fn` >>
+     simp[Abbr `st0'`, init_df_state_def]) >>
+  `cf_measure_inv ctx fn st0'` by
+    simp[Abbr `st0'`, cf_measure_inv_st0] >>
+  `!k v. FLOOKUP st0'.ds_boundary k = SOME v ==> Q v` by
+    (qspecl_then [`fn`, `Q`] mp_tac init_boundary_Q >>
+     simp[Abbr `st0'`]) >>
+  `!x. cf_measure_inv ctx fn x ==>
+     cf_measure ctx fn x <= cf_measure_bound ctx fn` by
+    metis_tac[cf_measure_bounded] >>
+  `EVERY (\lbl. MEM lbl wl0) wl0` by simp[EVERY_MEM] >>
+  `!lbl. MEM lbl wl0 ==> EVERY (\lbl'. MEM lbl' wl0) (deps lbl)` by
+    (simp[Abbr `deps`, Abbr `wl0`] >>
+     metis_tac[cfgHelpersTheory.cfg_dfs_pre_succs_closed, EVERY_MEM]) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      rpt gen_tac >> strip_tac >> metis_tac[]) >>
+  metis_tac[]
+QED
+
 Triviality cf_boundary_invariant_general[local]:
   !ctx fn bp (Q : copy_fact_lattice -> bool).
     fn_inst_wf fn /\ wf_function fn /\
@@ -2099,52 +2176,98 @@ Triviality cf_boundary_invariant_general[local]:
           ==> Q v
 Proof
   rpt gen_tac >> strip_tac >>
-  simp[df_analyze_def, LET_THM, df_populate_inst_boundary] >>
-  qmatch_goalsub_abbrev_tac `SND (wl_iterate changed process deps wl0 st0')` >>
-  qspecl_then [
-      `cf_measure ctx fn`, `cf_measure_bound ctx fn`, `changed`,
-      `process`, `deps`, `wl0`, `st0'`,
-      `\st:copy_fact_lattice df_state.
-         cf_measure_inv ctx fn st /\
-         !k v. FLOOKUP st.ds_boundary k = SOME v ==> Q v`,
-      `\lbl. MEM lbl (cfg_analyze fn).cfg_dfs_pre`]
-    mp_tac
-    (INST_TYPE [alpha |-> ``:copy_fact_lattice df_state``,
-                beta |-> ``:string``]
-      worklistProofsTheory.wl_iterate_invariant_process_restricted) >>
-  simp[] >>
-  (* Prove each wl_iterate condition as a separate fact *)
-  `!lbl st. changed lbl st (process lbl st) <=> process lbl st <> st` by
-    (simp[Abbr `changed`, Abbr `process`,
-          SRULE [LET_THM] cf_process_changed]) >>
-  `!lbl st.
-     MEM lbl wl0 /\ cf_measure_inv ctx fn st /\ process lbl st <> st ==>
-     cf_measure ctx fn st < cf_measure ctx fn (process lbl st)` by
-    (rpt strip_tac >> simp[Abbr `process`] >>
-     irule cf_measure_monotone >> fs[Abbr `wl0`]) >>
-  `!lbl st. MEM lbl wl0 /\ cf_measure_inv ctx fn st /\
-     (!k v. FLOOKUP st.ds_boundary k = SOME v ==> Q v) ==>
-     cf_measure_inv ctx fn (process lbl st) /\
-     !k v. FLOOKUP (process lbl st).ds_boundary k = SOME v ==> Q v` by
-    (rpt strip_tac >> simp[Abbr `process`]
-     >- (irule cf_inv_preserved >> fs[Abbr `wl0`])
-     >> irule cf_process_boundary_bilateral >> simp[] >> metis_tac[]) >>
-  `cf_measure_inv ctx fn st0'` by
-    simp[Abbr `st0'`, cf_measure_inv_st0] >>
-  `!k v. FLOOKUP st0'.ds_boundary k = SOME v ==> Q v` by
-    (qspecl_then [`fn`, `Q`] mp_tac init_boundary_Q >>
-     simp[Abbr `st0'`]) >>
-  `!x. cf_measure_inv ctx fn x ==>
-     cf_measure ctx fn x <= cf_measure_bound ctx fn` by
-    metis_tac[cf_measure_bounded] >>
-  `EVERY (\lbl. MEM lbl wl0) wl0` by simp[EVERY_MEM] >>
-  `!lbl. MEM lbl wl0 ==> EVERY (\lbl'. MEM lbl' wl0) (deps lbl)` by
-    (simp[Abbr `deps`, Abbr `wl0`] >>
-     metis_tac[cfgHelpersTheory.cfg_dfs_pre_succs_closed, EVERY_MEM]) >>
-  impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      rpt gen_tac >> strip_tac >> metis_tac[]) >>
-  metis_tac[]
+  mp_tac (Q.SPECL [`ctx`, `fn`, `bp`, `Q`] cf_worklist_invariant) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[df_analyze_def, LET_THM, df_populate_inst_boundary] >> metis_tac[]
+QED
+
+Triviality copy_fact_join_label_source:
+  (!k cf. FLOOKUP (unwrap_copy_facts a) k = SOME cf ==> cf.cf_source <> Label l) /\
+  (!k cf. FLOOKUP (unwrap_copy_facts b) k = SOME cf ==> cf.cf_source <> Label l) /\
+  FLOOKUP (unwrap_copy_facts (copy_fact_join dfg a b)) key = SOME val_w ==>
+  val_w.cf_source <> Label l
+Proof
+  Cases_on `a` >> Cases_on `b` >>
+  gvs[copy_fact_join_def, copy_fact_join_raw_def, unwrap_copy_facts_def,
+      FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality copy_fact_transfer_label_source:
+  (!k cf. FLOOKUP (unwrap_copy_facts a) k = SOME cf ==> cf.cf_source <> Label l) /\
+  FLOOKUP (unwrap_copy_facts (copy_fact_transfer ctx inst a)) key = SOME val_w ==>
+  val_w.cf_source <> Label l
+Proof
+  simp[copy_fact_transfer_def, unwrap_copy_facts_def] >>
+  qabbrev_tac `copies = unwrap_copy_facts a` >>
+  rpt (IF_CASES_TAC >> simp[]) >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  rpt (pairarg_tac >> gvs[]) >>
+  rpt (IF_CASES_TAC >> simp[FLOOKUP_UPDATE]) >>
+  rw[copy_fact_invalidate_def, copy_fact_prune_vars_def, FLOOKUP_UPDATE,
+     FLOOKUP_DRESTRICT, AllCaseEqs()] >> gvs[] >> metis_tac[]
+QED
+
+Theorem copy_fact_analyze_label_source:
+  wf_function fn /\ fn_inst_wf fn /\
+  ctx = <| ce_aliases := memory_alias_analyze bp fn;
+           ce_bp := bp; ce_dfg := dfg_build_function fn |> /\
+  FLOOKUP (unwrap_copy_facts (df_at NONE (copy_fact_analyze ctx fn) lbl idx)) k =
+    SOME cf ==>
+  cf.cf_source <> Label l
+Proof
+  rpt strip_tac >>
+  qabbrev_tac `Q = \v. !key fact.
+    FLOOKUP (unwrap_copy_facts v) key = SOME fact ==> fact.cf_source <> Label l` >>
+  `Q (df_at NONE (copy_fact_analyze ctx fn) lbl idx)` suffices_by
+    (simp[Abbr `Q`] >> metis_tac[]) >>
+  `Q NONE /\ Q (SOME FEMPTY)` by simp[Abbr `Q`, unwrap_copy_facts_def] >>
+  `!a b. Q a /\ Q b ==> Q (copy_fact_join ctx.ce_dfg a b)` by
+    (simp[Abbr `Q`] >> metis_tac[copy_fact_join_label_source]) >>
+  `!inst a. Q a ==> Q (copy_fact_transfer ctx inst a)` by
+    (simp[Abbr `Q`] >> metis_tac[copy_fact_transfer_label_source]) >>
+  qspecl_then [`ctx`, `fn`, `bp`, `Q`] mp_tac cf_worklist_invariant >>
+  impl_tac >- (gvs[markerTheory.Abbrev_def, copy_fact_edge_transfer_def] >> metis_tac[]) >>
+  simp[LET_THM] >> strip_tac >>
+  simp[copy_fact_analyze_def, df_at_def] >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >>
+  qpat_x_assum `FLOOKUP (df_analyze _ _ _ _ _ _ _ _).ds_inst _ = SOME _` mp_tac >>
+  CONV_TAC (REWRITE_CONV [df_analyze_def, LET_THM, direction_case_def]) >>
+  CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
+  match_mp_tac dfAnalyzeProofsTheory.populate_inst_P >>
+  simp[copy_fact_edge_transfer_def] >>
+  Cases_on `fn_entry_label fn` >> gvs[] >> first_assum ACCEPT_TAC
+QED
+
+Triviality normalize_operand_label_source:
+  !dfg visited op.
+    (!i. MEM i (fn_insts fn) ==> ~MEM (Label l) i.inst_operands) /\
+    dfg = dfg_build_function fn /\ op <> Label l ==>
+    normalize_operand dfg visited op <> Label l
+Proof
+  ho_match_mp_tac normalize_operand_ind >>
+  rpt strip_tac >>
+  gvs[Once normalize_operand_def, AllCaseEqs()] >>
+  fs[GSYM dfg_get_def_def] >>
+  imp_res_tac dfg_build_function_correct >> metis_tac[MEM]
+QED
+
+Theorem copy_elision_analysis_inst_label_absent:
+  wf_function fn /\ fn_inst_wf fn /\
+  (!i. MEM i (fn_insts fn) ==> ~MEM (Label l) i.inst_operands) /\
+  ~MEM (Label l) inst.inst_operands /\
+  ctx = <| ce_aliases := memory_alias_analyze bp fn;
+           ce_bp := bp; ce_dfg := dfg_build_function fn |> ==>
+  ~MEM (Label l)
+    (copy_elision_inst bp (dfg_build_function fn)
+      (df_at NONE (copy_fact_analyze ctx fn) lbl idx) inst).inst_operands
+Proof
+  strip_tac >>
+  `!key cf. FLOOKUP (unwrap_copy_facts (df_at NONE (copy_fact_analyze ctx fn) lbl idx)) key =
+      SOME cf ==> normalize_operand (dfg_build_function fn) [] cf.cf_source <> Label l` by
+    (rpt gen_tac >> disch_tac >> irule normalize_operand_label_source >> simp[] >>
+     metis_tac[copy_fact_analyze_label_source]) >>
+  simp[copy_elision_inst_def] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[mk_nop_inst_def] >> metis_tac[]
 QED
 
 (* Main: cf_keys_ok_opt holds on all boundary entries of the analysis result *)
