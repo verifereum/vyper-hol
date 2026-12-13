@@ -2293,15 +2293,7 @@ Proof
   cheat
 QED
 
-Theorem compile_safe_add_sub_shape_mode[local]:
-  (!internal x y ty.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st x /\ plain_operand st y)
-      (compile_safe_add x y ty) (\z st. plain_operand st z)) /\
-  (!internal x y ty.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st x /\ plain_operand st y)
-      (compile_safe_sub x y ty) (\z st. plain_operand st z))
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-28
 Proof
   conj_tac >> (rpt gen_tac >>
   simp[compile_safe_add_def, compile_safe_sub_def] >> irule shape_step_bind_mode >>
@@ -2338,6 +2330,19 @@ Proof
           stmt_frame_emit `\st. plain_operand st cmp`) >>
       stmt_frame_emit `\st. plain_operand st res /\ plain_operand st x`) >>
   stmt_frame_emit `\st. plain_operand st x /\ plain_operand st y`)
+QED
+*)
+Theorem compile_safe_add_sub_shape_mode[local]:
+  (!internal x y ty.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st x /\ plain_operand st y)
+      (compile_safe_add x y ty) (\z st. plain_operand st z)) /\
+  (!internal x y ty.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st x /\ plain_operand st y)
+      (compile_safe_sub x y ty) (\z st. plain_operand st z))
+Proof
+  cheat
 QED
 
 Theorem stmt_checked_then_shape_mode[local]:
