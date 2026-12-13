@@ -103,6 +103,17 @@ Proof
   BasicProvers.TOP_CASE_TAC >> fs[]
 QED
 
+Triviality cse_iterate_blocks:
+  !fn out. cseDefs$cse_iterate cutoff fn = SOME out ==>
+  ?blocks. out = fn with fn_blocks := blocks
+Proof
+  simp[cseDefsTheory.cse_iterate_def] >>
+  ho_match_mp_tac WhileTheory.OWHILE_IND >>
+  simp[cseDefsTheory.cse_single_pass_def,
+       passTransformTheory.function_map_transform_def] >>
+  rpt strip_tac >> gvs[venomInstTheory.ir_function_component_equality]
+QED
+
 Theorem execute_configured_fn_pass_effects:
   execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
   fn_pass_effects_hold (fn_pass_tag pass) fn out
@@ -150,6 +161,7 @@ Proof
       overflowElimDefsTheory.overflow_elim_function_def,
       phiTransformTheory.transform_function_def,
       removeUnusedDefsTheory.remove_unused_function_def,
+      cseDefsTheory.cse_function_def,
       rtaDefsTheory.rta_transform_function_supply_def,
       sccpDefsTheory.sccp_function_def, passSharedDefsTheory.clear_nops_function_def,
       passTransformTheory.analysis_function_transform_def,
@@ -163,6 +175,10 @@ Proof
        Cases_on `rest` >> gvs[AllCaseEqs()]) >>
   TRY (Cases_on `removeUnusedDefs$remove_unused_iterate fn` >>
        gvs[] >> drule remove_unused_iterate_blocks >>
+       simp[venomInstTheory.ir_function_component_equality]) >>
+  TRY (qmatch_goalsub_abbrev_tac `cseDefs$cse_iterate cutoff fn` >>
+       Cases_on `cseDefs$cse_iterate cutoff fn` >> gvs[] >>
+       drule cse_iterate_blocks >>
        simp[venomInstTheory.ir_function_component_equality]) >>
   TRY (drule mm_transform_function_supply_blocks >>
        simp[venomInstTheory.ir_function_component_equality]) >>
@@ -239,17 +255,18 @@ Proof
   metis_tac[]
 QED
 
-Triviality remove_unused_inst_non_nop:
-  (removeUnusedDefs$remove_unused_inst live i).inst_opcode <> NOP ==>
+Triviality remove_unused_inst_origin:
+  ((removeUnusedDefs$remove_unused_inst live i).inst_opcode <> NOP \/
+   (removeUnusedDefs$remove_unused_inst live i).inst_operands <> []) ==>
   removeUnusedDefs$remove_unused_inst live i = i
 Proof
   rw[removeUnusedDefsTheory.remove_unused_inst_def,
      passSharedDefsTheory.mk_nop_inst_def]
 QED
 
-Triviality remove_unused_single_pass_non_nop:
+Triviality remove_unused_single_pass_inst_origin:
   MEM i (fn_insts (removeUnusedDefs$remove_unused_single_pass fn)) /\
-  i.inst_opcode <> NOP ==> MEM i (fn_insts fn)
+  (i.inst_opcode <> NOP \/ i.inst_operands <> []) ==> MEM i (fn_insts fn)
 Proof
   simp[removeUnusedDefsTheory.remove_unused_single_pass_def,
        removeUnusedDefsTheory.remove_unused_block_def,
@@ -258,28 +275,27 @@ Proof
        passTransformTheory.function_map_transform_def,
        venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
        MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-  rpt strip_tac >> gvs[] >> drule remove_unused_inst_non_nop >>
-  disch_then SUBST1_TAC >>
-  qexists_tac `bb'` >> simp[EL_MEM]
+  rpt strip_tac >> gvs[] >>
+  qexists_tac `bb'` >> metis_tac[EL_MEM, remove_unused_inst_origin]
 QED
 
-Triviality remove_unused_iterate_non_nop:
+Triviality remove_unused_iterate_inst_origin:
   !fn out. removeUnusedDefs$remove_unused_iterate fn = SOME out ==>
-    !i. MEM i (fn_insts out) /\ i.inst_opcode <> NOP ==> MEM i (fn_insts fn)
+    !i. MEM i (fn_insts out) /\ (i.inst_opcode <> NOP \/ i.inst_operands <> []) ==> MEM i (fn_insts fn)
 Proof
   simp[removeUnusedDefsTheory.remove_unused_iterate_def] >>
   ho_match_mp_tac WhileTheory.OWHILE_IND >>
   rpt strip_tac >> gvs[] >>
-  metis_tac[remove_unused_single_pass_non_nop]
+  metis_tac[remove_unused_single_pass_inst_origin]
 QED
 
-Theorem remove_unused_function_non_nop:
+Theorem remove_unused_function_inst_origin:
   MEM i (fn_insts (removeUnusedDefs$remove_unused_function fn)) /\
-  i.inst_opcode <> NOP ==> MEM i (fn_insts fn)
+  (i.inst_opcode <> NOP \/ i.inst_operands <> []) ==> MEM i (fn_insts fn)
 Proof
   Cases_on `removeUnusedDefs$remove_unused_iterate fn` >>
   gvs[removeUnusedDefsTheory.remove_unused_function_def] >>
-  metis_tac[remove_unused_iterate_non_nop]
+  metis_tac[remove_unused_iterate_inst_origin]
 QED
 
 Theorem fmp_prune_operand_origin:
@@ -431,15 +447,42 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality load_store_elim_block_invoke:
+Triviality load_store_elim_block_inst_origin:
   MEM i (memoryCopyElisionDefs$load_store_elim_block aliases bp uc bb).bb_instructions /\
-  i.inst_opcode = INVOKE ==> MEM i bb.bb_instructions
+  (i.inst_opcode = INVOKE \/ i.inst_operands <> []) ==> MEM i bb.bb_instructions
 Proof
   simp[memoryCopyElisionDefsTheory.load_store_elim_block_def] >>
   pairarg_tac >> simp[] >> rpt strip_tac >>
   qspecl_then [`bb.bb_instructions`, `FEMPTY`, `[]`, `i`] mp_tac
     load_store_fold_origin >>
   simp[] >> strip_tac >> gvs[passSharedDefsTheory.mk_nop_inst_def]
+QED
+
+Theorem copy_elision_function_label_absent:
+  wf_function fn /\ fn_inst_wf fn /\
+  (!i. MEM i (fn_insts fn) ==> ~MEM (Label l) i.inst_operands) ==>
+  !i. MEM i (fn_insts (memoryCopyElisionDefs$copy_elision_function fn)) ==>
+    ~MEM (Label l) i.inst_operands
+Proof
+  simp[memoryCopyElisionDefsTheory.copy_elision_function_def,
+       passSharedDefsTheory.clear_nops_function_def,
+       passSharedDefsTheory.clear_nops_block_def,
+       passTransformTheory.analysis_function_transform_def,
+       passTransformTheory.function_map_transform_def,
+       venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
+  rpt strip_tac >> gvs[] >>
+  `i.inst_operands <> []` by (strip_tac >> gvs[]) >>
+  drule (SIMP_RULE (srw_ss()) [AND_IMP_INTRO]
+    load_store_elim_block_inst_origin) >>
+  simp[passTransformTheory.analysis_block_transform_def,
+       MEM_FLAT, PULL_EXISTS, MEM_MAP, indexedListsTheory.MEM_MAPi] >>
+  rpt strip_tac >> gvs[] >>
+  qpat_x_assum `MEM (Label l) _` mp_tac >> simp[] >>
+  irule memoryCopyElisionProofsTheory.copy_elision_analysis_inst_label_absent >>
+  simp[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  metis_tac[EL_MEM]
 QED
 
 Triviality mm_apply_groups_origin:
@@ -865,6 +908,60 @@ Proof
   gvs[passSharedDefsTheory.mk_nop_inst_def]
 QED
 
+Triviality cse_inst_origin:
+  j = cseDefs$cse_inst cutoff bb_ids canon (dfg,av) i /\
+  (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==> j = i
+Proof
+  simp[cseDefsTheory.cse_inst_def, AllCaseEqs()] >>
+  rpt strip_tac >> BasicProvers.EVERY_CASE_TAC >>
+  gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def]
+QED
+
+Triviality cse_single_pass_origin:
+  MEM j (fn_insts (cseDefs$cse_single_pass cutoff fn)) /\
+  (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==>
+  MEM j (fn_insts fn)
+Proof
+  simp[cseDefsTheory.cse_single_pass_def, cseDefsTheory.cse_block_transform_def,
+       passTransformTheory.function_map_transform_def,
+       venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       MEM_FLAT, PULL_EXISTS, MEM_MAP, indexedListsTheory.MEM_MAPi] >>
+  rpt strip_tac >> gvs[] >>
+  metis_tac[cse_inst_origin, EL_MEM]
+QED
+
+Triviality cse_iterate_origin:
+  !fn out. cseDefs$cse_iterate cutoff fn = SOME out ==>
+    !j. MEM j (fn_insts out) /\
+        (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==>
+        MEM j (fn_insts fn)
+Proof
+  simp[cseDefsTheory.cse_iterate_def] >>
+  ho_match_mp_tac WhileTheory.OWHILE_IND >>
+  rpt strip_tac >> gvs[] >>
+  metis_tac[cse_single_pass_origin]
+QED
+
+Theorem cse_function_operand_origin:
+  MEM j (fn_insts (cseDefs$cse_function cutoff fn)) /\
+  (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==>
+  MEM j (fn_insts fn)
+Proof
+  Cases_on `cseDefs$cse_iterate cutoff fn` >>
+  simp[cseDefsTheory.cse_function_def] >> rpt strip_tac >>
+  imp_res_tac passSharedPropsTheory.clear_nops_fn_insts_subset >>
+  metis_tac[cse_iterate_origin]
+QED
+
+Triviality cse_no_invoke_edges:
+  introduces_no_invoke_edges fn (cseDefs$cse_function cutoff fn)
+Proof
+  rw[introduces_no_invoke_edges_def, fcgDefsTheory.fcg_scan_function_def,
+     EVERY_MEM, invoke_target_member] >>
+  drule (SIMP_RULE (srw_ss()) [AND_IMP_INTRO] cse_function_operand_origin) >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem execute_configured_fn_pass_introduces_no_invoke_edges:
   execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
   introduces_no_invoke_edges fn out.fpo_function
@@ -896,7 +993,11 @@ Proof
       gvs[simplify_cfg_invoke_subset_def,
           simplify_cfg_fn_invoke_labels_def]) >>
   simp[fcgDefsTheory.fcg_scan_function_def, invoke_target_member,
-       venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+       venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
+  TRY (MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss())
+    [introduces_no_invoke_edges_def, fcgDefsTheory.fcg_scan_function_def,
+     EVERY_MEM, invoke_target_member, venomInstTheory.fn_insts_def,
+     venomWfPropsTheory.fn_insts_blocks_flat] cse_no_invoke_edges))
   >~ [`affineFoldingDefs$af_transform_function _`]
   >- (simp[affineFoldingDefsTheory.af_transform_function_def,
            affineFoldingDefsTheory.af_transform_block_def, MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
@@ -931,7 +1032,7 @@ Proof
   >- (rw[] >>
       drule (SIMP_RULE (srw_ss())
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
-        (SIMP_RULE (srw_ss()) [AND_IMP_INTRO] remove_unused_function_non_nop)) >>
+        (SIMP_RULE (srw_ss()) [AND_IMP_INTRO] remove_unused_function_inst_origin)) >>
       simp[] >> metis_tac[])
   >~ [`fmpPruneDefs$fmp_prune_function _ = SOME _`]
   >- (rw[] >>
@@ -973,7 +1074,9 @@ Proof
            passTransformTheory.function_map_transform_def,
            MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
       rpt strip_tac >> gvs[] >>
-      drule_all load_store_elim_block_invoke >>
+      drule (SIMP_RULE (srw_ss()) [AND_IMP_INTRO]
+        load_store_elim_block_inst_origin) >>
+      simp[] >>
       simp[passTransformTheory.analysis_block_transform_def,
            MEM_FLAT, PULL_EXISTS, MEM_MAP, indexedListsTheory.MEM_MAPi] >>
       rpt strip_tac >> gvs[] >>

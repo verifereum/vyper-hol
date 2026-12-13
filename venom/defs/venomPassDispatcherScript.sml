@@ -18,6 +18,7 @@ Ancestors
   assertElimDefs[qualified,ignore_grammar]
   assignElimDefs[qualified,ignore_grammar]
   branchOptDefs[qualified,ignore_grammar]
+  cseDefs[qualified,ignore_grammar]
   fmpPruneDefs[qualified,ignore_grammar]
   livenessDefs[qualified,ignore_grammar]
   literalsCodesizeDefs[qualified,ignore_grammar]
@@ -421,6 +422,10 @@ Definition execute_configured_fn_pass_def:
         | VP_SCCP =>
             OPTION_MAP (\fn'. fn_pass_output fn' s) (sccpDefs$sccp_function fn)
         | _ => NONE)
+    | CFP_CSE gas_heuristic =>
+        if gas_heuristic = 6 \/ gas_heuristic = 20 then
+          SOME (fn_pass_output (cseDefs$cse_function gas_heuristic fn) s)
+        else NONE
     | CFP_MemMerge memory_abstract =>
         if memory_abstract then NONE
         else
