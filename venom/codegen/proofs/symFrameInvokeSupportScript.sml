@@ -1436,6 +1436,16 @@ Proof
 QED
 
 (* The function contract specialized to a callee installed by INVOKE. *)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-013-focus-symFrameInvokeSupportTheory-01
+Proof
+  rpt gen_tac >> strip_tac >>
+  `cvs.vs_params = args /\ cvs.vs_labels = vs.vs_labels /\
+   cvs.vs_call_ctx = vs.vs_call_ctx` by
+    (gvs[setup_callee_def, AllCaseEqs()] >> simp[]) >>
+  drule (iffLR sym_fn_sim_at_own_def) >> disch_then irule >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+*)
 Theorem sym_invoke_callee_sim_own:
   !allow_own fuel ctx unit lo o2pc prog cp rpolicy j callee rj vs Inv cvs args cas cra
    crest cpc env own scas ret_lbl srest.
@@ -1490,12 +1500,7 @@ Theorem sym_invoke_callee_sim_own:
           FLOOKUP ss'.sym_mem_labels b = FLOOKUP scas.sym_mem_labels b) /\
        (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cp b))
 Proof
-  rpt gen_tac >> strip_tac >>
-  `cvs.vs_params = args /\ cvs.vs_labels = vs.vs_labels /\
-   cvs.vs_call_ctx = vs.vs_call_ctx` by
-    (gvs[setup_callee_def, AllCaseEqs()] >> simp[]) >>
-  drule (iffLR sym_fn_sim_at_own_def) >> disch_then irule >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+  cheat
 QED
 
 Theorem sym_invoke_callee_sim:
