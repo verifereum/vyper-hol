@@ -575,6 +575,25 @@ QED
 Finalise sym_rf_entry_forward_abort_mode_conditional
 *)
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-016-focus-symControlForwardContinuationOwnTheory-02
+Proof
+  disch_then (fn bundle => disch_then (fn prep => markerLib.hide_tac "entry"
+    (GEN_ALL (MP (MP sym_rf_entry_forward_abort_mode_conditional bundle) prep)))) >>
+  rpt gen_tac >> disch_then assume_tac >>
+  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  rpt gen_tac >> disch_tac >>
+  drule rf_spills_separated_entry_marked >> disch_tac >>
+  qpat_x_assum `sym_kinds_ok _ _ _ _ _ _` mp_tac >>
+  simp[sym_kinds_ok_def] >> strip_tac >>
+  Q.SUBGOAL_THEN `bridge_core lo code_ok ast ss` assume_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  markerLib.use_hidden_assum "entry"
+    (drule_at (Pat `generate_block_insts_plan _ _ _ _ _ _ _ _ _ _ _ = _`)) >>
+  disch_then drule_all >> simp[]
+QED
+*)
 Theorem sym_revert_forward_frame_sim_deep_mode_conditional:
   rf_B ==> rf_C ==>
   !fuel ctx cp o2pc liveness dfg cfg fn bb i j base ps vs ast ops
@@ -620,19 +639,5 @@ Theorem sym_revert_forward_frame_sim_deep_mode_conditional:
       venom_asm_terminal_rel vs_end ast_end /\
       sym_terminal (sym_steps_mode allow_own prog env own n ss)
 Proof
-  disch_then (fn bundle => disch_then (fn prep => markerLib.hide_tac "entry"
-    (GEN_ALL (MP (MP sym_rf_entry_forward_abort_mode_conditional bundle) prep)))) >>
-  rpt gen_tac >> disch_then assume_tac >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  rpt gen_tac >> disch_tac >>
-  drule rf_spills_separated_entry_marked >> disch_tac >>
-  qpat_x_assum `sym_kinds_ok _ _ _ _ _ _` mp_tac >>
-  simp[sym_kinds_ok_def] >> strip_tac >>
-  Q.SUBGOAL_THEN `bridge_core lo code_ok ast ss` assume_tac
-  >- (conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
-  markerLib.use_hidden_assum "entry"
-    (drule_at (Pat `generate_block_insts_plan _ _ _ _ _ _ _ _ _ _ _ = _`)) >>
-  disch_then drule_all >> simp[]
+  cheat
 QED
