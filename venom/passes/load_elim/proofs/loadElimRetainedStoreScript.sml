@@ -8,11 +8,12 @@ Ancestors memAliasProofs
   loadElimGenerationSound
 
 Theorem le_invalidation_member_nonalias:
-  key IN FDOM (load_invalidate aliases bp space ll wk) ==>
-  load_key_to_memloc bp space key <> ml_undefined /\
-  load_key_to_memloc bp space wk <> ml_undefined /\
-  ~ma_may_alias aliases (load_key_to_memloc bp space key)
-    (load_key_to_memloc bp space wk)
+  !dfg.
+    key IN FDOM (load_invalidate dfg aliases bp space ll wk) ==>
+    load_key_to_memloc dfg bp space key <> ml_undefined /\
+    load_key_to_memloc dfg bp space wk <> ml_undefined /\
+    ~ma_may_alias aliases (load_key_to_memloc dfg bp space key)
+      (load_key_to_memloc dfg bp space wk)
 Proof
   simp[load_invalidate_def] >> IF_CASES_TAC >> simp[FDOM_DRESTRICT] >>
   metis_tac[]
@@ -31,9 +32,10 @@ Proof
 QED
 
 Theorem le_empty_key_location_fields:
-  (!v. bp_get_ptrs bp v = []) /\ le_absolute_key space key ==>
-  (load_key_to_memloc bp space key).ml_alloca = NONE /\
-  (load_key_to_memloc bp space key).ml_size <> SOME 0
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) /\ le_absolute_key space key ==>
+    (load_key_to_memloc dfg bp space key).ml_alloca = NONE /\
+    (load_key_to_memloc dfg bp space key).ml_size <> SOME 0
 Proof
   strip_tac >> Cases_on `key`
   >- (rename1 `LK_Op op` >>
@@ -47,11 +49,12 @@ Proof
 QED
 
 Theorem le_empty_key_fixed_runtime:
-  (!v. bp_get_ptrs bp v = []) /\ le_absolute_key space key /\
-  IS_SOME (load_key_to_memloc bp space key).ml_offset /\
-  le_key_address space key s = SOME a ==>
-  memloc_runtime_region (load_key_to_memloc bp space key) s =
-    SOME (a,addr_space_word_scale space)
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) /\ le_absolute_key space key /\
+    IS_SOME (load_key_to_memloc dfg bp space key).ml_offset /\
+    le_key_address space key s = SOME a ==>
+    memloc_runtime_region (load_key_to_memloc dfg bp space key) s =
+      SOME (a,addr_space_word_scale space)
 Proof
   strip_tac >> Cases_on `key`
   >- (rename1 `LK_Op op` >>
@@ -65,13 +68,14 @@ Proof
 QED
 
 Theorem le_retained_store_regions:
-  (!v. bp_get_ptrs bp v = []) /\ wf_alias_sets aliases /\
-  le_absolute_key space key /\ le_absolute_key space wk /\
-  key IN FDOM (load_invalidate aliases bp space ll wk) /\
-  le_key_address space key s = SOME a /\
-  le_key_address space wk s = SOME b ==>
-  regions_disjoint (a,addr_space_word_scale space)
-    (b,addr_space_word_scale space)
+  !dfg.
+    (!v. bp_get_ptrs bp v = []) /\ wf_alias_sets aliases /\
+    le_absolute_key space key /\ le_absolute_key space wk /\
+    key IN FDOM (load_invalidate dfg aliases bp space ll wk) /\
+    le_key_address space key s = SOME a /\
+    le_key_address space wk s = SOME b ==>
+    regions_disjoint (a,addr_space_word_scale space)
+      (b,addr_space_word_scale space)
 Proof
   strip_tac >> drule le_invalidation_member_nonalias >> strip_tac >>
   ` (load_key_to_memloc bp space key).ml_alloca = NONE /\
@@ -118,17 +122,18 @@ Proof
 QED
 
 Theorem le_retained_store_read_step:
-  MEM (inst.inst_opcode,space)
-    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
-  (!v. bp_get_ptrs bp v = []) /\ le_absolute_key space key /\
-  inst.inst_operands = [addr;value] /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-  wf_alias_sets aliases /\
-  key IN FDOM (load_invalidate aliases bp space ll
-    (load_get_write_key bp space norm inst)) /\
-  le_key_address space key s = SOME a /\ a < dimword (:256) /\
-  step_inst fuel ctx inst s = OK t ==>
-  le_read_address space a t = le_read_address space a s
+  !dfg.
+    MEM (inst.inst_opcode,space)
+      [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+    (!v. bp_get_ptrs bp v = []) /\ le_absolute_key space key /\
+    inst.inst_operands = [addr;value] /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
+    wf_alias_sets aliases /\
+    key IN FDOM (load_invalidate dfg aliases bp space ll
+      (load_get_write_key dfg bp space norm inst)) /\
+    le_key_address space key s = SOME a /\ a < dimword (:256) /\
+    step_inst fuel ctx inst s = OK t ==>
+    le_read_address space a t = le_read_address space a s
 Proof
   strip_tac >>
   `le_absolute_key space (load_get_write_key bp space norm inst)` by
@@ -141,17 +146,18 @@ Proof
 QED
 
 Theorem le_retained_store_key_read_step:
-  MEM (inst.inst_opcode,space)
-    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
-  (!v. bp_get_ptrs bp v = []) /\ le_absolute_key space key /\
-  inst.inst_operands = [addr;value] /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-  wf_alias_sets aliases /\
-  key IN FDOM (load_invalidate aliases bp space ll
-    (load_get_write_key bp space norm inst)) /\
-  le_key_address space key s = SOME a /\ a < dimword (:256) /\
-  step_inst fuel ctx inst s = OK t ==>
-  le_key_read space key t = le_key_read space key s
+  !dfg.
+    MEM (inst.inst_opcode,space)
+      [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+    (!v. bp_get_ptrs bp v = []) /\ le_absolute_key space key /\
+    inst.inst_operands = [addr;value] /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
+    wf_alias_sets aliases /\
+    key IN FDOM (load_invalidate dfg aliases bp space ll
+      (load_get_write_key dfg bp space norm inst)) /\
+    le_key_address space key s = SOME a /\ a < dimword (:256) /\
+    step_inst fuel ctx inst s = OK t ==>
+    le_key_read space key t = le_key_read space key s
 Proof
   strip_tac >>
   drule_all le_retained_store_read_step >> strip_tac >>

@@ -39,7 +39,7 @@ Theorem le_empty_configured_load_address:
   dfg_assigns_sound ctx.lctx_dfg s /\ i.inst_operands = [addr] /\
   eval_operand addr s = SOME a ==>
   le_key_address ctx.lctx_addr_space
-    (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s = SOME (w2n a)
 Proof
   strip_tac >>
@@ -71,7 +71,7 @@ Theorem le_reached_singleton_load_replacement:
   step_inst k C i s = OK s' /\
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx))
-    (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) = SOME [op] ==>
   ?t'. step_inst k C (load_elim_inst ctx actions
          (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx) i) t = OK t' /\
@@ -142,7 +142,7 @@ Theorem le_reached_captured_load_replacement:
   i.inst_opcode = ctx.lctx_config.lc_load /\ inst_wf i /\
   padded_exec_equiv G s t /\
   step_inst k C i s = OK s' /\
-  key = load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+  key = load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
     (normalize_operand ctx.lctx_dfg []) i /\
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx))

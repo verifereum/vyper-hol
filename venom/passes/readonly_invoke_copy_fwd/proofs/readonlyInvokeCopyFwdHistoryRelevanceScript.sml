@@ -12,7 +12,7 @@ Theorem ricf_located_event_owner_call_cutoff:
   ricf_located_event (icf_build_ctx fm fs rma fn) fn log
     round b es prefix e current /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
-  (bp_get_read_location e.rfe_ctx.icf_bp
+  (bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
     (ricf_event_copy e current) AddrSp_Memory).ml_size <> SOME 0 /\
   ricf_selected_position e (EL b fn.fn_blocks) j /\
   e.rfe_index < k /\ k <= j /\
@@ -81,7 +81,7 @@ Theorem ricf_history_relevant_owner_call_site:
   ricf_located_event (icf_build_ctx fm fs rma p.rpe_fn) p.rpe_fn log
     round b es prefix p.rpe_event current /\
   p.rpe_block = EL b p.rpe_fn.fn_blocks /\
-  (bp_get_read_location p.rpe_event.rfe_ctx.icf_bp
+  (bp_get_read_location p.rpe_event.rfe_ctx.icf_dfg p.rpe_event.rfe_ctx.icf_bp
     (ricf_event_copy p.rpe_event current) AddrSp_Memory).ml_size <> SOME 0 /\
   ricf_remaining_selected_use p s ==>
   fn = p.rpe_fn /\ b < LENGTH fn.fn_blocks /\
@@ -110,7 +110,7 @@ Theorem ricf_history_relevant_call_endpoints:
   ricf_located_event (icf_build_ctx fm fs rma fn) fn log
     round b es prefix p.rpe_event current /\
   p.rpe_block = EL b fn.fn_blocks /\
-  (bp_get_read_location p.rpe_event.rfe_ctx.icf_bp
+  (bp_get_read_location p.rpe_event.rfe_ctx.icf_dfg p.rpe_event.rfe_ctx.icf_bp
     (ricf_event_copy p.rpe_event current) AddrSp_Memory).ml_size <> SOME 0 /\
   ricf_remaining_selected_use p s /\
   ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\

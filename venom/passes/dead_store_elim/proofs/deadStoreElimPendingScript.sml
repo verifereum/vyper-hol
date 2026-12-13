@@ -378,7 +378,7 @@ QED
 Theorem dse_pending_at_no_read:
   dse_pending_at cfg bp sp fn bb idx P s /\ MEM (loc,(a,n)) P /\
   idx < LENGTH bb.bb_instructions ==>
-  ~dse_inst_reads_alias FEMPTY bp sp loc (EL idx bb.bb_instructions)
+  ~dse_inst_reads_alias (dfg_build_function fn) FEMPTY bp sp loc (EL idx bb.bb_instructions)
 Proof
   rpt strip_tac >> drule_all dse_pending_at_member >> strip_tac >>
   drule_all dse_suffix_dead_no_read >> simp[]
@@ -387,7 +387,7 @@ QED
 Theorem dse_pending_at_step:
   dse_pending_at cfg bp sp fn bb idx P s /\
   (!loc a n. MEM (loc,(a,n)) P ==>
-    ~dse_inst_clobbers bp sp loc (EL idx bb.bb_instructions)) ==>
+    ~dse_inst_clobbers (dfg_build_function fn) bp sp loc (EL idx bb.bb_instructions)) ==>
   dse_pending_at cfg bp sp fn bb (SUC idx) P s
 Proof
   rewrite_tac[dse_pending_at_def] >> strip_tac >>
@@ -436,7 +436,7 @@ QED
 Theorem dse_pending_at_undefined_read:
   dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\
-  bp_get_read_location bp (EL idx bb.bb_instructions) sp = ml_undefined ==>
+  bp_get_read_location (dfg_build_function fn) bp (EL idx bb.bb_instructions) sp = ml_undefined ==>
   P = []
 Proof
   strip_tac >> Cases_on `P` >- simp[] >>
@@ -469,7 +469,7 @@ Theorem dse_pending_at_read_memory:
   dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\ allocas_non_overlapping s /\
   dse_region_matches
-    (bp_get_read_location bp (EL idx bb.bb_instructions) AddrSp_Memory)
+    (bp_get_read_location (dfg_build_function fn) bp (EL idx bb.bb_instructions) AddrSp_Memory)
     s r m ==>
   read_memory r m s = read_memory r m t
 Proof
@@ -485,7 +485,7 @@ QED
 Theorem dse_pending_at_overwrite_step:
   dse_pending_at cfg bp sp fn bb idx P s /\
   EL idx bb.bb_instructions = inst /\
-  (!loc b m. MEM (loc,(b,m)) P /\ dse_inst_clobbers bp sp loc inst ==>
+  (!loc b m. MEM (loc,(b,m)) P /\ dse_inst_clobbers (dfg_build_function fn) bp sp loc inst ==>
     a <= b /\ b+m <= a+n) ==>
   dse_pending_at cfg bp sp fn bb (SUC idx)
     (FILTER (\(loc,(b,m)). ~(a <= b /\ b+m <= a+n)) P) s
@@ -513,7 +513,7 @@ QED
 Theorem dse_pending_at_insert_overwrite_step:
   dse_pending_at cfg bp sp fn bb idx P s /\
   EL idx bb.bb_instructions = inst /\
-  (!loc b m. MEM (loc,(b,m)) P /\ dse_inst_clobbers bp sp loc inst ==>
+  (!loc b m. MEM (loc,(b,m)) P /\ dse_inst_clobbers (dfg_build_function fn) bp sp loc inst ==>
     a <= b /\ b+m <= a+n) /\
   ml_is_fixed newloc /\ newloc.ml_size = SOME n /\ 0 < n /\
   dse_region_matches newloc s a n /\
@@ -531,9 +531,9 @@ QED
 
 Theorem dse_pending_at_clobber_covered:
   dse_pending_at cfg bp sp fn bb idx P s /\
-  MEM (loc,(b,m)) P /\ dse_inst_clobbers bp sp loc inst /\
-  dse_region_matches (bp_get_write_location bp inst sp) s a n /\
-  (bp_get_write_location bp inst sp).ml_size = SOME n ==>
+  MEM (loc,(b,m)) P /\ dse_inst_clobbers (dfg_build_function fn) bp sp loc inst /\
+  dse_region_matches (bp_get_write_location (dfg_build_function fn) bp inst sp) s a n /\
+  (bp_get_write_location (dfg_build_function fn) bp inst sp).ml_size = SOME n ==>
   a <= b /\ b+m <= a+n
 Proof
   strip_tac >> drule_all dse_pending_at_member >> strip_tac >>

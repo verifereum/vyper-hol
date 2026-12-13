@@ -1289,9 +1289,9 @@ QED
 
 (* Alloca-backed mem_loc correctly describes runtime address. *)
 Theorem bp_segment_from_ops_sound_proof:
-  ∀bp ops ml aid off s.
+  ∀dfg bp ops ml aid off s.
     bp_ptr_sound bp s ∧
-    bp_segment_from_ops bp ops = ml ∧
+    bp_segment_from_ops dfg bp ops = ml ∧
     ml_is_fixed ml ∧
     ml.ml_alloca = SOME (Allocation aid) ∧
     ml.ml_offset = SOME off ∧
