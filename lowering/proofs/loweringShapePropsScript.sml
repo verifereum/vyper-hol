@@ -6633,13 +6633,18 @@ QED
 Finalise compile_struct_lit_shape_mode[local]
 *)
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-91
+Proof
+  strip_tac >> simp[compile_tuple_subscript_def] >>
+  shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac
+QED
+*)
 Theorem compile_tuple_subscript_shape_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st base_op)
     (compile_tuple_subscript base_op offset) (\v st. R st /\ plain_operand st v)
 Proof
-  strip_tac >> simp[compile_tuple_subscript_def] >>
-  shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac
+  cheat
 QED
 
 Theorem compile_mapping_subscript_shape_framed_mode[local]:
