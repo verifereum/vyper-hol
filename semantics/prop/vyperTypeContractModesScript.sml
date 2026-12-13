@@ -346,7 +346,10 @@ Proof
      irule (Q.INST [`P` |-> `constant_expr mods`] const_substitutions_preserve) >>
      simp[vyperInterpreterTheory.MEM_constants_order, fold_subst_constants] >>
      first_assum ACCEPT_TAC) >>
-  drule_all constant_getter_return_projection >> simp[] >> metis_tac[]
+  rename1 `build_getter _ _ _ _ = (args,ret,exp)` >>
+  mp_tac (Q.INST [`e` |-> `g`, `E` |-> `consts_env_mods mods`]
+    constant_getter_return_projection) >>
+  simp[] >> metis_tac[]
 QED
 
 Triviality check_module_deploy_implies_runtime:
