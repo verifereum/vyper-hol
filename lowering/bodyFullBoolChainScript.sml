@@ -185,7 +185,9 @@ Resume bool_chain_ops_outcome_full[continue]:
           (REWRITE_RULE [ETA_AX] eval_expr_read_INL)) >>
      qexistsl_tac [`src`,`raw`,`after`] >> simp[]) >>
   `expr_body_pre_mods mods cenv cx env tail mid /\ expr_type tail = BaseT BoolT` by
-    (Cases_on `p` >> fs[]) >>
+    (Cases_on `p` >> fs[] >>
+     metis_tac[compileEnvTheory.type_widens_to_word,
+               EVAL ``is_word_type (BaseT BoolT)``]) >>
   `sa0.cs_next_var <= st.cs_next_var /\ sa0.cs_next_id <= st.cs_next_id /\
    s0.vs_alloca_next <= z.vs_alloca_next` by (fs[ci_mono_def] >> decide_tac) >>
   `(if p then (if p then tail else Literal (BaseT BoolT) (BoolL T))
