@@ -24,6 +24,9 @@ Libs
 Definition leaf_type_def:
   leaf_type tv [] = tv /\
   leaf_type (ArrayTV t _) (vyperState$ValueSubscript (IntV _) :: rest) = leaf_type t rest /\
+  leaf_type (TupleTV ts) (vyperState$ValueSubscript (IntV i) :: rest) =
+    (if 0 <= i /\ Num i < LENGTH ts then leaf_type (EL (Num i) ts) rest
+     else NoneTV) /\
   leaf_type (StructTV l) (vyperState$AttrSubscript id :: rest) =
     (case ALOOKUP l id of SOME t => leaf_type t rest | NONE => NoneTV) /\
   leaf_type _ (_ :: _) = NoneTV

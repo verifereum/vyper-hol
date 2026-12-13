@@ -52,8 +52,7 @@ Resume typed_memory_step_replace[tuple]:
   `LENGTH l' = LENGTH l` by
     gvs[values_have_types_LIST_REL, LIST_REL_EL_EQN] >>
   irule tuple_update_bounded_frame >> simp[] >>
-  qexists_tac `mem` >> simp[type_memory_size_def] >>
-  first_assum ACCEPT_TAC
+  qexists_tac `mem` >> fs[type_memory_size_def] >> first_assum ACCEPT_TAC
 QED
 Resume typed_memory_step_replace[array]:
   Cases_on `a` >> gvs[value_has_type_def] >>
@@ -102,24 +101,14 @@ Proof
   >- (rename1 `ValueSubscript sv` >> Cases_on `sv` >>
       gvs[subscript_type_def] >> Cases_on `tv` >>
       gvs[subscript_type_def] >> Cases_on `a` >> gvs[value_has_type_def] >>
-      rename1 `ArrayV av` >> Cases_on `av` >> gvs[value_has_type_def] >>
-      gvs[assign_subscripts_def, array_set_index_def, AllCaseEqs()]
-      >- suspend "dynamic" >> suspend "sparse") >>
+      gvs[assign_subscripts_def, AllCaseEqs()] >>
+      irule array_set_index_preserves_type >> simp[subscript_type_def] >>
+      goal_assum (drule_at Any) >> simp[]) >>
   Cases_on `tv` >> gvs[subscript_type_def, AllCaseEqs()] >>
   Cases_on `a` >> gvs[value_has_type_def] >>
   gvs[assign_subscripts_def, AllCaseEqs(), value_has_type_def] >>
   irule AFUPDKEY_struct_has_type >> simp[] >> metis_tac[]
 QED
-Resume assign_subscripts_singleton_typed[dynamic]:
-  Cases_on `b` >> gvs[value_has_type_def] >>
-  irule TAKE_DROP_all_have_type >> simp[]
-QED
-Resume assign_subscripts_singleton_typed[sparse]:
-  gvs[value_has_type_def] >> IF_CASES_TAC >> simp[] >>
-  simp[ADELKEY_SORTED, insert_sarray_SORTED,
-       ADELKEY_sparse_has_type, insert_sarray_sparse_has_type]
-QED
-Finalise assign_subscripts_singleton_typed
 
 Theorem assign_subscripts_type_path_preserves_type:
   !path tv ptv a v a'.

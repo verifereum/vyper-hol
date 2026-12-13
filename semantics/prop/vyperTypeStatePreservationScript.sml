@@ -616,7 +616,19 @@ Proof
   Cases_on `h` >> gvs[leaf_type_def] >- (
     Cases_on `v` >> gvs[Once assign_subscripts_def, leaf_type_def] >>
     Cases_on `a` >> gvs[Once assign_subscripts_def] >>
-    Cases_on `tv` >> gvs[value_has_type_def, well_formed_type_value_def, leaf_type_def] >>
+    Cases_on `tv` >> gvs[value_has_type_def, well_formed_type_value_def, leaf_type_def]
+    >~ [`value_has_type (TupleTV tvs) (ArrayV av)`]
+    >- (Cases_on `av` >> gvs[value_has_type_def] >>
+        rename1 `values_have_types tvs vs` >>
+        Cases_on `0 <= i /\ Num i < LENGTH tvs` >> gvs[] >>
+        `Num i < LENGTH vs` by (drule values_have_types_length >> simp[]) >>
+        gvs[array_index_def, oEL_THM, subscript_type_def] >>
+        qpat_x_assum `!tv a op. _`
+          (qspecl_then [`EL (Num i) tvs`, `EL (Num i) vs`, `op`] mp_tac) >>
+        impl_tac >- (gvs[values_have_types_LIST_REL, LIST_REL_EL_EQN, EVERY_EL] >>
+                     metis_tac[]) >>
+        Cases_on `assign_subscripts (EL (Num i) tvs) (EL (Num i) vs) subs op` >>
+        gvs[array_set_index_def]) >>
     Cases_on `array_index (ArrayTV t b) a' i` >> gvs[] >>
     `value_has_type t x` by (
       irule array_index_has_type >> simp[] >>
