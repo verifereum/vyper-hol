@@ -34,38 +34,6 @@ val branch_step_ss = pure_ss ++ boolSimps.BOOL_ss ++
   simpLib.type_ssfrag ``:bytes32 option`` ++ rewrites
     [venomInstTheory.instruction_accfupds, combinTheory.K_THM, LET_THM];
 
-(* ===== Label Preservation ===== *)
-
-Theorem branch_opt_block_label:
-  !dfg live_at bb. (branch_opt_block dfg live_at bb).bb_label = bb.bb_label
-Proof
-  rw[branch_opt_block_def, LET_THM] >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  simp[venomInstTheory.basic_block_component_equality]
-QED
-
-(* ===== Function as function_map_transform ===== *)
-
-Theorem branch_opt_as_fmt:
-  !live_at fn.
-    branch_opt_function live_at fn =
-    function_map_transform (branch_opt_block (dfg_build_function fn) live_at) fn
-Proof
-  rw[branch_opt_function_def, function_map_transform_def, LET_THM]
-QED
-
 Definition bo_iszero_inv_def:
   bo_iszero_inv dfg s <=>
     !v iszero_inst input_op.
