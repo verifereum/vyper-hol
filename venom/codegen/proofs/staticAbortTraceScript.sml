@@ -3,6 +3,11 @@ Theory staticAbortTrace
 Ancestors
   asmSem asmIR stackOpSim
 
+Definition static_abort_terminal_asm_opcode_def:
+  static_abort_terminal_asm_opcode (name : string) <=>
+    MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"]
+End
+
 Definition static_abort_safe_at_def:
   static_abort_safe_at prog s <=>
     s.as_pc < LENGTH prog /\
