@@ -7,7 +7,7 @@ Ancestors
   bodyPtrDefs loweringPosts loweringStateRelDefs context compileEnv
   vyperStorageFootprint venomState venomInst ptrDiscipline
   finite_map pred_set list arithmetic words pair freshWrites exprSimWordArgs wordArgsPtr
-Libs horizonTypeLib
+Libs horizonTypeLib pureFrameLib
 
 (* Owned ABI output with a readable prefix ending at the payload start. *)
 Definition abi_encode_saved_state_def:
@@ -138,7 +138,7 @@ QED
 
 (* Only writes into the payload and the designated private allocations
    are allowed between the compiler's two cuts. *)
-Theorem abi_encode_saved_state_phase_pure:
+Theorem abi_encode_saved_state_phase_pure_lo_frame:
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix a u Gu tu /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
@@ -160,6 +160,8 @@ Theorem abi_encode_saved_state_phase_pure:
   (!i. EVERY (\(p,n). i < p \/ p+n <= i) outs /\
     (!aid p n. aid IN ids /\ FLOOKUP v.vs_allocas aid = SOME (p,n) ==>
       i < p \/ p+n <= i) /\ i IN tv.t_mem ==> i IN tu.t_mem) ==>
+  (!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+    (j IN tv.t_mem ==> j IN tu.t_mem)) /\
   (pure_frame ce func ee se u v /\ wb_frame ce ee ee se u v) /\
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix c v Gv tv
@@ -203,8 +205,8 @@ Proof
     (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee v /\ _`
        (qspec_then `hz` (drule_then
           (ACCEPT_TAC o cj 7 o REWRITE_RULE [ghost_inv_at_def] o cj 3)))) >>
-  `!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 s.vs_memory /\
-      (j IN tv.t_mem ==> j IN tn.t_mem)` by
+  `!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tv.t_mem ==> j IN tu.t_mem)` by
     (gen_tac >> disch_tac >>
      `EVERY (\(p,n). j < p \/ p+n <= j) outs` by
        (simp_tac (srw_ss()) [EVERY_MEM, FORALL_PROD] >>
@@ -217,21 +219,25 @@ Proof
        (rpt strip_tac >> disj1_tac >>
         qpat_assum `allocas_from lo v` (drule_then mp_tac o REWRITE_RULE [allocas_from_def]) >>
         decide_tac) >>
-     qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
-       (drule_then strip_assume_tac) >>
      conj_tac
-     >- (qpat_assum `mem_bytes_at j 1 u.vs_memory = _` (SUBST1_TAC o SYM) >>
-         qpat_assum `window_phase ctx func a c ids outs u v`
+     >- (qpat_assum `window_phase ctx func a c ids outs u v`
            (qspec_then `j` MATCH_MP_TAC o cj 3 o
             REWRITE_RULE [abiEncoderRegisteredEffectTheory.abi_encoder_registered_effect_def] o
             MATCH_MP window_phase_effect) >> conj_tac >> first_assum ACCEPT_TAC) >>
      disch_tac >>
-     qpat_assum `j IN tu.t_mem ==> j IN tn.t_mem` MATCH_MP_TAC >>
      qpat_assum `!i. EVERY _ outs /\ _ ==> i IN tu.t_mem`
        (qspec_then `j` MATCH_MP_TAC) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = mem_bytes_at j 1 s.vs_memory /\
+      (j IN tv.t_mem ==> j IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+       (drule_then strip_assume_tac) >>
+     qpat_assum `!j. j < lo ==> mem_bytes_at j 1 v.vs_memory = _ /\ _`
+       (drule_then strip_assume_tac) >> metis_tac[]) >>
   mp_tac (Q.INST [`H` |-> `hz`, `a` |-> `se`] abi_encode_state_frames_trans) >>
   impl_tac >- asm_rewrite_tac[arithmeticTheory.LESS_EQ_REFL] >>
   strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   PURE_REWRITE_TAC [abi_encode_saved_state_def] >> asm_rewrite_tac[] >>
   qpat_assum `ci_mono a c` (strip_assume_tac o REWRITE_RULE [ci_mono_def]) >>
@@ -239,6 +245,9 @@ Proof
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   asm_rewrite_tac[] >> decide_tac
 QED
+
+Theorem abi_encode_saved_state_phase_pure =
+  pureFrameLib.drop_frame abi_encode_saved_state_phase_pure_lo_frame
 
 Theorem abi_encode_saved_state_phase =
   let val premise = fst (dest_imp (concl abi_encode_saved_state_phase_pure))
