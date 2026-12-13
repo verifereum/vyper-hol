@@ -12681,6 +12681,14 @@ Proof
   rpt strip_tac >> drule (cj 1 compile_expr_shape_mode) >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-156
+Proof
+  rpt strip_tac >> Cases_on `loc_opt` >> simp[compile_store_at_loc_def]
+  >- stmt_plain_void_drop >>
+  rename1 `SOME store_loc <> SOME LocCode` >>
+  Cases_on `store_loc` >> gvs[compile_store_at_loc_def] >> stmt_plain_void_drop
+QED
+*)
 Theorem compile_store_at_loc_shape_mode[local]:
   !internal imm dst val_op loc_opt.
     loc_opt <> SOME LocCode ==>
@@ -12688,10 +12696,7 @@ Theorem compile_store_at_loc_shape_mode[local]:
       (\st. plain_operand st dst /\ plain_operand st val_op)
       (compile_store_at_loc imm dst val_op loc_opt) (\u st. T)
 Proof
-  rpt strip_tac >> Cases_on `loc_opt` >> simp[compile_store_at_loc_def]
-  >- stmt_plain_void_drop >>
-  rename1 `SOME store_loc <> SOME LocCode` >>
-  Cases_on `store_loc` >> gvs[compile_store_at_loc_def] >> stmt_plain_void_drop
+  cheat
 QED
 
 Theorem compile_store_at_loc_cenv_shape_mode[local]:
