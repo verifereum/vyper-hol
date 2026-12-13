@@ -451,7 +451,7 @@ QED
 Theorem complete_dead_alloca_overlapping_regression:
   complete_alloc_positions_aux
     [<| inst_id := 3; inst_opcode := ALLOCA;
-        inst_operands := [Lit 32w]; inst_outputs := ["dead"] |>]
+        inst_operands := [Lit 32w]; inst_outputs := ["dead"]; inst_alloc_pin := NONE |>]
     (FEMPTY |+ (Allocation 1,0) |+ (Allocation 2,0)) [(0,32); (0,32)] =
   SOME (FEMPTY |+ (Allocation 1,0) |+ (Allocation 2,0) |+ (Allocation 3,32))
 Proof

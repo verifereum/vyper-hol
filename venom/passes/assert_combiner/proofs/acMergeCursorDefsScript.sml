@@ -75,8 +75,8 @@ Definition ac_merge_emission_form_def:
       ac_get_iszero_operand dfg {} c = SOME q /\ pin = SOME (j,p) /\
       p <> q /\ ov IN X /\ zv IN X /\ ov <> zv /\
       pout = (if more then SOME (inst.inst_id,Var ov) else NONE) /\
-      out = [instruction oi OR [p;q] [ov];
-             instruction zi ISZERO [Var ov] [zv];
+      out = [instruction oi OR [p;q] [ov] NONE;
+             instruction zi ISZERO [Var ov] [zv] NONE;
              if more then
                inst with <|inst_opcode := NOP; inst_operands := [];
                             inst_outputs := []|>

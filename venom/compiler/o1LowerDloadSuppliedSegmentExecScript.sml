@@ -16,13 +16,13 @@ Theorem ld_copy_load_exact:
   in
     step_inst fuel C
       <|inst_id := add_id; inst_opcode := ADD;
-        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]|> s = OK s2 /\
+        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]; inst_alloc_pin := NONE|> s = OK s2 /\
     step_inst fuel C
       <|inst_id := copy_id; inst_opcode := CODECOPY;
-        inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []|> s2 = OK s3 /\
+        inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|> s2 = OK s3 /\
     step_inst fuel C
       <|inst_id := load_id; inst_opcode := MLOAD;
-        inst_operands := [Var av]; inst_outputs := [out]|> s3 = OK s4
+        inst_operands := [Var av]; inst_outputs := [out]; inst_alloc_pin := NONE|> s3 = OK s4
 Proof
   strip_tac >> drule_all lower_dload_copy_load_microsteps >>
   disch_then (qspec_then `out` mp_tac) >>

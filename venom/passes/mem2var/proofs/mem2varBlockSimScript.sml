@@ -417,7 +417,7 @@ Resume m2v_reachable_suffix_sim[terminal32]:
      first_x_assum (qspecl_then [`bb`,`inst`,`ao`,`pvar`] mp_tac) >> simp[]) >>
   `m2v_rewrite_inst fn inst =
     [<|inst_id := inst.inst_id; inst_opcode := MSTORE;
-       inst_operands := [Var ao; Var pvar]; inst_outputs := []|>; inst]` by
+       inst_operands := [Var ao; Var pvar]; inst_outputs := []; inst_alloc_pin := NONE|>; inst]` by
     simp[m2v_rewrite_inst_def, m2v_promote_inst_def] >>
   `IS_SOME (lookup_var pvar s2)` by
     (irule m2v_pvars_set_use_is_some >>
@@ -437,7 +437,7 @@ Resume m2v_reachable_suffix_sim[terminal32]:
     (Cases_on `bb.bb_instructions` >> gvs[LAST_EL, arithmeticTheory.PRE_SUB1]) >>
   `get_instruction (m2v_bt fn bb) s2.vs_inst_idx =
     SOME <|inst_id := inst.inst_id; inst_opcode := MSTORE;
-      inst_operands := [Var ao; Var pvar]; inst_outputs := []|>` by
+      inst_operands := [Var ao; Var pvar]; inst_outputs := []; inst_alloc_pin := NONE|>` by
     (mp_tac (Q.SPECL [`fn`,`bb`,`0`] m2v_bt_get_inst_term) >> simp[]) >>
   `get_instruction (m2v_bt fn bb) (SUC s2.vs_inst_idx) = SOME inst` by
     (mp_tac (Q.SPECL [`fn`,`bb`,`1`] m2v_bt_get_inst_term) >>

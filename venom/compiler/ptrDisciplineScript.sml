@@ -148,6 +148,10 @@ QED
    arms are a memory-passed argument and a literal), but it is never a
    store address: the pass's points-to analysis ignores PARAM and DALLOCA,
    so a store through it would count as a must-kill of the ALLOCA. *)
+Definition fn_pin_pv_def:
+  fn_pin_pv fn = pointer_derived_vars fn (pinned_alloca_roots fn)
+End
+
 Definition fn_ptr_ok_def:
   fn_ptr_ok P fn <=>
     fn.fn_forced_alloc_positions = FEMPTY /\
@@ -162,8 +166,10 @@ Definition fn_ptr_ok_def:
              (?v. MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn) ==>
              !l. ~MEM (Label l) inst.inst_operands) /\
             ptr_use_ok P (fn_pv P fn) inst) /\
-    affine_pointer_ops fn (ptr_roots P fn) /\
-    phi_pv_all_var fn (ptr_roots P fn) /\
+    affine_pointer_ops fn (ptr_roots P fn UNION pinned_alloca_roots fn) /\
+    phi_pv_all_var fn (ptr_roots P fn UNION pinned_alloca_roots fn) /\
+    DISJOINT (fn_pv P fn) (fn_pin_pv fn) /\
+    pin_access_ok (fn_pin_pv fn) fn /\
     (!inst ops v.
        MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
        ops.iao_ofst = Var v ==>
@@ -172,13 +178,19 @@ Definition fn_ptr_ok_def:
     (!inst v.
        MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs /\
        v IN fn_pv P fn ==>
-       inst.inst_opcode = ALLOCA \/
+       (inst.inst_opcode = ALLOCA /\ inst.inst_alloc_pin = NONE) \/
        ((inst.inst_opcode = DALLOCA \/
          (inst.inst_opcode = PARAM /\
           ?idx. inst.inst_operands = [Lit idx] /\ w2n idx IN P fn.fn_name)) /\
         v NOTIN alloca_roots fn) \/
        (is_pointer_preserving_op inst.inst_opcode /\
-        ?u. MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn))
+        ?u. MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn)) /\
+    (!inst v.
+       MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs /\
+       v IN fn_pin_pv fn ==>
+       (inst.inst_opcode = ALLOCA /\ IS_SOME inst.inst_alloc_pin) \/
+       (is_pointer_preserving_op inst.inst_opcode /\
+        ?u. MEM (Var u) inst.inst_operands /\ u IN fn_pin_pv fn))
 End
 
 
@@ -238,7 +250,7 @@ QED
    to s'.  Arithmetic keeps its pointer operand's site. *)
 Definition out_prov_def:
   out_prov PG G inst s' =
-    if inst.inst_opcode = ALLOCA then FLOOKUP s'.vs_allocas inst.inst_id
+    if inst.inst_opcode = ALLOCA /\ inst.inst_alloc_pin = NONE then FLOOKUP s'.vs_allocas inst.inst_id
     else if inst.inst_opcode = DALLOCA then
       (case inst.inst_outputs of
          [out] =>
@@ -747,6 +759,8 @@ End
 Definition ptr_discipline_def:
   ptr_discipline (lo:num) ctx vs <=>
     lo <= vs.vs_alloca_next /\
+    EVERY (\fn. FEVERY (\(aid,pos,sz). pos + sz <= lo) (fn_alloc_pins fn))
+      ctx.ctx_functions /\
     ?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
           ctx.ctx_functions /\
         !stk PG G tn fn inst s.

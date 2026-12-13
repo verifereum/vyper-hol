@@ -15,10 +15,13 @@ Ancestors
    global interval.  Zero-sized ALLOCAs remain admissible, matching the
    checked EOM fold. *)
 Definition static_position_wf_def:
-  static_position_wf reserved pos size <=>
+  static_position_wf reserved pin pos size <=>
     pos + w2n size < dimword (:256) /\
-    (0 < w2n size ==>
-     EVERY (reserved_intervals_disjoint (pos,w2n size)) reserved)
+    case pin of
+      NONE => (0 < w2n size ==>
+               EVERY (reserved_intervals_disjoint (pos,w2n size)) reserved)
+    | SOME p => pos = p /\
+                (0 < w2n size ==> reserved_covers reserved (pos,w2n size))
 End
 
 (* Every externally forced numeric ID must identify a well-shaped source
@@ -32,7 +35,7 @@ Definition forced_positions_wf_def:
         inst.inst_id = aid /\
         inst.inst_opcode = ALLOCA /\
         inst.inst_operands = [Lit size] /\
-        static_position_wf reserved pos size
+        static_position_wf reserved inst.inst_alloc_pin pos size
 End
 
 (* Every allocation-keyed map entry must likewise identify a source ALLOCA.
@@ -47,7 +50,7 @@ Definition static_fn_positions_wf_def:
         inst.inst_id = aid /\
         inst.inst_opcode = ALLOCA /\
         inst.inst_operands = [Lit size] /\
-        static_position_wf reserved pos size
+        static_position_wf reserved inst.inst_alloc_pin pos size
 End
 
 (* Inputs at the raw/static-allocation phase boundary. *)
@@ -83,7 +86,7 @@ Definition concretize_layout_wf_def:
         inst.inst_operands = [Lit size] /\
         FLOOKUP layout.cl_positions (Allocation inst.inst_id) = SOME pos /\
         pos + w2n size <= layout.cl_eom /\
-        static_position_wf reserved pos size) /\
+        static_position_wf reserved inst.inst_alloc_pin pos size) /\
     ?global_eom.
       global_reserved_end reserved 0 = SOME global_eom /\
       allocation_eom_fold layout.cl_positions (fn_insts fn) global_eom =
@@ -92,16 +95,16 @@ End
 
 (* Executable views of the finite-map and finite-list specifications above. *)
 Definition lit_static_position_def:
-  lit_static_position reserved pos ops =
+  lit_static_position reserved pin pos ops =
     (LENGTH ops = 1 /\
      case operand_lit_value (HD ops) of
        NONE => F
-     | SOME sz => static_position_wf reserved pos sz)
+     | SOME sz => static_position_wf reserved pin pos sz)
 End
 
 Theorem lit_static_position_exists:
-  lit_static_position reserved pos ops <=>
-    ?sz. ops = [Lit sz] /\ static_position_wf reserved pos sz
+  lit_static_position reserved pin pos ops <=>
+    ?sz. ops = [Lit sz] /\ static_position_wf reserved pin pos sz
 Proof
   Cases_on `ops` >> simp[lit_static_position_def] >>
   Cases_on `h` >> simp[operand_lit_value_def] >>
@@ -116,7 +119,7 @@ Theorem forced_positions_wf_compute[compute]:
           (λinst.
             inst.inst_id = aid /\
             inst.inst_opcode = ALLOCA /\
-            lit_static_position reserved pos inst.inst_operands)
+            lit_static_position reserved inst.inst_alloc_pin pos inst.inst_operands)
           (fn_insts fn))
       fn.fn_forced_alloc_positions
 Proof
@@ -135,7 +138,7 @@ Theorem static_fn_positions_wf_compute[compute]:
               (λinst.
                 inst.inst_id = aid /\
                 inst.inst_opcode = ALLOCA /\
-                lit_static_position reserved pos inst.inst_operands)
+                lit_static_position reserved inst.inst_alloc_pin pos inst.inst_operands)
               (fn_insts fn))
       positions
 Proof
@@ -178,7 +181,7 @@ val _ = augment_srw_ss [rewrites [dimindex_256]];
 
 
 Theorem static_position_wf_zero:
-  static_position_wf reserved pos (0w : 256 word) <=>
+  static_position_wf reserved NONE pos (0w : 256 word) <=>
   pos < dimword (:256)
 Proof
   simp[static_position_wf_def]

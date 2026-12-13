@@ -320,13 +320,13 @@ End
    Known offset: v holds n2w(alloca_base + off).
    Unknown offset: v holds n2w(alloca_base + delta) for some delta. *)
 Definition ptr_matches_var_def:
-  ptr_matches_var (Ptr (Allocation aid) (SOME off)) v s =
+  ptr_matches_var pins (Ptr (Allocation aid) (SOME off)) v s =
     (∃base sz.
-       FLOOKUP s.vs_allocas aid = SOME (base, sz) ∧
+       alloca_region pins s aid = SOME (base, sz) ∧
        lookup_var v s = SOME (n2w (base + off))) ∧
-  ptr_matches_var (Ptr (Allocation aid) NONE) v s =
+  ptr_matches_var pins (Ptr (Allocation aid) NONE) v s =
     (∃base sz delta.
-       FLOOKUP s.vs_allocas aid = SOME (base, sz) ∧
+       alloca_region pins s aid = SOME (base, sz) ∧
        lookup_var v s = SOME (n2w (base + delta)))
 End
 
@@ -335,9 +335,9 @@ End
    Variables that are undefined (not yet assigned) are unconstrained
    since the analysis runs over all blocks including unexecuted ones. *)
 Definition bp_ptr_sound_def:
-  bp_ptr_sound (bp : bp_result) (s : venom_state) ⇔
+  bp_ptr_sound pins (bp : bp_result) (s : venom_state) ⇔
     ∀v. bp_get_ptrs bp v ≠ [] ∧ IS_SOME (lookup_var v s) ⇒
-      ∃p. MEM p (bp_get_ptrs bp v) ∧ ptr_matches_var p v s
+      ∃p. MEM p (bp_get_ptrs bp v) ∧ ptr_matches_var pins p v s
 End
 
 (* Every PHI whose result is tracked has tracked operands.  This is a
@@ -375,7 +375,7 @@ Definition bp_ptrs_bounded_def:
       (mem_write_ops inst = SOME ops ∨ mem_read_ops inst = SOME ops) ∧
       bp_segment_from_ops bp ops = ml ∧
       IS_SOME ml.ml_alloca ⇒
-      memloc_within_alloca ml s
+      memloc_within_alloca (fn_alloc_pins fn) ml s
 End
 
 (* ===== Write Location ===== *)

@@ -170,7 +170,7 @@ Definition m2v_promote_inst_def:
             let store = <| inst_id := inst.inst_id;
                            inst_opcode := MSTORE;
                            inst_operands := [Var alloca_out; Var alloca_var];
-                           inst_outputs := [] |> in
+                           inst_outputs := []; inst_alloc_pin := NONE |> in
             [store; inst]
           else [inst]
       | _ => [inst]

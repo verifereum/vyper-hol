@@ -71,14 +71,14 @@ Definition dse_test_call_inst_def:
   dse_test_call_inst =
     <|inst_id := 0; inst_opcode := CALL;
       inst_operands := [Lit 100w; Lit 0w; Lit 0w; Lit 0w; Lit 0w; Lit 64w; Lit 32w];
-      inst_outputs := ["ok"]|>
+      inst_outputs := ["ok"]; inst_alloc_pin := NONE|>
 End
 
 Definition dse_test_mstore_inst_def:
   dse_test_mstore_inst =
     <|inst_id := 1; inst_opcode := MSTORE;
       inst_operands := [Lit 64w; Lit 42w];
-      inst_outputs := []|>
+      inst_outputs := []; inst_alloc_pin := NONE|>
 End
 
 Theorem call_write_location_not_fixed:
@@ -109,9 +109,9 @@ Definition dse_zero_copy_fn_def:
       [<|bb_label := "entry";
          bb_instructions :=
            [<|inst_id := 0; inst_opcode := CODECOPY;
-              inst_operands := [Lit 0w; Lit 0w; Lit 0w]; inst_outputs := []|>;
+              inst_operands := [Lit 0w; Lit 0w; Lit 0w]; inst_outputs := []; inst_alloc_pin := NONE|>;
             <|inst_id := 1; inst_opcode := STOP;
-              inst_operands := []; inst_outputs := []|>]|>]
+              inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE|>]|>]
 End
 
 Theorem zero_size_write_not_dead_store:
@@ -140,25 +140,25 @@ Definition dse_overwrite_fn_def:
       [<|bb_label := "entry";
          bb_instructions :=
            [<|inst_id := 0; inst_opcode := MSTORE;
-              inst_operands := [Lit 0w; Lit 10w]; inst_outputs := []|>;
+              inst_operands := [Lit 0w; Lit 10w]; inst_outputs := []; inst_alloc_pin := NONE|>;
             <|inst_id := 1; inst_opcode := MSTORE;
-              inst_operands := [Lit 0w; Lit 20w]; inst_outputs := []|>;
+              inst_operands := [Lit 0w; Lit 20w]; inst_outputs := []; inst_alloc_pin := NONE|>;
             <|inst_id := 2; inst_opcode := SSTORE;
-              inst_operands := [Lit 0w; Lit 30w]; inst_outputs := []|>;
+              inst_operands := [Lit 0w; Lit 30w]; inst_outputs := []; inst_alloc_pin := NONE|>;
             <|inst_id := 3; inst_opcode := SSTORE;
-              inst_operands := [Lit 0w; Lit 40w]; inst_outputs := []|>;
+              inst_operands := [Lit 0w; Lit 40w]; inst_outputs := []; inst_alloc_pin := NONE|>;
             <|inst_id := 4; inst_opcode := TSTORE;
-              inst_operands := [Lit 0w; Lit 1w]; inst_outputs := []|>;
+              inst_operands := [Lit 0w; Lit 1w]; inst_outputs := []; inst_alloc_pin := NONE|>;
             <|inst_id := 5; inst_opcode := TSTORE;
-              inst_operands := [Lit 0w; Lit 2w]; inst_outputs := []|>;
+              inst_operands := [Lit 0w; Lit 2w]; inst_outputs := []; inst_alloc_pin := NONE|>;
             <|inst_id := 6; inst_opcode := MLOAD;
-              inst_operands := [Lit 0w]; inst_outputs := ["mres"]|>;
+              inst_operands := [Lit 0w]; inst_outputs := ["mres"]; inst_alloc_pin := NONE|>;
             <|inst_id := 7; inst_opcode := SLOAD;
-              inst_operands := [Lit 0w]; inst_outputs := ["sres"]|>;
+              inst_operands := [Lit 0w]; inst_outputs := ["sres"]; inst_alloc_pin := NONE|>;
             <|inst_id := 8; inst_opcode := TLOAD;
-              inst_operands := [Lit 0w]; inst_outputs := ["tres"]|>;
+              inst_operands := [Lit 0w]; inst_outputs := ["tres"]; inst_alloc_pin := NONE|>;
             <|inst_id := 9; inst_opcode := STOP;
-              inst_operands := []; inst_outputs := []|>]|>]
+              inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE|>]|>]
 End
 
 (* Every instruction id is a candidate; dse_checked_analysis keeps the ones

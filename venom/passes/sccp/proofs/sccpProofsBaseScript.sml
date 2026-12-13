@@ -51,8 +51,8 @@ Libs
 Definition cx_fn_def:
   cx_fn = mk_raw_function "test_fn"
     [basic_block "entry"
-       [instruction 0 ASSERT [Lit 1w] [];
-        instruction 1 STOP [] []]]
+       [instruction 0 ASSERT [Lit 1w] [] NONE;
+        instruction 1 STOP [] [] NONE]]
 End
 
 (* ===== THE COUNTEREXAMPLE ===== *)

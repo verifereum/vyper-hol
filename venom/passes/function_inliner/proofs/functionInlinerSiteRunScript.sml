@@ -79,7 +79,7 @@ Triviality inl_site_raw_call_block:
   SOME (source with bb_instructions := TAKE i source.bb_instructions ++
     [<|inst_id := n; inst_opcode := JMP;
        inst_operands := [Label (case (clone_function p callee).fn_blocks of
-         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>])
+         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_alloc_pin := NONE|>])
 Proof
   strip_tac >> drule inline_call_site_lookup_call >>
   disch_then (qspecl_then [`r`, `p`, `n`, `i`, `callee`] (fn th => PURE_REWRITE_TAC [th])) >>
@@ -129,7 +129,7 @@ Proof
       qabbrev_tac `raw = source with bb_instructions := TAKE i source.bb_instructions ++
         [<|inst_id := ist.is_next_inst_id; inst_opcode := JMP;
            inst_operands := [Label (case (clone_function p callee).fn_blocks of
-             [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>]` >>
+             [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_alloc_pin := NONE|>]` >>
       `lookup_block l (SND (inline_call_site p r ist.is_next_inst_id caller callee b i)).fn_blocks =
        SOME raw` by (simp_tac (srw_ss()) [Abbr`raw`] >> metis_tac[inl_site_raw_call_block]) >>
       `k < i` by (res_tac >> decide_tac) >>
@@ -155,7 +155,7 @@ Theorem inl_site_invoke_fetch:
 Proof
   strip_tac >>
   qabbrev_tac `jmp = <|inst_id := ist.is_next_inst_id; inst_opcode := JMP;
-                        inst_operands := [Label (STRCAT p entry)]; inst_outputs := []|>` >>
+                        inst_operands := [Label (STRCAT p entry)]; inst_outputs := []; inst_alloc_pin := NONE|>` >>
   `case (clone_function p callee).fn_blocks of
      [] => F | eb::_ => eb.bb_label = STRCAT p entry` by
     (Cases_on `callee.fn_blocks` >>

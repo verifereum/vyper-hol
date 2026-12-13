@@ -23,21 +23,21 @@ QED
 Theorem inliner_uses_snapshotted_call_order:
   !ctx caller callee invoke.
     invoke = (\id. <| inst_id := id; inst_opcode := INVOKE;
-                     inst_operands := [Label "callee"]; inst_outputs := [] |>) /\
+                     inst_operands := [Label "callee"]; inst_outputs := []; inst_alloc_pin := NONE |>) /\
     caller = <| fn_name := "entry"; fn_noinline := F;
       fn_blocks := [
         <| bb_label := "entry"; bb_instructions :=
            [invoke 0; invoke 1;
             <| inst_id := 2; inst_opcode := JMP;
-               inst_operands := [Label "second"]; inst_outputs := [] |>] |>;
+               inst_operands := [Label "second"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
         <| bb_label := "second"; bb_instructions :=
            [invoke 3;
             <| inst_id := 4; inst_opcode := STOP;
-               inst_operands := []; inst_outputs := [] |>] |>] |> /\
+               inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>] |>] |> /\
     callee = <| fn_name := "callee"; fn_noinline := F;
       fn_blocks := [<| bb_label := "callee"; bb_instructions :=
         [<| inst_id := 5; inst_opcode := RET;
-            inst_operands := [Lit 0w]; inst_outputs := [] |>] |>] |> /\
+            inst_operands := [Lit 0w]; inst_outputs := []; inst_alloc_pin := NONE |>] |>] |> /\
     ctx = <| ctx_entry := SOME "entry"; ctx_functions := [caller; callee] |> ==>
     MAP (\label. OPTION_MAP (\bb. (LAST bb.bb_instructions).inst_operands)
       (lookup_block label (HD (function_inliner_ctx 0 ctx).ctx_functions).fn_blocks))

@@ -24,7 +24,7 @@ Libs
 Theorem instruction_to_literal[simp]:
   instruction n op ops outs =
     <|inst_id := n; inst_opcode := op;
-      inst_operands := ops; inst_outputs := outs|>
+      inst_operands := ops; inst_outputs := outs; inst_alloc_pin := NONE|>
 Proof
   simp[venomInstTheory.instruction_component_equality]
 QED
@@ -378,7 +378,7 @@ QED
 Triviality step_iszero_con[local]:
   !s input_op out iid v.
     eval_operand input_op s = SOME v ==>
-    step_inst_base (instruction iid ISZERO [input_op] [out]) s =
+    step_inst_base (instruction iid ISZERO [input_op] [out] NONE) s =
     OK (update_var out (bool_to_word (v = 0w)) s)
 Proof
   rw[step_inst_base_def, exec_pure1_def, update_var_def]
@@ -387,7 +387,7 @@ QED
 Triviality step_assign_con[local]:
   !s src_op out iid v.
     eval_operand src_op s = SOME v ==>
-    step_inst_base (instruction iid ASSIGN [src_op] [out]) s =
+    step_inst_base (instruction iid ASSIGN [src_op] [out] NONE) s =
     OK (update_var out v s)
 Proof
   rw[step_inst_base_def, exec_pure1_def, update_var_def]

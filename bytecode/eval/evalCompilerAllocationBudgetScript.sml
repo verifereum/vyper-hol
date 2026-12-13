@@ -12,8 +12,8 @@ Definition allocation_budget_test_context_def:
       [mk_raw_function "__entry"
         [<| bb_label := "__entry";
             bb_instructions :=
-              MAP (\(id, size). instruction id ALLOCA [Lit size] ["ptr"]) sizes ++
-              [instruction 1000 STOP [] []] |>]]
+              MAP (\(id, size). instruction id ALLOCA [Lit size] ["ptr"] NONE) sizes ++
+              [instruction 1000 STOP [] [] NONE] |>]]
       (SOME "__entry")
 End
 
@@ -21,14 +21,14 @@ End
    output-arity check. Those constraints belong to the instruction semantics
    and wf_inst; the budget filters on ALLOCA separately. *)
 Theorem alloca_size_operand_shapes_eval:
-  alloca_size (instruction 0 ALLOCA [Lit 32w] ["p"]) = 32 /\
-  alloca_size (instruction 0 ALLOCA [Lit 0w] ["p"]) = 0 /\
-  alloca_size (instruction 0 ALLOCA [] ["p"]) = 0 /\
-  alloca_size (instruction 0 ALLOCA [Var "size"] ["p"]) = 0 /\
-  alloca_size (instruction 0 ALLOCA [Label "size"] ["p"]) = 0 /\
-  alloca_size (instruction 0 ALLOCA [Lit 32w; Lit 64w] ["p"]) = 0 /\
-  alloca_size (instruction 0 DALLOCA [Lit 32w] ["p"]) = 32 /\
-  alloca_size (instruction 0 ALLOCA [Lit 32w] []) = 32
+  alloca_size (instruction 0 ALLOCA [Lit 32w] ["p"] NONE) = 32 /\
+  alloca_size (instruction 0 ALLOCA [Lit 0w] ["p"] NONE) = 0 /\
+  alloca_size (instruction 0 ALLOCA [] ["p"] NONE) = 0 /\
+  alloca_size (instruction 0 ALLOCA [Var "size"] ["p"] NONE) = 0 /\
+  alloca_size (instruction 0 ALLOCA [Label "size"] ["p"] NONE) = 0 /\
+  alloca_size (instruction 0 ALLOCA [Lit 32w; Lit 64w] ["p"] NONE) = 0 /\
+  alloca_size (instruction 0 DALLOCA [Lit 32w] ["p"] NONE) = 32 /\
+  alloca_size (instruction 0 ALLOCA [Lit 32w] [] NONE) = 32
 Proof
   EVAL_TAC
 QED
@@ -42,21 +42,21 @@ Theorem unit_alloca_budget_full_context_eval:
       [mk_raw_function "__entry"
         [<| bb_label := "__entry";
             bb_instructions :=
-              [instruction 0 ALLOCA [Lit 32w] ["p"];
-               instruction 1 INVOKE [Label "callee"] []] |>;
+              [instruction 0 ALLOCA [Lit 32w] ["p"] NONE;
+               instruction 1 INVOKE [Label "callee"] [] NONE] |>;
          <| bb_label := "next";
             bb_instructions :=
-              [instruction 2 INVOKE [Label "callee"] [];
-               instruction 3 DALLOCA [Lit 1024w] ["q"];
-               instruction 4 ASSIGN [Lit 999w] ["r"];
-               instruction 5 ALLOCA [Var "size"] ["s"]] |>];
+              [instruction 2 INVOKE [Label "callee"] [] NONE;
+               instruction 3 DALLOCA [Lit 1024w] ["q"] NONE;
+               instruction 4 ASSIGN [Lit 999w] ["r"] NONE;
+               instruction 5 ALLOCA [Var "size"] ["s"] NONE] |>];
        mk_raw_function "callee"
          [<| bb_label := "callee";
-             bb_instructions := [instruction 6 ALLOCA [Lit 64w] ["p"]] |>];
+             bb_instructions := [instruction 6 ALLOCA [Lit 64w] ["p"] NONE] |>];
        mk_raw_function "uncalled"
          [<| bb_label := "uncalled";
-             bb_instructions := [instruction 7 ALLOCA [Lit 16w] ["p"];
-               instruction 8 BUMP [Lit 1024w; Lit 1024w] ["old";"new"]] |>];
+             bb_instructions := [instruction 7 ALLOCA [Lit 16w] ["p"] NONE;
+               instruction 8 BUMP [Lit 1024w; Lit 1024w] ["old";"new"] NONE] |>];
        mk_raw_function "empty" []]
       (SOME "__entry")) = 336
 Proof
@@ -139,13 +139,13 @@ Definition allocation_budget_invoke_context_def:
       [mk_raw_function "__entry"
         [<| bb_label := "__entry";
             bb_instructions :=
-              [instruction 0 INVOKE [Label "callee"] [];
-               instruction 2 STOP [] []] |>];
+              [instruction 0 INVOKE [Label "callee"] [] NONE;
+               instruction 2 STOP [] [] NONE] |>];
        mk_raw_function "callee"
          [<| bb_label := "callee";
              bb_instructions :=
-               [instruction 1 ALLOCA [Lit (n2w (2 ** 253))] ["p"];
-                instruction 3 RET [] []] |>]]
+               [instruction 1 ALLOCA [Lit (n2w (2 ** 253))] ["p"] NONE;
+                instruction 3 RET [] [] NONE] |>]]
       (SOME "__entry")
 End
 
@@ -166,9 +166,9 @@ Definition allocation_budget_dload_context_def:
       [mk_raw_function "__entry"
         [<| bb_label := "__entry";
             bb_instructions :=
-              [instruction 0 ALLOCA [Lit (n2w size)] ["p"];
-               instruction 1 DLOAD [Lit 0w] ["word"];
-               instruction 2 STOP [] []] |>]]
+              [instruction 0 ALLOCA [Lit (n2w size)] ["p"] NONE;
+               instruction 1 DLOAD [Lit 0w] ["word"] NONE;
+               instruction 2 STOP [] [] NONE] |>]]
       (SOME "__entry")
 End
 
@@ -186,7 +186,7 @@ Definition allocation_plan_test_context_def:
     mk_venom_context
       [(mk_raw_function "__entry"
         [<| bb_label := "__entry";
-            bb_instructions := [instruction 0 STOP [] []] |>])
+            bb_instructions := [instruction 0 STOP [] [] NONE] |>])
         with fn_eom := SOME eom]
       (SOME "__entry")
 End

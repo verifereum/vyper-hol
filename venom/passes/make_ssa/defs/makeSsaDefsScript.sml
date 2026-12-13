@@ -294,7 +294,8 @@ Definition build_phi_inst_def:
        inst_opcode := PHI;
        inst_operands :=
          FLAT (MAP (λl. [Label l; Var var]) pred_labels);
-       inst_outputs := [var]
+       inst_outputs := [var];
+      inst_alloc_pin := NONE
     |>
 End
 
@@ -371,7 +372,7 @@ Definition build_phi_inst_supply_def:
     <| inst_id := id;
        inst_opcode := PHI;
        inst_operands := FLAT (MAP (\l. [Label l; Var var]) pred_labels);
-       inst_outputs := [var] |>
+       inst_outputs := [var]; inst_alloc_pin := NONE |>
 End
 
 Definition process_frontiers_supply_def:

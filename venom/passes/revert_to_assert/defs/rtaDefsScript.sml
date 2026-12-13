@@ -98,7 +98,8 @@ Definition mk_iszero_inst_def:
     inst_id := id;
     inst_opcode := ISZERO;
     inst_operands := [cond_op];
-    inst_outputs := [out]
+    inst_outputs := [out];
+    inst_alloc_pin := NONE
   |>
 End
 
@@ -108,7 +109,8 @@ Definition mk_assert_inst_def:
     inst_id := id;
     inst_opcode := ASSERT;
     inst_operands := [cond_op];
-    inst_outputs := []
+    inst_outputs := [];
+    inst_alloc_pin := NONE
   |>
 End
 
@@ -118,7 +120,8 @@ Definition mk_jmp_inst_def:
     inst_id := id;
     inst_opcode := JMP;
     inst_operands := [Label label];
-    inst_outputs := []
+    inst_outputs := [];
+    inst_alloc_pin := NONE
   |>
 End
 

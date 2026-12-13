@@ -46,15 +46,15 @@ Definition lower_dload_inst_supply_def:
            case fresh_inst_id s4 of (copy_id,s5) =>
            case fresh_inst_id s5 of (load_id,s6) =>
              ([<| inst_id := alloca_id; inst_opcode := ALLOCA;
-                  inst_operands := [Lit 32w]; inst_outputs := [alloca_v] |>;
+                  inst_operands := [Lit 32w]; inst_outputs := [alloca_v]; inst_alloc_pin := NONE |>;
                <| inst_id := add_id; inst_opcode := ADD;
                   inst_operands := [ptr_op; Label "code_end"];
-                  inst_outputs := [add_v] |>;
+                  inst_outputs := [add_v]; inst_alloc_pin := NONE |>;
                <| inst_id := copy_id; inst_opcode := CODECOPY;
                   inst_operands := [Var alloca_v; Var add_v; Lit 32w];
-                  inst_outputs := [] |>;
+                  inst_outputs := []; inst_alloc_pin := NONE |>;
                <| inst_id := load_id; inst_opcode := MLOAD;
-                  inst_operands := [Var alloca_v]; inst_outputs := [out] |>],s6))
+                  inst_operands := [Var alloca_v]; inst_outputs := [out]; inst_alloc_pin := NONE |>],s6))
       | _ => ([inst],s)
     else if inst.inst_opcode = DLOADBYTES then
       case inst.inst_operands of
@@ -64,10 +64,10 @@ Definition lower_dload_inst_supply_def:
            case fresh_inst_id s2 of (copy_id,s3) =>
              ([<| inst_id := add_id; inst_opcode := ADD;
                   inst_operands := [src_op; Label "code_end"];
-                  inst_outputs := [add_v] |>;
+                  inst_outputs := [add_v]; inst_alloc_pin := NONE |>;
                <| inst_id := copy_id; inst_opcode := CODECOPY;
                   inst_operands := [dst_op; Var add_v; size_op];
-                  inst_outputs := [] |>],s3))
+                  inst_outputs := []; inst_alloc_pin := NONE |>],s3))
       | _ => ([inst],s)
     else ([inst],s)
 End

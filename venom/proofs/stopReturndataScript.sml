@@ -19,7 +19,7 @@ Theorem stop_after_callee_returndata:
   !fuel ctx s.
     exec_block fuel ctx
       <| bb_label := "void_return";
-         bb_instructions := [instruction 0 STOP [] []] |>
+         bb_instructions := [instruction 0 STOP [] [] NONE] |>
       (s with <| vs_inst_idx := 0; vs_returndata := [42w; 7w] |>) =
     Halt (halt_state (s with <| vs_inst_idx := 0; vs_returndata := [] |>))
 Proof
@@ -30,7 +30,7 @@ QED
 (* Exact witness against the old unconditional STOP-state equation. *)
 Theorem stop_stale_returndata_counterexample:
   !fuel ctx s.
-    step_inst fuel ctx (instruction 0 STOP [] [])
+    step_inst fuel ctx (instruction 0 STOP [] [] NONE)
       (s with vs_returndata := [42w; 7w]) <>
     Halt (halt_state (s with vs_returndata := [42w; 7w]))
 Proof

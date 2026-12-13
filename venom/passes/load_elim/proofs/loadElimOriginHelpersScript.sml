@@ -17,7 +17,7 @@ Theorem phis_for_block_member:
   MEM inst (phis_for_block actions lbl) ==>
   ?pa. MEM pa actions /\ pa.pa_join_lbl = lbl /\
     inst = <| inst_id := pa.pa_phi_id; inst_opcode := PHI;
-              inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out] |>
+              inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]; inst_alloc_pin := NONE |>
 Proof
   simp[phis_for_block_def, MEM_MAP, MEM_FILTER] >> metis_tac[]
 QED

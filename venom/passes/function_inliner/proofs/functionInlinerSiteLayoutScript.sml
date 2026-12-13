@@ -88,7 +88,7 @@ Proof
 QED
 
 Definition inline_inst_fields_def:
-  inline_inst_fields i = (i.inst_opcode, i.inst_operands, i.inst_outputs)
+  inline_inst_fields i = (i.inst_opcode, i.inst_operands, i.inst_outputs, i.inst_alloc_pin)
 End
 
 Theorem inline_call_site_blocks:
@@ -97,7 +97,7 @@ Theorem inline_call_site_blocks:
     LUPDATE (bb with bb_instructions := TAKE i bb.bb_instructions ++
       [<|inst_id := n; inst_opcode := JMP;
          inst_operands := [Label (case (clone_function p callee).fn_blocks of
-           [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>])
+           [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_alloc_pin := NONE|>])
       b caller.fn_blocks ++
     [<|bb_label := r; bb_instructions := DROP (SUC i) bb.bb_instructions|>] ++
     SND (renumber_inline_blocks (SUC n)
@@ -115,7 +115,7 @@ Theorem inline_call_site_index_call:
     SOME (bb with bb_instructions := TAKE i bb.bb_instructions ++
       [<|inst_id := n; inst_opcode := JMP;
          inst_operands := [Label (case (clone_function p callee).fn_blocks of
-           [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>])
+           [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_alloc_pin := NONE|>])
 Proof
   strip_tac >> drule inline_call_site_blocks >> strip_tac >>
   fs[oEL_THM] >> simp[oEL_THM, EL_APPEND1, EL_LUPDATE]
@@ -128,7 +128,7 @@ Theorem inline_call_site_lookup_call:
       NONE => SOME (bb with bb_instructions := TAKE i bb.bb_instructions ++
         [<|inst_id := n; inst_opcode := JMP;
            inst_operands := [Label (case (clone_function p callee).fn_blocks of
-             [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>])
+             [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_alloc_pin := NONE|>])
     | SOME earlier => SOME earlier
 Proof
   strip_tac >> drule inline_call_site_blocks >>

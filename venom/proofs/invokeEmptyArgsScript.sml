@@ -10,8 +10,8 @@ Definition zero_args_callee_def:
   zero_args_callee = mk_raw_function "bar"
     [<| bb_label := "bar";
         bb_instructions :=
-          [instruction 0 RETPC_PARAM [Lit 0w] ["pc"];
-           instruction 1 RET [Lit 7w; Var "pc"] []] |>]
+          [instruction 0 RETPC_PARAM [Lit 0w] ["pc"] NONE;
+           instruction 1 RET [Lit 7w; Var "pc"] [] NONE] |>]
 End
 
 Definition zero_args_context_def:
@@ -41,7 +41,7 @@ QED
 Theorem invoke_zero_args_returns_seven:
   !s.
     step_inst 1 zero_args_context
-      (instruction 2 INVOKE [Label "bar"] ["answer"]) s =
+      (instruction 2 INVOKE [Label "bar"] ["answer"] NONE) s =
     OK (update_var "answer" 7w s)
 Proof
   simp[Once step_inst_def, decode_invoke_def, zero_args_context_def,
@@ -60,7 +60,7 @@ QED
 Theorem invoke_empty_function_rejected:
   !fuel s.
     step_inst fuel (mk_venom_context [mk_raw_function "bar" []] NONE)
-      (instruction 2 INVOKE [Label "bar"] ["answer"]) s =
+      (instruction 2 INVOKE [Label "bar"] ["answer"] NONE) s =
     Error "invoke: empty function"
 Proof
   simp[Once step_inst_def, decode_invoke_def, mk_venom_context_def,

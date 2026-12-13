@@ -58,7 +58,7 @@ Theorem mm_local_zero_copy_fragment_exec[local]:
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) ==>
   mm_local_exec_prefix fuel ctx
     [<| inst_id := id; inst_opcode := CALLDATASIZE;
-        inst_operands := []; inst_outputs := [v] |>;
+        inst_operands := []; inst_outputs := [v]; inst_alloc_pin := NONE |>;
      mk_memzero_calldatacopy i g v] s
     ((write_memory_with_expansion g.cg_dst (REPLICATE g.cg_length 0w)
        (update_var v (n2w (LENGTH s.vs_call_ctx.cc_calldata)) s))
@@ -359,7 +359,7 @@ Theorem mm_local_zero_copy_cut_exec[local]:
   LENGTH t.vs_call_ctx.cc_calldata < dimword (:256) /\ v IN excluded ==>
   mm_local_exec_prefix fuel ctx
     [<|inst_id := id; inst_opcode := CALLDATASIZE;
-       inst_operands := []; inst_outputs := [v]|>;
+       inst_operands := []; inst_outputs := [v]; inst_alloc_pin := NONE|>;
      mk_memzero_calldatacopy (EL r is) g v] t
     ((write_memory_with_expansion g.cg_dst (REPLICATE g.cg_length 0w)
       (update_var v (n2w (LENGTH t.vs_call_ctx.cc_calldata)) t))

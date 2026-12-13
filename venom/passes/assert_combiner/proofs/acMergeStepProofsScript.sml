@@ -33,8 +33,8 @@ Theorem ac_or_iszero_prefix:
   !fuel ctx s p q a b oi ov zi zv.
     eval_operand p s = SOME a /\ eval_operand q s = SOME b ==>
     run_insts fuel ctx
-      [instruction oi OR [p;q] [ov];
-       instruction zi ISZERO [Var ov] [zv]] s =
+      [instruction oi OR [p;q] [ov] NONE;
+       instruction zi ISZERO [Var ov] [zv] NONE] s =
     OK (update_var zv (bool_to_word (a = 0w /\ b = 0w))
           (update_var ov (word_or a b) s))
 Proof
@@ -49,9 +49,9 @@ Theorem ac_or_iszero_assert:
   !fuel ctx s p q a b oi ov zi zv ai outs.
     eval_operand p s = SOME a /\ eval_operand q s = SOME b ==>
     run_insts fuel ctx
-      [instruction oi OR [p;q] [ov];
-       instruction zi ISZERO [Var ov] [zv];
-       instruction ai ASSERT [Var zv] outs] s =
+      [instruction oi OR [p;q] [ov] NONE;
+       instruction zi ISZERO [Var ov] [zv] NONE;
+       instruction ai ASSERT [Var zv] outs NONE] s =
     if a = 0w /\ b = 0w then
       OK (update_var zv (bool_to_word (a = 0w /\ b = 0w))
             (update_var ov (word_or a b) s))
@@ -77,9 +77,9 @@ Theorem ac_or_iszero_nop:
   !fuel ctx s p q a b oi ov zi zv ai.
     eval_operand p s = SOME a /\ eval_operand q s = SOME b ==>
     run_insts fuel ctx
-      [instruction oi OR [p;q] [ov];
-       instruction zi ISZERO [Var ov] [zv];
-       instruction ai NOP [] []] s =
+      [instruction oi OR [p;q] [ov] NONE;
+       instruction zi ISZERO [Var ov] [zv] NONE;
+       instruction ai NOP [] [] NONE] s =
     OK (update_var zv (bool_to_word (a = 0w /\ b = 0w))
           (update_var ov (word_or a b) s))
 Proof
@@ -132,8 +132,8 @@ Theorem ac_or_iszero_chain_value:
     eval_operand p s = SOME a /\ eval_operand q s = SOME b /\
     ov <> zv /\
     run_insts fuel ctx
-      [instruction oi OR [p;q] [ov];
-       instruction zi ISZERO [Var ov] [zv]] s = OK t ==>
+      [instruction oi OR [p;q] [ov] NONE;
+       instruction zi ISZERO [Var ov] [zv] NONE] s = OK t ==>
     lookup_var ov t = SOME (word_or a b) /\
     lookup_var zv t = SOME (bool_to_word (a = 0w /\ b = 0w))
 Proof

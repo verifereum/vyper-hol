@@ -68,13 +68,13 @@ Theorem dload_supply_expansion:
   i.inst_outputs = [out] /\ lower_dload_inst_supply supply i = (xs,next) ==>
   ?av cv ai ci bi mi.
     xs = [<|inst_id := ai; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := [av]|>;
+            inst_operands := [Lit 32w]; inst_outputs := [av]; inst_alloc_pin := NONE|>;
           <|inst_id := ci; inst_opcode := ADD;
-            inst_operands := [off;Label "code_end"]; inst_outputs := [cv]|>;
+            inst_operands := [off;Label "code_end"]; inst_outputs := [cv]; inst_alloc_pin := NONE|>;
           <|inst_id := bi; inst_opcode := CODECOPY;
-            inst_operands := [Var av;Var cv;Lit 32w]; inst_outputs := []|>;
+            inst_operands := [Var av;Var cv;Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>;
           <|inst_id := mi; inst_opcode := MLOAD;
-            inst_operands := [Var av]; inst_outputs := [out]|>]
+            inst_operands := [Var av]; inst_outputs := [out]; inst_alloc_pin := NONE|>]
 Proof
   simp[lower_dload_inst_supply_def] >> rpt strip_tac >>
   gvs[AllCaseEqs()] >> metis_tac[]

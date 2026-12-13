@@ -10,9 +10,9 @@ Theorem ld_configured_bytes_code:
   fresh_inst_id q2 = (ci,q3) ==>
   lower_dload_inst_supply q inst =
     ([<|inst_id := ai; inst_opcode := ADD;
-        inst_operands := [off; Label "code_end"]; inst_outputs := [av]|>;
+        inst_operands := [off; Label "code_end"]; inst_outputs := [av]; inst_alloc_pin := NONE|>;
       <|inst_id := ci; inst_opcode := CODECOPY;
-        inst_operands := [dst; Var av; sz]; inst_outputs := []|>],q3)
+        inst_operands := [dst; Var av; sz]; inst_outputs := []; inst_alloc_pin := NONE|>],q3)
 Proof
   simp[lower_dload_inst_supply_def]
 QED
@@ -295,13 +295,13 @@ Theorem ld_configured_load_code:
   fresh_inst_id q4 = (ci,q5) /\ fresh_inst_id q5 = (di,q6) ==>
   lower_dload_inst_supply q inst =
     ([<|inst_id := ai; inst_opcode := ALLOCA;
-        inst_operands := [Lit 32w]; inst_outputs := [av]|>;
+        inst_operands := [Lit 32w]; inst_outputs := [av]; inst_alloc_pin := NONE|>;
       <|inst_id := bi; inst_opcode := ADD;
-        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]|>;
+        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]; inst_alloc_pin := NONE|>;
       <|inst_id := ci; inst_opcode := CODECOPY;
-        inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []|>;
+        inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>;
       <|inst_id := di; inst_opcode := MLOAD;
-        inst_operands := [Var av]; inst_outputs := [out]|>],q6)
+        inst_operands := [Var av]; inst_outputs := [out]; inst_alloc_pin := NONE|>],q6)
 Proof
   simp[lower_dload_inst_supply_def]
 QED

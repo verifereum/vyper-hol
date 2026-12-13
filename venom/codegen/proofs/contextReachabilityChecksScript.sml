@@ -7,16 +7,16 @@ Ancestors
 Libs wordsLib
 
 Definition check_assign_def:
-  check_assign = instruction 0 ASSIGN [Lit 7w] ["x"]
+  check_assign = instruction 0 ASSIGN [Lit 7w] ["x"] NONE
 End
 Definition check_stop_def:
-  check_stop = instruction 1 STOP [] []
+  check_stop = instruction 1 STOP [] [] NONE
 End
 Definition check_phi_def:
-  check_phi = instruction 2 PHI [Label "entry"; Lit 9w] ["p"]
+  check_phi = instruction 2 PHI [Label "entry"; Lit 9w] ["p"] NONE
 End
 Definition check_jump_def:
-  check_jump = instruction 3 JMP [Label "join"] []
+  check_jump = instruction 3 JMP [Label "join"] [] NONE
 End
 Definition check_fn_def:
   check_fn = mk_raw_function "main"
@@ -173,14 +173,14 @@ Proof
 QED
 
 Definition check_ret_def:
-  check_ret = instruction 4 RET [Lit 11w; Lit 0w] []
+  check_ret = instruction 4 RET [Lit 11w; Lit 0w] [] NONE
 End
 Definition check_callee_def:
   check_callee = mk_raw_function "callee"
     [<| bb_label := "callee_entry"; bb_instructions := [check_ret] |>]
 End
 Definition check_invoke_def:
-  check_invoke = instruction 5 INVOKE [Label "callee"; Lit 0w] ["r"]
+  check_invoke = instruction 5 INVOKE [Label "callee"; Lit 0w] ["r"] NONE
 End
 Definition check_caller_def:
   check_caller = mk_raw_function "caller"

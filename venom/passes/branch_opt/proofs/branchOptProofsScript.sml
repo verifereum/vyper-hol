@@ -153,7 +153,7 @@ Theorem jnz_iszero_insertion_core[local]:
       [Var v; Label fst_lbl; Label snd_lbl] /\
     iz = <| inst_id := (LAST bb.bb_instructions).inst_id;
             inst_opcode := ISZERO;
-            inst_operands := [Var v]; inst_outputs := [tmp] |> /\
+            inst_operands := [Var v]; inst_outputs := [tmp]; inst_alloc_pin := NONE |> /\
     new_term = (LAST bb.bb_instructions) with inst_operands :=
       [Var tmp; Label snd_lbl; Label fst_lbl] /\
     bb'.bb_instructions = FRONT bb.bb_instructions ++ [iz; new_term] /\
@@ -474,7 +474,7 @@ Theorem bo_block_sim_iszero_insertion_from_idx[local]:
     let id = (LAST bb.bb_instructions).inst_id in
     let tmp = bo_fresh_var id in
     let iz = <| inst_id := id; inst_opcode := ISZERO;
-                inst_operands := [Var v]; inst_outputs := [tmp] |> in
+                inst_operands := [Var v]; inst_outputs := [tmp]; inst_alloc_pin := NONE |> in
     let new_term = (LAST bb.bb_instructions) with inst_operands :=
       [Var tmp; Label snd_lbl; Label fst_lbl] in
     lift_result (state_equiv {tmp}) (execution_equiv {tmp}) (execution_equiv {tmp})
@@ -486,7 +486,7 @@ Proof
   qabbrev_tac `id = (LAST bb.bb_instructions).inst_id` >>
   qabbrev_tac `tmp = bo_fresh_var id` >>
   qabbrev_tac `iz = <| inst_id := id; inst_opcode := ISZERO;
-                        inst_operands := [Var v]; inst_outputs := [tmp] |>` >>
+                        inst_operands := [Var v]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>` >>
   qabbrev_tac `new_term = (LAST bb.bb_instructions) with inst_operands :=
     [Var tmp; Label snd_lbl; Label fst_lbl]` >>
   qabbrev_tac `bb' = bb with bb_instructions :=

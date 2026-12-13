@@ -569,29 +569,36 @@ End
    so later missing allocations avoid all preserved space.  Source-item
    recursion also avoids evaluator-hostile fmap_to_alist. *)
 Definition checked_preserved_intervals_aux_def:
-  checked_preserved_intervals_aux [] positions reserved occupied =
+  checked_preserved_intervals_aux pins [] positions reserved occupied =
     SOME occupied /\
-  checked_preserved_intervals_aux ((alloc,sz)::rest) positions
+  checked_preserved_intervals_aux pins ((alloc,sz)::rest) positions
       reserved occupied =
     case FLOOKUP positions alloc of
       NONE =>
-        checked_preserved_intervals_aux rest positions reserved occupied
+        checked_preserved_intervals_aux pins rest positions reserved occupied
     | SOME pos =>
-        if pos + sz < dimword (:256) then
-          if sz = 0 then
-            checked_preserved_intervals_aux rest positions reserved occupied
-          else if EVERY (reserved_intervals_disjoint (pos,sz)) reserved then
-            checked_preserved_intervals_aux rest positions reserved
-              ((pos,sz)::occupied)
-          else NONE
-        else NONE
+        if pos + sz >= dimword (:256) then NONE
+        else case FLOOKUP pins (allocation_id alloc) of
+          SOME (pin, _) =>
+            if pin = pos /\ (sz = 0 \/ reserved_covers reserved (pos,sz))
+            then checked_preserved_intervals_aux pins rest positions
+                   reserved occupied
+            else NONE
+        | NONE =>
+            if sz = 0 then
+              checked_preserved_intervals_aux pins rest positions
+                reserved occupied
+            else if EVERY (reserved_intervals_disjoint (pos,sz)) reserved then
+              checked_preserved_intervals_aux pins rest positions reserved
+                ((pos,sz)::occupied)
+            else NONE
 End
 
 Definition checked_preserved_intervals_def:
-  checked_preserved_intervals items
+  checked_preserved_intervals pins items
       (positions : (allocation,num) fmap) reserved =
     if reserved_intervals_wf reserved then
-      checked_preserved_intervals_aux items positions reserved []
+      checked_preserved_intervals_aux pins items positions reserved []
     else NONE
 End
 
@@ -663,7 +670,7 @@ Definition complete_alloc_positions_with_items_def:
         case merge_forced_positions items forced positions of
           NONE => NONE
         | SOME merged =>
-            case checked_preserved_intervals items merged reserved of
+            case checked_preserved_intervals (fn_alloc_pins fn) items merged reserved of
               NONE => NONE
             | SOME occupied =>
                 complete_alloc_positions_aux (fn_insts fn) merged
@@ -685,14 +692,15 @@ Definition complete_alloc_positions_with_imports_def:
   complete_alloc_positions_with_imports items forced reserved imported fn
       (positions : (allocation,num) fmap) =
     if ~EVERY reserved_interval_wf imported \/
-       ~EVERY (\r. EVERY (reserved_intervals_disjoint r) reserved) imported
+       ~EVERY (\r. reserved_covers reserved r \/
+                   EVERY (reserved_intervals_disjoint r) reserved) imported
     then NONE
     else if ~forced_alloc_keys_valid (MAP FST items) forced \/
             ~candidate_alloc_keys_valid (MAP FST items) positions then NONE
     else case merge_forced_positions items forced positions of
       NONE => NONE
     | SOME merged =>
-        case checked_preserved_intervals items merged reserved of
+        case checked_preserved_intervals (fn_alloc_pins fn) items merged reserved of
           NONE => NONE
         | SOME occupied =>
             complete_alloc_positions_aux (fn_insts fn) merged
@@ -1017,13 +1025,18 @@ Definition forced_candidate_positions_def:
         forced_candidate_positions items forced (result |+ (alloc,pos))
 End
 
+Definition fn_pin_seed_def:
+  fn_pin_seed items fn =
+    forced_candidate_positions items fn.fn_forced_alloc_positions
+      (forced_candidate_positions items (FST o_f fn_alloc_pins fn) FEMPTY)
+End
+
 Definition compute_function_layout_fuel_reference_def:
   compute_function_layout_fuel_reference fuel reserved fn =
     case static_alloca_items fn of
       NONE => NONE
     | SOME items =>
-        let seed = forced_candidate_positions items
-          fn.fn_forced_alloc_positions FEMPTY in
+        let seed = fn_pin_seed items fn in
         let cfg = cfg_analyze fn in
         let bpr = bp_analyze_fuel fuel cfg fn in
         let candidate =
@@ -1042,8 +1055,7 @@ Definition compute_function_layout_fuel_def:
     case static_alloca_items fn of
       NONE => NONE
     | SOME items =>
-        let seed = forced_candidate_positions items
-          fn.fn_forced_alloc_positions FEMPTY in
+        let seed = fn_pin_seed items fn in
         let cfg = cfg_analyze fn in
         let bpr = bp_analyze_fuel fuel cfg fn in
         let candidate =
@@ -1060,8 +1072,7 @@ Definition compute_function_layout_fuel_in_context_def:
     case static_alloca_items fn of
       NONE => NONE
     | SOME items =>
-        let seed = forced_candidate_positions items
-          fn.fn_forced_alloc_positions FEMPTY in
+        let seed = fn_pin_seed items fn in
         let cfg = cfg_analyze fn in
         let bpr = bp_analyze_fuel fuel cfg fn in
         let candidate =
@@ -1090,10 +1101,13 @@ QED
 
 Definition compute_function_layout_eval_def:
   compute_function_layout_eval reserved fn =
-    case complete_alloc_positions fn.fn_forced_alloc_positions
-           reserved fn FEMPTY of
+    case static_alloca_items fn of
       NONE => NONE
-    | SOME completed => mk_concretize_layout reserved completed fn
+    | SOME items =>
+        case complete_alloc_positions fn.fn_forced_alloc_positions
+               reserved fn (fn_pin_seed items fn) of
+          NONE => NONE
+        | SOME completed => mk_concretize_layout reserved completed fn
 End
 
 Definition fn_has_alloca_def:

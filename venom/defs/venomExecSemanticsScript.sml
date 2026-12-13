@@ -613,23 +613,25 @@ QED
    vs_allocas is per-frame (keyed by inst_id, unique within a function).
    vs_alloca_next is the frontier: a callee allocates above its caller's,
    and INVOKE restores the caller's on return (merge_callee_state).
-   Idempotent: if inst_id already allocated, return existing offset. *)
+   Idempotent: if inst_id already allocated, return existing offset.
+   A pinned ALLOCA returns its fixed position without allocating a region. *)
 Definition exec_alloca_def:
   exec_alloca inst s alloc_size =
     case inst.inst_outputs of
       [out] =>
-        (case FLOOKUP s.vs_allocas inst.inst_id of
-          SOME (offset, sz) =>
-            (* Already allocated — return existing base address *)
-            OK (update_var out (n2w offset) s)
-        | NONE =>
-            let offset = s.vs_alloca_next in
-            let sz = w2n alloc_size in
-            let s' = s with <|
-              vs_allocas := s.vs_allocas |+ (inst.inst_id, (offset, sz));
-              vs_alloca_next := offset + sz
-            |> in
-            OK (update_var out (n2w offset) s'))
+        (case inst.inst_alloc_pin of
+           SOME pos => OK (update_var out (n2w pos) s)
+         | NONE =>
+           (case FLOOKUP s.vs_allocas inst.inst_id of
+              SOME (offset, sz) => OK (update_var out (n2w offset) s)
+            | NONE =>
+                let offset = s.vs_alloca_next in
+                let sz = w2n alloc_size in
+                let s' = s with <|
+                  vs_allocas := s.vs_allocas |+ (inst.inst_id, (offset, sz));
+                  vs_alloca_next := offset + sz
+                |> in
+                OK (update_var out (n2w offset) s')))
     | _ => Error "alloca requires single output"
 End
 
@@ -1257,7 +1259,7 @@ fun rewrite_step_inst_base_opcode eq =
 
 Theorem step_inst_base_ILOAD:
   eval_operand op s = SOME off ==>
-  step_inst_base (instruction id ILOAD [op] [out]) s =
+  step_inst_base (instruction id ILOAD [op] [out] NONE) s =
     OK (update_var out (mload (w2n off) s) s)
 Proof
   simp[step_inst_base_for ``ILOAD``, exec_read1_def]
@@ -1266,7 +1268,7 @@ QED
 Theorem step_inst_base_ISTORE:
   eval_operand offset_op s = SOME off /\
   eval_operand value_op s = SOME value ==>
-  step_inst_base (instruction id ISTORE [offset_op; value_op] []) s =
+  step_inst_base (instruction id ISTORE [offset_op; value_op] [] NONE) s =
     OK (istore (w2n off) value s)
 Proof
   simp[step_inst_base_for ``ISTORE``, exec_write2_def]

@@ -44,12 +44,12 @@ Proof
   EVAL_TAC >> rw[] >> gvs[]
   >~ [`MEM "a" _.inst_outputs`]
   >- (qexists_tac `<|inst_id := 0; inst_opcode := ISZERO;
-                    inst_operands := [Lit 0w]; inst_outputs := ["a"]|>` >>
+                    inst_operands := [Lit 0w]; inst_outputs := ["a"]; inst_alloc_pin := NONE|>` >>
       simp[] >> rpt strip_tac >- (Cases_on `path` >> gvs[]) >>
       qexistsl [`0`, `1`] >> EVAL_TAC)
   >~ [`MEM "b" _.inst_outputs`]
   >- (qexists_tac `<|inst_id := 3; inst_opcode := ISZERO;
-                    inst_operands := [Lit 1w]; inst_outputs := ["b"]|>` >>
+                    inst_operands := [Lit 1w]; inst_outputs := ["b"]; inst_alloc_pin := NONE|>` >>
       simp[] >> rpt strip_tac >- (Cases_on `path` >> gvs[]) >>
       qexistsl [`3`, `4`] >> EVAL_TAC)
   >> CCONTR_TAC >> gvs[]

@@ -90,7 +90,8 @@ Datatype:
     inst_id : num;
     inst_opcode : opcode;
     inst_operands : operand list;
-    inst_outputs : string list
+    inst_outputs : string list;
+    inst_alloc_pin : num option
   |>
 End
 
@@ -100,7 +101,8 @@ Definition mk_inst_def:
     inst_id := id;
     inst_opcode := op;
     inst_operands := ops;
-    inst_outputs := outs
+    inst_outputs := outs;
+    inst_alloc_pin := NONE
   |>
 End
 
@@ -820,6 +822,17 @@ End
 
 Definition fn_insts_def:
   fn_insts fn = fn_insts_blocks fn.fn_blocks
+End
+
+Definition fn_alloc_pins_def:
+  fn_alloc_pins fn =
+    FOLDL (\m inst.
+             if inst.inst_opcode = ALLOCA then
+               case (inst.inst_alloc_pin, inst.inst_operands) of
+                 (SOME pos, [Lit sz]) => m |+ (inst.inst_id, (pos, w2n sz))
+               | _ => m
+             else m)
+          FEMPTY (fn_insts fn)
 End
 
 Definition no_raw_fmp_ops_def:

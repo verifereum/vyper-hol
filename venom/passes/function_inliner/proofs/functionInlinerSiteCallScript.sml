@@ -230,7 +230,7 @@ Proof
   `FILTER (\op. ~is_label_op op) ops = ops` by simp[FILTER_EQ_ID] >>
   qabbrev_tac `copies = MAPi (\i rv.
     <| inst_id := 0; inst_opcode := ASSIGN; inst_operands := [rv];
-       inst_outputs := [EL i outs] |>) ops` >>
+       inst_outputs := [EL i outs]; inst_alloc_pin := NONE |>) ops` >>
   `MAP inline_inst_fields (DROP t.vs_inst_idx bb.bb_instructions) =
     MAP inline_inst_fields copies ++ [(JMP,[Label ret],[])]` by
     gvs[Abbr`copies`, rewrite_inline_inst_def, is_param_opcode_def,

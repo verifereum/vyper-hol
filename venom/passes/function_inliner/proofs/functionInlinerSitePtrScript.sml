@@ -381,7 +381,7 @@ Theorem inline_ptr_nonparam_rewrite[local]:
          ri = <| inst_id := 0; inst_opcode := ASSIGN;
                  inst_operands := [EL k (FILTER (\op. ~is_label_op op)
                      (TAKE (LENGTH i.inst_operands - 1) i.inst_operands))];
-                 inst_outputs := [EL k outs] |>)))
+                 inst_outputs := [EL k outs]; inst_alloc_pin := NONE |>)))
 Proof
   simp[rewrite_inline_inst_def, indexedListsTheory.MEM_MAPi,
        SF boolSimps.COND_elim_ss] >> metis_tac[]

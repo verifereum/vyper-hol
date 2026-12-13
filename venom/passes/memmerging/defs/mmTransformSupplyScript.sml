@@ -78,7 +78,7 @@ Definition apply_memzero_inst_supply_def:
                      ([<| inst_id := cds_id;
                           inst_opcode := CALLDATASIZE;
                           inst_operands := [];
-                          inst_outputs := [cds_var] |>;
+                          inst_outputs := [cds_var]; inst_alloc_pin := NONE |>;
                        mk_memzero_calldatacopy inst cg cds_var], s2))
       | NONE => ([inst], s)
 End

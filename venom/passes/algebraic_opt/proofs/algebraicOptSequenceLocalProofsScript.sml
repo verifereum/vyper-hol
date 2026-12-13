@@ -91,7 +91,7 @@ Proof
       Cases_on `fr "not"` >>
       `ao_cmp_exec_chunk fuel ctx
          [<|inst_id := q; inst_opcode := NOT; inst_operands := [a];
-            inst_outputs := [r]|>;
+            inst_outputs := [r]; inst_alloc_pin := NONE|>;
           inst with <|inst_opcode := ISZERO; inst_operands := [Var r]|>] s =
          OK ((update_var out (bool_to_word (~x = 0w))
                 (update_var r (~x) s)) with vs_inst_idx := s.vs_inst_idx + 2)` by
@@ -104,7 +104,7 @@ Proof
       Cases_on `fr "not"` >> gvs[] >>
       `step_inst fuel ctx
          <|inst_id := q; inst_opcode := XOR; inst_operands := [a;b];
-           inst_outputs := [r]|> s = OK (update_var r (x ?? y) s)` by
+           inst_outputs := [r]; inst_alloc_pin := NONE|> s = OK (update_var r (x ?? y) s)` by
         (simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure2_def]) >>
       drule ao_cmp_exec_chunk_two >>
       disch_then (qspec_then `inst with <|inst_opcode := ISZERO;

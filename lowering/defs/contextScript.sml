@@ -312,12 +312,13 @@ Proof
        emit_def, comp_bind_def, comp_ignore_bind_def, comp_return_def]
 QED
 
-(* A globally reserved immutable region needs no allocator placement metadata. *)
+(* The immutable buffer lies inside the deploy's global reservation. *)
 Definition compile_fixed_region_with_id_def:
   compile_fixed_region_with_id size =
     do id <- fresh_id;
        out <- fresh_var;
-       emit (mk_inst id ASSIGN [Lit 0w] [out]);
+       emit (mk_inst id ALLOCA [Lit (n2w size)] [out] with
+               inst_alloc_pin := SOME 0);
        return (id, <| buf_operand := Var out; buf_size := size |>)
     od
 End

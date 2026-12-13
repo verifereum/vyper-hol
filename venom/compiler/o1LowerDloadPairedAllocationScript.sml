@@ -154,13 +154,13 @@ Theorem lower_dload_copy_load_microsteps:
   ?s2 s3 s4.
     step_inst fuel C
       <|inst_id := add_id; inst_opcode := ADD;
-        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]|> s = OK s2 /\
+        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]; inst_alloc_pin := NONE|> s = OK s2 /\
     step_inst fuel C
       <|inst_id := copy_id; inst_opcode := CODECOPY;
-        inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []|> s2 = OK s3 /\
+        inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|> s2 = OK s3 /\
     step_inst fuel C
       <|inst_id := load_id; inst_opcode := MLOAD;
-        inst_operands := [Var av]; inst_outputs := [out]|> s3 = OK s4 /\
+        inst_operands := [Var av]; inst_outputs := [out]; inst_alloc_pin := NONE|> s3 = OK s4 /\
     s4.vs_allocas = s.vs_allocas /\ s4.vs_alloca_next = s.vs_alloca_next /\
     FLOOKUP s4.vs_vars out = SOME
       (word_of_bytes T (0w:bytes32)
@@ -235,7 +235,7 @@ Proof
                   vs_alloca_next := t.vs_alloca_next+32|>)` >>
       `step_inst fuel C
         <|inst_id := alloca_id; inst_opcode := ALLOCA;
-          inst_operands := [Lit 32w]; inst_outputs := [av]|> t = OK t1` by
+          inst_operands := [Lit 32w]; inst_outputs := [av]; inst_alloc_pin := NONE|> t = OK t1` by
         simp[Abbr `t1`, step_inst_non_invoke, step_inst_base_opcode_eqs, exec_alloca_def] >>
       `t1.vs_allocas = t.vs_allocas |+ (alloca_id,(t.vs_alloca_next,32)) /\
        t1.vs_alloca_next = t.vs_alloca_next+32` by
@@ -247,7 +247,7 @@ Proof
   qabbrev_tac `t1 = update_var av (n2w b) t` >>
   `step_inst fuel C
     <|inst_id := alloca_id; inst_opcode := ALLOCA;
-      inst_operands := [Lit 32w]; inst_outputs := [av]|> t = OK t1` by
+      inst_operands := [Lit 32w]; inst_outputs := [av]; inst_alloc_pin := NONE|> t = OK t1` by
     simp[Abbr `t1`, step_inst_non_invoke, step_inst_base_opcode_eqs, exec_alloca_def] >>
   `t1.vs_allocas = t.vs_allocas |+ (alloca_id,(b,32)) /\
    t1.vs_alloca_next = t.vs_alloca_next` by

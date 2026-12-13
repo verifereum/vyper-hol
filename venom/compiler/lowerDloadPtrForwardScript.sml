@@ -258,10 +258,10 @@ Theorem dloadbytes_resolver_shape_probe:
                   irs_next_label := 0; irs_used_inst_ids := [];
                   irs_used_vars := ["x"]; irs_used_labels := [] |>;
       a = <| inst_id := 10; inst_opcode := ASSIGN;
-             inst_operands := [Lit 7w]; inst_outputs := ["x"] |>;
+             inst_operands := [Lit 7w]; inst_outputs := ["x"]; inst_alloc_pin := NONE |>;
       b = <| inst_id := 11; inst_opcode := DLOADBYTES;
              inst_operands := [Lit 0w; Lit 0w; Lit 0w];
-             inst_outputs := ["x"] |>
+             inst_outputs := ["x"]; inst_alloc_pin := NONE |>
   in
     {"x"} SUBSET set supply.irs_used_vars /\
     (!q v. MEM q [a;b] /\ MEM (Var v) q.inst_operands ==> v IN {"x"}) /\

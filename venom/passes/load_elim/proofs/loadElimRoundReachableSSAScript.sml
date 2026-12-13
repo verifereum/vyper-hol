@@ -118,7 +118,7 @@ Proof
         MEM phi_out phi.inst_outputs` by
         (simp[phis_for_block_def, MEM_MAP, MEM_FILTER] >>
          qexists `<|inst_id := pa.pa_phi_id; inst_opcode := PHI;
-           inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]|>` >>
+           inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]; inst_alloc_pin := NONE|>` >>
          simp[] >> metis_tac[]) >>
       fs[Abbr `actions`, Abbr `ll`, Abbr `i`] >>
       metis_tac[le_round_generated_output_available]) >>

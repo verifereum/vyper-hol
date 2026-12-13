@@ -1665,7 +1665,7 @@ Theorem for_array_length_read_step[local]:
 Proof
   simp[] >> strip_tac >> gvs[]
   >- simp[emitHelperPropsTheory.step_MLOAD]
-  >- (`mk_inst id ILOAD [addr] [out] = instruction id ILOAD [addr] [out]` by
+  >- (`mk_inst id ILOAD [addr] [out] = instruction id ILOAD [addr] [out] NONE` by
         simp[mk_inst_def, instruction_component_equality] >>
       asm_rewrite_tac[] >> irule step_inst_base_ILOAD >> simp[]) >>
   drule exprSimUnwrapTheory.step_DLOAD >> simp[]

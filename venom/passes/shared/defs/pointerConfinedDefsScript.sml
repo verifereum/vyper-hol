@@ -165,10 +165,44 @@ End
 (* ===== Alloca Roots ===== *)
 
 (* The set of variables produced by ALLOCA instructions in a function. *)
+Definition pinned_alloca_roots_def:
+  pinned_alloca_roots fn =
+    { out | ∃inst. MEM inst (fn_insts fn) ∧
+                   inst.inst_opcode = ALLOCA ∧ IS_SOME inst.inst_alloc_pin ∧
+                   inst_output inst = SOME out }
+End
+
+Definition pin_block_ok_def:
+  pin_block_ok (pp : string -> bool) [] = T /\
+  pin_block_ok pp (inst::rest) =
+    ((case mem_write_ops inst of
+        SOME ops =>
+          (case ops.iao_ofst of
+             Var v => pp v ==> inst.inst_opcode = ISTORE
+           | _ => T)
+      | NONE => T) /\
+     (inst.inst_opcode = MLOAD \/ inst.inst_opcode = INVOKE ==>
+      EVERY (\op. case op of Var v => ~pp v | _ => T) inst.inst_operands) /\
+     (inst.inst_opcode = MCOPY ==>
+      case inst.inst_operands of
+        [_; Var v; _] =>
+          pp v ==>
+          EVERY (\i. i.inst_opcode <> ISTORE /\ i.inst_opcode <> INVOKE /\
+                     i.inst_opcode <> JMP /\ i.inst_opcode <> JNZ /\
+                     i.inst_opcode <> DJMP /\ i.inst_opcode <> RET) rest
+      | _ => T) /\
+     pin_block_ok pp rest)
+End
+
+Definition pin_access_ok_def:
+  pin_access_ok pp fn <=>
+    EVERY (\bb. pin_block_ok pp bb.bb_instructions) fn.fn_blocks
+End
+
 Definition alloca_roots_def:
   alloca_roots fn =
     { out | ∃inst. MEM inst (fn_insts fn) ∧
-                   inst.inst_opcode = ALLOCA ∧
+                   inst.inst_opcode = ALLOCA ∧ inst.inst_alloc_pin = NONE ∧
                    inst_output inst = SOME out }
 End
 

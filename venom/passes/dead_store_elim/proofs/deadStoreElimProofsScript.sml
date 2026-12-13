@@ -303,20 +303,20 @@ Definition cex_fn_def:
   cex_fn = mk_raw_function "test"
     [<| bb_label := "A"; bb_instructions :=
         [<| inst_id := 0; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["ptr1"] |>;
+            inst_operands := [Lit 32w]; inst_outputs := ["ptr1"]; inst_alloc_pin := NONE |>;
          <| inst_id := 1; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["ptr2"] |>;
+            inst_operands := [Lit 32w]; inst_outputs := ["ptr2"]; inst_alloc_pin := NONE |>;
          <| inst_id := 2; inst_opcode := ADD;
-            inst_operands := [Var "ptr1"; Lit 32w]; inst_outputs := ["ptr1_adj"] |>;
+            inst_operands := [Var "ptr1"; Lit 32w]; inst_outputs := ["ptr1_adj"]; inst_alloc_pin := NONE |>;
          <| inst_id := 3; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>;
+            inst_operands := [Label "B"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "B"; bb_instructions :=
         [<| inst_id := 4; inst_opcode := MSTORE;
-            inst_operands := [Var "ptr1_adj"; Lit 42w]; inst_outputs := [] |>;
+            inst_operands := [Var "ptr1_adj"; Lit 42w]; inst_outputs := []; inst_alloc_pin := NONE |>;
          <| inst_id := 5; inst_opcode := MLOAD;
-            inst_operands := [Var "ptr2"]; inst_outputs := ["result"] |>;
+            inst_operands := [Var "ptr2"]; inst_outputs := ["result"]; inst_alloc_pin := NONE |>;
          <| inst_id := 6; inst_opcode := STOP;
-            inst_operands := []; inst_outputs := [] |>] |>]
+            inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>] |>]
 End
 Definition cex_analysis_fn_def:
   cex_analysis_fn (sp:addr_space) (fn':ir_function) =
@@ -406,20 +406,20 @@ Triviality cex_single_pass:
   mk_raw_function "test"
     [<| bb_label := "A"; bb_instructions :=
         [<| inst_id := 0; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["ptr1"] |>;
+            inst_operands := [Lit 32w]; inst_outputs := ["ptr1"]; inst_alloc_pin := NONE |>;
          <| inst_id := 1; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["ptr2"] |>;
+            inst_operands := [Lit 32w]; inst_outputs := ["ptr2"]; inst_alloc_pin := NONE |>;
          <| inst_id := 2; inst_opcode := ADD;
-            inst_operands := [Var "ptr1"; Lit 32w]; inst_outputs := ["ptr1_adj"] |>;
+            inst_operands := [Var "ptr1"; Lit 32w]; inst_outputs := ["ptr1_adj"]; inst_alloc_pin := NONE |>;
          <| inst_id := 3; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>;
+            inst_operands := [Label "B"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "B"; bb_instructions :=
         [<| inst_id := 4; inst_opcode := NOP;
-            inst_operands := []; inst_outputs := [] |>;
+            inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>;
          <| inst_id := 5; inst_opcode := MLOAD;
-            inst_operands := [Var "ptr2"]; inst_outputs := ["result"] |>;
+            inst_operands := [Var "ptr2"]; inst_outputs := ["result"]; inst_alloc_pin := NONE |>;
          <| inst_id := 6; inst_opcode := STOP;
-            inst_operands := []; inst_outputs := [] |>] |>]
+            inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>] |>]
 Proof
   EVAL_TAC
 QED
@@ -428,18 +428,18 @@ Definition cex_fn_transformed_def:
   cex_fn_transformed = mk_raw_function "test"
     [<| bb_label := "A"; bb_instructions :=
         [<| inst_id := 0; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["ptr1"] |>;
+            inst_operands := [Lit 32w]; inst_outputs := ["ptr1"]; inst_alloc_pin := NONE |>;
          <| inst_id := 1; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["ptr2"] |>;
+            inst_operands := [Lit 32w]; inst_outputs := ["ptr2"]; inst_alloc_pin := NONE |>;
          <| inst_id := 2; inst_opcode := ADD;
-            inst_operands := [Var "ptr1"; Lit 32w]; inst_outputs := ["ptr1_adj"] |>;
+            inst_operands := [Var "ptr1"; Lit 32w]; inst_outputs := ["ptr1_adj"]; inst_alloc_pin := NONE |>;
          <| inst_id := 3; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>;
+            inst_operands := [Label "B"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "B"; bb_instructions :=
         [<| inst_id := 5; inst_opcode := MLOAD;
-            inst_operands := [Var "ptr2"]; inst_outputs := ["result"] |>;
+            inst_operands := [Var "ptr2"]; inst_outputs := ["result"]; inst_alloc_pin := NONE |>;
          <| inst_id := 6; inst_opcode := STOP;
-            inst_operands := []; inst_outputs := [] |>] |>]
+            inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>] |>]
 End
 
 Triviality cex_iterate:
@@ -709,10 +709,10 @@ Definition cex2_fn_def:
     <| bb_label := "A"; bb_instructions := [
       <| inst_id := 0; inst_opcode := MSTORE;
          inst_operands := [Lit 100w; Var "undef"];
-         inst_outputs := [] |>;
+         inst_outputs := []; inst_alloc_pin := NONE |>;
       <| inst_id := 1; inst_opcode := STOP;
          inst_operands := [];
-         inst_outputs := [] |>
+         inst_outputs := []; inst_alloc_pin := NONE |>
     ] |>
   ]
 End
@@ -745,9 +745,9 @@ Definition cex2_fn_trans_def:
   cex2_fn_trans = mk_raw_function "cex2" [
     <| bb_label := "A"; bb_instructions := [
       <| inst_id := 0; inst_opcode := NOP;
-         inst_operands := []; inst_outputs := [] |>;
+         inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>;
       <| inst_id := 1; inst_opcode := STOP;
-         inst_operands := []; inst_outputs := [] |>
+         inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>
     ] |>
   ]
 End
@@ -757,7 +757,7 @@ Definition cex2_fn_clear_def:
   cex2_fn_clear = mk_raw_function "cex2" [
     <| bb_label := "A"; bb_instructions := [
       <| inst_id := 1; inst_opcode := STOP;
-         inst_operands := []; inst_outputs := [] |>
+         inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>
     ] |>
   ]
 End

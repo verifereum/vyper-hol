@@ -447,11 +447,11 @@ Proof
     `<| bb_label := "t";
         bb_instructions :=
           [<| inst_id := 1; inst_opcode := ADD;
-              inst_operands := [Lit 0w; Lit 0w]; inst_outputs := ["x"] |>;
+              inst_operands := [Lit 0w; Lit 0w]; inst_outputs := ["x"]; inst_alloc_pin := NONE |>;
            <| inst_id := 2; inst_opcode := ADD;
-              inst_operands := [Lit 0w; Lit 0w]; inst_outputs := ["x"] |>;
+              inst_operands := [Lit 0w; Lit 0w]; inst_outputs := ["x"]; inst_alloc_pin := NONE |>;
            <| inst_id := 3; inst_opcode := STOP;
-              inst_operands := [Var "x"]; inst_outputs := [] |>] |>`] >>
+              inst_operands := [Var "x"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>`] >>
   EVAL_TAC
 QED
 

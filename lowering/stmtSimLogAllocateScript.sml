@@ -51,7 +51,7 @@ Proof
      Cases_on `exec_alloca
        <|inst_id := sa.cs_next_id; inst_opcode := ALLOCA;
          inst_operands := [Lit (n2w cap)];
-         inst_outputs := [STRING #"%" (toString sa.cs_next_var)]|>
+         inst_outputs := [STRING #"%" (toString sa.cs_next_var)]; inst_alloc_pin := NONE|>
        s (n2w cap : 256 word)` >>
      simp[run_inst_seq_def]) >>
   drule_all stmt_state_rel_exec_alloca >> strip_tac >>

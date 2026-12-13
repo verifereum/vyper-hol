@@ -3594,9 +3594,9 @@ Theorem place_store_forward_tail_run[local]:
   eval_operand (Var cv) post = SOME k /\ cv <> nv ==>
   run_inst_seq
     [<|inst_id := id + 5; inst_opcode := ADD; inst_operands := [Var cv; Lit 1w];
-       inst_outputs := [nv]|>;
+       inst_outputs := [nv]; inst_alloc_pin := NONE|>;
      <|inst_id := id + 6; inst_opcode := ASSIGN; inst_operands := [Var nv];
-       inst_outputs := [cv]|>] post =
+       inst_outputs := [cv]; inst_alloc_pin := NONE|>] post =
   OK (update_var cv (k + 1w) (update_var nv (k + 1w) post))
 Proof
   strip_tac >>

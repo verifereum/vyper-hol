@@ -306,9 +306,9 @@ Theorem deploy_prefix_guard_fields:
     (initial_compile_state "__deploy") = ((),st) ==>
   st.cs_current_bb = "__deploy" /\
   st.cs_current_insts =
-    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]|>;
-     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]|>;
-     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []|>]
+    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []; inst_alloc_pin := NONE|>]
 Proof
   EVAL_TAC >> strip_tac >> gvs[]
 QED
@@ -322,9 +322,9 @@ Theorem deploy_prefix_code_guard:
   ?bb tail.
     venomInst$lookup_block "__deploy" fn.fn_blocks = SOME bb /\
     bb.bb_instructions =
-    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]|>;
-     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]|>;
-     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []|>] ++ tail
+    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []; inst_alloc_pin := NONE|>] ++ tail
 Proof
   rpt gen_tac >> simp[deploy_ctor_code_def] >> rpt strip_tac >>
   drule_all deploy_prefix_packaged_payable >> strip_tac >> gvs[] >>
@@ -352,9 +352,9 @@ Theorem deploy_prefix_selected_guard:
   ?bb tail.
     venomInst$lookup_block "__deploy" fn.fn_blocks = SOME bb /\
     bb.bb_instructions =
-    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]|>;
-     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]|>;
-     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []|>] ++ tail
+    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []; inst_alloc_pin := NONE|>] ++ tail
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all deploy_prefix_code_guard >> strip_tac >>
@@ -390,9 +390,9 @@ QED
 Theorem deploy_prefix_guard_abort:
   !bb tail s fuel ctx.
   bb.bb_instructions =
-    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]|>;
-     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]|>;
-     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []|>] ++ tail /\
+    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []; inst_alloc_pin := NONE|>] ++ tail /\
   s.vs_inst_idx = 0 /\ s.vs_call_ctx.cc_callvalue <> 0w ==>
   ?ss. exec_block fuel ctx bb s = Abort Revert_abort ss
 Proof
@@ -427,9 +427,9 @@ Theorem deploy_prefix_context_guard_abort:
   fn_entry_label fn = SOME "__deploy" /\
   venomInst$lookup_block "__deploy" fn.fn_blocks = SOME bb /\
   bb.bb_instructions =
-    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]|>;
-     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]|>;
-     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []|>] ++ tail /\
+    [<|inst_id := 0; inst_opcode := CALLVALUE; inst_operands := []; inst_outputs := ["%0"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 1; inst_opcode := ISZERO; inst_operands := [Var "%0"]; inst_outputs := ["%1"]; inst_alloc_pin := NONE|>;
+     <|inst_id := 2; inst_opcode := ASSERT; inst_operands := [Var "%1"]; inst_outputs := []; inst_alloc_pin := NONE|>] ++ tail /\
   s.vs_call_ctx.cc_callvalue <> 0w ==>
   ?ss. run_context 1 ctx s = Abort Revert_abort ss
 Proof

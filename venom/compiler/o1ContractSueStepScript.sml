@@ -99,7 +99,7 @@ QED
 
 Theorem sue_assign_inst_shape:
   ~is_label_operand op ==>
-  inst_shape_ok (instruction iid ASSIGN [op] [v])
+  inst_shape_ok (instruction iid ASSIGN [op] [v] NONE)
 Proof
   Cases_on `op` >> EVAL_TAC
 QED

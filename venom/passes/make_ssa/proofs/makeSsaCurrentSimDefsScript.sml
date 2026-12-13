@@ -85,7 +85,7 @@ QED
 Definition current_probe_inst_def:
   current_probe_inst id opc ops outs =
     <| inst_id := id; inst_opcode := opc;
-       inst_operands := ops; inst_outputs := outs |>
+       inst_operands := ops; inst_outputs := outs; inst_alloc_pin := NONE |>
 End
 
 Definition current_probe_supply_def:

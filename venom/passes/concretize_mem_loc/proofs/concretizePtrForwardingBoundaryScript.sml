@@ -53,25 +53,25 @@ QED
 Theorem ptr_forwarding_alloca_prefix_eval:
   same_after_assigns
     [<|inst_id := 2; inst_opcode := ASSIGN;
-        inst_operands := [Var "a"]; inst_outputs := ["b"]|>;
+        inst_operands := [Var "a"]; inst_outputs := ["b"]; inst_alloc_pin := NONE|>;
      <|inst_id := 1; inst_opcode := ALLOCA;
-        inst_operands := [Lit 32w]; inst_outputs := ["a"]|>]
+        inst_operands := [Lit 32w]; inst_outputs := ["a"]; inst_alloc_pin := NONE|>]
     (Var "b") (Var "a") /\
   same_after_assigns
     (FILTER (\i. i.inst_opcode <> NOP)
       (MAP (concretize_inst_with_positions (FEMPTY |+ (Allocation 1,64)))
         [<|inst_id := 2; inst_opcode := ASSIGN;
-            inst_operands := [Var "a"]; inst_outputs := ["b"]|>;
+            inst_operands := [Var "a"]; inst_outputs := ["b"]; inst_alloc_pin := NONE|>;
          <|inst_id := 1; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["a"]|>]))
+            inst_operands := [Lit 32w]; inst_outputs := ["a"]; inst_alloc_pin := NONE|>]))
     (Var "b") (Var "a") /\
   same_after_assigns
     (FILTER (\i. i.inst_opcode <> NOP)
       (MAP (concretize_inst_with_positions FEMPTY)
         [<|inst_id := 2; inst_opcode := ASSIGN;
-            inst_operands := [Var "a"]; inst_outputs := ["b"]|>;
+            inst_operands := [Var "a"]; inst_outputs := ["b"]; inst_alloc_pin := NONE|>;
          <|inst_id := 1; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["a"]|>]))
+            inst_operands := [Lit 32w]; inst_outputs := ["a"]; inst_alloc_pin := NONE|>]))
     (Var "b") (Var "a")
 Proof
   EVAL_TAC
@@ -80,17 +80,17 @@ QED
 Theorem ptr_forwarding_nop_prefix_eval:
   same_after_assigns
     [<|inst_id := 3; inst_opcode := NOP;
-        inst_operands := []; inst_outputs := []|>;
+        inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE|>;
      <|inst_id := 2; inst_opcode := ASSIGN;
-        inst_operands := [Var "a"]; inst_outputs := ["b"]|>]
+        inst_operands := [Var "a"]; inst_outputs := ["b"]; inst_alloc_pin := NONE|>]
     (Var "b") (Var "a") /\
   same_after_assigns
     (FILTER (\i. i.inst_opcode <> NOP)
       (MAP (concretize_inst_with_positions FEMPTY)
         [<|inst_id := 3; inst_opcode := NOP;
-            inst_operands := []; inst_outputs := []|>;
+            inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE|>;
          <|inst_id := 2; inst_opcode := ASSIGN;
-            inst_operands := [Var "a"]; inst_outputs := ["b"]|>]))
+            inst_operands := [Var "a"]; inst_outputs := ["b"]; inst_alloc_pin := NONE|>]))
     (Var "b") (Var "a")
 Proof
   EVAL_TAC
@@ -99,21 +99,21 @@ QED
 Theorem ptr_forwarding_overwritten_alloca_eval:
   same_after_assigns
     [<|inst_id := 3; inst_opcode := ASSIGN;
-        inst_operands := [Var "a"]; inst_outputs := ["b"]|>;
+        inst_operands := [Var "a"]; inst_outputs := ["b"]; inst_alloc_pin := NONE|>;
      <|inst_id := 2; inst_opcode := ASSIGN;
-        inst_operands := [Lit 0w]; inst_outputs := ["a"]|>;
+        inst_operands := [Lit 0w]; inst_outputs := ["a"]; inst_alloc_pin := NONE|>;
      <|inst_id := 1; inst_opcode := ALLOCA;
-        inst_operands := [Lit 32w]; inst_outputs := ["a"]|>]
+        inst_operands := [Lit 32w]; inst_outputs := ["a"]; inst_alloc_pin := NONE|>]
     (Var "b") (Lit 0w) /\
   same_after_assigns
     (FILTER (\i. i.inst_opcode <> NOP)
       (MAP (concretize_inst_with_positions (FEMPTY |+ (Allocation 1,64)))
         [<|inst_id := 3; inst_opcode := ASSIGN;
-            inst_operands := [Var "a"]; inst_outputs := ["b"]|>;
+            inst_operands := [Var "a"]; inst_outputs := ["b"]; inst_alloc_pin := NONE|>;
          <|inst_id := 2; inst_opcode := ASSIGN;
-            inst_operands := [Lit 0w]; inst_outputs := ["a"]|>;
+            inst_operands := [Lit 0w]; inst_outputs := ["a"]; inst_alloc_pin := NONE|>;
          <|inst_id := 1; inst_opcode := ALLOCA;
-            inst_operands := [Lit 32w]; inst_outputs := ["a"]|>]))
+            inst_operands := [Lit 32w]; inst_outputs := ["a"]; inst_alloc_pin := NONE|>]))
     (Var "b") (Lit 0w)
 Proof
   EVAL_TAC

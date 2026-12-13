@@ -44,7 +44,7 @@ Theorem step_assign_value:
   !s src out id v.
     eval_operand src s = SOME v ==>
     step_inst_base <| inst_id := id; inst_opcode := ASSIGN;
-      inst_operands := [src]; inst_outputs := [out] |> s =
+      inst_operands := [src]; inst_outputs := [out]; inst_alloc_pin := NONE |> s =
     OK (update_var out v s)
 Proof
   rw[step_inst_base_def, exec_pure1_def, update_var_def]

@@ -1671,7 +1671,7 @@ Theorem supply_forward_replacement_assign:
     build_forwarding_assigns_supply s vars = (repls,insts,s') ==>
     !v w. MEM (v,w) repls ==>
       ?id. MEM <|inst_id := id; inst_opcode := ASSIGN;
-                 inst_operands := [Var v]; inst_outputs := [w]|> insts
+                 inst_operands := [Var v]; inst_outputs := [w]; inst_alloc_pin := NONE|> insts
 Proof
   Induct_on `vars` >> rpt gen_tac >> strip_tac
   >- gvs[build_forwarding_assigns_supply_def] >>
@@ -1697,7 +1697,7 @@ Proof
   drule supply_forward_replacement_assign >>
   disch_then (drule_then strip_assume_tac) >>
   qexists `<|inst_id := id; inst_opcode := ASSIGN;
-              inst_operands := [Var v]; inst_outputs := [w]|>` >> simp[]
+              inst_operands := [Var v]; inst_outputs := [w]; inst_alloc_pin := NONE|>` >> simp[]
 QED
 
 Theorem insert_split_supply_replacement_available:
@@ -2743,7 +2743,7 @@ Theorem supply_fresh_assign_agree:
   lookup_var src st' = SOME value ==>
   step_inst_base
     <|inst_id := id; inst_opcode := ASSIGN;
-      inst_operands := [Var src]; inst_outputs := [out]|> st' =
+      inst_operands := [Var src]; inst_outputs := [out]; inst_alloc_pin := NONE|> st' =
       OK (update_var out value st') /\
   supply_state_agree fn st (update_var out value st')
 Proof
@@ -2871,7 +2871,7 @@ Theorem supply_assigns_exec_jmp:
   run_insts fuel ctx insts st = OK out /\ ~out.vs_halted /\
   bb.bb_instructions = insts ++
     [<|inst_id := id; inst_opcode := JMP;
-       inst_operands := [Label target]; inst_outputs := []|>] ==>
+       inst_operands := [Label target]; inst_outputs := []; inst_alloc_pin := NONE|>] ==>
   exec_block fuel ctx bb (st with vs_inst_idx := 0) =
     OK (jump_to target (out with vs_inst_idx := LENGTH insts))
 Proof
@@ -3355,11 +3355,11 @@ QED
 Theorem supply_redirect_label_condition_probe:
   inst_wf <| inst_id := 0; inst_opcode := JNZ;
              inst_operands := [Label "t"; Label "t"; Label "exit"];
-             inst_outputs := [] |> /\
+             inst_outputs := []; inst_alloc_pin := NONE |> /\
   (step_inst_base
     <| inst_id := 0; inst_opcode := JNZ;
        inst_operands := [Label "t"; Label "t"; Label "exit"];
-       inst_outputs := [] |>
+       inst_outputs := []; inst_alloc_pin := NONE |>
     ((init_venom_state "p") with vs_labels := FEMPTY |+ ("t",0w) |+ ("q",1w)) =
    OK (jump_to "exit"
     ((init_venom_state "p") with vs_labels := FEMPTY |+ ("t",0w) |+ ("q",1w)))) /\
@@ -3367,7 +3367,7 @@ Theorem supply_redirect_label_condition_probe:
     (subst_label_inst "t" "q"
       <| inst_id := 0; inst_opcode := JNZ;
          inst_operands := [Label "t"; Label "t"; Label "exit"];
-         inst_outputs := [] |>)
+         inst_outputs := []; inst_alloc_pin := NONE |>)
     ((init_venom_state "p") with vs_labels := FEMPTY |+ ("t",0w) |+ ("q",1w)) =
    OK (jump_to "q"
     ((init_venom_state "p") with vs_labels := FEMPTY |+ ("t",0w) |+ ("q",1w))))
@@ -3380,16 +3380,16 @@ Definition supply_probe_fn_def:
     [<| bb_label := "p"; bb_instructions :=
          [<| inst_id := 0; inst_opcode := JNZ;
              inst_operands := [Label "t"; Label "t"; Label "exit"];
-             inst_outputs := [] |>] |>;
+             inst_outputs := []; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "exit"; bb_instructions :=
          [<| inst_id := 1; inst_opcode := STOP;
-             inst_operands := []; inst_outputs := [] |>] |>;
+             inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "other"; bb_instructions :=
          [<| inst_id := 2; inst_opcode := JMP;
-             inst_operands := [Label "t"]; inst_outputs := [] |>] |>;
+             inst_operands := [Label "t"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
      <| bb_label := "t"; bb_instructions :=
          [<| inst_id := 3; inst_opcode := REVERT;
-             inst_operands := [Lit 0w; Lit 0w]; inst_outputs := [] |>] |>]
+             inst_operands := [Lit 0w; Lit 0w]; inst_outputs := []; inst_alloc_pin := NONE |>] |>]
 End
 
 Definition supply_probe_supply_def:
@@ -3413,13 +3413,13 @@ Definition supply_probe_fn'_def:
     [<| bb_label := "p"; bb_instructions :=
          [<| inst_id := 0; inst_opcode := JNZ;
              inst_operands := [Label "formal_label_0"; Label "formal_label_0"; Label "exit"];
-             inst_outputs := [] |>] |>;
+             inst_outputs := []; inst_alloc_pin := NONE |>] |>;
      EL 1 supply_probe_fn.fn_blocks;
      EL 2 supply_probe_fn.fn_blocks;
      EL 3 supply_probe_fn.fn_blocks;
      <| bb_label := "formal_label_0"; bb_instructions :=
          [<| inst_id := 4; inst_opcode := JMP;
-             inst_operands := [Label "t"]; inst_outputs := [] |>] |>]
+             inst_operands := [Label "t"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>]
 End
 
 Theorem supply_probe_transform:

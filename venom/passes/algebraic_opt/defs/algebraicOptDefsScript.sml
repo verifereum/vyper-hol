@@ -430,14 +430,14 @@ Definition ao_opt_eq_def:
         else if lit_eq op2 (0w - 1w) then
           let (id, tmp) = fr "not" in
           [<| inst_id := id; inst_opcode := NOT;
-              inst_operands := [op1]; inst_outputs := [tmp] |>;
+              inst_operands := [op1]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>;
            inst with <| inst_opcode := ISZERO;
                         inst_operands := [Var tmp] |>]
         (* prefer_iszero: eq(x,y) → iszero(xor(x,y)) when uses are assert/iszero *)
         else if ao_all_prefer_iszero dfg inst then
           let (id, tmp) = fr "xor" in
           [<| inst_id := id; inst_opcode := XOR;
-              inst_operands := [op1; op2]; inst_outputs := [tmp] |>;
+              inst_operands := [op1; op2]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>;
            inst with <| inst_opcode := ISZERO;
                         inst_operands := [Var tmp] |>]
         else [inst]
@@ -533,7 +533,7 @@ Definition ao_cmp_prefer_iz_zero_def:
   ao_cmp_prefer_iz_zero fr op1 inst =
     let (id, tmp) = fr "iz" in
     [<| inst_id := id; inst_opcode := ISZERO;
-        inst_operands := [op1]; inst_outputs := [tmp] |>;
+        inst_operands := [op1]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>;
      inst with <| inst_opcode := ISZERO;
                   inst_operands := [Var tmp] |>]
 End
@@ -545,9 +545,9 @@ Definition ao_cmp_prefer_iz_max_def:
     let (inner_id, inner) = fr "not" in
     let (id, tmp) = fr "iz" in
     [<| inst_id := inner_id; inst_opcode := NOT;
-        inst_operands := [op1]; inst_outputs := [inner] |>;
+        inst_operands := [op1]; inst_outputs := [inner]; inst_alloc_pin := NONE |>;
      <| inst_id := id; inst_opcode := ISZERO;
-        inst_operands := [Var inner]; inst_outputs := [tmp] |>;
+        inst_operands := [Var inner]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>;
      inst with <| inst_opcode := ISZERO;
                   inst_operands := [Var tmp] |>]
 End
@@ -559,9 +559,9 @@ Definition ao_cmp_prefer_iz_general_def:
     let (inner_id, inner) = fr "xor" in
     let (id, tmp) = fr "iz" in
     [<| inst_id := inner_id; inst_opcode := XOR;
-        inst_operands := [op1; op2]; inst_outputs := [inner] |>;
+        inst_operands := [op1; op2]; inst_outputs := [inner]; inst_alloc_pin := NONE |>;
      <| inst_id := id; inst_opcode := ISZERO;
-        inst_operands := [Var inner]; inst_outputs := [tmp] |>;
+        inst_operands := [Var inner]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>;
      inst with <| inst_opcode := ISZERO;
                   inst_operands := [Var tmp] |>]
 End
@@ -613,7 +613,7 @@ Definition ao_opt_comparator_def:
               (* eq x (-1) → iszero(not(x)) *)
               let (id, tmp) = fr "not" in
               [<| inst_id := id; inst_opcode := NOT;
-                  inst_operands := [op1]; inst_outputs := [tmp] |>;
+                  inst_operands := [op1]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>;
                inst with <| inst_opcode := ISZERO;
                             inst_operands := [Var tmp] |>]
             else
@@ -636,7 +636,7 @@ Definition ao_opt_comparator_def:
           else if opc = GT /\ lit_eq op2 0w then
             let (id, tmp) = fr "iz" in
             [<| inst_id := id; inst_opcode := ISZERO;
-                inst_operands := [op1]; inst_outputs := [tmp] |>;
+                inst_operands := [op1]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>;
              inst with <| inst_opcode := ISZERO;
                           inst_operands := [Var tmp] |>]
           (* Remaining comparators: iszero insertion/removal handled by
@@ -782,7 +782,7 @@ Definition ao_cmp_flip_apply_inst_def:
             SOME (cmp_out, iz_id, fresh) =>
               [<| inst_id := iz_id; inst_opcode := ISZERO;
                   inst_operands := [Var cmp_out];
-                  inst_outputs := [fresh] |>;
+                  inst_outputs := [fresh]; inst_alloc_pin := NONE |>;
                inst with <| inst_operands := [Var fresh] |>]
           | NONE => [inst]
 End

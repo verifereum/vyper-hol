@@ -281,7 +281,7 @@ End
 
 Theorem source_memory_write_ranges_ISTORE_lit[simp]:
   source_memory_write_ranges
-    (instruction id ISTORE [Lit off; Lit value] []) s = [(w2n off,32)]
+    (instruction id ISTORE [Lit off; Lit value] [] NONE) s = [(w2n off,32)]
 Proof
   simp[source_memory_write_ranges_def, fixed_source_write_range_def,
        venomStateTheory.eval_operand_def]
@@ -289,14 +289,14 @@ QED
 
 Theorem source_memory_write_ranges_ADD[simp]:
   source_memory_write_ranges
-    (instruction id ADD operands outputs) s = []
+    (instruction id ADD operands outputs pin) s = []
 Proof
   simp[source_memory_write_ranges_def]
 QED
 
 Theorem source_memory_write_ranges_MSTORE8_lit[simp]:
   source_memory_write_ranges
-    (instruction id MSTORE8 [Lit off; Lit value] []) s = [(w2n off,1)]
+    (instruction id MSTORE8 [Lit off; Lit value] [] NONE) s = [(w2n off,1)]
 Proof
   simp[source_memory_write_ranges_def, fixed_source_write_range_def,
        venomStateTheory.eval_operand_def]
@@ -304,7 +304,7 @@ QED
 
 Theorem source_memory_write_ranges_MCOPY_lit[simp]:
   source_memory_write_ranges
-    (instruction id MCOPY [Lit dst; Lit src; Lit sz] []) s =
+    (instruction id MCOPY [Lit dst; Lit src; Lit sz] [] NONE) s =
     [(w2n dst,w2n sz)]
 Proof
   simp[source_memory_write_ranges_def, sized_source_write_range_def,

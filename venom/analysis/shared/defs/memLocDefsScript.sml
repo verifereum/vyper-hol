@@ -108,12 +108,19 @@ End
    - ml_alloca = NONE: start = ml_offset (absolute address)
    - ml_alloca = SOME (Allocation aid): start = alloca_base + ml_offset
    Returns NONE when offset/size unknown or alloca not yet executed. *)
+Definition alloca_region_def:
+  alloca_region (pins : (num, num # num) fmap) s aid =
+    case FLOOKUP pins aid of
+      SOME r => SOME r
+    | NONE => FLOOKUP s.vs_allocas aid
+End
+
 Definition memloc_runtime_region_def:
-  memloc_runtime_region (ml : mem_loc) (s : venom_state) =
+  memloc_runtime_region pins (ml : mem_loc) (s : venom_state) =
     case (ml.ml_offset, ml.ml_size, ml.ml_alloca) of
       (SOME off, SOME sz, NONE) => SOME (off : num, sz : num)
     | (SOME off, SOME sz, SOME (Allocation aid)) =>
-        (case FLOOKUP s.vs_allocas aid of
+        (case alloca_region pins s aid of
            SOME p => SOME (FST p + off : num, sz)
          | NONE => NONE)
     | _ => NONE
@@ -152,10 +159,10 @@ End
  * Python gets this "for free" because it controls code generation.
  *)
 Definition memloc_within_alloca_def:
-  memloc_within_alloca (ml : mem_loc) (s : venom_state) ⇔
+  memloc_within_alloca pins (ml : mem_loc) (s : venom_state) ⇔
     case (ml.ml_offset, ml.ml_size, ml.ml_alloca) of
       (SOME off, SOME sz, SOME (Allocation aid)) =>
-        (case FLOOKUP s.vs_allocas aid of
+        (case alloca_region pins s aid of
            SOME p => off + sz ≤ SND p
          | NONE => T)
     | _ => T

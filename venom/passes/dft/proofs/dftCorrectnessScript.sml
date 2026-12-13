@@ -4803,11 +4803,11 @@ Definition assert_hoist_block_def:
     <| bb_label := "entry";
        bb_instructions :=
          [<|inst_id := 1; inst_opcode := MSTORE;
-            inst_operands := [Var "p"; Var "v"]; inst_outputs := []|>;
+            inst_operands := [Var "p"; Var "v"]; inst_outputs := []; inst_alloc_pin := NONE|>;
           <|inst_id := 2; inst_opcode := ASSERT;
-            inst_operands := [Var "x"]; inst_outputs := []|>;
+            inst_operands := [Var "x"]; inst_outputs := []; inst_alloc_pin := NONE|>;
           <|inst_id := 3; inst_opcode := RETURN;
-            inst_operands := [Var "p"; Lit 32w]; inst_outputs := []|>] |>
+            inst_operands := [Var "p"; Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>] |>
 End
 
 Theorem assert_hoist_schedule[local]:

@@ -9,7 +9,7 @@ Datatype:
     ((string, num # num) fmap) taint ir_function instruction venom_state
     (((string, frame_origin # (num # num)) fmap) list)
     ((string, frame_origin # (num # num)) fmap)
-    (origin_event list list) (origin_event list)
+    (origin_event list list) NONE (origin_event list)
 End
 
 Definition joint_config_reachable_def:

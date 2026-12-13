@@ -19,7 +19,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `~is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
   qabbrev_tac `copies = MAPi (\q a. <|inst_id := 0; inst_opcode := ASSIGN;
-        inst_operands := [a]; inst_outputs := [EL q outs]|>) ops` >>
+        inst_operands := [a]; inst_outputs := [EL q outs]; inst_alloc_pin := NONE|>) ops` >>
   qabbrev_tac `jump = i with <|inst_opcode := JMP; inst_operands := [Label r]; inst_outputs := []|>` >>
   `FILTER (\a. ~is_label_op a) ops = ops` by simp[FILTER_EQ_ID] >>
   `FST (rewrite_inline_inst args outs r i n) = copies ++ [jump]` by

@@ -420,7 +420,7 @@ End
 Definition pv_def_check_def:
   pv_def_check (pl : num list) ar pv inst <=>
     EVERY (\v. MEM v pv ==>
-             inst.inst_opcode = ALLOCA \/
+             (inst.inst_opcode = ALLOCA /\ inst.inst_alloc_pin = NONE) \/
              ((inst.inst_opcode = DALLOCA \/
                (inst.inst_opcode = PARAM /\
                 case inst.inst_operands of
@@ -433,19 +433,43 @@ Definition pv_def_check_def:
       inst.inst_outputs
 End
 
+Definition alloca_root_list_def:
+  alloca_root_list pinned fn =
+    FLAT (MAP (\inst. if inst.inst_opcode = ALLOCA /\
+                         IS_SOME inst.inst_alloc_pin = pinned then
+                        case inst_output inst of SOME out => [out] | NONE => []
+                      else [])
+              (fn_insts fn))
+End
+
+Definition pin_def_check_def:
+  pin_def_check pp inst <=>
+    EVERY (\v. MEM v pp ==>
+             (inst.inst_opcode = ALLOCA /\ IS_SOME inst.inst_alloc_pin) \/
+             (is_pointer_preserving_op inst.inst_opcode /\
+              EXISTS (\op. case op of Var u => MEM u pp | _ => F)
+                inst.inst_operands))
+      inst.inst_outputs
+End
+
 Definition fn_ptr_ok_check_def:
   fn_ptr_ok_check PL fn <=>
-    let ar = opcode_root_list ALLOCA fn in
+    let ar = alloca_root_list F fn in
     let pr = opcode_root_list DALLOCA fn ++ param_root_list (PL fn.fn_name) fn in
+    let pins = alloca_root_list T fn in
     let restore_ok = pre_fmp_syntax_ok fn in
     case (pv_closure fn (ar ++ pr), pv_closure fn ar,
-          pv_closure fn (FILTER (\v. ~MEM v ar) pr)) of
-      (SOME pv, SOME pva, SOME pvo) =>
+          pv_closure fn (FILTER (\v. ~MEM v ar) pr),
+          pv_closure fn pins, pv_closure fn (ar ++ pr ++ pins)) of
+      (SOME pv, SOME pva, SOME pvo, SOME pp, SOME pu) =>
         fn.fn_forced_alloc_positions = FEMPTY /\
+        EVERY (\v. ~MEM v pp) pv /\
+        pin_access_ok (\v. MEM v pp) fn /\
         EVERY (\inst. ((inst.inst_opcode = SETFMP /\ restore_ok) \/
-                       inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
-                      phi_check pv inst /\ write_excl_check pva pvo inst /\
-                      pv_def_check (PL fn.fn_name) ar pv inst)
+                       inst_ptr_ok_check PL pv inst) /\ affine_check pu inst /\
+                      phi_check pu inst /\ write_excl_check pva pvo inst /\
+                      pv_def_check (PL fn.fn_name) ar pv inst /\
+                      pin_def_check pp inst)
           (fn_insts fn)
     | _ => F
 End

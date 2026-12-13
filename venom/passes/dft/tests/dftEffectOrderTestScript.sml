@@ -6,13 +6,13 @@ Ancestors dftDefs venomInst finite_map
 Definition effect_order_program_def:
   effect_order_program =
     [<|inst_id := 1; inst_opcode := SSTORE;
-       inst_operands := [Lit 0w; Lit 5w]; inst_outputs := []|>;
+       inst_operands := [Lit 0w; Lit 5w]; inst_outputs := []; inst_alloc_pin := NONE|>;
      <|inst_id := 2; inst_opcode := MSTORE;
-       inst_operands := [Lit 0w; Lit 1w]; inst_outputs := []|>;
+       inst_operands := [Lit 0w; Lit 1w]; inst_outputs := []; inst_alloc_pin := NONE|>;
      <|inst_id := 3; inst_opcode := SHA3;
-       inst_operands := [Lit 0w; Lit 64w]; inst_outputs := ["hash"]|>;
+       inst_operands := [Lit 0w; Lit 64w]; inst_outputs := ["hash"]; inst_alloc_pin := NONE|>;
      <|inst_id := 4; inst_opcode := INVOKE;
-       inst_operands := [Label "g"]; inst_outputs := []|>]
+       inst_operands := [Label "g"]; inst_outputs := []; inst_alloc_pin := NONE|>]
 End
 
 Theorem effect_order_storage_before_memory:

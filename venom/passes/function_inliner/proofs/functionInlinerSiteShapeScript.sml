@@ -986,7 +986,7 @@ Proof
      pop_assum mp_tac >> simp[no_param_insts_def, EVERY_MAP]) >>
   qabbrev_tac `j = <|inst_id := n; inst_opcode := JMP;
     inst_operands := [Label (case (clone_function p callee).fn_blocks of
-                          [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>` >>
+                          [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_alloc_pin := NONE|>` >>
   qabbrev_tac `extras = SND (renumber_inline_blocks (SUC n) raw)` >>
   `~is_param_opcode j.inst_opcode` by simp[Abbr `j`, is_param_opcode_def] >>
   `EVERY (\bb. no_param_insts bb.bb_instructions) extras` by
@@ -1260,7 +1260,7 @@ Theorem inline_cfg_call_jump:
   bb_succs (bb with bb_instructions := TAKE i bb.bb_instructions ++
     [<|inst_id := n; inst_opcode := JMP;
        inst_operands := [Label (case (clone_function p callee).fn_blocks of
-         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>]) =
+         [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []; inst_alloc_pin := NONE|>]) =
   [STRCAT p (HD callee.fn_blocks).bb_label]
 Proof
   Cases_on `callee.fn_blocks` >- simp[] >>
@@ -2415,7 +2415,7 @@ Proof
   simp[inline_da_writes_def, MEM_APPEND, indexedListsTheory.MEM_MAPi, LENGTH_TAKE_EQ] >>
   rename1 `v = EL n outs` >>
   qexists_tac `<|inst_id := 0; inst_opcode := ASSIGN;
-    inst_operands := [EL n (TAKE (LENGTH rops - 1) rops)]; inst_outputs := [EL n outs]|>` >>
+    inst_operands := [EL n (TAKE (LENGTH rops - 1) rops)]; inst_outputs := [EL n outs]; inst_alloc_pin := NONE|>` >>
   simp[FILTER_EQ_ID, EVERY_TAKE, LENGTH_TAKE_EQ] >>
   disj1_tac >> qexists_tac `n` >> simp[] >> decide_tac
 QED

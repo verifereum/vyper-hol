@@ -77,7 +77,8 @@ Definition build_forwarding_assigns_def:
       inst_id := id_base;
       inst_opcode := ASSIGN;
       inst_operands := [Var var];
-      inst_outputs := [new_var]
+      inst_outputs := [new_var];
+      inst_alloc_pin := NONE
     |> in
     let (rest_repls, rest_insts) =
       build_forwarding_assigns split_label (id_base + 1) vars in
@@ -96,7 +97,8 @@ Definition build_split_block_def:
       inst_id := id_base + LENGTH fwd_vars;
       inst_opcode := JMP;
       inst_operands := [Label target_bb.bb_label];
-      inst_outputs := []
+      inst_outputs := [];
+      inst_alloc_pin := NONE
     |> in
     let split_bb = <|
       bb_label := split_label;
@@ -222,7 +224,7 @@ Definition build_forwarding_assigns_supply_def:
       (rest_repls,rest_insts,s3) =>
       ((var,new_var)::rest_repls,
        <| inst_id := id; inst_opcode := ASSIGN;
-          inst_operands := [Var var]; inst_outputs := [new_var] |>
+          inst_operands := [Var var]; inst_outputs := [new_var]; inst_alloc_pin := NONE |>
          :: rest_insts,
        s3)
 End
@@ -241,7 +243,7 @@ Definition build_split_block_supply_def:
             fwd_insts ++
             [<| inst_id := jmp_id; inst_opcode := JMP;
                 inst_operands := [Label target_bb.bb_label];
-                inst_outputs := [] |>] |>,
+                inst_outputs := []; inst_alloc_pin := NONE |>] |>,
        var_repls,s3)
 End
 

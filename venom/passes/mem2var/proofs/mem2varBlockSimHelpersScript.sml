@@ -2174,7 +2174,7 @@ Theorem m2v_promote_return_format:
       inst.inst_operands = [Var ao; sz_op] /\
       m2v_promote_inst pvar ao sz inst =
         [<|inst_id := inst.inst_id; inst_opcode := MSTORE;
-           inst_operands := [Var ao; Var pvar]; inst_outputs := []|>;
+           inst_operands := [Var ao; Var pvar]; inst_outputs := []; inst_alloc_pin := NONE|>;
          inst]
 Proof
   rpt strip_tac >>

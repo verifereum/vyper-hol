@@ -62,13 +62,13 @@ QED
 
 Theorem ld_dload_expansion_ghost_exit:
   X = [<|inst_id := ai; inst_opcode := ALLOCA;
-         inst_operands := [Lit 32w]; inst_outputs := [a]|>;
+         inst_operands := [Lit 32w]; inst_outputs := [a]; inst_alloc_pin := NONE|>;
        <|inst_id := zi; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [off; Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
-         inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []|>;
+         inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>;
        <|inst_id := mi; inst_opcode := MLOAD;
-         inst_operands := [Var a]; inst_outputs := [out]|>] /\
+         inst_operands := [Var a]; inst_outputs := [out]; inst_alloc_pin := NONE|>] /\
   a <> z /\ out <> a /\ out <> z /\ off <> Var a /\
   inst.inst_opcode = DLOAD /\ inst.inst_operands = [off] /\
   inst.inst_outputs = [out] /\

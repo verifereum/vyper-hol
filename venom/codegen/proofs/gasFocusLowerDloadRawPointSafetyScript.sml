@@ -54,9 +54,9 @@ QED
    CODECOPY, use just the DLOADBYTES write range already bounded at t0. *)
 Theorem ld_focus_bytes_prefix_raw[local]:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [off; Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
-         inst_operands := [dest; Var z; len]; inst_outputs := []|>] /\
+         inst_operands := [dest; Var z; len]; inst_outputs := []; inst_alloc_pin := NONE|>] /\
   dest <> Var z /\ len <> Var z /\
   inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
   raw_mem_ok C fn inst t0 /\ inst_mem_below_frontiers inst t0 /\

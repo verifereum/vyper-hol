@@ -424,7 +424,7 @@ Definition phis_for_block_def:
       <| inst_id := pa.pa_phi_id;
          inst_opcode := PHI;
          inst_operands := pa.pa_phi_ops;
-         inst_outputs := [pa.pa_phi_out] |>)
+         inst_outputs := [pa.pa_phi_out]; inst_alloc_pin := NONE |>)
     (FILTER (\pa. pa.pa_join_lbl = lbl) actions)
 End
 

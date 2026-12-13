@@ -8,9 +8,9 @@ Ancestors lowerDloadMemoryWritePointEffect[qualified] contextActiveInstProps
 
 Theorem ld_dloadbytes_prefix_observations:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [off; Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
-         inst_operands := [dest; Var z; len]; inst_outputs := []|>] /\
+         inst_operands := [dest; Var z; len]; inst_outputs := []; inst_alloc_pin := NONE|>] /\
   dest <> Var z /\ len <> Var z /\
   ld_prefix C' fn' X p 1 t0 t1 ==>
   eval_operand dest t1 = eval_operand dest t0 /\
@@ -34,9 +34,9 @@ QED
 
 Theorem ld_dloadbytes_trace_operands:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [off; Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
-         inst_operands := [dest; Var z; len]; inst_outputs := []|>] /\
+         inst_operands := [dest; Var z; len]; inst_outputs := []; inst_alloc_pin := NONE|>] /\
   dest <> Var z /\ len <> Var z /\
   ld_prefix C' fn' X p 1 t0 t1 /\
   step_inst fuel C' (EL 1 X) t1 = OK u ==>
@@ -64,9 +64,9 @@ Theorem ld_dloadbytes_supply_temporary:
   lower_dload_inst_supply supply inst = (X,rest) ==>
   ?ai ci z. X =
     [<|inst_id := ai; inst_opcode := ADD;
-       inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+       inst_operands := [off;Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
      <|inst_id := ci; inst_opcode := CODECOPY;
-       inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
+       inst_operands := [dest;Var z;len]; inst_outputs := []; inst_alloc_pin := NONE|>] /\
     ~MEM z supply.irs_used_vars /\ dest <> Var z /\ len <> Var z
 Proof
   strip_tac >>
@@ -228,9 +228,9 @@ Theorem ld_dloadbytes_envelope_temporary:
   inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] ==>
   ?ai ci z. X =
     [<|inst_id := ai; inst_opcode := ADD;
-       inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+       inst_operands := [off;Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
      <|inst_id := ci; inst_opcode := CODECOPY;
-       inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
+       inst_operands := [dest;Var z;len]; inst_outputs := []; inst_alloc_pin := NONE|>] /\
     ~MEM z (fn_ir_vars fn) /\ dest <> Var z /\ len <> Var z
 Proof
   strip_tac >> drule_all ld_active_envelope_origin >> strip_tac >>
@@ -249,13 +249,13 @@ Theorem ld_dload_supply_temporary:
   MEM out supply.irs_used_vars /\ lower_dload_inst_supply supply inst = (X,rest) ==>
   ?ai zi ci mi a z. X =
     [<|inst_id := ai; inst_opcode := ALLOCA;
-       inst_operands := [Lit 32w]; inst_outputs := [a]|>;
+       inst_operands := [Lit 32w]; inst_outputs := [a]; inst_alloc_pin := NONE|>;
      <|inst_id := zi; inst_opcode := ADD;
-       inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+       inst_operands := [off;Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
      <|inst_id := ci; inst_opcode := CODECOPY;
-       inst_operands := [Var a;Var z;Lit 32w]; inst_outputs := []|>;
+       inst_operands := [Var a;Var z;Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>;
      <|inst_id := mi; inst_opcode := MLOAD;
-       inst_operands := [Var a]; inst_outputs := [out]|>] /\
+       inst_operands := [Var a]; inst_outputs := [out]; inst_alloc_pin := NONE|>] /\
     a <> z /\ out <> a /\ out <> z /\ off <> Var a /\
     ~MEM a supply.irs_used_vars /\ ~MEM z supply.irs_used_vars
 Proof
@@ -273,13 +273,13 @@ Theorem ld_dload_envelope_temporary:
   inst.inst_opcode = DLOAD /\ inst.inst_operands = [off] /\ inst.inst_outputs = [out] ==>
   ?ai zi ci mi a z. X =
     [<|inst_id := ai; inst_opcode := ALLOCA;
-       inst_operands := [Lit 32w]; inst_outputs := [a]|>;
+       inst_operands := [Lit 32w]; inst_outputs := [a]; inst_alloc_pin := NONE|>;
      <|inst_id := zi; inst_opcode := ADD;
-       inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+       inst_operands := [off;Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
      <|inst_id := ci; inst_opcode := CODECOPY;
-       inst_operands := [Var a;Var z;Lit 32w]; inst_outputs := []|>;
+       inst_operands := [Var a;Var z;Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>;
      <|inst_id := mi; inst_opcode := MLOAD;
-       inst_operands := [Var a]; inst_outputs := [out]|>] /\
+       inst_operands := [Var a]; inst_outputs := [out]; inst_alloc_pin := NONE|>] /\
     a <> z /\ out <> a /\ out <> z /\ off <> Var a /\
     ~MEM a (fn_ir_vars fn) /\ ~MEM z (fn_ir_vars fn) /\
     ld_private f inst.inst_id ai
@@ -423,9 +423,9 @@ Theorem ld_sync_dloadbytes_trace_evaluations_static:
   ld_prefix C' fn' X p 1 t0 t1 /\ step_inst fuel C' (EL 1 X) t1 = OK u ==>
   ?ai ci z dw dw' ow nw basew.
     X = [<|inst_id := ai; inst_opcode := ADD;
-           inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+           inst_operands := [off;Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
          <|inst_id := ci; inst_opcode := CODECOPY;
-           inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
+           inst_operands := [dest;Var z;len]; inst_outputs := []; inst_alloc_pin := NONE|>] /\
     ~MEM z (fn_ir_vars fn) /\
     eval_operand dest s = SOME dw /\ eval_operand off s = SOME ow /\
     eval_operand len s = SOME nw /\
@@ -542,9 +542,9 @@ Theorem ld_sync_dloadbytes_trace_evaluations:
   ld_prefix C' fn' X p 1 t0 t1 /\ step_inst fuel C' (EL 1 X) t1 = OK u ==>
   ?ai ci z dw dw' ow nw basew.
     X = [<|inst_id := ai; inst_opcode := ADD;
-           inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+           inst_operands := [off;Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
          <|inst_id := ci; inst_opcode := CODECOPY;
-           inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
+           inst_operands := [dest;Var z;len]; inst_outputs := []; inst_alloc_pin := NONE|>] /\
     ~MEM z (fn_ir_vars fn) /\
     eval_operand dest s = SOME dw /\ eval_operand off s = SOME ow /\
     eval_operand len s = SOME nw /\

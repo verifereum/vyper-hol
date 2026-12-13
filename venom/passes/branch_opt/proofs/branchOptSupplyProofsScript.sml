@@ -36,7 +36,7 @@ Theorem branch_opt_block_supply_cases[local]:
      fresh_ir_var s = (tmp,s1) /\ fresh_inst_id s1 = (id,s') /\
      bb' = bb with bb_instructions :=
        front ++ [<| inst_id := id; inst_opcode := ISZERO;
-                    inst_operands := [Var v]; inst_outputs := [tmp] |>;
+                    inst_operands := [Var v]; inst_outputs := [tmp]; inst_alloc_pin := NONE |>;
                  t with inst_operands := [Var tmp; Label g; Label f]])
 Proof
   strip_tac >>

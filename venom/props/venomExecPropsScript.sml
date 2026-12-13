@@ -34,7 +34,7 @@ Theorem step_iszero_value:
   !s cond_op out id cond.
     eval_operand cond_op s = SOME cond ==>
     step_inst_base <| inst_id := id; inst_opcode := ISZERO;
-                 inst_operands := [cond_op]; inst_outputs := [out] |> s =
+                 inst_operands := [cond_op]; inst_outputs := [out]; inst_alloc_pin := NONE |> s =
     OK (update_var out (bool_to_word (cond = 0w)) s)
 Proof
   ACCEPT_TAC venomExecProofsTheory.step_iszero_value
@@ -44,7 +44,7 @@ Theorem step_assert_behavior:
   !s cond_op id cond.
     eval_operand cond_op s = SOME cond ==>
     step_inst_base <| inst_id := id; inst_opcode := ASSERT;
-                 inst_operands := [cond_op]; inst_outputs := [] |> s =
+                 inst_operands := [cond_op]; inst_outputs := []; inst_alloc_pin := NONE |> s =
     if cond = 0w then
       Abort Revert_abort (revert_state (set_returndata [] s))
     else OK s
@@ -57,7 +57,7 @@ Theorem step_revert_behavior:
     eval_operand off_op s = SOME off /\
     eval_operand sz_op s = SOME sz ==>
     step_inst_base <| inst_id := id; inst_opcode := REVERT;
-                 inst_operands := [off_op; sz_op]; inst_outputs := [] |> s =
+                 inst_operands := [off_op; sz_op]; inst_outputs := []; inst_alloc_pin := NONE |> s =
     Abort Revert_abort
       (revert_state
         (set_returndata
@@ -70,7 +70,7 @@ QED
 Theorem step_jmp_behavior:
   !s lbl id.
     step_inst_base <| inst_id := id; inst_opcode := JMP;
-                 inst_operands := [Label lbl]; inst_outputs := [] |> s =
+                 inst_operands := [Label lbl]; inst_outputs := []; inst_alloc_pin := NONE |> s =
     OK (jump_to lbl s)
 Proof
   ACCEPT_TAC venomExecProofsTheory.step_jmp_behavior
@@ -81,7 +81,7 @@ Theorem step_jnz_behavior:
     eval_operand cond_op s = SOME cond ==>
     step_inst_base <| inst_id := id; inst_opcode := JNZ;
                  inst_operands := [cond_op; Label if_nonzero; Label if_zero];
-                 inst_outputs := [] |> s =
+                 inst_outputs := []; inst_alloc_pin := NONE |> s =
     if cond <> 0w then OK (jump_to if_nonzero s)
     else OK (jump_to if_zero s)
 Proof

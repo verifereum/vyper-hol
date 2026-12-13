@@ -282,7 +282,7 @@ Theorem ao_cmp_insert_apply:
   v IN set s'.irs_used_vars DIFF set s.irs_used_vars /\
   ao_cmp_flip_apply_inst flips removes named inst =
     [<|inst_id := id; inst_opcode := ISZERO;
-       inst_operands := [Var out]; inst_outputs := [v]|>;
+       inst_operands := [Var out]; inst_outputs := [v]; inst_alloc_pin := NONE|>;
      inst with inst_operands := [Var v]]
 Proof
   strip_tac >> drule_all ao_cmp_named_lookup >> strip_tac >>

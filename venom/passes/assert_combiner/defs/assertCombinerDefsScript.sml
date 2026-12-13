@@ -193,9 +193,9 @@ Definition ac_merge_inst_def:
                ((mc.mc_second_id, Var or_v) :: merged_preds,
                 [<| inst_id := or_id; inst_opcode := OR;
                     inst_operands := [actual_first_pred; mc.mc_second_pred];
-                    inst_outputs := [or_v] |>;
+                    inst_outputs := [or_v]; inst_alloc_pin := NONE |>;
                  <| inst_id := iz_id; inst_opcode := ISZERO;
-                    inst_operands := [Var or_v]; inst_outputs := [iz_v] |>],
+                    inst_operands := [Var or_v]; inst_outputs := [iz_v]; inst_alloc_pin := NONE |>],
                 SOME iz_v, s4))
       | NONE => (merged_preds, [], NONE, sup) in
     (* Phase 2: if this is also a "first" assert — NOP it *)

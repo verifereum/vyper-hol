@@ -104,10 +104,10 @@ QED
 Theorem ptr_terminal_repeated_operand_probe:
   ~ptr_use_ok P {"p"}
     <|inst_id := 1; inst_opcode := RETURN;
-      inst_operands := [Var "p"; Var "p"]; inst_outputs := []|> /\
+      inst_operands := [Var "p"; Var "p"]; inst_outputs := []; inst_alloc_pin := NONE|> /\
   ~ptr_use_ok P {"p"}
     <|inst_id := 1; inst_opcode := REVERT;
-      inst_operands := [Var "p"; Var "p"]; inst_outputs := []|>
+      inst_operands := [Var "p"; Var "p"]; inst_outputs := []; inst_alloc_pin := NONE|>
 Proof
   simp[ptr_use_ok_def, is_pointer_preserving_op_def,
        mem_read_ops_def, mem_write_ops_def] >>

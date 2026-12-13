@@ -61,7 +61,7 @@ Proof
   qpat_x_assum `actions = _` SUBST_ALL_TAC >>
   irule le_generated_phi_capture >>
   qexistsl [`<|inst_id := pa.pa_phi_id; inst_opcode := PHI;
-               inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]|>`,
+               inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]; inst_alloc_pin := NONE|>`,
             `phis_for_block (l1 ++ pa::l2) lbl ++ rest`, `pairs`,
             `le_phi_prefix (phis_for_block l2 lbl ++ rest)`,
             `phis_for_block l1 lbl`, `pred`, `s`, `v`] >>
@@ -82,10 +82,10 @@ Theorem le_phi_capture_overwritten_incoming:
   eval_phis s
     [<|inst_id := 0; inst_opcode := PHI;
        inst_operands := mk_phi_ops_from_pairs [("p","x")];
-       inst_outputs := ["$le_phi_probe"]|>;
+       inst_outputs := ["$le_phi_probe"]; inst_alloc_pin := NONE|>;
      <|inst_id := 1; inst_opcode := PHI;
        inst_operands := [Label "p"; Var "y"];
-       inst_outputs := ["x"]|>] =
+       inst_outputs := ["x"]; inst_alloc_pin := NONE|>] =
   OK (update_var "$le_phi_probe" w (update_var "x" z s)) /\
   lookup_var "$le_phi_probe" (update_var "$le_phi_probe" w (update_var "x" z s)) = SOME w /\
   lookup_var "x" (update_var "$le_phi_probe" w (update_var "x" z s)) = SOME z

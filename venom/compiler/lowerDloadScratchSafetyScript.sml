@@ -106,13 +106,13 @@ QED
 (* The expansion's ALLOCA is its only frontier move: 32 bytes, once. *)
 Theorem lower_dload_prefix_alloca_next[local]:
   X = [<|inst_id := ai; inst_opcode := ALLOCA;
-         inst_operands := [Lit 32w]; inst_outputs := [a]|>;
+         inst_operands := [Lit 32w]; inst_outputs := [a]; inst_alloc_pin := NONE|>;
        <|inst_id := zi; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [off; Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
-         inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []|>;
+         inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>;
        <|inst_id := mi; inst_opcode := MLOAD;
-         inst_operands := [Var a]; inst_outputs := [out]|>] ==>
+         inst_operands := [Var a]; inst_outputs := [out]; inst_alloc_pin := NONE|>] ==>
   !h t. ld_prefix C fn X p h t0 t ==>
     t.vs_alloca_next <= t0.vs_alloca_next +
       (if FLOOKUP t0.vs_allocas ai = NONE then 32 else 0)
@@ -147,13 +147,13 @@ QED
 
 Theorem lower_dload_prefix_scratch:
   X = [<|inst_id := ai; inst_opcode := ALLOCA;
-         inst_operands := [Lit 32w]; inst_outputs := [a]|>;
+         inst_operands := [Lit 32w]; inst_outputs := [a]; inst_alloc_pin := NONE|>;
        <|inst_id := zi; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [off; Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
-         inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []|>;
+         inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>;
        <|inst_id := mi; inst_opcode := MLOAD;
-         inst_operands := [Var a]; inst_outputs := [out]|>] /\
+         inst_operands := [Var a]; inst_outputs := [out]; inst_alloc_pin := NONE|>] /\
   a <> z /\ t0.vs_alloca_next < dimword(:256) /\
   (FLOOKUP t0.vs_allocas ai = NONE ==>
     t0.vs_alloca_next + 32 < dimword(:256)) /\
@@ -209,13 +209,13 @@ QED
 
 Theorem lower_dload_expansion_prefix_raw:
   X = [<|inst_id := ai; inst_opcode := ALLOCA;
-         inst_operands := [Lit 32w]; inst_outputs := [a]|>;
+         inst_operands := [Lit 32w]; inst_outputs := [a]; inst_alloc_pin := NONE|>;
        <|inst_id := zi; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [off; Label "code_end"]; inst_outputs := [z]; inst_alloc_pin := NONE|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
-         inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []|>;
+         inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []; inst_alloc_pin := NONE|>;
        <|inst_id := mi; inst_opcode := MLOAD;
-         inst_operands := [Var a]; inst_outputs := [out]|>] /\
+         inst_operands := [Var a]; inst_outputs := [out]; inst_alloc_pin := NONE|>] /\
   a <> z /\ t0.vs_alloca_next < dimword(:256) /\
   w2n t0.vs_initial_fmp <= w2n t0.vs_fmp /\
   (FLOOKUP t0.vs_allocas ai = NONE ==>

@@ -78,3 +78,8 @@ Definition mk_concretize_layout_def:
           NONE => NONE
         | SOME eom => SOME <| cl_positions := positions; cl_eom := eom |>
 End
+
+Definition reserved_covers_def:
+  reserved_covers reserved (pos : num, size : num) <=>
+    EXISTS (\(rpos,rsize). rpos <= pos /\ pos + size <= rpos + rsize) reserved
+End

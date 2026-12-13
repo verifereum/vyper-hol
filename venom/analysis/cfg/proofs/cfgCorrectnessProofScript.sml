@@ -33,7 +33,7 @@ Definition ce_fn1_def:
   ce_fn1 = mk_raw_function "f" [
     <| bb_label := "a";
        bb_instructions := [<| inst_id := 0; inst_opcode := JMP;
-         inst_operands := [Label "b"]; inst_outputs := [] |>] |>]
+         inst_operands := [Label "b"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>]
 End
 
 (* CE2: duplicate label "a" — first block "a"→"b", second "a"→STOP.
@@ -42,13 +42,13 @@ Definition ce_fn2_def:
   ce_fn2 = mk_raw_function "f" [
     <| bb_label := "a";
        bb_instructions := [<| inst_id := 0; inst_opcode := JMP;
-         inst_operands := [Label "b"]; inst_outputs := [] |>] |>;
+         inst_operands := [Label "b"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
     <| bb_label := "b";
        bb_instructions := [<| inst_id := 1; inst_opcode := STOP;
-         inst_operands := []; inst_outputs := [] |>] |>;
+         inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
     <| bb_label := "a";
        bb_instructions := [<| inst_id := 2; inst_opcode := STOP;
-         inst_operands := []; inst_outputs := [] |>] |>]
+         inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>] |>]
 End
 
 (* CE3: cross-edge graph for preorder_order.
@@ -59,16 +59,16 @@ Definition ce_fn3_def:
   ce_fn3 = mk_raw_function "f" [
     <| bb_label := "entry";
        bb_instructions := [<| inst_id := 0; inst_opcode := JMP;
-         inst_operands := [Label "a"; Label "s"]; inst_outputs := [] |>] |>;
+         inst_operands := [Label "a"; Label "s"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
     <| bb_label := "s";
        bb_instructions := [<| inst_id := 1; inst_opcode := JMP;
-         inst_operands := [Label "b"]; inst_outputs := [] |>] |>;
+         inst_operands := [Label "b"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
     <| bb_label := "b";
        bb_instructions := [<| inst_id := 2; inst_opcode := STOP;
-         inst_operands := []; inst_outputs := [] |>] |>;
+         inst_operands := []; inst_outputs := []; inst_alloc_pin := NONE |>] |>;
     <| bb_label := "a";
        bb_instructions := [<| inst_id := 3; inst_opcode := JMP;
-         inst_operands := [Label "b"]; inst_outputs := [] |>] |>]
+         inst_operands := [Label "b"]; inst_outputs := []; inst_alloc_pin := NONE |>] |>]
 End
 
 (* ==========================================================================
