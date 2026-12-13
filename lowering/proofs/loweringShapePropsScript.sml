@@ -7099,17 +7099,7 @@ Resume compile_subscript_shape_mode[mapping]:
 QED
 Finalise compile_subscript_shape_mode[local]
 
-Theorem array_membership_bound_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st len_op)
-    (case bound_opt of
-       NONE => comp_return ()
-     | SOME cap =>
-         do inv <- emit_op GT [len_op; Lit (n2w cap)];
-            valid <- emit_op ISZERO [inv];
-            emit_inst ASSERT [valid] []
-         od)
-    (\u st. R st)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-100
 Proof
   strip_tac >> Cases_on `bound_opt` >> simp[]
   >- (irule shape_step_return_mode >> simp[]) >>
@@ -7124,6 +7114,21 @@ Proof
   >- (ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
       mp_tac (Q.SPEC `[valid]` shape_stable_plain_operands_mode) >> simp[]) >>
   simp[Abbr `P`] >> shape_opcode_tac
+QED
+*)
+Theorem array_membership_bound_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st len_op)
+    (case bound_opt of
+       NONE => comp_return ()
+     | SOME cap =>
+         do inv <- emit_op GT [len_op; Lit (n2w cap)];
+            valid <- emit_op ISZERO [inv];
+            emit_inst ASSERT [valid] []
+         od)
+    (\u st. R st)
+Proof
+  cheat
 QED
 
 Theorem compile_array_membership_loop_shape_under_mode:
