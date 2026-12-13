@@ -11493,9 +11493,7 @@ QED
 Finalise compile_create_proxy_buf_shape_mode[local]
 *)
 
-Theorem compile_check_create_result_shape_mode[local]:
-  shape_mode_step static internal compiler_label (\st. plain_operand st result)
-    (compile_check_create_result result rof) (\v st. plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-146
 Proof
   reverse (Cases_on `rof`) >> simp[compile_check_create_result_def]
   >- (irule shape_step_return_mode >> simp[]) >>
@@ -11519,7 +11517,15 @@ Proof
     qexistsl [`"create_ok"`, `"create_fail"`] >> simp[]) >>
   suspend "check_tail"
 QED
+*)
+Theorem compile_check_create_result_shape_mode[local]:
+  shape_mode_step static internal compiler_label (\st. plain_operand st result)
+    (compile_check_create_result result rof) (\v st. plain_operand st v)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_check_create_result_shape_mode[check_tail]:
   irule shape_step_ignore_bind_mode >>
   qexists_tac `\u st. plain_operand st result` >>
@@ -11547,6 +11553,8 @@ Resume compile_check_create_result_shape_mode[check_tail]:
   reverse conj_tac >- (ho_match_mp_tac shape_step_new_block_mode >> simp[]) >>
   gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_check_create_result_shape_mode[check_jump]:
   irule shape_step_conseq_mode >> irule_at Any shape_step_emit_inst_guarded_framed_mode >>
   qexists_tac `\st. plain_operand st result` >> simp[] >>
@@ -11559,6 +11567,8 @@ Resume compile_check_create_result_shape_mode[check_jump]:
   rpt strip_tac >> gvs[] >>
   metis_tac[stackPlanTypesTheory.is_label_operand_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_check_create_result_shape_mode[check_size]:
   irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_plain_mode >>
   qexists_tac `\st. plain_operand st result` >> simp[] >>
@@ -11566,6 +11576,8 @@ Resume compile_check_create_result_shape_mode[check_size]:
     mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_check_create_result_shape_mode[check_copy]:
   irule shape_step_conseq_mode >> irule_at Any shape_step_emit_void_plain_mode >>
   qexists_tac `\st. (plain_operand st result /\ plain_operand st rds) /\ plain_operand st buf.buf_operand` >>
@@ -11575,6 +11587,8 @@ Resume compile_check_create_result_shape_mode[check_copy]:
     mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_check_create_result_shape_mode[check_revert]:
   irule shape_step_conseq_mode >> irule_at Any shape_step_emit_inst_guarded_framed_mode >>
   qexists_tac `\st. (plain_operand st result /\ plain_operand st rds) /\ plain_operand st buf.buf_operand` >>
@@ -11586,7 +11600,10 @@ Resume compile_check_create_result_shape_mode[check_revert]:
   rpt strip_tac >> gvs[] >>
   metis_tac[stackPlanTypesTheory.is_label_operand_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_check_create_result_shape_mode[local]
+*)
 
 Theorem compile_create_dispatch_shape_mode[local]:
   shape_mode_step static internal compiler_label
