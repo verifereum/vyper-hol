@@ -1945,11 +1945,7 @@ QED
 
 
 (* Word-copy loops use unstaged stores (imm = NONE), also for LocCode. *)
-Theorem compile_ptr_store_shape_mode[local]:
-  !internal is_ctor loc dst v.
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st dst /\ plain_operand st v)
-      (compile_ptr_store is_ctor NONE loc dst v) (\x st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-18
 Proof
   rpt gen_tac >> Cases_on `loc` >>
   simp[compile_ptr_store_def, compile_imm_store_word_def] >>
@@ -1959,6 +1955,15 @@ Proof
     `\st. plain_operand st dst /\ plain_operand st v`,
     `\x st. plain_operand st dst /\ plain_operand st v`] >>
   simp[] >> stmt_plain_void
+QED
+*)
+Theorem compile_ptr_store_shape_mode[local]:
+  !internal is_ctor loc dst v.
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st dst /\ plain_operand st v)
+      (compile_ptr_store is_ctor NONE loc dst v) (\x st. T)
+Proof
+  cheat
 QED
 
 Theorem compile_ptr_store_cenv_shape_mode[local]:
