@@ -6,7 +6,7 @@ Ancestors
 
 Theorem intcall_declared_return_type_mods:
   contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) ==>
   cenv.ce_func_return_type (nsid_to_string (src,name)) = ret /\
   type_widens_to (get_tenv cx) ret ann

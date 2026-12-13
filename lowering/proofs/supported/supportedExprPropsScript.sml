@@ -30,7 +30,7 @@ Definition expr_test_address_def:
 End
 
 Definition expr_test_internal_def:
-  expr_test_internal = Call (BaseT (UintT 256)) (IntCall (NONE,"helper"))
+  expr_test_internal = Call (BaseT (UintT 256)) (IntCall F (NONE,"helper"))
     [expr_test_uint] NONE
 End
 

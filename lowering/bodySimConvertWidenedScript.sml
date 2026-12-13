@@ -28,7 +28,7 @@ Theorem body_convert_widened_call_arg:
     !tops ctx func cenv env ty st.
       body_inv tops ctx cenv cx /\
       expr_body_pre cenv cx env (TypeBuiltin v11 Convert typ [e1]) st /\
-      (?a f cargs d. e1 = Call a (IntCall f) cargs d) /\
+      (?a f cargs d abstract. e1 = Call a (IntCall abstract f) cargs d) /\
       lowered_value_type cenv e1 <> expr_type e1 ==>
       expr_sim ctx func cenv cx ty (TypeBuiltin v11 Convert typ [e1]) st /\
       expr_vv_sim ctx func cenv cx ty (TypeBuiltin v11 Convert typ [e1]) st
@@ -36,19 +36,20 @@ Proof
   rpt gen_tac >> simp[body_exprs_ok_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >> gvs[] >>
   drule expr_body_pre_convert >> strip_tac >> gvs[] >>
-  rename1 `Call a (IntCall fid) args drv` >>
-  `expr_sim ctx func cenv cx a (Call a (IntCall fid) args drv) st` by
+  rename1 `Call a (IntCall abstract fid) args drv` >>
+  `expr_sim ctx func cenv cx a (Call a (IntCall abstract fid) args drv) st /\
+    expr_vv_sim ctx func cenv cx a (Call a (IntCall abstract fid) args drv) st` by
     (gvs[Once body_expr_ok_def] >> metis_tac[]) >>
   `expr_sim ctx func cenv cx ty
-     (TypeBuiltin typ Convert typ [Call a (IntCall fid) args drv]) st` by
+     (TypeBuiltin typ Convert typ [Call a (IntCall abstract fid) args drv]) st` by
     (Cases_on `is_bytestring_type typ`
      >- (irule intcall_convert_bytestring_sim >> metis_tac[]) >>
      Cases_on `is_bytestring_type a`
      >- (irule intcall_convert_from_bytestring_sim >> metis_tac[]) >>
      suspend "scalar") >>
   simp[] >> Cases_on `is_bytestring_type typ`
-  >- metis_tac[exprSimConvertBytesTheory.expr_vv_sim_convert_bytestring,
-                exprSimConvertBytesTheory.valid_conversion_to_bytestring] >>
+  >- (irule exprSimConvertBytesTheory.expr_vv_sim_convert_bytestring >>
+      simp[vyperASTTheory.expr_type_def] >> qexists_tac `env` >> simp[]) >>
   irule expr_vv_sim_stack >> simp[] >> conj_tac
   >- simp[compile_convert_stack] >>
   metis_tac[eval_expr_type_builtin_value]

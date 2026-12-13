@@ -344,8 +344,8 @@ QED
 Theorem two_module_unit_lowers[local]:
   mods = [(NONE,[FunctionDecl Internal Pure F F "foo" [] [] NoneT [Pass];
           FunctionDecl External Nonpayable F F "bar" [] [] NoneT
-            [Expr (Call NoneT (IntCall (NONE,"foo")) [] NONE);
-             Expr (Call NoneT (IntCall (SOME 1,"foo")) [] NONE)]]);
+            [Expr (Call NoneT (IntCall F (NONE,"foo")) [] NONE);
+             Expr (Call NoneT (IntCall F (SOME 1,"foo")) [] NONE)]]);
           (SOME 1,[FunctionDecl Internal Pure F F "foo" [] [] NoneT [Pass]])] ==>
   ?unit main lib.
     lower_vyper_runtime_unit_mods mods []
@@ -381,7 +381,8 @@ Proof
        supported_function_bindings_def, supported_function_body_def,
        supported_function_names_def, supported_event_names_def,
        supported_selectors_distinct_def, classify_functions_def, classify_function_def,
-       public_getters_def, public_getter_def, build_selectors_def, module_consts_env_def] >>
+       public_getters_def, public_getter_def, build_selectors_def, module_consts_env_def,
+       public_constant_getter_bases_def] >>
   simp[supported_stmt_def, supported_stmt_bindings_def, supported_stmts_expr_exists_list,
        supported_stmt_expr_exists_def, body_stmts_safe_iff, int_calls_stmt_def,
        supported_pure_expr_def]
@@ -390,8 +391,8 @@ QED
 Theorem foo_bar_supported[local]:
   supported_program [FunctionDecl Internal Pure F F "foo" [] [] NoneT [Pass];
     FunctionDecl External Nonpayable F F "bar" [] [] NoneT
-      [Expr (Call NoneT (IntCall (NONE,"foo")) [] NONE);
-       Expr (Call NoneT (IntCall (SOME 1,"foo")) [] NONE)]]
+      [Expr (Call NoneT (IntCall F (NONE,"foo")) [] NONE);
+       Expr (Call NoneT (IntCall F (SOME 1,"foo")) [] NONE)]]
 Proof
   EVAL_TAC
 QED
@@ -399,8 +400,8 @@ QED
 Theorem two_module_unit_invariants[local]:
   tops = [FunctionDecl Internal Pure F F "foo" [] [] NoneT [Pass];
           FunctionDecl External Nonpayable F F "bar" [] [] NoneT
-            [Expr (Call NoneT (IntCall (NONE,"foo")) [] NONE);
-             Expr (Call NoneT (IntCall (SOME 1,"foo")) [] NONE)]] /\
+            [Expr (Call NoneT (IntCall F (NONE,"foo")) [] NONE);
+             Expr (Call NoneT (IntCall F (SOME 1,"foo")) [] NONE)]] /\
   lib_tops = [FunctionDecl Internal Pure F F "foo" [] [] NoneT [Pass]] /\
   mods = [(NONE,tops); (SOME 1,lib_tops)] ==>
   ?ctx cenv cx main lib.
@@ -431,8 +432,8 @@ Proof
     metis_tac[foo_supported, supported_program_module_headers] >>
   `supported_module_headers [FunctionDecl Internal Pure F F "foo" [] [] NoneT [Pass];
       FunctionDecl External Nonpayable F F "bar" [] [] NoneT
-        [Expr (Call NoneT (IntCall (NONE,"foo")) [] NONE);
-         Expr (Call NoneT (IntCall (SOME 1,"foo")) [] NONE)]]` by
+        [Expr (Call NoneT (IntCall F (NONE,"foo")) [] NONE);
+         Expr (Call NoneT (IntCall F (SOME 1,"foo")) [] NONE)]]` by
     metis_tac[foo_bar_supported, supported_program_module_headers] >>
   qexistsl_tac [`unit.cu_context`, `ce`,
     `(ARB:evaluation_context) with
@@ -469,8 +470,8 @@ QED
 Theorem linked_two_module_internal_code:
   tops = [FunctionDecl Internal Pure F F "foo" [] [] NoneT [Pass];
           FunctionDecl External Nonpayable F F "bar" [] [] NoneT
-            [Expr (Call NoneT (IntCall (NONE,"foo")) [] NONE);
-             Expr (Call NoneT (IntCall (SOME 1,"foo")) [] NONE)]] /\
+            [Expr (Call NoneT (IntCall F (NONE,"foo")) [] NONE);
+             Expr (Call NoneT (IntCall F (SOME 1,"foo")) [] NONE)]] /\
   lib_tops = [FunctionDecl Internal Pure F F "foo" [] [] NoneT [Pass]] /\
   mods = [(NONE,tops); (SOME 1,lib_tops)] ==>
   ?ctx cenv cx main lib entry final.

@@ -390,7 +390,7 @@ End
 
 Definition module_consts_env_def:
   module_consts_env [] acc = acc /\
-  module_consts_env (VariableDecl vis (Constant e) id ty slot :: rest) acc =
+  module_consts_env (VariableDecl vis (Constant e _) id ty slot :: rest) acc =
     module_consts_env rest (acc ++ [(id,fold_const_expr (subst_consts_expr acc e))]) /\
   module_consts_env (_::rest) acc = module_consts_env rest acc
 End
@@ -483,9 +483,9 @@ QED
    qualified references, nested lvalue indices and expression-bearing reasons. *)
 Theorem module_consts_env_chain:
   module_consts_env
-    [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 7)))
+    [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 7)) NONE)
        "A" (BaseT (UintT 256)) NONE;
-     VariableDecl Private (Constant (TopLevelName (BaseT (UintT 256)) (NONE,"A")))
+     VariableDecl Private (Constant (TopLevelName (BaseT (UintT 256)) (NONE,"A")) NONE)
        "B" (BaseT (UintT 256)) NONE] [] =
     [("A", Literal (BaseT (UintT 256)) (IntL 7));
      ("B", Literal (BaseT (UintT 256)) (IntL 7))]

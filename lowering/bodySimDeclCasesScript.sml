@@ -1432,13 +1432,13 @@ QED
 Theorem post_value_type_declared_return:
   supported_program tops /\
   cenv.ce_func_return_type = build_func_return_type tops /\
-  (!t fid args drv. e = Call t (IntCall fid) args drv ==>
+  (!t fid args drv abstract. e = Call t (IntCall abstract fid) args drv ==>
      ?m nr rr ps ds b.
        supported_function_decl tops fid Internal = SOME (m,nr,rr,ps,ds,t,b)) ==>
   post_value_type cenv e = expr_type e
 Proof
   rpt strip_tac >>
-  Cases_on `?t fid args drv. e = Call t (IntCall fid) args drv`
+  Cases_on `?t fid args drv abstract. e = Call t (IntCall abstract fid) args drv`
   >- (gvs[] >> drule_all supported_internal_return_type >>
       simp[exprLoweringTheory.lowered_value_type_def,
            vyperASTTheory.expr_type_def]) >>

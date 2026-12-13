@@ -532,11 +532,11 @@ val code_rewrites = [
                              TopLevelNameTarget _ => F
                            | _ => T))``,
     BasicProvers.every_case_tac >> gvs[]),
-  prove (``(!t fid args drv. e = Call t (IntCall fid) args drv ==>
+  prove (``(!t abstract fid args drv. e = Call t (IntCall abstract fid) args drv ==>
              ?m nr rr ps ds b.
                supported_function_decl tops fid Internal = SOME (m,nr,rr,ps,ds,t,b)) <=>
            (case e of
-              Call t (IntCall fid) args drv =>
+              Call t (IntCall abstract fid) args drv =>
                 (case supported_function_decl tops fid Internal of
                    SOME (m,nr,rr,ps,ds,t',b) => t' = t
                  | NONE => F)
@@ -712,8 +712,11 @@ in
       | FunctionDecl _ _ _ _ _ _ defaults _ stmts =>
           supported_exprs_exists ($= rejected_expr) defaults \/
           supported_stmts_expr_exists ($= rejected_expr) stmts
-      | VariableDecl _ (Constant e) _ _ _ =>
-          supported_expr_exists ($= rejected_expr) e
+      | VariableDecl _ (Constant e gb) _ _ _ =>
+          supported_expr_exists ($= rejected_expr) e \/
+          (case gb of
+             SOME g => supported_expr_exists ($= rejected_expr) g
+           | NONE => F)
       | _ => F) tops) (^decode sources)``
 end;
 val annotate_slots_tm = let

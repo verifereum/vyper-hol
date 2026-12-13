@@ -33,16 +33,18 @@ Proof
   Cases >> simp[public_getter_def]
   >- (rename1 `VariableDecl vis mut id ty slot` >> Cases_on `vis` >>
       simp[public_getter_def] >> Cases_on `ty` >>
-      simp[vyperASTTheory.is_ArrayT_def, abi_decl_signatures_def, abi_array_getter_args_def,
-           public_getter_def, vyperASTTheory.ArrayT_type_def, getter_def] >>
+      simp[variable_getter_def, vyperASTTheory.is_ArrayT_def,
+           abi_decl_signatures_def, abi_array_getter_args_def,
+           vyperASTTheory.ArrayT_type_def, getter_def] >>
       rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
-      strip_tac >> gvs[] >>
-      imp_res_tac build_getter_arg_types >> gvs[abi_getter_args_def]) >>
+      strip_tac >> Cases_on `mut` >> gvs[] >>
+      rpt FULL_CASE_TAC >> gvs[] >>
+      drule build_getter_arg_types >> simp[abi_getter_args_def]) >>
   rename1 `HashMapDecl vis tr id kt vt slot` >> Cases_on `vis` >>
   simp[public_getter_def, getter_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
   strip_tac >> gvs[abi_decl_signatures_def] >>
-  imp_res_tac build_getter_arg_types >> gvs[]
+  drule build_getter_arg_types >> simp[]
 QED
 
 Theorem public_getter_defaults:
@@ -50,8 +52,13 @@ Theorem public_getter_defaults:
     public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
     dflts = []
 Proof
-  Cases_on `top` >> simp[public_getter_def] >> rpt gen_tac >>
-  Cases_on `v` >> simp[public_getter_def, getter_def] >>
-  rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
-  strip_tac >> gvs[]
+  Cases >> simp[public_getter_def]
+  >- (rename1 `VariableDecl vis vm id ty slot` >> Cases_on `vis` >>
+      simp[public_getter_def, variable_getter_def, getter_def] >>
+      rpt gen_tac >> Cases_on `vyperAST$is_ArrayT ty` >> gvs[] >>
+      rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+      Cases_on `vm` >> gvs[] >> rpt FULL_CASE_TAC >> gvs[]) >>
+  rename1 `HashMapDecl vis tr id kt vt slot` >> Cases_on `vis` >>
+  simp[public_getter_def, getter_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
 QED

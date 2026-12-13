@@ -147,8 +147,8 @@ Resume evaluated_immutable_spine[call]:
   rename1 `Call ann call_target call_args call_default` >> Cases_on `call_target` >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, raise_def,
        AllCaseEqs()] >> rpt strip_tac
-  >~ [`IntCall nsid`]
-  >- (PairCases_on `nsid` >>
+  >~ [`IntCall _ _`]
+  >- (rename1 `IntCall _ nsid` >> PairCases_on `nsid` >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
           raise_def, UNCURRY, AllCaseEqs()])
   >~ [`eval_send`]

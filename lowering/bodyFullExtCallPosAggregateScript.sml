@@ -50,7 +50,7 @@ Proof
    (?n bs. e = Literal (BaseT (BytesT (Dynamic n))) (HexBytesL bs)) \/
    (?ann n args. e = Builtin ann (Concat n) args) \/
    (?ann en method tys args. e = TypeBuiltin ann (AbiEncode en method) tys args) \/
-   (?ann fid args dr. e = Call ann (IntCall fid) args dr)` by
+   (?ann abstract fid args dr. e = Call ann (IntCall abstract fid) args dr)` by
     (qpat_x_assum `lowered_value_type cenv e <> expr_type e` mp_tac >>
      Cases_on `e` >> simp[lowered_value_type_def]
      >~ [`Literal ty lit`]
@@ -199,6 +199,9 @@ Proof
      simp[expr_val_rel_def] >> strip_tac >> qexists `w` >> simp[] >>
      irule bytestring_val_in_memory_transfer >> simp[] >>
      qexistsl [`expr_type e`, `lowered_value_type ce e`, `get_tenv cx`, `sv`] >> simp[]) >>
+  `!tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
+     EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs` by
+    (rpt strip_tac >> gvs[vv_at_def]) >>
   gvs[ext_call_arg_value_def, vv_operand_def] >>
   `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
   (conj_tac >- (simp[vv_holds_def] >> fs[expr_val_rel_def] >> metis_tac[])) >>

@@ -95,14 +95,12 @@ Proof
     (drule_all dynamic_scalar_type >> simp[]) >>
   `?bt. ann = BaseT bt` by (Cases_on `ann` >> gvs[is_word_type_def]) >>
   gvs[] >>
+  `~is_bytestring_type (BaseT bt)` by metis_tac[is_word_type_not_bytestring] >>
   simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_expr cenv ty (TypeBuiltin _ _ _ _) sa = _` mp_tac >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def] >>
   Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
   rename1 `lower_value compile_expr cenv (expr_type e) e sa = (x,sm)` >>
-  simp[exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, expr_type_def] >>
+  simp[compile_convert_nonbytestring_shape] >>
   strip_tac >>
   `?shadow_sm. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
       (gas_shadow_expr e) shadow_sa = (x,shadow_sm) /\
@@ -119,10 +117,7 @@ Proof
     metis_tac[compile_expr_grows] >>
   qpat_x_assum `compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
   simp[gasShadowTheory.gas_shadow_expr_def] >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def] >>
-  simp[exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, expr_type_def] >>
+  simp[compile_convert_nonbytestring_shape] >>
   strip_tac >>
   `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
     (Cases_on `lowered_value_type cenv e = BaseT (BytesT (Dynamic 0)) \/
@@ -397,7 +392,7 @@ Resume convert_dynamic_vv_sim_full[unsigned]:
         drule_all dynamic_endpoint_vv_posts >>
         disch_then (qspecl_then
           [`lowered_value_type cenv (TypeBuiltin (BaseT bt) Convert (BaseT bt) [e])`] mp_tac) >>
-        simp[contextTheory.vv_location_def]) >> simp[]) >>
+        simp[contextTheory.vv_location_def, expr_type_def]) >> simp[]) >>
   qpat_x_assum `!exc. INR y = INR exc ==> _` (qspec_then `y` mp_tac) >>
   simp[] >> strip_tac >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
@@ -430,7 +425,8 @@ Resume convert_dynamic_vv_sim_full[zero]:
       (qspec_then `H` mp_tac) >>
     (impl_tac >- simp[]) >> disch_then strip_assume_tac >>
     simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules,
-      exprSimMemDefsTheory.vv_store_bound_stack_word, contextTheory.vv_location_def] >>
+      exprSimMemDefsTheory.vv_store_bound_stack_word, contextTheory.vv_location_def,
+      expr_type_def] >>
     conj_tac
     >- (irule dynamic_word_vv_post >> simp[] >>
         irule zero_convert_child_post >> metis_tac[]) >>

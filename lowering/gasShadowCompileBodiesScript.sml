@@ -32,9 +32,6 @@ Proof
   strip_tac >>
   qspecl_then [`args`, `sh`] (qx_choose_then `selected` assume_tac)
     gas_shadow_HD_alternative >>
-  `!t e mode. gas_shadow_compiles (lower_value f cenv t e)
-    (lower_value g (gas_shadow_env sd cenv) t (if mode then gas_shadow_expr e else e))`
-    by (rpt gen_tac >> irule gas_shadow_compiles_lower_value_env >> simp[]) >>
   Cases_on `selected` >> gvs[] >>
   CONV_TAC (BINOP_CONV (REWR_CONV (GSYM ETA_AX))) >>
   simp[compile_type_builtin_dispatch_body_def, GSYM comp_bind_def,
@@ -42,6 +39,9 @@ Proof
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   (match_mp_tac gas_shadow_compiles_bind >> conj_tac
    >- metis_tac[COND_CLAUSES] >>
+   gen_tac >> BETA_TAC >>
+   match_mp_tac gas_shadow_compiles_bind >> conj_tac
+   >- simp[gas_shadow_compiles_unwrap_value] >>
    gen_tac >> BETA_TAC >>
    simp[gas_shadow_lowered_value_type] >>
    qmatch_goalsub_abbrev_tac `if zero_case then _ else _` >>
@@ -54,8 +54,8 @@ Proof
        irule gas_shadow_compiles_bytestring_widen_copy) >>
    qmatch_goalsub_abbrev_tac `if cast_case then _ else _` >>
    Cases_on `cast_case` >> simp[]
-   >- (irule gas_shadow_compiles_as_ptr_val >>
-       irule gas_shadow_compiles_type_convert) >>
+   >- (CONV_TAC (DEPTH_CONV ETA_CONV) >> irule gas_shadow_compiles_bind >>
+       simp[gas_shadow_compiles_type_convert, gas_shadow_compiles_return]) >>
    Cases_on `ret_ty` >> simp[] >>
    irule gas_shadow_compiles_as_stack_val >>
    irule gas_shadow_compiles_type_convert)
@@ -193,6 +193,31 @@ Proof
   >> irule gas_shadow_compiles_type_body_encode >> simp[]
 QED
 
+Theorem gas_shadow_compiles_merge_else_edge[local]:
+  !xs ys. gas_shadow_compiles (merge_else_edge xs ys) (merge_else_edge xs ys)
+Proof
+  Induct_on `xs` >> Cases_on `ys` >>
+  simp[merge_else_edge_def, gas_shadow_compiles_return] >>
+  rpt gen_tac >> match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[gas_shadow_compiles_return] >>
+      match_mp_tac gas_shadow_compiles_bind >>
+      simp[gas_shadow_compiles_fresh_var] >> gen_tac >>
+      irule gas_shadow_compiles_ignore_bind >>
+      simp[gas_shadow_compiles_emit_inst, gas_shadow_compiles_return]) >>
+  gen_tac >> BETA_TAC >> match_mp_tac gas_shadow_compiles_bind >>
+  simp[gas_shadow_compiles_return]
+QED
+
+Theorem gas_shadow_compiles_merge_then_edge[local]:
+  !vs xs. gas_shadow_compiles (merge_then_edge vs xs) (merge_then_edge vs xs)
+Proof
+  Induct_on `vs` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, gas_shadow_compiles_return] >>
+  rpt gen_tac >> rename1 `merge_then_edge (v::vs) (x::xs)` >>
+  Cases_on `v` >> simp[merge_then_edge_def] >>
+  irule gas_shadow_compiles_ignore_bind >> simp[gas_shadow_compiles_emit_inst]
+QED
+
 Theorem gas_shadow_compiles_expr_body_if[local]:
   (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)
     (g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))) ==>
@@ -208,24 +233,28 @@ Proof
     by (rpt gen_tac >> irule gas_shadow_compiles_lower_value_env >> simp[]) >>
   Cases_on `sh` >> simp[gas_shadow_expr_def] >>
   CONV_TAC (BINOP_CONV (REWR_CONV (GSYM ETA_AX))) >>
-  simp[compile_expr_body_def, GSYM comp_bind_def, GSYM comp_return_def,
-       comp_bind_uncurry] >>
+  simp[compile_expr_body_def, vyperASTTheory.expr_type_def, ifexp_arm_refs_def,
+       gas_shadow_lowered_value_type, GSYM comp_bind_def,
+       GSYM comp_return_def, comp_bind_uncurry] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  (gvs[COND_CLAUSES] >>
-   simp[vyperASTTheory.expr_type_def, gas_shadow_lowered_value_type] >>
-   rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
-        >- simp[gas_shadow_compiles_fresh_var, gas_shadow_compiles_fresh_label,
-                gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block,
-                gas_shadow_compiles_ifexp_arm] >>
-        gen_tac >> BETA_TAC) >>
-   qmatch_goalsub_abbrev_tac `if word_result then _ else _` >>
-   Cases_on `word_result` >> simp[] >>
-   rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
-        >- (simp[gas_shadow_compiles_ifexp_arm, gas_shadow_compiles_emit_inst,
-                 gas_shadow_compiles_new_block] >> fs[FORALL_BOOL]) >>
-        gen_tac >> BETA_TAC) >>
-   CONV_TAC (DEPTH_CONV ETA_CONV) >> irule gas_shadow_compiles_return)
+  fs[FORALL_BOOL] >>
+  rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_fresh_var, gas_shadow_compiles_fresh_label,
+               gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block,
+               gas_shadow_compiles_ifexp_arm]
+       >> gen_tac >> BETA_TAC) >>
+  Cases_on `is_word_type et` >> simp[gas_shadow_compiles_return] >>
+  rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- (simp[gas_shadow_compiles_fresh_label, gas_shadow_compiles_emit_inst,
+                gas_shadow_compiles_new_block, gas_shadow_compiles_ifexp_arm,
+                gas_shadow_compiles_merge_else_edge, gas_shadow_compiles_return] >>
+           rpt (irule gas_shadow_compiles_ignore_bind >>
+                simp[gas_shadow_compiles_new_block, gas_shadow_compiles_merge_then_edge,
+                     gas_shadow_compiles_emit_void]))
+       >> gen_tac >> BETA_TAC) >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >> irule gas_shadow_compiles_return
 QED
+
 
 Theorem gas_shadow_compiles_expr_body_struct[local]:
   (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)

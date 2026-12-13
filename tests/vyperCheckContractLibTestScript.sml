@@ -293,7 +293,7 @@ val internal_modules =
         FunctionDecl External Nonpayable F F "foo" [] []
           (BaseT (UintT 256))
           [Return (SOME
-             (Call (BaseT (UintT 256)) (IntCall (NONE, "bar")) [] NONE))]])]
+             (Call (BaseT (UintT 256)) (IntCall F (NONE, "bar")) [] NONE))]])]
       : (num option # toplevel list) list)``
 val internal_check = vyperCheckContractLib.check_contract
   {in_deploy = false, layouts = empty_layouts,
@@ -348,7 +348,7 @@ val recursive_modules =
        [FunctionDecl Internal Nonpayable F F "loop" [] []
           (BaseT (UintT 256))
           [Return (SOME
-             (Call (BaseT (UintT 256)) (IntCall (NONE, "loop")) [] NONE))]])]
+             (Call (BaseT (UintT 256)) (IntCall F (NONE, "loop")) [] NONE))]])]
       : (num option # toplevel list) list)``
 val recursive_application = vyperCheckContractLib.mk_check_contract
   {in_deploy = false, layouts = empty_layouts,
@@ -361,9 +361,9 @@ val () = assert_none recursive_check
 val two_cycle_modules =
   ``([(NONE,
        [FunctionDecl Internal Nonpayable F F "left" [] [] NoneT
-          [Expr (Call NoneT (IntCall (NONE, "right")) [] NONE)];
+          [Expr (Call NoneT (IntCall F (NONE, "right")) [] NONE)];
         FunctionDecl Internal Nonpayable F F "right" [] [] NoneT
-          [Expr (Call NoneT (IntCall (NONE, "left")) [] NONE)]])]
+          [Expr (Call NoneT (IntCall F (NONE, "left")) [] NONE)]])]
       : (num option # toplevel list) list)``
 val two_cycle_application = mk_comb (call_graph_constant, two_cycle_modules)
 val two_cycle_result = vyperCheckContractLib.check_contract_conv
@@ -737,7 +737,7 @@ val nested_map_modules =
          [AnnAssign "x" (BaseT (UintT 256))
             (Subscript (BaseT (UintT 256))
                (Subscript NoneT (TopLevelName NoneT (NONE, "m"))
-                  (Call (BaseT (UintT 256)) (IntCall (NONE, "g")) [] NONE))
+                  (Call (BaseT (UintT 256)) (IntCall F (NONE, "g")) [] NONE))
                (Literal (BaseT (UintT 256)) (IntL 1)));
           Return (SOME (Name (BaseT (UintT 256)) "x"))]])]
     : (num option # toplevel list) list``
@@ -759,8 +759,8 @@ val nested_map_both_keys_modules =
          [AnnAssign "x" (BaseT (UintT 256))
             (Subscript (BaseT (UintT 256))
                (Subscript NoneT (TopLevelName NoneT (NONE, "m"))
-                  (Call (BaseT (UintT 256)) (IntCall (NONE, "g")) [] NONE))
-               (Call (BaseT (UintT 256)) (IntCall (NONE, "g")) [] NONE));
+                  (Call (BaseT (UintT 256)) (IntCall F (NONE, "g")) [] NONE))
+               (Call (BaseT (UintT 256)) (IntCall F (NONE, "g")) [] NONE));
           Return (SOME (Name (BaseT (UintT 256)) "x"))]])]
     : (num option # toplevel list) list``
 val () = check_accepts "nested map read, calls in both keys" false
@@ -776,7 +776,7 @@ fun const_bop bop a b = ``Builtin ^u256 (Bop ^bop) [^a; ^b]``
 fun const_name id =
   ``TopLevelName ^u256 (NONE, ^(stringSyntax.fromMLstring id))``
 fun const_decl id e =
-  ``VariableDecl Private (Constant ^e) ^(stringSyntax.fromMLstring id) ^u256 NONE``
+  ``VariableDecl Private (Constant ^e NONE) ^(stringSyntax.fromMLstring id) ^u256 NONE``
 fun check_constants decls =
   vyperCheckContractLib.check_contract_conv
     ``check_contract F ^empty_layouts ^zero_address
@@ -798,7 +798,7 @@ val () = List.app (assert_none o check_constants)
 (* Every operation a constant initializer can use evaluates, rather than
    leaving check_contract stuck. *)
 fun tdecl ty id e =
-  ``VariableDecl Private (Constant ^e) ^(stringSyntax.fromMLstring id) ^ty NONE``
+  ``VariableDecl Private (Constant ^e NONE) ^(stringSyntax.fromMLstring id) ^ty NONE``
 fun tbop ty bop a b = ``Builtin ^ty (Bop ^bop) [^a; ^b]``
 fun tname ty id = ``TopLevelName ^ty (NONE, ^(stringSyntax.fromMLstring id))``
 val dec = ``BaseT DecimalT``
@@ -1138,7 +1138,7 @@ val () = check_rejects empty_layouts
       [FunctionDecl Internal Pure F F "_g" [] [] ^s20
          [Return (SOME (Literal ^s20 (StringL "abc")))];
        FunctionDecl External Pure F F "f" [] [] ^s10
-         [Return (SOME (Call ^s10 (IntCall (NONE,"_g")) [] NONE))]])]
+         [Return (SOME (Call ^s10 (IntCall F (NONE,"_g")) [] NONE))]])]
     : (num option # toplevel list) list``
 
 (* Vyper accepts bound 0 for dynamic arrays. *)
@@ -1170,10 +1170,10 @@ val () = check_accepts "widen HashMap leaf" false widen_map_layouts
 val () = check_accepts "widen tuple return" false empty_layouts
   ``[(NONE,
       [VariableDecl Private
-         (Constant (Literal (BaseT (StringT 15)) (StringL "Caravan"))) "NAME"
+         (Constant (Literal (BaseT (StringT 15)) (StringL "Caravan")) NONE) "NAME"
          (BaseT (StringT 15)) NONE;
        VariableDecl Private
-         (Constant (Literal (BaseT (StringT 12)) (StringL "1"))) "VERSION"
+         (Constant (Literal (BaseT (StringT 12)) (StringL "1")) NONE) "VERSION"
          (BaseT (StringT 12)) NONE;
        FunctionDecl External View F F "domain" [] []
          (TupleT
@@ -1215,9 +1215,9 @@ val () = check_accepts "widen internal call result" false empty_layouts
          (BaseT (UintT 256))
          [Return
             (SOME
-               (Call (BaseT (UintT 256)) (IntCall (NONE,"_total"))
+               (Call (BaseT (UintT 256)) (IntCall F (NONE,"_total"))
                   [Call (ArrayT (BaseT (UintT 256)) (Dynamic 128))
-                     (IntCall (NONE,"_single")) [Name (BaseT (UintT 256)) "x"]
+                     (IntCall F (NONE,"_single")) [Name (BaseT (UintT 256)) "x"]
                      NONE] NONE))]])]
     : (num option # toplevel list) list``
 
@@ -1271,7 +1271,7 @@ fun intcall_modules pty xty arg =
       [FunctionDecl Internal Pure F F "g" [("p",^pty)] [] ^u256
          [Return (SOME (Literal ^u256 (IntL 1)))];
        FunctionDecl External Pure F F "f" [("x",^xty)] [] ^u256
-         [Return (SOME (Call ^u256 (IntCall (NONE,"g")) [^arg] NONE))]])]
+         [Return (SOME (Call ^u256 (IntCall F (NONE,"g")) [^arg] NONE))]])]
     : (num option # toplevel list) list``
 (* A tuple literal typed tty (Vyper types it by its context) holding
    x : sty. *)
@@ -1331,12 +1331,12 @@ val () = List.app (check_rejects empty_layouts)
 val import_constant_modules =
   ``[(NONE,
       [VariableDecl Private
-         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 3,"N"))) "N"
+         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 3,"N")) NONE) "N"
          (BaseT (UintT 256)) NONE;
        FunctionDecl External Pure F F "f" [] [] (BaseT (UintT 256))
          [Return (SOME (TopLevelName (BaseT (UintT 256)) (NONE,"N")))]]);
      (SOME 3,
-      [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 2)))
+      [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 2)) NONE)
          "N" (BaseT (UintT 256)) NONE])]
     : (num option # toplevel list) list``
 
@@ -1351,14 +1351,14 @@ val () = check_accepts "constant chain through two imports" false
   empty_layouts
   ``[(NONE,
       [VariableDecl Private
-         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 2,"N"))) "K"
+         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 2,"N")) NONE) "K"
          (BaseT (UintT 256)) NONE]);
      (SOME 1,
-      [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 2)))
+      [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 2)) NONE)
          "M" (BaseT (UintT 256)) NONE]);
      (SOME 2,
       [VariableDecl Private
-         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 1,"M"))) "N"
+         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 1,"M")) NONE) "N"
          (BaseT (UintT 256)) NONE])]
     : (num option # toplevel list) list``
 
@@ -1400,7 +1400,7 @@ fun mutability_modules vis mut nr dflts ret body =
        VariableDecl Private Storage "arr"
          (ArrayT (BaseT (UintT 256)) (Dynamic 4)) NONE;
        VariableDecl Private Immutable "imm" (BaseT (UintT 256)) NONE;
-       VariableDecl Private (Constant ^(uint 3)) "C" (BaseT (UintT 256)) NONE;
+       VariableDecl Private (Constant ^(uint 3) NONE) "C" (BaseT (UintT 256)) NONE;
        EventDecl "E" [];
        ^(helper ``Pure`` "pure_h"); ^(helper ``View`` "view_h");
        ^(helper ``Nonpayable`` "np_h"); ^(helper ``Payable`` "pay_h");
@@ -1440,7 +1440,7 @@ val raw_call_flags =
 val static_raw_call_flags =
   ``^raw_call_flags with <| rcf_is_static := T; rcf_kws := [] |>``
 fun int_call name =
-  ``Call (BaseT (UintT 256)) (IntCall (NONE, ^(stringSyntax.fromMLstring name)))
+  ``Call (BaseT (UintT 256)) (IntCall F (NONE, ^(stringSyntax.fromMLstring name)))
       [] NONE``
 fun toplevel name =
   ``TopLevelName (BaseT (UintT 256)) (NONE, ^(stringSyntax.fromMLstring name))``
@@ -1607,7 +1607,7 @@ fun uninit_modules main_callee mid_callee =
   ``[(NONE,
       [FunctionDecl External View F F "f" [("a", BaseT (UintT 256))] []
          (BaseT (UintT 256))
-         [Return (SOME (Call (BaseT (UintT 256)) (IntCall ^main_callee)
+         [Return (SOME (Call (BaseT (UintT 256)) (IntCall F ^main_callee)
                           [Name (BaseT (UintT 256)) "a"] NONE))]]);
      (SOME 1,
       [VariableDecl Private Storage "x" (BaseT (UintT 256)) NONE;
@@ -1626,7 +1626,7 @@ fun uninit_modules main_callee mid_callee =
      (SOME 2,
       [FunctionDecl Internal Pure F F "quad" [("a", BaseT (UintT 256))] []
          (BaseT (UintT 256))
-         [Return (SOME (Call (BaseT (UintT 256)) (IntCall ^mid_callee)
+         [Return (SOME (Call (BaseT (UintT 256)) (IntCall F ^mid_callee)
                           [Name (BaseT (UintT 256)) "a"] NONE))]])]
     : (num option # toplevel list) list``
 val lib_double = ``(SOME 1, "double") : num option # string``
@@ -1667,7 +1667,7 @@ in
   ``[(NONE,
       [FunctionDecl External View F F "f" [("a", BaseT (UintT 256))] []
          (BaseT (UintT 256))
-         [Return (SOME (Call (BaseT (UintT 256)) (IntCall (SOME 1, ^callee))
+         [Return (SOME (Call (BaseT (UintT 256)) (IntCall F (SOME 1, ^callee))
                           [Name (BaseT (UintT 256)) "a"] NONE))]]);
      (SOME 1, ^lib)]
     : (num option # toplevel list) list``
@@ -1771,13 +1771,13 @@ fun immutable_ownership_modules slot main =
        FunctionDecl Internal View F F "read" [] [] ^u256
          [Return (SOME (TopLevelName ^u256 (SOME 1,"imm")))];
        FunctionDecl External View F F "exported_read" [] [] ^u256
-         [Return (SOME (Call ^u256 (IntCall (SOME 1,"read")) [] NONE))];
+         [Return (SOME (Call ^u256 (IntCall F (SOME 1,"read")) [] NONE))];
        FunctionDecl External Pure F F "entry" [] [] ^u256
          [Return (SOME ^(uint 5))]])] : (num option # toplevel list) list``
 
 val main_reads_import =
   ``[FunctionDecl External View F F "main_read" [] [] ^u256
-       [Return (SOME (Call ^u256 (IntCall (SOME 1,"read")) [] NONE))]]``
+       [Return (SOME (Call ^u256 (IntCall F (SOME 1,"read")) [] NONE))]]``
 
 val () = check_rejects empty_layouts
   (immutable_ownership_modules ``NONE : num option`` main_reads_import)
@@ -1786,7 +1786,7 @@ val () = check_accepts "main reads allocated imported immutable" false
 
 val constructor_reads_import =
   ``[FunctionDecl Deploy Nonpayable F F "__init__" [] [] NoneT
-       [AnnAssign "x" ^u256 (Call ^u256 (IntCall (SOME 1,"read")) [] NONE)]]``
+       [AnnAssign "x" ^u256 (Call ^u256 (IntCall F (SOME 1,"read")) [] NONE)]]``
 
 val () = List.app (fn deploy =>
   check_rejects_in deploy empty_layouts
@@ -1838,7 +1838,7 @@ Theorem exports_ok_main_member_clash:
     ^selector_exports /\
   ~exports_ok ^empty_layouts ^zero_address
     [(NONE, [VariableDecl Private
-      (Constant (Literal (BaseT (UintT 256)) (IntL 42)))
+      (Constant (Literal (BaseT (UintT 256)) (IntL 42)) NONE)
       "collate_propagate_storage" (BaseT (UintT 256)) NONE]);
      (SOME 1, [^selector_collate])]
     ^selector_exports
@@ -2018,7 +2018,7 @@ val () = List.app (fn deploy => getter_lock_case
 
 (* A malformed constant/immutable flag is rejected independently of layout. *)
 val () = List.app (fn decl => getter_lock_case decl (SOME 0) false false)
-  [``VariableDecl (Public T) (Constant (Literal (BaseT (UintT 256)) (IntL 7)))
+  [``VariableDecl (Public T) (Constant (Literal (BaseT (UintT 256)) (IntL 7)) NONE)
       "g" (BaseT (UintT 256)) NONE``,
    ``VariableDecl (Public T) Immutable "g" (BaseT (UintT 256)) NONE``]
 
@@ -2131,7 +2131,7 @@ Theorem check_contract_deploy_rejects_external_constructor_call:
   check_contract T ^empty_layouts ^zero_address
     [(NONE,[FunctionDecl Deploy Nonpayable F F "__init__" [] [] NoneT [Pass];
             FunctionDecl External Nonpayable F F "run" [] [] NoneT
-              [Expr (Call NoneT (IntCall (NONE,"__init__")) [] NONE)]])] = NONE
+              [Expr (Call NoneT (IntCall F (NONE,"__init__")) [] NONE)]])] = NONE
 Proof
   CONV_TAC vyperCheckContractLib.check_contract_conv
 QED
@@ -2202,10 +2202,10 @@ val () = List.app (fn in_deploy =>
 fun import_call_modules main_helpers import_helpers target =
   ``[(NONE, ^main_helpers ++
        [FunctionDecl External Pure F F "entry" [] [] NoneT
-          [Expr (Call NoneT (IntCall (SOME 1,"run")) [] NONE)]]);
+          [Expr (Call NoneT (IntCall F (SOME 1,"run")) [] NONE)]]);
       (SOME 1, ^import_helpers ++
        [FunctionDecl Internal Pure F F "run" [] [] NoneT
-          [Expr (Call NoneT (IntCall ^target) [] NONE)]])]
+          [Expr (Call NoneT (IntCall F ^target) [] NONE)]])]
     : (num option # toplevel list) list``
 
 val no_helpers = ``[] : toplevel list``
@@ -2384,13 +2384,13 @@ fun loop_call_modules foo baz_body =
        VariableDecl Private Storage "d" ^dyn3 (SOME 6);
        ^foo;
        ^(plain_fn "bar"
-           ``[Expr (Call NoneT (IntCall (NONE, "foo")) [] NONE)]``);
+           ``[Expr (Call NoneT (IntCall F (NONE, "foo")) [] NONE)]``);
        ^(plain_fn "baz" baz_body)])]
     : (num option # toplevel list) list``
 fun state_var var = ``(NONE : num option, ^(stringSyntax.fromMLstring var))``
 fun loop_calling ty var callee =
   ``For "i" ^u256 (Array (TopLevelName ^ty ^(state_var var))) 3
-      [Expr (Call NoneT (IntCall (NONE, ^(stringSyntax.fromMLstring callee)))
+      [Expr (Call NoneT (IntCall F (NONE, ^(stringSyntax.fromMLstring callee)))
          [] NONE)]``
 fun writing_foo var =
   plain_fn "foo" ``[^(element_write ``TopLevelNameTarget ^(state_var var)``)]``
@@ -2426,7 +2426,7 @@ val () = check_accepts "loop over a local calling a local write" false
         ``[AnnAssign "xs" ^arr3 ^zeros3; ^(element_write ``NameTarget "xs"``)]``)
      ``[AnnAssign "xs" ^arr3 ^zeros3;
         For "i" ^u256 (Array (Name ^arr3 "xs")) 3
-          [Expr (Call NoneT (IntCall (NONE, "foo")) [] NONE)]]``)
+          [Expr (Call NoneT (IntCall F (NONE, "foo")) [] NONE)]]``)
 
 (* A computed range bound must be positive and fit the loop variable's type. *)
 Theorem range_computed_bound_typing:
@@ -2468,7 +2468,7 @@ fun unpack_modules via_call ty target locals = let
          ^ty [Return (SOME ^decoded)]]``
     else ``[] : toplevel list``
   val rhs = if via_call then
-    ``Call ^ty (IntCall (NONE, "g")) [Name ^unpack_data_ty "data"] NONE``
+    ``Call ^ty (IntCall F (NONE, "g")) [Name ^unpack_data_ty "data"] NONE``
     else decoded
 in
   ``[(NONE, ^helpers ++
@@ -2528,7 +2528,7 @@ fun iter_lit a b =
   ``Builtin ^iter_arr (MakeArray (SOME ^u256) (Fixed 2))
       [^(op_lit u256 a); ^(op_lit u256 b)]``
 fun iter_name id = ``Name ^iter_arr ^(stringSyntax.fromMLstring id)``
-val iter_g = ``Call ^iter_arr (IntCall (NONE, "g")) [] NONE``
+val iter_g = ``Call ^iter_arr (IntCall F (NONE, "g")) [] NONE``
 fun iter_ifexp a b = ``IfExp ^iter_arr (Name (BaseT BoolT) "c") ^a ^b``
 fun iterator_function iterator writes =
   ``[(NONE,

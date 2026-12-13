@@ -5,6 +5,7 @@ Ancestors
   exprSimProps stateRelProj freshWrites loweringPosts bodyPtrDefs
   exprLoweringProps context vyperStorageFootprint vyperStorageBackend vyperState list
   wordArgsPtr exprSimHypsDefs exprLowering compileEnv typedMemoryCopy
+  exprSimCapturedIndexRefs[qualified]
 
 (* The positional snapshot owns only IDs and variables already old at the
    keyword entry. Restrict the frame, not the value's compiler interval. *)
@@ -91,6 +92,7 @@ Theorem keyword_packing_row_endpoint[local]:
   (!tag p. sv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
     ptr_buf_ok cenv e p.ptr_operand Gp u) /\
   (!x. vv_operand sv = Var x ==> not_fresh_at ss x) /\
+  (!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at ss x) /\
   wb_frame cenv pos ee ss u t /\
   ghost_kept_at lo cenv pos ss Gp tp u G tn /\
   (!x w. not_fresh_at ss x /\ lookup_var x u = SOME w ==>
@@ -177,6 +179,9 @@ Proof
                 (drule_then (mp_tac o REWRITE_RULE [loweringStateRelDefsTheory.regions_disjoint_def])) >>
               decide_tac) >>
           strip_tac >> simp[] >> qexists_tac `Value v` >> simp[]) >>
+      `EVERY (\op. eval_operand op t = eval_operand op u) p.ptr_refs` by
+        (irule exprSimCapturedIndexRefsTheory.refs_eval_operand_frame >>
+         fs[vv_refs_def, vv_at_def] >> qexists_tac `ss` >> simp[]) >>
       fs[vv_storage_live_def] >> irule extcall_request_saved_memory_endpoint >> simp[] >>
       qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`mods`,`ss`,`u`,`tp`] >>
       simp[ci_mono_refl] >> conj_tac >- (qexists_tac `raw` >> simp[]) >>
@@ -315,6 +320,8 @@ Proof
   drule_all_then strip_assume_tac keyword_packing_restrict_frame >>
   `!x. vv_operand sv = Var x ==> not_fresh_at ss x` by
     metis_tac[extcall_saved_operand_not_fresh] >>
+  `!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at ss x` by
+    metis_tac[extcall_saved_refs_not_fresh] >>
   `ci_mono sm ss` by
     (qspecl_then [`cenv`,`copy`,`ext_call_arg_value (lowered_value_type cenv e) vv`,`sm`]
        mp_tac ci_mono_compile_snapshot_vv >> simp[]) >>

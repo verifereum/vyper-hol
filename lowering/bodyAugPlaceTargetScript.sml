@@ -111,7 +111,7 @@ Theorem aug_place_supported_immutable_root_decl_mods:
   ?id vis mut ty slot.
     target_root t = TopLevelNameTarget (NONE,id) /\
     supported_variable_decl (main_module mods) (NONE,id) = SOME (vis,mut,ty,slot) /\
-    (mut = Immutable \/ ?e. mut = Constant e)
+    (mut = Immutable \/ ?e gb. mut = Constant e gb)
 Proof
   strip_tac >>
   drule_then assume_tac contract_inv_main_module >>

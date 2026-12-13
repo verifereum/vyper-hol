@@ -482,20 +482,19 @@ Theorem call_external_function_selected_getter_success_machine_well_typed[local]
   machine_well_typed am'
 Proof
   rpt strip_tac >>
-  `mut = View /\ dflts = [] /\ ?exp. body = [Return (SOME exp)]` by
-    (Cases_on `decl` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
-     >- (rename1 `is_public_getter_decl _
-           (VariableDecl vis storage id ty init)` >>
-         Cases_on `vis` >> gvs[is_public_getter_decl_def] >>
-         Cases_on `storage` >> gvs[] >>
-         Cases_on `is_ArrayT ty` >> gvs[] >>
-         FIRST
-           [drule_all array_public_getter_tuple_shape >> metis_tac[],
-            gvs[external_getter_tuple_def]]) >>
-     rename1 `is_public_getter_decl _
-       (HashMapDecl vis transient id kt vt init)` >>
+  `mut = View /\ dflts = []` by
+    (Cases_on `decl` >> gvs[is_public_getter_decl_def]
+     >- (rename1 `is_public_getter_decl _ (VariableDecl vis storage id ty init)` >>
+         Cases_on `vis` >> gvs[is_public_getter_decl_def, external_getter_tuple_def,
+                               vyperGetterTheory.variable_getter_def] >>
+         Cases_on `is_ArrayT ty` >> gvs[vyperGetterTheory.getter_def] >>
+         qmatch_asmsub_rename_tac `build_getter e kt vt n` >>
+         Cases_on `build_getter e kt vt n` >>
+         qmatch_asmsub_rename_tac `build_getter _ _ _ _ = (_,rest)` >>
+         Cases_on `rest` >> Cases_on `storage` >> gvs[AllCaseEqs()]) >>
+     rename1 `is_public_getter_decl _ (HashMapDecl vis transient id kt vt init)` >>
      Cases_on `vis` >> gvs[is_public_getter_decl_def] >>
-     drule_all hashmap_public_getter_tuple_shape >> metis_tac[]) >>
+     drule_all hashmap_public_getter_tuple_shape >> simp[]) >>
   gvs[] >>
   `(nr ==> (initial_evaluation_context am.sources am.layouts tx src).nonreentrant_slot <> NONE)` by
     (strip_tac >> drule_all checked_selected_getter_lock_slot >>
@@ -546,20 +545,19 @@ Theorem call_external_function_selected_getter_halt_machine_well_typed[local]:
   machine_well_typed am'
 Proof
   rpt strip_tac >>
-  `mut = View /\ dflts = [] /\ ?exp. body = [Return (SOME exp)]` by
-    (Cases_on `decl` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
-     >- (rename1 `is_public_getter_decl _
-           (VariableDecl vis storage id ty init)` >>
-         Cases_on `vis` >> gvs[is_public_getter_decl_def] >>
-         Cases_on `storage` >> gvs[] >>
-         Cases_on `is_ArrayT ty` >> gvs[] >>
-         FIRST
-           [drule_all array_public_getter_tuple_shape >> metis_tac[],
-            gvs[external_getter_tuple_def]]) >>
-     rename1 `is_public_getter_decl _
-       (HashMapDecl vis transient id kt vt init)` >>
+  `mut = View /\ dflts = []` by
+    (Cases_on `decl` >> gvs[is_public_getter_decl_def]
+     >- (rename1 `is_public_getter_decl _ (VariableDecl vis storage id ty init)` >>
+         Cases_on `vis` >> gvs[is_public_getter_decl_def, external_getter_tuple_def,
+                               vyperGetterTheory.variable_getter_def] >>
+         Cases_on `is_ArrayT ty` >> gvs[vyperGetterTheory.getter_def] >>
+         qmatch_asmsub_rename_tac `build_getter e kt vt n` >>
+         Cases_on `build_getter e kt vt n` >>
+         qmatch_asmsub_rename_tac `build_getter _ _ _ _ = (_,rest)` >>
+         Cases_on `rest` >> Cases_on `storage` >> gvs[AllCaseEqs()]) >>
+     rename1 `is_public_getter_decl _ (HashMapDecl vis transient id kt vt init)` >>
      Cases_on `vis` >> gvs[is_public_getter_decl_def] >>
-     drule_all hashmap_public_getter_tuple_shape >> metis_tac[]) >>
+     drule_all hashmap_public_getter_tuple_shape >> simp[]) >>
   gvs[] >>
   `nr ==> (initial_evaluation_context am.sources am.layouts tx src).nonreentrant_slot <> NONE` by
     (strip_tac >> drule_all checked_selected_getter_lock_slot >>
@@ -569,10 +567,10 @@ Proof
   drule call_external_function_halt_cases >> strip_tac >>
   drule external_entry_halt_phases >> strip_tac >>
   gvs[eval_external_defaults_nil, return_def] >>
-  `(do lock_if_nr cx nr T; eval_stmts cx [Return (SOME exp)] od)
+  `(do lock_if_nr cx nr T; eval_stmts cx body od)
        (s1 with scopes := [env]) =
      (INR HaltException,st_body)` by gvs[lock_if_nr_def] >>
-  `storage_trace_frame (eval_stmts cx [Return (SOME exp)])` by
+  `storage_trace_frame (eval_stmts cx body)` by
     simp[evaluate_storage_trace_frame] >>
   drule_all view_lock_prefix_halt >> strip_tac >>
   `s1 = initial_state am [FEMPTY] with <|outcomes := orc; requests := []; gas_obs := gobs|>` by
@@ -662,24 +660,27 @@ Proof
       drule_at (Pat `call_external_function`)
         call_external_function_selected_explicit_success_machine_well_typed >>
       simp[] >> disch_then (fn th => metis_tac[th])) >>
-  (`mut = View /\ dflts = []` by
-       (Cases_on `decl` >> gvs[is_public_getter_decl_def]
-        >- (rename1 `is_public_getter_decl _ (VariableDecl vis storage id ty init)` >>
-            Cases_on `vis` >> gvs[is_public_getter_decl_def] >>
-            Cases_on `is_ArrayT ty`
-            >- (drule_all array_public_getter_tuple_shape >> metis_tac[]) >>
-            gvs[external_getter_tuple_def]) >>
-        rename1 `is_public_getter_decl _ (HashMapDecl vis transient id kt vt init)` >>
-        Cases_on `vis` >> gvs[is_public_getter_decl_def] >>
-        drule_all hashmap_public_getter_tuple_shape >> metis_tac[]) >>
-      gvs[] >>
-      `?scope. bind_arguments (type_env_all_modules all_mods) args tx.args = SOME scope` by
-        (drule call_external_function_success_phases >>
-         simp[eval_external_defaults_nil] >> metis_tac[]) >>
-      drule_at (Pat `call_external_function`)
-        call_external_function_selected_getter_success_machine_well_typed >>
-      simp[] >>
-      disch_then (fn th => metis_tac[th]))
+  (`dflts = []` by
+    (Cases_on `decl` >> gvs[is_public_getter_decl_def]
+     >- (rename1 `is_public_getter_decl _ (VariableDecl vis storage id ty init)` >>
+         Cases_on `vis` >> gvs[is_public_getter_decl_def, external_getter_tuple_def,
+                               vyperGetterTheory.variable_getter_def] >>
+         Cases_on `is_ArrayT ty` >> gvs[vyperGetterTheory.getter_def] >>
+         qmatch_asmsub_rename_tac `build_getter e kt vt n` >>
+         Cases_on `build_getter e kt vt n` >>
+         qmatch_asmsub_rename_tac `build_getter _ _ _ _ = (_,rest)` >>
+         Cases_on `rest` >> Cases_on `storage` >> gvs[AllCaseEqs()]) >>
+     rename1 `is_public_getter_decl _ (HashMapDecl vis transient id kt vt init)` >>
+     Cases_on `vis` >> gvs[is_public_getter_decl_def] >>
+     drule_all hashmap_public_getter_tuple_shape >> simp[]) >>
+   gvs[] >>
+   `?scope. bind_arguments (type_env_all_modules all_mods) args tx.args = SOME scope` by
+     (drule call_external_function_success_phases >>
+      simp[eval_external_defaults_nil] >> metis_tac[]) >>
+   drule_at (Pat `call_external_function`)
+     call_external_function_selected_getter_success_machine_well_typed >>
+   simp[] >>
+   disch_then (fn th => metis_tac[th]))
 QED
 
 Theorem checked_call_external_halt_preserves_machine_well_typed:

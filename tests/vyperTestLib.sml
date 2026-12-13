@@ -143,12 +143,7 @@ val excluded_test_names = [
   "test_wildcard_call_return_passed_to_wildcard_parameter[DynArray[Bytes[...], ...]-DynArray[Bytes[...], 5]-True-accepted3-rejected3]",
   "test_wildcard_call_return_passed_to_wildcard_parameter[DynArray[Bytes[...], ...]-DynArray[Bytes[10], ...]-True-accepted2-rejected2]",
   "test_tuple_unpack_source_frozen_before_target[*-INF]",
-  "test_public_list_constant_*[DynArray[*, INF]*",
-  (* check_contract refuses this loop (stmt_loop_calls_ok: the abstract
-     call's override writes the iterated array); the interpreter does not
-     re-read the length here, as vyper #5346's abstract case; fixed in a
-     follow-up. *)
-  "test_iterator_modified_by_abstract_override"
+  "test_public_list_constant_*[DynArray[*, INF]*"
 ]
 
 fun glob_match pat str =
@@ -390,6 +385,7 @@ val () = holbuild_extra_deps [
   "semantics-build-constraints.txt",
   "../tools/vyper_test_exports.py",
   "../tools/vyper_test_export_plugin.py",
+  "../tools/vyper_annotated_ast.py",
   "../.github/actions/setup-vyper-test-exports/action.yml",
   "vyper-regression"
 ];
@@ -1017,7 +1013,7 @@ in
       "\", \"", jsonp_from_generated, ".provenance\", ",
       "\"../../VYPER_PIN\", \"../semantics-profile.json\", ",
       "\"../semantics-test-constraints.txt\", \"../semantics-build-constraints.txt\", ",
-      "\"../../tools/vyper_test_exports.py\", \"../../tools/vyper_test_export_plugin.py\", ",
+      "\"../../tools/vyper_test_exports.py\", \"../../tools/vyper_test_export_plugin.py\", \"../../tools/vyper_annotated_ast.py\", ",
       "\"../../.github/actions/setup-vyper-test-exports/action.yml\", ",
       "\"../vyper-regression\"];\n", call, "\n"]
     val existing =

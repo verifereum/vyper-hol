@@ -445,7 +445,8 @@ Theorem checker_subscript_pure_place[local]:
   supported_pure_expr tops (Subscript ty e1 e2) /\ checker_agg_ok tops ty
 Proof
   strip_tac >> simp[supported_pure_expr_def] >>
-  drule_all subscript_place_vtype >> drule_all check_value_type_subscript_child >>
+  drule_all subscript_place_vtype >>
+  drule_all vyperTypeContractGetterTheory.check_value_type_subscript >>
   rw[check_value_type_def] >>
   metis_tac[assignable_type_supported_place, checker_agg_ok_place]
 QED
@@ -458,7 +459,7 @@ Theorem checker_subscript_place[local]:
   check_value_type (type_env tops) vt'
 Proof
   strip_tac >> simp[supported_pure_expr_def] >>
-  metis_tac[subscript_place_vtype, check_value_type_subscript_child]
+  metis_tac[subscript_place_vtype, vyperTypeContractGetterTheory.check_value_type_subscript]
 QED
 
 Theorem checker_attribute_assignable[local]:
@@ -669,7 +670,7 @@ Proof
   >- (rpt strip_tac >> gvs[well_typed_expr_def,
         expr_type_def, supported_pure_expr_def, every_pure_eta] >>
       res_tac >> fs[] >> drule_all checker_pop_agg >> simp[])
-  >~ [`supported_pure_expr _ (Call _ (IntCall _) _ _)`]
+  >~ [`supported_pure_expr _ (Call _ (IntCall _ _) _ _)`]
   >- (rpt strip_tac >> gvs[well_typed_expr_def,  expr_type_def, supported_pure_expr_def, every_pure_eta,
         supported_pure_exprs_every] >>
       res_tac >> fs[] >>

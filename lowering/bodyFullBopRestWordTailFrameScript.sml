@@ -11,7 +11,8 @@ Theorem rest_word_membership_tail_vv_frame[local]:
   vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv u /\
   membership_loop_frame sm (gu:(string, num # num) fmap) tu u gt tt t /\
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) ==>
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) ==>
   vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >>
@@ -21,6 +22,10 @@ Proof
     metis_tac[local_ptrs_reserved_next_var] >>
   `eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) u` by
     metis_tac[membership_loop_frame_operand] >>
+  `EVERY (\op. eval_operand op t = eval_operand op u) (vv_refs vv)` by
+    (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+     drule (cj 1 membership_loop_frame_operand) >>
+     disch_then (qspec_then `op` irule) >> rpt strip_tac >> gvs[]) >>
   `!n b sz. local_region cenv ee.scopes t n b sz <=>
              local_region cenv ee.scopes u n b sz` by
     (simp[local_region_def] >>
@@ -126,6 +131,7 @@ Theorem rest_word_membership_tail_full_frame:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x. needleop = Var x \/ vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
   (!H. guard H ==>
     t.vs_current_bb = ct.cs_current_bb /\
     t.vs_inst_idx = LENGTH ct.cs_current_insts /\
@@ -185,7 +191,9 @@ Proof
   rpt conj_tac
   >- suspend "history"
   >- simp[]
-  >- metis_tac[rest_word_membership_tail_vv_frame]
+  >- (irule rest_word_membership_tail_vv_frame >> simp[] >>
+      conj_tac >- (qexistsl_tac [`aty`, `ct`, `is_in`, `needleop`, `out`] >> simp[]) >>
+      qexistsl_tac [`gt H`, `gu H`, `tt H`, `tu H`, `u`] >> simp[])
   >- suspend "bound"
   >- suspend "ghost"
   >- metis_tac[rest_word_membership_tail_ptr_frame]

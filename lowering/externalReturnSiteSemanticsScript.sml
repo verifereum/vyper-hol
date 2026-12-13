@@ -76,7 +76,7 @@ QED
 Theorem return_intcall_read_cast[local]:
   get_module_code cx src = SOME ts /\
   lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,params,dflts,ret,bd) /\
-  (do r <- eval_expr cx (Call ty (IntCall (src,fn)) args drv);
+  (do r <- eval_expr cx (Call ty (IntCall abstract (src,fn)) args drv);
       read_result cx r od) es = (INL v,es') ==>
   ?rtv rv. evaluate_type (get_tenv cx) ret = SOME rtv /\ safe_cast rtv rv = SOME v
 Proof
@@ -94,11 +94,11 @@ QED
 
 Theorem return_intcall_physical_typed_mods:
   expr_sim_inv_mods mods ce cx env es /\
-  well_typed_expr env (Call ty (IntCall fid) args drv) /\
-  (do r <- eval_expr cx (Call ty (IntCall fid) args drv);
+  well_typed_expr env (Call ty (IntCall abstract fid) args drv) /\
+  (do r <- eval_expr cx (Call ty (IntCall abstract fid) args drv);
       read_result cx r od) es = (INL v,es') ==>
   ?stv. evaluate_type (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) = SOME stv /\
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) = SOME stv /\
     value_has_type stv v
 Proof
   strip_tac >> PairCases_on `fid` >>
@@ -120,11 +120,11 @@ QED
 
 Theorem return_intcall_physical_typed:
   expr_sim_inv ce cx env es /\
-  well_typed_expr env (Call ty (IntCall fid) args drv) /\
-  (do r <- eval_expr cx (Call ty (IntCall fid) args drv);
+  well_typed_expr env (Call ty (IntCall abstract fid) args drv) /\
+  (do r <- eval_expr cx (Call ty (IntCall abstract fid) args drv);
       read_result cx r od) es = (INL v,es') ==>
   ?stv. evaluate_type (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) = SOME stv /\
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) = SOME stv /\
     value_has_type stv v
 Proof
   strip_tac >>
@@ -136,9 +136,9 @@ QED
 (* The callee's declared return type widens to the call's annotation. *)
 Theorem return_intcall_lowered_widens_mods:
   expr_sim_inv_mods mods ce cx env es /\
-  well_typed_expr env (Call ty (IntCall fid) args drv) ==>
+  well_typed_expr env (Call ty (IntCall abstract fid) args drv) ==>
   type_widens_to (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) ty
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) ty
 Proof
   strip_tac >> PairCases_on `fid` >>
   `env.type_defs = get_tenv cx` by
@@ -151,9 +151,9 @@ QED
 
 Theorem return_intcall_lowered_widens:
   expr_sim_inv ce cx env es /\
-  well_typed_expr env (Call ty (IntCall fid) args drv) ==>
+  well_typed_expr env (Call ty (IntCall abstract fid) args drv) ==>
   type_widens_to (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) ty
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) ty
 Proof
   strip_tac >>
   qpat_assum `expr_sim_inv ce cx env es`

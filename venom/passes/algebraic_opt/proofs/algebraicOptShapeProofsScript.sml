@@ -1,7 +1,7 @@
 Theory algebraicOptShapeProofs
 Ancestors
   algebraicOptDefs venomInst algebraicOptSupplyProofs irSupply
-  venomWf venomState stackPlanTypes list pred_set
+  venomWf venomState stackPlanTypes list pred_set passSharedDefs
 
 Theorem ao_handle_offset_inst_shape:
   (ao_handle_offset_inst inst).inst_id = inst.inst_id /\
@@ -36,7 +36,10 @@ QED
 Theorem ao_pre_flip_inst_shape:
   (ao_pre_flip_inst inst).inst_id = inst.inst_id /\
   (ao_pre_flip_inst inst).inst_outputs = inst.inst_outputs /\
-  (ao_pre_flip_inst inst).inst_opcode = inst.inst_opcode /\
+  (~is_comparator inst.inst_opcode ==>
+     (ao_pre_flip_inst inst).inst_opcode = inst.inst_opcode) /\
+  (is_comparator (ao_pre_flip_inst inst).inst_opcode <=>
+     is_comparator inst.inst_opcode) /\
   set (inst_uses (ao_pre_flip_inst inst)) = set (inst_uses inst) /\
   LENGTH (ao_pre_flip_inst inst).inst_operands = LENGTH inst.inst_operands /\
   ((is_terminator inst.inst_opcode \/ inst.inst_opcode = PHI) ==>
@@ -45,9 +48,10 @@ Proof
   Cases_on `inst.inst_operands` >> simp[ao_pre_flip_inst_def] >>
   Cases_on `t` >> simp[ao_pre_flip_inst_def] >>
   Cases_on `t'` >> simp[ao_pre_flip_inst_def] >>
-  IF_CASES_TAC >> gvs[inst_uses_def, is_terminator_def] >>
-  Cases_on `h` >> Cases_on `h'` >>
-  gvs[operand_vars_def, operand_var_def, EXTENSION, DISJ_COMM]
+  rpt (IF_CASES_TAC >> gvs[]) >>
+  gvs[inst_uses_def, EXTENSION, MEM_operand_vars_eq_Var, DISJ_COMM,
+      is_comparator_def, is_terminator_def] >>
+  gvs[flip_comparison_opcode_def, is_terminator_def]
 QED
 
 Theorem ao_post_flip_inst_shape:
@@ -65,6 +69,37 @@ Proof
   IF_CASES_TAC >> gvs[inst_uses_def, is_terminator_def] >>
   Cases_on `h` >> Cases_on `h'` >>
   gvs[operand_vars_def, operand_var_def, EXTENSION, DISJ_COMM]
+QED
+
+Theorem ao_post_flip_result_mem:
+  MEM out (ao_post_flip_result xs) ==>
+  ?i. MEM i xs /\ (out = i \/ out = ao_post_flip_inst i)
+Proof
+  qid_spec_tac `xs` >> ho_match_mp_tac ao_post_flip_result_ind >>
+  rw[ao_post_flip_result_def] >> metis_tac[]
+QED
+
+Theorem ao_post_flip_result_layout[local]:
+  MAP (\i. (i.inst_id,i.inst_outputs)) (ao_post_flip_result xs) =
+  MAP (\i. (i.inst_id,i.inst_outputs)) xs
+Proof
+  qid_spec_tac `xs` >> ho_match_mp_tac ao_post_flip_result_ind >>
+  simp[ao_post_flip_result_def, ao_post_flip_inst_shape]
+QED
+
+Theorem ao_post_flip_cmp_inst_shape:
+  (ao_post_flip_cmp_inst inst).inst_id = inst.inst_id /\
+  (ao_post_flip_cmp_inst inst).inst_outputs = inst.inst_outputs /\
+  is_terminator (ao_post_flip_cmp_inst inst).inst_opcode =
+    is_terminator inst.inst_opcode /\
+  ((ao_post_flip_cmp_inst inst).inst_opcode = PHI <=> inst.inst_opcode = PHI) /\
+  get_successors (ao_post_flip_cmp_inst inst) = get_successors inst
+Proof
+  Cases_on `inst.inst_operands` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t'` >> simp[ao_post_flip_cmp_inst_def] >>
+  IF_CASES_TAC >> gvs[is_comparator_def] >>
+  gvs[flip_comparison_opcode_def, is_terminator_def, get_successors_def]
 QED
 
 Theorem ao_opt_producer_shape:
@@ -119,16 +154,13 @@ Theorem ao_simple_peephole_layout:
 Proof
   Cases_on `inst.inst_operands` >>
   simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def,
-       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def,
-       ao_rewrite_layout_def] >>
+       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def] >>
   Cases_on `t` >>
   simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def,
-       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def,
-       ao_rewrite_layout_def] >>
+       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def] >>
   Cases_on `t'` >>
   simp[ao_opt_shift_def, ao_opt_signextend_def, ao_opt_exp_def,
-       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def,
-       ao_rewrite_layout_def] >>
+       ao_opt_addsub_def, ao_opt_and_def, ao_opt_muldiv_def, ao_opt_or_def] >>
   Cases_on `h` >> Cases_on `h'` >> simp[] >>
   rpt conj_tac >> rpt (IF_CASES_TAC >> simp[ao_rewrite_layout_def])
 QED
@@ -200,6 +232,14 @@ Proof
   strip_tac >> pure_rewrite_tac[ao_rewrite_layout_def] >> asm_rewrite_tac[]
 QED
 
+Theorem ao_rewrite_layout_post_flip_result[local]:
+  ao_rewrite_layout inst fr (ao_post_flip_result outs) <=>
+  ao_rewrite_layout inst fr outs
+Proof
+  pure_rewrite_tac[ao_rewrite_layout_def, ao_post_flip_result_layout] >>
+  REFL_TAC
+QED
+
 Theorem ao_transform_inst_layout:
   fr "xor" = fr "not" ==>
   ao_rewrite_layout inst fr
@@ -218,12 +258,12 @@ Proof
   qpat_x_assum `!outs. _` kall_tac >>
   rpt (IF_CASES_TAC >> simp[]) >>
   Cases_on `ao_opt_producer dfg inst0`
-  >- (simp[] >> irule ao_rewrite_layout_post_flip >>
+  >- (simp[ao_rewrite_layout_post_flip_result] >>
       `ao_rewrite_layout (ao_pre_flip_inst inst0) fr
          (ao_peephole_inst dfg ra lbl idx fr (ao_pre_flip_inst inst0))` by
         simp[ao_peephole_inst_layout] >>
       metis_tac[ao_rewrite_layout_source, ao_pre_flip_inst_shape]) >>
-  simp[] >> irule ao_rewrite_layout_post_flip >>
+  simp[ao_rewrite_layout_post_flip_result] >>
   drule ao_opt_producer_shape >> strip_tac >> gvs[]
 QED
 
@@ -478,17 +518,18 @@ Proof
     by (simp[SUBSET_DEF] >> metis_tac[SUBSET_DEF]) >>
   rpt (IF_CASES_TAC >> simp[]) >>
   Cases_on `ao_opt_producer dfg inst0`
-  >- (simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
+  >- (rpt strip_tac >> gvs[] >> drule ao_post_flip_result_mem >> strip_tac >> gvs[] >>
       simp[ao_post_flip_inst_shape] >>
       irule SUBSET_TRANS >>
       qexists_tac `set (inst_uses (ao_pre_flip_inst inst0)) UNION
                      {SND (fr "not"); SND (fr "iz")}` >>
-      conj_tac
-      >- (irule ao_peephole_inst_support >> simp[] >>
-          qexistsl_tac [`dfg`,`idx`,`lbl`,`ra`] >> simp[]) >>
-      gvs[ao_pre_flip_inst_shape, SUBSET_DEF] >> metis_tac[]) >>
+      (conj_tac
+       >- (irule ao_peephole_inst_support >> simp[] >>
+           qexistsl_tac [`dfg`,`idx`,`lbl`,`ra`] >> simp[]) >>
+       gvs[ao_pre_flip_inst_shape, SUBSET_DEF] >> metis_tac[])) >>
   drule ao_opt_producer_shape >> strip_tac >> gvs[] >>
-  simp[ao_post_flip_inst_shape] >> metis_tac[SUBSET_TRANS, SUBSET_UNION]
+  simp[ao_post_flip_result_def, ao_post_flip_inst_shape] >>
+  metis_tac[SUBSET_TRANS, SUBSET_UNION]
 QED
 
 Theorem ao_resolve_iszero_op_label:
@@ -668,18 +709,25 @@ Proof
             inst0.inst_opcode = PARAM`
   >- (simp[] >> rpt strip_tac >> gvs[]) >>
   simp[] >> Cases_on `ao_opt_producer dfg inst0`
-  >- (simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
-      `!out. MEM out (ao_peephole_inst dfg ra lbl idx fr
+  >- (`!out. MEM out (ao_peephole_inst dfg ra lbl idx fr
                        (ao_pre_flip_inst inst0)) ==>
         (out.inst_opcode = ISZERO ==>
           LENGTH out.inst_operands = 1 /\ LENGTH out.inst_outputs = 1) /\
         (out.inst_opcode = ASSERT ==> LENGTH out.inst_operands = 1)` by
-        (match_mp_tac ao_peephole_inst_unary >> qexists_tac `inst` >>
+        (Cases_on `is_comparator inst0.inst_opcode`
+         >- (`is_comparator (ao_pre_flip_inst inst0).inst_opcode` by
+               simp[ao_pre_flip_inst_shape] >>
+             gvs[is_comparator_def] >>
+             gvs[ao_peephole_inst_def, ao_pre_flip_inst_shape, inst_wf_def] >>
+             mp_tac (Q.INST [`inst` |-> `ao_pre_flip_inst inst0`]
+               ao_opt_comparator_unary) >>
+             simp[ao_pre_flip_inst_shape] >> metis_tac[]) >>
+         match_mp_tac ao_peephole_inst_unary >> qexists_tac `inst` >>
          simp[ao_pre_flip_inst_shape]) >>
+      rpt strip_tac >> gvs[] >> drule ao_post_flip_result_mem >> strip_tac >>
       gvs[ao_post_flip_inst_shape] >> metis_tac[]) >>
-  simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
   drule ao_opt_producer_shape >> strip_tac >> gvs[] >>
-  gvs[ao_post_flip_inst_shape] >> metis_tac[]
+  simp[ao_post_flip_result_def, ao_post_flip_inst_shape] >> metis_tac[]
 QED
 
 Theorem ao_simple_peephole_control:
@@ -768,7 +816,15 @@ Proof
   Cases_on `inst.inst_opcode` >> simp[is_terminator_def] >>
   simp[ao_transform_inst_def, ao_resolve_iszero_inst_fields,
        ao_opt_producer_def, ao_pre_flip_inst_shape,
-       ao_peephole_inst_def, ao_post_flip_inst_shape, is_terminator_def]
+       ao_peephole_inst_def, ao_post_flip_result_def, ao_post_flip_inst_shape,
+       is_comparator_def, is_terminator_def]
+QED
+
+Theorem ao_post_flip_result_empty[local]:
+  ao_post_flip_result xs = [] <=> xs = []
+Proof
+  Cases_on `xs` >> simp[ao_post_flip_result_def] >>
+  Cases_on `t` >> simp[ao_post_flip_result_def]
 QED
 
 Theorem ao_transform_inst_noncontrol:
@@ -785,14 +841,23 @@ Proof
   Cases_on `inst0.inst_opcode = ASSIGN \/ inst0.inst_opcode = PHI \/
             inst0.inst_opcode = PARAM` >- simp[] >>
   simp[] >> Cases_on `ao_opt_producer dfg inst0`
-  >- (simp[] >>
+  >- (simp[ao_post_flip_result_empty] >>
+      `~is_terminator (ao_pre_flip_inst inst0).inst_opcode /\
+       (ao_pre_flip_inst inst0).inst_opcode <> PHI` by
+        (Cases_on `is_comparator inst0.inst_opcode` >>
+         (simp[ao_pre_flip_inst_shape] >>
+          `is_comparator (ao_pre_flip_inst inst0).inst_opcode` by
+            simp[ao_pre_flip_inst_shape] >>
+          gvs[is_comparator_def] >> simp[is_terminator_def])) >>
       `ao_peephole_inst dfg ra lbl idx fr (ao_pre_flip_inst inst0) <> [] /\
        EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> PHI)
          (ao_peephole_inst dfg ra lbl idx fr (ao_pre_flip_inst inst0))` by
         metis_tac[ao_peephole_inst_control, ao_pre_flip_inst_shape] >>
-      simp[EVERY_MAP, combinTheory.o_DEF, ao_post_flip_inst_shape]) >>
+      fs[EVERY_MEM] >> rpt strip_tac >>
+      drule ao_post_flip_result_mem >> strip_tac >>
+      gvs[ao_post_flip_inst_shape] >> metis_tac[]) >>
   simp[] >> drule ao_opt_producer_shape >> strip_tac >>
-  gvs[ao_post_flip_inst_shape]
+  gvs[ao_post_flip_result_def, ao_post_flip_inst_shape]
 QED
 
 Theorem ao_transform_inst_nonempty:
@@ -998,12 +1063,23 @@ Proof
   qabbrev_tac `inst0 = ao_resolve_iszero_inst targets inst` >>
   rpt (IF_CASES_TAC >> simp[]) >>
   Cases_on `ao_opt_producer dfg inst0`
-  >- (simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
+  >- (rpt strip_tac >> gvs[] >> drule ao_post_flip_result_mem >> strip_tac >> gvs[] >>
       simp[ao_flip_inst_labels] >>
       metis_tac[ao_peephole_inst_labels, ao_flip_inst_labels, SUBSET_TRANS]) >>
   drule ao_opt_producer_labels >> strip_tac >>
-  simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
-  simp[ao_flip_inst_labels] >> metis_tac[SUBSET_TRANS]
+  simp[] >> rpt strip_tac >> drule ao_post_flip_result_mem >> strip_tac >>
+  gvs[ao_flip_inst_labels] >> metis_tac[SUBSET_TRANS]
+QED
+
+Theorem ao_residual_operand_order[local]:
+  ~MEM inst.inst_opcode [ADD; MUL; AND; OR; XOR; EQ; GT; LT; SGT; SLT] ==>
+  ao_pre_flip_inst inst = inst /\ ao_post_flip_inst inst = inst
+Proof
+  simp[MEM] >> strip_tac >> Cases_on `inst.inst_operands` >>
+  simp[ao_pre_flip_inst_def, ao_post_flip_inst_def] >>
+  Cases_on `t` >> simp[ao_pre_flip_inst_def, ao_post_flip_inst_def] >>
+  Cases_on `t'` >>
+  simp[ao_pre_flip_inst_def, ao_post_flip_inst_def, is_comparator_def]
 QED
 
 Theorem ao_transform_inst_residual_singleton:
@@ -1014,14 +1090,12 @@ Theorem ao_transform_inst_residual_singleton:
   ao_transform_inst dfg ra lbl idx targets fr inst =
     [ao_resolve_iszero_inst targets inst]
 Proof
-  rpt gen_tac >> Cases_on `inst.inst_opcode` >> simp[MEM] >>
-  simp[ao_transform_inst_def, ao_resolve_iszero_inst_fields,
-       ao_opt_producer_def, ao_pre_flip_inst_shape,
-       ao_peephole_inst_def, ao_post_flip_inst_shape] >>
-  Cases_on `(ao_resolve_iszero_inst targets inst).inst_operands` >>
-  simp[ao_pre_flip_inst_def, ao_post_flip_inst_def, ao_resolve_iszero_inst_fields] >>
-  Cases_on `t` >>
-  simp[ao_pre_flip_inst_def, ao_post_flip_inst_def, ao_resolve_iszero_inst_fields] >>
-  Cases_on `t'` >>
-  simp[ao_pre_flip_inst_def, ao_post_flip_inst_def, ao_resolve_iszero_inst_fields]
+  rpt gen_tac >> strip_tac >>
+  `~MEM (ao_resolve_iszero_inst targets inst).inst_opcode
+     [ADD; MUL; AND; OR; XOR; EQ; GT; LT; SGT; SLT]` by
+    gvs[MEM, ao_resolve_iszero_inst_fields] >>
+  drule ao_residual_operand_order >> strip_tac >>
+  gvs[MEM, ao_transform_inst_def, ao_resolve_iszero_inst_fields,
+      ao_opt_producer_def, ao_peephole_inst_def, ao_post_flip_result_def] >>
+  rpt (IF_CASES_TAC >> gvs[])
 QED

@@ -13,17 +13,6 @@ Proof
   rename1 `BytesT bd` >> Cases_on `bd` >> simp[valid_conversion_def]
 QED
 
-Theorem check_value_type_subscript_child:
-  check_value_type tenv vt /\ subscript_vtype vt kty = SOME vt' ==>
-  check_value_type tenv vt'
-Proof
-  Cases_on `vt` >> simp[check_value_type_def] >> rpt strip_tac
-  >- (rename1 `subscript_vtype (Type ty)` >> Cases_on `ty` >>
-      gvs[subscript_vtype_def, AllCaseEqs()] >>
-      gvs[check_value_type_def, Once assignable_type_def, EVERY_EL])
-  >> gvs[subscript_vtype_def, AllCaseEqs()]
-QED
-
 Theorem typed_type_builtin_form:
   type_builtin_result_ok tenv tb ty target (MAP expr_type es) /\
   well_typed_type_builtin_args tb target (MAP expr_type es) /\

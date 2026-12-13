@@ -11,7 +11,11 @@ import argparse
 import hashlib
 import json
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from pinned_vyper import PinnedVyper
 
 
 def run(arguments: list[str]) -> str:
@@ -22,19 +26,16 @@ def run(arguments: list[str]) -> str:
 def prepare(repo: Path, output: Path, *, check: bool) -> None:
     """Export and optionally compare the independent checker inputs."""
     corpus = Path(__file__).with_name("conversions")
-    pin = (repo / "VYPER_PIN").read_text().strip()
-    compiler = run(["vyper", "--version"]).strip()
-    if not compiler.endswith("commit." + pin[:8]):
-        raise ValueError(f"Vyper {compiler} does not match VYPER_PIN {pin}")
+    compiler = PinnedVyper.from_current_python(repo)
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         raise ValueError("use an empty output directory")
     sources = sorted((corpus / "checker-sources").glob("*.vy"))
     for source in sources:
         raw = output / (source.stem + ".raw.json")
-        raw.write_text(run(["vyper", "-f", "annotated_ast,layout", str(source)]))
+        raw.write_text(run(compiler.annotated_ast_command(source)))
         generated = output / (source.stem + ".json")
-        run(["python3", str(repo / "tests/sanitize_check_contract_json.py"),
+        run([sys.executable, str(repo / "tests/sanitize_check_contract_json.py"),
              str(raw), str(generated), "--replace", str(source.parent) + "/="])
         raw.unlink()
         if check and generated.read_bytes() != (
@@ -42,8 +43,8 @@ def prepare(repo: Path, output: Path, *, check: bool) -> None:
             raise ValueError(f"independent checker input changed: {generated.name}")
     provenance = {
         "producer": "pinned Python Vyper",
-        "vyper_commit": pin,
-        "vyper_version": compiler,
+        "vyper_commit": compiler.commit,
+        "vyper_version": compiler.version,
         "outputs": ["annotated_ast", "layout"],
         "sources": {source.name: hashlib.sha256(source.read_bytes()).hexdigest()
                     for source in sources},

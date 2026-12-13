@@ -63,11 +63,7 @@ Definition lookup_function_def:
   (if id = name ∧ vis = fv then SOME (fm, nr, args, dflts, ret, body)
    else lookup_function src_id_opt name vis ts) ∧
   lookup_function src_id_opt name External (VariableDecl (Public nr) mut id typ _ :: ts) =
-  (if id = name then
-    let ne = TopLevelName typ (src_id_opt, id) in
-    if ¬is_ArrayT typ
-    then SOME (View, nr, [], [], typ, [Return (SOME ne)])
-    else SOME $ getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type typ))
+  (if id = name then SOME (variable_getter nr src_id_opt id typ mut)
    else lookup_function src_id_opt name External ts) ∧
   lookup_function src_id_opt name External (HashMapDecl (Public nr) _ id kt vt _ :: ts) =
   (if id = name then SOME $ getter nr (TopLevelName NoneT (src_id_opt, id)) kt vt
@@ -261,7 +257,7 @@ Definition bound_def:
     1 + base_target_bound ts bt ∧
   expr_bound ts (TypeBuiltin _ _ _ es) =
     1 + exprs_bound ts es ∧
-  expr_bound ts (Call _ (IntCall (src_id_opt, fn)) es drv) =
+  expr_bound ts (Call _ (IntCall _ (src_id_opt, fn)) es drv) =
     1 + exprs_bound ts es
       + (case drv of NONE => 0 | SOME e => expr_bound ts e)
       + (case ALOOKUP ts (src_id_opt, fn) of
@@ -1816,7 +1812,7 @@ Definition evaluate_def:
     kwargs <- eval_exprs cx (DROP (1 + nargs) es);
     eval_ext_call cx is_static skip_check sig opts (target ++ vs ++ kwargs)
   od ∧
-  eval_expr cx (Call _ (IntCall (src_id_opt, fn)) es _) = do
+  eval_expr cx (Call _ (IntCall _ (src_id_opt, fn)) es _) = do
     type_check (¬MEM (src_id_opt, fn) cx.stk) "recursion";
     ts <- lift_option_type (get_module_code cx src_id_opt) "IntCall get_module_code";
     tup <- lift_option_type (lookup_callable_function cx.in_deploy fn ts) "IntCall lookup_function";
@@ -2269,7 +2265,7 @@ End
    runtime storage). *)
 Definition constants_env_trace_def:
   constants_env_trace _ _ _ _ [] acc = (SOME acc, []) ∧
-  constants_env_trace cx am addr src_id_opt ((VariableDecl vis (Constant e) id typ _)::ts) acc =
+  constants_env_trace cx am addr src_id_opt ((VariableDecl vis (Constant e _) id typ _)::ts) acc =
     (case evaluate_type (get_tenv cx) typ of
      | NONE => (NONE, [])
      | SOME tv =>

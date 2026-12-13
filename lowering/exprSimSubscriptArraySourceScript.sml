@@ -357,7 +357,7 @@ Resume eval_expr_immutable_root_nonconstant[call]:
   rename1 `Call ann call_target call_args call_default` >> Cases_on `call_target` >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, raise_def,
        AllCaseEqs()] >> rpt strip_tac
-  >~ [`IntCall nsid`]
+  >~ [`IntCall _ nsid`]
   >- (PairCases_on `nsid` >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
           raise_def, UNCURRY, AllCaseEqs()])
@@ -544,7 +544,7 @@ QED
 
 Theorem constant_decl_from_member[local]:
   !ts name v e ty slot.
-    MEM (VariableDecl v (Constant e) name ty slot) ts ==> constant_decl name ts
+    MEM (VariableDecl v (Constant e gb) name ty slot) ts ==> constant_decl name ts
 Proof
   Induct >> simp[vyperSubscriptOverlapTheory.constant_decl_def] >>
   Cases_on `h` >> simp[vyperSubscriptOverlapTheory.constant_decl_def] >>

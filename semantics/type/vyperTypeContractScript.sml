@@ -15,7 +15,7 @@ Ancestors
   list rich_list arithmetic finite_map option pair pred_set
   vyperAST vyperValue vyperMisc vyperContext vyperState vyperInterpreter
   vyperEvent vyperTypeSystem vyperTypeCallGraph vyperABIEntries constSubstMods
-  vyperSubscriptOverlap vyperImportRefs
+  vyperSubscriptOverlap vyperImportRefs vyperGetter
 Libs
   wordsLib
 
@@ -96,7 +96,7 @@ Definition add_toplevel_static_maps_def:
                     (if in_deploy then flip FUPDATE ((src,id), typ) else I);
                     cta_toplevel_vtypes updated_by
                     (flip FUPDATE ((src,id), Type typ)) |>
-    | VariableDecl _ (Constant e) id typ _ =>
+    | VariableDecl _ (Constant e _) id typ _ =>
         art with <| cta_bare_globals updated_by
                     (flip FUPDATE ((src,id), typ));
                     cta_toplevel_vtypes updated_by
@@ -339,9 +339,9 @@ End
 
 Definition declared_constant_def:
   declared_constant mods src id <=>
-    ?tls vis e ty init.
+    ?tls vis e gb ty init.
       MEM (src,tls) mods /\
-      MEM (VariableDecl vis (Constant e) id ty init) tls
+      MEM (VariableDecl vis (Constant e gb) id ty init) tls
 End
 
 Definition constant_expr_def:
@@ -484,7 +484,7 @@ End
 Definition constants_fold_module_def:
   constants_fold_module mods imms src [] acc = SOME acc /\
   constants_fold_module mods imms src
-      (VariableDecl _ (Constant e) id typ _ :: ts) acc =
+      (VariableDecl _ (Constant e _) id typ _ :: ts) acc =
     (case evaluate_type (type_env_all_modules mods) typ of
      | NONE => NONE
      | SOME tv =>
@@ -619,7 +619,7 @@ End
    selfdestruct and the create builtins are rejected in pure and view
    functions by Vyper's code generator (check_is_not_constant). *)
 Definition call_target_mutability_ok_def:
-  call_target_mutability_ok mods mut (IntCall (src,fn)) =
+  call_target_mutability_ok mods mut (IntCall _ (src,fn)) =
     (case ALOOKUP mods src of
      | NONE => T
      | SOME ts =>
@@ -1112,12 +1112,27 @@ Definition callee_write_ok_def:
     | _ => T
 End
 
+(* Whether place p lies in an immutable of mods. *)
+Definition immutable_place_def:
+  immutable_place mods p <=>
+    case FST (place_access p []) of
+    | TopLevelNameTarget (src,id) =>
+        (case ALOOKUP mods src of
+         | NONE => F
+         | SOME tls => is_immutable_decl id tls)
+    | _ => F
+End
+
 (* No function reachable from callee, callee included, writes p, in its
-   body or in the default arguments a call evaluates. *)
+   body or in the default arguments a call evaluates.  The reach stops at an
+   unchecked call (unchecked_int_call), except for an immutable p: an
+   immutable place keeps every call. *)
 Definition callee_writes_ok_def:
   callee_writes_ok mods p callee <=>
-    let reached = callee :: reachable_nodes (contract_call_edges mods)
-                              (LENGTH (contract_call_nodes mods)) callee in
+    let reached =
+      callee :: reachable_nodes
+                  (contract_call_edges_when (immutable_place mods p) mods)
+                  (LENGTH (contract_call_nodes mods)) callee in
       EVERY (\(src,tls).
         EVERY (\tl. case tl of
           | FunctionDecl _ _ _ _ fn _ dflts _ body =>
@@ -1145,7 +1160,9 @@ Definition stmt_loop_calls_ok_def:
     ((case it of
       | Array e =>
           (case loop_iterator_place e of
-           | SOME p => EVERY (callee_writes_ok mods p) (int_calls_stmts body)
+           | SOME p =>
+               EVERY (callee_writes_ok mods p)
+                 (int_calls_stmts_when (immutable_place mods p) body)
            | NONE => T)
       | Range _ _ => T) /\
      stmts_loop_calls_ok mods body) /\
@@ -1173,9 +1190,19 @@ Definition check_toplevel_decl_def:
         assignable_type tenv typ
     | VariableDecl vis Immutable id typ _ =>
         vis <> Public T /\ assignable_type tenv typ
-    | VariableDecl vis (Constant e) id typ _ =>
+    | VariableDecl vis (Constant e gb) id typ _ =>
         vis <> Public T /\ assignable_type tenv typ /\
-        well_typed_expr env e /\ expr_type e = typ /\ constant_expr mods e
+        well_typed_expr env e /\ expr_type e = typ /\ constant_expr mods e /\
+        (case gb of
+         | NONE => T
+         | SOME g =>
+             vis = Public F /\ is_ArrayT typ /\ constant_expr mods g /\
+             let (_, _, args, _, ret, body) =
+               variable_getter F src id typ (Constant e gb) in
+             let getter_env = function_entry_env art mods src External args in
+             IS_SOME (type_stmts getter_env ret body) /\
+             IS_SOME (type_stmts getter_env ret
+               (subst_consts_stmts_mods (consts_env_mods mods) body)))
     | HashMapDecl _ is_transient id kt vt _ =>
         well_formed_type tenv kt /\ hashmap_key_type kt /\ check_value_type tenv vt
     | StructDecl id fields =>

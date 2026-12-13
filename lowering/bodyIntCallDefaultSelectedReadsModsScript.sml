@@ -29,8 +29,8 @@ Proof
 QED
 
 Theorem default_module_const_keys:
-  !tops src acc owner vis e id ty slot.
-    (owner = src /\ MEM (VariableDecl vis (Constant e) id ty slot) tops) \/
+  !tops src acc owner vis e gb id ty slot.
+    (owner = src /\ MEM (VariableDecl vis (Constant e gb) id ty slot) tops) \/
     MEM (owner,id) (MAP FST acc) ==>
     MEM (owner,id) (MAP FST (module_consts_env_mods src tops acc))
 Proof

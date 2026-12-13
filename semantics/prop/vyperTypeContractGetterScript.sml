@@ -56,10 +56,7 @@ End
 
 Definition external_getter_tuple_def:
   external_getter_tuple src (VariableDecl (Public getter_nr) mut id typ init) =
-    (if ~is_ArrayT typ then
-       SOME (View,getter_nr,[],[],typ,[Return (SOME (TopLevelName typ (src,id)))])
-     else
-       SOME (getter getter_nr (TopLevelName typ (src,id)) (BaseT (UintT 256)) (Type (ArrayT_type typ)))) /\
+    SOME (variable_getter getter_nr src id typ mut) /\
   external_getter_tuple src (HashMapDecl (Public getter_nr) is_transient id kt vt init) =
     SOME (getter getter_nr (TopLevelName NoneT (src,id)) kt vt) /\
   external_getter_tuple _ _ = NONE
@@ -506,6 +503,7 @@ QED
 
 
 Theorem array_public_getter_tuple_shape:
+  (!e g. mut <> Constant e (SOME g)) /\
   is_ArrayT typ /\
   external_getter_tuple src (VariableDecl (Public getter_nr) mut id typ init) =
     SOME (gm,gnr,args,dflts,ret,body) ==>
@@ -513,10 +511,13 @@ Theorem array_public_getter_tuple_shape:
   ?kt vt exp. build_getter (TopLevelName typ (src,id)) kt (Type vt) 0 =
                  (args,ret,exp) /\ body = [Return (SOME exp)]
 Proof
-  rw[external_getter_tuple_def, getter_def] >>
+  strip_tac >>
   Cases_on `build_getter (TopLevelName typ (src,id)) (BaseT (UintT 256))
-              (Type (ArrayT_type typ)) 0` >>
-  Cases_on `r` >> gvs[] >> metis_tac[]
+              (Type (ArrayT_type typ)) 0` >> Cases_on `r` >>
+  Cases_on `mut` >>
+  gvs[external_getter_tuple_def, variable_getter_def, getter_def,
+      AllCaseEqs()] >>
+  qexistsl [`BaseT (UintT 256)`, `ArrayT_type typ`] >> simp[]
 QED
 
 Theorem hashmap_public_getter_tuple_shape:
@@ -660,7 +661,7 @@ Proof
   Cases_on `vt` >> simp[getter_vtype_annotation_def, vtype_annotation_ok_def]
 QED
 
-Theorem check_value_type_subscript[local]:
+Theorem check_value_type_subscript:
   !tenv vt kt child.
     check_value_type tenv vt /\
     subscript_vtype vt kt = SOME child ==>
@@ -947,6 +948,7 @@ Proof
 QED
 
 Theorem array_public_getter_tuple_shape_exact[local]:
+  (!e g. mut <> Constant e (SOME g)) /\
   is_ArrayT typ /\
   external_getter_tuple src (VariableDecl (Public getter_nr) mut id typ init) =
     SOME (gm,gnr,args,dflts,ret,body) ==>
@@ -955,10 +957,12 @@ Theorem array_public_getter_tuple_shape_exact[local]:
           (Type (ArrayT_type typ)) 0 = (args,ret,exp) /\
         body = [Return (SOME exp)]
 Proof
-  rw[external_getter_tuple_def, getter_def] >>
+  strip_tac >>
   Cases_on `build_getter (TopLevelName typ (src,id)) (BaseT (UintT 256))
-              (Type (ArrayT_type typ)) 0` >>
-  Cases_on `r` >> gvs[] >> metis_tac[]
+              (Type (ArrayT_type typ)) 0` >> Cases_on `r` >>
+  Cases_on `mut` >>
+  gvs[external_getter_tuple_def, variable_getter_def, getter_def,
+      AllCaseEqs()]
 QED
 
 Theorem build_getter_args_all_distinct[local]:
@@ -1119,22 +1123,35 @@ Proof
   Cases_on `v` >>
   simp[is_public_getter_decl_def, external_getter_tuple_def] >>
   ntac 6 strip_tac
-  >- (Cases_on `is_ArrayT t`
-      >- (gvs[] >>
+  >- (`check_toplevel_decl mods art src
+         (VariableDecl (Public b) v0 fn t o')` by
+        metis_tac[check_contract_toplevel_decl_MEM] >>
+      Cases_on `is_ArrayT t`
+      >- (Cases_on `?e g. v0 = Constant e (SOME g)`
+          >- (gvs[] >>
+              `~b` by gvs[check_toplevel_decl_def] >> gvs[] >>
+              `?env_after. type_stmts (function_entry_env art mods src External args)
+                              ret body = SOME env_after` by
+                (qpat_x_assum `check_toplevel_decl _ _ _ _` mp_tac >>
+                 simp[check_toplevel_decl_def, IS_SOME_EXISTS]) >>
+              `ALL_DISTINCT (MAP FST args)` by
+                (qpat_x_assum `variable_getter _ _ _ _ _ = _` mp_tac >>
+                 simp[variable_getter_def, getter_def] >>
+                 rpt (pairarg_tac >> gvs[]) >>
+                 strip_tac >> gvs[] >>
+                 metis_tac[build_getter_args_all_distinct]) >>
+              metis_tac[function_entry_env_args_lookup_package]) >>
           `mut = View /\ nr = b /\ dflts = [] /\
            ?exp. build_getter (TopLevelName t (src,fn))
                    (BaseT (UintT 256)) (Type (ArrayT_type t)) 0 =
                    (args,ret,exp) /\ body = [Return (SOME exp)]` by
-            (irule array_public_getter_tuple_shape_exact >> simp[] >>
+            ((irule array_public_getter_tuple_shape_exact >> simp[] >>
              qexistsl [`o'`, `v0`] >>
-             simp[external_getter_tuple_def]) >>
+             simp[external_getter_tuple_def] >> (bossLib.gvs []))) >>
           gvs[] >>
           `FLOOKUP art.cta_toplevel_vtypes (src,fn) =
              SOME (Type t)` by
             metis_tac[allocated_toplevel_vtype_VariableDecl] >>
-          `check_toplevel_decl mods art src
-             (VariableDecl (Public b) v0 fn t o')` by
-            metis_tac[check_contract_toplevel_decl_MEM] >>
           `check_value_type (type_env_all_modules mods) (Type t)` by
             (Cases_on `v0` >>
              gvs[check_toplevel_decl_def, check_value_type_def]) >>
@@ -1149,13 +1166,10 @@ Proof
           Cases_on `t` >>
           gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def,
               vtype_annotation_ok_def, expr_type_def]) >>
-      gvs[] >>
+      gvs[variable_getter_def] >>
       `FLOOKUP art.cta_toplevel_vtypes (src,fn) =
          SOME (Type ret)` by
         metis_tac[allocated_toplevel_vtype_VariableDecl] >>
-      `check_toplevel_decl mods art src
-         (VariableDecl (Public b) v0 fn ret o')` by
-        metis_tac[check_contract_toplevel_decl_MEM] >>
       `well_formed_type (type_env_all_modules mods) ret /\ ret <> NoneT` by
         (Cases_on `v0` >>
          gvs[check_toplevel_decl_def] >>
@@ -1204,16 +1218,20 @@ Proof
   gvs[is_public_getter_decl_def, external_getter_tuple_def]
   >~ [`check_toplevel_decl _ _ _ (VariableDecl vis vmut id typ slot)`]
   >- (Cases_on `vis` >> gvs[external_getter_tuple_def] >>
-      Cases_on `is_ArrayT typ` >> gvs[getter_def] >>
-      rpt (pairarg_tac >> gvs[]) >>
-      `check_value_type (type_env_all_modules mods)
-         (Type (ArrayT_type typ))` by
-        (irule check_value_type_ArrayT_type >> simp[] >>
-         Cases_on `vmut` >> gvs[check_toplevel_decl_def, check_value_type_def]) >>
-      `assignable_type (type_env_all_modules mods) (BaseT (UintT 256))` by
-        simp[assignable_type_def, well_formed_type_def, evaluate_type_def] >>
-      drule_all build_getter_args_assignable >>
-      simp[combinTheory.o_DEF, pairTheory.LAMBDA_PROD]) >>
+      Cases_on `is_ArrayT typ`
+      >- (`check_value_type (type_env_all_modules mods)
+             (Type (ArrayT_type typ))` by
+            (irule check_value_type_ArrayT_type >> simp[] >>
+             Cases_on `vmut` >> gvs[check_toplevel_decl_def, check_value_type_def]) >>
+          `assignable_type (type_env_all_modules mods) (BaseT (UintT 256))` by
+            simp[assignable_type_def, well_formed_type_def, evaluate_type_def] >>
+          Cases_on `build_getter (TopLevelName typ (src,id)) (BaseT (UintT 256))
+                      (Type (ArrayT_type typ)) 0` >> Cases_on `r` >>
+          drule_all build_getter_args_assignable >>
+          Cases_on `vmut` >>
+          gvs[variable_getter_def, getter_def, AllCaseEqs(),
+              combinTheory.o_DEF, pairTheory.LAMBDA_PROD]) >>
+      gvs[variable_getter_def]) >>
   rename1 `check_toplevel_decl _ _ _ (HashMapDecl vis tr id kt vt slot)` >>
   Cases_on `vis` >> gvs[external_getter_tuple_def, getter_def] >>
   rpt (pairarg_tac >> gvs[]) >>
@@ -1224,7 +1242,7 @@ Proof
      rename1 `key_base <> BytesT (Fixed 0)` >> Cases_on `key_base` >>
      gvs[hashmap_key_type_def]) >>
   drule_all build_getter_args_assignable >>
-      simp[combinTheory.o_DEF, pairTheory.LAMBDA_PROD]
+  simp[combinTheory.o_DEF, pairTheory.LAMBDA_PROD]
 QED
 
 val () = export_theory();

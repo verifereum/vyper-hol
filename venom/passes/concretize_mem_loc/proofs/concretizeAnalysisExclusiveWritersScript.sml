@@ -5,6 +5,7 @@ Ancestors venomWfProps
 
 Definition allocation_exclusive_def:
   allocation_exclusive P fn v <=>
+    v IN fn_obs fn /\
     v IN pointer_derived_vars fn (alloca_roots fn) /\
     v NOTIN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)
 End
@@ -51,7 +52,8 @@ Proof
     (Cases_on `inst.inst_opcode` >> gvs[is_pointer_preserving_op_def, inst_wf_def] >>
      Cases_on `inst.inst_outputs` >> gvs[] >> Cases_on `t` >> gvs[]) >>
   simp[] >> disj2_tac >> simp[] >> qexists `u` >>
-  gvs[allocation_exclusive_def] >>
+  gvs[allocation_exclusive_def] >> conj_tac
+  >- (irule fn_obs_output_operand >> qexistsl [`inst`, `v`] >> simp[]) >>
   irule ptr_derived_backward_exclusion >> simp[ptr_roots_finite] >>
   `?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions` by
     (gvs[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
@@ -72,7 +74,9 @@ Proof
   `phi_well_formed inst.inst_operands` by gvs[inst_wf_def] >>
   drule_all resolve_phi_well_formed >> strip_tac >> gvs[] >>
   `MEM (Var var) inst.inst_operands` by metis_tac[resolve_phi_MEM] >>
-  simp[allocation_exclusive_def] >> conj_tac
+  simp[allocation_exclusive_def] >> rpt conj_tac
+  >- (irule fn_obs_output_operand >> qexistsl [`inst`, `v`] >>
+      gvs[allocation_exclusive_def])
   >- (irule phi_allocation_exclusive_inputs >>
       gvs[allocation_exclusive_def] >> metis_tac[MEM])
   >> irule ptr_derived_backward_exclusion >> simp[ptr_roots_finite] >>

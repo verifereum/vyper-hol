@@ -19,7 +19,8 @@ Proof
     simp[ao_resolve_iszero_inst_def, ao_resolve_iszero_self,
          instruction_component_equality] >>
   simp[ao_transform_inst_def, ao_opt_producer_def,
-       ao_pre_flip_inst_def, ao_peephole_inst_def, ao_post_flip_inst_def]
+       ao_pre_flip_inst_def, ao_peephole_inst_def,
+       ao_post_flip_result_def, ao_post_flip_inst_def]
 QED
 
 Theorem ao_transform_iszero_step_exact:

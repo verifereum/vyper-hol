@@ -755,8 +755,9 @@ Proof
   PURE_REWRITE_TAC [pairTheory.PAIR_EQ] >> strip_tac >>
   EVERY (map (fn eq => qpat_x_assum eq (SUBST_ALL_TAC o SYM))
     [`_ = entry`,`_ = cond`,`_ = bod`,`_ = incr`,`_ = exit`,`_ = idx`,`_ = sa`]) >>
-  simp[iter_condition_insts_def, iter_checked_prefix_def, array_iter_rereads_length_def,
-       is_slot_addressed_def, GSYM ADD_ASSOC] >> rpt conj_tac >> strip_tac >>
+  simp[GSYM ADD_ASSOC] >>
+  simp[iter_condition_insts_def, iter_checked_prefix_def, GSYM ADD_ASSOC] >>
+  rpt conj_tac >> strip_tac >>
   drule fresh_label_output_inj >> simp[]
 QED
 
@@ -919,14 +920,8 @@ QED
 fun nonslot_align_cut th =
   drule_all (MATCH_MP nonslot_shadow_cut (BETA_RULE (SPEC_ALL th))) >> strip_tac >> gvs[];
 
-Theorem nonslot_cut_mono[local]:
-  f a = (x,b) ==> ci_mono a (SND (f a)) ==> ci_mono a b
-Proof
-  simp[]
-QED
-
 fun nonslot_mono_cut eqn rws =
-  qpat_assum eqn (irule o MATCH_MP nonslot_cut_mono) >> simp rws;
+  qpat_assum eqn (irule o MATCH_MP ci_mono_result_state) >> simp rws;
 
 Theorem nonslot_length_mono[local]:
   ci_mono s (SND ((case bd of Fixed cnt => comp_return (Lit (n2w cnt))
@@ -3412,6 +3407,25 @@ Proof
   metis_tac[]
 QED
 
+Theorem for_nonconstant_bare_global_immutable:
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  expr_sim_inv_mods mods c cx env es /\
+  FLOOKUP env.bare_globals (src,name) = SOME ty /\
+  ~cx_const_name_mods mods (src,name) ==>
+  ?ts. ALOOKUP mods src = SOME ts /\ is_immutable_decl name ts
+Proof
+  strip_tac >> drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+  drule_all_then (qx_choose_then `ts` strip_assume_tac)
+    vyperTypeInvariantsTheory.env_consistent_bare_global_find_NONE >>
+  `ALOOKUP mods src = SOME ts` by gvs[vyperContextTheory.get_module_code_def] >>
+  qexists_tac `ts` >> simp[] >>
+  qspecl_then [`ts`,`[]`,`name`] mp_tac
+    bodySimEntryTheory.bare_global_not_const_immutable >>
+  qpat_x_assum `~cx_const_name_mods _ _` mp_tac >>
+  simp[exprSimHypsDefsTheory.cx_const_name_mods_def] >>
+  metis_tac[vyperTypeContractStaticMapsTheory.is_immutable_decl_MEM]
+QED
+
 Theorem for_nonslot_code_frame_bare[local]:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   iterator_unmodified (Array e) body /\
@@ -3428,6 +3442,9 @@ Proof
   strip_tac >> simp[for_nonslot_code_frame_def] >> disch_tac >>
   qpat_assum `loc = LocCode ==> ?src name. _`
     (drule_then (qx_choosel_then [`src`,`name`] strip_assume_tac)) >>
+  `immutable_place mods (TopLevelNameTarget (src,name))` by
+    (drule_all_then strip_assume_tac for_nonconstant_bare_global_immutable >>
+     simp[vyperTypeContractTheory.immutable_place_def, place_access_def]) >>
   qexistsl [`src`,`name`,`[]`] >> asm_rewrite_tac[] >>
   rpt gen_tac >> strip_tac >>
   `eb.immutables = es.immutables` by gvs[push_scope_with_var_def,return_def] >>

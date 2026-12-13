@@ -72,7 +72,7 @@ Proof
   drule runtime_sym_call_send >> disch_tac >>
   rewrite_tac[runtime_sym_call_clause_def] >> rpt gen_tac >>
   Cases_on `target` >> simp[NoAsms]
-  >~ [`Call rt (IntCall _)`] >- first_assum MATCH_ACCEPT_TAC
+  >~ [`Call rt (IntCall _ _)`] >- first_assum MATCH_ACCEPT_TAC
   >~ [`Call rt (ExtCall _ _ _ _)`] >-
       (PairCases_on `p` >> first_assum MATCH_ACCEPT_TAC)
   >~ [`Call rt (Send _)`] >- first_assum MATCH_ACCEPT_TAC
