@@ -192,6 +192,7 @@ Resume bool_chain_strict_callee_head_prefix[invoke]:
   qpat_assum `ds = omitted_defaults _ _ _` (pure_rewrite_tac o single o SYM) >>
   pure_rewrite_tac[nsid_to_string_def] >>
   qpat_assum `dc = cenv_without_defaults cenv name` (pure_rewrite_tac o single o SYM) >>
+  qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` (pure_rewrite_tac o single o SYM) >>
   first_assum ACCEPT_TAC
 QED
 
