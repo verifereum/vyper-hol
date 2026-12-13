@@ -417,8 +417,7 @@ QED
 (* BP analysis at fixpoint: ASSIGN propagates pointer sets.
    At fixpoint, bp_handle_inst for ASSIGN sets bp_get_ptrs accordingly:
    - ASSIGN [Var src] → bp_get_ptrs bp out = bp_get_ptrs bp src
-   - ASSIGN [Lit/Label/other] → bp_get_ptrs bp out = [] (unchanged from init)
-   This ensures normalize_operand preserves bp_ptr_from_op. *)
+   - ASSIGN [Lit/Label/other] → bp_get_ptrs bp out = [] (unchanged from init) *)
 Definition bp_assigns_stable_def:
   bp_assigns_stable bp dfg <=>
     !v inst. FLOOKUP dfg.dfg_defs v = SOME inst /\
@@ -427,36 +426,6 @@ Definition bp_assigns_stable_def:
                 [Var w] => bp_get_ptrs bp v = bp_get_ptrs bp w
               | _ => bp_get_ptrs bp v = [])
 End
-
-(* Under bp_assigns_stable, normalize_operand preserves bp_ptr_from_op.
-   Proof by induction on normalize_operand's recursion. *)
-Theorem bp_ptr_from_op_normalize:
-  !dfg visited op.
-    bp_assigns_stable bp dfg ==>
-    bp_ptr_from_op bp (normalize_operand dfg visited op) =
-    bp_ptr_from_op bp op
-Proof
-  ho_match_mp_tac normalize_operand_ind >> rpt strip_tac >>
-  simp[Once normalize_operand_def] >>
-  (* Only the Var case remains after simp *)
-  rename1 `MEM v visited` >>
-  IF_CASES_TAC >> simp[] >>
-  BasicProvers.FULL_CASE_TAC >> simp[] >>
-  rename1 `FLOOKUP dfg.dfg_defs v = SOME inst` >>
-  IF_CASES_TAC >> simp[] >>
-  BasicProvers.FULL_CASE_TAC >> simp[] >>
-  BasicProvers.FULL_CASE_TAC >> simp[] >>
-  rename1 `inst.inst_operands = [src_op]` >>
-  (* IH gives: bp_ptr_from_op bp (normalize dfg (v::visited) src_op) =
-               bp_ptr_from_op bp src_op *)
-  `bp_ptr_from_op bp (normalize_operand dfg (v::visited) src_op) =
-   bp_ptr_from_op bp src_op` by (first_x_assum irule >> simp[]) >>
-  simp[] >>
-  (* bp_assigns_stable gives pointer relationship for v *)
-  gvs[bp_assigns_stable_def] >>
-  first_x_assum (qspecl_then [`v`, `inst`] mp_tac) >> simp[] >>
-  Cases_on `src_op` >> gvs[bp_ptr_from_op_def]
-QED
 
 (* Compare one guard layer using only the children that it inspects. *)
 Triviality bp_guard_layer_cong[local]:

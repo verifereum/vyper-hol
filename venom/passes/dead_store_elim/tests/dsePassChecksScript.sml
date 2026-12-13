@@ -117,9 +117,9 @@ Definition dse_zero_copy_fn_def:
 End
 
 Theorem zero_size_write_not_dead_store:
-  (bp_get_write_location (dfg_build_function dse_zero_copy_fn) FEMPTY
+  (!dfg. (bp_get_write_location dfg FEMPTY
      (EL 0 (HD dse_zero_copy_fn.fn_blocks).bb_instructions)
-     AddrSp_Memory).ml_size = SOME 0 /\
+     AddrSp_Memory).ml_size = SOME 0) /\
   ~all_dead_stores {0} (cfg_analyze dse_zero_copy_fn) FEMPTY FEMPTY
      AddrSp_Memory dse_zero_copy_fn
 Proof
@@ -127,6 +127,7 @@ Proof
   >- simp[dse_zero_copy_fn_def, mk_raw_function_def, bp_get_write_location_def,
           is_raw_fmp_opcode_def, venomEffectsTheory.write_effects_def, mem_write_ops_def,
           bp_segment_from_ops_def, w2n_0_256] >>
+  first_x_assum (qspec_then `dfg_build_function dse_zero_copy_fn` assume_tac) >>
   strip_tac >>
   qpat_x_assum `all_dead_stores _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [all_dead_stores_def]) >>
