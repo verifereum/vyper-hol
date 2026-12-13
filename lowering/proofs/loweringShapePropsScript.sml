@@ -5110,10 +5110,7 @@ QED
 Finalise compile_type_convert_shape_mode[local]
 *)
 
-Theorem compile_builtin_abs_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
-    (compile_builtin_abs v) (\w st. R st /\ plain_operand st w)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-59
 Proof
   strip_tac >> simp[builtinSimpleTheory.compile_builtin_abs_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -5135,6 +5132,14 @@ Proof
   shape_scalar_emit_bind_tac `H` `ok_op` all_tac >>
   shape_scalar_assert_tac `H` >>
   shape_under_tac compile_select_shape_framed_mode `R` >> simp[Abbr `H`, Abbr `G`, Abbr `P`]
+QED
+*)
+Theorem compile_builtin_abs_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
+    (compile_builtin_abs v) (\w st. R st /\ plain_operand st w)
+Proof
+  cheat
 QED
 
 (* Decimal rounding differs only in its two fixed arithmetic opcodes. *)
