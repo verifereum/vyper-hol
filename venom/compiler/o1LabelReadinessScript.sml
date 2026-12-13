@@ -165,9 +165,8 @@ Proof
      drule dfgAnalysisPropsTheory.dfg_build_function_correct >> metis_tac[]) >>
   drule acSupplyProofsTheory.ac_transform_blocks_operands >>
   disch_then (qspec_then `\op. ?i. MEM i (fn_insts fn) /\ MEM op i.inst_operands` mp_tac) >>
-  impl_tac >- metis_tac[] >>
-  simp[venomInstTheory.fn_insts_def] >>
-  metis_tac[venomStateTheory.operand_distinct]
+  fs[venomInstTheory.fn_insts_def] >>
+  disch_then (qspecl_then [`j`, `Label l`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Triviality ao_cmp_flip_scan_label:
@@ -212,11 +211,13 @@ Triviality ao_cmp_flip_supply_label:
 Proof
   simp[algebraicOptDefsTheory.ao_cmp_flip_function_supply_def] >>
   pairarg_tac >> simp[] >> rpt strip_tac >> gvs[AllCaseEqs()] >>
-  drule_all ao_cmp_flip_scan_label >>
-  simp[algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def, EVERY_MEM,
-       venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-       MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  metis_tac[ao_cmp_flip_apply_label]
+  drule_all ao_cmp_flip_scan_label >> strip_tac >>
+  fs[algebraicOptDefsTheory.ao_cmp_flip_apply_fn_def, EVERY_MEM,
+     venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+     MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [EVERY_MEM] ao_cmp_flip_apply_label) >>
+  metis_tac[]
 QED
 
 Triviality ao_label_absent:
@@ -226,19 +227,22 @@ Triviality ao_label_absent:
 Proof
   simp[algebraicOptDefsTheory.ao_transform_function_supply_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
-  drule_at (Pat `algebraicOptDefs$ao_transform_blocks_supply _ _ _ _ _ = _`)
-    algebraicOptMainShapeProofsTheory.ao_main_function_label_support >>
-  disch_then (qspecl_then [`fn`, `(fn with fn_blocks := bbs)`] mp_tac) >>
+  qspecl_then
+    [`fn`, `fn with fn_blocks :=
+       MAP (\bb. bb with bb_instructions :=
+              MAP algebraicOptDefs$ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks`,
+     `s`, `bbs`, `s1`, `fn with fn_blocks := bbs`]
+    mp_tac algebraicOptMainShapeProofsTheory.ao_main_function_label_support >>
   impl_tac >- simp[] >>
-  simp[SUBSET_DEF] >> strip_tac >>
+  simp[pred_setTheory.SUBSET_DEF] >> strip_tac >>
   `~MEM l (fn_ir_labels (fn with fn_blocks := bbs))` by metis_tac[] >>
   `EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts (fn with fn_blocks := bbs))` by
     (fs[irSupplyTheory.fn_ir_labels_def, irSupplyFreshPropsTheory.blocks_ir_labels_mem,
         venomInstTheory.fn_insts_def, irSupplyTheory.inst_ir_labels_def,
-        passSharedDefsTheory.MEM_operand_ir_labels, MEM_FLAT, MEM_MAP, EVERY_MEM] >>
+        irSupplyTheory.MEM_operand_ir_labels, MEM_FLAT, MEM_MAP, PULL_EXISTS, EVERY_MEM] >>
      metis_tac[]) >>
-  drule_all ao_cmp_flip_supply_label >>
-  simp[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, EVERY_MEM,
+  drule_all ao_cmp_flip_supply_label >> strip_tac >>
+  fs[algebraicOptDefsTheory.ao_post_flip_cmp_function_def, EVERY_MEM,
        venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
        MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
   metis_tac[ao_post_flip_cmp_label]
@@ -318,28 +322,42 @@ Proof
         ac_label_origin) >>
       metis_tac[])
   >~ [`branchOptDefs$branch_opt_function_supply _ _ _ = _`]
-  >- (gvs[o1_fn_shape_def, fn_shape_ok_def] >>
+  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
       `EVERY label_positions_ok (fn_insts fn)` by
-        (gvs[EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+        (gvs[EVERY_MEM, unitShapeDefsTheory.inst_shape_ok_def] >> metis_tac[]) >>
+      fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
       imp_res_tac (SIMP_RULE (srw_ss())
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         branchOptSupplyProofsTheory.branch_opt_function_supply_label_origin) >>
       metis_tac[])
   >~ [`algebraicOptDefs$ao_transform_function_supply _ _ = _`]
-  >- (gvs[o1_fn_shape_def, fn_shape_ok_def] >>
+  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
       `EVERY label_positions_ok (fn_insts fn)` by
-        (gvs[EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+        (gvs[EVERY_MEM, unitShapeDefsTheory.inst_shape_ok_def] >> metis_tac[]) >>
       `~MEM "runtime_begin" (fn_ir_labels fn)` by
         (Cases_on `fn.fn_blocks` >>
          gvs[irSupplyTheory.fn_ir_labels_def, irSupplyFreshPropsTheory.blocks_ir_labels_mem,
-             venomInstTheory.fn_entry_label_def, reserved_label_def,
+             irSupplyTheory.block_ir_labels_def,
+             venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
+             unitShapeDefsTheory.reserved_label_def,
              venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-             irSupplyTheory.inst_ir_labels_def, passSharedDefsTheory.MEM_operand_ir_labels,
-             EVERY_MEM, MEM_FLAT, MEM_MAP] >>
+             irSupplyTheory.inst_ir_labels_def, irSupplyTheory.MEM_operand_ir_labels,
+             EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
          metis_tac[]) >>
       drule_all ao_label_absent >>
-      simp[EVERY_MEM, venomInstTheory.fn_insts_def,
+      simp[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF, venomInstTheory.fn_insts_def,
            venomWfPropsTheory.fn_insts_blocks_flat] >> metis_tac[])
+  >~ [`removeUnusedDefs$remove_unused_function _`]
+  >- (imp_res_tac (SIMP_RULE (srw_ss())
+        [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+        venomPassDispatcherPropsTheory.remove_unused_function_inst_origin) >>
+      Cases_on `inst.inst_operands` >> gvs[] >> metis_tac[MEM])
+  >~ [`memoryCopyElisionDefs$copy_elision_function _`]
+  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+      imp_res_tac (SIMP_RULE (srw_ss())
+        [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+        venomPassDispatcherPropsTheory.copy_elision_function_label_absent) >>
+      metis_tac[])
   >~ [`mmTransformSupply$transform_function_supply _ _ = _`]
   >- (imp_res_tac (SIMP_RULE (srw_ss())
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
@@ -357,5 +375,9 @@ Proof
            passTransformTheory.analysis_block_transform_def,
            passTransformTheory.function_map_transform_def,
            MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-      metis_tac[sccp_label_origin, MEM_EL])
+      metis_tac[sccp_label_origin, MEM_EL]) >>
+  imp_res_tac (SIMP_RULE (srw_ss())
+    [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+    venomPassDispatcherPropsTheory.cse_function_operand_origin) >>
+  metis_tac[]
 QED
