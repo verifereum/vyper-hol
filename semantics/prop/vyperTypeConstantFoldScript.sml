@@ -1091,13 +1091,14 @@ Proof
          first_x_assum drule_all >> strip_tac >> gvs[] >>
          drule read_result_state >> disch_then SUBST_ALL_TAC >> gvs[] >>
          rename1 `read_result cx idx _ = (INL idx_value,_)` >>
-         `constant_result_shape (Value v')` by simp[constant_result_shape_def] >>
+         rename1 `select_result cx _ (Value base_value) _ _ = _` >>
+         `constant_result_shape (Value base_value)` by simp[constant_result_shape_def] >>
          drule_all constant_result_selection_base >> strip_tac >> gvs[] >>
          rpt strip_tac >>
          Cases_on `evaluate_type (get_tenv cx) (expr_type e1)`
          >- gvs[select_result_def, bind_def, lift_option_type_def, raise_def] >>
          rename1 `evaluate_type _ _ = SOME base_ty` >>
-         Cases_on `evaluate_subscripts base_ty v' [ValueSubscript idx_value]` >>
+         Cases_on `evaluate_subscripts base_ty base_value [ValueSubscript idx_value]` >>
          qpat_x_assum `select_result _ _ (Value _) _ _ = _` mp_tac >>
          simp[select_result_def, bind_def, lift_option_type_def,
               lift_sum_def, return_def, raise_def] >> strip_tac >> gvs[] >>
