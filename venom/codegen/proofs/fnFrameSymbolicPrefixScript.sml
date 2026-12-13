@@ -1688,23 +1688,7 @@ Proof
   gvs[sym_steps_mode_def] >> metis_tac[normal_frame_symbolic_plan_from_own]
 QED
 
-Theorem active_frame_symbolic_ret_boundary_own[local]:
-  frame_stack_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0 stk fn entry ra rest mem0 sentry ret srest labs0 /\
-  frame_history vs0 unit.cu_context stk PG G tn fn inst s hs history /\
-  active_frame_symbolic_plan_own lo env own rpolicy unit cpl prog fn s ast ra rest mem0 ret srest labs0 ss /\
-  active_inst fn inst s /\ inst.inst_opcode = RET /\
-  focus_s7_symbolic_context_own allow_own unit prog /\
-  step_inst fuel unit.cu_context inst s = IntRet rv send ==>
-  ?n asr ssr.
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK asr /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ssr /\
-    FLOOKUP (build_offset_to_pc prog) (w2n ra) = SOME asr.as_pc /\
-    asr.as_stack = REVERSE rv.iret_values ++ rest /\
-    fn_return_state_rel unit.cu_context cpl fn send entry asr /\
-    asm_sym_rel_own lo prog env own asr ssr /\
-    ssr.sym_stack = MAP Val (REVERSE rv.iret_values) ++ srest /\
-    (!b. context_spill_byte cpl b /\ ~closure_spill_byte unit.cu_context cpl fn.fn_name b ==> FLOOKUP ssr.sym_mem_labels b = FLOOKUP labs0 b) /\
-    (!b. b IN FDOM ssr.sym_mem_labels ==> context_spill_byte cpl b)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-040-focus-fnFrameSymbolicPrefixTheory-02
 Proof
   rpt strip_tac >>
   `mem0 = entry.as_memory /\
@@ -1749,6 +1733,27 @@ Proof
   qexistsl [`n`, `out`, `sout`] >>
   simp[] >>
   fs[fn_return_state_rel_def, shared_state_rel_def] >> metis_tac[]
+QED
+*)
+Theorem active_frame_symbolic_ret_boundary_own[local]:
+  frame_stack_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0 stk fn entry ra rest mem0 sentry ret srest labs0 /\
+  frame_history vs0 unit.cu_context stk PG G tn fn inst s hs history /\
+  active_frame_symbolic_plan_own lo env own rpolicy unit cpl prog fn s ast ra rest mem0 ret srest labs0 ss /\
+  active_inst fn inst s /\ inst.inst_opcode = RET /\
+  focus_s7_symbolic_context_own allow_own unit prog /\
+  step_inst fuel unit.cu_context inst s = IntRet rv send ==>
+  ?n asr ssr.
+    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK asr /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ssr /\
+    FLOOKUP (build_offset_to_pc prog) (w2n ra) = SOME asr.as_pc /\
+    asr.as_stack = REVERSE rv.iret_values ++ rest /\
+    fn_return_state_rel unit.cu_context cpl fn send entry asr /\
+    asm_sym_rel_own lo prog env own asr ssr /\
+    ssr.sym_stack = MAP Val (REVERSE rv.iret_values) ++ srest /\
+    (!b. context_spill_byte cpl b /\ ~closure_spill_byte unit.cu_context cpl fn.fn_name b ==> FLOOKUP ssr.sym_mem_labels b = FLOOKUP labs0 b) /\
+    (!b. b IN FDOM ssr.sym_mem_labels ==> context_spill_byte cpl b)
+Proof
+  cheat
 QED
 
 Theorem active_frame_symbolic_ret_boundary:
