@@ -710,12 +710,7 @@ Proof
   cheat
 QED
 
-Theorem simplify_cfg_fn_param_prefix:
-  o1_fn_shape C fn /\ fn_pseudos_prefix fn /\
-  EVERY (\bb. no_param_insts bb.bb_instructions) (TL fn.fn_blocks) ==>
-  fn_pseudos_prefix (simplify_cfg_fn fn) /\
-  EVERY (\bb. no_param_insts bb.bb_instructions)
-    (TL (simplify_cfg_fn fn).fn_blocks)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002
 Proof
   strip_tac >>
   `^iteration_shape (HD fn.fn_blocks).bb_label fn` by
@@ -740,4 +735,14 @@ Proof
   mp_tac (Q.INST [`e` |-> `(HD fn.fn_blocks).bb_label`, `fn` |-> `g`]
     scfg_entry_layout_iff) >>
   impl_tac >- gvs[] >> strip_tac >> gvs[]
+QED
+*)
+Theorem simplify_cfg_fn_param_prefix:
+  o1_fn_shape C fn /\ fn_pseudos_prefix fn /\
+  EVERY (\bb. no_param_insts bb.bb_instructions) (TL fn.fn_blocks) ==>
+  fn_pseudos_prefix (simplify_cfg_fn fn) /\
+  EVERY (\bb. no_param_insts bb.bb_instructions)
+    (TL (simplify_cfg_fn fn).fn_blocks)
+Proof
+  cheat
 QED

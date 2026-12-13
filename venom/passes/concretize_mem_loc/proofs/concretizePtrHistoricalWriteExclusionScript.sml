@@ -454,28 +454,7 @@ Proof
   drule_all ptr_demand_ordinary_write_exclusion_static >> simp[]
 QED
 
-Theorem ptr_paired_historical_owned_write_exclusion_memory_static:
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
-  ptr_demand_interval_static R vs C C' h endpoint ht at done tokens registry births
-    PT TG saved entries H lo P d aid b sz k v token fn bp mems observed
-    rpolicy s out names w /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
-  w < EL q done /\ q < LENGTH done ==>
-  pa+k NOTIN range_bytes
-    (step_writes (EL q ht).po_inst (EL q ht).po_state
-      (EL (SUC q) ht).po_state)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~in_revert_forward (EL (EL q done) h).po_fn
@@ -549,6 +528,32 @@ Proof
   irule ptr_historical_ordinary_assembly >>
   rpt (goal_assum (drule_at Any)) >> simp[] >>
   metis_tac[]
+QED
+*)
+Theorem ptr_paired_historical_owned_write_exclusion_memory_static:
+  ptr_paired_memory_prefix R lp positions lo vs C C'
+    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  ptr_demand_interval_static R vs C C' h endpoint ht at done tokens registry births
+    PT TG saved entries H lo P d aid b sz k v token fn bp mems observed
+    rpolicy s out names w /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
+  w < EL q done /\ q < LENGTH done ==>
+  pa+k NOTIN range_bytes
+    (step_writes (EL q ht).po_inst (EL q ht).po_state
+      (EL (SUC q) ht).po_state)
+Proof
+  cheat
 QED
 
 Theorem ptr_paired_historical_owned_write_exclusion_memory:

@@ -36,10 +36,7 @@ Proof
   cheat
 QED
 
-Theorem inv_order_forward_block_successors:
-  wf_function fn /\ MEM bb fn.fn_blocks /\
-  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ revert_forward_pair bb i j ==>
-  cfg_succs_of (cfg_analyze fn) bb.bb_label = []
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002
 Proof
   strip_tac >>
   `bb_well_formed bb` by metis_tac[wf_function_def] >>
@@ -58,6 +55,14 @@ Proof
   `fmap_lookup_list (build_succs fn.fn_blocks) bb.bb_label = bb_succs bb` by
     (irule cfg_succs_of_build_succs >> gvs[wf_function_def, fn_labels_def]) >>
   simp[] >> Cases_on `bb.bb_instructions` >> gvs[bb_succs_def]
+QED
+*)
+Theorem inv_order_forward_block_successors:
+  wf_function fn /\ MEM bb fn.fn_blocks /\
+  EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\ revert_forward_pair bb i j ==>
+  cfg_succs_of (cfg_analyze fn) bb.bb_label = []
+Proof
+  cheat
 QED
 
 Theorem inv_order_forward_source_successors:

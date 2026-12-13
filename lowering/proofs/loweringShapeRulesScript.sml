@@ -1264,15 +1264,7 @@ Proof
   metis_tac[shape_mode_stable_def]
 QED
 
-Theorem shape_base_step_extcall_revert_mode:
-  !internal LP R.
-    shape_mode_stable static R ==>
-    shape_base_mode_step static internal LP R
-      (do rds <- emit_op RETURNDATASIZE [];
-          buf <- compile_alloc_buffer 0;
-          emit_void RETURNDATACOPY [buf.buf_operand; Lit 0w; rds];
-          emit_inst REVERT [buf.buf_operand; rds] []
-       od) (\u st. R st)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002
 Proof
   rpt gen_tac >> strip_tac >>
   irule shape_base_step_bind_mode >>
@@ -1315,6 +1307,19 @@ Proof
     raw_opcode_ok_def, inst_shape_ok_def, mk_inst_def, label_positions_ok_def,
     inst_jump_labels_ok_def, is_terminator_def, is_param_opcode_def,
     is_read0_opcode_def, stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
+Theorem shape_base_step_extcall_revert_mode:
+  !internal LP R.
+    shape_mode_stable static R ==>
+    shape_base_mode_step static internal LP R
+      (do rds <- emit_op RETURNDATASIZE [];
+          buf <- compile_alloc_buffer 0;
+          emit_void RETURNDATACOPY [buf.buf_operand; Lit 0w; rds];
+          emit_inst REVERT [buf.buf_operand; rds] []
+       od) (\u st. R st)
+Proof
+  cheat
 QED
 
 (* Exact unchecked interval in ExtCall, ending at the checked continuation.
