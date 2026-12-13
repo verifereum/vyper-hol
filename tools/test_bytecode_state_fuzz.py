@@ -53,6 +53,27 @@ class StateDriverIntegrationTests(unittest.TestCase):
     def fuzz(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(self.command + list(args), capture_output=True, text=True, timeout=300)
 
+    def test_native_left_shift_at_and_above_word_width(self) -> None:
+        source = self.directory / "shift.vy"
+        plan = self.directory / "calls.json"
+        for value_type, value in (("int256", -1), ("bytes32", f"0x{1:064x}")):
+            with self.subTest(value_type=value_type):
+                source.write_text(
+                    f"@external\ndef shl(x: {value_type}, amount: uint256) -> {value_type}:\n"
+                    "    return x << amount\n"
+                )
+                calls = [dict(function="shl", args=[value, amount])
+                         for amount in (255, 256, 2**256 - 1)]
+                plan.write_text(json.dumps(dict(calls=calls)))
+                output = self.output / value_type
+                result = self.fuzz("--source", str(source), "--calls", str(plan),
+                                   "--timeout", "1", "--out", str(output))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                traces = json.loads((output / "state_000000/traces.json").read_text())
+                outputs = [trace["output"] for trace in traces
+                           if trace["trace_type"] == "call" and trace["call_succeeded"]]
+                self.assertEqual(outputs, [f"{1 << 255:064x}", "0" * 64, "0" * 64])
+
     def test_profile_capture_requires_runner_to_write_a_profile(self) -> None:
         result = self.fuzz("--runner", str(RUNNER), "--smoke", "--save-profiles",
                            "--out", str(self.output))

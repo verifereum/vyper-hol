@@ -5,8 +5,9 @@ Ancestors
   vyperTestNative cv jsonToVyper vyperState vyperValueOperation
   jsonToVyperCV vfmCompute
   cv_std[qualified] bit[qualified] arithmetic
+  cv_prim[qualified] cv_type[qualified] vyperMisc[qualified] int_bitwise integer
 Libs
-  EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib cv_memLib
+  EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib cv_memLib intLib
 
 fun holbuild_extra_deps (_ : string list) = ();
 val () = holbuild_extra_deps ["emit/cvRuntime.sml"];
@@ -43,6 +44,114 @@ Proof
   Cases_on `cv$c2n e < 4096` >>
   rw[native_power_two_def, cv_exp_def, arithmeticTheory.MIN_DEF] >>
   `cv$c2n e = 4096` by decide_tac >> simp[]
+QED
+
+Theorem cv_word_lsl_native_eq:
+  !width. cv_mod (cv_mul w (cv_exp (cv$Num 2) n)) (cv$Num (2 ** width)) =
+    if cv$c2n n < width then
+      cv_mod (cv_mul w (cv_exp (cv$Num 2) n)) (cv$Num (2 ** width))
+    else cv$Num 0
+Proof
+  gen_tac >> Cases_on `cv$c2n n < width` >> simp[] >>
+  `?d. cv$c2n n = d + width` by (qexists_tac `cv$c2n n - width` >> decide_tac) >>
+  Cases_on `w` >> gvs[cv_exp_def, EXP_ADD, MULT_ASSOC, MOD_MULT]
+QED
+
+Triviality int_of_bits_false_prefix:
+  int_of_bits (GENLIST (K F) n ++ bs, sign) = &(2 ** n) * int_of_bits (bs, sign)
+Proof
+  Induct_on `n`
+  >- simp[] >>
+  `GENLIST (K F) (SUC n) = F :: GENLIST (K F) n`
+    by simp[listTheory.GENLIST_CONS, combinTheory.o_DEF] >>
+  `!xs s. int_of_bits (F::xs,s) = 2 * int_of_bits (xs,s)` by
+    (rpt gen_tac >> Cases_on `s` >> simp[int_of_bits_def, num_of_bits_def, int_not_def,
+      integerTheory.INT_MUL] >> intLib.ARITH_TAC) >>
+  asm_simp_tac std_ss [listTheory.APPEND, EXP, GSYM integerTheory.INT_MUL, INT_MUL_ASSOC]
+QED
+
+Triviality int_shift_left_mod_zero:
+  b <= n ==> int_mod (int_shift_left n i) &(2 ** b) = 0
+Proof
+  rewrite_tac [LESS_EQ_EXISTS] >>
+  disch_then (qx_choose_then `d` assume_tac) >>
+  `!x:int. &(2 ** (b + d)) * x = (x * &(2 ** d)) * &(2 ** b)` by
+    (rewrite_tac [EXP_ADD, GSYM integerTheory.INT_MUL] >>
+     simp[AC INT_MUL_ASSOC INT_MUL_SYM]) >>
+  Cases_on `bits_of_int i` >>
+  simp[int_shift_left_def, int_of_bits_false_prefix, INT_MOD_COMMON_FACTOR]
+QED
+
+Triviality cv_bits_of_num_normalize:
+  vyperMisc$cv_bits_of_num n = vyperMisc$cv_bits_of_num (cv$Num (cv$c2n n))
+Proof
+  Cases_on `n` >> simp[c2n_def] >>
+  once_rewrite_tac [vyperMiscTheory.cv_bits_of_num_def] >> simp[]
+QED
+
+Triviality cv_bits_of_int_witness:
+  ?j. vyperMisc$cv_bits_of_int i = vyperMisc$cv_bits_of_int (cv_type$from_int j)
+Proof
+  Cases_on `i`
+  >- (rename1 `vyperMisc$cv_bits_of_int (cv$Num m)` >>
+      qexists_tac `&m` >> simp[cv_primTheory.cv_int_of_num]) >>
+  qmatch_goalsub_abbrev_tac `vyperMisc$cv_bits_of_int value` >>
+  qabbrev_tac `k = cv$c2n (cv_prim$cv_abs (vyperMisc$cv_int_not value))` >>
+  qexists_tac `int_not (&k)` >>
+  `int_not (&k) < 0` by (simp[int_not_def] >> intLib.ARITH_TAC) >>
+  `cv_prim$cv_int_lt (cv_type$from_int (int_not (&k))) (cv$Num 0) = cv$Num 1`
+    by simp[cv_typeTheory.from_int_def, cv_primTheory.cv_int_lt_def] >>
+  `vyperMisc$cv_int_not (cv_type$from_int (int_not (&k))) = cv$Num k`
+    by simp[GSYM vyperMiscTheory.cv_int_not_thm, int_not_not, cv_primTheory.cv_int_of_num] >>
+  simp[vyperMiscTheory.cv_bits_of_int_def] >>
+  unabbrev_all_tac >>
+  simp[cv_primTheory.cv_int_lt_def] >>
+  simp[Once cv_bits_of_num_normalize, cv_primTheory.cv_abs_def]
+QED
+
+Triviality cv_shift_left_normalize:
+  vyperMisc$cv_bits_of_int i = vyperMisc$cv_bits_of_int (cv_type$from_int j) ==>
+  cv_int_shift_left n i = cv_type$from_int (int_shift_left (cv$c2n n) j)
+Proof
+  strip_tac >>
+  simp[vyperMiscTheory.cv_int_shift_left_thm] >>
+  Cases_on `n` >> simp[c2n_def] >>
+  simp[vyperMiscTheory.cv_int_shift_left_def] >>
+  once_rewrite_tac [vyperMiscTheory.cv_genlist_0_K_F_def] >> simp[]
+QED
+
+Triviality cv_signed_int_mod_normalize:
+  cv_signed_int_mod b i = cv_signed_int_mod (cv$Num (cv$c2n b)) i
+Proof
+  Cases_on `b` >> simp[cv_signed_int_mod_def, cv_exp_def, c2n_def]
+QED
+
+Theorem cv_int_shift_left_native_eq:
+  cv_if p
+    (cv$Pair tag (cv$Pair ctor (cv_int_mod (cv_int_shift_left n i) (cv_exp (cv$Num 2) b))))
+    (cv$Pair tag (cv$Pair ctor (cv_signed_int_mod b (cv_int_shift_left n i)))) =
+  cv$Pair tag (cv$Pair ctor
+    (if cv$c2n n < cv$c2n b then
+       cv_if p (cv_int_mod (cv_int_shift_left n i) (cv_exp (cv$Num 2) b))
+               (cv_signed_int_mod b (cv_int_shift_left n i))
+     else cv$Num 0))
+Proof
+  Cases_on `cv$c2n n < cv$c2n b`
+  >- (Cases_on `cv$c2n p = 0` >> simp[cv_if_native]) >>
+  qspec_then `i` (qx_choose_then `j` assume_tac) (GEN_ALL cv_bits_of_int_witness) >>
+  drule_then (qspec_then `n` SUBST1_TAC) (GEN_ALL cv_shift_left_normalize) >>
+  `int_mod (int_shift_left (cv$c2n n) j) &(2 ** cv$c2n b) = 0`
+    by (irule int_shift_left_mod_zero >> decide_tac) >>
+  `signed_int_mod (cv$c2n b) (int_shift_left (cv$c2n n) j) = 0`
+    by simp[signed_int_mod_def, INT_GE] >>
+  `cv_signed_int_mod b (cv_type$from_int (int_shift_left (cv$c2n n) j)) = cv$Num 0` by
+    (once_rewrite_tac [cv_signed_int_mod_normalize] >>
+     simp[GSYM cv_signed_int_mod_thm, signed_int_mod_pre, cv_typeTheory.from_int_def]) >>
+  `cv_int_mod (cv_type$from_int (int_shift_left (cv$c2n n) j))
+              (cv_exp (cv$Num 2) b) = cv$Num 0` by
+    (rewrite_tac [cv_exp_def, c2n_def, GSYM cv_primTheory.cv_int_of_num] >>
+     simp[GSYM cv_primTheory.cv_int_mod]) >>
+  simp[cv_if_native]
 QED
 
 Definition test_result_summary_def:
@@ -142,6 +251,8 @@ val keccak = prim_mk_const {Thy = "keccak", Name = "cv_Keccak_256_w64"};
 val parse_code = prim_mk_const {Thy = "vfmCompute", Name = "cv_parse_code"};
 val initial_msg_params =
   prim_mk_const {Thy = "vfmCompute", Name = "cv_initial_msg_params"};
+val binop = prim_mk_const {Thy = "vyperValueOperation", Name = "cv_evaluate_binop"};
+val shift_left = prim_mk_const {Thy = "vyperMisc", Name = "cv_int_shift_left"};
 val parse_initial_code = lhs (concl (SPEC_ALL cv_parse_initial_code_def)) |> rator;
 val word_ops = ["cv_word_and", "cv_word_or", "cv_word_xor"];
 fun cv_prim name = prim_mk_const {Thy = "cv_prim", Name = name};
@@ -232,6 +343,29 @@ val primitives =
    cv_add_def, cv_sub_def, cv_mul_def, cv_div_def, cv_mod_def,
    cv_eq_def, cv_lt_def];
 val normalize = REWRITE_RULE [cv_if_native, GSYM arithmeticTheory.ONE];
+val cv_word_lsl_256_eq = Q.SPEC `256` cv_word_lsl_native_eq
+  |> PURE_REWRITE_RULE [EVAL ``2 ** 256 : num``];
+fun guard_left_shifts th =
+  if has_head [binop] th then
+    let
+      fun guard_int tm = let
+        val (_, arg) = boolSyntax.dest_let tm
+      in
+        if aconv (fst (strip_comb arg)) shift_left
+        then (SIMP_CONV std_ss [LET_THM] THENC REWR_CONV cv_int_shift_left_native_eq) tm
+        else raise UNCHANGED
+      end
+      val original = SPEC_ALL th
+      val ints = CONV_RULE (RAND_CONV (DEPTH_CONV guard_int)) original
+      val words = ONCE_REWRITE_RULE [cv_word_lsl_256_eq] ints
+    in
+      if aconv (concl original) (concl ints)
+      then raise Fail "runner no longer emits the expected integer left shift"
+      else if aconv (concl ints) (concl words)
+      then raise Fail "runner no longer emits the expected word left shift"
+      else words
+    end
+  else th;
 fun cache_initial_parse th =
   if has_head [initial_msg_params] th then
     let val cached = REWRITE_RULE [GSYM cv_parse_initial_code_def] th in
@@ -308,7 +442,7 @@ val () = emitML ".emit" ("RunTest",
    MLSTRUCT (print_equations parse_equations),
    MLSTRUCT ("val cv_parse_initial_code = memoize_parsed_code (" ^
              #3 (ConstMapML.apply parse_code) ^ " (Num ZERO) (Num ZERO))"),
-   MLSTRUCT (print_equations (map cache_initial_parse runner_equations)),
+   MLSTRUCT (print_equations (map (guard_left_shifts o cache_initial_parse) runner_equations)),
    MLSIG "val run_test : bool -> cv -> cv",
    MLSTRUCT ("fun run_test live = with_parsed_code_cache (with_keccak_cache (" ^
              #3 (ConstMapML.apply entry) ^ " (Num (if live then 1 else 0))))"),
