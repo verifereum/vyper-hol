@@ -390,7 +390,10 @@ Resume attribute_vv_sim_full[code_field]:
   qx_genl_tac [`rt`, `a`] >> strip_tac >>
   qpat_x_assum `!rt a. evaluate_type _ ann = SOME rt /\ _ ==> _`
     (qspecl_then [`rt`, `a`] mp_tac) >>
-  impl_tac >- fs[contextTheory.vv_operand_def, contextTheory.mk_ptr_def] >> strip_tac >>
+  impl_tac >-
+    fs[contextTheory.vv_operand_def, contextTheory.mk_ptr_def,
+       venomStateTheory.eval_operand_def, emitHelperPropsTheory.lookup_var_update_var] >>
+  strip_tac >>
   conj_tac >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   strip_tac >>

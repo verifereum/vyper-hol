@@ -324,7 +324,8 @@ Resume tuple_subscript_selected_post_mods[code]:
   qpat_assum `vv_loc bvv = LocCode` SUBST_ALL_TAC >>
   simp[vv_post_mods_def, expr_type_def, tuple_place_ptr_refs, tuple_ptr_refs,
        subscript_select_ptr_refs] >>
-  fs[Abbr `vv`, mk_ptr_def, vv_location_def, vv_operand_def, vv_store_bound_nonmem] >>
+  fs[Abbr `vv`, mk_ptr_def, vv_location_def, vv_operand_def,
+     vv_store_bound_nonmem, vv_own_def] >>
   qpat_x_assum `cenv.ce_is_ctor ==> ?v. read_result cx raw' ee = _ /\ _` mp_tac >>
   simp[] >> rpt strip_tac
   >~ [`mem_bytes_at off sz s.vs_memory = mem_bytes_at off sz s0.vs_memory`]
