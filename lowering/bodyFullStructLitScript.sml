@@ -6,6 +6,7 @@
    The old pointer judgment alone does not imply this joint result. *)
 Theory bodyFullStructLit
 Ancestors
+  exprOperandRefs[qualified]
   bodyFullShadowBodyInv
   bodyFullIfExpReach[qualified,ignore_grammar]
   bodyFullOfVV bodyFullPreds bodyFullSimProjection bodySimFull
@@ -787,6 +788,9 @@ Proof
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ H (INL tv) mid G1 tn1 t`
        (drule_then mp_tac) >>
      simp[Abbr `childQ`, NoAsms]) >>
+  `!p. MEM (Var p) (vv_refs vv) ==> not_fresh_at sm p` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[listTheory.EVERY_MEM]) >>
   drule_all (structlit_child_add_full |> Q.INST
     [`n` |-> `type_memory_size ftv`, `sm` |-> `sm`, `sn` |-> `sn`]) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>

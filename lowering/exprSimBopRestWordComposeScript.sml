@@ -527,6 +527,9 @@ Resume compile_rest_word_membership_sim[operand_boundaries]:
     metis_tac[fragExecTheory.fn_has_code_mid, compileEnvTheory.cs_extends_refl] >>
   `local_ptrs_reserved cenv st1` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
+  `!z. MEM (Var z) (vv_refs arr_vv) ==> not_fresh_at st2 z` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[EVERY_MEM]) >>
   `expr_sim ctx func cenv cx (expr_type e1) e1 es` by
     (fs[exprSimHypsDefsTheory.expr_sim_case_def,
       vyperTypeCallGraphTheory.int_calls_expr_def] >> metis_tac[]) >>

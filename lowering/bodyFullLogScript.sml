@@ -238,6 +238,8 @@ Proof
     (strip_assume_tac o REWRITE_RULE [log_topic_state_def]) >>
   `!x. vv_operand sv = Var x ==> not_fresh_at front x` by
     metis_tac[extcall_saved_operand_not_fresh, not_fresh_at_mono] >>
+  `!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at front x` by
+    metis_tac[extcall_saved_refs_not_fresh, not_fresh_at_mono] >>
   `(vv_location sv = SOME LocMemory ==> ~is_word_type ty) /\
    (!tag p. sv = LocatedValue tag p ==> tag = ty)` by
     (qpat_assum `(?tag op0. sv = StackValue tag op0) \/ _` mp_tac >>
@@ -317,6 +319,14 @@ Proof
   qpat_assum `?H. valid_horizon cx st0 H es.storage_trace`
     (qx_choose_then `hz` assume_tac) >>
   `stmt_state_rel hz ctx func cenv cx es s` by metis_tac[] >>
+  `z.vs_labels = u.vs_labels /\ t.vs_labels = z.vs_labels` by
+    (conj_tac
+     >- (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK z,Gz,tz)`
+           (qspec_then `DF hz` (ACCEPT_TAC o MATCH_MP
+             gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tz) [] (OK t,Gf,tf)`
+       (qspec_then `DF hz` (ACCEPT_TAC o MATCH_MP
+         gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
   `log_topic_state ctx func cenv cx st0 es DF lo d front s G tn m z Gz tz` by
     (mp_tac (Q.INST [`ce` |-> `cenv`,`H` |-> `hz`,`b` |-> `m`,
         `v` |-> `z`,`Gv` |-> `Gz`,`tv` |-> `tz`]
