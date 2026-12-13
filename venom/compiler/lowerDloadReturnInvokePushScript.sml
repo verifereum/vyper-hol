@@ -345,14 +345,14 @@ Theorem ld_invoke_active_push_static:
     fc = <|lf_serial := N; lf_supply := Sigma nm; lf_fn := callee;
       lf_src := cs; lf_tgt := ct; lf_H := FEMPTY;
       lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
-    ^ld_probe_point lo P C C' vs0
+    ^ld_stopped_probe_point lo P C C' vs0
       (<|cf_fn := fn; cf_inst := inst; cf_state := s;
          cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
       callee calleeT cs (f::fs) fc A Sigma names bb tp
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
   qabbrev_tac `Stable = ^ld_probe_stable` >>
-  qabbrev_tac `Point = ^ld_probe_point` >> strip_tac >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >> strip_tac >>
   `ld_global lo A (f::fs)` by fs[Abbr `Stable`] >>
   qunabbrev_tac `Ambient` >> drule_all ld_invoke_correlated_setup_static >>
   disch_then (strip_assume_tac o SRULE []) >>
@@ -393,6 +393,18 @@ Proof
     (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee i cs` by
     suspend "reach" >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C (saved::stk) (MAP (op_prov G) ops) FEMPTY
+    (tn with t_var := FEMPTY) callee i cs` by
+    (simp[Abbr `saved`] >> irule frame_reachable_while_call >>
+     goal_assum (drule_at Any) >> simp[] >>
+     `frame_reachable vs0 C stk PG G tn fn inst s /\ active_inst fn inst s`
+       by metis_tac[ld_sync_source] >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     impl_tac >-
+       simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `ld_sync lo P C vs0 (saved::stk)
     (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee i cs ct A (fc::f::fs) (SUC N)` by
@@ -494,14 +506,14 @@ Theorem ld_invoke_guarded_push_static:
       lf_src := cs; lf_tgt := ct; lf_H := FEMPTY;
       lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
     ^ld_probe_entry C' calleeT
-      (^ld_probe_point lo P C C' vs0
+      (^ld_stopped_probe_point lo P C C' vs0
         (<|cf_fn := fn; cf_inst := inst; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
         callee calleeT cs (f::fs) fc A Sigma names) ct
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
   qabbrev_tac `Stable = ^ld_probe_stable` >>
-  qabbrev_tac `Point = ^ld_probe_point` >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >>
   qabbrev_tac `Guard = ^ld_probe_guard` >>
   qabbrev_tac `Entry = ^ld_probe_entry` >> strip_tac >>
   `ld_global lo A (f::fs)` by fs[Abbr `Stable`] >>
@@ -533,8 +545,8 @@ Proof
   qunabbrev_tac `Stable` >>
   drule_all ld_invoke_active_push_static >> strip_tac >>
   gvs[Abbr `Point`] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]
+  qexistsl_tac [`PG'`,`G'`,`tn'`,`inst'`,`s''`,`t0`,`A'`,`frames`,`N'`,`X`,`p`,`h`] >>
+  asm_rewrite_tac[]
 QED
 
 Theorem ld_invoke_callee_ambient:
@@ -632,7 +644,7 @@ Theorem ld_invoke_guarded_push:
       lf_src := cs; lf_tgt := ct; lf_H := FEMPTY;
       lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
     ^ld_probe_entry C' calleeT
-      (^ld_probe_point lo P C C' vs0
+      (^ld_stopped_probe_point lo P C C' vs0
         (<|cf_fn := fn; cf_inst := inst; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
         callee calleeT cs (f::fs) fc A Sigma names) ct

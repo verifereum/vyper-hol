@@ -40,6 +40,13 @@ Theorem ld_annotated_compare_cases:
   (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
   ptr_discipline lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+            b + z < dimword (:256))) /\
   MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
   (!v owner bs sz. FLOOKUP AG v = SOME (owner,(bs,sz)) ==>
     bs + sz <= dyn_floor ctx s) ==>
@@ -52,8 +59,8 @@ Theorem ld_annotated_compare_cases:
      bs <= w2n x /\ w2n x <= bs+sz /\
      bs <= w2n y /\ w2n y <= bs+sz)
 Proof
-  strip_tac >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `taint_ok fn tn i s` by (drule_all ld_annotated_taint_ok >> simp[]) >>
   `i.inst_opcode <> ASSIGN /\
    ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM]) >>
@@ -63,7 +70,9 @@ Proof
   `op_taint tn a = {} /\ op_taint tn b = {}` by metis_tac[MEM] >> simp[] >>
   Cases_on `ld_op_prov AG a = NONE /\ ld_op_prov AG b = NONE` >> simp[] >>
   `?u v. a = Var u /\ b = Var v /\ u IN fn_pv P fn /\ v IN fn_pv P fn` by
-    metis_tac[ld_annotated_compare_shape] >>
+    (irule ld_annotated_compare_shape >>
+     map_every qexists_tac [`AG`, `AP`, `L`, `astk`, `ctx`, `i`, `k`, `s`, `tn`, `vs0`] >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
   (* substitute without splitting the opcode MEM: shared_site must stay one goal *)
   rpt BasicProvers.VAR_EQ_TAC >>
   drule_all ld_annotated_access_ok >> strip_tac >>
@@ -144,6 +153,13 @@ Theorem ld_annotated_compare_backward:
   ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
   LIST_REL (\A g. FINITE A /\
     CARD A <= LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g)))
@@ -162,7 +178,7 @@ Theorem ld_annotated_compare_backward:
     ld_owned_vars V E (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `op_taint tn a = {} /\ op_taint tn b = {} /\
    ((ld_op_prov AG a = NONE /\ ld_op_prov AG b = NONE) \/
     ?owner bs sz x y.
@@ -200,6 +216,13 @@ QED
 
 Theorem ld_compare_certificate_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
@@ -276,7 +299,7 @@ Theorem ld_compare_certificate_backward:
     (s' with vs_vars := s.vs_vars) = s /\
     (t' with vs_vars := t.vs_vars) = t
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>

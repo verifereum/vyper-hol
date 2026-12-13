@@ -27,6 +27,8 @@ QED
 Theorem ld_owned_prefix_pack_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A frames N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   fn' = ld_image (HD frames) /\
   ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
@@ -53,7 +55,7 @@ QED
 
 Theorem ld_point_owned_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
   active_inst fn' ti t ==>
   ^ld_owned lo P C C' vs0 Sigma names fn' ti t
 Proof
@@ -63,7 +65,7 @@ QED
 
 Theorem ld_transfer_point_owned_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
-  ^ld_transfer_point lo P C C' vs0 stk fn fn' source fs f0 A0 Sigma names bb t /\
+  ^ld_stopped_transfer_point lo P C C' vs0 stk fn fn' source fs f0 A0 Sigma names bb t /\
   active_inst fn' ti t ==>
   ^ld_owned lo P C C' vs0 Sigma names fn' ti t
 Proof
@@ -74,6 +76,8 @@ QED
 Theorem ld_owned_prefix_pack:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A frames N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   fn' = ld_image (HD frames) /\
   ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
@@ -90,7 +94,7 @@ QED
 
 Theorem ld_point_owned:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
   active_inst fn' ti t ==>
   ^ld_owned lo P C C' vs0 Sigma names fn' ti t
 Proof
@@ -104,7 +108,7 @@ QED
 
 Theorem ld_transfer_point_owned:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ^ld_transfer_point lo P C C' vs0 stk fn fn' source fs f0 A0 Sigma names bb t /\
+  ^ld_stopped_transfer_point lo P C C' vs0 stk fn fn' source fs f0 A0 Sigma names bb t /\
   active_inst fn' ti t ==>
   ^ld_owned lo P C C' vs0 Sigma names fn' ti t
 Proof
@@ -137,6 +141,9 @@ Proof
   `t.vs_inst_idx = 0` by simp[] >>
   `?inst. active_inst fn inst t` by
     (irule ld_active_zero_origin >> metis_tac[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs0 C [] [] FEMPTY entry_taint fn inst t` by
+    (irule frame_reachable_while_entry >> metis_tac[]) >>
   drule_all ld_sync_entry_static >>
   disch_then (qspecl_then [`Sigma fn.fn_name`,`lo`] strip_assume_tac) >>
   `fn' = ld_image f` by simp[ld_image_def] >>

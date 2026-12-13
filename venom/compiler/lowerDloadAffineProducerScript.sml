@@ -39,6 +39,13 @@ Theorem ld_annotated_affine_backward:
   (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
   ptr_discipline lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+            b + z < dimword (:256))) /\
   (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
   i.inst_operands = [a;b] /\ i.inst_outputs = [out] /\
   ld_owned_vars V E AG BH tn un s t /\
@@ -48,10 +55,11 @@ Theorem ld_annotated_affine_backward:
     ld_owned_vars V E (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
 Proof
-  strip_tac >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `taint_ok fn tn i s` by (drule_all ld_annotated_taint_ok >> simp[]) >>
   `op_taint tn a = {} /\ op_taint tn b = {}` by
-    (drule ld_taint_operand_clean >> simp[MEM]) >>
+    (qpat_assum `i.inst_opcode = ADD \/ i.inst_opcode = SUB` strip_assume_tac >>
+     drule ld_taint_operand_clean >> simp[MEM]) >>
   `ld_op_prov AG b = NONE \/
     (i.inst_opcode = ADD /\ ld_op_prov AG a = NONE)` by
     metis_tac[ld_annotated_affine_prov] >>
@@ -123,6 +131,13 @@ QED
 
 Theorem ld_affine_certificate_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
@@ -194,18 +209,20 @@ Theorem ld_affine_certificate_backward:
     (s' with vs_vars := s.vs_vars) = s /\
     (t' with vs_vars := t.vs_vars) = t
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `!v. a = Var v \/ b = Var v ==> v IN {v | v IN V /\ ~retpc_var fn v}` by
     (rpt strip_tac >> simp[] >>
-     irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >> simp[]) >>
+     irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >>
+     qpat_assum `i.inst_opcode = ADD \/ i.inst_opcode = SUB` strip_assume_tac >>
+     simp[]) >>
   `?s'. step_inst fuelS CS i s = OK s' /\
     ld_owned_vars {v | v IN V /\ ~retpc_var fn v} E
       (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
       (step_taint i s s' tn) (step_taint i t t' un) s' t'` by
-    (irule ld_annotated_affine_backward >> simp[] >> fs[] >> metis_tac[]) >>
+    (drule_all ld_annotated_affine_backward >> simp[]) >>
   qexists_tac `s'` >>
   `!v. v IN V ==> (lookup_var v s' = NONE <=> lookup_var v t' = NONE)` by
     metis_tac[ld_affine_defined] >>

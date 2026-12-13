@@ -7,7 +7,16 @@ Ancestors
   pointerConfinedDefs memLocDefs o1LowerDloadJointRelation unitShapeDefs list
   venomInst venomExecSemantics o1LowerDloadJointAssign
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_joint_shift_operands:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [SHL; SHR; SAR] /\ inst.inst_operands = [amount; data] /\
+  eval_operand amount s = SOME k /\ eval_operand data s = SOME x ==>
+  ?y. eval_operand amount t = SOME k /\ eval_operand data t = SOME y /\
+    word_agree_except (op_taint tn data) x y
 Proof
   strip_tac >>
   `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
@@ -15,7 +24,7 @@ Proof
      gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   `op_taint tn amount = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
      gvs[taint_ok_def] >> metis_tac[]) >>
@@ -31,20 +40,10 @@ Proof
     (irule ld_joint_operand_value >> metis_tac[MEM]) >>
   qexists_tac `y` >> gvs[ld_value_agree_scalar]
 QED
-*)
-Theorem ld_joint_shift_operands:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [SHL; SHR; SAR] /\ inst.inst_operands = [amount; data] /\
-  eval_operand amount s = SOME k /\ eval_operand data s = SOME x ==>
-  ?y. eval_operand amount t = SOME k /\ eval_operand data t = SOME y /\
-    word_agree_except (op_taint tn data) x y
-Proof
-  cheat
-QED
 
 Theorem ld_joint_shift_step:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
@@ -82,6 +81,8 @@ Proof
 QED
 
 Theorem ld_joint_shift_next:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
   ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\

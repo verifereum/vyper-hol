@@ -102,6 +102,11 @@ Proof
      disch_then (qspecl_then [`s1`, `inst`, `SUC s.vs_inst_idx`, `fuel`, `C`] mp_tac) >>
      simp[occurrence_sites_step_def, dyn_floor_def] >>
      gvs[allocas_below_fmp_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule ld_joint_nonwindow_before_decode >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `!op. MEM op inst.inst_operands ==>
      op_prov H op = NONE /\ op_taint tn op = {} /\
      eval_operand op s = eval_operand op t` by
@@ -290,6 +295,8 @@ Theorem ld_joint_ordinary_next_static:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ptr_safe_upto D lo ncut C vs /\
   callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst) /\
@@ -394,6 +401,8 @@ Theorem ld_joint_ordinary_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\ o1_ptr_safe_upto D lo ncut C vs /\
   callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst) /\

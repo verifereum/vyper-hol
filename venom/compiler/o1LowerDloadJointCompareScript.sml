@@ -25,13 +25,23 @@ Proof
   gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+Theorem ld_joint_compare_operand_results:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
+  eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
+  ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
+    (w2n x < w2n y <=> w2n x' < w2n y') /\
+    (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[ptr_discipline_upto_def] >>
+    (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   `op_taint tn p = {} /\ op_taint tn q = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
      gvs[taint_ok_def, MEM] >> metis_tac[]) >>
@@ -65,7 +75,9 @@ Proof
      `MEM inst (fn_insts fn)` by
        (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
         metis_tac[MEM_EL]) >>
-     gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     mp_tac (Q.INST [`P` |-> `P`, `fn` |-> `fn`, `inst` |-> `inst`]
+       fn_ptr_ok_non_setfmp) >>
+     impl_tac >- fs[EVERY_MEM, MEM] >> simp[]) >>
   `?u w. p = Var u /\ q = Var w /\
      (u IN FDOM G \/ w IN FDOM G)` by
     (Cases_on `p` >> Cases_on `q` >>
@@ -117,21 +129,10 @@ Proof
   qpat_x_assum `x' = _` kall_tac >> qpat_x_assum `y' = _` kall_tac >>
   decide_tac
 QED
-*)
-Theorem ld_joint_compare_operand_results:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
-  eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
-  ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
-    (w2n x < w2n y <=> w2n x' < w2n y') /\
-    (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
-Proof
-  cheat
-QED
 
 Theorem ld_joint_compare_step:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
@@ -165,6 +166,8 @@ Proof
 QED
 
 Theorem ld_joint_compare_next:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
   ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\

@@ -192,22 +192,6 @@ Proof
   simp[Abbr`ss`, update_var_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule ld_sync_source >> strip_tac >>
-  `ctx_has_dalloca C` by
-    (drule ld_frame_reachable_certificate >> simp[] >> strip_tac >>
-     simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
-  `w2n vs0.vs_initial_fmp <= w2n s.vs_fmp` by
-    (drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >>
-     strip_tac >>
-     qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> rpt strip_tac >>
-     first_x_assum drule >> gvs[allocas_below_fmp_def]) >>
-  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
-  drule_all ld_sync_dalloca_effect_at >> simp[]
-QED
-*)
 Theorem ld_sync_dalloca_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
@@ -226,7 +210,22 @@ Theorem ld_sync_dalloca_effect:
     ss.vs_current_bb = s.vs_current_bb /\ ts.vs_current_bb = t.vs_current_bb /\
     ss.vs_prev_bb = s.vs_prev_bb /\ ts.vs_prev_bb = t.vs_prev_bb
 Proof
-  cheat
+  strip_tac >> drule ld_sync_source >> strip_tac >>
+  `ctx_has_dalloca C` by
+    (drule ld_frame_reachable_certificate >> simp[] >> strip_tac >>
+     simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
+  drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  impl_tac >-
+    simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
+  strip_tac >>
+  `allocas_below_fmp s /\ taint_ok fn tn inst s` by
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
+  `s.vs_initial_fmp = vs0.vs_initial_fmp` by
+    metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  `w2n vs0.vs_initial_fmp <= w2n s.vs_fmp` by
+    fs[allocas_below_fmp_def] >>
+  drule_all ld_sync_dalloca_effect_at >> simp[]
 QED
 
 val ld_effect_tac =
@@ -254,6 +253,8 @@ val ld_write_tac = ld_effect_tac >> ld_ghost_tac;
 
 Theorem ld_sync_ordinary_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ fmp_free_ctx C /\
   mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
@@ -397,6 +398,8 @@ QED
 (* The singleton consumer retains the full endpoint, even with no successor. *)
 Theorem ld_ordinary_endpoint:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ fmp_free_ctx C /\
   mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\

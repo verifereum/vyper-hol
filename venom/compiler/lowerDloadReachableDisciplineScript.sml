@@ -3,18 +3,19 @@ Ancestors
   lowerDloadOwnership ptrDiscipline o1LowerDloadGhost o1LowerDloadOccurrence
   venomExecSemantics venomState venomInst finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule ld_annotated_erasure >>
-  fs[ptr_discipline_def] >> metis_tac[]
-QED
-*)
 Theorem ld_annotated_taint_ok:
   ptr_discipline lo ctx vs0 /\
-  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s ==>
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+            b + z < dimword (:256))) ==>
   taint_ok fn tn i s
 Proof
-  cheat
+  simp[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]
 QED
 
 (* Pointer arithmetic that steps has its fixed arity. *)
@@ -32,8 +33,18 @@ QED
 
 (* A DALLOCA output's frame site starts at the free memory pointer, which
    is at or above the dynamic floor. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_dalloca_dyn_site[local]:
+  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline lo ctx vs0 /\ active_inst fn inst s /\
+  inst.inst_opcode = DALLOCA /\ step_inst fuel ctx inst s = OK s' ==>
+  ?b z. out_prov PG G inst s' = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+        b + z < dimword (:256)
 Proof
+  strip_tac >>
+  drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  impl_tac >-
+    simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
   strip_tac >> fs[ptr_discipline_def] >>
   `EVERY (fn_ptr_ok P) ctx.ctx_functions` by fs[EVERY_MEM] >>
   drule frame_reachable_prov_support >> disch_then drule >> strip_tac >>
@@ -54,16 +65,6 @@ Proof
   qmatch_goalsub_abbrev_tac `w2n a + (w2n c - w2n a)` >>
   `w2n a < dimword (:256) /\ w2n c < dimword (:256)` by simp[w2n_lt] >>
   decide_tac
-QED
-*)
-Theorem ld_dalloca_dyn_site[local]:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline lo ctx vs0 /\ active_inst fn inst s /\
-  inst.inst_opcode = DALLOCA /\ step_inst fuel ctx inst s = OK s' ==>
-  ?b z. out_prov PG G inst s' = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
-        b + z < dimword (:256)
-Proof
-  cheat
 QED
 
 (* One annotated step against the frame step: the frame provenance keeps
@@ -224,34 +225,118 @@ QED
 
 Finalise ld_annotated_ghosts
 
+Theorem ld_annotated_while_next:
+  ptr_discipline lo CS vs0 /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+  active_inst fn i s /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel CS i s = OK s' /\
+  active_inst fn j (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+  ld_erase L' = s'.vs_allocas /\
+  (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+  (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+    FLOOKUP G v = NONE \/ ?b z. FLOOKUP G v = SOME (b,z) /\
+      dyn_floor CS vs0 <= b /\ b + z < dimword (:256)) /\
+  LIST_REL (\p q. (!x. p = SOME x ==> q = SOME x) /\
+    (p = NONE ==> q = NONE \/ ?b z. q = SOME (b,z) /\
+      dyn_floor CS vs0 <= b /\ b + z < dimword (:256)))
+    (MAP (OPTION_MAP SND) AP) PG ==>
+  ?stk' PG' G'.
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk' PG' G' (step_taint i s s' tn) fn j
+        (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+    (!v x. FLOOKUP (ld_erase (ld_step_prov AP AG L' i)) v = SOME x ==>
+      FLOOKUP G' v = SOME x) /\
+    (!v. FLOOKUP (ld_erase (ld_step_prov AP AG L' i)) v = NONE ==>
+      FLOOKUP G' v = NONE \/ ?b z. FLOOKUP G' v = SOME (b,z) /\
+        dyn_floor CS vs0 <= b /\ b + z < dimword (:256)) /\
+    LIST_REL (\p q. (!x. p = SOME x ==> q = SOME x) /\
+      (p = NONE ==> q = NONE \/ ?b z. q = SOME (b,z) /\
+        dyn_floor CS vs0 <= b /\ b + z < dimword (:256)))
+      (MAP (OPTION_MAP SND) AP) PG'
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qexistsl_tac [`stk`, `PG`, `step_prov PG G i s'`] >>
+  conj_tac >- (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+  drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
+  drule_all ld_annotated_step_ghosts >> simp[]
+QED
+
 (* Every access an annotated state makes goes through a frame provenance
    that has the selected sites; a pointer with no selected site is a
    DALLOCA pointer into the dynamic region. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule ld_annotated_ghosts >>
-  disch_then drule >> strip_tac >>
-  qexists_tac `G` >>
-  `s.vs_initial_fmp = vs0.vs_initial_fmp` by
-    metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
-  `dyn_floor ctx s = dyn_floor ctx vs0` by simp[dyn_floor_def] >>
-  pop_assum SUBST1_TAC >>
-  conj_tac >- (fs[ptr_discipline_def] >> metis_tac[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  rpt gen_tac >> strip_tac >>
-  `FLOOKUP (ld_erase AG) v = NONE` by simp[] >>
-  first_x_assum drule >> simp[]
-QED
-*)
 Theorem ld_annotated_access_ok:
   ptr_discipline lo ctx vs0 /\
-  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s ==>
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+            b + z < dimword (:256))) ==>
   ?G. access_ok lo G fn i s /\
       (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
       (!v b z. FLOOKUP AG v = NONE /\ FLOOKUP G v = SOME (b,z) ==>
          dyn_floor ctx s <= b /\ b + z < dimword (:256))
 Proof
-  cheat
+  strip_tac >>
+  `s.vs_initial_fmp = vs0.vs_initial_fmp` by
+    (drule decodeStopReachTheory.frame_reachable_while_unrestricted >>
+     metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp]) >>
+  `dyn_floor ctx s = dyn_floor ctx vs0` by simp[dyn_floor_def] >>
+  pop_assum SUBST1_TAC >>
+  qexists_tac `G` >>
+  conj_tac >- (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> strip_tac >>
+  `FLOOKUP (ld_erase AG) v = NONE` by simp[] >>
+  first_x_assum drule >> simp[]
+QED
+
+Theorem ld_annotated_reader_guard_nonwindow:
+  ptr_discipline lo ctx vs0 /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  ~(pure_decode_opcode i.inst_opcode \/
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+            b + z < dimword (:256)))
+Proof
+  strip_tac >> drule ld_annotated_ghosts >> disch_then drule >> strip_tac >>
+  `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by fs[] >>
+  drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  metis_tac[]
+QED
+
+Theorem ld_annotated_taint_ok_nonwindow:
+  ptr_discipline lo ctx vs0 /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  ~(pure_decode_opcode i.inst_opcode \/
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  taint_ok fn tn i s
+Proof
+  strip_tac >> drule_all ld_annotated_reader_guard_nonwindow >> disch_tac >>
+  drule_all ld_annotated_taint_ok >> simp[]
+QED
+
+Theorem ld_annotated_access_ok_nonwindow:
+  ptr_discipline lo ctx vs0 /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  ~(pure_decode_opcode i.inst_opcode \/
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  ?G. access_ok lo G fn i s /\
+      (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+      (!v b z. FLOOKUP AG v = NONE /\ FLOOKUP G v = SOME (b,z) ==>
+         dyn_floor ctx s <= b /\ b + z < dimword (:256))
+Proof
+  strip_tac >> drule_all ld_annotated_reader_guard_nonwindow >> disch_tac >>
+  drule_all ld_annotated_access_ok >> simp[]
 QED
 
 Theorem ld_taint_operand_clean:

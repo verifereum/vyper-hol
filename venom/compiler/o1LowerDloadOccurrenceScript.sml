@@ -714,7 +714,6 @@ Resume occ_frame_reachable_annotation[entry]:
        occurrence_env_ok_def, occurrence_saved_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume occ_frame_reachable_annotation[next]:
   rpt gen_tac >> strip_tac >> gvs[] >> strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -726,7 +725,12 @@ Resume occ_frame_reachable_annotation[next]:
   `inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.vs_fmp` by
     (strip_tac >>
      `ctx_has_dalloca C` by (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-     `allocas_below_fmp s` by metis_tac[ptr_discipline_def] >>
+     `allocas_below_fmp s` by
+       (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+        impl_tac >-
+          simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+               decodeAbortDefsTheory.operand_only_opcode_def] >>
+        strip_tac >> metis_tac[ptr_discipline_def]) >>
      `s.vs_initial_fmp = vs.vs_initial_fmp` by metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
      gvs[dyn_floor_def, allocas_below_fmp_def]) >>
   `(inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
@@ -747,10 +751,6 @@ Resume occ_frame_reachable_annotation[next]:
      Cases_on `o1` >> Cases_on `o2` >> simp[op_prov_def] >>
      gvs[FLOOKUP_DEF, SUBSET_DEF, fn_pv_def] >> metis_tac[]) >>
   irule occurrence_annotation_next >> metis_tac[]
-QED
-*)
-Resume occ_frame_reachable_annotation[next]:
-  cheat
 QED
 
 Resume occ_frame_reachable_annotation[block]:

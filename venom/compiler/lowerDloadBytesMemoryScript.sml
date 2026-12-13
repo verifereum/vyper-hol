@@ -86,8 +86,12 @@ QED
 
 Resume ld_reachable_bytes_memory[footprint]:
   Cases_on `w2n n = 0` >- simp[] >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_access_ok_nonwindow >> strip_tac >>
+  drule_all ld_annotated_taint_ok_nonwindow >> strip_tac >>
   `op_taint tn dst = {}` by
     (drule ld_taint_operand_clean >> disch_then irule >> simp[]) >>
   `MEM (w2n p,w2n n) (source_memory_write_ranges inst s)` by

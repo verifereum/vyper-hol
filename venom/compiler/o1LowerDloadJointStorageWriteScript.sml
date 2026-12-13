@@ -44,7 +44,14 @@ Proof
   rpt (IF_CASES_TAC >> gvs[]) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_joint_store_operands[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [SSTORE; TSTORE] /\ inst.inst_operands = [kop;vop] /\
+  eval_operand kop s = SOME key /\ eval_operand vop s = SOME v ==>
+  ?w. eval_operand kop t = SOME key /\ eval_operand vop t = SOME w /\
+    word_agree_except (op_taint tn vop) v w
 Proof
   strip_tac >>
   `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
@@ -52,7 +59,12 @@ Proof
      gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac
+    o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
   `op_taint tn kop = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[MEM, taint_ok_def] >>
      metis_tac[]) >>
@@ -65,18 +77,6 @@ Proof
     (irule ld_joint_operand_value >>
      metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc, MEM]) >>
   qexists_tac `w` >> gvs[ld_value_agree_def]
-QED
-*)
-Theorem ld_joint_store_operands[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [SSTORE; TSTORE] /\ inst.inst_operands = [kop;vop] /\
-  eval_operand kop s = SOME key /\ eval_operand vop s = SOME v ==>
-  ?w. eval_operand kop t = SOME key /\ eval_operand vop t = SOME w /\
-    word_agree_except (op_taint tn vop) v w
-Proof
-  cheat
 QED
 
 Theorem ld_joint_shared_update_next:

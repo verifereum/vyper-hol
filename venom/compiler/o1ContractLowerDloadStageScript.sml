@@ -133,7 +133,12 @@ QED
    bound, and with DALLOCA the frontier stays below the initial frame
    pointer, from the source's headroom on owned states and from the
    forwarding certificate on revert-forwarding ones. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem lower_dload_stage_headroom_static:
+  !rpolicy D view C C' vs names.
+    ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+    dead_wf D /\ o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+    o1_src_inv D C vs /\ callee_first names C.ctx_functions ==>
+    mem_inv dload_headroom_ok C' vs
 Proof
   rpt strip_tac >>
   `ctx_dload_count C' = 0` by
@@ -150,31 +155,24 @@ Proof
   rewrite_tac[mem_inv_raw_reachable] >> strip_tac >>
   conj_tac >- metis_tac[] >>
   rpt strip_tac >> rename1 `raw_reachable vs C' g inst s` >>
-  `raw_mem_ok C' g inst s` by res_tac >>
   pure_rewrite_tac[dload_headroom_ok_def, GSYM ctx_has_dalloca_def] >>
   qpat_x_assum `ctx_dload_count C' = 0` (fn th => rewrite_tac[th]) >>
   simp_tac (srw_ss()) [] >>
-  conj_tac >- fs[raw_mem_ok_def] >>
-  strip_tac >> `ctx_has_dalloca C` by res_tac >>
   drule_all (BETA_RULE ld_raw_coverage_fixed_static) >> disch_then DISJ_CASES_TAC
-  >- (irule (BETA_RULE ld_owned_target_headroom_static) >>
+  >- (`s.vs_alloca_next < 2 ** 254 /\
+       (ctx_has_dalloca C ==> s.vs_alloca_next <= w2n s.vs_initial_fmp)`
+       suffices_by (rewrite_tac[EVAL ``2 ** 254 : num``] >> metis_tac[]) >>
+      irule (BETA_RULE ld_owned_target_frontiers_static) >>
       goal_assum (drule_at Any) >>
       drule_all (BETA_RULE ld_raw_fixed_ambient_static) >> strip_tac >>
       qpat_x_assum `!fn. MEM fn C.ctx_functions ==> _` drule >>
       simp[] >> strip_tac >> simp[] >>
       qpat_x_assum `!fn. MEM fn C.ctx_functions ==> (_ /\ _) /\ _` drule >>
-      simp[] >> strip_tac >> simp[]) >>
-  fs[]
-QED
-*)
-Theorem lower_dload_stage_headroom_static:
-  !rpolicy D view C C' vs names.
-    ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
-    dead_wf D /\ o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-    o1_src_inv D C vs /\ callee_first names C.ctx_functions ==>
-    mem_inv dload_headroom_ok C' vs
-Proof
-  cheat
+      simp[] >> strip_tac >> simp[] >>
+      qexistsl_tac [`C'`, `P`, `Sigma`, `g`, `lo`, `names`, `inst`, `vs`] >>
+      asm_rewrite_tac[]) >>
+  qpat_x_assum `_ \/ _` (DISJ_CASES_THEN strip_assume_tac) >>
+  fs[] >> metis_tac[]
 QED
 
 Theorem lower_dload_stage_headroom:

@@ -102,6 +102,13 @@ Theorem ld_annotated_shift_backward:
   (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
   ptr_discipline lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+            b + z < dimword (:256))) /\
   MEM i.inst_opcode [SHL;SHR;SAR] /\
   i.inst_operands = [n;v] /\ i.inst_outputs = [out] /\
   ld_owned_vars V E AG AH tn un s t /\
@@ -111,12 +118,12 @@ Theorem ld_annotated_shift_backward:
     ld_owned_vars V E (ld_step_prov AP AG L i) (ld_step_prov BP AH H i)
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM i.inst_opcode [MUL;Div;Mod;SDIV;SMOD;Exp;ADDMOD;MULMOD;
     SLT;SGT;ISZERO;AND;OR;XOR;NOT;SHL;SHR;SAR]` by fs[MEM] >>
   `!op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE` by
     (rpt strip_tac >> drule_all ld_annotated_pure_scalar_prov >> simp[]) >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `taint_ok fn tn i s` by (drule_all ld_annotated_taint_ok >> simp[]) >>
   `op_taint tn n = {}` by metis_tac[ld_taint_shift_amount_clean] >>
   irule ld_owned_shift_backward >> simp[] >> metis_tac[MEM]
 QED
@@ -159,6 +166,13 @@ QED
 
 Theorem ld_shift_certificate_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   MEM i.inst_opcode [SHL;SHR;SAR] /\
@@ -230,7 +244,7 @@ Theorem ld_shift_certificate_backward:
     (s' with vs_vars := s.vs_vars) = s /\
     (t' with vs_vars := t.vs_vars) = t
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>

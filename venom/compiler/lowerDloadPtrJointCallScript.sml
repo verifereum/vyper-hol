@@ -27,6 +27,7 @@ val dload_joint_call_closed_header = ``
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ((?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -70,6 +71,7 @@ val dload_joint_call_closed_header = ``
   enters_block gc u t1 /\ active_inst gc j t1 ==>
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -134,18 +136,21 @@ Proof
   metis_tac[dload_terminal_mode_no_call]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume dload_joint_call_closed_static[normal]:
   drule_all dload_call_phase_zero >> strip_tac >> gnvs[dload_prefix_zero] >>
   `MEM f C.ctx_functions` by
     (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
+  `active_inst f callinst s` by metis_tac[dload_control_match_boundary] >>
   `taint_ok f tn callinst s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (`~(pure_decode_opcode callinst.inst_opcode \/
+        MEM callinst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     simp[]) >>
   `o1_fn_shape C f` by
     (qpat_x_assum `o1_ctx_shape C` mp_tac >>
      simp[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  `active_inst f callinst s` by metis_tac[dload_control_match_boundary] >>
   `MEM callinst (fn_insts f)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
      simp[dload_control_match_def, active_inst_def, fn_insts_def,
@@ -176,10 +181,6 @@ Resume dload_joint_call_closed_static[normal]:
   `!h. MEM h C.ctx_functions ==> fn_ptr_ok P h` by metis_tac[EVERY_MEM] >>
   suspend "push"
 QED
-*)
-Resume dload_joint_call_closed_static[normal]:
-  cheat
-QED
 
 Resume dload_joint_call_closed_static[push]:
   drule_at (Pat `dload_boundary_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
@@ -195,6 +196,10 @@ Resume dload_joint_call_closed_static[push]:
   disch_then (drule_at (Pat `lower_dload_function_supply _ _ = _`)) >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >>
   strip_tac >>
+  `~decode_stop G tn f s` by
+    (qpat_assum `frame_reachable vs C cs PG G tn f callinst s`
+       (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   disj1_tac >>
   qexistsl_tac [`<|cf_fn := f; cf_inst := callinst; cf_state := s;
       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: cs`,
@@ -202,6 +207,12 @@ Resume dload_joint_call_closed_static[push]:
     `callee`, `i`, `u'`, `q''`, `emitted`, `0`, `0`, `t1`, `FEMPTY`,
     `un0 with t_var := FEMPTY`,
     `<|dr_source := FEMPTY; dr_target := FEMPTY; dr_scratch := {}|> :: fs`] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C
+      (<|cf_fn := f; cf_inst := callinst; cf_state := s;
+         cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: cs)
+      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i u'` by
+    (irule frame_reachable_while_call >> simp[] >>
+     rpt (first_assum (irule_at Any)) >> simp[] >> metis_tac[dload_control_match_boundary]) >>
   simp[dload_prefix_zero] >> gnvs[] >> metis_tac[]
 QED
 

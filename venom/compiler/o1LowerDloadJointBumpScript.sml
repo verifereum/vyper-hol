@@ -17,7 +17,13 @@ Theorem ld_joint_bump_operands_clean:
     op_prov H op = NONE /\ op_taint tn op = {} /\
     eval_operand op s = eval_operand op t
 Proof
-  strip_tac >> drule ld_joint_scalar_operands_clean >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule ld_joint_nonwindow_before_decode >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  drule ld_joint_scalar_operands_clean >>
   gvs[is_pointer_preserving_op_def, mem_read_ops_def,
     mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]
 QED
