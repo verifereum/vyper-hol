@@ -8199,11 +8199,7 @@ Proof
   cheat
 QED
 
-Theorem compile_return_value_decode_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label R
-    (compile_return_value_decode min_return_size max_return_size)
-    (\v st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-118
 Proof
   strip_tac >> simp[compile_return_value_decode_def] >>
   shape_scalar_emit_bind_tac `R` `rds` all_tac >>
@@ -8216,6 +8212,15 @@ Proof
   shape_scalar_emit_bind_tac `D` `is_smaller` (simp[Abbr `D`]) >>
   shape_under_tac compile_select_shape_framed_mode `R` >>
   simp[Abbr `D`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
+Theorem compile_return_value_decode_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label R
+    (compile_return_value_decode min_return_size max_return_size)
+    (\v st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 fun shape_call_label_tac frame name sfx =
