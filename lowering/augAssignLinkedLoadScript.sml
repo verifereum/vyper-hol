@@ -40,6 +40,7 @@ Theorem augassign_load_joint_mods:
       (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
       u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
       state_frame u = state_frame (s with vs_inst_idx := u.vs_inst_idx) /\
+      tn1.t_mem = tn.t_mem /\
       (!x. not_fresh_at sb x ==> lookup_var x u = lookup_var x s)
 Proof
   strip_tac >>
