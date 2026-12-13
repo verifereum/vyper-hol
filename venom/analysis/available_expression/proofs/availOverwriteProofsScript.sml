@@ -52,12 +52,6 @@ Proof
   Induct >> simp[avail_meet_opt_def]
 QED
 
-Theorem avail_meet_fold_empty[local]:
-  !xs. FOLDL avail_meet_two avail_empty xs = avail_empty
-Proof
-  Induct >> simp[avail_meet_empty]
-QED
-
 Theorem avail_normalize_missing[local]:
   (if value = NONE then SOME avail_empty else value) =
   SOME (avail_unwrap value)

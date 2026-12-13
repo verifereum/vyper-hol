@@ -238,19 +238,6 @@ Proof
   res_tac
 QED
 
-(* lookup_block lbl bbs = SOME bb ==> MEM bb bbs /\ bb.bb_label = lbl *)
-Triviality lookup_block_mem:
-  !lbl bbs bb. lookup_block lbl bbs = SOME bb ==> MEM bb bbs
-Proof
-  rw[venomInstTheory.lookup_block_def] >> drule venomInstTheory.FIND_MEM >> simp[]
-QED
-
-Triviality lookup_block_label:
-  !lbl bbs bb. lookup_block lbl bbs = SOME bb ==> bb.bb_label = lbl
-Proof
-  rw[venomInstTheory.lookup_block_def] >> drule venomInstTheory.FIND_P >> simp[]
-QED
-
 (* vardef_joined monotonicity: shrinking a boundary preserves joined ⊆. *)
 Triviality vardef_joined_boundary_mono:
   !fn st lbl new_bv lbl'.

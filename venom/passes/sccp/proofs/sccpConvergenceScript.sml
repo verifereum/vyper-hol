@@ -1142,30 +1142,6 @@ Proof
       simp[SUBMAP_FUNION_ID] >> metis_tac[MEM])
 QED
 
-(* Fold from populate submap: for each label in the list, the fold inst_map
-   is a submap of the final populated ds_inst *)
-Triviality populate_inst_submap[local]:
-  !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st
-   lbl bb.
-    MEM lbl lbls /\ ALL_DISTINCT lbls /\
-    lookup_block lbl bbs = SOME bb ==>
-    let joined = df_joined_val dir bottom join edge_transfer ctx
-                               entry_val cfg st lbl in
-    let (fv, im) = df_fold_block dir (transfer ctx) lbl
-                      bb.bb_instructions joined in
-    im SUBMAP (df_populate_inst dir bottom join transfer edge_transfer
-                 ctx entry_val cfg bbs lbls st).ds_inst
-Proof
-  rpt gen_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
-  simp[dfAnalyzeProofsTheory.populate_inst_ds_inst] >>
-  CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
-  qho_match_abbrev_tac `_ SUBMAP FOLDL (\acc lbl. FUNION (f lbl) acc) _ _` >>
-  `im = f lbl` by simp[Abbr `f`] >>
-  pop_assum SUBST1_TAC >>
-  irule foldl_funion_submap >> rw[Abbr `f`] >>
-  irule dfAnalyzeProofsTheory.fold_block_keys_disjoint >> simp[]
-QED
-
 (* Helper: FOLDL FUNION membership — if k in FDOM (FOLDL FUNION),
    then k came from some f(l) with MEM l lbls *)
 Triviality foldl_funion_mem[local]:
