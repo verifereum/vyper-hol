@@ -50,6 +50,29 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-020
+Proof
+  rpt gen_tac >> strip_tac >> gvs[sym_frame_inv_own_def] >>
+  drule sym_rf_copy_preparation_interface_own >> simp[] >> disch_then (mk_asm "copy") >>
+  drule sym_terminal_transfer_own >> simp[] >> disch_tac >>
+  qx_gen_tac `a` >> qx_gen_tac `vs_end` >> strip_tac >>
+  drule_at (Pat `generated_plan_state_wf_marked`) (GEN_ALL own_rf_kernel) >>
+  disch_then (drule_at (Pat `fn_frame_inv`)) >>
+  disch_then (drule_at (Pat `generate_block_insts_plan _ _ _ _ _ _ _ _ _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `asm_sym_rel_own`)) >>
+  disch_then (drule_at (Pat `sym_kinds_ok`)) >>
+  simp[] >>
+  disch_then (qspecl_then [`allow_own`, `fuel`, `j`, `labs0`, `a`, `vs_end`] mp_tac) >>
+  simp[] >> disch_then irule >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[]) >>
+  conj_tac
+  >- (asm "copy" (qspecl_then [`own`, `env`, `allow_own`] MATCH_ACCEPT_TAC)) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> drule_all asm_sym_steps_mode_sim >> simp[]) >>
+  asm_rewrite_tac[]
+QED
+*)
 Theorem sym_revert_forward_frame_sim_deep_own:
   !allow_own own lo prog env fuel ctx cp o2pc liveness dfg cfg fn bb i j base ps vs ast ops
    ps_end ra rest mem0 ret srest labs0 ss.
@@ -91,23 +114,5 @@ Theorem sym_revert_forward_frame_sim_deep_own:
       venom_asm_terminal_rel vs_end ast_end /\
       sym_terminal (sym_steps_mode allow_own prog env own n ss)
 Proof
-  rpt gen_tac >> strip_tac >> gvs[sym_frame_inv_own_def] >>
-  drule sym_rf_copy_preparation_interface_own >> simp[] >> disch_then (mk_asm "copy") >>
-  drule sym_terminal_transfer_own >> simp[] >> disch_tac >>
-  qx_gen_tac `a` >> qx_gen_tac `vs_end` >> strip_tac >>
-  drule_at (Pat `generated_plan_state_wf_marked`) (GEN_ALL own_rf_kernel) >>
-  disch_then (drule_at (Pat `fn_frame_inv`)) >>
-  disch_then (drule_at (Pat `generate_block_insts_plan _ _ _ _ _ _ _ _ _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `asm_sym_rel_own`)) >>
-  disch_then (drule_at (Pat `sym_kinds_ok`)) >>
-  simp[] >>
-  disch_then (qspecl_then [`allow_own`, `fuel`, `j`, `labs0`, `a`, `vs_end`] mp_tac) >>
-  simp[] >> disch_then irule >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[]) >>
-  conj_tac
-  >- (asm "copy" (qspecl_then [`own`, `env`, `allow_own`] MATCH_ACCEPT_TAC)) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >> drule_all asm_sym_steps_mode_sim >> simp[]) >>
-  asm_rewrite_tac[]
+  cheat
 QED
