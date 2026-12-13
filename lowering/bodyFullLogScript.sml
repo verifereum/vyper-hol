@@ -462,9 +462,6 @@ Proof
     (SPEC_ALL compile_log_saved_topic_hash_kept)) >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`t`,`Gf`,`tf`] strip_assume_tac) >>
-  qpat_assum `?H. valid_horizon cx st0 H es.storage_trace`
-    (qx_choose_then `hz` assume_tac) >>
-  `stmt_state_rel hz ctx func cenv cx es s` by metis_tac[] >>
   `z.vs_labels = u.vs_labels /\ t.vs_labels = z.vs_labels` by
     (conj_tac
      >- (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK z,Gz,tz)`
@@ -508,7 +505,13 @@ Proof
     (qspec_then `x` (drule_then strip_assume_tac)) >>
   qpat_assum `!x. not_fresh_at m x ==> lookup_var x t = _ /\ _`
     (qspec_then `x` (drule_then strip_assume_tac)) >>
-  simp[]
+  rpt conj_tac
+  >- (qpat_assum `lookup_var x t = lookup_var x z` (fn frame =>
+      qpat_assum `lookup_var x z = lookup_var x u` (ACCEPT_TAC o TRANS frame)))
+  >- (qpat_assum `FLOOKUP Gf x = FLOOKUP Gz x` (fn frame =>
+      qpat_assum `FLOOKUP Gz x = FLOOKUP Gu x` (ACCEPT_TAC o TRANS frame))) >>
+  qpat_assum `op_taint tf (Var x) = op_taint tz (Var x)` (fn frame =>
+    qpat_assum `op_taint tz (Var x) = op_taint tu (Var x)` (ACCEPT_TAC o TRANS frame))
 QED
 
 Theorem log_saved_data_layout[local]:
