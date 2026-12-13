@@ -6,7 +6,10 @@ Ancestors
   unitShapeDefs ptrDiscipline decodeStopReach decodeAbortDefs contextCodegenRel contextActiveInstProps
   o1LowerDloadOccurrence o1LowerDloadShared o1LowerDloadEnvironment
   o1LowerDloadRelocationKernel o1LowerDloadJointRelation irSupply
-  venomWf venomInst venomState venomExecSemantics opcodeClass finite_map list pred_set words
+  venomWf venomInst venomState venomExecSemantics venomExecProps
+  opcodeClass finite_map list rich_list pred_set words
+Libs
+  wordsLib
 
 val () = computeLib.temp_set_EVAL_skip boolSyntax.conditional (SOME 1);
 val () = computeLib.add_funs [FLOOKUP_EMPTY, FLOOKUP_UPDATE, eval_phis_def,
@@ -20,6 +23,222 @@ Proof
        trial_return_def, mk_inst_def] >> rpt strip_tac >> gvs[]
 QED
 
+Triviality rf_no_pure_run:
+  !ins s. EVERY (\i. ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT) ins ==>
+        ~pure_decode_run ins s
+Proof
+  Cases >> simp[pure_decode_run_def, decode_fault_at_def]
+QED
+
+Triviality rf_no_decode_stop:
+  ~decode_stop G tn (rf_fn src) s
+Proof
+  simp[decode_stop_def, in_decode_abort_prefix_def] >>
+  Cases_on `lookup_block s.vs_current_bb (rf_fn src).fn_blocks` >> simp[] >>
+  rename1 `SOME bb` >>
+  `EVERY (\i. ~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+              ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT)
+     bb.bb_instructions` by
+    (imp_res_tac lookup_block_MEM >>
+     Cases_on `src` >> gvs[rf_fn_def, mk_raw_function_def] >> EVAL_TAC) >>
+  `~(s.vs_inst_idx < LENGTH bb.bb_instructions /\
+     MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])` by
+    (strip_tac >> fs[EVERY_EL] >> first_x_assum drule >> simp[]) >>
+  `~pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
+    (irule rf_no_pure_run >> irule EVERY_DROP >> fs[EVERY_MEM]) >>
+  simp[decode_abort_prefix_at_def]
+QED
+
+Triviality rf_entry_data:
+  !src.
+    (rf_context src).ctx_entry = SOME "entry" /\
+    lookup_function "entry" (rf_context src).ctx_functions = SOME (rf_fn src) /\
+    fn_entry_label (rf_fn src) = SOME "entry" /\
+    (!s. enters_block (rf_fn src)
+      (rf_start with <|vs_prev_bb := NONE; vs_current_bb := "entry"; vs_inst_idx := 0|>) s
+      <=> s = rf_start)
+Proof
+  Cases >> EVAL_TAC >>
+  simp[eval_phis_def, phi_prefix_length_def, LEFT_AND_OVER_OR, RIGHT_AND_OVER_OR,
+       EXISTS_OR_THM]
+QED
+
+Triviality rf_active_iff:
+  active_inst (rf_fn src) i s <=>
+    s.vs_current_bb = "entry" /\ s.vs_inst_idx < (if src then 6 else 5) /\
+    i = rf_instruction src s.vs_inst_idx
+Proof
+  Cases_on `src` >>
+  simp[active_inst_def, rf_instruction_def, rf_fn_def, mk_raw_function_def] >>
+  metis_tac[]
+QED
+
+val rf_cases_tac =
+  Cases_on `src` >> fs[] >>
+  `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4 \/ k = 5` by decide_tac >>
+  pop_assum strip_assume_tac >> gvs[];
+
+Triviality rf_state_pos:
+  k < (if src then 6 else 5) ==>
+  (rf_state src k).vs_current_bb = "entry" /\ (rf_state src k).vs_inst_idx = k
+Proof
+  strip_tac >> rf_cases_tac >> EVAL_TAC
+QED
+
+Triviality rf_path_step:
+  SUC k < (if src then 6 else 5) ==>
+  ?s'. step_inst fuel (rf_context src) (rf_instruction src k) (rf_state src k) = OK s' /\
+    rf_state src (SUC k) = s' with vs_inst_idx := SUC k /\
+    rf_prov_at src (SUC k) = step_prov [] (rf_prov_at src k) (rf_instruction src k) s' /\
+    rf_taint_at src (SUC k) =
+      step_taint (rf_instruction src k) (rf_state src k) s' (rf_taint_at src k)
+Proof
+  strip_tac >>
+  qexists_tac `case step_inst_base (rf_instruction src k) (rf_state src k) of OK s => s` >>
+  rf_cases_tac >> EVAL_TAC >> simp[pred_setTheory.IN_APP, DRESTRICT_FEMPTY, FLOOKUP_UPDATE]
+QED
+
+Triviality rf_path_opcode:
+  k < (if src then 6 else 5) ==>
+  (rf_instruction src k).inst_opcode <> INVOKE /\
+  (is_terminator (rf_instruction src k).inst_opcode <=> k + 1 = (if src then 6 else 5))
+Proof
+  strip_tac >> rf_cases_tac >> EVAL_TAC
+QED
+
+Triviality rf_path_end:
+  k + 1 = (if src then 6 else 5) ==>
+  (?fault s. step_inst fuel (rf_context src) (rf_instruction src k) (rf_state src k) =
+               Abort fault s)
+Proof
+  strip_tac >> rf_cases_tac >> EVAL_TAC >> metis_tac[]
+QED
+
+Triviality rf_source_path:
+  !k. k < 6 ==>
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) rf_start (rf_context T)
+    [] [] (rf_prov_at T k) (rf_taint_at T k) (rf_fn T) (rf_instruction T k) (rf_state T k)
+Proof
+  Induct
+  >- (simp[rf_state_def, rf_prov_at_def, rf_taint_at_def] >>
+      irule frame_reachable_while_entry >>
+      simp[rf_entry_data, rf_active_iff] >> EVAL_TAC) >>
+  strip_tac >>
+  `k < 6` by decide_tac >>
+  mp_tac (Q.INST [`src` |-> `T`, `fuel` |-> `0`] (SPEC_ALL rf_path_step)) >>
+  simp[] >> strip_tac >>
+  `~is_terminator (rf_instruction T k).inst_opcode /\
+    (rf_instruction T k).inst_opcode <> INVOKE` by
+    (mp_tac (Q.INST [`src` |-> `T`] (SPEC_ALL rf_path_opcode)) >>
+     `k + 1 <> 6` by decide_tac >> simp[]) >>
+  `active_inst (rf_fn T) (rf_instruction T k) (rf_state T k) /\
+    active_inst (rf_fn T) (rf_instruction T (SUC k)) (rf_state T (SUC k))` by
+    simp[rf_active_iff, rf_state_pos] >>
+  mp_tac (Q.SPECL [`\G tn fn i s. ~decode_stop G tn fn s`, `rf_start`, `rf_context T`,
+    `[]`, `[]`, `rf_prov_at T k`, `rf_taint_at T k`, `rf_fn T`, `rf_instruction T k`,
+    `rf_instruction T (SUC k)`, `rf_state T k`, `s'`, `0`] frame_reachable_while_next) >>
+  qpat_x_assum `active_inst _ _ (rf_state T (SUC k))` mp_tac >>
+  fs[rf_no_decode_stop, rf_state_pos]
+QED
+
+Triviality rf_target_path:
+  !stk PG G tn fn i s.
+    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) rf_start (rf_context F)
+      stk PG G tn fn i s ==>
+    ?k. k < 5 /\ stk = [] /\ PG = [] /\ G = rf_prov_at F k /\ tn = rf_taint_at F k /\
+        fn = rf_fn F /\ i = rf_instruction F k /\ s = rf_state F k
+Proof
+  mp_tac (BETA_RULE (Q.INST [`Q'` |-> `\G tn fn i s. ~decode_stop G tn fn s`,
+    `C'` |-> `rf_context F`, `vs'` |-> `rf_start`, `R` |->
+     `\stk PG G tn fn i s. ?k. k < 5 /\ stk = [] /\ PG = [] /\
+        G = rf_prov_at F k /\ tn = rf_taint_at F k /\
+        fn = rf_fn F /\ i = rf_instruction F k /\ s = rf_state F k`] frame_pullback_rel)) >>
+  impl_tac
+  >- (rewrite_tac[pullback_cases_def, pullback_return_case_def] >>
+      rpt conj_tac >> rpt gen_tac >> strip_tac >> gvs[]
+      >- (gvs[rf_entry_data, rf_active_iff, rf_state_def, rf_taint_at_def, rf_prov_at_def,
+               rf_start_def, init_venom_state_def] >>
+          qexists_tac `0` >>
+          simp[rf_state_def, rf_taint_at_def, rf_prov_at_def, rf_start_def, init_venom_state_def]) >>
+      rename1 `k < 5` >>
+      `(rf_instruction F k).inst_opcode <> INVOKE /\
+         (is_terminator (rf_instruction F k).inst_opcode <=> k + 1 = 5)` by
+        (mp_tac (Q.INST [`src` |-> `F`] (SPEC_ALL rf_path_opcode)) >> simp[]) >>
+      fs[]
+      >- (`SUC k < 5` by decide_tac >>
+          mp_tac (Q.INST [`src` |-> `F`] (SPEC_ALL rf_path_step)) >>
+          simp[] >> strip_tac >>
+          qexists_tac `SUC k` >>
+          fs[rf_state_pos, rf_active_iff]) >>
+      mp_tac (Q.INST [`src` |-> `F`] (SPEC_ALL rf_path_end)) >> simp[] >>
+      metis_tac[]) >>
+  simp[]
+QED
+
+Definition rf_occ_sites_def:
+  rf_occ_sites k =
+    if k = 0 then FEMPTY
+    else if k = 1 then FEMPTY |+ ((0,0),(0,0))
+    else if k = 2 then FEMPTY |+ ((0,0),(0,0)) |+ ((0,1),(0,32))
+    else FEMPTY |+ ((0,0),(0,0)) |+ ((0,1),(0,32)) |+ ((0,2),(32,32))
+End
+
+Definition rf_occ_prov_def:
+  rf_occ_prov k =
+    if k = 0 then FEMPTY
+    else if k = 1 then FEMPTY |+ ("p",(0,0))
+    else if k = 2 then FEMPTY |+ ("p",(0,0)) |+ ("dead",(0,1))
+    else FEMPTY |+ ("p",(0,0)) |+ ("dead",(0,1)) |+ ("q",(0,2))
+End
+
+Definition rf_sites_def:
+  rf_sites k =
+    if k = 0 then FEMPTY
+    else if k = 1 then FEMPTY |+ ((0,0),(0,0,0))
+    else FEMPTY |+ ((0,0),(0,0,0)) |+ ((0,2),(32,0,32))
+End
+
+Triviality rf_occ_next_data:
+  SUC k < 6 /\ step_inst fuel (rf_context T) (rf_instruction T k) (rf_state T k) = OK s' ==>
+  rf_occ_sites (SUC k) = occurrence_sites_step 0 (rf_occ_sites k) (rf_instruction T k) s' /\
+  rf_occ_prov (SUC k) = occurrence_step 0 [] (rf_occ_prov k) (rf_instruction T k) s'
+Proof
+  strip_tac >>
+  `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4` by decide_tac >>
+  pop_assum strip_assume_tac >> gvs[] >>
+  qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+  EVAL_TAC >> simp[DRESTRICT_UNIV, FLOOKUP_UPDATE]
+QED
+
+Triviality rf_source_occ:
+  !k. k < 6 ==>
+  occ_frame_reachable rf_start (rf_context T) [] [] (rf_prov_at T k) (rf_taint_at T k)
+    (rf_fn T) (rf_instruction T k) (rf_state T k) 1 0 [] (rf_occ_sites k) [] (rf_occ_prov k)
+Proof
+  Induct
+  >- (simp[rf_state_def, rf_prov_at_def, rf_taint_at_def, rf_occ_prov_def, rf_occ_sites_def] >>
+      irule occ_frame_reachable_entry >>
+      simp[rf_entry_data, rf_active_iff] >> EVAL_TAC) >>
+  strip_tac >>
+  `k < 6` by decide_tac >>
+  mp_tac (Q.INST [`src` |-> `T`, `fuel` |-> `0`] (SPEC_ALL rf_path_step)) >>
+  simp[] >> strip_tac >>
+  drule_all rf_occ_next_data >> strip_tac >>
+  `~is_terminator (rf_instruction T k).inst_opcode /\
+    (rf_instruction T k).inst_opcode <> INVOKE` by
+    (mp_tac (Q.INST [`src` |-> `T`] (SPEC_ALL rf_path_opcode)) >>
+     `k + 1 <> 6` by decide_tac >> simp[]) >>
+  `active_inst (rf_fn T) (rf_instruction T k) (rf_state T k) /\
+    active_inst (rf_fn T) (rf_instruction T (SUC k)) (rf_state T (SUC k))` by
+    simp[rf_active_iff, rf_state_pos] >>
+  mp_tac (Q.SPECL [`rf_start`, `rf_context T`, `[]`, `[]`, `rf_prov_at T k`,
+    `rf_taint_at T k`, `rf_fn T`, `rf_instruction T k`, `rf_instruction T (SUC k)`,
+    `rf_state T k`, `s'`, `0`, `1`, `0`, `[]`, `rf_occ_sites k`, `[]`,
+    `rf_occ_prov k`] occ_frame_reachable_next) >>
+  qpat_x_assum `active_inst _ _ (rf_state T (SUC k))` mp_tac >>
+  fs[rf_state_pos]
+QED
+
 Theorem rf_context_drop:
   (rf_context F).ctx_entry = (rf_context T).ctx_entry /\
   LIST_REL unused_alloca_drop (rf_context T).ctx_functions (rf_context F).ctx_functions
@@ -27,6 +246,138 @@ Proof
   simp[rf_context_def, mk_venom_context_def, unused_alloca_drop_def] >>
   qexists_tac `\i. i.inst_id = 1` >>
   simp[rf_fn_def, mk_raw_function_def, mk_inst_def] >> rpt strip_tac >> gvs[]
+QED
+
+val rf_inst_eqs =
+  List.concat (map (fn src => List.tabulate (if src then 6 else 5,
+    fn k => EVAL ``rf_instruction ^(if src then T else F) ^(numSyntax.term_of_int k)``))
+    [true, false]);
+
+val rf_states =
+  List.concat (map (fn src => List.tabulate (if src then 6 else 5,
+    fn k => EVAL ``rf_state ^(if src then T else F) ^(numSyntax.term_of_int k)``))
+    [true, false]);
+
+val () = computeLib.add_funs (rf_inst_eqs @ rf_states);
+
+Triviality rf_instruction_pair:
+  k < 5 ==> rf_instruction F k = rf_instruction T (if k = 0 then 0 else SUC k)
+Proof
+  strip_tac >>
+  `k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4` by decide_tac >>
+  pop_assum strip_assume_tac >> gvs[] >> EVAL_TAC
+QED
+
+Triviality rf_alloca_pair:
+  k < 4 ==>
+  drop_pair rf_start (rf_context T) (rf_context F) 0 D
+    [] [] (rf_prov_at T (if k = 0 then 0 else SUC k))
+    (rf_taint_at T (if k = 0 then 0 else SUC k)) (rf_fn T) (rf_instruction F k)
+    (rf_state T (if k = 0 then 0 else SUC k))
+    [] [] (rf_prov_at F k) (rf_taint_at F k) (rf_fn F) (rf_instruction F k) (rf_state F k)
+Proof
+  strip_tac >>
+  `(rf_fn T).fn_name = "entry"` by EVAL_TAC >>
+  `active_inst (rf_fn F) (rf_instruction F k) (rf_state F k)` by
+    (`k < 5` by decide_tac >> simp[rf_state_pos, rf_active_iff]) >>
+  simp[drop_pair_def, rf_entry_data] >>
+  qabbrev_tac `j = if k = 0 then 0 else SUC k` >>
+  `rf_instruction F k = rf_instruction T j` by
+    (`k < 5` by decide_tac >> simp[Abbr `j`, rf_instruction_pair]) >>
+  qexistsl_tac [`1`, `0`, `[]`, `rf_occ_sites j`, `[]`, `rf_occ_prov j`,
+    `rf_sites k`] >>
+  simp[drop_boundary_def, rf_entry_data] >>
+  `unused_alloca_drop (rf_fn T) (rf_fn F)` by
+    (mp_tac rf_context_drop >> simp[rf_context_def, mk_venom_context_def]) >>
+  `k = 0 \/ k = 1 \/ k = 2 \/ k = 3` by decide_tac >>
+  pop_assum strip_assume_tac >> gvs[Abbr `j`] >>
+  simp[rf_source_occ, drop_saved_frames_def] >>
+  simp[drop_frame_def, drop_control_def, occurrence_annotation_ok_def, occurrence_allocas_ok_def,
+       occurrence_env_ok_def, occurrence_saved_ok_def, ld_joint_core_def, ld_joint_geometry_def,
+       ld_dyn_floor_ok_def, ld_joint_allocas_def, ld_params_agree_def, ld_joint_local_fields_def,
+       ld_env_agree_def, ld_shared_agree_def, ld_memory_agree_def, ld_dyn_agree_def,
+       drop_ghosts_def] >>
+  EVAL_TAC >>
+  simp[FLOOKUP_UPDATE, DRESTRICT_FUPDATE, pred_setTheory.IN_APP, EXTENSION] >>
+  simp[AllCaseEqs(), PULL_EXISTS, drop_site_reloc_def, rf_occ_prov_def, rf_prov_at_def,
+       rf_sites_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, pred_setTheory.IN_APP] >>
+  EVAL_TAC >> simp[FLOOKUP_UPDATE, DRESTRICT_UNIV, pred_setTheory.IN_APP] >>
+  rpt conj_tac >> rw[] >>
+  REWRITE_TAC [GSYM (EVAL ``REPLICATE 64 (0w:word8)``),
+    GSYM (EVAL ``REPLICATE 32 (0w:word8)``)] >>
+  simp[EL_REPLICATE, LEFT_AND_OVER_OR, RIGHT_AND_OVER_OR, EXISTS_OR_THM] >>
+  metis_tac[]
+QED
+
+Triviality rf_post_copy_tail:
+  drop_revert_tail rf_start (rf_context T) (rf_context F) 0 D
+    [] [] (rf_prov_at T 5) (rf_taint_at T 5) (rf_fn T) (rf_instruction F 4) (rf_state T 5)
+    [] [] (rf_prov_at F 4) (rf_taint_at F 4) (rf_fn F) (rf_instruction F 4) (rf_state F 4)
+Proof
+  mp_tac (Q.INST [`src` |-> `T`, `k` |-> `4`, `fuel` |-> `0`] (SPEC_ALL rf_path_step)) >>
+  simp[] >> disch_then (qx_choose_then `s1` strip_assume_tac) >>
+  mp_tac (Q.INST [`src` |-> `F`, `k` |-> `3`, `fuel` |-> `0`] (SPEC_ALL rf_path_step)) >>
+  simp[] >> disch_then (qx_choose_then `t1` strip_assume_tac) >>
+  mp_tac (Q.INST [
+    `vs` |-> `rf_start`, `C` |-> `rf_context T`, `C'` |-> `rf_context F`,
+    `lo` |-> `0`, `stk` |-> `[]`, `PG` |-> `[]`, `G` |-> `rf_prov_at T 4`,
+    `tn` |-> `rf_taint_at T 4`, `func` |-> `rf_fn T`, `i` |-> `rf_instruction F 3`,
+    `s` |-> `rf_state T 4`, `stk'` |-> `[]`, `PG'` |-> `[]`, `G'` |-> `rf_prov_at F 3`,
+    `tn'` |-> `rf_taint_at F 3`, `target` |-> `rf_fn F`, `t` |-> `rf_state F 3`,
+    `bb` |-> `HD (rf_fn F).fn_blocks`, `e` |-> `4`,
+    `p` |-> `Var "p"`, `src` |-> `Lit 0w`, `rds` |-> `Lit 32w`,
+    `sb` |-> `HD (rf_fn T).fn_blocks`, `fuel` |-> `0`, `fuel'` |-> `0`,
+    `s1` |-> `s1`, `t1` |-> `t1`, `next` |-> `rf_instruction F 4`] (SPEC_ALL drop_copy_tail)) >>
+  impl_tac
+  >- (qpat_assum `_ = rf_state F 4` mp_tac >>
+      qpat_assum `_ = rf_state T 5` mp_tac >> simp[rf_state_pos] >>
+      `drop_pair rf_start (rf_context T) (rf_context F) 0 D
+       [] [] (rf_prov_at T 4) (rf_taint_at T 4) (rf_fn T) (rf_instruction F 3) (rf_state T 4)
+       [] [] (rf_prov_at F 3) (rf_taint_at F 3) (rf_fn F) (rf_instruction F 3) (rf_state F 3)` by
+        (mp_tac (Q.INST [`k` |-> `3`] (SPEC_ALL rf_alloca_pair)) >> simp[]) >>
+      rpt strip_tac >>
+      simp[rf_state_pos, rf_active_iff, rf_instruction_pair] >>
+      EVAL_TAC >> simp[revert_forward_pair_def, get_instruction_def] >>
+      EVAL_TAC >> simp[same_after_assigns_def]) >>
+  simp[rf_state_pos, rf_instruction_pair]
+QED
+
+Triviality rf_trace_pullback:
+  k < 5 ==>
+  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) rf_start (rf_context T)
+    (drop_rel rf_start (rf_context T) (rf_context F) 0 D)
+    [] [] (rf_prov_at F k) (rf_taint_at F k) (rf_fn F) (rf_instruction F k) (rf_state F k)
+Proof
+  strip_tac >> simp[pullback_or_stopped_def, pullback_at_def, drop_rel_def, rf_no_decode_stop] >>
+  qexistsl_tac [`[]`, `[]`, `rf_prov_at T (if k = 0 then 0 else SUC k)`,
+    `rf_taint_at T (if k = 0 then 0 else SUC k)`, `rf_fn T`, `rf_instruction F k`,
+    `rf_state T (if k = 0 then 0 else SUC k)`] >>
+  simp[rf_no_decode_stop] >>
+  conj_tac
+  >- (`(if k = 0 then 0 else SUC k) < 6` by (Cases_on `k = 0` >> simp[] >> decide_tac) >>
+      simp[rf_instruction_pair, rf_source_path]) >>
+  Cases_on `k = 4` >- simp[rf_post_copy_tail] >>
+  `k < 4` by decide_tac >> simp[rf_alloca_pair]
+QED
+
+Theorem rf_pullback:
+  !stk' PG' G' tn' fn' j t.
+    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) rf_start (rf_context F)
+      stk' PG' G' tn' fn' j t ==>
+    pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) rf_start (rf_context T)
+      (drop_rel rf_start (rf_context T) (rf_context F) 0 keep_replay_dead)
+      stk' PG' G' tn' fn' j t
+Proof
+  rpt strip_tac >> drule rf_target_path >> strip_tac >> gvs[rf_trace_pullback]
+QED
+
+Theorem rf_pullback_at_revert:
+  !D. pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) rf_start (rf_context T)
+      (drop_rel rf_start (rf_context T) (rf_context F) 0 D)
+      [] [] rf_prov rf_taint rf_fn' rf_revert rf_at_revert
+Proof
+  gen_tac >> simp[rf_fn'_def, rf_revert_def, rf_at_revert_def, rf_taint_def, rf_prov_def,
+    rf_trace_pullback]
 QED
 
 Triviality trial_no_revert_tail:
