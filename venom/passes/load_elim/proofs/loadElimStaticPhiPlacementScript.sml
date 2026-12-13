@@ -68,6 +68,6 @@ Proof
      `1 < LENGTH vs` by fs[arithmeticTheory.GREATER_DEF] >>
      drule_all le_static_multivalue_join_dominates >> simp[]) >>
   qexistsl [`bb`, `idx`, `inst`,
-    `load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    `load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) inst`, `vs`] >> simp[]
 QED
