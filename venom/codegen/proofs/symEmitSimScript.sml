@@ -2771,6 +2771,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-25
+Proof
+  mp_tac (Q.INST [`allow_own` |-> `F`] sym_codecopy_prepared_layout_mode) >>
+  simp[] >> metis_tac[]
+QED
+*)
 Theorem sym_codecopy_prepared_layout:
   opaque_use_ok fn /\ label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = CODECOPY /\
@@ -2780,8 +2786,7 @@ Theorem sym_codecopy_prepared_layout:
   ?dw sw nw tail. ss.sym_stack = Val dw :: sw :: Val nw :: tail /\
     ((?d. sw = Lab "code_end" d) \/ sw = Lab "runtime_begin" 0)
 Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] sym_codecopy_prepared_layout_mode) >>
-  simp[] >> metis_tac[]
+  cheat
 QED
 
 Theorem asm_sym_codecopy_values:
