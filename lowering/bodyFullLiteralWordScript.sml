@@ -13,7 +13,7 @@ val literal_word_posts =
        contextTheory.vv_location_def, read_result_def, return_def,
        gas_origin_ptr_path_rules, expr_store_bound_def, vyperASTTheory.expr_type_def,
        is_word_type_def, ptr_val_ok_def, op_taint_def, ghost_kept_at_def,
-       evaluate_literal_def] >>
+       evaluate_literal_def, ctor_immutable_kept_def] >>
   simp[expr_post_def, expr_val_rel_def, expr_val_at_def, expr_type_def,
        typed_val_to_w256_word_value, word_value_def, val_to_w256_def,
        eval_operand_def, locals_kept_def, is_word_type_def,
@@ -31,7 +31,10 @@ val literal_word_vv_finish =
        vyperASTTheory.expr_type_def] >> strip_tac >> gvs[] >>
   literal_word_posts;
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem literal_word_value_full:
+  expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ is_word_type ann ==>
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Literal ann l) es
 Proof
   strip_tac >> drule expr_body_pre_mods_well_typed >>
   simp[well_typed_expr_def] >> strip_tac >>
@@ -62,16 +65,11 @@ Proof
   all_tac >~ [`BoolL b`] >- (Cases_on `b` >> literal_word_finish) >>
   literal_word_finish
 QED
-*)
-Theorem literal_word_value_full:
-  expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ is_word_type ann ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Literal ann l) es
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem literal_word_vv_full:
+  expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ is_word_type ann ==>
+  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Literal ann l) es
 Proof
   rw[expr_vv_sim_full_def] >>
   drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
@@ -99,12 +97,4 @@ Proof
   all_tac >~ [`BytesT bd`] >- (Cases_on `bd` >> gvs[is_word_type_def] >> literal_word_vv_finish) >>
   all_tac >~ [`BoolL b`] >- (Cases_on `b` >> literal_word_vv_finish) >>
   literal_word_vv_finish
-QED
-*)
-Theorem literal_word_vv_full:
-  expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ is_word_type ann ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Literal ann l) es
-Proof
-  cheat
 QED

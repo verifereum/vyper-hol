@@ -10,7 +10,12 @@ Ancestors
   exprLowering compileEnv vyperAST vyperInterpreter vyperState vyperValue
   vyperContext valueEncoding vyperTypeBytesCrypto words list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem method_id_literal_fixed_sim_full:
+  method_id_literal (Literal la l) = SOME bs ==>
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) es /\
+  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) es
 Proof
   strip_tac >>
   drule_then assume_tac compile_expr_method_id_literal >>
@@ -32,7 +37,7 @@ Proof
       qx_gen_tac `H` >> strip_tac >> first_x_assum drule >> strip_tac >>
       simp[gas_origin_ptr_path_rules, expr_store_bound_def,
            expr_type_def, is_word_type_def, ptr_val_ok_def, op_taint_def,
-           ghost_kept_at_def] >>
+           ghost_kept_at_def, ctor_immutable_kept_def] >>
       conj_tac
       >- (irule expr_post_typed_stack_intro >>
           simp[expr_type_def, is_word_type_def, evaluate_type_def,
@@ -44,14 +49,4 @@ Proof
       gvs[ghost_inv_at_def] >> metis_tac[]) >>
   irule expr_vv_sim_stack_full >>
   simp[expr_type_def, is_word_type_def, compile_literal_vv_def, comp_return_def]
-QED
-*)
-Theorem method_id_literal_fixed_sim_full:
-  method_id_literal (Literal la l) = SOME bs ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
-    (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) es /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
-    (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) es
-Proof
-  cheat
 QED

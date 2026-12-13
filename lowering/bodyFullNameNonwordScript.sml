@@ -67,7 +67,10 @@ Proof
   rpt strip_tac >> gvs[] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem name_nonword_full:
+  expr_body_pre_mods mods cenv cx env (Name ann id) es /\ ~is_word_type ann ==>
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Name ann id) es
 Proof
   strip_tac >>
   drule exprBodyPrePropsTheory.expr_body_pre_mods_inv >> strip_tac >>
@@ -136,13 +139,5 @@ Proof
      simp[]) >>
   gvs[ptr_val_ok_def, ptr_mem_ok_def, ptr_buf_ok_def, ptr_covers_def,
       lowered_value_type_def, vyperASTTheory.expr_type_def, eval_operand_def] >>
-  decide_tac
-QED
-*)
-Theorem name_nonword_full:
-  expr_body_pre_mods mods cenv cx env (Name ann id) es /\ ~is_word_type ann ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Name ann id) es
-Proof
-  cheat
+  simp[ctor_immutable_kept_def] >> decide_tac
 QED
