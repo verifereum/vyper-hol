@@ -1296,7 +1296,7 @@ Proof
      `i IN tn'.t_mem` by
        (qpat_assum `!i. ~(_ <= i /\ i < _) ==> (i IN tnf.t_mem <=> _)`
           (qspec_then `i` mp_tac) >>
-        impl_tac >- (first_assum ACCEPT_TAC ORELSE decide_tac) >>
+        impl_tac >- decide_tac >>
         disch_then (fn th => pure_once_rewrite_tac [GSYM th]) >>
         first_assum ACCEPT_TAC) >>
      `i IN (step_taint ai z za tn).t_mem` by

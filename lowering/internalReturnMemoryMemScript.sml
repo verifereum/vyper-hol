@@ -481,10 +481,13 @@ Triviality return_copy_keeps_immutables:
   (!i. ~(b <= i /\ i < b + cap) ==> (i IN tf.t_mem <=> i IN tn.t_mem)) ==>
   ctor_immutable_kept lo [] cenv cx t tn u tf
 Proof
-  strip_tac >> rw[ctor_immutable_kept_def] >>
+  strip_tac >> rw[ctor_immutable_kept_def]
+  >- (qpat_assum `!src id off ty itv. _ ==> regions_disjoint _ _ _ _`
+        (drule_all_then (strip_assume_tac o REWRITE_RULE [regions_disjoint_def])) >>
+      qpat_assum `!a len. _ ==> mem_bytes_at a len u.vs_memory = _` irule >>
+      decide_tac) >>
   qpat_assum `!src id off ty itv. _ ==> regions_disjoint _ _ _ _`
     (drule_all_then (strip_assume_tac o REWRITE_RULE [regions_disjoint_def])) >>
-  TRY (first_assum (MATCH_MP_TAC) >> decide_tac >> NO_TAC) >>
   qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tn.t_mem)`
     (qspec_then `i` mp_tac) >> simp[] >> decide_tac
 QED

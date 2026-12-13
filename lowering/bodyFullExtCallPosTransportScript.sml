@@ -162,26 +162,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem callable_typed_syntax[local]:
-  functions_well_typed cx /\ env_context_consistent env cx /\
-  get_module_code cx src = SOME ts /\ context_function_live cx (src,fn) /\
-  lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,ds,rt,ss) ==>
-  ?env_body after.
-    env_body.fn_sigs = env.fn_sigs /\ type_stmts env_body rt ss = SOME after /\
-    well_typed_exprs (defaults_env env_body) ds
-Proof
-  strip_tac >>
-  qpat_x_assum `functions_well_typed cx` (mp_tac o REWRITE_RULE [functions_well_typed_def]) >>
-  disch_then (qspecl_then [`env.fn_sigs`,`env.bare_globals`,`env.bare_global_assignable`,
-                           `env.toplevel_vtypes`,`env.flag_members`] mp_tac) >>
-  impl_tac
-  >- (drule env_context_consistent_static_maps_function_side_condition >>
-      strip_tac >> gvs[env_context_consistent_def] >>
-      rw[] >> first_x_assum drule_all >> simp[]) >>
-  disch_then (qspecl_then [`src`,`fn`,`ts`,`mut`,`nr`,`args`,`ds`,`rt`,`ss`] mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-
 Theorem find_function_distinct_decl:
   !tops vis mut nr rr fn args dflts ret body.
     ALL_DISTINCT (supported_function_names tops) /\
@@ -216,16 +196,6 @@ Proof
   simp[MEM_FLAT, MEM_MAP, PULL_EXISTS, expr_accesses_def, MEM_APPEND,
        exprs_can_mutate_exists, EXISTS_MEM] >>
   metis_tac[cj 1 nonmutating_expr_no_direct_state_write]
-QED
-
-Theorem typed_call_live[local]:
-  env_context_consistent env cx /\ (src,fn) IN FDOM env.fn_sigs ==>
-  context_function_live cx (src,fn) /\ IS_SOME (get_module_code cx src)
-Proof
-  strip_tac >>
-  `?sg. FLOOKUP env.fn_sigs (src,fn) = SOME sg` by simp[finite_mapTheory.FLOOKUP_DEF] >>
-  fs[env_context_consistent_def, fn_sigs_consistent_def, fn_sigs_live_def] >>
-  metis_tac[optionTheory.IS_SOME_EXISTS]
 QED
 
 Theorem linked_view_callee[local]:
