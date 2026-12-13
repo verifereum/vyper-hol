@@ -294,14 +294,22 @@ Proof
     CHANGED_TAC (simp[every_state_insts_return, every_state_insts_fresh_var,
       every_state_insts_fresh_label, every_state_insts_new_block,
       (b7 outcomes_free_declare_local), (b7 outcomes_free_emit_local_alloca),
+      (b7 outcomes_free_alloc_buffer),
       opcode_every_emit_inst, opcode_every_emit_void, opcode_every_emit_op,
       (b7 outcomes_free_ptr_load), (c7 [outcomes_free_slot_to_memory, outcomes_free_ptr_load, outcomes_free_imm_copy, outcomes_free_copy_memory, outcomes_free_store_memory] outcomes_free_iter_elem_copy), (b7 outcomes_free_emit_jmp_if_not_terminated)])])
   >>~- ([`compile_stmts _ _ _ _ _ (* sg *)`],
          rpt strip_tac >> first_assum irule >> metis_tac[]) >>
   qmatch_goalsub_abbrev_tac `FLOOKUP vars loop_id` >>
   Cases_on `FLOOKUP vars loop_id` >> simp[opcode_every_emit_void] >>
-  rename1 `SOME targetloc` >> Cases_on `targetloc` >>
-  simp[(c7 [outcomes_free_slot_to_memory, outcomes_free_ptr_load, outcomes_free_imm_copy, outcomes_free_copy_memory, outcomes_free_store_memory] outcomes_free_iter_elem_copy), opcode_every_emit_void]
+  rename1 `SOME targetloc` >> Cases_on `targetloc` >> simp[opcode_every_emit_void] >>
+  BasicProvers.TOP_CASE_TAC >>
+  simp[c7 [outcomes_free_slot_to_memory, outcomes_free_ptr_load, outcomes_free_imm_copy,
+           outcomes_free_copy_memory, outcomes_free_store_memory] outcomes_free_iter_elem_copy] >>
+  strip_tac >>
+  irule every_state_insts_ignore_bind >>
+  simp[c7 [outcomes_free_slot_to_memory, outcomes_free_ptr_load, outcomes_free_imm_copy,
+           outcomes_free_copy_memory, outcomes_free_store_memory] outcomes_free_iter_elem_copy,
+       b7 outcomes_free_store_memory]
 QED
 
 Theorem opcode_every_stmt_for_array:
