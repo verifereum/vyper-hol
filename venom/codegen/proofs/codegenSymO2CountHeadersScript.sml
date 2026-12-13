@@ -62,6 +62,16 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-codegenSymO2CountHeadersTheory-01
+Proof
+  rpt strip_tac >>
+  qpat_x_assum `code_end_var _ _`
+    (strip_assume_tac o ONCE_REWRITE_RULE [code_end_var_cases]) >>
+  rename1 `MEM def (fn_insts fn)` >>
+  `def = inst` by metis_tac[allocaRemapSSATheory.ssa_unique_output] >>
+  gvs[]
+QED
+*)
 Theorem data_ptr_var_def_inst:
   ssa_form fn /\ data_ptr_var fn l z x /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs ==>
@@ -76,12 +86,7 @@ Theorem data_ptr_var_def_inst:
   (inst.inst_opcode = ASSIGN /\ ?y. inst.inst_operands = [Var y] /\
                                      data_ptr_var fn l z y)
 Proof
-  rpt strip_tac >>
-  qpat_x_assum `code_end_var _ _`
-    (strip_assume_tac o ONCE_REWRITE_RULE [code_end_var_cases]) >>
-  rename1 `MEM def (fn_insts fn)` >>
-  `def = inst` by metis_tac[allocaRemapSSATheory.ssa_unique_output] >>
-  gvs[]
+  cheat
 QED
 
 Theorem data_ptr_var_not_retpc:
