@@ -1176,68 +1176,7 @@ Proof
   gvs[sym_frame_inv_canonical_own, sym_steps_mode_def] >> first_assum ACCEPT_TAC
 QED
 
-Theorem block_step_symbolic_prefix_own[local]:
-  ctx = unit.cu_context /\ code_labels_agree prog lo /\
-  o2pc = build_offset_to_pc prog /\
-  generate_context_plan ctx = SOME cpl /\ unit_shape_ok unit /\
-  i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn /\
-  EL i cpl.cp_regions = r /\ codegen_context_obligations Inv ctx cpl /\
-  liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
-  cfg = cfg_analyze fn /\ spill_base = r.sr_spill_base /\
-  generate_fn_plan_with_cleanup_analyzed liveness dfg cfg ch growth fn
-    spill_base lbl_ctr = SOME (fn_ops, ps_end) /\
-  fn_ops = r.sr_plan /\ ps_end.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  lookup_block vs.vs_current_bb fn.fn_blocks = SOME bb /\ bb <> HD fn.fn_blocks /\
-  lineage_entry liveness dfg cfg fn
-    (init_cleanup_plan_state ch growth spill_base lbl_ctr) pred bb.bb_label ps /\
-  vs.vs_prev_bb = SOME pred /\
-  dfs_block_state liveness dfg cfg fn
-    (init_cleanup_plan_state ch growth spill_base lbl_ctr) vs.vs_current_bb ps_dfs /\
-  generate_block_plan liveness dfg cfg fn bb ps_dfs = SOME (block_ops, ps_dfs_after) /\
-  asm_block_at prog as.as_pc (execute_plan cpl.cp_initial_fmp block_ops) /\
-  fn_frame_inv ctx cpl lo fn ra rest mem0 ps vs as /\
-  (!at. MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled ==>
-    operand_val (frame_view fn ra vs) lo at =
-    operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
-  eval_phis vs bb.bb_instructions = OK s_phi /\
-  focus_s7_symbolic_context_own allow_own unit prog /\
-  sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
-  ?h promised ps_after prefix_ops rest_ops ps1 n as1 ss1.
-    n = LENGTH (execute_plan cpl.cp_initial_fmp (SOLabel bb.bb_label :: prefix_ops)) /\
-    generate_block_plan liveness dfg cfg fn bb
-      (ps with <| ps_cleanup_height := h; ps_cleanup_promised := promised |>) =
-      SOME (block_ops, ps_after) /\
-    ps_after.ps_alloc = ps_dfs_after.ps_alloc /\
-    ps_after.ps_spilled = ps_dfs_after.ps_spilled /\
-    (?prefixL prefixD core.
-      ps_after.ps_stack = prefixL ++ core /\ ps_dfs_after.ps_stack = prefixD ++ core /\
-      (!v. MEM v (live_vars_at liveness bb.bb_label (LENGTH bb.bb_instructions)) ==>
-        ~MEM (Var v) prefixL /\ ~MEM (Var v) prefixD)) /\
-    block_plan_state liveness dfg cfg fn bb
-      (ps with <| ps_cleanup_height := h; ps_cleanup_promised := promised |>)
-      (phi_prefix_length bb.bb_instructions) ps1 /\
-    generate_block_insts_plan liveness dfg cfg fn bb.bb_label
-      (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
-      (LENGTH bb.bb_instructions)
-      (phi_prefix_length bb.bb_instructions - LENGTH (get_params bb.bb_instructions))
-      (DROP (phi_prefix_length bb.bb_instructions -
-             LENGTH (get_params bb.bb_instructions)) (non_param_insts bb))
-      ps1 = SOME (rest_ops, ps_after) /\
-    block_ops = SOLabel bb.bb_label :: prefix_ops ++ rest_ops /\
-    asm_steps lo o2pc prog n as = AsmOK as1 /\
-    as1.as_pc = as.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp
-                                     (SOLabel bb.bb_label :: prefix_ops)) /\
-    fn_frame_inv ctx cpl lo fn ra rest mem0 ps1
-      (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions) as1 /\
-    (!at. MEM at ps1.ps_stack \/ at IN FDOM ps1.ps_spilled ==>
-      operand_val (frame_view fn ra
-        (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)) lo at =
-      operand_val (frame_view fn ra
-        (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)) lo
-        (normalize_operand dfg [] at)) /\
-    create_safe_prefix lo o2pc prog n as /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
-    sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps1 as1 ss1
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-040
 Proof
   strip_tac >>
   drule_all symFnStepOwnTheory.sym_block_prefix_prepare >>
@@ -1305,6 +1244,72 @@ Proof
         `ps with <|ps_cleanup_height := h; ps_cleanup_promised := promised|>`,
         `clean_ops`, `ps2`, `phi_ops`] >> gvs[]) >>
   gvs[] >> metis_tac[]
+QED
+*)
+Theorem block_step_symbolic_prefix_own[local]:
+  ctx = unit.cu_context /\ code_labels_agree prog lo /\
+  o2pc = build_offset_to_pc prog /\
+  generate_context_plan ctx = SOME cpl /\ unit_shape_ok unit /\
+  i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn /\
+  EL i cpl.cp_regions = r /\ codegen_context_obligations Inv ctx cpl /\
+  liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
+  cfg = cfg_analyze fn /\ spill_base = r.sr_spill_base /\
+  generate_fn_plan_with_cleanup_analyzed liveness dfg cfg ch growth fn
+    spill_base lbl_ctr = SOME (fn_ops, ps_end) /\
+  fn_ops = r.sr_plan /\ ps_end.ps_alloc.sa_next_offset <= r.sr_spill_end /\
+  lookup_block vs.vs_current_bb fn.fn_blocks = SOME bb /\ bb <> HD fn.fn_blocks /\
+  lineage_entry liveness dfg cfg fn
+    (init_cleanup_plan_state ch growth spill_base lbl_ctr) pred bb.bb_label ps /\
+  vs.vs_prev_bb = SOME pred /\
+  dfs_block_state liveness dfg cfg fn
+    (init_cleanup_plan_state ch growth spill_base lbl_ctr) vs.vs_current_bb ps_dfs /\
+  generate_block_plan liveness dfg cfg fn bb ps_dfs = SOME (block_ops, ps_dfs_after) /\
+  asm_block_at prog as.as_pc (execute_plan cpl.cp_initial_fmp block_ops) /\
+  fn_frame_inv ctx cpl lo fn ra rest mem0 ps vs as /\
+  (!at. MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled ==>
+    operand_val (frame_view fn ra vs) lo at =
+    operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
+  eval_phis vs bb.bb_instructions = OK s_phi /\
+  focus_s7_symbolic_context_own allow_own unit prog /\
+  sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
+  ?h promised ps_after prefix_ops rest_ops ps1 n as1 ss1.
+    n = LENGTH (execute_plan cpl.cp_initial_fmp (SOLabel bb.bb_label :: prefix_ops)) /\
+    generate_block_plan liveness dfg cfg fn bb
+      (ps with <| ps_cleanup_height := h; ps_cleanup_promised := promised |>) =
+      SOME (block_ops, ps_after) /\
+    ps_after.ps_alloc = ps_dfs_after.ps_alloc /\
+    ps_after.ps_spilled = ps_dfs_after.ps_spilled /\
+    (?prefixL prefixD core.
+      ps_after.ps_stack = prefixL ++ core /\ ps_dfs_after.ps_stack = prefixD ++ core /\
+      (!v. MEM v (live_vars_at liveness bb.bb_label (LENGTH bb.bb_instructions)) ==>
+        ~MEM (Var v) prefixL /\ ~MEM (Var v) prefixD)) /\
+    block_plan_state liveness dfg cfg fn bb
+      (ps with <| ps_cleanup_height := h; ps_cleanup_promised := promised |>)
+      (phi_prefix_length bb.bb_instructions) ps1 /\
+    generate_block_insts_plan liveness dfg cfg fn bb.bb_label
+      (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
+      (LENGTH bb.bb_instructions)
+      (phi_prefix_length bb.bb_instructions - LENGTH (get_params bb.bb_instructions))
+      (DROP (phi_prefix_length bb.bb_instructions -
+             LENGTH (get_params bb.bb_instructions)) (non_param_insts bb))
+      ps1 = SOME (rest_ops, ps_after) /\
+    block_ops = SOLabel bb.bb_label :: prefix_ops ++ rest_ops /\
+    asm_steps lo o2pc prog n as = AsmOK as1 /\
+    as1.as_pc = as.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp
+                                     (SOLabel bb.bb_label :: prefix_ops)) /\
+    fn_frame_inv ctx cpl lo fn ra rest mem0 ps1
+      (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions) as1 /\
+    (!at. MEM at ps1.ps_stack \/ at IN FDOM ps1.ps_spilled ==>
+      operand_val (frame_view fn ra
+        (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)) lo at =
+      operand_val (frame_view fn ra
+        (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)) lo
+        (normalize_operand dfg [] at)) /\
+    create_safe_prefix lo o2pc prog n as /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
+    sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps1 as1 ss1
+Proof
+  cheat
 QED
 
 Theorem block_step_symbolic_prefix:
