@@ -208,7 +208,6 @@ Resume intcall_args_prefix[supplied_arguments]:
   suspend "run_supplied"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume intcall_args_prefix[run_supplied]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
@@ -269,10 +268,6 @@ Resume intcall_args_prefix[run_supplied]:
       simp_tac bool_ss [storage_trace_frame_state_updates, evaluate_storage_trace_frame] >> NO_TAC) >>
   map_every qx_gen_tac [`marks`,`xs`,`ee`,`G1`,`tn1`,`t`] >> strip_tac >>
   suspend "prepare_defaults"
-QED
-*)
-Resume intcall_args_prefix[run_supplied]:
-  cheat
 QED
 
 Resume intcall_args_prefix[prepare_defaults]:
@@ -459,6 +454,14 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
        (qunabbrev_tac `length_skip` >> decide_tac) >> simp[]) >>
   `get_tenv cxd = get_tenv cx` by
     simp[Abbr `cxd`,vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant] >>
+  `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=>
+              ctor_immutable_kept lo accs cenv cx s0 tn0 v tv` by
+    (qpat_assum `get_tenv cxd = get_tenv cx` (fn th =>
+       simp[NoAsms, ctor_immutable_kept_def, th])) >>
+  `ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) es))
+        cenv cxd s0 tn0 t tn1` by
+    (qpat_assum `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=> _`
+       (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
   `LENGTH (DROP (LENGTH es) pvs) = LENGTH ds /\
    LENGTH (DROP (LENGTH es) (MAP SND args)) = LENGTH ds` by
     (qpat_assum `LENGTH pvs = LENGTH args` mp_tac >>
@@ -558,8 +561,34 @@ Resume intcall_args_prefix[run_defaults]:
   suspend "entry_data"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume intcall_args_prefix[entry_data]:
+  `int_calls_exprs ds = int_calls_exprs (DROP length_skip dflts)` by
+    (qpat_assum `ds = DROP length_skip compiled_dflts` (pure_rewrite_tac o single) >>
+     qpat_assum `!k. int_calls_exprs (DROP k compiled_dflts) = _`
+       (qspec_then `length_skip` ACCEPT_TAC)) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by
+    (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
+  `get_module_code cx NONE = SOME tops` by
+    (drule bodyInvCodePropsTheory.contract_inv_module_codes >>
+     disch_then (qspec_then `NONE` SUBST1_TAC) >> simp[]) >>
+  `ctor_immutable_kept lo
+     (expr_accesses cenv.ce_modules (Call NoneT (IntCall (NONE,name)) es NONE))
+     cenv cx s0 tn0 u tnd` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) es) ++
+                   FLAT (MAP (expr_accesses cenv.ce_modules) ds)` >>
+     reverse conj_tac >-
+       (qpat_assum `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=> _`
+          (fn frame => qpat_assum `ctor_immutable_kept lo _ cenv cxd s0 tn0 u tnd`
+            (ACCEPT_TAC o PURE_REWRITE_RULE [frame]))) >>
+     qpat_assum `cenv.ce_modules = [(NONE,tops)]` (pure_rewrite_tac o single) >>
+     MATCH_MP_TAC (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+       `src` |-> `NONE`, `n` |-> `length_skip`, `env` |-> `envd`,
+       `cxd` |-> `cxd`, `ee` |-> `ee`, `ctx` |-> `ctx`, `cenv` |-> `cenv`,
+       `cx` |-> `cx`, `mut` |-> `mut`, `nr` |-> `nr`, `args` |-> `args`,
+       `dflts` |-> `dflts`, `ret` |-> `ret`, `ss` |-> `ss`]
+       intcall_args_accesses_subset) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `ds = omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es)` by
     (qpat_assum `ds = DROP _ compiled_dflts` (once_rewrite_tac o single) >>
      qpat_assum `omitted_defaults _ _ _ = DROP _ compiled_dflts`
@@ -610,10 +639,6 @@ Resume intcall_args_prefix[entry_data]:
          (ACCEPT_TAC o PURE_REWRITE_RULE [th]))
        bodyFullIntCallDefsTheory.intcall_entry_full_mods_singleton) >>
   suspend "invoke"
-QED
-*)
-Resume intcall_args_prefix[entry_data]:
-  cheat
 QED
 
 Resume intcall_args_prefix[invoke]:
