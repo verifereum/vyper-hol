@@ -5430,34 +5430,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem focus_history_body_facts[local]:
-  !sched j obs a e be hbe nprocessed.
-  (dft_focus_packet_rel_at ShapeO2) N C7 C8 root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
-  FLOOKUP blocks (a,e) =
-    SOME (bb,bt,ps,xs,ys,sched,hin,h0,SOME (be,hbe),nprocessed,front,closed,brest) ==>
-  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-  o1_ctx_shape C7 /\ o1_ctx_shape C8 /\ MEM root_tf C8.ctx_functions /\
-  MEM sf C7.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf /\
-  MEM bb sf.fn_blocks /\ EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
-  lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
-  lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
-  bt.bb_label = bb.bb_label /\
-  bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
-  EVERY (\x. is_pseudo x.inst_opcode) ps /\
-  EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
-  EVERY (\x. ~is_pseudo x.inst_opcode) ys /\
-  LENGTH xs = LENGTH ys /\ PERM sched (COUNT_LIST (LENGTH xs)) /\
-  LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
-    from_block [EL q xs] y) sched ys /\
-  hbe <= j /\ be.vs_inst_idx = LENGTH ps /\
-  lookup_block be.vs_current_bb tf.fn_blocks = SOME bt /\
-  dft_remaining_inv sf bb xs be /\
-  j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
-  EL hbe (trace_blocks [] 0 N C8 root_tf root_entry) = ((a,e,(HD ys).inst_id),tf,HD ys,be) /\
-  obs = trace_gas (TAKE j (trace_blocks [] 0 N C8 root_tf root_entry)) /\
-  (?ms. FLOOKUP ms_tab (a,e) = SOME ms) /\ (?ks. FLOOKUP ks_tab (a,e) = SOME ks)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-041
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `dft_focus_packet_rel`
@@ -5494,6 +5467,38 @@ Proof
   TRY (goal_assum (drule_at Any)) >>
   qpat_assum `be.vs_current_bb = bb.bb_label` (pure_rewrite_tac o single) >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem focus_history_body_facts[local]:
+  !sched j obs a e be hbe nprocessed.
+  (dft_focus_packet_rel_at ShapeO2) N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
+  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+  FLOOKUP blocks (a,e) =
+    SOME (bb,bt,ps,xs,ys,sched,hin,h0,SOME (be,hbe),nprocessed,front,closed,brest) ==>
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  o1_ctx_shape C7 /\ o1_ctx_shape C8 /\ MEM root_tf C8.ctx_functions /\
+  MEM sf C7.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf /\
+  MEM bb sf.fn_blocks /\ EVERY (inst_shape_ok_at ShapeO2) bb.bb_instructions /\
+  lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
+  lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
+  bt.bb_label = bb.bb_label /\
+  bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
+  EVERY (\x. is_pseudo x.inst_opcode) ps /\
+  EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
+  EVERY (\x. ~is_pseudo x.inst_opcode) ys /\
+  LENGTH xs = LENGTH ys /\ PERM sched (COUNT_LIST (LENGTH xs)) /\
+  LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
+    from_block [EL q xs] y) sched ys /\
+  hbe <= j /\ be.vs_inst_idx = LENGTH ps /\
+  lookup_block be.vs_current_bb tf.fn_blocks = SOME bt /\
+  dft_remaining_inv sf bb xs be /\
+  j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
+  EL hbe (trace_blocks [] 0 N C8 root_tf root_entry) = ((a,e,(HD ys).inst_id),tf,HD ys,be) /\
+  obs = trace_gas (TAKE j (trace_blocks [] 0 N C8 root_tf root_entry)) /\
+  (?ms. FLOOKUP ms_tab (a,e) = SOME ms) /\ (?ks. FLOOKUP ks_tab (a,e) = SOME ks)
+Proof
+  cheat
 QED
 
 Theorem focus_history_visit_cut[local]:

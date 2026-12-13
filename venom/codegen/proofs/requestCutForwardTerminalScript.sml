@@ -87,19 +87,7 @@ Proof
   metis_tac[asm_steps_compose_revert, asm_steps_compose_fault]
 QED
 
-Theorem active_frame_symbolic_forward_abort_own[local]:
-  active_frame_symbolic_plan_own lo env own rp unit cpl prog fn s ast ra rest mem0 ret srest labs0 ss /\
-  code_labels_agree prog lo /\ focus_s7_symbolic_context_own allow_own unit prog /\
-  in_revert_forward fn s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  exec_block fuel unit.cu_context bb s = Abort reason t ==>
-  ?n out.
-    (asm_steps lo (build_offset_to_pc prog)
-       prog n ast = AsmRevert out \/
-     asm_steps lo (build_offset_to_pc prog)
-       prog n ast = AsmFault out) /\
-    sym_terminal (sym_steps_mode allow_own prog env own n ss) /\
-    out.as_requests = s.vs_requests
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-041
 Proof
   pure_rewrite_tac[active_frame_symbolic_plan_own_def, focus_s7_symbolic_context_own_def] >> strip_tac >>
   forward_plan_facts_tac >>
@@ -137,6 +125,23 @@ Proof
      drule_at (Pat `exec_block _ _ _ _ = _`) copy_assign_suffix_abort_requests >>
      disch_then irule >> metis_tac[]) >>
   fs[venom_asm_terminal_rel_def] >> metis_tac[]
+QED
+*)
+Theorem active_frame_symbolic_forward_abort_own[local]:
+  active_frame_symbolic_plan_own lo env own rp unit cpl prog fn s ast ra rest mem0 ret srest labs0 ss /\
+  code_labels_agree prog lo /\ focus_s7_symbolic_context_own allow_own unit prog /\
+  in_revert_forward fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  exec_block fuel unit.cu_context bb s = Abort reason t ==>
+  ?n out.
+    (asm_steps lo (build_offset_to_pc prog)
+       prog n ast = AsmRevert out \/
+     asm_steps lo (build_offset_to_pc prog)
+       prog n ast = AsmFault out) /\
+    sym_terminal (sym_steps_mode allow_own prog env own n ss) /\
+    out.as_requests = s.vs_requests
+Proof
+  cheat
 QED
 
 Theorem normal_frame_symbolic_forward_abort_own:

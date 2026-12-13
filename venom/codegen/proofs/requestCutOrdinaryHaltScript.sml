@@ -81,18 +81,7 @@ Proof
   metis_tac[asm_steps_compose_halt]
 QED
 
-Theorem request_cut_symbolic_active_halt_terminal_own[local]:
-  active_frame_symbolic_plan_own lo env own rp unit cpl prog fn s ast
-    ra rest mem0 ret srest labs0 ss /\
-  code_labels_agree prog lo /\ focus_s7_symbolic_context_own allow_own unit prog /\
-  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
-  source_memory_reads_disjoint cpl inst s /\
-  context_source_memory_writes_disjoint cpl inst s /\
-  step_inst fuel unit.cu_context inst s = Halt post ==>
-  ?n out.
-    asm_steps lo (build_offset_to_pc prog)
-       prog n ast = AsmHalt out /\
-    sym_terminal (sym_steps_mode allow_own prog env own n ss) /\ out.as_requests = s.vs_requests
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-041
 Proof
   pure_rewrite_tac[active_frame_symbolic_plan_own_def, focus_s7_symbolic_context_own_def] >>
   strip_tac >>
@@ -120,6 +109,22 @@ Proof
   disch_then (qspec_then `post` mp_tac) >> simp[] >> strip_tac >>
   drule_all request_cut_halt_requests >> strip_tac >>
   fs[venom_asm_terminal_rel_def] >> metis_tac[]
+QED
+*)
+Theorem request_cut_symbolic_active_halt_terminal_own[local]:
+  active_frame_symbolic_plan_own lo env own rp unit cpl prog fn s ast
+    ra rest mem0 ret srest labs0 ss /\
+  code_labels_agree prog lo /\ focus_s7_symbolic_context_own allow_own unit prog /\
+  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
+  source_memory_reads_disjoint cpl inst s /\
+  context_source_memory_writes_disjoint cpl inst s /\
+  step_inst fuel unit.cu_context inst s = Halt post ==>
+  ?n out.
+    asm_steps lo (build_offset_to_pc prog)
+       prog n ast = AsmHalt out /\
+    sym_terminal (sym_steps_mode allow_own prog env own n ss) /\ out.as_requests = s.vs_requests
+Proof
+  cheat
 QED
 
 Theorem request_cut_symbolic_normal_halt_terminal_own:

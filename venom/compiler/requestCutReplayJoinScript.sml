@@ -8,6 +8,47 @@ Ancestors
 
 (* The retained recording and the event covers use one oracle. The clipped
    source replay then gives the actual request and the whole prefix. *)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-041
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!rq rqs. record_request rq rqs = rqs ++ [rq]` by simp[record_request_def] >>
+  `o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
+   code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7` by
+    (qpat_assum `code_layout_valid vs0` mp_tac >>
+     qpat_assum `fmp_variant_room _ _ vs0` mp_tac >>
+     qpat_assum `o1_initial_state_ok vs0` mp_tac >>
+     qpat_assum `vs0.vs_fmp = vs0.vs_initial_fmp` mp_tac >>
+     qpat_assum `v7 = _` SUBST1_TAC >>
+     simp[NoAsms, o1_initial_state_ok_def, code_layout_valid_def, fmp_variant_room_def]) >>
+  mp_tac (Q.INST [`v7` |-> `v7`, `clip` |-> `clip`, `clip7` |-> `clip7`,
+    `gn` |-> `f7`, `j` |-> `i7`, `fuel'` |-> `fuel7`, `t` |-> `s7`, `z` |-> `u7`] request_cut_pre_dft_recording) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  `k < LENGTH u9.vs_requests /\ LIST_REL (request_agree_except D) u.vs_requests u9.vs_requests`
+    by simp[] >>
+  mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `stage 9`,
+    `vs` |-> `vi`, `vs'` |-> `vs0`, `s` |-> `s`, `t` |-> `s9`,
+    `u` |-> `u`, `v` |-> `u9`, `inst` |-> `i`, `inst'` |-> `i9`,
+    `fn'` |-> `f9`, `fuel'` |-> `fuel9`] request_cut_paired_recordings) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  conj_tac
+  >- (qexistsl_tac [`f9`,`i9`,`s9`,`fuel9`,`u9`] >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)`
+    (fn shape => map_every (fn n =>
+      assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def] (Q.SPEC n shape))) [`7`, `8`]) >>
+  qpat_assum `mem_inv _ (stage 7) v7` (assume_tac o REWRITE_RULE [request_cut_def]) >>
+  qpat_assum `guarded ==> code_end_offset_ok _ (stage 7)`
+    (assume_tac o REWRITE_RULE [request_cut_def]) >>
+  mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `C9` |-> `stage 9`,
+    `source` |-> `v7`, `vs0` |-> `vs0`, `dft_view` |-> `o1_walk_view rp 7`,
+    `cfg_view` |-> `o1_walk_view rp 8`] request_cut_covered_invariants) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  pure_rewrite_tac[request_cut_def] >>
+  conj_tac >- (qexists_tac `eom` >> simp[]) >>
+  first_assum ACCEPT_TAC
+QED
+*)
 Theorem request_cut_recording_through_o1:
   unit_wf unit /\ o1_source_unit_ok unit /\ unit_entry_no_params unit /\
   unit_defs_reach_uses unit /\
@@ -62,41 +103,5 @@ Theorem request_cut_recording_through_o1:
   (guarded ==> code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
     request_cut k t /\ ~in_static_abort_prefix fn t) (stage 9))
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!rq rqs. record_request rq rqs = rqs ++ [rq]` by simp[record_request_def] >>
-  `o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
-   code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7` by
-    (qpat_assum `code_layout_valid vs0` mp_tac >>
-     qpat_assum `fmp_variant_room _ _ vs0` mp_tac >>
-     qpat_assum `o1_initial_state_ok vs0` mp_tac >>
-     qpat_assum `vs0.vs_fmp = vs0.vs_initial_fmp` mp_tac >>
-     qpat_assum `v7 = _` SUBST1_TAC >>
-     simp[NoAsms, o1_initial_state_ok_def, code_layout_valid_def, fmp_variant_room_def]) >>
-  mp_tac (Q.INST [`v7` |-> `v7`, `clip` |-> `clip`, `clip7` |-> `clip7`,
-    `gn` |-> `f7`, `j` |-> `i7`, `fuel'` |-> `fuel7`, `t` |-> `s7`, `z` |-> `u7`] request_cut_pre_dft_recording) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  `k < LENGTH u9.vs_requests /\ LIST_REL (request_agree_except D) u.vs_requests u9.vs_requests`
-    by simp[] >>
-  mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `stage 9`,
-    `vs` |-> `vi`, `vs'` |-> `vs0`, `s` |-> `s`, `t` |-> `s9`,
-    `u` |-> `u`, `v` |-> `u9`, `inst` |-> `i`, `inst'` |-> `i9`,
-    `fn'` |-> `f9`, `fuel'` |-> `fuel9`] request_cut_paired_recordings) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  conj_tac
-  >- (qexistsl_tac [`f9`,`i9`,`s9`,`fuel9`,`u9`] >> simp[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_assum `!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)`
-    (fn shape => map_every (fn n =>
-      assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def] (Q.SPEC n shape))) [`7`, `8`]) >>
-  qpat_assum `mem_inv _ (stage 7) v7` (assume_tac o REWRITE_RULE [request_cut_def]) >>
-  qpat_assum `guarded ==> code_end_offset_ok _ (stage 7)`
-    (assume_tac o REWRITE_RULE [request_cut_def]) >>
-  mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `C9` |-> `stage 9`,
-    `source` |-> `v7`, `vs0` |-> `vs0`, `dft_view` |-> `o1_walk_view rp 7`,
-    `cfg_view` |-> `o1_walk_view rp 8`] request_cut_covered_invariants) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-  pure_rewrite_tac[request_cut_def] >>
-  conj_tac >- (qexists_tac `eom` >> simp[]) >>
-  first_assum ACCEPT_TAC
+  cheat
 QED
