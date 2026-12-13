@@ -69,6 +69,12 @@ Proof
   irule cs_extends_same_block >> simp[]
 QED
 
+Theorem ctor_ci_mono_appends:
+  (!a. ci_mono a (SND (m a))) ==> cs_appends m
+Proof
+  simp[ci_mono_def, cs_appends_def] >> metis_tac[pairTheory.SND]
+QED
+
 Theorem ctor_ifexp_first_emission:
   !ce cb ct env ty ann cond yes no.
   (!a x b. lower_value ce env (BaseT BoolT) cond a = (x,b) ==>
@@ -112,12 +118,22 @@ Proof
       irule (cj 1 first_emission_emit_helpers) >>
       goal_assum $ drule_at Any >> simp[]) >>
   gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
-  simp_tac bool_ss [ETA_THM] >>
+  `!xs ys vs. cs_appends (merge_else_edge xs ys) /\ cs_appends (merge_then_edge vs xs)` by
+    (rpt gen_tac >> conj_tac >> irule ctor_ci_mono_appends >>
+     simp[ci_mono_merge_else_edge, ci_mono_merge_then_edge]) >>
+  Cases_on `is_word_type ann` >> fs[vyperASTTheory.expr_type_def] >>
+  rewrite_tac[state_pair_let_bind, comp_ignore_bind_def] >>
   rpt (CONV_TAC (DEPTH_CONV ETA_CONV) >> ho_match_mp_tac cs_appends_bind >> conj_tac
-       >- simp[cs_appends_prims, cs_appends_emit_helpers] >> gen_tac) >>
-  simp[cs_appends_def, cs_extends_refl] >>
-  rpt gen_tac >> IF_CASES_TAC >> simp[] >> strip_tac >>
-  gvs[cs_extends_refl]
+       >- simp[cs_appends_prims, cs_appends_emit_helpers, cs_appends_return] >>
+       gen_tac) >>
+  simp[cs_appends_def, cs_extends_refl, comp_return_def] >>
+  rewrite_tac[GSYM cs_appends_def] >>
+  ho_match_mp_tac cs_appends_bind >> conj_tac
+  >- (ho_match_mp_tac cs_appends_bind >> conj_tac >- simp[cs_appends_prims] >>
+      gen_tac >> ho_match_mp_tac cs_appends_bind >>
+      simp[cs_appends_emit_helpers]) >>
+  gen_tac >> ho_match_mp_tac cs_appends_bind >>
+  simp[cs_appends_prims, cs_appends_def, cs_extends_refl, comp_return_def]
 QED
 
 
@@ -2323,12 +2339,6 @@ Proof
   drule ctor_builtin_len_first_emission_strong >> metis_tac[]
 QED
 
-Theorem ctor_ci_mono_appends:
-  (!a. ci_mono a (SND (m a))) ==> cs_appends m
-Proof
-  simp[ci_mono_def, cs_appends_def] >> metis_tac[pairTheory.SND]
-QED
-
 Theorem ctor_ifexp_arm_appends:
   !env rt ty v. cs_appends (compile_ifexp_arm env rt ty v)
 Proof
@@ -4049,7 +4059,9 @@ Proof
   strip_tac >> simp_tac (srw_ss()) [Once compile_type_builtin_dispatch_body_def, LET_THM] >>
   rewrite_tac[state_pair_let_bind] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[]) >>
+  >- first_assum ACCEPT_TAC >>
+  gen_tac >> ho_match_mp_tac first_emission_bind >> conj_tac
+  >- metis_tac[ctor_unwrap_value_first_emission] >>
   gen_tac >>
   Cases_on `is_bytestring_type (expr_type (HD args)) /\ is_word_type rt /\
     (lowered_value_type env (HD args) = BaseT (BytesT (Dynamic 0)) \/
@@ -4063,8 +4075,9 @@ Proof
       metis_tac[ctor_bytestring_widen_copy_first_emission]) >>
   Cases_on `is_bytestring_type (expr_type (HD args)) /\ is_bytestring_type rt` >>
   simp[]
-  >- (ho_match_mp_tac first_emission_as_ptr_val >>
-      metis_tac[ctor_type_convert_first_emission]) >>
+  >- (ho_match_mp_tac first_emission_bind >> conj_tac
+      >- metis_tac[ctor_type_convert_first_emission] >>
+      simp[cs_extends_refl]) >>
   Cases_on `rt` >> simp_tac (srw_ss()) [] >>
   ho_match_mp_tac ctor_as_stack_val_first_emission >>
   metis_tac[ctor_type_convert_first_emission]
@@ -4596,9 +4609,9 @@ Theorem ctor_guarded_int_call_expr_first_emission:
      (!fn. fn_has_code a b fn ==> ?bb i.
        lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))) ==>
-  !env ty ann func_id args def a x b.
+  !env ty ann func_id args def a x b abstract.
     compile_expr_body (expr_child_callback bound compile_expr) bfn tfn
-      env ty (Call ann (IntCall func_id) args def) a = (x,b) ==>
+      env ty (Call ann (IntCall abstract func_id) args def) a = (x,b) ==>
     cs_extends a b /\
     ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
       a.cs_current_insts = b.cs_current_insts) \/
@@ -5417,7 +5430,7 @@ Proof
       drule_at (Pos last) ctor_guarded_real_system_expr_first_emission >>
       disch_then irule >> gvs[] >> metis_tac[])
   >~ [`Send _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_send_expr_first_emission >> disch_then irule >> metis_tac[])
-  >~ [`IntCall _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_int_call_expr_first_emission >> disch_then irule >> metis_tac[])
+  >~ [`IntCall _ _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_int_call_expr_first_emission >> disch_then irule >> metis_tac[])
   >~ [`RawCallTarget _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_raw_call_expr_first_emission >> disch_then irule >> metis_tac[])
   >~ [`RawCallCalldataTarget _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_raw_call_calldata_expr_first_emission >> disch_then irule >> metis_tac[])
   >~ [`CreateTarget _ _ _ _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_create_call_expr_first_emission >> disch_then irule >> metis_tac[])

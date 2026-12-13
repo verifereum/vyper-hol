@@ -27,7 +27,7 @@ QED
 Theorem tuple_call_typing:
   FLOOKUP env.fn_sigs (NONE,"f") = SOME sig /\
   sig.ret_ty = tuple_narrow /\ sig.param_types = [] ==>
-  well_typed_expr env (Call tuple_wide (IntCall (NONE,"f")) [] NONE)
+  well_typed_expr env (Call tuple_wide (IntCall F (NONE,"f")) [] NONE)
 Proof
   simp[well_typed_expr_def, tuple_annotation_widening,
        tuple_wide_def, well_formed_type_def] >>
@@ -53,7 +53,7 @@ QED
 
 Theorem tuple_physical_mismatch:
   post_value_type (ce with ce_func_return_type := (\_. tuple_narrow))
-    (Call tuple_wide (IntCall (NONE,"f")) [] NONE) = tuple_narrow /\
+    (Call tuple_wide (IntCall F (NONE,"f")) [] NONE) = tuple_narrow /\
   type_memory_bytes ce tuple_narrow = 128 /\
   type_memory_bytes ce tuple_wide = 192
 Proof
@@ -67,10 +67,10 @@ Theorem tuple_abi_typing:
   well_typed_expr env
     (TypeBuiltin (BaseT (BytesT (Dynamic 320))) (AbiEncode T NONE)
        (TupleT [tuple_wide])
-       [Call tuple_wide (IntCall (NONE,"f")) [] NONE])
+       [Call tuple_wide (IntCall F (NONE,"f")) [] NONE])
 Proof
   rpt strip_tac >>
-  `well_typed_expr env (Call tuple_wide (IntCall (NONE,"f")) [] NONE)` by
+  `well_typed_expr env (Call tuple_wide (IntCall F (NONE,"f")) [] NONE)` by
     (irule tuple_call_typing >> simp[] >> metis_tac[]) >>
   simp[well_typed_expr_def, type_builtin_result_ok_def,
        well_typed_type_builtin_args_def, well_formed_type_def] >>
@@ -78,10 +78,10 @@ Proof
 QED
 
 Theorem tuple_singleton_compile:
-  cfn ce tuple_wide (Call tuple_wide (IntCall (NONE,"f")) [] NONE) sa =
+  cfn ce tuple_wide (Call tuple_wide (IntCall F (NONE,"f")) [] NONE) sa =
     (StackValue tuple_narrow op,sb) ==>
   compile_abi_encode_args cfn ce
-    [Call tuple_wide (IntCall (NONE,"f")) [] NONE] sa =
+    [Call tuple_wide (IntCall F (NONE,"f")) [] NONE] sa =
     ([StackValue tuple_narrow op],sb)
 Proof
   simp[compile_abi_encode_args_def, compile_ext_call_args_def,
@@ -91,7 +91,7 @@ Proof
 QED
 
 Definition tuple_call_def:
-  tuple_call = Call tuple_wide (IntCall (NONE,"f")) [] NONE
+  tuple_call = Call tuple_wide (IntCall F (NONE,"f")) [] NONE
 End
 
 Definition tuple_abi_def:

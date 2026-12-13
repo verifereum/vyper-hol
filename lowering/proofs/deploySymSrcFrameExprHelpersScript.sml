@@ -705,7 +705,7 @@ Theorem deploy_blocks_frame_call_internal:
     (cenv_without_defaults cenv (nsid_to_string id))
     (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) stack tys)) /\
   (!buf vs off. deploy_blocks_frame (store_multi_results buf vs off)) ==>
-  deploy_blocks_frame (compile_call cfn cenv rt ty (IntCall id) args dr)
+  deploy_blocks_frame (compile_call cfn cenv rt ty (IntCall abstract id) args dr)
 Proof
   strip_tac >> simp[deploy_blocks_frame_def, compile_call_def] >> rpt strip_tac >>
   rpt (pairarg_tac >> gvs[]) >>
@@ -831,7 +831,7 @@ Theorem deploy_blocks_frame_call:
   (!es rt ks. (!e ty. MEM e es ==> deploy_blocks_frame (cfn cenv ty e)) ==>
     deploy_blocks_frame (compile_ext_call_kwargs cfn cenv rt ks es)) /\
   (!stack tys. deploy_blocks_frame (compile_stage_intcall_args cfn cenv args stack tys)) /\
-  (!id stack tys. target = IntCall id ==>
+  (!id stack tys abstract. target = IntCall abstract id ==>
     deploy_blocks_frame (compile_stage_intcall_args cfn
       (cenv_without_defaults cenv (nsid_to_string id))
       (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) stack tys)) /\

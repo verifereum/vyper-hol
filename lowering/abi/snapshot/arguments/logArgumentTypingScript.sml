@@ -55,7 +55,7 @@ Proof
         abi_encode_fits_event_arg_compatible >>
       simp[expr_type_def, typedCopyCompatibilityTheory.event_arg_compatible_reflexive])
   >~ [`IntCall`]
-  >- (strip_tac >> rename1 `IntCall fid` >> PairCases_on `fid` >>
+  >- (strip_tac >> rename1 `IntCall _ fid` >> PairCases_on `fid` >>
       qpat_x_assum `well_typed_expr env _` (strip_assume_tac o ONCE_REWRITE_RULE [well_typed_expr_def]) >>
       gvs[lowered_value_type_def, expr_type_def] >>
       first_x_assum drule >> strip_tac >>

@@ -6,7 +6,7 @@ Ancestors
   bodyFullExtCallDefaultAlloc bodyFullExtCallDefaultUnwrap fragGasOriginPtr
   bodyPtrIfExpAllocCompiler abiBuiltinAllocation loweringShapeRules
   loweringPosts vyperStorageFootprint exprLoweringProps ptrDiscipline
-  freshWrites words finite_map
+  freshWrites words finite_map exprOperandRefs[qualified]
 
 Theorem extcall_default_prefix_store_entry:
   compile_expr cenv ty e sa = (vv,sm) /\
@@ -99,6 +99,9 @@ Proof
        (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   `sm.cs_next_var <= sn.cs_next_var /\ sm.cs_next_id < sn.cs_next_id` by
     (drule abi_builtin_alloc_buffer_shape >> simp[emit_op_eq] >> strip_tac >> gvs[]) >>
+  `!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[listTheory.EVERY_MEM]) >>
   drule_all extcall_default_alloc_cut >>
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choose_then `q` (qx_choose_then `dw` (qx_choose_then `u`

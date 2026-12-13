@@ -72,8 +72,8 @@ Theorem compile_call_int_module_pin_cong:
       (omitted_defaults ce (nsid_to_string id) (LENGTH args)) flags tys =
     compile_stage_intcall_args g (cenv_without_defaults ce (nsid_to_string id))
       (omitted_defaults ce (nsid_to_string id) (LENGTH args)) flags tys) ==>
-  compile_call f (ce with ce_module := src) ret_ty ty (IntCall id) args default_ret st =
-  compile_call g ce ret_ty ty (IntCall id) args default_ret st
+  compile_call f (ce with ce_module := src) ret_ty ty (IntCall abstract id) args default_ret st =
+  compile_call g ce ret_ty ty (IntCall abstract id) args default_ret st
 Proof
   strip_tac >>
   `omitted_defaults (ce with ce_module := src) (nsid_to_string id) (LENGTH args) =

@@ -41,13 +41,13 @@ Theorem finite_prefix_Expr_Call_IntCall:
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> reverse conj_tac
   >- (rpt strip_tac >>
-      qpat_x_assum `type_place_expr _ (Call _ (IntCall _) _ _) = SOME _` mp_tac >>
+      qpat_x_assum `type_place_expr _ (Call _ (IntCall _ _) _ _) = SOME _` mp_tac >>
       simp[Once well_typed_expr_def]) >>
   strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
     (irule call_evaluation_safe_mono >>
      goal_assum (drule_at Any) >> simp[int_calls_expr_def]) >>
-  qpat_x_assum `well_typed_expr env (Call _ (IntCall _) _ _)` mp_tac >>
+  qpat_x_assum `well_typed_expr env (Call _ (IntCall _ _) _ _)` mp_tac >>
   rewrite_tac[Once well_typed_expr_def] >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   rewrite_tac[Once evaluate_def] >>

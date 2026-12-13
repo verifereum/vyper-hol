@@ -811,10 +811,10 @@ QED
 Theorem intcall_args_internal_scope[local]:
   (!s sc. eval_exprs cx es (s with scopes := sc) =
     (FST (eval_exprs cx es s),SND (eval_exprs cx es s) with scopes := sc)) ==>
-  (!s sc. eval_expr cx (Call ty (IntCall (src,nm)) es dflt) (s with scopes := sc) =
-    (FST (eval_expr cx (Call ty (IntCall (src,nm)) es dflt) s),
-     SND (eval_expr cx (Call ty (IntCall (src,nm)) es dflt) s) with scopes := sc)) /\
-  (!s r t. eval_expr cx (Call ty (IntCall (src,nm)) es dflt) s = (INL r,t) ==>
+  (!s sc. eval_expr cx (Call ty (IntCall abstract (src,nm)) es dflt) (s with scopes := sc) =
+    (FST (eval_expr cx (Call ty (IntCall abstract (src,nm)) es dflt) s),
+     SND (eval_expr cx (Call ty (IntCall abstract (src,nm)) es dflt) s) with scopes := sc)) /\
+  (!s r t. eval_expr cx (Call ty (IntCall abstract (src,nm)) es dflt) s = (INL r,t) ==>
     !id path. r <> PlaceR (MemoryPlace id path))
 Proof
   strip_tac >> simp_tac bool_ss [evaluate_def, LET_THM, ignore_bind_def] >>
@@ -1353,7 +1353,7 @@ Resume intcall_args_defaults_scope_with_code_addr[call]:
   sg `well_typed_exprs (defaults_env tenv) es`
   >- (qpat_x_assum `well_typed_expr _ (Call _ _ _ _)` mp_tac >>
       Cases_on `target` >> simp[Once well_typed_expr_def]
-      >- (rename1 `IntCall key` >> PairCases_on `key` >>
+      >- (rename1 `IntCall _ key` >> PairCases_on `key` >>
           simp[Once well_typed_expr_def])
       >> rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
       simp[Once well_typed_expr_def]) >>
@@ -1428,8 +1428,8 @@ Resume intcall_args_defaults_scope_with_code_addr[call]:
     >- (rpt strip_tac >> gvs[bind_def, return_def, raise_def, AllCaseEqs()] >>
         drule vyperCallFrameTheory.eval_raw_call_success_value >> simp[]) >>
     intcall_args_scope_steps [intcall_args_eval_raw_call_scope])
-  >>~- ([`eval_expr cx (Call _ (IntCall _) _ _)`],
-    rename1 `IntCall key` >> PairCases_on `key` >>
+  >>~- ([`eval_expr cx (Call _ (IntCall _ _) _ _)`],
+    rename1 `IntCall _ key` >> PairCases_on `key` >>
     irule intcall_args_internal_scope >> first_assum ACCEPT_TAC)
   >>~- ([`eval_expr cx (Call _ (Send _) _ _)`],
     simp_tac bool_ss [evaluate_def, ignore_bind_def] >>
@@ -1614,7 +1614,7 @@ Proof
    (?ty n args. e = Builtin ty (Concat n) args) \/
    (?ann ensure method_id tys args.
       e = TypeBuiltin ann (AbiEncode ensure method_id) tys args) \/
-   (?ann fid args dret. e = Call ann (IntCall fid) args dret)` by
+   (?ann abstract fid args dret. e = Call ann (IntCall abstract fid) args dret)` by
     (qpat_x_assum `lowered_value_type cenv e <> expr_type e` mp_tac >>
      Cases_on `e` >> simp[lowered_value_type_def]
      >~ [`Literal t l`]
@@ -2192,6 +2192,59 @@ Proof
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   strip_tac >> disj1_tac >> qexists_tac `v` >> simp[]
+QED
+
+(* Read definedness off the same raw ALLOCA endpoint used by the joint path.
+   Reusing a site and allocating a new one both update just one variable. *)
+Theorem intcall_args_alloc_operand_defined[local]:
+  compile_alloc_buffer n sa = (buf,sb) /\
+  run_inst_seq (emitted_insts sa sb) s = OK raw /\
+  t = raw with vs_inst_idx := k ==>
+  !op. IS_SOME (eval_operand op s) ==> IS_SOME (eval_operand op t)
+Proof
+  strip_tac >>
+  drule abiBuiltinAllocationTheory.abi_builtin_alloc_buffer_shape >> strip_tac >>
+  drule emitHelperPropsTheory.emitted_insts_emit_op >> strip_tac >>
+  qpat_x_assum `run_inst_seq _ s = OK raw` mp_tac >>
+  simp[exprLoweringPropsTheory.run_inst_seq_def,
+       stmtReasonMemoryTheory.step_alloca_eq] >>
+  Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id` >>
+  gvs[pairTheory.pair_CASE_def] >>
+  disch_then (SUBST1_TAC o SYM) >>
+  Cases >> simp[venomStateTheory.eval_operand_def, venomStateTheory.update_var_def,
+                venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  rw[]
+QED
+
+Theorem intcall_args_vv_post_alloc_frame[local]:
+  vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
+  stmt_state_rel H ctx func ce cx ee u /\
+  u.vs_memory = s.vs_memory /\
+  contract_storage u = contract_storage s /\
+  contract_transient u = contract_transient s /\
+  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  (!op. IS_SOME (eval_operand op s) ==> IS_SOME (eval_operand op u)) /\
+  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP u.vs_allocas aid = SOME entry) /\
+  (!n b sz. local_region ce ee.scopes u n b sz <=>
+            local_region ce ee.scopes s n b sz) /\
+  sm.cs_next_id <= sn.cs_next_id /\
+  (!id q sz w. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var q) sz) /\
+    lookup_var q s = SOME w ==> lookup_var q u = SOME w) ==>
+  vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
+Proof
+  Cases_on `vv` >> strip_tac
+  >- (irule vv_post_alloc_mono_frame >> simp[] >>
+      qexistsl_tac [`s`,`sm`] >> asm_rewrite_tac[vv_refs_def, listTheory.EVERY_DEF]) >>
+  rename1 `LocatedValue ann p` >>
+  qpat_x_assum `vv_post _ _ _ _ _ _ _ _ sm _ _ _ _ s`
+    (strip_assume_tac o ONCE_REWRITE_RULE [vv_post_erase_refs]) >>
+  once_rewrite_tac[vv_post_erase_refs] >>
+  reverse conj_tac
+  >- (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  irule vv_post_alloc_mono_frame >> simp[] >> qexistsl_tac [`s`,`sm`] >>
+  fs[vv_operand_def, vv_refs_def] >> asm_rewrite_tac[]
 QED
 
 Theorem intcall_args_stage_full_p2_with_path:
@@ -3236,10 +3289,21 @@ Proof
     (drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >>
      simp[]) >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint) >>
   disch_then (qspecl_then [`tn1`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`]
     (qx_choose_then `aq` (qx_choose_then `aw` (qx_choose_then `at`
-      (qx_choose_then `aG` (qx_choose_then `atn` strip_assume_tac)))))) >>
+      (qx_choose_then `aG` (qx_choose_then `atn`
+        (qx_choose_then `araw` strip_assume_tac))))))) >>
+  `!op. IS_SOME (eval_operand op t) ==> IS_SOME (eval_operand op at)` by
+    (qpat_assum `at = araw with vs_inst_idx := _` mp_tac >>
+     qpat_assum `run_inst_seq (emitted_insts ci ca) t = OK araw` mp_tac >>
+     qpat_assum `compile_alloc_buffer _ ci = (buf,ca)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[intcall_args_alloc_operand_defined]) >>
+  (* Keep the projected allocation frame for the remaining staging proof. *)
+  qpat_x_assum `aG = step_prov _ _ _ araw` kall_tac >>
+  qpat_x_assum `atn = step_taint _ _ araw _` kall_tac >>
+  qpat_x_assum `at = araw with vs_inst_idx := _` kall_tac >>
+  qpat_x_assum `run_inst_seq _ _ = OK araw` kall_tac >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
      ghost_inv_at (DF H) lo d cenv cx mid aG atn at` by
     (rpt strip_tac >>
@@ -3506,7 +3570,7 @@ Proof
        (qpat_assum `!h. stmt_state_rel h ctx func cenv cx mid t ==> stmt_state_rel h ctx func cenv cx mid at` irule >>
         qpat_assum `vv_post H ctx func cenv cx e esi si ci s mid tv vv t` mp_tac >>
         simp[loweringPostsTheory.vv_post_def, NoAsms]) >>
-     irule exprSimIfExpWidenedAdapterTheory.vv_post_alloc_mono_frame >>
+     irule intcall_args_vv_post_alloc_frame >>
      simp[] >> qexistsl_tac [`t`,`ci`] >>
      simp[venomStateTheory.contract_storage_def,
           venomStateTheory.contract_transient_def,
@@ -7119,7 +7183,7 @@ Proof
 QED
 
 Theorem args_compile_expr_alloca_interval[local]:
-  compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+  compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sm) /\
   fn_has_code sa sm func /\ fn_inst_ids_distinct func /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
   inst.inst_outputs = [p] /\ sa.cs_next_id <= inst.inst_id /\
@@ -7721,7 +7785,7 @@ Theorem intcall_args_defaults_source_cong[local]:
    module_body_inv mods caller_src caller_tops cenv cx) /\
   ALOOKUP mods src = SOME tops /\
   body_const_cells_agree mods cx tenv ee /\
-  well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
+  well_typed_expr tenv (Call ann (IntCall abstract (src,name)) es dflt) /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) ==>
   !gs. eval_exprs (cx with stk updated_by CONS (src,name))
           (DROP k (subst_consts_exprs_mods (consts_env_mods mods) dflts))
@@ -7811,7 +7875,7 @@ Theorem intcall_args_defaults_source_setup[local]:
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods caller_src caller_tops cenv cx) /\
   body_const_cells_agree mods cx tenv es0 /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
   EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
   ALOOKUP mods src = SOME tops /\
@@ -7898,7 +7962,7 @@ Proof
      map_every (fn q => qpat_assum q SUBST1_TAC) [`ds = _`, `cxd = _`] >>
      irule intcall_args_defaults_source_cong >>
      conj_tac >- (qexistsl [`args`,`mut`,`nr`,`ret`,`ss`,`tops`] >> simp[]) >>
-     conj_tac >- (qexistsl [`ann`,`dflt`,`es`,`tenv`] >> simp[]) >>
+     conj_tac >- (qexistsl [`abstract`,`ann`,`dflt`,`es`,`tenv`] >> simp[]) >>
      qexistsl [`caller_src`,`caller_tops`,`cenv`,`ctx`,`exps`] >> simp[]) >>
   `EVERY (\e. expr_body_pre_mods mods cd cxd ed e ee) ds` by simp[EVERY_MEM] >>
   drule_all_then (map_every assume_tac o CONJUNCTS) intcall_args_default_scope_replay >>
@@ -8048,7 +8112,7 @@ Theorem intcall_args_defaults_stage_setup:
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods caller_src caller_tops cenv cx) /\
   body_const_cells_agree mods cx tenv es0 /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
   EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
   ALOOKUP mods src = SOME tops /\
@@ -8162,7 +8226,7 @@ Theorem intcall_args_supplied_source:
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
   ~MEM (src,name) cx.stk /\ LENGTH es <= LENGTH args /\
   LENGTH args - LENGTH es <= LENGTH dflts ==>
-  eval_expr cx (Call ann (IntCall (src,name)) es dflt) =
+  eval_expr cx (Call ann (IntCall abstract (src,name)) es dflt) =
    bind (eval_exprs cx es) (\vs.
      bind get_scopes (\prev.
        bind (finally
@@ -8193,7 +8257,7 @@ Theorem intcall_args_supplied_stage_setup:
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods caller_src caller_tops cenv cx) /\
   body_const_cells_agree mods cx tenv es0 /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
   ALOOKUP mods src = SOME tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
@@ -8202,10 +8266,10 @@ Theorem intcall_args_supplied_stage_setup:
     MEM (src,name) (linked_live_functions mods exps)) /\
   LENGTH args - LENGTH dflts <= LENGTH es /\ LENGTH es <= LENGTH args /\
   (!v. cs_appends (kc v)) /\
-  comp_bind (compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt))
+  comp_bind (compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt))
     kc sa = (out,sb) /\
   comp_bind (compile_expr (gas_shadow_env T cenv) ty
-      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)))
+      (gas_shadow_expr (Call ann (IntCall abstract (src,name)) es dflt)))
     kc shadow_sa = (out,shadow_sb) /\
   gas_shadow_state sa shadow_sa /\
   MEM func ctx.ctx_functions /\
@@ -8240,10 +8304,10 @@ Theorem intcall_args_supplied_stage_setup:
       DROP (LENGTH dflts - (LENGTH args - LENGTH es)) compiled_dflts /\
     LENGTH (omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)) =
       LENGTH args - LENGTH es /\
-    compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+    compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sm) /\
     kc vv sm = (out,sb) /\
     compile_expr (gas_shadow_env T cenv) ty
-      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa = (shadow_vv,shadow_sm) /\
+      (gas_shadow_expr (Call ann (IntCall abstract (src,name)) es dflt)) shadow_sa = (shadow_vv,shadow_sm) /\
     cenv.ce_func_info (nsid_to_string (src,name)) = (rc',rbs,pvs) /\
     compile_stage_intcall_args compile_expr cenv es pvs
       (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name))))
@@ -8410,7 +8474,7 @@ Proof
     (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi_mods >>
      rpt (first_assum (irule_at Any)) >> simp[]) >>
   `EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es` by
-    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (IntCall _) es _) _` mp_tac >>
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (IntCall _ _) es _) _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      disch_then (strip_assume_tac o SIMP_RULE (srw_ss())
        [Once well_typed_expr_def, Once byte_widths_expr_def,
@@ -8448,14 +8512,14 @@ Proof
     (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret` >>
   qabbrev_tac `pvs = compute_pass_via_stack (MAP SND args) rc'` >>
   qabbrev_tac `rbs = if ret = NoneT \/ 0 < rc' then 0 else type_memory_bytes cenv ret` >>
-  Cases_on `compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa` >>
+  Cases_on `compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa` >>
   rename1 `compile_expr _ _ _ sa = (vv,sm)` >>
   `kc vv sm = (out,sb)` by
     (qpat_x_assum `comp_bind _ _ sa = _` mp_tac >> simp[comp_bind_def]) >>
   qpat_assum `compile_expr _ _ _ sa = (vv,sm)`
     (assume_tac o REWRITE_RULE [exprSimSendTheory.compile_expr_call]) >>
   Cases_on `compile_expr (gas_shadow_env T cenv) ty
-    (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa` >>
+    (gas_shadow_expr (Call ann (IntCall abstract (src,name)) es dflt)) shadow_sa` >>
   rename1 `compile_expr _ _ _ shadow_sa = (shadow_vv,shadow_sm)` >>
   qpat_assum `compile_expr _ _ _ shadow_sa = (shadow_vv,shadow_sm)`
     (assume_tac o REWRITE_RULE [gas_shadow_expr_def, exprSimSendTheory.compile_expr_call]) >>
@@ -8738,7 +8802,7 @@ QED
    share t as the endpoint of supplied evaluation and start of defaults. *)
 Theorem intcall_args_after_defaults_data:
   (* Caller preparation and compile layout. *)
-  well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
+  well_typed_expr tenv (Call ann (IntCall abstract (src,name)) es dflt) /\
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods caller_src caller_tops cenv cx) /\
   expr_sim_inv_mods mods cenv cx tenv es0 /\
@@ -8753,7 +8817,7 @@ Theorem intcall_args_after_defaults_data:
   evaluate_type (get_tenv cx) ret = SOME rtv /\
   call_evaluation_safe cx ((src,name)::int_calls_exprs es) /\
   (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
-  compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+  compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sm) /\
   kc vv sm = (out,sb) /\
   fn_has_code sa sb func /\ fn_has_code sa st2 func /\ fn_has_code st3 sm func /\
   cs_extends sa st2 /\ cs_extends st2 st2a /\ cs_extends st2a st3 /\
@@ -8903,7 +8967,7 @@ Theorem intcall_args_after_defaults_data:
   gas_admissible ((\dvs src. after_defaults src.scopes dvs src) dvs) P ed ==>
   ?penv tv.
      ~u.vs_halted /\
-     compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+     compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sm) /\
      kc vv sm = (out,sb) /\
      (!locked. lock_if_nr cx nr (is_view_mut mut) ed = (INL (),locked) ==>
        !tail. after_defaults ed.scopes dvs (ed with gas_obs := tail) =
@@ -9450,7 +9514,7 @@ Proof
                 POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
              `~not_fresh_at sa p` suffices_by simp[] >>
              irule args_compile_expr_alloca_interval >>
-             qexistsl_tac [`ann`,`cenv`,`dflt`,`es`,`func`,
+             qexistsl_tac [`abstract`,`ann`,`cenv`,`dflt`,`es`,`func`,
                            `backing`,`name`,`sm`,`src`,`ty`,`vv`] >>
              rpt conj_tac >> first_assum ACCEPT_TAC) >>
          qpat_x_assum `!aid b len. FLOOKUP u.vs_allocas aid = SOME (b,len) ==> _`
@@ -10365,12 +10429,12 @@ QED
 Theorem intcall_args_full:
   !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
    src callee_tops vis cenv cx tenv ty ann name
-   es dflt es0 mut nr args ret ss rr dflts.
+   es dflt es0 mut nr args ret ss rr dflts abstract.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx tenv es0 /\
-    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
     ALOOKUP mods src = SOME callee_tops /\
     (src = NONE \/ context_function_live cx (src,name)) /\
     ((src = NONE /\ mods = [(NONE,callee_tops)]) \/
@@ -10392,11 +10456,11 @@ Theorem intcall_args_full:
     !st0 sa sb shadow_sa shadow_sb s0 G0 tn0 kc out f P Q R.
       (!v. storage_trace_frame (f v)) /\
       (!v. cs_appends (kc v)) /\
-      comp_bind (compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt))
+      comp_bind (compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt))
         kc sa = (out, sb) /\
       comp_bind
         (compile_expr (gas_shadow_env T cenv) ty
-           (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)))
+           (gas_shadow_expr (Call ann (IntCall abstract (src,name)) es dflt)))
         kc shadow_sa = (out, shadow_sb) /\
       gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
       gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -10414,7 +10478,7 @@ Theorem intcall_args_full:
       (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
               not_fresh_at sa x) /\
       gas_admissible
-        (bind (eval_expr cx (Call ann (IntCall (src,name)) es dflt)) f)
+        (bind (eval_expr cx (Call ann (IntCall abstract (src,name)) es dflt)) f)
         P es0 /\
       (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
       return_buf_frame d cenv sa s0 /\
@@ -10430,7 +10494,7 @@ Theorem intcall_args_full:
          (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s) ==>
          R H res ee gt r) /\
       (!vv sm prev penv rtv es1 t G tn.
-         compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa =
+         compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa =
            (vv, sm) /\
          kc vv sm = (out, sb) /\
          (!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -10450,12 +10514,12 @@ Theorem intcall_args_full:
       gas_outcome_full_mods
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0
-        (bind (eval_expr cx (Call ann (IntCall (src,name)) es dflt)) f)
+        (bind (eval_expr cx (Call ann (IntCall abstract (src,name)) es dflt)) f)
         (es0, s0, G0, tn0) Q R
 Proof
   rpt (GEN_TAC ORELSE DISCH_THEN (map_every assume_tac o CONJUNCTS)) >>
   `storage_trace_frame
-     (bind (eval_expr cx (Call ann (IntCall (src,name)) es dflt)) f)` by
+     (bind (eval_expr cx (Call ann (IntCall abstract (src,name)) es dflt)) f)` by
     (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
      simp[vyperStorageTraceTheory.evaluate_storage_trace_frame]) >>
   irule gas_outcome_full_mods_initial_domain >>
@@ -10474,7 +10538,7 @@ Proof
     fs[bodyInvSplitTheory.module_body_inv_def] >>
   `cenv.ce_modules = mods` by
     (drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
-  `eval_expr cx (Call ann (IntCall (src,name)) es dflt) =
+  `eval_expr cx (Call ann (IntCall abstract (src,name)) es dflt) =
     bind (eval_exprs cx es) (\vs.
       bind get_scopes (\prev.
         bind (finally
@@ -10575,10 +10639,10 @@ Proof
           first_assum ACCEPT_TAC >> NO_TAC) >>
      qpat_assum `!tail. eval_exprs cx es _ = (INL xs,_)` (qspec_then `[]` ACCEPT_TAC))) >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` by
+  `well_typed_expr tenv (Call ann (IntCall abstract (src,name)) es dflt)` by
     (drule_then ACCEPT_TAC exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
   `IS_SOME (FLOOKUP tenv.fn_sigs (src,name))` by
-    (qpat_assum `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` mp_tac >>
+    (qpat_assum `well_typed_expr tenv (Call ann (IntCall abstract (src,name)) es dflt)` mp_tac >>
      simp[NoAsms, Once well_typed_expr_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
   `functions_well_typed cx /\ env_consistent tenv cx ee` by
     (qpat_assum `expr_sim_inv_mods mods cenv cx tenv ee` mp_tac >>

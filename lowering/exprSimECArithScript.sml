@@ -128,7 +128,7 @@ Theorem ec_point_call_not_label[local]:
 Proof
   Cases_on `target` >>
   simp[well_typed_expr_def, raw_call_return_type_def]
-  >~ [`IntCall fid`] >- metis_tac[compile_internal_call_not_label]
+  >~ [`IntCall _ _`] >- metis_tac[compile_internal_call_not_label]
   >~ [`ExtCall _ _ _ _`] >-
    (qmatch_goalsub_rename_tac `ExtCall stat skip fsig opts` >>
     PairCases_on `fsig` >>

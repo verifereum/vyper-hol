@@ -153,7 +153,7 @@ Theorem compile_call_other_module_pin_cong:
   compile_multi_exprs f (ce with ce_module := src) = compile_multi_exprs g ce /\
   (!rt ks es. compile_ext_call_kwargs f (ce with ce_module := src) rt ks es =
               compile_ext_call_kwargs g ce rt ks es) /\
-  (!fid. ct <> IntCall fid) /\
+  (!fid abstract. ct <> IntCall abstract fid) /\
   (!static skip sig ks. ct <> ExtCall static skip sig ks) /\
   (!ck salt rof kws. ct <> CreateTarget ck salt rof kws) ==>
   compile_call f (ce with ce_module := src) rt ty ct es d st =
