@@ -37,11 +37,10 @@ val row22_kw_alloc = groupedRejectSlotsLib.row22_kw_alloc;
 val row22_kw_initialized = groupedRejectSlotsLib.row22_kw_initialized;
 val checked_default_expr = runtimeDefaultRejectSyntaxLib.checked_default_expr;
 val row22_cut_facts = groupedRejectCutLib.row22_cut_facts;
-val row22_stopped = groupedRejectCutLib.row22_stopped;
 
 Triviality initializer_prefix_fmp:
   ^row22_cut_facts ctx fn cut a entry /\
-  ^row22_stopped ctx fn cut a w ==>
+  ^(groupedRejectCutLib.row22_stopped) ctx fn cut a w ==>
   w.vs_fmp = a.vs_fmp
 Proof
   BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -2560,7 +2559,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
           `(?z J tj tags. z.vs_returndata = [] /\
               !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) tags
                      (Abort Revert_abort z,J,tj)) \/
-           (?w J tj tags. ^row22_stopped unit.cu_context fn cut a w /\
+           (?w J tj tags. ^(groupedRejectCutLib.row22_stopped) unit.cu_context fn cut a w /\
               at_point cut w /\ fresh_vars_wrt entry w /\
               w.vs_call_ctx = a.vs_call_ctx /\
               (!id e. FLOOKUP w.vs_allocas id = SOME e ==> id < entry.cs_next_id) /\
@@ -2612,7 +2611,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            executing any free-memory-pointer operation. *)
         `w.vs_fmp = a.vs_fmp` by
           (qpat_assum `^row22_cut_facts unit.cu_context fn cut a entry` (fn facts =>
-           qpat_assum `^row22_stopped unit.cu_context fn cut a w` (fn stopped =>
+           qpat_assum `^(groupedRejectCutLib.row22_stopped) unit.cu_context fn cut a w` (fn stopped =>
              ACCEPT_TAC (MATCH_MP (BETA_RULE initializer_prefix_fmp)
                (CONJ (BETA_RULE facts) (BETA_RULE stopped)))))) >>
         `a.vs_fmp = start.vs_fmp` by

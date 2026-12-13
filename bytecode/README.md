@@ -181,11 +181,10 @@ vyper --experimental-codegen --optimize none --evm-version prague \
   -f ir_runtime external-entries/sources/dflt_one_lit.vy
 ```
 
-`nr_internal_return` follows the DFT abort-ordering fix in
-[vyperlang/vyper#5336](https://github.com/vyperlang/vyper/pull/5336), which the
-pinned oracle predates. Its kernel check proves exact bytes from pinned Python
-with that fix, compilation success, and inequality to the retained `.hex`
-oracle for unpatched pinned Python.
+The `nr_internal_return` oracle uses `VYPER_PIN` (v0.5.0b3), which includes
+the DFT abort-ordering fix in [vyperlang/vyper#5336](https://github.com/vyperlang/vyper/pull/5336).
+`internal_value_return_releases_lock` checks the compiled behavior, including
+the internal result and transient lock release.
 
 ## Fixture format
 
@@ -222,10 +221,12 @@ python3 bytecode/event_bytecode_oracle.py \
 ```
 
 Add `--update` to regenerate them. For the annotated ASTs, the generator
-verifies the stock compiler's commit, installed sources, builtin interfaces
-and dependency versions against the pinned checkout and constraints. For
-bytecode, it uses the shared oracle installer and the same settings as the
-frozen oracle. Provenance records the stock compiler source tree hash, the
+requires a clean checkout with HEAD equal to `VYPER_PIN`. It compares the
+venv's installed copies of every tracked compiler `.py` and `.vyi` file
+byte for byte with that checkout and checks the installed versions of
+`cbor2`, `immutables`, `lark`, `packaging`, `pycryptodome` and `wheel`
+against the constraints. For bytecode, it uses the shared oracle installer
+and the same settings as the frozen oracle. Provenance records the stock compiler source tree hash, the
 patch paths and hashes, and the fixture and generator hashes.
 
 `vyperEventRegressionTheory` covers checker mutations, source-topic

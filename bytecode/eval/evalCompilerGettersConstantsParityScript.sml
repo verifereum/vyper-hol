@@ -1,6 +1,9 @@
 Theory evalCompilerGettersConstantsParity
 Ancestors
-  evalCompilerConstantFolding
+  evalCompilerConstantFoldingNestedTupleList
+  evalCompilerConstantFoldingMixedTuple
+  evalCompilerConstantFoldingNestedEmpty
+  evalCompilerConstantFoldingRegularTupleReturn
   evalCompilerGettersConstantsParityG01PubUint256
   evalCompilerGettersConstantsParityG13PubDynarray
   evalCompilerGettersConstantsParityG15PubHashmap
