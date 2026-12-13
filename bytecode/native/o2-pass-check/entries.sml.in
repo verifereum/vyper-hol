@@ -34,6 +34,13 @@ val entries = [
        func.fn_blocks)``),
   ("make_ctx", ``mk_venom_context``),
   ("read_ctx", ``\ctx. (ctx.ctx_entry, ctx.ctx_functions)``),
+  ("find_fn", ``\ctx name. lookup_function name ctx.ctx_functions``),
+  ("layout_fn", ``\fn eom allocations.
+    fn with <| fn_eom := eom;
+               fn_mems_used := MAP (\(id,pos,sz). (Allocation id,pos,sz)) allocations |>``),
+  ("layout_ctx", ``\ctx reserved. ctx with ctx_global_reserved := reserved``),
+  ("concretize_pass", ``\ctx fn. concretize_function_fuel_in_context
+      (concretize_memloc_fuel fn) ctx ctx.ctx_global_reserved fn``),
   ("is_param", ``\op. op = PARAM \/ op = FMP_PARAM \/ op = RETPC_PARAM``),
   ("stack_operands", ``python_stack_operands``),
   ("mk_v", ``Var``), ("mk_l", ``Label``), ("mk_n", ``\n. Lit (n2w n)``),

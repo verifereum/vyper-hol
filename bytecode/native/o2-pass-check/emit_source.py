@@ -27,6 +27,7 @@ def main() -> None:
   affineFoldingDefs algebraicOptDefs branchOptDefs cseDefs fmpPruneDefs
   functionInlinerDefs irSupply livenessDefs loadElimDefs mem2varDefs
   rtaDefs removeUnusedDefs assertCombinerDefs deadStoreElimCheckerDefs
+  concretizeMemLocDefs
 """
     if args.d1:
         ancestors += "  assignElimDefs phiTransform\n"

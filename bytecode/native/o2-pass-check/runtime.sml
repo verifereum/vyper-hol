@@ -18,4 +18,6 @@ struct
 
   fun hn_FMAP_MAP2 f m =
     List.foldr (fn (kv as (k, _), out) => hn_FUPDATE out (k, f kv)) hn_FEMPTY_plain (bindings m)
+
+  fun hn_o_f f m = hn_FMAP_MAP2 (fn (_, value) => f value) m
 end

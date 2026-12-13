@@ -104,13 +104,16 @@ end = struct
       List.app block bbs
     end
 
-  fun runCut identity emit pass position rows =
+  fun runCut identity emit pass position target rows =
     let
       fun run (["X", entry] :: rest) =
             let
               val (liveRows, body) = List.partition (fn ["L", _, _] => true | _ => false) rest
-              val (queryRows, instRows) = List.partition
+              val (queryRows, nonQueries) = List.partition
                 (fn ["Q", _, _] => true | _ => false) body
+              val (layoutRows, instRows) = List.partition
+                (fn kind :: _ => List.exists (fn tag => tag = kind) ["J", "U", "M"]
+                  | [] => false) nonQueries
               val funcs = functions instRows 0 []
               val entryName = parseOption (fn name => name) entry
               fun live label =
@@ -125,9 +128,32 @@ end = struct
                   [func] => List.app (fn answer => emit ["Q", formatBool answer])
                     (memory_alias_queries func (map query queryRows))
                 | _ => raise Fail "expected a single function for alias queries"
+              fun concretize () =
+                let
+                  fun num value = valOf (IntInf.fromString value)
+                  val reserved = List.mapPartial (fn ["J", pos, size] =>
+                    SOME (num pos, num size) | _ => NONE) layoutRows
+                  fun addLayout func =
+                    let
+                      val name = #1 (read_func func)
+                      val eom = List.mapPartial (fn ["U", owner, size] =>
+                        if owner = name then SOME (num size) else NONE
+                        | _ => NONE) layoutRows
+                      val allocations = List.mapPartial (fn ["M", owner, id, pos, size] =>
+                        if owner = name then SOME (num id, (num pos, num size)) else NONE
+                        | _ => NONE) layoutRows
+                    in layout_fn func (Option.map #1 (List.getItem eom)) allocations end
+                  val ctx = layout_ctx (make_ctx (map addLayout funcs) entryName) reserved
+                  val func = valOf (find_fn ctx target)
+                in
+                  case concretize_pass ctx func of
+                    SOME result => (SOME target, [result])
+                  | NONE => raise Fail "concretize pass returned NONE"
+                end
               val (resultEntry, resultFuncs) =
                 if identity orelse pass = "MemoryAliasQueries" then (entryName, funcs)
                 else if pass = "FunctionInlinerPass" then read_ctx (inline_pass (make_ctx funcs entryName))
+                else if pass = "ConcretizeMemLocPass" then concretize ()
                 else if (pass = "DeadStoreElimination" andalso position = "29") orelse
                         pass = "MemoryStoreSurvivors" then
                   (entryName, map memory_store_pass funcs)
@@ -142,7 +168,8 @@ end = struct
               else if not identity andalso pass = "MemoryStoreSurvivors" then
                 List.app (fn func => List.app (fn id => emit ["D", IntInf.toString id])
                   (instruction_ids func)) resultFuncs
-              else List.app (formatFunction emit) resultFuncs
+              else List.app (formatFunction emit) resultFuncs;
+              if identity then List.app emit layoutRows else ()
             end
         | run _ = raise Fail "missing context row"
     in
@@ -155,8 +182,8 @@ end = struct
     let
       fun emit fields = TextIO.output (output, String.concatWith "\t" fields ^ "\n")
       fun flush [] _ = ()
-        | flush (key as ["C", _, _, position, pass, _]) rows =
-            (emit key; runCut identity emit pass position (rev rows))
+        | flush (key as ["C", _, _, position, pass, target]) rows =
+            (emit key; runCut identity emit pass position target (rev rows))
         | flush _ _ = raise Fail "malformed cut"
       fun loop key rows =
         case TextIO.inputLine input of

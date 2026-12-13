@@ -97,6 +97,24 @@ def _context(funcs: list[IRFunction], entry: IRFunction | None) -> str:
     return _row("X", entry.name.value if entry else "-") + "".join(map(_function, funcs))
 
 
+def _layout_metadata(ctx: IRContext, funcs: list[IRFunction]) -> str:
+    allocator = ctx.mem_allocator
+    instructions = [inst for fn in funcs for bb in fn.get_basic_blocks() for inst in bb.instructions]
+    ids = {inst: index for index, inst in enumerate(instructions)}
+    foreign_ids = {alloc.inst: len(ids) + index for index, alloc in enumerate(allocator.allocated)
+                   if alloc.inst not in ids}
+    ids.update(foreign_ids)
+    rows = [_row("J", str(pos), str(size)) for pos, size in sorted(allocator.global_allocation)]
+    for fn in funcs:
+        if fn in allocator.fn_eom:
+            name = fn.name.value
+            rows.append(_row("U", name, str(allocator.fn_eom[fn])))
+            rows.extend(_row("M", name, str(ids[alloc.inst]),
+                             str(allocator.allocated[alloc]), str(alloc.alloca_size))
+                        for alloc in allocator.mems_used[fn])
+    return "".join(rows)
+
+
 def _without_ranges(
     analysis: VariableRangeAnalysis, operand: IROperand, inst: IRInstruction,
 ) -> ValueRange:
@@ -138,6 +156,9 @@ class Trace:
         name = config[0].__name__
         before = _context([func], func)
         live = ""
+        if name == "ConcretizeMemLocPass":
+            funcs = list(func.ctx.get_functions())
+            before = _context(funcs, func.ctx.entry_function) + _layout_metadata(func.ctx, funcs)
         if name == "BranchOptimizationPass":
             liveness = cache.request_analysis(LivenessAnalysis)
             live = "".join(_row("L", block.label.value,

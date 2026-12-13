@@ -14,6 +14,7 @@ OWNERS = {
     "AssertCombinerPass": "D1",
     "FmpPrunePass": "plan",
     "FunctionInlinerPass": "plan",
+    "ConcretizeMemLocPass": "plan",
 }
 
 D1_ONLY = {
