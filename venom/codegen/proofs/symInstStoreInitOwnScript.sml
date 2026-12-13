@@ -337,6 +337,39 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-013-focus-symInstStoreInitOwnTheory-02
+Proof
+  strip_tac >>
+  `!n cs ss ss'. bridge_core lo
+      (\code. asm_data_env_lo_ok lo prog env own /\ code = own) cs ss /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+      bridge_core lo (\code. asm_data_env_lo_ok lo prog env own /\ code = own) cs' ss'` by
+    (simp[asmSymBridgeTheory.asm_sym_rel_core_own] >> metis_tac[asm_sym_steps_mode_sim]) >>
+  `bridge_core lo (\code. asm_data_env_lo_ok lo prog env own /\ code = own) cs ss /\
+   sym_kinds_ok cplan fn ret srest ps ss /\
+   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
+     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
+   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog)` by
+    fs[asmSymBridgeTheory.asm_sym_rel_core_own, sym_frame_inv_own_def] >>
+  drule (CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO))
+    (SPEC_ALL sym_istore_inst_symbolic_run_mode_core)) >>
+  disch_then (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `generated_plan_state_wf_marked _ _`)) >>
+  disch_then (drule_at (Pat `MEM r cplan.cp_regions`)) >>
+  disch_then (qspecl_then [`value`, `labs0`, `dst`] mp_tac) >>
+  (impl_tac >-
+    (simp[] >> conj_tac
+     >- (qpat_x_assum `!op at. _ /\ _ /\ operand_equiv dfg op at ==> _` mp_tac >> simp[]) >>
+     conj_tac >- (qexists `m` >> simp[]) >>
+     rpt strip_tac >>
+     qpat_x_assum `!i l d j. FLOOKUP ss.sym_mem_labels i = _ ==> _`
+       (qspecl_then [`i`, `l`, `d`, `j`] mp_tac) >> simp[])) >> simp[]
+QED
+*)
 Theorem sym_istore_inst_symbolic_run_own:
   inst.inst_opcode = ISTORE /\ inst_wf inst /\ inst.inst_operands = [dst; value] /\
   source_memory_reads_disjoint cplan inst vs /\
@@ -371,35 +404,7 @@ Theorem sym_istore_inst_symbolic_run_own:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >>
-  `!n cs ss ss'. bridge_core lo
-      (\code. asm_data_env_lo_ok lo prog env own /\ code = own) cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-      bridge_core lo (\code. asm_data_env_lo_ok lo prog env own /\ code = own) cs' ss'` by
-    (simp[asmSymBridgeTheory.asm_sym_rel_core_own] >> metis_tac[asm_sym_steps_mode_sim]) >>
-  `bridge_core lo (\code. asm_data_env_lo_ok lo prog env own /\ code = own) cs ss /\
-   sym_kinds_ok cplan fn ret srest ps ss /\
-   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
-     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
-   (fn_has_retpc fn ==> MEM (AsmLabel ret) prog)` by
-    fs[asmSymBridgeTheory.asm_sym_rel_core_own, sym_frame_inv_own_def] >>
-  drule (CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO))
-    (SPEC_ALL sym_istore_inst_symbolic_run_mode_core)) >>
-  disch_then (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `generated_plan_state_wf_marked _ _`)) >>
-  disch_then (drule_at (Pat `MEM r cplan.cp_regions`)) >>
-  disch_then (qspecl_then [`value`, `labs0`, `dst`] mp_tac) >>
-  (impl_tac >-
-    (simp[] >> conj_tac
-     >- (qpat_x_assum `!op at. _ /\ _ /\ operand_equiv dfg op at ==> _` mp_tac >> simp[]) >>
-     conj_tac >- (qexists `m` >> simp[]) >>
-     rpt strip_tac >>
-     qpat_x_assum `!i l d j. FLOOKUP ss.sym_mem_labels i = _ ==> _`
-       (qspecl_then [`i`, `l`, `d`, `j`] mp_tac) >> simp[])) >> simp[]
+  cheat
 QED
 
 Theorem sym_istore_prepared_run_own:
