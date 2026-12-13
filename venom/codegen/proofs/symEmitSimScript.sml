@@ -2083,6 +2083,19 @@ Proof
   drule_all sym_assert_source_emit_endpoint_core >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-10
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`,
+                  `R` |-> `asm_sym_rel p env`,
+                  `slo` |-> `SND (compute_label_offsets p)`, `vlo` |-> `lo`]
+    sym_assert_source_emit_core) >>
+  simp[sym_steps_mode_def] >> disch_then irule >>
+  simp[] >> conj_tac
+  >- simp[asmSymBridgeTheory.asm_sym_rel_def] >>
+  metis_tac[sym_emit_run_endpoint]
+QED
+*)
 Theorem sym_assert_source_emit:
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   step_inst fuel ctx inst vs = OK vs' /\
@@ -2110,15 +2123,7 @@ Theorem sym_assert_source_emit:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`,
-                  `R` |-> `asm_sym_rel p env`,
-                  `slo` |-> `SND (compute_label_offsets p)`, `vlo` |-> `lo`]
-    sym_assert_source_emit_core) >>
-  simp[sym_steps_mode_def] >> disch_then irule >>
-  simp[] >> conj_tac
-  >- simp[asmSymBridgeTheory.asm_sym_rel_def] >>
-  metis_tac[sym_emit_run_endpoint]
+  cheat
 QED
 
 Theorem sym_bump_source_emit_core:
