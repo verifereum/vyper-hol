@@ -39,11 +39,6 @@ Definition WIDEN_THRESHOLD_def:
   WIDEN_THRESHOLD = 2 : num
 End
 
-(* Default fuel for ASSIGN chain depth *)
-Definition ASSIGN_CHAIN_FUEL_def:
-  ASSIGN_CHAIN_FUEL = 5 : num
-End
-
 (* ===== State Join / Widen ===== *)
 
 (* Join two predecessor states.
@@ -73,27 +68,20 @@ End
 
 (* ===== Branch Refinement ===== *)
 
-(* Apply iszero-based refinement.
-   True branch: value = 0. False branch: value ≠ 0.
-   Matches Python _apply_iszero. *)
+(* On a true zero test, record zero. Narrow a false test when the interval permits it. *)
 Definition range_apply_iszero_def:
   range_apply_iszero target_var is_true (rs : range_state) =
-    if is_true then
-      rs_write rs target_var (vr_constant 0)
+    if is_true then rs_write rs target_var (vr_constant 0)
     else
       let current = rs_lookup rs target_var in
-      case current of
-        VR_Top => rs
-      | VR_Bottom => rs
-      | VR_Range lo hi =>
-          if lo < 0 then
-            if hi < 0 then rs
-            else if hi = 0 then
-              rs_write rs target_var (vr_clamp current (SOME lo) (SOME (-1)))
-            else rs
-          else
-            rs_write rs target_var
-              (vr_intersect current (VR_Range 1 INT256_MAX))
+      if vr_is_top current ∨ vr_is_bottom current then rs
+      else if vr_lo current < 0 then
+        (if vr_hi current < 0 then rs
+         else if vr_hi current = 0 then
+           (let nr = vr_clamp current NONE (SOME (-1)) in
+            if vr_is_bottom nr then rs else rs_write rs target_var nr)
+         else rs)
+      else rs_write rs target_var (vr_intersect current (vr_iv 1 UINT256_MAX_int))
 End
 
 (* Apply eq-based refinement.
@@ -146,33 +134,28 @@ Definition range_narrow_var_def:
           rs_write rs var (vr_clamp current (SOME bound) (SOME max_bound))
 End
 
-(* Apply comparison-based refinement.
-   Matches Python _apply_compare. *)
+(* Narrow a variable against a literal using the comparison’s word reading. *)
 Definition range_apply_compare_def:
   range_apply_compare op lhs rhs is_true (rs : range_state) =
-    let min_bound = if op = SLT ∨ op = SGT then INT256_MIN else (0 : int) in
-    let max_bound = INT256_MAX in
+    let signed = (op = SLT ∨ op = SGT) in
+    let min_bound = if signed then INT256_MIN else 0 in
+    let max_bound = if signed then INT256_MAX else UINT256_MAX_int in
+    let bound w = if signed then w2i w else &w2n w in
     case (lhs, rhs) of
       (Var v, Lit w) =>
-        if ¬(op = SLT ∨ op = SGT) ∧
-           (vr_is_top (rs_lookup rs v) ∨ vr_lo (rs_lookup rs v) < 0) then
-          if ¬(((op = LT) ∧ is_true) ∨ (¬(op = LT) ∧ ¬is_true)) ∨
-             w2i w ≤ 0 ∨ w2i w > INT256_MAX then rs
-          else range_narrow_var rs v (w2i w) op is_true 0 max_bound T
-        else if ¬(op = SLT ∨ op = SGT) ∧
-                (w2i w ≤ 0 ∨ w2i w > INT256_MAX) then rs
-        else
-          range_narrow_var rs v (w2i w) op is_true min_bound max_bound T
+        let current = rs_lookup rs v in
+        if vr_is_bottom current then rs
+        else if ¬signed ∧ (vr_is_top current ∨ vr_lo current < 0) then
+          (if ¬((op = LT ∧ is_true) ∨ (op ≠ LT ∧ ¬is_true)) ∨ bound w > INT256_MAX then rs
+           else range_narrow_var rs v (bound w) op is_true 0 max_bound T)
+        else range_narrow_var rs v (bound w) op is_true min_bound max_bound T
     | (Lit w, Var v) =>
-        if ¬(op = SLT ∨ op = SGT) ∧
-           (vr_is_top (rs_lookup rs v) ∨ vr_lo (rs_lookup rs v) < 0) then
-          if ¬((¬(op = LT) ∧ is_true) ∨ ((op = LT) ∧ ¬is_true)) ∨
-             w2i w ≤ 0 ∨ w2i w > INT256_MAX then rs
-          else range_narrow_var rs v (w2i w) op is_true 0 max_bound F
-        else if ¬(op = SLT ∨ op = SGT) ∧
-                (w2i w ≤ 0 ∨ w2i w > INT256_MAX) then rs
-        else
-          range_narrow_var rs v (w2i w) op is_true min_bound max_bound F
+        let current = rs_lookup rs v in
+        if vr_is_bottom current then rs
+        else if ¬signed ∧ (vr_is_top current ∨ vr_lo current < 0) then
+          (if ¬((op ≠ LT ∧ is_true) ∨ (op = LT ∧ ¬is_true)) ∨ bound w > INT256_MAX then rs
+           else range_narrow_var rs v (bound w) op is_true 0 max_bound F)
+        else range_narrow_var rs v (bound w) op is_true min_bound max_bound F
     | _ => rs
 End
 
@@ -221,8 +204,7 @@ Definition range_evaluate_inst_def:
   range_evaluate_inst dfg inst (rs : range_state) =
     if inst.inst_opcode = PHI ∨ inst.inst_outputs = [] then rs
     else
-      let r = eval_range inst.inst_opcode (MAP (operand_range rs) inst.inst_operands)
-                         (MAP operand_lit inst.inst_operands) in
+      let r = range_inst_range rs inst in
       FOLDL (λacc out. rs_write acc out r) rs inst.inst_outputs
 End
 
@@ -262,10 +244,10 @@ Definition range_branch_refine_def:
             case term.inst_operands of
               [cond_op; Label true_lbl; Label false_lbl] =>
                 if true_lbl = succ then
-                  range_apply_condition dfg ASSIGN_CHAIN_FUEL
+                  range_apply_condition dfg (CARD (FDOM dfg.dfg_defs))
                     cond_op T pred_exit
                 else if false_lbl = succ then
-                  range_apply_condition dfg ASSIGN_CHAIN_FUEL
+                  range_apply_condition dfg (CARD (FDOM dfg.dfg_defs))
                     cond_op F pred_exit
                 else pred_exit
             | _ => pred_exit
