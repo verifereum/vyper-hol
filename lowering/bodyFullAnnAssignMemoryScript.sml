@@ -699,7 +699,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap_arguments]:
        (drule_then mp_tac) >> simp[NoAsms] >>
      rpt strip_tac >> gvs[]) >>
   qpat_assum `compile_expr ce (expr_type e) e a = (vv,sm)`
-    (mp_then Any mp_tac unwrap_value_origin_ptr) >>
+    (mp_then Any mp_tac unwrap_value_origin_ptr_lo_frame) >>
   disch_then (fn th => qpat_assum `unwrap_value ce vv sm = (op,b)`
     (mp_then (Pat `unwrap_value _ _ _ = _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
@@ -772,7 +772,6 @@ Resume annassign_memory_full_physical_rhs_from_entry[lookup_p]:
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume annassign_memory_full_physical_rhs_from_entry[physical_post]:
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   `!aid off len i.
@@ -824,14 +823,24 @@ Resume annassign_memory_full_physical_rhs_from_entry[physical_post]:
      qpat_assum `!x. not_fresh_at sa x ==> lookup_var x entry = lookup_var x s0 /\ _`
        (drule_then strip_assume_tac) >>
      asm_rewrite_tac[]) >>
+  `ctor_immutable_kept lo (expr_accesses old.ce_modules e) ce cx entry tna z tn'` by
+    (rewrite_tac [ctor_immutable_kept_def] >>
+     qx_genl_tac [`src`,`ix`,`off`,`ity`,`itv`] >> strip_tac >>
+     qpat_assum `ctor_immutable_kept lo _ ce cx entry tna s tn1`
+       (qspecl_then [`src`,`ix`,`off`,`ity`,`itv`] mp_tac o
+        REWRITE_RULE[ctor_immutable_kept_def]) >>
+     (impl_tac >- simp[]) >>
+     strip_tac >>
+     conj_tac >- simp[] >>
+     gen_tac >> strip_tac >>
+     `i < lo` by decide_tac >>
+     qpat_assum `!i. i < lo /\ i IN tn'.t_mem ==> i IN tn1.t_mem`
+       (drule_all_then assume_tac) >> simp[]) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
     first_assum (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])]
 QED
-*)
-Resume annassign_memory_full_physical_rhs_from_entry[physical_post]:
-  cheat
-QED
+
 
 Resume annassign_memory_full_physical_rhs_from_entry[physical_taint]:
   qpat_assum `ghost_kept_at lo old es sa G0 tn0 s0 Ga tna`
