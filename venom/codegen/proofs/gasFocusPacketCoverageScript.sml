@@ -10,6 +10,7 @@ Ancestors
   o1ContractCfgNormCursors cfgNormSupplySim stateFrame
   fnFramePrefixDriver fnFrameSymbolicPrefix codegenEntryRel fnPlanPlaceRevertPostamble
   o1PipelineCorrect o1SafeUpto o1PassContract o1PassLift unitMemInv
+  o2PassContract o2DataLayout
   venomPipelineRunner venomPassSchedule irSupply fcgDefs
   dftGasOracleDefs gasEvents contextRawReachable memSafeRun
   venomExecSemantics venomWf venomInst venomState unitShapeDefs
@@ -3387,3 +3388,126 @@ Resume focus_packet_coverage[premises]:
 QED
 
 Finalise focus_packet_coverage
+
+(* Scratch O2 cover. Keep the O1 cover and its consumers unchanged. *)
+Triviality scratch_extract_labels:
+  !ops. EVERY is_label_operand ops ==> ?labels. extract_labels ops = SOME labels
+Proof
+  Induct >> simp[extract_labels_def] >>
+  Cases_on `h` >>
+  simp[stackPlanTypesTheory.is_label_operand_def, extract_labels_def, get_label_def] >>
+  strip_tac >> first_x_assum drule >> strip_tac >> simp[]
+QED
+
+Triviality scratch_o2_nonjump_label:
+  MEM (Label l) inst.inst_operands /\
+  ~MEM inst.inst_opcode [JMP; JNZ; DJMP; PHI; INVOKE] ==>
+  MEM (Label l) (inst_value_operands inst)
+Proof
+  Cases_on `inst.inst_opcode` >> simp[inst_value_operands_def]
+QED
+
+Triviality scratch_o2_unmodified_label_positions:
+  o2_label_positions_ok inst /\ ~MEM inst.inst_opcode [ADD; CODECOPY; OFFSET; DJMP] ==>
+  label_positions_ok inst
+Proof
+  Cases_on `inst.inst_opcode` >> simp[Once o2UnitShapeDefsTheory.o2_label_positions_ok_def]
+QED
+
+Triviality scratch_o2_codecopy_label:
+  o2_label_positions_ok inst /\ inst_wf inst /\ inst.inst_opcode = CODECOPY /\
+  MEM (Label l) inst.inst_operands ==>
+  ?dst sz. inst.inst_operands = [dst; Label l; sz]
+Proof
+  strip_tac >>
+  `LENGTH inst.inst_operands = 3` by fs[inst_wf_def] >>
+  qpat_x_assum `LENGTH inst.inst_operands = 3`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [LENGTH_EQ_NUM_compute]) >>
+  qpat_x_assum `MEM (Label l) inst.inst_operands` mp_tac >>
+  qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+  gvs[] >> rename1 `inst.inst_operands = [dst; src; sz]` >>
+  Cases_on `src` >>
+  simp[Once o2UnitShapeDefsTheory.o2_label_positions_ok_def] >>
+  simp[label_positions_ok_def] >>
+  rpt strip_tac >> gvs[stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Theorem scratch_cover_noninvoke_runtime_error_o2:
+  o1_ctx_shape_at ShapeO2 C /\ MEM fn C.ctx_functions /\ wf_ssa fn /\
+  supply_prefix_defined fn s /\ active_inst fn inst s /\
+  inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> PHI /\
+  ~is_param_opcode inst.inst_opcode /\
+  (inst.inst_opcode = RET ==> inst.inst_operands <> []) /\
+  FLOOKUP s.vs_labels "code_end" <> NONE /\
+  (!l. MEM (Label l) (inst_value_operands inst) /\
+       ~(inst.inst_opcode = CODECOPY /\ l = "runtime_begin") ==>
+       l IN FDOM s.vs_labels) /\
+  step_inst 0 C inst s = Error err ==>
+  (inst.inst_opcode = CODECOPY /\
+   (?dst sz. inst.inst_operands = [dst; Label "runtime_begin"; sz]) /\
+   FLOOKUP s.vs_labels "runtime_begin" = NONE) \/
+  (inst.inst_opcode = DJMP /\
+   ?sel ops labels addr. inst.inst_operands = sel::ops /\
+     extract_labels ops = SOME labels /\ eval_operand sel s = SOME addr /\
+     ~(?l. resolve_label_addr s.vs_labels addr = SOME l /\ MEM l labels))
+Proof
+  strip_tac >>
+  `o1_fn_shape_at ShapeO2 C fn` by fs[o1_ctx_shape_at_def, EVERY_MEM] >>
+  `MEM inst (fn_insts fn)` by
+    (fs[active_inst_def, fn_insts_def] >> metis_tac[MEM_fn_insts_blocks, EL_MEM]) >>
+  `inst_wf inst` by
+    (fs[o1_fn_shape_at_def, fn_inst_wf_def, active_inst_def] >> metis_tac[EL_MEM]) >>
+  `wf_function fn /\ o2_label_positions_ok inst /\ inst.inst_opcode <> DRET` by
+    fs[o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def,
+       o2UnitShapeDefsTheory.inst_shape_ok_at_def,
+       dretDesugarDefsTheory.no_dret_def, EVERY_MEM] >>
+  `!op. MEM op inst.inst_operands /\ ~is_label_operand op ==>
+        IS_SOME (eval_operand op s)` by
+    (qx_gen_tac `op` >> strip_tac >> Cases_on `op` >>
+     gvs[stackPlanTypesTheory.is_label_operand_def, eval_operand_def] >>
+     drule_all cover_current_var_defined >> simp[lookup_var_def, FLOOKUP_DEF]) >>
+  Cases_on `inst.inst_opcode = DJMP`
+  >- (disj2_tac >>
+      Cases_on `inst.inst_operands` >>
+      gvs[Once o2UnitShapeDefsTheory.o2_label_positions_ok_def] >>
+      drule scratch_extract_labels >> strip_tac >>
+      rename1 `inst.inst_operands = sel::ops` >>
+      `IS_SOME (eval_operand sel s)` by simp[] >>
+      Cases_on `eval_operand sel s` >>
+      gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs()] >>
+      metis_tac[]) >>
+  disj1_tac >> CCONTR_TAC >>
+  `!op. MEM op inst.inst_operands /\
+      (~MEM inst.inst_opcode [JMP; JNZ] \/ ~is_label_operand op) ==>
+      IS_SOME (eval_operand op s)` by
+    (qx_gen_tac `op` >> strip_tac >> Cases_on `is_label_operand op` >>
+     gvs[] >> Cases_on `op` >> gvs[stackPlanTypesTheory.is_label_operand_def] >>
+     `~MEM inst.inst_opcode [JMP; JNZ; DJMP; PHI; INVOKE]` by simp[] >>
+     drule_all scratch_o2_nonjump_label >> strip_tac >>
+     rename1 `MEM (Label l) (inst_value_operands inst)` >>
+     Cases_on `inst.inst_opcode = CODECOPY /\ l = "runtime_begin"`
+     >- (gvs[] >>
+         `?dst sz. inst.inst_operands = [dst; Label "runtime_begin"; sz]` by
+           (irule scratch_o2_codecopy_label >> simp[]) >>
+         Cases_on `FLOOKUP s.vs_labels "runtime_begin"` >> gvs[eval_operand_def]) >>
+     simp[eval_operand_def, FLOOKUP_DEF] >>
+     qpat_assum `!l. _ ==> l IN FDOM s.vs_labels` (qspec_then `l` mp_tac) >>
+     fs[]) >>
+  Cases_on `inst.inst_opcode = ADD`
+  >- (qpat_x_assum `step_inst 0 C inst s = Error err` mp_tac >>
+      simp[step_inst_non_invoke] >>
+      qpat_assum `inst.inst_opcode = ADD` cover_expand_opcode >> cover_noerror_finish) >>
+  Cases_on `inst.inst_opcode = OFFSET`
+  >- (qpat_x_assum `step_inst 0 C inst s = Error err` mp_tac >>
+      simp[step_inst_non_invoke] >>
+      qpat_assum `inst.inst_opcode = OFFSET` cover_expand_opcode >> cover_noerror_finish) >>
+  Cases_on `inst.inst_opcode = CODECOPY`
+  >- (qpat_x_assum `step_inst 0 C inst s = Error err` mp_tac >>
+      simp[step_inst_non_invoke] >>
+      qpat_assum `inst.inst_opcode = CODECOPY` cover_expand_opcode >> cover_noerror_finish) >>
+  `label_positions_ok inst` by (irule scratch_o2_unmodified_label_positions >> simp[]) >>
+  `step_inst 0 C inst s <> Error err` by
+    (irule cover_noninvoke_noerror >> simp[] >>
+     Cases_on `inst.inst_opcode` >> gvs[is_param_opcode_def]) >>
+  metis_tac[]
+QED
