@@ -303,14 +303,6 @@ Definition allocas_in_word_def:
       base + sz < dimword(:256)
 End
 
-(* allocas_in_word depends only on vs_allocas *)
-Triviality allocas_in_word_allocas_eq[local]:
-  !s s'. s'.vs_allocas = s.vs_allocas ==>
-    (allocas_in_word s' <=> allocas_in_word s)
-Proof
-  rw[allocas_in_word_def]
-QED
-
 (* Cache the three relevant projections without splitting size operands or
    runtime alloca lookups.  Consumers need only the projected fields. *)
 Triviality ce_memloc_projections[local]:
@@ -1519,20 +1511,6 @@ Resume wmwe_disjoint_read_padded[oob]:
 QED
 
 Finalise wmwe_disjoint_read_padded[local]
-
-(* List helper: reading back the middle segment of a spliced list *)
-Triviality take_drop_splice[local]:
-  !m (Y:'a list) X Z. m <= LENGTH X ==>
-    TAKE (LENGTH Y) (DROP m (TAKE m X ++ Y ++ Z)) = Y
-Proof
-  rpt strip_tac >>
-  `TAKE m X ++ Y ++ Z = TAKE m X ++ (Y ++ Z)` by simp[] >>
-  pop_assum SUBST1_TAC >>
-  `DROP m (TAKE m X ++ (Y ++ Z)) = DROP m (TAKE m X) ++ (Y ++ Z)` by
-    (irule DROP_APPEND1 >> simp[LENGTH_TAKE]) >>
-  pop_assum SUBST1_TAC >>
-  simp[rich_listTheory.DROP_TAKE_EQ_NIL, rich_listTheory.TAKE_LENGTH_APPEND]
-QED
 
 (* write_memory_with_expansion only changes vs_memory. *)
 Triviality memloc_runtime_region_wmwe[local,simp]:
