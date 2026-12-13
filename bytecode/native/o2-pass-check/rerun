@@ -49,7 +49,7 @@ sha256sum bytecode/patches/*.patch > "$out/patches.sha256"
 check=bytecode/native/o2-pass-check
 if [[ ! -f "$check/run.sml" ]]; then
     mkdir -p "$check"
-    cp "$harness/"{emit_source.py,entries.sml.in,rewrites.sml.in,runtime.sml,run.sml,runner.mlb,trace.py,passes.py,compare.py,coverage_inputs.py} "$check/"
+    cp "$harness/"{emit_source.py,entries.sml.in,rewrites.sml.in,runtime.sml,run.sml,runner.mlb,trace.py,passes.py,compare.py,coverage_inputs.py,project_literal.py} "$check/"
 fi
 install=${O2_PASS_VYPER_INSTALL:-"$out/patched"}
 if [[ ! -x "$install/venv/bin/python" ]]; then
@@ -76,6 +76,12 @@ mlton -output "$runner" "$check/runner.mlb" > "$out/mlton.log" 2>&1
 compare() {
     local result=$1
     shift
+    if (( ! ${#pin_field[@]} )); then
+        python3 "$check/project_literal.py" "$result/"{inputs,python,alternative}.tsv.gz
+        if [[ ${1:-} == --seed ]]; then
+            python3 "$check/project_literal.py" "$2/"{inputs,python,alternative}.tsv.gz
+        fi
+    fi
     gzip -dc "$result/inputs.tsv.gz" | "$runner" --identity \
         | cmp - <(gzip -dc "$result/inputs.tsv.gz")
     gzip -dc "$result/inputs.tsv.gz" | "$runner" | gzip -1 > "$result/hol.tsv.gz"
