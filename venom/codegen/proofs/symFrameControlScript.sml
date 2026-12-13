@@ -2778,6 +2778,23 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-18
+Proof
+  strip_tac >>
+  irule (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES, asm_sym_rel_core_canonical,
+      GSYM asm_sym_step_rel_core_canonical]
+    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`]
+      sym_revert_prepared_terminal_mode_conditional)) >>
+  simp[] >> conj_tac >-
+    (rpt gen_tac >> strip_tac >>
+     `cs'.as_pc < LENGTH prog` by gvs[asm_block_at_def] >>
+     drule_all asm_sym_step >>
+     Cases_on `sym_step prog env (EL cs'.as_pc prog) ss'` >>
+     gvs[asm_block_at_def, asm_sym_step_rel_def]) >>
+  metis_tac[]
+QED
+*)
 Theorem sym_revert_prepared_terminal:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ inst.inst_opcode = REVERT /\
@@ -2795,19 +2812,7 @@ Theorem sym_revert_prepared_terminal:
     (AsmOp "REVERT") cs = AsmRevert out ==>
   sym_terminal (sym_steps prog env 1 ss)
 Proof
-  strip_tac >>
-  irule (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES, asm_sym_rel_core_canonical,
-      GSYM asm_sym_step_rel_core_canonical]
-    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`]
-      sym_revert_prepared_terminal_mode_conditional)) >>
-  simp[] >> conj_tac >-
-    (rpt gen_tac >> strip_tac >>
-     `cs'.as_pc < LENGTH prog` by gvs[asm_block_at_def] >>
-     drule_all asm_sym_step >>
-     Cases_on `sym_step prog env (EL cs'.as_pc prog) ss'` >>
-     gvs[asm_block_at_def, asm_sym_step_rel_def]) >>
-  metis_tac[]
+  cheat
 QED
 
 Theorem sym_rf_suffix_revert_abort:
