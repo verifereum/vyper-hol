@@ -69,8 +69,8 @@ Theorem linked_post_value_type_widens:
 Proof
   strip_tac >> drule expr_body_pre_mods_well_typed >> strip_tac >>
   drule expr_body_pre_mods_inv >> strip_tac >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
-  >- (gvs[] >> rename1 `IntCall fid` >> PairCases_on `fid` >>
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
+  >- (gvs[] >> rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
       gvs[Once well_typed_expr_def, expr_type_def] >>
       drule_all_then assume_tac expr_sim_inv_mods_return_type >>
       simp[post_value_type_def, exprLoweringTheory.lowered_value_type_def] >>

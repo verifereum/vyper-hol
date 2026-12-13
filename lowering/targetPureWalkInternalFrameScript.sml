@@ -58,7 +58,7 @@ Theorem target_walk_internal_frame_from_callee[local]:
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
     (eval_exprs cx actuals) ==>
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-    (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))
+    (eval_expr cx (Call ty (IntCall abstract (src,name)) actuals fallback))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `mut = View \/ mut = Pure` strip_assume_tac >> gvs[] >> (
@@ -121,14 +121,14 @@ Theorem target_walk_internal_frame:
      function_mutability_ok [(NONE,cx_tops cx)] vis mut nr dflts body) /\
   get_module_code cx NONE = SOME (cx_tops cx) /\
   (!src. get_module_code cx (SOME src) = NONE) ==>
-  !ty name actuals fallback.
+  !ty name actuals fallback abstract.
     supported_program (cx_tops cx) /\
     IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-    ~call_can_mutate cenv (IntCall (NONE,name)) /\
+    ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
       (eval_exprs cx actuals) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-      (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))
+      (eval_expr cx (Call ty (IntCall abstract (NONE,name)) actuals fallback))
 Proof
   rpt strip_tac >>
   Cases_on `lookup_callable_function cx.in_deploy name (cx_tops cx)`
@@ -154,10 +154,10 @@ Theorem target_walk_internal_frame_nested:
      function_mutability_ok [(NONE,cx_tops cx)] vis mut nr dflts body) /\
   get_module_code cx NONE = SOME (cx_tops cx) /\
   (!src. get_module_code cx (SOME src) = NONE) ==>
-  !ty name actuals fallback.
+  !ty name actuals fallback abstract.
     supported_program (cx_tops cx) /\
     IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-    ~call_can_mutate cenv (IntCall (NONE,name)) /\
+    ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
     (?mut nr args dflts ret body.
        lookup_callable_function cx.in_deploy name (cx_tops cx) =
          SOME (mut,nr,args,dflts,ret,body) /\
@@ -165,7 +165,7 @@ Theorem target_walk_internal_frame_nested:
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
       (eval_exprs cx actuals) ==>
     state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-      (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))
+      (eval_expr cx (Call ty (IntCall abstract (NONE,name)) actuals fallback))
 Proof
   metis_tac[target_walk_internal_frame]
 QED
@@ -211,11 +211,11 @@ Theorem target_walk_internal_frame_mods:
   check_contract F cx.layouts cx.txn.target mods = SOME art /\
   source_body_call_supported cx (src,name) /\
   context_function_live cx (src,name) /\
-  ~call_can_mutate cenv (IntCall (src,name)) /\
+  ~call_can_mutate cenv (IntCall abstract (src,name)) /\
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
     (eval_exprs cx actuals) ==>
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-    (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))
+    (eval_expr cx (Call ty (IntCall abstract (src,name)) actuals fallback))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all target_walk_callee_lookup_mods >> strip_tac >>

@@ -43,7 +43,7 @@ Libs
    the caller's scopes back (pop_function), as handle_function and
    safe_cast leave a well-typed v alone. *)
 Theorem eval_expr_intcall_return:
-  !cx ty src fn es_args drv st ts mut ps dflts ret body vs es env tv v es2.
+  !cx ty src fn es_args drv st ts mut ps dflts ret body vs es env tv v es2 abstract.
     ~MEM (src,fn) cx.stk /\ get_module_code cx src = SOME ts /\
     lookup_callable_function cx.in_deploy fn ts =
       SOME (mut, F, ps, dflts, ret, body) /\
@@ -54,7 +54,7 @@ Theorem eval_expr_intcall_return:
     eval_stmts (cx with stk updated_by CONS (src,fn)) body
       (es with scopes := [env]) = (INR (ReturnException v), es2) /\
     value_has_type tv v ==>
-    eval_expr cx (Call ty (IntCall (src,fn)) es_args drv) st =
+    eval_expr cx (Call ty (IntCall abstract (src,fn)) es_args drv) st =
       (INL (Value v), es2 with scopes := es.scopes)
 Proof
   rpt strip_tac >>

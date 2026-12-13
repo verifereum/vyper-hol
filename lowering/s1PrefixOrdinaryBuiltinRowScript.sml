@@ -11,11 +11,11 @@ Theorem ordinary_builtin_size_row:
     (!t n. bt <> MakeArray t n) /\
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr (Builtin ann bt xs))) /\
+        (vyperTypeCallGraph$int_calls_expr_when T (Builtin ann bt xs))) /\
     (!a. expr_size a < expr_size (Builtin ann bt xs) /\
         (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok cx a) ==>
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok cx a) ==>
     body_expr_prefix_ok cx (Builtin ann bt xs)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

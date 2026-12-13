@@ -5,18 +5,18 @@ Ancestors
   gasExemptCert gasContext fragGasMode fragGasPath
 
 Theorem intcall_convert_bytestring_sim:
-  !ctx func cenv cx env ty ann t a fid args drv es.
+  !ctx func cenv cx env ty ann t a fid args drv es abstract.
     expr_body_pre cenv cx env
-      (TypeBuiltin ann Convert t [Call a (IntCall fid) args drv]) es /\
+      (TypeBuiltin ann Convert t [Call a (IntCall abstract fid) args drv]) es /\
     is_bytestring_type t /\
-    expr_sim ctx func cenv cx a (Call a (IntCall fid) args drv) es ==>
+    expr_sim ctx func cenv cx a (Call a (IntCall abstract fid) args drv) es ==>
     expr_sim ctx func cenv cx ty
-      (TypeBuiltin ann Convert t [Call a (IntCall fid) args drv]) es
+      (TypeBuiltin ann Convert t [Call a (IntCall abstract fid) args drv]) es
 Proof
   rpt gen_tac >> strip_tac >>
   drule expr_body_pre_convert >> strip_tac >> gvs[] >>
   rename1 `TypeBuiltin t Convert t [_]` >>
-  qabbrev_tac `e1 = Call a (IntCall fid) args drv` >>
+  qabbrev_tac `e1 = Call a (IntCall abstract fid) args drv` >>
   `expr_type e1 = a` by simp[Abbr `e1`, vyperASTTheory.expr_type_def] >>
   simp[exprSimDefsTheory.expr_sim_def] >> rpt gen_tac >> strip_tac >>
   `~is_word_type t` by metis_tac[valueCopyBytesTheory.is_bytestring_word_type] >>

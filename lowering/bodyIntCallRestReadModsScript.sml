@@ -41,11 +41,11 @@ QED
 
 Theorem intcall_rest_at_read_post_typed:
   contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
   evaluate_type (get_tenv cx) ret = SOME rtv ==>
   ?rt. evaluate_type (get_tenv cx)
-         (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) = SOME rt /\
+         (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) = SOME rt /\
        !prev start tv ee v. intcall_rest_at cx src name mut nr ss prev rtv start = (INL tv,ee) /\
          read_result cx tv ee = (INL v,ee) ==> value_has_type rt v
 Proof

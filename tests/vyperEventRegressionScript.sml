@@ -206,7 +206,7 @@ val () = regression "e20_internal_log" true
      FunctionDecl Internal Nonpayable F F "g" [("x",^u256)] [] NoneT
        [Log (NONE,"E") [Name ^u256 "x"]];
      FunctionDecl External Nonpayable F F "f" [("x",^u256)] [] NoneT
-       [Expr (Call NoneT (IntCall (NONE,"g")) [Name ^u256 "x"] NONE)]])]
+       [Expr (Call NoneT (IntCall F (NONE,"g")) [Name ^u256 "x"] NONE)]])]
     : (num option # toplevel list) list``;
 val () = List.app (fn (label,ty,fields) => regression label true
   ``[(NONE,[StructDecl "S" ^fields;

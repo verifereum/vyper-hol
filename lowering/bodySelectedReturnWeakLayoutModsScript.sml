@@ -12,7 +12,7 @@ Theorem selected_return_post_read[local]:
   value_runtime_typed env (lowered_value_type cenv e) v ==>
   value_runtime_typed env (post_value_type cenv e) v
 Proof
-  strip_tac >> Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+  strip_tac >> Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
   >- (gvs[post_value_type_def, vyperASTTheory.expr_type_def] >> IF_CASES_TAC >> gvs[]) >>
   metis_tac[post_value_type_not_int_call]
 QED

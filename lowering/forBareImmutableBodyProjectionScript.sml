@@ -5,6 +5,7 @@ Ancestors
 
 Theorem for_bare_immutable_array_body_observation_mods:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  immutable_place mods (TopLevelNameTarget (src,name)) /\
   iterator_unmodified (Array (TopLevelName (ArrayT et bd) (src,name))) ss /\
   stmt_loop_calls_ok mods
     (For id fty (Array (TopLevelName (ArrayT et bd) (src,name))) bound ss) /\

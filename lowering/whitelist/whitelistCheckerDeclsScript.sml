@@ -152,7 +152,7 @@ QED
 
 Theorem well_typed_call_default_int_call:
   well_typed_expr env (Call ty target args (SOME d)) ==>
-  ?id. target = IntCall id
+  ?id abstract. target = IntCall abstract id
 Proof
   Cases_on `target` >> simp[well_typed_expr_def] >>
   rename1 `ExtCall _ _ sg _` >> PairCases_on `sg` >>
@@ -520,7 +520,9 @@ Theorem well_typed_atarget_int_calls_fn_sigs[local]:
   (!tgts env tys. LIST_REL (\tgt ty. well_typed_atarget env tgt ty) tgts tys ==>
      EVERY (\c. c IN FDOM env.fn_sigs) (int_calls_atargets tgts))
 Proof
-  ho_match_mp_tac int_calls_atarget_ind >>
+  ho_match_mp_tac
+    (int_calls_atarget_when_ind |> Q.SPECL [`\_ x. P x`, `\_ x. Q x`] |>
+     SIMP_RULE bool_ss [] |> GEN_ALL) >>
   simp[well_typed_atarget_def, well_typed_target_def, int_calls_atarget_def,
        EVERY_APPEND] >>
   rpt strip_tac >> gvs[]

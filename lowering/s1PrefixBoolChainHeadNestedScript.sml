@@ -21,11 +21,11 @@ Theorem bool_chain_head_nested_prefix_ok:
   !cx ann p n args.
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr (Builtin ann (BoolChain p n) args))) /\
+        (vyperTypeCallGraph$int_calls_expr_when T (Builtin ann (BoolChain p n) args))) /\
     (!a. expr_size a < expr_size (Builtin ann (BoolChain p n) args) /\
       (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
         EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-          (vyperTypeCallGraph$int_calls_expr a)) ==>
+          (vyperTypeCallGraph$int_calls_expr_when T a)) ==>
       body_expr_prefix_ok cx a) ==>
     body_expr_prefix_ok cx (Builtin ann (BoolChain p n) args)
 Proof
