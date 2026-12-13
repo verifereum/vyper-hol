@@ -912,7 +912,7 @@ Theorem alloca_suffix_call_internal[local]:
     alloca_suffix k a (SND (cfn ce ty e a))) /\
   k <= a.cs_next_var ==>
   alloca_suffix k a
-    (SND (compile_call cfn ce rt ty (IntCall fid) es dflt a))
+    (SND (compile_call cfn ce rt ty (IntCall abstract fid) es dflt a))
 Proof
   strip_tac >> Cases_on `ce.ce_func_info (nsid_to_string fid)` >>
   rename1 `(_, finfo)` >> PairCases_on `finfo` >>

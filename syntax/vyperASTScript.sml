@@ -217,7 +217,9 @@ End
 
 Datatype:
   call_target
-  = IntCall nsid
+  (* IntCall abstract callee: abstract is T when the call names an @abstract
+     function, whose override callee the frontend resolved it to. *)
+  = IntCall bool nsid
   (* ExtCall is_static skip_contract_check sig opts.
      is_static: T for staticcall (read-only), F for extcall.
      Operands, in Vyper's evaluation order:

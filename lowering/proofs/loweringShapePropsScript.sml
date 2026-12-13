@@ -8013,7 +8013,7 @@ Theorem compile_call_int_shape_mode:
        (cfn ce t child) (\v st. value_shape_ok st v)) /\
   ~supported_exprs_exists (expr_shape_root_mode static) args ==>
   shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-    (compile_call cfn cenv ret_ty ty (IntCall func_id) args default_ret)
+    (compile_call cfn cenv ret_ty ty (IntCall abstract func_id) args default_ret)
     (\v st. value_shape_ok st v)
 Proof
   strip_tac >>

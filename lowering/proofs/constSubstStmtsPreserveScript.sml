@@ -932,8 +932,8 @@ Proof
       metis_tac[]) >>
   `(!t name. subst_consts_expr E e <> Name t name) /\
    (!t id. subst_consts_expr E e <> TopLevelName t id) /\
-   (!t fid args drv. subst_consts_expr E e = Call t (IntCall fid) args drv ==>
-      ?args' drv'. e = Call t (IntCall fid) args' drv')` by
+   (!t abstract fid args drv. subst_consts_expr E e = Call t (IntCall abstract fid) args drv ==>
+      ?args' drv'. e = Call t (IntCall abstract fid) args' drv')` by
      (Cases_on `e` >> gvs[subst_consts_expr_def]) >>
   fs[supported_non_name_array_iterator] >>
   metis_tac[const_subst_preserves_expr_type, const_subst_supported_expr]

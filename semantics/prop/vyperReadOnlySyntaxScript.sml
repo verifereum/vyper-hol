@@ -12,7 +12,7 @@ Theorem call_target_mutability_pure_view:
   call_target_mutability_ok mods View ct
 Proof
   Cases_on `ct` >> simp[call_target_mutability_ok_def, call_mutability_ok_def] >>
-  rename1 `IntCall ns` >> PairCases_on `ns` >>
+  rename1 `IntCall abstract ns` >> PairCases_on `ns` >>
   simp[call_target_mutability_ok_def] >>
   rpt CASE_TAC >> simp[call_mutability_ok_def]
 QED

@@ -26,7 +26,7 @@ Definition imported_builtin_refs_ok_def:
 End
 
 Definition imported_call_refs_ok_def:
-  imported_call_refs_ok (IntCall id) = (FST id <> NONE \/ SND id <> "__init__") /\
+  imported_call_refs_ok (IntCall _ id) = (FST id <> NONE \/ SND id <> "__init__") /\
   imported_call_refs_ok (ExtCall _ _ (_,args,ret) _) =
     (imported_types_refs_ok args /\ imported_type_refs_ok ret) /\
   imported_call_refs_ok _ = T

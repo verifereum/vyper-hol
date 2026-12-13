@@ -466,7 +466,7 @@ Proof
   `IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)])` by
     simp[initial_evaluation_context_def] >>
   `EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_stmts ss)` by
+      (vyperTypeCallGraph$int_calls_stmts_when T ss)` by
     (qpat_assum `ss = subst_consts_stmts _ _` SUBST1_TAC >>
      drule_then (rewrite_tac o single o CONJUNCT2)
        checked_singleton_subst_int_calls >>

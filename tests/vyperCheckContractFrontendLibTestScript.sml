@@ -44,10 +44,10 @@ fun check_call label func ret_ty pop_target expected =
 fun check_bool_call label func expected =
   check_call label func ``JT_Named NONE "bool"`` ``NONE : (expr # base_assignment_target) option`` expected;
 fun internal_call nsid name =
-  ``Call (BaseT BoolT) (IntCall (^nsid, ^name)) [^call_arg] NONE``;
+  ``Call (BaseT BoolT) (IntCall F (^nsid, ^name)) [^call_arg] NONE``;
 val override_call_ctx =
-  ``(0, SOME 0, [], [], [], [],
-      [((SOME 0, "compute"), (NONE, "compute"))], [], [], []) :
+  ``(9, SOME 2, [], [], [], [],
+      [((SOME 2, "compute"), (NONE, "compute"))], [], [], []) :
     int # num option # (string # num) list # string list #
     (string # type) list # ((num option # string) # type) list #
     (((num option # string) # (num option # string)) list) #
@@ -58,7 +58,7 @@ val _ = check_call_with override_call_ctx ``JExplicitSource 0``
   "abstract call links to concrete override"
   (call_attr self_name ``"compute"`` ``NONE : string option``)
   ``JT_Named NONE "bool"`` ``NONE : (expr # base_assignment_target) option``
-  (internal_call ``NONE : num option`` ``"compute"``);
+  ``Call (BaseT BoolT) (IntCall T (NONE,"compute")) [^call_arg] NONE``;
 val _ = check_bool_call "interface before builtin"
   (call_name ``"len"`` ``SOME "interface"``) iface_result;
 val _ = app (fn tc => check_bool_call "builtin with negative interface tag"
@@ -181,7 +181,7 @@ val _ = check_call "module struct constructor explicit source"
 val _ = check_call "module function returning struct"
   (call_attr lib_name ``"foo"`` ``NONE : string option``)
   ``JT_Struct NONE "Record"`` ``NONE : (expr # base_assignment_target) option``
-  ``Call (StructT (SOME 9, "Record")) (IntCall (SOME 7, "foo")) [^call_arg] NONE``;
+  ``Call (StructT (SOME 9, "Record")) (IntCall F (SOME 7, "foo")) [^call_arg] NONE``;
 
 (* Abstract functions are compile-time holes. Translation must link calls to
    the concrete override, remove the ellipsis body from executable modules,

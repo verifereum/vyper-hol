@@ -291,4 +291,3 @@ f28546364e2a3f4b bytes decode-guards  # functional/codegen/storage_variables/tes
 b80faa595bb9f7b9 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append_complex
 ba8711660c718a96 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_append_one_word_element
 ccdc9fbbbd81708f none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append
-2f008b900f3b2617 bytes vyper-5346  # functional/codegen/features/iteration/test_for_in_list::test_iterator_modified_by_abstract_override

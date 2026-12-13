@@ -187,11 +187,11 @@ Theorem target_subscript_index_post_type:
   post_value_type cenv e = expr_type e
 Proof
   strip_tac >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
-  >- (gvs[] >> rename1 `Call ity (IntCall fid) args drv` >>
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
+  >- (gvs[] >> rename1 `Call ity (IntCall abstract fid) args drv` >>
       PairCases_on `fid` >> fs[well_typed_expr_def, expr_type_def] >>
       qpat_assum `well_formed_type env.type_defs ity` mp_tac >>
-      qpat_assum `subscript_vtype bvt (Call ity (IntCall _) _ _) = SOME vt` mp_tac >>
+      qpat_assum `subscript_vtype bvt (Call ity (IntCall _ _) _ _) = SOME vt` mp_tac >>
       rpt (pop_assum kall_tac) >> rpt strip_tac >>
       `is_int_type ity \/ hashmap_key_type ity` by
         (Cases_on `bvt`

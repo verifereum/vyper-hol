@@ -305,7 +305,7 @@ QED
 
 (* A bare global outside the constants' substitution map is an
    immutable: is_bare_global_decl covers only immutables and constants. *)
-Theorem bare_global_not_const_immutable[local]:
+Theorem bare_global_not_const_immutable:
   !ts acc id.
     is_bare_global_decl id ts /\
     ~MEM id (MAP FST (module_consts_env ts acc)) ==>

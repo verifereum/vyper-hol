@@ -148,21 +148,21 @@ QED
 
 Theorem subst_consts_expr_writeable_calls_mods[local]:
   (!env e.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_call (subst_consts_expr_mods env e) = emits_writeable_call e) /\
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_call T (subst_consts_expr_mods env e) = emits_writeable_call T e) /\
   (!env t.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_call_target (subst_consts_btarget_mods env t) = emits_writeable_call_target t) /\
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_call_target T (subst_consts_btarget_mods env t) = emits_writeable_call_target T t) /\
   (!env es.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_calls (subst_consts_exprs_mods env es) = emits_writeable_calls es) /\
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_calls T (subst_consts_exprs_mods env es) = emits_writeable_calls T es) /\
   (!env opt.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_call_opt (subst_consts_opt_mods env opt) = emits_writeable_call_opt opt) /\
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_call_opt T (subst_consts_opt_mods env opt) = emits_writeable_call_opt T opt) /\
   (!env fs.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    emits_writeable_call_named (subst_consts_fields_mods env fs) =
-    emits_writeable_call_named fs)
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    emits_writeable_call_named T (subst_consts_fields_mods env fs) =
+    emits_writeable_call_named T fs)
 Proof
   ho_match_mp_tac subst_consts_expr_mods_ind >>
   rpt strip_tac >> res_tac >>
@@ -172,22 +172,22 @@ Proof
 QED
 
 Theorem subst_consts_writeable_calls_all_mods[local]:
-  (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-  (!e. emits_writeable_call (subst_consts_expr_mods env e) = emits_writeable_call e) /\
-  (!t. emits_writeable_call_target (subst_consts_btarget_mods env t) = emits_writeable_call_target t) /\
-  (!es. emits_writeable_calls (subst_consts_exprs_mods env es) = emits_writeable_calls es) /\
-  (!opt. emits_writeable_call_opt (subst_consts_opt_mods env opt) = emits_writeable_call_opt opt)
+  (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+  (!e. emits_writeable_call T (subst_consts_expr_mods env e) = emits_writeable_call T e) /\
+  (!t. emits_writeable_call_target T (subst_consts_btarget_mods env t) = emits_writeable_call_target T t) /\
+  (!es. emits_writeable_calls T (subst_consts_exprs_mods env es) = emits_writeable_calls T es) /\
+  (!opt. emits_writeable_call_opt T (subst_consts_opt_mods env opt) = emits_writeable_call_opt T opt)
 Proof
   metis_tac[subst_consts_expr_writeable_calls_mods]
 QED
 
 Theorem subst_consts_target_writeable_calls_mods[local]:
   (!env t.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    atarget_emits_writeable_call (subst_consts_target_mods env t) = atarget_emits_writeable_call t) /\
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    atarget_emits_writeable_call T (subst_consts_target_mods env t) = atarget_emits_writeable_call T t) /\
   (!env ts.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    atargets_emit_writeable_call (subst_consts_targets_mods env ts) = atargets_emit_writeable_call ts)
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    atargets_emit_writeable_call T (subst_consts_targets_mods env ts) = atargets_emit_writeable_call T ts)
 Proof
   ho_match_mp_tac subst_consts_target_mods_ind >>
   rpt strip_tac >> res_tac >>
@@ -197,11 +197,11 @@ QED
 
 Theorem subst_consts_stmt_writeable_calls_mods[local]:
   (!env s.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    stmt_emits_writeable_call (subst_consts_stmt_mods env s) = stmt_emits_writeable_call s) /\
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    stmt_emits_writeable_call T (subst_consts_stmt_mods env s) = stmt_emits_writeable_call T s) /\
   (!env ss.
-    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
-    stmts_emit_writeable_call (subst_consts_stmts_mods env ss) = stmts_emit_writeable_call ss)
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call T r) ==>
+    stmts_emit_writeable_call T (subst_consts_stmts_mods env ss) = stmts_emit_writeable_call T ss)
 Proof
   ho_match_mp_tac subst_consts_stmt_mods_ind >>
   rpt strip_tac >> res_tac >>
@@ -227,7 +227,7 @@ Proof
   strip_tac >>
   `!id r. ALOOKUP E id = SOME r ==> int_calls_expr r = []` by
     metis_tac[constant_expr_no_internal_calls] >>
-  `!id r. ALOOKUP E id = SOME r ==> ~emits_writeable_call r` by
+  `!id r. ALOOKUP E id = SOME r ==> ~emits_writeable_call T r` by
     metis_tac[constant_expr_no_writeable_calls] >>
   rewrite_tac[for_rereads_length_def, stmts_contain_writeable_call_def] >>
   drule_then (fn eq => rewrite_tac[eq]) qualified_const_subst_stmts_int_calls >>

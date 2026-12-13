@@ -203,7 +203,7 @@ Definition eval_expr_cps_def:
     eval_exprs_cps cx10 (create_operand_order kind has_salt es) st
       (CreateK (MAP expr_type es) kind has_salt rof
          (blueprint_literal_offset cx10 has_salt es) k) ∧
-  eval_expr_cps cx10 (Call _ (IntCall (ns, fn)) es _) st k =
+  eval_expr_cps cx10 (Call _ (IntCall _ (ns, fn)) es _) st k =
     (case do
       type_check (no_recursion (ns, fn) cx10.stk) "recursion";
       ts <- lift_option_type (get_module_code cx10 ns) "IntCall get_module_code";

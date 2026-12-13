@@ -45,7 +45,7 @@ Theorem grouped_keyword_omitted_store:
 Proof
   strip_tac >>
   `post_value_type (ce with ce_vars := FEMPTY) e = ty` by
-    (`!t fid args drv. e <> Call t (IntCall fid) args drv` by
+    (`!t abstract fid args drv. e <> Call t (IntCall abstract fid) args drv` by
        (rpt strip_tac >> gvs[runtime_constant_expr_def]) >>
      qpat_assum `expr_type e = ty` (SUBST1_TAC o SYM) >>
      irule post_value_type_not_int_call >> first_assum ACCEPT_TAC) >>
