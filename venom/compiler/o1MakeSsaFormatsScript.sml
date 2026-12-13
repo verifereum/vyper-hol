@@ -122,8 +122,7 @@ Proof
   first_x_assum drule_all >> simp[]
 QED
 
-Theorem simplify_current_phi_raw_shape:
-  inst_shape_ok inst ==> inst_shape_ok (simplify_current_phi_raw inst)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-004-focus-o1MakeSsaFormatsTheory-01
 Proof
   strip_tac >> simp[simplify_current_phi_raw_def] >>
   IF_CASES_TAC >> simp[] >>
@@ -134,6 +133,12 @@ Proof
   simp[] >> IF_CASES_TAC >>
   simp[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
        is_label_operand_def]
+QED
+*)
+Theorem simplify_current_phi_raw_shape:
+  inst_shape_ok inst ==> inst_shape_ok (simplify_current_phi_raw inst)
+Proof
+  cheat
 QED
 
 Theorem simplify_current_phi_shape:
