@@ -753,10 +753,13 @@ Resume body_extend_case_full[recheck]:
   extend_rhs_guard_resources_tac >>
   qabbrev_tac `site_decl = \site (tag:(operand # operand # data_location) option). !id path sel.
     site = (PlaceR (MemoryPlace id path),sel) /\ tag = NONE ==>
-    ?ty root_ty etv cap i. cenv.ce_var_type id = SOME ty /\
+    ?ty root_ty i. cenv.ce_var_type id = SOME ty /\
       evaluate_type (get_tenv cx) ty = SOME root_ty /\
-      subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
-      sel = ValueSubscript (IntV i) /\ 0 <= i /\ Num i < cap` >>
+      sel = ValueSubscript (IntV i) /\ 0 <= i /\
+      ((?etv cap. subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
+                   Num i < cap) \/
+       (?tvs. subscripts_type root_ty path = SOME (TupleTV tvs) /\
+              Num i < LENGTH tvs))` >>
   `LIST_REL (\site tag. C sp mid Gm tm target_state site tag /\ site_decl site tag) src tags` by
     simp[Abbr `site_decl`] >>
   extend_recheck_input_frame_tac >>
@@ -827,7 +830,10 @@ Resume body_extend_case_full[recheck_source]:
        (fn th => PURE_REWRITE_TAC[GSYM th]) >> BETA_TAC >>
      POP_ASSUM_LIST kall_tac >>
      Cases_on `tag`
-     >- (simp[NoAsms] >> strip_tac >> simp[append_recheck_index_gas]) >>
+     >- (simp[NoAsms] >> strip_tac >> simp[append_recheck_index_gas] >>
+         simp[recheck_target_index_def,extend_place_def,extend_storage_place_def,
+              check_def,vyperStateTheory.assert_def,ignore_bind_def,bind_def,
+              lift_option_type_def,return_def,oEL_THM]) >>
      qmatch_goalsub_rename_tac `SOME (triple:operand # operand # data_location)` >>
      PairCases_on `triple` >> simp[NoAsms] >> strip_tac >> simp[append_recheck_index_gas]) >>
   suspend "recheck_result"
@@ -884,10 +890,7 @@ Resume body_extend_case_full[immutable_recheck_source]:
      qpat_assum `(\sb G tn t site tag. _) = C`
        (fn th => PURE_REWRITE_TAC[GSYM th]) >> BETA_TAC >>
      POP_ASSUM_LIST kall_tac >>
-     disch_then (qx_choosel_then
-       [`site_owner`,`site_id`,`site_path`,`site_ty`,`itv`,`etv`,`bd`,`i`,
-        `pre_capture`,`post_capture`,`child`] (mp_tac o cj 1)) >>
-     simp[NoAsms,immutable_recheck_index_gas]) >>
+     strip_tac >> gvs[immutable_recheck_index_gas]) >>
   extend_recheck_result_tac (suspend "immutable_recheck_pass")
 QED
 
@@ -3334,8 +3337,6 @@ val extend_immutable_site_prefix_tac =
          MATCH_MP rule o PURE_REWRITE_RULE [GSYM APPEND_ASSOC,APPEND])))
 
 val extend_immutable_site_descriptor_tac =
-  qpat_assum `(\sb G tn t site tag. _) = C` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
-  BETA_TAC >>
   disch_then (qx_choosel_then
     [`site_owner`,`site_id`,`site_path`,`site_ty`,`itv`,`etv`,`bd`,`i`,
      `pre_capture`,`post_capture`,`child`]
@@ -3435,6 +3436,13 @@ Resume body_extend_case_full[immutable_fixed_guard]:
   extend_immutable_site_prefix_tac >>
   qpat_assum `guard_rel (pv,sel) NONE` mp_tac >>
   simp_tac bool_ss [Abbr `guard_rel`] >>
+  qpat_assum `(\sb G tn t site tag. _) = C` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+  BETA_TAC >> disch_then DISJ_CASES_TAC
+  >- suspend "immutable_fixed_array_guard" >> suspend "immutable_tuple_guard"
+QED
+
+Resume body_extend_case_full[immutable_fixed_array_guard]:
+  qpat_x_assum `?site_owner site_id site_path site_ty itv etv bd i initial final child. _` mp_tac >>
   extend_immutable_site_descriptor_tac >>
   extend_immutable_site_root_tac >>
   extend_immutable_site_value_tac >>
@@ -3451,6 +3459,43 @@ Resume body_extend_case_full[immutable_fixed_guard]:
   qpat_assum `Num i < bound` (fn bound_ok =>
     Cases_on `av` >>
     simp[NoAsms,value_has_type_def,vyperValueOperationTheory.array_length_def,bound_ok])
+QED
+
+Resume body_extend_case_full[immutable_tuple_guard]:
+  qpat_x_assum `?site_owner site_id site_path site_ty itv tvs i initial final child. _` mp_tac >>
+  disch_then (qx_choosel_then
+    [`site_owner`,`site_id`,`site_path`,`site_ty`,`itv`,`tvs`,`i`,
+     `pre_capture`,`post_capture`,`child`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  extend_immutable_site_root_tac >>
+  extend_immutable_site_value_tac >>
+  extend_immutable_site_lookup_tac >>
+  extend_immutable_site_subst_tac >>
+  `?v. evaluate_subscripts itv iv prefix = INL v` by
+    (match_mp_tac (Q.INST [`cx` |-> `cx`, `ee` |-> `rhs_state`, `owner` |-> `place_src`,
+       `id` |-> `place_id`, `imms` |-> `imms`, `pre` |-> `pre`]
+       (Q.SPECL [`prefix`, `TupleTV tvs`] extend_immutable_recheck_path)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `value_has_type (TupleTV tvs) v` by
+    (irule vyperPlaceStatePreservationTheory.evaluate_subscripts_type >>
+     qexistsl_tac [`iv`,`prefix`,`itv`] >> simp[]) >>
+  `?vs. v = ArrayV (TupleV vs) /\ LENGTH vs = LENGTH tvs` by
+    (qpat_assum `value_has_type (TupleTV tvs) v` mp_tac >>
+     Cases_on `v` >> simp[NoAsms,value_has_type_def] >>
+     rename1 `ArrayV av` >> Cases_on `av` >>
+     simp[NoAsms,value_has_type_def,values_have_types_length]) >>
+  qpat_x_assum `v = ArrayV (TupleV vs)` SUBST_ALL_TAC >>
+  map_every (fn fact => qpat_assum fact mp_tac)
+    [`ALOOKUP rhs_state.immutables cx.txn.target = SOME imms`,
+     `FLOOKUP (get_source_immutables place_src imms) place_id = SOME (itv,iv)`,
+     `subscripts_type itv prefix = SOME (TupleTV tvs)`,
+     `evaluate_subscripts itv iv prefix = INL (ArrayV (TupleV vs))`,
+     `LENGTH vs = LENGTH tvs`, `0 <= i`, `Num i < LENGTH tvs`] >>
+  POP_ASSUM_LIST kall_tac >> rpt disch_tac >>
+  simp[recheck_target_index_def,extend_place_def,place_type_value_def,read_place_def,
+       get_immutables_def,get_address_immutables_def,ignore_bind_def,bind_def,return_def,
+       lift_option_type_def,lift_sum_def,evaluate_subscripts_def,
+       vyperValueOperationTheory.array_index_def,oEL_THM]
 QED
 
 Resume body_extend_case_full[storage_post_finite]:
@@ -3491,6 +3536,8 @@ Resume body_extend_case_full[immutable_dynamic_guard]:
      qpat_assum `guard_rel (pv,sel) (SOME h)` mp_tac >>
      simp_tac bool_ss [Abbr `guard_rel`]) >>
   qpat_assum `C a J tf current (pv,sel) (SOME h)` mp_tac >>
+  qpat_assum `(\sb G tn t site tag. _) = C` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+  BETA_TAC >> simp_tac bool_ss [optionTheory.NOT_SOME_NONE] >>
   extend_immutable_site_descriptor_tac >>
   extend_immutable_site_root_tac >>
   extend_immutable_site_value_tac >>
