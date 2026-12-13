@@ -82,18 +82,21 @@ Theorem bool_chain_used_default_bind_prefix:
     storage_trace_domain pushed st0 es.storage_trace /\
     gas_admissible (next (svs ++ dvs)) P es /\
     (!H. valid_horizon pushed st0 H es.storage_trace ==>
-      intcall_args_stage_post (DF,lo,d,ctx,func,ce,pushed,tenv with current_src := NONE)
+      intcall_args_stage_post
+        (DF,lo,d,ctx,func,ce,pushed,tenv with current_src := NONE,
+         accs0 ++ FLAT (MAP (expr_accesses ce.ce_modules) ds0))
         ([]:expr list,sa,s0,es0,G0,tn0,sf)
         ([],[],[],sops ++ dops,svs ++ dvs,stys ++ tys0,sflags ++ flags0,pin,clean_words,keep_sites)
         H (INL [] : value list + exception) es G tn s) ==>
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       pushed st0 (next (svs ++ dvs)) (es,s,G,tn)) ==>
   !rs si shi flags dtys ops vals ptys pflags es s G tn.
-  bool_chain_default_ready
-    (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,pushed,tenv with current_src := NONE,st0)
-    (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites) next P rs
-    (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
   (?done dops dvs fs ts prev.
+    bool_chain_default_ready
+    (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,pushed,tenv with current_src := NONE,st0)
+    (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites,
+     accs0 ++ FLAT (MAP (expr_accesses ce.ce_modules) done)) next P rs
+    (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
     ds0 = done ++ rs /\ flags0 = fs ++ flags /\ tys0 = ts ++ dtys /\
     LENGTH done = LENGTH fs /\ LENGTH done = LENGTH ts /\
     ops = sops ++ dops /\ vals = svs ++ dvs /\ ptys = stys ++ ts /\ pflags = sflags ++ fs /\
@@ -109,11 +112,12 @@ Theorem bool_chain_used_default_bind_prefix:
 Proof
   strip_tac >>
   qabbrev_tac `ready = \rs (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn).
-    bool_chain_default_ready
-      (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,pushed,tenv with current_src := NONE,st0)
-      (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites) next P rs
-      (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
     (?done dops dvs fs ts prev.
+      bool_chain_default_ready
+      (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,pushed,tenv with current_src := NONE,st0)
+      (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites,
+       accs0 ++ FLAT (MAP (expr_accesses ce.ce_modules) done)) next P rs
+      (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
       ds0 = done ++ rs /\ flags0 = fs ++ flags /\ tys0 = ts ++ dtys /\
       LENGTH done = LENGTH fs /\ LENGTH done = LENGTH ts /\
       ops = sops ++ dops /\ vals = svs ++ dvs /\ ptys = stys ++ ts /\ pflags = sflags ++ fs /\

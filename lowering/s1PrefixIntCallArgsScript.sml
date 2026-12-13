@@ -211,7 +211,7 @@ QED
 Resume intcall_args_prefix[run_supplied]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,st2a)
         (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,
          [],[],[],[],pin,T,T))
@@ -477,7 +477,8 @@ QED
 Resume intcall_args_prefix[run_defaults]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cxd) cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)
-     (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd)
+     (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd,
+        FLAT (MAP (expr_accesses cenv.ce_modules) es))
         (ds,sa,s0,es0,G0,tn0,st3)
         (DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),def_ops,
          sup_ops,xs,TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs,pin,T,T))

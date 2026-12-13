@@ -197,7 +197,9 @@ Theorem bool_chain_defaults_to_invoke_projected_prefix:
   storage_trace_domain cxd st0 ed.storage_trace /\
   gas_admissible (next vals) P ed /\
   (!H. valid_horizon cxd st0 H ed.storage_trace ==>
-    intcall_args_stage_post (DF,lo,d,ctx,func,dc,cxd,tenv with current_src := NONE)
+    intcall_args_stage_post
+      (DF,lo,d,ctx,func,dc,cxd,tenv with current_src := NONE,
+       FLAT (MAP (expr_accesses cenv.ce_modules) (es ++ ds)))
       ([]:expr list,sa,s0,es0,G0,tn0,st3) ([],[],[],ops,vals,ptys,pflags,pin,T,T)
       H (INL [] : value list + exception) ed Gd tnd u) /\
   (* The actual source continuation, after restoring the caller's scope. *)
@@ -525,7 +527,7 @@ Theorem bool_chain_defaults_to_invoke_prefix:
   pflags = TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs /\
   bool_chain_default_ready (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,dc,cxd,
        tenv with current_src := NONE,st0)
-    (sa,s0,es0,G0,tn0,st3,sh_st3,pin,T,T) next P []
+    (sa,s0,es0,G0,tn0,st3,sh_st3,pin,T,T,FLAT (MAP (expr_accesses cenv.ce_modules) (es ++ ds))) next P []
     (si,shi,[],[],ops,vals,ptys,pflags) (ed,u,Gd,tnd) /\
   (* The actual source continuation, after restoring the caller's scope. *)
   after_defaults = (\prev dvs.
