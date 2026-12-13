@@ -48,6 +48,8 @@ Ancestors
   gasOutcomeInitialDomainMods[qualified] exprSimAbiDecodeCompose[qualified]
   bodyAppendStorageLinkedSource bodyAppendMainSource bodyFullTargetDefs[qualified] internalReturnMemoryMem[qualified] bodyAppendToplevelWordEntry[qualified] bodySliceCodeSourceMods[qualified]
 
+Libs bodyArrayRecheckLib
+
 val _ = Parse.hide "body";
 
 Theorem append_staged_store_path[local]:
@@ -6810,7 +6812,7 @@ Resume append_mapping_reference_key_run[finish]:
         (drule_then strip_assume_tac) >> fs[expr_post_def]) >>
   metis_tac[valid_horizon_frame,storage_trace_frame_extend_place]
 QED
-Finalise append_mapping_reference_key_run
+Finalise append_mapping_reference_key_run[local]
 
 Theorem append_mapping_literal_read[local]:
   expr_body_pre_mods mods cenv cx env e mid /\
@@ -6997,7 +6999,7 @@ Resume append_mapping_reference_literal_run[finish]:
         (drule_then strip_assume_tac) >> fs[target_post_def]) >>
   metis_tac[valid_horizon_frame,storage_trace_frame_extend_place]
 QED
-Finalise append_mapping_reference_literal_run
+Finalise append_mapping_reference_literal_run[local]
 
 Theorem append_mapping_extension_ptr_ok[local]:
   extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v) mid =
@@ -7549,7 +7551,7 @@ Resume append_reference_capture_model[tuple]:
   disj2_tac >> disj2_tac >> qexists_tac `tvs` >> simp[]
 QED
 
-Finalise append_reference_capture_model
+Finalise append_reference_capture_model[local]
 
 (* A linked index only consumes its own gas marks. These replay equations
  * expose its concrete endpoint without re-running either source prefix. *)
@@ -8447,7 +8449,7 @@ Resume append_nested_target_reference_core[attribute]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise append_nested_target_reference_core
+Finalise append_nested_target_reference_core[local]
 
 (* Declaration evidence is independent of the current source and machine
  * states. Keep it alongside the observations on the very same tags. *)
@@ -10247,46 +10249,12 @@ QED
 Finalise append_reference_recheck_head
 
 Resume body_append_nested_frag_full[linked_recheck_head]:
-  qx_genl_tac [`pre`,`pv`,`sel`,`rest`,`tag`] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `sites = src` by
-    (qpat_assum `pre ++ [_] ++ rest = sites` mp_tac >>
-     Cases_on `overlap` >> simp[NoAsms,Abbr `sites`,listTheory.APPEND_eq_NIL]) >>
-  `pre ++ (pv,sel)::rest = src` by
-    (qpat_assum `pre ++ [_] ++ rest = sites` mp_tac >>
-     simp[listTheory.APPEND_ASSOC]) >>
-  `C sm rhs_state Gr trhs u (pv,sel) tag /\ site_decl (pv,sel) tag` by
-    fs[Abbr `guard_rel`] >>
-  pop_assum (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`C` |-> `C`, `site_decl` |-> `site_decl`, `bt` |-> `t`,
-    `st` |-> `gas_target`, `target_place` |-> `PlaceR p`, `src` |-> `src`,
-    `mid` |-> `mid`, `mods` |-> `cenv.ce_modules`, `env` |-> `env`,
-    `ctx` |-> `ctx`, `func` |-> `func`, `st0` |-> `st0`, `H` |-> `H`,
-    `DF` |-> `DF`, `lo` |-> `lo`, `d` |-> `d`, `pre` |-> `pre`,
-    `rest` |-> `rest`, `pv` |-> `pv`, `sel` |-> `sel`, `tag` |-> `tag`]
-    append_reference_recheck_head) >>
-  qpat_assum `sites = src` (fn th => PURE_REWRITE_TAC[th]) >>
+  bodyArrayRecheckLib.prepare_head append_reference_recheck_head >>
   simp[Abbr `site_decl`]
 QED
 
 Resume body_append_nested_frag_full[linked_recheck_source]:
-  `!tail. recheck_target_indices cx sites (rhs_state with gas_obs := tail) =
-     (FST (recheck_target_indices cx sites rhs_state),rhs_state with gas_obs := tail)` by
-    (irule append_recheck_list_gas >> qx_genl_tac [`pv`,`sel`] >> strip_tac >>
-     drule_all_then (qx_choose_then `tag` (mp_tac o cj 2)) listTheory.LIST_REL_MEM_IMP >>
-     simp[NoAsms,Abbr `guard_rel`] >>
-     disch_then (CONJUNCTS_THEN2 mp_tac kall_tac) >>
-     qpat_assum `(\sb ee G tn t site tag. _) = C`
-       (fn th => PURE_REWRITE_TAC[GSYM th]) >> BETA_TAC >>
-     POP_ASSUM_LIST kall_tac >>
-     Cases_on `tag`
-     >- (simp[NoAsms] >> strip_tac >>
-         simp[append_recheck_index_gas] >>
-         simp[recheck_target_index_def,extend_place_def,
-              extend_storage_place_def,check_def,vyperStateTheory.assert_def,
-              ignore_bind_def,bind_def,lift_option_type_def,return_def,oEL_THM]) >>
-     qmatch_goalsub_rename_tac `SOME (triple:operand # operand # data_location)` >>
-     PairCases_on `triple` >> simp[NoAsms] >> strip_tac >> simp[append_recheck_index_gas]) >>
+  bodyArrayRecheckLib.recheck_source append_recheck_list_gas append_recheck_index_gas >>
   suspend "linked_recheck_result"
 QED
 

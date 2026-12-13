@@ -2773,7 +2773,6 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `lo = SND _` kall_tac >>
   qpat_x_assum `o2pc = build_offset_to_pc _` kall_tac >>
-  qpat_x_assum `n2w initial_fmp = _` kall_tac >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >> strip_tac >>
   `!n. n <= LENGTH (execute_plan initial_fmp ops) ==>
@@ -2789,12 +2788,7 @@ Proof
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
   qpat_x_assum `!b. inst.inst_operands = [Lit b] ==> _` kall_tac >>
   `~MEM (Var out) ps.ps_stack /\ Var out NOTIN FDOM ps.ps_spilled` by
-    (conj_tac >> strip_tac
-     >- (qpat_assum `EVERY _ ps.ps_stack`
-           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-         disch_then (qspec_then `Var out` mp_tac) >> simp[])
-     >- (qpat_assum `!op. op IN FDOM ps.ps_spilled ==> _`
-           (qspec_then `Var out` mp_tac) >> simp[])) >>
+    (irule singleton_plan_output_fresh >> qexists_tac `inst.inst_outputs` >> simp[]) >>
   qabbrev_tac `emit = ps with ps_stack := SNOC (Var out) ps.ps_stack` >>
   qabbrev_tac `push = SOInitialFmp (w2n bound)` >>
   `?tail q. ops = push :: tail /\ ps' = release_dead_spills next_liveness q /\
@@ -2808,15 +2802,15 @@ Proof
           generate_emit_ops_def, stack_pop_def, stack_push_def, Abbr `push`,
           Abbr `emit`, cj 1 popmany_plan_def, initial_fmp_dead_popmany] >>
      TRY (pairarg_tac >> simp[]) >> metis_tac[]) >>
-  `asm_block_at prog as.as_pc [AsmPush
-      (encode_num_bytes (initial_fmp_value initial_fmp (w2n bound)))] /\
+  `asm_block_at prog as.as_pc (execute_plan initial_fmp [push]) /\
    asm_block_at prog (as.as_pc + 1) (execute_plan initial_fmp tail)` by
     (qpat_x_assum `asm_block_at _ _ _` mp_tac >>
      simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons, Abbr `push`]) >>
-  drule_all initial_fmp_push_venom_asm_rel >>
-  disch_then (qspec_then `o2pc` strip_assume_tac) >>
-  `venom_asm_rel lo emit vs' st'` by
-    (simp[Abbr `emit`] >> irule venom_asm_rel_push_lit_as_fresh_var >> simp[]) >>
+  `?st'. asm_steps lo o2pc prog 1 as = AsmOK st' /\
+         venom_asm_rel lo emit vs' st' /\ st'.as_pc = as.as_pc + 1` by
+    (simp[Abbr `emit`] >> irule initial_fmp_emit_update_var_bridge >>
+     fs[Abbr `push`]) >>
+  pop_assum strip_assume_tac >>
   `asm_block_at prog st'.as_pc (execute_plan initial_fmp tail)` by simp[] >>
   `?st. asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp tail)) st' = AsmOK st /\
         venom_asm_rel lo q vs' st /\
@@ -2912,7 +2906,6 @@ Theorem initial_fmp_inst_ok_sim_marked_count_reloc:
 Proof
   rpt strip_tac >>
   qpat_x_assum `o2pc = build_offset_to_pc _` kall_tac >>
-  qpat_x_assum `n2w initial_fmp = _` kall_tac >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >> strip_tac >>
   `!n. n <= LENGTH (execute_plan initial_fmp ops) ==>
@@ -2928,12 +2921,7 @@ Proof
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
   qpat_x_assum `!b. inst.inst_operands = [Lit b] ==> _` kall_tac >>
   `~MEM (Var out) ps.ps_stack /\ Var out NOTIN FDOM ps.ps_spilled` by
-    (conj_tac >> strip_tac
-     >- (qpat_assum `EVERY _ ps.ps_stack`
-           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-         disch_then (qspec_then `Var out` mp_tac) >> simp[])
-     >- (qpat_assum `!op. op IN FDOM ps.ps_spilled ==> _`
-           (qspec_then `Var out` mp_tac) >> simp[])) >>
+    (irule singleton_plan_output_fresh >> qexists_tac `inst.inst_outputs` >> simp[]) >>
   qabbrev_tac `emit = ps with ps_stack := SNOC (Var out) ps.ps_stack` >>
   qabbrev_tac `push = SOInitialFmp (w2n bound)` >>
   `?tail q. ops = push :: tail /\ ps' = release_dead_spills next_liveness q /\
@@ -2947,15 +2935,15 @@ Proof
           generate_emit_ops_def, stack_pop_def, stack_push_def, Abbr `push`,
           Abbr `emit`, cj 1 popmany_plan_def, initial_fmp_dead_popmany] >>
      TRY (pairarg_tac >> simp[]) >> metis_tac[]) >>
-  `asm_block_at prog as.as_pc [AsmPush
-      (encode_num_bytes (initial_fmp_value initial_fmp (w2n bound)))] /\
+  `asm_block_at prog as.as_pc (execute_plan initial_fmp [push]) /\
    asm_block_at prog (as.as_pc + 1) (execute_plan initial_fmp tail)` by
     (qpat_x_assum `asm_block_at _ _ _` mp_tac >>
      simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons, Abbr `push`]) >>
-  drule_all initial_fmp_push_venom_asm_rel >>
-  disch_then (qspec_then `o2pc` strip_assume_tac) >>
-  `venom_asm_rel lo emit vs' st'` by
-    (simp[Abbr `emit`] >> irule venom_asm_rel_push_lit_as_fresh_var >> simp[]) >>
+  `?st'. asm_steps lo o2pc prog 1 as = AsmOK st' /\
+         venom_asm_rel lo emit vs' st' /\ st'.as_pc = as.as_pc + 1` by
+    (simp[Abbr `emit`] >> irule initial_fmp_emit_update_var_bridge >>
+     fs[Abbr `push`]) >>
+  pop_assum strip_assume_tac >>
   `asm_block_at prog st'.as_pc (execute_plan initial_fmp tail)` by simp[] >>
   `?st. asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp tail)) st' = AsmOK st /\
         venom_asm_rel lo q vs' st /\
@@ -2991,14 +2979,6 @@ Proof
   qpat_assum `!n. n <= _ ==> create_safe_prefix _ _ _ n _`
     (qspec_then `LENGTH (execute_plan initial_fmp ops)` mp_tac) >> simp[]
 QED
-
-(*
-Resume initial_fmp_inst_ok_sim_marked_count[canonical]:
-  cheat
-QED
-*)
-
-(* Finalise initial_fmp_inst_ok_sim_marked_count *)
 
 Theorem initial_fmp_inst_ok_sim_marked:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
@@ -3073,12 +3053,7 @@ Proof
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
   qpat_x_assum `!b. inst.inst_operands = [Lit b] ==> _` kall_tac >>
   `~MEM (Var out) ps.ps_stack /\ Var out NOTIN FDOM ps.ps_spilled` by
-    (conj_tac >> strip_tac
-     >- (qpat_assum `EVERY _ ps.ps_stack`
-           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-         disch_then (qspec_then `Var out` mp_tac) >> simp[])
-     >- (qpat_assum `!op. op IN FDOM ps.ps_spilled ==> _`
-           (qspec_then `Var out` mp_tac) >> simp[])) >>
+    (irule singleton_plan_output_fresh >> qexists_tac `inst.inst_outputs` >> simp[]) >>
   qabbrev_tac `emit = ps with ps_stack := SNOC (Var out) ps.ps_stack` >>
   qabbrev_tac `push = SOInitialFmp (w2n bound)` >>
   `?tail q. ops = push :: tail /\ ps' = release_dead_spills next_liveness q /\
@@ -3092,15 +3067,15 @@ Proof
           generate_emit_ops_def, stack_pop_def, stack_push_def, Abbr `push`,
           Abbr `emit`, cj 1 popmany_plan_def, initial_fmp_dead_popmany] >>
      TRY (pairarg_tac >> simp[]) >> metis_tac[]) >>
-  `asm_block_at prog as.as_pc [AsmPush
-      (encode_num_bytes (initial_fmp_value initial_fmp (w2n bound)))] /\
+  `asm_block_at prog as.as_pc (execute_plan initial_fmp [push]) /\
    asm_block_at prog (as.as_pc + 1) (execute_plan initial_fmp tail)` by
     (qpat_x_assum `asm_block_at _ _ _` mp_tac >>
      simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons, Abbr `push`]) >>
-  drule_all initial_fmp_push_venom_asm_rel >>
-  disch_then (qspec_then `o2pc` strip_assume_tac) >>
-  `venom_asm_rel lo emit vs' st'` by
-    (simp[Abbr `emit`] >> irule venom_asm_rel_push_lit_as_fresh_var >> simp[]) >>
+  `?st'. asm_steps lo o2pc prog 1 as = AsmOK st' /\
+         venom_asm_rel lo emit vs' st' /\ st'.as_pc = as.as_pc + 1` by
+    (simp[Abbr `emit`] >> irule initial_fmp_emit_update_var_bridge >>
+     fs[Abbr `push`]) >>
+  pop_assum strip_assume_tac >>
   `asm_block_at prog st'.as_pc (execute_plan initial_fmp tail)` by simp[] >>
   `?st. asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp tail)) st' = AsmOK st /\
         venom_asm_rel lo q vs' st /\
@@ -3252,14 +3227,6 @@ Proof
     (qspec_then `1 + LENGTH (execute_plan initial_fmp [SOPop 1])` mp_tac) >>
   simp[execute_plan_def, exec_stack_op_def]
 QED
-
-(*
-Resume initial_fmp_inst_ok_sim_marked[canonical]:
-  cheat
-QED
-*)
-
-(* Finalise initial_fmp_inst_ok_sim_marked *)
 
 (* The BUMP case of gen_inst_ok_sim_marked. *)
 Theorem bump_inst_ok_sim_marked_count:

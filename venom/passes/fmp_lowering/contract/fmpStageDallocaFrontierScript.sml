@@ -71,10 +71,14 @@ Theorem fmp_guard_worklist[local]:
   P NONE /\ P seed /\
   (!a b. P a /\ P b ==> P (fmp_reclaim_option_join a b)) /\
   (!p i a. MEM i (fn_insts fn) /\ P a ==> P (transfer p i a)) ==>
-  let res = SND (wl_iterate_fuel fuel changed
+  FEVERY (P o SND)
+    (SND (wl_iterate_fuel fuel changed
       (fmp_process_block transfer (SOME (entry,seed)) cfg fn.fn_blocks)
-      deps wl (init_df_state NONE labels))
-  in FEVERY (P o SND) res.ds_boundary /\ FEVERY (P o SND) res.ds_inst
+      deps wl (init_df_state NONE labels))).ds_boundary /\
+  FEVERY (P o SND)
+    (SND (wl_iterate_fuel fuel changed
+      (fmp_process_block transfer (SOME (entry,seed)) cfg fn.fn_blocks)
+      deps wl (init_df_state NONE labels))).ds_inst
 Proof
   strip_tac >> simp[] >>
   qmatch_goalsub_abbrev_tac `SND (wl_iterate_fuel fuel changed process deps wl init)` >>
