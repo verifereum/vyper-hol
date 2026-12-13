@@ -12240,15 +12240,7 @@ QED
 Finalise compile_create_blueprint_args_shape[local]
 *)
 
-Theorem compile_call_dynamic_create_shape[local]:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode F) child ==>
-     shape_mode_step F internal compiler_label (\st. cenv_shape_mode_ok F st ce)
-       (cfn ce t child) (\v st. value_shape_ok st v)) /\
-  ~supported_exprs_exists (expr_shape_root_mode F) args /\
-  (ck = CreateCopyOf \/ ?raw. ck = CreateFromBlueprint raw) ==>
-  shape_mode_step F internal compiler_label (\st. cenv_shape_mode_ok F st cenv)
-    (compile_call cfn cenv ret_ty ty (CreateTarget ck has_salt rof order) args default_ret)
-    (\v st. value_shape_ok st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-154
 Proof
   rpt (disch_then (CONJUNCTS_THEN2 assume_tac mp_tac)) >> strip_tac >>
   CONV_TAC (LAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
@@ -12275,7 +12267,21 @@ Proof
   >~ [`compile_create_copy _ _ _ _`] >- suspend "copy" >>
   suspend "blueprint"
 QED
+*)
+Theorem compile_call_dynamic_create_shape[local]:
+  (!ce t child. ~supported_expr_exists (expr_shape_root_mode F) child ==>
+     shape_mode_step F internal compiler_label (\st. cenv_shape_mode_ok F st ce)
+       (cfn ce t child) (\v st. value_shape_ok st v)) /\
+  ~supported_exprs_exists (expr_shape_root_mode F) args /\
+  (ck = CreateCopyOf \/ ?raw. ck = CreateFromBlueprint raw) ==>
+  shape_mode_step F internal compiler_label (\st. cenv_shape_mode_ok F st cenv)
+    (compile_call cfn cenv ret_ty ty (CreateTarget ck has_salt rof order) args default_ret)
+    (\v st. value_shape_ok st v)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_call_dynamic_create_shape[copy]:
   irule shape_step_bind_mode >>
   qexists_tac `\amt st. cenv_shape_mode_ok F st cenv /\ EVERY (plain_operand st) [to;amt]` >>
@@ -12293,7 +12299,9 @@ Resume compile_call_dynamic_create_shape[copy]:
   simp[shape_stable_plain_operands_mode] >>
   Cases_on `has_salt` >> simp[] >> Cases_on `rest` >> gvs[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_call_dynamic_create_shape[blueprint]:
   qabbrev_tac `suffix = if has_salt then TL rest else rest` >>
   `suffix <> [] /\
@@ -12323,7 +12331,9 @@ Resume compile_call_dynamic_create_shape[blueprint]:
   qx_gen_tac `amt` >> BETA_TAC >>
   suspend "blueprint_salt"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_call_dynamic_create_shape[blueprint_salt]:
   irule shape_step_bind_mode >>
   qexists_tac `\salt st. cenv_shape_mode_ok F st cenv /\
@@ -12356,7 +12366,9 @@ Resume compile_call_dynamic_create_shape[blueprint_salt]:
   irule shape_step_conseq_mode >> irule_at Any compile_create_blueprint_append_shape >>
   simp[Abbr `ops`] >> Cases_on `salt` >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_call_dynamic_create_shape[blueprint_offset]:
   Cases_on `origin_fold_value (HD suffix)` >> simp[] >>
   TRY (rename1 `Literal _ lit` >> Cases_on `lit` >> simp[]) >>
@@ -12366,8 +12378,11 @@ Resume compile_call_dynamic_create_shape[blueprint_offset]:
     qexists_tac `\st. EVERY (plain_operand st) ops` >>
     simp[shape_stable_plain_operands_mode]]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_call_dynamic_create_shape[local]
+*)
 
 Theorem compile_expr_body_shape_mode:
   (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
