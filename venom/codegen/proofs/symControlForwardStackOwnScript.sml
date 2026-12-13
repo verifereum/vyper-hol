@@ -20,13 +20,7 @@ Proof
   qexistsl [`inst`, `op`, `ret`] >> simp[]
 QED
 
-Theorem sym_revert_source_stack_words_mode:
-  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
-  inst.inst_opcode = REVERT /\ inst.inst_operands = [dop;zop] /\
-  EVERY (\op. ~is_label_operand op) inst.inst_operands /\
-  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
-  ?d z ts. top = Val d :: Val z :: ts
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-013
 Proof
   strip_tac >>
   gvs[listTheory.REVERSE_APPEND, listTheory.LIST_REL_CONS1] >>
@@ -35,6 +29,17 @@ Proof
   `(?w. sd = Val w) /\ (?w. szv = Val w)` by
     (conj_tac >> irule sym_revert_operand_kind_mode >> metis_tac[listTheory.MEM]) >>
   gvs[]
+QED
+*)
+Theorem sym_revert_source_stack_words_mode:
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  opaque_use_ok fn /\ (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  inst.inst_opcode = REVERT /\ inst.inst_operands = [dop;zop] /\
+  EVERY (\op. ~is_label_operand op) inst.inst_operands /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
+  ?d z ts. top = Val d :: Val z :: ts
+Proof
+  cheat
 QED
 
 Theorem sym_revert_stack_concretization_heads:

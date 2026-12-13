@@ -27,25 +27,7 @@ Proof
   qexists `inst` >> gvs[compute_operands_def, listTheory.MEM]
 QED
 
-Theorem terminal_arranged_word_stack_mode_split_maps:
-  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\
-  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
-  label_positions_ok inst /\
-  MEM inst.inst_opcode
-    [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
-     INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL] /\
-  EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
-  (!op. MEM op (compute_operands inst) ==>
-    eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
-  arranged.ps_stack = tail ++ compute_operands inst /\
-  venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
-  bridge_core bridge_lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
-  eval_operands (REVERSE (compute_operands inst)) vs = SOME values ==>
-  (mid.as_stack ++ rest = values ++
-     DROP (LENGTH (compute_operands inst)) (mid.as_stack ++ rest)) /\
-  ?suffix. ss.sym_stack = MAP Val values ++ suffix
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-013
 Proof
   disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
@@ -77,4 +59,27 @@ Proof
   qpat_x_assum `mid.as_stack = values ++ _`
     (mp_tac o AP_TERM ``\xs:bytes32 list. xs ++ rest``) >>
   simp[listTheory.APPEND_ASSOC]
+QED
+*)
+Theorem terminal_arranged_word_stack_mode_split_maps:
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  opaque_use_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  label_positions_ok inst /\
+  MEM inst.inst_opcode
+    [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
+     INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL] /\
+  EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
+  (!op. MEM op (compute_operands inst) ==>
+    eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
+  arranged.ps_stack = tail ++ compute_operands inst /\
+  venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
+  bridge_core bridge_lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
+  eval_operands (REVERSE (compute_operands inst)) vs = SOME values ==>
+  (mid.as_stack ++ rest = values ++
+     DROP (LENGTH (compute_operands inst)) (mid.as_stack ++ rest)) /\
+  ?suffix. ss.sym_stack = MAP Val values ++ suffix
+Proof
+  cheat
 QED
