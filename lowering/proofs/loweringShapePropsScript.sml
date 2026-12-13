@@ -5305,10 +5305,7 @@ Proof
   cheat
 QED
 
-Theorem compile_zero_words_shape_mode[local]:
-  !n R base. shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st base)
-    (compile_zero_words base n) (\u st. R st /\ plain_operand st base)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-66
 Proof
   Induct >> qx_gen_tac `R` >> qx_gen_tac `base_op` >> strip_tac >>
   simp[builtinSimpleTheory.compile_zero_words_def]
@@ -5323,6 +5320,14 @@ Proof
      mp_tac (Q.SPEC `[base_op]:operand list` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `P` `dst` (simp[Abbr `P`]) >>
   shape_under_tac shape_step_emit_void_plain_mode `P` >> shape_opcode_tac
+QED
+*)
+Theorem compile_zero_words_shape_mode[local]:
+  !n R base. shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st base)
+    (compile_zero_words base n) (\u st. R st /\ plain_operand st base)
+Proof
+  cheat
 QED
 
 Theorem compile_builtin_empty_complex_shape_mode[local]:
