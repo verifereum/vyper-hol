@@ -200,7 +200,11 @@ Resume ifexp_arm_conditional_from_step[selected]:
     (assume_tac o SIMP_RULE (srw_ss()) [FORALL_AND_THM, IMP_CONJ_THM]) >>
   qpat_x_assum `!gs ee tv z G tn. _`
     (qspecl_then [`gas_explicit marks u.vs_gas_readings`,`ee`,`tv`,`z`,`G`,`tn`] mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
+  impl_tac >-
+   (simp[] >>
+    qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?val. _` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> simp[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
+  strip_tac >>
   suspend "pure"
 QED
 
