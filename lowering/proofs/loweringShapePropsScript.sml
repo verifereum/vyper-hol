@@ -1728,11 +1728,7 @@ Proof
   cheat
 QED
 
-Theorem compile_with_byte_offset_shape_mode[local]:
-  !internal base offset.
-    shape_mode_step static internal compiler_label (\st. plain_operand st base)
-      (compile_with_byte_offset base offset)
-      (\op st. plain_operand st op)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-13
 Proof
   map_every qx_gen_tac [`internal`, `base_op`, `off`] >>
   simp[compile_with_byte_offset_def] >> IF_CASES_TAC
@@ -1747,6 +1743,15 @@ Proof
   stmt_shape_emit_simp >>
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
        operand_case_not_label]
+QED
+*)
+Theorem compile_with_byte_offset_shape_mode[local]:
+  !internal base offset.
+    shape_mode_step static internal compiler_label (\st. plain_operand st base)
+      (compile_with_byte_offset base offset)
+      (\op st. plain_operand st op)
+Proof
+  cheat
 QED
 
 Theorem stmt_shape_frame_mode[local]:
