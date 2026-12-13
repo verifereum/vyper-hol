@@ -925,7 +925,7 @@ Theorem bound_labels_intcall[local]:
   (!l. compiler_label l ==> P l) /\
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
-    (SND (compile_call cfn ce ret_ty ty (IntCall fid) args default_ret s))))
+    (SND (compile_call cfn ce ret_ty ty (IntCall abstract fid) args default_ret s))))
 Proof
   strip_tac >> Cases_on `ce.ce_func_info (nsid_to_string fid)` >>
   rename1 `ce.ce_func_info (nsid_to_string fid) = (num_ret, meta_pair)` >>

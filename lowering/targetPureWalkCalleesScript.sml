@@ -30,7 +30,7 @@ Theorem target_walk_callee_mutability:
   cenv.ce_func_mutability = build_func_mutability (cx_tops cx) /\
   supported_program (cx_tops cx) /\
   IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-  ~call_can_mutate cenv (IntCall (NONE,name)) /\
+  ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
   lookup_callable_function cx.in_deploy name (cx_tops cx) =
     SOME (mut,nr,args,dflts,ret,body) ==>
   mut = View \/ mut = Pure
@@ -77,7 +77,7 @@ Theorem target_walk_callee_syntax:
      function_mutability_ok [(NONE,cx_tops cx)] vis mut nr dflts body) /\
   supported_program (cx_tops cx) /\
   IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-  ~call_can_mutate cenv (IntCall (NONE,name)) /\
+  ~call_can_mutate cenv (IntCall abstract (NONE,name)) /\
   lookup_callable_function cx.in_deploy name (cx_tops cx) =
     SOME (mut,nr,args,dflts,ret,body) /\
   int_calls_exprs dflts = [] /\ int_calls_stmts body = [] ==>
@@ -175,7 +175,7 @@ Theorem target_walk_decl_mutability_mods[local]:
   contract_namespaces_ok F mods /\
   MEM (src,ts) mods /\ MEM (FunctionDecl vis mut nr rr fn args dflts ret body) ts /\
   cenv.ce_func_mutability = build_func_mutability_mods mods /\
-  ~call_can_mutate cenv (IntCall (src,fn)) ==>
+  ~call_can_mutate cenv (IntCall abstract (src,fn)) ==>
   mut = View \/ mut = Pure
 Proof
   simp[call_can_mutate_def] >> strip_tac >> gvs[] >>
@@ -189,7 +189,7 @@ Theorem target_walk_callee_lookup_mods:
   contract_inv mods exps ctx cenv cx /\
   check_contract F cx.layouts cx.txn.target mods = SOME art /\
   source_body_call_supported cx (src,name) /\
-  ~call_can_mutate cenv (IntCall (src,name)) ==>
+  ~call_can_mutate cenv (IntCall abstract (src,name)) ==>
   ?ts mut nr args dflts ret ss.
     get_module_code cx src = SOME ts /\ ALOOKUP mods src = SOME ts /\
     lookup_callable_function cx.in_deploy name ts = SOME (mut,nr,args,dflts,ret,ss) /\

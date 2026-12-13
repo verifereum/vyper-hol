@@ -101,7 +101,7 @@ Proof
      gvs[evaluate_type_def, evaluate_types_OPT_MMAP, listTheory.OPT_MMAP_def,
          AllCaseEqs(), type_memory_size_def] >>
      metis_tac[cj 1 type_memory_size_pos]) >>
-  `?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+  `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` by
     (spose_not_then assume_tac >>
      `post_value_type ce e = expr_type e` by
        (irule post_value_type_not_int_call >> metis_tac[]) >> gvs[]) >>

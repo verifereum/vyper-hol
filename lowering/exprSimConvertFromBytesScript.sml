@@ -2698,7 +2698,7 @@ Finalise dynamic_continuation_summary
 Theorem dynamic_convert_lower_case:
   expr_body_pre cenv cx env (TypeBuiltin ann Convert t [e1]) es /\
   is_bytestring_type (expr_type e1) /\ ~is_bytestring_type t /\
-  (!a f args d. e1 = Call a (IntCall f) args d ==>
+  (!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
      lowered_value_type cenv e1 = expr_type e1) /\
   expr_sim ctx func cenv cx (expr_type e1) e1 es ==>
   expr_sim ctx func cenv cx ty (TypeBuiltin ann Convert t [e1]) es
@@ -2827,7 +2827,7 @@ Theorem compile_convert_from_bytestring_case:
   !nocalls ctx func cenv cx ann t e1.
     exprs_case nocalls ctx func cenv cx [e1] /\
     is_bytestring_type (expr_type e1) /\ ~is_bytestring_type t /\
-    (!a f args d. e1 = Call a (IntCall f) args d ==>
+    (!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
        lowered_value_type cenv e1 = expr_type e1) ==>
     expr_vv_case nocalls ctx func cenv cx (TypeBuiltin ann Convert t [e1])
 Proof

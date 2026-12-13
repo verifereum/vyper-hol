@@ -28,9 +28,9 @@ QED
 Theorem checked_context_full_exprs:
   body_const_cells_agree [(NONE,tops)] cx env es ==>
   (!a. EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-         (vyperTypeCallGraph$int_calls_expr a) ==> body_expr_full_ok cx a) /\
+         (vyperTypeCallGraph$int_calls_expr_when T a) ==> body_expr_full_ok cx a) /\
   (!xs. EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-          (vyperTypeCallGraph$int_calls_exprs xs) ==> body_exprs_full_ok cx xs)
+          (vyperTypeCallGraph$int_calls_exprs_when T xs) ==> body_exprs_full_ok cx xs)
 Proof
   strip_tac >>
   drule_then assume_tac checked_context_full_guards >>

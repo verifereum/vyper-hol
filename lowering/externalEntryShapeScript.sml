@@ -2918,13 +2918,13 @@ Proof
 QED
 
 Theorem compile_intcall_labels:
-  !cfn cenv ret_ty ty fid args default_ret s.
+  !cfn cenv ret_ty ty fid args default_ret s abstract.
     (!ce ty e s. cs_extends s (SND (cfn ce ty e s)) /\
       EVERY (isPREFIX "@") (added_labels s (SND (cfn ce ty e s)))) ==>
     cs_extends s (SND (compile_call cfn cenv ret_ty ty
-      (IntCall fid) args default_ret s)) /\
+      (IntCall abstract fid) args default_ret s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (compile_call cfn cenv ret_ty ty
-      (IntCall fid) args default_ret s)))
+      (IntCall abstract fid) args default_ret s)))
 Proof
   rpt gen_tac >> disch_tac >>
   Cases_on `cenv.ce_func_info (nsid_to_string fid)` >>

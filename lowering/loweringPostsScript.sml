@@ -424,16 +424,16 @@ End
    so those stay at the annotation; every other expression's value is laid
    out at its annotation. *)
 Definition post_value_type_def[simp]:
-  post_value_type cenv (Call ty (IntCall fid) args drv) =
+  post_value_type cenv (Call ty (IntCall abstract fid) args drv) =
     (if is_word_type ty \/ is_bytestring_type ty then ty
-     else lowered_value_type cenv (Call ty (IntCall fid) args drv)) /\
+     else lowered_value_type cenv (Call ty (IntCall abstract fid) args drv)) /\
   post_value_type cenv e = expr_type e
 End
 
 Theorem post_value_type_word[simp]:
   !cenv e. is_word_type (expr_type e) ==> post_value_type cenv e = expr_type e
 Proof
-  rpt gen_tac >> Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+  rpt gen_tac >> Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
   >- gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
   Cases_on `e` >> gvs[post_value_type_def] >>
   rename1 `Call _ tgt _ _` >> Cases_on `tgt` >> gvs[post_value_type_def]
@@ -443,14 +443,14 @@ Theorem post_value_type_bytestring[simp]:
   !cenv e. is_bytestring_type (expr_type e) ==>
            post_value_type cenv e = expr_type e
 Proof
-  rpt gen_tac >> Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+  rpt gen_tac >> Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
   >- gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
   Cases_on `e` >> gvs[post_value_type_def] >>
   rename1 `Call _ tgt _ _` >> Cases_on `tgt` >> gvs[post_value_type_def]
 QED
 
 Theorem post_value_type_not_int_call[simp]:
-  !cenv e. (!ty fid args drv. e <> Call ty (IntCall fid) args drv) ==>
+  !cenv e. (!ty abstract fid args drv. e <> Call ty (IntCall abstract fid) args drv) ==>
            post_value_type cenv e = expr_type e
 Proof
   rpt gen_tac >> Cases_on `e` >> simp[post_value_type_def] >>
@@ -462,7 +462,7 @@ Theorem post_value_type_lowered:
            post_value_type cenv e = expr_type e
 Proof
   rpt strip_tac >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
   >- gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
   irule post_value_type_not_int_call >> metis_tac[]
 QED

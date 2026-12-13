@@ -229,7 +229,7 @@ Theorem peak_replay_call[local]:
   symbolic_frame peak_replay (compile_call cfn ce rt ty target args d)
 Proof
   strip_tac >> Cases_on `target` >>
-  all_tac >~ [`compile_call _ _ _ _ (IntCall _) _ _`] >-
+  all_tac >~ [`compile_call _ _ _ _ (IntCall _ _) _ _`] >-
     (CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
      pure_rewrite_tac[compile_call_def] >>
      peak_frame_tac [peak_replay_intcall_args, oneline as_stack_val_def,
@@ -353,7 +353,7 @@ Proof
   `cs_extends a b /\ cs_extends b c /\ a.cs_next_label <= b.cs_next_label /\
    b.cs_next_label <= c.cs_next_label` by fs[peak_target_emit_step_def] >>
   drule_all peak_added_labels_append >> disch_then SUBST1_TAC >>
-  drule_all peak_added_insts_append >> disch_then SUBST1_TAC >>
+  drule_all compilerInstructionSuffixTheory.added_insts_append >> disch_then SUBST1_TAC >>
   simp[EVERY_APPEND] >>
   imp_res_tac emitHelperPropsTheory.compiler_labels_future_antimono >>
   fs[EVERY_MEM, pred_setTheory.SUBSET_DEF] >> metis_tac[]
@@ -2532,7 +2532,7 @@ QED
 
 (* Declaration scope may update the variable bindings, but must preserve
    the environment policy used to justify the expression callback. *)
-Theorem peak_compile_stmt_policy_mutual[local]:
+Theorem peak_compile_stmt_policy_mutual:
   (!ce ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
             ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ policy ce ==>
             policy ce') /\

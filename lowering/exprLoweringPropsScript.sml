@@ -2288,7 +2288,7 @@ Proof
   ho_match_mp_tac ci_mono_bind >> simp[ci_mono_compile_bytestring_hash]
 QED
 
-Theorem ci_mono_compile_target_reference[local]:
+Theorem ci_mono_compile_target_reference:
   !cfn bt cenv sa.
     (!cenv' ty' e' sa'. ci_mono sa' (SND (cfn cenv' ty' e' sa'))) ==>
     ci_mono sa (SND (compile_target_reference cfn cenv bt sa))

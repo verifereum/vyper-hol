@@ -3406,6 +3406,25 @@ Proof
   metis_tac[]
 QED
 
+Theorem for_nonconstant_bare_global_immutable:
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  expr_sim_inv_mods mods c cx env es /\
+  FLOOKUP env.bare_globals (src,name) = SOME ty /\
+  ~cx_const_name_mods mods (src,name) ==>
+  ?ts. ALOOKUP mods src = SOME ts /\ is_immutable_decl name ts
+Proof
+  strip_tac >> drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+  drule_all_then (qx_choose_then `ts` strip_assume_tac)
+    vyperTypeInvariantsTheory.env_consistent_bare_global_find_NONE >>
+  `ALOOKUP mods src = SOME ts` by gvs[vyperContextTheory.get_module_code_def] >>
+  qexists_tac `ts` >> simp[] >>
+  qspecl_then [`ts`,`[]`,`name`] mp_tac
+    bodySimEntryTheory.bare_global_not_const_immutable >>
+  qpat_x_assum `~cx_const_name_mods _ _` mp_tac >>
+  simp[exprSimHypsDefsTheory.cx_const_name_mods_def] >>
+  metis_tac[vyperTypeContractStaticMapsTheory.is_immutable_decl_MEM]
+QED
+
 Theorem for_nonslot_code_frame_bare[local]:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   iterator_unmodified (Array e) body /\
@@ -3422,6 +3441,9 @@ Proof
   strip_tac >> simp[for_nonslot_code_frame_def] >> disch_tac >>
   qpat_assum `loc = LocCode ==> ?src name. _`
     (drule_then (qx_choosel_then [`src`,`name`] strip_assume_tac)) >>
+  `immutable_place mods (TopLevelNameTarget (src,name))` by
+    (drule_all_then strip_assume_tac for_nonconstant_bare_global_immutable >>
+     simp[vyperTypeContractTheory.immutable_place_def, place_access_def]) >>
   qexistsl [`src`,`name`,`[]`] >> asm_rewrite_tac[] >>
   rpt gen_tac >> strip_tac >>
   `eb.immutables = es.immutables` by gvs[push_scope_with_var_def,return_def] >>

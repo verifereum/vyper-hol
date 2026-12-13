@@ -40,10 +40,10 @@ Proof
 QED
 
 Theorem opcode_defaults_without[local]:
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) ==>
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists expr_short_builtin_root (SND nd))
       (cenv_without_defaults ce name).ce_func_defaults)
@@ -68,7 +68,7 @@ Theorem outcomes_free_expr_child[local]:
   P INVALID ==>
   (
   (!e ce ty st. expr_size e + cenv_defaults_size ce < bound ==>
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\ ~supported_expr_exists Q e /\
@@ -76,7 +76,7 @@ Theorem outcomes_free_expr_child[local]:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (cfn ce ty e st)))) ==>
   !e ce ty st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\ ~supported_expr_exists Q e /\
@@ -98,7 +98,7 @@ Theorem outcomes_free_builtin_join[local]:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!e ce ty st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -106,7 +106,7 @@ Theorem outcomes_free_builtin_join[local]:
     EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (cfn ce ty e st)))) ==>
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
   (precompile_builtin bi ==> P STATICCALL) /\
@@ -182,7 +182,7 @@ Theorem outcomes_free_type_join[local]:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!e ce ty st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -190,7 +190,7 @@ Theorem outcomes_free_type_join[local]:
     EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (cfn ce ty e st)))) ==>
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
   type_builtin_arity tb <= LENGTH args /\
@@ -231,7 +231,7 @@ Theorem outcomes_free_expr_join[local]:
     ~expr_create_root (Call ann target args d) /\ P CALL /\ P STATICCALL /\ P DELEGATECALL /\ P INVOKE /\ P RETURNDATACOPY) ==>
   (
   (!child ce ty st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R child /\
@@ -240,7 +240,7 @@ Theorem outcomes_free_expr_join[local]:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (cfn ce ty child st)))) /\
   (!ann bi args st. e = Builtin ann bi args ==>
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     builtin_arity bi <= LENGTH args /\ ~R (Builtin ann bi args) /\
@@ -249,7 +249,7 @@ Theorem outcomes_free_expr_join[local]:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (bfn ce ann ty bi args st)))) /\
   (!ann tb rty args st. e = TypeBuiltin ann tb rty args ==>
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     type_builtin_arity tb <= LENGTH args /\
@@ -257,7 +257,7 @@ Theorem outcomes_free_expr_join[local]:
     EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (tfn ce ann ty tb rty args st)))) ==>
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_expr_exists R e /\ ~supported_expr_exists expr_short_builtin_root e /\
@@ -319,7 +319,7 @@ Proof
     ho_match_mp_tac opcode_every_call >> simp[] >> conj_tac
     >- (rpt strip_tac >> first_assum irule >> simp[] >>
         conj_tac >- metis_tac[opcode_defaults_without] >>
-        `~R (Call ann (IntCall id) args d)` by
+        `~R (Call ann (IntCall abstract id) args d)` by
           metis_tac[supported_expr_exists_root] >>
         metis_tac[opcode_omitted_default_supported]) >>
     rpt strip_tac >> first_assum irule >>
@@ -337,7 +337,7 @@ Theorem outcomes_free_compile_expr_mutual[local]:
     P STATICCALL) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -346,7 +346,7 @@ Theorem outcomes_free_compile_expr_mutual[local]:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) /\
   (!ce rt ty bi args st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     builtin_arity bi <= LENGTH args /\
@@ -357,7 +357,7 @@ Theorem outcomes_free_compile_expr_mutual[local]:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_builtin_dispatch ce rt ty bi args st)))) /\
   (!ce vt ty tb rt args st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd)) ce.ce_func_defaults) /\
     type_builtin_arity tb <= LENGTH args /\
@@ -404,7 +404,7 @@ Theorem outcomes_free_compile_expr:
     P STATICCALL) ==>
   (
   !e cenv ret_ty st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd))
         cenv.ce_func_defaults) /\
@@ -429,7 +429,7 @@ Theorem outcomes_free_compile_get_target_ptr:
     P STATICCALL) ==>
   (
   !target cenv st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd))
         cenv.ce_func_defaults) /\
@@ -460,7 +460,7 @@ Theorem compile_expr_opcode_every:
     ~expr_create_root (Call ann target args d) /\ P INVOKE /\ P RETURNDATACOPY) ==>
   (
   !e cenv ret_ty st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd))
         cenv.ce_func_defaults) /\
@@ -502,7 +502,7 @@ Theorem compile_get_target_ptr_opcode_every:
     ~expr_create_root (Call ann target args d) /\ P INVOKE /\ P RETURNDATACOPY) ==>
   (
   !target cenv st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd))
         cenv.ce_func_defaults) /\
@@ -544,7 +544,7 @@ Theorem compile_multi_exprs_opcode_every:
     ~expr_create_root (Call ann target args d) /\ P INVOKE /\ P RETURNDATACOPY) ==>
   (
   !es cenv st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd))
         cenv.ce_func_defaults) /\
@@ -583,7 +583,7 @@ Theorem compile_struct_lit_opcode_every:
     ~expr_create_root (Call ann target args d) /\ P INVOKE /\ P RETURNDATACOPY) ==>
   (
   !fields cenv ty buf off st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists expr_short_builtin_root (SND nd))
         cenv.ce_func_defaults) /\
