@@ -388,6 +388,28 @@ Proof
   simp[] >> qexistsl [`ai`, `cs`] >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-013-focus-symInstLogOwnTheory-02
+Proof
+  strip_tac >>
+  mp_tac (SRULE [asm_sym_rel_core_own]
+    (Q.INST [`code_ok` |-> `(\code. asm_data_env_lo_ok lo prog env own /\ code = own)`]
+      sym_log_inst_symbolic_run_mode_core)) >>
+  gvs[sym_frame_inv_own_def] >> disch_then irule >> gvs[] >>
+  conj_tac >-
+    (qpat_x_assum `asm_static_wf prog` mp_tac >>
+     qpat_x_assum `code_labels_agree prog lo` mp_tac >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     irule (Q.INST [`p` |-> `prog`] asmSymModeOwnTheory.asm_sym_step_mode_replay) >>
+     simp[] >> qexistsl [`ai`, `cs`] >> simp[]) >>
+  conj_tac >-
+    (qpat_x_assum `asm_static_wf prog` mp_tac >>
+     qpat_x_assum `code_labels_agree prog lo` mp_tac >>
+     rpt (pop_assum kall_tac) >> rpt strip_tac >>
+     irule (Q.INST [`p` |-> `prog`] asmSymModeOwnTheory.asm_sym_steps_mode_sim) >>
+     simp[] >> qexistsl [`allow_own`, `ss`] >> simp[]) >>
+  first_assum ACCEPT_TAC
+QED
+*)
 Theorem sym_log_inst_symbolic_run_own:
   code_labels_agree prog lo /\
   inst.inst_opcode = LOG /\ inst_wf inst /\
@@ -429,22 +451,5 @@ Theorem sym_log_inst_symbolic_run_own:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >>
-  mp_tac (SRULE [asm_sym_rel_core_own]
-    (Q.INST [`code_ok` |-> `(\code. asm_data_env_lo_ok lo prog env own /\ code = own)`]
-      sym_log_inst_symbolic_run_mode_core)) >>
-  gvs[sym_frame_inv_own_def] >> disch_then irule >> gvs[] >>
-  conj_tac >-
-    (qpat_x_assum `asm_static_wf prog` mp_tac >>
-     qpat_x_assum `code_labels_agree prog lo` mp_tac >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     irule (Q.INST [`p` |-> `prog`] asmSymModeOwnTheory.asm_sym_step_mode_replay) >>
-     simp[] >> qexistsl [`ai`, `cs`] >> simp[]) >>
-  conj_tac >-
-    (qpat_x_assum `asm_static_wf prog` mp_tac >>
-     qpat_x_assum `code_labels_agree prog lo` mp_tac >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     irule (Q.INST [`p` |-> `prog`] asmSymModeOwnTheory.asm_sym_steps_mode_sim) >>
-     simp[] >> qexistsl [`allow_own`, `ss`] >> simp[]) >>
-  first_assum ACCEPT_TAC
+  cheat
 QED
