@@ -22,6 +22,7 @@ Ancestors
   list rich_list finite_map pred_set pair
   bodyIfSelectedOutcomeMods bodyIfArmEntryMods bodyFullPostsMods
   gasOutcomeFullPostPathMods gasOutcomeFullBindMods gasExemptCertMods
+  vyperSubscriptOverlap vyperTypeCallGraph
 
 (* ----- The If's compiled layout, paired with its shadow ----- *)
 
@@ -424,6 +425,23 @@ Proof
   rename1 `(u, st1)` >> Cases_on `u` >> simp[] >> metis_tac[]
 QED
 
+Theorem if_ctor_frame_join[local]:
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 s tn /\
+  ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (if b then yes else no))
+    cenv cx s tn u tu ==>
+  ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [If e yes no])
+    cenv cx s0 tn0 u tu
+Proof
+  strip_tac >> irule ctor_immutable_kept_accesses_mono >>
+  qexists `expr_accesses cenv.ce_modules e ++
+    stmts_accesses cenv.ce_modules (if b then yes else no)` >>
+  reverse conj_tac >-
+    (irule ctor_immutable_kept_append >> qexistsl [`s`,`tn`] >> simp[]) >>
+  Cases_on `b` >>
+  simp[stmts_accesses_def, expr_accesses_def, reached_functions_def, accesses_stmt_def,
+       int_calls_stmt_def, MEM_APPEND, MEM_nub, MEM_FLAT, MEM_MAP] >> metis_tac[]
+QED
+
 Theorem compile_if_stmt_frag_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty c ss1 ss2
    es.
@@ -539,7 +557,6 @@ Proof
   rename1 `Error err` >> Cases_on `err` >> gvs[expr_exit_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume compile_if_stmt_frag_full[selected]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -579,11 +596,15 @@ Resume compile_if_stmt_frag_full[selected]:
     (gen_tac >> disch_tac >>
      qpat_x_assum `!HH. valid_horizon _ _ HH mid.storage_trace ==> _`
        (qspec_then `H` mp_tac) >> simp[]) >>
-  drule_all if_selected_outcome_mods >> disch_then MATCH_ACCEPT_TAC
-QED
-*)
-Resume compile_if_stmt_frag_full[selected]:
-  cheat
+  drule_all if_selected_outcome_mods >>
+  disch_then (fn th => irule gas_outcome_full_mods_post_mono >> irule_at Any th) >>
+  BETA_TAC >> conj_tac
+  >- (rpt gen_tac >> disch_then (qx_choose_then `cf` strip_assume_tac) >>
+      qexists `cf` >> asm_rewrite_tac[] >>
+      irule if_ctor_frame_join >> qexistsl [`b`,`t`,`tn1`] >> simp[]) >>
+  rpt gen_tac >> strip_tac >> asm_rewrite_tac[] >> rpt strip_tac >>
+  irule if_ctor_frame_join >> qexistsl [`b`,`t`,`tn1`] >> simp[] >>
+  first_x_assum irule >> first_assum ACCEPT_TAC
 QED
 
 Finalise compile_if_stmt_frag_full
