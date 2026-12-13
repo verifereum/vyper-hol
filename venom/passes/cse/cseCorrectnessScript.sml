@@ -26,40 +26,41 @@ Libs
 (* ===== Shape of the per-instruction transform ===== *)
 
 Theorem cse_inst_terminator[local]:
-  !ids canon dav inst.
-    is_terminator inst.inst_opcode ==> cse_inst ids canon dav inst = inst
+  !cutoff ids canon dav inst.
+    is_terminator inst.inst_opcode ==> cse_inst cutoff ids canon dav inst = inst
 Proof
   rpt gen_tac >> PairCases_on `dav` >> rw[cse_inst_def]
 QED
 
 Theorem cse_inst_props[local]:
-  !ids canon dav inst.
-    (cse_inst ids canon dav inst).inst_id = inst.inst_id /\
-    (cse_inst ids canon dav inst).inst_outputs = inst.inst_outputs /\
+  !cutoff ids canon dav inst.
+    (cse_inst cutoff ids canon dav inst).inst_id = inst.inst_id /\
+    (cse_inst cutoff ids canon dav inst).inst_outputs = inst.inst_outputs /\
     (~is_terminator inst.inst_opcode ==>
-     ~is_terminator (cse_inst ids canon dav inst).inst_opcode) /\
-    ((cse_inst ids canon dav inst).inst_opcode = PHI <=>
+     ~is_terminator (cse_inst cutoff ids canon dav inst).inst_opcode) /\
+    ((cse_inst cutoff ids canon dav inst).inst_opcode = PHI <=>
      inst.inst_opcode = PHI) /\
-    (inst_wf inst ==> inst_wf (cse_inst ids canon dav inst)) /\
+    (inst_wf inst ==> inst_wf (cse_inst cutoff ids canon dav inst)) /\
     (~is_alloca_op inst.inst_opcode ==>
-     ~is_alloca_op (cse_inst ids canon dav inst).inst_opcode)
+     ~is_alloca_op (cse_inst cutoff ids canon dav inst).inst_opcode)
 Proof
   rpt gen_tac >> PairCases_on `dav` >>
-  qspecl_then [`ids`, `canon`, `dav0`, `dav1`, `inst`] strip_assume_tac
+  qspecl_then [`cutoff`, `ids`, `canon`, `dav0`, `dav1`, `inst`] strip_assume_tac
     cse_inst_replay_cases >>
   gvs[mk_assign_inst_def, mk_nop_inst_def, is_terminator_def,
       inst_wf_def, is_alloca_op_def]
 QED
 
 Theorem cse_single_pass_mapi[local]:
-  !fn. ?g. (!bb i inst. ?ids canon dav. g bb i inst = cse_inst ids canon dav inst) /\
-           cse_single_pass fn =
-           function_map_transform
-             (\bb. bb with bb_instructions := MAPi (g bb) bb.bb_instructions) fn
+  !cutoff fn. ?g.
+    (!bb i inst. ?ids canon dav. g bb i inst = cse_inst cutoff ids canon dav inst) /\
+    cse_single_pass cutoff fn =
+    function_map_transform
+      (\bb. bb with bb_instructions := MAPi (g bb) bb.bb_instructions) fn
 Proof
-  gen_tac >>
+  rpt gen_tac >>
   qexists_tac `\bb idx inst.
-    cse_inst (set (MAP (\inst. inst.inst_id) bb.bb_instructions))
+    cse_inst cutoff (set (MAP (\inst. inst.inst_id) bb.bb_instructions))
       (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
       (dfg_build_function fn, df_at NONE (avail_analyze fn) bb.bb_label idx)
       inst` >>
@@ -72,13 +73,13 @@ QED
 (* ===== Structural invariants of cse_single_pass ===== *)
 
 Theorem cse_single_pass_preserves_ssa_form[local]:
-  !fn. ssa_form fn ==> ssa_form (cse_single_pass fn)
+  !cutoff fn. ssa_form fn ==> ssa_form (cse_single_pass cutoff fn)
 Proof
   rw[ssa_form_def, fn_insts_def, fn_insts_blocks_flat,
      cse_single_pass_def, function_map_transform_def] >>
   `MAP (\i. i.inst_outputs)
      (FLAT (MAP (\bb. bb.bb_instructions)
-       (MAP (cse_block_transform
+       (MAP (cse_block_transform cutoff
                (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
                (dfg_build_function fn) (avail_analyze fn))
             fn.fn_blocks))) =
@@ -92,17 +93,17 @@ Proof
 QED
 
 Theorem cse_single_pass_preserves_wf_function[local]:
-  !fn. wf_function fn ==> wf_function (cse_single_pass fn)
+  !cutoff fn. wf_function fn ==> wf_function (cse_single_pass cutoff fn)
 Proof
   rpt strip_tac >>
-  qspec_then `fn` strip_assume_tac cse_single_pass_mapi >>
+  qspecl_then [`cutoff`, `fn`] strip_assume_tac cse_single_pass_mapi >>
   pop_assum SUBST1_TAC >>
   irule mapi_transform_preserves_wf_bb >> simp[] >>
   metis_tac[cse_inst_props, cse_inst_terminator]
 QED
 
 Theorem cse_single_pass_preserves_fn_inst_wf[local]:
-  !fn. fn_inst_wf fn ==> fn_inst_wf (cse_single_pass fn)
+  !cutoff fn. fn_inst_wf fn ==> fn_inst_wf (cse_single_pass cutoff fn)
 Proof
   rw[fn_inst_wf_def, cse_single_pass_def, function_map_transform_def,
      cse_block_transform_def, LET_THM, MEM_MAP] >>
@@ -113,9 +114,9 @@ Proof
 QED
 
 Theorem cse_single_pass_preserves_no_alloca[local]:
-  !fn.
+  !cutoff fn.
     EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) ==>
-    EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts (cse_single_pass fn))
+    EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts (cse_single_pass cutoff fn))
 Proof
   rw[EVERY_MEM, fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP,
      cse_single_pass_def, function_map_transform_def,
@@ -129,9 +130,9 @@ QED
 (* ===== CFG and dominance invariance under cse_single_pass ===== *)
 
 Theorem cse_block_transform_succs[local]:
-  !canon dfg res bb.
-    (cse_block_transform canon dfg res bb).bb_label = bb.bb_label /\
-    bb_succs (cse_block_transform canon dfg res bb) = bb_succs bb
+  !cutoff canon dfg res bb.
+    (cse_block_transform cutoff canon dfg res bb).bb_label = bb.bb_label /\
+    bb_succs (cse_block_transform cutoff canon dfg res bb) = bb_succs bb
 Proof
   rpt gen_tac >> simp[cse_block_transform_def, LET_THM] >>
   irule mapi_transform_bb_succs >>
@@ -219,16 +220,16 @@ Proof
 QED
 
 Theorem cse_single_pass_cfg[local]:
-  !fn.
-    fn_labels (cse_single_pass fn) = fn_labels fn /\
-    fn_entry_label (cse_single_pass fn) = fn_entry_label fn /\
-    cfg_analyze (cse_single_pass fn) = cfg_analyze fn /\
-    fn_cfg_edge (cse_single_pass fn) = fn_cfg_edge fn /\
-    is_fn_path (cse_single_pass fn) = is_fn_path fn /\
-    fn_reachable (cse_single_pass fn) = fn_reachable fn /\
-    fn_dominates (cse_single_pass fn) = fn_dominates fn
+  !cutoff fn.
+    fn_labels (cse_single_pass cutoff fn) = fn_labels fn /\
+    fn_entry_label (cse_single_pass cutoff fn) = fn_entry_label fn /\
+    cfg_analyze (cse_single_pass cutoff fn) = cfg_analyze fn /\
+    fn_cfg_edge (cse_single_pass cutoff fn) = fn_cfg_edge fn /\
+    is_fn_path (cse_single_pass cutoff fn) = is_fn_path fn /\
+    fn_reachable (cse_single_pass cutoff fn) = fn_reachable fn /\
+    fn_dominates (cse_single_pass cutoff fn) = fn_dominates fn
 Proof
-  gen_tac >> simp[cse_single_pass_def, LET_THM] >>
+  rpt gen_tac >> simp[cse_single_pass_def, LET_THM] >>
   irule map_transform_cfg >> simp[cse_block_transform_succs]
 QED
 
@@ -411,16 +412,16 @@ Proof
 QED
 
 Theorem cse_single_pass_def_available_none[local]:
-  !fn bb v.
+  !cutoff fn bb v.
     wf_function fn /\ MEM bb fn.fn_blocks /\
     def_available_at fn bb NONE v ==>
-    def_available_at (cse_single_pass fn)
-      (cse_block_transform
+    def_available_at (cse_single_pass cutoff fn)
+      (cse_block_transform cutoff
          (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
          (dfg_build_function fn) (avail_analyze fn) bb) NONE v
 Proof
   rpt strip_tac >>
-  qabbrev_tac `bt = cse_block_transform
+  qabbrev_tac `bt = cse_block_transform cutoff
     (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
     (dfg_build_function fn) (avail_analyze fn)` >>
   gvs[def_available_at_def] >>
@@ -440,20 +441,20 @@ Proof
 QED
 
 Theorem cse_single_pass_def_available_some[local]:
-  !fn bb k v.
+  !cutoff fn bb k v.
     wf_function fn /\ MEM bb fn.fn_blocks /\
     k < LENGTH bb.bb_instructions /\
     def_available_at fn bb (SOME (EL k bb.bb_instructions)) v ==>
-    def_available_at (cse_single_pass fn)
-      (cse_block_transform
+    def_available_at (cse_single_pass cutoff fn)
+      (cse_block_transform cutoff
          (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
          (dfg_build_function fn) (avail_analyze fn) bb)
-      (SOME (EL k (cse_block_transform
+      (SOME (EL k (cse_block_transform cutoff
                      (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
                      (dfg_build_function fn) (avail_analyze fn) bb).bb_instructions)) v
 Proof
   rpt strip_tac >>
-  qabbrev_tac `bt = cse_block_transform
+  qabbrev_tac `bt = cse_block_transform cutoff
     (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
     (dfg_build_function fn) (avail_analyze fn)` >>
   gvs[def_available_at_def] >>
@@ -507,16 +508,16 @@ Proof
 QED
 
 Theorem cse_single_pass_preserves_cse_reachable_wf_ssa[local]:
-  !fn.
+  !cutoff fn.
     wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn ==>
-    cse_reachable_wf_ssa (cse_single_pass fn)
+    cse_reachable_wf_ssa (cse_single_pass cutoff fn)
 Proof
   rpt strip_tac >>
-  `ssa_form (cse_single_pass fn)` by
+  `ssa_form (cse_single_pass cutoff fn)` by
     (irule cse_single_pass_preserves_ssa_form >> fs[cse_reachable_wf_ssa_def]) >>
   simp[cse_reachable_wf_ssa_def, cse_single_pass_cfg] >>
   rpt gen_tac >> strip_tac >>
-  qabbrev_tac `bt = cse_block_transform
+  qabbrev_tac `bt = cse_block_transform cutoff
     (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
     (dfg_build_function fn) (avail_analyze fn)` >>
   `?bb0. MEM bb0 fn.fn_blocks /\ bb = bt bb0` by (
@@ -534,7 +535,7 @@ Proof
        inst = EL k (bt bb0).bb_instructions` by metis_tac[MEM_EL] >>
   qabbrev_tac `orig = EL k bb0.bb_instructions` >>
   `MEM orig bb0.bb_instructions` by simp[Abbr `orig`, EL_MEM] >>
-  `inst = cse_inst (set (MAP (\i. i.inst_id) bb0.bb_instructions))
+  `inst = cse_inst cutoff (set (MAP (\i. i.inst_id) bb0.bb_instructions))
             (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
             (dfg_build_function fn,
              df_at NONE (avail_analyze fn) bb0.bb_label k) orig` by
@@ -544,14 +545,14 @@ Proof
     `orig.inst_opcode = PHI` by
       (qpat_x_assum `inst.inst_opcode = PHI` mp_tac >> simp[cse_inst_props]) >>
     `inst = orig` by (
-      qspecl_then [`set (MAP (\i. i.inst_id) bb0.bb_instructions)`,
+      qspecl_then [`cutoff`, `set (MAP (\i. i.inst_id) bb0.bb_instructions)`,
                    `compute_canon (dfg_build_function fn) (avail_analyze fn) fn`,
                    `dfg_build_function fn`,
                    `df_at NONE (avail_analyze fn) bb0.bb_label k`,
                    `orig`] strip_assume_tac cse_inst_replay_cases >>
       qpat_x_assum `orig.inst_opcode = PHI` mp_tac >>
-      qpat_x_assum `inst = cse_inst _ _ _ _` mp_tac >> simp[]) >>
-    qpat_x_assum `inst = cse_inst _ _ _ _` kall_tac >>
+      qpat_x_assum `inst = cse_inst _ _ _ _ _` mp_tac >> simp[]) >>
+    qpat_x_assum `inst = cse_inst _ _ _ _ _` kall_tac >>
     qpat_x_assum `inst = EL k _` kall_tac >>
     `phi_edge_uses_wf fn bb0 orig` by (
       qpat_x_assum `cse_reachable_wf_ssa fn` mp_tac >>
@@ -571,27 +572,27 @@ Proof
     rpt strip_tac >>
     `orig.inst_opcode <> PHI` by
       (qpat_x_assum `inst.inst_opcode <> PHI` mp_tac >> simp[cse_inst_props]) >>
-    qspecl_then [`set (MAP (\i. i.inst_id) bb0.bb_instructions)`,
+    qspecl_then [`cutoff`, `set (MAP (\i. i.inst_id) bb0.bb_instructions)`,
                  `compute_canon (dfg_build_function fn) (avail_analyze fn) fn`,
                  `dfg_build_function fn`,
                  `df_at NONE (avail_analyze fn) bb0.bb_label k`,
                  `orig`] strip_assume_tac cse_inst_replay_cases
     >- (
       `inst = orig` by simp[] >>
-      qpat_x_assum `inst = cse_inst _ _ _ _` kall_tac >>
+      qpat_x_assum `inst = cse_inst _ _ _ _ _` kall_tac >>
       `def_available_at fn bb0 (SOME orig) v` by (
         qpat_x_assum `cse_reachable_wf_ssa fn` mp_tac >>
         simp[cse_reachable_wf_ssa_def] >> strip_tac >>
         first_x_assum drule_all >>
         qpat_x_assum `MEM (Var v) _` mp_tac >> simp[]) >>
-      qspecl_then [`fn`, `bb0`, `k`, `v`] mp_tac
+      qspecl_then [`cutoff`, `fn`, `bb0`, `k`, `v`] mp_tac
         cse_single_pass_def_available_some >>
       qpat_x_assum `inst = orig` kall_tac >>
       qpat_x_assum `inst = EL k _` (assume_tac o GSYM) >>
       simp[Abbr `orig`, Abbr `bt`])
     >- (
       `inst = mk_assign_inst orig (Var y)` by simp[] >>
-      qpat_x_assum `inst = cse_inst _ _ _ _` kall_tac >>
+      qpat_x_assum `inst = cse_inst _ _ _ _ _` kall_tac >>
       `v = y` by
         (qpat_x_assum `MEM (Var v) inst.inst_operands` mp_tac >>
          simp[mk_assign_inst_def]) >>
@@ -601,22 +602,22 @@ Proof
         simp[] >>
         qexistsl_tac [`mk_expr (dfg_build_function fn) (EL k bb0.bb_instructions)`,
                       `src`, `xs`] >> simp[]) >>
-      qspecl_then [`fn`, `bb0`, `k`, `y`] mp_tac
+      qspecl_then [`cutoff`, `fn`, `bb0`, `k`, `y`] mp_tac
         cse_single_pass_def_available_some >>
       qpat_x_assum `inst = mk_assign_inst _ _` kall_tac >>
       qpat_x_assum `inst = EL k _` (assume_tac o GSYM) >>
       simp[Abbr `orig`, Abbr `bt`])
     >- (
       `inst = mk_nop_inst orig` by simp[] >>
-      qpat_x_assum `inst = cse_inst _ _ _ _` kall_tac >>
+      qpat_x_assum `inst = cse_inst _ _ _ _ _` kall_tac >>
       qpat_x_assum `MEM (Var v) inst.inst_operands` mp_tac >>
       simp[mk_nop_inst_def]))
 QED
 
 Theorem cse_iterate_inv[local]:
-  !P fn fn'.
-    P fn /\ (!x. P x ==> P (cse_single_pass x)) /\
-    cse_iterate fn = SOME fn' ==> P fn'
+  !P cutoff fn fn'.
+    P fn /\ (!x. P x ==> P (cse_single_pass cutoff x)) /\
+    cse_iterate cutoff fn = SOME fn' ==> P fn'
 Proof
   rpt strip_tac >> fs[cse_iterate_def] >>
   qpat_x_assum `OWHILE _ _ _ = _` mp_tac >>
@@ -628,25 +629,25 @@ QED
 (* ===== Top-Level Obligations ===== *)
 
 Theorem cse_function_correct:
-  !fuel ctx fn s.
+  !cutoff fuel ctx fn s.
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
     EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) /\
     s.vs_inst_idx = 0 /\ fn_entry_label fn = SOME s.vs_current_bb ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
     lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
       (run_blocks fuel ctx fn s)
-      (run_blocks fuel ctx (cse_function fn) s)
+      (run_blocks fuel ctx (cse_function cutoff fn) s)
 Proof
   rpt strip_tac >>
   simp[cse_function_def, GSYM stateEquivPropsTheory.result_equiv_is_lift_result] >>
-  Cases_on `cse_iterate fn` >> simp[]
+  Cases_on `cse_iterate cutoff fn` >> simp[]
   >- (disj2_tac >> irule clear_nops_function_correct >> simp[]) >>
   qabbrev_tac `P = \f.
     wf_function f /\ cse_reachable_wf_ssa f /\ fn_inst_wf f /\
     EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts f) /\
     fn_entry_label f = SOME s.vs_current_bb` >>
   `P fn` by simp[Abbr `P`, wf_ssa_imp_cse_reachable_wf_ssa] >>
-  `!g. P g ==> P (cse_single_pass g)` by (
+  `!g. P g ==> P (cse_single_pass cutoff g)` by (
     gen_tac >> simp[Abbr `P`] >> strip_tac >>
     simp[cse_single_pass_preserves_wf_function,
          cse_single_pass_preserves_cse_reachable_wf_ssa,
@@ -656,8 +657,8 @@ Proof
   `P x` by metis_tac[cse_iterate_inv] >>
   `wf_function x` by fs[Abbr `P`] >>
   qspecl_then [
-    `\f. (cse_single_pass f).fn_blocks <> f.fn_blocks`,
-    `cse_single_pass`,
+    `\f. (cse_single_pass cutoff f).fn_blocks <> f.fn_blocks`,
+    `cse_single_pass cutoff`,
     `state_equiv {}`,
     `execution_equiv {}`,
     `\f. run_blocks fuel ctx f s`,
@@ -669,7 +670,7 @@ Proof
     conj_tac >- metis_tac[state_equiv_trans] >>
     conj_tac >- metis_tac[execution_equiv_trans] >>
     rpt strip_tac >> fs[Abbr `P`] >>
-    qspecl_then [`fuel`, `ctx`, `x'`, `s`] mp_tac cse_single_pass_correct >>
+    qspecl_then [`cutoff`, `fuel`, `ctx`, `x'`, `s`] mp_tac cse_single_pass_correct >>
     simp[]) >>
   disch_then (qspecl_then [`fn`, `x`] mp_tac) >>
   fs[cse_iterate_def, GSYM stateEquivPropsTheory.result_equiv_is_lift_result] >>
@@ -681,23 +682,23 @@ Proof
 QED
 
 Theorem cse_preserves_ssa_form:
-  ∀fn. ssa_form fn ⇒ ssa_form (cse_function fn)
+  ∀cutoff fn. ssa_form fn ⇒ ssa_form (cse_function cutoff fn)
 Proof
   rpt strip_tac >> simp[cse_function_def] >>
-  Cases_on `cse_iterate fn` >> simp[] >>
+  Cases_on `cse_iterate cutoff fn` >> simp[] >>
   irule clear_nops_function_preserves_ssa >> fs[] >>
   irule (Q.SPEC `ssa_form` cse_iterate_inv) >>
   simp[cse_single_pass_preserves_ssa_form] >>
-  qexists_tac `fn` >> simp[]
+  qexistsl_tac [`cutoff`, `fn`] >> simp[]
 QED
 
 Theorem cse_preserves_wf_function:
-  ∀fn. wf_function fn ⇒ wf_function (cse_function fn)
+  ∀cutoff fn. wf_function fn ⇒ wf_function (cse_function cutoff fn)
 Proof
   rpt strip_tac >> simp[cse_function_def] >>
-  Cases_on `cse_iterate fn` >> simp[] >>
+  Cases_on `cse_iterate cutoff fn` >> simp[] >>
   irule clear_nops_function_preserves_wf >> fs[] >>
   irule (Q.SPEC `wf_function` cse_iterate_inv) >>
   simp[cse_single_pass_preserves_wf_function] >>
-  qexists_tac `fn` >> simp[]
+  qexistsl_tac [`cutoff`, `fn`] >> simp[]
 QED
