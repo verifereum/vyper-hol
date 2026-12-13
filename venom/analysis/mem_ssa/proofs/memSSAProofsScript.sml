@@ -174,8 +174,7 @@ Triviality process_block_fields:
     (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_phi_ops = ms.ms_phi_ops ∧
     (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_phis = ms.ms_block_phis
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
-  rpt gen_tac >> simp[process_inst_fields]
+  Induct_on `insts` >> simp[mem_ssa_process_block_def, process_inst_fields]
 QED
 
 Triviality process_blocks_fields:
@@ -206,7 +205,7 @@ Triviality process_block_no_new_phi:
       SOME (MnPhi blk) ==>
     FLOOKUP ms.ms_nodes id = SOME (MnPhi blk)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   metis_tac[process_inst_no_new_phi]
 QED
 
@@ -366,7 +365,7 @@ Triviality process_block_preserves_fresh:
     nodes_fresh ms ⇒
     nodes_fresh (mem_ssa_process_block dfg bp addr_sp lbl ms insts)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   metis_tac[process_inst_preserves_fresh]
 QED
 
@@ -393,14 +392,8 @@ Triviality process_block_next_id_mono:
   ∀dfg insts bp addr_sp lbl ms.
     ms.ms_next_id ≤ (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_next_id
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >> rpt gen_tac >>
-  `ms.ms_next_id ≤
-     (mem_ssa_process_inst bp addr_sp lbl ms h).ms_next_id` by
-    simp[process_inst_next_id_mono] >>
-  first_x_assum
-    (qspecl_then [`bp`,`addr_sp`,`lbl`,
-                  `mem_ssa_process_inst bp addr_sp lbl ms h`] mp_tac) >>
-  DECIDE_TAC
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
+  metis_tac[process_inst_next_id_mono, arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 (* General: adding a matching pair to index+nodes preserves inst_maps *)
@@ -445,7 +438,7 @@ Triviality process_block_preserves_inst_maps:
     mem_ssa_inst_maps_consistent ms ∧ nodes_fresh ms ⇒
     mem_ssa_inst_maps_consistent (mem_ssa_process_block dfg bp addr_sp lbl ms insts)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   metis_tac[process_inst_preserves_inst_maps,
             process_inst_preserves_fresh]
 QED
@@ -869,7 +862,7 @@ Triviality process_block_preserves_ids_valid_du:
        MEM aid aids ⇒
        aid ∈ FDOM (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
   match_mp_tac process_inst_preserves_ids_valid_du >>
@@ -1970,13 +1963,11 @@ Triviality phase12_phi_ops_valid:
       cfg dom ef fuel wl).ms_nodes
 Proof
   rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order`,
-                    `cfg`, `dom`, `ef`, `fuel`, `wl`]
-    insert_phis_preserves_phi_ops_valid) >>
-  impl_tac
-  >- (simp[phase1_fresh, phase1_ids_valid,
-           process_blocks_fields, mem_ssa_init_def, FLOOKUP_DEF])
-  >- (disch_then match_mp_tac >> metis_tac[])
+  `∀p. FLOOKUP
+    (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_phi_ops p =
+    NONE` by simp[process_blocks_fields, mem_ssa_init_def] >>
+  irule insert_phis_preserves_phi_ops_valid >>
+  simp[phase1_fresh, phase1_ids_valid] >> metis_tac[]
 QED
 
 Triviality phase12_du_covered:
