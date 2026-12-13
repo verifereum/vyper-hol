@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachSync
 Ancestors
+  functionInlinerSeedMargin
   memLocDefs codegenRel
   simplifyCfgFramePrefixes simplifyCfgMergeSemantics
   frameRelocationCopyTaint frameRelocationGuardedValues functionInlinerSiteStep
@@ -395,6 +396,27 @@ Proof
         (fs[inl_dynamic_geometry_def] >> metis_tac[]) >>
       fs[] >> decide_tac) >>
   fs[] >> metis_tac[]
+QED
+
+Theorem inl_reach_decode_mapped_site_from_seed_margin:
+  inl_reach_frame_ghost sites dyn f tG tv /\
+  inl_vars_agree sites dyn f t /\ inl_reach_zero_offsets f tG t /\
+  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
+  (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> c+z < 2 ** 254) /\
+  seed + (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254 /\
+  ncompleted <= 2 ** 64 /\ completed_growth <= ncompleted * 2 ** 64 /\ pending_extend <= 2 ** 128 /\
+  w2n t.vs_fmp <= seed + completed_growth + pending_extend /\
+  (!v b. FLOOKUP tG v = SOME (b,0) ==> b < dimword (:256)) /\
+  ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x /\
+  FLOOKUP f.if_prov v = SOME (b,z) ==>
+  ?c. FLOOKUP tG (f.if_var v) = SOME (c,z) /\ c+z < 2 ** 254
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `w2n t.vs_fmp < 2 ** 254` by
+    (mp_tac (Q.INST [`fmp_end` |-> `w2n t.vs_fmp`]
+       inl_decoder_room_from_seed_margin) >> asm_rewrite_tac[]) >>
+  mp_tac inl_reach_decode_mapped_site_from_headroom >> asm_rewrite_tac[]
 QED
 
 Triviality inl_reach_word_relocate:

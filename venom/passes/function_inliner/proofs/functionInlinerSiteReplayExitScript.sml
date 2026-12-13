@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayExit
 Ancestors
+  functionInlinerSeedMargin
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteInv functionInlinerSiteGuard
   functionInlinerContract reachableNonhalted lowerDloadConfiguredOrigins
   frameDecoratedEndpoints frameFiniteJointDecoration frameFiniteExecution
@@ -840,6 +841,23 @@ Proof
   `w2n t.vs_fmp < 2 ** 254` by simp[] >>
   qexists_tac `c` >> simp[] >>
   irule inl_decode_span_room_small >> fs[] >> decide_tac
+QED
+
+Theorem inl_decode_forward_room_from_seed_margin:
+  inl_vars_agree sites dyn f t /\
+  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
+  (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> c+z < 2 ** 254) /\
+  seed + (2 ** 64 * 2 ** 64 + 2 ** 128) < 2 ** 254 /\
+  ncompleted <= 2 ** 64 /\ completed_growth <= ncompleted * 2 ** 64 /\ pending_extend <= 2 ** 128 /\
+  w2n t.vs_fmp <= seed + completed_growth + pending_extend ==>
+  inl_decode_forward_room sites dyn f t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `w2n t.vs_fmp < 2 ** 254` by
+    (mp_tac (Q.INST [`fmp_end` |-> `w2n t.vs_fmp`]
+       inl_decoder_room_from_seed_margin) >> asm_rewrite_tac[]) >>
+  mp_tac inl_decode_forward_room_from_headroom >> asm_rewrite_tac[]
 QED
 
 Triviality inl_decode_forward_value:
