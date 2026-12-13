@@ -26,6 +26,7 @@ val entries = [
   ("make_ctx", ``mk_venom_context``),
   ("read_ctx", ``\ctx. (ctx.ctx_entry, ctx.ctx_functions)``),
   ("stack_operands", ``python_stack_operands``),
+  ("is_param", ``is_param_opcode``),
   ("mk_v", ``Var``), ("mk_l", ``Label``), ("mk_n", ``\n. Lit (n2w n)``),
   ("read_operand", ``\op. case op of Var v => ("v",v,0) | Label l => ("l",l,0)
                                   | Lit w => ("n","",w2n w)``),

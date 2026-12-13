@@ -37,26 +37,29 @@ end = struct
       ("n", (_, number)) => "n" ^ IntInf.toString number
     | (kind, (name, _)) => kind ^ name
 
-  fun instruction next (operation :: count :: fields) =
+  fun instruction next paramIndex (operation :: count :: fields) =
         let
           val outputs = valOf (Int.fromString count)
           val code = opcode operation
-          val inputs = stack_operands code (map operand (List.drop (fields, outputs)))
-        in make_inst next code inputs (List.take (fields, outputs)) end
-    | instruction _ _ = raise Fail "malformed instruction"
+          val (inputs, nextParam) =
+            if is_param code then ([mk_n paramIndex], paramIndex + 1)
+            else (stack_operands code (map operand (List.drop (fields, outputs))), paramIndex)
+        in (make_inst next code inputs (List.take (fields, outputs)), nextParam) end
+    | instruction _ _ _ = raise Fail "malformed instruction"
 
-  fun instructions (("I" :: fields) :: rest) next acc =
-        instructions rest (next + 1) (instruction next fields :: acc)
-    | instructions rest next acc = (rev acc, rest, next)
+  fun instructions (("I" :: fields) :: rest) next paramIndex acc =
+        let val (inst, nextParam) = instruction next paramIndex fields
+        in instructions rest (next + 1) nextParam (inst :: acc) end
+    | instructions rest next paramIndex acc = (rev acc, rest, next, paramIndex)
 
-  fun blocks (["B", label] :: rest) next acc =
-        let val (insts, rest', next') = instructions rest next []
-        in blocks rest' next' ((label, insts) :: acc) end
-    | blocks rest next acc = (rev acc, rest, next)
+  fun blocks (["B", label] :: rest) next paramIndex acc =
+        let val (insts, rest', next', nextParam) = instructions rest next paramIndex []
+        in blocks rest' next' nextParam ((label, insts) :: acc) end
+    | blocks rest next _ acc = (rev acc, rest, next)
 
   fun functions (["F", name, noinline, buffer, returns, param, publishes] :: rest) next acc =
         let
-          val (bbs, rest', next') = blocks rest next []
+          val (bbs, rest', next') = blocks rest next 0 []
           val fmp = case parseOption parseBool param of
                       NONE => NONE
                     | SOME hidden => SOME (hidden, parseBool publishes)
@@ -89,8 +92,9 @@ end = struct
       val (param, publishes) = case fmp of NONE => ("-", "-")
                                          | SOME (p, q) => (formatBool p, formatBool q)
       fun inst (code, (ops, outputs)) =
-        emit (["I", opcodeName code, Int.toString (length outputs)] @
-              outputs @ map operandField (stack_operands code ops))
+        let val inputs = if is_param code then [] else stack_operands code ops
+        in emit (["I", opcodeName code, Int.toString (length outputs)] @
+                 outputs @ map operandField inputs) end
       fun block (label, insts) = (emit ["B", label]; List.app inst insts)
     in
       emit ["F", name, formatBool noinline, formatOption formatBool buffer,
