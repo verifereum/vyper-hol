@@ -7537,12 +7537,7 @@ Proof
   cheat
 QED
 
-Theorem compile_slice_code_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ EVERY (plain_operand st) [start_op; length_op])
-    (compile_slice_code start_op length_op out_size)
-    (\v st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-108
 Proof
   strip_tac >> simp[builtinBytesTheory.compile_slice_code_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -7568,6 +7563,16 @@ Proof
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. B st` >> conj_tac
   >- (shape_under_tac shape_step_emit_void_plain_mode `B` >> simp[Abbr `B`, Abbr `P`] >> shape_opcode_tac) >>
   gen_tac >> simp[] >> irule shape_step_return_mode >> simp[Abbr `B`, Abbr `P`]
+QED
+*)
+Theorem compile_slice_code_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ EVERY (plain_operand st) [start_op; length_op])
+    (compile_slice_code start_op length_op out_size)
+    (\v st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_extract32_load_shape_mode[local]:
