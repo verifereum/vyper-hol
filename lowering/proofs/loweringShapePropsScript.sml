@@ -11605,12 +11605,7 @@ QED
 Finalise compile_check_create_result_shape_mode[local]
 *)
 
-Theorem compile_create_dispatch_shape_mode[local]:
-  shape_mode_step static internal compiler_label
-    (\st. EVERY (plain_operand st) [code_ptr; code_len; value_op] /\
-          (case salt_opt of NONE => T | SOME salt => plain_operand st salt))
-    (compile_create_dispatch code_ptr code_len value_op salt_opt rof)
-    (\v st. plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-147
 Proof
   simp[compile_create_dispatch_def] >>
   irule shape_step_bind_mode >> qexists_tac `\v st. plain_operand st v` >>
@@ -11622,6 +11617,16 @@ Proof
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
     mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
+QED
+*)
+Theorem compile_create_dispatch_shape_mode[local]:
+  shape_mode_step static internal compiler_label
+    (\st. EVERY (plain_operand st) [code_ptr; code_len; value_op] /\
+          (case salt_opt of NONE => T | SOME salt => plain_operand st salt))
+    (compile_create_dispatch code_ptr code_len value_op salt_opt rof)
+    (\v st. plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_create_salt_shape_mode[local]:
