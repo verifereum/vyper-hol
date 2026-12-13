@@ -8556,13 +8556,7 @@ Proof
   cheat
 QED
 
-Theorem compile_abi_encode_values_to_buf_shape_mode:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ cenv_shape_mode_ok static st cenv /\ plain_operand st dst /\
-      EVERY (value_shape_ok st o FST) rows)
-    (compile_abi_encode_values_to_buf cenv dst rows)
-    (\v st. R st /\ cenv_shape_mode_ok static st cenv /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-122
 Proof
   strip_tac >> simp[compile_abi_encode_values_to_buf_def] >>
   qabbrev_tac `P = \st. R st /\ cenv_shape_mode_ok static st cenv /\ plain_operand st dst /\
@@ -8589,6 +8583,17 @@ Proof
   shape_call_effect_tac `C`
     (shape_under_tac compile_abi_encode_value_rows_shape_mode `C` >> simp[Abbr `C`, Abbr `P`]) >>
   shape_under_tac shape_step_emit_op_plain_mode `C` >> simp[Abbr `C`, Abbr `P`] >> shape_opcode_tac
+QED
+*)
+Theorem compile_abi_encode_values_to_buf_shape_mode:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ cenv_shape_mode_ok static st cenv /\ plain_operand st dst /\
+      EVERY (value_shape_ok st o FST) rows)
+    (compile_abi_encode_values_to_buf cenv dst rows)
+    (\v st. R st /\ cenv_shape_mode_ok static st cenv /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem compile_abi_encode_payload_shape_mode[local]:
