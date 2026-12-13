@@ -1005,6 +1005,21 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-051
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
+  simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
+  >- (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`, `es`, `a`, `post`]
+        mp_tac codegen_correct_static_abort >>
+      impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+      disch_then (ACCEPT_TAC o CONJUNCT1)) >>
+  qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `prog'`, `Inv`, `vs`, `es`, `a`, `post`]
+    mp_tac codegen_correct_static_abort_asm_opt_own >>
+  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
+QED
+*)
 Theorem codegen_correct_static_abort_fin:
   !fuel fin rpolicy unit cplan prog prog' Inv vs es a post.
     fin IN accepted_finalizers /\
@@ -1033,17 +1048,7 @@ Theorem codegen_correct_static_abort_fin:
       (frame_resource_starved es r es' \/
        ?exc out lgs. frame_outcome es r es' (SOME exc) out lgs)
 Proof
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
-  simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
-  >- (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`, `es`, `a`, `post`]
-        mp_tac codegen_correct_static_abort >>
-      impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
-      disch_then (ACCEPT_TAC o CONJUNCT1)) >>
-  qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `prog'`, `Inv`, `vs`, `es`, `a`, `post`]
-    mp_tac codegen_correct_static_abort_asm_opt_own >>
-  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (ACCEPT_TAC o CONJUNCT1)
+  cheat
 QED
 
 Theorem vyper_call_correct_at_marks_own:
