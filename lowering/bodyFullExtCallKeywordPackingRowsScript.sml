@@ -269,17 +269,6 @@ Theorem extcall_keyword_packing_rows:
         ptr_buf_ok cenv e op Gp u) /\
       (!tag p. sv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
         ptr_buf_ok cenv e p.ptr_operand Gp u) /\
-      (!p rt w. cenv.ce_is_ctor /\ p.ptr_location = LocCode /\
-        sv = LocatedValue (lowered_value_type cenv e) p /\
-        eval_operand p.ptr_operand u = SOME w /\
-        evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
-        ~(?raw. read_result cx raw pos = (INL v,pos) /\
-          immutable_holds (cenv with ce_is_ctor := F) cx
-            (lowered_value_type cenv e) raw w pos u) ==>
-        ?base.
-          (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) =
-            SOME base /\
-          val_in_memory rt v (w2n (base + w)) t.vs_memory) /\
       (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
         !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
           eval_operand (vv_operand sv) u = SOME w ==>
@@ -353,6 +342,27 @@ Proof
   `local_ptrs_reserved cenv ss` by
     (irule local_ptrs_reserved_next_var >> qexists_tac `si` >>
      fs[ci_mono_def] >> decide_tac) >>
+  `!p rt w. cenv.ce_is_ctor /\ p.ptr_location = LocCode /\
+       sv = LocatedValue (lowered_value_type cenv e) p /\
+       eval_operand p.ptr_operand u = SOME w /\
+       evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt ==>
+       w2n w + type_memory_size rt <= lo /\
+       (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==> val_in_memory rt v (w2n w) mem)` by
+    (rpt gen_tac >> strip_tac >>
+     `~is_word_type (lowered_value_type cenv e)` by
+       (qpat_assum `(?tag op0. sv = StackValue tag op0) \/ _` mp_tac >>
+        strip_tac >> gvs[vv_location_def]) >>
+     `~copy` by
+       (strip_tac >> qpat_assum `copy /\ ~is_word_type _ ==> _` drule_all >>
+        simp[vv_location_def]) >>
+     `!mem. mem_agree_outside tp.t_mem u.vs_memory mem ==>
+       val_in_memory rt v (w2n w) mem` by
+       (qpat_assum `cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==> _` mp_tac >>
+        simp[vv_location_def, vv_operand_def] >> disch_then irule >> simp[]) >>
+     irule extcall_saved_ctor_kept_read >>
+     qexistsl_tac [`DF H0`,`H0`,`cenv`,`ctx`,`cx`,`env`,`pos`,`exps`,`mods`,
+                   `p`,`old_raw`,`u`,`tp`,`lowered_value_type cenv e`] >>
+     fs[vv_operand_def]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
       (?raw. read_result cx raw ee = (INL v,ee) /\
              vv_holds cenv cx (lowered_value_type cenv e) raw sv ee t /\
@@ -380,15 +390,30 @@ Proof
      qexistsl_tac [`DF H`,`Gp`,`copy`,`ctx`,`d`,`env`,`func`,`lo`,`mods`,`pos`,`sm`,`tp`,`u`,`vv`] >>
      simp[Excl "vv_storage_live_def"] >>
      rpt conj_tac
+     >-
+       (rpt gen_tac >> strip_tac >>
+        qpat_assum `!p rt w. _ ==> w2n w + type_memory_size rt <= lo /\
+          (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
+            val_in_memory rt v (w2n w) mem)`
+          (qspecl_then [`p`,`rt`,`w`] mp_tac) >> impl_tac >- simp[] >>
+        strip_tac >>
+        `immutable_base_zero cenv t` by
+          (qpat_assum `stmt_state_rel H ctx func cenv cx ee t`
+             (ACCEPT_TAC o MATCH_MP stmt_state_rel_immutable_base_zero)) >>
+        qexists_tac `0w` >>
+        conj_tac
+        >- (Cases_on `cenv.ce_imm_alloca` >>
+            fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
+        simp[wordsTheory.WORD_ADD_0] >> first_assum irule >> simp[mem_agree_outside_def])
      >- (qexists_tac `old_raw` >> simp[])
-     >~ [`copy /\ ~is_word_type _ ==> _`] >-
-       (disch_tac >>
-        qpat_assum `copy /\ ~is_word_type (lowered_value_type cenv e)` (fn premise =>
-          qpat_assum `_ ==> ?x w tv. vv_location sv = SOME LocMemory /\ _`
-            (qx_choosel_then [`x`,`w`,`tv`] strip_assume_tac o C MATCH_MP premise)) >>
-        qexistsl_tac [`x`,`w`,`tv`] >> simp[] >>
-        qpat_assum `!n b len. local_region cenv pos.scopes u n b len ==> regions_disjoint _ _ _ _`
-          mp_tac >> simp[]) >>
+     >~ [`copy /\ ~is_word_type _ ==> _`]
+     >- (disch_tac >>
+         qpat_assum `copy /\ ~is_word_type (lowered_value_type cenv e)` (fn premise =>
+           qpat_assum `_ ==> ?x w tv. vv_location sv = SOME LocMemory /\ _`
+             (qx_choosel_then [`x`,`w`,`tv`] strip_assume_tac o C MATCH_MP premise)) >>
+         qexistsl_tac [`x`,`w`,`tv`] >> simp[] >>
+         qpat_assum `!n b len. local_region cenv pos.scopes u n b len ==> regions_disjoint _ _ _ _`
+           mp_tac >> simp[]) >>
      first_assum ACCEPT_TAC) >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> (?raw. _) /\ _`
     (qspec_then `H0` mp_tac) >>
@@ -402,9 +427,6 @@ Proof
        p.ptr_location = LocCode /\ ~is_word_type (lowered_value_type cenv e)` by
     (qpat_assum `(?tag op0. sv = StackValue tag op0) \/ _` mp_tac >>
      strip_tac >> gvs[vv_location_def]) >>
-  `~copy` by
-    (strip_tac >> qpat_assum `copy /\ ~is_word_type _ ==> _` drule_all >>
-     simp[]) >>
   `?w0. eval_operand p.ptr_operand u = SOME w0` by
     (qpat_assum `sv = LocatedValue _ p` (fn eq =>
        qpat_assum `vv_holds _ _ _ old_raw sv pos u`
@@ -417,13 +439,8 @@ Proof
        (qspecl_then [`s`,`w0`] (fn th => `lookup_var s t = SOME w0` by
          (irule th >> simp[])))) >>
      gvs[]) >>
-  `!mem. mem_agree_outside tp.t_mem u.vs_memory mem ==>
-    val_in_memory tv v (w2n w) mem` by
-    (qpat_assum `cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==> _` mp_tac >>
-     simp[vv_location_def, vv_operand_def] >> disch_then irule >> simp[]) >>
   ONCE_REWRITE_TAC [arithmeticTheory.ADD_COMM] >>
-  irule extcall_saved_ctor_kept_read >>
-  qexistsl_tac [`DF H0`,`H0`,`cenv`,`ctx`,`cx`,`env`,`pos`,`exps`,`mods`,
-                `p`,`old_raw`,`u`,`tp`,`lowered_value_type cenv e`] >>
-  fs[vv_operand_def]
+  qpat_assum `!p rt w. _ ==> w2n w + type_memory_size rt <= lo /\
+    (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==> val_in_memory rt v (w2n w) mem)`
+    (qspecl_then [`p`,`tv`,`w`] mp_tac) >> simp[vv_operand_def]
 QED
