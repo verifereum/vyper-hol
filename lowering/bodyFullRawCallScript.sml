@@ -209,7 +209,7 @@ Proof
   metis_tac[aggregate_alloca_immutable_sep_source]
 QED
 
-Theorem raw_call_continuation_full:
+Theorem raw_call_continuation_full_kept:
   expr_has_effect e /\ post_value_type cenv e = expr_type e /\
   lowered_value_type cenv e = expr_type e /\
   expr_type e = raw_call_return_type flags /\ type_alloc_ok cenv (expr_type e) /\
@@ -324,7 +324,8 @@ Theorem raw_call_continuation_full:
                    ptr_buf_ok cenv e op G t) /\
           (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
                   ptr_buf_ok cenv e p.ptr_operand G t) /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo [] cenv cx t7 tn7 t tn)
         (\H res ee gt r.
           expr_exit res r /\ halt_exit H cx ee res r /\
           (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
@@ -1044,6 +1045,15 @@ Proof
           >> mp_tac (MATCH_MP stateRelProjTheory.stmt_state_rel_fmp_room rel)) >>
      qpat_assum `ctx_has_dalloca ctx` (fn has =>
        simp[NoAsms,fmp_room_def,has]) >> decide_tac) >>
+  `lo <= ob` by
+    (qpat_assum `allocas_from lo t7` (irule o REWRITE_RULE [allocas_from_def]) >>
+     qexists_tac `s6.cs_next_id` >> goal_assum (drule_at Any)) >>
+  `lo <= ro` by (simp[NoAsms, Abbr `ro`] >> IF_CASES_TAC >> decide_tac) >>
+  `ctor_immutable_kept lo [] cenv cx t7 tn7 q tnq` by
+    (irule raw_call_below_lo_frame >> gen_tac >> disch_tac >> conj_tac
+     >- (qpat_assum `u.vs_memory = _` (fn eq => simp[NoAsms, Abbr `q`, eq]) >>
+         irule exprSimHashTheory.hash_write_memory_disjoint >> decide_tac) >>
+     qpat_assum `tnq.t_mem = _` (fn eq => simp[NoAsms, eq])) >>
   mp_tac (SIMP_RULE bool_ss [LET_THM]
     (Q.INST [`n` |-> `cap`,`rev` |-> `rev`,`call_ty` |-> `call_ty`,
       `success` |-> `outcome.co_success`,`s` |-> `q`,
@@ -1243,10 +1253,368 @@ Proof
       qpat_assum `~is_word_type (expr_type e) ==> ptr_buf_ok cenv e result Gf z` irule >>
       qpat_assum `cap <> 0 ==> ~is_word_type (expr_type e)` irule >>
       first_assum ACCEPT_TAC) >>
-  first_assum ACCEPT_TAC
+  conj_tac >- first_assum ACCEPT_TAC >>
+  irule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`as1` |-> `[]`, `as2` |-> `[]`] ctor_immutable_kept_append)) >>
+  qexistsl_tac [`q`, `tnq`] >> asm_rewrite_tac[]
+QED
+
+Theorem raw_call_continuation_full:
+  expr_has_effect e /\ post_value_type cenv e = expr_type e /\
+  lowered_value_type cenv e = expr_type e /\
+  expr_type e = raw_call_return_type flags /\ type_alloc_ok cenv (expr_type e) /\
+  ~(flags.rcf_is_delegate /\ flags.rcf_is_static) /\
+  (flags.rcf_is_delegate ==> amount = 0) /\
+  (flags.rcf_is_static ==> amount = 0) /\
+  amount < dimword (:256) /\ flags.rcf_max_outsize < dimword (:256) /\
+  expr_sim_inv_mods mods cenv cx env esK /\ esK.gas_obs = [] /\
+  storage_trace_domain cx st0 esK.storage_trace /\
+  fn_has_code sa sb func /\ fn_has_code s6 sout func /\ fn_inst_ids_distinct func /\
+  ci_mono sa s6 /\ ci_mono s6 s7 /\ ci_mono sout s7 /\ ci_mono sa s7 /\
+  compile_raw_call_outbuf flags.rcf_max_outsize s6 = ((ov,op),sout) /\
+  compile_raw_call_finish addr dp len gas
+    (case ext_call_kwarg EKValue flags.rcf_kws xs of
+      NONE => Lit 0w | SOME p => p)
+    (if flags.rcf_is_delegate then DelegateCall
+     else if flags.rcf_is_static then StaticCall else RegularCall)
+    flags.rcf_max_outsize flags.rcf_revert_on_failure ov op s7 = (result,sb) /\
+  vv = (if flags.rcf_max_outsize = 0
+        then StackValue (raw_call_return_type flags) result
+        else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)) /\
+  local_ptrs_reserved cenv sa /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!H. valid_horizon cx st0 H esK.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s0) /\
+  (!H. valid_horizon cx st0 H esK.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx esK t7 /\
+    storage_well_formed_on cx esK (FST H) /\
+    ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7) /\
+  return_buf_frame dframe cenv sa t7 /\
+  wb_frame cenv es esK sa s0 t7 /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
+  ~t7.vs_halted /\ t7.vs_current_bb = s7.cs_current_bb /\
+  t7.vs_inst_idx = LENGTH s7.cs_current_insts /\ alloca_history func t7 /\
+  s0.vs_alloca_next <= t7.vs_alloca_next /\ lo <= t7.vs_alloca_next /\ allocas_from lo t7 /\
+  eval_operand addr t7 = SOME (w2w target) /\
+  eval_operand (case ext_call_kwarg EKValue flags.rcf_kws xs of
+      NONE => Lit 0w | SOME p => p) t7 = SOME (n2w amount) /\
+  eval_operand gas t7 = SOME gw /\
+  (!g. OPTION_BIND (ext_call_kwarg EKGas flags.rcf_kws kvs) dest_NumV = SOME g ==>
+       g = w2n gw) /\
+  eval_operand dp t7 = SOME (n2w ib) /\ eval_operand len t7 = SOME (n2w (LENGTH bs)) /\
+  ib < dimword (:256) /\ LENGTH bs < dimword (:256) /\
+  (LENGTH bs = 0 \/ ib + LENGTH bs <= t7.vs_alloca_next \/
+   ctx_has_dalloca ctx /\
+   w2n t7.vs_initial_fmp <= ib /\ ib + LENGTH bs <= w2n t7.vs_fmp) /\
+  read_memory ib (LENGTH bs) t7 = bs /\
+  (!j. ib <= j /\ j < ib + LENGTH bs ==> j NOTIN tn7.t_mem) /\
+  (bs <> [] ==> ?p. dp = Var p /\ ptr_covers G7 tn7 p t7 (LENGTH bs)) /\
+  eval_operand ov t7 = SOME (n2w ob) /\
+  eval_operand op t7 = SOME (n2w (if flags.rcf_max_outsize = 0 then ob else ob + 32)) /\
+  (flags.rcf_max_outsize = 0 ==> ov = op) /\
+  ob + (if flags.rcf_max_outsize = 0 then 0
+      else 32 * ((flags.rcf_max_outsize + 31) DIV 32) + 32) < dimword (:256) /\
+  FLOOKUP t7.vs_allocas s6.cs_next_id = SOME (ob,(if flags.rcf_max_outsize = 0 then 0
+      else 32 * ((flags.rcf_max_outsize + 31) DIV 32) + 32)) /\
+  op_prov G7 ov = SOME (ob,(if flags.rcf_max_outsize = 0 then 0
+      else 32 * ((flags.rcf_max_outsize + 31) DIV 32) + 32)) /\
+  op_prov G7 op = SOME (ob,(if flags.rcf_max_outsize = 0 then 0
+      else 32 * ((flags.rcf_max_outsize + 31) DIV 32) + 32)) /\
+  op_taint tn7 ov = {} /\ op_taint tn7 op = {} /\
+  (!name lb sz. local_region cenv esK.scopes t7 name lb sz ==>
+    regions_disjoint ob (if flags.rcf_max_outsize = 0 then 0
+      else 32 * ((flags.rcf_max_outsize + 31) DIV 32) + 32) lb sz) /\
+  (cenv.ce_is_ctor ==> !name tv v off.
+    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+    FLOOKUP (case ALOOKUP esK.immutables cx.txn.target of NONE => FEMPTY
+      | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+    regions_disjoint off (type_memory_size tv) ob (if flags.rcf_max_outsize = 0 then 0
+      else 32 * ((flags.rcf_max_outsize + 31) DIV 32) + 32)) /\
+  EVERY (\x. op_taint tn7 x = {})
+    [addr;len;dp;gas;(case ext_call_kwarg EKValue flags.rcf_kws xs of
+      NONE => Lit 0w | SOME p => p)] /\
+  EVERY (safe_operand s7)
+    [addr;len;dp;gas;(case ext_call_kwarg EKValue flags.rcf_kws xs of
+      NONE => Lit 0w | SOME p => p);ov;op] /\
+  (!x. MEM (Var x)
+    [addr;len;dp;gas;(case ext_call_kwarg EKValue flags.rcf_kws xs of
+      NONE => Lit 0w | SOME p => p);ov;op] ==> not_fresh_at s7 x)
+  ==>
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0
+    (eval_raw_call cx flags target bs amount (ext_call_kwarg EKGas flags.rcf_kws kvs))
+    (esK,t7,G7,tn7)
+        (\H res ee G tn t. ?tv. res = INL tv /\
+          vv_post H ctx func cenv cx e es sa sb s0 ee tv vv t /\
+          vv_store_bound cx (post_value_type cenv e) (lowered_value_type cenv e)
+            ee tv vv t /\
+          t.vs_current_bb = sb.cs_current_bb /\
+          t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          alloca_history func t /\
+          (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          s0.vs_alloca_next <= t.vs_alloca_next /\
+          ghost_inv_at (DF H) lo dframe cenv cx ee G tn t /\
+          ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn t /\
+          (!v. tv = Value v /\ ~is_word_type (post_value_type cenv e) /\
+               ~is_bytestring_type (post_value_type cenv e) ==>
+               vv_own cenv cx (post_value_type cenv e) sa sb ee (Value v) vv t /\
+               (!t' p. vv = LocatedValue t' p ==>
+                       p.ptr_location = LocMemory)) /\
+          (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+           ?val. read_result cx tv ee = (INL val, ee) /\
+                 !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) =
+                          SOME rt /\
+                        eval_operand (vv_operand vv) t = SOME w ==>
+                        w2n w + type_memory_size rt <= lo /\
+                        (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
+                               val_in_memory rt val (w2n w) mem)) /\
+          (!t' op. vv = StackValue t' op /\
+                   ~is_word_type (post_value_type cenv e) ==>
+                   ptr_buf_ok cenv e op G t) /\
+          (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
+                  ptr_buf_ok cenv e p.ptr_operand G t) /\
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        (\H res ee gt r.
+          expr_exit res r /\ halt_exit H cx ee res r /\
+          (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
+Proof
+  disch_then (mp_tac o MATCH_MP raw_call_continuation_full_kept) >>
+  disch_then (mp_then Any irule gas_outcome_full_mods_post_mono) >>
+  simp[NoAsms] >> rpt gen_tac >>
+  disch_then (qx_choose_then `tv` strip_assume_tac) >>
+  qexists_tac `tv` >> asm_rewrite_tac[]
 QED
 
 (* Finish the checked source action from the prepared operand boundary. *)
+Theorem raw_call_prepared_action_full_kept:
+  expr_body_pre_mods mods cenv cx env
+    (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE) es /\
+  lower_value compile_expr cenv (BaseT AddressT) a sa = (addr,s1) /\
+  lower_value compile_expr cenv (expr_type d) d s1 = (data,s2) /\
+  emit_op MLOAD [data] s2 = (len,s3) /\
+  emit_op ADD [data;Lit 32w] s3 = (dp,s4) /\
+  lower_word_args cenv (K (BaseT (UintT 256))) kws s4 = (xs,s5) /\
+  (case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = (gas,s6) /\
+  compile_raw_call_outbuf flags.rcf_max_outsize s6 = ((ov,op),s7) /\
+  compile_raw_call_finish addr dp len gas (case vo of NONE => Lit 0w | SOME v => v)
+    (if flags.rcf_is_delegate then DelegateCall
+     else if flags.rcf_is_static then StaticCall else RegularCall)
+    flags.rcf_max_outsize flags.rcf_revert_on_failure ov op s7 = (result,sb) /\
+  vv = (if flags.rcf_max_outsize = 0 then StackValue (raw_call_return_type flags) result
+        else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)) /\
+  flags.rcf_max_outsize < dimword (:256) /\ raw_call_kws_ok flags kws /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  bind (eval_expr cx a) (read_result cx) (es with gas_obs := gsA) = (INL av,esA) /\
+  bind (eval_expr cx d) (read_result cx) (esA with gas_obs := gsD) = (INL (BytesV bs),esD) /\
+  eval_exprs cx kws (esD with gas_obs := gsK) = (INL kvs,esK) /\
+  esK.gas_obs = [] /\ storage_trace_domain cx st0 esK.storage_trace /\
+  vo = ext_call_kwarg EKValue flags.rcf_kws xs /\
+  go = ext_call_kwarg EKGas flags.rcf_kws xs /\
+  (!H. valid_horizon cx st0 H esK.storage_trace ==>
+    typed_args_post H ctx func cenv cx esD s4 t4 esK kws xs kvs tk /\
+    stmt_state_rel H ctx func cenv cx esK t7 /\
+    stmt_state_rel H ctx func cenv cx es s0 /\
+    storage_well_formed_on cx esK (FST H) /\
+    expr_val_rel cx (BaseT AddressT) av addr t7 /\
+    (!x w. MEM x xs /\ eval_operand x tk = SOME w ==> eval_operand x t7 = SOME w) /\
+    eval_operand len t7 = SOME (n2w(LENGTH bs)) /\
+    eval_operand dp t7 = SOME (n2w(b+32)) /\ eval_operand gas t7 = SOME gw /\
+    b+32 < dimword(:256) /\ LENGTH bs < dimword(:256) /\
+    b+32+LENGTH bs <= t7.vs_alloca_next /\
+    mem_bytes_at (b+32) (LENGTH bs) t7.vs_memory = bs /\
+    (!mem. mem_agree_outside tn7.t_mem t7.vs_memory mem ==>
+      mem_bytes_at (b+32) (LENGTH bs) mem = bs) /\
+    EVERY (\x. op_taint tn7 x = {}) [addr;len;dp;gas;(case vo of NONE=>Lit 0w | SOME v=>v)] /\
+    (LENGTH bs <> 0 ==> ?base sz. op_prov G7 dp = SOME(base,sz) /\
+      base <= b+32 /\ b+32+LENGTH bs <= base+sz) /\
+    eval_operand ov t7 = SOME (n2w ob) /\
+    eval_operand op t7 = SOME (n2w (if flags.rcf_max_outsize=0 then ob else ob+32)) /\
+    (flags.rcf_max_outsize = 0 ==> ov = op) /\
+    ob+(if flags.rcf_max_outsize=0 then 0
+        else ((flags.rcf_max_outsize+31) DIV 32)*32+32) < dimword(:256) /\
+    FLOOKUP t7.vs_allocas s6.cs_next_id =
+      SOME(ob,if flags.rcf_max_outsize=0 then 0 else ((flags.rcf_max_outsize+31) DIV 32)*32+32) /\
+    op_prov G7 ov =
+      SOME(ob,if flags.rcf_max_outsize=0 then 0 else ((flags.rcf_max_outsize+31) DIV 32)*32+32) /\
+    op_prov G7 op =
+      SOME(ob,if flags.rcf_max_outsize=0 then 0 else ((flags.rcf_max_outsize+31) DIV 32)*32+32) /\
+    op_taint tn7 ov = {} /\ op_taint tn7 op = {} /\
+    (!name lb sz. local_region cenv esK.scopes t7 name lb sz ==>
+      regions_disjoint ob (if flags.rcf_max_outsize=0 then 0
+                           else ((flags.rcf_max_outsize+31) DIV 32)*32+32) lb sz) /\
+    (cenv.ce_is_ctor ==> !name tv v off.
+      FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+      FLOOKUP (case ALOOKUP esK.immutables cx.txn.target of NONE => FEMPTY
+        | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+      regions_disjoint off (type_memory_size tv) ob
+        (if flags.rcf_max_outsize=0 then 0 else ((flags.rcf_max_outsize+31) DIV 32)*32+32)) /\
+    wb_frame cenv es esK sa s0 t7 /\ return_buf_frame dframe cenv sa t7 /\
+    ~t7.vs_halted /\ t7.vs_current_bb = s7.cs_current_bb /\
+    t7.vs_inst_idx = LENGTH s7.cs_current_insts /\ alloca_history func t7 /\
+    s0.vs_alloca_next <= t7.vs_alloca_next /\ lo <= t7.vs_alloca_next /\ allocas_from lo t7 /\
+    ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7 /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
+    EVERY (safe_operand s7) [addr;len;dp;gas;(case vo of NONE=>Lit 0w | SOME v=>v);ov;op] /\
+    (!x. MEM (Var x) [addr;len;dp;gas;(case vo of NONE=>Lit 0w | SOME v=>v);ov;op] ==>
+       not_fresh_at s7 x)) ==>
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0
+    (do
+      type_check (LENGTH (av::BytesV bs::kvs) = 2 + LENGTH flags.rcf_kws) "raw_call args";
+      target <- lift_option_type (dest_AddressV av) "raw_call target";
+      bytes <- lift_option_type (dest_BytesV (BytesV bs)) "raw_call data";
+      amount <- lift_option_type (raw_call_value flags.rcf_kws kvs) "raw_call value";
+      eval_raw_call cx flags target bytes amount (ext_call_kwarg EKGas flags.rcf_kws kvs)
+    od) (esK,t7,G7,tn7)
+    (\H res ee G tn t. ?tv. res = INL tv /\
+      vv_post H ctx func cenv cx
+        (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE)
+        es sa sb s0 ee tv vv t /\
+      vv_store_bound cx (raw_call_return_type flags) (raw_call_return_type flags) ee tv vv t /\
+      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo dframe cenv cx ee G tn t /\
+      ptr_vv_ok cx (raw_call_return_type flags) tv vv ee G tn t /\
+      (!v. tv = Value v /\ ~is_word_type (raw_call_return_type flags) /\
+           ~is_bytestring_type (raw_call_return_type flags) ==>
+        vv_own cenv cx (raw_call_return_type flags) sa sb ee (Value v) vv t /\
+        (!t' p. vv = LocatedValue t' p ==> p.ptr_location = LocMemory)) /\
+      (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+       ?val. read_result cx tv ee = (INL val,ee) /\
+         !rt w. evaluate_type (get_tenv cx) (raw_call_return_type flags) = SOME rt /\
+           eval_operand (vv_operand vv) t = SOME w ==>
+           w2n w + type_memory_size rt <= lo /\
+           (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
+                  val_in_memory rt val (w2n w) mem)) /\
+      (!t' op. vv = StackValue t' op /\ ~is_word_type (raw_call_return_type flags) ==>
+         ptr_buf_ok cenv (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE) op G t) /\
+      (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
+         ptr_buf_ok cenv (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE)
+           p.ptr_operand G t) /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo [] cenv cx t7 tn7 t tn)
+    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+      (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> _`
+    (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
+  (impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all raw_call_action_source_ready >> strip_tac >>
+  drule raw_call_pre_operands_flags_mods >>
+  disch_then (assume_tac o cj 5) >>
+  `!e. vyperState$assert T e = vyperState$return ()` by
+    simp[FUN_EQ_THM, vyperStateTheory.assert_def, vyperStateTheory.return_def] >>
+  simp[vyperStateTheory.type_check_def, vyperStateTheory.lift_option_type_def,
+       vyperValueTheory.dest_BytesV_def, vyperStateTheory.bind_return,
+       vyperStateTheory.ignore_bind_def] >>
+  `ci_mono sa s6 /\ ci_mono s6 s7 /\ ci_mono sa s7` by
+    (`ci_mono sa s1 /\ ci_mono s1 s2 /\ ci_mono s2 s3 /\
+      ci_mono s3 s4 /\ ci_mono s4 s5 /\ ci_mono s5 s6 /\ ci_mono s6 s7` by
+       (rpt conj_tac
+        >- metis_tac[ci_mono_lower_value_compile_expr,pairTheory.SND]
+        >- metis_tac[ci_mono_lower_value_compile_expr,pairTheory.SND]
+        >- metis_tac[ci_mono_emit_op,pairTheory.SND]
+        >- metis_tac[ci_mono_emit_op,pairTheory.SND]
+        >- metis_tac[ci_mono_lower_word_args]
+        >- (qpat_assum `(case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = (gas,s6)` mp_tac >>
+            POP_ASSUM_LIST (K all_tac) >> Cases_on `go` >> simp[] >> strip_tac >>
+            metis_tac[ci_mono_emit_op,pairTheory.SND,ci_mono_refl]) >>
+        metis_tac[ci_mono_compile_raw_call_outbuf,pairTheory.SND]) >>
+     rpt (qhdtm_x_assum `ci_mono` mp_tac) >> POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[ci_mono_trans]) >>
+  `!p. ext_call_kwarg EKGas flags.rcf_kws xs = SOME p ==> gas = p` by
+    (qpat_assum `go = ext_call_kwarg EKGas flags.rcf_kws xs`
+       (fn th => rewrite_tac [GSYM th]) >>
+     qpat_assum `(case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = _` mp_tac >>
+     Cases_on `go` >> simp[NoAsms]) >>
+  `!g. OPTION_BIND (ext_call_kwarg EKGas flags.rcf_kws kvs) dest_NumV = SOME g ==>
+       g = w2n gw` by
+    (gen_tac >> disch_tac >>
+     irule (INST_TYPE [alpha |-> ``:256``] raw_call_request_gas_at_entry) >>
+     first_assum (irule_at (Pat `eval_exprs _ _ _ = _`)) >>
+     qpat_assum `typed_args_post _ ctx func cenv cx esD s4 t4 esK kws xs kvs tk`
+       (irule_at Any) >>
+     qpat_assum `eval_operand gas t7 = SOME gw`
+       (irule_at (Pat `eval_operand _ _ = _`)) >>
+     first_assum (irule_at (Pat `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `type_alloc_ok cenv (raw_call_return_type flags)` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (RawCallTarget _) _ _) _` mp_tac >>
+     simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_mods_def,allocLimitsTheory.alloc_limits_expr_def]) >>
+  `fn_has_code s6 s7 func` by
+    (`cs_extends s7 sb` by metis_tac[ci_mono_compile_raw_call_finish,ci_mono_def,pairTheory.SND] >>
+     irule fn_has_code_mid >>
+     conj_tac >-
+       qpat_assum `ci_mono s6 s7` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ci_mono_def]) >>
+     qexistsl [`sb`,`sa`] >> rpt conj_tac
+     >- first_assum ACCEPT_TAC
+     >- qpat_assum `ci_mono sa s6` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ci_mono_def]) >>
+     first_assum ACCEPT_TAC) >>
+  `!j. b + 32 <= j /\ j < b + 32 + LENGTH bs ==> j NOTIN tn7.t_mem` by
+    (qpat_assum `!mem. mem_agree_outside tn7.t_mem t7.vs_memory mem ==> _`
+       (mp_tac o MATCH_MP representationCleanPtrTheory.robust_mem_bytes_at_clean) >>
+     simp[]) >>
+  `bs <> [] ==> ?p. dp = Var p /\ ptr_covers G7 tn7 p t7 (LENGTH bs)` by
+    (strip_tac >> `LENGTH bs <> 0` by simp[] >>
+     qpat_assum `LENGTH bs <> 0 ==> _` drule >>
+     qpat_assum `eval_operand dp t7 = _` mp_tac >>
+     `op_taint tn7 dp = {}` by
+       (qpat_assum `EVERY (\x. op_taint tn7 x = {}) _` mp_tac >> simp[NoAsms]) >>
+     pop_assum mp_tac >>
+     qpat_assum `b + 32 < dimword (:256)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
+     Cases_on `dp` >> simp[op_prov_def,eval_operand_def,ptr_covers_def] >>
+     rpt strip_tac >> gvs[w2n_n2w_compute] >> metis_tac[]) >>
+  `read_memory (b + 32) (LENGTH bs) t7 = bs` by
+    simp[memoryReadPropsTheory.read_memory_eq_mem_bytes_at] >>
+  qpat_x_assum `vo = _` SUBST_ALL_TAC >>
+  qpat_x_assum `vv = _` SUBST_ALL_TAC >>
+  PURE_ONCE_REWRITE_TAC [Q.SPECL [`type_memory_size rt`,`w2n (w:bytes32)`]
+     arithmeticTheory.ADD_COMM] >>
+  mp_tac (REWRITE_RULE [loweringPostsTheory.post_value_type_def]
+    (Q.INST [`e` |-> `Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE`,
+      `vv` |-> `if flags.rcf_max_outsize = 0 then StackValue (raw_call_return_type flags) result
+        else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)`,
+      `ib` |-> `b + 32`, `sout` |-> `s7`] raw_call_continuation_full_kept)) >>
+  (impl_tac >- suspend "action_inputs") >>
+  simp[NoAsms, exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def,
+       loweringPostsTheory.post_value_type_def]
+QED
+
+Resume raw_call_prepared_action_full_kept[action_inputs]:
+  markerLib.RESUME_TAC >>
+  PURE_REWRITE_TAC [Q.SPEC `32` arithmeticTheory.MULT_COMM] >>
+  qpat_assum `~(flags.rcf_is_delegate /\ flags.rcf_is_static)`
+    (assume_tac o REWRITE_RULE [DE_MORGAN_THM]) >>
+  qpat_assum `(flags.rcf_is_delegate \/ flags.rcf_is_static) ==> amount = 0`
+    (strip_assume_tac o REWRITE_RULE [DISJ_IMP_THM]) >>
+  `(!H. valid_horizon cx st0 H esK.storage_trace ==>
+         stmt_state_rel H ctx func cenv cx es s0) /\
+   (!H. valid_horizon cx st0 H esK.storage_trace ==>
+         stmt_state_rel H ctx func cenv cx esK t7 /\
+         storage_well_formed_on cx esK (FST H) /\
+         ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7)` by
+    (conj_tac >> gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> typed_args_post _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  pop_assum (fn th => simp_tac bool_ss [th,ci_mono_refl,
+    loweringPostsTheory.expr_has_effect_thm,exprLoweringTheory.lowered_value_type_def,
+    vyperASTTheory.expr_type_def]) >>
+  qpat_assum `b + 32 + LENGTH bs <= t7.vs_alloca_next`
+    (fn th => simp_tac bool_ss [th]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Finalise raw_call_prepared_action_full_kept
+
 Theorem raw_call_prepared_action_full:
   expr_body_pre_mods mods cenv cx env
     (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE) es /\
@@ -1360,121 +1728,21 @@ Theorem raw_call_prepared_action_full:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h))
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
-  (impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all raw_call_action_source_ready >> strip_tac >>
-  drule raw_call_pre_operands_flags_mods >>
-  disch_then (assume_tac o cj 5) >>
-  `!e. vyperState$assert T e = vyperState$return ()` by
-    simp[FUN_EQ_THM, vyperStateTheory.assert_def, vyperStateTheory.return_def] >>
-  simp[vyperStateTheory.type_check_def, vyperStateTheory.lift_option_type_def,
-       vyperValueTheory.dest_BytesV_def, vyperStateTheory.bind_return,
-       vyperStateTheory.ignore_bind_def] >>
-  `ci_mono sa s6 /\ ci_mono s6 s7 /\ ci_mono sa s7` by
-    (`ci_mono sa s1 /\ ci_mono s1 s2 /\ ci_mono s2 s3 /\
-      ci_mono s3 s4 /\ ci_mono s4 s5 /\ ci_mono s5 s6 /\ ci_mono s6 s7` by
-       (rpt conj_tac
-        >- metis_tac[ci_mono_lower_value_compile_expr,pairTheory.SND]
-        >- metis_tac[ci_mono_lower_value_compile_expr,pairTheory.SND]
-        >- metis_tac[ci_mono_emit_op,pairTheory.SND]
-        >- metis_tac[ci_mono_emit_op,pairTheory.SND]
-        >- metis_tac[ci_mono_lower_word_args]
-        >- (qpat_assum `(case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = (gas,s6)` mp_tac >>
-            POP_ASSUM_LIST (K all_tac) >> Cases_on `go` >> simp[] >> strip_tac >>
-            metis_tac[ci_mono_emit_op,pairTheory.SND,ci_mono_refl]) >>
-        metis_tac[ci_mono_compile_raw_call_outbuf,pairTheory.SND]) >>
-     rpt (qhdtm_x_assum `ci_mono` mp_tac) >> POP_ASSUM_LIST (K all_tac) >>
-     metis_tac[ci_mono_trans]) >>
-  `!p. ext_call_kwarg EKGas flags.rcf_kws xs = SOME p ==> gas = p` by
-    (qpat_assum `go = ext_call_kwarg EKGas flags.rcf_kws xs`
-       (fn th => rewrite_tac [GSYM th]) >>
-     qpat_assum `(case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = _` mp_tac >>
-     Cases_on `go` >> simp[NoAsms]) >>
-  `!g. OPTION_BIND (ext_call_kwarg EKGas flags.rcf_kws kvs) dest_NumV = SOME g ==>
-       g = w2n gw` by
-    (gen_tac >> disch_tac >>
-     irule (INST_TYPE [alpha |-> ``:256``] raw_call_request_gas_at_entry) >>
-     first_assum (irule_at (Pat `eval_exprs _ _ _ = _`)) >>
-     qpat_assum `typed_args_post _ ctx func cenv cx esD s4 t4 esK kws xs kvs tk`
-       (irule_at Any) >>
-     qpat_assum `eval_operand gas t7 = SOME gw`
-       (irule_at (Pat `eval_operand _ _ = _`)) >>
-     first_assum (irule_at (Pat `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`)) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `type_alloc_ok cenv (raw_call_return_type flags)` by
-    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (RawCallTarget _) _ _) _` mp_tac >>
-     simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_mods_def,allocLimitsTheory.alloc_limits_expr_def]) >>
-  `fn_has_code s6 s7 func` by
-    (`cs_extends s7 sb` by metis_tac[ci_mono_compile_raw_call_finish,ci_mono_def,pairTheory.SND] >>
-     irule fn_has_code_mid >>
-     conj_tac >-
-       qpat_assum `ci_mono s6 s7` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ci_mono_def]) >>
-     qexistsl [`sb`,`sa`] >> rpt conj_tac
-     >- first_assum ACCEPT_TAC
-     >- qpat_assum `ci_mono sa s6` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ci_mono_def]) >>
-     first_assum ACCEPT_TAC) >>
-  `!j. b + 32 <= j /\ j < b + 32 + LENGTH bs ==> j NOTIN tn7.t_mem` by
-    (qpat_assum `!mem. mem_agree_outside tn7.t_mem t7.vs_memory mem ==> _`
-       (mp_tac o MATCH_MP representationCleanPtrTheory.robust_mem_bytes_at_clean) >>
-     simp[]) >>
-  `bs <> [] ==> ?p. dp = Var p /\ ptr_covers G7 tn7 p t7 (LENGTH bs)` by
-    (strip_tac >> `LENGTH bs <> 0` by simp[] >>
-     qpat_assum `LENGTH bs <> 0 ==> _` drule >>
-     qpat_assum `eval_operand dp t7 = _` mp_tac >>
-     `op_taint tn7 dp = {}` by
-       (qpat_assum `EVERY (\x. op_taint tn7 x = {}) _` mp_tac >> simp[NoAsms]) >>
-     pop_assum mp_tac >>
-     qpat_assum `b + 32 < dimword (:256)` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     Cases_on `dp` >> simp[op_prov_def,eval_operand_def,ptr_covers_def] >>
-     rpt strip_tac >> gvs[w2n_n2w_compute] >> metis_tac[]) >>
-  `read_memory (b + 32) (LENGTH bs) t7 = bs` by
-    simp[memoryReadPropsTheory.read_memory_eq_mem_bytes_at] >>
-  qpat_x_assum `vo = _` SUBST_ALL_TAC >>
-  qpat_x_assum `vv = _` SUBST_ALL_TAC >>
-  PURE_ONCE_REWRITE_TAC [Q.SPECL [`type_memory_size rt`,`w2n (w:bytes32)`]
-     arithmeticTheory.ADD_COMM] >>
-  mp_tac (REWRITE_RULE [loweringPostsTheory.post_value_type_def]
-    (Q.INST [`e` |-> `Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE`,
-      `vv` |-> `if flags.rcf_max_outsize = 0 then StackValue (raw_call_return_type flags) result
-        else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)`,
-      `ib` |-> `b + 32`, `sout` |-> `s7`] raw_call_continuation_full)) >>
-  (impl_tac >- suspend "action_inputs") >>
-  simp[NoAsms, exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def,
-       loweringPostsTheory.post_value_type_def]
+  disch_then (mp_tac o MATCH_MP raw_call_prepared_action_full_kept) >>
+  disch_then (mp_then Any irule gas_outcome_full_mods_post_mono) >>
+  simp[NoAsms] >> rpt gen_tac >>
+  disch_then (qx_choose_then `tv` strip_assume_tac) >>
+  qexists_tac `tv` >> asm_rewrite_tac[]
 QED
 
-Resume raw_call_prepared_action_full[action_inputs]:
-  markerLib.RESUME_TAC >>
-  PURE_REWRITE_TAC [Q.SPEC `32` arithmeticTheory.MULT_COMM] >>
-  qpat_assum `~(flags.rcf_is_delegate /\ flags.rcf_is_static)`
-    (assume_tac o REWRITE_RULE [DE_MORGAN_THM]) >>
-  qpat_assum `(flags.rcf_is_delegate \/ flags.rcf_is_static) ==> amount = 0`
-    (strip_assume_tac o REWRITE_RULE [DISJ_IMP_THM]) >>
-  `(!H. valid_horizon cx st0 H esK.storage_trace ==>
-         stmt_state_rel H ctx func cenv cx es s0) /\
-   (!H. valid_horizon cx st0 H esK.storage_trace ==>
-         stmt_state_rel H ctx func cenv cx esK t7 /\
-         storage_well_formed_on cx esK (FST H) /\
-         ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7)` by
-    (conj_tac >> gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> typed_args_post _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-       (drule_then (map_every assume_tac o CONJUNCTS)) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  pop_assum (fn th => simp_tac bool_ss [th,ci_mono_refl,
-    loweringPostsTheory.expr_has_effect_thm,exprLoweringTheory.lowered_value_type_def,
-    vyperASTTheory.expr_type_def]) >>
-  qpat_assum `b + 32 + LENGTH bs <= t7.vs_alloca_next`
-    (fn th => simp_tac bool_ss [th]) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Finalise raw_call_prepared_action_full
-
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem raw_call_expr_vv_full:
+  body_exprs_full_ok_mods mods exps cx args /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) args dflt) es ==>
+  expr_vv_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Call ann (RawCallTarget flags) args dflt) es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule raw_call_pre_operands_flags_mods >>
@@ -1527,24 +1795,25 @@ Proof
       irule storage_trace_frame_bind_all >>
       simp[storage_trace_frame_lifts,storage_trace_frame_raw_call]) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (SIMP_RULE (srw_ss()) [] raw_call_prepared_action_full) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
+      (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE))
+      cenv cx s0 tn0 t7 tn7` by
+    (qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
+     impl_tac >- (qpat_assum `storage_trace_domain cx st0 esK.storage_trace`
+        (ACCEPT_TAC o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
+     disch_then (fn th => FIRST (map ACCEPT_TAC (CONJUNCTS th)))) >>
+  mp_tac (SIMP_RULE (srw_ss()) [] raw_call_prepared_action_full_kept) >>
   (impl_tac >- (simp[] >> gen_tac >> disch_tac >>
     qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (drule_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   PURE_ONCE_REWRITE_TAC [Q.SPECL [`LENGTH flags.rcf_kws`,`2`] arithmeticTheory.ADD_COMM] >>
   disch_then (mp_then Any irule gas_outcome_full_mods_post_mono) >>
-  simp[NoAsms, exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def]
-QED
-*)
-Theorem raw_call_expr_vv_full:
-  body_exprs_full_ok_mods mods exps cx args /\
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  body_const_cells_agree mods cx env es /\
-  expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) args dflt) es ==>
-  expr_vv_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Call ann (RawCallTarget flags) args dflt) es
-Proof
-  cheat
+  simp[NoAsms, exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def] >>
+  rpt gen_tac >> disch_then (qx_choose_then `tv` strip_assume_tac) >>
+  qexists_tac `tv` >> simp[] >>
+  irule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+  qexistsl_tac [`t7`, `tn7`] >> asm_rewrite_tac[]
 QED
