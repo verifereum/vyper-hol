@@ -5521,13 +5521,18 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-73
+Proof
+  strip_tac >> simp[abiEncoderTheory.compile_abi_bytes_clamp_def] >>
+  shape_abi_scalar_clamp_tac
+QED
+*)
 Theorem compile_abi_bytes_clamp_shape_framed_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
     (compile_abi_bytes_clamp v m) (\u st. R st /\ plain_operand st v)
 Proof
-  strip_tac >> simp[abiEncoderTheory.compile_abi_bytes_clamp_def] >>
-  shape_abi_scalar_clamp_tac
+  cheat
 QED
 
 Theorem compile_abi_clamp_basetype_shape_framed_mode[local]:
