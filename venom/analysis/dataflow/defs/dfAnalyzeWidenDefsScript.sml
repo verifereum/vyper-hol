@@ -175,7 +175,7 @@ End
      transfer   — per-instruction transfer
      edge_transfer — per-edge transfer (branch refinement, PHI renaming)
      ctx        — analysis-specific context
-     entry_val  — optional input seed for a block without incoming values
+     entry_val  — optional entry block override
      fn         — function to analyze *)
 Definition df_analyze_widen_def:
   df_analyze_widen dir bottom join widen threshold
@@ -184,6 +184,11 @@ Definition df_analyze_widen_def:
     let bbs = fn.fn_blocks in
     let lbls = MAP (λbb. bb.bb_label) bbs in
     let st0 = init_df_widen_state bottom lbls in
+    let st0' =
+      (case entry_val of
+         NONE => st0
+       | SOME (lbl, v) =>
+           st0 with dws_boundary := st0.dws_boundary |+ (lbl, v)) in
     let process =
       df_process_block_widen dir bottom join widen threshold
                              transfer edge_transfer ctx entry_val
@@ -201,7 +206,7 @@ Definition df_analyze_widen_def:
       (case dir of
          Forward => cfg.cfg_dfs_pre
        | Backward => cfg.cfg_dfs_post) in
-    let boundary_result = SND (wl_iterate changed process deps wl0 st0) in
+    let boundary_result = SND (wl_iterate changed process deps wl0 st0') in
     df_populate_widen_inst dir bottom join widen threshold
                            transfer edge_transfer ctx entry_val
                            cfg bbs lbls boundary_result
