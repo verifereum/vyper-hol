@@ -965,9 +965,16 @@ Definition translate_attribute_def:
       case extract_module_flag ctx e of
         SOME nsid => make_flag_member nsid attr
       | NONE => Attribute ty translated_base attr
-    (* Nested module access: mod3.mod2.mod1.X — use variable_reads source_id *)
+    (* Nested module access mod3.mod2.mod1.X names the module through each
+       module's import map, as expr_origin_key does; variable_reads metadata
+       only when that path does not resolve. *)
     else if is_module_expr e then
-      top_level_ref ctx ty (resolve_source_ref ctx attr_src_id_opt, attr)
+      top_level_ref ctx ty
+        ((case resolve_module_expr (expr_all_import_maps ctx)
+                 (expr_import_map ctx) e of
+          | SOME src_id => SOME src_id
+          | NONE => resolve_source_ref ctx attr_src_id_opt),
+         attr)
     (* Annotation nodes carry no typeclass: resolve an alias path instead. *)
     else if base_typeclass = NONE ∧
             IS_SOME (resolve_module_expr (expr_all_import_maps ctx)
