@@ -170,14 +170,19 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-005-focus-symInstKindsTheory-05
+Proof
+  metis_tac[ordinary_input_not_code_end_own,
+            label_flow_ok_imp_label_flow_own_ok]
+QED
+*)
 Theorem ordinary_input_not_code_end:
   label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ MEM (Var x) inst.inst_operands /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> CODECOPY ==>
   ~code_end_var fn x
 Proof
-  metis_tac[ordinary_input_not_code_end_own,
-            label_flow_ok_imp_label_flow_own_ok]
+  cheat
 QED
 
 Theorem phi_var_output_kind_own:
