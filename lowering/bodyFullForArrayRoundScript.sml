@@ -2141,6 +2141,13 @@ Resume for_nonslot_array_entry_full_kept[control_transport]:
      >- first_assum ACCEPT_TAC
      >- (qexists `u` >> simp[]) >>
      qexists `storage_trace_horizon em.storage_trace` >> simp[]) >>
+  `!op. (!p. op = Var p ==> not_fresh_at saL p) ==>
+     eval_operand op s = eval_operand op u /\
+     op_prov G op = op_prov Gu op /\ op_taint tn op = op_taint tu op` by
+    (`s.vs_labels = u.vs_labels` by simp[] >>
+     Cases >>
+     qpat_assum `!x. not_fresh_at saL x ==> lookup_var x s = _ /\ _` mp_tac >>
+     simp[eval_operand_def,op_prov_def,op_taint_def] >> metis_tac[]) >>
   `op_taint tu (vv_operand vv) = {}` by
     (qpat_assum `ptr_vv_ok _ _ _ vv _ _ _ _` mp_tac >>
      Cases_on `vv` >> simp[NoAsms,ptr_vv_ok_def,vv_operand_def,ptr_val_ok_def] >>
@@ -2156,16 +2163,31 @@ Resume for_nonslot_array_entry_full_kept[control_transport]:
   `loc = LocCode ==>
     immutable_holds (c with ce_is_ctor := F) cx
       (post_value_type c e) (Value (ArrayV av)) bw em s` by
-    (strip_tac >> irule array_code_value_layout >>
+    (strip_tac >>
+     `vv_location vv = SOME LocCode` by
+       (qpat_assum `loc = case vv_location vv of NONE => LocMemory | SOME l => l` mp_tac >>
+        qpat_assum `loc = LocCode` SUBST1_TAC >>
+        Cases_on `vv_location vv` >> simp[NoAsms]) >>
+     irule array_code_value_layout >>
      qexistsl [`rv`,`u`] >> simp[] >>
      conj_tac
      >- (strip_tac >> CCONTR_TAC >>
-         qpat_assum `!v. rv = Value v /\ ~is_word_type _ /\ _ ==> _`
-           (qspec_then `ArrayV av` mp_tac) >>
-         Cases_on `vv` >> fs[vv_location_def]) >>
+         qpat_x_assum `~(is_word_type _ \/ is_bytestring_type _)`
+           (strip_assume_tac o REWRITE_RULE [DE_MORGAN_THM]) >>
+         `!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory` by
+           (qpat_assum `!v. rv = Value v /\ ~is_word_type _ /\ _ ==> _`
+             (qspec_then `ArrayV av` (drule_all_then (ACCEPT_TAC o cj 2)))) >>
+         pop_assum mp_tac >>
+         qpat_assum `vv_location vv = SOME LocCode` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >>
+         Cases_on `vv` >> simp[vv_location_def]) >>
      qpat_assum `vv_post H ctx func c cx e es0 sa0 sbExpr s0 em rv vv u`
        (mp_tac o cj 3 o REWRITE_RULE [vv_post_def]) >>
-     Cases_on `vv` >> fs[vv_location_def,vv_operand_def,vv_holds_def]) >>
+     qpat_assum `eval_operand (vv_operand vv) u = SOME bw` mp_tac >>
+     qpat_assum `vv_location vv = SOME LocCode` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `vv` >> simp[vv_location_def,vv_operand_def,vv_holds_def] >>
+     strip_tac >> simp[]) >>
   suspend "control_frame"
 QED
 
@@ -5285,9 +5307,19 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons_body_geometry]
     (qpat_assum `contract_inv mods exps ctx c cx`
        (mp_then Any ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata)) >>
   `~block_is_terminated sbCopy` by
-    (irule for_nonslot_copy_open >>
-     qexistsl [`addr`,`c`,`Var xd`,`fty`,`loc`,`saCopy`,`stride`,`sty`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (qpat_x_assum `(case FST (nonslot_iter_stage c loc sty fty saA) of NONE => _ | SOME p => _) saCopy = _`
+       mp_tac >>
+     Cases_on `FST (nonslot_iter_stage c loc sty fty saA)` >> simp[NoAsms]
+     >- (strip_tac >> drule_all_then ACCEPT_TAC for_nonslot_copy_open) >>
+     simp[comp_ignore_bind_def,comp_bind_def] >> pairarg_tac >>
+     qpat_assum `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`
+       (fn copy => simp[NoAsms,copy]) >>
+     rename1 `compile_iter_elem_copy c addr x _ _ _ _ _ saCopy = (_,mid)` >>
+     strip_tac >>
+     `~block_is_terminated mid` by
+       (irule for_nonslot_copy_open >>
+        qexistsl [`addr`,`c`,`x`,`sty`,`loc`,`saCopy`,`stride`,`sty`] >> simp[]) >>
+     irule exprOpenCopiesTheory.compile_store_memory_open >> metis_tac[]) >>
   suspend "cons_scoped_body"
 QED
 
