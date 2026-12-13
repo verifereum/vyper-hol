@@ -3,6 +3,7 @@ Theory bodyFullRaiseCustomError
 Ancestors
   bodyActiveStmtCallsMods[qualified]
   bodyFullCustomErrorSource bodyFullCustomErrorRaiseSupport
+  bodyCustomErrorLookup vyperTypeContractStaticMaps vyperTypeContract[qualified]
   bodyFullCustomErrorLayout bodyFullCustomErrorExit
   bodyFullCustomErrorTailMods gasOutcomeFullBindMods gasExemptCertMods
   createCtorEncoderReadMods bodyFullBopRestWordSource
@@ -177,7 +178,9 @@ Resume compile_raise_custom_frag_full_at_support[nullary]:
          (mp_tac o PURE_ONCE_REWRITE_RULE [eq] o Q.SPEC `[]`)) >>
      simp_tac bool_ss [Once evaluate_def, return_def, pairTheory.PAIR_EQ, sumTheory.INL_11] >>
      strip_tac >> sym_tac >> first_assum ACCEPT_TAC) >>
-  `params = []` by fs[Abbr `tys`] >>
+  `params = []` by
+    (qpat_assum `arg_types_fit (MAP expr_type args) (MAP SND params)`
+       (mp_tac o MATCH_MP arg_types_fit_LENGTH) >> simp[]) >>
   `build_custom_error_data (get_tenv cx) (SND id) (MAP SND params) [] =
       SOME selector` by
     simp[Abbr `selector`, build_custom_error_data_def, vyper_to_abi_def,
@@ -266,16 +269,23 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
        (ACCEPT_TAC o PURE_REWRITE_RULE [APPEND_NIL] o Q.SPEC `[]`)) >>
   `LENGTH args = LENGTH vs /\ LENGTH args = LENGTH (MAP SND params)` by
     (drule LIST_REL_LENGTH >> simp[] >>
-     qpat_assum `MAP expr_type args = _`
-       (mp_tac o Q.AP_TERM `LENGTH:type list -> num`) >> simp[]) >>
-  `arg_types_fit (MAP expr_type args) (MAP SND params)` by
-    (qpat_assum `MAP expr_type args = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-     simp[arg_types_fit_LIST_REL, LIST_REL_refl, arg_type_fits_refl]) >>
+     drule arg_types_fit_LENGTH >> simp[]) >>
+  `params_ok (get_tenv cx) params` by
+    (qpat_assum `body_const_cells_agree mods cx env es`
+       (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
+     `ALOOKUP mods (FST id) = SOME etops` by
+       (drule_then (qspec_then `FST id` (fn th => PURE_REWRITE_TAC [GSYM th]))
+          bodyInvCodePropsTheory.contract_inv_module_codes >>
+        first_assum ACCEPT_TAC) >>
+     drule_then assume_tac lookup_custom_error_args_in_mem >>
+     drule_all_then
+       (mp_tac o SIMP_RULE bool_ss [vyperTypeContractTheory.check_toplevel_decl_def, LET_THM])
+       check_contract_toplevel_decl_MEM_checked >>
+     drule_then (fn th => simp[th]) contract_inv_type_env) >>
   `EVERY (well_formed_type (get_tenv cx)) (MAP SND params)` by
-    (qpat_assum `MAP expr_type args = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-     simp[NoAsms, EVERY_MAP, EVERY_MEM, well_formed_type_def] >>
-     rpt strip_tac >> irule expr_body_pre_mods_type_evaluates >>
-     qexistsl_tac [`cenv`,`env`,`es`,`mods`] >> metis_tac[]) >>
+    (fs[vyperTypeContractTheory.params_ok_def, EVERY_MAP, combinTheory.o_DEF,
+        EVERY_MEM, FORALL_PROD] >>
+     metis_tac[assignable_type_well_formed]) >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
     (drule_then (ACCEPT_TAC o CONJUNCT1)
        internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>

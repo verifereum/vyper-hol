@@ -77,7 +77,9 @@ Theorem ExtCall_decode_type_client:
       (Call ret_type (ExtCall stat skc (func_name,arg_types,ret_type) opts) es NONE) tv
   | INR _ => T
 Proof
-  rpt strip_tac >> drule_all eval_ext_call_result_sound >> simp[]
+  rpt strip_tac >> `arg_types_fit (MAP (ext_call_kw_type ret_type) opts) (MAP (ext_call_kw_type ret_type) opts)`
+    by simp[] >>
+  drule_all eval_ext_call_result_sound >> simp[]
 QED
 
 Theorem ExtCall_decode_no_control:
@@ -180,7 +182,9 @@ Theorem ExtCall_typed_errors_exclude_type_and_control:
   exc <> BreakException /\ exc <> ContinueException /\
   (!v. exc <> ReturnException v)
 Proof
-  strip_tac >> drule_all eval_ext_call_result_sound >> strip_tac >>
+  strip_tac >> `arg_types_fit (MAP (ext_call_kw_type ret_type) opts) (MAP (ext_call_kw_type ret_type) opts)`
+    by simp[] >>
+  drule_all eval_ext_call_result_sound >> strip_tac >>
   drule eval_ext_call_no_control >>
   rw[no_type_error_result_def, no_control_exc_def] >>
   gvs[no_type_error_result_def]

@@ -84,8 +84,9 @@ Proof
   `?tys. LIST_REL (\tgt ty. well_typed_atarget env tgt ty)
            (MAP (BaseTarget o NameTarget) ids) tys /\
          assignable_type env.type_defs (TupleT tys)` by
-    (gvs[type_stmt_def, atarget_accepts_def, well_typed_atarget_def,
-         AllCaseEqs()] >> metis_tac[]) >>
+    (gvs[Once type_stmt_def, AllCaseEqs()] >>
+     drule_all vyperTypeArgFitsTheory.atarget_accepts_well_typed_atarget >>
+     simp[well_typed_atarget_def] >> metis_tac[]) >>
   `EVERY (assignable_type env.type_defs) tys` by fs[assignable_type_def, EVERY_MEM] >>
   rw[EVERY_EL] >>
   `n < LENGTH tys /\
