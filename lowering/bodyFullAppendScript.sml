@@ -6722,7 +6722,10 @@ Proof
   qpat_assum `compile_target_reference _ _ bt _ = _`
     (assume_tac o MATCH_MP append_compile_reference_project) >>
   drule_all_then strip_assume_tac bodyFullTargetMappingInputTheory.target_mapping_linked_source_cut >>
-  qpat_x_assum `expr_type e = kt` (SUBST_ALL_TAC o SYM) >>
+  `?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v` by
+    (`expr_body_pre_mods mods cenv cx env e (mid1 with gas_obs := index_gas)` by
+       fs[targetPlaceSimTheory.target_pre_mods_def,targetPlaceSimTheory.target_indices_pre_mods_def] >>
+     drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_typed >> simp[]) >>
   qpat_x_assum `rb = _` SUBST_ALL_TAC >>
   drule_all_then strip_assume_tac append_mapping_reference_key_code >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -6740,8 +6743,7 @@ Resume append_mapping_reference_key_run[run]:
   qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
     (drule_then strip_assume_tac) >>
   `expr_store_bound cx (expr_type e) v iop t2` by metis_tac[] >>
-  drule_all_then assume_tac
-    (REWRITE_RULE [] (Q.INST [`kt` |-> `expr_type e`] bodyFullTargetMappingRepTheory.mapping_index_key_input)) >>
+  drule_all_then assume_tac bodyFullTargetMappingRepTheory.mapping_fitted_index_key_input >>
   `ci_mono sa sm` by metis_tac[ci_mono_compile_get_target_ptr, pairTheory.SND] >>
   `sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_var <= sn.cs_next_var /\ sn.cs_next_var <= sb.cs_next_var` by
     fs[ci_mono_def, cs_extends_def] >>
@@ -6769,7 +6771,7 @@ Resume append_mapping_reference_key_run[run]:
        (drule_then strip_assume_tac) >> simp[] >>
      drule exprSimWordArgsTheory.expr_post_state >> simp[]) >>
   `?t G tn.
-    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key (expr_type e) v)) /\
+    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key kt v)) /\
     op_taint tn slot = {} /\ op_prov G slot = NONE /\
     (!x. slot = Var x ==> not_fresh_at sb x) /\
     (!x. not_fresh_at sn x ==> lookup_var x t = lookup_var x t2 /\
@@ -6917,14 +6919,17 @@ Theorem append_mapping_reference_literal_run[local]:
          valid_horizon cx st0 H ee.storage_trace ==> valid_horizon cx st0 H mid.storage_trace)
 Proof
   strip_tac >>
-  `et = vt /\ expr_type e = kt` by
+  `et = vt /\ arg_type_fits (expr_type e) kt /\ hashmap_key_type kt` by
     gvs[vyperTypeEnvTheory.type_place_target_SubscriptTarget,subscript_vtype_def,AllCaseEqs()] >>
   `expr_body_pre_mods mods cenv cx env e mid` by
     fs[targetPlaceSimTheory.target_pre_mods_def,targetPlaceSimTheory.target_indices_pre_mods_def] >>
-  qpat_x_assum `expr_type e = kt` (SUBST_ALL_TAC o SYM) >>
+  drule_all exprSimMapKeyTheory.arg_type_fits_hashmap_key >> strip_tac >>
+  `is_bytestring_type (expr_type e)` by simp[] >>
   drule_all_then strip_assume_tac append_mapping_literal_read >>
+  `h = encode_hashmap_key kt v` by metis_tac[] >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
-    fs[storage_trace_domain_def] >>
+    (qpat_assum `storage_trace_domain cx st0 mid.storage_trace`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [storage_trace_domain_def])) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _` (drule_then strip_assume_tac) >>
   drule_all_then strip_assume_tac append_mapping_literal_base >> gvs[] >>
   drule_all_then strip_assume_tac append_mapping_literal_code >> gvs[] >>
@@ -6946,11 +6951,18 @@ Resume append_mapping_reference_literal_run[slot]:
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
       stmt_state_rel H ctx func cenv cx mid t1 /\ ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t1` by
     (rpt gen_tac >> disch_tac >> qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
-       (drule_then strip_assume_tac) >> fs[target_post_def]) >>
+       (drule_then strip_assume_tac) >>
+     conj_tac >-
+       (qpat_assum `target_post H _ _ _ _ _ _ _ _ mid _ _ _ _`
+          (ACCEPT_TAC o cj 1 o PURE_REWRITE_RULE [target_post_def])) >>
+     first_assum ACCEPT_TAC) >>
   `allocas_from lo t1 /\ lo <= t1.vs_alloca_next` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
-       (drule_then strip_assume_tac) >> fs[ghost_inv_at_def]) >>
-  qabbrev_tac `h = encode_hashmap_key (expr_type e) v` >>
+       (drule_then strip_assume_tac) >>
+     qpat_assum `ghost_inv_at _ lo d cenv cx mid G1 tn1 t1`
+       (strip_assume_tac o PURE_REWRITE_RULE [ghost_inv_at_def]) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  qabbrev_tac `h = encode_hashmap_key kt v` >>
   `?t G tn.
     eval_operand slot t = SOME (hashmap_slot base_slot h) /\
     op_taint tn slot = {} /\ op_prov G slot = NONE /\
