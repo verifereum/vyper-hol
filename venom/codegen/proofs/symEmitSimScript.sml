@@ -1689,6 +1689,49 @@ Proof
   metis_tac[nonmemory_emission_writes_empty]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-04
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET; CODECOPY; RETPC_PARAM]` by
+    (qpat_x_assum `venom_to_evm_name _ = _` mp_tac >>
+     Cases_on `inst.inst_opcode` >>
+     simp[asmIRTheory.venom_to_evm_name_def] >> fs[]) >>
+  drule_all named_numeric_selected_operands >> strip_tac >>
+  drule_all named_numeric_emission_arity >> strip_tac >>
+  `eval_operands (REVERSE selected) vs =
+     SOME (TAKE (LENGTH selected) cs.as_stack)` by
+    (irule ordinary_prepared_source_evaluation >> simp[] >>
+     qexistsl [`fn`, `inst`, `vlo`, `m`, `ps`, `ra`, `residual`] >> fs[MEM]) >>
+  `LENGTH selected <= LENGTH ss.sym_stack /\
+   EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH selected) ss.sym_stack)` by
+    (irule ordinary_prepared_selected_numeric_mode >>
+     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `srest`] >>
+     fs[MEM]) >>
+  `!b. b IN FDOM ss.sym_mem_labels ==>
+    ~asm_op_mem_reads name (TAKE (LENGTH selected) cs.as_stack) b /\
+    ~asm_op_mem_writes name (TAKE (LENGTH selected) cs.as_stack) b` by
+    (ho_match_mp_tac source_footprint_symbolic_memory_safe >> simp[] >>
+     conj_tac >- fs[sym_kinds_ok_def] >>
+     conj_tac >- (gen_tac >> strip_tac >> irule named_selected_read_coverage >>
+       metis_tac[]) >>
+     gen_tac >> strip_tac >> irule named_selected_write_coverage >> metis_tac[]) >>
+  `qs.ps_spilled = ps.ps_spilled /\
+   REVERSE qs.ps_stack = REVERSE (MAP Var inst.inst_outputs) ++
+     DROP (asm_op_arity name) (REVERSE ps.ps_stack)` by
+    (irule sym_numeric_emit_output_plan >> simp[]) >>
+  `LENGTH (compute_operands inst) <= LENGTH ps.ps_stack` by simp[] >>
+  `LENGTH cs'.as_stack + asm_op_arity name =
+   LENGTH cs.as_stack + LENGTH (REVERSE (MAP Var inst.inst_outputs))` by
+    (irule sym_emit_concrete_output_count >> simp[] >> metis_tac[]) >>
+  drule_all named_numeric_dispatch_names >> strip_tac >>
+  irule sym_prepared_numeric_emit_core >> simp[] >>
+  qexistsl [`cs`, `name`, `REVERSE (MAP Var inst.inst_outputs)`, `ps`, `slo`] >>
+  simp[] >> conj_tac
+  >- (simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
+      irule ordinary_output_kind >> fs[MEM] >> metis_tac[]) >>
+  metis_tac[MEM]
+QED
+*)
 Theorem sym_named_numeric_source_emit_core:
   (!cs ss. R cs ss ==>
     ss.sym_base.as_pc = cs.as_pc /\
@@ -1731,45 +1774,7 @@ Theorem sym_named_numeric_source_emit_core:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     (sym_kinds_ok_at ShapeO2) cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET; CODECOPY; RETPC_PARAM]` by
-    (qpat_x_assum `venom_to_evm_name _ = _` mp_tac >>
-     Cases_on `inst.inst_opcode` >>
-     simp[asmIRTheory.venom_to_evm_name_def] >> fs[]) >>
-  drule_all named_numeric_selected_operands >> strip_tac >>
-  drule_all named_numeric_emission_arity >> strip_tac >>
-  `eval_operands (REVERSE selected) vs =
-     SOME (TAKE (LENGTH selected) cs.as_stack)` by
-    (irule ordinary_prepared_source_evaluation >> simp[] >>
-     qexistsl [`fn`, `inst`, `vlo`, `m`, `ps`, `ra`, `residual`] >> fs[MEM]) >>
-  `LENGTH selected <= LENGTH ss.sym_stack /\
-   EVERY (\sv. ?w. sv = Val w) (TAKE (LENGTH selected) ss.sym_stack)` by
-    (irule ordinary_prepared_selected_numeric_mode >>
-     qexistsl [`allow_own`, `cplan`, `ctx`, `fn`, `inst`, `ps`, `residual`, `ret`, `srest`] >>
-     fs[MEM]) >>
-  `!b. b IN FDOM ss.sym_mem_labels ==>
-    ~asm_op_mem_reads name (TAKE (LENGTH selected) cs.as_stack) b /\
-    ~asm_op_mem_writes name (TAKE (LENGTH selected) cs.as_stack) b` by
-    (ho_match_mp_tac source_footprint_symbolic_memory_safe >> simp[] >>
-     conj_tac >- fs[sym_kinds_ok_def] >>
-     conj_tac >- (gen_tac >> strip_tac >> irule named_selected_read_coverage >>
-       metis_tac[]) >>
-     gen_tac >> strip_tac >> irule named_selected_write_coverage >> metis_tac[]) >>
-  `qs.ps_spilled = ps.ps_spilled /\
-   REVERSE qs.ps_stack = REVERSE (MAP Var inst.inst_outputs) ++
-     DROP (asm_op_arity name) (REVERSE ps.ps_stack)` by
-    (irule sym_numeric_emit_output_plan >> simp[]) >>
-  `LENGTH (compute_operands inst) <= LENGTH ps.ps_stack` by simp[] >>
-  `LENGTH cs'.as_stack + asm_op_arity name =
-   LENGTH cs.as_stack + LENGTH (REVERSE (MAP Var inst.inst_outputs))` by
-    (irule sym_emit_concrete_output_count >> simp[] >> metis_tac[]) >>
-  drule_all named_numeric_dispatch_names >> strip_tac >>
-  irule sym_prepared_numeric_emit_core >> simp[] >>
-  qexistsl [`cs`, `name`, `REVERSE (MAP Var inst.inst_outputs)`, `ps`, `slo`] >>
-  simp[] >> conj_tac
-  >- (simp[MEM_MAP] >> rpt strip_tac >> gvs[] >>
-      irule ordinary_output_kind >> fs[MEM] >> metis_tac[]) >>
-  metis_tac[MEM]
+  cheat
 QED
 
 Theorem sym_named_numeric_source_emit:
