@@ -181,14 +181,18 @@ structure compilerNativeJson = struct
       in TextIO.output (os, "deploy=" ^ deploy ^ "\nruntime=" ^ runtime ^ "\n");
          TextIO.closeOut os end
 
+  val finish_fixture = ref (fn (_ : string, _ : bool) => ())
+
   fun run_one dir name = let
     val t0 = Time.now ()
     val supported = ref ""
+    val emitted = ref false
     val outcome =
       (case (fn (info, comp) => (supported := info (); comp ()))
               (program (OS.Path.concat (dir, name ^ ".json"))) of
          NONE => ("FAIL", "compiler returned NONE")
        | SOME (deploy, runtime) => let
+           val () = emitted := true
            val (d, r) = P.oracle (OS.Path.concat (dir, name ^ ".hex"))
            val () = dump name (P.hex_bytes deploy) (P.hex_bytes runtime)
          in case P.compare "deploy" d (P.hex_bytes deploy) of
@@ -200,6 +204,7 @@ structure compilerNativeJson = struct
       handle Reject s => ("REJECT", s)
            | compilerNativeRuntime.Stuck s => ("FAIL", "stuck: " ^ s)
            | e => ("FAIL", "exception: " ^ General.exnMessage e)
+    val () = (!finish_fixture) (name, !emitted)
     val dt = Time.toReal (Time.- (Time.now (), t0))
   in
     print (#1 outcome ^ " " ^ name ^ " " ^ Real.fmt (StringCvt.FIX (SOME 3)) dt ^ "s" ^
