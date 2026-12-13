@@ -28,7 +28,9 @@ Proof
   Cases_on `x.inst_operands` >> simp[] >>
   Cases_on `t` >> simp[] >> strip_tac >>
   Cases_on `x.inst_opcode = ASSIGN` >> gvs[]
-  >- (fs[ac_dfg_inv_local_def, eval_operand_def] >> metis_tac[]) >>
+  >- (
+    `pred = h` by (Cases_on `h` >> gvs[]) >>
+    fs[ac_dfg_inv_local_def, eval_operand_def] >> metis_tac[]) >>
   `P x` by metis_tac[] >>
   `lookup_var s' s = eval_operand h s` by
     (fs[ac_dfg_inv_local_def, eval_operand_def] >> metis_tac[]) >>

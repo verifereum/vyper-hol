@@ -250,14 +250,19 @@ Proof
 QED
 (* ===== End convergence helpers ===== *)
 
+Triviality copy_prop_join_raw_lookup:
+  FLOOKUP (copy_prop_join_raw a b) k =
+  if FLOOKUP a k = FLOOKUP b k then FLOOKUP a k else NONE
+Proof
+  Cases_on `FLOOKUP a k` >> Cases_on `FLOOKUP b k` >>
+  simp[copy_prop_join_raw_def, FLOOKUP_DRESTRICT, copy_agree_def, IN_DEF]
+QED
+
 (* copy_prop_join is idempotent: join(x,x) = x *)
 Theorem copy_prop_join_raw_idem[local]:
   !m. copy_prop_join_raw m m = m
 Proof
-  rw[copy_prop_join_raw_def, fmap_EXT, DRESTRICT_DEF,
-     copy_agree_def, EXTENSION] >>
-  rw[FLOOKUP_DRESTRICT] >>
-  Cases_on `FLOOKUP m x` >> fs[FLOOKUP_DEF]
+  simp[fmap_eq_flookup, copy_prop_join_raw_lookup]
 QED
 
 (* copy_prop_join absorption: join(join(a,b), b) = join(a,b) *)
@@ -266,9 +271,10 @@ Theorem copy_prop_join_absorption:
 Proof
   Cases_on `a` >> Cases_on `b` >>
   simp[copy_prop_join_def, copy_prop_join_raw_idem] >>
-  rw[copy_prop_join_raw_def, fmap_EXT, DRESTRICT_DEF,
-     copy_agree_def, EXTENSION] >>
-  rw[FLOOKUP_DRESTRICT]
+  simp[fmap_eq_flookup, copy_prop_join_raw_lookup] >>
+  rpt gen_tac >> rename1 `FLOOKUP left key = FLOOKUP right key` >>
+  Cases_on `FLOOKUP left key = FLOOKUP right key` >> simp[] >>
+  IF_CASES_TAC >> simp[]
 QED
 
 (* Bridge: df_process_block for copy_prop = fold from copy_prop_joined *)
@@ -538,7 +544,7 @@ Proof
        FDOM_DRESTRICT] >>
   rpt strip_tac >>
   (* DRESTRICT x ag ≠ x ⇒ ¬(FDOM x ⊆ ag) ⇒ FDOM x ∩ ag ⊂ FDOM x *)
-  qabbrev_tac `ag = {x'' | copy_agree x x' x''}` >>
+  qabbrev_tac `ag = copy_agree x x'` >>
   `~(FDOM x SUBSET ag)` by metis_tac[drestrict_subset_id] >>
   `FDOM x INTER ag PSUBSET FDOM x` by (
     fs[PSUBSET_DEF, INTER_SUBSET, SUBSET_DEF, EXTENSION] >> metis_tac[]) >>

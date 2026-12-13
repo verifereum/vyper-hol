@@ -60,7 +60,7 @@ Theorem ac_witness_merges_around_gas:
     (HD (FST (ac_transform_function ac_witness_supply ac_witness_fn)).fn_blocks)
       .bb_instructions =
   [(ISZERO, [Lit 0w]); (NOP, []); (GAS, []); (ISZERO, [Lit 1w]);
-   (OR, [Lit 0w; Lit 1w]); (ISZERO, [Var "formal_var_0"]);
+   (OR, [Lit 1w; Lit 0w]); (ISZERO, [Var "formal_var_0"]);
    (ASSERT, [Var "formal_var_1"]); (STOP, [])]
 Proof
   EVAL_TAC

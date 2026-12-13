@@ -55,9 +55,9 @@ Ancestors
    agree except on the variables the transform took from the supply.  Halt
    and internal-return states agree on the execution frame, and internal
    returns on their values.  Aborts, reverts included, have the same kind
-   and agree on the execution frame up to the GAS readings, since a GAS read
-   between the two merged asserts still runs in the transformed function
-   after the original has aborted at the first. *)
+   and agree on the execution frame up to GAS readings and allocation
+   bookkeeping, since the transformed function may execute GAS or ALLOCA
+   after the original has aborted at the first assert. *)
 Theorem ac_transform_function_correct:
   !fuel ctx fn su s.
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
@@ -67,7 +67,8 @@ Theorem ac_transform_function_correct:
     s.vs_inst_idx = 0 /\ fn_entry_label fn = SOME s.vs_current_bb ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
     lift_result (state_equiv (ac_fresh_vars su fn)) (execution_equiv UNIV)
-      (\s1 s2. ?gs. execution_equiv UNIV s1 (s2 with vs_gas_readings := gs))
+      (\s1 s2. ?gs al an. execution_equiv UNIV s1
+        (s2 with <| vs_gas_readings := gs; vs_allocas := al; vs_alloca_next := an |>))
       (run_blocks fuel ctx fn s)
       (run_blocks fuel ctx (FST (ac_transform_function su fn)) s)
 Proof

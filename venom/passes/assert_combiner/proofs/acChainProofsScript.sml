@@ -74,6 +74,7 @@ Proof
   Cases_on `t` >> simp[] >> strip_tac
   >- (
     (* ISZERO case: x is ISZERO [pred], use ac_dfg_inv directly *)
+    `pred = h` by (Cases_on `h` >> gvs[]) >>
     fs[ac_dfg_inv_def, eval_operand_def] >> metis_tac[]
   )
   >- (
@@ -192,6 +193,7 @@ Proof
   Cases_on `x.inst_opcode = ASSIGN` >> gvs[]
   >- (
     (* ISZERO case: use ISZERO clause of ac_dfg_inv_local *)
+    `pred = h` by (Cases_on `h` >> gvs[]) >>
     qpat_x_assum `ac_dfg_inv_local _ _ _` mp_tac >>
     simp[ac_dfg_inv_local_def] >> strip_tac >>
     qpat_x_assum `!v inst input_op. _ /\ _ /\ _.inst_opcode = ISZERO /\ _ ==> _`
@@ -1038,7 +1040,9 @@ Proof
   Cases_on `x.inst_operands` >> simp[] >>
   Cases_on `t` >> simp[] >> strip_tac >>
   Cases_on `x.inst_opcode = ASSIGN` >> gvs[]
-  >- (qexists `x` >> simp[]) >>
+  >- (
+    `pred = h` by (Cases_on `h` >> gvs[]) >>
+    qexists `x` >> simp[]) >>
   first_x_assum (qspec_then `P` mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[]) >> simp[]
 QED
@@ -1109,10 +1113,10 @@ Proof
      >- (`ac_is_safe_between (EL i' xs)` by
            (qpat_x_assum `!k. i < k /\ k < j ==> _`
               (qspec_then `i'` mp_tac) >> simp[]) >>
-         gvs[ac_is_safe_between_def, ac_is_volatile_def]) >>
+         metis_tac[ac_safe_between_not_assert]) >>
      Cases_on `i' < i`
      >- (`ac_is_safe_between (EL i xs)` by metis_tac[LESS_LESS_EQ_TRANS] >>
-         gvs[ac_is_safe_between_def, ac_is_volatile_def]) >> decide_tac) >>
+         metis_tac[ac_safe_between_not_assert]) >> decide_tac) >>
   `mc.mc_first_id = mc'.mc_first_id` by metis_tac[] >>
   drule ac_scan_unique_first_id >>
   disch_then (qspec_then `dfg` mp_tac) >>
@@ -1138,7 +1142,7 @@ Proof
   strip_tac >> drule_all ac_scan_indexed_edge_at >> strip_tac >>
   `~(i < n /\ n < j)` by
     (strip_tac >> first_x_assum drule >> simp[] >>
-     gvs[ac_is_safe_between_def, ac_is_volatile_def]) >>
+     metis_tac[ac_safe_between_not_assert]) >>
   decide_tac
 QED
 
@@ -1153,7 +1157,7 @@ Theorem ac_scan_cut_safe_step:
 Proof
   strip_tac >> drule_all ac_scan_indexed_edge_at >> strip_tac >>
   `n <> i /\ n <> j` by
-    (gvs[ac_is_safe_between_def, ac_is_volatile_def] >> metis_tac[]) >>
+    (metis_tac[ac_safe_between_not_assert]) >>
   decide_tac
 QED
 

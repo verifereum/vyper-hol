@@ -91,31 +91,31 @@ Resume ac_deferred_emission_contract[generated]:
      fs[state_equiv_def, execution_equiv_def]) >>
   `cert (SUC n) g` by metis_tac[ac_merge_runtime_laws_skip_assert] >>
   Cases_on `EL n xs` >> gvs[] >>
+  rename1 `EL n xs = <|inst_id := n'; inst_opcode := ASSERT;
+                       inst_operands := [c]; inst_outputs := outs|>` >>
   Cases_on `more`
   >- (disj2_tac >>
-      qexistsl [`update_var zv (bool_to_word (v = 0w /\ w = 0w))
-                  (update_var ov (word_or v w) t)`,`g`] >>
+      qexistsl [`update_var zv (bool_to_word (w = 0w /\ v = 0w))
+                  (update_var ov (word_or w v) t)`,`g`] >>
       conj_tac
-      >- (qpat_assum `eval_operand p t = SOME v`
-            (mp_then (Pos hd) mp_tac ac_or_iszero_nop) >>
-          disch_then drule >> simp[] >> metis_tac[]) >>
+      >- (qspecl_then [`fuel`,`ctx`,`t`,`q`,`p`,`w`,`v`,`oi`,`ov`,`zi`,`zv`,`n'`]
+            mp_tac ac_or_iszero_nop >> simp[]) >>
       simp[] >>
       conj_tac >- (qpat_assum `state_equiv X g t`
         (mp_then (Pos hd) mp_tac ac_or_iszero_frame) >>
-        disch_then (qspecl_then [`ov`,`zv`,`v`,`w`] mp_tac) >> simp[]) >>
+        disch_then (qspecl_then [`ov`,`zv`,`w`,`v`] mp_tac) >> simp[]) >>
       simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE,
            word_or_eq_0w]) >>
   disj1_tac >>
   qexists_tac `revert_state (set_returndata []
-    (update_var zv (bool_to_word (v = 0w /\ w = 0w))
-      (update_var ov (word_or v w) t)))` >>
+    (update_var zv (bool_to_word (w = 0w /\ v = 0w))
+      (update_var ov (word_or w v) t)))` >>
   conj_tac
-  >- (qpat_assum `eval_operand p t = SOME v`
-        (mp_then (Pos hd) mp_tac ac_or_iszero_assert) >>
-      disch_then drule >> simp[] >> metis_tac[]) >>
+  >- (qspecl_then [`fuel`,`ctx`,`t`,`q`,`p`,`w`,`v`,`oi`,`ov`,`zi`,`zv`,`n'`,`outs`]
+        mp_tac ac_or_iszero_assert >> simp[]) >>
   qpat_assum `ac_abort_equiv g t`
     (mp_then (Pos hd) mp_tac ac_or_iszero_abort_frame) >>
-  disch_then (qspecl_then [`ov`,`zv`,`v`,`w`] assume_tac) >>
+  disch_then (qspecl_then [`ov`,`zv`,`w`,`v`] assume_tac) >>
   metis_tac[ac_abort_equiv_trans]
 QED
 Finalise ac_deferred_emission_contract

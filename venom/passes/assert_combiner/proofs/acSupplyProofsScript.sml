@@ -34,7 +34,7 @@ Theorem ac_merge_inst_cases:
      fresh_inst_id su = (or_id,s1) /\ fresh_ir_var s1 = (or_v,s2) /\
      fresh_inst_id s2 = (iz_id,s3) /\ fresh_ir_var s3 = (iz_v,su') /\
      out = [<| inst_id := or_id; inst_opcode := OR;
-               inst_operands := [p1; mc.mc_second_pred];
+               inst_operands := [mc.mc_second_pred; p1];
                inst_outputs := [or_v] |>;
             <| inst_id := iz_id; inst_opcode := ISZERO;
                inst_operands := [Var or_v]; inst_outputs := [iz_v] |>;
@@ -43,7 +43,7 @@ Theorem ac_merge_inst_cases:
                            inst_outputs := [] |>
             else inst with inst_operands := [Var iz_v]])
 Proof
-  simp[ac_merge_inst_def] >>
+  simp[ac_merge_inst_def, mk_inst_def] >>
   Cases_on `FIND (\mc. mc.mc_second_id = inst.inst_id) cands` >> simp[]
   >- (rw[] >> simp[]) >>
   rename1 `FIND _ _ = SOME mc` >>
@@ -419,7 +419,7 @@ Theorem ac_merge_inst_operands:
      (?mc. MEM mc cands /\ (op = mc.mc_first_pred \/ op = mc.mc_second_pred)) \/
      ?x. op = Var x /\ MEM x su'.irs_used_vars)
 Proof
-  simp[ac_merge_inst_def] >>
+  simp[ac_merge_inst_def, mk_inst_def] >>
   Cases_on `FIND (\mc. mc.mc_second_id = inst.inst_id) cands` >> simp[]
   >- (rw[] >> gvs[] >> metis_tac[]) >>
   rename1 `FIND _ _ = SOME mc` >>
