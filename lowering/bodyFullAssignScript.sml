@@ -1333,6 +1333,8 @@ Theorem body_assign_toplevel_word_full_static_rhs[local]:
     (es,s0,G0,tn0) Q
     (\H res ee gt r.
       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+      (!ir u. r = IntRet ir u ==>
+        ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) cenv cx s0 tn0 u (SND gt)) /\
       halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==>
        !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
@@ -1355,6 +1357,24 @@ Proof
   qpat_assum `lookup_var_slot_from_layout _ _ _ _ = _` (irule_at Any) >>
   goal_assum (drule_at Any) >> simp[] >>
   qexistsl_tac [`v`,`tn1`,`t`,`marks`,`G1`] >> simp[] >>
+  rewrite_tac[gas_outcome_full_singleton_def] >>
+  irule gasOutcomeFullSourceExitModsTheory.gas_outcome_full_mods_post_source_exit >>
+  qexistsl_tac [`Q`,`\H res ee gt r.
+    (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+    halt_exit H cx ee res r /\
+    (ctx_has_dalloca ctx ==>
+     !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)`] >>
+  simp[] >>
+  conj_tac
+  >- (rpt strip_tac >> simp[] >>
+      qpat_x_assum `ignore_bind _ _ _ = _` mp_tac >>
+      simp[ignore_bind_def,record_storage_event_def,bind_def,return_def,
+           write_storage_slot_eq] >>
+      strip_tac >> gvs[] >>
+      qpat_assum `!tail. stmt_exit_ptr _ _ _ _ _` (qspec_then `[]` mp_tac) >>
+      POP_ASSUM_LIST (K ALL_TAC) >>
+      simp[stmt_exit_ptr_def,exprSimDefsTheory.expr_exit_def]) >>
+  rewrite_tac[GSYM gas_outcome_full_singleton_def] >>
   irule body_assign_toplevel_word_full_static_store >> simp[] >>
   conj_tac
   >- (qexists_tac `cenv` >> rpt strip_tac >>
@@ -1383,6 +1403,7 @@ Theorem body_assign_toplevel_word_full_residual_frame[local]:
   return_buf_sep d cenv es s0 /\
   (!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) t) /\
   s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1 /\
   (!H. valid_horizon cx st0 H (mid.storage_trace ++ [StorageRoot tr slot tvt]) ==>
     expr_post H ctx func cenv cx e es sa sm s0 (mid with gas_obs := []) v op t /\
     stmt_state_rel H ctx func cenv cx es s0 /\ dead_lo_ok H (DF H) lo cenv cx /\
@@ -1406,7 +1427,8 @@ Theorem body_assign_toplevel_word_full_residual_frame[local]:
       alloca_frame cenv es sa s0 ce ee t /\
       (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
         (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
-        off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) R
+        off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+      ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) cenv cx s0 tn0 t tn) R
 Proof
   strip_tac >>
   Cases_on `storage_trace_domain cx st0 (mid.storage_trace ++ [StorageRoot tr slot tvt])`
@@ -1483,6 +1505,20 @@ Proof
     disj1_tac >> pure_once_rewrite_tac[GSYM evaluation_state_fupdcanon] >>
     `(ef with gas_obs := []) = ef` by simp[evaluation_state_component_equality] >>
     simp[stmt_post_storage_trace,stmtSimPropsTheory.cenv_top_ext_refl] >>
+    `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e])
+       cenv cx s0 tn0 t tn1` by
+      (irule assign_rhs_immutable_kept >> first_assum ACCEPT_TAC) >>
+    `ctor_immutable_kept lo
+       (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e])
+       cenv cx s0 tn0
+       ((if tr then tstore (n2w slot) (typed_val_to_w256 tvt v) t
+          else sstore (n2w slot) (typed_val_to_w256 tvt v) t)
+         with vs_inst_idx := LENGTH sb.cs_current_insts)
+       (if tr then tn1 with t_trans := key_update tn1.t_trans (n2w slot) {}
+        else tn1 with t_stor := key_update tn1.t_stor (n2w slot) {})` by
+      (qpat_assum `ctor_immutable_kept _ (stmts_accesses _ _) _ _ _ _ _ _` mp_tac >>
+       POP_ASSUM_LIST (K ALL_TAC) >>
+       Cases_on `tr` >> simp[ctor_immutable_kept_def,tstore_def,sstore_def]) >>
     fs[stmt_post_def] >>
     conj_tac
     >- (qpat_assum `storage_well_formed_on cx ef _` mp_tac >>
@@ -1526,7 +1562,8 @@ Theorem body_assign_toplevel_word_full_after_rhs_frame[local]:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx (mid with gas_obs := []) G1 tn1 t /\
       ptr_val_ok cx (expr_type e) v op G1 tn1 t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1)) ==>
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1)) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
@@ -1545,7 +1582,8 @@ Theorem body_assign_toplevel_word_full_after_rhs_frame[local]:
       alloca_frame cenv es sa s0 ce ee t /\
       (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
         (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
-        off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) R
+        off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+      ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) cenv cx s0 tn0 t tn) R
 Proof
   strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
@@ -1654,9 +1692,12 @@ Theorem body_assign_toplevel_word_full_framed_frame[local]:
       alloca_frame cenv es sa s0 ce' ee t /\
       (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
         (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
-        off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem))
+        off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+      ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) cenv cx s0 tn0 t tn)
     (\H res ee gt r.
       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+      (!ir u. r = IntRet ir u ==>
+        ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) cenv cx s0 tn0 u (SND gt)) /\
       halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==>
        !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
@@ -1730,7 +1771,7 @@ Proof
   >- (irule body_assign_toplevel_word_full_static_rhs >> simp[Abbr `Q1`, post_value_type_word] >>
       qpat_assum `emit_void _ _ _ = _` (irule_at Any) >>
       goal_assum (drule_at Any) >> simp[] >>
-      qexistsl_tac [`tn1`,`t`,`sa`,`res`,`marks`,`d`,`cenv`,`G1`] >>
+      qexistsl_tac [`tn1`,`t`,`sa`,`res`,`marks`,`d`,`G1`] >>
       simp[] >>
       qpat_x_assum `!H. valid_horizon _ _ H _ ==>
         gas_origin_ptr_path _ _ _ _ /\ _` mp_tac >>
@@ -1750,31 +1791,6 @@ Proof
 QED
 
 (* A scalar top-level variable. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all body_assign_toplevel_word_full_setup >> strip_tac >> gvs[] >>
-  `ALOOKUP mods src = SOME ts` by metis_tac[contract_inv_module_codes] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e) e es` by
-    (qpat_assum `body_expr_full_ok_mods mods exps cx e` mp_tac >>
-     once_rewrite_tac[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
-     strip_tac >>
-     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-                   _ ==> expr_sim_full_mods _ cenv cx ty e es /\ _`
-       (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
-                     `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
-  rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
-  irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
-  conj_tac >- simp[evaluate_storage_trace_frame] >>
-  simp[] >> strip_tac >>
-  irule body_assign_toplevel_word_full_framed_frame >>
-  simp[] >> rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
-  conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem body_assign_toplevel_word_full:
   !cx nsid e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' pv t' s'3' v t''.
@@ -1813,7 +1829,27 @@ Theorem body_assign_toplevel_word_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
       (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) es
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all body_assign_toplevel_word_full_setup >> strip_tac >> gvs[] >>
+  `ALOOKUP mods src = SOME ts` by metis_tac[contract_inv_module_codes] >>
+  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (expr_type e) e es` by
+    (qpat_assum `body_expr_full_ok_mods mods exps cx e` mp_tac >>
+     once_rewrite_tac[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+     strip_tac >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+                   _ ==> expr_sim_full_mods _ cenv cx ty e es /\ _`
+       (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
+                     `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
+  irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
+  conj_tac >- simp[evaluate_storage_trace_frame] >>
+  simp[] >> strip_tac >>
+  irule body_assign_toplevel_word_full_framed_frame >>
+  simp[] >> rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem body_assign_toplevel_copy_after_rhs_frame[local]:
@@ -20255,38 +20291,6 @@ QED
 Finalise body_assign_nested_nonempty_immutable_full
 
 (* Scalar storage assignments use the declaration of the target's own module. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule body_assign_empty_target_typing >> strip_tac >> gvs[] >>
-  `expr_type e = dty` by metis_tac[compileEnvTheory.type_widens_to_word] >>
-  `expr_body_pre_mods mods cenv cx env e es` by
-    drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre_with_support >>
-  `ALOOKUP mods src = SOME ts` by metis_tac[contract_inv_module_codes] >>
-  drule_all_then strip_assume_tac body_inv_storage_var_types_mods >>
-  `?tvt. evaluate_type (get_tenv cx) (expr_type e) = SOME tvt` by
-    metis_tac[bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates,IS_SOME_EXISTS] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e) e es` by
-    (qpat_assum `body_expr_full_ok_mods mods exps cx e` mp_tac >>
-     once_rewrite_tac[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
-     strip_tac >>
-     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-                   _ ==> expr_sim_full_mods _ cenv cx ty e es /\ _`
-       (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
-                     `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
-  rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
-  irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
-  conj_tac >- simp[evaluate_storage_trace_frame] >>
-  simp[] >> strip_tac >>
-  irule body_assign_toplevel_word_full_framed_frame >>
-  simp[] >> rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qpat_assum `expr_type e = dty` (SUBST1_TAC o SYM) >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem body_assign_linked_word_route[local]:
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -20319,7 +20323,34 @@ Theorem body_assign_linked_word_route[local]:
       (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)))
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) es
 Proof
-  cheat
+  strip_tac >> drule body_assign_empty_target_typing >> strip_tac >> gvs[] >>
+  `expr_type e = dty` by metis_tac[compileEnvTheory.type_widens_to_word] >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre_with_support >>
+  `ALOOKUP mods src = SOME ts` by metis_tac[contract_inv_module_codes] >>
+  drule_all_then strip_assume_tac body_inv_storage_var_types_mods >>
+  `?tvt. evaluate_type (get_tenv cx) (expr_type e) = SOME tvt` by
+    metis_tac[bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates,IS_SOME_EXISTS] >>
+  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (expr_type e) e es` by
+    (qpat_assum `body_expr_full_ok_mods mods exps cx e` mp_tac >>
+     once_rewrite_tac[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+     strip_tac >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+                   _ ==> expr_sim_full_mods _ cenv cx ty e es /\ _`
+       (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
+                     `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
+  irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
+  conj_tac >- simp[evaluate_storage_trace_frame] >>
+  simp[] >> strip_tac >>
+  irule body_assign_toplevel_word_full_framed_frame >>
+  simp[] >> rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `expr_type e = dty` (SUBST1_TAC o SYM) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* A static aggregate storage or transient variable. *)
