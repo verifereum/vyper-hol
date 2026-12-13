@@ -1,0 +1,91 @@
+Theory o2FunctionInlinerContract
+Ancestors
+  functionInlinerContract o2PassContract o2UnitShapeDefs o1PassContract
+  unitShapeDefs functionInlinerDefs functionInlinerPtrCheck ptrDiscipline
+  callLayoutDefs fcgDefs venomInst venomWf list string
+
+Definition inliner_shape_ok_at_def:
+  inliner_shape_ok_at ShapeO1 C = inliner_shape_ok C /\
+  inliner_shape_ok_at ShapeO2 C =
+    let R = reachable_ctx C in
+    ctx_inst_ids_distinct C /\
+    EVERY wf_function C.ctx_functions /\
+    ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions) /\
+    o1_ctx_shape_at ShapeO2 R /\
+    EVERY fn_defs_reach_uses R.ctx_functions /\
+    EVERY fn_phis_cover_preds R.ctx_functions /\
+    EVERY (\fn.
+      canonical_param_prefix fn /\ opaque_use_ok fn /\ retpc_shape_ok fn /\
+      EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts fn)) = 1)
+        (FLAT (MAP (\i. i.inst_outputs)
+           (FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn)))) /\
+      EVERY (\inst.
+        (inst.inst_opcode = PHI ==>
+          EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn))
+            inst.inst_operands) /\
+        (inst.inst_opcode = INVOKE ==>
+          ALL_DISTINCT inst.inst_outputs /\
+          EVERY (\op. !v. op = Var v ==> ~MEM v inst.inst_outputs)
+            (TL inst.inst_operands)))
+        (fn_insts fn))
+      R.ctx_functions /\
+    (!caller inst callee args.
+       MEM caller R.ctx_functions /\ MEM inst (fn_insts caller) /\
+       MEM callee R.ctx_functions /\ inst.inst_opcode = INVOKE /\
+       inst.inst_operands = Label callee.fn_name :: args ==>
+       IS_SOME (fn_retpc_param callee) /\
+       LENGTH (rotate_invoke_ops inst.inst_operands) =
+         LENGTH (get_params (fn_entry_insts callee)) /\
+       EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
+         (fn_return_insts callee)) /\
+    (!fn other. MEM fn R.ctx_functions /\ MEM other R.ctx_functions /\
+       fn.fn_name <> other.fn_name ==> ~MEM other.fn_name (fn_labels fn)) /\
+    (!entry fn inst args.
+       R.ctx_entry = SOME entry /\ MEM fn R.ctx_functions /\
+       MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
+       inst.inst_operands <> Label entry :: args) /\
+    (?rank : string -> num.
+       !caller callee. fn_directly_calls R caller callee ==>
+                       rank callee < rank caller) /\
+    (!fn inst. MEM fn R.ctx_functions /\ MEM inst (fn_insts fn) /\
+       inst.inst_opcode = DJMP ==> R.ctx_entry = SOME fn.fn_name) /\
+    (!fn g inst l. MEM fn R.ctx_functions /\ MEM g R.ctx_functions /\
+       MEM inst (fn_insts fn) /\ fn_data_label_operand inst l ==>
+       ~MEM l (fn_labels g) /\ ~isPREFIX "inl" l)
+End
+
+Definition inliner_stage_inv_at_def:
+  inliner_stage_inv_at shape D C vs <=>
+    inliner_shape_ok_at shape C /\ o1_src_inv D C vs /\
+    (?P W. (!nm. W nm SUBSET P nm) /\
+           EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+             C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C))
+End
+
+Definition function_inliner_pass_correct_stmt_at_def:
+  function_inliner_pass_correct_stmt_at shape <=>
+    !D C vs threshold.
+      let C' = function_inliner_ctx threshold C in
+      o1_run_state_ok vs /\ dead_wf D /\
+      inliner_stage_inv_at shape D C vs /\ inliner_input_guard C /\
+      inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+      ctx_sim D C C' vs vs /\ inliner_stage_inv_at shape D C' vs
+End
+
+Theorem inliner_shape_ok_at_o1[simp]:
+  inliner_shape_ok_at ShapeO1 = inliner_shape_ok
+Proof
+  simp[FUN_EQ_THM, inliner_shape_ok_at_def]
+QED
+
+Theorem inliner_stage_inv_at_o1[simp]:
+  inliner_stage_inv_at ShapeO1 = inliner_stage_inv
+Proof
+  simp[FUN_EQ_THM, inliner_stage_inv_at_def, inliner_stage_inv_def]
+QED
+
+Theorem function_inliner_pass_correct_stmt_at_o1[simp]:
+  function_inliner_pass_correct_stmt_at ShapeO1 = function_inliner_pass_correct_stmt
+Proof
+  simp[FUN_EQ_THM, function_inliner_pass_correct_stmt_at_def, function_inliner_pass_correct_stmt_def]
+QED
