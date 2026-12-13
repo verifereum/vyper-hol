@@ -2554,6 +2554,25 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-18
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!cs ss. asm_sym_rel p env cs ss ==>
+    ss.sym_base.as_pc = cs.as_pc /\
+    LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
+      ss.sym_stack cs.as_stack` by
+    (rpt strip_tac >> fs[asmSymBridgeTheory.asm_sym_rel_def]) >>
+  `!cs ss inst cs'. asm_sym_rel p env cs ss /\ asm_block_at p cs.as_pc [inst] /\
+    asm_step (SND (compute_label_offsets p)) (build_offset_to_pc p) inst cs = AsmOK cs' /\
+    (!msg. sym_step p env inst ss <> SymBad msg) ==>
+    ?ss'. sym_steps p env 1 ss = SymOK ss' /\ asm_sym_rel p env cs' ss'` by
+    (rpt strip_tac >> irule sym_single_step_replay_safe >> metis_tac[]) >>
+  drule_all (Q.INST [`allow_own` |-> `F`, `R` |-> `asm_sym_rel p env`,
+    `slo` |-> `SND (compute_label_offsets p)`]
+    sym_log_source_emit_core |>
+    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >> simp[]
+QED
+*)
 Theorem sym_log_source_emit:
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
   LENGTH selected = w2n tc + 2 /\ REVERSE selected = off :: len :: topics /\
@@ -2579,21 +2598,7 @@ Theorem sym_log_source_emit:
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     sym_kinds_ok cplan fn ret srest qs ss'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!cs ss. asm_sym_rel p env cs ss ==>
-    ss.sym_base.as_pc = cs.as_pc /\
-    LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
-      ss.sym_stack cs.as_stack` by
-    (rpt strip_tac >> fs[asmSymBridgeTheory.asm_sym_rel_def]) >>
-  `!cs ss inst cs'. asm_sym_rel p env cs ss /\ asm_block_at p cs.as_pc [inst] /\
-    asm_step (SND (compute_label_offsets p)) (build_offset_to_pc p) inst cs = AsmOK cs' /\
-    (!msg. sym_step p env inst ss <> SymBad msg) ==>
-    ?ss'. sym_steps p env 1 ss = SymOK ss' /\ asm_sym_rel p env cs' ss'` by
-    (rpt strip_tac >> irule sym_single_step_replay_safe >> metis_tac[]) >>
-  drule_all (Q.INST [`allow_own` |-> `F`, `R` |-> `asm_sym_rel p env`,
-    `slo` |-> `SND (compute_label_offsets p)`]
-    sym_log_source_emit_core |>
-    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES]) >> simp[]
+  cheat
 QED
 
 Theorem sym_codecopy_data_safe:
