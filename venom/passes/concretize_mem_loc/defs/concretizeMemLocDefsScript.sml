@@ -999,10 +999,8 @@ End
 
 Definition concretize_function_with_positions_def:
   concretize_function_with_positions positions fn =
-    clear_nops_function
-      (function_map_transform
-        (block_map_transform (concretize_inst_with_positions positions))
-        fn)
+    function_map_transform
+      (block_map_transform (concretize_inst_with_positions positions)) fn
 End
 
 (* Convert only source-known forced IDs to the allocation-keyed seed required
