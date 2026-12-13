@@ -233,7 +233,8 @@ QED
 
 Triviality decode_window_preserves_allocation_cut:
   (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP) /\
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel ctx inst s = OK post ==>
   allocas_below_fmp post = allocas_below_fmp s /\

@@ -51,16 +51,11 @@ Theorem concretize_positions_first_block:
 Proof
   strip_tac >>
   `fn.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
-  `!bb. MEM bb fn.fn_blocks ==>
-     bb_succs (clear_nops_block
-       (block_map_transform (concretize_inst_with_positions p) bb)) = bb_succs bb` by
-    (rpt strip_tac >> irule concretize_positions_block_succs >>
-     fs[wf_function_def]) >>
   conj_tac
   >- (Cases_on `fn.fn_blocks` >> gvs[] >>
       simp[first_block_no_preds_def, concretize_positions_blocks,
-           concretize_positions_block_label, EVERY_MAP, EVERY_MEM] >>
-      rpt strip_tac >> gvs[MEM_MAP] >>
+           concretize_positions_block_label, concretize_positions_map_succs, EVERY_MAP, EVERY_MEM] >>
+      rpt strip_tac >> gvs[MEM_MAP, concretize_positions_map_succs] >>
       fs[first_block_no_preds_def, EVERY_MEM, DISJ_IMP_THM, FORALL_AND_THM] >>
       metis_tac[]) >>
   Cases_on `fn.fn_blocks` >> gvs[] >>

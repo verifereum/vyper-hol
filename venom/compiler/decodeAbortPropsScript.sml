@@ -20,9 +20,8 @@ Theorem pure_decode_run_gas_readings[local,simp]:
 Proof
   Induct >> simp[pure_decode_run_def, decode_fault_at_def] >>
   rpt gen_tac >>
-  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >> simp[] >>
-  `h.inst_opcode <> GAS` by
-    fs[pure_decode_opcode_def, operand_only_opcode_def, listTheory.MEM] >>
+  Cases_on `h.inst_opcode = GAS`
+  >- simp[pure_decode_opcode_def, operand_only_opcode_def] >>
   `!u i. pure_decode_run insts
            (u with <|vs_inst_idx := i; vs_gas_readings := gs|>) <=>
          pure_decode_run insts (u with vs_inst_idx := i)` by
