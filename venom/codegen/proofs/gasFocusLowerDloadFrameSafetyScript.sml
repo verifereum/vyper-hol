@@ -74,6 +74,8 @@ val frame_saved_control = ``\frames stk ds.
 val frame_occurrence = ``\B lo P C C' vs Sigma names ds PH H un gn ti t.
   ?stk PG G tn fn inst s t0 A frames N X p h rs H0 un0 pfuel fs0 f0 A0.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs0 f0 A0 A frames /\
     gn = ld_image (HD frames) /\
     ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
@@ -133,6 +135,17 @@ Theorem ld_frame_normal_entry[local]:
 Proof
   BETA_TAC >> strip_tac >>
   drule_all_then (qspec_then `C'` strip_assume_tac) ld_focus_actual_frame_entry >>
+  `enters_block fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t` by
+    (irule lowerDloadConfiguredOriginsTheory.lower_dload_function_supply_enters_block_origin >>
+     qexistsl [`gn`, `Sigma fn.fn_name`,
+       `SND (lower_dload_function_supply (Sigma fn.fn_name) fn)`] >>
+     qpat_assum `gn = FST _` (fn th => simp[NoAsms, th, pairTheory.PAIR]) >>
+     qpat_assum `gn = FST _` (rewrite_tac o single o SYM) >>
+     first_assum ACCEPT_TAC) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C [] [] FEMPTY entry_taint fn inst t` by
+    (irule frame_reachable_while_entry >> metis_tac[ld_sync_source]) >>
   qexistsl [`[]`,`[]`,`FEMPTY`,`entry_taint`,`fn`,`inst`,`t`,`t`,`FEMPTY`,`[f]`,
     `1`,`X`,`0`,`0`,
     `[<|dr_source := FEMPTY; dr_target := FEMPTY; dr_scratch := {}|>]`,
@@ -292,6 +305,12 @@ Proof
                            `A` |-> `A`, `lo` |-> `lo`] ld_focus_suffix_cons) >>
      qpat_assum `!k a. _ ==> _ IN ld_slots A (DROP k (f::fs1))` mp_tac >>
      simp[rich_listTheory.DROP]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C stk PG (entry_prov fn (jump_to lbl s) G)
+       (entry_taint_vars fn (jump_to lbl s) tn) fn ni s1` by
+    (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
+     conj_tac >- (qexists_tac `jump_to lbl s` >> first_assum ACCEPT_TAC) >>
+     metis_tac[ld_sync_source]) >>
   qexistsl [`stk`,`PG`,`entry_prov fn (jump_to lbl s) G`,
     `entry_taint_vars fn (jump_to lbl s) tn`,`fn`,`ni`,`s1`,`t1`,`A`,`g::fs1`,
     `N`,`X`,`t1.vs_inst_idx`,`0`,`rs`,`entry_prov gn q H`,
@@ -367,6 +386,24 @@ Proof
                            `A` |-> `A`, `lo` |-> `lo`] ld_focus_suffix_cons) >>
      qpat_assum `!k a. _ ==> _ IN ld_slots A (DROP k (f::fs))` mp_tac >>
      simp[rich_listTheory.DROP]) >>
+  `cs.vs_inst_idx = 0` by
+    (`tp.vs_inst_idx = 0` by gvs[setup_callee_def, AllCaseEqs()] >>
+     qpat_assum `ld_envelope _ callee cs _ emitted _`
+       (strip_assume_tac o REWRITE_RULE[ld_envelope_def]) >>
+     Cases_on `lower_dload_insts_supply ub (TAKE cs.vs_inst_idx bb.bb_instructions)` >>
+     drule lowerDloadConfiguredOriginsTheory.lower_dload_insts_supply_length >>
+     fs[] >> decide_tac) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C (saved::stk) (MAP (op_prov G) ops) FEMPTY
+      (tn with t_var := FEMPTY) callee i cs` by
+    (irule decodeStopReachTheory.frame_reachable_after_nonwindow_while_not_decode_stop >>
+     `active_inst callee i cs /\
+       frame_reachable vs C (saved::stk) (MAP (op_prov G) ops) FEMPTY
+         (tn with t_var := FEMPTY) callee i cs` by metis_tac[ld_sync_source] >>
+     qpat_assum `active_inst callee i cs` (strip_assume_tac o REWRITE_RULE[active_inst_def]) >>
+     Cases_on `lookup_block cs.vs_current_bb callee.fn_blocks` >> simp[] >>
+     fs[cfgTransformPropsTheory.lookup_block_NONE, MEM_MAP] >>
+     qpat_assum `!b. _` (qspec_then `bb` mp_tac) >> simp[]) >>
   qexistsl [`saved::stk`,`MAP (op_prov G) ops`,`FEMPTY`,`tn with t_var := FEMPTY`,
     `callee`,`i`,`cs`,`tp`,`A`,`fc::f::fs`,`SUC N`,`emitted`,`tp.vs_inst_idx`,`0`,
     `<|dr_source := FEMPTY; dr_target := FEMPTY; dr_scratch := {}|> :: rs`,
@@ -634,6 +671,23 @@ Proof
   `!h a. MEM h fs0' /\ (a IN FRANGE h.lf_H \/ MEM (SOME a) h.lf_Q) ==>
       a IN ld_slots B fs0'` by
     (drule ld_focus_suffix_saved >> disch_then ACCEPT_TAC) >>
+  `~decode_stop G tn fn s` by
+    (strip_tac >>
+     mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+                     `inst` |-> `inst`, `s` |-> `s`]
+       decodeStopReachTheory.decode_frame_window) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C cs c.cf_params (DRESTRICT c.cf_prov keep)
+      (tn with t_var := DRESTRICT c.cf_tvar keep) c.cf_fn i'
+      (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx)` by
+    (simp[NoAsms, Abbr `keep`] >>
+     irule (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`,
+                    `vs`, `C`, `c`] frame_reachable_while_ret) >>
+     qpat_assum `frame_reachable_while _ _ _ (c::cs) _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `step_inst fuel C inst s = IntRet rs s` (irule_at Any) >>
+     simp[adopt_return_fmp_def]) >>
   qexistsl [`cs`, `c.cf_params`, `DRESTRICT c.cf_prov keep`,
     `tn with t_var := DRESTRICT c.cf_tvar keep`, `c.cf_fn`, `i'`,
     `s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx`,
@@ -642,6 +696,7 @@ Proof
     `DRESTRICT d.cf_prov (COMPL (set d.cf_inst.inst_outputs))`,
     `un with t_var := DRESTRICT d.cf_tvar (COMPL (set d.cf_inst.inst_outputs))`,
     `pfuel`, `g`, `B`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   `g.lf_fn = fc0.lf_fn /\ g.lf_supply = fc0.lf_supply` by
     (qpat_assum `g = _` (simp o single)) >>
@@ -1720,12 +1775,26 @@ Proof
   end
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_copied_ptr_rows[local]:
+  o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline_upto lo ngas C vs /\ gas_cut ngas vs s /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C cs PG G tn f i s /\ ~decode_stop G tn f s /\
+  frame_reachable vs C' ds PH H un g i t /\
+  dload_boundary_core fl lo fs
+    (set (fn_ir_vars f) DIFF {v | retpc_var f v})
+    (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
+    PG PH G H tn un s t cs ds /\
+  dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
+  (?q'. lower_dload_function_supply q f = (g,q')) /\
+  i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES ==>
+  access_ok lo H g i t /\ taint_ok g un i t
 Proof
   strip_tac >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline_upto _ _ _ _` mp_tac >>
-     simp[ptr_discipline_upto_def] >> metis_tac[]) >>
+    (drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >>
+     simp[]) >>
   `MEM f C.ctx_functions /\ FDOM G SUBSET fn_pv P f` by
     (qpat_assum `frame_reachable vs C cs PG G tn f i s`
        (mp_tac o MATCH_MP frame_reachable_prov_supported) >>
@@ -1748,25 +1817,7 @@ Proof
      disch_then (mp_tac o AP_TERM ``\x:venom_state. x.vs_labels``) >> simp[]) >>
   conj_tac >- suspend "access" >> suspend "taint"
 QED
-*)
-Theorem ld_frame_copied_ptr_rows[local]:
-  o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline_upto lo ngas C vs /\ gas_cut ngas vs s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
-  frame_reachable vs C' ds PH H un g i t /\
-  dload_boundary_core fl lo fs
-    (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
-    PG PH G H tn un s t cs ds /\
-  dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
-  (?q'. lower_dload_function_supply q f = (g,q')) /\
-  i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES ==>
-  access_ok lo H g i t /\ taint_ok g un i t
-Proof
-  cheat
-QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_frame_copied_ptr_rows[access]:
   `i.inst_opcode <> DRET` by
     (fs[o1_fn_shape_def, dretDesugarDefsTheory.no_dret_def, EVERY_MEM] >> metis_tac[]) >>
@@ -1801,9 +1852,7 @@ Resume ld_frame_copied_ptr_rows[access]:
   rpt gen_tac >> strip_tac >> irule dload_copied_compare_access >>
   simp[] >> metis_tac[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_frame_copied_ptr_rows[taint]:
   `EVERY fn_shape_ok C.ctx_functions` by
     (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >> metis_tac[]) >>
@@ -1848,9 +1897,7 @@ Resume ld_frame_copied_ptr_rows[taint]:
       strip_tac >> gvs[] >> fs[MEM] >> metis_tac[]) >>
   suspend "memory"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_frame_copied_ptr_rows[memory]:
   rpt gen_tac >> strip_tac >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)` by
@@ -1910,11 +1957,8 @@ Resume ld_frame_copied_ptr_rows[memory]:
     irule >>
   metis_tac[arithmeticTheory.ADD_COMM]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_frame_copied_ptr_rows[local]
-*)
 
 Theorem ld_frame_alloca_successor_headroom[local]:
   o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
@@ -2443,9 +2487,43 @@ QED
 
 Finalise ld_frame_dloadbytes_rows[local]
 
+Theorem ld_frame_sync_decode_headroom[local]:
+  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t A frames N ==>
+  t.vs_alloca_next < 2 ** 254
+Proof
+  strip_tac >> drule ld_sync_frontier >> strip_tac >>
+  `dload_headroom_ok C fn inst s` by metis_tac[ld_sync_source_mem_inv] >>
+  fs[dload_headroom_ok_def] >> decide_tac
+QED
+
+Theorem ld_frame_transport_decode_stop[local]:
+  o1_ctx_shape C /\ frame_reachable vs C cs PG G tn f i s /\
+  decode_stop G tn f s /\ ir_supply_covers_fn q f /\ FDOM G SUBSET fn_pv P f /\
+  dload_boundary_core fl lo fs
+    (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H0 tn un0 s t0 cs ds /\
+  dload_control_match q f g s t i emitted n /\
+  dload_prefix_match pfuel C' PH emitted n t0 H0 un0 t H un /\
+  t0.vs_alloca_next < 2 ** 254 ==>
+  decode_stop H un g t
+Proof
+  strip_tac >>
+  `wf_function f` by
+    (drule_all frame_reachable_raw_certificate >> strip_tac >>
+     metis_tac[o1_ctx_shape_function_wf]) >>
+  drule_all lowerDloadPtrJointDispatchTheory.dload_control_decode_supply >> strip_tac >>
+  `FDOM G SUBSET set (fn_ir_vars f)` by metis_tac[fn_pv_ir_vars, SUBSET_TRANS] >>
+  gvs[dload_prefix_zero] >>
+  irule lowerDloadPtrJointDispatchTheory.dload_control_decode_stop >> simp[] >>
+  goal_assum (drule_at (Pat `dload_boundary_core`)) >> metis_tac[]
+QED
+
 val frame_projection_witness = ``\ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C cs PG G tn f i s /\
+    t0.vs_alloca_next < 2 ** 254 /\
     dload_boundary_core (dyn_floor C vs) lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -2490,7 +2568,8 @@ val ld_frame_normal_rows_header = ``
   ptr_discipline_upto lo ngas C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   frame_reachable vs C' ds PH H un g j t /\
   gas_cut ngas vs t /\ (^frame_projection_witness) ds PH H un g j t ==>
-  access_ok lo H g j t /\ taint_ok g un j t /\ allocas_from lo t /\
+  ((access_ok lo H g j t /\ taint_ok g un j t) \/ decode_stop H un g t) /\
+  allocas_from lo t /\
   (ctx_has_dalloca C' ==> allocas_below_fmp t)``;
 
 Theorem ld_frame_normal_ptr_rows[local]:
@@ -2503,6 +2582,12 @@ Proof
     (mp_then Any strip_assume_tac dload_control_match_expansion) >>
   `(ctx_has_dalloca C' ==> allocas_below_fmp t)` by suspend "below_fmp" >>
   `allocas_from lo t` by suspend "allocations" >>
+  asm_rewrite_tac[] >>
+  Cases_on `decode_stop G tn f s`
+  >- (disj2_tac >>
+      drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] ld_frame_transport_decode_stop) >>
+      simp[]) >>
+  disj1_tac >>
   `access_ok lo H g (EL n emitted) t /\ taint_ok g un (EL n emitted) t`
     suffices_by metis_tac[] >>
   Cases_on `i.inst_opcode = DLOAD` >- suspend "dload" >>
@@ -2840,6 +2925,16 @@ val ld_frame_singleton_exact_tac =
 fun ld_frame_singleton_on pat tac =
   goal_term (fn g => if can (find_term (can (match_term pat))) g then tac else ALL_TAC);
 
+val ld_frame_singleton_reachable_tac =
+  qpat_assum `ld_sync _ _ _ _ _ _ _ _ _ _ sn _ _ _ _`
+    (strip_assume_tac o MATCH_MP ld_sync_source) >>
+  qpat_x_assum `Abbrev (sn = _)`
+    (SUBST_ALL_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  rewrite_tac[GSYM arithmeticTheory.ADD1] >>
+  irule frame_reachable_while_next >> BETA_TAC >>
+  qpat_assum `step_inst _ C inst f.lf_src = OK ss` (irule_at Any) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC;
+
 val ld_frame_singleton_witness_tac =
   disj1_tac >>
   qexistsl [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst f.lf_src ss tn`,
@@ -2848,7 +2943,9 @@ val ld_frame_singleton_witness_tac =
   rpt conj_tac >> ld_frame_singleton_exact_tac >>
   simp[NoAsms,HD,TL,listTheory.EL,rich_listTheory.DROP,dload_prefix_zero,EVERY_DEF] >>
   rpt conj_tac >> ld_frame_singleton_exact_tac >>
-  simp[IgnAsm `ld_image f = _`];
+  simp[IgnAsm `ld_image f = _`]
+  >> ld_frame_singleton_on ``ptrDiscipline$frame_reachable_while _ _ _ _ _ _ _ _ _ _``
+       ld_frame_singleton_reachable_tac;
 
 val ld_frame_singleton_precedes_tac =
   qx_gen_tac `i0` >> qx_gen_tac `k0` >> strip_tac >>
@@ -3054,7 +3151,9 @@ val ld_frame_singleton_alloca_witness_tac =
     `step_prov PH H0 inst s'`,`step_taint inst f.lf_tgt s' un0`,`0`,`f`,`A`] >>
   rpt conj_tac >> ld_frame_singleton_exact_tac >>
   simp[NoAsms,HD,TL,listTheory.EL,rich_listTheory.DROP,dload_prefix_zero,EVERY_DEF] >>
-  rpt conj_tac >> ld_frame_singleton_exact_tac;
+  rpt conj_tac >> ld_frame_singleton_exact_tac
+  >> ld_frame_singleton_on ``ptrDiscipline$frame_reachable_while _ _ _ _ _ _ _ _ _ _``
+       ld_frame_singleton_reachable_tac;
 
 val ld_frame_singleton_alloca_history_tac =
   `tnext.vs_gas_readings = s'.vs_gas_readings` by
@@ -3123,20 +3222,27 @@ Theorem ld_frame_actual_occurrence[local]:
     lookup_function f.fn_name C'.ctx_functions =
       SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
   EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions ==>
-  !ds PH H un gn ti t. frame_reachable vs C' ds PH H un gn ti t ==>
+  !ds PH H un gn ti t. frame_reachable_while (\H un gn ti t. ~decode_stop H un gn t)
+    vs C' ds PH H un gn ti t ==>
     gas_cut n vs t ==>
     ^frame_normal lo P C C' vs Sigma names ds PH H un gn ti t \/
     ^frame_terminal lo P vs C ds H un gn ti t
 Proof
   strip_tac >>
-  `!v Ct ds PH H un gn ti t. frame_reachable v Ct ds PH H un gn ti t ==>
+  `!Q v Ct ds PH H un gn ti t. frame_reachable_while Q v Ct ds PH H un gn ti t ==>
+     Q = (\H un gn ti t. ~decode_stop H un gn t) /\
      v = vs /\ Ct = C' /\ gas_cut n vs t ==>
      ^frame_normal lo P C C' vs Sigma names ds PH H un gn ti t \/
      ^frame_terminal lo P vs C ds H un gn ti t`
-  suffices_by (disch_then (qspecl_then [`vs`,`C'`] mp_tac) >> simp[]) >>
-  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>
+  suffices_by
+    (disch_then (qspecl_then [`\H un gn ti t. ~decode_stop H un gn t`,`vs`,`C'`] mp_tac) >>
+     simp[]) >>
+  ho_match_mp_tac frame_reachable_while_strongind >>
+  rpt conj_tac >>
   rpt gen_tac >> strip_tac >> strip_tac >>
-  qpat_x_assum `v = vs` SUBST_ALL_TAC >> qpat_x_assum `Ct = C'` SUBST_ALL_TAC
+  qpat_x_assum `Q = (\H un gn ti t. ~decode_stop H un gn t)` SUBST_ALL_TAC >>
+  qpat_x_assum `v = vs` SUBST_ALL_TAC >> qpat_x_assum `Ct = C'` SUBST_ALL_TAC >>
+  imp_res_tac decodeStopReachTheory.frame_reachable_while_unrestricted
   >- suspend "entry"
   >- suspend "next"
   >- suspend "block"
@@ -3162,7 +3268,8 @@ QED
 
 Resume ld_frame_actual_occurrence[block]:
   `gas_cut n vs t` by (drule_all ld_block_entry_cut_back >> simp[]) >>
-  qpat_x_assum `vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
+  qpat_x_assum `_ = (\H un gn ti t. ~decode_stop H un gn t) /\
+                vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
   (impl_tac >- simp[]) >> disch_then (DISJ_CASES_THEN assume_tac)
   >- (disj1_tac >>
       `!f. MEM f C.ctx_functions ==> ir_supply_covers_fn (Sigma f.fn_name) f` by metis_tac[] >>
@@ -3182,7 +3289,8 @@ QED
 
 Resume ld_frame_actual_occurrence[call]:
   `gas_cut n vs t` by (drule_all ld_callee_entry_cut_back >> simp[]) >>
-  qpat_x_assum `vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
+  qpat_x_assum `_ = (\H un gn ti t. ~decode_stop H un gn t) /\
+                vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
   (impl_tac >- simp[]) >> disch_then (DISJ_CASES_THEN assume_tac)
   >- (disj1_tac >>
       `!f. MEM f C.ctx_functions ==> ir_supply_covers_fn (Sigma f.fn_name) f /\
@@ -3199,7 +3307,8 @@ QED
 
 Resume ld_frame_actual_occurrence[ret]:
   `gas_cut n vs t` by (drule_all ld_frame_return_cut_back >> simp[]) >>
-  qpat_x_assum `vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
+  qpat_x_assum `_ = (\H un gn ti t. ~decode_stop H un gn t) /\
+                vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
   (impl_tac >- simp[]) >> disch_then (DISJ_CASES_THEN assume_tac)
   >- (disj1_tac >> drule_all ld_frame_normal_return >> disch_then ACCEPT_TAC) >>
   pop_assum (strip_assume_tac o BETA_RULE) >>
@@ -3217,7 +3326,8 @@ Resume ld_frame_actual_occurrence[next]:
      qpat_assum `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions`
        (mp_tac o REWRITE_RULE[EVERY_MEM]) >>
      disch_then (drule_at (Pat `MEM gn _`)) >> simp[]) >>
-  qpat_x_assum `vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
+  qpat_x_assum `_ = (\H un gn ti t. ~decode_stop H un gn t) /\
+                vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
   (impl_tac >- simp[]) >> reverse (disch_then (DISJ_CASES_THEN assume_tac))
   >- (disj2_tac >>
       pop_assum (strip_assume_tac o BETA_RULE) >>
@@ -3271,6 +3381,24 @@ Resume ld_frame_actual_occurrence[next]:
       >> `inst_wf inst` by
            (qpat_assum `fn_inst_wf fn` (mp_tac o REWRITE_RULE[fmpStepStructuralTheory.fn_inst_wf_fn_insts,EVERY_MEM]) >>
             disch_then drule >> simp[])
+      >> `t0.vs_alloca_next < 2 ** 254` by
+           (`mem_inv dload_headroom_ok C vs` by fs[o1_safe_upto_def] >>
+            drule_all ld_frame_sync_decode_headroom >> simp[])
+      >> `FDOM G SUBSET fn_pv P fn` by
+           (qpat_assum `frame_reachable vs C stk PG G tn fn inst s`
+              (mp_tac o MATCH_MP frame_reachable_prov_supported) >>
+            disch_then (qspec_then `P` mp_tac) >> fs[EVERY_MEM])
+      >> `~decode_stop G tn fn s` by
+           (strip_tac >>
+            `decode_stop H un gn t` by
+              (irule ld_frame_transport_decode_stop >>
+               goal_assum (drule_at (Pat `dload_boundary_core`)) >>
+               goal_assum (drule_at (Pat `dload_prefix_match`)) >>
+               qexistsl [`C`, `P`, `inst`, `f.lf_supply`, `vs`] >>
+               rpt conj_tac >> first_assum ACCEPT_TAC) >>
+            qpat_assum `decode_stop H un gn t` mp_tac >>
+            qpat_assum `gn = ld_image f` SUBST1_TAC >>
+            qpat_assum `~decode_stop H un (ld_image f) t` (fn th => simp[NoAsms, th]))
       >> Cases_on `inst.inst_opcode = DLOAD`
       >- suspend "dload"
       >> suspend "other_final"
@@ -3327,6 +3455,16 @@ Resume ld_frame_actual_occurrence[dload]:
   qpat_x_assum `g = f with <|lf_src := _; lf_tgt := _; lf_H := _;
                             lf_tv := _; lf_E := _|>` kall_tac >>
   qpat_x_assum `r1.dr_scratch = (EL 0 X).inst_id INSERT r.dr_scratch` kall_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+    fn i s1` by
+    (qpat_assum `ld_sync _ _ _ _ _ _ _ _ fn i s1 _ _ _ _`
+       (strip_assume_tac o MATCH_MP ld_sync_source) >>
+     simp[NoAsms, Abbr `s1`] >> irule frame_reachable_while_next >>
+     BETA_TAC >>
+     qpat_assum `step_inst _ C inst s = OK ss` (irule_at Any) >>
+     qpat_assum `inst.inst_opcode = _` (fn th => simp[NoAsms,th,is_terminator_def]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,
     `fn`,`i`,`s1`,`t1`,`A`,`g::fs`,`N`,`Y`,`0`,`r1::rs`,
     `step_prov PH H (EL 3 X) s'`,`step_taint (EL 3 X) t s' un`,
@@ -3534,6 +3672,16 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
     (qpat_assum `ld_prefix _ _ Y _ 0 _ _` mp_tac >>
      simp[NoAsms,ld_prefix_zero] >> strip_tac >> simp[listTheory.EL]) >>
   disj1_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+    fn i s1` by
+    (qpat_assum `ld_sync _ _ _ _ _ _ _ _ fn i s1 _ _ _ _`
+       (strip_assume_tac o MATCH_MP ld_sync_source) >>
+     simp[NoAsms, Abbr `s1`] >> irule frame_reachable_while_next >>
+     BETA_TAC >>
+     qpat_assum `step_inst _ C inst s = OK ss` (irule_at Any) >>
+     qpat_assum `inst.inst_opcode = _` (fn th => simp[NoAsms,th,is_terminator_def]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,
     `fn`,`i`,`s1`,`t1`,`A`,`g::fs`,`N`,`Y`,`0`,`r::rs`,
     `step_prov PH H (EL 1 X) s'`,`step_taint (EL 1 X) t s' un`,
@@ -3581,7 +3729,6 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
   qpat_assum `s.vs_gas_readings = t.vs_gas_readings` (fn th => simp[NoAsms,th])
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_frame_actual_occurrence[singleton_frame]:
   `X = [inst]` by (drule_all lowerDloadSafetyLocationsTheory.ld_envelope_ordinary >> simp[]) >>
   qpat_x_assum `X = [inst]` SUBST_ALL_TAC >>
@@ -3609,8 +3756,9 @@ Resume ld_frame_actual_occurrence[singleton_frame]:
   drule_then assume_tac ld_sync_labels >>
   qpat_assum `o1_safe_upto D lo n C vs`
     (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def,o1_ptr_safe_upto_def]) >>
-  qpat_assum `ptr_discipline_upto lo n C vs`
-    (drule_all_then strip_assume_tac o cj 3 o REWRITE_RULE[ptr_discipline_upto_def]) >>
+  drule_all_then strip_assume_tac concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >>
+  qpat_assum `~decode_stop G tn f.lf_fn f.lf_src ==> _`
+    (drule_then strip_assume_tac) >>
   drule lowerDloadPtrSupportTheory.frame_reachable_prov_supported >>
   disch_then (qspec_then `P` mp_tac) >>
   (impl_tac >- fs[EVERY_MEM]) >> strip_tac >>
@@ -3624,10 +3772,6 @@ Resume ld_frame_actual_occurrence[singleton_frame]:
     ADD; SUB; ASSIGN; PARAM; RETPC_PARAM]`
   >- suspend "singleton_scalar" >>
   suspend "singleton_other_remaining"
-QED
-*)
-Resume ld_frame_actual_occurrence[singleton_frame]:
-  cheat
 QED
 
 Resume ld_frame_actual_occurrence[singleton_environment]:
@@ -5188,12 +5332,15 @@ Theorem ld_frame_bounded_observations[local]:
   C'.ctx_entry = C.ctx_entry /\
   EVERY (\gn. ALL_DISTINCT (fn_labels gn)) C'.ctx_functions /\
   EVERY fn_shape_ok C'.ctx_functions /\
-  frame_reachable vs C' ds PH H un gn ti t /\ gas_cut n vs t ==>
-  access_ok lo H gn ti t /\ taint_ok gn un ti t /\ allocas_from lo t /\
+  frame_reachable_while (\H un gn ti t. ~decode_stop H un gn t)
+    vs C' ds PH H un gn ti t /\ gas_cut n vs t ==>
+  ((access_ok lo H gn ti t /\ taint_ok gn un ti t) \/ decode_stop H un gn t) /\
+  allocas_from lo t /\
   (ctx_has_dalloca C' ==> allocas_below_fmp t) /\
   t.vs_alloca_next < dimword (:256) /\ ^frame_taint_rows D C' ti t un
 Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
+  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
   drule_all ld_frame_actual_occurrence >>
   disch_then (DISJ_CASES_THEN assume_tac)
   >- suspend "normal" >>
@@ -5223,14 +5370,15 @@ Resume ld_frame_bounded_observations[normal]:
   `^frame_projection_witness ds PH H un gn ti t` by suspend "projection" >>
   qpat_x_assum `^frame_projection_witness ds PH H un gn ti t`
     (assume_tac o BETA_RULE o CONV_RULE (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV))) >>
-  `access_ok lo H gn ti t /\ taint_ok gn un ti t /\ allocas_from lo t /\
+  `((access_ok lo H gn ti t /\ taint_ok gn un ti t) \/ decode_stop H un gn t) /\
+   allocas_from lo t /\
    (ctx_has_dalloca C' ==> allocas_below_fmp t)` by
     (MATCH_MP_TAC (Q.INST [`rpolicy` |-> `rpolicy`, `view` |-> `view`,
        `C` |-> `C`, `vs` |-> `vs`, `names` |-> `names`, `P` |-> `P`,
        `ngas` |-> `n`, `ds` |-> `ds`, `PH` |-> `PH`]
        (BETA_RULE ld_frame_normal_ptr_rows)) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  asm_rewrite_tac[]
 QED
 
 Resume ld_frame_bounded_observations[projection]:
@@ -5254,6 +5402,10 @@ Resume ld_frame_bounded_observations[projection]:
      qpat_assum `gn = ld_image f` (fn hg =>
        qpat_assum `f.lf_fn = fn` (fn hf =>
          simp[NoAsms,hg,hf,ld_image_def,pairTheory.PAIR]))) >>
+  `t0.vs_alloca_next < 2 ** 254` by
+    (drule_all ld_frame_sync_decode_headroom >> simp[]) >>
+  qpat_assum `t0.vs_alloca_next < 2 ** 254`
+    (assume_tac o REWRITE_RULE[EVAL ``2 ** 254 : num``]) >>
   qexistsl [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`f.lf_supply`,
     `X`,`h`,`pfuel`,`t0`,`H0`,`un0`,`rs`] >>
   simp[] >> metis_tac[]
@@ -5261,34 +5413,30 @@ QED
 
 Finalise ld_frame_bounded_observations[local]
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_decode_tail_taint[local]:
+  lookup_block t.vs_current_bb gn.fn_blocks = SOME bb /\
+  (!b. MEM b gn.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
+       lookup_block t.vs_current_bb gn.fn_blocks = SOME b) /\
+  decodeAbortDefs$pure_decode_run (TAKE n (DROP t.vs_inst_idx bb.bb_instructions)) t ==>
+  ^frame_taint_rows D C ti t un
 Proof
-  strip_tac >> drule_all ld_focus_stage_suppliers >> strip_tac >>
-  `EVERY (\gn. ALL_DISTINCT (fn_labels gn)) C'.ctx_functions /\
-   EVERY fn_shape_ok C'.ctx_functions` by
-    metis_tac[lower_dload_stage_labels_distinct,lower_dload_stage_fn_shape] >>
-  `!ds PH H un gn ti t.
-     frame_reachable vs C' ds PH H un gn ti t /\ gas_cut n vs t ==>
-     access_ok lo H gn ti t /\ taint_ok gn un ti t /\ allocas_from lo t /\
-     (ctx_has_dalloca C' ==> allocas_below_fmp t) /\
-     t.vs_alloca_next < dimword (:256) /\ ^frame_taint_rows D C' ti t un` by
-    (CONV_TAC (REDEPTH_CONV BETA_CONV) >> rpt gen_tac >> strip_tac >>
-     drule_all (BETA_RULE ld_frame_bounded_observations) >> simp[]) >>
-  `lo <= vs.vs_alloca_next /\
-   ?Q. EVERY (\fn. fn_ptr_ok Q fn /\ fn_ptr_ok Q (reachable_fn fn)) C'.ctx_functions` by
-    (qpat_assum `o1_safe_upto D lo n C vs`
-       (strip_assume_tac o REWRITE_RULE
-          [o1_safe_upto_def,o1_ptr_safe_upto_def,ptr_discipline_upto_def]) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     drule_all lower_dload_stage_static_ptr_ok >> metis_tac[]) >>
-  simp[ptr_discipline_upto_def,taint_within_upto_def,alloca_frontier_upto_def] >>
-  rpt conj_tac
-  >- (qexists_tac `Q` >> first_assum ACCEPT_TAC)
-  >> rpt gen_tac >> strip_tac >>
-  first_x_assum (drule_at (Pat `frame_reachable vs C' _ _ _ _ _ _ _`)) >>
-  simp[] >> metis_tac[]
+  BETA_TAC >> strip_tac >>
+  `active_inst gn ti t ==> (decodeAbortDefs$pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT)` by
+    (strip_tac >>
+     `get_instruction bb t.vs_inst_idx = SOME ti` by
+       (fs[active_inst_def,get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
+     drule_all decodeStopReachTheory.decode_pure_window >> simp[]) >>
+  conj_tac >> rpt gen_tac >> strip_tac >>
+  qpat_assum `active_inst gn ti t ==> _` (drule_then assume_tac)
+  >- (`step_inst_base ti t = OK u` by metis_tac[step_inst_non_invoke] >>
+      drule_all decodeAbortBlockTheory.pure_decode_step_fields >>
+      disch_then (mp_tac o AP_TERM ``\s:venom_state. LENGTH s.vs_requests``) >>
+      simp[] >> decide_tac) >>
+  drule opcodeClassTheory.step_inst_halt_opcodes >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def]
 QED
-*)
+
 Theorem ld_focus_actual_frame_safety:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
@@ -5297,5 +5445,43 @@ Theorem ld_focus_actual_frame_safety:
   ptr_discipline_upto lo n C' vs /\ taint_within_upto D n C' vs /\
   alloca_frontier_upto n C' vs
 Proof
-  cheat
+  strip_tac >> drule_all ld_focus_stage_suppliers >> strip_tac >>
+  `EVERY (\gn. ALL_DISTINCT (fn_labels gn)) C'.ctx_functions /\
+   EVERY fn_shape_ok C'.ctx_functions` by
+    metis_tac[lower_dload_stage_labels_distinct,lower_dload_stage_fn_shape] >>
+  `!ds PH H un gn ti t.
+     frame_reachable_while (\H un gn ti t. ~decode_stop H un gn t)
+       vs C' ds PH H un gn ti t /\ gas_cut n vs t ==>
+     ((access_ok lo H gn ti t /\ taint_ok gn un ti t) \/ decode_stop H un gn t) /\
+     allocas_from lo t /\ (ctx_has_dalloca C' ==> allocas_below_fmp t) /\
+     t.vs_alloca_next < dimword (:256) /\ ^frame_taint_rows D C' ti t un` by
+    (CONV_TAC (REDEPTH_CONV BETA_CONV) >> rpt gen_tac >> strip_tac >>
+     drule_all (BETA_RULE ld_frame_bounded_observations) >> simp[]) >>
+  `!ds PH H un gn ti t.
+     frame_reachable vs C' ds PH H un gn ti t /\ gas_cut n vs t ==>
+     t.vs_alloca_next < dimword (:256) /\ ^frame_taint_rows D C' ti t un` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >>
+     drule decodeStopReachTheory.frame_reachable_decode_stop_fields >>
+     disch_then (DISJ_CASES_THEN2 assume_tac
+       (qx_choosel_then [`G0`,`tn0`,`i0`,`s0`,`bb`,`k`] strip_assume_tac))
+     >- (first_x_assum drule_all >>
+         disch_then (strip_assume_tac o CONV_RULE (DEPTH_CONV BETA_CONV)) >>
+         asm_rewrite_tac[]) >>
+     `gas_cut n vs s0` by fs[gas_cut_def] >>
+     conj_tac >- (first_x_assum drule_all >> simp[]) >>
+     irule (BETA_RULE ld_frame_decode_tail_taint) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl [`bb`, `k`] >> simp[]) >>
+  `lo <= vs.vs_alloca_next /\
+   ?Q. EVERY (\fn. fn_ptr_ok Q fn /\ fn_ptr_ok Q (reachable_fn fn)) C'.ctx_functions` by
+    (qpat_assum `o1_safe_upto D lo n C vs`
+       (strip_assume_tac o REWRITE_RULE
+          [o1_safe_upto_def,o1_ptr_safe_upto_def,ptr_discipline_upto_def]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     drule_all lower_dload_stage_static_ptr_ok >> metis_tac[]) >>
+  simp[ptr_discipline_upto_def,ptr_state_ok_def,taint_within_upto_def,alloca_frontier_upto_def] >>
+  rpt conj_tac
+  >- (qexists_tac `Q` >> first_assum ACCEPT_TAC)
+  >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule_all >> simp[] >> metis_tac[]
 QED
