@@ -986,11 +986,12 @@ QED
 
 Definition make_ssa_order_block_def:
   make_ssa_order_block bb =
-    let (pseudos, rest) =
-      PARTITION (\i. is_pseudo i.inst_opcode) bb.bb_instructions in
-    let (terminators, ordinary) =
-      PARTITION (\i. is_terminator i.inst_opcode) rest in
-    bb with bb_instructions := pseudos ++ ordinary ++ terminators
+    let insts = bb.bb_instructions in
+      bb with bb_instructions :=
+        FILTER (\i. is_pseudo i.inst_opcode) insts ++
+        FILTER (\i. ~is_pseudo i.inst_opcode /\ ~is_terminator i.inst_opcode)
+          insts ++
+        FILTER (\i. is_terminator i.inst_opcode) insts
 End
 
 (* This boundary intentionally binds every analysis from this very fn. *)
