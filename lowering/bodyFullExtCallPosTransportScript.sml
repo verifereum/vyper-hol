@@ -49,7 +49,15 @@ Theorem nonmutating_expr_read_only_calls:
 Proof
   ho_match_mp_tac expr_can_mutate_ind >>
   rw[expr_can_mutate_def,int_calls_expr_def,listTheory.EVERY_APPEND] >>
-  Cases_on `ct` >> simp[int_calls_expr_def,listTheory.EVERY_APPEND]
+  Cases_on `ct` >>
+  gvs[int_calls_expr_def, listTheory.EVERY_APPEND, call_can_mutate_def]
+QED
+
+Theorem intcall_target_mutability_flag[local]:
+  call_target_mutability_ok mods mut (IntCall abstract key) <=>
+  call_target_mutability_ok mods mut (IntCall F key)
+Proof
+  PairCases_on `key` >> simp[call_target_mutability_ok_def]
 QED
 
 Theorem view_expr_direct_accesses[local]:
@@ -73,7 +81,8 @@ Theorem view_expr_direct_accesses[local]:
 Proof
   ho_match_mp_tac well_typed_expr_ind >>
   rw[well_typed_expr_def, expr_mutability_ok_def, accesses_expr_def, int_calls_expr_def,
-     toplevel_target_def, call_mutability_ok_def, EVERY_APPEND, MEM_APPEND, AllCaseEqs()] >>
+     toplevel_target_def, call_mutability_ok_def, intcall_target_mutability_flag,
+     EVERY_APPEND, MEM_APPEND, AllCaseEqs()] >>
   metis_tac[]
 QED
 
