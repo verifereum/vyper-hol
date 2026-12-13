@@ -3981,7 +3981,31 @@ Proof
        function_entry_env_def, FOLDL_extend_local_args_static]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, The linked_positional_live_calls_tac getter branch stops in the paired-interval resume. It still expands the old getter to infer the single Return shape and no internal calls. Checked getter bases supply constantness, and the Call-free and loop-call arguments can use the generated Return shape. The later SOME-base typing work remains in hidden-cost.tsv.
+Theorem linked_runtime_dispatched_readings_certificate:
+  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+  source_typing_ok_mods mods exps am tx /\
+  source_deployment_rel_mods mods exps am tx ==>
+  ?shadow_ctx. !vs.
+    calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata =
+      SOME (tx.function_name,tx.args) /\
+    LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64 /\
+    initial_venom_state_rel_mods mods am tx vs /\
+    outcomes_accounts_typed (SOME vs.vs_outcomes) /\
+    LENGTH vs.vs_outcomes < 2 ** 64 /\
+    (ctx_has_dalloca unit.cu_context ==>
+      !fn inst s. raw_reachable vs unit.cu_context fn inst s ==>
+        dalloca_fmp_headroom inst s) /\
+    (ctx_has_dalloca unit.cu_context ==>
+      unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
+      w2n vs.vs_initial_fmp < 2 ** 254) ==>
+    ?marks.
+      source_unit_execution_correct_with_mods shadow_ctx marks mods exps
+        (external_return_type_mods mods exps tx.function_name) am tx unit vs /\
+      ((?tail. call_storage_ok am tx vs.vs_outcomes
+         (gas_explicit marks vs.vs_gas_readings ++ tail)) ==>
+       !tail. FST (call_external (SOME vs.vs_outcomes)
+         (gas_explicit marks vs.vs_gas_readings ++ tail) am tx) <>
+         INR (Error (RuntimeError "msg.gas: no gas reading")))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
@@ -4623,6 +4647,29 @@ val linked_positional_checked_body_tac =
     (qpat_assum `params_ok _ args`
        (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [params_ok_def]));
 
+val linked_checked_getter_calls_empty_tac =
+  `check_toplevel_decl mods art src top` by
+    drule_all_then ACCEPT_TAC check_contract_toplevel_decl_MEM_checked >>
+  `!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+                       int_calls_expr g = []` by
+    (rpt gen_tac >> strip_tac >>
+     irule (cj 1 constSubstStmtsTheory.constant_expr_no_internal_calls) >>
+     qexists_tac `mods` >>
+     qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `check_toplevel_decl mods art src top`
+         (mp_tac o REWRITE_RULE [decl])) >>
+     simp[NoAsms, check_toplevel_decl_def, LET_THM]) >>
+  drule_all_then ACCEPT_TAC selected_public_getter_body_int_calls_empty;
+
+val linked_selected_getter_shape_tac =
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`external_getter_tuple src top = SOME _`,`is_public_getter_decl tx.function_name top`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  Cases_on `top` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+  Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+  simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[];
+
 val linked_positional_call_safe_tac =
   `call_evaluation_safe cx (int_calls_stmts body_code)` by
     (qpat_assum `int_calls_stmts body_code = int_calls_stmts fbody` SUBST1_TAC >>
@@ -4630,7 +4677,8 @@ val linked_positional_call_safe_tac =
        (fn cx_eq => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] cx_eq]) >>
      asm "selected_decl" (DISJ_CASES_THEN strip_assume_tac)
      >- drule_all_then ACCEPT_TAC checked_explicit_external_body_call_evaluation_safe >>
-     drule_all_then SUBST1_TAC selected_public_getter_body_int_calls_empty >>
+     `int_calls_stmts fbody = []` by linked_checked_getter_calls_empty_tac >>
+     qpat_assum `int_calls_stmts fbody = []` SUBST1_TAC >>
      mp_tac (Q.INST [`cx` |-> `initial_evaluation_context am.sources am.layouts tx src`,
                      `owner` |-> `(src,tx.function_name)`, `art` |-> `art`,
                      `mods` |-> `mods`, `layouts` |-> `am.layouts`, `calls` |-> `[]`]
@@ -4825,20 +4873,14 @@ val linked_positional_live_calls_tac =
          disch_then irule >> conj_tac >> first_assum ACCEPT_TAC) >>
      conj_tac
      >- (qpat_assum `int_calls_stmts body_code = int_calls_stmts fbody` SUBST1_TAC >>
-         `int_calls_stmts fbody = []` by
-           (drule_all_then ACCEPT_TAC selected_public_getter_body_int_calls_empty) >>
+         `int_calls_stmts fbody = []` by linked_checked_getter_calls_empty_tac >>
          qpat_assum `int_calls_stmts fbody = []`
            (fn empty => simp_tac bool_ss [empty, EVERY_DEF])) >>
      simp_tac bool_ss [Abbr `body_code`] >>
      drule_then MATCH_MP_TAC checked_subst_consts_loop_calls_ok_mods >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`external_getter_tuple src top = SOME (mut,nr,args,[],ret,fbody)`,
-        `is_public_getter_decl tx.function_name top`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `top` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
-     Cases_on `v` >> gvs[is_public_getter_decl_def, external_getter_tuple_def,
-       getter_def, AllCaseEqs(), stmt_loop_calls_ok_def] >>
-     pairarg_tac >> gvs[] >> rpt strip_tac >> gvs[stmt_loop_calls_ok_def]);
+     `?e. fbody = [Return (SOME e)]` by linked_selected_getter_shape_tac >>
+     qpat_assum `fbody = [Return (SOME _)]` (fn shape =>
+       simp[NoAsms, shape, stmt_loop_calls_ok_def]));
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_accepted_paired_intervals]:
   linked_positional_live_calls_tac >>
@@ -5075,17 +5117,10 @@ val linked_positional_locals_fresh_tac =
          disch_then (qspec_then `id` mp_tac) >>
          qpat_assum `MEM id (MAP FST args)` (fn param => simp[NoAsms, param])) >>
      `collect_locals body_code = []` by
-       (map_every (fn pat => qpat_assum pat mp_tac)
-          [`external_getter_tuple src top = SOME (mut,nr,args,[],ret,fbody)`,
-           `is_public_getter_decl tx.function_name top`] >>
-        qpat_assum `Abbrev (body_code = _)` (fn body =>
-          POP_ASSUM_LIST (K ALL_TAC) >>
-          PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] body]) >>
-        Cases_on `top` >> simp[is_public_getter_decl_def] >>
-        Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def,
-          getter_def, AllCaseEqs(), subst_consts_stmt_mods_def, collect_locals_def] >>
-        pairarg_tac >> gvs[] >> rpt strip_tac >>
-        gvs[subst_consts_stmt_mods_def, collect_locals_def]) >>
+       (`?e. fbody = [Return (SOME e)]` by linked_selected_getter_shape_tac >>
+        qpat_assum `fbody = [Return (SOME _)]` (fn shape =>
+          simp[NoAsms, Abbr `body_code`, shape, subst_consts_stmt_mods_def,
+               collect_locals_def])) >>
      pop_assum (fn empty => simp[NoAsms, empty]));
 
 val linked_positional_local_types_tac =
@@ -7222,15 +7257,7 @@ val linked_positional_getter_original_type_tac =
      disch_then (ACCEPT_TAC o cj 2));
 
 val linked_positional_getter_return_shape_tac =
-  `?e. fbody = [Return (SOME e)]` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`external_getter_tuple src top = SOME _`,`is_public_getter_decl tx.function_name top`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def,
-       getter_def, AllCaseEqs()] >>
-     rpt (pairarg_tac >> gvs[]) >>
-     rpt strip_tac >> gvs[]) >>
+  `?e. fbody = [Return (SOME e)]` by linked_selected_getter_shape_tac >>
   rename1 `fbody = [Return (SOME getter_value)]` >>
   `body_code = [Return (SOME
       (subst_consts_expr_mods (consts_env_mods mods) getter_value))]` by
@@ -7267,7 +7294,9 @@ fun linked_positional_getter_properties_tac continue_tac =
         (map_every assume_tac o CONJUNCTS)) >>
      continue_tac);
 
-fun linked_positional_getter_cases_tac absent_tac =
+fun linked_positional_getter_cases_tac explicit_tac absent_tac =
+  Cases_on `?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot`
+  >- explicit_tac >>
   Cases_on `ALOOKUP (consts_env_mods mods) (src,tx.function_name)`
   >- absent_tac >>
   rename1 `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = SOME replacement`;
@@ -7278,7 +7307,7 @@ val linked_positional_getter_replacement_owner_tac =
      disch_then (qspec_then `src` ACCEPT_TAC)) >>
   drule_all checked_linked_constant_replacement_value >>
   disch_then (qx_choosel_then [`owner_tops`,`const_visibility`,`initializer`,
-    `const_ty`,`slot`,`const_tv`,`const_value`]
+    `gb`,`const_ty`,`slot`,`const_tv`,`const_value`]
       (map_every assume_tac o CONJUNCTS)) >>
   `owner_tops = tops` by
     (qpat_assum `ALOOKUP mods src = SOME tops` (fn owner =>
@@ -7287,7 +7316,7 @@ val linked_positional_getter_replacement_owner_tac =
   qpat_x_assum `owner_tops = tops` SUBST_ALL_TAC;
 
 val linked_positional_getter_replacement_decl_tac =
-  `top = VariableDecl const_visibility (Constant initializer) tx.function_name const_ty slot` by
+  `top = VariableDecl const_visibility (Constant initializer gb) tx.function_name const_ty slot` by
     (`ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) tops))` by
        (qpat_assum `ALOOKUP mods src = SOME tops`
           (assume_tac o MATCH_MP ALOOKUP_MEM) >>
@@ -7341,36 +7370,51 @@ val linked_positional_getter_replacement_body_tac =
      qpat_assum `top = VariableDecl _ _ _ _ _` (fn decl =>
        qpat_assum `external_getter_tuple src top = SOME _`
          (assume_tac o PURE_REWRITE_RULE [decl])) >>
+     `gb = NONE` by
+       (Cases_on `gb` >> simp[] >>
+        qpat_assum `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)` mp_tac >>
+        qpat_assum `top = VariableDecl _ _ _ _ _` SUBST1_TAC >> simp[NoAsms]) >>
      qexists_tac `env_after` >>
      drule_all_then ACCEPT_TAC constant_public_getter_typing_mods);
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_value]:
   linked_positional_getter_properties_tac (suspend "linked_linear_getter_registered") >>
-  linked_positional_getter_cases_tac (suspend "linked_linear_getter_no_replacement") >>
+  linked_positional_getter_cases_tac (suspend "linked_linear_getter_explicit_base")
+    (suspend "linked_linear_getter_no_replacement") >>
   linked_positional_getter_replacement_owner_tac >>
   linked_positional_getter_replacement_decl_tac >>
   linked_positional_getter_replacement_type_tac >>
   linked_positional_getter_replacement_body_tac >>
+  qpat_x_assum `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)` kall_tac >>
   suspend "linked_linear_getter_substituted_typed"
 QED
+
+val linked_getter_spine_subst_tac =
+  `!e k v. subst_consts_expr_mods (consts_env_mods mods)
+       (SND (SND (build_getter e k v 0))) =
+     SND (SND (build_getter (subst_consts_expr_mods (consts_env_mods mods) e) k v 0))` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+     Cases_on `build_getter e k v 0` >>
+     rename1 `build_getter e k v 0 = (_,rest)` >> Cases_on `rest` >>
+     drule_then (qspec_then `consts_env_mods mods` mp_tac) build_getter_subst_mods >>
+     simp[pairTheory.SND]);
 
 val linked_positional_getter_no_replacement_tac =
   `body_code = fbody` by
     (qpat_assum `Abbrev (body_code = _)`
        (fn body => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] body]) >>
+     linked_getter_spine_subst_tac >>
      qpat_assum `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = NONE` (fn absent =>
        map_every (fn pat => qpat_assum pat mp_tac)
-         [`external_getter_tuple src top = SOME _`,`is_public_getter_decl tx.function_name top`] >>
-       POP_ASSUM_LIST (K ALL_TAC) >>
+         [`external_getter_tuple src top = SOME _`,`is_public_getter_decl tx.function_name top`,
+          `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)`,
+          `!e k v. subst_consts_expr_mods (consts_env_mods mods) _ = _`] >>
+       POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
        Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-       Cases_on `v` >>
-       simp[external_getter_tuple_def, is_public_getter_decl_def, getter_def,
-         AllCaseEqs(), subst_consts_stmt_mods_def, subst_consts_expr_mods_def, absent] >>
-       rpt (pairarg_tac >> gvs[]) >>
-       rpt strip_tac >> gvs[] >>
-       drule_then (qspec_then `consts_env_mods mods` mp_tac) build_getter_subst_mods >>
-       simp[subst_consts_expr_mods_def, subst_consts_stmt_mods_def, absent] >>
-       strip_tac >> gvs[])) >>
+       Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+       simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+       rpt strip_tac >>
+       gvs[subst_consts_stmt_mods_def, subst_consts_expr_mods_def, absent])) >>
   `?env_after. type_stmts entry_types ret body_code = SOME env_after` by
     (qpat_assum `body_code = fbody` SUBST1_TAC >>
      qexists_tac `env_after` >> first_assum ACCEPT_TAC);
@@ -7400,13 +7444,7 @@ val linked_positional_getter_type_tac =
     (qpat_assum `body_code = [Return (SOME _)]` (fn shape => simp[NoAsms, shape]));
 
 val linked_positional_getter_lock_tac =
-  `mut = View` by
-    (qpat_assum `external_getter_tuple src top = SOME _` mp_tac >>
-     qpat_assum `is_public_getter_decl tx.function_name top` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def,
-       getter_def, AllCaseEqs()] >> rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[]) >>
+  `mut = View` by linked_selected_getter_shape_tac >>
   `~raw` by
     (qspecl_then [`tops`,`src`,`tx.function_name`,`top`] mp_tac public_getter_raw_return_none >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -7431,18 +7469,24 @@ val linked_positional_getter_return_tac =
     (`check_toplevel_decl mods art src top` by
        drule_all_then ACCEPT_TAC check_contract_toplevel_decl_MEM_checked >>
      `check_value_type (type_env_all_modules mods) (Type ret)` by
-       (map_every (fn p => qpat_assum p mp_tac)
+       (`!e k v. check_value_type (type_env_all_modules mods) v ==>
+            check_value_type (type_env_all_modules mods)
+              (Type (FST (SND (build_getter e k v 0))))` by
+          (POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> Cases_on `build_getter e k v 0` >>
+           rename1 `build_getter e k v 0 = (_,rest)` >> Cases_on `rest` >>
+           simp[] >>
+           drule_all_then ACCEPT_TAC build_getter_ret_checked) >>
+        map_every (fn p => qpat_assum p mp_tac)
           [`check_toplevel_decl mods art src top`, `external_getter_tuple src top = SOME _`,
-           `is_public_getter_decl tx.function_name top`] >>
-        POP_ASSUM_LIST (K ALL_TAC) >>
+           `is_public_getter_decl tx.function_name top`,
+           `!e k v. check_value_type _ v ==> check_value_type _ _`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
         Cases_on `top` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
-        Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def,
-          getter_def, AllCaseEqs()] >>
-        rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[check_toplevel_decl_def] >>
-        TRY (rename1 `is_ArrayT ty` >> Cases_on `v0` >> fs[check_toplevel_decl_def, check_value_type_def]) >>
-        TRY (rename1 `check_toplevel_decl _ _ _ (VariableDecl _ var_kind _ _ _)` >>
-          Cases_on `var_kind` >> fs[check_toplevel_decl_def, check_value_type_def]) >>
-        metis_tac[check_value_type_ArrayT_type, build_getter_ret_checked, check_value_type_def]) >>
+        Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+        simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+        rpt strip_tac >> gvs[check_toplevel_decl_def, LET_THM, AllCaseEqs()] >>
+        fs[GSYM (cj 1 check_value_type_def), check_value_type_ArrayT_type] >>
+        Cases_on `v0` >> fs[AllCaseEqs()]) >>
      qpat_assum `get_tenv cx = type_env_all_modules mods` (fn tenv =>
        qpat_assum `check_value_type (type_env_all_modules mods) (Type ret)`
          (ACCEPT_TAC o REWRITE_RULE [GSYM tenv, check_value_type_def]))) >>
@@ -7626,20 +7670,19 @@ val linked_getter_import_original_shape_tac =
     [`external_getter_tuple src top = SOME _`,
      `is_public_getter_decl tx.function_name top`,
      `fbody = [Return (SOME getter_value)]`,
+     `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)`,
      `src <> NONE ==> imported_toplevel_refs_ok top`,
      `!e kt vt n. _ ==> imported_expr_refs_ok (SND (SND (build_getter e kt vt n)))`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
   Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-  Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def,
-    getter_def, AllCaseEqs()] >>
-  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
+  Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+  simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+  rpt strip_tac >>
   gvs[imported_toplevel_refs_ok_def, imported_expr_refs_ok_def];
 
 val linked_getter_import_path_finish_tac =
-  qpat_assum `build_getter _ _ _ _ = _`
-    (mp_tac o AP_TERM ``\x : (string # type) list # type # expr. SND (SND x)``) >>
-  simp[NoAsms] >> disch_then (SUBST1_TAC o SYM) >>
-  first_x_assum irule >>
+  qpat_assum `!e kt vt n. _ ==> imported_expr_refs_ok (SND (SND (build_getter e kt vt n)))`
+    irule >>
   simp[imported_expr_refs_ok_def, imported_type_refs_ok_def,
        imported_value_type_refs_ok_def] >>
   rename1 `imported_type_refs_ok (ArrayT_type arr)` >> Cases_on `arr` >>
@@ -7647,8 +7690,7 @@ val linked_getter_import_path_finish_tac =
 (* A getter can be checked with no function signatures: its expression has
    no internal calls before or after the checked constant substitution. *)
 val linked_positional_getter_restrict_tac =
-  `int_calls_stmts fbody = []` by
-    drule_all_then ACCEPT_TAC selected_public_getter_body_int_calls_empty >>
+  `int_calls_stmts fbody = []` by linked_checked_getter_calls_empty_tac >>
   `int_calls_stmts body_code = []` by
     (qpat_assum `Abbrev (body_code = _)`
        (fn body => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] body]) >>
@@ -7826,14 +7868,14 @@ val linked_getter_guard_owned_tac =
 val linked_getter_guard_const_keys_tac =
   `!src tops E key.
      MEM key (MAP FST E) \/
-     (?vis e id ty slot. key = (src,id) /\ MEM (VariableDecl vis (Constant e) id ty slot) tops) ==>
+     (?vis e gb id ty slot. key = (src,id) /\ MEM (VariableDecl vis (Constant e gb) id ty slot) tops) ==>
      MEM key (MAP FST (module_consts_env_mods src tops E))` by
     (POP_ASSUM_LIST (K ALL_TAC) >> ho_match_mp_tac module_consts_env_mods_ind >>
      simp[module_consts_env_mods_def, MEM_APPEND] >> metis_tac[]) >>
   `!ms E key.
      MEM key (MAP FST E) \/
-     (?s ts vis e id ty slot. key = (s,id) /\ MEM (s,ts) ms /\
-       MEM (VariableDecl vis (Constant e) id ty slot) ts) ==>
+     (?s ts vis e gb id ty slot. key = (s,id) /\ MEM (s,ts) ms /\
+       MEM (VariableDecl vis (Constant e gb) id ty slot) ts) ==>
      MEM key (MAP FST (consts_env_mods_acc ms E))` by
     (qpat_assum `!s ts E key. _ ==> MEM key (MAP FST (module_consts_env_mods s ts E))` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
@@ -7842,6 +7884,7 @@ val linked_getter_guard_const_keys_tac =
 
 val linked_getter_allocation_guards_tac =
   linked_getter_guard_path_tac >>
+  linked_getter_spine_subst_tac >>
   `~supported_stmts_expr_exists (unallocated_bare_global_root registered_env entry_types) body_code /\
    (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) /\
           IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ==>
@@ -7854,17 +7897,17 @@ val linked_getter_allocation_guards_tac =
           supportedExprTraverseTheory.supported_expr_exists_def] >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`external_getter_tuple src top = SOME _`, `is_public_getter_decl tx.function_name top`,
-        `fbody = [Return (SOME getter_value)]`] >>
-     qpat_assum `!ty. ~supportedExprTraverse$supported_expr_exists _ (subst_consts_expr_mods _ _)`
-       mp_tac >>
-     qpat_assum `!e kt vt n. _ ==> ~supportedExprTraverse$supported_expr_exists _ _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
+        `fbody = [Return (SOME getter_value)]`,
+        `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)`] >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`!ty. ~supportedExprTraverse$supported_expr_exists _ (subst_consts_expr_mods _ _)`,
+        `!e kt vt n. _ ==> ~supportedExprTraverse$supported_expr_exists _ _`,
+        `!e k v. subst_consts_expr_mods (consts_env_mods mods) _ = _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 strip_tac >>
      Cases_on `top` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
-     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def,
-       getter_def, AllCaseEqs()] >>
-     rpt (pairarg_tac >> gvs[]) >>
-     rpt strip_tac >> gvs[] >>
-     metis_tac[build_getter_subst_mods, pairTheory.SND]);
+     Cases_on `v` >> simp[external_getter_tuple_def, is_public_getter_decl_def] >>
+     simp[variable_getter_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[]);
 
 val linked_positional_getter_original_import_tac =
   linked_getter_import_original_goal_tac
@@ -7907,7 +7950,193 @@ val linked_positional_getter_properties_finish_tac =
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     qexists_tac `after_body` >> first_assum ACCEPT_TAC];
 
+(* The checker validates the explicit base independently of the initializer
+   and of the constant environment's lookup at the public getter's own key. *)
+val linked_explicit_getter_checked_tac =
+  qpat_x_assum `?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot`
+    (qx_choosel_then [`base_vis`,`base_init`,`g`,`base_id`,`base_ty`,`base_slot`] assume_tac) >>
+  `check_toplevel_decl mods art src top` by
+    drule_all_then ACCEPT_TAC check_contract_toplevel_decl_MEM_checked >>
+  `base_vis = Public F /\ is_ArrayT base_ty /\ constant_expr mods g` by
+    (qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `check_toplevel_decl mods art src top`
+         (mp_tac o REWRITE_RULE [decl])) >>
+     simp[NoAsms, check_toplevel_decl_def, LET_THM]) >>
+  `?out. type_stmts entry_types ret body_code = SOME out` by
+    (qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `base_vis = Public F` (fn vis =>
+         qpat_assum `check_toplevel_decl mods art src top` (fn checked =>
+           qpat_assum `external_getter_tuple src top = SOME _` (fn selected =>
+             mp_tac (REWRITE_RULE [decl,vis] checked) >>
+             mp_tac (REWRITE_RULE [decl,vis] selected))))) >>
+     simp[NoAsms, Abbr `entry_types`, Abbr `body_code`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     drule_all_then ACCEPT_TAC constant_public_getter_base_typing_mods);
+
+val linked_explicit_getter_shape_tac =
+  `getter_value = apply_getter_subscripts g args` by
+    (qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `external_getter_tuple src top = SOME _`
+         (mp_tac o REWRITE_RULE [decl])) >>
+     map_every (fn p => qpat_assum p mp_tac)
+       [`fbody = [Return (SOME getter_value)]`,`base_vis = Public F`,`is_ArrayT base_ty`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     rpt strip_tac >>
+     gvs[external_getter_tuple_def, variable_getter_def, getter_def, pairTheory.UNCURRY]);
+
+val linked_explicit_getter_const_lookup_tac =
+  linked_getter_guard_const_keys_tac >>
+  `!owner id. declared_constant mods owner id ==>
+       ?rhs. ALOOKUP (consts_env_mods mods) (owner,id) = SOME rhs` by
+    (qpat_assum `!ms E key. _ ==> MEM key (MAP FST (consts_env_mods_acc ms E))` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
+     simp[declared_constant_def, PULL_EXISTS] >> rpt strip_tac >>
+     `MEM (owner,id) (MAP FST (consts_env_mods mods))` by
+       (simp[consts_env_mods_def, consts_env_modules_order_eq] >>
+        qpat_assum `!ms E key. _ ==> MEM key (MAP FST (consts_env_mods_acc ms E))` irule >>
+        simp[MEM_constants_order] >> metis_tac[]) >>
+     Cases_on `ALOOKUP (consts_env_mods mods) (owner,id)` >> fs[ALOOKUP_NONE]);
+
+val linked_explicit_getter_base_guard_tac =
+  `~supportedExprTraverse$supported_expr_exists
+       (unallocated_bare_global_root registered_env entry_types)
+       (subst_consts_expr_mods (consts_env_mods mods) g)` by
+    (`(!e. constant_expr mods e ==>
+          ~supportedExprTraverse$supported_expr_exists
+            (unallocated_bare_global_root registered_env entry_types)
+            (subst_consts_expr_mods (consts_env_mods mods) e)) /\
+      (!es. EVERY (constant_expr mods) es ==>
+          ~supportedExprTraverse$supported_exprs_exists
+            (unallocated_bare_global_root registered_env entry_types)
+            (subst_consts_exprs_mods (consts_env_mods mods) es)) /\
+      (!fs. EVERY (constant_expr mods) (MAP SND fs) ==>
+          ~supportedExprTraverse$supported_fields_exists
+            (unallocated_bare_global_root registered_env entry_types)
+            (subst_consts_fields_mods (consts_env_mods mods) fs))` suffices_by
+       (strip_tac >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
+     map_every (fn p => qpat_assum p mp_tac)
+       [`!owner id. declared_constant mods owner id ==> _`,
+        `!key rhs. ALOOKUP (consts_env_mods mods) key = SOME rhs ==> accesses_expr rhs = []`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> ntac 2 strip_tac >>
+     ho_match_mp_tac const_local_refs_ind >>
+     simp[constant_expr_def, subst_consts_expr_mods_def,
+          supportedExprTraverseTheory.supported_expr_exists_def,
+          unallocated_bare_global_root_def, SF ETA_ss] >>
+     rpt strip_tac >> gvs[SF ETA_ss] >>
+     qmatch_asmsub_rename_tac `constant_expr _ (TopLevelName _ key)` >>
+     PairCases_on `key` >> fs[constant_expr_def] >>
+     qpat_assum `!owner id. declared_constant mods owner id ==> _` drule >>
+     strip_tac >>
+     qpat_x_assum `supportedExprTraverse$supported_expr_exists _ _` mp_tac >>
+     simp[subst_consts_expr_mods_def] >>
+     irule access_free_expr_no_unallocated_root >>
+     qpat_assum `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []`
+       drule >> simp[]);
+
+val linked_explicit_getter_spine_guard_tac =
+  `!ps e. ~supportedExprTraverse$supported_expr_exists
+       (unallocated_bare_global_root registered_env entry_types)
+       (subst_consts_expr_mods (consts_env_mods mods) e) ==>
+     ~supportedExprTraverse$supported_expr_exists
+       (unallocated_bare_global_root registered_env entry_types)
+       (subst_consts_expr_mods (consts_env_mods mods) (apply_getter_subscripts e ps))` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> Induct >> simp[]
+     >- simp[apply_getter_subscripts_def] >>
+     Cases_on `h` >> simp[apply_getter_subscripts_def] >> gen_tac >> disch_tac >>
+     qpat_assum `!e. _ ==> ~supportedExprTraverse$supported_expr_exists _
+         (subst_consts_expr_mods _ (apply_getter_subscripts e _))` irule >>
+     simp[subst_consts_expr_mods_def, unallocated_bare_global_root_def,
+          supportedExprTraverseTheory.supported_expr_exists_def]) >>
+  `~supported_stmts_expr_exists (unallocated_bare_global_root registered_env entry_types) body_code /\
+   (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) /\
+          IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ==>
+          IS_SOME (FLOOKUP registered_env.ce_module_vars key))` by
+    (reverse conj_tac
+     >- (qpat_assum `entry_types.bare_global_assignable = FEMPTY`
+           (fn empty => simp[NoAsms, empty])) >>
+     qpat_assum `body_code = [Return (SOME _)]` SUBST1_TAC >>
+     qpat_assum `getter_value = apply_getter_subscripts g args` SUBST1_TAC >>
+     simp[NoAsms, supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+          supportedExprTraverseTheory.supported_expr_exists_def] >>
+     first_x_assum irule >> first_assum ACCEPT_TAC);
+
+val linked_explicit_getter_import_args_tac =
+  `!e kt vt n. imported_type_refs_ok kt /\ imported_value_type_refs_ok vt ==>
+       EVERY imported_type_refs_ok (MAP SND (FST (build_getter e kt vt n)))` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> ho_match_mp_tac build_getter_ind >>
+     rpt conj_tac >> rpt gen_tac >> disch_tac >> strip_tac >>
+     simp[Once build_getter_def] >>
+     TRY (Cases_on `is_ArrayT vt` >> fs[]) >>
+     simp[pairTheory.UNCURRY, imported_type_refs_ok_def, imported_value_type_refs_ok_def] >>
+     gvs[imported_value_type_refs_ok_def] >>
+     rename1 `is_ArrayT arr` >> Cases_on `arr` >>
+     gvs[is_ArrayT_def, ArrayT_type_def, imported_type_refs_ok_def]);
+
+val linked_explicit_getter_import_spine_tac =
+  `!ps e. EVERY imported_type_refs_ok (MAP SND ps) /\ imported_expr_refs_ok e ==>
+          imported_expr_refs_ok (apply_getter_subscripts e ps)` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> Induct >> simp[apply_getter_subscripts_def] >>
+     Cases_on `h` >> simp[apply_getter_subscripts_def] >> rpt strip_tac >>
+     first_x_assum irule >> simp[imported_expr_refs_ok_def] >>
+     drule whitelistLinkedExprFormPropsTheory.imported_expr_refs_type >>
+     Cases_on `expr_type e` >> simp[imported_type_refs_ok_def]);
+
+val linked_explicit_getter_original_import_tac =
+  `src <> NONE ==> imported_expr_refs_ok getter_value` by
+    (map_every (fn p => qpat_assum p mp_tac)
+       [`getter_value = apply_getter_subscripts g args`,
+        `!ps e. _ ==> imported_expr_refs_ok (apply_getter_subscripts e ps)`,
+        `!e kt vt n. _ ==> EVERY _ (MAP SND (FST (build_getter e kt vt n)))`,
+        `top = VariableDecl _ (Constant _ (SOME _)) _ _ _`,
+        `src <> NONE ==> imported_toplevel_refs_ok top`,
+        `external_getter_tuple src top = SOME _`,
+        `base_vis = Public F`, `is_ArrayT base_ty`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> ntac 9 strip_tac >>
+     qpat_assum `getter_value = apply_getter_subscripts g args` SUBST1_TAC >>
+     qpat_assum `!ps e. _ ==> imported_expr_refs_ok (apply_getter_subscripts e ps)` irule >>
+     `imported_type_refs_ok base_ty /\ imported_expr_refs_ok g` by
+       (qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+          qpat_assum `src <> NONE ==> imported_toplevel_refs_ok top`
+            (mp_tac o REWRITE_RULE [decl])) >>
+        simp[imported_toplevel_refs_ok_def, imported_expr_refs_ok_def]) >>
+     simp[] >>
+     qpat_assum `top = VariableDecl _ (Constant _ (SOME _)) _ _ _` (fn decl =>
+       qpat_assum `external_getter_tuple src top = SOME _`
+         (mp_tac o REWRITE_RULE [decl])) >>
+     simp[external_getter_tuple_def, variable_getter_def, getter_def, pairTheory.UNCURRY] >>
+     strip_tac >>
+     gvs[] >>
+     qpat_assum `!e kt vt n. _ ==> EVERY _ (MAP SND (FST (build_getter e kt vt n)))` irule >>
+     simp[imported_type_refs_ok_def, imported_value_type_refs_ok_def] >>
+     Cases_on `base_ty` >> gvs[is_ArrayT_def, ArrayT_type_def, imported_type_refs_ok_def]);
+
+val linked_explicit_getter_guards_tac =
+  linked_explicit_getter_shape_tac >> linked_explicit_getter_const_lookup_tac >>
+  linked_explicit_getter_base_guard_tac >> linked_explicit_getter_spine_guard_tac;
+
+val linked_explicit_getter_return_tac =
+  linked_positional_getter_type_tac >> linked_positional_getter_lock_tac >>
+  linked_positional_getter_return_tac >> linked_positional_getter_env_tac;
+
+val linked_explicit_getter_import_tac =
+  linked_getter_import_decl_tac >> linked_explicit_getter_import_args_tac >>
+  linked_explicit_getter_import_spine_tac >> linked_explicit_getter_original_import_tac;
+
+val linked_explicit_getter_replacement_import_tac =
+  linked_getter_import_fold_tac >> linked_getter_import_subst_tac >>
+  linked_getter_import_acc_tac >> linked_positional_getter_import_module_tac >>
+  linked_positional_getter_import_all_tac >> linked_getter_import_all_modules_tac;
+
+val linked_explicit_getter_finish_tac =
+  linked_positional_getter_replacement_refs_tac >> linked_positional_getter_support_tac >>
+  linked_positional_getter_properties_finish_tac;
+
+val linked_getter_explicit_base_split_tac =
+  Cases_on `?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot`;
+
 Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[linear_getter_properties]:
+  linked_getter_explicit_base_split_tac
+  >- suspend "linear_getter_properties_explicit_base" >>
   `~supportedExprTraverse$supported_expr_exists
       (unallocated_bare_global_root registered_env entry_types) replacement` by
     (irule (cj 1 linkedGetterReplacementGuardsTheory.risky_only_no_unallocated_bare_global_root) >>
@@ -7939,7 +8168,25 @@ Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_subst
   linked_positional_getter_properties_finish_tac
 QED
 
+Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[linear_getter_properties_explicit_base]:
+  linked_explicit_getter_checked_tac >>
+  linked_explicit_getter_guards_tac >>
+  linked_explicit_getter_return_tac >>
+  linked_explicit_getter_import_tac >>
+  linked_explicit_getter_replacement_import_tac >>
+  linked_explicit_getter_finish_tac
+QED
+
 Finalise linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[local]
+
+Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_explicit_base]:
+  linked_explicit_getter_checked_tac >>
+  linked_explicit_getter_guards_tac >>
+  linked_explicit_getter_return_tac >>
+  linked_explicit_getter_import_tac >>
+  linked_explicit_getter_replacement_import_tac >>
+  linked_explicit_getter_finish_tac
+QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_substituted_typed]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted)
@@ -7966,7 +8213,7 @@ val linked_positional_getter_unsubstituted_root_tac =
       drule_all_then (DISJ_CASES_THEN2
         (qx_choosel_then [`origin_tops`,`imm_vis`,`imm_id`,`imm_slot`]
           (map_every assume_tac o CONJUNCTS))
-        (qx_choosel_then [`origin_tops`,`const_vis`,`const_init`,`const_id`,`const_slot`]
+        (qx_choosel_then [`origin_tops`,`const_vis`,`const_init`,`const_base`,`const_id`,`const_slot`]
           (map_every assume_tac o CONJUNCTS))) build_contract_type_artifact_bare_globals_sound
       >- (`origin_tops = tops` by
             (qpat_assum `ALOOKUP mods src = SOME tops` (fn selected =>
@@ -7985,7 +8232,7 @@ val linked_positional_getter_unsubstituted_root_tac =
          simp[NoAsms, consts_env_mods_def, consts_env_modules_order_eq] >>
          qpat_assum `!ms E key. _ ==> MEM key (MAP FST (consts_env_mods_acc ms E))` irule >>
          simp[NoAsms, MEM_constants_order] >>
-         qexistsl_tac [`origin_tops`,`const_vis`,`const_init`,`bare_type`,`const_slot`] >>
+         qexistsl_tac [`origin_tops`,`const_vis`,`const_init`,`const_base`,`bare_type`,`const_slot`] >>
          conj_tac >- drule_then ACCEPT_TAC ALOOKUP_MEM >> first_assum ACCEPT_TAC) >>
       qpat_assum `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = NONE`
         (mp_tac o REWRITE_RULE [ALOOKUP_NONE]) >> simp[]);
@@ -11269,15 +11516,19 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
   linked_positional_getter_original_type_tac >>
   linked_positional_getter_return_shape_tac >>
   linked_positional_getter_properties_tac (suspend "linked_grouped_legacy_getter_registered") >>
-  linked_positional_getter_cases_tac (suspend "linked_grouped_legacy_getter_unsubstituted") >>
+  linked_positional_getter_cases_tac (suspend "linked_grouped_legacy_getter_explicit_base")
+    (suspend "linked_grouped_legacy_getter_unsubstituted") >>
   linked_positional_getter_replacement_owner_tac >>
   linked_positional_getter_replacement_decl_tac >>
   linked_positional_getter_replacement_type_tac >>
   linked_positional_getter_replacement_body_tac >>
+  qpat_x_assum `~(?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot)` kall_tac >>
   suspend "linked_grouped_legacy_getter_substituted"
 QED
 
 Resume linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[substituted_getter_guard]:
+  linked_getter_explicit_base_split_tac
+  >- suspend "substituted_getter_guard_explicit_base" >>
   `accesses_expr replacement = []` by
     (qpat_assum `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = SOME replacement`
        (fn found => qpat_assum `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> _`
@@ -11309,7 +11560,25 @@ Resume linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_gett
   linked_positional_getter_properties_finish_tac
 QED
 
+Resume linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[substituted_getter_guard_explicit_base]:
+  linked_explicit_getter_checked_tac >>
+  linked_explicit_getter_guards_tac >>
+  linked_explicit_getter_return_tac >>
+  linked_explicit_getter_import_tac >>
+  linked_explicit_getter_replacement_import_tac >>
+  linked_explicit_getter_finish_tac
+QED
+
 Finalise linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[local]
+
+Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_explicit_base]:
+  linked_explicit_getter_checked_tac >>
+  linked_explicit_getter_guards_tac >>
+  linked_explicit_getter_return_tac >>
+  linked_explicit_getter_import_tac >>
+  linked_explicit_getter_replacement_import_tac >>
+  linked_explicit_getter_finish_tac
+QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_substituted]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted)
@@ -13072,7 +13341,7 @@ val linked_default_cut_names_tac =
      gen_tac >> disch_tac >>
      qpat_assum `!p e. p = unknown_default_root /\ runtime_constant_expr mods e ==> _` irule >> simp[]) >>
   `!owner id. declared_constant mods owner id ==> cx_const_name_mods mods (owner,id)` by
-    (`!ts acc id vis e ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+    (`!ts acc id vis e gb ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
         MEM id (MAP FST (module_consts_env ts acc))` by
        (POP_ASSUM_LIST (K ALL_TAC) >>
         recInduct constSubstTheory.module_consts_env_ind >> simp[constSubstTheory.module_consts_env_def] >>
@@ -13084,7 +13353,7 @@ val linked_default_cut_names_tac =
        (qpat_assum `contract_inv mods exps unit.cu_context default_env cx`
           (mp_tac o REWRITE_RULE [contract_inv_def]) >> strip_tac >> first_assum ACCEPT_TAC) >>
      map_every (fn pat => qpat_assum pat mp_tac)
-       [`ALL_DISTINCT (MAP FST mods)`, `!ts acc id vis e ty slot. _ ==> MEM id _`] >>
+       [`ALL_DISTINCT (MAP FST mods)`, `!ts acc id vis e gb ty slot. _ ==> MEM id _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[declared_constant_def, cx_const_name_mods_def] >> metis_tac[ALOOKUP_ALL_DISTINCT_MEM]);
 
@@ -15564,32 +15833,3 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
 QED
 
 Finalise linked_runtime_dispatched_readings_certificate
-*)
-Theorem linked_runtime_dispatched_readings_certificate:
-  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
-  source_typing_ok_mods mods exps am tx /\
-  source_deployment_rel_mods mods exps am tx ==>
-  ?shadow_ctx. !vs.
-    calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata =
-      SOME (tx.function_name,tx.args) /\
-    LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64 /\
-    initial_venom_state_rel_mods mods am tx vs /\
-    outcomes_accounts_typed (SOME vs.vs_outcomes) /\
-    LENGTH vs.vs_outcomes < 2 ** 64 /\
-    (ctx_has_dalloca unit.cu_context ==>
-      !fn inst s. raw_reachable vs unit.cu_context fn inst s ==>
-        dalloca_fmp_headroom inst s) /\
-    (ctx_has_dalloca unit.cu_context ==>
-      unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
-      w2n vs.vs_initial_fmp < 2 ** 254) ==>
-    ?marks.
-      source_unit_execution_correct_with_mods shadow_ctx marks mods exps
-        (external_return_type_mods mods exps tx.function_name) am tx unit vs /\
-      ((?tail. call_storage_ok am tx vs.vs_outcomes
-         (gas_explicit marks vs.vs_gas_readings ++ tail)) ==>
-       !tail. FST (call_external (SOME vs.vs_outcomes)
-         (gas_explicit marks vs.vs_gas_readings ++ tail) am tx) <>
-         INR (Error (RuntimeError "msg.gas: no gas reading")))
-Proof
-  cheat
-QED

@@ -93,20 +93,16 @@ Proof
   simp[subst_consts_stmt_def, stmt_has_extend_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the old proof leaves variable_getter opaque
-Proof
-  Cases_on `top` >> simp[public_getter_def] >> rpt gen_tac >>
-  Cases_on `v` >> simp[public_getter_def, vyperGetterTheory.getter_def] >>
-  rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
-  strip_tac >> gvs[stmt_has_extend_def]
-QED
-*)
 Theorem public_getter_has_no_extend:
   !top mut nr rr name args dflts ret body.
     public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
     ~EXISTS stmt_has_extend body
 Proof
-  cheat
+  Cases >> simp[public_getter_def] >> rpt gen_tac >>
+  Cases_on `v` >> simp[public_getter_def, variable_getter_def, getter_def] >>
+  rpt (pairarg_tac >> gvs[] ORELSE CASE_TAC >> gvs[]) >>
+  strip_tac >> gvs[AllCaseEqs(), stmt_has_extend_def] >>
+  rpt (qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[stmt_has_extend_def])
 QED
 
 (* Dynamic shape also covers unchecked expressions. A recursive call past
@@ -16542,18 +16538,49 @@ Proof
   qspec_then `tops` mp_tac classify_fold_fallback_mem >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the statement includes unchecked getter bases absent from the old body shape argument
+(* Only the base can contribute a root excluded by a getter guard. *)
+Theorem getter_spine_expr_exists[local]:
+  (!ty e i. ~P (Subscript ty e i)) /\ (!ty id. ~P (Name ty id)) ==>
+  ((!e kt vt n. ~supported_expr_exists P e ==>
+      ~supported_expr_exists P (SND (SND (build_getter e kt vt n)))) /\
+   (!args e. ~supported_expr_exists P e ==>
+      ~supported_expr_exists P (apply_getter_subscripts e args)))
+Proof
+  strip_tac >> conj_tac
+  >- (recInduct build_getter_ind >> rpt conj_tac >> rpt gen_tac >>
+      disch_tac >> disch_tac >> simp[Once build_getter_def] >>
+      Cases_on `is_ArrayT vt` >> gvs[supported_expr_exists_def] >>
+      pairarg_tac >> gvs[] >>
+      metis_tac[supported_expr_exists_def, pairTheory.SND]) >>
+  Induct >> simp[apply_getter_subscripts_def] >>
+  simp[pairTheory.FORALL_PROD, apply_getter_subscripts_def] >>
+  metis_tac[supported_expr_exists_def]
+QED
+
+Theorem public_getter_excludes_expr_roots:
+  !top mut nr rr name args dflts ret body.
+  (!ty e i. ~P (Subscript ty e i)) /\ (!ty id. ~P (Name ty id)) /\
+  (!ty key. ~P (TopLevelName ty key)) /\
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists P g) /\
+  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
+  ~supported_stmts_expr_exists P body
 Proof
   Cases_on `top` >> simp[public_getter_def] >>
-  rpt gen_tac >>
-  Cases_on `v` >> simp[public_getter_def] >>
-  rpt CASE_TAC >> gvs[] >> strip_tac >> gvs[] >>
-  simp[supported_stmt_expr_exists_def, supported_expr_exists_def, expr_shape_root_mode_def, expr_shape_root_def] >>
-  pairarg_tac >> gvs[] >>
-  drule getter_body_shape_mode >>
-  simp[supported_expr_exists_def, expr_shape_root_mode_def, expr_shape_root_def]
+  Cases_on `v` >> simp[public_getter_def, variable_getter_def, getter_def] >>
+  rpt (pairarg_tac >> gvs[] ORELSE CASE_TAC >> gvs[]) >>
+  strip_tac >> gvs[AllCaseEqs(), supported_stmt_expr_exists_def] >>
+  rpt (qpat_x_assum `_ \/ _` strip_assume_tac >>
+       gvs[supported_stmt_expr_exists_def, supported_expr_exists_def]) >>
+  drule_all getter_spine_expr_exists >> strip_tac >>
+  gvs[supported_expr_exists_def] >>
+  TRY (first_x_assum irule >> first_x_assum irule >> simp[]) >>
+  `!e kt vt n aa r x.
+      build_getter e kt vt n = (aa,r,x) /\ ~supported_expr_exists P e ==>
+      ~supported_expr_exists P x` by metis_tac[pairTheory.SND] >>
+  first_x_assum drule >> simp[supported_expr_exists_def]
 QED
-*)
+
 Theorem public_getter_body_shape_mode:
   !top mut nr rr name args dflts ret body.
   (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
@@ -16561,7 +16588,8 @@ Theorem public_getter_body_shape_mode:
   public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
   ~supported_stmts_expr_exists (expr_shape_root_mode static) body
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> irule public_getter_excludes_expr_roots >>
+  simp[expr_shape_root_mode_def, expr_shape_root_def] >> metis_tac[]
 QED
 
 
@@ -19119,23 +19147,6 @@ Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [expr_shape_root_mode_static, cenv_static_mode_ok_static]
     (Q.INST [`static` |-> `T`] build_compile_env_static_mode))
-QED
-
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in public_getter_body_shape_mode
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
-    [expr_shape_root_mode_static]
-    (Q.INST [`static` |-> `T`] public_getter_body_shape_mode))
-QED
-*)
-Theorem public_getter_body_shape:
-  !top mut nr rr name args dflts ret body.
-  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
-     ~supported_expr_exists expr_shape_root g) /\
-  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
-  ~supported_stmts_expr_exists expr_shape_root body
-Proof
-  cheat
 QED
 
 Theorem package_external_fn_shape_ok:
