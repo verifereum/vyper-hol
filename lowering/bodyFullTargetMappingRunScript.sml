@@ -7,7 +7,7 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   allocaHistory venomState compileEnv finite_map words pred_set list pair fragExec
 
-Theorem mapping_suffix_full_run:
+Theorem mapping_suffix_full_run_kept:
   (if is_bytestring_type kt then compile_keccak256_key key F sn
    else (key,sn)) = (hashed,sp) /\
   compile_mapping_subscript bop hashed sp = (slot,sb) /\
@@ -78,7 +78,7 @@ Proof
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   suspend "slot"
 QED
-Resume mapping_suffix_full_run[slot]:
+Resume mapping_suffix_full_run_kept[slot]:
   rename1 `run_inst_seq (emitted_insts sn sp) s = OK u` >>
   `sp.cs_current_bb = sn.cs_current_bb /\
    sp.cs_current_insts = sn.cs_current_insts ++ emitted_insts sn sp /\
@@ -117,11 +117,11 @@ Resume mapping_suffix_full_run[slot]:
       (u with vs_inst_idx := LENGTH sp.cs_current_insts) /\
     ghost_inv_at (DF H) lo d cenv cx es HG tm
       (u with vs_inst_idx := LENGTH sp.cs_current_insts)` by metis_tac[] >>
-  drule_all mapping_slot_full_run >>
+  drule_all mapping_slot_full_run_kept >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   suspend "join"
 QED
-Resume mapping_suffix_full_run[join]:
+Resume mapping_suffix_full_run_kept[join]:
   rename1 `eval_operand slot t = SOME _` >>
   qexistsl_tac [`t`, `HG'`, `tm'`] >>
   simp[] >>
@@ -134,7 +134,7 @@ Resume mapping_suffix_full_run[join]:
     gvs[compiler_ci_mono_not_fresh, lookup_var_def]) >>
   suspend "frames"
 QED
-Resume mapping_suffix_full_run[frames]:
+Resume mapping_suffix_full_run_kept[frames]:
   qmatch_asmsub_abbrev_tac `wb_frame cenv es es sp a t` >>
   `wb_frame cenv es es sn s a` by
     (irule wb_frame_readonly_tail >>
@@ -180,7 +180,58 @@ Resume mapping_suffix_full_run[frames]:
   disch_then (qspecl_then [`a`, `HG`, `tm`, `[]`, `OK t`, `HG'`, `tm'`] mp_tac) >>
   simp[]
 QED
-Finalise mapping_suffix_full_run
+Finalise mapping_suffix_full_run_kept
+
+Theorem mapping_suffix_full_run:
+  (if is_bytestring_type kt then compile_keccak256_key key F sn
+   else (key,sn)) = (hashed,sp) /\
+  compile_mapping_subscript bop hashed sp = (slot,sb) /\
+  (!x. key = Var x \/ bop = Var x ==> not_fresh_at sn x) /\
+  (if is_bytestring_type kt then
+     ?x b base cap bs.
+       key = Var x /\ eval_operand key s = SOME (n2w b) /\
+       FLOOKUP G x = SOME (base,cap) /\ base <= b /\
+       b+32+LENGTH bs <= base+cap /\
+       b+32 < dimword (:256) /\ LENGTH bs < dimword (:256) /\
+       b+32+LENGTH bs <= s.vs_alloca_next /\
+       op_taint tn key = {} /\
+       (!i. b <= i /\ i < b+32+LENGTH bs ==> i NOTIN tn.t_mem) /\
+       mem_word_at b s.vs_memory = n2w (LENGTH bs) /\
+       mem_bytes_at (b+32) (LENGTH bs) s.vs_memory = bs /\
+       encode_hashmap_key kt v = word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)
+   else eval_operand key s = SOME (encode_hashmap_key kt v) /\
+        op_taint tn key = {} /\ op_prov G key = NONE) /\
+  eval_operand bop s = SOME base_slot /\ op_taint tn bop = {} /\
+  fn_has_code sn sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sn /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
+  alloca_history func s /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  ~s.vs_halted /\ s.vs_current_bb = sn.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sn.cs_current_insts /\ P H0 /\
+  (!H. P H ==> stmt_state_rel H ctx func cenv cx es s /\
+    ghost_inv_at (DF H) lo d cenv cx es G tn s) ==>
+  ?t HG tm.
+    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key kt v)) /\
+    op_taint tm slot = {} /\ op_prov HG slot = NONE /\
+    (!x. slot = Var x ==> not_fresh_at sb x) /\
+    (!x. not_fresh_at sn x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP HG x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x)) /\
+    wb_frame cenv es es sn s t /\ pure_frame cenv func es sn s t /\
+    ghost_kept_at lo cenv es sn G tn s HG tm /\
+    t.vs_current_bb = sb.cs_current_bb /\
+    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    alloca_history func t /\ allocas_from lo t /\
+    s.vs_alloca_next <= t.vs_alloca_next /\
+    (!H. P H ==>
+      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,HG,tm) /\
+      stmt_state_rel H ctx func cenv cx es t /\
+      ghost_inv_at (DF H) lo d cenv cx es HG tm t)
+Proof
+  disch_then (strip_assume_tac o MATCH_MP mapping_suffix_full_run_kept) >>
+  qexistsl_tac [`t`, `HG`, `tm`] >> simp[]
+QED
+
 
 (* Apply twice: first to base/index, then to their combined frame and the
    mapping suffix. No effect-free premise is required of the index. *)
