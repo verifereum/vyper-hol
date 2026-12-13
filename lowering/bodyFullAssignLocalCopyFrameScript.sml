@@ -160,7 +160,10 @@ Resume body_assign_local_memory_rhs_frontier[read]:
     `tn` |-> `tn1`, `Gi` |-> `G0`, `ti` |-> `tn0`, `sm` |-> `sV`,
     `ty` |-> `expr_type e`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     (SPEC_ALL unwrap_value_origin_ptr)) >>
-  (impl_tac >- simp[]) >>
+  impl_tac >-
+   (simp[] >>
+    qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?val. _` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   suspend "unwrap"
 QED
 
