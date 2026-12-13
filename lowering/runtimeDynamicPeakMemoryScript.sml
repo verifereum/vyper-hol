@@ -195,14 +195,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem completed_peak_enter_fmp[local]:
-  enters_block fn s t ==> t.vs_fmp = s.vs_fmp
-Proof
-  simp[enters_block_def] >> rpt strip_tac >>
-  drule eval_phis_only_updates_vs_vars >>
-  disch_then (mp_tac o AP_TERM (Term `\u:venom_state. u.vs_fmp`)) >> simp[]
-QED
-
 Theorem completed_peak_base_step[local]:
   EL n h = BudgetStep n p i fuel (OK t) q /\
   step_inst fuel ctx i p.bp_state = OK t /\ i.inst_opcode <> INVOKE /\
@@ -266,10 +258,10 @@ Proof
   >- (conj_tac >- (irule completed_peak_base_step >> metis_tac[]) >>
       fs[EVERY_MEM] >> rpt strip_tac >> res_tac >> decide_tac)
   >- (`i.inst_opcode <> INVOKE` by metis_tac[is_terminator_not_invoke] >>
-      drule completed_peak_enter_fmp >> simp[] >> strip_tac >> simp[] >>
+      drule fmpStageReclaimSoundTheory.fmp_enters_block_frontier >> simp[] >> strip_tac >> simp[] >>
       conj_tac >- (irule completed_peak_base_step >> metis_tac[]) >>
       fs[EVERY_MEM] >> rpt strip_tac >> res_tac >> decide_tac)
-  >- (drule completed_peak_enter_fmp >> strip_tac >>
+  >- (drule fmpStageReclaimSoundTheory.fmp_enters_block_frontier >> strip_tac >>
       drule venomExecSemanticsTheory.setup_callee_frame >> strip_tac >>
       gvs[lower_event_allocates_def]) >>
   gvs[lower_event_allocates_def] >>

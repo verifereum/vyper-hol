@@ -1,7 +1,7 @@
 (*
  * Vyper's final assembly optimizer.
  *
- * Upstream: vyperlang/vyper@577d2534 (v0.5.0b1),
+ * Upstream at VYPER_PIN (v0.5.0b3),
  *   vyper/evm/assembler/optimizer.py
  *
  * Each rewrite mirrors its Python function, including where Python re-checks

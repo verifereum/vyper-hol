@@ -139,8 +139,9 @@ Theorem runtime_external_source_region_input[local]:
     runtime_blueprint_free source_tops) /\
   MEM (mut,nr,rr,name,args,ds,ret,fbody) (FST (classify_functions source_tops)) ==>
   !tr target keys.
-  let (_,ce,_,_,_,_,_,_,_,ss,_) = set_external_package_target target
-    (package_external_fn source_tops tr keys (mut,nr,rr,name,args,ds,ret,fbody)) in
+  case set_external_package_target target
+    (package_external_fn source_tops tr keys (mut,nr,rr,name,args,ds,ret,fbody)) of
+    (_,ce,_,_,_,_,_,_,_,ss,_) =>
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>

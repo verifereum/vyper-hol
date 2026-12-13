@@ -7651,9 +7651,10 @@ Theorem body_assign_slot_clear_array_shape[local]:
   !n m child.
     EVERY (\(i,w:bytes32). i < m /\ w = 0w) child /\
     SORTED $< (MAP FST child) /\ (child = [] <=> m = 0) ==>
-    let ws = FLAT (GENLIST (\k. MAP (\(i,w). (i + k*m,w)) child) n) in
-    EVERY (\(i,w). i < n*m /\ w = 0w) ws /\
-    SORTED $< (MAP FST ws) /\ (ws = [] <=> n*m = 0)
+    EVERY (\(i,w). i < n*m /\ w = 0w)
+      (FLAT (GENLIST (\k. MAP (\(i,w). (i + k*m,w)) child) n)) /\
+    SORTED $< (MAP FST (FLAT (GENLIST (\k. MAP (\(i,w). (i + k*m,w)) child) n))) /\
+    (FLAT (GENLIST (\k. MAP (\(i,w). (i + k*m,w)) child) n) = [] <=> n*m = 0)
 Proof
   Induct >> simp[GENLIST, FLAT_SNOC, MULT_CLAUSES] >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>

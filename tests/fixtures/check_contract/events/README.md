@@ -1,6 +1,6 @@
 Each `<name>.json` here is the sanitized annotated AST and storage layout of
 `<name>.vy`, generated with Vyper at `VYPER_PIN`
-(`9362e36b145c4b63ceb6a893018ea970e78bf6a6`) under Python 3.11. `libp.vy` is
+(v0.5.0b3) under Python 3.11.11. `libp.vy` is
 the module `event_import_user_module.vy` imports. Each JSON's
 `source_sha256sum` is the SHA-256 of its `.vy` file.
 
