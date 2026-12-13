@@ -96,7 +96,7 @@ Proof
   asm_rewrite_tac[] >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rewrite_tac[LET_THM] >> BETA_TAC >>
   namedCases_on `raw` ["v", "p", "tr slot kt vt"]
-  >- suspend "value"
+  >- suspend "value_case"
   >- (namedCases_on `p` ["tr slot vt", "id path", "src id path"]
       >- suspend "slot"
       >- suspend "memory"
@@ -232,6 +232,30 @@ Resume subscript_unframed_array_vv_full[immutable]:
   drule_all subscript_immutable_kept_readonly >> simp[]
 QED
 
+Resume subscript_unframed_array_vv_full[value_case]:
+  drule_all_then strip_assume_tac unframed_array_marked_value_type >>
+  drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  `valid_horizon cx st0 (storage_trace_horizon fin.storage_trace) fin.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> _`
+    (drule_then (map_every assume_tac o CONJUNCTS)) >>
+  `~is_word_type (post_value_type cenv e1) /\
+   ~is_bytestring_type (post_value_type cenv e1)` by
+    simp[is_word_type_def, is_bytestring_type_def] >>
+  qpat_x_assum `!v. Value _ = Value v /\ _ ==> _`
+    (qspec_then `v` (mp_tac o SIMP_RULE (srw_ss()) [])) >>
+  impl_tac >- simp[is_word_type_def,is_bytestring_type_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode`
+  >- suspend "value" >>
+  `!t p. bvv = LocatedValue t p ==> p.ptr_location = LocMemory` by
+    (rpt strip_tac >> fs[vv_location_def] >>
+     qpat_assum `p.ptr_location = LocCode ==> ~cenv.ce_is_ctor`
+       (drule_then (fn th => qpat_assum `cenv.ce_is_ctor` (ACCEPT_TAC o MATCH_MP (NOT_ELIM th))))) >>
+  suspend "value_memory"
+QED
+
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[value]:
   drule_all_then strip_assume_tac unframed_array_marked_value_type >>
@@ -277,6 +301,34 @@ QED
 *)
 Resume subscript_unframed_array_vv_full[value]:
   cheat
+QED
+
+Resume subscript_unframed_array_vv_full[value_memory]:
+  `ptr_buf_ok cenv e1 (vv_operand bvv) G1 s` by
+    (Cases_on `bvv` >> fs[vv_operand_def,is_word_type_def]) >>
+  qpat_assum `compile_expr cenv ty e1 sa = _`
+    (mp_then Any mp_tac (CONJUNCT1 compiler_compile_var)) >> simp[] >> disch_tac >>
+  `vv_post (storage_trace_horizon fin.storage_trace) ctx func cenv cx e1
+      (es with gas_obs := gs1) sa sm s0 mid (Value v) bvv s /\
+   expr_post (storage_trace_horizon fin.storage_trace) ctx func cenv cx e2
+      (mid with gas_obs := gs2) sm st2 s fin key iop it /\
+   ghost_kept_at lo cenv (mid with gas_obs := gs2) sm G1 tn1 s Gi tni` by
+    simp[exprSimPropsTheory.vv_post_initial_gas,
+         exprSimSubscriptArrayComposeTheory.expr_post_initial_gas,
+         subscript_ghost_kept_initial_gas] >>
+  drule_all_then assume_tac compile_array_vv_type >>
+  `lower_value compile_expr cenv ty e1 sa = (vv_operand bvv,sm)` by
+    (Cases_on `bvv` >> fs[vv_type_def, vv_operand_def, exprLoweringTheory.lower_value_def,
+      exprLoweringTheory.unwrap_value_def, is_word_type_def, comp_return_def, comp_bind_def]) >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  `!id t. FLOOKUP env.var_types id = SOME t ==>
+          ?q sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var q) sz)` by
+    fs[expr_sim_inv_mods_def] >>
+  `!l. vv_operand bvv <> Label l` by (irule lower_compile_expr_not_label >> metis_tac[]) >>
+  `expr_body_pre_mods mods cenv cx env (Subscript v8 e1 e2) (es with gas_obs := gs1)` by
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+  `evaluate_type (get_tenv cx) (expr_type e1) = SOME (ArrayTV etv bd)` by simp[] >>
+  suspend "value_view"
 QED
 
 Resume subscript_unframed_array_vv_full[value_view]:
@@ -354,6 +406,10 @@ Resume subscript_unframed_array_vv_full[value_frames]:
   `type_memory_bytes cenv et = type_memory_size etv` by
     (irule unframed_array_linked_element_size >> goal_assum (drule_at Any) >>
      goal_assum (drule_at Any)) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript et e1 e2))
+      cenv cx s0 tn0 it tni` by
+    (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
+     qexistsl_tac [`s`,`tn1`] >> simp[]) >>
   Cases_on `bd`
   >- suspend "value_fixed" >>
   suspend "value_dynamic"
@@ -395,30 +451,36 @@ Resume subscript_unframed_array_vv_full[value_fixed]:
   suspend "value_fixed_select"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[value_fixed_select]:
   irule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
   qexists `[(NONE,cx_tops cx)]` >>
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
-  irule (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
-                               post_value_type_def] subscript_fixed_memory_select_full) >>
+  irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+    (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
+                           post_value_type_def] subscript_fixed_memory_select_full) >>
   simp[] >>
-  conj_tac
-  >- (gen_tac >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
-        (drule_then (map_every assume_tac o CONJUNCTS)) >>
-      qpat_assum `expr_post H _ _ _ _ e2 mid _ _ _ fin _ _ _`
-        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [expr_post_def]) >> fs[]) >>
-  qexistsl [`vv_operand bvv`,`iop`,
-            `compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,
-            `st2`,`ArrayT et (Fixed n)`,`addr`,`word_scale LocMemory`] >>
+  qexistsl_tac [`word_scale LocMemory`,`addr`,`tn0`,`ArrayT et (Fixed n)`,`st2`,`sb`,
+    `sa`,`s0`,`e1`,`compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,
+    `iop`,`es`,`dst`,`d`,`cenv`,`vv_operand bvv`,`G0`] >>
   simp[GSYM mk_ptr_def, vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
   rpt conj_tac
   >- metis_tac[freshWritesTheory.not_fresh_at_mono]
   >- metis_tac[freshWritesTheory.not_fresh_at_mono]
   >- (qpat_assum `w2n addr + type_memory_size (ArrayTV _ (Fixed _)) < _`
         (ACCEPT_TAC o REWRITE_RULE [valueEncodingTheory.type_memory_size_def]))
+  >- (strip_tac >>
+      `alloca_next_valid it` by
+        metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca,
+                  venomMemDefsTheory.alloca_inv_def] >>
+      qpat_assum `vv_own _ _ _ _ st2 _ _ (LocatedValue _ _) _`
+        (mp_tac o SIMP_RULE (srw_ss()) [vv_own_def, mk_ptr_def,
+                vyperStateTheory.read_result_def, vyperStateTheory.return_def]) >>
+      disch_then (qspec_then `ArrayTV etv (Fixed n)` mp_tac) >>
+      simp[val_footprint_def,valueEncodingTheory.type_memory_size_def] >>
+      strip_tac >> irule instMemFrontierTheory.alloca_region_below_frontier >>
+      simp[] >> qexistsl [`aid`,`b`,`sz`] >> simp[])
   >- (strip_tac >>
       `ptr_mem_ok cx (ArrayT et (Fixed n)) (ArrayV (SArrayV kvs))
          (vv_operand bvv) Gi tni it` by
@@ -434,21 +496,15 @@ Resume subscript_unframed_array_vv_full[value_fixed_select]:
            valueEncodingTheory.type_memory_size_def] >>
       strip_tac >> rename1 `FLOOKUP Gi x = SOME (b,len)` >>
       qexistsl [`b`,`len`] >> gvs[ptrDisciplineTheory.op_prov_def])
-  >- (strip_tac >>
-      `alloca_next_valid it` by
-        metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca,
-                  venomMemDefsTheory.alloca_inv_def] >>
-      qpat_assum `vv_own _ _ _ _ st2 _ _ (LocatedValue _ _) _`
-        (mp_tac o SIMP_RULE (srw_ss()) [vv_own_def, mk_ptr_def,
-                vyperStateTheory.read_result_def, vyperStateTheory.return_def]) >>
-      disch_then (qspec_then `ArrayTV etv (Fixed n)` mp_tac) >>
-      simp[val_footprint_def,valueEncodingTheory.type_memory_size_def] >>
-      strip_tac >> irule instMemFrontierTheory.alloca_region_below_frontier >>
-      simp[] >> qexistsl [`aid`,`b`,`sz`] >> simp[])
-QED
-*)
-Resume subscript_unframed_array_vv_full[value_fixed_select]:
-  cheat
+  >- (gen_tac >> strip_tac >>
+      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
+        (drule_then (map_every assume_tac o CONJUNCTS)) >>
+      qpat_assum `expr_post H ctx func cenv cx e2 mid sm st2 s fin _ iop it`
+        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [expr_post_def]) >> simp[]) >>
+  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `child` >> simp[] >>
+  drule_all subscript_immutable_kept_readonly >> simp[]
 QED
 
 Resume subscript_unframed_array_vv_full[value_dynamic]:
