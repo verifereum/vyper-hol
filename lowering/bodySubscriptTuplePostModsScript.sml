@@ -326,15 +326,12 @@ Resume tuple_subscript_selected_post_mods[code]:
        subscript_select_ptr_refs] >>
   fs[Abbr `vv`, mk_ptr_def, vv_location_def, vv_operand_def,
      vv_store_bound_nonmem, vv_own_def] >>
+  qpat_assum `t.vs_memory = s.vs_memory` (fn mem =>
+    qpat_assum `!aid off sz. FLOOKUP s0.vs_allocas aid = _ /\ _ ==>
+      mem_bytes_at off sz t.vs_memory = _`
+      (assume_tac o PURE_REWRITE_RULE [mem])) >>
   qpat_x_assum `cenv.ce_is_ctor ==> ?v. read_result cx raw' ee = _ /\ _` mp_tac >>
-  simp[] >> rpt strip_tac
-  >~ [`mem_bytes_at off sz s.vs_memory = mem_bytes_at off sz s0.vs_memory`]
-  >- (qpat_assum `!aid off sz. FLOOKUP s0.vs_allocas aid = _ /\ _ ==>
-        mem_bytes_at off sz t.vs_memory = _`
-        (qspecl_then [`aid`, `off`, `sz`] mp_tac) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      qpat_assum `t.vs_memory = s.vs_memory` (fn mem => simp[NoAsms, mem])) >>
-  first_assum (drule_all_then ACCEPT_TAC)
+  simp[] >> rpt strip_tac >> first_assum (drule_all_then ACCEPT_TAC)
 QED
 
 Resume tuple_subscript_selected_post_mods[slots]:
