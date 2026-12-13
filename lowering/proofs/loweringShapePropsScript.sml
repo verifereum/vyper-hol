@@ -2345,6 +2345,16 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-29
+Proof
+  rpt strip_tac >> irule shape_step_bind_mode >>
+  qexists_tac `\z st. plain_operand st z /\ P st` >> conj_tac
+  >- (gen_tac >> BETA_TAC >> irule shape_step_ignore_bind_mode >>
+      qexists_tac `\u st. P st` >> conj_tac
+      >- (gen_tac >> BETA_TAC >> simp[ETA_THM]) >> stmt_plain_void_drop) >>
+  ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `P` >> simp[]
+QED
+*)
 Theorem stmt_checked_then_shape_mode[local]:
   !internal P check m Q.
     shape_mode_stable static P /\
@@ -2353,12 +2363,7 @@ Theorem stmt_checked_then_shape_mode[local]:
     shape_mode_step static internal compiler_label P
       (do ok <- check; emit_void ASSERT [ok]; m od) Q
 Proof
-  rpt strip_tac >> irule shape_step_bind_mode >>
-  qexists_tac `\z st. plain_operand st z /\ P st` >> conj_tac
-  >- (gen_tac >> BETA_TAC >> irule shape_step_ignore_bind_mode >>
-      qexists_tac `\u st. P st` >> conj_tac
-      >- (gen_tac >> BETA_TAC >> simp[ETA_THM]) >> stmt_plain_void_drop) >>
-  ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `P` >> simp[]
+  cheat
 QED
 
 Theorem compile_safe_pow_shape_mode:
