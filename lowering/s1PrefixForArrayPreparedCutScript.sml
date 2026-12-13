@@ -187,7 +187,7 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
     (assume_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
   qpat_assum `cenv.ce_module = NONE`
     (fn pin => drule_all (REWRITE_RULE [pin] (Q.INST [`c` |-> `cenv`]
-       for_array_expr_prefix_full))) >>
+       for_array_expr_prefix_full_root))) >>
   disch_then (qspec_then `PG` mp_tac) >>
   simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q1 R1` >>
