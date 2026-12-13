@@ -103,19 +103,23 @@ Proof
 QED
 
 Definition trial_three_creates_def:
-  trial_three_creates = <| bb_label := "entry"; bb_instructions :=
-    [mk_inst 0 CREATE [Lit 0w; Lit 0w; Lit 0w] ["a"];
-     mk_inst 1 ADD [Var "a"; Lit 1w] ["between"];
-     mk_inst 2 MLOAD [Var "addr"] ["v"];
-     mk_inst 3 XOR [Var "v"; Lit 1w] ["value"];
-     mk_inst 4 CREATE [Var "value"; Lit 0w; Lit 0w] ["b"];
-     mk_inst 5 CREATE [Var "between"; Lit 0w; Lit 49153w] ["c"];
-     mk_inst 6 STOP [] []] |>
+  trial_three_creates =
+    let bb = decode_create_block RETURNDATASIZE in
+    bb with bb_instructions :=
+      TAKE 16 bb.bb_instructions ++
+        [mk_inst 16 XOR [Var "v"; Lit 1w] ["value"];
+         mk_inst 17 CREATE [Var "value"; Lit 0w; Lit 0w] ["b"];
+         mk_inst 18 CREATE [Var "x"; Lit 0w; Lit 49153w] ["c"];
+         mk_inst 19 STOP [] []]
 End
 
-Theorem trial_three_create_schedule =
-  EVAL ``MAP (λi. i.inst_id)
-    (trial_dft_block [] trial_three_creates).bb_instructions``;
+Theorem trial_three_create_schedule:
+  MAP (λi. i.inst_id)
+    (trial_dft_block [] trial_three_creates).bb_instructions =
+    [7; 8; 9; 0; 1; 2; 3; 4; 5; 6; 10; 11; 12; 13; 14; 15; 16; 17; 18; 19]
+Proof
+  EVAL_TAC
+QED
 
 Theorem trial_stack_window_rewrites:
   stack_peephole_opts [AsmOp "SWAP1"; AsmOp "XOR"; AsmOp "CREATE"] =
