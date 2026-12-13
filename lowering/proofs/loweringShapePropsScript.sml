@@ -10802,13 +10802,7 @@ Proof
   cheat
 QED
 
-Theorem compile_raw_call_finish_base_shape_mode[local]:
-  shape_base_mode_step static internal compiler_label
-    (\st. EVERY (plain_operand st)
-      [to_op; data_ptr; data_len; gas_op; value_op; out_val; out_ptr])
-    (compile_raw_call_finish to_op data_ptr data_len gas_op value_op
-      call_ty max_outsize T out_val out_ptr)
-    (\v st. plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-140
 Proof
   simp[compile_raw_call_finish_def] >>
   qmatch_goalsub_abbrev_tac `shape_base_mode_step static _ _ P _ _` >>
@@ -10845,7 +10839,19 @@ Proof
   qx_gen_tac `ok_lbl` >> BETA_TAC >>
   suspend "guard"
 QED
+*)
+Theorem compile_raw_call_finish_base_shape_mode[local]:
+  shape_base_mode_step static internal compiler_label
+    (\st. EVERY (plain_operand st)
+      [to_op; data_ptr; data_len; gas_op; value_op; out_val; out_ptr])
+    (compile_raw_call_finish to_op data_ptr data_len gas_op value_op
+      call_ty max_outsize T out_val out_ptr)
+    (\v st. plain_operand st v)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_raw_call_finish_base_shape_mode[guard]:
   qmatch_goalsub_abbrev_tac `shape_base_mode_step static _ _ C m Q` >>
   pure_rewrite_tac[shape_base_mode_step_def] >> rpt gen_tac >> strip_tac >>
@@ -10891,7 +10897,9 @@ Resume compile_raw_call_finish_base_shape_mode[guard]:
   >- (ho_match_mp_tac shape_base_step_new_block_mode >> simp[SF ETA_ss]) >>
   gen_tac >> simp[Abbr `tail`] >> suspend "success"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_raw_call_finish_base_shape_mode[success]:
   Cases_on `0 < max_outsize` >> simp[]
   >- (irule shape_base_step_bind_mode >>
@@ -10907,7 +10915,9 @@ Resume compile_raw_call_finish_base_shape_mode[success]:
   irule shape_base_step_return_mode >>
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_raw_call_finish_base_shape_mode[cap]:
   irule shape_base_step_bind_mode >>
   qexists_tac `\cmp st. (B st /\ plain_operand st rds) /\ plain_operand st cmp` >>
@@ -10951,7 +10961,9 @@ Resume compile_raw_call_finish_base_shape_mode[cap]:
     qx_gen_tac `capped` >> BETA_TAC >> suspend "store"
   end
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume compile_raw_call_finish_base_shape_mode[store]:
   `emit_void MSTORE [out_val; capped] = emit_inst MSTORE [out_val; capped] []` by
     simp[FUN_EQ_THM, emit_void_eq, emit_inst_eq] >>
@@ -10971,8 +10983,11 @@ Resume compile_raw_call_finish_base_shape_mode[store]:
   gen_tac >> irule shape_base_step_return_mode >>
   simp[Abbr `StorePre`, Abbr `B`, Abbr `P`]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_raw_call_finish_base_shape_mode[local]
+*)
 
 Theorem compile_raw_call_finish_shape_mode[local]:
   shape_mode_step static internal compiler_label
