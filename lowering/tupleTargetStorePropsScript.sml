@@ -6,19 +6,42 @@ Ancestors
   stmtSimAssignStorage stmtSimAssignStorageFacts stmtSimAssignAttrStorage
   tupleLocalStoreRun
   stmtSimAssignTuple   vyperExprNoControl
-  vyperTypeSystem vyperInterpreter vyperState vyperValue vyperTyping vyperLookup
+  vyperTypeSystem vyperTypeArgFits vyperInterpreter vyperState vyperValue vyperTyping vyperLookup
   stmtLowering exprLowering emitHelper compileEnv
 
 Theorem tuple_targets_typing:
   !env ret_ty gs e env'.
     type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' ==>
-    ?tys. expr_type e = TupleT tys /\ well_typed_expr env e /\
+    ?tys. type_widens_to env.type_defs (expr_type e) (TupleT tys) /\
+          well_typed_expr env e /\
           assignable_type env.type_defs (TupleT tys) /\
           LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\ env' = env
 Proof
-  rpt strip_tac >>
-  gvs[type_stmt_def, atarget_accepts_def, well_typed_atarget_def,
-      AllCaseEqs(), ETA_THM]
+  rpt strip_tac >> gvs[type_stmt_def, AllCaseEqs()] >>
+  drule_all atarget_accepts_well_typed_atarget >> strip_tac >>
+  fs[well_typed_atarget_def] >> metis_tac[]
+QED
+
+Theorem tuple_targets_exact_typing:
+  !env ret_ty gs e env'.
+    type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
+    well_typed_atarget env (TupleTarget gs) (expr_type e) ==>
+    ?tys. expr_type e = TupleT tys /\
+          well_typed_expr env e /\
+          assignable_type env.type_defs (TupleT tys) /\
+          LIST_REL (well_typed_atarget env) gs tys /\ env' = env
+Proof
+  simp[Once type_stmt_def, well_typed_atarget_def, AllCaseEqs()] >>
+  rpt strip_tac >> qexists_tac `tys` >> fs[] >>
+  qpat_assum `LIST_REL _ gs tys` (ACCEPT_TAC o CONV_RULE (DEPTH_CONV ETA_CONV))
+QED
+
+Theorem tuple_targets_rhs_type:
+  type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' ==>
+  ?tys. expr_type e = TupleT tys
+Proof
+  strip_tac >> drule tuple_targets_typing >> strip_tac >>
+  Cases_on `expr_type e` >> gvs[type_widens_to_def, arg_type_fits_def]
 QED
 
 (* Locals and module words reuse the existing zero-instruction pointer
