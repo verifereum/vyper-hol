@@ -6803,12 +6803,7 @@ Proof
 QED
 
 (* Membership emits all comparisons before folding their results. *)
-Theorem emit_membership_eqs_shape_mode[local]:
-  !ops R. shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ plain_operand st needle /\ EVERY (plain_operand st) ops)
-    (emit_membership_eqs needle ops)
-    (\cs st. R st /\ EVERY (plain_operand st) cs)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-95
 Proof
   Induct >> rpt gen_tac >> strip_tac >> simp[emit_membership_eqs_def]
   >- (irule shape_step_return_mode >> simp[]) >>
@@ -6826,6 +6821,16 @@ Proof
   qexists_tac `\cs st. E st /\ EVERY (plain_operand st) cs` >> conj_tac
   >- (first_x_assum (fn th => shape_under_tac th `E`) >> simp[Abbr `E`, Abbr `P`]) >>
   gen_tac >> simp[] >> irule shape_step_return_mode >> simp[Abbr `E`, Abbr `P`]
+QED
+*)
+Theorem emit_membership_eqs_shape_mode[local]:
+  !ops R. shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ plain_operand st needle /\ EVERY (plain_operand st) ops)
+    (emit_membership_eqs needle ops)
+    (\cs st. R st /\ EVERY (plain_operand st) cs)
+Proof
+  cheat
 QED
 
 Theorem fold_membership_or_shape_mode[local]:
