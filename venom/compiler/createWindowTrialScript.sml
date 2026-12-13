@@ -69,71 +69,87 @@ End
    unless it has no output and no effect (an ASSERT): DFT keeps
    everything after such an instruction behind it, so the window ends
    there.  Any other instruction is stepped; a step that redefines a
-   skipped output frees that name.  The window follows a sole successor,
-   skipping the PHIs that select a skipped output, and ends at any other
-   terminator or at a step that is not OK. *)
-Inductive create_window_with:
+   skipped output frees that name.  The window follows edges allowed by
+   advance and skips PHIs that select a skipped output.  The forget parameter
+   specifies how the trial treats the variable bindings of skipped outputs. *)
+Inductive create_window_with_forget:
 [~start:]
   (!advance cont fn PG s G0 tn0 bb c.
      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
      get_instruction bb s.vs_inst_idx = SOME c /\
      MEM c.inst_opcode [CREATE; CREATE2] ==>
-     create_window_with advance cont fn PG s G0 tn0
+     create_window_with_forget forget advance cont fn PG s G0 tn0
        (set c.inst_outputs) (read_effects c.inst_opcode)
        (window_write_effects c.inst_opcode)
        (DRESTRICT G0 (COMPL (set c.inst_outputs)))
        (tn0 with t_var := DRESTRICT tn0.t_var (COMPL (set c.inst_outputs)))
-       (s with vs_inst_idx := SUC s.vs_inst_idx))
+       (forget (set c.inst_outputs) (s with vs_inst_idx := SUC s.vs_inst_idx)))
 [~skip:]
   (!advance cont fn PG s G0 tn0 tv tr tw G tn w bb x.
-     create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
+     create_window_with_forget forget advance cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
      lookup_block w.vs_current_bb fn.fn_blocks = SOME bb /\
      get_instruction bb w.vs_inst_idx = SOME x /\
      ~is_terminator x.inst_opcode /\ ~is_pseudo x.inst_opcode /\
      window_dependent tv tr tw x /\
      (x.inst_outputs <> [] \/ read_effects x.inst_opcode <> empty_effects \/
       window_write_effects x.inst_opcode <> empty_effects) ==>
-     create_window_with advance cont fn PG s G0 tn0
+     create_window_with_forget forget advance cont fn PG s G0 tn0
        (tv UNION set x.inst_outputs)
        (tr UNION read_effects x.inst_opcode)
        (tw UNION window_write_effects x.inst_opcode)
        (DRESTRICT G (COMPL (set x.inst_outputs)))
        (tn with t_var := DRESTRICT tn.t_var (COMPL (set x.inst_outputs)))
-       (w with vs_inst_idx := SUC w.vs_inst_idx))
+       (forget (set x.inst_outputs) (w with vs_inst_idx := SUC w.vs_inst_idx)))
 [~step:]
   (!advance cont fn PG s G0 tn0 tv tr tw G tn w bb x w'.
-     create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
+     create_window_with_forget forget advance cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
      lookup_block w.vs_current_bb fn.fn_blocks = SOME bb /\
      get_instruction bb w.vs_inst_idx = SOME x /\
      ~is_terminator x.inst_opcode /\ ~is_pseudo x.inst_opcode /\
      ~window_dependent tv tr tw x /\
      step_inst_base x w = OK w' ==>
-     create_window_with advance cont fn PG s G0 tn0 (tv DIFF set x.inst_outputs) tr tw
+     create_window_with_forget forget advance cont fn PG s G0 tn0 (tv DIFF set x.inst_outputs) tr tw
        (step_prov PG G x w') (step_taint x w w' tn)
        (w' with vs_inst_idx := SUC w.vs_inst_idx))
 [~succ:]
   (!advance cont fn PG s G0 tn0 tv tr tw G tn w bb x l bb' w1 skipped tn'.
-     create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
+     create_window_with_forget forget advance cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
      lookup_block w.vs_current_bb fn.fn_blocks = SOME bb /\
      get_instruction bb w.vs_inst_idx = SOME x /\
-     advance fn w.vs_current_bb x l /\ lookup_block l fn.fn_blocks = SOME bb' /\
+     advance tv x w l /\ lookup_block l fn.fn_blocks = SOME bb' /\
      window_eval_phis tv w.vs_current_bb (jump_to l w) bb'.bb_instructions = OK w1 /\
      skipped = window_phi_skipped tv w.vs_current_bb bb'.bb_instructions /\
      tn' = entry_taint_vars fn (jump_to l w) tn ==>
-     create_window_with advance cont fn PG s G0 tn0
+     create_window_with_forget forget advance cont fn PG s G0 tn0
        ((tv DIFF phi_outputs bb'.bb_instructions) UNION skipped) tr tw
        (DRESTRICT (entry_prov fn (jump_to l w) G) (COMPL skipped))
        (tn' with t_var := DRESTRICT tn'.t_var (COMPL skipped))
-       (w1 with vs_inst_idx := phi_prefix_length bb'.bb_instructions))
+       (forget skipped (w1 with vs_inst_idx := phi_prefix_length bb'.bb_instructions)))
 End
 
+Definition create_window_with_def:
+  create_window_with = create_window_with_forget (\(tv:string set) (w:venom_state). w)
+End
+
+val keep_window_vars =
+  REWRITE_RULE [GSYM create_window_with_def] o BETA_RULE o
+    ISPEC ``\(tv:string set) (w:venom_state). w``;
+
+Theorem create_window_with_start = keep_window_vars create_window_with_forget_start
+Theorem create_window_with_skip = keep_window_vars create_window_with_forget_skip
+Theorem create_window_with_step = keep_window_vars create_window_with_forget_step
+Theorem create_window_with_succ = keep_window_vars create_window_with_forget_succ
+Theorem create_window_with_rules =
+  LIST_CONJ (map keep_window_vars (CONJUNCTS create_window_with_forget_rules))
+Theorem create_window_with_ind = keep_window_vars create_window_with_forget_ind
+
 Definition create_window_def:
-  create_window = create_window_with (\fn prev x l. sole_successor x l)
+  create_window = create_window_with (\tv x w l. sole_successor x l)
 End
 
 val use_draft_successor =
   REWRITE_RULE [GSYM create_window_def] o BETA_RULE o
-    ISPEC ``\(fn:ir_function) (prev:string) x l. sole_successor x l``;
+    ISPEC ``\(tv:string set) x (w:venom_state) l. sole_successor x l``;
 
 Theorem create_window_rules =
   LIST_CONJ (map use_draft_successor (CONJUNCTS create_window_with_rules))

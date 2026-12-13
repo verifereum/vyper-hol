@@ -78,7 +78,7 @@ QED
 Theorem cfg_window_enter_nonphi_with:
   create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn w /\ cont G tn fn w /\
   lookup_block w.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb w.vs_inst_idx = SOME x /\ advance fn w.vs_current_bb x l /\
+  get_instruction bb w.vs_inst_idx = SOME x /\ advance tv x w l /\
   lookup_block l fn.fn_blocks = SOME next /\
   next.bb_instructions = h::xs /\ h.inst_opcode <> PHI ==>
   create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn (jump_to l w)
@@ -94,7 +94,7 @@ QED
 
 val cfg_window_enter_nonphi =
   REWRITE_RULE [GSYM create_window_def]
-    (BETA_RULE (Q.INST [`advance` |-> `\f p x l. sole_successor x l`] cfg_window_enter_nonphi_with));
+    (BETA_RULE (Q.INST [`advance` |-> `\tv x w l. sole_successor x l`] cfg_window_enter_nonphi_with));
 
 Triviality cfg_trial_start:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -284,7 +284,7 @@ QED
 Triviality cfg_trial_diamond_stops_with:
   !advance cont fn PG s G0 tn0 tv tr tw G tn w.
     create_window_with advance cont fn PG s G0 tn0 tv tr tw G tn w ==>
-    advance = (\f p x l. sole_successor x l) /\
+    advance = (\tv x w l. sole_successor x l) /\
     fn = cfg_trial_source cfg_trial_diamond_term [cfg_trial_hop] [] /\
     s.vs_current_bb = "entry" /\ s.vs_inst_idx = 0 ==>
     w.vs_current_bb = "entry" /\ w.vs_inst_idx = 1
@@ -298,7 +298,7 @@ QED
 val cfg_trial_diamond_stops =
   SIMP_RULE (srw_ss()) []
     (REWRITE_RULE [GSYM create_window_def]
-      (ISPEC ``\(f:ir_function) (p:string) x l. sole_successor x l``
+      (ISPEC ``\(tv:string set) x (w:venom_state) l. sole_successor x l``
         cfg_trial_diamond_stops_with));
 
 Theorem cfg_trial_diamond_input_vacuous:
@@ -382,7 +382,9 @@ QED
 
 Theorem cfg_trial_diamond_window:
   s.vs_current_bb = "entry" /\ s.vs_inst_idx = 0 ==>
-  create_window_with window_successor (\g t f w. T)
+  create_window_with
+    (\tv x w l. window_successor (cfg_trial_source cfg_trial_diamond_term [cfg_trial_hop] [])
+      w.vs_current_bb x l) (\g t f w. T)
     (cfg_trial_source cfg_trial_diamond_term [cfg_trial_hop] []) PG s G0 tn0
     {"r"} (read_effects CREATE) (window_write_effects CREATE)
     (DRESTRICT G0 (COMPL {"r"})) (tn0 with t_var := DRESTRICT tn0.t_var (COMPL {"r"}))
@@ -393,14 +395,16 @@ Proof
   qabbrev_tac `w = s with vs_inst_idx := 1` >>
   qabbrev_tac `g = DRESTRICT G0 (COMPL {"r"})` >>
   qabbrev_tac `t = tn0 with t_var := DRESTRICT tn0.t_var (COMPL {"r"})` >>
-  `create_window_with window_successor (\g t f w. T) src PG s G0 tn0 {"r"}
+  `create_window_with (\tv x w l. window_successor src w.vs_current_bb x l)
+    (\g t f w. T) src PG s G0 tn0 {"r"}
     (read_effects CREATE) (window_write_effects CREATE) g t w` by
-    (mp_tac (Q.SPECL [`window_successor`, `\g t f w. T`, `src`, `PG`, `s`,
+    (mp_tac (Q.SPECL [`\tv x w l. window_successor src w.vs_current_bb x l`,
+       `\g t f w. T`, `src`, `PG`, `s`,
        `G0`, `tn0`, `HD src.fn_blocks`, `cfg_trial_create`]
        (List.nth (CONJUNCTS create_window_with_rules, 0))) >>
      simp (cfg_shape_simps @ [Abbr `src`, Abbr `w`, Abbr `g`, Abbr `t`,
                               cfg_trial_create_def, mk_inst_def])) >>
-  mp_tac (Q.INST [`advance` |-> `window_successor`, `cont` |-> `\g t f w. T`,
+  mp_tac (Q.INST [`advance` |-> `\tv x w l. window_successor src w.vs_current_bb x l`, `cont` |-> `\g t f w. T`,
     `fn` |-> `src`, `tv` |-> `{"r"}`, `tr` |-> `read_effects CREATE`,
     `tw` |-> `window_write_effects CREATE`, `G` |-> `g`, `tn` |-> `t`,
     `bb` |-> `HD src.fn_blocks`, `next` |-> `LAST src.fn_blocks`,
