@@ -2050,6 +2050,7 @@ QED
 Theorem subscript_vtype_result_step_type:
   subscript_vtype bvt e = SOME out /\
   value_runtime_typed env (expr_type e) key /\
+  (case bvt of HashMapT kt _ => well_formed_type env.type_defs kt | Type _ => T) /\
   (case bvt of Type ty => subscript_index_matches ty e key | _ => T) ==>
   target_path_step_type env bvt (ValueSubscript key) out
 Proof
@@ -2060,9 +2061,7 @@ Proof
       Cases_on `expr_type e` >>
       gvs[is_int_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs()] >>
       Cases_on `key` >> gvs[value_has_type_def, target_path_step_type_def]) >>
-  Cases_on `expr_type e` >>
-  gvs[hashmap_key_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs(), LET_THM] >>
-  Cases_on `key` >>
-  gvs[value_has_type_def, target_path_step_type_def, hashmap_key_type_def,
-      value_runtime_typed_def, evaluate_type_def, value_has_type_def]
+  gvs[AllCaseEqs(), target_path_step_type_def, well_formed_type_def, IS_SOME_EXISTS,
+      value_runtime_typed_def] >>
+  metis_tac[cj 1 arg_type_fits_value_has_type]
 QED
