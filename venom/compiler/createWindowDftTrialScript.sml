@@ -4,6 +4,8 @@ Ancestors
   venomExecSemantics contextRawReachable contextCodegenRel decodeAbortDefs
   dftGasInvMemoryRanges o1SafeUpto blockPrefixEquiv list finite_map pred_set
   venomCallOracleDefs vfmExecution words stackPlanGen staticLayoutDefs memSafeRun
+  dftGasInvFlexibleTrace dftGasInvPrefixReach dftGasInvPrefixRun dftGasInvTerminalReach
+  dftGasOracleDefs dftGasToListReplay dftGasOracleToList instIdxIndep venomWf
 
 (* Vyper's write effects: a creation writes all but memory and
    immutables. *)
@@ -132,8 +134,9 @@ End
 (* Q holds at every instruction the window of the create at s steps. *)
 Definition create_window_ok_def:
   create_window_ok Q cont fn PG G0 tn0 s <=>
-    !tv tr tw G tn w bb x.
-      create_window cont fn PG s G0 tn0 tv tr tw G tn w /\
+    !rs tv tr tw G tn w bb x.
+      create_window cont fn PG (s with vs_gas_readings := rs) G0 tn0
+        tv tr tw G tn w /\
       lookup_block w.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb w.vs_inst_idx = SOME x /\
       ~is_terminator x.inst_opcode /\ ~is_pseudo x.inst_opcode /\
@@ -143,7 +146,8 @@ End
 
 (* Every reachable create inside the cut has its window, stopped as
    ptr_discipline is at decode_stop: what it steps meets the memory fact
-   M and the pointer facts at lo, with the create's own ghosts. *)
+   M and the pointer facts at lo, with the create's own ghosts.
+   The cut tests the create's state only. *)
 Definition create_windows_ok_def:
   create_windows_ok cut M lo ctx vs <=>
     !stk PG G tn fn inst s.
@@ -166,6 +170,13 @@ Definition o1_lowered_windows_def:
                    create_window_ok (\G tn fn x w. lowered_mem_fact eom ctx fn x w)
                      (\G tn fn w. T) fn PG G0 tn0 s) C vs
 End
+
+Theorem create_window_ok_gas_readings:
+  create_window_ok Q cont fn PG G0 tn0 (s with vs_gas_readings := rs) <=>
+  create_window_ok Q cont fn PG G0 tn0 s
+Proof
+  simp[create_window_ok_def]
+QED
 
 Theorem o1_lowered_windows_at:
   o1_lowered_windows C initial /\ max_live_eom C = SOME eom /\
@@ -207,8 +218,8 @@ Proof
   drule (cj 3 create_window_rules) >>
   disch_then (qspecl_then [`bb`, `x`, `v`] mp_tac) >> simp[] >>
   strip_tac >> fs[create_window_ok_def] >>
-  qpat_x_assum `!tv tr tw G tn w bb x. _`
-    (qspecl_then [`set c.inst_outputs DIFF set x.inst_outputs`,
+  qpat_x_assum `!rs tv tr tw G tn w bb x. _`
+    (qspecl_then [`s.vs_gas_readings`, `set c.inst_outputs DIFF set x.inst_outputs`,
       `read_effects c.inst_opcode`, `window_write_effects c.inst_opcode`,
       `step_prov PG (DRESTRICT G0 (COMPL (set c.inst_outputs))) x v`,
       `step_taint x (s with vs_inst_idx := SUC s.vs_inst_idx) v
@@ -336,7 +347,7 @@ Theorem gas_read_falsifies_window_row:
   get_instruction bb s.vs_inst_idx = SOME c /\
   get_instruction bb (SUC s.vs_inst_idx) = SOME g /\
   get_instruction bb (SUC (SUC s.vs_inst_idx)) = SOME read /\
-  s.vs_gas_readings = [64w] /\ s.vs_initial_fmp = 128w /\
+  s.vs_initial_fmp = 128w /\
   w = (update_var "gas" 64w s) with <|vs_gas_readings := [];
     vs_inst_idx := SUC (SUC s.vs_inst_idx)|> /\
   ~mem_check_exempt fn read w ==>
@@ -347,15 +358,17 @@ Proof
   drule_all_then (qspecl_then [`PG`, `G0`, `tn0`] assume_tac)
     o1_lowered_windows_at >>
   `lowered_mem_fact 32 C fn read w` by
-    (mp_tac (Q.INST [`u` |-> `s with vs_inst_idx := SUC s.vs_inst_idx`,
-                    `v` |-> `(update_var "gas" 64w s) with
+    (qabbrev_tac `a = s with vs_gas_readings := [64w]` >>
+     mp_tac (Q.INST [`u` |-> `a with vs_inst_idx := SUC s.vs_inst_idx`,
+                    `v` |-> `(update_var "gas" 64w a) with
                          <|vs_gas_readings := []; vs_inst_idx := SUC s.vs_inst_idx|>`,
                     `Q` |-> `\G tn fn inst st. lowered_mem_fact 32 C fn inst st`,
-                    `x` |-> `g`, `y` |-> `read`, `c` |-> `c`, `s` |-> `s`,
+                    `x` |-> `g`, `y` |-> `read`, `c` |-> `c`, `s` |-> `a`,
                     `w` |-> `w`, `bb` |-> `bb`, `fn` |-> `fn`,
                     `PG` |-> `PG`, `G0` |-> `G0`, `tn0` |-> `tn0`]
           create_window_after_first_step) >>
-     gs[mk_inst_def, is_terminator_def, is_pseudo_def, window_dependent_def,
+     gs[Abbr `a`, create_window_ok_gas_readings,
+        mk_inst_def, is_terminator_def, is_pseudo_def, window_dependent_def,
         window_write_effects_def, inst_uses_def, operand_vars_def, operand_var_def,
         read_effects_def, write_effects_def, empty_effects_def, all_effects_def,
         DISJOINT_DEF, EXTENSION, step_inst_base_def, exec_gas_def, update_var_def]) >>
@@ -381,64 +394,16 @@ Definition gas_trial_ctx_def:
   gas_trial_ctx = mk_venom_context [gas_trial_fn] (SOME "entry")
 End
 
-Triviality gas_trial_reachability:
-  !vs C fn inst s. raw_reachable vs C fn inst s ==>
-    C = gas_trial_ctx /\ vs.vs_outcomes = [] ==>
-    fn = gas_trial_fn /\ inst = mk_inst 0 CREATE [Lit 0w; Lit 0w; Lit 0w] ["created"] /\
-    s = vs with <|vs_prev_bb := NONE; vs_current_bb := "entry"; vs_inst_idx := 0|>
-Proof
-  ho_match_mp_tac raw_reachable_ind >>
-  simp[gas_trial_ctx_def, gas_trial_fn_def, gas_trial_block_def, mk_raw_function_def,
-       mk_venom_context_def, lookup_function_def, FIND_thm, fn_entry_label_def, entry_block_def,
-       enters_block_def, active_inst_def, lookup_block_def, eval_phis_def,
-       phi_prefix_length_def, mk_inst_def, step_inst_non_invoke] >>
-  rpt strip_tac >> gvs[step_inst_non_invoke, step_inst_base_def, exec_create_def, is_terminator_def,
-                      eval_operands_def, eval_operand_def]
-QED
-
-Triviality gas_trial_zero_window:
-  !cont fn PG s G0 tn0 tv tr tw G tn w.
-    create_window cont fn PG s G0 tn0 tv tr tw G tn w ==>
-    fn = gas_trial_fn /\ s.vs_inst_idx = 0 /\ s.vs_gas_readings = [0w] ==>
-    w.vs_current_bb = "entry" /\
-    (w.vs_inst_idx = 1 /\ w.vs_gas_readings = [0w] /\ tv = {"created"} /\
-       tr = read_effects CREATE /\ tw = window_write_effects CREATE \/
-     w.vs_inst_idx = 2 /\ lookup_var "gas" w = SOME 0w \/ w.vs_inst_idx = 3)
-Proof
-  ho_match_mp_tac create_window_ind >>
-  simp[gas_trial_fn_def, gas_trial_block_def, mk_raw_function_def, lookup_block_def, FIND_thm] >>
-  rpt strip_tac >>
-  gvs[get_instruction_def, mk_inst_def, is_terminator_def, sole_successor_def] >>
-  gvs[window_dependent_def, inst_uses_def, operand_vars_def, operand_var_def,
-      window_write_effects_def, read_effects_def, write_effects_def, all_effects_def,
-      empty_effects_def, DISJOINT_DEF] >>
-  gvs[step_inst_base_def, exec_gas_def, exec_read1_def,
-      eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]
-QED
-
-Theorem o1_lowered_windows_not_invariant_under_gas_readings:
-  vs.vs_outcomes = [] /\ vs.vs_initial_fmp = 128w ==>
-  o1_lowered_windows gas_trial_ctx (vs with vs_gas_readings := [0w]) /\
-  ~o1_lowered_windows gas_trial_ctx (vs with vs_gas_readings := [64w])
+Theorem o1_lowered_windows_unguarded_gas_read_is_unsafe:
+  vs.vs_initial_fmp = 128w ==>
+  ~o1_lowered_windows gas_trial_ctx (vs with vs_gas_readings := rs)
 Proof
   strip_tac >>
-  `max_live_eom gas_trial_ctx = SOME 32` by
-    EVAL_TAC >>
-  conj_tac
-  >- (simp[o1_lowered_windows_def, mem_inv_raw_reachable] >> conj_tac
-      >- (map_every qexists_tac [`"entry"`, `gas_trial_fn`, `"entry"`] >> EVAL_TAC) >>
-      rpt gen_tac >> strip_tac >>
-      drule gas_trial_reachability >> simp[] >> strip_tac >>
-      rpt gen_tac >> simp[create_window_ok_def] >> rpt strip_tac >>
-      drule gas_trial_zero_window >> simp[] >> strip_tac >>
-      gvs[gas_trial_fn_def, gas_trial_block_def, mk_raw_function_def, lookup_block_def,
-          FIND_thm, get_instruction_def, mk_inst_def, is_terminator_def, lowered_mem_fact_def,
-          lowered_mem_ok_def, inst_mem_ranges_def, source_memory_read_ranges_def,
-          codegenRelTheory.source_memory_write_ranges_def, eval_operand_def]) >>
-  qmatch_goalsub_abbrev_tac `o1_lowered_windows _ vs_hi` >>
-  qabbrev_tac `s = vs_hi with <|vs_prev_bb := NONE; vs_current_bb := "entry";
+  `max_live_eom gas_trial_ctx = SOME 32` by EVAL_TAC >>
+  qmatch_goalsub_abbrev_tac `o1_lowered_windows _ initial` >>
+  qabbrev_tac `s = initial with <|vs_prev_bb := NONE; vs_current_bb := "entry";
                                vs_inst_idx := 0|>` >>
-  `raw_reachable vs_hi gas_trial_ctx gas_trial_fn
+  `raw_reachable initial gas_trial_ctx gas_trial_fn
     (mk_inst 0 CREATE [Lit 0w; Lit 0w; Lit 0w] ["created"]) s` by
     (irule (cj 1 raw_reachable_rules) >>
      simp[Abbr `s`, enters_block_def, active_inst_def, gas_trial_ctx_def,
@@ -447,13 +412,13 @@ Proof
           mk_inst_def, eval_phis_def, phi_prefix_length_def]) >>
   mp_tac (Q.INST [`cid` |-> `0`, `gid` |-> `1`, `rid` |-> `2`,
     `bb` |-> `gas_trial_block`, `fn` |-> `gas_trial_fn`, `C` |-> `gas_trial_ctx`,
-    `initial` |-> `vs_hi`, `s` |-> `s`,
+    `initial` |-> `initial`, `s` |-> `s`,
     `c` |-> `mk_inst 0 CREATE [Lit 0w; Lit 0w; Lit 0w] ["created"]`,
     `g` |-> `mk_inst 1 GAS [] ["gas"]`, `read` |-> `mk_inst 2 MLOAD [Var "gas"] ["v"]`,
     `w` |-> `(update_var "gas" 64w s) with <|vs_gas_readings := []; vs_inst_idx := 2|>`]
     gas_read_falsifies_window_row) >>
   impl_tac >- (
-    simp[Abbr `s`, Abbr `vs_hi`, gas_trial_fn_def, gas_trial_block_def, mk_raw_function_def,
+    simp[Abbr `s`, Abbr `initial`, gas_trial_fn_def, gas_trial_block_def, mk_raw_function_def,
          lookup_block_def, FIND_thm, get_instruction_def, mk_inst_def, update_var_def,
          mem_check_exempt_def, in_revert_forward_def, decode_read_at_def,
          decode_abort_prefix_at_def, read_window_anchored_def] >>
@@ -461,4 +426,313 @@ Proof
     >- simp[revert_forward_at_def, revert_forward_pair_def, get_instruction_def] >>
     rpt strip_tac >> Cases_on `m = 3` >> gvs[] >>
     Cases_on `2 < m` >> Cases_on `m < 4` >> gvs[]) >> simp[]
+QED
+
+Triviality event_step_from_readings:
+  i.inst_opcode <> INVOKE /\ ev_step orc p d fuel C i s = OK u ==>
+  step_inst_base i (s with vs_gas_readings :=
+    MAP (\j. orc (p,d,j.inst_id))
+      (FILTER (\j. j.inst_opcode = GAS) [i]) ++ rest) =
+    OK (u with vs_gas_readings := rest)
+Proof
+  Cases_on `i.inst_opcode = GAS`
+  >- (simp[ev_step_def, step_inst_base_def, ev_gas_def, exec_gas_def] >>
+      Cases_on `i.inst_outputs` >> simp[] >>
+      Cases_on `t` >> simp[update_var_def]) >>
+  simp[ev_step_def] >> strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `i`, `ws` |-> `rest`] replay_base_non_gas) >>
+  gvs[]
+QED
+
+(* A surviving same-block prefix has exactly the scheduled GAS keys.
+   The source index counts the skipped create. The target index does not. *)
+Triviality window_follow_oracle_trace:
+  !xs t u pre G tn.
+    inv_ev_ftrace orc p d C xs t u /\
+    bb.bb_instructions = pre ++ xs ++ post /\
+    lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_pseudo i.inst_opcode /\
+                 ~window_dependent tv tr tw i /\ DISJOINT tv (set i.inst_outputs)) xs /\
+    create_window (\G tn fn w. T) fn PG origin G0 tn0 tv tr tw G tn
+      (t with <|vs_inst_idx := LENGTH pre;
+        vs_gas_readings := MAP (\i. orc (p,d,i.inst_id))
+          (FILTER (\i. i.inst_opcode = GAS) xs) ++ rest|>) ==>
+    ?G' tn'. create_window (\G tn fn w. T) fn PG origin G0 tn0 tv tr tw G' tn'
+      (u with <|vs_inst_idx := LENGTH pre + LENGTH xs; vs_gas_readings := rest|>)
+Proof
+  Induct >> simp[inv_ev_ftrace_def] >> rpt gen_tac >> strip_tac
+  >- (qexistsl [`G`, `tn`] >> simp[]) >>
+  drule_all_then (qspec_then `MAP (\i. orc (p,d,i.inst_id))
+      (FILTER (\i. i.inst_opcode = GAS) xs) ++ rest` assume_tac)
+    event_step_from_readings >>
+  drule_all_then assume_tac ev_step_nonterm_current_bb >>
+  rename1 `ev_step _ _ _ _ _ h t = OK v` >>
+  qabbrev_tac `gs = MAP (\i. orc (p,d,i.inst_id))
+    (FILTER (\i. i.inst_opcode = GAS) xs) ++ rest` >>
+  qabbrev_tac `w = t with <|vs_inst_idx := LENGTH pre;
+    vs_gas_readings := if h.inst_opcode = GAS then orc (p,d,h.inst_id)::gs else gs|>` >>
+  qabbrev_tac `v' = v with <|vs_inst_idx := LENGTH pre; vs_gas_readings := gs|>` >>
+  `step_inst_base h w = OK v'` by
+    (mp_tac (Q.SPECL [`h`, `t with vs_gas_readings := if h.inst_opcode = GAS
+             then orc (p:(num#num) list,d:num,h.inst_id)::gs else gs`, `LENGTH (pre:instruction list)`]
+          step_inst_inst_idx_indep) >>
+     Cases_on `h.inst_opcode = GAS` >>
+     gvs[Abbr `w`, Abbr `v'`, exec_result_map_def]) >>
+  `tv DIFF set h.inst_outputs = tv` by
+    (fs[DISJOINT_ALT] >> simp[EXTENSION] >> metis_tac[]) >>
+  `create_window (\G tn fn w. T) fn PG origin G0 tn0 tv tr tw
+     (step_prov PG G h v') (step_taint h w v' tn)
+     (v' with vs_inst_idx := SUC (LENGTH pre))` by
+    (`create_window (\G tn fn w. T) fn PG origin G0 tn0 tv tr tw G tn w` by
+       (Cases_on `h.inst_opcode = GAS` >> gvs[Abbr `w`, Abbr `gs`]) >>
+     drule (cj 3 create_window_rules) >>
+     disch_then (qspecl_then [`bb`, `h`, `v'`] mp_tac) >>
+     simp[] >>
+     `w.vs_inst_idx = LENGTH pre /\ lookup_block w.vs_current_bb fn.fn_blocks = SOME bb` by
+       simp[Abbr `w`] >>
+     simp[get_instruction_def, EL_APPEND_EQN]) >>
+  `(v' with vs_inst_idx := SUC (LENGTH pre)) =
+     v with <|vs_inst_idx := SUC (LENGTH pre); vs_gas_readings := gs|>` by
+    simp[Abbr `v'`, venom_state_component_equality] >>
+  first_x_assum (qspecl_then [`v with vs_inst_idx := SUC t.vs_inst_idx`,
+    `u`, `pre ++ [h]`, `step_prov PG G h v'`, `step_taint h w v' tn`] mp_tac) >>
+  fs[Abbr `gs`, APPEND_ASSOC, arithmeticTheory.ADD1]
+QED
+
+Theorem same_block_hoisted_read_from_window:
+  bb.bb_instructions = (pre ++ [c]) ++ xs ++ read::post /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx = LENGTH pre /\
+  MEM c.inst_opcode [CREATE; CREATE2] /\
+  raw_reachable initial C fn c s /\
+  o1_lowered_windows C initial /\ max_live_eom C = SOME eom /\
+  tv = set c.inst_outputs /\ tr = read_effects c.inst_opcode /\
+  tw = window_write_effects c.inst_opcode /\
+  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_pseudo i.inst_opcode /\
+               ~window_dependent tv tr tw i /\ DISJOINT tv (set i.inst_outputs)) xs /\
+  read.inst_opcode = MLOAD /\ ~window_dependent tv tr tw read /\
+  inv_ev_ftrace orc p d C' xs s t /\
+  w = t with <|vs_inst_idx := SUC (LENGTH pre) + LENGTH xs; vs_gas_readings := []|> /\
+  ~mem_check_exempt fn read w /\ P t.vs_requests ==>
+  (!op. MEM op read.inst_operands ==> eval_operand op w = eval_operand op t) /\
+  w.vs_memory = t.vs_memory /\ w.vs_initial_fmp = t.vs_initial_fmp /\
+  lowered_mem_fact eom C' fn' read t
+Proof
+  strip_tac >>
+  drule_all_then (qspecl_then [`PG`, `G0`, `tn0`] assume_tac)
+    o1_lowered_windows_at >>
+  qabbrev_tac `rs = MAP (\i. orc (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS) xs)` >>
+  qabbrev_tac `origin = s with vs_gas_readings := rs` >>
+  `create_window (\G tn fn w. T) fn PG origin G0 tn0 tv tr tw
+     (DRESTRICT G0 (COMPL tv))
+     (tn0 with t_var := DRESTRICT tn0.t_var (COMPL tv))
+     (s with <|vs_inst_idx := LENGTH (pre ++ [c]); vs_gas_readings := rs|>)` by
+    (mp_tac (Q.SPECL [`(\G tn fn w. T):(string |-> num # num) ->
+         taint -> ir_function -> venom_state -> bool`, `fn`, `PG`, `origin`,
+         `G0`, `tn0`, `bb`, `c`] (cj 1 create_window_rules)) >>
+     simp[Abbr `origin`, get_instruction_def, EL_APPEND_EQN, arithmeticTheory.ADD1]) >>
+  mp_tac (Q.SPECL [`xs`, `s`, `t`, `pre ++ [c]`,
+    `DRESTRICT G0 (COMPL tv)`, `tn0 with t_var := DRESTRICT tn0.t_var (COMPL tv)`]
+    (Q.INST [`rest` |-> `[]:bytes32 list`, `post` |-> `read::post`,
+             `C` |-> `C'`] window_follow_oracle_trace)) >>
+  simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME
+       ``Abbrev (rs = MAP (\i. orc (p:(num#num) list,d:num,i.inst_id))
+         (FILTER (\i. i.inst_opcode = GAS) xs))``)),
+       Abbr `origin`, arithmeticTheory.ADD1] >>
+  impl_tac
+  >- gvs[arithmeticTheory.ADD1] >>
+  strip_tac >>
+  `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[inv_ev_ftrace_current_bb] >>
+  `lowered_mem_fact eom C fn read w` by
+    (qpat_assum `create_window_ok _ _ _ _ _ _ _` (mp_tac o
+       Q.SPECL [`rs`, `tv`, `tr`, `tw`, `G'`, `tn'`, `w`, `bb`, `read`] o
+       PURE_REWRITE_RULE [create_window_ok_def]) >>
+     simp[get_instruction_def, EL_APPEND_EQN, is_pseudo_def,
+          is_terminator_def, arithmeticTheory.ADD1]) >>
+  `!op. eval_operand op w = eval_operand op t` by
+    (Cases >> simp[eval_operand_def, lookup_var_def]) >>
+  `inst_mem_ranges read w = inst_mem_ranges read t` by
+    (irule inv_non_dret_ranges_cong >> simp[]) >>
+  conj_tac >- (Cases >> simp[eval_operand_def, lookup_var_def]) >>
+  gvs[lowered_mem_fact_def, lowered_mem_ok_def, mem_check_exempt_def,
+      eval_operand_def, lookup_var_def]
+QED
+
+Theorem guarded_hoisted_gas_read:
+  c = mk_inst cid CREATE [Lit 0w; Lit 0w; Lit 0w] ["created"] /\
+  g = mk_inst gid GAS [] ["gas"] /\
+  cmp = mk_inst bid LT [Var "gas"; Lit 33w] ["ok"] /\
+  chk = mk_inst aid ASSERT [Var "ok"] [] /\
+  read = mk_inst rid MLOAD [Var "gas"] ["v"] /\
+  bb.bb_instructions = [c; g; cmp; chk; read; mk_inst zid STOP [] []] /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ s.vs_inst_idx = 0 /\
+  raw_reachable initial C fn c s /\
+  o1_lowered_windows C initial /\ max_live_eom C = SOME eom /\
+  inv_ev_ftrace orc p d C' [g; cmp; chk] s t /\ P t.vs_requests ==>
+  lowered_mem_fact eom C' fn' read t
+Proof
+  strip_tac >>
+  `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[inv_ev_ftrace_current_bb] >>
+  `!m. ~read_window_anchored bb.bb_instructions 4 m` by
+    (gen_tac >> CCONTR_TAC >> gvs[read_window_anchored_def] >>
+     `m = 5` by decide_tac >> gvs[mk_inst_def]) >>
+  `~mem_check_exempt fn read
+     (t with <|vs_inst_idx := 4; vs_gas_readings := []|>)` by
+    simp[mem_check_exempt_def, in_revert_forward_def, revert_forward_at_def,
+         revert_forward_pair_def, decode_read_at_def, decode_abort_prefix_at_def,
+         get_instruction_def, mk_inst_def] >>
+  mp_tac (Q.INST [`pre` |-> `[]:instruction list`,
+    `xs` |-> `[g; cmp; chk]`, `post` |-> `[mk_inst zid STOP [] []]`,
+    `tv` |-> `set c.inst_outputs`, `tr` |-> `read_effects c.inst_opcode`,
+    `tw` |-> `window_write_effects c.inst_opcode`,
+    `w` |-> `t with <|vs_inst_idx := 4; vs_gas_readings := []|>`]
+    same_block_hoisted_read_from_window) >>
+  impl_tac >- (
+    simp[mk_inst_def, is_pseudo_def, window_dependent_def,
+         inst_uses_def, operand_vars_def, operand_var_def] >>
+    simp[window_write_effects_def, read_effects_def, write_effects_def, empty_effects_def] >>
+    simp[all_effects_def, IN_DISJOINT]) >>
+  simp[]
+QED
+
+(* At the stopped-result arm of focus_packet_coverage_for, the packet
+   already includes the actual source events. This implication uses no
+   property of the selected target read. *)
+Theorem stopped_create_cut_coverage:
+  n <= LENGTH events /\ Ecut = events ++ missed /\
+  LENGTH Mcut = LENGTH Ecut /\ sites = Ecut ++ later ==>
+  n <= LENGTH Mcut /\ TAKE n events <<= sites
+Proof
+  strip_tac >> conj_tac >- (gvs[] >> decide_tac) >>
+  irule rich_listTheory.IS_PREFIX_TRANS >> qexists_tac `events` >>
+  conj_tac
+  >- (simp[rich_listTheory.IS_PREFIX_APPEND] >> qexists_tac `missed ++ later` >>
+      simp[APPEND_ASSOC]) >>
+  simp[rich_listTheory.IS_PREFIX_EQ_TAKE] >> qexists_tac `n` >> simp[]
+QED
+
+(* In the continuing arm the source slots count the GAS even when the
+   target read is at position zero. The read is outside the source cut. *)
+Theorem continuing_create_cut_one_gas:
+  c = mk_inst 0 CREATE [Lit 0w; Lit 0w; Lit 0w] ["created"] /\
+  g = mk_inst 1 GAS [] ["gas"] /\ read = mk_inst 2 MLOAD [Lit 64w] ["v"] /\
+  ~s.vs_call_ctx.cc_static /\ s.vs_outcomes <> [] /\ s.vs_gas_readings = [reading] ==>
+  ?after_create u.
+    step_inst_base c s = OK after_create /\ step_inst_base g after_create = OK u /\
+    ~window_dependent (set c.inst_outputs) (read_effects c.inst_opcode)
+      (window_write_effects c.inst_opcode) read /\
+    gas_cut 1 s s /\ ~gas_cut 1 s u /\
+    1 <= LENGTH (FILTER (\i. i.inst_opcode = GAS) (TAKE 2 [c; g; read]))
+Proof
+  rpt strip_tac >>
+  simp[mk_inst_def, step_inst_base_def, exec_create_def, eval_operands_def,
+       eval_operand_def, exec_gas_def, gas_cut_def, update_var_def] >>
+  simp[window_dependent_def, inst_uses_def, operand_vars_def, operand_var_def] >>
+  simp[window_write_effects_def, read_effects_def, write_effects_def, empty_effects_def] >>
+  simp[all_effects_def, IN_DISJOINT]
+QED
+
+(* The post-EXTCODECOPY setup on the source side uses only ASSIGN and ADD,
+   and does not change the local's pointer. *)
+Triviality c2_setup_trace_frame:
+  !xs s t.
+    EVERY (\i. MEM i.inst_opcode [ASSIGN; ADD] /\ ~MEM "18" i.inst_outputs) xs /\
+    inv_ev_ftrace orc p d C xs s t ==>
+    lookup_var "18" t = lookup_var "18" s /\
+    t.vs_memory = s.vs_memory /\ t.vs_initial_fmp = s.vs_initial_fmp
+Proof
+  Induct >- simp[inv_ev_ftrace_def] >>
+  rpt gen_tac >> simp[Once inv_ev_ftrace_def] >> strip_tac >>
+  qpat_assum `!s t. _`
+    (mp_tac o Q.SPECL [`u with vs_inst_idx := SUC s.vs_inst_idx`, `t`]) >>
+  impl_tac >- fs[] >>
+  strip_tac >>
+  qpat_x_assum `ev_step _ _ _ _ _ h s = OK _` mp_tac >>
+  simp[Once ev_step_def] >>
+  simp[Once step_inst_base_def] >>
+  simp[exec_pure2_def, AllCaseEqs()] >> rpt strip_tac >>
+  gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE]
+QED
+
+(* A single normalized C2 observation. Source reach comes from its real
+   prefix. The scheduling cut at EXTCODECOPY is the remaining input. *)
+Theorem c2_observation_from_prefixes:
+  c = mk_inst cid CREATE [Var "123"; Var "39"; Var "40"] ["41"] /\
+  x = mk_inst xid ASSIGN [Var "18"] ["124"] /\
+  read = mk_inst rid MLOAD [Var "124"] ["42"] /\
+  bb.bb_instructions = pre ++ setup ++ c::x::read::post /\
+  EVERY (\i. MEM i.inst_opcode [ASSIGN; ADD] /\ ~MEM "18" i.inst_outputs) setup /\
+  source.vs_inst_idx = LENGTH pre /\ lookup_block source.vs_current_bb fn.fn_blocks = SOME bb /\
+  ev_reachable orc initial C p d fn first source /\
+  get_instruction bb source.vs_inst_idx = SOME first /\
+  inv_ev_prefix orc p d C bb (LENGTH setup) source s /\
+  inv_ev_ftrace orc p d C' (taken ++ [x]) target t /\
+  (!u. inv_ev_ftrace orc p d C' taken target u ==>
+     source.vs_memory = u.vs_memory /\ source.vs_initial_fmp = u.vs_initial_fmp /\
+     lookup_var "18" source = SOME off /\ lookup_var "18" u = SOME off) /\
+  EVERY wf_function C.ctx_functions /\ FINITE {e | orc e <> 0w} /\
+  (!rs. o1_lowered_windows C (initial with vs_gas_readings := rs)) /\
+  max_live_eom C = SOME eom /\
+  (!s'. s'.vs_current_bb = s.vs_current_bb /\
+    s'.vs_inst_idx = SUC (SUC s.vs_inst_idx) ==> ~mem_check_exempt fn read s') /\
+  P t.vs_requests ==>
+  lowered_mem_fact eom C' fn' read t
+Proof
+  strip_tac >>
+  `inv_ev_ftrace orc p d C setup source s` by
+    (irule (iffRL inv_ev_ftrace_slice) >>
+     qexistsl [`pre`, `c::x::read::post`, `bb`] >> simp[]) >>
+  drule_all_then strip_assume_tac c2_setup_trace_frame >>
+  `s.vs_inst_idx = LENGTH (pre ++ setup) /\
+    s.vs_current_bb = source.vs_current_bb` by
+    metis_tac[inv_ev_ftrace_idx, inv_ev_ftrace_current_bb, LENGTH_APPEND] >>
+  `get_instruction bb s.vs_inst_idx = SOME c /\
+    get_instruction bb (SUC s.vs_inst_idx) = SOME x /\
+    get_instruction bb (SUC (SUC s.vs_inst_idx)) = SOME read` by
+    simp[get_instruction_def, EL_APPEND_EQN, APPEND_ASSOC, arithmeticTheory.ADD1] >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = source.vs_current_bb` by
+    metis_tac[lookup_block_def, venomExecPropsTheory.lookup_block_label, venomExecPropsTheory.FIND_MEM] >>
+  `ev_reachable orc initial C p d fn c s` by metis_tac[inv_ev_prefix_reachable] >>
+  qpat_x_assum `inv_ev_ftrace _ _ _ _ (_ ++ [x]) _ _`
+    (strip_assume_tac o REWRITE_RULE [inv_ev_ftrace_append]) >>
+  first_x_assum drule >> strip_tac >>
+  qpat_x_assum `inv_ev_ftrace _ _ _ _ [x] _ _` mp_tac >>
+  simp[inv_ev_ftrace_def, ev_step_def, step_inst_base_def, exec_pure1_def,
+       mk_inst_def, eval_operand_def] >>
+  strip_tac >>
+  mp_tac (Q.INST [`ctx` |-> `C`, `s` |-> `initial`] gas_oracle_to_list) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!p d fn inst t. ev_reachable _ _ _ p d fn inst t ==> _`
+    (drule_then strip_assume_tac) >>
+  rename1 `raw_reachable (initial with vs_gas_readings := rs0) C fn c
+    (s with vs_gas_readings := ws)` >>
+  mp_tac (Q.INST [`s` |-> `s with vs_gas_readings := ws`,
+    `initial` |-> `initial with vs_gas_readings := rs0`,
+    `w` |-> `(update_var "124" off s) with
+       <|vs_inst_idx := SUC (SUC s.vs_inst_idx); vs_gas_readings := ws|>`]
+    c2_hoisted_index_lowered_mem_fact) >>
+  gvs[mk_inst_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]
+QED
+
+(* This is the successful-source arm of the coverage branch, after the
+   source's slot count for the read has reached n. *)
+Theorem continuing_create_cut_coverage:
+  LENGTH Mcut = LENGTH Ecut /\ n <= LENGTH Mcut /\
+  n <= LENGTH low /\ low <<= full /\ Ecut <<= full /\ sites = Ecut ++ later ==>
+  TAKE n low <<= sites
+Proof
+  strip_tac >>
+  `n <= LENGTH Ecut` by simp[] >>
+  `TAKE n low = TAKE n Ecut` by
+    (qsuff_tac `TAKE n low = TAKE n full /\ TAKE n Ecut = TAKE n full` >- simp[] >>
+     qpat_x_assum `low <<= full` (strip_assume_tac o REWRITE_RULE [rich_listTheory.IS_PREFIX_APPEND]) >>
+     qpat_x_assum `Ecut <<= full` (strip_assume_tac o REWRITE_RULE [rich_listTheory.IS_PREFIX_APPEND]) >>
+     Q.UNDISCH_THEN `full = low ++ l` (fn th => mp_tac th) >>
+     simp[rich_listTheory.TAKE_APPEND1] >> metis_tac[rich_listTheory.TAKE_APPEND1]) >>
+  irule rich_listTheory.IS_PREFIX_TRANS >> qexists_tac `Ecut` >>
+  conj_tac
+  >- (simp[rich_listTheory.IS_PREFIX_APPEND] >> qexists_tac `later` >> simp[]) >>
+  simp[rich_listTheory.IS_PREFIX_EQ_TAKE] >> qexists_tac `n` >> simp[]
 QED
