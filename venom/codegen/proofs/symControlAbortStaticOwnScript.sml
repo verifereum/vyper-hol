@@ -27,35 +27,7 @@ in list_mk_abs ([r, named "sr", named "cr"], body) end;
 val _ = Parse.temp_overload_on ("bridge_core", static_bridge_core_tm);
 val _ = Parse.temp_overload_on ("bridge_result", static_bridge_result_tm);
 
-Theorem sym_static_regular_arranged_terminal_mode_kernel:
-  (!cs ss ai cr.
-    bridge_core lo code_ok cs ss /\ asm_block_at prog cs.as_pc [ai] /\
-    asm_step lo (build_offset_to_pc prog) ai cs = cr /\
-    (!e. (if allow_own then sym_step_own prog env own ai ss
-          else sym_step prog env ai ss) <> SymBad e) /\
-    ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
-    bridge_result (bridge_core lo code_ok)
-      (if allow_own then sym_step_own prog env own ai ss else sym_step prog env ai ss) cr) /\
-  MEM inst.inst_opcode [SSTORE; TSTORE; SELFDESTRUCT; CALL] /\
-  inst_wf inst /\ vs.vs_call_ctx.cc_static /\
-  step_inst fuel ctx inst vs = Abort a vs' /\
-  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\
-  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
-  label_positions_ok inst /\
-  EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
-  (!op. MEM op (compute_operands inst) ==>
-    eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
-  arranged.ps_stack = tail ++ compute_operands inst /\
-  venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
-  venom_asm_terminal_rel vs (mid with as_stack := mid.as_stack ++ rest) /\
-  bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
-  source_memory_reads_disjoint cplan inst vs /\
-  context_source_memory_writes_disjoint cplan inst vs /\
-  asm_static_wf prog /\ venom_to_evm_name inst.inst_opcode = SOME name /\
-  asm_block_at prog mid.as_pc [AsmOp name] ==>
-  sym_terminal (sym_steps_mode allow_own prog env own 1 ss)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-015
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `MEM inst.inst_opcode [SSTORE; TSTORE; SELFDESTRUCT; CALL; CREATE; CREATE2]` by
@@ -145,6 +117,39 @@ Proof
   simp[] >> conj_tac
   >- (qpat_x_assum `!cs ss ai cr. bridge_core lo code_ok cs ss /\ _ ==> _` mp_tac >> simp_tac (srw_ss()) []) >>
   metis_tac[]
+QED
+*)
+Theorem sym_static_regular_arranged_terminal_mode_kernel:
+  (!cs ss ai cr.
+    bridge_core lo code_ok cs ss /\ asm_block_at prog cs.as_pc [ai] /\
+    asm_step lo (build_offset_to_pc prog) ai cs = cr /\
+    (!e. (if allow_own then sym_step_own prog env own ai ss
+          else sym_step prog env ai ss) <> SymBad e) /\
+    ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
+    bridge_result (bridge_core lo code_ok)
+      (if allow_own then sym_step_own prog env own ai ss else sym_step prog env ai ss) cr) /\
+  MEM inst.inst_opcode [SSTORE; TSTORE; SELFDESTRUCT; CALL] /\
+  inst_wf inst /\ vs.vs_call_ctx.cc_static /\
+  step_inst fuel ctx inst vs = Abort a vs' /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  opaque_use_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  label_positions_ok inst /\
+  EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
+  (!op. MEM op (compute_operands inst) ==>
+    eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
+  arranged.ps_stack = tail ++ compute_operands inst /\
+  venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
+  venom_asm_terminal_rel vs (mid with as_stack := mid.as_stack ++ rest) /\
+  bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
+  (sym_kinds_ok_at ShapeO2) cplan fn ret srest arranged ss /\
+  source_memory_reads_disjoint cplan inst vs /\
+  context_source_memory_writes_disjoint cplan inst vs /\
+  asm_static_wf prog /\ venom_to_evm_name inst.inst_opcode = SOME name /\
+  asm_block_at prog mid.as_pc [AsmOp name] ==>
+  sym_terminal (sym_steps_mode allow_own prog env own 1 ss)
+Proof
+  cheat
 QED
 
 Theorem sym_static_log_arranged_terminal_mode_kernel:

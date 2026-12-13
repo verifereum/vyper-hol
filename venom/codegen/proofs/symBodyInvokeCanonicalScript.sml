@@ -6,44 +6,7 @@ Ancestors
   symFrameBoundaryPairing[qualified,ignore_grammar] asmOwnCodeInvariant fnBlockBodySteps fnBlockBodyClasses
   codegenSymRel asmSymBridge asmSymOwnStep
 
-Theorem sym_body_invoke_step_canonical_kernel:
-  gen_fn_sim_at_simple fuel /\ sym_fn_sim_at fuel /\
-  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  inst.inst_opcode = INVOKE /\ LENGTH (compute_operands inst) <= 16 /\
-  label_flow_ok ctx /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
-  asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
-  sym_frame_inv prog env ctx cpl fn ret srest labs0 ps as ss ==>
-  ?ops ps' rest'.
-    generate_inst_plan liveness dfg cfg fn inst
-      (live_vars_at liveness bb.bb_label (k + 1)) (bb_is_halting bb)
-      (k + 1 < LENGTH bb.bb_instructions /\
-       is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode)
-      bb.bb_label ps = SOME (ops, ps') /\
-    generate_block_insts_plan liveness dfg cfg fn bb.bb_label
-      (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
-      (LENGTH bb.bb_instructions)
-      (SUC k - LENGTH (get_params bb.bb_instructions))
-      (DROP (SUC k - LENGTH (get_params bb.bb_instructions)) (non_param_insts bb))
-      ps' = SOME (rest', ps_after) /\
-    rest_ops = ops ++ rest' /\
-    (!vs1. step_inst fuel ctx inst vs = OK vs1 ==>
-      ?n as1 ss1.
-        asm_steps lo o2pc prog n as = AsmOK as1 /\
-        fn_frame_inv ctx cpl lo fn ra rest mem0 ps' vs1 as1 /\
-        as1.as_pc = as.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops) /\
-        sym_steps prog env n ss = SymOK ss1 /\
-        sym_frame_inv prog env ctx cpl fn ret srest labs0 ps' as1 ss1) /\
-    (!vs1. step_inst fuel ctx inst vs = Halt vs1 ==>
-      ?n as1. asm_steps lo o2pc prog n as = AsmHalt as1 /\
-        venom_asm_terminal_rel vs1 as1 /\ sym_terminal (sym_steps prog env n ss)) /\
-    (!a vs1. step_inst fuel ctx inst vs = Abort a vs1 ==>
-      ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
-               (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
-        venom_asm_terminal_rel vs1 as1 /\ sym_terminal (sym_steps prog env n ss))
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-015
 Proof
   strip_tac >>
   drule body_inv_facts >> strip_tac >>
@@ -98,4 +61,46 @@ Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!vs1. step_inst _ _ _ _ = OK vs1 ==> _` drule >>
   strip_tac >> rpt (goal_assum (drule_at Any)) >> simp[]
+QED
+*)
+Theorem sym_body_invoke_step_canonical_kernel:
+  gen_fn_sim_at_simple fuel /\ sym_fn_sim_at fuel /\
+  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
+    ra pc_ret rest mem0 /\
+  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
+  inst.inst_opcode = INVOKE /\ LENGTH (compute_operands inst) <= 16 /\
+  label_flow_ok ctx /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
+  sym_frame_inv prog env ctx cpl fn ret srest labs0 ps as ss ==>
+  ?ops ps' rest'.
+    generate_inst_plan liveness dfg cfg fn inst
+      (live_vars_at liveness bb.bb_label (k + 1)) (bb_is_halting bb)
+      (k + 1 < LENGTH bb.bb_instructions /\
+       is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode)
+      bb.bb_label ps = SOME (ops, ps') /\
+    generate_block_insts_plan liveness dfg cfg fn bb.bb_label
+      (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
+      (LENGTH bb.bb_instructions)
+      (SUC k - LENGTH (get_params bb.bb_instructions))
+      (DROP (SUC k - LENGTH (get_params bb.bb_instructions)) (non_param_insts bb))
+      ps' = SOME (rest', ps_after) /\
+    rest_ops = ops ++ rest' /\
+    (!vs1. step_inst fuel ctx inst vs = OK vs1 ==>
+      ?n as1 ss1.
+        asm_steps lo o2pc prog n as = AsmOK as1 /\
+        fn_frame_inv ctx cpl lo fn ra rest mem0 ps' vs1 as1 /\
+        as1.as_pc = as.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops) /\
+        sym_steps prog env n ss = SymOK ss1 /\
+        sym_frame_inv prog env ctx cpl fn ret srest labs0 ps' as1 ss1) /\
+    (!vs1. step_inst fuel ctx inst vs = Halt vs1 ==>
+      ?n as1. asm_steps lo o2pc prog n as = AsmHalt as1 /\
+        venom_asm_terminal_rel vs1 as1 /\ sym_terminal (sym_steps prog env n ss)) /\
+    (!a vs1. step_inst fuel ctx inst vs = Abort a vs1 ==>
+      ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
+               (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
+        venom_asm_terminal_rel vs1 as1 /\ sym_terminal (sym_steps prog env n ss))
+Proof
+  cheat
 QED

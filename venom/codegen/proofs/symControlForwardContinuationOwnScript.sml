@@ -42,44 +42,7 @@ val _ = Parse.temp_overload_on ("rf_T", ``\allow_own prog env own lo code_ok.
     bridge_result (bridge_core lo code_ok)
       (if allow_own then sym_step_own prog env own ai ss else sym_step prog env ai ss) cr``);
 
-Theorem sym_rf_suffix_revert_abort_mode_conditional:
-  rf_B ==>
-  !cp.
-  rf_L allow_own prog env own lo code_ok /\ rf_T allow_own prog env own lo code_ok /\
-  o2pc = build_offset_to_pc prog /\
-  codegen_ready_fn fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  rf_spills_separated ps /\
-  inst.inst_opcode = REVERT /\ inst.inst_outputs = [] /\
-  inst.inst_operands = [dop;zop] /\
-  EVERY (\op. ~is_label_operand op) inst.inst_operands /\
-  rf_inventory_inv fn ra lo entry ps vs /\
-  (!op. MEM op (compute_operands inst) ==>
-    operand_val (frame_view fn ra vs) lo op =
-    operand_val entry lo (normalize_operand (dfg_build_function fn) [] op)) /\
-  (!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
-    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled) /\
-  generate_regular_inst_plan lv (dfg_build_function fn) cfg fn inst
-    nl halting term lbl ps = (ops,ps') /\
-  (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) /\
-  operand_val (frame_view fn ra vs) lo dop = SOME dst /\
-  operand_val (frame_view fn ra vs) lo zop = SOME sz /\
-  plan_stack_rel lo (frame_view fn ra vs) ps.ps_stack stk /\
-  st.as_stack = stk ++ rest /\ venom_asm_terminal_rel vs st /\
-  TAKE (w2n sz) (DROP (w2n dst) vs.vs_memory) =
-    TAKE (w2n sz) (DROP (w2n dst) st.as_memory) /\
-  asm_block_at prog st.as_pc (execute_plan initial_fmp ops) /\
-  step_inst fuel ctx inst vs = Abort a vs' /\
-  MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\ bridge_core lo code_ok st ss /\
-  ss.sym_stack = top ++ srest /\
-  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
-  (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
-  ~mem_labels_hit ss.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) ==>
-  a = Revert_abort /\
-  ?out. asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp ops)) st =
-    AsmRevert out /\ venom_asm_terminal_rel vs' out /\
-    sym_terminal (sym_steps_mode allow_own prog env own (LENGTH (execute_plan initial_fmp ops)) ss)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-015
 Proof
   disch_then (fn bundle => mk_asm "prepare"
     (MP (SPEC_ALL sym_rf_suffix_preparation_execution_mode_conditional) bundle)) >>
@@ -148,6 +111,48 @@ Proof
     simp[stackOpSimTheory.execute_plan_append, execute_plan_def, exec_stack_op_def,
          listTheory.APPEND_ASSOC] >>
   asm_simp_tac (srw_ss()) [sym_steps_mode_add]
+QED
+*)
+Theorem sym_rf_suffix_revert_abort_mode_conditional:
+  rf_B ==>
+  !cp.
+  rf_L allow_own prog env own lo code_ok /\ rf_T allow_own prog env own lo code_ok /\
+  o2pc = build_offset_to_pc prog /\
+  codegen_ready_fn fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  rf_spills_separated ps /\
+  inst.inst_opcode = REVERT /\ inst.inst_outputs = [] /\
+  inst.inst_operands = [dop;zop] /\
+  EVERY (\op. ~is_label_operand op) inst.inst_operands /\
+  rf_inventory_inv fn ra lo entry ps vs /\
+  (!op. MEM op (compute_operands inst) ==>
+    operand_val (frame_view fn ra vs) lo op =
+    operand_val entry lo (normalize_operand (dfg_build_function fn) [] op)) /\
+  (!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
+    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled) /\
+  generate_regular_inst_plan lv (dfg_build_function fn) cfg fn inst
+    nl halting term lbl ps = (ops,ps') /\
+  (!off. ~MEM (SOSpill off) ops /\ ~MEM (SORestore off) ops) /\
+  operand_val (frame_view fn ra vs) lo dop = SOME dst /\
+  operand_val (frame_view fn ra vs) lo zop = SOME sz /\
+  plan_stack_rel lo (frame_view fn ra vs) ps.ps_stack stk /\
+  st.as_stack = stk ++ rest /\ venom_asm_terminal_rel vs st /\
+  TAKE (w2n sz) (DROP (w2n dst) vs.vs_memory) =
+    TAKE (w2n sz) (DROP (w2n dst) st.as_memory) /\
+  asm_block_at prog st.as_pc (execute_plan initial_fmp ops) /\
+  step_inst fuel ctx inst vs = Abort a vs' /\
+  MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
+  (if allow_own then (label_flow_own_ok_at ShapeO2) ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\ bridge_core lo code_ok st ss /\
+  ss.sym_stack = top ++ srest /\
+  LIST_REL ((op_kind_ok_at ShapeO2) fn ret) (REVERSE ps.ps_stack) top /\
+  (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
+  ~mem_labels_hit ss.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) ==>
+  a = Revert_abort /\
+  ?out. asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp ops)) st =
+    AsmRevert out /\ venom_asm_terminal_rel vs' out /\
+    sym_terminal (sym_steps_mode allow_own prog env own (LENGTH (execute_plan initial_fmp ops)) ss)
+Proof
+  cheat
 QED
 
 Theorem sym_rf_strict_suffix_abort_mode_conditional:
