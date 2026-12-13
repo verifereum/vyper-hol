@@ -139,7 +139,8 @@ Proof
 QED
 
 Theorem ld_focus_pure_decode_raw[local]:
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+   (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])) /\
   t.vs_alloca_next < 2 ** 254 /\ w2n t.vs_initial_fmp <= w2n t.vs_fmp ==>
   raw_mem_ok C fn i t
 Proof

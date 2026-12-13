@@ -310,9 +310,10 @@ Resume ld_focus_raw_cut_coverage[block_point]:
     (strip_assume_tac o REWRITE_RULE[o1_ptr_safe_upto_def]) >>
   `taint_ok source tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
+          decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def] >>
      drule_all_then strip_assume_tac
        o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
      simp[]) >>
@@ -366,9 +367,10 @@ Resume ld_focus_raw_cut_coverage[callee_point]:
     (`gas_cut n vs s` by fs[gas_cut_def] >>
      fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
+          decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def] >>
      drule_all_then strip_assume_tac
        o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
      simp[]) >>

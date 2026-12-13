@@ -185,7 +185,8 @@ Finalise ld_sync_ordinary_raw_pointwise
 
 
 Theorem ld_decode_pure_memory:
-  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT ==>
+  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+  (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) ==>
   inst_mem_below_frontiers inst s /\ dalloca_no_wrap inst s
 Proof
   Cases_on `inst.inst_opcode` >>

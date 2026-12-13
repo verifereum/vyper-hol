@@ -362,7 +362,8 @@ val cut_decode_tail = ``
 Triviality cut_decode_tail_head:
   ALL_DISTINCT (fn_labels fn') /\ lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
   pure_decode_run (DROP t.vs_inst_idx bb.bb_instructions) t /\ active_inst fn' ti t ==>
-  (pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT) /\
+  (pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT \/
+   (ti.inst_opcode = NOP /\ ti.inst_operands = [] /\ ti.inst_outputs = [])) /\
   ~MEM ti.inst_opcode [MLOAD; ILOAD; SHA3] /\
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE
 Proof
@@ -395,7 +396,8 @@ Proof
 QED
 
 Triviality cut_decode_quiet:
-  pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT ==>
+  pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT \/
+  (ti.inst_opcode = NOP /\ ti.inst_operands = [] /\ ti.inst_outputs = []) ==>
   lowered_mem_fact eom C4 fn' ti t
 Proof
   Cases_on `ti.inst_opcode` >>

@@ -714,7 +714,8 @@ Proof
   `(si.inst_opcode = DLOAD \/ si.inst_opcode = DLOADBYTES) ==> taint_ok fn tn si s` by
     (strip_tac >> fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      `~MEM si.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT /\
+      si.inst_opcode <> NOP` by
        gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >>
      drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
   `MEM fn C.ctx_functions` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
