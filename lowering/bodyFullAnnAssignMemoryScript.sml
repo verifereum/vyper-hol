@@ -859,34 +859,6 @@ Finalise annassign_memory_full_physical_rhs_from_entry[local]
 
 (* Complete consumer boundary.  Dispatch and installation are the two literal
    universal contracts; RHS induction is supplied for the declared environment. *)
-Triviality annassign_ctor_immutable_kept:
-  ce with <|ce_vars := old.ce_vars; ce_var_type := old.ce_var_type;
-            ce_dynarray_capacity := old.ce_dynarray_capacity|> = old /\
-  ctor_immutable_kept lo [] old cx s0 tn0 entry tna /\
-  ctor_immutable_kept lo (expr_accesses ce.ce_modules e) ce cx entry tna u tn /\
-  ctor_immutable_kept lo [] ce cx u tn t tf ==>
-  ctor_immutable_kept lo (stmts_accesses old.ce_modules [AnnAssign id typ e])
-    old cx s0 tn0 t tf
-Proof
-  strip_tac >>
-  `expr_accesses ce.ce_modules e = stmts_accesses old.ce_modules [AnnAssign id typ e]` by
-    (qpat_assum `ce with <|ce_vars := _; ce_var_type := _; ce_dynarray_capacity := _|> = old` (SUBST1_TAC o SYM) >>
-     simp[stmts_accesses_def,vyperSubscriptOverlapTheory.expr_accesses_def,
-          vyperSubscriptOverlapTheory.reached_functions_def,
-          vyperSubscriptOverlapTheory.accesses_stmt_def,
-          vyperTypeCallGraphTheory.int_calls_stmt_def]) >>
-  `ctor_immutable_kept lo (expr_accesses ce.ce_modules e) ce cx entry tna t tf` by
-    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
-     qexistsl_tac [`u`,`tn`] >> simp[]) >>
-  `ctor_immutable_kept lo (expr_accesses ce.ce_modules e) old cx entry tna t tf` by
-    (qpat_assum `ce with <|ce_vars := _; ce_var_type := _; ce_dynarray_capacity := _|> = old` (SUBST1_TAC o SYM) >>
-     qpat_assum `ctor_immutable_kept _ _ ce _ entry _ t _` mp_tac >>
-     simp[NoAsms,ctor_immutable_kept_def]) >>
-  qpat_assum `expr_accesses _ _ = _` (SUBST1_TAC o SYM) >>
-  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as1` |-> `[]`] ctor_immutable_kept_append)) >>
-  qexistsl_tac [`entry`,`tna`] >> simp[]
-QED
-
 Theorem annassign_memory_full_execution:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
