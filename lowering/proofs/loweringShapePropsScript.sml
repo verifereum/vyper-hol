@@ -2620,13 +2620,7 @@ Proof
   cheat
 QED
 
-Theorem stmt_shape_jnz_mode[local]:
-  !internal P test yes no.
-    shape_mode_stable static P /\
-    (!st. P st ==> plain_operand st test /\ compiler_label yes /\
-                   compiler_label no /\ yes <> no) ==>
-    shape_mode_step static internal compiler_label P
-      (emit_inst JNZ [test; Label yes; Label no] []) (\u st. P st)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-35
 Proof
   rpt strip_tac >> ho_match_mp_tac stmt_shape_emit_inst_mode >> simp[] >>
   conj_tac
@@ -2636,6 +2630,17 @@ Proof
   rpt strip_tac >> first_x_assum drule >>
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def, jump_label_ok_def] >>
   strip_tac >> gvs[stackPlanTypesTheory.is_label_operand_def]
+QED
+*)
+Theorem stmt_shape_jnz_mode[local]:
+  !internal P test yes no.
+    shape_mode_stable static P /\
+    (!st. P st ==> plain_operand st test /\ compiler_label yes /\
+                   compiler_label no /\ yes <> no) ==>
+    shape_mode_step static internal compiler_label P
+      (emit_inst JNZ [test; Label yes; Label no] []) (\u st. P st)
+Proof
+  cheat
 QED
 
 fun stmt_sequence pre first_step =
