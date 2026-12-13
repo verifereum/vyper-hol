@@ -1,9 +1,9 @@
 (* Composition of first-cut execution chunks along an annotated split trace. *)
 Theory o2CfgNormChunks
 Ancestors
-  o2CfgNormOneSplit o2CfgNormFrameFuel o2CfgNormCut o2CfgNormPrimitive
+  o2CfgNormOneSplit o2CfgNormFrameFuel o2CfgNormFramePrefix o2CfgNormCut o2CfgNormPrimitive
   o2CfgNormCallOracle o2CfgNormShape cfgNormSupplySim cfgNormSupplyProofs
-  o1PassLift venomExecSemantics venomExecProofs venomExecProps venomState
+  o1PassLift contextCodegenRel venomExecSemantics venomExecProofs venomExecProps venomState
   venomInst venomInstProps venomFnInstsProofs venomWf venomWfProps irSupply
   option finite_map list arithmetic passSimulationDefs stateFrame o2DataLayout
   cfgNormDefs cfgTransformProps cfgTransform simplifyCfgReferences simplifyCfgStruct
@@ -562,6 +562,122 @@ Proof
   `terminates (o2_oracle_iter K f t)` by metis_tac[o2_chunk_iter_success] >>
   first_x_assum (qspec_then `K` mp_tac) >> simp[] >>
   metis_tac[o2_cut_chunk_deterministic]
+QED
+
+(* A mapped cursor uses the same block and index, just a different label map. *)
+Theorem o2_map_cut_active[local]:
+  o2_map_cut f m n s t ==> (active_inst f j s <=> active_inst f j t)
+Proof
+  simp[o2_map_cut_def, active_inst_def]
+QED
+
+Theorem o2_map_active_instruction[local]:
+  wf_function f /\ active_inst f j t /\
+  lookup_block t.vs_current_bb f.fn_blocks = SOME bb ==>
+  get_instruction bb t.vs_inst_idx = SOME j
+Proof
+  rw[wf_function_def, fn_labels_def, active_inst_def] >>
+  drule_all_then assume_tac MEM_lookup_block >> gvs[get_instruction_def]
+QED
+
+Theorem o2_map_enters[local]:
+  fn_inst_wf f /\ o2_map_cut f m n u v /\ enters_block f v t ==>
+  ?s bb. enters_block f u s /\ o2_map_cut f m n s t /\
+    lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+    phi_prefix_length bb.bb_instructions <= t.vs_inst_idx
+Proof
+  rw[enters_block_def] >>
+  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `?u' v'. eval_phis u bb.bb_instructions = OK u' /\
+           eval_phis v bb.bb_instructions = OK v' /\
+           o2_map_cut f m n (u' with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+                            (v' with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
+    (irule o2_map_phis >> simp[] >> metis_tac[]) >>
+  gvs[] >>
+  `u.vs_current_bb = v.vs_current_bb` by fs[o2_map_cut_def] >>
+  drule_then strip_assume_tac o2_eval_phis_controls >>
+  qexistsl_tac [`u' with vs_inst_idx := phi_prefix_length bb.bb_instructions`, `bb`] >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem o2_map_aligned_ok[local]:
+  wf_function f /\ fn_inst_wf f /\ o2_cfg_reads P sr f /\
+  o2_cfg_maps P (o2_cfg_djmp_targets f) I m n /\ o2_map_cut f m n s t /\
+  lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+  phi_prefix_length bb.bb_instructions <= t.vs_inst_idx /\
+  get_instruction bb t.vs_inst_idx = SOME j /\ o2_oracle_step K j t = OK v ==>
+  ?u. o2_oracle_step K j s = OK u /\
+    (if is_terminator j.inst_opcode then o2_map_cut f m n u v
+     else o2_map_cut f m n (u with vs_inst_idx := SUC s.vs_inst_idx)
+                          (v with vs_inst_idx := SUC t.vs_inst_idx))
+Proof
+  strip_tac >> `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `s.vs_inst_idx = t.vs_inst_idx` by fs[o2_map_cut_def] >>
+  `o2_cut_result_rel
+    (\u w. if is_terminator j.inst_opcode then
+        ~u.vs_halted /\ ~w.vs_halted /\ o2_map_exit f m n u w
+      else o2_map_cut f m n (u with vs_inst_idx := SUC s.vs_inst_idx)
+                            (w with vs_inst_idx := SUC t.vs_inst_idx))
+    (o2_oracle_step K j s) (o2_oracle_step K j t)` by
+    (irule o2_map_aligned_step >> simp[terminates_def] >>
+     conj_tac >- (qexists_tac `bb` >> simp[]) >>
+     qexistsl_tac [`P`, `sr`] >> simp[]) >>
+  pop_assum mp_tac >> Cases_on `is_terminator j.inst_opcode` >>
+  simp[o2_map_exit_def] >> metis_tac[]
+QED
+
+(* Keep the post-PHI index bound at every active mapped cursor. *)
+Theorem o2_map_frame_prefix_cursor[local]:
+  !K f t0 j t. o2_frame_prefix K f t0 j t ==>
+  !P sr m n s0.
+    wf_function f /\ fn_inst_wf f /\ o2_cfg_reads P sr f /\
+    o2_cfg_maps P (o2_cfg_djmp_targets f) I m n /\ o2_map_cut f m n s0 t0 ==>
+    ?bb s. o2_frame_prefix K f s0 j s /\ o2_map_cut f m n s t /\
+      lookup_block t.vs_current_bb f.fn_blocks = SOME bb /\
+      get_instruction bb t.vs_inst_idx = SOME j /\
+      phi_prefix_length bb.bb_instructions <= t.vs_inst_idx
+Proof
+  ho_match_mp_tac o2_frame_prefix_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
+  >- (drule_all_then strip_assume_tac o2_map_enters >>
+      drule_all_then assume_tac o2_map_active_instruction >>
+      metis_tac[o2_map_cut_active, o2_frame_prefix_start]) >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  drule_all_then strip_assume_tac o2_map_aligned_ok
+  >- (rename1 `o2_oracle_step K i t = OK v` >>
+      qpat_x_assum `if _ then _ else _` mp_tac >> simp[] >> strip_tac >>
+      `v.vs_current_bb = t.vs_current_bb` by metis_tac[o2_oracle_nonterm_keeps_bb] >>
+      qmatch_asmsub_abbrev_tac `active_inst _ _ t'` >>
+      `lookup_block t'.vs_current_bb f.fn_blocks = SOME bb` by simp[Abbr `t'`] >>
+      drule_all_then assume_tac o2_map_active_instruction >>
+      rename1 `o2_oracle_step K i s = OK u_src` >>
+      qexistsl_tac [`bb`, `u_src with vs_inst_idx := SUC s.vs_inst_idx`] >>
+      fs[Abbr `t'`] >> irule o2_frame_prefix_next >>
+      reverse conj_tac >- (qexists_tac `i` >> simp[]) >>
+      metis_tac[o2_map_cut_active]) >>
+  qpat_x_assum `if _ then _ else _` mp_tac >> simp[] >> strip_tac >>
+  drule_all_then strip_assume_tac o2_map_enters >>
+  drule_all_then assume_tac o2_map_active_instruction >>
+  metis_tac[o2_map_cut_active, o2_map_cut_def, o2_frame_prefix_block]
+QED
+
+Theorem o2_map_frame_prefix_project:
+  wf_function f /\ fn_inst_wf f /\ o2_cfg_reads P sr f /\
+  o2_cfg_maps P (o2_cfg_djmp_targets f) I m n /\
+  o2_map_cut f m n s0 t0 /\ o2_frame_prefix K f t0 j t ==>
+    ?s. o2_frame_prefix K f s0 j s /\
+      s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx = t.vs_inst_idx /\
+      supply_state_agree f s (t with vs_labels := s.vs_labels) /\
+      (!op. MEM op (inst_value_operands j) ==> eval_operand op s = eval_operand op t)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac o2_map_frame_prefix_cursor >>
+  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed bb` by fs[wf_function_def] >>
+  `MEM j bb.bb_instructions /\ j.inst_opcode <> PHI` by
+    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM, supply_body_non_phi]) >>
+  `!op. MEM op (inst_value_operands j) ==> eval_operand op s = eval_operand op t` by
+    metis_tac[o2_map_value_operands] >>
+  qexists_tac `s` >> fs[o2_map_cut_def]
 QED
 
 Theorem o2_cfg_trace_chunks:

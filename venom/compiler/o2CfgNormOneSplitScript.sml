@@ -2,6 +2,7 @@
 Theory o2CfgNormOneSplit
 Ancestors
   o2CfgNormCut o2CfgNormPrimitive o2CfgNormCallOracle o2CfgNormShape o2DataLayout
+  o2CfgNormFramePrefix contextCodegenRel
   o1PassLift o1FrameLockstep cfgNormSupplySim cfgNormSupplyProofs
   venomExecSemantics venomExecProofs venomExecProps venomInstProps venomInstProofs1
   venomFnInstsProofs venomWf venomWfProps venomInst venomState stateFrame
@@ -668,4 +669,350 @@ Proof
     (irule o2_split_iter_pair >> simp[] >> metis_tac[]) >>
   drule_then strip_assume_tac o2_chunk_from_image >>
   metis_tac[o2_cut_chunk_deterministic]
+QED
+
+(* Cursors, unlike successful block iterations, need only the PHI prefix
+   to have executed. *)
+Theorem o2_edge_target_wf[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n ==> wf_function g
+Proof
+  simp[o2_cfg_split_edge_def, o2_cfg_split_shape_def, supply_norm_inv_def]
+QED
+
+Theorem o2_active_lookup[local]:
+  wf_function f /\ active_inst f i s ==>
+  ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+       get_instruction bb s.vs_inst_idx = SOME i
+Proof
+  rw[wf_function_def, fn_labels_def, active_inst_def] >>
+  drule_all_then assume_tac MEM_lookup_block >>
+  qexists_tac `bb` >> simp[get_instruction_def]
+QED
+
+Theorem o2_lookup_active[local]:
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i ==> active_inst f i s
+Proof
+  rw[active_inst_def, get_instruction_def, AllCaseEqs()] >>
+  metis_tac[lookup_block_label, lookup_block_MEM]
+QED
+
+Theorem o2_split_body_cursor[local]:
+  o2_split_body f bb m n s t /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  get_instruction (o2_split_image e bb) t.vs_inst_idx = SOME j ==>
+  ?i. get_instruction bb s.vs_inst_idx = SOME i /\ active_inst f i s
+Proof
+  strip_tac >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    fs[o2_split_body_def, get_instruction_def, AllCaseEqs(), o2_split_image_def] >>
+  qexists_tac `EL s.vs_inst_idx bb.bb_instructions` >>
+  simp[get_instruction_def] >> metis_tac[o2_lookup_active, get_instruction_def]
+QED
+
+Theorem o2_split_body_lookup[local]:
+  o2_cfg_split_shape (sr,f) e (tr,g) /\ o2_split_body f bb m n s t /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb ==>
+  lookup_block t.vs_current_bb g.fn_blocks = SOME (o2_split_image e bb)
+Proof
+  fs[o2_split_body_def] >> metis_tac[o2_split_image_lookup]
+QED
+
+Theorem o2_split_enters[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\ o2_split_cut f m e n u v /\
+  enters_block g v t /\ active_inst g j t ==>
+  ?bb i s. enters_block f u s /\ active_inst f i s /\
+           lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+           o2_split_body f bb m n s t
+Proof
+  strip_tac >> drule_then strip_assume_tac o2_edge_wf >>
+  drule_then assume_tac o2_edge_target_wf >>
+  drule_all_then strip_assume_tac o2_cut_lookup >>
+  `u.vs_current_bb = v.vs_current_bb /\ supply_entry_defined f u` by fs[o2_split_cut_def] >>
+  `lookup_block v.vs_current_bb g.fn_blocks = SOME (o2_split_image e bb)` by
+    metis_tac[o2_split_image_lookup] >>
+  drule_all_then strip_assume_tac (SIMP_RULE bool_ss [LET_THM] o2_split_cut_phis) >>
+  gvs[enters_block_def] >>
+  `MEM bb f.fn_blocks /\ bb.bb_label = u.vs_current_bb` by
+    metis_tac[lookup_block_label, lookup_block_MEM] >>
+  qmatch_goalsub_abbrev_tac `active_inst f _ s` >>
+  qmatch_goalsub_abbrev_tac `o2_split_body f bb _ _ s t` >>
+  `o2_split_body f bb u'.vs_labels s_phi.vs_labels s t` by
+    (simp[Abbr `s`, Abbr `t`, o2_split_body_def, supply_state_agree_inst_idx] >>
+     metis_tac[supply_prefix_defined_eval_phis]) >>
+  `t.vs_current_bb = v.vs_current_bb /\ s.vs_current_bb = v.vs_current_bb` by
+    simp[Abbr `s`, Abbr `t`] >>
+  drule_all_then strip_assume_tac o2_active_lookup >>
+  `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` by simp[] >>
+  `get_instruction (o2_split_image e bb) t.vs_inst_idx = SOME j` by metis_tac[SOME_11] >>
+  drule_all_then strip_assume_tac o2_split_body_cursor >> metis_tac[]
+QED
+
+Definition o2_split_prefix_paired_def[local]:
+  o2_split_prefix_paired oracle f s0 m e n j t <=>
+    ?bb i s. o2_frame_prefix oracle f s0 i s /\
+      lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+      o2_split_body f bb m n s t /\
+      get_instruction (o2_split_image e bb) t.vs_inst_idx = SOME j
+End
+
+(* During forwarding, the source is still observed at its terminator. The
+   residual starts at the current target index, not at block entry. *)
+Definition o2_split_prefix_pending_def[local]:
+  o2_split_prefix_pending oracle f s0 m e n j t <=>
+    ?i s u w. o2_frame_prefix oracle f s0 i s /\
+      is_terminator i.inst_opcode /\ o2_oracle_step oracle i s = OK u /\
+      ~u.vs_halted /\ t.vs_current_bb = e.ocs_forward.bb_label /\
+      get_instruction e.ocs_forward t.vs_inst_idx = SOME j /\
+      o2_oracle_exec oracle e.ocs_forward t = OK w /\ o2_split_cut f m e n u w
+End
+
+Theorem o2_split_paired_at_active[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  o2_frame_prefix oracle f s0 i s /\ lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  o2_split_body f bb m n s t /\ active_inst g j t ==>
+  o2_split_prefix_paired oracle f s0 m e n j t
+Proof
+  strip_tac >> drule_then strip_assume_tac o2_edge_wf >>
+  drule_then assume_tac o2_edge_target_wf >>
+  drule_all_then assume_tac o2_split_body_lookup >>
+  drule_all_then strip_assume_tac o2_active_lookup >>
+  gvs[o2_split_prefix_paired_def] >> metis_tac[]
+QED
+
+Theorem o2_split_paired_start[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\ o2_split_cut f m e n s0 t0 /\
+  enters_block g t0 t /\ active_inst g j t ==>
+  o2_split_prefix_paired oracle f s0 m e n j t
+Proof
+  strip_tac >> drule_all_then strip_assume_tac o2_split_enters >>
+  drule_all_then assume_tac o2_frame_prefix_start >>
+  irule o2_split_paired_at_active >> metis_tac[]
+QED
+
+Theorem o2_split_paired_enter[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\ o2_split_cut f m e n u v /\
+  o2_frame_prefix oracle f s0 i s /\ is_terminator i.inst_opcode /\
+  o2_oracle_step oracle i s = OK u /\ ~u.vs_halted /\
+  enters_block g v t /\ active_inst g j t ==>
+  o2_split_prefix_paired oracle f s0 m e n j t
+Proof
+  strip_tac >> drule_all_then strip_assume_tac o2_split_enters >>
+  irule o2_split_paired_at_active >> simp[] >>
+  metis_tac[o2_frame_prefix_block]
+QED
+
+Theorem o2_split_aligned_ok[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  o2_split_prefix_paired oracle f s0 m e n j t /\ o2_oracle_step oracle j t = OK v ==>
+  ?bb i s u. o2_frame_prefix oracle f s0 i s /\
+    lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+    i.inst_opcode = j.inst_opcode /\ o2_oracle_step oracle i s = OK u /\
+    (if is_terminator j.inst_opcode then o2_split_exit oracle f g m e n u v
+     else o2_split_body f bb m n (u with vs_inst_idx := SUC s.vs_inst_idx)
+                                  (v with vs_inst_idx := SUC t.vs_inst_idx))
+Proof
+  rw[o2_split_prefix_paired_def] >> drule_then strip_assume_tac o2_edge_wf >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by
+    (drule_then assume_tac o2_frame_prefix_active >>
+     drule_all_then strip_assume_tac o2_active_lookup >> gvs[]) >>
+  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  drule_all o2_split_aligned_step >> disch_then (qspec_then `oracle` mp_tac) >>
+  simp[terminates_def] >> strip_tac >>
+  Cases_on `is_terminator j.inst_opcode` >> fs[] >> metis_tac[]
+QED
+
+Theorem o2_split_paired_next[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  o2_split_prefix_paired oracle f s0 m e n j t /\
+  ~is_terminator j.inst_opcode /\ o2_oracle_step oracle j t = OK v /\
+  active_inst g j' (v with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  o2_split_prefix_paired oracle f s0 m e n j' (v with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac o2_split_aligned_ok >>
+  qpat_x_assum `if _ then _ else _` mp_tac >> simp[] >> strip_tac >>
+  rename1 `o2_oracle_step oracle i s = OK u` >>
+  qmatch_asmsub_abbrev_tac `o2_split_body _ _ _ _ s' t'` >>
+  `s'.vs_current_bb = s.vs_current_bb` by
+    (simp[Abbr `s'`] >> metis_tac[o2_oracle_nonterm_keeps_bb]) >>
+  `lookup_block s'.vs_current_bb f.fn_blocks = SOME bb` by simp[] >>
+  `lookup_block t'.vs_current_bb g.fn_blocks = SOME (o2_split_image e bb)` by
+    (irule o2_split_body_lookup >> metis_tac[o2_edge_wf]) >>
+  `wf_function g` by metis_tac[o2_edge_target_wf] >>
+  drule_all_then strip_assume_tac o2_active_lookup >>
+  `get_instruction (o2_split_image e bb) t'.vs_inst_idx = SOME j'` by metis_tac[SOME_11] >>
+  drule_all_then strip_assume_tac o2_split_body_cursor >>
+  rename1 `active_inst f i' s'` >>
+  `o2_frame_prefix oracle f s0 i' s'` by
+    (qpat_x_assum `active_inst f i' s'` mp_tac >> simp[Abbr `s'`] >>
+     metis_tac[o2_frame_prefix_next]) >>
+  simp[o2_split_prefix_paired_def] >> metis_tac[]
+QED
+
+Theorem o2_split_target_labels[local]:
+  o2_cfg_split_shape (sr,f) e (tr,g) ==>
+  fn_labels g = fn_labels f ++ [e.ocs_forward.bb_label]
+Proof
+  simp[o2_cfg_split_shape_def] >> strip_tac >>
+  qpat_x_assum `insert_split_supply _ _ _ _ = _` mp_tac >>
+  simp[cfgNormDefsTheory.insert_split_supply_def] >> disch_then (SUBST1_TAC o SYM) >>
+  simp[fn_labels_def] >>
+  Cases_on `e.ocs_pred.bb_label = e.ocs_target.bb_label` >>
+  simp[cfgNormDefsTheory.update_phis_for_split_def,
+       cfgNormSimTheory.subst_label_terminator_bb_label]
+QED
+
+Theorem o2_split_offcut_label[local]:
+  o2_cfg_split_shape (sr,f) e (tr,g) /\ enters_block g v t /\
+  ~MEM v.vs_current_bb (fn_labels f) ==>
+  v.vs_current_bb = e.ocs_forward.bb_label
+Proof
+  strip_tac >> drule_then assume_tac o2_split_target_labels >>
+  fs[enters_block_def] >>
+  `MEM v.vs_current_bb (fn_labels g)` by
+    (pure_rewrite_tac[fn_labels_def, MEM_MAP] >> qexists_tac `bb` >>
+     metis_tac[lookup_block_label, lookup_block_MEM]) >>
+  qpat_x_assum `MEM _ (fn_labels g)` mp_tac >> simp[]
+QED
+
+Theorem o2_iter_entered[local]:
+  lookup_block v.vs_current_bb g.fn_blocks = SOME bb /\ enters_block g v t ==>
+  t.vs_current_bb = v.vs_current_bb /\
+  o2_oracle_iter oracle g v = o2_iter_exit (o2_oracle_exec oracle bb t)
+Proof
+  rw[enters_block_def] >> gvs[o2_oracle_iter_def, o2_oracle_block_def] >>
+  drule_then ACCEPT_TAC eval_phis_preserves_current_bb
+QED
+
+Theorem o2_iter_exit_OK[local]:
+  o2_iter_exit r = OK w ==> r = OK w
+Proof
+  Cases_on `r` >> simp[o2_iter_exit_def] >> rw[]
+QED
+
+Theorem o2_split_pending_enter[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  o2_frame_prefix oracle f s0 i s /\ is_terminator i.inst_opcode /\
+  o2_oracle_step oracle i s = OK u /\ ~u.vs_halted /\
+  ~MEM v.vs_current_bb (fn_labels f) /\ o2_oracle_iter oracle g v = OK w /\
+  o2_split_cut f m e n u w /\ enters_block g v t /\ active_inst g j t ==>
+  o2_split_prefix_pending oracle f s0 m e n j t
+Proof
+  strip_tac >> drule_then strip_assume_tac o2_edge_wf >>
+  drule_all_then assume_tac o2_split_offcut_label >>
+  `lookup_block v.vs_current_bb g.fn_blocks = SOME e.ocs_forward` by
+    metis_tac[o2_split_forward_lookup] >>
+  drule_all o2_iter_entered >> disch_then (qspec_then `oracle` strip_assume_tac) >>
+  `o2_oracle_exec oracle e.ocs_forward t = OK w` by metis_tac[o2_iter_exit_OK] >>
+  `wf_function g` by metis_tac[o2_edge_target_wf] >>
+  drule_all_then strip_assume_tac o2_active_lookup >>
+  gvs[o2_split_prefix_pending_def] >> metis_tac[]
+QED
+
+Theorem o2_split_paired_block[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  o2_split_prefix_paired oracle f s0 m e n j t /\
+  is_terminator j.inst_opcode /\ o2_oracle_step oracle j t = OK v /\
+  enters_block g v t' /\ active_inst g j' t' ==>
+  o2_split_prefix_paired oracle f s0 m e n j' t' \/
+  o2_split_prefix_pending oracle f s0 m e n j' t'
+Proof
+  strip_tac >> drule_all_then strip_assume_tac o2_split_aligned_ok >>
+  qpat_x_assum `if _ then _ else _` mp_tac >> simp[o2_split_exit_def] >> strip_tac
+  >- (disj1_tac >> irule o2_split_paired_enter >> metis_tac[]) >>
+  disj2_tac >> irule o2_split_pending_enter >> metis_tac[]
+QED
+
+Theorem o2_split_pending_next[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  o2_split_prefix_pending oracle f s0 m e n j t /\
+  ~is_terminator j.inst_opcode /\ o2_oracle_step oracle j t = OK v /\
+  active_inst g j' (v with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  o2_split_prefix_pending oracle f s0 m e n j' (v with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  rw[o2_split_prefix_pending_def] >>
+  qpat_x_assum `o2_oracle_exec _ _ _ = OK w` mp_tac >>
+  simp[Once o2_oracle_exec_def] >> strip_tac >>
+  `v.vs_current_bb = e.ocs_forward.bb_label` by
+    metis_tac[o2_oracle_nonterm_keeps_bb] >>
+  `lookup_block v.vs_current_bb g.fn_blocks = SOME e.ocs_forward` by
+    metis_tac[o2_edge_wf, o2_split_forward_lookup] >>
+  `wf_function g` by metis_tac[o2_edge_target_wf] >>
+  drule_all_then strip_assume_tac o2_active_lookup >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem o2_split_pending_block[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  o2_split_prefix_pending oracle f s0 m e n j t /\
+  is_terminator j.inst_opcode /\ o2_oracle_step oracle j t = OK v /\ ~v.vs_halted /\
+  enters_block g v t' /\ active_inst g j' t' ==>
+  o2_split_prefix_paired oracle f s0 m e n j' t'
+Proof
+  rw[o2_split_prefix_pending_def] >>
+  qpat_x_assum `o2_oracle_exec _ _ _ = OK w` mp_tac >>
+  simp[Once o2_oracle_exec_def] >> strip_tac >>
+  irule o2_split_paired_enter >> metis_tac[]
+QED
+
+Theorem o2_split_prefix_phases[local]:
+  !oracle g t0 j t. o2_frame_prefix oracle g t0 j t ==>
+  !P sr f m e tr n s0.
+    o2_cfg_split_edge P (sr,f) m e (tr,g) n /\ o2_split_cut f m e n s0 t0 ==>
+    o2_split_prefix_paired oracle f s0 m e n j t \/
+    o2_split_prefix_pending oracle f s0 m e n j t
+Proof
+  ho_match_mp_tac o2_frame_prefix_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
+  >- (disj1_tac >> irule o2_split_paired_start >> metis_tac[]) >>
+  first_x_assum (drule_all_then strip_assume_tac)
+  >- (disj1_tac >> irule o2_split_paired_next >> metis_tac[])
+  >- (disj2_tac >> irule o2_split_pending_next >> metis_tac[])
+  >- (irule o2_split_paired_block >> metis_tac[]) >>
+  disj1_tac >> irule o2_split_pending_block >> metis_tac[]
+QED
+
+Theorem o2_split_body_operand_agree[local]:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  o2_split_body f bb m n s t /\ get_instruction bb s.vs_inst_idx = SOME i ==>
+  !op. MEM op (inst_value_operands i) ==> eval_operand op s = eval_operand op t
+Proof
+  strip_tac >> drule_then strip_assume_tac o2_edge_wf >>
+  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed bb` by fs[wf_function_def] >>
+  fs[o2_split_body_def, get_instruction_def, AllCaseEqs()] >>
+  `i.inst_opcode <> PHI /\ MEM i bb.bb_instructions` by
+    metis_tac[EL_MEM, supply_body_non_phi] >>
+  drule_all_then strip_assume_tac o2_edge_value_operands >>
+  metis_tac[value_operands_subset]
+QED
+
+Theorem o2_split_frame_prefix_project:
+  o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
+  o2_split_cut f m e n s0 t0 /\ o2_frame_prefix oracle g t0 j t ==>
+    (?bb i s. o2_frame_prefix oracle f s0 i s /\
+      lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+      lookup_block t.vs_current_bb g.fn_blocks = SOME (o2_split_image e bb) /\
+      s.vs_inst_idx = t.vs_inst_idx /\
+      get_instruction bb s.vs_inst_idx = SOME i /\
+      get_instruction (o2_split_image e bb) t.vs_inst_idx = SOME j /\
+      supply_state_agree f s (t with vs_labels := s.vs_labels) /\
+      (!op. MEM op (inst_value_operands i) ==> eval_operand op s = eval_operand op t)) \/
+    MEM j e.ocs_forward.bb_instructions
+Proof
+  strip_tac >> drule_all_then strip_assume_tac o2_split_prefix_phases
+  >- (disj1_tac >> fs[o2_split_prefix_paired_def] >>
+      drule_then strip_assume_tac o2_edge_wf >>
+      `get_instruction bb s.vs_inst_idx = SOME i` by
+        (qpat_assum `o2_frame_prefix _ f _ _ _`
+           (assume_tac o MATCH_MP o2_frame_prefix_active) >>
+         drule_all_then strip_assume_tac o2_active_lookup >> gvs[]) >>
+      drule_all_then assume_tac o2_split_body_lookup >>
+      qexistsl_tac [`bb`, `i`, `s`] >> simp[] >>
+      conj_tac >- fs[o2_split_body_def] >>
+      conj_tac >- fs[o2_split_body_def] >>
+      rpt strip_tac >> irule o2_split_body_operand_agree >> metis_tac[]) >>
+  fs[o2_split_prefix_pending_def, get_instruction_def, AllCaseEqs()] >>
+  metis_tac[EL_MEM]
 QED

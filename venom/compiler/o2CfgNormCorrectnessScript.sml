@@ -1,6 +1,7 @@
 Theory o2CfgNormCorrectness
 Ancestors
   o2CfgNormChunks o2CfgNormShape o2CfgNormFrameFuel o2DataLayout
+  o2CfgNormFrameTrace o2CfgNormFramePrefix o2CfgNormCallOracle
   o1PassLift o1PassContract o1ContractCfgNorm venomInst venomState
   passSimulationDefs venomExecSemantics rich_list list option arithmetic
 
@@ -162,4 +163,44 @@ Proof
   conj_tac >- metis_tac[cfg_norm_stage_step_layout_pullback] >>
   conj_tac >- metis_tac[cfg_norm_stage_step_data_labels] >>
   metis_tac[cfg_norm_stage_step_data_refs]
+QED
+
+Theorem cfg_norm_stage_step_frame_sim_rf:
+  cfg_norm_stage_step unit relss ctx /\ unit_data_refs_ok unit /\
+  EVERY wf_ssa unit.cu_context.ctx_functions /\
+  EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  EVERY first_block_no_preds unit.cu_context.ctx_functions /\
+  i < LENGTH unit.cu_context.ctx_functions /\
+  fn_entry_state (EL i unit.cu_context.ctx_functions) s0 /\
+  labels_relabeled unit (FLAT relss) s0 t0 /\
+  djmp_targets_resolve s0.vs_labels unit.cu_context /\
+  djmp_targets_resolve t0.vs_labels ctx /\
+  frame_reach ctx (EL i ctx.ctx_functions) t0 inst' t /\
+  inst_mem_ranges inst' t <> [] /\
+  ~in_revert_forward (EL i ctx.ctx_functions) t ==>
+  ?inst s.
+    frame_reach unit.cu_context (EL i unit.cu_context.ctx_functions) s0 inst s /\
+    ~in_revert_forward (EL i unit.cu_context.ctx_functions) s /\
+    mem_corr inst s inst' t
+Proof
+  strip_tac >>
+  drule_all o2_cfg_norm_stage_trace >> simp[] >> strip_tac >>
+  rename1 `o2_cfg_split_trace _ (sr,_) _ rows _ _` >>
+  `o2_trace_cut (sr, EL i unit.cu_context.ctx_functions)
+    s0.vs_labels rows t0.vs_labels s0 t0` by
+    (drule_then strip_assume_tac o2_cfg_trace_entry >>
+     fs[labels_relabeled_def] >> metis_tac[]) >>
+  `wf_function (EL i unit.cu_context.ctx_functions) /\
+   fn_inst_wf (EL i unit.cu_context.ctx_functions)` by fs[EVERY_EL] >>
+  drule_then strip_assume_tac o2_frame_reach_to_prefix >>
+  first_x_assum (qspec_then `k` assume_tac) >> fs[] >>
+  drule o2_cfg_trace_frame_prefix_sim_rf >> simp[] >> strip_tac >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  rename1 `o2_frame_prefix _ (EL i unit.cu_context.ctx_functions) s0 inst s` >>
+  drule_all_then strip_assume_tac o2_stage_ctx_chunk >>
+  `o2_oracle_agree (o2_real_oracle ctx t0.vs_labels k)
+    (o2_real_oracle unit.cu_context s0.vs_labels k)` by
+    (irule o2_ctx_chunk_reverse_oracle_agree >> metis_tac[]) >>
+  qexistsl_tac [`inst`,`s`] >> simp[] >> metis_tac[o2_frame_prefix_to_reach]
 QED

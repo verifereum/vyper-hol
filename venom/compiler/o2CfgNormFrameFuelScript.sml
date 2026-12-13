@@ -439,3 +439,14 @@ Proof
   drule o2_ctx_reverse_fuel >> disch_then (qspecl_then [`k`,`k`] mp_tac) >>
   simp[o2_ctx_frame_at_def] >> metis_tac[]
 QED
+
+Theorem o2_ctx_chunk_reverse_oracle_agree:
+  o2_ctx_chunk_ok M R C D m n ==>
+  o2_oracle_agree (o2_real_oracle D n k) (o2_real_oracle C m k)
+Proof
+  strip_tac >> irule o2_real_oracle_entry_agree >>
+  qexists_tac `\g f t s. R f g s t` >>
+  conj_tac >- (irule o2_ctx_chunk_entries_rev >> metis_tac[]) >>
+  drule o2_ctx_reverse_fuel >>
+  disch_then (qspecl_then [`k`,`k`] mp_tac) >> simp[]
+QED
