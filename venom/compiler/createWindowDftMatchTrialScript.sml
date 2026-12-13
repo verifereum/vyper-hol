@@ -1,6 +1,7 @@
 Theory createWindowDftMatchTrial
 Ancestors
   createWindowDftOrderTrial createWindowDftTrial dftScheduleOrder dftWf
+  dftRunRel dftAvailability
   venomInst venomEffects venomWf venomState venomExecSemantics
   list rich_list pred_set finite_map sorting
 
@@ -320,13 +321,16 @@ QED
 Theorem create_window_preserves_memory_fmp:
   !cont fn PG s G0 tn0 tv tr tw G tn w.
     create_window cont fn PG s G0 tn0 tv tr tw G tn w ==>
-    {Eff_MEMORY; Eff_BALANCE} SUBSET tr /\
+    all_effects SUBSET tr /\
     w.vs_memory = s.vs_memory /\ w.vs_initial_fmp = s.vs_initial_fmp
 Proof
   ho_match_mp_tac create_window_ind >> rpt conj_tac >> rpt strip_tac >>
-  simp[SUBSET_DEF, jump_to_def, read_effects_def, all_effects_def] >>
-  fs[SUBSET_DEF, read_effects_def, all_effects_def]
-  >- (`{Eff_MEMORY; Eff_BALANCE} SUBSET tr` by simp[SUBSET_DEF] >>
+  simp[jump_to_def, read_effects_def] >>
+  fs[read_effects_def] >>
+  all_tac
+  >>~- ([`all_effects SUBSET _ UNION _`], fs[SUBSET_DEF] >> metis_tac[])
+  >- (`{Eff_MEMORY; Eff_BALANCE} SUBSET tr` by
+        fs[SUBSET_DEF, all_effects_def] >>
       drule_all window_independent_preserves_memory >> simp[])
   >- (drule ctxLookupAgreeHelpersTheory.step_inst_base_initial_fmp >> simp[])
   >- (drule window_phi_frame >> simp[jump_to_def])
@@ -372,4 +376,59 @@ Proof
   irule id_before_trans >> conj_tac
   >- (gvs[] >> irule trial_window_order_distinct >> simp[]) >>
   qexists_tac `c.inst_id` >> simp[]
+QED
+
+Theorem trial_window_operands_defined:
+  wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
+  dft_remaining_inv fn bb (skipped ++ x::post) w /\
+  window_skipped_fields skipped tv tr tw /\ ~window_dependent tv tr tw x /\
+  ~is_terminator x.inst_opcode /\ ~MEM x.inst_opcode [INVOKE; CODECOPY] ==>
+  !op. MEM op x.inst_operands ==> ?v. eval_operand op w = SOME v
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`ops` |-> `x.inst_operands`, `s` |-> `w`]
+    dft_swap_operand_defined) >> impl_tac >- (
+  drule_all dft_remaining_inv_head_order >> strip_tac >>
+  fs[dft_remaining_inv_def] >> conj_tac
+  >- (mp_tac (Q.INST [`inst` |-> `x`, `s` |-> `w`, `fn` |-> `fn`, `bb` |-> `bb`]
+        dft_ready_operand_defined) >>
+      `x.inst_opcode <> PHI` by (strip_tac >> gvs[is_pseudo_def]) >>
+      `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
+        metis_tac[wf_fn_block_inst_ids_distinct] >>
+      simp[] >> impl_tac >- (rpt strip_tac >>
+      Cases_on `MEM d skipped`
+      >- (`v IN tv` by
+            (fs[window_skipped_fields_def, IN_BIGUNION, MEM_MAP] >> metis_tac[]) >>
+          fs[window_dependent_def, inst_uses_def, MEM_operand_vars_eq_Var,
+             DISJOINT_DEF, EXTENSION] >> metis_tac[]) >>
+      `d <> x /\ ~MEM d post` by
+        metis_tac[id_before_asym, id_before_distinct_endpoints] >>
+      qpat_x_assum `!d v. _` irule >> qexists_tac `d` >> simp[]) >>
+      simp[]) >>
+  metis_tac[]) >> simp[]
+QED
+
+Theorem trial_window_step_without_assert:
+  inst_wf x /\ ~is_pseudo x.inst_opcode /\ ~is_terminator x.inst_opcode /\
+  ~MEM x.inst_opcode [ALLOCA; ASSERT; ASSERT_UNREACHABLE] /\
+  all_effects SUBSET tr /\ ~window_dependent tv tr tw x /\
+  (!op. MEM op x.inst_operands ==> ?v. eval_operand op w = SOME v) ==>
+  ?w'. step_inst_base x w = OK w'
+Proof
+  strip_tac >>
+  `opcode_fail_class x.inst_opcode = NoFail /\
+   ~dft_swap_runtime_error_opcode x.inst_opcode /\ x.inst_opcode <> INVOKE` by
+    (`!opc. ~is_terminator opc /\ ~MEM opc [ASSERT; ASSERT_UNREACHABLE] /\
+         (opcode_fail_class opc <> NoFail \/ dft_swap_runtime_error_opcode opc \/
+          opc = INVOKE) ==>
+         ?eff. eff IN all_effects /\ eff IN window_write_effects opc` by
+       (Cases >> simp[opcode_fail_class_def, is_terminator_def,
+          dft_swap_runtime_error_opcode_def, window_write_effects_def,
+          write_effects_def, all_effects_def] >> metis_tac[]) >>
+     qpat_x_assum `~window_dependent _ _ _ _` mp_tac >>
+     simp[window_dependent_def, SUBSET_DEF, DISJOINT_DEF, EXTENSION] >>
+     fs[SUBSET_DEF] >> metis_tac[]) >>
+  mp_tac (Q.INST [`inst` |-> `x`, `s` |-> `w`, `fuel` |-> `0`]
+    dft_swap_guarded_nofail_total) >>
+  fs[step_inst_non_invoke]
 QED
