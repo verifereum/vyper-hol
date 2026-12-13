@@ -511,25 +511,21 @@ Theorem iter_prefix_fuel[local]:
   (!c t e W E. fuel_ok W {} E (compile_expr c t e)) /\
   cenv_ptrs_in Wv ce /\ stmt_exits_in E ce lc ==>
   fuel_okS (\s. cenv_ptrs_below s.cs_next_var ce) Wv {} E
-    (let arr_ty = expr_type arr_e in
-     let is_dynamic = (case arr_ty of ArrayT _ (Dynamic _) => T | _ => F) in
-     let count = (case arr_ty of ArrayT _ (Dynamic n) => n
-                               | ArrayT _ (Fixed n) => n | _ => 0) in
-     do arr_vv <- compile_expr ce arr_ty arr_e;
+    (do arr_vv <- compile_expr ce (expr_type arr_e) arr_e;
         arr_op <- return (vv_operand arr_vv);
         loc <- return (case vv_location arr_vv of SOME l => l | NONE => LocMemory);
-        len_op <- (if is_dynamic then
+        len_op <- (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
           compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr_op
-          else return (Lit (n2w count)));
+          else return (Lit (n2w (case expr_type arr_e of
+            ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))));
         body_cenv <- declare_local ce id fty;
         emit_local_alloca body_cenv id;
-        staged <- (if loc ≠ LocMemory ∧ ¬punnable ce
-                      (case arr_ty of ArrayT et _ => et | _ => fty) fty then
-                   do buf <- compile_alloc_buffer (type_memory_bytes ce
-                               (case arr_ty of ArrayT et _ => et | _ => fty));
-                      return (SOME buf.buf_operand)
-                   od
-                 else return NONE);
+        arr_elem_ty <- return (case expr_type arr_e of ArrayT et _ => et | _ => fty);
+        staged <- (if loc ≠ LocMemory ∧ ¬punnable ce arr_elem_ty fty then
+                     do buf <- compile_alloc_buffer (type_memory_bytes ce arr_elem_ty);
+                        return (SOME buf.buf_operand)
+                     od
+                   else return NONE);
         entry_lbl <- fresh_label "iter_entry";
         cond_lbl <- fresh_label "iter_cond";
         body_lbl <- fresh_label "iter_body";
@@ -539,8 +535,9 @@ Theorem iter_prefix_fuel[local]:
         new_block entry_lbl;
         idx_var <- fresh_var;
         emit_inst ASSIGN [Lit 0w] [idx_var];
-        (if is_dynamic then
-          do invalid <- emit_op GT [len_op; Lit (n2w count)];
+        (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
+          do invalid <- emit_op GT [len_op; Lit (n2w (case expr_type arr_e of
+               ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))];
              valid <- emit_op ISZERO [invalid];
              emit_void ASSERT [valid] od
          else return ());
@@ -549,8 +546,7 @@ Theorem iter_prefix_fuel[local]:
      od)
 Proof
   rpt strip_tac >> irule fuel_okS_of_ok >>
-  simp_tac std_ss [LET_THM, declare_local_def, comp_bind_assoc,
-                   comp_bind_return] >>
+  simp_tac std_ss [declare_local_def, comp_bind_assoc, comp_bind_return] >>
   Cases_on `ce.ce_alloca_locals` >> simp[comp_bind_assoc, comp_bind_return] >>
   fuel_auto [fuel_ok_compile_ptr_load, fuel_ok_emit_local_alloca, fuel_ok_compile_alloc_buffer,
              fuel_ok_emit_op, fuel_ok_emit_void, fuel_ok_emit_inst_jmp,
@@ -564,22 +560,18 @@ Theorem iter_prefix_protected[local]:
   (!c t e W E. fuel_ok W {} E (compile_expr c t e)) /\
   cenv_ptrs_in Wv ce /\ stmt_exits_in E ce lc /\
   cenv_ptrs_below s.cs_next_var ce /\
-  (let arr_ty = expr_type arr_e in
-   let is_dynamic = (case arr_ty of ArrayT _ (Dynamic _) => T | _ => F) in
-   let count = (case arr_ty of ArrayT _ (Dynamic n) => n
-                             | ArrayT _ (Fixed n) => n | _ => 0) in
-   do arr_vv <- compile_expr ce arr_ty arr_e;
+  (do arr_vv <- compile_expr ce (expr_type arr_e) arr_e;
       arr_op <- return (vv_operand arr_vv);
       loc <- return (case vv_location arr_vv of SOME l => l | NONE => LocMemory);
-      len_op <- (if is_dynamic then
+      len_op <- (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
         compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr_op
-        else return (Lit (n2w count)));
+        else return (Lit (n2w (case expr_type arr_e of
+          ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))));
       body_cenv <- declare_local ce id fty;
       emit_local_alloca body_cenv id;
-      staged <- (if loc ≠ LocMemory ∧ ¬punnable ce
-                      (case arr_ty of ArrayT et _ => et | _ => fty) fty then
-                   do buf <- compile_alloc_buffer (type_memory_bytes ce
-                               (case arr_ty of ArrayT et _ => et | _ => fty));
+      arr_elem_ty <- return (case expr_type arr_e of ArrayT et _ => et | _ => fty);
+      staged <- (if loc ≠ LocMemory ∧ ¬punnable ce arr_elem_ty fty then
+                   do buf <- compile_alloc_buffer (type_memory_bytes ce arr_elem_ty);
                       return (SOME buf.buf_operand)
                    od
                  else return NONE);
@@ -592,8 +584,9 @@ Theorem iter_prefix_protected[local]:
       new_block entry_lbl;
       idx_var <- fresh_var;
       emit_inst ASSIGN [Lit 0w] [idx_var];
-      (if is_dynamic then
-        do invalid <- emit_op GT [len_op; Lit (n2w count)];
+      (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
+        do invalid <- emit_op GT [len_op; Lit (n2w (case expr_type arr_e of
+             ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))];
            valid <- emit_op ISZERO [invalid];
            emit_void ASSERT [valid] od
        else return ());
@@ -865,22 +858,18 @@ Theorem iter_slice_contract[local]:
        (compile_stmts bc lc ty body)) /\
   cenv_ptrs_in Wv ce /\ stmt_exits_in E ce lc /\
   cenv_ptrs_below s.cs_next_var ce /\ p.cs_next_var <= b0.cs_next_var /\
-  (let arr_ty = expr_type arr_e in
-   let is_dynamic = (case arr_ty of ArrayT _ (Dynamic _) => T | _ => F) in
-   let count = (case arr_ty of ArrayT _ (Dynamic n) => n
-                             | ArrayT _ (Fixed n) => n | _ => 0) in
-   do arr_vv <- compile_expr ce arr_ty arr_e;
+  (do arr_vv <- compile_expr ce (expr_type arr_e) arr_e;
       arr_op <- return (vv_operand arr_vv);
       loc <- return (case vv_location arr_vv of SOME l => l | NONE => LocMemory);
-      len_op <- (if is_dynamic then
+      len_op <- (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
         compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr_op
-        else return (Lit (n2w count)));
+        else return (Lit (n2w (case expr_type arr_e of
+          ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))));
       body_cenv <- declare_local ce id fty;
       emit_local_alloca body_cenv id;
-      staged <- (if loc ≠ LocMemory ∧ ¬punnable ce
-                      (case arr_ty of ArrayT et _ => et | _ => fty) fty then
-                   do buf <- compile_alloc_buffer (type_memory_bytes ce
-                               (case arr_ty of ArrayT et _ => et | _ => fty));
+      arr_elem_ty <- return (case expr_type arr_e of ArrayT et _ => et | _ => fty);
+      staged <- (if loc ≠ LocMemory ∧ ¬punnable ce arr_elem_ty fty then
+                   do buf <- compile_alloc_buffer (type_memory_bytes ce arr_elem_ty);
                       return (SOME buf.buf_operand)
                    od
                  else return NONE);
@@ -893,22 +882,25 @@ Theorem iter_slice_contract[local]:
       new_block entry_lbl;
       idx_var <- fresh_var;
       emit_inst ASSIGN [Lit 0w] [idx_var];
-      (if is_dynamic then
-        do invalid <- emit_op GT [len_op; Lit (n2w count)];
-           valid <- emit_op ISZERO [invalid]; emit_void ASSERT [valid] od
+      (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
+        do invalid <- emit_op GT [len_op; Lit (n2w (case expr_type arr_e of
+             ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))];
+           valid <- emit_op ISZERO [invalid];
+           emit_void ASSERT [valid] od
        else return ());
       return (body_cenv,arr_op,loc,len_op,idx_var,
               cond_lbl,body_lbl,incr_lbl,exit_lbl,staged)
    od) s = ((bc,arr,loc,lenop,idx,cl,bl,il,xl,staged),p) /\
-  (let arr_ty = expr_type arr_e in
-   let is_dynamic = (case arr_ty of ArrayT _ (Dynamic _) => T | _ => F) in
-   let arr_elem_ty = (case arr_ty of ArrayT et _ => et | _ => fty) in
-   do offset_base <- return (if is_dynamic then word_scale loc else 0);
+  (do offset_base <- return
+        (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F)
+         then word_scale loc else 0);
       idx_offset <- emit_op MUL [Var idx;
-        Lit (n2w (elem_size_in_location ce loc arr_elem_ty))];
+        Lit (n2w (elem_size_in_location ce loc
+          (case expr_type arr_e of ArrayT et _ => et | _ => fty)))];
       total_offset <- (if offset_base > 0 then
         emit_op ADD [Lit (n2w offset_base);idx_offset] else return idx_offset);
       elem_ptr <- emit_op ADD [arr;total_offset];
+      arr_elem_ty <- return (case expr_type arr_e of ArrayT et _ => et | _ => fty);
       (case FLOOKUP bc.ce_vars id of
            SOME (MemLoc off _) =>
              (case staged of
@@ -965,9 +957,11 @@ Proof
      first_x_assum drule >> strip_tac >>
      metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   qpat_x_assum `!bc lc W E. _` drule_all >>
-  disch_then (mp_tac o GEN_ALL o MATCH_MP iter_body_slice_fuel) >>
+  disch_then
+    (mp_tac o GEN_ALL o SIMP_RULE std_ss [comp_bind_return] o
+     MATCH_MP iter_body_slice_fuel) >>
   qpat_x_assum `_ b0 = ((),b1)`
-    (assume_tac o SIMP_RULE std_ss [LET_THM]) >>
+    (assume_tac o SIMP_RULE std_ss [comp_bind_return]) >>
   simp_tac bool_ss [fuel_okS_def] >>
   disch_then (drule_all_then strip_assume_tac) >>
   metis_tac[]
@@ -1233,7 +1227,7 @@ Proof
   drule_all iter_control_contract >> strip_tac >>
   `p.cs_next_var <= b0.cs_next_var` by decide_tac >>
   RULE_ASSUM_TAC (SIMP_RULE std_ss [comp_bind_return]) >>
-  drule_all (SIMP_RULE std_ss [LET_THM, comp_bind_return] iter_slice_contract) >> strip_tac >>
+  drule_all (SIMP_RULE std_ss [comp_bind_return] iter_slice_contract) >> strip_tac >>
   drule_all iter_layout_structure >> strip_tac >>
   simp[] >>
   rename1 `frag_fuel Wv {} E st p Kpre` >>
