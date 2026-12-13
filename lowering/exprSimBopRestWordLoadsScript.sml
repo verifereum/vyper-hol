@@ -124,24 +124,6 @@ Proof
 QED
 
 (* Transport both immutable representation alternatives through an array index. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `evaluate_type (get_tenv cx) (ArrayT ty bd) = SOME (ArrayTV et bd)` by
-    (fs[immutable_holds_def, evaluate_type_def, AllCaseEqs()]) >>
-  irule exprSimPropsTheory.immutable_holds_sub >>
-  `type_memory_size et = 32` by metis_tac[exprSimPropsTheory.word_tv_memory_size] >>
-  `well_formed_type_value et` by metis_tac[evaluate_type_well_formed] >>
-  `value_has_type et v` by
-    (irule vyperAssignPreservesTypeTheory.array_index_has_type >> metis_tac[]) >>
-  `sub_layout (ArrayTV et bd) (ArrayV av)
-     ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) et v` by
-    (irule rest_word_array_sub_layout >> simp[]) >>
-  qexistsl [`et`, `v`, `ArrayTV et bd`, `ArrayV av`, `ArrayT ty bd`,
-            `Value (ArrayV av)`] >>
-  simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def]
-QED
-*)
 Theorem rest_word_array_immutable_index:
   immutable_holds cenv cx (ArrayT ty bd) (Value (ArrayV av)) w es s /\
   is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME et /\
@@ -158,7 +140,20 @@ Theorem rest_word_array_immutable_index:
   immutable_holds cenv cx ty (Value v)
     (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)) es s
 Proof
-  cheat
+  strip_tac >>
+  `evaluate_type (get_tenv cx) (ArrayT ty bd) = SOME (ArrayTV et bd)` by
+    gvs[immutable_holds_def, evaluate_type_def, AllCaseEqs()] >>
+  irule exprSimPropsTheory.immutable_holds_sub >>
+  `type_memory_size et = 32` by metis_tac[exprSimPropsTheory.word_tv_memory_size] >>
+  `well_formed_type_value et` by metis_tac[evaluate_type_well_formed] >>
+  `value_has_type et v` by
+    (irule vyperAssignPreservesTypeTheory.array_index_has_type >> metis_tac[]) >>
+  `sub_layout (ArrayTV et bd) (ArrayV av)
+     ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) et v` by
+    (irule rest_word_array_sub_layout >> simp[]) >>
+  qexistsl [`et`, `v`, `ArrayTV et bd`, `ArrayV av`, `ArrayT ty bd`,
+            `Value (ArrayV av)`] >>
+  simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def]
 QED
 
 Theorem rest_word_vv_memory_rep:
@@ -214,14 +209,6 @@ Proof
   simp[GSYM mem_word_at_eq_mload]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all rest_word_array_immutable_index >> strip_tac >>
-  Cases_on `cenv.ce_is_ctor`
-  >- (drule_all immutable_holds_iload >> simp[]) >>
-  drule_all immutable_holds_dload >> simp[]
-QED
-*)
 Theorem rest_word_array_immutable_load:
   stmt_state_rel H ctx func cenv cx es s /\
   immutable_holds cenv cx (ArrayT ty bd) (Value (ArrayV av)) w es s /\
@@ -236,7 +223,28 @@ Theorem rest_word_array_immutable_load:
        ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)))
        s.vs_data_section ++ REPLICATE 32 0w))) = typed_val_to_w256 et v
 Proof
-  cheat
+  strip_tac >>
+  `evaluate_type (get_tenv cx) (ArrayT ty bd) = SOME (ArrayTV et bd)` by
+    gvs[immutable_holds_def, evaluate_type_def, AllCaseEqs()] >>
+  `type_memory_size et = 32` by metis_tac[exprSimPropsTheory.word_tv_memory_size] >>
+  drule_all exprSimCopyTheory.immutable_holds_bounds >> strip_tac >>
+  drule_all rest_word_array_element_extent >> strip_tac >>
+  `!b.
+     (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+       SOME b ==>
+     w2n (b + w) + ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) <
+       dimword (:256)` by
+    (drule stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     Cases_on `cenv.ce_imm_alloca` >> simp[immutable_base_zero_def] >>
+     rpt strip_tac >> gvs[wordsTheory.WORD_ADD_0] >> decide_tac) >>
+  `immutable_holds cenv cx ty (Value v)
+    (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)) es s` by
+    (irule rest_word_array_immutable_index >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`av`, `et`] >> simp[]) >>
+  Cases_on `cenv.ce_is_ctor`
+  >- (drule_all immutable_holds_iload >> simp[]) >>
+  drule_all immutable_holds_dload >> simp[]
 QED
 
 Theorem rest_word_vv_memory_offset:

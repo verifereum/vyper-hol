@@ -236,31 +236,6 @@ Proof
 QED
 
 (* Allocation changes provenance monotonically, but not the represented value. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
-  `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
-    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[]) >>
-  `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
-    (irule vv_at_alloc_mono_frame >> qexistsl [`s`, `sm`] >> simp[]) >>
-  `post_value_type ce e <> expr_type e ==>
-    vv_own ce cx (post_value_type ce e) sa sn ee tv vv u` by
-    (strip_tac >> irule vv_own_alloc_mono_frame >>
-     qexistsl [`s`, `sm`] >> simp[]) >>
-  `locals_kept ce es ee s0 u` by
-    (irule locals_kept_mem_tail >> goal_assum (drule_at Any) >> simp[]) >>
-  `vv_storage_live H cx vv ee s ==> vv_storage_live H cx vv ee u` by
-    (Cases_on `vv` >> fs[contextTheory.vv_operand_def]) >>
-  `~expr_has_effect e ==> pure_frame ce func es sa s0 u` by
-    (strip_tac >> irule pure_frame_mem_tail >> qexists_tac `s` >> simp[]) >>
-  `vv_place_ptr ce cx ee u tv vv` by
-    (irule vv_place_ptr_vars_frame >> qexists_tac `s` >> simp[] >>
-     first_assum ACCEPT_TAC) >>
-  simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
-QED
-*)
 Theorem vv_post_alloc_mono_frame:
   vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
   stmt_state_rel H ctx func ce cx ee u /\
@@ -278,7 +253,29 @@ Theorem vv_post_alloc_mono_frame:
     lookup_var q s = SOME w ==> lookup_var q u = SOME w) ==>
   vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+  `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
+    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[] >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
+  `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
+    (irule vv_at_alloc_mono_frame >> qexistsl [`s`, `sm`] >> simp[]) >>
+  `post_value_type ce e <> expr_type e ==>
+    vv_own ce cx (post_value_type ce e) sa sn ee tv vv u` by
+    (strip_tac >> irule vv_own_alloc_mono_frame >>
+     qexistsl [`s`, `sm`] >> simp[]) >>
+  `locals_kept ce es ee s0 u` by
+    (irule locals_kept_mem_tail >> goal_assum (drule_at Any) >> simp[]) >>
+  `vv_storage_live H cx vv ee s ==> vv_storage_live H cx vv ee u` by
+    (Cases_on `vv` >> fs[contextTheory.vv_operand_def]) >>
+  `~expr_has_effect e ==> pure_frame ce func es sa s0 u` by
+    (strip_tac >> irule pure_frame_mem_tail >> qexists_tac `s` >> simp[]) >>
+  `vv_place_ptr ce cx ee u tv vv` by
+    (irule vv_place_ptr_vars_frame >> qexists_tac `s` >> simp[] >>
+     first_assum ACCEPT_TAC) >>
+  simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
 QED
 
 Theorem alloc_unwrap_physical_post_frag:
