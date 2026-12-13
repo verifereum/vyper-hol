@@ -291,7 +291,25 @@ Proof
   fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem reason_head_vv_post:
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+  fn_inst_ids_distinct func /\
+  MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
+    [STRING #"%" (toString vn)]) (fn_insts func) /\
+  MEM (mk_inst (id+3) ALLOCA [Lit (n2w M)]
+    [STRING #"%" (toString (vn+2))]) (fn_insts func) /\
+  (!k. k < 3 ==> not_local_ptr cenv ee.scopes (STRING #"%" (toString (vn+k)))) /\
+  (!x k. vv_operand vv = Var x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  (!x k. not_fresh_at sa x /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))) /\
+  64+M < dimword (:256) /\ sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= id /\
+  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
+    read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
+  run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
+  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >>
   `run_inst_seq (revert_reason_prefix id vn M) s = OK t` by
@@ -309,6 +327,13 @@ Proof
      disch_then (qspec_then `vv_operand vv` mp_tac) >>
      impl_tac >- (qpat_x_assum `!x k. vv_operand vv = Var x /\ _ ==> _` mp_tac >>
                   simp[ADD_COMM]) >> simp[]) >>
+  `!x k. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME (Var x) /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))` by
+    (rpt gen_tac >> strip_tac >>
+     `not_fresh_at sa x` by (irule local_ptrs_reserved_imm_base >>
+       qexists_tac `cenv` >> simp[]) >>
+     qpat_assum `!x k. not_fresh_at sa x /\ _ ==> _`
+       (qspecl_then [`x`,`k`] MATCH_MP_TAC) >> simp[]) >>
   fs[vv_post_def] >>
   rpt conj_tac
   >- (irule revertReasonPrefixPtrTheory.revert_reason_prefix_state_rel >>
@@ -333,38 +358,12 @@ Proof
   drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) reason_head_pure_frame >>
   disch_then drule >> disch_then (qspecl_then [`t`, `sm`] mp_tac) >> simp[ADD_COMM]
 QED
-*)
-Theorem reason_head_vv_post:
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
-  fn_inst_ids_distinct func /\
-  MEM (mk_inst id ALLOCA [Lit (n2w (64+M))]
-    [STRING #"%" (toString vn)]) (fn_insts func) /\
-  MEM (mk_inst (id+3) ALLOCA [Lit (n2w M)]
-    [STRING #"%" (toString (vn+2))]) (fn_insts func) /\
-  (!k. k < 3 ==> not_local_ptr cenv ee.scopes (STRING #"%" (toString (vn+k)))) /\
-  (!x k. vv_operand vv = Var x /\ k < 3 ==>
-    x <> STRING #"%" (toString (vn+k))) /\
-  (!x k. not_fresh_at sa x /\ k < 3 ==>
-    x <> STRING #"%" (toString (vn+k))) /\
-  64+M < dimword (:256) /\ sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= id /\
-  local_ptrs_reserved cenv sa /\ MAP FDOM es.scopes = MAP FDOM ee.scopes /\
-  (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
-    read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
-  run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
-Proof
-  cheat
-QED
 
-(*
 Resume reason_head_vv_post[at]:
   irule vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sm`] >>
   simp[]
 QED
-*)
 
-(*
 Resume reason_head_vv_post[old_memory]:
   rpt strip_tac >>
   `FLOOKUP s.vs_allocas aid = SOME (off,sz)` by metis_tac[] >>
@@ -377,9 +376,7 @@ Resume reason_head_vv_post[old_memory]:
   simp[] >> qpat_x_assum `!aid off sz. _` irule >>
   conj_tac >- (first_assum ACCEPT_TAC) >> qexists_tac `aid` >> simp[]
 QED
-*)
 
-(*
 Resume reason_head_vv_post[locals]:
   irule exprSimPropsTheory.locals_kept_regions_tail >>
   qexists_tac `s` >> simp[] >> rpt strip_tac >>
@@ -392,9 +389,8 @@ Resume reason_head_vv_post[locals]:
   impl_tac >- (simp[ADD_COMM] >> disj2_tac >>
     qexistsl_tac [`n`, `b`, `sz`] >> simp[]) >> simp[]
 QED
-*)
 
-(* Finalise reason_head_vv_post *)
+Finalise reason_head_vv_post
 
 Theorem reason_head_ptr_vv_ok:
   stmt_state_rel H ctx func cenv cx es s /\ fn_inst_ids_distinct func /\
