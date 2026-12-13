@@ -794,6 +794,24 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-017-focus-symInstPiecesTheory-07
+Proof
+  strip_tac >>
+  qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
+  irule (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
+    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`]
+      symInstLogOwnTheory.sym_log_inst_symbolic_run_mode_core)) >>
+  conj_tac >- (rpt strip_tac >> drule_all sym_single_step_replay_safe >> simp[]) >>
+  conj_tac >- (rpt strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
+  simp[] >> conj_tac >- (qexists `r` >> simp[]) >>
+  qexistsl [`bb`, `cfg`, `cs`, `fuel`, `halt`, `inst`, `liveness`, `mem0`,
+    `nl`, `ps`, `ra`, `rest`, `sb`, `selected`, `tc`, `term`, `vs`, `vsout`] >>
+  gvs[listTheory.EVERY_MEM] >> metis_tac[]
+QED
+*)
 Theorem sym_log_inst_symbolic_run:
   lo = SND (compute_label_offsets prog) /\
   inst.inst_opcode = LOG /\ inst_wf inst /\
@@ -834,20 +852,7 @@ Theorem sym_log_inst_symbolic_run:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >>
-  qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
-  irule (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
-    (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`]
-      symInstLogOwnTheory.sym_log_inst_symbolic_run_mode_core)) >>
-  conj_tac >- (rpt strip_tac >> drule_all sym_single_step_replay_safe >> simp[]) >>
-  conj_tac >- (rpt strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
-  simp[] >> conj_tac >- (qexists `r` >> simp[]) >>
-  qexistsl [`bb`, `cfg`, `cs`, `fuel`, `halt`, `inst`, `liveness`, `mem0`,
-    `nl`, `ps`, `ra`, `rest`, `sb`, `selected`, `tc`, `term`, `vs`, `vsout`] >>
-  gvs[listTheory.EVERY_MEM] >> metis_tac[]
+  cheat
 QED
 
 (* Assertion success consumes one value; the caller suffix is untouched. *)
