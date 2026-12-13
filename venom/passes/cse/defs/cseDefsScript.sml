@@ -133,9 +133,8 @@ End
 
 (* ===== Compute Canon Map ===== *)
 
-(* Process one instruction: if its expression is in ae and the operand
-   producers match the source's, record canon[inst.id] = canonical source.
-   inst_ae is the ae state BEFORE this instruction (from df_at). *)
+(* Map the instruction to the first available source with matching
+   canonical operand IDs. inst_ae is the state before the instruction. *)
 Definition compute_canon_inst_def:
   compute_canon_inst (dfg : dfg_analysis) (canon : canon_map)
                      (inst_ae : avail_exprs) (inst : instruction) =
@@ -145,13 +144,13 @@ Definition compute_canon_inst_def:
     else if LENGTH inst.inst_outputs > 1 then canon
     else
       let expr = mk_expr dfg inst in
-      case avail_get_source inst_ae expr of
+      case FLOOKUP inst_ae expr of
         NONE => canon
-      | SOME src =>
-          if src.inst_id = inst.inst_id then canon
-          else if operand_ids_match canon dfg inst src then
-            canon |+ (inst.inst_id, canonical_id canon src.inst_id)
-          else canon
+      | SOME srcs =>
+          case FIND (\s. s.inst_id <> inst.inst_id /\
+                        operand_ids_match canon dfg inst s) srcs of
+            NONE => canon
+          | SOME src => canon |+ (inst.inst_id, canonical_id canon src.inst_id)
 End
 
 (* Process one block: fold compute_canon_inst over instructions,
