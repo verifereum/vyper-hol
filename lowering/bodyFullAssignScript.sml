@@ -355,6 +355,45 @@ Proof
        listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]
 QED
 
+Theorem assign_immutable_mstore_kept[local]:
+  contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env es /\
+  immutable_region_mods mods src id off bytes /\
+  MEM (WriteAcc (StateRef (src,id))) accs /\
+  off <= addr /\ addr + 32 <= off + bytes /\
+  fin.vs_memory = (mstore addr w s).vs_memory /\ tf.t_mem SUBSET tn.t_mem /\
+  ctor_immutable_kept lo accs cenv cx s0 tn0 s tn ==>
+  ctor_immutable_kept lo accs cenv cx s0 tn0 fin tf
+Proof
+  strip_tac >> rewrite_tac[ctor_immutable_kept_def] >>
+  qx_genl_tac [`src'`,`id'`,`off'`,`ty'`,`tv'`] >> strip_tac >>
+  `(src,id) <> (src',id')` by (strip_tac >> gvs[]) >>
+  drule_then assume_tac contract_inv_immutable_section_layout >>
+  qpat_assum `immutable_section_layout_mods mods cenv`
+    (mp_tac o Q.SPECL [`src'`,`id'`,`off'`] o CONJUNCT1 o
+     REWRITE_RULE [immutable_section_layout_mods_def]) >>
+  qpat_assum `FLOOKUP cenv.ce_module_vars (src',id') = SOME (ImmutableLoc off')`
+    (fn th => simp[NoAsms,th]) >>
+  disch_then (qx_choose_then `region_bytes` assume_tac) >>
+  `region_bytes = type_memory_size tv'` by
+    (qpat_assum `immutable_region_mods mods src' id' off' region_bytes`
+       (mp_then Any mp_tac immutable_region_mods_type) >>
+     disch_then (qspecl_then [`exps`,`es`,`env`,`cx`,`ctx`,`cenv`] mp_tac) >> simp[] >> strip_tac >> gvs[]) >>
+  gvs[] >>
+  `regions_disjoint off bytes off' (type_memory_size tv')` by
+    (qpat_assum `immutable_section_layout_mods mods cenv`
+       (mp_tac o Q.SPECL [`src`,`id`,`off`,`bytes`,`src'`,`id'`,`off'`,`type_memory_size tv'`] o
+        CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [immutable_section_layout_mods_def]) >>
+     simp[]) >>
+  qpat_assum `ctor_immutable_kept _ _ _ _ _ _ s tn`
+    (qspecl_then [`src'`,`id'`,`off'`,`ty'`,`tv'`] mp_tac o
+     REWRITE_RULE [ctor_immutable_kept_def]) >>
+  simp[] >> strip_tac >> conj_tac
+  >- (qpat_assum `mem_bytes_at off' _ s.vs_memory = _`
+        (PURE_REWRITE_TAC o single o SYM) >>
+      irule mstore_mem_bytes_at_disjoint >> fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  fs[SUBSET_DEF] >> rpt strip_tac >> res_tac
+QED
+
 Theorem assign_mstore_immutable_kept[local]:
   lo <= addr /\ fin.vs_memory = (mstore addr w s).vs_memory /\
   tf.t_mem SUBSET tn.t_mem ==>
@@ -19169,7 +19208,55 @@ QED
 Finalise body_assign_other_nonempty_target_full[local]
 
 (* Every other base target: subscripts, nested attributes, immutables. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem body_assign_nested_empty_immutable_full:
+  !cx t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+    (!s'' pv t' s'3' v t''.
+       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
+       body_base_target_full_ok_mods mods exps cx t) /\
+    body_expr_full_ok_mods mods exps cx e /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    struct_args_unique tops /\
+    supported_stmt (if project then main_module mods else tops) bindings (Assign (BaseTarget t) e) /\
+    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (Assign (BaseTarget t) e) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\
+    ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
+    stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget t) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
+    call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty /\
+    ~(?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
+              is_word_type ty) /\
+    ~(?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
+              ~is_word_type ty /\
+              (expr_type e = ty \/ lowered_value_type cenv e = ty \/
+               is_bytestring_type ty \/
+               has_length_word (expr_type e) /\ is_empty_value_expr e)) /\
+    ~(?id fld sid fty.
+        t = AttributeTarget (NameTarget id) fld /\
+        FLOOKUP env.var_types id = SOME (StructT sid) /\
+        attribute_type env.type_defs (StructT sid) fld = SOME fty /\
+        is_word_type fty) /\
+    has_length_word (expr_type e) /\ is_empty_value_expr e /\ immutable_root cx t /\
+    ~supported_stmt_expr_exists (const_name_root_mods mods) (Assign (BaseTarget t) e) /\
+    ~(?nsid. t = TopLevelNameTarget nsid) ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
+      (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule body_assign_empty_target_typing >> strip_tac >>
@@ -19279,6 +19366,9 @@ Proof
   goal_assum (drule_at (Pat `return_buf_frame d cenv sa s0`)) >>
   qexistsl [`\H res ee gt r.
     (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+    (!ir u. r = IntRet ir u ==>
+      ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e])
+        cenv cx s0 tn0 u (SND gt)) /\
     halt_exit H cx ee res r /\
     (ctx_has_dalloca ctx ==> !s. r = Halt s \/ (?ir. r = IntRet ir s) ==> allocas_below_fmp s)`,
     `\H res ee G tn u.
@@ -19294,7 +19384,9 @@ Proof
        alloca_frame cenv es sa s0 cenv ee u /\
        (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
          (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off+sz <= b \/ b+sz' <= off) /\
-         off <= i /\ i < off+sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)`] >>
+         off <= i /\ i < off+sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+       ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e])
+         cenv cx s0 tn0 u tn`] >>
   simp[] >> reverse conj_tac
   >- (rpt gen_tac >> disch_then (map_every strip_assume_tac o CONJUNCTS) >>
       simp[cenv_top_ext_refl] >>
@@ -19324,66 +19416,13 @@ Proof
   BETA_TAC >> reverse (rpt conj_tac)
   >- (rpt gen_tac >> Cases_on `res` >> simp[] >> strip_tac >>
       conj_tac >- (simp[stmt_exit_ptr_def] >> metis_tac[expr_exit_INR_type]) >>
+      conj_tac >- (rpt strip_tac >> gvs[assign_expr_exit_not_intret]) >>
       conj_tac >- metis_tac[halt_exit_INR_type] >>
-      rpt strip_tac >> gvs[] >> fs[expr_exit_def])
+      rpt strip_tac >> gvs[assign_expr_exit_not_intret])
   >- (rpt strip_tac >> qexists_tac `ImmutablePlace src id path` >> simp[]) >>
   suspend "write"
 QED
-*)
-Theorem body_assign_nested_empty_immutable_full:
-  !cx t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' pv t' s'3' v t''.
-       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_full_ok_mods mods exps cx t) /\
-    body_expr_full_ok_mods mods exps cx e /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    struct_args_unique tops /\
-    supported_stmt (if project then main_module mods else tops) bindings (Assign (BaseTarget t) e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (Assign (BaseTarget t) e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
-    stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (Assign (BaseTarget t) e) /\
-    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget t) e)) /\
-           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
-           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
-    call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-    ~(?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
-              is_word_type ty) /\
-    ~(?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
-              ~is_word_type ty /\
-              (expr_type e = ty \/ lowered_value_type cenv e = ty \/
-               is_bytestring_type ty \/
-               has_length_word (expr_type e) /\ is_empty_value_expr e)) /\
-    ~(?id fld sid fty.
-        t = AttributeTarget (NameTarget id) fld /\
-        FLOOKUP env.var_types id = SOME (StructT sid) /\
-        attribute_type env.type_defs (StructT sid) fld = SOME fty /\
-        is_word_type fty) /\
-    has_length_word (expr_type e) /\ is_empty_value_expr e /\ immutable_root cx t /\
-    ~supported_stmt_expr_exists (const_name_root_mods mods) (Assign (BaseTarget t) e) /\
-    ~(?nsid. t = TopLevelNameTarget nsid) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
-      (eval_stmt cx (Assign (BaseTarget t) e)) es
-Proof
-  cheat
-QED
 
-(*
 Resume body_assign_nested_empty_immutable_full[write]:
   qx_genl_tac [`marks`,`p`,`mid`,`G1`,`tn1`,`u`] >> simp[] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
@@ -19478,9 +19517,7 @@ Resume body_assign_nested_empty_immutable_full[write]:
   (impl_tac >- simp[]) >> strip_tac >>
   suspend "write_post"
 QED
-*)
 
-(*
 Resume body_assign_nested_empty_immutable_full[write_post]:
   qpat_x_assum `p = ImmutablePlace owner root_id path` SUBST_ALL_TAC >>
   Cases_on `write_place cx (ImmutablePlace owner root_id path) (default_value dtv) mid` >>
@@ -19613,15 +19650,38 @@ Resume body_assign_nested_empty_immutable_full[write_post]:
   `stmt_lands lctx sb (INL ()) q` by simp[stmt_lands_def,Abbr `q`] >>
   qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1`
     (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e])
+       cenv cx s0 tn0 u tn1` by
+    (irule assign_target_immutable_kept >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e])
+       cenv cx s0 tn0 q tf` by
+    (irule assign_immutable_mstore_kept >>
+     qexistsl_tac [`off + k`,`type_memory_size itv`,`ctx`,`env`,`mid`,`exps`,
+                   `root_id`,`mods`,`off`,`u`,`owner`,`tn1`,`0w`] >>
+     simp[] >> rpt conj_tac
+     >~ [`immutable_region_mods mods owner root_id off (type_memory_size itv)`]
+     >- (qpat_assum `immutable_section_layout_mods mods cenv`
+           (mp_tac o Q.SPECL [`owner`,`root_id`,`off`] o CONJUNCT1 o
+            REWRITE_RULE [immutable_section_layout_mods_def]) >>
+         simp[] >> strip_tac >>
+         drule_all_then strip_assume_tac immutable_region_mods_type >> gvs[])
+     >~ [`MEM (WriteAcc (StateRef (owner,root_id))) _`]
+     >- (`MEM (WriteAcc (StateRef (owner,root_id))) (accesses_target t)` suffices_by
+           simp[stmts_accesses_def,vyperSubscriptOverlapTheory.accesses_stmt_def,
+                vyperSubscriptOverlapTheory.accesses_atarget_def] >>
+         qpat_assum `target_root t = TopLevelNameTarget (owner,root_id)` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> qid_spec_tac `t` >>
+         recInduct base_assignment_target_induct >>
+         simp[target_root_def,vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+     decide_tac) >>
   simp[] >> qx_genl_tac [`aid`,`b`,`sz`,`i`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!aid b sz i. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> i IN tn0.t_mem`
      (qspecl_then [`aid`,`b`,`sz`,`i`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
 QED
-*)
 
-(* Finalise body_assign_nested_empty_immutable_full *)
+Finalise body_assign_nested_empty_immutable_full
 
 
 fun nested_immutable_target_post g =
