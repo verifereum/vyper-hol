@@ -187,46 +187,6 @@ Proof
   qexistsl [`n`, `b`, `sz`] >> simp[] >> decide_tac
 QED
 
-Theorem tuple_place_writable_borrow_destination_apart:
-  expr_sim_inv cenv cx env ee /\ stmt_state_rel H ctx func cenv cx ee s /\
-  local_region cenv ee.scopes s n b sz /\
-  local_path_at cenv cx n k (TupleTV tvs) /\
-  k + type_memory_size (TupleTV tvs) <= sz /\
-  evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-  i < LENGTH tys /\ writable_place_result cx ee (PlaceR p) /\
-  place_ptr_rel cenv cx s (PlaceR p) dw (SOME LocMemory) (Type (EL i tys)) ==>
-  b + k + type_memory_size (TupleTV tvs) <= w2n dw \/
-  w2n dw + type_memory_size (EL i tvs) <= b + k
-Proof
-  rpt strip_tac >> Cases_on `p` >>
-  gvs[loweringPostsTheory.place_ptr_rel_def, loweringPostsTheory.slot_loc_def, AllCaseEqs(),
-      vyperTargetPlaceWriteTheory.writable_place_result_def,
-      vyperPlaceWriteSoundnessTheory.runtime_place_writable_def] >>
-  `place_ptr_rel cenv cx s (PlaceR (MemoryPlace s' l)) (b' + n2w k')
-     (SOME LocMemory) (Type (EL i tys))` by
-    (simp[loweringPostsTheory.place_ptr_rel_def] >> metis_tac[]) >>
-  drule_all tuple_place_memory_coordinates >> strip_tac >>
-  `evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs) /\ i < LENGTH tvs` by
-    (gvs[vyperValueTheory.evaluate_type_def,
-         vyperValueTheory.evaluate_types_OPT_MMAP, AllCaseEqs()] >>
-     drule exprSimAttributeFieldsTheory.opt_mmap_el >>
-     disch_then (qspec_then `i` mp_tac) >> simp[]) >>
-  gvs[] >> reverse (Cases_on `s' = n`)
-  >- (`regions_disjoint b sz base' sz''` by
-        (gvs[exprLoweringPropsTheory.stmt_state_rel_def,
-             loweringStateRelDefsTheory.state_rel_def, loweringStateRelDefsTheory.local_ptrs_rel_def] >>
-         metis_tac[]) >>
-      gvs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-  gvs[loweringStateRelDefsTheory.local_region_def, loweringPostsTheory.local_path_at_def] >>
-  `evaluate_type (get_tenv cx) t0 = SOME entry.type` by
-    (drule bodySimAugPlaceLoadTheory.aug_place_entry_type_agrees >> metis_tac[]) >> gvs[] >>
-  `tuple_place_no_tuple_step entry.type l` by
-    (irule tuplePlaceGeometryTheory.tuple_place_mutable_path_barrier >> metis_tac[]) >>
-  irule tuplePlaceGeometryTheory.tuple_place_tuple_barrier_apart >>
-  conj_tac >- metis_tac[listTheory.EL_MEM] >>
-  qexistsl [`path`, `l`, `entry.type`] >> simp[]
-QED
-
 (* Reassemble the value relation after pointer evaluation, at its actual endpoint. *)
 
 Theorem tuple_place_pointer_source_facts:

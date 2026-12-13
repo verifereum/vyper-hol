@@ -666,16 +666,17 @@ Theorem check_value_type_subscript[local]:
     subscript_vtype vt kt = SOME child ==>
     check_value_type tenv child
 Proof
-  Cases_on `vt`
-  >- (Cases_on `t` >>
+  rpt gen_tac >> Cases_on `vt`
+  >- (rename1 `Type ty` >> Cases_on `ty` >>
       simp[subscript_vtype_def, check_value_type_def,
-           Once assignable_type_def]) >>
-  simp[subscript_vtype_def, check_value_type_def]
+           Once assignable_type_def, EVERY_EL, AllCaseEqs()] >>
+      rw[] >> gvs[check_value_type_def]) >>
+  simp[subscript_vtype_def, check_value_type_def, AllCaseEqs()] >> rw[] >> gvs[]
 QED
 
 Theorem generated_subscript_type_place[local]:
   type_place_expr env e = SOME container_vt /\
-  subscript_vtype container_vt kt = SOME vt /\
+  subscript_vtype container_vt (Name kt id) = SOME vt /\
   FLOOKUP env.var_types id = SOME kt ==>
   type_place_expr env
     (Subscript (getter_vtype_annotation vt) e (Name kt id)) = SOME vt
@@ -685,7 +686,7 @@ QED
 
 Theorem generated_subscript_well_typed_Type[local]:
   type_place_expr env e = SOME container_vt /\
-  subscript_vtype container_vt kt = SOME (Type ty) /\
+  subscript_vtype container_vt (Name kt id) = SOME (Type ty) /\
   check_value_type env.type_defs (Type ty) /\
   FLOOKUP env.var_types id = SOME kt ==>
   well_typed_expr env (Subscript ty e (Name kt id)) /\
@@ -704,11 +705,11 @@ Theorem generated_array_getter_transition[local]:
   !env e container_vt kt vt id.
     is_ArrayT vt /\
     type_place_expr env e = SOME container_vt /\
-    subscript_vtype container_vt kt = SOME (Type vt) /\
+    subscript_vtype container_vt (Name kt id) = SOME (Type vt) /\
     check_value_type env.type_defs (Type vt) /\
     FLOOKUP env.var_types id = SOME kt ==>
     type_place_expr env (Subscript vt e (Name kt id)) = SOME (Type vt) /\
-    subscript_vtype (Type vt) (BaseT (UintT 256)) =
+    subscript_vtype (Type vt) (Name (BaseT (UintT 256)) id) =
       SOME (Type (ArrayT_type vt)) /\
     check_value_type env.type_defs (Type (ArrayT_type vt))
 Proof
@@ -718,10 +719,10 @@ Proof
      SOME (Type vt)` by
     (irule generated_subscript_type_place >> simp[]) >>
   gvs[getter_vtype_annotation_def] >>
-  `subscript_vtype (Type vt) (BaseT (UintT 256)) =
+  `subscript_vtype (Type vt) (Name (BaseT (UintT 256)) id) =
      SOME (Type (ArrayT_type vt))` by
     (Cases_on `vt` >>
-     gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def]) >>
+     gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def, expr_type_def]) >>
   `check_value_type env.type_defs (Type (ArrayT_type vt))` by
     metis_tac[check_value_type_subscript] >>
   simp[]
@@ -730,13 +731,13 @@ QED
 Theorem generated_hashmap_getter_transition[local]:
   !env e container_vt kt typ vtyp id.
     type_place_expr env e = SOME container_vt /\
-    subscript_vtype container_vt kt = SOME (HashMapT typ vtyp) /\
+    subscript_vtype container_vt (Name kt id) = SOME (HashMapT typ vtyp) /\
     check_value_type env.type_defs (HashMapT typ vtyp) /\
     FLOOKUP env.var_types id = SOME kt ==>
     type_place_expr env
       (Subscript (getter_vtype_annotation (HashMapT typ vtyp)) e
          (Name kt id)) = SOME (HashMapT typ vtyp) /\
-    subscript_vtype (HashMapT typ vtyp) typ = SOME vtyp /\
+    subscript_vtype (HashMapT typ vtyp) (Name typ id) = SOME vtyp /\
     check_value_type env.type_defs vtyp
 Proof
   rpt strip_tac >>
@@ -747,7 +748,7 @@ Proof
   `hashmap_key_type typ /\ check_value_type env.type_defs vtyp` by
     (qpat_x_assum `check_value_type _ (HashMapT _ _)` mp_tac >>
      simp[check_value_type_def]) >>
-  simp[subscript_vtype_def]
+  simp[subscript_vtype_def, expr_type_def]
 QED
 
 Theorem build_getter_result_exists[local]:
@@ -789,7 +790,7 @@ Theorem build_getter_well_typed_Type_array_case[local]:
        type_place_expr env
          (Subscript vt e (Name kt (num_to_dec_string n))) =
          SOME container_vt /\
-       subscript_vtype container_vt (BaseT (UintT 256)) =
+       subscript_vtype container_vt (Name (BaseT (UintT 256)) (num_to_dec_string (SUC n))) =
          SOME (Type (ArrayT_type vt)) /\
        check_value_type env.type_defs (Type (ArrayT_type vt)) /\
        (!id ty. MEM (id,ty) args ==>
@@ -799,7 +800,7 @@ Theorem build_getter_well_typed_Type_array_case[local]:
     !args ret exp env container_vt.
       build_getter e kt (Type vt) n = (args,ret,exp) /\
       type_place_expr env e = SOME container_vt /\
-      subscript_vtype container_vt kt = SOME (Type vt) /\
+      subscript_vtype container_vt (Name kt (num_to_dec_string n)) = SOME (Type vt) /\
       check_value_type env.type_defs (Type vt) /\
       (!id ty. MEM (id,ty) args ==>
          FLOOKUP env.var_types id = SOME ty) ==>
@@ -823,10 +824,13 @@ Proof
      simp[]) >>
   `type_place_expr env (Subscript vt e (Name kt (num_to_dec_string n))) =
        SOME (Type vt) /\
-   subscript_vtype (Type vt) (BaseT (UintT 256)) =
-       SOME (Type (ArrayT_type vt)) /\
    check_value_type env.type_defs (Type (ArrayT_type vt))` by
-    (irule generated_array_getter_transition >> simp[]) >>
+    (drule_all generated_array_getter_transition >> simp[]) >>
+  `subscript_vtype (Type vt)
+       (Name (BaseT (UintT 256)) (num_to_dec_string (SUC n))) =
+       SOME (Type (ArrayT_type vt))` by
+    (Cases_on `vt` >>
+     gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def, expr_type_def]) >>
   qpat_assum `!env' container_vt'. _ ==> _`
     (qspecl_then [`env`,`Type vt`] mp_tac) >>
   simp[]
@@ -842,7 +846,7 @@ Theorem build_getter_well_typed_HashMap_case[local]:
        type_place_expr env
          (Subscript (getter_vtype_annotation (HashMapT typ vtyp)) e
             (Name kt (num_to_dec_string n))) = SOME container_vt /\
-       subscript_vtype container_vt typ = SOME vtyp /\
+       subscript_vtype container_vt (Name typ (num_to_dec_string (SUC n))) = SOME vtyp /\
        check_value_type env.type_defs vtyp /\
        (!id ty. MEM (id,ty) args ==>
           FLOOKUP env.var_types id = SOME ty) ==>
@@ -851,7 +855,7 @@ Theorem build_getter_well_typed_HashMap_case[local]:
     !args ret exp env container_vt.
       build_getter e kt (HashMapT typ vtyp) n = (args,ret,exp) /\
       type_place_expr env e = SOME container_vt /\
-      subscript_vtype container_vt kt = SOME (HashMapT typ vtyp) /\
+      subscript_vtype container_vt (Name kt (num_to_dec_string n)) = SOME (HashMapT typ vtyp) /\
       check_value_type env.type_defs (HashMapT typ vtyp) /\
       (!id ty. MEM (id,ty) args ==>
          FLOOKUP env.var_types id = SOME ty) ==>
@@ -876,9 +880,11 @@ Proof
   `type_place_expr env
        (Subscript (getter_vtype_annotation (HashMapT typ vtyp)) e
           (Name kt (num_to_dec_string n))) = SOME (HashMapT typ vtyp) /\
-   subscript_vtype (HashMapT typ vtyp) typ = SOME vtyp /\
+   subscript_vtype (HashMapT typ vtyp) (Name typ (num_to_dec_string (SUC n))) =
+     SOME vtyp /\
    check_value_type env.type_defs vtyp` by
-    (irule generated_hashmap_getter_transition >> simp[]) >>
+    (drule_all generated_hashmap_getter_transition >>
+     simp[subscript_vtype_def, expr_type_def]) >>
   qpat_assum `!env' container_vt'. _ ==> _`
     (qspecl_then [`env`,`HashMapT typ vtyp`] mp_tac) >>
   simp[]
@@ -890,7 +896,7 @@ Theorem build_getter_well_typed_Type_scalar_case[local]:
     !args ret exp env container_vt.
       build_getter e kt (Type vt) n = (args,ret,exp) /\
       type_place_expr env e = SOME container_vt /\
-      subscript_vtype container_vt kt = SOME (Type vt) /\
+      subscript_vtype container_vt (Name kt (num_to_dec_string n)) = SOME (Type vt) /\
       check_value_type env.type_defs (Type vt) /\
       (!id ty. MEM (id,ty) args ==>
          FLOOKUP env.var_types id = SOME ty) ==>
@@ -913,7 +919,7 @@ Theorem build_getter_well_typed[local]:
   !e kt vt n args ret exp env container_vt.
     build_getter e kt vt n = (args,ret,exp) /\
     type_place_expr env e = SOME container_vt /\
-    subscript_vtype container_vt kt = SOME vt /\
+    subscript_vtype container_vt (Name kt (num_to_dec_string n)) = SOME vt /\
     check_value_type env.type_defs vt /\
     (!id ty. MEM (id,ty) args ==>
        FLOOKUP env.var_types id = SOME ty) ==>
@@ -1041,7 +1047,7 @@ QED
 Theorem build_getter_function_entry_typing_package[local]:
   build_getter e kt vt n = (args,ret,exp) ==>
   type_place_expr (function_entry_env art mods src External args) e = SOME container_vt ==>
-  subscript_vtype container_vt kt = SOME vt ==>
+  subscript_vtype container_vt (Name kt (num_to_dec_string n)) = SOME vt ==>
   check_value_type (type_env_all_modules mods) vt ==>
   ALL_DISTINCT (MAP FST args) /\
   (?env_after.
@@ -1142,7 +1148,7 @@ Proof
                FOLDL_extend_local_args_static, well_typed_expr_def] >>
           Cases_on `t` >>
           gvs[is_ArrayT_def, ArrayT_type_def, subscript_vtype_def,
-              vtype_annotation_ok_def]) >>
+              vtype_annotation_ok_def, expr_type_def]) >>
       gvs[] >>
       `FLOOKUP art.cta_toplevel_vtypes (src,fn) =
          SOME (Type ret)` by
@@ -1177,7 +1183,7 @@ Proof
   qexistsl [`HashMapT t v0`, `TopLevelName NoneT (src,fn)`, `t`, `0`, `v0`] >>
   simp[function_entry_env_def, artifact_env_def,
        FOLDL_extend_local_args_static, well_typed_expr_def,
-       subscript_vtype_def, vtype_annotation_ok_def]
+       subscript_vtype_def, vtype_annotation_ok_def, expr_type_def]
 QED
 
 Theorem checked_public_getter_params_ok:

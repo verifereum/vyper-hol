@@ -459,72 +459,8 @@ Proof
   qexistsl [`cx`, `tv`] >> fs[expr_post_def]
 QED
 
-Theorem target_subscript_typed_normal:
-  subscript_vtype bvt (expr_type e) = SOME vt /\
-  evaluate_type (get_tenv cx) (expr_type e) = SOME itv /\ value_has_type itv key /\
-  target_post H ctx func cenv cx es0 sa sn s0 es pv bvt rb s /\
-  expr_post H ctx func cenv cx e ee sm sn t es key ix s /\
-  expr_sim_inv cenv cx env es /\
-  (!id path. pv = PlaceR (MemoryPlace id path) ==>
-    ?entry av. lookup_scopes id es.scopes = SOME entry /\
-      evaluate_subscripts entry.type entry.value path = INL (ArrayV av)) /\
-  (!tr slot tv. pv = PlaceR (StoragePlace tr slot tv) ==>
-    storage_read_live H tr (get_storage cx es tr) slot tv /\
-    w2n slot + type_slot_size tv <= dimword(:256) /\
-    (!etv cnt. tv = ArrayTV etv (Dynamic cnt) ==>
-       w2n (lookup_storage slot (get_storage cx es tr)) <= cnt)) /\
-  target_subscript_suffix cenv e rb ix sn = (op,sb) /\
-  fn_has_code sn sb func /\ fn_inst_ids_distinct func /\
-  local_ptrs_reserved cenv sn /\ local_ptrs_reserved cenv sa /\
-  sa.cs_next_var <= sn.cs_next_var /\ sa.cs_next_id <= sn.cs_next_id /\
-  MAP FDOM es0.scopes = MAP FDOM es.scopes /\
-  ~s.vs_halted /\ s.vs_current_bb = sn.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sn.cs_current_insts /\
-  (!x. ix = Var x ==> not_fresh_at sn x) /\
-  (!l. ix <> Label l) /\ (!l. FST rb <> Label l) /\
-  (!x. FST op = Var x ==> not_fresh_at sb x) /\
-  extend_place cx pv (ValueSubscript key) es = (INL pv',es') ==>
-  ?u. gas_marked_path F ctx func s 0 (OK u) /\
-    target_post H ctx func cenv cx es0 sa sb s0 es' pv' vt op u /\
-    ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts
-Proof
-  strip_tac >>
-  `?w. place_ptr_rel cenv cx s pv w (FST (SND rb)) bvt` by
-    (fs[target_post_def] >> metis_tac[]) >>
-  Cases_on `pv`
-  >- gvs[place_ptr_rel_def]
-  >- (rename1 `PlaceR pl` >> Cases_on `pl`
-      >- (gvs[place_ptr_rel_def] >>
-          rename1 `subscript_vtype (Type aty) _ = _` >> Cases_on `aty` >>
-          gvs[subscript_vtype_def, AllCaseEqs()] >>
-          rename1 `evaluate_type _ (ArrayT ety bd) = _` >> Cases_on `bd` >>
-          gvs[evaluate_type_def, AllCaseEqs()] >>
-          drule_all target_subscript_int_index_view >> strip_tac >> gvs[]
-          >- (drule (SRULE [] (Q.INST [`dyn` |-> `F`] target_subscript_storage_normal)) >> simp[] >> disch_then drule_all >> simp[]) >>
-          drule (SRULE [] (Q.INST [`dyn` |-> `T`] target_subscript_storage_normal)) >> simp[] >> disch_then drule_all >> simp[])
-      >- (gvs[place_ptr_rel_def] >>
-          rename1 `subscript_vtype (Type aty) _ = _` >> Cases_on `aty` >>
-          gvs[subscript_vtype_def, AllCaseEqs()] >>
-          rename1 `evaluate_type _ (ArrayT ety bd) = _` >> Cases_on `bd` >>
-          gvs[evaluate_type_def, AllCaseEqs()] >>
-          drule_all target_subscript_int_index_view >> strip_tac >> gvs[]
-          >- (drule (SRULE [] (Q.INST [`dyn` |-> `F`] target_subscript_memory_normal)) >>
-              simp[evaluate_type_def] >> disch_then drule_all >> simp[]) >>
-          drule (SRULE [] (Q.INST [`dyn` |-> `T`] target_subscript_memory_normal)) >>
-          simp[evaluate_type_def] >> disch_then drule_all >> simp[]) >>
-      gvs[place_ptr_rel_def]) >>
-  gvs[place_ptr_rel_def, subscript_vtype_def, AllCaseEqs()] >>
-  Cases_on `is_bytestring_type (expr_type e)`
-  >- (drule target_subscript_mapping_dynamic_normal >> simp[] >>
-      disch_then (drule_at (Pat `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-      simp[] >> disch_then drule_all >> simp[]) >>
-  drule_all target_subscript_scalar_key_view >> strip_tac >>
-  drule_all target_subscript_mapping_scalar_normal >> simp[]
-QED
-
 Theorem target_subscript_typed_error:
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\ (!ts. bvt <> Type (TupleT ts)) /\
   well_formed_vtype (get_tenv cx) vt /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME itv /\ value_has_type itv key /\
   target_post H ctx func cenv cx es0 sa sn s0 es pv bvt rb s /\
@@ -781,7 +717,7 @@ Theorem target_subscript_typed_normal_horizons:
      storage_read_live H tr (get_storage cx es tr) slot tv) /\
   valid_horizon cx st0 H0 es'.storage_trace /\
   expr_post H0 ctx func cenv cx e ee sm sn t es key ix s /\
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\ (!ts. bvt <> Type (TupleT ts)) /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME itv /\ value_has_type itv key /\
   expr_sim_inv cenv cx env es /\
   (!id path. pv = PlaceR (MemoryPlace id path) ==>

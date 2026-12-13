@@ -1008,7 +1008,9 @@ Definition array_set_index_def:
             insert_sarray j v al
         else INR (TypeError "array_set_index size")
       | _ => INR (TypeError "array_set_index type"))
-    | TupleV vs => INR (TypeError "array_set_index tuple")
+    | TupleV vs =>
+      if j < LENGTH vs then INL $ ArrayV $ TupleV (LUPDATE v j vs)
+      else INR (TypeError "array_set_index tuple")
   else INR (TypeError "array_set_index negative")
 End
 

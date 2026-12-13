@@ -21,7 +21,7 @@ Proof
       gvs[is_ArrayT_def, ArrayT_type_def] >>
       first_x_assum (qspec_then `env` mp_tac) >>
       simp[well_typed_expr_def, subscript_base_type_exact_def, expr_type_def,
-           subscript_type_ok_def, is_int_type_def] >>
+           subscript_type_ok_def, subscript_vtype_def, is_int_type_def] >>
       metis_tac[supportedPlaceAssignableTheory.well_formed_array_element]) >>
   simp[well_typed_expr_def, expr_type_def] >> metis_tac[]
 QED
