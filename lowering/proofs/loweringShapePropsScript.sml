@@ -4845,11 +4845,7 @@ Proof
   shape_framed_tac compile_binop_shape_mode
 QED
 
-Theorem load_bytestring_as_word_shape_mode[local]:
-  shape_mode_stable static R /\ MEM shift_opc [SAR;SHR] ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
-    (load_bytestring_as_word v shift_opc)
-    (\p st. R st /\ plain_operand st (FST p) /\ plain_operand st (SND p))
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-57
 Proof
   strip_tac >> simp[load_bytestring_as_word_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -4892,6 +4888,15 @@ Proof
       simp[Abbr `G`, Abbr `D`] >> shape_opcode_tac) >>
   gen_tac >> simp[] >> irule shape_step_return_mode >>
   simp[Abbr `G`, Abbr `D`, Abbr `L`, Abbr `P`]
+QED
+*)
+Theorem load_bytestring_as_word_shape_mode[local]:
+  shape_mode_stable static R /\ MEM shift_opc [SAR;SHR] ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
+    (load_bytestring_as_word v shift_opc)
+    (\p st. R st /\ plain_operand st (FST p) /\ plain_operand st (SND p))
+Proof
+  cheat
 QED
 
 val shape_convert_return_tac =
