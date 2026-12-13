@@ -1389,6 +1389,39 @@ Proof
     source_memory_read_ranges_def,source_memory_write_ranges_def]
 QED
 
+Triviality pop_target_accesses:
+  !bt.
+    vyperTypeCallGraph$int_calls_expr (target_to_expr bt) = vyperTypeCallGraph$int_calls_target bt /\
+    (!a. MEM a (vyperSubscriptOverlap$accesses_expr (target_to_expr bt)) ==>
+         MEM a (vyperSubscriptOverlap$accesses_target bt))
+Proof
+  ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+  simp[vyperSubscriptOverlapTheory.target_to_expr_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def, listTheory.MEM_APPEND] >> metis_tac[]
+QED
+
+Triviality pop_ctor_immutable_kept:
+  ctor_immutable_kept lo
+    (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (target_to_expr bt))
+    cenv cx s0 tn0 t tn1 /\
+  (!off len. off + len <= lo ==> mem_bytes_at off len u.vs_memory = mem_bytes_at off len t.vs_memory) /\
+  tn'.t_mem = tn1.t_mem ==>
+  ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (Pop ann bt))
+    cenv cx s0 tn0 u tn'
+Proof
+  simp[ctor_immutable_kept_def, vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def, pop_target_accesses, listTheory.MEM_APPEND] >>
+  strip_tac >> qx_genl_tac [`src`, `id`, `off`, `imm_ty`, `itv`] >> strip_tac >>
+  `~MEM (WriteAcc (StateRef (src,id)))
+      (vyperSubscriptOverlap$accesses_expr (target_to_expr bt))` by
+    metis_tac[pop_target_accesses] >>
+  qpat_assum `!src id off ty itv. _ ==> _ /\ _`
+    (qspecl_then [`src`, `id`, `off`, `imm_ty`, `itv`] mp_tac) >> simp[]
+QED
+
 Theorem pop_vv_full_of_target[local]:
   !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bt es.
     (contract_inv mods exps ctx cenv cx /\
@@ -1516,7 +1549,6 @@ Resume pop_vv_full_of_target[pop_suffix]:
   fs[target_post_def, place_ptr_rel_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume pop_vv_full_of_target[memory_suffix]:
   rename1 `MemoryPlace local_name local_path` >>
   `target_post (storage_trace_horizon mid.storage_trace) ctx func cenv cx
@@ -1927,20 +1959,43 @@ Resume pop_vv_full_of_target[memory_suffix]:
   conj_tac
   >- (qpat_assum `u = t with <|vs_vars := _; vs_memory := _|>`
         (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[]) >>
+  `local_ptrs_rel func cenv mid.scopes t` by
+    (qpat_assum `stmt_state_rel H ctx func cenv cx mid t`
+       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
+     simp[]) >>
+  `0 < sz` by decide_tac >>
+  `lo <= w2n b` by
+    (`dead_lo_ok_mods H (DF H) lo cenv cx` by
+       (qpat_assum `!H. dead_lo_ok H (DF H) lo cenv cx` (qspec_then `H` mp_tac) >>
+        simp[NoAsms, dead_lo_ok_def, bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def]) >>
+     `immutable_decl_sep_mods cenv cx mid.scopes t.vs_vars t.vs_allocas t.vs_alloca_next` by
+       ((simp[bodyInvSplitTheory.immutable_decl_sep_mods_def] >> rpt strip_tac >>
+        `immutable_alloca_sep func (cenv with ce_module := src) cx mid t` by
+          (irule (INST_TYPE [alpha |-> ``:256``]
+                    placeMemoryProtectedFrameTheory.stmt_state_rel_immutable_alloca_sep_source) >>
+           simp[] >> qexistsl_tac [`H`, `ctx`] >> simp[]) >>
+        qpat_x_assum `immutable_alloca_sep _ (cenv with ce_module := src) _ _ _` mp_tac >>
+        simp[NoAsms, immutable_alloca_sep_def] >> strip_tac >>
+        qpat_assum `mid.scopes = _` (fn th => once_rewrite_tac [GSYM th]) >>
+        first_assum ACCEPT_TAC)) >>
+     irule (INST_TYPE [alpha |-> ``:256``] body_full_local_region_lower_bound_mods) >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
+     qexistsl_tac [`ctx`, `env`, `es`, `exps`, `mods`] >> simp[]) >>
   conj_tac >- suspend "memory_ghost" >>
   conj_tac >- suspend "memory_pointer" >>
   conj_tac >- simp[Abbr `result`, NoAsms] >>
   simp[contextTheory.vv_location_def, contextTheory.mk_ptr_def] >>
   conj_tac >- suspend "memory_buffer" >>
-  irule ghost_kept_at_clean_suffix >>
-  qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` (irule_at Any) >>
-  simp[] >> rpt strip_tac >>
-  qpat_assum `!q. not_fresh_at sa q ==> _ /\ _ /\ _`
-    (qspec_then `x` mp_tac) >> simp[]
-QED
-*)
-Resume pop_vv_full_of_target[memory_suffix]:
-  cheat
+  conj_tac
+  >- (irule ghost_kept_at_clean_suffix >>
+      qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` (irule_at Any) >>
+      simp[] >> rpt strip_tac >>
+      qpat_assum `!q. not_fresh_at sa q ==> _ /\ _ /\ _`
+        (qspec_then `x` mp_tac) >> simp[]) >>
+  irule pop_ctor_immutable_kept >>
+  qexistsl_tac [`t`, `tn1`] >> simp[] >>
+  rpt strip_tac >> irule mstore_mem_bytes_at_disjoint >> decide_tac
 QED
 
 Resume pop_vv_full_of_target[memory_store_bound]:
@@ -2012,29 +2067,6 @@ Resume pop_vv_full_of_target[memory_buffer]:
 QED
 
 Resume pop_vv_full_of_target[memory_ghost]:
-  `local_ptrs_rel func cenv mid.scopes t` by
-    (qpat_assum `stmt_state_rel H ctx func cenv cx mid t`
-       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
-     simp[]) >>
-  `0 < sz` by decide_tac >>
-  `lo <= w2n b` by
-    (`dead_lo_ok_mods H (DF H) lo cenv cx` by
-       (qpat_assum `!H. dead_lo_ok H (DF H) lo cenv cx` (qspec_then `H` mp_tac) >>
-        simp[NoAsms, dead_lo_ok_def, bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def]) >>
-     `immutable_decl_sep_mods cenv cx mid.scopes t.vs_vars t.vs_allocas t.vs_alloca_next` by
-       ((simp[bodyInvSplitTheory.immutable_decl_sep_mods_def] >> rpt strip_tac >>
-        `immutable_alloca_sep func (cenv with ce_module := src) cx mid t` by
-          (irule (INST_TYPE [alpha |-> ``:256``]
-                    placeMemoryProtectedFrameTheory.stmt_state_rel_immutable_alloca_sep_source) >>
-           simp[] >> qexistsl_tac [`H`, `ctx`] >> simp[]) >>
-        qpat_x_assum `immutable_alloca_sep _ (cenv with ce_module := src) _ _ _` mp_tac >>
-        simp[NoAsms, immutable_alloca_sep_def] >> strip_tac >>
-        qpat_assum `mid.scopes = _` (fn th => once_rewrite_tac [GSYM th]) >>
-        first_assum ACCEPT_TAC)) >>
-     irule (INST_TYPE [alpha |-> ``:256``] body_full_local_region_lower_bound_mods) >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
-     qexistsl_tac [`ctx`, `env`, `es`, `exps`, `mods`] >> simp[]) >>
   `mem_bytes_at 0 lo
      (mstore (w2n b + k) (n2w (LENGTH vs - 1)) t).vs_memory =
    mem_bytes_at 0 lo t.vs_memory` by
@@ -2506,7 +2538,6 @@ Resume pop_vv_full_of_target[storage_static]:
   simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume pop_vv_full_of_target[storage_positive]:
   qpat_x_assum `elem = Var x6` SUBST_ALL_TAC >>
   qpat_assum `EVERY (\x. ~not_fresh_at sm x) [x0;x1;x2;x3;x4;x5;x6]`
@@ -2664,14 +2695,13 @@ Resume pop_vv_full_of_target[storage_positive]:
   conj_tac >- suspend "storage_ghost" >> conj_tac >- suspend "storage_pointer" >>
   conj_tac >- simp[Abbr `result`, NoAsms] >>
   Cases_on `tr` >> simp[contextTheory.vv_location_def,contextTheory.mk_ptr_def] >>
-  irule ghost_kept_at_clean_suffix >>
-  qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` (irule_at Any) >>
-  simp[] >> rpt strip_tac >>
-  qpat_assum `!q. not_fresh_at sa q ==> _ /\ _ /\ _` (qspec_then `x` mp_tac) >> simp[]
-QED
-*)
-Resume pop_vv_full_of_target[storage_positive]:
-  cheat
+  (conj_tac
+   >- (irule ghost_kept_at_clean_suffix >>
+       qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` (irule_at Any) >>
+       simp[] >> rpt strip_tac >>
+       qpat_assum `!q. not_fresh_at sa q ==> _ /\ _ /\ _` (qspec_then `x` mp_tac) >> simp[]) >>
+   irule pop_ctor_immutable_kept >>
+   qexistsl_tac [`t`, `tn1`] >> simp[])
 QED
 
 Resume pop_vv_full_of_target[storage_vv]:
