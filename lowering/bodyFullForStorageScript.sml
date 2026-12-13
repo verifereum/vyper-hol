@@ -407,6 +407,209 @@ QED
 
 (* Invoke the body at its actual compiler age.  The non-Label fact is
    supplied by the iterator's literal/load compilation, not source typing. *)
+Theorem for_storage_body_invoke_full_kept:
+  !DF lo d ctx shadow_ctx PG func shadow_func cx RetQ tops bindings env id typ
+      tyv v ei body env_b ret_ty bc bc1 sb0 sb1 shadow_sb0 shadow_sb1 st0 s G
+      tn idx p lvo k dst len.
+    body_stmts_full_ok_mods mods exps cx body /\ (contract_inv mods exps ctx bc cx /\
+     module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env ei /\
+    supported_stmts (main_module mods) bindings body /\
+    (!target.
+       supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    expr_sim_inv_mods mods bc cx (extend_local env id typ F)
+      (ei with
+       scopes :=
+         fmupdate id <|assignable := F; type := tyv; value := v; popped := []|>
+           FEMPTY::ei.scopes) /\
+    ce_locals_declared bc (extend_local env id typ F) /\
+    locals_alloc_ok bc (extend_local env id typ F) /\
+    type_stmts (extend_local env id typ F) ret_ty body = SOME env_b /\
+    stmts_exprs_ok bc body /\
+    ~supported_stmts_expr_exists
+      (unallocated_bare_global_root bc (extend_local env id typ F)) body /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmts body) /\
+           IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
+    call_evaluation_safe cx (int_calls_stmts body) /\
+    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
+      ret_ty /\ stmts_env bc (InLoop exit incr) ret_ty body sb0 = (bc1,sb1) /\
+    stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt body)
+      shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\ gas_shadow_state sb0 shadow_sb0 /\
+    gas_shadow_state sb1 shadow_sb1 /\ gas_shadow_context ctx shadow_ctx /\
+    ctx_inst_ids_distinct ctx /\ gas_shadow_function func shadow_func /\
+    MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
+    fn_has_code sb0 sb1 func /\
+    fn_has_code shadow_sb0 shadow_sb1 shadow_func /\
+    (!H. dead_lo_ok H (DF H) lo bc cx) /\ fn_inst_ids_distinct func /\
+    local_ptrs_reserved bc sb0 /\ ret_pc_ok bc sb0 s /\
+    (!x sz. bc.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sb0 x) /\
+    ~block_is_terminated sb0 /\
+    gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr))
+      (ei with
+       scopes :=
+         fmupdate id <|assignable := F; type := tyv; value := v; popped := []|>
+           FEMPTY::ei.scopes) /\ return_buf_frame d bc sb0 s /\
+    return_buf_sep d bc
+      (ei with scopes :=
+        fmupdate id <|assignable := F; type := tyv; value := v; popped := []|>
+          FEMPTY::ei.scopes) s /\
+    alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
+    (!H. valid_horizon cx st0 H
+           (ei with
+            scopes :=
+              fmupdate id
+                <|assignable := F; type := tyv; value := v; popped := []|>
+                FEMPTY::ei.scopes).storage_trace ==>
+         stmt_state_rel H ctx func bc cx
+           (ei with
+            scopes :=
+              fmupdate id
+                <|assignable := F; type := tyv; value := v; popped := []|>
+                FEMPTY::ei.scopes) s /\
+         storage_well_formed_on cx
+           (ei with
+            scopes :=
+              fmupdate id
+                <|assignable := F; type := tyv; value := v; popped := []|>
+                FEMPTY::ei.scopes) (FST H) /\
+         ghost_inv_at (DF H) lo d bc cx
+           (ei with
+            scopes :=
+              fmupdate id
+                <|assignable := F; type := tyv; value := v; popped := []|>
+                FEMPTY::ei.scopes) G tn s) /\ ~s.vs_halted /\
+    s.vs_current_bb = sb0.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sb0.cs_current_insts /\ not_fresh_at sb0 idx /\
+    not_fresh_at sb0 p /\ (!x. lvo = Var x ==> not_fresh_at sb0 x) /\
+    (!lbl. lvo <> Label lbl) /\ lookup_var idx s = SOME (n2w k) /\
+    lookup_var p s = SOME dst /\ eval_operand lvo s = SOME (n2w len) ==>
+    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      bc.ce_modules cx st0 (eval_stmts cx body)
+      (ei with
+       scopes :=
+         fmupdate id <|assignable := F; type := tyv; value := v; popped := []|>
+           FEMPTY::ei.scopes,s,G,tn)
+      (\H res ee G1 tn1 t.
+         (\H res ee G1 tn1 t.
+            ?c3.
+              stmt_lands (InLoop exit incr) sb1 res t /\ ~t.vs_halted /\
+              (res = INL () ==> ~block_is_terminated sb1 /\ c3 = bc1) /\
+              cenv_top_ext bc c3 ee.scopes /\
+              stmt_state_rel H ctx func c3 cx ee t /\
+              storage_well_formed_on cx ee (FST H) /\
+              return_buf_frame d c3 sb1 t /\ alloca_history func t /\
+              return_buf_sep d c3 ee t /\
+              (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+              s.vs_alloca_next <= t.vs_alloca_next /\
+              ghost_inv_at (DF H) lo d c3 cx ee G1 tn1 t /\
+              (!x w.
+                 not_fresh_at sb0 x /\ lookup_var x s = SOME w ==>
+                 lookup_var x t = SOME w) /\
+              (!aid b.
+                 FLOOKUP s.vs_allocas aid = SOME b ==>
+                 FLOOKUP t.vs_allocas aid = SOME b) /\
+              (!x. not_fresh_at sb0 x ==>
+                   FLOOKUP G1 x = FLOOKUP G x /\
+                   op_taint tn1 (Var x) = op_taint tn (Var x)) /\
+              alloca_frame bc
+                (ei with
+                 scopes :=
+                   fmupdate id
+                     <|assignable := F; type := tyv; value := v; popped := []|>
+                     FEMPTY::ei.scopes) sb0 s c3 ee t /\
+              !aid off sz i.
+                FLOOKUP s.vs_allocas aid = SOME (off,sz) /\
+                aid < sb0.cs_next_id /\
+                (!name b sz'.
+                   local_region bc
+                     (ei with
+                      scopes :=
+                        fmupdate id
+                          <|assignable := F; type := tyv; value := v;
+                            popped := []|> FEMPTY::ei.scopes).scopes s name b
+                     sz' ==>
+                   off + sz <= b \/ b + sz' <= off) /\ off <= i /\
+                i < off + sz /\ i IN tn1.t_mem ==>
+                i IN tn.t_mem) H res ee G1 tn1 t /\
+         (\G1 tn1 t.
+            lookup_var idx t = lookup_var idx s /\
+            lookup_var p t = lookup_var p s /\
+            eval_operand lvo t = eval_operand lvo s /\
+            FLOOKUP G1 idx = FLOOKUP G idx /\ FLOOKUP G1 p = FLOOKUP G p /\
+            op_prov G1 lvo = op_prov G lvo /\
+            op_taint tn1 (Var idx) = op_taint tn (Var idx) /\
+            op_taint tn1 (Var p) = op_taint tn (Var p) /\
+            op_taint tn1 lvo = op_taint tn lvo) G1 tn1 t /\
+         ctor_immutable_kept lo (stmts_accesses mods body) bc cx s tn t tn1 /\
+         ee.gas_obs = [] /\
+         ?xs. !tail.
+           eval_stmts cx body
+             (ei with
+              <|gas_obs := xs ++ tail;
+                scopes :=
+                  fmupdate id
+                    <|assignable := F; type := tyv; value := v; popped := []|>
+                    FEMPTY::ei.scopes|>) = (res,ee with gas_obs := tail))
+      (\H res ee gt r.
+         (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+         halt_exit H cx ee res r /\
+         (ctx_has_dalloca ctx ==>
+          !u. r = Halt u \/ (?ir. r = IntRet ir u) ==> allocas_below_fmp u) /\
+         (!ir u. r = IntRet ir u ==>
+            ctor_immutable_kept lo (stmts_accesses mods body) bc cx s tn u (SND gt)))
+Proof
+  rpt gen_tac >>
+  qpat_abbrev_tac `envb = extend_local env id typ F` >>
+  qpat_abbrev_tac `eb = ei with scopes := (FEMPTY |+ (id, _)) :: ei.scopes` >>
+  abbrev_lambda_tac "Keep" 3 0 `lookup_var idx t = lookup_var idx s /\ _` >>
+  strip_tac >>
+  `body_const_cells_agree mods cx envb eb` by
+    simp[Abbr `envb`, Abbr `eb`] >>
+  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
+  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
+    (InLoop exit incr) RetQ bc (stmts_accesses mods stmts)
+    (stmts_env bc (InLoop exit incr) ret_ty stmts)
+    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
+    (eval_stmts cx stmts) eb` by
+    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+       (mp_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
+     disch_then irule >>
+     asm_rewrite_tac[] >> conj_tac
+     >- (qexists_tac `bindings` >> asm_rewrite_tac[]) >>
+     conj_tac >- (qexistsl_tac [`envb`,`env_b`] >> asm_rewrite_tac[]) >>
+     qexistsl_tac [`bc.ce_module`,`tops`] >> asm_rewrite_tac[]) >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
+  disch_then (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,
+    `shadow_sb1`,`s`,`G`,`tn`,`bc1`] mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` (irule_at Any) >>
+  reverse conj_tac >- (simp[Abbr `Rb`] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> strip_tac >> BETA_TAC >>
+  conj_tac >-
+    (qunabbrev_tac `Qb` >> RULE_ASSUM_TAC BETA_RULE >>
+     qpat_assum `?c3. stmt_lands _ _ _ _ /\ _`
+       (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS)) >>
+     qexists `c3` >> asm_rewrite_tac[]) >>
+  reverse conj_tac >- (conj_tac >-
+    (qunabbrev_tac `Qb` >> RULE_ASSUM_TAC BETA_RULE >>
+     qpat_assum `?c3. stmt_lands _ _ _ _ /\ _`
+       (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS)) >>
+     first_assum ACCEPT_TAC) >>
+    simp[] >> qexists_tac `xs` >> first_assum ACCEPT_TAC) >>
+  fs[Abbr `Qb`] >>
+  simp[Abbr `Keep`] >>
+  Cases_on `lvo` >> gvs[eval_operand_def, op_prov_def, op_taint_def] >>
+  metis_tac[]
+QED
+
 Theorem for_storage_body_invoke_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cx RetQ tops bindings env id typ
       tyv v ei body env_b ret_ty bc bc1 sb0 sb1 shadow_sb0 shadow_sb1 st0 s G
@@ -558,47 +761,17 @@ Theorem for_storage_body_invoke_full:
          (ctx_has_dalloca ctx ==>
           !u. r = Halt u \/ (?ir. r = IntRet ir u) ==> allocas_below_fmp u))
 Proof
-  rpt gen_tac >>
-  qpat_abbrev_tac `envb = extend_local env id typ F` >>
-  qpat_abbrev_tac `eb = ei with scopes := (FEMPTY |+ (id, _)) :: ei.scopes` >>
-  abbrev_lambda_tac "Keep" 3 0 `lookup_var idx t = lookup_var idx s /\ _` >>
-  strip_tac >>
-  `body_const_cells_agree mods cx envb eb` by
-    simp[Abbr `envb`, Abbr `eb`] >>
+  rpt gen_tac >> strip_tac >>
   rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
-  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
-    (InLoop exit incr) RetQ bc (stmts_accesses mods stmts)
-    (stmts_env bc (InLoop exit incr) ret_ty stmts)
-    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
-    (eval_stmts cx stmts) eb` by
-    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
-       (mp_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
-     disch_then irule >>
-     asm_rewrite_tac[] >> conj_tac
-     >- (qexists_tac `bindings` >> asm_rewrite_tac[]) >>
-     conj_tac >- (qexistsl_tac [`envb`,`env_b`] >> asm_rewrite_tac[]) >>
-     qexistsl_tac [`bc.ce_module`,`tops`] >> asm_rewrite_tac[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
-  disch_then (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,
-    `shadow_sb1`,`s`,`G`,`tn`,`bc1`] mp_tac) >>
-  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` (irule_at Any) >>
-  reverse conj_tac >- (simp[Abbr `Rb`] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >> BETA_TAC >>
-  conj_tac >-
-    (qunabbrev_tac `Qb` >> RULE_ASSUM_TAC BETA_RULE >>
-     qpat_assum `?c3. stmt_lands _ _ _ _ /\ _`
-       (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS)) >>
-     qexists `c3` >> asm_rewrite_tac[]) >>
-  reverse conj_tac >- (simp[] >> qexists_tac `xs` >> first_assum ACCEPT_TAC) >>
-  fs[Abbr `Qb`] >>
-  simp[Abbr `Keep`] >>
-  Cases_on `lvo` >> gvs[eval_operand_def, op_prov_def, op_taint_def] >>
-  metis_tac[]
+  qspecl_then [`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,
+    `cx`,`RetQ`,`tops`,`bindings`,`env`,`id`,`typ`,`tyv`,`v`,`ei`,`stmts`,
+    `env_b`,`ret_ty`,`bc`,`bc1`,`sb0`,`sb1`,`shadow_sb0`,`shadow_sb1`,
+    `st0`,`s`,`G`,`tn`,`idx`,`p`,`lvo`,`k`,`dst`,`len`] mp_tac
+    for_storage_body_invoke_full_kept >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  pop_assum (irule_at Any) >>
+  BETA_TAC >> simp[] >> rpt strip_tac >> first_assum ACCEPT_TAC
 QED
 
 (* Current observed children need no saved value or current array length. *)
