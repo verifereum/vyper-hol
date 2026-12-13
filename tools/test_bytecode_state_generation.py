@@ -130,6 +130,11 @@ def function_variables(function: ast.FunctionDef) -> dict[str, str]:
 
 
 class FamilyRotationTests(unittest.TestCase):
+    def test_bytecode_parity_skips_explicit_abi_decode(self) -> None:
+        seed = "20261202:108"
+        self.assertIn("abi_decode(", generated_source(seed))
+        self.assertNotIn("abi_decode(", generated_source(seed, include_abi_decode=False))
+
     def test_each_program_has_one_family_and_seeds_rotate_all_three(self):
         abi = [{"type": "function", "name": "f1", "inputs": []}]
         for base in (0, 20261202):
@@ -834,6 +839,43 @@ def g6(a0: uint256, a1: uint256) -> uint256:
                 self.assertIsInstance(nested[0], bool)
                 self.assertIn(nested[1], addresses)
 
+    def test_dynamic_abi_arguments_include_empty_and_boundary_lengths(self) -> None:
+        rng = random.Random(0)
+        for abi_type, decode in (("bytes", lambda value: bytes.fromhex(value[2:])),
+                                 ("string", lambda value: value.encode("ascii"))):
+            with self.subTest(abi_type=abi_type):
+                lengths = {len(decode(abi_value({"type": abi_type}, rng, ())))
+                           for _ in range(100)}
+                self.assertTrue({0, 31, 32, 33, 64} <= lengths)
+                self.assertLessEqual(max(lengths), 64)
+
+    def test_seeded_bytes_and_string_builtins_use_call_arguments(self) -> None:
+        builtins = {"concat", "slice", "keccak256", "sha256", "convert", "abi_encode"}
+        reached: set[tuple[str, str]] = set()
+        for tree in self.trees[:256]:
+            function = tree.body[-1]
+            parameters = function_variables(function)
+            for call in ast.walk(function):
+                if type(call) is not ast.Call or type(call.func) is not ast.Name:
+                    continue
+                if call.func.id not in builtins or not call.args or type(call.args[0]) is not ast.Name:
+                    continue
+                argument = parameters[call.args[0].id].split("[")[0]
+                reached.add((call.func.id, argument))
+        self.assertLessEqual({(builtin, argument) for builtin in builtins
+                              for argument in ("Bytes", "String")}, reached)
+
+    def test_generated_aggregate_types_bound_literal_expansion(self) -> None:
+        def leaves(ty: str, program: Program) -> int:
+            if ty in program.structs:
+                return sum(leaves(field.ty, program) for field in program.structs[ty])
+            info = array_info(ty)
+            return info.length * leaves(info.element, program) if info else 1
+
+        largest = max(leaves(ty, program)
+                      for program in self.programs for ty in program.types)
+        self.assertLessEqual(largest, 32)
+
     def test_array_literal_indices_are_in_bounds(self):
         for source, tree in zip(self.sources, self.trees):
             arrays = {name: 2 if ty == SARRAY else 3
@@ -1149,6 +1191,25 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
             actual = decode(types, bytes.fromhex(call["output"]))
             self.assertEqual(actual[:3], (expected, bytes.fromhex(blob[2:]), text))
         self.assertEqual(calls[-1]["output"], calls[-2]["output"])
+
+    @unittest.skipUnless(NATIVE_RUNNER.is_file(), "requires the emitted native runner")
+    def test_seeded_explicit_abi_roundtrip_replays_byte_and_string_values(self) -> None:
+        seed = "20261202:108"
+        source = generated_source(seed)
+        match = re.search(r"def (f\d+)\(a0: String\[64\], a1: Bytes\[64\], a2: address\)", source)
+        self.assertIsNotNone(match)
+        address = "0x" + "11" * 20
+        calls = [{"function": match[1], "args": [text, "0x" + "ab" * length, address]}
+                 for text, length in (("", 0), ("a" * 33, 64), ("b" * 64, 31))]
+        directory, config = self.make_case(source, calls=calls, **generated_deployment(seed))
+        runner = Namespace(reference_timeout=120, timeout=30, runner=NATIVE_RUNNER)
+        with NATIVE_RUNNER.open("rb") as stream:
+            digest = file_digest(stream, "sha256").hexdigest()
+        result = run_program(directory, config, runner, digest, client=self.client)
+        self.assertIsNone(result.reference_failure)
+        self.assertEqual([sequence.status for sequence in result.sequences], ["passed"])
+        _, _, actual = self.execution(directory)
+        self.assertEqual([call["call_succeeded"] for call in actual], [True] * len(calls))
 
 
 if __name__ == "__main__":
