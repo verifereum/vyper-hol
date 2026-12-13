@@ -37,17 +37,6 @@ Theorem tuple_assign_exact_residual_store_prefix:
   evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
   values_have_types tvs vs /\ val_wf (TupleTV tvs) (ArrayV (TupleV vs)) ==>
   !todo tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
-    (!bt. MEM (BaseTarget bt) todo /\ immutable_root cx bt /\
-         ~(?nsid. bt = TopLevelNameTarget nsid) ==>
-      !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb id path ty r obs name b cap p tvs.
-        eval_target_place cx bt (src with gas_obs := obs) =
-          (INL (ImmutablePlace NONE id path),mid) /\
-        imm_target_post H ctx func cenv cx src sa sb u mid NONE id path ty r t /\
-        local_region cenv src.scopes u name b cap /\
-        b <= p /\ p + type_memory_size_list tvs <= b+cap /\
-        local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
-        mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
-          mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
     tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb)
       (es,s0,G0,tn0) (tys,tvs,vs) (todo,tys1,tvs1,vs1,ops1,k,p)
@@ -104,9 +93,8 @@ Resume tuple_assign_exact_residual_store_prefix[head_outcome]:
     (mp_then Any (qspecl_then [`shadow_ctx`,`[]`,`ARB`,`PG`] mp_tac)
        (Q.INST [`mods` |-> `[(NONE,tops)]`] tuple_assign_exact_store_head_outcome)) >>
   (impl_tac >-
-    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC]
-     >- (rpt strip_tac >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
-     suspend "immutable_frame")) >>
+    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC] >>
+     rpt strip_tac >> first_x_assum irule >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`sm`,`shadow_sm`] strip_assume_tac) >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
     (mp_tac o PURE_REWRITE_RULE [GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def]) >>
@@ -119,27 +107,6 @@ Resume tuple_assign_exact_residual_store_prefix[head_outcome]:
   simp[evaluate_storage_trace_frame,evaluate_requests_outcomes_frame] >> conj_tac
   >- suspend "tail" >>
   simp[quantHeuristicsTheory.ISR_exists]
-QED
-
-Resume tuple_assign_exact_residual_store_prefix[immutable_frame]:
-  rpt strip_tac >>
-  `target_root bt = constSubstCorrect$base_target_root bt` by
-    (qid_spec_tac `bt` >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     recInduct constSubstCorrectTheory.base_target_root_ind >>
-     simp[targetPlaceSimTheory.target_root_def,constSubstCorrectTheory.base_target_root_def]) >>
-  drule_then assume_tac constSubstCorrectTheory.eval_target_place_immutable_root >>
-  `msrc = NONE` by
-    (irule bodyTypedTargetScopeTheory.body_inv_immutable_target_main >>
-     qexistsl_tac [`cenv`,`ctx`,`cx`,`id`,`bt`,`tops`] >> simp[]) >>
-  qpat_x_assum `msrc = NONE` SUBST_ALL_TAC >>
-  qpat_assum `!bt'. _ /\ immutable_root cx bt' /\ _ ==> _`
-    (qspec_then `bt` mp_tac) >> simp[] >>
-  disch_then irule >> conj_tac
-  >- (qpat_assum `~(?nsid. bt = TopLevelNameTarget nsid)` mp_tac >> simp[]) >>
-  rename1 `imm_target_post H ctx func cenv cx st head_a head_b initial mid NONE id path ty op t` >>
-  qexistsl_tac [`H`,`b`,`cap`,`id`,`mid`,`name`,`obs`,`path`,`op`,`head_a`,`head_b`,`st`,`ty`] >>
-  simp[]
 QED
 
 Resume tuple_assign_exact_residual_store_prefix[tail]:
@@ -165,11 +132,7 @@ Resume tuple_assign_exact_residual_store_prefix[tail]:
      qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   pop_assum (fn cursor => first_assum (fn ih => mp_then Any irule ih cursor)) >>
-  simp[] >> conj_tac
-  >- (qx_gen_tac `bt0` >> strip_tac >>
-      qpat_assum `!bt'. _ /\ immutable_root cx bt' /\ _ ==> _`
-        (qspec_then `bt0` mp_tac) >>
-      (impl_tac >- simp[]) >> disch_then ACCEPT_TAC) >>
+  simp[] >>
   conj_tac >> first_assum irule >> metis_tac[]
 QED
 

@@ -47,7 +47,7 @@ Theorem linked_subscript_value:
   supported_subscript_place tops be /\ supported_place_type tops ty
 Proof
   strip_tac >> Cases_on `expr_type be` >>
-  gvs[subscript_type_ok_def, checker_agg_ok_def]
+  gvs[subscript_type_ok_def, subscript_vtype_def, checker_agg_ok_def]
   >~ [`ArrayT`] >-
     (Cases_on `qualified_place_root be` >> gvs[supported_subscript_place_def] >>
      irule supported_place_array_element >> metis_tac[]) >>

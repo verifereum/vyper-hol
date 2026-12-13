@@ -227,13 +227,16 @@ Theorem array_set_index_type_metadata[local]:
     value_has_type tv r
 Proof
   rpt gen_tac >> strip_tac >> gvs[]
-  >- (Cases_on `mtv` >> gvs[subscript_type_def] >>
-      TRY (Cases_on `av` >>
-           gvs[value_has_type_def, vyperValueOperationTheory.array_set_index_def,
-               AllCaseEqs()] >> NO_TAC) >>
-      irule vyperAssignPreservesTypeTheory.array_set_index_preserves_type >>
-      goal_assum (drule_at Any) >> simp[]) >>
+  >- (irule vyperAssignPreservesTypeTheory.array_set_index_preserves_type >>
+      goal_assum (drule_at Any) >> simp[] >>
+      Cases_on `mtv` >> gvs[subscript_type_def]) >>
   Cases_on `tv` >> Cases_on `av` >>
+  gvs[subscript_type_def, value_has_type_def]
+  >~ [`values_have_types tvs vs`]
+  >- (`array_set_index (TupleTV tvs) (TupleV vs) i v = INL r` by
+        gvs[vyperValueOperationTheory.array_set_index_def] >>
+      irule vyperAssignPreservesTypeTheory.array_set_index_preserves_type >>
+      goal_assum (drule_at Any) >> simp[value_has_type_def, subscript_type_def]) >>
   gvs[subscript_type_def, value_has_type_def,
       vyperValueOperationTheory.array_set_index_def, AllCaseEqs()] >>
   Cases_on `b` >> gvs[value_has_type_def] >>

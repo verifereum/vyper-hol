@@ -145,7 +145,7 @@ Proof
        `FLOOKUP env2.toplevel_vtypes (src,id) = SOME (Type ty)` by metis_tac[] >>
        gvs[]) >>
   TRY (`static_maps_transfer_env env1 env2` by rw[static_maps_transfer_env_def]) >>
-  TRY (rename1 `subscript_vtype base_vt (expr_type idx) = SOME result_vt` >>
+  TRY (rename1 `subscript_vtype base_vt idx = SOME result_vt` >>
        qpat_x_assum `!env1 env2 vt. well_typed_expr env1 e /\ static_maps_transfer_env env1 env2 /\ type_place_expr env2 e = SOME vt ==> type_place_expr env1 e = SOME vt`
          (qspecl_then [`env1`,`env2`,`base_vt`] mp_tac) >>
        simp[] >> strip_tac >>

@@ -69,7 +69,7 @@ Theorem subscript_base_array_or_tuple:
 Proof
   rpt gen_tac >> simp[expr_body_pre_def, expr_sim_inv_def] >>
   simp[Once well_typed_expr_def] >> rpt strip_tac
-  >- (Cases_on `expr_type obj` >> gvs[subscript_type_ok_def]) >>
+  >- (Cases_on `expr_type obj` >> gvs[subscript_type_ok_def, subscript_vtype_def]) >>
   drule_all place_type_checked_place_on_defined >> strip_tac >>
   Cases_on `vt` >> gvs[value_type_place_def] >>
   Cases_on `expr_type obj` >> gvs[subscript_vtype_def]

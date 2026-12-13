@@ -42,16 +42,14 @@ Definition tuple_exact_cursor_common_def:
     (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z) /\
     storage_trace_domain cx st0 src.storage_trace /\
     lo <= p /\ p + type_memory_size_list tvs <= u.vs_alloca_next /\
-    (type_memory_size_list tvs = 0 \/
-     (?aid b sz. FLOOKUP u.vs_allocas aid = SOME (b,sz) /\ aid < cur.cs_next_id /\
-       b <= p /\ p + type_memory_size_list tvs <= b + sz /\
-       (!n a len. local_region cenv src.scopes u n a len ==>
-         b + sz <= a \/ a + len <= b)) \/
-     (?n b sz. local_region cenv src.scopes u n b sz /\ b <= p /\
-       p + type_memory_size_list tvs <= b + sz /\
-       local_path_at cenv cx n (p-b) (TupleTV tvs))) /\
-    (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
-      val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) p mem) /\
+    (EVERY is_word_type tys \/
+     ((type_memory_size_list tvs = 0 \/
+       (?aid b sz. FLOOKUP u.vs_allocas aid = SOME (b,sz) /\ aid < cur.cs_next_id /\
+         b <= p /\ p + type_memory_size_list tvs <= b + sz /\
+         (!n a len. local_region cenv src.scopes u n a len ==>
+           b + sz <= a \/ a + len <= b))) /\
+      (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+        val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) p mem))) /\
     (!i. i < LENGTH tys1 ==>
       ?x. EL i ops1 = Var x /\ not_fresh_at cur x /\ op_taint tu (Var x) = {} /\
           if is_word_type (EL i tys1) then
@@ -149,16 +147,14 @@ Theorem tuple_exact_store_cursor_iff:
       stmt_state_rel H ctx func cenv cx src u /\ storage_well_formed_on cx src (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx src Gu tu u) /\
     lo <= p /\ p + type_memory_size_list tvs <= u.vs_alloca_next /\
-    (type_memory_size_list tvs = 0 \/
-     (?aid b sz. FLOOKUP u.vs_allocas aid = SOME (b,sz) /\ aid < cur.cs_next_id /\
-       b <= p /\ p + type_memory_size_list tvs <= b + sz /\
-       (!n a len. local_region cenv src.scopes u n a len ==>
-         b + sz <= a \/ a + len <= b)) \/
-     (?n b sz. local_region cenv src.scopes u n b sz /\ b <= p /\
-       p + type_memory_size_list tvs <= b + sz /\
-       local_path_at cenv cx n (p-b) (TupleTV tvs))) /\
-    (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
-      val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) p mem) /\
+    (EVERY is_word_type tys \/
+     ((type_memory_size_list tvs = 0 \/
+       (?aid b sz. FLOOKUP u.vs_allocas aid = SOME (b,sz) /\ aid < cur.cs_next_id /\
+         b <= p /\ p + type_memory_size_list tvs <= b + sz /\
+         (!n a len. local_region cenv src.scopes u n a len ==>
+           b + sz <= a \/ a + len <= b))) /\
+      (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+        val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) p mem))) /\
     (!i. i < LENGTH tys1 ==>
       ?x. EL i ops1 = Var x /\ not_fresh_at cur x /\ op_taint tu (Var x) = {} /\
           if is_word_type (EL i tys1) then

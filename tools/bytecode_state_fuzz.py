@@ -302,13 +302,24 @@ def captured_text(value) -> str:
     return value.decode(errors="replace") if isinstance(value, bytes) else value or ""
 
 
-def replay(binary: Path, traces: Path, timeout: float) -> dict:
+def replay(binary: Path, traces: Path, timeout: float, *, save_profile: bool = False) -> dict:
     try:
+        profile = traces.parent / "mlmon.out" if save_profile else None
+        if profile is not None:
+            binary = binary.resolve()
         with traces.open() as stream:
+            if profile is not None:
+                profile.unlink(missing_ok=True)
             result = subprocess.run([str(binary), "--live-storage"], stdin=stream, capture_output=True,
+                                    cwd=profile.parent if profile is not None else None,
                                     text=True, timeout=timeout)
-        return {"status": native_outcome(result.returncode, result.stdout, result.stderr),
-                "returncode": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+        status = native_outcome(result.returncode, result.stdout, result.stderr)
+        stderr = result.stderr
+        if profile is not None and status in {"passed", "mismatch"} and not profile.is_file():
+            status = "native-error"
+            stderr = f"{binary} did not write {profile}. Build the runner with --profile."
+        return {"status": status, "returncode": result.returncode,
+                "stdout": result.stdout, "stderr": stderr}
     except subprocess.TimeoutExpired as error:
         return {"status": "native-timeout", "returncode": None,
                 "stdout": captured_text(error.stdout), "stderr": captured_text(error.stderr)}
@@ -317,13 +328,14 @@ def replay(binary: Path, traces: Path, timeout: float) -> dict:
 
 
 def _case_report(directory: Path, config: dict, args: argparse.Namespace, binary_digest: str,
-                 response: dict) -> dict:
+                 response: dict, *, save_profile: bool) -> dict:
     report = {"schema_version": 1, "name": config["name"], "seed": config["seed"],
               "settings": {key: config[key] for key in ("optimize", "experimental_codegen")},
               "native_sha256": binary_digest, "status": "reference-error", "checkpoints": 0}
     report.update(response)
     if response["status"] == "passed":
-        report["native"] = replay(args.runner, directory / "traces.json", args.timeout)
+        report["native"] = replay(args.runner, directory / "traces.json", args.timeout,
+                                  save_profile=save_profile)
         report["status"] = report["native"]["status"]
     return report
 
@@ -344,7 +356,7 @@ class ProgramResult:
 
 def run_program(directory: Path, config: dict, args: argparse.Namespace, binary_digest: str, *,
                 sequences: int = 1, client: ReferenceClient | None = None,
-                reference: Reference | None = None) -> ProgramResult:
+                reference: Reference | None = None, save_profiles: bool = False) -> ProgramResult:
     config = dict(config, python_hash_seed=config.get("python_hash_seed", "0"))
     write_json(directory / "case.json", config)
     reference = reference or Reference.stock(config)
@@ -368,7 +380,8 @@ def run_program(directory: Path, config: dict, args: argparse.Namespace, binary_
     outcomes = []
     for index, response in enumerate(responses):
         case_dir = request.directory(index)
-        report = _case_report(case_dir, request.config(config, index), args, binary_digest, response)
+        report = _case_report(case_dir, request.config(config, index), args, binary_digest,
+                              response, save_profile=save_profiles)
         reference_failed = response["status"] != "passed"
         report_path = (directory / "reference-failure.json" if index and reference_failed
                        else case_dir / "report.json")
@@ -447,7 +460,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="clean compiler checkout matching VYPER_PIN")
     parser.add_argument("--pin-patches", action="store_true",
                         help="compare against VYPER_PIN with bytecode/patches, staged from --vyper")
-    parser.add_argument("--runner", type=Path, default=RUNNER)
+    parser.add_argument("--runner", type=Path)
+    parser.add_argument("--save-profiles", action="store_true",
+                        help="use run-test-profiled by default and save mlmon.out beside each trace")
     parser.add_argument("--out", type=Path, help="new output directory (never overwrites a run)")
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--jobs", type=int, default=1,
@@ -477,10 +492,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("counts and timeouts must be positive")
     if bool(args.source) != bool(args.calls):
         parser.error("--source and --calls must be supplied together")
+    if args.runner is None:
+        args.runner = RUNNER.with_name("run-test-profiled") if args.save_profiles else RUNNER
     args.runner = args.runner.resolve()
     saved = None
     if not args.runner.is_file():
-        parser.error(f"native runner missing: {args.runner}; run tools/emit_run_test.py first")
+        build = "tools/emit_run_test.py --profile" if args.save_profiles else "tools/emit_run_test.py"
+        parser.error(f"native runner missing: {args.runner}. Run {build} first.")
     try:
         if args.replay_case:
             case_path = args.replay_case.resolve()
@@ -539,6 +557,7 @@ def main(argv: list[str] | None = None) -> int:
             config["patched_tree"] = reference.tree
         return run_program(directory, config, args, binary_digest, client=client,
                            reference=reference,
+                           save_profiles=args.save_profiles,
                            sequences=args.sequences_per_program if source is None else 1)
 
     count = 1 if args.source or args.smoke or args.replay_case else args.count

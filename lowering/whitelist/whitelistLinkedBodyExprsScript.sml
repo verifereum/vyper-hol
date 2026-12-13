@@ -257,7 +257,7 @@ Proof
   Cases_on `well_typed_expr env e'` >> simp[] >>
   Cases_on `type_place_expr env e` >> simp[] >>
   rename1 `type_place_expr env e = SOME vt` >>
-  Cases_on `subscript_vtype vt (expr_type e')` >> simp[] >>
+  Cases_on `subscript_vtype vt e'` >> simp[] >>
   rename1 `subscript_vtype vt _ = SOME vt'` >>
   Cases_on `vtype_annotation_ok vt' ty` >> simp[] >>
   rpt (disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
