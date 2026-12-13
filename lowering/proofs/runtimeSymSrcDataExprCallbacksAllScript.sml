@@ -44,7 +44,7 @@ Theorem runtime_data_frame_call_composed:
   (!es. (!e. MEM e es ==> runtime_data_frame (cfn cenv (expr_type e) e)) ==>
     runtime_data_frame (compile_multi_vvs cfn cenv es)) /\
   (!stack tys. runtime_data_frame (compile_stage_intcall_args cfn cenv args stack tys)) /\
-  (!id stack tys. target = IntCall id ==>
+  (!id stack tys abstract. target = IntCall abstract id ==>
     runtime_data_frame (compile_stage_intcall_args cfn
       (cenv_without_defaults cenv (nsid_to_string id))
       (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) stack tys)) /\

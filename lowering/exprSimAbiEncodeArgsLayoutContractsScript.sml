@@ -4,7 +4,7 @@ Ancestors
   exprSimDefs vyperTypeCallGraph supportedDecls supportedTypes
 
 Definition layout_call_def:
-  layout_call = Call layout_wide (IntCall (NONE,"f")) [] NONE
+  layout_call = Call layout_wide (IntCall F (NONE,"f")) [] NONE
 End
 
 Definition layout_abi_def:

@@ -45,7 +45,7 @@ Theorem outcomes_free_tuple_unpack_from_expr[local]:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -54,7 +54,7 @@ Theorem outcomes_free_tuple_unpack_from_expr[local]:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) ==>
   !ty stage targets src st.
@@ -80,7 +80,7 @@ Theorem outcomes_free_stmt_annassign:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -89,7 +89,7 @@ Theorem outcomes_free_stmt_annassign:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty id vt e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (AnnAssign id vt e) /\
@@ -123,7 +123,7 @@ Theorem opcode_every_stmt_annassign:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -132,7 +132,7 @@ Theorem opcode_every_stmt_annassign:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty id vt e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (AnnAssign id vt e) /\
@@ -213,7 +213,7 @@ Theorem outcomes_free_stmt_assign_base:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -222,7 +222,7 @@ Theorem outcomes_free_stmt_assign_base:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty bt e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (Assign (BaseTarget bt) e) /\
@@ -271,7 +271,7 @@ Theorem opcode_every_stmt_assign_base:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -280,7 +280,7 @@ Theorem opcode_every_stmt_assign_base:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty bt e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (Assign (BaseTarget bt) e) /\
@@ -299,7 +299,7 @@ Theorem outcomes_free_stmt_assign_tuple:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -308,7 +308,7 @@ Theorem outcomes_free_stmt_assign_tuple:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty targets e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (Assign (TupleTarget targets) e) /\
@@ -332,7 +332,7 @@ Theorem opcode_every_stmt_assign_tuple:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -341,7 +341,7 @@ Theorem opcode_every_stmt_assign_tuple:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty targets e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (Assign (TupleTarget targets) e) /\
@@ -360,7 +360,7 @@ Theorem outcomes_free_stmt_augassign:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -369,7 +369,7 @@ Theorem outcomes_free_stmt_augassign:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty vt bt bop e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (AugAssign vt bt bop e) /\
@@ -407,7 +407,7 @@ Theorem opcode_every_stmt_augassign:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -416,7 +416,7 @@ Theorem opcode_every_stmt_augassign:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty vt bt bop e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (AugAssign vt bt bop e) /\
@@ -457,7 +457,7 @@ Theorem outcomes_free_stmt_append:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -466,7 +466,7 @@ Theorem outcomes_free_stmt_append:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty target e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (Append target e) /\
@@ -544,7 +544,7 @@ Theorem outcomes_free_stmt_extend:
          opc <> RETURNDATACOPY ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -553,7 +553,7 @@ Theorem outcomes_free_stmt_extend:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty target e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (Extend target e) /\
@@ -583,7 +583,7 @@ Theorem opcode_every_stmt_append:
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (
   (!ce ty e st.
-    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
       EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                    ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
     ~supported_expr_exists R e /\
@@ -592,7 +592,7 @@ Theorem opcode_every_stmt_append:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_expr ce ty e st)))) ==>
   !ce lc ty target e.
-  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+  (!ann id args d abstract. ~R (Call ann (IntCall abstract id) args d) ==>
     EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
                  ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
   ~supported_stmt_expr_exists R (Append target e) /\
