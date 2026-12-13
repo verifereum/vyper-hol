@@ -13,7 +13,7 @@
 
 Theory dfAnalyzeProofs
 Ancestors
-  dfAnalyzeDefs dfOverwriteProofs worklistProofs cfgDefs cfgHelpers venomWf latticeDefs arithmetic finite_map list pred_set venomInst worklistDefs
+  dfAnalyzeDefs dfOverwriteProofs worklistProofs worklistWfProofs cfgDefs cfgHelpers venomWf latticeDefs arithmetic finite_map list pred_set venomInst worklistDefs
 
 val joined_val_eq =
   SIMP_RULE (srw_ss()) [df_joined_val_with_def, df_accumulating_iteration_def]
@@ -1125,9 +1125,7 @@ QED
 
 Theorem df_analyze_with_inst_submap:
   !iteration dir bottom join transfer edge_transfer ctx entry_val fn lbl bb.
-    wf_function fn /\
-    MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-    lookup_block lbl fn.fn_blocks = SOME bb
+    wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb
     ==>
     SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
            (df_joined_val_with iteration dir bottom join edge_transfer ctx entry_val
@@ -1144,8 +1142,9 @@ Proof
   \\ fs[venomInstTheory.fn_labels_def]
   \\ conj_tac
   >- fs[venomWfTheory.wf_function_def, venomInstTheory.fn_labels_def]
-  >- (drule_all cfg_dfs_pre_subset_fn_labels >>
-      simp[pred_setTheory.SUBSET_DEF, venomInstTheory.fn_labels_def])
+  >- (imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+      imp_res_tac venomExecProofsTheory.lookup_block_label >>
+      simp[MEM_MAP] >> metis_tac[])
 QED
 
 val df_analyze_inst_submap =
@@ -1200,7 +1199,7 @@ Proof
 QED
 
 Theorem df_analyze_with_forward_points:
-  wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  wf_function fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
   result = df_analyze_with iteration Forward bottom join transfer edge_transfer
     ctx entry fn /\
@@ -2747,4 +2746,112 @@ Proof
   `a + 1 <= a'` by simp[] >>
   `(w + 1) * (a + 1) <= (w + 1) * a'` by simp[LE_MULT_LCANCEL] >>
   simp[]
+QED
+
+Theorem df_process_boundary_bilateral:
+ !iteration dir bottom join transfer edge ctx entry cfg bbs lbl st P.
+ P bottom /\
+ (case entry of NONE => T | SOME (l,v) => P v) /\
+ (case iteration.di_missing_neighbor of NONE => T | SOME v => P v) /\
+ (!a b. P a /\ P b ==> P (join a b)) /\
+ (!i a. P a ==> P (transfer ctx i a)) /\
+ (!src dst a. P a ==> P (edge ctx src dst a)) /\
+ (!k v. FLOOKUP st.ds_boundary k = SOME v ==> P v) ==>
+ !k v. FLOOKUP (df_process_block_with iteration dir bottom join transfer edge ctx entry cfg bbs lbl st).ds_boundary k = SOME v ==> P v
+Proof
+ rpt gen_tac >> strip_tac >>
+ `P (df_joined_val_with iteration dir bottom join edge ctx entry cfg st lbl)` by
+   (irule df_joined_val_with_P >> metis_tac[]) >>
+ simp_tac std_ss [df_process_block_with_def, LET_THM] >>
+ pairarg_tac >> gvs[] >>
+ drule_all df_fold_block_P >> strip_tac >>
+ IF_CASES_TAC >> simp[] >> rpt strip_tac >>
+ gvs[finite_mapTheory.FLOOKUP_UPDATE, AllCaseEqs()] >>
+ `!l. P (df_boundary bottom st l)` by
+   (gen_tac >> simp[df_boundary_def] >>
+    Cases_on `FLOOKUP st.ds_boundary l` >> simp[] >> metis_tac[]) >>
+ metis_tac[]
+QED
+
+Definition df_values_valid_def:
+ df_values_valid P st <=>
+   (!k v. FLOOKUP st.ds_boundary k = SOME v ==> P v) /\
+   (!k v. FLOOKUP st.ds_inst k = SOME v ==> P v)
+End
+
+Theorem df_process_values_valid:
+ P bottom /\ (case entry of NONE => T | SOME (l,v) => P v) /\
+ (case iteration.di_missing_neighbor of NONE => T | SOME v => P v) /\
+ (!a b. P a /\ P b ==> P (join a b)) /\
+ (!i a. P a ==> P (transfer ctx i a)) /\
+ (!src dst a. P a ==> P (edge ctx src dst a)) /\
+ df_values_valid P st ==>
+ df_values_valid P (df_process_block_with iteration dir bottom join transfer edge ctx entry cfg bbs lbl st)
+Proof
+ simp[df_values_valid_def] >> strip_tac >> conj_tac
+ >- (match_mp_tac df_process_boundary_bilateral >> metis_tac[]) >>
+ simp_tac std_ss [df_process_block_with_def, LET_THM] >>
+ pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
+Theorem df_populate_values_valid:
+ P bottom /\ (case entry of NONE => T | SOME (l,v) => P v) /\
+ (case iteration.di_missing_neighbor of NONE => T | SOME v => P v) /\
+ (!a b. P a /\ P b ==> P (join a b)) /\
+ (!i a. P a ==> P (transfer ctx i a)) /\
+ (!src dst a. P a ==> P (edge ctx src dst a)) /\
+ df_values_valid P st ==>
+ df_values_valid P (df_populate_inst_with iteration dir bottom join transfer edge ctx entry cfg bbs lbls st)
+Proof
+ simp[df_values_valid_def] >> strip_tac >> reverse conj_tac
+ >- (match_mp_tac populate_inst_with_P >> metis_tac[]) >>
+ simp[df_populate_inst_with_boundary] >> first_assum ACCEPT_TAC
+QED
+
+Theorem df_analyze_with_values_valid:
+ P bottom /\ (case entry of NONE => T | SOME (l,v) => P v) /\
+ (case iteration.di_missing_neighbor of NONE => T | SOME v => P v) /\
+ (!a b. P a /\ P b ==> P (join a b)) /\
+ (!i a. P a ==> P (transfer ctx i a)) /\
+ (!src dst a. P a ==> P (edge ctx src dst a)) /\
+ cfg = cfg_analyze fn /\
+ initial = init_df_state bottom (fn_labels fn) /\
+ process = df_process_block_with iteration dir bottom join transfer edge ctx
+   entry cfg fn.fn_blocks /\
+ changed = (λlbl old new. df_boundary bottom new lbl <> df_boundary bottom old lbl) /\
+ deps = (case dir of Forward => cfg_succs_of cfg | Backward => cfg_preds_of cfg) /\
+ initial_queue =
+   (if iteration.di_entry_only then
+      case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]
+    else case dir of Forward => cfg.cfg_dfs_pre | Backward => cfg.cfg_dfs_post) /\
+ (?n. FST (FUNPOW (wl_step changed process deps) n (initial_queue,initial)) = []) ==>
+ (!lbl idx. P (df_at bottom
+    (df_analyze_with iteration dir bottom join transfer edge ctx entry fn) lbl idx)) /\
+ (!lbl. P (df_boundary bottom
+    (df_analyze_with iteration dir bottom join transfer edge ctx entry fn) lbl))
+Proof
+ strip_tac >>
+ `df_values_valid P (df_analyze_with iteration dir bottom join transfer edge ctx entry fn)`
+   suffices_by
+    (simp[df_values_valid_def, df_at_def, df_boundary_def] >>
+     rpt strip_tac >> CASE_TAC >> simp[] >> metis_tac[]) >>
+ simp_tac bool_ss [df_analyze_with_def, LET_THM] >>
+ simp[GSYM venomInstTheory.fn_labels_def] >>
+ match_mp_tac df_populate_values_valid >>
+ simp[] >>
+ `df_values_valid P (SND (wl_iterate changed process deps initial_queue initial))`
+   suffices_by fs[] >>
+ qspecl_then [`changed`, `process`, `deps`, `initial_queue`, `initial`,
+              `λp. df_values_valid P (SND p)`]
+   mp_tac wl_iterate_exit_invariant >>
+ impl_tac
+ >- (conj_tac >- metis_tac[] >>
+     conj_tac
+     >- (simp[df_values_valid_def, init_df_state_def] >>
+         metis_tac[foldl_fempty_val]) >>
+     rpt strip_tac >>
+     Cases_on `p` >> Cases_on `q` >> gvs[worklistDefsTheory.wl_step_def] >>
+     IF_CASES_TAC >> simp[] >>
+     irule df_process_values_valid >> metis_tac[]) >>
+ simp[]
 QED

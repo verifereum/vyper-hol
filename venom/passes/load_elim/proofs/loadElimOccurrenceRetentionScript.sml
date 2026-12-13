@@ -2,7 +2,7 @@ Theory loadElimOccurrenceRetention
 Ancestors
   loadElimSuffixRetention loadElimActionJoinInput loadElimAllBlockPopulation
   loadElimTransferProvenance loadElimJoinPlacement venomExecProps venomWf venomInst
-  loadElimDefs list rich_list finite_map pred_set
+  loadElimDefs loadElimOverwriteProofs list rich_list finite_map pred_set
 
 Theorem le_distinct_members_length:
   MEM a xs /\ MEM b xs /\ a <> b ==> 1 < LENGTH xs
@@ -13,10 +13,7 @@ QED
 Theorem le_preserving_block_input_retention:
   wf_function fn /\ MEM bb fn.fn_blocks /\
   le_fold_preserves ctx bb.bb_instructions k /\
-  FLOOKUP (unwrap_load_lattice
-    (df_joined_val Forward NONE load_join load_edge_transfer ctx
-      (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
-      (cfg_analyze fn) (load_analyze ctx fn) bb.bb_label)) k = SOME ys /\
+  FLOOKUP (le_input_map fn (load_analyze ctx fn) bb.bb_label) k = SOME ys /\
   1 < LENGTH ys ==>
   !n. n <= LENGTH bb.bb_instructions ==>
     FLOOKUP (unwrap_load_lattice
@@ -30,11 +27,9 @@ Proof
   irule le_transfer_fold_multivalue_prefix >>
   conj_tac >- simp[] >>
   qexists_tac `DROP n bb.bb_instructions` >>
-  simp[TAKE_DROP, le_fold_preserves_lookup]
+  simp[TAKE_DROP, le_fold_preserves_lookup, unwrap_load_lattice_def]
 QED
 
-(* A full capture block: its accumulated boundary supplies alternatives,
-   and actual action selection turns conditional provenance into presence. *)
 Theorem le_action_capture_block_retention:
   wf_function fn /\ MEM bb fn.fn_blocks /\
   FLOOKUP (unwrap_load_lattice
@@ -51,10 +46,9 @@ Proof
   `le_fold_preserves ctx bb.bb_instructions k` by
     metis_tac[le_two_distinct_boundary_preserves] >>
   drule_all le_compute_action_join_input >> strip_tac >>
-  `MEM a ys /\ MEM b ys` by (fs[SUBSET_DEF] >> metis_tac[]) >>
-  `1 < LENGTH ys` by metis_tac[le_distinct_members_length] >>
-  qexists_tac `ys` >> simp[] >>
-  metis_tac[le_preserving_block_input_retention]
+  qexists_tac `xs` >> conj_tac >- metis_tac[le_distinct_members_length] >>
+  gen_tac >> strip_tac >> irule le_preserving_block_input_retention >>
+  metis_tac[le_distinct_members_length]
 QED
 
 Theorem le_find_join_suffix_predecessor:
@@ -126,9 +120,7 @@ Proof
   conj_tac >- metis_tac[le_distinct_members_length] >>
   rpt strip_tac >> irule le_preserving_block_input_retention >>
   conj_tac >- metis_tac[le_distinct_members_length] >>
-  drule_all loadElimBoundaryProvenanceTheory.le_joined_sole_pred >>
-  disch_then (qspecl_then [`load_analyze ctx fn`, `ctx`] SUBST1_TAC) >>
-  simp[] >> metis_tac[le_distinct_members_length]
+  simp[le_input_map_def] >> metis_tac[le_distinct_members_length]
 QED
 
 (* The final block is only partially executed: its input, not its exit,

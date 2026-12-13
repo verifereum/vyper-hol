@@ -73,8 +73,7 @@ Proof
 QED
 
 Theorem le_analyze_points[local]:
-  wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-  lookup_block lbl fn.fn_blocks = SOME bb ==>
+  wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb ==>
   df_at NONE (load_analyze ctx fn) lbl 0 =
     SOME (le_input_map fn (load_analyze ctx fn) lbl) /\
   (!i. i < LENGTH bb.bb_instructions ==>
@@ -99,9 +98,7 @@ Proof
 QED
 
 Theorem le_analyze_prefix_fold:
-  !n. wf_function fn /\
-  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
+  !n. wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
   n <= LENGTH bb.bb_instructions ==>
   df_at NONE (load_analyze ctx fn) lbl n =
   FOLDL (\ll i. load_transfer ctx i ll)
@@ -135,8 +132,7 @@ Proof
 QED
 
 Theorem le_analyze_entry_join:
-  wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-  lookup_block lbl fn.fn_blocks = SOME bb ==>
+  wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb ==>
   df_at NONE (load_analyze ctx fn) lbl 0 =
     SOME (le_input_map fn (load_analyze ctx fn) lbl)
 Proof
@@ -156,7 +152,8 @@ Proof
   `df_at NONE (load_analyze ctx fn) bb.bb_label (LENGTH bb.bb_instructions) =
     FOLDL (λll i. load_transfer ctx i ll)
       (df_at NONE (load_analyze ctx fn) bb.bb_label 0) bb.bb_instructions` by
-    (mp_tac (Q.INST [`lbl` |-> `bb.bb_label`] (Q.SPEC `LENGTH bb.bb_instructions` le_analyze_prefix_fold)) >>
+    (mp_tac (Q.INST [`lbl` |-> `bb.bb_label`]
+       (Q.SPEC `LENGTH bb.bb_instructions` le_analyze_prefix_fold)) >>
      simp[TAKE_LENGTH_ID]) >>
   metis_tac[le_analyze_boundary_at_exit, le_analyze_entry_join]
 QED

@@ -389,6 +389,80 @@ Proof
   gvs[le_pred_lookup_rel_def, unwrap_load_lattice_def]
 QED
 
+Theorem le_joined_accumulating_when_present[local]:
+  FLOOKUP (le_input_map fn st lbl) k <> NONE ==>
+  df_joined_val Forward NONE load_join load_edge_transfer ctx
+    (OPTION_MAP (λl. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) st lbl = SOME (le_input_map fn st lbl)
+Proof
+  simp[le_input_lookup, le_read_values_present] >>
+  strip_tac >> PURE_REWRITE_TAC [GSYM (Q.INST [`ctx` |-> `ctx`] le_joined_with_entry)] >>
+  simp[df_joined_val_def, df_joined_val_with_def, df_accumulating_iteration_def,
+       load_edge_transfer_def] >>
+  `MAP (λp. if df_boundary NONE st p = NONE then SOME FEMPTY
+            else df_boundary NONE st p) (cfg_preds_of (cfg_analyze fn) lbl) =
+   MAP (λp. df_boundary NONE st p) (cfg_preds_of (cfg_analyze fn) lbl)` by
+    (irule MAP_CONG >> simp[] >> rpt strip_tac >> first_x_assum drule >>
+     Cases_on `df_boundary NONE st x` >> simp[unwrap_load_lattice_def]) >>
+  Cases_on `fn_entry_label fn` >> gvs[NULL_EQ]
+QED
+
+Theorem le_fold_present_unchanged[local]:
+  wf_function fn /\ MEM bb fn.fn_blocks /\
+  MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
+  FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) bb.bb_label))
+    k = SOME vs ==>
+  FLOOKUP (unwrap_load_lattice
+    (FOLDL (λa i. load_transfer ctx i a)
+      (df_joined_val Forward NONE load_join load_edge_transfer ctx
+        (OPTION_MAP (λl. (l,SOME FEMPTY)) (fn_entry_label fn))
+        (cfg_analyze fn) (load_analyze ctx fn) bb.bb_label) bb.bb_instructions)) k = SOME vs
+Proof
+  strip_tac >>
+  drule_all le_analyze_boundary_fold >>
+  disch_then (qspec_then `ctx` SUBST_ALL_TAC) >>
+  mp_tac (Q.SPEC `bb.bb_instructions` le_fold_lookup_classification) >>
+  strip_tac
+  >- (fs[le_fold_preserves_lookup] >>
+      `FLOOKUP (le_input_map fn (load_analyze ctx fn) bb.bb_label) k <> NONE` by
+        fs[unwrap_load_lattice_def] >>
+      drule le_joined_accumulating_when_present >>
+      disch_then (qspec_then `ctx` SUBST1_TAC) >>
+      fs[le_fold_preserves_lookup])
+  >- gvs[le_fold_deletes_lookup] >>
+  drule le_fold_constant_lookup >> metis_tac[]
+QED
+
+Theorem le_analyze_accumulating_fixpoint:
+  wf_function fn ==>
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer load_edge_transfer
+    ctx (OPTION_MAP (λl. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre (load_analyze ctx fn)
+Proof
+  strip_tac >> simp[is_fixpoint_def, GSYM le_solver_process_def] >>
+  qx_gen_tac `lbl` >> strip_tac >>
+  `MEM lbl (fn_labels fn)` by
+    metis_tac[cfg_dfs_pre_subset_fn_labels, SUBSET_DEF] >>
+  fs[fn_labels_def] >> drule lookup_block_exists >> strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label] >>
+  gvs[] >>
+  qmatch_goalsub_abbrev_tac `le_solver_process ctx fn bb.bb_label st` >>
+  `?m. df_boundary NONE st bb.bb_label = SOME m` by
+    (simp[Abbr`st`] >> metis_tac[le_analyze_boundary_some]) >>
+  `df_boundary NONE (le_solver_process ctx fn bb.bb_label st) bb.bb_label =
+   df_boundary NONE st bb.bb_label` suffices_by metis_tac[le_process_changed] >>
+  simp[le_process_boundary_block] >>
+  qmatch_goalsub_abbrev_tac `load_join (SOME m) final` >>
+  `!k vs. FLOOKUP m k = SOME vs ==> FLOOKUP (unwrap_load_lattice final) k = SOME vs` by
+    (rpt strip_tac >> simp[Abbr`final`, Abbr`st`] >>
+     irule le_fold_present_unchanged >> simp[unwrap_load_lattice_def]) >>
+  Cases_on `final` >- simp[load_join_def] >>
+  simp[load_join_def, fmap_eq_flookup, le_join_raw_lookup_eq] >>
+  qx_gen_tac `k` >> Cases_on `FLOOKUP m k` >> simp[] >>
+  first_x_assum drule >> simp[unwrap_load_lattice_def, le_operand_union_self]
+QED
+
 Theorem le_boundary_provenance_constant:
   le_boundary_provenance ctx fn st /\ MEM bb fn.fn_blocks /\
   le_fold_constant ctx bb.bb_instructions k v /\

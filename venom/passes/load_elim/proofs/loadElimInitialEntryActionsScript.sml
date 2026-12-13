@@ -1,7 +1,7 @@
 Theory loadElimInitialEntryActions
 Ancestors cfgCorrectnessProof
   loadElimAllBlockPopulation loadElimConvergence loadElimSupportHelpers
-  loadElimJoinPlacement loadElimOriginHelpers loadElimPhiCapture
+  loadElimJoinPlacement loadElimOriginHelpers loadElimPhiCapture loadElimOverwriteProofs
   loadElimReachableBoundary loadElimDefs venomInst cfgDefs cfgAnalysisProps venomWf list pred_set finite_map
 
 Theorem le_boundary_find_join_nonentry:
@@ -48,7 +48,7 @@ Theorem le_point_multivalue_nonentry:
   fn_entry_label fn <> SOME lbl
 Proof
   strip_tac >> drule_all le_analyze_all_block_multivalue_origin >> strip_tac >>
-  metis_tac[loadElimBoundaryProvenanceTheory.le_joined_entry_missing, optionTheory.NOT_NONE_SOME]
+  spose_not_then assume_tac >> gvs[le_input_map_def]
 QED
 
 Theorem le_point_find_join_nonentry:
@@ -64,7 +64,7 @@ Proof
   Cases_on `?p. cfg_preds_of (cfg_analyze fn) lbl = [p]`
   >- (pop_assum strip_assume_tac >>
       `FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) p)) k = SOME ops` by
-        metis_tac[loadElimBoundaryProvenanceTheory.le_joined_sole_pred] >>
+        gvs[le_input_map_def] >>
       `ALL_DISTINCT ops` by
         metis_tac[le_analyze_boundary_supported, le_lattice_supported_def] >>
       Cases_on `ops` >> gvs[] >> Cases_on `t` >> gvs[] >>

@@ -152,3 +152,18 @@ Proof
   rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
   simp[df_boundary_def]
 QED
+
+Theorem le_analyze_input_supported:
+  wf_function fn ==>
+  le_lattice_supported (le_generated_keys ctx (fn_insts fn))
+    (le_generated_operands (fn_insts fn))
+    (SOME (le_input_map fn (load_analyze ctx fn) lbl))
+Proof
+  strip_tac >> PURE_REWRITE_TAC [GSYM le_joined_with_entry] >>
+  irule df_joined_val_with_P >>
+  simp[load_edge_transfer_def, le_join_supported] >>
+  reverse conj_tac >- (Cases_on `fn_entry_label fn` >> simp[]) >>
+  rpt strip_tac >>
+  mp_tac (Q.INST [`lbl` |-> `k`] le_analyze_boundary_supported) >>
+  simp[df_boundary_def]
+QED
