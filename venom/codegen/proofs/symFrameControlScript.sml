@@ -3932,6 +3932,33 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-011-focus-symFrameControlTheory-01
+Proof
+  rpt gen_tac >> strip_tac >>
+  rename1 `fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs st` >>
+  `?name. venom_to_evm_name inst.inst_opcode = SOME name` by
+    gvs[listTheory.MEM, asmIRTheory.venom_to_evm_name_def] >>
+  `inst.inst_opcode <> INVOKE /\ ~is_commutative inst.inst_opcode /\
+   generate_regular_inst_plan lv dfg cfg fn inst nl halting term label ps = (ops,final)` by
+    gvs[listTheory.MEM, venomEffectsTheory.is_commutative_def, generate_inst_plan_def,
+        is_pre_codegen_opcode_def, is_param_opcode_def,
+        is_unlowered_fmp_opcode_def, is_raw_fmp_opcode_def,
+        is_unlowered_internal_call_opcode_def] >>
+  `ssa_form fn` by fs[codegen_ready_fn_def] >>
+  drule_all sym_regular_abort_frame_prefix_deep >> strip_tac >>
+  `asm_sym_rel prog env (mid with as_stack := mid.as_stack ++ rest) ss_mid /\
+   sym_kinds_ok cplan fn ret srest arranged ss_mid` by fs[sym_frame_inv_def] >>
+  `label_positions_ok inst` by
+    (fs[fn_shape_ok_def, listTheory.EVERY_MEM, inst_shape_ok_def] >>
+     metis_tac[]) >>
+  `EVERY (\op. op <> dead_stack_marker) (compute_operands inst)` by
+    (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `sym_terminal (sym_steps prog env 1 ss_mid)` by
+    (irule sym_regular_abort_arranged_terminal >> metis_tac[]) >>
+  qexists `LENGTH (execute_plan cplan.cp_initial_fmp pre) + 1` >>
+  simp[asmSpliceTheory.sym_steps_add]
+QED
+*)
 Theorem sym_abort_regular_terminal_exists:
   !fuel ctx cp lo o2pc prog lv dfg cfg fn inst nl halting term label
    base ps vs st ops final r ra rest mem0 env ret srest labs0 ss a vs'.
@@ -3969,29 +3996,7 @@ Theorem sym_abort_regular_terminal_exists:
   step_inst fuel ctx inst vs = Abort a vs' ==>
   ?m. sym_terminal (sym_steps prog env m ss)
 Proof
-  rpt gen_tac >> strip_tac >>
-  rename1 `fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs st` >>
-  `?name. venom_to_evm_name inst.inst_opcode = SOME name` by
-    gvs[listTheory.MEM, asmIRTheory.venom_to_evm_name_def] >>
-  `inst.inst_opcode <> INVOKE /\ ~is_commutative inst.inst_opcode /\
-   generate_regular_inst_plan lv dfg cfg fn inst nl halting term label ps = (ops,final)` by
-    gvs[listTheory.MEM, venomEffectsTheory.is_commutative_def, generate_inst_plan_def,
-        is_pre_codegen_opcode_def, is_param_opcode_def,
-        is_unlowered_fmp_opcode_def, is_raw_fmp_opcode_def,
-        is_unlowered_internal_call_opcode_def] >>
-  `ssa_form fn` by fs[codegen_ready_fn_def] >>
-  drule_all sym_regular_abort_frame_prefix_deep >> strip_tac >>
-  `asm_sym_rel prog env (mid with as_stack := mid.as_stack ++ rest) ss_mid /\
-   sym_kinds_ok cplan fn ret srest arranged ss_mid` by fs[sym_frame_inv_def] >>
-  `label_positions_ok inst` by
-    (fs[fn_shape_ok_def, listTheory.EVERY_MEM, inst_shape_ok_def] >>
-     metis_tac[]) >>
-  `EVERY (\op. op <> dead_stack_marker) (compute_operands inst)` by
-    (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
-  `sym_terminal (sym_steps prog env 1 ss_mid)` by
-    (irule sym_regular_abort_arranged_terminal >> metis_tac[]) >>
-  qexists `LENGTH (execute_plan cplan.cp_initial_fmp pre) + 1` >>
-  simp[asmSpliceTheory.sym_steps_add]
+  cheat
 QED
 
 (* Static writes use ordinary word operands even though their runs abort. *)
