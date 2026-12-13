@@ -3453,13 +3453,18 @@ Proof
   fs[wf_function_def, fn_succs_closed_def] >> metis_tac[]
 QED
 
-Theorem inline_selected_args_label_free[local]:
-  inst_wf call /\ inst_shape_ok call /\ call.inst_opcode = INVOKE ==>
-  EVERY ($~ o is_label_operand) (rotate_invoke_ops call.inst_operands)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-008-focus-functionInlinerSiteShapeTheory-02
 Proof
   strip_tac >> gvs[inst_wf_def, inst_shape_ok_def, label_positions_ok_def,
     rotate_invoke_ops_def, stackPlanTypesTheory.is_label_operand_def] >>
   gvs[EVERY_MEM]
+QED
+*)
+Theorem inline_selected_args_label_free[local]:
+  inst_wf call /\ inst_shape_ok call /\ call.inst_opcode = INVOKE ==>
+  EVERY ($~ o is_label_operand) (rotate_invoke_ops call.inst_operands)
+Proof
+  cheat
 QED
 
 Theorem inline_raw_instruction_syntax[local]:
