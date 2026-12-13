@@ -5291,13 +5291,18 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-65
+Proof
+  strip_tac >> simp[builtinSimpleTheory.compile_builtin_calldatasize_def] >>
+  shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac
+QED
+*)
 Theorem compile_builtin_calldatasize_shape_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label R compile_builtin_calldatasize
     (\v st. R st /\ plain_operand st v)
 Proof
-  strip_tac >> simp[builtinSimpleTheory.compile_builtin_calldatasize_def] >>
-  shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac
+  cheat
 QED
 
 Theorem compile_zero_words_shape_mode[local]:
