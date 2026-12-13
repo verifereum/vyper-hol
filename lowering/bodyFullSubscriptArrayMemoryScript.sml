@@ -566,7 +566,7 @@ Resume subscript_array_framed_memory_full[linked_selector_apply]:
        bodyFullSubscriptFixedSelectTheory.subscript_fixed_memory_select_full_refs)) >>
   simp[] >>
   qexistsl_tac [`word_scale LocMemory`,`w`,`tn0`,`ArrayT et (Fixed n)`,
-    `st2`,`sb`,`sa`,`s0`,`compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,
+    `st2`,`sb`,`sa`,`s0`,`p.ptr_refs`,`compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,
     `iop`,`es`,`e1`,`dst`,`d`,`cenv`,`p.ptr_operand`,`G0`] >>
   simp[GSYM contextTheory.mk_ptr_def] >>
   rpt conj_tac

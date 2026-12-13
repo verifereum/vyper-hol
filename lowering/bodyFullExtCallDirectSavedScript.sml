@@ -353,9 +353,12 @@ Proof
            (qpat_assum `stmt_state_rel hz ctx func ce cx ee s`
               (mp_tac o MATCH_MP stmt_state_rel_immutable_base_zero) >>
             Cases_on `ce.ce_imm_alloca` >> simp[immutable_base_zero_def]) >>
-         qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`
-           (drule_all_then strip_assume_tac) >>
-         first_x_assum (qspecl_then [`0w`,`w1`] mp_tac) >>
+         `vv_location saved = SOME LocCode` by
+           (qpat_assum `vv_location ready = vv_location saved` (SUBST1_TAC o SYM) >>
+            first_assum ACCEPT_TAC) >>
+         qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _` mp_tac >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then (qspecl_then [`0w`,`w1`] mp_tac o CONJUNCT2) >>
          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
          disch_then (strip_assume_tac o PURE_REWRITE_RULE [wordsTheory.WORD_ADD_0]) >>
          conj_tac >> first_assum ACCEPT_TAC) >>

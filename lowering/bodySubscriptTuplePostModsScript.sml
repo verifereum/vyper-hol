@@ -330,7 +330,9 @@ Resume tuple_subscript_selected_post_mods[code]:
   >~ [`mem_bytes_at off sz s.vs_memory = mem_bytes_at off sz s0.vs_memory`]
   >- (qpat_assum `!aid off sz. FLOOKUP s0.vs_allocas aid = _ /\ _ ==>
         mem_bytes_at off sz t.vs_memory = _`
-        (qspecl_then [`aid`, `off`, `sz`] mp_tac) >> simp[]) >>
+        (qspecl_then [`aid`, `off`, `sz`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      qpat_assum `t.vs_memory = s.vs_memory` (fn mem => simp[NoAsms, mem])) >>
   first_assum (drule_all_then ACCEPT_TAC)
 QED
 
