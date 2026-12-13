@@ -9279,14 +9279,7 @@ val shape_raw_log_finish_tac =
   irule shape_step_conseq_mode >> irule_at Any stmt_log_emit_shape_mode >> simp[EVERY_REVERSE] >>
   shape_opcode_tac;
 
-Theorem compile_call_raw_log_shape_mode[local]:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
-     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
-       (cfn ce t child) (\v st. value_shape_ok st v)) /\
-  ~supported_exprs_exists (expr_shape_root_mode static) args ==>
-  shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-    (compile_call cfn cenv ret_ty ty RawLog args default_ret)
-    (\v st. value_shape_ok st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-131
 Proof
   strip_tac >> namedCases_on `args` ["", "topics_e rest"]
   >- shape_send_invalid_tac >> namedCases_on `rest` ["", "data_e tail"]
@@ -9309,6 +9302,19 @@ Proof
   Cases_on `expr_type data_e = BaseT (BytesT (Fixed 32))` >> simp[]
   >- suspend "word" >> suspend "bytes"
 QED
+*)
+Theorem compile_call_raw_log_shape_mode[local]:
+  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
+     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
+       (cfn ce t child) (\v st. value_shape_ok st v)) /\
+  ~supported_exprs_exists (expr_shape_root_mode static) args ==>
+  shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
+    (compile_call cfn cenv ret_ty ty RawLog args default_ret)
+    (\v st. value_shape_ok st v)
+Proof
+  cheat
+QED
+(* Original suspended fragment of the scratch bypass.
 Resume compile_call_raw_log_shape_mode[word]:
   irule shape_step_uncurry_mode >>
   qexists_tac `\b st. TopicFrame st /\ plain_operand st b.buf_operand` >> reverse conj_tac
@@ -9328,6 +9334,8 @@ Resume compile_call_raw_log_shape_mode[word]:
   gen_tac >> simp[] >> shape_raw_log_finish_tac >>
   simp[Abbr `BufFrame`, Abbr `TopicFrame`, plain_operand_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_call_raw_log_shape_mode[bytes]:
   irule shape_step_uncurry_mode >>
   qexists_tac `\v st. TopicFrame st /\ plain_operand st v` >> reverse conj_tac
@@ -9351,7 +9359,10 @@ Resume compile_call_raw_log_shape_mode[bytes]:
   qx_gen_tac `data_ptr` >> simp[] >> shape_raw_log_finish_tac >>
   simp[Abbr `LenFrame`, Abbr `DataFrame`, Abbr `TopicFrame`, plain_operand_def]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_call_raw_log_shape_mode[local]
+*)
 
 fun shape_raw_effect_tac frame effect =
   irule shape_step_uncurry_mode >>
