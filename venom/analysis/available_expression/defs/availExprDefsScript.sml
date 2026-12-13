@@ -4,7 +4,7 @@
  * Ports vyper/venom/analysis/available_expression.py to HOL4.
  *
  * TOP-LEVEL:
- *   avail_expr, canon_expr, mk_expr, avail_exprs,
+ *   avail_expr, avail_ctx, canon_expr, mk_expr, avail_exprs,
  *   avail_transfer_inst, avail_analyze, avail_get_expression,
  *   ae_lookup_inst, ae_lookup_bb_out
  *
@@ -12,13 +12,15 @@
  *   expr_leq, mk_operand_expr, mk_inst_expr,
  *   expr_effects, root_effects, avail_nonidempotent,
  *   avail_remove_effect, avail_add,
+ *   avail_loc_spaces, avail_loc_effects, avail_loc_conflict,
+ *   avail_remove_conflicts, avail_self_conflict,
  *   avail_get_source, avail_empty, avail_meet_two, avail_meet_opt,
  *   avail_transfer_opt, avail_edge_transfer, avail_unwrap
  *)
 
 Theory availExprDefs
 Ancestors
-  venomEffects dfgDefs cfgDefs dfAnalyzeDefs
+  venomEffects dfgDefs cfgDefs dfAnalyzeDefs basePtrDefs
 
 (* is_pseudo from venomInstTheory *)
 
@@ -174,6 +176,58 @@ Definition avail_remove_effect_def:
                DISJOINT (root_effects expr) eff }
 End
 
+Definition avail_loc_spaces_def:
+  avail_loc_spaces =
+    [(Eff_MEMORY, AddrSp_Memory); (Eff_STORAGE, AddrSp_Storage);
+     (Eff_TRANSIENT, AddrSp_Transient)]
+End
+
+Definition avail_loc_effects_def:
+  avail_loc_effects = {Eff_MEMORY; Eff_STORAGE; Eff_TRANSIENT}
+End
+
+Datatype:
+  avail_ctx = <| ac_dfg : dfg_analysis; ac_bp : bp_result |>
+End
+
+(* A location write invalidates an expression when it may overlap a read
+   or write of the expression's first source. *)
+Definition avail_loc_conflict_def:
+  avail_loc_conflict ctx inst (ae : avail_exprs) expr <=>
+    root_effects expr <> empty_effects /\
+    case FLOOKUP ae expr of
+      SOME (src :: _) =>
+        EXISTS (\(eff, sp).
+          eff IN write_effects inst.inst_opcode /\
+          let wloc = bp_get_write_location ctx.ac_dfg ctx.ac_bp inst sp in
+          wloc.ml_size <> SOME 0 /\
+          (may_overlap wloc
+             (bp_get_read_location ctx.ac_dfg ctx.ac_bp src sp) \/
+           may_overlap wloc
+             (bp_get_write_location ctx.ac_dfg ctx.ac_bp src sp)))
+          avail_loc_spaces
+    | _ => F
+End
+
+Definition avail_remove_conflicts_def:
+  avail_remove_conflicts ctx inst (ae : avail_exprs) =
+    avail_remove_effect
+      (DRESTRICT ae { expr | ~avail_loc_conflict ctx inst ae expr })
+      (write_effects inst.inst_opcode DIFF avail_loc_effects)
+End
+
+Definition avail_self_conflict_def:
+  avail_self_conflict ctx inst <=>
+    let both = read_effects inst.inst_opcode INTER
+               write_effects inst.inst_opcode in
+    ~(both SUBSET avail_loc_effects) \/
+    EXISTS (\(eff, sp).
+      eff IN both /\
+      may_overlap (bp_get_write_location ctx.ac_dfg ctx.ac_bp inst sp)
+                  (bp_get_read_location ctx.ac_dfg ctx.ac_bp inst sp))
+      avail_loc_spaces
+End
+
 Definition avail_meet_two_def:
   avail_meet_two (a : avail_exprs) (b : avail_exprs) =
     FUN_FMAP
@@ -205,20 +259,19 @@ Definition avail_nonidempotent_def:
 End
 
 Definition avail_transfer_inst_def:
-  avail_transfer_inst dfg inst (ae : avail_exprs) =
+  avail_transfer_inst ctx inst (ae : avail_exprs) =
     if is_pseudo inst.inst_opcode ∨
        inst.inst_opcode = ASSIGN ∨
        is_terminator inst.inst_opcode then ae
     else if LENGTH inst.inst_outputs > 1 then
       (* No expression for multi-output instructions, but their writes
-         still invalidate available expressions (Python does the same) *)
-      avail_remove_effect ae (write_effects inst.inst_opcode)
+         still invalidate available expressions *)
+      avail_remove_conflicts ctx inst ae
     else
-      let expr = mk_expr dfg inst in
-      let we = write_effects inst.inst_opcode in
-      let ae' = avail_remove_effect ae we in
+      let expr = mk_expr ctx.ac_dfg inst in
+      let ae' = avail_remove_conflicts ctx inst ae in
       if avail_nonidempotent inst.inst_opcode then ae'
-      else if has_conflicting_effects inst.inst_opcode then ae'
+      else if avail_self_conflict ctx inst then ae'
       else avail_add ae' expr inst
 End
 
@@ -237,31 +290,32 @@ End
    NONE (top = unprocessed) → SOME (transfer starting from empty).
    SOME ae → SOME (transfer ae). *)
 Definition avail_transfer_opt_def:
-  avail_transfer_opt (d : dfg_analysis) (inst : instruction)
+  avail_transfer_opt (ctx : avail_ctx) (inst : instruction)
                      (ae_opt : avail_exprs option) =
     case ae_opt of
-      NONE => SOME (avail_transfer_inst d inst avail_empty)
-    | SOME ae => SOME (avail_transfer_inst d inst ae)
+      NONE => SOME (avail_transfer_inst ctx inst avail_empty)
+    | SOME ae => SOME (avail_transfer_inst ctx inst ae)
 End
 
 (* Edge transfer: identity (no edge-specific handling). *)
 Definition avail_edge_transfer_def:
-  avail_edge_transfer (d : dfg_analysis) (src : string) (dst : string)
+  avail_edge_transfer (ctx : avail_ctx) (src : string) (dst : string)
                       (ae_opt : avail_exprs option) = ae_opt
 End
 
 (* ===== Top-level analysis via df_analyze ===== *)
 
-(* The Python worklist starts at entry and allows repeats.
+(* The worklist starts at entry and allows repeats.
    A missing predecessor contributes the empty expression table. *)
 Definition avail_analyze_def:
   avail_analyze fn =
-    let dfg = dfg_build_function fn in
+    let ctx = <| ac_dfg := dfg_build_function fn;
+                 ac_bp := bp_analyze (cfg_analyze fn) fn |> in
     let iteration = <| di_missing_neighbor := SOME (SOME avail_empty);
                        di_overwrite := T;
                        di_entry_only := T |> in
     df_analyze_with iteration Forward NONE avail_meet_opt avail_transfer_opt
-      avail_edge_transfer dfg NONE fn
+      avail_edge_transfer ctx NONE fn
 End
 
 (* ===== Query API ===== *)
