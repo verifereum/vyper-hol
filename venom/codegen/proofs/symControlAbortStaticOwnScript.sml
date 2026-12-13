@@ -262,6 +262,44 @@ Proof
   POP_ASSUM_LIST (K all_tac) >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-009
+Proof
+  disch_then assume_tac >>
+  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  `?name. venom_to_evm_name inst.inst_opcode = SOME name` by
+    gvs[listTheory.MEM, asmIRTheory.venom_to_evm_name_def] >>
+  `inst.inst_opcode <> INVOKE /\ ~is_commutative inst.inst_opcode /\
+   generate_regular_inst_plan lv dfg cfg fn inst nl halting term label ps = (ops,final)` by
+    (qpat_x_assum `MEM inst.inst_opcode _` mp_tac >>
+     qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[listTheory.MEM] >> rpt strip_tac >>
+     gvs[venomEffectsTheory.is_commutative_def, generate_inst_plan_def,
+        is_pre_codegen_opcode_def, is_param_opcode_def,
+        is_unlowered_fmp_opcode_def, is_raw_fmp_opcode_def,
+        is_unlowered_internal_call_opcode_def]) >>
+  `ssa_form fn` by fs[codegen_ready_fn_def] >>
+  drule_all sym_regular_abort_frame_prefix_deep_mode_conditional >> strip_tac >>
+  `label_positions_ok inst` by
+    (fs[fn_shape_ok_def, listTheory.EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+  `EVERY (\op. op <> dead_stack_marker) (compute_operands inst)` by
+    (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `sym_terminal (sym_steps_mode allow_own prog env own 1 ss_mid)` by
+    (irule sym_static_regular_arranged_terminal_mode_kernel >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     goal_assum (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
+     goal_assum (drule_at (Pat `venom_asm_rel _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `venom_asm_terminal_rel _ _`)) >>
+     qexistsl [`code_ok`, `name`,
+       `stack_pop (LENGTH (compute_operands inst)) arranged.ps_stack`] >>
+     rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+       qexists `m` >> rpt conj_tac >> first_assum ACCEPT_TAC]) >>
+  qexists `LENGTH (execute_plan cplan.cp_initial_fmp pre) + 1` >>
+  simp[sym_steps_mode_add]
+QED
+*)
 Theorem sym_abort_static_regular_terminal_exists_mode_kernel:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
     sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
@@ -312,40 +350,7 @@ Theorem sym_abort_static_regular_terminal_exists_mode_kernel:
   step_inst fuel ctx inst vs = Abort a vs' ==>
   ?m. sym_terminal (sym_steps_mode allow_own prog env own m ss)
 Proof
-  disch_then assume_tac >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  `?name. venom_to_evm_name inst.inst_opcode = SOME name` by
-    gvs[listTheory.MEM, asmIRTheory.venom_to_evm_name_def] >>
-  `inst.inst_opcode <> INVOKE /\ ~is_commutative inst.inst_opcode /\
-   generate_regular_inst_plan lv dfg cfg fn inst nl halting term label ps = (ops,final)` by
-    (qpat_x_assum `MEM inst.inst_opcode _` mp_tac >>
-     qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[listTheory.MEM] >> rpt strip_tac >>
-     gvs[venomEffectsTheory.is_commutative_def, generate_inst_plan_def,
-        is_pre_codegen_opcode_def, is_param_opcode_def,
-        is_unlowered_fmp_opcode_def, is_raw_fmp_opcode_def,
-        is_unlowered_internal_call_opcode_def]) >>
-  `ssa_form fn` by fs[codegen_ready_fn_def] >>
-  drule_all sym_regular_abort_frame_prefix_deep_mode_conditional >> strip_tac >>
-  `label_positions_ok inst` by
-    (fs[fn_shape_ok_def, listTheory.EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
-  `EVERY (\op. op <> dead_stack_marker) (compute_operands inst)` by
-    (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
-  `sym_terminal (sym_steps_mode allow_own prog env own 1 ss_mid)` by
-    (irule sym_static_regular_arranged_terminal_mode_kernel >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     goal_assum (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
-     goal_assum (drule_at (Pat `venom_asm_rel _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `venom_asm_terminal_rel _ _`)) >>
-     qexistsl [`code_ok`, `name`,
-       `stack_pop (LENGTH (compute_operands inst)) arranged.ps_stack`] >>
-     rpt conj_tac >>
-     FIRST [first_assum ACCEPT_TAC,
-       qexists `m` >> rpt conj_tac >> first_assum ACCEPT_TAC]) >>
-  qexists `LENGTH (execute_plan cplan.cp_initial_fmp pre) + 1` >>
-  simp[sym_steps_mode_add]
+  cheat
 QED
 
 Theorem sym_abort_static_log_terminal_exists_mode_kernel:

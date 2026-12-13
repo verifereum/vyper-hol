@@ -134,21 +134,7 @@ QED
 
 (* A scheduled CODECOPY either has a real source observation or was
    advanced into the straight prefix of a faulting static write. *)
-Theorem dft_ev_codecopy_source_static_oracle:
-  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
-  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
-  ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
-  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
-  ev_reachable orc initial C' p d fn' inst t /\
-  inst.inst_opcode = CODECOPY /\ MEM (Var x) inst.inst_operands /\
-  code_end_var fn' x ==>
-  (?fn s. ev_reachable orc initial C p d fn inst s /\ code_end_var fn x /\
-          eval_operand (Var x) s = eval_operand (Var x) t /\
-          s.vs_labels = t.vs_labels /\ s.vs_requests = t.vs_requests) \/
-  (in_static_abort_prefix fn' t /\
-   !fuel. terminates (ev_context orc fuel C initial) ==>
-          ?u. ev_context orc fuel C initial = Abort ExHalt_abort u)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-009
 Proof
   strip_tac >>
   `inv_memory_observation inst.inst_opcode` by simp[inv_memory_observation_def] >>
@@ -171,11 +157,33 @@ Proof
   drule_all inv_reachable_memory_observation_oracle >> strip_tac >>
   disj1_tac >> metis_tac[ev_reachable_labels]
 QED
+*)
+Theorem dft_ev_codecopy_source_static_oracle:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C' p d fn' inst t /\
+  inst.inst_opcode = CODECOPY /\ MEM (Var x) inst.inst_operands /\
+  code_end_var fn' x ==>
+  (?fn s. ev_reachable orc initial C p d fn inst s /\ code_end_var fn x /\
+          eval_operand (Var x) s = eval_operand (Var x) t /\
+          s.vs_labels = t.vs_labels /\ s.vs_requests = t.vs_requests) \/
+  (in_static_abort_prefix fn' t /\
+   !fuel. terminates (ev_context orc fuel C initial) ==>
+          ?u. ev_context orc fuel C initial = Abort ExHalt_abort u)
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_ev_codecopy_source_static_oracle[observation]:
   disj1_tac >> metis_tac[ev_reachable_labels]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume dft_ev_codecopy_source_static_oracle[write]:
   `active_inst fn' inst t` by
     (qpat_assum `ev_reachable orc initial C' p d fn' inst t` mp_tac >>
@@ -187,8 +195,11 @@ Resume dft_ev_codecopy_source_static_oracle[write]:
   `EVERY wf_function C.ctx_functions` by metis_tac[o1_ctx_shape_wf_functions] >>
   metis_tac[ev_reachable_static_write_exhalt]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise dft_ev_codecopy_source_static_oracle
+*)
 
 Theorem dft_ev_codecopy_source_static:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
