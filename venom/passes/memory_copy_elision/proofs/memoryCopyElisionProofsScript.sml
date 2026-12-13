@@ -252,8 +252,8 @@ Proof
      state_inv = runtime invariants (bp_ptr_sound, alloca_inv, etc.)
      which DON'T hold for all states but ARE preserved per-inst. *)
   qexistsl [`\v s.
-    cf_sound_opt bp dfg v s /\ cf_keys_ok_opt bp v /\
-    cf_alloca_ok_opt bp v s`,
+    cf_sound_opt bp dfg v s /\ cf_keys_ok_opt dfg bp v /\
+    cf_alloca_ok_opt dfg bp v s`,
     `\s. dfg_assigns_sound dfg s /\ bp_ptr_sound bp s /\ alloca_inv s /\
          allocas_in_word s /\ bp_ptrs_bounded bp fn s`] >>
   BETA_TAC >>
@@ -2786,7 +2786,8 @@ Proof
   rename1 `ops.iao_ofst = Var v` >>
   Cases_on `bp_ptr_from_op bp (Var v)` >> gvs[] >>
   rename1 `bp_ptr_from_op bp (Var v) = SOME p` >>
-  Cases_on `p` >> gvs[]
+  Cases_on `p` >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] v` >> gvs[]
 QED
 
 Theorem bp_unit_segment_absolute[local]:
