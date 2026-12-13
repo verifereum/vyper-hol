@@ -113,6 +113,8 @@ Proof
 QED
 
 Theorem bp_ptrs_bounded_dse:
+  (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+             inst.inst_id IN ids ==> inst.inst_outputs = []) /\
   bp_ptrs_bounded bp fn s ==>
   bp_ptrs_bounded bp (dse_single_pass ids sp fn) s
 Proof
@@ -408,7 +410,7 @@ Proof
 QED
 
 Theorem bp_ptrs_bounded_clear_nops:
-  bp_ptrs_bounded bp fn s ==>
+  ssa_form fn /\ bp_ptrs_bounded bp fn s ==>
   bp_ptrs_bounded bp (clear_nops_function fn) s
 Proof
   simp[bp_ptrs_bounded_def, clear_nops_function_def,
@@ -417,7 +419,7 @@ Proof
 QED
 
 Theorem dse_occ_safe_clear_nops:
-  wf_function fn /\ dse_safety_agrees s t /\ s.vs_call_ctx = t.vs_call_ctx /\
+  wf_function fn /\ ssa_form fn /\ dse_safety_agrees s t /\ s.vs_call_ctx = t.vs_call_ctx /\
   s.vs_halted = t.vs_halted /\ dse_occ_safe fn inst s ==>
   dse_occ_safe (clear_nops_function fn) inst t
 Proof
@@ -430,7 +432,7 @@ Proof
 QED
 
 Theorem dse_certificate_clear_nops:
-  wf_function fn /\ dse_run_certificate fn fuel ctx s r ==>
+  wf_function fn /\ ssa_form fn /\ dse_run_certificate fn fuel ctx s r ==>
   ?r'. dse_run_certificate (clear_nops_function fn) fuel ctx s r' /\
     !sp. lift_result (dse_equiv sp) (dse_equiv sp) (dse_equiv sp) r r'
 Proof

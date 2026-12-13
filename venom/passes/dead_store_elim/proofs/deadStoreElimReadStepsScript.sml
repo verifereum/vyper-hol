@@ -7,8 +7,9 @@ Ancestors
   deadStoreElimFrame
 
 Theorem dse_load_write_location:
-  inst.inst_opcode IN {MLOAD; SLOAD; TLOAD} ==>
-  bp_get_write_location bp inst sp = ml_empty
+  !dfg.
+    inst.inst_opcode IN {MLOAD; SLOAD; TLOAD} ==>
+    bp_get_write_location dfg bp inst sp = ml_empty
 Proof
   simp[] >> strip_tac >> Cases_on `sp` >>
   gvs[bp_get_write_location_def, is_raw_fmp_opcode_def, write_effects_def,
@@ -16,9 +17,10 @@ Proof
 QED
 
 Theorem dse_load_no_clobber:
-  inst.inst_opcode IN {MLOAD; SLOAD; TLOAD} /\
-  loc.ml_size = SOME n /\ 0 < n ==>
-  ~dse_inst_clobbers bp sp loc inst
+  !dfg.
+    inst.inst_opcode IN {MLOAD; SLOAD; TLOAD} /\
+    loc.ml_size = SOME n /\ 0 < n ==>
+    ~dse_inst_clobbers dfg bp sp loc inst
 Proof
   strip_tac >> drule dse_load_write_location >>
   disch_then (qspec_then `sp` assume_tac) >>
@@ -26,11 +28,12 @@ Proof
 QED
 
 Theorem dse_mload_read_region:
-  inst.inst_opcode = MLOAD /\ inst.inst_operands = [op] /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  eval_operand op s = SOME w ==>
-  dse_region_matches (bp_get_read_location bp inst AddrSp_Memory)
-    s (w2n w) 32
+  !dfg.
+    inst.inst_opcode = MLOAD /\ inst.inst_operands = [op] /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    eval_operand op s = SOME w ==>
+    dse_region_matches (bp_get_read_location dfg bp inst AddrSp_Memory)
+      s (w2n w) 32
 Proof
   strip_tac >>
   `bp_get_read_location bp inst AddrSp_Memory =
@@ -49,11 +52,12 @@ Proof
 QED
 
 Theorem dse_key_load_read_region:
-  ((inst.inst_opcode = SLOAD /\ sp = AddrSp_Storage) \/
-   (inst.inst_opcode = TLOAD /\ sp = AddrSp_Transient)) /\
-  inst.inst_operands = [op] /\ bp_ptr_sound bp s /\
-  bp_accesses_in_own_alloca bp inst s /\ eval_operand op s = SOME w ==>
-  dse_region_matches (bp_get_read_location bp inst sp) s (w2n w) 1
+  !dfg.
+    ((inst.inst_opcode = SLOAD /\ sp = AddrSp_Storage) \/
+     (inst.inst_opcode = TLOAD /\ sp = AddrSp_Transient)) /\
+    inst.inst_operands = [op] /\ bp_ptr_sound bp s /\
+    bp_accesses_in_own_alloca bp inst s /\ eval_operand op s = SOME w ==>
+    dse_region_matches (bp_get_read_location dfg bp inst sp) s (w2n w) 1
 Proof
   strip_tac >>
   `bp_get_read_location bp inst sp =
@@ -95,7 +99,7 @@ Theorem dse_pending_at_key_read:
   dse_pending_at cfg bp sp fn bb idx P s /\
   (sp = AddrSp_Storage \/ sp = AddrSp_Transient) /\
   idx < LENGTH bb.bb_instructions /\ allocas_non_overlapping s /\
-  dse_region_matches (bp_get_read_location bp (EL idx bb.bb_instructions) sp)
+  dse_region_matches (bp_get_read_location (dfg_build_function fn) bp (EL idx bb.bb_instructions) sp)
     s (w2n (k:bytes32)) 1 /\ MEM (loc,(a,n)) P ==>
   k <> n2w a
 Proof

@@ -122,9 +122,10 @@ QED
 *)
 
 Theorem dse_frame_read_no_clobber:
-  dse_frame_read_opcode inst.inst_opcode /\ ml_is_fixed loc /\
-  loc.ml_size <> SOME 0 /\ ~dse_inst_reads_alias FEMPTY bp sp loc inst ==>
-  ~dse_inst_clobbers bp sp loc inst
+  !dfg.
+    dse_frame_read_opcode inst.inst_opcode /\ ml_is_fixed loc /\
+    loc.ml_size <> SOME 0 /\ ~dse_inst_reads_alias dfg FEMPTY bp sp loc inst ==>
+    ~dse_inst_clobbers dfg bp sp loc inst
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = DLOAD`
   >- (irule dse_dload_no_read_no_clobber >> simp[]) >>

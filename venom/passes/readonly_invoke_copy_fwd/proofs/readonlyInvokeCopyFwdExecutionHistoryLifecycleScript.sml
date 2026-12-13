@@ -293,7 +293,7 @@ Theorem ricf_history_origin_read_size[local]:
   ?round b es prefix current.
     ricf_located_event ctx0 p.rpe_fn log round b es prefix p.rpe_event current /\
     p.rpe_block = EL b p.rpe_fn.fn_blocks /\
-    (bp_get_read_location p.rpe_event.rfe_ctx.icf_bp
+    (bp_get_read_location p.rpe_event.rfe_ctx.icf_dfg p.rpe_event.rfe_ctx.icf_bp
       (ricf_event_copy p.rpe_event current) AddrSp_Memory).ml_size =
       SOME p.rpe_size
 Proof

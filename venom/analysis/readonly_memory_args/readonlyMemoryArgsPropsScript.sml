@@ -340,8 +340,8 @@ Proof
 QED
 
 Theorem bp_get_read_location_mcopy_size[simp]:
-  !bp id dst src sz outs.
-    (bp_get_read_location bp
+  !dfg bp id dst src sz outs.
+    (bp_get_read_location dfg bp
        <| inst_id := id; inst_opcode := MCOPY;
           inst_operands := [Var dst; Var src; Lit sz];
           inst_outputs := outs |>
@@ -354,9 +354,9 @@ Proof
 QED
 
 Theorem icf_has_src_clobber_adjacent[simp]:
-  !aliases bp insts copy_idx invoke_idx src_loc.
+  !dfg aliases bp insts copy_idx invoke_idx src_loc.
     invoke_idx <= copy_idx + 1 ==>
-    icf_has_src_clobber aliases bp insts copy_idx [invoke_idx] src_loc = F
+    icf_has_src_clobber dfg aliases bp insts copy_idx [invoke_idx] src_loc = F
 Proof
   rw[icf_has_src_clobber_def] >>
   `invoke_idx - (copy_idx + 1) = 0` by decide_tac >>

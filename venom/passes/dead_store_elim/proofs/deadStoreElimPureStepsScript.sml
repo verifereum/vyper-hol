@@ -110,8 +110,9 @@ Proof
 QED
 
 Theorem dse_pure_write_location:
-  dse_pure_opcode inst.inst_opcode ==>
-  bp_get_write_location bp inst sp = ml_empty
+  !dfg.
+    dse_pure_opcode inst.inst_opcode ==>
+    bp_get_write_location dfg bp inst sp = ml_empty
 Proof
   simp[dse_pure_opcode_def] >> strip_tac >> Cases_on `sp` >>
   gvs[bp_get_write_location_def, is_raw_fmp_opcode_def, write_effects_def,
@@ -119,9 +120,10 @@ Proof
 QED
 
 Theorem dse_pure_no_clobber:
-  dse_pure_opcode inst.inst_opcode /\
-  loc.ml_size = SOME n /\ 0 < n ==>
-  ~dse_inst_clobbers bp sp loc inst
+  !dfg.
+    dse_pure_opcode inst.inst_opcode /\
+    loc.ml_size = SOME n /\ 0 < n ==>
+    ~dse_inst_clobbers dfg bp sp loc inst
 Proof
   strip_tac >> drule dse_pure_write_location >>
   disch_then (qspec_then `sp` assume_tac) >>

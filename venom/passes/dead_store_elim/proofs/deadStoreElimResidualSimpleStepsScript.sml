@@ -40,9 +40,10 @@ Proof
 QED
 
 Theorem dse_key_memory_reader_write_location:
-  inst.inst_opcode IN {MEMTOP; ILOAD} /\
-  sp IN {AddrSp_Storage; AddrSp_Transient} ==>
-  bp_get_write_location bp inst sp = ml_empty
+  !dfg.
+    inst.inst_opcode IN {MEMTOP; ILOAD} /\
+    sp IN {AddrSp_Storage; AddrSp_Transient} ==>
+    bp_get_write_location dfg bp inst sp = ml_empty
 Proof
   simp[] >> strip_tac >>
   simp[bp_get_write_location_def, is_raw_fmp_opcode_def,
@@ -50,9 +51,10 @@ Proof
 QED
 
 Theorem dse_key_memory_reader_no_clobber:
-  inst.inst_opcode IN {MEMTOP; ILOAD} /\
-  sp IN {AddrSp_Storage; AddrSp_Transient} /\ loc.ml_size = SOME n /\ 0 < n ==>
-  ~dse_inst_clobbers bp sp loc inst
+  !dfg.
+    inst.inst_opcode IN {MEMTOP; ILOAD} /\
+    sp IN {AddrSp_Storage; AddrSp_Transient} /\ loc.ml_size = SOME n /\ 0 < n ==>
+    ~dse_inst_clobbers dfg bp sp loc inst
 Proof
   strip_tac >> drule_all dse_key_memory_reader_write_location >> strip_tac >>
   simp[dse_inst_clobbers_def, ml_empty_def, completely_contains_def]
