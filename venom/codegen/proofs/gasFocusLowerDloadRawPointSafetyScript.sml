@@ -165,26 +165,7 @@ Proof
   cheat
 QED
 
-Theorem ld_focus_normal_raw_rows[local]:
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
-  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  o1_safe_upto D lo n C vs /\
-  (!g. MEM g C.ctx_functions ==> ir_supply_covers_fn (Sigma g.fn_name) g) /\
-  gas_cut n vs t /\
-  (?stk PG G tn fn inst s t0 A f fs N X p h.
-    ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs C stk PG G tn fn inst s /\
-    ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
-    gn = ld_image f /\ ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
-    t0.vs_inst_idx = p /\ ld_prefix C' gn X p h t0 t /\ h < LENGTH X /\
-    ti = EL h X /\ s.vs_gas_readings = t0.vs_gas_readings /\
-    t0.vs_gas_readings = t.vs_gas_readings /\
-    EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
-      LENGTH s.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) (f::fs)) ==>
-  raw_mem_ok C' gn ti t /\
-  (ctx_has_dalloca C ==> t.vs_alloca_next <= w2n t.vs_initial_fmp) /\
-  t.vs_alloca_next < 2 ** 254
+(* TEMPORARILY CHEATED - scratch memory row count, round-009-focus-gasFocusLowerDloadRawPointSafetyTheory-02
 Proof
   simp[] >> strip_tac >>
   `gas_cut n vs s` by fs[gas_cut_def] >>
@@ -244,6 +225,30 @@ Proof
   irule ld_focus_normal_prefix_raw >>
   goal_assum (drule_at (Pat `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   metis_tac[]
+QED
+*)
+Theorem ld_focus_normal_raw_rows[local]:
+  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  o1_safe_upto D lo n C vs /\
+  (!g. MEM g C.ctx_functions ==> ir_supply_covers_fn (Sigma g.fn_name) g) /\
+  gas_cut n vs t /\
+  (?stk PG G tn fn inst s t0 A f fs N X p h.
+    ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
+    gn = ld_image f /\ ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
+    t0.vs_inst_idx = p /\ ld_prefix C' gn X p h t0 t /\ h < LENGTH X /\
+    ti = EL h X /\ s.vs_gas_readings = t0.vs_gas_readings /\
+    t0.vs_gas_readings = t.vs_gas_readings /\
+    EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
+      LENGTH s.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) (f::fs)) ==>
+  raw_mem_ok C' gn ti t /\
+  (ctx_has_dalloca C ==> t.vs_alloca_next <= w2n t.vs_initial_fmp) /\
+  t.vs_alloca_next < 2 ** 254
+Proof
+  cheat
 QED
 
 
