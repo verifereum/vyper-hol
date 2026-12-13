@@ -293,7 +293,6 @@ Proof
   suspend "nested_compose"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume augassign_nested_immutable_pre_full[nested_compose]:
   irule (Q.INST [`sa` |-> `sa`,`d` |-> `d`,`cenv` |-> `cenv`]
      augassign_linked_sep_outcome) >>
@@ -314,12 +313,9 @@ Resume augassign_nested_immutable_pre_full[nested_compose]:
       rpt gen_tac >> strip_tac >> Cases_on `res`
       >- fs[exprSimDefsTheory.expr_exit_def] >>
       simp[] >> drule_all augassign_expr_exit_to_stmt_exit >>
-      disch_then (qspecl_then [`gt`,`RetQ`] strip_assume_tac) >> simp[] >> gvs[]) >>
+      disch_then (qspecl_then [`gt`,`RetQ`] strip_assume_tac) >> simp[] >>
+      drule_then strip_assume_tac augassign_expr_exit_not_intret >> simp[]) >>
   suspend "nested_target_endpoint"
-QED
-*)
-Resume augassign_nested_immutable_pre_full[nested_compose]:
-  cheat
 QED
 
 Resume augassign_nested_immutable_pre_full[nested_target_endpoint]:
@@ -533,7 +529,10 @@ Resume augassign_nested_immutable_pre_full[nested_rhs_prefix]:
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
       qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
-      simp[Abbr `rhsR`,Abbr `stmtR`] >> metis_tac[]) >>
+      simp[Abbr `rhsR`,Abbr `stmtR`] >>
+      rpt gen_tac >> strip_tac >>
+      drule_then assume_tac augassign_expr_exit_not_intret >>
+      qexists_tac `exc` >> simp[]) >>
   suspend "nested_rhs"
 QED
 
@@ -922,7 +921,7 @@ Resume augassign_nested_immutable_pre_full[nested_store_finish]:
        `G0` |-> `G0`,`tn0` |-> `tn0`,`env` |-> `env`,`tops` |-> `tops`,
        `ity` |-> `root_ty`,`itv` |-> `itv`,`off` |-> `off`,`k` |-> `k`,
        `ptv` |-> `ptv`,`fin` |-> `ff`]
-       bodyFullImmutablePathStoreTheory.immutable_path_write_outcome) >>
+       bodyFullImmutablePathStoreTheory.immutable_path_write_outcome_kept) >>
   qexistsl_tac [`tops`,`tn0`,`tf`,`sb`,`sa`,`s0`,`root_ty`,`ptv`,`off`,`mods`,
     `lctx`,`k`,`itv`,`ff`,`exps`,`es`,`env`,`endState`,`d`,`cd`,`stmtR`,`Gf`,`G0`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -933,7 +932,21 @@ Resume augassign_nested_immutable_pre_full[nested_store_finish]:
   `ce' = cenv` by (first_assum irule >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `ce' = cenv` SUBST_ALL_TAC >>
   qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
-  simp[Abbr `stmtQ`] >> strip_tac >> first_assum ACCEPT_TAC
+  simp[Abbr `stmtQ`] >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr t))
+     cenv cx s0 tn0 u tnload` by
+    (qpat_assum `u.vs_memory = v.vs_memory` (fn mem =>
+       qpat_assum `tnload.t_mem = tnt.t_mem` (fn taint =>
+         PURE_REWRITE_TAC [bodyPtrDefsTheory.ctor_immutable_kept_def,mem,taint])) >>
+     qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr t))
+                   cenv cx s0 tn0 v tnt`
+       (ACCEPT_TAC o REWRITE_RULE [bodyPtrDefsTheory.ctor_immutable_kept_def])) >>
+  qpat_assum `cenv.ce_modules = mods` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  MATCH_MP_TAC (Q.INST [`key` |-> `(src,id)`,`u` |-> `u`,`tu` |-> `tnload`,
+                        `q` |-> `q`,`tq` |-> `tnq`,`w` |-> `w`,`tw` |-> `tnw`]
+    augassign_immutable_kept) >>
+  asm_rewrite_tac[]
 QED
 
 Finalise augassign_nested_immutable_pre_full[local]
