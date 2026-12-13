@@ -45,74 +45,71 @@ Theorem external_lookup_body_typing_canonical:
       (initial_evaluation_context am.sources am.layouts tx NONE)
       (int_calls_stmts fbody)
 Proof
-  strip_tac >> drule lookup_function_External_cases >> strip_tac
-  >- (
-  `ALOOKUP am.sources tx.target = SOME [(NONE,tops)] /\
-   layouts_agree tops am tx` by fs[source_deployment_rel_def] >>
+  strip_tac >>
+  `ALOOKUP am.sources tx.target = SOME [(NONE,tops)]` by
+    fs[source_deployment_rel_def] >>
   drule_all source_typing_ok_runtime_ready >> strip_tac >>
-  qpat_x_assum `source_deployment_rel _ _ _` kall_tac >>
-  qpat_x_assum `source_typing_ok _ _ _` kall_tac >>
-  gvs[] >>
   `module_allocated am.layouts tx.target NONE tops` by
     (drule check_contract_main_module_allocated >> simp[]) >>
   `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
-  `check_function_body am.layouts tx.target [(NONE,tops)] art NONE
-     External mut nr args dflts ret fbody` by
-    (irule check_contract_runtime_function_body_MEM >> simp[] >>
-     qexistsl [`tx.function_name`, `raw`] >> simp[]) >>
-  `call_evaluation_safe
-     (initial_evaluation_context am.sources am.layouts tx NONE)
-     (int_calls_stmts fbody)` by
-    (drule checked_explicit_external_body_call_evaluation_safe >>
-     simp[] >> disch_then drule >> simp[]) >>
-  `ALL_DISTINCT (MAP FST args) /\ stmts_no_control_escape fbody /\
-   (ret <> NoneT ==> stmts_no_fallthrough fbody) /\
+  `ALL_DISTINCT (MAP FST args) /\
    IS_SOME (type_stmts (function_entry_env art [(NONE,tops)] NONE External args)
-              ret fbody)` by fs[check_function_body_def, params_ok_def] >>
+              ret fbody) /\
+   stmts_no_control_escape fbody /\
+   (ret <> NoneT ==> stmts_no_fallthrough fbody) /\
+   call_evaluation_safe (initial_evaluation_context am.sources am.layouts tx NONE)
+     (int_calls_stmts fbody)` by
+    (drule lookup_function_External_cases >> strip_tac
+     >- (`check_function_body am.layouts tx.target [(NONE,tops)] art NONE
+             External mut nr args dflts ret fbody` by
+           (irule check_contract_runtime_function_body_MEM >> simp[] >>
+            metis_tac[]) >>
+         `call_evaluation_safe (initial_evaluation_context am.sources am.layouts tx NONE)
+             (int_calls_stmts fbody)` by
+           (drule_all checked_explicit_external_body_call_evaluation_safe >> simp[]) >>
+         qpat_x_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+         simp[check_function_body_def, params_ok_def] >> metis_tac[]) >>
+     drule_all checked_public_getter_body_typing_package >> strip_tac >>
+     `!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+          int_calls_expr g = []` by
+       (rpt gen_tac >> disch_then SUBST_ALL_TAC >>
+        drule_all vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked >>
+        simp[check_toplevel_decl_def] >>
+        strip_tac >> irule (CONJUNCT1 constant_expr_no_internal_calls) >>
+        qexists `[(NONE,tops)]` >> simp[]) >>
+     `int_calls_stmts fbody = []` by
+       (drule_all selected_public_getter_body_int_calls_empty >> simp[]) >>
+     `call_evaluation_safe
+        (initial_evaluation_context am.sources am.layouts tx NONE) []` by
+       (`(initial_evaluation_context am.sources am.layouts tx NONE) =
+          ((initial_evaluation_context am.sources am.layouts tx NONE) with
+           stk := [(NONE,tx.function_name)])` by simp[initial_evaluation_context_def] >>
+        pop_assum SUBST1_TAC >>
+        irule checked_contract_call_evaluation_safe_singleton >>
+        qexistsl [`art`, `am.layouts`, `[(NONE,tops)]`] >>
+        simp[initial_evaluation_context_def, calls_follow_call_graph_def]) >>
+     `?exp. fbody = [Return (SOME exp)]` by
+       (qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
+        rpt (pop_assum kall_tac) >>
+        Cases_on `decl` >> simp[external_getter_tuple_def] >>
+        (qmatch_goalsub_rename_tac `VariableDecl vis _ _ _ _` ORELSE
+         qmatch_goalsub_rename_tac `HashMapDecl vis _ _ _ _ _`) >>
+        Cases_on `vis` >> simp[external_getter_tuple_def, variable_getter_def, getter_def] >>
+        qmatch_goalsub_rename_tac `build_getter root key value 0` >>
+        Cases_on `build_getter root key value 0` >>
+        rename1 `build_getter _ _ _ _ = (_,rest)` >> Cases_on `rest` >>
+        rw[AllCaseEqs()] >> metis_tac[]) >>
+     gvs[stmt_no_control_escape_def, stmt_no_fallthrough_def]) >>
   Cases_on `type_stmts (function_entry_env art [(NONE,tops)] NONE External args)
-             ret fbody` >> gvs[] >>
-  gvs[function_entry_env_def, artifact_env_def, FOLDL_extend_local_args_static,
-      get_tenv_def, initial_evaluation_context_def] >>
-  rw[]
-  >- (drule_all FOLDL_extend_local_args_formal_lookup >> simp[])
-  >- (drule_all FOLDL_extend_local_args_formal_lookup >> simp[])
-  >- (drule_all FOLDL_extend_local_args_var_types_range >> simp[])
-  >- (drule_all FOLDL_extend_local_args_var_assignable_range >> simp[] >> metis_tac[])
-  ) >>
-  `ALOOKUP am.sources tx.target = SOME [(NONE,tops)] /\
-   layouts_agree tops am tx` by fs[source_deployment_rel_def] >>
-  drule_all source_typing_ok_runtime_ready >> strip_tac >>
-  qpat_x_assum `source_deployment_rel _ _ _` kall_tac >>
-  qpat_x_assum `source_typing_ok _ _ _` kall_tac >>
-  gvs[] >>
-  `module_allocated am.layouts tx.target NONE tops` by
-    (drule check_contract_main_module_allocated >> simp[]) >>
-  `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
-  drule_all checked_public_getter_body_typing_package >> strip_tac >>
-  `?exp. fbody = [Return (SOME exp)]` by
-    (Cases_on `decl` >>
-     gvs[is_public_getter_decl_def, external_getter_tuple_def] >>
-     Cases_on `v` >>
-     gvs[external_getter_tuple_def, getter_def, AllCaseEqs()] >>
-     rpt (pairarg_tac >> gvs[]) >> metis_tac[]) >>
-  pop_assum strip_assume_tac >>
-  `int_calls_stmts fbody = []` by
-    metis_tac[selected_public_getter_body_int_calls_empty] >>
-  `call_evaluation_safe
-     (initial_evaluation_context am.sources am.layouts tx NONE) []` by
-    (`(initial_evaluation_context am.sources am.layouts tx NONE) =
-       ((initial_evaluation_context am.sources am.layouts tx NONE) with
-         stk := [(NONE,tx.function_name)])` by
-       simp[initial_evaluation_context_def] >>
-     pop_assum SUBST1_TAC >>
-     irule (INST_TYPE [``:'a`` |-> ``:num``]
-       checked_contract_call_evaluation_safe_singleton) >>
-     qexistsl [`art`, `am.layouts`, `[(NONE,tops)]`] >>
-     simp[initial_evaluation_context_def, calls_follow_call_graph_def]) >>
-  gvs[function_entry_env_def, artifact_env_def, FOLDL_extend_local_args_static,
-       get_tenv_def, initial_evaluation_context_def,
-       stmt_no_control_escape_def, stmt_no_fallthrough_def] >>
-  metis_tac[]
+             ret fbody` >> fs[] >>
+  simp[function_entry_env_def, artifact_env_def, FOLDL_extend_local_args_static,
+       get_tenv_def, initial_evaluation_context_def] >>
+  conj_tac
+  >- (rpt strip_tac >> drule_all FOLDL_extend_local_args_formal_lookup >> simp[]) >>
+  conj_tac
+  >- (rpt strip_tac >> drule_all FOLDL_extend_local_args_var_types_range >> simp[]) >>
+  rpt strip_tac >> drule_all FOLDL_extend_local_args_var_assignable_range >>
+  simp[] >> disch_then (qx_choose_then `ty` strip_assume_tac) >> qexists `ty` >> simp[]
 QED
 
 Theorem external_lookup_body_typing:

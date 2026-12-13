@@ -3,6 +3,65 @@ Ancestors
   algebraicOptDefs venomWf venomFnScheduleRunner unitShapeDefs
   algebraicOptOffsetProofs algebraicOptMainRunProofs algebraicOptCmpRunProofs
   algebraicOptMainShapeProofs o1PassLift
+  algebraicOptShapeProofs algebraicOptComposeProofs venomInst venomExecSemantics
+  venomExecProofs passTransform passTransformProofs passSimulationProofs passSharedDefs list
+
+Theorem ao_post_flip_cmp_control[local]:
+  ((ao_post_flip_cmp_inst inst).inst_opcode = INVOKE <=> inst.inst_opcode = INVOKE) /\
+  ((inst.inst_opcode = INVOKE \/ inst.inst_opcode = PHI) ==>
+   ao_post_flip_cmp_inst inst = inst)
+Proof
+  Cases_on `inst.inst_operands` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t'` >> simp[ao_post_flip_cmp_inst_def] >>
+  IF_CASES_TAC >> gvs[is_comparator_def] >> simp[flip_comparison_opcode_def]
+QED
+
+Theorem ao_post_flip_cmp_step[local]:
+  step_inst fuel ctx (ao_post_flip_cmp_inst inst) s = step_inst fuel ctx inst s
+Proof
+  Cases_on `inst.inst_opcode = INVOKE` >>
+  simp[ao_post_flip_cmp_control, step_inst_non_invoke, ao_post_flip_cmp_base]
+QED
+
+Theorem ao_post_flip_cmp_exec_block[local]:
+  !fuel ctx bb s. exec_block fuel ctx (block_map_transform ao_post_flip_cmp_inst bb) s =
+    exec_block fuel ctx bb s
+Proof
+  rpt gen_tac >> measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >> gvs[] >>
+  once_rewrite_tac[exec_block_def] >> simp[get_instruction_block_map_transform] >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  simp[ao_post_flip_cmp_step, ao_post_flip_cmp_inst_shape] >>
+  Cases_on `step_inst fuel ctx inst s` >> simp[] >>
+  Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+  first_x_assum irule >> gvs[get_instruction_def, AllCaseEqs()] >> decide_tac
+QED
+
+Theorem ao_post_flip_cmp_run_block[local]:
+  run_block fuel ctx (block_map_transform ao_post_flip_cmp_inst bb) s =
+  run_block fuel ctx bb s
+Proof
+  irule run_block_block_map_transform_phi_preserving >>
+  simp[EVERY_MEM, ao_post_flip_cmp_control, ao_post_flip_cmp_inst_shape,
+       ao_post_flip_cmp_exec_block]
+QED
+
+Theorem ao_post_flip_cmp_run_blocks[local]:
+  run_blocks fuel ctx (ao_post_flip_cmp_function fn) s = run_blocks fuel ctx fn s
+Proof
+  `block_map_transform ao_post_flip_cmp_inst =
+   (\bb. bb with bb_instructions := MAP ao_post_flip_cmp_inst bb.bb_instructions)` by
+    simp[FUN_EQ_THM, block_map_transform_def] >>
+  `ao_post_flip_cmp_function fn =
+   function_map_transform (block_map_transform ao_post_flip_cmp_inst) fn` by
+    simp[ao_post_flip_cmp_function_def, function_map_transform_def] >>
+  pop_assum (fn th => REWRITE_TAC[th]) >>
+  qpat_x_assum `block_map_transform ao_post_flip_cmp_inst = _` kall_tac >>
+  irule run_blocks_fmap_xform_eq >>
+  conj_tac >> simp[ao_post_flip_cmp_run_block] >> simp[block_map_transform_def]
+QED
 
 (* Algebraic optimization, with inserted instructions named from the
    supply, preserves the result of a run from the function's entry, up to
@@ -43,6 +102,9 @@ Proof
   rewrite_tac [pairTheory.pair_case_thm] >> BETA_TAC >>
   qmatch_goalsub_abbrev_tac `ao_cmp_flip_function_supply _ supply1 mid` >>
   `mid = fn0 with fn_blocks := bbs` by simp[Abbr `mid`, Abbr `fn0`] >>
+  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) supply1 mid` >>
+  rename1 `ao_cmp_flip_function_supply _ supply1 mid = (compared,supply2)` >>
+  simp[] >>
   strip_tac >>
   `wf_function fn0` by (irule ao_offset_function_well_formed >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
   `wf_ssa fn0` by (irule ao_offset_function_ssa >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
@@ -87,6 +149,11 @@ Proof
       rpt (pop_assum kall_tac) >> strip_tac >>
       Cases_on `run_blocks fuel ctx fn s` >>
       simp[stateEquivTheory.lift_result_def]) >>
+  `run_blocks fuel ctx fn' s = run_blocks fuel ctx compared s` by
+    (qpat_x_assum `ao_post_flip_cmp_function compared = fn'` (SUBST1_TAC o SYM) >>
+     simp[ao_post_flip_cmp_run_blocks]) >>
+  pop_assum (fn th => REWRITE_TAC[th]) >>
+  qpat_x_assum `supply2 = last` (SUBST1_TAC o SYM) >>
   qpat_x_assum `lift_result _ _ _ (run_blocks fuel ctx fn0 s) _` mp_tac >>
   qpat_x_assum `run_blocks fuel ctx fn0 s = _` (fn th => rewrite_tac[th]) >>
   qpat_x_assum `lift_result _ _ _ _ _` mp_tac >>
@@ -95,7 +162,7 @@ Proof
   gvs[o1PassLiftTheory.run_blocks_not_OK] >>
   Cases_on `run_blocks fuel ctx mid s` >>
   simp[stateEquivTheory.lift_result_def] >>
-  Cases_on `run_blocks fuel ctx fn' s` >>
+  Cases_on `run_blocks fuel ctx compared s` >>
   simp[stateEquivTheory.lift_result_def, stateEquivTheory.execution_equiv_def] >>
   metis_tac[]
 QED

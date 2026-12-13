@@ -2771,7 +2771,7 @@ Theorem u2s_alloc_vv_path:
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   ?t. gas_marked_path F ctx fn s 0 (OK t) /\
       vv_post H ctx func cenv cx e es sa sb s es (Value (StringV (num_to_dec_string X)))
-        (LocatedValue (expr_type e) <|ptr_operand := out; ptr_location := LocMemory|>) t /\
+        (LocatedValue (expr_type e) (mk_ptr out LocMemory)) t /\
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       ~t.vs_halted /\
       t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
@@ -2802,7 +2802,7 @@ Proof
   qexists_tac `t` >>
   conj_tac >- (irule u2s_path_then >> qexists_tac `ready` >> simp[]) >>
   reverse conj_tac >- gvs[u2s_layout_def, u2s_end_def] >>
-  irule vv_post_allocated_memory_intro >> simp[] >>
+  irule vv_post_allocated_memory_intro >> simp[contextTheory.mk_ptr_def] >>
   qexistsl_tac [`sa.cs_next_id`, `b`, `sz + n`] >> simp[] >>
   qpat_x_assum `u2s_safe H _ _ _ _ _ _ _ _ _ _ _ t` mp_tac >>
   simp_tac (srw_ss()) [u2s_safe_def] >> rpt strip_tac >>
@@ -2825,7 +2825,7 @@ Theorem u2s_alloc_vv_exit:
   val_wf tv (StringV (num_to_dec_string X)) /\
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   ?t. vv_post H ctx func cenv cx e es sa sb s es (Value (StringV (num_to_dec_string X)))
-        (LocatedValue (expr_type e) <|ptr_operand := out; ptr_location := LocMemory|>) t /\
+        (LocatedValue (expr_type e) (mk_ptr out LocMemory)) t /\
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       ~t.vs_halted /\
       (!fuel r. run_from fuel ctx fn t = r /\ (!err. r <> Error err) ==>
@@ -2852,7 +2852,7 @@ Theorem u2s_alloc_vv_frag:
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   frag_exec ctx sa sb (\t. t = s)
     (\t. vv_post H ctx func cenv cx e es sa sb s es (Value (StringV (num_to_dec_string X)))
-        (LocatedValue (expr_type e) <|ptr_operand := out; ptr_location := LocMemory|>) t) R
+        (LocatedValue (expr_type e) (mk_ptr out LocMemory)) t) R
 Proof
   strip_tac >>
   `0 < n` by (Cases_on `num_to_dec_string X` >> gvs[] >> decide_tac) >> simp[frag_exec_def] >> rpt strip_tac >>
@@ -3011,15 +3011,6 @@ Proof
        val_footprint_def] >> decide_tac
 QED
 
-Theorem vv_post_located_mk_ptr:
-  vv_post H ctx func cenv cx e es sa sb s0 es' tv (LocatedValue ty p) s <=>
-  vv_post H ctx func cenv cx e es sa sb s0 es' tv
-    (LocatedValue ty (mk_ptr p.ptr_operand p.ptr_location)) s
-Proof
-  simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def,
-       vv_place_ptr_def, contextTheory.mk_ptr_def]
-QED
-
 Theorem uint2str_numeric_suffix:
   expr_body_pre cenv cx env e es /\ expr_type e = BaseT (UintT k) /\
   lower_value compile_expr cenv ty e sa = (x,sm) /\
@@ -3057,7 +3048,6 @@ Proof
   reverse conj_tac >- metis_tac[expr_post_frame] >>
   irule (u2s_alloc_vv_frag |> Q.INST
     [`e` |-> `Builtin (BaseT (StringT n)) (Uint2Str n) [e]`]
-    |> ONCE_REWRITE_RULE [vv_post_located_mk_ptr]
     |> SRULE [vyperASTTheory.expr_type_def]) >>
   simp[vyperASTTheory.expr_type_def, is_word_type_def,
        vyperValueTheory.evaluate_type_def] >>
@@ -3152,7 +3142,6 @@ Proof
   mp_tac (u2s_alloc_vv_path |> Q.INST
     [`e` |-> `Builtin (BaseT (StringT n)) (Uint2Str n) [e]`, `op` |-> `x`,
      `sa` |-> `sm`, `fn` |-> `func`, `es` |-> `es'`, `tv` |-> `BaseTV (StringT n)`]
-    |> ONCE_REWRITE_RULE [vv_post_located_mk_ptr]
     |> SRULE [vyperASTTheory.expr_type_def]) >>
   impl_tac
   >- (simp[is_word_type_def, vyperValueTheory.evaluate_type_def,

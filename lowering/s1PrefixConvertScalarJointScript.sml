@@ -41,12 +41,8 @@ Proof
   `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
     (qpat_x_assum `compile_expr _ _ (TypeBuiltin _ _ _ _) _ = _` mp_tac >>
      qpat_x_assum `compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
-     simp[gasShadowTheory.gas_shadow_expr_def, gasShadowTheory.gas_shadow_expr_type] >>
-     pure_once_rewrite_tac[CONJUNCT1 compile_expr_raw_def] >>
-     simp[compile_expr_body_def] >>
-     pure_once_rewrite_tac[CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)] >>
-     simp[compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def,
-          exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, vyperASTTheory.expr_type_def] >>
+     simp[gasShadowTheory.gas_shadow_expr_def, gasShadowTheory.gas_shadow_expr_type,
+          compile_convert_nonbytestring_shape] >>
      rpt strip_tac >> Cases_on `ann` >> gvs[exprBopLoweringTheory.as_stack_val_pair] >>
      metis_tac[cj 1 compile_type_convert_labels, pairTheory.SND]) >>
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by

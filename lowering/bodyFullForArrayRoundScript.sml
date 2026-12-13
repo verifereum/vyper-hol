@@ -755,8 +755,9 @@ Proof
   PURE_REWRITE_TAC [pairTheory.PAIR_EQ] >> strip_tac >>
   EVERY (map (fn eq => qpat_x_assum eq (SUBST_ALL_TAC o SYM))
     [`_ = entry`,`_ = cond`,`_ = bod`,`_ = incr`,`_ = exit`,`_ = idx`,`_ = sa`]) >>
-  simp[iter_condition_insts_def, iter_checked_prefix_def, array_iter_rereads_length_def,
-       is_slot_addressed_def, GSYM ADD_ASSOC] >> rpt conj_tac >> strip_tac >>
+  simp[GSYM ADD_ASSOC] >>
+  simp[iter_condition_insts_def, iter_checked_prefix_def, GSYM ADD_ASSOC] >>
+  rpt conj_tac >> strip_tac >>
   drule fresh_label_output_inj >> simp[]
 QED
 
@@ -919,14 +920,8 @@ QED
 fun nonslot_align_cut th =
   drule_all (MATCH_MP nonslot_shadow_cut (BETA_RULE (SPEC_ALL th))) >> strip_tac >> gvs[];
 
-Theorem nonslot_cut_mono[local]:
-  f a = (x,b) ==> ci_mono a (SND (f a)) ==> ci_mono a b
-Proof
-  simp[]
-QED
-
 fun nonslot_mono_cut eqn rws =
-  qpat_assum eqn (irule o MATCH_MP nonslot_cut_mono) >> simp rws;
+  qpat_assum eqn (irule o MATCH_MP ci_mono_result_state) >> simp rws;
 
 Theorem nonslot_length_mono[local]:
   ci_mono s (SND ((case bd of Fixed cnt => comp_return (Lit (n2w cnt))

@@ -183,10 +183,13 @@ QED
 Theorem copy_phi_var_not_pointer[local]:
   !origin fn x.
     copy_phi_var origin fn x ==>
-    (origin = GAS \/ origin = RETPC_PARAM) /\ fn_ptr_ok P fn ==>
+    (origin = GAS \/ origin = RETPC_PARAM) /\ fn_ptr_ok P fn /\ x IN fn_obs fn ==>
     x NOTIN fn_pv P fn
 Proof
-  Induct_on `copy_phi_var` >> rw[] >> CCONTR_TAC >> gvs[] >>
+  Induct_on `copy_phi_var` >> rw[] >>
+  `!y. MEM (Var y) inst.inst_operands ==> y IN fn_obs fn` by
+    (rpt strip_tac >> irule fn_obs_output_operand >> qexistsl_tac [`inst`, `x`] >> simp[]) >>
+  CCONTR_TAC >> gvs[] >>
   qpat_x_assum `fn_ptr_ok _ _`
     (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
   qpat_x_assum `!inst v. MEM inst _ /\ MEM v inst.inst_outputs /\ _ ==> _`
@@ -196,7 +199,8 @@ Proof
   `?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions` by
     (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
-  fs[phi_pv_all_var_def, GSYM fn_pv_def] >> metis_tac[]
+  qpat_x_assum `phi_ptr_ok P fn` (mp_tac o REWRITE_RULE [phi_ptr_ok_def]) >>
+  disch_then (qspecl_then [`bb`, `inst`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem inline_dalloca_not_opaque:
@@ -210,6 +214,7 @@ Proof
      gvs[inst_output_def, LENGTH_EQ_NUM_compute]) >>
   `x IN ptr_roots P fn` by (simp[ptr_roots_def] >> metis_tac[]) >>
   `x IN fn_pv P fn` by metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  `x IN fn_obs fn` by (simp[IN_DEF] >> metis_tac[fn_obs_rules]) >>
   simp[gas_var_def, retpc_var_def] >> metis_tac[copy_phi_var_not_pointer]
 QED
 

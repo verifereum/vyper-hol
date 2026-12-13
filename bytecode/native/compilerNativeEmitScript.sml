@@ -708,8 +708,11 @@ in
       | FunctionDecl _ _ _ _ _ _ defaults _ stmts =>
           supported_exprs_exists ($= rejected_expr) defaults \/
           supported_stmts_expr_exists ($= rejected_expr) stmts
-      | VariableDecl _ (Constant e) _ _ _ =>
-          supported_expr_exists ($= rejected_expr) e
+      | VariableDecl _ (Constant e gb) _ _ _ =>
+          supported_expr_exists ($= rejected_expr) e \/
+          (case gb of
+             SOME g => supported_expr_exists ($= rejected_expr) g
+           | NONE => F)
       | _ => F) tops) (^decode sources)``
 end;
 val annotate_slots_tm = let

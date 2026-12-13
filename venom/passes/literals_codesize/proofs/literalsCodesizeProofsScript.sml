@@ -30,7 +30,7 @@ Ancestors
   literalsCodesizeDefs passSimulationDefs passSimulationProps venomWf
   venomExecSemantics venomExecProofs stateEquiv stateEquivProps crossBlockSimProps
   option list passSimulationProofs
-  passTransform
+  passTransform passTransformProofs
 Libs
   fcpLib
 
@@ -190,15 +190,6 @@ QED
 
 (* ===== Lifting to block and function level ===== *)
 
-(* Helper: block_map_transform preserves bb_instructions via MAP *)
-Triviality block_map_transform_bb_instructions[local]:
-  !f bb. (block_map_transform f bb).bb_instructions = MAP f bb.bb_instructions
-Proof
-  Cases_on `bb` >>
-  simp[passTransformTheory.block_map_transform_def] >>
-  EVAL_TAC >> simp[]
-QED
-
 (* Helper: block_map_transform preserves bb_label *)
 Theorem block_map_transform_label:
   !f bb. (block_map_transform f bb).bb_label = bb.bb_label
@@ -222,17 +213,6 @@ Proof
 QED
 
 (* Helper: function_map_transform preserves fn_blocks via MAP *)
-
-(* Helper: get_instruction on block_map_transform *)
-Theorem get_instruction_block_map_transform[local]:
-  !f bb idx.
-    get_instruction (block_map_transform f bb) idx =
-    OPTION_MAP f (get_instruction bb idx)
-Proof
-  rw[venomInstTheory.get_instruction_def,
-     block_map_transform_bb_instructions,
-     listTheory.EL_MAP, listTheory.LENGTH_MAP]
-QED
 
 (* Helper: lit_codesize_inst preserves is_terminator *)
 Theorem lit_codesize_inst_is_terminator[local]:

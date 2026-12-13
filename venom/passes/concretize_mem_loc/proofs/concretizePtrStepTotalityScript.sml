@@ -73,8 +73,8 @@ Theorem ptr_pure_local_step_totality:
   L = pointer_derived_vars fn (alloca_roots fn) /\
   X = pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn) /\
   step_inst fuel ctx inst s = OK s' /\
-  (!v w. v IN L DIFF X /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site) ==>
-  !v w. v IN L DIFF X /\ lookup_var v s' = SOME w ==>
+  (!v w. v IN L DIFF X /\ v IN fn_obs fn /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site) ==>
+  !v w. v IN L DIFF X /\ v IN fn_obs fn /\ lookup_var v s' = SOME w ==>
     ?site. FLOOKUP (step_prov PG G inst s') v = SOME site
 Proof
   rpt strip_tac >> Cases_on `MEM v inst.inst_outputs`
@@ -90,6 +90,7 @@ Proof
            (irule pointer_derived_vars_closed >> simp[FINITE_DIFF, ptr_roots_finite] >>
             qexistsl_tac [`inst`, `u`] >> metis_tac[]) >> gvs[IN_DIFF]) >>
       `?w. lookup_var u s = SOME w` by metis_tac[eval_operand_def] >>
+      `u IN fn_obs fn` by metis_tac[fn_obs_output_operand] >>
       `?site. FLOOKUP G u = SOME site` by metis_tac[IN_DIFF] >>
       `?site. first_prov G inst.inst_operands = SOME site` by metis_tac[first_prov_present] >>
       gvs[step_prov_def, set_prov_def, out_prov_def, FLOOKUP_UPDATE]) >>
