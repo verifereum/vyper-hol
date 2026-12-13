@@ -13,14 +13,6 @@ Proof
   IF_CASES_TAC >> simp[]
 QED
 
-Theorem deploy_frame_subscript_vtype_well_formed:
-  !tenv vt ity vt'.
-    well_formed_vtype tenv vt /\ subscript_vtype vt ity = SOME vt' ==>
-    well_formed_vtype tenv vt'
-Proof
-  ACCEPT_TAC vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt
-QED
-
 Theorem deploy_frame_vtype_annotation_aligned:
   !tenv vt ty.
     well_formed_vtype tenv vt /\ vtype_annotation_ok vt ty ==>
@@ -91,7 +83,7 @@ Proof
     Cases_on `flags.rcf_max_outsize = 0` >>
     simp[raw_call_return_type_def, type_bits_def]) >>
   metis_tac[deploy_frame_vtype_annotation_aligned,
-            deploy_frame_subscript_vtype_well_formed]
+            vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt]
 QED
 
 Theorem deploy_frame_widths_no_bad_occurrences:
