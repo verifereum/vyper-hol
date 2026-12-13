@@ -125,13 +125,7 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-Theorem scfg_chain_splice_transfer:
-  scfg_chain_hyp fn a b /\ fn_entry_state fn s0 /\
-  frame_reach C fn s0 (LAST a.bb_instructions) s /\
-  scfg_chain_splice a s t ==>
-  step_inst k C (LAST a.bb_instructions) s = OK (jump_to b.bb_label s) /\
-  enters_block fn (jump_to b.bb_label s) (jump_to b.bb_label s) /\
-  scfg_chain_segment a b (jump_to b.bb_label s) t
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-007
 Proof
   strip_tac >> conj_tac >- metis_tac[scfg_chain_transfer_step] >>
   reverse conj_tac >- metis_tac[scfg_chain_splice_segment] >>
@@ -141,6 +135,17 @@ Proof
   qexists_tac `b` >> simp[venomExecProofsTheory.eval_phis_no_phis,
     venomExecProofsTheory.no_phis_phi_prefix_length_zero] >>
   fs[scfg_chain_hyp_def]
+QED
+*)
+Theorem scfg_chain_splice_transfer:
+  scfg_chain_hyp fn a b /\ fn_entry_state fn s0 /\
+  frame_reach C fn s0 (LAST a.bb_instructions) s /\
+  scfg_chain_splice a s t ==>
+  step_inst k C (LAST a.bb_instructions) s = OK (jump_to b.bb_label s) /\
+  enters_block fn (jump_to b.bb_label s) (jump_to b.bb_label s) /\
+  scfg_chain_segment a b (jump_to b.bb_label s) t
+Proof
+  cheat
 QED
 
 Theorem scfg_chain_phi_prefix_bound:

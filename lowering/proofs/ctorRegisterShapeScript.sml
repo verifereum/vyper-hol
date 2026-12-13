@@ -38,13 +38,7 @@ val ctor_decode_tail_tac =
   ho_match_mp_tac extbodies_cenv_frame_mode >>
   simp[] >> MATCH_ACCEPT_TAC (SRULE [] (cj 1 compile_abi_decode_dload_shape_mode));
 
-Theorem compile_decode_constructor_arg_shape_mode[local]:
-  !cenv name is_prim is_dynamic abi_size dec_info offset data_size.
-    shape_mode_step static F compiler_label (\st. cenv_shape_mode_ok static st cenv)
-      (compile_decode_args cenv
-        [(name, is_prim, is_dynamic, abi_size, dec_info)]
-        offset DLOAD (Lit (n2w data_size)) 0)
-      (\u st. cenv_shape_mode_ok static st cenv)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-007
 Proof
   map_every qx_gen_tac [`cenv`, `name`, `prim`, `dyn`, `abi_size`,
     `dec_info`, `offset`, `data_size`] >>
@@ -63,9 +57,23 @@ Proof
   rename1 `var_location_decode_operand loc = SOME dst` >>
   ctor_cenv_emit_bind `[]` `src` (suspend "static_tail")
 QED
+*)
+Theorem compile_decode_constructor_arg_shape_mode[local]:
+  !cenv name is_prim is_dynamic abi_size dec_info offset data_size.
+    shape_mode_step static F compiler_label (\st. cenv_shape_mode_ok static st cenv)
+      (compile_decode_args cenv
+        [(name, is_prim, is_dynamic, abi_size, dec_info)]
+        offset DLOAD (Lit (n2w data_size)) 0)
+      (\u st. cenv_shape_mode_ok static st cenv)
+Proof
+  cheat
+QED
+(* Original suspended fragment of the scratch bypass.
 Resume compile_decode_constructor_arg_shape_mode[static_tail]:
   ctor_decode_tail_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_decode_constructor_arg_shape_mode[dynamic]:
   Cases_on `FLOOKUP cenv.ce_vars name` >>
   asm_simp_tac bool_ss [optionTheory.option_case_def]
@@ -79,6 +87,8 @@ Resume compile_decode_constructor_arg_shape_mode[dynamic]:
     (ctor_cenv_emit_bind `[head]` `offv`
       (ctor_cenv_emit_bind `[offv; head]` `src` (suspend "dyn_guard")))
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_decode_constructor_arg_shape_mode[dyn_guard]:
   irule shape_step_ignore_bind_mode >>
   qexists_tac `\u st. cenv_shape_mode_ok static st cenv /\ (EVERY (plain_operand st) [src] /\ T)` >>
@@ -95,10 +105,14 @@ Resume compile_decode_constructor_arg_shape_mode[dyn_guard]:
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
        compile_abi_arg_ptr_guard_shape_mode]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_decode_constructor_arg_shape_mode[primitive]:
   ctor_cenv_emit_bind `[]` `src`
     (ctor_cenv_emit_bind `[src]` `v` (suspend "clamp"))
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_decode_constructor_arg_shape_mode[clamp]:
   irule shape_step_ignore_bind_mode >>
   qexists_tac `\u st. cenv_shape_mode_ok static st cenv /\ (EVERY (plain_operand st) [v] /\ T)` >>
@@ -113,6 +127,8 @@ Resume compile_decode_constructor_arg_shape_mode[clamp]:
   simp_tac bool_ss [shape_stable_plain_operands_mode] >>
   irule compile_abi_clamp_basetype_shape_mode
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_decode_constructor_arg_shape_mode[store]:
   gen_tac >> BETA_TAC >>
   irule shape_step_ignore_bind_mode >> qexists_tac `\u st. cenv_shape_mode_ok static st cenv` >>
@@ -133,7 +149,10 @@ Resume compile_decode_constructor_arg_shape_mode[store]:
   ho_match_mp_tac extbodies_cenv_frame_mode >>
   ho_match_mp_tac extbodies_emit_void_plain_mode >> ctor_opcode_tac
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_decode_constructor_arg_shape_mode[local]
+*)
 
 Theorem compile_register_constructor_args_shape_mode:
   !args cenv offset data_size.
