@@ -4,8 +4,8 @@
  * SSA facts, generic relation composition and structural OWHILE interfaces.
  * The obsolete same-oracle block/function simulations have been removed:
  * deleted GAS consumes a reading, so correctness needs backward oracle
- * reconstruction. Removable instructions outside the must-preserve boundary
- * are effect-free OR GAS; ALLOCA remains protected by that boundary.
+ * reconstruction. The simulation preserves ALLOCA, DALLOCA and SETFMP.
+ * The signed pass can remove an unused ALLOCA.
  *)
 
 Theory removeUnusedProofs
