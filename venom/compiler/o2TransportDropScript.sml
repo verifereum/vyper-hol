@@ -1,6 +1,9 @@
 Theory o2TransportDrop
 Ancestors
-  o2TransportDriver o2RemoveUnusedDropRelation o1LowerDloadOccurrence o1LowerDloadRelocationKernel irSupply contextCodegenRel ptrDiscipline venomState venomInst finite_map list pred_set
+  o2TransportDriver o2RemoveUnusedDropRelation o1LowerDloadOccurrence o1LowerDloadRelocationKernel
+  o1LowerDloadJointRelation irSupply contextCodegenRel codegenRel ptrDiscipline venomState
+  venomInst venomWf venomFnInstsProofs removeUnusedProofs o1PassContract lowerDloadPtrOrdinary
+  finite_map list pred_set
 
 Definition drop_site_reloc_def:
   drop_site_reloc (sites : (num # num) |-> (num # num # num)) h p =
@@ -65,3 +68,129 @@ Definition drop_rel_def:
     drop_pair vs C C' lo D stk PG G tn func inst s stk' PG' G' tn' target j t \/
     drop_revert_tail vs C C' lo D stk PG G tn func inst s stk' PG' G' tn' target j t
 End
+
+Triviality drop_image_indices:
+  ld_joint_geometry sites X lo owners /\ ld_dyn_floor_ok fl lo sites X ==>
+  ?origin.
+    (!i. i < lo \/ fl <= i ==> origin i = i) /\
+    (!id b c z k. FLOOKUP sites id = SOME (b,c,z) /\ k < z ==>
+       origin (c+k) = b+k)
+Proof
+  simp[ld_joint_geometry_def, ld_dyn_floor_ok_def] >> strip_tac >>
+  qexists_tac `\i. if i < lo \/ fl <= i then i else
+    @j. ?id b c z k. FLOOKUP sites id = SOME (b,c,z) /\ k < z /\ i = c+k /\ j = b+k` >>
+  simp[] >> rpt strip_tac >>
+  `lo <= c /\ c+z <= fl` by metis_tac[] >>
+  `~(c+k < lo \/ fl <= c+k)` by decide_tac >>
+  simp[] >> SELECT_ELIM_TAC >>
+  conj_tac >- (qexistsl_tac [`b+k`, `id`, `b`, `c`, `z`, `k`] >> simp[]) >>
+  rpt strip_tac >>
+  rename1 `FLOOKUP sites jd = SOME (d,e,w)` >>
+  Cases_on `id = jd` >> gvs[] >>
+  `c+z <= e \/ e+w <= c` by
+    (`0 < z /\ 0 < w` by decide_tac >> metis_tac[]) >>
+  decide_tac
+QED
+
+Theorem drop_memory_image:
+  ld_joint_geometry sites X lo owners /\ ld_dyn_floor_ok fl lo sites X ==>
+  ?tm tmask.
+    ld_memory_agree sites lo mask sm tm /\ ld_dyn_agree fl mask sm tm /\
+    (!i. i < lo \/ fl <= i ==> (i IN tmask <=> i IN mask)) /\
+    (!id b c z k. FLOOKUP sites id = SOME (b,c,z) /\ k < z ==>
+       (c+k IN tmask <=> b+k IN mask))
+Proof
+  strip_tac >> drule_all drop_image_indices >> strip_tac >>
+  qexistsl_tac [`GENLIST (\i. read_byte (origin i) sm) (MAX fl (LENGTH sm))`,
+    `{i | origin i IN mask}`] >>
+  `!i. read_byte i (GENLIST (\k. read_byte (origin k) sm) (MAX fl (LENGTH sm))) =
+        read_byte (origin i) sm` by
+    (gen_tac >> Cases_on `i < MAX fl (LENGTH sm)` >>
+     simp[Once read_byte_def, EL_GENLIST] >>
+     `fl <= i /\ LENGTH sm <= i` by gvs[arithmeticTheory.MAX_DEF, AllCaseEqs()] >>
+     simp[read_byte_def, arithmeticTheory.NOT_LESS]) >>
+  simp[ld_memory_agree_def, ld_dyn_agree_def] >> rpt strip_tac >> res_tac >> simp[]
+QED
+
+Triviality drop_copy_input_not_written:
+  wf_ssa func /\ wf_function func /\ MEM bb func.fn_blocks /\
+  b < k /\ k < LENGTH bb.bb_instructions /\
+  (EL b bb.bb_instructions).inst_opcode = RETURNDATACOPY /\
+  MEM (Var v) (EL b bb.bb_instructions).inst_operands ==>
+  ~MEM v (EL k bb.bb_instructions).inst_outputs
+Proof
+  simp[wf_ssa_def] >> rpt strip_tac >>
+  `b < LENGTH bb.bb_instructions` by decide_tac >>
+  `def_available_at func bb (SOME (EL b bb.bb_instructions)) v` by
+    (`MEM (EL b bb.bb_instructions) bb.bb_instructions` by simp[EL_MEM] >>
+     qpat_assum `def_dominates_uses func`
+       (mp_tac o Q.SPECL [`bb`, `EL b bb.bb_instructions`] o
+        REWRITE_RULE [def_dominates_uses_def]) >>
+     simp[] >> disch_then (qspec_then `v` mp_tac) >> simp[]) >>
+  fs[def_available_at_def] >>
+  `def_bb = bb` by metis_tac[ssa_form_position, MEM_EL] >>
+  gvs[] >>
+  `i < LENGTH bb.bb_instructions` by decide_tac >>
+  `i = k` by metis_tac[ssa_form_position] >>
+  `ALL_DISTINCT (MAP (\q. q.inst_id) bb.bb_instructions)` by
+    metis_tac[fn_inst_ids_block_distinct, wf_function_def] >>
+  `!m n. m < LENGTH bb.bb_instructions /\ n < LENGTH bb.bb_instructions /\
+          EL m bb.bb_instructions = EL n bb.bb_instructions ==> m = n` by
+    (rpt strip_tac >>
+     `EL m (MAP (\q. q.inst_id) bb.bb_instructions) =
+       EL n (MAP (\q. q.inst_id) bb.bb_instructions)` by simp[EL_MAP] >>
+     metis_tac[ALL_DISTINCT_EL_IMP, LENGTH_MAP]) >>
+  res_tac >> decide_tac
+QED
+
+Triviality drop_assign_commutation:
+  (!v. p = Var v \/ rds = Var v ==> ~MEM v j.inst_outputs) /\ j.inst_opcode = ASSIGN /\
+  step_inst fuel C j t = OK next ==>
+  step_inst fuel C j (t with vs_memory := m0) = OK (next with vs_memory := m0) /\
+  step_taint j (t with vs_memory := m0) (next with vs_memory := m0) (tn with t_mem := tm0) =
+    (step_taint j t next tn) with t_mem := tm0 /\
+  (step_taint j t next tn).t_mem = tn.t_mem /\
+  memory_range_of_operands p rds next = memory_range_of_operands p rds t
+Proof
+  strip_tac >>
+  qpat_assum `j.inst_opcode = ASSIGN` (fn opcode =>
+    qpat_assum `step_inst fuel C j t = OK next`
+      (strip_assume_tac o MATCH_MP (fst (EQ_IMP_RULE (MATCH_MP
+        (Q.INST [`i` |-> `j`, `s` |-> `t`, `s'` |-> `next`]
+          (SPEC_ALL assign_step_success)) opcode))))) >>
+  gvs[] >>
+  `eval_operand op (t with vs_memory := m0) = eval_operand op t` by
+    (Cases_on `op` >> fs[eval_operand_def, lookup_var_def]) >>
+  `!operand. eval_operand operand (update_var out a t) =
+              eval_operand operand t \/ operand = Var out` by
+    (Cases >> simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+     metis_tac[]) >>
+  `update_var out a (t with vs_memory := m0) =
+    update_var out a t with vs_memory := m0` by simp[update_var_def] >>
+  `eval_operand p (update_var out a t) = eval_operand p t /\
+    eval_operand rds (update_var out a t) = eval_operand rds t` by metis_tac[MEM] >>
+  simp[assign_step_success, memory_range_of_operands_def] >>
+  mp_tac (Q.INST [`i` |-> `j`, `s` |-> `t`] (SPEC_ALL assign_ghost_updates)) >>
+  mp_tac (Q.INST [`i` |-> `j`, `s` |-> `t with vs_memory := m0`,
+    `tn` |-> `tn with t_mem := tm0`] (SPEC_ALL assign_ghost_updates)) >>
+  simp[op_taint_def, update_var_def]
+QED
+
+Theorem drop_assign_frame:
+  wf_ssa func /\ wf_function func /\ make_ssa_input_ok func /\ MEM bb func.fn_blocks /\
+  b < t.vs_inst_idx /\ t.vs_inst_idx < LENGTH bb.bb_instructions /\
+  (EL b bb.bb_instructions).inst_opcode = RETURNDATACOPY /\
+  (EL b bb.bb_instructions).inst_operands = [p; src; rds] /\
+  j = EL t.vs_inst_idx bb.bb_instructions /\ j.inst_opcode = ASSIGN /\
+  step_inst fuel C j t = OK next ==>
+  step_inst fuel C j (t with vs_memory := m0) = OK (next with vs_memory := m0) /\
+  step_taint j (t with vs_memory := m0) (next with vs_memory := m0) (tn with t_mem := tm0) =
+    (step_taint j t next tn) with t_mem := tm0 /\
+  (step_taint j t next tn).t_mem = tn.t_mem /\
+  memory_range_of_operands p rds next = memory_range_of_operands p rds t
+Proof
+  strip_tac >> irule drop_assign_commutation >> simp[] >>
+  gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`k` |-> `t.vs_inst_idx`] (SPEC_ALL drop_copy_input_not_written)) >>
+  gvs[]
+QED
