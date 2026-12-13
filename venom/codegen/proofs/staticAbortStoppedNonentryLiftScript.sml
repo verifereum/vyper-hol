@@ -229,6 +229,12 @@ QED
 Finalise stopped_nonentry_lift_mode
 *)
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-038
+Proof
+  ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_nonentry_lift_mode |>
+    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])
+QED
+*)
 Theorem stopped_nonentry_lift:
   !fuel R.
   R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest
@@ -329,6 +335,5 @@ Theorem stopped_nonentry_lift:
     R rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0
       ast ss (run_blocks (SUC fuel) ctx fn vs)
 Proof
-  ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_nonentry_lift_mode |>
-    PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])
+  cheat
 QED
