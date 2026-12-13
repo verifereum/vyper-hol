@@ -68,7 +68,12 @@ Definition function_inliner_pass_correct_stmt_at_def:
       let C' = function_inliner_ctx threshold C in
       o1_run_state_ok vs /\ dead_wf D /\
       inliner_stage_inv_at shape D C vs /\ inliner_input_guard C /\
-      inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+      inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
+      (shape = ShapeO1 ==>
+        inliner_input_memory_ok C vs /\
+        mem_inv (\ctx fn inst s.
+          s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+          (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs) ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv_at shape D C' vs
 End
 
