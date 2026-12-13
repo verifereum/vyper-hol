@@ -202,8 +202,10 @@ Proof
      `stride`,`off_op`,`sMul`,`sum_op`,`sAdd`,`addr`,`saCopy`,`sbCopy`,
      `sbBody`,`sj`,`shadow_sbCopy`,`shadow_sbBody`] (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE
-      [bodyFullForArrayRoundTheory.for_nonslot_layout_def]) >>
+    (map_every assume_tac o CONJUNCTS o SIMP_RULE bool_ss
+      [bodyFullForArrayRoundTheory.for_nonslot_layout_def,
+       bodyFullForArrayRoundTheory.nonslot_iter_stage_def, punnable_reflexive,
+       comp_return_def, LET_THM, pairTheory.FST, pairTheory.SND, optionTheory.option_case_def]) >>
   `vv0 = vv /\ se0 = se` by metis_tac[pairTheory.PAIR_EQ] >>
   qpat_x_assum `vv0 = vv` SUBST_ALL_TAC >> qpat_x_assum `se0 = se` SUBST_ALL_TAC >>
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
@@ -239,7 +241,10 @@ Resume for_captured_storage_continue_rounds_cut_kept[capture]:
   qpat_x_assum `?p. vv = LocatedValue _ _ /\ _` strip_assume_tac >>
   `loc = slot_loc tr` by fs[vv_location_def] >>
   drule_all_then (map_every assume_tac o CONJUNCTS) for_captured_storage_code >>
-  qpat_x_assum `?ov tot ep cb bb. _` strip_assume_tac >>
+  qpat_x_assum `?ov tot ep cb bb. _`
+    (strip_assume_tac o SIMP_RULE bool_ss
+      [bodyFullForArrayRoundTheory.nonslot_iter_stage_def, punnable_reflexive,
+       comp_return_def, pairTheory.FST, optionTheory.option_case_def]) >>
   qabbrev_tac `bop = vv_operand vv` >>
   qabbrev_tac `reread = array_iter_rereads_length c bd (slot_loc tr) loop_body` >>
   `!x. bop = Var x ==> not_fresh_at se x` by
