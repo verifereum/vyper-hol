@@ -231,12 +231,6 @@ Theorem body_assign_tuple_other_prefix:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   irule tuple_assign_exact_with_borrowed_frame_prefix >> simp[] >>
-  conj_tac >-
-    (qx_gen_tac `bt` >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     `F` suffices_by simp[] >>
-     qpat_assum `~EXISTS _ gs` (irule o NOT_ELIM) >>
-     pure_once_rewrite_tac[EXISTS_MEM] >> qexists_tac `BaseTarget bt` >>
-     simp[]) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   map_every qexists_tac [`bindings`,`env`,`env'`,`tops`] >> gvs[]
 QED
@@ -324,11 +318,7 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `lowered_value_type cenv e = expr_type e`
   >- (irule tuple_assign_exact_with_borrowed_frame_prefix >>
-      (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC))
-      >- (rpt strip_tac >>
-          rename1 `imm_target_post _ _ _ _ _ src _ _ u mid NONE _ _ _ _ t` >>
-          `locals_kept cenv src mid u t` by fs[imm_target_post_def] >>
-          drule_all (SRULE [type_memory_size_def] tuple_borrow_locals_kept) >> simp[]) >>
+      (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
       strip_tac >> qpat_x_assum `gs = MAP _ _` SUBST_ALL_TAC >>
