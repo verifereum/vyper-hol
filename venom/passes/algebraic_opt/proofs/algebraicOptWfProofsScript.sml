@@ -612,12 +612,13 @@ Proof
     (range_analyze fn0) (ao_compute_fn_iszero_targets fn0) s bbs` >>
   Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
     (ao_compute_fn_iszero_targets fn0) s bbs` >>
+  rename1 `ao_transform_blocks_supply _ _ _ s bbs = (blocks,supply1)` >>
   simp[] >>
-  qmatch_goalsub_abbrev_tac `ao_cmp_flip_function_supply dfg1 r mid` >>
-  Cases_on `ao_cmp_flip_function_supply dfg1 r mid` >>
-  rename1 `ao_cmp_flip_function_supply dfg1 r mid = (compared,supply')` >>
+  qmatch_goalsub_abbrev_tac `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
+  Cases_on `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
+  rename1 `ao_cmp_flip_function_supply dfg1 supply1 mid = (compared,supply')` >>
   simp[] >> disch_tac >> gvs[ao_post_flip_cmp_function_wf] >>
-  qspecl_then [`fn`, `fn0`, `s`, `q`, `r`, `fn0 with fn_blocks := q`]
+  qspecl_then [`fn`, `fn0`, `s`, `blocks`, `supply1`, `fn0 with fn_blocks := blocks`]
     mp_tac ao_main_function_wf_and_bound >>
   impl_tac >- simp[Abbr `fn0`, Abbr `bbs`] >>
   strip_tac >>

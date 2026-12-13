@@ -37,13 +37,10 @@ Proof
   rpt gen_tac >> strip_tac >>
   `in_range (range_get_range ra lbl idx a) x /\
    in_range (range_get_range ra lbl idx b) y` by
-    (conj_tac
-     >- (Cases_on `a` >> gvs[passSharedDefsTheory.is_lit_op_def,
-           venomStateTheory.eval_operand_def, rangeAnalysisDefsTheory.range_get_range_def,
-           valueRangeDefsTheory.vr_constant_def, valueRangeDefsTheory.in_range_def]) >>
-     Cases_on `b` >> gvs[passSharedDefsTheory.is_lit_op_def,
-         venomStateTheory.eval_operand_def, rangeAnalysisDefsTheory.range_get_range_def,
-         valueRangeDefsTheory.vr_constant_def, valueRangeDefsTheory.in_range_def]) >>
+    (conj_tac >| [Cases_on `a`, Cases_on `b`] >>
+     gvs[passSharedDefsTheory.is_lit_op_def, venomStateTheory.eval_operand_def,
+         rangeAnalysisDefsTheory.range_get_range_def,
+         valueRangeProofsTheory.in_range_constant]) >>
   mp_tac (Q.SPECL [`inst.inst_opcode`, `range_get_range ra lbl idx a`,
      `range_get_range ra lbl idx b`, `x`, `y`] eval_range_compare_sound) >>
   gvs[passSharedDefsTheory.is_comparator_def, ao_opt_cmp_range_def, AllCaseEqs()] >>
