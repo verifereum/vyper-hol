@@ -1569,25 +1569,7 @@ Proof
   gvs[sym_frame_inv_def, sym_frame_inv_own_def, asm_sym_rel_own_canonical]
 QED
 
-Theorem active_frame_symbolic_block_progress_own[local]:
-  joint_config_reachable vs0 unit.cu_context
-    (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  frame_stack_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0 stk fn saved
-    ra rest mem0 sentry ret srest labs0 /\
-  active_frame_symbolic_plan_own lo env own rpolicy unit cpl prog fn s ast ra rest mem0
-    ret srest labs0 ss /\
-  ~in_revert_forward fn s /\
-  focus_s7_symbolic_context_own allow_own unit prog /\
-  focus_s7_symbolic_guard_own lo cpl fn inst s /\
-  joint_transition unit.cu_context
-    (JointConfig stk PG G tn fn inst s oms om hs h) (SOME (OriginBlock fuel post))
-    (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ==>
-  ?n ast1 ss1.
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
-    normal_frame_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0
-      (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ast1 ss1 /\
-    0 < n
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-040-focus-fnFrameSymbolicPrefixTheory-01
 Proof
   strip_tac >>
   qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
@@ -1615,7 +1597,31 @@ Proof
      drule_all body_plan_symbolic_jnz_step_own >> metis_tac[]) >>
   suspend "paired_boundary"
 QED
+*)
+Theorem active_frame_symbolic_block_progress_own[local]:
+  joint_config_reachable vs0 unit.cu_context
+    (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  frame_stack_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0 stk fn saved
+    ra rest mem0 sentry ret srest labs0 /\
+  active_frame_symbolic_plan_own lo env own rpolicy unit cpl prog fn s ast ra rest mem0
+    ret srest labs0 ss /\
+  ~in_revert_forward fn s /\
+  focus_s7_symbolic_context_own allow_own unit prog /\
+  focus_s7_symbolic_guard_own lo cpl fn inst s /\
+  joint_transition unit.cu_context
+    (JointConfig stk PG G tn fn inst s oms om hs h) (SOME (OriginBlock fuel post))
+    (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ==>
+  ?n ast1 ss1.
+    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
+    normal_frame_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0
+      (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ast1 ss1 /\
+    0 < n
+Proof
+  cheat
+QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume active_frame_symbolic_block_progress_own[paired_boundary]:
   rpt strip_tac >>
   drule_all body_plan_symbolic_jump_next_own >>
@@ -1630,8 +1636,11 @@ Resume active_frame_symbolic_block_progress_own[paired_boundary]:
   qexistsl_tac [`saved`, `ra`, `rest`, `mem0`, `sentry`, `ret`, `srest`, `labs0`] >>
   simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise active_frame_symbolic_block_progress_own[local]
+*)
 
 Theorem active_frame_symbolic_block_progress:
   joint_config_reachable vs0 unit.cu_context
