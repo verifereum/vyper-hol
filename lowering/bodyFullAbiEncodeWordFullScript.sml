@@ -327,7 +327,6 @@ Resume abi_encode_word_vv_full_from_packaging[word_resources]:
   suspend "word_outcome"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_encode_word_vv_full_from_packaging[word_outcome]:
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl [`Gp`,`ee`,`INL (Value (BytesV payload))`,`packed`,`tnp`] >>
@@ -352,6 +351,18 @@ Resume abi_encode_word_vv_full_from_packaging[word_outcome]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp packed` by
     (qpat_assum `stmt_state_rel H ctx func ce cx ee packed`
       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+  `ctor_immutable_kept lo
+     (expr_accesses ce.ce_modules (TypeBuiltin ann (AbiEncode F mid) ty [e]))
+     ce cx s0 tn0 packed tnp` by
+    (qpat_assum `ctor_immutable_kept lo [] ce cx t tn1 packed tnp`
+       (fn suffix =>
+         qpat_assum `ctor_immutable_kept lo (expr_accesses ce.ce_modules e) ce cx s0 tn0 t tn1`
+           (fn child =>
+             mp_tac (MATCH_MP ctor_immutable_kept_append (CONJ child suffix)))) >>
+     simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def]) >>
   reverse conj_tac
   >- (qpat_assum `ty = TupleT [expr_type e]` SUBST_ALL_TAC >>
       qpat_assum `expr_type (TypeBuiltin _ _ _ _) = BaseT _`
@@ -385,10 +396,6 @@ Resume abi_encode_word_vv_full_from_packaging[word_outcome]:
          (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
   qpat_assum `!mem. _ ==> val_in_memory _ _ _ _` irule >>
   simp[mem_agree_outside_def]
-QED
-*)
-Resume abi_encode_word_vv_full_from_packaging[word_outcome]:
-  cheat
 QED
 
 Finalise abi_encode_word_vv_full_from_packaging

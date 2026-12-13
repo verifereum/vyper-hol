@@ -59,7 +59,6 @@ Proof
     `t with vs_inst_idx := LENGTH sb.cs_current_insts`, `tn'`] >>
   simp[] >> gen_tac >> strip_tac >> suspend "posts"
 QED
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume literal_buffer_full_vv[posts]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _ /\ _`
     (qspec_then `H` (fn th => mp_tac th >> impl_tac >- simp[] >> strip_tac)) >>
@@ -90,6 +89,14 @@ Resume literal_buffer_full_vv[posts]:
      strip_tac >> qx_gen_tac `tr` >>
      qpat_x_assum `!b slot tv. _` (qspec_then `tr` mp_tac) >>
      Cases_on `tr` >> simp[vyperStorageBackendTheory.get_storage_def]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Literal ann l)) cenv
+     cx s0 tn0 (t with vs_inst_idx := LENGTH sb.cs_current_insts) tn'` by
+    (simp[NoAsms, ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!a len. _ ==> mem_bytes_at a len t.vs_memory = _`
+           (qspecl_then [`off`, `type_memory_size itv`] mp_tac) >>
+         impl_tac >- decide_tac >> simp[]) >>
+     simp[pred_setTheory.IN_DIFF]) >>
   simp[base_ptr_def, contextTheory.vv_location_def] >>
   conj_tac
   >- (`locals_kept cenv es (es with gas_obs := []) s0 t <=>
@@ -130,10 +137,6 @@ Resume literal_buffer_full_vv[posts]:
   reverse conj_tac >- metis_tac[] >>
   irule exprPtrCleanBufferPostTheory.clean_window_memory_agree >>
   goal_assum (drule_at Any) >> simp[] >> decide_tac
-QED
-*)
-Resume literal_buffer_full_vv[posts]:
-  cheat
 QED
 
 Finalise literal_buffer_full_vv

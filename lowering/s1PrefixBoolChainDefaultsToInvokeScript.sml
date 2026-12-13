@@ -9,6 +9,9 @@ Ancestors
   s1PrefixDefs s1PrefixIntCallStageList vyperInterpreter vyperStorageTrace vyperState
   exprLowering compileEnv vyperStorageFootprint bodyFullIntCallArgs exprBodyPreProps list
   contractInvContextProps compileUnit[qualified] bodyIntCallSeams[qualified] alist
+  bodyIntCallDefaultSliceDomainMods constSubstStmtsPreserve
+  groupedDefaultPre whitelistCheckerConsts bodyPtrDefs vyperTypeEvalProofs
+  vyperTypeContract vyperSubscriptOverlap vyperTypeCallGraph
 
 Theorem selected_entry_rest_prefix[local]:
   body_inv tops ctx cenv cx /\
@@ -266,10 +269,70 @@ Proof
   suspend "native_entry"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem constant_default_has_no_write[local]:
+  (!e. runtime_constant_expr mods e ==>
+    ~MEM (WriteAcc ref) (accesses_expr e)) /\
+  (!es. EVERY (runtime_constant_expr mods) es ==>
+    ~MEM (WriteAcc ref) (accesses_exprs es)) /\
+  (!fields. EVERY (runtime_constant_expr mods) (MAP SND fields) ==>
+    ~MEM (WriteAcc ref) (accesses_named_exprs fields))
+Proof
+  match_mp_tac (SIMP_RULE bool_ss [] (Q.SPECL
+    [`\e. runtime_constant_expr mods e ==> ~MEM (WriteAcc ref) (accesses_expr e)`,
+     `\t:base_assignment_target. T`,
+     `\es. EVERY (runtime_constant_expr mods) es ==> ~MEM (WriteAcc ref) (accesses_exprs es)`,
+     `\opt:expr option. T`,
+     `\fs. EVERY (runtime_constant_expr mods) (MAP SND fs) ==>
+           ~MEM (WriteAcc ref) (accesses_named_exprs fs)`] accesses_expr_ind)) >>
+  simp[runtime_constant_expr_def, accesses_expr_def, MEM_APPEND, COND_RAND, COND_RATOR, SF ETA_ss] >>
+  rpt strip_tac >> gvs[AllCaseEqs(), EVERY_MEM, SF ETA_ss] >>
+  metis_tac[constant_expr_runtime_constant]
+QED
+
+Theorem singleton_defaults_have_no_write[local]:
+  body_const_cells_agree [(NONE,tops)] cx env st /\
+  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
+  MEM e (DROP n (subst_consts_exprs (module_consts_env tops []) dflts)) ==>
+  ~MEM (WriteAcc ref) (expr_accesses [(NONE,tops)] e)
+Proof
+  strip_tac >>
+  `?art. check_contract cx.in_deploy cx.layouts cx.txn.target [(NONE,tops)] = SOME art` by
+    fs[bodyFullPredsTheory.body_const_cells_agree_def] >>
+  drule_all_then assume_tac checked_singleton_internal_function_body >>
+  drule_all intcall_default_slice_domain_mods >>
+  disch_then (qspec_then `n` mp_tac) >>
+  simp[constSubstModsTheory.consts_env_mods_singleton,
+       constSubstModsTheory.subst_consts_mods_singleton] >>
+  strip_tac >>
+  `runtime_constant_expr [(NONE,tops)] e` by fs[EVERY_MEM] >>
+  drule_then assume_tac runtime_constant_expr_no_internal_calls >>
+  drule_then assume_tac (cj 1 constant_default_has_no_write) >>
+  simp[expr_accesses_def, reached_functions_def]
+QED
+
+Theorem supplied_arg_write_in_call[local]:
+  MEM e es /\ MEM (WriteAcc ref) (expr_accesses mods e) ==>
+  MEM (WriteAcc ref) (expr_accesses mods (Call ann (IntCall key) es NONE))
+Proof
+  strip_tac >>
+  `!a. MEM a (accesses_expr e) ==> MEM a (accesses_exprs es)` by
+    (qpat_assum `MEM e es` mp_tac >> qid_spec_tac `es` >>
+     Induct >> simp[accesses_expr_def, MEM_APPEND] >> metis_tac[]) >>
+  `!fnid. MEM fnid (int_calls_expr e) ==> MEM fnid (int_calls_exprs es)` by
+    (qpat_assum `MEM e es` mp_tac >> qid_spec_tac `es` >>
+     Induct >> simp[int_calls_expr_def, MEM_APPEND] >> metis_tac[]) >>
+  qpat_x_assum `MEM (WriteAcc ref) _` mp_tac >>
+  simp[expr_accesses_def, accesses_expr_def, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  `!fnid. MEM fnid (reached_functions mods e) ==>
+     MEM fnid (reached_functions mods (Call ann (IntCall key) es NONE))` by
+    (simp[reached_functions_def, int_calls_expr_def, MEM_APPEND,
+          MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
 Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
   map_every (fn p => qpat_x_assum p SUBST_ALL_TAC)
-    [`ops = _`,`vals = _`,`ptys = _`,`pflags = _`,`dc = _`] >>
+    [`ops = _`,`vals = _`,`ptys = _`,`pflags = _`] >>
   `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` by
     (drule expr_body_pre_static_facts >> simp[]) >>
   `cx_tops cx = tops` by drule_then (ACCEPT_TAC o CONJUNCT2) body_inv_main_code >>
@@ -313,49 +376,57 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
      gas_admissible (bind (intcall_rest cx name mut nr ss ed.scopes tv) f)
        P (ed with scopes := [penv])` by
     ((* The callee-module stage facts are stated over the retained table. *)
-     `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=>
+     `!sc z n b k. local_region dc sc z n b k <=>
                    local_region cenv sc z n b k` by
-       simp[NoAsms, loweringStateRelDefsTheory.local_region_def, cenv_without_defaults_def] >>
-     `type_memory_bytes (cenv_without_defaults cenv name) = type_memory_bytes cenv` by
-       (irule type_memory_bytes_frame >> simp[NoAsms, cenv_without_defaults_def]) >>
-     `!ty sub. type_step_offset (cenv_without_defaults cenv name) ty sub =
+       (qpat_assum `dc = cenv_without_defaults cenv name` SUBST1_TAC >>
+        simp[NoAsms, loweringStateRelDefsTheory.local_region_def, cenv_without_defaults_def]) >>
+     `type_memory_bytes dc = type_memory_bytes cenv` by
+       (qpat_assum `dc = cenv_without_defaults cenv name` SUBST1_TAC >>
+        irule type_memory_bytes_frame >> simp[NoAsms, cenv_without_defaults_def]) >>
+     `!ty sub. type_step_offset dc ty sub =
                type_step_offset cenv ty sub` by
-       (pop_assum (fn th => simp[NoAsms, th, cenv_without_defaults_def,
-          oneline loweringPostsTheory.type_step_offset_def])) >>
-     `!path ty. type_path_offset (cenv_without_defaults cenv name) ty path =
+       (pop_assum (fn th =>
+          qpat_assum `dc = cenv_without_defaults cenv name` (fn eq =>
+            SUBST1_TAC eq >>
+            simp[NoAsms, SUBS [eq] th, cenv_without_defaults_def,
+                 oneline loweringPostsTheory.type_step_offset_def]))) >>
+     `!path ty. type_path_offset dc ty path =
                 type_path_offset cenv ty path` by
        (pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
         Induct >> simp[loweringPostsTheory.type_path_offset_def]) >>
-     `!a e sa' s' t'. wb_frame (cenv_without_defaults cenv name) a e sa' s' t' =
+     `!a e sa' s' t'. wb_frame dc a e sa' s' t' =
                       wb_frame cenv a e sa' s' t'` by
        (pop_assum (fn off =>
-          qpat_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
-            (fn loc => simp[NoAsms, off, loc, loweringPostsTheory.wb_frame_def,
-               loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def,
-               loweringPostsTheory.dynarray_len_untupled_def, cenv_without_defaults_def]))) >>
+          qpat_assum `!sc z n b k. local_region dc sc z n b k <=> _`
+            (fn loc => qpat_assum `dc = cenv_without_defaults cenv name` (fn eq =>
+              SUBST1_TAC eq >>
+              simp[NoAsms, SUBS [eq] off, SUBS [eq] loc, loweringPostsTheory.wb_frame_def,
+                   loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def,
+                   loweringPostsTheory.dynarray_len_untupled_def, cenv_without_defaults_def])))) >>
      pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
-     `!D p st G tn z. ghost_inv_at D lo d (cenv_without_defaults cenv name) p st G tn z =
+     `!D p st G tn z. ghost_inv_at D lo d dc p st G tn z =
                       ghost_inv_at D lo d cenv p st G tn z` by
-       (POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `d` >> TRY (rename1 `SOME p` >> PairCases_on `p`) >>
+       (qpat_assum `dc = cenv_without_defaults cenv name` SUBST1_TAC >>
+        POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `d` >> TRY (rename1 `SOME p` >> PairCases_on `p`) >>
         simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
              bodyInvSplitTheory.imm_section_dead_mods_def, cenv_without_defaults_def]) >>
      pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
-     `!p env st. expr_sim_inv_mods [(NONE,tops)] (cenv_without_defaults cenv name) p env st =
+     `!p env st. expr_sim_inv_mods [(NONE,tops)] dc p env st =
                  expr_sim_inv_mods [(NONE,tops)] cenv p env st` by
-       (POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+       (qpat_assum `dc = cenv_without_defaults cenv name` SUBST1_TAC >>
+        POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
         `place_map_tables_agree_on_defined (cenv_without_defaults cenv name) env =
          place_map_tables_agree_on_defined cenv env` by
           (irule placeTypingPropsTheory.place_map_tables_agree_on_defined_cong >>
            simp[cenv_without_defaults_def]) >>
         pop_assum (fn eq => simp[eq, expr_sim_inv_mods_def, bare_globals_layout_def,
                                  cenv_without_defaults_def])) >>
-     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
-     `ghost_kept_at lo (cenv_without_defaults cenv name) es0 sa G0 tn0 s0 Gd tnd =
+     `ghost_kept_at lo dc es0 sa G0 tn0 s0 Gd tnd =
       ghost_kept_at lo cenv es0 sa G0 tn0 s0 Gd tnd` by
-       (qpat_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
+       (qpat_assum `!sc z n b k. local_region dc sc z n b k <=> _`
           (fn loc => simp[NoAsms, loc, bodyPtrDefsTheory.ghost_kept_at_def])) >>
      pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
-     qpat_x_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
+     qpat_x_assum `!sc z n b k. local_region dc sc z n b k <=> _`
        (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
      drule_all_then
        (fn entry =>
@@ -377,18 +448,49 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
         `st2`,`st2a`,`st3`,`sup_ops`,`t`,`tna`,`ws1`,`svs`]) >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
      simp_tac bool_ss [nsid_to_string_def] >>
-     TRY (first_assum (ACCEPT_TAC o REWRITE_RULE [nsid_to_string_def])) >>
-     gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon cxd st0 H ed.storage_trace ==> _`
-       (drule_then strip_assume_tac) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-     irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
-     first_assum (irule_at Any) >> simp[cenv_without_defaults_def]) >>
+     TRY (first_assum (ACCEPT_TAC o REWRITE_RULE [nsid_to_string_def]))
+     >> TRY (qmatch_goalsub_rename_tac `stmt_state_rel _ _ _ cenv cxd ed u` >>
+       qx_gen_tac `H` >> disch_tac >>
+       qpat_assum `!K. valid_horizon cxd st0 K ed.storage_trace ==> stmt_state_rel K ctx func dc cxd ed u /\ _`
+         (qspec_then `H` (drule_then strip_assume_tac)) >>
+       rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+       irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
+       qpat_assum `stmt_state_rel H ctx func dc cxd ed u` (irule_at Any) >>
+       qpat_assum `dc = cenv_without_defaults cenv name` SUBST1_TAC >>
+       simp[NoAsms,cenv_without_defaults_def] >> NO_TAC)
+     >~ [`ctor_immutable_kept lo (expr_accesses _ (Call NoneT _ _ _)) _ _ _ _ _ _`]
+     >- (qmatch_asmsub_rename_tac `body_inv tops ctx cenv cx` >>
+        qmatch_asmsub_rename_tac `dc = cenv_without_defaults cenv name` >>
+        qmatch_asmsub_rename_tac `cxd = cx with stk updated_by CONS (NONE,name)` >>
+        `ctor_immutable_kept lo
+           (FLAT (MAP (expr_accesses cenv.ce_modules) (es ++ ds)))
+           cenv cx s0 tn0 u tnd` by
+          (qpat_assum `dc = cenv_without_defaults cenv name` (fn eq =>
+             qpat_assum `ctor_immutable_kept lo _ dc cxd s0 tn0 u tnd`
+               (mp_tac o SUBS [eq])) >>
+           qpat_assum `cxd = _` SUBST1_TAC >>
+           simp[NoAsms,ctor_immutable_kept_def,cenv_without_defaults_def,get_tenv_stk_irrelevant]) >>
+        irule ctor_immutable_kept_accesses_mono >>
+        first_assum (irule_at Any) >>
+        simp[MEM_FLAT, MEM_MAP, MEM_APPEND, PULL_EXISTS] >>
+        rpt strip_tac
+        >- (irule supplied_arg_write_in_call >> first_assum (irule_at Any) >>
+            first_assum ACCEPT_TAC) >>
+        `cenv.ce_modules = [(NONE,tops)]` by
+          drule_then ACCEPT_TAC contract_inv_cenv_modules >>
+        qpat_assum `MEM (WriteAcc _) (expr_accesses _ _)` mp_tac >>
+        qpat_assum `cenv.ce_modules = _` SUBST1_TAC >>
+        qpat_assum `ds = DROP _ _` (fn eq => RULE_ASSUM_TAC (SUBS [eq])) >>
+        drule_all_then (fn th => rewrite_tac[th]) singleton_defaults_have_no_write)
+     >~ [`expr_sim_inv_mods [(NONE,tops)] _ _ _ _`]
+     >- (qmatch_asmsub_rename_tac `body_inv tops ctx cenv cx` >>
+        qmatch_asmsub_rename_tac `dc = cenv_without_defaults cenv name` >>
+        `dc.ce_modules = [(NONE,tops)]` by
+          (qpat_assum `dc = _` SUBST1_TAC >> simp[NoAsms,cenv_without_defaults_def] >>
+           drule_then ACCEPT_TAC contract_inv_cenv_modules) >>
+        qpat_assum `expr_sim_inv_mods dc.ce_modules dc _ _ _` mp_tac >>
+        qpat_assum `dc.ce_modules = _` SUBST1_TAC >> simp[])) >>
   suspend "continuation"
-QED
-*)
-Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
-  cheat
 QED
 
 Resume bool_chain_defaults_to_invoke_projected_prefix[continuation]:

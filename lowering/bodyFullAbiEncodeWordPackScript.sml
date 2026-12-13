@@ -439,7 +439,6 @@ Resume abi_encode_word_pack_origin[frame_posts]:
   suspend "assemble_posts"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume abi_encode_word_pack_origin[assemble_posts]:
   `!x. not_fresh_at st x ==> lookup_var x t = lookup_var x s /\
     FLOOKUP Gfinal x = FLOOKUP G x /\ op_taint tnt (Var x) = op_taint tn (Var x)` by
@@ -525,11 +524,8 @@ Resume abi_encode_word_pack_origin[assemble_posts]:
   >- suspend "ghost_window"
   >- suspend "ghost_kept"
   >- suspend "wb_post"
+  >- suspend "ctor_kept"
   >- suspend "pure_post"
-QED
-*)
-Resume abi_encode_word_pack_origin[assemble_posts]:
-  cheat
 QED
 
 Resume abi_encode_word_pack_origin[old_vars]:
@@ -615,6 +611,19 @@ Resume abi_encode_word_pack_origin[pure_post]:
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qpat_assum `wb_frame ce es ee origin s0 s`
     (ACCEPT_TAC o cj 1 o MATCH_MP (iffLR wb_frame_def))
+QED
+
+Resume abi_encode_word_pack_origin[ctor_kept]:
+  simp[NoAsms, ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+  conj_tac
+  >- (qpat_assum `!a n. _ ==> mem_bytes_at a n t.vs_memory = _` irule >>
+      decide_tac) >>
+  qpat_assum `tnt.t_mem = _ DIFF _` (fn final =>
+    qpat_assum `tc.t_mem = _ DIFF _` (fn copied =>
+      qpat_assum `tready.t_mem = _ DIFF _` (fn ready =>
+        qpat_assum `!i. i IN ta.t_mem <=> _` (fn allocated =>
+          PURE_REWRITE_TAC [final, copied, ready, pred_setTheory.IN_DIFF, allocated])))) >>
+  rpt strip_tac >> decide_tac
 QED
 
 Resume abi_encode_word_pack_origin[ghost_window]:
