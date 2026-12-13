@@ -113,7 +113,7 @@ Theorem le_configured_read_location:
           iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
           iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>
 Proof
-  simp[] >> strip_tac >>
+  gen_tac >> simp[] >> strip_tac >>
   gvs[bp_get_read_location_def, mem_read_ops_def,
       addr_space_word_scale_def, read_effects_def, is_raw_fmp_opcode_def]
 QED
@@ -131,11 +131,11 @@ Theorem le_segment_key_address[local]:
       (if use_loc then if ml_is_fixed ml then LK_Loc ml else LK_Op (norm addr)
        else LK_Op (norm addr)) s = SOME (w2n w)
 Proof
-  strip_tac >> reverse (Cases_on `use_loc`) >- simp[] >>
+  gen_tac >> strip_tac >> reverse (Cases_on `use_loc`) >- simp[] >>
   reverse (Cases_on `ml_is_fixed ml`) >- simp[] >>
   `memloc_runtime_region ml s = SOME (w2n w,addr_space_word_scale space)` by
     (irule le_fixed_segment_runtime_word >> simp[] >>
-     qexistsl [`bp`, `<|iao_ofst := addr;
+     qexistsl [`bp`, `dfg`, `<|iao_ofst := addr;
        iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
        iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>`] >>
      simp[]) >>
@@ -153,9 +153,9 @@ Theorem le_configured_read_key_address:
     memloc_within_alloca (bp_get_read_location dfg bp inst space) s ==>
     le_key_address space (load_get_read_key dfg bp space norm inst) s = SOME (w2n w)
 Proof
-  strip_tac >> drule_all le_configured_read_location >> strip_tac >>
+  gen_tac >> strip_tac >> drule_all le_configured_read_location >> strip_tac >>
   simp[load_get_read_key_def] >>
-  irule le_segment_key_address >> gvs[] >> qexists `bp` >> simp[]
+  irule le_segment_key_address >> gvs[] >> qexistsl [`bp`, `dfg`] >> simp[]
 QED
 
 Theorem le_dload_key_address:
@@ -179,7 +179,7 @@ Theorem le_configured_write_location:
           iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
           iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>
 Proof
-  simp[] >> strip_tac >>
+  gen_tac >> simp[] >> strip_tac >>
   gvs[bp_get_write_location_def, mem_write_ops_def,
       addr_space_word_scale_def, write_effects_def, is_raw_fmp_opcode_def]
 QED
@@ -194,9 +194,9 @@ Theorem le_configured_write_key_address:
     memloc_within_alloca (bp_get_write_location dfg bp inst space) s ==>
     le_key_address space (load_get_write_key dfg bp space norm inst) s = SOME (w2n w)
 Proof
-  strip_tac >> drule_all le_configured_write_location >> strip_tac >>
+  gen_tac >> strip_tac >> drule_all le_configured_write_location >> strip_tac >>
   simp[load_get_write_key_def] >>
-  irule le_segment_key_address >> gvs[] >> qexists `bp` >> simp[]
+  irule le_segment_key_address >> gvs[] >> qexistsl [`bp`, `dfg`] >> simp[]
 QED
 
 Theorem le_terminator_readonly_fields:
