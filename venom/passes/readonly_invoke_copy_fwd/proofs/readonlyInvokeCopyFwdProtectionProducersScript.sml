@@ -113,9 +113,9 @@ Theorem ricf_late_call_is_mutable:
   decode_invoke (EL 4 ricf_late_call_block.bb_instructions) =
     SOME ("writer",[Var "src"]) /\
   ~rma_is_readonly ricf_late_call_ctx.icf_rma "writer" 0 /\
-  ~icf_has_src_clobber ricf_late_call_ctx.icf_aliases
+  ~icf_has_src_clobber ricf_late_call_ctx.icf_dfg ricf_late_call_ctx.icf_aliases
     ricf_late_call_ctx.icf_bp ricf_late_call_block.bb_instructions 2 [3]
-    (bp_get_read_location ricf_late_call_ctx.icf_bp
+    (bp_get_read_location ricf_late_call_ctx.icf_dfg ricf_late_call_ctx.icf_bp
       (EL 2 ricf_late_call_block.bb_instructions) AddrSp_Memory)
 Proof
   simp[icf_has_src_clobber_adjacent, ricf_late_call_block_def,

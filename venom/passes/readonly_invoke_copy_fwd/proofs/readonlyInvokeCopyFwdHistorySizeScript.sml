@@ -16,7 +16,7 @@ Theorem ricf_located_event_read_size:
     (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
   icf_is_alloca di /\ eval_operand szop s = SOME z ==>
   szop = Lit z /\
-  (bp_get_read_location e.rfe_ctx.icf_bp
+  (bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
     (ricf_event_copy e current) AddrSp_Memory).ml_size = SOME (w2n z)
 Proof
   strip_tac >>

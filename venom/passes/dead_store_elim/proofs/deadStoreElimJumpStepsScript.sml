@@ -113,8 +113,9 @@ Proof
 QED
 
 Theorem dse_jump_no_clobber:
-  inst.inst_opcode IN {JMP; JNZ; DJMP} /\ loc.ml_size <> SOME 0 ==>
-  ~dse_inst_clobbers bp sp loc inst
+  !dfg.
+    inst.inst_opcode IN {JMP; JNZ; DJMP} /\ loc.ml_size <> SOME 0 ==>
+    ~dse_inst_clobbers dfg bp sp loc inst
 Proof
   strip_tac >> Cases_on `sp` >> fs[] >>
   simp[dse_inst_clobbers_def, bp_get_write_location_def,

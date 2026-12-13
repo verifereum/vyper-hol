@@ -280,8 +280,8 @@ QED
 Triviality cf_sound_opt_fempty_all[local]:
   !bp dfg s.
     cf_sound_opt bp dfg (SOME FEMPTY) s /\
-    cf_keys_ok_opt bp (SOME FEMPTY) /\
-    cf_alloca_ok_opt bp (SOME FEMPTY) s
+    cf_keys_ok_opt dfg bp (SOME FEMPTY) /\
+    cf_alloca_ok_opt dfg bp (SOME FEMPTY) s
 Proof
   simp[cf_sound_opt_fempty, cf_keys_ok_opt_def, cf_keys_ok_def,
        cf_alloca_ok_opt_def, cf_alloca_ok_def, FDOM_FEMPTY]
@@ -1221,15 +1221,15 @@ val cf_sound_join_raw_mono = Q.prove(
   rpt strip_tac >> gvs[] >> first_x_assum irule >> simp[]);
 
 val cf_keys_ok_join_raw_mono = Q.prove(
-  `!bp f1 f2 dfg. cf_keys_ok bp f1 ==>
-    cf_keys_ok bp (copy_fact_join_raw dfg f1 f2)`,
+  `!bp f1 f2 dfg. cf_keys_ok dfg bp f1 ==>
+    cf_keys_ok dfg bp (copy_fact_join_raw dfg f1 f2)`,
   rw[cf_keys_ok_def, copy_fact_join_raw_def,
      finite_mapTheory.FLOOKUP_DRESTRICT] >>
   rpt strip_tac >> gvs[] >> res_tac >> simp[]);
 
 val cf_alloca_ok_join_raw_mono = Q.prove(
-  `!bp f1 f2 dfg s. cf_alloca_ok bp f1 s ==>
-    cf_alloca_ok bp (copy_fact_join_raw dfg f1 f2) s`,
+  `!bp f1 f2 dfg s. cf_alloca_ok dfg bp f1 s ==>
+    cf_alloca_ok dfg bp (copy_fact_join_raw dfg f1 f2) s`,
   rw[cf_alloca_ok_def, copy_fact_join_raw_def,
      finite_mapTheory.FLOOKUP_DRESTRICT] >>
   rpt strip_tac >> gvs[] >> res_tac >> simp[]);
@@ -1238,15 +1238,15 @@ val cf_alloca_ok_join_raw_mono = Q.prove(
 val cf_sound_join_mono = Q.prove(
   `!bp dfg a b s.
     (case a of NONE => T | SOME cfl => cf_sound bp dfg cfl s) /\
-    (case a of NONE => T | SOME cfl => cf_keys_ok bp cfl) /\
-    (case a of NONE => T | SOME cfl => cf_alloca_ok bp cfl s) /\
+    (case a of NONE => T | SOME cfl => cf_keys_ok dfg bp cfl) /\
+    (case a of NONE => T | SOME cfl => cf_alloca_ok dfg bp cfl s) /\
     a <> NONE ==>
     (case copy_fact_join dfg a b of
        NONE => T | SOME cfl => cf_sound bp dfg cfl s) /\
     (case copy_fact_join dfg a b of
-       NONE => T | SOME cfl => cf_keys_ok bp cfl) /\
+       NONE => T | SOME cfl => cf_keys_ok dfg bp cfl) /\
     (case copy_fact_join dfg a b of
-       NONE => T | SOME cfl => cf_alloca_ok bp cfl s)`,
+       NONE => T | SOME cfl => cf_alloca_ok dfg bp cfl s)`,
   Cases_on `a` >> simp[copy_fact_join_def] >>
   Cases_on `b` >> simp[copy_fact_join_def] >>
   rpt strip_tac >>
@@ -1334,8 +1334,8 @@ val foldl_invariant = Q.prove(
 (* ce_memloc_from_ops is invariant under operand_equiv + bp_assigns_stable *)
 (* cf_keys_ok_opt preserved by copy_fact_join (both args) *)
 Triviality cf_keys_ok_opt_join[local]:
-  !bp dfg a b. cf_keys_ok_opt bp a /\ cf_keys_ok_opt bp b ==>
-    cf_keys_ok_opt bp (copy_fact_join dfg a b)
+  !bp dfg a b. cf_keys_ok_opt dfg bp a /\ cf_keys_ok_opt dfg bp b ==>
+    cf_keys_ok_opt dfg bp (copy_fact_join dfg a b)
 Proof
   rpt gen_tac >> Cases_on `a` >> Cases_on `b` >>
   simp[cf_keys_ok_opt_def, copy_fact_join_def] >>
@@ -1347,15 +1347,15 @@ QED
 (* cf_keys_ok preserved by copy_fact_prune_vars *)
 Triviality cf_keys_ok_prune_vars[local]:
   !bp dfg killed cfl.
-    cf_keys_ok bp cfl ==>
-    cf_keys_ok bp (copy_fact_prune_vars dfg killed cfl)
+    cf_keys_ok dfg bp cfl ==>
+    cf_keys_ok dfg bp (copy_fact_prune_vars dfg killed cfl)
 Proof
   rw[copy_fact_prune_vars_def] >> irule cf_keys_ok_drestrict >> simp[]
 QED
 
 (* ml_is_fixed of ce_memloc implies operand is not Label *)
 Triviality ce_memloc_fixed_not_label[local]:
-  !bp dst sz. ml_is_fixed (ce_memloc_from_ops bp dst sz) ==>
+  !dfg bp dst sz. ml_is_fixed (ce_memloc_from_ops dfg bp dst sz) ==>
     !l. dst <> Label l
 Proof
   rpt gen_tac >> Cases_on `dst` >>
@@ -1366,10 +1366,10 @@ QED
 (* ce_memloc_from_ops ml_size depends only on sz, not on the offset operand
    (when neither operand is a Label) *)
 Triviality ce_memloc_size_same_sz[local]:
-  !bp op1 op2 sz.
+  !dfg bp op1 op2 sz.
     (!l. op1 <> Label l) /\ (!l. op2 <> Label l) ==>
-    (ce_memloc_from_ops bp op1 sz).ml_size =
-    (ce_memloc_from_ops bp op2 sz).ml_size
+    (ce_memloc_from_ops dfg bp op1 sz).ml_size =
+    (ce_memloc_from_ops dfg bp op2 sz).ml_size
 Proof
   rpt gen_tac >> Cases_on `op1` >> Cases_on `op2` >>
   simp[ce_memloc_from_ops_def, bp_segment_from_ops_def,
@@ -1384,7 +1384,7 @@ QED
    guard handles the other conditions. *)
 (* Unwrap cf_keys_ok_opt → cf_keys_ok on unwrap_copy_facts *)
 Triviality cf_keys_ok_opt_unwrap[local]:
-  !bp cfl. cf_keys_ok_opt bp cfl ==> cf_keys_ok bp (unwrap_copy_facts cfl)
+  !dfg bp cfl. cf_keys_ok_opt dfg bp cfl ==> cf_keys_ok dfg bp (unwrap_copy_facts cfl)
 Proof
   Cases_on `cfl` >>
   fs[cf_keys_ok_opt_def, unwrap_copy_facts_def] >>
@@ -1395,8 +1395,8 @@ Triviality cf_keys_ok_opt_transfer[local]:
   !bp dfg ctx inst cfl.
     ctx.ce_bp = bp /\ ctx.ce_dfg = dfg /\
     bp_assigns_stable bp dfg /\
-    cf_keys_ok_opt bp cfl ==>
-    cf_keys_ok_opt bp (copy_fact_transfer ctx inst cfl)
+    cf_keys_ok_opt ctx.ce_dfg bp cfl ==>
+    cf_keys_ok_opt ctx.ce_dfg bp (copy_fact_transfer ctx inst cfl)
 Proof
   rpt strip_tac
   >> drule cf_keys_ok_opt_unwrap >> strip_tac
@@ -1427,8 +1427,8 @@ QED
    same values, so any universal property over entries transfers. *)
 Triviality cf_alloca_ok_join_raw_mono[local]:
   !dfg bp f1 f2 s.
-    cf_alloca_ok bp f1 s ==>
-    cf_alloca_ok bp (copy_fact_join_raw dfg f1 f2) s
+    cf_alloca_ok dfg bp f1 s ==>
+    cf_alloca_ok dfg bp (copy_fact_join_raw dfg f1 f2) s
 Proof
   rw[cf_alloca_ok_def, copy_fact_join_raw_def, FLOOKUP_DRESTRICT] >>
   metis_tac[]
@@ -1844,7 +1844,7 @@ Triviality cf_sound_opt_boundary_from_idx[local]:
     bb.bb_instructions <> [] /\
     EVERY inst_wf bb.bb_instructions /\
     MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-    ce_ctx.ce_bp = bp /\ ce_ctx.ce_dfg = dfg /\
+    ce_ctx.ce_bp = bp /\ ce_ctx.ce_dfg = dfg /\ dfg = dfg_build_function fn /\
     wf_alias_sets ce_ctx.ce_aliases /\
     bp_assigns_stable bp dfg /\
     (!fuel' run_ctx bb0 inst0 s0 s1.
@@ -1871,8 +1871,8 @@ Triviality cf_sound_opt_boundary_from_idx[local]:
          (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre result /\
     cf_sound_opt bp dfg (df_at NONE result bb.bb_label st.vs_inst_idx)
       (st with vs_inst_idx := 0) /\
-    cf_keys_ok_opt bp (df_at NONE result bb.bb_label st.vs_inst_idx) /\
-    cf_alloca_ok_opt bp (df_at NONE result bb.bb_label st.vs_inst_idx)
+    cf_keys_ok_opt dfg bp (df_at NONE result bb.bb_label st.vs_inst_idx) /\
+    cf_alloca_ok_opt dfg bp (df_at NONE result bb.bb_label st.vs_inst_idx)
       (st with vs_inst_idx := 0) /\
     st.vs_inst_idx <= i /\
     dfg_assigns_sound dfg (st with vs_inst_idx := 0) /\
@@ -2135,7 +2135,7 @@ Triviality cf_keys_ok_boundary[local]:
              copy_fact_transfer copy_fact_edge_transfer ctx
              (OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
              fn).ds_boundary k = SOME v
-          ==> cf_keys_ok_opt bp v
+          ==> cf_keys_ok_opt ctx.ce_dfg bp v
 Proof
   rpt gen_tac >> strip_tac >>
   `!a b. cf_keys_ok_opt bp a /\ cf_keys_ok_opt bp b ==>
@@ -2152,8 +2152,8 @@ QED
 
 Theorem cf_alloca_ok_opt_join[local]:
   !dfg bp a b s.
-    cf_alloca_ok_opt bp a s /\ cf_alloca_ok_opt bp b s ==>
-    cf_alloca_ok_opt bp (copy_fact_join dfg a b) s
+    cf_alloca_ok_opt dfg bp a s /\ cf_alloca_ok_opt dfg bp b s ==>
+    cf_alloca_ok_opt dfg bp (copy_fact_join dfg a b) s
 Proof
   Cases_on `a` >> Cases_on `b` >>
   simp[copy_fact_join_def, cf_alloca_ok_opt_def, cf_alloca_ok_join_raw_mono]
@@ -2171,7 +2171,7 @@ Theorem cf_keys_alloca_ok_boundary[local]:
              copy_fact_transfer copy_fact_edge_transfer ctx
              (OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
              fn).ds_boundary k = SOME v ==>
-      cf_keys_ok_opt bp v /\ cf_alloca_ok_opt bp v s
+      cf_keys_ok_opt ctx.ce_dfg bp v /\ cf_alloca_ok_opt ctx.ce_dfg bp v s
 Proof
   rpt gen_tac >> strip_tac >>
   `!a b. (cf_keys_ok_opt bp a /\ cf_alloca_ok_opt bp a s) /\
@@ -2318,8 +2318,8 @@ QED
 
 Triviality cf_alloca_ok_prune_vars[local]:
   !bp dfg killed cfl s s'.
-    cf_alloca_ok bp cfl s /\ s'.vs_allocas = s.vs_allocas ==>
-    cf_alloca_ok bp (copy_fact_prune_vars dfg killed cfl) s'
+    cf_alloca_ok dfg bp cfl s /\ s'.vs_allocas = s.vs_allocas ==>
+    cf_alloca_ok dfg bp (copy_fact_prune_vars dfg killed cfl) s'
 Proof
   rpt strip_tac >>
   irule (iffLR cf_alloca_ok_allocas_eq) >> qexists `s` >> simp[] >>
@@ -2330,8 +2330,8 @@ QED
 Triviality cf_alloca_ok_opt_phi_transfer_on_s[local]:
   !bp dfg ctx inst v s s'.
     ctx.ce_dfg = dfg /\ inst.inst_opcode = PHI /\
-    cf_alloca_ok_opt bp v s /\ s'.vs_allocas = s.vs_allocas ==>
-    cf_alloca_ok_opt bp (copy_fact_transfer ctx inst v) s'
+    cf_alloca_ok_opt ctx.ce_dfg bp v s /\ s'.vs_allocas = s.vs_allocas ==>
+    cf_alloca_ok_opt ctx.ce_dfg bp (copy_fact_transfer ctx inst v) s'
 Proof
   rpt strip_tac >> Cases_on `v` >>
   gvs[copy_fact_transfer_def, LET_THM, cf_alloca_ok_opt_def,
@@ -2414,8 +2414,8 @@ Triviality cf_keys_ok_opt_phi_prefix_on_s[local]:
     MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
     lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
     k <= phi_prefix_length bb.bb_instructions /\
-    cf_keys_ok_opt bp (df_at NONE result bb.bb_label 0) ==>
-    cf_keys_ok_opt bp (df_at NONE result bb.bb_label k)
+    cf_keys_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label 0) ==>
+    cf_keys_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label k)
 Proof
   Induct_on `k` >- simp[] >>
   rpt strip_tac >>
@@ -2449,8 +2449,8 @@ Triviality cf_alloca_ok_opt_phi_prefix_on_s[local]:
     lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
     k <= phi_prefix_length bb.bb_instructions /\
     s_phi.vs_allocas = s0.vs_allocas /\
-    cf_alloca_ok_opt bp (df_at NONE result bb.bb_label 0) s0 ==>
-    cf_alloca_ok_opt bp (df_at NONE result bb.bb_label k) s_phi
+    cf_alloca_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label 0) s0 ==>
+    cf_alloca_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label k) s_phi
 Proof
   Induct_on `k` >-
     (rpt strip_tac >>
@@ -2749,9 +2749,9 @@ Finalise stage1_correct[local]
 (* ===== Stage 2: load_store_elim_block correctness ===== *)
 
 Theorem bp_segment_absolute[local]:
-  !bp ops k.
-    (bp_segment_from_ops bp ops).ml_alloca = NONE /\
-    (bp_segment_from_ops bp ops).ml_offset = SOME k ==>
+  !dfg bp ops k.
+    (bp_segment_from_ops dfg bp ops).ml_alloca = NONE /\
+    (bp_segment_from_ops dfg bp ops).ml_offset = SOME k ==>
     ops.iao_ofst = Lit (n2w k) /\ k < dimword (:256)
 Proof
   rpt gen_tac >>
@@ -2765,16 +2765,16 @@ Proof
 QED
 
 Theorem bp_unit_segment_absolute[local]:
-  !bp op k s.
-    (bp_segment_from_ops bp
+  !dfg bp op k s.
+    (bp_segment_from_ops dfg bp
       <|iao_ofst := op; iao_size := SOME (Lit 1w);
         iao_max_size := SOME (Lit 1w)|>).ml_alloca = NONE /\
-    (bp_segment_from_ops bp
+    (bp_segment_from_ops dfg bp
       <|iao_ofst := op; iao_size := SOME (Lit 1w);
         iao_max_size := SOME (Lit 1w)|>).ml_offset = SOME k ==>
     op = Lit (n2w k) /\ k < dimword (:256) /\
     eval_operand op s = SOME (n2w k) /\
-    bp_segment_from_ops bp
+    bp_segment_from_ops dfg bp
       <|iao_ofst := op; iao_size := SOME (Lit 1w);
         iao_max_size := SOME (Lit 1w)|> =
       <|ml_offset := SOME k; ml_size := SOME 1;
@@ -2786,11 +2786,11 @@ Proof
 QED
 
 Theorem copy_tracked_locations[local]:
-  !bp inst sp.
+  !dfg bp inst sp.
     (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = NOP) /\
     (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-    bp_get_read_location bp inst sp = ml_empty /\
-    bp_get_write_location bp inst sp = ml_empty
+    bp_get_read_location dfg bp inst sp = ml_empty /\
+    bp_get_write_location dfg bp inst sp = ml_empty
 Proof
   rpt gen_tac >> Cases_on `inst.inst_opcode` >>
   simp[is_copy_opcode_def] >> strip_tac >>
@@ -2800,10 +2800,10 @@ QED
 Theorem ce_inst_tracked_alloca[local]:
   !bp dfg v inst sp.
     (sp = AddrSp_Storage \/ sp = AddrSp_Transient) /\
-    (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-    (bp_get_write_location bp inst sp).ml_alloca = NONE ==>
-    (bp_get_read_location bp (copy_elision_inst bp dfg v inst) sp).ml_alloca = NONE /\
-    (bp_get_write_location bp (copy_elision_inst bp dfg v inst) sp).ml_alloca = NONE
+    (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+    (bp_get_write_location dfg bp inst sp).ml_alloca = NONE ==>
+    (bp_get_read_location dfg bp (copy_elision_inst bp dfg v inst) sp).ml_alloca = NONE /\
+    (bp_get_write_location dfg bp (copy_elision_inst bp dfg v inst) sp).ml_alloca = NONE
 Proof
   rpt gen_tac >> strip_tac >> (gvs[] >>
   Cases_on `inst.inst_opcode = INVOKE`
@@ -2827,15 +2827,15 @@ Theorem ce_function_tracked_alloca[local]:
   !bp dfg result fn.
     (!bb inst sp. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
        (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-       (bp_get_write_location bp inst sp).ml_alloca = NONE) ==>
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+       (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) ==>
     !bb inst sp.
       MEM bb (analysis_function_transform NONE result
         (\v inst. [copy_elision_inst bp dfg v inst]) fn).fn_blocks /\
       MEM inst bb.bb_instructions /\
       (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-      (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-      (bp_get_write_location bp inst sp).ml_alloca = NONE
+      (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+      (bp_get_write_location dfg bp inst sp).ml_alloca = NONE
 Proof
   rpt gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
   gvs[analysis_function_transform_def, function_map_transform_def, MEM_MAP,
@@ -2852,9 +2852,9 @@ QED
 
 (* FOLDL with load_store_step preserves accumulated list length *)
 Triviality lse_foldl_length[local]:
-  !insts lf acc aliases bp uc.
+  !dfg insts lf acc aliases bp uc.
     LENGTH (SND (FOLDL (\(lf,acc) inst.
-      let (lf',inst') = load_store_step aliases bp uc (lf,inst) in
+      let (lf',inst') = load_store_step dfg aliases bp uc (lf,inst) in
       (lf', acc ++ [inst'])) (lf, acc) insts)) =
     LENGTH acc + LENGTH insts
 Proof
@@ -2868,8 +2868,8 @@ QED
 
 (* load_store_elim_block preserves instruction count *)
 Theorem lse_length:
-  !aliases bp uc bb.
-    LENGTH (load_store_elim_block aliases bp uc bb).bb_instructions =
+  !dfg aliases bp uc bb.
+    LENGTH (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     LENGTH bb.bb_instructions
 Proof
   rw[load_store_elim_block_def, LET_THM] >>
@@ -2880,9 +2880,9 @@ QED
 
 (* Each load_store_step either preserves the instruction or NOPs it *)
 Theorem lse_step_inst_or_nop:
-  !aliases bp uc lf inst.
-    SND (load_store_step aliases bp uc (lf, inst)) = inst \/
-    SND (load_store_step aliases bp uc (lf, inst)) = mk_nop_inst inst
+  !dfg aliases bp uc lf inst.
+    SND (load_store_step dfg aliases bp uc (lf, inst)) = inst \/
+    SND (load_store_step dfg aliases bp uc (lf, inst)) = mk_nop_inst inst
 Proof
   rw[load_store_step_def, LET_THM] >>
   BasicProvers.every_case_tac >> simp[]
@@ -2890,8 +2890,8 @@ QED
 
 (* load_store_elim_block preserves the label *)
 Theorem lse_label:
-  !aliases bp uc bb.
-    (load_store_elim_block aliases bp uc bb).bb_label = bb.bb_label
+  !dfg aliases bp uc bb.
+    (load_store_elim_block dfg aliases bp uc bb).bb_label = bb.bb_label
 Proof
   rw[load_store_elim_block_def, LET_THM] >>
   pairarg_tac >> gvs[]
@@ -2981,7 +2981,7 @@ Triviality stage2_correct[local]:
                 (\v inst. [copy_elision_inst bp dfg v inst]) fn in
     let uc = \v. count_var_uses v fn1 in
     let fn2 = function_map_transform
-                (load_store_elim_block aliases bp uc) fn1 in
+                (load_store_elim_block dfg aliases bp uc) fn1 in
     wf_function fn /\
     fn_inst_wf fn /\
     ssa_form fn /\
@@ -2995,8 +2995,8 @@ Triviality stage2_correct[local]:
     (!bb inst sp.
        MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
        sp <> AddrSp_Memory ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-       (bp_get_write_location bp inst sp).ml_alloca = NONE) /\
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+       (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) /\
     LENGTH s.vs_memory < dimword (:256) ==>
     (?e. run_blocks fuel ctx fn1 s = Error e) \/
     lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
@@ -3151,21 +3151,21 @@ QED
 (* lf_at: the load-fact map at instruction index i during FOLDL processing.
    lf_at 0 = FEMPTY; lf_at (i+1) = FST(load_store_step ... (lf_at i, EL i insts)) *)
 Definition lf_at_def[nocompute]:
-  lf_at aliases bp uc insts 0 = FEMPTY /\
-  lf_at aliases bp uc insts (SUC i) =
+  lf_at dfg aliases bp uc insts 0 = FEMPTY /\
+  lf_at dfg aliases bp uc insts (SUC i) =
     if i < LENGTH insts then
-      FST (load_store_step aliases bp uc (lf_at aliases bp uc insts i, EL i insts))
-    else lf_at aliases bp uc insts i
+      FST (load_store_step dfg aliases bp uc (lf_at dfg aliases bp uc insts i, EL i insts))
+    else lf_at dfg aliases bp uc insts i
 End
 
 Theorem lse_lookup_origin[local]:
-  !aliases bp uc lf inst v f.
-    FLOOKUP (FST (load_store_step aliases bp uc (lf, inst))) v = SOME f ==>
+  !dfg aliases bp uc lf inst v f.
+    FLOOKUP (FST (load_store_step dfg aliases bp uc (lf, inst))) v = SOME f ==>
     FLOOKUP lf v = SOME f \/
     (is_load_fact_opcode inst.inst_opcode /\
-     ml_is_fixed (bp_get_read_location bp inst
+     ml_is_fixed (bp_get_read_location dfg bp inst
        (load_opcode_addr_space inst.inst_opcode)) /\
-     f = <|lf_memloc := bp_get_read_location bp inst
+     f = <|lf_memloc := bp_get_read_location dfg bp inst
              (load_opcode_addr_space inst.inst_opcode);
            lf_opcode := inst.inst_opcode|>)
 Proof
@@ -3186,15 +3186,15 @@ Proof
 QED
 
 Theorem tracked_read_metadata[local]:
-  !bp inst.
+  !dfg bp inst.
     is_load_fact_opcode inst.inst_opcode /\
-    ml_is_fixed (bp_get_read_location bp inst
+    ml_is_fixed (bp_get_read_location dfg bp inst
       (load_opcode_addr_space inst.inst_opcode)) /\
-    (bp_get_read_location bp inst
+    (bp_get_read_location dfg bp inst
       (load_opcode_addr_space inst.inst_opcode)).ml_alloca = NONE ==>
-    (bp_get_read_location bp inst
+    (bp_get_read_location dfg bp inst
       (load_opcode_addr_space inst.inst_opcode)).ml_size = SOME 1 /\
-    ?k. (bp_get_read_location bp inst
+    ?k. (bp_get_read_location dfg bp inst
       (load_opcode_addr_space inst.inst_opcode)).ml_offset = SOME k /\
         k < dimword (:256)
 Proof
@@ -3210,11 +3210,11 @@ Proof
 QED
 
 Theorem lf_at_metadata[local]:
-  !i aliases bp uc insts.
+  !dfg i aliases bp uc insts.
     (!inst sp. MEM inst insts /\
        (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE) ==>
-    !v f. FLOOKUP (lf_at aliases bp uc insts i) v = SOME f ==>
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE) ==>
+    !v f. FLOOKUP (lf_at dfg aliases bp uc insts i) v = SOME f ==>
       (f.lf_opcode = SLOAD \/ f.lf_opcode = TLOAD) /\
       f.lf_memloc.ml_alloca = NONE /\ f.lf_memloc.ml_size = SOME 1 /\
       ?k. f.lf_memloc.ml_offset = SOME k /\ k < dimword (:256)
@@ -3252,8 +3252,8 @@ Proof
 QED
 
 Triviality load_store_step_fdom_mono[local]:
-  !aliases bp uc lf inst.
-    FDOM (FST (load_store_step aliases bp uc (lf, inst))) SUBSET
+  !dfg aliases bp uc lf inst.
+    FDOM (FST (load_store_step dfg aliases bp uc (lf, inst))) SUBSET
     FDOM lf UNION set inst.inst_outputs
 Proof
   rpt gen_tac >>
@@ -3271,8 +3271,8 @@ Proof
 QED
 
 Triviality lf_at_fdom_earlier_outputs[local]:
-  !i aliases bp uc insts v.
-    v IN FDOM (lf_at aliases bp uc insts i) ==>
+  !dfg i aliases bp uc insts v.
+    v IN FDOM (lf_at dfg aliases bp uc insts i) ==>
     ?j. j < i /\ j < LENGTH insts /\ MEM v (EL j insts).inst_outputs
 Proof
   Induct >- simp[lf_at_def] >> rpt strip_tac >> gvs[lf_at_def] >>
@@ -3298,7 +3298,7 @@ Proof
 QED
 
 Triviality lf_at_non_clobber[local]:
-  !aliases bp uc fn fn1 bb.
+  !dfg aliases bp uc fn fn1 bb.
     ssa_form fn /\
     fn1 = analysis_function_transform NONE
       (copy_fact_analyze
@@ -3308,7 +3308,7 @@ Triviality lf_at_non_clobber[local]:
     MEM bb fn1.fn_blocks ==>
     !i. i < LENGTH bb.bb_instructions /\
         ~is_terminator (EL i bb.bb_instructions).inst_opcode ==>
-        !v. v IN FDOM (lf_at aliases bp uc bb.bb_instructions i) ==>
+        !v. v IN FDOM (lf_at dfg aliases bp uc bb.bb_instructions i) ==>
             ~MEM v (EL i bb.bb_instructions).inst_outputs
 Proof
   rpt strip_tac >>
@@ -3346,9 +3346,9 @@ QED
 
 (* inst_at: the transformed instruction at index i *)
 Definition inst_at_def[nocompute]:
-  inst_at aliases bp uc insts i =
+  inst_at dfg aliases bp uc insts i =
     if i < LENGTH insts then
-      SND (load_store_step aliases bp uc (lf_at aliases bp uc insts i, EL i insts))
+      SND (load_store_step dfg aliases bp uc (lf_at dfg aliases bp uc insts i, EL i insts))
     else EL i insts
 End
 
@@ -3392,15 +3392,15 @@ End
    the NOP conditions: store opcode, operand shape, load fact, memloc match,
    compatibility, and the result is mk_nop_inst. *)
 Triviality load_store_step_nop_info[local]:
-  !aliases bp uc lf inst lf' inst'.
-    load_store_step aliases bp uc (lf, inst) = (lf', inst') /\
+  !dfg aliases bp uc lf inst lf' inst'.
+    load_store_step dfg aliases bp uc (lf, inst) = (lf', inst') /\
     inst' <> inst ==>
     is_store_opcode inst.inst_opcode /\
     inst' = mk_nop_inst inst /\
     ?addr val_name lfact.
       inst.inst_operands = [addr; Var val_name] /\
       FLOOKUP lf val_name = SOME lfact /\
-      lfact.lf_memloc = bp_get_write_location bp inst
+      lfact.lf_memloc = bp_get_write_location dfg bp inst
         (store_opcode_addr_space inst.inst_opcode) /\
       load_store_compatible lfact.lf_opcode inst.inst_opcode
 Proof
@@ -3465,15 +3465,15 @@ QED
    identifies the stored value with the current cell, so an elided store
    is the identity without any dynamic pointer invariant. *)
 Theorem lse_step_equiv[local]:
-  !aliases bp uc insts i s s'.
+  !dfg aliases bp uc insts i s s'.
     i < LENGTH insts /\
     (!inst sp. MEM inst insts /\
        (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE) /\
-    lf_sound (lf_at aliases bp uc insts i) s /\
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE) /\
+    lf_sound (lf_at dfg aliases bp uc insts i) s /\
     s.vs_inst_idx = i /\
     step_inst fuel ctx (EL i insts) s = OK s' ==>
-    step_inst fuel ctx (inst_at aliases bp uc insts i) s = OK s'
+    step_inst fuel ctx (inst_at dfg aliases bp uc insts i) s = OK s'
 Proof
   rpt strip_tac >> fs[inst_at_def] >>
   qabbrev_tac `inst = EL i insts` >>
@@ -3676,18 +3676,18 @@ QED
    exactly read_at_offset at the resolved address.
    Produces the existential witness needed by lf_sound_fupdate. *)
 Theorem load_new_entry_sound[local]:
-  !bp inst s s' fuel ctx out addr_op.
+  !dfg bp inst s s' fuel ctx out addr_op.
     is_load_fact_opcode inst.inst_opcode /\
     inst.inst_operands = [addr_op] /\
     inst.inst_outputs = [out] /\
-    (bp_get_read_location bp inst
+    (bp_get_read_location dfg bp inst
       (load_opcode_addr_space inst.inst_opcode)).ml_alloca = NONE /\
     step_inst fuel ctx inst s = OK s' /\
-    ml_is_fixed (bp_get_read_location bp inst
+    ml_is_fixed (bp_get_read_location dfg bp inst
                    (load_opcode_addr_space inst.inst_opcode)) ==>
     ?addr.
       resolve_memloc_offset
-        (bp_get_read_location bp inst
+        (bp_get_read_location dfg bp inst
            (load_opcode_addr_space inst.inst_opcode)) s' = SOME addr /\
       lookup_var out s' = SOME (read_at_offset inst.inst_opcode addr s') /\
       (inst.inst_opcode = MLOAD ==> addr + 32 <= LENGTH s'.vs_memory)
@@ -3765,7 +3765,7 @@ Proof
 QED
 
 Theorem lf_sound_copy_preserved[local]:
-  !fuel ctx inst s s' lf aliases bp.
+  !dfg fuel ctx inst s s' lf aliases bp.
     step_inst fuel ctx inst s = OK s' /\
     is_copy_opcode inst.inst_opcode /\
     lf_sound lf s /\
@@ -3774,7 +3774,7 @@ Theorem lf_sound_copy_preserved[local]:
        (f.lf_opcode = SLOAD \/ f.lf_opcode = TLOAD) /\
        f.lf_memloc.ml_alloca = NONE) ==>
     lf_sound (invalidate_loads aliases lf
-      (bp_get_write_location bp inst AddrSp_Memory) AddrSp_Memory) s'
+      (bp_get_write_location dfg bp inst AddrSp_Memory) AddrSp_Memory) s'
 Proof
   rpt strip_tac >>
   irule lf_sound_frame >> qexistsl [`lf`, `s`] >> simp[] >>
@@ -3798,15 +3798,15 @@ Proof
 QED
 
 Theorem tracked_write_absolute[local]:
-  !bp inst k.
+  !dfg bp inst k.
     (inst.inst_opcode = SSTORE \/ inst.inst_opcode = TSTORE) /\
-    (bp_get_write_location bp inst
+    (bp_get_write_location dfg bp inst
       (store_opcode_addr_space inst.inst_opcode)).ml_alloca = NONE /\
-    (bp_get_write_location bp inst
+    (bp_get_write_location dfg bp inst
       (store_opcode_addr_space inst.inst_opcode)).ml_offset = SOME k ==>
     ?value. inst.inst_operands = [Lit (n2w k); value] /\
       k < dimword (:256) /\
-      (bp_get_write_location bp inst
+      (bp_get_write_location dfg bp inst
         (store_opcode_addr_space inst.inst_opcode)).ml_size = SOME 1
 Proof
   rpt gen_tac >> strip_tac >> (
@@ -3855,18 +3855,18 @@ Proof
 QED
 
 Theorem tracked_read_store_survivor[local]:
-  !fuel ctx inst s s' aliases bp f addr.
+  !dfg fuel ctx inst s s' aliases bp f addr.
     step_inst fuel ctx inst s = OK s' /\ is_store_opcode inst.inst_opcode /\
     wf_alias_sets aliases /\
     (f.lf_opcode = SLOAD \/ f.lf_opcode = TLOAD) /\
     f.lf_memloc.ml_alloca = NONE /\ f.lf_memloc.ml_offset = SOME addr /\
     f.lf_memloc.ml_size = SOME 1 /\ addr < dimword (:256) /\
     (load_opcode_addr_space f.lf_opcode = store_opcode_addr_space inst.inst_opcode ==>
-      (bp_get_write_location bp inst (store_opcode_addr_space inst.inst_opcode)).ml_alloca = NONE) /\
+      (bp_get_write_location dfg bp inst (store_opcode_addr_space inst.inst_opcode)).ml_alloca = NONE) /\
     (load_opcode_addr_space f.lf_opcode <> store_opcode_addr_space inst.inst_opcode \/
-     (ml_is_fixed (bp_get_write_location bp inst (store_opcode_addr_space inst.inst_opcode)) /\
+     (ml_is_fixed (bp_get_write_location dfg bp inst (store_opcode_addr_space inst.inst_opcode)) /\
       ~ma_may_alias aliases f.lf_memloc
-        (bp_get_write_location bp inst (store_opcode_addr_space inst.inst_opcode)))) ==>
+        (bp_get_write_location dfg bp inst (store_opcode_addr_space inst.inst_opcode)))) ==>
     read_at_offset f.lf_opcode addr s' = read_at_offset f.lf_opcode addr s
 Proof
   rpt gen_tac >> strip_tac >> (
@@ -3895,7 +3895,7 @@ Proof
 QED
 
 Theorem lf_sound_store_preserved[local]:
-  !fuel ctx inst s s' lf aliases bp.
+  !dfg fuel ctx inst s s' lf aliases bp.
     step_inst fuel ctx inst s = OK s' /\ is_store_opcode inst.inst_opcode /\
     wf_alias_sets aliases /\ lf_sound lf s /\
     (!v. v IN FDOM lf ==> ~MEM v inst.inst_outputs) /\
@@ -3904,9 +3904,9 @@ Theorem lf_sound_store_preserved[local]:
        f.lf_memloc.ml_alloca = NONE /\ f.lf_memloc.ml_size = SOME 1 /\
        ?k. f.lf_memloc.ml_offset = SOME k /\ k < dimword (:256)) /\
     (!sp. sp = AddrSp_Storage \/ sp = AddrSp_Transient ==>
-      (bp_get_write_location bp inst sp).ml_alloca = NONE) ==>
+      (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) ==>
     lf_sound (invalidate_loads aliases lf
-      (bp_get_write_location bp inst (store_opcode_addr_space inst.inst_opcode))
+      (bp_get_write_location dfg bp inst (store_opcode_addr_space inst.inst_opcode))
       (store_opcode_addr_space inst.inst_opcode)) s'
 Proof
   rpt strip_tac >> irule lf_sound_frame >> qexistsl [`lf`, `s`] >> simp[] >>
@@ -3928,12 +3928,12 @@ Proof
 QED
 
 Theorem lf_sound_load_preserved[local]:
-  !fuel ctx inst s s' lf aliases bp uc.
+  !dfg fuel ctx inst s s' lf aliases bp uc.
     step_inst fuel ctx inst s = OK s' /\ is_load_fact_opcode inst.inst_opcode /\
     lf_sound lf s /\
     (!v. v IN FDOM lf ==> ~MEM v inst.inst_outputs) /\
-    (bp_get_read_location bp inst (load_opcode_addr_space inst.inst_opcode)).ml_alloca = NONE ==>
-    lf_sound (FST (load_store_step aliases bp uc (lf,inst))) s'
+    (bp_get_read_location dfg bp inst (load_opcode_addr_space inst.inst_opcode)).ml_alloca = NONE ==>
+    lf_sound (FST (load_store_step dfg aliases bp uc (lf,inst))) s'
 Proof
   rpt strip_tac >>
   `is_effect_free_op inst.inst_opcode` by metis_tac[load_fact_is_effect_free] >>
@@ -3949,18 +3949,18 @@ Proof
 QED
 
 Theorem lse_inv_preserved[local]:
-  !aliases bp uc insts i s s'.
+  !dfg aliases bp uc insts i s s'.
     i < LENGTH insts /\
-    lf_sound (lf_at aliases bp uc insts i) s /\
+    lf_sound (lf_at dfg aliases bp uc insts i) s /\
     wf_alias_sets aliases /\
     (!inst sp. MEM inst insts /\ (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-      (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-      (bp_get_write_location bp inst sp).ml_alloca = NONE) /\
+      (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+      (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) /\
     ~is_terminator (EL i insts).inst_opcode /\
-    (!v. v IN FDOM (lf_at aliases bp uc insts i) ==>
+    (!v. v IN FDOM (lf_at dfg aliases bp uc insts i) ==>
          ~MEM v (EL i insts).inst_outputs) /\
     step_inst fuel ctx (EL i insts) s = OK s' ==>
-    lf_sound (lf_at aliases bp uc insts (SUC i)) (s' with vs_inst_idx := SUC i)
+    lf_sound (lf_at dfg aliases bp uc insts (SUC i)) (s' with vs_inst_idx := SUC i)
 Proof
   rpt gen_tac >> strip_tac >> simp[lf_sound_inst_idx] >>
   qabbrev_tac `inst = EL i insts` >>
@@ -3996,14 +3996,14 @@ QED
 (* FOLDL invariant: after processing TAKE k, the accumulated list
    contains inst_at values and lf matches lf_at k *)
 Triviality lse_foldl_invariant[local]:
-  !k aliases bp uc insts.
+  !dfg k aliases bp uc insts.
     k <= LENGTH insts ==>
     FOLDL (\(lf,acc) inst.
-      let (lf',inst') = load_store_step aliases bp uc (lf,inst)
+      let (lf',inst') = load_store_step dfg aliases bp uc (lf,inst)
       in (lf', acc ++ [inst']))
       (FEMPTY, []) (TAKE k insts) =
-    (lf_at aliases bp uc insts k,
-     GENLIST (\j. inst_at aliases bp uc insts j) k)
+    (lf_at dfg aliases bp uc insts k,
+     GENLIST (\j. inst_at dfg aliases bp uc insts j) k)
 Proof
   Induct >> rpt strip_tac >- simp[lf_at_def] >>
   `k <= LENGTH insts` by decide_tac >>
@@ -4021,10 +4021,10 @@ QED
 (* FOLDL decomposition: inst_at produces the same instructions as
    load_store_elim_block *)
 Triviality lse_inst_at_eq[local]:
-  !aliases bp uc bb i.
+  !dfg aliases bp uc bb i.
     i < LENGTH bb.bb_instructions ==>
-    EL i (load_store_elim_block aliases bp uc bb).bb_instructions =
-    inst_at aliases bp uc bb.bb_instructions i
+    EL i (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
+    inst_at dfg aliases bp uc bb.bb_instructions i
 Proof
   rpt strip_tac >>
   simp[load_store_elim_block_def, LET_THM] >>
@@ -4037,11 +4037,11 @@ Proof
 QED
 
 Triviality lse_el_inst_or_nop[local]:
-  !aliases bp uc bb i.
+  !dfg aliases bp uc bb i.
     i < LENGTH bb.bb_instructions ==>
-    EL i (load_store_elim_block aliases bp uc bb).bb_instructions =
+    EL i (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
       EL i bb.bb_instructions \/
-    EL i (load_store_elim_block aliases bp uc bb).bb_instructions =
+    EL i (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
       mk_nop_inst (EL i bb.bb_instructions)
 Proof
   rpt strip_tac >> simp[lse_inst_at_eq, inst_at_def] >>
@@ -4052,10 +4052,10 @@ Proof
 QED
 
 Triviality lse_terminator_identity[local]:
-  !aliases bp uc bb i.
+  !dfg aliases bp uc bb i.
     i < LENGTH bb.bb_instructions /\
     is_terminator (EL i bb.bb_instructions).inst_opcode ==>
-    EL i (load_store_elim_block aliases bp uc bb).bb_instructions =
+    EL i (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     EL i bb.bb_instructions
 Proof
   rpt strip_tac >> simp[lse_inst_at_eq, inst_at_def] >>
@@ -4066,10 +4066,10 @@ Proof
 QED
 
 Theorem lse_phi_identity:
-  !aliases bp uc bb i.
+  !dfg aliases bp uc bb i.
     i < LENGTH bb.bb_instructions /\
     (EL i bb.bb_instructions).inst_opcode = PHI ==>
-    EL i (load_store_elim_block aliases bp uc bb).bb_instructions =
+    EL i (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     EL i bb.bb_instructions
 Proof
   rpt strip_tac >> simp[lse_inst_at_eq, inst_at_def] >>
@@ -4079,9 +4079,9 @@ Proof
 QED
 
 Theorem lse_phi_reverse:
-  !aliases bp uc bb i.
+  !dfg aliases bp uc bb i.
     i < LENGTH bb.bb_instructions /\
-    (EL i (load_store_elim_block aliases bp uc bb).bb_instructions).inst_opcode = PHI ==>
+    (EL i (load_store_elim_block dfg aliases bp uc bb).bb_instructions).inst_opcode = PHI ==>
     (EL i bb.bb_instructions).inst_opcode = PHI
 Proof
   rpt strip_tac >>
@@ -4090,8 +4090,8 @@ Proof
 QED
 
 Triviality lse_phi_prefix_length[local]:
-  !aliases bp uc bb.
-    phi_prefix_length (load_store_elim_block aliases bp uc bb).bb_instructions =
+  !dfg aliases bp uc bb.
+    phi_prefix_length (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     phi_prefix_length bb.bb_instructions
 Proof
   rpt strip_tac >>
@@ -4107,8 +4107,8 @@ Proof
 QED
 
 Triviality lse_eval_phis[local]:
-  !aliases bp uc bb s.
-    eval_phis s (load_store_elim_block aliases bp uc bb).bb_instructions =
+  !dfg aliases bp uc bb s.
+    eval_phis s (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     eval_phis s bb.bb_instructions
 Proof
   rpt strip_tac >>
@@ -4125,9 +4125,9 @@ Proof
 QED
 
 Theorem lse_block_wf:
-  !aliases bp uc bb.
+  !dfg aliases bp uc bb.
     bb_well_formed bb ==>
-    bb_well_formed (load_store_elim_block aliases bp uc bb)
+    bb_well_formed (load_store_elim_block dfg aliases bp uc bb)
 Proof
   rpt strip_tac >>
   qabbrev_tac `bb' = load_store_elim_block aliases bp uc bb` >>
@@ -4169,9 +4169,9 @@ Proof
 QED
 
 Theorem lse_block_succs:
-  !aliases bp uc bb.
+  !dfg aliases bp uc bb.
     bb_well_formed bb ==>
-    bb_succs (load_store_elim_block aliases bp uc bb) = bb_succs bb
+    bb_succs (load_store_elim_block dfg aliases bp uc bb) = bb_succs bb
 Proof
   rpt strip_tac >>
   `bb.bb_instructions <> []` by gvs[bb_well_formed_def] >>
@@ -4193,8 +4193,8 @@ Proof
 QED
 
 Triviality lse_map_inst_ids[local]:
-  !aliases bp uc bb.
-    MAP (\i. i.inst_id) (load_store_elim_block aliases bp uc bb).bb_instructions =
+  !dfg aliases bp uc bb.
+    MAP (\i. i.inst_id) (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     MAP (\i. i.inst_id) bb.bb_instructions
 Proof
   rpt strip_tac >> irule LIST_EQ >> simp[lse_length] >>
@@ -4204,10 +4204,10 @@ Proof
 QED
 
 Theorem lse_fmt_preserves_ids_distinct:
-  !aliases bp uc fn.
+  !dfg aliases bp uc fn.
     fn_inst_ids_distinct fn ==>
     fn_inst_ids_distinct
-      (function_map_transform (load_store_elim_block aliases bp uc) fn)
+      (function_map_transform (load_store_elim_block dfg aliases bp uc) fn)
 Proof
   rpt strip_tac >>
   gvs[fn_inst_ids_distinct_def, function_map_transform_def] >>
@@ -4285,11 +4285,11 @@ QED
 (* Successful terminators preserve load-fact soundness.  DRET may change
    memory, but load_store_step removes memory/FMP facts before the successor. *)
 Triviality lse_terminator_lf_sound[local]:
-  !aliases bp uc lf fuel ctx inst s s'.
+  !dfg aliases bp uc lf fuel ctx inst s s'.
     lf_sound lf s /\
     step_inst fuel ctx inst s = OK s' /\
     is_terminator inst.inst_opcode ==>
-    lf_sound (FST (load_store_step aliases bp uc (lf, inst))) s'
+    lf_sound (FST (load_store_step dfg aliases bp uc (lf, inst))) s'
 Proof
   rpt gen_tac >> strip_tac >>
   Cases_on `inst.inst_opcode = DRET`
@@ -4309,8 +4309,8 @@ QED
 
 (* is_terminator is preserved by load_store_step *)
 Triviality lse_nop_implies_store[local]:
-  !aliases bp uc lf inst.
-    SND (load_store_step aliases bp uc (lf, inst)) <> inst ==>
+  !dfg aliases bp uc lf inst.
+    SND (load_store_step dfg aliases bp uc (lf, inst)) <> inst ==>
     is_store_opcode inst.inst_opcode
 Proof
   rw[load_store_step_def, LET_THM] >>
@@ -4324,9 +4324,9 @@ Proof
 QED
 
 Triviality lse_terminator_preserved[local]:
-  !aliases bp uc insts i.
+  !dfg aliases bp uc insts i.
     i < LENGTH insts ==>
-    is_terminator (inst_at aliases bp uc insts i).inst_opcode =
+    is_terminator (inst_at dfg aliases bp uc insts i).inst_opcode =
     is_terminator (EL i insts).inst_opcode
 Proof
   rpt strip_tac >> simp[inst_at_def, load_store_step_def, LET_THM] >>
@@ -4360,11 +4360,11 @@ QED
 
 (* inst_at preserves non-OK non-Error step_inst results *)
 Triviality lse_step_passthrough[local]:
-  !aliases bp uc insts i s r.
+  !dfg aliases bp uc insts i s r.
     i < LENGTH insts /\ ~s.vs_call_ctx.cc_static /\
     step_inst fuel ctx (EL i insts) s = r /\
     (!s'. r <> OK s') /\ (!e. r <> Error e) ==>
-    step_inst fuel ctx (inst_at aliases bp uc insts i) s = r
+    step_inst fuel ctx (inst_at dfg aliases bp uc insts i) s = r
 Proof
   rpt strip_tac >>
   Cases_on `inst_at aliases bp uc insts i = EL i insts`
@@ -4379,9 +4379,9 @@ Proof
 QED
 
 Triviality lf_at_phi_prefix_empty[local]:
-  !i aliases bp uc insts.
+  !dfg i aliases bp uc insts.
     i <= phi_prefix_length insts ==>
-    lf_at aliases bp uc insts i = FEMPTY
+    lf_at dfg aliases bp uc insts i = FEMPTY
 Proof
   Induct >> simp[lf_at_def] >> rpt strip_tac >>
   `i < phi_prefix_length insts` by decide_tac >>
@@ -4399,49 +4399,49 @@ QED
 (* Pointwise hypotheses for exec_block_pointwise_inv. Only lf_sound is
    dynamic; absolute tracked locations and SSA non-clobber are static. *)
 Triviality lse_pointwise_hyps[local]:
-  !aliases bp uc bb fuel ctx s.
+  !dfg aliases bp uc bb fuel ctx s.
     ~s.vs_call_ctx.cc_static /\
     0 < LENGTH bb.bb_instructions /\
     (!inst sp. MEM inst bb.bb_instructions /\
        (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-       (bp_get_write_location bp inst sp).ml_alloca = NONE) /\
-    lf_at aliases bp uc bb.bb_instructions s.vs_inst_idx = FEMPTY /\
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+       (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) /\
+    lf_at dfg aliases bp uc bb.bb_instructions s.vs_inst_idx = FEMPTY /\
     wf_alias_sets aliases /\
     (!i. i < LENGTH bb.bb_instructions /\
          ~is_terminator bb.bb_instructions❲i❳.inst_opcode ==>
-         (!v. v IN FDOM (lf_at aliases bp uc bb.bb_instructions i) ==>
+         (!v. v IN FDOM (lf_at dfg aliases bp uc bb.bb_instructions i) ==>
               ~MEM v bb.bb_instructions❲i❳.inst_outputs)) ==>
-    lf_sound (lf_at aliases bp uc bb.bb_instructions s.vs_inst_idx) s /\
+    lf_sound (lf_at dfg aliases bp uc bb.bb_instructions s.vs_inst_idx) s /\
     (!i. i < LENGTH bb.bb_instructions ==>
          (is_terminator bb.bb_instructions❲i❳.inst_opcode <=>
           is_terminator
-            (load_store_elim_block aliases bp uc bb).bb_instructions❲i❳.
+            (load_store_elim_block dfg aliases bp uc bb).bb_instructions❲i❳.
             inst_opcode)) /\
     (!s_i s_i'.
        ~s_i.vs_call_ctx.cc_static /\
-       lf_sound (lf_at aliases bp uc bb.bb_instructions s_i.vs_inst_idx) s_i /\
+       lf_sound (lf_at dfg aliases bp uc bb.bb_instructions s_i.vs_inst_idx) s_i /\
        s_i.vs_inst_idx < LENGTH bb.bb_instructions /\
        step_inst fuel ctx bb.bb_instructions❲s_i.vs_inst_idx❳ s_i = OK s_i' ==>
        step_inst fuel ctx
-         (load_store_elim_block aliases bp uc bb).bb_instructions❲
+         (load_store_elim_block dfg aliases bp uc bb).bb_instructions❲
            s_i.vs_inst_idx❳ s_i = OK s_i') /\
     (!s_i s_i'.
        ~s_i.vs_call_ctx.cc_static /\
-       lf_sound (lf_at aliases bp uc bb.bb_instructions s_i.vs_inst_idx) s_i /\
+       lf_sound (lf_at dfg aliases bp uc bb.bb_instructions s_i.vs_inst_idx) s_i /\
        s_i.vs_inst_idx < LENGTH bb.bb_instructions /\
        step_inst fuel ctx bb.bb_instructions❲s_i.vs_inst_idx❳ s_i = OK s_i' ==>
        ~s_i'.vs_call_ctx.cc_static /\
-       lf_sound (lf_at aliases bp uc bb.bb_instructions (SUC s_i.vs_inst_idx))
+       lf_sound (lf_at dfg aliases bp uc bb.bb_instructions (SUC s_i.vs_inst_idx))
          (s_i' with vs_inst_idx := SUC s_i.vs_inst_idx)) /\
     (!s_i.
        ~s_i.vs_call_ctx.cc_static /\
-       lf_sound (lf_at aliases bp uc bb.bb_instructions s_i.vs_inst_idx) s_i /\
+       lf_sound (lf_at dfg aliases bp uc bb.bb_instructions s_i.vs_inst_idx) s_i /\
        s_i.vs_inst_idx < LENGTH bb.bb_instructions /\
        (!s'. step_inst fuel ctx bb.bb_instructions❲s_i.vs_inst_idx❳ s_i <> OK s') /\
        (!e. step_inst fuel ctx bb.bb_instructions❲s_i.vs_inst_idx❳ s_i <> Error e) ==>
        step_inst fuel ctx
-         (load_store_elim_block aliases bp uc bb).bb_instructions❲
+         (load_store_elim_block dfg aliases bp uc bb).bb_instructions❲
            s_i.vs_inst_idx❳ s_i =
        step_inst fuel ctx bb.bb_instructions❲s_i.vs_inst_idx❳ s_i)
 Proof
@@ -4477,19 +4477,19 @@ QED
 Finalise lse_pointwise_hyps[local]
 
 Theorem lse_run_block_eq[local]:
-  !aliases bp uc bb fuel ctx s.
+  !dfg aliases bp uc bb fuel ctx s.
     ~s.vs_call_ctx.cc_static /\
     bb_well_formed bb /\ wf_alias_sets aliases /\
     (!inst sp. MEM inst bb.bb_instructions /\
        (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-       (bp_get_write_location bp inst sp).ml_alloca = NONE) /\
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+       (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) /\
     (!i. i < LENGTH bb.bb_instructions /\
          ~is_terminator (EL i bb.bb_instructions).inst_opcode ==>
-         !v. v IN FDOM (lf_at aliases bp uc bb.bb_instructions i) ==>
+         !v. v IN FDOM (lf_at dfg aliases bp uc bb.bb_instructions i) ==>
              ~MEM v (EL i bb.bb_instructions).inst_outputs) ==>
     (?e. run_block fuel ctx bb s = Error e) \/
-    run_block fuel ctx (load_store_elim_block aliases bp uc bb) s =
+    run_block fuel ctx (load_store_elim_block dfg aliases bp uc bb) s =
       run_block fuel ctx bb s
 Proof
   rpt gen_tac >> strip_tac >>
@@ -4625,8 +4625,8 @@ Theorem copy_elision_function_correct_proof:
     (!bb inst sp.
        MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
        sp <> AddrSp_Memory ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-       (bp_get_write_location bp inst sp).ml_alloca = NONE) /\
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+       (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) /\
     LENGTH s.vs_memory < dimword (:256) ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
     lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})

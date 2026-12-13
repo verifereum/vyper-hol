@@ -90,8 +90,9 @@ Proof
 QED
 
 Theorem bp_segment_size_literal:
-  (bp_segment_from_ops bp ops).ml_size = SOME n ==>
-  ?w. ops.iao_size = SOME (Lit w) /\ n = w2n w
+  !dfg.
+    (bp_segment_from_ops dfg bp ops).ml_size = SOME n ==>
+    ?w. ops.iao_size = SOME (Lit w) /\ n = w2n w
 Proof
   Cases_on `ops.iao_size` >>
   simp[bp_segment_from_ops_def, ml_undefined_def] >>
@@ -100,14 +101,15 @@ Proof
 QED
 
 Theorem bp_segment_region_matches:
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  bp_access_ops sp inst ops /\
-  eval_operand ops.iao_ofst s = SOME w /\
-  ops.iao_max_size = SOME maxop /\ eval_operand maxop s = SOME bound /\
-  len <= w2n bound /\
-  (!sizeop. ops.iao_size = SOME sizeop ==>
-     ?szword. eval_operand sizeop s = SOME szword /\ len <= w2n szword) ==>
-  dse_region_matches (bp_segment_from_ops bp ops) s (w2n w) len
+  !dfg.
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    bp_access_ops sp inst ops /\
+    eval_operand ops.iao_ofst s = SOME w /\
+    ops.iao_max_size = SOME maxop /\ eval_operand maxop s = SOME bound /\
+    len <= w2n bound /\
+    (!sizeop. ops.iao_size = SOME sizeop ==>
+       ?szword. eval_operand sizeop s = SOME szword /\ len <= w2n szword) ==>
+    dse_region_matches (bp_segment_from_ops dfg bp ops) s (w2n w) len
 Proof
   rpt strip_tac >>
   Cases_on `len = 0` >- simp[dse_region_matches_empty] >>
@@ -153,9 +155,10 @@ QED
    as the actual overwrite length. In particular, a CALL maximum is not
    an exact size operand and cannot discharge this boundary. *)
 Theorem bp_segment_size_eval:
-  (bp_segment_from_ops bp ops).ml_size = SOME n /\
-  ops.iao_size = SOME sizeop /\ eval_operand sizeop s = SOME w ==>
-  n = w2n w
+  !dfg.
+    (bp_segment_from_ops dfg bp ops).ml_size = SOME n /\
+    ops.iao_size = SOME sizeop /\ eval_operand sizeop s = SOME w ==>
+    n = w2n w
 Proof
   rpt strip_tac >> drule bp_segment_size_literal >>
   strip_tac >> gvs[eval_operand_def]

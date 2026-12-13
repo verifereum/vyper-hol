@@ -77,11 +77,11 @@ End
    This is the set of ce_memloc_from_ops bp dst sz for all copy instructions
    in the function with well-formed operand lists [dst; src; sz]. *)
 Definition fn_copy_locs_def:
-  fn_copy_locs (bp : bp_result) fn =
+  fn_copy_locs dfg (bp : bp_result) fn =
     FLAT (MAP (\inst.
       if is_copy_opcode inst.inst_opcode then
         case inst.inst_operands of
-          [dst; src; sz] => [ce_memloc_from_ops bp dst sz]
+          [dst; src; sz] => [ce_memloc_from_ops dfg bp dst sz]
         | _ => []
       else []) (fn_insts fn))
 End
@@ -98,18 +98,18 @@ val _ = delsimps ["cf_val_measure_def"]
 
 (* State invariant: all FDOM bounded by fn_copy_locs *)
 Definition cf_state_inv_def:
-  cf_state_inv bp fn (st : copy_fact_lattice df_state) <=>
+  cf_state_inv dfg bp fn (st : copy_fact_lattice df_state) <=>
     (!lbl fmap. FLOOKUP st.ds_boundary lbl = SOME (SOME fmap) ==>
-       FDOM fmap SUBSET set (fn_copy_locs bp fn)) /\
+       FDOM fmap SUBSET set (fn_copy_locs dfg bp fn)) /\
     (!k fmap. FLOOKUP st.ds_inst k = SOME (SOME fmap) ==>
-       FDOM fmap SUBSET set (fn_copy_locs bp fn))
+       FDOM fmap SUBSET set (fn_copy_locs dfg bp fn))
 End
 
 (* Extended invariant for convergence proof *)
 Definition cf_measure_inv_def:
   cf_measure_inv ctx fn (st : copy_fact_lattice df_state) <=>
     fn_inst_wf fn /\
-    cf_state_inv ctx.ce_bp fn st /\
+    cf_state_inv ctx.ce_dfg ctx.ce_bp fn st /\
     (let transfer = copy_fact_transfer ctx in
      let instrs_of lbl = case lookup_block lbl fn.fn_blocks of
                            NONE => [] | SOME bb => bb.bb_instructions in
@@ -128,8 +128,8 @@ End
 
 (* Boundary measure *)
 Definition cf_boundary_measure_def:
-  cf_boundary_measure bp fn (st : copy_fact_lattice df_state) =
-    let mv = CARD (set (fn_copy_locs bp fn)) in
+  cf_boundary_measure dfg bp fn (st : copy_fact_lattice df_state) =
+    let mv = CARD (set (fn_copy_locs dfg bp fn)) in
     let dfs_pre = (cfg_analyze fn).cfg_dfs_pre in
     SUM (MAP (\lbl. cf_val_measure mv (df_boundary NONE st lbl))
              (fn_labels fn ++ dfs_pre))
@@ -150,7 +150,7 @@ Definition cf_measure_def:
   cf_measure ctx fn (st : copy_fact_lattice df_state) =
     let dfs_pre = (cfg_analyze fn).cfg_dfs_pre in
     let all_count = LENGTH (fn_labels fn) + LENGTH dfs_pre in
-    (all_count + 1) * cf_boundary_measure ctx.ce_bp fn st +
+    (all_count + 1) * cf_boundary_measure ctx.ce_dfg ctx.ce_bp fn st +
     CARD (FDOM st.ds_inst INTER df_valid_inst_keys fn.fn_blocks) +
     cf_fresh_count ctx fn st +
     CARD (FDOM st.ds_boundary INTER set dfs_pre)
@@ -159,7 +159,7 @@ End
 (* Measure bound *)
 Definition cf_measure_bound_def:
   cf_measure_bound ctx fn =
-    let max_keys = CARD (set (fn_copy_locs ctx.ce_bp fn)) in
+    let max_keys = CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) in
     let nlabels = LENGTH (fn_labels fn) in
     let total_slots = df_total_inst_slots fn.fn_blocks in
     let ndfs = LENGTH (cfg_analyze fn).cfg_dfs_pre in
@@ -197,9 +197,9 @@ QED
 
 (* copy_fact_invalidate preserves FDOM ⊆ bound *)
 Theorem cf_invalidate_fdom_subset[local]:
-  !aliases bp cfl wloc bound.
+  !dfg aliases bp cfl wloc bound.
     FDOM cfl SUBSET bound ==>
-    FDOM (copy_fact_invalidate aliases bp cfl wloc) SUBSET bound
+    FDOM (copy_fact_invalidate dfg aliases bp cfl wloc) SUBSET bound
 Proof
   rpt strip_tac >>
   simp[copy_fact_invalidate_def] >>
@@ -213,7 +213,7 @@ Theorem cf_transfer_fdom_subset[local]:
     (case v of NONE => T | SOME fmap => FDOM fmap SUBSET bound) /\
     (is_copy_opcode inst.inst_opcode ==>
        !dst src sz. inst.inst_operands = [dst; src; sz] ==>
-         ce_memloc_from_ops ctx.ce_bp dst sz IN bound) ==>
+         ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp dst sz IN bound) ==>
     (case copy_fact_transfer ctx inst v of NONE => T
      | SOME fmap => FDOM fmap SUBSET bound)
 Proof
@@ -275,10 +275,10 @@ QED
 
 (* df_boundary values satisfy FDOM ⊆ S under invariant *)
 Theorem df_boundary_cf_inv[local]:
-  !bp fn st lbl.
-    cf_state_inv bp fn st ==>
+  !dfg bp fn st lbl.
+    cf_state_inv dfg bp fn st ==>
     (case df_boundary NONE st lbl of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs bp fn))
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs dfg bp fn))
 Proof
   rpt strip_tac >> simp[df_boundary_def] >>
   CASE_TAC >> simp[] >>
@@ -287,10 +287,10 @@ Proof
 QED
 
 Theorem df_boundary_map_cf_inv[local]:
-  !bp fn st lbls.
-    cf_state_inv bp fn st ==>
+  !dfg bp fn st lbls.
+    cf_state_inv dfg bp fn st ==>
     EVERY (\v. case v of NONE => T
-       | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs bp fn))
+       | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs dfg bp fn))
       (MAP (\nbr. df_boundary NONE st nbr) lbls)
 Proof
   Induct_on `lbls` >> simp[] >> rpt strip_tac >> metis_tac[df_boundary_cf_inv]
@@ -299,13 +299,13 @@ QED
 (* Helper: FOLDL copy_fact_join over boundary values satisfies bound *)
 Triviality cf_foldl_boundary_inv[local]:
   !ctx fn st lbls init.
-    cf_state_inv ctx.ce_bp fn st /\
+    cf_state_inv ctx.ce_dfg ctx.ce_bp fn st /\
     (case init of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)) ==>
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) ==>
     (case FOLDL (copy_fact_join ctx.ce_dfg) init
                 (MAP (\nbr. df_boundary NONE st nbr) lbls) of
        NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn))
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))
 Proof
   rpt strip_tac >>
   irule foldl_cf_join_fdom_subset >> simp[] >>
@@ -322,9 +322,9 @@ QED
 (* copy_fact_joined satisfies the invariant *)
 Theorem cf_joined_inv[local]:
   !ctx fn st lbl.
-    cf_state_inv ctx.ce_bp fn st ==>
+    cf_state_inv ctx.ce_dfg ctx.ce_bp fn st ==>
     (case copy_fact_joined ctx fn st lbl of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn))
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))
 Proof
   rpt strip_tac >>
   simp[copy_fact_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM,
@@ -345,9 +345,9 @@ Theorem cf_transfer_inst_fdom[local]:
   !ctx fn inst v.
     MEM inst (fn_insts fn) /\
     (case v of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)) ==>
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) ==>
     (case copy_fact_transfer ctx inst v of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn))
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))
 Proof
   rpt strip_tac >>
   irule cf_transfer_fdom_subset >> simp[] >>
@@ -361,7 +361,7 @@ QED
 
 Theorem cf_init_state_inv[local]:
   !ctx fn.
-    cf_state_inv ctx.ce_bp fn
+    cf_state_inv ctx.ce_dfg ctx.ce_bp fn
       (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
   simp[cf_state_inv_def, init_df_state_def, FDOM_FEMPTY] >>
@@ -372,11 +372,11 @@ QED
 (* ===== Measure boundedness ===== *)
 
 Triviality cf_val_measure_boundary_le[local]:
-  !bp fn st lbl.
-    cf_state_inv bp fn st ==>
-    cf_val_measure (CARD (set (fn_copy_locs bp fn)))
+  !dfg bp fn st lbl.
+    cf_state_inv dfg bp fn st ==>
+    cf_val_measure (CARD (set (fn_copy_locs dfg bp fn)))
       (df_boundary NONE st lbl) <=
-    CARD (set (fn_copy_locs bp fn)) + 1
+    CARD (set (fn_copy_locs dfg bp fn)) + 1
 Proof
   rpt strip_tac >>
   irule cf_val_measure_bounded >>
@@ -518,11 +518,11 @@ Triviality boundary_measure_strict[local]:
   !ctx fn lbl st new_val.
     cf_measure_inv ctx fn st /\
     MEM lbl (fn_labels fn ++ (cfg_analyze fn).cfg_dfs_pre) /\
-    cf_val_measure (CARD (set (fn_copy_locs ctx.ce_bp fn)))
+    cf_val_measure (CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)))
                    (df_boundary NONE st lbl) <
-    cf_val_measure (CARD (set (fn_copy_locs ctx.ce_bp fn))) new_val ==>
-    cf_boundary_measure ctx.ce_bp fn st <
-    cf_boundary_measure ctx.ce_bp fn
+    cf_val_measure (CARD (set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))) new_val ==>
+    cf_boundary_measure ctx.ce_dfg ctx.ce_bp fn st <
+    cf_boundary_measure ctx.ce_dfg ctx.ce_bp fn
       (st with ds_boundary := st.ds_boundary |+ (lbl, new_val))
 Proof
   rpt strip_tac >>
@@ -555,12 +555,12 @@ Triviality cf_fold_fdom[local]:
       (fv, inst_map) /\
     EVERY (\inst. MEM inst (fn_insts fn)) instrs /\
     (case v0 of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)) ==>
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) ==>
     (case fv of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)) /\
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) /\
     (!k v. FLOOKUP inst_map k = SOME v ==>
       (case v of NONE => T
-       | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)))
+       | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)))
 Proof
   rpt gen_tac >> strip_tac >>
   drule dfAnalyzeProofsTheory.df_fold_block_forward_invariant >>
@@ -575,16 +575,16 @@ QED
 (* Helper: boundary FDOM preserved after join update *)
 Triviality cf_boundary_fdom_preserved[local]:
   !ctx fn st lbl fv.
-    cf_state_inv ctx.ce_bp fn st /\
+    cf_state_inv ctx.ce_dfg ctx.ce_bp fn st /\
     (case fv of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)) /\
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) /\
     (case df_boundary NONE st lbl of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)) ==>
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) ==>
     !lbl' fmap.
       FLOOKUP (st.ds_boundary |+ (lbl,
         copy_fact_join ctx.ce_dfg (df_boundary NONE st lbl) fv)) lbl' =
         SOME (SOME fmap) ==>
-      FDOM fmap SUBSET set (fn_copy_locs ctx.ce_bp fn)
+      FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)
 Proof
   rpt strip_tac >>
   fs[FLOOKUP_UPDATE] >>
@@ -600,8 +600,8 @@ QED
 (* State invariant preservation *)
 Triviality cf_state_inv_preserved[local]:
   !ctx fn lbl st.
-    fn_inst_wf fn /\ cf_state_inv ctx.ce_bp fn st ==>
-    cf_state_inv ctx.ce_bp fn
+    fn_inst_wf fn /\ cf_state_inv ctx.ce_dfg ctx.ce_bp fn st ==>
+    cf_state_inv ctx.ce_dfg ctx.ce_bp fn
       (df_process_block Forward NONE (copy_fact_join ctx.ce_dfg)
          copy_fact_transfer copy_fact_edge_transfer ctx
          (OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))

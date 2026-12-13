@@ -5,9 +5,9 @@ Ancestors
 
 Definition le_generated_keys_def:
   le_generated_keys ctx insts =
-    set (MAP (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    set (MAP (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
                 (normalize_operand ctx.lctx_dfg [])) insts) UNION
-    set (MAP (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+    set (MAP (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
                 (normalize_operand ctx.lctx_dfg [])) insts)
 End
 

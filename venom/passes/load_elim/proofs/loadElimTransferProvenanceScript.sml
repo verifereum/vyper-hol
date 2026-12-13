@@ -21,18 +21,19 @@ Definition le_transfer_generates_def:
   le_transfer_generates ctx inst k v <=>
     (inst.inst_opcode = ctx.lctx_config.lc_load /\
      ?addr out. inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
-       k = load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+       k = load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
          (normalize_operand ctx.lctx_dfg []) inst /\ v = Var out) \/
     (inst.inst_opcode <> ctx.lctx_config.lc_load /\
      ?st addr. ctx.lctx_config.lc_store = SOME st /\ inst.inst_opcode = st /\
        inst.inst_operands = [addr;v] /\
-       k = load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+       k = load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
          (normalize_operand ctx.lctx_dfg []) inst)
 End
 
 Theorem le_invalidate_lookup_origin[local]:
-  FLOOKUP (load_invalidate aliases bp space ll key) k = SOME vs ==>
-  FLOOKUP ll k = SOME vs
+  !dfg.
+    FLOOKUP (load_invalidate dfg aliases bp space ll key) k = SOME vs ==>
+    FLOOKUP ll k = SOME vs
 Proof
   simp[load_invalidate_def] >> IF_CASES_TAC >>
   simp[FLOOKUP_DRESTRICT] >>
@@ -187,8 +188,9 @@ Definition le_fold_constant_def:
 End
 
 Theorem le_invalidate_uniform_lookup[local]:
-  (!ll. FLOOKUP (load_invalidate aliases bp space ll key) k = FLOOKUP ll k) \/
-  (!ll. FLOOKUP (load_invalidate aliases bp space ll key) k = NONE)
+  !dfg.
+    (!ll. FLOOKUP (load_invalidate dfg aliases bp space ll key) k = FLOOKUP ll k) \/
+    (!ll. FLOOKUP (load_invalidate dfg aliases bp space ll key) k = NONE)
 Proof
   Cases_on `load_key_to_memloc bp space key = ml_undefined` >>
   simp[load_invalidate_def, FLOOKUP_DRESTRICT] >>

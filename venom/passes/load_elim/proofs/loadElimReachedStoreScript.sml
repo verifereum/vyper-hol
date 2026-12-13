@@ -54,7 +54,7 @@ Theorem le_configured_store_nop_test:
   ?addr value vs.
     i.inst_operands = [addr; value] /\
     FLOOKUP (unwrap_load_lattice ll)
-      (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+      (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
         (normalize_operand ctx.lctx_dfg []) i) = SOME vs /\
     vs <> [] /\
     EVERY (\a. case (a,value) of (Var _,Var _) =>
@@ -98,7 +98,7 @@ Theorem le_empty_store_key_read:
   dfg_assigns_sound ctx.lctx_dfg s /\
   i.inst_operands = [addr;value] /\ eval_operand addr s = SOME a ==>
   le_key_read ctx.lctx_addr_space
-    (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s =
   le_read_address ctx.lctx_addr_space (w2n a) s
 Proof

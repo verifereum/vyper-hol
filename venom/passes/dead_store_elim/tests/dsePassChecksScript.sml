@@ -82,23 +82,25 @@ Definition dse_test_mstore_inst_def:
 End
 
 Theorem call_write_location_not_fixed:
-  (bp_get_write_location FEMPTY dse_test_call_inst AddrSp_Memory).ml_size = NONE /\
-  ~ml_is_fixed (bp_get_write_location FEMPTY dse_test_call_inst AddrSp_Memory) /\
-  (bp_get_write_location FEMPTY dse_test_mstore_inst AddrSp_Memory).ml_size = SOME 32 /\
-  ml_is_fixed (bp_get_write_location FEMPTY dse_test_mstore_inst AddrSp_Memory)
+  !dfg.
+    (bp_get_write_location dfg FEMPTY dse_test_call_inst AddrSp_Memory).ml_size = NONE /\
+    ~ml_is_fixed (bp_get_write_location dfg FEMPTY dse_test_call_inst AddrSp_Memory) /\
+    (bp_get_write_location dfg FEMPTY dse_test_mstore_inst AddrSp_Memory).ml_size = SOME 32 /\
+    ml_is_fixed (bp_get_write_location dfg FEMPTY dse_test_mstore_inst AddrSp_Memory)
 Proof
   EVAL_TAC >> simp[w2n_32_256]
 QED
 
 Theorem dret_retfmp_selfdestruct_read_barriers:
-  bp_get_read_location FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Memory = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Storage = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Transient = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Memory = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Storage = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Transient = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Storage = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Transient = ml_undefined
+  !dfg.
+    bp_get_read_location dfg FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Memory = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Storage = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Transient = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Memory = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Storage = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Transient = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Storage = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Transient = ml_undefined
 Proof
   EVAL_TAC
 QED
@@ -115,7 +117,7 @@ Definition dse_zero_copy_fn_def:
 End
 
 Theorem zero_size_write_not_dead_store:
-  (bp_get_write_location FEMPTY
+  (bp_get_write_location (dfg_build_function dse_zero_copy_fn) FEMPTY
      (EL 0 (HD dse_zero_copy_fn.fn_blocks).bb_instructions)
      AddrSp_Memory).ml_size = SOME 0 /\
   ~all_dead_stores {0} (cfg_analyze dse_zero_copy_fn) FEMPTY FEMPTY
