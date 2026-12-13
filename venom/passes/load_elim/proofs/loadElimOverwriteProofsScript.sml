@@ -387,3 +387,33 @@ Proof
   irule wl_terminates_stable >>
   simp[GSYM le_overwrite_trace_def, le_overwrite_state_stabilizes]
 QED
+
+Theorem le_overwrite_changed:
+  load_changed lbl st (le_overwrite_process ctx fn lbl st) <=>
+  le_overwrite_process ctx fn lbl st <> st
+Proof
+  simp[le_overwrite_process_def] >> metis_tac[df_process_block_with_changed]
+QED
+
+Theorem le_overwrite_result_invariant:
+  P (init_df_state NONE (fn_labels fn)) /\
+  (!st lbl. MEM lbl (cfg_analyze fn).cfg_dfs_pre /\ P st ==>
+    P (le_overwrite_process ctx fn lbl st)) ==>
+  P (SND (wl_iterate load_changed (le_overwrite_process ctx fn)
+    (cfg_succs_of (cfg_analyze fn)) (cfg_analyze fn).cfg_dfs_pre
+    (init_df_state NONE (fn_labels fn))))
+Proof
+  strip_tac >>
+  qspecl_then [`load_changed`, `le_overwrite_process ctx fn`,
+    `cfg_succs_of (cfg_analyze fn)`, `(cfg_analyze fn).cfg_dfs_pre`,
+    `init_df_state NONE (fn_labels fn)`,
+    `λp. EVERY (λl. MEM l (cfg_analyze fn).cfg_dfs_pre) (FST p) /\ P (SND p)`]
+    mp_tac wl_iterate_exit_invariant >>
+  simp[le_overwrite_terminates, EVERY_MEM] >>
+  impl_tac
+  >- (gen_tac >> Cases_on `p` >> Cases_on `q` >>
+      simp[wl_step_def] >> strip_tac >>
+      Cases_on `load_changed h r (le_overwrite_process ctx fn h r)` >>
+      gvs[MEM_APPEND] >> metis_tac[SRULE [EVERY_MEM] cfg_dfs_pre_succs_closed]) >>
+  simp[]
+QED

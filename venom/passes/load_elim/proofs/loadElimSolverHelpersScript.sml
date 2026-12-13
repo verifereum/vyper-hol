@@ -115,7 +115,7 @@ QED
 Theorem le_solver_process_inflationary:
   le_solver_leq st (le_solver_process ctx fn lbl st)
 Proof
-  simp[le_solver_process_def, df_process_block_def] >>
+  simp[le_solver_process_def, dfAnalyzeProofsTheory.df_process_block_accumulating] >>
   pairarg_tac >> simp[] >> IF_CASES_TAC
   >- simp[le_solver_leq_def, le_lattice_leq_refl] >>
   simp[le_solver_leq_def, df_boundary_def, FLOOKUP_UPDATE] >>
@@ -139,7 +139,7 @@ Proof
   `!entry. fn_entry_label fn = SOME entry ==> lbl <> entry` by
     (Cases_on `fn.fn_blocks` >>
      fs[fn_entry_label_def, entry_block_def, fn_labels_def]) >>
-  simp[le_solver_process_def, df_process_block_def, df_joined_val_def,
+  simp[le_solver_process_def, dfAnalyzeProofsTheory.df_process_block_accumulating, dfAnalyzeProofsTheory.df_joined_val_accumulating,
        load_edge_transfer_def] >>
   Cases_on `fn_entry_label fn` >>
   Cases_on `df_boundary NONE st lbl` >>
@@ -163,7 +163,7 @@ Theorem le_boundary_joined_supported:
       (OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
       (cfg_analyze fn) st lbl)
 Proof
-  strip_tac >> simp[df_joined_val_def, load_edge_transfer_def, SF ETA_ss] >>
+  strip_tac >> simp[dfAnalyzeProofsTheory.df_joined_val_accumulating, load_edge_transfer_def, SF ETA_ss] >>
   `le_lattice_supported keys vals
     (FOLDL load_join NONE
       (MAP (df_boundary NONE st) (cfg_preds_of (cfg_analyze fn) lbl)))` by
@@ -215,7 +215,7 @@ Theorem le_solver_process_closed:
     (le_generated_operands (fn_insts fn)) (le_solver_process ctx fn lbl st)
 Proof
   rpt strip_tac >> Cases_on `MEM lbl (fn_labels fn)`
-  >- (simp[le_solver_process_def, df_process_block_def] >>
+  >- (simp[le_solver_process_def, dfAnalyzeProofsTheory.df_process_block_accumulating] >>
       pairarg_tac >> simp[] >>
       `le_lattice_supported (le_generated_keys ctx (fn_insts fn))
         (le_generated_operands (fn_insts fn)) final_val` by
