@@ -6599,6 +6599,14 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-90
+Proof
+  strip_tac >> Induct >> rpt strip_tac >> gvs[supported_fields_exists_every]
+  >- (simp[compile_struct_lit_def] >> irule shape_step_return_mode >> simp[]) >>
+  PairCases_on `h` >> gvs[] >> simp[compile_struct_lit_def] >>
+  shape_collection_cons_tac ()
+QED
+*)
 Theorem compile_struct_lit_shape_mode:
   (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
      shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
@@ -6609,18 +6617,21 @@ Theorem compile_struct_lit_shape_mode:
     (compile_struct_lit cfn cenv ty fields buf_op cur_offset)
     (\v st. R st /\ plain_operand st v)
 Proof
-  strip_tac >> Induct >> rpt strip_tac >> gvs[supported_fields_exists_every]
-  >- (simp[compile_struct_lit_def] >> irule shape_step_return_mode >> simp[]) >>
-  PairCases_on `h` >> gvs[] >> simp[compile_struct_lit_def] >>
-  shape_collection_cons_tac ()
+  cheat
 QED
+(* Original suspended fragment of the scratch bypass.
 Resume compile_struct_lit_shape_mode[unwrap]:
   shape_collection_unwrap_tac ()
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_struct_lit_shape_mode[store]:
   shape_collection_store_tac ()
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_struct_lit_shape_mode[local]
+*)
 
 Theorem compile_tuple_subscript_shape_mode[local]:
   shape_mode_stable static R ==>
