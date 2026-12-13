@@ -1,7 +1,7 @@
 Theory bodyPtrAttributeCase
 Ancestors
   bodyPtrAttributeAdd bodyPtrAttributeFields exprSimAttribute exprSimVVFrame
-  exprSimFieldLayout vyperStoragePlaceRegion
+  exprSimFieldLayout vyperStoragePlaceRegion loweringPosts
   exprOperandVar freshWrites ASCIInumbers emitHelperProps bodyPtrDefs
   exprLoweringProps exprSimAttributeProps exprLowering context compileEnv loweringStateRelDefs venomState ptrDiscipline ptrSafeRun finite_map list arithmetic
 
@@ -22,15 +22,13 @@ Proof
   strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
   `!z. vv_operand vv = Var z ==> not_fresh_at sm z` by
     metis_tac[cj 1 compiler_compile_var] >>
-  simp[] >> conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
-      simp[not_fresh_at_def, toString_11]) >>
-  qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
-  irule literal_operand_frame >>
-  reverse conj_tac >- simp[update_var_def] >>
-  qexists_tac `sm` >> simp[] >>
-  rw[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  gvs[not_fresh_at_def] >> metis_tac[LESS_EQ_REFL]
+  qabbrev_tac `x = STRING #"%" (toString sm.cs_next_var)` >>
+  `~not_fresh_at sm x` by simp[Abbr `x`, not_fresh_at_def, toString_11] >>
+  simp[] >> reverse conj_tac
+  >- (`vv_operand vv <> Var x` by metis_tac[] >>
+      qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
+      Cases_on `vv_operand vv` >> gvs[eval_operand_def, lookup_var_update_var]) >>
+  irule vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >> simp[]
 QED
 
 Theorem attribute_add_path_post_ptr:
