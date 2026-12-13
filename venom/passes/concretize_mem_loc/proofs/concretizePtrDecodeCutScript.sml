@@ -128,16 +128,12 @@ Proof
     FLOOKUP (ptr_owner_view d' a).cf_state.vs_allocas tagv1 = SOME (b,sz)` by
     (qpat_assum `!w. FLOOKUP a.po_prov w = SOME (b,sz) ==> _`
        (qspec_then `v` mp_tac) >> simp[]) >>
-  imp_res_tac ptr_owner_view_index >>
-  `LENGTH a.po_stack - d < LENGTH (a.po_state :: MAP (\f. f.cf_state) a.po_stack)` by simp[] >>
-  `LENGTH a.po_stack - d' < LENGTH (a.po_state :: MAP (\f. f.cf_state) a.po_stack)` by simp[] >>
   `b <= b /\ b < b + sz` by decide_tac >>
-  `LENGTH a.po_stack - d = LENGTH a.po_stack - d' /\ tagu1 = tagv1` by
-    (mp_tac (Q.SPECL [`a.po_state :: MAP (\f. f.cf_state) a.po_stack`,
-       `LENGTH a.po_stack - d`,`LENGTH a.po_stack - d'`,
-       `tagu1`,`tagv1`,`b`,`sz`,`b`,`sz`,`b`]
-       ptr_active_alloc_unique_owner) >> gvs[]) >>
-  fs[]
+  `d = d' /\ tagu1 = tagv1` by
+    (mp_tac (Q.INST [`obs` |-> `a`, `e` |-> `d'`, `aid` |-> `tagu1`,
+      `aid'` |-> `tagv1`, `b'` |-> `b`, `sz'` |-> `sz`, `x` |-> `b`]
+      ptr_owner_overlap_unique) >> simp[]) >>
+  gvs[]
 QED
 
 Theorem ptr_decode_same_tag:
