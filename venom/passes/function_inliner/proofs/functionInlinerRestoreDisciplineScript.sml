@@ -1,7 +1,8 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
-  functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape o1LowerDloadClosure
+  functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape
+  functionInlinerSitePtr functionInlinerWf o1LowerDloadClosure
   simplifyCfgMergeExec simplifyCfgShapeCore unitShapeDefs stackPlanTypes
   functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
 
@@ -302,15 +303,6 @@ Proof
   simp[MEM_MAP, clone_instruction_def] >> metis_tac[]
 QED
 
-Theorem inl_restore_clone_lookup[local]:
-  lookup_block (STRCAT p l) (MAP (clone_basic_block p ls) bbs) =
-  OPTION_MAP (clone_basic_block p ls) (lookup_block l bbs)
-Proof
-  Induct_on `bbs` >>
-  fs[lookup_block_def, FIND_thm, inl_restore_clone_block_fields, stringTheory.STRCAT_11] >>
-  rw[]
-QED
-
 Theorem inl_restore_clone_get_instruction[local]:
   get_instruction (clone_basic_block p ls bb) k =
   OPTION_MAP (clone_instruction p ls) (get_instruction bb k)
@@ -327,7 +319,7 @@ Theorem inl_restore_clone_unwritten_step[local]:
     inl_restore_unwritten_edge fn v (l,k) (l',k')
 Proof
   simp[clone_function_def, LET_THM, inl_restore_unwritten_edge_def,
-       inl_restore_clone_lookup, AllCaseEqs(), inl_restore_clone_get_instruction] >>
+       inline_clone_lookup, AllCaseEqs(), inl_restore_clone_get_instruction] >>
   rpt strip_tac >> gvs[] >>
   gvs[inl_restore_clone_get_instruction, AllCaseEqs()] >>
   rename1 `lookup_block l fn.fn_blocks = SOME bb` >>
@@ -379,7 +371,7 @@ Proof
      disch_then (qspecl_then [`x`,`p`,`(STRCAT p closing.bb_label,SUC r)`,
         `(lbl,k)`,`closing.bb_label`,`SUC r`] mp_tac) >> simp[]) >>
   gvs[] >>
-  fs[clone_function_def, inl_restore_clone_lookup, inl_restore_clone_get_instruction,
+  fs[clone_function_def, inline_clone_lookup, inl_restore_clone_get_instruction,
     AllCaseEqs()] >>
   gvs[inl_restore_clone_get_instruction, AllCaseEqs(), clone_instruction_def,
       inline_da_clone_operand_var, stringTheory.STRCAT_11] >>
@@ -648,4 +640,185 @@ Proof
   fs[inline_da_clone_layout_def, rewrite_inline_insts_append,
      MAP_APPEND, DROP_APPEND, TAKE_APPEND1] >>
   simp_tac bool_ss [GSYM MAP_DROP] >> simp[DROP_EQ_NIL, TAKE_APPEND1]
+QED
+
+Theorem inl_restore_rewrite_edge_origin[local]:
+  MEM j (FST (rewrite_inline_inst args outs ret (clone_instruction p labs i) k)) /\
+  is_pointer_preserving_op j.inst_opcode /\
+  MEM (Var u) j.inst_operands /\ MEM v j.inst_outputs ==>
+  MEM (Var u) args \/
+  (?x. u = STRCAT p x /\ MEM (Var x) i.inst_operands /\
+     ((i.inst_opcode = RET \/ i.inst_opcode = RETFMP) \/
+      is_pointer_preserving_op i.inst_opcode /\
+      ?y. v = STRCAT p y /\ MEM y i.inst_outputs))
+Proof
+  Cases_on `is_param_opcode i.inst_opcode` >-
+    (Cases_on `k < LENGTH args` >>
+     simp[rewrite_inline_inst_def, clone_instruction_def] >> strip_tac >> gvs[]
+     >- metis_tac[EL_MEM] >>
+     Cases_on `i.inst_opcode` >> fs[is_param_opcode_def, is_pointer_preserving_op_def]) >>
+  Cases_on `i.inst_opcode = RET \/ i.inst_opcode = RETFMP`
+  >- (simp[rewrite_inline_inst_def, clone_instruction_def, MEM_APPEND, indexedListsTheory.MEM_MAPi] >>
+      strip_tac >> gvs[] >>
+      disj2_tac >>
+      `MEM (Var u) (MAP (clone_operand p labs) i.inst_operands)` by
+        (dxrule_then assume_tac EL_MEM >> fs[MEM_FILTER] >>
+         metis_tac[rich_listTheory.MEM_TAKE]) >>
+      gvs[inline_da_clone_operand_var]) >>
+  simp[rewrite_inline_inst_def, clone_instruction_def, inline_da_clone_operand_var,
+       MEM_MAP] >> strip_tac >> gvs[inline_da_clone_operand_var, MEM_MAP] >>
+  metis_tac[]
+QED
+
+Theorem inl_restore_raw_splice_edge_origin[local]:
+  inline_call_site p ret n caller callee b k = (next,raw) ==>
+  !u v. inline_ptr_edge raw u v ==>
+    inline_ptr_edge caller u v \/
+    (?x y. u = STRCAT p x /\ v = STRCAT p y /\ inline_ptr_edge callee x y) \/
+    MEM (Var u) (rotate_invoke_ops (EL k (EL b caller.fn_blocks).bb_instructions).inst_operands) \/
+    (?x j. u = STRCAT p x /\ MEM j (fn_insts callee) /\
+           (j.inst_opcode = RET \/ j.inst_opcode = RETFMP) /\ MEM (Var x) j.inst_operands)
+Proof
+  rpt strip_tac >>
+  qpat_x_assum `inline_ptr_edge raw _ _` (strip_assume_tac o REWRITE_RULE [inline_ptr_edge_def]) >>
+  `MEM i (fn_insts (SND (inline_call_site p ret n caller callee b k)))` by simp[] >>
+  drule inline_call_site_fields_origin >> strip_tac
+  >- metis_tac[inline_ptr_edge_def]
+  >- fs[is_pointer_preserving_op_def] >>
+  gvs[oEL_THM] >>
+  `?cb ci idx. MEM cb (clone_function p callee).fn_blocks /\
+      MEM ci cb.bb_instructions /\ MEM ri (FST (rewrite_inline_inst
+        (rotate_invoke_ops (EL k (EL b caller.fn_blocks).bb_instructions).inst_operands)
+        (EL k (EL b caller.fn_blocks).bb_instructions).inst_outputs ret ci idx))` by
+    (fs[MEM_fn_insts_blocks_iff] >> metis_tac[rewrite_inline_blocks_mem]) >>
+  `MEM ci (fn_insts (clone_function p callee))` by
+    metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM] >>
+  drule clone_function_inst_origin >> strip_tac >>
+  fs[inline_inst_fields_def] >>
+  `is_pointer_preserving_op ri.inst_opcode /\ MEM (Var u) ri.inst_operands /\
+    MEM v ri.inst_outputs` by simp[] >>
+  drule_all inl_restore_rewrite_edge_origin >> strip_tac >>
+  metis_tac[inline_ptr_edge_def]
+QED
+
+Theorem inl_restore_splice_edge_origin:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,k) ==>
+  !u v. inline_ptr_edge out u v ==>
+    inline_ptr_edge caller u v \/
+    (?x y. u = STRCAT (inline_prefix ist.is_inline_count) x /\
+           v = STRCAT (inline_prefix ist.is_inline_count) y /\
+           inline_ptr_edge callee x y) \/
+    MEM (Var u) (rotate_invoke_ops (EL k (EL b caller.fn_blocks).bb_instructions).inst_operands) \/
+    (?x j. u = STRCAT (inline_prefix ist.is_inline_count) x /\ MEM j (fn_insts callee) /\
+           (j.inst_opcode = RET \/ j.inst_opcode = RETFMP) /\ MEM (Var x) j.inst_operands)
+Proof
+  strip_tac >> drule inline_one_site_cases >> strip_tac >>
+  gvs[] >>
+  drule inl_restore_raw_splice_edge_origin >>
+  simp[inline_ptr_edge_fields, inline_ptr_fields_fix_phis]
+QED
+
+Theorem inl_restore_derived_in_fn_all_vars[local]:
+  MEM a (cfgTransform$fn_all_vars fn) ==>
+  pointer_derived_vars fn {a} SUBSET set (cfgTransform$fn_all_vars fn)
+Proof
+  strip_tac >> irule pointer_derived_vars_least >> simp[] >>
+  fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+  metis_tac[cfgTransformProofsTheory.inst_output_in_fn_all_vars]
+QED
+
+Theorem inl_restore_call_use_excluded:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  inl_restore_confined fn opening a mids closing r /\
+  MEM i (fn_insts fn) /\ MEM i.inst_opcode [INVOKE;RET;RETFMP] /\
+  MEM (Var u) i.inst_operands /\ (EL a opening.bb_instructions).inst_outputs = [v] ==>
+  u NOTIN pointer_derived_vars fn {v}
+Proof
+  strip_tac >> irule inl_restore_excludes_external_uses >>
+  qexistsl_tac [`a`, `closing`, `i`, `mids`, `opening`, `r`] >> simp[] >>
+  fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def, EVERY_MEM] >>
+  (conj_tac >- (CCONTR_TAC >> gvs[]) >>
+   strip_tac >>
+   qpat_x_assum `!j. MEM j (if _ then _ else _) ==> ~MEM _ _ /\ _`
+     (qspec_then `i` mp_tac) >> simp[])
+QED
+
+Theorem inl_restore_splice_caller_derived:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,k) /\
+  inliner_site_fresh C ist /\ MEM caller (reachable_ctx C).ctx_functions /\
+  extend_restore_ok caller.fn_blocks opening a mids closing r /\
+  inl_restore_confined caller opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] ==>
+  pointer_derived_vars out {v} SUBSET pointer_derived_vars caller {v}
+Proof
+  strip_tac >>
+  drule inl_restore_splice_edge_origin >> disch_then drule >> strip_tac >>
+  drule find_invoke_site_indices >> simp[] >> strip_tac >>
+  qabbrev_tac `call = EL k (EL b caller.fn_blocks).bb_instructions` >>
+  `MEM call (fn_insts caller)` by
+    (simp[Abbr `call`, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+  `MEM v (cfgTransform$fn_all_vars caller)` by
+    (fs[extend_restore_ok_def, LET_THM] >>
+     metis_tac[cfgTransformProofsTheory.inst_output_in_fn_all_vars, EL_MEM, MEM]) >>
+  `!u x. u IN pointer_derived_vars caller {v} ==>
+      u <> STRCAT (inline_prefix ist.is_inline_count) x` by
+    (drule inl_restore_derived_in_fn_all_vars >>
+     simp[SUBSET_DEF] >>
+     metis_tac[functionInlinerSiteFitFreshVarsTheory.inl_fit_reachable_var_fresh]) >>
+  `!u. MEM (Var u) (rotate_invoke_ops call.inst_operands) ==>
+      u NOTIN pointer_derived_vars caller {v}` by
+    (rpt strip_tac >>
+     `MEM (Var u) call.inst_operands` by
+       (Cases_on `call.inst_operands` >> fs[rotate_invoke_ops_def, MEM_APPEND]) >>
+     metis_tac[inl_restore_call_use_excluded, MEM]) >>
+  irule pointer_derived_vars_least >>
+  simp[roots_in_pointer_derived_vars, SUBSET_DEF] >>
+  rpt strip_tac >>
+  `inline_ptr_edge out u v'` by metis_tac[inline_ptr_edge_def] >>
+  metis_tac[inline_ptr_edge_def, pointer_derived_vars_forward, FINITE_INSERT, FINITE_EMPTY]
+QED
+
+Theorem inl_restore_splice_callee_derived:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,k) /\
+  inliner_site_fresh C ist /\ MEM caller (reachable_ctx C).ctx_functions /\
+  extend_restore_ok callee.fn_blocks opening a mids closing r /\
+  inl_restore_confined callee opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] ==>
+  pointer_derived_vars out {STRCAT (inline_prefix ist.is_inline_count) v} SUBSET
+  IMAGE (STRCAT (inline_prefix ist.is_inline_count)) (pointer_derived_vars callee {v})
+Proof
+  strip_tac >>
+  drule inl_restore_splice_edge_origin >> disch_then drule >> strip_tac >>
+  drule find_invoke_site_indices >> simp[] >> strip_tac >>
+  qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
+  qabbrev_tac `call = EL k (EL b caller.fn_blocks).bb_instructions` >>
+  `MEM call (fn_insts caller)` by
+    (simp[Abbr `call`, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
+  `!i w. MEM i (fn_insts caller) /\ MEM (Var w) i.inst_operands ==> !x. w <> STRCAT p x` by
+    (rpt strip_tac >>
+     `MEM w (cfgTransform$fn_all_vars caller)` by
+       (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+        metis_tac[cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars]) >>
+     simp[Abbr `p`] >> metis_tac[functionInlinerSiteFitFreshVarsTheory.inl_fit_reachable_var_fresh]) >>
+  `!u. MEM (Var u) (rotate_invoke_ops call.inst_operands) ==> !x. u <> STRCAT p x` by
+    (rpt strip_tac >>
+     `MEM (Var u) call.inst_operands` by
+       (qpat_assum `call.inst_operands = _`
+          (fn th => fs[th, rotate_invoke_ops_def, MEM_APPEND])) >>
+     metis_tac[]) >>
+  `!u i. MEM i (fn_insts callee) /\ (i.inst_opcode = RET \/ i.inst_opcode = RETFMP) /\
+     MEM (Var u) i.inst_operands ==> u NOTIN pointer_derived_vars callee {v}` by
+     (rpt strip_tac >> metis_tac[inl_restore_call_use_excluded, MEM]) >>
+  irule pointer_derived_vars_least >>
+  simp[roots_in_pointer_derived_vars, SUBSET_DEF, IN_IMAGE, PULL_EXISTS] >>
+  rpt strip_tac >>
+  rename1 `MEM w inst.inst_outputs` >>
+  rename1 `MEM (Var (STRCAT p x)) inst.inst_operands` >>
+  `inline_ptr_edge out (STRCAT p x) w` by metis_tac[inline_ptr_edge_def] >>
+  qpat_x_assum `!a b. inline_ptr_edge out a b ==> _` drule >> strip_tac >>
+  fs[stringTheory.STRCAT_11] >>
+  metis_tac[inline_ptr_edge_def, pointer_derived_vars_forward, FINITE_INSERT, FINITE_EMPTY]
 QED
