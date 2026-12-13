@@ -12,7 +12,10 @@ Ancestors
 
 (* The mapping declaration gives both the source reference and the compiled
    literal slot. Resolving it does not run an instruction or change a ghost. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem toplevel_map_sim_full[local]:
+  expr_map_pre_mods mods cenv cx env (TopLevelName ann (src,id)) es ==>
+  expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (TopLevelName ann (src,id)) es
 Proof
   strip_tac >>
   fs[expr_map_pre_mods_def] >>
@@ -51,7 +54,8 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> disch_then strip_assume_tac >>
   simp[mk_ptr_def, eval_operand_def, op_taint_def, op_prov_def,
-       ghost_kept_at_refl, stmt_state_rel_start_gas_obs] >>
+       ghost_kept_at_refl, bodyPtrDefsTheory.ctor_immutable_kept_def,
+       stmt_state_rel_start_gas_obs] >>
   conj_tac
   >- (qpat_assum `storage_well_formed_on cx es _` mp_tac >>
       simp[NoAsms, storage_well_formed_on_def, boolTheory.FORALL_BOOL,
@@ -59,14 +63,6 @@ Proof
   qpat_assum `ghost_inv_at _ _ _ _ _ es _ _ _` mp_tac >>
   simp[NoAsms, ghost_inv_at_def] >>
   disch_then (ACCEPT_TAC o CONJUNCT1)
-QED
-*)
-Theorem toplevel_map_sim_full[local]:
-  expr_map_pre_mods mods cenv cx env (TopLevelName ann (src,id)) es ==>
-  expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (TopLevelName ann (src,id)) es
-Proof
-  cheat
 QED
 
 Theorem body_expr_full_ok_map:
