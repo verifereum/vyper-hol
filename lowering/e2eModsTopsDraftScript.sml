@@ -8548,7 +8548,13 @@ val linked_registered_body_apply_premises_tac =
 val linked_registered_body_apply_close_tac =
   qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx`
     (PURE_REWRITE_TAC o single o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
-  simp[NoAsms, Abbr `native_Q`, Abbr `native_R`, Abbr `native_ret`, Abbr `installed`];
+  disch_then (mp_then Any irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono) >>
+  reverse conj_tac >-
+    (simp[NoAsms, Abbr `native_R`, Abbr `native_ret`, Abbr `installed`] >>
+     rpt gen_tac >> strip_tac >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  simp[NoAsms, Abbr `native_Q`] >>
+  rpt gen_tac >> disch_then (qx_choose_then `body_ce` strip_assume_tac) >>
+  qexists_tac `body_ce` >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC;
 
 (* Prepend the very path that selected the body witness and run the
    native consumer without weakening its focus and terminal alternatives. *)

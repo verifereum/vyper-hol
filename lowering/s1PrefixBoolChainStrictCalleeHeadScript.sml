@@ -130,7 +130,8 @@ Resume bool_chain_strict_callee_head_prefix[raw]:
      next expr_vv_res_ok ds
      (si,sh_si,DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),sup_ops,svs,
       TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs)
-     (at_defaults,t,G,tn)` by simp[] >>
+     (at_defaults,t,G,tn)` by
+    (pure_rewrite_tac [MAP, FLAT, APPEND_NIL] >> first_assum ACCEPT_TAC) >>
   pop_assum (irule_at Any) >>
   qexistsl [`DROP (LENGTH es) (MAP SND args)`,`[]`,`svs`,`TAKE (LENGTH es) (MAP SND args)`,
     `t`,`at_defaults`,`sup_ops`,`sh_si`,`TAKE (LENGTH es) pvs`,`rank`,`[]`,`[]`,
