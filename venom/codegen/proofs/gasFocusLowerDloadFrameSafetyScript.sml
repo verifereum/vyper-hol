@@ -35,7 +35,7 @@ Ancestors lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAl
   lowerDloadSafetyTaintWidth lowerDloadSafetyHashLog lowerDloadSafetyImmutableWriteEffects
   lowerDloadSafetyWriteAssembly lowerDloadSafetyValues
   lowerDloadPtrHash[qualified]
-  irSupply venomWf unitShapeDefs unitTransformDefs fmpStepStructural[qualified]
+  irSupply rtaSupplyProofs[qualified] venomWf unitShapeDefs unitTransformDefs fmpStepStructural[qualified]
   gasFocusLowerDloadCutGuards lowerDloadPtrControlInversion lowerDloadPtrBlockEntry
   lowerDloadSafetyKernel lowerDloadPtrRawReachable lowerDloadReturnOrdinary
   lowerDloadSafetyAdvance lowerDloadSafetyLocations lowerDloadSafetyRestore[qualified]
@@ -2640,7 +2640,7 @@ Resume ld_frame_normal_ptr_rows[below_fmp]:
      strip_tac >> gvs[]) >>
   qpat_assum `dload_prefix_match pfuel C' PH emitted n t0 H0 un0 t H un`
     (mp_then (Pat `dload_prefix_match`) mp_tac lowerDloadPtrJointSafetyTheory.dload_prefix_allocas_below_fmp) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[] >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> asm_simp_tac bool_ss [] >>
   rpt strip_tac >>
   qpat_x_assum `!k. k < n /\ _ ==> k = 0 /\ _` drule_all >>
   strip_tac >> gvs[listTheory.EL]
@@ -3397,9 +3397,8 @@ Resume ld_frame_actual_occurrence[dload]:
   qpat_x_assum `gn = ld_image f` SUBST_ALL_TAC >>
   `set (fn_ir_inst_ids fn) = {id | ?i. MEM i (fn_insts fn) /\ i.inst_id = id}` by
     (`fn_ir_inst_ids fn = MAP (\i. i.inst_id) (fn_insts fn)` by
-       simp[fn_ir_inst_ids_def, fn_insts_def, block_ir_inst_ids_def,
-         venomWfPropsTheory.fn_insts_blocks_flat, listTheory.MAP_FLAT,
-         MAP_MAP_o, combinTheory.o_DEF] >>
+       simp_tac bool_ss [fn_ir_inst_ids_def, fn_insts_def,
+         rtaSupplyProofsTheory.fn_insts_blocks_inst_ids] >>
      simp[EXTENSION,MEM_MAP] >> metis_tac[]) >>
   `r.dr_scratch = FDOM t0.vs_allocas DIFF set (fn_ir_inst_ids fn)` by
     (qpat_x_assum `!k. _ ==> (EL k (r::rs)).dr_scratch = _` (qspec_then `0` mp_tac) >>
