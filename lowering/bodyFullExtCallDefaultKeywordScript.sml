@@ -568,7 +568,6 @@ Resume extcall_operand_materialized_full[ghost]:
   simp[] >> suspend "purity"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume extcall_operand_materialized_full[purity]:
   `wb_frame cenv es ee sa s0 z` by
     (qpat_assum `expr_post H ctx func cenv cx e es sa sc s0 ee v src z`
@@ -578,6 +577,17 @@ Resume extcall_operand_materialized_full[purity]:
        (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [venomMemDefsTheory.alloca_inv_def])) >>
   conj_tac
   >- metis_tac[] >>
+  conj_tac
+  >- (`ctor_immutable_kept lo [] cenv cx z tn' u tm` by
+        (simp_tac (srw_ss()) [ctor_immutable_kept_def] >> rpt strip_tac
+         >- (qpat_assum `!a n. _ ==> mem_bytes_at a n u.vs_memory = _`
+               (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+             impl_tac >- decide_tac >> disch_then ACCEPT_TAC) >>
+         qpat_assum `!i. ~(_ <= i /\ i < _) ==> (i IN tm.t_mem <=> i IN tn'.t_mem)`
+           (qspec_then `i` mp_tac) >> impl_tac >- decide_tac >> simp[]) >>
+      drule_all_then ACCEPT_TAC
+        (SIMP_RULE (srw_ss()) [listTheory.APPEND_NIL]
+          (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append))) >>
   conj_tac
   >- (irule materialize_fresh_store_frame >>
       qpat_assum `FLOOKUP z.vs_allocas sm.cs_next_id = SOME (_,type_memory_size ltv)`
@@ -610,10 +620,6 @@ Resume extcall_operand_materialized_full[purity]:
       qpat_assum `eval_expr cx e (es with gas_obs := _) = (INL tv,ee)`
         (mp_then Any mp_tac effect_free_source_projection) >> simp[]) >>
   first_assum ACCEPT_TAC
-QED
-*)
-Resume extcall_operand_materialized_full[purity]:
-  cheat
 QED
 
 Finalise extcall_operand_materialized_full

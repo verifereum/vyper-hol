@@ -10,7 +10,7 @@ Ancestors
   loweringShapeRules venomMemDefs finite_map exprSimExtCallCase exprSafeOperand
   bodyPtrBytestringBuiltinsWindowGhost exprSimProps loweringPosts
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
-Libs horizonTypeLib
+Libs horizonTypeLib pureFrameLib
 
 (* Retain the write's exact memory and ghost frame at the PC after MSTORE.
    The short selector-tail post forgets these once it has read the four bytes. *)
@@ -373,7 +373,7 @@ QED
 (* The selector-only branch of extcall_request_buffer_layout.  The three
    compiler equations select the allocation, store and final offset cuts;
    the positional list is empty, independently of the evaluated keywords. *)
-Theorem extcall_selector_packing_ready:
+Theorem extcall_selector_packing_ready_lo_frame:
   vals = [] /\ LENGTH vals = LENGTH argvs /\ LENGTH argvs = LENGTH arg_types /\
   mid = w2n (calldata_method_id
     (function_selector fname (vyper_to_abi_types (get_tenv cx) arg_types))) /\
@@ -418,6 +418,8 @@ Theorem extcall_selector_packing_ready:
       FLOOKUP s.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
       aid < se.cs_next_id)) ==>
   ?calldata t Gf tf.
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+      (i IN tf.t_mem ==> i IN tn.t_mem)) /\
     build_ext_calldata (get_tenv cx) fname arg_types argvs = SOME calldata /\
     extcall_request_ready st0 ctx func cenv cx rt es sa s0 sp stat
       addr value gas ba.buf_operand off (Lit 4w) cap target value_opt calldata
@@ -652,6 +654,12 @@ Proof
        (drule_all_then mp_tac) >>
      simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
   qexistsl [`bs`,`t`,`Gf`,`tf`] >>
+  conj_tac
+  >- (gen_tac >> disch_tac >> conj_tac
+      >- (qpat_assum `!a k. a+k <= w2n w \/ _ ==> _` irule >> decide_tac) >>
+      disch_tac >>
+      qpat_assum `!j. j < s.vs_alloca_next /\ j IN tf.t_mem ==> j IN tn.t_mem`
+        irule >> asm_rewrite_tac[] >> decide_tac) >>
   simp[extcall_request_ready_def,eval_operand_def,safe_operand_def] >>
   conj_tac >- (qexists `H` >> simp[]) >>
   conj_tac >- (qexistsl [`se.cs_next_id`,`n`] >> simp[]) >>
@@ -684,3 +692,6 @@ Proof
   qpat_assum `regions_disjoint (w2n w) n _ _` mp_tac >>
   rewrite_tac[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
 QED
+
+Theorem extcall_selector_packing_ready =
+  pureFrameLib.drop_frame extcall_selector_packing_ready_lo_frame

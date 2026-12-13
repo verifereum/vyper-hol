@@ -13,7 +13,7 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 Libs horizonTypeLib pureFrameLib
 
-Theorem abi_encode_saved_store_static_pure:
+Theorem abi_encode_saved_store_static_pure_lo_frame:
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix a u Gu tu /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
@@ -41,6 +41,8 @@ Theorem abi_encode_saved_store_static_pure:
      (shared < first.cs_next_id \/ last.cs_next_id <= shared)) /\
   compile_store_memory ce src (Var head) ty ty a = ((),c) /\ fn_has_code a c func /\ ci_mono a c ==>
   ?z Gz tz.
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz /\
@@ -112,11 +114,13 @@ Proof
     asm_rewrite_tac[]) >>
   qpat_assum `LENGTH (enc at av) = hs` (fn th =>
     disch_then (qx_choosel_then [`z`,`Gz`,`tz`] (strip_assume_tac o PURE_REWRITE_RULE [th]))) >>
-  `(pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
+  `(!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+        (j IN tz.t_mem ==> j IN tu.t_mem)) /\
+    (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz` by
     (mp_tac (Q.INST [`v` |-> `z`,`Gv` |-> `Gz`,`tv` |-> `tz`,
-         `ids` |-> `{}`,`outs` |-> `[(pbase+dst_offset+h,hs)]`] abi_encode_saved_state_phase_pure) >>
+         `ids` |-> `{}`,`outs` |-> `[(pbase+dst_offset+h,hs)]`] abi_encode_saved_state_phase_pure_lo_frame) >>
       impl_tac >- (simp_tac (srw_ss()) [IN_INSERT, EVERY_DEF] >>
         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (decide_tac >> NO_TAC) >>
         TRY (qexistsl_tac [`inst`,`root`] >> asm_rewrite_tac[] >> NO_TAC) >>
@@ -134,6 +138,9 @@ Proof
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac >> metis_tac[]) >>
   disch_then ACCEPT_TAC
 QED
+
+Theorem abi_encode_saved_store_static_pure =
+  pureFrameLib.drop_frame abi_encode_saved_store_static_pure_lo_frame
 
 Theorem abi_encode_saved_store_static =
   pureFrameLib.drop_frame abi_encode_saved_store_static_pure
@@ -187,7 +194,7 @@ Proof
   cheat
 QED
 
-Theorem abi_encode_saved_store_dynamic_input_pure:
+Theorem abi_encode_saved_store_dynamic_input_pure_lo_frame:
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix a u Gu tu /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
@@ -231,6 +238,8 @@ Theorem abi_encode_saved_store_dynamic_input_pure:
   abi_encode_child_suffix (Var head) (Var cursor) offset len mid = (len,c) /\
   fn_has_code a mid func /\ fn_has_code mid c func /\ ci_mono a c ==>
   ?z Gz tz.
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz /\
@@ -324,12 +333,14 @@ Proof
   qunabbrev_tac `sites` >>
   `abi_member_head_size at = 32` by
     (qpat_assum `is_dynamic at` (fn th => simp_tac bool_ss [abi_member_head_size_def,th])) >>
-  `(pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
+  `(!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+        (j IN tz.t_mem ==> j IN tu.t_mem)) /\
+    (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz` by
     (mp_tac (Q.INST [`v` |-> `z`,`Gv` |-> `Gz`,`tv` |-> `tz`,
         `ids` |-> `loc INSERT window_alloca_sites func (frag_ids a mid)`,
-        `outs` |-> `[(pbase+dst_offset+h,32);(pbase+dst_offset+off,LENGTH (enc at av))]`] abi_encode_saved_state_phase_pure) >>
+        `outs` |-> `[(pbase+dst_offset+h,32);(pbase+dst_offset+off,LENGTH (enc at av))]`] abi_encode_saved_state_phase_pure_lo_frame) >>
       impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
         simp_tac (srw_ss()) [EVERY_DEF] >> rpt conj_tac >> TRY (decide_tac >> NO_TAC) >>
         qx_gen_tac `j` >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -340,6 +351,9 @@ Proof
       disch_then ACCEPT_TAC) >>
   qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[]
 QED
+
+Theorem abi_encode_saved_store_dynamic_input_pure =
+  pureFrameLib.drop_frame abi_encode_saved_store_dynamic_input_pure_lo_frame
 
 Theorem abi_encode_saved_store_dynamic_pure:
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn

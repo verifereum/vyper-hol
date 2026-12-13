@@ -2,7 +2,7 @@
 Theory bodyFullExtCallPosWord
 Ancestors
   bodyFullShadowBodyInv
-  bodyFullPreds bodyFullUnwrap gasOutcomeFullCompose bodySimFull gasOutcomeFull
+  bodyFullPreds bodyFullUnwrapWord gasOutcomeFullCompose bodySimFull gasOutcomeFull
   exprSimMemDefs loweringPosts bodyPtrDefs gasShadowCompile compileEnv context
   exprSimMemorySource exprLowering exprSimDefs stmtSimProps exprLoweringProps
   exprOperandVar exprSimHyps exprSimSource contextRawReachable unitMemInv
@@ -40,7 +40,67 @@ Proof
   gvs[ext_call_arg_value_def, compile_snapshot_vv_def, vv_type_def]
 QED
 
-(* TEMPORARILY CHEATED - root conjunct, abi-ext
+Theorem extcall_request_snapshot_word_owned_full:
+  body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods cenv cx env e es /\
+  comp_bind (compile_expr cenv (expr_type e) e)
+    (\vv. compile_snapshot_vv cenv F
+      (ext_call_arg_value (lowered_value_type cenv e) vv)) sa = (sv,sb) /\
+  comp_bind (compile_expr (gas_shadow_env T cenv) (expr_type (gas_shadow_expr e)) (gas_shadow_expr e))
+    (\vv. compile_snapshot_vv cenv F
+      (ext_call_arg_value (lowered_value_type cenv (gas_shadow_expr e)) vv))
+    shadow_sa = (sv,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
+  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
+  gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
+  MEM shadow_func shadow_ctx.ctx_functions /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
+  return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s0 /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
+  ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
+  s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!vv sm. compile_expr cenv (expr_type e) e sa = (vv,sm) ==>
+    is_word_type (vv_type (ext_call_arg_value (lowered_value_type cenv e) vv))) ==>
+  gas_outcome_full_mods
+    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+    (\H res ee G tn t. ?v tag op raw. res = INL v /\ sv = StackValue tag op /\
+      read_result cx raw ee = (INL v,ee) /\
+      vv_holds cenv cx (lowered_value_type cenv e) raw sv ee t /\
+      vv_at cenv cx (lowered_value_type cenv e) sa sb ee raw sv t /\
+      ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn t /\
+      vv_store_bound cx (expr_type e) (lowered_value_type cenv e) ee raw sv t /\
+      (~is_word_type (lowered_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
+      (is_word_type (expr_type e) ==> safe_operand sb op) /\
+      stmt_state_rel H ctx func cenv cx ee t /\
+      storage_well_formed_on cx ee (FST H) /\
+      return_buf_frame d cenv sb t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
+      alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
+      t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      wb_frame cenv es ee sa s0 t /\
+      (~expr_has_effect e ==> pure_frame cenv func es sa s0 t) /\
+      (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
+      (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
+      (~expr_has_effect e ==>
+        (ee with <|gas_obs := []; outcomes := NONE; requests := []; storage_trace := []|>) =
+        (es with <|gas_obs := []; outcomes := NONE; requests := []; storage_trace := []|>)))
+    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+      (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
   strip_tac >>
   irule gas_outcome_full_mods_initial_domain >>
@@ -95,72 +155,7 @@ Proof
     bodySimFullMainWidenedFactsTheory.vv_post_mods_wide >> strip_tac >>
   suspend "compose"
 QED
-*)
-Theorem extcall_request_snapshot_word_owned_full:
-  body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-  shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  body_const_cells_agree mods cx env es /\
-  expr_body_pre_mods mods cenv cx env e es /\
-  comp_bind (compile_expr cenv (expr_type e) e)
-    (\vv. compile_snapshot_vv cenv F
-      (ext_call_arg_value (lowered_value_type cenv e) vv)) sa = (sv,sb) /\
-  comp_bind (compile_expr (gas_shadow_env T cenv) (expr_type (gas_shadow_expr e)) (gas_shadow_expr e))
-    (\vv. compile_snapshot_vv cenv F
-      (ext_call_arg_value (lowered_value_type cenv (gas_shadow_expr e)) vv))
-    shadow_sa = (sv,shadow_sb) /\
-  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
-  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
-  gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
-  MEM shadow_func shadow_ctx.ctx_functions /\
-  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
-  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
-  (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
-  return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx es s0 /\
-    storage_well_formed_on cx es (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
-  ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
-  s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  (!vv sm. compile_expr cenv (expr_type e) e sa = (vv,sm) ==>
-    is_word_type (vv_type (ext_call_arg_value (lowered_value_type cenv e) vv))) ==>
-  gas_outcome_full_mods
-    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
-    (\H res ee G tn t. ?v tag op raw. res = INL v /\ sv = StackValue tag op /\
-      read_result cx raw ee = (INL v,ee) /\
-      vv_holds cenv cx (lowered_value_type cenv e) raw sv ee t /\
-      vv_at cenv cx (lowered_value_type cenv e) sa sb ee raw sv t /\
-      ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn t /\
-      vv_store_bound cx (expr_type e) (lowered_value_type cenv e) ee raw sv t /\
-      (~is_word_type (lowered_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
-      (is_word_type (expr_type e) ==> safe_operand sb op) /\
-      stmt_state_rel H ctx func cenv cx ee t /\
-      storage_well_formed_on cx ee (FST H) /\
-      return_buf_frame d cenv sb t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-      alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
-      ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
-      t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      wb_frame cenv es ee sa s0 t /\
-      (~expr_has_effect e ==> pure_frame cenv func es sa s0 t) /\
-      (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
-      (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
-      (~expr_has_effect e ==>
-        (ee with <|gas_obs := []; outcomes := NONE; requests := []; storage_trace := []|>) =
-        (es with <|gas_obs := []; outcomes := NONE; requests := []; storage_trace := []|>)))
-    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-      (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
-Proof
-  cheat
-QED
 
-(*
 Resume extcall_request_snapshot_word_owned_full[compose]:
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >>
@@ -183,9 +178,8 @@ Resume extcall_request_snapshot_word_owned_full[compose]:
       gvs[expr_exit_def, halt_exit_def, expr_exit_INR_type]) >>
   suspend "read"
 QED
-*)
 
-(*
+
 Resume extcall_request_snapshot_word_owned_full[read]:
   qx_genl_tac [`marks`,`res`,`ee`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
@@ -243,10 +237,15 @@ Resume extcall_request_snapshot_word_owned_full[read]:
     (drule vyperEvalExprPreservesScopesDomTheory.eval_expr_preserves_scopes_dom >> simp[]) >>
   suspend "unwrap"
 QED
-*)
 
-(*
+
 Resume extcall_request_snapshot_word_owned_full[unwrap]:
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
+     (impl_tac >- fs[storage_trace_domain_def]) >>
+     simp[vv_post_def] >> strip_tac >>
+     drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
   `?rty. evaluate_type (get_tenv cx) (expr_type e) = SOME rty /\
       (!v. read_result cx tv ee = (INL v,ee) ==> value_has_type rty v)` by
     (drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
@@ -267,7 +266,7 @@ Resume extcall_request_snapshot_word_owned_full[unwrap]:
   qpat_assum `is_word_type (expr_type e)`
     (fn th => drule_at (Pat `unwrap_value _ _ sm = _`)
       (SIMP_RULE (srw_ss()) [th]
-        (Q.INST [`e` |-> `e`, `cenv` |-> `cenv`] unwrap_value_origin_ptr))) >>
+        (Q.INST [`e` |-> `e`, `cenv` |-> `cenv`] unwrap_word_value_origin_ptr_lo_frame))) >>
   disch_then (drule_at (Pat `compile_expr _ _ e sa = _`)) >>
   disch_then (drule_at (Pat `vv_store_bound _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
@@ -276,8 +275,18 @@ Resume extcall_request_snapshot_word_owned_full[unwrap]:
   simp[] >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`d`,`ctx`,`PG`,`DF`] mp_tac) >>
   impl_tac >-
-    (simp[] >> qpat_x_assum `cenv.ce_is_ctor /\ _ ==> _` mp_tac >> simp[]) >>
+    (simp[] >> strip_tac >>
+     qpat_assum `cenv.ce_is_ctor /\ vv_location shadow_vv = SOME LocCode ==> _`
+       (drule_all_then (qx_choose_then `val` strip_assume_tac)) >>
+     qexists_tac `val` >> simp[]) >>
   strip_tac >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 z tn'` by
+    (simp[ctor_immutable_kept_def] >> rpt strip_tac >>
+     first_assum irule >> decide_tac) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
+    drule_all_then ACCEPT_TAC
+      (SIMP_RULE bool_ss [listTheory.APPEND_NIL]
+        (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
@@ -287,9 +296,7 @@ Resume extcall_request_snapshot_word_owned_full[unwrap]:
   strip_tac >> simp[] >>
   suspend "post"
 QED
-*)
 
-(*
 Resume extcall_request_snapshot_word_owned_full[post]:
   `~expr_has_effect e ==>
     (ee with <|gas_obs := []; outcomes := NONE; requests := []; storage_trace := []|>) =
@@ -329,8 +336,6 @@ Resume extcall_request_snapshot_word_owned_full[post]:
   fs[vv_holds_def, vv_at_def, ptr_vv_ok_def, read_result_def, return_def,
      vv_store_bound_def]
 QED
-*)
 
-(*
+
 Finalise extcall_request_snapshot_word_owned_full
-*)

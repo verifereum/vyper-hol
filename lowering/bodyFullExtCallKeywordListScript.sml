@@ -70,48 +70,6 @@ Proof
   drule eval_expr_preserves_scopes_dom >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  Cases_on `k = EKDefault /\ ~is_word_type rt`
-  >- (gvs[ext_call_kw_type_def] >>
-      drule_all extcall_kwarg_default_owned_lookup_full >>
-      disch_then (qspec_then `PG` assume_tac) >>
-      first_x_assum (mp_tac o MATCH_MP extcall_keyword_outcome_allocations_mods) >>
-      disch_tac >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      goal_assum (drule_at Any) >> simp[] >> rpt gen_tac >> strip_tac >>
-      `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
-        (qpat_assum `res = INL v` SUBST_ALL_TAC >>
-         drule keyword_head_scope_domains >> simp[]) >>
-      qexists_tac `v` >> gvs[] >> qexists_tac `aid` >> simp[] >>
-      first_assum ACCEPT_TAC) >>
-  `dt = rt /\
-   lower_value compile_expr cenv (ext_call_kw_type rt k) e sa = (op,sb)` by
-    (Cases_on `lower_value compile_expr cenv (ext_call_kw_type rt k) e sa` >>
-     qpat_assum `compile_ext_call_kwarg _ _ _ _ e _ = _` mp_tac >>
-     Cases_on `k` >>
-     gvs[ext_call_kw_type_def, compile_ext_call_kwarg_def, comp_bind_def,
-         comp_return_def]) >>
-  `!x. op = Var x ==> not_fresh_at sb x` by
-    ((drule compiler_lower_value_var >> simp[cj 1 compiler_compile_var] >> (metis_tac[cj 1 compiler_compile_var, compiler_lower_value_var]))) >>
-  qpat_x_assum `dt = rt` (SUBST_ALL_TAC o SYM) >>
-  drule_all extcall_kwarg_scalar_full >>
-  disch_then (qspec_then `PG` (mp_tac o MATCH_MP extcall_keyword_outcome_allocations_mods)) >>
-  disch_tac >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  goal_assum (drule_at Any) >> simp[] >> rpt gen_tac >> strip_tac >>
-  rename1 `expr_post H ctx func cenv cx e es sa sb s0 ee v op t` >>
-  `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
-    (qpat_assum `res = INL v` SUBST_ALL_TAC >>
-     drule keyword_head_scope_domains >> simp[]) >>
-  `is_word_type (expr_type e)` by
-    (Cases_on `k` >> gvs[ext_call_kw_type_def,is_word_type_def]) >>
-  qpat_assum `expr_post H ctx func cenv cx e es sa sb s0 ee v op t`
-    (assume_tac o MATCH_MP exprSimWordArgsTheory.expr_post_frame) >>
-  qexists_tac `v` >>
-  gvs[expr_post_def] >> Cases_on `k` >>
-  gvs[ext_call_kw_type_def, is_word_type_def, bodyPtrDefsTheory.ptr_val_ok_def]
-QED
-*)
 Theorem extcall_keyword_head_outcome:
   body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -177,37 +135,49 @@ Theorem extcall_keyword_head_outcome:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `k = EKDefault /\ ~is_word_type rt`
+  >- (gvs[ext_call_kw_type_def] >>
+      drule_all extcall_kwarg_default_owned_lookup_full >>
+      disch_then (qspec_then `PG` assume_tac) >>
+      first_x_assum (mp_tac o MATCH_MP extcall_keyword_outcome_allocations_mods) >>
+      disch_tac >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      goal_assum (drule_at Any) >> simp[] >> rpt gen_tac >> strip_tac >>
+      `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
+        (qpat_assum `res = INL v` SUBST_ALL_TAC >>
+         drule keyword_head_scope_domains >> simp[]) >>
+      qexists_tac `v` >> gvs[] >> qexists_tac `aid` >> simp[] >>
+      first_assum ACCEPT_TAC) >>
+  `dt = rt /\
+   lower_value compile_expr cenv (ext_call_kw_type rt k) e sa = (op,sb)` by
+    (Cases_on `lower_value compile_expr cenv (ext_call_kw_type rt k) e sa` >>
+     qpat_assum `compile_ext_call_kwarg _ _ _ _ e _ = _` mp_tac >>
+     Cases_on `k` >>
+     gvs[ext_call_kw_type_def, compile_ext_call_kwarg_def, comp_bind_def,
+         comp_return_def]) >>
+  `!x. op = Var x ==> not_fresh_at sb x` by
+    ((drule compiler_lower_value_var >> simp[cj 1 compiler_compile_var] >> (metis_tac[cj 1 compiler_compile_var, compiler_lower_value_var]))) >>
+  qpat_x_assum `dt = rt` (SUBST_ALL_TAC o SYM) >>
+  drule_all extcall_kwarg_scalar_full >>
+  disch_then (qspec_then `PG` (mp_tac o MATCH_MP extcall_keyword_outcome_allocations_mods)) >>
+  disch_tac >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >> simp[] >> rpt gen_tac >> strip_tac >>
+  rename1 `expr_post H ctx func cenv cx e es sa sb s0 ee v op t` >>
+  `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
+    (qpat_assum `res = INL v` SUBST_ALL_TAC >>
+     drule keyword_head_scope_domains >> simp[]) >>
+  `is_word_type (expr_type e)` by
+    (Cases_on `k` >> gvs[ext_call_kw_type_def,is_word_type_def]) >>
+  qpat_assum `expr_post H ctx func cenv cx e es sa sb s0 ee v op t`
+    (assume_tac o MATCH_MP exprSimWordArgsTheory.expr_post_frame) >>
+  qexists_tac `v` >>
+  gvs[expr_post_def] >> Cases_on `k` >>
+  gvs[ext_call_kw_type_def, is_word_type_def, bodyPtrDefsTheory.ptr_val_ok_def]
 QED
 
 (* Fold the concrete keyword compiler and evaluator over the same suffix.
    The selected operands match source first-occurrence selection; evaluating
    a later duplicate still contributes its gas marks and frame. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  map_every qid_spec_tac
-    [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`dopt`,`go`,`vo`,`ks`] >>
-  Induct_on `xs` >> rpt gen_tac >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS)
-  >- (gvs[compile_ext_call_kwargs_def, comp_return_def] >>
-      irule (Q.INST [`res` |-> `INL ([] : value list)`, `ee` |-> `es`,
-                    `t` |-> `s0`, `G'` |-> `G0`, `tn'` |-> `tn0`]
-        (INST_TYPE [alpha |-> ``:value list``] gas_outcome_full_mods_pure)) >>
-      simp[evaluate_def, return_def] >>
-      qexistsl [`G0`, `s0`, `tn0`] >>
-      simp[gas_origin_ptr_path_rules, ghost_kept_at_refl, ext_call_kwarg_def,
-           exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs] >>
-      qx_gen_tac `H` >> strip_tac >>
-      `storage_well_formed_on cx (es with gas_obs := []) (FST H) <=>
-       storage_well_formed_on cx es (FST H)` by
-        (irule storage_well_formed_on_backends >> simp[]) >>
-      qpat_x_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
-        (qspec_then `H` mp_tac) >>
-      simp[] >> strip_tac >> gvs[ghost_inv_at_def, wb_frame_refl] >>
-      first_assum ACCEPT_TAC) >>
-  suspend "cons"
-QED
-*)
 Theorem extcall_request_keywords_owned_outcome:
   body_exprs_full_ok_mods mods exps cx xs /\ (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -287,10 +257,30 @@ Theorem extcall_request_keywords_owned_outcome:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
-  cheat
+  map_every qid_spec_tac
+    [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`dopt`,`go`,`vo`,`ks`] >>
+  Induct_on `xs` >> rpt gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS)
+  >- (gvs[compile_ext_call_kwargs_def, comp_return_def] >>
+      irule (Q.INST [`res` |-> `INL ([] : value list)`, `ee` |-> `es`,
+                    `t` |-> `s0`, `G'` |-> `G0`, `tn'` |-> `tn0`]
+        (INST_TYPE [alpha |-> ``:value list``] gas_outcome_full_mods_pure)) >>
+      simp[evaluate_def, return_def] >>
+      qexistsl [`G0`, `s0`, `tn0`] >>
+      simp[gas_origin_ptr_path_rules, ghost_kept_at_refl, ext_call_kwarg_def,
+           exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs] >>
+      qx_gen_tac `H` >> strip_tac >>
+      `storage_well_formed_on cx (es with gas_obs := []) (FST H) <=>
+       storage_well_formed_on cx es (FST H)` by
+        (irule storage_well_formed_on_backends >> simp[]) >>
+      qpat_x_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
+        (qspec_then `H` mp_tac) >>
+      simp[] >> strip_tac >>
+      gvs[ghost_inv_at_def, wb_frame_refl, ctor_immutable_kept_def] >>
+      first_assum ACCEPT_TAC) >>
+  suspend "cons"
 QED
 
-(*
 Resume extcall_request_keywords_owned_outcome[cons]:
   Cases_on `ks` >> fs[] >>
   rename1 `compile_ext_call_kwargs _ _ rt (k::ks) (e::xs) sa = _` >>
@@ -363,9 +353,7 @@ Resume extcall_request_keywords_owned_outcome[cons]:
   rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def] >>
   gvs[expr_exit_INR_type,halt_exit_def]
 QED
-*)
 
-(*
 Resume extcall_request_keywords_owned_outcome[tail]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   strip_tac >> disj1_tac >>
@@ -459,9 +447,7 @@ Resume extcall_request_keywords_owned_outcome[tail]:
           (qx_choose_then `vs` (MAP_EVERY assume_tac o CONJUNCTS)))))))) >>
   suspend "frames"
 QED
-*)
 
-(*
 Resume extcall_request_keywords_owned_outcome[frames]:
   `MAP FDOM ee.scopes = MAP FDOM mid.scopes /\
    MAP FDOM mid.scopes = MAP FDOM es.scopes` by simp[] >>
@@ -507,6 +493,9 @@ Resume extcall_request_keywords_owned_outcome[frames]:
      `FLOOKUP t.vs_allocas aid = SOME b` by simp[] >> simp[]) >>
   `s0.vs_alloca_next <= u.vs_alloca_next` by
     (irule arithmeticTheory.LESS_EQ_TRANS >> qexists `t.vs_alloca_next` >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e ++
+    FLAT (MAP (expr_accesses cenv.ce_modules) xs)) cenv cx s0 tn0 u tn2` by
+    (irule ctor_immutable_kept_append >> qexistsl_tac [`t`,`tn1`] >> simp[]) >>
   qexists `v::vs` >> simp[sumTheory.SUM_MAP_def] >>
   `!w. eval_operand op t = SOME w ==> eval_operand op u = SOME w` by
     (Cases_on `op` >> gvs[venomStateTheory.eval_operand_def]) >>
@@ -522,9 +511,7 @@ Resume extcall_request_keywords_owned_outcome[frames]:
   >- (fs[expr_val_rel_def, bodyPtrDefsTheory.ptr_val_ok_def] >> metis_tac[]) >>
   suspend "default_memory"
 QED
-*)
 
-(*
 Resume extcall_request_keywords_owned_outcome[default_memory]:
   (* The head allocation survives the suffix, with its bytes and taint frame. *)
   `eval_operand op u = SOME w` by simp[] >>
@@ -566,6 +553,5 @@ Resume extcall_request_keywords_owned_outcome[default_memory]:
       gvs[] >> strip_tac >> goal_assum (drule_at Any) >> simp[]) >>
   qexists `aid` >> simp[] >> decide_tac
 QED
-*)
 
-(* Finalise extcall_request_keywords_owned_outcome *)
+Finalise extcall_request_keywords_owned_outcome

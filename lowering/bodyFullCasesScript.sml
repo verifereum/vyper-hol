@@ -515,7 +515,37 @@ QED
 (* The joint twin of body_expr_stmt_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
 
 (* Compose the counted request with its return and ABI decoder outcomes. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem extcall_argument_accesses[local]:
+  MEM acc (FLAT (MAP (expr_accesses mods) args)) ==>
+  MEM acc (expr_accesses mods (Call ann (ExtCall stat skip sig opts) args dflt))
+Proof
+  `accesses_exprs args = FLAT (MAP accesses_expr args)` by
+    (Induct_on `args` >> simp[vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+  simp[MEM_FLAT,MEM_MAP,PULL_EXISTS] >> qx_gen_tac `e` >> strip_tac >>
+  qpat_x_assum `MEM acc (expr_accesses mods e)` mp_tac >>
+  simp[NoAsms,vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP] >>
+  qpat_assum `accesses_exprs args = _` (rewrite_tac o single) >>
+  simp[MEM_nub,MEM_FLAT,MEM_MAP,PULL_EXISTS,MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem body_extcall_case_full:
+  !cx v14 is_static skip_check sig opts es v15.
+    (!s'' target t nargs s'3' results t'.
+       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
+       nargs = LENGTH (FST (SND sig)) /\
+       eval_exprs cx (TAKE nargs (DROP 1 es)) s'3' = (INL results,t') ==>
+       body_exprs_full_ok_mods mods exps cx (DROP (1 + nargs) es)) /\
+    (!s'' target t nargs.
+       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
+       nargs = LENGTH (FST (SND sig)) ==>
+       body_exprs_full_ok_mods mods exps cx (TAKE nargs (DROP 1 es))) /\
+    body_exprs_full_ok_mods mods exps cx (TAKE 1 es) ==>
+    body_expr_full_ok_mods mods exps cx
+      (Call v14 (ExtCall is_static skip_check sig opts) es v15)
 Proof
   rpt gen_tac >> strip_tac >> PairCases_on `sig` >> fs[] >>
   irule extcall_body_full_ok_of_vv >> rpt gen_tac >> strip_tac >>
@@ -533,7 +563,7 @@ Proof
   irule (BETA_RULE (Q.SPEC
     `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`
     (Q.GEN `R` bodyFullBopInLiteralExitTheory.gas_outcome_full_mods_halt_room))) >>
-  ho_match_mp_tac (GEN_ALL extcall_request_full) >>
+  ho_match_mp_tac (GEN_ALL extcall_request_full_kept) >>
   qexistsl_tac [`vv`, `ty`, `tops`, `shadow_sb`, `shadow_sa`, `shadow_func`,
                 `sb`, `sa`, `mods`, `exps`, `env`, `d`] >>
   conj_tac >- simp[] >>
@@ -542,13 +572,16 @@ Proof
   conj_tac >- (rpt strip_tac >> gvs[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac extcall_return_full >>
+  mp_tac extcall_return_full_lo_frame >>
   (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
   (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
   disch_then (fn th =>
-    mp_tac extcall_ready_return_outcome >>
+    mp_tac extcall_ready_return_outcome_kept >>
     (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
-  disch_then ho_match_mp_tac >>
+  disch_then (fn th =>
+    irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+    irule_at Any th) >>
+  BETA_TAC >>
   `TAKE (LENGTH sig1) (vs ++ kws) = vs` by
     (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
      simp[TAKE_APPEND1,TAKE_LENGTH_ID]) >>
@@ -556,27 +589,15 @@ Proof
     (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
      simp[DROP_APPEND]) >>
   simp[LENGTH_APPEND] >>
-  qexistsl_tac [`env`, `sp`, `sr`, `u`, `result`, `addr`, `value`, `gas`,
-                `buf`, `off`, `len`, `hasdef`, `def`, `dt`] >>
-  gvs[]
-QED
-*)
-Theorem body_extcall_case_full:
-  !cx v14 is_static skip_check sig opts es v15.
-    (!s'' target t nargs s'3' results t'.
-       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
-       nargs = LENGTH (FST (SND sig)) /\
-       eval_exprs cx (TAKE nargs (DROP 1 es)) s'3' = (INL results,t') ==>
-       body_exprs_full_ok_mods mods exps cx (DROP (1 + nargs) es)) /\
-    (!s'' target t nargs.
-       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
-       nargs = LENGTH (FST (SND sig)) ==>
-       body_exprs_full_ok_mods mods exps cx (TAKE nargs (DROP 1 es))) /\
-    body_exprs_full_ok_mods mods exps cx (TAKE 1 es) ==>
-    body_expr_full_ok_mods mods exps cx
-      (Call v14 (ExtCall is_static skip_check sig opts) es v15)
-Proof
-  cheat
+  qexistsl_tac [`value`, `u`, `tn0`, `sr`, `sp`, `sb`, `sa`, `s0`,
+                `result`, `off`, `len`, `hasdef`, `gas`, `es'`, `env`,
+                `v15`, `dt`, `def`, `d`, `buf`, `es`, `v14`, `addr`, `G0`] >>
+  gvs[] >> reverse conj_tac
+  >- (Cases_on `sig2 = NoneT` >>
+      simp[contextTheory.vv_location_def,contextTheory.mk_ptr_def]) >>
+  irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+  qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) es)` >>
+  simp[extcall_argument_accesses]
 QED
 
 (* The joint twin of body_for_case_ptr_at (bodyPtrCtrlCases),
