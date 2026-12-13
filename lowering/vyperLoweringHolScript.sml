@@ -30,7 +30,7 @@ Ancestors
   totalBalanceOverflow
   dallocaBlueprintArgs
   dallocaCreateCopy dallocaCreateGeometry
-  createExprSizeExit
+  createCtorStraightBand createMarkedPath createSizeEdgePC
   rawCallCalldataPeakMemory
   runtimePeakMemoryBound
   loweringRuntimeAllocationHistory loweringRuntimeRawVariantHistory
