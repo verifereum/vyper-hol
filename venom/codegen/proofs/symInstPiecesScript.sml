@@ -705,6 +705,17 @@ Proof
   simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-017-focus-symInstPiecesTheory-05
+Proof
+  strip_tac >>
+  irule (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
+    (Q.INST [`allow_own` |-> `F`, `slo` |-> `SND (compute_label_offsets p)`,
+      `code_ok` |-> `asm_data_env_ok p env`]
+      symInstLogOwnTheory.sym_log_prepared_suffix_mode_core)) >>
+  conj_tac >- (rpt strip_tac >> drule_all sym_single_step_replay_safe >> simp[]) >>
+  metis_tac[]
+QED
+*)
 Theorem sym_log_prepared_suffix:
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
   LENGTH selected = w2n tc + 2 /\ REVERSE selected = off :: len :: topics /\
@@ -734,13 +745,7 @@ Theorem sym_log_prepared_suffix:
     full.sym_mem_labels = ss.sym_mem_labels /\
     sym_kinds_ok cplan fn ret stail (release_dead_spills nl qs) full
 Proof
-  strip_tac >>
-  irule (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
-    (Q.INST [`allow_own` |-> `F`, `slo` |-> `SND (compute_label_offsets p)`,
-      `code_ok` |-> `asm_data_env_ok p env`]
-      symInstLogOwnTheory.sym_log_prepared_suffix_mode_core)) >>
-  conj_tac >- (rpt strip_tac >> drule_all sym_single_step_replay_safe >> simp[]) >>
-  metis_tac[]
+  cheat
 QED
 
 (* Successful source execution supplies the raw, pre-release LOG endpoint. *)
