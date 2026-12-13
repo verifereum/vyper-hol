@@ -534,7 +534,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `sS.vs_current_bb = name` by
     (drule_then assume_tac inv_ev_prefix_ftrace >>
-     metis_tac[inv_ev_ftrace_current_bb]) >>
+     metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb]) >>
   `sS.vs_inst_idx < LENGTH bb.bb_instructions /\
    EL sS.vs_inst_idx bb.bb_instructions = obs` by simp[EL_APPEND_EQN] >>
   pop_assum (map_every assume_tac o CONJUNCTS) >>

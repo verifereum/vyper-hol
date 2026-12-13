@@ -10,7 +10,7 @@ Ancestors
   o1LowerDloadEntryFetch o1LowerDloadJointRelation o1LowerDloadJointCompare
   o1LowerDloadRelocationKernel o1PassContract frameJointTransition frameExecutionPrefix
   frameOriginHistory functionInlinerSiteReplayExit functionInlinerSiteFitAllocGeometry
-  instIdxIndep decodeAbortDefs venomExecProofs
+  instIdxIndep decodeAbortDefs venomExecProofs readWindowTransport[qualified]
   contextCodegenRel ctxLookupAgree ctxLookupAgreeHelpers unitTransformDefs
   ptrDiscipline venomInst venomWf venomState finite_map pred_set words list rich_list arithmetic
 Libs wordsLib
@@ -97,14 +97,6 @@ Definition inl_reach_active_def:
   inl_reach_active c <=> active_inst c.rc_fn c.rc_inst c.rc_state
 End
 
-Triviality inl_reach_decode_not_terminator:
-  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT] ==>
-  ~is_terminator op
-Proof
-  Cases_on `op` >>
-  simp[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def]
-QED
-
 Triviality inl_reach_decode_run_index:
   !xs s k. pure_decode_run xs (s with vs_inst_idx := k) <=> pure_decode_run xs s
 Proof
@@ -112,7 +104,7 @@ Proof
                  lookup_var_def] >>
   rpt gen_tac >>
   Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >> simp[] >>
-  `~is_terminator h.inst_opcode` by metis_tac[inl_reach_decode_not_terminator, MEM] >>
+  `~is_terminator h.inst_opcode` by metis_tac[readWindowTransportTheory.read_window_opcode, MEM] >>
   drule (Q.SPEC `h` step_inst_inst_idx_indep) >>
   disch_then (qspecl_then [`s`, `k`] SUBST1_TAC) >>
   Cases_on `step_inst_base h s` >> simp[exec_result_map_def]
@@ -144,7 +136,7 @@ Proof
   Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
     MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
   >- (`~is_terminator (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by
-        metis_tac[inl_reach_decode_not_terminator, MEM] >>
+        metis_tac[readWindowTransportTheory.read_window_opcode, MEM] >>
       `!xs out x u k. pure_decode_run xs (update_var out x (u with vs_inst_idx := k)) <=>
                        pure_decode_run xs (update_var out x u)` by
         (rpt gen_tac >>

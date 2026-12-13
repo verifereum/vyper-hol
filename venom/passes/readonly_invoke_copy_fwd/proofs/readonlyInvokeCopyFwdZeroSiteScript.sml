@@ -448,7 +448,7 @@ Proof
   strip_tac >>
   qabbrev_tac `suffix = TAKE n (DROP t.vs_inst_idx bb.bb_instructions)` >>
   mp_tac (Q.INST [`bb` |-> `tb`]
-    (Q.SPECL [`suffix`,`t`] pure_decode_run_exec_block)) >>
+    (Q.SPECL [`suffix`,`t`] pure_decode_run_exec_block_empty)) >>
   impl_tac >-
     (simp[] >> rpt strip_tac >>
      `i < n /\ t.vs_inst_idx + i < LENGTH bb.bb_instructions` by
@@ -459,11 +459,7 @@ Proof
      `(EL i suffix).inst_opcode <> MCOPY /\ (EL i suffix).inst_opcode <> INVOKE` by
        fs[pure_decode_opcode_def, operand_only_opcode_def] >>
      drule_all ricf_block_edit_unchanged_fetch >> simp[]) >>
-  disch_then (qx_choose_then `post` strip_assume_tac) >>
-  qexists_tac `post` >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `post = _` (once_rewrite_tac o single) >>
-  simp[revert_state_def, set_returndata_def]
+  disch_then ACCEPT_TAC
 QED
 
 Theorem ricf_decode_prefix_replay[local]:

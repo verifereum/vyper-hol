@@ -1039,7 +1039,7 @@ Proof
   drule_all inv_paired_prefix_cut >> asm_simp_tac bool_ss [] >>
   disch_then (choose_named ["ps","src_body","scheduled","targetpost","start","first_body"]
     (map_every assume_tac o CONJUNCTS)) >>
-  `start.vs_current_bb = t.vs_current_bb` by metis_tac[inv_ev_ftrace_current_bb] >>
+  `start.vs_current_bb = t.vs_current_bb` by metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb] >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
     (qpat_assum `decode_read_at src_fn inst s` mp_tac >>
      pure_rewrite_tac[decode_read_at_def] >>

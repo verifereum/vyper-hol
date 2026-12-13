@@ -220,7 +220,7 @@ Proof
          is_alloca_op_def, is_ext_call_op_def, is_terminator_def]) >>
   `s'.vs_initial_fmp = s.vs_initial_fmp` by
     metis_tac[ctxLookupAgreeHelpersTheory.step_inst_base_initial_fmp] >>
-  simp[] >> metis_tac[decodeStopReachTheory.pure_decode_take_prefix]
+  simp[] >> metis_tac[decodeAbortDefsTheory.pure_decode_take_prefix]
 QED
 
 Theorem ptr_chrono_decode_abort_successor:

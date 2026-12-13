@@ -2497,27 +2497,6 @@ Proof
   fs[dload_headroom_ok_def] >> decide_tac
 QED
 
-Theorem ld_frame_transport_decode_stop[local]:
-  o1_ctx_shape C /\ frame_reachable vs C cs PG G tn f i s /\
-  decode_stop G tn f s /\ ir_supply_covers_fn q f /\ FDOM G SUBSET fn_pv P f /\
-  dload_boundary_core fl lo fs
-    (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H0 tn un0 s t0 cs ds /\
-  dload_control_match q f g s t i emitted n /\
-  dload_prefix_match pfuel C' PH emitted n t0 H0 un0 t H un /\
-  t0.vs_alloca_next < 2 ** 254 ==>
-  decode_stop H un g t
-Proof
-  strip_tac >>
-  `wf_function f` by
-    (drule_all frame_reachable_raw_certificate >> strip_tac >>
-     metis_tac[o1_ctx_shape_function_wf]) >>
-  drule_all lowerDloadPtrJointDispatchTheory.dload_control_decode_supply >> strip_tac >>
-  `FDOM G SUBSET set (fn_ir_vars f)` by metis_tac[fn_pv_ir_vars, SUBSET_TRANS] >>
-  gvs[dload_prefix_zero] >>
-  irule lowerDloadPtrJointDispatchTheory.dload_control_decode_stop >> simp[] >>
-  goal_assum (drule_at (Pat `dload_boundary_core`)) >> metis_tac[]
-QED
-
 val frame_projection_witness = ``\ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
@@ -2585,7 +2564,7 @@ Proof
   asm_rewrite_tac[] >>
   Cases_on `decode_stop G tn f s`
   >- (disj2_tac >>
-      drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] ld_frame_transport_decode_stop) >>
+      drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] lowerDloadPtrJointDispatchTheory.dload_boundary_transport_decode_stop) >>
       simp[]) >>
   disj1_tac >>
   `access_ok lo H g (EL n emitted) t /\ taint_ok g un (EL n emitted) t`
@@ -3391,7 +3370,7 @@ Resume ld_frame_actual_occurrence[next]:
       >> `~decode_stop G tn fn s` by
            (strip_tac >>
             `decode_stop H un gn t` by
-              (irule ld_frame_transport_decode_stop >>
+              (irule lowerDloadPtrJointDispatchTheory.dload_boundary_transport_decode_stop >>
                goal_assum (drule_at (Pat `dload_boundary_core`)) >>
                goal_assum (drule_at (Pat `dload_prefix_match`)) >>
                qexistsl [`C`, `P`, `inst`, `f.lf_supply`, `vs`] >>

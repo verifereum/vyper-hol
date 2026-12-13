@@ -389,7 +389,7 @@ Proof
   `ti.inst_opcode <> INVOKE` by first_assum ACCEPT_TAC >>
   `step_inst_base ti t = OK s'` by fs[step_inst_non_invoke] >>
   qpat_x_assum `!u. step_inst_base _ _ = OK u ==> _` drule >> strip_tac >>
-  drule decodeStopReachTheory.pure_decode_take_prefix >> strip_tac >>
+  drule decodeAbortDefsTheory.pure_decode_take_prefix >> strip_tac >>
   `s'.vs_current_bb = t.vs_current_bb` by metis_tac[] >>
   qexists_tac `bb` >> simp[]
 QED

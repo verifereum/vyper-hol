@@ -988,37 +988,6 @@ Proof
   simp[Once exec_block_def, step_inst_non_invoke]
 QED
 
-Triviality inl_decode_revert_data:
-  post = revert_state (set_returndata []
-    (s with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>)) ==>
-  post.vs_returndata = []
-Proof
-  disch_then (mp_tac o AP_TERM ``venom_state_vs_returndata``) >>
-  simp[revert_state_def, set_returndata_def]
-QED
-
-Triviality inl_decode_exec_empty:
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  decode_abort_prefix_at bb s ==>
-  ?post. exec_block 0 C bb s = Abort Revert_abort post /\ post.vs_returndata = []
-Proof
-  strip_tac >>
-  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (`decode_read_at fn (EL s.vs_inst_idx bb.bb_instructions) s` by
-        (fs[decode_read_at_def, get_instruction_def] >> metis_tac[]) >>
-      drule_all decode_read_exec_block >>
-      disch_then (qspecl_then [`0`, `C`] strip_assume_tac) >>
-      qexists_tac `post` >> simp[] >> irule inl_decode_revert_data >> metis_tac[]) >>
-  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
-    (qpat_assum `decode_abort_prefix_at bb s` mp_tac >>
-     PURE_REWRITE_TAC [decode_abort_prefix_at_def] >> asm_rewrite_tac[]) >>
-  mp_tac (Q.INST [`bb` |-> `bb`, `fuel` |-> `0`, `ctx` |-> `C`]
-    (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`, `s`] decode_abort_suffix_exec_block)) >>
-  simp[] >> strip_tac >>
-  qexists_tac `post` >> simp[] >> irule inl_decode_revert_data >> metis_tac[]
-QED
-
 Theorem inl_site_replay_decode_exit:
   joint_segment C (JointConfig stk PG G tn fn i s oms om hs h) w qe /\
   decoration_finish C r qe /\
@@ -1035,9 +1004,9 @@ Proof
     (mp_tac (Q.SPECL [`w`, `JointConfig stk PG G tn fn i s oms om hs h`]
        inl_decode_segment_result) >> simp[]) >>
   `?sp. exec_block 0 C bb s = Abort Revert_abort sp /\ sp.vs_returndata = []` by
-    metis_tac[inl_decode_exec_empty] >>
+    metis_tac[Q.INST [`fuel` |-> `0`] decode_abort_prefix_exec_block_empty] >>
   `?tp. exec_block 0 C' bb' a.ia_state = Abort Revert_abort tp /\
-         tp.vs_returndata = []` by metis_tac[inl_decode_exec_empty] >>
+         tp.vs_returndata = []` by metis_tac[Q.INST [`fuel` |-> `0`] decode_abort_prefix_exec_block_empty] >>
   `inl_active_result C' a.ia_fn a.ia_state (Abort Revert_abort tp)` by
     (irule inl_active_result_exit >> simp[finite_block_iff] >> metis_tac[]) >>
   `?fuel. run_context fuel C' vs = Abort Revert_abort tp` by

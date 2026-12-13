@@ -185,7 +185,7 @@ Resume inv_wave_static_observation_classification[observation]:
     (`inv_ev_ftrace orc p d C srcpre s0 sS` by
        (irule (iffRL inv_ev_ftrace_slice) >>
         qexistsl [`pseudos`, `inst::srcpost`, `bb`] >> simp[APPEND_ASSOC]) >>
-     metis_tac[inv_ev_ftrace_current_bb]) >>
+     metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb]) >>
   `inst_mem_ranges inst sS = inst_mem_ranges inst t` by
     metis_tac[inv_non_dret_ranges_cong] >>
   disj2_tac >> disj1_tac >> qexistsl [`fn`, `sS`] >> simp[] >> conj_tac

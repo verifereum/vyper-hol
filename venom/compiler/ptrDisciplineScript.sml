@@ -31,9 +31,10 @@
  * argument positions of each function that carry pointers), every
  * function's pointers flow only into memory addresses, pointer arithmetic
  * with a non-pointer, ASSIGN/PHI, and INVOKE arguments at P's positions
- * (fn_ptr_ok); and at every frame_reachable state each nonempty access
- * lies inside the site its address operand points into (access_ok), and
- * tainted data is only copied or stored (taint_ok).  The run starts with
+ * (fn_ptr_ok). Along frame_reachable_while (~decode_stop), each nonempty
+ * access lies inside its address operand’s site (access_ok), and tainted
+ * data is only copied or stored (taint_ok). The endpoint may satisfy
+ * decode_stop. The run starts with
  * its alloca frontier at or above lo, so a pass that adds ALLOCA sites
  * still places them at or above lo.
  *

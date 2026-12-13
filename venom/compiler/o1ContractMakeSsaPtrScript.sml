@@ -453,35 +453,17 @@ Triviality mssa_ptr_context:
   (ctx_has_dalloca C' ==> ctx_has_dalloca C)
 Proof
   strip_tac >>
-  `C'.ctx_entry = C.ctx_entry /\
-    LIST_REL (\fn fn'. ?t t'. ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
-      make_ssa_current_fn t fn = (fn',t'))
-      C.ctx_functions C'.ctx_functions` by
-    (qpat_x_assum `ctx_pass_stage _ _ _ _ _` mp_tac >>
-     simp[ctx_pass_stage_def] >> strip_tac >> simp[] >>
-     irule LIST_REL_mono >> goal_assum (drule_at Any) >>
-     rpt strip_tac >> gvs[] >> drule make_ssa_pass_step_replay >> simp[]) >>
-  `LENGTH C'.ctx_functions = LENGTH C.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
-  `!n. n < LENGTH C.ctx_functions ==>
-    make_ssa_input_ok (EL n C.ctx_functions) /\
-    fn_inst_wf (EL n C.ctx_functions) /\ wf_function (EL n C.ctx_functions) /\
-    first_block_no_preds (EL n C.ctx_functions) /\ first_block_no_phi (EL n C.ctx_functions) /\
-    ?t t'. ir_supply_covers_fn t (EL n C.ctx_functions) /\
-      ir_supply_inst_ok t /\ make_ssa_current_fn t (EL n C.ctx_functions) =
-        (EL n C'.ctx_functions,t')` by
-    (rpt strip_tac >>
-     `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[MEM_EL] >>
-     `o1_fn_shape C (EL n C.ctx_functions) /\ make_ssa_input_ok (EL n C.ctx_functions)`
-       by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
-     gvs[o1_fn_shape_def, LIST_REL_EL_EQN]) >>
+  drule make_ssa_stage_functions >> strip_tac >>
+  drule make_ssa_stage_length >> strip_tac >>
+  drule_all make_ssa_stage_bisim >> strip_tac >>
   simp[] >> conj_tac
-  >- (irule fn_bisim_ctx_bisim >> simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-      irule make_ssa_current_fn_fn_bisim >> gvs[make_ssa_input_ok_def] >> metis_tac[]) >>
+  >- (rpt strip_tac >> drule_all make_ssa_stage_el >> simp[]) >>
   simp[ctx_has_dalloca_def, EXISTS_MEM, MEM_EL] >> strip_tac >>
   rename1 `EL n C'.ctx_functions` >>
   `n < LENGTH C.ctx_functions` by simp[] >>
   `EXISTS (\inst. inst.inst_opcode = DALLOCA) (fn_insts (EL n C.ctx_functions))` by
-    (irule make_ssa_current_fn_dalloca >> simp[EXISTS_MEM, MEM_EL] >> metis_tac[]) >>
+    (irule make_ssa_current_fn_dalloca >> simp[EXISTS_MEM, MEM_EL] >>
+     drule_all make_ssa_stage_el >> metis_tac[]) >>
   qexists_tac `EL n C.ctx_functions` >> fs[EXISTS_MEM, MEM_EL] >> metis_tac[]
 QED
 

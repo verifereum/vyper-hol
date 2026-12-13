@@ -2633,7 +2633,7 @@ Resume focus_same_inventory_terminal_stop[successful_cut]:
      drule listTheory.EL_DROP >> disch_then SUBST1_TAC >> simp[EL_APPEND_EQN]) >>
   `v.vs_current_bb = bb.bb_label` by
     (qpat_assum `inv_ev_ftrace _ _ _ _ (TAKE q xs) _ _`
-      (mp_then Any mp_tac dftGasInvTerminalReachTheory.inv_ev_ftrace_current_bb) >>
+      (mp_then Any mp_tac dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb) >>
      qpat_assum `dft_remaining_inv sf bb xs be` mp_tac >>
      simp_tac (srw_ss() ++ CONJ_ss) [dft_remaining_inv_def]) >>
   `get_instruction bb v.vs_inst_idx = SOME inst` by

@@ -271,11 +271,16 @@ Triviality decode_window_step_fields:
   t.vs_fmp = s.vs_fmp /\ t.vs_gas_readings = s.vs_gas_readings /\
   t.vs_alloca_next = s.vs_alloca_next
 Proof
-  strip_tac >>
-  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-      decodeAbortDefsTheory.operand_only_opcode_def, step_inst_non_invoke] >>
-  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
-      exec_read1_def, AllCaseEqs(), LET_THM, update_var_def]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `inst.inst_opcode <> INVOKE` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `step_inst_base inst s = OK t` by
+    metis_tac[step_inst_non_invoke] >>
+  mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `s`, `t` |-> `t`]
+    decodeAbortDefsTheory.decode_window_step_vars) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (pure_once_rewrite_tac o single) >> simp[]
 QED
 
 Theorem frame_reachable_decode_stop_fields:
@@ -329,14 +334,6 @@ Proof
             opcodeClassTheory.step_inst_base_no_intret]
 QED
 
-Theorem pure_decode_take_prefix:
-  !xs n s. pure_decode_run (TAKE n xs) s ==> pure_decode_run xs s
-Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> Cases_on `n` >>
-  simp[decodeAbortDefsTheory.pure_decode_run_def] >> metis_tac[]
-QED
-
 Theorem decode_abort_prefix_step:
   get_instruction bb s.vs_inst_idx = SOME inst /\ decode_abort_prefix_at bb s ==>
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
@@ -353,17 +350,17 @@ Proof
   simp[] >> rpt gen_tac >> strip_tac >>
   drule_all venomInstPropsTheory.step_preserves_control_flow >> strip_tac >>
   `t.vs_requests = s.vs_requests` by
-    (qpat_assum `MEM inst.inst_opcode _ \/ _` strip_assume_tac >>
-     gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def,
-         step_inst_non_invoke] >>
-     gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
-         exec_read1_def, AllCaseEqs(), LET_THM, update_var_def]) >>
+    (`step_inst_base inst s = OK t` by metis_tac[step_inst_non_invoke] >>
+     mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `s`, `t` |-> `t`]
+       decodeAbortDefsTheory.decode_window_step_vars) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then (pure_once_rewrite_tac o single) >> simp[]) >>
   simp[] >>
   `?m. pure_decode_run (TAKE m (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
           (t with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_assum `!t. step_inst_base inst s = OK t ==> _`
        (qspec_then `t` assume_tac) >> metis_tac[step_inst_non_invoke]) >>
-  drule pure_decode_take_prefix >> strip_tac >>
+  drule decodeAbortDefsTheory.pure_decode_take_prefix >> strip_tac >>
   qabbrev_tac `next = t with vs_inst_idx := SUC s.vs_inst_idx` >>
   `pure_decode_run (DROP next.vs_inst_idx bb.bb_instructions) next` by
     simp[Abbr `next`] >>
@@ -398,4 +395,19 @@ Proof
   >- metis_tac[frame_reachable_block]
   >- metis_tac[frame_reachable_call] >>
   metis_tac[frame_reachable_ret]
+QED
+
+Theorem frame_reachable_unguarded:
+  !vs C stk PG G tn fn inst s.
+    frame_reachable_while (\G tn fn inst s. T) vs C stk PG G tn fn inst s <=>
+    frame_reachable vs C stk PG G tn fn inst s
+Proof
+  simp[EQ_IMP_THM, FORALL_AND_THM] >> conj_tac
+  >- metis_tac[frame_reachable_while_unrestricted] >>
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt strip_tac
+  >- (irule frame_reachable_while_entry >> metis_tac[])
+  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  irule frame_reachable_while_ret >> simp[] >> metis_tac[]
 QED

@@ -287,19 +287,21 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Theorem own_window_straight_within:
+Theorem own_window_straight_prefixes:
   pat <> [] /\ LENGTH repl <= 2 /\ LENGTH repl <= 2 * LENGTH pat /\
   EVERY asm_straight_plain pat /\ EVERY asm_straight_plain repl /\
   (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
      own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)) ==>
-  own_window_within pre pat repl post
+  (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
+    ?j j'. 0 < j /\ j' <= 2 * j /\
+      own_window_results pre pat repl post env own ss j j' /\
+      sym_prefix_all (sym_steps_own (pre ++ pat ++ post) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ pat ++ post) j ss /\
+      sym_prefix_all (sym_steps_own (pre ++ repl ++ post) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ repl ++ post) j' ss /\
+      (sym_terminal (sym_steps_own (pre ++ pat ++ post) env own j ss) ==> j' <= 2))
 Proof
   strip_tac >>
-  mp_tac own_window_plain_within >>
-  (impl_tac >- suspend "certificate") >> disch_then ACCEPT_TAC
-QED
-
-Resume own_window_straight_within[certificate]:
   rpt gen_tac >> strip_tac >>
   `0 < LENGTH pat` by (Cases_on `pat` >> fs[]) >>
   `own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)` by
@@ -314,4 +316,16 @@ Resume own_window_straight_within[certificate]:
   fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise own_window_straight_within
+Theorem own_window_straight_within:
+  pat <> [] /\ LENGTH repl <= 2 /\ LENGTH repl <= 2 * LENGTH pat /\
+  EVERY asm_straight_plain pat /\ EVERY asm_straight_plain repl /\
+  (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
+     own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)) ==>
+  own_window_within pre pat repl post
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`pre` |-> `pre`, `pat` |-> `pat`, `repl` |-> `repl`,
+    `post` |-> `post`] own_window_straight_prefixes) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (ACCEPT_TAC o MATCH_MP own_window_plain_within)
+QED

@@ -356,7 +356,7 @@ Proof
   simp[venom_state_fupdcanon]
 QED
 
-Triviality decode_abort_prefix_at_fmp_fields:
+Theorem decode_abort_prefix_at_fmp_fields:
   decode_abort_prefix_at bb
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) <=>
   decode_abort_prefix_at bb s

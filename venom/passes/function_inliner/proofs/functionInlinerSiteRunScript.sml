@@ -2148,10 +2148,8 @@ Theorem inl_eval_mapped_operand:
       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
         (op_taint tn op) x y
 Proof
-  strip_tac >>
-  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    (drule inl_R_vars_labels >> simp[]) >>
-  drule_all inl_eval_mapped_operand_vars >> simp[]
+  strip_tac >> drule_all inl_eval_mapped_operand_bounded >>
+  metis_tac[inl_value_agree_bounded_imp]
 QED
 
 Theorem inl_mapped_regular_operand:
@@ -3293,6 +3291,58 @@ Proof
   simp[get_instruction_def]
 QED
 
+Triviality inl_site_layout_clone_fields:
+  inl_site_layout C C' id ist ist' site /\
+  lookup_block l site.site_callee.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME inst /\
+  inst.inst_opcode <> RET /\ inst.inst_opcode <> RETFMP ==>
+  ?tb j. lookup_block (STRCAT site.site_prefix l) site.site_target.fn_blocks = SOME tb /\
+         get_instruction tb k = SOME j /\
+         j.inst_outputs = MAP (STRCAT site.site_prefix) inst.inst_outputs /\
+         (j.inst_opcode = INVOKE <=> inst.inst_opcode = INVOKE) /\
+         (~is_param_opcode inst.inst_opcode ==>
+          inline_inst_fields j = inline_inst_fields
+            (clone_instruction site.site_prefix (fn_labels site.site_callee) inst))
+Proof
+  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
+  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
+  `MEM bb site.site_callee.fn_blocks /\ bb.bb_label = l` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `MEM l (fn_labels site.site_callee)` by metis_tac[fn_labels_def, MEM_MAP] >>
+  `bb_well_formed bb` by metis_tac[wf_function_def] >>
+  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
+  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
+    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
+    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`, `lbl` |-> `l`,
+    `source` |-> `site.site_block`, `cb` |-> `bb`] (SPEC_ALL inl_site_clone_fields)) >>
+  impl_tac >- (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
+  simp[]
+QED
+
+Triviality inl_site_layout_caller_fields:
+  inl_site_layout C C' id ist ist' site /\
+  lookup_block l site.site_caller.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME inst /\
+  (l = site.site_block.bb_label ==> k <> site.site_index) ==>
+  ?tb j. lookup_block (if l = site.site_block.bb_label /\ site.site_index < k
+                      then site.site_return else l)
+          site.site_target.fn_blocks = SOME tb /\
+         get_instruction tb (if l = site.site_block.bb_label /\ site.site_index < k
+                             then k - SUC site.site_index else k) = SOME j /\
+         j.inst_opcode = inst.inst_opcode /\ j.inst_outputs = inst.inst_outputs /\
+         (inst.inst_opcode <> PHI ==> j = inst)
+Proof
+  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
+  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
+  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
+  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
+    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
+    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`,
+    `source` |-> `site.site_block`] (SPEC_ALL inl_site_caller_fields)) >>
+  impl_tac >- (fs[wf_function_def] >> decide_tac) >>
+  simp[LET_THM]
+QED
+
 Theorem inl_site_layout_clone_inst:
   inl_site_layout C C' id ist ist' site /\
   lookup_block l site.site_callee.fn_blocks = SOME bb /\
@@ -3305,21 +3355,10 @@ Theorem inl_site_layout_clone_inst:
        inline_inst_fields (clone_instruction site.site_prefix (fn_labels site.site_callee) inst) /\
      (inst.inst_opcode = ALLOCA ==> j.inst_id = site.site_alloca inst.inst_id)
 Proof
-  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
-  disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
+  strip_tac >>
   Cases_on `inst.inst_opcode = ALLOCA`
-  >- metis_tac[] >>
-  `MEM bb site.site_callee.fn_blocks /\ bb.bb_label = l` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `MEM l (fn_labels site.site_callee)` by metis_tac[fn_labels_def, MEM_MAP] >>
-  `bb_well_formed bb` by metis_tac[wf_function_def] >>
-  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
-  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
-    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
-    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`, `lbl` |-> `l`,
-    `source` |-> `site.site_block`, `cb` |-> `bb`] (SPEC_ALL inl_site_clone_inst)) >>
-  impl_tac >- (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
-  simp[]
+  >- (fs[inl_site_layout_def, LET_THM] >> metis_tac[]) >>
+  drule_all inl_site_layout_clone_fields >> metis_tac[]
 QED
 
 Theorem inl_site_layout_caller_inst:
@@ -3334,15 +3373,7 @@ Theorem inl_site_layout_caller_inst:
        get_instruction tb (if ((l = site.site_block.bb_label /\ site.site_index < k)) then k - SUC
          site.site_index else k) = SOME inst
 Proof
-  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
-  disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
-  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
-  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
-    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
-    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`,
-    `source` |-> `site.site_block`] (SPEC_ALL inl_site_caller_fetch)) >>
-  impl_tac >- (fs[wf_function_def] >> decide_tac) >>
-  simp[LET_THM]
+  strip_tac >> drule_all inl_site_layout_caller_fields >> metis_tac[]
 QED
 
 Triviality inl_identity_operands:
@@ -3408,58 +3439,6 @@ Proof
       fs[inl_clone_pc_def] >> metis_tac[]) >>
   fs[inline_inst_fields_def, clone_instruction_def] >>
   irule MAP_CONG >> simp[]
-QED
-
-Triviality inl_site_layout_clone_fields:
-  inl_site_layout C C' id ist ist' site /\
-  lookup_block l site.site_callee.fn_blocks = SOME bb /\
-  get_instruction bb k = SOME inst /\
-  inst.inst_opcode <> RET /\ inst.inst_opcode <> RETFMP ==>
-  ?tb j. lookup_block (STRCAT site.site_prefix l) site.site_target.fn_blocks = SOME tb /\
-         get_instruction tb k = SOME j /\
-         j.inst_outputs = MAP (STRCAT site.site_prefix) inst.inst_outputs /\
-         (j.inst_opcode = INVOKE <=> inst.inst_opcode = INVOKE) /\
-         (~is_param_opcode inst.inst_opcode ==>
-          inline_inst_fields j = inline_inst_fields
-            (clone_instruction site.site_prefix (fn_labels site.site_callee) inst))
-Proof
-  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
-  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
-  `MEM bb site.site_callee.fn_blocks /\ bb.bb_label = l` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `MEM l (fn_labels site.site_callee)` by metis_tac[fn_labels_def, MEM_MAP] >>
-  `bb_well_formed bb` by metis_tac[wf_function_def] >>
-  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
-  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
-    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
-    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`, `lbl` |-> `l`,
-    `source` |-> `site.site_block`, `cb` |-> `bb`] (SPEC_ALL inl_site_clone_fields)) >>
-  impl_tac >- (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
-  simp[]
-QED
-
-Triviality inl_site_layout_caller_fields:
-  inl_site_layout C C' id ist ist' site /\
-  lookup_block l site.site_caller.fn_blocks = SOME bb /\
-  get_instruction bb k = SOME inst /\
-  (l = site.site_block.bb_label ==> k <> site.site_index) ==>
-  ?tb j. lookup_block (if l = site.site_block.bb_label /\ site.site_index < k
-                      then site.site_return else l)
-          site.site_target.fn_blocks = SOME tb /\
-         get_instruction tb (if l = site.site_block.bb_label /\ site.site_index < k
-                             then k - SUC site.site_index else k) = SOME j /\
-         j.inst_opcode = inst.inst_opcode /\ j.inst_outputs = inst.inst_outputs /\
-         (inst.inst_opcode <> PHI ==> j = inst)
-Proof
-  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
-  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
-  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
-  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
-    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
-    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`,
-    `source` |-> `site.site_block`] (SPEC_ALL inl_site_caller_fields)) >>
-  impl_tac >- (fs[wf_function_def] >> decide_tac) >>
-  simp[LET_THM]
 QED
 
 Overload decode_window_opcode[local] =

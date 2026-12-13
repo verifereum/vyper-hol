@@ -46,18 +46,11 @@ Theorem own_counted_window_straight:
      own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)) ==>
   own_counted_window pre pat repl post
 Proof
-  strip_tac >> match_mp_tac own_counted_window_plain >> rpt gen_tac >> strip_tac >>
-  `0 < LENGTH pat` by (Cases_on `pat` >> fs[]) >>
-  `own_window_results pre pat repl post env own u (LENGTH pat) (LENGTH repl)` by
-    (qpat_assum `!env own ss. _ ==> _` (qspecl_then [`env`,`own`,`u`] mp_tac) >> simp[]) >>
-  `sym_prefix_all (sym_steps_own (pre ++ pat ++ post) env own)
-    (\i stk. asm_plain_inst i) (\i. F) (pre ++ pat ++ post) (LENGTH pat) u` by
-    (mp_tac (Q.INST [`chunk` |-> `pat`, `ss` |-> `u`] plain_chunk_prefix) >> simp[]) >>
-  `sym_prefix_all (sym_steps_own (pre ++ repl ++ post) env own)
-    (\i stk. asm_plain_inst i) (\i. F) (pre ++ repl ++ post) (LENGTH repl) u` by
-    (mp_tac (Q.INST [`chunk` |-> `repl`, `ss` |-> `u`] plain_chunk_prefix) >> simp[]) >>
-  qexistsl_tac [`LENGTH pat`,`LENGTH repl`] >>
-  fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
+  strip_tac >>
+  mp_tac (Q.INST [`pre` |-> `pre`, `pat` |-> `pat`, `repl` |-> `repl`,
+    `post` |-> `post`] own_window_straight_prefixes) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (ACCEPT_TAC o MATCH_MP own_counted_window_plain)
 QED
 
 fun first_gas_step count =

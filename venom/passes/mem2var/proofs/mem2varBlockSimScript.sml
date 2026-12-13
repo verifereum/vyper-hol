@@ -212,7 +212,7 @@ Proof
        (fs[Abbr `code`] >> metis_tac[MEM_TAKE, MEM_DROP_IMP, MEM_fn_insts]) >>
      fs[m2v_fresh_names_disjoint_def] >> metis_tac[]) >>
   mp_tac (Q.INST [`bb` |-> `m2v_bt fn bb`]
-    (Q.SPECL [`code`,`t`] pure_decode_run_exec_block)) >>
+    (Q.SPECL [`code`,`t`] pure_decode_run_exec_block_empty)) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >>
       `i < n /\ i + t.vs_inst_idx < LENGTH bb.bb_instructions` by
@@ -230,10 +230,7 @@ Proof
       simp[m2v_bt_get_inst_nonterm] >>
       qpat_x_assum `EL i code = _` (once_rewrite_tac o single o SYM) >>
       simp[m2v_rewrite_other]) >>
-  disch_then (qx_choose_then `post` strip_assume_tac) >>
-  qexists_tac `post` >> conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `post = _` (once_rewrite_tac o single) >>
-  simp[revert_state_def, set_returndata_def]
+  disch_then ACCEPT_TAC
 QED
 
 Theorem m2v_decode_read_step[local]:

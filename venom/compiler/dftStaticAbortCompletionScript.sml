@@ -480,7 +480,7 @@ Resume inv_static_observation_source_completion_oracle[observation_reach]:
     (irule (iffRL inv_ev_ftrace_slice) >>
      qexistsl [`pseudos`, `inst::srcpost`, `bb`] >> simp[APPEND_ASSOC]) >>
   `sS.vs_current_bb = s0.vs_current_bb` by
-    metis_tac[inv_ev_ftrace_current_bb] >>
+    metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb] >>
   `get_instruction bb sS.vs_inst_idx = SOME inst` by
     simp[get_instruction_def, EL_APPEND_EQN] >>
   `active_inst fn inst sS` by
@@ -496,7 +496,7 @@ Resume inv_static_observation_source_completion_oracle[write_reach]:
      qexistsl [`pseudos`, `x0::b ++ inst::srcpost`, `bb`] >>
      simp[APPEND_ASSOC, APPEND]) >>
   `sX.vs_current_bb = s0.vs_current_bb` by
-    metis_tac[inv_ev_ftrace_current_bb] >>
+    metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb] >>
   `get_instruction bb sX.vs_inst_idx = SOME x0` by
     simp[get_instruction_def, EL_APPEND_EQN] >>
   `active_inst fn x0 sX` by

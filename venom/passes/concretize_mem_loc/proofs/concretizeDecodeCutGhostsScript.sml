@@ -36,58 +36,15 @@ Proof
   `ptr_paired_prefix R lp positions lo vs C C'
      h a ht at done tokens registry births PT TG saved entries H calls ws` by
     simp[ptr_paired_prefix_memory_iff] >>
-  drule ptr_paired_memory_samples >> strip_tac >>
-  drule ptr_structural_transcript_endpoint >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  drule ptr_structural_trace_target >> strip_tac >>
-  drule ptr_structural_trace_embedding >> strip_tac >>
-  gvs[ptr_paired_samples_def, ptr_sample_list_def] >>
-  `h <> [] /\ LAST h = a` by
-    (qpat_assum `ptr_chrono_history vs C h a`
-       (mp_tac o MATCH_MP ptr_chrono_history_end) >> simp[]) >>
-  `ht <> [] /\ LAST ht = at` by
-    (qpat_assum `ptr_chrono_history vs C' ht at`
-       (mp_tac o MATCH_MP ptr_chrono_history_end) >> simp[]) >>
-  `H <> []` by (strip_tac >> gvs[]) >>
-  `LENGTH h-1 < LENGTH h /\ LENGTH ht-1 = LENGTH done /\
-   LENGTH H-1 = LENGTH h-1` by decide_tac >>
-  `EL (LENGTH done) ht = at /\ EL (LENGTH h-1) h = a /\
-   EL (LENGTH h-1) H = (tokens,registry,births,PT,TG,saved,entries)` by
-    (qpat_x_assum `LAST ht = at` mp_tac >>
-     qpat_x_assum `LAST h = a` mp_tac >>
-     qpat_x_assum `LAST H = (tokens,registry,births,PT,TG,saved,entries)` mp_tac >>
-     simp[LAST_EL, PRE_SUB1]) >>
-  Q.SUBGOAL_THEN
-    `LENGTH done = 0 \/ EL (LENGTH done-1) done < LENGTH h-1` ASSUME_TAC
-  >- (Cases_on `LENGTH done = 0` >- fs[] >>
-     `LENGTH done-1 < LENGTH done` by decide_tac >>
-     qpat_assum `ptr_event_embedding h ht (done ++ [LENGTH h-1])`
-       (mp_tac o List.last o CONJUNCTS o
-          REWRITE_RULE[ptr_event_embedding_def]) >>
-     disch_then (qspecl_then [`LENGTH done-1`,`LENGTH done`] mp_tac) >>
-     simp[EL_APPEND_EQN]) >>
-  `LENGTH h-1 <= EL (LENGTH done) (done ++ [LENGTH h-1])` by
-    simp[EL_APPEND_EQN] >>
-  mp_tac (Q.INST [`endpoint` |-> `a`] ptr_dalloca_ghost_history_static) >>
+  mp_tac ptr_dalloca_ghost_history_endpoint >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qspecl_then [`LENGTH h-1`,`LENGTH done`] mp_tac) >>
-  (impl_tac >- fs[]) >>
-  disch_then (qspecl_then [`tokens`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`]
-    mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  qpat_assum `EL (LENGTH h-1) h = a` (fn source_end =>
-    qpat_assum `EL (LENGTH done) ht = at` (fn target_end =>
-      disch_then (map_every assume_tac o CONJUNCTS o
-        REWRITE_RULE[source_end,target_end]))) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY births
     (\token aid. F) a at`
     (strip_assume_tac o SIMP_RULE (srw_ss())
       [ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def]) >>
   `!op. op_taint at.po_taint op SUBSET op_taint a.po_taint op` by
-    (gen_tac >> Cases_on `op` >>
-     fs[ptr_dalloca_ghost_vars_def, op_taint_def, entry_taint_def] >>
-     metis_tac[]) >>
+    metis_tac[ptr_dalloca_ghost_vars_op_taint] >>
   simp[] >> rpt gen_tac >> strip_tac >>
   qpat_assum `ptr_dalloca_ghost_vars _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [ptr_dalloca_ghost_vars_def]) >>

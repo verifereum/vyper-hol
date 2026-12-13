@@ -12,7 +12,7 @@ Theory jointRequestCut
 Ancestors
   decodeStopReach[qualified]
   frameJointRevert frameJointTrace frameJointTransition frameRawProjection
-  decodeAbortDefs venomInstructionLookup
+  decodeAbortDefs decodeAbortBlock[qualified] venomInstructionLookup
   contextCodegenRel
   staticAbortDefs staticShadowDefs staticShadowForbidden calleeTransport
   oracleExecProps dftGasRequestObservation opcodeClass fnRunFields venomInstProofs1
@@ -211,13 +211,8 @@ Theorem decode_read_step_suffix[local]:
   pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
     (post with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
-  rw[decode_read_at_def, get_instruction_def, decode_abort_prefix_at_def] >> gvs[] >>
-  rename1 `(EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [dst]` >>
-  `?v. post = update_var dst v post` by
-    (gvs[step_inst_non_invoke] >> with_opcode_clause gvs >>
-     gvs[exec_read1_def, AllCaseEqs(), update_var_def, finite_mapTheory.FUPDATE_EQ] >>
-     metis_tac[]) >>
-  gvs[step_inst_non_invoke] >> metis_tac[decodeStopReachTheory.pure_decode_take_prefix]
+  metis_tac[decodeAbortBlockTheory.decode_read_suffix, optionTheory.SOME_11,
+            venomExecSemanticsTheory.exec_result_11]
 QED
 
 Theorem pure_decode_step_suffix[local]:

@@ -2,7 +2,7 @@ Theory readWindowTransport
 Ancestors
   decodeAbortDefs venomInst venomState venomExecSemantics jumpIndep instIdxIndep
   execEquivProofs stateEquiv stateEquivProofs stateFrame list rich_list arithmetic
-  relation pred_set
+  relation pred_set venomWf[qualified]
 
 Triviality map_pure_dda_step:
   (!i j. ready i /\ ready j /\ i < j ==> pos i < pos j) /\
@@ -361,6 +361,26 @@ Proof
   disch_then (fn th => assume_tac (CONJUNCT2 th) >> simp[CONJUNCT1 th]) >>
   rpt strip_tac >>
   irule appended_window_operand >>
+  metis_tac[]
+QED
+
+Theorem decode_step_operand_values:
+  inst_wf i /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  i'.inst_opcode = i.inst_opcode /\ i'.inst_outputs = MAP rename i.inst_outputs /\
+  LIST_REL (\op op'. !x. eval_operand op u = SOME x ==> eval_operand op' t = SOME x)
+    i.inst_operands i'.inst_operands /\ u.vs_memory = t.vs_memory /\
+  step_inst_base i u = OK u1 ==>
+  (i.inst_outputs = [] /\ u1 = u /\ step_inst_base i' t = OK t) \/
+  ?out result. i.inst_outputs = [out] /\ u1 = update_var out result u /\
+    step_inst_base i' t = OK (update_var (rename out) result t)
+Proof
+  strip_tac >>
+  Cases_on `i.inst_opcode` >> fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  gvs[venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute] >>
+  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def,
+    exec_pure3_def, exec_read1_def, AllCaseEqs(), LET_THM, LIST_REL_CONS1,
+    LIST_REL_CONS2, mload_def, read_memory_def] >>
   metis_tac[]
 QED
 

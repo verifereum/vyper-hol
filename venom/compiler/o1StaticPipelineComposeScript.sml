@@ -1,6 +1,7 @@
 (* Static O1 uses one source oracle for simulation, requests and memory. *)
 Theory o1StaticPipelineCompose
 Ancestors
+  o1ContractMakeSsaReplay
   o1PipelineCompose o1PassContract o1ContractMakeSsa o1ContractLowerDloadStage
   o1ContractConcretize o1ContractFmpLowering o1ContractSimplifyCfg o1ContractSue
   o1ContractCfgNorm o1LowerDloadRequests o1RequestContract dftWaveStaticGasContract

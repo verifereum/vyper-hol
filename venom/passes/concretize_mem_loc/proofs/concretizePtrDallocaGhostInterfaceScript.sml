@@ -14,6 +14,14 @@ Definition ptr_dalloca_ghost_vars_def:
       FLOOKUP G v = SOME site /\ lookup_var v s = lookup_var v t)
 End
 
+Theorem ptr_dalloca_ghost_vars_op_taint:
+  ptr_dalloca_ghost_vars G tn.t_var s Gt tnt.t_var t ==>
+  !op. op_taint tnt op SUBSET op_taint tn op
+Proof
+  strip_tac >> gen_tac >> Cases_on `op` >>
+  fs[ptr_dalloca_ghost_vars_def, op_taint_def, entry_taint_def] >> metis_tac[]
+QED
+
 (* live selects current activation owners, not all historical births.
    No total or injective relocation is assumed: dead sites can overlap.
    Fixed and dynamic bytes use identity, live static owners use the ledger. *)

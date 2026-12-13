@@ -261,6 +261,12 @@ Proof
   metis_tac[decode_abort_prefix_overwrite_outcomes]
 QED
 
+Theorem decode_read_at_outcomes_update:
+  decode_read_at fn inst (s with vs_outcomes := os) <=> decode_read_at fn inst s
+Proof
+  simp[decodeAbortDefsTheory.decode_read_at_def, decode_abort_prefix_outcomes_update]
+QED
+
 Theorem decode_stop_outcomes_update:
   decode_stop G tn fn (s with vs_outcomes := os) <=> decode_stop G tn fn s
 Proof

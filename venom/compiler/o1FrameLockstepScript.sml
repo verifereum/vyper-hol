@@ -33,6 +33,7 @@
  *)
 Theory o1FrameLockstep
 Ancestors
+  decodeStopReach[qualified]
   o1PassLift ptrDiscipline unitMemInv stateFrame contextCodegenRel
   codegenRel venomExecSemantics venomExecProps venomInst venomState
   list rich_list finite_map option pred_set
@@ -865,29 +866,6 @@ Proof
   simp[adopt_return_fmp_def, merge_callee_state_def] >> CASE_TAC >> simp[]
 QED
 
-Triviality frame_reachable_unguarded:
-  !vs C stk PG G tn fn inst s.
-    frame_reachable_while (\G tn fn inst s. T) vs C stk PG G tn fn inst s <=>
-    frame_reachable vs C stk PG G tn fn inst s
-Proof
-  simp[EQ_IMP_THM, FORALL_AND_THM] >> conj_tac
-  >- (`!guard vs C stk PG G tn fn inst s.
-        frame_reachable_while guard vs C stk PG G tn fn inst s ==>
-        frame_reachable vs C stk PG G tn fn inst s` suffices_by metis_tac[] >>
-      ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
-      >- metis_tac[frame_reachable_entry]
-      >- metis_tac[frame_reachable_next]
-      >- metis_tac[frame_reachable_block]
-      >- metis_tac[frame_reachable_call] >>
-      metis_tac[frame_reachable_ret]) >>
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt strip_tac
-  >- (irule frame_reachable_while_entry >> metis_tac[])
-  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
-  irule frame_reachable_while_ret >> simp[] >> metis_tac[]
-QED
-
 Triviality frame_reachable_while_labels:
   !guard vs ctx stk PG G tn fn inst s.
     frame_reachable_while guard vs ctx stk PG G tn fn inst s ==>
@@ -907,7 +885,7 @@ Theorem frame_reachable_labels:
     s.vs_labels = vs.vs_labels /\
     EVERY (\f. f.cf_state.vs_labels = vs.vs_labels) stk
 Proof
-  simp[GSYM frame_reachable_unguarded] >> rpt strip_tac >>
+  simp[GSYM decodeStopReachTheory.frame_reachable_unguarded] >> rpt strip_tac >>
   drule frame_reachable_while_labels >> simp[]
 QED
 
@@ -1361,11 +1339,11 @@ Theorem code_end_frame_reachable_certified:
       LIST_REL (code_end_certified_frame cert vs.vs_labels C C') stk stk'
 Proof
   mp_tac (Q.SPEC `\G tn fn inst s. T` frame_reachable_while_lockstep_certified) >>
-  simp[frame_reachable_unguarded] >> strip_tac >>
+  simp[decodeStopReachTheory.frame_reachable_unguarded] >> strip_tac >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule >>
   disch_then (qspecl_then [`\G tn fn inst s. T`, `cert`, `C`] mp_tac) >>
-  simp[frame_reachable_unguarded]
+  simp[decodeStopReachTheory.frame_reachable_unguarded]
 QED
 
 Theorem frame_reachable_lockstep:

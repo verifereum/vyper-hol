@@ -37,7 +37,7 @@ Proof
              qexistsl_tac [`pseudos`, `inst::srcpost`, `bb`] >>
              simp[APPEND_ASSOC]) >>
           disj1_tac >> qexistsl_tac [`fn`, `sS`] >> simp[] >>
-          metis_tac[inv_ev_ftrace_current_bb]) >>
+          metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb]) >>
       disj2_tac >> conj_tac
       >- (drule_all_then ACCEPT_TAC inv_missing_write_static_abort_prefix) >>
       qexistsl_tac [`fn`, `x0`, `sX`] >> simp[]) >>

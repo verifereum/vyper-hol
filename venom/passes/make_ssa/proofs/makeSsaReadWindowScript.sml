@@ -373,13 +373,8 @@ Triviality rf_decode_step_effect:
   ?out result. i.inst_outputs = [out] /\ u1 = update_var out result u /\
     step_inst_base i' t = OK (update_var (rename out) result t)
 Proof
-  strip_tac >>
-  Cases_on `i.inst_opcode` >> fs[pure_decode_opcode_def, operand_only_opcode_def] >>
-  gvs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def,
-    exec_pure3_def, exec_read1_def, AllCaseEqs(), LET_THM, LIST_REL_CONS1,
-    LIST_REL_CONS2, mload_def, read_memory_def] >>
-  metis_tac[]
+  strip_tac >> irule decode_step_operand_values >>
+  fs[LIST_REL_EL_EQN]
 QED
 
 Triviality rf_live_operand_values:

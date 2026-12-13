@@ -266,14 +266,12 @@ Triviality fmp_decode_step_values:
     step_inst_base i t = OK (update_var out result t)
 Proof
   strip_tac >>
-  Cases_on `i.inst_opcode` >>
-  fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-     decodeAbortDefsTheory.operand_only_opcode_def] >>
-  gvs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def,
-      exec_pure3_def, exec_read1_def, AllCaseEqs(), LET_THM,
-      venomStateTheory.mload_def, venomStateTheory.read_memory_def] >>
-  metis_tac[]
+  `LIST_REL (\op op'. !x. eval_operand op u = SOME x ==> eval_operand op' t = SOME x)
+    i.inst_operands i.inst_operands` by
+    (simp[LIST_REL_EL_EQN] >> metis_tac[EL_MEM]) >>
+  mp_tac (Q.INST [`i` |-> `i`, `i'` |-> `i`, `rename` |-> `I`,
+    `u` |-> `u`, `t` |-> `t`, `u1` |-> `u1`] decode_step_operand_values) >>
+  simp[listTheory.MAP_ID]
 QED
 
 Triviality fmp_decode_operand_values:

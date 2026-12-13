@@ -29,6 +29,17 @@ Definition pure_decode_opcode_def:
   pure_decode_opcode op <=> operand_only_opcode op /\ op <> BUMP
 End
 
+Theorem decode_window_step_vars:
+  (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  step_inst_base inst s = OK t ==>
+  t = s with vs_vars := t.vs_vars
+Proof
+  strip_tac >> gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
+      exec_read1_def, AllCaseEqs(), LET_THM, update_var_def]
+QED
+
 Definition pure_decode_run_def:
   (pure_decode_run [] s <=> F) /\
   (pure_decode_run (inst::rest) s <=>
@@ -42,6 +53,14 @@ Theorem pure_decode_run_append:
   !xs s. pure_decode_run xs s ==> !ys. pure_decode_run (xs ++ ys) s
 Proof
   Induct >> simp[pure_decode_run_def] >> metis_tac[]
+QED
+
+Theorem pure_decode_take_prefix:
+  !xs n s. pure_decode_run (TAKE n xs) s ==> pure_decode_run xs s
+Proof
+  Induct >> simp[pure_decode_run_def] >>
+  rpt gen_tac >> Cases_on `n` >>
+  simp[pure_decode_run_def] >> metis_tac[]
 QED
 
 Theorem pure_decode_run_requires_assert:

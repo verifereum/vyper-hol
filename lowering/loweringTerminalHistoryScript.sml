@@ -3,6 +3,7 @@ Theory loweringTerminalHistory
 Ancestors
   loweringBudgetRunHistory loweringCallBudgetHistory
   ptrSafeRun ptrDiscipline memSafeRun gasEvents decodeStopReach
+  decodeAbortBlock[qualified]
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
   venomInstProofs venomInst venomState finite_map list arithmetic
 
@@ -229,7 +230,7 @@ Proof
   `active_inst func current s` by (irule lookup_instruction_active >> simp[]) >>
   Cases_on `decode_abort_prefix_at bb s`
   >- (`?final. exec_block fuel ctx bb s = Abort Revert_abort final` by
-        metis_tac[fragExecMemTheory.decode_abort_prefix_exec_block] >>
+        metis_tac[decodeAbortBlockTheory.decode_abort_prefix_exec_block] >>
       `r = Abort Revert_abort final` by gvs[frame_run_def, block_run_def] >>
       qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`, `D`, `lo`, `explicit`,
         `ctx`, `root`, `h`, `marks`, `p`, `bb`, `fuel`, `Revert_abort`, `final`]
