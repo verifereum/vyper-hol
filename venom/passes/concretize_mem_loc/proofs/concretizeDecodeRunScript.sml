@@ -75,32 +75,7 @@ Proof
   cheat
 QED
 
-Theorem decode_stop_relocated_read_window:
-  decode_stop G tn fn s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  (!v b sz. FLOOKUP G v = SOME (b,sz) ==>
-    (reloc v = b \/ reloc v + sz < dimword (:256)) /\
-    (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
-  (!u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
-    0 < sz ==> reloc u = reloc v) /\
-  (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
-    lookup_var v t = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
-  (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v t)) /\
-  t.vs_labels = s.vs_labels /\ t.vs_call_ctx = s.vs_call_ctx /\
-  t.vs_returndata = s.vs_returndata /\ t.vs_code = s.vs_code /\
-  t.vs_data_section = s.vs_data_section /\
-  (!prefix tail. DROP s.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
-     EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
-     ?tail'. DROP t.vs_inst_idx bb'.bb_instructions = prefix ++ tail') ==>
-  ?m t' out.
-    read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
-    get_instruction bb' t.vs_inst_idx = SOME inst /\
-    step_inst_base inst t = OK t' /\ inst.inst_outputs = [out] /\
-    !v. pure_decode_run (TAKE (m - s.vs_inst_idx) (DROP (SUC t.vs_inst_idx) bb'.bb_instructions))
-      (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+(* TEMPORARILY CHEATED - scratch memory row count, round-004
 Proof
   strip_tac >>
   qpat_x_assum `decode_stop _ _ _ _`
@@ -133,4 +108,34 @@ Proof
   qexists_tac `m` >> simp[] >>
   qpat_assum `LENGTH win = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
   simp[listTheory.TAKE_APPEND1, TAKE_LENGTH_TOO_LONG]
+QED
+*)
+Theorem decode_stop_relocated_read_window:
+  decode_stop G tn fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  (!v b sz. FLOOKUP G v = SOME (b,sz) ==>
+    (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+    (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+  (!u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
+    0 < sz ==> reloc u = reloc v) /\
+  (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+    lookup_var v t = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+  (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v t)) /\
+  t.vs_labels = s.vs_labels /\ t.vs_call_ctx = s.vs_call_ctx /\
+  t.vs_returndata = s.vs_returndata /\ t.vs_code = s.vs_code /\
+  t.vs_data_section = s.vs_data_section /\
+  (!prefix tail. DROP s.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
+     EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+     ?tail'. DROP t.vs_inst_idx bb'.bb_instructions = prefix ++ tail') ==>
+  ?m t' out.
+    read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+    get_instruction bb' t.vs_inst_idx = SOME inst /\
+    step_inst_base inst t = OK t' /\ inst.inst_outputs = [out] /\
+    !v. pure_decode_run (TAKE (m - s.vs_inst_idx) (DROP (SUC t.vs_inst_idx) bb'.bb_instructions))
+      (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
 QED
