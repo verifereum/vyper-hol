@@ -16,6 +16,16 @@ Ancestors vyperState[qualified,ignore_grammar] exprSimIfExpWidenedOwnedProvenanc
   bodySimModsProps bodyFullTargetDefs[qualified,ignore_grammar]
   bodyFullSubscriptSlotSource exprBodyPreProps bodySimStmtFacts
   bodyFullSubscriptUnframedTyping vyperTypeInvariants[qualified,ignore_grammar]
+  bodyFullSubscriptCapturedPlace[qualified] gasOutcomeFullBindMods[qualified]
+
+Triviality subscript_immutable_kept_readonly:
+  ctor_immutable_kept lo accs cenv cx s0 tn0 u tn /\
+  t.vs_memory = u.vs_memory /\ tt.t_mem = tn.t_mem ==>
+  ctor_immutable_kept lo accs cenv cx s0 tn0 t tt
+Proof
+  strip_tac >> fs[bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+  first_assum ACCEPT_TAC
+QED
 
 Theorem subscript_ghost_kept_initial_gas[local]:
   ghost_kept_at lo ce (es with gas_obs := gs) sa G0 tn0 s0 G tn =
@@ -94,38 +104,50 @@ Proof
   suspend "map"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[slot]:
-  irule (BETA_RULE (PURE_REWRITE_RULE [LET_THM] subscript_live_slot_select_full)) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript v8 e1 e2))
+      cenv cx s0 tn0 it tni` by
+    (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
+     qexistsl_tac [`s`,`tn1`] >> simp[]) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+    (BETA_RULE (PURE_REWRITE_RULE [LET_THM] subscript_live_slot_select_full)) >>
   qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `eval_expr cx e1 _ = _` (irule_at Any) >>
   qpat_assum `bind (eval_expr cx e2) _ _ = _` (irule_at Any) >>
-  simp[] >> qexistsl [`ty`,`tn1`,`st2`,`sm`,`s`,`iop`,`bvv`,`G1`] >>
+  simp[] >> qexistsl_tac [`ty`,`tn0`,`tn1`,`st2`,`sm`,`sb`,`sa`,`s0`,
+    `s`,`iop`,`dst`,`d`,`bvv`,`G0`,`G1`] >>
   qpat_x_assum `loc = case _ of _ => _ | _ => _` SUBST_ALL_TAC >>
-  simp[]
-QED
-*)
-Resume subscript_unframed_array_vv_full[slot]:
-  cheat
+  simp[] >>
+  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `child` >> simp[] >>
+  drule_all subscript_immutable_kept_readonly >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[memory]:
-  irule (BETA_RULE (PURE_REWRITE_RULE [LET_THM]
-    bodyFullSubscriptNoCopyMemorySelectTheory.subscript_nocopy_memory_place_select_full)) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript v8 e1 e2))
+      cenv cx s0 tn0 it tni` by
+    (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
+     qexistsl_tac [`s`,`tn1`] >> simp[]) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+    (BETA_RULE (PURE_REWRITE_RULE [LET_THM]
+      bodyFullSubscriptNoCopyMemorySelectTheory.subscript_nocopy_memory_place_select_full)) >>
   qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
   qpat_assum `eval_expr cx e1 _ = _` (irule_at Any) >>
   qpat_assum `bind (eval_expr cx e2) _ _ = _` (irule_at Any) >>
-  simp[] >> qexistsl [`ty`,`tops`,`tn1`,`st2`,`sm`,`s`,`iop`,`bvv`,`G1`] >>
+  simp[] >> qexistsl_tac [`ty`,`tops`,`tn0`,`tn1`,`st2`,`sm`,`sb`,`sa`,`s0`,
+    `s`,`iop`,`dst`,`d`,`bvv`,`G0`,`G1`] >>
   qpat_x_assum `loc = case _ of _ => _ | _ => _` SUBST_ALL_TAC >> simp[] >>
   conj_tac
   >- (qpat_assum `~(?n i p. bd = Fixed n /\ _ /\ _)` mp_tac >> simp[]) >>
-  (bossLib.gvs [])
-QED
-*)
-Resume subscript_unframed_array_vv_full[memory]:
-  cheat
+  conj_tac >- (bossLib.gvs []) >>
+  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `child` >> simp[] >>
+  rpt strip_tac >> first_x_assum drule_all >> simp[]
 QED
 
 Resume subscript_unframed_array_vv_full[map]:
@@ -133,7 +155,6 @@ Resume subscript_unframed_array_vv_full[map]:
   fs[vyperTypeInvariantsTheory.eval_result_typed_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[immutable]:
   drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
   drule_then assume_tac expr_body_pre_mods_well_typed >>
@@ -174,7 +195,13 @@ Resume subscript_unframed_array_vv_full[immutable]:
   `copy_old_operand st2 iop` by
     (qpat_assum `lower_value compile_expr cenv ty e2 sm = _`
        (mp_then Any mp_tac compile_lower_value_var) >> simp[copy_old_operand_def]) >>
-  irule subscript_live_immutable_select_full >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript et e1 e2))
+      cenv cx s0 tn0 it tni` by
+    (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
+     qexistsl_tac [`s`,`tn1`] >> simp[]) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+    subscript_live_immutable_select_full >>
   qpat_assum `eval_expr cx e1 _ = _` (irule_at Any) >>
   qpat_assum `bind (eval_expr cx e2) _ _ = _` (irule_at Any) >>
   qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
@@ -183,13 +210,26 @@ Resume subscript_unframed_array_vv_full[immutable]:
   simp[copy_old_operand_def, vv_operand_def, word_scale_def,
        elem_size_in_location_def, is_slot_addressed_def,
        exprSimSubscriptArrayComposeTheory.expr_post_initial_gas] >>
-  qexistsl [`s`,`tn1`,`st2`,`sm`,`p`,`iop`,`G1`] >>
-  gvs[copy_old_operand_def, vv_operand_def, word_scale_def,
-      elem_size_in_location_def, is_slot_addressed_def]
-QED
-*)
-Resume subscript_unframed_array_vv_full[immutable]:
-  cheat
+  qexistsl_tac [`s`,`tn1`,`tn0`,`st2`,`sm`,`sb`,`sa`,`s0`,
+    `p`,`iop`,`dst`,`d`,`G1`,`G0`] >>
+  simp[NoAsms, copy_old_operand_def, vv_operand_def, word_scale_def,
+       vv_location_def, elem_size_in_location_def, is_slot_addressed_def] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (qpat_assum `copy_old_operand sm _` (ACCEPT_TAC o REWRITE_RULE [copy_old_operand_def]))
+  >- (qpat_assum `copy_old_operand st2 _` (ACCEPT_TAC o REWRITE_RULE [copy_old_operand_def]))
+  >- decide_tac
+  >- (qpat_assum `p.ptr_location = LocCode` SUBST1_TAC >>
+      qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _`
+        (ACCEPT_TAC o SIMP_RULE (srw_ss())
+          [vv_operand_def, word_scale_def, elem_size_in_location_def, is_slot_addressed_def]))
+  >- (gen_tac >> disch_tac >>
+      qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> _`
+        (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `child` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  drule_all subscript_immutable_kept_readonly >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -491,7 +531,6 @@ Resume subscript_unframed_array_vv_full[copied]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[snapshot]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `ALL_DISTINCT (MAP FST cenv.ce_modules)` by
@@ -501,10 +540,6 @@ Resume subscript_unframed_array_vv_full[snapshot]:
   drule_all subscript_array_copy_snapshot_caller_frame >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
   qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]
-QED
-*)
-Resume subscript_unframed_array_vv_full[snapshot]:
-  cheat
 QED
 
 Resume subscript_unframed_array_vv_full[copied_select]:
@@ -632,7 +667,6 @@ Resume subscript_unframed_array_vv_full[copied_capacity]:
   suspend "copied_dynamic"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[copied_fixed]:
   `?kvs. saved = ArrayV (SArrayV kvs)` by
     (qpat_assum `value_has_type (ArrayTV _ (Fixed _)) saved` mp_tac >>
@@ -650,22 +684,23 @@ Resume subscript_unframed_array_vv_full[copied_fixed]:
   qexists `[(NONE,cx_tops cx)]` >>
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
-  irule (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
-                               post_value_type_def] subscript_fixed_memory_select_full) >>
+  irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+    (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
+                           post_value_type_def] subscript_fixed_memory_select_full) >>
   simp[] >>
-  qexistsl [`Var q`,`iop`,
-    `compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,`si`,
-    `ArrayT et (Fixed n)`,`w`,`word_scale LocMemory`] >>
+  qexistsl_tac [`word_scale LocMemory`,`w`,`tn0`,`ArrayT et (Fixed n)`,
+    `si`,`sb`,`sa`,`s0`,`e1`,`compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,
+    `iop`,`es`,`dst`,`d`,`cenv`,`Var q`,`G0`] >>
   fs[GSYM mk_ptr_def, elem_size_in_location_def, is_slot_addressed_def,
      vyperStateTheory.read_result_def, vyperStateTheory.return_def,
-     valueEncodingTheory.type_memory_size_def]
-QED
-*)
-Resume subscript_unframed_array_vv_full[copied_fixed]:
-  cheat
+     valueEncodingTheory.type_memory_size_def] >>
+  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `child` >> simp[] >>
+  drule_all subscript_immutable_kept_readonly >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume subscript_unframed_array_vv_full[copied_dynamic]:
   `?vs. saved = ArrayV (DynArrayV vs) /\ LENGTH vs <= n` by
     (qpat_assum `value_has_type (ArrayTV _ (Dynamic _)) saved` mp_tac >>
@@ -691,10 +726,6 @@ Resume subscript_unframed_array_vv_full[copied_dynamic]:
   qexistsl [`w`,`b`,`Var q`,`ArrayT et (Dynamic n)`,`0`,`iop`,`si`,`si`,`psz`] >>
   fs[GSYM mk_ptr_def, elem_size_in_location_def, is_slot_addressed_def, word_scale_def,
      valueEncodingTheory.type_memory_size_def]
-QED
-*)
-Resume subscript_unframed_array_vv_full[copied_dynamic]:
-  cheat
 QED
 
 Finalise subscript_unframed_array_vv_full
