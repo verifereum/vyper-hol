@@ -95,8 +95,12 @@ Resume o1_code_end_walk_stages_sim[forward]:
   `EVERY no_raw_fmp_ops (stage 3).ctx_functions` by simp[] >>
   `!eom. max_live_eom (stage 3) = SOME eom ==> eom < 2 ** 254` by
     (fs[fmp_variant_room_def] >> metis_tac[]) >>
-  drule_all ((PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND] (SRULE [o1_fn_passes_def] code_end_middle_stage_contracts))) >>
-  strip_tac >>
+  mp_tac (Q.INST [`C2` |-> `stage 2`, `C3` |-> `stage 3`,
+                  `C4` |-> `stage 4`, `C5` |-> `stage 5`, `s` |-> `vi`]
+    (PURE_REWRITE_RULE
+      [EVAL ``EL 2 o1_fn_passes``, EVAL ``EL 3 o1_fn_passes``,
+       EVAL ``EL 4 o1_fn_passes``] code_end_middle_stage_contracts)) >>
+  (impl_tac >- simp[]) >> strip_tac >>
   drule_all concretize_stage_protected_lifetime >> strip_tac >>
   drule_all fmp_stage_protected_lifetime >> strip_tac >>
   `fmp_variant_room (SOME fmp) (stage 4) vo` by

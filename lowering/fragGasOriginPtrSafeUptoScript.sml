@@ -817,11 +817,17 @@ Triviality decode_window_no_taint_observations:
   (!fuel u. step_inst fuel ctx inst s = OK u ==> u.vs_requests = s.vs_requests) /\
   (!fuel h. step_inst fuel ctx inst s <> Halt h)
 Proof
-  strip_tac >>
-  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-      decodeAbortDefsTheory.operand_only_opcode_def, step_inst_non_invoke] >>
-  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
-      exec_read1_def, AllCaseEqs(), LET_THM, update_var_def] >> rpt strip_tac >> gvs[]
+  disch_tac >>
+  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
+   inst.inst_opcode <> CALL /\ inst.inst_opcode <> STATICCALL /\
+   inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2 /\
+   inst.inst_opcode <> DELEGATECALL` by
+    (Cases_on `inst.inst_opcode` >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def]) >>
+  simp[step_inst_non_invoke] >> conj_tac
+  >- (rpt strip_tac >> drule_all oracleExecPropsTheory.step_inst_base_oracle >> simp[]) >>
+  metis_tac[opcodeClassTheory.step_inst_base_no_halt]
 QED
 
 (* ===== The focused reachable-state boundary ===== *)
@@ -931,10 +937,14 @@ Proof
   `allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
     (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   `inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s` by
-    (Cases_on `inst.inst_opcode` >>
-     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
-     simp[inst_mem_ok_in_fn_def, inst_mem_below_frontiers_def,
+    (`pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT ==>
+      inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s`
+       suffices_by simp[] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `inst.inst_opcode` >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def,
+          inst_mem_ok_in_fn_def, inst_mem_below_frontiers_def,
           source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def,
           inst_dload_in_section_def, dalloca_no_wrap_def]) >>
   simp[] >> rpt strip_tac >> res_tac >> gvs[]
