@@ -1,6 +1,5 @@
 Theory decodeStopReach
 Ancestors
-  decodeAbortProps[qualified]
   ptrDiscipline decodeAbortDefs contextCodegenRel venomInstProps opcodeClass
   venomExecSemantics venomState venomInst rich_list list finite_map
 
@@ -257,7 +256,7 @@ Proof
       res_tac >> fs[]) >>
   fs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> fs[] >>
   drule_then (qx_choose_then `assert_inst` strip_assume_tac)
-    decodeAbortPropsTheory.pure_decode_run_requires_assert >>
+    decodeAbortDefsTheory.pure_decode_run_requires_assert >>
   `MEM assert_inst bb.bb_instructions` by (drule MEM_DROP_IMP >> simp[]) >>
   qpat_x_assum `EVERY _ bb.bb_instructions`
     (mp_tac o BETA_RULE o ONCE_REWRITE_RULE [EVERY_MEM]) >>

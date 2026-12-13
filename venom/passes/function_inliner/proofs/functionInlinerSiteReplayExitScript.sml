@@ -4,7 +4,6 @@ Ancestors
   functionInlinerContract reachableNonhalted lowerDloadConfiguredOrigins
   frameDecoratedEndpoints frameFiniteJointDecoration frameFiniteExecution
   frameRawProjection contextRawReachable contextCodegenRel o1LowerDloadOccurrence
-  decodeAbortProps[qualified]
   opcodeClass decodeStopReach decodeAbortBlock decodeAbortDefs frameJointTransition
   venomInstructionLookup venomInstProps venomExecSemantics venomExecProofs venomInst venomWf
   o1PassContract ptrDiscipline unitShapeDefs unitTransformDefs list
@@ -521,7 +520,7 @@ Proof
        fs[Abbr `n`]) >>
      asm_rewrite_tac[]) >>
   mp_tac (Q.SPECL [`TAKE n (DROP t.vs_inst_idx tb.bb_instructions)`, `t`]
-    decodeAbortPropsTheory.pure_decode_run_append) >> asm_rewrite_tac[] >>
+    decodeAbortDefsTheory.pure_decode_run_append) >> asm_rewrite_tac[] >>
   disch_then (qspec_then `DROP n (DROP t.vs_inst_idx tb.bb_instructions)` mp_tac) >>
   simp[TAKE_DROP]
 QED

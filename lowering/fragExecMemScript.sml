@@ -39,7 +39,6 @@
 
 Theory fragExecMem
 Ancestors
-  decodeAbortProps[qualified]
   list rich_list compileEnv emitHelper emitHelperProps exprLoweringProps
   venomExecSemantics venomExecProofs venomInst venomInstProofs venomState
   venomMemDefs codegenRel contextCodegenRel unitTransformDefs fragExec memSafeRun
@@ -116,7 +115,7 @@ Proof
       `m - s.vs_inst_idx < LENGTH bb.bb_instructions - s.vs_inst_idx` by decide_tac >>
       `(m - s.vs_inst_idx) + s.vs_inst_idx = m` by decide_tac >>
       simp[MEM_EL] >> qexists_tac `m - s.vs_inst_idx` >> simp[EL_DROP]) >>
-  metis_tac[decodeAbortPropsTheory.pure_decode_run_requires_assert]
+  metis_tac[decodeAbortDefsTheory.pure_decode_run_requires_assert]
 QED
 
 Theorem decode_stop_head_opcode:

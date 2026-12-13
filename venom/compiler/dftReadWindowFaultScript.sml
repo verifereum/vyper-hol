@@ -1,5 +1,5 @@
 Theory dftReadWindowFault
-Ancestors decodeAbortProps[qualified] decodeAbortDefs venomInst venomState venomExecSemantics
+Ancestors decodeAbortDefs venomInst venomState venomExecSemantics
   list rich_list arithmetic pred_set
 
 Theorem read_window_anchored_assert_prefix:
@@ -78,5 +78,5 @@ Proof
   `MAX_SET ends - k = (p - k) + (MAX_SET ends - p)` by
     (fs[read_window_anchored_def] >> decide_tac) >>
   pop_assum (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-  simp[TAKE_SUM, decodeAbortPropsTheory.pure_decode_run_append]
+  simp[TAKE_SUM, decodeAbortDefsTheory.pure_decode_run_append]
 QED

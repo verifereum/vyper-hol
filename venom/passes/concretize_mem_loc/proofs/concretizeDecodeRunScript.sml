@@ -1,6 +1,5 @@
 Theory concretizeDecodeRun
 Ancestors
-  decodeAbortProps[qualified]
   dftDecodePairedRead ptrDiscipline decodeAbortDefs venomInst venomState venomExecSemantics
   finite_map pred_set words list rich_list arithmetic
 
@@ -34,7 +33,7 @@ Theorem decode_relocated_pure_run[local]:
 Proof
   strip_tac >> drule pure_decode_run_unchanged_prefix >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
-  gvs[] >> metis_tac[decodeAbortPropsTheory.pure_decode_run_append]
+  gvs[] >> metis_tac[decodeAbortDefsTheory.pure_decode_run_append]
 QED
 
 Theorem decode_stop_relocated_pure_run:

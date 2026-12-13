@@ -38,6 +38,18 @@ Definition pure_decode_run_def:
           pure_decode_run rest (s' with vs_inst_idx := SUC s.vs_inst_idx))
 End
 
+Theorem pure_decode_run_append:
+  !xs s. pure_decode_run xs s ==> !ys. pure_decode_run (xs ++ ys) s
+Proof
+  Induct >> simp[pure_decode_run_def] >> metis_tac[]
+QED
+
+Theorem pure_decode_run_requires_assert:
+  !xs s. pure_decode_run xs s ==> ?i. MEM i xs /\ i.inst_opcode = ASSERT
+Proof
+  Induct >> simp[pure_decode_run_def, decode_fault_at_def] >> metis_tac[]
+QED
+
 Definition writes_between_def:
   writes_between insts v lo hi <=>
     ?i. lo <= i /\ i < hi /\ i < LENGTH insts /\
