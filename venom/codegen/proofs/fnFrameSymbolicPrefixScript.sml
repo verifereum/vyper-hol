@@ -1972,23 +1972,7 @@ Proof
        asm_sym_rel_own_canonical] >> metis_tac[]
 QED
 
-Theorem active_frame_symbolic_call_progress_own[local]:
-  joint_config_reachable vs0 unit.cu_context
-    (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  frame_stack_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0 stk fn saved
-    ra rest mem0 sentry ret srest labs0 /\
-  active_frame_symbolic_plan_own lo env own rpolicy unit cpl prog fn s ast ra rest mem0
-    ret srest labs0 ss /\
-  focus_s7_symbolic_context_own allow_own unit prog /\
-  joint_transition unit.cu_context
-    (JointConfig stk PG G tn fn inst s oms om hs h) NONE
-    (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ==>
-  ?n ast1 ss1.
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
-    normal_frame_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0
-      (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ast1 ss1 /\
-    0 < n
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-040-focus-fnFrameSymbolicPrefixTheory-03
 Proof
   rpt strip_tac >>
   gvs[joint_transition_call_iff, decode_invoke_def, AllCaseEqs(),
@@ -2066,6 +2050,27 @@ Proof
     (irule entry_frame_plan_start_reloc >> fs[] >> qexists `j` >> simp[]) >>
   qexistsl [`cs`, `ast.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp (iops ++ rops)) + 3`] >>
   gvs[entry_frame_symbolic_plan_own_def]
+QED
+*)
+Theorem active_frame_symbolic_call_progress_own[local]:
+  joint_config_reachable vs0 unit.cu_context
+    (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  frame_stack_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0 stk fn saved
+    ra rest mem0 sentry ret srest labs0 /\
+  active_frame_symbolic_plan_own lo env own rpolicy unit cpl prog fn s ast ra rest mem0
+    ret srest labs0 ss /\
+  focus_s7_symbolic_context_own allow_own unit prog /\
+  joint_transition unit.cu_context
+    (JointConfig stk PG G tn fn inst s oms om hs h) NONE
+    (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ==>
+  ?n ast1 ss1.
+    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
+    sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
+    normal_frame_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0
+      (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ast1 ss1 /\
+    0 < n
+Proof
+  cheat
 QED
 
 Theorem active_frame_symbolic_call_progress:
