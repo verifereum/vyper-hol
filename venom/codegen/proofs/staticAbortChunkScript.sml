@@ -8,9 +8,11 @@ Theorem static_abort_chunk_terminal:
   ops = pre ++ emit ++ post /\ prefix_wf lo n pre /\
   prefix_end_len lo n pre = m /\
   generate_emit_ops inst topics ps6 = (emit,ps7) /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2] /\
   (inst.inst_opcode = LOG ==> topics <= 4) /\
-  (if inst.inst_opcode = LOG then 2 + topics else 2) <= m /\
+  (if inst.inst_opcode = LOG then 2 + topics
+      else if inst.inst_opcode = CREATE then 3
+      else if inst.inst_opcode = CREATE2 then 4 else 2) <= m /\
   s.as_call_ctx.cc_static /\
   s.as_stack = top ++ rest /\ LENGTH top = n /\
   asm_block_at prog s.as_pc (execute_plan fmp ops) ==>
@@ -26,8 +28,10 @@ Proof
   `asm_block_at prog t.as_pc (execute_plan fmp emit)` by simp[] >>
   `LENGTH t.as_stack = m + LENGTH rest` by simp[] >>
   `t.as_call_ctx.cc_static` by simp[] >>
-  `(if inst.inst_opcode = LOG then 2 + topics else 2) <= LENGTH t.as_stack` by
-    (Cases_on `inst.inst_opcode = LOG` >> gvs[]) >>
+  `(if inst.inst_opcode = LOG then 2 + topics
+      else if inst.inst_opcode = CREATE then 3
+      else if inst.inst_opcode = CREATE2 then 4 else 2) <= LENGTH t.as_stack` by
+    (simp[] >> irule (DECIDE ``!x m n:num. x <= m ==> x <= m + n``) >> fs[]) >>
   drule_all static_abort_emit_terminal_progress >>
   disch_then (qspecl_then [`o2pc`, `lo`] strip_assume_tac) >>
   qexistsl [`LENGTH (execute_plan fmp pre) + 1`, `t'`] >>

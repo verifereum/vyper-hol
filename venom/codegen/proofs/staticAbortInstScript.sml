@@ -145,7 +145,7 @@ Theorem static_abort_regular_inst_terminal_reloc:
   codegen_assembly rpolicy unit = SOME prog /\
   code_labels_agree prog lo /\
   inst_wf inst /\ codegen_ready_inst inst /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2] /\
   generate_inst_plan lv dfg cfg fn inst nl halt term lbl ps = SOME (ops,qs) /\
   LENGTH (compute_operands inst) <=
     LENGTH (SND (emit_input_plan inst.inst_opcode (compute_operands inst) nl ps)).ps_stack /\
@@ -169,7 +169,9 @@ Proof
   drule_all regular_plan_admin_decomposition >> strip_tac >>
   qmatch_asmsub_abbrev_tac `generate_emit_ops inst topics ps6` >>
   `(inst.inst_opcode = LOG ==> topics <= 4) /\
-   (if inst.inst_opcode = LOG then 2 + topics else 2) <= m` by
+   (if inst.inst_opcode = LOG then 2 + topics
+      else if inst.inst_opcode = CREATE then 3
+      else if inst.inst_opcode = CREATE2 then 4 else 2) <= m` by
     (fs[] >> gvs[Abbr `topics`, inst_wf_def, codegen_ready_inst_def,
       compute_operands_def, python_stack_operands_def, ir_specific_operand_order_def,
       AllCaseEqs()]) >>
@@ -181,7 +183,7 @@ Theorem static_abort_regular_inst_terminal:
   generate_context_plan unit.cu_context = SOME cplan /\
   codegen_assembly rpolicy unit = SOME prog /\
   inst_wf inst /\ codegen_ready_inst inst /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2] /\
   generate_inst_plan lv dfg cfg fn inst nl halt term lbl ps = SOME (ops,qs) /\
   LENGTH (compute_operands inst) <=
     LENGTH (SND (emit_input_plan inst.inst_opcode (compute_operands inst) nl ps)).ps_stack /\
@@ -345,7 +347,7 @@ Theorem static_abort_inst_terminal_reloc:
   term = (k + 1 < LENGTH bb.bb_instructions /\
           is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode) /\
   inst_shape_ok inst /\ codegen_ready_inst inst /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2] /\
   generate_inst_plan lv dfg cfg fn inst nl (bb_is_halting bb) term bb.bb_label ps =
     SOME (ops,qs) /\
   (!l. MEM (Label l) (compute_operands inst) ==>
@@ -393,7 +395,7 @@ Theorem static_abort_inst_terminal:
   term = (k + 1 < LENGTH bb.bb_instructions /\
           is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode) /\
   inst_shape_ok inst /\ codegen_ready_inst inst /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  MEM inst.inst_opcode [SSTORE;TSTORE;LOG;CREATE;CREATE2] /\
   generate_inst_plan lv dfg cfg fn inst nl (bb_is_halting bb) term bb.bb_label ps =
     SOME (ops,qs) /\
   (!l. MEM (Label l) (compute_operands inst) ==>
