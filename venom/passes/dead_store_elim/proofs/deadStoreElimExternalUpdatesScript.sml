@@ -41,9 +41,9 @@ Theorem dse_segment_unknown_size:
   !dfg.
     ops.iao_size = NONE ==> (bp_segment_from_ops dfg bp ops).ml_size = NONE
 Proof
-  strip_tac >> Cases_on `ops.iao_ofst` >>
+  rpt strip_tac >> Cases_on `ops.iao_ofst` >>
   gvs[bp_segment_from_ops_def, ml_undefined_def] >>
-  CASE_TAC >> simp[] >> CASE_TAC >> simp[]
+  rpt (CASE_TAC >> gvs[])
 QED
 
 Theorem dse_external_write_size:
@@ -52,7 +52,7 @@ Theorem dse_external_write_size:
     (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = NONE \/
     (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME 0
 Proof
-  simp[] >> strip_tac >>
+  simp[] >> rpt strip_tac >>
   simp[bp_get_write_location_def, is_raw_fmp_opcode_def,
        write_effects_def, empty_effects_def, all_effects_def, ml_empty_def] >>
   Cases_on `mem_write_ops inst` >> simp[ml_undefined_def] >>
@@ -66,9 +66,12 @@ Theorem dse_external_no_clobber:
     loc.ml_size = SOME n /\ 0 < n ==>
     ~dse_inst_clobbers dfg bp AddrSp_Memory loc inst
 Proof
-  strip_tac >> drule dse_external_write_size >>
-  disch_then (qspec_then `bp` strip_assume_tac) >>
-  simp[dse_inst_clobbers_def, completely_contains_def]
+  gen_tac >> strip_tac >>
+  `(bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = NONE \/
+   (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME 0`
+    by (irule dse_external_write_size >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  simp[dse_inst_clobbers_def, completely_contains_def] >> decide_tac
 QED
 
 Theorem dse_external_pending_step:
