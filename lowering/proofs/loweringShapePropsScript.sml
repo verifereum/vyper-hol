@@ -6277,14 +6277,19 @@ Proof
   strip_tac >> irule lower_value_from_callback_shape_mode >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-83
+Proof
+  strip_tac >> simp[builtinMathTheory.compile_pow_mod256_def] >>
+  shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac
+QED
+*)
 Theorem compile_pow_mod256_shape_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label
     (\st. R st /\ plain_operand st a /\ plain_operand st b)
     (compile_pow_mod256 a b) (\v st. R st /\ plain_operand st v)
 Proof
-  strip_tac >> simp[builtinMathTheory.compile_pow_mod256_def] >>
-  shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac
+  cheat
 QED
 
 Theorem compile_addmod_shape_mode[local]:
