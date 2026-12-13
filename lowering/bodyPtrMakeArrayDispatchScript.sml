@@ -9,6 +9,7 @@ Theorem located_child_after_add_not_calldata:
   vv_post H ctx func cenv cx e es sa sm s0 es' tv (LocatedValue ty p) s /\
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
   (!z. vv_operand (LocatedValue ty p) = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) p.ptr_refs ==> not_fresh_at sm z) /\
   emit_op opc [left;right] sm = (Var out,sn) ==>
   p.ptr_location <> LocCalldata /\
   vv_post H ctx func cenv cx e es sa sn s0 es' tv (LocatedValue ty p)
@@ -16,7 +17,8 @@ Theorem located_child_after_add_not_calldata:
 Proof
   strip_tac >> conj_tac
   >- metis_tac[vv_post_calldata] >>
-  irule emit_binop_vv_post >> metis_tac[]
+  irule emit_binop_vv_post >> simp[] >>
+  qexistsl_tac [`left`, `opc`, `right`, `sm`] >> simp[vv_refs_def]
 QED
 
 Theorem runtime_code_word_unwrap:

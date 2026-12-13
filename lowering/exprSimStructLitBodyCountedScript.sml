@@ -168,7 +168,8 @@ QED
 Resume compile_struct_lit_body_value_owned[at]:
   `!ce0 cx0 a st0 st1 ee0 v p0 s.
      vv_own ce0 cx0 a st0 st1 ee0 (Value v) (LocatedValue a p0) s /\
-     (!tv0. evaluate_type (get_tenv cx0) a = SOME tv0 ==> val_wf tv0 v) ==>
+     (!tv0. evaluate_type (get_tenv cx0) a = SOME tv0 ==> val_wf tv0 v) /\
+     p0.ptr_refs = [] ==>
      vv_at ce0 cx0 a st0 st1 ee0 (Value v) (LocatedValue a p0) s` by
     (POP_ASSUM_LIST (K ALL_TAC) >>
      simp[vv_own_def, vv_at_def, read_result_def, return_def] >> metis_tac[]) >>
@@ -184,7 +185,7 @@ Resume compile_struct_lit_body_value_owned[at]:
        `StructV (ZIP (MAP FST fields,vs))`, `base_ptr ba`, `t'`] mp_tac) >>
   impl_tac
   >- (qpat_x_assum `vv_own _ _ _ _ _ _ _ _ _` mp_tac >>
-      asm_rewrite_tac[expr_type_def, contextTheory.base_ptr_def]) >>
+      simp[expr_type_def, contextTheory.base_ptr_def]) >>
   simp[contextTheory.base_ptr_def]
 QED
 
