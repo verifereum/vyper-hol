@@ -42,10 +42,10 @@ fun check_call label func ret_ty pop_target expected =
 fun check_bool_call label func expected =
   check_call label func ``JT_Named NONE "bool"`` ``NONE : (expr # base_assignment_target) option`` expected;
 fun internal_call nsid name =
-  ``Call (BaseT BoolT) (IntCall (^nsid, ^name)) [^call_arg] NONE``;
+  ``Call (BaseT BoolT) (IntCall F (^nsid, ^name)) [^call_arg] NONE``;
 val override_call_ctx =
-  ``(0, SOME 0, [], [], [], [],
-      [((SOME 0, "compute"), (NONE, "compute"))], [], [], []) :
+  ``(9, SOME 2, [], [], [], [],
+      [((SOME 2, "compute"), (NONE, "compute"))], [], [], []) :
     int # num option # (string # num) list # string list #
     (string # type) list # ((num option # string) # type) list #
     (((num option # string) # (num option # string)) list) #
@@ -56,7 +56,7 @@ val _ = check_call_with override_call_ctx ``JExplicitSource 0``
   "abstract call links to concrete override"
   (call_attr self_name ``"compute"`` ``NONE : string option``)
   ``JT_Named NONE "bool"`` ``NONE : (expr # base_assignment_target) option``
-  (internal_call ``NONE : num option`` ``"compute"``);
+  ``Call (BaseT BoolT) (IntCall T (NONE,"compute")) [^call_arg] NONE``;
 val _ = check_bool_call "interface before builtin"
   (call_name ``"len"`` ``SOME "interface"``) iface_result;
 val _ = app (fn tc => check_bool_call "builtin with negative interface tag"
@@ -179,7 +179,7 @@ val _ = check_call "module struct constructor explicit source"
 val _ = check_call "module function returning struct"
   (call_attr lib_name ``"foo"`` ``NONE : string option``)
   ``JT_Struct NONE "Record"`` ``NONE : (expr # base_assignment_target) option``
-  ``Call (StructT (SOME 9, "Record")) (IntCall (SOME 7, "foo")) [^call_arg] NONE``;
+  ``Call (StructT (SOME 9, "Record")) (IntCall F (SOME 7, "foo")) [^call_arg] NONE``;
 
 (* Abstract functions are compile-time holes. Translation must link calls to
    the concrete override, remove the ellipsis body from executable modules,
@@ -927,6 +927,37 @@ val _ =
    handle Fail message =>
      if String.isSubstring "check_contract returned NONE" message then ()
      else raise Fail message);
+
+local
+  val arg = "{\"ast_type\":\"Name\",\"id\":\"arg\"}"
+  val target_receiver = "{\"ast_type\":\"Name\",\"id\":\"xs\"}"
+  val list_receiver = "{\"ast_type\":\"List\",\"elements\":[]}"
+  fun decode method receiver args keywords =
+    JSONDecode.decodeString jsonASTLib.annotated_ast
+      ("{\"ast\":{\"body\":[{\"ast_type\":\"FunctionDef\",\"name\":\"test\",\"decorator_list\":[]," ^
+       "\"args\":{\"ast_type\":\"arguments\",\"args\":[]},\"func_type\":{\"argument_types\":[],\"return_type\":null}," ^
+       "\"body\":[{\"ast_type\":\"Expr\",\"value\":{\"ast_type\":\"Call\",\"func\":{\"ast_type\":\"Attribute\"," ^
+       "\"attr\":\"" ^ method ^ "\",\"type\":{\"name\":\"" ^ method ^ "\",\"typeclass\":\"member_function\"}," ^
+       "\"value\":" ^ receiver ^ "},\"args\":[" ^ args ^ "],\"keywords\":[" ^ keywords ^
+       "]}}]}]}}")
+  fun rejected method receiver (args, keywords) =
+    (decode method receiver args keywords; false) handle JSONDecode.JSONError _ => true
+  fun check (method, constructor) =
+    if not (rejected method list_receiver (arg, "")) then
+      raise Fail ("array member receiver: " ^ method)
+    else if not (null (find_terms (aconv constructor)
+                        (decode method target_receiver arg ""))) andalso
+            List.all (rejected method target_receiver)
+              [("", ""), (arg ^ "," ^ arg, ""),
+               (arg, "{\"arg\":\"value\",\"value\":" ^ arg ^ "}")]
+    then () else raise Fail ("array member arguments: " ^ method)
+in
+  val () =
+    if null (find_terms (aconv ``JS_Expr``) (decode "pop" list_receiver "" ""))
+    then raise Fail "pop on a list should decode as an expression statement"
+    else ()
+  val () = List.app check [("append", ``JS_Append``), ("extend", ``JS_Extend``)]
+end;
 
 (* An ordinary slice keeps the Slice node and folds its closed start and
    length operands. The length determines the result capacity. *)

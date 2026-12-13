@@ -15,17 +15,12 @@
 Theory fragFuelRuntimeDispatch
 Ancestors
   fragFuel fragExec moduleLowering compileEnv emitHelper venomInst
-  venomExecSemantics venomExecProofs venomState list alist pred_set pair
+  venomExecSemantics venomExecProofs venomLabelOperands venomState
+  list alist pred_set pair
 Libs
   fragFuelLib
 
 (* ===== Jump tables ===== *)
-
-Theorem extract_labels_MAP_Label[simp]:
-  !ls. extract_labels (MAP Label ls) = SOME ls
-Proof
-  Induct >> simp[extract_labels_def]
-QED
 
 Theorem extract_labels_MEM[local]:
   !ops ls l. extract_labels ops = SOME ls /\ MEM l ls ==> MEM (Label l) ops

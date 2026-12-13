@@ -964,32 +964,30 @@ val json_iter : term decoder = achoose "iter" [
 
 (* ===== Statement Decoder ===== *)
 
+val array_member_name =
+  check_ast_type "Call" $
+    field "func" $ field "type" $
+    check_field "typeclass" "member_function" $ field "name" string
+
+fun array_member_stmt make =
+  andThen
+    (tuple3 (field "func" $ field "value" json_base_target,
+             field "args" (array json_expr),
+             fieldD "keywords" (array raw) []))
+    (fn (target, [arg], []) => succeed (make (target, arg))
+      | _ => fail "array member call requires one positional argument and no keywords")
+
 fun d_json_stmt () : term decoder = achoose "stmt" [
   check_ast_type "Pass" $ succeed JS_Pass_tm,
   check_ast_type "Break" $ succeed JS_Break_tm,
   check_ast_type "Continue" $ succeed JS_Continue_tm,
 
-  (* Expr (including append which shows up as Call inside Expr) *)
   check_ast_type "Expr" $
     field "value" $
-    achoose "expr stmt" [
-      (* append call *)
-      check_ast_type "Call" $
-        check (field "func" $ field "type" $ tuple2 (field "name" string, field "typeclass" string))
-              (fn p => p = ("append", "member_function")) "not append" $
-        JSONDecode.map (fn (tgt, e) => mk_JS_Append(tgt, e)) $
-        tuple2 (field "func" $ field "value" json_base_target,
-                field "args" $ sub 0 json_expr),
-      (* extend call *)
-      check_ast_type "Call" $
-        check (field "func" $ field "type" $ tuple2 (field "name" string, field "typeclass" string))
-              (fn p => p = ("extend", "member_function")) "not extend" $
-        JSONDecode.map (fn (tgt, e) => mk_JS_Extend(tgt, e)) $
-        tuple2 (field "func" $ field "value" json_base_target,
-                field "args" $ sub 0 json_expr),
-      (* other expression statement *)
-      JSONDecode.map mk_JS_Expr json_expr
-    ],
+    andThen (try array_member_name)
+      (fn SOME "append" => array_member_stmt mk_JS_Append
+        | SOME "extend" => array_member_stmt mk_JS_Extend
+        | _ => JSONDecode.map mk_JS_Expr json_expr),
 
   (* Return *)
   check_ast_type "Return" $
