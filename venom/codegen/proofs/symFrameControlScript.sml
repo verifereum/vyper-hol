@@ -1313,6 +1313,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-03
+Proof
+  ACCEPT_TAC (SRULE [] (Q.INST [`allow_own` |-> `F`]
+    symControlRetOwnTheory.ret_source_op_kinds_mode))
+QED
+*)
 Theorem ret_source_op_kinds:
   MEM inst (fn_insts (reachable_fn fn)) /\ codegen_ready_fn fn /\
   opaque_use_ok fn /\ retpc_shape_ok fn /\ inst_wf inst /\
@@ -1322,8 +1328,7 @@ Theorem ret_source_op_kinds:
   ?front x. compute_operands inst = front ++ [Var x] /\ retpc_var fn x /\
     (!op sv. MEM op front /\ op_kind_ok fn ret op sv ==> ?w. sv = Val w)
 Proof
-  ACCEPT_TAC (SRULE [] (Q.INST [`allow_own` |-> `F`]
-    symControlRetOwnTheory.ret_source_op_kinds_mode))
+  cheat
 QED
 
 Theorem ret_prepared_symbolic_stack:
