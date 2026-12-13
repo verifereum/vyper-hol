@@ -20,7 +20,7 @@ Ancestors
   vyperTypeInvariants
   vyperStorageFootprint vyperTyping vyperInterpreter vyperState venomState
   venomInst unitTransformDefs memSafeRun contextCodegenRel codegenRel
-  list finite_map pair
+  list finite_map pair vyperSubscriptOverlap[qualified] vyperTypeCallGraph[qualified]
 
 (* A write to a variable no local pointer, return buffer or return pc
    uses keeps the ghost invariant. *)
@@ -86,7 +86,8 @@ Theorem target_add_suffix_full:
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\
       target_ptr_ok cenv pv' (dst, FST (SND rb), SOME (value_type_place vt'))
         G' tn' u /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+      u.vs_memory = t.vs_memory /\ tn'.t_mem = tn.t_mem
 Proof
   rpt gen_tac >> strip_tac >>
   drule emitted_insts_emit_op >> strip_tac >>
@@ -197,10 +198,31 @@ Resume target_add_suffix_full[parts]:
    u0.vs_alloca_next = t.vs_alloca_next` by
     simp[Abbr `u0`, update_var_def] >>
   `LENGTH sb.cs_current_insts = LENGTH sm.cs_current_insts + 1` by simp[] >>
-  pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >> simp[]
+  pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
+  simp[Abbr `u0`, Abbr `tm`, update_var_def]
 QED
 
 Finalise target_add_suffix_full
+
+Triviality ctor_immutable_kept_attribute_frame:
+  ctor_immutable_kept lo
+    (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (target_to_expr bt))
+    cenv cx s0 tn0 t tn1 /\
+  u.vs_memory = t.vs_memory /\ tn'.t_mem = tn1.t_mem ==>
+  ctor_immutable_kept lo
+    (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (target_to_expr (AttributeTarget bt fld)))
+    cenv cx s0 tn0 u tn'
+Proof
+  simp[ctor_immutable_kept_def, vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.target_to_expr_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def] >>
+  strip_tac >>
+  qpat_assum `u.vs_memory = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `tn'.t_mem = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  first_assum ACCEPT_TAC
+QED
 
 Theorem target_attribute_sim_full:
   target_pre_mods mods cenv cx env (AttributeTarget bt fld) es /\
@@ -331,7 +353,6 @@ Resume target_attribute_sim_full[selected]:
   suspend "tail"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume target_attribute_sim_full[tail]:
   qspecl_then [`rb`, `target_field_offset cenv (FST (SND rb)) (SND (SND rb)) fld`,
                `sm`, `dst`, `sb`, `func`, `ctx`, `cenv`, `sa`, `t`, `s0`, `w0`,
@@ -352,15 +373,13 @@ Resume target_attribute_sim_full[tail]:
   rpt strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H es2.storage_trace ==>
                     gas_origin_ptr_path _ _ _ _ /\ _` drule >>
-  simp[] >> strip_tac >>
-  fs[target_post_def, stmt_state_rel_def, fmp_room_def,
-     allocas_below_fmp_def, venomMemDefsTheory.alloca_inv_def,
-     venomMemDefsTheory.alloca_next_valid_def] >>
-  rpt strip_tac >> res_tac >> decide_tac
-QED
-*)
-Resume target_attribute_sim_full[tail]:
-  cheat
+  simp[] >> strip_tac >> conj_tac
+  >- (fs[target_post_def, stmt_state_rel_def, fmp_room_def,
+         allocas_below_fmp_def, venomMemDefsTheory.alloca_inv_def,
+         venomMemDefsTheory.alloca_next_valid_def] >>
+      rpt strip_tac >> res_tac >> decide_tac) >>
+  irule ctor_immutable_kept_attribute_frame >>
+  qexistsl_tac [`t`, `tn1`] >> simp[]
 QED
 
 Finalise target_attribute_sim_full
@@ -628,7 +647,6 @@ Proof
   simp[Abbr `childR`] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume immutable_target_attribute_sim_full[selected]:
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -672,16 +690,14 @@ Resume immutable_target_attribute_sim_full[selected]:
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
       gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
   simp[target_through_dynarray_def] >> rpt strip_tac >> gvs[] >>
-  irule immutable_target_fixed_snoc >> rpt conj_tac
-  >- (qexistsl [`k`,`ptv`] >> simp[] >>
-      qpat_assum `evaluate_type _ (StructT sid) = SOME ptv`
-        (strip_assume_tac o MATCH_MP evaluate_type_struct_fields) >> simp[])
-  >- (qexistsl [`field_off+k`,`ftv`] >> simp[]) >>
-  fs[target_through_dynarray_def]
-QED
-*)
-Resume immutable_target_attribute_sim_full[selected]:
-  cheat
+  FIRST [irule ctor_immutable_kept_attribute_frame >>
+           qexistsl_tac [`t`, `tn1`] >> simp[],
+         irule immutable_target_fixed_snoc >> rpt conj_tac
+         >- (qexistsl [`k`,`ptv`] >> simp[] >>
+             qpat_assum `evaluate_type _ (StructT sid) = SOME ptv`
+               (strip_assume_tac o MATCH_MP evaluate_type_struct_fields) >> simp[])
+         >- (qexistsl [`field_off+k`,`ftv`] >> simp[]) >>
+         fs[target_through_dynarray_def]]
 QED
 
 Finalise immutable_target_attribute_sim_full
