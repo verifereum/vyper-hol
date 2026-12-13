@@ -17224,7 +17224,7 @@ QED
 
 Theorem pointer_copy_phi_var_excluded[local]:
   !origin fn x. copy_phi_var origin fn x ==>
-    MEM origin [GAS; RETPC_PARAM] /\ fn_ptr_ok P fn /\
+    MEM origin [GAS; RETPC_PARAM] /\ fn_ptr_ok P fn /\ x IN fn_obs fn /\
     EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) ==>
     x NOTIN fn_pv P fn
 Proof
@@ -17240,7 +17240,7 @@ Proof
        (assume_tac o List.last o CONJUNCTS o REWRITE_RULE [fn_ptr_ok_def]) >>
       first_x_assum drule_all >>
       simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def] >>
-      metis_tac[]) >>
+      metis_tac[fn_obs_output_operand, MEM]) >>
   gvs[EVERY_MEM] >> res_tac
 QED
 
@@ -17262,6 +17262,7 @@ Proof
      rename1 `inst_output root = SOME _` >>
      qexists_tac `root` >> simp[] >> gvs[inst_output_def, AllCaseEqs()]) >>
   `x IN fn_pv P fn` by metis_tac[fn_pv_def, roots_in_pointer_derived_vars] >>
+  `x IN fn_obs fn` by (simp[IN_DEF] >> metis_tac[fn_obs_rules]) >>
   simp[gas_var_def, retpc_var_def] >>
   metis_tac[pointer_copy_phi_var_excluded, MEM]
 QED

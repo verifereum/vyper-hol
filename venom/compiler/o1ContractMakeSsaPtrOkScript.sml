@@ -378,7 +378,7 @@ QED
 
 Theorem mssa_nonalloca_definition:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM v inst.inst_outputs /\ v IN ptr_roots P fn /\
+  MEM v inst.inst_outputs /\ v IN ptr_roots P fn /\ v IN fn_obs fn /\
   (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = PARAM) ==>
   v NOTIN alloca_roots fn
 Proof
@@ -394,7 +394,8 @@ QED
 Theorem mssa_nonalloca_roots_origin:
   fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
-  v IN ptr_roots P fn' DIFF alloca_roots fn' ==>
+  v IN ptr_roots P fn' DIFF alloca_roots fn' /\
+  orig v IN fn_obs fn ==>
   orig v IN ptr_roots P fn DIFF alloca_roots fn
 Proof
   strip_tac >>
@@ -434,23 +435,86 @@ Proof
   irule mssa_alloca_roots_origin >> metis_tac[]
 QED
 
+Theorem mssa_origin_obs_operand[local]:
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = src.inst_opcode /\
+  MAP (\op. case op of Var u => Var (orig u) | _ => op)
+    src.inst_operands = inst.inst_operands /\ MEM (Var v) src.inst_operands /\
+  src.inst_opcode <> ASSIGN /\ src.inst_opcode <> PHI ==>
+  fn_obs fn (orig v)
+Proof
+  strip_tac >> irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> simp[] >>
+  qpat_x_assum `MAP _ _ = _` (SUBST1_TAC o SYM) >>
+  simp[listTheory.MEM_MAP] >> qexists `Var v` >> simp[]
+QED
+
+Theorem mssa_origin_obs_output[local]:
+  MEM inst (fn_insts fn) /\
+  MAP (\op. case op of Var u => Var (orig u) | _ => op)
+    src.inst_operands = inst.inst_operands /\ MEM (Var v) src.inst_operands /\
+  MAP orig src.inst_outputs = inst.inst_outputs /\ MEM w src.inst_outputs /\
+  orig w IN fn_obs fn ==> fn_obs fn (orig v)
+Proof
+  strip_tac >> `orig v IN fn_obs fn` suffices_by simp[IN_DEF] >>
+  irule fn_obs_output_operand >> qexistsl [`inst`, `orig w`] >> simp[] >>
+  conj_tac >- metis_tac[listTheory.MEM_MAP] >>
+  qpat_x_assum `MAP _ _ = inst.inst_operands` (SUBST1_TAC o SYM) >>
+  simp[listTheory.MEM_MAP] >> qexists `Var v` >> simp[]
+QED
+
+Theorem mssa_observed[local]:
+  (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
+  v IN fn_obs fn' ==> orig v IN fn_obs fn
+Proof
+  `!g v. fn_obs g v ==>
+      !fn orig. (!i. MEM i (fn_insts g) ==> mssa_inst_origin orig fn i) ==>
+           fn_obs fn (orig v)` by
+    (ho_match_mp_tac fn_obs_ind >> rpt conj_tac >>
+     rpt (FIRST [gen_tac, disch_then (map_every assume_tac o CONJUNCTS)]) >>
+     `mssa_inst_origin orig fn inst` by metis_tac[] >>
+     qpat_x_assum `mssa_inst_origin _ _ _`
+       (strip_assume_tac o REWRITE_RULE [mssa_inst_origin_def]) >> gvs[]
+     >- metis_tac[mssa_origin_obs_operand]
+     >- (irule (el 2 (CONJUNCTS fn_obs_rules)) >> qexists `inst'` >>
+         simp[] >> metis_tac[listTheory.MEM_MAP])
+     >- (rename1 `MEM w inst.inst_outputs` >>
+         `fn_obs fn (orig w)` by metis_tac[] >>
+         irule mssa_origin_obs_output >> qexistsl [`inst'`, `inst`, `w`] >>
+         asm_rewrite_tac[] >> simp[IN_DEF]) >>
+     rename1 `inst.inst_outputs = [w]` >>
+     `fn_obs fn (orig w)` by metis_tac[]
+     >- (qpat_x_assum `!u. MEM (Var u) _ ==> _` (drule_then strip_assume_tac) >> gvs[] >>
+         irule (List.last (CONJUNCTS fn_obs_rules)) >> qexistsl [`inst'`, `orig w`] >> simp[]) >>
+     irule (List.last (CONJUNCTS fn_obs_rules)) >> qexistsl [`inst'`, `orig w`] >> simp[]) >>
+  metis_tac[IN_DEF]
+QED
+
 Theorem mssa_nonalloca_forward:
   fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
-  v IN pointer_derived_vars fn' (ptr_roots P fn' DIFF alloca_roots fn') ==>
+  v IN pointer_derived_vars fn' (ptr_roots P fn' DIFF alloca_roots fn') /\
+  v IN fn_obs fn' ==>
   orig v IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)
 Proof
-  strip_tac >> irule mssa_derived_forward >> qexists_tac `fn'` >>
-  qexists_tac `ptr_roots P fn' DIFF alloca_roots fn'` >>
-  simp[mssa_nonalloca_roots_finite] >>
-  rpt strip_tac >>
-  irule mssa_derived_initial >> simp[mssa_nonalloca_roots_finite] >>
-  metis_tac[mssa_nonalloca_roots_origin, pred_setTheory.IN_DIFF]
+  strip_tac >>
+  `pointer_derived_vars fn' (ptr_roots P fn' DIFF alloca_roots fn') SUBSET
+     {w | w IN fn_obs fn' ==> orig w IN
+       pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)}` suffices_by
+    (simp[pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
+  irule mssa_derived_least >> simp[mssa_nonalloca_roots_finite, pred_setTheory.SUBSET_DEF] >>
+  conj_tac
+  >- (rpt strip_tac >> `u IN fn_obs fn'` by metis_tac[fn_obs_output_operand] >>
+      irule mssa_origin_closure_step >> metis_tac[]) >>
+  qx_gen_tac `w` >> rpt strip_tac >>
+  `w IN ptr_roots P fn' DIFF alloca_roots fn'` by simp[] >>
+  `orig w IN fn_obs fn` by metis_tac[mssa_observed] >>
+  `orig w IN ptr_roots P fn DIFF alloca_roots fn` by
+    metis_tac[mssa_nonalloca_roots_origin] >>
+  irule mssa_derived_initial >> simp[mssa_nonalloca_roots_finite]
 QED
 
 Theorem mssa_input_pointer_definition:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM v inst.inst_outputs /\ v IN fn_pv P fn ==>
+  MEM v inst.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn ==>
   inst.inst_opcode = ALLOCA \/
   ((inst.inst_opcode = DALLOCA \/
     (inst.inst_opcode = PARAM /\
@@ -464,13 +528,13 @@ QED
 
 Theorem mssa_input_phi_pointer_operand:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM v inst.inst_outputs /\ v IN fn_pv P fn /\
+  MEM v inst.inst_outputs /\ v IN fn_pv P fn /\ v IN fn_obs fn /\
   inst.inst_opcode = PHI /\ MEM (Var u) inst.inst_operands ==>
   u IN fn_pv P fn
 Proof
   strip_tac >> drule_all mssa_input_pointer_definition >> simp[] >> strip_tac >>
   qpat_x_assum `fn_ptr_ok _ _` mp_tac >>
-  simp[fn_ptr_ok_def, phi_pv_all_var_def, fn_pv_def] >>
+  simp[fn_ptr_ok_def, phi_ptr_ok_def] >>
   gvs[fn_insts_def, MEM_fn_insts_blocks_iff, fn_pv_def] >> metis_tac[]
 QED
 
@@ -513,7 +577,7 @@ Theorem mssa_renamed_pointer_definition:
     inst'.inst_operands = inst.inst_operands /\
   inst'.inst_opcode = inst.inst_opcode /\
   mssa_inst_origin orig fn inst' /\ MEM v inst'.inst_outputs /\
-  orig v IN fn_pv P fn ==>
+  orig v IN fn_pv P fn /\ orig v IN fn_obs fn ==>
   v IN ptr_roots P fn' \/
   (inst'.inst_opcode <> PHI /\ is_pointer_preserving_op inst'.inst_opcode /\
    ?u. MEM (Var u) inst'.inst_operands /\ orig u IN fn_pv P fn)
@@ -532,7 +596,7 @@ QED
 Theorem mssa_pointer_definition_cases:
   fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
   MEM inst' (fn_insts fn') /\ mssa_inst_origin orig fn inst' /\
-  MEM v inst'.inst_outputs /\ orig v IN fn_pv P fn ==>
+  MEM v inst'.inst_outputs /\ orig v IN fn_pv P fn /\ orig v IN fn_obs fn ==>
   v IN ptr_roots P fn' \/
   (inst'.inst_opcode <> PHI /\ is_pointer_preserving_op inst'.inst_opcode /\
    ?u. MEM (Var u) inst'.inst_operands /\ orig u IN fn_pv P fn) \/
@@ -558,7 +622,8 @@ Theorem mssa_pointer_output_on_path:
     LENGTH path = n /\ is_fn_path fn' path /\ path <> [] /\
     fn_entry_label fn' = SOME (HD path) /\ LAST path = bb.bb_label /\
     MEM bb fn'.fn_blocks /\ j < LENGTH bb.bb_instructions /\
-    MEM v (EL j bb.bb_instructions).inst_outputs /\ orig v IN fn_pv P fn ==>
+    MEM v (EL j bb.bb_instructions).inst_outputs /\
+    orig v IN fn_pv P fn /\ v IN fn_obs fn' ==>
     v IN fn_pv P fn'
 Proof
   strip_tac >> completeInduct_on `n` >> gen_tac >>
@@ -567,6 +632,7 @@ Proof
   `MEM (EL j bb.bb_instructions) (fn_insts fn')` by
     (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
   `mssa_inst_origin orig fn (EL j bb.bb_instructions)` by metis_tac[] >>
+  `orig v IN fn_obs fn` by metis_tac[mssa_observed] >>
   drule_all mssa_pointer_definition_cases >> strip_tac
   >- (simp[fn_pv_def] >> irule mssa_derived_initial >> simp[mssa_ptr_roots_finite])
   >- suspend "nonphi"
@@ -574,6 +640,7 @@ Proof
 QED
 
 Resume mssa_pointer_output_on_path[nonphi]:
+  `u IN fn_obs fn'` by metis_tac[fn_obs_output_operand] >>
   drule_all mssa_nonphi_earlier_def >> strip_tac
   >- (`u IN fn_pv P fn'` by
         (qpat_x_assum `!m. m < n ==> _`
@@ -601,6 +668,7 @@ Resume mssa_pointer_output_on_path[phi]:
   `MEM (Var u) (EL j bb.bb_instructions).inst_operands` by
     metis_tac[cfgNormBaseTheory.phi_pairs_mem_var] >>
   `orig u IN fn_pv P fn` by metis_tac[] >>
+  `u IN fn_obs fn'` by metis_tac[fn_obs_output_operand] >>
   `u IN fn_pv P fn'` by
     (asm "outer" (qspec_then `LENGTH pre` mp_tac) >>
      impl_tac >- gvs[] >>
@@ -618,7 +686,7 @@ Theorem mssa_pointer_output_backward:
   all_reachable fn' /\
   (!bb inst. MEM bb fn'.fn_blocks /\ MEM inst bb.bb_instructions /\
     fn_entry_label fn' = SOME bb.bb_label ==> inst.inst_opcode <> PHI) /\
-  MEM inst (fn_insts fn') /\ MEM v inst.inst_outputs /\ orig v IN fn_pv P fn ==>
+  MEM inst (fn_insts fn') /\ MEM v inst.inst_outputs /\ orig v IN fn_pv P fn /\ v IN fn_obs fn' ==>
   v IN fn_pv P fn'
 Proof
   strip_tac >>
@@ -661,7 +729,8 @@ Theorem mssa_pointer_operand_backward:
   all_reachable fn' /\
   (!bb inst. MEM bb fn'.fn_blocks /\ MEM inst bb.bb_instructions /\
     fn_entry_label fn' = SOME bb.bb_label ==> inst.inst_opcode <> PHI) /\
-  MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands /\ orig v IN fn_pv P fn ==>
+  MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands /\
+  orig v IN fn_pv P fn /\ v IN fn_obs fn' ==>
   v IN fn_pv P fn'
 Proof
   strip_tac >> drule_all mssa_operand_has_definition >> strip_tac >>
@@ -1051,7 +1120,8 @@ QED
 
 Theorem mssa_target_inst:
   fn_ptr_ok P fn /\ mssa_inst_origin orig fn inst' /\
-  (!v. MEM (Var v) inst'.inst_operands ==>
+  (!v. MEM (Var v) inst'.inst_operands /\
+       inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> PHI ==>
        (v IN pv' <=> orig v IN fn_pv P fn)) ==>
   (inst'.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
   (inst'.inst_opcode <> MEMTOP /\ inst'.inst_opcode <> DRET /\
@@ -1064,7 +1134,10 @@ Theorem mssa_target_inst:
    !l. ~MEM (Label l) inst'.inst_operands) /\
   ptr_use_ok P pv' inst')
 Proof
-  strip_tac >>
+  strip_tac >> Cases_on `inst'.inst_opcode = ASSIGN \/ inst'.inst_opcode = PHI`
+  >- (pop_assum strip_assume_tac >> simp[ptr_use_ok_def, is_pointer_preserving_op_def]) >>
+  `!v. MEM (Var v) inst'.inst_operands ==> (v IN pv' <=> orig v IN fn_pv P fn)` by
+    metis_tac[] >>
   qpat_x_assum `mssa_inst_origin _ _ _`
     (strip_assume_tac o REWRITE_RULE [mssa_inst_origin_def])
   >- (Cases_on `inst.inst_opcode = SETFMP`
@@ -1094,7 +1167,8 @@ Theorem mssa_phi_operand_pv:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM (orig w) inst.inst_outputs /\ orig w IN fn_pv P fn /\
   (orig u = orig w \/
-   (inst.inst_opcode = PHI /\ MEM (Var (orig u)) inst.inst_operands)) ==>
+   (orig w IN fn_obs fn /\ inst.inst_opcode = PHI /\
+    MEM (Var (orig u)) inst.inst_operands)) ==>
   orig u IN fn_pv P fn
 Proof
   rw[] >> gvs[] >> irule mssa_input_phi_pointer_operand >> metis_tac[]
@@ -1103,7 +1177,9 @@ QED
 Theorem mssa_affine:
   fn_ptr_ok P fn /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
-  (!inst v. MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands ==>
+  (!inst v. MEM inst (fn_insts fn') /\
+     (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
+     MEM (Var v) inst.inst_operands ==>
      (v IN fn_pv P fn' <=> orig v IN fn_pv P fn)) ==>
   affine_pointer_ops fn' (ptr_roots P fn')
 Proof
@@ -1130,26 +1206,27 @@ QED
 Theorem mssa_phi_all_var:
   fn_ptr_ok P fn /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
-  (!inst v. MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands ==>
+  (!inst v. MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands /\ v IN fn_obs fn' ==>
      (v IN fn_pv P fn' <=> orig v IN fn_pv P fn)) ==>
-  phi_pv_all_var fn' (ptr_roots P fn')
+  phi_ptr_ok P fn'
 Proof
   strip_tac >>
-  simp[phi_pv_all_var_def, LET_THM, GSYM fn_pv_def] >>
+  simp[phi_ptr_ok_def] >>
   rpt gen_tac >> strip_tac >>
   `MEM inst (fn_insts fn')` by metis_tac[mssa_mem_fn_insts] >>
   `mssa_inst_origin orig fn inst` by metis_tac[] >>
+  conj_tac >- (fs[mssa_inst_origin_def] >> metis_tac[]) >>
+  strip_tac >> qx_gen_tac `u` >> strip_tac >>
+  `v IN fn_obs fn' /\ u IN fn_obs fn'` by metis_tac[fn_obs_output_operand] >>
   qpat_x_assum `mssa_inst_origin _ _ inst`
     (strip_assume_tac o REWRITE_RULE [mssa_inst_origin_def]) >>
   gvs[] >>
-  rename1 `MEM i0 (fn_insts fn)` >>
+  `orig w IN fn_obs fn` by metis_tac[mssa_observed] >>
   `orig v IN fn_pv P fn` by metis_tac[] >>
   `orig w IN fn_pv P fn` by
     (irule mssa_phi_output_pv >> metis_tac[]) >>
-  conj_tac >- (rpt strip_tac >>
-               `orig v' IN fn_pv P fn` suffices_by metis_tac[] >>
-               irule mssa_phi_operand_pv >> metis_tac[]) >>
-  metis_tac[]
+  `orig u IN fn_pv P fn` suffices_by metis_tac[] >>
+  irule mssa_phi_operand_pv >> metis_tac[]
 QED
 
 Theorem mssa_write_disjoint:
@@ -1161,6 +1238,12 @@ Theorem mssa_write_disjoint:
     v IN pointer_derived_vars fn' (ptr_roots P fn' DIFF alloca_roots fn'))
 Proof
   rpt strip_tac >>
+  `MEM (Var v) inst'.inst_operands` by
+    (mp_tac (Q.INST [`inst` |-> `inst'`, `f` |-> `I`] mssa_write_offset_map) >>
+     simp[listTheory.MAP_ID]) >>
+  `v IN fn_obs fn'` by
+    (simp[IN_DEF] >> irule (CONJUNCT1 fn_obs_rules) >>
+     qexists `inst'` >> simp[] >> rpt strip_tac >> gvs[memLocDefsTheory.mem_write_ops_def]) >>
   drule_all mssa_alloca_forward >> strip_tac >>
   drule_all mssa_nonalloca_forward >> strip_tac >>
   `mssa_inst_origin orig fn inst'` by metis_tac[] >>
@@ -1175,10 +1258,10 @@ Theorem mssa_pv_definition:
   fn_inst_wf fn /\ fn_ptr_ok P fn /\ fn'.fn_name = fn.fn_name /\
   (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
   fn_phis_non_degenerate fn' /\
-  (!inst v. MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands ==>
+  (!inst v. MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands /\ v IN fn_obs fn' ==>
      (v IN fn_pv P fn' <=> orig v IN fn_pv P fn)) /\
   MEM inst' (fn_insts fn') /\ MEM v inst'.inst_outputs /\
-  v IN fn_pv P fn' ==>
+  v IN fn_pv P fn' /\ v IN fn_obs fn' ==>
   inst'.inst_opcode = ALLOCA \/
   ((inst'.inst_opcode = DALLOCA \/
     (inst'.inst_opcode = PARAM /\
@@ -1189,6 +1272,9 @@ Theorem mssa_pv_definition:
 Proof
   strip_tac >>
   `orig v IN fn_pv P fn` by (irule mssa_pv_forward >> metis_tac[]) >>
+  `orig v IN fn_obs fn` by metis_tac[mssa_observed] >>
+  `!u. MEM (Var u) inst'.inst_operands ==> u IN fn_obs fn'` by
+    metis_tac[fn_obs_output_operand] >>
   `mssa_inst_origin orig fn inst'` by metis_tac[] >>
   qpat_x_assum `mssa_inst_origin _ _ inst'`
     (strip_assume_tac o REWRITE_RULE [mssa_inst_origin_def])
@@ -1222,6 +1308,8 @@ Proof
          metis_tac[cfgNormBaseTheory.phi_pairs_mem_var]) >>
       `!x. MEM (Var x) inst'.inst_operands ==> x IN fn_pv P fn'` by
         (rpt strip_tac >>
+         `x IN fn_obs fn'` by
+           (irule fn_obs_output_operand >> qexistsl [`inst'`, `v`] >> simp[]) >>
          `orig x IN fn_pv P fn` by
            (Cases_on `inst'.inst_opcode = ASSIGN`
             >- (gvs[] >> irule mssa_input_phi_pointer_operand >>
@@ -1293,7 +1381,7 @@ Proof
   `!bb inst. MEM bb fn'.fn_blocks /\ MEM inst bb.bb_instructions /\
      fn_entry_label fn' = SOME bb.bb_label ==> inst.inst_opcode <> PHI` by
     (rpt gen_tac >> strip_tac >> irule mssa_entry_no_phi >> metis_tac[]) >>
-  `!inst v. MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands ==>
+  `!inst v. MEM inst (fn_insts fn') /\ MEM (Var v) inst.inst_operands /\ v IN fn_obs fn' ==>
      (v IN fn_pv P fn' <=> orig v IN fn_pv P fn)` by
     (rpt strip_tac >> eq_tac >> strip_tac
      >- (irule mssa_pv_forward >> metis_tac[]) >>
@@ -1302,15 +1390,22 @@ Proof
   >- gvs[fn_ptr_ok_def]
   >- (gen_tac >> strip_tac >>
       `mssa_inst_origin orig fn inst` by metis_tac[] >>
-      `!v. MEM (Var v) inst.inst_operands ==>
-           (v IN fn_pv P fn' <=> orig v IN fn_pv P fn)` by metis_tac[] >>
+      `!v. MEM (Var v) inst.inst_operands /\
+           inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> PHI ==>
+           (v IN fn_pv P fn' <=> orig v IN fn_pv P fn)` by
+        (rpt strip_tac >> `v IN fn_obs fn'` by
+          (simp[IN_DEF] >> irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> simp[]) >>
+         metis_tac[]) >>
       Cases_on `inst.inst_opcode = SETFMP`
       >- (`pre_fmp_syntax_ok fn` by
             (drule_all mssa_target_inst >> simp[]) >>
           disj1_tac >> simp[] >>
           drule_all make_ssa_current_fn_pre_fmp_syntax_ok >> simp[]) >>
       drule_all mssa_target_inst >> asm_rewrite_tac[])
-  >- (irule mssa_affine >> metis_tac[])
+  >- (irule mssa_affine >> qexistsl [`fn`, `orig`] >> simp[] >>
+      rpt strip_tac >> `v IN fn_obs fn'` by
+        (simp[IN_DEF] >> irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> simp[]) >>
+      metis_tac[])
   >- (irule mssa_phi_all_var >> metis_tac[])
   >- (rpt strip_tac >> drule_at Any mssa_write_disjoint >> metis_tac[]) >>
   rpt strip_tac >> irule mssa_pv_definition >> metis_tac[]
