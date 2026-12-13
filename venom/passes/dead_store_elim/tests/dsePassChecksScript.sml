@@ -102,7 +102,7 @@ Theorem dret_retfmp_selfdestruct_read_barriers:
     bp_get_read_location dfg FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Storage = ml_undefined /\
     bp_get_read_location dfg FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Transient = ml_undefined
 Proof
-  EVAL_TAC
+  simp[mk_inst_def, bp_get_read_location_def]
 QED
 
 Definition dse_zero_copy_fn_def:
@@ -123,16 +123,16 @@ Theorem zero_size_write_not_dead_store:
   ~all_dead_stores {0} (cfg_analyze dse_zero_copy_fn) FEMPTY FEMPTY
      AddrSp_Memory dse_zero_copy_fn
 Proof
-  `(bp_get_write_location FEMPTY
-     (EL 0 (HD dse_zero_copy_fn.fn_blocks).bb_instructions)
-     AddrSp_Memory).ml_size = SOME 0` by (EVAL_TAC >> simp[w2n_0_256]) >>
-  simp[] >> strip_tac >> fs[all_dead_stores_def] >>
-  qpat_x_assum `MEM bb _` mp_tac >>
-  qpat_x_assum `inst_idx < _` mp_tac >>
-  qpat_x_assum `(EL inst_idx _).inst_id = 0` mp_tac >>
-  simp[dse_zero_copy_fn_def, mk_raw_function_def] >>
-  rpt strip_tac >> gvs[] >>
-  Cases_on `inst_idx` >> gvs[dse_zero_copy_fn_def, mk_raw_function_def] >>
+  conj_asm1_tac
+  >- simp[dse_zero_copy_fn_def, mk_raw_function_def, bp_get_write_location_def,
+          is_raw_fmp_opcode_def, venomEffectsTheory.write_effects_def, mem_write_ops_def,
+          bp_segment_from_ops_def, w2n_0_256] >>
+  strip_tac >>
+  qpat_x_assum `all_dead_stores _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [all_dead_stores_def]) >>
+  gvs[dse_zero_copy_fn_def, mk_raw_function_def] >>
+  Cases_on `inst_idx`
+  >- gvs[] >>
   Cases_on `n` >> gvs[]
 QED
 

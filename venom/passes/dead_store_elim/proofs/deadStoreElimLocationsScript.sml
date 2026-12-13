@@ -94,10 +94,9 @@ Theorem bp_segment_size_literal:
     (bp_segment_from_ops dfg bp ops).ml_size = SOME n ==>
     ?w. ops.iao_size = SOME (Lit w) /\ n = w2n w
 Proof
-  Cases_on `ops.iao_size` >>
+  gen_tac >> Cases_on `ops.iao_ofst` >>
   simp[bp_segment_from_ops_def, ml_undefined_def] >>
-  Cases_on `ops.iao_ofst` >> simp[ml_undefined_def]
-  >> rpt CASE_TAC >> simp[]
+  rpt CASE_TAC >> simp[]
 QED
 
 Theorem bp_segment_region_matches:
@@ -122,7 +121,8 @@ Proof
   >> rename1 `ops.iao_ofst = Var v` >>
   Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
   rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
-  Cases_on `ptr` >> rename1 `Ptr al off` >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] v` >- simp[] >>
+  simp[] >> Cases_on `ptr` >> rename1 `Ptr al off` >>
   Cases_on `al` >> simp[] >>
   rename1 `bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) off)` >>
   `?base sz. FLOOKUP s.vs_allocas aid = SOME (base, sz)` by

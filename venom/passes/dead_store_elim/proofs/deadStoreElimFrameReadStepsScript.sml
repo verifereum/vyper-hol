@@ -127,7 +127,7 @@ Theorem dse_frame_read_no_clobber:
     loc.ml_size <> SOME 0 /\ ~dse_inst_reads_alias dfg FEMPTY bp sp loc inst ==>
     ~dse_inst_clobbers dfg bp sp loc inst
 Proof
-  strip_tac >> Cases_on `inst.inst_opcode = DLOAD`
+  gen_tac >> strip_tac >> Cases_on `inst.inst_opcode = DLOAD`
   >- (irule dse_dload_no_read_no_clobber >> simp[]) >>
   fs[dse_frame_read_opcode_def] >> Cases_on `sp` >>
   gvs[dse_inst_clobbers_def, bp_get_write_location_def,
