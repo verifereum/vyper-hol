@@ -58,6 +58,7 @@ Ancestors
   valueEncoding[qualified,ignore_grammar] valueEncodingProps[qualified,ignore_grammar] bodyPtrBopInMemoryContents[qualified,ignore_grammar]
   pair[qualified,ignore_grammar] words[qualified,ignore_grammar] arithmetic[qualified,ignore_grammar]
   bodyFullExtendImmutableReference[qualified] tupleImmutableCursorSource[qualified,ignore_grammar]
+  bodyFullSubscriptLiveImmSelect[qualified,ignore_grammar]
 
 Libs bodyArrayRecheckLib
 
@@ -10265,6 +10266,50 @@ Proof
   disj2_tac >> disj1_tac >> qexistsl_tac [`n`,`b`,`sz`] >> simp[]
 QED
 
+Triviality append_immutable_source:
+  ALOOKUP ee.immutables cx.txn.target = SOME imms /\
+  FLOOKUP (get_source_immutables owner imms) id = SOME (itv,iv) /\
+  subscripts_type itv path = SOME (ArrayTV tv (Dynamic cap)) /\
+  evaluate_subscripts itv iv path = INL (ArrayV (DynArrayV vs)) /\
+  value_has_type tv v ==>
+  !tail. append_place cx (ImmutablePlace owner id path) v (ee with gas_obs := tail) =
+    if LENGTH vs < cap then
+      write_place cx (ImmutablePlace owner id path) (ArrayV (DynArrayV (vs ++ [v])))
+        (ee with gas_obs := tail)
+    else (INR (Error (RuntimeError "append overflow")),ee with gas_obs := tail)
+Proof
+  strip_tac >> gen_tac >>
+  `safe_cast tv v = SOME v` by simp[vyperTypingTheory.safe_cast_well_typed] >>
+  simp[append_place_def, place_type_value_def, read_place_def, get_immutables_def,
+       get_address_immutables_def, lift_option_type_def, lift_sum_def, bind_def,
+       ignore_bind_def, return_def, raise_def, vyperValueOperationTheory.append_element_def,
+       vyperValueTheory.compatible_bound_def, SNOC_APPEND, arithmeticTheory.ADD1] >>
+  Cases_on `LENGTH vs < cap` >>
+  simp[return_def,raise_def,DECIDE ``n+1 <= m <=> n < m:num``]
+QED
+
+Triviality append_immutable_code_parts:
+  cenv.ce_is_ctor /\
+  compile_dynarray_append cenv bop src 32 stride elem sty cap prim LocCode a0 = ((),a9) ==>
+  ?len valid data off dst next a1 a2 a3 a4 a5 a6 a7 a8.
+    compile_ptr_load T cenv.ce_imm_alloca LocCode bop a0 = (len,a1) /\
+    emit_op LT [len; Lit (n2w cap)] a1 = (valid,a2) /\
+    emit_void ASSERT [valid] a2 = ((),a3) /\
+    emit_op ADD [bop; Lit 32w] a3 = (data,a4) /\
+    emit_op MUL [len; Lit (n2w stride)] a4 = (off,a5) /\
+    emit_op ADD [data; off] a5 = (dst,a6) /\
+    (if prim then compile_imm_store_word cenv.ce_imm_alloca dst src
+             else compile_imm_store_words cenv.ce_imm_alloca src dst (stride DIV 32) 0)
+      a6 = ((),a7) /\
+    emit_op ADD [len; Lit 1w] a7 = (next,a8) /\
+    compile_imm_store_word cenv.ce_imm_alloca bop next a8 = ((),a9)
+Proof
+  simp[compile_dynarray_append_def, contextTheory.compile_ptr_store_def,
+       comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> simp[]) >>
+  strip_tac >> gvs[]
+QED
+
 Triviality append_accesses_include:
   (!key. MEM (WriteAcc (StateRef key)) writes ==>
          target_root t = TopLevelNameTarget key) ==>
@@ -10981,6 +11026,117 @@ Resume body_append_nested_frag_full[immutable_recheck_pass]:
 QED
 
 Resume body_append_nested_frag_full[immutable_append_suffix]:
+  qpat_x_assum `place_src = owner` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `place_id = root_id` (SUBST_ALL_TAC o SYM) >>
+  `?tv. evaluate_type (get_tenv cx) elem = SOME tv /\
+        capture_leaf = ArrayTV tv (Dynamic cap)` by
+    (qpat_assum `evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME capture_leaf`
+       (mp_tac o MATCH_MP vyperTypeValuesTheory.evaluate_type_ArrayT_cases) >>
+     simp[NoAsms,CONJ_COMM]) >>
+  qpat_x_assum `capture_leaf = ArrayTV tv (Dynamic cap)` SUBST_ALL_TAC >>
+  `stmt_state_rel H ctx func cenv cx rhs_state gu /\
+   ghost_inv_at (DF H) lo d cenv cx rhs_state Gg tg gu` by simp[] >>
+  `lo <= gu.vs_alloca_next /\ allocas_from lo gu` by
+    (qpat_assum `ghost_inv_at (DF H) lo d cenv cx rhs_state Gg tg gu` mp_tac >>
+     simp[NoAsms,ghost_inv_at_def]) >>
+  `cenv.ce_module_var_type (place_src,place_id) = SOME root_ty` by
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ rhs_state`
+       (assume_tac o MATCH_MP exprBodyPrePropsTheory.expr_sim_inv_mods_env) >>
+     match_mp_tac (Q.INST [`mods` |-> `cenv.ce_modules`, `exps` |-> `exps`,
+       `active` |-> `cenv.ce_module`, `tops` |-> `tops`,
+       `ctx` |-> `ctx`, `es` |-> `rhs_state`, `env` |-> `env`, `cx` |-> `cx`]
+       bodySimEntryTheory.body_inv_bare_global_type_mods) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `evaluate_type (get_tenv cx) root_ty = SOME capture_tv` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ e mid`
+       (strip_assume_tac o REWRITE_RULE [expr_body_pre_mods_def,expr_sim_inv_mods_def,
+         vyperTypeInvariantsTheory.env_consistent_def,vyperTypeInvariantsTheory.env_immutables_consistent_def]) >>
+     qpat_assum `!src id ty tv v. FLOOKUP env.bare_globals (src,id) = SOME ty /\ _ ==> _`
+       (qspecl_then [`place_src`,`place_id`,`root_ty`,`capture_tv`,`capture_value`] MATCH_MP_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `FLOOKUP (case ALOOKUP mid.immutables cx.txn.target of _ => _ | _ => _) place_id =
+       SOME (capture_tv,capture_value)` mp_tac >>
+     POP_ASSUM_LIST kall_tac >>
+     Cases_on `ALOOKUP mid.immutables cx.txn.target` >> simp[get_source_immutables_def]) >>
+  `eval_target_reference cx t gas_target =
+      (INL (PlaceR (ImmutablePlace place_src place_id path),src),mid)` by
+    (qpat_assum `eval_target_reference cx t gas_target = _` mp_tac >>
+     simp[NoAsms,Abbr `p`]) >>
+  qpat_assum `eval_target_reference cx t gas_target =
+      (INL (PlaceR (ImmutablePlace place_src place_id path),src),mid)`
+    (assume_tac o cj 1 o MATCH_MP extend_immutable_reference_order) >>
+  suspend "immutable_append_live"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_live]:
+  `?imms iv live. ALOOKUP rhs_state.immutables cx.txn.target = SOME imms /\
+    FLOOKUP (get_source_immutables place_src imms) place_id = SOME (capture_tv,iv) /\
+    evaluate_subscripts capture_tv iv path = INL live` by
+    (Cases_on `overlap`
+     >- (drule_all_then (qx_choosel_then [`imms`,`iv`] (map_every assume_tac o CONJUNCTS))
+           (Q.INST [`es` |-> `rhs_state`, `src` |-> `place_src`, `id` |-> `place_id`]
+             tupleImmutableCursorSourceTheory.tuple_immutable_source_lookup) >>
+         `state_well_typed rhs_state` by
+           (qpat_assum `expr_sim_inv_mods _ _ _ _ rhs_state`
+              (ACCEPT_TAC o cj 2 o REWRITE_RULE [expr_sim_inv_mods_def])) >>
+         drule_all_then assume_tac vyperTypeEnvTheory.state_well_typed_immutables_ALOOKUP >>
+         drule_all_then (map_every assume_tac o CONJUNCTS)
+           vyperTypeEnvTheory.imms_well_typed_get_source_immutables >>
+         `recheck_target_indices cx src rhs_state = (INL (),rhs_state)` by
+           (qpat_assum `!tail. (if T then recheck_target_indices cx src else return ()) _ = _`
+              (qspec_then `rhs_state.gas_obs`
+                (ACCEPT_TAC o SIMP_RULE (srw_ss()) [evaluation_state_component_equality]))) >>
+         qexistsl_tac [`imms`,`iv`] >> asm_rewrite_tac[] >>
+         match_mp_tac (Q.INST [`cx` |-> `cx`, `ee` |-> `rhs_state`,
+           `owner` |-> `place_src`, `id` |-> `place_id`, `imms` |-> `imms`, `pre` |-> `src`]
+           (Q.SPECL [`path`,`ArrayTV tv (Dynamic cap)`] extend_immutable_recheck_path)) >>
+         drule_then (assume_tac o cj 1) exprSimPropsTheory.mem_path_offset_sound >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     `~target_subscript_overlap cenv t e` by
+       (qpat_assum `Abbrev (F = target_argument_overlap _ _ _)`
+          (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+        POP_ASSUM_LIST kall_tac >>
+        simp[target_argument_overlap_def,allocLimitsTheory.target_subscript_overlap_def,
+             LET_THM] >> metis_tac[]) >>
+     `expr_body_pre_mods cenv.ce_modules cenv cx env e gas_in` by
+       simp[Abbr `gas_in`,expr_body_pre_mods_def,expr_sim_inv_mods_gas_obs] >>
+     `?raw. eval_expr cx e gas_in = (INL raw,rhs_state)` by
+       (qpat_assum `bind (eval_expr cx e) (read_result cx) gas_in = _` mp_tac >>
+        POP_ASSUM_LIST kall_tac >>
+        Cases_on `eval_expr cx e gas_in` >> Cases_on `q` >> simp[bind_def] >>
+        metis_tac[read_result_state]) >>
+     pop_assum strip_assume_tac >>
+     `FLOOKUP (case ALOOKUP gas_in.immutables cx.txn.target of NONE => FEMPTY
+                 | SOME imms => get_source_immutables place_src imms) place_id = SOME (capture_tv,capture_value)` by
+       simp[Abbr `gas_in`] >>
+     drule_all_then (qx_choosel_then [`iv`,`live`] (map_every assume_tac o CONJUNCTS) o cj 2)
+       (Q.INST [`es` |-> `gas_in`, `ee` |-> `rhs_state`, `bt` |-> `t`,
+         `idx` |-> `e`, `path` |-> `path`, `old` |-> `capture_value`, `v` |-> `capture_head`]
+         bodyFullSubscriptLiveImmSelectTheory.immutable_target_path_after_index) >>
+     qpat_assum `FLOOKUP (case ALOOKUP rhs_state.immutables cx.txn.target of
+         NONE => FEMPTY | SOME imms => _) place_id = SOME (capture_tv,iv)` mp_tac >>
+     Cases_on `ALOOKUP rhs_state.immutables cx.txn.target` >>
+     simp[NoAsms] >> strip_tac >>
+     qexists_tac `live` >> asm_rewrite_tac[]) >>
+  suspend "immutable_append_view"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_view]:
+  drule_all_then (qx_choose_then `xs` (map_every assume_tac o CONJUNCTS))
+    (Q.INST [`s` |-> `gu`, `G` |-> `Gg`, `tn` |-> `tg`, `ee` |-> `rhs_state`,
+       `path` |-> `path`, `id` |-> `place_id`, `v` |-> `live`, `off` |-> `capture_off`,
+       `lo` |-> `lo`] extend_immutable_array_view) >>
+  qpat_x_assum `live = ArrayV (DynArrayV xs)` SUBST_ALL_TAC >>
+  `val_wf (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV xs))` by
+    drule_then ACCEPT_TAC (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
+  `LENGTH xs <= cap /\ EVERY (val_wf tv) xs` by
+    (qpat_assum `val_wf (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV xs))` mp_tac >>
+     simp[NoAsms,val_wf_def,memoryValueFrameTheory.elems_val_wf_every]) >>
+  `subscripts_type capture_tv path = SOME (ArrayTV tv (Dynamic cap))` by
+    drule_then (ACCEPT_TAC o cj 1) exprSimPropsTheory.mem_path_offset_sound >>
+  suspend "immutable_append_compile"
+QED
+
+Resume body_append_nested_frag_full[immutable_append_compile]:
   cheat
 QED
 
