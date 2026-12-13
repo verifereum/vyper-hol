@@ -742,7 +742,7 @@ Proof
       >- fs[]
       >- (simp[local_region_def] >> metis_tac[])
       >- fs[]
-      >- (simp[dynarray_len_untupled_def] >> qexists_tac `[]` >>
+      >- (simp[dynarray_len_at_def] >> qexists_tac `[]` >>
           simp[type_path_offset_def])
       >- fs[]
       >- gvs[pred_setTheory.ABSORPTION_RWT]

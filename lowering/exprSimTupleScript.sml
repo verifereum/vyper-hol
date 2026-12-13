@@ -51,7 +51,7 @@
 Theory exprSimTuple
 Ancestors
   emitHelper emitHelperProps exprSimVVFrame
-  exprSimAttributeProps exprSimFieldLayout
+  exprSimAttributeProps exprSimFieldLayout exprSimSubscriptArraySource[qualified]
   exprSimSource
   exprSimProps
   exprSimHypsDefs
@@ -478,17 +478,18 @@ Theorem tuple_pre_base:
             EL k tys = ann
 Proof
   rpt gen_tac >> strip_tac >>
+  `env_context_consistent env cx` by
+    fs[expr_body_pre_def, expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def] >>
   `well_typed_expr env obj /\ subscript_type_ok (TupleT tys) idx ann` by
     (qpat_x_assum `expr_body_pre _ _ _ _ _` mp_tac >>
      simp[expr_body_pre_def, Once well_typed_expr_def] >>
      rpt strip_tac >> gvs[] >>
      drule vyperTypeSystemTheory.type_place_expr_vtype_annotation >>
-     Cases_on `vt` >> TRY (rename1 `Type t` >> Cases_on `t`) >>
-     gvs[subscript_vtype_def, vtype_annotation_ok_def]) >>
+     Cases_on `vt` >> gvs[vtype_annotation_ok_def, subscript_type_ok_def] >>
+     metis_tac[exprSimSubscriptArraySourceTheory.type_place_expr_context_value_typed,
+               type_distinct]) >>
   `?ity k. idx = Literal ity (IntL (&k)) /\ k < LENGTH tys /\ EL k tys = ann` by
-    (gvs[subscript_type_ok_def] >>
-     Cases_on `idx` >> gvs[] >> rename1 `Literal _ l` >> Cases_on `l` >> gvs[] >>
-     rename1 `IntL n` >>
+    (gvs[vyperTypeExprResultTheory.subscript_type_ok_tuple] >>
      qexists_tac `Num n` >> simp[integerTheory.INT_OF_NUM]) >>
   `~array_slot_base cenv obj` by
     (strip_tac >> drule allocLimitsPropsTheory.array_slot_base_is_ArrayT >> simp[]) >>

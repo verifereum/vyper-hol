@@ -35,9 +35,9 @@ Proof
   pop_assum (mk_asm "literal") >>
   `!E ty ix rt. expr_type (subst_consts_expr_mods E ix) = expr_type ix /\
     subscript_type_ok ty ix rt ==> subscript_type_ok ty (subst_consts_expr_mods E ix) rt` by
-    (rpt gen_tac >> Cases_on `ty` >> simp[subscript_type_ok_def] >>
-     Cases_on `ix` >> simp[subscript_type_ok_def, subst_consts_expr_mods_def] >>
-     Cases_on `l` >> simp[subst_consts_expr_mods_def]) >>
+    (rpt gen_tac >> Cases_on `ty` >> simp[subscript_type_ok_def, subscript_vtype_def] >>
+     Cases_on `ix` >> simp[subscript_vtype_def, subst_consts_expr_mods_def] >>
+     Cases_on `l` >> simp[subscript_vtype_def, subst_consts_expr_mods_def]) >>
   pop_assum (mk_asm "index") >>
   `!E ty bi es.
     no_neg_exp_expr (Builtin ty bi (subst_consts_exprs_mods E es)) /\

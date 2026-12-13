@@ -37,8 +37,10 @@ Theorem subscript_type_ok_tuple:
   ?ity n. ie = Literal ity (IntL n) /\ is_int_type ity /\
           0 <= n /\ Num n < LENGTH ts /\ EL (Num n) ts = rt
 Proof
-  Cases_on `ie` >> simp[subscript_type_ok_def] >>
-  CASE_TAC >> simp[]
+  Cases_on `ie` >> simp[subscript_type_ok_def]
+  >~ [`subscript_vtype _ (Literal _ lit)`]
+  >- (Cases_on `lit` >> simp[subscript_vtype_def, CONJ_ASSOC]) >>
+  simp[subscript_vtype_def]
 QED
 
 Theorem well_typed_expr_not_hashmap_place:
@@ -52,10 +54,15 @@ Proof
   gvs[well_typed_expr_def, vtype_annotation_ok_def, AllCaseEqs()] >>
   TRY (PairCases_on `p` >>
        gvs[well_typed_expr_def, vtype_annotation_ok_def, AllCaseEqs()] >>
-       NO_TAC) >>
-  TRY (Cases_on `expr_type e` >> gvs[subscript_type_ok_def] >>
-       Cases_on `vt'` >> gvs[subscript_vtype_def] >>
-       Cases_on `t'` >> gvs[subscript_vtype_def] >>
-       NO_TAC) >>
+       NO_TAC)
+  >~ [`subscript_type_ok _ _ _`]
+  >- (rpt strip_tac >>
+      Cases_on `vt'`
+      >- (rename1 `subscript_vtype (Type base_ty) ix = _` >>
+          Cases_on `base_ty` >> gvs[subscript_vtype_def, AllCaseEqs()] >>
+          Cases_on `ix` >> gvs[subscript_vtype_def, AllCaseEqs()] >>
+          rename1 `subscript_vtype _ (Literal _ lit) = _` >>
+          Cases_on `lit` >> gvs[subscript_vtype_def, AllCaseEqs()]) >>
+      metis_tac[]) >>
   metis_tac[]
 QED
