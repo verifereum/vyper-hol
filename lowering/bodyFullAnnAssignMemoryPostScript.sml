@@ -1521,6 +1521,173 @@ Proof
 QED
 
 (* Direct bytes installation uses the live byte count for source coverage. *)
+Theorem annassign_memory_full_bytes_suffix_post_kept:
+  compile_assign_value ce (Var p) LocMemory (Var xs) F src_loc
+    dty sty (type_memory_bytes ce dty) b = ((),sf) /\
+  ~is_word_type dty /\ ~is_word_type sty /\
+  is_bytestring_type sty /\ is_bytestring_type dty /\
+  src_loc <> SOME LocMemory /\
+  stmt_state_rel (H0 : (bool # 256 word # type_value) list # num list)
+    ctx func ce cx mid s /\
+  fn_has_code b sf func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved ce b /\ alloca_history func s /\
+  acyclic_struct_metadata ce.ce_struct_fields /\
+  sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
+  (!name fields. FLOOKUP ce.ce_struct_fields name = SOME fields ==>
+    ALL_DISTINCT (MAP FST fields) /\
+    EVERY (\(fname,fty,len). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
+      len = type_memory_size tv) fields) /\
+  type_widens_to (get_tenv cx) sty dty /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
+  evaluate_type (get_tenv cx) dty = SOME dtv /\
+  type_memory_bytes ce sty = n /\ type_memory_size stv = n /\
+  type_memory_bytes ce dty = type_memory_size dtv /\
+  type_memory_size dtv <= sz /\ n < dimword (:256) /\
+  value_has_type stv v /\ value_has_type dtv v /\ val_wf stv v /\ val_wf dtv v /\
+  not_fresh_at b xs /\ not_fresh_at b p /\
+  lookup_var xs s = SOME sw /\ lookup_var p s = SOME dw /\
+  FLOOKUP s.vs_allocas inst.inst_id = SOME (w2n dw,sz) /\ inst.inst_id < b.cs_next_id /\
+  ptr_covers G tn xs s n /\ ptr_covers G tn p s sz /\
+  (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+    val_in_memory stv v (w2n sw) mem) /\
+  w2n dw+type_memory_size dtv < dimword (:256) /\
+  (n = 0 \/ w2n sw+n <= s.vs_alloca_next) /\
+  (type_memory_size dtv = 0 \/ w2n dw+type_memory_size dtv <= s.vs_alloca_next) /\
+  (src_loc = SOME LocMemory ==>
+    expr_val_at ce cx sty start b mid v (Var xs) s) /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
+  (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
+  ~s.vs_halted /\ s.vs_current_bb = b.cs_current_bb /\
+  s.vs_inst_idx = LENGTH b.cs_current_insts /\
+  new_variable id dtv v mid = (INL (),out) /\
+  mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
+  out = mid with scopes :=
+    (sc |+ (id,<|assignable := T; type := dtv; value := v; popped := []|>))::rest /\
+  (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
+  ce with <|ce_vars := old.ce_vars; ce_var_type := old.ce_var_type;
+            ce_dynarray_capacity := old.ce_dynarray_capacity|> = old /\
+  FLOOKUP old.ce_vars id = NONE /\
+  (!H. valid_horizon cx st0 H out.storage_trace ==>
+    stmt_state_rel H ctx func ce cx mid s /\
+    storage_well_formed_on cx mid (FST H) /\
+    ghost_inv_at (DF H) lo d ce cx mid G tn s) /\
+  FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
+  not_local_ptr ce mid.scopes p /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_outputs = [p] /\
+  sa.cs_next_id <= inst.inst_id /\ sa.cs_next_id <= b.cs_next_id /\
+  (!x. not_fresh_at sa x ==> not_fresh_at b x) /\
+  alloca_frame old es sa s0 ce mid s /\
+  (!aid ent. FLOOKUP s0.vs_allocas aid = SOME ent ==>
+    FLOOKUP s.vs_allocas aid = SOME ent) /\
+  (!aid off len i.
+    FLOOKUP s0.vs_allocas aid = SOME (off,len) /\ aid < sa.cs_next_id /\
+    (!name a cap. local_region old es.scopes s0 name a cap ==>
+      off+len <= a \/ a+cap <= off) /\
+    off <= i /\ i < off+len /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+  (!x z. not_fresh_at sa x /\ lookup_var x s0 = SOME z ==> lookup_var x s = SOME z) /\
+  (!x. not_fresh_at sa x ==>
+    FLOOKUP G x = FLOOKUP G0 x /\ op_taint tn (Var x) = op_taint tn0 (Var x)) /\
+  s0.vs_alloca_next <= s.vs_alloca_next /\
+  return_buf_frame d ce b s /\ ~block_is_terminated sf /\
+  b.cs_next_var <= sf.cs_next_var ==>
+  ?t Gf tf.
+    lookup_var p t = SOME dw /\
+    FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n dw,sz) /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK t,Gf,tf)) /\
+    !H. valid_horizon cx st0 H out.storage_trace ==>
+      stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\
+      cenv_top_ext old ce out.scopes /\
+      stmt_state_rel H ctx func ce cx out t /\
+      storage_well_formed_on cx out (FST H) /\
+      return_buf_frame d ce sf t /\ alloca_history func t /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d ce cx out Gf tf t /\
+      (!x z. not_fresh_at sa x /\ lookup_var x s0 = SOME z ==> lookup_var x t = SOME z) /\
+      (!aid ent. FLOOKUP s0.vs_allocas aid = SOME ent ==> FLOOKUP t.vs_allocas aid = SOME ent) /\
+      (!x. not_fresh_at sa x ==>
+        FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tf (Var x) = op_taint tn0 (Var x)) /\
+      alloca_frame old es sa s0 ce out t /\
+      ctor_immutable_kept lo [] ce cx s tn t tf /\
+      (!aid off len i.
+        FLOOKUP s0.vs_allocas aid = SOME (off,len) /\ aid < sa.cs_next_id /\
+        (!name a cap. local_region old es.scopes s0 name a cap ==>
+          off+len <= a \/ a+cap <= off) /\
+        off <= i /\ i < off+len /\ i IN tf.t_mem ==> i IN tn0.t_mem)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `alloca_inv s` by (drule stmt_state_rel_local_ptrs_alloca >> simp[]) >>
+  `ptr_covers G tn p s (type_memory_size dtv)` by
+    (metis_tac[ptr_covers_mono]) >>
+  `compile_store_memory ce (Var xs) (Var p) dty sty b = ((),sf)` by
+    gvs[compile_assign_value_def] >>
+  qpat_x_assum `type_memory_size stv = n` (SUBST_ALL_TAC o SYM) >>
+  drule annassign_memory_full_bytes_store_path >>
+  disch_then (drule_at (Pat `evaluate_type _ sty = _`)) >>
+  disch_then (drule_at (Pat `evaluate_type _ dty = _`)) >>
+  disch_then (drule_at (Pat `ptr_covers _ _ xs _ _`)) >>
+  disch_then (drule_at (Pat `value_has_type stv _`)) >>
+  disch_then (drule_at (Pat `allocas_from _ _`)) >>
+  disch_then (drule_at (Pat `fn_has_code _ _ _`)) >>
+  disch_then (drule_at (Pat `lookup_var p s = _`)) >>
+  disch_then (drule_at (Pat `lookup_var xs s = _`)) >>
+  disch_then (qspecl_then [`explicit`,`ctx`,`PG`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC, metis_tac[]])) >>
+  disch_then (qx_choosel_then [`t`,`Gf`,`tf`] strip_assume_tac) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
+    (qpat_assum `typed_copy_state_frame _ _ _ s t`
+       (fn th => rewrite_tac[MATCH_MP
+         typedCopyOriginPtrBaseTheory.typed_copy_state_frame_allocas_below_fmp th]) >>
+     first_assum ACCEPT_TAC) >>
+  `alloca_history func t` by
+    (metis_tac[body_full_path_alloca_history]) >>
+  `lo <= w2n dw` by metis_tac[ptrDisciplineTheory.allocas_from_def] >>
+  `ctor_immutable_kept lo [] ce cx s tn t tf` by
+    (irule immutable_kept_typed_copy >>
+     qexistsl_tac [`w2n dw`,`type_memory_size dtv`,`b`] >> simp[]) >>
+  `return_buf_frame d ce sf t` by suspend "return_frame" >>
+  qexistsl_tac [`t`,`Gf`,`tf`] >>
+  conj_tac
+  >- fs[typedMemoryCopyTheory.typed_copy_state_frame_def,
+         venomStateTheory.venom_state_component_equality] >>
+  conj_tac
+  >- fs[typedMemoryCopyTheory.typed_copy_state_frame_def,
+         venomStateTheory.venom_state_component_equality] >>
+  (conj_tac >- first_assum ACCEPT_TAC) >>
+  qx_gen_tac `H` >> disch_tac >>
+  qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _` (drule_then strip_assume_tac) >>
+  match_mp_tac
+    (let
+       val theorem = annassign_memory_full_installation_post
+       val (vars, _) = strip_forall (concl theorem)
+       val body = UNDISCH (SPECL vars theorem)
+       val posts = CONJUNCTS (CONJUNCT2 (CONJUNCT2 body))
+       val frame = ASSUME ``ctor_immutable_kept lo [] ce cx s tn t tf``
+       val framed = List.take (posts, length posts - 1) @ [frame, List.last posts]
+     in
+       GENL vars (REWRITE_RULE [AND_IMP_INTRO] (DISCH_ALL (LIST_CONJ framed)))
+     end) >>
+  qexistsl_tac [`mid`,`b`,`G`,`id`,`p`,`sz`,`dw`,
+    `inst`,`type_memory_size dtv`,`dtv`,`v`,`sc`,`rest`] >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC, metis_tac[]]
+QED
+
+Resume annassign_memory_full_bytes_suffix_post_kept[return_frame]:
+  `t.vs_alloca_next = s.vs_alloca_next` by
+    (qpat_x_assum `typed_copy_state_frame _ _ _ _ _` mp_tac >>
+     simp[typedMemoryCopyTheory.typed_copy_state_frame_def] >>
+     disch_then (mp_tac o CONJUNCT1) >>
+     disch_then (mp_tac o AP_TERM ``\z:venom_state. z.vs_alloca_next``) >> simp[]) >>
+  irule bodyMemoryDefsTheory.return_buf_frame_frame >>
+  qexistsl_tac [`ce`,`s`,`b`] >> simp[] >>
+  rpt strip_tac >> qpat_x_assum `!x. not_fresh_at b x ==> _` drule_all >> simp[]
+QED
+
+Finalise annassign_memory_full_bytes_suffix_post_kept
+
 Theorem annassign_memory_full_bytes_suffix_post:
   compile_assign_value ce (Var p) LocMemory (Var xs) F src_loc
     dty sty (type_memory_bytes ce dty) b = ((),sf) /\
@@ -1618,64 +1785,13 @@ Theorem annassign_memory_full_bytes_suffix_post:
         off <= i /\ i < off+len /\ i IN tf.t_mem ==> i IN tn0.t_mem)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `alloca_inv s` by (drule stmt_state_rel_local_ptrs_alloca >> simp[]) >>
-  `ptr_covers G tn p s (type_memory_size dtv)` by
-    (metis_tac[ptr_covers_mono]) >>
-  `compile_store_memory ce (Var xs) (Var p) dty sty b = ((),sf)` by
-    gvs[compile_assign_value_def] >>
-  qpat_x_assum `type_memory_size stv = n` (SUBST_ALL_TAC o SYM) >>
-  drule annassign_memory_full_bytes_store_path >>
-  disch_then (drule_at (Pat `evaluate_type _ sty = _`)) >>
-  disch_then (drule_at (Pat `evaluate_type _ dty = _`)) >>
-  disch_then (drule_at (Pat `ptr_covers _ _ xs _ _`)) >>
-  disch_then (drule_at (Pat `value_has_type stv _`)) >>
-  disch_then (drule_at (Pat `allocas_from _ _`)) >>
-  disch_then (drule_at (Pat `fn_has_code _ _ _`)) >>
-  disch_then (drule_at (Pat `lookup_var p s = _`)) >>
-  disch_then (drule_at (Pat `lookup_var xs s = _`)) >>
-  disch_then (qspecl_then [`explicit`,`ctx`,`PG`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC, metis_tac[]])) >>
-  disch_then (qx_choosel_then [`t`,`Gf`,`tf`] strip_assume_tac) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
-    (qpat_assum `typed_copy_state_frame _ _ _ s t`
-       (fn th => rewrite_tac[MATCH_MP
-         typedCopyOriginPtrBaseTheory.typed_copy_state_frame_allocas_below_fmp th]) >>
-     first_assum ACCEPT_TAC) >>
-  `alloca_history func t` by
-    (metis_tac[body_full_path_alloca_history]) >>
-  `return_buf_frame d ce sf t` by suspend "return_frame" >>
-  qexistsl_tac [`t`,`Gf`,`tf`] >>
-  conj_tac
-  >- fs[typedMemoryCopyTheory.typed_copy_state_frame_def,
-         venomStateTheory.venom_state_component_equality] >>
-  conj_tac
-  >- fs[typedMemoryCopyTheory.typed_copy_state_frame_def,
-         venomStateTheory.venom_state_component_equality] >>
-  (conj_tac >- first_assum ACCEPT_TAC) >>
-  qx_gen_tac `H` >> disch_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _` (drule_then strip_assume_tac) >>
-  match_mp_tac
-    (let
-       val theorem = annassign_memory_full_installation_post
-       val (vars, _) = strip_forall (concl theorem)
-       val body = UNDISCH (SPECL vars theorem)
-     in
-       GENL vars (DISCH_ALL (CONJUNCT2 (CONJUNCT2 body)))
-     end) >>
-  qexistsl_tac [`mid`,`b`,`s`,`G`,`tn`,`id`,`p`,`sz`,`dw`,
-    `inst`,`type_memory_size dtv`,`dtv`,`v`,`sc`,`rest`] >>
-  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC, metis_tac[]]
+  mp_tac annassign_memory_full_bytes_suffix_post_kept >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >>
+  qexistsl_tac [`t`, `Gf`, `tf`] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  gen_tac >> strip_tac >>
+  qpat_assum `!H. valid_horizon cx st0 H out.storage_trace ==> stmt_lands _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-
-Resume annassign_memory_full_bytes_suffix_post[return_frame]:
-  `t.vs_alloca_next = s.vs_alloca_next` by
-    (qpat_x_assum `typed_copy_state_frame _ _ _ _ _` mp_tac >>
-     simp[typedMemoryCopyTheory.typed_copy_state_frame_def] >>
-     disch_then (mp_tac o CONJUNCT1) >>
-     disch_then (mp_tac o AP_TERM ``\z:venom_state. z.vs_alloca_next``) >> simp[]) >>
-  irule bodyMemoryDefsTheory.return_buf_frame_frame >>
-  qexistsl_tac [`ce`,`s`,`b`] >> simp[] >>
-  rpt strip_tac >> qpat_x_assum `!x. not_fresh_at b x ==> _` drule_all >> simp[]
-QED
-
-Finalise annassign_memory_full_bytes_suffix_post
