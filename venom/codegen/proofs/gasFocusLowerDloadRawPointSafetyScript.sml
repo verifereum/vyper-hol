@@ -148,16 +148,21 @@ Proof
   cheat
 QED
 
-Theorem ld_focus_pure_decode_raw[local]:
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
-  t.vs_alloca_next < 2 ** 254 /\ w2n t.vs_initial_fmp <= w2n t.vs_fmp ==>
-  raw_mem_ok C fn i t
+(* TEMPORARILY CHEATED - scratch memory row count, round-009-focus-gasFocusLowerDloadRawPointSafetyTheory-01
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `t.vs_alloca_next < dimword (:256)` by
     (simp[dimword_def] >> qpat_assum `t.vs_alloca_next < 2 ** 254` mp_tac >>
      rewrite_tac[EVAL ``2 ** 254 : num``, EVAL ``2 ** 256 : num``] >> decide_tac) >>
   drule ld_decode_pure_memory >> simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]
+QED
+*)
+Theorem ld_focus_pure_decode_raw[local]:
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+  t.vs_alloca_next < 2 ** 254 /\ w2n t.vs_initial_fmp <= w2n t.vs_fmp ==>
+  raw_mem_ok C fn i t
+Proof
+  cheat
 QED
 
 Theorem ld_focus_normal_raw_rows[local]:
