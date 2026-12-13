@@ -98,8 +98,12 @@ from pathlib import Path, PurePath
 import re
 import subprocess
 import sys
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
 import warnings
+
+if TYPE_CHECKING:
+    from vyper.compiler.input_bundle import InputBundle
+    from vyper.compiler.settings import OptimizationLevel
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "bytecode/native/bytecode_parity_json.exe"
@@ -222,12 +226,14 @@ def sparse_selector() -> Iterator[None]:
         raise KeptLinearSelector
 
 
-def compile_witness(source: str, path: Path, input_bundle: object = None, *,
-                    sparse: bool = False, asm_opt: bool = False) -> tuple[dict, str, str]:
+def compile_witness(source: str, path: Path, input_bundle: InputBundle | None = None, *,
+                    sparse: bool = False, asm_opt: bool = False,
+                    optimization: OptimizationLevel | None = None) -> tuple[dict, str, str]:
     """The frontend JSON (annotated AST and layout), deploy and runtime hex
     of source, by the Vyper in this interpreter at the oracle's profile;
     imports resolve in input_bundle (Vyper's default when None); with
-    sparse, under sparse_selector(). With asm_opt, use the O1 finalizer."""
+    sparse, under sparse_selector(). With asm_opt, use the O1 finalizer.
+    An explicit optimization level overrides the oracle's default profile."""
     import vyper
     from vyper.compiler.settings import OptimizationLevel, Settings
     from vyper.semantics.analysis import imports
@@ -238,7 +244,8 @@ def compile_witness(source: str, path: Path, input_bundle: object = None, *,
     # contracts this process compiled before.  Clearing it gives every
     # contract the JSON a compile on its own gives.
     imports._builtins_cache.clear()
-    level = OptimizationLevel.O1 if asm_opt else OptimizationLevel.NONE
+    level = optimization if optimization is not None else (
+        OptimizationLevel.O1 if asm_opt else OptimizationLevel.NONE)
     settings = Settings(optimize=level, evm_version="prague",
                         experimental_codegen=True, enable_decimals=True)
     with sparse_selector() if sparse else nullcontext():
@@ -256,7 +263,8 @@ def witness_text(frontend: dict, deploy: str, runtime: str) -> tuple[str, str]:
             f"deploy={deploy}\nruntime={runtime}\n")
 
 
-def compile_contract(contract: Contract, *, sparse: bool = False) -> tuple[str, str]:
+def compile_contract(contract: Contract, *, sparse: bool = False,
+                     optimization: OptimizationLevel | None = None) -> tuple[str, str]:
     """The witness JSON and .hex text of a contract, its main file compiled
     as <id>.vy, as python_o1_bytecode_oracle.py --frontend writes them; with
     sparse, under sparse_selector()."""
@@ -267,7 +275,7 @@ def compile_contract(contract: Contract, *, sparse: bool = False) -> tuple[str, 
         bundle = JSONInputBundle({PurePath(p): {"content": text}
                                   for p, text in contract.imports.items()}, [PurePath(".")])
     return witness_text(*compile_witness(contract.source, Path(contract.id + ".vy"), bundle,
-                                         sparse=sparse))
+                                         sparse=sparse, optimization=optimization))
 
 
 def write_fixture(contract: Contract, work: Path, *, sparse: bool = False) -> str | None:
