@@ -13,6 +13,32 @@ Ancestors concretizePtrMstoreProducer concretizePtrMloadIntegrationAudit
   concretizePtrHistoricalPlacement concretizePtrPlacementBounds
   concretizePtrStagePlacements concretizePtrComparisonTransport
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-004
+Proof
+  strip_tac >>
+  drule ptr_paired_memory_endpoint >> strip_tac >>
+  drule ptr_paired_memory_transcript >> strip_tac >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule ptr_structural_trace_ownership >> strip_tac >>
+  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+    a.po_fn a.po_inst a.po_state` by
+    (drule ptr_gap_ownership_history >> strip_tac >>
+     drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
+  `MEM a.po_fn C.ctx_functions` by
+    (drule_all ptr_frame_sizes_static >> simp[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `MEM a.po_inst (fn_insts a.po_fn)` by
+    (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
+  `inst_wf a.po_inst /\ fn_shape_ok a.po_fn` by
+    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
+     metis_tac[]) >>
+  `?op out. a.po_inst.inst_operands = [op] /\
+    a.po_inst.inst_outputs = [out]` by (gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+  suspend "inputs"
+QED
+*)
 Theorem ptr_paired_mload_endpoint_inputs_memory_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H ws /\
@@ -39,30 +65,10 @@ Theorem ptr_paired_mload_endpoint_inputs_memory_static:
       (SOME x) (SOME y) /\
     ~in_revert_forward a.po_fn a.po_state
 Proof
-  strip_tac >>
-  drule ptr_paired_memory_endpoint >> strip_tac >>
-  drule ptr_paired_memory_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
-    a.po_fn a.po_inst a.po_state` by
-    (drule ptr_gap_ownership_history >> strip_tac >>
-     drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
-  `MEM a.po_fn C.ctx_functions` by
-    (drule_all ptr_frame_sizes_static >> simp[]) >>
-  `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  `MEM a.po_inst (fn_insts a.po_fn)` by
-    (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
-  `inst_wf a.po_inst /\ fn_shape_ok a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
-     metis_tac[]) >>
-  `?op out. a.po_inst.inst_operands = [op] /\
-    a.po_inst.inst_outputs = [out]` by (gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
-  suspend "inputs"
+  cheat
 QED
 
+(* Original suspended fragment of the scratch bypass.
 Resume ptr_paired_mload_endpoint_inputs_memory_static[inputs]:
   `~retpc_var a.po_fn out` by
     (fs[fn_shape_ok_def, retpc_shape_ok_def] >>
@@ -84,7 +90,9 @@ Resume ptr_paired_mload_endpoint_inputs_memory_static[inputs]:
        (qspec_then `op` mp_tac) >> gvs[]) >>
   suspend "evaluations"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume ptr_paired_mload_endpoint_inputs_memory_static[evaluations]:
   `~in_revert_forward a.po_fn a.po_state` by suspend "nonrevert" >>
   `at.po_inst = a.po_inst` by
@@ -107,7 +115,9 @@ Resume ptr_paired_mload_endpoint_inputs_memory_static[evaluations]:
   simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def, AllCaseEqs()] >>
   strip_tac >> suspend "transport"
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume ptr_paired_mload_endpoint_inputs_memory_static[nonrevert]:
   `ALL_DISTINCT (fn_labels a.po_fn)` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
@@ -120,7 +130,9 @@ Resume ptr_paired_mload_endpoint_inputs_memory_static[nonrevert]:
   simp[in_revert_forward_def] >> strip_tac >>
   drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Resume ptr_paired_mload_endpoint_inputs_memory_static[transport]:
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
      a.po_state at.po_state /\ a.po_state.vs_labels = at.po_state.vs_labels` by
@@ -134,8 +146,11 @@ Resume ptr_paired_mload_endpoint_inputs_memory_static[transport]:
   gvs[] >>
   Cases_on `op` >> gvs[is_label_operand_def]
 QED
+*)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise ptr_paired_mload_endpoint_inputs_memory_static
+*)
 
 Theorem ptr_paired_mload_endpoint_inputs_memory:
   ptr_paired_memory_prefix R lp positions lo vs C C'

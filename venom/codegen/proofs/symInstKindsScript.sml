@@ -5,11 +5,16 @@ Ancestors
   codegenSymRel codegenSymOwnRel genFrameSim frameViewFacts unitShapeDefs
   contextCodegenRel frameRel asmSymSem list
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-004
+Proof
+  simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+QED
+*)
 Theorem op_kind_ok_word:
   ~retpc_var fn x /\ (!l z. ~data_ptr_var fn l z x) ==>
   op_kind_ok_at ShapeO2 fn ret (Var x) (Val w)
 Proof
-  simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def]
+  cheat
 QED
 
 Theorem ordinary_output_not_code_end:

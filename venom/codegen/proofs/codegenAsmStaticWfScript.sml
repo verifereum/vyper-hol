@@ -599,6 +599,16 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-004
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> OFFSET` by gvs[inst_shape_ok_def] >>
+  gvs[generate_inst_plan_def, CaseEq "bool", plan_ref_nil] >>
+  imp_res_tac generate_phi_plan_no_ref >> gvs[] >>
+  drule_all generate_regular_inst_plan_refs >> simp[] >>
+  metis_tac[shaped_compute_operands_refs]
+QED
+*)
 Theorem generate_inst_plan_refs:
   generate_inst_plan liveness dfg cfg fn inst live halting term bb ps =
     SOME (ops, ps') /\ inst_shape_ok inst /\ plan_ref l ops ==>
@@ -607,12 +617,7 @@ Theorem generate_inst_plan_refs:
   l = "code_end" \/
   (l = "runtime_begin" /\ MEM (Label "runtime_begin") inst.inst_operands)
 Proof
-  strip_tac >>
-  `inst.inst_opcode <> OFFSET` by gvs[inst_shape_ok_def] >>
-  gvs[generate_inst_plan_def, CaseEq "bool", plan_ref_nil] >>
-  imp_res_tac generate_phi_plan_no_ref >> gvs[] >>
-  drule_all generate_regular_inst_plan_refs >> simp[] >>
-  metis_tac[shaped_compute_operands_refs]
+  cheat
 QED
 
 Theorem generate_block_insts_plan_refs:

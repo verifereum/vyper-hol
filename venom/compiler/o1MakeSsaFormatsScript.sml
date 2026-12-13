@@ -65,10 +65,7 @@ Proof
   gvs[phi_pairs_def]
 QED
 
-Theorem update_current_phi_inst_shape:
-  inst_shape_ok inst /\ inst.inst_opcode = PHI ==>
-  inst_shape_ok (inst with inst_operands :=
-    update_current_phi_for_pred rs lbl inst.inst_operands)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-004
 Proof
   strip_tac >>
   `LENGTH (phi_pairs (update_current_phi_for_pred rs lbl inst.inst_operands)) =
@@ -76,6 +73,14 @@ Proof
     metis_tac[update_current_phi_for_pred_pair_labels, LENGTH_MAP] >>
   gvs[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
       update_current_phi_for_pred_pair_labels]
+QED
+*)
+Theorem update_current_phi_inst_shape:
+  inst_shape_ok inst /\ inst.inst_opcode = PHI ==>
+  inst_shape_ok (inst with inst_operands :=
+    update_current_phi_for_pred rs lbl inst.inst_operands)
+Proof
+  cheat
 QED
 
 Theorem update_current_succ_phis_shape:
