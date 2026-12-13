@@ -11,7 +11,7 @@ Ancestors
   deploySymSrcFrameExprHelpers deploySymSrcFrameABI exprSimAbiGasBridge fragObserverCodeProps exprLoweringProps fragExec rich_list
   constSubst constSubstMods constSubstCorrect vyperTypeBuiltins vyperInterpreter alist
   compileVyper immutableLocationProps checkedCopyAcyclic whitelistCheckerDecls
-  runtimeConstantSubstitutionProps
+  runtimeConstantSubstitutionProps vyperTypeBindArguments[qualified]
   vyperTypeExternalDefaults publicGetterProps loweringShapeProps loweringShapeSource
   ctorCallFreeBoolChain boolChainOperandsSupported runtimeConstBoolChainOperands
 
@@ -796,9 +796,7 @@ Proof
       simp[check_function_body_def, defaults_env_function_entry_env,
         consts_env_mods_singleton, subst_consts_mods_singleton] >> strip_tac >>
       `LENGTH rawdefaults <= LENGTH args` by
-        (qpat_assum `MAP expr_type rawdefaults = _`
-          (mp_tac o AP_TERM (Term `LENGTH : type list -> num`)) >>
-         simp[LENGTH_DROP] >> decide_tac) >>
+        (drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.defaults_relation_length_le) >>
       asm_simp_tac (srw_ss()) [subst_consts_exprs_map, EVERY_MAP, combinTheory.o_DEF] >>
       `!id r. ALOOKUP (module_consts_env tops []) id = SOME r ==>
          constant_expr [(NONE,tops)] r` by
