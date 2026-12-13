@@ -27,24 +27,32 @@ Libs
 
 (* SELECTOR_BYTES = 4, SELECTOR_SHIFT_BITS = 224 *)
 
+Definition compile_selector_case_def:
+  compile_selector_case method_id sel match_lbl match_body =
+    do match_op <- emit_op EQ [method_id; Lit (n2w sel)];
+       next_lbl <- fresh_label "next";
+       emit_inst JNZ [match_op; Label match_lbl; Label next_lbl] [];
+       new_block match_lbl;
+       match_body;
+       new_block next_lbl;
+       return ()
+    od
+End
+
 (* Iterate through selectors, emit comparison + conditional jump *)
 Definition compile_selector_checks_def:
   compile_selector_checks method_id [] = return () ∧
   compile_selector_checks method_id ((sel, fn_label)::rest) =
-    do match_op <- emit_op EQ [method_id; Lit (n2w sel)];
-       match_lbl <- fresh_label "match";
-       next_lbl <- fresh_label "next";
-       emit_inst JNZ [match_op; Label match_lbl; Label next_lbl] [];
-       new_block match_lbl;
-       emit_inst JMP [Label fn_label] [];
-       new_block next_lbl;
+    do match_lbl <- fresh_label "match";
+       compile_selector_case method_id sel match_lbl
+         (emit_inst JMP [Label fn_label] []);
        compile_selector_checks method_id rest
     od
 End
 
 (* ===== Linear Selector Dispatch ===== *)
-Definition compile_selector_dispatch_linear_def:
-  compile_selector_dispatch_linear selectors fallback_lbl =
+Definition compile_linear_dispatch_prefix_def:
+  compile_linear_dispatch_prefix fallback_lbl =
     do cds <- emit_op CALLDATASIZE [];
        has_sel <- emit_op LT [cds; Lit 4w];
        has_sel2 <- emit_op ISZERO [has_sel];
@@ -52,7 +60,13 @@ Definition compile_selector_dispatch_linear_def:
        emit_inst JNZ [has_sel2; Label dispatch_lbl; Label fallback_lbl] [];
        new_block dispatch_lbl;
        raw <- emit_op CALLDATALOAD [Lit 0w];
-       method_id <- emit_op SHR [Lit 224w; raw];
+       emit_op SHR [Lit 224w; raw]
+    od
+End
+
+Definition compile_selector_dispatch_linear_def:
+  compile_selector_dispatch_linear selectors fallback_lbl =
+    do method_id <- compile_linear_dispatch_prefix fallback_lbl;
        compile_selector_checks method_id selectors;
        emit_inst JMP [Label fallback_lbl] []
     od
@@ -761,16 +775,34 @@ Definition compile_entry_checks_def:
 End
 
 (* ===== Generate External Function Bodies ===== *)
+Definition compile_external_fn_body_def:
+  compile_external_fn_body (cenv, pos_args, min_cds,
+                            is_payable, is_nr, nkey, use_trans,
+                            is_view, body, ret_type) =
+    do compile_entry_checks min_cds is_payable;
+       compile_external_function_body cenv pos_args
+         is_nr nkey use_trans is_view body ret_type
+    od
+End
+
 Definition compile_external_fn_bodies_def:
   compile_external_fn_bodies [] = return () ∧
-  compile_external_fn_bodies ((entry_lbl, cenv, pos_args, min_cds,
-                               is_payable, is_nr, nkey, use_trans,
-                               is_view, body, ret_type) :: rest) =
+  compile_external_fn_bodies ((entry_lbl, package) :: rest) =
     do new_block entry_lbl;
-       compile_entry_checks min_cds is_payable;
-       compile_external_function_body cenv pos_args
-         is_nr nkey use_trans is_view body ret_type;
+       compile_external_fn_body package;
        compile_external_fn_bodies rest
+    od
+End
+
+Definition compile_linear_fn_checks_def:
+  compile_linear_fn_checks method_id [] external_fns = return () /\
+  compile_linear_fn_checks method_id ((sel,lbl)::rest) external_fns =
+    do (case ALOOKUP external_fns lbl of
+          NONE => return ()
+        | SOME package =>
+            compile_selector_case method_id sel lbl
+              (compile_external_fn_body package));
+       compile_linear_fn_checks method_id rest external_fns
     od
 End
 
@@ -804,17 +836,22 @@ Definition compile_generate_runtime_def:
        (* Selector dispatch *)
        (case dispatch_strategy of
           Sparse =>
-            compile_selector_dispatch_sparse selectors
-              bucket_count fallback_lbl
+            do compile_selector_dispatch_sparse selectors
+                 bucket_count fallback_lbl;
+               compile_external_fn_bodies external_fns
+            od
         | Dense =>
             let entry_lbls = MAP (λ(_,lbl,_). lbl) selectors in
-            compile_selector_dispatch_dense selectors
-              bucket_count fn_metadata_bytes
-              dense_buckets entry_info entry_lbls fallback_lbl
+            do compile_selector_dispatch_dense selectors
+                 bucket_count fn_metadata_bytes
+                 dense_buckets entry_info entry_lbls fallback_lbl;
+               compile_external_fn_bodies external_fns
+            od
         | Linear =>
-            compile_selector_dispatch_linear linear_sels fallback_lbl);
-       (* Generate external function bodies *)
-       compile_external_fn_bodies external_fns;
+            do method_id <- compile_linear_dispatch_prefix fallback_lbl;
+               compile_linear_fn_checks method_id linear_sels external_fns;
+               emit_inst JMP [Label fallback_lbl] []
+            od);
        (* Fallback block *)
        new_block fallback_lbl;
        (case fallback_fn of
@@ -953,24 +990,22 @@ Definition compile_group_entries_def:
   compile_group_entries method_id [] common kwvars head_offset = return () /\
   compile_group_entries method_id ((sel,lbl,min_cds,k)::rest)
                         common kwvars head_offset =
-    do matched <- emit_op EQ [method_id; Lit (n2w sel)];
-       next_lbl <- fresh_label "next";
-       emit_inst JNZ [matched; Label lbl; Label next_lbl] [];
-       new_block lbl;
-       compile_entry_checks min_cds common.ec_payable;
-       compile_entry_point_kwargs common.ec_env kwvars head_offset k
-                                  common.ec_common_label;
-       new_block next_lbl;
+    do compile_selector_case method_id sel lbl
+         (do compile_entry_checks min_cds common.ec_payable;
+             compile_entry_point_kwargs common.ec_env kwvars head_offset k
+                                        common.ec_common_label
+          od);
        compile_group_entries method_id rest common kwvars head_offset
     od
 End
 
 Definition compile_external_groups_def:
   compile_external_groups method_id [] = return [] /\
-  compile_external_groups method_id (ExternalSingle (sel,lbl,tz) package::rest) =
-    do compile_selector_checks method_id [(sel,lbl)];
-       jobs <- compile_external_groups method_id rest;
-       return (ExternalLegacyJob package::jobs)
+  compile_external_groups method_id
+      (ExternalSingle (sel,lbl,tz) (entry_lbl,package)::rest) =
+    do compile_selector_case method_id sel lbl
+         (compile_external_fn_body package);
+       compile_external_groups method_id rest
     od /\
   compile_external_groups method_id
       (ExternalDefaults common entries specs head_offset::rest) =
@@ -983,14 +1018,7 @@ End
 
 Definition compile_group_dispatch_linear_def:
   compile_group_dispatch_linear groups fallback_lbl =
-    do cds <- emit_op CALLDATASIZE [];
-       short <- emit_op LT [cds; Lit 4w];
-       has_sel <- emit_op ISZERO [short];
-       dispatch_lbl <- fresh_label "dispatch";
-       emit_inst JNZ [has_sel; Label dispatch_lbl; Label fallback_lbl] [];
-       new_block dispatch_lbl;
-       raw <- emit_op CALLDATALOAD [Lit 0w];
-       method_id <- emit_op SHR [Lit 224w; raw];
+    do method_id <- compile_linear_dispatch_prefix fallback_lbl;
        jobs <- compile_external_groups method_id groups;
        emit_inst JMP [Label fallback_lbl] [];
        return jobs
