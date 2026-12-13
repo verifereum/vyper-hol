@@ -17,29 +17,13 @@ Theorem evaluate_subscripts_typed_leaf_path:
     evaluate_subscripts tv a path = INL v /\ leaf_type tv path <> NoneTV ==>
     subscripts_type tv path = SOME (leaf_type tv path)
 Proof
-  Induct >> simp[subscripts_type_def, evaluate_subscripts_def, leaf_type_def] >>
+  `!path tv ptv. subscripts_type tv path = SOME ptv ==> leaf_type tv path = ptv`
+    suffices_by metis_tac[evaluate_subscripts_declared_type_exists] >>
+  Induct >> simp[subscripts_type_def, leaf_type_def] >>
   gen_tac >> Cases_on `h`
-  >- (Cases_on `v` >> rpt gen_tac >> strip_tac >>
-      gvs[evaluate_subscripts_def, AllCaseEqs()] >>
-      Cases_on `tv` >> gvs[value_has_type_def, leaf_type_def,
-        subscripts_type_def, subscript_type_def] >>
-      drule_at (Pat `array_index _ _ _ = _`) array_index_declared_type_exists >>
-      disch_then (qspec_then `ArrayTV t b` mp_tac) >> simp[] >> strip_tac >>
-      gvs[subscript_type_def] >>
-      rename1 `array_index (ArrayTV t b) av i = SOME child` >>
-      `well_formed_type_value t` by gvs[well_formed_type_value_def] >>
-      `value_has_type t child` by metis_tac[vyperAssignPreservesTypeTheory.array_index_has_type] >>
-      first_x_assum irule >> metis_tac[]) >>
-  rpt gen_tac >> strip_tac >> gvs[evaluate_subscripts_def, AllCaseEqs()] >>
-  Cases_on `a` >> gvs[evaluate_subscripts_def, AllCaseEqs()] >>
-  Cases_on `tv` >> gvs[value_has_type_def] >>
-  drule_all vyperAssignPreservesTypeTheory.struct_field_has_type >> strip_tac >>
-  rename1 `ALOOKUP l' s = SOME field_tv` >>
-  `well_formed_type_value field_tv` by
-    (irule subscript_type_well_formed >>
-     qexistsl_tac [`AttrSubscript s`, `StructTV l'`] >> simp[subscript_type_def]) >>
-  gvs[subscripts_type_def, subscript_type_def, leaf_type_def] >>
-  first_x_assum irule >> metis_tac[]
+  >- (rename1 `ValueSubscript key` >> Cases_on `key` >> Cases >>
+      simp[subscript_type_def, leaf_type_def, AllCaseEqs()] >> metis_tac[]) >>
+  Cases >> simp[subscript_type_def, leaf_type_def, AllCaseEqs()] >> metis_tac[]
 QED
 
 Theorem eval_result_typed_place[simp]:
@@ -330,6 +314,35 @@ Proof
   simp[] >> disch_tac >> simp[read_popped_def, subscripts_type_def]
 QED
 
+Theorem subscript_child_path_survival[local]:
+  array_index tv av i = SOME child /\
+  array_set_index tv av i child' = INL (ArrayV av') /\
+  subscript_type tv (ValueSubscript (IntV i)) = SOME etv /\
+  (!path v. evaluate_subscripts etv child path = INL v ==>
+    (?w. evaluate_subscripts etv child' path = INL w) \/
+    (?w. read_popped etv path history = SOME w)) /\
+  evaluate_subscripts tv (ArrayV av) path = INL v ==>
+  (?w. evaluate_subscripts tv (ArrayV av') path = INL w) \/
+  (?w. read_popped tv path
+      (MAP (\(prefix,p). (ValueSubscript (IntV i)::prefix,p)) history) = SOME w)
+Proof
+  strip_tac >>
+  Cases_on `path` >- simp[evaluate_subscripts_def] >>
+  rename1 `sb::rest` >> Cases_on `sb` >> gvs[evaluate_subscripts_def] >>
+  rename1 `ValueSubscript a` >> Cases_on `a` >> gvs[evaluate_subscripts_def] >>
+  rename1 `IntV j` >> Cases_on `i = j`
+  >- (gvs[] >> drule array_index_after_set_same >> strip_tac >> gvs[AllCaseEqs()] >>
+      `(case tv of ArrayTV t _ => t | _ => etv) = etv` by
+        (Cases_on `tv` >> gvs[subscript_type_def, AllCaseEqs()]) >>
+      gvs[] >>
+      first_x_assum drule >> strip_tac
+      >- metis_tac[] >>
+      disj2_tac >> drule read_popped_rebase >>
+      disch_then (qspecl_then [`history`,`rest`] mp_tac) >> simp[]) >>
+  drule_all array_index_after_set_other >> strip_tac >> gvs[] >>
+  disj1_tac >> metis_tac[]
+QED
+
 Theorem array_child_path_survival:
   array_index (ArrayTV etv bd) av i = SOME child /\
   array_set_index (ArrayTV etv bd) av i child' = INL (ArrayV av') /\
@@ -342,18 +355,7 @@ Theorem array_child_path_survival:
   (?w. read_popped (ArrayTV etv bd) path
       (MAP (\(prefix,p). (ValueSubscript (IntV i)::prefix,p)) history) = SOME w)
 Proof
-  strip_tac >>
-  Cases_on `path` >- simp[evaluate_subscripts_def] >>
-  rename1 `sb::rest` >> Cases_on `sb` >> gvs[evaluate_subscripts_def] >>
-  rename1 `ValueSubscript a` >> Cases_on `a` >> gvs[evaluate_subscripts_def] >>
-  rename1 `IntV j` >> Cases_on `i = j`
-  >- (gvs[] >> drule array_index_after_set_same >> strip_tac >> gvs[AllCaseEqs()] >>
-      first_x_assum drule >> strip_tac
-      >- metis_tac[] >>
-      disj2_tac >> drule read_popped_rebase >>
-      disch_then (qspecl_then [`history`,`rest`] mp_tac) >> simp[]) >>
-  drule_all array_index_after_set_other >> strip_tac >> gvs[] >>
-  disj1_tac >> metis_tac[]
+  MATCH_ACCEPT_TAC subscript_child_path_survival
 QED
 
 Theorem struct_child_path_survival:
@@ -419,32 +421,28 @@ Proof
 QED
 
 Resume pop_current_path_survival[ArrayStep]:
-  rename1 `ValueSubscript index` >> Cases_on `index` >>
-  gvs[subscripts_type_def, subscript_type_def, assign_subscripts_def,
-    evaluate_subscripts_def] >>
-  Cases_on `tv` >> gvs[subscript_type_def] >>
-  Cases_on `current` >> gvs[value_has_type_def]
-  >- (rename1 `ArrayV av` >> Cases_on `av` >>
-      gvs[value_has_type_def, vyperValueOperationTheory.array_set_index_def,
-        AllCaseEqs()]) >>
+  rename1 `ValueSubscript index` >>
+  gvs[subscripts_type_def, AllCaseEqs()] >>
+  drule subscript_type_value_int_shape >> strip_tac >> gvs[] >>
+  rename1 `subscript_type tv (ValueSubscript (IntV i)) = SOME ctv` >>
+  Cases_on `current` >>
+  gvs[Once assign_subscripts_def, Once evaluate_subscripts_def] >>
+  `(case tv of ArrayTV t _ => t | _ => ctv) = ctv` by
+    (Cases_on `tv` >> gvs[subscript_type_def, AllCaseEqs()]) >>
   gvs[AllCaseEqs()] >>
   drule array_set_result_shape >> strip_tac >> gvs[] >>
-  rename1 `array_index (ArrayTV t b) av i = SOME child` >>
-  `subscript_type (ArrayTV t b) (ValueSubscript (IntV i)) = SOME t` by
-    simp[subscript_type_def] >>
-  `value_has_type t child` by
-    (irule evaluate_subscripts_type >>
-     qexistsl_tac [`ArrayV av`,`[ValueSubscript (IntV i)]`,`ArrayTV t b`] >>
-     simp[subscripts_type_def, evaluate_subscripts_def]) >>
+  rename1 `array_index tv av i = SOME child` >>
+  `value_has_type ctv child` by metis_tac[array_index_type_metadata] >>
   `record_pop (ValueSubscript (IntV i)::popPath) arr p [] =
    MAP (\(prefix,p). (ValueSubscript (IntV i)::prefix,p))
        (record_pop popPath arr p [])` by
     (irule record_pop_rebase >> simp[evaluate_subscripts_def]) >>
-  asm_rewrite_tac[] >> irule array_child_path_survival >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
-  simp[] >> qexists_tac `vj` >> simp[] >>
-  rpt strip_tac >> first_x_assum irule >>
-  metis_tac[subscript_type_well_formed]
+  `!query answer. evaluate_subscripts ctv child query = INL answer ==>
+     (?w. evaluate_subscripts ctv vj query = INL w) \/
+     (?w. read_popped ctv query (record_pop popPath arr p []) = SOME w)` by
+    (rpt strip_tac >> first_x_assum irule >>
+     metis_tac[subscript_type_well_formed]) >>
+  asm_rewrite_tac[] >> drule_all subscript_child_path_survival >> simp[]
 QED
 
 Resume pop_current_path_survival[StructStep]:

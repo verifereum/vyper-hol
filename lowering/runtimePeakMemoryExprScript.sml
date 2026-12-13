@@ -475,9 +475,10 @@ QED
 Theorem dalloca_windows_merge_then_edge[local]:
   !slots xs. preserves_dalloca_windows window (merge_then_edge slots xs)
 Proof
-  Induct_on `slots`
-  >- (Cases >> simp[merge_then_edge_def, dalloca_windows_return]) >>
-  Cases_on `h` >> Cases >> simp[merge_then_edge_def, dalloca_windows_return] >>
+  Induct_on `slots` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, dalloca_windows_return] >>
+  rpt gen_tac >> rename1 `merge_then_edge (slot::slots) (x::xs)` >>
+  Cases_on `slot` >> simp[merge_then_edge_def] >>
   irule dalloca_windows_ignore_bind >> simp[dalloca_windows_emit_helpers]
 QED
 

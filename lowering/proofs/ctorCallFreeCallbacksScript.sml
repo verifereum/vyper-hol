@@ -24,11 +24,11 @@ Theorem opcode_every_merge_then_edge:
   !vs xs st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode) (state_insts (SND (merge_then_edge vs xs st)))
 Proof
-  strip_tac >> Induct
-  >- simp[merge_then_edge_def, every_state_insts_return] >>
-  Cases_on `h` >> Cases_on `xs` >>
-  simp[merge_then_edge_def, every_state_insts_return,
-       every_state_insts_ignore_bind, opcode_every_emit_inst]
+  strip_tac >> Induct_on `vs` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, every_state_insts_return] >>
+  rpt gen_tac >> rename1 `merge_then_edge (slot::vs) (x::xs) _` >>
+  Cases_on `slot` >>
+  simp[merge_then_edge_def, every_state_insts_ignore_bind, opcode_every_emit_inst]
 QED
 
 Theorem every_state_insts_lower_value:

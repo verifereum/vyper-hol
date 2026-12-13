@@ -312,7 +312,8 @@ Resume subscript_array_framed_memory_full[linked_selection]:
        (qpat_assum `expr_body_pre_mods mods cenv cx env e1 es`
          (ACCEPT_TAC o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed)) >>
      drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   qpat_x_assum `ann = et` SUBST_ALL_TAC >>
   qpat_x_assum `v = IntV i` SUBST_ALL_TAC >>
   suspend "linked_memory_frame"

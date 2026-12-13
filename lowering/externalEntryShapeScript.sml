@@ -3841,8 +3841,10 @@ Proof
      simp[emit_inst_labels, comp_return_labels]) >>
   `!slots xs s. cs_extends s (SND (merge_then_edge slots xs s)) /\
       EVERY (isPREFIX "@") (added_labels s (SND (merge_then_edge slots xs s)))` by
-    (Induct_on `slots` >- (Cases >> simp[merge_then_edge_def, comp_return_labels]) >>
-     Cases_on `h` >> Cases >> simp[merge_then_edge_def, comp_return_labels] >>
+    (Induct_on `slots` >> Cases_on `xs` >>
+     simp[merge_then_edge_def, comp_return_labels] >>
+     rpt gen_tac >> rename1 `merge_then_edge (slot::slots) (x::xs) _` >>
+     Cases_on `slot` >> simp[merge_then_edge_def] >>
      rpt gen_tac >> irule comp_ignore_bind_labels >> simp[emit_inst_labels]) >>
   once_rewrite_tac[compile_expr_body_def] >> simp[LET_THM, expr_type_def] >>
   ho_match_mp_tac pair_case_labels >> conj_tac

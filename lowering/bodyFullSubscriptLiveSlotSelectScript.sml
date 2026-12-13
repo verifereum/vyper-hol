@@ -181,7 +181,8 @@ Proof
      simp[is_word_type_def, SF CONJ_ss] >> metis_tac[]) >>
   `ann = et` by
     (drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   `is_int_type (expr_type idx)` by metis_tac[typed_array_subscript_index] >>
   `expr_body_pre_mods mods cenv cx env idx mid` by
     (irule exprSimSubscriptMapTheory.expr_subscript_pre_index_mods >> simp[] >>

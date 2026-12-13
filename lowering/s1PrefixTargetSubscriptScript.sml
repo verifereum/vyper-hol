@@ -6,6 +6,7 @@ Ancestors
   vyperTypeEnv exprLoweringProps gasShadowCompileStmtHelpers gasShadow fragExec compileEnv
   bodyFullIfExpReach gasOutcomeFullCompose vyperInterpreter vyperState gasContext
   bodyFullTargetDefs vyperStorageTrace s1PrefixProps loweringPosts bodyMemoryDefs
+  targetSubscriptSplit[qualified]
   targetPlaceSim targetPlaceSimDefs targetPlaceSimCasesBase exprSimSource bodyFullPreds bodySimFull
   freshWrites vyperStorageFootprint exprSimDefs bodyFullHashKeccakFixed list
   bodyInvCodeProps bodySim gasOutcomeFull bodyFullSimProjection
@@ -25,15 +26,6 @@ Proof
   rename1 `evaluate_type (get_tenv cx) typ` >>
   Cases_on `evaluate_type (get_tenv cx) typ` >>
   simp[return_def,raise_def] >> rw[] >> simp[DROP_APPEND1]
-QED
-
-Theorem subscript_typed_not_tuple[local]:
-  SND (SND rb) = SOME (value_type_place bvt) /\
-  subscript_vtype bvt idx = SOME vt ==>
-  !tys. SND (SND rb) <> SOME (ValPT (TupleT tys))
-Proof
-  Cases_on `bvt` >> simp[exprLoweringTheory.value_type_place_def] >>
-  rpt strip_tac >> gvs[vyperTypeSystemTheory.subscript_vtype_def]
 QED
 
 Theorem target_subscript_sim_prefix:
@@ -267,6 +259,8 @@ Resume target_subscript_sim_prefix[index]:
     (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  Cases_on `?tys. bvt = Type (TupleT tys)`
+  >- suspend "tuple" >>
   Cases_on `bytestring_literal_hash e`
   >- suspend "index_code"
   >> suspend "literal"
@@ -284,10 +278,22 @@ Resume target_subscript_sim_prefix[literal]:
   rpt gen_tac >> strip_tac >> drule extend_subscript_no_outcome >> simp[]
 QED
 
+Resume target_subscript_sim_prefix[tuple]:
+  gvs[] >> drule targetSubscriptSplitTheory.target_subscript_tuple_literal >>
+  disch_then (qspec_then `cx` strip_assume_tac) >>
+  `bind (bind (eval_expr cx e) (read_result cx))
+        (\v. extend_place cx pv (ValueSubscript v)) =
+   extend_place cx pv (ValueSubscript (IntV n))` by simp[FUN_EQ_THM, bind_def] >>
+  simp[] >>
+  irule gas_prefix_full_no_outcome >>
+  simp[storage_trace_frame_extend_place] >>
+  rpt gen_tac >> strip_tac >> drule extend_subscript_no_outcome >> simp[]
+QED
+
 Resume target_subscript_sim_prefix[index_code]:
   `SND (SND rb) = SOME (value_type_place bvt)` by fs[target_post_def] >>
   `!tys. SND (SND rb) <> SOME (ValPT (TupleT tys))` by
-    metis_tac[subscript_typed_not_tuple] >>
+    (Cases_on `bvt` >> gvs[exprLoweringTheory.value_type_place_def]) >>
   `ci_mono sn sb /\ ci_mono shadow_sn shadow_sb` by
     (qpat_assum `_ ==> ci_mono sn sb` mp_tac >>
      qpat_assum `_ ==> ci_mono shadow_sn shadow_sb` mp_tac >>

@@ -35,9 +35,9 @@ Theorem subscript_base_operand_defined[local]:
   vv_post H ctx func cenv cx e es sa sm s0 mid raw bvv s ==>
   IS_SOME (eval_operand (vv_operand bvv) s)
 Proof
-  Cases_on `bvv` >>
-  rw[vv_post_def, vv_holds_def, expr_val_rel_def, contextTheory.vv_operand_def] >>
-  simp[]
+  strip_tac >>
+  drule abiEncodeMaterializeTheory.materialize_vv_post_operand >>
+  simp[optionTheory.IS_SOME_EXISTS]
 QED
 
 Theorem subscript_index_operand_defined[local]:
@@ -468,7 +468,8 @@ Resume subscript_nocopy_bind_full[fixed_pop]:
     (`well_typed_expr env (Subscript ann e1 e2)` by
        metis_tac[expr_body_pre_mods_well_typed] >>
      drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
-     simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
+     simp[vyperTypeSystemTheory.subscript_type_ok_def,
+         vyperTypeSystemTheory.subscript_vtype_def]) >>
   `?p t. bvv = LocatedValue t p /\ p.ptr_location = LocMemory` by
     (`vv_post (storage_trace_horizon mid.storage_trace) ctx func cenv cx e1
          es sa sm s0 mid (PlaceR (MemoryPlace id path)) bvv s` by metis_tac[] >>

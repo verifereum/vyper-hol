@@ -297,7 +297,7 @@ Proof
   TRY (Cases_on `expr_type (HD args)` >> simp[] >>
        TRY (rename1 `BaseT b` >> Cases_on `b` >> simp[]) >>
        TRY (rename1 `BytesT bd` >> Cases_on `bd` >> simp[]) >> NO_TAC)
-  >~ [`compile_make_tuple _ _ _ _ _ _ _`] >- (Cases_on `o'` >> simp[]) >>
+  >~ [`compile_make_tuple _ _ _ _ _ _ _`] >- (BasicProvers.TOP_CASE_TAC >> simp[]) >>
   TRY (Cases_on `HD (TL args)` >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
        rpt (pairarg_tac >> gvs[]) >> rpt (IF_CASES_TAC >> simp[]) >> NO_TAC) >>
   Cases_on `method_id_literal (HD args)` >> simp[compiler_literal_refs]
@@ -348,7 +348,7 @@ Theorem compiler_child_operand[local]:
 Proof
   rpt gen_tac >>
   simp[expr_child_callback_def] >> IF_CASES_TAC
-  >- metis_tac[cj 1 compiler_compile_var] >>
+  >- MATCH_ACCEPT_TAC (cj 1 compiler_compile_var) >>
   simp[invalid_expr_call_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[vv_operand_def]
 QED
@@ -462,5 +462,5 @@ Theorem compiler_compile_refs_not_fresh:
   compile_expr cenv ty e sa = (vv,sb) /\ local_ptrs_reserved cenv sa ==>
   EVERY (\op. !x. op = Var x ==> not_fresh_at sb x) (vv_refs vv)
 Proof
-  metis_tac[cj 1 compiler_compile_refs_mutual]
+  MATCH_ACCEPT_TAC (cj 1 compiler_compile_refs_mutual)
 QED

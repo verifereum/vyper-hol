@@ -914,6 +914,13 @@ Definition punnable_def:
   punnable_list cenv _ _ = F
 End
 
+Theorem punnable_reflexive:
+  (!t. punnable ce t t) /\ (!ts. punnable_list ce ts ts)
+Proof
+  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops vyperASTTheory.type_induction) >>
+  simp[punnable_def]
+QED
+
 (* A flat copy of dst_ty's size from memory laid out as src_ty is a valid
    dst_ty value, so the src_ty value can be used as dst_ty without a copy.
    Mirrors Python: context.py same_memory_layout (vyperlang/vyper#5331). *)

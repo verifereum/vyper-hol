@@ -361,9 +361,9 @@ Proof
       gvs[] >> rename1 `type_place_expr _ e = SOME (Type base_ty)` >>
       Cases_on `base_ty` >>
       gvs[subscript_vtype_def, vtype_annotation_ok_def, well_typed_expr_def,
-          subscript_type_ok_def, well_formed_type_def, evaluate_type_def, AllCaseEqs()] >>
-      Cases_on `evaluate_type (type_env_all_modules mods) t` >>
-      gvs[artifact_env_def])
+          subscript_type_ok_def, AllCaseEqs(), artifact_env_def] >>
+      gvs[well_formed_type_def, IS_SOME_EXISTS] >>
+      metis_tac[evaluate_type_ArrayT_cases, evaluate_type_tuple_member])
 QED
 
 Theorem constant_subscript_base_well_typed:
@@ -413,10 +413,11 @@ Theorem constant_subscript_runtime_type[local]:
   evaluate_type tenv ty = SOME etv
 Proof
   Cases_on `ct` >> simp[subscript_type_ok_def] >> rpt strip_tac >>
-  gvs[vyperTypeExprResultTheory.subscript_index_matches_def]
-  >- (drule evaluate_type_TupleT_cases >> strip_tac >> gvs[] >>
-      gvs[subscript_type_def, AllCaseEqs(), LIST_REL_EL_EQN] >>
-      metis_tac[]) >>
+  gvs[vyperTypeExprResultTheory.subscript_index_matches_def,
+      subscript_vtype_def, AllCaseEqs()]
+  >~ [`evaluate_type _ (TupleT _) = SOME _`]
+  >- (drule_all_then strip_assume_tac evaluate_type_tuple_member >>
+      gvs[subscript_type_def]) >>
   Cases_on `idx` >>
   gvs[Once evaluate_type_def, subscript_type_def, AllCaseEqs()]
 QED

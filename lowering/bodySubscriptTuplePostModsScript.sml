@@ -3,7 +3,7 @@ Theory bodySubscriptTuplePostMods
 Ancestors
   bodySubscriptTupleGeometryMods bodySubscriptTuplePlacePtrMods
   bodySubscriptTupleMemoryPostMods bodySubscriptTupleSlotsPostMods
-  bodySubscriptTupleCodePostMods bodyFullPostsMods
+  bodySubscriptTupleCodePostMods bodyFullPostsMods exprSimCapturedIndexRefs
   typedMemoryCopy exprSimHypsDefs exprSimCopy exprSimVVFrame exprSimMemDefs
   exprSimProps exprSimAttributeProps exprLoweringProps vyperAST exprLowering ptrDiscipline valueEncoding vyperValue
   vyperPlaceResultTyping supportedExprTraverse loweringPosts compileEnv context
@@ -54,17 +54,10 @@ Theorem tuple_ptr_refs[local]:
   (vv_at ce cx ty sa sb ee raw (LocatedValue ty (mk_ptr dst loc with ptr_refs := refs)) t <=>
    (loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op t)) refs) /\
    vv_at ce cx ty sa sb ee raw (LocatedValue ty (mk_ptr dst loc)) t) /\
-  (vv_store_bound cx ty lt ee raw (LocatedValue ty (mk_ptr dst loc with ptr_refs := refs)) t <=>
-   vv_store_bound cx ty lt ee raw (LocatedValue ty (mk_ptr dst loc)) t) /\
-  (ptr_vv_ok cx ty raw (LocatedValue ty (mk_ptr dst loc with ptr_refs := refs)) ee G tn t <=>
-   ptr_vv_ok cx ty raw (LocatedValue ty (mk_ptr dst loc)) ee G tn t) /\
-  (vv_own ce cx ty sa sb ee raw (LocatedValue ty (mk_ptr dst loc with ptr_refs := refs)) t <=>
-   vv_own ce cx ty sa sb ee raw (LocatedValue ty (mk_ptr dst loc)) t) /\
   (vv_storage_live H cx (LocatedValue ty (mk_ptr dst loc with ptr_refs := refs)) ee t <=>
    vv_storage_live H cx (LocatedValue ty (mk_ptr dst loc)) ee t)
 Proof
-  simp[vv_holds_mods_def, vv_holds_def, vv_at_def, vv_own_def, vv_store_bound_def,
-       bodyPtrDefsTheory.ptr_vv_ok_def, mk_ptr_def]
+  simp[vv_holds_mods_def, vv_holds_def, vv_at_def, mk_ptr_def]
 QED
 
 val tuple_memory_bytes_tac =
@@ -204,7 +197,8 @@ Resume tuple_subscript_selected_post_mods[memory]:
        (drule_then ACCEPT_TAC)) >>
   qpat_x_assum `dst = Var out` SUBST_ALL_TAC >>
   qpat_assum `vv_loc bvv = LocMemory` SUBST_ALL_TAC >>
-  simp[vv_post_mods_def, expr_type_def, tuple_place_ptr_refs, tuple_ptr_refs] >>
+  simp[vv_post_mods_def, expr_type_def, tuple_place_ptr_refs, tuple_ptr_refs,
+       subscript_select_ptr_refs] >>
   fs[Abbr `vv`, mk_ptr_def, vv_location_def] >>
   rpt conj_tac >> rpt strip_tac >> tuple_memory_bytes_tac
 QED
@@ -242,7 +236,8 @@ Resume tuple_subscript_selected_post_mods[code]:
   `!v. raw' <> Value v` by (rpt strip_tac >> qpat_assum `!v. raw' = Value v ==> _` drule >> simp[]) >>
   qpat_x_assum `dst = Var out` SUBST_ALL_TAC >>
   qpat_assum `vv_loc bvv = LocCode` SUBST_ALL_TAC >>
-  simp[vv_post_mods_def, expr_type_def, tuple_place_ptr_refs, tuple_ptr_refs] >>
+  simp[vv_post_mods_def, expr_type_def, tuple_place_ptr_refs, tuple_ptr_refs,
+       subscript_select_ptr_refs] >>
   fs[Abbr `vv`, mk_ptr_def, vv_location_def, vv_operand_def, vv_store_bound_nonmem] >>
   qpat_x_assum `cenv.ce_is_ctor ==> ?v. read_result cx raw' ee = _ /\ _` mp_tac >>
   simp[] >> rpt strip_tac >> tuple_memory_bytes_tac
@@ -260,7 +255,8 @@ Resume tuple_subscript_selected_post_mods[slots]:
     (strip_tac >> qpat_assum `vv_storage_live _ _ bvv _ _ ==> _` irule >> simp[]) >>
   qpat_x_assum `dst = Var out` SUBST_ALL_TAC >>
   qpat_assum `vv_loc bvv = slot_loc tr` SUBST_ALL_TAC >>
-  simp[vv_post_mods_def, expr_type_def, tuple_place_ptr_refs, tuple_ptr_refs] >>
+  simp[vv_post_mods_def, expr_type_def, tuple_place_ptr_refs, tuple_ptr_refs,
+       subscript_select_ptr_refs] >>
   fs[mk_ptr_def, vv_location_def, vv_store_bound_nonmem] >>
   rpt strip_tac
   >~ [`mem_bytes_at _ _ _ = _`] >- tuple_memory_bytes_tac >>

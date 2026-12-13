@@ -668,13 +668,6 @@ QED
 
 Finalise ifexp_selected_arm_step_full
 
-Theorem ifexp_body_punnable_refl[local]:
-  (!t. punnable ce t t) /\ (!ts. punnable_list ce ts ts)
-Proof
-  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops type_induction) >>
-  simp[punnable_def]
-QED
-
 Theorem ifexp_body_bytestring_evaluates[local]:
   !src dst tenv tv.
     is_bytestring_type src /\ is_bytestring_type dst /\
@@ -748,7 +741,7 @@ Proof
   `post_value_type ce e = expr_type e` by metis_tac[post_value_type_not_int_call] >>
   drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
   simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >> strip_tac
-  >- gvs[same_memory_layout_def, ifexp_body_punnable_refl] >>
+  >- gvs[same_memory_layout_def, punnable_reflexive] >>
   Cases_on `same_memory_layout ce (lowered_value_type ce e) (expr_type e)` >>
   fs[] >> metis_tac[ifexp_body_bytestring_evaluates]
 QED
@@ -1407,7 +1400,7 @@ Resume ifexp_vv_full_root_uniform[finish]:
      qexists_tac `sx` >> simp[]) >>
   `EVERY (\r. IS_SOME (eval_operand r u))
     (if sel then pad_refs (Lit 0w) n trefs else pad_refs (Lit 0w) n erefs)` by
-    (simp[pad_refs_def, rich_listTheory.EVERY_REPLICATE, eval_operand_def] >>
+    (simp[ifexp_selected_pad_refs_defined] >>
      Cases_on `sel` >> gvs[eval_operand_def]) >>
   qpat_x_assum `n = MAX _ _` SUBST_ALL_TAC >>
   qpat_x_assum `sb.cs_current_bb = xl` (SUBST_ALL_TAC o SYM) >>
