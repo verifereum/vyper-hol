@@ -245,22 +245,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem hashmap_place_expr_no_early_read[local]:
-  !env e kt vt. type_place_expr env e = SOME (HashMapT kt vt) ==>
-    ~base_through_dynarray e
-Proof
-  measureInduct_on `expr_size e` >> rpt strip_tac >> Cases_on `e` >>
-  gvs[Once well_typed_expr_def, AllCaseEqs(), base_through_dynarray_def] >>
-  (Cases_on `vt'`
-   >- (rename1 `subscript_vtype (Type bt) _ = _` >>
-       Cases_on `bt` >> gvs[subscript_vtype_def, AllCaseEqs()]) >>
-   gvs[subscript_vtype_def, AllCaseEqs()] >>
-   drule type_place_expr_annotation_ok_stmt >>
-   simp[vtype_annotation_ok_def] >> strip_tac >> gvs[] >>
-   qpat_x_assum `!y. _` (qspec_then `e'` mp_tac) >>
-   simp[expr_size_def] >> metis_tac[])
-QED
-
 Theorem place_optional_read_result_live_typed:
   type_place_expr env e = SOME vt /\
   state_well_typed st /\ eval_result_typed (env,cx,st) pv vt /\
