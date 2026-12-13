@@ -25,7 +25,6 @@
      type_stmt_for_range_integer_type                (S56)
      type_stmt_for_range_bound_pos                   (S60)
      type_stmt_for_array_name_elem                   (S62)
-     type_place_target_attribute_subscript_base      (S69)
      well_typed_expr_int_calls_main, type_stmts_int_calls_main,
      check_contract_callable_main_calls              (L1: FST c = NONE)
      well_typed_expr_int_calls_internal,
@@ -410,23 +409,6 @@ Proof
   Cases_on `e` >> gvs[power_exponent_ok_def] >>
   rename1 `Literal _ lit` >> Cases_on `lit` >>
   gvs[power_exponent_ok_def, nonneg_int_literal_def, int_literal_value_def]
-QED
-
-Theorem type_place_target_attribute_subscript_base:
-  (type_place_target env (AttributeTarget b fld) = SOME vt ==>
-   ?id. type_place_target env b = SOME (Type (StructT id))) /\
-  (type_place_target env (SubscriptTarget b k) = SOME vt ==>
-   (?kt vt'. type_place_target env b = SOME (HashMapT kt vt')) \/
-   (?elem bd. type_place_target env b = SOME (Type (ArrayT elem bd))))
-Proof
-  conj_tac >> simp[well_typed_expr_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[]
-  >- (rename1 `attribute_type _ t0 _ = SOME _` >> Cases_on `t0` >>
-      gvs[attribute_type_def]) >>
-  rename1 `subscript_vtype vt0 _ = SOME _` >> Cases_on `vt0` >>
-  gvs[subscript_vtype_def] >>
-  rename1 `subscript_vtype (Type t0) _` >> Cases_on `t0` >>
-  gvs[subscript_vtype_def]
 QED
 
 (* ===== S48: logged events ===== *)

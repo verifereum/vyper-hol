@@ -5,6 +5,7 @@ Ancestors
   exprLowering allocLimits allocLimitsProps supportedExprTraverse
   vyperAST vyperTypeSystem vyperTypeExprResult vyperTypeCallGraph
   vyperTypeCallStackSoundness finite_map integer list
+  exprSimSubscriptArraySource[qualified] vyperTypeInvariants[qualified]
 
 Theorem subscript_tuple_pre_mods:
   expr_body_pre_mods mods cenv cx env (Subscript ann obj idx) es /\
@@ -13,11 +14,16 @@ Theorem subscript_tuple_pre_mods:
   ?ity k. idx = Literal ity (IntL (&k)) /\ k < LENGTH tys /\ ann = EL k tys
 Proof
   strip_tac >>
+  `env_context_consistent env cx` by
+    metis_tac[expr_body_pre_mods_inv, expr_sim_inv_mods_env,
+              vyperTypeInvariantsTheory.env_consistent_def] >>
   `well_typed_expr env obj /\ subscript_type_ok (TupleT tys) idx ann` by
     (drule expr_body_pre_mods_well_typed >>
      simp[Once well_typed_expr_def] >> strip_tac >> gvs[] >>
      drule_then assume_tac type_place_expr_vtype_annotation >>
-     Cases_on `vt` >> gvs[vtype_annotation_ok_def, subscript_vtype_def]) >>
+     Cases_on `vt` >> gvs[vtype_annotation_ok_def, subscript_type_ok_def] >>
+     metis_tac[exprSimSubscriptArraySourceTheory.type_place_expr_context_value_typed,
+               type_distinct]) >>
   reverse conj_tac
   >- (qpat_x_assum `subscript_type_ok _ _ _` mp_tac >>
       simp[subscript_type_ok_tuple] >> strip_tac >>

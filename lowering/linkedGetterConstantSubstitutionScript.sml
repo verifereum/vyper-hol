@@ -88,7 +88,8 @@ Proof
   qpat_x_assum `build_getter (TopLevelName _ _) _ _ _ = _` kall_tac >>
   drule value_build_getter_typing >>
   disch_then (qspec_then `env` mp_tac) >>
-  simp[subscript_type_ok_def, expr_type_def, is_int_type_def, type_widens_to_def] >>
+  simp[subscript_type_ok_def, subscript_vtype_def, expr_type_def, is_int_type_def,
+       type_widens_to_def] >>
   drule supportedPlaceAssignableTheory.well_formed_array_element >>
   simp[type_stmt_def, type_widens_to_def]
 QED
