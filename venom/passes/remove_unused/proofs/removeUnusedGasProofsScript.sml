@@ -3007,9 +3007,7 @@ Theorem remove_unused_single_pass_finite_reconstruction:
         ?e. run_blocks k ctx fn (s with vs_gas_readings := gs) = Error e)
 Proof
   rpt gen_tac >> strip_tac >>
-  `gas_replay_at (gas_count_blocks N ctx (remove_unused_single_pass_with preserve fn) t)
-    (run_blocks N ctx (remove_unused_single_pass_with preserve fn)) t` by
-      (irule remove_unused_blocks_successful_replay_count >> metis_tac[]) >>
+  drule remove_unused_blocks_successful_replay_count >> strip_tac >>
   drule_all remove_unused_single_pass_prefix_reconstruction_aligned >>
   disch_then (qx_choose_then `p` strip_assume_tac) >>
   qexists_tac `p ++ DROP (gas_count_blocks N ctx (remove_unused_single_pass_with preserve fn) t) t.vs_gas_readings` >>

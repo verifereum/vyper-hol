@@ -766,10 +766,7 @@ Proof
         (qspecl_then [`0`, `SUC i`] mp_tac) >> simp[])) >>
   strip_tac >>
   qexists_tac `s2'` >> BETA_TAC >>
-  `MAPi ((\idx inst. remove_unused_inst_with preserve (lr idx) inst) o SUC) t =
-   MAPi (\idx inst. remove_unused_inst_with preserve (lr (SUC idx)) inst) t` by
-    simp[combinTheory.o_DEF] >>
-  gvs[]
+  gvs[combinTheory.o_DEF]
 QED
 
 Triviality phi_prefix_length_no_phi:
@@ -803,11 +800,8 @@ Proof
     first_x_assum (qspecl_then [`\idx. lr (SUC idx)`] mp_tac) >>
     impl_tac >- (qpat_x_assum `!i j. i < j /\ j < LENGTH t /\ _ ==> _` ACCEPT_TAC) >>
     strip_tac >>
-    `MAPi ((\idx inst. remove_unused_inst_with preserve (lr idx) inst) o SUC) t =
-     MAPi (\idx inst. remove_unused_inst_with preserve (lr (SUC idx)) inst) t` by
-      simp[combinTheory.o_DEF] >>
     qspecl_then [`lr 0`, `h`] strip_assume_tac remove_unused_inst_cases >>
-    gvs[mk_nop_inst_def, phi_prefix_length_def]) >>
+    gvs[combinTheory.o_DEF, mk_nop_inst_def, phi_prefix_length_def]) >>
   simp[phi_prefix_length_def] >>
   `(!i. i < LENGTH t ==> (EL i t).inst_opcode <> PHI)` by (
     rpt strip_tac >> CCONTR_TAC >>
@@ -940,9 +934,9 @@ Theorem remove_unused_inst_outputs[local]:
     (remove_unused_inst_with preserve live inst).inst_outputs = inst.inst_outputs \/
     (remove_unused_inst_with preserve live inst).inst_outputs = []
 Proof
-  rw[remove_unused_inst_with_def] >>
-  rpt (IF_CASES_TAC >> gvs[]) >>
-  simp[mk_nop_inst_def]
+  rpt gen_tac >>
+  qspecl_then [`live`, `inst`] strip_assume_tac remove_unused_inst_cases >>
+  gvs[mk_nop_inst_def]
 QED
 
 (* remove_unused_block_with preserve outputs are subset of original block outputs *)

@@ -246,9 +246,7 @@ Proof
     = LAST insts` by (irule rui_mapi_preserves_last >> simp[]) >>
   `MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts <> []`
     by (Cases_on `insts` >> gvs[]) >>
-  `LAST insts = LAST (MAPi (\idx inst. remove_unused_inst_with preserve
-    (lr idx) inst) insts)` by gvs[] >>
-  pop_assum (fn th => rewrite_tac [th]) >>
+  qpat_assum `LAST (MAPi _ insts) = LAST insts` (SUBST1_TAC o SYM) >>
   irule filter_last_when_last_passes >>
   gvs[] >> CCONTR_TAC >> gvs[EVAL ``is_terminator NOP``]
 QED
@@ -797,14 +795,12 @@ Proof
   strip_tac >>
   (`ALL_DISTINCT (MAP (\b. b.bb_label) func.fn_blocks)` by
     gvs[wf_function_def, fn_labels_def]) >>
+  `wf_function (remove_unused_single_pass_with preserve func)` by
+    (irule rusp_preserves_wf_function >> gvs[]) >>
   (`def_bb = bb_orig` by (
-    (`wf_function (remove_unused_single_pass_with preserve func)` by
-      (irule rusp_preserves_wf_function >> gvs[])) >>
     gvs[wf_function_def, fn_labels_def] >>
     metis_tac[all_distinct_map_inj_mem])) >>
   `bk = bb'` by (
-    (`wf_function (remove_unused_single_pass_with preserve func)` by
-      (irule rusp_preserves_wf_function >> gvs[])) >>
     gvs[wf_function_def, fn_labels_def] >>
     metis_tac[all_distinct_map_inj_mem]) >>
   gvs[] >>
@@ -892,10 +888,10 @@ Theorem rusp_preserves_all:
     ssa_form (remove_unused_single_pass_with preserve fn) /\
     nop_outputs_empty (remove_unused_single_pass_with preserve fn)
 Proof
-  rpt strip_tac >>
-  metis_tac[rusp_preserves_wf_function, rusp_preserves_fn_inst_wf,
-            rusp_preserves_wf_ssa, rusp_preserves_ssa_form,
-            rusp_nop_outputs_empty]
+  gen_tac >> strip_tac >>
+  simp[rusp_preserves_wf_function, rusp_preserves_fn_inst_wf,
+       rusp_preserves_wf_ssa, rusp_preserves_ssa_form,
+       rusp_nop_outputs_empty]
 QED
 
 
@@ -924,7 +920,7 @@ Theorem remove_unused_single_pass_with_every:
     EVERY property (fn_insts fn) ==>
     EVERY property (fn_insts (remove_unused_single_pass_with preserve fn))
 Proof
-  simp[EVERY_MEM, fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP,
-       PULL_EXISTS] >>
-  metis_tac[rusp_mem_inst_original]
+  simp[EVERY_MEM] >>
+  metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block,
+            rusp_mem_inst_original, venomFnInstsProofsTheory.MEM_fn_insts]
 QED
