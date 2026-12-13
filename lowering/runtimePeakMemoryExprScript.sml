@@ -324,7 +324,7 @@ Theorem dalloca_windows_compile_internal_call:
   (!ct e. MEM e (omitted_defaults cenv (nsid_to_string func_id) (LENGTH args)) ==>
      preserves_dalloca_windows window
        (cfn (cenv_without_defaults cenv (nsid_to_string func_id)) ct e)) ==>
-  preserves_dalloca_windows window (compile_call cfn cenv ret_ty ty (IntCall func_id) args d)
+  preserves_dalloca_windows window (compile_call cfn cenv ret_ty ty (IntCall abstract func_id) args d)
 Proof
   strip_tac >>
   imp_res_tac dalloca_windows_stage_intcall_args >>
@@ -682,8 +682,8 @@ Theorem dalloca_windows_compile_call:
   ((!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) \/
    (!raw salted rof order. target <> CreateTarget (CreateFromBlueprint raw) salted rof order)) /\
   (!ct e. MEM e args ==> preserves_dalloca_windows window (cfn cenv ct e)) /\
-  (!ct id e.
-     target = IntCall id /\ MEM e (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) ==>
+  (!ct id e abstract.
+     target = IntCall abstract id /\ MEM e (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) ==>
      preserves_dalloca_windows window (cfn (cenv_without_defaults cenv (nsid_to_string id)) ct e)) /\
   (!ct topics e. MEM topics args /\ MEM e (raw_log_topic_exprs topics) ==>
      preserves_dalloca_windows window (cfn cenv ct e)) ==>

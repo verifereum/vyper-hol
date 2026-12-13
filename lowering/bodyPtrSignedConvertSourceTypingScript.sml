@@ -6,13 +6,13 @@ Ancestors exprSimHyps memoryLocalRhsProps bodyPtrSignedConvertLayout bodySim
 Libs monadsyntax
 
 Theorem internal_call_lowered_bytestring:
-  supported_expr tops (Call ty (IntCall id) args d) /\
+  supported_expr tops (Call ty (IntCall abstract id) args d) /\
   supported_program tops /\ get_module_code cx NONE = SOME tops /\
   cenv.ce_func_return_type = build_func_return_type tops /\
-  expr_body_pre cenv cx env (Call ty (IntCall id) args d) es /\
+  expr_body_pre cenv cx env (Call ty (IntCall abstract id) args d) es /\
   is_bytestring_type ty ==>
   is_bytestring_type
-    (lowered_value_type cenv (Call ty (IntCall id) args d))
+    (lowered_value_type cenv (Call ty (IntCall abstract id) args d))
 Proof
   PairCases_on `id` >> strip_tac >>
   drule_then strip_assume_tac expr_body_pre_static_facts >>
@@ -137,7 +137,7 @@ QED
 (* Internal return layout is supplied by the body contract, even when the
    source annotation widens the signature's return type. *)
 Theorem body_internal_return_signature_mods[local]:
-  expr_body_pre_mods mods cenv cx env (Call ann (IntCall id) args drv) es ==>
+  expr_body_pre_mods mods cenv cx env (Call ann (IntCall abstract id) args drv) es ==>
   ?sig. FLOOKUP env.fn_sigs id = SOME sig /\
         cenv.ce_func_return_type (nsid_to_string id) = sig.ret_ty
 Proof
@@ -150,9 +150,9 @@ QED
 
 Theorem body_internal_lowered_bytestring[local]:
   body_inv tops ctx cenv cx /\
-  expr_body_pre cenv cx env (Call ann (IntCall id) args drv) es /\
+  expr_body_pre cenv cx env (Call ann (IntCall abstract id) args drv) es /\
   is_bytestring_type ann ==>
-  is_bytestring_type (lowered_value_type cenv (Call ann (IntCall id) args drv))
+  is_bytestring_type (lowered_value_type cenv (Call ann (IntCall abstract id) args drv))
 Proof
   strip_tac >>
   drule_all_then assume_tac body_inv_expr_body_pre_mods >>

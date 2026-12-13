@@ -43,12 +43,12 @@ Triviality slice_runtime_no_calls:
 Proof
   match_mp_tac
     (SIMP_RULE bool_ss [] (Q.SPECL
-      [`\e. runtime_constant_expr mods e ==> int_calls_expr e = []`,
-       `\t:base_assignment_target. T`,
-       `\es. EVERY (runtime_constant_expr mods) es ==> int_calls_exprs es = []`,
-       `\opt:expr option. T`,
-       `\fs. EVERY (runtime_constant_expr mods) (MAP SND fs) ==> int_calls_named_exprs fs = []`]
-      int_calls_expr_ind)) >>
+      [`\u e. runtime_constant_expr mods e ==> int_calls_expr e = []`,
+       `\u t:base_assignment_target. T`,
+       `\u es. EVERY (runtime_constant_expr mods) es ==> int_calls_exprs es = []`,
+       `\u opt:expr option. T`,
+       `\u fs. EVERY (runtime_constant_expr mods) (MAP SND fs) ==> int_calls_named_exprs fs = []`]
+      int_calls_expr_when_ind)) >>
   simp[runtime_constant_expr_def, int_calls_expr_def, SF ETA_ss] >>
   rpt strip_tac >> gvs[SF ETA_ss] >>
   metis_tac[constant_expr_no_internal_calls]
@@ -146,7 +146,7 @@ Theorem checked_selected_raw_defaults_support:
   ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) ==>
+  well_typed_expr env (Call ann (IntCall abstract (src,name)) es dflt) ==>
   supported_pure_exprs tops dflts
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

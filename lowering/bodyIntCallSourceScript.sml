@@ -74,7 +74,7 @@ Proof
 QED
 
 Theorem expr_body_pre_intcall_main:
-  expr_body_pre cenv cx env (Call ty (IntCall (src,name)) es dflt) st ==>
+  expr_body_pre cenv cx env (Call ty (IntCall abstract (src,name)) es dflt) st ==>
   src = NONE
 Proof
   simp[expr_body_pre_split_def,
@@ -83,7 +83,7 @@ Proof
 QED
 
 Theorem typed_intcall_source_signature:
-  well_typed_expr env (Call ty (IntCall (src,name)) es dflt) /\
+  well_typed_expr env (Call ty (IntCall abstract (src,name)) es dflt) /\
   fn_sigs_consistent env.fn_sigs cx ==>
   ?ts mut nr args dflts ret ss.
     get_module_code cx src = SOME ts /\
@@ -102,7 +102,7 @@ Proof
 QED
 
 Theorem expr_body_pre_intcall_signature_mods:
-  expr_body_pre_mods mods cenv cx env (Call ty (IntCall (src,name)) es dflt) st ==>
+  expr_body_pre_mods mods cenv cx env (Call ty (IntCall abstract (src,name)) es dflt) st ==>
   ?ts mut nr args dflts ret ss.
     get_module_code cx src = SOME ts /\
     lookup_callable_function cx.in_deploy name ts =
@@ -116,7 +116,7 @@ Proof
   strip_tac >> drule expr_body_pre_mods_inv >> strip_tac >>
   drule expr_sim_inv_mods_env >> strip_tac >>
   drule expr_body_pre_mods_well_typed >> strip_tac >>
-  `well_typed_expr env (Call ty (IntCall (src,name)) es dflt) /\
+  `well_typed_expr env (Call ty (IntCall abstract (src,name)) es dflt) /\
    fn_sigs_consistent env.fn_sigs cx` by
     fs[vyperTypeInvariantsTheory.env_consistent_def,
         vyperTypeInvariantsTheory.env_context_consistent_def] >>
@@ -126,7 +126,7 @@ QED
 
 Theorem body_intcall_source_selection_mods:
   contract_inv mods exps ctx cenv cx /\
-  expr_body_pre_mods mods cenv cx env (Call ty (IntCall (src,name)) es dflt) st ==>
+  expr_body_pre_mods mods cenv cx env (Call ty (IntCall abstract (src,name)) es dflt) st ==>
   ?callee_tops vis mut nr args dflts ret ss.
     ALOOKUP mods src = SOME callee_tops /\
     get_module_code cx src = SOME callee_tops /\
@@ -160,7 +160,7 @@ QED
 
 Theorem body_intcall_source_selection:
   body_inv tops ctx cenv cx /\
-  expr_body_pre cenv cx env (Call ty (IntCall (src,name)) es dflt) st ==>
+  expr_body_pre cenv cx env (Call ty (IntCall abstract (src,name)) es dflt) st ==>
   ?mut nr args dflts ret ss.
     src = NONE /\
     get_module_code cx src = SOME tops /\
@@ -185,36 +185,36 @@ Proof
 QED
 
 Theorem typed_internal_call_occurrences:
-  (!env e ann src name args dflt.
+  (!env e ann src name args dflt abstract.
     well_typed_expr env e /\
     supported_expr_exists
-      (\child. child = Call ann (IntCall (src,name)) args dflt) e ==>
-    well_typed_expr env (Call ann (IntCall (src,name)) args dflt)) /\
-  (!env e vt ann src name args dflt.
+      (\child. child = Call ann (IntCall abstract (src,name)) args dflt) e ==>
+    well_typed_expr env (Call ann (IntCall abstract (src,name)) args dflt)) /\
+  (!env e vt ann src name args dflt abstract.
     type_place_expr env e = SOME vt /\
     supported_expr_exists
-      (\child. child = Call ann (IntCall (src,name)) args dflt) e ==>
-    well_typed_expr env (Call ann (IntCall (src,name)) args dflt)) /\
-  (!env target vt ann src name args dflt.
+      (\child. child = Call ann (IntCall abstract (src,name)) args dflt) e ==>
+    well_typed_expr env (Call ann (IntCall abstract (src,name)) args dflt)) /\
+  (!env target vt ann src name args dflt abstract.
     type_place_target env target = SOME vt /\
     supported_target_exists
-      (\child. child = Call ann (IntCall (src,name)) args dflt) target ==>
-    well_typed_expr env (Call ann (IntCall (src,name)) args dflt)) /\
-  (!env es ann src name args dflt.
+      (\child. child = Call ann (IntCall abstract (src,name)) args dflt) target ==>
+    well_typed_expr env (Call ann (IntCall abstract (src,name)) args dflt)) /\
+  (!env es ann src name args dflt abstract.
     well_typed_exprs env es /\
     supported_exprs_exists
-      (\child. child = Call ann (IntCall (src,name)) args dflt) es ==>
-    well_typed_expr env (Call ann (IntCall (src,name)) args dflt)) /\
-  (!env opt ann src name args dflt.
+      (\child. child = Call ann (IntCall abstract (src,name)) args dflt) es ==>
+    well_typed_expr env (Call ann (IntCall abstract (src,name)) args dflt)) /\
+  (!env opt ann src name args dflt abstract.
     well_typed_opt env opt /\
     supported_opt_exists
-      (\child. child = Call ann (IntCall (src,name)) args dflt) opt ==>
-    well_typed_expr env (Call ann (IntCall (src,name)) args dflt)) /\
-  (!env fields ann src name args dflt.
+      (\child. child = Call ann (IntCall abstract (src,name)) args dflt) opt ==>
+    well_typed_expr env (Call ann (IntCall abstract (src,name)) args dflt)) /\
+  (!env fields ann src name args dflt abstract.
     well_typed_named_exprs env fields /\
     supported_fields_exists
-      (\child. child = Call ann (IntCall (src,name)) args dflt) fields ==>
-    well_typed_expr env (Call ann (IntCall (src,name)) args dflt))
+      (\child. child = Call ann (IntCall abstract (src,name)) args dflt) fields ==>
+    well_typed_expr env (Call ann (IntCall abstract (src,name)) args dflt))
 Proof
   ho_match_mp_tac vyperTypeSystemTheory.well_typed_expr_ind >>
   rpt conj_tac >> rpt strip_tac >>

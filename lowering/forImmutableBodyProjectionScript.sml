@@ -32,6 +32,7 @@ QED
 Theorem for_selected_immutable_array_body_observation_mods:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   loop_iterator_place e = SOME p /\
+  immutable_place mods p /\
   place_access p [] = (TopLevelNameTarget (src,name),attrs) /\
   iterator_unmodified (Array e) ss /\
   stmt_loop_calls_ok mods (For id et (Array e) bound ss) /\

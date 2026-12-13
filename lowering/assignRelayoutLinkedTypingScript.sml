@@ -57,7 +57,7 @@ Proof
                ce.ce_func_return_type (nsid_to_string fid) = sg.ret_ty)` by
     fs[expr_sim_inv_mods_def] >>
   drule_all_then strip_assume_tac ifexp_lowered_type_classify >> gvs[] >>
-  rename1 `IntCall fid` >> PairCases_on `fid` >>
+  rename1 `IntCall _ fid` >> PairCases_on `fid` >>
   fs[Once well_typed_expr_def, expr_type_def] >>
   rename1 `FLOOKUP env.fn_sigs (src,id) = SOME sg` >>
   `ce.ce_func_return_type (nsid_to_string (src,id)) = sg.ret_ty` by simp[] >>

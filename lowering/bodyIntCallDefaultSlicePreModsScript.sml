@@ -88,8 +88,8 @@ Theorem intcall_default_slice_pre_mods:
   supported_pure_exprs tops dflts /\
   get_module_code cx src = SOME tops /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
-  call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt)) ==>
+  well_typed_expr env (Call ann (IntCall abstract (src,name)) es dflt) /\
+  call_evaluation_safe cx (int_calls_expr (Call ann (IntCall abstract (src,name)) es dflt)) ==>
   supported_pure_exprs tops (DROP n dflts) /\
     supported_pure_exprs tops (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
   well_typed_exprs (defaults_env ed) (DROP n dflts) /\

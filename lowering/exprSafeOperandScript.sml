@@ -255,7 +255,7 @@ Proof
   >~ [`Call _ target _ _`]
   >- (Cases_on `target` >>
       gvs[well_typed_expr_def, well_formed_type_def, evaluate_type_def]
-      >~ [`IntCall nsid`]
+      >~ [`IntCall abstract nsid`]
       >- (PairCases_on `nsid` >> gvs[well_typed_expr_def, well_formed_type_def])
       >~ [`ExtCall _ _ sig _`]
       >- (PairCases_on `sig` >> gvs[well_typed_expr_def, well_formed_type_def]) >>

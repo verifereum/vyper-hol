@@ -2048,7 +2048,7 @@ Proof
   Cases_on `e` >> gvs[lowered_value_type_def]
   >~ [`Call _ ct _ _`]
   >- (Cases_on `ct` >> gvs[lowered_value_type_def] >>
-      rename1 `IntCall fid` >> Cases_on `fid` >>
+      rename1 `IntCall _ fid` >> Cases_on `fid` >>
       simp[Once evaluate_def, bind_def, ignore_bind_def, return_def,
            raise_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, COND_RATOR] >>
