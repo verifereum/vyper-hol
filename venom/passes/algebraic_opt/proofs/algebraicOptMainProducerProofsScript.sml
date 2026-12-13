@@ -93,7 +93,7 @@ Proof
      (ao_compute_fn_iszero_targets fn) fr inst =
     [inst with <|inst_opcode := ASSIGN; inst_operands := [Var v']|>]` by
     simp[ao_transform_inst_def, ao_resolve_iszero_inst_def,
-         ao_opt_producer_def, ao_post_flip_inst_def] >>
+         ao_opt_producer_def, ao_post_flip_result_def, ao_post_flip_inst_def] >>
   gvs[] >>
   simp[ao_cmp_exec_chunk_single, step_inst_non_invoke,
        step_inst_base_opcode_eqs, eval_operand_def] >>
@@ -189,8 +189,8 @@ Proof
     val unchanged =
       qpat_x_assum `step_inst_base inst s = _` mp_tac >>
       simp[step_inst_base_opcode_eqs, exec_read1_def] >> strip_tac >> gvs[] >>
-      simp[ao_cmp_exec_chunk_single, ao_post_flip_inst_def, step_inst_non_invoke,
-           step_inst_base_opcode_eqs, exec_read1_def] >> finish
+      simp[ao_cmp_exec_chunk_single, ao_post_flip_result_def, ao_post_flip_inst_def,
+           step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read1_def] >> finish
     val address =
       `w = w2w s.vs_call_ctx.cc_address` by
         (irule ao_source_address_value >> asm_rewrite_tac[] >>
@@ -217,15 +217,16 @@ Proof
        simp[is_truthy_inst_def] >> gvs[MEM] >> metis_tac[]) >>
     gvs[MEM] >>
     simp[ao_transform_inst_def, ao_resolve_iszero_inst_def,
-         ao_opt_producer_def, ao_post_flip_inst_def]
+         ao_opt_producer_def, ao_post_flip_result_def, ao_post_flip_inst_def]
     >~ [`inst.inst_opcode = EXTCODESIZE`] >- unchanged >>
     Cases_on `ao_resolve_iszero_op (ao_compute_fn_iszero_targets fn) BALANCE a` >>
-    simp[ao_post_flip_inst_def]
+    simp[ao_post_flip_result_def, ao_post_flip_inst_def]
     >~ [`ao_resolve_iszero_op _ BALANCE a = Var x`]
     >- (Cases_on `dfg_get_def (dfg_build_function fn) x` >>
-        simp[ao_post_flip_inst_def]
+        simp[ao_post_flip_result_def, ao_post_flip_inst_def]
         >~ [`dfg_get_def _ x = SOME producer`]
-        >- (Cases_on `producer.inst_opcode = ADDRESS` >> simp[ao_post_flip_inst_def]
+        >- (Cases_on `producer.inst_opcode = ADDRESS` >>
+            simp[ao_post_flip_result_def, ao_post_flip_inst_def]
             >- address >> unchanged) >> unchanged) >> unchanged
   end
 QED
