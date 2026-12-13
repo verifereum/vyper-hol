@@ -82,7 +82,8 @@ Theorem eval_external_defaults_typed_cases:
   call_evaluation_safe cx (int_calls_exprs
     (DROP (LENGTH dflts - (LENGTH args - LENGTH vals)) dflts)) /\
   (!arg. MEM arg args ==> ?tv. evaluate_type env.type_defs (SND arg) = SOME tv) /\
-  MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
+  LIST_REL (type_widens_to env.type_defs) (MAP expr_type dflts)
+    (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
   eval_external_defaults cx
     (DROP (LENGTH dflts - (LENGTH args - LENGTH vals)) dflts) st = (res,rt) ==>
   state_well_typed rt /\ accounts_well_typed rt.accounts /\
