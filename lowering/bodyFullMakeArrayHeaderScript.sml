@@ -127,7 +127,8 @@ Theorem make_array_header_full:
     (!p n. p+n <= base \/ base+(if header then 32 else 0) <= p ==>
       mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory) /\
     (!name b n. local_region cenv es.scopes s name b n ==>
-      mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory)
+      mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory) /\
+    tnf.t_mem SUBSET tn.t_mem
 Proof
   strip_tac >> reverse (Cases_on `header`)
   >- (gvs[compileEnvTheory.comp_return_def] >>
