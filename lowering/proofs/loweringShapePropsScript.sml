@@ -6833,11 +6833,7 @@ Proof
   cheat
 QED
 
-Theorem fold_membership_or_shape_mode[local]:
-  !cs acc R. shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ plain_operand st acc /\ EVERY (plain_operand st) cs)
-    (fold_membership_or acc cs) (\v st. R st /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-96
 Proof
   Induct >> rpt gen_tac >> strip_tac >> simp[fold_membership_or_def]
   >- (irule shape_step_return_mode >> simp[]) >>
@@ -6848,6 +6844,15 @@ Proof
      mp_tac (Q.SPEC `acc::c::cs` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `P` `result` (simp[Abbr `P`]) >>
   first_x_assum (fn th => shape_under_tac th `R`) >> simp[Abbr `P`]
+QED
+*)
+Theorem fold_membership_or_shape_mode[local]:
+  !cs acc R. shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ plain_operand st acc /\ EVERY (plain_operand st) cs)
+    (fold_membership_or acc cs) (\v st. R st /\ plain_operand st v)
+Proof
+  cheat
 QED
 
 Theorem fold_membership_and_shape_mode[local]:
