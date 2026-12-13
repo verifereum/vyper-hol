@@ -12,9 +12,6 @@ Libs
    Every folded node is compared, subexpressions included. A node whose
    expression the evaluator leaves alone (a decimal, a list, a runtime value)
    is counted, not compared. Literal nodes are skipped. *)
-fun holbuild_extra_deps (_ : string list) = ()
-val () = holbuild_extra_deps ["../tests/fixtures", "../bytecode"];
-
 fun json_files dir = let
   val stream = OS.FileSys.openDir dir
   fun loop acc =
