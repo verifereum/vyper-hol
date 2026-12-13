@@ -37,6 +37,7 @@ Ancestors
   (* CFG structural passes *)
   tailMerge
   simplifyCfg
+  extendRestoreGeometry
   o1SimplifyCfgGasEvents
   cfgNorm
   o1ContractCfgNormCursorBlocks
