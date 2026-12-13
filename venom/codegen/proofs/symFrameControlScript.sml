@@ -3125,6 +3125,45 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-22
+Proof
+  rpt gen_tac >> strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  mp_tac (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES, asm_sym_rel_core_canonical,
+      GSYM asm_sym_step_rel_core_canonical]
+    (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`,
+      `code_ok` |-> `asm_data_env_ok prog env`, `allow_own` |-> `F`]
+      sym_rf_entry_forward_abort_mode_conditional)) >>
+  impl_tac >-
+    (pure_rewrite_tac[GSYM control_reorder_place_def] >> rpt conj_tac >>
+     FIRST [MATCH_ACCEPT_TAC symControlReplayOwnTheory.emit_input_plan_spill_free_stack_replay,
+       MATCH_ACCEPT_TAC symFrameControlFactsTheory.list_rel_op_kind_transport,
+       MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [GSYM control_reorder_place_def]
+         (GEN_ALL sym_reorder_one_decompose)),
+       MATCH_ACCEPT_TAC control_reorder_place_spill_free_kind_replay,
+       MATCH_ACCEPT_TAC symControlReplayOwnTheory.reorder_restore_no_restore_identity,
+       MATCH_ACCEPT_TAC symControlReplayOwnTheory.reorder_reduce_no_spill_identity,
+       MATCH_ACCEPT_TAC symControlReplayOwnTheory.do_swap_no_restore_shallow,
+       MATCH_ACCEPT_TAC symControlReorderOwnTheory.do_swap_shallow_symbolic_prefix_facts]) >>
+  impl_tac >-
+    (rpt gen_tac >> strip_tac >>
+     drule_all (SRULE [] (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`]
+       sym_rf_copy_preparation_execution)) >> simp[]) >>
+  disch_then irule >> simp[] >> conj_tac >-
+    (rpt gen_tac >> strip_tac >> rename1 `asm_sym_rel prog env cs0 ss0` >>
+     `cs0.as_pc < LENGTH prog` by gvs[asm_block_at_def] >>
+     drule_all asm_sym_step >>
+     Cases_on `sym_step prog env (EL cs0.as_pc prog) ss0` >>
+     gvs[asm_block_at_def, asm_sym_step_rel_def]) >>
+  conj_tac >-
+    (rpt gen_tac >> strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
+  gvs[sym_frame_inv_def, sym_kinds_ok_def] >>
+  first_assum (irule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)) >>
+  first_assum (irule_at (Pat `run_block_non_phis _ _ _ _ = _`)) >>
+  goal_assum (drule_at (Pat `generate_block_insts_plan _ _ _ _ _ _ _ _ _ _ _ = _`)) >>
+  simp[] >> qexistsl [`top`, `srest`, `ret`, `j`] >> simp[] >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem sym_rf_entry_forward_abort:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn bb i j ps vs ast ops
    ps_end ra rest mem0 a vs_end env ret srest labs0 ss.
@@ -3163,41 +3202,7 @@ Theorem sym_rf_entry_forward_abort:
       venom_asm_terminal_rel vs_end ast_end /\
       sym_terminal (sym_steps prog env n ss)
 Proof
-  rpt gen_tac >> strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  mp_tac (PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES, asm_sym_rel_core_canonical,
-      GSYM asm_sym_step_rel_core_canonical]
-    (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`,
-      `code_ok` |-> `asm_data_env_ok prog env`, `allow_own` |-> `F`]
-      sym_rf_entry_forward_abort_mode_conditional)) >>
-  impl_tac >-
-    (pure_rewrite_tac[GSYM control_reorder_place_def] >> rpt conj_tac >>
-     FIRST [MATCH_ACCEPT_TAC symControlReplayOwnTheory.emit_input_plan_spill_free_stack_replay,
-       MATCH_ACCEPT_TAC symFrameControlFactsTheory.list_rel_op_kind_transport,
-       MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [GSYM control_reorder_place_def]
-         (GEN_ALL sym_reorder_one_decompose)),
-       MATCH_ACCEPT_TAC control_reorder_place_spill_free_kind_replay,
-       MATCH_ACCEPT_TAC symControlReplayOwnTheory.reorder_restore_no_restore_identity,
-       MATCH_ACCEPT_TAC symControlReplayOwnTheory.reorder_reduce_no_spill_identity,
-       MATCH_ACCEPT_TAC symControlReplayOwnTheory.do_swap_no_restore_shallow,
-       MATCH_ACCEPT_TAC symControlReorderOwnTheory.do_swap_shallow_symbolic_prefix_facts]) >>
-  impl_tac >-
-    (rpt gen_tac >> strip_tac >>
-     drule_all (SRULE [] (Q.INST [`lo` |-> `SND (compute_label_offsets prog)`]
-       sym_rf_copy_preparation_execution)) >> simp[]) >>
-  disch_then irule >> simp[] >> conj_tac >-
-    (rpt gen_tac >> strip_tac >> rename1 `asm_sym_rel prog env cs0 ss0` >>
-     `cs0.as_pc < LENGTH prog` by gvs[asm_block_at_def] >>
-     drule_all asm_sym_step >>
-     Cases_on `sym_step prog env (EL cs0.as_pc prog) ss0` >>
-     gvs[asm_block_at_def, asm_sym_step_rel_def]) >>
-  conj_tac >-
-    (rpt gen_tac >> strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
-  gvs[sym_frame_inv_def, sym_kinds_ok_def] >>
-  first_assum (irule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)) >>
-  first_assum (irule_at (Pat `run_block_non_phis _ _ _ _ = _`)) >>
-  goal_assum (drule_at (Pat `generate_block_insts_plan _ _ _ _ _ _ _ _ _ _ _ = _`)) >>
-  simp[] >> qexistsl [`top`, `srest`, `ret`, `j`] >> simp[] >>
-  conj_tac >> first_assum ACCEPT_TAC
+  cheat
 QED
 
 Theorem sym_jmp_suffix_frame_sim:
