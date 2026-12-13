@@ -91,7 +91,7 @@ QED
 Theorem o1_source_unit_ok_at_o1[simp]:
   o1_source_unit_ok_at ShapeO1 = o1_source_unit_ok
 Proof
-  simp[FUN_EQ_THM, o1_source_unit_ok_at_def, o1_source_unit_ok_def]
+  simp[FUN_EQ_THM, o1_source_unit_ok_at_def]
 QED
 
 Theorem inst_shape_ok_o2_label_positions_ok:
@@ -118,10 +118,9 @@ Theorem inst_shape_ok_at_o2_add_code_end:
   inst_shape_ok_at ShapeO2 (mk_inst id ADD [Label "code_end"; op] [dst]) /\
   inst_shape_ok_at ShapeO2 (mk_inst id ADD [op; Label "code_end"] [dst])
 Proof
-  Cases_on `op` >>
-  simp[inst_shape_ok_at_def, is_read0_opcode_def, mk_inst_def,
-       is_label_operand_def] >>
-  rpt conj_tac >>
+  strip_tac >>
+  simp[inst_shape_ok_at_def, is_read0_opcode_def, mk_inst_def] >>
+  conj_tac >>
   simp[Once o2_label_positions_ok_def] >>
-  simp[Once label_positions_ok_def, is_label_operand_def]
+  simp[label_positions_ok_def, is_label_operand_def, operand_case_not_label]
 QED
