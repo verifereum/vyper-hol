@@ -4,35 +4,35 @@ Ancestors
   phiDefs venomWf pred_set list
 
 Definition get_origins_def:
-  get_origins_list dfg (visited: num set) [] = {} /\
-  get_origins_list dfg visited (v::vs) =
+  get_origins_list_raw dfg (visited: num set) [] = [] /\
+  get_origins_list_raw dfg visited (v::vs) =
     (case dfg_lookup dfg v of
-       NONE => v INSERT get_origins_list dfg visited vs
+       NONE => v :: get_origins_list_raw dfg visited vs
      | SOME src_inst =>
-         get_origins dfg visited src_inst UNION get_origins_list dfg visited vs) /\
+         get_origins_raw dfg visited src_inst ++ get_origins_list_raw dfg visited vs) /\
 
-  get_origins dfg visited inst =
+  get_origins_raw dfg visited inst =
     if inst.inst_opcode = PHI then
       if inst.inst_id IN visited then
-        {}
+        []
       else
         let visited' = inst.inst_id INSERT visited in
         let vars = phi_var_operands inst.inst_operands in
-        let origins = get_origins_list dfg visited' vars in
-        if CARD origins > 1 then set inst.inst_outputs
+        let origins = nub (get_origins_list_raw dfg visited' vars) in
+        if LENGTH origins > 1 then inst.inst_outputs
         else origins
     else if inst.inst_opcode = ASSIGN then
       case assign_var_operand inst of
-        NONE => set inst.inst_outputs
+        NONE => inst.inst_outputs
       | SOME v =>
-          if inst.inst_id IN visited then {}
+          if inst.inst_id IN visited then []
           else
             let visited' = inst.inst_id INSERT visited in
             (case dfg_lookup dfg v of
-               NONE => {v}
-             | SOME src_inst => get_origins dfg visited' src_inst)
+               NONE => [v]
+             | SOME src_inst => get_origins_raw dfg visited' src_inst)
     else
-      set inst.inst_outputs
+      inst.inst_outputs
 Termination
   WF_REL_TAC `inv_image ($< LEX $<)
     (\x. case x of
@@ -50,6 +50,14 @@ Termination
          by simp[DIFF_INSERT, DELETE_NON_ELEMENT_RWT] >> simp[] >> NO_TAC)
 End
 
+Definition get_origins_list_def:
+  get_origins_list dfg visited vars = set (get_origins_list_raw dfg visited vars)
+End
+
+Definition get_origins_set_def:
+  get_origins dfg visited inst = set (get_origins_raw dfg visited inst)
+End
+
 (* TOP-LEVEL: Main entry point for origin computation.
    Starts with empty visited set. *)
 Definition compute_origins_def:
@@ -62,9 +70,9 @@ Definition phi_single_origin_def:
     if ~is_phi_inst inst then NONE else
     case inst.inst_outputs of
       [out] =>
-        let origins = compute_origins dfg inst in
-        if CARD origins = 1 /\ out NOTIN origins
-        then SOME (CHOICE origins) else NONE
+        (case nub (get_origins_raw dfg {} inst) of
+           [root] => if root <> out then SOME root else NONE
+         | _ => NONE)
     | _ => NONE
 End
 
