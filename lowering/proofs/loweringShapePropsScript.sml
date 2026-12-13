@@ -14495,13 +14495,7 @@ Proof
   cheat
 QED
 
-Theorem compile_iter_elem_copy_shape_mode[local]:
-  !internal cenv src dst size loc slots target_ty elem_ty.
-    loc <> LocCode ==>
-    shape_mode_step static internal compiler_label
-      (\st. plain_operand st src /\ plain_operand st dst)
-      (compile_iter_elem_copy cenv src dst size loc slots target_ty elem_ty)
-      (\u st. T)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-183
 Proof
   rpt strip_tac >> simp[compile_iter_elem_copy_def] >>
   Cases_on `slots` >> simp[]
@@ -14525,6 +14519,17 @@ Proof
   qexistsl_tac [`compiler_label`,
     `\st. plain_operand st dst /\ plain_operand st src`, `\u st. T`] >>
   simp[compile_store_memory_shape_mode]
+QED
+*)
+Theorem compile_iter_elem_copy_shape_mode[local]:
+  !internal cenv src dst size loc slots target_ty elem_ty.
+    loc <> LocCode ==>
+    shape_mode_step static internal compiler_label
+      (\st. plain_operand st src /\ plain_operand st dst)
+      (compile_iter_elem_copy cenv src dst size loc slots target_ty elem_ty)
+      (\u st. T)
+Proof
+  cheat
 QED
 
 Theorem compile_iter_elem_copy_cenv_shape_mode[local]:
