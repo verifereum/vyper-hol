@@ -28,12 +28,6 @@ Proof
   Cases_on `i.inst_opcode` >> simp[inst_value_operands_def]
 QED
 
-Theorem o2_subst_label_list_fixed[local]:
-  !ops. ~MEM (Label old) ops ==> MAP (subst_label_op old new) ops = ops
-Proof
-  Induct >> simp[] >> Cases_on `h` >> simp[subst_label_op_def]
-QED
-
 Theorem o2_plain_inst_image:
   supply_inst_image pred old new repls i j /\
   i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\
@@ -41,7 +35,7 @@ Theorem o2_plain_inst_image:
   ~MEM (Label old) (inst_value_operands i) ==> j = i
 Proof
   strip_tac >> drule_all o2_plain_value_operands >> strip_tac >>
-  gvs[supply_inst_image_def, subst_label_inst_def, o2_subst_label_list_fixed]
+  gvs[supply_inst_image_def, subst_label_inst_def, subst_label_op_map_identity]
 QED
 
 Theorem o2_pack_dret_labels[local]:
@@ -417,7 +411,7 @@ Proof
   fs[jump_to_def, supply_state_agree_def, execution_frame_def, lookup_var_def]
 QED
 
-Theorem o2_labels_operand_list[local]:
+Theorem o2_labels_operand_list:
   !ops. EVERY (\op. IS_SOME (get_label op)) ops ==> ?ls. ops = MAP Label ls
 Proof
   Induct >> simp[] >> gen_tac >> Cases_on `h` >> simp[get_label_def] >>

@@ -153,12 +153,6 @@ Proof
   Cases_on `o2_oracle_step oracle i s` >> simp[o2_exec_dispatch_def]
 QED
 
-Theorem o2_dispatch_success[local]:
-  terminates (o2_exec_dispatch final next r) ==> terminates r
-Proof
-  Cases_on `r` >> simp[o2_exec_dispatch_def, terminates_def]
-QED
-
 Theorem o2_cut_result_rel_mono:
   o2_cut_result_rel R a b ==> (!u v. R u v ==> R' u v) ==>
   o2_cut_result_rel R' a b
@@ -230,7 +224,7 @@ Proof
       irule o2_exec_dispatch_pair >> simp[] >>
       qexists_tac `\u v. body_rel (u with vs_inst_idx := SUC t.vs_inst_idx)
                                   (v with vs_inst_idx := SUC t.vs_inst_idx)` >>
-      simp[] >> metis_tac[o2_dispatch_success]) >>
+      simp[] >> metis_tac[o2_exec_dispatch_step_terminates]) >>
   `!b p. ~(p.vs_inst_idx < LENGTH b.bb_instructions) ==>
          o2_oracle_exec oracle b p = Error "block not terminated"` by
     simp[Once o2_oracle_exec_def, get_instruction_def] >>
@@ -401,13 +395,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem o2_body_value_subset[local]:
-  i.inst_opcode <> PHI /\ MEM op (inst_value_operands i) ==> MEM op i.inst_operands
-Proof
-  Cases_on `i.inst_opcode` >> Cases_on `i.inst_operands` >>
-  simp[inst_value_operands_def]
-QED
-
 Theorem o2_plain_oracle_step[local]:
   i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\
   ~MEM i.inst_opcode [JMP; JNZ; DJMP] /\
@@ -527,7 +514,7 @@ Proof
   `i.inst_opcode <> PHI` by metis_tac[supply_body_non_phi] >>
   drule_all o2_edge_value_operands >> strip_tac >>
   `!op. MEM op (inst_value_operands i) ==> eval_operand op s = eval_operand op t` by
-    metis_tac[o2_body_value_subset] >>
+    metis_tac[value_operands_subset] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   Cases_on `MEM i.inst_opcode [JMP; JNZ; DJMP]`
   >- (`is_terminator i.inst_opcode` by fs[is_terminator_def, MEM] >>

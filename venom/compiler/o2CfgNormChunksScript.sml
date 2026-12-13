@@ -331,12 +331,6 @@ Proof
   drule_all_then strip_assume_tac o2_map_phis_fwd >> metis_tac[o2_map_cut_sym]
 QED
 
-Theorem o2_map_value_subset[local]:
-  i.inst_opcode <> PHI /\ MEM op (inst_value_operands i) ==> MEM op i.inst_operands
-Proof
-  Cases_on `i.inst_opcode` >> Cases_on `i.inst_operands` >> simp[inst_value_operands_def]
-QED
-
 Theorem o2_map_value_operands[local]:
   o2_cfg_reads P sr f /\ o2_cfg_maps P (o2_cfg_djmp_targets f) I m n /\
   o2_map_cut f m n s t /\ MEM bb f.fn_blocks /\ MEM i bb.bb_instructions /\
@@ -344,7 +338,7 @@ Theorem o2_map_value_operands[local]:
   eval_operand op s = eval_operand op t
 Proof
   strip_tac >> `MEM i (fn_insts f)` by metis_tac[MEM_fn_insts] >>
-  `MEM op i.inst_operands` by metis_tac[o2_map_value_subset] >>
+  `MEM op i.inst_operands` by metis_tac[value_operands_subset] >>
   fs[o2_map_cut_def, o2_cfg_reads_def, o2_cfg_maps_def] >>
   irule o2_eval_operand_agree >> simp[] >> conj_tac
   >- (rpt strip_tac >> gvs[IN_APP] >> metis_tac[]) >>
@@ -364,14 +358,6 @@ Proof
   simp[o2_cfg_djmp_targets_def, MEM_MAP, MEM_FILTER, block_preds_def] >> metis_tac[]
 QED
 
-Theorem o2_map_label_ops[local]:
-  !ops. EVERY (\op. IS_SOME (get_label op)) ops ==> ?ls. ops = MAP Label ls
-Proof
-  Induct >> simp[] >> gen_tac >> Cases_on `h` >> simp[get_label_def] >>
-  strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
-  rename1 `ops = MAP Label ls` >> qexists_tac `s::ls` >> simp[]
-QED
-
 Theorem o2_map_jump_operands[local]:
   inst_wf i /\ MEM i.inst_opcode [JMP; JNZ; DJMP] /\
   (!op. MEM op (inst_value_operands i) ==> eval_operand op s = eval_operand op t) /\
@@ -380,7 +366,7 @@ Theorem o2_map_jump_operands[local]:
   o2_jump_operands I i i s t
 Proof
   simp[MEM] >> strip_tac >> gvs[inst_wf_def, inst_value_operands_def, o2_jump_operands_def] >>
-  drule o2_map_label_ops >> strip_tac >> gvs[] >>
+  drule o2_labels_operand_list >> strip_tac >> gvs[] >>
   qexists_tac `ls` >> simp[MEM_MAP] >> metis_tac[]
 QED
 

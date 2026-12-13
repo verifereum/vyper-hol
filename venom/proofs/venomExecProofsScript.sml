@@ -642,6 +642,12 @@ Proof
   gvs[venomWfTheory.wf_function_def, venomInstTheory.fn_labels_def]
 QED
 
+Theorem extract_labels_MAP_Label[simp]:
+  !ls. extract_labels (MAP Label ls) = SOME ls
+Proof
+  Induct >> simp[extract_labels_def]
+QED
+
 Theorem extract_labels_eq_map:
   !ops lbls. EVERY (\op. IS_SOME (get_label op)) ops /\
     extract_labels ops = SOME lbls ==>

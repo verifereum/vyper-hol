@@ -3,7 +3,7 @@ Theory o2CfgNormCallOracle
 Ancestors
   o2DataLayout o1PassLift venomExecSemantics venomExecProps venomInst venomState
   stateFrame finite_map opcodeClass venomInstProofs1 list arithmetic o1FrameLockstep
-  passSimulationDefs
+  passSimulationDefs calleeTransport
 Libs
   stepInstBaseLib
 
@@ -147,12 +147,6 @@ Proof
   drule pack_dret_dynamic_preserves_non_memory >> simp[]
 QED
 
-Theorem o2_setup_callee_labels:
-  setup_callee fn args s = SOME t ==> t.vs_labels = s.vs_labels
-Proof
-  simp[setup_callee_def, AllCaseEqs()] >> strip_tac >> gvs[]
-QED
-
 Theorem o2_invoke_result_labels[local]:
   result_with_labels s.vs_labels r = r ==>
   result_with_labels s.vs_labels (invoke_result outs s r) =
@@ -195,7 +189,7 @@ Resume o2_run_defs_labels[step]:
      rename1 `setup_callee f args s = SOME cs` >>
      pure_rewrite_tac[GSYM invoke_result_def] >>
      irule o2_invoke_result_labels >>
-     `cs.vs_labels = s.vs_labels` by metis_tac[o2_setup_callee_labels] >>
+     `cs.vs_labels = s.vs_labels` by (drule setup_callee_shared_fields >> simp[]) >>
      metis_tac[]) >>
   simp[step_inst_non_invoke, o2_step_base_labels]
 QED
@@ -264,7 +258,7 @@ Proof
   rename1 `eval_operands d1 s = SOME args` >>
   Cases_on `setup_callee f args s` >> simp[result_with_labels_def] >>
   rename1 `setup_callee f args s = SOME cs` >>
-  `cs.vs_labels = s.vs_labels` by metis_tac[o2_setup_callee_labels] >>
+  `cs.vs_labels = s.vs_labels` by (drule setup_callee_shared_fields >> simp[]) >>
   `result_with_labels s.vs_labels (run_blocks fuel C f cs) =
    run_blocks fuel C f cs` by metis_tac[o2_run_blocks_labels] >> simp[]
 QED
@@ -467,7 +461,7 @@ Proof
   Cases_on `v.vs_halted` >> simp[step_result_rel_def, frame_result_rel_def]
 QED
 
-Theorem o2_exec_dispatch_step_terminates[local]:
+Theorem o2_exec_dispatch_step_terminates:
   terminates (o2_exec_dispatch term f r) ==> terminates r
 Proof
   Cases_on `r` >> simp[o2_exec_dispatch_def, terminates_def]

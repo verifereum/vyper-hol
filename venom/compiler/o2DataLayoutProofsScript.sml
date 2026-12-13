@@ -199,7 +199,7 @@ Proof
   gen_tac >> Cases_on `l IN keys` >> simp[]
 QED
 
-Theorem resolve_label_addr_unique_lookup[local]:
+Theorem resolve_label_addr_unique_lookup:
   (!k. FLOOKUP offsets k = SOME a <=> k = l) ==>
   resolve_label_addr offsets a = SOME l
 Proof

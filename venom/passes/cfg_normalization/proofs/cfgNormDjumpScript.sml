@@ -8,19 +8,14 @@ Libs
 Overload djmp_preds[local] = ``\fn l.
   set (MAP (\bb. bb.bb_label) (FILTER bb_ends_in_djmp (block_preds fn l)))``
 
-Theorem extract_labels_map_label[local,simp]:
-  extract_labels (MAP Label ls) = SOME ls
-Proof
-  Induct_on `ls` >> simp[extract_labels_def]
-QED
-
 Theorem step_inst_base_djmp_ok[local]:
   i.inst_opcode = DJMP /\ i.inst_operands = sel :: MAP Label ls ==>
   (step_inst_base i s = OK t <=>
    ?a l. eval_operand sel s = SOME a /\ resolve_label_addr s.vs_labels a = SOME l /\
          MEM l ls /\ t = jump_to l s)
 Proof
-  simp[stepInstBaseLib.opcode_clause ``DJMP``, AllCaseEqs()] >>
+  simp[stepInstBaseLib.opcode_clause ``DJMP``, extract_labels_MAP_Label,
+       AllCaseEqs()] >>
   metis_tac[]
 QED
 

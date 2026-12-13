@@ -2,7 +2,7 @@
 Theory o2CfgNormFrameFuel
 Ancestors
   o2CfgNormCallOracle o2DataLayout o1PassLift venomExecSemantics venomExecProps
-  venomState passSimulationDefs option arithmetic list finite_map
+  venomState passSimulationDefs calleeTransport frameGasEvents option arithmetic list finite_map
 
 Definition o2_frame_observation_def:
   o2_frame_observation r t <=>
@@ -25,12 +25,6 @@ Theorem o2_chunk_run_blocks[local]:
   o2_chunk_tail k C f (o2_oracle_iter (o2_real_oracle C s.vs_labels k) f s)
 Proof
   simp[o2_oracle_iter_run_blocks, o2_chunk_tail_def] >> CASE_TAC >> simp[]
-QED
-
-Theorem o2_run_blocks_zero[local]:
-  run_blocks 0 C f s = Error "out of fuel"
-Proof
-  simp[Once run_blocks_def]
 QED
 
 Theorem o2_chunk_tail_success[local]:
@@ -80,7 +74,7 @@ Proof
          by simp[o2_chunk_run_blocks] >>
       qpat_x_assum `o2_oracle_iter oracle f s = o2_oracle_iter _ _ _` kall_tac >>
       Cases_on `o2_oracle_iter oracle f s` >>
-      gvs[o2_chunk_tail_def, o2_run_blocks_zero, terminates_def] >>
+      gvs[o2_chunk_tail_def, run_blocks_zero_error, terminates_def] >>
       qexists_tac `1` >> simp[o2_cut_chunk_one, o2_chunk_tail_def, terminates_def]) >>
   `run_blocks (SUC (SUC k)) C f s =
      o2_chunk_tail (SUC k) C f (o2_oracle_iter oracle f s)` by simp[o2_chunk_run_blocks] >>
@@ -275,7 +269,7 @@ Proof
   strip_tac >>
   `fn_entry_state f s /\ s.vs_labels = m` by
     (conj_tac >- metis_tac[setup_callee_fn_entry_state] >>
-     drule o2_setup_callee_labels >> simp[]) >>
+     drule setup_callee_shared_fields >> simp[]) >>
   fs[o2_ctx_chunk_entries_def] >>
   first_x_assum (qspecl_then [`name`,`f`,`s`] mp_tac) >> simp[] >> strip_tac >>
   `setup_callee g args (frame with vs_labels := n) = SOME (s with vs_labels := n)` by
@@ -372,7 +366,7 @@ Proof
   strip_tac >>
   `0 < M` by fs[o2_ctx_chunk_ok_def] >>
   `o2_ctx_chunk_entries R C D m n` by metis_tac[o2_ctx_chunk_entries_fwd] >>
-  Induct >- simp[o2_ctx_frame_at_def, o2_run_blocks_zero, terminates_def] >>
+  Induct >- simp[o2_ctx_frame_at_def, run_blocks_zero_error, terminates_def] >>
   Cases_on `h` >- (simp[MULT_CLAUSES] >> decide_tac) >>
   rename1 `M * SUC k <= SUC h` >> strip_tac >>
   `M + M * k <= SUC h` by fs[MULT_CLAUSES, ADD_COMM] >>
@@ -395,7 +389,7 @@ Proof
   `o2_ctx_chunk_entries (\g f t s. R f g s t) D C n m` by
     metis_tac[o2_ctx_chunk_entries_rev] >>
   completeInduct_on `k` >> rpt gen_tac >>
-  Cases_on `k` >- simp[o2_ctx_frame_at_def, o2_run_blocks_zero, terminates_def] >>
+  Cases_on `k` >- simp[o2_ctx_frame_at_def, run_blocks_zero_error, terminates_def] >>
   Cases_on `h` >- simp[] >>
   rename1 `SUC k <= SUC h` >> simp[] >> strip_tac >>
   `o2_ctx_frame_at (\g f t s. R f g s t) D C k h` by

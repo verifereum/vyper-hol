@@ -3,7 +3,7 @@ Theory o2CfgNormCut
 Ancestors
   o2CfgNormShape o2CfgNormCallOracle o2DataLayout cfgNormSupplySim cfgNormBase
   o1PassLift stateFrame venomState venomExecSemantics venomExecProps
-  venomExecProofs venomWf venomInst irSupply finite_map list option
+  venomExecProofs venomWf venomWfProps venomInst irSupply finite_map list option
   execEquivParamBase
 
 Definition o2_split_cut_def:
@@ -49,14 +49,6 @@ Proof
   simp[execution_frame_def]
 QED
 
-Theorem o2_resolve_phi_wf_var[local]:
-  phi_well_formed ops /\ resolve_phi p ops = SOME op ==>
-  ?v. op = Var v
-Proof
-  strip_tac >> drule_then (qspec_then `p` assume_tac) resolve_phi_phi_pairs >>
-  Cases_on `ALOOKUP (phi_pairs ops) p` >> gvs[]
-QED
-
 (* Changing the map of a well-formed PHI only changes the map of its
    result. Its selected operand, if present, must be a variable. *)
 Theorem o2_eval_one_phi_labels[local]:
@@ -67,7 +59,7 @@ Proof
   Cases_on `t` >> simp[eval_one_phi_def] >>
   Cases_on `s.vs_prev_bb` >> simp[eval_one_phi_def] >>
   Cases_on `resolve_phi x i.inst_operands` >> simp[] >>
-  drule_all o2_resolve_phi_wf_var >> strip_tac >>
+  drule_all resolve_phi_well_formed >> strip_tac >>
   simp[eval_operand_def, lookup_var_def]
 QED
 

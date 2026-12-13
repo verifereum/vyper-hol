@@ -4,7 +4,7 @@ Ancestors
   cfgNormSupplyProofs cfgNormSupplyScan cfgNormDjump cfgTransform irSupply
   venomCompilerTypes venomCompilerWf venomInst venomWf venomExecProofs
   unitShapeDefs o1PartialSchedule venomFnInstsProofs venomState list rich_list string pred_set
-  venomFnScheduleRunnerProps sorting finite_map
+  venomFnScheduleRunnerProps simplifyCfgStruct sorting finite_map
 Libs
   BasicProvers
 
@@ -457,17 +457,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem mem_terminator_last[local]:
-  bb_well_formed bb /\ MEM inst bb.bb_instructions /\ is_terminator inst.inst_opcode ==>
-  LAST bb.bb_instructions = inst
-Proof
-  simp[bb_well_formed_def] >> strip_tac >>
-  `?i. i < LENGTH bb.bb_instructions /\ inst = EL i bb.bb_instructions` by
-    metis_tac[MEM_EL] >>
-  `i = PRE (LENGTH bb.bb_instructions)` by metis_tac[] >>
-  fs[LAST_EL]
-QED
-
 Theorem last_label_successor[local]:
   bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode ==>
   (MEM l (bb_succs bb) <=> MEM (Label l) (LAST bb.bb_instructions).inst_operands)
@@ -485,7 +474,7 @@ Proof
   strip_tac >> drule fn_insts_mem_block >> strip_tac >>
   fs[wf_function_def, fn_succs_closed_def] >>
   `bb_well_formed bb` by simp[] >>
-  drule_all mem_terminator_last >> strip_tac >>
+  drule_all simplifyCfgStructTheory.bb_well_formed_terminator_last >> strip_tac >>
   `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
   metis_tac[last_label_successor]
 QED
@@ -515,7 +504,8 @@ Proof
   strip_tac >> simp[ctx_djmp_listed_def] >> eq_tac
   >- (strip_tac >> drule fn_insts_mem_block >> strip_tac >>
       `bb_well_formed bb` by metis_tac[EVERY_MEM, wf_function_def] >>
-      `LAST bb.bb_instructions = inst` by metis_tac[mem_terminator_last, is_terminator_def] >>
+      `LAST bb.bb_instructions = inst` by
+        metis_tac[simplifyCfgStructTheory.bb_well_formed_terminator_last, is_terminator_def] >>
       `bb_ends_in_djmp bb` by fs[bb_ends_in_djmp_def, bb_well_formed_def] >>
       `MEM l (bb_succs bb)` by
         (fs[bb_ends_in_djmp_def] >> simp[last_label_successor, is_terminator_def]) >>
@@ -561,7 +551,7 @@ Proof
   rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> simp[phi_value_operands_def]
 QED
 
-Theorem subst_label_op_map_identity[local]:
+Theorem subst_label_op_map_identity:
   !ops. ~MEM (Label old) ops ==> MAP (subst_label_op old new) ops = ops
 Proof
   Induct >> simp[] >> Cases_on `h` >> simp[subst_label_op_def] >> metis_tac[]
@@ -590,7 +580,7 @@ Proof
   metis_tac[subst_label_terminator_value_labels]
 QED
 
-Theorem value_operands_subset[local]:
+Theorem value_operands_subset:
   MEM op (inst_value_operands i) ==> MEM op i.inst_operands
 Proof
   `!xs. MEM op (phi_value_operands xs) ==> MEM op xs` by
@@ -1169,14 +1159,6 @@ Proof
   gen_tac >> Cases_on `l IN keys` >> simp[]
 QED
 
-Theorem o2_cfg_resolve_unique[local]:
-  (!k. FLOOKUP p k = SOME a <=> k = l) ==> resolve_label_addr p a = SOME l
-Proof
-  strip_tac >>
-  `{k | FLOOKUP p k = SOME a} = {l}` by simp[EXTENSION] >>
-  simp[venomExecSemanticsTheory.resolve_label_addr_def, SING_DEF, CHOICE_SING]
-QED
-
 Theorem o2_cfg_intermediate_lookup[local]:
   FINITE (P : string set) /\ FINITE B /\ DISJOINT P A /\ DISJOINT P B /\
   INJ move A B /\ B = IMAGE move A ==>
@@ -1203,7 +1185,7 @@ Theorem o2_cfg_intermediate_resolve[local]:
 Proof
   strip_tac >> drule resolve_label_addr_some_unique >> strip_tac >>
   `FLOOKUP p (move l) = SOME a` by simp[] >>
-  irule o2_cfg_resolve_unique >> gen_tac >> reverse eq_tac >- simp[] >>
+  irule resolve_label_addr_unique_lookup >> gen_tac >> reverse eq_tac >- simp[] >>
   Cases_on `k IN P`
   >- (fs[DISJOINT_DEF, EXTENSION] >> metis_tac[]) >>
   Cases_on `k IN B` >-
