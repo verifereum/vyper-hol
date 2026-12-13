@@ -222,6 +222,33 @@ Definition expr_vv_sim_full_def:
           (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 End
 
+Theorem ctor_immutable_value_root_mono:
+  (!ref. MEM ref (nonconstant_reads cenv.ce_modules
+                   (expr_accesses cenv.ce_modules child)) ==>
+         MEM ref (nonconstant_reads cenv.ce_modules
+                   (expr_accesses cenv.ce_modules parent))) /\
+  (?src id off root_ty root_rt.
+     MEM (StateRef (src,id))
+       (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules child)) /\
+     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+     cenv.ce_module_var_type (src,id) = SOME root_ty /\
+     evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+     off <= w2n w /\
+     w2n w + type_memory_size rt <= off + type_memory_size root_rt) ==>
+  ?src id off root_ty root_rt.
+    MEM (StateRef (src,id))
+      (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules parent)) /\
+    FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+    cenv.ce_module_var_type (src,id) = SOME root_ty /\
+    evaluate_type (get_tenv cx) root_ty = SOME root_rt /\
+    off <= w2n w /\
+    w2n w + type_memory_size rt <= off + type_memory_size root_rt
+Proof
+  strip_tac >>
+  qexistsl_tac [`src`,`id`,`off`,`root_ty`,`root_rt`] >>
+  simp[]
+QED
+
 (* The caller's return buffer is separate from callee allocations and
    live local regions, including borrowed parameters. *)
 Definition return_buf_sep_def:
