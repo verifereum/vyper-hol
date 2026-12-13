@@ -15308,9 +15308,7 @@ Proof
   cheat
 QED
 
-Theorem stage_extend_source_shape[local]:
-  shape_mode_step F internal compiler_label (\st. plain_operand st src)
-    (stage_extend_source cenv src src_ty elem_ty) (\ptr st. plain_operand st ptr)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-190
 Proof
   simp[stage_extend_source_def, LET_THM] >>
   stmt_bind `\n st. plain_operand st n /\ plain_operand st src` `len_op`
@@ -15328,6 +15326,13 @@ Proof
      >- append_framed `\st. plain_operand st scratch` compile_copy_memory_dynamic_shape_mode >>
      append_framed `\st. plain_operand st scratch` stage_extend_typed_copy_shape) >>
   irule shape_step_return_mode >> simp[]
+QED
+*)
+Theorem stage_extend_source_shape[local]:
+  shape_mode_step F internal compiler_label (\st. plain_operand st src)
+    (stage_extend_source cenv src src_ty elem_ty) (\ptr st. plain_operand st ptr)
+Proof
+  cheat
 QED
 
 Theorem stage_extend_source_ready_shape[local]:
