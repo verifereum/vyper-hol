@@ -225,6 +225,7 @@ Proof
   `fmp_variant_room (SOME fmp) (stage 4) v7` by fs[fmp_variant_room_def] >>
   `eom <= w2n vi.vs_initial_fmp` by
     (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
+  `eom < 2 ** 254` by (fs[fmp_variant_room_def] >> metis_tac[]) >>
   `code_end_offset_ok (raw_reachable vi) (stage 3)` by
     (irule concretize_code_end_offset_ok >> metis_tac[]) >>
   `o1_static_inv D (stage 3) vi` by fs[o1_inv_def] >>

@@ -25,7 +25,7 @@ Theorem request_cut_concretize_cursor:
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (ctx_has_dalloca C ==> !eom. max_live_eom CT = SOME eom ==>
     eom <= w2n clip0.vs_initial_fmp) /\
-  max_live_eom CT = SOME eom /\
+  max_live_eom CT = SOME eom /\ eom < 2 ** 254 /\
   frame_reachable clip0 CT stk PG G un gn i t /\
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
   ?R lp positions h a ht done tokens registry births PT TG saved entries H calls ws.
@@ -34,6 +34,8 @@ Theorem request_cut_concretize_cursor:
       h a ht (ptr_observe stk PG G un gn i t)
       done tokens registry births PT TG saved entries H calls ws /\
     EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+    EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                           (EL n h).po_fn (EL n h).po_state) done /\
     frame_reachable clip0 C a.po_stack a.po_params a.po_prov a.po_taint
       a.po_fn i a.po_state /\
     a.po_inst = i /\ active_inst a.po_fn i a.po_state /\
@@ -48,6 +50,11 @@ Proof
     ptr_dalloca_stage_frame_coverage_safe_static) >>
   (impl_tac >- (rpt conj_tac >> metis_tac[])) >>
   disch_then (qx_choosel_then [`R`,`lp`,`positions`] strip_assume_tac) >>
+  `frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+     clip0 CT stk PG G un gn i t` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
   first_x_assum (drule_then strip_assume_tac)
   >- (
     `~MEM i.inst_opcode [ASSIGN;NOP]` by fs[MEM] >>

@@ -379,34 +379,6 @@ Proof
   tautLib.TAUT_TAC
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  drule_all ptr_byte_store_transcript_successor_static >> strip_tac >>
-  drule ptr_paired_prefix_endpoint >> strip_tac >>
-  drule ptr_paired_prefix_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
-    a.po_fn a.po_inst a.po_state` by
-    (drule ptr_gap_ownership_history >> strip_tac >>
-     drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
-  `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
-  `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  `MEM a.po_inst (fn_insts a.po_fn)` by
-    (gvs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
-  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
-  `opaque_use_ok a.po_fn` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
-    (irule ptr_nonopaque_instruction_operands >> fs[listTheory.MEM]) >>
-  suspend "setup"
-QED
-*)
 Theorem ptr_byte_store_write_producer_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -432,10 +404,35 @@ Theorem ptr_byte_store_write_producer_static:
       (H ++ [(tokens,registry,births,PT,TG,saved,entries)])
       (LENGTH h - 1,LENGTH done,reloc)
 Proof
-  cheat
+  strip_tac >>
+  drule_all ptr_byte_store_transcript_successor_static >> strip_tac >>
+  drule ptr_paired_prefix_endpoint >> strip_tac >>
+  drule ptr_paired_prefix_transcript >> strip_tac >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule ptr_structural_trace_ownership >> strip_tac >>
+  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+    a.po_fn a.po_inst a.po_state` by
+    (drule ptr_gap_ownership_history >> strip_tac >>
+     drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
+  `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `MEM a.po_inst (fn_insts a.po_fn)` by
+    (gvs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
+  `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (fs[MEM] >> rpt strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+  `opaque_use_ok a.po_fn` by
+    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
+    (irule ptr_nonopaque_instruction_operands >> fs[listTheory.MEM]) >>
+  suspend "setup"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[setup]:
   `at.po_inst = a.po_inst` by suspend "aligned" >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
@@ -470,9 +467,7 @@ Resume ptr_byte_store_write_producer_static[setup]:
   strip_tac >> gvs[] >> rename1 `a.po_inst.inst_operands = [op1;op2]` >>
   suspend "classify"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[aligned]:
   qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
   simp[ptr_paired_cursor_def] >> strip_tac >>
@@ -486,9 +481,7 @@ Resume ptr_byte_store_write_producer_static[aligned]:
   first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
   strip_tac >> gvs[concretize_inst_with_positions_def, listTheory.MEM]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[classify]:
   markerLib.RESUME_TAC >> (
   rename1 `eval_operand op1 a.po_state = SOME addr` >>
@@ -532,9 +525,7 @@ Resume ptr_byte_store_write_producer_static[classify]:
       suspend "fixed") >>
   suspend "owned")
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[nonrevert]:
   markerLib.RESUME_TAC >>
   `ALL_DISTINCT (fn_labels a.po_fn)` by
@@ -547,9 +538,7 @@ Resume ptr_byte_store_write_producer_static[nonrevert]:
   simp[in_revert_forward_def] >> strip_tac >>
   drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[fixed]:
   markerLib.RESUME_TAC >> (
   fs[Abbr `ops`, Abbr `len`] >>
@@ -583,9 +572,7 @@ Resume ptr_byte_store_write_producer_static[fixed]:
   qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
   simp[step_inst_non_invoke, step_inst_base_def, exec_write2_def, AllCaseEqs()])
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[fixed_bytes]:
   markerLib.RESUME_TAC >> (
   `op_prov TG op2 = NONE` by
@@ -606,9 +593,7 @@ Resume ptr_byte_store_write_producer_static[fixed_bytes]:
   >- suspend "mstore8_fixed_bytes" >>
   suspend "istore_fixed_bytes")
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[mstore8_fixed_bytes]:
   markerLib.RESUME_TAC >> fs[] >>
   `op_taint a.po_taint op2 = {}` by
@@ -624,9 +609,7 @@ Resume ptr_byte_store_write_producer_static[mstore8_fixed_bytes]:
   fs[] >>
   irule ptr_byte_store_mstore8_written_byte >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[istore_fixed_bytes]:
   markerLib.RESUME_TAC >> fs[] >>
   rename1 `eval_operand op1 a.po_state = SOME daddr` >>
@@ -644,9 +627,7 @@ Resume ptr_byte_store_write_producer_static[istore_fixed_bytes]:
   irule (SRULE [] ptr_byte_store_istore_masked_written_bytes) >> simp[] >>
   qexistsl_tac [`op1`,`a.po_inst`,`a.po_taint`,`op2`] >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[owned]:
   markerLib.RESUME_TAC >> (
   fs[Abbr `ops`, Abbr `len`] >>
@@ -658,9 +639,7 @@ Resume ptr_byte_store_write_producer_static[owned]:
      fs[op_prov_def]) >>
   fs[] >> suspend "mstore8_owned")
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[mstore8_owned]:
   markerLib.RESUME_TAC >> fs[] >>
   qpat_x_assum `w2n addr + _ <= db + sb` mp_tac >> simp[] >> strip_tac >>
@@ -698,9 +677,7 @@ Resume ptr_byte_store_write_producer_static[mstore8_owned]:
   qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
   simp[step_inst_non_invoke, step_inst_base_def, exec_write2_def, AllCaseEqs()]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_byte_store_write_producer_static[mstore8_owned_bytes]:
   markerLib.RESUME_TAC >>
   `op_prov TG op2 = NONE` by
@@ -731,11 +708,8 @@ Resume ptr_byte_store_write_producer_static[mstore8_owned_bytes]:
   `pb + w2n addr - db = w2n addr'` by decide_tac >>
   asm_rewrite_tac[] >> irule ptr_byte_store_mstore8_written_byte >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ptr_byte_store_write_producer_static
-*)
 
 Theorem ptr_byte_store_write_producer:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -851,7 +825,6 @@ Resume ptr_paired_prefix_byte_store_static[aligned]:
   first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
   strip_tac >> gvs[concretize_inst_with_positions_def, listTheory.MEM]
 QED
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_paired_prefix_byte_store_static[sample]:
   irule ptr_paired_samples_pair >> simp[] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
@@ -865,8 +838,15 @@ Resume ptr_paired_prefix_byte_store_static[sample]:
      `?tag. FLOOKUP TG x = SOME tag` by metis_tac[FLOOKUP_DEF] >>
      drule ptr_structural_trace_ownership >> strip_tac >>
      drule_all ptr_source_tagged_var_support >> simp[]) >>
-  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
+  `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (fs[MEM] >> rpt strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
@@ -882,10 +862,6 @@ Resume ptr_paired_prefix_byte_store_static[sample]:
       strip_tac >> suspend "sample_target") >>
   qpat_x_assum `step_inst _ _ _ _ = IntRet _ _` mp_tac >>
   simp[step_inst_non_invoke, step_inst_base_def, exec_write2_def, AllCaseEqs()])
-QED
-*)
-Resume ptr_paired_prefix_byte_store_static[sample]:
-  cheat
 QED
 Resume ptr_paired_prefix_byte_store_static[sample_target]:
   markerLib.RESUME_TAC >> (

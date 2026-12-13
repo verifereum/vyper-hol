@@ -16,6 +16,11 @@ Ancestors concretizePtrMcopyContent concretizePtrMcopyEndpoint concretizePtrOrdi
 Theorem ptr_mcopy_transcript_successor_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -93,6 +98,11 @@ QED
 Theorem ptr_mcopy_transcript_successor:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
@@ -119,6 +129,11 @@ QED
 Theorem ptr_mcopy_write_producer_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -216,11 +231,16 @@ Resume ptr_mcopy_write_producer_static[certificate]:
   suspend "classify"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_mcopy_write_producer_static[classify]:
-  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (fs[MEM] >> rpt strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
@@ -294,10 +314,6 @@ Resume ptr_mcopy_write_producer_static[classify]:
       suspend "fixed") >>
   suspend "owned"
 QED
-*)
-Resume ptr_mcopy_write_producer_static[classify]:
-  cheat
-QED
 
 Resume ptr_mcopy_write_producer_static[fixed]:
   fs[Abbr `ops`] >>
@@ -358,6 +374,11 @@ Finalise ptr_mcopy_write_producer_static
 Theorem ptr_mcopy_write_producer:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
@@ -399,6 +420,11 @@ QED
 Theorem ptr_paired_prefix_mcopy_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -540,6 +566,11 @@ Finalise ptr_paired_prefix_mcopy_static
 Theorem ptr_paired_prefix_mcopy:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\

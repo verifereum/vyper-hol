@@ -6,11 +6,40 @@ Ancestors
   concretizePtrChronologicalHistory concretizePtrEventEmbedding
   list rich_list arithmetic finite_map words pred_set
 
+Theorem ptr_dalloca_departure_cut_guard[local]:
+  ptr_paired_memory_prefix R lp positions lo vs C C'
+    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  q < LENGTH done ==>
+  EVERY (\n. ~decode_stop (EL n (TAKE (SUC (EL q done)) h)).po_prov
+                         (EL n (TAKE (SUC (EL q done)) h)).po_taint
+                         (EL n (TAKE (SUC (EL q done)) h)).po_fn
+                         (EL n (TAKE (SUC (EL q done)) h)).po_state) (TAKE q done) /\
+  ~decode_stop (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
+               (EL (EL q done) h).po_fn (EL (EL q done) h).po_state
+Proof
+  strip_tac >>
+  drule ptr_paired_memory_transcript >> strip_tac >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule ptr_structural_trace_embedding >> strip_tac >>
+  fs[ptr_event_embedding_def, EVERY_EL] >>
+  simp[LENGTH_TAKE, EL_TAKE] >>
+  qx_gen_tac `r` >> strip_tac >>
+  `EL r done < EL q done` by
+    (qpat_x_assum `!i j. i < j /\ j < LENGTH done + 1 ==> _`
+       (qspecl_then [`r`,`q`] mp_tac) >> simp[EL_APPEND_EQN]) >>
+  `EL r done < SUC (EL q done)` by decide_tac >>
+  simp[EL_TAKE]
+QED
+
 (* Each read uses the recorded departure snapshot. Recursive memory
    assumptions range only over source indices strictly before i. *)
 Theorem ptr_dalloca_historical_demanded_reflection_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ i = EL q done /\
   EL i H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -54,6 +83,7 @@ Proof
   `i < LENGTH h /\ q < LENGTH ht /\ LENGTH H = LENGTH h` by
     fs[ptr_paired_samples_def, ptr_sample_list_def, EVERY_EL] >>
   `EL (EL q done) H = (ts0,rw0,bw0,PT0,TG0,sv0,en0)` by metis_tac[] >>
+  drule_all ptr_dalloca_departure_cut_guard >> strip_tac >>
   drule_all ptr_dalloca_memory_departure_cut >> strip_tac >>
   mp_tac (Q.INST
     [`h` |-> `TAKE (SUC i) h`, `endpoint` |-> `EL i h`,
@@ -84,6 +114,8 @@ QED
 Theorem ptr_dalloca_historical_demanded_reflection:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ i = EL q done /\
   EL i H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -130,6 +162,9 @@ QED
 Theorem ptr_dalloca_frontier_demanded_reflection_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  ~decode_stop (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn (EL i h).po_state /\
   i < LENGTH h /\ q <= LENGTH done /\
   (q = 0 \/ EL (q-1) done < i) /\
   i <= EL q (done ++ [LENGTH h - 1]) /\
@@ -221,7 +256,7 @@ Proof
           (fst o dest_conj o fst o dest_imp)
           ptr_dalloca_demanded_reflection_memory_static (concl th))) >>
       (impl_tac >-
-        (rpt conj_tac >> asm_rewrite_tac[] >| [
+        (rpt conj_tac >> asm_rewrite_tac[EVERY_DEF] >| [
           rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
           qpat_x_assum `EL r done = j` (SUBST_ALL_TAC o SYM) >> fs[] >>
           qpat_assum `!r op. _ ==> op_taint _ op SUBSET _`
@@ -272,6 +307,9 @@ QED
 Theorem ptr_dalloca_frontier_demanded_reflection:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  ~decode_stop (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn (EL i h).po_state /\
   i < LENGTH h /\ q <= LENGTH done /\
   (q = 0 \/ EL (q-1) done < i) /\
   i <= EL q (done ++ [LENGTH h - 1]) /\
@@ -321,6 +359,8 @@ Theorem ptr_dalloca_historical_scalar_read_masks:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H ws /\
   q < LENGTH done /\ n0 = EL q done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   EL n0 H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
   ~in_revert_forward (EL n0 h).po_fn (EL n0 h).po_state /\
@@ -333,7 +373,12 @@ Theorem ptr_dalloca_historical_scalar_read_masks:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EL (EL q done) H = (ts0,rw0,bw0,PT0,TG0,sv0,en0)` by metis_tac[] >>
+  drule_all ptr_dalloca_departure_cut_guard >> strip_tac >>
   drule_all ptr_dalloca_memory_departure_cut >> strip_tac >>
+  qpat_assum `ptr_paired_memory_prefix _ _ _ _ _ _ _ h a _ _ done _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP ptr_paired_memory_transcript) >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule_all ptr_structural_trace_done_while >> strip_tac >>
   mp_tac (Q.INST
     [`h` |-> `TAKE (SUC n0) h`, `a` |-> `EL n0 h`,
      `ht` |-> `TAKE (SUC q) ht`, `at` |-> `EL q ht`,
@@ -348,6 +393,8 @@ QED
 Theorem ptr_dalloca_historical_mload_read_mask_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ i = EL q done /\
   EL i H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -390,6 +437,7 @@ Proof
   `i < LENGTH h /\ q < LENGTH ht /\ LENGTH H = LENGTH h` by
     fs[ptr_paired_samples_def, ptr_sample_list_def, EVERY_EL] >>
   `EL (EL q done) H = (ts0,rw0,bw0,PT0,TG0,sv0,en0)` by metis_tac[] >>
+  drule_all ptr_dalloca_departure_cut_guard >> strip_tac >>
   drule_all ptr_dalloca_memory_departure_cut >> strip_tac >>
   mp_tac (Q.INST
     [`h` |-> `TAKE (SUC i) h`, `endpoint` |-> `EL i h`,
@@ -420,6 +468,8 @@ QED
 Theorem ptr_dalloca_historical_mload_read_mask:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ i = EL q done /\
   EL i H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -465,6 +515,8 @@ QED
 Theorem ptr_dalloca_historical_mcopy_read_mask_static:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ i = EL q done /\
   EL i H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -512,6 +564,7 @@ Proof
   `i < LENGTH h /\ q < LENGTH ht /\ LENGTH H = LENGTH h` by
     fs[ptr_paired_samples_def, ptr_sample_list_def, EVERY_EL] >>
   `EL (EL q done) H = (ts0,rw0,bw0,PT0,TG0,sv0,en0)` by metis_tac[] >>
+  drule_all ptr_dalloca_departure_cut_guard >> strip_tac >>
   drule_all ptr_dalloca_memory_departure_cut >> strip_tac >>
   mp_tac (Q.INST
     [`h` |-> `TAKE (SUC i) h`, `endpoint` |-> `EL i h`,
@@ -542,6 +595,8 @@ QED
 Theorem ptr_dalloca_historical_mcopy_read_mask:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ i = EL q done /\
   EL i H = (ts0,rw0,bw0,PT0,TG0,sv0,en0) /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

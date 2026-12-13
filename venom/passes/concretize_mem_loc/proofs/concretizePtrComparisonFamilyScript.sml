@@ -23,6 +23,9 @@ Ancestors
 Theorem ptr_paired_prefix_comparison_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -148,7 +151,6 @@ Resume ptr_paired_prefix_comparison_static[shape]:
      wf_function_def, fn_inst_wf_def, EVERY_MEM, fn_insts_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_paired_prefix_comparison_static[discipline]:
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
@@ -161,7 +163,7 @@ Resume ptr_paired_prefix_comparison_static[discipline]:
       rpt (goal_assum (drule_at Any))) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
    access_ok lo a.po_prov a.po_fn a.po_inst a.po_state` by
-    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   simp[] >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >>
@@ -171,16 +173,15 @@ Resume ptr_paired_prefix_comparison_static[discipline]:
   qpat_x_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `op` mp_tac) >>
   simp[] >> metis_tac[]
 QED
-*)
-Resume ptr_paired_prefix_comparison_static[discipline]:
-  cheat
-QED
 
 Finalise ptr_paired_prefix_comparison_static
 
 Theorem ptr_paired_prefix_comparison:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
@@ -226,6 +227,9 @@ Theorem ptr_paired_comparison_prefix_normalize_static:
   (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt /\ MEM a.po_inst.inst_opcode [EQ; LT; GT] ==>
@@ -279,6 +283,9 @@ Theorem ptr_paired_comparison_prefix_normalize:
   (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt /\ MEM a.po_inst.inst_opcode [EQ; LT; GT] ==>

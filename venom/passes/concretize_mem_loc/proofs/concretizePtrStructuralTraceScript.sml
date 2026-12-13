@@ -385,6 +385,54 @@ Proof
        decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
+Theorem ptr_structural_trace_source_access_ok:
+  ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
+  ptr_discipline lo C vs /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
+  !obs. MEM obs h ==> access_ok lo obs.po_prov obs.po_fn obs.po_inst obs.po_state
+Proof
+  strip_tac >>
+  simp[MEM_EL, PULL_EXISTS] >> qx_gen_tac `i` >> strip_tac >>
+  drule_all ptr_structural_trace_source_while >> strip_tac >>
+  `~decode_stop (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn (EL i h).po_state` by
+    (Cases_on `i = LENGTH h - 1`
+     >- (drule ptr_structural_trace_source >> strip_tac >>
+         drule ptr_chrono_history_end >> strip_tac >>
+         `EL i h = a` by metis_tac[LAST_EL, PRE_SUB1] >> simp[]) >>
+     Cases_on `MEM i done` >- fs[EVERY_MEM] >>
+     `i < LENGTH h - 1` by decide_tac >>
+     drule_all ptr_structural_trace_unmatched_nop >> strip_tac >>
+     `frame_reachable vs C (EL i h).po_stack (EL i h).po_params
+        (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn
+        (EL i h).po_inst (EL i h).po_state` by
+       metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  metis_tac[ptrDisciplineTheory.ptr_discipline_def, ptrDisciplineTheory.ptr_state_ok_def]
+QED
+
+Theorem ptr_structural_trace_done_while:
+  ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  q < LENGTH done ==>
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
+    (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
+    (EL (EL q done) h).po_fn (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+  ~decode_stop (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
+    (EL (EL q done) h).po_fn (EL (EL q done) h).po_state
+Proof
+  strip_tac >> conj_tac
+  >- (drule ptr_structural_trace_embedding >> strip_tac >>
+      `EL q done < LENGTH h` by fs[ptr_event_embedding_def, EVERY_EL, EL_APPEND_EQN] >>
+      drule_all ptr_structural_trace_source_while >> simp[]) >>
+  fs[EVERY_EL]
+QED
+
 Theorem ptr_chrono_nop_memory_fields[local]:
   !C a b. ptr_chrono_step C a b ==> a.po_inst.inst_opcode = NOP ==>
     a.po_state.vs_memory = b.po_state.vs_memory /\

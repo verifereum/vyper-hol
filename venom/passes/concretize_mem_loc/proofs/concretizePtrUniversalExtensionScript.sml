@@ -320,6 +320,11 @@ Theorem ptr_paired_universal_immediate_extension_static[local]:
   EVERY fn_inst_wf C.ctx_functions /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ptr_chrono_step C' at zt /\
   MEM a.po_inst.inst_opcode [MLOAD; MSTORE; MCOPY; ASSIGN; PARAM] ==>
   ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.
@@ -368,8 +373,13 @@ Theorem ptr_paired_universal_extension_static:
   (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\
   ptr_chrono_step C' at zt ==>
   ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.
@@ -439,7 +449,6 @@ Resume ptr_paired_universal_extension_static[families]:
   suspend "remaining"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_paired_universal_extension_static[remaining]:
   Cases_on `MEM a.po_inst.inst_opcode
     [MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD; SLT; SGT;
@@ -481,10 +490,6 @@ Resume ptr_paired_universal_extension_static[remaining]:
     end) >>
   Cases_on `a.po_inst.inst_opcode` >> fs[MEM]
 QED
-*)
-Resume ptr_paired_universal_extension_static[remaining]:
-  cheat
-QED
 Finalise ptr_paired_universal_extension_static
 
 Theorem ptr_paired_universal_extension:
@@ -509,8 +514,13 @@ Theorem ptr_paired_universal_extension:
   (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\
   ptr_chrono_step C' at zt ==>
   ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.

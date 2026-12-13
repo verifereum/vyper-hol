@@ -18,7 +18,33 @@ Ancestors
   memSafeRun venomWf venomInst venomState contextCodegenRel codegenRel
   list rich_list arithmetic words finite_map pred_set
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_dalloca_paired_frame_block_static:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
+  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+  a.po_inst.inst_opcode <> NOP /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
+  access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
+  taint_ok at.po_fn at.po_taint at.po_inst at.po_state /\
+  (!entry output bound. C'.ctx_entry = SOME entry /\
+     lookup_function entry C'.ctx_functions = SOME output /\
+     FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
+     access_ok bound at.po_prov at.po_fn at.po_inst at.po_state)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp)` by simp[] >>
@@ -73,7 +99,9 @@ Proof
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by metis_tac[] >>
+   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+       (drule_then strip_assume_tac) >> fs[ptr_state_ok_def]) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
     (fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF] >>
@@ -154,34 +182,7 @@ Proof
       suspend "forwarding") >>
   suspend "ordinary"
 QED
-*)
-Theorem ptr_dalloca_paired_frame_block_static:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
-  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
-  a.po_inst.inst_opcode <> NOP /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
-  access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
-  taint_ok at.po_fn at.po_taint at.po_inst at.po_state /\
-  (!entry output bound. C'.ctx_entry = SOME entry /\
-     lookup_function entry C'.ctx_functions = SOME output /\
-     FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
-     access_ok bound at.po_prov at.po_fn at.po_inst at.po_state)
-Proof
-  cheat
-QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_dalloca_paired_frame_block_static[ordinary]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `ptr_stage_placements C' positions` by fs[ptr_paired_memory_prefix_def] >>
@@ -249,9 +250,7 @@ Resume ptr_dalloca_paired_frame_block_static[ordinary]:
       (impl_tac >- (rpt conj_tac >> asm_rewrite_tac[])) >> disch_then ACCEPT_TAC) >>
   suspend "read_byte"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_dalloca_paired_frame_block_static[read_byte]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `!off len i.
@@ -340,6 +339,7 @@ Resume ptr_dalloca_paired_frame_block_static[read_byte]:
       read_base+read_ix < w2n read_x+len` by decide_tac >>
      qpat_assum `!v token aid base size pos ix.
        ~in_revert_forward a.po_fn a.po_state /\
+       ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
        a.po_inst.inst_opcode <> ASSIGN /\
        MEM (Var v) a.po_inst.inst_operands /\
        (inst_read_op a.po_inst = SOME (Var v) \/
@@ -357,9 +357,7 @@ Resume ptr_dalloca_paired_frame_block_static[read_byte]:
      asm_rewrite_tac[]) >>
   suspend "read_transport"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_dalloca_paired_frame_block_static[read_transport]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   irule (INST_TYPE [alpha |-> ``:ir_function``] ptr_dalloca_taint_transport) >>
@@ -371,9 +369,7 @@ Resume ptr_dalloca_paired_frame_block_static[read_transport]:
   drule_all ptr_dalloca_mul_clean_demands >>
   disch_then irule >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_dalloca_paired_frame_block_static[forwarding]:
   markerLib.RESUME_TAC >> rpt disch_tac
   >- (simp[access_ok_def, taint_ok_def, source_memory_read_ranges_def] >>
@@ -393,9 +389,7 @@ Resume ptr_dalloca_paired_frame_block_static[forwarding]:
   `opener < a.po_state.vs_inst_idx` by fs[revert_forward_pair_def] >>
   suspend "window_history"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ptr_dalloca_paired_frame_block_static[window_history]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `!vs0 ctx hs y. ptr_chrono_history vs0 ctx hs y ==>
@@ -451,11 +445,8 @@ Resume ptr_dalloca_paired_frame_block_static[window_history]:
     (mp_tac o REWRITE_RULE[EVERY_MEM]) >>
   disch_then (qspec_then `k` mp_tac) >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ptr_dalloca_paired_frame_block_static
-*)
 
 Theorem ptr_dalloca_paired_frame_ptr_static:
   ptr_paired_prefix R lp positions lo vs C C'
@@ -471,6 +462,11 @@ Theorem ptr_dalloca_paired_frame_ptr_static:
   max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
@@ -494,6 +490,11 @@ Theorem ptr_dalloca_paired_frame_ptr:
   max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\

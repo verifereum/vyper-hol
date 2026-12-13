@@ -102,10 +102,16 @@ Resume ptr_paired_mcopy_endpoint_inputs_memory_static[nonrevert]:
   drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_paired_mcopy_endpoint_inputs_memory_static[purity]:
-  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (fs[MEM] >> rpt strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[fn_shape_ok_def]) >>
   `ptrDiscipline$op_taint a.po_taint dop = {} /\
@@ -130,10 +136,6 @@ Resume ptr_paired_mcopy_endpoint_inputs_memory_static[purity]:
     (drule ptr_write_max_size_no_provenance >> simp[] >>
      disch_then drule >> simp[]) >>
   suspend "evaluations"
-QED
-*)
-Resume ptr_paired_mcopy_endpoint_inputs_memory_static[purity]:
-  cheat
 QED
 
 Resume ptr_paired_mcopy_endpoint_inputs_memory_static[evaluations]:
