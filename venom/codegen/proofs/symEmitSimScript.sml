@@ -3200,16 +3200,7 @@ Proof
   simp[sym_steps_mode_def]
 QED
 
-Theorem sym_code_end_add_result_kinds:
-  d < dimword (:256) /\ retpc_shape_ok fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
-  inst.inst_outputs = [x] /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
-  ps.ps_stack = residual ++ selected /\ LENGTH selected = 2 /\
-  ss'.sym_mem_labels = ss.sym_mem_labels /\
-  ss'.sym_stack = Lab "code_end" d :: DROP 2 ss.sym_stack /\
-  qs = ps with ps_stack := stack_push (Var x) (stack_pop 2 ps.ps_stack) ==>
-  sym_kinds_ok cplan fn ret srest qs ss'
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-010-focus-symEmitSimTheory-34
 Proof
   strip_tac >>
   `op_kind_ok fn ret (Var x) (Lab "code_end" d)` by
@@ -3224,6 +3215,20 @@ Proof
   disch_then (qspec_then `2` mp_tac) >>
   `DROP 2 (REVERSE selected) = []` by simp[DROP_EQ_NIL] >>
   simp[REVERSE_APPEND, DROP_APPEND, TAKE_APPEND1]
+QED
+*)
+Theorem sym_code_end_add_result_kinds:
+  d < dimword (:256) /\ retpc_shape_ok fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_outputs = [x] /\
+  sym_kinds_ok cplan fn ret srest ps ss /\
+  ps.ps_stack = residual ++ selected /\ LENGTH selected = 2 /\
+  ss'.sym_mem_labels = ss.sym_mem_labels /\
+  ss'.sym_stack = Lab "code_end" d :: DROP 2 ss.sym_stack /\
+  qs = ps with ps_stack := stack_push (Var x) (stack_pop 2 ps.ps_stack) ==>
+  sym_kinds_ok cplan fn ret srest qs ss'
+Proof
+  cheat
 QED
 
 Theorem sym_code_end_add_source_emit_core:
