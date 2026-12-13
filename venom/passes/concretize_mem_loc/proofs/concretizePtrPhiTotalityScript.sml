@@ -1,6 +1,6 @@
 Theory concretizePtrPhiTotality
 Ancestors venomWfProps
-  concretizePtrLocalOrigin concretizePtrClosure execEquivParamBase
+  concretizePtrLocalOrigin concretizePtrClosure execEquivParamBase allocaRemapSSA
   ptrDiscipline pointerConfinedDefs venomWf venomExecSemantics venomState
   venomInst finite_map pred_set list
 
@@ -62,8 +62,13 @@ Proof
   >- (rpt strip_tac >>
       `inst_wf i` by metis_tac[fn_inst_wf_def] >> gvs[inst_wf_def]) >>
   conj_tac >- metis_tac[] >>
-  qexists_tac `L DIFF X` >> conj_tac
-  >- (rpt strip_tac >> irule ptr_pure_local_phi_input >>
-      goal_assum (drule_at Any) >> simp[] >> metis_tac[IN_DIFF]) >>
-  metis_tac[]
+  qexists_tac `(L DIFF X) INTER fn_obs fn` >>
+  simp[IN_INTER] >> rpt gen_tac >> strip_tac >> conj_tac
+  >- (`u IN L DIFF X` suffices_by simp[] >>
+      mp_tac (Q.INST [`P` |-> `P`, `fn` |-> `fn`, `L` |-> `L`,
+                      `X` |-> `X`, `bb` |-> `bb`, `inst` |-> `i`,
+                      `out` |-> `out`, `v` |-> `u`] ptr_pure_local_phi_input) >>
+      simp[]) >>
+  irule fn_obs_output_operand >> qexistsl [`i`, `out`] >>
+  simp[] >> metis_tac[mem_fn_insts_intro]
 QED

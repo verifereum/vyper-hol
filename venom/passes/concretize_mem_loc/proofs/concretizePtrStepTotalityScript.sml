@@ -90,6 +90,7 @@ Proof
            (irule pointer_derived_vars_closed >> simp[FINITE_DIFF, ptr_roots_finite] >>
             qexistsl_tac [`inst`, `u`] >> metis_tac[]) >> gvs[IN_DIFF]) >>
       `?w. lookup_var u s = SOME w` by metis_tac[eval_operand_def] >>
+      `u IN fn_obs fn` by metis_tac[fn_obs_output_operand] >>
       `?site. FLOOKUP G u = SOME site` by metis_tac[IN_DIFF] >>
       `?site. first_prov G inst.inst_operands = SOME site` by metis_tac[first_prov_present] >>
       gvs[step_prov_def, set_prov_def, out_prov_def, FLOOKUP_UPDATE]) >>
