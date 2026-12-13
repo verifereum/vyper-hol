@@ -131,7 +131,10 @@ Theorem extcall_return_step_void:
             ptr_buf_ok cenv
               (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
                  args dflt) p.ptr_operand G' t') /\
-         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') \/
+         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+         (!i. i < lo ==>
+           mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
+           (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
 Proof
   rpt gen_tac >> strip_tac >>
