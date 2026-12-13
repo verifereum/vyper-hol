@@ -567,7 +567,59 @@ Proof
   strip_tac >> asm_rewrite_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem log_full_emit_outcome[local]:
+  encode_source_event (get_tenv cx) cx.sources cx.txn.target id vs = SOME ev /\
+  ev = <|logger := cx.txn.target; topics := topics;
+          data := mem_bytes_at (w2n off) (w2n len) u.vs_memory|> /\
+  emit_inst LOG (Lit (n2w (LENGTH ops)) :: REVERSE ops ++ [len_op;ptr_op])
+    [] send = ((),sb) /\
+  LENGTH ops < dimword (:256) /\ eval_operands ops u = SOME topics /\
+  eval_operand ptr_op u = SOME off /\ eval_operand len_op u = SOME len /\
+  EVERY (\op. op_taint tu op = {}) (ptr_op::len_op::ops) /\
+  (w2n len <> 0 ==> ?p. ptr_op = Var p /\ ptr_covers Gu tu p u (w2n len)) /\
+  (!i. w2n off <= i /\ i < w2n off + w2n len ==> i NOTIN tu.t_mem) /\
+  (w2n len = 0 \/ w2n off + w2n len <= u.vs_alloca_next) /\
+  fn_has_code send sb func /\ fn_inst_ids_distinct func /\
+  ~u.vs_halted /\ ~t.vs_halted /\
+  u.vs_current_bb = send.cs_current_bb /\ u.vs_inst_idx = LENGTH send.cs_current_insts /\
+  (?H. valid_horizon cx st0 H mid.storage_trace) /\
+  (!H. valid_horizon cx st0 H mid.storage_trace ==>
+    stmt_state_rel H ctx func ce cx mid u /\
+    storage_well_formed_on cx mid (FST H) /\ ghost_inv_at (DF H) lo d ce cx mid Gu tu u) /\
+  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,Gu,tu)) /\
+  stmt_state_rel (H0:(bool # bytes32 # type_value) list # num list) ctx func ce cx es s0 /\
+  local_ptrs_reserved ce sa /\ return_buf_frame d ce sa s0 /\ return_buf_sep d ce es s0 /\
+  sa.cs_next_var <= send.cs_next_var /\ s0.vs_alloca_next <= u.vs_alloca_next /\
+  alloca_history func u /\ MAP FDOM mid.scopes = MAP FDOM es.scopes /\
+  wb_frame ce es mid sa s0 u /\ ghost_kept_at lo ce es sa G0 tn0 s0 Gu tu /\
+  ctor_immutable_kept lo accs ce cx s0 tn0 u tu ==>
+  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+    (bind (lift_option (encode_source_event (get_tenv cx) cx.sources cx.txn.target id vs)
+      "Log encode event") (\event. ignore_bind (check_not_static cx) (push_log event)))
+    (mid,t,G,tn)
+    (\H res ee G' tn' v.
+       (!bw capacity. d = SOME (bw,capacity) ==> allocas_from (w2n bw + capacity) v) ==>
+       ?ce'.
+         stmt_lands lctx sb res v /\ ~v.vs_halted /\
+         (res = INL () ==> ~block_is_terminated sb /\ ce' = ce) /\
+         cenv_top_ext ce ce' ee.scopes /\ stmt_state_rel H ctx func ce' cx ee v /\
+         storage_well_formed_on cx ee (FST H) /\ return_buf_frame d ce' sb v /\
+         alloca_history func v /\ return_buf_sep d ce' ee v /\
+         (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
+         s0.vs_alloca_next <= v.vs_alloca_next /\ ghost_inv_at (DF H) lo d ce' cx ee G' tn' v /\
+         (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x v = SOME w) /\
+         (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP v.vs_allocas aid = SOME b) /\
+         (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G0 x /\
+           op_taint tn' (Var x) = op_taint tn0 (Var x)) /\
+         ctor_immutable_kept lo accs ce cx s0 tn0 v tn' /\
+         alloca_frame ce es sa s0 ce' ee v /\
+         (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
+           (!n b sz'. local_region ce es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
+           off <= i /\ i < off + sz /\ i IN tn'.t_mem ==> i IN tn0.t_mem))
+    (\H res ee gt r.
+       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+       halt_exit H cx ee res r /\
+       (ctx_has_dalloca ctx ==> !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `?H. valid_horizon cx st0 H mid.storage_trace`
@@ -686,65 +738,11 @@ Proof
     (strip_assume_tac o REWRITE_RULE [wb_frame_def]) >>
   qpat_assum `ghost_kept_at lo ce es sa G0 tn0 s0 Gu tu`
     (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
+  `ctor_immutable_kept lo accs ce cx s0 tn0 fin tu` by
+    (qpat_assum `ctor_immutable_kept lo accs ce cx s0 tn0 u tu` mp_tac >>
+     simp[NoAsms,ctor_immutable_kept_def,Abbr `fin`]) >>
   qexists_tac `ce` >>
   asm_rewrite_tac[cenv_top_ext_refl]
-QED
-*)
-Theorem log_full_emit_outcome[local]:
-  encode_source_event (get_tenv cx) cx.sources cx.txn.target id vs = SOME ev /\
-  ev = <|logger := cx.txn.target; topics := topics;
-          data := mem_bytes_at (w2n off) (w2n len) u.vs_memory|> /\
-  emit_inst LOG (Lit (n2w (LENGTH ops)) :: REVERSE ops ++ [len_op;ptr_op])
-    [] send = ((),sb) /\
-  LENGTH ops < dimword (:256) /\ eval_operands ops u = SOME topics /\
-  eval_operand ptr_op u = SOME off /\ eval_operand len_op u = SOME len /\
-  EVERY (\op. op_taint tu op = {}) (ptr_op::len_op::ops) /\
-  (w2n len <> 0 ==> ?p. ptr_op = Var p /\ ptr_covers Gu tu p u (w2n len)) /\
-  (!i. w2n off <= i /\ i < w2n off + w2n len ==> i NOTIN tu.t_mem) /\
-  (w2n len = 0 \/ w2n off + w2n len <= u.vs_alloca_next) /\
-  fn_has_code send sb func /\ fn_inst_ids_distinct func /\
-  ~u.vs_halted /\ ~t.vs_halted /\
-  u.vs_current_bb = send.cs_current_bb /\ u.vs_inst_idx = LENGTH send.cs_current_insts /\
-  (?H. valid_horizon cx st0 H mid.storage_trace) /\
-  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-    stmt_state_rel H ctx func ce cx mid u /\
-    storage_well_formed_on cx mid (FST H) /\ ghost_inv_at (DF H) lo d ce cx mid Gu tu u) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,Gu,tu)) /\
-  stmt_state_rel (H0:(bool # bytes32 # type_value) list # num list) ctx func ce cx es s0 /\
-  local_ptrs_reserved ce sa /\ return_buf_frame d ce sa s0 /\ return_buf_sep d ce es s0 /\
-  sa.cs_next_var <= send.cs_next_var /\ s0.vs_alloca_next <= u.vs_alloca_next /\
-  alloca_history func u /\ MAP FDOM mid.scopes = MAP FDOM es.scopes /\
-  wb_frame ce es mid sa s0 u /\ ghost_kept_at lo ce es sa G0 tn0 s0 Gu tu /\
-  ctor_immutable_kept lo accs ce cx s0 tn0 u tu ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
-    (bind (lift_option (encode_source_event (get_tenv cx) cx.sources cx.txn.target id vs)
-      "Log encode event") (\event. ignore_bind (check_not_static cx) (push_log event)))
-    (mid,t,G,tn)
-    (\H res ee G' tn' v.
-       (!bw capacity. d = SOME (bw,capacity) ==> allocas_from (w2n bw + capacity) v) ==>
-       ?ce'.
-         stmt_lands lctx sb res v /\ ~v.vs_halted /\
-         (res = INL () ==> ~block_is_terminated sb /\ ce' = ce) /\
-         cenv_top_ext ce ce' ee.scopes /\ stmt_state_rel H ctx func ce' cx ee v /\
-         storage_well_formed_on cx ee (FST H) /\ return_buf_frame d ce' sb v /\
-         alloca_history func v /\ return_buf_sep d ce' ee v /\
-         (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
-         s0.vs_alloca_next <= v.vs_alloca_next /\ ghost_inv_at (DF H) lo d ce' cx ee G' tn' v /\
-         (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x v = SOME w) /\
-         (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP v.vs_allocas aid = SOME b) /\
-         (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G0 x /\
-           op_taint tn' (Var x) = op_taint tn0 (Var x)) /\
-         ctor_immutable_kept lo accs ce cx s0 tn0 v tn' /\
-         alloca_frame ce es sa s0 ce' ee v /\
-         (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
-           (!n b sz'. local_region ce es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
-           off <= i /\ i < off + sz /\ i IN tn'.t_mem ==> i IN tn0.t_mem))
-    (\H res ee gt r.
-       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
-       halt_exit H cx ee res r /\
-       (ctx_has_dalloca ctx ==> !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
-Proof
-  cheat
 QED
 
 Theorem log_full_bytes_store_runtime_path:
