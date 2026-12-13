@@ -4,9 +4,23 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullExtCallCallStage exprSimExtCallCase exprSimHypsDefs loweringPosts
   exprLowering compileEnv context venomState venomInst vyperInterpreter vyperState
-  bodyPtrDefs loweringStateRelDefs[qualified,ignore_grammar] fragGasOriginPtr
+  bodyPtrDefs valueEncodingProps valueEncodingProofs[qualified] loweringStateRelDefs[qualified,ignore_grammar] fragGasOriginPtr
   gasOutcomeFullCompose vyperABI vyperAST words finite_map pred_set list
   gasOutcomeFullMods[qualified] bodyFullTargetDefs[qualified,ignore_grammar]
+
+Theorem extcall_below_lo_bytes[local]:
+  (!j. j < lo ==> mem_bytes_at j 1 m' = mem_bytes_at j 1 m) /\ p+n <= lo ==>
+  mem_bytes_at p n m' = mem_bytes_at p n m
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  irule listTheory.LIST_EQ >>
+  simp[valueEncodingPropsTheory.LENGTH_mem_bytes_at] >>
+  qx_gen_tac `i` >> disch_tac >>
+  `p+i < lo` by decide_tac >>
+  qpat_assum `!j. j < lo ==> _`
+    (drule_then (mp_tac o Q.AP_TERM `EL 0`)) >>
+  simp[valueEncodingProofsTheory.EL_mem_bytes_at]
+QED
 
 Theorem extcall_ctor_immutable_kept_lo_frame[local]:
   ctor_immutable_kept lo accesses cenv cx s0 tn0 s tn /\
@@ -167,9 +181,9 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
               (Call ann (ExtCall is_static skip (fname,arg_types,ret_type)
                  opts) args dflt)) sa sb (ee with gas_obs := []) tv vv t' /\
          ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
-         (keep ==> (!p n. p+n <= lo ==>
-           mem_bytes_at p n t'.vs_memory = mem_bytes_at p n t.vs_memory) /\
-           (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem))) \/
+         (keep ==> !i. i < lo ==>
+           mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
+           (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
   !DF lo d explicit ctx PG func cenv cx env es ann stat skip fname
    arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sp sr u result_op vv
@@ -356,8 +370,18 @@ Proof
       strip_tac >>
       qpat_assum `keep ==> ctor_immutable_kept _ _ _ _ _ _ _ _`
         (drule_then assume_tac) >>
-      qpat_assum `keep ==> (!p n. p+n <= lo ==> mem_bytes_at p n t'.vs_memory = _) /\ _`
-        (drule_then strip_assume_tac) >>
+      qpat_assum `keep ==> !i. i < lo ==> mem_bytes_at i 1 t'.vs_memory = _ /\ _`
+        (drule_then assume_tac) >>
+      `!p n. p+n <= lo ==>
+        mem_bytes_at p n t'.vs_memory = mem_bytes_at p n z.vs_memory` by
+        (rpt strip_tac >> irule extcall_below_lo_bytes >>
+         qexists_tac `lo` >> asm_rewrite_tac[] >> rpt strip_tac >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t'.vs_memory = _ /\ _`
+           (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+      `!i. i < lo /\ i IN tf.t_mem ==> i IN tu.t_mem` by
+        (rpt strip_tac >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t'.vs_memory = _ /\ _`
+           (drule_then (irule o CONJUNCT2)) >> first_assum ACCEPT_TAC) >>
       irule extcall_ctor_immutable_kept_lo_frame >>
       qexistsl_tac [`z`,`tu`] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
