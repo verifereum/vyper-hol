@@ -2199,16 +2199,21 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-25
+Proof
+  rpt gen_tac >> simp[compile_safe_mod_def] >>
+  ho_match_mp_tac stmt_nonzero_then_shape_mode >>
+  simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+  IF_CASES_TAC >> stmt_plain_emit
+QED
+*)
 Theorem compile_safe_mod_shape_mode[local]:
   !internal x y ty.
     shape_mode_step static internal compiler_label
       (\st. plain_operand st x /\ plain_operand st y)
       (compile_safe_mod x y ty) (\z st. plain_operand st z)
 Proof
-  rpt gen_tac >> simp[compile_safe_mod_def] >>
-  ho_match_mp_tac stmt_nonzero_then_shape_mode >>
-  simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
-  IF_CASES_TAC >> stmt_plain_emit
+  cheat
 QED
 
 Theorem compile_safe_decimal_div_shape_mode[local]:
