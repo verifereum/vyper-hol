@@ -1067,16 +1067,13 @@ Resume for_nonslot_array_layout_full_with_increment[prefix_mono]:
     (strip_assume_tac o MATCH_MP nonslot_stage_layout) >>
   qpat_assum `nonslot_iter_stage _ _ _ _ saA' = _`
     (strip_assume_tac o MATCH_MP nonslot_stage_layout) >>
-  `ci_mono saStaged sa` by
-    (simp[ci_mono_def] >> rpt conj_tac
-     >>~ [`cs_extends _ _`] >- (irule stmtSimForArrayPartsTheory.array_prefix_extends >> simp[]) >>
-     Cases_on `bd` >> simp[array_iter_rereads_length_def] >>
-     IF_CASES_TAC >> simp[]) >>
-  `ci_mono saStaged' sa'` by
-    (simp[ci_mono_def] >> rpt conj_tac
-     >>~ [`cs_extends _ _`] >- (irule stmtSimForArrayPartsTheory.array_prefix_extends >> simp[]) >>
-     Cases_on `bd` >> simp[array_iter_rereads_length_def] >>
-     IF_CASES_TAC >> simp[]) >>
+  `ci_mono saStaged sa /\ ci_mono saStaged' sa'` by
+    (conj_tac >>
+     (simp[ci_mono_def] >> rpt conj_tac
+      >>~ [`cs_extends _ _`] >-
+        (irule stmtSimForArrayPartsTheory.array_prefix_extends >> simp[]) >>
+      Cases_on `bd` >> simp[array_iter_rereads_length_def] >>
+      IF_CASES_TAC >> simp[])) >>
   `ci_mono saA sa` by (irule ci_mono_trans >> qexists `saStaged` >> simp[]) >>
   `ci_mono saA' sa'` by (irule ci_mono_trans >> qexists `saStaged'` >> simp[]) >>
   suspend "body_mono"
@@ -1165,7 +1162,6 @@ Resume for_nonslot_array_layout_full_with_increment[layout_resources]:
   `fn_has_code shadow_sa0 sbExpr' shadow_func` by nonslot_code_cut `shadow_sa0` `shadow_sb` >>
   `fn_has_code sbExpr saL func` by nonslot_code_cut `sa0` `sb` >>
   `fn_has_code saL saA func` by nonslot_code_cut `sa0` `sb` >>
-  `fn_has_code saA sa func` by nonslot_code_cut `sa0` `sb` >>
   `ci_mono sa0 saStaged` by (irule ci_mono_trans >> qexists `saA` >> simp[]) >>
   `ci_mono saStaged sb` by (irule ci_mono_trans >> qexists `sa` >> simp[]) >>
   `fn_has_code saStaged sa func` by nonslot_code_cut `sa0` `sb` >>
@@ -1827,7 +1823,8 @@ Resume for_nonslot_array_entry_full[entry_stage]:
   `saA.cs_current_bb = saL.cs_current_bb` by
     (drule loweringHaltTheory.compile_alloc_buffer_insts >> simp[]) >>
   `local_ptrs_reserved c saA` by
-    (irule local_ptrs_reserved_next_var >> qexists `saL` >> fs[ci_mono_def]) >>
+    (irule exprOperandVarTheory.compiler_ci_mono_reserved >>
+     qexists `saL` >> simp[]) >>
   `!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x` by
     metis_tac[ci_mono_def,freshWritesTheory.not_fresh_at_mono] >>
   `!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x` by
@@ -1905,8 +1902,6 @@ QED
 
 Resume for_nonslot_array_entry_full[entry_control]:
   rename1 `stmt_exprs_ok c (For id fty (Array e) n loop_body)` >>
-  `saA.cs_current_bb = saL.cs_current_bb` by
-    (drule loweringHaltTheory.compile_alloc_buffer_insts >> simp[]) >>
   qabbrev_tac `dyn = ?cap. bd = Dynamic cap` >>
   qabbrev_tac `writes = if dyn then {idx;invalid;valid} else {idx}` >>
   `!x. not_fresh_at saL x ==> x NOTIN writes` by
@@ -2082,10 +2077,6 @@ Resume for_nonslot_array_entry_full[control_frame]:
      qpat_assum `dyn ==> not_local_ptr _ _ invalid /\ _` mp_tac >>
      Cases_on `dyn` >> simp[stmt_state_rel_jump_to] >> rpt strip_tac >>
      rpt (irule stmt_state_rel_update_var >> simp[stmt_state_rel_jump_to])) >>
-  `!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x` by
-    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  `!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x` by
-    metis_tac[ret_pc_ok_def,freshWritesTheory.not_fresh_at_mono] >>
   `ghost_inv_at (DF H) lo d c cx em Gb tb b` by
     first_assum (drule_then ACCEPT_TAC) >>
   `ghost_inv_at (DF H) lo d c cx em G tn s` by

@@ -218,10 +218,9 @@ Proof
   drule_all for_storage_iterator_operand >>
   disch_then strip_assume_tac >>
   `evaluate_type (get_tenv cx) sty = SOME tyv` by
-    (qpat_assum `expr_type e = ArrayT sty bd` (fn th =>
-       qpat_assum `evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd)`
-         (mp_tac o REWRITE_RULE [th])) >>
-     simp[NoAsms,vyperValueTheory.evaluate_type_def,AllCaseEqs()]) >>
+    (qpat_assum `evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd)`
+       (mp_tac o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_ArrayTV_result) >>
+     simp[]) >>
   `punnable c sty typ` by
     (irule (DISCH_ALL (cj 1 (UNDISCH eval_type_punnable))) >>
      qexistsl [`get_tenv cx`,`tyv`] >>

@@ -1226,8 +1226,7 @@ Proof
   rename1 `(do emit_inst JMP [Label cl] []; new_block cl; return () od) p = ((),c0)` >>
   drule_all iter_control_contract >> strip_tac >>
   `p.cs_next_var <= b0.cs_next_var` by decide_tac >>
-  RULE_ASSUM_TAC (SIMP_RULE std_ss [comp_bind_return]) >>
-  drule_all (SIMP_RULE std_ss [comp_bind_return] iter_slice_contract) >> strip_tac >>
+  drule_all iter_slice_contract >> strip_tac >>
   drule_all iter_layout_structure >> strip_tac >>
   simp[] >>
   rename1 `frag_fuel Wv {} E st p Kpre` >>
