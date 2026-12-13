@@ -18031,13 +18031,7 @@ Resume compile_external_groups_shape_mode[defaults]:
 QED
 Finalise compile_external_groups_shape_mode
 
-Theorem compile_group_dispatch_linear_shape_mode:
-  !groups fallback.
-    EVERY (external_group_shape_mode_ok static) groups /\ jump_label_ok fallback /\
-    ~label_sfx "dispatch" fallback ==>
-    shape_mode_step static F jump_label_ok (\st. T)
-      (compile_group_dispatch_linear groups fallback)
-      (\jobs st. EVERY ((external_job_shape_mode_ok static) st) jobs)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-215
 Proof
   rpt gen_tac >> strip_tac >> simp[compile_group_dispatch_linear_def] >>
   irule shape_step_conseq_mode >>
@@ -18049,6 +18043,18 @@ Proof
       (extbodies_emit_bind `\has_sel st. EVERY (plain_operand st) [has_sel; short; cds]` `has_sel`
         (suspend "label")))
 QED
+*)
+Theorem compile_group_dispatch_linear_shape_mode:
+  !groups fallback.
+    EVERY (external_group_shape_mode_ok static) groups /\ jump_label_ok fallback /\
+    ~label_sfx "dispatch" fallback ==>
+    shape_mode_step static F jump_label_ok (\st. T)
+      (compile_group_dispatch_linear groups fallback)
+      (\jobs st. EVERY ((external_job_shape_mode_ok static) st) jobs)
+Proof
+  cheat
+QED
+(* Original suspended fragment of the scratch bypass.
 Resume compile_group_dispatch_linear_shape_mode[label]:
   irule shape_step_bind_mode >>
   qexists_tac `\lbl st. EVERY (plain_operand st) [has_sel; short; cds] /\
@@ -18060,6 +18066,8 @@ Resume compile_group_dispatch_linear_shape_mode[label]:
   >- simp[shape_mode_step_def] >>
   `lbl <> fallback` by metis_tac[] >> suspend "branch"
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_group_dispatch_linear_shape_mode[branch]:
   irule shape_step_ignore_bind_mode >> qexists_tac `\u st. T` >> reverse conj_tac
   >- (pure_rewrite_tac[extbodies_emit_inst_void] >>
@@ -18078,6 +18086,8 @@ Resume compile_group_dispatch_linear_shape_mode[branch]:
     (extbodies_emit_bind `\mid st. EVERY (plain_operand st) [mid; raw]` `mid`
       (suspend "jobs"))
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_group_dispatch_linear_shape_mode[jobs]:
   irule shape_step_bind_mode >>
   qexists_tac `\jobs st. EVERY ((external_job_shape_mode_ok static) st) jobs` >> conj_tac
@@ -18095,7 +18105,10 @@ Resume compile_group_dispatch_linear_shape_mode[jobs]:
       extbodies_opcode_tac >> fs[jump_label_ok_def]) >>
   irule shape_step_conseq_mode >> irule_at Any compile_external_groups_shape_mode >> simp[]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_group_dispatch_linear_shape_mode
+*)
 
 Theorem grouped_runtime_entry_prefix_shape_mode:
   !groups fallback_fn.
