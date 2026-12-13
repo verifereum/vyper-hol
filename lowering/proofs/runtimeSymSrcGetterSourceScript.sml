@@ -241,15 +241,18 @@ Proof
   simp[compile_expr_body_def, expr_type_def] >>
   getter_let_tac `\op. ~is_label_operand op`
     (irule getter_safe_lower_value >> metis_tac[]) >> rpt strip_tac >>
-  rpt (FIRST [
-    getter_let_tac `runtime_sym_label` (irule getter_safe_fresh_label),
-    getter_let_tac `\_. T` (FIRST [irule getter_safe_fresh_var,
-       irule getter_safe_new_block,
-       FIRST [irule getter_safe_jnz, irule getter_safe_jump,
-              irule getter_safe_assign] >> simp[]]),
-    getter_let_tac `runtime_sym_value` (first_assum ACCEPT_TAC),
+  getter_let_tac `\_. T` (irule getter_safe_fresh_var) >> rpt strip_tac >>
+  ntac 3 (getter_let_tac `runtime_sym_label` (irule getter_safe_fresh_label) >>
+          rpt strip_tac) >>
+  getter_let_tac `\_. T` (irule getter_safe_jnz >> simp[]) >> rpt strip_tac >>
+  ntac 2 (
+    getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
+    getter_let_tac `runtime_sym_value` (first_assum ACCEPT_TAC) >> rpt strip_tac >>
     getter_let_tac `\op. ~is_label_operand op`
-      (irule getter_safe_ifexp_arm >> metis_tac[])] >> rpt strip_tac) >>
+      (irule getter_safe_ifexp_arm >> metis_tac[]) >> rpt strip_tac >>
+    getter_let_tac `\_. T` (irule getter_safe_assign >> simp[]) >> rpt strip_tac >>
+    getter_let_tac `\_. T` (irule getter_safe_jump >> simp[]) >> rpt strip_tac) >>
+  getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
   Cases_on `is_word_type rt` >> simp[] >>
   irule getter_safe_return >> simp[runtime_sym_value_def, mk_ptr_def, is_label_operand_def]
 QED
@@ -682,14 +685,15 @@ Resume getter_safe_bop[membership]:
   namedCases_on `b` ["rtb n", "rtb ns", "rtb ns fld", "rtb c a1 a2",
     "rtb lit", "rtb sid fs", "rtb base key", "rtb base fld", "rtb bi es",
     "rtb tb tgt es", "rtb ptr", "rtb target es df"] >> gs[] >>
-  TRY (Cases_on `bi` >> gs[]) >>
-  TRY (getter_let_tac `runtime_sym_value` (simp[]) >> rpt strip_tac >>
-       irule getter_safe_stack >> irule getter_safe_var_array_membership >> metis_tac[]) >>
-  getter_let_tac `EVERY (\op. ~is_label_operand op)`
-    (irule getter_safe_multi_exprs >> metis_tac[]) >> rpt strip_tac >>
-  Cases_on `bop = In` >> simp[] >> irule getter_safe_stack >>
-  metis_tac[Q.INST [`is_in` |-> `T`] getter_safe_list_membership,
-            Q.INST [`is_in` |-> `F`] getter_safe_list_membership]
+  TRY (Cases_on `bi` >> gs[])
+  >>~- ([`compile_multi_exprs _ _ _ _`],
+      getter_let_tac `EVERY (\op. ~is_label_operand op)`
+        (irule getter_safe_multi_exprs >> metis_tac[]) >> rpt strip_tac >>
+      Cases_on `bop = In` >> simp[] >> irule getter_safe_stack >>
+      metis_tac[Q.INST [`is_in` |-> `T`] getter_safe_list_membership,
+                Q.INST [`is_in` |-> `F`] getter_safe_list_membership]) >>
+  getter_let_tac `runtime_sym_value` (simp[]) >> rpt strip_tac >>
+  irule getter_safe_stack >> irule getter_safe_var_array_membership >> metis_tac[]
 QED
 
 Finalise getter_safe_bop[local]
