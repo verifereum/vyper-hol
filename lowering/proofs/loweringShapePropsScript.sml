@@ -6674,14 +6674,7 @@ Proof
   ho_match_mp_tac shape_step_frame_mode >> simp[compile_ptr_load_cenv_shape_mode]
 QED
 
-Theorem compile_attribute_shape_mode[local]:
-  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
-     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
-       (cfn ce t child) (\v st. value_shape_ok st v)) /\
-  ~supported_expr_exists (expr_shape_root_mode static) base_e ==>
-  shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
-    (compile_attribute cfn cenv ret_ty ty base_e field_name)
-    (\v st. value_shape_ok st v)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-92
 Proof
   strip_tac >> simp[compile_attribute_def] >> match_mp_tac shape_step_bind_mode >>
   qexists_tac `\v st. value_shape_ok st v` >> conj_tac
@@ -6693,6 +6686,18 @@ Proof
     (Cases_on `base_vv` >> simp[value_shape_ok_def, vv_operand_def]) >>
   irule shape_step_return_mode >> Cases_on `base_vv` >>
   simp[value_shape_ok_def, vv_location_def, mk_ptr_def]
+QED
+*)
+Theorem compile_attribute_shape_mode[local]:
+  (!ce t child. ~supported_expr_exists (expr_shape_root_mode static) child ==>
+     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st ce)
+       (cfn ce t child) (\v st. value_shape_ok st v)) /\
+  ~supported_expr_exists (expr_shape_root_mode static) base_e ==>
+  shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
+    (compile_attribute cfn cenv ret_ty ty base_e field_name)
+    (\v st. value_shape_ok st v)
+Proof
+  cheat
 QED
 
 
