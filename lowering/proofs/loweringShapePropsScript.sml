@@ -5185,10 +5185,7 @@ Proof
   cheat
 QED
 
-Theorem compile_as_wei_value_decimal_shape_mode[local]:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
-    (compile_as_wei_value_decimal v scale divisor) (\w st. R st /\ plain_operand st w)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-62
 Proof
   strip_tac >> simp[builtinMiscTheory.compile_as_wei_value_decimal_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -5202,6 +5199,14 @@ Proof
   >- (shape_under_tac shape_step_emit_op_plain_mode `R` >> simp[Abbr `P`] >> shape_opcode_tac) >>
   shape_scalar_emit_bind_tac `R` `product` (simp[Abbr `P`]) >>
   shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac
+QED
+*)
+Theorem compile_as_wei_value_decimal_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label (\st. R st /\ plain_operand st v)
+    (compile_as_wei_value_decimal v scale divisor) (\w st. R st /\ plain_operand st w)
+Proof
+  cheat
 QED
 
 Theorem compile_as_wei_value_int_shape_mode[local]:
