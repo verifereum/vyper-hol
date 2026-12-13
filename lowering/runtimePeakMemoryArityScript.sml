@@ -3,7 +3,7 @@ Theory runtimePeakMemoryArity
 Ancestors
   runtimePeakMemorySourceGate loweringShapeSource loweringShapeProps
   e2eDefs vyperAST vyperTypeSystem vyperTypeContract vyperTypeContractContext
-  supportedExprTraverse
+  supportedExprTraverse vyperTypeArgFits
   supportedStmtTraverse constSubst constSubstCorrect compileVyper publicGetterProps compileEnv
   exprLowering list rich_list alist
 
@@ -54,13 +54,7 @@ QED
 Theorem assignment_builtin_arity[local]:
   atarget_accepts env tgt t ==> ~supported_assignment_exists short_builtin_args tgt
 Proof
-  Cases_on `tgt` >>
-  simp[atarget_accepts_def, supported_assignment_exists_def] >>
-  rpt strip_tac
-  >- (rename1 `type_place_target env b` >>
-      Cases_on `type_place_target env b` >> fs[] >>
-      metis_tac[well_typed_expr_builtin_arity]) >>
-  metis_tac[typed_assignment_builtin_arity, supported_assignment_exists_def]
+  rw[atarget_accepts_iff] >> metis_tac[cj 1 typed_assignment_builtin_arity]
 QED
 
 Theorem iterator_builtin_arity[local]:

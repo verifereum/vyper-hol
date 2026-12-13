@@ -1,6 +1,7 @@
 (* Checker-side extraction of runtime mutation-root safety. *)
 Theory vyperCheckedRuntimeWriteSafety
 Ancestors
+  vyperTypeArgFits
   list pair option finite_map vyperAST vyperTypeSystem vyperRuntimeWriteSafety
   vyperTypeContract vyperTypeEnvExtension vyperTypeContractStaticMaps
   vyperTypeContractContext vyperContext vyperInterpreter vyperState alist
@@ -61,12 +62,8 @@ Theorem atarget_accepts_write_roots[local]:
     FLOOKUP env.bare_globals (sid,id) = NONE ==> R sid id) ==>
   atarget_writes_ok (runtime_write_root R) tgt
 Proof
-  Cases_on `tgt`
-  >- (simp[atarget_accepts_def, atarget_writes_ok_def] >>
-      rpt strip_tac >> Cases_on `type_place_target env b` >> gvs[] >>
-      rename1 `type_place_target env b = SOME vt` >> Cases_on `vt` >> gvs[] >>
-      metis_tac[cj 3 well_typed_write_roots]) >>
-  simp[atarget_accepts_def] >> metis_tac[well_typed_atarget_write_roots]
+  rw[atarget_accepts_iff] >>
+  metis_tac[well_typed_atarget_write_roots]
 QED
 
 Theorem type_stmt_write_roots[local]:

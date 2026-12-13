@@ -1085,7 +1085,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[Assign_Tuple]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp_tac (srw_ss()) [Once type_stmt_def, atarget_accepts_def] >>
+  simp_tac (srw_ss()) [Once type_stmt_def] >>
   strip_tac >> BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt _)` mp_tac >>
   pure_rewrite_tac [int_calls_stmt_def] >> strip_tac >>
@@ -1118,6 +1118,8 @@ Resume eval_scc_type_sound_results_mutual[Assign_Tuple]:
       drule read_result_no_control >> simp[no_control_exc_return_exception_typed]) >>
   simp_tac(srw_ss()) [] >>
   strip_tac >> gvs[] >>
+  drule (iffLR atarget_accepts_iff) >> strip_tac >>
+  drule_all value_runtime_typed_widens >> strip_tac >>
   asm_x "tuple_ih" strip_assume_tac >>
   qpat_x_assum `!s tv t s' v t'. _` (drule_all_then strip_assume_tac) >>
   gvs[] >> Cases_on `res` >> gvs[no_type_error_result_def] >>
@@ -2998,6 +3000,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_IntCall]:
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `env_body` (qx_choose_then `ret_tv` (qx_choose_then `env_after`
       (fn th => map_every assume_tac (CONJUNCTS th)))))) >>
+  drule_then assume_tac default_types_widen >>
   simp_tac(srw_ss())[get_scopes_def, return_def] >>
   BasicProvers.TOP_CASE_TAC >>
   `get_scopes args_st = (INL args_st.scopes,args_st)` by
@@ -3189,9 +3192,9 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_ExtCall_result]:
                   `runtime_consistent env cx kw_st` by simp[runtime_consistent_def] >>
                   `MAP expr_type es =
                      BaseT AddressT :: MAP expr_type (TAKE (LENGTH fsig1) (TL es)) ++
-                     MAP (ext_call_kw_type fsig2) opts` by
+                     MAP expr_type (DROP (LENGTH fsig1 + 1) es)` by
                     (qspecl_then [`es`, `expr_type`, `LENGTH fsig1`] mp_tac
-                       (Q.GENL [`xs`, `f`, `n`] MAP_HD_TAKE_DROP) >> simp[]) >>
+                       (Q.GENL [`xs`, `f`, `n`] MAP_HD_TAKE_DROP) >> simp[ADD_COMM]) >>
                   drule_all eval_ext_call_result_sound >>
                   disch_then (qspec_then `NONE` mp_tac) >>
                   strip_tac >> Cases_on `res` >>
@@ -4874,6 +4877,10 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
   `writable_place_result cx st2 base_pv` by
     metis_tac[writable_place_result_transport] >>
   drule_all_then assume_tac eval_expr_subscript_vtype_index_matches >>
+  `well_formed_vtype env.type_defs base_vt`
+    by metis_tac[type_place_target_well_formed_vtype_stmt] >>
+  `(case base_vt of HashMapT kt _ => well_formed_type env.type_defs kt | Type _ => T)`
+    by (Cases_on `base_vt` >> fs[well_formed_vtype_def]) >>
   drule_all subscript_vtype_result_step_type >> strip_tac >>
   drule_all extend_place_writable >> simp[]
 QED

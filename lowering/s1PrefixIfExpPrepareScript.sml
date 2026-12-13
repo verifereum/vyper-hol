@@ -89,11 +89,9 @@ Proof
        vyperStorageTraceTheory.evaluate_storage_trace_frame,
        vyperStorageTraceTheory.storage_trace_frame_read_result,
        requests_outcomes_frame_bind_all,evaluate_requests_outcomes_frame,
-       requests_outcomes_frame_read_result] >>
+       requests_outcomes_frame_read_result,
+       exprSimIfExpTheory.ifexp_eval_cont_frame] >>
   rpt conj_tac
-  >~ [`!v. storage_trace_frame _`]
-  >- (gen_tac >> BETA_TAC >>
-      MATCH_ACCEPT_TAC exprSimIfExpTheory.ifexp_eval_cont_frame)
   >~ [`!H res ee gt r. condR H res ee gt r ==> ISR res`]
   >- (simp[Abbr `condR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   suspend "condition"
@@ -149,7 +147,7 @@ Resume ifexp_vv_prefix_root_uniform[jump]:
   `!i. active_inst func i (jump_to (if sel then tl else el) z) ==>
        frag_reachable ctx func s0 func i (jump_to (if sel then tl else el) z)` by
     (rpt strip_tac >> irule ifexp_selected_entry_reachable >>
-     qpat_assum `compile_expr cenv ty (if sel then a else b) se = (av,sea)` (irule_at Any) >>
+     qpat_assum `compile_expr cenv ty arm se = (av,sea)` (irule_at Any) >>
      qpat_assum `compile_ifexp_arm cenv t _ av sea = (aop,sx)` (irule_at Any) >>
      qpat_assum `emit_inst ASSIGN [aop] [rv] sx = ((),sy)` (irule_at Any) >>
      qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) cm (OK z,G1,tn1)` (irule_at Any) >>
@@ -159,7 +157,7 @@ Resume ifexp_vv_prefix_root_uniform[jump]:
   >- (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
       simp[vyperStorageTraceTheory.evaluate_storage_trace_frame,
            exprSimIfExpTheory.ifexp_eval_arm_frame, Abbr `arm_action`]) >>
-  qexistsl [`G1`,`jump_to (if sel then tl else el) z`,`tn1`] >> simp[] >>
+  simp[] >> qexistsl [`G1`,`jump_to (if sel then tl else el) z`,`tn1`] >> simp[] >>
   suspend "arm"
 QED
 
@@ -168,11 +166,11 @@ Resume ifexp_vv_prefix_root_uniform[arm]:
     (drule_all exprSimIfExpTheory.ifexp_root_branch_admissible >>
      simp[Abbr `arm_action`, Abbr `arm`]) >>
   `gas_admissible (eval_expr cx arm) expr_vv_res_ok mid` by
-    (qpat_assum `gas_admissible (bind _ _) _ mid` mp_tac >>
-     simp[Abbr `arm_action`] >>
-     Cases_on `expr_type arm = t` >> simp[] >>
-     metis_tac[exprSimIfExpTheory.ifexp_arm_raw_admissible,
-               exprSimIfExpTheory.ifexp_read_arm_raw_admissible]) >>
+    (Cases_on `expr_type arm = t` >>
+     qpat_x_assum `gas_admissible (bind (eval_expr cx arm) _) expr_vv_res_ok mid` mp_tac >>
+     simp[Abbr `arm_action`, SF ETA_ss] >>
+     FIRST [MATCH_ACCEPT_TAC exprSimIfExpTheory.ifexp_arm_raw_admissible,
+            MATCH_ACCEPT_TAC exprSimIfExpTheory.ifexp_read_arm_raw_admissible]) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
        (eval_expr cx arm) (mid,jump_to (if sel then tl else el) z,G1,tn1)`
     suffices_by
@@ -194,13 +192,13 @@ Resume ifexp_vv_prefix_root_uniform[arm]:
           simp[vyperStateTheory.bind_def, vyperStateTheory.return_def]) >>
        asm_rewrite_tac[]) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (if sel then a else b) mid` by
+      cenv cx ty arm mid` by
     (qpat_assum `!gs v es1. _ ==> expr_vv_sim_prefix _ _ _ _ _ _ /\ _` drule >>
-     Cases_on `sel` >> simp[]) >>
+     Cases_on `sel` >> simp[Abbr `arm`]) >>
   qpat_x_assum `expr_vv_sim_prefix _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_prefix_def,expr_vv_sim_full_pre_def]) >>
   disch_then match_mp_tac >>
-  qexistsl [`se`,`sea`,`shadow_se`,`shadow_sea`,`av`] >> simp[Abbr `arm`] >>
+  qexistsl [`se`,`sea`,`shadow_se`,`shadow_sea`,`av`] >> simp[] >>
   suspend "arm_pre"
 QED
 

@@ -21,7 +21,7 @@ Ancestors
   calldataSelectorProps selectorCompilerProps
   venomMemDefs venomMemProps vyperTypeABI groupedInternalLabels
   ctorCallFreeRules supportedExprTraverse vyperTypeContract vyperTypeContractContext
-  vyperTypeContractGetter loweringShapeSource constSubst constSubstCorrect
+  vyperTypeContractGetter loweringShapeSource constSubst constSubstCorrect vyperTypeBindArguments[qualified]
   whitelistCheckerConsts
   moduleLoweringProps exprLoweringProps emitHelper emitHelperProps rich_list
   loweringStateRelDefs
@@ -3040,9 +3040,7 @@ Proof
          qexistsl_tac [`name`,`raw`] >> simp[]) >>
       fs[check_function_body_def, vyperContextTheory.type_env_all_modules_def,
          vyperContextTheory.type_env_def, FUNION_FEMPTY_2] >>
-      qpat_assum `MAP expr_type defaults = _`
-        (mp_tac o AP_TERM (Term `LENGTH : type list -> num`)) >>
-      simp[LENGTH_DROP] >> decide_tac) >>
+      drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.defaults_relation_length_le) >>
   metis_tac[vyperReadOnlySyntaxTheory.external_getter_defaults]
 QED
 

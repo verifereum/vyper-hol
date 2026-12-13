@@ -2,7 +2,7 @@
    body simulation so that internal-call theories can use them. *)
 Theory externalBodyWidths
 Ancestors
-  vyperTypeEvalProofs[qualified]
+  vyperTypeEvalProofs[qualified] vyperTypeArgFits
   externalBodySupport memoryLocalRhsProps stmtSimProps stmtSimDefs
   exprSimDefs exprSimHypsDefs exprSimHyps loweringPosts list pair finite_map
   alist arithmetic combin integer option pred_set rich_list bodySim
@@ -342,13 +342,8 @@ Resume type_stmts_byte_widths_mutual[assignments_and_control]:
       gvs[type_stmt_def, supported_stmt_expr_exists_def, AllCaseEqs()] >>
       `~supported_expr_exists (\e. ~byte_widths_expr e) e` by
         metis_tac[typed_expr_excludes_bad_widths] >> simp[] >>
-      Cases_on `tgt`
-      >- (rename1 `atarget_accepts env (BaseTarget bt) _` >>
-          gvs[atarget_accepts_def, supported_assignment_exists_def] >>
-          Cases_on `type_place_target env bt` >> gvs[] >>
-          rename1 `SOME vt` >> Cases_on `vt` >> gvs[] >>
-          metis_tac[type_place_target_byte_widths, cj 2 byte_widths_exclude_bad_widths]) >>
-      gvs[atarget_accepts_def] >>
+      qpat_x_assum `atarget_accepts env tgt _`
+        (strip_assume_tac o REWRITE_RULE [atarget_accepts_iff]) >>
       metis_tac[well_typed_atarget_excludes_bad_widths]) >> conj_tac
   >- (simp[type_stmt_def, supported_stmt_expr_exists_def, well_typed_target_def] >>
       rpt strip_tac >> gvs[AllCaseEqs()] >>

@@ -49,7 +49,7 @@ QED
 Theorem mapping_leaf_key_type:
   well_typed_expr env (Subscript ann obj idx) /\
   type_place_expr env obj = SOME (HashMapT kt vt) ==>
-  expr_type idx = kt /\ hashmap_key_type kt /\ vt = Type ann /\
+  arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt /\ vt = Type ann /\
   IS_SOME (evaluate_type env.type_defs ann)
 Proof
   strip_tac >>

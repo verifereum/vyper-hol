@@ -12,6 +12,7 @@ Ancestors
   supportedStmts tupleTargetStoreProps vyperTypeSystem vyperTypeValues
   s1PrefixTupleBaseStore s1PrefixFrame s1PrefixAssignTupleFlatTrace
   gasExemptCert targetPlaceSim exprSimDefs fragGasPath vyperTypeDefaults
+  bodyFullOfVV[qualified] bodyFullAssignImmutableFrontier[qualified] compileEnv[qualified]
 
 Theorem tuple_widened_prefix_from_nested_heads:
   !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -43,7 +44,7 @@ Theorem tuple_widened_prefix_from_nested_heads:
       j head c0 sh0 src0 s1 G1 tn1 obs0.
     j < LENGTH gs /\ EL j gs = BaseTarget head /\ immutable_root cx head /\
     ~(?nsid. head = TopLevelNameTarget nsid) /\
-    expr_type e = TupleT dtys /\ lowered_value_type cenv e = TupleT tys /\
+    type_widens_to env.type_defs (expr_type e) (TupleT dtys) /\ lowered_value_type cenv e = TupleT tys /\
     type_widens_to env.type_defs (TupleT tys) (TupleT dtys) /\
     assignable_type env.type_defs (TupleT dtys) /\
     LIST_REL (\g ty. well_typed_atarget env g ty) gs dtys /\
@@ -78,7 +79,8 @@ Theorem tuple_widened_prefix_from_nested_heads:
       (\H res ee gt r. ISR res) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
       (assign_tuple_targets cx (EL j gs) (EL j vs)) (src0,s1,G1,tn1)) /\
-  lowered_value_type cenv e <> expr_type e ==>
+  (lowered_value_type cenv e <> expr_type e \/
+     ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) ==>
   stmt_frag_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
@@ -109,9 +111,11 @@ Proof
          `s` |-> `Assign (TupleTarget gs) e`]
         stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
      fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     metis_tac[body_expr_full_ok_simulations] >>
+  drule_then strip_assume_tac bodyFullAssignImmutableFrontierTheory.body_post_value_read_typed_mods >>
+  drule_then assume_tac bodyFullAssignImmutableFrontierTheory.body_post_type_allocation_bound_mods >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by metis_tac[cj 1 body_expr_prefix_ok_def] >>
   rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >> rpt gen_tac >> strip_tac >>
@@ -126,8 +130,12 @@ Proof
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e es
      (st0,sa,su,shadow_sa,shadow_su,op,s0,G0,tn0)` by
     (simp[expr_sim_full_pre_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_assum `expr_sim_full _ _ _ _ _ _`
-    (drule_then assume_tac o REWRITE_RULE[expr_sim_full_eq]) >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+    bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
+  disch_then (qspec_then `rty`
+    (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_tac >>
   qpat_assum `expr_sim_prefix _ _ _ _ _ _`
     (drule_then assume_tac o REWRITE_RULE[expr_sim_prefix_def]) >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
@@ -162,10 +170,13 @@ Resume tuple_widened_prefix_from_nested_heads[rhs_success]:
   `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
     (rpt strip_tac >> qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  drule_all_then (qx_choose_then `ptys` assume_tac) tuple_rhs_post_type >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) marks (OK v,G',tn') /\
     expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\
+    (vv_location vv <> SOME LocMemory ==>
+      expr_val_own cenv cx (post_value_type cenv e) sa su ee v' op v) /\
     v.vs_current_bb = su.cs_current_bb /\ v.vs_inst_idx = LENGTH su.cs_current_insts /\
     alloca_history func v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
     s0.vs_alloca_next <= v.vs_alloca_next /\
@@ -175,7 +186,14 @@ Resume tuple_widened_prefix_from_nested_heads[rhs_success]:
     (!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) v)` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ rhsQ _ _ _ _ _ _ /\ _`
-       (drule_then strip_assume_tac) >> fs[Abbr `rhsQ`,ADD_COMM]) >>
+       (drule_then strip_assume_tac) >>
+     fs[Abbr `rhsQ`,ADD_COMM,compileEnvTheory.is_word_type_def,
+        compileEnvTheory.is_bytestring_type_def]) >>
+  `~block_is_terminated su` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
+         gas_origin_ptr_path _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
+       (drule_then strip_assume_tac) >>
+     drule_all_then ACCEPT_TAC tuple_rhs_endpoint_open) >>
   `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
     drule_then ACCEPT_TAC contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
   `!s p r sp v t. eval_expr cx e s = (INL p,r) /\
@@ -233,11 +251,10 @@ Resume tuple_widened_prefix_from_nested_heads[visited_head]:
     (drule assignable_type_well_formed >> simp[well_formed_type_def] >>
      Cases_on `evaluate_type (get_tenv cx) (TupleT dtys)` >>
      simp[] >> metis_tac[evaluate_type_TupleT_cases]) >>
-  `tys <> dtys` by metis_tac[] >>
   `arg_types_fit tys dtys` by
     (qpat_assum `type_widens_to env.type_defs (TupleT tys) (TupleT dtys)` mp_tac >>
      simp[NoAsms,type_widens_to_def,cj 5 arg_type_fits_def,TypeBase.one_one_of ``:type``] >>
-     metis_tac[]) >>
+     strip_tac >> simp[]) >>
   `evaluate_type (get_tenv cx) (EL j dtys) = SOME (EL j dtvs) /\
    evaluate_type (get_tenv cx) (EL j tys) = SOME (EL j tvs) /\
    type_widens_to (get_tenv cx) (EL j tys) (EL j dtys) /\
@@ -322,7 +339,7 @@ Resume tuple_widened_prefix_from_nested_heads[nested_callback]:
   simp[] >> rpt conj_tac
   >- (qpat_x_assum `~(?nsid. head = TopLevelNameTarget nsid)` mp_tac >> simp[])
   >- (qpat_x_assum `val_wf _ v'` mp_tac >> simp[])
-  >- (qpat_x_assum `type_widens_to env.type_defs _ _` mp_tac >> simp[])
+  >- (qexists_tac `dtys` >> fs[])
   >> qexistsl_tac [`c0`,`obs0`,`sh0`] >> simp[]
 QED
 
