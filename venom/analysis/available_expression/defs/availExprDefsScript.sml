@@ -190,30 +190,33 @@ Datatype:
   avail_ctx = <| ac_dfg : dfg_analysis; ac_bp : bp_result |>
 End
 
-(* A location write invalidates an expression when it may overlap a read
-   or write of the expression's first source. *)
+(* A location write invalidates each source whose read or write may overlap.
+   A structural expression can have sources at different locations. *)
 Definition avail_loc_conflict_def:
-  avail_loc_conflict ctx inst (ae : avail_exprs) expr <=>
-    root_effects expr <> empty_effects /\
-    case FLOOKUP ae expr of
-      SOME (src :: _) =>
-        EXISTS (\(eff, sp).
-          eff IN write_effects inst.inst_opcode /\
-          let wloc = bp_get_write_location ctx.ac_dfg ctx.ac_bp inst sp in
-          wloc.ml_size <> SOME 0 /\
-          (may_overlap wloc
-             (bp_get_read_location ctx.ac_dfg ctx.ac_bp src sp) \/
-           may_overlap wloc
-             (bp_get_write_location ctx.ac_dfg ctx.ac_bp src sp)))
-          avail_loc_spaces
-    | _ => F
+  avail_loc_conflict ctx inst src <=>
+    EXISTS (\(eff, sp).
+      eff IN write_effects inst.inst_opcode /\
+      let wloc = bp_get_write_location ctx.ac_dfg ctx.ac_bp inst sp in
+      wloc.ml_size <> SOME 0 /\
+      (may_overlap wloc
+         (bp_get_read_location ctx.ac_dfg ctx.ac_bp src sp) \/
+       may_overlap wloc
+         (bp_get_write_location ctx.ac_dfg ctx.ac_bp src sp)))
+      avail_loc_spaces
 End
 
 Definition avail_remove_conflicts_def:
   avail_remove_conflicts ctx inst (ae : avail_exprs) =
-    avail_remove_effect
-      (DRESTRICT ae { expr | ~avail_loc_conflict ctx inst ae expr })
-      (write_effects inst.inst_opcode DIFF avail_loc_effects)
+    let writes = write_effects inst.inst_opcode in
+    let ae' =
+      if DISJOINT writes avail_loc_effects then ae
+      else
+        let kept = FMAP_MAP2 (\(expr, srcs).
+          if root_effects expr = empty_effects then srcs
+          else FILTER (\src. ~avail_loc_conflict ctx inst src) srcs) ae in
+        DRESTRICT kept {expr | FLOOKUP kept expr <> SOME []}
+    in
+    avail_remove_effect ae' (writes DIFF avail_loc_effects)
 End
 
 Definition avail_self_conflict_def:
