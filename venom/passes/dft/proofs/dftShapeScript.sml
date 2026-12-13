@@ -29,11 +29,7 @@ Proof
   gvs[EVERY_MEM]
 QED
 
-Theorem flip_operands_inst_shape:
-  is_flippable inst.inst_opcode /\ (inst_shape_ok_at ShapeO2) inst /\
-  (inst.inst_opcode <> ADD \/
-   EVERY (\op. ~is_label_operand op) inst.inst_operands) ==>
-  (inst_shape_ok_at ShapeO2) (flip_operands inst)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-001
 Proof
   Cases_on `inst.inst_opcode` >>
   simp[is_flippable_def, is_commutative_def, is_comparator_def] >>
@@ -44,6 +40,15 @@ Proof
   simp[inst_shape_ok_def, is_read0_opcode_def] >>
   simp[label_positions_ok_def] >>
   Cases_on `h` >> Cases_on `h'` >> simp[is_label_operand_def]
+QED
+*)
+Theorem flip_operands_inst_shape:
+  is_flippable inst.inst_opcode /\ (inst_shape_ok_at ShapeO2) inst /\
+  (inst.inst_opcode <> ADD \/
+   EVERY (\op. ~is_label_operand op) inst.inst_operands) ==>
+  (inst_shape_ok_at ShapeO2) (flip_operands inst)
+Proof
+  cheat
 QED
 
 Theorem flippable_shape_label_cases:

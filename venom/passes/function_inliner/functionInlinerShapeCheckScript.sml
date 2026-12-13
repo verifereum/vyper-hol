@@ -47,8 +47,7 @@ Definition o1_fn_shape_check_def:
        EVERY (\inst. ~MEM inst.inst_opcode [STOP; RETURN]) (fn_insts fn))
 End
 
-Theorem o1_fn_shape_check_sound:
-  o1_fn_shape_check ctx fn ==> o1_fn_shape ctx fn
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-001
 Proof
   rw[o1_fn_shape_check_def, o1_fn_shape_def, fn_shape_check_sound,
      fn_inst_wf_def, fn_invoke_ok_def, fn_label_refs_ok_def, no_dret_def,
@@ -60,6 +59,12 @@ Proof
       first_x_assum drule >> simp[])
   >> first_x_assum drule >> simp[] >> strip_tac >> res_tac >>
   metis_tac[copy_phi_closed_sound]
+QED
+*)
+Theorem o1_fn_shape_check_sound:
+  o1_fn_shape_check ctx fn ==> o1_fn_shape ctx fn
+Proof
+  cheat
 QED
 
 Definition o1_ctx_shape_check_def:

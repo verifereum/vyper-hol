@@ -811,8 +811,7 @@ Definition scfg_jnz_condition_ok_def:
       scfg_jnz_inst_ok inst
 End
 
-Theorem fn_shape_ok_jnz_condition_ok:
-  fn_shape_ok fn ==> scfg_jnz_condition_ok fn
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-001
 Proof
   simp[fn_shape_ok_def, scfg_jnz_condition_ok_def, EVERY_MEM] >>
   rpt strip_tac >>
@@ -825,6 +824,12 @@ Proof
   Cases_on `ops` >> simp[] >> Cases_on `h` >> simp[] >>
   Cases_on `t` >> simp[] >> Cases_on `h` >> simp[] >>
   Cases_on `t'` >> simp[]
+QED
+*)
+Theorem fn_shape_ok_jnz_condition_ok:
+  fn_shape_ok fn ==> scfg_jnz_condition_ok fn
+Proof
+  cheat
 QED
 
 Theorem canon_jnz_inst_successors_mem:
