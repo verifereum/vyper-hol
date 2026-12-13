@@ -329,7 +329,7 @@ Theorem expr_sim_full_of_vv:
   expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es
 Proof
   strip_tac >> rewrite_tac[expr_sim_full_def] >> rpt strip_tac >>
-  mp_tac (SPEC_ALL expr_sim_full_of_vv_with_buffer) >>
+  mp_tac (SPEC_ALL expr_sim_full_of_vv_with_unwrap_owner) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>

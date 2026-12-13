@@ -1822,7 +1822,6 @@ Proof
   >> gvs[nonslot_iter_stage_def,comp_return_def] >>
   qexistsl [`a`,`Ga`,`ta`] >> simp[gas_origin_ptr_path_rules]
 QED
-QED
 
 Theorem for_nonslot_array_entry_full_kept:
   !c id fty e sty bd ret_ty body func shadow_func sa0 vv sbExpr shadow_sa0
