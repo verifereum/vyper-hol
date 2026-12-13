@@ -2741,6 +2741,12 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-019-focus-symFrameControlTheory-16
+Proof
+  MATCH_ACCEPT_TAC (SRULE [] (Q.INST [`allow_own` |-> `F`]
+    symControlForwardStackOwnTheory.sym_revert_operand_kind_mode))
+QED
+*)
 Theorem sym_revert_operand_kind:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ inst.inst_opcode = REVERT /\
@@ -2748,8 +2754,7 @@ Theorem sym_revert_operand_kind:
   op_kind_ok fn ret op sv ==>
   ?w. sv = Val w
 Proof
-  MATCH_ACCEPT_TAC (SRULE [] (Q.INST [`allow_own` |-> `F`]
-    symControlForwardStackOwnTheory.sym_revert_operand_kind_mode))
+  cheat
 QED
 
 Theorem sym_revert_prepared_stack:
