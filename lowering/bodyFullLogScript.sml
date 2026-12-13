@@ -500,7 +500,15 @@ Proof
      disch_then ACCEPT_TAC) >>
   qexistsl_tac [`t`,`Gf`,`tf`] >> asm_rewrite_tac[] >> conj_tac
   >- (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gz`,`z`,`tz`] >> simp[]) >>
-  fs[ci_mono_def] >> metis_tac[not_fresh_at_mono]
+  qx_gen_tac `x` >> strip_tac >>
+  `not_fresh_at m x` by
+    (irule exprOperandVarTheory.compiler_ci_mono_not_fresh >>
+     qexists_tac `a` >> simp[]) >>
+  qpat_assum `!x. not_fresh_at a x ==> lookup_var x z = _ /\ _`
+    (qspec_then `x` (drule_then strip_assume_tac)) >>
+  qpat_assum `!x. not_fresh_at m x ==> lookup_var x t = _ /\ _`
+    (qspec_then `x` (drule_then strip_assume_tac)) >>
+  simp[]
 QED
 
 Theorem log_saved_data_layout[local]:
