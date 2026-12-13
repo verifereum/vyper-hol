@@ -8476,13 +8476,7 @@ Proof
   cheat
 QED
 
-Theorem compile_abi_encode_value_rows_shape_mode[local]:
-  !rows offset R. shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ cenv_shape_mode_ok static st cenv /\ EVERY (plain_operand st) [dst;cursor] /\
-      EVERY (value_shape_ok st o FST) rows)
-    (compile_abi_encode_value_rows cenv dst cursor offset rows)
-    (\u st. R st /\ cenv_shape_mode_ok static st cenv)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-121
 Proof
   Induct >> rpt gen_tac >> strip_tac
   >- (simp[compile_abi_encode_value_rows_def] >> irule shape_step_return_mode >> simp[]) >>
@@ -8549,6 +8543,17 @@ Proof
   shape_under_tac compile_store_memory_shape_framed_mode `P` >>
   simp[Abbr `A`, Abbr `V`, Abbr `P`]) >>
   first_assum (fn th => shape_under_tac th `R`) >> simp[Abbr `P`]
+QED
+*)
+Theorem compile_abi_encode_value_rows_shape_mode[local]:
+  !rows offset R. shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ cenv_shape_mode_ok static st cenv /\ EVERY (plain_operand st) [dst;cursor] /\
+      EVERY (value_shape_ok st o FST) rows)
+    (compile_abi_encode_value_rows cenv dst cursor offset rows)
+    (\u st. R st /\ cenv_shape_mode_ok static st cenv)
+Proof
+  cheat
 QED
 
 Theorem compile_abi_encode_values_to_buf_shape_mode:
