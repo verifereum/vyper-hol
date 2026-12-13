@@ -46,24 +46,6 @@ End
 
 (* ===== Context Extraction ===== *)
 
-(* Extract a venom_context from the final compile state.
-   Collects all finalized blocks plus the current (open) block
-   into a single function. The entry function is the one whose
-   entry block matches the initial current_bb. Finalized blocks are
-   stored newest-first in the compile state. *)
-Definition extract_context_def:
-  extract_context (entry_label : string) (st : compile_state)
-      : venom_context # data_section list =
-    let current_bb = <| bb_label := st.cs_current_bb;
-                        bb_instructions := st.cs_current_insts |> in
-    let finalized = REVERSE st.cs_blocks in
-    let all_blocks = finalized ++ [current_bb] in
-    (mk_venom_context
-       [mk_raw_function entry_label all_blocks]
-       (SOME entry_label),
-     REVERSE st.cs_data_sections)
-End
-
 (* Split at the first block carrying a certified internal-function entry label.
    The suffix retains the delimiter block. *)
 Definition split_blocks_at_def:
@@ -83,6 +65,59 @@ Theorem split_blocks_at_append_delimiter:
 Proof
   Induct_on `prefix` >> simp[split_blocks_at_def]
 QED
+
+(* The encoder opens its exit after emitting the body. Python places it
+   just after the first body block, before any nested encoder blocks. *)
+Definition abi_encode_exit_placement_def:
+  abi_encode_exit_placement bb =
+    if isPREFIX "@enc_dyn_hdr_" bb.bb_label then
+      (case REVERSE bb.bb_instructions of
+         inst :: _ =>
+           (case inst.inst_operands of
+              [_; Label exit_lbl; Label body_lbl] =>
+                if inst.inst_opcode = JNZ then SOME (body_lbl, exit_lbl) else NONE
+            | _ => NONE)
+       | [] => NONE)
+    else NONE
+End
+
+Definition place_abi_encode_exit_def:
+  place_abi_encode_exit blocks (body_lbl, exit_lbl) =
+    case split_blocks_at body_lbl blocks of
+      SOME (prefix, body_bb :: rest) =>
+        (case split_blocks_at exit_lbl rest of
+           SOME (nested, exit_bb :: suffix) =>
+             prefix ++ [body_bb; exit_bb] ++ nested ++ suffix
+         | _ => blocks)
+    | _ => blocks
+End
+
+Definition order_abi_encode_blocks_def:
+  order_abi_encode_blocks blocks =
+    FOLDL (\placed bb.
+             case abi_encode_exit_placement bb of
+               NONE => placed
+             | SOME pair => place_abi_encode_exit placed pair)
+      blocks blocks
+End
+
+(* Extract a venom_context from the final compile state.
+   Collects all finalized blocks plus the current (open) block
+   into a single function. The entry function is the one whose
+   entry block matches the initial current_bb. Finalized blocks are
+   stored newest-first in the compile state. *)
+Definition extract_context_def:
+  extract_context (entry_label : string) (st : compile_state)
+      : venom_context # data_section list =
+    let current_bb = <| bb_label := st.cs_current_bb;
+                        bb_instructions := st.cs_current_insts |> in
+    let finalized = REVERSE st.cs_blocks in
+    let all_blocks = order_abi_encode_blocks (finalized ++ [current_bb]) in
+    (mk_venom_context
+       [mk_raw_function entry_label all_blocks]
+       (SOME entry_label),
+     REVERSE st.cs_data_sections)
+End
 
 (* Raw internal functions receive only metadata certified by source lowering.
    Static-layout and FMP metadata deliberately retain mk_raw_function defaults. *)
@@ -147,7 +182,9 @@ Definition extract_context_with_internals_def:
     | SOME (entry_blocks, functions) =>
         SOME
           (mk_venom_context
-             (mk_raw_function entry_label entry_blocks :: functions)
+             (mk_raw_function entry_label (order_abi_encode_blocks entry_blocks) ::
+              MAP (\func. func with fn_blocks := order_abi_encode_blocks func.fn_blocks)
+                functions)
              (SOME entry_label),
            REVERSE st.cs_data_sections)
 End
