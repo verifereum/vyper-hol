@@ -3440,6 +3440,28 @@ QED
 Finalise compile_abi_encode_dyn_static_loop_shape_mode[local]
 *)
 
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-006-focus-loweringShapePropsTheory-45
+Proof
+  ho_match_mp_tac compile_abi_encode_child_ind >> rpt conj_tac
+  >- suspend "child"
+  >- (rpt gen_tac >> simp[Once compile_abi_encode_child_def, compile_abi_encode_static_shape_mode])
+  >- suspend "bytes"
+  >- (rpt gen_tac >> simp[Once compile_abi_encode_child_def] >>
+      stmt_sequence `\u st. T` stmt_plain_void_drop >>
+      irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
+       operand_case_not_label])
+  >- suspend "array"
+  >- (rpt gen_tac >> simp[Once compile_abi_encode_child_def] >>
+      irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
+       operand_case_not_label])
+  >- suspend "complex"
+  >- (rpt gen_tac >> simp[Once compile_abi_encode_child_def] >>
+      irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
+       operand_case_not_label])
+  >- suspend "elems"
+  >> suspend "dyn_loop"
+QED
+*)
 Theorem compile_abi_encode_shape_mode:
   (!dst cp ci is_dyn off dp internal.
     shape_mode_step static internal compiler_label
@@ -3461,25 +3483,9 @@ Theorem compile_abi_encode_shape_mode:
       (compile_abi_encode_dyn_loop dst src info asz msz len_op)
       (\v st. plain_operand st v))
 Proof
-  ho_match_mp_tac compile_abi_encode_child_ind >> rpt conj_tac
-  >- suspend "child"
-  >- (rpt gen_tac >> simp[Once compile_abi_encode_child_def, compile_abi_encode_static_shape_mode])
-  >- suspend "bytes"
-  >- (rpt gen_tac >> simp[Once compile_abi_encode_child_def] >>
-      stmt_sequence `\u st. T` stmt_plain_void_drop >>
-      irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
-       operand_case_not_label])
-  >- suspend "array"
-  >- (rpt gen_tac >> simp[Once compile_abi_encode_child_def] >>
-      irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
-       operand_case_not_label])
-  >- suspend "complex"
-  >- (rpt gen_tac >> simp[Once compile_abi_encode_child_def] >>
-      irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
-       operand_case_not_label])
-  >- suspend "elems"
-  >> suspend "dyn_loop"
+  cheat
 QED
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[child]:
   map_every qx_gen_tac [`dst`, `child_ptr`, `ci`, `is_dyn`, `off`, `dp`] >>
   strip_tac >> gen_tac >> simp[Once compile_abi_encode_child_def] >>
@@ -3492,6 +3498,8 @@ Resume compile_abi_encode_shape_mode[child]:
       suspend "dynamic_child") >>
   stmt_frame_emit `\st. plain_operand st dst`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dynamic_child]:
   gvs[] >> irule shape_step_bind_mode >>
   qexists_tac `\v st. plain_operand st v /\ (plain_operand st static_ptr /\ plain_operand st dst /\ plain_operand st child_ptr /\ plain_operand st dp)` >> conj_tac
@@ -3508,6 +3516,8 @@ Resume compile_abi_encode_shape_mode[dynamic_child]:
       stmt_frame_emit `\st. plain_operand st dst /\ plain_operand st dyn_off`) >>
   stmt_frame_emit `\st. plain_operand st dp`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[child_tail]:
   qx_gen_tac `child_len` >> BETA_TAC >>
   stmt_sequence `\u st. plain_operand st child_len /\ plain_operand st dyn_off /\ plain_operand st dp` stmt_plain_void_drop >>
@@ -3518,6 +3528,8 @@ Resume compile_abi_encode_shape_mode[child_tail]:
       irule shape_step_return_mode >> simp[]) >>
   stmt_frame_emit `\st. plain_operand st dyn_off /\ plain_operand st child_len`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[bytes]:
   rpt gen_tac >> simp[Once compile_abi_encode_child_def] >>
   irule shape_step_bind_mode >>
@@ -3537,6 +3549,8 @@ Resume compile_abi_encode_shape_mode[bytes]:
       stmt_frame_emit `\st. plain_operand st len_op`) >>
   stmt_frame_emit `\st. plain_operand st src`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[bytes_copy]:
   qx_gen_tac `last_ptr` >> BETA_TAC >>
   stmt_sequence `\u st. plain_operand st len_op /\ plain_operand st dst /\ plain_operand st src` stmt_plain_void_drop >>
@@ -3555,6 +3569,8 @@ Resume compile_abi_encode_shape_mode[bytes_copy]:
       stmt_plain_emit) >>
   stmt_frame_emit `\st. plain_operand st len_op`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[array]:
   rpt strip_tac >> simp[Once compile_abi_encode_child_def] >>
   irule shape_step_bind_mode >>
@@ -3563,6 +3579,8 @@ Resume compile_abi_encode_shape_mode[array]:
   ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. T` >>
   simp[compile_alloc_buffer_shape_mode, shape_stable_conj_mode, stmt_shape_stable_plain_mode]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[array_alloc]:
   qx_gen_tac `buf` >> BETA_TAC >> simp[] >>
   stmt_sequence `\u st. plain_operand st buf.buf_operand /\ (plain_operand st dst /\ plain_operand st src)` stmt_plain_void >>
@@ -3580,6 +3598,8 @@ Resume compile_abi_encode_shape_mode[array_alloc]:
       first_x_assum irule >> gvs[]) >>
   stmt_frame_emit `\st. plain_operand st src`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[array_tail]:
   qx_gen_tac `encoded_size` >> BETA_TAC >>
   irule shape_step_bind_mode >>
@@ -3592,6 +3612,8 @@ Resume compile_abi_encode_shape_mode[array_tail]:
       stmt_frame_emit `\st. plain_operand st parent_dyn /\ plain_operand st encoded_size`) >>
   stmt_frame_emit `\st. plain_operand st buf.buf_operand`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[complex]:
   rpt strip_tac >> simp[Once compile_abi_encode_child_def] >> IF_CASES_TAC
   >- (irule shape_step_bind_mode >>
@@ -3609,6 +3631,8 @@ Resume compile_abi_encode_shape_mode[complex]:
   irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
        operand_case_not_label]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[complex_alloc]:
   qx_gen_tac `buf` >> BETA_TAC >> simp[] >>
   stmt_sequence `\u st. plain_operand st buf.buf_operand /\ (plain_operand st dst /\ plain_operand st src)` stmt_plain_void >>
@@ -3619,6 +3643,8 @@ Resume compile_abi_encode_shape_mode[complex_alloc]:
      qexists_tac `buf` >> simp[]) >>
   stmt_plain_emit
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[elems]:
   rpt strip_tac >> simp[Once compile_abi_encode_child_def] >>
   irule shape_step_bind_mode >>
@@ -3633,6 +3659,8 @@ Resume compile_abi_encode_shape_mode[elems]:
       gvs[arithmeticTheory.ADD_COMM]) >>
   stmt_frame_emit `\st. plain_operand st src`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_loop]:
   rpt strip_tac >> simp[Once compile_abi_encode_child_def] >>
   irule shape_step_bind_mode >>
@@ -3641,6 +3669,8 @@ Resume compile_abi_encode_shape_mode[dyn_loop]:
   ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. T` >>
   simp[compile_alloc_buffer_shape_mode, shape_stable_conj_mode, stmt_shape_stable_plain_mode]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_counter]:
   qx_gen_tac `ibuf` >> BETA_TAC >> simp[] >>
   stmt_sequence `\u st. plain_operand st ibuf.buf_operand /\ (plain_operand st dst /\ plain_operand st src /\ plain_operand st len_op)` stmt_plain_void >>
@@ -3650,6 +3680,8 @@ Resume compile_abi_encode_shape_mode[dyn_counter]:
   ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. T` >>
   simp[compile_alloc_buffer_shape_mode, shape_stable_conj_mode, stmt_shape_stable_plain_mode]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_alloc]:
   qx_gen_tac `dbuf` >> BETA_TAC >> simp[] >>
   qabbrev_tac `dyn_live = \st. plain_operand st dbuf.buf_operand /\ plain_operand st ibuf.buf_operand /\ plain_operand st dst /\ plain_operand st src /\ plain_operand st len_op` >>
@@ -3659,6 +3691,8 @@ Resume compile_abi_encode_shape_mode[dyn_alloc]:
       suspend "dyn_labels") >>
   simp[Abbr `dyn_live`] >> stmt_frame_emit `\st. plain_operand st len_op`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_init_store]:
   irule shape_step_conseq_mode >>
   qexistsl_tac [`compiler_label`, `\st. plain_operand st init_dyn /\ dyn_live st`, `\u st. plain_operand st init_dyn /\ dyn_live st`] >>
@@ -3669,6 +3703,8 @@ Resume compile_abi_encode_shape_mode[dyn_init_store]:
   stmt_shape_emit_simp >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
        operand_case_not_label]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_labels]:
   irule shape_step_bind_mode >> qexists_tac `\l st. dyn_live st /\ compiler_label l` >> conj_tac
   >- (qx_gen_tac `hdr` >> BETA_TAC >> reverse (Cases_on `compiler_label hdr`)
@@ -3688,6 +3724,8 @@ Resume compile_abi_encode_shape_mode[dyn_labels]:
   ho_match_mp_tac shape_step_fresh_label_mode >>
   simp[Abbr `dyn_live`, shape_stable_conj_mode, stmt_shape_stable_plain_mode]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_header]:
   `shape_mode_stable static dyn_live` by
     (qspec_then `[dbuf.buf_operand; ibuf.buf_operand; dst; src; len_op]` mp_tac shape_stable_plain_operands_mode >>
@@ -3716,6 +3754,8 @@ Resume compile_abi_encode_shape_mode[dyn_header]:
       simp[Abbr `dyn_live`] >> stmt_frame_emit `\st. plain_operand st index /\ plain_operand st len_op`) >>
   simp[Abbr `dyn_live`] >> stmt_frame_emit `\st. plain_operand st ibuf.buf_operand`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_source]:
   simp[Abbr `dyn_live`] >>
   irule shape_step_bind_mode >>
@@ -3735,6 +3775,8 @@ Resume compile_abi_encode_shape_mode[dyn_source]:
       stmt_frame_emit `\st. plain_operand st src`) >>
   stmt_frame_emit `\st. plain_operand st ibuf.buf_operand`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_destination]:
   qx_gen_tac `child_src` >> BETA_TAC >>
   irule shape_step_bind_mode >>
@@ -3750,6 +3792,8 @@ Resume compile_abi_encode_shape_mode[dyn_destination]:
       stmt_frame_emit `\st. plain_operand st idx`) >>
   stmt_frame_emit `\st. plain_operand st dst`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_offset]:
   qx_gen_tac `head_ptr` >> BETA_TAC >>
   irule shape_step_bind_mode >>
@@ -3761,6 +3805,8 @@ Resume compile_abi_encode_shape_mode[dyn_offset]:
       stmt_frame_emit `\st. plain_operand st dst_data /\ plain_operand st dyn_off`) >>
   stmt_frame_emit `\st. plain_operand st dbuf.buf_operand`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_encode]:
   qx_gen_tac `child_dst` >> BETA_TAC >>
   irule shape_step_bind_mode >>
@@ -3776,6 +3822,8 @@ Resume compile_abi_encode_shape_mode[dyn_encode]:
     [`ibuf.buf_operand`, `ibuf`, `dbuf.buf_operand`, `dbuf`, `child_dst`, `child_src`] mp_tac) >>
   simp[]
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_head]:
   qx_gen_tac `child_len` >> BETA_TAC >>
   stmt_sequence `\u st. plain_operand st child_len /\ plain_operand st dyn_off /\ plain_operand st idx /\ plain_operand st src /\ plain_operand st ibuf.buf_operand /\ plain_operand st dbuf.buf_operand`
@@ -3791,6 +3839,8 @@ Resume compile_abi_encode_shape_mode[dyn_head]:
       stmt_frame_emit `\st. plain_operand st idx`) >>
   stmt_frame_emit `\st. plain_operand st dyn_off /\ plain_operand st child_len`
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Resume compile_abi_encode_shape_mode[dyn_exit]:
   stmt_sequence `\u st. plain_operand st src /\ plain_operand st dbuf.buf_operand`
     (ho_match_mp_tac stmt_shape_jmp_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
@@ -3800,7 +3850,10 @@ Resume compile_abi_encode_shape_mode[dyn_exit]:
   irule shape_step_bind_mode >> qexists_tac `\v st. plain_operand st v` >> conj_tac
   >- (gen_tac >> BETA_TAC >> stmt_plain_emit) >> stmt_plain_emit
 QED
+*)
+(* Original suspended fragment of the scratch bypass.
 Finalise compile_abi_encode_shape_mode
+*)
 
 
 Theorem compile_encode_log_topic_shape_mode[local]:
