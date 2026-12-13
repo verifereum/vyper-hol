@@ -4,7 +4,7 @@ Ancestors
   exprBopBitwise exprBopShift exprBopStraight exprBopSimDefs exprBopSimProps
   exprSimProps exprSimBinopFrag exprSimHypsDefs loweringPosts exprLowering compileEnv
   vyperValueOperation vyperContext vyperValue vyperTyping vyperTypeSystem
-  loweringSlice
+  loweringSlice aggregateEvaluatedLayout vyperTypeArgFits
   valueEncoding valueEncodingProofs valueEncodingBitwise
   fragGasFresh varsExt freshWrites
   venomState venomExecSemantics list rich_list words byte integer integer_word
@@ -19,7 +19,11 @@ Theorem well_typed_binop_augassign_word:
     ((?m. ty = BaseT (BytesT (Fixed m))) /\
      MEM bop [And; Or; XOr; ShL; ShR])
 Proof
-  Cases_on `bop` >> rw[well_typed_binop_def, word_value_type_def] >> gvs[]
+  Cases_on `bop` >> rw[well_typed_binop_def] >> gvs[word_value_type_def] >>
+  `t2 = BaseT BoolT` by
+    metis_tac[arg_type_fits_word_type, arg_type_fits_prim_word,
+              membership_element_word_boundary, is_word_type_def] >>
+  simp[word_value_type_def]
 QED
 
 Theorem well_typed_binop_augassign_word_value:

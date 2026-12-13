@@ -10655,17 +10655,14 @@ Proof
     (qpat_assum `ds = DROP length_skip _` SUBST1_TAC >>
      qpat_assum `compiled_dflts = subst_consts_exprs_mods _ _` (SUBST1_TAC o SYM) >>
      simp[Abbr `length_skip`]) >>
-  `MAP expr_type ds = DROP (LENGTH es) (MAP SND args)` by
-    (qpat_assum `ds = DROP length_skip _` SUBST1_TAC >>
-     qpat_assum `compiled_dflts = subst_consts_exprs_mods _ _` (SUBST1_TAC o SYM) >>
-     simp_tac bool_ss [listTheory.MAP_DROP] >>
-     qpat_assum `MAP expr_type compiled_dflts = _` SUBST1_TAC >>
-     qpat_assum `MAP expr_type dflts = _`
-       (fn th => pure_rewrite_tac[th,listTheory.MAP_DROP,rich_listTheory.DROP_DROP_T]) >>
-     `LENGTH dflts <= LENGTH args` by
-       (drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.intcall_defaults_map_param_types_length_le) >>
-     `length_skip + (LENGTH args - LENGTH dflts) = LENGTH es` by
-       (qunabbrev_tac `length_skip` >> decide_tac) >> simp[]) >>
+  `LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type ds)
+      (DROP (LENGTH es) (MAP SND args))` by
+    (`LENGTH args - LENGTH es <= LENGTH dflts` by decide_tac >>
+     qpat_assum `ds = DROP _ compiled_dflts` SUBST1_TAC >>
+     simp_tac bool_ss [Abbr `length_skip`] >>
+     match_mp_tac (Q.INST [`dflts` |-> `dflts`]
+       bodyIntCallSuppliedDefaultsPropsTheory.compiled_defaults_widen) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `dc.ce_modules = cenv.ce_modules /\ dc.ce_module = src` by
     simp[Abbr `dc`,cenv_without_defaults_def] >>
   `dc.ce_struct_fields = cenv.ce_struct_fields` by

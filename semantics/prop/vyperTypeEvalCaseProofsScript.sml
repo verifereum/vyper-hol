@@ -245,22 +245,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem hashmap_place_expr_no_early_read[local]:
-  !env e kt vt. type_place_expr env e = SOME (HashMapT kt vt) ==>
-    ~base_through_dynarray e
-Proof
-  measureInduct_on `expr_size e` >> rpt strip_tac >> Cases_on `e` >>
-  gvs[Once well_typed_expr_def, AllCaseEqs(), base_through_dynarray_def] >>
-  (Cases_on `vt'`
-   >- (rename1 `subscript_vtype (Type bt) _ = _` >>
-       Cases_on `bt` >> gvs[subscript_vtype_def, AllCaseEqs()]) >>
-   gvs[subscript_vtype_def, AllCaseEqs()] >>
-   drule type_place_expr_annotation_ok_stmt >>
-   simp[vtype_annotation_ok_def] >> strip_tac >> gvs[] >>
-   qpat_x_assum `!y. _` (qspec_then `e'` mp_tac) >>
-   simp[expr_size_def] >> metis_tac[])
-QED
-
 Theorem place_optional_read_result_live_typed:
   type_place_expr env e = SOME vt /\
   state_well_typed st /\ eval_result_typed (env,cx,st) pv vt /\
@@ -2050,6 +2034,7 @@ QED
 Theorem subscript_vtype_result_step_type:
   subscript_vtype bvt e = SOME out /\
   value_runtime_typed env (expr_type e) key /\
+  (case bvt of HashMapT kt _ => well_formed_type env.type_defs kt | Type _ => T) /\
   (case bvt of Type ty => subscript_index_matches ty e key | _ => T) ==>
   target_path_step_type env bvt (ValueSubscript key) out
 Proof
@@ -2060,9 +2045,7 @@ Proof
       Cases_on `expr_type e` >>
       gvs[is_int_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs()] >>
       Cases_on `key` >> gvs[value_has_type_def, target_path_step_type_def]) >>
-  Cases_on `expr_type e` >>
-  gvs[hashmap_key_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs(), LET_THM] >>
-  Cases_on `key` >>
-  gvs[value_has_type_def, target_path_step_type_def, hashmap_key_type_def,
-      value_runtime_typed_def, evaluate_type_def, value_has_type_def]
+  gvs[AllCaseEqs(), target_path_step_type_def, well_formed_type_def, IS_SOME_EXISTS,
+      value_runtime_typed_def] >>
+  metis_tac[cj 1 arg_type_fits_value_has_type]
 QED

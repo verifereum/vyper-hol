@@ -10,6 +10,27 @@ Ancestors
   exprLowering exprCallbackContracts exprCallBounds exprSafeOperandBuiltins
   vyperTypeSystem vyperAST exprOperandVar freshWrites
 
+Triviality fitted_hashmap_keys:
+  (!actual kt. arg_type_fits actual kt ==> hashmap_key_type kt ==>
+     hashmap_key_type actual /\
+     (is_bytestring_type actual <=> is_bytestring_type kt) /\
+     !v. encode_hashmap_key actual v = encode_hashmap_key kt v) /\
+  (!ts us. arg_types_fit ts us ==> T)
+Proof
+  ho_match_mp_tac arg_type_fits_ind >>
+  rw[arg_type_fits_def, hashmap_key_type_def, is_bytestring_type_def] >>
+  Cases_on `v` >> simp[encode_hashmap_key_def]
+QED
+
+Theorem arg_type_fits_hashmap_key:
+  arg_type_fits actual kt /\ hashmap_key_type kt ==>
+  hashmap_key_type actual /\
+  (is_bytestring_type actual <=> is_bytestring_type kt) /\
+  !v. encode_hashmap_key actual v = encode_hashmap_key kt v
+Proof
+  metis_tac[fitted_hashmap_keys]
+QED
+
 Theorem encode_hashmap_key_scalar:
   !kt kv tenv tv.
     hashmap_key_type kt /\ ~is_bytestring_type kt /\

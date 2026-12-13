@@ -11,7 +11,7 @@ Theory whitelistCheckerStmts
 Ancestors
   list pred_set finite_map alist pair vyperAST vyperValue vyperContext vyperTypeSystem
   vyperTypeCallGraph vyperEventArgCompat vyperTypeEnvExtension constSubst
-  vyperTypeContract checkedTypeNamespace
+  vyperTypeContract checkedTypeNamespace vyperTypeArgFits[qualified]
   supportedTypes supportedDecls supportedExprForms supportedExprs
   supportedTargets supportedStmtTraverse supportedStmts
   whitelistCheckerDecls whitelistCheckerExprs supportedGetterProps
@@ -178,8 +178,10 @@ Proof
   Cases_on `tgt` >> simp[]
   >- (drule type_stmt_assign_base_target_value >> strip_tac >>
       metis_tac[type_place_target_supported_target]) >>
-  gvs[type_stmt_def, atarget_accepts_def, well_typed_atarget_def,
-      AllCaseEqs()] >>
+  gvs[Once type_stmt_def, AllCaseEqs()] >>
+  qpat_assum `atarget_accepts _ _ _`
+    (strip_assume_tac o REWRITE_RULE [vyperTypeArgFitsTheory.atarget_accepts_iff]) >>
+  fs[well_typed_atarget_def] >>
   metis_tac[tuple_targets_supported]
 QED
 

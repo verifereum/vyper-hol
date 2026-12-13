@@ -37,6 +37,7 @@ Theorem tuple_assign_exact_owned_rhs_prefix:
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
+    well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e) /\
     lowered_value_type cenv e = expr_type e /\
     ~(?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>
@@ -47,7 +48,11 @@ Theorem tuple_assign_exact_owned_rhs_prefix:
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule tuple_targets_typing >> disch_then (qx_choose_then `tys` strip_assume_tac) >>
+  `well_typed_atarget env (TupleTarget gs) (expr_type e)` by fs[] >>
+  drule_all tuple_targets_exact_typing >>
+  disch_then (qx_choose_then `tys` (map_every assume_tac o CONJUNCTS)) >>
+  `LIST_REL (\g ty. well_typed_atarget env g ty) gs tys` by
+    (CONV_TAC (DEPTH_CONV ETA_CONV) >> first_assum ACCEPT_TAC) >>
   qpat_assum `body_inv _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [body_inv_split_def]) >>
   `cenv.ce_module = NONE /\ cenv.ce_modules = [(NONE,tops)]` by

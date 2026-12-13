@@ -442,16 +442,14 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choosel_then [`env_body`,`ret_tv`,`env_after`]
       (map_every assume_tac o CONJUNCTS))) >>
-  `MAP expr_type ds = DROP (LENGTH es) (MAP SND args)` by
-    (qpat_assum `ds = DROP length_skip compiled_dflts` SUBST1_TAC >>
-     simp_tac bool_ss [listTheory.MAP_DROP] >>
-     qpat_assum `MAP expr_type compiled_dflts = _` SUBST1_TAC >>
-     qpat_assum `MAP expr_type dflts = _`
-       (fn th => pure_rewrite_tac[th,listTheory.MAP_DROP,rich_listTheory.DROP_DROP_T]) >>
-     `LENGTH dflts <= LENGTH args` by
-       (drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.intcall_defaults_map_param_types_length_le) >>
-     `length_skip + (LENGTH args - LENGTH dflts) = LENGTH es` by
-       (qunabbrev_tac `length_skip` >> decide_tac) >> simp[]) >>
+  `LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type ds)
+      (DROP (LENGTH es) (MAP SND args))` by
+    (`LENGTH args - LENGTH es <= LENGTH dflts` by decide_tac >>
+     qpat_assum `ds = DROP length_skip compiled_dflts` SUBST1_TAC >>
+     simp_tac bool_ss [Abbr `length_skip`] >>
+     match_mp_tac (Q.INST [`dflts` |-> `dflts`]
+       bodyIntCallSuppliedDefaultsPropsTheory.compiled_defaults_widen) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `get_tenv cxd = get_tenv cx` by
     simp[Abbr `cxd`,vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant] >>
   `LENGTH (DROP (LENGTH es) pvs) = LENGTH ds /\
@@ -460,7 +458,8 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
      qpat_assum `LENGTH ds = LENGTH args - LENGTH es` mp_tac >> simp[NoAsms]) >>
   `LIST_REL (type_widens_to (get_tenv cxd)) (MAP expr_type ds)
       (DROP (LENGTH es) (MAP SND args))` by
-    simp[listTheory.EVERY2_refl, vyperTypeArgFitsTheory.type_widens_to_refl] >>
+    (qpat_assum `get_tenv cxd = get_tenv cx` (PURE_REWRITE_TAC o single) >>
+     first_assum ACCEPT_TAC) >>
   `!j. j < LENGTH ds /\ EL j (DROP (LENGTH es) pvs) ==>
        is_word_type (EL j (DROP (LENGTH es) (MAP SND args)))` by
     (qx_gen_tac `j` >> strip_tac >>

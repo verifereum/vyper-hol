@@ -278,6 +278,8 @@ val checker_defs =
    pairTheory.SND,
    pairTheory.UNCURRY_DEF,
    listTheory.LIST_REL_def,
+   listTheory.OPT_MMAP_def,
+   optionTheory.OPTION_BIND_def,
    numposrepTheory.l2n_def] @
   (* Constants fold (contract_constants_ok): the constant evaluator, the
      immutables load_contract installs, and the value operations the constant

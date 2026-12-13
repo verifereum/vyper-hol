@@ -12,7 +12,8 @@ Ancestors
   vyperCallOutcomeStorage vyperEvalOutcomeSuffix vyperTypeInvariants
   vyperTypeEvalSoundness vyperTypeExprResult vyperRuntimeAccounts
   vyperExprNoControl vyperPlaceInvariants vyperTypeExprSoundness
-  vyperTypeStoragePreservation exprSimMapKey exprOperandVar exprSimWordArgs
+  vyperTypeStoragePreservation vyperTypeEvalCaseProofs[qualified] vyperTypeArgFits[qualified]
+  exprSimMapKey exprOperandVar exprSimWordArgs
   vyperStorageLayoutSafety vyperStorageBackend vyperHashMapStorage accountsRelProps
   vyperTypeValues vyperLookupStorage
   exprSimTopLevelProps compileEnv loweringStateRelDefs finite_map
@@ -501,11 +502,31 @@ Proof
   metis_tac[]
 QED
 
+Theorem mapping_declared_key_evaluates[local]:
+  (expr_body_pre cenv cx env (Subscript ann obj idx) es \/
+   expr_map_pre cenv cx env (Subscript ann obj idx) es) /\
+  place_type cenv obj = MapPT kt vt ==>
+  ?tv. evaluate_type (get_tenv cx) kt = SOME tv
+Proof
+  strip_tac >>
+  `expr_map_pre cenv cx env obj es` by
+    metis_tac[expr_body_pre_map_subscript_base, expr_map_pre_subscript_base] >>
+  drule_all expr_map_pre_checked_type >> strip_tac >>
+  `env_consistent env cx es` by
+    fs[expr_map_pre_def, expr_sim_inv_def] >>
+  drule_all vyperTypeEvalCaseProofsTheory.type_place_expr_well_formed_vtype_stmt >>
+  simp[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+  `env.type_defs = get_tenv cx` by
+    fs[vyperTypeInvariantsTheory.env_consistent_def,
+       vyperTypeInvariantsTheory.env_context_consistent_def] >>
+  simp[]
+QED
+
 Theorem mapping_subscript_key_type:
   (expr_body_pre cenv cx env (Subscript ann obj idx) es \/
    expr_map_pre cenv cx env (Subscript ann obj idx) es) /\
   place_type cenv obj = MapPT kt vt ==>
-  expr_type idx = kt /\ hashmap_key_type kt
+  arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt
 Proof
   strip_tac >>
   `expr_map_pre cenv cx env obj es` by
@@ -526,16 +547,17 @@ Theorem mapping_subscript_key_typed:
   place_type cenv obj = MapPT kt vt /\
   eval_expr cx obj es = (INL bres,em) /\
   (do ir <- eval_expr cx idx; read_result cx ir od) em = (INL kv,en) ==>
-  expr_sim_inv cenv cx env en /\ expr_type idx = kt /\
+  expr_sim_inv cenv cx env en /\ arg_type_fits (expr_type idx) kt /\
   hashmap_key_type kt /\
   ?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv kv
 Proof
-  strip_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   `expr_body_pre cenv cx env idx em` by
     metis_tac[mapping_subscript_index_pre] >>
-  `expr_type idx = kt /\ hashmap_key_type kt` by
+  `arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt` by
     metis_tac[mapping_subscript_key_type] >>
   drule_all expr_body_pre_eval >> strip_tac >>
+  drule_all mapping_declared_key_evaluates >> strip_tac >>
   gvs[vyperTypeExprResultTheory.expr_result_typed_def,
       vyperTypeExprSoundnessTheory.expr_runtime_typed_def,
       vyperTypeExprSoundnessTheory.value_runtime_typed_def,
@@ -543,7 +565,7 @@ Proof
   `env.type_defs = get_tenv cx` by
     gvs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
         vyperTypeInvariantsTheory.env_context_consistent_def] >>
-  metis_tac[]
+  metis_tac[cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type]
 QED
 
 Theorem mapping_subscript_marked_success:
@@ -556,7 +578,7 @@ Theorem mapping_subscript_marked_success:
     (bind (eval_expr cx idx) (read_result cx))
     (mid with gas_obs := [],t) right (INL kv) fin (OK u) ==>
   expr_sim_inv cenv cx env (fin with gas_obs := []) /\
-  expr_type idx = kt /\ hashmap_key_type kt /\
+  arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt /\
   (?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv kv) /\
   MAP FDOM es.scopes = MAP FDOM mid.scopes /\
   MAP FDOM mid.scopes = MAP FDOM fin.scopes
@@ -564,7 +586,7 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   `expr_body_pre cenv cx env idx (mid with gas_obs := [])` by
     (drule_all mapping_subscript_marked_index_pre >> simp[]) >>
-  `expr_type idx = kt /\ hashmap_key_type kt` by
+  `arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt` by
     (drule_all mapping_subscript_key_type >> simp[]) >>
   `bind (eval_expr cx idx) (read_result cx)
      (mid with gas_obs := gas_explicit right t.vs_gas_readings) =
@@ -586,6 +608,7 @@ Proof
      pure_rewrite_tac[gas_marked_exec_def] >>
      disch_then (CONJUNCTS_THEN2 (qspec_then `[]` mp_tac) kall_tac) >>
      simp[] >> disch_then (mp_tac o MATCH_MP vyperEvalExprPreservesScopesDomTheory.eval_expr_preserves_scopes_dom) >> simp[]) >>
+  drule_all mapping_declared_key_evaluates >> strip_tac >>
   gvs[vyperTypeExprResultTheory.expr_result_typed_def,
       vyperTypeExprSoundnessTheory.expr_runtime_typed_def,
       vyperTypeExprSoundnessTheory.value_runtime_typed_def,
@@ -593,7 +616,7 @@ Proof
   `env.type_defs = get_tenv cx` by
     gvs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
         vyperTypeInvariantsTheory.env_context_consistent_def] >>
-  metis_tac[]
+  metis_tac[cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type]
 QED
 
 Theorem mapping_subscript_selection_success:
@@ -757,7 +780,7 @@ Triviality mapping_literal_key:
   eval_expr cx obj es = (INL bres,em) /\
   is_bytestring_type kt /\ bytestring_literal_hash idx = SOME h ==>
   ?kv. (!s. bind (eval_expr cx idx) (read_result cx) s = (INL kv,s)) /\
-    expr_sim_inv cenv cx env em /\ expr_type idx = kt /\ hashmap_key_type kt /\
+    expr_sim_inv cenv cx env em /\ arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt /\
     (?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv kv) /\
     h = encode_hashmap_key kt kv
 Proof
@@ -860,7 +883,7 @@ Theorem compile_mapping_subscript_outcome:
          (ValueSubscript kv) ef = (INL tv,ee) /\
        valid_horizon cx st0 H ee.storage_trace /\
        storage_well_formed_on cx ee (FST H) /\
-       expr_type idx = kt /\ hashmap_key_type kt /\
+       arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt /\
        (?key_ty. evaluate_type (get_tenv cx) kt = SOME key_ty /\
                  value_has_type key_ty kv) /\
        expr_sim_inv cenv cx env ee /\ vv = LocatedValue tp p /\
@@ -1014,11 +1037,14 @@ Proof
      drule gas_path_normal >> simp[]) >>
   `nocalls ==> int_calls_expr idx = []` by
     metis_tac[int_calls_subscript_operands] >>
+  `expr_body_pre cenv cx env idx mid` by
+    (qpat_assum `expr_body_pre cenv cx env idx (mid with gas_obs := [])`
+       (ACCEPT_TAC o REWRITE_RULE [expr_body_pre_gas_obs])) >>
   `expr_sim ctx func cenv cx (expr_type idx) idx (mid with gas_obs := [])` by
     (qpat_x_assum `expr_sim_case _ _ _ _ _ _` mp_tac >>
      simp[expr_sim_case_def] >> disch_then irule >> simp[] >>
      qexists `env` >>
-     qpat_x_assum `expr_body_pre _ _ _ idx _` mp_tac >> simp[]) >>
+     qpat_x_assum `expr_body_pre _ _ _ idx (mid with gas_obs := [])` mp_tac >> simp[]) >>
   qpat_x_assum `expr_sim _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_def] >>
   disch_then (qspecl_then [`st0`, `sm`, `sn`, `key`, `t`] mp_tac) >>
@@ -1042,7 +1068,7 @@ Proof
   simp[Abbr `start`] >>
   map_every qx_gen_tac [`imarks`, `kv`, `fin`, `it`] >> strip_tac >>
   `expr_sim_inv cenv cx env (fin with gas_obs := []) /\
-   expr_type idx = kt /\ hashmap_key_type kt /\
+   arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt /\
    (?key_ty. evaluate_type (get_tenv cx) kt = SOME key_ty /\
              value_has_type key_ty kv) /\
    MAP FDOM es.scopes = MAP FDOM mid.scopes /\
@@ -1086,6 +1112,19 @@ Proof
          (impl_tac >- first_assum ACCEPT_TAC) >>
          BETA_TAC >> strip_tac >> gvs[]) >>
      simp[]) >>
+  `expr_body_pre cenv cx env idx
+     (mid with gas_obs := gas_explicit imarks t.vs_gas_readings)` by
+    (qpat_assum `expr_body_pre cenv cx env idx mid`
+       (fn th => simp[expr_body_pre_gas_obs, th])) >>
+  `?actual_tv. evaluate_type (get_tenv cx) (expr_type idx) = SOME actual_tv /\
+     value_has_type actual_tv kv` by
+    (drule_all (SRULE [SF ETA_ss] expr_body_pre_eval) >> strip_tac >>
+     fs[vyperTypeExprResultTheory.expr_result_typed_def,
+        vyperTypeExprSoundnessTheory.expr_runtime_typed_def,
+        vyperTypeInvariantsTheory.value_result_typed_def,
+        expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
+        vyperTypeInvariantsTheory.env_context_consistent_def] >> metis_tac[]) >>
+  drule_all arg_type_fits_hashmap_key >> strip_tac >>
   `?out. gas_marked_path F ctx func it 0 (OK out) /\
      eval_operand slot out = SOME (hashmap_slot base_slot (encode_hashmap_key kt kv)) /\
      (!H. valid_horizon cx st0 H fin.storage_trace ==>
@@ -1095,13 +1134,16 @@ Proof
         pure_frame cenv func (mid with gas_obs := []) sm t out) /\
      out.vs_current_bb = sb.cs_current_bb /\
      out.vs_inst_idx = LENGTH sb.cs_current_insts` by
-    (simp[] >> match_mp_tac (SRULE [] (Q.INST
+    (simp[] >>
+     qpat_assum `!v. encode_hashmap_key (expr_type idx) v = encode_hashmap_key kt v`
+       (fn eq => match_mp_tac (REWRITE_RULE [eq] (SRULE [] (Q.INST
        [`en` |-> `fin with gas_obs := []`,
         `em` |-> `mid with gas_obs := []`,
         `H0` |-> `storage_trace_horizon fin.storage_trace`,
-        `base_op` |-> `vv_operand bvv`, `tv` |-> `key_ty`]
+        `base_op` |-> `vv_operand bvv`, `tv` |-> `actual_tv`,
+        `kt` |-> `expr_type idx`]
        (INST_TYPE [alpha |-> ``:256``]
-          compile_mapping_index_success_tail_horizons))) >>
+          compile_mapping_index_success_tail_horizons))))) >>
      fs[] >> metis_tac[]) >>
   `wb_frame cenv es (fin with gas_obs := []) sa s0 out` by
     (irule (Q.INST [`H` |-> `H0`]
@@ -1157,7 +1199,7 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `?kv. (!st. bind (eval_expr cx idx) (read_result cx) st = (INL kv,st)) /\
     expr_sim_inv cenv cx env (mid with gas_obs := []) /\
-    expr_type idx = kt /\ hashmap_key_type kt /\
+    arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt /\
     (?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv kv) /\
     h = encode_hashmap_key kt kv` by
     (irule mapping_literal_key >>
@@ -1422,7 +1464,7 @@ Proof
        record_storage_event_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   rename1 `evaluate_type (get_tenv cx) ann = SOME tvt` >>
-  `MEM (tr,hashmap_slot base_slot (encode_hashmap_key (expr_type idx) kv),tvt) (FST H) /\
+  `MEM (tr,hashmap_slot base_slot (encode_hashmap_key kt kv),tvt) (FST H) /\
    regions_consistent (FST H)` by
     (fs[valid_horizon_def, storage_observations_ok_def,
         storage_trace_regions_def, EVERY_APPEND, EVERY_MEM]) >>
@@ -1430,7 +1472,7 @@ Proof
   drule_all (SRULE [] (Q.INST
     [`es` |-> `ef with storage_trace := ef.storage_trace ++
       [StorageRoot tr
-        (w2n (hashmap_slot base_slot (encode_hashmap_key (expr_type idx) kv))) tvt]`]
+        (w2n (hashmap_slot base_slot (encode_hashmap_key kt kv))) tvt]`]
     mapping_leaf_vv_holds)) >> strip_tac >>
   simp[vv_post_def, expr_type_def, vv_at_def, vv_place_ptr_def,
        contextTheory.mk_ptr_def, eval_operand_def] >>

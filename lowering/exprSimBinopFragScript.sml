@@ -29,6 +29,7 @@ Ancestors
   exprLowering compileEnv exprLoweringProps emitHelperProps arithmeticProps
   vyperAST vyperInterpreter vyperState vyperTypeSystem vyperTypeCallGraph
   vyperTyping vyperTypeInvariants vyperTypeExprResult vyperTypeExprSoundness
+  aggregateEvaluatedLayout vyperTypeArgFits exprSimSource
 Libs
   emitTacticsLib
 
@@ -1429,8 +1430,11 @@ Theorem binop_frag_rest_any:
     binop_frag ctx func cenv cx bop t1 ann bl el tys v1 v2 es0
 Proof
   rpt gen_tac >> strip_tac >>
+  `is_word_type t1` by metis_tac[word_value_type_word] >>
   `t2 = t1` by
-    (qpat_x_assum `MEM _ _` mp_tac >> rw[] >> gvs[well_typed_binop_def]) >>
+    (qpat_x_assum `MEM _ _` mp_tac >> rw[] >> gvs[well_typed_binop_def] >>
+     metis_tac[arg_type_fits_word_type, arg_type_fits_prim_word,
+               membership_element_word_boundary]) >>
   qpat_x_assum `t2 = t1` SUBST_ALL_TAC >>
   `tv2 = tv1` by gvs[] >> pop_assum SUBST_ALL_TAC >>
   Cases_on `bop = And \/ bop = Or \/ bop = XOr`
