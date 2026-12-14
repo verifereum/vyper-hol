@@ -27,7 +27,7 @@ Proof
 QED
 
 Theorem af_rewrite_first_prov_reached:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable vs0 ctx stk PG G tn fn inst s /\
   EVERY (\f. wf_function f /\ wf_ssa f /\ fn_inst_wf f) ctx.ctx_functions /\
   af_rewrite_inst (dfg_build_function fn) info inst = SOME result ==>
   first_prov G result.inst_operands = first_prov G inst.inst_operands

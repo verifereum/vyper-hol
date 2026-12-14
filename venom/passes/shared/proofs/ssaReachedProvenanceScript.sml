@@ -237,7 +237,7 @@ Theorem frame_reachable_ssa_provenance:
   !vs0 ctx stk PG G tn fn i s.
     frame_reachable vs0 ctx stk PG G tn fn i s ==>
     EVERY (\f. wf_function f /\ wf_ssa f /\ fn_inst_wf f) ctx.ctx_functions ==>
-    MEM fn ctx.ctx_functions /\ fn_reachable fn s.vs_current_bb /\
+    MEM fn ctx.ctx_functions /\ active_inst fn i s /\ fn_reachable fn s.vs_current_bb /\
     fn_boundary fn (\v. !di. MEM di (fn_insts fn) /\ MEM v di.inst_outputs /\
       (di.inst_opcode = ASSIGN \/ di.inst_opcode = ADD) ==>
       FLOOKUP G v = first_prov G di.inst_operands) s /\
