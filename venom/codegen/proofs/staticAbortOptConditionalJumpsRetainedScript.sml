@@ -2,6 +2,7 @@ Theory staticAbortOptConditionalJumpsRetained
 Ancestors
   asmSplice asmOptimizer staticAbortStraight stackOpAsmSim asmSem
   asmIR alist arithmetic finite_map list option pair words
+  staticAbortTrace
 
 Theorem conditional_jump_retained_row:
   !p q b i cc h tx bx (edge:(num#num)->bool) pc height tag boolean.
@@ -25,7 +26,7 @@ Theorem conditional_jump_retained_row:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop (asm_op_arity name)
         else
           (case ALOOKUP dup_table name of
