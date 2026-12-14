@@ -154,6 +154,17 @@ Proof
   simp[Once joint_transition_cases] >> metis_tac[]
 QED
 
+Theorem joint_transition_straight:
+  joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev q /\
+  inst.inst_opcode <> INVOKE /\
+  (!ret post. step_inst_base inst s <> IntRet ret post) /\
+  (!post. step_inst_base inst s = OK post ==> ~is_terminator inst.inst_opcode) ==>
+  ?fuel post. ev = SOME (OriginOrdinary fuel post)
+Proof
+  simp[Once joint_transition_cases] >> rpt strip_tac >>
+  gvs[step_inst_non_invoke] >> metis_tac[]
+QED
+
 Theorem joint_transition_block_iff:
   joint_transition ctx (JointConfig stk PG G tn fn inst s oms om hs h)
     (SOME (OriginBlock fuel post)) q <=>

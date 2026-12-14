@@ -42,11 +42,14 @@ Proof
   simp[joint_segment_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all decodeStopReachTheory.decode_frame_window >> strip_tac >>
-  `!fuel ret post. step_inst fuel C i s <> IntRet ret post` by
-    metis_tac[step_inst_non_invoke, opcodeClassTheory.step_inst_base_no_intret] >>
-  qhdtm_x_assum `joint_transition`
-    (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
-  gvs[] >> first_x_assum irule >>
+  `!ret post. step_inst_base i s <> IntRet ret post` by
+    metis_tac[opcodeClassTheory.step_inst_base_no_intret] >>
+  mp_tac (Q.INST [`inst` |-> `i`, `ev` |-> `edge0`, `q` |-> `edge1`]
+    joint_transition_straight) >> simp[] >> strip_tac >>
+  qpat_x_assum `edge0 = SOME _` SUBST_ALL_TAC >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp_tac bool_ss [joint_transition_ordinary] >>
+  strip_tac >> gvs[] >> first_x_assum irule >>
   qmatch_asmsub_abbrev_tac `joint_segment C dst path _` >>
   qexists_tac `dst` >> simp[Abbr `dst`] >>
   rename1 `step_inst fuel C j st = OK post` >>

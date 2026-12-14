@@ -4270,13 +4270,7 @@ Resume scfg_context_edge_frame_back[restrict]:
 QED
 Finalise scfg_context_edge_frame_back
 
-Theorem scfg_frame_reachable_functions:
-  !vs C stk PG G tn f i s. frame_reachable vs C stk PG G tn f i s ==>
-    MEM f C.ctx_functions /\ EVERY (\cf. MEM cf.cf_fn C.ctx_functions) stk
-Proof
-  ho_match_mp_tac frame_reachable_ind >> simp[] >> rpt strip_tac >>
-  metis_tac[lookup_function_MEM]
-QED
+Theorem scfg_frame_reachable_functions = ptrSafeRunTheory.frame_reachable_functions_member
 
 Theorem scfg_frame_reachable_wf:
   frame_reachable vs C stk PG G tn f i s /\

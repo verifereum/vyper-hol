@@ -293,18 +293,24 @@ Triviality layout_decode_prefix_next:
     decode_abort_prefix_at bb t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx
 Proof
-  simp[Once joint_transition_cases] >>
-  disch_then (CONJUNCTS_THEN2 strip_assume_tac strip_assume_tac) >> gvs[] >>
+  strip_tac >>
+  `active_inst fn inst s` by
+    (qpat_assum `joint_transition _ _ _ _`
+       (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
+     gvs[]) >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (irule decodeStopReachTheory.active_inst_selected_block >> qexists_tac `fn` >>
-     asm_simp_tac std_ss [] >> metis_tac[]) >>
+    (irule decodeStopReachTheory.active_inst_selected_block >>
+     qexists_tac `fn` >> asm_rewrite_tac[] >> metis_tac[]) >>
   drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
-  gvs[]
-  >~ [`F`] >- (drule venomRetPropsTheory.step_inst_IntRet_opcode >>
-      disch_then (strip_assume_tac o REWRITE_RULE [callLayoutDefsTheory.is_raw_return_opcode_def]) >>
-      gvs[is_terminator_def]) >>
-  qpat_assum `!fuel ctx t. step_inst fuel ctx inst s = OK t ==> _`
-    (qspecl_then [`fuel`, `C`, `s'`] mp_tac) >> simp[]
+  `!ret post. step_inst_base inst s <> IntRet ret post` by
+    metis_tac[opcodeClassTheory.step_inst_base_no_intret] >>
+  mp_tac (Q.INST [`ev` |-> `ev`, `q` |-> `q'`] joint_transition_straight) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qpat_x_assum `ev = SOME _` SUBST_ALL_TAC >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp_tac bool_ss [joint_transition_ordinary] >> strip_tac >>
+  qpat_assum `!a ctx t. step_inst a ctx inst s = OK t ==> _`
+    (qspecl_then [`fuel`, `C`, `post`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem layout_joint_after_decode:

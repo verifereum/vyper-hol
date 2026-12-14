@@ -3,6 +3,28 @@ Ancestors
   dftDecodePairedRead ptrDiscipline decodeAbortDefs venomInst venomState venomExecSemantics
   finite_map pred_set words list rich_list arithmetic
 
+Theorem decode_layout_move_bounds:
+  (!v b sz tag. FLOOKUP G v = SOME (b,sz) /\ tags v = SOME tag ==>
+    target tag b sz = b \/ target tag b sz + sz < 2 ** 254) /\
+  (!u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
+    0 < sz ==> tags u = tags v) /\
+  move = (\v. case tags v of NONE => FST (THE (FLOOKUP G v))
+    | SOME tag => target tag (FST (THE (FLOOKUP G v))) (SND (THE (FLOOKUP G v)))) ==>
+  (!v. tags v = NONE ==> move v = FST (THE (FLOOKUP G v))) /\
+  (!v b sz. FLOOKUP G v = SOME (b,sz) ==>
+    (move v = b \/ move v + sz < dimword (:256)) /\
+    (b + sz < 2 ** 254 ==> move v + sz < 2 ** 254)) /\
+  (!u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
+    0 < sz ==> move u = move v)
+Proof
+  strip_tac >> conj_tac >- simp[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> Cases_on `tags v` >> simp[] >>
+      rename1 `tags v = SOME tag` >>
+      `target tag b sz = b \/ target tag b sz + sz < 2 ** 254` by metis_tac[] >>
+      gvs[wordsTheory.dimword_def] >> decide_tac) >>
+  rpt strip_tac >> `tags u = tags v` by metis_tac[] >> simp[]
+QED
+
 Theorem pure_decode_run_unchanged_prefix:
   !code s. pure_decode_run code s ==>
     ?prefix tail.
