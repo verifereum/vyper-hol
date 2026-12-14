@@ -33,6 +33,15 @@ Definition id_before_def:
   id_before l a b <=> ?i j. i < j /\ j < LENGTH l /\ EL i l = a /\ EL j l = b
 End
 
+Theorem id_position_distinct:
+  ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\ i < LENGTH xs /\ j < LENGTH xs /\
+  (EL i xs).inst_id = (EL j xs).inst_id ==> i = j
+Proof
+  strip_tac >>
+  qspecl_then [`MAP (\i. i.inst_id) xs`,`i`,`j`] mp_tac ALL_DISTINCT_EL_IMP >>
+  simp[EL_MAP]
+QED
+
 Theorem id_before_map_el:
   i < j /\ j < LENGTH xs ==> id_before (MAP f xs) (f (EL i xs)) (f (EL j xs))
 Proof

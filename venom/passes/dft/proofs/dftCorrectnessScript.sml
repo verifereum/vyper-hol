@@ -1007,15 +1007,6 @@ Proof
   metis_tac[ALL_DISTINCT_EL_IMP, LENGTH_MAP, EL_MAP]
 QED
 
-Theorem id_position_distinct:
-  ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\ i < LENGTH xs /\ j < LENGTH xs /\
-  (EL i xs).inst_id = (EL j xs).inst_id ==> i = j
-Proof
-  strip_tac >>
-  qspecl_then [`MAP (\i. i.inst_id) xs`,`i`,`j`] mp_tac ALL_DISTINCT_EL_IMP >>
-  simp[EL_MAP]
-QED
-
 (* Two blocks in fn_blocks with the same label must be equal (under wf_function) *)
 Triviality wf_fn_same_label_eq:
   !fn bb1 bb2.

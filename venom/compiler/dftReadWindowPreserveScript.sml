@@ -178,7 +178,7 @@ Proof
   strip_tac >> gvs[is_flippable_def, is_commutative_def, is_comparator_def]
 QED
 
-Triviality dft_mapped_read_window_anchor:
+Triviality dft_mapped_read_window:
   src = bb.bb_instructions /\ dst = (dft_block order bb).bb_instructions /\
   bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) src) /\
   non_pseudo_defs_before_uses src /\
@@ -189,7 +189,10 @@ Triviality dft_mapped_read_window_anchor:
          (EL (f i) dst = EL i src \/
           is_flippable (EL i src).inst_opcode /\ EL (f i) dst = flip_operands (EL i src))) /\
       (!i. i < LENGTH dst ==> ?j. j < LENGTH src /\ f j = i) ==>
-  read_window_anchored dst (f k) (f m)
+  read_window_anchored dst (f k) (f m) /\
+  !p. f k < p /\ p <= f m ==>
+      (?q. k < q /\ q <= m /\ EL p dst = EL q src) \/
+      pure_decode_opcode (EL p dst).inst_opcode
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `src = bb.bb_instructions`
@@ -246,7 +249,8 @@ Proof
   `!r. f k < r /\ r <= f m ==>
       (pure_decode_opcode (EL r dst).inst_opcode \/ (EL r dst).inst_opcode = ASSERT) /\
       (!v. MEM (Var v) (EL r dst).inst_operands ==>
-         (?i. f k <= i /\ i < r /\ MEM v (EL i dst).inst_outputs) \/ anchored_before dst (f k) r v)` by
+         (?i. f k <= i /\ i < r /\ MEM v (EL i dst).inst_outputs) \/ anchored_before dst (f k) r v) /\
+      ((?q. k < q /\ q <= m /\ EL r dst = EL q src) \/ pure_decode_opcode (EL r dst).inst_opcode)` by
   (gen_tac >> strip_tac >>
     `LENGTH prefix <= r /\ r < LENGTH dst /\
      f k - LENGTH prefix < f m - LENGTH prefix /\
@@ -279,10 +283,64 @@ Proof
                read_window_operand_transport) >>
        impl_tac >- (rpt conj_tac >> metis_tac[]) >>
        disch_then (qspecl_then [`r`,`q`,`v`] mp_tac) >> metis_tac[]) >>
-    metis_tac[]) >>
+    qpat_assum `q < LENGTH src` (fn bound =>
+      qpat_assum `f q = r` (fn position =>
+      qpat_assum `!i. i < LENGTH src ==> _ /\ _ /\ _ /\ (pure_decode_opcode _ <=> _) /\ _`
+        (strip_assume_tac o PURE_ONCE_REWRITE_RULE [position] o C MATCH_MP bound o Q.SPEC `q`))) >>
+    fs[] >> disj1_tac >> qexists_tac `q` >> simp[]) >>
   fs[read_window_anchored_def] >>
   qpat_assum `!r. f k < r /\ r <= f m ==> _` (fn th =>
     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])
+QED
+
+Theorem dft_block_preserves_read_window:
+  !bb order k m k' m'.
+    bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+    non_pseudo_defs_before_uses bb.bb_instructions /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
+    EVERY inst_wf bb.bb_instructions /\ read_window_anchored bb.bb_instructions k m /\
+    k' < m' /\ m' < LENGTH (dft_block order bb).bb_instructions /\
+    (EL k' (dft_block order bb).bb_instructions).inst_id = (EL k bb.bb_instructions).inst_id /\
+    (EL m' (dft_block order bb).bb_instructions).inst_id = (EL m bb.bb_instructions).inst_id ==>
+    read_window_anchored (dft_block order bb).bb_instructions k' m' /\
+    !p. k' < p /\ p <= m' ==>
+        (?q. k < q /\ q <= m /\
+             EL p (dft_block order bb).bb_instructions = EL q bb.bb_instructions) \/
+        pure_decode_opcode (EL p (dft_block order bb).bb_instructions).inst_opcode
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `src = bb.bb_instructions` >>
+  qabbrev_tac `dst = (dft_block order bb).bb_instructions` >>
+  `dft_block_rel bb (dft_block order bb)` by metis_tac[dft_block_rel_step, markerTheory.Abbrev_def] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) dst)` by
+    metis_tac[dft_block_rel_ids_distinct, markerTheory.Abbrev_def] >>
+  `?f. (!i. i < LENGTH src ==> f i < LENGTH dst /\
+         (EL (f i) dst).inst_id = (EL i src).inst_id /\
+         (EL (f i) dst = EL i src \/
+          is_flippable (EL i src).inst_opcode /\ EL (f i) dst = flip_operands (EL i src))) /\
+      (!i. i < LENGTH dst ==> ?j. j < LENGTH src /\ f j = i)` by
+    (mp_tac (Q.INST [`bb'` |-> `dft_block order bb`] dft_id_mapping) >>
+     simp[Abbr `src`, Abbr `dst`]) >>
+  `k < LENGTH src /\ m < LENGTH src /\ k' < LENGTH dst` by
+    (fs[read_window_anchored_def] >> decide_tac) >>
+  `k' = f k /\ m' = f m` by metis_tac[id_position_distinct] >>
+  mp_tac (Q.INST [`src` |-> `src`, `dst` |-> `dst`, `bb` |-> `bb`, `order` |-> `order`,
+                  `k` |-> `k`, `m` |-> `m`, `f` |-> `f`] dft_mapped_read_window) >>
+  fs[markerTheory.Abbrev_def]
+QED
+
+Theorem dft_block_preserves_read_window_anchor:
+  !bb order k m k' m'.
+    bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+    non_pseudo_defs_before_uses bb.bb_instructions /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
+    EVERY inst_wf bb.bb_instructions /\ read_window_anchored bb.bb_instructions k m /\
+    k' < m' /\ m' < LENGTH (dft_block order bb).bb_instructions /\
+    (EL k' (dft_block order bb).bb_instructions).inst_id = (EL k bb.bb_instructions).inst_id /\
+    (EL m' (dft_block order bb).bb_instructions).inst_id = (EL m bb.bb_instructions).inst_id ==>
+    read_window_anchored (dft_block order bb).bb_instructions k' m'
+Proof
+  metis_tac[dft_block_preserves_read_window]
 QED
 
 Triviality dft_block_read_assert_pair:
@@ -332,7 +390,7 @@ Proof
   `f k < f m` by decide_tac >>
   `read_window_anchored src k m` by metis_tac[] >>
   mp_tac (Q.INST [`src` |-> `src`, `dst` |-> `dst`, `bb` |-> `bb`, `order` |-> `order`,
-                  `k` |-> `k`, `m` |-> `m`, `f` |-> `f`] dft_mapped_read_window_anchor) >>
+                  `k` |-> `k`, `m` |-> `m`, `f` |-> `f`] dft_mapped_read_window) >>
   simp[markerTheory.Abbrev_def]
 QED
 

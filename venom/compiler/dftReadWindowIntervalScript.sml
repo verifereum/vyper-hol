@@ -103,7 +103,7 @@ Proof
   disch_then (qx_choose_then `i` (qx_choose_then `j` strip_assume_tac)) >>
   `j = p` by
     (qpat_x_assum `bi = bb.bb_instructions` kall_tac >>
-     metis_tac[dftCorrectnessTheory.id_position_distinct]) >>
+     metis_tac[id_position_distinct]) >>
   `i < k` by
     (spose_not_then assume_tac >>
      `i <= m` by decide_tac >>
