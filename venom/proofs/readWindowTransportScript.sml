@@ -408,24 +408,33 @@ Theorem decode_read_at_transport_same_window:
       EL (s.vs_inst_idx + j) bb.bb_instructions) ==>
   decode_read_at fn' inst t
 Proof
-  simp[decode_read_at_def] >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `?b. lookup_block _ _ = SOME b /\ _` strip_assume_tac >> gvs[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    metis_tac[decode_read_at_def, optionTheory.SOME_11] >>
+  drule_all decode_read_at_window >>
+  disch_then (fn th => qpat_assum `decode_read_at fn inst s`
+    (CONJUNCTS_THEN2 assume_tac (qx_choosel_then [`m`, `s'`, `out`] strip_assume_tac) o
+     REWRITE_RULE [th])) >>
   `s.vs_inst_idx < LENGTH bb.bb_instructions /\
    EL s.vs_inst_idx bb.bb_instructions = inst` by fs[get_instruction_def] >>
-  qpat_x_assum `decode_abort_prefix_at bb s` mp_tac >>
-  simp[decode_abort_prefix_at_def] >> strip_tac >>
   qpat_x_assum `!m. read_window_anchored _ _ m ==> _`
-    (qspec_then `m` mp_tac) >> simp[] >> strip_tac >>
+    (qspec_then `m` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   `s.vs_inst_idx < m /\ m < LENGTH bb.bb_instructions /\
    t.vs_inst_idx + (m - s.vs_inst_idx) < LENGTH bb'.bb_instructions /\
    t.vs_inst_idx < LENGTH bb'.bb_instructions` by fs[read_window_anchored_def] >>
   `EL t.vs_inst_idx bb'.bb_instructions = inst` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  simp[get_instruction_def, decode_abort_prefix_at_def] >>
+  `get_instruction bb' t.vs_inst_idx = SOME inst` by simp[get_instruction_def] >>
+  drule_all (Q.INST [`s` |-> `t`, `bb` |-> `bb'`, `fn` |-> `fn'`]
+    decode_read_at_window) >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN mask` by metis_tac[EL_MEM] >>
   `?t'. step_inst_base inst t = OK t' /\ execution_equiv mask s' t'` by
-    (irule read_window_step_execution_equiv >> simp[] >> qexists_tac `s` >> simp[]) >>
-  qexistsl_tac [`t.vs_inst_idx + (m - s.vs_inst_idx)`, `t'`] >>
+    (mp_tac (Q.INST [`s` |-> `s`, `s'` |-> `s'`, `t` |-> `t`,
+        `inst` |-> `inst`, `mask` |-> `mask`] read_window_step_execution_equiv) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[MEM]) >>
+     disch_then ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`t.vs_inst_idx + (m - s.vs_inst_idx)`, `t'`, `out`] >>
   simp[] >>
   `TAKE (m - s.vs_inst_idx) (DROP (SUC t.vs_inst_idx) bb'.bb_instructions) =
    TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions)` by
