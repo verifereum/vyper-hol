@@ -120,8 +120,7 @@ Proof
   irule ptr_output_suspended_descendant_separation_static >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (qexists `P` >> first_assum ACCEPT_TAC >> NO_TAC) >>
-  TRY (goal_assum (drule_at (Pat `ptr_chrono_history _ _ _ _`)) >>
-       asm_rewrite_tac[]) >>
+  TRY (goal_assum (drule_at (Pat `ptr_chrono_history _ _ _ _`))) >>
   metis_tac[]
 QED
 

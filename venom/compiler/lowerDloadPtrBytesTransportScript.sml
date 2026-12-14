@@ -437,7 +437,8 @@ Proof
   `2 = SUC (SUC 0)` by decide_tac >>
   pop_assum (fn th => pure_rewrite_tac[th]) >>
   simp[dload_prefix_match_def] >> rpt strip_tac >> gvs[] >>
-  gvs[step_inst_non_invoke, step_inst_base_def, exec_pure2_def, AllCaseEqs()] >>
+  gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  gvs[exec_pure2_def, AllCaseEqs()] >>
   simp[lookup_var_def, write_memory_with_expansion_def, update_var_def, FLOOKUP_UPDATE]
 QED
 

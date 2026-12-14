@@ -108,7 +108,8 @@ Proof
        `fn` |-> `fn`, `users` |-> `users`, `suffix` |-> `suffix`, `entry` |-> `entry`,
        `rest` |-> `rest`] fmp_retpc_prefix_tidx) >> simp[]) >>
   `terminates (step_inst 0 C inst s)` by
-    (irule fmp_stage_back_fmp_ops >> simp[] >> metis_tac[]) >>
+    (mp_tac (Q.INST [`k` |-> `0`] fmp_stage_back_fmp_ops) >>
+     asm_simp_tac bool_ss [MEM]) >>
   mp_tac (Q.INST [`fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`,
     `k` |-> `0`, `r` |-> `step_inst 0 C inst s`] fmp_stage_retpc_step) >>
   impl_tac >- simp[] >>
