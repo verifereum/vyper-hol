@@ -35,9 +35,10 @@ Triviality sue_copy_outputs_separate:
     i < j /\ j < LENGTH copies /\ MEM v (EL i copies).inst_outputs ==>
     ~MEM v (EL j copies).inst_outputs
 Proof
-  Induct >> simp[ALL_DISTINCT_APPEND] >> rpt gen_tac >>
-  Cases_on `i` >> Cases_on `j` >> simp[] >>
-  metis_tac[EL_MEM, MEM_FLAT, MEM_MAP]
+  rpt strip_tac >>
+  `i < LENGTH copies` by decide_tac >>
+  `i = j` by metis_tac[venomWfPropsTheory.all_distinct_outputs_unique_pos] >>
+  decide_tac
 QED
 
 Triviality sue_segment_copy_dda:

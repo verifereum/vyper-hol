@@ -351,20 +351,12 @@ Proof
   qexistsl_tac [`bb with bb_instructions := is`, `supply`,`v`,`pre`,`w`] >>
   pure_rewrite_tac [basic_block_accfupds, combinTheory.K_THM] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> disch_then strip_assume_tac >>
-  `MEM (EL i bb.bb_instructions) (fn_insts fn)` by
-    (simp[fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> qexists_tac `bb` >>
-     simp[EL_MEM] >> metis_tac[EL_MEM]) >>
-  `MEM x (fn_ir_vars fn)` by metis_tac[lowerDloadPtrStaticTheory.fn_ir_vars_operand] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  `MEM x u.irs_used_vars` by
-    (qpat_assum `ir_supply_covers_fn u fn` mp_tac >>
-     simp[NoAsms, venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-          venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >> metis_tac[]) >>
-  mp_tac (Q.INST [`bs` |-> `TAKE bi fn.fn_blocks`, `w` |-> `x`]
-    (Q.SPECL [`u`,`pre_blocks`,`supply`]
-      lowerDloadConfiguredOriginsTheory.lower_dload_blocks_supply_used_vars_mono)) >>
-  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC
+  rpt gen_tac >> strip_tac >>
+  `bb = EL bi fn.fn_blocks` by metis_tac[] >>
+  mp_tac (Q.INST [`v` |-> `supply`, `u` |-> `u`, `pre` |-> `pre_blocks`]
+    lowerDloadSafetyLocationsTheory.ld_block_supply_operands) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem ld_sync_decode_abort_prefix:

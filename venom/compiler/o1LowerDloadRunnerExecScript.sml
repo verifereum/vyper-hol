@@ -5,10 +5,10 @@ Ancestors
   o1LowerDloadRunnerEndpoints o1LowerDloadUnchangedFetch
   o1LowerDloadRunnerBoundary o1ContractSimplifyCfg o1ContractSimplifyCfgSrcFrame o1PassContract ptrDiscipline o1SafeUpto
   dretDesugarDefs fmpRestoreEraseProps opcodeClass o1PassLift
-  o1LowerDloadJointRelation o1LowerDloadOccurrence
+  o1LowerDloadJointRelation o1LowerDloadOccurrence o1LowerDloadJointCompare[qualified]
   passSimulationDefs venomExecSemantics venomExecProps venomInstProps
   venomInst venomWf contextCodegenRel list
-  decodeAbortBlock[qualified]
+  decodeAbortBlock[qualified] lowerDloadSafetyLocations[qualified]
 
 val ldExecClause = snd (dest_conj (fst (dest_imp
   (concl ld_runner_conditional_induction_events_fuel))));
@@ -97,29 +97,9 @@ Proof
      qpat_assum `!y id. FLOOKUP H y = SOME id ==> _`
        (qspecl_then [`x`,`id`] (drule_then strip_assume_tac)) >>
      fs[]) >>
-  `!x. FLOOKUP G x = SOME (b,z) /\ FLOOKUP H x = NONE ==> floor <= b` by
-    metis_tac[occurrence_env_ok_def] >>
-  `!id c. FLOOKUP sites id = SOME (b,c,z) ==> b+z <= floor` by
-    metis_tac[ld_dyn_floor_ok_def] >>
-  `!x id. FLOOKUP G x = SOME (b,z) ==> FLOOKUP H x = SOME id ==> b+z <= floor`
-    by metis_tac[] >>
-  Cases_on `FLOOKUP H u` >> Cases_on `FLOOKUP H v`
-  >- metis_tac[]
-  >- (`floor <= b /\ b+z <= floor` by metis_tac[] >> decide_tac)
-  >- (`floor <= b /\ b+z <= floor` by metis_tac[] >> decide_tac) >>
-  rename1 `FLOOKUP H u = SOME uid` >>
-  rename1 `FLOOKUP H v = SOME vid` >>
-  `FLOOKUP sites uid = SOME (b,reloc u,z) /\
-   FLOOKUP sites vid = SOME (b,reloc v,z)` by metis_tac[] >>
-  Cases_on `uid = vid`
-  >- (qpat_x_assum `uid = vid` SUBST_ALL_TAC >>
-      qpat_x_assum `FLOOKUP sites vid = SOME (b,reloc u,z)` mp_tac >>
-      asm_rewrite_tac [optionTheory.SOME_11, pairTheory.PAIR_EQ] >> simp[Once EQ_SYM_EQ]) >>
-  qpat_x_assum `ld_joint_geometry _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [ld_joint_geometry_def]) >>
-  qpat_x_assum `!id jd b c z d e w. _`
-    (qspecl_then [`uid`, `vid`, `b`, `reloc u`, `z`, `b`, `reloc v`, `z`] mp_tac) >>
-  simp[] >> decide_tac
+  mp_tac o1LowerDloadJointCompareTheory.ld_decode_positive_occurrence >>
+  impl_tac >- metis_tac[] >>
+  metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]
 QED
 
 Triviality ld_decode_var_relocation:
@@ -165,30 +145,14 @@ Triviality ld_decode_supplement_vars:
     u.vs_data_section = t.vs_data_section
 Proof
   strip_tac >>
-  qabbrev_tac `u = t with vs_vars :=
-    FUNION (DRESTRICT t.vs_vars (set (fn_ir_vars fn)))
-           (DRESTRICT s.vs_vars (COMPL (set (fn_ir_vars fn))))` >>
-  `!v. lookup_var v u =
-       if MEM v (fn_ir_vars fn) then lookup_var v t else lookup_var v s` by
-    (simp[Abbr `u`, venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_FUNION,
-          finite_mapTheory.FLOOKUP_DRESTRICT] >>
-     gen_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
-     Cases_on `FLOOKUP t.vs_vars v` >> simp[]) >>
-  qexists_tac `u` >>
-  `execution_frame u = execution_frame t /\
-   u.vs_labels = t.vs_labels /\ u.vs_call_ctx = t.vs_call_ctx /\
-   u.vs_returndata = t.vs_returndata /\ u.vs_code = t.vs_code /\
-   u.vs_data_section = t.vs_data_section` by simp[Abbr `u`] >>
-  conj_tac
-  >- (asm_simp_tac bool_ss [stateEquivTheory.execution_equiv_def] >> simp[]) >>
-  simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
-      `FLOOKUP G v = NONE` by
-        (fs[pred_setTheory.SUBSET_DEF, finite_mapTheory.FLOOKUP_DEF] >> metis_tac[]) >>
-      Cases_on `lookup_var v s` >> asm_rewrite_tac[reloc_var_val_def, optionTheory.option_CLAUSES]) >>
-  rpt strip_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
-  metis_tac[venomStateTheory.lookup_var_def, o1LowerDloadEnvironmentTheory.ld_env_lookup_defined]
+  mp_tac lowerDloadSafetyLocationsTheory.ld_decode_supplement >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> conj_tac
+      >- (rpt strip_tac >>
+          fs[pred_setTheory.SUBSET_DEF, finite_mapTheory.FLOOKUP_DEF] >> metis_tac[]) >>
+      rpt strip_tac >>
+      metis_tac[venomStateTheory.lookup_var_def, o1LowerDloadEnvironmentTheory.ld_env_lookup_defined]) >>
+  simp[]
 QED
 
 Triviality ld_joint_decode_supply:
@@ -227,16 +191,9 @@ Proof
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME (EL k fn'.fn_blocks)` by
     (irule MEM_lookup_block >> simp[]) >>
   qexistsl_tac [`EL k fn'.fn_blocks`, `u1`, `u2`, `expanded`, `u3`] >>
-  asm_rewrite_tac[] >> rpt strip_tac >>
-  `MEM (EL i (EL k fn.fn_blocks).bb_instructions) (fn_insts fn)` by
-    (simp[fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-     qexists_tac `EL k fn.fn_blocks` >> simp[EL_MEM]) >>
-  `MEM x (fn_ir_vars fn)` by
-    (irule lowerDloadPtrStaticTheory.fn_ir_vars_operand >> metis_tac[]) >>
-  drule lowerDloadConfiguredOriginsTheory.lower_dload_blocks_supply_used_vars_mono >>
-  disch_then irule >>
-  fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def, venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
-  metis_tac[]
+  asm_rewrite_tac[] >>
+  rpt strip_tac >>
+  metis_tac[lowerDloadSafetyLocationsTheory.ld_block_supply_operands]
 QED
 
 Triviality ld_joint_decode_relocation:
