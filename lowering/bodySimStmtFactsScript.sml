@@ -46,7 +46,6 @@ Proof
      gvs[expr_sim_inv_mods_def] >> metis_tac[]) >>
   qpat_x_assum `expr_sim_inv_mods _ _ _ _ _` mp_tac >>
   simp[expr_sim_inv_mods_def] >> strip_tac >>
-  drule_all_then assume_tac eval_expr_popped_keys_indexed >>
   qspecl_then [`cx`, `e`] (mp_tac o CONJUNCT1)
     (cj 5 eval_scc_type_sound_mutual) >>
   disch_then (qspecl_then [`env`, `es`, `res`, `es'`] mp_tac) >>
