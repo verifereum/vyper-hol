@@ -92,7 +92,8 @@ Proof
   conj_tac
   >- (drule_all fmp_dalloca_sites >> simp[venomStateTheory.update_var_def]) >>
   conj_tac
-  >- (qexists_tac `floor` >> simp[] >> irule fmp_dalloca_memory >>
+  >- (qexists_tac `floor` >> conj_tac >- first_assum ACCEPT_TAC >>
+      irule fmp_dalloca_memory >>
       simp[venomStateTheory.update_var_def] >> metis_tac[]) >>
   irule fmp_dalloca_shared_fields >> metis_tac[]
 QED

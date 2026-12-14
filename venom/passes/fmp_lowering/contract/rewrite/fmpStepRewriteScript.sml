@@ -5,7 +5,7 @@ Theory fmpStepRewrite
 Ancestors
   fmpLowerDefs fmpLowerProps fmpLowerInvokeProps fmpStepSupply fmpStepReclaim
   fmpStepChunk fmpStepList fmpLowerIndexedProps
-  unitShapeDefs venomWf venomInst list dretDesugarProofs
+  unitShapeDefs venomWf venomInst list dretDesugarProofs o2UnitShapeDefs o2UnitShapeProps
 
 Theorem fmp_lower_inst_wf:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\ inst_wf inst ==>
@@ -27,45 +27,60 @@ Proof
   simp[fmp_lower_inst_ordinary, AllCaseEqs()] >> rpt strip_tac >> gvs[]
 QED
 
+Theorem fmp_lower_inst_shape_ok_at:
+  fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\ inst_shape_ok_at shape inst ==>
+  EVERY (inst_shape_ok_at shape) out
+Proof
+  strip_tac >> Cases_on `MEM inst.inst_opcode [DALLOCA; DRET; GETFMP; SETFMP; RETFMP; INVOKE]`
+  >- (`inst_shape_ok inst` by (
+        mp_tac inst_shape_ok_at_regular_opcode >> gvs[]) >>
+      `EVERY inst_shape_ok out` by
+       (Cases_on `inst.inst_opcode = DALLOCA`
+          >- (rpt strip_tac >>
+              gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs(),
+                  venomInstTheory.mk_inst_def] >>
+              gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
+                  stackPlanTypesTheory.is_label_operand_def, AllCaseEqs()] >>
+              Cases_on `size_op` >> gvs[stackPlanTypesTheory.is_label_operand_def]) >>
+          Cases_on `inst.inst_opcode = DRET`
+          >- (rpt strip_tac >> gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def]) >>
+          Cases_on `inst.inst_opcode = GETFMP`
+          >- (rpt strip_tac >>
+              gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
+              gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
+                  stackPlanTypesTheory.is_label_operand_def]) >>
+          Cases_on `inst.inst_opcode = SETFMP`
+          >- (rpt strip_tac >>
+              gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
+              gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
+                  stackPlanTypesTheory.is_label_operand_def, AllCaseEqs()]) >>
+          Cases_on `inst.inst_opcode = RETFMP`
+          >- (rpt strip_tac >>
+              gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
+              gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
+                  stackPlanTypesTheory.is_label_operand_def] >>
+              `EVERY (\op. ~is_label_operand op)
+                 (FRONT inst.inst_operands ++ [LAST inst.inst_operands])` by
+                metis_tac[APPEND_FRONT_LAST] >> gvs[EVERY_APPEND]) >>
+          Cases_on `inst.inst_opcode = INVOKE`
+          >- (rpt strip_tac >>
+              gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
+              drule fmp_resolve_invoke_some >> strip_tac >>
+              gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def] >>
+              IF_CASES_TAC >>
+              simp[stackPlanTypesTheory.is_label_operand_def]) >>
+          simp[fmp_lower_inst_ordinary, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
+      irule EVERY_MONOTONIC >> goal_assum (drule_at Any) >>
+      metis_tac[inst_shape_ok_at_from_o1]) >>
+  fs[fmp_lower_inst_ordinary, AllCaseEqs()] >> gvs[]
+QED
+
 Theorem fmp_lower_inst_shape_ok:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\ inst_shape_ok inst ==>
   EVERY inst_shape_ok out
 Proof
-  Cases_on `inst.inst_opcode = DALLOCA`
-  >- (rpt strip_tac >>
-      gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs(),
-          venomInstTheory.mk_inst_def] >>
-      gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
-          stackPlanTypesTheory.is_label_operand_def, AllCaseEqs()] >>
-      Cases_on `size_op` >> gvs[stackPlanTypesTheory.is_label_operand_def]) >>
-  Cases_on `inst.inst_opcode = DRET`
-  >- (rpt strip_tac >> gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def]) >>
-  Cases_on `inst.inst_opcode = GETFMP`
-  >- (rpt strip_tac >>
-      gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
-      gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
-          stackPlanTypesTheory.is_label_operand_def]) >>
-  Cases_on `inst.inst_opcode = SETFMP`
-  >- (rpt strip_tac >>
-      gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
-      gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
-          stackPlanTypesTheory.is_label_operand_def, AllCaseEqs()]) >>
-  Cases_on `inst.inst_opcode = RETFMP`
-  >- (rpt strip_tac >>
-      gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
-      gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
-          stackPlanTypesTheory.is_label_operand_def] >>
-      `EVERY (\op. ~is_label_operand op)
-         (FRONT inst.inst_operands ++ [LAST inst.inst_operands])` by
-        metis_tac[APPEND_FRONT_LAST] >> gvs[EVERY_APPEND]) >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (rpt strip_tac >>
-      gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
-      drule fmp_resolve_invoke_some >> strip_tac >>
-      gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def] >>
-      IF_CASES_TAC >>
-      simp[stackPlanTypesTheory.is_label_operand_def]) >>
-  simp[fmp_lower_inst_ordinary, AllCaseEqs()] >> rpt strip_tac >> gvs[]
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_inst_shape_ok_at))
 QED
 
 Theorem fmp_emit_restores_every:
@@ -129,13 +144,21 @@ Proof
   simp[venomInstTheory.mk_inst_def, inst_wf_def]
 QED
 
-Theorem fmp_emit_restores_shape_ok:
-  fmp_emit_restores runner s bases = (out,s') ==> EVERY inst_shape_ok out
+Theorem fmp_emit_restores_shape_ok_at:
+  fmp_emit_restores runner s bases = (out,s') ==> EVERY (inst_shape_ok_at shape) out
 Proof
   strip_tac >> irule fmp_emit_restores_every >>
   qexistsl [`bases`, `runner`, `s`, `s'`] >>
+  simp[] >> rpt strip_tac >> irule inst_shape_ok_at_from_o1 >>
   simp[venomInstTheory.mk_inst_def, inst_shape_ok_def, is_read0_opcode_def,
        label_positions_ok_def, stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Theorem fmp_emit_restores_shape_ok:
+  fmp_emit_restores runner s bases = (out,s') ==> EVERY inst_shape_ok out
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_emit_restores_shape_ok_at))
 QED
 
 Theorem fmp_lower_indexed_wf:
