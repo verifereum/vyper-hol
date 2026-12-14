@@ -14,18 +14,14 @@ Ancestors
 fun window_op op_tm =
   ``pure_decode_opcode ^op_tm \/ MEM ^op_tm [MLOAD; ILOAD; SHA3; ASSERT]``;
 
-Triviality window_opcode:
-  ^(window_op ``op:opcode``) ==> op <> PHI /\ ~is_terminator op
-Proof
-  metis_tac[read_window_opcode]
-QED
-
 Triviality window_indices:
   read_window_anchored xs k m ==>
   k < LENGTH xs /\ m < LENGTH xs /\
   ^(window_op ``(EL k xs).inst_opcode``) /\ ^(window_op ``(EL m xs).inst_opcode``)
 Proof
-  simp[read_window_anchored_def] >> metis_tac[LESS_TRANS]
+  strip_tac >>
+  `k <= m` by fs[read_window_anchored_def] >>
+  metis_tac[read_window_opcodes, LESS_EQ_REFL]
 QED
 
 Triviality window_not_last:
@@ -34,7 +30,7 @@ Triviality window_not_last:
   i < LENGTH (FRONT bb.bb_instructions)
 Proof
   strip_tac >>
-  `~is_terminator (EL i bb.bb_instructions).inst_opcode` by metis_tac[window_opcode] >>
+  `~is_terminator (EL i bb.bb_instructions).inst_opcode` by metis_tac[read_window_opcode] >>
   CCONTR_TAC >>
   `i = PRE (LENGTH bb.bb_instructions)` by (fs[listTheory.LENGTH_FRONT] >> decide_tac) >>
   metis_tac[bb_well_formed_def, LAST_EL]
@@ -44,7 +40,7 @@ Triviality window_after_phi_prefix:
   i < LENGTH xs /\ ^(window_op ``(EL i xs).inst_opcode``) ==> phi_prefix_length xs <= i
 Proof
   strip_tac >>
-  `(EL i xs).inst_opcode <> PHI` by metis_tac[window_opcode] >>
+  `(EL i xs).inst_opcode <> PHI` by metis_tac[read_window_opcode] >>
   CCONTR_TAC >>
   mp_tac (Q.SPEC `xs` phi_prefix_all_phi) >>
   PURE_REWRITE_TAC [EVERY_EL] >>
@@ -54,30 +50,34 @@ QED
 
 val window_after_phi_prefix = SIMP_RULE (srw_ss()) [] window_after_phi_prefix;
 
-Triviality fix_phi_window:
-  bb_well_formed bb /\ read_window_anchored bb.bb_instructions k m ==>
-  read_window_anchored (fix_phis_in_block ps bb).bb_instructions k m /\
-  get_instruction (fix_phis_in_block ps bb) k = get_instruction bb k /\
-  get_instruction (fix_phis_in_block ps bb) m = get_instruction bb m
+Triviality scfg_fix_phis_tail_el:
+  bb_well_formed bb /\ phi_prefix_length bb.bb_instructions <= i /\
+  i < LENGTH bb.bb_instructions ==>
+  i < LENGTH (fix_phis_in_block ps bb).bb_instructions /\
+  EL i (fix_phis_in_block ps bb).bb_instructions = EL i bb.bb_instructions
 Proof
   strip_tac >>
   qabbrev_tac `n = phi_prefix_length bb.bb_instructions` >>
-  `!i. n <= i ==> get_instruction (fix_phis_in_block ps bb) i = get_instruction bb i` by
-    (rpt strip_tac >> sym_tac >> irule scfg_fix_phis_tail_lookup >>
+  `get_instruction bb i = get_instruction (fix_phis_in_block ps bb) i` by
+    (irule scfg_fix_phis_tail_lookup >>
      qexistsl_tac [`TAKE n bb.bb_instructions`, `DROP n bb.bb_instructions`] >>
-     fs[Abbr `n`, LENGTH_TAKE_EQ, phi_prefix_length_le, TAKE_DROP, bb_well_formed_def] >>
-     irule scfg_phi_suffix_nonphi >> first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (mp_tac (Q.INST [`lo` |-> `n`, `hi` |-> `LENGTH bb.bb_instructions`,
-        `offset` |-> `0`, `xs` |-> `bb.bb_instructions`,
-        `ys` |-> `(fix_phis_in_block ps bb).bb_instructions`] read_window_anchored_interval) >>
-      simp[] >> disch_then irule >> rpt conj_tac
-      >- (unabbrev_all_tac >> metis_tac[window_after_phi_prefix])
-      >> rpt strip_tac >>
-      qpat_x_assum `!i. n <= i ==> _` (qspec_then `i` mp_tac) >>
-      simp[get_instruction_def, scfg_fix_phis_length]) >>
-  drule window_indices >>
-  simp[Abbr `n`] >> metis_tac[window_after_phi_prefix]
+     fs[Abbr `n`, LENGTH_TAKE_EQ, phi_prefix_length_le, bb_well_formed_def] >>
+     metis_tac[scfg_phi_suffix_nonphi]) >>
+  qpat_x_assum `get_instruction bb i = _` mp_tac >>
+  simp[get_instruction_def] >> IF_CASES_TAC >> simp[]
+QED
+
+Triviality fix_phi_window:
+  bb_well_formed bb /\ read_window_anchored bb.bb_instructions k m ==>
+  read_window_anchored (fix_phis_in_block ps bb).bb_instructions k m
+Proof
+  strip_tac >> qabbrev_tac `n = phi_prefix_length bb.bb_instructions` >>
+  mp_tac (Q.INST [`lo` |-> `n`, `hi` |-> `LENGTH bb.bb_instructions`,
+    `offset` |-> `0`, `xs` |-> `bb.bb_instructions`,
+    `ys` |-> `(fix_phis_in_block ps bb).bb_instructions`] read_window_anchored_interval) >>
+  simp[] >> disch_then irule >> rpt conj_tac
+  >- (unabbrev_all_tac >> metis_tac[window_after_phi_prefix]) >>
+  simp[Abbr `n`] >> metis_tac[scfg_fix_phis_tail_el]
 QED
 
 val windows = ``λf g. !lbl bb k m.
@@ -95,8 +95,8 @@ fun windows_between src dst =
 Triviality merge_left_window:
   bb_well_formed a /\ read_window_anchored a.bb_instructions k m ==> !b.
   read_window_anchored (FRONT a.bb_instructions ++ b.bb_instructions) k m /\
-  EL k (FRONT a.bb_instructions ++ b.bb_instructions) = EL k a.bb_instructions /\
-  EL m (FRONT a.bb_instructions ++ b.bb_instructions) = EL m a.bb_instructions
+  !i. k <= i /\ i <= m ==>
+    EL i (FRONT a.bb_instructions ++ b.bb_instructions) = EL i a.bb_instructions
 Proof
   strip_tac >> gen_tac >>
   `!i. i < LENGTH (FRONT a.bb_instructions) ==>
@@ -106,11 +106,13 @@ Proof
   drule window_indices >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `k < LENGTH (FRONT a.bb_instructions) /\ m < LENGTH (FRONT a.bb_instructions)` by
     metis_tac[window_not_last] >>
-  simp[] >>
-  mp_tac (Q.INST [`lo` |-> `0`, `hi` |-> `LENGTH (FRONT a.bb_instructions)`,
+  conj_tac
+  >- (mp_tac (Q.INST [`lo` |-> `0`, `hi` |-> `LENGTH (FRONT a.bb_instructions)`,
         `offset` |-> `0`, `xs` |-> `a.bb_instructions`,
         `ys` |-> `FRONT a.bb_instructions ++ b.bb_instructions`] read_window_anchored_interval) >>
-  simp[] >> metis_tac[SIMP_RULE (srw_ss()) [] window_not_last]
+  simp[] >> metis_tac[SIMP_RULE (srw_ss()) [] window_not_last]) >>
+  rpt strip_tac >>
+  metis_tac[LESS_EQ_LESS_TRANS]
 QED
 
 Triviality scfg_payload_execution_equiv:
@@ -147,8 +149,8 @@ Proof
   qabbrev_tac `image = scfg_bypass_image a.bb_label b.bb_label
     (HD (bb_succs b)) s.vs_current_bb` >>
   `!i. ^(window_op ``i.inst_opcode``) ==> image i = i` by
-    metis_tac[markerTheory.Abbrev_def, window_opcode, scfg_bypass_image_ordinary] >>
-  `image inst = inst` by fs[decode_read_at_def] >>
+    metis_tac[markerTheory.Abbrev_def, read_window_opcode, scfg_bypass_image_ordinary] >>
+  `image inst = inst` by metis_tac[decode_read_at_opcode, MEM] >>
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME (scfg_bypass_block a b bb)` by
     (drule scfg_bypass_lookup_eq >> disch_then (qspec_then `t.vs_current_bb` mp_tac) >> gvs[]) >>
   `(scfg_bypass_block a b bb).bb_instructions = MAP image bb.bb_instructions` by
@@ -164,27 +166,10 @@ Proof
   `read_window_anchored (MAP image bb.bb_instructions) t.vs_inst_idx m /\
     !i. t.vs_inst_idx <= i /\ i <= m ==>
       EL i (MAP image bb.bb_instructions) = EL i bb.bb_instructions` by
-    (irule scfg_window_image >> simp[Abbr `image`] >> metis_tac[window_opcode, scfg_bypass_image_ordinary]) >>
+    (irule scfg_window_image >> simp[Abbr `image`] >> metis_tac[read_window_opcode, scfg_bypass_image_ordinary]) >>
   simp[] >> rpt strip_tac >>
   `t.vs_inst_idx <= j + t.vs_inst_idx /\ j + t.vs_inst_idx <= m` by decide_tac >>
   metis_tac[]
-QED
-
-Triviality scfg_fix_phis_tail_read_index:
-  bb_well_formed bb /\ i < LENGTH bb.bb_instructions /\
-  ^(window_op ``(EL i bb.bb_instructions).inst_opcode``) ==>
-  EL i (fix_phis_in_block ps bb).bb_instructions = EL i bb.bb_instructions
-Proof
-  strip_tac >>
-  qabbrev_tac `n = phi_prefix_length bb.bb_instructions` >>
-  `n <= i` by fs[Abbr `n`, window_after_phi_prefix] >>
-  `get_instruction bb i = get_instruction (fix_phis_in_block ps bb) i` by
-    (irule scfg_fix_phis_tail_lookup >>
-     qexistsl_tac [`TAKE n bb.bb_instructions`, `DROP n bb.bb_instructions`] >>
-     fs[Abbr `n`, LENGTH_TAKE_EQ, phi_prefix_length_le, bb_well_formed_def] >>
-     metis_tac[scfg_phi_suffix_nonphi]) >>
-  qpat_x_assum `get_instruction bb i = _` mp_tac >>
-  simp[get_instruction_def] >> IF_CASES_TAC >> simp[]
 QED
 
 Theorem scfg_fix_all_phis_decode_read:
@@ -203,9 +188,17 @@ Proof
   `s.vs_inst_idx < m` by fs[read_window_anchored_def] >>
   `s.vs_inst_idx + (m - s.vs_inst_idx) = m` by decide_tac
   >- metis_tac[fix_phi_window] >>
-  irule scfg_fix_phis_tail_read_index >> simp[] >>
   `s.vs_inst_idx <= j + s.vs_inst_idx /\ j + s.vs_inst_idx <= m` by decide_tac >>
-  drule_all read_window_opcodes >> simp[]
+  drule_all read_window_opcodes >> strip_tac >>
+  `phi_prefix_length bb.bb_instructions <= j + s.vs_inst_idx` by
+    (irule window_after_phi_prefix >> conj_tac >- first_assum ACCEPT_TAC >>
+     FIRST
+       [disj1_tac >> first_assum ACCEPT_TAC,
+        qpat_assum `MEM (EL (j + s.vs_inst_idx) bb.bb_instructions).inst_opcode
+          [MLOAD; ILOAD; SHA3; ASSERT]` mp_tac >>
+        simp_tac (srw_ss()) [MEM]]) >>
+  irule (cj 2 scfg_fix_phis_tail_el) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality scfg_chain_body_window:
@@ -218,11 +211,7 @@ Triviality scfg_chain_body_window:
   !i. k <= i /\ i <= m ==> EL (off + i) ys = EL i xs
 Proof
   strip_tac >> gvs[prepend_read_window_anchored, EL_APPEND2] >>
-  conj_tac
-  >- (drule_all merge_left_window >> disch_then (qspec_then `b` strip_assume_tac) >> simp[]) >>
-  rpt strip_tac >>
-  `i < LENGTH (FRONT a.bb_instructions)` by metis_tac[read_window_opcodes, window_not_last] >>
-  fs[bb_well_formed_def] >> simp[EL_APPEND1, EL_FRONT, NULL_EQ]
+  drule_all merge_left_window >> disch_then (qspec_then `b` ACCEPT_TAC)
 QED
 
 Theorem scfg_chain_segment_decode_read:
@@ -256,7 +245,7 @@ Proof
      fs[scfg_chain_hyp_def, Abbr `dst`, Abbr `off`, Abbr `merged`] >>
      rpt IF_CASES_TAC >> gvs[]) >>
   `!i. ^(window_op ``i.inst_opcode``) ==> scfg_phi_image a b dst.bb_label i = i` by
-    metis_tac[window_opcode, scfg_phi_image_nonphi] >>
+    metis_tac[read_window_opcode, scfg_phi_image_nonphi] >>
   `(scfg_chain_block a b dst).bb_instructions =
       MAP (scfg_phi_image a b dst.bb_label) merged` by
     simp[scfg_chain_block_def, Abbr `merged`] >>

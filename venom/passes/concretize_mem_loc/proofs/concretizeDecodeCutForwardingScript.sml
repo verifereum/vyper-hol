@@ -1,7 +1,8 @@
 Theory concretizeDecodeCutForwarding
 Ancestors
   concretizePtrHistoryCoverage concretizePtrPairedPrefix concretizePtrChronologicalHistory
-  concretizePtrStructuralTrace concretizePtrStructuralTranscript
+  concretizePtrStructuralTrace concretizePtrStructuralTranscript concretizePtrRevertHistory
+  concretizePtrOperationalOpcodes
   decodeAbortDefs ptrDiscipline contextCodegenRel o1PassContract venomWf venomInst
   venomExecProofs list rich_list arithmetic
 
@@ -51,14 +52,33 @@ Theorem ptr_chrono_history_forwarding_or_safe[local]:
   (?bb i j. lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
     revert_forward_pair bb i j /\ i < a.po_state.vs_inst_idx /\ a.po_state.vs_inst_idx <= j)
 Proof
-  ho_match_mp_tac ptr_chrono_history_strongind >> conj_tac
-  >- (simp[] >> metis_tac[]) >>
-  simp[EVERY_APPEND] >> rpt strip_tac >>
-  rename1 `ptr_chrono_step C a b` >>
-  Cases_on `in_revert_forward b.po_fn b.po_state` >- simp[] >>
-  qpat_x_assum `_ ==> _ \/ _` mp_tac >> asm_rewrite_tac[] >>
-  strip_tac >- simp[] >>
-  disj2_tac >> irule ptr_paired_history_window_step >> metis_tac[]
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  Cases_on `EVERY (\x. ~in_revert_forward x.po_fn x.po_state) h` >> simp[] >>
+  Cases_on `in_revert_forward a.po_fn a.po_state` >> simp[] >>
+  `?i. i < LENGTH h /\ in_revert_forward (EL i h).po_fn (EL i h).po_state` by
+    (qpat_assum `~EVERY _ h` mp_tac >> PURE_REWRITE_TAC [EVERY_EL] >> metis_tac[]) >>
+  rename1 `i < LENGTH h` >>
+  drule ptr_chrono_history_end >> strip_tac >>
+  `EL (LENGTH h - 1) h = a` by metis_tac[LAST_EL, PRE_SUB1] >>
+  `i < LENGTH h - 1` by
+    (CCONTR_TAC >> `i = LENGTH h - 1` by decide_tac >> gvs[]) >>
+  `ALL_DISTINCT (fn_labels (EL i h).po_fn)` by
+    (`ptr_observation_reachable vs C (EL i h)` by
+       (drule ptr_chrono_history_reachable >> simp[EVERY_EL]) >>
+     fs[ptr_observation_reachable_def] >>
+     drule ptr_frame_context_membership >> strip_tac >>
+     qpat_assum `EVERY (\g. ALL_DISTINCT (fn_labels g)) C.ctx_functions`
+       (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
+     disch_then (qspec_then `(EL i h).po_fn` mp_tac) >> asm_simp_tac bool_ss []) >>
+  `?bb p q. lookup_block (EL i h).po_state.vs_current_bb (EL i h).po_fn.fn_blocks = SOME bb /\
+    revert_forward_pair bb p q /\
+    p <= (EL i h).po_state.vs_inst_idx /\ (EL i h).po_state.vs_inst_idx <= q` by
+    (gvs[in_revert_forward_def, revert_forward_at_def] >>
+     metis_tac[revert_forward_pair_def, LESS_OR_EQ]) >>
+  `i + (LENGTH h - 1 - i) = LENGTH h - 1 /\ 0 < LENGTH h - 1 - i` by decide_tac >>
+  drule ptr_revert_history_interval >> ntac 5 (disch_then drule) >>
+  disch_then (qspec_then `LENGTH h - 1 - i` mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem ptr_paired_memory_decode_no_forwarding:
