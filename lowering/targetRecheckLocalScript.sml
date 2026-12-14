@@ -3,6 +3,7 @@ Ancestors
   list vyperAST vyperInterpreter vyperLocalAccessFrame vyperState
   vyperStatePreservation vyperSubscriptOverlap vyperEvalFrame vyperTyping
   vyperPlaceStatePreservation vyperPlaceResultTyping bodySimAugPlaceMemory
+  vyperEvalExprPreservesScopesDom
 
 Triviality target_local_read_to_expr:
   !t. MEM (ReadAcc (LocalRef id)) (accesses_target t) ==>
@@ -187,4 +188,22 @@ Proof
       drule_all_then ACCEPT_TAC append_recheck_memory_prefix_live) >>
   drule_all_then assume_tac skipped_target_recheck_local_frame >>
   gvs[] >> metis_tac[]
+QED
+
+Theorem aug_place_rhs_entry_type:
+  bind (eval_expr cx e) (read_result cx) st = (r,st') /\
+  lookup_scopes id st.scopes = SOME entry ==>
+  ?entry'. lookup_scopes id st'.scopes = SOME entry' /\
+           entry'.type = entry.type
+Proof
+  `!res fin. eval_expr cx e st = (res,fin) /\
+     lookup_scopes id st.scopes = SOME entry ==>
+     ?out. lookup_scopes id fin.scopes = SOME out /\ out.type = entry.type` by
+    (rpt strip_tac >>
+     `?events. scope_pop_trace st.scopes events fin.scopes` by
+       metis_tac[eval_mutual_scope_pop_effect, scope_pop_effect_def] >>
+     drule_all scope_pop_trace_lookup >> strip_tac >>
+     drule entry_pop_trace_metadata >> metis_tac[]) >>
+  simp[bind_def, AllCaseEqs()] >> disch_then strip_assume_tac >>
+  imp_res_tac read_result_state >> gvs[] >> metis_tac[]
 QED
