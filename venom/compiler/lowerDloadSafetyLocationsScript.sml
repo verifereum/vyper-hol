@@ -222,6 +222,67 @@ Proof
   goal_assum (drule_at Any) >> metis_tac[]
 QED
 
+Theorem ld_block_supply_operands:
+  bi < LENGTH fn.fn_blocks /\ bb = EL bi fn.fn_blocks /\
+  lower_dload_blocks_supply u (TAKE bi fn.fn_blocks) = (pre,v) /\
+  ir_supply_covers_fn u fn /\ i < LENGTH bb.bb_instructions /\
+  MEM (Var x) (EL i bb.bb_instructions).inst_operands ==>
+  MEM x (fn_ir_vars fn) /\ MEM x v.irs_used_vars
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\
+   MEM (EL i bb.bb_instructions) bb.bb_instructions` by metis_tac[EL_MEM] >>
+  `MEM (EL i bb.bb_instructions) (fn_insts fn)` by
+    (pure_rewrite_tac [fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+     qexists_tac `bb` >> asm_rewrite_tac[]) >>
+  `MEM x (fn_ir_vars fn)` by metis_tac[lowerDloadPtrStaticTheory.fn_ir_vars_operand] >>
+  asm_rewrite_tac[] >>
+  `MEM x u.irs_used_vars` by
+    (fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+        venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >> metis_tac[]) >>
+  metis_tac[lowerDloadConfiguredOriginsTheory.lower_dload_blocks_supply_used_vars_mono]
+QED
+
+Theorem ld_decode_supplement:
+  (!v b z. ~MEM v (fn_ir_vars fn) /\ FLOOKUP G v = SOME (b,z) ==> reloc v = b) /\
+  (!v. MEM v (fn_ir_vars fn) /\ ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+       lookup_var v t = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+  (!v. MEM v (fn_ir_vars fn) /\ ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==>
+      IS_SOME (lookup_var v t)) ==>
+  ?u.
+    execution_equiv (COMPL (set (fn_ir_vars fn))) u t /\
+    (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+         lookup_var v u = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+    (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v u)) /\
+    u.vs_labels = t.vs_labels /\ u.vs_call_ctx = t.vs_call_ctx /\
+    u.vs_returndata = t.vs_returndata /\ u.vs_code = t.vs_code /\
+    u.vs_data_section = t.vs_data_section
+Proof
+  strip_tac >>
+  qabbrev_tac `u = t with vs_vars :=
+    FUNION (DRESTRICT t.vs_vars (set (fn_ir_vars fn)))
+           (DRESTRICT s.vs_vars (COMPL (set (fn_ir_vars fn))))` >>
+  `!v. lookup_var v u =
+       if MEM v (fn_ir_vars fn) then lookup_var v t else lookup_var v s` by
+    (simp[Abbr `u`, venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_FUNION,
+          finite_mapTheory.FLOOKUP_DRESTRICT] >>
+     gen_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
+     Cases_on `FLOOKUP t.vs_vars v` >> simp[]) >>
+  `execution_frame u = execution_frame t` by simp[Abbr `u`] >>
+  qexists_tac `u` >> conj_tac
+  >- (asm_simp_tac bool_ss [stateEquivTheory.execution_equiv_def] >> simp[]) >>
+  `u.vs_labels = t.vs_labels /\ u.vs_call_ctx = t.vs_call_ctx /\
+   u.vs_returndata = t.vs_returndata /\ u.vs_code = t.vs_code /\
+   u.vs_data_section = t.vs_data_section` by simp[Abbr `u`] >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
+      Cases_on `lookup_var v s` >> simp[] >>
+      Cases_on `FLOOKUP G v` >> simp[ptrDisciplineTheory.reloc_var_val_def] >>
+      rename1 `FLOOKUP G v = SOME site` >> PairCases_on `site` >>
+      `reloc v = site0` by metis_tac[] >> simp[wordsTheory.WORD_ADD_SUB]) >>
+  rpt strip_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >> metis_tac[]
+QED
+
 Theorem ld_block_label_unique:
   ALL_DISTINCT (MAP (\b. b.bb_label) bs) /\
   MEM x bs /\ MEM y bs /\ x.bb_label = y.bb_label ==> x = y

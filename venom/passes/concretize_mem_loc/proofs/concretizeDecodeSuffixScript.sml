@@ -24,17 +24,24 @@ Proof
      strip_tac >> gvs[]) >>
   drule_all forwarding_active_lookup >> strip_tac >>
   drule_all decodeStopReachTheory.decode_abort_window >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  disch_then (assume_tac o CONJUNCT1) >>
   `~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE` by
     metis_tac[decode_window_opcode_facts, MEM] >>
+  `!post. step_inst_base a.po_inst a.po_state = OK post ==>
+    post.vs_current_bb = a.po_state.vs_current_bb /\
+    post.vs_fmp = a.po_state.vs_fmp /\ post.vs_initial_fmp = a.po_state.vs_initial_fmp /\
+    pure_decode_run (DROP (SUC a.po_state.vs_inst_idx) bb.bb_instructions)
+      (post with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`inst` |-> `a.po_inst`, `s` |-> `a.po_state`,
+       `t` |-> `post`, `bb` |-> `bb`, `ctx` |-> `C`, `fuel` |-> `0`]
+       decodeStopReachTheory.decode_abort_prefix_step_ok) >>
+     simp[step_inst_non_invoke] >> strip_tac >>
+     qpat_assum `post = _ with vs_vars := _` (pure_once_rewrite_tac o single) >> simp[]) >>
   qpat_x_assum `ptr_chrono_step C a b` mp_tac >>
   simp[Once ptr_chrono_step_cases, ptr_observe_def] >>
-  strip_tac >> gvs[step_inst_non_invoke] >>
-  imp_res_tac opcodeClassTheory.step_inst_base_no_intret >> gvs[] >>
-  mp_tac (Q.INST [`t` |-> `s'`] decode_window_step_vars) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >>
-  disch_then SUBST_ALL_TAC >>
-  gvs[venom_state_fupdcanon] >> metis_tac[pure_decode_take_prefix]
+  strip_tac >> gvs[] >>
+  gvs[step_inst_non_invoke] >> metis_tac[opcodeClassTheory.step_inst_base_no_intret]
 QED
 
 Theorem ptr_chrono_decode_abort_successor:
