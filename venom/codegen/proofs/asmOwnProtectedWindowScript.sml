@@ -2,7 +2,7 @@
 Theory asmOwnProtectedWindow
 Ancestors
   asmOptOwnPeephole asmSymOwnStraightPc asmSpliceOwn asmSplice asmSymPc
-  asmSymSem asmSem asmWf asmOptimizer symbolResolve arithmetic list
+  asmSpliceWithin asmSymSemWithin asmSymSem asmSem asmWf asmOptimizer symbolResolve arithmetic list
 
 Definition asm_own_protected_window_def:
   asm_own_protected_window pre pat repl post <=>
@@ -67,6 +67,25 @@ Proof
 QED
 
 (* A final branch is allowed: no proper prefix executes it. *)
+Theorem own_straight_prefix_unmarked_until:
+  u.sym_base.as_pc = LENGTH pre /\ d <= LENGTH chunk /\ i < d /\
+  sym_steps_own (pre ++ chunk ++ post) env own i u = SymOK a /\
+  (!k. k < d ==>
+    ~Mark (EL k chunk) /\
+    (SUC k < d ==>
+      EL k chunk <> AsmOp "JUMP" /\ EL k chunk <> AsmOp "JUMPI")) ==>
+  ~Mark (EL a.sym_base.as_pc (pre ++ chunk ++ post))
+Proof
+  strip_tac >>
+  `a.sym_base.as_pc = u.sym_base.as_pc + i` by
+    (irule own_straight_steps_pc >> goal_assum (drule_at Any) >>
+     qx_gen_tac `j` >> strip_tac >>
+     `SUC j < d /\ j < LENGTH chunk` by decide_tac >>
+     first_x_assum (qspec_then `j` mp_tac) >> simp[EL_APPEND_EQN]) >>
+  `i < LENGTH chunk` by decide_tac >>
+  first_x_assum (qspec_then `i` mp_tac) >> simp[EL_APPEND_EQN]
+QED
+
 Theorem own_straight_prefix_unmarked:
   u.sym_base.as_pc = LENGTH pre /\ i < LENGTH chunk /\
   sym_steps_own (pre ++ chunk ++ post) env own i u = SymOK a /\
@@ -77,10 +96,39 @@ Theorem own_straight_prefix_unmarked:
   ~Mark (EL a.sym_base.as_pc (pre ++ chunk ++ post))
 Proof
   strip_tac >>
-  `a.sym_base.as_pc = u.sym_base.as_pc + i` by
-    (irule own_straight_steps_pc >> goal_assum (drule_at Any) >>
-     qx_gen_tac `j` >> strip_tac >>
-     `SUC j < LENGTH chunk` by decide_tac >>
-     first_x_assum (qspec_then `j` mp_tac) >> simp[EL_APPEND_EQN]) >>
-  first_x_assum (qspec_then `i` mp_tac) >> simp[EL_APPEND_EQN]
+  mp_tac (Q.INST [`d` |-> `LENGTH (chunk:asm_inst list)`]
+    own_straight_prefix_unmarked_until) >> simp[]
+QED
+
+Theorem asm_own_protected_window_from_plain:
+  asm_splice_ok pat repl /\ asm_static_wf (pre ++ pat ++ post) /\
+  (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+  (!env own u. u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] ==>
+     ?d e. 0 < d /\ own_window_results pre pat repl post env own u d e /\
+       sym_prefix_all (sym_steps_own (pre ++ pat ++ post) env own)
+         (\i stk. asm_plain_inst i) (\i. F) (pre ++ pat ++ post) d u) ==>
+  asm_own_protected_window pre pat repl post
+Proof
+  strip_tac >> simp[asm_own_protected_window_def] >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!env own u. _ ==> _` (qspecl_then [`env`, `own`, `u`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choosel_then [`d`, `e`] (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `d` >> simp[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_assum `sym_prefix_all _ _ _ _ _ _` (mp_tac o BETA_RULE) >>
+      disch_then (qspecl_then [`i`, `a`] mp_tac) >>
+      impl_tac >- asm_rewrite_tac[] >>
+      simp[asm_plain_inst_def] >> metis_tac[]) >>
+  `sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
+                 (LENGTH pre)) u = u` by
+    (simp[splice_pc_def, sym_with_pc_def] >>
+     qpat_assum `u.sym_base.as_pc = LENGTH pre`
+       (PURE_ONCE_REWRITE_TAC o single o SYM) >> simp[]) >>
+  simp[] >> conj_tac
+  >- (gen_tac >> strip_tac >>
+      qpat_assum `!a. sym_steps_own _ _ _ d u = SymOK a ==> _` drule >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      conj_tac >- simp[ADD_COMM] >>
+      qexists_tac `e` >> first_assum ACCEPT_TAC) >>
+  strip_tac >> qexists_tac `e` >> metis_tac[]
 QED

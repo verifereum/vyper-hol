@@ -71,6 +71,21 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem sym_prefix_all_own_join:
+  sym_steps_own p env own j u = SymOK a /\
+  sym_prefix_all (sym_steps_own p env own) P Q p j u /\ sym_prefix_all (sym_steps_own p env own) P Q p n a ==>
+  sym_prefix_all (sym_steps_own p env own) P Q p (j + n) u
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `m < j` >- (first_x_assum drule_all >> simp[]) >>
+  `m = j + (m - j) /\ m - j < n` by decide_tac >>
+  `sym_steps_own p env own (m - j) a = SymOK t` by
+    (qpat_x_assum `sym_steps_own _ _ _ m u = _` mp_tac >>
+     qpat_assum `m = j + _` (PURE_ONCE_REWRITE_TAC o single) >>
+     simp[sym_steps_own_add]) >>
+  metis_tac[]
+QED
+
 Theorem sym_protected_within_prepend:
   sym_steps_own p env own n s = SymOK t /\
   (!j m. j < n /\ sym_steps_own p env own j s = SymOK m ==>
@@ -88,13 +103,8 @@ Proof
   `n + k - (n + m + 1) = k - (m + 1) /\ n + m < n + k` by decide_tac >>
   `sym_steps_own p env own (n + m) s = SymOK a` by simp[sym_steps_own_add] >>
   simp[] >>
-  qx_genl_tac [`j`,`cursor`] >> strip_tac >>
-  Cases_on `j < n`
-  >- metis_tac[] >>
-  `j = n + (j - n) /\ j - n < m` by decide_tac >>
-  `sym_steps_own p env own (j - n) t = SymOK cursor` by
-    (qpat_assum `sym_steps_own p env own j s = SymOK cursor` mp_tac >>
-     qpat_assum `j = n + _` (pure_once_rewrite_tac o single) >>
-     simp[sym_steps_own_add]) >>
-  metis_tac[]
+  ONCE_REWRITE_TAC [ADD_COMM] >>
+  mp_tac (Q.INST [`Q` |-> `\(i:asm_inst). F`, `j` |-> `n`,
+    `n` |-> `m`, `u` |-> `s`, `a` |-> `t`] sym_prefix_all_own_join) >>
+  simp[ADD_COMM] >> metis_tac[]
 QED

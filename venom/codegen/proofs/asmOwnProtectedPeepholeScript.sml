@@ -19,7 +19,7 @@ Proof
     asm_static_wf (pre ++ repl ++ post) /\ Rel (pre ++ pat ++ post) (pre ++ repl ++ post)`
     by (rpt gen_tac >> strip_tac >> reverse conj_tac
         >- (first_x_assum irule >> simp[]) >>
-        gvs[asm_own_protected_window_def] >> metis_tac[asm_splice_static_wf]) >>
+        gvs[asm_own_protected_window_def] >> metis_tac[asm_splice_static_wf_src]) >>
   qspec_then `\p q. asm_static_wf p ==> asm_static_wf q /\ Rel p q`
     mp_tac peephole_walk_relation >>
   (impl_tac >- (BETA_TAC >>
