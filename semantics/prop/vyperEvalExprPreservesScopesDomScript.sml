@@ -67,7 +67,7 @@ Theorem pop_memory_scope_trace_events:
      ?pre frame source rest.
        find_containing_scope id st.scopes = SOME (pre,frame,source,rest) /\
        events = [(id,(source,path))] /\
-       ?arr. read_memory_path source path = INL arr)
+       ?arr. evaluate_subscripts source.type source.value path = INL arr)
 Proof
   Cases_on `st'.scopes = st.scopes`
   >- (strip_tac >> qexists_tac `[]` >> simp[scope_pop_trace_def]) >>
