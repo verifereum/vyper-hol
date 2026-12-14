@@ -8626,7 +8626,10 @@ Resume focus_stopped_filling_replay_for[memory_at_decode_read]:
   `MEM k Kcut` by
     (qpat_assum `MEM (k,w7) (trace_gas before)` mp_tac >>
      qpat_assum `trace_gas before = ZIP _` (fn th => PURE_REWRITE_TAC [th]) >>
-     simp[MEM_ZIP, MEM_EL] >> metis_tac[]) >>
+     qpat_assum `LENGTH Kcut <= LENGTH raw`
+       (fn bound => simp[NoAsms, MEM_ZIP, MEM_EL, bound]) >>
+     disch_then (qx_choose_then `i` strip_assume_tac) >>
+     qexists_tac `i` >> conj_tac >> first_assum ACCEPT_TAC) >>
   `MEM k (MAP FST obs)` by
     (simp[NoAsms, MEM_MAP] >> qexists_tac `(k,w8)` >>
      simp[NoAsms] >> first_assum ACCEPT_TAC) >>
