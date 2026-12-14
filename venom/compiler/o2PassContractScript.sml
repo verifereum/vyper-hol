@@ -137,6 +137,16 @@ Proof
   simp[FUN_EQ_THM, o1_ctx_shape_at_def]
 QED
 
+Theorem fn_label_refs_ok_at_cases:
+  fn_label_refs_ok_at shape fn <=>
+    !inst l. MEM inst (fn_insts fn) /\ MEM (Label l) inst.inst_operands /\
+             inst.inst_opcode <> INVOKE ==>
+      MEM l (fn_labels fn) \/ reserved_label l \/
+      shape = ShapeO2 /\ fn_data_label_operand inst l
+Proof
+  Cases_on `shape` >> simp[fn_label_refs_ok_at_def, fn_label_refs_ok_def]
+QED
+
 Theorem walk_view_at_o1[simp]:
   walk_view_at ShapeO1 R rpolicy k later C' fn observed <=>
   walk_view R rpolicy k later C' fn observed
