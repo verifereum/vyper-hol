@@ -120,10 +120,8 @@ QED
 Theorem execution_frame_requests[local]:
   execution_frame s' = execution_frame s ==> s'.vs_requests = s.vs_requests
 Proof
-  strip_tac >>
-  `(execution_frame s').vs_requests = (execution_frame s).vs_requests` by
-    simp[] >>
-  gvs[execution_frame_def]
+  disch_then (mp_tac o AP_TERM ``\x. x.vs_requests``) >>
+  simp[execution_frame_def]
 QED
 
 (* Bisimilar contexts abort with the same frame, requests included: the

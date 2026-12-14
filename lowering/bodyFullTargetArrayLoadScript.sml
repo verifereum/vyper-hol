@@ -288,8 +288,8 @@ Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   simp[] >> conj_tac
   >- (irule gas_origin_ptr_path_trans >> metis_tac[]) >>
-  irule array_length_frame_compose >>
-  metis_tac[ci_mono_def]
+  conj_tac >- metis_tac[loweringShapeRulesTheory.emit_op_facts] >>
+  irule array_length_frame_compose >> metis_tac[ci_mono_def]
 QED
 
 (* The witnesses in the guarded packet are fixed concrete updates, not
