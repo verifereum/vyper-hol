@@ -13023,7 +13023,8 @@ Proof
       `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
         fs[storage_trace_domain_def] >>
       qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> LENGTH rows = LENGTH ctor /\ _`
-        (drule_then (FIRST o map ACCEPT_TAC o CONJUNCTS))) >>
+        (drule_then (map_every assume_tac o CONJUNCTS)) >>
+      qpat_assum `ctor_immutable_kept lo _ cenv cx s tn rs tr` ACCEPT_TAC) >>
    irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
    qexistsl [`Gz`,`z`,`tz`] >> simp[] >>
    qpat_assum `!vs bytes ee Gz tz z marks. _`
