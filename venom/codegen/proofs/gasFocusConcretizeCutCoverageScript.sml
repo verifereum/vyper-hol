@@ -6,7 +6,8 @@ Ancestors
   o1PassContract venomWf venomInst unitShapeDefs concretizeMemLocDefs
   venomPassDispatcher
   gasFocusConcretizeEndpointCut gasFocusChronologicalCut gasFocusConcretizeOwnedWriterPath
-  gasFocusConcretizeDecodeCut concretizeDecodeSuffix decodeAbortDefs
+  concretizePtrOwnedReadAudit[qualified]
+  gasFocusConcretizeDecodeCut concretizePtrDecodeCut[qualified] concretizeDecodeSuffix decodeAbortDefs
   concretizePtrContextRoot gasFocusConcretizeForwardWindow gasFocusConcretizeControlExtension
   concretizePtrObservationInterface gasFocusConcretizeTaggedSupport
   concretizePtrOpaqueRetpc concretizePtrPlacementBounds memLocDefs contextCodegenRel
@@ -258,14 +259,7 @@ Resume ptr_paired_fixed_read_recovery_upto[writer]:
      drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
    (EL w h).po_inst.inst_opcode <> INVOKE` by
-    (qpat_assum `(EL w h).po_inst.inst_opcode <> DRET` mp_tac >>
-     Cases_on `(EL w h).po_inst.inst_opcode` >>
-     simp[is_terminator_def] >>
-     qpat_x_assum `x IN range_bytes _` mp_tac >>
-     qpat_assum `(EL w h).po_inst.inst_opcode = _`
-       (fn th => simp_tac (srw_ss())
-         [th,step_writes_def,source_memory_write_ranges_def,range_bytes_def]) >>
-     qpat_x_assum `DRET <> DRET` mp_tac >> simp[]) >>
+    metis_tac[concretizePtrOwnedReadAuditTheory.ptr_actual_write_ordinary] >>
   `read_byte x (EL (SUC w) h).po_state.vs_memory =
    read_byte x (EL (SUC q) ht).po_state.vs_memory` by
     (qpat_x_assum `EL q done = w` (SUBST_ALL_TAC o SYM) >>
@@ -1445,7 +1439,7 @@ Resume focus_concretize_cut_fields_cut_headroom[decode_mem]:
       `!m. max_live_eom C' = SOME m ==> m < 2 ** 254` by
         asm_simp_tac bool_ss [optionTheory.SOME_11] >>
       drule ptr_paired_prefix_memory >> strip_tac >>
-      drule_all ptr_paired_decode_cursor_read_upto >> simp[]) >>
+      drule_all concretizePtrDecodeCutTheory.ptr_paired_decode_cursor_read_upto >> simp[]) >>
   `pure_decode_opcode a.po_inst.inst_opcode \/ a.po_inst.inst_opcode = ASSERT` by fs[] >>
   pop_assum mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >>

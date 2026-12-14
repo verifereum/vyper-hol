@@ -811,25 +811,6 @@ Proof
             SIMP_RULE (srw_ss()) [] mem_step_or_decode_facts]
 QED
 
-Triviality decode_window_no_taint_observations:
-  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT ==>
-  (!fuel u. step_inst fuel ctx inst s = OK u ==> u.vs_requests = s.vs_requests) /\
-  (!fuel h. step_inst fuel ctx inst s <> Halt h)
-Proof
-  disch_tac >>
-  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-   inst.inst_opcode <> CALL /\ inst.inst_opcode <> STATICCALL /\
-   inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2 /\
-   inst.inst_opcode <> DELEGATECALL` by
-    (Cases_on `inst.inst_opcode` >>
-     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def]) >>
-  simp[step_inst_non_invoke] >> conj_tac
-  >- (rpt strip_tac >> drule_all oracleExecPropsTheory.step_inst_base_oracle >> simp[]) >>
-  metis_tac[opcodeClassTheory.step_inst_base_no_halt]
-QED
-
 (* ===== The focused reachable-state boundary ===== *)
 
 Theorem gas_origin_ptr_focus_frame_facts:
@@ -917,7 +898,7 @@ Proof
           `(!f t. step_inst f ctx inst s = OK t ==> t.vs_requests = s.vs_requests) /\
            (!f h. step_inst f ctx inst s <> Halt h)` by
             metis_tac[decodeStopReachTheory.decode_stop_head_opcode,
-                      decode_window_no_taint_observations] >>
+                      decodeStopReachTheory.decode_window_no_taint_observations] >>
           simp[] >> rpt strip_tac >> res_tac >> gvs[]) >>
       fs[] >> rpt strip_tac >>
       qpat_assum `!fuel. ptr_inst_ok D lo fuel ctx fn G tn inst s`
@@ -933,7 +914,7 @@ Proof
                         decodeAbortDefsTheory.decode_fault_at_def]) >>
   `(!f t. step_inst f ctx inst s = OK t ==> t.vs_requests = s.vs_requests) /\
    (!f h. step_inst f ctx inst s <> Halt h)` by
-    metis_tac[decode_window_no_taint_observations] >>
+    metis_tac[decodeStopReachTheory.decode_window_no_taint_observations] >>
   `allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
     (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   `inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s` by
