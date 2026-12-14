@@ -21,7 +21,7 @@ Ancestors
   venomWf
   finite_map words list
   o1LowerDloadStackFunctions ctxLookupAgreeHelpers
-  unitShapeDefs venomWf
+  unitShapeDefs o2UnitShapeDefs o2UnitShapeProps venomWf
 
 Theorem fmp_call_entry_ancestry[local]:
   !vs C stk PG G tn fn inst s.
@@ -137,11 +137,11 @@ Proof
      drule lookup_function_selected_name >> strip_tac >>
      strip_tac >> gvs[] >>
      metis_tac[ld_list_precedes_trans, ld_list_precedes_irrefl]) >>
+  `inst_shape_ok ivk` by
+    (fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (\op. ~is_label_operand op) ops` by
-    (`inst_shape_ok ivk` by
-       (fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
-     qpat_x_assum `inst_shape_ok ivk` mp_tac >>
-     simp[inst_shape_ok_def, label_positions_ok_def]) >>
+    metis_tac[PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] inst_shape_ok_at_invoke_args)] >>
   `IS_SOME (eval_operands ops s)` by
     (simp[eval_operands_IS_SOME_EVERY, EVERY_MEM] >> rpt strip_tac >>
      Cases_on `op` >> simp[eval_operand_def]
