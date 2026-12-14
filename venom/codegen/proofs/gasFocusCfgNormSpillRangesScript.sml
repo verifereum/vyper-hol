@@ -37,18 +37,7 @@ Proof
      fs[lowered_mem_fact_def, lowered_mem_ok_def, EVERY_MEM, FORALL_PROD] >>
      rpt strip_tac >> gvs[] >> first_x_assum drule >> decide_tac) >>
   drule generate_context_plan_spill_gap >> strip_tac >>
-  conj_tac
-  >- (irule bounded_inst_mem_reads_disjoint >>
-      qexistsl_tac [`cpl.cp_max_static_eom`, `cpl.cp_initial_fmp`] >>
-      simp[] >> metis_tac[]) >>
-  fs[inst_mem_ranges_def, EVERY_APPEND, EVERY_MEM, FORALL_PROD,
-     contextCodegenRelTheory.context_source_memory_writes_disjoint_def] >>
-  rpt strip_tac >>
-  rename1 `MEM (off,len) _` >>
-  qpat_x_assum `!a b. MEM (a,b) _ \/ MEM (a,b) _ ==> _`
-    (qspecl_then [`off`, `len`] mp_tac) >>
-  simp[] >> strip_tac >> simp[] >>
-  disj2_tac >> rpt strip_tac >>
-  qpat_x_assum `!r. MEM r cpl.cp_regions ==> _` (qspec_then `r` mp_tac) >>
-  simp[] >> decide_tac
+  irule unitMemInvTheory.bounded_inst_mem_ranges_disjoint >>
+  qexistsl_tac [`cpl.cp_max_static_eom`, `cpl.cp_initial_fmp`] >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED
