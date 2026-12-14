@@ -171,7 +171,8 @@ Proof
        Cases_on `algebraicOptDefs$ao_cmp_flip_scan dfg insts` >>
        rename1 `_ = (flips, rest)` >>
        Cases_on `rest` >> gvs[AllCaseEqs()]) >>
-  TRY (Cases_on `removeUnusedDefs$remove_unused_iterate fn` >>
+  TRY (qmatch_goalsub_abbrev_tac `removeUnusedDefs$remove_unused_iterate fn` >>
+       Cases_on `removeUnusedDefs$remove_unused_iterate fn` >>
        gvs[] >> drule remove_unused_iterate_blocks >>
        simp[venomInstTheory.ir_function_component_equality]) >>
   TRY (qmatch_goalsub_abbrev_tac `cseDefs$cse_iterate cutoff fn` >>
@@ -201,12 +202,7 @@ Triviality invoke_target_member:
     ?inst rest. MEM inst insts /\ inst.inst_opcode = INVOKE /\
                 inst.inst_operands = Label target :: rest
 Proof
-  Induct >> simp[fcgDefsTheory.get_invoke_targets_def] >>
-  strip_tac >> Cases_on `h.inst_opcode = INVOKE` >>
-  simp[RIGHT_AND_OVER_OR, EXISTS_OR_THM] >>
-  Cases_on `h.inst_operands` >> gvs[] >>
-  rename1 `h.inst_operands = op::ops` >>
-  Cases_on `op` >> gvs[] >> gen_tac >> Cases_on `target = s` >> gvs[]
+  simp[fcgBridgeTheory.mem_get_invoke_targets]
 QED
 
 Triviality af_transform_inst_invoke:
@@ -528,8 +524,7 @@ Proof
   simp[mmTransformTheory.transform_block_dload_def, MEM_MAP, PULL_EXISTS] >>
   rpt strip_tac >> gvs[] >>
   `MEM y (fn_insts fn)` by
-    (simp[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-          MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
+    metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
   mp_tac (Q.INST [`bb` |-> `bb`, `fn` |-> `fn`, `i` |-> `y`,
     `op` |-> `Label l`,
     `pairs` |-> `mmScan$find_dload_pairs (dfg_build_function fn) bb.bb_instructions`]

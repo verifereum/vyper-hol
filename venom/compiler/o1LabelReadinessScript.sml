@@ -322,18 +322,18 @@ Proof
         ac_label_origin) >>
       metis_tac[])
   >~ [`branchOptDefs$branch_opt_function_supply _ _ _ = _`]
-  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
-      `EVERY label_positions_ok (fn_insts fn)` by
-        (gvs[EVERY_MEM, unitShapeDefsTheory.inst_shape_ok_def] >> metis_tac[]) >>
+  >- (drule o1ContractCfgNormTheory.o1_fn_shape_label_positions_ok >>
+      strip_tac >>
+      gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
       fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
       imp_res_tac (SIMP_RULE (srw_ss())
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         branchOptSupplyProofsTheory.branch_opt_function_supply_label_origin) >>
       metis_tac[])
   >~ [`algebraicOptDefs$ao_transform_function_supply _ _ = _`]
-  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
-      `EVERY label_positions_ok (fn_insts fn)` by
-        (gvs[EVERY_MEM, unitShapeDefsTheory.inst_shape_ok_def] >> metis_tac[]) >>
+  >- (drule o1ContractCfgNormTheory.o1_fn_shape_label_positions_ok >>
+      strip_tac >>
+      gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
       `~MEM "runtime_begin" (fn_ir_labels fn)` by
         (Cases_on `fn.fn_blocks` >>
          gvs[irSupplyTheory.fn_ir_labels_def, irSupplyFreshPropsTheory.blocks_ir_labels_mem,
