@@ -929,6 +929,8 @@ def g6(a0: uint256, a1: uint256) -> uint256:
             for node in ast.walk(function):
                 if type(node) is ast.BinOp:
                     reached.add(type(node.op))
+                    if type(node.op) is ast.LShift:
+                        self.assertEqual(ast.unparse(node.right), "a1")
                     if type(node.op) is ast.Pow:
                         reached.add("literal base" if type(node.left) is ast.Constant else "literal exponent")
                 if type(node) is not ast.Call or type(node.func) is not ast.Name:
@@ -963,20 +965,16 @@ def g6(a0: uint256, a1: uint256) -> uint256:
             with self.subTest(pattern=pattern):
                 self.assertTrue(any(re.search(pattern, source) for source in random_code))
 
-    def test_literal_and_left_shift_amounts_stay_within_the_word(self) -> None:
+    def test_random_left_shifts_use_amounts_above_word_width(self) -> None:
+        oversized: set[type[ast.BinOp] | type[ast.AugAssign]] = set()
         for tree in self.trees[:512]:
             for node in ast.walk(tree):
-                if type(node) is ast.BinOp or type(node) is ast.AugAssign:
-                    amount = node.right if type(node) is ast.BinOp else node.value
-                    if type(node.op) not in (ast.LShift, ast.RShift):
-                        continue
-                    with self.subTest(shift=ast.unparse(node)):
-                        if type(amount) is ast.Constant:
-                            self.assertLessEqual(amount.value, 256)
-                        elif type(node.op) is ast.LShift:
-                            self.assertIs(type(amount), ast.BinOp)
-                            self.assertIs(type(amount.op), ast.Mod)
-                            self.assertEqual(ast.unparse(amount.right), "257")
+                if type(node) not in (ast.BinOp, ast.AugAssign) or type(node.op) is not ast.LShift:
+                    continue
+                amount = node.right if type(node) is ast.BinOp else node.value
+                if type(amount) is ast.Constant and amount.value > 256:
+                    oversized.add(type(node))
+        self.assertEqual(oversized, {ast.BinOp, ast.AugAssign})
 
     def test_generated_aggregate_types_bound_literal_expansion(self) -> None:
         def leaves(ty: str, program: Program) -> int:
