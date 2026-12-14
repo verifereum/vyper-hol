@@ -398,6 +398,7 @@ QED
 
 Theorem for_array_expr_prefix_full_root:
   body_iterator_full_ok_mods mods exps cx (Array e) /\
+  expr_writes_ok (\_. F) e /\
   body_const_cells_agree mods cx env es /\
   (contract_inv mods exps ctx c cx /\
      module_body_inv mods c.ce_module tops c cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_body_pre_mods mods c cx env e es /\
@@ -482,8 +483,10 @@ Proof
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
           _ ==> expr_vv_sim_full_mods _ _ _ _ _ _` irule >>
      simp[] >> metis_tac[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
+  qpat_assum `expr_writes_ok (\_. F) e` (fn write_free =>
+    qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+      (mp_tac o PURE_REWRITE_RULE
+        [expr_vv_sim_full_def,write_free,NOT_CLAUSES,AND_CLAUSES,OR_CLAUSES])) >>
   disch_then irule >> simp[] >>
   conj_tac >- metis_tac[] >>
   qexistsl_tac [`shadow_sa`, `shadow_sb`] >> simp[]
@@ -491,6 +494,7 @@ QED
 
 Theorem for_array_expr_prefix_full:
   body_iterator_full_ok_mods mods exps cx (Array e) /\
+  expr_writes_ok (\_. F) e /\
   body_const_cells_agree mods cx env es /\
   (contract_inv mods exps ctx c cx /\
      module_body_inv mods c.ce_module tops c cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_body_pre_mods mods c cx env e es /\
@@ -2232,7 +2236,8 @@ Proof
         ptr_buf_ok c e p.ptr_operand G1 t) /\
       ghost_kept_at lo c es sa G tn s G1 tn1` >> BETA_TAC >>
   reverse conj_tac
-  >- (drule_all for_array_expr_prefix_full >>
+  >- (`expr_writes_ok (\_. F) e` by fs[well_typed_iterator_def] >>
+      drule_all for_array_expr_prefix_full >>
       disch_then (qspec_then `PG` assume_tac) >>
       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
       goal_assum (drule_at Any) >>
@@ -2495,7 +2500,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_read]:
   qpat_assum `read_result cx rv mid = (INL (ArrayV av),mid)` mp_tac >>
   qpat_assum `rv = PlaceR (MemoryPlace name path)`
     (fn th => REWRITE_TAC [th]) >>
-  simp[read_result_def, read_place_def, read_memory_path_def, get_scopes_def, bind_def,
+  simp[read_result_def, read_place_def, get_scopes_def, bind_def,
        lift_option_type_def, lift_sum_def, return_def, raise_def] >>
   metis_tac[]
 QED
