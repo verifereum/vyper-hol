@@ -14,6 +14,9 @@
  *
  * The operand-count and LOG topic-count facts, and the revert
  * forwarding's no-spill fact, are hypotheses where they are consumed.
+ * A decode read in body_ordinary_ok has ranges that are empty, end
+ * within the static region, or start at or above the initial free-memory
+ * pointer.
  *)
 
 Theory fnBlockBodyClasses

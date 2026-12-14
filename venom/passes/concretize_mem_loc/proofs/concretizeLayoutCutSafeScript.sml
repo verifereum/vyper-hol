@@ -207,16 +207,6 @@ Proof
   gvs[codegenRelTheory.source_memory_write_ranges_def]
 QED
 
-Theorem active_inst_selected_block:
-  active_inst fn inst s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
-       lookup_block s.vs_current_bb fn.fn_blocks = SOME b) ==>
-  get_instruction bb s.vs_inst_idx = SOME inst
-Proof
-  simp[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]
-QED
-
 Theorem layout_active_nonwindow_not_decode_stop:
   active_inst fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
@@ -250,7 +240,7 @@ Proof
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   drule decodeStopReachTheory.frame_reachable_until_decode >> strip_tac
   >- simp[] >>
-  drule_all_then assume_tac active_inst_selected_block >>
+  drule_all_then assume_tac decodeStopReachTheory.active_inst_selected_block >>
   Cases_on `n` >>
   gvs[get_instruction_def, rich_listTheory.DROP_CONS_EL,
       decodeAbortDefsTheory.pure_decode_run_def, decodeAbortDefsTheory.decode_fault_at_def]
@@ -302,7 +292,7 @@ Proof
   simp[Once joint_transition_cases] >>
   disch_then (CONJUNCTS_THEN2 strip_assume_tac strip_assume_tac) >> gvs[] >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (irule active_inst_selected_block >> qexists_tac `fn` >>
+    (irule decodeStopReachTheory.active_inst_selected_block >> qexists_tac `fn` >>
      asm_simp_tac std_ss [] >> metis_tac[]) >>
   drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
   gvs[]
@@ -387,7 +377,7 @@ Proof
   rpt strip_tac >>
   `m < n \/ m = n` by decide_tac
   >- (drule_all layout_joint_decode_after_stop >>
-      strip_tac >> drule_all active_inst_selected_block >> strip_tac >>
+      strip_tac >> drule_all decodeStopReachTheory.active_inst_selected_block >> strip_tac >>
       drule_all decodeStopReachTheory.decode_abort_window >> fs[]) >>
   gvs[layout_decode_stop_config_def] >>
   mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`] layout_active_nonwindow_not_decode_stop) >>

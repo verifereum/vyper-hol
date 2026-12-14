@@ -67,6 +67,16 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem active_inst_selected_block:
+  active_inst fn inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+       lookup_block s.vs_current_bb fn.fn_blocks = SOME b) ==>
+  get_instruction bb s.vs_inst_idx = SOME inst
+Proof
+  simp[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]
+QED
+
 Theorem decode_frame_window:
   active_inst fn inst s /\
   (decode_stop G tn fn s \/
@@ -92,7 +102,7 @@ Proof
         get_instruction bb s.vs_inst_idx = SOME inst /\
         (decode_abort_prefix_at bb s \/
          ?n. pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)` by
-    (fs[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
+    metis_tac[active_inst_selected_block] >>
   gvs[] >>
   `(MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
     pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\

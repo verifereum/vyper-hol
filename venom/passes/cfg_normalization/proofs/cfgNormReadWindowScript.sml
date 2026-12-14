@@ -11,9 +11,7 @@ Triviality cfg_norm_window_inst_kept:
     EL i bb.bb_instructions
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `(EL i bb.bb_instructions).inst_opcode <> PHI /\
-   ~is_terminator (EL i bb.bb_instructions).inst_opcode` by
-    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
+  drule read_window_opcode >> strip_tac >>
   simp[supply_block_image_body_index]
 QED
 
@@ -21,31 +19,9 @@ Triviality cfg_norm_image_read_window:
   read_window_anchored bb.bb_instructions k m ==>
   read_window_anchored (supply_block_image pred target split repls bb).bb_instructions k m
 Proof
-  strip_tac >>
-  qabbrev_tac `xs = bb.bb_instructions` >>
-  qabbrev_tac `ys = (supply_block_image pred target split repls bb).bb_instructions` >>
-  mp_tac (Q.INST [
-      `pos` |-> `\i:num. i`,
-      `ready` |-> `\i. i < LENGTH xs /\
-        (pure_decode_opcode (EL i xs).inst_opcode \/
-         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
-      `protected` |-> `FLAT (MAP inst_uses xs)`] read_window_kept_positions) >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  `LENGTH ys = LENGTH xs` by simp[Abbr `xs`, Abbr `ys`] >>
-  impl_tac
-  >- (rpt conj_tac
-      >- first_assum ACCEPT_TAC
-      >- simp[]
-      >- simp[]
-      >- (rpt strip_tac >> simp[] >>
-          metis_tac[cfg_norm_window_inst_kept, markerTheory.Abbrev_def])
-      >- (rpt strip_tac >> simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-          qexists_tac `EL i xs` >> simp[EL_MEM, operand_var_in_inst_uses])
-      >> rpt strip_tac >>
-      qpat_x_assum `~writes_between xs _ _ _` mp_tac >>
-      fs[writes_between_def, Abbr `xs`, Abbr `ys`] >>
-      metis_tac[supply_block_image_index]) >>
-  disch_then ACCEPT_TAC
+  strip_tac >> irule read_window_anchored_same_length >>
+  qexists_tac `bb.bb_instructions` >> simp[] >>
+  rpt strip_tac >> metis_tac[cfg_norm_window_inst_kept, supply_block_image_index, MEM]
 QED
 
 Theorem cfg_norm_image_decode_read:

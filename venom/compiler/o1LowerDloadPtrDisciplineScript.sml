@@ -82,8 +82,7 @@ Proof
   drule decodeStopReachTheory.frame_reachable_until_decode >>
   strip_tac >> simp[] >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (fs[contextCodegenRelTheory.active_inst_def, venomInstTheory.get_instruction_def] >>
-     metis_tac[optionTheory.SOME_11]) >>
+    metis_tac[decodeStopReachTheory.active_inst_selected_block] >>
   drule_all decodeStopReachTheory.decode_pure_window >>
   fs[decodeAbortDefsTheory.pure_decode_opcode_def,
      decodeAbortDefsTheory.operand_only_opcode_def] >>
