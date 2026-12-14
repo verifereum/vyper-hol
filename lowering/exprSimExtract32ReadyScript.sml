@@ -53,8 +53,7 @@ Proof
   `u1 = u` by fs[] >> pop_assum SUBST_ALL_TAC >>
   qpat_x_assum `expr_post H1 _ _ _ _ _ _ _ sb _ _ _ _ u` mp_tac >>
   simp[expr_post_def, stmt_state_rel_inst_idx, expr_val_rel_def,
-       expr_val_at_def, venomStateTheory.lookup_var_def, loweringStateRelDefsTheory.local_region_def, locals_kept_def,
-       popped_kept_def] >>
+       expr_val_at_def, venomStateTheory.lookup_var_def, loweringStateRelDefsTheory.local_region_def, locals_kept_def] >>
   strip_tac >> simp[] >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC
 QED
 
