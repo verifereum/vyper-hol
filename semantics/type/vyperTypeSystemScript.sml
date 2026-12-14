@@ -13,7 +13,7 @@ Theory vyperTypeSystem
 Ancestors
   list rich_list pred_set prim_rec arithmetic finite_map option pair
   vyperAST vyperValue vyperValueOperation vyperMisc vyperABI
-  vyperInterpreter vyperState vyperContext vyperStorage
+  vyperInterpreter vyperState vyperContext vyperStorage vyperSubscriptOverlap
 Libs
   wordsLib
 
@@ -1283,6 +1283,72 @@ Termination
   WF_REL_TAC `measure (\x. case x of
     | INL (_,s) => stmt_size s
     | INR (_,ss) => list_size stmt_size ss)` >>
+  simp[]
+End
+
+Definition local_root_popped_def:
+  local_root_popped t e <=>
+    case FST (place_access t []) of
+    | NameTarget id =>
+        MEM (WriteAcc (LocalRef id)) (accesses_expr e)
+    | _ => F
+End
+
+Definition local_target_subscript_overlap_def:
+  local_target_subscript_overlap target_ty t e <=>
+    local_root_popped t e /\ target_passes_dynamic_index target_ty t
+End
+
+Definition local_aug_assign_overlap_def:
+  local_aug_assign_overlap t e <=>
+    t <> FST (place_access t []) /\ local_root_popped t e
+End
+
+Definition overlap_target_type_def:
+  overlap_target_type env (NameTarget id) =
+    OPTION_MAP Type (FLOOKUP env.var_types id) /\
+  overlap_target_type env (TopLevelNameTarget _) = NONE /\
+  overlap_target_type env (SubscriptTarget t e) =
+    OPTION_BIND (overlap_target_type env t) (\vt. subscript_vtype vt e) /\
+  overlap_target_type env (AttributeTarget t fld) =
+    (case overlap_target_type env t of
+     | SOME (Type ty) => OPTION_MAP Type (attribute_type env.type_defs ty fld)
+     | _ => NONE)
+End
+
+Definition local_target_subscripts_ok_def:
+  local_target_subscripts_ok env (SubscriptTarget t e) =
+    (~local_target_subscript_overlap (overlap_target_type env) t e /\
+     local_target_subscripts_ok env t) /\
+  local_target_subscripts_ok env (AttributeTarget t fld) =
+    local_target_subscripts_ok env t /\
+  local_target_subscripts_ok env _ = T
+End
+
+Definition local_targets_ok_def:
+  local_targets_ok env [] = T /\
+  local_targets_ok env (s::ss) =
+    (case s of
+     | AnnAssign id ty e =>
+         expr_writes_ok (local_target_subscripts_ok env) e /\
+         local_targets_ok (extend_local env id ty T) ss
+     | AugAssign ty tgt bop e =>
+         ~local_aug_assign_overlap tgt e /\
+         stmt_writes_ok (local_target_subscripts_ok env) s /\
+         local_targets_ok env ss
+     | If e yes no =>
+         expr_writes_ok (local_target_subscripts_ok env) e /\
+         local_targets_ok env yes /\ local_targets_ok env no /\
+         local_targets_ok env ss
+     | For id ty it n loop_stmts =>
+         stmt_writes_ok (local_target_subscripts_ok env) (For id ty it n []) /\
+         local_targets_ok (extend_local env id ty F) loop_stmts /\
+         local_targets_ok env ss
+     | _ =>
+         stmt_writes_ok (local_target_subscripts_ok env) s /\
+         local_targets_ok env ss)
+Termination
+  WF_REL_TAC `measure (\(_,ss). list_size stmt_size ss)` >>
   simp[]
 End
 
