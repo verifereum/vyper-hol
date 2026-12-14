@@ -455,3 +455,116 @@ Proof
   qexistsl_tac [`bb`, `halt_clip_pos bb j s.vs_inst_idx n`] >>
   simp[] >> metis_tac[halt_run_clip]
 QED
+
+Triviality halt_exec_block_step:
+  get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode <> INVOKE ==>
+  exec_block fuel ctx bb s =
+    case block_step bb s of
+      (OK u,b) => if b then (if u.vs_halted then Halt u else OK u)
+                  else exec_block fuel ctx bb u
+    | (Halt u,_) => Halt u
+    | (Abort a u,_) => Abort a u
+    | (Error e,_) => Error e
+    | (IntRet vals u,_) => IntRet vals u
+Proof
+  strip_tac >>
+  simp[Once exec_block_def, Once step_inst_def, block_step_def] >>
+  Cases_on `step_inst_base i s` >> simp[] >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[] >>
+  drule step_inst_base_preserves_inst_idx >>
+  simp[next_inst_def, ADD1]
+QED
+
+Triviality halt_assert_step:
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  (i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE) /\
+  ~(?e b. block_step bb s = (Error e,b)) ==>
+  block_step bb s = (OK (next_inst s),F) \/
+  ?a u. block_step bb s = (Abort a u,T)
+Proof
+  rpt strip_tac >>
+  gvs[block_step_def, step_inst_base_opcode_eqs, is_terminator_def,
+      AllCaseEqs()] >>
+  Cases_on `i.inst_operands` >> gvs[] >>
+  rename1 `i.inst_operands = arg::rest` >> Cases_on `rest` >> gvs[] >>
+  Cases_on `eval_operand arg s` >> gvs[] >>
+  Cases_on `x = 0w` >> gvs[]
+QED
+
+Triviality halt_run_exec_block_abort:
+  EVERY inst_wf bb.bb_instructions /\ create_halt_run M fn bb j tv s ==>
+  ?a u. exec_block fuel ctx bb s = Abort a u
+Proof
+  qid_spec_tac `tv` >>
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >-
+    (qpat_x_assum `create_halt_run M _ _ _ _ s`
+       (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[]) >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  drule halt_fetch_bound >> strip_tac >>
+  `!post ts. post.vs_inst_idx = SUC s.vs_inst_idx /\
+     create_halt_run M fn bb j ts post ==>
+     ?a u. exec_block fuel ctx bb post = Abort a u` by
+    (qx_gen_tac `post` >> gen_tac >> strip_tac >>
+     qpat_x_assum `!y:num. _` (qspec_then `post.vs_inst_idx` mp_tac) >>
+     impl_tac >- decide_tac >>
+     disch_then (qspec_then `post` mp_tac) >> simp[] >>
+     disch_then (qspec_then `ts` mp_tac) >> simp[]) >>
+  qpat_x_assum `!y:num. _` kall_tac >>
+  Cases_on `s.vs_inst_idx = j` >-
+    (qpat_x_assum `create_halt_run M _ _ _ _ s`
+       (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >>
+     simp[] >> rpt strip_tac >> gvs[] >>
+     `i.inst_opcode <> INVOKE` by simp[] >>
+     drule_all halt_exec_block_step >> simp[]) >>
+  Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE` >-
+    (`~(?e b. block_step bb s = (Error e,b)) /\
+      create_halt_run M fn bb j tv (next_inst s)` by
+       (drule_all halt_assert_run >>
+        disch_then (qspecl_then [`tv`, `fn`, `M`] (fn th => fs[th]))) >>
+     drule_all halt_assert_step >> strip_tac >>
+     `i.inst_opcode <> INVOKE` by
+       (qpat_x_assum `i.inst_opcode = ASSERT \/ _` mp_tac >> strip_tac >> simp[]) >>
+     drule_all halt_exec_block_step >> simp[] >>
+     qpat_assum `!post ts. _` (qspecl_then [`next_inst s`,`tv`] mp_tac) >>
+     simp[next_inst_def, ADD1]) >>
+  qpat_x_assum `create_halt_run M _ _ _ _ s`
+    (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[] >>
+  Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,finished)` >>
+  Cases_on `res` >> Cases_on `finished` >> simp[] >> strip_tac >>
+  rename1 `block_step bb s = (OK u,F)` >>
+  drule_all block_step_increments_idx >> strip_tac >>
+  `i.inst_opcode <> INVOKE` by
+    (drule_all halt_step_ok >> strip_tac >>
+     drule step_inst_base_OK_not_INVOKE >> simp[]) >>
+  `exec_block fuel ctx bb s = exec_block fuel ctx bb u` by
+    (drule_all halt_exec_block_step >> simp[]) >>
+  simp[] >>
+  Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` >-
+    (fs[] >> qpat_assum `!post ts. _` (qspecl_then [`u`,`tv`] mp_tac) >> simp[]) >>
+  fs[] >>
+  Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s` >> fs[] >-
+    (Cases_on `i.inst_outputs` >> fs[] >>
+     rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> fs[] >>
+     drule_all halt_step_read_output >> strip_tac >>
+     qpat_x_assum `!w. create_halt_run M _ _ _ _ _` (qspec_then `w` assume_tac) >>
+     qpat_x_assum `!post ts. _` (qspecl_then [`u`,`out INSERT tv`] mp_tac) >>
+     gvs[]) >>
+  qpat_assum `!post ts. _`
+    (qspecl_then [`u`,`if ?x. MEM (Var x) i.inst_operands /\ x IN tv
+                          then tv UNION set i.inst_outputs else tv`] mp_tac) >>
+  simp[] >>
+  qpat_x_assum `if Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s then _ else _`
+    mp_tac >> simp[]
+QED
+
+Theorem create_halt_exempt_exec_block_abort:
+  create_halt_exempt M fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  EVERY inst_wf bb.bb_instructions ==>
+  ?a u. exec_block fuel ctx bb s = Abort a u
+Proof
+  rw[create_halt_exempt_def] >> gvs[] >>
+  drule_all halt_run_exec_block_abort >> simp[]
+QED
