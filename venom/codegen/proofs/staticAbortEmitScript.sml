@@ -4,6 +4,7 @@ Ancestors
   staticAbortStraight staticAbortAssert staticAbortUnreachable staticAbortTerminal
   stackPlanGen planExec asmSymSem asmSem asmIR venomInst list arithmetic
   staticAbortTrace stackOpSim stackOpAsmSim
+  staticAbortDefs
 
 Definition static_abort_emit_io_def:
   static_abort_emit_io inst (a:num) (b:num) <=>
@@ -73,14 +74,15 @@ QED
 
 Theorem static_abort_emit_terminal_progress:
   generate_emit_ops inst topics ps = (ops,ps1) /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  static_abort_terminal_opcode inst.inst_opcode /\
   (inst.inst_opcode = LOG ==> topics <= 4) /\
-  (if inst.inst_opcode = LOG then 2 + topics else 2) <= LENGTH s.as_stack /\
+  (static_abort_terminal_arity inst.inst_opcode topics) <= LENGTH s.as_stack /\
   s.as_call_ctx.cc_static /\
   asm_block_at prog s.as_pc (execute_plan fmp ops) ==>
   ?t. static_abort_exception lo o2pc prog 1 s t
 Proof
-  simp[] >> strip_tac >> gvs[] >>
+  simp[static_abort_terminal_opcode_def, static_abort_terminal_arity_def] >>
+  strip_tac >> gvs[] >>
   fs[generate_emit_ops_def, venom_to_evm_name_def] >>
   gvs[execute_plan_def, exec_stack_op_def] >>
   irule static_abort_terminal_step >> simp[]
