@@ -108,6 +108,43 @@ Proof
   POP_ASSUM_LIST (K all_tac) >> decide_tac
 QED
 
+Theorem decode_suffix_frame_induction:
+  (!k u a. inv_at k u a ==> u.vs_inst_idx = k) /\
+  (!n k inst u a.
+    inv_at k u a /\ k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
+    decode_fault_at inst u /\ inst.inst_opcode = ASSERT /\
+    step_inst 0 ctx inst u = Abort Revert_abort (revert_state (set_returndata [] u)) ==>
+    exit_at (SUC n) u a) /\
+  (!n k inst u a v.
+    inv_at k u a /\ k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
+    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+    step_inst 0 ctx inst u = OK v /\ v = (u with vs_vars := v.vs_vars) ==>
+    ?b. inv_at (SUC k) (v with vs_inst_idx := SUC k) b /\
+      (exit_at n (v with vs_inst_idx := SUC k) b ==> exit_at (SUC n) u a)) ==>
+  !xs k u a. inv_at k u a /\ DROP k bb.bb_instructions = xs /\ pure_decode_run xs u ==>
+    exit_at (LENGTH xs) u a
+Proof
+  strip_tac >> Induct >- simp[pure_decode_run_def] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `DROP k bb.bb_instructions = inst::xs` >>
+  drule get_instruction_drop >> strip_tac >>
+  `k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by
+    fs[get_instruction_def] >>
+  `u.vs_inst_idx = k` by metis_tac[] >>
+  qpat_x_assum `pure_decode_run (_::_) u` mp_tac >>
+  PURE_ONCE_REWRITE_TAC [pure_decode_run_def] >> disch_then DISJ_CASES_TAC
+  >- (`inst.inst_opcode = ASSERT /\
+        step_inst 0 ctx inst u = Abort Revert_abort (revert_state (set_returndata [] u))` by
+        (fs[decode_fault_at_def] >> simp[step_inst_non_invoke] >> with_opcode_clause simp) >>
+      simp[] >> metis_tac[]) >>
+  qpat_x_assum `_ /\ ?v. step_inst_base inst u = OK v /\ _`
+    (CONJUNCTS_THEN2 assume_tac (qx_choose_then `v` strip_assume_tac)) >>
+  `inst.inst_opcode <> INVOKE` by metis_tac[decode_window_opcode_facts, MEM] >>
+  `step_inst 0 ctx inst u = OK v /\ v = (u with vs_vars := v.vs_vars)` by
+    (simp[step_inst_non_invoke] >> metis_tac[decode_window_step_vars, MEM]) >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem decode_suffix_frame_revert_reloc:
   !xs k prefix_ops rest_ops ps u a.
     body_plan_inv_reloc rp unit cpl prog ctx lo o2pc f fn r live dfg cfg ch
@@ -120,54 +157,59 @@ Theorem decode_suffix_frame_revert_reloc:
       create_safe_prefix lo o2pc prog n a /\
       venom_asm_terminal_rel (revert_state (set_returndata [] u)) out
 Proof
-  Induct >- simp[pure_decode_run_def] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule get_instruction_drop >> strip_tac >>
-  `k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = h'` by
-    fs[get_instruction_def] >>
-  Cases_on `decode_fault_at h' u`
-  >- (`h'.inst_opcode = ASSERT /\
-        step_inst 0 ctx h' u = Abort Revert_abort (revert_state (set_returndata [] u))` by
-        (fs[decode_fault_at_def] >> simp[step_inst_non_invoke] >> with_opcode_clause simp) >>
-      drule body_plan_inv_facts_reloc >> strip_tac >>
-      mp_tac (Q.INST [`inst` |-> `h'`, `fuel` |-> `0`] decode_suffix_frame_step_reloc) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.ISPECL [
+    `\k u (pre,suf,plan,st). body_plan_inv_reloc rp unit cpl prog ctx lo o2pc f fn r live dfg cfg ch
+      growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+      block_ops ps_dfs_after ps_after pre suf k plan pc0 u st ra pc_ret rest mem0`,
+    `\limit:num u:venom_state (pre:stack_op list,suf:stack_op list,plan:plan_state,st:asm_state).
+      ?n out. n <= limit * (LENGTH prog + 8) /\
+      asm_steps lo o2pc prog n st = AsmRevert out /\
+      create_safe_prefix lo o2pc prog n st /\
+      venom_asm_terminal_rel (revert_state (set_returndata [] u)) out`]
+    (Q.GENL [`inv_at`, `exit_at`] decode_suffix_frame_induction)) >>
+  simp[pairTheory.FORALL_PROD, pairTheory.EXISTS_PROD] >>
+  impl_tac
+  >- (rpt conj_tac
+      >- (rpt strip_tac >> fs[body_plan_inv_reloc_def])
+      >- (rpt gen_tac >> strip_tac >>
+          rename1 `decode_fault_at (EL slot bb.bb_instructions) state` >>
+          rename1 `body_plan_inv_reloc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+            _ _ _ _ _ prefix remaining slot plan pc0 state asm ra pc_ret rest mem0` >>
+          drule body_plan_inv_facts_reloc >> strip_tac >>
+          mp_tac (Q.INST [`inst` |-> `EL slot bb.bb_instructions`, `fuel` |-> `0`,
+            `k` |-> `slot`, `ps` |-> `plan`, `u` |-> `state`, `a` |-> `asm`,
+            `prefix_ops` |-> `prefix`, `rest_ops` |-> `remaining`]
+            decode_suffix_frame_step_reloc) >>
+          impl_tac >- simp[] >>
+          disch_then (mp_tac o CONJUNCT2) >>
+          disch_then (qspec_then `revert_state (set_returndata [] state)` mp_tac) >>
+          simp[] >> disch_then (qx_choosel_then [`steps`,`out`] strip_assume_tac) >>
+          qexistsl_tac [`steps`,`out`] >> simp[ADD1, RIGHT_ADD_DISTRIB] >> decide_tac) >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      rename1 `body_plan_inv_reloc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        _ _ _ _ _ prefix remaining slot plan pc0 state asm ra pc_ret rest mem0` >>
+      rename1 `step_inst 0 ctx (EL slot bb.bb_instructions) state = OK next` >>
+      mp_tac (Q.INST [`inst` |-> `EL slot bb.bb_instructions`, `fuel` |-> `0`,
+        `k` |-> `slot`, `ps` |-> `plan`, `u` |-> `state`, `a` |-> `asm`,
+        `prefix_ops` |-> `prefix`, `rest_ops` |-> `remaining`]
+        decode_suffix_frame_step_reloc) >>
       impl_tac >- simp[] >>
-      disch_then (mp_tac o CONJUNCT2) >>
-      disch_then (qspec_then `revert_state (set_returndata [] u)` mp_tac) >>
-      simp[] >> disch_then (qx_choosel_then [`n`,`out`] (map_every assume_tac o CONJUNCTS)) >>
-      qexistsl_tac [`n`,`out`] >> simp[ADD1, RIGHT_ADD_DISTRIB] >> decide_tac) >>
-  qpat_x_assum `pure_decode_run _ u` mp_tac >> simp[pure_decode_run_def] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (qx_choose_then `v` (map_every assume_tac o CONJUNCTS))) >>
-  `h'.inst_opcode <> INVOKE` by
-    (qpat_assum `pure_decode_opcode h'.inst_opcode \/ _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[pure_decode_opcode_def, operand_only_opcode_def] >>
-     strip_tac >> gvs[]) >>
-  `u.vs_inst_idx = k` by fs[body_plan_inv_reloc_def] >>
-  `step_inst 0 ctx h' u = OK v` by metis_tac[step_inst_non_invoke] >>
-  mp_tac (Q.INST [`inst` |-> `h'`, `fuel` |-> `0`] decode_suffix_frame_step_reloc) >>
-  impl_tac >- simp[] >>
-  disch_then (mp_tac o CONJUNCT1) >>
-  disch_then (qspec_then `v` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (qx_choosel_then [`prefix'`,`rest'`,`final`,`m`,`b`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qpat_x_assum `!k prefix_ops rest_ops ps u a. _ ==>
-       ?n out. n <= LENGTH xs * _ /\ _`
-    (qspecl_then [`SUC k`,`prefix'`,`rest'`,`final`,`v with vs_inst_idx := SUC k`,`b`]
-      mp_tac) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    qpat_assum `u.vs_inst_idx = k` (pure_once_rewrite_tac o single o SYM) >>
-    first_assum ACCEPT_TAC) >>
-  disch_then (qx_choosel_then [`n`,`out`] (map_every assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`m + n`,`out`] >>
-  rpt conj_tac
-  >- (qpat_assum `m <= LENGTH prog` mp_tac >>
-      qpat_assum `n <= LENGTH xs * _` mp_tac >>
-      POP_ASSUM_LIST (K all_tac) >> simp[ADD1, RIGHT_ADD_DISTRIB] >> decide_tac)
-  >- (irule asm_steps_compose_revert >> goal_assum (drule_at Any) >> simp[])
-  >- (irule create_safe_prefix_compose >> goal_assum (drule_at Any) >> simp[]) >>
-  `v = u with vs_vars := v.vs_vars` by metis_tac[decodeAbortDefsTheory.decode_window_step_vars] >>
-  qpat_assum `venom_asm_terminal_rel (revert_state _) out` mp_tac >>
-  qpat_assum `v = u with vs_vars := _` (pure_once_rewrite_tac o single) >>
-  simp[venom_asm_terminal_rel_def, revert_state_def, set_returndata_def]
+      disch_then (qspec_then `next` mp_tac o CONJUNCT1) >>
+      simp[] >> disch_then (qx_choosel_then [`pre`,`remain`,`final`,`steps`,`mid`] strip_assume_tac) >>
+      qexistsl_tac [`pre`,`remain`,`final`,`mid`] >> simp[] >>
+      disch_then (qx_choosel_then [`suffix_steps`,`out`] strip_assume_tac) >>
+      qexistsl_tac [`steps + suffix_steps`,`out`] >>
+      rpt conj_tac
+      >- (qpat_assum `steps <= LENGTH prog` mp_tac >>
+          qpat_assum `suffix_steps <= _` mp_tac >>
+          POP_ASSUM_LIST (K all_tac) >> simp[ADD1, RIGHT_ADD_DISTRIB] >> decide_tac)
+      >- (irule asm_steps_compose_revert >> goal_assum (drule_at Any) >> simp[])
+      >- (irule create_safe_prefix_compose >> goal_assum (drule_at Any) >> simp[]) >>
+      qpat_assum `venom_asm_terminal_rel (revert_state _) out` mp_tac >>
+      qpat_assum `next = state with vs_vars := _` (pure_once_rewrite_tac o single) >>
+      simp[venom_asm_terminal_rel_def, revert_state_def, set_returndata_def]) >>
+  qpat_x_assum `DROP k bb.bb_instructions = xs` (SUBST_ALL_TAC o SYM) >>
+  disch_then (qspecl_then [`k`,`u`,`prefix_ops`,`rest_ops`,`ps`,`a`] mp_tac) >>
+  simp[]
 QED

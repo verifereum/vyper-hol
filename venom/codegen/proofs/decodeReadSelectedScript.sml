@@ -13,6 +13,7 @@ Theorem decode_read_regular_plan:
   venom_to_evm_name inst.inst_opcode = SOME name /\
   ((name = "MLOAD" /\ LENGTH (compute_operands inst) = 1) \/
    (name = "SHA3" /\ LENGTH (compute_operands inst) = 2)) /\
+  LENGTH (compute_operands inst) = (if inst.inst_opcode = SHA3 then 2 else 1) /\
   ?iops prepared selected rops arranged emitted popops popped optops tail.
     emit_input_plan inst.inst_opcode (compute_operands inst) live ps = (iops,prepared) /\
     reorder_plan dfg selected prepared = (rops,arranged) /\
@@ -34,6 +35,9 @@ Proof
   `venom_to_evm_name inst.inst_opcode = SOME name /\ ~is_commutative inst.inst_opcode` by
     gvs[venom_to_evm_name_def, is_commutative_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    gvs[inst_wf_def, compute_operands_def, python_stack_operands_def,
+        ir_specific_operand_order_def] >>
   conj_tac >-
     gvs[inst_wf_def, compute_operands_def, python_stack_operands_def,
         ir_specific_operand_order_def] >>
@@ -102,7 +106,10 @@ Proof
   drule_all body_plan_inv_static_reloc >> strip_tac >>
   drule body_plan_inv_equiv_reloc >> simp[] >> strip_tac >>
   `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ inst.inst_opcode <> INVOKE` by
-    fs[decodeAbortDefsTheory.decode_read_at_def] >>
+    (drule decodeAbortDefsTheory.decode_read_at_opcode >> disch_then assume_tac >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `MEM inst.inst_opcode _` mp_tac >>
+     simp_tac (srw_ss()) [MEM] >> strip_tac >> gvs[]) >>
   `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
   `!e. step_inst fuel ctx inst u <> Error e` by
     (drule_all decode_read_suffix >>
@@ -120,8 +127,9 @@ Proof
   `name = (if inst.inst_opcode = SHA3 then "SHA3" else "MLOAD")` by simp[Abbr `name`] >>
   drule_all decode_read_regular_plan >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-    (qx_choosel_then [`iops`, `prepared`, `selected`, `rops`, `arranged`, `emitted`,
-       `popops`, `popped`, `optops`, `tail`] (map_every assume_tac o CONJUNCTS)))) >>
+    (CONJUNCTS_THEN2 (K all_tac)
+      (qx_choosel_then [`iops`, `prepared`, `selected`, `rops`, `arranged`, `emitted`,
+         `popops`, `popped`, `optops`, `tail`] (map_every assume_tac o CONJUNCTS))))) >>
   qpat_x_assum `name = if _ then _ else _` kall_tac >>
   qpat_x_assum `Abbrev (name = _)` kall_tac >>
   `LENGTH (compute_operands inst) <= 16` by
@@ -159,12 +167,8 @@ Proof
     (qpat_assum `arranged.ps_stack = _` (fn th =>
        mp_tac (AP_TERM ``LENGTH : operand list -> num`` th)) >>
      POP_ASSUM_LIST (K all_tac) >> pure_rewrite_tac[LENGTH_APPEND] >> decide_tac) >>
-  `LENGTH arranged.ps_stack = LENGTH mid.as_stack` by
-    (qpat_assum `venom_asm_rel lo arranged _ mid` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[venom_asm_rel_def, plan_stack_rel_def]) >>
   `LENGTH selected <= LENGTH mid.as_stack` by
-    (qpat_assum `LENGTH arranged.ps_stack = LENGTH mid.as_stack`
-       (pure_rewrite_tac o single o SYM) >> first_assum ACCEPT_TAC) >>
+    (drule_all prepared_suffix_concrete_height >> disch_then ACCEPT_TAC) >>
   Q.SUBGOAL_THEN `(name = "MLOAD" /\ LENGTH selected = 1) \/
    (name = "SHA3" /\ LENGTH selected = 2)` ASSUME_TAC
   >- (qpat_assum `selected = _` (pure_once_rewrite_tac o single) >>

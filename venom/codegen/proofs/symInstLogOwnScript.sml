@@ -1,6 +1,6 @@
 (* LOG planner/emission composition shared by canonical and relocated machines. *)
 Theory symInstLogOwn
-Ancestors asmSymBridge symInstPiecesFacts symInstPrefixOwn symEmitOwn asmSymModeOwn
+Ancestors asmSymBridge symInstPiecesFacts generatedPrefixSim[qualified] symInstPrefixOwn symEmitOwn asmSymModeOwn
   symPostfixSim symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice
   planExec codegenSymRel asmSymSem doSwapSim genBlockSim symEmitSim fnFrameDeepInst
 
@@ -69,7 +69,7 @@ Proof
   `asm_block_at p ss.sym_base.as_pc
     [AsmOp ("LOG" ++ num_to_dec_string (w2n tc))]` by gvs[] >>
   `asm_op_arity ("LOG" ++ num_to_dec_string (w2n tc)) <= LENGTH ss.sym_stack` by
-    (drule_all prepared_suffix_concrete_height >>
+    (drule_all generatedPrefixSimTheory.prepared_suffix_concrete_height >>
      imp_res_tac listTheory.LIST_REL_LENGTH >> gvs[]) >>
   drule_at (Pat `sym_steps_mode _ _ _ _ _ _ = _`)
     sym_named_steps_ok_stack_suffix_mode >>

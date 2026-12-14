@@ -228,7 +228,7 @@ Proof
 QED
 
 Theorem ptr_paired_callers_pop:
-  ptr_paired_callers h ht done H a at saved calls /\ calls <> [] /\
+  ptr_paired_callers h ht done H a at saved calls /\ a.po_stack <> [] /\
   LENGTH H = LENGTH h /\ LENGTH done < LENGTH ht /\
   EVERY (\n. n < LENGTH h) done /\
   b.po_stack = TL a.po_stack /\ bt.po_stack = TL at.po_stack ==>
