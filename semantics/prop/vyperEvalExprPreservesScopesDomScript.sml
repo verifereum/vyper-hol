@@ -22,17 +22,12 @@ QED
 (* Operational evidence and typing validity are deliberately independent. *)
 Definition entry_pop_step_def:
   entry_pop_step entry popPath entry' <=>
-  ?arr p shortened current' history.
-    read_memory_path entry popPath = INL arr /\
-    popped_value arr = INL p /\ pop_element arr = INL shortened /\
-    ((?live. evaluate_subscripts entry.type entry.value popPath = INL live /\
-         assign_subscripts entry.type entry.value popPath (Replace shortened) =
-           INL current' /\ history = entry.popped) \/
-     (?err. evaluate_subscripts entry.type entry.value popPath = INR err /\
-         current' = entry.value /\
-         replace_popped entry.type popPath shortened entry.popped = SOME history)) /\
-    entry' = entry with <|value := current';
-      popped := record_pop popPath arr p history|>
+    ?arr p shortened current'.
+      evaluate_subscripts entry.type entry.value popPath = INL arr /\
+      popped_value arr = INL p /\ pop_element arr = INL shortened /\
+      assign_subscripts entry.type entry.value popPath (Replace shortened) =
+        INL current' /\
+      entry' = entry with value := current'
 End
 
 Theorem entry_pop_step_metadata:

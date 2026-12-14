@@ -1,21 +1,17 @@
 Theory vyperEvalScopesProgress
 Ancestors
-  pair sum vyperMisc vyperContext vyperState vyperCreate vyperCreateFrame vyperInterpreter vyperLookup
+  pair sum pred_set vyperMisc vyperContext vyperState vyperCreate vyperCreateFrame vyperInterpreter vyperLookup
   vyperScopePreservation vyperStatePreservation vyperPlaceFrames vyperCallFrame vyperCallOutcomeFrame
   vyperCallOutcome[ignore_grammar] vyperEvalExprPreservesScopesDom
 
-(* Every local of sc that sc' still has is unchanged in sc' or has more
-   popped history.  Within an expression the only write to a local is a
-   memory pop, which records one entry in the local's popped history
-   (record_pop conses; replace_popped keeps the history's length); an
-   internal call runs the callee in its own scopes and restores the
-   caller's.  So a local whose entry is the same at both ends of an
-   evaluation is the same at every point in between: the relation is
-   transitive. *)
+(* A retained entry is unchanged or loses readable paths at the same type. *)
 Definition scopes_progress_def:
   scopes_progress sc sc' <=>
     !n e e'. lookup_scopes n sc = SOME e /\ lookup_scopes n sc' = SOME e' ==>
-             e' = e \/ LENGTH e.popped < LENGTH e'.popped
+      e' = e \/
+      (e'.type = e.type /\
+       {path | ISL (evaluate_subscripts e'.type e'.value path)} PSUBSET
+       {path | ISL (evaluate_subscripts e.type e.value path)})
 End
 
 Theorem scopes_progress_refl[simp]:

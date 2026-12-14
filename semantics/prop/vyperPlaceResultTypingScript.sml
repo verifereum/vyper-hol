@@ -53,21 +53,6 @@ Proof
   simp[eval_result_typed_def]
 QED
 
-(* A metadata frame intentionally makes no bounds claim. *)
-(* Only the prefix created in a live-place region is trusted. *)
-Definition memory_path_covered_def:
-  memory_path_covered tv current fresh path <=>
-    (?v. evaluate_subscripts tv current path = INL v) \/
-    (?v. read_popped tv path fresh = SOME v)
-End
-
-Definition memory_history_region_def:
-  memory_history_region entry fresh old paths <=>
-    entry.popped = fresh ++ old /\
-    popped_history_typed entry.type fresh /\
-    EVERY (memory_path_covered entry.type entry.value fresh) paths
-End
-
 Theorem read_popped_prefix_noninterference:
   !fresh tv path v old.
     read_popped tv path fresh = SOME v ==>
@@ -812,7 +797,7 @@ Definition entry_pop_event_valid_def:
     value_has_type entry.type entry.value /\ well_formed_type_value entry.type /\
     ?etv n arr.
       subscripts_type entry.type popPath = SOME (ArrayTV etv (Dynamic n)) /\
-      read_memory_path entry popPath = INL arr /\
+      evaluate_subscripts entry.type entry.value popPath = INL arr /\
       value_has_type (ArrayTV etv (Dynamic n)) arr
 End
 
@@ -1466,10 +1451,9 @@ End
 Definition sparse_public_state_def:
   sparse_public_state = empty_state with scopes :=
     [FEMPTY |+ ("x",<| type := TupleTV [ArrayTV (BaseTV BoolT) (Fixed 1)];
-      value := ArrayV (TupleV [ArrayV (SArrayV [])]); assignable := T;
-      popped := [([ValueSubscript (IntV 0);ValueSubscript (IntV 0)],IntV 7)] |> )
+      value := ArrayV (TupleV [ArrayV (SArrayV [])]); assignable := T |> )
     |+ ("y",<| type := BaseTV BoolT; value := BoolV F;
-                assignable := T; popped := [] |>)]
+                assignable := T |>)]
 End
 
 Definition sparse_public_stmt_def:
