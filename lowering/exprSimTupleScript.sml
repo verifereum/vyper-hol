@@ -1295,12 +1295,11 @@ Proof
    LENGTH sn.cs_current_insts = SUC (LENGTH sm.cs_current_insts)` by
     gvs[emit_op_def, comp_bind_def, fresh_var_def, fresh_id_def,
         comp_ignore_bind_def, comp_return_def, emit_def] >>
-  simp[tuple_eval_inst_idx] >> conj_tac
-  >- (qpat_x_assum `emit_op ADD _ _ = _` assume_tac >>
-      drule emit_op_zero_path >> simp[is_terminator_def] >>
-      disch_then irule >> simp[] >> gen_tac >>
-      irule step_ADD >> simp[eval_operand_def]) >>
-  simp[] >> simp[update_var_def]
+  simp[tuple_eval_inst_idx] >>
+  qpat_x_assum `emit_op ADD _ _ = _` assume_tac >>
+  drule emit_op_zero_path >> simp[is_terminator_def] >>
+  disch_then irule >> simp[] >> gen_tac >>
+  irule step_ADD >> simp[eval_operand_def]
 QED
 
 (* A completed base execution: the ADD's path and the element's post, for
