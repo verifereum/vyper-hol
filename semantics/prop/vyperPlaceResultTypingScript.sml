@@ -617,6 +617,26 @@ Proof
   metis_tac[read_nonmemory_place_success_type, place_distinct]
 QED
 
+Theorem typed_scope_trace_memory_read:
+  scope_pop_trace st.scopes events st'.scopes /\
+  EVERY (\ev. entry_pop_event_valid (SND ev)) events /\
+  state_well_typed st' /\ lookup_scopes id st.scopes = SOME entry /\
+  subscripts_type entry.type path = SOME tv /\
+  lookup_scopes id st'.scopes = SOME entry' /\
+  evaluate_subscripts entry'.type entry'.value path = INL v ==>
+  read_place cx (MemoryPlace id path) st' = (INL v,st') /\
+  value_has_type tv v
+Proof
+  rpt strip_tac >> drule_all scope_pop_trace_lookup >> strip_tac >> gvs[] >>
+  drule entry_pop_trace_metadata >> strip_tac >> gvs[] >>
+  simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
+       lift_sum_def, return_def] >>
+  `value_has_type entry'.type entry'.value /\ well_formed_type_value entry'.type` by
+    (irule scope_well_typed_lookup_scopes >> goal_assum drule >>
+     gvs[state_well_typed_def]) >>
+  metis_tac[evaluate_subscripts_type]
+QED
+
 Theorem memory_dynamic_array_authoritative_read:
   state_well_typed st /\
   runtime_place_typed cx st (MemoryPlace id path) (ArrayTV etv (Dynamic n)) /\
