@@ -415,7 +415,7 @@ QED
 Definition for_captured_storage_round_scope_def:
   for_captured_storage_round_scope id tyv ei v =
     ei with scopes :=
-      (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) :: ei.scopes
+      (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) :: ei.scopes
 End
 
 (* The scalar/copy endpoint supplies the resources for the scoped body. *)
@@ -639,7 +639,7 @@ QED
 Resume for_captured_storage_round_from_head_kept[invoke]:
   qabbrev_tac `ei = es with gas_obs := []` >>
   `body_const_cells_agree mods cx env ei` by simp[Abbr `ei`] >>
-  `eb = ei with scopes := (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>))::ei.scopes` by
+  `eb = ei with scopes := (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>))::ei.scopes` by
     (qpat_assum `for_captured_storage_round_scope _ _ _ _ = eb` mp_tac >>
      simp[for_captured_storage_round_scope_def,Abbr `ei`]) >>
   `bc.ce_modules = mods` by (irule contract_inv_cenv_modules >> goal_assum (drule_at Any)) >>

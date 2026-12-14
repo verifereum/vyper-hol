@@ -3163,7 +3163,7 @@ Resume for_nonslot_array_reached_head_full[capture_frames]:
      qpat_assum `!name root sz. FLOOKUP c.ce_vars name = _ ==> _`
        (drule_then ACCEPT_TAC)) >>
   `eb.scopes =
-      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>))
+      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>))
         :: es.scopes` by
     (qpat_x_assum `push_scope_with_var id dtv v es = (INL (),eb)`
        (mp_tac o REWRITE_RULE [push_scope_with_var_def, return_def]) >>
@@ -3357,7 +3357,7 @@ Resume for_nonslot_array_reached_head_full[push_body_scope]:
   drule bodyFullForFactsTheory.type_stmt_for_projection >> strip_tac >>
   `eb =
       es with scopes :=
-        (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>))
+        (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>))
            :: es.scopes` by
     (qpat_assum `push_scope_with_var id dtv v es = (INL (),eb)` mp_tac >>
      simp[NoAsms, push_scope_with_var_def, return_def] >>
@@ -3425,13 +3425,13 @@ Theorem for_nonslot_body_pop_scope[local]:
 Proof
   strip_tac >>
   `eb = es with scopes := (FEMPTY |+ (id,
-      <|assignable := F; type := dtv; value := v; popped := []|>))::es.scopes` by
+      <|assignable := F; type := dtv; value := v|>))::es.scopes` by
     gvs[push_scope_with_var_def, return_def, evaluation_state_component_equality] >>
   `eval_stmts cx body ((es with gas_obs := obs) with scopes :=
-    (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>))::
+    (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>))::
       (es with gas_obs := obs).scopes) = (raw,ef)` by
     (`(es with gas_obs := obs) with scopes :=
-        (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>))::
+        (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>))::
           (es with gas_obs := obs).scopes = eb with gas_obs := obs` by
        simp[evaluation_state_component_equality] >> pop_assum SUBST1_TAC >>
      first_assum ACCEPT_TAC) >>
@@ -4236,7 +4236,7 @@ Resume for_nonslot_array_scoped_body_at[continue_local_separation]:
        (mp_tac o REWRITE_RULE [push_scope_with_var_def, return_def]) >>
      simp[NoAsms] >> disch_then (assume_tac o SYM) >>
      qexists_tac
-       `FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)` >>
+       `FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>)` >>
      simp[]) >>
   `stmt_state_rel H ctx func c cx es s` by
     (qpat_assum `es = eb with scopes := es.scopes` (once_rewrite_tac o single) >>
@@ -4297,7 +4297,7 @@ Resume for_nonslot_array_scoped_body_at[continue_source_typed]:
   `expr_sim_inv_mods c.ce_modules c cx env esObs` by
     simp[Abbr `esObs`, exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs] >>
   `eb with gas_obs := obs = esObs with scopes :=
-      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>))
+      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>))
        :: esObs.scopes` by
     (qpat_assum `push_scope_with_var id dtv v es = (INL (),eb)`
        (mp_tac o REWRITE_RULE [push_scope_with_var_def, return_def]) >>
@@ -4420,7 +4420,7 @@ Resume for_nonslot_array_scoped_body_at[continue_memory_path]:
   qabbrev_tac `project = \entry.
     (entry.type,evaluate_subscripts entry.type entry.value (MAP AttrSubscript attrs))` >>
   qabbrev_tac `scope = FEMPTY |+ (id,
-    <|assignable := F; type := dtv; value := v; popped := []|>)` >>
+    <|assignable := F; type := dtv; value := v|>)` >>
   `eb.scopes = scope::es.scopes` by
     (qpat_assum `push_scope_with_var id dtv v es = (INL (),eb)` mp_tac >>
      simp[NoAsms,push_scope_with_var_def,return_def] >>
@@ -4910,7 +4910,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
     read_result cx a es = (INL v,es) /\
     push_scope_with_var id dtv v es = (INL (),eb) /\
     eb = es with scopes :=
-      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)) :: es.scopes /\
+      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>)) :: es.scopes /\
     storage_trace_domain cx st0 es.storage_trace /\ ~z.vs_halted /\
     (!H. valid_horizon cx st0 H eb.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -5192,7 +5192,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons_body]:
      qpat_assum `a = Value w` (fn th =>
        qpat_assum `read_result cx a es = _` mp_tac >>
        simp[NoAsms,th,read_result_def,return_def])) >>
-  qabbrev_tac `sc = FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)` >>
+  qabbrev_tac `sc = FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>)` >>
   `eb = es with scopes := sc :: es.scopes` by
     (qpat_assum `push_scope_with_var id dtv v es = (INL (),eb)` mp_tac >>
      simp[NoAsms,push_scope_with_var_def,return_def] >>
@@ -5673,7 +5673,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
     read_result cx a es = (INL v,es) /\
     push_scope_with_var id dtv v es = (INL (),eb) /\
     eb = es with scopes :=
-      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)) :: es.scopes /\
+      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>)) :: es.scopes /\
     storage_trace_domain cx st0 es.storage_trace /\ ~z.vs_halted /\
     (!H. valid_horizon cx st0 H eb.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
