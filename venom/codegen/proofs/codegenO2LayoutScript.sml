@@ -8,7 +8,8 @@ Theorem lo_reloc_o2_identity:
 Proof
   simp[fmap_eq_flookup, lo_reloc_o2_def, FLOOKUP_FUNION, FLOOKUP_o_f,
        FLOOKUP_DRESTRICT] >>
-  gen_tac >> Cases_on `FLOOKUP (SND (compute_label_offsets prog)) x` >> simp[]
+  qx_gen_tac `label` >>
+  Cases_on `FLOOKUP (SND (compute_label_offsets prog)) label` >> simp[]
 QED
 
 Triviality code_label_lookup:

@@ -1,41 +1,9 @@
 Theory asmSymTableBackward
 Ancestors
   asmSymTable asmTableOffsets asmTableLayout asmTableJump asmSymBridge
-  asmSymSem asmSymOwnCode asmSymForwardOwn asmSymExceptionalOwn asmOwnCodeInvariant
+  asmSymSem asmSymOwnCode asmSymOwnStep asmSymForwardOwn asmSymExceptionalOwn asmOwnCodeInvariant
   asmRelocDataEnv asmOptimizer asmIR asmSem asmWf symbolResolve stackOpAsmSim
   vfmTypes finite_map list rich_list arithmetic words
-
-Triviality table_env_lo_ok:
-  asm_static_wf_tbl p ==>
-  (asm_data_env_lo_ok (SND (compute_label_offsets p)) p env own <=>
-   asm_data_env_ok p env own)
-Proof
-  strip_tac >>
-  simp[asm_data_env_lo_ok_def, asm_data_env_ok_def, sym_data_label_def] >>
-  eq_tac >- metis_tac[] >>
-  rpt strip_tac >>
-  `l IN FDOM (SND (compute_label_offsets p))` by simp[compute_label_offsets_domain] >>
-  `?off. FLOOKUP (SND (compute_label_offsets p)) l = SOME off` by fs[FLOOKUP_DEF] >>
-  qexists_tac `off` >>
-  drule_all_then assume_tac asm_table_offset_fits >>
-  simp[dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
-  strip_tac >>
-  qpat_x_assum `!name. _ ==> ?off. _` (qspec_then `l` mp_tac) >>
-  simp[]
-QED
-
-Triviality table_normal_jump_lookup:
-  asm_static_wf_tbl p /\ sym_jump_dest p dest = SOME i /\
-  sval_conc (SND (compute_label_offsets p)) dest = SOME w ==>
-  FLOOKUP (build_offset_to_pc p) (w2n w) = SOME i
-Proof
-  Cases_on `dest` >> simp[sym_jump_dest_def, sval_conc_def] >> strip_tac >>
-  drule_all_then strip_assume_tac asm_table_code_label >>
-  gvs[] >>
-  `off < dimword (:256)` by
-    (simp[dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >> decide_tac) >>
-  simp[LESS_MOD]
-QED
 
 Triviality table_own_step:
   asm_static_wf_tbl p /\ asm_sym_rel p env cs ss /\ cs.as_code = own /\ MEM inst p ==>
@@ -43,11 +11,10 @@ Triviality table_own_step:
     (asm_step (SND (compute_label_offsets p)) (build_offset_to_pc p) inst cs)
 Proof
   strip_tac >>
+  `asm_encoding_wf p` by fs[asm_static_wf_tbl_def] >>
   `asm_sym_rel_own (SND (compute_label_offsets p)) p env own =
     (\c t. asm_sym_rel p env c t /\ c.as_code = own)` by
-    (simp[FUN_EQ_THM] >> rpt gen_tac >>
-     Cases_on `c.as_code = own` >>
-     simp[asm_sym_rel_own_def, asm_sym_rel_def, table_env_lo_ok]) >>
+    simp[FUN_EQ_THM, asm_sym_rel_own_canonical_encoding] >>
   `!l. MEM (AsmPushLabel l) p \/ (?d. MEM (AsmPushOfst l d) p) ==>
     ?off. FLOOKUP (SND (compute_label_offsets p)) l = SOME off` by
     (rpt strip_tac >>
@@ -62,7 +29,8 @@ Proof
   impl_tac
   >- (rpt conj_tac
       >- first_assum ACCEPT_TAC
-      >- (rpt strip_tac >> irule table_normal_jump_lookup >> simp[] >> metis_tac[])
+      >- (rpt strip_tac >> irule sym_jump_dest_conc_encoding >>
+          fs[asm_static_wf_tbl_def] >> metis_tac[])
       >- (rpt strip_tac >> irule asm_sym_exceptional_op_own >> simp[])
       >- first_assum ACCEPT_TAC >>
       first_assum ACCEPT_TAC) >>

@@ -1,6 +1,6 @@
 Theory asmTableLayout
 Ancestors
-  asmTableOffsets asmSymTable asmToBytecodeProofs asmIR asmWf symbolResolve
+  asmTableOffsets asmSymTable asmDataEnv asmToBytecodeProofs asmIR asmWf symbolResolve
   codegenRel codegenEncodingWf arithmetic list rich_list finite_map pred_set
 
 Triviality data_label_slot_cons:
@@ -75,17 +75,10 @@ Proof
      >- (fs[data_headers_distinct_def] >>
          first_x_assum (qspecl_then [`LENGTH pre`, `LENGTH pre + SUC i`, `h`] mp_tac) >>
          (pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >> simp[EL_APPEND2, LENGTH_APPEND]))) >>
-  `!a b. compute_label_offsets (a ++ b) =
-    FOLDL (\(pc:num,labels:string |-> num) inst.
-      (pc + asm_inst_size inst,
-       case inst of
-         AsmLabel name => labels |+ (name, pc)
-       | AsmDataHeader name => labels |+ (name, pc)
-       | _ => labels)) (compute_label_offsets a) b` by
-    simp[compute_label_offsets_def, clo_step_eq, FOLDL_APPEND] >>
   `p = SNOC (AsmDataHeader h) pre ++ rest` by simp[SNOC_APPEND, APPEND_ASSOC] >>
   pop_assum (fn th => once_rewrite_tac [th]) >>
-  simp[compute_label_offsets_snoc, compute_label_offsets_bound, FLOOKUP_UPDATE] >>
+  simp[compute_label_offsets_append, compute_label_offsets_snoc,
+       compute_label_offsets_bound, FLOOKUP_UPDATE] >>
   irule EQ_TRANS >> irule_at Any clo_preserves_label >>
   simp[FLOOKUP_UPDATE] >> metis_tac[]
 QED
@@ -171,13 +164,14 @@ Theorem data_headers_distinct_cons[local]:
 Proof
   simp[data_headers_distinct_def] >> eq_tac
   >- (strip_tac >> conj_tac
-      >- (rpt strip_tac >>
-          first_x_assum (qspecl_then [`SUC i'`, `SUC j`, `h`] mp_tac) >>
+      >- (MAP_EVERY qx_gen_tac [`left`, `right`, `name`] >> strip_tac >>
+          first_x_assum (qspecl_then [`SUC left`, `SUC right`, `name`] mp_tac) >>
           simp[]) >>
       rpt strip_tac >> fs[MEM_EL] >>
       first_x_assum (qspecl_then [`0`, `SUC n`, `h`] mp_tac) >>
       simp[]) >>
-  strip_tac >> rpt gen_tac >> Cases_on `i'` >> Cases_on `j` >>
+  strip_tac >> MAP_EVERY qx_gen_tac [`left`, `right`, `name`] >>
+  Cases_on `left` >> Cases_on `right` >>
   simp[] >> rpt strip_tac >> fs[MEM_EL] >> metis_tac[]
 QED
 
