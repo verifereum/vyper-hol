@@ -87,20 +87,26 @@ class ClassifyTests(unittest.TestCase):
 
 @unittest.skipUnless(nep.RUNNER.is_file(), "needs the native JSON runner")
 class NativeFrontendTests(unittest.TestCase):
-    def test_rejects_runtime_shift_before_lowering(self) -> None:
+    @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
+    def test_runtime_shift_matches_oracle_with_shadowed_name(self) -> None:
         name = "builtin_shadow_shift"
         fixture = nep.ROOT / "tests/fixtures/check_contract" / (name + ".json")
-        for stale_annotation in (False, True):
-            with self.subTest(stale_annotation=stale_annotation), tempfile.TemporaryDirectory() as d:
-                frontend = json.loads(fixture.read_text())
-                if stale_annotation:
-                    call = frontend["ast"]["body"][-1]["body"][0]["value"]
-                    call["folded_value"] = json.loads('{"ast_type":"Int","value":8}')
-                (Path(d) / fixture.name).write_text(json.dumps(frontend))
-                result = subprocess.run([nep.RUNNER, d, name], capture_output=True,
-                                        text=True, check=False)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertRegex(result.stdout, rf"^REJECT {name} .*runtime shift\(\)")
+        source = fixture.with_suffix(".vy").read_text()
+        contract = nep.Contract(name, f"t::{name}", source)
+        with tempfile.TemporaryDirectory() as d:
+            fixture_dir = Path(d)
+            self.assertIsNone(nep.write_fixture(contract, fixture_dir))
+            for stale_annotation in (False, True):
+                with self.subTest(stale_annotation=stale_annotation):
+                    frontend = json.loads(fixture.read_text())
+                    if stale_annotation:
+                        call = frontend["ast"]["body"][-1]["body"][0]["value"]
+                        call["folded_value"] = json.loads('{"ast_type":"Int","value":8}')
+                    (fixture_dir / fixture.name).write_text(json.dumps(frontend))
+                    result = subprocess.run([nep.RUNNER, fixture_dir, name], capture_output=True,
+                                            text=True, check=False)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertRegex(result.stdout, rf"^PASS {name} ")
 
     @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
     def test_compiles_folded_shift_without_annotation(self) -> None:

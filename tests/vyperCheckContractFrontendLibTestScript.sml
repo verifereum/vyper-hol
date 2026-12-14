@@ -72,7 +72,7 @@ val _ = app (fn tc => check_bool_call "non-interface name"
   [``NONE : string option``, ``SOME "interfaces"``, ``SOME "module"``];
 val _ = app (fn name => check_bool_call "unsupported builtin" (call_name name
   ``SOME "builtin_function"``) rejected)
-  [``"print"``, ``"breakpoint"``, ``"shift"``];
+  [``"print"``, ``"breakpoint"``];
 val _ = app (fn shortcut => check_bool_call "interface shortcut before self"
   (call_attr self_name shortcut ``NONE : string option``) iface_result)
   [``"__at__"``, ``"__interface__"``];
@@ -808,12 +808,10 @@ val _ = app check_fixture_rejected
   ["assert_mutating_reason.json", "raise_mutating_reason.json",
    "assert_mutating_custom_error.json", "raise_mutating_custom_error.json"];
 
-(* A same-named internal function doesn't capture a bare builtin call: Vyper
-   compiles these to the builtin (a console call, INVALID, a runtime shift),
-   which the frontend doesn't support. *)
+(* A same-named internal function doesn't capture a bare builtin call. *)
 val _ = check_fixture_rejected "builtin_shadow_print.json";
 val _ = check_fixture_rejected "builtin_shadow_breakpoint.json";
-val _ = check_fixture_rejected "builtin_shadow_shift.json";
+val _ = check_fixture false "builtin_shadow_shift.json";
 
 (* A Decimal node's value is its source span, signs Vyper folded and comments
    included; the values are those the pinned compiler stores. *)

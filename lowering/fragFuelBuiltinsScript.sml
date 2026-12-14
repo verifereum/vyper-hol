@@ -157,7 +157,7 @@ Proof
 QED
 
 Theorem fuel_ok_compile_shift:
-  !v b s Wv E. fuel_ok Wv {} E (compile_shift v b s)
+  !v b s signed_amount Wv E. fuel_ok Wv {} E (compile_shift v b s signed_amount)
 Proof
   rpt gen_tac >> simp_tac std_ss [compile_shift_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_compile_select] >>

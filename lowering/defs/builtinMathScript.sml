@@ -84,11 +84,12 @@ Definition compile_mulmod_def:
 End
 
 (* ===== shift ===== *)
-(* Mirrors Python: math.py lower_shift
-   Generalized shift: bits < 0 → right shift, bits >= 0 → left shift.
-   Right shift uses SAR for signed, SHR for unsigned. *)
+(* Mirrors Python: math.py lower_shift. An unsigned amount always shifts
+   left. A signed negative amount uses SAR or SHR by the value type. *)
 Definition compile_shift_def:
-  compile_shift val_op bits_op is_signed =
+  compile_shift val_op bits_op is_signed is_signed_amount =
+    if ~is_signed_amount then emit_op SHL [bits_op; val_op]
+    else
     do is_neg <- emit_op SLT [bits_op; Lit 0w];
        neg_bits <- emit_op SUB [Lit 0w; bits_op];
        right_shifted <-

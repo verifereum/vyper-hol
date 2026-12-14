@@ -1669,7 +1669,7 @@ Theorem bound_labels_builtin_scalar[local]:
   !bi. (bi = Neg \/ bi = Abs \/ bi = BlockHash \/ bi = BlobHash \/
         bi = Ceil \/ bi = Floor \/ (?n. bi = Uint2Str n) \/
         (?n. bi = CalldataSlice n) \/ bi = AddMod \/ bi = MulMod \/
-        bi = PowMod256) ==>
+        bi = PowMod256 \/ bi = Shift) ==>
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_builtin_dispatch_body f ce rt ty bi args s))))
 Proof

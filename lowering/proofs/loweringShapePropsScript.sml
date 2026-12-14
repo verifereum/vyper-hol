@@ -46,7 +46,7 @@ Definition builtin_arity_def:
   builtin_arity bi =
     case bi of
       Bop _ => 2:num | AddMod => 3 | MulMod => 3 | Slice _ => 3
-    | ECRecover => 4 | PowMod256 => 2 | ECAdd => 2 | ECMul => 2
+    | ECRecover => 4 | PowMod256 => 2 | ECAdd => 2 | ECMul => 2 | Shift => 2
     | Len => 1 | CalldataSlice _ => 1 | Not => 1 | Neg => 1 | Abs => 1
     | Keccak256 => 1 | Sha256 => 1 | AsWeiValue _ => 1 | Uint2Str _ => 1
     | Ceil => 1 | Floor => 1 | BlockHash => 1 | BlobHash => 1 | Acc _ => 1

@@ -1135,8 +1135,8 @@ QED
 (* Shift strong spec: TODO - emit_op_pure2_correct MATCH_MP fails after
    pairarg_tac rewriting. Need to investigate the interaction. *)
 Theorem compile_shift_correct:
-  ∀ val_op bits_op is_signed ss st op st' v b.
-    compile_shift val_op bits_op is_signed st = (op, st') ∧
+  ∀ val_op bits_op is_signed signed_amount ss st op st' v b.
+    compile_shift val_op bits_op is_signed signed_amount st = (op, st') ∧
     eval_operand val_op ss = SOME v ∧
     eval_operand bits_op ss = SOME b ∧
     fresh_vars_wrt st ss
@@ -1144,7 +1144,7 @@ Theorem compile_shift_correct:
     ∃ ss'.
       run_inst_seq (emitted_insts st st') ss = OK ss' ∧
       eval_operand op ss' =
-        SOME (if word_lt b 0w then
+        SOME (if signed_amount ∧ word_lt b 0w then
                 (if is_signed then word_asr v (w2n (0w - b))
                  else word_lsr v (w2n (0w - b)))
               else word_lsl v (w2n b))

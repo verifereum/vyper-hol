@@ -940,7 +940,7 @@ QED
 Theorem bound_labels_shift:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
   EVERY P (MAP (\bb. bb.bb_label)
-    (all_blocks (SND (compile_shift op bits signed s))))
+    (all_blocks (SND (compile_shift op bits signed signed_amount s))))
 Proof
   strip_tac >> simp[compile_shift_def] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, bound_labels_select]),

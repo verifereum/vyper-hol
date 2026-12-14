@@ -628,6 +628,18 @@ Definition evaluate_builtin_def:
         (case vs of
          | [BoolV b] => INL (BoolV b)
          | _ => INR (TypeError "builtin"))
+    | Shift =>
+        (case vs of
+         | [IntV i; IntV bits] =>
+             let x = i2w i : bytes32;
+                 signed = (ty = BaseT (IntT 256));
+                 result =
+                   if bits < 0 then
+                     let k = MIN 256 (Num (-bits)) in
+                     if signed then word_asr x k else word_lsr x k
+                   else word_lsl x (MIN 256 (Num bits))
+             in INL (IntV (if signed then w2i result else &(w2n result)))
+         | _ => INR (TypeError "builtin"))
     | _ => INR (TypeError "builtin")
 End
 
@@ -724,7 +736,8 @@ Definition builtin_args_length_ok_def:
   builtin_args_length_ok ECMul n = (n = 2) ∧
   builtin_args_length_ok PowMod256 n = (n = 2) ∧
   builtin_args_length_ok NamedConst n = (n = 1) ∧
-  builtin_args_length_ok (BoolChain _ _) n = (n = 1)
+  builtin_args_length_ok (BoolChain _ _) n = (n = 1) ∧
+  builtin_args_length_ok Shift n = (n = 2)
 End
 
 val () = cv_auto_trans builtin_args_length_ok_def;

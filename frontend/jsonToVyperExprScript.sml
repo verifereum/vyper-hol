@@ -493,8 +493,6 @@ Definition make_builtin_call_def:
         (create_keyword_order RawCreate (IS_SOME salt_opt) (LENGTH args) kwargs))
         (TAKE 1 args ++ [value_e] ++ DROP 1 args ++ salt_es) NONE)
     else if name = "shift" then
-      (* Only a shift Vyper folds is supported: a runtime shift() is rejected,
-         never read as a call to a function of that name. *)
       (case MAP origin_fold_value args of
        | [Literal _ (IntL i); Literal _ (IntL bits)] =>
            if -256 <= bits /\ bits <= 256 then
@@ -507,6 +505,7 @@ Definition make_builtin_call_def:
                 | Literal lty l => Literal lty l
                 | _ => rejected_expr)
            else rejected_expr
+       | [_; _] => Builtin ty Shift args
        | _ => rejected_expr)
     else if name = "abs" then fold_pin_constant (Builtin ty Abs args)
     else if name = "as_wei_value" then

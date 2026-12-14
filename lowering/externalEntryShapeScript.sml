@@ -3321,7 +3321,7 @@ Theorem builtin_scalar_labels:
   !bi. (bi = Neg \/ bi = Abs \/ bi = BlockHash \/ bi = BlobHash \/
          bi = Ceil \/ bi = Floor \/ (?n. bi = Uint2Str n) \/
          (?n. bi = CalldataSlice n) \/ bi = AddMod \/ bi = MulMod \/
-         bi = PowMod256) ==>
+         bi = PowMod256 \/ bi = Shift) ==>
   cs_extends st (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st)) /\
   EVERY (isPREFIX "@") (added_labels st
     (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st)))
