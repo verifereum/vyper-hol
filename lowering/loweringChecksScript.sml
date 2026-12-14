@@ -54,7 +54,7 @@ Ancestors
   abiDecodeBoundsTest abiDecodeAliasTest abiDecoderBytesEdges
   createSizeBoundaryTest
   (* Standalone ABI execution checks. *)
-  abiScratchBuiltinOpenSource exprSimAbiEncodeRegion
+  abiScratchBuiltinOpenSource exprSimAbiEncodeRegion exprSimAbiEncodeArgsFrameRegression
   (* S1 request-prefix companion cases. *)
   s1PrefixLiteralWord s1PrefixWordWei s1PrefixRawCall
   s1PrefixNames s1PrefixBuiltinLeaves s1PrefixPrecompile s1PrefixStmtZero

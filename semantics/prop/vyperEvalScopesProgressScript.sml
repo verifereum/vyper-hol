@@ -107,36 +107,6 @@ Proof
   drule scope_pop_trace_scopes_progress >> simp[]
 QED
 
-Theorem pop_place_scopes_progress[local]:
-  pop_place cx p st = (res,st') ==> scopes_progress st.scopes st'.scopes
-Proof
-  metis_tac[scope_pop_effect_scopes_progress, pop_place_scope_effect]
-QED
-
-Theorem finally_set_scopes_then_scopes[local]:
-  finally f (bind (set_scopes prev) k) st = (res,st') ==>
-  (!s r t. k () s = (r,t) ==> t.scopes = s.scopes) ==>
-  st'.scopes = prev
-Proof
-  rpt strip_tac >>
-  fs[finally_def, AllCaseEqs(), ignore_bind_def, bind_def,
-     set_scopes_def, return_def, raise_def] >>
-  gvs[] >> first_x_assum drule >> simp[]
-QED
-
-(* The callee's scopes are restored whether or not it halts, and the lock
-   release after it leaves them alone. *)
-Theorem finally_unless_halt_set_scopes_then[local]:
-  !f prev g st res st'.
-    finally_unless_halt (finally f (set_scopes prev)) g st = (res,st') ==>
-    (!s r t. g s = (r,t) ==> t.scopes = s.scopes) ==>
-    st'.scopes = prev
-Proof
-  rw[finally_unless_halt_def, ignore_bind_def, bind_def, return_def,
-     raise_def, AllCaseEqs()] >>
-  imp_res_tac finally_set_scopes >> gvs[] >> res_tac >> gvs[]
-QED
-
 Theorem eval_mutual_scopes_progress[local]:
   (!cx:evaluation_context. !s:stmt. T) /\
   (!cx:evaluation_context. !ss:stmt list. T) /\
