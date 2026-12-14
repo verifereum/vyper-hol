@@ -63,8 +63,7 @@ Theorem range_declared_scope_inputs:
     declare_local cenv id typ st = (bc,st1) ==>
     expr_sim_inv_mods mods bc cx (extend_local env id typ F)
       (es with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                          popped := []|>)) :: es.scopes) /\
+        (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)) :: es.scopes) /\
     ce_locals_declared bc (extend_local env id typ F) /\
     locals_alloc_ok bc (extend_local env id typ F)
 Proof
@@ -262,7 +261,7 @@ Theorem range_cons_source_pre:
       (stmt_res_ok (InLoop exit_lbl incr_lbl))
       (es with <|scopes :=
          (FEMPTY |+ (id, <|assignable := F; type := tyv;
-                            value := IntV (n1 + &k); popped := []|>)) :: es.scopes;
+                            value := IntV (n1 + &k)|>)) :: es.scopes;
                   gas_obs := []|>)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -1136,13 +1135,13 @@ Theorem range_entry_store_scope:
       (e with
        scopes :=
          fmupdate id
-           <|assignable := F; type := tyv; value := IntV z; popped := []|>
+           <|assignable := F; type := tyv; value := IntV z|>
            FEMPTY::e.scopes) (mstore (w2n w) (i2w z) b) /\
     ghost_inv_at D lo d bc cx
       (e with
        scopes :=
          fmupdate id
-           <|assignable := F; type := tyv; value := IntV z; popped := []|>
+           <|assignable := F; type := tyv; value := IntV z|>
            FEMPTY::e.scopes) G
       (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
       (mstore (w2n w) (i2w z) b)
@@ -2490,14 +2489,12 @@ Theorem range_full_body_entry:
          es with
          <|scopes :=
              fmupdate id
-               <|assignable := F; type := tyv; value := IntV (n1 + &k);
-                 popped := []|> FEMPTY::es.scopes; gas_obs := []|>) /\
+               <|assignable := F; type := tyv; value := IntV (n1 + &k)|> FEMPTY::es.scopes; gas_obs := []|>) /\
         expr_sim_inv_mods mods bc cx (extend_local env id typ F)
           (es with
            <|scopes :=
                fmupdate id
-                 <|assignable := F; type := tyv; value := IntV (n1 + &k);
-                   popped := []|> FEMPTY::es.scopes; gas_obs := []|>) /\
+                 <|assignable := F; type := tyv; value := IntV (n1 + &k)|> FEMPTY::es.scopes; gas_obs := []|>) /\
         ce_locals_declared bc (extend_local env id typ F) /\
         locals_alloc_ok bc (extend_local env id typ F) /\
         gas_admissible (eval_stmts cx body)
@@ -2505,14 +2502,12 @@ Theorem range_full_body_entry:
           (es with
            <|scopes :=
                fmupdate id
-                 <|assignable := F; type := tyv; value := IntV (n1 + &k);
-                   popped := []|> FEMPTY::es.scopes; gas_obs := []|>) /\
+                 <|assignable := F; type := tyv; value := IntV (n1 + &k)|> FEMPTY::es.scopes; gas_obs := []|>) /\
         cenv_top_ext cenv bc
           (es with
            <|scopes :=
                fmupdate id
-                 <|assignable := F; type := tyv; value := IntV (n1 + &k);
-                   popped := []|> FEMPTY::es.scopes; gas_obs := []|>).scopes /\
+                 <|assignable := F; type := tyv; value := IntV (n1 + &k)|> FEMPTY::es.scopes; gas_obs := []|>).scopes /\
         (mstore (w2n w) (i2w (n1 + &k))
            (jump_to body_lbl
               (update_var dv (bool_to_word F) s with vs_inst_idx := 1)) with
@@ -2607,8 +2602,7 @@ Theorem range_full_body_entry:
           (es with
            <|scopes :=
                fmupdate id
-                 <|assignable := F; type := tyv; value := IntV (n1 + &k);
-                   popped := []|> FEMPTY::es.scopes; gas_obs := []|>)
+                 <|assignable := F; type := tyv; value := IntV (n1 + &k)|> FEMPTY::es.scopes; gas_obs := []|>)
           (mstore (w2n w) (i2w (n1 + &k))
              (jump_to body_lbl
                 (update_var dv (bool_to_word F) s with vs_inst_idx := 1)) with
@@ -2670,8 +2664,7 @@ Theorem range_full_body_entry:
               (es with
                <|scopes :=
                    fmupdate id
-                     <|assignable := F; type := tyv; value := IntV (n1 + &k);
-                       popped := []|> FEMPTY::es.scopes; gas_obs := []|>)
+                     <|assignable := F; type := tyv; value := IntV (n1 + &k)|> FEMPTY::es.scopes; gas_obs := []|>)
               (mstore (w2n w) (i2w (n1 + &k))
                  (jump_to body_lbl
                     (update_var dv (bool_to_word F) s with vs_inst_idx := 1)) with
@@ -2680,15 +2673,13 @@ Theorem range_full_body_entry:
               (es with
                <|scopes :=
                    fmupdate id
-                     <|assignable := F; type := tyv; value := IntV (n1 + &k);
-                       popped := []|> FEMPTY::es.scopes; gas_obs := []|>)
+                     <|assignable := F; type := tyv; value := IntV (n1 + &k)|> FEMPTY::es.scopes; gas_obs := []|>)
               (FST H) /\
             ghost_inv_at (DF H) lo d bc cx
               (es with
                <|scopes :=
                    fmupdate id
-                     <|assignable := F; type := tyv; value := IntV (n1 + &k);
-                       popped := []|> FEMPTY::es.scopes; gas_obs := []|>)
+                     <|assignable := F; type := tyv; value := IntV (n1 + &k)|> FEMPTY::es.scopes; gas_obs := []|>)
               (step_prov PG
                  (step_prov PG
                     (step_prov PG G (mk_inst j1 EQ [Var cv; Var ev] [dv])
@@ -3205,8 +3196,7 @@ Resume range_full_body_entry[entry_runtime]:
   map_every qabbrev_tac
     [`z = n1 + &k`,
      `ep = es with <|scopes :=
-       (FEMPTY |+ (id,<|assignable := F; type := tyv; value := IntV z;
-                         popped := []|>)) :: es.scopes; gas_obs := []|>`,
+       (FEMPTY |+ (id,<|assignable := F; type := tyv; value := IntV z|>)) :: es.scopes; gas_obs := []|>`,
      `ue = update_var dv (bool_to_word F) s`, `se = ue with vs_inst_idx := 1`,
      `b = jump_to body_lbl se`, `u = mstore (w2n w) (i2w z) b`,
      `t = u with vs_inst_idx := 1`,
@@ -3216,8 +3206,7 @@ Resume range_full_body_entry[entry_runtime]:
   `value_has_type tyv (IntV z)` by
     ((metisTools.METIS_TAC [stmtSimForRangeTheory.range_value_has_type])) >>
   qabbrev_tac `scoped = es with scopes :=
-    (FEMPTY |+ (id,<|assignable := F; type := tyv; value := IntV z;
-                      popped := []|>)) :: es.scopes` >>
+    (FEMPTY |+ (id,<|assignable := F; type := tyv; value := IntV z|>)) :: es.scopes` >>
   `ep = scoped with gas_obs := []` by simp[Abbr `ep`, Abbr `scoped`, NoAsms] >>
   `expr_sim_inv_mods mods bc cx (extend_local env id typ F) scoped /\
    ce_locals_declared bc (extend_local env id typ F) /\
@@ -3379,7 +3368,7 @@ Resume range_full_body_entry[entry_runtime]:
   qpat_assum `!D. gas_origin_ptr_path _ _ [] _ /\ _`
     (qspec_then `DF H0` strip_assume_tac) >>
   `ep.scopes = (FEMPTY |+ (id,<|assignable := F; type := tyv;
-      value := IntV z; popped := []|>)) :: es.scopes` by
+      value := IntV z|>)) :: es.scopes` by
     (qpat_assum `ep = scoped with gas_obs := []` SUBST1_TAC >>
      simp[NoAsms, Abbr `scoped`]) >>
   `alloca_frame cenv es0 sa s0 bc ep t /\
@@ -3389,7 +3378,7 @@ Resume range_full_body_entry[entry_runtime]:
      off <= i /\ i < off+az /\ i IN tt.t_mem ==> i IN tn0.t_mem)` by
     (qspecl_then [`cenv`,`es0`,`sa`,`s0`,`cenv`,`es`,`s`,`bstart.cs_next_id`,
        `w`,`sz`,`id`,`bc`,`p`,`dv`,`t`,`i2w z`,`tt`,`tn`,`tn0`,
-       `<|assignable := F; type := tyv; value := IntV z; popped := []|>`]
+       `<|assignable := F; type := tyv; value := IntV z|>`]
        mp_tac range_entry_anchor_frame >>
      (impl_tac >- (simp[ASCIInumbersTheory.toString_inj] >> first_assum ACCEPT_TAC)) >>
      strip_tac >> conj_tac
@@ -5655,7 +5644,7 @@ Resume range_full_round_with_entry[backedge]:
        (mp_then Any strip_assume_tac type_stmt_for_projection) >>
      `eval_stmts cx body
        ((es with scopes := (FEMPTY |+ (id, <|assignable := F; type := tyv;
-         value := IntV (n1 + &k); popped := []|>)) :: es.scopes) with gas_obs := xs') =
+         value := IntV (n1 + &k)|>)) :: es.scopes) with gas_obs := xs') =
         (rawH,prepop)` by
        (qpat_assum `eval_stmts cx body epH = (rawH,prepop)` mp_tac >>
         simp[NoAsms, Abbr `epH`, Abbr `ep`, evaluation_state_component_equality]) >>
