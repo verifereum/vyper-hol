@@ -113,11 +113,6 @@ Proof
   gvs[lookup_function_member_iff,dft_fn_rel_def]
 QED
 
-Theorem dft_packet_return_source_callee[local] =
-  dft_packet_return_source_callee_at
-  |> Q.INST [`shape` |-> `ShapeO1`]
-  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
-
 (* Return replay only needs the successful IntRet part of the activation
    certificate, but still needs event coverage when that replay stops. *)
 Theorem dft_packet_return_intret_replay[local]:
@@ -201,11 +196,6 @@ Proof
   drule_all_then assume_tac dft_packet_return_source_callee_at >>
   rpt (goal_assum $ drule_at Any) >> simp[] >> metis_tac[]
 QED
-
-Theorem dft_packet_return_replay_call[local] =
-  dft_packet_return_replay_call_at
-  |> Q.INST [`shape` |-> `ShapeO1`]
-  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
 
 (* A return changes a call result but does not add or remove a call key.
    This is the only call-map information used by the slot rows. *)
@@ -685,11 +675,6 @@ Proof
   rpt gen_tac >> disch_tac >> metis_tac[]
 QED
 
-Theorem dft_packet_return_parent_call_inputs[local] =
-  dft_packet_return_parent_call_inputs_at
-  |> Q.INST [`shape` |-> `ShapeO1`]
-  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
-
 Theorem dft_packet_return_resumed_U_at[local]:
   LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
   LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
@@ -808,11 +793,6 @@ Proof
   match_mp_tac dft_packet_return_parent_replay_join >>
   rpt (goal_assum $ drule_at Any)
 QED
-
-Theorem dft_packet_return_resumed_U[local] =
-  dft_packet_return_resumed_U_at
-  |> Q.INST [`shape` |-> `ShapeO1`]
-  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
 
 (* Only the optional return payload changes; array cells depend on the
    presence of a call, not on its payload. *)

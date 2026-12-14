@@ -78,47 +78,6 @@ Proof
   drule_all block_initialized_observation_frame >> simp[NoAsms]
 QED
 
-Theorem block_initialized_observation[local]:
-  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-  dft_fn_rel sf tf /\ MEM bb sf.fn_blocks /\
-  lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
-  lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
-  bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
-  EVERY (\i. is_pseudo i.inst_opcode) ps /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  dft_remaining_inv sf bb xs s /\ s.vs_inst_idx = LENGTH ps /\
-  get_instruction bt s.vs_inst_idx = SOME next /\
-  q < LENGTH xs /\ EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
-  cm = GENLIST (\r. if (EL r xs).inst_opcode = GAS then [NONE] else []) (LENGTH xs) /\
-  ck = GENLIST (\r. if (EL r xs).inst_opcode = GAS then [(p,e,(EL r xs).inst_id)] else []) (LENGTH xs) /\
-  (!F kgss tail. Nnew <= F /\
-    LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE q cm) kgss ==>
-    SND (R F (post with vs_gas_readings := FLAT kgss ++ tail)) =
-      FOLDR (dft_exec_cons (F-e) C7) OK (TAKE q xs)
-        (s with vs_gas_readings := FLAT kgss ++ tail) /\
-    (!events u. R F (post with vs_gas_readings := FLAT kgss ++ tail) = (events,OK u) ==>
-      trace_gas (trace_block p e (F-e) C7 sf
-        (bb with bb_instructions := TAKE (LENGTH ps + q) bb.bb_instructions)
-        (s with vs_gas_readings := FLAT kgss ++ tail)) = ZIP (FLAT (TAKE q ck),FLAT kgss))) ==>
-  !F gs tail events u.
-    Nnew <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (FLAT (TAKE q cm)) gs /\
-    R F (post with vs_gas_readings := gs ++ tail) = (events,OK u) /\
-    inv_memory_observation next.inst_opcode /\ EL q xs = next ==>
-    (!op. MEM op next.inst_operands ==> eval_operand op u = eval_operand op s) /\
-    u.vs_initial_fmp = s.vs_initial_fmp
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  map_every qx_gen_tac [`fuel`,`gs`,`tail`,`events`,`u`] >> strip_tac >>
-  irule block_initialized_observation_replay >>
-  rpt (first_assum (irule_at Any)) >>
-  qexistsl [`e`,`C7`] >>
-  map_every qx_gen_tac [`f`,`kgss`,`ts`] >> strip_tac >>
-  qpat_assum `!F kgss tail. _ ==> _ /\ _` (qspecl_then [`f`,`kgss`,`ts`] mp_tac) >>
-  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (ACCEPT_TAC o cj 1)
-QED
-
 (* A pseudo cursor cannot be an observation; a body cursor has the frame
    obtained by replaying the successful source fold. *)
 Theorem block_initialized_append_observation_frame[local]:
@@ -154,53 +113,6 @@ Proof
   qpat_assum `mcut = FLAT _` SUBST1_TAC >>
   rpt gen_tac >> strip_tac >>
   drule_all block_initialized_observation_replay >> simp[NoAsms]
-QED
-
-Theorem block_initialized_append_observation[local]:
-  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-  dft_fn_rel sf tf /\ MEM bb sf.fn_blocks /\
-  lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
-  lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
-  bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
-  EVERY (\i. is_pseudo i.inst_opcode) ps /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  get_instruction bt s.vs_inst_idx = SOME next /\
-  mcut = FLAT (TAKE q cm) /\
-  (s.vs_inst_idx < LENGTH ps \/
-    (s.vs_inst_idx = LENGTH ps /\ q < LENGTH xs /\
-     EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
-     dft_remaining_inv sf bb xs s /\
-     cm = GENLIST (\r. if (EL r xs).inst_opcode = GAS then [NONE] else []) (LENGTH xs) /\
-     ck = GENLIST (\r. if (EL r xs).inst_opcode = GAS then [(p,e,(EL r xs).inst_id)] else []) (LENGTH xs) /\
-     (!F kgss tail. Nnew <= F /\
-       LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE q cm) kgss ==>
-       SND (R F (post with vs_gas_readings := FLAT kgss ++ tail)) =
-         FOLDR (dft_exec_cons (F-e) C7) OK (TAKE q xs)
-           (s with vs_gas_readings := FLAT kgss ++ tail) /\
-       (!events u. R F (post with vs_gas_readings := FLAT kgss ++ tail) = (events,OK u) ==>
-         trace_gas (trace_block p e (F-e) C7 sf
-           (bb with bb_instructions := TAKE (LENGTH ps + q) bb.bb_instructions)
-           (s with vs_gas_readings := FLAT kgss ++ tail)) = ZIP (FLAT (TAKE q ck),FLAT kgss))))) ==>
-  (!F gs tail (events:(string # num) list) u.
-    Nnew <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) mcut gs /\
-    R F (post with vs_gas_readings := gs ++ tail) = (events,OK u) /\
-    inv_memory_observation next.inst_opcode /\ EL q xs = next ==>
-    (!op. MEM op next.inst_operands ==> eval_operand op u = eval_operand op s) /\
-    u.vs_initial_fmp = s.vs_initial_fmp)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac block_initialized_append_observation_frame >>
-  (impl_tac >-
-    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     qpat_x_assum `s.vs_inst_idx < LENGTH ps \/ _` STRIP_ASSUME_TAC
-     >- (disj1_tac >> first_assum ACCEPT_TAC) >>
-     disj2_tac >> ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
-     map_every qx_gen_tac [`f`,`kgss`,`ts`] >> strip_tac >>
-     qpat_assum `!F kgss tail. _ ==> _ /\ _` (qspecl_then [`f`,`kgss`,`ts`] mp_tac) >>
-     (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-     disch_then (ACCEPT_TAC o cj 1))) >>
-  disch_then ACCEPT_TAC
 QED
 
 (* The non-final cuts are the suspended live call chain, in reverse stack

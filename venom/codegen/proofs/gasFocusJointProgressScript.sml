@@ -435,38 +435,6 @@ Proof
   rpt (first_assum (irule_at Any)) >> simp[] >> metis_tac[]
 QED
 
-Theorem focus_historical_row_observation[local]:
-  LIST_REL dftRunRel$dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-  dftRunRel$dft_fn_rel sf tf /\
-  lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
-  lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
-  bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
-  EVERY (\i. is_pseudo i.inst_opcode) ps /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  dftRunRel$dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
-  q < LENGTH xs /\ k < LENGTH ys /\ EL q xs = inst /\ EL k ys = inst /\
-  inv_memory_observation inst.inst_opcode /\
-  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
-  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k ys) /\
-  FOLDR (dftIndexedExec$dft_exec_cons (fuel-e) C7) OK (TAKE q xs)
-    (be with vs_gas_readings := FLAT kgss ++ tail) = OK u /\
-  FOLDR (dftIndexedExec$dft_exec_cons (N-e) C8) OK (TAKE k ys) be = OK visit /\
-  ALL_DISTINCT (MAP FST obs) /\ ALL_DISTINCT (FLAT ks) /\
-  LIST_REL (\key slot. slot = ALOOKUP obs key) (FLAT (TAKE q ks)) (FLAT (TAKE q ms)) /\
-  LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE q ms) kgss /\
-  trace_gas (trace_block a e (fuel-e) C7 sf
-    (bb with bb_instructions := TAKE (LENGTH ps + q) bb.bb_instructions)
-    (be with vs_gas_readings := FLAT kgss ++ tail)) = ZIP (FLAT (TAKE q ks),FLAT kgss) /\
-  EVERY (\kw. MEM kw obs) (trace_gas (trace_block a e (N-e) C8 tf
-    (bt with bb_instructions := TAKE (LENGTH ps + k) bt.bb_instructions) be)) ==>
-  (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op visit) /\
-  u.vs_initial_fmp = visit.vs_initial_fmp
-Proof
-  strip_tac >> irule focus_historical_row_observation_unshaped >>
-  rpt (first_assum (irule_at Any))
-QED
-
 (* The common-oracle argument does not distinguish live and returned rows. *)
 Theorem focus_packet_body_observation_at[local]:
   dft_focus_packet_rel_at shape N C7 C8 root_sf root_tf root_entry (j,obs)

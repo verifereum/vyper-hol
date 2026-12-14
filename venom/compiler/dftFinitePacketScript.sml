@@ -1598,17 +1598,6 @@ Proof
   metis_tac[dft_key_map_flat_length]
 QED
 
-Theorem dft_packet_table_alignment[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused ==>
-  !a e. (a,e) IN FDOM blocks ==>
-    LENGTH (FLAT (THE (FLOOKUP ks_tab (a,e)))) =
-      LENGTH (FLAT (THE (FLOOKUP ms_tab (a,e))))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC dft_packet_table_alignment_at
-QED
-
 Theorem dft_packet_block_pair_at[local]:
   dft_focus_packet_rel_at shape N C7 C8 root_sf root_tf root_entry packet
     acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
@@ -1650,23 +1639,6 @@ Proof
   POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
   simp[] >> irule dft_packet_flat_pair >> simp[] >>
   qexists_tac `e` >> simp[] >> metis_tac[]
-QED
-
-Theorem dft_packet_block_pair[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  AM = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ms_tab (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
-  AK = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) ==>
-  !a e rows keyrows kv.
-    FLOOKUP ms_tab (a,e) = SOME rows /\
-    FLOOKUP ks_tab (a,e) = SOME keyrows /\
-    MEM kv (ZIP (FLAT keyrows,FLAT rows)) ==>
-    MEM kv (ZIP (AK a,AM a))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC dft_packet_block_pair_at
 QED
 
 Theorem dft_packet_parent_pair_at[local]:
@@ -1725,24 +1697,6 @@ Proof
   irule dft_packet_row_pair >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
-Theorem dft_packet_parent_pair[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  AM = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ms_tab (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
-  AK = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) ==>
-  !e cid a sf tf inc entry order res nrest kv.
-    FLOOKUP acts ((e,cid)::a) = SOME (sf,tf,inc,entry,order,res,nrest) /\
-    MEM kv (ZIP (AK ((e,cid)::a),AM ((e,cid)::a))) ==>
-    (?sf tf inc entry order res nrest.
-      FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest)) /\
-    MEM kv (ZIP (AK a,AM a))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC dft_packet_parent_pair_at
-QED
-
 Theorem dft_packet_activation_pair_root_at[local]:
   dft_focus_packet_rel_at shape N C7 C8 root_sf root_tf root_entry packet
     acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
@@ -1763,22 +1717,6 @@ Proof
   Induct >- simp[] >> rpt strip_tac >> PairCases_on `h` >>
   qpat_x_assum `!e cid a sf tf inc entry order res nrest kv. _` drule >>
   simp[] >> strip_tac >> metis_tac[]
-QED
-
-Theorem dft_packet_activation_pair_root[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  AM = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ms_tab (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
-  AK = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab (a,e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) ==>
-  !a sf tf inc entry order res nrest kv.
-    FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
-    MEM kv (ZIP (AK a,AM a)) ==>
-    MEM kv (ZIP (AK [],AM []))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC dft_packet_activation_pair_root_at
 QED
 
 Theorem dft_packet_retained_pair_root_at:
@@ -1943,16 +1881,6 @@ Proof
     _ ==> _` drule >> simp[]
 QED
 
-Theorem dft_packet_table_row_alignment[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP ms_tab (a,e) = SOME ms /\ FLOOKUP ks_tab (a,e) = SOME ks ==>
-  LIST_REL (\m keys. LENGTH m = LENGTH keys) ms ks
-Proof
-  rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC dft_packet_table_row_alignment_at
-QED
-
 Theorem dft_packet_retained_prefix_lookup_at:
   dft_focus_packet_rel_at shape N C7 C8 root_sf root_tf root_entry (j,obs)
     acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
@@ -2085,15 +2013,6 @@ Proof
   drule_all dft_packet_trace_prefix_fresh >> simp[]
 QED
 
-Theorem dft_packet_gas_fresh[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused ==>
-  ~MEM (p,d,inst.inst_id) (MAP FST obs)
-Proof
-  rewrite_tac[dft_focus_packet_rel_o1_def] >> MATCH_ACCEPT_TAC dft_packet_gas_fresh_at
-QED
-
 Theorem dft_packet_body_native_data_at[local]:
   !shape N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
@@ -2161,28 +2080,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem dft_packet_body_native_data[local]:
-  !N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
-    bb bt ps xs ys rho in_state h0 be hbe count.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
-  FLOOKUP blocks (p,d) =
-    SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,OK s,F,NONE) ==>
-  bt.bb_instructions = ps ++ ys /\ be.vs_inst_idx = LENGTH ps /\
-  hbe <= j /\ j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
-  EL hbe (trace_blocks [] 0 N C8 root_tf root_entry) =
-    ((p,d,(HD ys).inst_id),fn,HD ys,be) /\
-  lookup_block be.vs_current_bb fn.fn_blocks = SOME bt /\
-  bb_well_formed bt /\
-  ALL_DISTINCT (MAP FST (trace_blocks [] 0 N C8 root_tf root_entry)) /\
-  FOLDR (dft_exec_cons (N-d) C8) OK (TAKE count ys) be = OK s
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
-  MATCH_ACCEPT_TAC dft_packet_body_native_data_at
-QED
-
 Theorem dft_packet_current_body_cursor_at[local]:
   !shape N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
@@ -2206,24 +2103,6 @@ Proof
      `case body_entry of NONE => _ | SOME v => _`,
      `get_instruction _ _ = SOME inst'`, `EL j' _ = _`, `obs' = trace_gas _`] >>
   POP_ASSUM_LIST (K all_tac) >> rpt disch_tac >> gvs[]
-QED
-
-Theorem dft_packet_current_body_cursor[local]:
-  !N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
-    bb bt ps xs ys rho in_state h0 be hbe count.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
-  FLOOKUP blocks (p,d) =
-    SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,OK s,F,NONE) ==>
-  count < LENGTH ys /\ s.vs_inst_idx = LENGTH ps + count /\
-  inst = EL count ys /\ get_instruction bt s.vs_inst_idx = SOME inst /\
-  EL j (trace_blocks [] 0 N C8 root_tf root_entry) = ((p,d,inst.inst_id),fn,inst,s) /\
-  obs = trace_gas (TAKE j (trace_blocks [] 0 N C8 root_tf root_entry))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
-  MATCH_ACCEPT_TAC dft_packet_current_body_cursor_at
 QED
 
 Theorem dft_packet_current_prefix_observations_at:
@@ -2889,24 +2768,6 @@ Proof
   gvs[]
 QED
 
-Theorem dft_packet_retained_key_step[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
-  MEM (b,e,cid) (FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (a,f)))) order)) ==>
-  (?bb bt ps xs ys rho hin h0 be hbe count front closed brest q.
-    FLOOKUP blocks (b,e) =
-      SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME (be,hbe),count,front,closed,brest) /\
-    q < LENGTH xs /\ (EL q xs).inst_opcode = GAS /\ (EL q xs).inst_id = cid) \/
-  (?a' sf' tf' inc' entry' order' res' rest'.
-    LENGTH a' = SUC (LENGTH a) /\
-    FLOOKUP acts a' = SOME (sf',tf',inc',entry',order',res',rest') /\
-    MEM (b,e,cid) (FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (a',f)))) order')))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC dft_packet_retained_key_step_at
-QED
-
 Theorem dft_packet_retained_key_origin_at:
   dft_focus_packet_rel_at shape N C7 C8 root_sf root_tf root_entry packet
     acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
@@ -3012,28 +2873,6 @@ Proof
   metis_tac[dft_packet_pseudo_fuel]
 QED
 
-Theorem dft_packet_selected_body[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a e bb bt ps xs ys rho hin h0 be hbe
-    count front closed brest.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP blocks (a,e) =
-    SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME (be,hbe),count,front,closed,brest) ==>
-  ?sp. bb.bb_instructions = ps ++ xs /\
-    EVERY (\i. is_pseudo i.inst_opcode) ps /\
-    EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-    EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-    eval_phis hin (ps ++ ys) = OK sp /\
-    (!F. FOLDR (dft_exec_cons (F-e) C8) OK
-      (DROP (phi_prefix_length (ps ++ ys)) ps)
-      (sp with vs_inst_idx := phi_prefix_length (ps ++ ys)) = OK be) /\
-    LENGTH (THE (FLOOKUP ms_tab (a,e))) = LENGTH xs
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC (Q.SPEC `ShapeO1` dft_packet_selected_body_at)
-QED
-
 Theorem dft_packet_selected_input_at[local]:
   !shape N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d q8 raw_slots sites unused a e sf tf inc entry order res nrest
@@ -3065,28 +2904,6 @@ Proof
   qpat_x_assum `!a e bb bt ps xs ys row_order in_state h0 body_entry count front closed brest.
     FLOOKUP blocks (a,e) = SOME (bb,bt,ps,xs,ys,row_order,in_state,h0,body_entry,count,front,closed,brest) ==> _` (drule_then strip_assume_tac) >>
   strip_tac >> gvs[]
-QED
-
-Theorem dft_packet_selected_input[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a e sf tf inc entry order res nrest
-    bb bt ps xs ys rho hin h0 body count front closed brest.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
-  FLOOKUP blocks (a,e) =
-    SOME (bb,bt,ps,xs,ys,rho,hin,h0,body,count,front,closed,brest) ==>
-  MEM e order /\
-  (e = SUC inc ==> hin = entry) /\
-  (e <> SUC inc ==>
-    ?pb pt pps pxs pys prho pin ph pbe pc pu.
-      FLOOKUP blocks (a,e-1) =
-        SOME (pb,pt,pps,pxs,pys,prho,pin,ph,pbe,pc,OK hin,T,SOME pu)) /\
-  (body = NONE ==> ~closed) /\
-  (e <> LAST order ==> closed)
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC (Q.SPEC `ShapeO1` dft_packet_selected_input_at)
 QED
 
 Theorem dft_packet_selected_closed_at[local]:
@@ -3148,36 +2965,6 @@ Proof
   simp[] >> strip_tac >>
   qexistsl_tac [`x0`,`x1`,`sp`] >> simp[] >>
   metis_tac[]
-QED
-
-Theorem dft_packet_selected_closed[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a e sf tf inc entry order res nrest
-    bb bt ps xs ys rho hin h0 bentry count post rest fuel.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
-  FLOOKUP blocks (a,e) =
-    SOME (bb,bt,ps,xs,ys,rho,hin,h0,bentry,count,OK post,T,SOME rest) /\ N <= fuel ==>
-  ?be hbe sp. bentry = SOME (be,hbe) /\
-    bb.bb_instructions = ps ++ xs /\
-    EVERY (\i. is_pseudo i.inst_opcode) ps /\
-    EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-    EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-    eval_phis hin (ps ++ ys) = OK sp /\
-    FOLDR (dft_exec_cons (fuel-e) C8) OK (DROP (phi_prefix_length (ps ++ ys)) ps)
-      (sp with vs_inst_idx := phi_prefix_length (ps ++ ys)) = OK be /\
-    (!vs tail.
-      LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-        (FLAT (THE (FLOOKUP ms_tab (a,e)))) vs ==>
-      ((?f. terminates (FOLDR (dft_exec_cons f C7) OK xs
-         (be with vs_gas_readings := vs ++ tail))) ==>
-       residual_result tail (OK post)
-         (FOLDR (dft_exec_cons (fuel-e) C7) OK xs
-           (be with vs_gas_readings := vs ++ tail))))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC (Q.SPEC `ShapeO1` dft_packet_selected_closed_at)
 QED
 
 Theorem dft_packet_closed_row_residual_at:
@@ -3572,59 +3359,6 @@ Proof
   first_x_assum irule >> first_x_assum irule >> simp[EL_MEM]
 QED
 
-Theorem dft_packet_refined_selected_order[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused fuel W a sf tf inc entry order res nrest
-    ds e later bb bt ps xs ys rho hin h0 be hbe count front closed brest.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FDOM W = FDOM ms_tab /\
-  (!key old new. FLOOKUP ms_tab key = SOME old /\ FLOOKUP W key = SOME new ==>
-    LIST_REL (LIST_REL (\old new. old = NONE \/ old = new)) old new) /\
-  N <= fuel /\ FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
-  order = ds ++ e::later /\
-  FLOOKUP blocks (a,e) =
-    SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME (be,hbe),count,front,closed,brest) ==>
-  ?entries rows slotss sp.
-    entries = MAP (\f. case THE (FLOOKUP blocks (a,f)) of
-      (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf) ds ++ [hin] /\
-    rows = MAP (\f. (FST (THE (FLOOKUP blocks (a,f))),f,
-      DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (a,f)))).bb_instructions)
-        (FST (THE (FLOOKUP blocks (a,f)))).bb_instructions)) ds /\
-    slotss = MAP (\f. FLAT (THE (FLOOKUP W (a,f)))) ds /\
-    HD entries = entry /\ LAST entries = hin /\
-    LENGTH entries = SUC (LENGTH rows) /\ LENGTH slotss = LENGTH rows /\
-    (!r. r < LENGTH rows ==>
-      ?br er pr xr yr sr ber.
-        EL r rows = (br,er,DROP (phi_prefix_length br.bb_instructions) br.bb_instructions) /\
-        br.bb_instructions = pr ++ xr /\
-        EVERY (\i. is_pseudo i.inst_opcode) pr /\
-        EVERY (\i. ~is_pseudo i.inst_opcode) xr /\
-        EVERY (\i. ~is_pseudo i.inst_opcode) yr /\
-        eval_phis (EL r entries) (pr ++ yr) = OK sr /\
-        FOLDR (dft_exec_cons (fuel-er) C8) OK
-          (DROP (phi_prefix_length (pr ++ yr)) pr)
-          (sr with vs_inst_idx := phi_prefix_length (pr ++ yr)) = OK ber /\
-        (!vs rest.
-          LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (EL r slotss) vs ==>
-          ((?f. terminates (FOLDR (dft_exec_cons f C7) OK xr
-             (ber with vs_gas_readings := vs ++ rest))) ==>
-           residual_result rest (OK (EL (SUC r) entries))
-             (FOLDR (dft_exec_cons (fuel-er) C7) OK xr
-               (ber with vs_gas_readings := vs ++ rest))))) /\
-    bb.bb_instructions = ps ++ xs /\
-    EVERY (\i. is_pseudo i.inst_opcode) ps /\
-    EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-    EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-    eval_phis hin (ps ++ ys) = OK sp /\
-    FOLDR (dft_exec_cons (fuel-e) C8) OK (DROP (phi_prefix_length (ps ++ ys)) ps)
-      (sp with vs_inst_idx := phi_prefix_length (ps ++ ys)) = OK be /\
-    LENGTH (THE (FLOOKUP W (a,e))) = LENGTH xs
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC (Q.SPEC `ShapeO1` dft_packet_refined_selected_order_at)
-QED
-
 Theorem dft_packet_suspended_prefix_bound:
   !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d q8 raw_slots sites unused a e cid q call_h b0 done_at_call
@@ -3804,39 +3538,6 @@ Proof
     (qspecl_then [`fuel`,`q`,`kgss`,`rest`] mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[]) >>
   strip_tac >> first_x_assum drule >> simp[]
-QED
-
-Theorem dft_packet_refined_call_prefix[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused fuel W a e cid q call_h b0 done child_entry ret
-    bb bt ps xs ys rho hin h0 be hbe count front closed brest.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP calls (a,e,cid) = SOME (q,call_h,b0,done,child_entry,ret) /\
-  FLOOKUP blocks (a,e) =
-    SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME (be,hbe),count,front,closed,brest) /\
-  FDOM W = FDOM ms_tab /\
-  (!key old new. FLOOKUP ms_tab key = SOME old /\ FLOOKUP W key = SOME new ==>
-    LIST_REL (LIST_REL (\old new. old = NONE \/ old = new)) old new) /\
-  N <= fuel /\ EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
-  (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r done) ==>
-  q < LENGTH xs /\ (EL q xs).inst_id = cid /\ (EL q xs).inst_opcode = INVOKE /\
-  (?nm ops args ctf.
-    decode_invoke (EL q xs) = SOME (nm,ops) /\
-    lookup_function nm C8.ctx_functions = SOME ctf /\
-    eval_operands ops b0 = SOME args /\ setup_callee ctf args b0 = SOME child_entry) /\
-  (!kgss rest caller.
-    LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w))
-      (TAKE q (THE (FLOOKUP W (a,e)))) kgss /\
-    FOLDR (dft_exec_cons (fuel-e) C7) OK (TAKE q xs)
-      (be with vs_gas_readings := FLAT kgss ++ rest) = OK caller ==>
-    caller.vs_gas_readings = rest /\
-    (!op. MEM op (EL q xs).inst_operands ==> eval_operand op caller = eval_operand op b0) /\
-    (!callee argv. setup_callee callee argv (caller with vs_gas_readings := b0.vs_gas_readings) =
-      setup_callee callee argv b0))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC (Q.SPEC `ShapeO1` dft_packet_refined_call_prefix_at)
 QED
 
 Theorem dft_packet_cut_row_alignment_at:
@@ -4435,23 +4136,6 @@ Proof
   simp[] >> disch_then irule >> simp[]
 QED
 
-Theorem dft_packet_completed_call[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a e bb bt ps xs ys rho hin h0 be hbe
-    count front closed brest q.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP blocks (a,e) =
-    SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME(be,hbe),count,front,closed,brest) /\
-  q < LENGTH xs /\ (EL q xs).inst_opcode = INVOKE /\ MEM q (TAKE count rho) ==>
-  ?call_h b0 done centry ir cout post.
-    FLOOKUP calls (a,e,(EL q xs).inst_id) =
-      SOME(q,call_h,b0,done,centry,SOME(ir,cout,post))
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
-  MATCH_ACCEPT_TAC dft_packet_completed_call_at
-QED
-
 Theorem dft_packet_row_prefix_readings_at[local]:
   !shape N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d q8 raw_slots sites unused a e sf tf inc entry order res nrest
@@ -4481,28 +4165,6 @@ Proof
   rename1 `N <= fuel` >>
   qpat_x_assum `!F k kgss tail. _` (qspecl_then [`fuel`,`k`,`kgss`,`tail`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >> first_x_assum drule >> simp[]
-QED
-
-Theorem dft_packet_row_prefix_readings[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a e sf tf inc entry order res nrest
-    bb bt ps xs ys rho hin h0 be hbe count front closed brest ms ess ks F k kgss tail u.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME(sf,tf,inc,entry,order,res,nrest) /\
-  FLOOKUP blocks (a,e) =
-    SOME(bb,bt,ps,xs,ys,rho,hin,h0,SOME(be,hbe),count,front,closed,brest) /\
-  FLOOKUP ms_tab (a,e) = SOME ms /\ FLOOKUP es_tab (a,e) = SOME ess /\
-  FLOOKUP ks_tab (a,e) = SOME ks /\ N <= F /\ k <= LENGTH xs /\
-  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k xs) /\
-  (!q. q < k /\ (EL q xs).inst_opcode = INVOKE ==> MEM q (TAKE count rho)) /\
-  LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE k ms) kgss /\
-  FOLDR (dft_exec_cons (F-e) C7) OK (TAKE k xs)
-    (be with vs_gas_readings := FLAT kgss ++ tail) = OK u ==>
-  u.vs_gas_readings = tail
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
-  MATCH_ACCEPT_TAC dft_packet_row_prefix_readings_at
 QED
 
 Theorem dft_packet_call_prefix_agreement_at:
@@ -4609,31 +4271,6 @@ Proof
   gvs[]
 QED
 
-Theorem dft_packet_returned_call_alignment[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a e cid q call_h b0 done centry ir cout post u.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP calls (a,e,cid) = SOME(q,call_h,b0,done,centry,SOME(ir,cout,post)) /\
-  (!bb bt ps xs ys rho hin h0 be hbe count front closed brest.
-    FLOOKUP blocks (a,e) = SOME(bb,bt,ps,xs,ys,rho,hin,h0,SOME(be,hbe),count,front,closed,brest) ==>
-    (!op. MEM op (EL q xs).inst_operands ==> eval_operand op u = eval_operand op b0) /\
-    (!callee args. setup_callee callee args (u with vs_gas_readings := b0.vs_gas_readings) =
-      setup_callee callee args b0)) ==>
-  ?csf ctf corder crest c nm ops args.
-    FLOOKUP acts ((e,cid)::a) = SOME(csf,ctf,e,centry,corder,SOME(IntRet ir cout),SOME crest) /\
-    decode_invoke c = SOME(nm,ops) /\ c.inst_id = cid /\ c.inst_opcode = INVOKE /\
-    lookup_function nm C7.ctx_functions = SOME csf /\
-    eval_operands ops u = SOME args /\
-    setup_callee csf args u = SOME(centry with vs_gas_readings := u.vs_gas_readings) /\
-    (!bb bt ps xs ys rho hin h0 be hbe count front closed brest.
-      FLOOKUP blocks (a,e) = SOME(bb,bt,ps,xs,ys,rho,hin,h0,SOME(be,hbe),count,front,closed,brest) ==>
-      c = EL q xs)
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
-  MATCH_ACCEPT_TAC dft_packet_returned_call_alignment_at
-QED
-
 Theorem dft_packet_invoke_row_at[local]:
   !shape N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d q8 raw_slots sites unused a e sf tf inc entry order res nrest
@@ -4678,27 +4315,6 @@ Proof
   simp[] >> strip_tac >> gvs[]
 QED
 
-Theorem dft_packet_invoke_row[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a e sf tf inc entry order res nrest
-    bb bt ps xs ys rho hin h0 be hbe count front closed brest ms ks q call
-    csf ctf centry corder cres crest.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME(sf,tf,inc,entry,order,res,nrest) /\
-  FLOOKUP blocks (a,e) = SOME(bb,bt,ps,xs,ys,rho,hin,h0,SOME(be,hbe),count,front,closed,brest) /\
-  FLOOKUP ms_tab (a,e) = SOME ms /\ FLOOKUP ks_tab (a,e) = SOME ks /\
-  q < LENGTH xs /\ (EL q xs).inst_opcode = INVOKE /\
-  FLOOKUP calls (a,e,(EL q xs).inst_id) = SOME call /\
-  FLOOKUP acts ((e,(EL q xs).inst_id)::a) = SOME(csf,ctf,e,centry,corder,cres,crest) ==>
-  (?ess. FLOOKUP es_tab (a,e) = SOME ess) /\ LENGTH ms = LENGTH xs /\
-  EL q ms = FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (((e,(EL q xs).inst_id)::a),f)))) corder) /\
-  EL q ks = FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (((e,(EL q xs).inst_id)::a),f)))) corder)
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
-  MATCH_ACCEPT_TAC dft_packet_invoke_row_at
-QED
-
 Theorem dft_packet_closed_trace_keys_at[local]:
   !shape N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d q8 raw_slots sites unused a sf tf inc entry order r8 rest F gs tail ir v.
@@ -4732,24 +4348,6 @@ Proof
   qpat_x_assum `!v. _ \/ _ ==> _` (qspec_then `v` mp_tac) >>
   simp[] >> strip_tac >>
   drule LIST_REL_LENGTH >> simp[MAP_ZIP]
-QED
-
-Theorem dft_packet_closed_trace_keys[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a sf tf inc entry order r8 rest F gs tail ir v.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME(sf,tf,inc,entry,order,SOME r8,SOME rest) /\
-  N <= F /\
-  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-    (FLAT (MAP (\e. FLAT (THE (FLOOKUP ms_tab (a,e)))) order)) gs /\
-  run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) = IntRet ir v ==>
-  MAP FST (trace_gas (trace_blocks a inc (F-inc) C7 sf
-    (entry with vs_gas_readings := gs ++ tail))) =
-    FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab (a,e)))) order)
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
-  MATCH_ACCEPT_TAC dft_packet_closed_trace_keys_at
 QED
 
 Theorem dft_packet_call_from_child_prefix_at[local]:
@@ -5246,20 +4844,6 @@ Proof
   gvs[] >> Cases_on `e = LAST order` >> gvs[] >> metis_tac[FLOOKUP_DEF, optionTheory.NOT_NONE_SOME]
 QED
 
-Theorem dft_packet_completed_block[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,SOME r8,SOME rest) /\
-  MEM e order ==>
-  ?bb bt ps xs ys rho hin h0 bentry count front brest ks.
-    FLOOKUP blocks (a,e) =
-      SOME (bb,bt,ps,xs,ys,rho,hin,h0,bentry,count,front,T,brest) /\
-    FLOOKUP ks_tab (a,e) = SOME ks
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC dft_packet_completed_block_at
-QED
-
 Theorem dft_packet_return_data_at:
   dft_focus_packet_rel_at shape N C7 C8 root_sf root_tf root_entry packet
     acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
@@ -5581,26 +5165,6 @@ Proof
   `MEM bb sf.fn_blocks` by
     metis_tac[venomExecPropsTheory.FIND_MEM, venomInstTheory.lookup_block_def] >>
   metis_tac[venomWfTheory.wf_function_def]
-QED
-
-Theorem dft_packet_closed_row_data[local]:
-  !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
-    rooted_eval p d q8 raw_slots sites unused a sf tf inc entry order result rest
-    e bb bt ps xs ys rho hin h0 be hbe count front brest.
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
-  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,SOME result,SOME rest) /\
-  FLOOKUP blocks (a,e) =
-    SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME (be,hbe),count,front,T,brest) ==>
-  e <= N /\ lookup_block hin.vs_current_bb sf.fn_blocks = SOME bb /\
-  bt.bb_instructions = ps ++ ys /\ be.vs_inst_idx = LENGTH ps /\
-  be.vs_current_bb = bb.bb_label /\ count = LENGTH ys /\ LENGTH ys = LENGTH xs /\
-  PERM rho (COUNT_LIST (LENGTH xs)) /\ IS_SOME brest /\ bb_well_formed bb /\
-  (e <> LAST order ==> ?post. front = OK post /\ ~post.vs_halted) /\
-  (e = LAST order ==> front = result)
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
-  MATCH_ACCEPT_TAC dft_packet_closed_row_data_at
 QED
 
 Theorem dft_packet_closed_suffix_row_at:
@@ -5955,26 +5519,6 @@ Resume dft_packet_closed_suffix_keys_ind_at[suffix_continuation]:
   gvs[]
 QED
 Finalise dft_packet_closed_suffix_keys_ind_at[local]
-
-Theorem dft_packet_closed_suffix_keys_ind[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused ==>
-  !n F a sf tf inc entry order r8 rest r bb bt ps xs ys rho hin h0 body count front closed brest gs tail.
-  n = F - (inc+r) /\
-  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,SOME r8,SOME rest) /\
-  r < LENGTH order /\
-  FLOOKUP blocks (a,EL r order) =
-    SOME (bb,bt,ps,xs,ys,rho,hin,h0,body,count,front,closed,brest) /\
-  N <= F /\
-  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-    (FLAT (MAP (\e. FLAT (THE (FLOOKUP ms_tab (a,e)))) (DROP r order))) gs ==>
-  ?extra. FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab (a,e)))) (DROP r order)) =
-    MAP FST (trace_gas (trace_blocks a (inc+r) (F-(inc+r)) C7 sf
-      (hin with vs_gas_readings := gs ++ tail))) ++ extra
-Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >>
-  MATCH_ACCEPT_TAC dft_packet_closed_suffix_keys_ind_at
-QED
 
 Theorem dft_packet_closed_suffix_keys_at:
   !F a sf tf inc entry order r8 rest r bb bt ps xs ys rho hin h0 body count front closed brest gs tail.
