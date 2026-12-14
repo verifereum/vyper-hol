@@ -1524,7 +1524,7 @@ Resume constant_eval_result_typed[ifexp]:
   qpat_x_assum `type_widens_to _ (expr_type arm) ty` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[type_widens_to_value_has_type]
 QED
-Finalise constant_eval_result_typed
+Finalise constant_eval_result_typed[local]
 
 Theorem constant_eval_expr_read_typed:
   check_contract F cx.layouts cx.txn.target mods = SOME artifact /\

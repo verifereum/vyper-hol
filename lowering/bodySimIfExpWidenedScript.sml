@@ -41,7 +41,8 @@ Proof
     (strip_tac >> simp[] >> irule expr_sim_of_vv_sim >>
      simp[post_value_type_def, expr_type_def]) >>
   irule compile_ifexp_from_arm >> simp[] >>
-  rpt (conj_tac >- metis_tac[cj 2 compile_expr_grows]) >>
+  conj_tac >- metis_tac[cj 2 compile_expr_grows] >>
+  conj_tac >- metis_tac[cj 2 compile_expr_grows] >>
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   qabbrev_tac `arm = if sel then e2 else e3` >>
   `expr_body_pre cenv cx env e1 (es with gas_obs := gs)` by simp[] >>

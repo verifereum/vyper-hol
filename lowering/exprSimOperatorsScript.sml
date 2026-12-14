@@ -853,7 +853,8 @@ Proof
   `expr_sim ctx func cenv cx (BaseT BoolT) c es` by
     metis_tac[expr_sim_case_apply] >>
   irule compile_ifexp_from_arm >> simp[] >>
-  rpt (conj_tac >- metis_tac[cj 2 exprLoweringPropsTheory.compile_expr_grows]) >>
+  conj_tac >- metis_tac[cj 2 exprLoweringPropsTheory.compile_expr_grows] >>
+  conj_tac >- metis_tac[cj 2 exprLoweringPropsTheory.compile_expr_grows] >>
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   qabbrev_tac `e = if sel then a else b` >>
   `expr_body_pre cenv cx env c (es with gas_obs := gs)` by simp[] >>
