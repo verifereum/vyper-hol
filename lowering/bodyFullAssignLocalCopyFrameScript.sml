@@ -171,13 +171,9 @@ QED
 
 Resume body_assign_local_memory_rhs_frontier[unwrap]:
   strip_tac >>
-  `ctor_immutable_kept lo [] cenv cx s tn1 z tn'` by
-    (simp[bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt strip_tac >>
-     first_x_assum irule >> decide_tac) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
-    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as2` |-> `[]`]
-       bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
-     qexistsl_tac [`s`,`tn1`] >> simp[]) >>
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >>
+     qexistsl_tac [`s`,`tn1`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>

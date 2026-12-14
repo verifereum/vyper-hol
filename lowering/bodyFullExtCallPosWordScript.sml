@@ -280,13 +280,9 @@ Resume extcall_request_snapshot_word_owned_full[unwrap]:
        (drule_all_then (qx_choose_then `val` strip_assume_tac)) >>
      qexists_tac `val` >> simp[]) >>
   strip_tac >>
-  `ctor_immutable_kept lo [] cenv cx t tn1 z tn'` by
-    (simp[ctor_immutable_kept_def] >> rpt strip_tac >>
-     first_assum irule >> decide_tac) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
-    drule_all_then ACCEPT_TAC
-      (SIMP_RULE bool_ss [listTheory.APPEND_NIL]
-        (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+    (irule ctor_immutable_kept_extend_frame >>
+     qexistsl_tac [`t`,`tn1`] >> simp[]) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl [`G'`,`ee`,`INL v`,`z`,`tn'`] >>

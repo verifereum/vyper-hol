@@ -668,17 +668,17 @@ Proof
   qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` (irule_at Any) >>
   reverse conj_tac >- (simp[Abbr `Rb`] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
   rpt gen_tac >> strip_tac >> BETA_TAC >>
-  conj_tac >-
-    (qunabbrev_tac `Qb` >> RULE_ASSUM_TAC BETA_RULE >>
-     qpat_assum `?c3. stmt_lands _ _ _ _ /\ _`
-       (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS)) >>
-     qexists `c3` >> asm_rewrite_tac[]) >>
-  reverse conj_tac >- (conj_tac >-
-    (qunabbrev_tac `Qb` >> RULE_ASSUM_TAC BETA_RULE >>
-     qpat_assum `?c3. stmt_lands _ _ _ _ /\ _`
-       (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS)) >>
-     first_assum ACCEPT_TAC) >>
-    simp[] >> qexists_tac `xs` >> first_assum ACCEPT_TAC) >>
+  (let
+     val unpack_body_post =
+       qunabbrev_tac `Qb` >> RULE_ASSUM_TAC BETA_RULE >>
+       qpat_assum `?c3. stmt_lands _ _ _ _ /\ _`
+         (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS))
+   in
+     conj_tac >- (unpack_body_post >> qexists `c3` >> asm_rewrite_tac[]) >>
+     reverse conj_tac >-
+       (conj_tac >- (unpack_body_post >> first_assum ACCEPT_TAC) >>
+        simp[] >> qexists_tac `xs` >> first_assum ACCEPT_TAC)
+   end) >>
   fs[Abbr `Qb`] >>
   simp[Abbr `Keep`] >>
   Cases_on `lvo` >> gvs[eval_operand_def, op_prov_def, op_taint_def] >>

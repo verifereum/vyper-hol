@@ -9077,40 +9077,36 @@ Theorem append_recheck_reference_memory_order[local]:
        path = p ++ ValueSubscript v::q ==>
        MEM (PlaceR (MemoryPlace id p),ValueSubscript v) pre)
 Proof
-  ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-  rpt conj_tac
-  >- simp[evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
-          type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
-  >- (gen_tac >> PairCases_on `nsid` >>
-      simp[evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-      metis_tac[vyperLocalAccessFrameTheory.lookup_global_not_memory])
-  >- (rpt gen_tac >> strip_tac >>
+  let
+    val apply_reference_ih =
+      rpt gen_tac >> strip_tac >>
       simp[Once evaluate_def, bind_def, pairTheory.UNCURRY, return_def, AllCaseEqs()] >>
-      rpt gen_tac >> strip_tac >> Cases_on `x` >>
-      gvs[] >>
-      qpat_x_assum `!st pv sites mid. _` (drule_then strip_assume_tac) >>
-      conj_tac
-      >- (rpt strip_tac >> gvs[] >>
-          drule_then strip_assume_tac bodySimAugPlaceMemoryTheory.aug_place_extend_memory_inversion >>
-          qpat_x_assum `_ ++ ValueSubscript _::_ = _` (assume_tac o SYM) >>
-          drule_then strip_assume_tac append_recheck_snoc_split >>
-          gvs[listTheory.MEM_APPEND] >> metis_tac[]) >>
-      rpt strip_tac >>
-      qpat_x_assum `_ ++ [_] = _ ++ [_] ++ _` mp_tac >>
-      pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC,listTheory.APPEND] >>
-      disch_tac >> drule_then strip_assume_tac append_recheck_snoc_split >>
-      gvs[] >> metis_tac[listTheory.APPEND,listTheory.APPEND_ASSOC]) >>
-  rpt gen_tac >> strip_tac >>
-  simp[Once evaluate_def, bind_def, pairTheory.UNCURRY, return_def, AllCaseEqs()] >>
-  rpt gen_tac >> strip_tac >> Cases_on `x` >>
-  gvs[] >>
-  qpat_x_assum `!st pv sites mid. _` (drule_then strip_assume_tac) >>
-  conj_tac >- (rpt strip_tac >> gvs[] >>
-    drule_then strip_assume_tac bodySimAugPlaceMemoryTheory.aug_place_extend_memory_inversion >>
-    qpat_x_assum `_ ++ ValueSubscript _::_ = _` (assume_tac o SYM) >>
-    drule_then strip_assume_tac append_recheck_snoc_split >>
-    gvs[] >> metis_tac[]) >>
-  metis_tac[]
+      rpt gen_tac >> strip_tac >> Cases_on `x` >> gvs[] >>
+      qpat_x_assum `!st pv sites mid. _` (drule_then strip_assume_tac)
+    val split_memory_selector =
+      rpt strip_tac >> gvs[] >>
+      drule_then strip_assume_tac bodySimAugPlaceMemoryTheory.aug_place_extend_memory_inversion >>
+      qpat_x_assum `_ ++ ValueSubscript _::_ = _` (assume_tac o SYM) >>
+      drule_then strip_assume_tac append_recheck_snoc_split
+  in
+    ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+    rpt conj_tac
+    >- simp[evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+            type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
+    >- (gen_tac >> PairCases_on `nsid` >>
+        simp[evaluate_def, bind_def, return_def, AllCaseEqs()] >>
+        metis_tac[vyperLocalAccessFrameTheory.lookup_global_not_memory])
+    >- (apply_reference_ih >> conj_tac
+        >- (split_memory_selector >> gvs[listTheory.MEM_APPEND] >> metis_tac[]) >>
+        rpt strip_tac >>
+        qpat_x_assum `_ ++ [_] = _ ++ [_] ++ _` mp_tac >>
+        pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC,listTheory.APPEND] >>
+        disch_tac >> drule_then strip_assume_tac append_recheck_snoc_split >>
+        gvs[] >> metis_tac[listTheory.APPEND,listTheory.APPEND_ASSOC]) >>
+    apply_reference_ih >> conj_tac
+    >- (split_memory_selector >> gvs[] >> metis_tac[]) >>
+    metis_tac[]
+  end
 QED
 
 Theorem append_recheck_reference_memory_prefix[local]:
@@ -12001,8 +11997,9 @@ Resume body_append_nested_frag_full[immutable_append_source]:
   rename1 `write_place cx p arr rhs_state = (res',fin)` >>
   `rhs_state with gas_obs := [] = rhs_state` by simp[evaluation_state_component_equality] >>
   `stmt_res_ok lctx res'` by
-    (qpat_assum `gas_admissible (append_place cx p v) (stmt_res_ok lctx) rhs_state`
-       (qspecl_then [`[]`,`res'`,`fin`] mp_tac o REWRITE_RULE [gasContextTheory.gas_admissible_def]) >>
+    (irule (INST_TYPE [beta |-> ``:evaluation_state``] gasContextTheory.gas_admissible_result) >>
+     qexistsl_tac [`fin`,`rhs_state`,`[]`,`append_place cx p v`] >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
      qpat_assum `!tail. append_place cx p v _ = _` (qspec_then `[]` mp_tac) >>
      simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME ``Abbrev (arr = ArrayV (DynArrayV (xs ++ [v])))``)),
        evaluation_state_component_equality]) >>

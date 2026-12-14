@@ -636,47 +636,46 @@ Theorem write_free_code_expr_not_value:
     vv_location (FST (compile_expr cenv ty e sa)) = SOME LocCode ==>
     eval_expr cx e s <> (INL (Value v),t)
 Proof
-  strip_tac >> completeInduct_on `expr_size e` >> rpt gen_tac >>
-  rpt strip_tac >>
-  drule_all write_free_code_expr_place >> strip_tac >>
-  Cases_on `e` >> gvs[loop_iterator_place_def,toplevel_target_def]
-  >~ [`eval_expr cx (TopLevelName _ _) _ = _`] >-
-    metis_tac[toplevel_name_not_value]
-  >~ [`eval_expr cx (Subscript _ _ _) _ = _`] >-
-    (rename1 `eval_expr cx (Subscript ann obj idx) s = _` >>
-     qpat_x_assum `vv_location _ = _` mp_tac >>
-     pure_once_rewrite_tac [cj 1 compile_expr_raw_def] >>
-     simp[compile_expr_body_def,expr_type_def] >>
-     disch_then (mp_tac o MATCH_MP compile_subscript_code_origin_uncopied) >>
-     disch_then (CONJUNCTS_THEN2 assume_tac
-       (assume_tac o SIMP_RULE (srw_ss())
-         [exprCallBoundsTheory.expr_child_callback_def,expr_size_def])) >>
-     `~subscript_reads_base cx obj idx` by metis_tac[] >>
-     qpat_x_assum `eval_expr cx (Subscript ann obj idx) s = _` mp_tac >>
-     Cases_on `eval_expr cx obj s` >>
-     rename1 `eval_expr cx obj s = (raw_result,mid)` >> Cases_on `raw_result` >>
-     Cases_on `bind (eval_expr cx idx) (read_result cx) mid` >>
-     rename1 `bind (eval_expr cx idx) (read_result cx) mid = (index_result,fin)` >>
-     Cases_on `index_result` >>
-     simp[eval_expr_subscript_bind,Once bind_def] >>
-     simp[Once bind_def] >> strip_tac >>
-     drule select_value_source >> strip_tac >> gvs[expr_writes_ok_def] >>
-     qpat_assum `!n. n < _ ==> _` (qspec_then `expr_size obj` mp_tac) >>
-     (impl_tac >- simp[expr_size_def]) >>
-     disch_then (qspec_then `obj` mp_tac) >> metis_tac[]) >>
-  rename1 `eval_expr cx (Attribute ann obj fld) s = _` >>
-  qpat_x_assum `vv_location _ = _` mp_tac >>
-  pure_once_rewrite_tac [cj 1 compile_expr_raw_def] >>
-  simp[compile_expr_body_def,expr_type_def] >>
-  disch_then (mp_tac o MATCH_MP compile_attribute_code_origin) >>
-  simp[exprCallBoundsTheory.expr_child_callback_def,expr_size_def] >>
-  strip_tac >>
-  qpat_x_assum `eval_expr cx (Attribute ann obj fld) s = _` mp_tac >>
-  Cases_on `eval_expr cx obj s` >>
-  rename1 `eval_expr cx obj s = (raw_result,mid)` >> Cases_on `raw_result` >>
-  simp[Once evaluate_def,bind_def] >> strip_tac >>
-  drule select_value_source >> strip_tac >> gvs[expr_writes_ok_def] >>
-  qpat_assum `!n. n < _ ==> _` (qspec_then `expr_size obj` mp_tac) >>
-  (impl_tac >- simp[expr_size_def]) >>
-  disch_then (qspec_then `obj` mp_tac) >> metis_tac[]
+  let
+    fun prove_child_code_origin origin =
+      qpat_x_assum `vv_location _ = _` mp_tac >>
+      pure_once_rewrite_tac [cj 1 compile_expr_raw_def] >>
+      simp[compile_expr_body_def,expr_type_def] >>
+      disch_then (mp_tac o MATCH_MP origin)
+    val contradict_child_value =
+      drule select_value_source >> strip_tac >> gvs[expr_writes_ok_def] >>
+      qpat_assum `!n. n < _ ==> _` (qspec_then `expr_size obj` mp_tac) >>
+      (impl_tac >- simp[expr_size_def]) >>
+      disch_then (qspec_then `obj` mp_tac) >> metis_tac[]
+  in
+    strip_tac >> completeInduct_on `expr_size e` >> rpt gen_tac >>
+    rpt strip_tac >>
+    drule_all write_free_code_expr_place >> strip_tac >>
+    Cases_on `e` >> gvs[loop_iterator_place_def,toplevel_target_def]
+    >~ [`eval_expr cx (TopLevelName _ _) _ = _`] >-
+      metis_tac[toplevel_name_not_value]
+    >~ [`eval_expr cx (Subscript _ _ _) _ = _`] >-
+      (rename1 `eval_expr cx (Subscript ann obj idx) s = _` >>
+       prove_child_code_origin compile_subscript_code_origin_uncopied >>
+       disch_then (CONJUNCTS_THEN2 assume_tac
+         (assume_tac o SIMP_RULE (srw_ss())
+           [exprCallBoundsTheory.expr_child_callback_def,expr_size_def])) >>
+       `~subscript_reads_base cx obj idx` by metis_tac[] >>
+       qpat_x_assum `eval_expr cx (Subscript ann obj idx) s = _` mp_tac >>
+       Cases_on `eval_expr cx obj s` >>
+       rename1 `eval_expr cx obj s = (raw_result,mid)` >> Cases_on `raw_result` >>
+       Cases_on `bind (eval_expr cx idx) (read_result cx) mid` >>
+       rename1 `bind (eval_expr cx idx) (read_result cx) mid = (index_result,fin)` >>
+       Cases_on `index_result` >>
+       simp[eval_expr_subscript_bind,Once bind_def] >>
+       simp[Once bind_def] >> strip_tac >> contradict_child_value) >>
+    rename1 `eval_expr cx (Attribute ann obj fld) s = _` >>
+    prove_child_code_origin compile_attribute_code_origin >>
+    simp[exprCallBoundsTheory.expr_child_callback_def,expr_size_def] >>
+    strip_tac >>
+    qpat_x_assum `eval_expr cx (Attribute ann obj fld) s = _` mp_tac >>
+    Cases_on `eval_expr cx obj s` >>
+    rename1 `eval_expr cx obj s = (raw_result,mid)` >> Cases_on `raw_result` >>
+    simp[Once evaluate_def,bind_def] >> strip_tac >> contradict_child_value
+  end
 QED

@@ -12,14 +12,10 @@ Theorem extcall_below_lo_bytes[local]:
   (!j. j < lo ==> mem_bytes_at j 1 m' = mem_bytes_at j 1 m) /\ p+n <= lo ==>
   mem_bytes_at p n m' = mem_bytes_at p n m
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  irule listTheory.LIST_EQ >>
-  simp[valueEncodingPropsTheory.LENGTH_mem_bytes_at] >>
-  qx_gen_tac `i` >> disch_tac >>
-  `p+i < lo` by decide_tac >>
-  qpat_assum `!j. j < lo ==> _`
-    (drule_then (mp_tac o Q.AP_TERM `EL 0`)) >>
-  simp[valueEncodingProofsTheory.EL_mem_bytes_at]
+  strip_tac >> irule abiDecodeStaticPropsTheory.mem_bytes_at_bytewise >>
+  qx_gen_tac `i` >> strip_tac >>
+  `i < lo` by decide_tac >>
+  qpat_assum `!j. j < lo ==> _` (drule_then ACCEPT_TAC)
 QED
 
 Theorem extcall_ready_return_outcome_if_kept[local]:

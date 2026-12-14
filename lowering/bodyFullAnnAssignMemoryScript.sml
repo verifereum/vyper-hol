@@ -824,18 +824,9 @@ Resume annassign_memory_full_physical_rhs_from_entry[physical_post]:
        (drule_then strip_assume_tac) >>
      asm_rewrite_tac[]) >>
   `ctor_immutable_kept lo (expr_accesses old.ce_modules e) ce cx entry tna z tn'` by
-    (rewrite_tac [ctor_immutable_kept_def] >>
-     qx_genl_tac [`src`,`ix`,`off`,`ity`,`itv`] >> strip_tac >>
-     qpat_assum `ctor_immutable_kept lo _ ce cx entry tna s tn1`
-       (qspecl_then [`src`,`ix`,`off`,`ity`,`itv`] mp_tac o
-        REWRITE_RULE[ctor_immutable_kept_def]) >>
-     (impl_tac >- simp[]) >>
-     strip_tac >>
-     conj_tac >- simp[] >>
-     gen_tac >> strip_tac >>
-     `i < lo` by decide_tac >>
-     qpat_assum `!i. i < lo /\ i IN tn'.t_mem ==> i IN tn1.t_mem`
-       (drule_all_then assume_tac) >> simp[]) >>
+    (irule ctor_immutable_kept_extend_frame >>
+     qexistsl_tac [`s`,`tn1`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
     first_assum (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])]

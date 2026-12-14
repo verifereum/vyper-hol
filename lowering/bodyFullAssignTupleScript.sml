@@ -16394,10 +16394,8 @@ Proof
            qpat_assum `!x. not_fresh_at place_cs x ==> lookup_var x q = _ /\ _ /\ _`
               (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
         `ctor_immutable_kept lo [] cenv cx sp tp q tq` by
-          (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as1` |-> `[]`,`as2` |-> `[]`]
-             ctor_immutable_kept_append)) >>
-           qexistsl_tac [`u`,`tu`] >> conj_tac >- first_assum ACCEPT_TAC >>
-           irule ctor_immutable_kept_from_frame >> asm_simp_tac bool_ss []) >>
+          (irule ctor_immutable_kept_extend_frame >>
+           qexistsl_tac [`u`,`tu`] >> asm_simp_tac bool_ss []) >>
         asm "write_continue" (qspecl_then [`q`,`Gq`,`tq`] match_mp_tac) >>
         pure_asm_rewrite_tac[] >> simp[NoAsms])
 QED
