@@ -111,6 +111,8 @@ Ancestors
   asmSpliceOwnO2[qualified,ignore_grammar]
   asmOptPruneJumpsWindow[qualified,ignore_grammar]
   asmOptOwnPruneJumpsO2[qualified,ignore_grammar]
+  asmOptOwnPruneUnusedO2[qualified,ignore_grammar]
+  asmOptOwnPruneUnreachableO2[qualified,ignore_grammar]
   codegenO2Layout[qualified,ignore_grammar]
   (* bytecode: a passing operand-stack checker excludes frame overflow *)
   stackBoundSoundness
