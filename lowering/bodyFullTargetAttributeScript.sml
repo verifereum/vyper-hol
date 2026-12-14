@@ -690,14 +690,15 @@ Resume immutable_target_attribute_sim_full[selected]:
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
       gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
   simp[target_through_dynarray_def] >> rpt strip_tac >> gvs[] >>
-  FIRST [irule ctor_immutable_kept_attribute_frame >>
-           qexistsl_tac [`t`, `tn1`] >> simp[],
-         irule immutable_target_fixed_snoc >> rpt conj_tac
-         >- (qexistsl [`k`,`ptv`] >> simp[] >>
-             qpat_assum `evaluate_type _ (StructT sid) = SOME ptv`
-               (strip_assume_tac o MATCH_MP evaluate_type_struct_fields) >> simp[])
-         >- (qexistsl [`field_off+k`,`ftv`] >> simp[]) >>
-         fs[target_through_dynarray_def]]
+  all_tac >~ [`ctor_immutable_kept _ _ _ _ _ _ _ _ (* g *)`]
+  >- (irule ctor_immutable_kept_attribute_frame >>
+      qexistsl_tac [`t`, `tn1`] >> simp[]) >>
+  irule immutable_target_fixed_snoc >> rpt conj_tac
+  >- (qexistsl [`k`,`ptv`] >> simp[] >>
+      qpat_assum `evaluate_type _ (StructT sid) = SOME ptv`
+        (strip_assume_tac o MATCH_MP evaluate_type_struct_fields) >> simp[])
+  >- (qexistsl [`field_off+k`,`ftv`] >> simp[]) >>
+  fs[target_through_dynarray_def]
 QED
 
 Finalise immutable_target_attribute_sim_full

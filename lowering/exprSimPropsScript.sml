@@ -653,10 +653,9 @@ Theorem immutable_holds_sub:
         w2n (base + w) + j < dimword (:256))) ==>
     immutable_holds cenv cx ft tv' (w + n2w j) es s
 Proof
-  rpt gen_tac >> strip_tac >>
-  FIRST
-    [ qpat_x_assum `immutable_holds (cenv with ce_is_ctor := F) _ _ _ _ _ _` mp_tac,
-      qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac ] >>
+  rpt gen_tac >> strip_tac
+  >| [qpat_x_assum `immutable_holds (cenv with ce_is_ctor := F) _ _ _ _ _ _` mp_tac,
+      qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac] >>
   simp[immutable_holds_def] >>
   disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
   rename1 `FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off)` >>
@@ -667,15 +666,18 @@ Proof
   simp[word_add_n2w, AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
   fs[sub_layout_def] >>
   rpt strip_tac >>
-  gvs[] >>
-  TRY
-    (qpat_assum `!b mem. val_in_memory itv iv b mem ==> _` (K ALL_TAC) >>
-     disj1_tac >> rpt strip_tac >>
-     `b + (j + k) = (b + k) + j` by decide_tac >>
-     pop_assum SUBST1_TAC >>
-     qpat_assum `!b mem. val_in_memory stv sv b mem ==> _` irule >>
-     qpat_assum `!b mem. val_in_memory itv iv b mem ==> _` irule >>
-     first_assum ACCEPT_TAC) >>
+  gvs[] >>>
+  let
+    val layout_tac =
+      disj1_tac >> rpt strip_tac >>
+      `b + (j + k) = (b + k) + j` by decide_tac >>
+      pop_assum SUBST1_TAC >>
+      qpat_assum `!b mem. val_in_memory stv sv b mem ==> _` irule >>
+      qpat_assum `!b mem. val_in_memory itv iv b mem ==> _` irule >>
+      first_assum ACCEPT_TAC
+  in
+    TACS_TO_LT [layout_tac, layout_tac, layout_tac, all_tac, layout_tac, all_tac]
+  end >>
   disj2_tac >>
   rename1 `val_in_memory ftv fv (w2n (ctor_base + n2w j + n2w (k + off))) _` >>
   `j < dimword (:256)` by (simp[] >> decide_tac) >>

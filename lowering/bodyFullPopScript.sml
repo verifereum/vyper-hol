@@ -2403,7 +2403,8 @@ Resume pop_vv_full_of_target[immutable_finish]:
         `tn` |-> `tn1`,`tf` |-> `te`]
         body_extend_immutable_place_store_post) >>
      impl_tac >-
-       (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC)
+       (rpt conj_tac >>
+        ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths))
         >- (qpat_assum `!H. dead_lo_ok H (DF H) lo cenv cx` (qspec_then `H` ACCEPT_TAC))
         >- (rpt strip_tac >>
             qpat_assum `!m. mem_agree_outside te.t_mem out_s.vs_memory m ==> _`
@@ -2483,7 +2484,7 @@ Resume pop_vv_full_of_target[immutable_value]:
   conj_tac
   >- (qpat_assum `vv_post H ctx func cenv cx (Pop ann bt) es sa sb s0 fin _ _ out_s`
         (ACCEPT_TAC o REWRITE_RULE [contextTheory.mk_ptr_def])) >>
-  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
+  rpt conj_tac >> (asm_rewrite_tac []) >>
   simp[] >> qexistsl_tac [`src`,`id`,`off`,`root_ty`,`itv`] >> simp[]
 QED
 

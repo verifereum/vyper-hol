@@ -190,7 +190,7 @@ Proof
              `s0`,`G0`,`tn0`,`marks`,`v`,`mid`,`G`,`tn`,`t`] MATCH_MP_TAC) >>
          asm_rewrite_tac[] >>
          simp[] >> rpt strip_tac >>
-         TRY (first_assum ACCEPT_TAC) >>
+         asm_rewrite_tac [] >>
          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
            (drule_then strip_assume_tac) >> simp[]) >>
       irule gas_outcome_full_mods_post_mono >>

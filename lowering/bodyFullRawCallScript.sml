@@ -1802,13 +1802,13 @@ Proof
        (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
      impl_tac >- (qpat_assum `storage_trace_domain cx st0 esK.storage_trace`
         (ACCEPT_TAC o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
-     disch_then (fn th => FIRST (map ACCEPT_TAC (CONJUNCTS th)))) >>
+     disch_then (map_every assume_tac o CONJUNCTS) >> first_assum ACCEPT_TAC) >>
   mp_tac (SIMP_RULE (srw_ss()) [] raw_call_prepared_action_full_kept) >>
   (impl_tac >- (asm_rewrite_tac[] >> gen_tac >> disch_tac >>
     qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
       (drule_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
     PURE_REWRITE_TAC [GSYM (Q.SPEC `32` arithmeticTheory.MULT_COMM)] >>
-    rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    rpt conj_tac >> asm_rewrite_tac [] >>
     simp[NoAsms] >> first_assum ACCEPT_TAC)) >>
   PURE_ONCE_REWRITE_TAC [Q.SPECL [`LENGTH flags.rcf_kws`,`2`] arithmeticTheory.ADD_COMM] >>
   disch_then (mp_then Any irule gas_outcome_full_mods_post_mono) >>

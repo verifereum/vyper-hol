@@ -507,13 +507,15 @@ Proof
      `i < lo` by decide_tac >>
      qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
        (drule_then (ACCEPT_TAC o cj 1))) >>
-  rpt conj_tac >> TRY (first_assum (drule_then ACCEPT_TAC)) >> TRY (first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (qpat_assum `!p n. p+n <= lo ==> _` irule >> first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qspecl_then [`tv`,`v`,`w2n (w:bytes32)`,`tn.t_mem`,`tu.t_mem`,`s.vs_memory`,`u.vs_memory`]
     MATCH_MP_TAC bop_robust_representation_frame >>
   `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
   `val_footprint tv v <= type_memory_size tv` by
     (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac []
   >- (qpat_assum `!p n. p+n <= lo ==> _` irule >> decide_tac) >>
   rpt strip_tac >> `i < lo` by decide_tac >>
   qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`

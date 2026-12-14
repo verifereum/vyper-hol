@@ -181,7 +181,7 @@ Resume stmt_frag_full_cons_env[continue]:
   `return_buf_frame d cfin sb t` by
     (irule return_buf_frame_frame >>
      qexistsl_tac [`cfin`, `t`, `sm`] >> simp[]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac [] >>
   irule ctor_immutable_kept_cons_head >> first_assum ACCEPT_TAC
 QED
 

@@ -19,11 +19,10 @@ Proof
   `vv_holds cenv cx (post_value_type cenv e) (Value v) vv es' s` by
     (Cases_on `vv` >> fs[vv_holds_def, read_result_def, return_def] >>
      Cases_on `p.ptr_location` >>
-     gvs[storage_holds_def, immutable_holds_def, read_result_def, return_def] >>
-     FIRST
-       [ qpat_assum `IS_SOME (ALOOKUP cenv.ce_modules src)` (K (qexists_tac `src`)),
-         qexists_tac `cenv.ce_module` ] >>
-     qexistsl_tac [`name`, `off`, `itv`, `iv`, `k`] >> simp[]) >>
+     gvs[storage_holds_def, immutable_holds_def, read_result_def, return_def]
+     >>~- ([`IS_SOME (ALOOKUP cenv.ce_modules src) (* a *)`],
+           qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> simp[]) >>
+     qexistsl_tac [`cenv.ce_module`, `name`, `off`, `itv`, `iv`, `k`] >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sb es' (Value v) vv s` by
     (Cases_on `vv` >> fs[vv_at_def, read_result_def, return_def] >>
      strip_tac >> rpt gen_tac >> strip_tac >>

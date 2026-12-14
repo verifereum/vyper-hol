@@ -1162,7 +1162,7 @@ Proof
        `es`,`sa`,`sm`,`s0`,`mid`,`v`,`op`,`t`,`G1`,`tn1`,
        `lowered_value_type cenv e`,`post_value_type cenv e`,`stv`,`ptv`]
        (INST_TYPE [alpha |-> ``:256``] internal_return_memory_value_inputs_lowered)) >>
-     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     (impl_tac >- (rpt conj_tac >> asm_rewrite_tac [] >>
                     simp[])) >>
      simp[]) >>
   qpat_x_assum `op = Var src` SUBST_ALL_TAC >>
@@ -1232,7 +1232,7 @@ Proof
   `ctor_immutable_kept lo [] cenv cx t tn1 copied tf` by
     (irule (Q.INST [`b` |-> `w2n (bw:256 word)`, `cap` |-> `type_memory_size tv`]
        return_copy_keeps_immutables) >>
-     qexistsl_tac [`bw`,`tv`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     qexistsl_tac [`bw`,`tv`] >> rpt conj_tac >> asm_rewrite_tac [] >>
      rpt gen_tac >> strip_tac >> simp[regions_disjoint_def] >> decide_tac) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
       cenv cx s0 tn0 copied tf` by
@@ -1322,8 +1322,10 @@ Proof
        fs[dead_lo_ok_def] >>
      mp_tac (Q.INST [`ee` |-> `mid with gas_obs := []`, `entry` |-> `es`,
        `src` |-> `sid`, `b` |-> `w2n (bw:256 word)`,
-       `cap` |-> `type_memory_size tv`] return_buffer_immutable_separation) >>
-     TRY (qpat_assum `sid = cenv.ce_module` SUBST_ALL_TAC) >> simp[]) >>
+       `cap` |-> `type_memory_size tv`] return_buffer_immutable_separation)
+     >>> SELECT_LT_THEN (Q.RENAME_TAC [`sid = cenv.ce_module (* a *)`])
+           (qpat_assum `sid = cenv.ce_module` SUBST_ALL_TAC) >>
+     simp[]) >>
   `!x. cenv.ce_imm_alloca = SOME (Var x) ==>
        lookup_var x copied = lookup_var x t` by
     (rpt strip_tac >>

@@ -748,7 +748,7 @@ Theorem extcall_request_full:
 Proof
   strip_tac >>
   mp_tac extcall_request_full_kept >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac [] >>
     rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
     qpat_assum `!sp sr u result. _`
       (qspecl_then [`sp`,`sr`,`u`,`result`,`addr`,`value`,`gas`,`buf`,`off`,

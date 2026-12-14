@@ -361,9 +361,11 @@ Proof
            (drule_then (irule o CONJUNCT2)) >> first_assum ACCEPT_TAC) >>
       irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >>
       qexistsl_tac [`z`,`tu`] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >>
-      qexistsl_tac [`s`,`tn`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt conj_tac
+      >~ [`ctor_immutable_kept _ _ _ _ _ _ z tu (* g *)`]
+      >- (irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >>
+          qexistsl_tac [`s`,`tn`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

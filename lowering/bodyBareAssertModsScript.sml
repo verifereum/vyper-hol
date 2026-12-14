@@ -139,7 +139,7 @@ Resume compile_assert_frag_full_mods[selected]:
       qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      rpt conj_tac >> asm_rewrite_tac [] >>
       qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) _ _ _ _ _ _`
         mp_tac >>
       simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def, bodyPtrDefsTheory.stmts_accesses_def,

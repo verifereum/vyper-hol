@@ -383,15 +383,9 @@ fun sha_success_post_tac build_post g = (
     bodyPtrDefsTheory.ptr_val_ok_def, contextTheory.vv_location_def,
     loweringPostsTheory.post_value_type_def, exprSimVVFrameTheory.vv_post_inst_idx,
     ghost_inv_at_inst_idx, vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
-  rpt conj_tac >>
-  TRY (qpat_assum `s.vs_inst_idx = LENGTH sm.cs_current_insts` (fn idx =>
-    FIRST [
-      qpat_assum `alloca_history func
-        (t with vs_inst_idx := s.vs_inst_idx+LENGTH (emitted_insts sm sn))`
-        (ACCEPT_TAC o REWRITE_RULE [idx]),
-      qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0
-        (t with vs_inst_idx := s.vs_inst_idx+LENGTH (emitted_insts sm sn)) tf`
-        (ACCEPT_TAC o REWRITE_RULE [idx])]))
+  qpat_assum `s.vs_inst_idx = LENGTH sm.cs_current_insts`
+    (fn idx => RULE_ASSUM_TAC (REWRITE_RULE [idx])) >>
+  asm_rewrite_tac []
 ) g;
 
 Theorem sha_vv_sim_full:

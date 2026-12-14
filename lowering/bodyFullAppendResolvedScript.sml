@@ -831,9 +831,9 @@ Resume body_append_local_primitive_full[append_success]:
   >- suspend "success_alloca_frame" >>
   all_tac >~ [`FLOOKUP _.vs_allocas _ = SOME _`]
   >- (fs[expr_post_def] >> metis_tac[]) >>
-  TRY
-    (qpat_assum `FLOOKUP s0.vs_allocas aid = SOME (off,sz')` (K ALL_TAC) >>
-     `i IN tn1.t_mem` by
+  all_tac
+  >>~- ([`i IN tn0.t_mem (* g *)`],
+      `i IN tn1.t_mem` by
        (qpat_assum `tnf.t_mem SUBSET tn1.t_mem`
           (mp_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >> simp[]) >>
      qpat_assum `ghost_kept_at lo cenv _ sa G0 tn0 s0 G1 tn1`

@@ -727,7 +727,7 @@ Resume for_captured_storage_round_from_head_kept[body_exit]:
   rpt strip_tac >>
   irule storage_round_ctor_frame >>
   qexistsl [`bc`,`eb.scopes`,`tt`,`z`] >>
-  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, first_assum (drule_then ACCEPT_TAC)]
+  rpt conj_tac >> asm_rewrite_tac [] >> first_assum (drule_then ACCEPT_TAC)
 QED
 
 Resume for_captured_storage_round_from_head_kept[raw_land]:
@@ -758,7 +758,7 @@ Resume for_captured_storage_round_from_head_kept[raw_land]:
      `ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx s tn t tn1` by
        (irule storage_round_ctor_frame >>
         qexistsl [`bc`,`eb.scopes`,`tt`,`z`] >>
-        rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, first_assum (drule_then ACCEPT_TAC)]) >>
+        rpt conj_tac >> asm_rewrite_tac [] >> first_assum (drule_then ACCEPT_TAC)) >>
      Cases_on `raw = INL ()` >>
      asm_simp_tac bool_ss [ctor_immutable_kept_def,jump_to_def,venom_state_accfupds] >>
      qpat_assum `ctor_immutable_kept lo _ c0 cx s tn t tn1`

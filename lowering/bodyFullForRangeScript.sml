@@ -5208,10 +5208,13 @@ Resume range_full_round_with_entry[exception_ctor]:
   rpt strip_tac >>
   irule range_round_ctor_frame >>
   qexistsl [`bc`, `s`, `ep.scopes`, `t`, `tn`, `tt`] >>
-  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-    (qpat_assum `keep_ctor ==> ctor_immutable_kept _ _ _ _ _ _ _ _` (drule_then ACCEPT_TAC)),
-    (qpat_assum `cenv.ce_modules = mods` (fn eq => PURE_REWRITE_TAC [eq]) >>
-     qpat_assum `!ir u. r = IntRet ir u ==> _` (drule_then ACCEPT_TAC))]
+  rpt conj_tac >> asm_rewrite_tac []
+  >~ [`ctor_immutable_kept lo (stmts_accesses _ [For _ _ _ _ _]) cenv cx s0 tn0 s tn (* g *)`]
+  >- (qpat_assum `cenv.ce_modules = mods` (fn eq =>
+        qpat_assum `keep_ctor ==> ctor_immutable_kept lo _ cenv cx s0 tn0 s tn`
+          (drule_then (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
+  qpat_assum `cenv.ce_modules = mods` (fn eq => PURE_REWRITE_TAC [eq]) >>
+  qpat_assum `!ir u. r = IntRet ir u ==> _` (drule_then ACCEPT_TAC)
 QED
 
 Resume range_full_round_with_entry[normal_suffix]:
@@ -5432,11 +5435,13 @@ Resume range_full_round_with_entry[normal_suffix]:
       cenv cx s0 tn0 t' tn1` by
     (strip_tac >> irule range_round_ctor_frame >>
      qexistsl [`bc`, `s`, `ep.scopes`, `t`, `tn`, `tt`] >>
-     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-       (qpat_assum `keep_ctor ==> ctor_immutable_kept _ _ _ _ _ _ _ _`
-          (drule_then ACCEPT_TAC)),
-       (qpat_assum `cenv.ce_modules = mods`
-          (fn eq => PURE_REWRITE_TAC [eq]) >> first_assum ACCEPT_TAC)]) >>
+     rpt conj_tac >> asm_rewrite_tac []
+     >~ [`ctor_immutable_kept lo (stmts_accesses _ [For _ _ _ _ _]) cenv cx s0 tn0 s tn (* g *)`]
+     >- (qpat_assum `cenv.ce_modules = mods` (fn eq =>
+           qpat_assum `keep_ctor ==> ctor_immutable_kept lo _ cenv cx s0 tn0 s tn`
+             (drule_then (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
+     qpat_assum `cenv.ce_modules = mods` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     first_assum ACCEPT_TAC) >>
   Cases_on `landing_raw = INR BreakException`
   >- (`return_buf_frame d cenv sb t'` by
         (qpat_assum `return_buf_frame d cenv sb0 t'`
@@ -6324,8 +6329,7 @@ Resume compile_for_range_frag_full[checked]:
   `!ee. expr_sim_inv_mods mods cenv cx env ee ==> expr_body_pre_mods mods cenv cx env e2 ee` by
     (rpt strip_tac >> irule range_bound_body_pre_mods >>
      rpt conj_tac >>
-     FIRST [first_assum ACCEPT_TAC,
-            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC]) >>
+     asm_rewrite_tac [] >> qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC) >>
   qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok_mods _ _ _ _`
     (qspecl_then [`get_tenv cx`,`es`,`tyv`,`es`] mp_tac) >>
   impl_tac >- simp[lift_option_type_def, return_def] >>
@@ -6338,7 +6342,7 @@ Resume compile_for_range_frag_full[checked]:
     (conj_tac >- first_assum ACCEPT_TAC >>
      range_bound_run_tac `e1` `es`
        [`sa`,`s1`,`shadow_sa`,`shadow_s1`,`op1`,`s0`,`G0`,`tn0`]
-       (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,range_bound_gas_tac]) >>
+       (rpt conj_tac >> asm_rewrite_tac [] >> range_bound_gas_tac) >>
      suspend "first_exit") >>
   suspend "first_success"
 QED
@@ -6425,7 +6429,7 @@ Resume compile_for_range_frag_full[first_success]:
      reverse conj_tac >- first_assum ACCEPT_TAC >>
      irule return_buf_frame_frame >>
      qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
-     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, REFL_TAC]) >>
+     rpt conj_tac >> asm_rewrite_tac []) >>
   `!fn inst z. frag_reachable ctx func t1 fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> expr_post _ _ _ _ _ e1 _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>

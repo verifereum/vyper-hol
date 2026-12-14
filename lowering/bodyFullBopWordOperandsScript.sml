@@ -531,7 +531,7 @@ Proof
   mp_tac (Q.INST [`R` |-> `\H res ee gt r. expr_exit res r`]
     bop_operands_full_cps_exit) >>
   (impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[])) >> simp[]
+    (rpt conj_tac >> asm_rewrite_tac [] >> simp[])) >> simp[]
 QED
 
 Theorem bop_word_operands_full_cps:
@@ -613,5 +613,5 @@ Proof
   mp_tac (Q.INST [`R` |-> `\H res ee gt r. expr_exit res r`]
     bop_word_operands_full_cps_exit) >>
   (impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[])) >> simp[]
+    (rpt conj_tac >> asm_rewrite_tac [] >> simp[])) >> simp[]
 QED

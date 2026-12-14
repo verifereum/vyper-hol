@@ -220,8 +220,8 @@ Resume intcall_args_prefix[run_supplied]:
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)` by
-    (conj_tac >> FIRST
-     [(qpat_assum `cenv.ce_modules = _` (fn m =>
+    (conj_tac >>> TACS_TO_LT
+      [(qpat_assum `cenv.ce_modules = _` (fn m =>
            qpat_assum `cx_tops cx = _` (fn t =>
              REWRITE_TAC [gasOutcomeFullTheory.gas_outcome_full_singleton_def,t,GSYM m])) >>
          MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
@@ -231,7 +231,7 @@ Resume intcall_args_prefix[run_supplied]:
            `sup_ops`,`[]`,`[]`,`[]`,`[]`,`[]`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
            (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] intcall_args_stage_left_outcome))),
-      MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
+       MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
            `[]`,`st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
            `TAKE (LENGTH (es:expr list)) pvs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
@@ -494,8 +494,8 @@ Resume intcall_args_prefix[run_defaults]:
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)` by
-    (conj_tac >> FIRST
-     [(qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn m =>
+    (conj_tac >>> TACS_TO_LT
+      [(qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn m =>
            qpat_assum `cx_tops cxd = cx_tops cx` (fn t =>
              qpat_assum `cx_tops cx = tops` (fn tc =>
                REWRITE_TAC [gasOutcomeFullTheory.gas_outcome_full_singleton_def,t,tc,GSYM m]))) >>
@@ -507,7 +507,7 @@ Resume intcall_args_prefix[run_defaults]:
            `TAKE (LENGTH (es:expr list)) pvs`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
            (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] intcall_args_stage_left_outcome))),
-      MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
+       MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cxd`,`envd`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
            `FLAT (MAP (expr_accesses cenv.ce_modules) es)`,`st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
            `DROP (LENGTH (es:expr list)) pvs`,`DROP (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,

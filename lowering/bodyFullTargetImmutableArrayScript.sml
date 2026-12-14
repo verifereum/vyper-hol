@@ -175,9 +175,10 @@ Resume immutable_target_array_tail[header]:
                     `w` |-> `n2w (off+k):bytes32`]
              (INST_TYPE [alpha |-> ``:256``] immutable_held_ctor_read_from_entry)) >>
      (impl_tac >-
-       (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-         drule_then ACCEPT_TAC stateRelProjTheory.stmt_state_rel_state_rel,
-         simp[]])) >>
+       (rpt conj_tac >> asm_rewrite_tac []
+         >~ [`state_rel _ _ _ _ _ _`] >-
+           drule_then ACCEPT_TAC stateRelProjTheory.stmt_state_rel_state_rel >>
+         simp[])) >>
      simp[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
   mp_tac (Q.INST [`H` |-> `H0`, `fin` |-> `ee`, `cap` |-> `n`,
                   `w` |-> `n2w (off+k):bytes32`, `raw` |-> `PlaceR (ImmutablePlace src id path)`]

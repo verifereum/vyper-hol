@@ -553,7 +553,7 @@ Proof
   disch_then (qspec_then `PG` (irule_at Any)) >>
   BETA_TAC >> reverse conj_tac >- simp[] >>
   rpt gen_tac >> strip_tac >>
-  qexists `tv` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexists `tv` >> rpt conj_tac >> asm_rewrite_tac [] >>
   strip_tac >>
   qpat_assum `c.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?v. _`
     (drule_all_then (qx_choose_then `v` strip_assume_tac)) >>

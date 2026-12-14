@@ -1085,7 +1085,7 @@ Proof
         `mem` |-> `s.vs_memory`, `dirty` |-> `tn.t_mem`]
         bodyPtrBytestringBuiltinsWindowGhostTheory.robust_val_in_memory_window_transport) >>
       `val_wf tv v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      rpt conj_tac >> asm_rewrite_tac []
       >- (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC)
       >- (qpat_assum `!a n. a + n <= lo ==> mem_bytes_at a n m.vs_memory = _`
             (qspecl_then [`w2n w`,`type_memory_size tv`] MATCH_MP_TAC) >>
@@ -1106,7 +1106,7 @@ Proof
      qpat_assum `~vv_holds (ce with ce_is_ctor := F) cx ty raw saved ee s`
        (MATCH_MP_TAC o NOT_ELIM) >>
      MATCH_MP_TAC (Q.INST [`w` |-> `w`, `v` |-> `v`] extcall_tuple_saved_code_read) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> asm_rewrite_tac [] >>
      qexists_tac `r` >> conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode ==> _`
     mp_tac >>
@@ -1356,7 +1356,7 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
   mp_tac (Q.INST [`ty` |-> `tyi`, `raw` |-> `ri`, `tv` |-> `EL i rts`,
     `v` |-> `EL i rvs`] extcall_tuple_ctor_row_transport) >>
   impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (rpt conj_tac >> asm_rewrite_tac []
       >- (drule_then ACCEPT_TAC stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
       drule_then ACCEPT_TAC stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
   disch_then (CONJUNCTS_THEN assume_tac) >>
@@ -1374,7 +1374,7 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
        `D` |-> `(DF:((bool # bytes32 # type_value) list # num list) -> dead) H0`,
        `d` |-> `d`]
        (INST_TYPE [alpha |-> ``:256``] extcall_tuple_saved_entry)) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> asm_rewrite_tac [] >>
      simp[Abbr `cut`]) >>
   qexistsl [`ei`,`sii`,`vvi`,`smi`,`ssi`,`ri`,`copy'`] >>
   simp[] >> decide_tac

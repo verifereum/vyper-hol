@@ -231,7 +231,7 @@ Resume bool_chain_ops_outcome_full_kept[continue]:
   qpat_assum `!x' sa' shadow_sa' es' s'' G' tn'. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
     (qspecl_then [`tail`,`st`,`shadow_st`,`mid`,`branch_state`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >>
-    FIRST [first_assum ACCEPT_TAC, simp[Abbr `branch_state`,jump_to_def]])) >>
+    asm_rewrite_tac [] >> simp[Abbr `branch_state`,jump_to_def])) >>
   disch_then (mp_then Any irule gas_outcome_full_mods_post_mono) >>
   simp[NoAsms] >> rpt gen_tac >> disch_then (qx_choose_then `b` strip_assume_tac) >>
   qexists_tac `b` >> simp[] >>

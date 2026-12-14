@@ -442,9 +442,9 @@ Proof
      qexists_tac `ptr_word` >> first_assum ACCEPT_TAC) >>
   `w = w0` by
     (Cases_on `p.ptr_operand` >> gvs[venomStateTheory.eval_operand_def, vv_operand_def] >>
-     TRY (qpat_assum `!x w. not_fresh_at ss x /\ lookup_var x u = SOME w ==> _`
+     qpat_assum `!x w. not_fresh_at ss x /\ lookup_var x u = SOME w ==> _`
        (qspecl_then [`s`,`w0`] (fn th => `lookup_var s t = SOME w0` by
-         (irule th >> simp[])))) >>
+         (irule th >> simp[]))) >>
      gvs[]) >>
   ONCE_REWRITE_TAC [arithmeticTheory.ADD_COMM] >>
   qpat_assum `!p rt w. _ ==> w2n w + type_memory_size rt <= lo /\

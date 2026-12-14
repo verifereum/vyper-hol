@@ -2877,7 +2877,7 @@ Proof
            conj_tac >- simp[] >>
            conj_tac >- first_assum ACCEPT_TAC >>
            conj_tac >- (qexists_tac `ws1` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-           rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+           rpt conj_tac >> asm_rewrite_tac [] >>
            qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 t' tn1'` mp_tac >>
            simp[NoAsms,listTheory.MAP,listTheory.FLAT,APPEND_ASSOC])) >>
          simp[]) >>
@@ -3921,7 +3921,7 @@ Proof
                    mp_tac >> simp[arithmeticTheory.ADD1]) >>
               qpat_x_assum `!j rt. j < LENGTH ops + _ /\ _ ==> _` mp_tac >>
               POP_ASSUM_LIST (K all_tac) >> simp[arithmeticTheory.ADD_SYM]) >>
-           rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+           rpt conj_tac >> asm_rewrite_tac [] >>
            qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 t' tn1'` mp_tac >>
            simp[NoAsms,listTheory.MAP,listTheory.FLAT,APPEND_ASSOC])) >>
          simp[]) >>
@@ -10557,7 +10557,7 @@ Proof
      irule vyperStorageAccessFrameTheory.reached_callable_calls >>
      qexistsl_tac [`args`, `ss`, `dflts`, `name`, `cx.in_deploy`,
                   `mut`, `nr`, `ret`, `src`, `tops`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     rpt conj_tac >> asm_rewrite_tac [] >>
      simp[vyperTypeCallGraphTheory.function_int_calls_def, listTheory.MEM_APPEND] >>
      disj1_tac >>
      `MEM f (int_calls_exprs ds)` by
@@ -10589,7 +10589,7 @@ Proof
     (rpt strip_tac >>
      irule vyperStorageAccessFrameTheory.reached_function_write_accesses >>
      qexistsl_tac [`ss`, `dflts`, `name`, `src`, `tops`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     rpt conj_tac >> asm_rewrite_tac [] >>
      simp[NoAsms, listTheory.MEM_APPEND] >> disj1_tac >>
      qpat_assum `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> _`
        (irule o CONJUNCT1 o MATCH_MP linkedConstAccessSubsetTheory.linked_subst_accesses_subset) >>
@@ -11004,8 +11004,6 @@ Proof
   TRY (qpat_assum `!src dst a u v. wb_frame dc src dst a u v = _`
          (fn th => pure_rewrite_tac[th]) >> first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (qpat_assum `!G tn. ghost_kept_at lo dc es0 sa G0 tn0 s0 G tn = _`
-         (fn th => pure_rewrite_tac[th]) >> first_assum ACCEPT_TAC >> NO_TAC) >>
-  TRY (qpat_assum `!accs v tv. ctor_immutable_kept lo accs dc cxd s0 tn0 v tv <=> _`
          (fn th => pure_rewrite_tac[th]) >> first_assum ACCEPT_TAC >> NO_TAC) >>
   simp_tac bool_ss [listTheory.APPEND] >>
   map_every qx_gen_tac [`dm`,`dvs`,`ed`,`u`,`Gd`,`tnd`] >>

@@ -890,7 +890,7 @@ Proof
      MATCH_ACCEPT_TAC contract_inv_singleton_source_modules) >>
   `stmt_loop_calls_ok [(NONE,tops)] (For id typ it n body)` by metis_tac[] >>
   irule compile_for_frag_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac [] >>
   qexistsl [`bindings`, `env`, `env'`, `tops`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -980,12 +980,13 @@ Proof
   Cases_on `b` >> fs[] >>
   qmatch_goalsub_rename_tac `stmts_env cenv lctx ret_ty branch` >>
   `body_stmts_full_ok cx branch /\ body_stmts_prefix_ok cx branch` by
-    metis_tac[] >>
-  FIRST
-    [qpat_assum `body_stmts_full_ok cx branch`
-       (irule o MATCH_MP body_stmts_full_ok_apply),
-     qpat_assum `body_stmts_prefix_ok cx branch`
-       (irule o MATCH_MP (iffLR body_stmts_prefix_ok_def))] >>
+    metis_tac[]
+  >>> SELECT_LT_THEN (Q.RENAME_TAC [`stmt_frag_full _ _ _ _ _ _ _ _ _ _ (* g *)`])
+        (qpat_assum `body_stmts_full_ok cx branch`
+          (irule o MATCH_MP body_stmts_full_ok_apply))
+  >>> SELECT_LT_THEN (Q.RENAME_TAC [`stmt_frag_prefix _ _ _ _ _ _ _ _ _ (* g *)`])
+        (qpat_assum `body_stmts_prefix_ok cx branch`
+          (irule o MATCH_MP (iffLR body_stmts_prefix_ok_def))) >>
   gvs[stmts_exprs_ok_thm, stmt_exprs_ok_def,
       allocLimitsTheory.alloc_limits_stmt_def,
       compileVyperTheory.stmt_valued_return_def,

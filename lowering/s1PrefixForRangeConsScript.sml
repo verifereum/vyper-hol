@@ -207,11 +207,12 @@ Resume range_cons_prefix[body_contracts]:
           (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
     (qpat_assum `body_stmts_full_ok cx body`
        (irule o MATCH_MP s1PrefixStmtFullApplyTheory.body_stmts_full_ok_apply) >>
-     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-       (qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
-        simp[NoAsms, body_const_cells_agree_extend_local] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC),
-       (qexists_tac `bindings` >> first_assum ACCEPT_TAC)]) >>
+     rpt conj_tac >> asm_rewrite_tac []
+     >~ [`supported_stmts tops _ body`]
+     >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
+     simp[NoAsms, body_const_cells_agree_extend_local] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cx (InLoop exit_lbl incr_lbl) RetQ bc
      (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)

@@ -184,7 +184,7 @@ Resume bool_chain_default_singleton_callback[outcome]:
            type_widens_to (get_tenv cx) (expr_type e) dty ==>
            vv_type vv = lowered_value_type ce e`]
      >- (rpt strip_tac >> drule_all intcall_args_aggregate_physical_type_mods >> simp[])
-     >> TRY (first_assum ACCEPT_TAC)
+     >> asm_rewrite_tac []
      >~ [`ctor_immutable_kept _ _ _ _ _ _ _ _`]
      >- (qpat_assum `ctor_immutable_kept _ (accs0 ++ _) _ _ _ _ _ _`
            (ACCEPT_TAC o SIMP_RULE bool_ss [MAP, FLAT, APPEND_NIL])) >>
@@ -259,7 +259,7 @@ Resume bool_chain_default_singleton_callback[advance]:
   simp[NoAsms,intcall_args_stage_post_def] >> strip_tac >>
   qpat_assum `eval_operands (ops ++ [opnd]) t = SOME _` (irule_at Any) >>
   simp[NoAsms] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac [] >>
   qpat_assum `ce.ce_modules = _` (fn pin => rewrite_tac[GSYM pin]) >>
   first_assum ACCEPT_TAC
 QED

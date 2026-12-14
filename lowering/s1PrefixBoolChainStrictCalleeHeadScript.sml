@@ -182,7 +182,12 @@ Resume bool_chain_strict_callee_head_prefix[invoke]:
     `pin`,`vv'`,`marks`,`entry`,`at_defaults`,`dvs`,`dm`,`def_ops`,`d`,`Ga`,`G0`] >>
   `dc.ce_modules = cenv.ce_modules` by simp[cenv_without_defaults_def] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-  TRY (simp[MAP_APPEND, FLAT_APPEND] >> first_assum ACCEPT_TAC >> NO_TAC) >>
+  all_tac >>~- ([`intcall_args_stage_post (* sg *)`],
+    qpat_assum `dc = cenv_without_defaults cenv name` (pure_rewrite_tac o single o SYM) >>
+    qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` (pure_rewrite_tac o single o SYM) >>
+    qpat_assum `dc.ce_modules = cenv.ce_modules` (fn modules =>
+      PURE_REWRITE_TAC [modules,MAP_APPEND,FLAT_APPEND] >>
+      first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [modules]))) >>
   TRY (simp[Abbr `after_args`,bodyFullIntCallTheory.bind_return_right,nsid_to_string_def] >> NO_TAC) >>
   TRY (gvs[nsid_to_string_def] >> NO_TAC) >>
   `TAKE (LENGTH args) (MAP SND args) = MAP SND args` by simp[] >>

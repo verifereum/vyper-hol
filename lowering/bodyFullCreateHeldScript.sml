@@ -5168,17 +5168,20 @@ Resume create_ctor_rows_outcome[rows_pack]:
      conj_tac >> first_assum ACCEPT_TAC) >>
   simp[Abbr `rowsQ`,sumTheory.SUM_MAP_def,listTheory.ZIP] >>
   rpt conj_tac >> rpt (first_assum ACCEPT_TAC)
-  >- (qexistsl [`sa`,`sm`,`ss`,`vv`,`raw`,`copy`] >> simp[]) >>
-  TRY (rpt strip_tac >>
-      qpat_assum `sv = _` (fn th =>
-        qpat_assum `_ ==> ptr_buf_ok cenv e (vv_operand sv) G2 u`
-          (mp_tac o REWRITE_RULE [th,vv_operand_def])) >> simp[]) >>
-  TRY (rpt strip_tac >>
-      qpat_assum `cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==> _`
-        (mp_tac o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]) >>
-      simp[] >> disch_then (qspecl_then [`rt`,`w`] mp_tac) >> simp[]) >>
-  rpt (first_assum ACCEPT_TAC) >>
-  suspend "rows_list"
+  >- (qexistsl [`sa`,`sm`,`ss`,`vv`,`raw`,`copy`] >> simp[])
+  >~ [`LIST_REL _ _ _ (* g *)`]
+  >- suspend "rows_list"
+  >>~- ([`ptr_buf_ok (* sg *)`],
+        rpt strip_tac >>
+        qpat_assum `sv = _` (fn th =>
+          qpat_assum `_ ==> ptr_buf_ok cenv e (vv_operand sv) G2 u`
+            (mp_tac o REWRITE_RULE [th,vv_operand_def])) >> simp[])
+  >>~- ([`vv_location _ = SOME LocCode (* sg *)`],
+        rpt strip_tac >>
+        qpat_assum `cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==> _`
+          (mp_tac o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]) >>
+        simp[] >> disch_then (qspecl_then [`rt`,`w`] mp_tac) >> simp[]) >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume create_ctor_rows_outcome[rows_list]:
@@ -10963,7 +10966,7 @@ Resume blueprint_raw_copy_store_exit[ghost]:
   irule bodyFullStructLitFramesTheory.structlit_store_ghost_frame >>
   qpat_assum `typed_copy_state_frame sc _ _ s u` (irule_at Any) >>
   qpat_assum `ghost_inv_at D lo d ce cx ee G tn s` (irule_at Any) >>
-  simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  simp[] >> rpt conj_tac >> asm_rewrite_tac []
   >- (rpt gen_tac >> disch_tac >>
       qpat_assum `!name b len. local_region ce es.scopes s0 name b len ==> _`
         (drule_then mp_tac) >> gvs[] >> decide_tac)
@@ -11473,9 +11476,12 @@ Resume blueprint_raw_args_cut_mods_kept[copy_entry]:
         qpat_assum `read_result cx raw ee = (INL (BytesV bs),ee)` (fn th => simp[NoAsms,th])) >>
      qpat_x_assum `v = BytesV bs` SUBST_ALL_TAC >>
      qpat_assum `!rt w. evaluate_type _ _ = _ /\ _ ==> _`
-       (drule_all_then strip_assume_tac) >>
-     FIRST [first_assum (drule_then ACCEPT_TAC),
-            ONCE_REWRITE_TAC [arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC])) >>
+       (drule_all_then strip_assume_tac)
+     >~ [`type_memory_size _ + w2n w <= lo (* g *)`]
+     >- (qpat_assum `w2n w + type_memory_size _ <= lo`
+           (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])) >>
+     qpat_assum `!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==> _`
+       (drule_then ACCEPT_TAC))) >>
   disch_then (qx_choosel_then [`dst`,`dw`,`z`,`Gz`,`tz`,`x`,`sw`]
     (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `src = Var x` SUBST_ALL_TAC >>
@@ -12039,7 +12045,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac blueprint_raw_args_cut_mods_kept >>
   impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    (rpt conj_tac >> asm_rewrite_tac [] >>
      qx_genl_tac [`bs`,`ee`,`Gu`,`tu`,`u`,`marks`] >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
      qpat_assum `!bs ee Gu tu u marks. _ ==>
@@ -13004,7 +13010,8 @@ Proof
    disch_then (map_every assume_tac o CONJUNCTS) >>
    mp_tac blueprint_encoded_args_pack_from_rows_kept >>
    (impl_tac >-
-     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     (rpt conj_tac >>
+      ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths)) >>
       gen_tac >> disch_tac >>
       qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> LENGTH rows = LENGTH ctor /\ _`
         (drule_then (map_every assume_tac o CONJUNCTS)) >>
@@ -15242,7 +15249,8 @@ Resume raw_create_snapshot_memory_path_kept[memory_horizon]:
   `ghost_inv_at (DF H) lo d ce cx ee Gu tu u` by
     (drule_at (Pat `ghost_inv_at _ _ _ _ _ _ _ _ _`)
        (INST_TYPE [``:'a`` |-> ``:256``] bodyFullAllocaFreshTheory.alloc_buffer_ghost_inv_at) >>
-     disch_then irule >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     disch_then irule >> rpt conj_tac >>
+     ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths))
      >- (qexists `b+cap` >> first_assum ACCEPT_TAC)
      >~ [`?h c f. stmt_state_rel h c f ce cx ee s`]
      >- (qexistsl [`H`,`ctx`,`func`] >> first_assum ACCEPT_TAC) >>
@@ -15940,7 +15948,8 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac raw_create_encoded_args_cut_kept >>
   impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    (rpt conj_tac >>
+     ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths)) >>
      qx_genl_tac [`vs`,`args_bytes`,`ee`,`Gz`,`tz`,`z`,`marks`] >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
      qpat_assum `!vs args_bytes ee Gz tz z marks. _ ==>

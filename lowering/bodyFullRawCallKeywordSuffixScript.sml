@@ -212,7 +212,7 @@ Resume raw_call_forced_data_kwargs_full_from_action_kept[keywords]:
      `func`,`shadow_func`,`cenv`,`env`,`cx`,`\e. BaseT (UintT 256)`,
      `esD`,`st0`,`s4`,`s5`,`h4`,`h5`,`xs`,`t4`,`G4`,`tn4`] mp_tac
     lower_word_args_by_type_sim_full_kept >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
+  (impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> simp[])) >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ kwQ kwR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -348,13 +348,14 @@ Theorem raw_call_forced_data_kwargs_full_from_action:
 Proof
   strip_tac >>
   MATCH_MP_TAC raw_call_forced_data_kwargs_full_from_action_kept >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qx_genl_tac [`b`, `x`, `l`, `p`, `pb`, `extent`, `t4`, `G4`, `tn4`,
-               `marks`, `kvs`, `esK`, `tk`, `GK`, `tnK`] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!b x l p base extent t4 G4 tn4 marks kvs esK tk GK tnK.
-      _ ==> gas_outcome_full_mods _ _ _ _ (next kvs) (esK,tk,GK,tnK) Q R`
-    (qspecl_then [`b`, `x`, `l`, `p`, `pb`, `extent`, `t4`, `G4`, `tn4`,
-                  `marks`, `kvs`, `esK`, `tk`, `GK`, `tnK`] (match_mp_tac)) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  reverse (rpt conj_tac)
+  >- (qx_genl_tac [`b`, `x`, `l`, `p`, `pb`, `extent`, `t4`, `G4`, `tn4`,
+                  `marks`, `kvs`, `esK`, `tk`, `GK`, `tnK`] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      qpat_assum `!b x l p base extent t4 G4 tn4 marks kvs esK tk GK tnK.
+          _ ==> gas_outcome_full_mods _ _ _ _ (next kvs) (esK,tk,GK,tnK) Q R`
+        (qspecl_then [`b`, `x`, `l`, `p`, `pb`, `extent`, `t4`, `G4`, `tn4`,
+                      `marks`, `kvs`, `esK`, `tk`, `GK`, `tnK`] match_mp_tac) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED

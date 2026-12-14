@@ -448,16 +448,18 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
         `st2`,`st2a`,`st3`,`sup_ops`,`t`,`tna`,`ws1`,`svs`]) >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
      simp_tac bool_ss [nsid_to_string_def] >>
-     TRY (first_assum (ACCEPT_TAC o REWRITE_RULE [nsid_to_string_def]))
-     >> TRY (qmatch_goalsub_rename_tac `stmt_state_rel _ _ _ cenv cxd ed u` >>
+     TRY (first_assum (ACCEPT_TAC o REWRITE_RULE [nsid_to_string_def])) >>
+     all_tac >~ [`stmt_state_rel (* sg *)`]
+     >- (qmatch_asmsub_rename_tac `body_inv tops ctx cenv cx` >>
+       qmatch_asmsub_rename_tac `dc = cenv_without_defaults cenv name` >>
        qx_gen_tac `H` >> disch_tac >>
        qpat_assum `!K. valid_horizon cxd st0 K ed.storage_trace ==> stmt_state_rel K ctx func dc cxd ed u /\ _`
          (qspec_then `H` (drule_then strip_assume_tac)) >>
-       rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+       rpt conj_tac >> ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths)) >>
        irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
        qpat_assum `stmt_state_rel H ctx func dc cxd ed u` (irule_at Any) >>
        qpat_assum `dc = cenv_without_defaults cenv name` SUBST1_TAC >>
-       simp[NoAsms,cenv_without_defaults_def] >> NO_TAC)
+       simp[NoAsms,cenv_without_defaults_def])
      >~ [`ctor_immutable_kept lo (expr_accesses _ (Call NoneT _ _ _)) _ _ _ _ _ _`]
      >- (qmatch_asmsub_rename_tac `body_inv tops ctx cenv cx` >>
         qmatch_asmsub_rename_tac `dc = cenv_without_defaults cenv name` >>

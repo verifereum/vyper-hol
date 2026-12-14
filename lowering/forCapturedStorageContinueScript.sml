@@ -954,7 +954,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[head_cut]:
   pure_rewrite_tac[for_captured_storage_round_scope_def,for_captured_storage_round_entry_def] >>
   qpat_x_assum `ee = (ei with <|scopes := _; gas_obs := []|>)` SUBST_ALL_TAC >>
   conj_tac >- REFL_TAC >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> disch_tac >> first_assum ACCEPT_TAC
+  rpt conj_tac >> asm_rewrite_tac [] >> disch_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[head_static]:
@@ -2264,7 +2264,7 @@ Proof
      first_assum (drule_then ACCEPT_TAC)) >>
   simp[NoAsms,Abbr `Exit`] >> rpt strip_tac >>
   qpat_x_assum `res = INR _` SUBST_ALL_TAC >>
-  TRY (first_assum ACCEPT_TAC) >>
+  asm_rewrite_tac [] >>
   qpat_assum `!ir t. r = IntRet ir t ==> keep_ctor ==> _` (drule_all_then ACCEPT_TAC)
 QED
 

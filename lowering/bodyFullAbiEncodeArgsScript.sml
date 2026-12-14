@@ -1098,7 +1098,8 @@ Resume abi_encode_vv_full_from_packaging[standalone_payload]:
     (qpat_assum `!H. valid_horizon cx st0 H mid'.storage_trace ==> _ /\ _ /\
        ghost_inv_at (DF H) lo d ce cx mid' Gz tz z`
        (qspec_then `H0` (drule_then (fn th =>
-         FIRST (map ACCEPT_TAC (CONJUNCTS (REWRITE_RULE [ghost_inv_at_def] (cj 3 th)))))))) >>
+         (map_every assume_tac (CONJUNCTS (REWRITE_RULE [ghost_inv_at_def] (cj 3 th))) >>
+          first_assum ACCEPT_TAC))))) >>
   `!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 pre.vs_memory /\
      (j IN tz.t_mem ==> j IN tnpre.t_mem)` by
     (rpt strip_tac
@@ -1370,7 +1371,7 @@ Resume abi_encode_vv_full_from_packaging[standalone_restore_premises]:
            `dst` |-> `dp`, `dst_offset` |-> `32+k`, `u` |-> `pre`,
            `Gu` |-> `Gpre`, `tu` |-> `tnpre`, `a` |-> `ready`, `i` |-> `0`]
            abi_encode_saved_ctor_row_frame) o concl) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[Abbr `ty`]) >>
+     impl_tac >- (rpt conj_tac >> asm_rewrite_tac [] >> simp[Abbr `ty`]) >>
      disch_then ACCEPT_TAC) >>
   namedCases_on `sv` ["tag op0", "tag pp"] >>
   simp_tac (srw_ss()) [vv_operand_def, Abbr `ty`] >>
@@ -1425,7 +1426,7 @@ Resume abi_encode_vv_full_from_packaging[finish_payload]:
       mem_bytes_at a n actual.vs_memory = mem_bytes_at a n q.vs_memory)` by
     (qpat_assum `typed_copy_state_frame body_end p N q actual`
       (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def, typed_copy_frame_def]) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> asm_rewrite_tac [] >>
      qpat_assum `actual with <|vs_vars := _; vs_memory := _; vs_prev_bb := _;
         vs_current_bb := _; vs_inst_idx := _|> = q` (SUBST1_TAC o SYM) >>
      simp[copy_static_def]) >>
@@ -1734,7 +1735,8 @@ Resume abi_encode_vv_full_from_packaging[finish_post]:
      simp[mk_ptr_def]) >>
   qpat_assum `out = Var root` SUBST1_TAC >>
   qpat_assum `out' = Var root` SUBST1_TAC >>
-  simp[NoAsms, vv_location_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  simp[NoAsms, vv_location_def] >> rpt conj_tac >>
+  ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths))
   >- (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK actual,Gf,tf)`
         (qspec_then `DF H` ACCEPT_TAC))
   >- (irule (REWRITE_RULE [expr_type_def]
@@ -1757,7 +1759,8 @@ Resume abi_encode_vv_full_from_packaging[finish_post]:
         (qpat_assum `ci_mono sa st` (ACCEPT_TAC o cj 3 o REWRITE_RULE [ci_mono_def])) >>
       simp_tac (srw_ss()) [expr_type_def, read_result_def, return_def,
         expr_has_effect_def, wb_frame_gas_obs] >>
-      (rpt conj_tac >> TRY (first_assum ACCEPT_TAC))
+      rpt conj_tac >>
+      ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths))
       >- (disch_tac >>
           qpat_assum `~EXISTS expr_has_effect args ==> pure_frame ce func es sa s0 actual` irule >>
           qpat_x_assum `EVERY _ args` mp_tac >>
@@ -1777,8 +1780,8 @@ Resume abi_encode_vv_full_from_packaging[finish_post]:
   >- (qpat_assum `is_bytestring_type _`
         (mp_then Any (fn th => qpat_assum `ptr_vv_ok cx (post_value_type _ _) _ _ _ _ _ _`
           (ACCEPT_TAC o REWRITE_RULE [th])) post_value_type_bytestring)) >>
-  (simp[NoAsms, mk_ptr_def, vv_location_def])
-  >- (qpat_assum `is_bytestring_type _` (fn th => simp[NoAsms, th])) >>
+  qpat_assum `is_bytestring_type (expr_type (TypeBuiltin _ _ _ _))`
+    (fn th => simp[NoAsms, mk_ptr_def, vv_location_def, th]) >>
   first_assum ACCEPT_TAC
 QED
 

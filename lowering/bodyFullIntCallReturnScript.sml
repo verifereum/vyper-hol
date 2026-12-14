@@ -258,7 +258,7 @@ Proof
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ (intcall_rest_at _ _ _ _ _ _ _ _) _ _ _`
     (irule_at Any) >>
-  simp[] >> rpt strip_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  simp[] >> rpt strip_tac >> asm_rewrite_tac [] >>
   qexists_tac `tv` >> simp[]
 QED
 

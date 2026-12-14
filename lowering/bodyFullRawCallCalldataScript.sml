@@ -778,8 +778,8 @@ Resume raw_call_calldata_word_success_to_call_kept[continuation]:
   PURE_ONCE_REWRITE_TAC
     [Q.SPECL [`32`,`(flags.rcf_max_outsize + 31) DIV 32`] MULT_COMM,
      Q.SPECL [`LENGTH cx.txn.calldata`,`w2n tout.vs_fmp`] ADD_COMM] >>
-  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-    disj2_tac >> disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC]
+  rpt conj_tac >> asm_rewrite_tac [] >>
+   disj2_tac >> disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise raw_call_calldata_word_success_to_call_kept

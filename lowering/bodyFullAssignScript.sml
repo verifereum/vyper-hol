@@ -13664,7 +13664,7 @@ Proof
   qpat_assum `ctor_immutable_kept lo accs cenv cx s tn u tnu`
     (qspecl_then [`src`,`id`,`off`,`root_ty`,`itv`] mp_tac o
      REWRITE_RULE [ctor_immutable_kept_def]) >>
-  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE first_assum MATCH_ACCEPT_TAC))) >>
+  (impl_tac >- (rpt conj_tac >> first_assum MATCH_ACCEPT_TAC)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `val_wf rt v` by drule_then ACCEPT_TAC (cj 1 valueEncodingTypingTheory.value_has_type_val_wf) >>
   `val_footprint rt v <= type_memory_size rt` by simp[val_footprint_le] >>
@@ -14656,7 +14656,7 @@ Resume body_assign_saved_target_outcome[normal]:
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
   qpat_x_assum `!marks p ee Gu tnu u. _` irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac [] >>
   qexists `marks` >> first_assum ACCEPT_TAC
 QED
 Finalise body_assign_saved_target_outcome[local]
@@ -21317,7 +21317,9 @@ Proof
       >- (qpat_x_assum `is_empty_value_expr _ /\ _` strip_assume_tac >>
           irule body_assign_slot_empty_full >>
           rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
-          rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+          rpt conj_tac >>
+          ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths)) >>
+          simp[]) >>
       `~(is_empty_value_expr e /\
          (has_length_word (expr_type e) \/
           (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t)))` by

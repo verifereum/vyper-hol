@@ -802,16 +802,19 @@ Proof
   simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
        listTheory.MEM_FLAT, listTheory.MEM_MAP, PULL_EXISTS] >>
   disj2_tac >> qexists_tac `y` >> simp[] >>
-  TRY (first_assum irule >> first_assum ACCEPT_TAC >> NO_TAC) >>
-  rename1 `MEM y (reachable_nodes _ _ f)` >>
-  `MEM f (reached_functions mods call)` by (first_assum irule >> first_assum ACCEPT_TAC) >>
-  map_every (fn p => qpat_assum p mp_tac)
-    [`MEM f (reached_functions mods call)`,
-     `MEM y (reachable_nodes _ _ f)`] >>
-  simp[NoAsms, vyperSubscriptOverlapTheory.reached_functions_def,
-       vyperStorageAccessFrameTheory.contract_reachable_TC,
-       listTheory.MEM_FLAT, listTheory.MEM_MAP, PULL_EXISTS] >>
-  metis_tac[relationTheory.TC_TRANSITIVE, relationTheory.transitive_def]
+  all_tac >~ [`MEM y (reachable_nodes _ _ f) (* a *)`]
+  >- (`MEM f (reached_functions mods call)` by
+        (qpat_assum `!f. MEM f (int_calls_stmts ss) ==> _` irule >>
+         first_assum ACCEPT_TAC) >>
+      map_every (fn p => qpat_assum p mp_tac)
+        [`MEM f (reached_functions mods call)`,
+         `MEM y (reachable_nodes _ _ f)`] >>
+      simp[NoAsms, vyperSubscriptOverlapTheory.reached_functions_def,
+           vyperStorageAccessFrameTheory.contract_reachable_TC,
+           listTheory.MEM_FLAT, listTheory.MEM_MAP, PULL_EXISTS] >>
+      metis_tac[relationTheory.TC_TRANSITIVE, relationTheory.transitive_def]) >>
+  qpat_assum `!f. MEM f (int_calls_stmts ss) ==> _` irule >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem intcall_return_normal_owned_kept:
@@ -1312,7 +1315,7 @@ Resume intcall_return_normal_owned_kept[register_post]:
   >- (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _` irule >> simp[]) >>
   conj_tac >-
     (irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >> qexistsl_tac [`cs`,`tc`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+     rpt conj_tac >> asm_rewrite_tac []
      >- (rpt strip_tac >> simp[venomStateTheory.venom_state_accfupds] >>
          qpat_assum `returned.vs_memory = cs.vs_memory`
            (once_rewrite_tac o single o SYM) >>

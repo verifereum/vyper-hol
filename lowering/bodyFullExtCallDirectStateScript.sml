@@ -425,7 +425,7 @@ Proof
     `q` |-> `pbase+28`,`len` |-> `4`,
     `G` |-> `Gu`,`G'` |-> `Gv`,`tn` |-> `tu`,`tn'` |-> `tv`]
     (INST_TYPE [alpha |-> ``:num # num``] abi_encode_values_unwrap_window)) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac [] >> decide_tac) >>
   strip_tac >>
   `read_memory (pbase+28) (4) v = selector` by
     (PURE_REWRITE_TAC [memoryReadPropsTheory.read_memory_eq_mem_bytes_at] >>

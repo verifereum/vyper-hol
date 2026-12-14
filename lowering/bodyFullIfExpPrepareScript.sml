@@ -660,13 +660,14 @@ Resume ifexp_selected_arm_step_full_kept[bytes]:
       qpat_assum `!id path. tva <> PlaceR (MemoryPlace id path)`
         (fn th => SIMP_TAC bool_ss [th]) >>
       qpat_assum `is_bytestring_type t` (fn th => SIMP_TAC bool_ss [th]) >>
-      irule ifexp_widen_arm_step_full >> rpt conj_tac >>
-      FIRST [(rpt gen_tac >> strip_tac >>
-              drule_all unwrap_value_origin_ptr_lo_frame >>
-              disch_then (qspecl_then [`explicit`,`PG`]
-                (qx_choosel_then [`readval`,`endstate`,`endG`,`endtn`] strip_assume_tac)) >>
-              qexistsl [`readval`,`endstate`,`endG`,`endtn`] >> simp[] >> NO_TAC),
-             MATCH_ACCEPT_TAC (GEN_ALL ifexp_alloca_origin_ptr_edge),
+      irule ifexp_widen_arm_step_full >> rpt conj_tac
+      >>~- ([`unwrap_value (* sg *)`],
+            rpt gen_tac >> strip_tac >>
+            drule_all unwrap_value_origin_ptr_lo_frame >>
+            disch_then (qspecl_then [`explicit`,`PG`]
+              (qx_choosel_then [`readval`,`endstate`,`endG`,`endtn`] strip_assume_tac)) >>
+            qexistsl [`readval`,`endstate`,`endG`,`endtn`] >> simp[]) >>
+      FIRST [MATCH_ACCEPT_TAC (GEN_ALL ifexp_alloca_origin_ptr_edge),
              MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_ghost_frame_at),
              MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_kept_frame_at),
              MATCH_ACCEPT_TAC (GEN_ALL compile_store_bytestring_origin_ptr_path),
@@ -1436,10 +1437,10 @@ Resume ifexp_vv_full_root_uniform[finish]:
        (irule ctor_immutable_kept_append >>
         qexistsl [`jump_to (if sel then tl else el) z`,`tn1`] >>
         rpt conj_tac >>
-        FIRST [first_assum ACCEPT_TAC,
-          qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
-              (if sel then a else b)) cenv cx _ tn1 u tnf` mp_tac >>
-          simp[jump_to_def]]) >>
+        asm_rewrite_tac [] >>
+         qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
+             (if sel then a else b)) cenv cx _ tn1 u tnf` mp_tac >>
+         simp[jump_to_def]) >>
      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `sel` >>
      simp[vyperSubscriptOverlapTheory.expr_accesses_def,
           vyperSubscriptOverlapTheory.reached_functions_def,

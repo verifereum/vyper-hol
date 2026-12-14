@@ -1240,11 +1240,12 @@ Proof
       rpt gen_tac >> Cases_on `res` >>
       simp[expr_exit_def, halt_exit_def, stmt_exit_ptr_def] >>
       ONCE_REWRITE_TAC [INST_TYPE [beta |-> ``:unit``] stmtSimPropsTheory.expr_exit_INR_type] >>
-      simp[] >> rpt strip_tac >>
-      TRY (qpat_assum `r = IntRet _ _` (fn outcome =>
+      simp[] >> rpt strip_tac
+      >>~- ([`r = IntRet _ _ (* a *)`],
+           qpat_assum `r = IntRet _ _` (fn outcome =>
             qpat_assum `expr_exit (INR _) r` (mp_tac o REWRITE_RULE [outcome])) >>
-           rename1 `expr_exit (INR exc) (IntRet ir u) ==> _` >> Cases_on `exc` >>
-           simp[expr_exit_def] >> rename1 `Error err` >> Cases_on `err` >> simp[expr_exit_def]) >>
+          rename1 `expr_exit (INR exc) (IntRet ir u) ==> _` >> Cases_on `exc` >>
+          simp[expr_exit_def] >> rename1 `Error err` >> Cases_on `err` >> simp[expr_exit_def]) >>
       rename1 `allocas_below_fmp ended` >>
       qpat_assum `ctx_has_dalloca ctx ==> !s. _ ==> allocas_below_fmp s`
         (mp_tac o Q.SPEC `ended` o C MATCH_MP (Q.ASSUME `ctx_has_dalloca ctx`)) >>

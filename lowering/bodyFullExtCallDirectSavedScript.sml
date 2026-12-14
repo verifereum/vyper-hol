@@ -373,7 +373,7 @@ Proof
       >- (qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory = _`
             irule >> decide_tac) >>
       disch_tac >> first_assum (drule_all_then ACCEPT_TAC)) >>
-  asm_rewrite_tac[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  asm_rewrite_tac[] >> rpt conj_tac >> asm_rewrite_tac [] >>
   metis_tac[]
 QED
 

@@ -35,15 +35,6 @@ Proof
   simp[bodyPtrDefsTheory.ghost_kept_at_def]
 QED
 
-Triviality select_place_not_value:
-  select_result cx ty (PlaceR place) key es = (INL r,ee) ==>
-  !v. r <> Value v
-Proof
-  simp[vyperStateTheory.select_result_def] >> strip_tac >>
-  drule_then strip_assume_tac vyperPlaceResultTypingTheory.extend_place_result_shape >>
-  simp[]
-QED
-
 Theorem subscript_value_own_located[local]:
   vv_own ce cx ty sa sm ee (Value v) vv u /\
   (!t p. vv = LocatedValue t p ==> p.ptr_location = LocMemory) /\
@@ -87,8 +78,9 @@ Proof
      rename1 `bind (eval_expr cx idx) (read_result cx) mid = (ir,fin)` >>
      Cases_on `ir` >> simp[Once vyperStateTheory.bind_def] >> strip_tac >>
      rename1 `eval_expr cx obj s = (INL raw,mid)` >>
-     Cases_on `raw` >> fs[vyperStateTheory.select_result_def] >>
-     TRY (drule_then strip_assume_tac vyperPlaceResultTypingTheory.extend_place_result_shape >> gvs[]) >>
+     qpat_assum `select_result _ _ raw _ _ = (INL (Value _),_)`
+       (strip_assume_tac o MATCH_MP select_value_source) >>
+     gvs[vyperStateTheory.select_result_def] >>
      qpat_assum `!n. n < _ ==> _` (qspec_then `expr_size obj` mp_tac) >>
      impl_tac >- simp[vyperASTTheory.expr_size_def] >>
      disch_then (qspec_then `obj` mp_tac) >> simp[] >> metis_tac[])
@@ -104,8 +96,9 @@ Proof
      Cases_on `eval_expr cx obj es0` >> rename1 `eval_expr cx obj es0 = (rr,mid)` >>
      Cases_on `rr` >> simp[Once vyperInterpreterTheory.evaluate_def, vyperStateTheory.bind_def] >>
      strip_tac >> rename1 `eval_expr cx obj es0 = (INL raw,mid)` >>
-     Cases_on `raw` >> fs[vyperStateTheory.select_result_def] >>
-     TRY (drule_then strip_assume_tac vyperPlaceResultTypingTheory.extend_place_result_shape >> gvs[]) >>
+     qpat_assum `select_result _ _ raw _ _ = (INL (Value _),_)`
+       (strip_assume_tac o MATCH_MP select_value_source) >>
+     gvs[vyperStateTheory.select_result_def] >>
      qpat_assum `!n. n < _ ==> _` (qspec_then `expr_size obj` mp_tac) >>
      impl_tac >- simp[vyperASTTheory.expr_size_def] >>
      disch_then (qspec_then `obj` mp_tac) >> simp[] >> metis_tac[])
@@ -170,7 +163,8 @@ Proof
   rw[vyperSubscriptOverlapTheory.nonconstant_reads_def] >> gvs[] >>
   rename1 `ALOOKUP mods owner` >>
   Cases_on `ALOOKUP mods owner` >> gvs[] >>
-  TRY (IF_CASES_TAC >> gvs[]) >>
+  all_tac >~ [`if _ then _ else _`]
+  >- (IF_CASES_TAC >> Cases_on `src' = owner` >> Cases_on `id' = id` >> gvs[]) >>
   Cases_on `src' = owner` >> Cases_on `id' = id` >> gvs[]
 QED
 
@@ -266,9 +260,11 @@ Resume subscript_unframed_array_vv_full[slot]:
   qpat_x_assum `?r. res = INL r /\ _` (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `?xs. !tail. _` strip_assume_tac >>
   `!v. child <> Value v` by
-    (qpat_assum `res = INL child` (fn eq =>
-       qpat_assum `!tail. select_result _ _ _ _ _ = _`
-         (ACCEPT_TAC o MATCH_MP select_place_not_value o REWRITE_RULE [eq] o Q.SPEC `[]`))) >>
+    (gen_tac >> disch_then (fn v =>
+       qpat_assum `res = INL child` (fn eq =>
+         qpat_assum `!tail. select_result _ _ _ _ _ = _`
+           (mp_tac o MATCH_MP select_value_source o
+            REWRITE_RULE [eq,v] o Q.SPEC `[]`))) >> simp[]) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript v8 e1 e2))
       cenv cx s0 tn0 sf tf` by (drule_all subscript_immutable_kept_readonly >> simp[]) >>
   qexists_tac `child` >> simp[] >>
@@ -301,9 +297,11 @@ Resume subscript_unframed_array_vv_full[memory]:
   qpat_x_assum `?r. res = INL r /\ _` (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `?xs. !tail. _` strip_assume_tac >>
   `!v. child <> Value v` by
-    (qpat_assum `res = INL child` (fn eq =>
-       qpat_assum `!tail. select_result _ _ _ _ _ = _`
-         (ACCEPT_TAC o MATCH_MP select_place_not_value o REWRITE_RULE [eq] o Q.SPEC `[]`))) >>
+    (gen_tac >> disch_then (fn v =>
+       qpat_assum `res = INL child` (fn eq =>
+         qpat_assum `!tail. select_result _ _ _ _ _ = _`
+           (mp_tac o MATCH_MP select_value_source o
+            REWRITE_RULE [eq,v] o Q.SPEC `[]`))) >> simp[]) >>
   qexists_tac `child` >> simp[] >>
   rpt strip_tac >>
   qpat_x_assum `cenv.ce_is_ctor /\ _ ==> ?v. read_result cx child ee = (INL v,ee) /\ _` mp_tac >>
@@ -375,14 +373,16 @@ Resume subscript_unframed_array_vv_full[immutable]:
     `p`,`iop`,`dst`,`d`,`G1`,`G0`] >>
   simp[NoAsms, copy_old_operand_def, vv_operand_def, word_scale_def,
        vv_location_def, elem_size_in_location_def, is_slot_addressed_def] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac []
   >- (qpat_assum `copy_old_operand sm _` (ACCEPT_TAC o REWRITE_RULE [copy_old_operand_def]))
   >- (qpat_assum `copy_old_operand st2 _` (ACCEPT_TAC o REWRITE_RULE [copy_old_operand_def]))
   >- decide_tac
-  >- (qpat_assum `p.ptr_location = LocCode` SUBST1_TAC >>
-      qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _`
-        (ACCEPT_TAC o SIMP_RULE (srw_ss())
-          [vv_operand_def, word_scale_def, elem_size_in_location_def, is_slot_addressed_def]))
+  >- (qpat_assum `p.ptr_location = LocCode` (fn loc =>
+        qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _` (fn compile =>
+          simp[NoAsms,vv_location_def,loc] >>
+          ACCEPT_TAC (SIMP_RULE (srw_ss())
+            [vv_operand_def, word_scale_def, elem_size_in_location_def,
+             is_slot_addressed_def, vv_location_def, loc] compile))))
   >- (gen_tac >> disch_tac >>
       qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> _`
         (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS))) >>
@@ -392,15 +392,20 @@ Resume subscript_unframed_array_vv_full[immutable]:
   qpat_x_assum `?r. res = INL r /\ _` (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `?xs. !tail. _` strip_assume_tac >>
   `!v. child <> Value v` by
-    (qpat_assum `res = INL child` (fn eq =>
-       qpat_assum `!tail. select_result _ _ _ _ _ = _`
-         (ACCEPT_TAC o MATCH_MP select_place_not_value o REWRITE_RULE [eq] o Q.SPEC `[]`))) >>
+    (gen_tac >> disch_then (fn v =>
+       qpat_assum `res = INL child` (fn eq =>
+         qpat_assum `!tail. select_result _ _ _ _ _ = _`
+           (mp_tac o MATCH_MP select_value_source o
+            REWRITE_RULE [eq,v] o Q.SPEC `[]`))) >> simp[]) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript et e1 e2))
       cenv cx s0 tn0 sf tf` by (drule_all subscript_immutable_kept_readonly >> simp[]) >>
-  qexists_tac `child` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qpat_x_assum `cenv.ce_is_ctor /\ _ ==> ?v. read_result cx child ee = (INL v,ee) /\ _` mp_tac >>
-  qpat_x_assum `!v. child <> Value v`
-    (fn th => POP_ASSUM_LIST (K ALL_TAC) >> simp[th, vv_location_def, mk_ptr_def])
+  qexists_tac `child` >> rpt conj_tac >>
+  ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths))
+  >~ [`read_result (* sg *)`]
+  >- (qpat_x_assum `cenv.ce_is_ctor /\ _ ==> ?v. read_result cx child ee = (INL v,ee) /\ _` mp_tac >>
+      qpat_x_assum `!v. child <> Value v`
+        (fn th => POP_ASSUM_LIST (K ALL_TAC) >> simp[th, vv_location_def, mk_ptr_def])) >>
+  simp[vv_location_def,mk_ptr_def]
 QED
 
 Resume subscript_unframed_array_vv_full[value_case]:
@@ -596,7 +601,9 @@ Resume subscript_unframed_array_vv_full[value_code_run]:
        (mp_then Any mp_tac compile_array_pointer_not_label) >>
      disch_then (qspecl_then [`et`,`env`,`bd`,`lab`] mp_tac) >>
      impl_tac >-
-       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> disj2_tac >> first_assum ACCEPT_TAC) >>
+       (reverse (rpt conj_tac)
+        >- (disj2_tac >> first_assum ACCEPT_TAC) >>
+        first_assum ACCEPT_TAC) >>
      simp[NoAsms,vv_operand_def]) >>
   `well_typed_expr env e2` by
     (qpat_assum `expr_body_pre_mods mods cenv cx env e2 _`
@@ -629,10 +636,12 @@ Resume subscript_unframed_array_vv_full[value_code_run]:
      Cases_on `vv_operand bvv` >>
      simp[NoAsms,copy_old_operand_def,venomStateTheory.eval_operand_def,
           ptrDisciplineTheory.op_taint_def,ptrDisciplineTheory.op_prov_def] >>
-     TRY (rename1 `vv_operand bvv = Label lab` >>
-          qpat_assum `!l. Label lab <> Label l` (qspec_then `lab` (mp_tac o REWRITE_RULE [])) >> simp[NoAsms]) >>
+     all_tac >~ [`!l. Label _ <> Label l`]
+     >- (rename1 `vv_operand bvv = Label lab` >>
+         qpat_assum `!l. Label lab <> Label l` (qspec_then `lab` (mp_tac o REWRITE_RULE [])) >>
+         simp[NoAsms]) >>
      rpt strip_tac >>
-     TRY (first_assum ACCEPT_TAC) >>
+     asm_rewrite_tac [] >>
      qpat_assum `!x. not_fresh_at sm x ==> _` (drule_then strip_assume_tac) >>
      simp[]) >>
   `post_value_type cenv e2 = expr_type e2` by simp[post_value_type_word] >>
@@ -866,8 +875,8 @@ Resume subscript_unframed_array_vv_full[value_code_post]:
       qpat_assum `expr_has_effect (Subscript et e1 e2)` (fn th =>
         simp[NoAsms,th,vv_holds_def,vv_at_def,vv_place_ptr_def,mk_ptr_def,
              post_value_type_def,vyperASTTheory.expr_type_def]) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      qexists_tac `w + n2w j` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt conj_tac >> asm_rewrite_tac [] >>
+      qexists_tac `w + n2w j` >> simp[NoAsms] >> first_assum ACCEPT_TAC) >>
   simp[NoAsms,vv_location_def,vv_operand_def,mk_ptr_def,exprSimMemDefsTheory.vv_store_bound_nonmem,
        vv_own_def,bodyPtrDefsTheory.ptr_vv_ok_def,vyperASTTheory.expr_type_def,
        vyperStateTheory.read_result_def,vyperStateTheory.return_def] >>

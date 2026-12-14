@@ -607,7 +607,7 @@ Proof
   rpt (pairarg_tac >> gvs[vv_location_def,base_ptr_def])
 QED
 
-Theorem select_value_source[local]:
+Theorem select_value_source:
   select_result cx ty raw sb s = (INL (Value v),t) ==> ?w. raw = Value w
 Proof
   Cases_on `raw`

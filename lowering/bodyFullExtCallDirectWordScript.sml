@@ -161,7 +161,12 @@ Proof
   mp_tac (Q.INST [`env` |-> `get_tenv cx`, `st` |-> `a`, `en` |-> `c`,
     `d` |-> `pbase+32`, `b` |-> `pbase`, `cap` |-> `capacity-32`, `owner` |-> `shared`,
     `s` |-> `u`, `G` |-> `Gu`, `tn` |-> `tu`] abi_encode_values_word_prefix) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >> decide_tac) >>
+  impl_tac >-
+    (rpt conj_tac >> asm_rewrite_tac [] >> simp[]
+     >~ [`vyper_to_abi_type (get_tenv cx) ty = EL i ats`]
+     >- (qpat_assum `at = EL i ats` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+         qpat_assum `at = vyper_to_abi_type (get_tenv cx) ty` (ACCEPT_TAC o SYM)) >>
+     decide_tac) >>
   disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
   irule extcall_direct_state_phase >>
