@@ -2,6 +2,7 @@ Theory staticAbortOptMergeJumpdestsLift
 Ancestors
   asmSem asmOptimizer staticAbortStraight asmToBytecodeProofs
   pred_set arithmetic list finite_map words
+  staticAbortTrace
 
 (* Number the occurrences, not their projected PCs.  The decoder need
    only be correct on the numbered vertices. *)
@@ -158,7 +159,7 @@ Theorem merge_rename_reachable_lift:
         (!j hj. arms j hj <=> fall j /\ hj = h+1)
     | AsmOp name =>
         (name = "INVALID" \/ (name = "REVERT" /\ 2 <= h /\ clear 2) \/
-         (MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"] /\
+         (static_abort_terminal_asm_opcode name /\
           asm_op_arity name <= h /\ clear (asm_op_arity name) /\ cc.cc_static)) /\
         (!j hj. ~arms j hj) \/
         (case ALOOKUP dup_table name of

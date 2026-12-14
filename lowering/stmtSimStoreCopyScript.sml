@@ -507,7 +507,8 @@ Proof
       simp[run_inst_seq_def] >>
       fs[ALL_DISTINCT, eval_operand_def] >>
       `~(update_var dv (k + n2w i) s).vs_call_ctx.cc_static` by
-        (drule store_copy_frame_memory >> gvs[update_var_def]) >>
+        (qpat_assum `store_copy_frame _ _ _ _ _ _ s`
+           (mp_tac o MATCH_MP store_copy_frame_memory) >> gvs[update_var_def]) >>
       Cases_on `loc = LocStorage` >>
       qpat_x_assum `~(update_var _ _ _).vs_call_ctx.cc_static` (fn th =>
         simp[th, stepInstBaseLib.simp_opcode_clause ``SSTORE``,

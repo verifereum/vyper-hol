@@ -78,7 +78,8 @@ Proof
      qpat_x_assum `!x. MEM x [hv;cv;cmp;dn] ==> ?k. _`
        (fn th => map_every (fn v => qspec_then v mp_tac th) [`hv`,`cv`,`cmp`,`dn`]) >>
      simp[] >> rpt strip_tac >> metis_tac[fresh_vars_wrt_update_var]) >>
-  `entry_decoder_obs s t` by simp[jump_to_def, abi_decode_header_state_def] >>
+  `entry_decoder_obs s t` by
+    simp[entry_decoder_obs_def, jump_to_def, abi_decode_header_state_def, update_var_def] >>
   `t.vs_memory = s.vs_memory /\ t.vs_alloca_next = s.vs_alloca_next /\
    fresh_vars_wrt limit t /\ allocas_from lower t /\
    ~t.vs_halted /\ t.vs_current_bb = exit_lbl /\ t.vs_inst_idx = 0` by
