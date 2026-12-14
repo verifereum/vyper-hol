@@ -232,7 +232,7 @@ Proof
   rename1 `step_inst_base _ u = OK t` >>
   rename1 `inst.inst_outputs = [out]` >>
   `?v. update_var out v t = t` by
-    (drule_all decodeAbortBlockTheory.decode_read_step_result >>
+    (drule_all decodeAbortDefsTheory.decode_read_step_result >>
      strip_tac >> qexists_tac `w` >> simp[update_var_def, finite_mapTheory.FUPDATE_EQ]) >>
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >> strip_tac >>
   drule pure_decode_fold_abort >>

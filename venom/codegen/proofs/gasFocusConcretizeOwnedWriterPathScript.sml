@@ -555,6 +555,19 @@ Resume focus_cut_owned_writer_path[post_write]:
           (qspec_then `owner` mp_tac o ONCE_REWRITE_RULE [EVERY_MEM]) >>
         BETA_TAC >> (impl_tac >- first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
      `ptr_history_cfg_ok owner (cfg_analyze owner)` by simp[ptr_history_cfg_analyze_ok] >>
+     `LENGTH tsj = SUC (LENGTH (EL t h).po_stack)` by
+       (qpat_assum `ptr_source_ownership vs C (TAKE (SUC t) h) (EL t h) tsj rj bj PTj TGj sj`
+          (assume_tac o MATCH_MP (SPEC_ALL ptr_source_ownership_caches)) >>
+        drule ptr_source_birth_caches_activations >> strip_tac >>
+        drule ptr_source_activations_length >> simp[]) >>
+     `ssa_form fn /\ fn_inst_wf fn /\ EVERY inst_wf (fn_insts fn)` by
+       (qpat_assum `MEM fn C.ctx_functions` (fn member =>
+          map_every (fn fact => qpat_assum fact
+            (assume_tac o (fn th => MATCH_MP th member) o BETA_RULE o Q.SPEC `fn` o
+             ONCE_REWRITE_RULE [EVERY_MEM]))
+            [`EVERY ssa_form C.ctx_functions`, `EVERY fn_inst_wf C.ctx_functions`,
+             `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions`]) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
      `reserved_intervals_disjoint (pa,sz) (pb,sb)` by
        (mp_tac (Q.INST [`A` |-> `EL t h`, `j` |-> `t`, `tokB` |-> `tok`,
           `observed'` |-> `observedB`, `s'` |-> `supplyB`, `out'` |-> `outB`,

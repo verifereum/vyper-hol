@@ -111,7 +111,7 @@ Triviality ptr_decode_stop_from_anchored_prefix:
   in_decode_abort_prefix fn s /\ decode_prefix_reloc_ok G tn fn s /\
   ALL_DISTINCT (fn_labels fn) ==> decode_stop G tn fn s
 Proof
-  simp[decode_stop_def] >> rw[] >> irule MEM_lookup_block >> fs[fn_labels_def]
+  simp[decode_stop_def] >> rw[] >> irule venomExecPropsTheory.MEM_lookup_block >> fs[fn_labels_def]
 QED
 
 Theorem ptr_decode_stop_from_layout:
