@@ -6,10 +6,11 @@ Ancestors
   dftPacketReturnTables dftPacketReturnLiveFrame dftPacketReturnVisitFrame
   dftPacketReturnRecordFrame dftPacketReturnParentRetained o1ScheduleDecompHelpers
   dftPacketReturnHistoricalCuts dftPacketReturnNewCuts
-  dftPacketReturnParentCutApplication dftPacketReturnObservation
+  dftPacketReturnParentCutApplication dftPacketResumedRowObservation
   dftContractGas dftWf gasOracleReplay stateEquiv
   venomExecSemantics sorting finite_map passSimulationDefs dftPacketReturnEdgeClauses
   venomExecProofs venomFnInstsProofs dftPacketPreterminalRows
+  dftPacketShapeFacts o2PassContract o2UnitShapeDefs
 
 (* Recover the ordered visits from the activation domain before composing
    the successful terminal row with the earlier closed child rows. *)
@@ -98,17 +99,24 @@ Proof
   simp[EL_MAP]
 QED
 
-Theorem dft_packet_return_source_callee[local]:
-  o1_ctx_shape C7 /\ o1_ctx_shape C8 /\ MEM csf C7.ctx_functions /\
+Theorem dft_packet_return_source_callee_at[local]:
+  o1_ctx_shape_at shape C7 /\ o1_ctx_shape_at shape C8 /\ MEM csf C7.ctx_functions /\
   dft_fn_rel csf ctf /\ lookup_function nm C8.ctx_functions = SOME ctf ==>
   lookup_function nm C7.ctx_functions = SOME csf
 Proof
   strip_tac >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) C7.ctx_functions) /\
    ALL_DISTINCT (MAP (\f. f.fn_name) C8.ctx_functions)` by
-    fs[o1PassContractTheory.o1_ctx_shape_def,ctx_wf_def,ctx_distinct_fn_names_def,ctx_fn_names_def] >>
+    (Cases_on `shape` >>
+     fs[o1_ctx_shape_at_def,o1PassContractTheory.o1_ctx_shape_def,
+        ctx_wf_def,ctx_distinct_fn_names_def,ctx_fn_names_def]) >>
   gvs[lookup_function_member_iff,dft_fn_rel_def]
 QED
+
+Theorem dft_packet_return_source_callee[local] =
+  dft_packet_return_source_callee_at
+  |> Q.INST [`shape` |-> `ShapeO1`]
+  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
 
 (* Return replay only needs the successful IntRet part of the activation
    certificate, but still needs event coverage when that replay stops. *)
@@ -152,8 +160,8 @@ Proof
 QED
 
 (* A completed record projected from the primed visit and activation clauses. *)
-Theorem dft_packet_return_replay_call[local]:
-  o1_ctx_shape C7 /\ o1_ctx_shape C8 /\
+Theorem dft_packet_return_replay_call_at[local]:
+  o1_ctx_shape_at shape C7 /\ o1_ctx_shape_at shape C8 /\
   FLOOKUP (blocks : (((num # num) list # num),
     basic_block # basic_block # instruction list # instruction list #
     instruction list # num list # venom_state # num #
@@ -190,9 +198,14 @@ Proof
   gvs[] >>
   qpat_x_assum `!x sf tf inc entry order res nrest. _ ==> _` (drule_then strip_assume_tac) >>
   Cases_on `crest` >> gvs[] >>
-  drule_all_then assume_tac dft_packet_return_source_callee >>
+  drule_all_then assume_tac dft_packet_return_source_callee_at >>
   rpt (goal_assum $ drule_at Any) >> simp[] >> metis_tac[]
 QED
+
+Theorem dft_packet_return_replay_call[local] =
+  dft_packet_return_replay_call_at
+  |> Q.INST [`shape` |-> `ShapeO1`]
+  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
 
 (* A return changes a call result but does not add or remove a call key.
    This is the only call-map information used by the slot rows. *)
@@ -595,8 +608,8 @@ QED
 
 (* At a fixed parent row the body, schedule and entry from the visit
    certificate identify the arguments of historical Q and the call setup. *)
-Theorem dft_packet_return_parent_call_inputs[local]:
-  o1_ctx_shape C7 /\ o1_ctx_shape C8 /\
+Theorem dft_packet_return_parent_call_inputs_at[local]:
+  o1_ctx_shape_at shape C7 /\ o1_ctx_shape_at shape C8 /\
   FLOOKUP (blocks' : (((num # num) list # num), basic_block # basic_block #
     instruction list # instruction list # instruction list # num list # venom_state #
     num # (venom_state # num) option # num # exec_result # bool # bytes32 list option) fmap)
@@ -654,11 +667,15 @@ Theorem dft_packet_return_parent_call_inputs[local]:
         setup_callee callee args b0))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
-  >- (rpt gen_tac >> strip_tac >> irule dft_packet_return_replay_call >>
+  >- (rpt gen_tac >> strip_tac >> irule dft_packet_return_replay_call_at >>
       rpt (goal_assum $ drule_at Any) >>
-      reverse conj_tac
-      >- (qpat_assum `!x v bb bt ps xs ys rho ini h0 be hbe count front closed brest. _`
-            (drule_then ACCEPT_TAC)) >>
+      reverse conj_tac >- (qexists_tac `shape` >> simp[]) >>
+      goal_assum (drule_at (Pat `FLOOKUP _ (a,e) = SOME _`)) >>
+      reverse conj_tac >-
+        (conj_tac >-
+           (qpat_assum `!x v bb bt ps xs ys rho ini h0 be hbe count front closed brest. _`
+              (drule_then ACCEPT_TAC)) >>
+         first_assum ACCEPT_TAC) >>
       rpt gen_tac >> disch_tac >>
       qpat_assum `FLOOKUP calls' (a,e,id) = SOME _` (fn record =>
         qpat_assum `!x v id k t s done entry ret. _`
@@ -668,10 +685,15 @@ Proof
   rpt gen_tac >> disch_tac >> metis_tac[]
 QED
 
-Theorem dft_packet_return_resumed_U[local]:
+Theorem dft_packet_return_parent_call_inputs[local] =
+  dft_packet_return_parent_call_inputs_at
+  |> Q.INST [`shape` |-> `ShapeO1`]
+  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
+
+Theorem dft_packet_return_resumed_U_at[local]:
   LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
   LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-  o1_ctx_shape C7 /\ o1_ctx_shape C8 /\
+  o1_ctx_shape_at shape C7 /\ o1_ctx_shape_at shape C8 /\
   bb.bb_instructions = ps ++ xs /\ be.vs_inst_idx = LENGTH ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
   LENGTH ms = LENGTH xs /\ LENGTH ess = LENGTH ms /\ LENGTH ks = LENGTH ms /\
@@ -781,11 +803,16 @@ Theorem dft_packet_return_resumed_U[local]:
           (be with vs_gas_readings := FLAT kgss ++ tail') = FLAT (TAKE k ess)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) dft_packet_return_parent_call_inputs >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) dft_packet_return_parent_call_inputs_at >>
   first_assum (assume_tac o MATCH_MP dft_packet_return_closed_intret_supplier) >>
   match_mp_tac dft_packet_return_parent_replay_join >>
   rpt (goal_assum $ drule_at Any)
 QED
+
+Theorem dft_packet_return_resumed_U[local] =
+  dft_packet_return_resumed_U_at
+  |> Q.INST [`shape` |-> `ShapeO1`]
+  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1]
 
 (* Only the optional return payload changes; array cells depend on the
    presence of a call, not on its payload. *)
@@ -1221,7 +1248,7 @@ val return_edge_mp = fn names => fn th => fn (asl,w) =>
 
 (* Return updates the two adjacent cursors and the immutable call's return
    payload. Event arrays and observation history do not change on the pop. *)
-Theorem dft_packet_return_edge_clauses_readings:
+Theorem dft_packet_return_edge_clauses_readings_at:
   !(N:num) C7 C8 root_sf root_tf root_entry j obs
     (acts:((num # num) list,
       ir_function # ir_function # num # venom_state # num list #
@@ -1251,7 +1278,7 @@ Theorem dft_packet_return_edge_clauses_readings:
     SOME (pbb,pbt,pps,pxs,pys,prho,pin,ph0,SOME (pbe,phbe),pn,OK b0,F,NONE) /\
   FLOOKUP calls (a,e,cid) = SOME (q,call_h,b0,done,ent,NONE) /\
   r = EL cn cys /\ cn < LENGTH cys /\
-  o1_ctx_shape C7 /\ o1_ctx_shape C8 /\ MEM root_tf C8.ctx_functions /\
+  o1_ctx_shape_at shape C7 /\ o1_ctx_shape_at shape C8 /\ MEM root_tf C8.ctx_functions /\
   LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
   LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
   j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
@@ -1296,7 +1323,7 @@ Theorem dft_packet_return_edge_clauses_readings:
       EVERY (\i. is_pseudo i.inst_opcode) ps /\
       EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
       EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at shape) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM rho (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
         from_block [EL q xs] y) rho ys /\
@@ -1847,7 +1874,7 @@ Theorem dft_packet_return_edge_clauses_readings:
       EVERY (\i. is_pseudo i.inst_opcode) ps /\
       EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
       EVERY (\i. ~is_pseudo i.inst_opcode) ys /\
-      EVERY inst_shape_ok bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      EVERY (inst_shape_ok_at shape) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
       PERM rho (COUNT_LIST (LENGTH xs)) /\
       LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
         from_block [EL q xs] y) rho ys /\
@@ -2130,8 +2157,10 @@ Proof
   `wf_function csf /\ wf_function ctf /\ wf_function tf` by
     (map_every (fn pat => qpat_assum pat mp_tac)
        [`MEM csf C7.ctx_functions`, `MEM ctf C8.ctx_functions`, `MEM tf C8.ctx_functions`,
-        `o1_ctx_shape C7`, `o1_ctx_shape C8`] >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[o1_ctx_shape_wf_functions, EVERY_MEM]) >>
+        `o1_ctx_shape_at shape C7`, `o1_ctx_shape_at shape C8`] >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[dft_packet_shape_member_wf]) >>
+  `EVERY wf_function C8.ctx_functions` by
+    (simp[EVERY_MEM] >> rpt strip_tac >> drule_all_then ACCEPT_TAC dft_packet_shape_member_wf) >>
   qpat_assum `FLOOKUP acts a = SOME _` (fn act =>
     qpat_assum `!x v bb bt ps xs ys rho ini h0 body count front closed brest.
       FLOOKUP blocks (x,v) = _ ==> _`
@@ -2227,7 +2256,7 @@ Proof
    AK b = FLAT (MAP (\v. FLAT (THE (FLOOKUP ks_tab (b,v)))) cord)` by
     (map_every (fn pat => qpat_assum pat mp_tac)
        [`AM = _`,`AE = _`,`AK = _`,`FLOOKUP acts b = SOME _`] >> simp[NoAsms]) >>
-  mp_tac (Q.INST [`order` |-> `cord`] (SPEC_ALL dft_packet_return_native_tables)) >>
+  mp_tac (Q.INST [`order` |-> `cord`] (SPEC_ALL dft_packet_return_native_tables_wf)) >>
   impl_tac >-
     (ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >>
      conj_tac >- simp[NoAsms] >>
@@ -2304,10 +2333,8 @@ Proof
     (qspecl_then [`sf`,`pbb`] mp_tac venomFnInstsProofsTheory.fn_inst_ids_block_distinct >>
      impl_tac >-
       (conj_tac
-       >- (qpat_assum `o1_ctx_shape C7`
-             (mp_tac o REWRITE_RULE [EVERY_MEM] o MATCH_MP o1_ctx_shape_wf_functions) >>
-           disch_then (qspec_then `sf` mp_tac) >>
-           qpat_assum `MEM sf C7.ctx_functions` (fn th => simp[NoAsms,th,wf_function_def]))
+       >- (qsuff_tac `wf_function sf` >- simp[wf_function_def] >>
+           drule_all_then ACCEPT_TAC dft_packet_shape_member_wf)
        >> first_assum (ACCEPT_TAC o MATCH_MP lookup_block_MEM)) >>
      qpat_assum `pbb.bb_instructions = pps ++ pxs`
        (fn th => simp[NoAsms,th,MAP_APPEND,ALL_DISTINCT_APPEND])) >>
@@ -2443,7 +2470,7 @@ Proof
      `ms` |-> `pms`, `ess` |-> `pes`, `ks` |-> `pks`,
      `rest` |-> `out.vs_gas_readings`,
      `front` |-> `OK (post with vs_inst_idx := SUC b0.vs_inst_idx)`]
-    (SPEC_ALL dft_packet_return_resumed_U)) >>
+    (SPEC_ALL dft_packet_return_resumed_U_at)) >>
   impl_tac >-
     (ntac 17 (conj_tac >- first_assum ACCEPT_TAC) >>
      conj_tac >- (rpt gen_tac >> disch_then (fn lk =>
@@ -2483,7 +2510,8 @@ Proof
        [`ms = pms`, `ess = pes`, `ks = pks`] >>
      first_assum ACCEPT_TAC) >>
   strip_tac >>
-  mp_tac (SPEC_ALL dft_packet_return_block_visits) >>
+  mp_tac (Q.INST [`row_ok` |-> `inst_shape_ok_at shape`]
+    (SPEC_ALL dft_packet_return_block_visits_pred)) >>
   impl_tac >-
     (ntac 8 (conj_tac >- first_assum ACCEPT_TAC) >>
      conj_tac >-
@@ -2710,7 +2738,7 @@ Proof
          `xs` |-> `pxs`, `ys` |-> `pys`, `be` |-> `pbe`, `q` |-> `rq`,
          `F'` |-> `B`, `u` |-> `v`, `v` |-> `post with vs_inst_idx := SUC b0.vs_inst_idx`,
          `kgss` |-> `gss`, `tail` |-> `tail0`, `ms` |-> `pms`, `ks` |-> `pks`]
-        (SPEC_ALL dft_packet_return_observation)) >>
+        (SPEC_ALL dft_packet_resumed_row_observation)) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disch_then (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
       (* Read the selected cut back through the unchanged fields of the old tables. *)
@@ -2838,6 +2866,11 @@ Proof
      POP_ASSUM_LIST (K all_tac) >> simp[pairTheory.PAIR_EQ] >> metis_tac[]) >>
   qpat_assum `!P. ~(xp = a /\ vp = e /\ P)` (fn th => simp[NoAsms,th])
 QED
+
+Theorem dft_packet_return_edge_clauses_readings =
+  dft_packet_return_edge_clauses_readings_at
+  |> Q.INST [`shape` |-> `ShapeO1`]
+  |> PURE_REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
 
 (* Keep the existing execution-state instance for callers of this export. *)
 Theorem dft_packet_return_edge_clauses =

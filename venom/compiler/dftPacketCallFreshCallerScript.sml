@@ -1,11 +1,8 @@
 Theory dftPacketCallFreshCaller
 Ancestors
-  dftPacketPreterminalAgreement dftPacketPreterminalRows dftPacketRetainedOracle
-  dftGasFromListTraceNames dftContractGas dftWf dftGasInvCallerExtract
-  dftRunRel venomWf list rich_list finite_map arithmetic
+  dftPacketNativePrefixFacts dftPacketCommonOracle dftContractGas
+  dftGasInvCallerExtract dftRunRel venomWf list rich_list finite_map arithmetic
 
-(* The entire visit-name distinctness required by the embedding lemma comes
-   from context well-formedness, not from distinctness of GAS observations. *)
 Theorem dft_packet_call_target_prefix_covered:
   !N C root_tf root_entry j hbe p d fn be inst s bt ps ys cnt obs.
   o1_ctx_shape C /\ MEM root_tf C.ctx_functions /\
@@ -25,29 +22,8 @@ Theorem dft_packet_call_target_prefix_covered:
       (bt with bb_instructions := TAKE (LENGTH ps + cnt) bt.bb_instructions) be))
 Proof
   rpt gen_tac >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[o1_ctx_shape_wf_functions] >>
-  `EVERY (\f. EVERY (\bb. ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions))
-      f.fn_blocks) C.ctx_functions` by
-    (gvs[EVERY_MEM] >> metis_tac[wf_fn_block_inst_ids_distinct]) >>
-  `EVERY (\bb. ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)) root_tf.fn_blocks` by
-    (gvs[EVERY_MEM] >> metis_tac[wf_fn_block_inst_ids_distinct]) >>
-  `ALL_DISTINCT (MAP FST (trace_blocks [] 0 N C root_tf root_entry))` by
-    (irule (cj 3 trace_names_distinct) >> simp[]) >>
-  `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE cnt ys)` by
-    (qpat_assum `bb_well_formed bt` mp_tac >>
-     qpat_assum `bt.bb_instructions = ps ++ ys` mp_tac >>
-     qpat_assum `cnt < LENGTH ys` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     gvs[bb_well_formed_def] >>
-     simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
-     qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
-       (qspec_then `LENGTH ps + n` mp_tac) >>
-     simp[EL_APPEND2] >> decide_tac) >>
-  qpat_x_assum `obs = _` SUBST1_TAC >>
-  qpat_assum `be.vs_inst_idx = LENGTH ps`
-    (fn th => once_rewrite_tac[GSYM th]) >>
-  irule dft_packet_preterminal_prefix_observations >>
-  simp[DROP_APPEND] >> metis_tac[]
+  drule_then assume_tac o1_ctx_shape_wf_functions >>
+  irule dft_packet_call_target_prefix_covered_wf >> metis_tac[]
 QED
 
 Theorem dft_packet_call_fresh_Q:
@@ -134,15 +110,7 @@ Proof
        (mp_tac o REWRITE_RULE [ALL_DISTINCT_APPEND]) >> simp[NoAsms]) >>
   drule_all dftPacketCommonOracleTheory.dft_packet_lookup_overlap >> strip_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE cnt ys)` by
-    (qpat_assum `bb_well_formed bt` mp_tac >>
-     qpat_assum `bt.bb_instructions = ps ++ ys` mp_tac >>
-     qpat_assum `cnt < LENGTH ys` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     gvs[bb_well_formed_def] >>
-     simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
-     qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
-       (qspec_then `LENGTH ps + n` mp_tac) >>
-     simp[EL_APPEND2] >> decide_tac) >>
+    (irule dft_packet_native_prefix_nonterminating >> metis_tac[]) >>
   `xs = TAKE q xs ++ inst::DROP (SUC q) xs` by
     (qpat_assum `q < LENGTH xs` mp_tac >>
      qpat_assum `EL q xs = inst` mp_tac >>
