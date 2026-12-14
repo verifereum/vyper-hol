@@ -384,23 +384,23 @@ QED
 
 (* Worklist result has label-free boundaries and empty ds_inst *)
 Triviality copy_prop_wl_boundary_no_label[local]:
-  !fn.
-    let pv = phi_used_vars fn in
-    let entry_val = OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) in
-    let cfg = cfg_analyze fn in
-    let process = df_process_block Forward NONE copy_prop_join copy_prop_transfer
-                    copy_prop_edge_transfer pv entry_val cfg fn.fn_blocks in
-    let changed = (\lbl (old:copy_lattice option df_state) new.
-                     df_boundary NONE new lbl <> df_boundary NONE old lbl) in
-    let st0 = init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) in
-    let st0' = (case entry_val of NONE => st0
-                | SOME (lbl, v) =>
-                    st0 with ds_boundary := st0.ds_boundary |+ (lbl, v)) in
-    let wl0 = cfg.cfg_dfs_pre in
-    let wl_result = SND (wl_iterate changed process (cfg_succs_of cfg) wl0 st0') in
-      boundary_no_label wl_result /\ wl_result.ds_inst = FEMPTY
+  !fn pv entry_val cfg st0 st0' wl_result.
+    pv = phi_used_vars fn /\
+    entry_val = OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) /\
+    cfg = cfg_analyze fn /\
+    st0 = init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
+    st0' = (case entry_val of NONE => st0
+             | SOME (lbl, v) =>
+                 st0 with ds_boundary := st0.ds_boundary |+ (lbl, v)) /\
+    wl_result = SND (wl_iterate
+      (\lbl (old:copy_lattice option df_state) new.
+         df_boundary NONE new lbl <> df_boundary NONE old lbl)
+      (df_process_block Forward NONE copy_prop_join copy_prop_transfer
+         copy_prop_edge_transfer pv entry_val cfg fn.fn_blocks)
+      (cfg_succs_of cfg) cfg.cfg_dfs_pre st0') ==>
+    boundary_no_label wl_result /\ wl_result.ds_inst = FEMPTY
 Proof
-  rpt gen_tac >> simp[LET_THM] >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
   qmatch_goalsub_abbrev_tac
     `boundary_no_label (SND (wl_iterate changed process deps wl0 st0'))` >>
   `copy_prop_measure_inv fn (SND (wl_iterate changed process deps wl0 st0')) /\
@@ -481,8 +481,8 @@ Proof
   strip_tac >>
   `boundary_no_label wl_res /\ wl_res.ds_inst = FEMPTY` by
     (qunabbrev_tac `wl_res` >>
-     mp_tac (SPEC_ALL (SRULE [LET_THM] copy_prop_wl_boundary_no_label)) >>
-     simp[]) >>
+     mp_tac (Q.SPEC `fn` copy_prop_wl_boundary_no_label) >>
+     simp[GSYM CONJ_ASSOC]) >>
   `!k v. FLOOKUP (df_populate_inst Forward NONE copy_prop_join
       copy_prop_transfer copy_prop_edge_transfer pv entry_val cfg
       bbs lbls wl_res).ds_inst k = SOME v ==>
