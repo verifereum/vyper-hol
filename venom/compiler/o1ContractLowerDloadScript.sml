@@ -18,7 +18,7 @@ Theory o1ContractLowerDload
 Ancestors
   o1PassContract lowerDloadDefs lowerDloadSupplyProofs venomPassDispatcher venomFnScheduleRunner
   unitShapeDefs venomWf irSupply venomInst stackPlanTypes list rich_list
-  contextCodegenRel stackPlanGen
+  contextCodegenRel stackPlanGen o2UnitShapeDefs o2UnitShapeProps o2PassContract
 
 (* Why these hold: the expansion of DLOAD/DLOADBYTES only inserts
    non-terminators (ALLOCA, ADD, CODECOPY, MLOAD) in place of a
@@ -104,21 +104,30 @@ Proof
   rw[lower_dload_inst_supply_def] >> gvs[]
 QED
 
+Theorem lower_dload_inst_supply_shape_at:
+  lower_dload_inst_supply s i = (xs,t) /\ inst_shape_ok_at shape i ==>
+  EVERY (inst_shape_ok_at shape) xs
+Proof
+  strip_tac >> Cases_on `MEM i.inst_opcode [DLOAD; DLOADBYTES]`
+  >- (`inst_shape_ok i` by (
+        mp_tac (Q.INST [`inst` |-> `i`] inst_shape_ok_at_regular_opcode) >> gvs[]) >>
+      `EVERY inst_shape_ok xs` by
+       (Cases_on `i.inst_opcode = DLOAD` >> gvs[] >>
+        gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
+        rpt strip_tac >>
+        gvs[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
+            is_label_operand_def]) >>
+      irule EVERY_MONOTONIC >> goal_assum (drule_at Any) >>
+      metis_tac[inst_shape_ok_at_from_o1]) >>
+  drule lower_dload_inst_supply_special >> disch_then (qspec_then `s` assume_tac) >> gvs[]
+QED
+
 Theorem lower_dload_inst_supply_shape:
   lower_dload_inst_supply s i = (xs,t) /\ inst_shape_ok i ==>
   EVERY inst_shape_ok xs
 Proof
-  Cases_on `i.inst_opcode = DLOAD`
-  >- (gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
-      rpt strip_tac >>
-      gvs[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
-          is_label_operand_def]) >>
-  Cases_on `i.inst_opcode = DLOADBYTES`
-  >- (gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
-      rpt strip_tac >>
-      gvs[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
-          is_label_operand_def]) >>
-  rw[lower_dload_inst_supply_def] >> gvs[]
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] lower_dload_inst_supply_shape_at))
 QED
 
 Theorem lower_dload_inst_supply_operand_provenance:
@@ -1121,20 +1130,29 @@ Proof
   metis_tac[]
 QED
 
+Theorem lower_dload_function_supply_label_refs_at:
+  lower_dload_function_supply s f = (g,t) /\ fn_label_refs_ok_at shape f ==>
+  fn_label_refs_ok_at shape g
+Proof
+  strip_tac >> drule lower_dload_function_supply_labels >> strip_tac >>
+  fs[fn_label_refs_ok_at_cases] >> rpt strip_tac >>
+  drule_all lower_dload_function_supply_member >> strip_tac >>
+  Cases_on `MEM i.inst_opcode [DLOAD; DLOADBYTES]`
+  >- (drule_all lower_dload_inst_supply_operand_provenance >> strip_tac
+      >- (qpat_x_assum `!inst l. MEM inst (fn_insts f) /\ _ ==> _`
+            (qspecl_then [`i`, `l`] mp_tac) >>
+          gvs[fn_data_label_operand_def] >> metis_tac[]) >>
+      gvs[] >> simp[reserved_label_def]) >>
+  drule lower_dload_inst_supply_special >> disch_then (qspec_then `u` assume_tac) >>
+  gvs[] >> metis_tac[]
+QED
+
 Theorem lower_dload_function_supply_label_refs:
   lower_dload_function_supply s f = (g,t) /\ fn_label_refs_ok f ==>
   fn_label_refs_ok g
 Proof
-  strip_tac >> drule lower_dload_function_supply_labels >> strip_tac >>
-  rw[fn_label_refs_ok_def] >>
-  drule_all lower_dload_function_supply_member >> strip_tac >>
-  Cases_on `i.inst_opcode = INVOKE`
-  >- (`lower_dload_inst_supply u i = ([i],u)` by
-        (irule lower_dload_inst_supply_special >> simp[]) >> gvs[]) >>
-  drule_all lower_dload_inst_supply_operand_provenance >>
-  strip_tac
-  >- metis_tac[fn_label_refs_ok_def] >>
-  gvs[] >> simp[reserved_label_def]
+  ACCEPT_TAC (PURE_REWRITE_RULE [fn_label_refs_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] lower_dload_function_supply_label_refs_at))
 QED
 
 Theorem lower_dload_function_supply_wf_function:

@@ -368,7 +368,7 @@ Proof
       imp_res_tac emitted_insts_emit_op >>
       imp_res_tac abi_decoder_operand_live_emit >>
       `eval_operand (Lit (n2w ao)) s = SOME (n2w ao)` by simp[eval_operand_def] >>
-      drule_all (SIMP_RULE (srw_ss()) []
+      drule_all (SIMP_RULE bool_ss []
         (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
       rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
       drule_all calldata_read_repeat >> strip_tac >>
@@ -377,7 +377,7 @@ Proof
         (`abi_decoder_operand_live c1.cs_next_var src` by
           (irule abi_decoder_operand_live_mono >>
            qexists_tac `st.cs_next_var` >> simp[]) >> metis_tac[]) >>
-      drule_all (SIMP_RULE (srw_ss()) []
+      drule_all (SIMP_RULE bool_ss []
         (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
       rename1 `run_inst_seq (emitted_insts c2 mid) s2 = OK t` >>
       `run_inst_seq (emitted_insts st c2) s = OK s2 /\ inst_extends st c2` by
@@ -399,7 +399,7 @@ Proof
   simp[compile_getelemptr_abi_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_return_def] >>
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
   `eval_operand (Lit (n2w ao)) s = SOME (n2w ao)` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   drule abi_decoder_operand_live_emit >> strip_tac >>
   imp_res_tac emitted_insts_emit_op >>
@@ -434,7 +434,7 @@ Proof
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand dst s1 = SOME q` by metis_tac[] >>
   `eval_operand (Lit (n2w vo)) s1 = SOME (n2w vo)` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 mid) s1 = OK t` >>
   drule abi_decoder_operand_live_emit >> strip_tac >>
