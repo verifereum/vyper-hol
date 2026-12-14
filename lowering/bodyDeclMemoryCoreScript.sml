@@ -16,6 +16,66 @@ Ancestors
   supportedStmtTraverse supportedExprTraverse vyperTypeCallGraph vyperTypeCallStackSoundness
   vyperInterpreter vyperState
 
+Theorem body_stmt_state_rel_declare_store_frame:
+  !func cenv cx es s t sa id p sz w inst v tyv sc rest a ctx.
+    stmt_state_rel H ctx func cenv cx es s /\ fn_inst_ids_distinct func /\
+    es.scopes = sc :: rest /\ lookup_scopes id es.scopes = NONE /\
+    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
+    not_local_ptr cenv es.scopes p /\ lookup_var p s = SOME w /\
+    MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
+    inst.inst_outputs = [p] /\
+    FLOOKUP s.vs_allocas inst.inst_id = SOME (w2n w, sz) /\
+    local_ptrs_reserved cenv sa /\ not_fresh_at sa p /\
+    (t with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
+    (!b n. b + n <= w2n w \/ w2n w + type_memory_size tyv <= b ==>
+           mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory) /\
+    LENGTH s.vs_memory <= LENGTH t.vs_memory /\
+    type_memory_size tyv <= sz /\ val_wf tyv v /\ value_has_type tyv v /\
+    val_in_memory tyv v (w2n w) t.vs_memory ==>
+    stmt_state_rel H ctx func cenv cx
+      (es with scopes :=
+        (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t
+Proof
+  rpt gen_tac >> strip_tac >>
+  `memory_value_rel tyv v (w2n w) t.vs_memory` by
+    (irule val_in_memory_memory_value_rel >> simp[]) >>
+  `!q. q = p \/ ~not_local_ptr cenv es.scopes q ==>
+       lookup_var q t = lookup_var q s` by
+    (rpt strip_tac >- simp[] >>
+     `not_fresh_at sa q` by
+       (gvs[not_local_ptr_def, local_ptrs_reserved_def] >> metis_tac[]) >>
+     simp[]) >>
+  `!n b sz'. n <> id /\ local_region cenv es.scopes s n b sz' ==>
+       mem_bytes_at b sz' s.vs_memory = mem_bytes_at b sz' t.vs_memory` by
+    (rpt strip_tac >>
+     `regions_disjoint (w2n w) sz b sz'` by
+       (irule local_ptrs_rel_alloca_disjoint >>
+        qexistsl_tac [`cenv`, `func`, `inst`, `n`, `p`, `es.scopes`, `s`] >>
+        fs[stmt_state_rel_def, state_rel_def]) >>
+     `b + sz' <= w2n w \/ w2n w + type_memory_size tyv <= b` by
+       (fs[regions_disjoint_def] >> decide_tac) >>
+     metis_tac[]) >>
+  `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+     immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es t` by
+    (`t.vs_data_section = s.vs_data_section` by
+       (qpat_x_assum `t with <|vs_vars := _; vs_memory := _|> = s` mp_tac >>
+        simp[venom_state_component_equality]) >>
+     gen_tac >> disch_tac >>
+     irule (Q.INST [`b` |-> `w2n (w:bytes32)`, `len` |-> `type_memory_size tyv`]
+              stmt_state_rel_immutables_alloca_frame) >> simp[] >>
+     qexistsl_tac [`H`, `ctx`, `func`, `inst`, `s`, `sz`, `tyv`, `w`] >>
+     simp[] >> rpt gen_tac >> disch_tac >>
+     qpat_x_assum `!b n. _ ==> mem_bytes_at b n t.vs_memory = _` irule >>
+     decide_tac) >>
+  irule stmt_state_rel_declare_memory >> simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`inst`, `s`, `w`] >> gs[] >>
+  qpat_x_assum `t with <|vs_memory := _; vs_vars := _|> = s` mp_tac >>
+  simp[venom_state_component_equality] >> strip_tac >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 (* Outside the bytestrings, a value's store size is its type's. *)
 Theorem val_store_size_non_bytestring:
   ~is_bytestring_type ty /\ evaluate_type tenv ty = SOME tv ==>

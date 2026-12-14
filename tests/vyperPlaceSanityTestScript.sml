@@ -9,33 +9,32 @@ Libs
 val () = monadsyntax.enable_monad "vyper_evaluation";
 
 Theorem place_delayed_pop_read:
-  !cx.
-  let tv = ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-      entry = <|assignable := T; type := tv; value := ArrayV (DynArrayV [IntV 5])|>;
-      st = empty_state with scopes := [FEMPTY |+ ("d",entry)]
-  in case pop_place cx (MemoryPlace "d" []) st of
-       (INL (Value v),st') =>
-         v = IntV 5 /\
-         read_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) st' =
-           (INR (Error (RuntimeError "evaluate_subscripts array_index")),st')
-     | _ => F
+  st = empty_state with scopes := [FEMPTY |+ ("d", <|assignable := T;
+      type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
+      value := ArrayV (DynArrayV [IntV 5])|>)] ==>
+  case pop_place cx (MemoryPlace "d" []) st of
+    (INL (Value v),st') =>
+      v = IntV 5 /\
+      read_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) st' =
+        (INR (Error (RuntimeError "evaluate_subscripts array_index")),st')
+  | _ => F
 Proof
+  strip_tac >> gvs[] >>
   EVAL_TAC >> simp[integerTheory.INT_LE_REFL] >> EVAL_TAC
 QED
 
 Theorem place_nested_pop_read:
-  !cx.
-  let row_ty = ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-      entry = <|assignable := T; type := ArrayTV row_ty (Dynamic 3);
-        value := ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1; IntV 2])])|>;
-      st = empty_state with scopes := [FEMPTY |+ ("d",entry)]
-  in case pop_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) st of
-       (INL (Value v),st') =>
-         v = IntV 2 /\
-         read_place cx (MemoryPlace "d" [ValueSubscript (IntV 0); ValueSubscript (IntV 0)]) st' =
-           (INL (IntV 1),st')
-     | _ => F
+  st = empty_state with scopes := [FEMPTY |+ ("d", <|assignable := T;
+      type := ArrayTV (ArrayTV (BaseTV (UintT 256)) (Dynamic 3)) (Dynamic 3);
+      value := ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1; IntV 2])])|>)] ==>
+  case pop_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) st of
+    (INL (Value v),st') =>
+      v = IntV 2 /\
+      read_place cx (MemoryPlace "d" [ValueSubscript (IntV 0); ValueSubscript (IntV 0)]) st' =
+        (INL (IntV 1),st')
+  | _ => F
 Proof
+  strip_tac >> gvs[] >>
   EVAL_TAC >> simp[integerTheory.INT_LE_REFL] >> EVAL_TAC
 QED
 
@@ -48,27 +47,24 @@ Proof
 QED
 
 Theorem place_pop_then_delayed_read:
-  !cx.
-  let entry = <|assignable := T;
+  st = empty_state with scopes := [FEMPTY |+ ("d", <|assignable := T;
       type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-      value := ArrayV (DynArrayV [IntV 5])|>;
-      st = empty_state with scopes := [FEMPTY |+ ("d",entry)]
-  in FST ((do
+      value := ArrayV (DynArrayV [IntV 5])|>)] ==>
+  FST ((do
       saved <- pop_place cx (MemoryPlace "d" []);
       write_place cx (MemoryPlace "d" []) (ArrayV (DynArrayV [IntV 9]));
       read_result cx saved
     od) st) = INL (IntV 5)
 Proof
+  strip_tac >> gvs[] >>
   EVAL_TAC >> simp[] >> EVAL_TAC >> simp[]
 QED
 
 Theorem place_nested_pop_sequence:
-  !cx.
-  let entry = <|assignable := T;
+  st = empty_state with scopes := [FEMPTY |+ ("d", <|assignable := T;
       type := ArrayTV (ArrayTV (BaseTV (UintT 256)) (Dynamic 3)) (Dynamic 3);
-      value := ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1; IntV 2])])|>;
-      st = empty_state with scopes := [FEMPTY |+ ("d",entry)]
-  in FST ((do
+      value := ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1; IntV 2])])|>)] ==>
+  FST ((do
       inner <- pop_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]);
       outer <- pop_place cx (MemoryPlace "d" []);
       a <- read_result cx outer;
@@ -78,18 +74,17 @@ Theorem place_nested_pop_sequence:
       return (a,b,c)
     od) st) = INL (ArrayV (DynArrayV [IntV 1]),IntV 1,IntV 2)
 Proof
+  strip_tac >> gvs[] >>
   rpt (CHANGED_TAC (EVAL_TAC >>
     simp[lookup_scopes_def, FLOOKUP_UPDATE, FLOOKUP_EMPTY,
          subscript_type_def, return_def]))
 QED
 
 Theorem place_repeated_pop_sequence:
-  !cx.
-  let entry = <|assignable := T;
+  st = empty_state with scopes := [FEMPTY |+ ("d", <|assignable := T;
       type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-      value := ArrayV (DynArrayV [IntV 1; IntV 2])|>;
-      st = empty_state with scopes := [FEMPTY |+ ("d",entry)]
-  in FST ((do
+      value := ArrayV (DynArrayV [IntV 1; IntV 2])|>)] ==>
+  FST ((do
       last <- pop_place cx (MemoryPlace "d" []);
       first <- pop_place cx (MemoryPlace "d" []);
       a <- read_result cx first;
@@ -97,22 +92,22 @@ Theorem place_repeated_pop_sequence:
       return (a,b)
     od) st) = INL (IntV 1,IntV 2)
 Proof
+  strip_tac >> gvs[] >>
   EVAL_TAC >> simp[] >> EVAL_TAC >> simp[return_def]
 QED
 
 Theorem place_memory_write_reset:
-  !cx.
-  let entry = <|assignable := T;
+  st = empty_state with scopes := [FEMPTY |+ ("d", <|assignable := T;
       type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-      value := ArrayV (DynArrayV [IntV 1])|>;
-      st = empty_state with scopes := [FEMPTY |+ ("d",entry)]
-  in case write_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) (IntV 7) st of
-       (INL (),st') =>
-         read_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) st' = (INL (IntV 7),st') /\
-         write_place cx (MemoryPlace "d" [ValueSubscript (IntV 1)]) (IntV 2) st' =
-           (INR (Error (RuntimeError "assign_subscripts array_index")),st')
-     | _ => F
+      value := ArrayV (DynArrayV [IntV 1])|>)] ==>
+  case write_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) (IntV 7) st of
+    (INL (),st') =>
+      read_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) st' = (INL (IntV 7),st') /\
+      write_place cx (MemoryPlace "d" [ValueSubscript (IntV 1)]) (IntV 2) st' =
+        (INR (Error (RuntimeError "assign_subscripts array_index")),st')
+  | _ => F
 Proof
+  strip_tac >> gvs[] >>
   rpt (CHANGED_TAC (EVAL_TAC >>
     simp[lookup_scopes_def, FLOOKUP_UPDATE, FLOOKUP_EMPTY, return_def]))
 QED
@@ -130,34 +125,32 @@ Proof
 QED
 
 Theorem place_memory_extension_bounds:
-  !cx.
-  let entry = <|assignable := T;
+  st = empty_state with scopes := [FEMPTY |+ ("d", <|assignable := T;
       type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-      value := ArrayV (DynArrayV [IntV 5])|>;
-      st = empty_state with scopes := [FEMPTY |+ ("d",entry)]
-  in extend_place cx (PlaceR (MemoryPlace "d" []))
-       (ValueSubscript (IntV 0)) st =
-       (INL (PlaceR (MemoryPlace "d" [ValueSubscript (IntV 0)])),st) /\
-     ISL (FST (extend_place cx (PlaceR (MemoryPlace "d" []))
-       (ValueSubscript (IntV 1)) st)) = F
+      value := ArrayV (DynArrayV [IntV 5])|>)] ==>
+  extend_place cx (PlaceR (MemoryPlace "d" []))
+    (ValueSubscript (IntV 0)) st =
+    (INL (PlaceR (MemoryPlace "d" [ValueSubscript (IntV 0)])),st) /\
+  ISL (FST (extend_place cx (PlaceR (MemoryPlace "d" []))
+    (ValueSubscript (IntV 1)) st)) = F
 Proof
+  strip_tac >> gvs[] >>
   rpt (CHANGED_TAC (EVAL_TAC >>
     simp[lookup_scopes_def, FLOOKUP_UPDATE, FLOOKUP_EMPTY, return_def]))
 QED
 
 Theorem place_struct_fixed_path:
-  !cx.
-  let entry = <|assignable := T;
+  st = empty_state with scopes := [FEMPTY |+ ("s", <|assignable := T;
       type := StructTV [("a",ArrayTV (BaseTV (UintT 256)) (Fixed 2))];
-      value := StructV [("a",ArrayV (DynArrayV [IntV 3; IntV 4]))]|>;
-      st = empty_state with scopes := [FEMPTY |+ ("s",entry)]
-  in FST ((do
+      value := StructV [("a",ArrayV (DynArrayV [IntV 3; IntV 4]))]|>)] ==>
+  FST ((do
       pv <- extend_place cx
         (PlaceR (MemoryPlace "s" [])) (AttrSubscript "a");
       pv' <- extend_place cx pv (ValueSubscript (IntV 1));
       read_result cx pv'
     od) st) = INL (IntV 4)
 Proof
+  strip_tac >> gvs[] >>
   rpt (CHANGED_TAC (EVAL_TAC >>
     simp[lookup_scopes_def, FLOOKUP_UPDATE, FLOOKUP_EMPTY,
          subscript_type_def, return_def]))

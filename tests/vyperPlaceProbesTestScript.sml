@@ -120,31 +120,30 @@ Proof
 QED
 
 Theorem nested_pop_region_probe:
-  let tv = ArrayTV (ArrayTV (BaseTV (UintT 256)) (Dynamic 3)) (Dynamic 3);
-      before = ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1; IntV 2])]);
-      middle = ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1])]);
-      after = ArrayV (DynArrayV []);
-      child = [ValueSubscript (IntV 0)]
-  in assign_subscripts tv before child PopOp = INL middle /\
-     assign_subscripts tv middle [] PopOp = INL after /\
-     evaluate_subscripts tv after (child ++ [ValueSubscript (IntV 0)]) =
-       INR (RuntimeError "evaluate_subscripts array_index") /\
-     evaluate_subscripts tv after (child ++ [ValueSubscript (IntV 1)]) =
-       INR (RuntimeError "evaluate_subscripts array_index")
+  tv = ArrayTV (ArrayTV (BaseTV (UintT 256)) (Dynamic 3)) (Dynamic 3) /\
+  initial = ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1; IntV 2])]) /\
+  shortened = ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1])]) /\
+  emptied = ArrayV (DynArrayV []) /\
+  child = [ValueSubscript (IntV 0)] ==>
+  assign_subscripts tv initial child PopOp = INL shortened /\
+  assign_subscripts tv shortened [] PopOp = INL emptied /\
+  evaluate_subscripts tv emptied (child ++ [ValueSubscript (IntV 0)]) =
+    INR (RuntimeError "evaluate_subscripts array_index") /\
+  evaluate_subscripts tv emptied (child ++ [ValueSubscript (IntV 1)]) =
+    INR (RuntimeError "evaluate_subscripts array_index")
 Proof
-  EVAL_TAC
+  strip_tac >> gvs[] >> EVAL_TAC
 QED
 
 Theorem unrelated_pop_region_probe:
-  let tv = ArrayTV (ArrayTV (BaseTV (UintT 256)) (Dynamic 3)) (Dynamic 3);
-      before = ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1]);
-                                 ArrayV (DynArrayV [IntV 2])]);
-      after = ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1]);
-                                ArrayV (DynArrayV [])]);
-      child = [ValueSubscript (IntV 1)]
-  in assign_subscripts tv before child PopOp = INL after /\
-     evaluate_subscripts tv after [ValueSubscript (IntV 0); ValueSubscript (IntV 0)] =
-       INL (IntV 1)
+  tv = ArrayTV (ArrayTV (BaseTV (UintT 256)) (Dynamic 3)) (Dynamic 3) /\
+  initial = ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1]);
+                              ArrayV (DynArrayV [IntV 2])]) /\
+  shortened = ArrayV (DynArrayV [ArrayV (DynArrayV [IntV 1]);
+                                ArrayV (DynArrayV [])]) ==>
+  assign_subscripts tv initial [ValueSubscript (IntV 1)] PopOp = INL shortened /\
+  evaluate_subscripts tv shortened [ValueSubscript (IntV 0); ValueSubscript (IntV 0)] =
+    INL (IntV 1)
 Proof
-  EVAL_TAC
+  strip_tac >> gvs[] >> EVAL_TAC
 QED

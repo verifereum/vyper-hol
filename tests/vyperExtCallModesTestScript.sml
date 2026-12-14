@@ -405,11 +405,11 @@ Proof
 QED
 
 Theorem extcall_argument_second_pop[local]:
-  let s1 = extcall_argument_state with scopes :=
-     [FEMPTY |+ ("d", <|assignable := T;
-       type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-       value := ArrayV (DynArrayV [IntV 1])|>)] in
-  pop_place empty_evaluation_context (MemoryPlace "d" []) s1 =
+  pop_place empty_evaluation_context (MemoryPlace "d" [])
+    (extcall_argument_state with scopes :=
+      [FEMPTY |+ ("d", <|assignable := T;
+        type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
+        value := ArrayV (DynArrayV [IntV 1])|>)]) =
   (INL (Value (IntV 1)),
    extcall_argument_state with scopes :=
      [FEMPTY |+ ("d", <|assignable := T;
@@ -423,13 +423,16 @@ Proof
 QED
 
 Theorem extcall_argument_keyword_read[local]:
-  let s2 = extcall_argument_state with scopes :=
+  read_result empty_evaluation_context (Value (IntV 1))
+    (extcall_argument_state with scopes :=
+      [FEMPTY |+ ("d", <|assignable := T;
+        type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
+        value := ArrayV (DynArrayV [])|>)]) =
+  (INL (IntV 1),
+   extcall_argument_state with scopes :=
      [FEMPTY |+ ("d", <|assignable := T;
        type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-       value := ArrayV (DynArrayV [])|>)] in
-  read_result empty_evaluation_context
-    (Value (IntV 1)) s2 =
-  (INL (IntV 1),s2)
+       value := ArrayV (DynArrayV [])|>)])
 Proof
   simp[extcall_argument_state_def, empty_state_def,
        empty_evaluation_context_def, counter_outcome_def, failed_outcome_def,
@@ -450,7 +453,7 @@ Theorem external_arguments_read_before_later_pops:
 Proof
   simp (extcall_argument_expr_def :: extcall_argument_state_def ::
         FLOOKUP_UPDATE :: get_place_def ::
-        (map (SRULE (LET_THM :: extcall_argument_state_def ::
+        (map (SRULE (extcall_argument_state_def ::
                      EXT_CALL_FIXTURE_SIMP))
           [extcall_argument_first_pop, extcall_argument_second_pop,
            extcall_argument_keyword_read]) @
