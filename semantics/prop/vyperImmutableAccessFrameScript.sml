@@ -1350,7 +1350,7 @@ Proof
   drule_all eval_for_cons_read >> disch_then (fn th => simp[th]) >>
   simp[push_scope_with_var_def, ignore_bind_def, return_def, bind_def] >>
   Cases_on `finally (try (ignore_bind (eval_stmts cx body') (return F)) handle_loop_exception) pop_scope
-    (st with scopes updated_by CONS (FEMPTY |+ (nm, <|assignable := F; type := tyv; value := v; popped := []|>)))` >>
+    (st with scopes updated_by CONS (FEMPTY |+ (nm, <|assignable := F; type := tyv; value := v|>)))` >>
   reverse (Cases_on `q`)
   >- (simp[raise_def] >> strip_tac >> gvs[GSYM ignore_bind_def] >>
       qpat_assum `!s r t. finally _ _ _ = _ ==> _` drule_all >>
