@@ -12,14 +12,15 @@ Ancestors
 Theorem ev_reachable_static_write_exhalt:
   EVERY wf_function ctx.ctx_functions /\
   ev_reachable orc s ctx p d fn inst t /\
-  MEM inst.inst_opcode [SSTORE; TSTORE; LOG] /\
+  static_abort_terminal_opcode inst.inst_opcode /\
   t.vs_call_ctx.cc_static /\
   IS_SOME (eval_operands inst.inst_operands t) ==>
   !fuel. terminates (ev_context orc fuel ctx s) ==>
     ?u. ev_context orc fuel ctx s = Abort ExHalt_abort u
 Proof
   strip_tac >>
-  `inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by gvs[] >>
+  `inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by
+    gvs[static_abort_terminal_opcode_def] >>
   `ev_step orc p d 0 ctx inst t =
      Abort ExHalt_abort (halt_state (set_returndata [] t))` by
     (irule dftStaticAbortCompletionTheory.inv_reached_static_write_fails >>
