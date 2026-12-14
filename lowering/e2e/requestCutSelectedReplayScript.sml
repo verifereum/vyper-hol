@@ -1,6 +1,6 @@
 Theory requestCutSelectedReplay
 Ancestors
-  requestCutEventAbort[qualified]
+  requestCutAbortObservation[qualified]
   gasFocusWalkInventoryReplay gasFocusJointProgress gasFocusOptLabelFlow
   gasFocusStaticReplay requestCutStoppedAssert requestCutHistoricalRecording
   requestCutFrontierCases requestCutFrontierGuards requestCutFrontierObservation
@@ -962,150 +962,6 @@ val replay_endpoint_native_success =
       conj_tac >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC;
 
-Triviality selected_source_visit_prefix:
-  EVERY wf_function C.ctx_functions /\
-  ev_reachable orc initial C p d fn first start /\
-  ev_reachable orc initial C p d fn inst s /\
-  lookup_block start.vs_current_bb fn.fn_blocks = SOME bb /\
-  start.vs_current_bb = s.vs_current_bb /\ start.vs_inst_idx <= s.vs_inst_idx ==>
-  inv_ev_prefix orc p d C bb (s.vs_inst_idx - start.vs_inst_idx) start s
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `wf_function fn` by metis_tac[ev_reachable_wf_function] >>
-  qpat_assum `ev_reachable orc initial C p d fn first start`
-    (mp_tac o MATCH_MP (SPEC_ALL inv_ev_reachable_slice)) >>
-  asm_simp_tac bool_ss [] >>
-  disch_then (qx_choosel_then [`before_start`,`entry_start`,`first_start`,`start_bb`,`m`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qpat_assum `ev_reachable orc initial C p d fn inst s`
-    (mp_tac o MATCH_MP (SPEC_ALL inv_ev_reachable_slice)) >>
-  asm_simp_tac bool_ss [] >>
-  disch_then (qx_choosel_then [`before_obs`,`entry_obs`,`first_obs`,`obs_bb`,`n`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  `start_bb = bb /\ obs_bb = bb` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
-  rename1 `ev_reachable orc initial C p d fn entry_inst entry_obs` >>
-  `EVERY (\f. EVERY (\b. ALL_DISTINCT (MAP (\i. i.inst_id) b.bb_instructions))
-     f.fn_blocks) C.ctx_functions` by
-    (qpat_assum `EVERY wf_function C.ctx_functions` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     simp[EVERY_MEM] >> metis_tac[wf_fn_block_inst_ids_distinct]) >>
-  `entry_obs = entry_start` by
-    (mp_tac (Q.INST [`fn'` |-> `fn`, `i'` |-> `entry_inst`, `i` |-> `entry_inst`,
-      `s` |-> `entry_obs`, `s'` |-> `entry_start`] request_cut_event_visit_unique) >>
-     simp[]) >>
-  qpat_x_assum `entry_obs = entry_start` SUBST_ALL_TAC >>
-  `m + (n - m) = n` by
-    (pure_once_rewrite_tac[arithmeticTheory.ADD_COMM] >> irule arithmeticTheory.SUB_ADD >>
-     first_assum ACCEPT_TAC) >>
-  simp_tac bool_ss [Q.SPECL [`m`,`phi_prefix_length bb.bb_instructions`]
-      arithmeticTheory.ADD_COMM, arithmeticTheory.SUB_PLUS, arithmeticTheory.ADD_SUB] >>
-  qpat_assum `m + (n - m) = n` (fn eq =>
-    qpat_assum `inv_ev_prefix orc p d C bb n entry_start s`
-      (fn prefix => SUBGOAL_THEN
-        (subst [``n:num`` |-> lhs (concl eq)] (concl prefix)) mp_tac
-        >- (pure_once_rewrite_tac[eq] >> ACCEPT_TAC prefix))) >>
-  disch_then (strip_assume_tac o MATCH_MP requestCutEventAbortTheory.inv_ev_prefix_split_at) >>
-  `u = start` by metis_tac[inv_ev_prefix_unique] >> gvs[]
-QED
-
-Triviality selected_dft_decode_observation:
-  LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
-  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
-  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
-  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
-  ev_reachable orc initial C7 p d src_fn inst s /\
-  ev_reachable orc initial C8 p d dst_fn inst t /\
-  dst_fn = dft_fn src_fn /\ s.vs_current_bb = t.vs_current_bb /\
-  decode_read_at src_fn inst s ==>
-  decode_read_at dst_fn inst t
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `ev_reachable orc initial C8 p d dst_fn inst t`
-    (mp_tac o MATCH_MP (SPEC_ALL inv_paired_history_static)) >>
-  disch_then (qspec_then `C7` mp_tac) >> asm_simp_tac bool_ss [] >>
-  disch_then (qx_choosel_then [`fn`,`entry`,`first`,`bb`,`bt`,`n`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  `MEM src_fn C7.ctx_functions` by metis_tac[ev_reachable_function_member] >>
-  `fn.fn_name = src_fn.fn_name` by metis_tac[dft_fn_name_eom] >>
-  `fn = src_fn` by
-    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
-     metis_tac[dftCorrectnessTheory.all_distinct_map_mem_inj]) >>
-  qpat_x_assum `fn = src_fn` SUBST_ALL_TAC >>
-  `~is_pseudo inst.inst_opcode` by
-    (qpat_assum `decode_read_at src_fn inst s` mp_tac >>
-     pure_rewrite_tac[decode_read_at_def] >>
-     disch_then (mp_tac o CONJUNCT1) >>
-     Cases_on `inst.inst_opcode` >> simp[is_pseudo_def, is_param_opcode_def]) >>
-  drule_all inv_paired_prefix_cut >> asm_simp_tac bool_ss [] >>
-  disch_then (choose_named ["ps","src_body","scheduled","targetpost","start","first_body"]
-    (map_every assume_tac o CONJUNCTS)) >>
-  `start.vs_current_bb = t.vs_current_bb` by metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb] >>
-  `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (qpat_assum `decode_read_at src_fn inst s` mp_tac >>
-     pure_rewrite_tac[decode_read_at_def] >>
-     disch_then (strip_assume_tac o CONJUNCT2) >>
-     metis_tac[optionTheory.SOME_11]) >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    EL s.vs_inst_idx bb.bb_instructions = inst` by
-    (qpat_assum `get_instruction bb s.vs_inst_idx = SOME inst` mp_tac >>
-     simp_tac (srw_ss()) [get_instruction_def, AllCaseEqs()]) >>
-  `LENGTH ps <= s.vs_inst_idx` by
-    (CCONTR_TAC >>
-     `s.vs_inst_idx < LENGTH ps` by decide_tac >>
-     `EL s.vs_inst_idx ps = inst` by
-       (qpat_assum `bb.bb_instructions = ps ++ src_body` (fn eq =>
-          qpat_assum `EL s.vs_inst_idx bb.bb_instructions = inst`
-            (mp_tac o PURE_REWRITE_RULE [eq, EL_APPEND_EQN])) >> simp[]) >>
-     qpat_assum `EVERY (\i. is_pseudo i.inst_opcode) ps`
-       (mp_tac o Q.SPEC `s.vs_inst_idx` o REWRITE_RULE [EVERY_EL]) >> simp[]) >>
-  qabbrev_tac `decode_pos = s.vs_inst_idx - LENGTH ps` >>
-  `decode_pos < LENGTH src_body /\ EL decode_pos src_body = inst` by
-    (qpat_assum `bb.bb_instructions = ps ++ src_body` (fn eq =>
-       qpat_assum `s.vs_inst_idx < LENGTH bb.bb_instructions`
-         (mp_tac o PURE_REWRITE_RULE [eq]) >>
-       qpat_assum `EL s.vs_inst_idx bb.bb_instructions = inst`
-         (mp_tac o PURE_REWRITE_RULE [eq, EL_APPEND_EQN])) >>
-     `~(s.vs_inst_idx < LENGTH ps)` by decide_tac >>
-     simp[Abbr `decode_pos`] >> decide_tac) >>
-  `bb.bb_instructions = ps ++ (TAKE decode_pos src_body ++ inst::DROP (SUC decode_pos) src_body)` by
-    (qspecl_then [`decode_pos`, `src_body`] mp_tac TAKE_DROP_SUC >> simp[]) >>
-  `TAKE decode_pos src_body ++ inst::DROP (SUC decode_pos) src_body = src_body` by
-    (qspecl_then [`decode_pos`, `src_body`] mp_tac TAKE_DROP_SUC >> simp[]) >>
-  `inv_ev_prefix orc p d C7 bb decode_pos start s` by
-    (mp_tac (Q.INST [`C` |-> `C7`, `initial` |-> `initial`, `fn` |-> `src_fn`,
-       `first` |-> `first_body`, `inst` |-> `inst`] selected_source_visit_prefix) >>
-     simp[o1_ctx_shape_wf_functions, Abbr `decode_pos`]) >>
-  `dft_remaining_inv src_fn bb src_body start` by
-    (`FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = ps /\
-      FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions = src_body` by
-      (`FILTER (\i. is_pseudo i.inst_opcode) ps = ps /\
-        FILTER (\i. ~is_pseudo i.inst_opcode) ps = [] /\
-        FILTER (\i. is_pseudo i.inst_opcode) src_body = [] /\
-        FILTER (\i. ~is_pseudo i.inst_opcode) src_body = src_body` by
-        (simp[FILTER_EQ_ID, FILTER_EQ_NIL, EVERY_MEM] >> fs[EVERY_MEM]) >>
-       asm_rewrite_tac[FILTER_APPEND_DISTRIB, APPEND_NIL, APPEND]) >>
-     `start.vs_inst_idx = LENGTH (FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions)` by simp[] >>
-     drule_all inv_ev_reachable_source_initialized_static_any >> simp[]) >>
-  `MEM bb src_fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  `EVERY inst_shape_ok bb.bb_instructions` by
-    (fs[o1_ctx_shape_def, EVERY_MEM] >>
-     first_x_assum (drule_then assume_tac) >>
-     fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM, fn_insts_def] >>
-     rpt strip_tac >> first_x_assum irule >>
-     simp[fn_insts_blocks_MEM] >> qexists_tac `bb` >> simp[]) >>
-  `EVERY (\i. ~is_pseudo i.inst_opcode)
-      (TAKE decode_pos src_body ++ inst::DROP (SUC decode_pos) src_body)` by
-    (qpat_assum `TAKE decode_pos src_body ++ _ = src_body`
-       (pure_once_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
-  `t.vs_inst_idx = LENGTH ps + LENGTH scheduled` by metis_tac[inv_ev_ftrace_idx] >>
-  irule dft_paired_cut_decode_read_transfer >>
-  qexistsl_tac [`C7`,`bb`,`bt`,`d`,`t.vs_current_bb`,`orc`,`p`,`ps`,
-    `start`,`s`,`scheduled`,`src_fn`,`DROP (SUC decode_pos) src_body`,`TAKE decode_pos src_body`,`inst`,
-    `targetpost`] >>
-  `LENGTH (TAKE decode_pos src_body) = decode_pos` by simp[] >>
-  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])
-QED
-
 Theorem focus_finalizer_selected_request_replay_own:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
@@ -1417,12 +1273,12 @@ Resume focus_finalizer_selected_request_replay_own[decode_read_crossing]:
       u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc vs0 (stage 7) p d fn7 inst8 u /\
       decode_read_at fn7 inst8 u`
     (choose_named ["fn7","u","ws"] (map_every assume_tac o CONJUNCTS)) >>
-  `inv_memory_observation inst8.inst_opcode` by
+  `inv_memory_observation inst8.inst_opcode /\ inst8.inst_opcode <> DRET` by
     (qpat_assum `decode_read_at fn7 inst8 u`
        (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [decode_read_at_def]) >>
      POP_ASSUM_LIST (K all_tac) >>
      simp_tac bool_ss [inv_memory_observation_def, listTheory.MEM] >>
-     metis_tac[]) >>
+     Cases_on `inst8.inst_opcode` >> simp[]) >>
   `inst_mem_ranges inst9 s9 <> []` by
     (qpat_assum `~source_memory_reads_disjoint cpl inst9 s9` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
@@ -1432,8 +1288,9 @@ Resume focus_finalizer_selected_request_replay_own[decode_read_crossing]:
   qpat_assum `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==> _`
     (drule_all_then (assume_tac o CONJUNCT2)) >>
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `initial` |-> `vs0`,
-    `src_fn` |-> `fn7`, `s` |-> `u`, `t` |-> `s8 with vs_gas_readings := vs0.vs_gas_readings`,
-    `dst_fn` |-> `fn8`, `inst` |-> `inst8`] selected_dft_decode_observation) >>
+    `src` |-> `fn7`, `t` |-> `s8 with vs_gas_readings := vs0.vs_gas_readings`,
+    `dst` |-> `fn8`, `inst` |-> `inst8`]
+      requestCutAbortObservationTheory.request_cut_retained_observation_decode) >>
   (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >>
   simp[decode_read_at_gas_readings]
 QED
@@ -1511,21 +1368,13 @@ Resume focus_finalizer_selected_request_replay_own[decode_read_identity]:
   drule_all (SIMP_RULE bool_ss [optionTheory.OPTION_MAP_DEF, fnSimSpecTheory.cost_le_def]
     (Q.INST [`k` |-> `decode_index`, `bb` |-> `bb`,
       `d` |-> `LENGTH bb.bb_instructions - decode_index`, `q` |-> `NONE`,
-      `fuel` |-> `0`] body_decode_read_empty_revert_reloc)) >>
+      `fuel` |-> `0`] body_decode_read_revert_requests_reloc)) >>
   disch_then (choose_named ["exit_state","steps","exit_asm"]
     (map_every assume_tac o CONJUNCTS)) >>
-  drule_all decode_read_exec_block >>
-  disch_then (qspecl_then [`0`,`out.po_unit.cu_context`] (qx_choose_then `source_exit`
-    (map_every assume_tac o CONJUNCTS))) >>
-  `source_exit = exit_state` by
-    (qpat_assum `exec_block 0 _ bb s9 = Abort Revert_abort exit_state` (fn eq =>
-       qpat_assum `exec_block 0 _ bb s9 = Abort Revert_abort source_exit`
-         (mp_tac o PURE_REWRITE_RULE [eq])) >> simp_tac (srw_ss()) []) >>
-  qpat_x_assum `source_exit = exit_state` SUBST_ALL_TAC >>
   `exit_asm.as_requests = s9.vs_requests` by
-    (qpat_assum `venom_asm_terminal_rel exit_state exit_asm` mp_tac >>
-     qpat_assum `exit_state = revert_state _` (pure_once_rewrite_tac o single) >>
-     simp_tac (srw_ss()) [venom_asm_terminal_rel_def, revert_state_def, set_returndata_def]) >>
+    (qpat_assum `exit_state.vs_requests = s9.vs_requests` (SUBST1_TAC o SYM) >>
+     qpat_assum `venom_asm_terminal_rel exit_state exit_asm`
+       (ACCEPT_TAC o cj 6 o REWRITE_RULE [venom_asm_terminal_rel_def])) >>
   qexistsl_tac [`asm_fuel + (m + steps)`, `exit_asm`] >>
   conj_tac
   >- (irule asm_steps_compose_revert >> qexists_tac `ast` >>
