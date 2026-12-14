@@ -72,6 +72,45 @@ Proof
   metis_tac[]
 QED
 
+Theorem map_renamed_window_anchors:
+  (!k p v u j. ready k p v /\ u <= j /\ j <= k /\
+    (j = k \/ (EL j xs).inst_opcode = ASSERT) /\
+    RTC (pure_dda_step xs) j u /\
+    MEM (Var v) (EL u xs).inst_operands /\
+    ~writes_between xs v (MIN u p) (MAX u p) ==>
+    ?j' u'. u' <= j' /\ j' <= pos k /\
+      (j' = pos k \/ (EL j' ys).inst_opcode = ASSERT) /\
+      RTC (pure_dda_step ys) j' u' /\
+      MEM (Var (names p v)) (EL u' ys).inst_operands /\
+      ~writes_between ys (names p v) (MIN u' (pos p)) (MAX u' (pos p))) /\
+  (!k p v d. ready k p v /\ d < MIN k p /\
+    pure_decode_opcode (EL d xs).inst_opcode /\
+    MEM v (EL d xs).inst_outputs /\ ~writes_between xs v (SUC d) p ==>
+    pos d < MIN (pos k) (pos p) /\ pure_decode_opcode (EL (pos d) ys).inst_opcode /\
+    MEM (names p v) (EL (pos d) ys).inst_outputs /\
+    ~writes_between ys (names p v) (SUC (pos d)) (pos p) /\
+    !w'. MEM (Var w') (EL (pos d) ys).inst_operands ==>
+         ?w. MEM (Var w) (EL d xs).inst_operands /\ ready k d w /\ w' = names d w) ==>
+  !k p v. anchored_before xs k p v /\ ready k p v ==>
+    anchored_before ys (pos k) (pos p) (names p v)
+Proof
+  strip_tac >>
+  qsuff_tac `!src k p v. anchored_before src k p v ==> src = xs /\ ready k p v ==>
+    anchored_before ys (pos k) (pos p) (names p v)`
+  >- metis_tac[] >>
+  ho_match_mp_tac anchored_before_ind >> conj_tac >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `src = xs` SUBST_ALL_TAC
+  >- (irule (CONJUNCT1 anchored_before_rules) >> metis_tac[]) >>
+  rename1 `d < MIN k p` >>
+  qpat_assum `!k p v d. _` (qspecl_then [`k`,`p`,`v`,`d`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule (CONJUNCT2 anchored_before_rules) >> qexists_tac `pos d` >>
+  asm_rewrite_tac[] >> metis_tac[]
+QED
+
 Triviality ready_min_max:
   !ready a b. ready a /\ ready b ==> ready (MIN a b) /\ ready (MAX a b)
 Proof
@@ -303,9 +342,7 @@ Theorem read_window_opcode:
   pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT] ==>
   ~is_terminator op /\ ~is_pseudo op /\ op <> PHI /\ op <> INVOKE
 Proof
-  Cases_on `op` >>
-  simp[pure_decode_opcode_def, operand_only_opcode_def,
-       is_terminator_def, is_pseudo_def]
+  metis_tac[decode_window_opcode_facts]
 QED
 
 Theorem read_window_opcodes:
@@ -343,29 +380,76 @@ Proof
       execution_equiv_def, lookup_var_def]
 QED
 
+Theorem pure_decode_slice_rel_transport:
+  (!n k l s t. R (SUC n) k l s t /\ k < LENGTH xs /\
+     decode_fault_at (EL k xs) s ==>
+     l < LENGTH ys /\ decode_fault_at (EL l ys) t) /\
+  (!n k l s t u. R (SUC n) k l s t /\ k < LENGTH xs /\
+     (pure_decode_opcode (EL k xs).inst_opcode \/ (EL k xs).inst_opcode = ASSERT) /\
+     step_inst_base (EL k xs) s = OK u ==>
+     l < LENGTH ys /\
+     (pure_decode_opcode (EL l ys).inst_opcode \/ (EL l ys).inst_opcode = ASSERT) /\
+     ?v. step_inst_base (EL l ys) t = OK v /\
+         R n (SUC k) (SUC l) (u with vs_inst_idx := SUC s.vs_inst_idx)
+           (v with vs_inst_idx := SUC t.vs_inst_idx)) ==>
+  !n k l s t. R n k l s t /\ pure_decode_run (TAKE n (DROP k xs)) s ==>
+    pure_decode_run (TAKE n (DROP l ys)) t
+Proof
+  strip_tac >>
+  mp_tac (Q.SPEC `\is js s t. ?n k l. R n k l s t /\
+      is = TAKE n (DROP k xs) /\ js = TAKE n (DROP l ys)`
+    (Q.GEN `R` pure_decode_run_rel_transport)) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac >> rpt gen_tac >> strip_tac >>
+      Cases_on `n` >> fs[] >> rename1 `R (SUC remaining) k l s t` >>
+      `k < LENGTH xs` by
+        (CCONTR_TAC >> fs[NOT_LESS, DROP_LENGTH_TOO_LONG]) >>
+      `TAKE (SUC remaining) (DROP k xs) = EL k xs :: TAKE remaining (DROP (SUC k) xs)` by
+        simp[Once rich_listTheory.DROP_CONS_EL] >>
+      qpat_x_assum `_::_ = TAKE _ (DROP k xs)` mp_tac >>
+      qpat_assum `TAKE (SUC remaining) (DROP k xs) = _::_`
+        (pure_once_rewrite_tac o single) >>
+      simp_tac (srw_ss()) [] >> strip_tac >>
+      FIRST
+        [qpat_assum `decode_fault_at i s` (K all_tac) >>
+         qpat_assum `!n k l s t. _ ==> _`
+           (qspecl_then [`remaining`, `k`, `l`, `s`, `t`] mp_tac),
+         qpat_assum `!n k l s t u. _ ==> _`
+           (qspecl_then [`remaining`, `k`, `l`, `s`, `t`, `u`] mp_tac)] >>
+      (impl_tac >- metis_tac[]) >>
+      strip_tac >>
+      `TAKE (SUC remaining) (DROP l ys) = EL l ys :: TAKE remaining (DROP (SUC l) ys)` by
+        simp[Once rich_listTheory.DROP_CONS_EL] >>
+      metis_tac[]) >>
+  metis_tac[]
+QED
+
 Theorem pure_decode_run_execution_equiv:
   !code s t mask.
     pure_decode_run code s /\ execution_equiv mask s t /\
     EVERY (\inst. !v. MEM (Var v) inst.inst_operands ==> v NOTIN mask) code ==>
     pure_decode_run code t
 Proof
-  Induct >- simp[pure_decode_run_def] >>
   rpt gen_tac >> strip_tac >>
-  rename1 `pure_decode_run (inst::code) s` >> fs[] >>
-  qpat_x_assum `pure_decode_run (_::_) _`
-    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
-  >- (fs[decode_fault_at_def] >>
-      `eval_operand c s = eval_operand c t` by
-        (Cases_on `c` >> gvs[eval_operand_def, execution_equiv_def] >>
-         metis_tac[]) >>
-      once_rewrite_tac[pure_decode_run_def] >> disj1_tac >>
-      gvs[decode_fault_at_def]) >>
-  qpat_x_assum `_ /\ ?u. step_inst_base _ _ = OK u /\ _` strip_assume_tac >>
-  `?w. step_inst_base inst t = OK w /\ execution_equiv mask s' w` by
-    (irule read_window_step_execution_equiv >> simp[] >> qexists_tac `s` >> simp[]) >>
-  once_rewrite_tac[pure_decode_run_def] >> disj2_tac >> simp[] >>
-  first_x_assum irule >> qexistsl_tac [`mask`, `s' with vs_inst_idx := SUC s.vs_inst_idx`] >>
-  gvs[execution_equiv_def, lookup_var_def]
+  mp_tac (Q.SPEC
+    `\xs ys s t. ys = xs /\ execution_equiv mask s t /\
+        EVERY (\inst. !v. MEM (Var v) inst.inst_operands ==> v NOTIN mask) xs`
+    (Q.GEN `R` pure_decode_run_rel_transport)) >>
+  simp[] >> impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          rename1 `execution_equiv mask source target` >>
+          fs[decode_fault_at_def] >>
+          rename1 `eval_operand c source = SOME 0w` >>
+          `eval_operand c source = eval_operand c target` by
+            (Cases_on `c` >> gvs[eval_operand_def, execution_equiv_def] >> metis_tac[]) >>
+          gvs[]) >>
+      rpt gen_tac >> strip_tac >>
+      rename1 `execution_equiv mask source target` >>
+      `?w. step_inst_base i target = OK w /\ execution_equiv mask u w` by
+        (irule read_window_step_execution_equiv >> simp[] >> qexists_tac `source` >> simp[]) >>
+      qexists_tac `w` >> gvs[execution_equiv_def, lookup_var_def]) >>
+  disch_then (qspecl_then [`code`, `s`, `t`] mp_tac) >> simp[]
 QED
 
 Theorem pure_decode_run_execution_equiv_empty:

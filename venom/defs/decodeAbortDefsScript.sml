@@ -30,6 +30,16 @@ Definition pure_decode_opcode_def:
   pure_decode_opcode op <=> operand_only_opcode op /\ op <> BUMP
 End
 
+Theorem decode_window_opcode_facts:
+  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT] ==>
+  ~is_terminator op /\ ~is_pseudo op /\ op <> PHI /\ op <> INVOKE /\
+  op <> GAS /\ op <> NOP /\ op <> ALLOCA
+Proof
+  Cases_on `op` >>
+  simp[pure_decode_opcode_def, operand_only_opcode_def,
+       is_terminator_def, is_pseudo_def]
+QED
+
 Theorem decode_window_step_vars:
   (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
    pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\

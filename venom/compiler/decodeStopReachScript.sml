@@ -109,9 +109,7 @@ Proof
            (t with vs_inst_idx := SUC s.vs_inst_idx))` by
     metis_tac[decode_pure_window, decode_abort_window] >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
-    (fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
-     gvs[is_terminator_def]) >>
+    metis_tac[decode_window_opcode_facts, MEM] >>
   fs[] >> rpt strip_tac >>
   drule_all_then strip_assume_tac venomInstPropsTheory.step_preserves_control_flow >>
   gvs[step_inst_non_invoke] >> metis_tac[]
@@ -127,8 +125,7 @@ Triviality decode_window_step_fields:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `inst.inst_opcode <> INVOKE` by
-    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
+    metis_tac[decode_window_opcode_facts, MEM] >>
   `step_inst_base inst s = OK t` by
     metis_tac[step_inst_non_invoke] >>
   mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `s`, `t` |-> `t`]
@@ -331,8 +328,7 @@ Proof
   drule_all decode_abort_window >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS` by
-    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def] >>
+    metis_tac[decode_window_opcode_facts, MEM] >>
   simp[] >> rpt gen_tac >> strip_tac >>
   drule_all venomInstPropsTheory.step_preserves_control_flow >> strip_tac >>
   `t.vs_requests = s.vs_requests` by
@@ -415,6 +411,5 @@ Theorem decode_opcode_silent:
   pure_decode_opcode op \/ op = ASSERT ==>
   ~is_terminator op /\ op <> INVOKE /\ op <> GAS
 Proof
-  Cases_on `op` >>
-  simp[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def]
+  metis_tac[decode_window_opcode_facts, MEM]
 QED
