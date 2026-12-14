@@ -9,7 +9,7 @@ Ancestors
   rich_list fragGasSeqPtr instIdxIndep fragExec
   exprSimBufferEmptyExec exprSimAlloc loweringHalt list loweringStateRelDefs
   bodyFullUnwrapRun instSeqPtrLo entrySinkExtraction fragExecPtr
-  venomInst
+  venomInst allocationPtr venomExecSemantics
 
 Theorem empty_alloc_ghost_kept_at[local]:
   !ctx func cenv cx es s sa n out t PG G tn lo.
@@ -179,7 +179,7 @@ Resume empty_buffer_indexed_frames[locals_sep]:
 QED
 Finalise empty_buffer_indexed_frames
 
-Theorem empty_buffer_uniform_run:
+Theorem empty_buffer_uniform_run_kept:
   !sz header sa sb buf func cenv cx es s t ctx PG G tn.
     compile_builtin_empty_complex sz header sa = (buf,sb) /\
     fn_has_code sa sb func /\
@@ -196,6 +196,7 @@ Theorem empty_buffer_uniform_run:
       ptr_covers Gf tnf p t sz /\
       (!a. w2n w <= a /\ a < w2n w+(if header then 32 else sz) ==>
         a NOTIN tnf.t_mem) /\
+      (!i. i < s.vs_alloca_next /\ i IN tnf.t_mem ==> i IN tn.t_mem) /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       (!D lo explicit. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
@@ -215,6 +216,29 @@ Proof
   disch_then (qspecl_then [`ARB`, `PG`, `G`, `tn`] strip_assume_tac) >>
   `step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)] [p]) s = OK u` by
     gvs[run_inst_seq_def, AllCaseEqs()] >>
+  `!i. i < s.vs_alloca_next /\ i IN tn'.t_mem ==> i IN tn.t_mem` by
+    (`tn' = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)] [p]) s u tn` by
+       (qpat_assum `inst_seq_ptr ARB 0 _ _ _ _ _ _ _ _ tn'` mp_tac >>
+        qpat_assum `emitted_insts sa sm = [_]` (fn code =>
+          qpat_assum `step_inst_base (mk_inst _ ALLOCA _ _) s = OK u`
+            (fn run => simp[NoAsms, code, inst_seq_ptr_def, run]))) >>
+     Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id`
+     >- (rpt strip_tac >> qpat_x_assum `tn' = _` SUBST_ALL_TAC >>
+         drule_all fresh_alloca_taint_below_frontier >>
+         disch_then (qspec_then `tn` mp_tac) >> simp[]) >>
+     rename1 `FLOOKUP s.vs_allocas sa.cs_next_id = SOME entry` >>
+     PairCases_on `entry` >>
+     `entry1 = sz` by
+       (qpat_assum `!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==> _`
+          (qspecl_then [`sa.cs_next_id`, `(entry0,entry1)`] mp_tac) >>
+        map_every (fn tm => qpat_assum tm (rewrite_tac o single))
+          [`FLOOKUP s.vs_allocas sa.cs_next_id = SOME (entry0,entry1)`,
+           `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (w2n w,sz)`] >>
+        simp[]) >>
+     qpat_x_assum `entry1 = sz` SUBST_ALL_TAC >>
+     drule reused_alloca_step >> disch_then (qspec_then `p` assume_tac) >>
+     drule reused_alloca_memory_taint >> disch_then (qspecl_then [`p`, `tn`] assume_tac) >>
+     gvs[]) >>
   `lookup_var p u = SOME w` by gvs[eval_operand_def] >>
   `lookup_var p (u with vs_inst_idx := SUC s.vs_inst_idx) = SOME w` by
     fs[lookup_var_def] >>
@@ -269,10 +293,16 @@ Proof
   qpat_x_assum `stmt_state_rel H ctx func cenv cx es u` kall_tac >>
   drule_all compile_empty_buffer_seq_mem >> strip_tac >>
   qexistsl_tac [`p`, `w`, `finalG`, `tk`] >>
+  `!i. i < s.vs_alloca_next /\ i IN tk.t_mem ==> i IN tn.t_mem` by
+    (rpt strip_tac >>
+     qpat_assum `!i. i < s.vs_alloca_next /\ i IN tn'.t_mem ==> _` irule >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `i IN tk.t_mem` mp_tac >>
+     qpat_assum `tk.t_mem = _ DIFF _` (fn th => simp[NoAsms, th, pred_setTheory.IN_DIFF])) >>
   gvs[lookup_var_def] >>
   rpt gen_tac >> strip_tac >> suspend "path"
 QED
-Resume empty_buffer_uniform_run[sequence]:
+Resume empty_buffer_uniform_run_kept[sequence]:
   rpt gen_tac >> strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (qpat_assum `stmt_state_rel _ ctx func cenv cx es s`
@@ -284,7 +314,7 @@ Resume empty_buffer_uniform_run[sequence]:
      first_x_assum irule >> simp[allocas_from_def]) >>
   irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> gvs[]
 QED
-Resume empty_buffer_uniform_run[path]:
+Resume empty_buffer_uniform_run_kept[path]:
   `sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb` by
     (qpat_x_assum `isPREFIX sa.cs_current_insts sb.cs_current_insts` mp_tac >>
      rewrite_tac[IS_PREFIX_APPEND] >> strip_tac >>
@@ -300,7 +330,111 @@ Resume empty_buffer_uniform_run[path]:
     (mp_tac o AP_TERM ``EVERY (\i:instruction. i.inst_opcode <> DALLOCA)``) >>
   simp[EVERY_APPEND, EVERY_MEM]
 QED
-Finalise empty_buffer_uniform_run
+Finalise empty_buffer_uniform_run_kept
+
+Theorem empty_buffer_uniform_run:
+  !sz header sa sb buf func cenv cx es s t ctx PG G tn.
+    compile_builtin_empty_complex sz header sa = (buf,sb) /\
+    fn_has_code sa sb func /\
+    stmt_state_rel (H : (bool # bytes32 # type_value) list # num list)
+      ctx func cenv cx es s /\
+    fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+    sz < dimword (:256) /\
+    (if header then 32 <= sz else sz MOD 32 = 0) /\
+    ~s.vs_halted /\
+    s.vs_current_bb = sa.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+    run_inst_seq (emitted_insts sa sb) s = OK t ==>
+    ?p w Gf tnf. buf.buf_operand = Var p /\ lookup_var p t = SOME w /\
+      ptr_covers Gf tnf p t sz /\
+      (!a. w2n w <= a /\ a < w2n w+(if header then 32 else sz) ==>
+        a NOTIN tnf.t_mem) /\
+      ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
+      s.vs_alloca_next <= t.vs_alloca_next /\
+      (!D lo explicit. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
+        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+          (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
+      (!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
+        inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all empty_buffer_uniform_run_kept >>
+  disch_then (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
+  qexistsl_tac [`p`, `w`, `Gf`, `tnf`] >> simp[]
+QED
+
+Theorem empty_buffer_origin_full_kept:
+  !H0 DF lo d ctx func cenv cx es sa sb buf sz header s t PG G tn st0.
+    compile_builtin_empty_complex sz header sa = (buf,sb) /\
+    fn_has_code sa sb func /\
+    stmt_state_rel (H0 : (bool # bytes32 # type_value) list # num list)
+      ctx func cenv cx es s /\
+    fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+    sz < dimword (:256) /\
+    (if header then 32 <= sz else sz MOD 32 = 0) /\
+    ~s.vs_halted /\
+    s.vs_current_bb = sa.cs_current_bb /\
+    s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+    alloca_history func s /\ lo <= s.vs_alloca_next /\
+    (!x k. cenv.ce_return_buf = SOME (PtrVar (Var x) k) ==> not_fresh_at sa x) /\
+    (!x k. cenv.ce_return_pc = SOME (PtrVar (Var x) k) ==> not_fresh_at sa x) /\
+    (!H. valid_horizon cx st0 H es.storage_trace ==>
+      stmt_state_rel H ctx func cenv cx es s /\
+      ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
+    run_inst_seq (emitted_insts sa sb) s = OK t ==>
+    ?p w Gf tnf. buf.buf_operand = Var p /\ lookup_var p t = SOME w /\
+      ptr_covers Gf tnf p t sz /\
+      (!a. w2n w <= a /\ a < w2n w+(if header then 32 else sz) ==>
+        a NOTIN tnf.t_mem) /\
+      (!i. i < s.vs_alloca_next /\ i IN tnf.t_mem ==> i IN tn.t_mem) /\
+      ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
+      s.vs_alloca_next <= t.vs_alloca_next /\
+      alloca_history func (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+      (!H. valid_horizon cx st0 H es.storage_trace ==>
+        ghost_inv_at (DF H) lo d cenv cx es Gf tnf
+          (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+        ghost_kept_at lo cenv es sa G tn s Gf tnf) /\
+      (!D base explicit. allocas_from base s /\ base <= s.vs_alloca_next ==>
+        gas_origin_ptr_path (D,base,explicit,ctx,func,PG) (s,G,tn) []
+          (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf))
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all empty_buffer_uniform_run_kept >>
+  disch_then (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
+  qexistsl_tac [`p`, `w`, `Gf`, `tnf`] >> simp[] >>
+  conj_tac >- suspend "history" >>
+  rpt strip_tac >>
+  `stmt_state_rel H ctx func cenv cx es s /\
+   ghost_inv_at (DF H) lo d cenv cx es G tn s` by metis_tac[] >>
+  `inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (first_x_assum irule >> metis_tac[ghost_inv_at_def]) >>
+  `ghost_inv_at (DF H) lo d cenv cx es Gf tnf t /\
+   ghost_kept_at lo cenv es sa G tn s Gf tnf` by
+    (irule empty_buffer_indexed_frames >> simp[] >>
+     qexistsl_tac [`H`, `PG`, `buf`, `ctx`, `func`, `header`, `sb`, `sz`] >> simp[]) >>
+  Cases_on `d`
+  >- (fs[ghost_inv_at_def, lookup_var_def, return_buf_ptr_def,
+         stor_taint_ok_at_def, allocas_from_def] >> metis_tac[]) >>
+  rename1 `SOME pair` >> PairCases_on `pair` >>
+  fs[ghost_inv_at_def, lookup_var_def, return_buf_ptr_def,
+     stor_taint_ok_at_def, allocas_from_def] >> metis_tac[]
+QED
+Resume empty_buffer_origin_full_kept[history]:
+  drule compile_builtin_empty_complex_shape >> strip_tac >>
+  irule emitted_alloca_history >>
+  conj_tac >- simp[] >>
+  qexistsl_tac [`emitted_insts sa sb`, `s`, `sa`] >> simp[] >>
+  `alloca_inv s` by
+    (qpat_x_assum `stmt_state_rel _ _ _ _ _ _ s`
+       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
+     simp[]) >> simp[] >>
+  reverse conj_tac >- (fs[EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `isPREFIX sa.cs_current_insts sb.cs_current_insts` mp_tac >>
+  rewrite_tac[IS_PREFIX_APPEND] >> strip_tac >>
+  simp_tac (srw_ss()) [emitted_insts_def] >>
+  qpat_x_assum `sb.cs_current_insts = _` SUBST1_TAC >> simp[DROP_LENGTH_APPEND]
+QED
+Finalise empty_buffer_origin_full_kept
 
 Theorem empty_buffer_origin_full:
   !H0 DF lo d ctx func cenv cx es sa sb buf sz header s t PG G tn st0.
@@ -337,39 +471,10 @@ Theorem empty_buffer_origin_full:
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf))
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all empty_buffer_uniform_run >>
-  disch_then (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
+  drule_all empty_buffer_origin_full_kept >>
+  disch_then (qspec_then `PG` strip_assume_tac) >>
   qexistsl_tac [`p`, `w`, `Gf`, `tnf`] >> simp[] >>
-  conj_tac >- suspend "history" >>
   rpt strip_tac >>
-  `stmt_state_rel H ctx func cenv cx es s /\
-   ghost_inv_at (DF H) lo d cenv cx es G tn s` by metis_tac[] >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (first_x_assum irule >> metis_tac[ghost_inv_at_def]) >>
-  `ghost_inv_at (DF H) lo d cenv cx es Gf tnf t /\
-   ghost_kept_at lo cenv es sa G tn s Gf tnf` by
-    (irule empty_buffer_indexed_frames >> simp[] >>
-     qexistsl_tac [`H`, `PG`, `buf`, `ctx`, `func`, `header`, `sb`, `sz`] >> simp[]) >>
-  Cases_on `d`
-  >- (fs[ghost_inv_at_def, lookup_var_def, return_buf_ptr_def,
-         stor_taint_ok_at_def, allocas_from_def] >> metis_tac[]) >>
-  rename1 `SOME pair` >> PairCases_on `pair` >>
-  fs[ghost_inv_at_def, lookup_var_def, return_buf_ptr_def,
-     stor_taint_ok_at_def, allocas_from_def] >> metis_tac[]
+  qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _ /\ _`
+    (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC
 QED
-Resume empty_buffer_origin_full[history]:
-  drule compile_builtin_empty_complex_shape >> strip_tac >>
-  irule emitted_alloca_history >>
-  conj_tac >- simp[] >>
-  qexistsl_tac [`emitted_insts sa sb`, `s`, `sa`] >> simp[] >>
-  `alloca_inv s` by
-    (qpat_x_assum `stmt_state_rel _ _ _ _ _ _ s`
-       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
-     simp[]) >> simp[] >>
-  reverse conj_tac >- (fs[EVERY_MEM] >> metis_tac[]) >>
-  qpat_x_assum `isPREFIX sa.cs_current_insts sb.cs_current_insts` mp_tac >>
-  rewrite_tac[IS_PREFIX_APPEND] >> strip_tac >>
-  simp_tac (srw_ss()) [emitted_insts_def] >>
-  qpat_x_assum `sb.cs_current_insts = _` SUBST1_TAC >> simp[DROP_LENGTH_APPEND]
-QED
-Finalise empty_buffer_origin_full

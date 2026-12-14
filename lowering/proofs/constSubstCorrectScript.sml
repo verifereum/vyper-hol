@@ -2884,10 +2884,11 @@ Proof
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
-      irule protected_cell_frame_bind >> reverse conj_tac
-      >- (irule protected_cell_frame_switch >>
-          simp[state_rel_frame_result] >> metis_tac[]) >>
-      simp[protected_cell_frame_reads])
+      irule protected_cell_frame_switch >> conj_tac >>
+      (irule protected_cell_frame_bind >> reverse conj_tac
+       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
+       rpt strip_tac >> BETA_TAC >> IF_CASES_TAC >>
+       simp[protected_cell_frame_reads, protected_cell_frame_read_tail]))
   >~ [`type_stmt env ret (If e ss ss')`]
   >- (`well_typed_expr env e /\ IS_SOME (type_stmts env ret ss) /\
         IS_SOME (type_stmts env ret ss')` by
@@ -3513,7 +3514,11 @@ Resume constant_expr_replay_aux[conditional]:
   qexistsl [`Value result`, `roots ++ roots' ++ roots''`] >>
   qunabbrev_tac `result` >>
   simp[const_cells_agree_append, constant_roots_provenance_append, expr_type_def] >>
-  conj_tac >- (Cases_on `choice` >> gvs[const_result_at_def]) >>
+  conj_tac
+  >- (`(artifact_env artifact mods current_src).type_defs = get_tenv cx` by
+        (simp[artifact_env_def] >> metis_tac[get_tenv_sources]) >>
+      Cases_on `choice` >> gvs[const_result_at_def] >>
+      metis_tac[vyperTypeArgFitsTheory.type_widens_to_value_has_type]) >>
   rpt strip_tac >>
   `read_result cx pv st = (INL (BoolV choice),st)` by
     metis_tac[const_result_at_observe] >>
@@ -3521,8 +3526,12 @@ Resume constant_expr_replay_aux[conditional]:
     metis_tac[const_result_at_conditional] >>
   `conditional_result cx pv'' st = (INL (Value no_value),st)` by
     metis_tac[const_result_at_conditional] >>
+  `read_result cx pv' st = (INL yes_value,st)` by
+    metis_tac[const_result_at_observe] >>
+  `read_result cx pv'' st = (INL no_value,st)` by
+    metis_tac[const_result_at_observe] >>
   Cases_on `choice` >>
-  simp[Once evaluate_def, bind_def, switch_BoolV_def, return_def]
+  simp[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR, return_def]
 QED
 Resume constant_expr_replay_aux[struct]:
   drule_all constant_value_eval_expr_observation >>
@@ -5429,7 +5438,8 @@ Proof
       gvs[Once evaluate_def] >>
       drule vyperBareGlobalNameTheory.lookup_global_immutable_root >> simp[])
   >~ [`eval_expr cx (IfExp _ _ _ _) st = _`]
-  >- (gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
+  >- (gvs[Once evaluate_def, switch_BoolV_def, bind_def, COND_RATOR,
+          return_def, raise_def, AllCaseEqs()] >>
       rename1 `conditional_result cx pv _ = _` >>
       Cases_on `pv` >>
       gvs[conditional_result_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
@@ -5957,6 +5967,59 @@ fun const_subst_structural_ind_tac (g as (_,w)) =
     else raise Fail "const_subst induction: specialized conclusion differs"
   end;
 
+Theorem const_ifexp_arm_related[local]:
+  const_computations_related (const_results_related roots cx arm_ty) f g st /\
+  (!p s. f st = (INL p,s) ==> const_cells_agree roots s) ==>
+  const_computations_related (const_results_related roots cx ty)
+    (bind f (\p. if arm_ty = ty then conditional_result cx p
+                else bind (read_result cx p) (\v. return (Value v))))
+    (bind g (\q. if arm_ty = ty then conditional_result cx q
+                else bind (read_result cx q) (\v. return (Value v)))) st
+Proof
+  Cases_on `arm_ty = ty`
+  >- (simp[SF ETA_ss] >> MATCH_ACCEPT_TAC const_computations_related_conditional) >>
+  simp[] >> strip_tac >>
+  irule const_computations_related_bind >>
+  qexists `const_results_related roots cx arm_ty` >> simp[] >>
+  rpt strip_tac >>
+  `read_result cx x s = read_result cx y s` by
+    metis_tac[const_results_related_read] >>
+  irule const_computations_related_equal >>
+  simp[bind_def, const_results_related_def]
+QED
+
+Theorem const_computations_related_ifexp_arms:
+  const_computations_related (const_results_related roots cx ct) c c' st /\
+  (!p s. c st = (INL p,s) ==> const_cells_agree roots s) /\
+  (!s. const_cells_agree roots s ==>
+    const_computations_related (const_results_related roots cx ft) f f' s /\
+    (!p u. f s = (INL p,u) ==> const_cells_agree roots u)) /\
+  (!s. const_cells_agree roots s ==>
+    const_computations_related (const_results_related roots cx gt) g g' s /\
+    (!p u. g s = (INL p,u) ==> const_cells_agree roots u)) ==>
+  const_computations_related (const_results_related roots cx ty)
+    (bind c (\v. switch_BoolV cx v
+      (bind f (\p. if ft = ty then conditional_result cx p
+                   else bind (read_result cx p) (\w. return (Value w))))
+      (bind g (\p. if gt = ty then conditional_result cx p
+                   else bind (read_result cx p) (\w. return (Value w))))))
+    (bind c' (\v. switch_BoolV cx v
+      (bind f' (\q. if ft = ty then conditional_result cx q
+                    else bind (read_result cx q) (\w. return (Value w))))
+      (bind g' (\q. if gt = ty then conditional_result cx q
+                    else bind (read_result cx q) (\w. return (Value w)))))) st
+Proof
+  strip_tac >> irule const_computations_related_bind >>
+  qexists `const_results_related roots cx ct` >> simp[] >>
+  rpt strip_tac >> BETA_TAC >> irule const_computations_related_switch >>
+  simp[] >> `const_cells_agree roots s` by metis_tac[] >>
+  rpt conj_tac
+  >~ [`?ct roots'. const_cells_agree roots' s /\
+         const_results_related roots' cx ct x y`]
+  >- metis_tac[] >>
+  irule const_ifexp_arm_related >> metis_tac[]
+QED
+
 Theorem const_subst_structural:
   (!E e. const_subst_context roots cx env E mods art ==>
     const_subst_expr_ok roots cx env E e) /\
@@ -6000,24 +6063,14 @@ Proof
   >~ [`const_subst_expr_ok _ _ _ _ (IfExp ty a b c)`]
   >- (gvs[] >> simp[const_subst_expr_ok_def, well_typed_expr_def] >>
       rpt strip_tac >>
+      `expr_type (subst_consts_expr env' b) = expr_type b /\
+       expr_type (subst_consts_expr env' c) = expr_type c` by
+        metis_tac[const_subst_typed_annotation] >>
       simp_tac bool_ss [subst_consts_expr_def, Ntimes evaluate_def 2] >>
-      simp_tac bool_ss [SF ETA_ss, expr_type_def] >>
-      irule const_computations_related_ifexp_eval >>
-      rpt conj_tac
-      >- metis_tac[const_subst_context_expr_frame, frame_subscript_typing,
-                       optionTheory.IS_SOME_EXISTS]
-      >- (rpt strip_tac >>
-          gvs[bind_def, switch_BoolV_def, AllCaseEqs()] >>
-          drule read_result_state >> strip_tac >> gvs[] >>
-          `const_cells_agree roots s''` by
-            metis_tac[const_subst_context_expr_frame] >>
-          qpat_x_assum `(if _ then _ else _) _ = _` mp_tac >>
-          IF_CASES_TAC
-          >- (simp[] >> strip_tac >> metis_tac[const_subst_context_expr_frame]) >>
-          IF_CASES_TAC >> simp[raise_def] >> strip_tac >>
-          metis_tac[const_subst_context_expr_frame])
-      >- gvs[const_subst_expr_ok_def] >>
-      qexists `expr_type a` >> gvs[const_subst_expr_ok_def])
+      asm_simp_tac bool_ss [SF ETA_ss, expr_type_def] >>
+      irule const_computations_related_ifexp_arms >>
+      gvs[const_subst_expr_ok_def] >> rpt conj_tac >> rpt strip_tac >>
+      metis_tac[const_subst_context_expr_frame])
   >> gvs[EVERY_DEF]
   >~ [`const_subst_expr_ok _ _ _ _ (StructLit ty ns fs)`]
   >- (PairCases_on `ns` >> simp[const_subst_expr_ok_def, well_typed_expr_def] >>

@@ -269,7 +269,10 @@ Theorem extcall_return_decoded_post:
     output) Gd decoded /\
   ghost_inv_at D lo rb cenv cx ee Gd td decoded /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 Gd td /\
-  s0.vs_alloca_next <= decoded.vs_alloca_next
+  s0.vs_alloca_next <= decoded.vs_alloca_next /\
+  (!i. i < lo ==>
+    mem_bytes_at i 1 decoded.vs_memory = mem_bytes_at i 1 u.vs_memory /\
+    (i IN td.t_mem ==> i IN tm.t_mem))
 Proof
   strip_tac >>
   `ann = ret_type` by
@@ -299,6 +302,25 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [abi_valid_allocated_post_def]) >>
   qabbrev_tac `sites = abi_malformed_scratch_sites st en func` >>
   `allocas_from lo u /\ lo <= u.vs_alloca_next` by fs[ghost_inv_at_def] >>
+  `!i. i < lo ==> ~(dest <= i /\ i < dest+n) /\
+    ~abi_malformed_site_range sites u decoded i 1` by
+    (gen_tac >> disch_tac >>
+     irule decoded_prefix_byte_exterior >>
+     qpat_assum `abi_malformed_destination func cenv _ dstid dest n u`
+       (irule_at Any) >> qexists_tac `lo` >> asm_rewrite_tac[]) >>
+  `!i. i < lo ==>
+    mem_bytes_at i 1 decoded.vs_memory = mem_bytes_at i 1 u.vs_memory /\
+    (i IN td.t_mem ==> i IN tm.t_mem)` by
+    (rpt gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> ~(dest <= i /\ i < dest+n) /\ _`
+       (drule_then strip_assume_tac) >>
+     conj_tac
+     >- (qpat_assum `abi_valid_allocated_frame sites dest n u decoded`
+           (irule o REWRITE_RULE [abi_valid_allocated_frame_def]) >>
+         asm_rewrite_tac[]) >>
+     qpat_x_assum `!i. ~(dest <= i /\ i < dest+n) /\ _ ==> (i IN td.t_mem <=> _)`
+       (qspec_then `i` mp_tac) >> asm_rewrite_tac[] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   drule stmt_state_rel_local_ptrs_alloca >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx ee decoded /\
    eval_operand (Var output) decoded = SOME (n2w dest) /\

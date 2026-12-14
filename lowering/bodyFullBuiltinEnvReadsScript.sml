@@ -71,7 +71,7 @@ Proof
       simp[] >> gen_tac >> strip_tac >>
       first_x_assum drule >> strip_tac >>
       simp[expr_type_def, expr_store_bound_def, ptr_val_ok_def,
-           ghost_kept_at_def] >>
+           ghost_kept_at_def, ctor_immutable_kept_def] >>
       conj_tac
       >- (simp[expr_post_def, expr_val_rel_def, expr_val_at_def,
                expr_type_def, stmt_state_rel_start_gas_obs,

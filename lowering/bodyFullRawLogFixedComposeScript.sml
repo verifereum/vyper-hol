@@ -78,6 +78,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
       (!aid b n. aid < sm.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,n) ==>
         regions_disjoint (w2n w) 32 b n) /\
       (!name b n. local_region cenv ee.scopes u name b n ==> regions_disjoint (w2n w) 32 b n) /\
+      (!i. i < lo /\ i IN tnu.t_mem ==> i IN tn.t_mem) /\
       ghost_kept_at lo cenv ee sm G tn s Gu tnu) ==>
   (!buf data_op sm s1 ops sb alloc_sa data_sa func cenv ctx sa data ann es_call dflt
       cx st0 ee DF lo explicit PG es s0 bs s G tn G0 tn0 d word p w vals.
@@ -111,7 +112,9 @@ Theorem raw_log_fixed_data_full_from_endpoints:
         regions_disjoint (w2n w) 32 b n) /\
       eval_operands ops s = SOME (MAP event_value_to_word vals) /\
       EVERY (\op. op_taint tn op = {}) ops /\ ~s.vs_halted /\
-      s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
+      s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts) /\
+    ((?H. valid_horizon cx st0 H ee.storage_trace) ==>
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 s tn) ==>
     ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
       expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
@@ -124,7 +127,8 @@ Theorem raw_log_fixed_data_full_from_endpoints:
       ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) G2 tn2 u /\
       (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
         ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G2 u) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2) ==>
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2 /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 u tn2) ==>
   (!buf data_op sm s1 ops sb alloc_sa data_sa func cenv ctx sa data ann es_call dflt
       cx st0 ee DF lo explicit PG es s0 bs s G tn G0 tn0 d word p w vals.
     cx.txn.is_static /\
@@ -236,7 +240,8 @@ Theorem raw_log_fixed_data_full_from_endpoints:
         ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) v (Lit 0w) G tn t /\
         (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
           ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G t) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 t tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r))
 Proof
   disch_then (mk_asm "alloc_endpoint") >>
@@ -275,6 +280,7 @@ Proof
          regions_disjoint (w2n w) 32 b n) /\
       (!name b n. local_region cenv es.scopes u name b n ==>
          regions_disjoint (w2n w) 32 b n) /\
+      (!i. i < lo /\ i IN tnu.t_mem ==> i IN tn0.t_mem) /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tnu` by
     (asm "alloc_endpoint" irule >> simp[] >>
      qexistsl [`call_sa`, `call_sb`, `data`, `ARB`, `ret_ty`, `topics`, `ARB`, `vv`] >>
@@ -405,7 +411,8 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
       ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
       ptr_val_ok cx (post_value_type cenv data) (BytesV bs) data_op G1 tn1 t /\
       (~is_word_type (post_value_type cenv data) ==> ptr_buf_ok cenv data data_op G1 t) /\
-      ghost_kept_at lo cenv es sd Gu tnu u G1 tn1` by
+      ghost_kept_at lo cenv es sd Gu tnu u G1 tn1 /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx u tnu t tn1` by
     (gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
                          Qdata H (INL _) mid G1 tn1 t`
@@ -425,6 +432,23 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
       expr_post H ctx func cenv cx data es sa sm s0 mid (BytesV bs) data_op t` by
     (rpt strip_tac >> irule raw_log_fixed_data_reanchor >>
      simp[] >> qexists `u` >> simp[] >> metis_tac[]) >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 t tn1` by
+    (gen_tac >> strip_tac >>
+     `valid_horizon cx st0 H es.storage_trace` by simp[] >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+       (qspec_then `H` (drule_then strip_assume_tac)) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ _ _ sd _ _ _ _ _ _ /\ _`
+       (qspec_then `H` (drule_then strip_assume_tac)) >>
+     simp[NoAsms,ctor_immutable_kept_def] >>
+     rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     qpat_assum `ctor_immutable_kept lo _ cenv cx u tnu t tn1`
+       (drule_all_then strip_assume_tac o REWRITE_RULE [ctor_immutable_kept_def]) >>
+     conj_tac >- simp[] >>
+     gen_tac >> strip_tac >>
+     qpat_assum `!i. i < lo /\ i IN tnu.t_mem ==> _` irule >>
+     conj_tac >- decide_tac >>
+     qpat_assum `!i. off <= i /\ _ ==> i IN tnu.t_mem` irule >> simp[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     ?word.
       expr_post H ctx func cenv cx data es sa sm s0 mid (BytesV bs) data_op t /\
@@ -527,11 +551,12 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
     ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) Gf tnf uf /\
     (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
       ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) Gf uf) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 Gf tnf` by
+    ghost_kept_at lo cenv es sa G0 tn0 s0 Gf tnf /\
+    ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 uf tnf` by
     (asm "tail_endpoint" irule >> simp[] >>
      qexists `sa` >>
      qpat_assum `compile_alloc_buffer 32 sa = _` (irule_at Any) >>
-     qexistsl [`word`, `w`, `sm`, `s1`, `p`, `ops`, `data_op`, `data`] >> simp[] >>
+     qexistsl [`word`, `w`, `sm`, `s1`, `p`, `ops`, `data_op`] >> simp[] >>
      asm_x "tail_endpoint" kall_tac >>
      `sd.cs_next_var <= sm.cs_next_var` by
        (qpat_assum `lower_value compile_expr cenv (expr_type data) data sd = _` mp_tac >>

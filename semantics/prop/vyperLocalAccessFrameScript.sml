@@ -185,6 +185,10 @@ QED
 Resume eval_expr_memory_access[ifexp]:
   simp[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
   rpt strip_tac >>
+  qpat_x_assum `switch_BoolV _ _ _ _ _ = _` mp_tac >>
+  simp[switch_BoolV_def, bind_def, return_def, raise_def,
+       COND_RATOR, AllCaseEqs()] >>
+  rpt strip_tac >>
   rename1 `conditional_result cx raw mid = _` >>
   `raw = PlaceR (MemoryPlace id path)` by
     (qpat_x_assum `conditional_result _ _ _ = _` mp_tac >>
@@ -193,10 +197,6 @@ Resume eval_expr_memory_access[ifexp]:
         AllCaseEqs()] >> gvs[] >> pop_assum mp_tac >> IF_CASES_TAC >>
      simp[bind_def, return_def, AllCaseEqs()] >> rw[] >>
      BasicProvers.every_case_tac >> gvs[]) >> gvs[] >>
-  qpat_x_assum `switch_BoolV _ _ _ _ _ = _` mp_tac >>
-  simp[switch_BoolV_def, bind_def, return_def, raise_def,
-       COND_RATOR, AllCaseEqs()] >>
-  rpt strip_tac >>
   qpat_x_assum `!y. _` (fn th =>
     map_every (fn e => mp_tac (SIMP_RULE (srw_ss()) [] (Q.SPEC e th)))
       [`e0`, `e1`]) >>
@@ -378,9 +378,9 @@ QED
 Resume evaluate_unwritten_local[ifexp]:
   rpt strip_tac >>
   gvs[Once evaluate_def, bind_def, switch_BoolV_def,
-      AllCaseEqs(), return_def, raise_def] >>
+      COND_RATOR, AllCaseEqs(), return_def, raise_def] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
-  gvs[COND_RATOR, AllCaseEqs(), raise_def] >> metis_tac[]
+  gvs[] >> metis_tac[]
 QED
 Resume evaluate_unwritten_local[struct]:
   rpt strip_tac >>

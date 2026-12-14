@@ -9,6 +9,7 @@
  *)
 Theory bodyFullTargetDefs
 Ancestors
+  vyperSubscriptOverlap
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
   gasExemptCertMods[qualified] gasExemptOriginMods[qualified] sourceExemptMods[qualified]
   exprSimDefs unitMemInv contextRawReachable
@@ -161,7 +162,9 @@ Definition imm_target_place_sim_full_def:
              FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
                | SOME imms => get_source_immutables src imms) id = SOME (itv,iv)
              ==> fixed_shape_path itv path) /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+            cenv cx s0 tn0 t tn)
         (\H res ee gt q.
           expr_exit res q /\ halt_exit H cx ee res q /\
           (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
@@ -213,7 +216,9 @@ Definition target_sim_full_def:
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv pv r G tn t /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+            cenv cx s0 tn0 t tn)
         (\H res ee gt q.
           expr_exit res q /\ halt_exit H cx ee res q /\
           (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
@@ -271,7 +276,9 @@ Definition target_place_sim_full_def:
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv (PlaceR p) r G tn t /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+            cenv cx s0 tn0 t tn)
         (\H res ee gt q.
           expr_exit res q /\ halt_exit H cx ee res q /\
           (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
@@ -336,7 +343,9 @@ Definition assign_target_place_sim_full_def:
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv (PlaceR p) r G tn t /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+            cenv cx s0 tn0 t tn)
         (\H res ee gt q.
           expr_exit res q /\ halt_exit H cx ee res q /\
           (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))

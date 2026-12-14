@@ -358,7 +358,13 @@ Theorem immutable_holds_field[local]:
     ALOOKUP fs fld = SOME ftv /\
     evaluate_type (get_tenv cx) (StructT sid) = SOME (StructTV fs) /\
     evaluate_type (get_tenv cx) ann = SOME ftv /\
-    read_result cx tv' es = (INL fv, es) ==>
+    read_result cx tv' es = (INL fv, es) /\
+    (immutable_holds (cenv with ce_is_ctor := F) cx (StructT sid) tv w es s \/
+     (tv' = Value fv /\
+      !base.
+        (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+          SOME base ==>
+        w2n (base + w) + struct_field_offset fields fld < dimword (:256))) ==>
     immutable_holds cenv cx ann tv' (w + n2w (struct_field_offset fields fld))
       es s
 Proof
@@ -487,6 +493,11 @@ Theorem attr_vv_post:
             read_result cx tv' es1 = (INL fv, es1)) /\
     (!id path'. tv' = PlaceR (MemoryPlace id path') <=>
        ?path. path' = path ++ [AttrSubscript fld] /\ tv = PlaceR (MemoryPlace id path)) /\
+    (vv_loc bvv = LocCode /\
+     ~immutable_holds (cenv with ce_is_ctor := F) cx (StructT sid) tv w es1 q ==>
+      (!vals fv. read_result cx tv es1 = (INL (StructV vals),es1) /\
+        ALOOKUP vals fld = SOME fv ==> tv' = Value fv) /\
+      w2n w + attr_offset cenv (StructT sid) LocCode fld < dimword (:256)) /\
     vv_place_ptr cenv cx es1 q tv' (LocatedValue ann (mk_ptr dst (vv_loc bvv))) ==>
     vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sn s0 es1 tv'
       (LocatedValue ann (mk_ptr dst (vv_loc bvv))) q
@@ -532,7 +543,13 @@ Proof
             mp_tac val_in_memory_word_type >>
           simp[wordsTheory.WORD_ADD_0])
       >~ [`immutable_holds`]
-      >- (irule immutable_holds_field >> simp[] >> metis_tac[]) >>
+      >- (irule immutable_holds_field >> simp[] >>
+          qexistsl_tac [`fs`, `sid`, `tv`, `vals`] >> simp[] >>
+          Cases_on `immutable_holds (cenv with ce_is_ctor := F) cx
+                      (StructT sid) tv w es1 q` >> simp[] >>
+          imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+          fs[immutable_base_zero_def, wordsTheory.WORD_ADD_0] >>
+          Cases_on `cenv.ce_imm_alloca` >> gvs[wordsTheory.WORD_ADD_0]) >>
       drule struct_field_slot_exists >> strip_tac >>
       drule_all read_storage_slot_field >> strip_tac >> gvs[] >>
       drule_all storage_range_agree_field >> strip_tac >>
@@ -887,6 +904,25 @@ Proof
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
   `vv_place_ptr cenv cx fe t1 tv2 (LocatedValue ann (mk_ptr p (vv_loc bvv)))` by
     fs[] >>
+  `vv_loc bvv = LocCode ==>
+   immutable_holds cenv cx (StructT sid) btv w (fe with gas_obs := []) t1` by
+    (strip_tac >>
+     `vv_holds cenv cx (StructT sid) btv bvv (fe with gas_obs := []) t` by
+       (qpat_assum `vv_post H _ _ _ _ obj _ _ sm _ _ _ _ t`
+          (mp_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [vv_post_def]) >>
+        simp[]) >>
+     drule_all base_vv_holds_struct >> strip_tac >>
+     `t1.vs_memory = t.vs_memory` by fs[update_var_def] >>
+     `stmt_state_rel H ctx func cenv cx (fe with gas_obs := []) t1` by
+       (qpat_assum `vv_post H _ _ _ _ obj _ _ sb _ _ _ _ _`
+          (mp_tac o CONJUNCT1 o REWRITE_RULE [vv_post_def]) >>
+        simp[markerTheory.Abbrev_def, stmt_state_rel_inst_idx]) >>
+     `stmt_state_rel H ctx func cenv cx (fe with gas_obs := []) t` by
+       (qpat_assum `vv_post H _ _ _ _ obj _ _ sm _ _ _ _ t`
+          (mp_tac o CONJUNCT1 o REWRITE_RULE [vv_post_def]) >> simp[]) >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def] >>
+     metis_tac[immutable_holds_memory_cong]) >>
   drule select_result_memory_place >> strip_tac >> gvs[] >>
   irule vv_post_mk_ptr_refs >> conj_tac
   >- (qpat_x_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ bvv t1` mp_tac >>
@@ -894,7 +930,24 @@ Proof
       simp[vv_post_def, vv_at_def, vv_loc_def, vv_location_def, vv_refs_def]) >>
   irule attr_vv_post >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >>
-  rpt strip_tac >> gvs[]
+  rpt strip_tac >> gvs[] >>
+  `btv = Value (StructV vals)` by
+    (qpat_x_assum `immutable_holds cenv _ _ _ _ _ _`
+       (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) o
+        REWRITE_RULE [immutable_holds_def]) >>
+     qpat_x_assum `sub_layout _ _ _ _ _ \/ _` strip_assume_tac
+     >- (qpat_assum `~immutable_holds _ _ _ _ _ _ _`
+           (fn th => SUBGOAL_THEN (dest_neg (concl th))
+             (fn held => CONTR_TAC (MP (NOT_ELIM th) held))) >>
+         PURE_REWRITE_TAC [immutable_holds_def] >>
+         rename1 `FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off)` >>
+         qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`, `tvt`, `v`] >> simp[]) >>
+     gvs[read_result_def, return_def])
+  >- gvs[select_result_def, evaluate_subscripts_def, bind_def, lift_sum_def,
+         lift_option_type_def, return_def] >>
+  gvs[] >> drule_all exprSimCopyTheory.immutable_holds_bounds >> strip_tac >>
+  fs[attr_offset_def, type_memory_size_def] >>
+  drule_all struct_field_offset_le >> decide_tac
 QED
 
 Theorem attr_vv_sim[local]:

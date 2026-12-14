@@ -90,9 +90,9 @@ Proof
       imp_res_tac lookup_flag_mem_scopes >> gvs[])
   >- (rpt strip_tac >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def,
-          switch_BoolV_def, AllCaseEqs(), return_def, raise_def] >>
+          switch_BoolV_def, COND_RATOR, AllCaseEqs(), return_def, raise_def] >>
       imp_res_tac read_result_state >> imp_res_tac conditional_result_state >> gvs[] >>
-      gvs[COND_RATOR, AllCaseEqs(), raise_def] >> metis_tac[])
+      metis_tac[])
   >- (rpt strip_tac >> gvs[Once evaluate_def, return_def])
   >- (rpt strip_tac >> gvs[named_exprs_can_mutate_map] >>
       gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >> metis_tac[])

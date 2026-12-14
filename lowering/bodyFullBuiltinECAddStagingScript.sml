@@ -127,6 +127,7 @@ Theorem ecadd_staging_full:
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t2,G2,tn2) [] (OK u,Gu,tnu) /\
       ghost_kept_at lo cenv es2 s2 G2 tn2 t2 Gu tnu /\ wb_frame cenv es2 es2 s2 t2 u /\
+      ctor_immutable_kept lo [] cenv cx t2 tn2 u tnu /\
       ghost_inv_at (DF H) lo d cenv cx es2 Gu tnu u /\ stmt_state_rel H ctx func cenv cx es2 u /\
       local_ptrs_rel func cenv es2.scopes u /\
       ptr_covers Gu tnu src u (w2n an) /\ ptr_covers Gu tnu dst u (w2n (64w:256 word)) /\

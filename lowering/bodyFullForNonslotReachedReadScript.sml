@@ -98,9 +98,15 @@ Proof
       ?name path. rv = PlaceR (MemoryPlace name path))` (map_every assume_tac o CONJUNCTS)
   >- (qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
         (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+      Cases_on `loc = LocCode`
+      >- (qpat_assum `(?src id. rv = _) \/ _` mp_tac >>
+          rpt strip_tac >> gvs[]) >>
       irule for_array_iterator_location >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[]) >>
+      goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
+      rpt strip_tac >>
+      qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
+      fs[vv_location_def] >> rpt strip_tac >> gvs[vv_location_def]) >>
   drule_then assume_tac read_result_gas_obs >>
   qpat_x_assum `loc = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
   `env.type_defs = get_tenv cx` by

@@ -60,7 +60,8 @@ Theorem body_full_memory_stage_frame_path:
       FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
       (!name a len. local_region cenv es.scopes s name a len ==>
         off+sz <= a \/ a+len <= off) /\
-      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem)
+      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
+    ctor_immutable_kept lo [] cenv cx s tn t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all body_full_alloc_buffer_path >>
@@ -142,7 +143,8 @@ Proof
       simp[]) >>
   conj_tac >- suspend "state" >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- suspend "frame" >> suspend "taint"
+  conj_tac >- suspend "frame" >>
+  conj_tac >- suspend "taint" >> suspend "immutable_frame"
 QED
 
 Resume body_full_memory_stage_frame_path[source]:
@@ -266,6 +268,27 @@ Resume body_full_memory_stage_frame_path[taint]:
   `regions_disjoint b n off sz` by metis_tac[] >>
   `~(b <= i /\ i < b+n)` by (fs[regions_disjoint_def] >> decide_tac) >>
   `i IN tn1.t_mem` by metis_tac[] >> metis_tac[]
+QED
+
+Resume body_full_memory_stage_frame_path[immutable_frame]:
+  simp[ctor_immutable_kept_def] >>
+  qx_genl_tac [`src`, `id`, `off`, `imm_ty`, `itv`] >> strip_tac >> conj_tac
+  >- (qpat_assum `typed_copy_state_frame _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE
+           [typed_copy_state_frame_def, typed_copy_frame_def]) >>
+      `off + type_memory_size itv <= b` by
+        (irule LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>
+      qpat_assum `!a len. a+len <= _ \/ _ <= a ==> _`
+        (qspecl_then [`off`, `type_memory_size itv`] mp_tac) >> simp[]) >>
+  rpt strip_tac >>
+  `~(b <= i /\ i < b+n)` by
+    (irule (DECIDE ``!i off len lo b n:num.
+       off + len <= lo /\ lo <= b /\ i < off + len ==> ~(b <= i /\ i < b+n)``) >>
+     qexistsl_tac [`type_memory_size itv`, `lo`, `off`] >> simp[]) >>
+  qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tn1.t_mem)`
+    (qspec_then `i` mp_tac) >>
+  qpat_assum `!i. _ ==> (i IN tn1.t_mem <=> i IN tn.t_mem)`
+    (qspec_then `i` mp_tac) >> simp[]
 QED
 
 Finalise body_full_memory_stage_frame_path

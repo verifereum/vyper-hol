@@ -4301,7 +4301,9 @@ val linked_ctor_conditional_body_goal =
       cx RetQ ctor_ce NoneT ==>
     stmt_frag_full_mods
       (DF,lo,d,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
-      cx NoLoop RetQ ctor_ce (stmts_env ctor_ce NoLoop NoneT cpkg6)
+      cx NoLoop RetQ ctor_ce
+      (bodyPtrDefs$stmts_accesses ctor_ce.ce_modules cpkg6)
+      (stmts_env ctor_ce NoLoop NoneT cpkg6)
       (stmts_env (gas_shadow_env T ctor_ce) NoLoop NoneT (MAP gas_shadow_stmt cpkg6))
       (eval_stmts cx cpkg6) src_es`;
 
@@ -4323,7 +4325,9 @@ fun linked_ctor_body_except_frame_tac frame =
       cx RetQ ctor_ce NoneT ==>
     stmt_frag_full_mods
       (DF,lo,disp,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
-      cx NoLoop RetQ ctor_ce (stmts_env ctor_ce NoLoop NoneT cpkg6)
+      cx NoLoop RetQ ctor_ce
+      (bodyPtrDefs$stmts_accesses ctor_ce.ce_modules cpkg6)
+      (stmts_env ctor_ce NoLoop NoneT cpkg6)
       (stmts_env (gas_shadow_env T ctor_ce) NoLoop NoneT (MAP gas_shadow_stmt cpkg6))
       (eval_stmts cx cpkg6)
       (es0 with <|gas_obs := gs; outcomes := SOME (MAP SND (call_trace ^frame))|>)` >-
@@ -4340,7 +4344,7 @@ fun linked_ctor_body_except_frame_tac frame =
          (qpat_assum `get_tenv cx = type_env_all_modules mods` SUBST1_TAC >>
           FIRST_ASSUM ACCEPT_TAC) ORELSE simp[NoAsms])) >>
      qpat_assum `!DF lo d PG RetQ env env' bindings src_es.
-         _ ==> stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ src_es` irule >>
+         _ ==> stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ _ src_es` irule >>
      rpt conj_tac >>
      FIRST [FIRST_ASSUM ACCEPT_TAC,
             qexists_tac `bindings` >> FIRST_ASSUM ACCEPT_TAC,
@@ -4350,12 +4354,12 @@ fun linked_ctor_body_except_frame_tac frame =
 val linked_ctor_body_at_return_frame_tac =
   qpat_assum `!DF lo disp PG RetQ gs.
     frame_ret_ok_full_mods mods _ cx RetQ ctor_ce NoneT ==>
-    stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ _`
+    stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ _ _`
     (drule_then assume_tac) >>
   qpat_x_assum `!gs. stmt_frag_full_mods
     (linked_ret_DF,imm_len_mods mods,NONE,deploy_unit.cu_context,
      shadow_unit.cu_context,[],fn,shadow_fn)
-    cx NoLoop _ ctor_ce _ _ (eval_stmts cx cpkg6) _`
+    cx NoLoop _ ctor_ce _ _ _ (eval_stmts cx cpkg6) _`
     (mk_asm "linked_ctor_body_frag");
 
 (* Constant substitution cannot introduce a loop-control escape.  Preserve
@@ -8544,7 +8548,13 @@ val linked_registered_body_apply_premises_tac =
 val linked_registered_body_apply_close_tac =
   qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx`
     (PURE_REWRITE_TAC o single o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
-  simp[NoAsms, Abbr `native_Q`, Abbr `native_R`, Abbr `native_ret`, Abbr `installed`];
+  disch_then (mp_then Any irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono) >>
+  reverse conj_tac >-
+    (simp[NoAsms, Abbr `native_R`, Abbr `native_ret`, Abbr `installed`] >>
+     rpt gen_tac >> strip_tac >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  simp[NoAsms, Abbr `native_Q`] >>
+  rpt gen_tac >> disch_then (qx_choose_then `body_ce` strip_assume_tac) >>
+  qexists_tac `body_ce` >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC;
 
 (* Prepend the very path that selected the body witness and run the
    native consumer without weakening its focus and terminal alternatives. *)

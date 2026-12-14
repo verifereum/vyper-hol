@@ -145,6 +145,9 @@ Theorem extcall_default_unwrap_store_entry:
   (!name b len. local_region cenv ee.scopes u name b len ==>
       regions_disjoint (w2n dw) n b len) ==>
   ?v z G' tn' sw.
+    (!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len u.vs_memory) /\
+    (!i. i < lo /\ i IN tn'.t_mem ==> i IN ta.t_mem) /\
     read_result cx tv ee = (INL v,ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,Ga,ta) [] (OK z,G',tn') /\
@@ -236,7 +239,7 @@ Proof
         type_memory_size rt < 2**64` by (simp[] >> (gvs[])) >>
   `!v. read_result cx tv ee = (INL v,ee) ==> value_has_type ptv v` by metis_tac[] >>
   `sm.cs_next_id <= sn.cs_next_id` by decide_tac >>
-  drule_all unwrap_value_origin_ptr >>
+  drule_all unwrap_value_origin_ptr_lo_frame >>
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choose_then `v` (qx_choose_then `z` (qx_choose_then `G'`
       (qx_choose_then `tn'` strip_assume_tac))))) >>

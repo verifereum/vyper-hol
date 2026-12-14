@@ -940,6 +940,18 @@ Proof
   qexistsl [`G`,`G'`,`gs`,`mid`,`s`,`sm`,`sn`,`tn`,`tn'`,`u`] >> simp[]
 QED
 
+Theorem subscript_ctor_immutable_kept:
+  ctor_immutable_kept lo (expr_accesses ce.ce_modules obj) ce cx s0 tn0 s tn /\
+  ctor_immutable_kept lo (expr_accesses ce.ce_modules idx) ce cx s tn u tu ==>
+  ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript ann obj idx)) ce cx s0 tn0 u tu
+Proof
+  strip_tac >> drule_all_then assume_tac ctor_immutable_kept_append >>
+  irule ctor_immutable_kept_accesses_mono >> goal_assum (drule_at Any) >>
+  simp[expr_accesses_def, accesses_expr_def, reached_functions_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
 (* Package the bounds-and-address tail at the successful index endpoint.
    The canonical horizon chooses one endpoint; the two child posts at each
    horizon then establish its joint post without running the tail again. *)
@@ -956,6 +968,8 @@ Theorem subscript_captured_fixed_outcome:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
+  ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+    ce cx s0 tn0 s tn /\
   (!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
   EVERY (\op. eval_operand op u = eval_operand op s /\
     (!x. op = Var x ==> not_fresh_at sn x)) p.ptr_refs /\
@@ -964,6 +978,8 @@ Theorem subscript_captured_fixed_outcome:
   ptr_vv_ok cx (post_value_type ce obj) (PlaceR (MemoryPlace id path))
     (LocatedValue t p) mid G tn s /\
   ghost_kept_at lo ce (mid with gas_obs := gs) sm G tn s G' tn' /\
+  ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules idx)
+    ce cx s tn u tn' /\
   ptr_val_ok cx (post_value_type ce idx) key iop G' tn' u /\
   vv_store_bound cx (post_value_type ce obj) (lowered_value_type ce obj)
     mid (PlaceR (MemoryPlace id path)) (LocatedValue t p) s /\
@@ -1016,7 +1032,9 @@ Theorem subscript_captured_fixed_outcome:
        (!t' p'. LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := p.ptr_refs) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz /\
+       ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules (Subscript et obj idx))
+         ce cx s0 tn0 z tnz)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
@@ -1062,6 +1080,19 @@ Proof
     (qpat_assum `_ with <|vs_vars := _; vs_inst_idx := _|> = u`
        (mp_tac o Q.AP_TERM `\z. z.vs_alloca_next`) >> simp[]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
+  `q.vs_memory = u.vs_memory` by
+    (qpat_assum `q with <|vs_vars := _; vs_inst_idx := _|> = u`
+       (mp_tac o Q.AP_TERM `\st. st.vs_memory`) >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx))
+       ce cx s0 tn0 u tn'` by
+    (irule subscript_ctor_immutable_kept >> qexistsl_tac [`s`,`tn`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx))
+       ce cx s0 tn0 q tnq` by
+    (qpat_assum `q.vs_memory = _` (fn mem =>
+       qpat_assum `tnq.t_mem = _` (fn taint =>
+         REWRITE_TAC[ctor_immutable_kept_def, mem, taint])) >>
+     qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 u tn'`
+       (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])) >>
   qpat_assum `!H' D'. _ ==> vv_post H' _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspecl_then [`H`,`DF H`] mp_tac) >>
   simp[] >> decide_tac
