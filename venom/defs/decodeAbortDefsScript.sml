@@ -89,6 +89,34 @@ Proof
   qexists_tac `EL i xs` >> simp[decode_fault_at_def] >> metis_tac[MEM_EL, decode_fault_at_def]
 QED
 
+Theorem pure_decode_run_rel_transport:
+  (!i is js s t. R (i::is) js s t /\ decode_fault_at i s ==>
+    ?j jt. js = j::jt /\ decode_fault_at j t) /\
+  (!i is js s t u. R (i::is) js s t /\
+      (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+      step_inst_base i s = OK u ==>
+    ?j jt v. js = j::jt /\ (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT) /\
+      step_inst_base j t = OK v /\
+      R is jt (u with vs_inst_idx := SUC s.vs_inst_idx)
+        (v with vs_inst_idx := SUC t.vs_inst_idx)) ==>
+  !xs ys s t. pure_decode_run xs s /\ R xs ys s t ==> pure_decode_run ys t
+Proof
+  strip_tac >> Induct >- simp[pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac >> rename1 `pure_decode_run (i::is) s` >>
+  qpat_x_assum `pure_decode_run (_::_) s` mp_tac >>
+  PURE_ONCE_REWRITE_TAC [pure_decode_run_def] >>
+  disch_then DISJ_CASES_TAC
+  >- (`?j jt. ys = j::jt /\ decode_fault_at j t` by metis_tac[] >>
+      simp[pure_decode_run_def]) >>
+  qpat_x_assum `_ /\ ?u. step_inst_base _ _ = OK u /\ _`
+    (CONJUNCTS_THEN2 assume_tac (qx_choose_then `u` strip_assume_tac)) >>
+  `?j jt v. ys = j::jt /\ (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT) /\
+     step_inst_base j t = OK v /\ R is jt (u with vs_inst_idx := SUC s.vs_inst_idx)
+       (v with vs_inst_idx := SUC t.vs_inst_idx)` by metis_tac[] >>
+  qpat_assum `ys = _::_` (fn th => REWRITE_TAC [th, Once pure_decode_run_def]) >>
+  metis_tac[]
+QED
+
 Theorem pure_decode_run_state_transport:
   (!inst s t. R s t /\ decode_fault_at inst s ==> decode_fault_at inst t) /\
   (!inst s t u. (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
@@ -98,8 +126,16 @@ Theorem pure_decode_run_state_transport:
             (v with vs_inst_idx := SUC t.vs_inst_idx)) ==>
   !xs s t. pure_decode_run xs s /\ R s t ==> pure_decode_run xs t
 Proof
-  strip_tac >> Induct >> simp[pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac >> metis_tac[]
+  strip_tac >>
+  mp_tac (Q.SPEC `\xs ys s t. ys = xs /\ R s t` (Q.GEN `R` pure_decode_run_rel_transport)) >>
+  simp_tac (srw_ss()) [] >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      qpat_assum `!inst s t u. _` (qspecl_then [`i`, `s`, `t`, `u`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Definition writes_between_def:
