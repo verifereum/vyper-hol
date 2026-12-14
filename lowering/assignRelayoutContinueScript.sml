@@ -44,7 +44,7 @@ Theorem assign_relayout_store_post_path:
     ?t. (!H. valid_horizon cx st0 H es1.storage_trace ==>
           stmt_state_rel H ctx func cenv cx
             (es1 with scopes := pre ++
-              (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) t) /\
+              (scope |+ (id, entry with value := v)) :: rest) t) /\
         ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
         t.vs_inst_idx = LENGTH sf.cs_current_insts /\
         (!x. not_fresh_at sb x ==> lookup_var x t = lookup_var x s) /\
@@ -53,7 +53,7 @@ Theorem assign_relayout_store_post_path:
         gas_marked_path F ctx func s 0 (OK t) /\
         alloca_frame cenv es1 sb s cenv
           (es1 with scopes := pre ++
-            (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) t
+            (scope |+ (id, entry with value := v)) :: rest) t
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `?H. valid_horizon _ _ H _` (qx_choose_then `H0` assume_tac) >>
@@ -88,7 +88,7 @@ Proof
   `stmt_state_rel H0 ctx func cenv cx es1 s` by metis_tac[] >>
   `not_fresh_at sb p` by metis_tac[local_ptrs_reserved_def] >>
   `MAP FDOM (pre ++
-      (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) =
+      (scope |+ (id, entry with value := v)) :: rest) =
     MAP FDOM es1.scopes` by
     (drule find_containing_scope_structure >> strip_tac >>
      gvs[finite_mapTheory.FDOM_FUPDATE, finite_mapTheory.FLOOKUP_DEF,
@@ -112,7 +112,7 @@ Resume assign_relayout_store_post_path[direct]:
   `!H. valid_horizon cx st0 H es1.storage_trace ==>
      stmt_state_rel H ctx func cenv cx
        (es1 with scopes := pre ++
-         (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+         (scope |+ (id, entry with value := v)) :: rest) t` by
     (rpt strip_tac >>
      `stmt_state_rel H ctx func cenv cx es1 s` by metis_tac[] >>
      irule stmt_state_rel_write_local_copy_effect >>
@@ -205,7 +205,7 @@ Resume assign_relayout_store_post_path[staged]:
   `!H. valid_horizon cx st0 H es1.storage_trace ==>
      stmt_state_rel H ctx func cenv cx
        (es1 with scopes := pre ++
-         (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+         (scope |+ (id, entry with value := v)) :: rest) t` by
     (rpt strip_tac >>
      `stmt_state_rel H ctx func cenv cx es1 u` by metis_tac[] >>
      irule stmt_state_rel_write_local_copy_effect >>
@@ -241,7 +241,7 @@ Resume assign_relayout_store_post_path[staged]:
      qexistsl_tac [`H0`, `ctx`, `cx`, `func`] >> first_assum ACCEPT_TAC) >>
   `alloca_frame cenv es1 sb s cenv
     (es1 with scopes := pre ++
-      (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+      (scope |+ (id, entry with value := v)) :: rest) t` by
     (irule (INST_TYPE [alpha |-> ``:256``] alloca_frame_local_store) >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
      (reverse conj_tac

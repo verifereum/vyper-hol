@@ -92,7 +92,7 @@ Proof
   `not_local_ptr c (ee with gas_obs := []).scopes p` by
     (irule local_ptrs_reserved_not_live >> simp[] >> metis_tac[]) >>
   `cenv_top_ext old c
-    ((sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)` by
+    ((sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)` by
     (irule cenv_top_ext_declare_local >> simp[] >>
      qexistsl_tac [`id`, `sa0`, `st`, `typ`] >>
      gvs[lookup_scopes_def, AllCaseEqs()]) >>
@@ -140,13 +140,13 @@ Proof
        (qspecl_then [`aid`, `off`, `z`] mp_tac) >>
      `aid <> inst.inst_id /\ aid < sb.cs_next_id` by decide_tac >> simp[]) >>
   `alloca_frame old es sa0 salloc c ((ee with gas_obs := []) with scopes :=
-    (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest) t` by
+    (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest) t` by
     (irule (Q.INST [`aid0` |-> `inst.inst_id`, `sa1` |-> `sb`]
       alloca_frame_declare_local_store) >>
      goal_assum (drule_at (Pat `alloca_frame _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `FLOOKUP c.ce_vars id = SOME (PtrVar (Var p) sz)`)) >>
      goal_assum (drule_at (Pat `lookup_var p s = SOME w`)) >>
-     simp[] >> qexists_tac `<|assignable := T; type := tyv; value := v; popped := []|>` >> simp[] >> qexistsl_tac [`inst`, `sb`] >> simp[] >>
+     simp[] >> qexists_tac `<|assignable := T; type := tyv; value := v|>` >> simp[] >> qexistsl_tac [`inst`, `sb`] >> simp[] >>
      rpt strip_tac >> metis_tac[]) >>
   `!x u. not_fresh_at sa0 x /\ lookup_var x salloc = SOME u ==>
          lookup_var x t = SOME u` by
@@ -156,7 +156,7 @@ Proof
         first_x_assum irule >> simp[]) >>
      metis_tac[]) >>
   qexistsl_tac [`(ee with gas_obs := []) with scopes :=
-    (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest`, `t`] >>
+    (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest`, `t`] >>
   conj_tac >- simp[gas_marked_exec_def] >>
   qx_gen_tac `HH` >> strip_tac >>
   `valid_horizon cx st0 HH (ee with gas_obs := []).storage_trace` by fs[] >>
@@ -165,7 +165,7 @@ Proof
                        expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `HH` mp_tac) >> simp[expr_post_def]) >>
   `storage_well_formed_on cx ((ee with gas_obs := []) with scopes :=
-     (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+     (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
      (FST HH)` by
     fs[vyperStorageFootprintTheory.storage_well_formed_on_def,
        vyperStorageBackendTheory.get_storage_scopes] >>
