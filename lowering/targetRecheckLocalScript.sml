@@ -1,7 +1,8 @@
 Theory targetRecheckLocal
 Ancestors
   list vyperAST vyperInterpreter vyperLocalAccessFrame vyperState
-  vyperStatePreservation vyperSubscriptOverlap
+  vyperStatePreservation vyperSubscriptOverlap vyperEvalFrame vyperTyping
+  vyperPlaceStatePreservation vyperPlaceResultTyping bodySimAugPlaceMemory
 
 Triviality target_local_read_to_expr:
   !t. MEM (ReadAcc (LocalRef id)) (accesses_target t) ==>
@@ -60,4 +61,53 @@ Proof
   drule bind_split >> strip_tac >>
   drule_all eval_expr_unwritten_local >> simp[] >>
   metis_tac[read_result_state]
+QED
+
+Theorem append_recheck_prefix_member:
+  !pre pv sel ee.
+    recheck_target_indices cx pre ee = (INL (),ee) /\ MEM (pv,sel) pre ==>
+    recheck_target_index cx pv sel ee = (INL (),ee)
+Proof
+  Induct >- simp[] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[recheck_target_indices_def,AllCaseEqs()] >> strip_tac >>
+  `st' = ee` by
+    metis_tac[vyperEvalFrameTheory.recheck_target_indices_state,pairTheory.SND] >>
+  gvs[] >> metis_tac[]
+QED
+
+Theorem append_recheck_memory_prefix_live:
+  !path tv.
+    (!p v q. path = p ++ ValueSubscript v::q ==>
+      MEM (PlaceR (MemoryPlace id p),ValueSubscript v) pre) /\
+    recheck_target_indices cx pre ee = (INL (),ee) /\
+    lookup_scopes id ee.scopes = SOME entry /\
+    value_has_type entry.type entry.value /\ well_formed_type_value entry.type /\
+    subscripts_type entry.type path = SOME tv ==>
+    ?a. evaluate_subscripts entry.type entry.value path = INL a
+Proof
+  ho_match_mp_tac listTheory.SNOC_INDUCT >>
+  conj_tac >- simp[evaluate_subscripts_def] >>
+  rewrite_tac[listTheory.SNOC_APPEND] >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  rename1 `subscripts_type entry.type (path ++ [sb]) = SOME tv` >>
+  `?ptv. subscripts_type entry.type path = SOME ptv /\
+         subscript_type ptv sb = SOME tv` by
+    (qpat_x_assum `subscripts_type _ (_ ++ [_]) = SOME _` mp_tac >>
+     simp[vyperPlaceStatePreservationTheory.subscripts_type_append,
+          subscripts_type_def, AllCaseEqs()]) >>
+  `?v. evaluate_subscripts entry.type entry.value path = INL v` by
+    (first_x_assum irule >> simp[] >>
+     metis_tac[listTheory.APPEND_ASSOC,listTheory.APPEND]) >>
+  Cases_on `sb`
+  >- (rename1 `subscript_type ptv (ValueSubscript i) = SOME tv` >>
+      `MEM (PlaceR (MemoryPlace id path),ValueSubscript i) pre` by metis_tac[] >>
+      drule_all_then mp_tac append_recheck_prefix_member >>
+      simp[recheck_target_index_def,ignore_bind_def,bind_def,return_def,AllCaseEqs()] >>
+      strip_tac >> gvs[] >>
+      drule_all_then strip_assume_tac aug_place_extend_memory_live >>
+      gvs[] >> metis_tac[]) >>
+  `value_has_type ptv v` by metis_tac[vyperPlaceStatePreservationTheory.evaluate_subscripts_type] >>
+  drule_all_then strip_assume_tac vyperPlaceResultTypingTheory.evaluate_subscripts_attribute_ready >>
+  metis_tac[vyperPlaceResultTypingTheory.evaluate_subscripts_append]
 QED
