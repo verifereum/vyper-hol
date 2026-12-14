@@ -1147,7 +1147,7 @@ Proof
   simp[push_scope_with_var_def, return_def] >> strip_tac >> gvs[] >>
   `env_consistent (extend_local env id ty F) cx
     (st with scopes updated_by
-      CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)))` by
+      CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)))` by
     (irule vyperTypeEnvPreservationTheory.push_scope_with_var_env_consistent >>
      metis_tac[]) >>
   fs[runtime_consistent_def, vyperTypeInvariantsTheory.state_well_typed_def,
@@ -2656,7 +2656,7 @@ Resume eval_storage_well_formed_on_mutual[AugAssign]:
   gvs[] >>
   `value_has_type ptv cur` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-     drule_all vyperTypeEvalCaseProofsTheory.live_place_read_sound >> simp[]) >>
+     drule_all vyperPlaceResultTypingTheory.read_place_live_typed >> simp[]) >>
   drule_all eval_expr_success_storage_facts >> strip_tac >>
   `value_runtime_typed env (expr_type e) right` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
