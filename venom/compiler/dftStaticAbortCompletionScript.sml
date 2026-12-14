@@ -13,12 +13,12 @@ Ancestors
   venomWf venomExecProofs contextCodegenRel list rich_list option
 
 Theorem inv_reached_static_write_fails:
-  s.vs_call_ctx.cc_static /\ MEM x.inst_opcode [SSTORE; TSTORE; LOG] /\
+  s.vs_call_ctx.cc_static /\ static_abort_terminal_opcode x.inst_opcode /\
   IS_SOME (eval_operands x.inst_operands s) ==>
   ev_step orc p d fuel ctx x s =
     Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
-  strip_tac >> gvs[] >>
+  strip_tac >> gvs[static_abort_terminal_opcode_def] >>
   simp[Once ev_step_def, Once step_inst_def, Once step_inst_base_def]
 QED
 
@@ -35,10 +35,10 @@ Theorem inv_missing_write_static_abort_prefix:
   ALL_DISTINCT (srcpre ++ obs::srcpost) /\
   PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
   fn' = dft_fn fn /\ EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
   inv_memory_observation obs.inst_opcode /\
   srcpre = a ++ w::b /\ ~MEM w consumed /\
-  MEM w.inst_opcode [SSTORE; TSTORE; LOG] /\
+  static_abort_terminal_opcode w.inst_opcode /\
   initial.vs_call_ctx.cc_static /\ ev_reachable orc initial C' p d fn' obs t /\
   name = t.vs_current_bb /\ t.vs_inst_idx = LENGTH pseudos + LENGTH consumed ==>
   in_static_abort_prefix fn' t
@@ -192,7 +192,7 @@ Theorem inv_static_normalized_source_completion_oracle:
     wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
     EVERY inst_wf bb.bb_instructions /\
     dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
+    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) pre /\
     inv_memory_observation y.inst_opcode /\
     EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
       ~dft_must_order x y) pre ==>
@@ -210,7 +210,7 @@ Theorem inv_static_normalized_source_completion_oracle:
   ALL_DISTINCT (srcpre ++ obs::srcpost) /\
   PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
   fn' = dft_fn fn /\ EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
   inv_memory_observation obs.inst_opcode /\
   s0.vs_inst_idx = LENGTH pseudos /\ s0.vs_call_ctx.cc_static /\
   dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
@@ -221,7 +221,7 @@ Theorem inv_static_normalized_source_completion_oracle:
     sS.vs_initial_fmp = t.vs_initial_fmp /\
       sS.vs_outcomes = t.vs_outcomes /\ sS.vs_requests = t.vs_requests) \/
   (?a x0 b sX. srcpre = a ++ x0::b /\ ~MEM x0 consumed /\
-    MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\
+    static_abort_terminal_opcode x0.inst_opcode /\
     inv_ev_prefix orc p d ctx bb (LENGTH a) s0 sX /\
     sX.vs_inst_idx = LENGTH pseudos + LENGTH a /\ sX.vs_call_ctx.cc_static /\
     dft_remaining_inv fn bb (x0::b ++ obs::srcpost) sX /\
@@ -241,7 +241,7 @@ Proof
       (FILTER (\i. ~MEM i consumed) srcpre ++
        obs::FILTER (\i. ~MEM i consumed) srcpost) t` by
     (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
-  Cases_on `EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) srcpre`
+  Cases_on `EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) srcpre`
   >- suspend "observation" >>
   suspend "write"
 QED
@@ -250,7 +250,7 @@ Resume inv_static_normalized_source_completion_oracle[observation]:
   disj1_tac >>
   `?u. inv_ev_trace orc p d 0 ctx (FILTER (\i. ~MEM i consumed) srcpre) t u /\
        (!op. MEM op obs.inst_operands ==> eval_operand op u = eval_operand op t)` by
-    (`EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG])
+    (`EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode)
        (FILTER (\i. ~MEM i consumed) srcpre)` by
        (gvs[EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
      qpat_x_assum `!pre s fn bb rest y post orc p d fuel ctx. _`
@@ -266,17 +266,17 @@ Resume inv_static_normalized_source_completion_oracle[observation]:
 QED
 
 Resume inv_static_normalized_source_completion_oracle[write]:
-  Cases_on `SPLITP (\x. MEM x.inst_opcode [SSTORE; TSTORE; LOG]) srcpre` >>
+  Cases_on `SPLITP (\x. static_abort_terminal_opcode x.inst_opcode) srcpre` >>
   rename1 `SPLITP _ srcpre = (a,r)` >>
   `srcpre = a ++ r` by metis_tac[SPLITP_JOIN] >>
-  `EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) a /\
-   (~NULL r ==> MEM (HD r).inst_opcode [SSTORE; TSTORE; LOG])` by
+  `EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) a /\
+   (~NULL r ==> static_abort_terminal_opcode (HD r).inst_opcode)` by
     (drule SPLITP_IMP >> simp[combinTheory.o_DEF]) >>
   Cases_on `r` >- gvs[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF] >>
   rename1 `srcpre = a ++ x0::b` >>
-  `MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\ ~MEM x0 consumed` by
+  `static_abort_terminal_opcode x0.inst_opcode /\ ~MEM x0 consumed` by
     (gvs[EVERY_MEM] >> metis_tac[]) >>
-  `EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG])
+  `EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode)
      (FILTER (\i. ~MEM i consumed) a)` by
     (fs[EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
   `EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
@@ -375,8 +375,8 @@ Resume inv_static_normalized_source_completion_oracle[write_endpoint]:
     (drule_all inv_ftrace_remaining >> simp[]) >>
   `~is_terminator x0.inst_opcode /\ x0.inst_opcode <> INVOKE /\
    x0.inst_opcode <> CODECOPY` by
-    (qpat_x_assum `MEM x0.inst_opcode _` mp_tac >>
-     simp[is_terminator_def] >> strip_tac >> simp[is_terminator_def]) >>
+    (qpat_x_assum `static_abort_terminal_opcode x0.inst_opcode` mp_tac >>
+     rw[static_abort_terminal_opcode_def] >> gvs[is_terminator_def]) >>
   `IS_SOME (eval_operands x0.inst_operands sX)` by
     (simp[eval_operands_IS_SOME_EVERY, EVERY_MEM] >>
      qpat_x_assum `dft_remaining_inv fn bb (x0::b ++ _) sX`
@@ -390,8 +390,7 @@ Resume inv_static_normalized_source_completion_oracle[write_endpoint]:
     metis_tac[inv_ev_ftrace_idx] >>
   `sX.vs_call_ctx.cc_static` by metis_tac[inv_ftrace_call_ctx] >>
   disj2_tac >> qexistsl [`a`, `x0`, `b`, `sX`] >>
-  simp[] >> conj_tac
-  >- (qpat_x_assum `MEM x0.inst_opcode _` mp_tac >> simp[]) >>
+  simp[] >>
   qpat_x_assum `dft_remaining_inv fn bb (x0::b ++ _) sX` mp_tac >>
   simp[APPEND]
 QED
@@ -403,7 +402,7 @@ Theorem inv_static_observation_source_completion_oracle:
     wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
     EVERY inst_wf bb.bb_instructions /\
     dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
+    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) pre /\
     inv_memory_observation y.inst_opcode /\
     EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
       ~dft_must_order x y) pre ==>
@@ -412,7 +411,7 @@ Theorem inv_static_observation_source_completion_oracle:
       (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)) /\
   (!xs s t orc p d ctx. s.vs_call_ctx.cc_static /\
     inv_ev_ftrace orc p d ctx xs s t ==>
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) xs) /\
+    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) xs) /\
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
@@ -436,7 +435,7 @@ Theorem inv_static_observation_source_completion_oracle:
       MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
     ALL_DISTINCT (srcpre ++ inst::srcpost) /\
     PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
     dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
     inv_ev_ftrace orc p d C consumed s0 t /\
     t.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
@@ -447,7 +446,7 @@ Theorem inv_static_observation_source_completion_oracle:
       sS.vs_outcomes = t.vs_outcomes /\ sS.vs_requests = t.vs_requests /\
       ev_reachable orc initial C p d fn inst sS /\ active_inst fn inst sS) \/
      (?a x0 b sX. srcpre = a ++ x0::b /\ ~MEM x0 consumed /\
-      MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\
+      static_abort_terminal_opcode x0.inst_opcode /\
       inv_ev_prefix orc p d C bb (LENGTH a) s0 sX /\
       sX.vs_inst_idx = LENGTH pseudos + LENGTH a /\ sX.vs_call_ctx.cc_static /\
       dft_remaining_inv fn bb (x0::b ++ inst::srcpost) sX /\
@@ -457,7 +456,7 @@ Theorem inv_static_observation_source_completion_oracle:
         Abort ExHalt_abort (halt_state (set_returndata [] sX)))))
 Proof
   strip_tac >> drule_all inv_static_observation_normalized_setup >> strip_tac >>
-  `EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed` by
+  `EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed` by
     (first_x_assum irule >> goal_assum (drule_at Any) >> simp[]) >>
   qexistsl [`fn`, `s0`, `startinst`, `bb`, `bb'`, `pseudos`,
             `srcpre`, `srcpost`, `consumed`, `later`] >>
@@ -517,7 +516,7 @@ Theorem inv_static_normalized_source_completion:
     wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
     EVERY inst_wf bb.bb_instructions /\
     dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
+    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) pre /\
     inv_memory_observation y.inst_opcode /\
     EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
       ~dft_must_order x y) pre ==>
@@ -535,7 +534,7 @@ Theorem inv_static_normalized_source_completion:
   ALL_DISTINCT (srcpre ++ obs::srcpost) /\
   PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
   fn' = dft_fn fn /\ EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
   inv_memory_observation obs.inst_opcode /\
   s0.vs_inst_idx = LENGTH pseudos /\ s0.vs_call_ctx.cc_static /\
   dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
@@ -545,7 +544,7 @@ Theorem inv_static_normalized_source_completion:
     (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op t) /\
     sS.vs_initial_fmp = t.vs_initial_fmp) \/
   (?a x0 b sX. srcpre = a ++ x0::b /\ ~MEM x0 consumed /\
-    MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\
+    static_abort_terminal_opcode x0.inst_opcode /\
     inv_ev_prefix orc p d ctx bb (LENGTH a) s0 sX /\
     sX.vs_inst_idx = LENGTH pseudos + LENGTH a /\ sX.vs_call_ctx.cc_static /\
     dft_remaining_inv fn bb (x0::b ++ obs::srcpost) sX /\
@@ -559,7 +558,7 @@ Theorem inv_static_observation_source_completion:
     wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
     EVERY inst_wf bb.bb_instructions /\
     dft_remaining_inv fn bb (pre ++ rest ++ y::post) s /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) pre /\
+    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) pre /\
     inv_memory_observation y.inst_opcode /\
     EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
       ~dft_must_order x y) pre ==>
@@ -568,7 +567,7 @@ Theorem inv_static_observation_source_completion:
       (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)) /\
   (!xs s t orc p d ctx. s.vs_call_ctx.cc_static /\
     inv_ev_ftrace orc p d ctx xs s t ==>
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) xs) /\
+    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) xs) /\
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
@@ -592,7 +591,7 @@ Theorem inv_static_observation_source_completion:
       MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
     ALL_DISTINCT (srcpre ++ inst::srcpost) /\
     PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
-    EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
     dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
     inv_ev_ftrace orc p d C consumed s0 t /\
     t.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
@@ -602,7 +601,7 @@ Theorem inv_static_observation_source_completion:
       sS.vs_initial_fmp = t.vs_initial_fmp /\
       ev_reachable orc initial C p d fn inst sS /\ active_inst fn inst sS) \/
      (?a x0 b sX. srcpre = a ++ x0::b /\ ~MEM x0 consumed /\
-      MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\
+      static_abort_terminal_opcode x0.inst_opcode /\
       inv_ev_prefix orc p d C bb (LENGTH a) s0 sX /\
       sX.vs_inst_idx = LENGTH pseudos + LENGTH a /\ sX.vs_call_ctx.cc_static /\
       dft_remaining_inv fn bb (x0::b ++ inst::srcpost) sX /\

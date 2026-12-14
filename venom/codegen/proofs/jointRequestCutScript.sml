@@ -77,10 +77,10 @@ QED
 (* ===== Static-abort prefixes ===== *)
 
 Theorem static_write_no_ok:
-  MEM inst.inst_opcode [SSTORE; TSTORE; LOG] /\ s.vs_call_ctx.cc_static ==>
+  static_abort_terminal_opcode inst.inst_opcode /\ s.vs_call_ctx.cc_static ==>
   step_inst fuel ctx inst s <> OK t
 Proof
-  strip_tac >> fs[]
+  strip_tac >> fs[static_abort_terminal_opcode_def]
   >- (simp[step_inst_non_invoke] >> with_opcode_clause simp >>
       Cases_on `eval_operands inst.inst_operands s` >>
       gvs[exec_write2_def, AllCaseEqs()] >>
@@ -121,16 +121,16 @@ Proof
   simp[Once joint_transition_cases] >> rpt strip_tac >> gvs[] >>
   drule_all forwarding_active_lookup >> strip_tac >>
   `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-   (s.vs_inst_idx = r ==> MEM inst.inst_opcode [SSTORE; TSTORE; LOG])` by
+   (s.vs_inst_idx = r ==> static_abort_terminal_opcode inst.inst_opcode)` by
     (qpat_x_assum `static_abort_pair _ _ _` mp_tac >>
      rewrite_tac[static_abort_pair_def] >> strip_tac >>
      Cases_on `s.vs_inst_idx = r`
-     >- (gvs[get_instruction_def] >> gvs[is_terminator_def]) >>
+     >- (gvs[get_instruction_def] >> gvs[is_terminator_def, static_abort_terminal_opcode_def]) >>
      `s.vs_inst_idx < r` by decide_tac >>
      first_x_assum (qspecl_then [`s.vs_inst_idx`, `inst`] mp_tac) >> simp[]) >>
   gvs[]
   >- (Cases_on `s.vs_inst_idx = r`
-      >- (`MEM inst.inst_opcode [SSTORE; TSTORE; LOG]` by gvs[] >>
+      >- (`static_abort_terminal_opcode inst.inst_opcode` by gvs[] >>
           metis_tac[static_write_no_ok]) >>
       `s.vs_inst_idx < r` by fs[static_abort_pair_def] >>
       `s'.vs_current_bb = s.vs_current_bb` by

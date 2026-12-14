@@ -90,9 +90,11 @@ Proof
            lookup_var_def, FLOOKUP_UPDATE])
   >- simp[Abbr `u`, mstore_def, write_memory_with_expansion_def, update_var_def]
   >- (rpt strip_tac >>
-      `s.vs_memory = (update_var (STRING #"%" (toString sa.cs_next_var))
-         (mload (w2n sw) s) s).vs_memory` by simp[update_var_def] >>
-      simp[Abbr `u`] >> metis_tac[mstore_mem_bytes_at_disjoint])
+      simp_tac bool_ss [Abbr `u`] >>
+      qspecl_then [`a`, `len`, `w2n dw`, `mload (w2n sw) s`,
+        `update_var (STRING #"%" (toString sa.cs_next_var)) (mload (w2n sw) s) s`]
+        mp_tac mstore_mem_bytes_at_disjoint >>
+      asm_simp_tac bool_ss [update_var_def, venom_state_accfupds])
   >- simp[Abbr `u`, immutable_mstore_capacity, update_var_def, arithmeticTheory.MAX_DEF] >>
   simp[Abbr `u`, mstore_def, write_memory_with_expansion_def, update_var_def]
 QED

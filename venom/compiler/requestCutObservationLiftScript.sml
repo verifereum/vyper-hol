@@ -24,7 +24,7 @@ Theorem request_cut_native_observation_or_static_write:
     ev_reachable orc initial C7 p d fn7 inst u) \/
   (in_static_abort_prefix fn8 t /\ ?fn7 op s.
     ev_reachable orc initial C7 p d fn7 op s /\
-    MEM op.inst_opcode [SSTORE; TSTORE; LOG] /\ s.vs_call_ctx.cc_static /\
+    static_abort_terminal_opcode op.inst_opcode /\ s.vs_call_ctx.cc_static /\
     IS_SOME (eval_operands op.inst_operands s))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

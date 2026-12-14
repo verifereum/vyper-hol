@@ -51,13 +51,13 @@ Theorem static_suffix_step[local]:
     inst.inst_opcode <> CALL /\ inst.inst_opcode <> STATICCALL /\
     inst.inst_opcode <> DELEGATECALL /\ inst.inst_opcode <> CREATE /\
     inst.inst_opcode <> CREATE2) /\
-  (s.vs_inst_idx = j ==> MEM inst.inst_opcode [SSTORE; TSTORE; LOG])
+  (s.vs_inst_idx = j ==> static_abort_terminal_opcode inst.inst_opcode)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `s.vs_inst_idx = j`
   >- (fs[static_abort_pair_def] >>
       `inst = EL j bb.bb_instructions` by fs[get_instruction_def] >>
-      gvs[is_terminator_def]) >>
+      gvs[static_abort_terminal_opcode_def, is_terminator_def]) >>
   `s.vs_inst_idx < j` by (fs[static_abort_pair_def] >> decide_tac) >>
   qpat_x_assum `static_abort_pair _ _ _`
     (mp_tac o REWRITE_RULE [static_abort_pair_def]) >>
@@ -102,18 +102,18 @@ QED
 
 Resume request_cut_static_suffix_abort[last]:
   `s.vs_inst_idx = j` by decide_tac >>
-  `MEM inst.inst_opcode [SSTORE; TSTORE; LOG]` by
+  `static_abort_terminal_opcode inst.inst_opcode` by
     (qpat_assum `s.vs_inst_idx = j ==> _` irule >> first_assum ACCEPT_TAC) >>
   `IS_SOME (eval_operands inst.inst_operands s)` by
-    (qpat_assum `MEM inst.inst_opcode _` mp_tac >>
-     simp_tac bool_ss [MEM] >> strip_tac >>
+    (qpat_assum `static_abort_terminal_opcode inst.inst_opcode` mp_tac >>
+     simp_tac bool_ss [static_abort_terminal_opcode_def, MEM] >> strip_tac >>
      gvs[compute_operands_def, python_stack_operands_def,
          ir_specific_operand_order_def, eval_operands_IS_SOME_EVERY,
          EVERY_REVERSE, inst_wf_def, eval_operand_def]) >>
   mp_tac (Q.INST [`x` |-> `inst`, `ctx` |-> `C`, `fuel` |-> `0`]
     inv_reached_static_write_fails) >>
   impl_tac >- simp[] >>
-  `inst.inst_opcode <> GAS` by fs[] >>
+  `inst.inst_opcode <> GAS` by fs[static_abort_terminal_opcode_def] >>
   `ev_step orc p d 0 C inst s = step_inst 0 C inst s` by
     (irule ev_step_ordinary >> conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `ev_step _ _ _ _ _ _ _ = step_inst _ _ _ _`
