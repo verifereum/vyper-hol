@@ -593,7 +593,7 @@ Proof
   qpat_x_assum `!stk' PG' G' tn' fn' ti t. frame_reachable root4 _ _ _ _ _ _ _ _ /\ _ ==> _`
     drule_all >> strip_tac
   >- (`MEM fn' C4.ctx_functions` by
-        metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+        metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
       `ALL_DISTINCT (fn_labels fn')` by
         fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >>
       `get_instruction bb t.vs_inst_idx = SOME ti` by
@@ -718,7 +718,7 @@ Proof
       ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT` by
        gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >>
      drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `inst_dload_in_section si s /\ s.vs_data_section = V.vs_data_section` by
     (drule_all ld_sync_source_mem_inv >> simp[] >> metis_tac[]) >>
   irule focus_lower_dload_codecopy_point >> simp[] >> metis_tac[]

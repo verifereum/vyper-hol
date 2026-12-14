@@ -77,7 +77,7 @@ Proof
      gvs[fmp_lower_function_def, AllCaseEqs()] >>
      qexistsl [`observed`, `sp`, `infos`] >>
      simp[fmp_stage_lowered_def] >> metis_tac[]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE` by metis_tac[] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
          MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
@@ -193,7 +193,7 @@ Proof
        (qpat_assum `frame_reachable _ _ (caller::frames) _ _ _ _ _ _`
           (mp_then Any mp_tac fmp_stage_saved_source) >>
         disch_then (qspecl_then [`[]`, `caller`, `frames`] mp_tac) >>
-        simp[] >> metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member]) >>
+        simp[] >> metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
      qpat_assum `!parent ivk ps nm ops child' sig. _`
        (qspecl_then [`caller.cf_fn`, `caller.cf_inst`, `caller.cf_state`,
                     `nm`, `ops`, `child'`, `sig`] mp_tac) >>

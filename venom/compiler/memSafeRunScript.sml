@@ -3,9 +3,10 @@
  *
  * mem_safe_run fuel ctx fn s says that every instruction the run of fn from
  * s executes, in callee frames too, reads and writes within the ALLOCA
- * frontier or, in contexts with DALLOCA, within the two allocation regions,
- * and reads the data section only from offsets within it
- * (inst_dload_in_section). Each DALLOCA also has a non-wrapping extent.
+ * frontier or, in contexts with DALLOCA, within the two allocation regions.
+ * Revert forwarding and reads in a failing decoder prefix have their own
+ * branches. Ordinary reads of the data section start within it
+ * (inst_dload_in_section), and each DALLOCA has a non-wrapping extent.
  * The check follows the runner's own recursion (step_inst, exec_block,
  * run_blocks), so it sees exactly the instructions the run executes, in
  * the states it executes them in.

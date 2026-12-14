@@ -17,7 +17,7 @@ fun window_op op_tm =
 Triviality window_opcode:
   ^(window_op ``op:opcode``) ==> op <> PHI /\ ~is_terminator op
 Proof
-  rw[pure_decode_opcode_def, operand_only_opcode_def] >> gvs[is_terminator_def]
+  metis_tac[read_window_opcode]
 QED
 
 Triviality window_indices:

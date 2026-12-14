@@ -490,17 +490,7 @@ Triviality scfg_reached_unconditional:
   scfg_reached F vs C stk PG G tn f i s <=>
   frame_reachable vs C stk PG G tn f i s
 Proof
-  eq_tac >- MATCH_ACCEPT_TAC scfg_reached_unrestricted >>
-  qid_spec_tac `s` >> qid_spec_tac `i` >> qid_spec_tac `f` >>
-  qid_spec_tac `tn` >> qid_spec_tac `G` >> qid_spec_tac `PG` >>
-  qid_spec_tac `stk` >> qid_spec_tac `C` >> qid_spec_tac `vs` >>
-  ho_match_mp_tac frame_reachable_ind >>
-  rpt conj_tac
-  >- (rpt strip_tac >> irule frame_reachable_while_entry >> simp[] >> metis_tac[])
-  >- (rpt strip_tac >> irule frame_reachable_while_next >> simp[] >> metis_tac[])
-  >- (rpt strip_tac >> irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (rpt strip_tac >> irule frame_reachable_while_call >> simp[] >> metis_tac[])
-  >- (rpt strip_tac >> irule frame_reachable_while_ret >> simp[] >> metis_tac[])
+  simp[decodeStopReachTheory.frame_reachable_unguarded]
 QED
 
 Triviality scfg_control_no_decode_stop:

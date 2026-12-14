@@ -2,9 +2,10 @@
  * Memory-safe fragment execution
  *
  * frag_exec_mem is frag_exec that also tracks memory safety
- * (mem_safe_run): every instruction the run executes, callee frames
- * included, reads and writes memory below the allocation frontier.  Where
- * the fragment ends normally, a run from its end that is memory-safe is a
+ * (mem_safe_run): ordinary instructions in the run and its callees
+ * respect the allocation regions. The revert-forwarding and failing
+ * decoder-prefix branches also carry through fragments. Where the
+ * fragment ends normally, a run from its end that is memory-safe is a
  * run from its start that is memory-safe; where it exits, the run to the
  * exit is memory-safe.  frag_exec_mem gives frag_exec, so a lemma proved in
  * this form also gives its frag_exec version.

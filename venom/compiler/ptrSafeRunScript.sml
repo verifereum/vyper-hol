@@ -1,11 +1,12 @@
 (*
  * Pointer-safe runs
  *
- * ptr_safe_run D lo fuel ctx fn PG G tn s says that every instruction the
- * run of fn from s executes, in callee frames too, satisfies ptr_inst_ok
- * with the ghost provenance G and taint tn that frame_reachable gives it:
- * ptr_discipline's per-state conjunct, and taint_within's bounds at call
- * requests and at the halt.  The check follows the runner's own recursion
+ * ptr_safe_run D lo fuel ctx fn PG G tn s checks ptr_inst_ok with the
+ * ghost provenance G and taint tn from frame_reachable, including in
+ * callee frames. The decode-stop branch checks the allocation bounds
+ * and the failing decoder prefix. The ordinary branch carries
+ * ptr_discipline's per-state facts and taint_within's bounds at requests
+ * and at the halt. The check follows the runner's own recursion
  * (step_inst, exec_block, run_blocks) and threads the ghost as
  * frame_reachable does.  After an INVOKE the caller goes on with the taint
  * its callee returned with, which ghost_blocks computes along the callee's
@@ -1129,6 +1130,15 @@ Proof
   fs[] >> irule ptr_point_ret >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem frame_reachable_functions_member:
+  !vs ctx ds PH H un g j t.
+    frame_reachable vs ctx ds PH H un g j t ==>
+    MEM g ctx.ctx_functions /\ EVERY (\d. MEM d.cf_fn ctx.ctx_functions) ds
+Proof
+  ho_match_mp_tac frame_reachable_ind >>
+  simp[] >> rpt strip_tac >> gvs[] >> metis_tac[lookup_function_MEM]
+QED
+
 Theorem frame_reachable_ptr_point[local]:
   !vs0 ctx stk PG G tn fn inst s.
     frame_reachable vs0 ctx stk PG G tn fn inst s ==>
@@ -1147,13 +1157,8 @@ Theorem frame_reachable_ptr_point[local]:
          vs0 ctx stk PG G tn fn inst s ==>
        ptr_point D lo ctx stk fn PG G tn s)
 Proof
-  `!vs0 ctx stk PG G tn fn inst s.
-      frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-      MEM fn ctx.ctx_functions /\ EVERY (\f. MEM f.cf_fn ctx.ctx_functions) stk` by
-    (ho_match_mp_tac frame_reachable_ind >>
-     simp[] >> rpt strip_tac >> gvs[] >> metis_tac[lookup_function_MEM]) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >> simp[] >> strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >> simp[] >> strip_tac >>
   drule_then (qspecl_then [`D`, `lo`] mp_tac)
     guarded_reachable_ptr_point >> simp[]
 QED

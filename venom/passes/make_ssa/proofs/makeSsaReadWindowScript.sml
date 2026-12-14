@@ -105,7 +105,7 @@ QED
 Triviality pure_decode_nonphi:
   pure_decode_opcode op ==> op <> PHI
 Proof
-  Cases_on `op` >> simp[pure_decode_opcode_def, operand_only_opcode_def]
+  metis_tac[read_window_opcode]
 QED
 
 Triviality rf_rename_dda_step:

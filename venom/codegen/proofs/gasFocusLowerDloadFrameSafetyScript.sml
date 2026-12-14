@@ -3301,7 +3301,7 @@ Resume ld_frame_actual_occurrence[next]:
      fs[gas_cut_def]) >>
   `ALL_DISTINCT (fn_labels gn)` by
     (`MEM gn C'.ctx_functions` by
-       metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+       metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
      qpat_assum `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions`
        (mp_tac o REWRITE_RULE[EVERY_MEM]) >>
      disch_then (drule_at (Pat `MEM gn _`)) >> simp[]) >>
@@ -5112,7 +5112,7 @@ QED
 Resume ld_frame_actual_occurrence[singleton_alloca_fresh]:
   `MEM f.lf_fn C.ctx_functions` by
     (qpat_assum `frame_reachable vs C stk PG G tn f.lf_fn inst f.lf_src`
-      (ACCEPT_TAC o CONJUNCT1 o MATCH_MP frameAllocationOwnershipTheory.frame_reachable_functions_member)) >>
+      (ACCEPT_TAC o CONJUNCT1 o MATCH_MP ptrSafeRunTheory.frame_reachable_functions_member)) >>
   `ir_supply_covers_fn f.lf_supply f.lf_fn` by
     (qpat_assum `f.lf_supply = Sigma f.lf_fn.fn_name` SUBST1_TAC >>
      qpat_assum `!fn. MEM fn C.ctx_functions ==> _` (qspec_then `f.lf_fn` mp_tac) >>
@@ -5256,7 +5256,7 @@ Proof
      metis_tac[MEM_EL]) >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by simp[fn_labels_def] >>
   `MEM fn C.ctx_functions` by
-    metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   drule ld_sync_active >> simp[] >> strip_tac >>
   `ir_supply_covers_fn f.lf_supply fn` by
     (qpat_assum `f.lf_fn = fn` (fn hf =>
@@ -5370,7 +5370,7 @@ Resume ld_frame_bounded_observations[projection]:
   `ir_supply_covers_fn f.lf_supply fn` by
     (qpat_assum `!fn. MEM fn C.ctx_functions ==> _` (qspec_then `fn` mp_tac) >>
      `MEM fn C.ctx_functions` by
-       metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+       metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
      simp[] >> metis_tac[]) >>
   drule lowerDloadPtrSupportTheory.frame_reachable_prov_supported >>
   disch_then (qspec_then `P` mp_tac) >>

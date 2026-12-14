@@ -85,7 +85,7 @@ Proof
   `ALL_DISTINCT (fn_labels a.po_fn)` by
     (drule ptr_chrono_history_reachable >>
      simp[ptr_observation_reachable_def] >> strip_tac >>
-     drule frameAllocationOwnershipTheory.frame_reachable_functions_member >> fs[EVERY_MEM]) >>
+     drule ptrSafeRunTheory.frame_reachable_functions_member >> fs[EVERY_MEM]) >>
   Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
   >- (qpat_x_assum `decode_stop _ _ _ _` mp_tac >>
       simp[ptrDisciplineTheory.decode_stop_def, in_decode_abort_prefix_def] >>
