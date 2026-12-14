@@ -30,7 +30,7 @@ Ancestors
   (* assert combiner *)
   assertCombiner
   (* affine folding *)
-  affineFolding
+  affineFolding o2ContractAffineFolding
   (* algebraic optimization *)
   algebraicOpt
   (* mem2var promotion *)

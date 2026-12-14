@@ -1,5 +1,6 @@
 Theory staticAbortOptStack
 Ancestors rat[qualified,ignore_grammar]
+  staticAbortTrace
   asmOptPeephole asmDataEnv codegenSymRel asmSymBridge asmSplice asmSymSem asmSem
   asmIR asmOptimizer staticAbortStraight list words finite_map alist pred_set option pair
   staticAbortProtectedActualPrefix staticAbortOptTerminalTransfer asmOptOwnPeephole asmSymOwnCode
@@ -110,7 +111,7 @@ val Dispatch = ``\p cc (pc:(num#num)->num) height (tag:(num#num)->num->(string#n
   | AsmOp name =>
       if name="INVALID" then stop 0
       else if name="REVERT" then stop 2
-      else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+      else if static_abort_terminal_asm_opcode name
            then cc.cc_static /\ stop (asm_op_arity name)
       else
         (case ALOOKUP dup_table name of
@@ -486,12 +487,13 @@ Proof
   rpt gen_tac >> stack_norm_tac >>
   Cases_on `EL (pc x) p` >> simp[] >> rpt strip_tac >> gvs[] >>
   rename1 `EL (pc x) p = AsmOp name` >>
-  Cases_on `name="JUMP"` >- (gvs[dup_table_def,swap_table_def] >> res_tac) >>
-  Cases_on `name="JUMPI"` >- (gvs[dup_table_def,swap_table_def] >> res_tac) >>
+  Cases_on `name="JUMP"`
+  >- (gvs[dup_table_def, swap_table_def, static_abort_terminal_asm_opcode_def] >> res_tac) >>
+  Cases_on `name="JUMPI"`
+  >- (gvs[dup_table_def, swap_table_def, static_abort_terminal_asm_opcode_def] >> res_tac) >>
   Cases_on `name="INVALID"` >- gvs[] >>
   Cases_on `name="REVERT"` >- gvs[] >>
-  Cases_on `name="SSTORE" \/ name="TSTORE" \/ name="LOG0" \/ name="LOG1" \/
-            name="LOG2" \/ name="LOG3" \/ name="LOG4"` >> gvs[] >>
+  Cases_on `static_abort_terminal_asm_opcode name` >> gvs[] >>
   Cases_on `ALOOKUP dup_table name` >> gvs[] >>
   Cases_on `ALOOKUP swap_table name` >> gvs[] >> res_tac
 QED
@@ -509,14 +511,15 @@ Theorem stack_guard_singleton[local]:
 Proof
   rpt gen_tac >> stack_norm_tac >> strip_tac >>
   `name <> "INVALID" /\ name <> "REVERT" /\ name <> "JUMP" /\ name <> "JUMPI" /\
-   ~MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]` by
+   ~static_abort_terminal_asm_opcode name` by
     (qpat_x_assum `(case ALOOKUP dup_table name of _ => _ | _ => _)` mp_tac >>
      Cases_on `name` >> simp[] >>
      Cases_on `STRING h t = "INVALID" \/ STRING h t = "REVERT" \/
                STRING h t = "JUMP" \/ STRING h t = "JUMPI" \/
-               MEM (STRING h t) ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]` >>
+               static_abort_terminal_asm_opcode (STRING h t)` >>
      fs[] >> rpt strip_tac >>
-     gvs[dup_table_def, swap_table_def, static_abort_straight_def]) >>
+     gvs[dup_table_def, swap_table_def, static_abort_straight_def,
+         static_abort_terminal_asm_opcode_def]) >>
   fs[] >> Cases_on `ALOOKUP dup_table name` >> fs[] >>
   Cases_on `ALOOKUP swap_table name` >> fs[] >> metis_tac[]
 QED
