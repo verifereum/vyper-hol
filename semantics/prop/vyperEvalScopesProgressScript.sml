@@ -1,6 +1,6 @@
 Theory vyperEvalScopesProgress
 Ancestors
-  pair sum pred_set vyperMisc vyperContext vyperState vyperCreate vyperCreateFrame vyperInterpreter vyperLookup
+  pair sum pred_set vyperPlaceInvariants vyperValueOperation vyperMisc vyperContext vyperState vyperCreate vyperCreateFrame vyperInterpreter vyperLookup
   vyperScopePreservation vyperStatePreservation vyperPlaceFrames vyperCallFrame vyperCallOutcomeFrame
   vyperCallOutcome[ignore_grammar] vyperEvalExprPreservesScopesDom
 
@@ -35,24 +35,26 @@ Theorem scopes_progress_trans:
 Proof
   rw[scopes_progress_def] >>
   drule_all lookup_scopes_dom_some >> strip_tac >>
-  rpt (first_x_assum drule_all >> strip_tac) >> gvs[]
+  rpt (first_x_assum drule_all >> strip_tac) >>
+  gvs[] >> metis_tac[PSUBSET_TRANS]
 QED
 
-Theorem replace_popped_length[local]:
-  !history tv path replacement history'.
-    replace_popped tv path replacement history = SOME history' ==>
-    LENGTH history' = LENGTH history
+Theorem scopes_progress_lookup_eq_endpoints:
+  scopes_progress sc mid /\ scopes_progress mid sc' /\
+  lookup_scopes n sc = SOME e /\ lookup_scopes n mid = SOME m /\
+  lookup_scopes n sc' = SOME e ==> m = e
 Proof
-  Induct >> simp[Once replace_popped_def] >>
-  rpt gen_tac >> PairCases_on `h` >>
-  simp[Once replace_popped_def] >>
-  rpt strip_tac >> gvs[AllCaseEqs()] >>
-  first_x_assum drule >> simp[]
+  rw[scopes_progress_def] >>
+  rpt (first_x_assum drule_all >> strip_tac) >>
+  gvs[] >> metis_tac[PSUBSET_TRANS, PSUBSET_IRREFL]
 QED
 
 Theorem scopes_progress_update:
   find_containing_scope id sc = SOME (pre,env,entry,rest) /\
-  (entry' = entry \/ LENGTH entry.popped < LENGTH entry'.popped) ==>
+  (entry' = entry \/
+   (entry'.type = entry.type /\
+    {path | ISL (evaluate_subscripts entry'.type entry'.value path)} PSUBSET
+    {path | ISL (evaluate_subscripts entry.type entry.value path)})) ==>
   scopes_progress sc (pre ++ (env |+ (id,entry'))::rest)
 Proof
   strip_tac >>
@@ -60,24 +62,22 @@ Proof
   drule find_containing_scope_pre_none >> strip_tac >>
   drule find_containing_scope_structure >> strip_tac >>
   rw[scopes_progress_def] >> Cases_on `n = id` >>
-  gvs[lookup_scopes_update, lookup_scopes_update_other] >> metis_tac[]
-QED
-
-Theorem record_pop_length_on_success[local]:
-  pop_element arr = INL shortened ==>
-  LENGTH (record_pop path arr p history) = SUC (LENGTH history)
-Proof
-  Cases_on `arr` >> simp[vyperValueOperationTheory.pop_element_def, record_pop_def] >>
-  rename1 `pop_element (ArrayV av) = _` >> Cases_on `av` >>
-  simp[vyperValueOperationTheory.pop_element_def, record_pop_def]
+  gvs[lookup_scopes_update,
+      lookup_scopes_update_other] >> metis_tac[]
 QED
 
 Theorem entry_pop_step_progress[local]:
   entry_pop_step entry path entry' ==>
-  LENGTH entry.popped < LENGTH entry'.popped
+  entry'.type = entry.type /\
+  {k | ISL (evaluate_subscripts entry'.type entry'.value k)} PSUBSET
+  {k | ISL (evaluate_subscripts entry.type entry.value k)}
 Proof
-  rw[entry_pop_step_def] >> imp_res_tac replace_popped_length >>
-  drule_then (fn th => simp[th]) record_pop_length_on_success
+  simp[entry_pop_step_def] >> strip_tac >> gvs[] >>
+  Cases_on `arr` >> gvs[popped_value_def, pop_element_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >>
+  gvs[popped_value_def, pop_element_def, AllCaseEqs()] >>
+  irule pop_readable_paths_proper_subset >> goal_assum (drule_at Any) >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem scope_pop_step_scopes_progress[local]:
@@ -110,28 +110,7 @@ QED
 Theorem pop_place_scopes_progress[local]:
   pop_place cx p st = (res,st') ==> scopes_progress st.scopes st'.scopes
 Proof
-  Cases_on `p`
-  >- metis_tac[pop_storage_place_scopes_immutables, scopes_progress_refl]
-  >- (rename1 `MemoryPlace id path` >> strip_tac >>
-      Cases_on `find_containing_scope id st.scopes` >>
-      gvs[pop_place_def, bind_def, get_scopes_def, lift_option_type_def,
-          return_def, raise_def] >> PairCases_on `x` >>
-      gvs[bind_def, ignore_bind_def, lift_sum_def, type_check_def, assert_def,
-          check_def, set_scopes_def, return_def, raise_def, AllCaseEqs()] >>
-      fs[GSYM lift_sum_def, GSYM lift_option_type_def] >>
-      imp_res_tac lift_sum_state >> imp_res_tac lift_option_type_state >> gvs[] >>
-      pairarg_tac >> gvs[bind_def, ignore_bind_def, set_scopes_def, return_def] >>
-      irule scopes_progress_update >> goal_assum (drule_at Any) >>
-      gvs[lift_option_type_def, lift_sum_def, sum_CASE_rator, option_CASE_rator,
-          return_def, raise_def, AllCaseEqs()] >>
-      imp_res_tac replace_popped_length >> simp[record_pop_def]) >>
-  simp[pop_place_def, bind_def, get_immutables_def,
-       get_address_immutables_def, lift_option_type_def, lift_sum_def,
-       return_def, raise_def] >>
-  rpt (BasicProvers.FULL_CASE_TAC >> gvs[bind_def, ignore_bind_def,
-           lift_option_type_def, lift_sum_def, get_immutables_def,
-           get_address_immutables_def, return_def, raise_def]) >>
-  metis_tac[set_immutable_scopes, scopes_progress_refl]
+  metis_tac[scope_pop_effect_scopes_progress, pop_place_scope_effect]
 QED
 
 Theorem finally_set_scopes_then_scopes[local]:
