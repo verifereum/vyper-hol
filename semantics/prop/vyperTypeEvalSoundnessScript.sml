@@ -84,7 +84,7 @@ QED
 Theorem type_sound_captured_indices_transport[local]:
   EVERY (\(pv,sb). ?e v bvt out.
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
-    eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
+    eval_result_typed (env,cx,st) pv bvt /\
     (case pv of Value _ => F | _ => T) /\
     subscript_vtype bvt e = SOME out /\
     (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
@@ -93,7 +93,7 @@ Theorem type_sound_captured_indices_transport[local]:
   vyperImmutableMetadataFrame$immutable_metadata_frame st st' ==>
   EVERY (\(pv,sb). ?e v bvt out.
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
-    eval_result_typed (env,cx,st') pv bvt /\ live_memory_result st' pv /\
+    eval_result_typed (env,cx,st') pv bvt /\
     (case pv of Value _ => F | _ => T) /\
     subscript_vtype bvt e = SOME out /\
     (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
@@ -102,14 +102,14 @@ Proof
   Induct_on `anc` >- simp[] >>
   gen_tac >> PairCases_on `h` >> simp[] >> rpt strip_tac >>
   qexistsl_tac [`e`, `v`, `bvt`, `out`] >> simp[] >>
-  metis_tac[eval_result_typed_transport, live_result_transport]
+  metis_tac[eval_result_typed_transport]
 QED
 
 Theorem type_sound_recheck_captured_indices[local]:
   env_consistent env cx st /\ state_well_typed st /\
   EVERY (\(pv,sb). ?e v bvt out.
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
-    eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
+    eval_result_typed (env,cx,st) pv bvt /\
     (case pv of Value _ => F | _ => T) /\
     subscript_vtype bvt e = SOME out /\
     (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
@@ -232,7 +232,7 @@ Theorem type_sound_extend_nonstorage_place[local]:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV tv (Dynamic n)) /\
   runtime_place_writable cx st p /\
-  live_memory_result st (PlaceR p) /\ EVERY (value_has_type tv) vs /\
+  EVERY (value_has_type tv) vs /\
   extend_array_place cx p (ArrayV (DynArrayV vs)) st = (r,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result r /\
   (case r of INL _ => T | INR ex => no_control_exc ex)
@@ -243,7 +243,7 @@ Proof
     gvs[runtime_place_typed_def] >>
   drule_all type_sound_extend_nonstorage_equation >> strip_tac >>
   Cases_on `read_place cx p st` >>
-  drule_all live_place_read_sound >> strip_tac >> gvs[] >>
+  drule_all read_place_live_typed >> strip_tac >> gvs[] >>
   Cases_on `q` >> gvs[]
   >- (drule type_sound_dynarray_value >> strip_tac >> gvs[] >>
       rename1 `read_place cx p st = (INL (ArrayV (DynArrayV xs)),st)` >>
@@ -271,7 +271,7 @@ Theorem type_sound_reference_induction_strengthen[local]:
      eval_target_reference cx bt st = (INL (pv,ancestors),st') ==>
      EVERY (\(p,sb). ?idx v bvt out.
        sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
-       eval_result_typed (env,cx,st') p bvt /\ live_memory_result st' p /\
+       eval_result_typed (env,cx,st') p bvt /\
        (case p of Value _ => F | _ => T) /\
        subscript_vtype bvt idx = SOME out /\
        (case bvt of Type ct => subscript_index_matches ct idx v | _ => T) /\
@@ -303,6 +303,7 @@ fun has_soundness_aux_conj tm =
   else is_conj tm andalso
     (free_in ``typed_scope_transition`` (snd (dest_conj tm)) orelse
      free_in ``live_memory_result`` (snd (dest_conj tm)) orelse
+     free_in ``eval_target_reference`` (snd (dest_conj tm)) orelse
      free_in ``writable_place_result`` (snd (dest_conj tm)));
 
 fun expose_soundness_aux_tac g =
@@ -1010,7 +1011,6 @@ val type_sound_array_replay_tac =
     (irule eval_result_typed_transport >> qexists_tac `st1` >> simp[]) >>
   `writable_place_result cx st2 (PlaceR p)` by
     (irule writable_place_result_transport >> qexists_tac `st1` >> simp[]) >>
-  `live_memory_result st2 (PlaceR p)` by metis_tac[live_result_transport] >>
   `?elem_tv. evaluate_type env.type_defs elem_ty = SOME elem_tv /\
      runtime_place_typed cx st2 p (ArrayTV elem_tv (Dynamic n))` by
     gvs[eval_result_typed_def, evaluate_type_def, AllCaseEqs()] >>
@@ -1046,7 +1046,6 @@ Resume eval_scc_type_sound_results_mutual[Append]:
   `value_has_type elem_tv right` by gvs[value_runtime_typed_def] >>
   drule_at (Pat `append_place`) append_place_sound >>
   disch_then (qspecl_then [`n`, `elem_tv`, `env`] mp_tac) >> simp[] >>
-  impl_tac >- (Cases_on `p` >> gvs[live_memory_result_def] >> metis_tac[]) >>
   strip_tac >> gvs[runtime_consistent_def] >>
   Cases_on `res` >> simp[] >>
   drule append_place_no_control >> simp[no_control_exc_return_exception_typed]
@@ -1055,7 +1054,7 @@ QED
 Theorem type_sound_extend_mutation[local]:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV tv (Dynamic n)) /\
-  runtime_place_writable cx st p /\ live_memory_result st (PlaceR p) /\
+  runtime_place_writable cx st p /\
   EVERY (value_has_type tv) vs /\
   extend_array_place cx p (ArrayV (DynArrayV vs)) st = (r,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result r /\
@@ -1685,7 +1684,7 @@ Resume eval_scc_type_sound_results_mutual[For_cons]:
   strip_tac >>
   `stp =
     st with scopes updated_by
-      CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))` by
+      CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))` by
     simp[Abbr`stp`] >>
   qunabbrev_tac `loop_body` >>
   drule for_body_decompose_for_cons_pushed >>
@@ -1722,7 +1721,7 @@ Resume eval_scc_type_sound_results_mutual[For_cons]:
     `state_well_typed (st_body with scopes := TL st_body.scopes)` by (
       irule scope_bracket_preserves_swt >> simp[] >>
       qexists_tac `cx` >> qexists_tac `INL x` >>
-      qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)` >>
+      qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)` >>
       qexists_tac `body'` >> qexists_tac `st` >> simp[Abbr`stp`]) >>
     `accounts_well_typed (st_body with scopes := TL st_body.scopes).accounts` by
       (simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
@@ -1762,7 +1761,7 @@ Resume eval_scc_type_sound_results_mutual[For_cons]:
   `state_well_typed (st_body with scopes := TL st_body.scopes)` by (
     irule scope_bracket_preserves_swt >> simp[] >>
     qexists_tac `cx` >> qexists_tac `INR y` >>
-    qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)` >>
+    qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)` >>
     qexists_tac `body'` >> qexists_tac `st` >> simp[Abbr`stp`]) >>
   `accounts_well_typed (st_body with scopes := TL st_body.scopes).accounts` by
     (simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
@@ -2050,14 +2049,6 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
                 (drule eval_expr_immutable_metadata_frame >> simp[]) >>
               `eval_result_typed (env,cx,st2) pv vt'` by
                 (irule eval_result_typed_transport >> goal_assum drule_all) >>
-              `live_memory_result st2 pv` by
-                (Cases_on `pv`
-                 >- simp[live_memory_result_def]
-                 >- (rename1 `PlaceR p` >> Cases_on `p`
-                     >- simp[live_memory_result_def]
-                     >- (irule live_memory_result_transport >> goal_assum drule_all)
-                     >> simp[live_memory_result_def])
-                 >> simp[live_memory_result_def]) >>
               `well_formed_vtype env.type_defs vt'` by
                 metis_tac[type_place_target_well_formed_vtype_stmt] >>
               `case pv of Value _ => F | _ => T` by
@@ -2410,14 +2401,6 @@ Resume eval_scc_type_sound_results_mutual[Expr_Subscript]:
                         (drule eval_expr_immutable_metadata_frame >> simp[]) >>
                       `eval_result_typed (env,cx,st2) base_pv (Type (expr_type e))` by
                         (irule eval_result_typed_transport >> goal_assum drule_all) >>
-                      `live_memory_result st2 base_pv` by
-                        (Cases_on `base_pv`
-                         >- simp[live_memory_result_def]
-                         >- (rename1 `PlaceR p` >> Cases_on `p`
-                             >- simp[live_memory_result_def]
-                             >- (irule live_memory_result_transport >> goal_assum drule_all)
-                             >> simp[live_memory_result_def])
-                         >> simp[live_memory_result_def]) >>
                       `subscript_index_matches (expr_type e) e' v` by
                         (drule_all eval_expr_subscript_index_matches_stmt >> simp[]) >>
                       simp_tac(srw_ss())[] >> strip_tac >>
@@ -2500,14 +2483,6 @@ Resume eval_scc_type_sound_results_mutual[Expr_Subscript_projection]:
                 (drule eval_expr_immutable_metadata_frame >> simp[]) >>
               `eval_result_typed (env,cx,st2) base_pv bvt` by
                 (irule eval_result_typed_transport >> goal_assum drule_all) >>
-              `live_memory_result st2 base_pv` by
-                (Cases_on `base_pv`
-                 >- simp[live_memory_result_def]
-                 >- (rename1 `PlaceR p` >> Cases_on `p`
-                     >- simp[live_memory_result_def]
-                     >- (irule live_memory_result_transport >> goal_assum drule_all)
-                     >> simp[live_memory_result_def])
-                 >> simp[live_memory_result_def]) >>
               simp_tac(srw_ss())[] >> strip_tac >>
               rule_assum_tac (REWRITE_RULE [sumTheory.sum_case_def]) >>
               rule_assum_tac BETA_RULE >>
@@ -2896,16 +2871,13 @@ Resume eval_scc_type_sound_results_mutual[Expr_Pop]:
       Cases_on `pop_place cx p st1` >>
       rename1 `pop_place cx p st1 = (pop_res,pop_st)` >>
       `runtime_consistent env cx pop_st /\ no_type_error_result pop_res` by
-        (irule pop_place_sound >> goal_assum (drule_at Any) >>
-         Cases_on `p` >> gvs[live_memory_result_def] >> metis_tac[]) >>
+        (drule_all pop_place_sound >> simp[]) >>
       Cases_on `pop_res`
       >- (rename1 `pop_place cx p st1 = (INL pv,pop_st)` >>
           `case pv of Value v => value_has_type tv v
              | PlaceR q => runtime_place_typed cx pop_st q tv
              | HashMapRef _ _ _ _ => F` by
-            (irule pop_place_result_typed >>
-             goal_assum (drule_at (Pat `pop_place _ _ _ = _`)) >>
-             Cases_on `p` >> gvs[live_memory_result_def] >> metis_tac[]) >>
+            (drule_all pop_place_result_typed >> simp[]) >>
           simp_tac(srw_ss())[] >> strip_tac >>
           gvs[runtime_consistent_def, expr_type_def, eval_result_typed_def] >>
           Cases_on `pv` >> gvs[]) >>
@@ -4566,7 +4538,7 @@ Resume eval_scc_type_sound_results_mutual[Assign_Base_sequence]:
   Cases_on `read_result cx pv rhs_st` >>
   rename1 `read_result cx pv rhs_st = (read_res,read_st)` >>
   RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
-  drule_all typed_result_read_sound >> strip_tac >> gvs[] >>
+  drule_all live_result_read_typed >> strip_tac >> gvs[] >>
   rename1 `read_result cx pv rhs_st = (read_res,rhs_st)` >>
   reverse (Cases_on `read_res`)
   >- (simp_tac (srw_ss()) [] >> strip_tac >> gvs[no_type_error_result_def] >>
@@ -4643,7 +4615,7 @@ Resume eval_scc_type_sound_results_mutual[AugAssign_place]:
       (ACCEPT_TAC o CONJUNCT2 o REWRITE_RULE [runtime_place_typed_def])) >>
   simp_tac (srw_ss()) [] >> Cases_on `read_place cx p target_st` >>
   rename1 `read_place cx p target_st = (read_res,read_st)` >>
-  drule_all live_place_read_sound >> strip_tac >>
+  drule_all read_place_live_typed >> strip_tac >>
   qpat_x_assum `read_st = target_st` SUBST_ALL_TAC >>
   (reverse (Cases_on `read_res`) >| [
     POP_ASSUM_LIST (map_every assume_tac o List.filter (not o is_forall o concl)) >>
@@ -4689,7 +4661,7 @@ Resume eval_scc_type_sound_results_mutual[AugAssign_write]:
   `runtime_consistent env cx rhs_st` by simp[runtime_consistent_def] >>
   Cases_on `read_result cx rhs rhs_st` >>
   rename1 `read_result cx rhs rhs_st = (loaded,read_st)` >>
-  drule_all typed_result_read_sound >> strip_tac >> gvs[] >>
+  drule_all live_result_read_typed >> strip_tac >> gvs[] >>
   reverse (Cases_on `loaded`)
   >- (simp[] >> strip_tac >> gvs[no_type_error_result_def] >>
       drule read_result_no_control >> simp[no_control_exc_return_exception_typed]) >>
@@ -4868,7 +4840,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
   gvs[] >>
   qmatch_assum_rename_tac `eval_base_place cx bt st = (INL base_pv,st1)` >>
   qmatch_assum_rename_tac `eval_expr cx e st1 = (INL idx,st2)` >>
-  drule_all typed_result_read_sound >> strip_tac >> gvs[] >>
+  drule_all live_result_read_typed >> strip_tac >> gvs[] >>
   qmatch_assum_rename_tac `eval_expr cx e st1 = (INL idx,st2)` >>
   `vyperImmutableMetadataFrame$immutable_metadata_frame st1 st2` by
     (drule eval_expr_immutable_metadata_frame >> simp[]) >>
@@ -5108,10 +5080,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Attribute_Capture_Selection]:
   simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
   simp[NoAsms, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   simp[] >> Cases_on `res` >> gvs[] >>
-  irule transported_typed_result_extend_live >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
-  qexistsl_tac [`env`, `Type (expr_type e)`] >>
-  simp[typed_scope_transition_refl, vyperImmutableMetadataFrameTheory.immutable_metadata_frame_refl]
+  drule transported_typed_result_extend_live >> simp[]
 QED
 
 Resume eval_scc_type_sound_results_mutual[Live_Pop_Retained_Owner]:
@@ -5140,10 +5109,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Pop_Retained_Owner]:
   `runtime_place_writable cx st1 x` by gvs[writable_place_result_def] >>
   Cases_on `res` >> simp[] >> rename1 `pop_place cx x st1 = (INL pv,st')` >>
   Cases_on `pv` >> simp[live_memory_result_def] >>
-  drule_at (Pat `pop_place _ _ _ = _`) pop_place_result_live >>
-  disch_then (qspecl_then [`n`,`tv`,`env`] mp_tac) >>
-  impl_tac >- (Cases_on `x` >> gvs[live_memory_result_def] >> metis_tac[]) >>
-  simp[live_memory_result_def]
+  drule pop_place_result_live >> strip_tac >> simp[live_memory_result_def]
 QED
 
 Resume eval_scc_type_sound_results_mutual[Trace_Pop_Target]:
@@ -5244,11 +5210,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Subscript_Capture_Index_Selection
   simp[NoAsms, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   imp_res_tac read_result_state >> gvs[] >>
   Cases_on `res` >> simp[] >>
-  irule transported_typed_result_extend_live >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
-  goal_assum (drule_at Any) >> simp[] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  drule eval_expr_immutable_metadata_frame >> simp[])
+  drule transported_typed_result_extend_live >> simp[])
 QED
 
 Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
@@ -5324,16 +5286,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Sele
   simp[NoAsms, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   imp_res_tac read_result_state >> gvs[] >>
   Cases_on `res` >> simp[] >>
-  `vyperImmutableMetadataFrame$immutable_metadata_frame r r''` by
-    (drule eval_expr_immutable_metadata_frame >> simp[]) >>
-  `eval_result_typed (env,cx,r'') x vt'` by
-    (irule eval_result_typed_transport >> goal_assum (drule_at Any) >> simp[]) >>
-  `live_memory_result r'' x` by
-    (Cases_on `x` >> simp[live_memory_result_def] >>
-     rename1 `PlaceR p` >> Cases_on `p` >> simp[live_memory_result_def] >>
-     drule_all live_memory_result_transport >> simp[live_memory_result_def]) >>
-  irule extend_typed_result_live >> goal_assum (drule_at Any) >>
-  goal_assum (drule_at Any) >> simp[] >> goal_assum drule)
+  drule extend_typed_result_live >> simp[])
 QED
 
 Resume eval_scc_type_sound_results_mutual[Live_IfExp_Selected_Conversion]:
@@ -5636,7 +5589,6 @@ Resume eval_scc_type_sound_results_mutual[ReferenceIndices_SubscriptTarget]:
   drule_all_then assume_tac type_sound_captured_indices_transport >>
   `eval_result_typed (env,cx,st2) base_pv vt'` by
     (irule eval_result_typed_transport >> goal_assum drule_all) >>
-  `live_memory_result st2 base_pv` by metis_tac[live_result_transport] >>
   `well_formed_vtype env.type_defs vt'` by
     metis_tac[type_place_target_well_formed_vtype_stmt] >>
   `case base_pv of Value _ => F | _ => T` by
