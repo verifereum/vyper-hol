@@ -197,27 +197,24 @@ Proof
     | SOME (p,n) => if n = SND (THE (FLOOKUP a.po_prov v))
                    then p else FST (THE (FLOOKUP a.po_prov v))` >>
   qexists_tac `move` >>
-  `!v b sz. FLOOKUP a.po_prov v = SOME (b,sz) ==>
-    (move v = b \/ move v + sz < dimword (:256)) /\
-    (b + sz < 2 ** 254 ==> move v + sz < 2 ** 254)` by
-    (rpt gen_tac >> strip_tac >>
-     Cases_on `FLOOKUP TG v` >- simp[Abbr `move`, Excl "EXP"] >>
-     rename1 `FLOOKUP TG v = SOME tag` >> PairCases_on `tag` >>
-     Cases_on `FLOOKUP positions (Allocation tag1)` >- simp[Abbr `move`, Excl "EXP"] >>
-     rename1 `FLOOKUP positions (Allocation tag1) = SOME slot` >> PairCases_on `slot` >>
-     Cases_on `slot1 = sz` >- (
-       gvs[] >>
-       drule_all ptr_stage_placements_endpoint_bound >> strip_tac >>
-       drule_all ptr_stage_placements_strict_bound >> strip_tac >>
-       simp[Abbr `move`] >> decide_tac) >>
-     simp[Abbr `move`, Excl "EXP"]) >>
-  `!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
-    0 < sz ==> move u = move v` by
-    (rpt strip_tac >>
-     `FLOOKUP TG u = FLOOKUP TG v` by metis_tac[] >>
-     simp[Abbr `move`] >> pop_assum (SUBST1_TAC o SYM) >> simp[]) >>
-  `!v. FLOOKUP TG v = NONE ==> move v = FST (THE (FLOOKUP a.po_prov v))` by
-    simp[Abbr `move`] >>
+  mp_tac (BETA_RULE (Q.ISPECL
+    [`a.po_prov`, `FLOOKUP (TG:string |-> num # num)`, `move:string -> num`,
+     `\(tag:num # num) (b:num) (sz:num). case FLOOKUP positions (Allocation (SND tag)) of
+       NONE => b | SOME (p,n) => if n = sz then p else b`]
+    (Q.GENL [`G`, `tags`, `move`, `target`] decode_layout_move_bounds))) >>
+  impl_tac
+  >- (simp[Abbr `move`, Excl "EXP"] >> conj_tac
+      >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+          Cases_on `FLOOKUP positions (Allocation (SND tag))` >> simp[Excl "EXP"] >>
+          rename1 `FLOOKUP positions (Allocation (SND tag)) = SOME slot` >>
+          PairCases_on `slot` >> Cases_on `slot1 = sz` >> simp[Excl "EXP"] >>
+          drule_all ptr_stage_placements_endpoint_bound >> strip_tac >>
+          `eom < 2 ** 254` by metis_tac[] >>
+          disj2_tac >> irule arithmeticTheory.LESS_EQ_LESS_TRANS >>
+          qexists_tac `eom` >> fs[]) >>
+      simp[FUN_EQ_THM] >> gen_tac >> Cases_on `FLOOKUP TG v` >> simp[] >>
+      rename1 `FLOOKUP TG v = SOME tag` >> Cases_on `tag` >> simp[]) >>
+  strip_tac >>
   fs[ptr_paired_sample_def] >>
   `!v. ~retpc_var a.po_fn v ==> ~retpc_var at.po_fn v` by
     fs[concretizePtrOpaqueRetpcTheory.ptr_mixed_vars_def] >>
@@ -474,52 +471,22 @@ Proof
   disch_then (qx_choose_then `indices` strip_assume_tac) >>
   `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
    EL at.po_state.vs_inst_idx bbt.bb_instructions = a.po_inst` by fs[get_instruction_def] >>
-  qabbrev_tac `bt = bbt with bb_instructions :=
-    REPLICATE t.vs_inst_idx a.po_inst ++ DROP at.po_state.vs_inst_idx bbt.bb_instructions` >>
-  `!prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
-     EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
-     ?tail'. DROP t.vs_inst_idx bt.bb_instructions = prefix ++ tail'` by
-    simp[Abbr `bt`, rich_listTheory.DROP_APPEND] >>
-  Cases_on `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
-    ((EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = MLOAD \/
-     (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = ILOAD \/
-     (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = SHA3)` >>
-  first_assum (fn th => PURE_REWRITE_TAC [th, AND_CLAUSES, COND_CLAUSES])
-  >- (`MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[MEM] >>
-      mp_tac (Q.INST [`s` |-> `a.po_state`, `fn` |-> `a.po_fn`,
-        `G` |-> `a.po_prov`, `tn` |-> `a.po_taint`, `reloc` |-> `move`,
-        `inst` |-> `a.po_inst`, `bb'` |-> `bt`] decode_stop_relocated_read_window) >>
-      (impl_tac >- fs[]) >> strip_tac >>
-      `DROP (SUC t.vs_inst_idx) bt.bb_instructions =
-       DROP (SUC at.po_state.vs_inst_idx) bbt.bb_instructions` by
-        simp[Abbr `bt`, DROP_DROP, ADD1, rich_listTheory.DROP_APPEND] >>
-      `read_window_anchored bbt.bb_instructions at.po_state.vs_inst_idx
-        (at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx))` by
-        (mp_tac (Q.INST [`positions` |-> `lp a.po_fn`, `src` |-> `bb.bb_instructions`,
-           `tgt` |-> `bbt.bb_instructions`, `indices` |-> `indices`,
-           `k` |-> `a.po_state.vs_inst_idx`, `kt` |-> `at.po_state.vs_inst_idx`,
-           `m` |-> `m`] concretize_read_window_anchored_offset) >>
-         impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-           (sym_tac >> first_assum ACCEPT_TAC))) >>
-         disch_then ACCEPT_TAC) >>
-      qexistsl_tac [`at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx)`,`t'`,`out`] >>
-      qpat_assum `EL at.po_state.vs_inst_idx bbt.bb_instructions = a.po_inst` SUBST1_TAC >>
-      simp[] >>
-      qpat_assum `a.po_state.vs_inst_idx = EL _ indices`
-        (pure_once_rewrite_tac o single o SYM) >>
-      qpat_assum `DROP (SUC t.vs_inst_idx) bt.bb_instructions = _`
-        (pure_once_rewrite_tac o single o SYM) >>
-      first_assum ACCEPT_TAC) >>
-  `~MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[MEM] >>
-  mp_tac (Q.INST [`s` |-> `a.po_state`, `fn` |-> `a.po_fn`,
-        `G` |-> `a.po_prov`, `tn` |-> `a.po_taint`, `reloc` |-> `move`,
-        `inst` |-> `a.po_inst`, `bb'` |-> `bt`]
-        decode_stop_relocated_pure_run) >>
-  (impl_tac >- simp[]) >>
-  simp[Abbr `bt`, rich_listTheory.DROP_APPEND]
+  `!m. read_window_anchored bb.bb_instructions a.po_state.vs_inst_idx m ==>
+       read_window_anchored bbt.bb_instructions at.po_state.vs_inst_idx
+         (at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx))` by
+    (rpt gen_tac >> disch_tac >>
+     mp_tac (Q.INST [`positions` |-> `lp a.po_fn`, `src` |-> `bb.bb_instructions`,
+       `tgt` |-> `bbt.bb_instructions`, `indices` |-> `indices`,
+       `k` |-> `a.po_state.vs_inst_idx`, `kt` |-> `at.po_state.vs_inst_idx`,
+       `m` |-> `m`] concretize_read_window_anchored_offset) >>
+     impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+     disch_then ACCEPT_TAC) >>
+  mp_tac (Q.INST [`s` |-> `a.po_state`, `fn` |-> `a.po_fn`, `bb` |-> `bb`,
+    `G` |-> `a.po_prov`, `tn` |-> `a.po_taint`, `inst` |-> `a.po_inst`,
+    `kt` |-> `at.po_state.vs_inst_idx`] decode_stop_relocated_aligned) >>
+  impl_tac >- simp[] >>
+  simp[]
 QED
-
 Theorem ptr_decode_cursor_relocated_read:
     ptr_paired_cursor lp a at /\
     lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
