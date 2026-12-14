@@ -493,7 +493,7 @@ Theorem stack_peephole_opts_static_wf_tbl:
 Proof
   rpt strip_tac >>
   drule_then strip_assume_tac (List.last (CONJUNCTS optimizer_rule_structure)) >>
-  drule_then assume_tac (List.last (CONJUNCTS optimizer_rule_layout)) >>
+  drule_then assume_tac stack_peephole_opts_shrinks >>
   irule optimizer_structure_static_wf >> qexists_tac `p` >> simp[] >>
   first_assum ACCEPT_TAC
 QED
@@ -521,17 +521,15 @@ Proof
   match_mp_tac (BETA_RULE (Q.SPEC `asm_output_relation` optimize_round_relation)) >>
   conj_tac >- MATCH_ACCEPT_TAC asm_output_relation_trans >>
   let
-    val layouts = CONJUNCTS optimizer_rule_layout
-    val structures = CONJUNCTS optimizer_rule_structure
-    fun rule_tac (layout, structure_thm) =
-      gen_tac >> conj_tac >- MATCH_ACCEPT_TAC layout >>
-      MATCH_ACCEPT_TAC structure_thm
+    val layout_tac = FIRST (map MATCH_ACCEPT_TAC (CONJUNCTS optimizer_rule_layout))
+    val structure_tac = FIRST (map MATCH_ACCEPT_TAC (CONJUNCTS optimizer_rule_structure))
+    val rule_tac = gen_tac >> conj_tac >- layout_tac >> structure_tac
   in
-    MAP_EVERY (fn pair => conj_tac >- rule_tac pair)
-      (ListPair.zip (List.take (layouts, 6), List.take (structures, 6))) >>
+    rpt (conj_tac >- rule_tac) >>
     rpt gen_tac >> disch_tac >> conj_tac
-    >- drule_then ACCEPT_TAC (List.last layouts) >>
-    drule_then ACCEPT_TAC (List.last structures)
+    >- drule_then ACCEPT_TAC stack_peephole_opts_shrinks >>
+    match_mp_tac (BETA_RULE asm_output_structure_kept_marks) >>
+    drule_then ACCEPT_TAC stack_peephole_opts_output_views
   end
 QED
 

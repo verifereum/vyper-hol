@@ -31,7 +31,9 @@ Theorem accepted_finalizer_preserves_asm_static_wf_tbl:
   fin IN accepted_finalizers /\ fin rp p = SOME q /\ asm_static_wf_tbl p ==>
   asm_static_wf_tbl q
 Proof
-  metis_tac[accepted_finalizer_assembly_facts]
+  strip_tac >>
+  drule_all_then (match_mp_tac o CONJUNCT1) accepted_finalizer_assembly_facts >>
+  simp[]
 QED
 
 Theorem accepted_finalizer_preserves_o2_entry_assembly:

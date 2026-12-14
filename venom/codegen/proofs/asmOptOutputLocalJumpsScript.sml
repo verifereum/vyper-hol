@@ -53,8 +53,8 @@ QED
 Triviality jump_to_next_keep:
   asm_jump_to_next a b c ==> ~out_keep a /\ ~out_keep b
 Proof
-  Cases_on `a` >> Cases_on `c` >> simp[asm_jump_to_next_def, is_data_inst_def] >>
-  disch_tac >> gvs[is_data_inst_def]
+  Cases_on `a` >> simp[asm_jump_to_next_def, is_data_inst_def] >>
+  strip_tac >> gvs[is_data_inst_def]
 QED
 
 Theorem prune_inefficient_jumps_output_views:
@@ -75,7 +75,8 @@ Triviality jumpi_over_jump_mask:
   asm_jumpi_over_jump a b c d e ==>
     b = AsmOp "JUMPI" /\ d = AsmOp "JUMP" /\ ~out_keep a
 Proof
-  Cases_on `a` >> Cases_on `e` >> simp[asm_jumpi_over_jump_def, is_data_inst_def]
+  Cases_on `a` >> simp[asm_jumpi_over_jump_def, is_data_inst_def] >>
+  strip_tac >> simp[]
 QED
 
 Theorem optimize_inefficient_jumps_output_views:
