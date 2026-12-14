@@ -803,15 +803,12 @@ Theorem place_store_replace_memory_entry:
     entry'.type = entry.type /\ val_in_memory entry'.type entry'.value b mem'
 Proof
   rpt gen_tac >> strip_tac >>
-  gvs[replace_memory_entry_def, AllCaseEqs()]
-  >- (irule place_store_path_assign >>
-      goal_assum (drule_at (Pat `assign_subscripts _ _ _ _ = _`)) >>
-      goal_assum (drule_at (Pat `mem_path_offset _ _ = _`)) >>
-      goal_assum (drule_at (Pat `evaluate_subscripts _ _ _ = _`)) >>
-      qexists_tac `mem` >> fs[AC ADD_ASSOC ADD_COMM] >> metis_tac[]) >>
-  irule place_store_path_unread_frame >> conj_tac >- asm_rewrite_tac [] >>
-  goal_assum (drule_at (Pat `evaluate_subscripts _ _ _ = _`)) >>
+  gvs[replace_memory_entry_def, AllCaseEqs()] >>
+  drule_then strip_assume_tac assign_subscripts_success_read >>
+  irule place_store_path_assign >>
+  goal_assum (drule_at (Pat `assign_subscripts _ _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `mem_path_offset _ _ = _`)) >>
+  goal_assum (drule_at (Pat `evaluate_subscripts _ _ _ = _`)) >>
   qexists_tac `mem` >> fs[AC ADD_ASSOC ADD_COMM] >> metis_tac[]
 QED
 
