@@ -4160,63 +4160,38 @@ Resume dft_packet_pseudo_next_clauses_at[current_cut_old_endpoint]:
 QED
 
 Resume dft_packet_pseudo_next_clauses_at[current_cut_observation_apply]:
-  (* The rooted cut has already succeeded. Only frame the observations of
-     the first scheduled instruction across the intervening source prefix. *)
   `q0 < LENGTH xs /\ z0 = DROP l ps ++ TAKE q0 xs /\
-   EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE) (TAKE q0 xs)` by
+   EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q0 xs)` by
     suspend "current_cut_observation_prefix" >>
-  `bt.bb_instructions = ps ++ i1::TL ys` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`bt.bb_instructions = ps ++ ys`,`i1 = HD ys`,`ys <> []`] >>
-     rpt (pop_assum kall_tac) >> Cases_on `ys` >> simp[]) >>
-  `EVERY (\i. ~dft_must_order i i1) (TAKE q0 xs)` by
-    (irule dft_packet_first_body_prefix_unordered >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexistsl [`bb`,`bt`,`bb.bb_label`,`ps`,`sf`,`fn`,`TL ys`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `l = phi_prefix_length bb.bb_instructions` by
     (sym_tac >> first_assum ACCEPT_TAC) >>
   `zold = DROP l (TAKE k ps)` by
     (map_every (fn pat => qpat_assum pat SUBST1_TAC)
       [`l = phi_prefix_length bb.bb_instructions`, `k = s.vs_inst_idx`] >>
      simp[NoAsms,Abbr `zold`]) >>
-  `q0 <= LENGTH xs` by (irule arithmeticTheory.LESS_IMP_LESS_OR_EQ >> first_assum ACCEPT_TAC) >>
-  `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q0 xs)` by
-    (qpat_assum `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE) (TAKE q0 xs)`
-       mp_tac >> simp[NoAsms,EVERY_CONJ]) >>
-  `z0 = zold ++ (EL k ps::TAKE q0 xs) /\
-   z0 = TAKE (LENGTH z0) (DROP l bb.bb_instructions) /\
-   LENGTH z0 <= LENGTH (DROP l bb.bb_instructions) /\
-   EVERY (\i. ~is_terminator i.inst_opcode) z0` by
-    (irule dft_packet_last_pseudo_geometry >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `FOLDR (dft_exec_cons (fuel-d) C7) OK (EL k ps::TAKE q0 xs)
-      (s with vs_gas_readings := gs1 ++ tail) = OK v` by
-    suspend "current_cut_observation_extend" >>
-  `is_pseudo (EL k ps).inst_opcode` by
-    (qpat_assum `EVERY (\i. is_pseudo i.inst_opcode) ps`
-       (qspec_then `k` mp_tac o REWRITE_RULE [EVERY_EL]) >>
-     qpat_assum `k < LENGTH ps` (fn th => simp[NoAsms,th])) >>
-  drule_all dft_packet_last_pseudo_source_suffix >> strip_tac >>
-  `EVERY (\i. ~is_terminator i.inst_opcode /\ ~dft_must_order i i1) (TAKE q0 xs)` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-       [`EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE) _`,
-        `EVERY (\i. ~dft_must_order i i1) _`] >>
-     rpt (pop_assum kall_tac) >> simp[EVERY_CONJ]) >>
-  drule_all dft_packet_native_prefix_observation_frame >>
-  simp[NoAsms, gasOracleReplayTheory.gas_eval_operand]
-QED
-
-Resume dft_packet_pseudo_next_clauses_at[current_cut_observation_extend]:
+  `EL q0 xs = HD ys` by
+    (qpat_assum `i1 = HD ys` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   qpat_assum `Abbrev (levels1 = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   ntac 6 (asm_x "evaluators" assume_tac) >>
   map_every (fn pat => qpat_assum pat
     (fn th => assume_tac (BETA_RULE (Q.AP_THM (Q.AP_THM th `fuel`) `C7`))))
     [`row_eval = _`, `plan_eval = _`, `rooted_eval = _`] >>
-  irule dft_packet_rooted_success_extension >>
-  qexistsl [`bb`,`call_setup C7`,`root_entry with vs_gas_readings := gs ++ tail`,
-    `events`,`l`,`levels`,`levels1`,`plan_eval fuel C7`,`level_pre`,`rooted_eval fuel C7`,
-    `row_eval fuel C7`,`rows_pre`,`sf`,`zold`,`z0`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  mp_tac (Q.INST [
+    `eval_row` |-> `row_eval fuel C7`,
+    `eval_plan` |-> `plan_eval fuel C7`,
+    `eval_root` |-> `rooted_eval fuel C7`,
+    `setup_call` |-> `call_setup C7`,
+    `tf` |-> `fn`, `name` |-> `bb.bb_label`,
+    `g` |-> `N-d`, `q` |-> `q0`, `t` |-> `u`, `u` |-> `v`,
+    `z0` |-> `zold`, `z1` |-> `z0`, `levels0` |-> `levels`,
+    `pre` |-> `level_pre`, `rows` |-> `rows_pre`,
+    `entry` |-> `root_entry with vs_gas_readings := gs ++ tail`,
+    `gs` |-> `gs1 ++ tail`]
+    (Q.SPEC `fuel` dft_packet_first_body_rooted_replay)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 (K all_tac) mp_tac) >>
+  qpat_assum `EL q0 xs = HD ys` (fn th =>
+    qpat_assum `i1 = HD ys` (fn eq => simp[NoAsms,th,eq]))
 QED
 
 Resume dft_packet_pseudo_next_clauses_at[current_cut_observation_prefix]:
@@ -4224,13 +4199,7 @@ Resume dft_packet_pseudo_next_clauses_at[current_cut_observation_prefix]:
   qpat_assum `~(SUC k < LENGTH ps)` (fn th =>
     qpat_assum `phi_prefix_length bb.bb_instructions = l` (fn eq => simp[NoAsms,th,eq])) >>
   strip_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  simp[NoAsms,EVERY_CONJ] >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  simp[NoAsms,EVERY_EL] >> qx_gen_tac `r` >> strip_tac >>
-  `r < q0` by
-    (qpat_assum `r < LENGTH (TAKE q0 xs)` mp_tac >> simp[NoAsms,LENGTH_TAKE_EQ]) >>
-  qpat_assum `!r. (EL r xs).inst_opcode = INVOKE ==> ~(r < q0)`
-    (qspec_then `r` mp_tac) >>
-  qpat_assum `r < q0` (fn th => simp[NoAsms,th,EL_TAKE])
+  first_assum ACCEPT_TAC
 QED
 
 Finalise dft_packet_pseudo_next_clauses_at

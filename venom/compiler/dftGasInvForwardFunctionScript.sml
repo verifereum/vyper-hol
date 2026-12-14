@@ -90,6 +90,30 @@ Proof
   Cases_on `converged` >> simp[] >> metis_tac[]
 QED
 
+Theorem dft_empty_successor_block_image:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  cfg_succs_of (cfg_analyze fn) bb.bb_label = [] ==>
+  lookup_block lbl (dft_fn fn).fn_blocks = SOME bb \/
+  lookup_block lbl (dft_fn fn).fn_blocks = SOME (dft_block [] bb)
+Proof
+  strip_tac >>
+  `bb.bb_label = lbl` by metis_tac[venomExecPropsTheory.lookup_block_label] >>
+  `!lr cur ft. so_get_stack (cfg_analyze fn) lr cur ft bb.bb_label = ([],ft)` by
+    simp[so_get_stack_def, stackOrderInternalDefsTheory.so_merge_def] >>
+  simp[dft_fn_def] >> pairarg_tac >> simp[] >>
+  rename1 `FUNPOW _ _ _ = (final_st,tail)` >>
+  ` (lookup_block bb.bb_label final_st.dls_blocks = SOME bb /\
+      FLOOKUP final_st.dls_last_order bb.bb_label = NONE) \/
+    (lookup_block bb.bb_label final_st.dls_blocks = SOME (dft_block [] bb) /\
+      FLOOKUP final_st.dls_last_order bb.bb_label = SOME [])` by
+    (qpat_x_assum `FUNPOW _ _ _ = _`
+       (mp_tac o AP_TERM ``FST : dft_loop_state # (string list # bool) -> dft_loop_state``) >>
+     simp[] >> disch_then (SUBST1_TAC o SYM) >>
+     qpat_assum `bb.bb_label = lbl` (SUBST1_TAC o SYM) >>
+     irule inv_forward_loop_lookup >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem inv_forward_fn_lookup_at_shape:
   o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j ==>
@@ -97,21 +121,9 @@ Theorem inv_forward_fn_lookup_at_shape:
   lookup_block lbl (dft_fn fn).fn_blocks = SOME (dft_block [] bb)
 Proof
   strip_tac >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `!lr cur ft. so_get_stack (cfg_analyze fn) lr cur ft bb.bb_label = ([],ft)` by
-    (rpt gen_tac >> drule_all inv_order_forward_source_stack_at >> simp[]) >>
-  simp[dft_fn_def] >> pairarg_tac >> simp[] >>
-  rename1 `FUNPOW _ _ _ = (final_st,tail)` >>
-  ` (lookup_block bb.bb_label final_st.dls_blocks = SOME bb /\
-      FLOOKUP final_st.dls_last_order bb.bb_label = NONE) \/
-    (lookup_block bb.bb_label final_st.dls_blocks = SOME (dft_block [] bb) /\
-      FLOOKUP final_st.dls_last_order bb.bb_label = SOME [])` by
-    (qpat_x_assum `FUNPOW _ _ _ = _` (mp_tac o AP_TERM ``FST : dft_loop_state # (string list # bool) -> dft_loop_state``) >>
-     simp[] >> disch_then (SUBST1_TAC o SYM) >>
-     qpat_assum `bb.bb_label = lbl` (SUBST1_TAC o SYM) >>
-     irule inv_forward_loop_lookup >> simp[]) >>
-  metis_tac[]
+  irule dft_empty_successor_block_image >> simp[] >>
+  drule lookup_block_MEM >> strip_tac >>
+  metis_tac[inv_order_forward_source_successors_at]
 QED
 
 Theorem inv_forward_fn_lookup:

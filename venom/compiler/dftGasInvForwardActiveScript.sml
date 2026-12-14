@@ -1,7 +1,7 @@
 Theory dftGasInvForwardActive
 Ancestors
   o2UnitShapeDefs o2PassContract
-  dftGasInvSourceShape dftGasInvForwardFunction dftLifting dftWf dftRunRel
+  dftPacketShapeFacts dftGasInvForwardFunction dftLifting dftWf dftRunRel
   o1PassContract unitShapeDefs contextCodegenRel venomWf venomInst
   venomState venomExecSemantics venomExecProofs list
 

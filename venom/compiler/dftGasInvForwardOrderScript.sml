@@ -1,6 +1,6 @@
 Theory dftGasInvForwardOrder
 Ancestors
-  o2UnitShapeDefs o2PassContract
+  o2UnitShapeDefs o2PassContract dftPacketShapeFacts
   dftDefs contextCodegenRel cfgHelpers venomWf list unitShapeDefs
   stackPlanTypes o1PassContract venomInst venomState rich_list
 
@@ -83,14 +83,8 @@ Theorem inv_order_forward_source_successors_at:
   cfg_succs_of (cfg_analyze fn) bb.bb_label = []
 Proof
   strip_tac >>
-  `o1_fn_shape_at shape C fn` by
-    (Cases_on `shape` >> gvs[o1_ctx_shape_at_def, o1_ctx_shape_def, EVERY_MEM]) >>
-  `wf_function fn /\ EVERY (inst_shape_ok_at shape) (fn_insts fn)` by
-    (Cases_on `shape` >>
-     fs[o1_fn_shape_at_def, o1_fn_shape_def, fn_shape_ok_at_def, fn_shape_ok_def]) >>
-  `EVERY (inst_shape_ok_at shape) bb.bb_instructions` by
-    (gvs[EVERY_MEM, fn_insts_def] >>
-     metis_tac[unitShapeDefsTheory.MEM_fn_insts_blocks]) >>
+  drule_all_then assume_tac dft_packet_shape_member_wf >>
+  drule_all_then assume_tac dft_packet_shape_member_block >>
   metis_tac[inv_order_forward_block_successors_at]
 QED
 

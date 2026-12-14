@@ -180,3 +180,82 @@ Proof
   qpat_x_assum `DROP l ps = _` kall_tac >>
   simp[DROP_APPEND1,TAKE_APPEND,LENGTH_DROP,LENGTH_TAKE,EVERY_DROP]
 QED
+
+Theorem dft_packet_first_body_rooted_replay:
+  !(fuel:num). eval_row = (\owner (b,e,z) ent.
+    case eval_phis ent b.bb_instructions of
+      OK sp =>
+        (gas_events_block (fuel-e) C7 owner
+          (b with bb_instructions := TAKE (phi_prefix_length b.bb_instructions) b.bb_instructions ++ z)
+          (sp with vs_inst_idx := phi_prefix_length b.bb_instructions),
+         FOLDR (dft_exec_cons (fuel-e) C7) OK z
+          (sp with vs_inst_idx := phi_prefix_length b.bb_instructions))
+    | other => ([],other)) /\
+  eval_plan = (\owner plan ent.
+    FOLDL (\(ev,r) row. case r of
+      OK v => (ev ++ FST(eval_row owner row v),SND(eval_row owner row v))
+    | other => (ev,other)) ([],OK ent) plan) /\
+  eval_root = (\levels ent.
+    FOLDL (\(prior,r) (f,plan,call). case r of
+      OK v => (prior ++ FST(eval_plan f.fn_name plan v),
+        case SND(eval_plan f.fn_name plan v) of
+          OK caller => (case call of NONE => OK caller | SOME (c:instruction) => setup_call c caller)
+        | other => other)
+    | other => (prior,other)) ([],OK ent) levels) /\
+  dft_fn_rel sf tf /\ MEM bb sf.fn_blocks /\
+  lookup_block name sf.fn_blocks = SOME bb /\
+  lookup_block name tf.fn_blocks = SOME bt /\
+  bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
+  EVERY (\i. is_pseudo i.inst_opcode) ps /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
+  l = phi_prefix_length bb.bb_instructions /\ l <= k /\ k < LENGTH ps /\
+  SUC k = LENGTH ps /\ s.vs_inst_idx = k /\
+  step_inst g C8 (EL k ps) s = OK t /\ s1 = t with vs_inst_idx := SUC k /\
+  q < LENGTH xs /\ ys <> [] /\ EL q xs = HD ys /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+  z0 = DROP l (TAKE k ps) /\ z1 = DROP l ps ++ TAKE q xs /\
+  levels0 = pre ++ [(sf,rows ++ [(bb,d,z0)],NONE)] /\
+  levels1 = pre ++ [(sf,rows ++ [(bb,d,z1)],NONE)] /\
+  (!ev v. eval_root levels0 entry = (ev,OK v) ==>
+    v = s with vs_gas_readings := gs) /\
+  eval_root levels1 entry = (events,OK u) ==>
+  FOLDR (dft_exec_cons (fuel-d) C7) OK (TAKE q xs)
+    (s1 with vs_gas_readings := gs) = OK u /\
+  (!op. MEM op (EL q xs).inst_operands ==>
+    eval_operand op u = eval_operand op s1) /\
+  u.vs_initial_fmp = s1.vs_initial_fmp
+Proof
+  qx_gen_tac `fuel` >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `q <= LENGTH xs` by decide_tac >>
+  `z1 = z0 ++ (EL k ps::TAKE q xs) /\
+   z1 = TAKE (LENGTH z1) (DROP l bb.bb_instructions) /\
+   LENGTH z1 <= LENGTH (DROP l bb.bb_instructions) /\
+   EVERY (\i. ~is_terminator i.inst_opcode) z1` by
+    (irule dft_packet_last_pseudo_geometry >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `FOLDR (dft_exec_cons (fuel-d) C7) OK (EL k ps::TAKE q xs)
+      (s with vs_gas_readings := gs) = OK u` by
+    (irule dft_packet_rooted_success_extension >>
+     qexistsl [`bb`,`setup_call`,`entry`,`events`,`l`,`levels0`,`levels1`,
+       `eval_plan`,`pre`,`eval_root`,`eval_row`,`rows`,`sf`,`z0`,`z1`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `is_pseudo (EL k ps).inst_opcode` by
+    (qpat_assum `EVERY (\i. is_pseudo i.inst_opcode) ps`
+       (qspec_then `k` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+     qpat_assum `k < LENGTH ps` (fn th => simp[NoAsms,th])) >>
+  drule_all_then assume_tac dft_packet_last_pseudo_source_suffix >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `bt.bb_instructions = ps ++ EL q xs::TL ys` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`bt.bb_instructions = ps ++ ys`, `EL q xs = HD ys`, `ys <> []`] >>
+     rpt (pop_assum kall_tac) >> Cases_on `ys` >> simp[]) >>
+  `EVERY (\i. ~dft_must_order i (EL q xs)) (TAKE q xs)` by
+    (mp_tac (Q.INST [`i` |-> `EL q xs`, `ys` |-> `TL ys`]
+       dft_packet_first_body_prefix_unordered) >>
+     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC)) >>
+     simp[NoAsms]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode /\ ~dft_must_order i (EL q xs))
+     (TAKE q xs)` by simp[EVERY_CONJ] >>
+  drule_all dft_packet_native_prefix_observation_frame >>
+  simp[NoAsms,gas_eval_operand]
+QED
