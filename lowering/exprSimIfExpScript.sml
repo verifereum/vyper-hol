@@ -2174,8 +2174,7 @@ Proof
        sn r es' v src u` by
     (rpt strip_tac >> HZ_TAC `H` >>
      qpat_assum `post_value_type ce e = expr_type e` (fn th =>
-       drule_all (REWRITE_RULE [th]
-         (Q.INST [`ce` |-> `ce`,`e` |-> `e`] ifexp_bytestring_expr_post_retag))) >>
+       drule_all (REWRITE_RULE [th] ifexp_bytestring_expr_post_retag)) >>
      simp[]) >>
   `type_memory_size tv < dimword (:256)` by (fs[dimword_def] >> decide_tac) >>
   fs[ci_mono_def] >>
@@ -3964,7 +3963,7 @@ Theorem ifexp_typed_copy_source_bounds:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `val_footprint stv v = type_memory_size stv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    drule_all_then MATCH_ACCEPT_TAC nonbytes_evaluated_val_footprint >>
   conj_tac >- (drule_all expr_val_at_bound >> simp[]) >>
   Cases_on `type_memory_size stv = 0`
   >- (drule_all placeMemoryTypeInterfacesTheory.type_widens_to_zero_memory_size >>
@@ -4184,10 +4183,7 @@ Proof
      fs[stmt_state_rel_def, state_rel_def]) >>
   mp_tac (Q.INST [`dst` |-> `Var x`, `dty` |-> `expr_type out`,
     `sty` |-> `post_value_type ce e`, `sa` |-> `sn`, `tenv` |-> `get_tenv cx`,
-    `execution_func` |-> `func`, `semantic_func` |-> `func`, `H` |-> `H0`,
-    `ce` |-> `ce`, `cx` |-> `cx`, `ctx` |-> `ctx`, `ee` |-> `ee`, `sb` |-> `sb`,
-    `v` |-> `v`, `stv` |-> `stv`, `dtv` |-> `dtv`, `src` |-> `src`,
-    `s` |-> `s`, `sw` |-> `sw`, `dw` |-> `dw`, `inst` |-> `inst`]
+    `execution_func` |-> `func`, `semantic_func` |-> `func`, `H` |-> `H0`]
     (Q.INST_TYPE [`:'a` |-> `:256`]
       exprSimIfExpWidenedCountedTheory.typed_store_counted_semantic_frame)) >>
   impl_tac >- (asm_rewrite_tac[] >> fs[regions_disjoint_def]) >> strip_tac >>
