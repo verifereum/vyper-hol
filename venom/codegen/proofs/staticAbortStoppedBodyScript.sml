@@ -203,7 +203,7 @@ Resume stopped_block_body_from_lower_fuel_mode[protected]:
        ra pc_ret rest mem0` mp_tac >>
      Cases_on `allow_own` >>
      pure_rewrite_tac[COND_CLAUSES, body_inv_abort_def, body_inv_abort_reloc_def] >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (FIRST o map ACCEPT_TAC o CONJUNCTS)) >>
   Cases_on `k < LENGTH bb.bb_instructions`
   >- (Cases_on `(EL k bb.bb_instructions).inst_opcode = INVOKE`
       >- suspend "invoke"

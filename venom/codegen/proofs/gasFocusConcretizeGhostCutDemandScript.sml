@@ -387,16 +387,16 @@ Proof
               (qspecl_then [`w`,`r`,`w2n rs+off`] mp_tac) >> simp[]) >>
         `inst_read_op (EL w h).po_inst = SOME src` by simp[concretizeMemLocDefsTheory.inst_read_op_def] >>
         `MEM src (EL w h).po_inst.inst_operands` by simp[] >>
-        qpat_assum `!j r u tok id base size pos ix ts rw bw PTw TGw sw ew. _`
-          (qspecl_then [`w`,`r`] mp_tac) >>
         rename1 `src = Var src_var` >>
         rename1 `FLOOKUP snap4 src_var = SOME (src_token, src_alloc)` >>
         rename1 `FLOOKUP (EL w h).po_prov src_var = SOME (src_base, src_size)` >>
         rename1 `FLOOKUP positions (Allocation src_alloc) = SOME (src_pos, src_size)` >>
         rename1 `w2n rt + off = src_pos + src_off` >>
-        disch_then (qspecl_then
-          [`src_var`, `src_token`, `src_alloc`, `src_base`, `src_size`, `src_pos`,
-           `src_off`, `snap0`, `snap1`, `snap2`, `snap3`, `snap4`, `snap5`, `snap6`] mp_tac) >>
+        qpat_assum `!j r u tok id base size pos ix ts rw bw PTw TGw sw ew. _`
+          (qspecl_then
+            [`w`, `r`, `src_var`, `src_token`, `src_alloc`, `src_base`, `src_size`,
+             `src_pos`, `src_off`, `snap0`, `snap1`, `snap2`, `snap3`, `snap4`,
+             `snap5`, `snap6`] mp_tac) >>
         (impl_tac >-
           (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
            qpat_assum `src = Var src_var` (fn th => pure_rewrite_tac[GSYM th]) >>
