@@ -39,12 +39,12 @@ Proof
 QED
 
 Theorem dse_dload_clobber_reads_alias:
-  !dfg.
+  !dfg read_dfg.
     inst.inst_opcode = DLOAD /\ ml_is_fixed loc /\
     loc.ml_size <> SOME 0 /\ dse_inst_clobbers dfg bp sp loc inst ==>
-    dse_inst_reads_alias dfg FEMPTY bp sp loc inst
+    dse_inst_reads_alias read_dfg FEMPTY bp sp loc inst
 Proof
-  gen_tac >> strip_tac >> Cases_on `sp = AddrSp_Memory`
+  rpt gen_tac >> strip_tac >> Cases_on `sp = AddrSp_Memory`
   >- (gvs[dse_inst_clobbers_def, dse_inst_reads_alias_def,
           dse_dload_locations, ma_may_alias_def] >>
       metis_tac[contains_implies_overlap]) >>
@@ -56,9 +56,9 @@ Proof
 QED
 
 Theorem dse_dload_no_read_no_clobber:
-  !dfg.
+  !dfg read_dfg.
     inst.inst_opcode = DLOAD /\ ml_is_fixed loc /\ loc.ml_size <> SOME 0 /\
-    ~dse_inst_reads_alias dfg FEMPTY bp sp loc inst ==>
+    ~dse_inst_reads_alias read_dfg FEMPTY bp sp loc inst ==>
     ~dse_inst_clobbers dfg bp sp loc inst
 Proof
   metis_tac[dse_dload_clobber_reads_alias]

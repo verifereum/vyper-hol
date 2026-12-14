@@ -60,9 +60,9 @@ Theorem ricf_located_event_positive_no_intervening_source_invoke:
   (EL k (EL b fn.fn_blocks).bb_instructions).inst_opcode <> INVOKE
 Proof
   strip_tac >>
-  drule_all (Q.SPEC `e.rfe_ctx.icf_dfg` ricf_located_event_read_size) >>
+  drule_all (Q.SPEC `ARB:dfg_analysis` ricf_located_event_read_size) >>
   strip_tac >>
-  `(bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+  `(bp_get_read_location ARB e.rfe_ctx.icf_bp
       (ricf_event_copy e current) AddrSp_Memory).ml_size <> SOME 0` by
     (strip_tac >> gvs[]) >>
   drule_all ricf_located_event_no_intervening_source_invoke >> simp[]

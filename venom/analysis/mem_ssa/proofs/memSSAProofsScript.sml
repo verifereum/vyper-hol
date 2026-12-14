@@ -1699,27 +1699,27 @@ QED
 
 (* Strong reverse: MnDef in phase12 output => inst_def maps iid to aid *)
 Triviality phase12_inst_def_reverse:
-  !bp addr_sp fn order cfg dom ef fuel wl aid iid blk loc.
+  !bp addr_sp fn order cfg dom ef fuel wl aid iid blk loc dfg.
     wf_function fn /\ ALL_DISTINCT order /\
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME (MnDef iid blk loc) ==>
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_inst_def iid = SOME aid
 Proof
   rpt gen_tac >> strip_tac >>
   simp[insert_phis_fields] >>
-  `nodes_fresh (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)`
+  `nodes_fresh (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)`
     by simp[process_blocks_preserves_fresh, mem_ssa_init_def,
             nodes_fresh_def, FDOM_FEMPTY] >>
-  Cases_on `FLOOKUP (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
+  Cases_on `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
       order).ms_nodes aid`
   >- (drule_all insert_phis_only_adds_phi >> strip_tac >> gvs[]) >>
   drule_all insert_phis_nodes_mono >>
   disch_then (qspecl_then [`cfg`,`dom`,`ef`,`fuel`,`wl`] mp_tac) >>
   simp[] >> strip_tac >> gvs[] >>
-  qspecl_then [`order`, `dfg_build_function fn`, `bp`, `addr_sp`,
+  qspecl_then [`order`, `dfg`, `bp`, `addr_sp`,
     `fn`, `mem_ssa_init`]
     mp_tac process_blocks_inst_def_reverse >>
   simp[mem_ssa_init_def, nodes_fresh_def, FDOM_FEMPTY, FLOOKUP_DEF] >>
@@ -1830,8 +1830,8 @@ QED
 
 (* Helper: nodes_fresh for Phase 1 output *)
 Triviality phase1_fresh:
-  ∀bp addr_sp fn order.
-    nodes_fresh (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+  ∀bp addr_sp fn order dfg.
+    nodes_fresh (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
 Proof
   rpt gen_tac >> match_mp_tac process_blocks_preserves_fresh >>
   simp[nodes_fresh_def, mem_ssa_init_def, FDOM_FEMPTY]
@@ -1839,41 +1839,41 @@ QED
 
 (* Non-phi node in Phase 1+2 output: inst_id is in corresponding block *)
 Triviality phase12_node_inst_id_in_block:
-  ∀bp addr_sp fn order cfg dom ef fuel wl aid node.
+  ∀bp addr_sp fn order cfg dom ef fuel wl aid node dfg.
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ⇒
     ∃bb. lookup_block (mn_block node) fn.fn_blocks = SOME bb ∧
          MEM (mn_inst_id node) (MAP (λi. i.inst_id) bb.bb_instructions)
 Proof
   rpt gen_tac >> strip_tac >>
-  Cases_on `FLOOKUP (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_nodes aid`
+  Cases_on `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_nodes aid`
   >- (
     `∃blk. node = MnPhi blk` by (
       match_mp_tac (GEN_ALL insert_phis_only_adds_phi) >>
-      MAP_EVERY qexists_tac [`mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order`,
+      MAP_EVERY qexists_tac [`mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order`,
         `cfg`, `dom`, `ef`, `fuel`, `wl`, `aid`] >>
       simp[phase1_fresh]) >>
     metis_tac[])
   >>
   rename [`FLOOKUP _ aid = SOME node'`] >>
   `FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME node'` by (
     match_mp_tac insert_phis_nodes_mono >> simp[phase1_fresh]) >>
   `node = node'` by gvs[] >> gvs[] >>
   match_mp_tac (GEN_ALL process_blocks_node_inst_id) >>
-  qexistsl_tac [`order`, `dfg_build_function fn`, `bp`, `addr_sp`,
+  qexistsl_tac [`order`, `dfg`, `bp`, `addr_sp`,
                `mem_ssa_init`, `aid`] >>
   simp[mem_ssa_init_def, FLOOKUP_DEF, nodes_fresh_def]
 QED
 
 Triviality phase12_ids_valid:
-  ∀bp addr_sp fn order cfg dom ef fuel wl.
+  ∀bp addr_sp fn order cfg dom ef fuel wl dfg.
     mem_ssa_ids_valid
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl)
 Proof
   rpt strip_tac >> simp[mem_ssa_ids_valid_def] >>
@@ -1889,10 +1889,10 @@ Proof
 QED
 
 Triviality phase12_inst_maps:
-  ∀bp addr_sp fn order cfg dom ef fuel wl.
+  ∀bp addr_sp fn order cfg dom ef fuel wl dfg.
     mem_ssa_inst_maps_consistent
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl)
 Proof
   rpt strip_tac >>
@@ -1906,9 +1906,9 @@ Proof
 QED
 
 Triviality phase1_ids_valid:
-  ∀bp addr_sp fn order.
+  ∀bp addr_sp fn order dfg.
     mem_ssa_ids_valid
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
 Proof
   rpt strip_tac >> simp[mem_ssa_ids_valid_def] >> conj_tac
   >- (match_mp_tac (GEN_ALL process_blocks_preserves_ids_valid_du) >>
@@ -1917,41 +1917,41 @@ Proof
 QED
 
 Triviality phase12_phi_ops_valid:
-  ∀bp addr_sp fn order cfg dom ef fuel wl phi_id ops rd blk.
+  ∀bp addr_sp fn order cfg dom ef fuel wl phi_id ops rd blk dfg.
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_phi_ops phi_id = SOME ops ∧
     MEM (rd, blk) ops ⇒
     rd = 0 ∨ rd ∈ FDOM (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes
 Proof
   rpt gen_tac >> strip_tac >>
   `∀p. FLOOKUP
-    (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_phi_ops p =
+    (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_phi_ops p =
     NONE` by simp[process_blocks_fields, mem_ssa_init_def] >>
   irule insert_phis_preserves_phi_ops_valid >>
   simp[phase1_fresh, phase1_ids_valid] >> metis_tac[]
 QED
 
 Triviality phase12_du_covered:
-  ∀bp addr_sp fn order cfg dom ef fuel wl aid node.
+  ∀bp addr_sp fn order cfg dom ef fuel wl aid node dfg.
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ⇒
     ∃lbl.
       MEM aid (fmap_lookup_list
         (mem_ssa_insert_phis
-          (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+          (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
           cfg dom ef fuel wl).ms_block_defs lbl) ∨
       MEM aid (fmap_lookup_list
         (mem_ssa_insert_phis
-          (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+          (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
           cfg dom ef fuel wl).ms_block_uses lbl)
 Proof
   rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order`,
+  mp_tac (Q.SPECL [`mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order`,
                     `cfg`, `dom`, `ef`, `fuel`, `wl`]
     insert_phis_preserves_du_covered) >>
   impl_tac
@@ -2034,24 +2034,24 @@ Proof
 QED
 
 Triviality phase12_MnDef_in_block_defs:
-  !bp addr_sp fn order cfg dom ef fuel wl aid iid blk loc.
+  !bp addr_sp fn order cfg dom ef fuel wl aid iid blk loc dfg.
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME (MnDef iid blk loc) ==>
     MEM aid (fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_defs blk)
 Proof
   rpt gen_tac >> strip_tac >>
   `MEM aid (fmap_lookup_list
-     (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_block_defs
+     (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_block_defs
      blk)` by (
-    Cases_on `FLOOKUP (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_nodes aid`
+    Cases_on `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_nodes aid`
     >- (metis_tac[insert_phis_only_adds_phi, phase1_fresh,
                   TypeBase.distinct_of ``:mem_ssa_node``])
     >> `FLOOKUP (mem_ssa_insert_phis
-           (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+           (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
            cfg dom ef fuel wl).ms_nodes aid = SOME x` by
          (match_mp_tac insert_phis_nodes_mono >> simp[phase1_fresh]) >>
        gvs[] >>
@@ -2170,19 +2170,19 @@ Proof
 QED
 
 Triviality phase12_block_defs_are_defs:
-  !bp addr_sp fn order cfg dom ef fuel wl aid lbl.
+  !bp addr_sp fn order cfg dom ef fuel wl aid lbl dfg.
     MEM aid (fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_defs lbl) ==>
     ?iid loc. FLOOKUP
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_nodes aid = SOME (MnDef iid lbl loc)
 Proof
   rpt gen_tac >> strip_tac >>
   fs[insert_phis_fields] >>
-  mp_tac (Q.SPECL [`order`, `dfg_build_function fn`, `bp`, `addr_sp`,
+  mp_tac (Q.SPECL [`order`, `dfg`, `bp`, `addr_sp`,
     `fn`, `mem_ssa_init`] process_blocks_block_defs_are_defs) >>
   (impl_tac
    >- simp[nodes_fresh_def, mem_ssa_init_def, FDOM_FEMPTY, FLOOKUP_DEF,
@@ -2227,19 +2227,19 @@ QED
 
 (* Labels with non-empty block_defs/uses are in the processed order *)
 Triviality phase12_defs_uses_local:
-  ∀bp addr_sp fn order cfg dom ef fuel wl l.
+  ∀bp addr_sp fn order cfg dom ef fuel wl l dfg.
     ¬MEM l order ⇒
     fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_defs l = [] ∧
     fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_uses l = []
 Proof
   rpt strip_tac >> simp[insert_phis_fields] >>
-  mp_tac (Q.SPECL [`order`, `dfg_build_function fn`, `bp`, `addr_sp`,
+  mp_tac (Q.SPECL [`order`, `dfg`, `bp`, `addr_sp`,
             `fn`, `mem_ssa_init`, `l`] process_blocks_defs_uses_local) >>
   simp[mem_ssa_init_def, cfgDefsTheory.fmap_lookup_list_def, FLOOKUP_DEF]
 QED
@@ -2781,17 +2781,17 @@ QED
 
 (* Phase 1+2 composition: inst_def entries map to block_defs entries *)
 Triviality phase12_inst_def_block_defs:
-  ∀bp addr_sp fn order cfg dom ef fuel wl lbl bb iid did.
+  ∀bp addr_sp fn order cfg dom ef fuel wl lbl bb iid did dfg.
     wf_function fn ∧
     ALL_DISTINCT order ∧
     lookup_block lbl fn.fn_blocks = SOME bb ∧
     MEM iid (MAP (λi. i.inst_id) bb.bb_instructions) ∧
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_inst_def iid = SOME did ⇒
     MEM did (fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_defs lbl)
 Proof
   rpt strip_tac >>
@@ -2800,7 +2800,7 @@ Proof
   `FLOOKUP mem_ssa_init.ms_inst_def iid = NONE` by simp[mem_ssa_init_def] >>
   `MEM lbl order` by (
     CCONTR_TAC >> fs[] >>
-    mp_tac (Q.SPECL [`order`, `dfg_build_function fn`, `bp`, `addr_sp`,
+    mp_tac (Q.SPECL [`order`, `dfg`, `bp`, `addr_sp`,
       `fn`, `mem_ssa_init`, `iid`]
       process_blocks_inst_def_local) >>
     impl_tac
@@ -3095,18 +3095,18 @@ Proof
 QED
 
 Triviality phase1_block_maps_correct:
-  ∀bp addr_sp fn order.
+  ∀bp addr_sp fn order dfg.
     block_maps_correct
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
 Proof
   rpt strip_tac >> simp[block_maps_correct_def] >>
   `(∀lbl aid. MEM aid (fmap_lookup_list
-       (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_block_defs lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_nodes aid = SOME node ∧
+       (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_block_defs lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_nodes aid = SOME node ∧
               mn_block node = lbl) ∧
    (∀lbl aid. MEM aid (fmap_lookup_list
-       (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_block_uses lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order).ms_nodes aid = SOME node ∧
+       (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_block_uses lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_nodes aid = SOME node ∧
               mn_block node = lbl)` by (
     match_mp_tac (GEN_ALL process_blocks_block_maps_du) >>
     simp[nodes_fresh_def, mem_ssa_init_def, FDOM_FEMPTY,
@@ -3116,14 +3116,14 @@ QED
 
 (* Phase 1+2 output has block_maps_correct *)
 Triviality phase12_block_maps_correct:
-  ∀bp addr_sp fn order cfg dom ef fuel wl.
+  ∀bp addr_sp fn order cfg dom ef fuel wl dfg.
     block_maps_correct
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl)
 Proof
   rpt strip_tac >> simp[block_maps_correct_def] >>
-  qabbrev_tac `ms1 = mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order` >>
+  qabbrev_tac `ms1 = mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order` >>
   `nodes_fresh ms1` by simp[Abbr `ms1`, phase1_fresh] >>
   `(∀lbl aid. MEM aid (fmap_lookup_list ms1.ms_block_defs lbl) ⇒
        ∃node. FLOOKUP ms1.ms_nodes aid = SOME node ∧ mn_block node = lbl) ∧
@@ -3149,10 +3149,10 @@ QED
 
 (* Non-phi nodes in phase12 output are at cfg-reachable labels *)
 Triviality phase12_non_phi_reachable:
-  ∀bp addr_sp fn order cfg dom ef fuel wl a node.
+  ∀bp addr_sp fn order cfg dom ef fuel wl a node dfg.
     wf_function fn ∧ order = (cfg_analyze fn).cfg_dfs_pre ∧
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes a = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ⇒
     cfg_reachable_of (cfg_analyze fn) (mn_block node)
@@ -3163,7 +3163,7 @@ Proof
   `MEM lbl (cfg_analyze fn).cfg_dfs_pre` by
     (CCONTR_TAC >> imp_res_tac phase12_defs_uses_local >> gvs[]) >>
   assume_tac (Q.SPECL [`bp`, `addr_sp`, `fn`,
-    `(cfg_analyze fn).cfg_dfs_pre`, `cfg`, `dom`, `ef`, `fuel`, `wl`]
+    `(cfg_analyze fn).cfg_dfs_pre`, `cfg`, `dom`, `ef`, `fuel`, `wl`, `dfg`]
     phase12_block_maps_correct) >>
   fs[block_maps_correct_def] >>
   res_tac >> gvs[mn_block_def] >>
@@ -5023,7 +5023,7 @@ Proof
       `MAP FST (fmap_to_alist
         (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
           (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)`,
-      `a`, `anode`] phase12_node_inst_id_in_block) >>
+      `a`, `anode`, `dfg_build_function fn`] phase12_node_inst_id_in_block) >>
     simp[Abbr `ms2`]) >>
   (* reaching_same_block_is_find_prev_def *)
   `mem_ssa_find_prev_def ms2 bb.bb_instructions (mn_inst_id anode) = SOME b` by (
@@ -5177,7 +5177,7 @@ Proof
       `MAP FST (fmap_to_alist
         (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
           (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)`,
-      `x`, `xnode`] phase12_node_inst_id_in_block) >>
+      `x`, `xnode`, `dfg_build_function fn`] phase12_node_inst_id_in_block) >>
     simp[Abbr `ms2`]) >>
   (* inst_def for def_id: original has def_blk, connect_all preserves ms_nodes *)
   `FLOOKUP ms2.ms_nodes def_id = SOME (MnDef def_iid def_blk def_loc)` by
@@ -6006,17 +6006,17 @@ Proof
 QED
 
 Triviality insert_phis_phase_phi_ops_structure:
-  !bp fn addr_sp.
+  !bp fn addr_sp dfg.
     wf_function fn ==>
     phi_ops_structure_ok
       (mem_ssa_insert_phis
-         (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
+         (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
             (cfg_analyze fn).cfg_dfs_pre)
          (cfg_analyze fn) (dom_analyze (cfg_analyze fn) fn)
          (LENGTH (fn_labels fn))
          (LENGTH (fn_labels fn) * LENGTH (fn_labels fn))
          (MAP FST (fmap_to_alist
-            (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
+            (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
                (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)))
       (cfg_analyze fn) (dom_analyze (cfg_analyze fn) fn)
 Proof
@@ -6027,11 +6027,11 @@ Proof
        process_blocks_phi_ops_structure_ok_init] >>
   conj_tac
   >- (spose_not_then ASSUME_TAC >> gvs[] >>
-      mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg_build_function fn`,
+      mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg`,
         `bp`, `addr_sp`, `fn`, `mem_ssa_init`, `1`, `0`] process_blocks_ids_ge) >>
       simp[mem_ssa_init_def, FDOM_FEMPTY]) >>
   conj_tac
-  >- (mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg_build_function fn`,
+  >- (mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg`,
         `bp`, `addr_sp`, `fn`, `mem_ssa_init`] process_blocks_next_id_mono) >>
       simp[mem_ssa_init_def]) >>
   match_mp_tac process_blocks_block_defs_are_defs >>
@@ -6140,16 +6140,16 @@ Proof
 QED
 
 Triviality insert_phis_phase_phi_has_ops:
-  !bp fn addr_sp.
+  !bp fn addr_sp dfg.
     phi_has_ops
       (mem_ssa_insert_phis
-         (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
+         (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
             (cfg_analyze fn).cfg_dfs_pre)
          (cfg_analyze fn) (dom_analyze (cfg_analyze fn) fn)
          (LENGTH (fn_labels fn))
          (LENGTH (fn_labels fn) * LENGTH (fn_labels fn))
          (MAP FST (fmap_to_alist
-            (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
+            (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
                (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)))
       (cfg_analyze fn)
 Proof

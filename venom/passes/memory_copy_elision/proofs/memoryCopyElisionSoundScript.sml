@@ -275,13 +275,13 @@ QED
 
 (* _opt version: invalidate + FUPDATE in one step *)
 Triviality cf_alloca_ok_opt_invalidate_fupdate_step[local]:
-  !dfg bp aliases v ml cf s s'.
+  !dfg bp aliases v ml cf s s' inval_dfg.
     cf_alloca_ok_opt dfg bp v s /\ s'.vs_allocas = s.vs_allocas /\
     memloc_within_alloca ml s /\
     (cf.cf_opcode = MCOPY ==>
      memloc_within_alloca (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) s) ==>
     cf_alloca_ok_opt dfg bp
-      (SOME (copy_fact_invalidate dfg aliases bp (unwrap_copy_facts v) ml
+      (SOME (copy_fact_invalidate inval_dfg aliases bp (unwrap_copy_facts v) ml
              |+ (ml, cf))) s'
 Proof
   rpt strip_tac >>
@@ -1533,18 +1533,18 @@ QED
 (* ce_memloc_from_ops: size field depends only on sz, not on the offset operand.
    Label produces ml_undefined with ml_size=NONE, so excluded. *)
 Triviality ce_memloc_size_same[local]:
-  !dfg bp op1 op2 (sz:operand).
+  !dfg bp op1 op2 (sz:operand) other_dfg.
     (!l. op1 <> Label l) /\ (!l. op2 <> Label l) ==>
-    (ce_memloc_from_ops dfg bp op1 sz).ml_size = (ce_memloc_from_ops dfg bp op2 sz).ml_size
+    (ce_memloc_from_ops dfg bp op1 sz).ml_size = (ce_memloc_from_ops other_dfg bp op2 sz).ml_size
 Proof
   simp[ce_memloc_ml_size_only_sz]
 QED
 
 (* cf_key_size_ok when both key and value use same size and non-Label offsets *)
 Triviality cf_key_size_ok_same_sz[local]:
-  !dfg bp dst src opc sz.
+  !dfg bp dst src opc sz key_dfg.
     (!l. dst <> Label l) /\ (!l. src <> Label l) ==>
-    cf_key_size_ok dfg bp (ce_memloc_from_ops dfg bp dst sz)
+    cf_key_size_ok dfg bp (ce_memloc_from_ops key_dfg bp dst sz)
       <| cf_opcode := opc; cf_source := src; cf_size := sz |>
 Proof
   rw[cf_key_size_ok_def] >> irule ce_memloc_size_same >> simp[]
@@ -1670,44 +1670,14 @@ Proof
   BasicProvers.every_case_tac >> gvs[]
 QED
 
-Triviality ce_memloc_label_overlaps[local]:
-  !dfg bp l sz wloc.
-    wloc.ml_alloca = NONE /\ IS_SOME wloc.ml_offset /\
-    wloc.ml_size <> SOME 0 ==>
-    may_overlap (ce_memloc_from_ops dfg bp (Label l) sz) wloc
-Proof
-  simp[ce_memloc_from_ops_def, bp_segment_from_ops_def, LET_THM,
-       may_overlap_def, ml_undefined_def]
-QED
-
-Triviality ce_lit_write_overlap_graph[local]:
-  wloc.ml_alloca = NONE /\ IS_SOME wloc.ml_offset /\
-  wloc.ml_size <> SOME 0 ==>
-  (may_overlap (ce_memloc_from_ops dfg bp op sz) wloc <=>
-   may_overlap (ce_memloc_from_ops dfg' bp op sz) wloc)
-Proof
-  strip_tac >> Cases_on `op`
-  >- simp[ce_memloc_from_ops_def, bp_segment_from_ops_def]
-  >- (rename1 `Var v` >>
-      Cases_on `(ce_memloc_from_ops dfg bp (Var v) sz).ml_size = SOME 0`
-      >- fs[may_overlap_def, ce_memloc_size_projection] >>
-      fs[ce_memloc_size_projection] >>
-      `!g. may_overlap (ce_memloc_from_ops g bp (Var v) sz) wloc` by
-        (gen_tac >> irule ce_memloc_var_overlaps >>
-         simp[ce_memloc_size_projection]) >>
-      simp[])
-  >> simp[ce_memloc_label_overlaps]
-QED
-
-(* Lit-case MCOPY source disjointness in a single graph. *)
 Triviality mcopy_src_not_overlap_disjoint_lit[local]:
-  !bp dfg ml cf s (n:bytes32).
+  !bp dfg loc_dfg ml cf s (n:bytes32).
     cf_entry_sound bp dfg ml cf s /\
     cf.cf_opcode = MCOPY /\
-    ~may_overlap (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size)
+    ~may_overlap (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size)
       <| ml_offset := SOME (w2n n); ml_size := SOME 32;
          ml_alloca := NONE; ml_volatile := F |> /\
-    (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size).ml_size = ml.ml_size ==>
+    (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size).ml_size = ml.ml_size ==>
     case memloc_runtime_region ml s of
       SOME (addr_ml, sz_ml) =>
         !src_val.
@@ -1728,7 +1698,7 @@ Proof
       gvs[normalize_operand_def, eval_operand_def, ce_memloc_from_ops_def,
           bp_segment_from_ops_def, may_overlap_def, regions_disjoint_def])
   >- (rename1 `cf.cf_source = Var v` >>
-      `may_overlap (ce_memloc_from_ops dfg bp (Var v) cf.cf_size)
+      `may_overlap (ce_memloc_from_ops loc_dfg bp (Var v) cf.cf_size)
          <|ml_offset := SOME (w2n n); ml_size := SOME 32;
            ml_alloca := NONE; ml_volatile := F|>` by
         (irule ce_memloc_var_overlaps >> gvs[]) >>
@@ -1784,12 +1754,7 @@ Proof
     (irule cf_keys_ok_opt_unwrap >> simp[]) >>
   `cf_key_size_ok ctx.ce_dfg bp ml cf` by
     (fs[cf_keys_ok_def, unwrap_copy_facts_def] >> res_tac) >>
-  `~may_overlap (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) wl_lit` by
-    (mp_tac (Q.INST [`dfg` |-> `ctx.ce_dfg`, `dfg'` |-> `dfg`,
-                     `wloc` |-> `wl_lit`, `op` |-> `cf.cf_source`,
-                     `sz` |-> `cf.cf_size`] ce_lit_write_overlap_graph) >>
-     simp[Abbr `wl_lit`]) >>
-  mp_tac (Q.SPECL [`bp`, `dfg`, `ml`, `cf`, `s`, `n`]
+  mp_tac (Q.SPECL [`bp`, `dfg`, `ctx.ce_dfg`, `ml`, `cf`, `s`, `n`]
             mcopy_src_not_overlap_disjoint_lit) >>
   fs[cf_key_size_ok_def, ce_memloc_size_projection, Abbr `wl_lit`]
 QED
@@ -1846,13 +1811,13 @@ QED
    is disjoint from wl's runtime region. Bridges normalize_operand eval
    to memloc_runtime_region via dfg_assigns_sound. *)
 Triviality mcopy_source_disjoint[local]:
-  !bp dfg aliases ml cf s wl addr_ml sz_ml addr_w sz_w.
+  !bp dfg loc_dfg aliases ml cf s wl addr_ml sz_ml addr_w sz_w.
     cf.cf_opcode = MCOPY /\
     wf_alias_sets aliases /\
     cf_entry_sound bp dfg ml cf s /\
-    cf_key_size_ok dfg bp ml cf /\
-    ml_is_fixed (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) /\
-    memloc_within_alloca (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) s /\
+    cf_key_size_ok loc_dfg bp ml cf /\
+    ml_is_fixed (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) /\
+    memloc_within_alloca (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) s /\
     dfg_assigns_sound dfg s /\
     bp_ptr_sound bp s /\
     allocas_in_word s /\
@@ -1860,7 +1825,7 @@ Triviality mcopy_source_disjoint[local]:
     memloc_within_alloca wl s /\
     memloc_runtime_region ml s = SOME (addr_ml, sz_ml) /\
     memloc_runtime_region wl s = SOME (addr_w, sz_w) /\
-    ~ma_may_alias aliases (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) wl ==>
+    ~ma_may_alias aliases (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) wl ==>
     !src_val.
       eval_operand (normalize_operand dfg [] cf.cf_source) s = SOME src_val ==>
       regions_disjoint (w2n src_val, sz_ml) (addr_w, sz_w)
@@ -1871,7 +1836,7 @@ Proof
   disch_then (qspecl_then [`dfg`, `[]`, `cf.cf_source`, `s`] mp_tac) >>
   simp[] >> strip_tac >>
   (* source memloc runtime region = (w2n src_val, sz_ml) *)
-  mp_tac (Q.SPECL [`dfg`, `bp`, `cf.cf_source`, `cf.cf_size`, `s`, `src_val`]
+  mp_tac (Q.SPECL [`loc_dfg`, `bp`, `cf.cf_source`, `cf.cf_size`, `s`, `src_val`]
             ce_memloc_runtime_w2n) >>
   simp[] >> strip_tac >>
   mp_tac memloc_runtime_size >>
@@ -1887,11 +1852,11 @@ QED
    any write_memory_with_expansion at wl's runtime address.
    Generalises cft_mstore_var to arbitrary write sizes. *)
 Triviality cft_invalidate_sound_wmwe[local]:
-  !bp dfg aliases v wl addr_w sz_w (data:word8 list) s.
+  !bp dfg loc_dfg aliases v wl addr_w sz_w (data:word8 list) s.
     wf_alias_sets aliases /\
     cf_sound_opt bp dfg v s /\
-    cf_keys_ok_opt dfg bp v /\
-    cf_alloca_ok dfg bp (unwrap_copy_facts v) s /\
+    cf_keys_ok_opt loc_dfg bp v /\
+    cf_alloca_ok loc_dfg bp (unwrap_copy_facts v) s /\
     dfg_assigns_sound dfg s /\
     allocas_non_overlapping s /\
     allocas_in_word s /\
@@ -1906,7 +1871,7 @@ Triviality cft_invalidate_sound_wmwe[local]:
                  NONE => T
                | SOME cf => cf.cf_opcode = MCOPY ==>
                    ~ma_may_alias aliases
-                     (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) wl)}))
+                     (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) wl)}))
       (write_memory_with_expansion addr_w data s)
 Proof
   rpt strip_tac >>
@@ -1924,7 +1889,7 @@ Proof
       qexistsl [`ml`, `wl`, `s`, `aliases`] >> simp[])
   >> strip_tac >>
   mp_tac mcopy_source_disjoint >>
-  disch_then (qspecl_then [`bp`,`dfg`,`aliases`,`ml`,`cf`,`s`,`wl`,
+  disch_then (qspecl_then [`bp`,`dfg`,`loc_dfg`,`aliases`,`ml`,`cf`,`s`,`wl`,
                             `addr_ml`,`sz_ml`,`addr_w`,`LENGTH data`] mp_tac) >>
   simp[] >> (impl_tac >- (
     gvs[cf_keys_ok_opt_def, cf_keys_ok_def] >>
@@ -1936,11 +1901,11 @@ QED
 (* MSTORE Var case: surviving entries sound after mstore at Var addr.
    Thin wrapper around cft_invalidate_sound_wmwe for 32-byte writes. *)
 Triviality cft_mstore_var[local]:
-  !bp dfg aliases v addr_w val_v wl s.
+  !bp dfg loc_dfg aliases v addr_w val_v wl s.
     wf_alias_sets aliases /\
     cf_sound_opt bp dfg v s /\
-    cf_keys_ok_opt dfg bp v /\
-    cf_alloca_ok dfg bp (unwrap_copy_facts v) s /\
+    cf_keys_ok_opt loc_dfg bp v /\
+    cf_alloca_ok loc_dfg bp (unwrap_copy_facts v) s /\
     dfg_assigns_sound dfg s /\
     allocas_non_overlapping s /\
     allocas_in_word s /\
@@ -1954,7 +1919,7 @@ Triviality cft_mstore_var[local]:
                  NONE => T
                | SOME cf => cf.cf_opcode = MCOPY ==>
                    ~ma_may_alias aliases
-                     (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) wl)}))
+                     (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) wl)}))
       (mstore addr_w val_v s)
 Proof
   rpt strip_tac >> simp[mstore_eq_write_mem] >>
@@ -2020,9 +1985,9 @@ Finalise cft_mstore[local]
 
 (* cf_keys_ok preserved by copy_fact_invalidate *)
 Theorem cf_keys_ok_invalidate:
-  !dfg bp aliases cfl wl.
+  !dfg bp aliases cfl wl inval_dfg.
     cf_keys_ok dfg bp cfl ==>
-    cf_keys_ok dfg bp (copy_fact_invalidate dfg aliases bp cfl wl)
+    cf_keys_ok dfg bp (copy_fact_invalidate inval_dfg aliases bp cfl wl)
 Proof
   rw[copy_fact_invalidate_def]
   >- simp[cf_keys_ok_fempty]
@@ -2498,8 +2463,8 @@ Resume copy_fact_transfer_sound_thm[fu_sound]:
 QED
 
 Resume copy_fact_transfer_sound_thm[inval_sound]:
-  qspecl_then [`ctx.ce_bp`, `ctx.ce_dfg`, `ctx.ce_aliases`, `v`,
-               `write_loc`, `w2n dst_val`, `w2n sz_val`,
+  qspecl_then [`ctx.ce_bp`, `ctx.ce_dfg`, `ctx.ce_dfg`, `ctx.ce_aliases`,
+               `v`, `write_loc`, `w2n dst_val`, `w2n sz_val`,
                `bytes`, `s`] mp_tac cft_invalidate_sound_wmwe >>
   (impl_tac >- suspend "discharge_cft") >>
   strip_tac >>

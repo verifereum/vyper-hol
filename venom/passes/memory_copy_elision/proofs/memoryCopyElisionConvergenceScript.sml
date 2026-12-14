@@ -298,14 +298,14 @@ QED
 
 (* Helper: FOLDL copy_fact_join over boundary values satisfies bound *)
 Triviality cf_foldl_boundary_inv[local]:
-  !ctx fn st lbls init.
-    cf_state_inv ctx.ce_dfg ctx.ce_bp fn st /\
+  !ctx fn st lbls init loc_dfg.
+    cf_state_inv loc_dfg ctx.ce_bp fn st /\
     (case init of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) ==>
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs loc_dfg ctx.ce_bp fn)) ==>
     (case FOLDL (copy_fact_join ctx.ce_dfg) init
                 (MAP (\nbr. df_boundary NONE st nbr) lbls) of
        NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs loc_dfg ctx.ce_bp fn))
 Proof
   rpt strip_tac >>
   irule foldl_cf_join_fdom_subset >> simp[] >>
@@ -321,10 +321,10 @@ QED
 
 (* copy_fact_joined satisfies the invariant *)
 Theorem cf_joined_inv[local]:
-  !ctx fn st lbl.
-    cf_state_inv ctx.ce_dfg ctx.ce_bp fn st ==>
+  !ctx fn st lbl loc_dfg.
+    cf_state_inv loc_dfg ctx.ce_bp fn st ==>
     (case copy_fact_joined ctx fn st lbl of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn))
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs loc_dfg ctx.ce_bp fn))
 Proof
   rpt strip_tac >>
   simp[copy_fact_joined_def, df_joined_val_def, LET_THM,
@@ -360,8 +360,8 @@ QED
 (* ===== Initial invariant ===== *)
 
 Theorem cf_init_state_inv[local]:
-  !ctx fn.
-    cf_state_inv ctx.ce_dfg ctx.ce_bp fn
+  !ctx fn loc_dfg.
+    cf_state_inv loc_dfg ctx.ce_bp fn
       (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
   simp[cf_state_inv_def, init_df_state_def, FDOM_FEMPTY] >>
@@ -370,8 +370,8 @@ Proof
 QED
 
 Theorem cf_init_state_inv_entry[local]:
-  !ctx fn lbl.
-    cf_state_inv ctx.ce_dfg ctx.ce_bp fn
+  !ctx fn lbl loc_dfg.
+    cf_state_inv loc_dfg ctx.ce_bp fn
       (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) with
          ds_boundary :=
            (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
@@ -587,23 +587,23 @@ QED
 
 (* Helper: boundary FDOM preserved after join update *)
 Triviality cf_boundary_fdom_preserved[local]:
-  !ctx fn st lbl fv.
-    cf_state_inv ctx.ce_dfg ctx.ce_bp fn st /\
+  !ctx fn st lbl fv loc_dfg.
+    cf_state_inv loc_dfg ctx.ce_bp fn st /\
     (case fv of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) /\
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs loc_dfg ctx.ce_bp fn)) /\
     (case df_boundary NONE st lbl of NONE => T
-     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)) ==>
+     | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs loc_dfg ctx.ce_bp fn)) ==>
     !lbl' fmap.
       FLOOKUP (st.ds_boundary |+ (lbl,
         copy_fact_join ctx.ce_dfg (df_boundary NONE st lbl) fv)) lbl' =
         SOME (SOME fmap) ==>
-      FDOM fmap SUBSET set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)
+      FDOM fmap SUBSET set (fn_copy_locs loc_dfg ctx.ce_bp fn)
 Proof
   rpt strip_tac >>
   fs[FLOOKUP_UPDATE] >>
   Cases_on `lbl = lbl'` >> gvs[]
   >- (qspecl_then [`ctx.ce_dfg`, `df_boundary NONE st lbl`, `fv`,
-                    `set (fn_copy_locs ctx.ce_dfg ctx.ce_bp fn)`]
+                    `set (fn_copy_locs loc_dfg ctx.ce_bp fn)`]
         mp_tac cf_join_fdom_subset >> simp[] >> strip_tac >>
       Cases_on `copy_fact_join ctx.ce_dfg (df_boundary NONE st lbl) fv` >>
       gvs[])

@@ -353,9 +353,9 @@ Proof
      (icf_assign_root (dfg_build_function p.rpe_fn) {} dst) = SOME da /\
    dfg_get_def (dfg_build_function p.rpe_fn) sv = SOME sa` by
     (conj_tac >> irule dfg_build_function_ssa_def >> simp[]) >>
-  drule_all (Q.SPEC `p.rpe_event.rfe_ctx.icf_dfg` ricf_history_origin_read_size) >>
+  drule_all (Q.SPEC `ARB:dfg_analysis` ricf_history_origin_read_size) >>
   strip_tac >>
-  `(bp_get_read_location p.rpe_event.rfe_ctx.icf_dfg p.rpe_event.rfe_ctx.icf_bp
+  `(bp_get_read_location ARB p.rpe_event.rfe_ctx.icf_bp
       (ricf_event_copy p.rpe_event current) AddrSp_Memory).ml_size <> SOME 0` by
     (strip_tac >> gvs[]) >>
   drule_all ricf_history_relevant_owner_call_site >> strip_tac >>
@@ -374,7 +374,8 @@ Proof
         ==> rma_is_readonly (readonly_mem_analyze C) nm k) /\
    (!k. k < LENGTH ops /\ op_prov G (EL k ops) = SOME (p.rpe_sb,p.rpe_size)
         ==> EL k ops = Var sv /\ rma_is_readonly (readonly_mem_analyze C) nm k)` by
-    (irule ricf_history_relevant_call_endpoints >> simp[] >>
+    (irule (Q.INST [`dfg` |-> `ARB:dfg_analysis`]
+              ricf_history_relevant_call_endpoints) >> simp[] >>
      goal_assum (drule_at (Pat `ricf_history_cursor _ _ _ _ _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `ricf_located_event _ _ _ _ _ _ _ _ _`)) >>
      simp[] >> metis_tac[]) >>

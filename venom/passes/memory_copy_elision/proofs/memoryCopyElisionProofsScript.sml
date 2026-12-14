@@ -278,10 +278,10 @@ Proof
 QED
 
 Triviality cf_sound_opt_fempty_all[local]:
-  !bp dfg s.
+  !bp dfg s key_dfg alloca_dfg.
     cf_sound_opt bp dfg (SOME FEMPTY) s /\
-    cf_keys_ok_opt dfg bp (SOME FEMPTY) /\
-    cf_alloca_ok_opt dfg bp (SOME FEMPTY) s
+    cf_keys_ok_opt key_dfg bp (SOME FEMPTY) /\
+    cf_alloca_ok_opt alloca_dfg bp (SOME FEMPTY) s
 Proof
   simp[cf_sound_opt_fempty, cf_keys_ok_opt_def, cf_keys_ok_def,
        cf_alloca_ok_opt_def, cf_alloca_ok_def, FDOM_FEMPTY]
@@ -1220,32 +1220,32 @@ val cf_sound_join_raw_mono = Q.prove(
   rpt strip_tac >> gvs[] >> first_x_assum irule >> simp[]);
 
 val cf_keys_ok_join_raw_mono = Q.prove(
-  `!bp f1 f2 dfg. cf_keys_ok dfg bp f1 ==>
-    cf_keys_ok dfg bp (copy_fact_join_raw dfg f1 f2)`,
+  `!bp f1 f2 dfg join_dfg. cf_keys_ok dfg bp f1 ==>
+    cf_keys_ok dfg bp (copy_fact_join_raw join_dfg f1 f2)`,
   rw[cf_keys_ok_def, copy_fact_join_raw_def,
      finite_mapTheory.FLOOKUP_DRESTRICT] >>
   rpt strip_tac >> gvs[] >> res_tac >> simp[]);
 
 val cf_alloca_ok_join_raw_mono = Q.prove(
-  `!bp f1 f2 dfg s. cf_alloca_ok dfg bp f1 s ==>
-    cf_alloca_ok dfg bp (copy_fact_join_raw dfg f1 f2) s`,
+  `!bp f1 f2 dfg s join_dfg. cf_alloca_ok dfg bp f1 s ==>
+    cf_alloca_ok dfg bp (copy_fact_join_raw join_dfg f1 f2) s`,
   rw[cf_alloca_ok_def, copy_fact_join_raw_def,
      finite_mapTheory.FLOOKUP_DRESTRICT] >>
   rpt strip_tac >> gvs[] >> res_tac >> simp[]);
 
 (* Combined join monotonicity for the sound predicate *)
 val cf_sound_join_mono = Q.prove(
-  `!bp dfg a b s.
+  `!bp dfg a b s loc_dfg.
     (case a of NONE => T | SOME cfl => cf_sound bp dfg cfl s) /\
-    (case a of NONE => T | SOME cfl => cf_keys_ok dfg bp cfl) /\
-    (case a of NONE => T | SOME cfl => cf_alloca_ok dfg bp cfl s) /\
+    (case a of NONE => T | SOME cfl => cf_keys_ok loc_dfg bp cfl) /\
+    (case a of NONE => T | SOME cfl => cf_alloca_ok loc_dfg bp cfl s) /\
     a <> NONE ==>
     (case copy_fact_join dfg a b of
        NONE => T | SOME cfl => cf_sound bp dfg cfl s) /\
     (case copy_fact_join dfg a b of
-       NONE => T | SOME cfl => cf_keys_ok dfg bp cfl) /\
+       NONE => T | SOME cfl => cf_keys_ok loc_dfg bp cfl) /\
     (case copy_fact_join dfg a b of
-       NONE => T | SOME cfl => cf_alloca_ok dfg bp cfl s)`,
+       NONE => T | SOME cfl => cf_alloca_ok loc_dfg bp cfl s)`,
   Cases_on `a` >> simp[copy_fact_join_def] >>
   Cases_on `b` >> simp[copy_fact_join_def] >>
   rpt strip_tac >>
@@ -1333,8 +1333,8 @@ val foldl_invariant = Q.prove(
 (* ce_memloc_from_ops is invariant under operand_equiv + bp_assigns_stable *)
 (* cf_keys_ok_opt preserved by copy_fact_join (both args) *)
 Triviality cf_keys_ok_opt_join[local]:
-  !bp dfg a b. cf_keys_ok_opt dfg bp a /\ cf_keys_ok_opt dfg bp b ==>
-    cf_keys_ok_opt dfg bp (copy_fact_join dfg a b)
+  !bp dfg a b join_dfg. cf_keys_ok_opt dfg bp a /\ cf_keys_ok_opt dfg bp b ==>
+    cf_keys_ok_opt dfg bp (copy_fact_join join_dfg a b)
 Proof
   rpt gen_tac >> Cases_on `a` >> Cases_on `b` >>
   simp[cf_keys_ok_opt_def, copy_fact_join_def] >>
@@ -1345,9 +1345,9 @@ QED
 
 (* cf_keys_ok preserved by copy_fact_prune_vars *)
 Triviality cf_keys_ok_prune_vars[local]:
-  !bp dfg killed cfl.
+  !bp dfg killed cfl prune_dfg.
     cf_keys_ok dfg bp cfl ==>
-    cf_keys_ok dfg bp (copy_fact_prune_vars dfg killed cfl)
+    cf_keys_ok dfg bp (copy_fact_prune_vars prune_dfg killed cfl)
 Proof
   rw[copy_fact_prune_vars_def] >> irule cf_keys_ok_drestrict >> simp[]
 QED
@@ -1365,10 +1365,10 @@ QED
 (* ce_memloc_from_ops ml_size depends only on sz, not on the offset operand
    (when neither operand is a Label) *)
 Triviality ce_memloc_size_same_sz[local]:
-  !dfg bp op1 op2 sz.
+  !dfg bp op1 op2 sz other_dfg.
     (!l. op1 <> Label l) /\ (!l. op2 <> Label l) ==>
     (ce_memloc_from_ops dfg bp op1 sz).ml_size =
-    (ce_memloc_from_ops dfg bp op2 sz).ml_size
+    (ce_memloc_from_ops other_dfg bp op2 sz).ml_size
 Proof
   rpt gen_tac >> Cases_on `op1` >> Cases_on `op2` >>
   simp[ce_memloc_from_ops_def, bp_segment_from_ops_def,
@@ -1426,9 +1426,9 @@ QED
    Proof: join_raw = DRESTRICT f1 {cf_agree keys} — a subset of f1 with
    same values, so any universal property over entries transfers. *)
 Triviality cf_alloca_ok_join_raw_mono[local]:
-  !dfg bp f1 f2 s.
+  !dfg bp f1 f2 s join_dfg.
     cf_alloca_ok dfg bp f1 s ==>
-    cf_alloca_ok dfg bp (copy_fact_join_raw dfg f1 f2) s
+    cf_alloca_ok dfg bp (copy_fact_join_raw join_dfg f1 f2) s
 Proof
   rw[cf_alloca_ok_def, copy_fact_join_raw_def, FLOOKUP_DRESTRICT] >>
   metis_tac[]
@@ -2179,9 +2179,9 @@ Proof
 QED
 
 Theorem cf_alloca_ok_opt_join[local]:
-  !dfg bp a b s.
+  !dfg bp a b s join_dfg.
     cf_alloca_ok_opt dfg bp a s /\ cf_alloca_ok_opt dfg bp b s ==>
-    cf_alloca_ok_opt dfg bp (copy_fact_join dfg a b) s
+    cf_alloca_ok_opt dfg bp (copy_fact_join join_dfg a b) s
 Proof
   Cases_on `a` >> Cases_on `b` >>
   simp[copy_fact_join_def, cf_alloca_ok_opt_def, cf_alloca_ok_join_raw_mono]
@@ -2344,9 +2344,9 @@ Proof
 QED
 
 Triviality cf_alloca_ok_prune_vars[local]:
-  !bp dfg killed cfl s s'.
+  !bp dfg killed cfl s s' prune_dfg.
     cf_alloca_ok dfg bp cfl s /\ s'.vs_allocas = s.vs_allocas ==>
-    cf_alloca_ok dfg bp (copy_fact_prune_vars dfg killed cfl) s'
+    cf_alloca_ok dfg bp (copy_fact_prune_vars prune_dfg killed cfl) s'
 Proof
   rpt strip_tac >>
   irule (iffLR cf_alloca_ok_allocas_eq) >> qexists `s` >> simp[] >>
@@ -2355,10 +2355,10 @@ Proof
 QED
 
 Triviality cf_alloca_ok_opt_phi_transfer_on_s[local]:
-  !bp dfg ctx inst v s s'.
+  !bp dfg ctx inst v s s' loc_dfg.
     ctx.ce_dfg = dfg /\ inst.inst_opcode = PHI /\
-    cf_alloca_ok_opt ctx.ce_dfg bp v s /\ s'.vs_allocas = s.vs_allocas ==>
-    cf_alloca_ok_opt ctx.ce_dfg bp (copy_fact_transfer ctx inst v) s'
+    cf_alloca_ok_opt loc_dfg bp v s /\ s'.vs_allocas = s.vs_allocas ==>
+    cf_alloca_ok_opt loc_dfg bp (copy_fact_transfer ctx inst v) s'
 Proof
   rpt strip_tac >> Cases_on `v` >>
   gvs[copy_fact_transfer_def, LET_THM, cf_alloca_ok_opt_def,
@@ -2429,7 +2429,7 @@ Proof
 QED
 
 Triviality cf_keys_ok_opt_phi_prefix_on_s[local]:
-  !s fn bb result ce_ctx bp dfg k.
+  !s fn bb result ce_ctx bp dfg loc_dfg k.
     wf_function fn /\ ce_ctx.ce_bp = bp /\ ce_ctx.ce_dfg = dfg /\
     bp_assigns_stable bp dfg /\
     result = df_analyze Forward NONE (copy_fact_join ce_ctx.ce_dfg) copy_fact_transfer
@@ -2441,16 +2441,18 @@ Triviality cf_keys_ok_opt_phi_prefix_on_s[local]:
     MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
     lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
     k <= phi_prefix_length bb.bb_instructions /\
-    cf_keys_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label 0) ==>
-    cf_keys_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label k)
+    cf_keys_ok_opt loc_dfg bp (df_at NONE result bb.bb_label 0) ==>
+    cf_keys_ok_opt loc_dfg bp (df_at NONE result bb.bb_label k)
 Proof
   Induct_on `k` >- simp[] >>
   rpt strip_tac >>
   `k < phi_prefix_length bb.bb_instructions` by decide_tac >>
-  `cf_keys_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label k)` by
-    (qpat_x_assum `!s fn bb result ce_ctx bp dfg. _`
-       (qspecl_then [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`] mp_tac) >>
+  `cf_keys_ok_opt loc_dfg bp (df_at NONE result bb.bb_label k)` by
+    (qpat_x_assum `!s fn bb result ce_ctx bp dfg loc_dfg. _`
+       (qspecl_then [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`, `loc_dfg`] mp_tac) >>
      simp[] >> decide_tac) >>
+  `(EL k bb.bb_instructions).inst_opcode = PHI` by
+    metis_tac[venomExecProofsTheory.phi_prefix_length_el_phi] >>
   `SUC k <= LENGTH bb.bb_instructions` by
     metis_tac[venomExecProofsTheory.phi_prefix_length_le, arithmeticTheory.LESS_EQ_TRANS] >>
   `df_at NONE result bb.bb_label (SUC k) =
@@ -2458,11 +2460,16 @@ Proof
      (df_at NONE result bb.bb_label k)` by
     metis_tac[mce_df_at_intra_transfer] >>
   pop_assum SUBST1_TAC >>
-  irule cf_keys_ok_opt_transfer >> simp[]
+  Cases_on `df_at NONE result bb.bb_label k` >>
+  gvs[copy_fact_transfer_def, LET_THM, cf_keys_ok_opt_def,
+      is_copy_opcode_def, is_alloca_op_def, is_ext_call_op_def,
+      write_effects_def, empty_effects_def, unwrap_copy_facts_def]
+  >- simp[copy_fact_prune_vars_def, DRESTRICT_FEMPTY, cf_keys_ok_fempty] >>
+  irule cf_keys_ok_prune_vars >> simp[]
 QED
 
 Triviality cf_alloca_ok_opt_phi_prefix_on_s[local]:
-  !s fn bb result ce_ctx bp dfg s0 s_phi k.
+  !s fn bb result ce_ctx bp dfg s0 s_phi loc_dfg k.
     wf_function fn /\ ce_ctx.ce_dfg = dfg /\
     result = df_analyze Forward NONE (copy_fact_join ce_ctx.ce_dfg) copy_fact_transfer
       copy_fact_edge_transfer ce_ctx (SOME (s.vs_current_bb, SOME FEMPTY)) fn /\
@@ -2474,8 +2481,8 @@ Triviality cf_alloca_ok_opt_phi_prefix_on_s[local]:
     lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
     k <= phi_prefix_length bb.bb_instructions /\
     s_phi.vs_allocas = s0.vs_allocas /\
-    cf_alloca_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label 0) s0 ==>
-    cf_alloca_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label k) s_phi
+    cf_alloca_ok_opt loc_dfg bp (df_at NONE result bb.bb_label 0) s0 ==>
+    cf_alloca_ok_opt loc_dfg bp (df_at NONE result bb.bb_label k) s_phi
 Proof
   Induct_on `k` >-
     (rpt strip_tac >>
@@ -2484,9 +2491,9 @@ Proof
      irule (iffLR cf_alloca_ok_allocas_eq) >> qexists `s0` >> simp[]) >>
   rpt strip_tac >>
   `k < phi_prefix_length bb.bb_instructions` by decide_tac >>
-  `cf_alloca_ok_opt ce_ctx.ce_dfg bp (df_at NONE result bb.bb_label k) s_phi` by
-    (qpat_x_assum `!s fn bb result ce_ctx bp dfg s0 s_phi. _`
-       (qspecl_then [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`, `s0`, `s_phi`] mp_tac) >>
+  `cf_alloca_ok_opt loc_dfg bp (df_at NONE result bb.bb_label k) s_phi` by
+    (qpat_x_assum `!s fn bb result ce_ctx bp dfg s0 s_phi loc_dfg. _`
+       (qspecl_then [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`, `s0`, `s_phi`, `loc_dfg`] mp_tac) >>
      simp[] >> decide_tac) >>
   `(EL k bb.bb_instructions).inst_opcode = PHI` by
     metis_tac[venomExecProofsTheory.phi_prefix_length_el_phi] >>
@@ -2648,12 +2655,12 @@ Resume stage1_correct[boundary]:
        simp[Abbr `p`, Abbr `ce_ctx`, Abbr `result`]) >>
     `cf_keys_ok_opt dfg bp (df_at NONE result bb.bb_label p)` by
       (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`,
-         `dfg`, `p`] cf_keys_ok_opt_phi_prefix_on_s) >>
+         `dfg`, `dfg`, `p`] cf_keys_ok_opt_phi_prefix_on_s) >>
        simp[Abbr `p`, Abbr `ce_ctx`, Abbr `result`]) >>
     `cf_alloca_ok_opt dfg bp (df_at NONE result bb.bb_label p)
        (s_phi with vs_inst_idx := 0)` by
       (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`,
-         `dfg`, `s''`, `s_phi with vs_inst_idx := 0`, `p`]
+         `dfg`, `s''`, `s_phi with vs_inst_idx := 0`, `dfg`, `p`]
          cf_alloca_ok_opt_phi_prefix_on_s) >>
        simp[Abbr `p`, Abbr `ce_ctx`, Abbr `result`] >>
        drule venomExecProofsTheory.eval_phis_preserves_alloca_fields >> simp[]) >>
@@ -2732,7 +2739,7 @@ Resume stage1_correct[eval_phis_sound]:
   `cf_keys_ok_opt dfg bp
      (df_at NONE result bb.bb_label (phi_prefix_length bb.bb_instructions))` by
     (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`,
-       `phi_prefix_length bb.bb_instructions`] cf_keys_ok_opt_phi_prefix_on_s) >>
+       `dfg`, `phi_prefix_length bb.bb_instructions`] cf_keys_ok_opt_phi_prefix_on_s) >>
      simp[Abbr `ce_ctx`, Abbr `result`] >>
      impl_tac >> simp[] >> TRY (metis_tac[])) >>
   `cf_alloca_ok_opt dfg bp
@@ -2740,7 +2747,7 @@ Resume stage1_correct[eval_phis_sound]:
      (s_phi with vs_inst_idx := 0)` by
     (mp_tac (Q.SPECL [`s`, `fn`, `bb`, `result`, `ce_ctx`, `bp`, `dfg`,
        `s''`, `s_phi with vs_inst_idx := 0`,
-       `phi_prefix_length bb.bb_instructions`]
+       `dfg`, `phi_prefix_length bb.bb_instructions`]
        cf_alloca_ok_opt_phi_prefix_on_s) >>
      simp[Abbr `ce_ctx`, Abbr `result`] >>
      disch_then irule >>
@@ -2826,12 +2833,12 @@ Proof
 QED
 
 Theorem ce_inst_tracked_alloca[local]:
-  !bp dfg v inst sp.
+  !bp dfg v inst sp loc_dfg.
     (sp = AddrSp_Storage \/ sp = AddrSp_Transient) /\
-    (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
-    (bp_get_write_location dfg bp inst sp).ml_alloca = NONE ==>
-    (bp_get_read_location dfg bp (copy_elision_inst bp dfg v inst) sp).ml_alloca = NONE /\
-    (bp_get_write_location dfg bp (copy_elision_inst bp dfg v inst) sp).ml_alloca = NONE
+    (bp_get_read_location loc_dfg bp inst sp).ml_alloca = NONE /\
+    (bp_get_write_location loc_dfg bp inst sp).ml_alloca = NONE ==>
+    (bp_get_read_location loc_dfg bp (copy_elision_inst bp dfg v inst) sp).ml_alloca = NONE /\
+    (bp_get_write_location loc_dfg bp (copy_elision_inst bp dfg v inst) sp).ml_alloca = NONE
 Proof
   rpt gen_tac >> strip_tac >> (gvs[] >>
   Cases_on `inst.inst_opcode = INVOKE`
@@ -2852,18 +2859,18 @@ Proof
 QED
 
 Theorem ce_function_tracked_alloca[local]:
-  !bp dfg result fn.
+  !bp dfg result fn loc_dfg.
     (!bb inst sp. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
        (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
-       (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) ==>
+       (bp_get_read_location loc_dfg bp inst sp).ml_alloca = NONE /\
+       (bp_get_write_location loc_dfg bp inst sp).ml_alloca = NONE) ==>
     !bb inst sp.
       MEM bb (analysis_function_transform NONE result
         (\v inst. [copy_elision_inst bp dfg v inst]) fn).fn_blocks /\
       MEM inst bb.bb_instructions /\
       (sp = AddrSp_Storage \/ sp = AddrSp_Transient) ==>
-      (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
-      (bp_get_write_location dfg bp inst sp).ml_alloca = NONE
+      (bp_get_read_location loc_dfg bp inst sp).ml_alloca = NONE /\
+      (bp_get_write_location loc_dfg bp inst sp).ml_alloca = NONE
 Proof
   rpt gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
   gvs[analysis_function_transform_def, function_map_transform_def, MEM_MAP,
@@ -4541,7 +4548,7 @@ Resume stage2_correct[s2_block_sim]:
        (bp_get_write_location dfg bp inst sp).ml_alloca = NONE` by
     (qspecl_then [`bp`, `dfg`,
        `copy_fact_analyze <|ce_aliases := aliases; ce_bp := bp;
-         ce_dfg := dfg|> fn`, `fn`]
+         ce_dfg := dfg|> fn`, `fn`, `dfg`]
        mp_tac ce_function_tracked_alloca >>
      (impl_tac >- (rpt gen_tac >> strip_tac >>
        first_x_assum irule >> simp[] >> metis_tac[])) >>
