@@ -3,7 +3,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutCanonicalBase concretizeLayout
   concretizeLayoutSelectedBaseInterface concretizeLayoutCompletedJump
   ptrDiscipline venomExecSemantics venomInst list
   concretizeLayoutPhaseCorridor concretizeLayoutPhaseOrigin frameRankedTerminalCorridor decodeAbortBlock gasEvents
-  concretizeDecodeRun concretizeDecodeAnchor concretizePtrLedgerAlignment
+  concretizeDecodeRun concretizeDecodeAnchor concretizePtrLedgerAlignment readWindowTransport[qualified]
   concretizeStepStructure concretizeLayoutBlockPairing concretizeLayoutLocalCompare
   concretizeLayoutLocalReturnCopy concretizeStageShape passSimulationProofs
   concretizeMemLocDefs concretizeLayoutStagePairing concretizeLayoutPairedEntry
@@ -275,17 +275,14 @@ Proof
     (mp_tac (Q.INST [`k` |-> `s.vs_inst_idx`, `k'` |-> `t.vs_inst_idx`,
         `i` |-> `inst:instruction`] (SPEC_ALL layout_block_pair_lookup)) >>
      simp[concretize_positions_unchanged]) >>
-  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (drule_all decode_stop_relocated_read_window >> strip_tac >>
-      drule_all layout_decode_read_anchor >> strip_tac >>
-      asm_simp_tac std_ss [decodeAbortDefsTheory.decode_abort_prefix_at_def, get_instruction_def, AllCaseEqs()] >>
-      gvs[get_instruction_def] >>
-      qexists_tac `t.vs_inst_idx + (m - s.vs_inst_idx)` >>
-      simp[] >> metis_tac[]) >>
-  drule_all decode_stop_relocated_pure_run >>
-  gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def, get_instruction_def]
+  mp_tac (Q.INST [`bbt` |-> `bb'`, `kt` |-> `t.vs_inst_idx`] decode_stop_relocated_aligned) >>
+  impl_tac >- (asm_rewrite_tac[] >> metis_tac[layout_decode_read_anchor]) >>
+  strip_tac >>
+  `t with <|vs_prev_bb := t.vs_prev_bb; vs_current_bb := t.vs_current_bb;
+            vs_inst_idx := t.vs_inst_idx|> = t` by simp[venomStateTheory.venom_state_component_equality] >>
+  pop_assum (fn eq => ONCE_REWRITE_TAC [SYM eq]) >>
+  pure_rewrite_tac [readWindowTransportTheory.decode_abort_prefix_at_coordinates] >> first_assum ACCEPT_TAC
 QED
-
 Triviality layout_driver_row_block_lookup:
   layout_driver_row C' fn fn' positions /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
