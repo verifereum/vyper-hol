@@ -104,8 +104,8 @@ Proof
     (rpt strip_tac >> first_x_assum irule >>
      qexistsl [`EL i bb.bb_instructions`, `i`] >> simp[]) >>
   Cases_on `i = j`
-  >- (`MEM (EL i bb.bb_instructions).inst_opcode [SSTORE;TSTORE;LOG]` by
-        metis_tac[static_abort_pair_def] >>
+  >- (`static_abort_terminal_opcode (EL i bb.bb_instructions).inst_opcode` by
+        metis_tac[static_abort_pair_terminal_opcode] >>
       `?q t. q <= LENGTH (execute_plan cplan.cp_initial_fmp a)+4 /\
         static_abort_exception lo
           (build_offset_to_pc prog) prog q s t` by

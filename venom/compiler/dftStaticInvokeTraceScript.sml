@@ -4,6 +4,7 @@ Ancestors
   dftGasInvResidualTrace dftGasInvCrossingProbe dftGasInvSSAProbe
   dftGasInvOracleFrame dftGasOracleDefs dftRunRel dftScheduleOrder
   dftAvailability venomExecSemantics venomInst venomState list option
+  staticAbortDefs
 
 Theorem inv_remaining_trace_extension_invoke:
   !pre s.
@@ -33,8 +34,8 @@ Proof
      >- metis_tac[inv_oracle_alloca_total] >>
      `inv_crossing_candidate h.inst_opcode y.inst_opcode (h.inst_outputs = [])` by
        metis_tac[inv_crossing_candidate_necessary] >>
-     `~MEM h.inst_opcode [SSTORE; TSTORE; LOG]` by
-       (strip_tac >> fs[] >>
+     `~static_abort_terminal_opcode h.inst_opcode` by
+       (strip_tac >> fs[static_abort_terminal_opcode_def] >>
         qpat_x_assum `inv_crossing_candidate _ _ _` mp_tac >>
         asm_rewrite_tac[] >> EVAL_TAC) >>
      `opcode_fail_class h.inst_opcode = NoFail /\
