@@ -1,5 +1,6 @@
 Theory staticAbortOptPruneJumps
 Ancestors
+  staticAbortTrace
   staticAbortOptPruneJumpsWalk staticAbortOptPruneJumpsStopped
   staticAbortOptPruneJumpsArms staticAbortOptPruneUnreachableZeroOrigin
   staticAbortOptPruneUnreachableLayout staticAbortOptPruneUnreachableCheck
@@ -743,7 +744,7 @@ Theorem prune_jump_retained_row_arms[local]:
     | AsmOp name =>
         if name = "INVALID" then stop E 0
         else if name = "REVERT" then stop E 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then isStatic /\ stop E (asm_op_arity name)
         else
           (case ALOOKUP dup_table name of
@@ -828,7 +829,7 @@ Proof
   rename1 `ALOOKUP dup_table name` >>
   Cases_on `name = "JUMP"`
   >- (qpat_assum `name = "JUMP"` SUBST_ALL_TAC >>
-      simp_tac (srw_ss()) [dup_table_def, swap_table_def] >> strip_tac >>
+      simp_tac (srw_ss()) [dup_table_def, swap_table_def, static_abort_terminal_asm_opcode_def] >> strip_tac >>
       rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
       >- (qpat_assum `!n. _ /\ arm R taken n ==> _`
            (fn th => MATCH_MP_TAC (SRULE [] th)) >> first_assum ACCEPT_TAC) >>
@@ -839,7 +840,7 @@ Proof
       disch_then ACCEPT_TAC) >>
   Cases_on `name = "JUMPI"`
   >- (qpat_assum `name = "JUMPI"` SUBST_ALL_TAC >>
-      simp_tac (srw_ss()) [dup_table_def, swap_table_def] >> strip_tac >>
+      simp_tac (srw_ss()) [dup_table_def, swap_table_def, static_abort_terminal_asm_opcode_def] >> strip_tac >>
       rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
       >- (qpat_assum `!n. _ /\ arm R fall n ==> _`
            (fn th => MATCH_MP_TAC (SRULE [] th)) >> first_assum ACCEPT_TAC) >> conj_tac
@@ -968,7 +969,7 @@ Theorem prune_jump_cut_rows_mode[local]:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then isStatic /\ stop (asm_op_arity name)
         else (case ALOOKUP dup_table name of
                 SOME n => n<h /\ next (h+1)
@@ -1685,7 +1686,7 @@ Theorem prune_inefficient_jumps_abort_certificate_mode:
       | AsmOp name =>
           if name="INVALID" then stop 0
           else if name="REVERT" then stop 2
-          else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+          else if static_abort_terminal_asm_opcode name
                then cc.cc_static /\ stop (asm_op_arity name)
           else
             (case ALOOKUP dup_table name of
@@ -1959,7 +1960,7 @@ Theorem prune_inefficient_jumps_abort_certificate:
       | AsmOp name =>
           if name="INVALID" then stop 0
           else if name="REVERT" then stop 2
-          else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+          else if static_abort_terminal_asm_opcode name
                then cc.cc_static /\ stop (asm_op_arity name)
           else
             (case ALOOKUP dup_table name of

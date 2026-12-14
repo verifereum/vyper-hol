@@ -8,6 +8,7 @@ Ancestors
   asmOptMergeJumpdests asmOptimizer asmSymBridge asmSymSem asmSem asmIR
   asmToBytecodeProofs asmDataEnv staticAbortStraight rat words finite_map pred_set
   indexedLists list rich_list arithmetic alist option pair
+  staticAbortTrace
 
 val expand_names = TOP_DEPTH_CONV
   (Unwind.UNWIND_FORALL_CONV ORELSEC BETA_CONV ORELSEC REWR_CONV LET_THM)
@@ -319,7 +320,7 @@ Theorem rename_row_dispatch[local]:
   !legal. legal = (\P h. !v. R v ==> P (Pc v) /\ H v=h) ==>
   !next. next = (\h. arm fall h /\ legal fall h) ==>
   !stop. stop = (\n. n<=h /\ clear n /\ !v. ~R v) ==>
-  !term. term = (\name. MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]) ==>
+  !term. term = (\name. static_abort_terminal_asm_opcode name) ==>
   ((case EL i p of
     AsmLabel l => (!j hj. A j hj <=> fall j /\ hj=h)
   | AsmPush bs => (!j hj. A j hj <=> fall j /\ hj=h+1)
@@ -363,6 +364,7 @@ Theorem rename_row_dispatch[local]:
                          clear (asm_op_arity name) /\ next (h-asm_op_arity name+m))
   | _ => F))
 Proof
+  PURE_REWRITE_TAC [static_abort_terminal_asm_opcode_def] >>
   bind_names [".lo",".otp","target","image",".fall",".clear",".arm",".legal",".next",".stop",".term"] >>
   `!j k. Dest j /\ Dest k ==> j=k` by (simp[markerLib.L "target"] >> metis_tac[SOME_11, pairTheory.PAIR_EQ]) >>
   `!n. (!j hj. A j hj <=> fall j /\ hj=n) <=> next n` by
@@ -502,7 +504,7 @@ Theorem merge_rename_covered_cut_mode:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop (asm_op_arity name)
         else (case ALOOKUP dup_table name of
            SOME n => n<h /\ next (h+1)
@@ -639,7 +641,7 @@ Resume merge_rename_covered_cut_mode[arms]:
         (!j hj. arms j hj <=> fall j /\ hj=h+1)
     | AsmOp name =>
         (name="INVALID" \/ (name="REVERT" /\ 2<=h /\ clear 2) \/
-         (MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] /\
+         (static_abort_terminal_asm_opcode name /\
           asm_op_arity name<=h /\ clear (asm_op_arity name) /\ cc.cc_static)) /\
         (!j hj. ~arms j hj) \/
         (case ALOOKUP dup_table name of
@@ -909,7 +911,7 @@ QED
 Resume merge_rename_covered_cut_mode[op_dispatch]:
   Cases_on `name = "INVALID"` >- simp[] >> pure_asm_rewrite_tac [] >>
   Cases_on `name = "REVERT"` >- simp[] >> pure_asm_rewrite_tac [] >>
-  Cases_on `MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"]`
+  Cases_on `static_abort_terminal_asm_opcode name`
   >- (pure_asm_rewrite_tac [] >> simp[]) >> pure_asm_rewrite_tac [] >>
   reverse (Cases_on `ALOOKUP dup_table name`) >>
   pure_asm_rewrite_tac [option_case_def] >- metis_tac[] >>
@@ -999,7 +1001,7 @@ Theorem merge_rename_covered_cut:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop (asm_op_arity name)
         else (case ALOOKUP dup_table name of
            SOME n => n<h /\ next (h+1)

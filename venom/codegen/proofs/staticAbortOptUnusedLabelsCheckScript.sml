@@ -2,6 +2,7 @@ Theory staticAbortOptUnusedLabelsCheck
 Ancestors
   staticAbortStraight asmSplice asmSymBridge asmToBytecodeProofs
   asmSymSem asmSem asmIR asmOptimizer finite_map words list alist pred_set arithmetic
+  staticAbortTrace
 
 Theorem unused_label_one_selected_check:
   !pre l tail cc (V:(num#num)->bool) pc height tag edge H z.
@@ -32,7 +33,7 @@ Theorem unused_label_one_selected_check:
     | AsmOp name =>
         if name = "INVALID" then stop R tags u 0
         else if name = "REVERT" then stop R tags u 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop R tags u (asm_op_arity name)
         else
           (case ALOOKUP dup_table name of
@@ -199,13 +200,15 @@ Resume unused_label_one_selected_check[dispatch]:
   Cases_on `EL (pc u) p` >> gs[SF CONJ_ss] >>
   TRY (rename1 `AsmOp name` >>
     Cases_on `name = "JUMP"` >> gs[SF CONJ_ss,
+      EVAL ``static_abort_terminal_asm_opcode "JUMP"``,
       EVAL ``ALOOKUP dup_table "JUMP"``, EVAL ``ALOOKUP swap_table "JUMP"``] >>
     Cases_on `name = "JUMPI"` >> gs[SF CONJ_ss,
+      EVAL ``static_abort_terminal_asm_opcode "JUMPI"``,
       EVAL ``ALOOKUP dup_table "JUMPI"``, EVAL ``ALOOKUP swap_table "JUMPI"``] >>
     TRY (rename1 `ALOOKUP dup_table name` >>
       Cases_on `name = "INVALID"` >> gs[SF CONJ_ss] >>
       Cases_on `name = "REVERT"` >> gs[SF CONJ_ss] >>
-      Cases_on `MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]` >>
+      Cases_on `static_abort_terminal_asm_opcode name` >>
       gs[SF CONJ_ss] >>
       Cases_on `ALOOKUP dup_table name` >> gs[SF CONJ_ss] >>
       Cases_on `ALOOKUP swap_table name` >> gs[SF CONJ_ss])) >>

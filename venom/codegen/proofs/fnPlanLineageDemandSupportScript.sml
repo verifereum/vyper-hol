@@ -105,7 +105,8 @@ Proof
   >- (gvs[NULL_EQ, raw_phi_inputs_def]) >>
   Cases_on `build_phi_maps pred (collect_phis instrs)` >>
   rename1 `build_phi_maps pred (collect_phis instrs) = (op_map,matching)` >>
-  simp[Once UNCURRY] >> strip_tac >> drule input_vars_foldl_origin >>
+  simp[Once UNCURRY, input_vars_fold_append_unseen, MEM_nub] >> strip_tac >>
+  drule input_vars_foldl_origin >>
   simp[] >> strip_tac
   >- (disj1_tac >> simp[] >>
       qspecl_then [`pred`, `collect_phis instrs`, `v`]

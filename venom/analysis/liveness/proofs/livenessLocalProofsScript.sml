@@ -246,7 +246,7 @@ Proof
      `FLOOKUP (FST (build_phi_maps src_lbl (collect_phis instrs))) v = SOME x` by
        gvs[] >>
      drule lv_phi_op_map_char >> strip_tac >> metis_tac[]) >>
-  irule foldl_passthrough >> simp[]
+  simp[input_vars_fold_append_unseen, MEM_nub] >> irule foldl_passthrough >> simp[]
 QED
 
 Theorem liveness_recompute_cross_block:

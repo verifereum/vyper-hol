@@ -193,7 +193,7 @@ Theorem mixed_certificate_exception_mode:
            | AsmOp name =>
                if name="INVALID" then stop 0
                else if name="REVERT" then stop 2
-               else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+               else if static_abort_terminal_asm_opcode name
                     then cc.cc_static /\ stop (asm_op_arity name)
                else
                  (case ALOOKUP dup_table name of
@@ -271,7 +271,8 @@ Proof
      rename1 `EL (pc x) q = AsmOp name` >> strip_tac >>
      MATCH_MP_TAC (SIMP_RULE (srw_ss()) [MEM] observer_opcode_safe) >>
      spose_not_then strip_assume_tac >>
-     gvs[optionTheory.IS_SOME_EQ_NOT_NONE, SF CONJ_ss]) >>
+     gvs[static_abort_terminal_asm_opcode_def,
+         optionTheory.IS_SOME_EQ_NOT_NONE, SF CONJ_ss]) >>
   qabbrev_tac `lo = SND (compute_label_offsets q)` >>
   qabbrev_tac `otp = build_offset_to_pc q` >>
   qabbrev_tac `cert = \r a. ?x. x IN V /\ rank x = r /\ shaped x a` >>
@@ -423,7 +424,7 @@ Theorem mixed_certificate_exception:
            | AsmOp name =>
                if name="INVALID" then stop 0
                else if name="REVERT" then stop 2
-               else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+               else if static_abort_terminal_asm_opcode name
                     then cc.cc_static /\ stop (asm_op_arity name)
                else
                  (case ALOOKUP dup_table name of
