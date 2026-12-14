@@ -1,7 +1,7 @@
 Theory codegenO2Layout
 Ancestors
-  codegenSymO2Mode asmTableOffsets asmSymTable asmWf symbolResolve
-  asmRelocDataEnv o2UnitShapeDefs finite_map list words
+  codegenSymO2Mode asmTableOffsets asmTableLayout asmSymTable asmWf symbolResolve
+  asmRelocDataEnv asmSymBridge o2UnitShapeDefs finite_map list words
 
 Theorem lo_reloc_o2_identity:
   lo_reloc_o2 prog prog = SND (compute_label_offsets prog)
@@ -90,4 +90,27 @@ Proof
   simp[] >> rpt strip_tac >>
   Cases_on `MEM (AsmLabel l) prog'` >> Cases_on `MEM (AsmLabel m) prog'` >>
   gvs[FLOOKUP_DEF] >> decide_tac
+QED
+
+Theorem sym_table_lo_ok_reloc_o2:
+  asm_static_wf_tbl prog /\ asm_static_wf_tbl prog' /\
+  data_headers_distinct prog /\
+  FILTER is_data_inst prog' = FILTER is_data_inst prog /\
+  asm_data_env_lo_ok (lo_reloc_o2 prog prog') prog env own /\
+  isPREFIX (assemble prog') own ==>
+  sym_table_lo_ok (lo_reloc_o2 prog prog') prog env
+Proof
+  strip_tac >>
+  `data_headers_distinct prog'` by
+    metis_tac[data_headers_distinct_data_eq] >>
+  simp[sym_table_lo_ok_def] >> rpt strip_tac >>
+  `MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst prog'))` by simp[] >>
+  drule_all_then strip_assume_tac (Q.INST [`p` |-> `prog'`] asm_table_slot_bytes) >>
+  `MEM (AsmDataHeader h) prog` by
+    (qpat_x_assum `FILTER _ prog' = _` (mp_tac o AP_TERM ``MEM (AsmDataHeader h)``) >>
+     fs[MEM_FILTER, is_data_inst_def]) >>
+  qexists_tac `off` >>
+  fs[asm_data_env_lo_ok_def] >>
+  first_x_assum drule >> rw[lo_reloc_o2_def, FLOOKUP_FUNION] >>
+  fs[rich_listTheory.DROP_DROP_T, arithmeticTheory.ADD_COMM]
 QED
