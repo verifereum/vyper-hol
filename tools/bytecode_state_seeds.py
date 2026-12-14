@@ -86,6 +86,7 @@ class Deployment(_Model):
     deployment_succeeded: bool
     deployed_address: str | None
     source_code: str | None
+    annotated_ast: JsonValue
     solc_json: SolcJson | None
     contract_abi: tuple[AbiEntry, ...]
     calldata: str | None
@@ -129,7 +130,25 @@ class Skip(Enum):
     STATE_SETUP = "balance or transient-storage setup"
     OTHER_TARGET = "call to another account"
     RAW_CALL = "raw, fallback or non-canonical call"
+    READS_GAS = "reads msg.gas or msg.mana"
+    RAW_RETURN = "raw_return output"
     DUPLICATE = "duplicate of an earlier seed"
+
+
+def _unreplayable(node: JsonValue) -> Skip | None:
+    """The reference records neither gas readings nor how to decode @raw_return output."""
+    match node:
+        case {"ast_type": "Attribute", "value": {"ast_type": "Name", "id": "msg"}, "attr": "gas" | "mana"}:
+            return Skip.READS_GAS
+        case {"ast_type": "Name", "id": "raw_return"}:
+            return Skip.RAW_RETURN
+        case dict():
+            children = list(node.values())
+        case list():
+            children = node
+        case _:
+            return None
+    return next((skip for child in children if (skip := _unreplayable(child))), None)
 
 
 class SeedCall(_Model):
@@ -182,6 +201,9 @@ class _Exports:
             return Skip.DEPLOYMENT_FAILED
         if len(deployment.solc_json.sources) != 1:
             return Skip.IMPORTS
+        unreplayable = _unreplayable(deployment.annotated_ast)
+        if unreplayable:
+            return unreplayable
         abi = deployment.contract_abi
         if any(param.decimal for entry in abi for param in entry.inputs):
             return Skip.DECIMAL_ABI

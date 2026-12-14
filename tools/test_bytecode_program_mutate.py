@@ -5,7 +5,7 @@ from pathlib import Path
 from random import Random
 import unittest
 
-from bytecode_program_mutate import ContractSites, _Edit, mutate
+from bytecode_program_mutate import _MAX_BOUND, ContractSites, _Bound, _Edit, _Function, _Span, mutate
 
 FIXTURE = json.loads((Path(__file__).resolve().parents[1]
                       / "tests/fixtures/mutate/branches.json").read_text())
@@ -50,6 +50,12 @@ class SiteTests(unittest.TestCase):
         self.assertIn("acc += x * 2", statements)
 
 
+    def test_literal_range_bounds_are_not_expression_sites(self) -> None:
+        loop = SOURCE.index("range(x, bound=4)")
+        spans = {text(expression.span) for expression in FUNCTION.expressions
+                 if loop <= expression.span.start < loop + len("range(x, bound=4)")}
+        self.assertEqual(spans, {"x"})
+
 class MutationTests(unittest.TestCase):
     def edits(self, kind: str) -> list[_Edit]:
         for seed in range(100):
@@ -88,6 +94,13 @@ class MutationTests(unittest.TestCase):
                     self.assertEqual(edit.start, edit.end)
                     self.assertTrue(SOURCE[:edit.start].endswith(edit.text))
                 self.assertNotEqual(apply(edits), SOURCE)
+
+    def test_bound_mutation_never_exceeds_the_cap(self) -> None:
+        for value in (0, 1, _MAX_BOUND - 1, _MAX_BOUND, 4 * _MAX_BOUND):
+            function = _Function((), (), (), (_Bound(_Span(0, 1), value),), ())
+            with self.subTest(value=value):
+                edits = {function._bound("", Random(seed))[0].text for seed in range(50)}
+                self.assertTrue(all(0 <= int(edit) <= _MAX_BOUND and int(edit) != value for edit in edits))
 
     def test_mutants_keep_signatures_and_replay_from_their_seed(self) -> None:
         mutants = set()

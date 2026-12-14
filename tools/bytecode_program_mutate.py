@@ -30,6 +30,9 @@ _NOT_RVALUES = frozenset({"type", "folded_value", "getter_base", "target", "anno
 # or repeated declaration, unreachable code.
 _NOT_DROPPED = frozenset({"Pass", "Return", "Raise", "AnnAssign"})
 _NOT_DUPLICATED = frozenset({"Break", "Continue"})
+# Literal range arguments change only through _bound: the interpreter builds a
+# range's whole list, so a huge literal bound exhausts memory.
+_MAX_BOUND = 2 ** 16
 
 
 def _is_decimal(type_json: Json) -> bool:
@@ -198,7 +201,8 @@ class _Function:
     def _bound(self, source: str, rng: Random) -> list[_Edit]:
         bound = rng.choice(self.bounds)
         value = bound.value
-        options = sorted({0, 1, value + 1, 2 * value, max(value - 1, 0)} - {value})
+        options = sorted({option for option in (0, 1, value + 1, 2 * value, value - 1)
+                          if 0 <= option <= _MAX_BOUND} - {value})
         return [_Edit(bound.span.start, bound.span.end, str(rng.choice(options)))]
 
     def _drop(self, source: str, rng: Random) -> list[_Edit]:
@@ -240,8 +244,13 @@ class _Collector:
                 self.conditions.append(_Span.of(test))
                 self.expression(test)
                 self.expression(message)
+            case {"ast_type": "For", "iter": {"ast_type": "Call", "func": {"ast_type": "Name", "id": "range"},
+                                              "args": list(args), "keywords": list(keywords)},
+                  "body": list(body)}:
+                for argument in args + keywords:
+                    self._range_argument(argument)
+                self.body(body)
             case {"ast_type": "For", "iter": iterator, "body": list(body)}:
-                self._range_bounds(iterator)
                 self.expression(iterator)
                 self.body(body)
             case {"ast_type": "AugAssign", "target": {"type": target_type} as target,
@@ -294,19 +303,14 @@ class _Collector:
                   else next(family for family in _FAMILIES if token in family))
         self.operators.append(_Operator(tuple(tokens), token, family))
 
-    def _range_bounds(self, iterator: Json) -> None:
-        match iterator:
-            case {"ast_type": "Call", "func": {"ast_type": "Name", "id": "range"},
-                  "args": list(args), "keywords": list(keywords)}:
-                for node in args + keywords:
-                    match node:
-                        case {"ast_type": "keyword", "value": value}:
-                            pass
-                        case value:
-                            pass
-                    match value:
-                        case {"ast_type": "Int", "value": int(literal)}:
-                            self.bounds.append(_Bound(_Span.of(value), literal))
+    def _range_argument(self, node: Json) -> None:
+        match node:
+            case {"ast_type": "keyword", "value": value}:
+                self._range_argument(value)
+            case {"ast_type": "Int", "value": int(literal)}:
+                self.bounds.append(_Bound(_Span.of(node), literal))
+            case _:
+                self.expression(node)
 
     def _lines(self, node: Json, *, sole: bool) -> None:
         span = _Span.of(node)

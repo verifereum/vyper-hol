@@ -12,7 +12,7 @@ import sys
 import tempfile
 import unittest
 
-from bytecode_state_fuzz import PROFILED_RUNNER, ROOT, RUNNER, main
+from bytecode_state_fuzz import PROFILED_RUNNER, ROOT, RUNNER, main, replay
 from hol_coverage import ProfileIndex
 
 NAMES = PROFILED_RUNNER.with_suffix(".names.tsv")
@@ -45,6 +45,25 @@ def deployment(case: Path) -> dict:
     traces = json.loads((case / "traces.json").read_text())
     return next(trace for trace in traces if trace["trace_type"] == "deployment")
 
+SLOW_RUNNER = """#!/usr/bin/env python3
+import pathlib, sys, time
+time.sleep(0.6)
+pathlib.Path("mlmon.out").write_text("")
+print('{"name": "case", "status": "passed"}')
+"""
+
+
+class ProfiledReplayTests(unittest.TestCase):
+    def test_profiled_replay_gets_more_time_than_a_plain_one(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            runner = Path(directory) / "runner"
+            runner.write_text(SLOW_RUNNER)
+            runner.chmod(0o755)
+            traces = Path(directory) / "case" / "traces.json"
+            traces.parent.mkdir()
+            traces.write_text("[]")
+            self.assertEqual(replay(runner, traces, 0.3)["status"], "native-timeout")
+            self.assertEqual(replay(runner, traces, 0.3, save_profile=True)["status"], "passed")
 
 @unittest.skipUnless(os.environ.get("VYPER_STATE_VYPER") and PROFILED_RUNNER.is_file()
                      and RUNNER.is_file() and which("mlprof"),

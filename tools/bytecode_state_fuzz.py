@@ -68,6 +68,8 @@ PROFILED_RUNNER = RUNNER.with_name("run-test-profiled")
 DECODE_REFUSAL = re.compile(r"Fail: trace \d+: ")
 # A runaway replay fails fast instead of exhausting the shared host's memory.
 NATIVE_HEAP = ["@MLton", "max-heap", "4g", "--"]
+# Branch counting costs about 3.5 times the replay CPU.
+PROFILED_SLOWDOWN = 4
 SMOKE_SOURCE = """event Changed:
     value: uint256
 
@@ -334,6 +336,7 @@ def replay(binary: Path, traces: Path, timeout: float, *, save_profile: bool = F
         profile = traces.parent / "mlmon.out" if save_profile else None
         if profile is not None:
             binary = binary.resolve()
+            timeout *= PROFILED_SLOWDOWN
         with traces.open() as stream:
             if profile is not None:
                 profile.unlink(missing_ok=True)
@@ -738,7 +741,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--calls-per-case", type=int, default=15,
                         help="truncate the planned prefix, then fill with ABI calls (default: 15)")
-    parser.add_argument("--timeout", type=float, default=30, help="native timeout per case in seconds")
+    parser.add_argument("--timeout", type=float, default=30, help="native timeout per case in seconds, times 4 for a profiled replay")
     parser.add_argument("--reference-timeout", type=float, default=60)
     parser.add_argument("--optimize", choices=("none", "gas", "codesize"))
     parser.add_argument("--codegen", choices=("venom", "legacy"))
