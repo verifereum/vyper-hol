@@ -404,5 +404,5 @@ Proof
     (irule vyperStorageFootprintTheory.storage_well_formed_on_backends >> simp[]) >>
   Cases_on `imm` >>
   simp[assign_target_post_def,imm_target_post_def,target_post_def,
-       locals_kept_def,popped_kept_def]
+       locals_kept_def]
 QED
