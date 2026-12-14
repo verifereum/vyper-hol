@@ -8,17 +8,17 @@ Ancestors
 
 Theorem fmp_call_step_signature:
   fn_pass_step rpolicy pass observed s fn out /\
-  fn_pass_tag pass <> VP_FmpLowering ==>
+  fn_pass_abi_effect (fn_pass_tag pass) = FAE_PreserveFmpConvention ==>
   out.fpo_function.fn_fmp_signature = fn.fn_fmp_signature
 Proof
   rw[fn_pass_step_def, fn_pass_effects_hold_def, fn_abi_effect_holds_def,
      fn_fmp_convention_eq_def] >>
-  Cases_on `fn_pass_tag pass` >> gvs[fn_pass_abi_effect_def]
+  gvs[]
 QED
 
 Theorem fmp_call_steps_signature:
   !passes fn fn'.
-  EVERY (\p. fn_pass_tag p <> VP_FmpLowering) passes /\
+  EVERY (\p. fn_pass_abi_effect (fn_pass_tag p) = FAE_PreserveFmpConvention) passes /\
   fn_steps rpolicy passes fn fn' ==>
   fn'.fn_fmp_signature = fn.fn_fmp_signature
 Proof
@@ -33,7 +33,7 @@ Theorem fmp_call_later_signature:
 Proof
   strip_tac >> irule fmp_call_steps_signature >>
   qexistsl [`DROP 4 o1_fn_passes`, `rpolicy`] >>
-  simp[o1_fn_passes_def, fn_pass_tag_def]
+  simp[o1_fn_passes_def, fn_pass_tag_def, fn_pass_abi_effect_def]
 QED
 
 Theorem fmp_call_walk_signature:
