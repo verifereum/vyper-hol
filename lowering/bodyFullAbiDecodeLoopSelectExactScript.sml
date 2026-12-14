@@ -111,8 +111,8 @@ Proof
        exec_pure2_def, ASCIInumbersTheory.toString_inj] >>
   simp[Once run_inst_seq_def, Once step_inst_base_def,
        exec_pure1_def, eval_operand_update_var] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, ASCIInumbersTheory.toString_inj] >>
+  simp[Once run_inst_seq_def, step_inst_base_opcode_eqs, exec_pure2_def,
+       ASCIInumbersTheory.toString_inj] >>
   Cases_on `w2n (p+n2w asz) < w2n p` >>
   Cases_on `w2n (p+n2w asz) > w2n hw` >>
   gvs[bool_to_word_def] >>

@@ -1614,8 +1614,9 @@ Proof
      drule contract_namespaces_ok_module_type_def_keys >>
      disch_then (qspecl_then [`tops`, `NONE`] mp_tac) >> simp[]) >>
   `get_tenv (deploy_evaluation_context tops am tx) = type_env tops` by
-    simp[get_tenv_def, deploy_evaluation_context_def, initial_evaluation_context_def,
-         type_env_all_modules_def, type_env_def, FUNION_FEMPTY_2] >>
+    (simp[NoAsms, get_tenv_def, deploy_evaluation_context_def,
+         initial_evaluation_context_def, type_env_all_modules_def, type_env_def,
+         FUNION_FEMPTY_2]) >>
   `cenv_module_pins tops cenv /\
    ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
     fs[body_inv_def] >>
