@@ -104,6 +104,7 @@ Ancestors
   symS7OwnHol
   asmSymTableProps[qualified,ignore_grammar]
   asmTableJump[qualified,ignore_grammar]
+  codegenO2Layout[qualified,ignore_grammar]
   (* bytecode: a passing operand-stack checker excludes frame overflow *)
   stackBoundSoundness
   asmFinalizerPrefix
