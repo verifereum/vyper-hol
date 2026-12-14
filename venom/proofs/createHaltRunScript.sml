@@ -568,3 +568,16 @@ Proof
   rw[create_halt_exempt_def] >> gvs[] >>
   drule_all halt_run_exec_block_abort >> simp[]
 QED
+
+Theorem create_halt_exempt_no_memory_write:
+  create_halt_exempt M fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst ==>
+  Eff_MEMORY NOTIN write_effects inst.inst_opcode
+Proof
+  rw[create_halt_exempt_def] >> gvs[] >>
+  qpat_x_assum `create_halt_run M _ _ _ _ _` mp_tac >>
+  simp[Once create_halt_run_def] >>
+  Cases_on `inst.inst_opcode` >>
+  simp[write_effects_def, all_effects_def, empty_effects_def]
+QED
