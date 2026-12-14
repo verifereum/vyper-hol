@@ -9,7 +9,7 @@ Ancestors
   bodyIfExpConditionalMods bodyIfExpSuffixMods bodyAugGuardedPrefixMods
   gasOutcomeFullBindMods gasExemptCertMods
   gasShadowCompileHelpers gasShadowCompileStmtHelpers
-  exprSimMemorySource exprSimIfExp exprSimDefs
+  exprSimMemorySource exprSimIfExp exprSimDefs exprSimVVFrame
   exprSimCalldataSlice exprSimIfExpWidenedAdapter
   exprSimMemDefs bodyPtrDefs loweringPosts exprLowering exprLoweringProps
   typedCopyDomain vyperTypeSystem vyperTypeInvariants compileEnv context vyperAST
@@ -306,6 +306,31 @@ Proof
   gvs[unwrap_value_def, comp_return_def] >> fs[vv_own_def, mk_ptr_def] >> metis_tac[]
 QED
 
+Theorem ifexp_unwrap_identity_detached[local]:
+  ~is_word_type ann /\
+  vv_detached_local ce cx t ee v (LocatedValue ann p) z /\
+  unwrap_value ce (LocatedValue ann p) sm = (op,sb) /\
+  local_ptrs_reserved ce sm /\
+  (!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
+  (!x. not_fresh_at sm x ==> lookup_var x z' = lookup_var x z) /\
+  z'.vs_labels = z.vs_labels /\
+  wb_frame ce ee ee sm z z' ==>
+  vv_detached_local ce cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'
+Proof
+  strip_tac >>
+  `p.ptr_location = LocMemory` by fs[vv_detached_local_def] >>
+  gvs[unwrap_value_def, comp_return_def] >>
+  fs[wb_frame_def] >>
+  irule vv_detached_local_frame >>
+  qpat_assum `vv_detached_local _ _ _ _ _ _ z` (irule_at Any) >>
+  simp[mk_ptr_def] >> conj_tac
+  >- (rpt strip_tac >>
+      `local_region ce ee.scopes z' id b sz <=> local_region ce ee.scopes z id b sz` by
+        (irule exprSimCopyTheory.copy_buffer_local_region_frame >>
+         qexists_tac `sb` >> simp[]) >> simp[]) >>
+  Cases_on `p.ptr_operand` >> fs[eval_operand_def] >> metis_tac[]
+QED
+
 Theorem typed_aggregate_memory_conditional[local]:
   evaluate_type tenv ty = SOME tv /\
   ~is_word_type ty /\ ~is_bytestring_type ty /\ ty <> NoneT /\
@@ -401,7 +426,10 @@ Theorem ifexp_selected_arm_step_full_kept:
   alloca_history func z /\ u.vs_alloca_next <= z.vs_alloca_next /\
   (!v. tva = Value v /\ ~is_word_type (post_value_type cenv e) /\
     ~is_bytestring_type (post_value_type cenv e) ==>
-    vv_own cenv cx (post_value_type cenv e) sa sm ee tva vv z) /\
+    (vv_own cenv cx (post_value_type cenv e) sa sm ee tva vv z \/
+     (~expr_writes_ok (\_. F) e /\
+      post_value_type cenv e = expr_type e /\
+      vv_detached_local cenv cx (post_value_type cenv e) ee v vv z))) /\
   ptr_vv_ok cx (post_value_type cenv e) tva vv ee G tn z /\
   (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
      ptr_buf_ok cenv e op0 G z) /\
@@ -430,8 +458,9 @@ Theorem ifexp_selected_arm_step_full_kept:
     (!ctv v. (if expr_type e = t then conditional_result cx
               else \r. bind (read_result cx r) (\v. return (Value v))) tva ee = (INL ctv,ee) /\
       ctv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
-      vv_own cenv cx t sa sb ee ctv
-        (LocatedValue t (mk_ptr op LocMemory)) z') /\
+      (vv_own cenv cx t sa sb ee ctv (LocatedValue t (mk_ptr op LocMemory)) z' \/
+       (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+        vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'))) /\
     expr_store_bound cx t v op z' /\
     z'.vs_current_bb = sb.cs_current_bb /\
     z'.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -519,9 +548,9 @@ Resume ifexp_selected_arm_step_full_kept[nocopy]:
      simp[expr_post_def, post_value_type_def, expr_type_def, expr_has_effect_thm] >>
      metis_tac[]) >>
   qexistsl_tac [`v`,`z'`,`G'`,`tn'`] >> gns[] >> rpt strip_tac
-  >>~- ([`vv_own _ _ _ _ _ _ _ _ _ (* g *)`],
+  >>~- ([`vv_own _ _ _ _ _ _ _ _ _ \/ _ (* g *)`],
     (Cases_on `?id path. tva = PlaceR (MemoryPlace id path)`
-         >- (`v' = v` by metis_tac[ifexp_conditional_value_eq] >>
+         >- (disj1_tac >> `v' = v` by metis_tac[ifexp_conditional_value_eq] >>
              Cases_on `t = NoneT`
              >- (gvs[] >> qpat_assum `vv_at cenv cx NoneT sa sb ee _ _ z'` mp_tac >>
                  qpat_assum `read_result cx _ ee = (INL NoneV,ee)` mp_tac >>
@@ -592,7 +621,7 @@ Resume ifexp_selected_arm_step_full_kept[physical]:
     type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z'.vs_alloca_next` by metis_tac[] >>
   drule_all ifexp_nocopy_physical_family >> strip_tac >>
   qexistsl_tac [`v`,`z'`,`G'`,`tn'`] >> simp[] >> rpt strip_tac >>
-  irule ifexp_vv_own_conditional_value >>
+  disj1_tac >> irule ifexp_vv_own_conditional_value >>
   qpat_assum `vv_own cenv cx t sa sb ee tva _ z'` (irule_at Any) >>
   simp[] >> metis_tac[]
 QED
@@ -625,9 +654,21 @@ Resume ifexp_selected_arm_step_full_kept[nocopyown]:
          rename1 `read_place cx place ee` >> Cases_on `place` >>
          gvs[slot_loc_def, COND_RATOR, COND_RAND] >> metis_tac[]) >>
       gvs[] >>
-      irule ifexp_unwrap_identity_owned >>
-      qpat_assum `unwrap_value cenv vv sm = (op,sb)` (irule_at Any) >>
-      simp[] >> fs[] >> metis_tac[]) >>
+      IF (qpat_assum `vv_own cenv cx _ sa sm ee (Value v) vv z` (K all_tac))
+        (disj1_tac >> irule ifexp_unwrap_identity_owned >>
+          qpat_assum `unwrap_value cenv vv sm = (op,sb)` (irule_at Any) >>
+          simp[] >> fs[] >> metis_tac[])
+        (disj2_tac >> conj_tac
+         >- (fs[vyperTypeSystemTheory.expr_writes_ok_def] >> metis_tac[]) >>
+         Cases_on `vv`
+         >- fs[vv_detached_local_def] >>
+         rename1 `LocatedValue ann p`
+         >> `~is_word_type ann` by
+           (fs[vv_holds_def] >> metis_tac[valueCopyBytesTheory.is_bytestring_word_type])
+         >> irule ifexp_unwrap_identity_detached >>
+         qpat_assum `unwrap_value cenv (LocatedValue ann p) sm = (op,sb)` (irule_at Any) >>
+         simp[vv_operand_def] >> metis_tac[])) >>
+  disj1_tac >>
   `?ann p. vv = LocatedValue ann p /\ p.ptr_location <> LocMemory` by
     (qpat_assum `~(vv_location vv = NONE \/ vv_location vv = SOME LocMemory)` mp_tac >>
      Cases_on `vv` >> simp[vv_location_def]) >>
@@ -688,7 +729,7 @@ Resume ifexp_selected_arm_step_full_kept[widened]:
          qpat_assum `read_result cx tva ee = (INL v,ee)`
            (fn th => fs[bind_def,return_def,th])) >>
       qpat_x_assum `v' = v` SUBST_ALL_TAC >>
-      irule exprSimCalldataSliceTheory.vv_own_start_mono >>
+      disj1_tac >> irule exprSimCalldataSliceTheory.vv_own_start_mono >>
       qexists `sm` >> simp[])
 QED
 
@@ -946,6 +987,25 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Theorem ifexp_detached_local_assigned_root_frame[local]:
+  vv_detached_local ce cx ty es v (LocatedValue ty (mk_ptr op LocMemory)) u /\
+  eval_operand op u = SOME w /\ local_ptrs_reserved ce sa /\
+  ss.vs_allocas = u.vs_allocas /\ ss.vs_memory = u.vs_memory /\
+  lookup_var rv ss = SOME w /\
+  (!x. not_fresh_at sa x ==> lookup_var x ss = lookup_var x u) ==>
+  vv_detached_local ce cx ty es v
+    (LocatedValue ty (mk_ptr (Var rv) LocMemory with ptr_refs := refs)) ss
+Proof
+  strip_tac >> irule vv_detached_local_frame >>
+  qpat_assum `vv_detached_local _ _ _ _ _ _ u` (irule_at Any) >>
+  simp[mk_ptr_def, eval_operand_def, exprSimPropsTheory.locals_kept_mem] >>
+  rpt strip_tac >>
+  `local_region ce es.scopes ss id b sz <=> local_region ce es.scopes u id b sz` by
+    (irule exprSimCopyTheory.copy_buffer_local_region_frame >>
+     qexists_tac `sa` >> simp[]) >>
+  simp[]
+QED
+
 Theorem ifexp_arm_finish_vv_family[local]:
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   local_ptrs_reserved cenv sa /\
@@ -970,7 +1030,9 @@ Theorem ifexp_arm_finish_vv_family[local]:
   (~is_word_type t ==>
    vv_place_ptr cenv cx ee u tv (LocatedValue t (mk_ptr op LocMemory))) /\
   (!v. tv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
-    vv_own cenv cx t sc sd ee tv (LocatedValue t (mk_ptr op LocMemory)) u) /\
+    (vv_own cenv cx t sc sd ee tv (LocatedValue t (mk_ptr op LocMemory)) u \/
+         (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) u))) /\
   (~expr_has_effect (IfExp t c a b) ==> ~expr_has_effect e) /\
   expr_store_bound cx t v op u /\
   u.vs_current_bb = sd.cs_current_bb /\
@@ -1028,8 +1090,11 @@ Theorem ifexp_arm_finish_vv_family[local]:
         (if is_word_type t then StackValue t (Var rv)
          else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) ee Gz tf z /\
       (!v. tv' = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
-        vv_own cenv cx t sa sb ee tv'
-          (LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) z /\
+        (vv_own cenv cx t sa sb ee tv'
+          (LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) z \/
+         (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+          vv_detached_local cenv cx t ee v
+            (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z)) /\
         (!t' p. LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs) = LocatedValue t' p ==>
           p.ptr_location = LocMemory \/ (cenv.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (cenv.ce_is_ctor /\
@@ -1170,11 +1235,20 @@ Proof
      simp[ptrDisciplineTheory.op_prov_def]) >>
   `!v. tv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
        vv_own cenv cx t sa sb ee tv
-         (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z` by
-    (qx_gen_tac `val0` >> strip_tac >> irule ifexp_vv_own_assigned_root_frame >>
-     simp[] >> qexistsl_tac [`op`,`sc`,`sd`,`u`] >> simp[] >>
-     qpat_assum `!v. _ ==> vv_own _ _ _ sc sd _ _ _ u`
-       (qspec_then `val0` mp_tac) >> gvs[]) >>
+         (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z \/
+       (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+        vv_detached_local cenv cx t ee v
+          (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z)` by
+    (qx_gen_tac `val0` >> strip_tac >>
+     qpat_assum `!v. _ ==> (vv_own _ _ _ sc sd _ _ _ u \/ _)`
+       (qspec_then `val0` mp_tac) >> (impl_tac >- simp[]) >>
+     disch_then (DISJ_CASES_THEN strip_assume_tac)
+     >- (disj1_tac >> irule ifexp_vv_own_assigned_root_frame >>
+         qpat_assum `vv_own _ _ _ sc sd _ _ _ u` (irule_at Any) >>
+         simp[] >> qexists_tac `sa` >> simp[]) >>
+     disj2_tac >> simp[] >> irule ifexp_detached_local_assigned_root_frame >>
+     qpat_assum `vv_detached_local _ _ _ _ _ _ u` (irule_at Any) >>
+     simp[] >> qexists_tac `sa` >> simp[]) >>
   qunabbrev_tac `bare` >> Cases_on `is_word_type t` >>
   fs[contextTheory.vv_location_def, post_value_type_def, expr_type_def,
      lowered_value_type_def, mk_ptr_def, ptr_vv_ok_def, ptr_val_ok_def,
@@ -1216,7 +1290,10 @@ Theorem ifexp_vv_full_root_uniform:
       alloca_history func z /\ u.vs_alloca_next <= z.vs_alloca_next /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type cenv e) /\
     ~is_bytestring_type (post_value_type cenv e) ==>
-    vv_own cenv cx (post_value_type cenv e) sa sm ee tv av z) /\
+    (vv_own cenv cx (post_value_type cenv e) sa sm ee tv av z \/
+     (~expr_writes_ok (\_. F) e /\
+      post_value_type cenv e = expr_type e /\
+      vv_detached_local cenv cx (post_value_type cenv e) ee v av z))) /\
       ptr_vv_ok cx (post_value_type cenv e) tv av ee G tn z /\
       (!t' op0. av = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
         ptr_buf_ok cenv e op0 G z) /\
@@ -1249,8 +1326,9 @@ Theorem ifexp_vv_full_root_uniform:
     (!ctv v. (if expr_type e = t then conditional_result cx
               else \r. bind (read_result cx r) (\v. return (Value v))) tv ee = (INL ctv,ee) /\
       ctv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
-      vv_own cenv cx t sa sb ee ctv
-        (LocatedValue t (mk_ptr op LocMemory)) z') /\
+      (vv_own cenv cx t sa sb ee ctv (LocatedValue t (mk_ptr op LocMemory)) z' \/
+       (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+        vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'))) /\
         expr_store_bound cx t v op z' /\
         z'.vs_current_bb = sb.cs_current_bb /\
         z'.vs_inst_idx = LENGTH sb.cs_current_insts /\
