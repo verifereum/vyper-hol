@@ -4,7 +4,7 @@ Ancestors
   exprSimSubscriptArraySource vyperTypeCallStackSoundness vyperTypeCallGraph
   vyperTypeEvalSoundness vyperTypeEvalStoragePreservation vyperTypeInvariants
   vyperTypeSystem vyperTypeExprSoundness vyperTypeEvalProofs
-  bodyFullSubscriptReturnedLocal bodyFullSubscriptPopTraceRead
+  bodyFullSubscriptReturnedLocal vyperEvalExprPreservesScopesDom vyperEvalScopesProgress
 
 Theorem array_subscript_children_source_typing:
   runtime_consistent env cx es /\ well_typed_expr env (Subscript ann obj idx) /\
@@ -48,17 +48,19 @@ QED
 
 Theorem marked_eval_initial_memory_path:
   runtime_consistent env cx es /\ functions_well_typed cx /\
-  popped_keys_indexed es.scopes /\ well_typed_expr env e /\
+  well_typed_expr env e /\
   call_evaluation_safe cx (int_calls_expr e) /\
   eval_expr cx e (es with gas_obs := gs) = (INL (PlaceR (MemoryPlace id p)),mid) ==>
   ?initial v. lookup_scopes id es.scopes = SOME initial /\
               evaluate_subscripts initial.type initial.value p = INL v
 Proof
   strip_tac >>
-  qspec_then `es` mp_tac subscript_returned_local_live_from_extension >>
-  (impl_tac >- (fs[runtime_consistent_def] >>
-                metis_tac[subscript_pop_read_extension_live])) >>
-  disch_then (mp_tac o cj 5) >> disch_then irule >>
-  qpat_assum `eval_expr cx e _ = _` (irule_at Any) >>
-  qexists `env` >> fs[runtime_consistent_def, typed_scope_transition_scopes]
+  drule_all marked_eval_source_typing >>
+  simp[live_memory_result_def] >> strip_tac >>
+  irule subscript_original_path_live >>
+  qpat_assum `lookup_scopes id mid.scopes = SOME _` (irule_at Any) >>
+  goal_assum (drule_at Any) >>
+  conj_tac
+  >- (drule eval_expr_preserves_scopes_dom >> simp[]) >>
+  drule (cj 1 eval_scopes_progress) >> simp[]
 QED
