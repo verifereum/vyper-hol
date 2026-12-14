@@ -105,6 +105,12 @@ Ancestors
   asmSymTableProps[qualified,ignore_grammar]
   asmTableJump[qualified,ignore_grammar]
   asmSymTableBackward[qualified,ignore_grammar]
+  asmTableDest[qualified,ignore_grammar]
+  asmSpliceSimulation[qualified,ignore_grammar]
+  asmOwnSpliceStepO2[qualified,ignore_grammar]
+  asmSpliceOwnO2[qualified,ignore_grammar]
+  asmOptPruneJumpsWindow[qualified,ignore_grammar]
+  asmOptOwnPruneJumpsO2[qualified,ignore_grammar]
   codegenO2Layout[qualified,ignore_grammar]
   (* bytecode: a passing operand-stack checker excludes frame overflow *)
   stackBoundSoundness

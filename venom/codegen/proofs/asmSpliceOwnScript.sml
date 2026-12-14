@@ -2,7 +2,7 @@
 Theory asmSpliceOwn
 Ancestors
   asmSymPcOwn asmSplice finalizerContractOwn
-  asmOwnSpliceStep asmOwnLabels asmOwnSpliceSimulation
+  asmOwnSpliceStep asmOwnLabels asmOwnSpliceSimulation asmSpliceSimulation
   asmSymOwnCode asmSymPc asmSymSem asmOptimizer asmSem
 
 Definition sym_steps_own_def:
@@ -74,18 +74,25 @@ Proof
   strip_tac >> simp[asm_refines_own_def] >> strip_tac >>
   `!l. MEM (AsmLabel l) pat ==>
        ~MEM l (asm_label_refs (pfx ++ repl ++ sfx))`
-    by (gvs[asm_splice_ok_def, label_refs_append] >> metis_tac[]) >>
+    by metis_tac[splice_label_refs_subset] >>
   `asm_static_wf (pfx ++ repl ++ sfx) /\
    FILTER is_data_inst (pfx ++ repl ++ sfx) =
      FILTER is_data_inst (pfx ++ pat ++ sfx)`
     by (irule asm_splice_static_wf >> simp[]) >>
   simp[] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`p` |-> `pfx ++ pat ++ sfx`] sym_run_own_splice_equations) >>
+  mp_tac (Q.INST [`p` |-> `pfx ++ repl ++ sfx`] sym_run_own_splice_equations) >>
+  strip_tac >> strip_tac >>
   mp_tac (BETA_RULE (Q.INST
-    [`srcSteps` |-> `sym_steps_own (pfx ++ pat ++ sfx) env own`,
+    [`srcStep` |-> `sym_step_own (pfx ++ pat ++ sfx) env own`,
+     `dstStep` |-> `sym_step_own (pfx ++ repl ++ sfx) env own`,
+     `srcSteps` |-> `sym_steps_own (pfx ++ pat ++ sfx) env own`,
      `dstSteps` |-> `sym_steps_own (pfx ++ repl ++ sfx) env own`,
+     `srcRun` |-> `sym_run_own (pfx ++ pat ++ sfx) env own`,
+     `dstRun` |-> `sym_run_own (pfx ++ repl ++ sfx) env own`,
      `state_inv` |-> `\ss. ss.sym_base.as_stack = [] /\
        sym_state_labels_in (asm_label_refs (pfx ++ pat ++ sfx)) ss`]
-    splice_run_terminal_own_by_steps)) >>
+    asm_splice_window_refines_by_steps)) >>
   impl_tac
   >- (asm_rewrite_tac[sym_steps_own_def] >> rpt conj_tac
       >- (rpt gen_tac >> strip_tac >> conj_tac
@@ -93,11 +100,10 @@ Proof
           metis_tac[sym_step_own_labels_in])
       >- (rpt gen_tac >> strip_tac >> irule splice_inst_step_own_ok >> simp[] >>
           goal_assum (drule_at Any) >> simp[])
-      >- (rpt strip_tac >> irule splice_inst_step_own_terminal >> simp[])
-      >> gvs[asm_window_refines_own_def]) >>
-  disch_then (qspecl_then [`fuel`, `sym_init s`] mp_tac) >>
-  simp[sym_init_def, splice_pc_def, sym_with_pc_def,
-       sym_state_labels_in_def, listTheory.MEM_MAP]
+      >- (rpt strip_tac >> irule splice_inst_step_own_terminal >> simp[]) >>
+      simp[sym_init_def, sym_state_labels_in_def, listTheory.MEM_MAP] >>
+      gvs[asm_window_refines_own_def]) >>
+  simp[]
 QED
 
 Theorem sym_steps_own_add:
