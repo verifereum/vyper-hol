@@ -4,7 +4,7 @@ Ancestors
   valueEncoding valueEncodingDefs valueEncodingProps valueEncodingTyping
   loweringPosts vyperState vyperTyping vyperPlaceWriteSoundness
   vyperPlaceStatePreservation vyperTypeInvariants vyperAssignPreservesType
-  venomState arithmetic
+  venomState arithmetic context exprSimPopNestedLocalPath
 
 Theorem val_in_memory_mutable_path:
   !path tv a locbase k ct child s.
@@ -90,4 +90,35 @@ Proof
   disch_then (qspec_then `LENGTH vs - 1` mp_tac) >>
   `0 < LENGTH vs` by (Cases_on `vs` >> gvs[]) >>
   simp[listTheory.LAST_EL, PRE_SUB1]
+QED
+
+Theorem vv_detached_local_project:
+  vv_detached_local ce cx t es v (LocatedValue ann (mk_ptr op LocMemory)) s /\
+  evaluate_type (get_tenv cx) t = SOME rt /\
+  evaluate_type (get_tenv cx) child_t = SOME ct /\
+  evaluate_subscripts rt v [sb] = INL child /\ mutable_place_path rt [sb] /\
+  well_formed_type_value rt /\ value_has_type rt v /\
+  mem_step_offset rt sb = SOME (d,ct) /\
+  eval_operand op s = SOME w /\ eval_operand child_op s = SOME cw /\
+  w2n cw = w2n w + d ==>
+  vv_detached_local ce cx child_t es child
+    (LocatedValue child_t (mk_ptr child_op LocMemory with ptr_refs := refs)) s
+Proof
+  simp[vv_detached_local_def, mk_ptr_def, snapshot_in_def] >>
+  strip_tac >> gvs[] >>
+  rename1 `mem_step_offset rt sb = SOME (d,ct)` >>
+  `mem_path_offset rt [sb] = SOME (d,ct)` by simp[mem_path_offset_def] >>
+  drule_all val_in_memory_mutable_path >> strip_tac >>
+  `mem_path_offset entry.type (path ++ [sb]) = SOME (k + d,ct)` by
+    (irule mem_path_offset_snoc >> simp[]) >>
+  `evaluate_subscripts entry.type entry.value (path ++ [sb]) = INR err` by
+    (irule evaluate_subscripts_append_err >> simp[]) >>
+  qpat_assum `mem_path_offset rt [sb] = SOME (d,ct)`
+    (strip_assume_tac o MATCH_MP mem_path_offset_sound) >>
+  `k + d + type_memory_size ct <= sz` by decide_tac >>
+  `b + k + d = b + (d + k)` by decide_tac >>
+  qexistsl_tac [`id`, `entry`, `path ++ [sb]`, `err`, `k + d`, `b`, `sz`] >>
+  simp[] >>
+  qpat_assum `b + k + d = b + (d + k)` (SUBST1_TAC o SYM) >>
+  first_assum ACCEPT_TAC
 QED
