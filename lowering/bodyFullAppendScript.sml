@@ -8670,7 +8670,7 @@ Resume append_nested_target_reference_core_kept[attribute]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise append_nested_target_reference_core_kept
+Finalise append_nested_target_reference_core_kept[local]
 
 Theorem append_nested_target_reference_core[local]:
     (!sa sb mid ee G tn t J tj u site tag.
