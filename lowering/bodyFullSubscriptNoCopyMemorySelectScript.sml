@@ -27,7 +27,6 @@ Theorem subscript_nocopy_memory_place_select_full:
   expr_body_pre_mods mods cenv cx env (Subscript ann e1 e2) es /\
   expr_type e1 = ArrayT et bd /\ place_type cenv e1 = ValPT (ArrayT et bd) /\
   post_value_type cenv e1 = expr_type e1 /\
-  ~(?n i p. bd = Fixed n /\ PlaceR (MemoryPlace id path) = PlaceR (MemoryPlace i p) /\ base_from_pop e1) /\
   compile_expr cenv ty e1 sa = (bvv,sm) /\
   lower_value compile_expr cenv ty e2 sm = (iop,st2) /\
   loc = (case vv_location bvv of SOME l => l | NONE => LocMemory) /\
@@ -237,7 +236,6 @@ Proof
 QED
 
 Resume subscript_nocopy_memory_place_select_full[fixed]:
-  `~base_from_pop e1` by fs[] >>
   drule_all_then (map_every strip_assume_tac o CONJUNCTS) subscript_live_local_index_view >>
   `etv' = etv` by fs[] >> qpat_x_assum `etv' = etv` SUBST_ALL_TAC >>
   `?kvs. v = ArrayV (SArrayV kvs)` by
@@ -319,7 +317,7 @@ Resume subscript_nocopy_memory_place_select_full[fixed]:
     (Q.INST [`ce` |-> `cenv`, `obj` |-> `e1`, `es` |-> `es`, `s0` |-> `s0`,
              `sa` |-> `sa`, `sb` |-> `sb`, `G0` |-> `G0`, `tn0` |-> `tn0`,
              `d` |-> `d`, `dst` |-> `dst`, `sn` |-> `st2`]
-      subscript_fixed_memory_select_full) >>
+      (Q.INST [`allow_detached` |-> `F`] subscript_fixed_memory_select_full)) >>
   simp[IgnAsm `i = _`] >>
   qexistsl_tac [`word_scale LocMemory`,`a`,`tn0`,`bt`,`st2`,`sb`,`sa`,`s0`,
     `compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,`iw`,`iop`,
@@ -349,36 +347,18 @@ Resume subscript_nocopy_memory_place_select_full[dynamic]:
      b <= w2n a /\ w2n a + 32 + n * type_memory_size etv <= b + sz /\
      w2n a + 32 + n * type_memory_size etv < dimword (:256) /\
      op_taint tni p.ptr_operand = {} /\ mem_word_taint tni.t_mem (w2n a) = {}` by
-    (Cases_on `base_from_pop e1` >-
-       (`expr_body_pre_mods mods cenv cx env (Subscript et e1 e2) (es with gas_obs := gs1)` by
-          simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
-        `vv_post H0 ctx func cenv cx e1 (es with gas_obs := gs1) sa sm s0 mid
-           (PlaceR (MemoryPlace id path)) (LocatedValue bt p) s` by
-          (qpat_assum `vv_post H0 _ _ _ _ _ es _ _ _ _ _ _ _` mp_tac >>
-           pure_rewrite_tac[vv_post_def, locals_kept_def, popped_kept_def,
-                            vyperStateTheory.evaluation_state_accfupds, pure_frame_gas_obs] >> simp[]) >>
-        `expr_post H0 ctx func cenv cx e2 (mid with gas_obs := gs2) sm st2 s fin (IntV i) iop it` by
-          simp[extract32_expr_post_start_gas_obs] >>
-        `ghost_kept_at lo cenv (mid with gas_obs := gs2) sm G1 tn1 s Gi tni` by
-          (qpat_assum `ghost_kept_at lo cenv mid _ _ _ _ _ _` mp_tac >>
-           pure_rewrite_tac[ghost_kept_at_def, vyperStateTheory.evaluation_state_accfupds] >> simp[]) >>
-        `evaluate_type (get_tenv cx) (expr_type e1) = SOME (ArrayTV etv (Dynamic n))` by
-          (qpat_assum `expr_type e1 = ArrayT _ _` (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
-        drule_all (SRULE [] (Q.INST [`raw` |-> `PlaceR (MemoryPlace id path)`]
-          subscript_dynamic_header_at_index)) >> simp[] >>
-        strip_tac >> fs[ptr_vv_ok_def] >> gvs[]) >>
-     drule_all_then (map_every strip_assume_tac o CONJUNCTS) subscript_live_local_index_view >>
+    (drule_all_then (map_every strip_assume_tac o CONJUNCTS) subscript_live_local_index_view >>
      `etv' = etv` by fs[] >> qpat_x_assum `etv' = etv` SUBST_ALL_TAC >>
      qpat_x_assum `!cap. Dynamic n = Dynamic cap ==> _` (qspec_then `n` mp_tac) >>
      simp[] >> strip_tac >> qexistsl [`vs`,`x`,`b`,`n'`] >>
      gvs[valueEncodingTheory.type_memory_size_def, IgnAsm `op_prov Gi _ = op_prov G1 _`]) >>
   qpat_assum `runtime_place_typed cx fin _ _`
     (strip_assume_tac o REWRITE_RULE [vyperPlaceTypingTheory.runtime_place_typed_memory]) >>
-  `read_memory_path entry path = INL (ArrayV (DynArrayV vs))` by
+  `evaluate_subscripts entry.type entry.value path = INL (ArrayV (DynArrayV vs))` by
     (qpat_x_assum `read_result cx (PlaceR (MemoryPlace id path)) fin = _` mp_tac >>
      simp[read_result_def, read_place_def, get_scopes_def, bind_def,
           lift_option_type_def, lift_sum_def] >>
-     Cases_on `read_memory_path entry path` >> simp[return_def, raise_def]) >>
+     Cases_on `evaluate_subscripts entry.type entry.value path` >> simp[return_def, raise_def]) >>
   `LENGTH vs < dimword (:256)` by
     (drule targetSubscriptStorageTheory.target_storage_array_type_bound >>
      simp[vyperASTTheory.bound_length_def] >> decide_tac) >>
