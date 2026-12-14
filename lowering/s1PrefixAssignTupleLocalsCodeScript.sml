@@ -46,7 +46,7 @@ Theorem assign_tuple_locals_rhs_code:
     fn_has_code sa su func /\ fn_has_code shadow_sa shadow_su shadow_func
 Proof
   strip_tac >>
-  drule tuple_targets_typing >> disch_then (qx_choose_then `tys` strip_assume_tac) >>
+  drule_then (qx_choose_then `tys` assume_tac) tuple_targets_rhs_type >>
   drule_then assume_tac body_inv_mcopy >>
   drule_all assign_tuple_rhs_code_segment >>
   disch_then (qx_choosel_then [`op`,`su`] strip_assume_tac) >>

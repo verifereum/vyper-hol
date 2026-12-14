@@ -50,7 +50,7 @@ Proof
              External mut nr [] dflts ret fbody` by
             (irule check_contract_runtime_function_body_MEM >>
              simp[] >> qexistsl_tac [`"__default__"`, `raw`] >> simp[]) >>
-          fs[check_function_body_def]) >>
+          Cases_on `dflts` >> fs[check_function_body_def]) >>
       metis_tac[external_getter_defaults]) >>
   drule_all lookup_function_external_member >> strip_tac >>
   qpat_x_assum `~EXISTS external_has_defaults _` mp_tac >>

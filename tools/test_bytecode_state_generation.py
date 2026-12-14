@@ -33,17 +33,11 @@ UNARY_INTERACTIONS = {"len", "keccak256", "convert"}
 def python_tree(source: str) -> ast.Module:
     lines = source.splitlines()
     kept = []
-    in_struct = False
+    in_declaration = False
     for line in lines:
-        if re.match(r"^struct Struct\d+:", line):
-            in_struct = True
-            kept.append("")
-            continue
-        if in_struct and line.startswith(" "):
-            kept.append("")
-            continue
-        in_struct = False
-        kept.append(line)
+        if not line.startswith(" "):
+            in_declaration = line.startswith(("struct ", "error "))
+        kept.append("" if in_declaration else line)
     normalized = "\n".join(kept)
     normalized = re.sub(r"(?m)^(\s*for\s+[a-z]\d+):\s*.*?(\s+in\s+)", r"\1\2", normalized)
     return ast.parse(normalized)
@@ -130,10 +124,13 @@ def function_variables(function: ast.FunctionDef) -> dict[str, str]:
 
 
 class FamilyRotationTests(unittest.TestCase):
-    def test_bytecode_parity_skips_explicit_abi_decode(self) -> None:
-        seed = "20261202:108"
-        self.assertIn("abi_decode(", generated_source(seed))
-        self.assertNotIn("abi_decode(", generated_source(seed, include_abi_decode=False))
+    def test_bytecode_parity_skips_explicit_abi_decode_decimals_and_signed_wei(self) -> None:
+        seeds = [f"20261202:{index}" for index in range(100)]
+        parity_sources = [generated_source(seed, parity=True) for seed in seeds]
+        for left_out in (r"abi_decode\(", r"decimal\)", r"\(a0: int\d+\) -> uint256:\n    return as_wei_value"):
+            with self.subTest(left_out=left_out):
+                self.assertTrue(any(re.search(left_out, generated_source(seed)) for seed in seeds))
+                self.assertFalse(any(re.search(left_out, source) for source in parity_sources))
 
     def test_each_program_has_one_family_and_seeds_rotate_all_three(self):
         abi = [{"type": "function", "name": "f1", "inputs": []}]
@@ -162,6 +159,56 @@ class FamilyRotationTests(unittest.TestCase):
         self.assertEqual([call["function"] for call in plan],
                          ["state_fund", "state_send", "state_create",
                           "state_sequence_seed", "state_sequence_update"])
+
+    def test_seeded_programs_include_control_flow_and_failure_entries(self) -> None:
+        required = {
+            "cf_loop": {("continue", None), ("break", None), ("elif", None)},
+            "cf_reason": {("indexed raise", "reason")},
+            "cf_assert": {("assert", "reason")},
+            "cf_raise": {("raise", None)},
+            "cf_unreachable": {("raise", "UNREACHABLE"), ("assert", "UNREACHABLE")},
+            "cf_custom": {("raise", "FlowError(item=item)"), ("assert", "FlowError(item=item)")},
+            "cf_store": {("decorator", "nonreentrant"), ("return", None)},
+            "cf_read": {("decorator", "nonreentrant"), ("decorator", "view")},
+        }
+        entry_names = set()
+        range_forms = set()
+        for index in range(64):
+            tree = python_tree(generated_source(f"20261202:{index}"))
+            functions = [node for node in tree.body
+                         if type(node) is ast.FunctionDef and node.name.startswith("cf_")]
+            external, = (node for node in functions
+                         if any(type(decorator) is ast.Name and decorator.id == "external"
+                                for decorator in node.decorator_list))
+            entry_names.add(external.name)
+            shapes = {("decorator", decorator.id) for decorator in external.decorator_list}
+            for node in (child for function in functions for child in ast.walk(function)):
+                match node:
+                    case ast.Raise(exc=exc):
+                        shapes.add(("raise", exc and ast.unparse(exc)))
+                    case ast.Assert(msg=msg):
+                        shapes.add(("assert", msg and ast.unparse(msg)))
+                    case ast.Return(value=None):
+                        shapes.add(("return", None))
+                    case ast.Break() | ast.Continue():
+                        shapes.add((type(node).__name__.lower(), None))
+                    case ast.If(orelse=[ast.If()]):
+                        shapes.add(("elif", None))
+            helpers = {function.name: function for function in functions}
+            for loop in (node for node in ast.walk(external) if type(node) is ast.For):
+                for node in ast.walk(loop):
+                    match node:
+                        case ast.Subscript(value=ast.Name(),
+                                           slice=ast.Call(func=ast.Attribute(attr=name))):
+                            shapes.update(("indexed raise", ast.unparse(child.exc))
+                                          for child in ast.walk(helpers[name])
+                                          if type(child) is ast.Raise and child.exc)
+            self.assertLessEqual(required[external.name], shapes, external.name)
+            if external.name == "cf_loop":
+                loop, = (node for node in external.body if type(node) is ast.For)
+                range_forms.add((len(loop.iter.args), tuple(arg.arg for arg in loop.iter.keywords)))
+        self.assertEqual(range_forms, {(2, ()), (1, ("bound",)), (2, ("bound",))})
+        self.assertEqual(entry_names, set(required))
 
 
 class RandomProgramShapeTests(unittest.TestCase):
@@ -853,7 +900,7 @@ def g6(a0: uint256, a1: uint256) -> uint256:
         builtins = {"concat", "slice", "keccak256", "sha256", "convert", "abi_encode"}
         reached: set[tuple[str, str]] = set()
         for tree in self.trees[:256]:
-            function = tree.body[-1]
+            function = tree.body[-2]
             parameters = function_variables(function)
             for call in ast.walk(function):
                 if type(call) is not ast.Call or type(call.func) is not ast.Name:
@@ -864,6 +911,72 @@ def g6(a0: uint256, a1: uint256) -> uint256:
                 reached.add((call.func.id, argument))
         self.assertLessEqual({(builtin, argument) for builtin in builtins
                               for argument in ("Bytes", "String")}, reached)
+
+    def test_seeded_numeric_operations_use_call_arguments(self) -> None:
+        builtins = {"convert", "max_value", "min_value", "unsafe_div", "pow_mod256",
+                    "uint256_addmod", "uint256_mulmod", "abs", "as_wei_value", "floor", "ceil",
+                    "epsilon", "min", "max"}
+        operators = {ast.LShift, ast.RShift, ast.BitAnd, ast.BitOr, ast.BitXor, ast.Pow,
+                     ast.Div, ast.Mod, ast.Add, ast.Sub, ast.Mult}
+        family = lambda ty: ty if ty in ("bytes20", "bytes32") else re.sub(r"\d+|\[.*", "", ty)
+        reached: set[str | type[ast.operator]] = set()
+        converted: set[tuple[str, str]] = set()
+        for tree in self.trees[:512]:
+            function = tree.body[-1]
+            parameters = function_variables(function)
+            self.assertTrue({node.id for node in ast.walk(function.body[0])
+                             if type(node) is ast.Name} & set(parameters))
+            for node in ast.walk(function):
+                if type(node) is ast.BinOp:
+                    reached.add(type(node.op))
+                    if type(node.op) is ast.Pow:
+                        reached.add("literal base" if type(node.left) is ast.Constant else "literal exponent")
+                if type(node) is not ast.Call or type(node.func) is not ast.Name:
+                    continue
+                reached.add(node.func.id)
+                if node.func.id == "convert":
+                    value = node.args[0]
+                    source = family(parameters[value.id]) if type(value) is ast.Name else "decimal"
+                    converted.add((source, family(ast.unparse(node.args[1]))))
+        self.assertLessEqual(builtins | operators | {"literal base", "literal exponent"}, reached)
+        self.assertLessEqual({("int", "uint"), ("uint", "int"), ("bool", "int"), ("int", "bool"),
+                              ("bytes", "uint"), ("Bytes", "int"), ("bytes32", "bytes"),
+                              ("bytes", "bytes32"), ("address", "uint"), ("address", "bytes20"),
+                              ("address", "bytes32"), ("uint", "address"),
+                              ("decimal", "int"), ("decimal", "uint"), ("decimal", "bool"),
+                              ("decimal", "bytes32"), ("int", "decimal"), ("uint", "decimal"),
+                              ("bool", "decimal"), ("bytes32", "decimal")},
+                             converted)
+
+    def test_random_unsafe_division_takes_side_effecting_divisors(self) -> None:
+        divisors = (call.args[1] for tree in self.trees[:512] for call in ast.walk(tree)
+                    if type(call) is ast.Call and type(call.func) is ast.Name
+                    and call.func.id == "unsafe_div")
+        self.assertTrue(any(type(node) is ast.Call and type(node.func) is ast.Attribute
+                            for divisor in divisors for node in ast.walk(divisor)))
+
+    def test_random_integer_code_uses_wider_operators_and_widths(self) -> None:
+        random_code = [source.rsplit("\n@external", 1)[0] for source in self.sources[:512]]
+        for pattern in (r" \*\* [0-3]\)", r"\w << \(", r"\w >> (?!\d)", r" <<= ", r" >>= ",
+                        r"unsafe_div\(", r"pow_mod256\(", r"uint256_addmod\(", r"uint256_mulmod\(",
+                        r"abs\(", r": uint16\b", r": uint64\b", r": int32\b", r": int200\b"):
+            with self.subTest(pattern=pattern):
+                self.assertTrue(any(re.search(pattern, source) for source in random_code))
+
+    def test_literal_and_left_shift_amounts_stay_within_the_word(self) -> None:
+        for tree in self.trees[:512]:
+            for node in ast.walk(tree):
+                if type(node) is ast.BinOp or type(node) is ast.AugAssign:
+                    amount = node.right if type(node) is ast.BinOp else node.value
+                    if type(node.op) not in (ast.LShift, ast.RShift):
+                        continue
+                    with self.subTest(shift=ast.unparse(node)):
+                        if type(amount) is ast.Constant:
+                            self.assertLessEqual(amount.value, 256)
+                        elif type(node.op) is ast.LShift:
+                            self.assertIs(type(amount), ast.BinOp)
+                            self.assertIs(type(amount.op), ast.Mod)
+                            self.assertEqual(ast.unparse(amount.right), "257")
 
     def test_generated_aggregate_types_bound_literal_expansion(self) -> None:
         def leaves(ty: str, program: Program) -> int:
@@ -1194,13 +1307,17 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
 
     @unittest.skipUnless(NATIVE_RUNNER.is_file(), "requires the emitted native runner")
     def test_seeded_explicit_abi_roundtrip_replays_byte_and_string_values(self) -> None:
-        seed = "20261202:108"
+        seed = "20261202:9"
         source = generated_source(seed)
         match = re.search(r"def (f\d+)\(a0: String\[64\], a1: Bytes\[64\], a2: address\)", source)
         self.assertIsNotNone(match)
         address = "0x" + "11" * 20
         calls = [{"function": match[1], "args": [text, "0x" + "ab" * length, address]}
                  for text, length in (("", 0), ("a" * 33, 64), ("b" * 64, 31))]
+        actual = self.replay_calls(source, seed, calls)
+        self.assertEqual([call["call_succeeded"] for call in actual], [True] * len(calls))
+
+    def replay_calls(self, source: str, seed: str, calls: list[dict]) -> list[dict]:
         directory, config = self.make_case(source, calls=calls, **generated_deployment(seed))
         runner = Namespace(reference_timeout=120, timeout=30, runner=NATIVE_RUNNER)
         with NATIVE_RUNNER.open("rb") as stream:
@@ -1209,8 +1326,36 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         self.assertIsNone(result.reference_failure)
         self.assertEqual([sequence.status for sequence in result.sequences], ["passed"])
         _, _, actual = self.execution(directory)
-        self.assertEqual([call["call_succeeded"] for call in actual], [True] * len(calls))
+        return actual
 
+    @unittest.skipUnless(NATIVE_RUNNER.is_file(), "requires the emitted native runner")
+    def test_seeded_bounded_range_replays_loop_control_and_reverts(self) -> None:
+        seed = "20261202:0"
+        calls = json.loads('''[
+            {"function": "cf_loop", "args": [1, 5]},
+            {"function": "cf_loop", "args": [0, 6]},
+            {"function": "cf_loop", "args": [2, 1]},
+            {"function": "cf_loop", "args": [2, 2]}
+        ]''')
+        actual = self.replay_calls(generated_source(seed), seed, calls)
+        self.assertEqual([call["call_succeeded"] for call in actual], [True, False, False, True])
+        self.assertEqual([int(call["output"], 16) for call in actual if call["call_succeeded"]],
+                         [5, 0])
+
+
+    @unittest.skipUnless(NATIVE_RUNNER.is_file(), "requires the emitted native runner")
+    def test_seeded_decimal_product_replays_including_overflow(self) -> None:
+        seed = "20261202:20"
+        source = generated_source(seed)
+        match = re.search(r"def (f\d+)\(a0: int128, a1: int128\) -> decimal:\n"
+                          r"    return convert\(a0, decimal\) \* convert\(a1, decimal\)", source)
+        self.assertIsNotNone(match)
+        bound = 2**127 - 1
+        calls = [{"function": match[1], "args": args}
+                 for args in ([-7, 3], [0, -bound], [bound, bound])]
+        actual = self.replay_calls(source, seed, calls)
+        self.assertEqual([call["call_succeeded"] for call in actual], [True, True, False])
+        self.assertEqual(int(actual[0]["output"], 16) - 2**256, -21 * 10**10)
 
 if __name__ == "__main__":
     unittest.main()

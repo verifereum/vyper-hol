@@ -2,6 +2,19 @@
 Theory exprSimBopRestWordFacts
 Ancestors
   exprSimHypsDefs vyperTypeSystem compileEnv exprLowering exprBopSimProps
+  aggregateEvaluatedLayout vyperTypeArgFits
+
+Theorem rest_comparable_word[local]:
+  is_comparable_type t /\ ~is_bytestring_type t /\
+  ~(t = BaseT AddressT \/ ?m. t = BaseT (BytesT (Fixed m))) ==>
+  word_value_type t /\ is_word_type t
+Proof
+  Cases_on `t` >>
+  simp[word_value_type_def, is_word_type_def, is_bytestring_type_def] >>
+  rename1 `BaseT bt` >> Cases_on `bt` >>
+  simp[word_value_type_def, is_word_type_def, is_bytestring_type_def] >>
+  rename1 `BytesT bd` >> Cases_on `bd` >> simp[is_bytestring_type_def]
+QED
 
 Theorem rest_word_typed_membership:
   well_typed_binop ann bop t1 t2 /\
@@ -14,18 +27,22 @@ Theorem rest_word_typed_membership:
   ((bop = In \/ bop = NotIn) /\ is_word_type t1 /\
    (?bd. t2 = ArrayT t1 bd))
 Proof
+  Cases_on `bop = Eq \/ bop = NotEq`
+  >- (disch_then (map_every assume_tac o CONJUNCTS) >>
+      `(arg_type_fits t1 t2 \/ arg_type_fits t2 t1) /\ is_comparable_type t1` by
+        (qpat_x_assum `bop = Eq \/ bop = NotEq` strip_assume_tac >>
+         fs[well_typed_binop_def]) >>
+      `word_value_type t1 /\ is_word_type t1` by
+        metis_tac[rest_comparable_word] >>
+      `t2 = t1` by
+        metis_tac[arg_type_fits_word_type, arg_type_fits_prim_word,
+                  membership_element_word_boundary] >>
+      gvs[]) >>
   Cases_on `bop` >>
   simp[well_typed_binop_def, word_value_type_def] >>
   rpt strip_tac >>
   gvs[is_numeric_type_def, is_int_type_def, is_bool_type_def,
-      is_flag_type_def, is_word_type_def] >>~-
-  ([`is_comparable_type t1`],
-   Cases_on `t1` >>
-   simp[is_comparable_type_def, is_bytestring_type_def,
-        is_int_type_def, is_bool_type_def, is_flag_type_def] >>
-   Cases_on `b` >>
-   simp[is_bytestring_type_def, is_int_type_def, is_bool_type_def] >>
-   rename1 `BytesT bd` >> Cases_on `bd` >> simp[is_bytestring_type_def]) >>
+      is_flag_type_def, is_word_type_def] >>
   metis_tac[]
 QED
 

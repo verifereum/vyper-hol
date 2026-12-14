@@ -331,7 +331,7 @@ QED
 
 (* ===== The function ===== *)
 
-Theorem lookup_block_LIST_REL[local]:
+Theorem lookup_block_LIST_REL:
   !bs bs' R l. LIST_REL R bs bs' /\
     (!bb bb'. R bb bb' ==> bb'.bb_label = bb.bb_label) ==>
     (lookup_block l bs' = NONE <=> lookup_block l bs = NONE) /\

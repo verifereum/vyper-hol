@@ -4,6 +4,7 @@ Ancestors
   staticAbortOpenFragmentSplice staticAbortLinkedArmInterfaces
   staticAbortStraight asmSem asmIR asmSymSem alist finite_map words list
   arithmetic pred_set pair
+  staticAbortTrace
 
 (* Specialize the predecessor interfaces at their defining values. *)
 val specialize_names = CONV_RULE (TOP_DEPTH_CONV
@@ -91,7 +92,7 @@ Theorem bounded_static_rows_splice:
   | AsmOp name =>
       if name="INVALID" then stop 0
       else if name="REVERT" then stop 2
-      else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+      else if static_abort_terminal_asm_opcode name
            then cc.cc_static /\ stop (asm_op_arity name)
       else
         (case ALOOKUP dup_table name of

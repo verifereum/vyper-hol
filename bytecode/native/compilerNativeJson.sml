@@ -181,15 +181,23 @@ structure compilerNativeJson = struct
       in TextIO.output (os, "deploy=" ^ deploy ^ "\nruntime=" ^ runtime ^ "\n");
          TextIO.closeOut os end
 
-  fun run_one dir name = let
+  val finish_fixture = ref (fn (_ : string, _ : bool) => ())
+
+  fun run_one strict_io dir name = let
     val t0 = Time.now ()
     val supported = ref ""
+    val emitted = ref false
+    val oracle_path = OS.Path.concat (dir, name ^ ".hex")
+    val checked_oracle = if strict_io then SOME (P.checked_oracle oracle_path) else NONE
+    fun exception_outcome e = ("FAIL", "exception: " ^ General.exnMessage e)
+    fun io_outcome e = if strict_io then raise e else exception_outcome e
     val outcome =
       (case (fn (info, comp) => (supported := info (); comp ()))
               (program (OS.Path.concat (dir, name ^ ".json"))) of
          NONE => ("FAIL", "compiler returned NONE")
        | SOME (deploy, runtime) => let
-           val (d, r) = P.oracle (OS.Path.concat (dir, name ^ ".hex"))
+           val () = emitted := true
+           val (d, r) = case checked_oracle of SOME bytes => bytes | NONE => P.oracle oracle_path
            val () = dump name (P.hex_bytes deploy) (P.hex_bytes runtime)
          in case P.compare "deploy" d (P.hex_bytes deploy) of
               SOME e => ("FAIL", e)
@@ -199,7 +207,10 @@ structure compilerNativeJson = struct
          end)
       handle Reject s => ("REJECT", s)
            | compilerNativeRuntime.Stuck s => ("FAIL", "stuck: " ^ s)
-           | e => ("FAIL", "exception: " ^ General.exnMessage e)
+           | e as IO.Io _ => io_outcome e
+           | e as OS.SysErr _ => io_outcome e
+           | e => exception_outcome e
+    val () = (!finish_fixture) (name, !emitted)
     val dt = Time.toReal (Time.- (Time.now (), t0))
   in
     print (#1 outcome ^ " " ^ name ^ " " ^ Real.fmt (StringCvt.FIX (SOME 3)) dt ^ "s" ^
@@ -208,37 +219,64 @@ structure compilerNativeJson = struct
     #1 outcome
   end
 
-  fun fixture_names dir = let
+  exception Usage of string
+
+  fun fixture_exists dir file = OS.FileSys.access (OS.Path.concat (dir, file), [])
+
+  fun missing_fixture file = raise Usage ("missing fixture " ^ file)
+
+  fun fixture_names strict_io dir = let
     val d = OS.FileSys.openDir dir
+    fun stem suffix file = String.substring (file, 0, size file - size suffix)
+    fun paired file suffix peer = let
+      val expected = stem suffix file ^ peer
+    in
+      if fixture_exists dir expected then true
+      else if strict_io then missing_fixture expected
+      else false
+    end
     fun loop acc = case OS.FileSys.readDir d of
         NONE => acc
       | SOME f =>
-          loop (if String.isSuffix ".json" f andalso
-                   OS.FileSys.access (OS.Path.concat (dir,
-                     String.substring (f, 0, size f - 5) ^ ".hex"), [])
-                then String.substring (f, 0, size f - 5) :: acc else acc)
+          if String.isSuffix ".json" f andalso paired f ".json" ".hex" then
+            loop (stem ".json" f :: acc)
+          else if strict_io andalso String.isSuffix ".hex" f then
+            (ignore (paired f ".hex" ".json"); loop acc)
+          else loop acc
     fun insert (x, []) = [x]
       | insert (x, y :: ys) = if x <= y then x :: y :: ys else y :: insert (x, ys)
-  in List.foldl insert [] (loop []) before OS.FileSys.closeDir d end
+    val names = (loop [] handle e => (OS.FileSys.closeDir d; raise e))
+      before OS.FileSys.closeDir d
+  in List.foldl insert [] names end
 
-  fun main () = let
+  fun explicit_fixtures strict_io dir names =
+    if null names then fixture_names strict_io dir
+    else if strict_io then let
+      fun require_file file =
+        if fixture_exists dir file then () else missing_fixture file
+      fun require_pair name =
+        if name = "" orelse name = "." orelse name = ".." orelse OS.Path.file name <> name then
+          raise Usage ("fixture name must be a basename: " ^ name)
+        else (require_file (name ^ ".json"); require_file (name ^ ".hex"))
+    in List.app require_pair names;
+       names
+    end else names
+
+  fun run strict_io = let
     val (dir, names) =
       case CommandLine.arguments () of
-        dir :: names => (dir, if null names then fixture_names dir else names)
-      | [] => (print "usage: bytecode_parity_json.exe DIR [NAME ...]\n";
-               OS.Process.exit OS.Process.failure)
+        dir :: names => (dir, explicit_fixtures strict_io dir names)
+      | [] => raise Usage "usage: bytecode_parity_json.exe DIR [NAME ...]"
     val () = if null names then
-               (print ("no <name>.json/<name>.hex pairs in " ^ dir ^ "\n");
-                OS.Process.exit OS.Process.failure)
+               raise Usage ("no <name>.json/<name>.hex pairs in " ^ dir)
              else ()
     fun full d = OS.FileSys.fullPath d handle OS.SysErr _ => d
     val () = case OS.Process.getEnv "NATIVE_PARITY_DUMP" of
                SOME out => if full out = full dir then
-                 (print "NATIVE_PARITY_DUMP is the fixture directory; the dump would overwrite the oracle\n";
-                  OS.Process.exit OS.Process.failure)
+                 raise Usage "NATIVE_PARITY_DUMP is the fixture directory; the dump would overwrite the oracle"
                  else ()
              | NONE => ()
-    val results = map (run_one dir) names
+    val results = map (run_one strict_io dir) names
     fun count tag = length (List.filter (fn t => t = tag) results)
   in
     print (Int.toString (count "PASS") ^ " pass, " ^ Int.toString (count "FAIL") ^
@@ -247,6 +285,9 @@ structure compilerNativeJson = struct
     OS.Process.exit (if count "PASS" = length results then OS.Process.success
                      else OS.Process.failure)
   end
+
+  fun main () =
+    run false handle Usage message => (print (message ^ "\n"); OS.Process.exit OS.Process.failure)
 end
 
 fun main () = compilerNativeJson.main ()

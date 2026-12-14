@@ -48,7 +48,7 @@ Definition pure_local_total_def:
   pure_local_total P fn s G <=>
   !v w. v IN (pointer_derived_vars fn (alloca_roots fn) DIFF
                pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)) /\
-        lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site
+        v IN fn_obs fn /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site
 End
 
 Theorem pure_local_return[local]:
@@ -182,7 +182,7 @@ Theorem ptr_reachable_pure_local_totality_static:
   frame_reachable vs ctx stk PG G tn fn inst s ==>
   !v w. v IN (pointer_derived_vars fn (alloca_roots fn) DIFF
                pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)) /\
-        lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site
+        v IN fn_obs fn /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site
 Proof
   strip_tac >> drule_all frame_pure_local_total_static >> simp[pure_local_total_def]
 QED
@@ -193,7 +193,7 @@ Theorem ptr_reachable_pure_local_totality:
   frame_reachable vs ctx stk PG G tn fn inst s ==>
   !v w. v IN (pointer_derived_vars fn (alloca_roots fn) DIFF
                pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)) /\
-        lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site
+        v IN fn_obs fn /\ lookup_var v s = SOME w ==> ?site. FLOOKUP G v = SOME site
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_reachable_pure_local_totality_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>

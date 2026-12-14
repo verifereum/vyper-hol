@@ -43,10 +43,23 @@ structure compilerNativeParity = struct
                  [k, v] => SOME (trim k, compact_hex v)
                | _ => raise Fail ("bad bytecode fixture line: " ^ line))
 
-  fun oracle path = let
-    val entries = List.mapPartial entry
+  fun oracle_entries path =
+    List.mapPartial entry
       (String.tokens (fn c => c = #"\n" orelse c = #"\r") (read_all path))
-  in (fixture_value entries "deploy", fixture_value entries "runtime") end
+
+  fun oracle_bytes entries =
+    (fixture_value entries "deploy", fixture_value entries "runtime")
+
+  fun oracle path = oracle_bytes (oracle_entries path)
+
+  fun checked_oracle path = let
+    val entries = oracle_entries path
+    val bytes as (deploy, runtime) = oracle_bytes entries
+    fun valid s = size s mod 2 = 0 andalso CharVector.all Char.isHexDigit s
+  in
+    if length entries = 2 andalso valid deploy andalso valid runtime then bytes
+    else raise Fail ("invalid byte oracle: " ^ path)
+  end
 
   fun hex_byte (W (_, v)) = let
     val s = IntInf.fmt StringCvt.HEX v
