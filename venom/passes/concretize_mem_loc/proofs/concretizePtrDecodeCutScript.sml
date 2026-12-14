@@ -11,6 +11,8 @@ Ancestors
   frameRawEndpoints concretizePtrSharedFields concretizePtrTaintContent unitMemInv
   concretizeStepStructure o1PassContract venomPassSchedule venomWf unitTransformDefs unitLabelMapIdentity
   concretizeDecodeAnchor concretizeDecodeRun decodeStopReach decodeAbortDefs
+  gasFocusConcretizeHistoricalCut gasFocusConcretizeCutActualWrite
+  concretizePtrParamShape o1SafeUpto contextCodegenRelProps[qualified]
   ptrDiscipline venomInst venomState venomExecSemantics finite_map option
   words pred_set rich_list list arithmetic
 
@@ -81,21 +83,6 @@ Proof
   pure_rewrite_tac[DROP_LENGTH_APPEND] >> metis_tac[]
 QED
 
-Theorem ptr_decode_tagged_below_floor[local]:
-  o1_initial_state_ok vs /\ ptr_discipline lo C vs /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  ptr_source_ownership vs C h a tokens registry births PT TG saved /\
-  ptr_observation_reachable vs C a /\
-  FLOOKUP a.po_prov v = SOME (b,sz) /\ FLOOKUP TG v = SOME tag ==>
-  b + sz <= dyn_floor C vs
-Proof
-  strip_tac >> PairCases_on `tag` >>
-  drule_all ptr_source_ownership_live_cache >> strip_tac >>
-  `vs.vs_allocas = FEMPTY` by fs[o1_initial_state_ok_def] >>
-  drule_all ptr_reachable_owner_below_dyn_floor >> simp[]
-QED
-
 Theorem ptr_decode_same_tag_from_layout:
   ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack) /\
   (!w. FLOOKUP a.po_prov w = SOME (b,sz) ==>
@@ -134,42 +121,6 @@ Proof
       `aid'` |-> `tagv1`, `b'` |-> `b`, `sz'` |-> `sz`, `x` |-> `b`]
       ptr_owner_overlap_unique) >> simp[]) >>
   gvs[]
-QED
-
-Theorem ptr_decode_same_tag:
-  o1_initial_state_ok vs /\ ptr_discipline lo C vs /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  ptr_source_ownership vs C h a tokens registry births PT TG saved /\
-  ptr_observation_reachable vs C a /\
-  EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
-  0 < sz ==> FLOOKUP TG u = FLOOKUP TG v
-Proof
-  strip_tac >>
-  drule_all ptr_source_ownership_prov_erases >> strip_tac >>
-  `ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack)` by
-    (fs[ptr_observation_reachable_def, o1_initial_state_ok_def] >>
-     drule_all ptr_frame_alloc_geometry >> simp[]) >>
-  `!w. FLOOKUP a.po_prov w = SOME (b,sz) ==>
-    (FLOOKUP TG w = NONE ==> dyn_floor C vs <= b) /\
-    (!token aid. FLOOKUP TG w = SOME (token,aid) ==>
-      ?d. d <= LENGTH a.po_stack /\
-        EL (LENGTH a.po_stack - d) tokens = token /\
-        FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz))` by
-    (rpt strip_tac
-     >- (qpat_assum `ptr_ledger_erases _ _ _ _`
-           (mp_tac o Q.SPEC `w` o CONJUNCT1 o REWRITE_RULE [ptr_ledger_erases_def]) >>
-         simp[ptr_owner_erases_def]) >>
-     irule ptr_source_ownership_live_cache >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  `!w. FLOOKUP a.po_prov w = SOME (b,sz) /\ IS_SOME (FLOOKUP TG w) ==>
-    b + sz <= dyn_floor C vs` by
-    (rpt strip_tac >> Cases_on `FLOOKUP TG w` >> fs[] >>
-     drule_all ptr_decode_tagged_below_floor >> simp[]) >>
-  mp_tac (Q.INST [`floor` |-> `dyn_floor C vs`, `a` |-> `a`, `TG` |-> `TG`,
-    `tokens` |-> `tokens`, `b` |-> `b`, `sz` |-> `sz`, `u` |-> `u`, `v` |-> `v`]
-    (INST_TYPE [alpha |-> ``:num``] ptr_decode_same_tag_from_layout)) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
 QED
 
 Theorem ptr_decode_lookup_transport:
@@ -288,6 +239,123 @@ Proof
   simp[Excl "EXP"] >> metis_tac[]
 QED
 
+Theorem ptr_decode_same_tag_upto[local]:
+  ptr_source_ownership vs C h a tokens registry births PT TG saved /\
+  ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
+  ptr_observation_reachable vs C a /\
+  ptr_discipline_upto lo n C vs /\ alloca_frontier_upto n C vs /\
+  vs.vs_allocas = FEMPTY /\ gas_cut n vs a.po_state /\
+  FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
+  0 < sz ==> FLOOKUP TG u = FLOOKUP TG v
+Proof
+  strip_tac >>
+  `!w. FLOOKUP a.po_prov w = SOME (b,sz) ==>
+    (FLOOKUP TG w = NONE ==> dyn_floor C vs <= b) /\
+    (!token aid. FLOOKUP TG w = SOME (token,aid) ==>
+      ?d. d <= LENGTH a.po_stack /\
+        EL (LENGTH a.po_stack - d) tokens = token /\
+        FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz))` by
+    (rpt strip_tac
+     >- (qpat_assum `ptr_ledger_erases _ _ _ _`
+           (mp_tac o Q.SPEC `w` o CONJUNCT1 o REWRITE_RULE [ptr_ledger_erases_def]) >>
+         simp[ptr_owner_erases_def]) >>
+     `FLOOKUP births (token,aid) = SOME (b,sz)` by
+       (qpat_assum `ptr_ledger_erases _ _ _ _`
+          (mp_tac o Q.SPEC `w` o CONJUNCT1 o REWRITE_RULE [ptr_ledger_erases_def]) >>
+        simp[ptr_owner_erases_def]) >>
+     drule_all ptr_live_birth_owner_cache >> strip_tac >>
+     qexists_tac `d` >> simp[]) >>
+  `!w. FLOOKUP a.po_prov w = SOME (b,sz) /\ IS_SOME (FLOOKUP TG w) ==>
+    b + sz <= dyn_floor C vs` by
+    (rpt strip_tac >>
+     Cases_on `FLOOKUP TG w` >> fs[] >>
+     PairCases_on `x` >>
+     qpat_assum `!w. FLOOKUP a.po_prov w = SOME (b,sz) ==> _`
+       (qspec_then `w` mp_tac) >>
+     simp[] >> strip_tac >>
+     drule_all ptr_cut_owner_below_floor >> simp[]) >>
+  `ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack)` by
+    (fs[ptr_observation_reachable_def] >> metis_tac[ptr_frame_alloc_geometry]) >>
+  mp_tac (Q.INST [`floor` |-> `dyn_floor C vs`, `a` |-> `a`, `TG` |-> `TG`,
+    `tokens` |-> `tokens`, `b` |-> `b`, `sz` |-> `sz`, `u` |-> `u`, `v` |-> `v`]
+    (INST_TYPE [alpha |-> ``:num``] ptr_decode_same_tag_from_layout)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
+QED
+
+Theorem ptr_paired_decode_relocation_upto:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  ptr_discipline_upto lo n C vs /\ alloca_frontier_upto n C vs /\
+  gas_cut n vs at.po_state /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
+  ptr_paired_memory_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H ws /\
+  decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
+  ?bb bbt move.
+    ptr_paired_cursor lp a at /\
+    active_inst a.po_fn a.po_inst a.po_state /\
+    (!v. FLOOKUP TG v = NONE ==> move v = FST (THE (FLOOKUP a.po_prov v))) /\
+    (!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
+      0 < sz ==> FLOOKUP TG u = FLOOKUP TG v) /\
+    (!v. ~retpc_var a.po_fn v ==> ~retpc_var at.po_fn v) /\
+    lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
+    lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bbt /\
+    get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst /\
+    (!prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
+      EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
+                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+      ?tail'. DROP at.po_state.vs_inst_idx bbt.bb_instructions = prefix ++ tail') /\
+    (!v b sz. FLOOKUP a.po_prov v = SOME (b,sz) ==>
+      (move v = b \/ move v + sz < dimword (:256)) /\
+      (b + sz < 2 ** 254 ==> move v + sz < 2 ** 254)) /\
+    (!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
+      0 < sz ==> move u = move v) /\
+    (!v. ~retpc_var a.po_fn v /\ op_taint a.po_taint (Var v) = {} ==>
+      lookup_var v at.po_state =
+        OPTION_MAP (reloc_var_val a.po_prov move v) (lookup_var v a.po_state)) /\
+    (!v. ~retpc_var a.po_fn v /\ IS_SOME (lookup_var v a.po_state) ==>
+      IS_SOME (lookup_var v at.po_state)) /\
+    at.po_state.vs_labels = a.po_state.vs_labels /\
+    at.po_state.vs_call_ctx = a.po_state.vs_call_ctx /\
+    at.po_state.vs_returndata = a.po_state.vs_returndata /\
+    at.po_state.vs_code = a.po_state.vs_code /\
+    at.po_state.vs_data_section = a.po_state.vs_data_section
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule ptr_paired_memory_endpoint >> strip_tac >>
+  drule ptr_paired_memory_placements >> strip_tac >>
+  drule ptr_paired_memory_transcript >> strip_tac >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule ptr_structural_trace_source >> strip_tac >>
+  drule ptr_structural_trace_ownership >> strip_tac >>
+  drule ptr_chrono_history_reachable >> strip_tac >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_assum `ptr_observation_reachable _ _ _` (mp_tac o REWRITE_RULE
+       [ptr_observation_reachable_def]) >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  drule_all ptr_decode_cursor_prefix >> strip_tac >>
+  `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
+    metis_tac[o1_ctx_shape_instructions_wf] >>
+  `a.po_state.vs_gas_readings = at.po_state.vs_gas_readings` by
+    (fs[ptr_paired_sample_def] >>
+     drule ptr_history_content_control >>
+     simp[ptr_taint_control_def, concretizePtrOpaqueRetpcTheory.ptr_core_shared_def, ptr_shared_fields_def]) >>
+  `gas_cut n vs a.po_state` by fs[gas_cut_def] >>
+  `vs.vs_allocas = FEMPTY` by fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  drule_all ptr_source_ownership_erases_upto >> strip_tac >>
+  `!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
+    0 < sz ==> FLOOKUP TG u = FLOOKUP TG v` by
+    (rpt strip_tac >> irule ptr_decode_same_tag_upto >> rpt (goal_assum (drule_at Any))) >>
+  drule_all ptr_decode_relocation_witness >> strip_tac >>
+  qexistsl_tac [`bb`, `bbt`, `move`] >>
+  simp[Excl "EXP"]
+QED
+
 Theorem ptr_paired_decode_layout_witness:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
@@ -331,56 +399,125 @@ Theorem ptr_paired_decode_layout_witness:
     at.po_state.vs_data_section = a.po_state.vs_data_section
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule ptr_paired_memory_endpoint >> strip_tac >>
-  drule ptr_paired_memory_placements >> strip_tac >>
-  drule ptr_paired_memory_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  drule ptr_structural_trace_ownership >> strip_tac >>
-  drule ptr_chrono_history_reachable >> strip_tac >>
-  `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_assum `ptr_observation_reachable _ _ _` (mp_tac o REWRITE_RULE
-       [ptr_observation_reachable_def]) >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  drule_all ptr_decode_cursor_prefix >> strip_tac >>
-  `EVERY wf_function C.ctx_functions /\ EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, fn_inst_wf_def,
-        EVERY_MEM, fn_insts_MEM] >> metis_tac[]) >>
-  drule_all ptr_source_ownership_prov_erases >> strip_tac >>
-  `!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
-    0 < sz ==> FLOOKUP TG u = FLOOKUP TG v` by
-    (rpt strip_tac >> irule ptr_decode_same_tag >> rpt (goal_assum (drule_at Any))) >>
-  drule_all ptr_decode_relocation_witness >> strip_tac >>
-  qexistsl_tac [`bb`, `bbt`, `move`] >>
-  simp[Excl "EXP"]
+  `EVERY wf_function C.ctx_functions` by
+    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
+  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
+    alloca_frontier_upto (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    metis_tac[ptr_discipline_upto_whole, mem_inv_raw_alloca_frontier_upto] >>
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+    ptr_paired_decode_relocation_upto) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`bb`, `bbt`, `move`] strip_assume_tac) >>
+  qexistsl_tac [`bb`, `bbt`, `move`] >> simp[Excl "EXP"]
 QED
 
-Theorem ptr_paired_decode_cursor_pure[local]:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
-  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H ws /\
+Theorem ptr_decode_cursor_location[local]:
+  ptr_paired_cursor lp a at /\
+  active_inst a.po_fn a.po_inst a.po_state /\
   decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
-  ~MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3] ==>
-  ?bbt.
-    lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bbt /\
-    pure_decode_run (DROP at.po_state.vs_inst_idx bbt.bb_instructions) at.po_state
+  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
+  lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bbt ==>
+  ?indices. ptr_ledger_block_alignment (lp a.po_fn)
+      bb.bb_instructions bbt.bb_instructions indices /\
+    a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices /\
+    at.po_state.vs_inst_idx < LENGTH indices /\
+    get_instruction bbt at.po_state.vs_inst_idx = SOME a.po_inst /\
+    at.po_inst = a.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all ptr_paired_decode_layout_witness >>
-  disch_then (qx_choosel_then [`bb`, `bbt`, `move`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qexists_tac `bbt` >> asm_rewrite_tac[] >>
-  irule decode_stop_relocated_pure_run >>
-  qexistsl_tac [`a.po_prov`, `bb`, `a.po_fn`, `a.po_inst`,
-                `move`, `a.po_state`, `a.po_taint`] >>
-  simp[Excl "EXP"] >> metis_tac[]
+  fs[ptr_paired_cursor_def] >>
+  `a.po_inst.inst_opcode <> NOP /\ a.po_inst.inst_opcode <> ALLOCA` by
+    metis_tac[ptr_decode_cursor_opcode] >>
+  `EL at.po_state.vs_inst_idx indices = a.po_state.vs_inst_idx` by
+    (CCONTR_TAC >> `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
+     metis_tac[LESS_EQ_REFL]) >>
+  `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
+   EL at.po_state.vs_inst_idx bbt.bb_instructions = a.po_inst` by
+    (drule ptr_ledger_alignment_cursor >> strip_tac >>
+     first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >>
+     simp[] >> strip_tac >>
+     irule concretizeStepStructureTheory.concretize_positions_unchanged >>
+     qpat_assum `a.po_inst = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  qexists_tac `indices` >> simp[get_instruction_def]
+QED
+
+Theorem ptr_decode_relocated_aligned_run:
+  decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+  ptr_paired_cursor lp a at /\
+  active_inst a.po_fn a.po_inst a.po_state /\
+  lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bbt /\
+  (!v b sz. FLOOKUP a.po_prov v = SOME (b,sz) ==>
+    (move v = b \/ move v + sz < dimword (:256)) /\
+    (b + sz < 2 ** 254 ==> move v + sz < 2 ** 254)) /\
+  (!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
+    0 < sz ==> move u = move v) /\
+  (!v. ~retpc_var a.po_fn v /\ op_taint a.po_taint (Var v) = {} ==>
+    lookup_var v t = OPTION_MAP (reloc_var_val a.po_prov move v) (lookup_var v a.po_state)) /\
+  (!v. ~retpc_var a.po_fn v /\ IS_SOME (lookup_var v a.po_state) ==> IS_SOME (lookup_var v t)) /\
+  t.vs_labels = a.po_state.vs_labels /\ t.vs_call_ctx = a.po_state.vs_call_ctx /\
+  t.vs_returndata = a.po_state.vs_returndata /\ t.vs_code = a.po_state.vs_code /\
+  t.vs_data_section = a.po_state.vs_data_section ==>
+  if at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
+     MEM (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+  then ?m t' out.
+    read_window_anchored bbt.bb_instructions at.po_state.vs_inst_idx m /\
+    step_inst_base (EL at.po_state.vs_inst_idx bbt.bb_instructions) t = OK t' /\
+    (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_outputs = [out] /\
+    !v. pure_decode_run (TAKE (m - at.po_state.vs_inst_idx)
+          (DROP (SUC at.po_state.vs_inst_idx) bbt.bb_instructions))
+        (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+  else pure_decode_run (DROP at.po_state.vs_inst_idx bbt.bb_instructions) t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all ptr_decode_cursor_prefix >> strip_tac >> gvs[] >>
+  drule_all ptr_decode_cursor_location >>
+  disch_then (qx_choose_then `indices` strip_assume_tac) >>
+  `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
+   EL at.po_state.vs_inst_idx bbt.bb_instructions = a.po_inst` by fs[get_instruction_def] >>
+  qabbrev_tac `bt = bbt with bb_instructions :=
+    REPLICATE t.vs_inst_idx a.po_inst ++ DROP at.po_state.vs_inst_idx bbt.bb_instructions` >>
+  `!prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
+     EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+     ?tail'. DROP t.vs_inst_idx bt.bb_instructions = prefix ++ tail'` by
+    simp[Abbr `bt`, rich_listTheory.DROP_APPEND] >>
+  Cases_on `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
+    ((EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = MLOAD \/
+     (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = ILOAD \/
+     (EL at.po_state.vs_inst_idx bbt.bb_instructions).inst_opcode = SHA3)` >>
+  first_assum (fn th => PURE_REWRITE_TAC [th, AND_CLAUSES, COND_CLAUSES])
+  >- (`MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[MEM] >>
+      mp_tac (Q.INST [`s` |-> `a.po_state`, `fn` |-> `a.po_fn`,
+        `G` |-> `a.po_prov`, `tn` |-> `a.po_taint`, `reloc` |-> `move`,
+        `inst` |-> `a.po_inst`, `bb'` |-> `bt`] decode_stop_relocated_read_window) >>
+      (impl_tac >- fs[]) >> strip_tac >>
+      `DROP (SUC t.vs_inst_idx) bt.bb_instructions =
+       DROP (SUC at.po_state.vs_inst_idx) bbt.bb_instructions` by
+        simp[Abbr `bt`, DROP_DROP, ADD1, rich_listTheory.DROP_APPEND] >>
+      `read_window_anchored bbt.bb_instructions at.po_state.vs_inst_idx
+        (at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx))` by
+        (mp_tac (Q.INST [`positions` |-> `lp a.po_fn`, `src` |-> `bb.bb_instructions`,
+           `tgt` |-> `bbt.bb_instructions`, `indices` |-> `indices`,
+           `k` |-> `a.po_state.vs_inst_idx`, `kt` |-> `at.po_state.vs_inst_idx`,
+           `m` |-> `m`] concretize_read_window_anchored_offset) >>
+         impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+           (sym_tac >> first_assum ACCEPT_TAC))) >>
+         disch_then ACCEPT_TAC) >>
+      qexistsl_tac [`at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx)`,`t'`,`out`] >>
+      qpat_assum `EL at.po_state.vs_inst_idx bbt.bb_instructions = a.po_inst` SUBST1_TAC >>
+      simp[] >>
+      qpat_assum `a.po_state.vs_inst_idx = EL _ indices`
+        (pure_once_rewrite_tac o single o SYM) >>
+      qpat_assum `DROP (SUC t.vs_inst_idx) bt.bb_instructions = _`
+        (pure_once_rewrite_tac o single o SYM) >>
+      first_assum ACCEPT_TAC) >>
+  `~MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[MEM] >>
+  mp_tac (Q.INST [`s` |-> `a.po_state`, `fn` |-> `a.po_fn`,
+        `G` |-> `a.po_prov`, `tn` |-> `a.po_taint`, `reloc` |-> `move`,
+        `inst` |-> `a.po_inst`, `bb'` |-> `bt`]
+        decode_stop_relocated_pure_run) >>
+  (impl_tac >- simp[]) >>
+  simp[Abbr `bt`, rich_listTheory.DROP_APPEND]
 QED
 
 Theorem ptr_decode_cursor_relocated_read:
@@ -412,31 +549,76 @@ Theorem ptr_decode_cursor_relocated_read:
     decode_read_at at.po_fn at.po_inst at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?m t' out.
-    read_window_anchored bb.bb_instructions a.po_state.vs_inst_idx m /\
-    get_instruction bbt at.po_state.vs_inst_idx = SOME a.po_inst /\
-    step_inst_base a.po_inst at.po_state = OK t' /\ a.po_inst.inst_outputs = [out] /\
-    !v. pure_decode_run
-      (TAKE (m - a.po_state.vs_inst_idx) (DROP (SUC at.po_state.vs_inst_idx) bbt.bb_instructions))
-      (update_var out v t' with vs_inst_idx := SUC at.po_state.vs_inst_idx)` by
-    (match_mp_tac (Q.INST [`G` |-> `a.po_prov`, `fn` |-> `a.po_fn`,
-        `reloc` |-> `move`, `tn` |-> `a.po_taint`]
-        decode_stop_relocated_read_window) >>
-     simp[Excl "EXP"] >> metis_tac[]) >>
-  `a.po_inst.inst_opcode <> NOP` by fs[] >>
-  fs[ptr_paired_cursor_def, get_instruction_def] >>
-  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (CCONTR_TAC >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[LESS_EQ_REFL]) >>
-  simp[decode_read_at_def, get_instruction_def, decode_abort_prefix_at_def] >>
-  qexists_tac `at.po_state.vs_inst_idx + (m - a.po_state.vs_inst_idx)` >>
-  simp[] >>
-  mp_tac (Q.INST [`positions` |-> `lp a.po_fn`, `src` |-> `bb.bb_instructions`,
-                  `tgt` |-> `bbt.bb_instructions`, `indices` |-> `indices`,
-                  `k` |-> `a.po_state.vs_inst_idx`, `kt` |-> `at.po_state.vs_inst_idx`,
-                  `m` |-> `m`] concretize_read_window_anchored_offset) >>
-  fs[]
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (irule contextCodegenRelPropsTheory.lookup_instruction_active >> metis_tac[]) >>
+  drule_all ptr_decode_cursor_location >> strip_tac >>
+  `decode_abort_prefix_at bbt at.po_state` by
+    (mp_tac (Q.INST [`t` |-> `at.po_state`] ptr_decode_relocated_aligned_run) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     rewrite_tac[decode_abort_prefix_at_def]) >>
+  drule_all decode_read_at_lookup >> simp[]
+QED
+
+Theorem ptr_paired_decode_cursor_read_upto:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  ptr_discipline_upto lo n C vs /\ alloca_frontier_upto n C vs /\
+  gas_cut n vs at.po_state /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
+  ptr_paired_memory_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H ws /\
+  decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+  MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3] ==>
+  decode_read_at at.po_fn at.po_inst at.po_state
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all ptr_paired_decode_relocation_upto >>
+  disch_then (qx_choosel_then [`bb`, `bbt`, `move`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  drule_all ptr_decode_cursor_relocated_read >> simp[]
+QED
+
+Theorem ptr_paired_decode_cursor_abort_prefix_upto:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  ptr_discipline_upto lo n C vs /\ alloca_frontier_upto n C vs /\
+  gas_cut n vs at.po_state /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
+  ptr_paired_memory_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H ws /\
+  decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
+  in_decode_abort_prefix at.po_fn at.po_state
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all ptr_paired_decode_relocation_upto >>
+  disch_then (qx_choosel_then [`bb`, `bbt`, `move`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `decode_abort_prefix_at bbt at.po_state` by
+    (mp_tac (Q.INST [`t` |-> `at.po_state`] ptr_decode_relocated_aligned_run) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     rewrite_tac[decode_abort_prefix_at_def]) >>
+  simp[in_decode_abort_prefix_def] >> metis_tac[]
+QED
+
+Theorem ptr_decode_cut_whole[local]:
+  o1_ctx_shape C /\ mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs ==>
+  ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
+  alloca_frontier_upto (SUC (LENGTH vs.vs_gas_readings)) C vs /\
+  gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs t
+Proof
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
+  simp[gas_cut_whole] >>
+  metis_tac[ptr_discipline_upto_whole, mem_inv_raw_alloca_frontier_upto]
 QED
 
 Theorem ptr_paired_decode_cursor_read:
@@ -455,10 +637,8 @@ Theorem ptr_paired_decode_cursor_read:
   decode_read_at at.po_fn at.po_inst at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all ptr_paired_decode_layout_witness >>
-  disch_then (qx_choosel_then [`bb`, `bbt`, `move`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  drule_all ptr_decode_cursor_relocated_read >> simp[]
+  drule_all ptr_decode_cut_whole >> disch_then (qspec_then `at.po_state` strip_assume_tac) >>
+  drule_all ptr_paired_decode_cursor_read_upto >> simp[]
 QED
 
 Theorem ptr_paired_decode_cursor_abort_prefix:
@@ -476,9 +656,6 @@ Theorem ptr_paired_decode_cursor_abort_prefix:
   in_decode_abort_prefix at.po_fn at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (drule_all ptr_paired_decode_cursor_read >>
-      metis_tac[decodeStopReachTheory.decode_read_at_abort_prefix]) >>
-  drule_all ptr_paired_decode_cursor_pure >>
-  metis_tac[decodeStopReachTheory.decode_pure_suffix_abort_prefix]
+  drule_all ptr_decode_cut_whole >> disch_then (qspec_then `at.po_state` strip_assume_tac) >>
+  drule_all ptr_paired_decode_cursor_abort_prefix_upto >> simp[]
 QED
