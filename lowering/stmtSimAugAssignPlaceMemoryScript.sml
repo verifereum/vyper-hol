@@ -32,7 +32,7 @@ Ancestors
   stmtSimAssignAttrStorage
   stmtSimAssignMem
   stmtSimAssignTupleTargets
-  memoryLocalRhsProps stmtPoppedKeys exprOpenMain bodyStorageMetadata
+  memoryLocalRhsProps exprOpenMain bodyStorageMetadata
   vyperPureExpr targetPlaceSim targetPlaceSimCases exprSimDefs
   placeStore supportedTargets exprSimProps exprSimSource loweringPosts
   bodyAugPlaceTarget gasStorage vyperStorageTrace vyperStorageFootprint vyperPlaceFrames exprSimSubscriptMap
@@ -85,7 +85,7 @@ Proof
   gvs[] >>
   `cur = v` by
     gvs[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
-        lift_sum_def, return_def, read_memory_path_def] >>
+        lift_sum_def, return_def] >>
   gvs[] >> drule mem_path_offset_sound >> strip_tac >>
   irule vyperPlaceStatePreservationTheory.evaluate_subscripts_type >>
   goal_assum (drule_at Any) >> simp[] >> qexists_tac `entry.value` >> simp[]
@@ -319,8 +319,8 @@ Proof
      return_def, lift_option_type_def, lift_sum_def, AllCaseEqs()] >>
   Cases_on `lookup_scopes id es.scopes` >>
   gvs[return_def, raise_def] >>
-  rename1 `read_memory_path entry path` >>
-  Cases_on `read_memory_path entry path` >>
+  rename1 `evaluate_subscripts entry.type entry.value path` >>
+  Cases_on `evaluate_subscripts entry.type entry.value path` >>
   gvs[return_def, raise_def] >>
   Cases_on `subscripts_type entry.type path` >>
   gvs[return_def, raise_def] >>
@@ -1091,7 +1091,7 @@ Proof
     (Cases_on `lookup_scopes id mid.scopes` >>
      gvs[read_place_def, get_scopes_def, bind_def, return_def,
          lift_option_type_def, lift_sum_def, raise_def] >>
-     Cases_on `read_memory_path x path` >>
+     Cases_on `evaluate_subscripts x.type x.value path` >>
      gvs[return_def, raise_def]) >>
   `!gs. place_type_value cx (MemoryPlace id path) (mid with gas_obs := gs) =
     (INL ptv,mid with gas_obs := gs)` by
@@ -1220,7 +1220,7 @@ Proof
     (Cases_on `lookup_scopes id st.scopes` >>
      gvs[read_place_def, get_scopes_def, bind_def, return_def,
          lift_option_type_def, lift_sum_def, raise_def] >>
-     Cases_on `read_memory_path x path` >> gvs[return_def, raise_def]) >>
+     Cases_on `evaluate_subscripts x.type x.value path` >> gvs[return_def, raise_def]) >>
   `!gs. place_type_value cx (MemoryPlace id path) (st with gas_obs := gs) =
     (INL ptv,st with gas_obs := gs)` by
     (Cases_on `lookup_scopes id st.scopes` >>

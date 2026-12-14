@@ -67,9 +67,9 @@ Theorem body_full_assign_local_memory_value_frame_path:
     (!H D d. stmt_state_rel H ctx func cenv cx es s /\
       ghost_inv_at D lo d cenv cx es G tn s ==>
       stmt_state_rel H ctx func cenv cx
-        (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
+        (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
       ghost_inv_at D lo d cenv cx
-        (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+        (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest)
         Gf tf t) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -79,7 +79,7 @@ Theorem body_full_assign_local_memory_value_frame_path:
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
       op_taint tf (Var x) = op_taint tn (Var x)) /\
     alloca_frame cenv es sa s cenv
-      (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
+      (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
     (!aid off sz i. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
       (!name a len. local_region cenv es.scopes s name a len ==> off+sz <= a \/ a+len <= off) /\
       off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
@@ -89,7 +89,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
   `alloca_inv s` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
-  `MAP FDOM (pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) =
+  `MAP FDOM (pre ++ (sc |+ (id,entry with value := v)) :: rest) =
    MAP FDOM es.scopes` by metis_tac[tuple_target_local_domain_frame] >>
   `local_region cenv es.scopes s id (w2n dw) cap` by
     (simp[local_region_def] >> metis_tac[vyperLookupTheory.find_containing_scope_lookup]) >>
@@ -298,9 +298,9 @@ Theorem body_full_assign_local_memory_value_path:
     (!H D d. stmt_state_rel H ctx func cenv cx es s /\
       ghost_inv_at D lo d cenv cx es G tn s ==>
       stmt_state_rel H ctx func cenv cx
-        (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
+        (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
       ghost_inv_at D lo d cenv cx
-        (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+        (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest)
         Gf tf t) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
