@@ -436,19 +436,13 @@ Theorem locals_kept_mem_tail:
     locals_kept cenv es es' s0 t /\ u.vs_memory = t.vs_memory ==>
     locals_kept cenv es es' s0 u
 Proof
-  rw[locals_kept_def, popped_kept_def] >> metis_tac[]
-QED
-
-Theorem popped_kept_refl[simp]:
-  !cenv es es' s. es'.scopes = es.scopes ==> popped_kept cenv es es' s s
-Proof
-  rw[popped_kept_def] >> gvs[] >> metis_tac[]
+  rw[locals_kept_def] >> metis_tac[]
 QED
 
 Theorem locals_kept_refl[simp]:
   !cenv es es' s. es'.scopes = es.scopes ==> locals_kept cenv es es' s s
 Proof
-  rw[locals_kept_def, popped_kept_def] >> gvs[]
+  rw[locals_kept_def] >> gvs[]
 QED
 
 Theorem locals_kept_mem:
@@ -464,7 +458,7 @@ Theorem locals_kept_inst_idx[simp]:
     locals_kept cenv es es' s0 (s with vs_inst_idx := k) <=>
     locals_kept cenv es es' s0 s
 Proof
-  simp[locals_kept_def, popped_kept_def]
+  simp[locals_kept_def]
 QED
 
 Theorem locals_kept_regions_tail:
@@ -483,8 +477,14 @@ Proof
       impl_tac >- decide_tac >> strip_tac >>
       first_x_assum drule_all >> simp[])
   >- (rpt strip_tac >> metis_tac[]) >>
-  fs[popped_kept_def] >> rpt strip_tac >>
-  irule snapshot_in_mem_agree >> metis_tac[]
+  rpt strip_tac >>
+  qpat_x_assum `!n b sz. local_region _ _ _ n b sz ==> _` drule >>
+  strip_tac >>
+  qpat_assum `mem_bytes_at b sz t.vs_memory = _`
+    (mp_tac o MATCH_MP (cj 1 valueEncodingProofsTheory.mem_bytes_at_agree_window)) >>
+  disch_then (qspecl_then [`b+k`, `type_memory_size rt`] mp_tac) >>
+  impl_tac >- decide_tac >> strip_tac >>
+  first_x_assum drule_all >> simp[]
 QED
 
 Theorem locals_kept_regions:
@@ -1124,7 +1124,7 @@ Theorem vv_post_initial_gas:
   vv_post H ctx func cenv cx e (es with gas_obs := gs) sa sb s0 ee tv vv t <=>
   vv_post H ctx func cenv cx e es sa sb s0 ee tv vv t
 Proof
-  simp[vv_post_def, locals_kept_def, popped_kept_def]
+  simp[vv_post_def, locals_kept_def]
 QED
 
 Theorem eval_expr_literal_value:
