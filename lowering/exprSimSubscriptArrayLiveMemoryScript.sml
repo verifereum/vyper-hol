@@ -42,7 +42,7 @@ Proof
   `w2n (b + n2w k) = w2n b + k` by simp[w2n_add_2, w2n_n2w, LESS_MOD] >>
   `read_result cx (PlaceR (MemoryPlace id path)) ee = (INL v,ee)` by
     simp[read_result_def, read_place_def, get_scopes_def, bind_def,
-         lift_option_type_def, lift_sum_def, return_def, read_memory_path_def] >>
+         lift_option_type_def, lift_sum_def, return_def] >>
   simp[vv_at_def, contextTheory.mk_ptr_def] >>
   disj2_tac >> disj1_tac >> qexistsl_tac [`id`,`w2n b`,`sz`] >>
   simp[local_region_def, local_val_at_def, local_path_at_def, local_place_at_def] >>
@@ -66,7 +66,7 @@ Proof
   strip_tac >> drule_all place_ptr_rel_memory_current >> strip_tac >>
   `read_result cx (PlaceR (MemoryPlace id path)) ee = (INL v,ee)` by
     simp[read_result_def, read_place_def, get_scopes_def, bind_def,
-         lift_option_type_def, lift_sum_def, return_def, read_memory_path_def] >>
+         lift_option_type_def, lift_sum_def, return_def] >>
   conj_tac
   >- (simp[vv_holds_def, contextTheory.mk_ptr_def] >>
       rpt strip_tac >> irule val_in_memory_word_type >>
@@ -207,7 +207,7 @@ Proof
      qexistsl_tac [`env`,`ee`] >> simp[]) >>
   `read_result cx (PlaceR (MemoryPlace id path)) ee = (INL (ArrayV av),ee)` by
     simp[read_result_def, read_place_def, get_scopes_def, bind_def,
-         lift_option_type_def, lift_sum_def, return_def, read_memory_path_def] >>
+         lift_option_type_def, lift_sum_def, return_def] >>
   qpat_x_assum `ann = et` SUBST_ALL_TAC >>
   qpat_x_assum `iv = IntV i` SUBST_ALL_TAC >>
   suspend "selection"
