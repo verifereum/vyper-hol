@@ -255,7 +255,7 @@ Proof
   drule_all abi_decoder_read_reentry >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand data s1 = SOME dp` by metis_tac[] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] abi_decoder_binary_reentry)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 st') s1 = OK t` >>
   `run_inst_seq (emitted_insts st st') s = OK t /\ inst_extends st st'` by
