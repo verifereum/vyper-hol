@@ -1,7 +1,7 @@
 Theory dftReadWindowProducer
 Ancestors decodeAbortDefs venomInst list relation arithmetic
 
-Triviality pure_dda_reaches_producer:
+Theorem pure_dda_reaches_producer:
   !j u. RTC (pure_dda_step bi) j u ==>
   !prior. transitive prior /\
          (!i d. pure_dda_step bi i d ==> prior d i) ==>

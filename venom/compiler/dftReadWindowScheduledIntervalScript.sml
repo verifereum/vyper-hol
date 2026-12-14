@@ -42,12 +42,9 @@ Proof
        q < k /\ pure_decode_opcode (EL q src).inst_opcode /\
        !w. MEM (Var w) (EL q src).inst_operands ==> anchored_before src k q w))` >>
   `ALL_DISTINCT ids /\ EVERY (from_block src) out_suffix` by
-    (`ALL_DISTINCT (MAP (\i. i.inst_id) (FILTER (\i. ~is_pseudo i.inst_opcode) src))` by
-       simp[dftPipelineInvarTheory.all_distinct_map_filter] >>
-     mp_tac (Q.INST [`order` |-> `order`, `bb` |-> `bb`] dft_block_suffix_structure) >>
-     impl_tac >- fs[Abbr `src`] >>
-     strip_tac >>
-     metis_tac[ALL_DISTINCT_PERM, markerTheory.Abbrev_def]) >>
+    (simp[Abbr `ids`, Abbr `out_suffix`, Abbr `dst`, Abbr `src`] >>
+     metis_tac[dft_block_suffix_ids_distinct, dft_block_suffix_structure,
+               markerTheory.Abbrev_def]) >>
   `MEM stop_inst src /\ ~is_pseudo stop_inst.inst_opcode /\ stop_inst.inst_outputs = []` by
     (qpat_assum `EVERY inst_wf src` (qspec_then `m` mp_tac o REWRITE_RULE [EVERY_EL]) >>
      gvs[Abbr `stop_inst`, is_pseudo_def, inst_wf_def, EL_MEM]) >>
@@ -58,8 +55,7 @@ Proof
        (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      BETA_TAC >> strip_tac >>
      `q = m` by
-       (qspecl_then [`MAP (\i. i.inst_id) src`,`q`,`m`] mp_tac ALL_DISTINCT_EL_IMP >>
-        simp[EL_MAP]) >>
+       (irule id_position_distinct >> qexists_tac `src` >> simp[Abbr `stop_inst`]) >>
      fs[Abbr `stop_inst`]) >>
   `MEM start_id ids` by
     (`a < LENGTH out_suffix` by decide_tac >>
@@ -115,7 +111,7 @@ Proof
      Cases_on `q = k` >- gvs[Abbr `start_id`] >>
      `q < k` by decide_tac >>
      `id_before (MAP (\i. i.inst_id) src) inst.inst_id start_id` by
-       (simp[id_before_def, Abbr `start_id`] >> qexistsl_tac [`q`,`k`] >> simp[EL_MAP]) >>
+       (simp[Abbr `start_id`] >> metis_tac[id_before_map_el]) >>
 
      `eda_wf eda src /\ eda_topo_compatible src eda order` by
        (simp[Abbr `eda`, dft_eda_wf] >> irule eda_topo_compatible_dft_eda >>

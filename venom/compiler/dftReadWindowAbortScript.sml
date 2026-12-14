@@ -2,21 +2,13 @@ Theory dftReadWindowAbort
 Ancestors dftNonSsa dftDefs dftStructural venomEffects venomInst
   finite_map list rich_list arithmetic decodeAbortDefs
 
-Triviality abort_lookup_untouched:
-  !xs acc runs id.
-    ~MEM id (MAP (\i. i.inst_id) xs) ==>
-    FLOOKUP (FST (FOLDL abort_run_dep_step (acc, runs) xs)) id = FLOOKUP acc id
-Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  Cases_on `dft_abort_kind h.inst_opcode = NoFail` >>
-  simp[abort_run_dep_step_def, LET_THM, FLOOKUP_UPDATE]
-QED
-
 Triviality abort_lookup_untouched_state:
   ~MEM id (MAP (\i. i.inst_id) xs) ==>
   FLOOKUP (FST (FOLDL abort_run_dep_step st xs)) id = FLOOKUP (FST st) id
 Proof
-  PairCases_on `st` >> simp[abort_lookup_untouched]
+  PairCases_on `st` >> strip_tac >> simp[] >>
+  irule abort_run_lookup_nofail >> simp[EVERY_MEM] >>
+  metis_tac[MEM_MAP]
 QED
 
 Triviality assert_step_lookup:
@@ -144,7 +136,7 @@ Proof
   qabbrev_tac `st0 = FOLDL abort_run_dep_step (build_eda bi, ([], [])) prf` >>
   qabbrev_tac `st1 = abort_run_dep_step st0 inst` >>
   `FLOOKUP (FST st0) inst.inst_id = FLOOKUP (build_eda bi) inst.inst_id` by
-    simp[Abbr `st0`, abort_lookup_untouched] >>
+    simp[Abbr `st0`, abort_lookup_untouched_state] >>
   `FLOOKUP (FST st1) inst.inst_id = SOME (nub_first (FST (SND st1)))` by
     (simp[Abbr `st1`] >> metis_tac[assert_step_lookup_state, assert_build_eda_lookup]) >>
   `FLOOKUP (FST (FOLDL abort_run_dep_step st1 suf)) inst.inst_id =

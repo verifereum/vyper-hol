@@ -1,5 +1,5 @@
 Theory dftReadWindowFault
-Ancestors decodeAbortDefs venomInst venomState venomExecSemantics
+Ancestors readWindowTransport decodeAbortDefs venomInst venomState venomExecSemantics
   list rich_list arithmetic pred_set
 
 Theorem read_window_anchored_assert_prefix:
@@ -17,9 +17,12 @@ Theorem decode_read_step_ok:
   step_inst_base inst ss = OK ss' ==>
   ?t'. step_inst_base inst t = OK t'
 Proof
-  simp[] >> strip_tac >>
-  gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >>
-  metis_tac[]
+  strip_tac >>
+  irule (Q.INST [`inst'` |-> `inst`, `s` |-> `ss`, `s'` |-> `ss'`]
+    read_window_paired_step_ok) >>
+  simp[] >> conj_tac >- fs[] >>
+  qexistsl_tac [`ss`, `ss'`] >>
+  simp[] >> irule LIST_REL_refl >> simp[]
 QED
 
 Theorem read_window_uniform_faulting_prefix:

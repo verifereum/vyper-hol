@@ -248,7 +248,8 @@ Proof
     (simp[Abbr `sched`, Abbr `nps`, Abbr `bi`] >>
      metis_tac[dft_block_suffix_structure]) >>
   `ALL_DISTINCT (MAP (\i. i.inst_id) sched)` by
-    metis_tac[ALL_DISTINCT_PERM] >>
+    (simp[Abbr `sched`] >> metis_tac[dft_block_suffix_ids_distinct,
+                                      markerTheory.Abbrev_def]) >>
   `MEM y.inst_id (MAP (\i. i.inst_id) sched)` by
     (drule PERM_MEM_EQ >> simp[] >> disch_then kall_tac >>
      simp[MEM_MAP] >> metis_tac[MEM_EL]) >>

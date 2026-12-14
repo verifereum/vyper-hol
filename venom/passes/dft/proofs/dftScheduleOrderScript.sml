@@ -33,6 +33,14 @@ Definition id_before_def:
   id_before l a b <=> ?i j. i < j /\ j < LENGTH l /\ EL i l = a /\ EL j l = b
 End
 
+Theorem id_before_map_el:
+  i < j /\ j < LENGTH xs ==> id_before (MAP f xs) (f (EL i xs)) (f (EL j xs))
+Proof
+  strip_tac >>
+  `i < LENGTH xs` by decide_tac >>
+  simp[id_before_def] >> qexistsl_tac [`i`, `j`] >> simp[EL_MAP]
+QED
+
 (* fn' keeps the relative order of every pair of fn's instructions that
    can abort in different ways (not dft_abort_compatible: an ASSERT's revert,
    the exceptional halt of ASSERT_UNREACHABLE and RETURNDATACOPY, and an
@@ -213,6 +221,20 @@ Proof
   >> simp[EVERY_MEM] >> metis_tac[dft_block_from_orig]
 QED
 
+Theorem dft_block_suffix_ids_distinct:
+  bb_well_formed bb /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  non_pseudo_defs_before_uses bb.bb_instructions ==>
+  ALL_DISTINCT (MAP (\i. i.inst_id)
+    (FILTER (\i. ~is_pseudo i.inst_opcode) (dft_block order bb).bb_instructions))
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id)
+     (FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions))` by
+    simp[dftCorrectnessTheory.all_distinct_map_filter] >>
+  metis_tac[dft_block_suffix_structure, ALL_DISTINCT_PERM]
+QED
+
 Theorem dft_block_suffix_producers:
   bb_well_formed bb /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
@@ -286,6 +308,25 @@ Proof
   first_x_assum (qspecl_then [`n`, `v`, `x`] mp_tac) >> simp[] >> strip_tac >>
   `m < LENGTH sched_out` by decide_tac >>
   simp[id_before_def] >> qexistsl [`m`, `n`] >> simp[EL_MAP]
+QED
+
+Theorem dft_block_suffix_operand_order:
+  bb_well_formed bb /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  non_pseudo_defs_before_uses bb.bb_instructions /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
+  MEM x bb.bb_instructions /\ MEM y bb.bb_instructions /\
+  ~is_pseudo x.inst_opcode /\ ~is_pseudo y.inst_opcode /\
+  MEM v x.inst_outputs /\ MEM (Var v) y.inst_operands ==>
+  id_before
+    (MAP (\i. i.inst_id)
+      (FILTER (\i. ~is_pseudo i.inst_opcode) (dft_block order bb).bb_instructions))
+    x.inst_id y.inst_id
+Proof
+  strip_tac >> irule dft_block_suffix_data_order >>
+  simp[inst_defs_def, inst_uses_def, pred_setTheory.DISJOINT_DEF,
+       pred_setTheory.EXTENSION, MEM_operand_vars_iff] >>
+  metis_tac[]
 QED
 
 Theorem dft_block_suffix_representative:
