@@ -522,9 +522,8 @@ Definition live_memory_result_def:
   live_memory_result st pv <=>
     case pv of
     | PlaceR (MemoryPlace id path) =>
-        ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-          memory_eval_path entry.type path /\
-          memory_history_region entry fresh old [path]
+        ?entry v. lookup_scopes id st.scopes = SOME entry /\
+          evaluate_subscripts entry.type entry.value path = INL v
     | _ => T
 End
 

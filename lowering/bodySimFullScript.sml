@@ -185,7 +185,11 @@ Definition expr_vv_sim_full_def:
           ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn t /\
           (!v. tv = Value v /\ ~is_word_type (post_value_type cenv e) /\
                ~is_bytestring_type (post_value_type cenv e) ==>
-               vv_own cenv cx (post_value_type cenv e) sa sb ee tv vv t /\
+               (vv_own cenv cx (post_value_type cenv e) sa sb ee tv vv t \/
+                (~expr_writes_ok (\_. F) e /\
+                 post_value_type cenv e = expr_type e /\
+                 vv_detached_local cenv cx (post_value_type cenv e)
+                   ee v vv t)) /\
                (!t' p. vv = LocatedValue t' p ==>
                        (p.ptr_location = LocMemory \/
                         (cenv.ce_is_ctor /\ p.ptr_location = LocCode)))) /\

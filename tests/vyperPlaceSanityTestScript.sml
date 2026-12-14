@@ -195,6 +195,20 @@ Proof
   EVAL_TAC >> simp[]
 QED
 
+Theorem held_local_path_read_after_pop:
+  st = empty_state with scopes :=
+    [FEMPTY |+ ("d",<|assignable := T; type := ArrayTV (BaseTV (UintT 256)) (Dynamic 2);
+                       value := ArrayV (DynArrayV [IntV 1])|>)] ==>
+  read_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) st = (INL (IntV 1),st) /\
+  ?after.
+    pop_place cx (MemoryPlace "d" []) st = (INL (Value (IntV 1)),after) /\
+    read_place cx (MemoryPlace "d" [ValueSubscript (IntV 0)]) after =
+      (INR (Error (RuntimeError "evaluate_subscripts array_index")),after) /\
+    lookup_scopes_val "d" after.scopes = SOME (ArrayV (DynArrayV []))
+Proof
+  strip_tac >> gvs[] >> EVAL_TAC >> simp[integerTheory.INT_LE_REFL] >> EVAL_TAC
+QED
+
 Theorem augassign_pop_stale_probe:
   case eval_stmt cx
     (AugAssign (BaseT (UintT 256))
