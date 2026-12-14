@@ -80,18 +80,6 @@ Proof
   simp[Abbr `n`] >> metis_tac[scfg_fix_phis_tail_el]
 QED
 
-val windows = ``λf g. !lbl bb k m.
-  fn_reachable f lbl /\ lookup_block lbl f.fn_blocks = SOME bb /\
-  read_window_anchored bb.bb_instructions k m ==>
-  ?bb' off. lookup_block bb'.bb_label g.fn_blocks = SOME bb' /\
-    fn_reachable g bb'.bb_label /\
-    read_window_anchored bb'.bb_instructions (off + k) (off + m) /\
-    get_instruction bb' (off + k) = get_instruction bb k /\
-    get_instruction bb' (off + m) = get_instruction bb m``;
-
-fun windows_between src dst =
-  rhs (concl (DEPTH_CONV BETA_CONV ``^windows ^src ^dst``));
-
 Triviality merge_left_window:
   bb_well_formed a /\ read_window_anchored a.bb_instructions k m ==> !b.
   read_window_anchored (FRONT a.bb_instructions ++ b.bb_instructions) k m /\

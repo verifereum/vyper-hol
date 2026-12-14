@@ -547,6 +547,31 @@ Proof
   first_x_assum (qspec_then `SUC j` mp_tac) >> simp[ADD_CLAUSES, ADD_COMM]
 QED
 
+Theorem decode_read_prefix_at_transport_same_window:
+  execution_equiv mask s t /\
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ inst.inst_outputs = [out] /\
+  step_inst_base inst s = OK s' /\
+  (!v. MEM (Var v) inst.inst_operands ==> v NOTIN mask) /\
+  (!i v. MEM i code /\ MEM (Var v) i.inst_operands ==> v NOTIN mask) /\
+  (!v. pure_decode_run code (update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx)) ==>
+  ?t'. step_inst_base inst t = OK t' /\
+    !v. pure_decode_run code (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?t'. step_inst_base inst t = OK t' /\ execution_equiv mask s' t'` by
+    (mp_tac (Q.INST [`s` |-> `s`, `s'` |-> `s'`, `t` |-> `t`,
+        `inst` |-> `inst`, `mask` |-> `mask`] read_window_step_execution_equiv) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[MEM]) >>
+     disch_then ACCEPT_TAC) >>
+  qexists_tac `t'` >> simp[] >> gen_tac >>
+  irule pure_decode_run_execution_equiv >>
+  qexistsl_tac [`mask`, `update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx`] >>
+  simp[EVERY_MEM] >> conj_tac >- metis_tac[] >>
+  `execution_equiv mask (update_var out v s') (update_var out v t')` by
+    metis_tac[update_var_execution_preserves] >>
+  fs[execution_equiv_def, lookup_var_def]
+QED
+
 Theorem decode_read_at_transport_same_window:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
@@ -580,24 +605,17 @@ Proof
   drule_all (Q.INST [`s` |-> `t`, `bb` |-> `bb'`, `fn` |-> `fn'`]
     decode_read_at_window) >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN mask` by metis_tac[EL_MEM] >>
-  `?t'. step_inst_base inst t = OK t' /\ execution_equiv mask s' t'` by
-    (mp_tac (Q.INST [`s` |-> `s`, `s'` |-> `s'`, `t` |-> `t`,
-        `inst` |-> `inst`, `mask` |-> `mask`] read_window_step_execution_equiv) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[MEM]) >>
-     disch_then ACCEPT_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`t.vs_inst_idx + (m - s.vs_inst_idx)`, `t'`, `out`] >>
-  simp[] >>
   `TAKE (m - s.vs_inst_idx) (DROP (SUC t.vs_inst_idx) bb'.bb_instructions) =
    TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions)` by
     (irule read_window_slice >> simp[]) >>
-  gvs[] >> gen_tac >> irule pure_decode_run_execution_equiv >>
-  qexistsl_tac [`mask`, `update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx`] >>
-  (simp[] >> conj_tac
-   >- (rw[EVERY_MEM] >> metis_tac[MEM_TAKE, MEM_DROP_IMP]) >>
-   `execution_equiv mask (update_var out v s') (update_var out v t')` by
-     metis_tac[update_var_execution_preserves] >>
-   fs[execution_equiv_def, lookup_var_def])
+  mp_tac (Q.INST [`code` |-> `TAKE (m - s.vs_inst_idx)
+      (DROP (SUC s.vs_inst_idx) bb.bb_instructions)`]
+     decode_read_prefix_at_transport_same_window) >>
+  impl_tac >- (asm_rewrite_tac[] >> metis_tac[MEM_TAKE, MEM_DROP_IMP]) >>
+  disch_then (qx_choose_then `t'` strip_assume_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`t.vs_inst_idx + (m - s.vs_inst_idx)`, `t'`, `out`] >>
+  simp[]
 QED
 
 Theorem read_window_paired_step_ok:

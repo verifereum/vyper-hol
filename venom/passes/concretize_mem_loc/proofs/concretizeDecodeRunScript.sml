@@ -125,3 +125,68 @@ Proof
   qpat_assum `LENGTH win = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
   simp[listTheory.TAKE_APPEND1, TAKE_LENGTH_TOO_LONG]
 QED
+
+Theorem decode_stop_relocated_aligned:
+  decode_stop G tn fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  get_instruction bbt kt = SOME inst /\
+  (!m. read_window_anchored bb.bb_instructions s.vs_inst_idx m ==>
+       read_window_anchored bbt.bb_instructions kt (kt + (m - s.vs_inst_idx))) /\
+  (!prefix tail. DROP s.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
+     EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+     ?tail'. DROP kt bbt.bb_instructions = prefix ++ tail') /\
+  (!v b sz. FLOOKUP G v = SOME (b,sz) ==>
+    (move v = b \/ move v + sz < dimword (:256)) /\
+    (b + sz < 2 ** 254 ==> move v + sz < 2 ** 254)) /\
+  (!u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
+    0 < sz ==> move u = move v) /\
+  (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+    lookup_var v t = OPTION_MAP (reloc_var_val G move v) (lookup_var v s)) /\
+  (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v t)) /\
+  t.vs_labels = s.vs_labels /\ t.vs_call_ctx = s.vs_call_ctx /\
+  t.vs_returndata = s.vs_returndata /\ t.vs_code = s.vs_code /\
+  t.vs_data_section = s.vs_data_section ==>
+  if kt < LENGTH bbt.bb_instructions /\
+     MEM (EL kt bbt.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+  then ?m t' out.
+    read_window_anchored bbt.bb_instructions kt m /\
+    step_inst_base (EL kt bbt.bb_instructions) t = OK t' /\
+    (EL kt bbt.bb_instructions).inst_outputs = [out] /\
+    !v. pure_decode_run (TAKE (m - kt)
+          (DROP (SUC kt) bbt.bb_instructions))
+        (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+  else pure_decode_run (DROP kt bbt.bb_instructions) t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `kt < LENGTH bbt.bb_instructions /\ EL kt bbt.bb_instructions = inst` by
+    fs[get_instruction_def] >>
+  qabbrev_tac `bt = bbt with bb_instructions :=
+    REPLICATE t.vs_inst_idx inst ++ DROP kt bbt.bb_instructions` >>
+  `!prefix tail. DROP s.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
+     EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
+       pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+     ?tail'. DROP t.vs_inst_idx bt.bb_instructions = prefix ++ tail'` by
+    simp[Abbr `bt`, rich_listTheory.DROP_APPEND] >>
+  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` >> asm_rewrite_tac[]
+  >- (`MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[MEM] >>
+      mp_tac (Q.INST [`reloc` |-> `move`, `bb'` |-> `bt`] decode_stop_relocated_read_window) >>
+      (impl_tac >- fs[]) >> strip_tac >>
+      `DROP (SUC t.vs_inst_idx) bt.bb_instructions =
+       DROP (SUC kt) bbt.bb_instructions` by
+        simp[Abbr `bt`, DROP_DROP, ADD1, rich_listTheory.DROP_APPEND] >>
+      `read_window_anchored bbt.bb_instructions kt
+        (kt + (m - s.vs_inst_idx))` by metis_tac[] >>
+      qexistsl_tac [`kt + (m - s.vs_inst_idx)`,`t'`,`out`] >>
+      qpat_assum `EL kt bbt.bb_instructions = inst` SUBST1_TAC >>
+      simp[] >>
+      qpat_assum `DROP (SUC t.vs_inst_idx) bt.bb_instructions = _`
+        (pure_once_rewrite_tac o single o SYM) >>
+      first_assum ACCEPT_TAC) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[MEM] >>
+  mp_tac (Q.INST [`reloc` |-> `move`, `bb'` |-> `bt`]
+        decode_stop_relocated_pure_run) >>
+  (impl_tac >- simp[]) >>
+  simp[Abbr `bt`, rich_listTheory.DROP_APPEND]
+QED

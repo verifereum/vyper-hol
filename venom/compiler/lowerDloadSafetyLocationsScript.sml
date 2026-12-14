@@ -9,15 +9,19 @@ Triviality ld_pure_decode_run_supply:
     lower_dload_insts_supply u ins = (xs,v) /\ pure_decode_run ins s ==>
     pure_decode_run xs s
 Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+
   rpt gen_tac >> strip_tac >>
-  `h.inst_opcode <> DLOAD /\ h.inst_opcode <> DLOADBYTES` by
-    (fs[decodeAbortDefsTheory.decode_fault_at_def,
-        decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
-  fs[Once lower_dload_insts_supply_def, lower_dload_inst_supply_def,
-     AllCaseEqs()] >>
-  gvs[decodeAbortDefsTheory.pure_decode_run_def] >> metis_tac[]
+  mp_tac (Q.SPEC `\is js s t. (?u v. lower_dload_insts_supply u is = (js,v)) /\ t = s`
+    (Q.GEN `R` decodeAbortDefsTheory.pure_decode_run_rel_transport)) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac >> rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES` by
+        (fs[decodeAbortDefsTheory.decode_fault_at_def,
+            decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+      fs[Once lower_dload_insts_supply_def, lower_dload_inst_supply_def, AllCaseEqs()] >>
+      metis_tac[]) >>
+  metis_tac[]
 QED
 
 Theorem ld_pure_decode_suffix_supply[local]:
@@ -148,44 +152,20 @@ Proof
      Cases_on `i = k`
      >- metis_tac[MEM] >>
      `k < i` by decide_tac >> metis_tac[MEM]) >>
-  `!h. k + h <= m ==> pos (k + h) = pos k + h` by
-    (Induct >- simp[] >> rpt strip_tac >>
-     `k <= k + h /\ k + h <= m` by decide_tac >>
-     `pos (SUC (k + h)) = SUC (pos (k + h))` by metis_tac[] >>
-     `pos (k + h) = pos k + h` by metis_tac[] >>
-     `k + SUC h = SUC (k + h) /\ pos k + SUC h = SUC (pos k + h)` by
-       decide_tac >>
-     metis_tac[]) >>
-  `k + (m-k) = m` by decide_tac >>
-  `pos m = pos k + (m-k)` by metis_tac[LESS_EQ_REFL] >>
-  `pos m < LENGTH xs /\ EL (pos k) xs = EL k ins` by
+  `!i. k <= i /\ i <= m ==> pos i = pos k + (i - k)` by
+    (mp_tac readWindowTransportTheory.read_window_kept_offsets >> impl_tac
+     >- (rpt strip_tac >> metis_tac[LESS_IMP_LESS_OR_EQ]) >>
+     disch_then ACCEPT_TAC) >>
+  `pos m = pos k + (m-k) /\ pos m < LENGTH xs /\ EL (pos k) xs = EL k ins` by
     metis_tac[LESS_EQ_REFL, LESS_IMP_LESS_OR_EQ] >>
-  conj_tac >- (qpat_assum `pos = _` (fn th => pure_once_rewrite_tac [th]) >> simp[]) >>
-  qpat_x_assum `pos = _` (K all_tac) >> asm_rewrite_tac[] >>
-  `m - k <= LENGTH xs - SUC (pos k) /\ m - k <= LENGTH ins - SUC k` by
-    decide_tac >>
-  irule LIST_EQ >> asm_simp_tac bool_ss [LENGTH_TAKE, LENGTH_DROP] >>
-  rpt strip_tac >> rename1 `j < m - k` >>
-  `k <= k + SUC j /\ k + SUC j <= m` by decide_tac >>
-  `pos (k + SUC j) = pos k + SUC j` by metis_tac[] >>
-  `EL (pos k + SUC j) xs = EL (k + SUC j) ins` by metis_tac[] >>
-  `j + SUC (pos k) < LENGTH xs /\ j + SUC k < LENGTH ins` by decide_tac >>
-  `j + SUC (pos k) = pos k + SUC j /\ j + SUC k = k + SUC j` by decide_tac >>
-  asm_simp_tac bool_ss [EL_TAKE, EL_DROP] >> metis_tac[]
-QED
-
-Triviality ld_decode_relocated_tail:
-  execution_equiv (COMPL (set (fn_ir_vars fn))) s t /\
-  (!i x. i < LENGTH ins /\ MEM (Var x) (EL i ins).inst_operands ==>
-         MEM x (fn_ir_vars fn)) /\
-  pure_decode_run (TAKE n (DROP k ins)) s ==>
-  pure_decode_run (TAKE n (DROP k ins)) t
-Proof
-  strip_tac >> irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
-  qexistsl_tac [`COMPL (set (fn_ir_vars fn))`, `s`] >>
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  `MEM inst ins` by metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP] >>
-  metis_tac[MEM_EL]
+  conj_tac >- (qpat_assum `pos = _` (pure_once_rewrite_tac o single) >> simp[]) >>
+  qpat_x_assum `pos = _` kall_tac >> asm_rewrite_tac[] >>
+  irule readWindowTransportTheory.read_window_slice >>
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      `k <= k + j /\ k + j <= m /\ k + j - k = j` by decide_tac >>
+      metis_tac[]) >>
+  decide_tac
 QED
 
 Theorem ld_decode_abort_prefix_supply:
@@ -219,25 +199,19 @@ Proof
       disch_then (qspec_then `pos` mp_tac) >>
       impl_tac >- simp[Abbr `pos`] >>
       asm_rewrite_tac[] >> strip_tac >>
-      `?post. step_inst_base inst t = OK post /\
-        execution_equiv (COMPL (set (fn_ir_vars fn))) s' post` by
-        (mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `probe with vs_inst_idx := s.vs_inst_idx`,
-            `t` |-> `t`, `s'` |-> `s'`, `mask` |-> `COMPL (set (fn_ir_vars fn))`]
-            readWindowTransportTheory.read_window_step_execution_equiv) >>
-         impl_tac >- (simp[] >> fs[] >> metis_tac[]) >> simp[]) >>
+      mp_tac (Q.INST [`inst` |-> `inst`,
+          `s` |-> `probe with vs_inst_idx := s.vs_inst_idx`,
+          `s'` |-> `s'`, `t` |-> `t`, `out` |-> `out`,
+          `mask` |-> `COMPL (set (fn_ir_vars fn))`,
+          `code` |-> `TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions)`]
+        readWindowTransportTheory.decode_read_prefix_at_transport_same_window) >>
+      impl_tac
+      >- (simp[] >> rpt strip_tac >>
+          metis_tac[MEM_EL, EL_MEM, rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP]) >>
+      disch_then (qx_choose_then `post` strip_assume_tac) >>
       qexistsl_tac [`pos m`, `post`, `out`] >>
       `pos m - t.vs_inst_idx = m - s.vs_inst_idx` by decide_tac >>
-      simp[] >>
-      qpat_assum `TAKE _ (DROP _ bb'.bb_instructions) = _` (fn th => once_rewrite_tac [th]) >>
-      gen_tac >> irule ld_decode_relocated_tail >>
-      qexistsl_tac [`fn`, `update_var out v' s' with vs_inst_idx := SUC s.vs_inst_idx`] >>
-      simp[] >>
-      `execution_equiv (COMPL (set (fn_ir_vars fn))) (update_var out v' s') (update_var out v' post)` by
-        metis_tac[stateEquivProofsTheory.update_var_execution_preserves] >>
-      fs[stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def] >>
-      rpt strip_tac >>
-      qpat_assum `!i x. i < LENGTH bb.bb_instructions /\ _ ==> _`
-        (qspecl_then [`i`,`x`] mp_tac) >> simp[]) >>
+      simp[] >> metis_tac[]) >>
   `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t` by
     (irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
      qexistsl_tac [`COMPL (set (fn_ir_vars fn))`, `probe with vs_inst_idx := s.vs_inst_idx`] >>

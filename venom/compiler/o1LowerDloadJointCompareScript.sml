@@ -25,6 +25,29 @@ Proof
   gvs[]
 QED
 
+Theorem ld_decode_positive_occurrence:
+  occurrence_env_ok floor B owners H G /\ ld_joint_geometry sites X lo owners /\
+  (floor < dimword (:256) ==> ld_dyn_floor_ok floor lo sites X) /\
+  (!w id. FLOOKUP G w = SOME (b,z) /\ FLOOKUP H w = SOME id ==>
+          ?c. FLOOKUP sites id = SOME (b,c,z)) /\
+  FLOOKUP G u = SOME (b,z) /\ FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
+  (FLOOKUP H u = NONE /\ FLOOKUP H v = NONE) \/
+  (?id c. FLOOKUP H u = SOME id /\ FLOOKUP H v = SOME id /\
+          FLOOKUP sites id = SOME (b,c,z))
+Proof
+  strip_tac >>
+  `!w id c. FLOOKUP G w = SOME (b,z) /\ FLOOKUP H w = NONE /\
+      FLOOKUP sites id = SOME (b,c,z) ==> F` by
+    (rpt strip_tac >>
+     `floor <= b /\ b + z < dimword (:256)` by
+       metis_tac[occurrence_env_ok_def] >>
+     `floor < dimword (:256)` by decide_tac >>
+     `b + z <= floor` by metis_tac[ld_dyn_floor_ok_def] >>
+     decide_tac) >>
+  Cases_on `FLOOKUP H u` >> Cases_on `FLOOKUP H v` >> simp[] >>
+  metis_tac[ld_joint_geometry_positive_source_unique]
+QED
+
 Theorem ld_joint_compare_operand_results:
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\

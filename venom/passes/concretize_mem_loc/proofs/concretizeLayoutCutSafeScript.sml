@@ -265,17 +265,21 @@ Proof
   `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
   `k < LENGTH es` by fs[] >>
   drule_all joint_trace_edge_at >> strip_tac >>
-  qpat_x_assum `_ ==> case _ of JointConfig _ _ _ _ _ _ _ _ _ _ _ => _` mp_tac >>
-  impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  qpat_x_assum `!m. _ ==> ~layout_decode_stop_config _` (qspec_then `k` mp_tac) >>
-  simp[] >>
-  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
-  simp[Once joint_transition_cases] >> rpt strip_tac >>
-  gvs[layout_decode_stop_config_def]
-  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
-  irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+  `case EL k (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
+       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs0 C stk PG G tn fn inst s` by
+    (qpat_x_assum `_ ==> case _ of JointConfig _ _ _ _ _ _ _ _ _ _ _ => _` mp_tac >>
+     impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+     disch_then ACCEPT_TAC) >>
+  `~layout_decode_stop_config (EL k (q0::qs))` by
+    (qpat_assum `!m. m < SUC k ==> _` (qspec_then `k` mp_tac) >> simp[]) >>
+  mp_tac (BETA_RULE (Q.INST [`Q` |-> `\G tn fn i s. ~decode_stop G tn fn s`,
+    `q` |-> `EL k (q0::qs)`, `q'` |-> `EL (SUC k) (q0::qs)`,
+    `ev` |-> `EL k es`, `vs` |-> `vs0`] joint_transition_frame_reachable_while)) >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> Cases_on `EL k (q0::qs)` >>
+      fs[layout_decode_stop_config_def]) >>
+  simp[]
 QED
 
 Triviality layout_decode_prefix_next:
