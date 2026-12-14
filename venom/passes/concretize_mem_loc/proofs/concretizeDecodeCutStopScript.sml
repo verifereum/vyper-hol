@@ -33,7 +33,8 @@ Proof
     (map_every assume_tac o CONJUNCTS)) >>
   drule_all ptr_paired_decode_cursor_abort_prefix >> strip_tac >>
   drule_all ptr_paired_decode_labels >> strip_tac >>
-  irule ptr_decode_stop_from_layout >>
-  qexistsl_tac [`a`, `lp`, `bbt`, `TG`, `layout_move`] >>
-  asm_simp_tac bool_ss [] >> metis_tac[]
+  mp_tac (Q.INST [`a` |-> `a`, `at` |-> `at`, `lp` |-> `lp`, `bbt` |-> `bbt`,
+    `TG` |-> `TG`, `layout_move` |-> `layout_move`] ptr_decode_stop_from_layout) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED

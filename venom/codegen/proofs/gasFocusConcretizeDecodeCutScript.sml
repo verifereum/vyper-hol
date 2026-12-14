@@ -48,7 +48,16 @@ Proof
   `ALL_DISTINCT (fn_labels at.po_fn)` by
     (drule_all ptr_paired_decode_labels >> simp[]) >>
   drule ptr_dalloca_ghost_sample_active_fields >> strip_tac >>
-  irule ptr_decode_stop_from_layout >>
-  qexistsl_tac [`a`, `lp`, `bbt`, `TG`, `layout_move`] >>
-  asm_simp_tac bool_ss [] >> metis_tac[]
+  `!v site. FLOOKUP at.po_prov v = SOME site ==>
+    FLOOKUP a.po_prov v = SOME site /\ FLOOKUP TG v = NONE` by
+    (rpt gen_tac >> disch_then (fn value =>
+      conj_tac
+      >- qpat_assum `!v site. FLOOKUP at.po_prov v = SOME site ==>
+                     FLOOKUP a.po_prov v = SOME site` (ACCEPT_TAC o C MATCH_MP value) >>
+      qpat_assum `!v site. FLOOKUP at.po_prov v = SOME site ==>
+                   FLOOKUP TG v = NONE` (ACCEPT_TAC o C MATCH_MP value))) >>
+  mp_tac (Q.INST [`a` |-> `a`, `at` |-> `at`, `lp` |-> `lp`, `bbt` |-> `bbt`,
+    `TG` |-> `TG`, `layout_move` |-> `layout_move`] ptr_decode_stop_from_layout) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
