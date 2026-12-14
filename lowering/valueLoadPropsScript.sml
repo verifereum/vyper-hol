@@ -142,8 +142,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   simp[Once evaluate_def, get_scopes_def, bind_def, ignore_bind_def,
     type_check_def, assert_def, return_def, read_result_def, read_place_def,
-    lift_option_type_def, lift_sum_def, read_memory_path_def,
-    evaluate_subscripts_def]
+    lift_option_type_def, lift_sum_def, evaluate_subscripts_def]
 QED
 
 Theorem lowered_value_rel_frame:
