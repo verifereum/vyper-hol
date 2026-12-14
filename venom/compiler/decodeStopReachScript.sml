@@ -3,6 +3,51 @@ Ancestors
   ptrDiscipline decodeAbortDefs contextCodegenRel venomInstProps opcodeClass
   venomExecSemantics venomState venomInst rich_list list finite_map
 
+Theorem decode_reloc_extend_live:
+  (!v b z. live v /\ FLOOKUP (G : string |-> num # num) v = SOME (b,z) ==>
+    ((f : string -> num) v = b \/ f v + z < dimword (:256)) /\
+    (b + z < 2 ** 254 ==> f v + z < 2 ** 254)) /\
+  (!u v b z. live u /\ live v /\ FLOOKUP G u = SOME (b,z) /\
+    FLOOKUP G v = SOME (b,z) /\ 0 < z ==> f u = f v) ==>
+  ?reloc.
+    (!v b z. FLOOKUP G v = SOME (b,z) ==>
+      (reloc v = b \/ reloc v + z < dimword (:256)) /\
+      (b + z < 2 ** 254 ==> reloc v + z < 2 ** 254)) /\
+    (!u v b z. FLOOKUP G u = SOME (b,z) /\ FLOOKUP G v = SOME (b,z) /\
+      0 < z ==> reloc u = reloc v) /\
+    (!v b z. live v /\ FLOOKUP G v = SOME (b,z) ==> reloc v = f v)
+Proof
+  strip_tac >>
+  `!b z. ?c. (c = b \/ c + z < dimword (:256)) /\
+    (b + z < 2 ** 254 ==> c + z < 2 ** 254) /\
+    (!v. 0 < z /\ live v /\ FLOOKUP G v = SOME (b,z) ==> c = f v)` by
+    (rpt gen_tac >>
+     Cases_on `?v. 0 < z /\ live v /\ FLOOKUP G v = SOME (b,z)`
+     >- (pop_assum (qx_choose_then `u` strip_assume_tac) >>
+         qexists_tac `f u` >> metis_tac[]) >>
+     qexists_tac `b` >> metis_tac[]) >>
+  pop_assum (qx_choose_then `choose` assume_tac o CONV_RULE SKOLEM_CONV) >>
+  qexists_tac `\v. case FLOOKUP G v of NONE => 0
+    | SOME (b,z) => if z = 0 then if live v then f v else b else choose b z` >>
+  BETA_TAC >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> asm_rewrite_tac[] >>
+      Cases_on `z = 0`
+      >- (Cases_on `live v`
+          >- (`(f v = b \/ f v + z < dimword (:256)) /\
+                (b + z < 2 ** 254 ==> f v + z < 2 ** 254)` by metis_tac[] >>
+              gvs[]) >>
+          gvs[]) >>
+      `(choose b z = b \/ choose b z + z < dimword (:256)) /\
+        (b + z < 2 ** 254 ==> choose b z + z < 2 ** 254)` by metis_tac[] >>
+      gvs[])
+  >- (rpt gen_tac >> strip_tac >>
+      `z <> 0` by decide_tac >> asm_simp_tac (srw_ss()) []) >>
+  rpt gen_tac >> strip_tac >> Cases_on `z = 0`
+  >- gvs[] >>
+  `0 < z` by decide_tac >>
+  `choose b z = f v` by metis_tac[] >> asm_simp_tac (srw_ss()) []
+QED
+
 Theorem decode_pure_window:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>

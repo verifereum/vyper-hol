@@ -123,6 +123,18 @@ Proof
   rpt strip_tac >> Cases_on `a < b` >> simp[MIN_DEF, MAX_DEF]
 QED
 
+Theorem read_window_kept_offsets:
+  (!i. k <= i /\ i < m ==> pos (SUC i) = SUC (pos i)) ==>
+  !i. k <= i /\ i <= m ==> pos i = pos k + (i - k)
+Proof
+  strip_tac >> Induct >- simp[] >> rpt strip_tac >>
+  Cases_on `SUC i = k` >- gvs[] >>
+  `k <= i /\ i < m` by decide_tac >>
+  `pos (SUC i) = SUC (pos i) /\ pos i = pos k + (i - k)` by
+    metis_tac[LESS_IMP_LESS_OR_EQ] >>
+  decide_tac
+QED
+
 Theorem read_window_kept_intervals:
   read_window_anchored xs k m /\
   (!i. ready i <=> i < LENGTH xs /\
@@ -145,12 +157,9 @@ Proof
      Cases_on `i = k` >> fs[] >>
      `k < i /\ i < LENGTH xs` by decide_tac >> metis_tac[]) >>
   `!i. k <= i /\ i <= m ==> pos i = pos k + (i - k)` by
-    (Induct >- simp[] >> rpt strip_tac >>
-     Cases_on `SUC i = k` >- gvs[] >>
-     `k <= i /\ i <= m` by decide_tac >>
-     `ready i` by metis_tac[] >>
-     `pos (SUC i) = SUC (pos i) /\ pos i = pos k + (i - k)` by metis_tac[] >>
-     decide_tac) >>
+    (mp_tac read_window_kept_offsets >> impl_tac
+     >- (rpt strip_tac >> metis_tac[LESS_IMP_LESS_OR_EQ]) >>
+     disch_then ACCEPT_TAC) >>
   `k <= m` by decide_tac >>
   `ready k /\ ready m` by metis_tac[LESS_EQ_REFL] >>
   rewrite_tac[read_window_anchored_def] >>
@@ -337,10 +346,10 @@ Theorem decode_window_step_operand_values:
 Proof
   strip_tac >>
   Cases_on `i.inst_opcode` >> fs[pure_decode_opcode_def, operand_only_opcode_def] >>
-  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def,
-      exec_pure3_def, exec_read1_def, AllCaseEqs(), LET_THM, LIST_REL_CONS1,
-      LIST_REL_CONS2, LENGTH_EQ_NUM_compute, mload_def, read_memory_def] >>
-  metis_tac[]
+  gvs[step_inst_base_opcode_eqs, LENGTH_EQ_NUM_compute] >>
+  gvs[exec_pure1_def, exec_pure2_def, exec_pure3_def, exec_read1_def,
+      AllCaseEqs(), LET_THM, LIST_REL_CONS1, LIST_REL_CONS2, LENGTH_EQ_NUM_compute] >>
+  gvs[mload_def, read_memory_def] >> metis_tac[]
 QED
 
 Theorem decode_step_operand_values:
@@ -486,7 +495,43 @@ Proof
   simp[EVERY_MEM] >> metis_tac[stateEquivProofsTheory.execution_equiv_sym]
 QED
 
-Triviality read_window_slice:
+Theorem decode_abort_prefix_at_coordinates:
+  decode_abort_prefix_at bb
+    (u with <|vs_prev_bb := p; vs_current_bb := l; vs_inst_idx := k|>) <=>
+  if k < LENGTH bb.bb_instructions /\
+     MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+  then
+    ?m v out.
+      read_window_anchored bb.bb_instructions k m /\
+      step_inst_base (EL k bb.bb_instructions) u = OK v /\
+      (EL k bb.bb_instructions).inst_outputs = [out] /\
+      !x. pure_decode_run (TAKE (m - k) (DROP (SUC k) bb.bb_instructions))
+        (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)
+  else pure_decode_run (DROP k bb.bb_instructions) u
+Proof
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> IF_CASES_TAC
+  >- (qabbrev_tac `i = EL k bb.bb_instructions` >>
+      `~is_terminator i.inst_opcode /\ ~is_pseudo i.inst_opcode` by
+        fs[is_terminator_def, is_pseudo_def] >>
+      simp[jumpIndepTheory.step_inst_base_jump_indep] >>
+      Cases_on `step_inst_base i u` >> simp[instIdxIndepTheory.exec_result_map_def] >>
+      `!out x. execution_equiv {}
+         (update_var out x (v with <|vs_prev_bb := p; vs_current_bb := l;
+                                    vs_inst_idx := k|>) with vs_inst_idx := SUC k)
+         (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)` by
+        simp[stateEquivTheory.execution_equiv_def, update_var_def, lookup_var_def] >>
+      `!code out x.
+        pure_decode_run code
+          (update_var out x (v with <|vs_prev_bb := p; vs_current_bb := l;
+                                     vs_inst_idx := k|>) with vs_inst_idx := SUC k) =
+        pure_decode_run code (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)` by
+        (rpt gen_tac >> irule pure_decode_run_execution_equiv_empty >> simp[]) >>
+      asm_rewrite_tac []) >>
+  simp[] >> irule pure_decode_run_execution_equiv_empty >>
+  simp[stateEquivTheory.execution_equiv_def, lookup_var_def]
+QED
+
+Theorem read_window_slice:
   k <= m /\ m < LENGTH xs /\ k' + (m - k) < LENGTH ys /\
   (!j. j <= m - k ==> EL (k' + j) ys = EL (k + j) xs) ==>
   TAKE (m - k) (DROP (SUC k') ys) = TAKE (m - k) (DROP (SUC k) xs)
