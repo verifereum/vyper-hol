@@ -1,7 +1,7 @@
 Theory cfgNormCursorDecodeRead
 Ancestors
   o1ContractCfgNormJointCursors o1ContractCfgNormCursors
-  cfgNormReadWindow cfgNormSupplySim cfgNormDefs decodeAbortDefs frameJointTransition
+  cfgNormReadWindow readWindowTransport cfgNormSupplySim cfgNormDefs decodeAbortDefs frameJointTransition
   venomExecProofs venomInst venomWf list pair
 
 Theorem cfg_norm_cursors_decode_read[local]:
@@ -36,10 +36,7 @@ Proof
          metis_tac[]) >>
       gvs[] >> metis_tac[])
   >> rpt gen_tac >> strip_tac >> simp[] >> rpt strip_tac >> gvs[] >>
-  qpat_assum `decode_read_at _ _ _` mp_tac >>
-  qpat_assum `is_terminator _` mp_tac >>
-  POP_ASSUM_LIST (K all_tac) >>
-  Cases_on `inst.inst_opcode` >> simp[decode_read_at_def, is_terminator_def]
+  metis_tac[decode_read_at_opcode, read_window_opcode, MEM]
 QED
 
 Theorem cfg_norm_joint_cursor_decode_read:

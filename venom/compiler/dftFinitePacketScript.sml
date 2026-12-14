@@ -1768,7 +1768,7 @@ Proof
   drule_all dft_packet_trace_prefix_fresh >> simp[]
 QED
 
-Theorem dft_packet_body_native_data[local]:
+Theorem dft_packet_body_native_data:
   !N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
     bb bt ps xs ys rho in_state h0 be hbe count.
@@ -1836,6 +1836,18 @@ Proof
   `ALL_DISTINCT (MAP FST (trace_blocks [] 0 N C8 root_tf root_entry))` by
     (irule (cj 3 dftGasFromListTraceNamesTheory.trace_names_distinct) >> simp[]) >>
   simp[] >> metis_tac[]
+QED
+
+Theorem dft_packet_body_prefix_nonterminators:
+  bb_well_formed bt /\ bt.bb_instructions = ps ++ ys /\ k < LENGTH ys ==>
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k ys)
+Proof
+  rpt strip_tac >>
+  gvs[venomWfTheory.bb_well_formed_def] >>
+  simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
+  qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
+    (qspec_then `LENGTH ps + n` mp_tac) >>
+  simp[EL_APPEND2] >> decide_tac
 QED
 
 Theorem dft_packet_current_body_cursor[local]:
@@ -2013,29 +2025,13 @@ Resume dft_packet_call_rooted_setup[caller_Q]:
   qpat_x_assum `!u. FOLDR _ _ _ _ = OK u ==> _` drule >> strip_tac >>
   drule_all dft_packet_retained_prefix_lookup >>
   disch_then (qspec_then `q` assume_tac) >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-    (FLAT (TAKE q ms)) (FLAT kgss)` by
-    (qpat_assum `LIST_REL (LIST_REL _) (TAKE q ms) kgss` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> strip_tac >>
-     drule dft_packet_flat_prefix_lookup >>
-     disch_then (qspec_then `LENGTH (TAKE q ms)` mp_tac) >>
-     drule LIST_REL_LENGTH >> simp[]) >>
-  `ALL_DISTINCT (FLAT (TAKE q ks))` by
-    (`ALL_DISTINCT (FLAT (TAKE q ks) ++ FLAT (DROP q ks))` by
-       (pure_rewrite_tac[GSYM FLAT_APPEND, TAKE_DROP] >> first_assum ACCEPT_TAC) >>
-     qpat_x_assum `ALL_DISTINCT (_ ++ _)`
-       (mp_tac o REWRITE_RULE [ALL_DISTINCT_APPEND]) >> simp[NoAsms]) >>
+  `ALL_DISTINCT (FLAT (TAKE q ks)) /\
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+      (FLAT (TAKE q ms)) (FLAT kgss)` by
+    (irule dft_packet_flat_fill_prefix >> simp[]) >>
   drule_all dft_packet_lookup_overlap >> strip_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE pos ys)` by
-    (qpat_assum `bb_well_formed bt` mp_tac >>
-     qpat_assum `bt.bb_instructions = ps ++ ys` mp_tac >>
-     qpat_assum `pos < LENGTH ys` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     gvs[venomWfTheory.bb_well_formed_def] >>
-     simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
-     qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
-       (qspec_then `LENGTH ps + n` mp_tac) >>
-     simp[EL_APPEND2] >> decide_tac) >>
+    metis_tac[dft_packet_body_prefix_nonterminators] >>
   `xs = TAKE q xs ++ inst::DROP (SUC q) xs` by
     (qpat_assum `q < LENGTH xs` mp_tac >>
      qpat_assum `EL q xs = inst` mp_tac >>

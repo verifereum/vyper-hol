@@ -1,16 +1,6 @@
 Theory dftReadWindowCut
 Ancestors dftScheduleOrder dftRunRel dftDefs venomInst list arithmetic
 
-Triviality id_before_output_positions:
-  a < b /\ b < LENGTH out /\
-  (EL a out).inst_id = aid /\ (EL b out).inst_id = bid ==>
-  id_before (MAP (\i. i.inst_id) out) aid bid
-Proof
-  strip_tac >>
-  `a < LENGTH out` by metis_tac[LESS_TRANS] >>
-  simp[id_before_def] >> qexistsl_tac [`a`,`b`] >> simp[EL_MAP]
-QED
-
 Theorem schedule_interval_cut:
   out = schedule_from_entries bi order eda om (pre ++ [end_inst] ++ post) /\
   ids = MAP (\i. i.inst_id) out /\ ALL_DISTINCT ids /\
@@ -34,7 +24,7 @@ Proof
   `id_before ids start_id end_inst.inst_id /\
    id_before ids start_id pid /\ id_before ids pid end_inst.inst_id` by
     (qpat_assum `Abbrev (pid = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     metis_tac[id_before_output_positions, LESS_TRANS]) >>
+     metis_tac[id_before_map_el, LESS_TRANS]) >>
   `start_id <> end_inst.inst_id /\ pid <> start_id /\ pid <> end_inst.inst_id /\
    ~id_before ids end_inst.inst_id start_id /\ ~id_before ids pid start_id` by
     metis_tac[id_before_distinct_endpoints, id_before_asym] >>

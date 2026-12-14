@@ -1,5 +1,5 @@
 Theory dftReadWindowReanchor
-Ancestors decodeAbortDefs readWindowTransport venomInst list rich_list relation arithmetic
+Ancestors dftReadWindowProducer decodeAbortDefs readWindowTransport venomInst list rich_list relation arithmetic
 
 Triviality operand_writes_before_both:
   (!i. i < LENGTH dst /\ MEM v (EL i dst).inst_outputs ==> i < u /\ i < p) ==>
@@ -45,30 +45,10 @@ QED
 Triviality pure_dda_dst_order:
   !i j. RTC (pure_dda_step bi) i j ==> j <= i
 Proof
-  ho_match_mp_tac RTC_INDUCT >> simp[] >>
-  rw[pure_dda_step_def] >> decide_tac
-QED
-
-Triviality pure_decode_non_pseudo:
-  pure_decode_opcode op ==> ~is_pseudo op
-Proof
-  Cases_on `op` >>
-  simp[pure_decode_opcode_def, operand_only_opcode_def, is_pseudo_def]
-QED
-
-Triviality mapped_pure_dda_rtc:
-  (!i d. pure_dda_step src i d /\ ~is_pseudo (EL i src).inst_opcode ==>
-         pure_dda_step dst (f i) (f d)) ==>
-  !i d. RTC (pure_dda_step src) i d ==>
-    ~is_pseudo (EL i src).inst_opcode ==>
-    RTC (pure_dda_step dst) (f i) (f d) /\
-    ~is_pseudo (EL d src).inst_opcode
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`xs` |-> `src`, `ys` |-> `dst`, `pos` |-> `f`,
-    `ready` |-> `\i. ~is_pseudo (EL i src).inst_opcode`] map_pure_dda_path) >>
-  impl_tac >- (simp[] >> metis_tac[pure_dda_step_def, pure_decode_non_pseudo]) >>
-  disch_then (ACCEPT_TAC o BETA_RULE)
+  rpt strip_tac >> drule pure_dda_reaches_producer >>
+  disch_then (qspec_then `($<)` mp_tac) >>
+  simp[transitive_def, pure_dda_step_def] >>
+  metis_tac[LESS_TRANS, LESS_IMP_LESS_OR_EQ]
 QED
 
 Theorem read_window_anchor_use_transport:
@@ -98,10 +78,13 @@ Proof
     (Cases_on `j = k` >> fs[is_pseudo_def] >>
      `j < k` by decide_tac >> metis_tac[LESS_IMP_LESS_OR_EQ]) >>
   `RTC (pure_dda_step dst) (f j) (f u) /\ ~is_pseudo (EL u src).inst_opcode` by
-    (irule (Q.INST [`src` |-> `src`, `dst` |-> `dst`, `f` |-> `f`]
-              mapped_pure_dda_rtc) >>
-     simp[] >> rpt gen_tac >> strip_tac >>
-     irule (Q.INST [`src` |-> `src`] mapped_pure_dda) >> simp[] >> metis_tac[]) >>
+    (mp_tac (Q.INST [`xs` |-> `src`, `ys` |-> `dst`, `pos` |-> `f`,
+       `ready` |-> `\i. ~is_pseudo (EL i src).inst_opcode`] map_pure_dda_path) >>
+     simp[] >> impl_tac
+     >- (rpt strip_tac
+         >- (irule (Q.INST [`src` |-> `src`] mapped_pure_dda) >> simp[] >> metis_tac[]) >>
+         metis_tac[pure_dda_step_def, read_window_opcode]) >>
+     disch_then (qspecl_then [`j`, `u`] mp_tac) >> simp[]) >>
   `!i. i < LENGTH dst /\ MEM v (EL i dst).inst_outputs ==> i < f u /\ i < f p` by
     (gen_tac >> strip_tac >>
      qpat_assum `!i. i < LENGTH dst ==> _`
@@ -180,7 +163,7 @@ Proof
   irule anchored_before_pure >> qexists_tac `f d` >> simp[] >>
   gen_tac >> strip_tac >>
   `MEM (Var w) (EL d src).inst_operands /\ ~is_pseudo (EL d src).inst_opcode` by
-    metis_tac[pure_decode_non_pseudo] >>
+    metis_tac[read_window_opcode] >>
   qpat_x_assum `!n'. n' < n ==> _` (qspec_then `f d` mp_tac) >>
   simp[] >> disch_then (qspecl_then [`d`,`w`] mp_tac) >> simp[] >>
   disch_then strip_assume_tac >> simp[] >> decide_tac

@@ -12,8 +12,7 @@ Proof
   simp[output_eda_before_def] >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `!k d. _` (qspecl_then [`u`,`dep`] mp_tac) >>
   simp[] >> strip_tac >>
-  `m < LENGTH out` by metis_tac[LESS_TRANS] >>
-  simp[id_before_def] >> qexistsl_tac [`m`,`u`] >> simp[EL_MAP]
+  metis_tac[id_before_map_el]
 QED
 
 Theorem dft_nonterminator_dep_cases:
@@ -45,9 +44,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `MEM dep bi` by metis_tac[inst_all_deps_mem, dft_eda_wf] >>
   drule_all dft_nonterminator_dep_cases >> strip_tac
-  >- (irule dft_block_suffix_data_order >>
-      gvs[inst_defs_def, inst_uses_def, pred_setTheory.DISJOINT_DEF,
-          pred_setTheory.EXTENSION, MEM_operand_vars_eq_Var] >>
+  >- (irule dft_block_suffix_operand_order >> gvs[] >>
       qexists_tac `v` >> simp[]) >>
   qabbrev_tac `sched = FILTER (\i. ~is_pseudo i.inst_opcode)
                           (dft_block order bb).bb_instructions` >>
@@ -57,6 +54,26 @@ Proof
     metis_tac[dft_block_suffix_representative, flip_operands_inst_id, markerTheory.Abbrev_def] >>
   qpat_assum `(EL j sched).inst_id = inst.inst_id` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
   irule abort_deps_at_output_indices >> metis_tac[]
+QED
+
+Theorem assert_before_read_ids:
+  bb_well_formed bb /\ src = bb.bb_instructions /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) src) /\ non_pseudo_defs_before_uses src /\ EVERY inst_wf src /\
+  i < k /\ k < LENGTH src /\ (EL i src).inst_opcode = ASSERT /\
+  MEM (EL k src).inst_opcode [MLOAD; ILOAD; SHA3] ==>
+  id_before (MAP (\i. i.inst_id)
+    (FILTER (\i. ~is_pseudo i.inst_opcode) (dft_block order bb).bb_instructions))
+    (EL i src).inst_id (EL k src).inst_id
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `src = bb.bb_instructions` SUBST_ALL_TAC >>
+  `i < LENGTH bb.bb_instructions` by decide_tac >>
+  `(EL i bb.bb_instructions).inst_outputs = []` by
+    (qpat_x_assum `EVERY inst_wf _`
+       (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_EL]) >> simp[inst_wf_def]) >>
+  irule dft_block_suffix_root_order >>
+  fs[EL_MEM, is_pseudo_def, read_effects_def, write_effects_def] >>
+  metis_tac[id_before_map_el]
 QED
 
 Theorem read_window_assert_abort_deps_before_read_unconditional:
@@ -86,8 +103,7 @@ Proof
   disch_then (qx_choose_then `i` (qx_choose_then `j` strip_assume_tac)) >>
   `j = p` by
     (qpat_x_assum `bi = bb.bb_instructions` kall_tac >>
-     qspecl_then [`MAP (\i. i.inst_id) bi`, `j`, `p`] mp_tac ALL_DISTINCT_EL_IMP >>
-     fs[EL_MAP]) >>
+     metis_tac[id_position_distinct]) >>
   `i < k` by
     (spose_not_then assume_tac >>
      `i <= m` by decide_tac >>
@@ -100,7 +116,7 @@ Proof
   `MEM dep bi` by metis_tac[EL_MEM] >>
   `id_before (MAP (\i. i.inst_id) bi) dep.inst_id (EL k bi).inst_id` by
     (qpat_x_assum `bi = bb.bb_instructions` kall_tac >>
-     simp[id_before_def] >> qexistsl_tac [`i`, `k`] >> simp[EL_MAP]) >>
+     metis_tac[id_before_map_el]) >>
   Cases_on `dep.inst_opcode = ASSERT_UNREACHABLE`
   >- (`dep.inst_outputs = []` by
         (qpat_x_assum `EVERY inst_wf bi`

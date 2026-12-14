@@ -2,12 +2,9 @@ Theory dftPacketCurrentCutDecode
 Ancestors
   dftFinitePacket dftPacketCommonOracle dftDecodeReadPacketIntegration
   dftPacketKeyMap dftContractGas dftGasFromListTraceDefs dftGasInvCrossingProbe dftRunRel
-  decodeAbortDefs decodeStopReach[qualified] frameJointTransition venomInst venomWf list rich_list finite_map
+  decodeAbortDefs decodeAbortBlock[qualified] decodeStopReach[qualified] dftDecodePairedRead[qualified] frameJointTransition venomInst venomWf list rich_list finite_map
 
   dftPacketRootedSegmentStop dftIndexedExec venomExecSemantics gasEvents venomState arithmetic
-Libs
-  stepInstBaseLib
-
 Theorem dft_packet_current_cut_decode_read:
   !N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
@@ -28,6 +25,7 @@ Theorem dft_packet_current_cut_decode_read:
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all dft_packet_current_prefix_observations >> strip_tac >>
+  drule_all_then (assume_tac o cj 7) dft_packet_body_native_data >>
   qhdtm_assum `dft_focus_packet_rel`
     (strip_assume_tac o REWRITE_RULE [dft_focus_packet_rel_def]) >>
   qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = _`
@@ -65,17 +63,6 @@ Proof
     (qpat_assum `lookup_block bb.bb_label sf.fn_blocks = SOME bb` mp_tac >>
      qpat_assum `lookup_block bb.bb_label fn.fn_blocks = SOME bt` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[livenessTransferProofsTheory.lookup_block_mem]) >>
-  `wf_function fn` by
-    (qpat_assum `LIST_REL (\f g. g = dft_fn f) _ _` mp_tac >>
-     qpat_assum `MEM sf C7.ctx_functions` mp_tac >>
-     qpat_assum `fn = dft_fn sf` mp_tac >>
-     qpat_assum `o1_ctx_shape C8` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     `MEM fn C8.ctx_functions` by (drule_all LIST_REL_MEM_IMP >> simp[]) >>
-     metis_tac[o1_ctx_shape_wf_functions, EVERY_MEM]) >>
-  `bb_well_formed bt` by
-    (qpat_assum `wf_function fn` mp_tac >> qpat_assum `MEM bt fn.fn_blocks` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[venomWfTheory.wf_function_def]) >>
   `?ms. FLOOKUP ms_tab (p,d) = SOME ms` by
     (qpat_assum `FDOM blocks = FDOM ms_tab` mp_tac >>
      qpat_assum `FLOOKUP blocks (p,d) = _` mp_tac >>
@@ -104,29 +91,13 @@ Proof
   qpat_x_assum `!u. FOLDR _ _ _ _ = OK u ==> _` drule >> strip_tac >>
   drule_all dft_packet_retained_prefix_lookup >>
   disch_then (qspec_then `q` assume_tac) >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-    (FLAT (TAKE q ms)) (FLAT kgss)` by
-    (qpat_assum `LIST_REL (LIST_REL _) (TAKE q ms) kgss` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> strip_tac >>
-     drule dft_packet_flat_prefix_lookup >>
-     disch_then (qspec_then `LENGTH (TAKE q ms)` mp_tac) >>
-     drule LIST_REL_LENGTH >> simp[]) >>
-  `ALL_DISTINCT (FLAT (TAKE q ks))` by
-    (`ALL_DISTINCT (FLAT (TAKE q ks) ++ FLAT (DROP q ks))` by
-       (pure_rewrite_tac[GSYM FLAT_APPEND, TAKE_DROP] >> first_assum ACCEPT_TAC) >>
-     qpat_x_assum `ALL_DISTINCT (_ ++ _)`
-       (mp_tac o REWRITE_RULE [ALL_DISTINCT_APPEND]) >> simp[NoAsms]) >>
+  `ALL_DISTINCT (FLAT (TAKE q ks)) /\
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+      (FLAT (TAKE q ms)) (FLAT kgss)` by
+    (irule dft_packet_flat_fill_prefix >> simp[]) >>
   drule_all dft_packet_common_oracle >> strip_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE pos ys)` by
-    (qpat_assum `bb_well_formed bt` mp_tac >>
-     qpat_assum `bt.bb_instructions = ps ++ ys` mp_tac >>
-     qpat_assum `pos < LENGTH ys` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     gvs[venomWfTheory.bb_well_formed_def] >>
-     simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
-     qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
-       (qspec_then `LENGTH ps + n` mp_tac) >>
-     simp[EL_APPEND2] >> decide_tac) >>
+    metis_tac[dft_packet_body_prefix_nonterminators] >>
   `xs = TAKE q xs ++ inst::DROP (SUC q) xs` by
     (qpat_assum `q < LENGTH xs` mp_tac >>
      qpat_assum `EL q xs = inst` mp_tac >>
@@ -243,6 +214,8 @@ Triviality decode_read_native_abort_segment:
   decode_read_at sf inst u ==>
   !fuel C. ?k reason post.
     u.vs_inst_idx + k <= LENGTH bb.bb_instructions /\
+    (!owner. gas_events_block fuel C owner
+       (bb with bb_instructions := TAKE (u.vs_inst_idx + k) bb.bb_instructions) u = []) /\
     EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
                 i.inst_opcode <> GAS)
       (TAKE k (DROP u.vs_inst_idx bb.bb_instructions)) /\
@@ -259,13 +232,8 @@ Proof
   rename1 `step_inst_base _ u = OK t` >>
   rename1 `inst.inst_outputs = [out]` >>
   `?v. update_var out v t = t` by
-    (qpat_assum `step_inst_base _ u = OK t` mp_tac >>
-     qpat_assum `inst.inst_outputs = [out]` mp_tac >>
-     qpat_assum `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[NoAsms] >> rpt strip_tac >>
-     stepInstBaseLib.with_opcode_clause gvs >>
-     gvs[exec_read1_def, AllCaseEqs(), update_var_def] >>
-     metis_tac[finite_mapTheory.FUPDATE_EQ]) >>
+    (drule_all decodeAbortBlockTheory.decode_read_step_result >>
+     strip_tac >> qexists_tac `w` >> simp[update_var_def, finite_mapTheory.FUPDATE_EQ]) >>
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >> strip_tac >>
   drule pure_decode_fold_abort >>
   disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
@@ -281,42 +249,34 @@ Proof
   `step_inst fuel C inst u = OK t` by
     (qpat_assum `inst.inst_opcode <> INVOKE` (fn th => simp[NoAsms,step_inst_non_invoke,th]) >>
      first_assum ACCEPT_TAC) >>
-  simp[dft_exec_cons_def] >>
-  qpat_assum `read_window_anchored _ _ _` mp_tac >>
-  POP_ASSUM_LIST (fn ths => MAP_EVERY mp_tac (List.filter
-    (fn th => can (match_term ``(p:num) < (q:num)``) (concl th)) ths)) >>
-  simp[read_window_anchored_def, EVERY_EL] >>
-  rpt strip_tac >>
-  simp[EL_TAKE, EL_DROP] >>
-  `n + SUC u.vs_inst_idx <= m /\ u.vs_inst_idx < n + SUC u.vs_inst_idx` by decide_tac >>
-  qpat_assum `!p. _ ==> _` (qspec_then `n + SUC u.vs_inst_idx` mp_tac) >>
-  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (mp_tac o MATCH_MP decodeStopReachTheory.decode_opcode_silent o CONJUNCT1) >>
-  simp[] >> gvs[EL_TAKE,EL_DROP]
-QED
-
-Triviality gas_events_no_gas_or_invoke:
-  !xs s bb fuel C owner.
-    DROP s.vs_inst_idx bb.bb_instructions = xs /\
-    EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE) xs ==>
-    gas_events_block fuel C owner bb s = []
-Proof
-  Induct >> rpt gen_tac >>
-  once_rewrite_tac[gas_events_block_def]
-  >- (simp[get_instruction_def, DROP_EQ_NIL] >> metis_tac[NOT_LESS]) >>
-  strip_tac >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (CCONTR_TAC >>
-     `LENGTH bb.bb_instructions <= s.vs_inst_idx` by decide_tac >>
-     `DROP s.vs_inst_idx bb.bb_instructions = []` by simp[DROP_EQ_NIL] >>
-     gvs[]) >>
-  `get_instruction bb s.vs_inst_idx = SOME h /\
-   DROP (SUC s.vs_inst_idx) bb.bb_instructions = xs` by
-    fs[DROP_CONS_EL, get_instruction_def] >>
-  fs[gas_events_step_def] >>
-  Cases_on `step_inst fuel C h s` >> simp[] >>
-  Cases_on `is_terminator h.inst_opcode` >> simp[] >>
-  first_x_assum irule >> simp[]
+  qabbrev_tac `cut = bb with bb_instructions :=
+    TAKE (u.vs_inst_idx + SUC (m - u.vs_inst_idx)) bb.bb_instructions` >>
+  `DROP (SUC u.vs_inst_idx) cut.bb_instructions =
+    TAKE (m - u.vs_inst_idx) (DROP (SUC u.vs_inst_idx) bb.bb_instructions)` by
+    (`SUC (m - u.vs_inst_idx) + u.vs_inst_idx - SUC u.vs_inst_idx =
+       m - u.vs_inst_idx` by decide_tac >>
+     simp[Abbr `cut`, DROP_TAKE]) >>
+  `get_instruction cut u.vs_inst_idx = SOME inst` by
+    (simp[Abbr `cut`, get_instruction_def, LENGTH_TAKE_EQ, EL_TAKE] >>
+     simp[arithmeticTheory.MIN_DEF] >> decide_tac) >>
+  `u.vs_inst_idx + SUC (m - u.vs_inst_idx) <= LENGTH bb.bb_instructions` by decide_tac >>
+  `!owner. gas_events_block fuel C owner cut u = []` by
+    (gen_tac >>
+     mp_tac (Q.INST [`bb` |-> `cut`, `inst` |-> `inst`, `s` |-> `u`, `u` |-> `t`,
+                     `fuel` |-> `fuel`, `C` |-> `C`, `owner` |-> `owner`]
+       gas_events_block_nonterminator) >>
+     impl_tac >- simp[] >>
+     disch_then (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     simp[gas_events_step_def] >>
+     irule decodeAbortBlockTheory.pure_decode_suffix_no_gas_events >>
+     qexists_tac `TAKE (m - u.vs_inst_idx) (DROP (SUC u.vs_inst_idx) bb.bb_instructions)` >>
+     simp[]) >>
+  qpat_x_assum `!owner. gas_events_block _ _ owner cut u = []` mp_tac >>
+  simp[Abbr `cut`, dft_exec_cons_def] >> strip_tac >> simp[] >>
+  irule EVERY_MONOTONIC >>
+  qexists_tac `\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT` >>
+  simp[dftDecodePairedReadTheory.anchored_window_opcodes] >>
+  metis_tac[decodeStopReachTheory.decode_opcode_silent]
 QED
 
 Theorem dft_packet_rooted_decode_read_stop:
@@ -419,14 +379,6 @@ Proof
       mp_tac (MATCH_MP decode_read_native_abort_segment (CONJ lookup read)))) >>
   disch_then (qspecl_then [`fuel-e`,`C`] strip_assume_tac) >>
   qexistsl [`reason`,`post`] >>
-  `gas_events_block (fuel-e) C sf.fn_name
-    (bb with bb_instructions := TAKE (u.vs_inst_idx + k) bb.bb_instructions) u = []` by
-    (irule gas_events_no_gas_or_invoke >>
-     qexists_tac `TAKE k (DROP u.vs_inst_idx bb.bb_instructions)` >>
-     conj_tac >-
-       simp[NoAsms,DROP_TAKE] >>
-     qpat_assum `EVERY _ (TAKE k (DROP u.vs_inst_idx bb.bb_instructions))` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[EVERY_MEM]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE)
     (TAKE k (DROP u.vs_inst_idx bb.bb_instructions))` by
     (qpat_assum `EVERY _ (TAKE k (DROP u.vs_inst_idx bb.bb_instructions))` mp_tac >>
@@ -435,7 +387,8 @@ Proof
     `levels`,`paths`,`incoming`,`root_fn`,`entry`,`pre`,`sf`,`rows`,`bb`,`e`,`z`,`E`,`u`,`k`,
     `Abort reason post`] mp_tac dft_packet_rooted_segment_stop >>
   (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[NoAsms]))) >>
-  qpat_assum `gas_events_block _ _ _ _ _ = []` (fn th => simp[NoAsms,th])
+  qpat_assum `!owner. gas_events_block _ _ owner _ _ = []`
+    (qspec_then `sf.fn_name` (fn th => simp[NoAsms,th]))
 QED
 
 Theorem dft_packet_final_cut_rows:
