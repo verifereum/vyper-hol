@@ -118,6 +118,7 @@ Ancestors
   asmOwnMergeSimulation[qualified,ignore_grammar]
   asmOwnMergeStepO2[qualified,ignore_grammar]
   asmOptOwnMergeJumpdestsO2[qualified,ignore_grammar]
+  asmOptOwnPeepholeO2[qualified,ignore_grammar]
   codegenO2Layout[qualified,ignore_grammar]
   (* bytecode: a passing operand-stack checker excludes frame overflow *)
   stackBoundSoundness

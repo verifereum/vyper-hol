@@ -2,7 +2,7 @@
 Theory asmOptWithinPeephole
 Ancestors
   asmSpliceWithinOwn asmSpliceOwn asmSplice asmOptOwnPeephole asmOptPeephole
-  asmFinalizerPrefixPeephole asmSymSemWithin asmOptimizer asmWf symbolResolve
+  staticAbortOptStackWalk asmSymSemWithin asmOptimizer asmWf symbolResolve
   list rich_list
 
 Theorem swap_prefix_straight[local]:
