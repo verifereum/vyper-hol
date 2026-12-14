@@ -407,11 +407,12 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
      `!D p st G tn z. ghost_inv_at D lo d dc p st G tn z =
                       ghost_inv_at D lo d cenv p st G tn z` by
        (qpat_assum `dc = cenv_without_defaults cenv name` SUBST1_TAC >>
-        POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `d` >>
-        simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
-             bodyInvSplitTheory.imm_section_dead_mods_def, cenv_without_defaults_def] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `d`
+        >- simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
+                bodyInvSplitTheory.imm_section_dead_mods_def, cenv_without_defaults_def] >>
         rename1 `SOME p` >> PairCases_on `p` >>
-        simp[bodyInvSplitTheory.imm_section_dead_mods_def, cenv_without_defaults_def]) >>
+        simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
+             bodyInvSplitTheory.imm_section_dead_mods_def, cenv_without_defaults_def]) >>
      pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
      `!p env st. expr_sim_inv_mods [(NONE,tops)] dc p env st =
                  expr_sim_inv_mods [(NONE,tops)] cenv p env st` by
