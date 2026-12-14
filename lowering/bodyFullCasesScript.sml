@@ -594,7 +594,12 @@ Proof
                 `v15`, `dt`, `def`, `d`, `buf`, `es`, `v14`, `addr`, `G0`] >>
   gvs[] >> reverse conj_tac
   >- (Cases_on `sig2 = NoneT` >>
-      simp[contextTheory.vv_location_def,contextTheory.mk_ptr_def]) >>
+      simp[contextTheory.vv_location_def,contextTheory.mk_ptr_def] >>
+      rpt gen_tac >> strip_tac >>
+      rename1 `res = INL tv` >> qexists_tac `tv` >> simp[] >>
+      rpt strip_tac >> disj1_tac >>
+      qpat_assum `!v'. _ ==> vv_own _ _ _ _ _ _ _ _ _`
+        (irule o SPEC_ALL) >> simp[]) >>
   irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
   qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) es)` >>
   simp[extcall_argument_accesses]
