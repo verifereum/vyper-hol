@@ -1,8 +1,6 @@
-(* A captured local path need not remain in the current value after the index.
-   The row theorem uses the original path and the actual final source read. *)
 Theory bodyFullSubscriptLiveLocalView
 Ancestors
-  bodyFullSubscriptLocalCutOrigin bodyFullSubscriptCoveredRow
+  bodyFullSubscriptCoveredRow
   abiEncodeArgsSim stateRelProj nameLoweringProps exprBopSimProps
   exprSimSubscriptArraySource exprSimProps exprSimSource exprSimHypsDefs
   bodyPtrDefs bodyPtrBopHashFootprint bodyPtrBopInMemoryContents
@@ -10,11 +8,12 @@ Ancestors
   loweringPosts loweringStateRelDefs ptrDiscipline vyperPlaceTyping vyperTypeStatePreservation
   vyperPlaceResultTyping vyperTypeEvalProofs vyperTypeValues vyperState
   vyperTyping vyperValue context venomState words finite_map arithmetic
-  bodyFullSubscriptLocalViewSource tuplePlaceLinkedSource exprBodyPreProps
+  bodyFullSubscriptLocalViewSource exprBodyPreProps vyperTypeInvariants
+  tuplePlaceLinkedSource
 
 Theorem subscript_live_local_index_view:
   expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
-  expr_type obj = ArrayT et bd /\ ~base_from_pop obj /\
+  expr_type obj = ArrayT et bd /\ ~subscript_reads_base cx obj idx /\
   post_value_type ce obj = expr_type obj /\
   eval_expr cx obj (es with gas_obs := gs1) = (INL (PlaceR (MemoryPlace id path)),mid) /\
   bind (eval_expr cx idx) (read_result cx) (mid with gas_obs := gs2) = (INL key,fin) /\
@@ -33,7 +32,6 @@ Theorem subscript_live_local_index_view:
   p.ptr_location = LocMemory /\
   vv_place_ptr ce cx fin u (PlaceR (MemoryPlace id path)) (LocatedValue t p) /\
   ptr_vv_ok cx (expr_type obj) (PlaceR (MemoryPlace id path)) (LocatedValue t p) fin Gi tni u /\
-  popped_keys_indexed fin.scopes /\
   op_taint tni p.ptr_operand = {} /\ op_prov Gi p.ptr_operand = op_prov Gm p.ptr_operand /\
   ?etv a v q B sz k.
     evaluate_type (get_tenv cx) et = SOME etv /\
@@ -58,16 +56,10 @@ Theorem subscript_live_local_index_view:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then strip_assume_tac subscript_local_view_source >>
-  drule_all_then strip_assume_tac subscript_local_cut_returned_paths >>
-  `expr_sim_inv_mods mods ce cx env es` by metis_tac[expr_body_pre_mods_inv] >>
-  qpat_x_assum `typed_scope_transition es fin`
-    (strip_assume_tac o REWRITE_RULE [typed_scope_transition_def]) >>
-  drule_all_then strip_assume_tac scope_pop_trace_lookup >>
-  drule_then strip_assume_tac entry_pop_trace_metadata >>
-  drule_all_then assume_tac entry_events_valid >>
   qpat_x_assum `runtime_place_typed cx mid _ _`
     (strip_assume_tac o REWRITE_RULE [runtime_place_typed_memory]) >>
   rename1 `lookup_scopes id mid.scopes = SOME em` >>
+  drule_all_then strip_assume_tac subscript_local_path_after_index >>
   qhdtm_assum `vv_post`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   qhdtm_assum `expr_post`
@@ -77,20 +69,16 @@ Proof
   rename1 `FLOOKUP ce.ce_vars id = SOME (PtrVar (Var q) sz)` >>
   rename1 `lookup_var q s = SOME B` >>
   rename1 `ce.ce_var_type id = SOME root_ty` >>
-  `evaluate_type (get_tenv cx) root_ty = SOME initial.type` by
-    (irule tuple_place_linked_entry_type >>
-     qexistsl [`ce`,`env`,`id`,`mods`,`es`] >> simp[]) >>
   `evaluate_type (get_tenv cx) root_ty = SOME em.type` by
-    (irule tuple_place_linked_entry_type >>
-     qexistsl [`ce`,`env`,`id`,`mods`,`mid`] >> simp[]) >>
-  `em.type = initial.type` by metis_tac[optionTheory.SOME_11] >>
-  `mem_path_offset initial.type path = SOME (k,tvk)` by metis_tac[optionTheory.SOME_11] >>
+    (irule tuple_place_linked_entry_type >> metis_tac[]) >>
+  `mem_path_offset em.type path = SOME (k,tvk)` by metis_tac[optionTheory.SOME_11] >>
   drule_then strip_assume_tac mem_path_offset_sound >>
   `tvk = tv` by metis_tac[optionTheory.SOME_11] >>
-  `local_ptrs_rel fn ce es.scopes s0` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
+  `stmt_state_rel H ctx fn ce cx mid s` by fs[vv_post_def] >>
+  `local_ptrs_rel fn ce mid.scopes s` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   drule_all_then strip_assume_tac local_ptrs_rel_value >>
   `not_fresh_at sa q /\ not_fresh_at sm q` by metis_tac[local_ptrs_reserved_def] >>
-  `lookup_var q s0 = SOME B /\ lookup_var q u = SOME B` by
+  `lookup_var q u = SOME B` by
     (fs[eval_operand_def] >> metis_tac[optionTheory.SOME_11]) >>
   `local_region ce mid.scopes s id (w2n B) sz` by simp[local_region_def] >>
   `w2n B + sz < dimword (:256)` by metis_tac[stmt_state_rel_region_lt] >>
@@ -100,27 +88,18 @@ Proof
   `w2n a = w2n B + k` by
     (`k < dimword (:256) /\ w2n B + k < dimword (:256)` by decide_tac >>
      simp[Abbr `a`, w2n_add_2, w2n_n2w]) >>
-  `popped_kept ce es fin s0 u` by
-    (`locals_kept ce es fin s0 u` by (irule locals_kept_trans >> metis_tac[]) >>
-     fs[locals_kept_def]) >>
-  `value_has_type initial.type initial.value` by
-    metis_tac[lookup_scopes_state_well_typed_value_has_type] >>
   `value_has_type entry'.type entry'.value` by
     metis_tac[lookup_scopes_state_well_typed_value_has_type] >>
-  `well_formed_type_value initial.type` by metis_tac[evaluate_type_well_formed_type_value] >>
+  `well_formed_type_value entry'.type` by metis_tac[evaluate_type_well_formed_type_value] >>
   `?v. read_result cx (PlaceR (MemoryPlace id path)) fin = (INL v,fin) /\
        value_has_type tv v /\ well_formed_type_value tv /\ k + type_memory_size tv <= sz /\
        !mem. mem_agree_outside tni.t_mem u.vs_memory mem ==>
              val_in_memory tv v (w2n a) mem` by
     (irule subscript_covered_row_read_robust >>
-     qpat_assum `entry_pop_trace initial _ entry'` (irule_at Any) >>
-     qpat_assum `local_region ce mid.scopes s id _ sz` (irule_at Any) >>
-     qpat_assum `ghost_inv_at D lo d ce cx es G0 tn0 s0` (irule_at Any) >>
      qpat_assum `ghost_inv_at D lo d ce cx fin Gi tni u` (irule_at Any) >>
-     qpat_assum `evaluate_subscripts initial.type initial.value path = INL v0` (irule_at Any) >>
-     qpat_assum `ghost_kept_at lo ce es sa G0 tn0 s0 Gm tnm` (irule_at Any) >>
-     qpat_assum `ghost_kept_at lo ce mid sm Gm tnm s Gi tni` (irule_at Any) >>
-     fs[]) >>
+     qpat_assum `lookup_scopes id fin.scopes = SOME entry'` (irule_at Any) >>
+     qpat_assum `FLOOKUP ce.ce_vars id = SOME (PtrVar (Var q) sz)` (irule_at Any) >>
+     gvs[]) >>
   `?etv. evaluate_type (get_tenv cx) et = SOME etv /\ tv = ArrayTV etv bd` by
     (qpat_assum `evaluate_type (get_tenv cx) (expr_type obj) = SOME tv` mp_tac >>
      simp[] >> metis_tac[evaluate_type_ArrayT_cases]) >>
