@@ -112,18 +112,13 @@ Proof
   >- (`inst_shape_ok i` by (
         mp_tac (Q.INST [`inst` |-> `i`] inst_shape_ok_at_regular_opcode) >> gvs[]) >>
       `EVERY inst_shape_ok xs` by
-       (Cases_on `i.inst_opcode = DLOAD`
-          >- (gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
-              rpt strip_tac >>
-              gvs[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
-                  is_label_operand_def]) >>
-          Cases_on `i.inst_opcode = DLOADBYTES`
-          >- (gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
-              rpt strip_tac >>
-              gvs[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
-                  is_label_operand_def]) >>
-          rw[lower_dload_inst_supply_def] >> gvs[]) >>
-      fs[listTheory.EVERY_MEM] >> metis_tac[inst_shape_ok_at_from_o1]) >>
+       (Cases_on `i.inst_opcode = DLOAD` >> gvs[] >>
+        gvs[lower_dload_inst_supply_def, AllCaseEqs()] >>
+        rpt strip_tac >>
+        gvs[inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def,
+            is_label_operand_def]) >>
+      irule EVERY_MONOTONIC >> goal_assum (drule_at Any) >>
+      metis_tac[inst_shape_ok_at_from_o1]) >>
   drule lower_dload_inst_supply_special >> disch_then (qspec_then `s` assume_tac) >> gvs[]
 QED
 

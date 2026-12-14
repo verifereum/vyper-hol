@@ -33,7 +33,7 @@ Theorem fmp_lower_inst_shape_ok_at:
 Proof
   strip_tac >> Cases_on `MEM inst.inst_opcode [DALLOCA; DRET; GETFMP; SETFMP; RETFMP; INVOKE]`
   >- (`inst_shape_ok inst` by (
-        mp_tac (Q.INST [`inst` |-> `inst`] inst_shape_ok_at_regular_opcode) >> gvs[]) >>
+        mp_tac inst_shape_ok_at_regular_opcode >> gvs[]) >>
       `EVERY inst_shape_ok out` by
        (Cases_on `inst.inst_opcode = DALLOCA`
           >- (rpt strip_tac >>
@@ -70,7 +70,8 @@ Proof
               IF_CASES_TAC >>
               simp[stackPlanTypesTheory.is_label_operand_def]) >>
           simp[fmp_lower_inst_ordinary, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
-      fs[listTheory.EVERY_MEM] >> metis_tac[inst_shape_ok_at_from_o1]) >>
+      irule EVERY_MONOTONIC >> goal_assum (drule_at Any) >>
+      metis_tac[inst_shape_ok_at_from_o1]) >>
   fs[fmp_lower_inst_ordinary, AllCaseEqs()] >> gvs[]
 QED
 

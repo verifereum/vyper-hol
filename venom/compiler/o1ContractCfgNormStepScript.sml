@@ -223,9 +223,9 @@ Theorem supply_phi_inst_shape[local]:
     2 <= LENGTH (phi_pairs inst.inst_operands) /\
     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)))
 Proof
-  Cases_on `shape` >>
-  simp[inst_shape_ok_at_def, inst_shape_ok_def, is_read0_opcode_def,
-       o2_label_positions_ok_def, label_positions_ok_def]
+  strip_tac >>
+  simp[inst_shape_ok_at_regular_opcode, inst_shape_ok_def,
+       is_read0_opcode_def, label_positions_ok_def]
 QED
 
 (* The new label must not already label an incoming edge of a PHI, or the
@@ -270,9 +270,8 @@ Theorem supply_non_djmp_terminator_shape[local]:
   is_terminator inst.inst_opcode /\ inst.inst_opcode <> DJMP ==>
   (inst_shape_ok_at shape inst <=> label_positions_ok inst)
 Proof
-  Cases_on `shape` >> Cases_on `inst.inst_opcode` >>
-  simp[is_terminator_def, inst_shape_ok_at_def, inst_shape_ok_def,
-       is_read0_opcode_def, o2_label_positions_ok_def]
+  strip_tac >> drule terminator_opcode_cases >> strip_tac >>
+  gvs[inst_shape_ok_at_regular_opcode, inst_shape_ok_def, is_read0_opcode_def]
 QED
 
 Theorem supply_subst_terminator_shape[local]:
@@ -328,9 +327,8 @@ Proof
   simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
   rename1 `MEM inst split.bb_instructions` >>
   `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = JMP` by metis_tac[] >>
-  Cases_on `shape` >>
-  gvs[inst_shape_ok_at_def, inst_shape_ok_def, is_read0_opcode_def,
-      o2_label_positions_ok_def]
+  irule inst_shape_ok_at_from_o1 >>
+  gvs[inst_shape_ok_def, is_read0_opcode_def]
 QED
 
 Theorem supply_split_inst_shape:
