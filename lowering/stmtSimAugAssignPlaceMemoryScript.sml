@@ -9,6 +9,7 @@
  *)
 Theory stmtSimAugAssignPlaceMemory
 Ancestors
+  targetRecheckLocal
   targetOverlapAccess vyperSubscriptOverlap
   vyperTypeBuiltins valueEncodingProps vyperExprNoControl gasContext targetPlaceSimDefs gasExemptCert gasSummary gasSummaryCompose gasOutcome
   exprSimSource bodyExprPreFacts exprSimTopLevelProps stmtSimBreak stmtSimContinue stmtSimExpr stmtSimSeqEnv stmtSimPass stmtSimProps exprSimHypsDefs stmtSimZero stmtSimDefs loweringPosts bodyAppendStorageFacts bodyAppendStorageAdapter
