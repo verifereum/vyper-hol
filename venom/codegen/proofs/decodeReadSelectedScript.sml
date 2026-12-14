@@ -5,6 +5,79 @@ Ancestors
   asmIR venomEffects opcodeClass codegenRel frameRel unitShapeDefs stackPlanGen planExec
   venomWf venomInst venomState sorting finite_map rich_list list arithmetic
 
+Theorem decode_read_regular_plan:
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ inst_wf inst /\
+  inst.inst_outputs = [out] /\
+  name = (if inst.inst_opcode = SHA3 then "SHA3" else "MLOAD") /\
+  generate_inst_plan lv dfg cfg fn inst live halt term label ps = SOME (ops,final) ==>
+  venom_to_evm_name inst.inst_opcode = SOME name /\
+  ((name = "MLOAD" /\ LENGTH (compute_operands inst) = 1) \/
+   (name = "SHA3" /\ LENGTH (compute_operands inst) = 2)) /\
+  ?iops prepared selected rops arranged emitted popops popped optops tail.
+    emit_input_plan inst.inst_opcode (compute_operands inst) live ps = (iops,prepared) /\
+    reorder_plan dfg selected prepared = (rops,arranged) /\
+    selected = compute_operands inst /\
+    emitted = FOLDL (\st out. st with ps_stack := stack_push (Var out) st.ps_stack)
+      (arranged with ps_stack := stack_pop (LENGTH (compute_operands inst)) arranged.ps_stack)
+      inst.inst_outputs /\
+    (if inst.inst_outputs = [] \/ halt then ([],emitted)
+     else popmany_plan (MAP Var (FILTER (\x. ~MEM x live) inst.inst_outputs)) emitted) =
+      (popops,popped) /\
+    (if FILTER (\x. MEM x live) inst.inst_outputs = [] then ([],popped)
+     else optimistic_swap_plan dfg inst live term popped) = (optops,tail) /\
+    final = release_dead_spills live tail /\
+    ops = iops ++ rops ++ (SOEmit name :: (popops ++ optops)) /\
+    arranged.ps_alloc.sa_spill_base = final.ps_alloc.sa_spill_base /\
+    arranged.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `venom_to_evm_name inst.inst_opcode = SOME name /\ ~is_commutative inst.inst_opcode` by
+    gvs[venom_to_evm_name_def, is_commutative_def] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    gvs[inst_wf_def, compute_operands_def, python_stack_operands_def,
+        ir_specific_operand_order_def] >>
+  `generate_regular_inst_plan lv dfg cfg fn inst live halt term label ps = (ops,final)` by
+    (qpat_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     gvs[generate_inst_plan_def, is_pre_codegen_opcode_def, is_param_opcode_def]) >>
+  drule_all regular_plan_selected_prefix >>
+  disch_then (qx_choosel_then
+    [`iops`, `prepared`, `selected`, `rops`, `arranged`, `emitted`,
+     `popops`, `popped`, `optops`, `tail`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `arranged.ps_alloc.sa_spill_base = final.ps_alloc.sa_spill_base /\
+   arranged.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset` by
+    (drule_all regular_postfix_alloc_frame >> simp[emit_output_fold_alloc]) >>
+  `(if inst.inst_outputs = [] \/ halt then ([],emitted)
+    else popmany_plan (MAP Var (FILTER (\x. ~MEM x live) inst.inst_outputs)) emitted) =
+    (popops,popped)` by
+    (qpat_assum `if _ then (popops,popped) = _ else _` mp_tac >>
+     qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac (srw_ss()) [th]) >>
+     Cases_on `halt` >> simp[]) >>
+  `(if FILTER (\x. MEM x live) inst.inst_outputs = [] then ([],popped)
+    else optimistic_swap_plan dfg inst live term popped) = (optops,tail)` by
+    (qpat_assum `if _ then (optops,tail) = _ else _` mp_tac >>
+     qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac (srw_ss()) [th]) >>
+     Cases_on `MEM out live` >> simp[]) >>
+  `selected = compute_operands inst` by
+    (qpat_x_assum `selected = _ \/ _` mp_tac >> asm_simp_tac bool_ss []) >>
+  qexistsl_tac [`iops`, `prepared`, `selected`, `rops`, `arranged`, `emitted`,
+    `popops`, `popped`, `optops`, `tail`] >> fs[APPEND_ASSOC]
+QED
+
+Theorem decode_read_code_at:
+  asm_block_at prog pc (execute_plan fmp (preops ++ SOEmit name :: postops)) ==>
+  asm_block_at prog pc
+    (execute_plan fmp preops ++ AsmOp name :: execute_plan fmp postops) /\
+  asm_block_at prog (pc + LENGTH (execute_plan fmp preops))
+    (AsmOp name :: execute_plan fmp postops) /\
+  pc + LENGTH (execute_plan fmp preops) < LENGTH prog /\
+  EL (pc + LENGTH (execute_plan fmp preops)) prog = AsmOp name
+Proof
+  simp[Once execute_plan_append, execute_plan_def, exec_stack_op_def] >>
+  simp[Once asm_block_at_append, Once asm_block_at_append, asm_block_at_cons]
+QED
+
 Theorem decode_read_selected_numeric:
   body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc f fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
@@ -43,32 +116,16 @@ Proof
   qabbrev_tac `nl = live_vars_at liveness bb.bb_label (k + 1)` >>
   qabbrev_tac `term = (k + 1 < LENGTH bb.bb_instructions /\
     is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode)` >>
-  Q.SUBGOAL_THEN `?name. venom_to_evm_name inst.inst_opcode = SOME name /\
-      ((name = "MLOAD" /\ LENGTH (compute_operands inst) = 1) \/
-       (name = "SHA3" /\ LENGTH (compute_operands inst) = 2))`
-    (qx_choose_then `name` (map_every assume_tac o CONJUNCTS))
-  >- gvs[venom_to_evm_name_def, inst_wf_def, compute_operands_def,
-         python_stack_operands_def, ir_specific_operand_order_def] >>
-  `generate_regular_inst_plan liveness dfg cfg fn inst nl (bb_is_halting bb) term
-      bb.bb_label ps = (ops,final)` by
-    (qpat_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-     gvs[generate_inst_plan_def, is_pre_codegen_opcode_def, is_param_opcode_def]) >>
-  drule_all regular_plan_selected_prefix >>
-  disch_then (qx_choosel_then
-    [`iops`, `prepared`, `selected`, `rops`, `arranged`, `emitted`,
-     `popops`, `popped`, `optops`, `tail`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  `~is_commutative inst.inst_opcode` by
-    (qpat_assum `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[] >> strip_tac >> simp[is_commutative_def]) >>
-  `selected = compute_operands inst` by
-    (qpat_x_assum `selected = _ \/ _` strip_assume_tac >> simp[]) >>
+  qabbrev_tac `name = if inst.inst_opcode = SHA3 then "SHA3" else "MLOAD"` >>
+  `name = (if inst.inst_opcode = SHA3 then "SHA3" else "MLOAD")` by simp[Abbr `name`] >>
+  drule_all decode_read_regular_plan >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`iops`, `prepared`, `selected`, `rops`, `arranged`, `emitted`,
+       `popops`, `popped`, `optops`, `tail`] (map_every assume_tac o CONJUNCTS)))) >>
+  qpat_x_assum `name = if _ then _ else _` kall_tac >>
+  qpat_x_assum `Abbrev (name = _)` kall_tac >>
   `LENGTH (compute_operands inst) <= 16` by
     (qpat_assum `(name = _ /\ _) \/ _` mp_tac >> strip_tac >> simp[]) >>
-  `arranged.ps_alloc.sa_spill_base = final.ps_alloc.sa_spill_base /\
-   arranged.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset` by
-    (drule_all regular_postfix_alloc_frame >> simp[emit_output_fold_alloc]) >>
-  `ops = iops ++ rops ++ ([SOEmit name] ++ popops ++ optops)` by simp[] >>
   `LENGTH (compute_operands inst) <= LENGTH prepared.ps_stack` by
     (qpat_assum `LENGTH (compute_operands inst) <= LENGTH (SND _).ps_stack` mp_tac >>
      qpat_assum `emit_input_plan _ _ _ _ = _` mp_tac >>
@@ -80,16 +137,24 @@ Proof
     `ctx`, `rest`, `mem0`, `a`, `prog`, `r`, `final`, `o2pc`]
     mp_tac frame_entry_selected_prefix_sim_marked >>
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    qpat_assum `selected = _` (pure_rewrite_tac o single) >> simp[])) >>
+    qpat_assum `selected = _` (pure_rewrite_tac o single) >>
+    simp_tac bool_ss [PERM_REFL, APPEND] >> first_assum ACCEPT_TAC)) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `mid` (map_every assume_tac o CONJUNCTS)))) >>
   drule_all emit_input_plan_output_exclusion >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `LENGTH selected <= 17 /\ LENGTH selected <= LENGTH prepared.ps_stack` by simp[] >>
+  `LENGTH selected <= 17 /\ LENGTH selected <= LENGTH prepared.ps_stack` by
+    (qpat_assum `selected = _` (pure_once_rewrite_tac o single) >>
+     conj_tac >- (qpat_assum `LENGTH (compute_operands inst) <= 16` mp_tac >>
+       POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+     first_assum ACCEPT_TAC) >>
   drule_all reorder_plan_output_exclusion >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `emitted = arranged with ps_stack := stack_push (Var out)
-     (stack_pop (LENGTH selected) arranged.ps_stack)` by simp[] >>
+     (stack_pop (LENGTH selected) arranged.ps_stack)` by
+    (qpat_assum `emitted = _` SUBST1_TAC >>
+     qpat_assum `selected = _` SUBST1_TAC >>
+     qpat_assum `inst.inst_outputs = [out]` SUBST1_TAC >> simp_tac (srw_ss()) [FOLDL]) >>
   `LENGTH selected <= LENGTH arranged.ps_stack` by
     (qpat_assum `arranged.ps_stack = _` (fn th =>
        mp_tac (AP_TERM ``LENGTH : operand list -> num`` th)) >>
@@ -102,7 +167,8 @@ Proof
        (pure_rewrite_tac o single o SYM) >> first_assum ACCEPT_TAC) >>
   Q.SUBGOAL_THEN `(name = "MLOAD" /\ LENGTH selected = 1) \/
    (name = "SHA3" /\ LENGTH selected = 2)` ASSUME_TAC
-  >- (qpat_assum `(name = _ /\ _) \/ _` mp_tac >> simp[]) >>
+  >- (qpat_assum `selected = _` (pure_once_rewrite_tac o single) >>
+      first_assum ACCEPT_TAC) >>
   `EVERY (\op. case op of Var x => x <> out | _ => T) arranged.ps_stack` by
     (qpat_assum `EVERY _ arranged.ps_stack` mp_tac >>
      qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac bool_ss [th, EVERY_DEF])) >>
@@ -111,24 +177,34 @@ Proof
      qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac bool_ss [th, EVERY_DEF])) >>
   mp_tac (Q.INST [`n` |-> `LENGTH (selected:operand list)`,
     `view` |-> `frame_view fn ra u with vs_memory := a.as_memory`] decode_read_emitted) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[])) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`value`, `loaded`] (map_every assume_tac o CONJUNCTS)) >>
-  `LENGTH inst.inst_outputs <= 1` by simp[] >>
+  `LENGTH inst.inst_outputs <= 1` by
+    (qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac (srw_ss()) [th])) >>
   `emitted = arranged with ps_stack := FOLDL (\stk out. stack_push (Var out) stk)
-       (stack_pop (LENGTH selected) arranged.ps_stack) inst.inst_outputs` by simp[] >>
+       (stack_pop (LENGTH selected) arranged.ps_stack) inst.inst_outputs` by
+    (qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac (srw_ss()) [th, FOLDL]) >>
+     first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`spillbase` |-> `spill_base`, `ps` |-> `arranged`,
     `n` |-> `LENGTH (selected:operand list)`, `outputs` |-> `inst.inst_outputs`]
     materialised_emit_resources_marked) >>
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> REFL_TAC)) >>
   strip_tac >>
   `stack_get_depth (Var out) emitted.ps_stack = SOME 0` by
-    (mp_tac (Q.INST [`ps` |-> `arranged`, `n` |-> `LENGTH (selected:operand list)`]
+    (irule (Q.INST [`ps` |-> `arranged`, `n` |-> `LENGTH (selected:operand list)`]
        materialised_emit_singleton_depth) >>
-     qpat_assum `emitted = arranged with ps_stack := stack_push _ _`
-       (pure_rewrite_tac o single) >> simp[]) >>
+     qpat_assum `emitted = arranged with ps_stack := FOLDL _ _ inst.inst_outputs`
+       mp_tac >>
+     qpat_assum `inst.inst_outputs = [out]` (pure_once_rewrite_tac o single) >>
+     disch_then assume_tac >> qexistsl_tac [`arranged`, `selected`] >>
+     first_assum ACCEPT_TAC) >>
   `spill_alloc_layout_wf emitted.ps_alloc emitted.ps_spilled` by
-    fs[generated_plan_state_wf_marked_def] >>
-  `ssa_form fn` by fs[codegen_ready_fn_def] >>
+    (qpat_assum `generated_plan_state_wf_marked spill_base emitted`
+       (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2 o REWRITE_RULE [generated_plan_state_wf_marked_def])) >>
+  `ssa_form fn` by
+    (qpat_assum `codegen_ready_fn fn`
+       (map_every assume_tac o CONJUNCTS o REWRITE_RULE [codegen_ready_fn_def]) >>
+     first_assum ACCEPT_TAC) >>
   `~retpc_var fn out` by
     (mp_tac (Q.INST [`x` |-> `out`] noncopy_output_not_retpc) >>
      qpat_assum `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
@@ -145,11 +221,12 @@ Proof
           execute_plan_def, exec_stack_op_def]) >>
   `asm_block_at prog mid.as_pc (AsmOp name :: suffix)` by
     (qpat_assum `asm_block_at prog a.as_pc (execute_plan _ ops)` mp_tac >>
-     qpat_assum `execute_plan _ ops = _` (pure_once_rewrite_tac o single) >>
-     qpat_assum `mid.as_pc = _` mp_tac >>
-     qpat_assum `Abbrev (prefix = _)`
-       (fn th => pure_once_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-     simp_tac bool_ss [asm_block_at_append] >> strip_tac >> simp[]) >>
+     qpat_assum `ops = iops ++ rops ++ (SOEmit name :: _)`
+       (pure_rewrite_tac o single) >>
+     disch_then (strip_assume_tac o MATCH_MP decode_read_code_at) >>
+     qpat_assum `mid.as_pc = a.as_pc + _` (pure_rewrite_tac o single) >>
+     simp_tac bool_ss [Abbr `suffix`, Abbr `prefix`] >>
+     first_assum ACCEPT_TAC) >>
   `asm_block_at prog mid.as_pc [AsmOp name] /\
    asm_block_at prog loaded.as_pc suffix` by
     (qpat_assum `asm_block_at prog mid.as_pc (AsmOp name :: suffix)` mp_tac >>
@@ -168,17 +245,6 @@ Proof
     (irule (SIMP_RULE (srw_ss()) [asm_state_component_equality]
        (Q.INST [`top` |-> `s.as_stack`] (SPEC_ALL asm_steps_frame))) >>
      first_assum ACCEPT_TAC) >>
-  `(if inst.inst_outputs = [] \/ bb_is_halting bb then ([],emitted)
-    else popmany_plan (MAP Var (FILTER (\x. ~MEM x nl) inst.inst_outputs)) emitted) =
-    (popops,popped)` by
-    (qpat_assum `if _ then (popops,popped) = _ else _` mp_tac >>
-     qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac (srw_ss()) [th]) >>
-     Cases_on `bb_is_halting bb` >> simp[]) >>
-  `(if FILTER (\x. MEM x nl) inst.inst_outputs = [] then ([],popped)
-    else optimistic_swap_plan dfg inst nl term popped) = (optops,tail)` by
-    (qpat_assum `if _ then (optops,tail) = _ else _` mp_tac >>
-     qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac (srw_ss()) [th]) >>
-     Cases_on `MEM out nl` >> simp[]) >>
   `venom_asm_rel lo emitted
      (update_var out value (frame_view fn ra u with vs_memory := a.as_memory)) loaded` by
     (qpat_assum `emitted = arranged with ps_stack := stack_push _ _`
