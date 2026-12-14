@@ -542,10 +542,10 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-fun selected_hash_exit_tac lower_ty finish_hash g = (
+fun selected_hash_exit_tac finish_hash g = (
   strip_tac >> Cases_on `bytestring_literal_hash e`
-  >- (Cases_on `lower_value compile_expr cenv ^lower_ty e sa` >>
-      rename1 `lower_value compile_expr cenv ^lower_ty e sa = (m,cb)` >> gvs[] >>
+  >- (Cases_on `lower_value compile_expr cenv ty e sa` >>
+      rename1 `lower_value compile_expr cenv ty e sa = (m,cb)` >> gvs[] >>
       qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ J R` >>
       qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PostHash R` >>
       `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
@@ -571,7 +571,7 @@ fun selected_hash_exit_tac lower_ty finish_hash g = (
          qpat_x_assum `!tail. _` (qspec_then `[]` mp_tac) >>
          simp[vyperStateTheory.evaluation_state_component_equality]) >>
       simp[Abbr `PostHash`] >>
-      mp_tac (Q.INST [`HG` |-> `G1`, `un` |-> `tn1`, `ty` |-> `^lower_ty`]
+      mp_tac (Q.INST [`HG` |-> `G1`, `un` |-> `tn1`, `ty` |-> `ty`]
         bop_bytestring_hash_suffix_full) >>
       (impl_tac >-
         (rpt conj_tac >> simp[post_value_type_bytestring, Abbr `J`] >>
@@ -651,13 +651,13 @@ Theorem bop_bytestring_selected_hash_full_exit:
       (~expr_has_effect e ==> pure_frame cenv func es sa s t))
     R
 Proof
-  selected_hash_exit_tac ``ty:vyperAST$type`` (rpt conj_tac >> first_assum ACCEPT_TAC)
+  selected_hash_exit_tac (rpt conj_tac >> first_assum ACCEPT_TAC)
 QED
 
 Theorem bop_bytestring_selected_hash_full_exit_kept:
   (case bytestring_literal_hash e of
-     NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv (expr_type e) e sa))
-       (SND (lower_value compile_expr cenv (expr_type e) e sa))
+     NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv ty e sa))
+       (SND (lower_value compile_expr cenv ty e sa))
    | SOME digest => (Lit digest,sa)) = (h,sz) /\
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
@@ -672,7 +672,7 @@ Theorem bop_bytestring_selected_hash_full_exit_kept:
     storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   (!m cb. bytestring_literal_hash e = NONE /\
-    lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
+    lower_value compile_expr cenv ty e sa = (m,cb) ==>
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee HG un t. ?v. res = INL v /\
@@ -704,7 +704,7 @@ Theorem bop_bytestring_selected_hash_full_exit_kept:
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t un)
     R
 Proof
-  selected_hash_exit_tac ``expr_type e`` (
+  selected_hash_exit_tac (
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t tn1` by
     (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
         (\H res ee HG un t. J H res ee HG un t /\ _) H res ee G1 tn1 t`
