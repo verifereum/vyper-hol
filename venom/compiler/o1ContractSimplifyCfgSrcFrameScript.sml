@@ -4983,6 +4983,28 @@ Proof
        allocas_below_fmp_def]
 QED
 
+Theorem scfg_context_trace_frame_rows_guarded:
+  scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C' stk PG G tn g j t /\ P t /\
+  (!s t. scfg_data_agree s t /\ P t ==> P s) /\
+  (!src_stk PG G tn f i s.
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C src_stk PG G tn f i s /\ P s ==>
+    (ptr_state_ok lo G tn f i s \/ decode_stop G tn f s) /\
+    allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) ==>
+  (access_ok lo G g j t /\ taint_ok g tn j t \/ decode_stop G tn g t) /\
+  allocas_from lo t /\ (ctx_has_dalloca C' ==> allocas_below_fmp t)
+Proof
+  strip_tac >> drule_all scfg_context_trace_live_frame_back_stopped >> strip_tac >>
+  `P s` by metis_tac[] >>
+  `(ptr_state_ok lo G tn f i s \/ decode_stop G tn f s) /\ allocas_from lo s /\
+    (ctx_has_dalloca C ==> allocas_below_fmp s)` by metis_tac[] >>
+  metis_tac[ptr_state_ok_def, scfg_live_position_access_ok, scfg_live_position_trace_taint,
+            scfg_data_agree_allocas]
+QED
+
 Theorem scfg_context_trace_frame_rows:
   scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   ptr_discipline lo C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
@@ -4992,12 +5014,11 @@ Theorem scfg_context_trace_frame_rows:
   allocas_from lo t /\
   (ctx_has_dalloca C' ==> allocas_below_fmp t)
 Proof
-  strip_tac >> drule_all scfg_context_trace_live_frame_back_stopped >> strip_tac >>
-  `(ptr_state_ok lo G tn f i s \/ decode_stop G tn f s) /\ allocas_from lo s /\
-   (ctx_has_dalloca C ==> allocas_below_fmp s)` by
-    metis_tac[ptr_discipline_def] >>
-  metis_tac[ptr_state_ok_def, scfg_live_position_access_ok, scfg_live_position_trace_taint,
-            scfg_data_agree_allocas]
+  strip_tac >>
+  irule (SIMP_RULE bool_ss [] (Q.INST [`P` |-> `\s:venom_state. T`]
+    scfg_context_trace_frame_rows_guarded)) >>
+  qexistsl_tac [`C`, `PG`, `stk`, `vs`] >> simp[] >>
+  metis_tac[ptr_discipline_def]
 QED
 
 Theorem scfg_simplify_cfg_no_dalloca:

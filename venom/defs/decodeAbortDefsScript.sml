@@ -181,6 +181,57 @@ Definition decode_read_at_def:
          decode_abort_prefix_at bb s
 End
 
+Theorem decode_read_step_result:
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  inst.inst_outputs = [out] /\ step_inst_base inst s = OK t ==>
+  ?w. t = update_var out w s
+Proof
+  strip_tac >>
+  gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Theorem pure_decode_run_abort_prefix_at:
+  pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
+  decode_abort_prefix_at bb s
+Proof
+  simp[decode_abort_prefix_at_def] >> strip_tac >> strip_tac >>
+  qpat_x_assum `pure_decode_run _ _` mp_tac >>
+  simp[Once rich_listTheory.DROP_CONS_EL, Once pure_decode_run_def,
+       decode_fault_at_def, pure_decode_opcode_def, operand_only_opcode_def] >>
+  gvs[]
+QED
+
+Theorem decode_abort_prefix_at_state_map:
+  (!s. (move s).vs_inst_idx = s.vs_inst_idx) /\
+  (!s n. move (s with vs_inst_idx := n) = (move s with vs_inst_idx := n)) /\
+  (!s out w. move (update_var out w s) = update_var out w (move s)) /\
+  (!inst s. decode_fault_at inst s ==> decode_fault_at inst (move s)) /\
+  (!inst s u. (pure_decode_opcode inst.inst_opcode \/
+       MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+       step_inst_base inst s = OK u ==>
+       step_inst_base inst (move s) = OK (move u)) ==>
+  !bb s. decode_abort_prefix_at bb s ==> decode_abort_prefix_at bb (move s)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!xs s. pure_decode_run xs s ==> pure_decode_run xs (move s)` by
+    (mp_tac (BETA_RULE (Q.INST [`R` |-> `\u v. v = move u`]
+        pure_decode_run_state_transport)) >>
+     impl_tac
+     >- (conj_tac >- simp[] >>
+         rpt gen_tac >> strip_tac >> qexists_tac `move u` >> fs[MEM]) >>
+     simp[]) >>
+  rpt gen_tac >>
+  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (fs[MEM] >>
+      simp[decode_abort_prefix_at_def] >>
+      strip_tac >>
+      qexistsl_tac [`m`, `move s'`, `out`] >>
+      simp[] >> metis_tac[]) >>
+  fs[MEM] >> simp[decode_abort_prefix_at_def]
+QED
+
 Theorem decode_abort_prefix_requires_assert:
   decode_abort_prefix_at bb s ==>
   ?i. MEM i (DROP s.vs_inst_idx bb.bb_instructions) /\ i.inst_opcode = ASSERT

@@ -1,7 +1,7 @@
 Theory concretizeDecodeAnchor
 Ancestors
   concretizePtrLedgerAlignment concretizeMemLocDefs concretizeStepStructure
-  decodeAbortDefs passSharedDefs venomInst list rich_list arithmetic relation option
+  readWindowTransport decodeAbortDefs passSharedDefs venomInst list rich_list arithmetic relation option
 
 Theorem decode_alignment_order[local]:
   ptr_ledger_block_alignment positions src tgt indices /\
@@ -108,76 +108,51 @@ Proof
   fs[]
 QED
 
-Theorem decode_alignment_dda[local]:
-  ptr_ledger_block_alignment positions src tgt indices /\ it < LENGTH tgt /\
-  pure_dda_step src (EL it indices) j /\ EL it tgt = EL (EL it indices) src ==>
-  ?jt. jt < LENGTH tgt /\ EL jt indices = j /\ EL jt tgt = EL j src /\
-       pure_dda_step tgt it jt
-Proof
-  strip_tac >> fs[pure_dda_step_def] >>
-  `j < LENGTH src` by decide_tac >>
-  `?jt. jt < LENGTH tgt /\ EL jt indices = j /\ EL jt tgt = EL j src` by
-    metis_tac[decode_alignment_retains] >>
-  qexists_tac `jt` >> asm_rewrite_tac[] >> rpt conj_tac
-  >- metis_tac[decode_alignment_order] >>
-  qexists_tac `v` >> asm_rewrite_tac[] >>
-  metis_tac[decode_alignment_gap_writes]
-QED
-
-Theorem decode_alignment_dda_path[local]:
-  !i j. RTC (pure_dda_step src) i j ==>
-    !it. ptr_ledger_block_alignment positions src tgt indices /\
-      it < LENGTH tgt /\ EL it indices = i /\ EL it tgt = EL i src ==>
-    ?jt. jt < LENGTH tgt /\ EL jt indices = j /\ EL jt tgt = EL j src /\
-         RTC (pure_dda_step tgt) it jt
-Proof
-  gen_tac >> ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> conj_tac
-  >- (rpt strip_tac >> metis_tac[RTC_REFL]) >>
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum (qspec_then `it` mp_tac) >> simp[] >> strip_tac >>
-  rename1 `EL mid indices = y` >>
-  rename1 `pure_dda_step src y next` >>
-  mp_tac (Q.INST [`it` |-> `mid`, `j` |-> `next`] decode_alignment_dda) >>
-  asm_rewrite_tac[] >> strip_tac >>
-  qexists_tac `jt` >> asm_rewrite_tac[] >>
-  metis_tac[RTC_SINGLE, RTC_RTC]
-QED
-
 Theorem concretize_anchored_before[local]:
-  !src k p v. anchored_before src k p v ==>
-    !positions tgt indices kt pt.
-      ptr_ledger_block_alignment positions src tgt indices /\
-      kt < LENGTH tgt /\ pt < LENGTH tgt /\
-      EL kt indices = k /\ EL pt indices = p /\ EL kt tgt = EL k src ==>
-    anchored_before tgt kt pt v
+  anchored_before src k p v /\
+  ptr_ledger_block_alignment positions src tgt indices /\
+  kt < LENGTH tgt /\ pt < LENGTH tgt /\
+  EL kt indices = k /\ EL pt indices = p /\
+  (pure_decode_opcode (EL k src).inst_opcode \/
+    MEM (EL k src).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  (pure_decode_opcode (EL p src).inst_opcode \/
+    MEM (EL p src).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  anchored_before tgt kt pt v
 Proof
-  ho_match_mp_tac anchored_before_ind >> conj_tac
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      `?jt. jt < LENGTH tgt /\ EL jt indices = j /\ EL jt tgt = EL j src` by
-        (Cases_on `j = k` >- metis_tac[] >>
-         `k < LENGTH src` by metis_tac[ptr_ledger_alignment_cursor] >>
-         `j < LENGTH src` by decide_tac >>
-         metis_tac[decode_alignment_retains]) >>
-      drule_all decode_alignment_dda_path >> strip_tac >>
-      irule (cj 1 anchored_before_rules) >>
-      qexistsl_tac [`jt`,`jt'`] >>
-      metis_tac[decode_alignment_order, NOT_LESS,
-        decode_alignment_interval_writes, LESS_EQUAL_ANTISYM]) >>
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  rename1 `pure_decode_opcode (EL d src).inst_opcode` >>
-  `k < LENGTH src` by metis_tac[ptr_ledger_alignment_cursor] >>
-  `d < k /\ d < p` by (fs[MIN_DEF] >> decide_tac) >>
-  `d < LENGTH src` by decide_tac >>
-  `?dt. dt < LENGTH tgt /\ EL dt indices = d /\ EL dt tgt = EL d src` by
-    metis_tac[decode_alignment_retains] >>
-  irule (cj 2 anchored_before_rules) >> qexists_tac `dt` >>
-  asm_rewrite_tac[] >> rpt conj_tac
-  >- (rpt strip_tac >>
-      first_x_assum (drule_then (qspecl_then [`positions`,`tgt`,`indices`,`kt`,`dt`] mp_tac)) >>
-      asm_rewrite_tac[])
-  >- metis_tac[decode_alignment_gap_writes] >>
-  `dt < kt /\ dt < pt` by metis_tac[decode_alignment_order] >>
-  simp[MIN_DEF]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `rank = \i. LENGTH (FILTER (\inst. inst.inst_opcode <> NOP)
+    (MAP (concretize_inst_with_positions positions) (TAKE i src)))` >>
+  `!i. i < LENGTH tgt ==> rank (EL i indices) = i` by
+    (rpt strip_tac >> simp[Abbr `rank`] >>
+     metis_tac[ptr_ledger_alignment_cursor, ptr_ledger_alignment_prefix_count]) >>
+  `!i. i < LENGTH src /\
+        (pure_decode_opcode (EL i src).inst_opcode \/
+         MEM (EL i src).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    rank i < LENGTH tgt /\ EL (rank i) indices = i /\ EL (rank i) tgt = EL i src` by
+    (rpt strip_tac >>
+     `?j. j < LENGTH tgt /\ EL j indices = i /\ EL j tgt = EL i src` by
+       metis_tac[decode_alignment_retains, MEM] >>
+     metis_tac[]) >>
+  `rank k = kt /\ rank p = pt /\ k < LENGTH src /\ p < LENGTH src` by
+    metis_tac[ptr_ledger_alignment_cursor] >>
+  mp_tac (BETA_RULE (Q.INST [`ys` |-> `tgt`, `pos` |-> `rank`,
+    `ready` |-> `\i. i < LENGTH src /\
+      (pure_decode_opcode (EL i src).inst_opcode \/
+       MEM (EL i src).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
+    `protected` |-> `v :: FLAT (MAP inst_uses src)`]
+    (Q.SPECL [`src`, `k`, `p`, `v`] map_window_anchors))) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  impl_tac
+  >- (rpt conj_tac
+      >- (rpt strip_tac >> metis_tac[decode_alignment_order])
+      >- metis_tac[]
+      >- (simp[] >> metis_tac[])
+      >- (rpt strip_tac >> simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+          disj2_tac >> qexists_tac `EL i src` >> simp[EL_MEM, operand_var_in_inst_uses])
+      >- (rpt strip_tac >> metis_tac[decode_alignment_gap_writes])
+      >- (rpt strip_tac >> metis_tac[decode_alignment_interval_writes])
+      >> simp[]) >>
+  asm_rewrite_tac[]
 QED
 
 Theorem concretize_read_window_anchored:
@@ -215,7 +190,11 @@ Proof
         metis_tac[decode_alignment_retains] >>
       disj1_tac >> qexists_tac `it` >>
       metis_tac[decode_alignment_order, NOT_LESS]) >>
-  disj2_tac >> metis_tac[concretize_anchored_before]
+  disj2_tac >>
+  `pure_decode_opcode (EL (EL pt indices) src).inst_opcode \/
+   MEM (EL (EL pt indices) src).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` by
+    fs[MEM] >>
+  metis_tac[concretize_anchored_before, MEM]
 QED
 
 Theorem concretize_read_window_anchored_offset:

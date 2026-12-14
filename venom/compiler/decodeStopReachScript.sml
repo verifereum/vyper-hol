@@ -28,10 +28,9 @@ Theorem decode_suffix_pure_head:
       (t with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
-  fs[get_instruction_def] >>
-  drule rich_listTheory.DROP_EL_CONS >> strip_tac >>
-  fs[Once decodeAbortDefsTheory.pure_decode_run_def, arithmeticTheory.ADD1] >> rpt strip_tac >>
-  gvs[decodeAbortDefsTheory.decode_fault_at_def, step_inst_base_opcode_eqs]
+  mp_tac (Q.INST [`n` |-> `LENGTH (DROP s.vs_inst_idx bb.bb_instructions)`]
+    decode_pure_window) >> simp[] >>
+  metis_tac[pure_decode_take_prefix]
 QED
 
 Triviality decode_read_result:
@@ -39,9 +38,8 @@ Triviality decode_read_result:
   inst.inst_outputs = [out] /\ step_inst_base inst s = OK t ==>
   ?v. update_var out v t = t
 Proof
-  simp[] >> strip_tac >>
-  gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs(), update_var_def] >>
-  metis_tac[finite_mapTheory.FUPDATE_EQ]
+  strip_tac >> drule_all decode_read_step_result >> strip_tac >>
+  qexists_tac `w` >> simp[update_var_def, finite_mapTheory.FUPDATE_EQ]
 QED
 
 Theorem decode_abort_window:
@@ -255,12 +253,8 @@ Proof
             lookup_block pre.vs_current_bb fn.fn_blocks = SOME b` by
            (fs[decode_stop_def] >> metis_tac[]) >>
          `mid = EL pre.vs_inst_idx bb.bb_instructions` by
-           (`lookup_block pre.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
-            qpat_assum `active_inst fn mid pre` mp_tac >>
-            qpat_assum `lookup_block pre.vs_current_bb fn.fn_blocks = SOME bb` mp_tac >>
-            qpat_assum `!b. MEM b fn.fn_blocks /\ _ ==> _` mp_tac >>
-            POP_ASSUM_LIST (K all_tac) >>
-            simp[active_inst_def] >> metis_tac[optionTheory.SOME_11]) >>
+           (drule_all active_inst_selected_block >> simp[get_instruction_def] >>
+            metis_tac[optionTheory.SOME_11]) >>
          mp_tac (Q.INST [`G` |-> `GP`, `tn` |-> `tp`, `fn` |-> `fn`,
                         `inst` |-> `mid`, `s` |-> `pre`] decode_frame_window) >>
          (impl_tac >- metis_tac[]) >> fs[]) >>
@@ -319,24 +313,11 @@ Theorem decode_stop_without_assert:
     fn.fn_blocks ==> ~decode_stop G tn fn s
 Proof
   strip_tac >> strip_tac >>
-  gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+  fs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+  drule decode_abort_prefix_requires_assert >> strip_tac >>
+  `MEM i bb.bb_instructions` by metis_tac[MEM_DROP_IMP] >>
   drule venomExecPropsTheory.lookup_block_MEM >> strip_tac >>
-  qpat_x_assum `EVERY _ fn.fn_blocks`
-    (mp_tac o BETA_RULE o ONCE_REWRITE_RULE [EVERY_MEM]) >>
-  disch_then (drule_then assume_tac) >>
-  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-            MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
-                [MLOAD; ILOAD; SHA3]`
-  >- (gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
-          decodeAbortDefsTheory.read_window_anchored_def, EVERY_EL] >>
-      res_tac >> fs[]) >>
-  fs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> fs[] >>
-  drule_then (qx_choose_then `assert_inst` strip_assume_tac)
-    decodeAbortDefsTheory.pure_decode_run_requires_assert >>
-  `MEM assert_inst bb.bb_instructions` by (drule MEM_DROP_IMP >> simp[]) >>
-  qpat_x_assum `EVERY _ bb.bb_instructions`
-    (mp_tac o BETA_RULE o ONCE_REWRITE_RULE [EVERY_MEM]) >>
-  disch_then (qspec_then `assert_inst` mp_tac) >> simp[]
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem decode_abort_prefix_step:
@@ -366,27 +347,7 @@ Proof
     (qpat_assum `!t. step_inst_base inst s = OK t ==> _`
        (qspec_then `t` assume_tac) >> metis_tac[step_inst_non_invoke]) >>
   drule decodeAbortDefsTheory.pure_decode_take_prefix >> strip_tac >>
-  qabbrev_tac `next = t with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `pure_decode_run (DROP next.vs_inst_idx bb.bb_instructions) next` by
-    simp[Abbr `next`] >>
-  `next.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (spose_not_then assume_tac >>
-     `DROP next.vs_inst_idx bb.bb_instructions = []` by simp[] >>
-     qpat_assum `DROP next.vs_inst_idx bb.bb_instructions = []` (fn drop =>
-       qpat_assum `pure_decode_run (DROP next.vs_inst_idx bb.bb_instructions) next`
-         (mp_tac o REWRITE_RULE [drop])) >>
-     simp[decodeAbortDefsTheory.pure_decode_run_def]) >>
-  `~MEM (EL next.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
-    (`DROP next.vs_inst_idx bb.bb_instructions =
-        EL next.vs_inst_idx bb.bb_instructions :: DROP (SUC next.vs_inst_idx) bb.bb_instructions` by
-       (irule rich_listTheory.DROP_CONS_EL >> simp[]) >>
-     qpat_assum `DROP next.vs_inst_idx bb.bb_instructions = _` (fn drop =>
-       qpat_assum `pure_decode_run (DROP next.vs_inst_idx bb.bb_instructions) next`
-         (mp_tac o REWRITE_RULE [drop])) >>
-     simp[decodeAbortDefsTheory.pure_decode_run_def, decodeAbortDefsTheory.decode_fault_at_def,
-          decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
-     strip_tac >> gvs[]) >>
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def]
+  irule pure_decode_run_abort_prefix_at >> simp[]
 QED
 
 Theorem frame_reachable_while_unrestricted:
@@ -447,18 +408,7 @@ Theorem decode_pure_suffix_abort_prefix:
   pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
   in_decode_abort_prefix fn s
 Proof
-  strip_tac >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (CCONTR_TAC >> fs[DROP_LENGTH_TOO_LONG,
-                     decodeAbortDefsTheory.pure_decode_run_def]) >>
-  `get_instruction bb s.vs_inst_idx = SOME (EL s.vs_inst_idx bb.bb_instructions)`
-    by simp[get_instruction_def] >>
-  drule_all decode_suffix_pure_head >> strip_tac >>
-  `~MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
-    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
-  metis_tac[decodeAbortDefsTheory.in_decode_abort_prefix_def,
-            decodeAbortDefsTheory.decode_abort_prefix_nonread]
+  metis_tac[in_decode_abort_prefix_def, pure_decode_run_abort_prefix_at]
 QED
 
 Theorem decode_opcode_silent:
