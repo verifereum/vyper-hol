@@ -2,6 +2,7 @@ Theory staticAbortOptStackRetained
 Ancestors
   staticAbortStraight stackOpAsmSim asmSem asmIR asmOptimizer
   alist arithmetic finite_map list option pair words
+  staticAbortTrace
 
 (* A retained instruction keeps its incoming interface. Each outgoing port
    may keep fewer demands, but only at the very same output slots. *)
@@ -77,7 +78,7 @@ Theorem stack_splice_retained_arms:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop (asm_op_arity name)
         else
           (case ALOOKUP dup_table name of
@@ -269,7 +270,7 @@ Resume stack_splice_retained_arms[role_jumpi]:
   map_every (fn pat => qpat_assum pat (fn th => pure_rewrite_tac [th]))
     [`EL (pc x) p = ins`, `EL (P c) q = ins`, `ins = AsmOp "JUMPI"`,
      `H c = height x`, `!k. Tag c k = NONE <=> tag x k = NONE`] >>
-  simp_tac (srw_ss()) [asm_inst_case_def, option_case_def, MEM,
+  simp_tac (srw_ss()) [asm_inst_case_def, option_case_def, static_abort_terminal_asm_opcode_def, MEM,
     EVAL ``ALOOKUP dup_table "JUMPI"``, EVAL ``ALOOKUP swap_table "JUMPI"``] >>
   qpat_x_assum `(?u. edge x u /\ F0 u /\ _) ==> _` mp_tac >>
   qpat_x_assum `(?u. edge x u /\ T0 u /\ _) ==> _` mp_tac >>

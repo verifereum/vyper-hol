@@ -2,6 +2,7 @@ Theory staticAbortOptMergeIszeroBranchDispatch
 Ancestors
   staticAbortOptMergeIszeroLayout asmSymSem asmSymBridge asmToBytecodeProofs
   asmIR asmSem asmOptimizer staticAbortStraight finite_map words list pred_set arithmetic alist
+  staticAbortTrace
 
 Theorem merge_iszero_branch_dispatch:
   !p q pre l tail (ss:sym_state) (a:asm_state) (t:asm_state)
@@ -26,7 +27,7 @@ Theorem merge_iszero_branch_dispatch:
           AsmOp name =>
             name = "INVALID" /\ terminal \/
             name = "REVERT" /\ 2 <= h /\ consumed 2 /\ terminal \/
-            MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] /\
+            static_abort_terminal_asm_opcode name /\
               cc.cc_static /\ asm_op_arity name <= h /\ consumed (asm_op_arity name) /\ terminal \/
             (case ALOOKUP dup_table name of
                SOME n => n < h /\ fall /\ out (h+1)
@@ -141,7 +142,7 @@ Resume merge_iszero_branch_dispatch[fresh_row]:
     first_x_assum (qspec_then `e` (drule_then (mp_tac o CONJUNCT2))) >>
     `EL (pc e) p = AsmOp "JUMPI"` by metis_tac[] >>
     simp[EVAL ``ALOOKUP dup_table "JUMPI"``,
-      EVAL ``ALOOKUP swap_table "JUMPI"``, EVAL ``MEM "JUMPI" ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]``,
+      EVAL ``ALOOKUP swap_table "JUMPI"``, EVAL ``static_abort_terminal_asm_opcode "JUMPI"``,
       static_abort_straight_def]) >>
   `pcq x=b /\ pcq e=b+1 /\ hq x=height e-1 /\ hq e=height e` by
     (simp[Abbr `pcq`, Abbr `hq`, Abbr `f`] >> decide_tac) >>
@@ -224,6 +225,7 @@ Resume merge_iszero_branch_dispatch[opcode]:
     (fn th => rewrite_tac[th]) >>
   qpat_assum `pcq x = f (pc x)` (fn th => rewrite_tac[th]) >>
   POP_ASSUM_LIST (K ALL_TAC) >>
+  PURE_REWRITE_TAC [static_abort_terminal_asm_opcode_def] >>
   Cases_on `ALOOKUP dup_table name` >> pop_assum (fn th => simp[NoAsms, th])
   >- (Cases_on `ALOOKUP swap_table name` >> pop_assum (fn th => simp[NoAsms, th])
       >- (Cases_on `name = "JUMPI"`
