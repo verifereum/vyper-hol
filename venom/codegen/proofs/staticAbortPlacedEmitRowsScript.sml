@@ -5,6 +5,8 @@ Ancestors staticAbortAssert[qualified,ignore_grammar] staticAbortUnreachable[qua
   staticAbortEmitRows staticAbortEmit staticAbortStraight stackPlanGen planExec
   stackOpSim asmSem asmIR asmSymSem venomInst alist finite_map words
   list arithmetic pred_set pair
+  staticAbortDefs
+  staticAbortTrace
 
 (* A symbolic opcode in the single-instruction case is disjoint from the
    concrete permutation and branch tables. *)
@@ -132,7 +134,7 @@ Theorem placed_static_emit_rows:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop (asm_op_arity name)
         else
           (case ALOOKUP dup_table name of
@@ -176,9 +178,9 @@ Theorem placed_static_emit_rows:
        (!x k lbl origin. tag x k = SOME(lbl,origin) ==>
           x IN V DIFF {z} /\ EL (pc x) p = AsmOp "JUMPI" /\ k=0 /\
           0 < pc x /\ origin=pc x-1 /\ EL origin p = AsmPushLabel lbl)) /\
-  (MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  (static_abort_terminal_opcode inst.inst_opcode /\
    (inst.inst_opcode=LOG ==> topics<=4) /\
-   (if inst.inst_opcode=LOG then 2+topics else 2)<=H /\ cc.cc_static ==>
+   (static_abort_terminal_arity inst.inst_opcode topics)<=H /\ cc.cc_static ==>
      ?e rank pc height need tag boolean edge.
        Table p cc f b H {e} {} e rank pc height need tag boolean edge /\
        (!x k. tag x k=NONE) /\ (!x y. ~edge x y))
@@ -207,24 +209,25 @@ QED
 
 Resume placed_static_emit_rows[terminal]:
   `name <> "INVALID" /\ name <> "REVERT" /\
-   MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]` by
-    (asm "opcode_case" mp_tac >> strip_tac >> fs[]) >>
+   static_abort_terminal_asm_opcode name` by
+    (asm "opcode_case" mp_tac >> strip_tac >> fs[static_abort_terminal_asm_opcode_def]) >>
   asm_x "opcode_case" kall_tac >>
   qpat_x_assum `asm_block_at _ _ _` mp_tac >>
   simp[asm_block_at_cons] >> strip_tac >>
   qexistsl [`(f,0)`, `\x. 0`, `\x. b`, `\x. H`, `\x. F`,
             `\x k. NONE`, `\x k. F`, `\x y. F`] >>
   simp[FORALL_IN_INSERT, DIFF_EMPTY, FORALL_AND_THM] >>
-  conj_tac >- (qexistsl [`0`, `\_. (f,0)`] >> simp[]) >> fs[]
+  qexistsl [`0`, `\_. (f,0)`] >> simp[]
 QED
 
 Resume placed_static_emit_rows[straight]:
   drule straight_no_permutation_or_branch >> strip_tac >>
   `name <> "INVALID" /\ name <> "REVERT" /\
-   ~MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]` by
+   ~static_abort_terminal_asm_opcode name` by
     (qpat_x_assum `static_abort_straight _ _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[static_abort_straight_def] >> strip_tac >> gvs[]) >>
+     simp[static_abort_straight_def, static_abort_terminal_asm_opcode_def] >>
+     strip_tac >> gvs[]) >>
   qpat_x_assum `asm_block_at _ _ _` mp_tac >> simp[asm_block_at_cons] >> strip_tac >>
   qexistsl [`{(f,0);(f,1)}`, `(f,0)`, `(f,1)`, `\x. 1-SND x`,
     `\x. b+SND x`, `\x. if SND x=0 then H else H-nin+nout`,
@@ -258,7 +261,7 @@ Resume placed_static_emit_rows[bump]:
     >- (qexistsl [`0`, `\j:num. (f,j)`] >> simp[])
     >- (qexistsl [`1`, `\j:num. (f,j)`] >> simp[] >> decide_tac)
     >- (qexistsl [`2`, `\j:num. (f,j)`] >> simp[] >> decide_tac)) >>
-  qexists_tac `1` >> simp[]
+  simp[static_abort_terminal_asm_opcode_def] >> qexists_tac `1` >> simp[]
 QED
 
 Resume placed_static_emit_rows[istore]:
@@ -285,7 +288,7 @@ Resume placed_static_emit_rows[istore]:
   >- simp[]
   >- (rpt gen_tac >> simp[SimpLHS] >> strip_tac >> simp[])
   >- (qx_gen_tac `v` >> simp[SimpLHS] >> strip_tac >>
-      qpat_x_assum `v = (_,_)` SUBST1_TAC >> simp[] >>
+      qpat_x_assum `v = (_,_)` SUBST1_TAC >> simp[static_abort_terminal_asm_opcode_def] >>
       qexists_tac `0` >> simp[])
   >> simp[GSYM AND_IMP_INTRO, DISJ_IMP_THM]
 QED
@@ -348,7 +351,7 @@ Resume placed_static_emit_rows[assert]:
           >> simp[DISJ_IMP_THM] >> decide_tac)
       >- simp[GSYM AND_IMP_INTRO]
       >- (simp[GSYM AND_IMP_INTRO] >> decide_tac)
-      >- simp[GSYM AND_IMP_INTRO]
+      >- simp[GSYM AND_IMP_INTRO, static_abort_terminal_asm_opcode_def]
       >> simp[] >> decide_tac)
   >- simp[]
   >- simp[]
