@@ -62,21 +62,3 @@ Proof
   irule ac_query_before_closed >> simp[] >>
   qexistsl [`db`, `j`, `v`] >> simp[]
 QED
-
-(* Totality is cursor-local: a safe gap may compute inputs needed later. *)
-Theorem ac_cursor_safe_step_ok:
-  wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-  ac_cursor_inv fn bb idx s /\ idx < LENGTH bb.bb_instructions /\
-  ac_is_safe_between (EL idx bb.bb_instructions) /\
-  (!l. MEM (Label l) (EL idx bb.bb_instructions).inst_operands ==>
-       l IN FDOM s.vs_labels) ==>
-  ?s'. step_inst fuel ctx (EL idx bb.bb_instructions) s = OK s'
-Proof
-  rpt strip_tac >> irule safe_between_wf_step_ok >> simp[] >>
-  reverse conj_tac
-  >- (fs[fn_inst_wf_def, ac_cursor_inv_def] >> metis_tac[EL_MEM]) >>
-  Cases >> simp[eval_operand_def]
-  >- (strip_tac >> irule ac_cursor_use_defined >>
-      fs[ac_is_safe_between_def] >> metis_tac[]) >>
-  simp[FLOOKUP_DEF]
-QED

@@ -45,7 +45,6 @@ Definition ac_is_safe_between_def:
   ac_is_safe_between inst <=>
     ~is_terminator inst.inst_opcode /\
     ~is_volatile inst.inst_opcode /\
-    inst.inst_opcode <> PHI /\
     write_effects inst.inst_opcode = empty_effects /\
     read_effects inst.inst_opcode = empty_effects
 End

@@ -73,7 +73,7 @@ QED
 (* safe_between + inst_wf + operands evaluate ==> step_inst = OK *)
 Theorem safe_between_wf_step_ok:
   !inst (s:venom_state) fuel ctx.
-    ac_is_safe_between inst /\ inst_wf inst /\
+    ac_is_safe_between inst /\ inst.inst_opcode <> PHI /\ inst_wf inst /\
     (!op. MEM op inst.inst_operands ==> IS_SOME (eval_operand op s)) ==>
     ?s'. step_inst fuel ctx inst s = OK s'
 Proof
@@ -94,8 +94,7 @@ Proof
       venomEffectsTheory.all_effects_def,
       venomEffectsTheory.empty_effects_def,
       pred_setTheory.NOT_INSERT_EMPTY]) >>
-  `inst.inst_opcode <> PHI /\ inst.inst_opcode <> PARAM /\
-   inst.inst_opcode <> FMP_PARAM` by
+  `inst.inst_opcode <> PARAM /\ inst.inst_opcode <> FMP_PARAM` by
     (fs[ac_is_safe_between_def] >> rpt conj_tac >> strip_tac >>
      gvs[venomInstTheory.is_volatile_def]) >>
   `?s'. step_inst_base inst s = OK s'` by (
@@ -118,8 +117,7 @@ Theorem safe_between_step_is_some_mono:
     IS_SOME (lookup_var v s')
 Proof
   rpt strip_tac >>
-  `inst.inst_opcode <> PHI` by gvs[ac_is_safe_between_def] >>
-  metis_tac[step_inst_lookup_mono]
+  metis_tac[step_inst_ok_imp_not_phi, step_inst_lookup_mono]
 QED
 
 (* Paired GAS consumes the same reading on both sides, not an invisible step. *)

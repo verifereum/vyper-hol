@@ -62,6 +62,7 @@ Theorem ac_transform_function_correct:
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
     ir_supply_covers_fn su fn /\
     (!inst l. MEM inst (fn_insts fn) /\ ac_is_safe_between inst /\
+              inst.inst_opcode <> PHI /\
               MEM (Label l) inst.inst_operands ==> l IN FDOM s.vs_labels) /\
     s.vs_inst_idx = 0 /\ fn_entry_label fn = SOME s.vs_current_bb ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
