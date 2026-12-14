@@ -529,7 +529,7 @@ Resume body_append_case_prefix[immutable_entry]:
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (qexistsl_tac [`marks`,`p`] >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`cap`,`elem`,`env`,`r`,`shadow_sp`,`sp`,`tops`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
   >- (qx_genl_tac [`dst`,`dst_loc`] >> strip_tac >>
       qpat_assum `!b loc elem cap. r = _ ==> _`
         (qspecl_then [`dst`,`dst_loc`,`elem`,`cap`] (drule_then strip_assume_tac)) >>

@@ -784,7 +784,7 @@ Proof
   `ctor_immutable_kept lo [] cenv cx t tn1 copied tf` by
     (irule (Q.INST [`b` |-> `w2n (bw:256 word)`, `cap` |-> `type_memory_size tv`]
        return_copy_keeps_immutables) >>
-     qexistsl_tac [`bw`,`tv`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     qexistsl_tac [`bw`,`tv`] >> rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
      qx_genl_tac [`sid`,`name`,`off`,`ity`,`itv`] >> strip_tac >>
      `sid = NONE` by
        (CCONTR_TAC >>

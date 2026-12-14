@@ -90,11 +90,12 @@ Proof
        qpat_assum `evaluate_type _ (lowered_value_type ce e) = SOME tv`
          (fn ty => simp[REWRITE_RULE [eq] ty]))) >>
   simp_tac (srw_ss()) [wordsTheory.WORD_ADD_0] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  conj_tac
   >- (irule logStoreDataOriginPtrTheory.mem_agree_outside_window >>
       qexists_tac `{j | lo <= j}` >>
-      simp[mem_agree_outside_def] >> decide_tac)
-  >~ [`type_memory_size tv + w2n w <= lo`] >- decide_tac >>
+      simp[mem_agree_outside_def] >> decide_tac) >>
+  conj_tac
+  >- (qpat_assum `w2n w + type_memory_size tv <= lo` mp_tac >> decide_tac) >>
   qpat_x_assum `v = EL i vs` SUBST_ALL_TAC >>
   `val_wf tv (EL i vs)` by
     metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
@@ -106,17 +107,17 @@ Proof
     [`tn.t_mem`, `tu.t_mem`, `s.vs_memory`, `u.vs_memory`, `{j | lo <= j}`, `tv`, `EL i vs`, `w2n w`]
     ghostObservationPtrTheory.robust_val_in_memory_exterior_no_new_taint) >>
   simp_tac (srw_ss()) [arithmeticTheory.NOT_LESS_EQUAL] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac >>
-  let
-    fun below_lo index =
+  rpt conj_tac
+  >- (qpat_assum `val_wf tv (EL i vs)` ACCEPT_TAC)
+  >- (rpt strip_tac >> decide_tac)
+  >- (gen_tac >> disch_tac >>
       qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
-        (qspec_then index mp_tac) >> simp[]
-  in
-    all_tac
-    >>~- ([`mem_bytes_at j 1 u.vs_memory = _ (* g *)`], below_lo `j`)
-    >>~- ([`j IN tn.t_mem (* g *)`], below_lo `j`)
-    >> decide_tac
-  end
+        (drule_then (ACCEPT_TAC o CONJUNCT1)))
+  >- (rpt strip_tac >>
+      qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+        (drule_then (irule o CONJUNCT2)) >>
+      first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem abi_encode_argument_accesses[local]:
@@ -875,8 +876,25 @@ Resume abi_encode_vv_full_from_packaging[wrapped_row_execute]:
            `dst` |-> `dp`, `dst_offset` |-> `32+k`, `u` |-> `vstate`,
            `Gu` |-> `Gv`, `tu` |-> `tvstate`]
            abi_encode_saved_ctor_row_frame) o concl) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-       simp[Abbr `e`, Abbr `sv`, Abbr `v`]) >>
+     impl_tac
+     >- (rpt conj_tac
+         >- (qpat_assum `extcall_positional_post T DF lo d ctx func ce cx env [] args svs
+               sa st es s0 G0 tn0 H0 (INL vs) mid' G1 tn1 t` ACCEPT_TAC)
+         >- (qpat_assum `valid_horizon cx st0 H0 mid'.storage_trace` ACCEPT_TAC)
+         >- (qpat_assum `abi_encode_saved_state ctx func ce cx st0 mid' DF lo d st t G1 tn1
+               st.cs_next_id p N root dp (32+k) prefix _ vstate Gv tvstate` ACCEPT_TAC)
+         >- (qpat_assum `i < LENGTH args` ACCEPT_TAC)
+         >- (qpat_assum `Abbrev (e = EL i args)`
+               (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+         >- (qpat_assum `Abbrev (sv = EL i svs)`
+               (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+         >- (qpat_assum `Abbrev (v = EL i vs)`
+               (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+         >- (qpat_assum `ce.ce_is_ctor` ACCEPT_TAC)
+         >- (qpat_assum `vv_location sv = SOME LocCode` ACCEPT_TAC)
+         >- (qpat_assum `evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv`
+               ACCEPT_TAC) >>
+         qpat_assum `value_has_type tv v` ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST [`ee` |-> `mid'`,`se` |-> `st`,`shared` |-> `st.cs_next_id`,
     `pbase` |-> `p`,`capacity` |-> `N`,`dst` |-> `dp`,`dst_offset` |-> `32+k`,
@@ -1358,7 +1376,8 @@ Resume abi_encode_vv_full_from_packaging[standalone_restore_premises]:
   TRY (rename1 `sm.cs_next_var <= ready.cs_next_var` >> decide_tac >> NO_TAC) >>
   TRY (rename1 `sm.cs_next_id <= ready.cs_next_id` >> decide_tac >> NO_TAC) >>
   TRY (rename1 `_ ==> ~is_word_type (expr_type e)` >>
-       disch_tac >> first_assum ACCEPT_TAC)
+       disch_tac >> first_assum ACCEPT_TAC) >>
+  all_tac
   >~ [`ce.ce_is_ctor /\ vv_location sv = SOME LocCode /\ _ ==> _`] >-
     (strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> extcall_positional_post T DF lo d ctx
@@ -1430,7 +1449,7 @@ Resume abi_encode_vv_full_from_packaging[finish_payload]:
       mem_bytes_at a n actual.vs_memory = mem_bytes_at a n q.vs_memory)` by
     (qpat_assum `typed_copy_state_frame body_end p N q actual`
       (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def, typed_copy_frame_def]) >>
-     rpt conj_tac >> asm_rewrite_tac [] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
      qpat_assum `actual with <|vs_vars := _; vs_memory := _; vs_prev_bb := _;
         vs_current_bb := _; vs_inst_idx := _|> = q` (SUBST1_TAC o SYM) >>
      simp[copy_static_def]) >>
@@ -1739,8 +1758,7 @@ Resume abi_encode_vv_full_from_packaging[finish_post]:
      simp[mk_ptr_def]) >>
   qpat_assum `out = Var root` SUBST1_TAC >>
   qpat_assum `out' = Var root` SUBST1_TAC >>
-  simp[NoAsms, vv_location_def] >> rpt conj_tac >>
-  ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths))
+  simp[NoAsms, vv_location_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK actual,Gf,tf)`
         (qspec_then `DF H` ACCEPT_TAC))
   >- (irule (REWRITE_RULE [expr_type_def]
@@ -1763,8 +1781,7 @@ Resume abi_encode_vv_full_from_packaging[finish_post]:
         (qpat_assum `ci_mono sa st` (ACCEPT_TAC o cj 3 o REWRITE_RULE [ci_mono_def])) >>
       simp_tac (srw_ss()) [expr_type_def, read_result_def, return_def,
         expr_has_effect_def, wb_frame_gas_obs] >>
-      rpt conj_tac >>
-      ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths))
+      (rpt conj_tac >> TRY (first_assum ACCEPT_TAC))
       >- (disch_tac >>
           qpat_assum `~EXISTS expr_has_effect args ==> pure_frame ce func es sa s0 actual` irule >>
           qpat_x_assum `EVERY _ args` mp_tac >>

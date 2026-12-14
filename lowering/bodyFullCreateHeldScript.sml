@@ -2440,7 +2440,7 @@ Proof
   rpt (goal_assum (drule_at Any)) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!v ee G1 tn1 t. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
   qpat_assum `?marks. (!tail. _ = _) /\ _`
     (qx_choose_then `marks` strip_assume_tac) >>
   qexists_tac `marks` >> first_assum ACCEPT_TAC
@@ -10488,7 +10488,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac blueprint_scalar_suffix_cut_kept >>
   impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
      qx_genl_tac [`av`,`sv`,`ov`,`yw`,`sw`,`ow`,`ee`,`G1`,`tn1`,`t`,`marks`] >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
      qpat_assum `!av sv ov yw sw ow ee G1 tn1 t marks. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`

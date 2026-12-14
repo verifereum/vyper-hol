@@ -1395,19 +1395,6 @@ Proof
     source_memory_read_ranges_def,source_memory_write_ranges_def]
 QED
 
-Triviality pop_target_accesses:
-  !bt.
-    vyperTypeCallGraph$int_calls_expr_when T (target_to_expr bt) =
-      vyperTypeCallGraph$int_calls_target_when T bt /\
-    (!a. MEM a (vyperSubscriptOverlap$accesses_expr (target_to_expr bt)) ==>
-         MEM a (vyperSubscriptOverlap$accesses_target bt))
-Proof
-  ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-  simp[vyperSubscriptOverlapTheory.target_to_expr_def,
-       vyperSubscriptOverlapTheory.accesses_expr_def,
-       vyperTypeCallGraphTheory.int_calls_expr_def, listTheory.MEM_APPEND] >> metis_tac[]
-QED
-
 Triviality pop_ctor_immutable_kept:
   ctor_immutable_kept lo
     (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (target_to_expr bt))
@@ -1420,11 +1407,11 @@ Proof
   simp[ctor_immutable_kept_def, vyperSubscriptOverlapTheory.expr_accesses_def,
        vyperSubscriptOverlapTheory.accesses_expr_def,
        vyperSubscriptOverlapTheory.reached_functions_def,
-       vyperTypeCallGraphTheory.int_calls_expr_def, pop_target_accesses, listTheory.MEM_APPEND] >>
+       vyperTypeCallGraphTheory.int_calls_expr_def, targetPlaceSimCasesBaseTheory.pop_target_accesses, listTheory.MEM_APPEND] >>
   strip_tac >> qx_genl_tac [`src`, `id`, `off`, `imm_ty`, `itv`] >> strip_tac >>
   `~MEM (WriteAcc (StateRef (src,id)))
       (vyperSubscriptOverlap$accesses_expr (target_to_expr bt))` by
-    metis_tac[pop_target_accesses] >>
+    metis_tac[targetPlaceSimCasesBaseTheory.pop_target_accesses] >>
   qpat_assum `!src id off ty itv. _ ==> _ /\ _`
     (qspecl_then [`src`, `id`, `off`, `imm_ty`, `itv`] mp_tac) >> simp[]
 QED

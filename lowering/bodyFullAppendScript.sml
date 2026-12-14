@@ -8370,7 +8370,7 @@ Resume append_nested_target_reference_core_kept[array]:
       simp[] >> strip_tac >>
       drule_all_then strip_assume_tac append_target_array_capture_code >>
       irule append_reference_index_join >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
       >- (gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
           simp[storage_trace_frame_extend_place,storage_trace_frame_return])
       >- (qexists_tac `tops` >> simp[]) >>
@@ -8383,7 +8383,7 @@ Resume append_nested_target_reference_core_kept[array]:
       qpat_assum `gas_admissible (eval_target_reference cx (SubscriptTarget bt e)) _ es`
         (irule_at Any) >>
       qexistsl_tac [`tn0`,`src`,`rb`,`pv`,`marks`,`G0`] >>
-      BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      BETA_TAC >> rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
       >- (qx_genl_tac [`marks2`,`v`,`mid2`,`G2`,`tn2`,`t2`] >> strip_tac >>
           qabbrev_tac `igs = gas_explicit marks2 t1.vs_gas_readings` >>
           `valid_horizon cx st0 (storage_trace_horizon mid2.storage_trace) mid2.storage_trace` by
@@ -8393,7 +8393,7 @@ Resume append_nested_target_reference_core_kept[array]:
           `array_tail_packet cenv.ce_modules exps tops DF lo d ctx func cenv cx env bt e es et bd
             st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v bs igs
             mid1 t1 G1 tn1 mid2 t2 G2 tn2` by
-            (irule append_array_reference_packet >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+            (irule append_array_reference_packet >> rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
              >- (qexists_tac `src` >> first_assum ACCEPT_TAC)
              >- (rpt strip_tac >> qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> (?tags. _) /\ _`
                    (drule_then strip_assume_tac) >> simp[])
@@ -8404,12 +8404,12 @@ Resume append_nested_target_reference_core_kept[array]:
               cenv cx s0 tn0 t2 tn2` by
             (irule bodyFullTargetSubscriptTheory.target_subscript_ctor_immutable_kept >> qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
           irule append_reference_array_join_with_declared >>
-          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+          rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
           qhdtm_assum `array_tail_packet` (irule_at Any) >>
           qpat_assum `compile_target_reference _ _ bt sa = ((rb,anc),sm)` (irule_at Any) >>
-          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-          qpat_assum `?tags. LIST_REL (C sm mid1 G1 tn1 t1) src tags /\ _` strip_assume_tac >>
-          qexists_tac `tags` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
+          simp_tac bool_ss [AND_CLAUSES] >>
+          qpat_assum `?tags. LIST_REL (C sm mid1 G1 tn1 t1) src tags /\ _` ACCEPT_TAC) >>
       simp[Abbr `bs`]
 QED
 
@@ -8785,149 +8785,6 @@ QED
 
 (* Declaration evidence is independent of the current source and machine
  * states. Keep it alongside the observations on the very same tags. *)
-Theorem append_nested_target_reference_declared_full:
-  !cenv cx. ?C.
-    C = (\sb ee G tn t site tag.
-      ?pv v before after child extra.
-        site = (pv,ValueSubscript v) /\
-        extend_place cx pv (ValueSubscript v) before = (INL child,after) /\
-        ee.storage_trace = after.storage_trace ++ extra /\
-        case tag of
-          NONE =>
-            (?tr slot kt vt. pv = HashMapRef tr slot kt vt) \/
-            (?i etv cap. v = IntV i /\ 0 <= i /\ Num i < cap /\
-              ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
-                lookup_scopes id before.scopes = SOME entry /\
-                subscripts_type entry.type path = SOME (ArrayTV etv (Fixed cap))) \/
-               (?tr slot. pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Fixed cap)))))) \/
-            (?i tvs. v = IntV i /\ 0 <= i /\ Num i < LENGTH tvs /\
-              ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
-                lookup_scopes id before.scopes = SOME entry /\
-                subscripts_type entry.type path = SOME (TupleTV tvs)) \/
-               (?tr slot. pv = PlaceR (StoragePlace tr slot (TupleTV tvs)))))
-        | SOME (bop,iop,loc) =>
-          ?et cap i b. v = IntV i /\ 0 <= i /\ Num i < cap /\
-            eval_operand bop t = SOME b /\ eval_operand iop t = SOME (n2w (Num i)) /\
-            place_ptr_rel cenv cx t pv b (SOME loc) (Type (ArrayT et (Dynamic cap))) /\
-            (!x. bop = Var x \/ iop = Var x ==> not_fresh_at sb x) /\
-            local_ptrs_reserved cenv sb /\
-            target_ptr_ok cenv pv (bop,SOME loc,SOME (ValPT (ArrayT et (Dynamic cap)))) G tn t /\
-            op_taint tn iop = {} /\ op_prov G iop = NONE /\
-            ((?id path entry etv vs.
-              pv = PlaceR (MemoryPlace id path) /\ loc = LocMemory /\
-              lookup_scopes id before.scopes = SOME entry /\
-              evaluate_type (get_tenv cx) et = SOME etv /\
-              subscripts_type entry.type path = SOME (ArrayTV etv (Dynamic cap)) /\
-              evaluate_subscripts entry.type entry.value path = INL (ArrayV (DynArrayV vs)) /\
-              Num i < LENGTH vs) \/
-             (?tr slot etv bt init seen hist.
-               pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Dynamic cap))) /\
-               loc = slot_loc tr /\ evaluate_type (get_tenv cx) et = SOME etv /\
-               eval_base_place cx bt init = (INL pv,seen) /\
-               before.storage_trace = seen.storage_trace ++ hist /\
-               Num i < w2n (lookup_storage slot (get_storage cx before tr))))) /\
-    (!sa sb mid ee G tn t J tj u site tag.
-      ci_mono sa sb /\ C sa mid G tn t site tag /\
-      (?extra. ee.storage_trace = mid.storage_trace ++ extra) /\
-      u.vs_labels = t.vs_labels /\
-      (!x w. not_fresh_at sa x /\ lookup_var x t = SOME w ==> lookup_var x u = SOME w) /\
-      (!x. not_fresh_at sa x ==> FLOOKUP J x = FLOOKUP G x /\
-          op_taint tj (Var x) = op_taint tn (Var x)) ==>
-      C sb ee J tj u site tag) /\
-    (!bt H ctx func es sa sb s0 st mid pv src ty r t.
-      eval_target_reference cx bt st = (INL (pv,src),mid) /\
-      target_post H ctx func cenv cx es sa sb s0 mid pv (Type ty) r t ==>
-      ?p. pv = PlaceR p /\ get_place pv mid = (INL p,mid) /\
-          eval_target_place cx bt st = (INL p,mid)) /\
-    (!bt DF lo d PG tops ctx shadow_ctx func shadow_func env es st0 vt
-        sa sb shadow_sa shadow_sb r ir s0 G0 tn0.
-      contract_inv cenv.ce_modules exps ctx cenv cx /\
-      module_body_inv cenv.ce_modules cenv.ce_module tops cenv cx /\
-      shadow_body_inv_mods cenv.ce_modules exps ctx shadow_ctx /\
-      body_base_target_full_ok_mods cenv.ce_modules exps cx bt /\
-      body_const_cells_agree cenv.ce_modules cx env es /\
-      target_pre_mods cenv.ce_modules cenv cx env bt es /\
-      type_place_target env bt = SOME vt /\
-      compile_target_reference compile_expr cenv bt sa = ((r,ir),sb) /\
-      compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
-        (gas_shadow_target bt) shadow_sa = (r,shadow_sb) /\
-      gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
-      gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
-      gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
-      MEM shadow_func shadow_ctx.ctx_functions /\ fn_has_code sa sb func /\
-      fn_has_code shadow_sa shadow_sb shadow_func /\ fn_inst_ids_distinct func /\
-      local_ptrs_reserved cenv sa /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-      gas_admissible (eval_target_reference cx bt)
-        (\res. target_res_ok (case res of INL _ => INL (Value NoneV) | INR exc => INR exc)) es /\
-      return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
-      (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
-      (!H. valid_horizon cx st0 H es.storage_trace ==>
-        stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
-        ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
-      s0.vs_current_bb = sa.cs_current_bb /\ s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
-        (eval_target_reference cx bt) (es,s0,G0,tn0)
-        (\H res ee G tn t. ?pv src. res = INL (pv,src) /\
-          (?tags. LIST_REL (\site tag. C sb ee G tn t site tag /\
-            (!id path sel. site = (PlaceR (MemoryPlace id path),sel) /\ tag = NONE ==>
-              ?ty root_ty i. cenv.ce_var_type id = SOME ty /\
-                evaluate_type (get_tenv cx) ty = SOME root_ty /\
-                sel = ValueSubscript (IntV i) /\ 0 <= i /\
-                ((?etv cap. subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
-                             Num i < cap) \/
-                 (?tvs. subscripts_type root_ty path = SOME (TupleTV tvs) /\
-                        Num i < LENGTH tvs)))) src tags /\
-            ir = MAP THE (FILTER IS_SOME tags)) /\
-          target_post H ctx func cenv cx es sa sb s0 ee pv vt r t /\
-          t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-          alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-          s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-          target_ptr_ok cenv pv r G tn t /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
-        (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
-          (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s)))
-Proof
-  rpt gen_tac >> qspecl_then [`cenv`,`cx`] strip_assume_tac append_reference_capture_model >>
-  qexists_tac `C` >> conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `C = _` kall_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- (rpt strip_tac >> drule_all_then ACCEPT_TAC append_nested_reference_place_project) >>
-  match_mp_tac (BETA_RULE (Q.INST
-    [`C` |-> `\sb ee G tn t site tag. C sb ee G tn t site tag /\
-      (!id path sel. site = (PlaceR (MemoryPlace id path),sel) /\ tag = NONE ==>
-        ?ty root_ty i. cenv.ce_var_type id = SOME ty /\
-          evaluate_type (get_tenv cx) ty = SOME root_ty /\
-          sel = ValueSubscript (IntV i) /\ 0 <= i /\
-          ((?etv cap. subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
-                       Num i < cap) \/
-           (?tvs. subscripts_type root_ty path = SOME (TupleTV tvs) /\
-                  Num i < LENGTH tvs)))`]
-    append_nested_target_reference_core)) >>
-  conj_tac
-  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      conj_tac >- (qpat_assum `!a b c d G tn t J tj u site tag. _ ==> C _ _ _ _ _ _ _` irule >>
-                   qpat_assum `C sa mid G tn t site tag` (irule_at Any) >>
-                   simp[]) >>
-      first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (rpt gen_tac >> simp[] >> disch_tac >>
-      qpat_assum `!sb ee G tn t tr slot kt vt v before child. _ ==> C _ _ _ _ _ _ _` irule >>
-      qexistsl_tac [`before`,`child`] >> first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      conj_tac
-      >- (qpat_assum `!a b c d t pv v child tag et bd bt init seen iop. _ ==> C _ _ _ _ _ _ _` irule >>
-          conj_tac >- (qexists_tac `child` >> simp[]) >>
-          qpat_assum `(case _ of Fixed _ => _ | Dynamic _ => _)` (irule_at Any)) >>
-      simp[] >> metis_tac[]) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  conj_tac
-  >- (qpat_assum `!a b c d t pv i child tvs. _ ==> C a b c d t (pv,ValueSubscript (IntV i)) NONE`
-        (qspecl_then [`sb`,`ee`,`G`,`tn`,`t`,`pv`,`i`,`child`,`tvs`] mp_tac) >> simp[]) >>
-  simp[] >> metis_tac[]
-QED
-
 Theorem append_nested_target_reference_declared_full_kept:
   !cenv cx. ?C.
     C = (\sb ee G tn t site tag.
@@ -9070,6 +8927,133 @@ Proof
   >- (qpat_assum `!a b c d t pv i child tvs. _ ==> C a b c d t (pv,ValueSubscript (IntV i)) NONE`
         (qspecl_then [`sb`,`ee`,`G`,`tn`,`t`,`pv`,`i`,`child`,`tvs`] mp_tac) >> simp[]) >>
   simp[] >> metis_tac[]
+QED
+
+Theorem append_nested_target_reference_declared_full:
+  !cenv cx. ?C.
+    C = (\sb ee G tn t site tag.
+      ?pv v before after child extra.
+        site = (pv,ValueSubscript v) /\
+        extend_place cx pv (ValueSubscript v) before = (INL child,after) /\
+        ee.storage_trace = after.storage_trace ++ extra /\
+        case tag of
+          NONE =>
+            (?tr slot kt vt. pv = HashMapRef tr slot kt vt) \/
+            (?i etv cap. v = IntV i /\ 0 <= i /\ Num i < cap /\
+              ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
+                lookup_scopes id before.scopes = SOME entry /\
+                subscripts_type entry.type path = SOME (ArrayTV etv (Fixed cap))) \/
+               (?tr slot. pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Fixed cap)))))) \/
+            (?i tvs. v = IntV i /\ 0 <= i /\ Num i < LENGTH tvs /\
+              ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
+                lookup_scopes id before.scopes = SOME entry /\
+                subscripts_type entry.type path = SOME (TupleTV tvs)) \/
+               (?tr slot. pv = PlaceR (StoragePlace tr slot (TupleTV tvs)))))
+        | SOME (bop,iop,loc) =>
+          ?et cap i b. v = IntV i /\ 0 <= i /\ Num i < cap /\
+            eval_operand bop t = SOME b /\ eval_operand iop t = SOME (n2w (Num i)) /\
+            place_ptr_rel cenv cx t pv b (SOME loc) (Type (ArrayT et (Dynamic cap))) /\
+            (!x. bop = Var x \/ iop = Var x ==> not_fresh_at sb x) /\
+            local_ptrs_reserved cenv sb /\
+            target_ptr_ok cenv pv (bop,SOME loc,SOME (ValPT (ArrayT et (Dynamic cap)))) G tn t /\
+            op_taint tn iop = {} /\ op_prov G iop = NONE /\
+            ((?id path entry etv vs.
+              pv = PlaceR (MemoryPlace id path) /\ loc = LocMemory /\
+              lookup_scopes id before.scopes = SOME entry /\
+              evaluate_type (get_tenv cx) et = SOME etv /\
+              subscripts_type entry.type path = SOME (ArrayTV etv (Dynamic cap)) /\
+              evaluate_subscripts entry.type entry.value path = INL (ArrayV (DynArrayV vs)) /\
+              Num i < LENGTH vs) \/
+             (?tr slot etv bt init seen hist.
+               pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Dynamic cap))) /\
+               loc = slot_loc tr /\ evaluate_type (get_tenv cx) et = SOME etv /\
+               eval_base_place cx bt init = (INL pv,seen) /\
+               before.storage_trace = seen.storage_trace ++ hist /\
+               Num i < w2n (lookup_storage slot (get_storage cx before tr))))) /\
+    (!sa sb mid ee G tn t J tj u site tag.
+      ci_mono sa sb /\ C sa mid G tn t site tag /\
+      (?extra. ee.storage_trace = mid.storage_trace ++ extra) /\
+      u.vs_labels = t.vs_labels /\
+      (!x w. not_fresh_at sa x /\ lookup_var x t = SOME w ==> lookup_var x u = SOME w) /\
+      (!x. not_fresh_at sa x ==> FLOOKUP J x = FLOOKUP G x /\
+          op_taint tj (Var x) = op_taint tn (Var x)) ==>
+      C sb ee J tj u site tag) /\
+    (!bt H ctx func es sa sb s0 st mid pv src ty r t.
+      eval_target_reference cx bt st = (INL (pv,src),mid) /\
+      target_post H ctx func cenv cx es sa sb s0 mid pv (Type ty) r t ==>
+      ?p. pv = PlaceR p /\ get_place pv mid = (INL p,mid) /\
+          eval_target_place cx bt st = (INL p,mid)) /\
+    (!bt DF lo d PG tops ctx shadow_ctx func shadow_func env es st0 vt
+        sa sb shadow_sa shadow_sb r ir s0 G0 tn0.
+      contract_inv cenv.ce_modules exps ctx cenv cx /\
+      module_body_inv cenv.ce_modules cenv.ce_module tops cenv cx /\
+      shadow_body_inv_mods cenv.ce_modules exps ctx shadow_ctx /\
+      body_base_target_full_ok_mods cenv.ce_modules exps cx bt /\
+      body_const_cells_agree cenv.ce_modules cx env es /\
+      target_pre_mods cenv.ce_modules cenv cx env bt es /\
+      type_place_target env bt = SOME vt /\
+      compile_target_reference compile_expr cenv bt sa = ((r,ir),sb) /\
+      compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
+        (gas_shadow_target bt) shadow_sa = (r,shadow_sb) /\
+      gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
+      gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
+      gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
+      MEM shadow_func shadow_ctx.ctx_functions /\ fn_has_code sa sb func /\
+      fn_has_code shadow_sa shadow_sb shadow_func /\ fn_inst_ids_distinct func /\
+      local_ptrs_reserved cenv sa /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+      gas_admissible (eval_target_reference cx bt)
+        (\res. target_res_ok (case res of INL _ => INL (Value NoneV) | INR exc => INR exc)) es /\
+      return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
+      (!H. valid_horizon cx st0 H es.storage_trace ==>
+        stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
+        ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
+      s0.vs_current_bb = sa.cs_current_bb /\ s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+        (eval_target_reference cx bt) (es,s0,G0,tn0)
+        (\H res ee G tn t. ?pv src. res = INL (pv,src) /\
+          (?tags. LIST_REL (\site tag. C sb ee G tn t site tag /\
+            (!id path sel. site = (PlaceR (MemoryPlace id path),sel) /\ tag = NONE ==>
+              ?ty root_ty i. cenv.ce_var_type id = SOME ty /\
+                evaluate_type (get_tenv cx) ty = SOME root_ty /\
+                sel = ValueSubscript (IntV i) /\ 0 <= i /\
+                ((?etv cap. subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
+                             Num i < cap) \/
+                 (?tvs. subscripts_type root_ty path = SOME (TupleTV tvs) /\
+                        Num i < LENGTH tvs)))) src tags /\
+            ir = MAP THE (FILTER IS_SOME tags)) /\
+          target_post H ctx func cenv cx es sa sb s0 ee pv vt r t /\
+          t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+          target_ptr_ok cenv pv r G tn t /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
+          (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s)))
+Proof
+  rpt gen_tac >>
+  qspecl_then [`cenv`,`cx`]
+    (qx_choose_then `C` (map_every assume_tac o CONJUNCTS))
+    append_nested_target_reference_declared_full_kept >>
+  qexists_tac `C` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >>
+  disch_then (fn pre =>
+    qpat_assum `!bt DF lo d PG tops ctx shadow_ctx func shadow_func env es st0 vt
+        sa sb shadow_sa shadow_sb r ir s0 G0 tn0. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+      (assume_tac o C MATCH_MP pre o Q.SPECL [`bt`,`DF`,`lo`,`d`,`PG`,`tops`,`ctx`,`shadow_ctx`,`func`,
+        `shadow_func`,`env`,`es`,`st0`,`vt`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`r`,`ir`,`s0`,`G0`,`tn0`])) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  qhdtm_assum `gas_outcome_full_mods` (irule_at Any) >>
+  BETA_TAC >> conj_tac
+  >- (rpt gen_tac >>
+      disch_then (qx_choosel_then [`pv`,`src`] (map_every assume_tac o CONJUNCTS)) >>
+      qexistsl_tac [`pv`,`src`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[NoAsms]
 QED
 
 Theorem append_recheck_snoc_split:
@@ -10421,11 +10405,7 @@ Triviality append_accesses_include:
     MEM (WriteAcc (StateRef (src,id))) (stmts_accesses mods [Append t e])
 Proof
   strip_tac >>
-  `!t. int_calls_expr (target_to_expr t) = int_calls_target t /\
-       !a. MEM a (accesses_expr (target_to_expr t)) ==> MEM a (accesses_target t)` by
-    (recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-     simp[target_to_expr_def,int_calls_expr_def,accesses_expr_def,MEM_APPEND] >>
-     metis_tac[]) >>
+  assume_tac targetPlaceSimCasesBaseTheory.pop_target_accesses >>
   `!t key. target_root t = TopLevelNameTarget key ==>
            MEM (WriteAcc (StateRef key)) (accesses_target t)` by
     (recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>

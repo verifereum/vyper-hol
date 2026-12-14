@@ -12463,7 +12463,7 @@ Proof
   qpat_assum `evaluate_type _ (lowered_value_type ce e) = SOME tv` (irule_at Any) >>
   qpat_assum `ghost_kept_at lo ce es sa G0 tn0 s0 Gf tnf` (irule_at Any) >>
   qexists_tac `snap` >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
   >- (rpt strip_tac >>
       match_mp_tac (Q.INST [`u` |-> `u`, `tu` |-> `tnf`]
         ctor_immutable_kept_compose_same) >>

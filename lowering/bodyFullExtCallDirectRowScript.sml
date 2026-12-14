@@ -182,9 +182,9 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
   mp_tac (Q.INST [`su` |-> `su1`,`sb` |-> `su2`,`cursor` |-> `Var p`,
     `u` |-> `u1`,`Gu` |-> `G1`,`tu` |-> `t1`] abi_encode_saved_restore_row_pure_lo_frame) >>
   impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
       >~ [`ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`]
-      >- (disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+      >- (disch_tac >> conj_tac >- ACCEPT_TAC TRUTH >>
           qpat_assum `u1.vs_memory = u.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
           qpat_assum `t1.t_mem = tu.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
           qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`
@@ -325,9 +325,9 @@ Resume abi_encode_saved_row_open_pure[static]:
   mp_tac (Q.INST [`su` |-> `su1`,`sb` |-> `su2`,`u` |-> `u1`,
     `Gu` |-> `G1`,`tu` |-> `t1`] abi_encode_saved_restore_row_pure_lo_frame) >>
   impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
       >~ [`ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`]
-      >- (disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+      >- (disch_tac >> conj_tac >- ACCEPT_TAC TRUTH >>
           qpat_assum `u1.vs_memory = u.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
           qpat_assum `t1.t_mem = tu.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
           qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`

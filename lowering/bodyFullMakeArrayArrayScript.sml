@@ -19,27 +19,6 @@ Ancestors
 
 val _ = Parse.hide "base";
 
-Theorem make_array_arg_accesses[local]:
-  MEM a (FLAT (MAP (expr_accesses mods) args)) ==>
-  MEM a (expr_accesses mods (Builtin ann (MakeArray elem n) args))
-Proof
-  simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  gen_tac >> strip_tac >>
-  `!xs e. MEM e xs ==> !acc. MEM acc (accesses_expr e) ==>
-     MEM acc (accesses_exprs xs)` by
-    (Induct >> simp[vyperSubscriptOverlapTheory.accesses_expr_def, MEM_APPEND] >>
-     metis_tac[]) >>
-  qpat_x_assum `MEM _ (expr_accesses _ _)` mp_tac >>
-  simp[vyperSubscriptOverlapTheory.expr_accesses_def,
-       vyperSubscriptOverlapTheory.accesses_expr_def,
-       vyperSubscriptOverlapTheory.risky_builtin_def,
-       vyperSubscriptOverlapTheory.reached_functions_def,
-       vyperTypeCallGraphTheory.int_calls_expr_def,
-       vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP,
-       listTheory.MEM_nub, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  metis_tac[]
-QED
-
 Theorem make_array_vv_sim_full_conditional:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty ann et n args es.
     ^(rhs (concl (PURE_REWRITE_RULE [make_array_completed_def]
@@ -325,7 +304,7 @@ Resume make_array_vv_sim_full_conditional[package]:
      decide_tac) >>
   irule ctor_immutable_kept_accesses_mono >>
   qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) args)` >>
-  conj_tac >- simp[make_array_arg_accesses] >>
+  conj_tac >- simp[exprSimAggregateSourceTheory.make_array_arg_accesses] >>
   irule (SRULE [APPEND] (Q.INST [`as1` |-> `[]`] ctor_immutable_kept_append)) >>
   qexistsl_tac [`sj`, `tnj`] >> simp[]
 QED

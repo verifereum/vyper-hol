@@ -18,24 +18,6 @@ Ancestors exprSimDefs[qualified,ignore_grammar]
 
 val _ = Parse.hide "base";
 
-Theorem make_tuple_argument_accesses[local]:
-  MEM acc (FLAT (MAP (expr_accesses mods) args)) ==>
-  MEM acc (expr_accesses mods (Builtin a (MakeArray NONE n) args))
-Proof
-  `accesses_exprs args = FLAT (MAP accesses_expr args)` by
-    (Induct_on `args` >> simp[vyperSubscriptOverlapTheory.accesses_expr_def]) >>
-  simp[MEM_FLAT,MEM_MAP,PULL_EXISTS] >> qx_gen_tac `e` >> strip_tac >>
-  qpat_x_assum `MEM acc (expr_accesses mods e)` mp_tac >>
-  simp[NoAsms,vyperSubscriptOverlapTheory.expr_accesses_def,
-       vyperSubscriptOverlapTheory.reached_functions_def,
-       vyperSubscriptOverlapTheory.accesses_expr_def,
-       vyperSubscriptOverlapTheory.risky_builtin_def,
-       vyperTypeCallGraphTheory.int_calls_expr_def,
-       vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP] >>
-  qpat_assum `accesses_exprs args = _` (rewrite_tac o single) >>
-  simp[MEM_nub,MEM_FLAT,MEM_MAP,PULL_EXISTS] >> metis_tac[]
-QED
-
 Theorem make_tuple_vv_sim_full_conditional:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty ann n args es.
     ^(rhs (concl (PURE_REWRITE_RULE [make_array_completed_def]
@@ -196,7 +178,7 @@ Resume make_tuple_vv_sim_full_conditional[package]:
            qpat_assum `ctor_immutable_kept lo (FLAT _) cenv cx si tni t tn'`
              (mp_tac o MATCH_MP ctor_immutable_kept_append o CONJ alloc)) >>
          simp[]) >>
-     simp[make_tuple_argument_accesses]) >>
+     simp[exprSimAggregateSourceTheory.make_array_arg_accesses]) >>
   `make_array_completed H (DF H) lo d ctx func cenv cx env
     (Builtin (TupleT tys) (MakeArray NONE n) args) es sa sm sb s0 si
     G0 tn0 ee (ArrayV (TupleV vs)) (TupleTV tvs) (w2n (w:256 word))

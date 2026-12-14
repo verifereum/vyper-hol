@@ -276,7 +276,7 @@ Theorem bop_operands_full_cps_exit:
     (es,s0,G0,tn0) Q R
 Proof
   strip_tac >> match_mp_tac bop_operands_full_cps_exit_kept >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!left v1 mid G1 tn1 t right v2 fin G2 tn2 u. _`
     (qspecl_then [`left`, `v1`, `mid`, `G1`, `tn1`, `t`, `right`, `v2`, `fin`, `G2`, `tn2`, `u`]
@@ -365,7 +365,7 @@ Theorem bop_word_operands_full_cps_exit_kept:
 Proof
   strip_tac >> mp_tac bop_operands_full_cps_exit_kept >>
   (impl_tac >-
-    (simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    (simp[] >> rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
      metis_tac[word_value_type_word])) >> simp[]
 QED
 

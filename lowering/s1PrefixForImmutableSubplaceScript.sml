@@ -267,46 +267,6 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[apply_snapshot
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[frame]:
-  qpat_assum `IS_SOME _ ==> _`
-    (drule_then (DISJ_CASES_THEN2 (qx_choose_then `va` assume_tac)
-      (qx_choosel_then [`src`,`name`,`path`,`attrs`,`tail`,`rt`,`root`,`av0`,`pav`]
-         (map_every assume_tac o CONJUNCTS))))
-  >- (`valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
-        fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
-        (drule_then (map_every assume_tac o CONJUNCTS o
-           REWRITE_RULE [for_array_expr_endpoint_def])) >>
-      rewrite_tac[for_nonslot_code_frame_def] >>
-      qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `ArrayV va` mp_tac) >>
-      Cases_on `vv` >> simp[contextTheory.vv_location_def,
-         compileEnvTheory.is_word_type_def,compileEnvTheory.is_bytestring_type_def]) >>
-  qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
-  qpat_x_assum `nid = (src,name)` SUBST_ALL_TAC >>
-  drule_then strip_assume_tac type_stmt_for_projection >>
-  drule_at_then (Pat `eval_expr cx e start = _`) drule_all exprSimSourceTheory.expr_body_pre_eval_result >>
-  strip_tac >>
-  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
-    (drule_then (MATCH_ACCEPT_TAC o MATCH_MP contract_inv_singleton_source_modules)
-       bodySimTheory.body_inv_contract) >>
-  `~cx_const_name cx (src,name)` by
-    (strip_tac >> drule_all_then strip_assume_tac bodySimTheory.body_inv_const_name_not_root >> fs[]) >>
-  `evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME (ArrayTV tyv bd)` by
-    (drule_at_then (Pat `eval_expr cx e start = _`) drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-     strip_tac >>
-     `evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME tvt` by metis_tac[] >>
-     drule_then strip_assume_tac vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> gvs[]) >>
-  `cx_tops cx = tops` by
-    metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
-  `expr_sim_inv_mods [(NONE,tops)] cenv cx env em /\
-   ~cx_const_name_mods [(NONE,tops)] (src,name)` by
-    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def,
-       exprSimHypsDefsTheory.cx_const_name_split_def] >>
-  gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC
-    (Q.INST [`mods` |-> `[(NONE,tops)]`] selected_array_code_frame)
-QED
-*)
 Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[frame]:
   qpat_assum `IS_SOME _ ==> _`
     (drule_then (DISJ_CASES_THEN2 (qx_choose_then `va` assume_tac)

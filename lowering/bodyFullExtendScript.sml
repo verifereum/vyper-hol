@@ -235,11 +235,7 @@ Triviality extend_accesses_include:
     MEM (WriteAcc (StateRef (src,id))) (stmts_accesses mods [Extend t e])
 Proof
   strip_tac >>
-  `!t. int_calls_expr (target_to_expr t) = int_calls_target t /\
-       !a. MEM a (accesses_expr (target_to_expr t)) ==> MEM a (accesses_target t)` by
-    (recInduct base_assignment_target_induct >>
-     simp[target_to_expr_def,int_calls_expr_def,accesses_expr_def,MEM_APPEND] >>
-     metis_tac[]) >>
+  assume_tac targetPlaceSimCasesBaseTheory.pop_target_accesses >>
   `!t key. target_root t = TopLevelNameTarget key ==>
            MEM (WriteAcc (StateRef key)) (accesses_target t)` by
     (recInduct base_assignment_target_induct >>

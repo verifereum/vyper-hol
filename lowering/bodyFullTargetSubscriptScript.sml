@@ -1829,7 +1829,7 @@ Resume target_subscript_sim_full[continuation]:
         (Cases_on `SND (SND rb)` >> gvs[] >>
          rename1 `SND (SND rb) = SOME pt` >> Cases_on `pt` >> gvs[]) >>
       irule target_subscript_ordinary_cont_full >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
       >- (qexists_tac `marks` >> simp[]) >>
       qexistsl_tac [`bvt`,`env`,`exps`,`iop`,`mods`,`rb`,
                     `shadow_func`,`shadow_sm`,`shadow_sn`,`sm`,`index_sn`,`tops`] >>

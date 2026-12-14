@@ -6,34 +6,6 @@ Ancestors
   bodySim typedMemoryCopy vyperTypeEnv vyperTypeInvariants vyperStorageWritePreservation
   moduleVariableKeyProps bodyInvMetadataProps list alist finite_map
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_then assume_tac expr_sim_inv_mods_env >>
-  fs[type_place_target_TopLevelNameTarget]
-  >- (
-    `IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by
-      (first_x_assum irule >> simp[accesses_stmt_def, accesses_expr_def]) >>
-    `FLOOKUP env.bare_globals (src,id) = SOME (ArrayT elem (Dynamic cap))` by
-      (qpat_assum `env_consistent env cx es`
-         (strip_assume_tac o REWRITE_RULE [env_consistent_def, env_context_consistent_def]) >>
-       qpat_assum `!src id ty. FLOOKUP env.bare_global_assignable _ = SOME _ ==> _`
-         (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-    `?off. FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off)` by
-      (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
-         (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
-       qpat_assum `!src id ty. FLOOKUP env.bare_globals _ = SOME _ /\ _ ==> _`
-         (qspecl_then [`src`,`id`,`ArrayT elem (Dynamic cap)`] mp_tac) >>
-       (impl_tac >- simp[]) >> disch_then (mp_tac o CONJUNCT2) >>
-       (impl_tac >- first_assum ACCEPT_TAC) >>
-       POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
-    fs[stmt_exprs_ok_def, alloc_limits_stmt_def, target_in_immutables_def]) >>
-  drule_all_then strip_assume_tac env_consistent_toplevel_storage_static >>
-  gvs[optionTheory.IS_SOME_EXISTS] >>
-  drule_then strip_assume_tac find_var_decl_storage_mem >>
-  gvs[] >> drule_then strip_assume_tac vyperTypeValuesTheory.evaluate_type_ArrayT_cases >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem append_linked_storage_target:
   expr_sim_inv_mods mods cenv cx env es /\
   type_place_target env (TopLevelNameTarget (src,id)) =

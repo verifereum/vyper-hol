@@ -89,7 +89,7 @@ Proof
   mp_tac (Q.INST [`env` |-> `get_tenv cx`, `st` |-> `a`, `en` |-> `c`,
     `d` |-> `pbase+dst_offset`, `b` |-> `pbase`, `cap` |-> `capacity-dst_offset`, `owner` |-> `shared`,
     `s` |-> `u`, `G` |-> `Gu`, `tn` |-> `tu`] abi_encode_values_word_prefix) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >> decide_tac) >>
+  impl_tac >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >> simp[] >> decide_tac) >>
   disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
   irule abi_encode_saved_state_phase_pure_lo_frame >>

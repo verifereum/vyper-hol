@@ -256,7 +256,7 @@ Proof
         `su` |-> `a`,`en` |-> `c`, `u` |-> `vvstate`, `Gu` |-> `Gv`, `tu` |-> `tvstate`,
         `off` |-> `ofst`, `cursor_inst` |-> `ci`] abi_encode_saved_row) >>
       impl_tac
-      >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY REFL_TAC
+      >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
           >~ [`cenv.ce_is_ctor /\ vv_location sv = SOME LocCode /\ _ ==> _`]
           >- (mp_tac (Q.INST [`ce` |-> `cenv`,`saved` |-> `sv`,
                 `ty` |-> `lowered_value_type cenv e`,`u` |-> `vvstate`,

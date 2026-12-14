@@ -315,17 +315,15 @@ Proof
        `D` |-> `(DF:((bool # bytes32 # type_value) list # num list) -> dead) hz`]
        (horizonTypeLib.at_horizon_named "H" extcall_request_saved_ctor_read)) >>
      impl_tac
-     >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY REFL_TAC >>
-         TRY (qexists_tac `raw` >> asm_rewrite_tac[]) >>
-         TRY (qpat_assum `!H. dead_lo_ok H (DF H) lo ce cx`
-                (ACCEPT_TAC o Q.SPEC `hz`)) >>
+     >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o cons REFL_CLAUSE o map EQT_INTRO)
+         >- (qexists_tac `raw` >> asm_rewrite_tac[]) >>
          qx_genl_tac [`rt`,`w1`] >> strip_tac >>
          `?w0. eval_operand (vv_operand saved) s = SOME w0` by
            (irule target_saved_operand_exists >> goal_assum (drule_at Any) >> simp[]) >>
          `eval_operand (vv_operand saved) u = SOME w0` by
            (qspecl_then [`vv_operand saved`,`front`,`s`,`u`,`w0`]
               MATCH_MP_TAC eval_operand_frame >>
-            rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
             qpat_assum `wb_frame ce ee ee front s u`
               (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [wb_frame_def])) >>
          `w0 = w1` by

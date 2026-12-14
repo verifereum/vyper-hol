@@ -522,11 +522,11 @@ Resume bool_chain_supplied_to_defaults[rebase_post]:
              bodyInvSplitTheory.imm_section_dead_mods_def,exprLoweringTheory.cenv_without_defaults_def] >>
         rename1 `SOME p` >> PairCases_on `p` >> simp[NoAsms,return_buf_ptr_def]) >>
      pop_assum SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC, all_tac]
+  (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
    >~ [`venomState$eval_operands sup_ops t = SOME _`]
    >- (qmatch_asmsub_rename_tac `venomState$eval_operands sup_ops t = SOME packed_words` >>
        qexists_tac `packed_words` >>
-       rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, all_tac] >>
+       rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
        qpat_assum `LENGTH svs = LENGTH es` (fn th => asm_simp_tac bool_ss [GSYM th])) >>
    simp[APPEND_NIL, listTheory.MAP, listTheory.FLAT])
 QED

@@ -1655,7 +1655,7 @@ Resume compile_log_frag_full_from_arguments[empty_data]:
      rpt conj_tac
      >~ [`?H. valid_horizon cx st0 H mid.storage_trace`]
      >- (qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
-     TRY (first_assum ACCEPT_TAC)) >>
+     ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)) >>
   disch_then (fn outcome =>
     simp_tac bool_ss [ADD_COMM, AC CONJ_ASSOC CONJ_COMM] >>
     ACCEPT_TAC (SIMP_RULE bool_ss [ADD_COMM, AC CONJ_ASSOC CONJ_COMM]
