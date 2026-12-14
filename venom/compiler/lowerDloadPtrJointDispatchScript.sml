@@ -548,17 +548,13 @@ Proof
     (conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >> simp[]) >>
   qexistsl_tac [`EL bi f.fn_blocks`, `EL bi g.fn_blocks`, `u0`, `u1`,
     `before`, `is`] >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >> rpt strip_tac >>
-  `MEM (EL k (EL bi f.fn_blocks).bb_instructions) (fn_insts f)` by
-    (simp[fn_insts_def, fn_insts_blocks_MEM] >>
-     qexists_tac `EL bi f.fn_blocks` >> simp[EL_MEM]) >>
-  `MEM x (fn_ir_vars f)` by metis_tac[fn_ir_vars_operand] >>
-  simp[] >>
-  qpat_assum `lower_dload_blocks_supply q (TAKE bi f.fn_blocks) = (prefix,u0)`
-    (mp_then Any irule lowerDloadConfiguredOriginsTheory.lower_dload_blocks_supply_used_vars_mono) >>
-  fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-     venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
-  metis_tac[]
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `EL bi f.fn_blocks`, `i` |-> `k`,
+    `v` |-> `u0`, `u` |-> `q`, `pre` |-> `prefix`]
+    lowerDloadSafetyLocationsTheory.ld_block_supply_operands) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> REFL_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Triviality dload_decode_reloc_composes:
@@ -619,44 +615,29 @@ Proof
      `c = d` by metis_tac[lowerDloadPtrRelTheory.dload_live_site_positive_identity,
                           lowerDloadPtrRelTheory.dload_live_site_target_unique] >>
      metis_tac[]) >>
-  qabbrev_tac `eligible = \v b z u.
-    u IN V /\ IS_SOME (lookup_var u s) /\ FLOOKUP G u = SOME (b,z) /\
-    (z = 0 ==> u = v)` >>
-  qexists_tac `\v. case FLOOKUP G v of NONE => 0 | SOME (b,z) =>
-    if ?u. eligible v b z u then rel (@u. eligible v b z u) else b` >>
-  simp[] >>
-  conj_tac
-  >- (rpt gen_tac >> disch_tac >> Cases_on `?u. eligible v b z u`
-      >- (simp[] >>
-          qabbrev_tac `u = @u. eligible v b z u` >>
-          `eligible v b z u` by (unabbrev_all_tac >> metis_tac[SELECT_AX]) >>
-          `u IN V /\ FLOOKUP G u = SOME (b,z)` by fs[Abbr `eligible`] >>
-          `?x. lookup_var u s = SOME x` by fs[Abbr `eligible`, optionTheory.IS_SOME_EXISTS] >>
-          rename1 `lookup_var u s = SOME x1` >>
-          qpat_assum `!v b z x. _ ==> _` (qspecl_then [`u`, `b`, `z`, `x1`] mp_tac) >>
-          impl_tac >- metis_tac[] >>
-          disch_then (qx_choose_then `dstbase` (fn th =>
-            assume_tac (CONJUNCT1 th) >> assume_tac (CONJUNCT1 (CONJUNCT2 th)))) >>
+  mp_tac (BETA_RULE (Q.INST [`f` |-> `rel`,
+    `live` |-> `\v. v IN V /\ IS_SOME (lookup_var v s)`]
+    decodeStopReachTheory.decode_reloc_extend_live)) >>
+  impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+          Q.SUBGOAL_THEN `?c. FLOOKUP H v = SOME (c,z) /\ (c = b \/ c + z < 2 ** 254)`
+            (qx_choose_then `c` (CONJUNCTS_THEN2 assume_tac assume_tac))
+          >- metis_tac[optionTheory.IS_SOME_EXISTS] >>
           qpat_assum `!v b z. FLOOKUP H v = SOME (b,z) ==> _`
-            (qspecl_then [`u`, `dstbase`, `z`] mp_tac) >>
+            (qspecl_then [`v`, `c`, `z`] mp_tac) >>
           impl_tac >- first_assum ACCEPT_TAC >>
-          disch_then assume_tac >> fs[wordsTheory.dimword_def] >> decide_tac) >>
-      simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >>
-      `eligible u b z = eligible v b z` by
-        (simp[FUN_EQ_THM, Abbr `eligible`] >> metis_tac[]) >>
-      simp[]) >>
-  rpt strip_tac >>
-  `eligible v b z v` by simp[Abbr `eligible`] >>
-  qabbrev_tac `u = @u. eligible v b z u` >>
-  `eligible v b z u` by (unabbrev_all_tac >> metis_tac[SELECT_AX]) >>
-  reverse COND_CASES_TAC >- metis_tac[] >>
-  simp[] >> gvs[Abbr `eligible`, optionTheory.IS_SOME_EXISTS] >>
-  Cases_on `z = 0` >> gvs[] >>
-  qpat_assum `!u v b z x y. _ ==> _`
-    (qspecl_then [`u`, `v`, `b`, `z`, `x'`, `x`] mp_tac) >>
-  simp[]
+          qpat_x_assum `c = b \/ c + z < 2 ** 254` (DISJ_CASES_THEN assume_tac)
+          >- (qpat_x_assum `c = b` SUBST_ALL_TAC >> disch_then ACCEPT_TAC) >>
+          disch_then (assume_tac o CONJUNCT2) >>
+          `rel v + z < 2 ** 254` by
+            (qpat_assum `c + z < 2 ** 254 ==> _` (drule_then ACCEPT_TAC)) >>
+          conj_tac
+          >- (disj2_tac >> fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+              decide_tac) >>
+          disch_tac >> first_assum ACCEPT_TAC) >>
+      metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+  strip_tac >> qexists_tac `reloc` >> simp[] >> metis_tac[]
 QED
 
 Triviality dload_decode_probe:
@@ -681,20 +662,13 @@ Triviality dload_decode_probe:
     probe.vs_data_section = s.vs_data_section
 Proof
   strip_tac >>
-  qabbrev_tac `probe = u with vs_vars :=
-    FUNION (DRESTRICT u.vs_vars (set (fn_ir_vars f)))
-           (DRESTRICT s.vs_vars (COMPL (set (fn_ir_vars f))))` >>
-  `!v. lookup_var v probe =
-       if MEM v (fn_ir_vars f) then lookup_var v u else lookup_var v s` by
-    (simp[Abbr `probe`, lookup_var_def, FLOOKUP_FUNION, FLOOKUP_DRESTRICT] >>
-     gen_tac >> Cases_on `MEM v (fn_ir_vars f)` >> simp[] >>
-     Cases_on `FLOOKUP u.vs_vars v` >> simp[]) >>
-  `execution_frame probe = execution_frame u` by simp[Abbr `probe`] >>
-  qexists_tac `probe` >> conj_tac
-  >- (asm_simp_tac bool_ss [stateEquivTheory.execution_equiv_def] >> simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars f)`
-      >- (qpat_assum `dload_vars_match _ _ _ _ _ _ _ _ _`
+  mp_tac (Q.INST [`fn` |-> `f`, `t` |-> `u`]
+    lowerDloadSafetyLocationsTheory.ld_decode_supplement) >>
+  impl_tac
+  >- (rpt conj_tac
+      >- (rpt strip_tac >> fs[pred_setTheory.SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[])
+      >- (rpt strip_tac >>
+      qpat_assum `dload_vars_match _ _ _ _ _ _ _ _ _`
             (mp_tac o REWRITE_RULE [lowerDloadPtrRelTheory.dload_vars_match_def]) >>
           disch_then (qspec_then `v` mp_tac) >> simp[] >> strip_tac >>
           `op_taint un (Var v) = {}` by fs[op_taint_def] >>
@@ -714,17 +688,13 @@ Proof
                 simp[AC wordsTheory.WORD_ADD_ASSOC wordsTheory.WORD_ADD_COMM] >>
               simp[wordsTheory.WORD_ADD_SUB, wordsTheory.WORD_ADD_SUB_SYM]) >>
           gvs[frameRelocationGuardedValuesTheory.word_agree_except_empty] >> metis_tac[]) >>
-      `FLOOKUP G v = NONE` by
-        (fs[pred_setTheory.SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-      Cases_on `lookup_var v s` >> asm_rewrite_tac[reloc_var_val_def, optionTheory.option_CLAUSES]) >>
-  conj_tac
-  >- (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars f)` >> simp[] >>
+      rpt strip_tac >>
       `IS_SOME (lookup_var v t)` by
         (fs[lowerDloadPtrRelTheory.dload_vars_match_def, optionTheory.IS_SOME_EQ_NOT_NONE] >>
          metis_tac[]) >>
       metis_tac[]) >>
-  fs[Abbr `probe`, lowerDloadPtrCallTheory.dload_equal_environment_def,
-     venom_state_component_equality]
+  fs[lowerDloadPtrCallTheory.dload_equal_environment_def,
+     venom_state_component_equality] >> metis_tac[]
 QED
 
 Triviality dload_decode_prefix_probe_index:
@@ -741,23 +711,11 @@ Triviality dload_decode_prefix_probe_index:
             (update_var out v t' with vs_inst_idx := SUC u.vs_inst_idx)
   else pure_decode_run (DROP k bb.bb_instructions) u
 Proof
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
-  IF_CASES_TAC >> simp[] >> strip_tac
-  >- (`?t'. step_inst_base (EL k bb.bb_instructions) u = OK t' /\
-       execution_equiv {} s' t'` by
-        (irule readWindowTransportTheory.read_window_step_execution_equiv >> simp[] >>
-         conj_tac >- metis_tac[] >>
-         qexists_tac `u with vs_inst_idx := k` >>
-         simp[stateEquivTheory.execution_equiv_def, lookup_var_def]) >>
-      qexistsl_tac [`m`, `t'`, `out`] >> simp[] >>
-      gen_tac >> irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
-      qexistsl_tac [`{}`, `update_var out v s' with vs_inst_idx := SUC k`] >>
-      `execution_equiv {} (update_var out v s') (update_var out v t')` by
-        metis_tac[stateEquivProofsTheory.update_var_execution_preserves] >>
-      fs[stateEquivTheory.execution_equiv_def, lookup_var_def, EVERY_MEM]) >>
-  irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
-  qexistsl_tac [`{}`, `u with vs_inst_idx := k`] >>
-  simp[stateEquivTheory.execution_equiv_def, lookup_var_def, EVERY_MEM]
+  `(u with vs_inst_idx := k) =
+    u with <|vs_prev_bb := u.vs_prev_bb; vs_current_bb := u.vs_current_bb;
+            vs_inst_idx := k|>` by simp[venom_state_component_equality] >>
+  pop_assum (pure_once_rewrite_tac o single) >>
+  simp[readWindowTransportTheory.decode_abort_prefix_at_coordinates]
 QED
 
 Theorem dload_control_decode_stop:
@@ -847,28 +805,8 @@ Proof
     (drule_all lower_dload_stage_labels_distinct >> simp[]) >>
   `raw_reachable vs C' g j t` by
     metis_tac[frame_reachable_raw_certificate_labels] >>
-  drule_all lowerDloadStageAmbientTheory.ld_stage_ambient_static >> strip_tac >>
-  `mem_inv raw_mem_ok C vs` by fs[o1_src_inv_def] >>
-  `ctx_has_dalloca C' ==> ctx_has_dalloca C` by metis_tac[lower_dload_stage_no_dalloca] >>
-  RULE_ASSUM_TAC BETA_RULE >>
-  drule_all (BETA_RULE lowerDloadRawCoverageTheory.ld_raw_coverage_fixed_static) >>
-  disch_then DISJ_CASES_TAC
-  >- (`t.vs_alloca_next < 2 ** 254 /\
-       (ctx_has_dalloca C ==> t.vs_alloca_next <= w2n t.vs_initial_fmp)`
-       suffices_by simp[] >>
-      irule (BETA_RULE lowerDloadTargetHeadroomTheory.ld_owned_target_frontiers_static) >>
-      goal_assum (drule_at Any) >>
-      drule_all (BETA_RULE lowerDloadRawCoverageTheory.ld_raw_fixed_ambient_static) >> strip_tac >>
-      qpat_x_assum `!fn. MEM fn C.ctx_functions ==> _` drule >>
-      simp[] >> strip_tac >> simp[] >>
-      qpat_x_assum `!fn. MEM fn C.ctx_functions ==> (_ /\ _) /\ _` drule >>
-      simp[] >> strip_tac >> simp[] >>
-      qexistsl_tac [`C'`, `P`, `Sigma`, `g`, `lo`, `names`, `j`, `vs`] >>
-      asm_rewrite_tac[]) >>
-  qpat_x_assum `_ \/ _` (DISJ_CASES_THEN strip_assume_tac) >>
-  fs[] >> metis_tac[]
+  drule_all o1ContractLowerDloadMemTheory.ld_raw_target_frontiers_static >> simp[]
 QED
-
 Theorem dload_boundary_transport_decode_stop:
   o1_ctx_shape C /\ frame_reachable vs C cs PG G tn f i s /\
   decode_stop G tn f s /\ ir_supply_covers_fn q f /\ FDOM G SUBSET fn_pv P f /\

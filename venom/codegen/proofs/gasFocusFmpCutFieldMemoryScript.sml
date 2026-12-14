@@ -383,14 +383,9 @@ Triviality cut_decode_tail_next:
   step_inst fuel C4 ti t = OK s' ==>
   ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_decode_tail)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
-  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
-  `ti.inst_opcode <> INVOKE` by first_assum ACCEPT_TAC >>
-  `step_inst_base ti t = OK s'` by fs[step_inst_non_invoke] >>
-  qpat_x_assum `!u. step_inst_base _ _ = OK u ==> _` drule >> strip_tac >>
-  drule decodeAbortDefsTheory.pure_decode_take_prefix >> strip_tac >>
-  `s'.vs_current_bb = t.vs_current_bb` by metis_tac[] >>
+  strip_tac >> drule_all decodeStopReachTheory.decode_abort_prefix_step_ok >> strip_tac >>
+  `s'.vs_current_bb = t.vs_current_bb` by
+    (qpat_assum `s' = _ with vs_vars := _` (pure_once_rewrite_tac o single) >> simp[]) >>
   qexists_tac `bb` >> simp[]
 QED
 
